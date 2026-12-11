@@ -3,7 +3,14 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 
-import { TEXT_VARIANTS, textStyle, toneClass, type TextVariant } from "./textVariants.ts";
+import {
+  headerTitleStyle,
+  COMPACT_TITLE_SCALE,
+  TEXT_VARIANTS,
+  textStyle,
+  toneClass,
+  type TextVariant,
+} from "./textVariants.ts";
 
 const read = (path: string): string => readFileSync(new URL(path, import.meta.url), "utf8");
 
@@ -153,4 +160,16 @@ describe("a run inside a line", () => {
     assert.equal(toneClass("secondary"), "text-secondary");
     assert.equal(toneClass("none"), "");
   });
+});
+
+test("Back's title starts at Large Title and reaches Body 500", () => {
+  for (const [scale, token, weight] of [
+    [1, "large-title", "300"],
+    [COMPACT_TITLE_SCALE, "body", "500"],
+  ] as const) {
+    const style = headerTitleStyle(scale);
+    assert.ok(css.includes(`--text-${token}: ${style.fontSize}px;`));
+    assert.ok(css.includes(`--text-${token}--line-height: ${style.lineHeight}px;`));
+    assert.equal(style.fontWeight, weight);
+  }
 });

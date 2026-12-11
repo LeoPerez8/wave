@@ -386,7 +386,7 @@ test("Home's sections render again only when their own props change (#1423)", ()
 test("Followed artists mounts only the follows on screen, however many there are (#1442)", () => {
   // Mounting every follow row a screen a frame held JS for seconds with 300 follows.
   const page = sources["app/settings/followed-artists.tsx"] ?? "";
-  assert.match(page, /<LegendList/);
+  assert.match(page, /<(?:Animated)?LegendList\b/);
   assert.doesNotMatch(page, /follows\.map\(\([^)]*\) => \(?\s*</);
   assert.doesNotMatch(page, /StagedSections/);
   // A level change redraws only the rows whose follow changed.

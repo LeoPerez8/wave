@@ -102,3 +102,18 @@ export function textStyle<V extends TextVariant>(
   cache.set(key, made);
   return made;
 }
+
+/** Large Title to Body 500, matching global.css at both ends of the scroll. */
+const LARGE_TITLE_SIZE = 26;
+export const COMPACT_TITLE_SCALE = 16 / LARGE_TITLE_SIZE;
+
+export function headerTitleStyle(scale: number) {
+  "worklet";
+  const fontSize = LARGE_TITLE_SIZE * scale;
+  return {
+    fontSize,
+    lineHeight: fontSize + 6,
+    fontWeight: scale <= COMPACT_TITLE_SCALE ? "500" : "300",
+    letterSpacing: -0.6 * ((scale - COMPACT_TITLE_SCALE) / (1 - COMPACT_TITLE_SCALE)),
+  } as const;
+}

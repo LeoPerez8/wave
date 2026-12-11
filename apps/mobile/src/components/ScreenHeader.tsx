@@ -14,6 +14,7 @@ import { usePageGradient } from "@/settings/pageGradient";
 import { CompactTitle, CompactTitleGround } from "./CompactTitle";
 import { IconButton } from "./IconButton";
 import { Text } from "./Text";
+import { COMPACT_TITLE_SCALE, headerTitleStyle } from "./textVariants";
 import { TitleMenuButton, TitlePress, type TitleLongPress } from "./TitleLongPress";
 import { TITLE_CONTROL_OUTDENT } from "./titleMenu";
 
@@ -30,9 +31,6 @@ const BACK_ROW = 48;
 export function useOverlayHeaderHeight(): number {
   return useSafeAreaInsets().top + HEADER_TOP + BACK_ROW;
 }
-
-/** Where the title ends up as the list scrolls: the compact title's Body over Large Title. */
-const SMALLEST_TITLE = 16 / 26;
 
 /**
  * The title in Back's row, in Large Title, shrinking to the compact title's size as the page's
@@ -52,12 +50,12 @@ function HeaderTitle({
     const scale =
       scroll === null || start === null
         ? 1
-        : headerTitleScale({ scroll: scroll.get(), start: start.get(), smallest: SMALLEST_TITLE });
-    return {
-      fontSize: 26 * scale,
-      lineHeight: 6 + 26 * scale,
-      fontWeight: scale <= SMALLEST_TITLE ? "500" : "300",
-    };
+        : headerTitleScale({
+            scroll: scroll.get(),
+            start: start.get(),
+            smallest: COMPACT_TITLE_SCALE,
+          });
+    return headerTitleStyle(scale);
   });
   return (
     // The title hugs its text, so a long press's highlight does too, up to the row's room.
@@ -71,7 +69,7 @@ function HeaderTitle({
               adjustsFontSizeToFit
               animated
               style={shrink}
-              minimumFontScale={SMALLEST_TITLE}
+              minimumFontScale={COMPACT_TITLE_SCALE}
               variant="largeTitle"
             >
               {title}
