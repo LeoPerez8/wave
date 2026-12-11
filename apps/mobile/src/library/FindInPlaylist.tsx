@@ -260,17 +260,20 @@ export function FindHead({
   allRead = true,
   of = "playlist",
   lead = null,
+  aside,
 }: {
   find: FindInList;
   header: ReactNode;
   allRead?: boolean;
   of?: FindableListKind;
   lead?: ReactNode;
+  /** Beside the field, on its row (Albums' and Artists' Favorites pill). */
+  aside?: ReactNode;
 }) {
   const head = findInPlaylistHead(find.found, allRead);
   return (
     <>
-      {!find.pinned && <FindField find={find} of={of} />}
+      {!find.pinned && <FindField find={find} of={of} aside={aside} />}
       {lead}
       {head === "header" ? header : head === "noMatch" ? <NoMatch of={of} /> : null}
     </>
@@ -287,18 +290,25 @@ export function FindFrame({
   find,
   of = "playlist",
   inset = grid.margin,
+  aside,
   children,
 }: {
   find: FindInList;
   of?: FindableListKind | undefined;
   inset?: number;
+  aside?: ReactNode;
   children: ReactNode;
 }) {
   return (
     <View className="flex-1">
       {find.pinned && (
-        <View style={{ paddingLeft: grid.margin, paddingRight: inset }}>
-          <FindField find={find} of={of} />
+        <View
+          style={{
+            paddingLeft: grid.margin,
+            paddingRight: aside === undefined ? inset : grid.margin,
+          }}
+        >
+          <FindField find={find} of={of} aside={aside} />
         </View>
       )}
       {/* The same place either way: switching keeps the list mounted. */}
@@ -308,16 +318,29 @@ export function FindFrame({
 }
 
 /** The Find field, at the top of a findable list or pinned above it. */
-export function FindField({ find, of }: { find: FindInList; of: FindableListKind }) {
+export function FindField({
+  find,
+  of,
+  aside,
+}: {
+  find: FindInList;
+  of: FindableListKind;
+  aside?: ReactNode;
+}) {
   const placeholder = findPlaceholder(of, useLocalisation().language);
+  const field = (
+    <SearchField
+      value={find.query}
+      onChange={find.onChange}
+      placeholder={placeholder}
+      accessibilityLabel={placeholder}
+    />
+  );
+  if (aside === undefined) return <View style={{ height: FIND_FIELD_HEIGHT }}>{field}</View>;
   return (
-    <View style={{ height: FIND_FIELD_HEIGHT }}>
-      <SearchField
-        value={find.query}
-        onChange={find.onChange}
-        placeholder={placeholder}
-        accessibilityLabel={placeholder}
-      />
+    <View className="flex-row items-center" style={{ height: FIND_FIELD_HEIGHT, gap: CELL * 1.5 }}>
+      <View className="flex-1">{field}</View>
+      {aside}
     </View>
   );
 }

@@ -23,7 +23,7 @@ import { CELL, grid } from "@/catalog/grid";
 import { NameRow } from "@/catalog/NameRow";
 import { useChromeInset } from "@/chrome/chrome";
 import { EmptyState } from "@/components/EmptyState";
-import { FILTER_PILL_SLOP, FilterPill } from "@/components/FilterPill";
+import { FilterPill } from "@/components/FilterPill";
 import { Text } from "@/components/Text";
 import { ScanProgressBanner } from "@/components/ScanProgressBanner";
 import { openArtistActions, openGenreActions } from "@/playback/ActionsMenu";
@@ -47,20 +47,10 @@ import { useSpine } from "./useSpine";
 /** The Favorites filter (mock): its pill and whether it's on. */
 type FavoritesFilter = { readonly on: boolean; readonly toggle: () => void };
 
-function ListHead({ line, filter }: { line: string; filter?: FavoritesFilter }) {
-  const { strings } = useLocalisation();
+function ListHead({ line }: { line: string }) {
   return (
     <View style={{ paddingBottom: CELL }}>
       <ScanProgressBanner />
-      {filter !== undefined && (
-        <View className="flex-row" style={{ paddingVertical: FILTER_PILL_SLOP }}>
-          <FilterPill
-            label={strings.library.favoritesFilter}
-            selected={filter.on}
-            onPress={filter.toggle}
-          />
-        </View>
-      )}
       <CatalogLine>{line}</CatalogLine>
     </View>
   );
@@ -92,6 +82,18 @@ function useFavoriteOwners(albums: readonly AlbumRow[]) {
       if (albumIds.has(album.id)) for (const id of album.albumArtistIds) artistIds.add(id);
     return { albumIds, artistIds };
   }, [entries, albums]);
+}
+
+/** The Favorites pill, beside the Find field. */
+function FavoritesPill({ filter }: { filter: FavoritesFilter }) {
+  const { strings } = useLocalisation();
+  return (
+    <FilterPill
+      label={strings.library.favoritesFilter}
+      selected={filter.on}
+      onPress={filter.toggle}
+    />
+  );
 }
 
 function useFavoritesFilter(): FavoritesFilter {
@@ -167,9 +169,10 @@ function NameList<A>({
   );
 
   if (items.length === 0 && filter?.on !== true) return <NothingYet message={empty} />;
-  const head = <ListHead line={strings.library.kindCounts[noun](items.length)} filter={filter} />;
+  const head = <ListHead line={strings.library.kindCounts[noun](items.length)} />;
+  const aside = filter === undefined ? undefined : <FavoritesPill filter={filter} />;
   return (
-    <FindFrame find={find} of={findIn?.of} inset={spine.paddingRight}>
+    <FindFrame find={find} of={findIn?.of} inset={spine.paddingRight} aside={aside}>
       <LegendList
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
@@ -191,7 +194,11 @@ function NameList<A>({
         }}
         initialScrollOffset={findable ? find.initialScrollOffset : undefined}
         ListHeaderComponent={
-          findIn === undefined ? head : <FindHead find={find} header={head} of={findIn.of} />
+          findIn === undefined ? (
+            head
+          ) : (
+            <FindHead find={find} header={head} of={findIn.of} aside={aside} />
+          )
         }
         ListEmptyComponent={
           filter?.on === true ? <NoFavorites message={filter.empty} /> : undefined
@@ -348,9 +355,10 @@ export function AlbumsList({ empty }: { empty: string }) {
   if (!libraryQueryHasContent("albums"))
     return <LibraryReadFeedback queryKey="albums" list="albums" shape="albums" scan />;
   if (allAlbums.length === 0) return <NothingYet message={empty} />;
-  const head = <ListHead line={strings.library.albumCount(albums.length)} filter={favorites} />;
+  const head = <ListHead line={strings.library.albumCount(albums.length)} />;
+  const aside = <FavoritesPill filter={favorites} />;
   return (
-    <FindFrame find={find} of="albums" inset={spine.paddingRight}>
+    <FindFrame find={find} of="albums" inset={spine.paddingRight} aside={aside}>
       <LegendList
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
@@ -371,7 +379,7 @@ export function AlbumsList({ empty }: { empty: string }) {
           minHeight: find.minHeight,
         }}
         initialScrollOffset={find.initialScrollOffset}
-        ListHeaderComponent={<FindHead find={find} header={head} of="albums" />}
+        ListHeaderComponent={<FindHead find={find} header={head} of="albums" aside={aside} />}
         ListEmptyComponent={
           favorites.on ? <NoFavorites message={strings.library.noFavoriteAlbums} /> : undefined
         }

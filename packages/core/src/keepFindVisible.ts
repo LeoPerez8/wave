@@ -6,10 +6,10 @@
  */
 
 /** Whether the switch is on, from what the key-value store holds (null: nothing, off). */
-export const readKeepFindVisible = (stored: string | null): boolean => stored === "on";
+export const readKeepFindVisible = (stored: string | null): boolean => stored !== "off";
 
 /** What to store for the switch: nothing when off, so it reads back (and syncs) as the default. */
-export const storedKeepFindVisible = (on: boolean): string | null => (on ? "on" : null);
+export const storedKeepFindVisible = (on: boolean): string | null => (on ? null : "off");
 
 /** Where a findable list starts and how tall its content is kept. */
 export interface FindFieldPlacement {
