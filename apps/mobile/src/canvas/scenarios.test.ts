@@ -72,6 +72,8 @@ test("the main screens and every Settings route have named scenarios", () => {
     "library-songs": "/library/songs",
     "library-albums": "/library/albums",
     "library-artists": "/library/artists",
+    "library-albums-favorites": "/library/albums",
+    "library-artists-favorites": "/library/artists",
     "library-genres": "/library/genres",
     "library-favorites": "/library/favorites",
     "music-folders": "/music-folders",

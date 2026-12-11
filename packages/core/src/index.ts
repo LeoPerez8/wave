@@ -2696,6 +2696,13 @@ export {
   sortFavoriteEntries,
 } from "./favoritesList.ts";
 export type { FavoriteEntry, FavoriteWithoutFileEntry, StarredSong } from "./favoritesList.ts";
+export {
+  favoriteOwners,
+  narrowToFavorites,
+  readFavoritesFilter,
+  storedFavoritesFilter,
+} from "./favoritesFilter.ts";
+export type { AlbumCredits, FavoriteCredits, FavoriteOwners } from "./favoritesFilter.ts";
 export { applyJournalChanges } from "./journalChanges.ts";
 export type { JournalChanges } from "./journalChanges.ts";
 export { MENU_CARD_LABELS, PLAY_ACTION_LABELS, isPlayCard, menuLayout } from "./menuLayout.ts";

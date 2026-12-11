@@ -22,15 +22,18 @@ The tickets are a task graph: those whose blockers are closed form the frontier.
 
 ## Subagents
 
-Codex first. A Codex subagent is a background Bash command, and its report is the `-o` file:
+A subagent is Claude or Codex, whichever fits; neither comes first.
 
-```bash
-codex exec -m gpt-6-luna -C <lane> --dangerously-bypass-approvals-and-sandbox -o <scratch>/<ticket>-report.md - < <scratch>/<ticket>-prompt.md
-```
+- **Claude:** in T3, the native Agent tool with model `opus` (`claude-opus-5-5`), never Fable.
+- **Codex:** a background Bash command, and its report is the `-o` file:
 
-- Always pass `-m gpt-6-luna`; the login refuses the config's default model. Codex has no Skill tool, so the prompt names each skill's file.
-- A run that exits with the ticket unfinished resumes at once in the same lane: `codex exec -m gpt-6-luna -C <lane> --dangerously-bypass-approvals-and-sandbox -o <scratch>/<ticket>-report2.md resume <session id from the log's header> -`, with "Continue where you stopped and finish the ticket; nobody answers questions." on stdin.
-- When Codex is logged out or out of quota, use Claude Opus (`claude-opus-5-5`), never Fable. From Claude Code (T3 included), that is the native Agent tool with model `opus`; from Codex or Gemini CLI, a background `claude -p --model opus --dangerously-skip-permissions < <scratch>/<ticket>-prompt.md > <scratch>/<ticket>-report.md` run in the lane. Say so in the next progress report.
+  ```bash
+  codex exec -m gpt-6-luna -C <lane> --dangerously-bypass-approvals-and-sandbox -o <scratch>/<ticket>-report.md - < <scratch>/<ticket>-prompt.md
+  ```
+
+  Always pass `-m gpt-6-luna`; the login refuses the config's default model. Codex has no Skill tool, so the prompt names each skill's file. A run that exits with the ticket unfinished resumes at once in the same lane: `codex exec -m gpt-6-luna -C <lane> --dangerously-bypass-approvals-and-sandbox -o <scratch>/<ticket>-report2.md resume <session id from the log's header> -`, with "Continue where you stopped and finish the ticket; nobody answers questions." on stdin.
+
+- **Claude from Codex or Gemini CLI:** a background `claude -p --model opus --dangerously-skip-permissions < <scratch>/<ticket>-prompt.md > <scratch>/<ticket>-report.md` run in the lane.
 
 Wait on a subagent or command through its exit, never on a line in its log.
 

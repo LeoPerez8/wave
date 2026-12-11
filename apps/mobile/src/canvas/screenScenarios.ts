@@ -429,6 +429,17 @@ export const SCREEN_SCENARIOS: readonly CanvasScenario[] = [
   ...["songs", "albums", "artists", "genres", "favorites"].map((section) =>
     screen(`library-${section}`, `/library/${section}`, `The Library's ${section} page.`),
   ),
+  ...(["albums", "artists"] as const).map((section) => ({
+    ...screen(
+      `library-${section}-favorites`,
+      `/library/${section}`,
+      `The Library's ${section} page with its Favorites pill on: only the ${section} with a favorite song.`,
+    ),
+    open: async () => {
+      const { setFavoritesFilter } = await import("@/library/favoritesFilter");
+      setFavoritesFilter(section, true);
+    },
+  })),
   screen("music-folders", "/music-folders", "Music Folders: scan roots and excluded folders."),
   screen("playlists", "/playlists", "The Playlists tab with its saved layout."),
   {
