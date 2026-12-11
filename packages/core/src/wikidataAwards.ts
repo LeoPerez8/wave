@@ -154,6 +154,7 @@ export const wikidataArtistQuery = (names: string | readonly string[]): string |
     .filter((name) => name !== "");
   if (given.length === 0) return null;
   // JSON's string escapes are SPARQL's: quotes, backslashes and control characters.
+  // not UI text: a SPARQL query's literals
   const literals = [...new Set(given.flatMap((name) => [name, titleCase(name)]))]
     .map((name) => JSON.stringify(name))
     .map((literal) => `${literal}@en ${literal}@mul`)
