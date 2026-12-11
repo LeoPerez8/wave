@@ -252,7 +252,10 @@ export function useFindInLegendList<T>(
  * finds nothing (Core's `findInPlaylistHead`, `findNoMatch`). A list still
  * reading what it finds by ([allRead] false: a YT Music playlist's pages,
  * the Library's songs) doesn't say so yet. A [lead] sits under the field (first, when
- * it's pinned), whatever the query (Playlists' import line).
+ * it's pinned), whatever the query (Playlists' import line). An [aside] sits
+ * beside the field on its row (Albums' and Artists' Favorites pill), which
+ * then reaches past the list's right padding ([inset], widened by an A–Z
+ * spine) to the page margin.
  */
 export function FindHead({
   find,
@@ -260,17 +263,25 @@ export function FindHead({
   allRead = true,
   of = "playlist",
   lead = null,
+  aside,
+  inset = grid.margin,
 }: {
   find: FindInList;
   header: ReactNode;
   allRead?: boolean;
   of?: FindableListKind;
   lead?: ReactNode;
+  aside?: ReactNode;
+  inset?: number;
 }) {
   const head = findInPlaylistHead(find.found, allRead);
   return (
     <>
-      {!find.pinned && <FindField find={find} of={of} />}
+      {!find.pinned && (
+        <View style={aside === undefined ? undefined : { marginRight: grid.margin - inset }}>
+          <FindField find={find} of={of} aside={aside} />
+        </View>
+      )}
       {lead}
       {head === "header" ? header : head === "noMatch" ? <NoMatch of={of} /> : null}
     </>
@@ -281,24 +292,33 @@ export function FindHead({
  * A findable list's frame, filling its parent: with Keep Find Field Visible
  * on, the field ([of]) pinned above [children] (the list and what's drawn
  * over it), so the list scrolls under it; else [children] alone. [inset] is
- * the list's right padding, which an A–Z spine widens.
+ * the list's right padding, which an A–Z spine widens; the field stops there,
+ * unless an [aside] sits beside it (as `FindHead`'s), when the row spans to
+ * the page margin.
  */
 export function FindFrame({
   find,
   of = "playlist",
   inset = grid.margin,
+  aside,
   children,
 }: {
   find: FindInList;
   of?: FindableListKind | undefined;
   inset?: number;
+  aside?: ReactNode;
   children: ReactNode;
 }) {
   return (
     <View className="flex-1">
       {find.pinned && (
-        <View style={{ paddingLeft: grid.margin, paddingRight: inset }}>
-          <FindField find={find} of={of} />
+        <View
+          style={{
+            paddingLeft: grid.margin,
+            paddingRight: aside === undefined ? inset : grid.margin,
+          }}
+        >
+          <FindField find={find} of={of} aside={aside} />
         </View>
       )}
       {/* The same place either way: switching keeps the list mounted. */}
@@ -307,17 +327,33 @@ export function FindFrame({
   );
 }
 
-/** The Find field, at the top of a findable list or pinned above it. */
-export function FindField({ find, of }: { find: FindInList; of: FindableListKind }) {
+/**
+ * The Find field, at the top of a findable list or pinned above it, with
+ * [aside] after it on its row, in reading order too.
+ */
+export function FindField({
+  find,
+  of,
+  aside,
+}: {
+  find: FindInList;
+  of: FindableListKind;
+  aside?: ReactNode;
+}) {
   const placeholder = findPlaceholder(of, useLocalisation().language);
+  const field = (
+    <SearchField
+      value={find.query}
+      onChange={find.onChange}
+      placeholder={placeholder}
+      accessibilityLabel={placeholder}
+    />
+  );
+  if (aside === undefined) return <View style={{ height: FIND_FIELD_HEIGHT }}>{field}</View>;
   return (
-    <View style={{ height: FIND_FIELD_HEIGHT }}>
-      <SearchField
-        value={find.query}
-        onChange={find.onChange}
-        placeholder={placeholder}
-        accessibilityLabel={placeholder}
-      />
+    <View className="flex-row items-center" style={{ height: FIND_FIELD_HEIGHT, gap: CELL * 1.5 }}>
+      <View className="flex-1">{field}</View>
+      {aside}
     </View>
   );
 }
