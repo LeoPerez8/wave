@@ -1,3 +1,4 @@
+import { useListScroll } from "@/lib/useListScroll";
 import { useScreenContent } from "@/lib/screenTiming";
 import { type LegendListRef } from "@legendapp/list/react-native";
 import IconStar from "@tabler/icons-react-native/IconStar";
@@ -173,7 +174,7 @@ const swipeFavorite = (entry: Entry, shown: RowMenuAction): void => {
  * first until then). Tap plays the list from the song, long-press opens its
  * menu, whose Select starts selection mode.
  */
-export function FavoritesList({ empty }: { empty: string }) {
+export function FavoritesList({ empty, pushed = false }: { pushed?: boolean; empty: string }) {
   const { strings } = useLocalisation();
   const starred = useFavoriteEntries();
   const sort = useSongSort("favorites");
@@ -206,7 +207,7 @@ export function FavoritesList({ empty }: { empty: string }) {
             line={songCount(entries.length, strings)}
             onPlay={() => playFavorites(entries, undefined)}
             onShuffle={() => playFavorites(entries, undefined, true)}
-            sortControl={<SongSortButton kind="favorites" />}
+            sortControl={pushed ? undefined : <SongSortButton kind="favorites" />}
             last={listDownloadAction(download.button)}
             status={<DownloadProgressLine download={download} />}
           />
@@ -237,6 +238,7 @@ function FavoriteRows({
   });
   const spine = useSpine(spineKeys, list);
   const find = useFindInLegendList(list, entries, entryText, true);
+  const { listProps } = useListScroll(find.initialOffset);
   const { found, shown } = find;
   const places = useMemo(() => new Map(entries.map((entry, index) => [entry, index])), [entries]);
   const selection = useMemo(
@@ -260,6 +262,7 @@ function FavoriteRows({
   return (
     <FindFrame find={find} inset={spine.paddingRight}>
       <SongList
+        {...listProps}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         ref={list}

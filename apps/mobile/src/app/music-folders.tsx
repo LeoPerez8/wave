@@ -1,10 +1,12 @@
+import Animated from "react-native-reanimated";
+import { useListScroll } from "@/lib/useListScroll";
 import { SettingsActionRow, SettingsSectionHeading } from "@/settings/SettingsPage";
 import { currentLocalisation } from "@/localisation/localisation";
 import { useLocalisation } from "@/localisation/localisation";
 import { useScreenContent } from "@/lib/screenTiming";
 import { describeFolder } from "@wave/core";
 import IconMinus from "@tabler/icons-react-native/IconMinus";
-import { ScrollView, View } from "react-native";
+import { View } from "react-native";
 import { Text } from "@/components/Text";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -99,11 +101,14 @@ export default function MusicFoldersScreen() {
   const loaded = roots !== null && excluded !== null;
   useScreenContent(loaded);
   const scanning = useScanStatus() === "scanning";
+  const { scrollRef } = useListScroll(0);
   return (
     <View className="flex-1 bg-background">
       <PageTopGradient />
       <ScreenHeader title={strings.settings.musicFolders} />
-      <ScrollView
+      <Animated.ScrollView
+        ref={scrollRef}
+        scrollEventThrottle={16}
         contentContainerStyle={{
           paddingHorizontal: grid.margin,
           paddingBottom: insets.bottom + 48,
@@ -121,7 +126,7 @@ export default function MusicFoldersScreen() {
             style={{ minHeight: grid.row }}
           />
         )}
-      </ScrollView>
+      </Animated.ScrollView>
     </View>
   );
 }

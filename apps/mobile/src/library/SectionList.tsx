@@ -12,11 +12,17 @@ import { PlaylistsList } from "./PlaylistsList";
 import { SongsList } from "./SongsList";
 
 /** A Library section's list, on its own screen or as a tab. */
-export function SectionList({ section }: { section: LibrarySection | undefined }) {
+export function SectionList({
+  section,
+  pushed = false,
+}: {
+  pushed?: boolean;
+  section: LibrarySection | undefined;
+}) {
   const { strings } = useLocalisation();
   switch (section?.slug) {
     case "songs":
-      return <SongsList />;
+      return <SongsList pushed={pushed} />;
     case "albums":
       return <AlbumsList empty={section.empty} />;
     case "artists":
@@ -26,7 +32,7 @@ export function SectionList({ section }: { section: LibrarySection | undefined }
     case "playlists":
       return <PlaylistsList empty={section.empty} />;
     case "favorites":
-      return <FavoritesList empty={section.empty} />;
+      return <FavoritesList pushed={pushed} empty={section.empty} />;
     default:
       return (
         <View style={{ paddingHorizontal: grid.margin }}>

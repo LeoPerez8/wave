@@ -203,14 +203,7 @@ function PlaylistHead({
             onPress={() => openCollaboration(playlist.id)}
           />
         )}
-        <LineWithActions
-          actions={
-            <>
-              {count > 0 && <PlaylistSongSortButton id={sortId} />}
-              {menu}
-            </>
-          }
-        >
+        <LineWithActions actions={menu}>
           <Text variant="catalog" tone="secondary" tabular>
             {furniture}
           </Text>
@@ -328,6 +321,11 @@ export default function PlaylistScreen() {
     <DetailFrame
       detail={shown}
       noun="playlist"
+      actions={({ playlist, items }) =>
+        (items?.length ?? playlist.trackCount) > 0 && (
+          <PlaylistSongSortButton id={playlist.syncId ?? String(playlist.id)} />
+        )
+      }
       compactTitle={({ playlist }) => playlist.name}
       cover={({ playlist }) => playlist.artworkPaths[0] ?? null}
       goneMessage={strings.playlists.deleted}

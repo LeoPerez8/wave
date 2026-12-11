@@ -1,9 +1,11 @@
+import { AnimatedLegendList } from "@legendapp/list/reanimated";
+import { useListScroll } from "@/lib/useListScroll";
 import { useScreenContent } from "@/lib/screenTiming";
 import { useLocalisation } from "@/localisation/localisation";
-import { heldListScroll } from "@/motion/HeldScrollLock";
+import { heldAnimatedListScroll } from "@/motion/HeldScrollLock";
 import { libraryQueryHasContent } from "./sharedQueries";
 import { LibraryReadFeedback } from "./LibraryReadFeedback";
-import { LegendList, type LegendListRef } from "@legendapp/list/react-native";
+import type { LegendListRef } from "@legendapp/list/react-native";
 import { useScrollToTop } from "expo-router";
 import IconStack2 from "@tabler/icons-react-native/IconStack2";
 import {
@@ -111,6 +113,7 @@ function NameList<A>({
   const selection = useListSelection({ items, keyOf, target });
   const findable = findIn !== undefined;
   const find = useFindInLegendList(list, items, findIn?.by ?? unfindable, findable);
+  const { listProps } = useListScroll(find.initialOffset);
   const renderItem = useCallback(
     ({ item }: { item: A }) => renderRow(item, selection),
     [renderRow, selection],
@@ -120,10 +123,12 @@ function NameList<A>({
   const head = <ListHead line={strings.library.kindCounts[noun](items.length)} />;
   return (
     <FindFrame find={find} of={findIn?.of} inset={spine.paddingRight}>
-      <LegendList
+      <AnimatedLegendList
+        refScrollView={listProps.refScrollView}
+        scrollEventThrottle={16}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
-        renderScrollComponent={heldListScroll}
+        renderScrollComponent={heldAnimatedListScroll}
         ref={list}
         className="flex-1"
         data={find.shown}
@@ -263,6 +268,7 @@ export function AlbumsList({ empty }: { empty: string }) {
   const { fontScale } = useWindowDimensions();
   const rowHeight = albumCardRowHeight(tile, fontScale);
   const find = useFindInLegendList(list, albums, findAlbum, true);
+  const { listProps } = useListScroll(find.initialOffset);
   const rows = useMemo(() => albumPairs(find.shown), [find.shown]);
   const selection = useAlbumSelection(albums);
   const rowState = useMemo(() => ({ tile, selection }), [tile, selection]);
@@ -279,10 +285,12 @@ export function AlbumsList({ empty }: { empty: string }) {
   const head = <ListHead line={strings.library.albumCount(albums.length)} />;
   return (
     <FindFrame find={find} of="albums" inset={spine.paddingRight}>
-      <LegendList
+      <AnimatedLegendList
+        refScrollView={listProps.refScrollView}
+        scrollEventThrottle={16}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
-        renderScrollComponent={heldListScroll}
+        renderScrollComponent={heldAnimatedListScroll}
         ref={list}
         className="flex-1"
         data={rows}

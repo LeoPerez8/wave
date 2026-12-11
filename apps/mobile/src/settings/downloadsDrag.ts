@@ -1,3 +1,4 @@
+import { useListScroll } from "@/lib/useListScroll";
 import type { LegendListRef } from "@legendapp/list/react-native";
 import {
   dropDownload,
@@ -19,16 +20,13 @@ import {
   type ComponentRef,
   type RefObject,
 } from "react";
-import type { ScrollView, View } from "react-native";
+import type { View } from "react-native";
 import { usePanGesture } from "react-native-gesture-handler";
 import {
   scrollTo,
-  useAnimatedRef,
   useAnimatedStyle,
   useFrameCallback,
-  useScrollOffset,
   useSharedValue,
-  type AnimatedRef,
   type SharedValue,
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
@@ -165,8 +163,7 @@ export function useDownloadsDrag({
   rows: readonly DownloadListRow<NativeYtSong>[];
   listRef: RefObject<LegendListRef | null>;
 }) {
-  const scrollRef = useAnimatedRef<ScrollView>();
-  const scroll = useScrollOffset(scrollRef);
+  const { scrollRef, scroll } = useListScroll(0);
   const container = useRef<ComponentRef<typeof View>>(null);
   const viewport = useSharedValue(0);
   const content = useSharedValue(0);
@@ -396,7 +393,7 @@ export function useDownloadsDrag({
     moveSong,
     moveGroup,
     liftedStyle,
-    scrollRef: scrollRef as AnimatedRef<ScrollView> & RefObject<ScrollView | null>,
+    scrollRef,
     container,
     onLayout: (height: number) => viewport.set(height),
   };

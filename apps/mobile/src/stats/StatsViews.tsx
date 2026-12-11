@@ -1,10 +1,12 @@
+import { AnimatedLegendList } from "@legendapp/list/reanimated";
+import { useListScroll } from "@/lib/useListScroll";
 import { useLocalisation } from "@/localisation/localisation";
 import { usePositions } from "@/lib/usePositions";
-import { heldListScroll } from "@/motion/HeldScrollLock";
+import { heldAnimatedListScroll } from "@/motion/HeldScrollLock";
 import type { PlayedAlbum, PlayedArtist } from "@wave/client/db/playedEntities";
 import { PlayedAlbumRow, PlayedArtistRow, type PlayedRowSelection } from "./PlayedEntityViews";
 import IconChartBar from "@tabler/icons-react-native/IconChartBar";
-import { LegendList } from "@legendapp/list/react-native";
+
 import {
   statsPeriods,
   discoverTrackId,
@@ -281,13 +283,16 @@ function RankedEntityList<A extends { readonly id: number | string }>({
   header?: ReactElement | undefined;
 }) {
   const bottomInset = useChromeInset();
+  const { listProps } = useListScroll(0);
   const renderItem = useCallback(
     ({ item, index }: { item: Ranked<A>; index: number }) => renderRow(item, index),
     [renderRow],
   );
   return (
-    <LegendList
-      renderScrollComponent={heldListScroll}
+    <AnimatedLegendList
+      refScrollView={listProps.refScrollView}
+      scrollEventThrottle={16}
+      renderScrollComponent={heldAnimatedListScroll}
       className="flex-1"
       data={ranking}
       keyExtractor={rankedKey}
@@ -370,10 +375,12 @@ export function RankedSongList({
   header?: ReactElement;
 }) {
   const bottomInset = useChromeInset();
+  const { listProps } = useListScroll(0);
   const context = useMemo(() => statsSongsContext(period), [period]);
   return (
     <View className="flex-1">
       <SongList
+        {...listProps}
         {...useRankedSongRows(ranking, context)}
         className="flex-1"
         contentContainerStyle={{ paddingHorizontal: grid.margin, paddingBottom: bottomInset }}

@@ -1,3 +1,4 @@
+import { usePageListOffset } from "@/lib/useListScroll";
 import IconGripVertical from "@tabler/icons-react-native/IconGripVertical";
 import { ICON, playlistFindText, type PlaylistFindText, type PlaylistLayout } from "@wave/core";
 import { useScrollToTop } from "expo-router";
@@ -262,6 +263,7 @@ export function ArrangeablePlaylists({
   useLayoutEffect(() => {
     scrolling.current = listDrag;
   });
+  usePageListOffset(listDrag.drag.scroll, find.initialOffset);
   const { scrollRef } = listDrag;
   // The tab bar's second tap scrolls it to the top, as the other lists.
   useScrollToTop(scrollRef as unknown as RefObject<ScrollViewInstance>);

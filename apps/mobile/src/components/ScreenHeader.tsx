@@ -1,10 +1,14 @@
 import { useLocalisation } from "@/localisation/localisation";
 import IconArrowLeft from "@tabler/icons-react-native/IconArrowLeft";
 import { router } from "@/lib/timingRouter";
+import { headerTitleScale } from "@wave/core";
+import type { ReactNode } from "react";
 import { View } from "react-native";
+import { useAnimatedStyle } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { grid } from "@/catalog/grid";
+import { usePageScroll, usePageScrollStart } from "@/pageGradient/pageScroll";
 import { usePageGradient } from "@/settings/pageGradient";
 
 import { CompactTitle, CompactTitleGround } from "./CompactTitle";
@@ -20,28 +24,81 @@ const HEADER_TOP = 4;
 const BACK_ROW = 48;
 
 /**
- * The height of a header laid over its page (`overlay`, with no title under Back), so what the
+ * The height of a header laid over its page (`overlay`), so what the
  * page pins under it (the artist page's tabs) sits right below.
  */
 export function useOverlayHeaderHeight(): number {
   return useSafeAreaInsets().top + HEADER_TOP + BACK_ROW;
 }
 
+/** Where the title ends up as the list scrolls: the compact title's Body over Title 1. */
+const SMALLEST_TITLE = 16 / 28;
+
 /**
- * The header of a pushed screen: back, then the title in the same quiet voice.
- * Screens that set their title in their content (an album under its cover) omit it.
- * Given [titleLongPress], a long press on the title opens the screen's options
- * next to it, and a ⋯ at the end of its line opens them too, as on a large title.
- * Inside a `CompactTitleFrame`, the page's title appears beside Back once scrolled past.
+ * The title in Back's row, in Title 1, shrinking to the compact title's size as the page's
+ * main list scrolls (Core's `headerTitleScale`, on the UI thread). Too wide for the row, it
+ * first shrinks to fit, then ends in an ellipsis.
+ */
+function HeaderTitle({
+  title,
+  titleLongPress,
+}: {
+  title: string;
+  titleLongPress: TitleLongPress | undefined;
+}) {
+  const scroll = usePageScroll();
+  const start = usePageScrollStart();
+  const shrink = useAnimatedStyle(() => {
+    const scale =
+      scroll === null || start === null
+        ? 1
+        : headerTitleScale({ scroll: scroll.get(), start: start.get(), smallest: SMALLEST_TITLE });
+    return {
+      fontSize: 28 * scale,
+      lineHeight: 10 + 24 * scale,
+      fontWeight: scale <= SMALLEST_TITLE ? "500" : "300",
+    };
+  });
+  return (
+    // The title hugs its text, so a long press's highlight does too, up to the row's room.
+    <View className="mr-1 flex-1 items-start">
+      <View style={{ maxWidth: "100%" }}>
+        <TitlePress titleLongPress={titleLongPress}>
+          <Text
+            accessibilityRole="header"
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            animated
+            style={shrink}
+            minimumFontScale={SMALLEST_TITLE}
+            variant="title1"
+          >
+            {title}
+          </Text>
+        </TitlePress>
+      </View>
+    </View>
+  );
+}
+
+/**
+ * The header of a pushed screen: one row with Back, the title and the screen's [actions] at its
+ * end (docs/spec.md "Title in Back's row"). Screens that set their title in their content (an
+ * album under its cover) omit it; inside a `CompactTitleFrame`, that title appears beside Back
+ * once scrolled past. Given [titleLongPress], a long press on the title opens the screen's
+ * options next to it, and a ⋯ after it opens them too, as on a large title.
  * With the page-top gradient on it has no ground of its own, so the tint shows behind it.
  */
 export function ScreenHeader({
   title,
   titleLongPress,
+  actions,
   overlay = false,
 }: {
-  title?: string;
+  title?: string | undefined;
   titleLongPress?: TitleLongPress | undefined;
+  /** The screen's controls at the end of the row (a list's sort button). */
+  actions?: ReactNode;
   /**
    * Laid over the page's top (the artist page's hero photo): no ground until the compact title
    * shows, and Back on a disc of the ground so it reads over the photo.
@@ -61,7 +118,11 @@ export function ScreenHeader({
       ]}
     >
       {overlay && <CompactTitleGround />}
-      <View className="flex-row items-center" style={{ paddingHorizontal: grid.margin - 12 }}>
+      <View
+        className="flex-row items-center"
+        // Back's glyph and the last control's sit on the page's margins.
+        style={{ paddingLeft: grid.margin - 12, paddingRight: grid.margin - TITLE_CONTROL_OUTDENT }}
+      >
         <View className={overlay ? "rounded-full bg-background/70" : undefined}>
           <IconButton
             icon={IconArrowLeft}
@@ -70,29 +131,16 @@ export function ScreenHeader({
             onPress={() => router.back()}
           />
         </View>
-        <CompactTitle />
+        {title === undefined ? (
+          <View className="flex-1 flex-row items-center">
+            <CompactTitle />
+          </View>
+        ) : (
+          <HeaderTitle title={title} titleLongPress={titleLongPress} />
+        )}
+        {title !== undefined && <TitleMenuButton titleLongPress={titleLongPress} />}
+        {actions}
       </View>
-      {title !== undefined && (
-        <View
-          // A title that takes a long press hugs its text, so its highlight does too, and its ⋯ ends the line.
-          className={
-            titleLongPress === undefined ? undefined : "flex-row items-center justify-between"
-          }
-          style={{ paddingHorizontal: grid.margin, paddingBottom: 16 }}
-        >
-          <TitlePress titleLongPress={titleLongPress}>
-            <Text accessibilityRole="header" numberOfLines={2} variant="title1">
-              {title}
-            </Text>
-          </TitlePress>
-          {titleLongPress !== undefined && (
-            // Its dots end on the page margin, as a large title's do.
-            <View style={{ marginRight: -TITLE_CONTROL_OUTDENT }}>
-              <TitleMenuButton titleLongPress={titleLongPress} />
-            </View>
-          )}
-        </View>
-      )}
     </View>
   );
 }

@@ -333,6 +333,10 @@ While search is open the card sits near the top, fits above the keyboard, and ho
 
 Choosing a result or tapping the veil dismisses the keyboard and fades the card out with its search frame, height and results intact. A keyboard hide already in progress when search opens is ignored until that search session has seen the keyboard show.
 
+### Title in Back's row
+
+On the phone, a pushed page with a fixed title opens with that title beside Back (#2072). Over the first 48dp of scrolling past the opening position, the title shrinks from 28sp to 16sp. Pulling down to reveal Find keeps it full size. Long titles shrink to fit before truncating on one line. Long press and the menu button still open the page's options. Sort sits at the end of the row on Songs, Favorites, a genre and a Library playlist. Library tabs keep their own headers.
+
 ### Compact title
 
 On a pushed page whose title sits in its scrolling content, the title appears beside the Back arrow once scrolled past (#873). A Library playlist, a Library album, both artist pages (the Library's and YouTube Music's), a YT Music playlist or album and a Discover mix have it. The genre page's title is already fixed in the header, so it has none.

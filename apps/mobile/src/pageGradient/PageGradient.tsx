@@ -23,7 +23,7 @@ import { usePageGradient } from "@/settings/pageGradient";
 import { useThemeChoice } from "@/settings/theme";
 import { useThemeColor } from "@/theme/useThemeColor";
 
-import { PageScroll, usePageScroll } from "./pageScroll";
+import { PageScroll, PageScrollStart, usePageScroll } from "./pageScroll";
 
 /**
  * The page-top gradient (Settings › Appearance › Colour at the Top of Pages, #1472): a subtle
@@ -37,10 +37,13 @@ import { PageScroll, usePageScroll } from "./pageScroll";
  */
 export function PageGradientScope({ children }: { children: ReactNode }) {
   const scroll = useSharedValue(0);
+  const start = useSharedValue(0);
   const on = usePageGradient() !== "off";
   return (
     <PageScroll value={scroll}>
-      <ClearRowsContext value={on}>{children}</ClearRowsContext>
+      <PageScrollStart value={start}>
+        <ClearRowsContext value={on}>{children}</ClearRowsContext>
+      </PageScrollStart>
     </PageScroll>
   );
 }

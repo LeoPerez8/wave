@@ -1,3 +1,5 @@
+import Animated from "react-native-reanimated";
+import { useListScroll } from "@/lib/useListScroll";
 /**
  * A collaborative playlist's Collaboration screen (docs/spec.md, Collaborative playlists): its
  * members, each with the minutes of the songs they added that are still in it; Invite People; the
@@ -17,7 +19,7 @@ import type { PlaylistEntryRow, PlaylistRow } from "@wave/client";
 import { playlistEntryDurationMs } from "@wave/client/db/playlists";
 import { router, useFocusEffect } from "expo-router";
 import { Fragment, useCallback, useMemo } from "react";
-import { ScrollView, View } from "react-native";
+import { View } from "react-native";
 
 import { CatalogLine } from "@/catalog/CatalogLine";
 import { CELL, grid } from "@/catalog/grid";
@@ -86,10 +88,13 @@ export function CollaborationScreen({
       refreshCollaborationScreen({ id: playlist.id, name: playlist.name, syncId });
     }, [playlist.id, playlist.name, syncId]),
   );
+  const { scrollRef } = useListScroll(0);
   return (
     <View className="flex-1 bg-background">
       <ScreenHeader title={t.title} />
-      <ScrollView
+      <Animated.ScrollView
+        ref={scrollRef}
+        scrollEventThrottle={16}
         contentContainerStyle={{ paddingHorizontal: grid.margin, paddingBottom: bottom + CELL * 3 }}
       >
         <CatalogLine header>{t.members(rows.length)}</CatalogLine>
@@ -155,7 +160,7 @@ export function CollaborationScreen({
           </Press>
           <Hairline />
         </View>
-      </ScrollView>
+      </Animated.ScrollView>
     </View>
   );
 }

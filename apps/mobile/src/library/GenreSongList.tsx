@@ -1,3 +1,4 @@
+import { useListScroll } from "@/lib/useListScroll";
 import { type LegendListRef } from "@legendapp/list/react-native";
 import type { IndexEntry, LibrarySongSort } from "@wave/core";
 import * as Effect from "effect/Effect";
@@ -39,7 +40,6 @@ import { songIdKey, useRowsNearScreen } from "./pagedSongRows";
 import { appRuntime } from "./runtime";
 import { genreOpeningQuery } from "./genreOpening";
 import { keepRecentlyOpened, useLibraryQuery } from "./sharedQueries";
-import { SongSortButton } from "./SongSortButton";
 import { ListIntroLayout, songCount } from "./TrackList";
 import { useLocalisation } from "@/localisation/localisation";
 import { useSpineEntries } from "./useSpine";
@@ -275,11 +275,13 @@ export function GenreSongList({
     want(nearScreen());
   }, [selection, load, want, nearScreen, opening]);
 
+  const { listProps } = useListScroll(0);
   const source = useCallback((id: number) => summarySongEntry(id, pages.rowOf(id)), [pages]);
 
   return (
     <View className="flex-1">
       <SongList
+        {...listProps}
         ref={list}
         className="flex-1"
         data={ids}
@@ -304,7 +306,6 @@ export function GenreSongList({
             line={songCount(opening?.genre.trackCount ?? genre.trackCount, strings)}
             onPlay={() => play(undefined)}
             onShuffle={() => play(undefined, { shuffle: true })}
-            sortControl={<SongSortButton kind="genre" />}
           />
         }
       />

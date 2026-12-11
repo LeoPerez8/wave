@@ -1,4 +1,6 @@
-import { LegendList } from "@legendapp/list/react-native";
+import { AnimatedLegendList } from "@legendapp/list/reanimated";
+import { useListScroll } from "@/lib/useListScroll";
+
 import { followSearchLine, listMounts, type FollowedArtist } from "@wave/core";
 import { memo, type ReactElement, useState } from "react";
 import { useWindowDimensions, View } from "react-native";
@@ -6,7 +8,7 @@ import { Text } from "@/components/Text";
 
 import { grid } from "@/catalog/grid";
 import { usePreviewBarRoom } from "@/chrome/previewBarRoom";
-import { heldListScroll } from "@/motion/HeldScrollLock";
+import { heldAnimatedListScroll } from "@/motion/HeldScrollLock";
 import { Hairline } from "@/catalog/Hairline";
 import { SettingsSwitch } from "@/components/SettingsSwitch";
 import { useFollowArtistSearch } from "@/library/followArtistSearch";
@@ -68,6 +70,7 @@ function FollowList({
   const { height } = useWindowDimensions();
   // The Look preview bar floats at the bottom: the last row scrolls clear of it.
   const previewBarRoom = usePreviewBarRoom();
+  const { listProps } = useListScroll(0);
   const mounted = useStagedCount(
     listMounts({
       count: follows.length,
@@ -76,14 +79,16 @@ function FollowList({
     }),
   );
   return (
-    <LegendList
+    <AnimatedLegendList
+      refScrollView={listProps.refScrollView}
+      scrollEventThrottle={16}
       className="flex-1"
       data={mounted < follows.length ? follows.slice(0, mounted) : follows}
       keyExtractor={keyOf}
       renderItem={renderItem}
       estimatedItemSize={grid.row}
       recycleItems
-      renderScrollComponent={heldListScroll}
+      renderScrollComponent={heldAnimatedListScroll}
       contentContainerStyle={{
         paddingHorizontal: grid.margin,
         paddingBottom: SECTION_GAP + previewBarRoom,
