@@ -14,7 +14,7 @@ owner approved for #1122.
   account is a sign-in to the sync service and has no relation to the repository.
 - Giving another account write access widens the trust set. The owner decides it on purpose,
   and this file and the next evidence record (`docs/verification/1131.md`) change with it.
-- Maintainers work as `CLAUDE.md` describes: they push to `main` or merge their own PRs without
+- Maintainers work as `AGENTS.md` describes: they push to `main` or merge their own PRs without
   waiting for checks, and they can change workflows. The release bot's version commit and tag
   on `main` keep working as they do today.
 - `main` has no branch protection or ruleset, on purpose. The version commit is pushed with the

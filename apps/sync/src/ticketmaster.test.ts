@@ -60,8 +60,8 @@ describe("Ticketmaster through the sync service", () => {
     assert.deepEqual(
       service.upstream.calls.map((call) => call.url),
       [
-        `https://app.ticketmaster.com/discovery/v2/attractions.json?keyword=Coldplay&classificationName=music&size=200&apikey=${TICKETMASTER_KEY}`,
-        `https://app.ticketmaster.com/discovery/v2/events.json?attractionId=K8vZ917_XCf&countryCode=BR&sort=date%2Casc&size=200&apikey=${TICKETMASTER_KEY}`,
+        `https://app.ticketmaster.com/discovery/v2/attractions.json?keyword=Coldplay&classificationName=music&size=20&apikey=${TICKETMASTER_KEY}`,
+        `https://app.ticketmaster.com/discovery/v2/events.json?attractionId=K8vZ917_XCf&countryCode=BR&sort=date%2Casc&size=30&apikey=${TICKETMASTER_KEY}`,
       ],
     );
     assert.match(service.upstream.calls[0]?.headers.get("user-agent") ?? "", /^Wave /);

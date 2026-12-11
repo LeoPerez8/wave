@@ -67,7 +67,7 @@
     "**/.scratch/**",
     "**/.worktrees/**",
     "**/.claude/worktrees/**",
-    ".claude/skills/impeccable/**",
+    ".agents/skills/impeccable/**",
     "**/worktrees/**",
     "**/.cache/**",
     "**/.turbo/**",

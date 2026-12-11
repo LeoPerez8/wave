@@ -84,7 +84,7 @@ test("Genius is asked through the Wave account's fixed routes, never directly", 
   assert.deepEqual(requests, [
     "/v1/genius/search?q=Imagine%20John%20Lennon",
     "/v1/genius/song?id=10356",
-    "/v1/genius/referents?song=10356&page=1",
+    "/v1/genius/referents?song=10356&page=1&per=10",
   ]);
 });
 
@@ -166,7 +166,7 @@ test("the song's annotations come with its About and reopen offline", async () =
   const first = await loadGenius(ask, service, 100);
   assert.deepEqual(referentIds(first), [2001, 2002, 2003, 2004]);
   assert.ok(
-    requests.some((url) => url.includes("/referents?song=10356&") && url.endsWith("page=1")),
+    requests.some((url) => url.includes("/referents?song=10356&") && url.includes("&page=1&")),
   );
   service.get = async () => {
     throw Error("offline");
@@ -180,7 +180,7 @@ test("every page of Genius's referents is asked until one isn't full", async () 
   service.get = async (url) => {
     if (!url.includes("/referents?")) return get(url);
     requests.push(url);
-    if (url.endsWith("page=2")) return fixture("referents-2");
+    if (url.includes("&page=2&")) return fixture("referents-2");
     const page = fixture("referents-1");
     const one = page.response.referents[1];
     page.response.referents = Array.from({ length: GENIUS_REFERENTS_PER_PAGE }, (_, at) => ({

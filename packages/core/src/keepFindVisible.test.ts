@@ -9,18 +9,30 @@ import {
 } from "./index.ts";
 
 describe("Keep Find Field Visible, as stored", () => {
-  test("is off when nothing is stored", () => {
-    assert.equal(readKeepFindVisible(null), false);
+  test("is on when nothing is stored", () => {
+    assert.equal(readKeepFindVisible(null), true);
   });
 
-  test("is on only for what turning it on stores", () => {
+  test("is off when the stored value is off", () => {
+    assert.equal(readKeepFindVisible("off"), false);
+  });
+
+  test('is on for the "on" phones stored before it became the default', () => {
+    assert.equal(readKeepFindVisible("on"), true);
+  });
+
+  test('is on for any other stored value: only "off" turns it off', () => {
+    for (const stored of ["", "true", "false", "0", "OFF", " off"])
+      assert.equal(readKeepFindVisible(stored), true, stored);
+  });
+
+  test("stores nothing when on", () => {
+    assert.equal(storedKeepFindVisible(true), null);
     assert.equal(readKeepFindVisible(storedKeepFindVisible(true)), true);
-    for (const stored of ["", "off", "true", "1", "ON", "yes"])
-      assert.equal(readKeepFindVisible(stored), false, stored);
   });
 
-  test("stores nothing when off, so it reads back (and syncs) as the default", () => {
-    assert.equal(storedKeepFindVisible(false), null);
+  test("stores off when switched off", () => {
+    assert.equal(storedKeepFindVisible(false), "off");
     assert.equal(readKeepFindVisible(storedKeepFindVisible(false)), false);
   });
 });

@@ -207,7 +207,7 @@ has shipped this combination. A GPL build without Play services remains the way 
 | `fixtures:audio`               | 24 small audio files and `cover.png` in kotlin-shared's test fixtures                                                                               | **Excluded from the grant**: how they were made isn't recorded.           |
 | `fixtures:shazam-pcm`          | Synthesised by `make_fixtures.py`                                                                                                                   | Compatible.                                                               |
 | `data:generated-and-measured`  | Performance results, AGP baseline profile, manifest fixture, the public update certificate                                                          | Compatible.                                                               |
-| `docs:first-party`             | `docs/`, `README.md`, `CONTEXT.md`, `CLAUDE.md`                                                                                                     | Compatible; rights follow the contributors'.                              |
+| `docs:first-party`             | `docs/`, `README.md`, `CONTEXT.md`, `AGENTS.md`, `CLAUDE.md`                                                                                        | Compatible; rights follow the contributors'.                              |
 
 The excluded material stays in the repository, by the owner's decision of 2026-11-18, and none
 of it ships in a release. Apple Music and BlackPlayer EX appear in the docs only as references.

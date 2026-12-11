@@ -5,6 +5,10 @@
 root="$(git rev-parse --show-toplevel)"
 prettier="$root/node_modules/.bin/prettier"
 [ -x "$prettier" ] || exit 0
-mapfile -d '' files < <(git diff --cached --name-only --diff-filter=ACMR -z)
+mapfile -d '' staged < <(git diff --cached --name-only --diff-filter=ACMR -z)
+cd "$root" || exit 1
+# Prettier refuses a symlink named on its command line, such as .claude/skills.
+files=()
+for file in "${staged[@]}"; do [ -L "$file" ] || files+=("$file"); done
 [ "${#files[@]}" -eq 0 ] && exit 0
-cd "$root" && exec "$prettier" --check --ignore-unknown --log-level warn "${files[@]}"
+exec "$prettier" --check --ignore-unknown --log-level warn "${files[@]}"
