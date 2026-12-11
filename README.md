@@ -79,7 +79,11 @@ the project's lint rules and native import exceptions.
 
 ## Agent skills
 
-Two skill packs live in `.claude/skills/`, vendored so every account gets the same copy.
+The agent instructions live in `AGENTS.md`, for every harness: Codex reads it directly, Claude
+Code through `CLAUDE.md` (a one-line `@AGENTS.md` import) and Gemini CLI through
+`.gemini/settings.json`. Skills live in `.agents/skills/`, which Codex and Gemini CLI read; Claude
+Code reads them through `.claude/skills`, a symlink to that folder (on Windows, clone with
+`core.symlinks=true`). Two skill packs live there, vendored so every account gets the same copy.
 
 | Pack          | Source                                                          | Use it for                                                                                                  | Refresh                  |
 | ------------- | --------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- | ------------------------ |
@@ -89,9 +93,13 @@ Two skill packs live in `.claude/skills/`, vendored so every account gets the sa
 `pnpm mattpocock:update` copies the skills upstream's plugin ships, without
 `disable-model-invocation`, so agents reach for them on their own. Upstream's `code-review`
 becomes `matt-code-review`, leaving Claude Code's own `/code-review` in place, and the repo keeps
-its own `implement-spec`. `.claude/skills/mattpocock.json` records the upstream commit. A
-personal skill with the same name (`~/.claude/skills/<name>`) wins over the repo's, so don't keep
-personal copies of these.
+its own `implement-spec`. `.agents/skills/mattpocock.json` records the upstream commit. A
+personal skill with the same name (`~/.claude/skills/<name>`, `~/.agents/skills/<name>` or
+`~/.gemini/skills/<name>`) can win over the repo's, so don't keep personal copies of these.
+
+`pnpm impeccable:update` installs impeccable's build for `.agents/skills` (Codex's subagents
+ride in the skill's `agents/` folder) and Claude Code's impeccable subagents in `.claude/agents`.
+Gemini CLI has no subagents for it, so the skill runs its `reference/degraded/` steps inline there.
 
 Issues live on GitHub; ready tickets carry the `ready-for-agent` label; docs live in `docs/`.
 

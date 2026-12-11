@@ -9,7 +9,7 @@ import * as Effect from "effect/Effect";
 
 /**
  * One shows-level artist's check: the attraction search only while no id is
- * kept, then its events in [country] (a page of 200), each a request to the
+ * kept, then its events in [country] (the next `TICKETMASTER_EVENTS_SIZE`), each a request to the
  * sync service's Ticketmaster routes (Core's `ticketmasterProxy.ts`). So a
  * check costs at most two calls, and one once [keepAttraction] has saved the
  * id. Null when there is no matching attraction or the answer can't be read;

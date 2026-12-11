@@ -483,12 +483,13 @@ export const readPushAnswer = (body: string): SyncPushAnswer => {
 };
 
 /**
- * How big one push gets. The service takes bodies up to 2 MiB; a batch stays
- * well under it, and at a hundred rows, so the service merges each in a few
- * milliseconds of CPU (#1889). It still takes the thousand-row pushes of older
- * apps.
+ * How big one push gets. Timed on Cloudflare (#2070), the service merges a push
+ * of 25 rows in 2–4 ms of CPU and one of 100 in up to 6 ms, past the 5 ms it
+ * keeps each request under; the bytes cap a batch of large rows the same way. A
+ * row bigger than that goes alone. The service still takes the larger pushes of
+ * older apps.
  */
-export const SYNC_PUSH_BATCH = { maxBytes: 1_500_000, maxRows: 100 } as const;
+export const SYNC_PUSH_BATCH = { maxBytes: 64_000, maxRows: 25 } as const;
 
 /** The length of [text] in UTF-8, as a request body counts it. */
 const utf8Length = (text: string): number => {

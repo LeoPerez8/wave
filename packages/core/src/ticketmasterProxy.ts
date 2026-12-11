@@ -8,6 +8,16 @@
 
 import { exactParams } from "./proxyParams.ts";
 
+/**
+ * How many attractions a search asks for. The artist's own attraction is the one whose name is
+ * the artist's (`ticketmasterAttraction`), which Ticketmaster ranks first; a longer list only
+ * costs the service CPU to pass on (#2070).
+ */
+export const TICKETMASTER_ATTRACTIONS_SIZE = 20;
+
+/** How many of an artist's next shows in a country are asked for, soonest first. */
+export const TICKETMASTER_EVENTS_SIZE = 30;
+
 /** The longest artist name the service searches, in characters. */
 export const TICKETMASTER_KEYWORD_MAX_LENGTH = 500;
 
@@ -47,7 +57,7 @@ export const ticketmasterUpstreamUrl = (
       return `https://app.ticketmaster.com/discovery/v2/attractions.json?${query([
         ["keyword", keyword],
         ["classificationName", "music"],
-        ["size", "200"],
+        ["size", String(TICKETMASTER_ATTRACTIONS_SIZE)],
       ])}`;
     }
     case "/v1/ticketmaster/events": {
@@ -58,7 +68,7 @@ export const ticketmasterUpstreamUrl = (
         ["attractionId", attractionId],
         ["countryCode", country],
         ["sort", "date,asc"],
-        ["size", "200"],
+        ["size", String(TICKETMASTER_EVENTS_SIZE)],
       ])}`;
     }
     default:

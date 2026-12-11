@@ -301,7 +301,7 @@ describe("pushBatches", () => {
     );
   });
 
-  test("a push carries at most a hundred rows, across tables, so the service merges it in a few milliseconds", () => {
+  test("a push carries at most 25 rows, across tables, so the service merges it in under 5 ms of CPU", () => {
     const favorites = Array.from({ length: 500 }, (_, n) => ({
       id: `fav-${n}`,
       changedAt: n,
@@ -314,9 +314,9 @@ describe("pushBatches", () => {
 
     for (const batch of batches) {
       const rows = Object.values(batch).reduce((sum, table) => sum + table.length, 0);
-      assert.ok(rows <= 100, `a push of ${rows} rows`);
+      assert.ok(rows <= 25, `a push of ${rows} rows`);
     }
-    assert.equal(batches.length, 10);
+    assert.equal(batches.length, 40);
   });
 
   test("a few changes go up in one push, and nothing to push is no push", () => {
