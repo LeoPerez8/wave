@@ -17,7 +17,7 @@ import {
   type YtArtistSaved,
 } from "./ytArtist.ts";
 import { WIKIDATA_AWARDS_LOOKUP } from "./wikidataAwards.ts";
-import type { WikidataAwardWin, WikidataAwardsKept } from "./wikidataAwards.ts";
+import type { WikidataAwardsKept } from "./wikidataAwards.ts";
 import type { YtSong } from "./ytMusic.ts";
 import type { YtQuietReason } from "./ytSearch.ts";
 
@@ -111,9 +111,8 @@ export const ytArtistAwardsLookupDue = ({
     return false;
   const { awards } = saved.page;
   if (awards === undefined) return true;
+  // Awards an older lookup saved asked fewer names, or Wikidata alone: they're asked again now.
   if ((awards.lookup ?? 1) < WIKIDATA_AWARDS_LOOKUP) return true;
-  // A no match an older lookup saved asked fewer names: it's asked again now.
-  if (awards.outcome === "unmatched" && (awards.lookup ?? 1) < WIKIDATA_AWARDS_LOOKUP) return true;
   return reached(
     now - awards.checkedAt,
     awards.outcome === "unmatched" ? ARTIST_PHOTO_RETRY_MS.unmatched : ARTIST_PAGE_KEPT_MS,
@@ -148,11 +147,11 @@ export interface ArtistPageKept {
   readonly similar: readonly YtArtistCandidate[];
   /** About, or null when the page has no description. */
   readonly about: YtArtistAbout | null;
-  /** The artist's wins from Wikidata (`wikidataAwards` groups them); none for no match. */
-  readonly awards: readonly WikidataAwardWin[];
+  /** The artist's awards as kept (`artistAwards` lists them); undefined with none kept. */
+  readonly awards: WikidataAwardsKept | undefined;
 }
 
-const NOTHING_KEPT: ArtistPageKept = { similar: [], about: null, awards: [] };
+const NOTHING_KEPT: ArtistPageKept = { similar: [], about: null, awards: undefined };
 
 /**
  * What shows of what's [saved] for a Library artist: the kept page's similar
@@ -165,10 +164,7 @@ export const artistPageKept = (saved: YtArtistSaved | null, enabled: boolean): A
     : {
         similar: saved.page.similar ?? [],
         about: ytArtistAbout(saved.page),
-        awards:
-          saved.page.awards?.outcome === "found" && saved.page.awards.source !== "wikipedia"
-            ? saved.page.awards.wins
-            : [],
+        awards: saved.page.awards,
       };
 
 /** How a lookup ended, for the app log: the page kept, no match, or why it got no answer. */

@@ -1,7 +1,8 @@
 /**
- * The artist page's Awards (docs/spec.md › Artist page): the artist's wins from Wikidata's
- * "award received" (P166) statements, with their point in time (P585) and the work they were
- * for (P1686). Core writes the SPARQL the phone sends to Wikidata's public endpoint, reads its
+ * The artist page's Awards (docs/spec.md › Artist page): the artist's wins from English
+ * Wikipedia's awards list when they have one (`wikipediaAwards.ts`), else from Wikidata's "award
+ * received" (P166) statements, with their point in time (P585) and the work they were for
+ * (P1686). Core writes the SPARQL the phone sends to Wikidata's public endpoint, reads its
  * answers, decides the name fallback and groups the wins for About; the phone only asks and saves.
  */
 
@@ -10,14 +11,15 @@ import type { AppLanguage } from "./localisation.ts";
 import {
   wikipediaAwardWins,
   wikipediaAwardsTitle,
-  wikidataAwardsTitleQuery,
+  wikipediaAwardsTitleQuery,
   type WikipediaAsk,
   type WikipediaAwardWin,
 } from "./wikipediaAwards.ts";
 
 /**
- * The lookup's version, saved with a "no match": one saved by an older lookup, which asked fewer
- * names, is looked up again at once rather than after its week (`ytArtistAwardsLookupDue`).
+ * The lookup's version, saved with what it found: awards saved by an older lookup (which asked
+ * fewer names, or Wikidata alone) are looked up again at once rather than after their week or
+ * month (`ytArtistAwardsLookupDue`).
  */
 export const WIKIDATA_AWARDS_LOOKUP = 3;
 
@@ -53,14 +55,19 @@ export interface WikidataAwardWin {
   readonly work: WikidataLabels | null;
 }
 
+/** Where an artist's awards came from, as About's footer names it. */
+export type ArtistAwardsSource = "wikidata" | "wikipedia";
+
 /**
  * The artist's awards as saved with their YouTube Music page (`YtArtistPage.awards`): the wins
- * Wikidata gave, or "no match" when it knew nobody by the channel id or the name, and when.
+ * Wikipedia's awards list gave, else Wikidata's (`source` absent from those an older lookup
+ * saved), or "no match" when Wikidata knew nobody by the channel id or the name, and when.
  */
 export type WikidataAwardsKept =
   | {
       readonly outcome: "found";
       readonly checkedAt: number;
+      /** The lookup that found them (`WIKIDATA_AWARDS_LOOKUP`); absent from the first two. */
       readonly lookup?: number;
       readonly source?: "wikidata";
       readonly wins: readonly WikidataAwardWin[];
@@ -321,6 +328,50 @@ export const wikidataAwards = (
     group.wins.push({ category, year: win.year, work });
     groups.set(row.id, group);
   }
+  return ordered(groups);
+};
+
+/**
+ * Wikipedia's [wins] as About lists them: grouped by their ceremony, the category under it, in
+ * English whatever the app's language, ordered as `wikidataAwards` orders them.
+ */
+export const wikipediaAwards = (wins: readonly WikipediaAwardWin[]): ArtistAward[] => {
+  const groups = new Map<string, { award: string; wins: ArtistAwardWin[] }>();
+  for (const { award, category, year, work } of wins) {
+    const group = groups.get(award) ?? { award, wins: [] };
+    group.wins.push({ category, year, work });
+    groups.set(award, group);
+  }
+  return ordered(groups);
+};
+
+/** The artist's awards for About, and where they came from. */
+export interface ArtistAwardList {
+  readonly source: ArtistAwardsSource;
+  readonly awards: readonly ArtistAward[];
+}
+
+/**
+ * The awards [kept] with the artist's page as About lists them, in [language]: Wikipedia's or
+ * Wikidata's, with their source; none for no match or nothing kept.
+ */
+export const artistAwards = (
+  kept: WikidataAwardsKept | undefined,
+  language: AppLanguage,
+): ArtistAwardList =>
+  kept?.outcome !== "found"
+    ? { source: "wikidata", awards: [] }
+    : kept.source === "wikipedia"
+      ? { source: "wikipedia", awards: wikipediaAwards(kept.wins) }
+      : { source: "wikidata", awards: wikidataAwards(kept.wins, language) };
+
+/**
+ * [groups] as About lists them: the award with the most wins first, then the one won latest, then
+ * by name; each award's wins newest first.
+ */
+const ordered = (
+  groups: ReadonlyMap<string, { readonly award: string; readonly wins: ArtistAwardWin[] }>,
+): ArtistAward[] => {
   const latest = (award: ArtistAward): number | null => award.years[0] ?? null;
   return (
     [...groups]
@@ -364,15 +415,17 @@ export interface ArtistAwardsShown {
   readonly rows: readonly ArtistAwardRow[];
   /** Show more past four awards, Show less once [all] are open; null with four or fewer. */
   readonly toggle: string | null;
+  /** "Source: Wikipedia" or "Source: Wikidata", as the awards came. */
+  readonly source: string;
 }
 
 /**
- * About's Awards for [awards] (`wikidataAwards`'s): the heading with the count of wins, then the
+ * About's Awards for [list] (`artistAwards`'s): the heading with the count of wins, then the
  * first four awards, or all of them once Show more is open ([all]), each with its line and its
- * wins in [strings]' words.
+ * wins, and the source, in [strings]' words.
  */
 export const artistAwardsShown = (
-  awards: readonly ArtistAward[],
+  { source, awards }: ArtistAwardList,
   all: boolean,
   strings: Catalogue,
 ): ArtistAwardsShown => {
@@ -404,31 +457,36 @@ export const artistAwardsShown = (
         : all
           ? strings.library.showLess
           : strings.library.showMore,
+    source:
+      source === "wikipedia" ? strings.library.awardsSourceWikipedia : strings.library.awardsSource,
   };
 };
 
 /** Sends a SPARQL query to Wikidata and gives its JSON answer; it fails when none comes. */
 export type WikidataAsk = (query: string) => Promise<unknown>;
 
-/** An answer from Wikidata that isn't a SPARQL answer: the lookup fails and saves nothing. */
+/** An answer from Wikidata or Wikipedia that Wave can't read: the lookup fails and saves nothing. */
 export class WikidataUnreadable extends Error {
   constructor() {
-    super("Wikidata's answer can't be read");
+    super("Wikidata's or Wikipedia's answer can't be read");
   }
 }
 
 /**
- * Looks the artist's awards up on Wikidata: by the YouTube channel id their YouTube Music browse
- * id is, then, only when nobody has it, by their name and the name their YouTube Music page
- * gives ([pageName]), in one query (`wikidataArtistMatch`: one musician or musical group of those
- * names, else no match), and that item's awards. Only the browse id, then the names, are sent. A request [ask] gets no answer for, or an answer that can't be read, fails
- * it, so nothing is saved.
+ * Looks the artist's awards up: their Wikidata item by the YouTube channel id their YouTube Music
+ * browse id is, then, only when nobody has it, by their name and the name their YouTube Music
+ * page gives ([pageName]), in one query (`wikidataArtistMatch`: one musician or musical group of
+ * those names, else no match). With the item found, its English Wikipedia awards list
+ * (`wikipediaAwardsTitle`) is asked of [askWikipedia] by its title alone; that page's wins when
+ * it has any (`wikipediaAwardWins`), else the item's Wikidata awards. Only the browse id, then
+ * the names, go to Wikidata, and only the title to Wikipedia. A request that gets no answer, or an
+ * answer that can't be read, fails it, so nothing is saved.
  */
-export const lookUpWikidataAwards = async (
+export const lookUpArtistAwards = async (
   artist: { readonly browseId: string; readonly name: string; readonly pageName?: string },
   ask: WikidataAsk,
+  askWikipedia: WikipediaAsk,
   now: () => number,
-  askWikipedia?: WikipediaAsk,
 ): Promise<WikidataAwardsKept> => {
   const read = async (query: string | null): Promise<WikidataAwardsRead> => {
     if (query === null) return { status: "unmatched" };
@@ -442,30 +500,30 @@ export const lookUpWikidataAwards = async (
     const item = byName === null ? null : wikidataArtistMatch(await ask(byName));
     if (item !== null) found = await read(wikidataAwardsQuery({ item }));
   }
-  if (found.status === "found") {
-    if (askWikipedia !== undefined) {
-      const query = wikidataAwardsTitleQuery(found.item);
-      const titleAnswer = query === null ? null : await ask(query);
-      const title = titleAnswer === null ? null : wikipediaAwardsTitle(titleAnswer);
-      if (title !== null) {
-        const answer = await askWikipedia(title);
-        if (typeof answer !== "object" || answer === null) throw new WikidataUnreadable();
-        const apiError = (answer as { error?: { code?: unknown } }).error;
-        if (apiError && apiError.code !== "missingtitle") throw new WikidataUnreadable();
-        const wins = apiError
-          ? null
-          : wikipediaAwardWins(answer, [artist.name, artist.pageName ?? ""]);
-        if (wins !== null)
-          return {
-            outcome: "found",
-            source: "wikipedia",
-            checkedAt: now(),
-            lookup: WIKIDATA_AWARDS_LOOKUP,
-            wins,
-          };
-      }
-    }
-    return { outcome: "found", checkedAt: now(), lookup: WIKIDATA_AWARDS_LOOKUP, wins: found.wins };
+  if (found.status !== "found")
+    return { outcome: "unmatched", checkedAt: now(), lookup: WIKIDATA_AWARDS_LOOKUP };
+  const titleQuery = wikipediaAwardsTitleQuery(found.item);
+  const title = titleQuery === null ? null : wikipediaAwardsTitle(await ask(titleQuery));
+  if (title !== null) {
+    const page = wikipediaAwardWins(await askWikipedia(title), [
+      artist.name,
+      artist.pageName ?? "",
+    ]);
+    if (page.status === "unreadable") throw new WikidataUnreadable();
+    if (page.status === "found")
+      return {
+        outcome: "found",
+        source: "wikipedia",
+        checkedAt: now(),
+        lookup: WIKIDATA_AWARDS_LOOKUP,
+        wins: page.wins,
+      };
   }
-  return { outcome: "unmatched", checkedAt: now(), lookup: WIKIDATA_AWARDS_LOOKUP };
+  return {
+    outcome: "found",
+    source: "wikidata",
+    checkedAt: now(),
+    lookup: WIKIDATA_AWARDS_LOOKUP,
+    wins: found.wins,
+  };
 };

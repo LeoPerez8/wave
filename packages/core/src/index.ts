@@ -4216,25 +4216,28 @@ export {
   WIKIDATA_AWARDS_LOOKUP,
   WIKIDATA_SPARQL_URL,
   WikidataUnreadable,
+  artistAwards,
   artistAwardsShown,
-  lookUpWikidataAwards,
+  lookUpArtistAwards,
   wikidataArtistMatch,
   wikidataArtistQuery,
   wikidataAwardWins,
   wikidataAwards,
   wikidataAwardsQuery,
   wikidataQueryUrl,
+  wikipediaAwards,
 } from "./wikidataAwards.ts";
 export {
   WIKIPEDIA_API_URL,
   wikipediaAwardWins,
-  wikipediaAwards,
   wikipediaAwardsTitle,
+  wikipediaAwardsTitleQuery,
   wikipediaAwardsUrl,
-  wikidataAwardsTitleQuery,
 } from "./wikipediaAwards.ts";
-export type { WikipediaAsk, WikipediaAwardWin } from "./wikipediaAwards.ts";
+export type { WikipediaAsk, WikipediaAwardWin, WikipediaAwardsRead } from "./wikipediaAwards.ts";
 export type {
+  ArtistAwardList,
+  ArtistAwardsSource,
   ArtistAward,
   ArtistAwardRow,
   ArtistAwardWin,

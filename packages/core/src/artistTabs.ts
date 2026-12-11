@@ -4,7 +4,7 @@
  */
 
 import { findInPlaylistHead } from "./findInPlaylist.ts";
-import type { ArtistAward } from "./wikidataAwards.ts";
+import type { ArtistAwardList } from "./wikidataAwards.ts";
 
 /** A tab of the artist page, in the bar's order. */
 export type ArtistTab = "popular" | "discography" | "inLibrary" | "about";
@@ -91,8 +91,8 @@ export type ArtistTabItem<S, R, A, C = never> =
   | { readonly type: "skeletons" }
   /** About's description and counts, without a heading of its own: the tab names it. */
   | { readonly type: "about"; readonly about: A }
-  /** Awards: the artist's wins from Wikidata, grouped by award (`wikidataAwards`). */
-  | { readonly type: "awards"; readonly awards: readonly ArtistAward[] }
+  /** Awards: the artist's wins, grouped by award, and their source (`artistAwards`). */
+  | { readonly type: "awards"; readonly awards: ArtistAwardList }
   /** The artist's upcoming shows. */
   | { readonly type: "shows" }
   /** The page's Stats block. */
@@ -146,8 +146,8 @@ export interface ArtistTabsInput<
   readonly about: A | null;
   /** Fans might also like, in the order they show. */
   readonly similar: readonly R[];
-  /** The artist's awards (`wikidataAwards`'s), none when left out. */
-  readonly awards?: readonly ArtistAward[];
+  /** The artist's awards (`artistAwards`'s), none when left out. */
+  readonly awards?: ArtistAwardList;
   /** Whether the artist has upcoming shows to list. */
   readonly shows: boolean;
   /** Whether the page has a Stats block. */
@@ -175,13 +175,15 @@ export interface ArtistTabsView<S, R, A, C = never> {
 /** Whether About has anything to show: a description, awards, shows, stats or similar artists. */
 const aboutItems = <S, R, A extends { readonly description: string }, C extends ArtistRelease>({
   about,
-  awards = [],
+  awards,
   shows,
   stats,
   similar,
 }: ArtistTabsInput<S, R, A, C>): ArtistTabItem<S, R, A, C>[] => [
   ...(about !== null && about.description.trim() !== "" ? [{ type: "about" as const, about }] : []),
-  ...(awards.length > 0 ? [{ type: "awards" as const, awards }] : []),
+  ...(awards !== undefined && awards.awards.length > 0
+    ? [{ type: "awards" as const, awards }]
+    : []),
   ...(shows ? [{ type: "shows" as const }] : []),
   ...(stats ? [{ type: "stats" as const }] : []),
   ...(similar.length > 0

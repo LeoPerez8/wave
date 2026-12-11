@@ -1,193 +1,353 @@
-/** Reads the English Wikipedia awards list used by an artist page (docs/spec.md, Artist page). */
+/**
+ * The artist page's Awards from English Wikipedia (docs/spec.md › Artist page): the wins on the
+ * artist's "List of awards and nominations received by …" page. Core finds the page's title on
+ * Wikidata, writes the request the phone sends and reads the page's wikitext; the phone only asks.
+ */
 
-/** English Wikipedia's public API. */
+/** English Wikipedia's public API, asked with no key. */
 // not UI text: Wikipedia's API endpoint
 export const WIKIPEDIA_API_URL = "https://en.wikipedia.org/w/api.php";
 
-/** One win as Wikipedia writes it. */
+/** One win as Wikipedia writes it, in English. */
 export interface WikipediaAwardWin {
+  /** The ceremony or award ("Grammy Awards", "Alternative Press Music Awards"). */
   readonly award: string;
+  /** The category ("Best Pop Duo/Group Performance"), or null without one. */
   readonly category: string | null;
+  /** The year it was won, or null without one. */
   readonly year: number | null;
+  /** The work it was for, or null when the cell names the artist or nothing. */
   readonly work: string | null;
 }
 
-/** Groups plain Wikipedia wins by ceremony for About's existing award rows. */
-export const wikipediaAwards = (wins: readonly WikipediaAwardWin[]) => {
-  const groups = new Map<
-    string,
-    {
-      id: string;
-      award: string;
-      wins: { category: string | null; year: number | null; work: string | null }[];
-    }
-  >();
-  for (const win of wins) {
-    const row = groups.get(win.award) ?? { id: win.award, award: win.award, wins: [] };
-    row.wins.push({ category: win.category, year: win.year, work: win.work });
-    groups.set(win.award, row);
-  }
-  return [...groups.values()].map((row) => ({
-    ...row,
-    years: [...new Set(row.wins.flatMap((win) => (win.year === null ? [] : [win.year])))].sort(
-      (a, b) => b - a,
-    ),
-    wins: row.wins.sort((a, b) => (b.year ?? -Infinity) - (a.year ?? -Infinity)),
-  }));
+/** Sends a page title to Wikipedia's API and gives its JSON answer; it fails when none comes. */
+export type WikipediaAsk = (title: string) => Promise<unknown>;
+
+const ITEM_ID = /^Q[1-9][0-9]{0,11}$/;
+// not UI text: the start of the awards list's title on English Wikipedia
+const LIST_TITLE = "List of awards and nominations received by ";
+
+/**
+ * The query for the English Wikipedia title of [item]'s awards list: its "has list" (P2354) item's
+ * article, and the artist's own article to build the title from. Null for an id that isn't one.
+ */
+export const wikipediaAwardsTitleQuery = (item: string): string | null => {
+  if (!ITEM_ID.test(item)) return null;
+  // not UI text: a SPARQL query
+  return `SELECT ?listTitle ?artistTitle WHERE {
+VALUES ?item { wd:${item} }
+OPTIONAL { ?item wdt:P2354 ?list . ?listPage schema:about ?list ; schema:isPartOf <https://en.wikipedia.org/> ; schema:name ?listTitle .
+FILTER(STRSTARTS(?listTitle, "${LIST_TITLE}")) }
+OPTIONAL { ?article schema:about ?item ; schema:isPartOf <https://en.wikipedia.org/> ; schema:name ?artistTitle }
+}`;
 };
 
-/** One artist's English Wikipedia awards title query. */
-// not UI text: a SPARQL query
-export const wikidataAwardsTitleQuery = (item: string): string | null =>
-  /^Q[1-9][0-9]{0,11}$/.test(item)
-    ? `SELECT ?listTitle ?artistTitle WHERE { VALUES ?item { wd:${item} } OPTIONAL { ?item wdt:P2354 ?list . ?listPage schema:about ?list ; schema:isPartOf <https://en.wikipedia.org/> ; schema:name ?listTitle } OPTIONAL { ?article schema:about ?item ; schema:isPartOf <https://en.wikipedia.org/> ; schema:name ?artistTitle } } LIMIT 1`
-    : null;
-
-/** Title to request, preferring the P2354 list sitelink, else the artist article title. */
+/**
+ * The awards list's title from an answer to `wikipediaAwardsTitleQuery`: the "has list" article,
+ * else "List of awards and nominations received by <the artist's article>"; null with neither.
+ */
 export const wikipediaAwardsTitle = (answer: unknown): string | null => {
-  if (typeof answer !== "object" || answer === null) return null;
-  const results = (answer as { results?: { bindings?: unknown } }).results;
-  if (!Array.isArray(results?.bindings)) return null;
-  const row = results.bindings[0] as Record<string, { value?: unknown }> | undefined;
-  const listTitle = row?.listTitle?.value;
-  const artistTitle = row?.artistTitle?.value;
-  if (typeof listTitle === "string" && listTitle.trim()) return listTitle.trim();
-  return typeof artistTitle === "string" && artistTitle.trim()
-    ? `List of awards and nominations received by ${artistTitle.trim()}`
-    : null;
+  const bindings = (answer as { results?: { bindings?: unknown } } | null)?.results?.bindings;
+  if (!Array.isArray(bindings)) return null;
+  const titleOf = (variable: string): string | undefined => {
+    for (const row of bindings) {
+      const value = (row as Record<string, { value?: unknown } | undefined> | null)?.[variable]
+        ?.value;
+      if (typeof value === "string" && value.trim() !== "") return value.trim();
+    }
+    return undefined;
+  };
+  const list = titleOf("listTitle");
+  if (list !== undefined) return list;
+  const artist = titleOf("artistTitle");
+  return artist === undefined ? null : LIST_TITLE + artist;
 };
 
-/** URL that asks for only the selected page's wikitext. */
-export const wikipediaAwardsUrl = (title: string): string => {
-  const url = new URL(WIKIPEDIA_API_URL);
-  url.search = new URLSearchParams({
+/** The URL Wikipedia's API is asked at for [title]'s wikitext, redirects followed. */
+export const wikipediaAwardsUrl = (title: string): string =>
+  `${WIKIPEDIA_API_URL}?${new URLSearchParams({
     action: "parse",
     page: title,
     prop: "wikitext",
     redirects: "1",
     format: "json",
     formatversion: "2",
-  }).toString();
-  return url.toString();
-};
+  }).toString()}`;
 
-/** Wikipedia API port: receives one page title and returns its JSON answer. */
-export type WikipediaAsk = (title: string) => Promise<unknown>;
+/** What Wikipedia's answer about a page says. */
+export type WikipediaAwardsRead =
+  /** The page's wins, at least one. */
+  | { readonly status: "found"; readonly wins: readonly WikipediaAwardWin[] }
+  /** No such page, or a page with no win Wave can read. */
+  | { readonly status: "none" }
+  /** Not an answer from Wikipedia's API. */
+  | { readonly status: "unreadable" };
 
-/** Removes common wikitext markup and templates, leaving readable cell text. */
-const plain = (source: string): string =>
-  source
-    .replace(/<ref\b[^>]*>[\s\S]*?<\/ref\s*>/gi, " ")
-    .replace(/<ref\b[^>]*\/>/gi, " ")
-    .replace(/\[\[(?:[^\]|]*\|)?([^\]]+)\]\]/g, "$1")
-    .replace(/\[https?:\/\/[^\s\]]+\s+([^\]]+)\]/g, "$1")
-    .replace(/'''''?([^']+?)'''''?/g, "$1")
-    .replace(/\{\{[^{}]*\}\}/g, " ")
-    .replace(/<[^>]+>/g, " ")
-    .replace(/&nbsp;|&#160;/gi, " ")
-    .replace(/&amp;/gi, "&")
-    .replace(/\s+/g, " ")
-    .trim();
-
-const cellParts = (line: string): string[] =>
-  line
-    .replace(/^\s*\|[-}]?\s*/, "")
-    .split(/\s*(?:\|\||!!)\s*/)
-    .map((cell) => cell.replace(/^\s*\w+\s*=\s*/, "").trim());
-
-/** Reads wins from a Wikipedia parse answer, or null when no supported awards table has wins. */
-export const wikipediaAwardWins = (
-  answer: unknown,
-  artistNames: readonly string[] = [],
-): WikipediaAwardWin[] | null => {
-  if (typeof answer !== "object" || answer === null) return null;
-  const parse = (answer as { parse?: { wikitext?: unknown } }).parse;
-  const source = typeof parse?.wikitext === "string" ? parse.wikitext : null;
-  if (source === null) return null;
-  const normalizedNames = artistNames
-    .map((name) => name.trim().toLocaleLowerCase())
-    .filter(Boolean);
-  const wins: WikipediaAwardWin[] = [];
-  let ceremony = "";
-  const sections = source.split(/^==+\s*(.*?)\s*==+\s*$/m);
-  for (let section = 0; section < sections.length; section++) {
-    if (section % 2 === 1) ceremony = plain(sections[section]!);
-    const text = sections[section]!;
-    const tables: string[] = text.match(/\{\|[\s\S]*?\|\}/g) ?? [];
-    if (/\{\{\s*awards table\s*\}\}/i.test(text))
-      tables.push(text.slice(text.search(/\{\{\s*awards table\s*\}\}/i)));
-    for (const table of tables) {
-      const lines = table.split(/\r?\n/);
-      const templateLayout = /\{\{\s*awards table\s*\}\}/i.test(table);
-      let headers: string[] = templateLayout
-        ? ["year", "nominee / work", "category", "result"]
-        : [];
-      let rows: string[][] = [];
-      let current: string[] = [];
-      const flush = () => {
-        if (current.length) rows.push(current);
-        current = [];
-      };
-      for (const line of lines) {
-        if (/^\s*!/.test(line)) {
-          flush();
-          if (/^\s*!\s*scope\s*=\s*row\b/i.test(line)) {
-            const value = line.split("|").slice(1).join("|").trim();
-            if (value) current.push(value);
-          } else if (!templateLayout) {
-            const content = line.includes("|")
-              ? line.slice(line.indexOf("|") + 1).trim()
-              : line.replace(/^\s*!/, "");
-            headers = [...headers, ...cellParts(content)];
-          }
-        } else if (/^\s*\|-/.test(line)) flush();
-        else if (/^\s*\|/.test(line) && !/^\s*\|\}/.test(line)) current.push(...cellParts(line));
-      }
-      flush();
-      const header = headers.map((value) => plain(value).toLocaleLowerCase());
-      const index = (...needles: RegExp[]) =>
-        header.findIndex((value) => needles.some((needle) => needle.test(value)));
-      const awardColumn = index(/award ceremony|ceremony|award(?!.*category)/);
-      const yearColumn = index(/year/);
-      const workColumn = index(/nominee|work/);
-      const categoryColumn = index(/category|award/);
-      const resultColumn = index(/result/);
-      if (
-        yearColumn < 0 ||
-        resultColumn < 0 ||
-        categoryColumn < 0 ||
-        (awardColumn < 0 && !templateLayout)
-      )
-        continue;
-      let carried: string[] = [];
-      for (const cells of rows) {
-        const expanded = [...carried];
-        cells.forEach((value, i) => {
-          expanded[i] = value;
-        });
-        carried = expanded;
-        const resultCell = expanded[resultColumn] ?? "";
-        const result = plain(resultCell);
-        if (
-          !/\{\{\s*(?:won|yes|winner|gold)\b/i.test(resultCell) &&
-          !/^(?:win|won|yes|winner|gold)\b/i.test(result)
-        )
-          continue;
-        const yearMatch = /\b(\d{4})\b/.exec(plain(expanded[yearColumn] ?? ""));
-        let work = workColumn < 0 ? null : plain(expanded[workColumn] ?? "") || null;
-        if (work && normalizedNames.includes(work.toLocaleLowerCase())) work = null;
-        const rowCeremony = awardColumn >= 0 ? plain(expanded[awardColumn] ?? "") : ceremony;
-        const category = plain(expanded[categoryColumn] ?? "") || null;
-        const award = rowCeremony || ceremony || category;
-        if (award)
-          wins.push({
-            award,
-            category: rowCeremony ? category : null,
-            year: yearMatch ? Number(yearMatch[1]) : null,
-            work,
-          });
-      }
+/** Splits [text] at each top-level [separator], outside links, templates and tags. */
+const splitTop = (text: string, separator: string): string[] => {
+  const parts: string[] = [];
+  let depth = 0;
+  let start = 0;
+  for (let i = 0; i < text.length; i++) {
+    const two = text.slice(i, i + 2);
+    if (two === "[[" || two === "{{") {
+      depth++;
+      i++;
+    } else if ((two === "]]" || two === "}}") && depth > 0) {
+      depth--;
+      i++;
+    } else if (depth === 0 && text.startsWith(separator, i)) {
+      parts.push(text.slice(start, i));
+      start = i + separator.length;
+      i += separator.length - 1;
     }
   }
-  return wins.length ? wins : null;
+  parts.push(text.slice(start));
+  return parts;
+};
+
+/** A table cell: its attributes (rowspan, colspan) and its wikitext. */
+interface Cell {
+  readonly header: boolean;
+  readonly rowspan: number;
+  readonly colspan: number;
+  readonly text: string;
+}
+
+const spanOf = (attributes: string, name: string): number => {
+  const span = new RegExp(`${name}\\s*=\\s*["']?(\\d+)`, "i").exec(attributes)?.[1];
+  return span === undefined ? 1 : Math.max(1, Math.min(200, Number(span)));
+};
+
+/** A cell's source ("rowspan=2 | Twenty One Pilots") as its attributes and its text. */
+const cellOf = (source: string, header: boolean): Cell => {
+  const parts = splitTop(source, "|");
+  const attributes = parts.length > 1 && /=/.test(parts[0]!) ? parts[0]! : "";
+  const text = attributes === "" ? source : parts.slice(1).join("|");
+  return {
+    header,
+    rowspan: spanOf(attributes, "rowspan"),
+    colspan: spanOf(attributes, "colspan"),
+    text: text.trim(),
+  };
+};
+
+/** Templates whose last argument is their text. */
+// not UI text: wikitext template names
+const KEEP_LAST = /^(?:nowrap|nobr|small|sort|lang|nowrap begin|center|abbr|sup)$/i;
+
+/** [wikitext] as plain text: refs and notes dropped, links and templates read to their text. */
+const plain = (wikitext: string): string => {
+  let text = wikitext
+    .replace(/<ref\b[^>]*\/>/gi, "")
+    .replace(/<ref\b[^>]*>[\s\S]*?<\/ref\s*>/gi, "")
+    .replace(/<!--[\s\S]*?-->/g, "")
+    .replace(/<br\s*\/?>/gi, " ");
+  // Innermost templates first, until none is left.
+  for (let pass = 0; pass < 20 && /\{\{/.test(text); pass++) {
+    const next = text.replace(/\{\{([^{}]*)\}\}/g, (_, body: string) => {
+      const [name, ...args] = splitTop(body, "|").map((part) => part.trim());
+      if (name === "!") return "|";
+      if (KEEP_LAST.test(name ?? "")) {
+        const positional = args.filter((arg) => !/^\w+\s*=/.test(arg));
+        return /^abbr$/i.test(name!) ? (positional[0] ?? "") : (positional.at(-1) ?? "");
+      }
+      return "";
+    });
+    if (next === text) break;
+    text = next;
+  }
+  return text
+    .replace(/\[\[(?:[^\]|]*\|)?([^\]]*)\]\]/g, "$1")
+    .replace(/\[https?:\/\/\S+\s+([^\]]+)\]/g, "$1")
+    .replace(/'{2,}/g, "")
+    .replace(/<[^>]+>/g, "")
+    .replace(/&nbsp;|&#160;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&ndash;/gi, "–")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/^["“](.*)["”]$/, "$1")
+    .trim();
+};
+
+/** A result cell that says the nomination won. */
+// not UI text: wikitext result templates and words
+const WON = /\{\{\s*(?:won|win|winner|yes\s*\|\s*won)\s*(?:\||\}\})|^\s*(?:won|winner)\b/i;
+
+/** The columns of a table, by its headers. */
+interface Columns {
+  readonly ceremony: number;
+  readonly year: number;
+  readonly work: number;
+  readonly category: number;
+  readonly result: number;
+}
+
+const columnsOf = (headers: readonly string[]): Columns | null => {
+  const names = headers.map((header) => plain(header).toLowerCase());
+  const find = (pattern: RegExp, except = -1): number =>
+    names.findIndex((name, index) => index !== except && pattern.test(name));
+  const result = find(/^result|outcome/);
+  const year = find(/year|^date/);
+  const work = find(/nominee|work|recipient|nominated/);
+  let category = find(/category/);
+  let ceremony = find(/ceremony|^award|organi[sz]ation|^event/, category);
+  if (category < 0) {
+    category = ceremony;
+    ceremony = -1;
+  }
+  return result < 0 || category < 0 ? null : { ceremony, year, work, category, result };
+};
+
+/** [rows] of cells laid out on a grid, each rowspan and colspan filled in. */
+const gridOf = (rows: readonly (readonly Cell[])[]): string[][] => {
+  const grid: string[][] = [];
+  const carried: { text: string; left: number }[] = [];
+  for (const row of rows) {
+    const line: string[] = [];
+    let column = 0;
+    const takeCarried = () => {
+      while (carried[column] !== undefined && carried[column]!.left > 0) {
+        line[column] = carried[column]!.text;
+        carried[column]!.left--;
+        column++;
+      }
+    };
+    for (const cell of row) {
+      takeCarried();
+      for (let span = 0; span < cell.colspan; span++) {
+        line[column] = cell.text;
+        carried[column] = { text: cell.text, left: cell.rowspan - 1 };
+        column++;
+      }
+    }
+    takeCarried();
+    grid.push(line);
+  }
+  return grid;
+};
+
+/** One table: its headers and its rows' cells. */
+interface Table {
+  readonly headers: readonly string[];
+  readonly rows: readonly (readonly Cell[])[];
+  /** The nearest heading above it. */
+  readonly heading: string;
+}
+
+/** The columns `{{awards table}}` opens with, before the headers the page adds. */
+// not UI text: the template's column headers
+const AWARDS_TABLE_HEADERS = ["Year", "Nominee / work", "Award", "Result"];
+
+/** The tables of [wikitext], `{| … |}` and `{{awards table}} … {{end}}` alike. */
+const tablesOf = (wikitext: string): Table[] => {
+  const tables: Table[] = [];
+  let heading = "";
+  let open: { headers: string[]; rows: Cell[][]; row: Cell[] | null; heading: string } | null =
+    null;
+  const close = () => {
+    if (open === null) return;
+    if (open.row !== null && open.row.length > 0) open.rows.push(open.row);
+    tables.push({ headers: open.headers, rows: open.rows, heading: open.heading });
+    open = null;
+  };
+  for (const rawLine of wikitext.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    const title = /^(={2,6})\s*(.+?)\s*\1$/.exec(line);
+    if (title !== null && open === null) {
+      heading = plain(title[2]!);
+      continue;
+    }
+    if (open === null) {
+      if (line.startsWith("{|")) open = { headers: [], rows: [], row: null, heading };
+      // not UI text: the awards table template's name
+      else if (/^\{\{\s*awards? table\b/i.test(line))
+        open = { headers: [...AWARDS_TABLE_HEADERS], rows: [], row: null, heading };
+      continue;
+    }
+    const table = open as { headers: string[]; rows: Cell[][]; row: Cell[] | null };
+    if (line.startsWith("|}") || /^\{\{\s*end\s*\}\}/i.test(line)) {
+      close();
+      continue;
+    }
+    if (line.startsWith("|+")) continue;
+    if (line.startsWith("|-")) {
+      if (table.row !== null && table.row.length > 0) table.rows.push(table.row);
+      table.row = [];
+      continue;
+    }
+    const header = line.startsWith("!");
+    if (header || line.startsWith("|")) {
+      const cells = splitTop(line.slice(1), header ? "!!" : "||").flatMap((part) =>
+        header ? splitTop(part, "||") : [part],
+      );
+      // A header row before any data row names the columns; a row header is a cell.
+      if (header && table.rows.length === 0 && (table.row === null || table.row.length === 0)) {
+        if (/scope\s*=\s*"?row/i.test(line)) {
+          table.row = cells.map((cell) => cellOf(cell, true));
+        } else {
+          table.headers.push(...cells.map((cell) => cellOf(cell, true).text));
+        }
+        continue;
+      }
+      table.row = [...(table.row ?? []), ...cells.map((cell) => cellOf(cell, header))];
+      continue;
+    }
+    // A line that goes on the last cell (a ref or a list over several lines).
+    const last = table.row?.at(-1);
+    if (table.row !== null && last !== undefined)
+      table.row[table.row.length - 1] = { ...last, text: `${last.text}\n${line}` };
+  }
+  close();
+  return tables;
+};
+
+/** [name] for comparing: lower case, "the" and punctuation dropped. */
+const sameName = (name: string): string =>
+  name
+    .toLowerCase()
+    .replace(/^the\s+/, "")
+    .replace(/[^\p{L}\p{N}]+/gu, "");
+
+/**
+ * What an answer to `wikipediaAwardsUrl` says, for the artist [names]: the wins its tables hold
+ * (a row whose result is a win; nominations left out), found for no page, a page with no win Wave
+ * can read, or unreadable for an answer that isn't Wikipedia's. A work naming the artist is none.
+ */
+export const wikipediaAwardWins = (
+  answer: unknown,
+  names: readonly string[],
+): WikipediaAwardsRead => {
+  if (typeof answer !== "object" || answer === null) return { status: "unreadable" };
+  const error = (answer as { error?: { code?: unknown } }).error;
+  // not UI text: Wikipedia's error code for a page that doesn't exist
+  if (error !== undefined)
+    return error?.code === "missingtitle" ? { status: "none" } : { status: "unreadable" };
+  const wikitext = (answer as { parse?: { wikitext?: unknown } }).parse?.wikitext;
+  if (typeof wikitext !== "string") return { status: "unreadable" };
+  const artist = new Set(names.map(sameName).filter((name) => name !== ""));
+  const wins: WikipediaAwardWin[] = [];
+  for (const table of tablesOf(wikitext)) {
+    const columns = columnsOf(table.headers);
+    if (columns === null) continue;
+    for (const row of gridOf(table.rows)) {
+      if (!WON.test(row[columns.result] ?? "")) continue;
+      const read = (column: number): string | null =>
+        column < 0 ? null : plain(row[column] ?? "") || null;
+      const ceremony = read(columns.ceremony) ?? (table.heading || null);
+      const category = read(columns.category);
+      const award = ceremony ?? category;
+      if (award === null) continue;
+      const work = read(columns.work);
+      const year = /\b(1[89]\d\d|20\d\d)\b/.exec(read(columns.year) ?? "")?.[1];
+      wins.push({
+        award,
+        category: ceremony === null || category === award ? null : category,
+        year: year === undefined ? null : Number(year),
+        work: work === null || artist.has(sameName(work)) ? null : work,
+      });
+    }
+  }
+  return wins.length === 0 ? { status: "none" } : { status: "found", wins };
 };

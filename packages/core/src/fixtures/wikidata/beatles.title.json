@@ -1,0 +1,21 @@
+{
+  "head": {
+    "vars": ["listTitle", "artistTitle"]
+  },
+  "results": {
+    "bindings": [
+      {
+        "artistTitle": {
+          "xml:lang": "en",
+          "type": "literal",
+          "value": "The Beatles"
+        },
+        "listTitle": {
+          "xml:lang": "en",
+          "type": "literal",
+          "value": "List of awards and nominations received by the Beatles"
+        }
+      }
+    ]
+  }
+}

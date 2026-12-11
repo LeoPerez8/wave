@@ -10,12 +10,10 @@ import {
   wikidataAwardWins,
   wikidataAwards,
   wikidataAwardsQuery,
-  lookUpWikidataAwards,
+  lookUpArtistAwards,
   WIKIDATA_AWARDS_LOOKUP,
-  wikipediaAwardWins,
-  wikipediaAwardsTitle,
-  wikipediaAwardsUrl,
-  wikidataAwardsTitleQuery,
+  type ArtistAward,
+  type ArtistAwardList,
   type WikidataAwardWin,
 } from "./index.ts";
 
@@ -211,47 +209,131 @@ describe("the queries", () => {
   });
 });
 
-describe("lookUpWikidataAwards", () => {
+describe("lookUpArtistAwards", () => {
   const NOW = 1_800_000_000_000;
   const EMPTY = recorded("nobody.awards");
-  /** Answers each query by what it asks, and records them. */
-  const wikidata = (answers: { channel: unknown; name?: unknown; item?: unknown }) => {
+  /** Wikipedia's pages, recorded from its API on 2026-12-11. */
+  const page = (name: string): unknown =>
+    JSON.parse(readFileSync(new URL(`./fixtures/wikipedia/${name}.json`, import.meta.url), "utf8"));
+  /** An answer to the title query for an item with no English article. */
+  const NO_TITLE = { head: { vars: [] }, results: { bindings: [] } };
+  /** Answers each query by what it asks, and records them; Wikipedia's titles too. */
+  const sources = (answers: {
+    channel: unknown;
+    name?: unknown;
+    item?: unknown;
+    title?: unknown;
+    pages?: Readonly<Record<string, unknown>>;
+  }) => {
     const sent: string[] = [];
+    const titles: string[] = [];
     const ask = async (query: string): Promise<unknown> => {
       sent.push(query);
       if (query.includes("wdt:P2397")) return answers.channel;
       if (query.includes("rdfs:label ?name")) return answers.name;
+      if (query.includes("wdt:P2354")) return answers.title ?? NO_TITLE;
       return answers.item;
     };
-    return { sent, ask };
+    const askWikipedia = async (title: string): Promise<unknown> => {
+      titles.push(title);
+      return answers.pages?.[title] ?? page("missing");
+    };
+    return { sent, titles, ask, askWikipedia };
   };
   const ARTIST = { browseId: "UCsRM0YB_dabtEPGPTKo-gcw", name: "Adele" };
+  const ADELE_LIST = "List of awards and nominations received by Adele";
+
+  test("takes Wikipedia's awards list when the artist has one", async () => {
+    const { sent, titles, ask, askWikipedia } = sources({
+      channel: ADELE,
+      title: recorded("adele.title"),
+      pages: { [ADELE_LIST]: page("adele") },
+    });
+    const kept = await lookUpArtistAwards(ARTIST, ask, askWikipedia, () => NOW);
+    assert.equal(kept.outcome, "found");
+    if (kept.outcome !== "found") return;
+    assert.equal(kept.source, "wikipedia");
+    assert.equal(kept.lookup, WIKIDATA_AWARDS_LOOKUP);
+    assert.equal(kept.wins.length, 179);
+    assert.deepEqual(titles, [ADELE_LIST]);
+    assert.equal(sent.length, 2);
+    assert.match(sent[1]!, /wd:Q23215/);
+  });
+
+  test("the Beatles' list comes from Wikidata's has list, as Wikipedia titles it", async () => {
+    const list = "List of awards and nominations received by the Beatles";
+    const { titles, ask, askWikipedia } = sources({
+      channel: recorded("adele.awards"),
+      title: recorded("beatles.title"),
+      pages: { [list]: page("beatles") },
+    });
+    const kept = await lookUpArtistAwards(
+      { browseId: "UC2XdaAVUannpujzv32jcouQ", name: "The Beatles" },
+      ask,
+      askWikipedia,
+      () => NOW,
+    );
+    assert.deepEqual(titles, [list]);
+    assert.equal(kept.outcome === "found" ? kept.wins.length : 0, 85);
+  });
+
+  test("keeps Wikidata's awards when the artist has no awards list", async () => {
+    const { titles, ask, askWikipedia } = sources({
+      channel: ADELE,
+      title: recorded("adele.title"),
+    });
+    const kept = await lookUpArtistAwards(ARTIST, ask, askWikipedia, () => NOW);
+    assert.deepEqual(titles, [ADELE_LIST]);
+    assert.equal(kept.outcome === "found" ? kept.source : null, "wikidata");
+    assert.equal(kept.outcome === "found" ? kept.wins.length : 0, 20);
+  });
+
+  test("keeps Wikidata's awards when the list has no win Wave can read, or no article", async () => {
+    const unread = sources({
+      channel: ADELE,
+      title: recorded("adele.title"),
+      pages: { [ADELE_LIST]: { parse: { title: ADELE_LIST, wikitext: "No table here." } } },
+    });
+    const kept = await lookUpArtistAwards(ARTIST, unread.ask, unread.askWikipedia, () => NOW);
+    assert.equal(kept.outcome === "found" ? kept.source : null, "wikidata");
+    const untitled = sources({ channel: ADELE });
+    const alone = await lookUpArtistAwards(ARTIST, untitled.ask, untitled.askWikipedia, () => NOW);
+    assert.equal(alone.outcome === "found" ? alone.source : null, "wikidata");
+    assert.deepEqual(untitled.titles, []);
+  });
 
   test("asks by the YouTube channel id first, and stops there when Wikidata knows it", async () => {
-    const { sent, ask } = wikidata({ channel: ADELE });
-    const kept = await lookUpWikidataAwards(ARTIST, ask, () => NOW);
+    const { sent, ask, askWikipedia } = sources({ channel: ADELE });
+    const kept = await lookUpArtistAwards(ARTIST, ask, askWikipedia, () => NOW);
     assert.equal(kept.outcome, "found");
     assert.equal(kept.checkedAt, NOW);
-    assert.equal(kept.outcome === "found" ? kept.wins.length : 0, 20);
-    assert.equal(sent.length, 1);
-    assert.doesNotMatch(sent[0]!, /Adele/);
+    assert.equal(sent.length, 2);
+    assert.doesNotMatch(sent.join(), /Adele/);
   });
 
   test("falls back to the name, then asks for the one artist it found", async () => {
-    const { sent, ask } = wikidata({ channel: EMPTY, name: recorded("adele.name"), item: ADELE });
-    const kept = await lookUpWikidataAwards(ARTIST, ask, () => NOW);
+    const { sent, ask, askWikipedia } = sources({
+      channel: EMPTY,
+      name: recorded("adele.name"),
+      item: ADELE,
+    });
+    const kept = await lookUpArtistAwards(ARTIST, ask, askWikipedia, () => NOW);
     assert.equal(kept.outcome, "found");
-    assert.equal(sent.length, 3);
+    assert.equal(sent.length, 4);
     assert.match(sent[1]!, /"Adele"@en/);
     assert.match(sent[2]!, /wd:Q23215/);
-    assert.doesNotMatch(sent[1]! + sent[2]!, /UCsRM0YB/);
+    assert.doesNotMatch(sent.slice(1).join(), /UCsRM0YB/);
   });
 
   test("a name two artists share is no match, with nothing more asked", async () => {
-    const { sent, ask } = wikidata({ channel: EMPTY, name: recorded("nirvana.name") });
-    const kept = await lookUpWikidataAwards(
+    const { sent, titles, ask, askWikipedia } = sources({
+      channel: EMPTY,
+      name: recorded("nirvana.name"),
+    });
+    const kept = await lookUpArtistAwards(
       { browseId: "UC-nirvana", name: "Nirvana" },
       ask,
+      askWikipedia,
       () => NOW,
     );
     assert.deepEqual(kept, {
@@ -260,13 +342,19 @@ describe("lookUpWikidataAwards", () => {
       lookup: WIKIDATA_AWARDS_LOOKUP,
     });
     assert.equal(sent.length, 2);
+    assert.deepEqual(titles, []);
   });
 
   test("the name fallback also asks the name YouTube Music's page gives", async () => {
-    const { sent, ask } = wikidata({ channel: EMPTY, name: recorded("adele.name"), item: ADELE });
-    const kept = await lookUpWikidataAwards(
+    const { sent, ask, askWikipedia } = sources({
+      channel: EMPTY,
+      name: recorded("adele.name"),
+      item: ADELE,
+    });
+    const kept = await lookUpArtistAwards(
       { browseId: "UCnX0L9QiftAcWdzeBx31xCw", name: "21 pilots", pageName: "Twenty One Pilots" },
       ask,
+      askWikipedia,
       () => NOW,
     );
     assert.equal(kept.outcome, "found");
@@ -275,60 +363,35 @@ describe("lookUpWikidataAwards", () => {
   });
 
   test("an answer that can't be read fails the lookup, so nothing is saved", async () => {
-    const { ask } = wikidata({ channel: "<html>" });
-    await assert.rejects(lookUpWikidataAwards(ARTIST, ask, () => NOW));
-  });
-});
-
-describe("Wikipedia awards", () => {
-  const page = (name: string): unknown =>
-    JSON.parse(readFileSync(new URL(`./fixtures/wikipedia/${name}.json`, import.meta.url), "utf8"));
-  test("asks only for the page title and resolves the P2354 or article title", () => {
-    assert.match(wikidataAwardsTitleQuery("Q23215")!, /wdt:P2354/);
-    assert.equal(wikidataAwardsTitleQuery("not-an-item"), null);
-    assert.equal(
-      wikipediaAwardsTitle({ results: { bindings: [{ artistTitle: { value: "Adele" } }] } }),
-      "List of awards and nominations received by Adele",
+    const wikidata = sources({ channel: "<html>" });
+    await assert.rejects(
+      lookUpArtistAwards(ARTIST, wikidata.ask, wikidata.askWikipedia, () => NOW),
     );
-    assert.equal(
-      wikipediaAwardsTitle({
-        results: {
-          bindings: [
-            { listTitle: { value: "List of awards and nominations received by the Beatles" } },
-          ],
-        },
-      }),
-      "List of awards and nominations received by the Beatles",
+    const wikipedia = sources({
+      channel: ADELE,
+      title: recorded("adele.title"),
+      pages: { [ADELE_LIST]: "<html>" },
+    });
+    await assert.rejects(
+      lookUpArtistAwards(ARTIST, wikipedia.ask, wikipedia.askWikipedia, () => NOW),
     );
-    const url = new URL(wikipediaAwardsUrl("Adele awards"));
-    assert.equal(url.searchParams.get("page"), "Adele awards");
-    assert.equal(url.searchParams.get("action"), "parse");
-    assert.equal(url.searchParams.get("prop"), "wikitext");
-  });
-
-  test("reads twenty one pilots' single table and Adele's per-ceremony tables", () => {
-    assert.equal(wikipediaAwardWins(page("twenty-one-pilots"), ["twenty one pilots"])?.length, 47);
-    assert.equal(wikipediaAwardWins(page("adele"), ["Adele"])?.length, 178);
-    const first = wikipediaAwardWins(page("twenty-one-pilots"), ["twenty one pilots"])?.[0];
-    assert.ok(first?.award);
-    assert.ok(first?.year !== null && first?.year !== undefined);
-  });
-
-  test("an unreadable parse answer and a page without a readable win have no wins", () => {
-    assert.equal(wikipediaAwardWins({ error: { code: "missingtitle" } }), null);
-    assert.equal(wikipediaAwardWins({ parse: { wikitext: "plain text" } }), null);
   });
 });
 
 /** Adele's awards as About groups them, in English. */
 const adele = () => wikidataAwards(winsOf(ADELE), "en");
+/** [awards] as Wikidata's list. */
+const fromWikidata = (awards: readonly ArtistAward[]): ArtistAwardList => ({
+  source: "wikidata",
+  awards,
+});
 
 describe("artistAwardsShown", () => {
   const en = catalogueOf("en");
   const ptBr = catalogueOf("pt-BR");
 
   test("the heading counts every win, and four awards show until Show more", () => {
-    const shown = artistAwardsShown(adele(), false, en);
+    const shown = artistAwardsShown(fromWikidata(adele()), false, en);
     assert.equal(shown.heading, "Awards · 20");
     assert.deepEqual(
       shown.rows.map((row) => row.award),
@@ -338,27 +401,27 @@ describe("artistAwardsShown", () => {
   });
 
   test("Show more lists them all, and Show less folds them again", () => {
-    const shown = artistAwardsShown(adele(), true, en);
+    const shown = artistAwardsShown(fromWikidata(adele()), true, en);
     assert.equal(shown.rows.length, 8);
     assert.equal(shown.toggle, "Show less");
   });
 
   test("four awards or fewer need no toggle", () => {
-    const shown = artistAwardsShown(adele().slice(0, 4), false, en);
+    const shown = artistAwardsShown(fromWikidata(adele().slice(0, 4)), false, en);
     assert.equal(shown.rows.length, 4);
     assert.equal(shown.toggle, null);
   });
 
   test("an award's line says its wins and the years they came in, newest first", () => {
-    const [grammys] = artistAwardsShown(adele(), false, en).rows;
+    const [grammys] = artistAwardsShown(fromWikidata(adele()), false, en).rows;
     assert.equal(grammys!.id, "Q41254");
     assert.equal(grammys!.line, "13 wins · 2017, 2014, 2013, 2012, 2009");
-    const odeon = artistAwardsShown(adele(), true, en).rows.at(-1)!;
+    const odeon = artistAwardsShown(fromWikidata(adele()), true, en).rows.at(-1)!;
     assert.equal(odeon.line, "1 win");
   });
 
   test("an award's wins list the year, then the category and the work", () => {
-    const [grammys] = artistAwardsShown(adele(), false, en).rows;
+    const [grammys] = artistAwardsShown(fromWikidata(adele()), false, en).rows;
     assert.deepEqual(grammys!.wins[0], {
       year: "2017",
       text: "Grammy Award for Album of the Year · 25",
@@ -370,17 +433,21 @@ describe("artistAwardsShown", () => {
   });
 
   test("a win with no year, category or work lists nothing, so its row has nothing to open", () => {
-    const odeon = artistAwardsShown(adele(), true, en).rows.at(-1)!;
+    const odeon = artistAwardsShown(fromWikidata(adele()), true, en).rows.at(-1)!;
     assert.equal(odeon.line, "1 win");
     assert.deepEqual(odeon.wins, []);
-    const pilots = artistAwardsShown(wikidataAwards(winsOf(PILOTS), "en"), true, en);
+    const pilots = artistAwardsShown(fromWikidata(wikidataAwards(winsOf(PILOTS), "en")), true, en);
     assert.equal(pilots.heading, "Awards · 10");
     const song = pilots.rows.find((row) => row.award === "Billboard Music Award for Top Rock Song");
     assert.deepEqual(song!.wins, [{ year: "", text: "Heathens" }]);
   });
 
   test("speaks the app's language", () => {
-    const shown = artistAwardsShown(wikidataAwards(winsOf(ADELE), "pt-BR"), false, ptBr);
+    const shown = artistAwardsShown(
+      fromWikidata(wikidataAwards(winsOf(ADELE), "pt-BR")),
+      false,
+      ptBr,
+    );
     assert.equal(shown.heading, "Prêmios · 20");
     assert.equal(shown.toggle, "Ver mais");
     assert.match(shown.rows[0]!.line, /^13 vitórias · 2017/);

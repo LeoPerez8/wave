@@ -20,14 +20,14 @@ import {
   identityKey,
   parseArtistPageLookupFailures,
   storedArtistPageLookupFailures,
-  lookUpWikidataAwards,
+  lookUpArtistAwards,
   withArtistAwards,
   withArtistPageLookupEnded,
   type ArtistAwardsLookupEnd,
   type ArtistPageLookupEnd,
   type ArtistPageLookupFailures,
   type SimilarArtistLink,
-  type WikidataAwardWin,
+  type WikidataAwardsKept,
   type YtArtistAbout,
   type YtArtistSaved,
 } from "@wave/core";
@@ -49,6 +49,7 @@ import { useSimilarArtists } from "./artistPage";
 import { fetchArtist, saveYtArtistAnswer } from "./artistSection";
 import { keptYtArtist } from "./knownYtArtists";
 import { askWikidata, WikidataRequestError } from "./wikidata";
+import { askWikipedia } from "./wikipedia";
 import { YtMusicError } from "./YtMusic";
 
 type Saved = YtArtistSaved<NativeYtSong>;
@@ -107,10 +108,11 @@ const sendable = (signal: AbortSignal, sight: { readonly visible: () => boolean 
   !signal.aborted && sight.visible() && isScreenSettled() && ytMusicEnabled() && online();
 
 /**
- * The artist's awards on Wikidata, looked up for the page saved under [key] once per artist per
- * opening, when [due] says so given when the last one got no answer (Core's
- * `artistAwardsLookupDue`, `ytArtistAwardsLookupDue`): by the page's browse id as a YouTube
- * channel id, then by [name] and the page's own name (`lookUpWikidataAwards`). Each request checks sight, settlement, YT
+ * The artist's awards, looked up for the page saved under [key] once per artist per opening, when
+ * [due] says so given when the last one got no answer (Core's `artistAwardsLookupDue`,
+ * `ytArtistAwardsLookupDue`): their Wikidata item by the page's browse id as a YouTube channel
+ * id, then by [name] and the page's own name, then their English Wikipedia awards list by its
+ * title, else Wikidata's awards (`lookUpArtistAwards`). Each request checks sight, settlement, YT
  * Music's switch and Android's connectivity as it runs; leaving the page stops it with nothing
  * saved. The answer, "no match" included, joins what's saved for the artist by then
  * (`withArtistAwards`), is saved and given to [onAnswer], and is logged with [page]'s line.
@@ -138,9 +140,10 @@ const useAwardsLookup = (
     asked.current = key;
     const { browseId } = saved;
     const ask = askWikidata(sendable(signal, sight), signal);
+    const askList = askWikipedia(sendable(signal, sight), signal);
     // The page's own name too: the Library's tags may write it with other capitals than Wikidata.
     const pageName = saved.page.name;
-    void lookUpWikidataAwards({ browseId, name, pageName }, ask, Date.now).then(
+    void lookUpArtistAwards({ browseId, name, pageName }, ask, askList, Date.now).then(
       (awards) => {
         if (signal.aborted) return;
         awardsLookupEnded(
@@ -180,8 +183,8 @@ export interface ArtistKeptPageShown {
   readonly similar: readonly SimilarArtistLink<ArtistRow>[];
   /** About: the kept page's description and counts, or null without one. */
   readonly about: YtArtistAbout | null;
-  /** About's Awards: the wins from Wikidata kept with the page (`wikidataAwards` groups them). */
-  readonly awards: readonly WikidataAwardWin[];
+  /** About's Awards: the awards kept with the page (`artistAwards` lists them), if any. */
+  readonly awards: WikidataAwardsKept | undefined;
 }
 
 /**
@@ -203,7 +206,8 @@ export interface ArtistKeptPageShown {
  *
  * Once a page is kept and its own lookup isn't due, the artist's awards are looked up on Wikidata
  * when Core says so (`artistAwardsLookupDue`), under the same conditions and once per opening:
- * by the browse id as a YouTube channel id, then by the name (`lookUpWikidataAwards`). The
+ * by the browse id as a YouTube channel id, then by the name, then on Wikipedia
+ * (`lookUpArtistAwards`). The
  * answer, "no match" included, is saved with the page (`withArtistAwards`) and logged with the
  * page's lookup line.
  */
@@ -322,14 +326,14 @@ export const useArtistKeptPage = (
  * Library's page, they're looked up once per opening when Core says so
  * (`ytArtistAwardsLookupDue`: the page read, the screen settled, online, YT Music on, and the
  * awards' own schedule), with the same checks before each request, and saved with the page
- * (`yt_artists`). Gives the wins kept with the page, this opening's answer once it comes
+ * (`yt_artists`). Gives the awards kept with the page, this opening's answer once it comes
  * (`artistPageKept`); none with YT Music off.
  */
 export const useYtArtistAwards = (
   key: string,
   name: string,
   read: Saved | null | undefined,
-): readonly WikidataAwardWin[] => {
+): WikidataAwardsKept | undefined => {
   const enabled = useYtMusicEnabled();
   const settledNow = useScreenSettled();
   const isOnline = useSyncExternalStore(subscribeConnectivity, online);

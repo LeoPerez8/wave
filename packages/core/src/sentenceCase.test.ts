@@ -29,6 +29,7 @@ const names = [
   "Chromium",
   "MusicBrainz",
   "Wikidata",
+  "Wikipedia",
   "Instagram",
   "Wi-Fi",
   "Funk Brasileiro",

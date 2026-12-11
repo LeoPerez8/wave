@@ -797,7 +797,7 @@ export const OPENING_REQUESTS: Record<string, Exception> = {
   "ytmusic/artistKeptPage.ts#useArtistKeptPage": {
     kind: "opening",
     reason:
-      "The Library artist page's Fans might also like and About (#1280): one lookup of the artist's YouTube Music page per opening, only when Core's artistPageLookupDue says so (never looked up, no match a week ago, a failure a day ago, a kept page 30 days old) after local content and screen settlement. The Artists search takes a low-priority turn in the shared allowance; every request rechecks sight, settlement, the YT Music switch and Android connectivity when it runs, and leaving the page aborts it with nothing saved. Awards (#2048) then ask Wikidata's SPARQL endpoint (global fetch, ytmusic/wikidata.ts) at most once per opening, only when Core's artistAwardsLookupDue says so (a kept page whose own lookup isn't due; awards never looked up, no match a week ago, kept awards 30 days old, a failure a day ago), with the same checks before each request.",
+      "The Library artist page's Fans might also like and About (#1280): one lookup of the artist's YouTube Music page per opening, only when Core's artistPageLookupDue says so (never looked up, no match a week ago, a failure a day ago, a kept page 30 days old) after local content and screen settlement. The Artists search takes a low-priority turn in the shared allowance; every request rechecks sight, settlement, the YT Music switch and Android connectivity when it runs, and leaving the page aborts it with nothing saved. Awards (#2048) then ask Wikidata's SPARQL endpoint (global fetch, ytmusic/wikidata.ts), then English Wikipedia's API for the awards list by its title (ytmusic/wikipedia.ts, #2062), at most once per opening, only when Core's artistAwardsLookupDue says so (a kept page whose own lookup isn't due; awards never looked up, no match a week ago, kept awards 30 days old, a failure a day ago), with the same checks before each request.",
     deferred: {
       settlement: "screen",
       connectivity: "android",
@@ -810,7 +810,7 @@ export const OPENING_REQUESTS: Record<string, Exception> = {
   "ytmusic/artistKeptPage.ts#useYtArtistAwards": {
     kind: "opening",
     reason:
-      "The YouTube Music artist page's Awards (#2043): Wikidata's SPARQL endpoint (global fetch, ytmusic/wikidata.ts) at most once per opening, only when Core's ytArtistAwardsLookupDue says so (the page read and not being asked for, the screen settled, YT Music on, Android connectivity; awards never looked up, no match a week ago, kept awards 30 days old, a failure a day ago). Every request rechecks sight, settlement, the YT Music switch and connectivity when it runs, and leaving the page aborts it with nothing saved.",
+      "The YouTube Music artist page's Awards (#2043): Wikidata's SPARQL endpoint (global fetch, ytmusic/wikidata.ts), then English Wikipedia's API for the awards list (ytmusic/wikipedia.ts, #2062), at most once per opening, only when Core's ytArtistAwardsLookupDue says so (the page read and not being asked for, the screen settled, YT Music on, Android connectivity; awards never looked up, no match a week ago, kept awards 30 days old, a failure a day ago). Every request rechecks sight, settlement, the YT Music switch and connectivity when it runs, and leaving the page aborts it with nothing saved.",
     deferred: {
       settlement: "screen",
       connectivity: "android",
