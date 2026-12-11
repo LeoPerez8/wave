@@ -40,12 +40,12 @@ export const REACH: { readonly [K in DjVariety]: number } = {
 
 /**
  * How many artists a batch of each step holds, at least and at most (#2057):
- * each step one or two more than the one below.
+ * Same artists two, each step after one or two more than the one below.
  */
 export const VARIETY_ARTISTS: {
   readonly [K in DjVariety]: { readonly least: number; readonly most: number };
 } = {
-  low: { least: 1, most: 2 },
+  low: { least: 2, most: 2 },
   close: { least: 3, most: 4 },
   medium: { least: 5, most: 6 },
   wide: { least: 7, most: 8 },
