@@ -4213,6 +4213,7 @@ export type {
   ArtistReleases,
 } from "./artistTabs.ts";
 export {
+  WIKIDATA_AWARDS_LOOKUP,
   WIKIDATA_SPARQL_URL,
   WikidataUnreadable,
   artistAwardsShown,

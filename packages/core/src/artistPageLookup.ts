@@ -16,6 +16,7 @@ import {
   type YtArtistCandidate,
   type YtArtistSaved,
 } from "./ytArtist.ts";
+import { WIKIDATA_AWARDS_LOOKUP } from "./wikidataAwards.ts";
 import type { WikidataAwardWin, WikidataAwardsKept } from "./wikidataAwards.ts";
 import type { YtSong } from "./ytMusic.ts";
 import type { YtQuietReason } from "./ytSearch.ts";
@@ -93,8 +94,8 @@ export type YtArtistAwardsLookupContext = Omit<ArtistPageLookupContext, "name">;
  * Whether to look the awards of the YouTube Music artist page [saved] up on Wikidata now: never
  * before the page is read ([contentReady]) and the screen has settled, never offline or with YT
  * Music off, and only for a found page. Then a page whose awards were never looked up is due; "no
- * match" is tried again after a week, kept awards after 30 days, and a lookup that got no answer
- * after a day. The page reads itself as it opens, so no page lookup goes first.
+ * match" is tried again after a week (at once when an older lookup saved it), kept awards after
+ * 30 days, and a lookup that got no answer after a day. The page reads itself as it opens, so no page lookup goes first.
  */
 export const ytArtistAwardsLookupDue = ({
   enabled,
@@ -110,6 +111,8 @@ export const ytArtistAwardsLookupDue = ({
     return false;
   const { awards } = saved.page;
   if (awards === undefined) return true;
+  // A no match an older lookup saved asked fewer names: it's asked again now.
+  if (awards.outcome === "unmatched" && (awards.lookup ?? 1) < WIKIDATA_AWARDS_LOOKUP) return true;
   return reached(
     now - awards.checkedAt,
     awards.outcome === "unmatched" ? ARTIST_PHOTO_RETRY_MS.unmatched : ARTIST_PAGE_KEPT_MS,

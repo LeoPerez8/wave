@@ -8,6 +8,12 @@
 import type { Catalogue } from "./catalogueEn.ts";
 import type { AppLanguage } from "./localisation.ts";
 
+/**
+ * The lookup's version, saved with a "no match": one saved by an older lookup, which asked fewer
+ * names, is looked up again at once rather than after its week (`ytArtistAwardsLookupDue`).
+ */
+export const WIKIDATA_AWARDS_LOOKUP = 2;
+
 /** Wikidata's public SPARQL endpoint, asked with no key. */
 export const WIKIDATA_SPARQL_URL = "https://query.wikidata.org/sparql";
 
@@ -50,7 +56,12 @@ export type WikidataAwardsKept =
       readonly checkedAt: number;
       readonly wins: readonly WikidataAwardWin[];
     }
-  | { readonly outcome: "unmatched"; readonly checkedAt: number };
+  | {
+      readonly outcome: "unmatched";
+      readonly checkedAt: number;
+      /** The lookup that found no match (`WIKIDATA_AWARDS_LOOKUP`); absent from the first one. */
+      readonly lookup?: number;
+    };
 
 /** What a Wikidata answer about an artist's awards says. */
 export type WikidataAwardsRead =
@@ -124,19 +135,32 @@ ${labelPatterns("award")}
 }`;
 };
 
+/** [name] with each word's first letter upper case: "twenty one pilots" → "Twenty One Pilots". */
+const titleCase = (name: string): string =>
+  name.replace(
+    /(^|\s)(\p{Ll})/gu,
+    (_, space: string, letter: string) => space + letter.toUpperCase(),
+  );
+
 /**
  * The query for the name fallback: the humans with a music occupation, and the musical groups,
- * whose English (or multilingual) label is [name], three at most (two already refuse). Null for
- * a blank name.
+ * whose English (or multilingual) label is one of [names], each as given and in Title Case (a
+ * label matches only with its own capitals, and tags often write a name in lower case), three at
+ * most (two already refuse). Null without a name that isn't blank.
  */
-export const wikidataArtistQuery = (name: string): string | null => {
-  const trimmed = name.trim();
-  if (trimmed === "") return null;
+export const wikidataArtistQuery = (names: string | readonly string[]): string | null => {
+  const given = (typeof names === "string" ? [names] : names)
+    .map((name) => name.trim())
+    .filter((name) => name !== "");
+  if (given.length === 0) return null;
   // JSON's string escapes are SPARQL's: quotes, backslashes and control characters.
-  const literal = JSON.stringify(trimmed);
+  const literals = [...new Set(given.flatMap((name) => [name, titleCase(name)]))]
+    .map((name) => JSON.stringify(name))
+    .map((literal) => `${literal}@en ${literal}@mul`)
+    .join(" ");
   // not UI text: a SPARQL query
   return `SELECT DISTINCT ?item WHERE {
-VALUES ?name { ${literal}@en ${literal}@mul }
+VALUES ?name { ${literals} }
 ?item rdfs:label ?name .
 { ?item wdt:P31 wd:${HUMAN} ; wdt:P106/wdt:P279* wd:${MUSICIAN} . }
 UNION { ?item wdt:P31/wdt:P279* wd:${MUSICAL_GROUP} . }
@@ -366,13 +390,13 @@ export class WikidataUnreadable extends Error {
 
 /**
  * Looks the artist's awards up on Wikidata: by the YouTube channel id their YouTube Music browse
- * id is, then, only when nobody has it, by their name (`wikidataArtistMatch`: one musician or
- * musical group of that name, else no match) and that item's awards. Only the browse id, then
- * the name, is sent. A request [ask] gets no answer for, or an answer that can't be read, fails
+ * id is, then, only when nobody has it, by their name and the name their YouTube Music page
+ * gives ([pageName]), in one query (`wikidataArtistMatch`: one musician or musical group of those
+ * names, else no match), and that item's awards. Only the browse id, then the names, are sent. A request [ask] gets no answer for, or an answer that can't be read, fails
  * it, so nothing is saved.
  */
 export const lookUpWikidataAwards = async (
-  artist: { readonly browseId: string; readonly name: string },
+  artist: { readonly browseId: string; readonly name: string; readonly pageName?: string },
   ask: WikidataAsk,
   now: () => number,
 ): Promise<WikidataAwardsKept> => {
@@ -384,11 +408,11 @@ export const lookUpWikidataAwards = async (
   };
   let found = await read(wikidataAwardsQuery({ channelId: artist.browseId }));
   if (found.status === "unmatched") {
-    const byName = wikidataArtistQuery(artist.name);
+    const byName = wikidataArtistQuery([artist.name, artist.pageName ?? ""]);
     const item = byName === null ? null : wikidataArtistMatch(await ask(byName));
     if (item !== null) found = await read(wikidataAwardsQuery({ item }));
   }
   return found.status === "found"
     ? { outcome: "found", checkedAt: now(), wins: found.wins }
-    : { outcome: "unmatched", checkedAt: now() };
+    : { outcome: "unmatched", checkedAt: now(), lookup: WIKIDATA_AWARDS_LOOKUP };
 };

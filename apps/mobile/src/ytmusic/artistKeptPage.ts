@@ -110,7 +110,7 @@ const sendable = (signal: AbortSignal, sight: { readonly visible: () => boolean 
  * The artist's awards on Wikidata, looked up for the page saved under [key] once per artist per
  * opening, when [due] says so given when the last one got no answer (Core's
  * `artistAwardsLookupDue`, `ytArtistAwardsLookupDue`): by the page's browse id as a YouTube
- * channel id, then by [name] (`lookUpWikidataAwards`). Each request checks sight, settlement, YT
+ * channel id, then by [name] and the page's own name (`lookUpWikidataAwards`). Each request checks sight, settlement, YT
  * Music's switch and Android's connectivity as it runs; leaving the page stops it with nothing
  * saved. The answer, "no match" included, joins what's saved for the artist by then
  * (`withArtistAwards`), is saved and given to [onAnswer], and is logged with [page]'s line.
@@ -138,7 +138,9 @@ const useAwardsLookup = (
     asked.current = key;
     const { browseId } = saved;
     const ask = askWikidata(sendable(signal, sight), signal);
-    void lookUpWikidataAwards({ browseId, name }, ask, Date.now).then(
+    // The page's own name too: the Library's tags may write it with other capitals than Wikidata.
+    const pageName = saved.page.name;
+    void lookUpWikidataAwards({ browseId, name, pageName }, ask, Date.now).then(
       (awards) => {
         if (signal.aborted) return;
         awardsLookupEnded(

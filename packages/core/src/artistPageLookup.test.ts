@@ -3,6 +3,7 @@ import { describe, test } from "node:test";
 
 import {
   NO_ARTIST_PAGE_LOOKUP_FAILURES,
+  WIKIDATA_AWARDS_LOOKUP,
   artistAwardsLookupDue,
   artistAwardsLookupLine,
   artistPageItems,
@@ -264,7 +265,11 @@ describe("The awards lookup", () => {
     checkedAt: NOW - age,
     wins: [AWARD_WIN],
   });
-  const none = (age: number) => ({ outcome: "unmatched" as const, checkedAt: NOW - age });
+  const none = (age: number) => ({
+    outcome: "unmatched" as const,
+    checkedAt: NOW - age,
+    lookup: WIKIDATA_AWARDS_LOOKUP,
+  });
 
   test("is due for a kept page whose awards were never looked up", () => {
     assert.equal(artistAwardsLookupDue({ ...open, saved: withAwards(undefined) }), true);
@@ -289,6 +294,12 @@ describe("The awards lookup", () => {
     assert.equal(artistAwardsLookupDue({ ...open, saved: withAwards(kept(30 * DAY)) }), true);
     assert.equal(artistAwardsLookupDue({ ...open, saved: withAwards(none(7 * DAY - 1)) }), false);
     assert.equal(artistAwardsLookupDue({ ...open, saved: withAwards(none(7 * DAY)) }), true);
+  });
+
+  test("a no match the lookup before the name variants saved is tried again at once", () => {
+    const old = { outcome: "unmatched" as const, checkedAt: NOW - DAY };
+    assert.equal(artistAwardsLookupDue({ ...open, saved: withAwards(old) }), true);
+    assert.equal(artistAwardsLookupDue({ ...open, saved: withAwards(none(DAY)) }), false);
   });
 
   test("one that got no answer is tried again after a day", () => {
