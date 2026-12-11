@@ -1,6 +1,7 @@
+import { useListScroll } from "@/lib/useListScroll";
 import { useLocalisation } from "@/localisation/localisation";
 import { useScreenContent } from "@/lib/screenTiming";
-import { HeldScrollView } from "@/motion/HeldScrollLock";
+import { HeldAnimatedScrollView } from "@/motion/HeldScrollLock";
 import type { StatsPeriod } from "@wave/core";
 import { useState } from "react";
 import { View } from "react-native";
@@ -49,11 +50,14 @@ export default function StatsScreen() {
   const recaps = useRecaps();
   const bottomInset = useChromeInset();
 
+  const { scrollRef } = useListScroll(0);
   return (
     <View className="flex-1 bg-background">
       <PageTopGradient />
       <ScreenHeader title={strings.home.sections.stats} />
-      <HeldScrollView
+      <HeldAnimatedScrollView
+        ref={scrollRef}
+        scrollEventThrottle={16}
         contentContainerStyle={{ paddingHorizontal: grid.margin, paddingBottom: bottomInset }}
       >
         <StagedSections name="StatsSections" estimate={STATS_SECTION_ESTIMATE}>
@@ -103,7 +107,7 @@ export default function StatsScreen() {
             </TitledSection>
           )}
         </StagedSections>
-      </HeldScrollView>
+      </HeldAnimatedScrollView>
     </View>
   );
 }

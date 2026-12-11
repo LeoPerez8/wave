@@ -15,6 +15,7 @@ type Props<A> = {
   detail: A | null | undefined;
   /** What it is, for the gone and loading states. */
   noun: "album" | "artist" | "genre" | "playlist";
+  actions?: (detail: A) => ReactNode;
   title?: (detail: A) => string;
   /** The title the content scrolls away, for beside Back; its list runs `useCompactTitleList`. */
   compactTitle?: (detail: A) => string;
@@ -37,6 +38,7 @@ type Props<A> = {
 export function DetailFrame<A>({
   detail,
   noun,
+  actions,
   title,
   compactTitle,
   cover,
@@ -57,6 +59,7 @@ export function DetailFrame<A>({
         }
       />
       <ScreenHeader
+        actions={detail != null && actions?.(detail)}
         title={detail != null && title !== undefined ? title(detail) : undefined}
         overlay={overlayHeader && detail != null}
       />

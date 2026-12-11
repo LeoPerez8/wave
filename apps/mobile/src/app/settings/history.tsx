@@ -1,3 +1,4 @@
+import { useListScroll } from "@/lib/useListScroll";
 import { useLocalisation } from "@/localisation/localisation";
 import {
   ICON,
@@ -126,6 +127,7 @@ export default function ListeningHistoryScreen() {
   const around = at === undefined || !/^\d+$/.test(at) ? undefined : Number(at);
   const list = useRef<LegendListRef>(null);
   const find = useFindInLegendList(list, NO_LOCAL_ROWS, noLocalText, true);
+  const { listProps } = useListScroll(find.initialOffset);
   const searching = hasFindQuery(find.query);
   const {
     rows: plays,
@@ -235,6 +237,7 @@ export default function ListeningHistoryScreen() {
               <ActivityIndicator style={{ paddingVertical: CELL * 2 }} />
             ) : (
               <SongList
+                {...listProps}
                 ref={list}
                 initialScrollOffset={find.initialScrollOffset}
                 initialScrollIndex={

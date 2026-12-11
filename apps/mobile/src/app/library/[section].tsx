@@ -1,3 +1,4 @@
+import { SongSortButton } from "@/library/SongSortButton";
 import { useLocalSearchParams } from "expo-router";
 import { View } from "react-native";
 
@@ -17,10 +18,15 @@ export default function LibrarySectionScreen() {
     <View className="flex-1 bg-background">
       <PageTopGradient />
       <ScreenHeader
+        actions={
+          (section?.slug === "songs" || section?.slug === "favorites") && (
+            <SongSortButton kind={section.slug} />
+          )
+        }
         title={section === undefined ? strings.tabs.library : strings.tabs[section.slug]}
         titleLongPress={sectionTitleLongPress(section)}
       />
-      <SectionList section={section} />
+      <SectionList pushed section={section} />
     </View>
   );
 }

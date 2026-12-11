@@ -1,3 +1,4 @@
+import { SongSortButton } from "@/library/SongSortButton";
 import { useScreenContent } from "@/lib/screenTiming";
 import { librarySongSort, type LibrarySongSort } from "@wave/core";
 import { useLocalSearchParams } from "expo-router";
@@ -48,7 +49,12 @@ function GenreContent({ genreId }: { readonly genreId: number }) {
       ? { genre: known, opening: undefined, sort }
       : opened;
   return (
-    <DetailFrame detail={shown} noun="genre" title={({ genre }) => genre.name}>
+    <DetailFrame
+      detail={shown}
+      noun="genre"
+      actions={() => <SongSortButton kind="genre" />}
+      title={({ genre }) => genre.name}
+    >
       {({ genre, opening, sort: openedSort }) => (
         <GenreSongList genre={genre} opening={opening} sort={openedSort} />
       )}

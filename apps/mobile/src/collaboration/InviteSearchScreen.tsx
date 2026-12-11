@@ -1,3 +1,5 @@
+import Animated from "react-native-reanimated";
+import { useListScroll } from "@/lib/useListScroll";
 /**
  * Invite People (docs/spec.md, Collaborative playlists): the search field, focused, finds Wave
  * accounts by name through the sync service as the user types; each row ends with Invite, or
@@ -9,7 +11,7 @@ import type { CollaborativePlaylist } from "@wave/client/db/collaborations";
 import { inviteSearchView, type InviteSearchRow } from "@wave/core";
 import * as Haptics from "expo-haptics";
 import { Fragment, useEffect, useMemo, useState } from "react";
-import { ScrollView, View } from "react-native";
+import { View } from "react-native";
 
 import { CELL, grid } from "@/catalog/grid";
 import { Hairline } from "@/catalog/Hairline";
@@ -71,6 +73,7 @@ export function InviteSearchScreen({ collaboration }: { collaboration: Collabora
       self,
     );
   };
+  const { scrollRef } = useListScroll(0);
   return (
     <View className="flex-1 bg-background">
       <ScreenHeader title={t.inviteTitle} />
@@ -84,7 +87,9 @@ export function InviteSearchScreen({ collaboration }: { collaboration: Collabora
           autoFocus
         />
       </View>
-      <ScrollView
+      <Animated.ScrollView
+        ref={scrollRef}
+        scrollEventThrottle={16}
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ paddingHorizontal: grid.margin, paddingBottom: bottom + CELL * 3 }}
       >
@@ -119,7 +124,7 @@ export function InviteSearchScreen({ collaboration }: { collaboration: Collabora
                 <Hairline />
               </Fragment>
             ))}
-      </ScrollView>
+      </Animated.ScrollView>
     </View>
   );
 }

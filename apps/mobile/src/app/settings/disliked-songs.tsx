@@ -1,4 +1,6 @@
-import { LegendList } from "@legendapp/list/react-native";
+import { AnimatedLegendList } from "@legendapp/list/reanimated";
+import { useListScroll } from "@/lib/useListScroll";
+
 import type { DislikedSongRow } from "@wave/core";
 import { memo } from "react";
 import { View } from "react-native";
@@ -62,11 +64,13 @@ export default function DislikedSongsSettingsScreen() {
   const { strings } = useLocalisation();
   const songs = useDislikedSongList();
   // The Look preview bar floats at the bottom: the last row scrolls clear of it.
+  const { legendProps } = useListScroll(0);
   const previewBarRoom = usePreviewBarRoom();
   useScreenContent(songs !== null);
   return (
     <SettingsEditorScreen page="dislikedSongs">
-      <LegendList
+      <AnimatedLegendList
+        {...legendProps}
         className="flex-1"
         data={songs ?? []}
         keyExtractor={keyOf}

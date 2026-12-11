@@ -1,3 +1,4 @@
+import { useListScroll } from "@/lib/useListScroll";
 import IconDots from "@tabler/icons-react-native/IconDots";
 import { IconButton } from "@/components/IconButton";
 import { restoreGraveyardItem, forgetGraveyardItems } from "@/library/playlists";
@@ -55,6 +56,7 @@ export default function GraveyardScreen() {
   const { language, strings } = useLocalisation();
   const bottom = useChromeInset();
   const context = { kind: "playlist", id: String(playlistId) } as const;
+  const { listProps } = useListScroll(0);
   const decorate = useCallback(
     (row: ReactElement, entry: Entry) => {
       const date = formatDate(language, entry.removedAt, {
@@ -105,6 +107,7 @@ export default function GraveyardScreen() {
         </View>
       )}
       <SongList
+        {...listProps}
         data={items}
         keyExtractor={key}
         song={song}

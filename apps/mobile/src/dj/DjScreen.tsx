@@ -1,3 +1,5 @@
+import Animated from "react-native-reanimated";
+import { useListScroll } from "@/lib/useListScroll";
 import {
   ARTIST_MIX_COUNT,
   djCanStart,
@@ -32,20 +34,10 @@ import IconAdjustmentsHorizontal from "@tabler/icons-react-native/IconAdjustment
 import IconArrowLeft from "@tabler/icons-react-native/IconArrowLeft";
 import IconSearch from "@tabler/icons-react-native/IconSearch";
 import IconPlayerPlay from "@tabler/icons-react-native/IconPlayerPlay";
-import {
-  type ComponentRef,
-  type ReactNode,
-  memo,
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { type ReactNode, memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   RefreshControl,
-  ScrollView,
   View,
   useWindowDimensions,
   type NativeScrollEvent,
@@ -573,7 +565,7 @@ export function DjScreen() {
   const [searching, setSearching] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const sheet = useDjAdjustSheet(adjusting);
-  const gridScroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  const { scrollRef: gridScroll } = useListScroll(0);
   useEffect(() => {
     if (!adjusting && !searching) return;
     return addScreenBackHandler(() => {
@@ -709,7 +701,7 @@ export function DjScreen() {
               }}
             />
           )}
-          <ScrollView
+          <Animated.ScrollView
             ref={gridScroll}
             onScroll={onGridScroll}
             scrollEventThrottle={100}
@@ -797,7 +789,7 @@ export function DjScreen() {
                 </View>
               )}
             </View>
-          </ScrollView>
+          </Animated.ScrollView>
           {!adjusting && failed && (
             <View
               className="absolute"

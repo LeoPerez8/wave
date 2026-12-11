@@ -1,3 +1,4 @@
+import { useListScroll } from "@/lib/useListScroll";
 import { useScreenContent } from "@/lib/screenTiming";
 import { type LegendListRef } from "@legendapp/list/react-native";
 import IconMusic from "@tabler/icons-react-native/IconMusic";
@@ -47,7 +48,7 @@ const SONGS_CONTEXT = { kind: "songs", id: null } as const;
  * read. Play, Shuffle, taps and selections act on the whole list, reading
  * the rows they need when they run.
  */
-export function SongsList() {
+export function SongsList({ pushed = false }: { pushed?: boolean }) {
   useRenderCount("SongsList");
   const sort = librarySongSort(useSongSort("songs"));
   const read = useSongOrder(sort);
@@ -93,6 +94,7 @@ export function SongsList() {
   const queryKey = songOrderQueryKey(sort);
   return (
     <PagedSongList
+      pushed={pushed}
       order={order}
       orderError={read === null && libraryQueryState(queryKey) === "error" ? queryKey : undefined}
     />
@@ -108,9 +110,11 @@ const NO_ROWS: ReadonlyMap<number, SongRow> = new Map();
  * the songs found, in the order's order, and hides the spine.
  */
 function PagedSongList({
+  pushed,
   order,
   orderError,
 }: {
+  pushed: boolean;
   order: SongOrder;
   orderError: string | undefined;
 }) {
@@ -124,6 +128,7 @@ function PagedSongList({
   const findTexts = useSongFindTexts(findWanted);
   const describe = useCallback((id: number) => findTexts?.get(id) ?? null, [findTexts]);
   const find = useFindInLegendList(list, order.ids, describe, true);
+  const { listProps } = useListScroll(find.initialOffset, true);
   if (!findWanted && hasFindQuery(find.query)) setFindWanted(true);
   const { found, shown: shownIds } = find;
   const { pages, version } = usePagedSongs(shownIds);
@@ -211,7 +216,7 @@ function PagedSongList({
         onShuffle={() =>
           void playTrackIds(order.ids, missing, undefined, SONGS_CONTEXT, { shuffle: true })
         }
-        sortControl={<SongSortButton kind="songs" />}
+        sortControl={pushed ? undefined : <SongSortButton kind="songs" />}
       />
     </View>
   );
@@ -219,6 +224,7 @@ function PagedSongList({
   return (
     <FindFrame find={find} of="songs" inset={spine.paddingRight}>
       <SongList
+        {...listProps}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         ref={list}
