@@ -32,15 +32,28 @@ export interface GeniusReferent {
   readonly annotations: readonly GeniusAnnotation[];
 }
 
-/** How many referents Wave asks for at once (Genius's most). */
-export const GENIUS_REFERENTS_PER_PAGE = 50;
+/**
+ * How many referents Wave asks for at once. A page is passed on by the sync service, whose CPU
+ * goes with its size (#2070): ten keeps it small.
+ */
+export const GENIUS_REFERENTS_PER_PAGE = 10;
 
-/** At most this many pages are asked for one song. */
-export const GENIUS_REFERENTS_MAX_PAGES = 20;
+/** At most this many pages are asked for one song: up to 1,000 referents, as before. */
+export const GENIUS_REFERENTS_MAX_PAGES = 100;
 
-/** Page [page] (from 1) of the referents of Genius's song [id], as plain text. */
-export const geniusReferentsUrl = (id: number, page: number): string =>
-  `https://api.genius.com/referents?song_id=${id}&text_format=plain&per_page=${GENIUS_REFERENTS_PER_PAGE}&page=${page}`;
+/** The page size of Waves from before #2070, which ask for pages without naming it. */
+export const GENIUS_REFERENTS_LEGACY_PER_PAGE = 50;
+
+/** The most pages those Waves ask for. */
+export const GENIUS_REFERENTS_LEGACY_MAX_PAGES = 20;
+
+/** Page [page] (from 1) of [perPage] referents of Genius's song [id], as plain text. */
+export const geniusReferentsUrl = (
+  id: number,
+  page: number,
+  perPage: number = GENIUS_REFERENTS_PER_PAGE,
+): string =>
+  `https://api.genius.com/referents?song_id=${id}&text_format=plain&per_page=${perPage}&page=${page}`;
 
 const readAnnotation = (value: unknown): GeniusAnnotation[] => {
   if (!isRecord(value) || !isRecord(value.body) || typeof value.body.plain !== "string") return [];

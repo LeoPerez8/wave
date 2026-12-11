@@ -16,6 +16,7 @@ import {
 import { runMaintenance } from "./maintenance.ts";
 import { tursoDatabase, tursoStatements } from "./turso.ts";
 import type { UsageSecrets } from "./usage.ts";
+import { warmUp } from "./warmup.ts";
 
 export interface Env extends UsageSecrets {
   readonly UPDATE_PASS_SIGNING_KEY?: string;
@@ -45,6 +46,9 @@ export interface Env extends UsageSecrets {
   /** The `wave-logs` R2 bucket (`[[r2_buckets]]` in `wrangler.toml`), where app logs go. */
   readonly LOGS?: LogBucket;
 }
+
+// At the isolate's start, not in its first request: the routes' code is compiled (warmup.ts).
+void warmUp().catch(() => undefined);
 
 /** What a Cron Trigger run gets as its context (only what the Worker uses). */
 interface ScheduledContext {

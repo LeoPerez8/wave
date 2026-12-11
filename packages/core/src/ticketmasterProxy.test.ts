@@ -20,11 +20,11 @@ describe("Ticketmaster through the sync service", () => {
     );
     assert.equal(
       upstream(ticketmasterAttractionsPath("Coldplay")),
-      "https://app.ticketmaster.com/discovery/v2/attractions.json?keyword=Coldplay&classificationName=music&size=200",
+      "https://app.ticketmaster.com/discovery/v2/attractions.json?keyword=Coldplay&classificationName=music&size=20",
     );
     assert.equal(
       upstream(ticketmasterAttractionsPath("Simon & Garfunkel")),
-      "https://app.ticketmaster.com/discovery/v2/attractions.json?keyword=Simon%20%26%20Garfunkel&classificationName=music&size=200",
+      "https://app.ticketmaster.com/discovery/v2/attractions.json?keyword=Simon%20%26%20Garfunkel&classificationName=music&size=20",
     );
     assert.equal(
       ticketmasterEventsPath("K8vZ917_XCf", "BR"),
@@ -32,7 +32,7 @@ describe("Ticketmaster through the sync service", () => {
     );
     assert.equal(
       upstream(ticketmasterEventsPath("K8vZ917_XCf", "BR")),
-      "https://app.ticketmaster.com/discovery/v2/events.json?attractionId=K8vZ917_XCf&countryCode=BR&sort=date%2Casc&size=200",
+      "https://app.ticketmaster.com/discovery/v2/events.json?attractionId=K8vZ917_XCf&countryCode=BR&sort=date%2Casc&size=30",
     );
   });
 
@@ -47,7 +47,7 @@ describe("Ticketmaster through the sync service", () => {
       [
         ["keyword", "AC/DC?apikey=x&size=1#y"],
         ["classificationName", "music"],
-        ["size", "200"],
+        ["size", "20"],
       ],
     );
   });

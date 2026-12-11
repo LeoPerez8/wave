@@ -177,10 +177,11 @@ const REAUTHENTICATION_MAX_AGE_MS = 5 * 60_000;
 const DAY_MS = 86_400_000;
 
 /**
- * How many rows a pull answers at most, by default: a page this size keeps a pull of a large
- * account to a few milliseconds of CPU (#1889). Apps pull while `more` is set, whatever the size.
+ * How many rows a pull answers at most, by default. Timed on Cloudflare (#2070), a page of 200
+ * playlist entries took up to 10 ms of CPU, of 100 up to 6 ms, and of 50 at most 3 ms in any
+ * table. Apps pull while `more` is set, whatever the size.
  */
-const PULL_PAGE_SIZE = 200;
+const PULL_PAGE_SIZE = 50;
 
 /** How long a Genius answer is kept for other phones. */
 const GENIUS_TTL_SECONDS = 24 * 60 * 60;
