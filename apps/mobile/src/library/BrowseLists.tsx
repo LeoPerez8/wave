@@ -10,12 +10,12 @@ import {
   albumFindText,
   artistFindText,
   genreFindText,
-  withFavorites,
+  favoriteOwners,
+  narrowToFavorites,
   type FindableListKind,
   type PlaylistFindText,
-  type WithFavorites,
 } from "@wave/core";
-import { useCallback, useMemo, useRef, type ReactElement } from "react";
+import { useCallback, useMemo, useRef, type ReactElement, type ReactNode } from "react";
 import { useWindowDimensions, View } from "react-native";
 
 import { AlphabetSpine } from "@/catalog/AlphabetSpine";
@@ -41,8 +41,15 @@ import {
   useAlbumTileSize,
 } from "./AlbumGrid";
 import { useFavoritesFilter, type FavoritesFilter } from "./favoritesFilter";
-import { FindFrame, FindHead, useFindInLegendList } from "./FindInPlaylist";
-import { useAlbums, useArtists, useFavoriteEntries, useGenres, useScanStatus } from "./hooks";
+import { FindFrame, FindHead, useFindInLegendList, type FindInList } from "./FindInPlaylist";
+import {
+  useAlbums,
+  useArtists,
+  useFavoriteEntries,
+  useGenres,
+  useLoadedAlbums,
+  useScanStatus,
+} from "./hooks";
 import type { AlbumRow, ArtistRow, GenreRow } from "@wave/client";
 import { openArtist, openGenre } from "./routes";
 import { useSpine } from "./useSpine";
@@ -56,6 +63,34 @@ function ListHead({ line }: { line: string }) {
   );
 }
 
+/**
+ * A list's Favorites pill and what it leaves: [owners] are the ids with a
+ * favorite song (null while the pill is off or the favorites are read, when
+ * the whole list shows), [unfilteredCount] how many the list holds without
+ * it, and [empty] the line under the head when it leaves nothing.
+ */
+interface FavoritesNarrowing {
+  readonly pill: FavoritesFilter;
+  readonly owners: ReadonlySet<number> | null;
+  readonly unfilteredCount: number;
+  readonly empty: string;
+}
+
+/**
+ * The albums and artists with a favorite song in the Library (Core's
+ * `favoriteOwners`), read only while [on]; null until the favorites and
+ * [albums] are read. Re-read when a star or a song changes, so the list
+ * follows the stars.
+ */
+function useFavoriteOwners(on: boolean, albums: readonly AlbumRow[] | null) {
+  const favorites = useFavoriteEntries(on);
+  return useMemo(
+    () =>
+      on && favorites !== undefined && albums !== null ? favoriteOwners(favorites, albums) : null,
+    [on, favorites, albums],
+  );
+}
+
 /** The Favorites pill, after the Find field on its row. */
 function FavoritesPill({ pill }: { pill: FavoritesFilter }) {
   const { strings } = useLocalisation();
@@ -64,46 +99,50 @@ function FavoritesPill({ pill }: { pill: FavoritesFilter }) {
   );
 }
 
-/** Under the list's head while the Favorites pill leaves nothing. */
-function NoFavorites({ message }: { message: string }) {
+/** The pill as the Find field's aside, when the list has one. */
+const pillAside = (favorites: FavoritesNarrowing | undefined): ReactNode =>
+  favorites === undefined ? undefined : <FavoritesPill pill={favorites.pill} />;
+
+/** The count line, then [favorites.empty] under it when the pill leaves nothing. */
+function CountHead({
+  line,
+  shown,
+  favorites,
+}: {
+  line: string;
+  shown: number;
+  favorites: FavoritesNarrowing | undefined;
+}) {
+  const count = <ListHead line={line} />;
+  if (favorites === undefined || favorites.owners === null || shown > 0) return count;
   return (
-    <View style={{ paddingTop: CELL * 3 }}>
-      <Text variant="subheadline" tone="secondary">
-        {message}
-      </Text>
-    </View>
+    <>
+      {count}
+      <View style={{ paddingTop: CELL * 3 }}>
+        <Text variant="subheadline" tone="secondary">
+          {favorites.empty}
+        </Text>
+      </View>
+    </>
   );
 }
 
-/**
- * The albums and artists with a favorite song in the Library (Core's
- * `withFavorites`), read only while [on]; null until the favorites are read.
- * Re-read when a star or a song changes, so the list follows the stars.
- */
-function useWithFavorites(on: boolean, albums: readonly AlbumRow[]): WithFavorites | null {
-  const favorites = useFavoriteEntries(on);
-  return useMemo(
-    () => (on && favorites !== undefined ? withFavorites(favorites, albums) : null),
-    [on, favorites, albums],
-  );
-}
-
-const NOTHING: readonly never[] = [];
-
-/**
- * What a list shows with its Favorites pill: [items] whole while it's off,
- * else those whose id is in [passing] (nothing until it's read), in order.
- */
-function useFiltered<A extends { readonly id: number }>(
-  items: readonly A[],
-  on: boolean,
-  passing: ReadonlySet<number> | undefined,
-): readonly A[] {
-  return useMemo(() => {
-    if (!on) return items;
-    if (passing === undefined) return NOTHING;
-    return items.filter((item) => passing.has(item.id));
-  }, [items, on, passing]);
+/** A list's head: [head] under the Find field ([of]) with the pill beside it, or alone. */
+function ListTop({
+  find,
+  of,
+  inset,
+  favorites,
+  head,
+}: {
+  find: FindInList;
+  of: FindableListKind | undefined;
+  inset: number;
+  favorites: FavoritesNarrowing | undefined;
+  head: ReactElement;
+}) {
+  if (of === undefined) return head;
+  return <FindHead find={find} header={head} of={of} aside={pillAside(favorites)} inset={inset} />;
 }
 
 /** Shown while a list has nothing: the scan may still be finding it. */
@@ -142,17 +181,8 @@ type NameListProps<A> = {
    * as you type.
    */
   findIn?: { readonly of: FindableListKind; readonly by: (item: A) => PlaylistFindText | null };
-  /**
-   * The Favorites pill beside the Find field: [items] are what it leaves,
-   * [all] whether the Library has any at all, and [empty] the line shown
-   * when it leaves nothing ([ready]: the favorites are read).
-   */
-  favorites?: {
-    readonly pill: FavoritesFilter;
-    readonly all: number;
-    readonly ready: boolean;
-    readonly empty: string;
-  };
+  /** The Favorites pill beside the Find field; [items] are what it leaves. */
+  favorites?: FavoritesNarrowing;
 };
 
 const unfindable = (): null => null;
@@ -183,20 +213,16 @@ function NameList<A>({
     [renderRow, selection],
   );
 
-  if ((favorites?.all ?? items.length) === 0) return <NothingYet message={empty} />;
-  const count = <ListHead line={strings.library.kindCounts[noun](items.length)} />;
-  const head =
-    favorites?.pill.on === true && favorites.ready && items.length === 0 ? (
-      <>
-        {count}
-        <NoFavorites message={favorites.empty} />
-      </>
-    ) : (
-      count
-    );
-  const aside = favorites === undefined ? undefined : <FavoritesPill pill={favorites.pill} />;
+  if ((favorites?.unfilteredCount ?? items.length) === 0) return <NothingYet message={empty} />;
+  const head = (
+    <CountHead
+      line={strings.library.kindCounts[noun](items.length)}
+      shown={items.length}
+      favorites={favorites}
+    />
+  );
   return (
-    <FindFrame find={find} of={findIn?.of} inset={spine.paddingRight} aside={aside}>
+    <FindFrame find={find} of={findIn?.of} inset={spine.paddingRight} aside={pillAside(favorites)}>
       <LegendList
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
@@ -218,17 +244,13 @@ function NameList<A>({
         }}
         initialScrollOffset={findable ? find.initialScrollOffset : undefined}
         ListHeaderComponent={
-          findIn === undefined ? (
-            head
-          ) : (
-            <FindHead
-              find={find}
-              header={head}
-              of={findIn.of}
-              aside={aside}
-              inset={spine.paddingRight}
-            />
-          )
+          <ListTop
+            find={find}
+            of={findIn?.of}
+            inset={spine.paddingRight}
+            favorites={favorites}
+            head={head}
+          />
         }
       />
       {spine.show && find.found === null && (
@@ -266,17 +288,17 @@ export function ArtistsList({ empty }: { empty: string }) {
   const { strings } = useLocalisation();
   const all = useArtists();
   const pill = useFavoritesFilter("artists");
-  const passing = useWithFavorites(pill.on, useAlbums(pill.on));
-  const artists = useFiltered(all, pill.on, passing?.artistIds);
-  const favorites = useMemo(
+  const owners = useFavoriteOwners(pill.on, useLoadedAlbums(pill.on));
+  const favorites = useMemo<FavoritesNarrowing>(
     () => ({
       pill,
-      all: all.length,
-      ready: passing !== null,
+      owners: owners?.artistIds ?? null,
+      unfilteredCount: all.length,
       empty: strings.library.noFavoriteArtists,
     }),
-    [pill, all.length, passing, strings],
+    [pill, owners, all.length, strings],
   );
+  const artists = useMemo(() => narrowToFavorites(all, favorites.owners), [all, favorites.owners]);
   useScreenContent(libraryQueryHasContent("artists"));
   if (!libraryQueryHasContent("artists"))
     return <LibraryReadFeedback queryKey="artists" list="artists" shape="artists" scan />;
@@ -356,8 +378,17 @@ export function AlbumsList({ empty }: { empty: string }) {
   const { strings } = useLocalisation();
   const all = useAlbums();
   const pill = useFavoritesFilter("albums");
-  const passing = useWithFavorites(pill.on, all);
-  const albums = useFiltered(all, pill.on, passing?.albumIds);
+  const owners = useFavoriteOwners(pill.on, all);
+  const favorites = useMemo<FavoritesNarrowing>(
+    () => ({
+      pill,
+      owners: owners?.albumIds ?? null,
+      unfilteredCount: all.length,
+      empty: strings.library.noFavoriteAlbums,
+    }),
+    [pill, owners, all.length, strings],
+  );
+  const albums = useMemo(() => narrowToFavorites(all, favorites.owners), [all, favorites.owners]);
   useScreenContent(libraryQueryHasContent("albums"));
   const list = useRef<LegendListRef>(null);
   useScrollToTop(list);
@@ -381,19 +412,15 @@ export function AlbumsList({ empty }: { empty: string }) {
   if (!libraryQueryHasContent("albums"))
     return <LibraryReadFeedback queryKey="albums" list="albums" shape="albums" scan />;
   if (all.length === 0) return <NothingYet message={empty} />;
-  const count = <ListHead line={strings.library.albumCount(albums.length)} />;
-  const head =
-    pill.on && passing !== null && albums.length === 0 ? (
-      <>
-        {count}
-        <NoFavorites message={strings.library.noFavoriteAlbums} />
-      </>
-    ) : (
-      count
-    );
-  const aside = <FavoritesPill pill={pill} />;
+  const head = (
+    <CountHead
+      line={strings.library.albumCount(albums.length)}
+      shown={albums.length}
+      favorites={favorites}
+    />
+  );
   return (
-    <FindFrame find={find} of="albums" inset={spine.paddingRight} aside={aside}>
+    <FindFrame find={find} of="albums" inset={spine.paddingRight} aside={pillAside(favorites)}>
       <LegendList
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
@@ -415,12 +442,12 @@ export function AlbumsList({ empty }: { empty: string }) {
         }}
         initialScrollOffset={find.initialScrollOffset}
         ListHeaderComponent={
-          <FindHead
+          <ListTop
             find={find}
-            header={head}
             of="albums"
-            aside={aside}
             inset={spine.paddingRight}
+            favorites={favorites}
+            head={head}
           />
         }
       />

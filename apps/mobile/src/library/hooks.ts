@@ -276,6 +276,9 @@ const NO_GENRES: readonly GenreRow[] = [];
 
 export const useAlbums = (active = true): readonly AlbumRow[] =>
   useLibraryQuery(active ? listAlbums : null, NO_ALBUMS);
+/** The Library's albums, or null until they're first read. */
+export const useLoadedAlbums = (active = true): readonly AlbumRow[] | null =>
+  useLibraryQuery<readonly AlbumRow[] | null>(active ? listAlbums : null, null);
 export const useArtists = (active = true): readonly ArtistRow[] =>
   useLibraryQuery(active ? listArtists : null, NO_ARTISTS);
 /** The Library's artists, or null until they're first read: none read isn't none in the Library. */

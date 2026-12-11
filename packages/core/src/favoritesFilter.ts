@@ -19,7 +19,7 @@ export interface AlbumCredits {
 }
 
 /** The albums and artists with a favorite song in the Library. */
-export interface WithFavorites {
+export interface FavoriteOwners {
   readonly albumIds: ReadonlySet<number>;
   readonly artistIds: ReadonlySet<number>;
 }
@@ -30,10 +30,10 @@ export interface WithFavorites {
  * artists ([albums]). A favorite without a file adds nothing, so the filter
  * never brings a row the screen doesn't already list.
  */
-export const withFavorites = (
+export const favoriteOwners = (
   favorites: readonly FavoriteCredits[],
   albums: readonly AlbumCredits[],
-): WithFavorites => {
+): FavoriteOwners => {
   const albumIds = new Set<number>();
   const artistIds = new Set<number>();
   for (const favorite of favorites) {
@@ -45,6 +45,16 @@ export const withFavorites = (
     if (albumIds.has(album.id)) for (const id of album.albumArtistIds) artistIds.add(id);
   return { albumIds, artistIds };
 };
+
+/**
+ * What a screen lists with its pill: the [items] whose id is in [owners]
+ * (`favoriteOwners`), in their order; [items] whole while [owners] is null
+ * (the pill off, or the favorites not read yet).
+ */
+export const narrowToFavorites = <A extends { readonly id: number }>(
+  items: readonly A[],
+  owners: ReadonlySet<number> | null,
+): readonly A[] => (owners === null ? items : items.filter((item) => owners.has(item.id)));
 
 /** Whether a screen's pill is on, from what the key-value store holds (null: nothing, off). */
 export const readFavoritesFilter = (stored: string | null): boolean => stored === "on";

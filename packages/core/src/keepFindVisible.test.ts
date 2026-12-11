@@ -17,6 +17,15 @@ describe("Keep Find Field Visible, as stored", () => {
     assert.equal(readKeepFindVisible("off"), false);
   });
 
+  test('is on for the "on" phones stored before it became the default', () => {
+    assert.equal(readKeepFindVisible("on"), true);
+  });
+
+  test('is on for any other stored value: only "off" turns it off', () => {
+    for (const stored of ["", "true", "false", "0", "OFF", " off"])
+      assert.equal(readKeepFindVisible(stored), true, stored);
+  });
+
   test("stores nothing when on", () => {
     assert.equal(storedKeepFindVisible(true), null);
     assert.equal(readKeepFindVisible(storedKeepFindVisible(true)), true);
