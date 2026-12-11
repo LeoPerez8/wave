@@ -98,7 +98,7 @@ test("0% DJ queues can play a never-heard selected artist or selected album arti
   assert.ok(albumBatch.songs.every((song) => song.song?.artists.includes("Album Artist")));
 });
 
-test("Artist variety step 1 reads a large selected catalogue across three batches first", () => {
+test("Artist variety step 1 keeps three batches to the selected artist and at most one other", () => {
   const session = djSession(djArtistTile("Picked")!, {
     ...DEFAULT_DJ_SETTINGS,
     variety: "low",
@@ -112,9 +112,12 @@ test("Artist variety step 1 reads a large selected catalogue across three batche
   const firstThree: string[] = [];
   for (let batch = 0; batch < 3; batch++) {
     const result = chooseBatch(current, candidates);
-    firstThree.push(...result.songs.map((song) => song.song!.artists[0]!));
+    const artists = result.songs.map((song) => song.song!.artists[0]!);
+    // The first and third batch hold Same artists' most, two; the second its least, one.
+    assert.equal(new Set(artists).size, batch === 1 ? 1 : 2, `batch ${batch}`);
+    firstThree.push(...artists);
     current = result.session;
   }
   assert.equal(firstThree.length, 30);
-  assert.ok(firstThree.every((artist) => artist === "Picked"));
+  assert.equal(firstThree.filter((artist) => artist === "Near").length, 2);
 });
