@@ -462,11 +462,14 @@ export const favoriteEntriesQuery = storeQuery(
 
 /**
  * Library › Favorites: the Library's starred songs and the favorites without
- * a file in one list, most recently starred first; undefined while it loads.
+ * a file in one list, most recently starred first; undefined while it loads,
+ * or while not [active] (nothing is read then).
  */
-export const useFavoriteEntries = (): readonly FavoriteEntry<FavoriteRow>[] | undefined =>
+export const useFavoriteEntries = (
+  active = true,
+): readonly FavoriteEntry<FavoriteRow>[] | undefined =>
   useLibraryQuery<readonly FavoriteEntry<FavoriteRow>[] | undefined>(
-    favoriteEntriesQuery,
+    active ? favoriteEntriesQuery : null,
     undefined,
   );
 
