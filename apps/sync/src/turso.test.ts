@@ -4,6 +4,21 @@ import { fakeTurso, freshDatabase } from "./testing.ts";
 import { type Harness, favorite, harness, pull, push } from "./testing.ts";
 import { DatabaseError, StatementFailed, tursoDatabase, tursoStatements } from "./turso.ts";
 
+const play = (id: string) => ({
+  id,
+  songId: "song-1",
+  startedAt: 1_700_000_100_000,
+  listenedMs: 200_000,
+  durationMs: 330_000,
+  endReason: "completed",
+  counted: true,
+  contextType: "album",
+  contextId: "Mezzanine",
+  contextPlaylistId: null,
+  source: "phone",
+  importedFrom: null,
+});
+
 describe("the maintenance's Turso statements", () => {
   test("run one statement per pipeline request at the database's HTTPS address, with its token", async () => {
     const db = await freshDatabase();
@@ -157,6 +172,31 @@ describe("the requests' Turso database", () => {
     );
   });
 
+  test("a transaction's last statements and its commit are one request, all of them or none", async () => {
+    const { file, turso, db } = await database();
+    const tx = await db.transaction("write");
+    await tx.execute(warning("a", 1));
+    const before = turso.calls.length;
+    const results = await tx.commitWith?.([warning("b", 2), warning("c", 3)]);
+
+    assert.equal(results?.length, 2);
+    assert.equal(turso.calls.length - before, 1);
+    assert.equal(tx.closed, true);
+    assert.equal(turso.openStreams(), 0);
+    assert.deepEqual(await warnings(file), ["a", "b", "c"]);
+
+    const failing = await db.transaction("write");
+    await failing.execute(warning("d", 4));
+    await assert.rejects(
+      failing.commitWith?.([warning("e", 5), warning("a", 6), warning("f", 7)]) ??
+        Promise.resolve(),
+      (error: unknown) => error instanceof DatabaseError && /CONSTRAINT/.test(error.code),
+    );
+    assert.equal(failing.closed, true);
+    assert.equal(turso.openStreams(), 0);
+    assert.deepEqual(await warnings(file), ["a", "b", "c"]);
+  });
+
   test("a batch is one request and stores all of its statements or none", async () => {
     const { file, turso, db } = await database();
 
@@ -282,12 +322,36 @@ describe("the service's requests to Turso", () => {
     return service.turso.calls.length - before;
   };
 
-  test("a pull is the session check, two reads in one snapshot and the stream's close", async () => {
+  test("a pull is the session check and one read of every table in one snapshot", async () => {
     const requests = await counted(async (service, session) => {
       const page = await pull(service, session);
       assert.equal(page.favorites.length, 1);
     });
-    assert.equal(requests, 4);
+    assert.equal(requests, 2);
+  });
+
+  test("an empty pull is the session check and one read", async () => {
+    const requests = await counted(async (service, session) => {
+      const page = await pull(service, session, "999999");
+      assert.equal(page.favorites.length, 0);
+    });
+    assert.equal(requests, 2);
+  });
+
+  test("a push is the session check, one read and one write that commits", async () => {
+    const requests = await counted(async (service, session) => {
+      await push(service, session, {
+        favorites: [favorite("song-0", 2), favorite("song-1", 2)],
+        plays: [play("play-1")],
+      });
+      const page = await pull(service, session);
+      assert.deepEqual(page.favorites.map((row) => row.id).toSorted(), ["song-0", "song-1"]);
+      assert.deepEqual(
+        page.plays.map((row) => row.id),
+        ["play-1"],
+      );
+    });
+    assert.equal(requests, 3 + 2);
   });
 
   test("a push sends its rows' statement text once, however many rows", async () => {

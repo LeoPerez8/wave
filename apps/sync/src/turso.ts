@@ -137,6 +137,12 @@ export interface Transaction {
   /** Runs [statements] in order, stopping at the first that fails. */
   batch(statements: InStatement[]): Promise<ResultSet[]>;
   commit(): Promise<void>;
+  /**
+   * Runs [statements] in order and commits, in one request to the database, which ends the
+   * transaction. When one fails, the rest don't run and nothing is committed. The libSQL client's
+   * transaction, which the tests can pass, has none: `commitWith` in store.ts sends two requests.
+   */
+  commitWith?(statements: InStatement[]): Promise<ResultSet[]>;
   rollback(): Promise<void>;
   close(): void;
   readonly closed: boolean;
@@ -371,7 +377,12 @@ export const tursoDatabase = (options: TursoOptions): Client => {
       const answer = await sendOn(requests);
       if (sql !== undefined) resultAt(answer, 0);
     };
-    const run = async (statements: InStatement[]): Promise<ResultSet[]> => {
+    /**
+     * Runs [statements] on the stream, opening the transaction with them when they're its first.
+     * With [commit], the same request commits (or rolls back what one that failed left) and
+     * closes the stream.
+     */
+    const run = async (statements: InStatement[], commit = false): Promise<ResultSet[]> => {
       if (closed) throw new DatabaseError("the transaction is closed", "TRANSACTION_CLOSED");
       const { stores, stmts } = hranaStmts(statements, stored);
       const steps: unknown[] = begun ? [] : [{ stmt: { sql: BEGIN[mode], want_rows: false } }];
@@ -379,19 +390,35 @@ export const tursoDatabase = (options: TursoOptions): Client => {
       for (const stmt of stmts) {
         steps.push(steps.length === 0 ? { stmt } : stepAfter(steps.length - 1, stmt));
       }
+      const committed = steps.length;
+      if (commit) {
+        const sql = { sql: "COMMIT", want_rows: false };
+        steps.push(committed === 0 ? { stmt: sql } : stepAfter(committed - 1, sql));
+        steps.push({
+          condition: { type: "not", cond: { type: "ok", step: committed } },
+          stmt: { sql: "ROLLBACK", want_rows: false },
+        });
+      }
+      const requests: unknown[] = [...stores, { type: "batch", batch: { steps } }];
+      if (commit) {
+        requests.push({ type: "close" });
+        closed = true;
+      }
       let result: HranaBatch;
       try {
-        const answer = await sendOn([...stores, { type: "batch", batch: { steps } }]);
+        const answer = await sendOn(requests);
         result = resultAt(answer, stores.length) as HranaBatch;
         if (!begun) stepResult(result, 0);
       } catch (error) {
         // Nothing began, or the stream is lost: there's no transaction to go on with.
+        if (!closed && baton !== null) void sendOn([{ type: "close" }]).catch(() => undefined);
         closed = true;
-        if (baton !== null) void sendOn([{ type: "close" }]).catch(() => undefined);
         throw error;
       }
       begun = true;
-      return statements.map((_, i) => stepResult(result, first + i));
+      const results = statements.map((_, i) => stepResult(result, first + i));
+      if (commit) stepResult(result, committed);
+      return results;
     };
     return {
       execute: async (statement) => {
@@ -404,6 +431,7 @@ export const tursoDatabase = (options: TursoOptions): Client => {
         if (closed) throw new DatabaseError("the transaction is closed", "TRANSACTION_CLOSED");
         await end("COMMIT");
       },
+      commitWith: (statements) => run(statements, true),
       rollback: async () => {
         if (!closed) await end("ROLLBACK");
       },
