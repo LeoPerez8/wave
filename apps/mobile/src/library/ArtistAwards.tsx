@@ -1,5 +1,5 @@
 import IconChevronDown from "@tabler/icons-react-native/IconChevronDown";
-import { artistAwardsShown, ICON, type ArtistAward } from "@wave/core";
+import { artistAwardsShown, ICON, type ArtistAwardList } from "@wave/core";
 import { useMemo, useState } from "react";
 import { View } from "react-native";
 
@@ -17,10 +17,11 @@ import { useThemeColor } from "@/theme/useThemeColor";
  * opens the award's wins (year, category, the work when there is one), another closes them; a row
  * whose wins say nothing more than its line has no chevron and no tap. Past
  * four awards, Show more opens the rest. Core decides what shows and says it
- * (`artistAwardsShown`); this draws it. "Source: Wikidata" closes the section. No awards, no
+ * (`artistAwardsShown`); this draws it. "Source: Wikipedia" or "Source: Wikidata", as the awards
+ * came, closes the section. No awards, no
  * section: Core leaves the item out (`artistTabItems`).
  */
-export function ArtistAwards({ awards }: { awards: readonly ArtistAward[] }) {
+export function ArtistAwards({ awards }: { awards: ArtistAwardList }) {
   const { strings } = useLocalisation();
   const [all, setAll] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
@@ -89,7 +90,7 @@ export function ArtistAwards({ awards }: { awards: readonly ArtistAward[] }) {
         />
       )}
       <Text variant="footnote" tone="secondary" style={{ marginTop: CELL, marginBottom: CELL * 2 }}>
-        {strings.library.awardsSource}
+        {shown.source}
       </Text>
     </View>
   );

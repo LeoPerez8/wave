@@ -176,14 +176,17 @@ describe("artistTabItems", () => {
 
     test("Awards follow the description, before Shows, and show About on their own", () => {
       const about = { description: "Formed in 1992." };
-      const awards = [
-        {
-          id: "Q1",
-          award: "Example Music Awards",
-          years: [2023],
-          wins: [{ category: "Album of the Year", year: 2023, work: "Example Album" }],
-        },
-      ];
+      const awards = {
+        source: "wikipedia" as const,
+        awards: [
+          {
+            id: "Example Music Awards",
+            award: "Example Music Awards",
+            years: [2023],
+            wins: [{ category: "Album of the Year", year: 2023, work: "Example Album" }],
+          },
+        ],
+      };
       const view = artistTabItems(page({ chosen: "about", about, awards, shows: true }));
       assert.deepEqual(view.items, [
         { type: "about", about },
@@ -191,7 +194,7 @@ describe("artistTabItems", () => {
         { type: "shows" },
       ]);
       assert.deepEqual(tabsOf({ awards }), ["popular", "about"]);
-      assert.deepEqual(tabsOf({ awards: [] }), ["popular"]);
+      assert.deepEqual(tabsOf({ awards: { source: "wikidata", awards: [] } }), ["popular"]);
     });
 
     test("Find's query doesn't narrow About", () => {

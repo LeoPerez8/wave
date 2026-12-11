@@ -3,7 +3,7 @@ import { useScreenContent } from "@/lib/screenTiming";
 import {
   artistSongOrder,
   sortSongs,
-  wikidataAwards,
+  artistAwards,
   type ArtistReleases,
   type RankedArtistSong,
   type YtArtistAlbum,
@@ -141,8 +141,8 @@ function ArtistContent({ shown, openedIntegrated }: { shown: Shown; openedIntegr
   // Fans might also like and About, from the artist's YouTube Music page: looked up once the
   // page is read and the screen has settled, never before the songs and albums.
   const kept = useArtistKeptPage(detail.artist.name, loaded, yt);
-  // About's Awards, in the app's language (Core's `wikidataAwards`).
-  const awards = useMemo(() => wikidataAwards(kept.awards, language), [kept.awards, language]);
+  // About's Awards, in the app's language, and their source (Core's `artistAwards`).
+  const awards = useMemo(() => artistAwards(kept.awards, language), [kept.awards, language]);
   const shows = useArtistShows(detail.artist.name);
   // The artist's releases by kind: the Library's albums with YouTube Music's it lacks after them,
   // its Singles & EPs the Library lacks, and the Library's albums the artist appears on.

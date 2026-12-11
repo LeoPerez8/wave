@@ -107,6 +107,7 @@ export const libraryPtBr: typeof libraryEn = {
   awardWins: (count: number): string =>
     plural("pt-BR", count, { one: `${n(count)} vitória`, other: `${n(count)} vitórias` }),
   awardsSource: "Fonte: Wikidata",
+  awardsSourceWikipedia: "Fonte: Wikipedia",
   seeMore: "Ver mais",
   countedHeading: (label: string, count: number): string => `${label} · ${n(count)}`,
   subscribersValue: (count: string): string => `${count} inscritos`,
