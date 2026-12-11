@@ -74,7 +74,7 @@ The splash styles account for nearly all of the build cost. Gradle's resource me
 on the 5.4 MB `values/styles.xml`, while AAPT2 needs under 2 s for the same file. The icons add about
 half a second. CI can't separate the cost from noise: a single before/after pair differs by more
 than the cost itself, in either direction. JS-only changes repack the kept APK and compile no
-resources (CLAUDE.md), so only full builds pay this.
+resources (AGENTS.md), so only full builds pay this.
 
 Gradle's build cache doesn't remove it. The plugin output is deterministic, but any change to the
 app's resources or manifest reruns the merge, and that is when a full build happens.

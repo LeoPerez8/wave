@@ -1,0 +1,76 @@
+# Working on Wave
+
+Read `docs/spec.md` first: it holds the product decisions and the glossary. Work is tracked on
+GitHub (`docs/agents/issue-tracker.md`); pick tickets whose blockers are closed. A spec is built
+with the `implement-spec` skill (`.agents/skills/implement-spec/SKILL.md`).
+
+This file is the one set of instructions for every agent harness: Codex reads it as is, Claude
+Code through `CLAUDE.md` and Gemini CLI through `.gemini/settings.json`. Skills live in
+`.agents/skills` (Claude Code reads them through the `.claude/skills` link); call one with
+`/<name>` in Claude Code or Gemini CLI and `$<name>` in Codex.
+
+## Conventions
+
+- Code, docs, issues, PRs and commits are in English. UI text comes from Core's catalogue
+  (`packages/core/src/catalogue/`) in English and Brazilian Portuguese, with the glossary in
+  `docs/spec.md` › Language; a PR that adds UI text adds both. The untranslated-text check fails
+  on literal UI text (`docs/untranslated-text-check.md` exempts a log line or id).
+- `main` is the only working branch. Branch from the newest `origin/main` as
+  `feat/<issue>-<slug>` (`fix/<issue>-<slug>` for a bug fix) and land through a PR. Its title is
+  the patch-note line, one line a user understands; its body has the same line as `pt-BR: …` and
+  a `Closes #<issue>` line per ticket. Merge it without waiting for checks (only for CI's lockfile
+  autofix when a `package.json` changed). The push run on `main` is the build that counts, and
+  the chat that merged fixes it when it fails.
+- A spec for a request with UI attaches canvas screenshots of the proposed screens
+  (`docs/canvas.md`), built on a branch in a lane, and the owner approves them with the spec.
+  Review compares the result with them. Before merge, a change is checked by its tests and the
+  gate; the owner tests it on the phone from the `ti` release.
+- CI versions, tags and signs every release (`docs/spec.md` › Build and CI, › APK signing).
+  Nobody bumps a version by hand except a major one, the `main` channel gets a version only when
+  the owner says so (`gh workflow run promote.yml`), and nothing is published around CI's
+  `UPDATES_SIGNING_KEY`.
+- Workers are deployed from the owner's machine before the app release that needs them. Changing
+  a Worker: deploy it yourself, per `apps/sync/README.md` › Deploying. A provider key is a sync
+  Worker secret; `EXPO_PUBLIC_*` is readable in every APK, so it holds no credential
+  (`docs/spec.md` › Security).
+- The repo is public. A PR that fixes a weakness uses a `fix/` branch, the title `Security patch`
+  and the body line `pt-BR: Patch de segurança`; its commits, body and comments say what changed
+  and leave out how it could be abused.
+- Decision-heavy logic (queue, counted plays, search, sorting, scan reconciliation, LRC, sleep
+  timer) goes in `packages/core`: **zero runtime dependencies**, erasable TypeScript only, `.ts`
+  import extensions, tested through its public API with `node:test`.
+- The app uses Effect for services, uniwind classes for styling (colour tokens in
+  `apps/mobile/global.css`), and `useThemeColor` for native props that can't take a class.
+- Speed work makes the computation itself cheaper; a cache, another thread or a gate counts only
+  when it lowers the total work or takes it off the tap-to-pixel path. Navigation shows the new
+  screen within 50 ms of the finger's lift (#1599). Measuring it is a ticket of its own, on the
+  weak emulator profile against `main` (`docs/agents/emulator-checks.md`).
+
+## Agent runs
+
+- Work in a lane: `scripts/lane.sh take <branch> [<base>]` prints a permanent worktree under
+  `C:/w` with its own install, and `scripts/lane.sh release <lane>` frees it once the branch has
+  merged. The main checkout follows `main` (`scripts/lane.sh main`); read the current app there
+  and edit nowhere but a lane. While working, run `pnpm test:affected` and the typecheck of each
+  package you touched.
+- Own Wave for the long run: fix what recurs in code, else in tooling or docs; what the next run
+  needs goes in the repo.
+- Diagnosing a bug on a phone: its app log via `scripts/fetch-logs.sh <email>`. Building the app
+  locally: `docs/agents/android-build-windows.md`.
+- Subagents run on Codex first, else Claude Opus, never Fable.
+- `scripts/merge-ticket.sh` merges a ticket into the integration branch in that branch's lane; an
+  agent's part is resolving its conflicts. `scripts/gate.sh <branch>` runs CI's jobs on the branch
+  merged with the newest `origin/main` before it lands. Gates queue one at a time in WSL, so run it
+  in the background with a 2-hour limit (Claude Code: `timeout: 7200000`). If it is stopped, run it again: for
+  the same commit it waits for the gate already queued, or shows that gate's result, and doesn't
+  queue another (`--again` to rerun). Don't copy its logs or poll WSL.
+- Every process an agent starts is hidden and silent.
+- Plan and engineer with Matt Pocock's skills (grill, spec, tickets, TDD), vendored in
+  `.agents/skills` (`pnpm mattpocock:update` refreshes them); critique UI against the spec's Apple
+  Music direction with the `impeccable` skill (`.agents/skills/impeccable`, in the repo for every
+  account; `pnpm impeccable:update` refreshes it and Claude Code's subagents for it, without its
+  edit hooks).
+- Never hand-edit `pnpm-lock.yaml`: change `package.json` and push, and CI commits the lockfile
+  and `pnpm fmt` back to the PR's branch.
+- CI reports each job as a sticky PR comment (`<!-- wave-ci:… -->`) with the failing step's log
+  tail: `gh api repos/LeoPerez8/wave/issues/<pr>/comments`.

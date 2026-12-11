@@ -595,7 +595,7 @@
       "id": "docs:first-party",
       "kind": "documentation",
       "status": "compatible",
-      "paths": ["docs/**/*.md", "README.md", "CONTEXT.md", "CLAUDE.md"],
+      "paths": ["docs/**/*.md", "README.md", "CONTEXT.md", "AGENTS.md", "CLAUDE.md"],
       "evidence": "Written in this repository by its contributors (rights as in contributor:*). Names Apple Music and BlackPlayer EX only as references; no third-party text or artwork copied was found."
     },
     {

@@ -32,6 +32,7 @@ apps/mobile/uniwind-types.d.ts
 # Local research, agent artifacts, and nested worktrees
 **/.scratch/**
 **/.claude/**
+**/.agents/**
 **/.worktrees/**
 **/worktrees/**
 **/.impeccable/**

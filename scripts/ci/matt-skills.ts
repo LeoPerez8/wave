@@ -1,4 +1,4 @@
-// Vendors Matt Pocock's skills (github.com/mattpocock/skills, MIT) into .claude/skills so every
+// Vendors Matt Pocock's skills (github.com/mattpocock/skills, MIT) into .agents/skills so every
 // account gets the same copy and agents can reach for them on their own: upstream marks a dozen
 // of them `disable-model-invocation: true`, no setting lifts that, and a personal copy of a skill
 // shadows the project's, so the repo carries its own without the flag (#1993).
@@ -19,12 +19,12 @@ import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const upstream = "https://github.com/mattpocock/skills";
-const skillsDir = ".claude/skills";
+const skillsDir = ".agents/skills";
 const manifestPath = join(skillsDir, "mattpocock.json");
 
 /** Upstream skills the repo keeps its own version of. */
 export const KEPT_LOCAL = new Set(["implement-spec", "grill-me"]);
-/** Upstream names that would replace one of Claude Code's own commands, and the name they get. */
+/** Upstream names that would clash with a harness's own command, and the name they get. */
 export const RENAMED: Readonly<Record<string, string>> = { "code-review": "matt-code-review" };
 
 /** The SKILL.md as the repo keeps it: named `name`, without `disable-model-invocation`. */
