@@ -4,6 +4,7 @@ import { describe, test } from "node:test";
 import {
   NO_ARTIST_PAGE_LOOKUP_FAILURES,
   WIKIDATA_AWARDS_LOOKUP,
+  artistAwards,
   artistAwardsLookupDue,
   artistAwardsLookupLine,
   artistPageItems,
@@ -263,6 +264,7 @@ describe("The awards lookup", () => {
   const kept = (age: number) => ({
     outcome: "found" as const,
     checkedAt: NOW - age,
+    lookup: WIKIDATA_AWARDS_LOOKUP,
     wins: [AWARD_WIN],
   });
   const none = (age: number) => ({
@@ -302,6 +304,11 @@ describe("The awards lookup", () => {
     assert.equal(artistAwardsLookupDue({ ...open, saved: withAwards(none(DAY)) }), false);
   });
 
+  test("found awards from lookup 2 are due at once", () => {
+    const old = { ...kept(DAY), lookup: 2 };
+    assert.equal(ytArtistAwardsLookupDue({ ...open, saved: withAwards(old) }), true);
+  });
+
   test("one that got no answer is tried again after a day", () => {
     const saved = withAwards(undefined);
     assert.equal(artistAwardsLookupDue({ ...open, saved, failedAt: NOW - HOUR }), false);
@@ -312,11 +319,17 @@ describe("The awards lookup", () => {
     assert.equal(artistAwardsLookupDue({ ...open, saved: withAwards(kept(-DAY)) }), false);
   });
 
-  test("the page shows the kept wins, none for no match or awards not looked up", () => {
-    assert.deepEqual(artistPageKept(withAwards(kept(DAY)), true).awards, [AWARD_WIN]);
-    assert.deepEqual(artistPageKept(withAwards(none(DAY)), true).awards, []);
-    assert.deepEqual(artistPageKept(withAwards(undefined), true).awards, []);
-    assert.deepEqual(artistPageKept(withAwards(kept(DAY)), false).awards, []);
+  test("the page shows the kept awards, none for no match or awards not looked up", () => {
+    const shown = (saved: YtArtistSaved, enabled = true) =>
+      artistAwards(artistPageKept(saved, enabled).awards, "en");
+    assert.deepEqual(
+      shown(withAwards(kept(DAY))),
+      artistAwards({ outcome: "found", checkedAt: 0, wins: [AWARD_WIN] }, "en"),
+    );
+    assert.equal(shown(withAwards(kept(DAY))).awards.length, 1);
+    assert.deepEqual(shown(withAwards(none(DAY))).awards, []);
+    assert.deepEqual(shown(withAwards(undefined)).awards, []);
+    assert.deepEqual(shown(withAwards(kept(DAY)), false).awards, []);
   });
 
   test("a page read again keeps the awards of the same artist's page", () => {

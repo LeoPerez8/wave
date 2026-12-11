@@ -1,0 +1,16 @@
+{
+  "head": {
+    "vars": ["listTitle", "artistTitle"]
+  },
+  "results": {
+    "bindings": [
+      {
+        "artistTitle": {
+          "xml:lang": "en",
+          "type": "literal",
+          "value": "Twenty One Pilots"
+        }
+      }
+    ]
+  }
+}

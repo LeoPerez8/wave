@@ -1,7 +1,7 @@
 /**
  * Wikidata's public SPARQL endpoint, asked straight from the phone with no key and no Worker, for
  * the artist pages' Awards (docs/spec.md › Artist page, › YT Music artist page, › Security). Core
- * writes the queries and reads the answers (`lookUpWikidataAwards`); this only sends them.
+ * writes the queries and reads the answers (`lookUpArtistAwards`); this only sends them.
  */
 import { wikidataQueryUrl, type WikidataAsk } from "@wave/core";
 import * as Data from "effect/Data";

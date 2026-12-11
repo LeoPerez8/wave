@@ -1,6 +1,6 @@
 import { useScreenContent } from "@/lib/screenTiming";
 import {
-  wikidataAwards,
+  artistAwards,
   ytArtistPageRanks,
   type ArtistReleases,
   type Catalogue,
@@ -159,9 +159,9 @@ function YtArtistTabs({
     [shelves],
   );
   const shows = useArtistShows(name ?? "");
-  // About's Awards from Wikidata, kept with the page, in the app's language (`wikidataAwards`).
+  // About's Awards from Wikipedia or Wikidata, kept with the page, in the app's language (`artistAwards`).
   const wins = useYtArtistAwards(savedKey, name ?? "", read);
-  const awards = useMemo(() => wikidataAwards(wins, language), [wins, language]);
+  const awards = useMemo(() => artistAwards(wins, language), [wins, language]);
   const known = useMemo(
     (): ArtistTabsKnown<Song> => ({
       songs,
