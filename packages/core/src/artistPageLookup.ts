@@ -111,6 +111,7 @@ export const ytArtistAwardsLookupDue = ({
     return false;
   const { awards } = saved.page;
   if (awards === undefined) return true;
+  if ((awards.lookup ?? 1) < WIKIDATA_AWARDS_LOOKUP) return true;
   // A no match an older lookup saved asked fewer names: it's asked again now.
   if (awards.outcome === "unmatched" && (awards.lookup ?? 1) < WIKIDATA_AWARDS_LOOKUP) return true;
   return reached(
@@ -164,7 +165,10 @@ export const artistPageKept = (saved: YtArtistSaved | null, enabled: boolean): A
     : {
         similar: saved.page.similar ?? [],
         about: ytArtistAbout(saved.page),
-        awards: saved.page.awards?.outcome === "found" ? saved.page.awards.wins : [],
+        awards:
+          saved.page.awards?.outcome === "found" && saved.page.awards.source !== "wikipedia"
+            ? saved.page.awards.wins
+            : [],
       };
 
 /** How a lookup ended, for the app log: the page kept, no match, or why it got no answer. */

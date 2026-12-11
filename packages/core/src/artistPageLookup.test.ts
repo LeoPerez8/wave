@@ -263,6 +263,7 @@ describe("The awards lookup", () => {
   const kept = (age: number) => ({
     outcome: "found" as const,
     checkedAt: NOW - age,
+    lookup: WIKIDATA_AWARDS_LOOKUP,
     wins: [AWARD_WIN],
   });
   const none = (age: number) => ({
@@ -300,6 +301,11 @@ describe("The awards lookup", () => {
     const old = { outcome: "unmatched" as const, checkedAt: NOW - DAY };
     assert.equal(artistAwardsLookupDue({ ...open, saved: withAwards(old) }), true);
     assert.equal(artistAwardsLookupDue({ ...open, saved: withAwards(none(DAY)) }), false);
+  });
+
+  test("found awards from lookup 2 are due at once", () => {
+    const old = { ...kept(DAY), lookup: 2 };
+    assert.equal(ytArtistAwardsLookupDue({ ...open, saved: withAwards(old) }), true);
   });
 
   test("one that got no answer is tried again after a day", () => {

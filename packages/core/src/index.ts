@@ -4225,6 +4225,15 @@ export {
   wikidataAwardsQuery,
   wikidataQueryUrl,
 } from "./wikidataAwards.ts";
+export {
+  WIKIPEDIA_API_URL,
+  wikipediaAwardWins,
+  wikipediaAwards,
+  wikipediaAwardsTitle,
+  wikipediaAwardsUrl,
+  wikidataAwardsTitleQuery,
+} from "./wikipediaAwards.ts";
+export type { WikipediaAsk, WikipediaAwardWin } from "./wikipediaAwards.ts";
 export type {
   ArtistAward,
   ArtistAwardRow,

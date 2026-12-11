@@ -123,6 +123,7 @@ export const libraryEn = {
   awardWins: (count: number): string =>
     plural("en", count, { one: `${n(count)} win`, other: `${n(count)} wins` }),
   awardsSource: "Source: Wikidata",
+  awardsSourceWikipedia: "Source: Wikipedia",
   /** An artist page's row after its first songs, opening the artist's Songs screen. */
   seeMore: "See more",
   /** A heading with the count of what it heads ("Popular · 42"). */

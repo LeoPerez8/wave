@@ -12,6 +12,10 @@ import {
   wikidataAwardsQuery,
   lookUpWikidataAwards,
   WIKIDATA_AWARDS_LOOKUP,
+  wikipediaAwardWins,
+  wikipediaAwardsTitle,
+  wikipediaAwardsUrl,
+  wikidataAwardsTitleQuery,
   type WikidataAwardWin,
 } from "./index.ts";
 
@@ -259,6 +263,46 @@ describe("lookUpWikidataAwards", () => {
   test("an answer that can't be read fails the lookup, so nothing is saved", async () => {
     const { ask } = wikidata({ channel: "<html>" });
     await assert.rejects(lookUpWikidataAwards(ARTIST, ask, () => NOW));
+  });
+});
+
+describe("Wikipedia awards", () => {
+  const page = (name: string): unknown =>
+    JSON.parse(readFileSync(new URL(`./fixtures/wikipedia/${name}.json`, import.meta.url), "utf8"));
+  test("asks only for the page title and resolves the P2354 or article title", () => {
+    assert.match(wikidataAwardsTitleQuery("Q23215")!, /wdt:P2354/);
+    assert.equal(wikidataAwardsTitleQuery("not-an-item"), null);
+    assert.equal(
+      wikipediaAwardsTitle({ results: { bindings: [{ artistTitle: { value: "Adele" } }] } }),
+      "List of awards and nominations received by Adele",
+    );
+    assert.equal(
+      wikipediaAwardsTitle({
+        results: {
+          bindings: [
+            { listTitle: { value: "List of awards and nominations received by the Beatles" } },
+          ],
+        },
+      }),
+      "List of awards and nominations received by the Beatles",
+    );
+    const url = new URL(wikipediaAwardsUrl("Adele awards"));
+    assert.equal(url.searchParams.get("page"), "Adele awards");
+    assert.equal(url.searchParams.get("action"), "parse");
+    assert.equal(url.searchParams.get("prop"), "wikitext");
+  });
+
+  test("reads twenty one pilots' single table and Adele's per-ceremony tables", () => {
+    assert.equal(wikipediaAwardWins(page("twenty-one-pilots"), ["twenty one pilots"])?.length, 47);
+    assert.equal(wikipediaAwardWins(page("adele"), ["Adele"])?.length, 178);
+    const first = wikipediaAwardWins(page("twenty-one-pilots"), ["twenty one pilots"])?.[0];
+    assert.ok(first?.award);
+    assert.ok(first?.year !== null && first?.year !== undefined);
+  });
+
+  test("an unreadable parse answer and a page without a readable win have no wins", () => {
+    assert.equal(wikipediaAwardWins({ error: { code: "missingtitle" } }), null);
+    assert.equal(wikipediaAwardWins({ parse: { wikitext: "plain text" } }), null);
   });
 });
 

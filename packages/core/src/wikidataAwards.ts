@@ -7,12 +7,19 @@
 
 import type { Catalogue } from "./catalogueEn.ts";
 import type { AppLanguage } from "./localisation.ts";
+import {
+  wikipediaAwardWins,
+  wikipediaAwardsTitle,
+  wikidataAwardsTitleQuery,
+  type WikipediaAsk,
+  type WikipediaAwardWin,
+} from "./wikipediaAwards.ts";
 
 /**
  * The lookup's version, saved with a "no match": one saved by an older lookup, which asked fewer
  * names, is looked up again at once rather than after its week (`ytArtistAwardsLookupDue`).
  */
-export const WIKIDATA_AWARDS_LOOKUP = 2;
+export const WIKIDATA_AWARDS_LOOKUP = 3;
 
 /** Wikidata's public SPARQL endpoint, asked with no key. */
 export const WIKIDATA_SPARQL_URL = "https://query.wikidata.org/sparql";
@@ -54,7 +61,16 @@ export type WikidataAwardsKept =
   | {
       readonly outcome: "found";
       readonly checkedAt: number;
+      readonly lookup?: number;
+      readonly source?: "wikidata";
       readonly wins: readonly WikidataAwardWin[];
+    }
+  | {
+      readonly outcome: "found";
+      readonly source: "wikipedia";
+      readonly checkedAt: number;
+      readonly lookup?: number;
+      readonly wins: readonly WikipediaAwardWin[];
     }
   | {
       readonly outcome: "unmatched";
@@ -400,6 +416,7 @@ export const lookUpWikidataAwards = async (
   artist: { readonly browseId: string; readonly name: string; readonly pageName?: string },
   ask: WikidataAsk,
   now: () => number,
+  askWikipedia?: WikipediaAsk,
 ): Promise<WikidataAwardsKept> => {
   const read = async (query: string | null): Promise<WikidataAwardsRead> => {
     if (query === null) return { status: "unmatched" };
@@ -413,7 +430,30 @@ export const lookUpWikidataAwards = async (
     const item = byName === null ? null : wikidataArtistMatch(await ask(byName));
     if (item !== null) found = await read(wikidataAwardsQuery({ item }));
   }
-  return found.status === "found"
-    ? { outcome: "found", checkedAt: now(), wins: found.wins }
-    : { outcome: "unmatched", checkedAt: now(), lookup: WIKIDATA_AWARDS_LOOKUP };
+  if (found.status === "found") {
+    if (askWikipedia !== undefined) {
+      const query = wikidataAwardsTitleQuery(found.item);
+      const titleAnswer = query === null ? null : await ask(query);
+      const title = titleAnswer === null ? null : wikipediaAwardsTitle(titleAnswer);
+      if (title !== null) {
+        const answer = await askWikipedia(title);
+        if (typeof answer !== "object" || answer === null) throw new WikidataUnreadable();
+        const apiError = (answer as { error?: { code?: unknown } }).error;
+        if (apiError && apiError.code !== "missingtitle") throw new WikidataUnreadable();
+        const wins = apiError
+          ? null
+          : wikipediaAwardWins(answer, [artist.name, artist.pageName ?? ""]);
+        if (wins !== null)
+          return {
+            outcome: "found",
+            source: "wikipedia",
+            checkedAt: now(),
+            lookup: WIKIDATA_AWARDS_LOOKUP,
+            wins,
+          };
+      }
+    }
+    return { outcome: "found", checkedAt: now(), lookup: WIKIDATA_AWARDS_LOOKUP, wins: found.wins };
+  }
+  return { outcome: "unmatched", checkedAt: now(), lookup: WIKIDATA_AWARDS_LOOKUP };
 };
