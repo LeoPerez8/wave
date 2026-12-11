@@ -1,0 +1,398 @@
+{
+  "head": {
+    "vars": [
+      "item",
+      "st",
+      "award",
+      "group",
+      "time",
+      "work",
+      "award_en",
+      "group_en",
+      "work_en",
+      "award_mul",
+      "group_mul",
+      "work_mul",
+      "award_ptbr",
+      "group_ptbr",
+      "work_ptbr",
+      "award_pt",
+      "group_pt",
+      "work_pt"
+    ]
+  },
+  "results": {
+    "bindings": [
+      {
+        "award": {
+          "type": "uri",
+          "value": "http://www.wikidata.org/entity/Q16996610"
+        },
+        "award_pt": {
+          "xml:lang": "pt",
+          "type": "literal",
+          "value": "iHeartRadio Music Awards"
+        },
+        "award_en": {
+          "xml:lang": "en",
+          "type": "literal",
+          "value": "iHeartRadio Music Awards"
+        },
+        "st": {
+          "type": "uri",
+          "value": "http://www.wikidata.org/entity/statement/Q7857806-6d182904-4d16-0a79-95be-ffb46fc9a64e"
+        },
+        "item": {
+          "type": "uri",
+          "value": "http://www.wikidata.org/entity/Q7857806"
+        }
+      },
+      {
+        "award": {
+          "type": "uri",
+          "value": "http://www.wikidata.org/entity/Q41254"
+        },
+        "award_pt": {
+          "xml:lang": "pt",
+          "type": "literal",
+          "value": "Grammy Award"
+        },
+        "award_en": {
+          "xml:lang": "en",
+          "type": "literal",
+          "value": "Grammy Awards"
+        },
+        "st": {
+          "type": "uri",
+          "value": "http://www.wikidata.org/entity/statement/Q7857806-f3c2835b-4da2-93a3-cd75-39e6a94abf04"
+        },
+        "item": {
+          "type": "uri",
+          "value": "http://www.wikidata.org/entity/Q7857806"
+        },
+        "award_ptbr": {
+          "xml:lang": "pt-br",
+          "type": "literal",
+          "value": "Grammy Award"
+        },
+        "work": {
+          "type": "uri",
+          "value": "http://www.wikidata.org/entity/Q19851006"
+        },
+        "work_pt": {
+          "xml:lang": "pt",
+          "type": "literal",
+          "value": "Stressed Out"
+        },
+        "work_en": {
+          "xml:lang": "en",
+          "type": "literal",
+          "value": "Stressed Out"
+        }
+      },
+      {
+        "award": {
+          "type": "uri",
+          "value": "http://www.wikidata.org/entity/Q38470"
+        },
+        "award_pt": {
+          "xml:lang": "pt",
+          "type": "literal",
+          "value": "MTV Europe Music Award para Melhor Artista ao Vivo"
+        },
+        "award_en": {
+          "xml:lang": "en",
+          "type": "literal",
+          "value": "MTV Europe Music Award for Best Live Act"
+        },
+        "st": {
+          "type": "uri",
+          "value": "http://www.wikidata.org/entity/statement/Q7857806-71889723-4640-89dd-5aee-00feae0adfd1"
+        },
+        "item": {
+          "type": "uri",
+          "value": "http://www.wikidata.org/entity/Q7857806"
+        },
+        "group": {
+          "type": "uri",
+          "value": "http://www.wikidata.org/entity/Q207599"
+        },
+        "group_pt": {
+          "xml:lang": "pt",
+          "type": "literal",
+          "value": "MTV Europe Music Awards"
+        },
+        "group_en": {
+          "xml:lang": "en",
+          "type": "literal",
+          "value": "MTV Europe Music Awards"
+        },
+        "time": {
+          "datatype": "http://www.w3.org/2001/XMLSchema#dateTime",
+          "type": "literal",
+          "value": "2016-01-01T00:00:00Z"
+        }
+      },
+      {
+        "award": {
+          "type": "uri",
+          "value": "http://www.wikidata.org/entity/Q3334531"
+        },
+        "award_en": {
+          "xml:lang": "en",
+          "type": "literal",
+          "value": "NRJ Music Award for International Revelation of the Year"
+        },
+        "st": {
+          "type": "uri",
+          "value": "http://www.wikidata.org/entity/statement/Q7857806-b7135d6f-4b8e-93bd-012b-eab87bb33644"
+        },
+        "item": {
+          "type": "uri",
+          "value": "http://www.wikidata.org/entity/Q7857806"
+        },
+        "award_mul": {
+          "xml:lang": "mul",
+          "type": "literal",
+          "value": "NRJ Music Award de la révélation internationale de l'année"
+        },
+        "group": {
+          "type": "uri",
+          "value": "http://www.wikidata.org/entity/Q1102214"
+        },
+        "group_pt": {
+          "xml:lang": "pt",
+          "type": "literal",
+          "value": "NRJ Music Awards"
+        },
+        "group_en": {
+          "xml:lang": "en",
+          "type": "literal",
+          "value": "NRJ Music Awards"
+        },
+        "time": {
+          "datatype": "http://www.w3.org/2001/XMLSchema#dateTime",
+          "type": "literal",
+          "value": "2016-01-01T00:00:00Z"
+        }
+      },
+      {
+        "award": {
+          "type": "uri",
+          "value": "http://www.wikidata.org/entity/Q26256412"
+        },
+        "award_en": {
+          "xml:lang": "en",
+          "type": "literal",
+          "value": "Alternative Press Music Award for Artist of the Year"
+        },
+        "st": {
+          "type": "uri",
+          "value": "http://www.wikidata.org/entity/statement/Q7857806-1A1939BC-0E4C-4FFE-8F38-B8AA5D47324A"
+        },
+        "item": {
+          "type": "uri",
+          "value": "http://www.wikidata.org/entity/Q7857806"
+        },
+        "group": {
+          "type": "uri",
+          "value": "http://www.wikidata.org/entity/Q17449986"
+        },
+        "group_en": {
+          "xml:lang": "en",
+          "type": "literal",
+          "value": "Alternative Press Music Awards"
+        }
+      },
+      {
+        "award": {
+          "type": "uri",
+          "value": "http://www.wikidata.org/entity/Q28454257"
+        },
+        "award_en": {
+          "xml:lang": "en",
+          "type": "literal",
+          "value": "Billboard Music Award for Top Rock Artist"
+        },
+        "st": {
+          "type": "uri",
+          "value": "http://www.wikidata.org/entity/statement/Q7857806-604cec2a-4192-9b1c-bb85-2c8dbc51f283"
+        },
+        "item": {
+          "type": "uri",
+          "value": "http://www.wikidata.org/entity/Q7857806"
+        }
+      },
+      {
+        "award": {
+          "type": "uri",
+          "value": "http://www.wikidata.org/entity/Q28454278"
+        },
+        "award_en": {
+          "xml:lang": "en",
+          "type": "literal",
+          "value": "Billboard Music Award for Top Rock Album"
+        },
+        "st": {
+          "type": "uri",
+          "value": "http://www.wikidata.org/entity/statement/Q7857806-3ce348ce-442c-9d9f-393d-b3287306fa26"
+        },
+        "item": {
+          "type": "uri",
+          "value": "http://www.wikidata.org/entity/Q7857806"
+        },
+        "group": {
+          "type": "uri",
+          "value": "http://www.wikidata.org/entity/Q392565"
+        },
+        "group_pt": {
+          "xml:lang": "pt",
+          "type": "literal",
+          "value": "Billboard Music Awards"
+        },
+        "group_en": {
+          "xml:lang": "en",
+          "type": "literal",
+          "value": "Billboard Music Awards"
+        },
+        "work": {
+          "type": "uri",
+          "value": "http://www.wikidata.org/entity/Q106415159"
+        },
+        "work_pt": {
+          "xml:lang": "pt",
+          "type": "literal",
+          "value": "Scaled and Icy"
+        },
+        "work_en": {
+          "xml:lang": "en",
+          "type": "literal",
+          "value": "Scaled and Icy"
+        }
+      },
+      {
+        "award": {
+          "type": "uri",
+          "value": "http://www.wikidata.org/entity/Q28454278"
+        },
+        "award_en": {
+          "xml:lang": "en",
+          "type": "literal",
+          "value": "Billboard Music Award for Top Rock Album"
+        },
+        "st": {
+          "type": "uri",
+          "value": "http://www.wikidata.org/entity/statement/Q7857806-3ce348ce-442c-9d9f-393d-b3287306fa26"
+        },
+        "item": {
+          "type": "uri",
+          "value": "http://www.wikidata.org/entity/Q7857806"
+        },
+        "group": {
+          "type": "uri",
+          "value": "http://www.wikidata.org/entity/Q392565"
+        },
+        "group_pt": {
+          "xml:lang": "pt",
+          "type": "literal",
+          "value": "Billboard Music Awards"
+        },
+        "group_en": {
+          "xml:lang": "en",
+          "type": "literal",
+          "value": "Billboard Music Awards"
+        },
+        "work": {
+          "type": "uri",
+          "value": "http://www.wikidata.org/entity/Q19627383"
+        },
+        "work_pt": {
+          "xml:lang": "pt",
+          "type": "literal",
+          "value": "Blurryface"
+        },
+        "work_en": {
+          "xml:lang": "en",
+          "type": "literal",
+          "value": "Blurryface"
+        },
+        "work_mul": {
+          "xml:lang": "mul",
+          "type": "literal",
+          "value": "Blurryface"
+        }
+      },
+      {
+        "award": {
+          "type": "uri",
+          "value": "http://www.wikidata.org/entity/Q28454277"
+        },
+        "award_en": {
+          "xml:lang": "en",
+          "type": "literal",
+          "value": "Billboard Music Award for Top Rock Song"
+        },
+        "st": {
+          "type": "uri",
+          "value": "http://www.wikidata.org/entity/statement/Q7857806-9c98f257-4082-3c08-a1cb-e5aea84e3611"
+        },
+        "item": {
+          "type": "uri",
+          "value": "http://www.wikidata.org/entity/Q7857806"
+        },
+        "work": {
+          "type": "uri",
+          "value": "http://www.wikidata.org/entity/Q24664844"
+        },
+        "work_pt": {
+          "xml:lang": "pt",
+          "type": "literal",
+          "value": "Heathens"
+        },
+        "work_en": {
+          "xml:lang": "en",
+          "type": "literal",
+          "value": "Heathens"
+        }
+      },
+      {
+        "award": {
+          "type": "uri",
+          "value": "http://www.wikidata.org/entity/Q38461"
+        },
+        "award_en": {
+          "xml:lang": "en",
+          "type": "literal",
+          "value": "MTV Europe Music Award for Best Alternative"
+        },
+        "st": {
+          "type": "uri",
+          "value": "http://www.wikidata.org/entity/statement/Q7857806-b63fdcfc-465e-9cd8-de24-4c34fda9428b"
+        },
+        "item": {
+          "type": "uri",
+          "value": "http://www.wikidata.org/entity/Q7857806"
+        },
+        "group": {
+          "type": "uri",
+          "value": "http://www.wikidata.org/entity/Q207599"
+        },
+        "group_pt": {
+          "xml:lang": "pt",
+          "type": "literal",
+          "value": "MTV Europe Music Awards"
+        },
+        "group_en": {
+          "xml:lang": "en",
+          "type": "literal",
+          "value": "MTV Europe Music Awards"
+        },
+        "time": {
+          "datatype": "http://www.w3.org/2001/XMLSchema#dateTime",
+          "type": "literal",
+          "value": "2016-01-01T00:00:00Z"
+        }
+      }
+    ]
+  }
+}

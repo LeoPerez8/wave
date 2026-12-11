@@ -229,8 +229,9 @@ const yearOf = (time: string | undefined): number | null => {
 
 /**
  * What an answer to `wikidataAwardsQuery` says: the artist's item and each "award received"
- * statement once (the query repeats a statement for each way its award belongs to a group), or no
- * match when no row names an artist, or unreadable for anything that isn't a SPARQL answer.
+ * statement once (the query repeats a statement for each way its award belongs to a group), a
+ * statement for several works once per work, since each is a win (Top Rock Album for two albums);
+ * or no match when no row names an artist, or unreadable for anything that isn't a SPARQL answer.
  */
 export const wikidataAwardWins = (answer: unknown): WikidataAwardsRead => {
   const rows = bindingsOf(answer);
@@ -241,10 +242,12 @@ export const wikidataAwardWins = (answer: unknown): WikidataAwardsRead => {
     item ??= itemOf(row, "item");
     const statement = valueOf(row, "st");
     const award = itemOf(row, "award");
-    if (statement === undefined || award === undefined || wins.has(statement)) continue;
+    const workValue = valueOf(row, "work");
+    const key = `${statement} ${workValue ?? ""}`;
+    if (statement === undefined || award === undefined || wins.has(key)) continue;
     const group = itemOf(row, "group");
-    const work = valueOf(row, "work") === undefined ? null : labelsOf(row, "work");
-    wins.set(statement, {
+    const work = workValue === undefined ? null : labelsOf(row, "work");
+    wins.set(key, {
       award: { id: award, labels: labelsOf(row, "award") },
       group:
         group === undefined || group === award
@@ -347,7 +350,10 @@ export interface ArtistAwardRow {
   readonly award: string;
   /** "3 wins · 2023, 2020": the wins, then their years, newest first. */
   readonly line: string;
-  /** Each win as the open row lists it: the year ("" without one), then the category and work. */
+  /**
+   * Each win as the open row lists it: the year ("" without one), then the category and work; a
+   * win with none of them is left out, so a row whose list is empty has nothing to open.
+   */
   readonly wins: readonly { readonly year: string; readonly text: string }[];
 }
 
@@ -381,10 +387,16 @@ export const artistAwardsShown = (
         strings.library.awardWins(wins.length),
         ...(years.length > 0 ? [years.join(", ")] : []),
       ].join(" · "),
-      wins: wins.map(({ year, category, work }) => ({
-        year: year === null ? "" : String(year),
-        text: [category, work].filter((part) => part !== null).join(" · "),
-      })),
+      wins: wins.flatMap(({ year, category, work }) =>
+        year === null && category === null && work === null
+          ? []
+          : [
+              {
+                year: year === null ? "" : String(year),
+                text: [category, work].filter((part) => part !== null).join(" · "),
+              },
+            ],
+      ),
     })),
     toggle:
       awards.length <= AWARDS_SHOWN
