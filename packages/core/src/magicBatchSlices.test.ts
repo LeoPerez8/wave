@@ -225,13 +225,14 @@ describe("the Magic Queue batch is the same as before slicing", () => {
   });
 
   test("Artist variety keeps the same candidates in the same order", () => {
+    // Recorded again when Artist variety came to count artists (#2057).
     const pools = djVarietyCandidates(dj, graph, { seed, liked }, 10);
-    assert.equal(digest(ids(pools.seed)), "18:6cc7ba9f");
-    assert.equal(digest(ids(pools.liked)), "0:811c9dc5");
+    assert.equal(digest(ids(pools.seed)), "77:565d4275");
+    assert.equal(digest(ids(pools.liked)), "7:71fa6ec9");
     const medium = { ...dj, dj: { ...dj.dj!, variety: "medium" as const } };
     const near = djVarietyCandidates(medium, graph, { seed, liked }, 10);
-    assert.equal(digest(ids(near.seed)), "68:f3ae2675");
-    assert.equal(digest(ids(near.liked)), "6:2faab798");
+    assert.equal(digest(ids(near.seed)), "45:5fbc1340");
+    assert.equal(digest(ids(near.liked)), "5:59925b55");
   });
 
   test("the exclusions are the same", () => {

@@ -26,13 +26,30 @@ export interface DjCandidatePools<S> {
   readonly liked: readonly S[];
 }
 
-/** How many hops from the selected artists each step allows. */
+/**
+ * How many hops from the selected artists each step reaches for a DJ queue's
+ * first song and a Library stand-in, which pick a song rather than a batch.
+ */
 export const REACH: { readonly [K in DjVariety]: number } = {
   low: 0,
   close: 0.5,
   medium: 1,
   wide: 1.5,
   high: 2,
+};
+
+/**
+ * How many artists a batch of each step holds, at least and at most (#2057):
+ * Same artists two, each step after one or two more than the one below.
+ */
+const VARIETY_ARTISTS: {
+  readonly [K in DjVariety]: { readonly least: number; readonly most: number };
+} = {
+  low: { least: 2, most: 2 },
+  close: { least: 3, most: 4 },
+  medium: { least: 5, most: 6 },
+  wide: { least: 7, most: 8 },
+  high: { least: 9, most: 10 },
 };
 
 /** Where an artist the graph doesn't reach within two hops stands. */
@@ -95,27 +112,28 @@ export const magicVarietySession = (session: MagicSession, sliders: MixSliders):
 
 /**
  * The candidates a batch of [session] may hold, each pool in its ranked
- * order. Any session but a DJ one keeps [pools] as they are. A DJ session's
- * Artist variety limits them by their artists' distance from the selected
- * ones (the session's radio artists) in [graph]:
+ * order. Any session but a DJ one keeps [pools] as they are (a Magic Queue
+ * gets one from `magicVarietySession`). Artist variety sets how many artists
+ * a batch holds (`VARIETY_ARTISTS`, #2057): its most on the session's first
+ * batch and every other one after, its least on the rest, so a queue plays
+ * both counts.
  *
- * - Low: songs by a selected artist.
- * - Close: those, and one direct neighbour's song after every two of theirs.
- * - Medium: those, and songs by their direct neighbours.
- * - Wide: those, and one song two hops out after every two nearer ones.
- * - High: the two-hop neighbourhood, with no artist credited on two songs.
+ * A song counts by the closest artist it credits. Every selected artist
+ * (the session's radio artists) is in, however many; the others come in by
+ * their hops from the selected ones in [graph], then by their best song's
+ * rank, until the batch holds the step's count.
+ * Each of them leads with their best song, then their songs come in ranked
+ * order, an artist at most a batch's share of the step's least count each
+ * (10 songs over 3 artists: 4) before their remaining ones. Only an artist
+ * with a song a batch can take counts: not played or learned from yet, and
+ * in the liked pool not a recording the seed's radios brought too.
  *
- * A song counts by the closest artist it credits. With fewer allowed songs
- * than [size], the rest is filled with the songs of the next hop out, then
- * the one after, then artists outside the neighbourhood; High fills with
- * artists it doesn't hold yet first, and repeats one only when nothing else
- * is left. The fill counts only the songs a batch can take: not played or
- * learned from yet, and in the liked pool not a recording the seed's radios
- * brought too. A batch of [size] picked from both pools then comes out whole
- * whatever its liked share and New music share. A filled song ranks behind
- * the allowed ones, and a farther fill behind a nearer one. So a graph that
- * knows few artists, or none (null), doesn't leave a batch short. With no
- * [size], nothing is filled.
+ * With fewer of those songs than [size], the rest is filled with the other
+ * artists' songs, nearest first: the selected artists', then the next hop
+ * out, then the one after, then artists outside the neighbourhood. A filled
+ * song ranks behind the others, and a farther fill behind a nearer one. So
+ * a graph that knows few artists, or none (null), doesn't leave a batch
+ * short. With no [size], nothing is filled.
  */
 export const djVarietyCandidates = <S extends RankedRadioSong>(
   session: MagicSession,
@@ -124,14 +142,19 @@ export const djVarietyCandidates = <S extends RankedRadioSong>(
   size = 0,
 ): DjCandidatePools<S> => finishSteps(djVarietyCandidatesSteps(session, graph, pools, size));
 
-/** A pool's songs, each one's hops and whether a batch can take it, and the pass that took it. */
+/** A pool's songs, each one's artist and hops, whether a batch can take it, and the pass that took it. */
 interface VarietyPool<S> {
   readonly songs: readonly S[];
+  /** The closest artist each song credits, and their hops. */
+  readonly artists: readonly string[];
   readonly distances: readonly number[];
   readonly usable: readonly boolean[];
   /** The pass that took each song, by its place in [songs]. */
   readonly taken: Map<number, number>;
 }
+
+/** The songs a batch holds, for an artist's share of it when no size is asked. */
+const BATCH_SONGS = 10;
 
 /** `djVarietyCandidates`, a step per candidate and pass, for a background slice (#1448). */
 export function* djVarietyCandidatesSteps<S extends RankedRadioSong>(
@@ -140,7 +163,7 @@ export function* djVarietyCandidatesSteps<S extends RankedRadioSong>(
   pools: DjCandidatePools<S>,
   size = 0,
 ): Generator<void, DjCandidatePools<S>> {
-  return yield* varietySteps(session, graph, pools, size, new Set());
+  return yield* varietySteps(session, graph, pools, size, []);
 }
 
 /** A mood's matched and unknown candidates, each as the pools a batch is picked from. */
@@ -152,8 +175,8 @@ export interface DjVarietyMoodPools<S> {
 /**
  * `djVarietyCandidates` over a mood's [matched] candidates and then its
  * [unknown] ones (`djMoodFiltered`) in one pass: the unknown ones fill a
- * batch behind the matched ones, so High credits none of the matched songs'
- * artists again in them while another can play. Each is filled to [size].
+ * batch behind the matched ones, and the matched songs' artists count
+ * towards the step's artists among them. Each is filled to [size].
  * With several moods, the matched songs then take turns among them again
  * by the moods each one [fits] (`djMoodFiltered`'s), since the fill moves
  * the songs from farther out behind the others: a mood whose songs come
@@ -178,7 +201,7 @@ export function* djVarietyMoodPoolsSteps<S extends RankedRadioSong>(
   size = 0,
   fits: ReadonlyMap<S, readonly DjMood[]> = new Map(),
 ): Generator<void, DjVarietyMoodPools<S>> {
-  const held = new Set<string>();
+  const held: string[] = [];
   const varied = yield* varietySteps(session, graph, matched, size, held);
   const unknownPools =
     unknown.seed.length + unknown.liked.length === 0
@@ -199,84 +222,102 @@ export function* djVarietyMoodPoolsSteps<S extends RankedRadioSong>(
   return { matched: matchedPools, unknown: unknownPools };
 }
 
-/** `djVarietyCandidatesSteps`, crediting the artists in [held] as already in the batch. */
+/**
+ * `djVarietyCandidatesSteps`, counting the artists in [held] as already in
+ * the batch; the artists it picks join [held].
+ */
 function* varietySteps<S extends RankedRadioSong>(
   session: MagicSession,
   graph: ArtistGraph | null,
   pools: DjCandidatePools<S>,
   size: number,
-  held: Set<string>,
+  held: string[],
 ): Generator<void, DjCandidatePools<S>> {
   if (session.dj === undefined) return pools;
   const hopsOf = yield* artistHopsFromSteps(session.radioArtists, graph);
   const eligible = yield* magicRadioEligibleSteps(session, [...pools.seed, ...pools.liked]);
   const extras = new Set(yield* magicLearnedExtrasSteps(pools.seed, pools.liked));
-  const reach = REACH[session.dj.variety];
-  const once = session.dj.variety === "high";
+  const { least, most } = VARIETY_ARTISTS[session.dj.variety];
+  const wanted = session.batches % 2 === 0 ? most : least;
+  const share = Math.ceil((size > 0 ? size : BATCH_SONGS) / least);
   function* pool(
     songs: readonly S[],
     usable: (song: S) => boolean,
   ): Generator<void, VarietyPool<S>> {
+    const artists: string[] = [];
     const distances: number[] = [];
     const usables: boolean[] = [];
     for (const song of songs) {
-      distances.push(hopsOf(song.artists));
+      let closest = song.artists[0] ?? "";
+      let hops = OUTSIDE;
+      for (const artist of song.artists) {
+        const each = hopsOf([artist]);
+        if (each < hops) [closest, hops] = [artist, each];
+      }
+      artists.push(closest);
+      distances.push(hops);
       usables.push(usable(song));
       yield;
     }
-    return { songs, distances, usable: usables, taken: new Map() };
+    return { songs, artists, distances, usable: usables, taken: new Map() };
   }
   const seed = yield* pool(pools.seed, eligible);
   const liked = yield* pool(pools.liked, (song) => eligible(song) && extras.has(song));
+  // The artists with a song a batch can take, nearest first, then by their best song's rank.
+  const best = new Map<string, { readonly hops: number; readonly at: number }>();
+  let at = 0;
+  for (const each of [seed, liked])
+    for (const [index, artist] of each.artists.entries()) {
+      yield;
+      if (each.usable[index] && !best.has(artist))
+        best.set(artist, { hops: each.distances[index]!, at });
+      at++;
+    }
+  const ordered = yield* sortSteps(
+    [...best.entries()],
+    ([, a], [, b]) => a.hops - b.hops || a.at - b.at,
+  );
+  // Every selected artist is in; the others join, nearest first, up to the step's count.
+  const picked = new Set(held);
+  for (const [artist, { hops }] of ordered) {
+    if (hops > 0 && picked.size >= wanted) break;
+    picked.add(artist);
+  }
+  for (const artist of picked) if (!held.includes(artist)) held.push(artist);
   let pass = 0;
   let count = 0;
-  /**
-   * Takes the songs from [from] to [to] hops out, in ranked order, while
-   * fewer than [limit] usable ones are taken. With [edge], the songs one hop
-   * past [to] come in too, one after each [edge] usable nearer ones at most.
-   */
+  const counts = new Map<string, number>();
+  /** Takes, in ranked order, each song [admits] while fewer than [limit] usable ones are taken. */
   function* take(
-    from: number,
-    to: number,
-    limit: number,
-    unique: boolean,
-    edge = 0,
+    admits: (artist: string, hops: number, usable: boolean) => boolean,
+    limit = Infinity,
   ): Generator<void> {
     pass++;
-    let nearer = 0;
-    let past = 0;
     for (const each of [seed, liked])
-      for (const [at, song] of each.songs.entries()) {
+      for (const [index, artist] of each.artists.entries()) {
         if (count >= limit) return;
         yield;
-        const hops = each.distances[at]!;
-        if (each.taken.has(at) || hops < from) continue;
-        const isEdge = edge > 0 && hops === to + 1;
-        if (hops > to && !(isEdge && (past + 1) * edge <= nearer)) continue;
-        if (unique && song.artists.some((artist) => held.has(artist))) continue;
-        each.taken.set(at, pass);
-        if (each.usable[at]) {
-          count++;
-          if (isEdge) past++;
-          else nearer++;
-        }
-        for (const artist of song.artists) held.add(artist);
+        const usable = each.usable[index]!;
+        if (each.taken.has(index) || !admits(artist, each.distances[index]!, usable)) continue;
+        each.taken.set(index, pass);
+        if (!usable) continue;
+        count++;
+        counts.set(artist, (counts.get(artist) ?? 0) + 1);
       }
   }
-  // Close and Wide reach part of the next hop out, as Artist mixes do
-  // (`rankedDiscoverMixes`): one of its songs after every two nearer ones,
-  // ranked among them; the rest fill behind.
-  const fullReach = Math.floor(reach);
-  const fraction = reach - fullReach;
-  yield* take(0, fullReach, Infinity, once, fraction > 0 ? Math.round(1 / fraction) : 0);
-  for (let hop = fullReach + 1; hop <= OUTSIDE; hop++) yield* take(hop, hop, size, once);
-  if (once) for (let hop = 0; hop <= OUTSIDE; hop++) yield* take(hop, hop, size, false);
+  // Each picked artist's best song, then their songs up to a batch's share each, then the rest.
+  yield* take((artist, _, usable) => usable && picked.has(artist) && !counts.has(artist));
+  yield* take(
+    (artist, _, usable) => picked.has(artist) && (!usable || counts.get(artist)! < share),
+  );
+  yield* take((artist) => picked.has(artist));
+  for (let hop = 0; hop <= OUTSIDE; hop++) yield* take((_, hops) => hops === hop, size);
   function* kept(each: VarietyPool<S>): Generator<void, S[]> {
     const order = yield* sortSteps(
       [...each.taken.entries()],
       ([a, passA], [b, passB]) => passA - passB || a - b,
     );
-    return order.map(([at]) => each.songs[at]!);
+    return order.map(([index]) => each.songs[index]!);
   }
   return { seed: yield* kept(seed), liked: yield* kept(liked) };
 }

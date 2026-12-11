@@ -341,10 +341,9 @@ test("Discover's Artist variety keeps a batch near the seed's artists by the art
         return artist === undefined ? [] : [artist.split(" ")[0]!];
       });
   };
-  // Same artists: Daft Punk first, then its neighbour to fill the batch, no stranger.
+  // Same artists: Daft Punk and its nearest neighbour, no stranger (#2057).
   const same = await batch(1);
-  assert.ok(!same.includes("Stranger"), same.join());
-  assert.ok(same.lastIndexOf("Daft") < same.indexOf("Justice"), same.join());
+  assert.deepEqual(new Set(same), new Set(["Daft", "Justice"]), same.join());
   // Wander reaches past the graph's neighbours.
   assert.ok((await batch(5)).includes("Stranger"));
 });

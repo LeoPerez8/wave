@@ -84,14 +84,22 @@ const session = (settings: Partial<DjSettings> = {}, picked: string[] = ["Picked
     { id: "dj1", settings: { ...DEFAULT_DJ_SETTINGS, ...settings } },
   )!;
 
-/** Who the batch of 10 picked from [candidates] at [variety] credits, song by song. */
+/** Eleven more artists, each a direct neighbour of Picked's, closest first. */
+const others = Array.from({ length: 11 }, (_, i) => `Other ${i}`);
+const wideGraph = graphOf({ Picked: others });
+
+/**
+ * Who the batch of 10 picked from [candidates] at [variety] credits, song by
+ * song, in a session that has had [batches] already.
+ */
 const batchArtists = (
   variety: DjSettings["variety"],
   candidates: readonly RankedRadioSong[],
   over: Parameters<typeof djVarietyCandidates>[1] = graph,
   liked: readonly RankedRadioSong[] = [],
+  batches = 0,
 ): string[] => {
-  const started = session({ variety });
+  const started = { ...session({ variety }), batches };
   const pools = djVarietyCandidates(started, over, { seed: candidates, liked }, 10);
   return completeMagicRadioBatch(started, pools.seed, pools.liked).songs.map((song) =>
     song.song!.artists.join(" & "),
@@ -102,151 +110,97 @@ const count = (artists: readonly string[], name: string): number =>
   artists.filter((artist) => artist === name).length;
 
 describe("Artist variety in a DJ session", () => {
-  test("Low keeps a batch to the selected artists", () => {
-    const artists = batchArtists("low", songsBy(12, "Picked", "Near A", "Far A", "Stranger"));
-    assert.equal(artists.length, 10);
-    assert.deepEqual(new Set(artists), new Set(["Picked"]));
+  test("each step holds one or two artists more than the one below (#2057)", () => {
+    const candidates = songsBy(10, "Picked", ...others);
+    const held = (variety: DjSettings["variety"], batches: number) =>
+      new Set(batchArtists(variety, candidates, wideGraph, [], batches)).size;
+    // The first batch, and every other one after, holds the step's most; the rest its least.
+    assert.deepEqual(
+      DJ_VARIETIES.map((variety) => [held(variety, 0), held(variety, 1)]),
+      [
+        [2, 2],
+        [4, 3],
+        [6, 5],
+        [8, 7],
+        [10, 9],
+      ],
+    );
   });
 
-  test("Low counts a song the selected artist shares with someone else", () => {
-    const artists = batchArtists("low", [songBy("Stranger", "Picked"), ...songsBy(12, "Picked")]);
+  test("Low holds the selected artist and the nearest other, every batch", () => {
+    const candidates = songsBy(12, "Stranger", "Far A", "Picked", "Near A");
+    for (const batches of [0, 1])
+      assert.deepEqual(
+        new Set(batchArtists("low", candidates, graph, [], batches)),
+        new Set(["Picked", "Near A"]),
+      );
+  });
+
+  test("a song counts by the closest artist it credits", () => {
+    const artists = batchArtists(
+      "low",
+      [songBy("Stranger", "Picked"), ...songsBy(12, "Picked")],
+      graph,
+      [],
+      1,
+    );
+    assert.equal(artists.length, 10);
     assert.equal(artists[0], "Stranger & Picked");
   });
 
-  test("Low fills a short batch from the direct neighbours only", () => {
-    const artists = batchArtists("low", [
-      ...songsBy(8, "Stranger", "Far A", "Near A", "Near B"),
-      ...songsBy(3, "Picked"),
-    ]);
-    assert.equal(artists.length, 10);
-    assert.equal(count(artists, "Picked"), 3);
-    assert.equal(count(artists, "Near A") + count(artists, "Near B"), 7);
-  });
-
-  test("Medium adds the direct neighbours", () => {
+  test("nearer artists come in first, whatever their songs' rank", () => {
     const artists = batchArtists(
-      "medium",
-      songsBy(6, "Stranger", "Far A", "Near A", "Picked", "Near B"),
+      "close",
+      songsBy(6, "Stranger", "Farther", "Far A", "Near A", "Picked", "Near B"),
     );
-    assert.equal(artists.length, 10);
-    assert.deepEqual(new Set(artists), new Set(["Picked", "Near A", "Near B"]));
-    // Ranked ahead of Picked's songs, a neighbour's are not a fill: they're in at once.
-    assert.equal(artists[0], "Near A");
+    assert.deepEqual(new Set(artists), new Set(["Picked", "Near A", "Near B", "Far A"]));
+    // Each leads with their best song, in ranked order.
+    assert.deepEqual(artists.slice(0, 4), ["Far A", "Near A", "Picked", "Near B"]);
   });
 
-  test("Close reaches some direct neighbours, fewer than Medium", () => {
-    const candidates = songsBy(12, "Picked", "Near A", "Far A");
-    const neighbours = (variety: DjSettings["variety"]) =>
-      count(batchArtists(variety, candidates), "Near A");
-    assert.equal(neighbours("low"), 0);
-    assert.equal(neighbours("close"), 3);
-    assert.equal(neighbours("medium"), 5);
-  });
-
-  test("Wide reaches some artists two hops out, fewer than High", () => {
-    const far = Array.from({ length: 10 }, (_, i) => `Far ${i}`);
-    const wideGraph = graphOf({ Picked: ["Near A"], "Near A": far });
-    const candidates = far.flatMap((artist) => [
-      songBy("Picked"),
-      songBy("Near A"),
-      songBy(artist),
-    ]);
-    const twoHops = (variety: DjSettings["variety"]) =>
-      batchArtists(variety, candidates, wideGraph).filter((artist) => far.includes(artist)).length;
-    assert.equal(twoHops("medium"), 0);
-    assert.equal(twoHops("wide"), 3);
-    assert.equal(twoHops("high"), 8);
-  });
-
-  test("Close and Wide fill a short batch from the rest of the next hop first", () => {
+  test("an artist holds at most a batch's share of the step's least count", () => {
     const artists = batchArtists("close", [
-      ...songsBy(2, "Picked"),
-      ...songsBy(4, "Far A", "Far B"),
-      ...songsBy(6, "Near A"),
+      ...songsBy(12, "Picked"),
+      ...songsBy(3, "Near A", "Near B", "Far A"),
     ]);
     assert.equal(artists.length, 10);
-    assert.equal(count(artists, "Near A"), 6);
+    // Ten songs over Close's three artists at least: four each at most.
+    assert.equal(count(artists, "Picked"), 4);
+    assert.equal(new Set(artists).size, 4);
   });
 
-  test("Medium fills a short batch from two hops out before anyone else", () => {
-    const artists = batchArtists("medium", [
-      ...songsBy(4, "Stranger", "Farther"),
-      ...songsBy(4, "Far B"),
-      ...songsBy(3, "Picked", "Near A"),
+  test("a short batch fills from the other artists, nearest first", () => {
+    const artists = batchArtists("low", [
+      ...songsBy(8, "Stranger", "Far A"),
+      ...songsBy(3, "Picked"),
+      ...songsBy(2, "Near B"),
     ]);
     assert.equal(artists.length, 10);
-    assert.equal(count(artists, "Far B"), 4);
-    assert.equal(count(artists, "Stranger") + count(artists, "Farther"), 0);
-  });
-
-  test("High allows the two-hop neighbourhood, an artist at most once per batch", () => {
-    const candidates = [
-      ...songsBy(3, "Picked", "Near A", "Near B", "Far A", "Far B", "Farther", "Stranger"),
-      // More artists two hops out, so ten different ones are allowed.
-      ...["Far C", "Far D", "Far E", "Far F", "Far G", "Far H"].map((name) => songBy(name)),
-    ];
-    const wide = graphOf({
-      Picked: ["Near A", "Near B"],
-      "Near A": ["Far A", "Far C", "Far D", "Far E"],
-      "Near B": ["Far B", "Far F", "Far G", "Far H"],
-      "Far A": ["Farther"],
-    });
-    const artists = batchArtists("high", candidates, wide);
-    assert.equal(artists.length, 10);
-    assert.equal(new Set(artists).size, 10);
-    assert.equal(count(artists, "Farther") + count(artists, "Stranger"), 0);
-    assert.ok(artists.includes("Far A") && artists.includes("Far B"));
-  });
-
-  test("High counts every artist a song credits", () => {
-    const pools = djVarietyCandidates(session({ variety: "high" }), graph, {
-      seed: [
-        songBy("Picked", "Near A"),
-        songBy("Near A"),
-        songBy("Picked"),
-        ...songsBy(2, "Near B", "Far A"),
-      ],
-      liked: [],
-    });
-    assert.deepEqual(
-      pools.seed.map((song) => song.song!.artists.join(" & ")),
-      ["Picked & Near A", "Near B", "Far A"],
-    );
-  });
-
-  test("High fills a short batch with other artists once before repeating anyone", () => {
-    const strangers = ["S1", "S2", "S3", "S4", "S5", "S6"];
-    const artists = batchArtists("high", [
-      ...songsBy(4, "Picked", "Near A"),
-      ...strangers.flatMap((name) => songsBy(2, name)),
-    ]);
-    assert.equal(artists.length, 10);
-    assert.equal(new Set(artists).size, 8);
-    for (const name of strangers) assert.equal(count(artists, name), 1, name);
-    // Nobody else is left, so the closest artist repeats.
     assert.equal(count(artists, "Picked"), 3);
+    assert.equal(count(artists, "Near B"), 2);
+    assert.equal(count(artists, "Far A"), 5);
   });
 
-  test("High credits no artist of a mood's matched songs again in its unknown fill", () => {
-    const started = session({ variety: "high" });
+  test("a mood's matched songs' artists count towards the step in its unknown fill", () => {
+    const started = session({ variety: "low" });
     const names = (songs: readonly RankedRadioSong[]) =>
       songs.map((song) => song.song!.artists.join(" & "));
     const matched = { seed: [songBy("Picked"), songBy("Near A")], liked: [] };
     const unknown = { seed: [songBy("Picked"), songBy("Near B"), songBy("Far A")], liked: [] };
     const unfilled = djVarietyMoodPools(started, graph, matched, unknown, 0);
     assert.deepEqual(names(unfilled.matched.seed), ["Picked", "Near A"]);
-    assert.deepEqual(names(unfilled.unknown.seed), ["Near B", "Far A"]);
-    // Filled, the unknown pool repeats a matched song's artist only once nobody else is left.
+    assert.deepEqual(names(unfilled.unknown.seed), ["Picked"]);
+    // Filled, the unknown pool takes the other artists behind, nearest first.
     const filled = djVarietyMoodPools(started, graph, matched, unknown, 10);
-    assert.deepEqual(names(filled.unknown.seed), ["Near B", "Far A", "Picked"]);
+    assert.deepEqual(names(filled.unknown.seed), ["Picked", "Near B", "Far A"]);
   });
 
   test("with several moods, a song filled in from farther out still takes its mood's turn", () => {
     const started = session({ variety: "low", mood: ["energetic", "relaxing"] });
     const names = (songs: readonly RankedRadioSong[]) => songs.map((song) => song.song!.artists[0]);
-    // The picked artist's songs are relaxing; Near A's, outside Low's reach, are energetic.
-    const relaxing = songsBy(2, "Picked");
-    const energetic = songsBy(6, "Near A");
+    // Picked's and Near B's songs are relaxing; Far A's, past Low's two artists, are energetic.
+    const relaxing = [songBy("Picked"), songBy("Near B")];
+    const energetic = songsBy(6, "Far A");
     const fits = new Map<RankedRadioSong, readonly DjMood[]>([
       ...relaxing.map((song) => [song, ["relaxing"]] as const),
       ...energetic.map((song) => [song, ["energetic"]] as const),
@@ -258,17 +212,17 @@ describe("Artist variety in a DJ session", () => {
     const none = { seed: [], liked: [] };
     assert.deepEqual(
       names(djVarietyMoodPools(started, graph, matched, none, 6, fits).matched.seed),
-      ["Near A", "Picked", "Near A", "Picked", "Near A", "Near A"],
+      ["Far A", "Picked", "Far A", "Near B", "Far A", "Far A"],
     );
-    // One mood ranks as before: the reach first, then the fill.
+    // One mood ranks as before: the step's artists first, then the fill.
     const one = session({ variety: "low", mood: ["relaxing"] });
     assert.deepEqual(names(djVarietyMoodPools(one, graph, matched, none, 6, fits).matched.seed), [
       "Picked",
-      "Picked",
-      "Near A",
-      "Near A",
-      "Near A",
-      "Near A",
+      "Near B",
+      "Far A",
+      "Far A",
+      "Far A",
+      "Far A",
     ]);
   });
 
@@ -277,54 +231,59 @@ describe("Artist variety in a DJ session", () => {
       for (const over of [null, graphOf({})]) {
         const artists = batchArtists(variety, songsBy(6, "Stranger", "Picked"), over);
         assert.equal(artists.length, 10, variety);
-        assert.equal(count(artists, "Picked"), 6, variety);
+        assert.ok(artists.includes("Picked"), variety);
       }
     }
   });
 
-  test("asked for no fill, it gives only what the step allows", () => {
+  test("asked for no fill, it gives only the step's artists", () => {
     const candidates = songsBy(2, "Picked", "Near A", "Far A", "Stranger");
     const allowed = (variety: DjSettings["variety"]) =>
       djVarietyCandidates(session({ variety }), graph, { seed: candidates, liked: [] }).seed.map(
         (song) => song.song!.artists[0],
       );
-    assert.deepEqual(allowed("low"), ["Picked", "Picked"]);
-    assert.deepEqual(allowed("medium"), ["Picked", "Near A", "Picked", "Near A"]);
-    assert.deepEqual(allowed("high"), ["Picked", "Near A", "Far A"]);
+    assert.deepEqual(allowed("low"), ["Picked", "Near A", "Picked", "Near A"]);
+    assert.deepEqual(allowed("close"), [
+      "Picked",
+      "Near A",
+      "Far A",
+      "Stranger",
+      "Picked",
+      "Near A",
+      "Far A",
+      "Stranger",
+    ]);
   });
 
-  test("limits the songs learned radios bring too", () => {
+  test("counts the artists learned radios bring too", () => {
     const liked = songsBy(6, "Stranger", "Near A");
     const artists = batchArtists("low", songsBy(12, "Picked"), graph, liked);
     assert.equal(artists.length, 10);
-    assert.deepEqual(new Set(artists), new Set(["Picked"]));
-    // High holds an artist once across both pools.
-    const once = djVarietyCandidates(session({ variety: "high" }), graph, {
-      seed: songsBy(1, "Picked", "Near A"),
-      liked,
-    });
-    assert.deepEqual(once.liked, []);
+    assert.deepEqual(new Set(artists), new Set(["Picked", "Near A"]));
   });
 
   test("a short batch still comes out whole when a filled learned song repeats a seed one", () => {
     const seed = [...songsBy(4, "Picked"), ...songsBy(4, "Stranger")];
     // The learned radio brings one of the seed's songs again, and more by someone outside.
     const liked = [{ ...seed[5]! }, ...songsBy(3, "Stranger")];
-    const artists = batchArtists("low", seed, null, liked);
+    const artists = batchArtists("low", seed, null, liked, 1);
     assert.equal(artists.length, 10);
     assert.equal(count(artists, "Picked"), 4);
   });
 
-  test("a fill ranks behind the songs the step allows", () => {
+  test("a fill ranks behind the step's artists", () => {
     const pools = djVarietyCandidates(
       session({ variety: "low" }),
       graph,
-      { seed: [...songsBy(12, "Stranger"), ...songsBy(2, "Picked")], liked: [] },
+      {
+        seed: [...songsBy(12, "Stranger"), ...songsBy(2, "Picked"), ...songsBy(2, "Near A")],
+        liked: [],
+      },
       10,
     );
     assert.deepEqual(
-      pools.seed.slice(0, 3).map((song) => song.song!.artists[0]),
-      ["Picked", "Picked", "Stranger"],
+      pools.seed.slice(0, 5).map((song) => song.song!.artists[0]),
+      ["Picked", "Near A", "Picked", "Near A", "Stranger"],
     );
   });
 
@@ -640,21 +599,21 @@ describe("the first song of a DJ queue from a radio", () => {
 });
 
 describe("a Magic Queue that isn't DJ's keeps to Discover's Artist variety (#1753)", () => {
-  const candidates = songsBy(2, "Picked", "Near A", "Far A", "Stranger");
+  const candidates = songsBy(2, "Picked", ...others);
   const { dj: _dj, ...plain } = session();
   const allowed = (from: Parameters<typeof magicVarietySession>[0], faithfulness: 1 | 3 | 5) =>
-    djVarietyCandidates(magicVarietySession(from, { faithfulness, popularity: 3 }), graph, {
+    djVarietyCandidates(magicVarietySession(from, { faithfulness, popularity: 3 }), wideGraph, {
       seed: candidates,
       liked: [],
     }).seed.map((song) => song.song!.artists[0]);
 
-  test("its slider's step sets how far a batch may reach", () => {
-    assert.deepEqual(allowed(plain, 1), ["Picked", "Picked"]);
-    assert.deepEqual(allowed(plain, 3), ["Picked", "Near A", "Picked", "Near A"]);
-    assert.deepEqual(allowed(plain, 5), ["Picked", "Near A", "Far A"]);
+  test("its slider's step sets how many artists a batch holds", () => {
+    assert.deepEqual(allowed(plain, 1), ["Picked", "Other 0", "Picked", "Other 0"]);
+    assert.equal(new Set(allowed(plain, 3)).size, 6);
+    assert.equal(new Set(allowed(plain, 5)).size, 10);
   });
 
   test("a DJ session keeps its own Artist variety", () => {
-    assert.deepEqual(allowed(session({ variety: "low" }), 5), ["Picked", "Picked"]);
+    assert.equal(new Set(allowed(session({ variety: "low" }), 5)).size, 2);
   });
 });
