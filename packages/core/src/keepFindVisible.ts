@@ -1,15 +1,15 @@
 /**
  * Keep Find Field Visible (Settings › Layout, docs/spec.md "Find in
- * Playlist"): off by default, a list's Find field waits above its head until
- * the list is pulled down, as in Apple Music; on, the field stays pinned
- * under the page's header while the list scrolls under it.
+ * Playlist"): on by default, a list's Find field stays pinned under the
+ * page's header while the list scrolls under it. When off, the field waits
+ * above the list until the list is pulled down, as in Apple Music.
  */
 
-/** Whether the switch is on, from what the key-value store holds (null: nothing, off). */
-export const readKeepFindVisible = (stored: string | null): boolean => stored === "on";
+/** Whether the switch is on; only an explicitly stored "off" turns it off. */
+export const readKeepFindVisible = (stored: string | null): boolean => stored !== "off";
 
-/** What to store for the switch: nothing when off, so it reads back (and syncs) as the default. */
-export const storedKeepFindVisible = (on: boolean): string | null => (on ? "on" : null);
+/** What to store for the switch: nothing when on, or an explicit "off". */
+export const storedKeepFindVisible = (on: boolean): string | null => (on ? null : "off");
 
 /** Where a findable list starts and how tall its content is kept. */
 export interface FindFieldPlacement {

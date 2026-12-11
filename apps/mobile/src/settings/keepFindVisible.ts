@@ -3,8 +3,8 @@ import { readKeepFindVisible, storedKeepFindVisible } from "@wave/core";
 import { persistedSetting } from "@/lib/persistedSetting";
 
 /**
- * Keep Find Field Visible (Settings › Layout), off unless the owner turned it
- * on: every Find field stays pinned under its page's header while the list
+ * Keep Find Field Visible (Settings › Layout), on unless the owner turned it
+ * off: every Find field stays pinned under its page's header while the list
  * scrolls under it (Core's `readKeepFindVisible`). Synced with the Wave account.
  */
 const keepFindVisible = persistedSetting<boolean>({
