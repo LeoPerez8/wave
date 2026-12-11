@@ -15,12 +15,14 @@ import {
   type WikidataAwardWin,
 } from "./index.ts";
 
-/** Wikidata's answers, recorded on 2026-12-10 from its public SPARQL endpoint. */
+/** Wikidata's answers, recorded from its public SPARQL endpoint (twenty one pilots' on 2026-12-11, the rest on 2026-12-10). */
 const recorded = (name: string): unknown =>
   JSON.parse(readFileSync(new URL(`./fixtures/wikidata/${name}.json`, import.meta.url), "utf8"));
 
 /** Adele's awards, asked by her YouTube channel id. */
 const ADELE = recorded("adele.awards");
+/** twenty one pilots' awards: one statement holds Top Rock Album for two works. */
+const PILOTS = recorded("twentyonepilots.awards");
 
 const winsOf = (answer: unknown): readonly WikidataAwardWin[] => {
   const read = wikidataAwardWins(answer);
@@ -49,6 +51,18 @@ describe("wikidataAwardWins", () => {
       year: 2013,
       work: { en: "Skyfall", pt: "Skyfall" },
     });
+  });
+
+  test("a statement for two works is two wins, one per work", () => {
+    const wins = winsOf(PILOTS);
+    assert.equal(wins.length, 10);
+    assert.deepEqual(
+      wins
+        .filter((win) => win.award.id === "Q28454278")
+        .map((win) => win.work?.en)
+        .sort(),
+      ["Blurryface", "Scaled and Icy"],
+    );
   });
 
   test("a win without a year or a work keeps null for them, and one in no group has none", () => {
@@ -309,8 +323,16 @@ describe("artistAwardsShown", () => {
       year: "2009",
       text: "Grammy Award for Best New Artist",
     });
+  });
+
+  test("a win with no year, category or work lists nothing, so its row has nothing to open", () => {
     const odeon = artistAwardsShown(adele(), true, en).rows.at(-1)!;
-    assert.deepEqual(odeon.wins, [{ year: "", text: "" }]);
+    assert.equal(odeon.line, "1 win");
+    assert.deepEqual(odeon.wins, []);
+    const pilots = artistAwardsShown(wikidataAwards(winsOf(PILOTS), "en"), true, en);
+    assert.equal(pilots.heading, "Awards · 10");
+    const song = pilots.rows.find((row) => row.award === "Billboard Music Award for Top Rock Song");
+    assert.deepEqual(song!.wins, [{ year: "", text: "Heathens" }]);
   });
 
   test("speaks the app's language", () => {
