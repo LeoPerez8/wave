@@ -27,22 +27,22 @@ const PILOTS = () => winsOf("twenty-one-pilots", "Twenty One Pilots");
 
 describe("wikipediaAwardsTitle", () => {
   test("builds the list's title from the artist's article", () => {
-    assert.equal(
-      wikipediaAwardsTitle(recorded("wikidata/twentyonepilots.title")),
-      "List of awards and nominations received by Twenty One Pilots",
-    );
+    assert.deepEqual(wikipediaAwardsTitle(recorded("wikidata/twentyonepilots.title")), {
+      status: "found",
+      title: "List of awards and nominations received by Twenty One Pilots",
+    });
   });
 
   test("takes Wikidata's has list article when there is one", () => {
-    assert.equal(
-      wikipediaAwardsTitle(recorded("wikidata/beatles.title")),
-      "List of awards and nominations received by the Beatles",
-    );
+    assert.deepEqual(wikipediaAwardsTitle(recorded("wikidata/beatles.title")), {
+      status: "found",
+      title: "List of awards and nominations received by the Beatles",
+    });
   });
 
-  test("no article is no title, and the query refuses an id that isn't an item", () => {
-    assert.equal(wikipediaAwardsTitle({ results: { bindings: [] } }), null);
-    assert.equal(wikipediaAwardsTitle("<html>"), null);
+  test("no article is no title, an answer that isn't SPARQL's can't be read", () => {
+    assert.deepEqual(wikipediaAwardsTitle({ results: { bindings: [] } }), { status: "none" });
+    assert.deepEqual(wikipediaAwardsTitle("<html>"), { status: "unreadable" });
     assert.equal(wikipediaAwardsTitleQuery("Q1 } DELETE"), null);
     assert.match(wikipediaAwardsTitleQuery("Q7857806")!, /wd:Q7857806/);
   });

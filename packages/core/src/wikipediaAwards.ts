@@ -42,13 +42,22 @@ OPTIONAL { ?article schema:about ?item ; schema:isPartOf <https://en.wikipedia.o
 }`;
 };
 
+/** What Wikidata's answer about an artist's awards list says. */
+export type WikipediaTitleRead =
+  | { readonly status: "found"; readonly title: string }
+  /** The artist has no English article. */
+  | { readonly status: "none" }
+  /** Not a SPARQL answer Wave can read. */
+  | { readonly status: "unreadable" };
+
 /**
  * The awards list's title from an answer to `wikipediaAwardsTitleQuery`: the "has list" article,
- * else "List of awards and nominations received by <the artist's article>"; null with neither.
+ * else "List of awards and nominations received by <the artist's article>"; none with neither,
+ * unreadable for anything that isn't a SPARQL answer.
  */
-export const wikipediaAwardsTitle = (answer: unknown): string | null => {
+export const wikipediaAwardsTitle = (answer: unknown): WikipediaTitleRead => {
   const bindings = (answer as { results?: { bindings?: unknown } } | null)?.results?.bindings;
-  if (!Array.isArray(bindings)) return null;
+  if (!Array.isArray(bindings)) return { status: "unreadable" };
   const titleOf = (variable: string): string | undefined => {
     for (const row of bindings) {
       const value = (row as Record<string, { value?: unknown } | undefined> | null)?.[variable]
@@ -57,10 +66,8 @@ export const wikipediaAwardsTitle = (answer: unknown): string | null => {
     }
     return undefined;
   };
-  const list = titleOf("listTitle");
-  if (list !== undefined) return list;
-  const artist = titleOf("artistTitle");
-  return artist === undefined ? null : LIST_TITLE + artist;
+  const title = titleOf("listTitle") ?? titleOf("artistTitle")?.replace(/^/, LIST_TITLE);
+  return title === undefined ? { status: "none" } : { status: "found", title };
 };
 
 /** The URL Wikipedia's API is asked at for [title]'s wikitext, redirects followed. */

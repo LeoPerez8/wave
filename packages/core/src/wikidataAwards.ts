@@ -503,9 +503,10 @@ export const lookUpArtistAwards = async (
   if (found.status !== "found")
     return { outcome: "unmatched", checkedAt: now(), lookup: WIKIDATA_AWARDS_LOOKUP };
   const titleQuery = wikipediaAwardsTitleQuery(found.item);
-  const title = titleQuery === null ? null : wikipediaAwardsTitle(await ask(titleQuery));
-  if (title !== null) {
-    const page = wikipediaAwardWins(await askWikipedia(title), [
+  const list = titleQuery === null ? null : wikipediaAwardsTitle(await ask(titleQuery));
+  if (list?.status === "unreadable") throw new WikidataUnreadable();
+  if (list?.status === "found") {
+    const page = wikipediaAwardWins(await askWikipedia(list.title), [
       artist.name,
       artist.pageName ?? "",
     ]);

@@ -48,8 +48,7 @@ import { useYtMusicEnabled, ytMusicEnabled } from "@/settings/ytMusic";
 import { useSimilarArtists } from "./artistPage";
 import { fetchArtist, saveYtArtistAnswer } from "./artistSection";
 import { keptYtArtist } from "./knownYtArtists";
-import { askWikidata, WikidataRequestError } from "./wikidata";
-import { askWikipedia } from "./wikipedia";
+import { askWikidata, askWikipedia, WikidataRequestError } from "./wikidata";
 import { YtMusicError } from "./YtMusic";
 
 type Saved = YtArtistSaved<NativeYtSong>;

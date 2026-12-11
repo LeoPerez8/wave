@@ -375,6 +375,9 @@ describe("lookUpArtistAwards", () => {
     await assert.rejects(
       lookUpArtistAwards(ARTIST, wikipedia.ask, wikipedia.askWikipedia, () => NOW),
     );
+    const title = sources({ channel: ADELE, title: "<html>" });
+    await assert.rejects(lookUpArtistAwards(ARTIST, title.ask, title.askWikipedia, () => NOW));
+    assert.deepEqual(title.titles, []);
   });
 });
 

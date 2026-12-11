@@ -4234,7 +4234,12 @@ export {
   wikipediaAwardsTitleQuery,
   wikipediaAwardsUrl,
 } from "./wikipediaAwards.ts";
-export type { WikipediaAsk, WikipediaAwardWin, WikipediaAwardsRead } from "./wikipediaAwards.ts";
+export type {
+  WikipediaAsk,
+  WikipediaAwardWin,
+  WikipediaAwardsRead,
+  WikipediaTitleRead,
+} from "./wikipediaAwards.ts";
 export type {
   ArtistAwardList,
   ArtistAwardsSource,
