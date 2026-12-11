@@ -14,7 +14,8 @@ import { useThemeColor } from "@/theme/useThemeColor";
 /**
  * About's Awards (docs/spec.md › Artist page): the heading with the count of wins, then each
  * award as a row, its name over "3 wins · 2023, 2020", in Core's order (`wikidataAwards`). A tap
- * opens the award's wins (year, category, the work when there is one), another closes them. Past
+ * opens the award's wins (year, category, the work when there is one), another closes them; a row
+ * whose wins say nothing more than its line has no chevron and no tap. Past
  * four awards, Show more opens the rest. Core decides what shows and says it
  * (`artistAwardsShown`); this draws it. "Source: Wikidata" closes the section. No awards, no
  * section: Core leaves the item out (`artistTabItems`).
@@ -29,12 +30,14 @@ export function ArtistAwards({ awards }: { awards: readonly ArtistAward[] }) {
     <View>
       <TitleHead label={shown.heading} />
       {shown.rows.map((award) => {
-        const expanded = open === award.id;
+        const opens = award.wins.length > 0;
+        const expanded = opens && open === award.id;
         return (
           <View key={award.id}>
             <Press
-              accessibilityRole="button"
-              accessibilityState={{ expanded }}
+              accessibilityRole={opens ? "button" : undefined}
+              accessibilityState={opens ? { expanded } : undefined}
+              disabled={!opens}
               onPress={() => setOpen(expanded ? null : award.id)}
             >
               <View
@@ -49,13 +52,15 @@ export function ArtistAwards({ awards }: { awards: readonly ArtistAward[] }) {
                     {award.line}
                   </Text>
                 </View>
-                <View style={{ transform: [{ rotate: expanded ? "180deg" : "0deg" }] }}>
-                  <IconChevronDown
-                    size={ICON.small.size}
-                    color={secondary}
-                    strokeWidth={ICON.small.stroke}
-                  />
-                </View>
+                {opens && (
+                  <View style={{ transform: [{ rotate: expanded ? "180deg" : "0deg" }] }}>
+                    <IconChevronDown
+                      size={ICON.small.size}
+                      color={secondary}
+                      strokeWidth={ICON.small.stroke}
+                    />
+                  </View>
+                )}
               </View>
             </Press>
             {expanded && (
