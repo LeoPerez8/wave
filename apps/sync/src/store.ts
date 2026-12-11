@@ -6,7 +6,7 @@
  * never misses a change pushed while it runs.
  */
 
-import type { Client, InStatement, InValue, Row, Transaction } from "./turso.ts";
+import type { Client, InStatement, InValue, ResultSet, Row, Transaction } from "./turso.ts";
 import {
   collaborativeRow,
   memberPlaylistFields,
@@ -72,37 +72,45 @@ const rowsForIds = async (
   ids: readonly string[],
   query: (placeholders: string) => string,
 ): Promise<Row[]> => {
-  const rows: Row[] = [];
-  for (const chunk of chunks(ids, IDS_PER_QUERY)) {
-    const result = await tx.execute({
-      sql: query(chunk.map(() => "?").join(", ")),
-      args: [accountId, ...chunk],
-    });
-    rows.push(...result.rows);
-  }
-  return rows;
+  const statements = idStatements(accountId, ids, query);
+  if (statements.length === 0) return [];
+  return (await tx.batch(statements)).flatMap((result) => result.rows);
 };
 
-/** The merge fields of [table]'s rows held for [ids]. */
-const heldRows = async (
-  tx: Transaction,
+/** The statements of [rowsForIds], to send in a batch with others. */
+const idStatements = (
+  accountId: string,
+  ids: readonly string[],
+  query: (placeholders: string) => string,
+): InStatement[] =>
+  chunks(ids, IDS_PER_QUERY).map((chunk) => ({
+    sql: query(chunk.map(() => "?").join(", ")),
+    args: [accountId, ...chunk],
+  }));
+
+/** The statements that read the merge fields of [table]'s rows held for [ids] (`heldFrom`). */
+const heldRowStatements = (
   table: SyncTable,
   accountId: string,
   ids: readonly string[],
-): Promise<IncomingRow[]> => {
-  const held: IncomingRow[] = [];
+): InStatement[] => {
   const restores = table.name === "playlistEntries";
   const merged =
     table.kind === "rows"
       ? `id, changed_at, phone_id, deleted${restores ? ", restored_at" : ""}`
       : "id";
-  const rows = await rowsForIds(
-    tx,
+  return idStatements(
     accountId,
     ids,
     (placeholders) => `SELECT ${merged} FROM ${table.sqlName}
             WHERE account_id = ? AND id IN (${placeholders})`,
   );
+};
+
+/** The merge fields of [table]'s held [rows], as `heldRowStatements` read them. */
+const heldFrom = (table: SyncTable, rows: readonly Row[]): IncomingRow[] => {
+  const held: IncomingRow[] = [];
+  const restores = table.name === "playlistEntries";
   for (const row of rows) {
     held.push({
       id: String(row.id),
@@ -218,21 +226,28 @@ const upsert = (
  * How many of [accountId]'s rows [table] retains, deletion records included: the count the
  * database keeps (migration 0024_row_counts), one row read instead of the account's table.
  */
-const retainedRowCount = async (tx: Transaction, table: SyncTable, accountId: string) => {
-  const result = await tx.execute({
-    sql: "SELECT n FROM row_counts WHERE account_id = ? AND table_name = ?",
-    args: [accountId, table.sqlName],
-  });
-  return Number(result.rows[0]?.n ?? 0);
-};
+const retainedRowCount = (table: SyncTable, accountId: string): InStatement => ({
+  sql: "SELECT n FROM row_counts WHERE account_id = ? AND table_name = ?",
+  args: [accountId, table.sqlName],
+});
 
 /** The live Looks [accountId] has published. */
-const publishedLookCount = async (tx: Transaction, accountId: string): Promise<number> => {
-  const result = await tx.execute({
-    sql: "SELECT count(*) AS n FROM looks WHERE account_id = ? AND deleted = 0 AND published = 1",
-    args: [accountId],
-  });
-  return Number(result.rows[0]?.n ?? 0);
+const publishedLookCount = (accountId: string): InStatement => ({
+  sql: "SELECT count(*) AS n FROM looks WHERE account_id = ? AND deleted = 0 AND published = 1",
+  args: [accountId],
+});
+
+/** The count a [retainedRowCount] or [publishedLookCount] read. */
+const countIn = (result: ResultSet | undefined): number => Number(result?.rows[0]?.n ?? 0);
+
+/** Runs [statements] and commits [tx], in one request to the database where it can. */
+const commitWith = async (tx: Transaction, statements: InStatement[]): Promise<void> => {
+  if (tx.commitWith !== undefined) {
+    await tx.commitWith(statements);
+    return;
+  }
+  await tx.batch(statements);
+  await tx.commit();
 };
 
 /** Whether [error] is SQLite saying another writer holds the database. */
@@ -384,19 +399,18 @@ interface EntryCount {
 }
 
 /** By playlist id, how many entries [accountId] holds in each of [playlistIds]: live, and in all. */
-const entryCounts = async (
-  tx: Transaction,
-  accountId: string,
-  playlistIds: readonly string[],
-): Promise<Map<string, EntryCount>> => {
-  const rows = await rowsForIds(
-    tx,
+const entryCountStatements = (accountId: string, playlistIds: readonly string[]): InStatement[] =>
+  idStatements(
     accountId,
     playlistIds,
     (placeholders) => `SELECT playlist_id, sum(deleted = 0) AS live, count(*) AS n
             FROM playlist_entries WHERE account_id = ? AND playlist_id IN (${placeholders})
             GROUP BY playlist_id`,
   );
+
+/** The counts [entryCountStatements] read, by playlist id. */
+const entryCountsFrom = (results: readonly ResultSet[]): Map<string, EntryCount> => {
+  const rows = results.flatMap((result) => result.rows);
   return new Map(
     rows.map((row) => [
       String(row.playlist_id),
@@ -420,7 +434,12 @@ const collaborativeLimitBroken = (
   return null;
 };
 
-/** Merges [batch] into [accountId]'s rows in [tx], as [writerId]'s session wrote it (`pushRows`). */
+/**
+ * Merges [batch] into [accountId]'s rows in [tx], as [writerId]'s session wrote it (`pushRows`).
+ * A request to the database costs the Worker CPU, so a push takes few: one reads the rows held
+ * for every table, their counts and the account's change number, and one writes and commits
+ * (the collaborative playlists and the Looks add theirs).
+ */
 const mergeAndStore = async (
   tx: Transaction,
   accountId: string,
@@ -430,8 +449,8 @@ const mergeAndStore = async (
   writerId: string,
 ): Promise<PushResult> => {
   const accepted = new Map<SyncTable, readonly IncomingRow[]>();
-  // Categories where the merge adds an ID: only these can go past a limit.
-  const growing = new Set<SyncTable>();
+  // Categories where the merge adds an ID, with how many: only these can go past a limit.
+  const growing = new Map<SyncTable, number>();
   const corrected: Record<string, CorrectedRow[]> = {};
   const collaborative =
     batch.has(PLAYLISTS) || batch.has(ENTRIES)
@@ -450,6 +469,19 @@ const mergeAndStore = async (
   const tables = [...batch].toSorted(
     ([a], [b]) => Number(b === PLAYLISTS) - Number(a === PLAYLISTS),
   );
+  // One request: the rows held for every id the push names, each table's count of rows (the
+  // write lock is held from here, so the counts and the change number stay until the commit).
+  const reads: InStatement[] = [
+    { sql: "SELECT change_seq FROM accounts WHERE id = ?", args: [accountId] },
+  ];
+  const readAt = new Map<SyncTable, { readonly count: number; readonly held: number }>();
+  for (const [table, rows] of tables) {
+    const held = heldRowStatements(table, accountId, [...new Set(rows.map((row) => row.id))]);
+    readAt.set(table, { count: reads.length, held: held.length });
+    reads.push(retainedRowCount(table, accountId), ...held);
+  }
+  const read = await tx.batch(reads);
+
   for (const [table, rows] of tables) {
     const given =
       table === ENTRIES && deleted.size > 0
@@ -467,7 +499,12 @@ const mergeAndStore = async (
       collaborative,
       writerId === accountId,
     );
-    const held = await heldRows(tx, table, accountId, [...new Set(pushed.map((row) => row.id))]);
+    const at = readAt.get(table) ?? { count: 0, held: 0 };
+    const ids = new Set(pushed.map((row) => row.id));
+    const held = heldFrom(
+      table,
+      read.slice(at.count + 1, at.count + 1 + at.held).flatMap((result) => result.rows),
+    ).filter((row) => ids.has(row.id));
     const sent = withKeptRestores(held, pushed);
     const incoming = table.kind === "rows" ? withinServiceClock(sent, now) : sent;
     const ahead = new Set(incoming.filter((row, i) => row !== sent[i]));
@@ -481,7 +518,8 @@ const mergeAndStore = async (
       corrected[table.name] = stored.map(({ id, changedAt }) => ({ id, changedAt }));
     }
     const heldIds = new Set(held.map((row) => row.id));
-    if (merged.some((row) => !heldIds.has(row.id))) growing.add(table);
+    const added = new Set(merged.flatMap((row) => (heldIds.has(row.id) ? [] : [row.id]))).size;
+    if (added > 0) growing.set(table, added);
     if (table === PLAYLISTS && writerId === accountId) {
       for (const row of merged) {
         if (row.deleted && collaborative.has(row.id)) {
@@ -504,39 +542,63 @@ const mergeAndStore = async (
   );
   if (total === 0) return { accepted: counts, corrected };
 
-  const before = await entryCounts(tx, accountId, [...touched]);
+  // A push deletes no synced row, so a table retains what it held and the IDs the merge adds:
+  // a push that would take it past its limit is refused before anything is written.
+  for (const [table, added] of growing) {
+    const retained = countIn(read[readAt.get(table)?.count ?? -1]) + added;
+    if (retained > limits[table.limit]) {
+      await tx.rollback();
+      return { overLimit: table.limit };
+    }
+  }
+
   const looks = SYNC_TABLES.find((table) => table.name === "looks");
-  const publishedBefore =
-    looks !== undefined && accepted.has(looks) ? await publishedLookCount(tx, accountId) : null;
-  const numbered = await tx.execute({
-    sql: "UPDATE accounts SET change_seq = change_seq + ? WHERE id = ? RETURNING change_seq",
-    args: [total, accountId],
-  });
-  let changeNo = Number(numbered.rows[0]?.change_seq) - total;
-  const writes: InStatement[] = [];
+  const checksLooks = looks !== undefined && accepted.has(looks);
+  const checked = [...touched];
+  let before = new Map<string, EntryCount>();
+  let publishedBefore = 0;
+  if (checksLooks || checked.length > 0) {
+    const counted = await tx.batch([
+      ...(checksLooks ? [publishedLookCount(accountId)] : []),
+      ...entryCountStatements(accountId, checked),
+    ]);
+    if (checksLooks) publishedBefore = countIn(counted.shift());
+    before = entryCountsFrom(counted);
+  }
+  let changeNo = Number(read[0]?.rows[0]?.change_seq ?? 0);
+  const writes: InStatement[] = [
+    {
+      sql: "UPDATE accounts SET change_seq = change_seq + ? WHERE id = ?",
+      args: [total, accountId],
+    },
+  ];
   for (const [table, rows] of accepted) {
     for (const row of rows) writes.push(upsert(table, accountId, row, ++changeNo, writerId));
   }
   for (const playlistId of ending)
     writes.push(...endOwnedCollaboration(playlistId, accountId, now));
-  await tx.batch(writes);
-
-  for (const table of growing) {
-    if ((await retainedRowCount(tx, table, accountId)) > limits[table.limit]) {
-      await tx.rollback();
-      return { overLimit: table.limit };
-    }
+  if (!checksLooks && checked.length === 0) {
+    await commitWith(tx, writes);
+    return { accepted: counts, corrected };
   }
+
+  // What depends on the rows' fields is counted after they're written, in the same request.
+  const after = await tx.batch([
+    ...writes,
+    ...(checksLooks ? [publishedLookCount(accountId)] : []),
+    ...entryCountStatements(accountId, checked),
+  ]);
+  const afterCounts = after.slice(writes.length);
   // An account already past it (a lower limit) still takes a push that doesn't raise its count.
-  if (publishedBefore !== null) {
-    const published = await publishedLookCount(tx, accountId);
+  if (checksLooks) {
+    const published = countIn(afterCounts.shift());
     if (published > limits.maxPublishedLooks && published > publishedBefore) {
       await tx.rollback();
       return { overLimit: "maxPublishedLooks" };
     }
   }
   // A playlist already past a limit still takes a push that doesn't raise its count.
-  for (const [playlistId, count] of await entryCounts(tx, accountId, [...touched])) {
+  for (const [playlistId, count] of entryCountsFrom(afterCounts)) {
     const broken = collaborativeLimitBroken(
       before.get(playlistId) ?? { live: 0, all: 0 },
       count,
@@ -713,11 +775,36 @@ export interface PulledPage extends Membership {
 }
 
 /**
- * Up to [pageSize] of [accountId]'s rows changed after change number [since], oldest change first.
- * It first reads the change numbers of the page (and one more, to tell whether more follow), from
- * each table's change index, then only the rows of the page, from the tables that hold them. The
- * database gives each row as its wire JSON (`wireRowSql`): a Worker's CPU goes on what it decodes,
- * so it decodes no row the page leaves out and no field of the ones it holds.
+ * The statement for a page of a pull: up to [pageSize] + 1 change numbers, oldest first, from
+ * each table's change index (the one more tells whether more follow), and the wire JSON
+ * (`wireRowSql`) of those rows only, from the tables that hold them. A Worker's CPU goes on what
+ * it decodes and on each request to the database, so it gets the page in one statement and
+ * decodes no field. Every row's change number comes from its account's `change_seq`, so a
+ * change number names one row of the account. Its arguments are `pullPageArgs`. Every pull sends
+ * it, so it goes without its line breaks and indents (no text in it holds one).
+ */
+const PULL_PAGE_SQL = `WITH page AS (
+    SELECT t, change_no FROM (${SYNC_TABLES.map(
+      (table, i) => `SELECT * FROM (SELECT ${i} AS t, change_no FROM ${table.sqlName}
+          WHERE account_id = ? AND change_no > ? ORDER BY change_no LIMIT ?)`,
+    ).join(" UNION ALL ")})
+    ORDER BY change_no LIMIT ?)
+  SELECT t, change_no, wire FROM (${SYNC_TABLES.map(
+    (table, i) => `SELECT ${i} AS t, change_no, ${wireRowSql(table)} AS wire FROM ${table.sqlName}
+        WHERE account_id = ? AND change_no IN (SELECT change_no FROM page WHERE t = ${i})`,
+  ).join(" UNION ALL ")})
+  ORDER BY change_no`.replace(/\n\s*/g, " ");
+
+const pullPageArgs = (accountId: string, since: number, pageSize: number): InValue[] => [
+  ...SYNC_TABLES.flatMap(() => [accountId, since, pageSize + 1]),
+  pageSize + 1,
+  ...SYNC_TABLES.map(() => accountId),
+];
+
+/**
+ * Up to [pageSize] of [accountId]'s rows changed after change number [since], oldest change
+ * first, with the account's collaborative playlists: one read-only batch, so one request to the
+ * database, and every table is read in the same snapshot.
  */
 export const pullRows = async (
   db: Client,
@@ -725,44 +812,29 @@ export const pullRows = async (
   since: number,
   pageSize: number,
 ): Promise<PulledPage> => {
-  // One read transaction: every table is read in the same snapshot.
-  const tx = await db.transaction("read");
-  try {
-    const numbers = await tx.execute({
-      sql: `SELECT t, change_no FROM (${SYNC_TABLES.map(
-        (table, i) => `SELECT * FROM (SELECT ${i} AS t, change_no FROM ${table.sqlName}
-                 WHERE account_id = ? AND change_no > ? ORDER BY change_no LIMIT ?)`,
-      ).join(" UNION ALL ")})
-            ORDER BY change_no LIMIT ?`,
-      args: [...SYNC_TABLES.flatMap(() => [accountId, since, pageSize + 1]), pageSize + 1],
-    });
-    const page = numbers.rows.slice(0, pageSize);
-    const last = page.at(-1);
-    const cursor = last === undefined ? since : Number(last.change_no);
-    const held = new Set(page.map((row) => Number(row.t)));
-    const holding = SYNC_TABLES.filter((_, i) => held.has(i));
-    const results = await tx.batch([
-      ...holding.map((table) => ({
-        sql: `SELECT ${wireRowSql(table)} AS wire FROM ${table.sqlName}
-              WHERE account_id = ? AND change_no > ? AND change_no <= ? ORDER BY change_no`,
-        args: [accountId, since, cursor],
-      })),
+  const [read, ...membership] = await db.batch(
+    [
+      { sql: PULL_PAGE_SQL, args: pullPageArgs(accountId, since, pageSize) },
       ...membershipStatements(accountId),
-    ]);
-    const rows: Record<string, string[]> = {};
-    for (const table of SYNC_TABLES) rows[table.name] = [];
-    holding.forEach((table, i) => {
-      rows[table.name] = (results[i]?.rows ?? []).map((row) => String(row.wire));
-    });
-    return {
-      rows,
-      cursor,
-      more: numbers.rows.length > pageSize,
-      ...readMembership(results.slice(holding.length), accountId),
-    };
-  } finally {
-    tx.close();
+    ],
+    "read",
+  );
+  const found = read?.rows ?? [];
+  const page = found.slice(0, pageSize);
+  const last = page.at(-1);
+  const cursor = last === undefined ? since : Number(last.change_no);
+  const rows: Record<string, string[]> = {};
+  for (const table of SYNC_TABLES) rows[table.name] = [];
+  for (const row of page) {
+    const table = SYNC_TABLES[Number(row.t)];
+    if (table !== undefined) rows[table.name]?.push(String(row.wire));
   }
+  return {
+    rows,
+    cursor,
+    more: found.length > pageSize,
+    ...readMembership(membership, accountId),
+  };
 };
 
 /** A page of one collaborative playlist's rows: its row and its entries. */
