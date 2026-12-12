@@ -126,3 +126,34 @@ test("a music video downloaded as a song takes the album of the track it's the v
   assert.equal(found?.trackNumber, 1);
   assert.equal(found?.deezerAnswered, true);
 });
+
+const deezerTrack = (id: number, title: string, albumId: number) => ({
+  id,
+  title,
+  duration: 212,
+  explicit_lyrics: false,
+  artist: { name: "Elis Regina" },
+  album: { id: albumId, title: "Elis & Tom" },
+});
+const pages = (tracks: unknown[]) =>
+  answering({
+    "api.deezer.com/search/track": { data: tracks },
+    "api.deezer.com/album/80": { id: 80, genres: { data: [{ name: "MPB" }, { name: "Jazz" }] } },
+  });
+
+test("Deezer's genres come only from the same recording, and keep every album genre", async () => {
+  const has = {
+    hasLyrics: true,
+    genre: null,
+    trackNumber: 1,
+    year: 2000,
+    explicit: "clean",
+  } as const;
+  const signal = new AbortController().signal;
+  const live = pages([deezerTrack(8, "Águas de Março (Ao Vivo)", 80)]);
+  assert.equal(await createLookups(live.fetch).findDeezerTags(song, has, signal), null);
+  const studio = pages([deezerTrack(8, "Águas de Março", 80)]);
+  const found = await createLookups(studio.fetch).findDeezerTags(song, has, signal);
+  assert.equal(found?.genre, "MPB");
+  assert.deepEqual(found?.genres, ["MPB", "Jazz"]);
+});
