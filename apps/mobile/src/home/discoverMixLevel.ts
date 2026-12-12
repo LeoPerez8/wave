@@ -1,6 +1,12 @@
-import type { DiscoverMixLevel, MixRowId, MixSliders } from "@wave/core";
+import {
+  toggledMood,
+  type DiscoverMixLevel,
+  type DjMood,
+  type MixRowId,
+  type MixSliders,
+} from "@wave/core";
 
-import { discoverLevel, discoverSliders } from "@/lib/discoverSettings";
+import { discoverLevel, discoverSliders, magicQueueMoods } from "@/lib/discoverSettings";
 
 import { refreshKnownVideos } from "./mixKnown";
 
@@ -51,3 +57,14 @@ export const setDiscoverSliders = (value: MixSliders): void => {
   refreshKnownVideos();
   for (const row of MIX_ROWS) slidersListener?.(row);
 };
+
+/** Magic Queue's moods; re-renders when they change. */
+export const useMagicQueueMoods = (): readonly DjMood[] => magicQueueMoods.useValue();
+
+/**
+ * A tap on [mood]'s pill on Discover's card: on after the moods already on,
+ * or off. A Magic Queue DJ didn't start takes it from its next batch; mixes
+ * and DJ's own moods stay as they are.
+ */
+export const toggleMagicQueueMoodSetting = (mood: DjMood): void =>
+  magicQueueMoods.set(toggledMood(magicQueueMoods.get(), mood));

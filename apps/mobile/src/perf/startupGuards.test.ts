@@ -143,7 +143,7 @@ test("mood features are read only for a session with a mood, never on Home's sta
       const before = source.slice(Math.max(0, match.index - 240), match.index);
       assert.match(
         before,
-        /mood \?\? \[\]\)?\.length === 0|mood\.length === 0/,
+        /mood \?\? \[\]\)?\.length === 0|moods?\.length === 0/,
         `${path} reads ${match[1]} without a mood`,
       );
     }

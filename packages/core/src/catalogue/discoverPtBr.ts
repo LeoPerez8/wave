@@ -52,6 +52,7 @@ export const discoverPtBr: typeof discoverEn = {
   newMusic: "Músicas novas",
   genreFaithfulness: "Fidelidade ao gênero",
   popularity: "Popularidade",
+  moodNote: "O humor ajusta a Fila Mágica. O DJ tem o seu próprio.",
   faithfulnessNote:
     "Mesmos gêneros exclui os gêneros conhecidos sem relação. Próximos, Equilibrado e Vizinhos os reduzem menos a cada passo. Explorar ignora o gênero. Gêneros desconhecidos sempre ficam.",
   mobileFaithfulnessNote:

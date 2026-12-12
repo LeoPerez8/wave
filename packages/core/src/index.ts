@@ -3076,6 +3076,12 @@ export {
   magicQueuePopularitySteps,
   redrawMagicQueuePage,
 } from "./magicQueuePages.ts";
+export {
+  MAGIC_QUEUE_MOODS_SETTING,
+  magicSessionMoods,
+  readMagicQueueMoods,
+  storedMagicQueueMoods,
+} from "./magicQueueMood.ts";
 export type {
   MagicQueuePagesDraw,
   MagicQueuePagesPool,
@@ -3960,6 +3966,7 @@ export {
   djSettingsChanged,
   djSettingsSummary,
   djToggleMood,
+  toggledMood,
 } from "./djSettings.ts";
 export type { DjMood } from "./djSettings.ts";
 export {

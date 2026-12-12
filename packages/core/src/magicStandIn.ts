@@ -33,6 +33,11 @@ export interface MagicStandInOptions {
    * them: their own video's stream features, else their file's ISRC tag's.
    */
   readonly moodFeatures?: ReadonlyMap<string, DjAudioFeatures>;
+  /**
+   * The moods the session goes by (`magicSessionMoods`): Magic Queue's own
+   * for a session DJ didn't start. Without it, a DJ session's moods.
+   */
+  readonly moods?: readonly DjMood[];
   /** The disliked songs: none stands in. */
   readonly disliked?: DislikedSongs;
   /** The artist graph Artist variety reads, or null when it isn't built. */
@@ -201,8 +206,13 @@ export function* libraryStandInSteps(
   options: Omit<MagicStandInOptions, "picking" | "sleepTimer">,
 ): Generator<void, readonly string[]> {
   const { session, state, reach, inSelection } = seed;
-  const { moodFeatures = new Map(), disliked = NO_DISLIKES, graph = null, taste = null } = options;
-  const moods = session?.dj?.mood ?? [];
+  const {
+    moodFeatures = new Map(),
+    moods = session?.dj?.mood ?? [],
+    disliked = NO_DISLIKES,
+    graph = null,
+    taste = null,
+  } = options;
   const hopsOf = artistHopsFrom(seed.artists, graph);
   // When the session last queued each song: it played or queued it, or the
   // song is in Up Next or was played from it (added by hand too).

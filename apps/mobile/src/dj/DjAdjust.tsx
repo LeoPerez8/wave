@@ -1,6 +1,5 @@
 import {
   DJ_VARIETIES,
-  DJ_MOOD_FILTERS,
   djAdjustSheetHeight,
   djAdjustSheetSwipeCloses,
   djAdjustSliders,
@@ -27,15 +26,15 @@ import Animated, {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
 
-import { CatalogLine } from "@/catalog/CatalogLine";
 import { CELL } from "@/catalog/grid";
 import { BACKDROP } from "@/chrome/chrome";
 import { SettingsSlider } from "@/components/SettingsSlider";
 import { Text } from "@/components/Text";
-import { TextButton } from "@/components/TextButton";
 import { Glass } from "@/glass/Glass";
 import { useLocalisation } from "@/localisation/localisation";
 import { useThemeColor } from "@/theme/useThemeColor";
+
+import { MoodPills } from "./MoodPills";
 
 /** The sheet's corners, in dp. */
 const RADIUS = CELL * 4;
@@ -120,21 +119,6 @@ export function DjAdjustScrim({
     >
       <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={onClose} />
     </Animated.View>
-  );
-}
-
-/**
- * A group of Adjust's pills under its name: a label 40dp under the sliders and 8dp over its pills.
- * The sheet's content scrolls past its height, so the lead costs no fit.
- */
-function PillGroup({ name, children }: { name: string; children: ReactNode }) {
-  return (
-    <View style={{ paddingTop: SECTION_GAP }}>
-      <CatalogLine header>{name}</CatalogLine>
-      <View className="flex-row flex-wrap" style={{ gap: CELL, paddingTop: CELL }}>
-        {children}
-      </View>
-    </View>
   );
 }
 
@@ -297,25 +281,12 @@ export function DjAdjustSheet({
             />
           ))}
         </View>
-        <PillGroup name={strings.dj.mood}>
-          {DJ_MOOD_FILTERS.map((mood) => {
-            const on = settings.mood.includes(mood);
-            return (
-              <TextButton
-                key={mood}
-                variant="pill"
-                tone="secondary"
-                label={strings.dj.moodNames[mood]}
-                selected={on}
-                disabled={disabled}
-                accessibilityRole="checkbox"
-                accessibilityState={{ checked: on }}
-                onPress={() => onChange(djToggleMood(settings, mood))}
-                style={{ paddingHorizontal: CELL * 2 }}
-              />
-            );
-          })}
-        </PillGroup>
+        <MoodPills
+          moods={settings.mood}
+          disabled={disabled}
+          onToggle={(mood) => onChange(djToggleMood(settings, mood))}
+          paddingTop={SECTION_GAP}
+        />
       </ScrollView>
       <View style={{ padding: CELL * 2, paddingTop: CELL * 3, gap: CELL }}>{children}</View>
     </Animated.View>

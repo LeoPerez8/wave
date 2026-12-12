@@ -61,6 +61,8 @@ export const discoverEn = {
   newMusic: "New music",
   genreFaithfulness: "Genre faithfulness",
   popularity: "Popularity",
+  /** Under the Mood pills on Discover's card (#2088). */
+  moodNote: "Mood shapes the Magic Queue. DJ keeps its own.",
   faithfulnessNote:
     "Same genres excludes known unrelated genres. Close, Balanced and Neighbours lower them less at each step. Wander ignores genre. Unknown genres always stay.",
   mobileFaithfulnessNote:

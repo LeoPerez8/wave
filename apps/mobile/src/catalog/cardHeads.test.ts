@@ -72,12 +72,13 @@ test("a card's later group heads sit 40dp under the group before and 8dp over th
 // Review batch B (#1956): heads a sweep found still built by hand.
 
 test("DJ Adjust's Mood head is a label 8dp over its pills, 40dp under the sliders", () => {
-  const sheet = read("dj/DjAdjust.tsx");
+  assert.match(read("dj/DjAdjust.tsx"), /<MoodPills[\s\S]*?paddingTop=\{SECTION_GAP\}/);
+  const pills = read("dj/MoodPills.tsx");
   assert.match(
-    sheet,
-    /<View style=\{\{ paddingTop: SECTION_GAP \}\}>\s*<CatalogLine header>\{name\}/,
+    pills,
+    /<View style=\{\{ paddingTop \}\}>\s*<CatalogLine header>\{strings\.dj\.mood\}/,
   );
-  assert.match(sheet, /style=\{\{ gap: CELL, paddingTop: CELL \}\}/);
+  assert.match(pills, /style=\{\{ gap: CELL, paddingTop: CELL \}\}/);
 });
 
 test("What's New's New and Fixes are labels 8dp over their lines, 40dp apart", () => {

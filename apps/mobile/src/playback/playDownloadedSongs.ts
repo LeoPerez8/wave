@@ -26,6 +26,7 @@ import * as Effect from "effect/Effect";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 
 import { recommendationSnapshot } from "@/home/recommendationSnapshot";
+import { magicSessionMoodsNow } from "@/lib/discoverSettings";
 import { namedWork } from "@/lib/stepped";
 import { dislikedSongsNow, onDislikesChanged } from "@/library/dislikes";
 import { libraryVersion } from "@/library/LibraryScan";
@@ -150,8 +151,9 @@ const play = Effect.gen(function* () {
       : yield* store.songsWithVideos(videoIds).pipe(Effect.orElseSucceed(() => new Map()));
   const active = magicSession.get();
   const session = active !== null && isMagicQueue(active, state) ? active : null;
+  const moods = session === null ? [] : magicSessionMoodsNow(session);
   const moodFeatures =
-    (session?.dj?.mood ?? []).length === 0
+    moods.length === 0
       ? new Map()
       : yield* store.djLibraryMoodFeatures().pipe(Effect.orElseSucceed(() => new Map()));
   const mapSong = finishSteps(magicLibraryMapperSteps(library.artists));
@@ -162,6 +164,7 @@ const play = Effect.gen(function* () {
       stalledArtists: stalledArtists(state),
       session,
       moodFeatures,
+      moods,
       disliked: dislikedSongsNow(),
       graph: recommendationSnapshot.peek().graph,
       taste: latestTasteProfile(),

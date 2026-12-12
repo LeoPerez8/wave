@@ -8,6 +8,7 @@ import {
   type CanvasRow,
   type CanvasScenarioEntry,
   type CanvasTargetRule,
+  type DjMood,
 } from "@wave/core";
 import type { AlbumRow, ArtistRow, PlaylistRow, SongRow } from "@wave/client";
 import { readLibrary as read } from "./libraryRead";
@@ -18,7 +19,9 @@ import { setSongSort, settingSongSortNow } from "@/library/songSort";
 import { openPlaylistImport } from "@/library/importPlaylistLink";
 import { newPlaylist } from "@/library/PlaylistSheets";
 import { currentLocalisation } from "@/localisation/localisation";
-import { runPressedAt } from "@/motion/pressedRect";
+import { pressedRect, runPressedAt } from "@/motion/pressedRect";
+import { openDiscoverSettings } from "@/home/DiscoverSettings";
+import { magicQueueMoods } from "@/lib/discoverSettings";
 import { openSearch } from "@/search/queryRequest";
 import { router } from "expo-router";
 import { grid } from "@/catalog/grid";
@@ -121,6 +124,20 @@ export const CANVAS_SCENARIOS: readonly CanvasScenario[] = [
     },
   },
   {
+    name: "discover-card-open",
+    shows: "Adjust recommendations' card from Home's title: its sliders, then Mood with none on.",
+    route: "/",
+    target: null,
+    open: () => openDiscoverCard([]),
+  },
+  {
+    name: "discover-card-moods",
+    shows: "Adjust recommendations' card with Relaxing and Upbeat on in Magic Queue's Mood.",
+    route: "/",
+    target: null,
+    open: () => openDiscoverCard(["relaxing", "upbeat"]),
+  },
+  {
     name: "import-playlists-card-open",
     shows: "Import Playlists' source card under its button.",
     route: "/library/playlists",
@@ -204,6 +221,12 @@ const visible = (element: HTMLElement): boolean => {
   return rect.width > 0 && rect.height > 0 && rect.bottom > 0 && rect.top < innerHeight;
 };
 const buttons = () => [...document.querySelectorAll<HTMLElement>('[role="button"]')];
+/** Discover's card from Home's title, as Home's menu opens it, with Magic Queue's [moods] on. */
+const openDiscoverCard = async (moods: readonly DjMood[]): Promise<void> => {
+  magicQueueMoods.set(moods);
+  const title = await waitFor(() => button(currentLocalisation().strings.home.options));
+  await anchored(title, () => openDiscoverSettings(pressedRect()));
+};
 /** A control by its accessible name: its label, or the text a text button shows. */
 const button = (label: string) =>
   buttons().find(
