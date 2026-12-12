@@ -1581,6 +1581,7 @@ export {
 export {
   LRCLIB_HEADERS,
   deezerAlbum,
+  deezerAlbumGenreClaim,
   deezerAlbumTracks,
   deezerAlbumTracksUrl,
   deezerTags,
@@ -1597,6 +1598,7 @@ export {
   lrclibSearchUrl,
   missingTags,
   pickFoundLyrics,
+  pickDeezerRecording,
   pickDeezerTrack,
   pickDeezerVideoAlbum,
   videoAlbumNotFound,
@@ -1606,6 +1608,13 @@ export {
   songTagOutcome,
   songsToFix,
 } from "./lyricsAndGenre.ts";
+export {
+  creditAliases,
+  isSameFullCredit,
+  isSameRecording,
+  recordingVersionMarkers,
+} from "./recordingMatch.ts";
+export type { RecordingMatchSide } from "./recordingMatch.ts";
 export type {
   DeezerAlbum,
   DeezerAlbumTrack,
