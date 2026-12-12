@@ -42,6 +42,7 @@ const GUESTS = /^(?:feat\.?|ft\.?|featuring|with)\s+(.+)$/iu;
 const TRAILING_GUESTS = /\s+(?:feat\.?|ft\.?|featuring)\s+(.+)$/iu;
 /** Where a song comes from ("From \"Black Panther\""), or that it's a bonus track: not another version. */
 const PROVENANCE = /^(?:from\b|bonus track$)/iu;
+const FROM = /^from\b/iu;
 const REMASTER = /\bremaster(?:ed)?\b/iu;
 /** Words that make a note another version of the song (as downloads read edition notes). */
 const EDITION =
@@ -54,6 +55,8 @@ interface Reading {
   readonly title: string;
   /** Its edition notes, sorted; a live album counts as "live". */
   readonly editions: readonly string[];
+  /** Whether its title says where it comes from ("From \"Film\""). */
+  readonly from: boolean;
   /** Its main artist. */
   readonly main: string;
   /** Everyone credited: its artists and the guests its title names. */
@@ -81,6 +84,7 @@ const reading = (
   const known = new Set([...artists, ...artistNames(otherArtists)]);
   const guests: string[] = [];
   const editions: string[] = [];
+  let from = false;
   /** Whether [note] stays part of the title; otherwise it's noted as what it is. */
   const stays = (note: string): boolean => {
     const trimmed = note.trim();
@@ -90,7 +94,10 @@ const reading = (
       guests.push(...artistNames([guest]));
       return false;
     }
-    if (PROVENANCE.test(trimmed)) return false;
+    if (PROVENANCE.test(trimmed)) {
+      from ||= FROM.test(trimmed);
+      return false;
+    }
     if (REMASTER.test(trimmed) && !EDITION.test(trimmed)) return false;
     if (EDITION.test(trimmed)) {
       editions.push(fold(trimmed));
@@ -113,6 +120,7 @@ const reading = (
     title: fold(title),
     // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh array; Hermes lacks toSorted
     editions: [...new Set(editions)].sort(),
+    from,
     main: artists[0] ?? "",
     credited: new Set([...artists, ...guests]),
     guests,
@@ -126,13 +134,15 @@ interface RecordingBounds {
   readonly video?: boolean;
   /** A wanted song without a length (Recognize's) matches whatever the found one's. */
   readonly unknownLength?: boolean;
+  /** The found recording's edition notes are set aside. */
+  readonly anyEdition?: boolean;
 }
 
 /** Whether two readings are one recording. */
 const sameRecording = (
   wanted: Reading,
   found: Reading,
-  { video = false, unknownLength = false }: RecordingBounds = {},
+  { video = false, unknownLength = false, anyEdition = false }: RecordingBounds = {},
 ): boolean =>
   ((unknownLength && wanted.durationMs === null) ||
     (wanted.durationMs !== null &&
@@ -145,7 +155,7 @@ const sameRecording = (
   wanted.title === found.title &&
   found.credited.has(wanted.main) &&
   wanted.credited.has(found.main) &&
-  wanted.editions.join("\n") === found.editions.join("\n") &&
+  (anyEdition || wanted.editions.join("\n") === found.editions.join("\n")) &&
   wanted.guests.every((guest) => found.credited.has(guest)) &&
   found.guests.every((guest) => wanted.credited.has(guest));
 
@@ -160,7 +170,14 @@ const sameRecording = (
  * lengths known and within 3 seconds. Sharing on Spotify matches Spotify's
  * results by the same rules. When no audio result matches, an OMV may be
  * up to 3 seconds shorter or 60 seconds longer; its music video note is set
- * aside (`MUSIC_VIDEO_NOTE`), including lyric, visualizer and audio notes. UGC never matches. `unknownLength` is only for Recognize.
+ * aside (`MUSIC_VIDEO_NOTE`), including lyric, visualizer and audio notes.
+ * When neither matches and [song]'s title has a "From …" note and no
+ * edition note, the note may stand in for the version: on Spotify a
+ * soundtrack's "Crazy In Love - From …" is YouTube Music's "Crazy In Love
+ * (Remix)". Then the first audio result that matches but for its edition
+ * notes is the song, its length telling it from the original. UGC never
+ * matches. `unknownLength` is only for Recognize, and never takes that
+ * last step, having no length to check.
  */
 export const spotifyYtMatch = <
   S extends Pick<YtSong, "title" | "artists" | "album" | "durationMs"> & {
@@ -172,11 +189,12 @@ export const spotifyYtMatch = <
   unknownLength = false,
 ): S | null => {
   if (artistNames(song.artists).length === 0) return null;
+  const audio = (result: S): boolean =>
+    result.videoType !== "MUSIC_VIDEO_TYPE_OMV" && result.videoType !== "MUSIC_VIDEO_TYPE_UGC";
   return (
     results.find(
       (result) =>
-        result.videoType !== "MUSIC_VIDEO_TYPE_OMV" &&
-        result.videoType !== "MUSIC_VIDEO_TYPE_UGC" &&
+        audio(result) &&
         sameRecording(reading(song, result.artists), reading(result, song.artists), {
           unknownLength,
         }),
@@ -189,7 +207,17 @@ export const spotifyYtMatch = <
           unknownLength,
         }),
     ) ??
-    null
+    (unknownLength
+      ? null
+      : (results.find((result) => {
+          if (!audio(result)) return false;
+          const wanted = reading(song, result.artists);
+          return (
+            wanted.from &&
+            wanted.editions.length === 0 &&
+            sameRecording(wanted, reading(result, song.artists), { anyEdition: true })
+          );
+        }) ?? null))
   );
 };
 
