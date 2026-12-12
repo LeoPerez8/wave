@@ -21,6 +21,7 @@ const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve,
 
 /** The ticket's case: Spotify's soundtrack title for what YouTube Music lists as a remix. */
 const UNAVAILABLE: UnavailableSong = {
+  // not UI text: a made-up song's tags, as Spotify lists them
   title: 'Crazy In Love - From The "Fifty Shades Of Grey" Soundtrack',
   artists: ["Beyoncé"],
   album: "Fifty Shades Of Grey (Original Motion Picture Soundtrack)",
@@ -30,6 +31,7 @@ const UNAVAILABLE: UnavailableSong = {
 };
 
 const UNSEARCHED: UnsearchedSong = {
+  // not UI text: a made-up song's tags, as Spotify lists them
   title: 'Love Me Like You Do - From "Fifty Shades Of Grey"',
   artists: ["Ellie Goulding"],
   album: "Fifty Shades Of Grey (Original Motion Picture Soundtrack)",

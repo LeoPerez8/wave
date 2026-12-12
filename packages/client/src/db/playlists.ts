@@ -1057,6 +1057,26 @@ export const settleTryAgain = (
     return { found, failed };
   });
 
+/** Entry [itemId] holds [song] in its place from now on, stamped at [now] for sync. */
+const rewriteEntrySong = (
+  db: LibraryDatabase,
+  itemId: number,
+  song: PlaylistSong<YtSong & { readonly albumId?: string | null }>,
+  now: number,
+): void => {
+  const { playlistItems } = schema;
+  const ytSong = song.source === "library" ? null : writePlaylistEntrySong(song);
+  db.update(playlistItems)
+    .set({
+      trackId: song.source === "library" ? song.trackId : null,
+      ytSong,
+      matchTitle: storedMatchTitle(ytSong),
+      ...stamped(playlistItems, now),
+    })
+    .where(eq(playlistItems.id, itemId))
+    .run();
+};
+
 /**
  * Replace…: the entry [itemId] of [playlistId] becomes [chosen] in its place,
  * keeping its position and when it was added (Core's `entryReplacement`),
@@ -1088,16 +1108,7 @@ export const replacePlaylistEntry = <S extends YtSong & { readonly albumId?: str
             : decode(playlistId, row.ytSong);
     const plan = entryReplacement(current, chosen, heldAmong(tx, playlistId, [chosen]));
     if (plan.kind !== "replace") return plan;
-    const ytSong = chosen.source === "library" ? null : writePlaylistEntrySong(chosen);
-    tx.update(playlistItems)
-      .set({
-        trackId: chosen.source === "library" ? chosen.trackId : null,
-        ytSong,
-        matchTitle: storedMatchTitle(ytSong),
-        ...stamped(playlistItems, now),
-      })
-      .where(eq(playlistItems.id, itemId))
-      .run();
+    rewriteEntrySong(tx, itemId, chosen, now);
     tx.update(playlists).set({ updatedAt: now }).where(eq(playlists.id, playlistId)).run();
     return plan;
   });
@@ -1151,16 +1162,7 @@ export const settleUnsearchedEntries = (
         becomes.source === "unavailable" && listed !== undefined
           ? { source: "unavailable", song: { ...listed, reason: becomes.song.reason } }
           : becomes;
-      const ytSong = entry.source === "library" ? null : writePlaylistEntrySong(entry);
-      tx.update(playlistItems)
-        .set({
-          trackId: entry.source === "library" ? entry.trackId : null,
-          ytSong,
-          matchTitle: storedMatchTitle(ytSong),
-          ...stamped(playlistItems, now),
-        })
-        .where(eq(playlistItems.id, itemId))
-        .run();
+      rewriteEntrySong(tx, itemId, entry, now);
     }
     for (let i = 0; i < drops.length; i += LINK_CHUNK) {
       tx.update(playlistItems)
