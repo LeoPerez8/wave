@@ -203,7 +203,7 @@ const parseYear = (value: string | null | undefined): number | null => {
 };
 
 /** Drops ID3v1-style numeric references such as `(17)` in `(17)Rock`; a bare `(17)` is no genre. */
-const parseGenre = (value: string | null | undefined): string | null =>
+export const parseGenre = (value: string | null | undefined): string | null =>
   clean(clean(value)?.replace(/^(?:\(\d+\))+/, "") ?? null);
 
 const splitPath = (path: string): { folder: string; fileName: string } => {

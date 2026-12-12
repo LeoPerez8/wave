@@ -2792,6 +2792,16 @@ export type {
   GenreMixLibrary,
   GenreStyle,
 } from "./genreMixes.ts";
+export { DECIDED_GENRES_MAX, GENRE_EVIDENCE_RULES, decideGenre } from "./genreEvidence.ts";
+export type {
+  GenreClaim,
+  GenreDecision,
+  GenreDecisionReason,
+  GenreEvidence,
+  GenreEvidenceScope,
+  GenreEvidenceUsed,
+  GenreOutcome,
+} from "./genreEvidence.ts";
 export {
   GENRE_AFFINITY_THRESHOLD,
   artistProfilesKnown,
