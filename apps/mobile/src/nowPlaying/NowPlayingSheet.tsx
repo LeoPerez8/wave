@@ -86,6 +86,7 @@ import {
   nowPlayingContentCommitted,
   onNowPlayingHidden,
   resizeNowPlaying,
+  sheetHeight,
   sheetOffset,
   useNowPlayingShown,
   useNowPlayingSettled,
@@ -369,9 +370,16 @@ export function NowPlayingSheet() {
     });
   }, [shown, send]);
 
-  const sheetStyle = useAnimatedStyle(() => ({
-    transform: [{ translateY: sheetOffset.get() }],
-  }));
+  // The sheet takes touches while any of it is on screen, as the UI thread moves it. A tap or
+  // swipe up starts its spring there before JS renders (#1604): a frozen JS used to leave the
+  // risen sheet without touches, and a tap on it reached the list under it.
+  const sheetStyle = useAnimatedStyle(() => {
+    const offset = sheetOffset.get();
+    return {
+      transform: [{ translateY: offset }],
+      pointerEvents: offset < sheetHeight.get() ? ("auto" as const) : ("none" as const),
+    };
+  });
 
   // The Queue slot's button and the edge mark open the Queue screen (a swipe times its own open).
   const openQueue = () => {
@@ -463,9 +471,8 @@ export function NowPlayingSheet() {
   return (
     <Animated.View
       ref={sheet}
+      // Out of sight, it takes no touches (`sheetStyle`) and screen readers skip it.
       style={[StyleSheet.absoluteFill, sheetStyle]}
-      // Out of sight, it takes no touches and screen readers skip it.
-      pointerEvents={shown ? "auto" : "none"}
       importantForAccessibility={shown && !songSharing ? "auto" : "no-hide-descendants"}
       accessibilityElementsHidden={!shown || songSharing}
     >
