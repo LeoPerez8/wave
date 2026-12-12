@@ -13,7 +13,6 @@ import {
   type RecordingComparison,
   type UnresolvedIdentityReason,
 } from "./strictRecordingIdentity.ts";
-import { recordingMatchTitle } from "./ytMusic.ts";
 
 /**
  * The version of the rules this module applies. Bump it whenever a change would give another
@@ -131,13 +130,7 @@ const entrySong = (copy: PilotCopy): EntrySong => ({
  * 3 seconds.
  */
 export const currentRecordingIdentity: RecordingIdentity = {
-  keys: (copy) => {
-    const title = recordingMatchTitle(copy.title);
-    return [
-      ...(copy.videoId === null ? [] : [`video\u001f${copy.videoId}`]),
-      ...(title === "" ? [] : [`title\u001f${title}`]),
-    ];
-  },
+  keys: strictRecordingIdentity.keys,
   compare: (a, b) =>
     sameEntrySong(entrySong(a), entrySong(b)) ? { verdict: "same" } : { verdict: "different" },
 };

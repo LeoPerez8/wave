@@ -22,7 +22,7 @@ import {
 } from "./genreEvidence.ts";
 import type { GenrePilotBaseline, PilotCopy } from "./genrePilot.ts";
 import { identityKey } from "./library.ts";
-import { artistNames } from "./strictRecordingIdentity.ts";
+import { artistNames } from "./ytMusic.ts";
 
 /** Where the Library labels the pilot reads come from, as the source review records it. */
 export interface GenrePilotLabelSource {
