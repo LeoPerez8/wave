@@ -87,7 +87,7 @@ test("a live take, a remix or another artist's song of the same name stays its o
   assert.equal(baseline.identifiedMissingGenre, 4);
 });
 
-test("copies chained together that Wave's rule doesn't call one recording stay unresolved", () => {
+test("copies chained together that aren't all one recording stay unresolved", () => {
   // A matches B and B matches C by length, but A and C are 5 s apart.
   const baseline = genrePilotBaseline([
     copy(null, "Song", "Band", 180_000, "Pop"),
@@ -105,7 +105,9 @@ test("copies chained together that Wave's rule doesn't call one recording stay u
     status: "unresolved",
     copies: [0, 1, 2],
     genres: ["Pop"],
+    reasons: ["chain"],
   });
+  assert.equal(baseline.unresolvedReasons.chain, 1);
 });
 
 test("a blank genre or a bare ID3v1 number is no genre, as the Library reads tags", () => {
@@ -140,7 +142,10 @@ test("another identity rule plugs in through the same seam", () => {
   assert.equal(genrePilotBaseline(copies, currentRecordingIdentity).identifiedRecordings, 1);
   const videoIdOnly = {
     keys: currentRecordingIdentity.keys,
-    same: (a: PilotCopy, b: PilotCopy) => a.videoId !== null && a.videoId === b.videoId,
+    compare: (a: PilotCopy, b: PilotCopy) =>
+      a.videoId !== null && a.videoId === b.videoId
+        ? ({ verdict: "same" } as const)
+        : ({ verdict: "different" } as const),
   };
   const baseline = genrePilotBaseline(copies, videoIdOnly);
   assert.equal(baseline.identifiedRecordings, 2);

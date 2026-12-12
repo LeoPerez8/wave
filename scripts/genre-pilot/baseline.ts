@@ -1,4 +1,4 @@
-// Freezes the genre pilot's sample and reports where its genres stand today (#2082).
+// Freezes the genre pilot's sample and reports where its genres stand today (#2082, #2085).
 //   node scripts/genre-pilot/baseline.ts
 // Reads WAVE_GENRE_PILOT_DIR (default ~/.wave/genre-pilot) and writes only there. Core decides;
 // this file reads and writes. See README.md.
@@ -8,11 +8,14 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import {
   GENRE_PILOT_RULES_VERSION,
+  UNRESOLVED_IDENTITY_REASONS,
   frozenGenrePilotRows,
   genrePilotBaseline,
   genrePilotCopies,
+  strictRecordingIdentity,
   type GenrePilotBaseline,
   type PilotCopy,
+  type UnresolvedIdentityReason,
 } from "../../packages/core/src/index.ts";
 
 const LIBRARY = "library.json";
@@ -75,9 +78,45 @@ const totals = (b: GenrePilotBaseline) => ({
   unresolvedCopies: b.unresolvedCopies,
   identifiedWithGenre: b.identifiedWithGenre,
   identifiedMissingGenre: b.identifiedMissingGenre,
+  identifiedWithSeveralGenres: b.identifiedWithSeveralGenres,
+  unresolvedReasons: b.unresolvedReasons,
 });
 
-const markdown = (b: GenrePilotBaseline, frozenSha256: string): string =>
+const REASON_TEXT: Record<UnresolvedIdentityReason, string> = {
+  videoIdTitleConflict: "One video id, but the titles disagree",
+  videoIdCreditConflict: "One video id, but the credits share no artist",
+  videoIdLengthConflict: "One video id, but the lengths are more than 3 s apart",
+  lengthUnknown: "Title, credit and album agree, but a length is unknown",
+  creditUnclear: "Title and length agree, but a credit names no artist or the first artists differ",
+  albumVersion: "Title, credit and length agree, but one album marks another version",
+  chain: "Linked through other copies, but two of them are different recordings",
+};
+
+/** A copy as one line of the private report (it may name titles: it never leaves this machine). */
+const copyLine = (c: PilotCopy, index: number): string =>
+  `  - #${index} ${JSON.stringify([c.videoId, c.title, c.credit, c.album, c.durationMs, c.genre])}`;
+
+const unresolvedSection = (b: GenrePilotBaseline, copies: readonly PilotCopy[]): string[] => {
+  const groups = b.recordings.filter((r) => r.status === "unresolved");
+  if (groups.length === 0) return ["## Unresolved identities", "", "None.", ""];
+  return [
+    "## Unresolved identities",
+    "",
+    "Copies `[videoId, title, credit, album, durationMs, genre]`, numbered as in the frozen rows.",
+    "",
+    ...groups.flatMap((r, n) => [
+      `${n + 1}. ${r.reasons.join(", ")}`,
+      ...r.copies.map((i) => copyLine(copies[i]!, i)),
+    ]),
+    "",
+  ];
+};
+
+const markdown = (
+  b: GenrePilotBaseline,
+  copies: readonly PilotCopy[],
+  frozenSha256: string,
+): string =>
   [
     "# Genre pilot baseline",
     "",
@@ -90,18 +129,28 @@ const markdown = (b: GenrePilotBaseline, frozenSha256: string): string =>
     `| Unresolved identities | ${b.unresolvedIdentities} (${b.unresolvedCopies} copies) |`,
     `| Identified recordings with a genre | ${b.identifiedWithGenre} |`,
     `| Identified recordings missing a genre | ${b.identifiedMissingGenre} (${percent(b.identifiedMissingGenre, b.identifiedRecordings)} of ${b.identifiedRecordings}) |`,
+    `| Identified recordings with several genres | ${b.identifiedWithSeveralGenres} |`,
+    "",
+    "| Unresolved because | Groups |",
+    "| --- | ---: |",
+    ...UNRESOLVED_IDENTITY_REASONS.map(
+      (reason) => `| ${REASON_TEXT[reason]} | ${b.unresolvedReasons[reason]} |`,
+    ),
+    "",
+    "A group may give several reasons. Several genres on one identified recording are not an identity question and are counted apart.",
     "",
     b.identifiedMissingGenre === 0
       ? "No identified recording is missing a genre: the sample has no gaps to fill."
       : `${b.identifiedMissingGenre} identified recordings have no genre on any copy: these are the gaps the pilot can try to fill.`,
     "",
-    "Identity is Wave's current rule: one video id, or the same title, a shared artist and lengths within 3 seconds. Copies linked through one another that the rule doesn't call one recording stay unresolved and aren't counted as recordings. A genre is the tag as the Library reads it. The aggregate's occurrence count chose the sample and isn't in the frozen file.",
+    "Identity is the pilot's strict rule (`strictRecordingIdentity` in Core): the same video id with a title that agrees and no credit or length against it, or else the same title, the same first artist, both lengths known within 3 seconds and albums marking the same versions. Copies it can't settle stay unresolved, with a reason, and aren't counted as recordings. A genre is the tag as the Library reads it. The aggregate's occurrence count chose the sample and isn't in the frozen file.",
     "",
+    ...unresolvedSection(b, copies),
   ].join("\n");
 
 const dir = process.env.WAVE_GENRE_PILOT_DIR ?? join(homedir(), ".wave", "genre-pilot");
 const sample = frozenSample(dir);
-const baseline = genrePilotBaseline(sample.copies);
+const baseline = genrePilotBaseline(sample.copies, strictRecordingIdentity);
 const report = {
   rulesVersion: baseline.rulesVersion,
   frozenSample: { file: FROZEN, sha256: sample.sha256 },
@@ -109,7 +158,7 @@ const report = {
   recordings: baseline.recordings,
 };
 writeFileSync(join(dir, REPORT_JSON), `${JSON.stringify(report, null, 1)}\n`);
-writeFileSync(join(dir, REPORT_MD), markdown(baseline, sample.sha256));
+writeFileSync(join(dir, REPORT_MD), markdown(baseline, sample.copies, sample.sha256));
 process.stdout.write(
   `${sample.created ? "Froze" : "Reused"} ${FROZEN} (${sample.sha256}).\n` +
     `${JSON.stringify(totals(baseline))}\n`,

@@ -4303,3 +4303,9 @@ export type {
   PilotCopy,
   RecordingIdentity,
 } from "./genrePilot.ts";
+export {
+  UNRESOLVED_IDENTITY_REASONS,
+  compareRecordingCopies,
+  strictRecordingIdentity,
+} from "./strictRecordingIdentity.ts";
+export type { RecordingComparison, UnresolvedIdentityReason } from "./strictRecordingIdentity.ts";
