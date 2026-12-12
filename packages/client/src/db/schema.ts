@@ -1431,3 +1431,58 @@ export const djMoodFeatures = sqliteTable("dj_mood_features", {
   /** Lookups that failed in a row since the last answer (#1449): `DJ_MOOD_MAX_FAILURES` leaves it. */
   failures: integer("failures").notNull().default(0),
 });
+
+/**
+ * Each recording's genre classification on this device (spec #2100): decided by Core
+ * (`classifyGenre`) from the listener's choice, the file tag and each source's cached answer,
+ * under the rules of `rules` (`GENRE_CLASSIFICATION_RULES`). Keyed by the key a recording's
+ * copies share (`genreRecordingKey`), so a Library copy and a stream share it. `shown` holds the
+ * confirmed genres written to its Library copies that had none, so a later decision can tell
+ * them from a file tag. This device only, never synced.
+ */
+export const genreClassifications = sqliteTable("genre_classifications", {
+  recording: text("recording").primaryKey(),
+  rules: text("rules").notNull(),
+  outcome: text("outcome", {
+    enum: ["confirmed", "provisional", "conflicting", "unknown"],
+  }).notNull(),
+  reason: text("reason").notNull(),
+  /** The decided genres, best supported first (JSON array). */
+  genres: text("genres", { mode: "json" }).$type<string[]>().notNull(),
+  /** The style of the first decided genre that has one (Core's `genreStyle`); null without. */
+  style: text("style"),
+  /** The evidence the decision used (JSON, Core's `GenreEvidenceUsed[]`). */
+  evidence: text("evidence", { mode: "json" })
+    .$type<import("@wave/core").GenreEvidenceUsed[]>()
+    .notNull(),
+  shown: text("shown", { mode: "json" }).$type<string[]>(),
+  decidedAt: integer("decided_at").notNull(),
+});
+
+/** Each source's answer for a recording, with the source version it came from. This device only. */
+export const genreSourceAnswers = sqliteTable(
+  "genre_source_answers",
+  {
+    recording: text("recording").notNull(),
+    source: text("source").notNull(),
+    version: text("version").notNull(),
+    answer: text("answer", { mode: "json" })
+      .$type<import("@wave/core").GenreSourceAnswer>()
+      .notNull(),
+    checkedAt: integer("checked_at").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.recording, t.source] })],
+);
+
+/**
+ * The copies of each classified recording: `track:<id>` for a Library song, `video:<id>` for a
+ * stream. This device only.
+ */
+export const genreCopies = sqliteTable(
+  "genre_copies",
+  {
+    copy: text("copy").primaryKey(),
+    recording: text("recording").notNull(),
+  },
+  (t) => [index("genre_copies_recording_idx").on(t.recording)],
+);

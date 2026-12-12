@@ -2803,6 +2803,32 @@ export type {
   GenreStyle,
 } from "./genreMixes.ts";
 export { GENRE_NAMES_WITHOUT_CLAIM, sourceGenreLabels } from "./genreSourceNames.ts";
+export {
+  DEEZER_GENRE_SOURCE,
+  GENRE_CLASSIFICATION_RULES,
+  GENRE_HOST_FAILURES_TO_PAUSE,
+  GENRE_HOST_PAUSE_MS,
+  GENRE_HOST_READY,
+  GENRE_SOURCES,
+  classifyGenre,
+  genreClaimsOf,
+  genreClassificationVersion,
+  genreHostAfter,
+  genreHostOpen,
+  genrePassOrder,
+  genreRecordingKey,
+  shownGenresOf,
+} from "./genreClassification.ts";
+export type {
+  DeezerGenreFinding,
+  GenreClassificationInput,
+  GenreClassificationStep,
+  GenreHostState,
+  GenrePassCandidate,
+  GenreRecording,
+  GenreSourceAnswer,
+  GenreSourceVersion,
+} from "./genreClassification.ts";
 export type { BrazilianFunkSignals, SourceGenreLabels } from "./genreSourceNames.ts";
 export {
   DECIDED_GENRES_MAX,

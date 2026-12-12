@@ -177,3 +177,19 @@ export const isSameFullCredit = (a: string, b: string): boolean => {
     (aliasKey(a) !== "" && aliasKey(a) === aliasKey(b))
   );
 };
+
+/**
+ * The key every copy of one recording shares, so a Library copy and a stream of it keep one
+ * genre classification: its title as matching compares it, its first credited artist (as an
+ * alias: "MC X" is "X") and its version markers. Null when the title or credit gives nothing to
+ * key on. Lengths aren't keyed: two copies of one recording differ by up to 3 s.
+ */
+export const recordingKeyOf = (
+  recording: Pick<RecordingMatchSide, "title" | "credit" | "album">,
+): string | null => {
+  const title = matchTitle(recording.title, recording.credit);
+  const [artist] = recording.credit.split(CREDIT_SEPARATOR).map(aliasKey);
+  if (title === "" || artist === undefined || artist.length <= 1) return null;
+  const markers = recordingVersionMarkers(recording.title, recording.album);
+  return [title, artist, markers.join(",")].join("\u001f");
+};
