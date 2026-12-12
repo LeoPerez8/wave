@@ -70,6 +70,26 @@ Each run writes, in the pilot directory:
 
 The same frozen file always gives the same three files.
 
+## Replay (#2102)
+
+```sh
+node scripts/genre-pilot/replay.ts
+```
+
+Run the baseline and the fill step first. This step replays the recorded Apple and Deezer answers
+for the gaps (`apple-check/results.json`, `deezer-check/results.json`, written by the private
+checks) through Core's name mapping (`sourceGenreLabels` in
+`packages/core/src/genreSourceNames.ts`) and `decideGenre`, with no network call. Apple's matched
+track genre is a reliable recording claim. Deezer's album genres and the Library labels the fill
+step lent are one origin and stay provisional. A funk name's Brazilian funk signals are the
+credit, the artist's other recordings in the sample and the other source's names.
+
+Each run writes, in the pilot directory, `replay-decisions.json` (one decision per gap with the
+names each source gave; it names songs, so it stays there), `replay-report.json` and
+`replay-report.md`: the confirmed, provisional, conflicting and unknown counts, how many are in a
+Wave family (`GENRE_FAMILIES`), and the families. The command exits 1 if an input changed during
+the run.
+
 ## Results (#2087)
 
 The owner's report on this run, with the inspection findings and the recommendation, is

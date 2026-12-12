@@ -33,6 +33,7 @@ v1 delivers the core player and library. v2 adds the advanced audio and library-
 - **Album artist** — the artist an album is filed under: the first artist its album artist credit names (the credit falls back to the track's; "Various Artists" for compilations). The album shows under that artist's Albums and under the other credited artists' Appears on.
 - **Genre** — an alternative grouping of tracks.
 - **Brazilian Funk** (Funk Brasileiro) — the genre family for funk carioca, baile funk and related Brazilian styles.
+- **MPB, Samba & Pagode, Sertanejo, Forró & Axé** (MPB, Samba e Pagode, Sertanejo, Forró e Axé) — the other Brazilian genre families, each its own mix (#2102).
 - **Style** — a group of genre tags that sound alike, finer than a genre family (Heavy: Nu Metal, Alternative Metal, Rap Metal; Soft / acoustic: Soft Rock, Pop Rock, Acoustic), so a seed's style tells its sound apart where its family can't. Core's style table sits beside the families (`genreStyle`); a family that doesn't split keeps one style of its own. A generic tag ("Rock", "Alternative", "Pop") and a Deezer profile (always coarse) know a family only, never a style, and Wave doesn't guess a style from a family. _Avoid_: sub-genre, subgenre.
 - **Folder** — a directory on this device. The index records the folder each track is in, and scan roots and excluded folders are folders, but the Library doesn't browse by folder.
 - **Playlist** — a user-made, ordered list of tracks; with YT Music, it can also hold YT Music songs the library doesn't have yet (YT Music entries), streamed until the library has them.
@@ -1129,6 +1130,10 @@ Every translation ticket follows it, so one English term always gets the same Po
 | Album artist                                                                    | Artista do álbum                                                                |
 | Genre / Genres                                                                  | Gênero / Gêneros                                                                |
 | Brazilian Funk                                                                  | Funk Brasileiro                                                                 |
+| MPB                                                                             | MPB                                                                             |
+| Samba & Pagode                                                                  | Samba e Pagode                                                                  |
+| Sertanejo                                                                       | Sertanejo                                                                       |
+| Forró & Axé                                                                     | Forró e Axé                                                                     |
 | Style                                                                           | Estilo                                                                          |
 | Folder                                                                          | Pasta                                                                           |
 | Playlist / Playlists                                                            | Playlist / Playlists                                                            |

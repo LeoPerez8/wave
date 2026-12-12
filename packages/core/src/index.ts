@@ -2784,6 +2784,7 @@ export {
 } from "./ytChart.ts";
 export type { YtChartArtist, YtChartKept } from "./ytChart.ts";
 export {
+  GENRE_FAMILIES,
   GENRE_MIX_COUNT,
   commonStyle,
   genreFamily,
@@ -2801,6 +2802,8 @@ export type {
   GenreMixLibrary,
   GenreStyle,
 } from "./genreMixes.ts";
+export { GENRE_NAMES_WITHOUT_CLAIM, sourceGenreLabels } from "./genreSourceNames.ts";
+export type { BrazilianFunkSignals, SourceGenreLabels } from "./genreSourceNames.ts";
 export {
   DECIDED_GENRES_MAX,
   GENRE_DECISION_REASONS,

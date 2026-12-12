@@ -28,6 +28,11 @@ export const discoverEn = {
   /** A mix's caption and the name a saved copy gets. */
   mixTitle: (name: string) => `${name} mix`,
   brazilianFunk: "Brazilian Funk",
+  /** The Brazilian genre families besides Brazilian Funk, as mixes and Stats name them. */
+  mpb: "MPB",
+  sambaPagode: "Samba & Pagode",
+  sertanejo: "Sertanejo",
+  forroAxe: "Forró & Axé",
   songs: (count: number) =>
     plural("en", count, {
       one: `${formatNumber("en", count)} song`,
