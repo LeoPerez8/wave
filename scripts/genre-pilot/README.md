@@ -21,6 +21,17 @@ input copies, the distinct identified recordings, the unresolved identities and 
 recordings missing a genre. The JSON also lists each recording's copies (indexes into the
 frozen rows) and genres. The same frozen file always gives the same reports.
 
-The decisions are Core's (`packages/core/src/genrePilot.ts`): recordings by Wave's current
-identity (`currentRecordingIdentity`, the rule that keeps one entry per song in a playlist), and
-genres as the Library reads a tag. A stricter identity plugs in as another `RecordingIdentity`.
+The decisions are Core's (`packages/core/src/genrePilot.ts`), and genres are read as the
+Library reads a tag. Recordings come from the pilot's strict identity (#2085,
+`packages/core/src/strictRecordingIdentity.ts`), not the rule that keeps one entry per song in a
+playlist (`currentRecordingIdentity`). No video id, title or credit alone proves two copies are
+one recording. They are one with the same video id, a title that agrees and no credit or length
+against it. Without a shared video id they need the same title, the same first artist, both
+lengths known and within 3 seconds, and albums that mark the same versions. A title keeps its
+version notes ("(Live)", "- Acapella", "(Remix)"), so covers, remixes and live takes stay apart.
+
+Copies the rule can't settle stay unresolved and aren't counted as recordings. The Markdown
+report lists each unresolved group with its reasons and copies, which can name titles, so it
+stays in the pilot directory. Identified recordings with several genres are counted apart: that
+isn't an identity question. Rules `genre-pilot/2` read the same frozen file as `genre-pilot/1`,
+whose `frozenWith` names the rules it was frozen under.

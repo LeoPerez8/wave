@@ -6,13 +6,19 @@
 
 import { identityKey, normalizeTrack } from "./library.ts";
 import { sameEntrySong, type EntrySong } from "./oneEntryPerSong.ts";
+import {
+  UNRESOLVED_IDENTITY_REASONS,
+  strictRecordingIdentity,
+  type RecordingComparison,
+  type UnresolvedIdentityReason,
+} from "./strictRecordingIdentity.ts";
 import { recordingMatchTitle } from "./ytMusic.ts";
 
 /**
  * The version of the rules this module applies. Bump it whenever a change would give another
  * decision or total for the same frozen sample, so two reports name the rules they came from.
  */
-export const GENRE_PILOT_RULES_VERSION = "genre-pilot/1";
+export const GENRE_PILOT_RULES_VERSION = "genre-pilot/2";
 
 /** One copy of a song in the sample: only what the pilot needs, no account, path or play. */
 export interface PilotCopy {
@@ -99,13 +105,15 @@ export const frozenGenrePilotRows = (copies: readonly PilotCopy[]): FrozenPilotR
   copies.map((c) => [c.videoId, c.title, c.credit, c.album, c.durationMs, c.genre]);
 
 /**
- * How copies are told to be one recording: the seam a stricter identity plugs into (#2085).
- * Two copies of one recording share at least one of their [keys]; copies sharing none are
- * never compared. [same] is asked of each pair that shares one.
+ * How copies are told to be one recording: Wave's current rule (`currentRecordingIdentity`) or
+ * the pilot's strict one (`strictRecordingIdentity`, #2085). Two copies of one recording share
+ * at least one of their [keys]; copies sharing none are never compared. [compare] is asked of
+ * each pair that shares one: copies it calls the same or can't settle are linked, and a group of
+ * linked copies is one recording only when every pair in it is the same.
  */
 export interface RecordingIdentity {
   readonly keys: (copy: PilotCopy) => readonly string[];
-  readonly same: (a: PilotCopy, b: PilotCopy) => boolean;
+  readonly compare: (a: PilotCopy, b: PilotCopy) => RecordingComparison;
 }
 
 const entrySong = (copy: PilotCopy): EntrySong => ({
@@ -129,7 +137,8 @@ export const currentRecordingIdentity: RecordingIdentity = {
       ...(title === "" ? [] : [`title\u001f${title}`]),
     ];
   },
-  same: (a, b) => sameEntrySong(entrySong(a), entrySong(b)),
+  compare: (a, b) =>
+    sameEntrySong(entrySong(a), entrySong(b)) ? { verdict: "same" } : { verdict: "different" },
 };
 
 /**
@@ -139,7 +148,7 @@ export const currentRecordingIdentity: RecordingIdentity = {
 const copyGenres = (copy: PilotCopy): readonly string[] =>
   copy.genre === null ? [] : normalizeTrack({ path: "", genre: copy.genre }).genres;
 
-/** One recording of the sample, or copies whose identity Wave's rule can't settle. */
+/** One recording of the sample, or copies whose identity the rule can't settle. */
 export interface GenrePilotRecording {
   /**
    * identified: every copy is the same recording as every other. unresolved: the copies are
@@ -150,6 +159,8 @@ export interface GenrePilotRecording {
   readonly copies: readonly number[];
   /** Every genre its copies carry, each once (case and spacing aside), first met first. */
   readonly genres: readonly string[];
+  /** Why an unresolved group isn't one recording, each once, in report order; empty otherwise. */
+  readonly reasons: readonly UnresolvedIdentityReason[];
 }
 
 /** The baseline report: the sample's genres as Wave classifies them today. */
@@ -160,9 +171,13 @@ export interface GenrePilotBaseline {
   /** Groups of linked copies that aren't one recording, and how many copies they hold. */
   readonly unresolvedIdentities: number;
   readonly unresolvedCopies: number;
+  /** How many unresolved groups give each reason (a group may give several). */
+  readonly unresolvedReasons: Readonly<Record<UnresolvedIdentityReason, number>>;
   readonly identifiedWithGenre: number;
   /** Identified recordings none of whose copies has a genre: the pilot's gaps. */
   readonly identifiedMissingGenre: number;
+  /** Identified recordings whose copies carry more than one genre: not an identity question. */
+  readonly identifiedWithSeveralGenres: number;
   /** Every recording and unresolved group, ordered by its first copy. */
   readonly recordings: readonly GenrePilotRecording[];
 }
@@ -193,7 +208,7 @@ const groupCopies = (copies: readonly PilotCopy[], identity: RecordingIdentity):
         const j = sharing[b]!;
         const ri = root(parent, i);
         const rj = root(parent, j);
-        if (ri !== rj && identity.same(copies[i]!, copies[j]!))
+        if (ri !== rj && identity.compare(copies[i]!, copies[j]!).verdict !== "different")
           parent[Math.max(ri, rj)] = Math.min(ri, rj);
       }
   const groups = new Map<number, number[]>();
@@ -206,30 +221,43 @@ const groupCopies = (copies: readonly PilotCopy[], identity: RecordingIdentity):
   return [...groups.values()];
 };
 
-const everyPairSame = (
+/** Why [group] isn't one recording, in report order: empty when every pair is the same. */
+const groupReasons = (
   group: readonly number[],
   copies: readonly PilotCopy[],
   identity: RecordingIdentity,
-): boolean =>
-  group.every((i, a) => group.slice(a + 1).every((j) => identity.same(copies[i]!, copies[j]!)));
+): UnresolvedIdentityReason[] => {
+  const reasons = new Set<UnresolvedIdentityReason>();
+  group.forEach((i, a) => {
+    for (const j of group.slice(a + 1)) {
+      const comparison = identity.compare(copies[i]!, copies[j]!);
+      if (comparison.verdict === "unresolved") reasons.add(comparison.reason);
+      else if (comparison.verdict === "different") reasons.add("chain");
+    }
+  });
+  return UNRESOLVED_IDENTITY_REASONS.filter((reason) => reasons.has(reason));
+};
 
 /**
- * Where [copies]' genres stand today: their recordings by [identity] (Wave's own by default),
- * and which identified ones have a genre. The same copies give the same answer every time.
+ * Where [copies]' genres stand today: their recordings by [identity] (the pilot's strict one by
+ * default), and which identified ones have a genre. The same copies give the same answer every
+ * time.
  */
 export const genrePilotBaseline = (
   copies: readonly PilotCopy[],
-  identity: RecordingIdentity = currentRecordingIdentity,
+  identity: RecordingIdentity = strictRecordingIdentity,
 ): GenrePilotBaseline => {
   const recordings = groupCopies(copies, identity).map((group): GenrePilotRecording => {
     const genres = new Map<string, string>();
     for (const i of group)
       for (const genre of copyGenres(copies[i]!))
         if (!genres.has(identityKey(genre))) genres.set(identityKey(genre), genre);
+    const reasons = groupReasons(group, copies, identity);
     return {
-      status: everyPairSame(group, copies, identity) ? "identified" : "unresolved",
+      status: reasons.length === 0 ? "identified" : "unresolved",
       copies: group,
       genres: [...genres.values()],
+      reasons,
     };
   });
   const identified = recordings.filter((r) => r.status === "identified");
@@ -241,8 +269,15 @@ export const genrePilotBaseline = (
     identifiedRecordings: identified.length,
     unresolvedIdentities: unresolved.length,
     unresolvedCopies: unresolved.reduce((sum, r) => sum + r.copies.length, 0),
+    unresolvedReasons: Object.fromEntries(
+      UNRESOLVED_IDENTITY_REASONS.map((reason) => [
+        reason,
+        unresolved.filter((r) => r.reasons.includes(reason)).length,
+      ]),
+    ) as Record<UnresolvedIdentityReason, number>,
     identifiedWithGenre: withGenre,
     identifiedMissingGenre: identified.length - withGenre,
+    identifiedWithSeveralGenres: identified.filter((r) => r.genres.length > 1).length,
     recordings,
   };
 };
