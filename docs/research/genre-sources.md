@@ -147,3 +147,6 @@ evidence of a single origin. Expect zero newly confirmed genres; the spec counts
 result. The gap is a source that states a genre for an exact recording with rights that allow a
 shared catalogue, plus recording identifiers (MusicBrainz core) to match copies. Neither is in this
 sample.
+
+The run's results bore this out: 0 of 1,748 gaps confirmed. See
+[`genre-pilot-report.md`](genre-pilot-report.md).
