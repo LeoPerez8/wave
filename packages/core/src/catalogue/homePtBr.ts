@@ -44,7 +44,6 @@ export const homePtBr: typeof homeEn = {
         ? `${more} ${plural("pt-BR", more, { one: "seleção", other: "seleções" })}`
         : names.join(", ") + (more > 0 ? ` e mais ${more}` : ""),
   },
-  options: "Opções do Início",
   adjustRecommendations: "Ajustar recomendações",
   notOnHome: "Fora do Início",
   otherOrbits: {

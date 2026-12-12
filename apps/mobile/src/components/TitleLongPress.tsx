@@ -32,10 +32,18 @@ export interface TitleLongPress {
   /** False when no ⋯ joins the title line for it (Home's, which has the Settings gear, #1932). */
   readonly menuButton?: boolean | undefined;
   /**
-   * True when a plain tap opens it too, anchored like the long press (Home's, #1997). TalkBack
-   * then reads the title as a button named [label], with no long-press hint.
+   * What a plain tap opens, anchored like the long press (Home's: Adjust recommendations, while
+   * the long press opens Edit Home). TalkBack then reads the title as a button named for the tap,
+   * with the long press as its action named [label].
    */
-  readonly tap?: boolean | undefined;
+  readonly tap?: TitleTap | undefined;
+}
+
+/** What a tap on a title opens, when it opens something (Home's). */
+export interface TitleTap {
+  /** What the tap does, for screen readers, e.g. "Adjust recommendations". */
+  readonly label: string;
+  readonly open: () => void;
 }
 
 /**
@@ -52,11 +60,18 @@ export function TitlePress({
 }) {
   const { strings } = useLocalisation();
   if (titleLongPress === undefined) return children;
-  const tap = titleLongPress.tap === true;
+  const tap = titleLongPress.tap;
   return (
     <Press
-      {...(tap
-        ? { accessibilityRole: "button", accessibilityLabel: titleLongPress.label }
+      {...(tap !== undefined
+        ? {
+            accessibilityRole: "button",
+            accessibilityLabel: tap.label,
+            accessibilityActions: [{ name: "longpress", label: titleLongPress.label }],
+            onAccessibilityAction: ({ nativeEvent: { actionName } }: AccessibilityActionEvent) => {
+              if (actionName === "longpress") titleLongPress.open();
+            },
+          }
         : {
             accessibilityRole: "header",
             accessibilityHint: strings.settings.titleLongPressHint(titleLongPress.label),
@@ -71,16 +86,16 @@ export function TitlePress({
         void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
         titleLongPress.open();
       }}
-      opensMenu={tap}
+      opensMenu={tap !== undefined}
       // The tick comes with the tap itself: on press-in, a drag that scrolls or a long press
       // would tick too.
       onPress={
-        tap
-          ? () => {
+        tap === undefined
+          ? undefined
+          : () => {
               void Haptics.selectionAsync();
-              titleLongPress.open();
+              tap.open();
             }
-          : undefined
       }
       depth={0.02}
     >

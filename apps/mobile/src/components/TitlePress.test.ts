@@ -5,8 +5,8 @@ import { act, create, type ReactTestInstance, type ReactTestRenderer } from "rea
 
 import { iconStubs, loadWithStubs, nativeStubs, stubModule } from "../perf/renderHarness.ts";
 
-// A tap on Home's title opens Home's menu, as its long press does; the Library's title stays long
-// press only (#1997, spec #1996).
+// A tap on Home's title opens Adjust recommendations and its long press Edit Home; the Library's
+// title stays long press only.
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -50,11 +50,7 @@ const [
   {
     ...nativeStubs(),
     "expo-haptics": haptics,
-    ...iconStubs({
-      IconDots: "IconDots",
-      IconAdjustmentsHorizontal: "IconAdjustmentsHorizontal",
-      IconLayoutDashboard: "IconLayoutDashboard",
-    }),
+    ...iconStubs({ IconDots: "IconDots" }),
     "@/localisation/localisation": stubModule(`
         import { catalogueOf } from ${core};
         export const currentLocalisation = () => ({ language: "en", strings: catalogueOf("en") });
@@ -66,9 +62,6 @@ const [
       `),
     "./IconButton": stubModule(`export const IconButton = "iconButton";`),
     "@/motion/pressedRect": stubModule(`export const pressedRect = () => undefined;`),
-    "@/overlay/CardEntries": stubModule(`export const CardEntries = "cardEntries";`),
-    "@/overlay/flow": stubModule(`export const useOverlayFlow = () => ({});`),
-    "@/overlay/MenuRow": stubModule(`export const MenuRow = "menuRow";`),
     "@/overlay/overlay": stubModule(`
         import { opened } from ${openedSpecifier};
         export const openOverlay = ({ label }) => { opened.push(label); };
@@ -77,8 +70,10 @@ const [
         import { opened } from ${openedSpecifier};
         export const openTitleChoices = ({ label }) => { opened.push(label); };
       `),
-    "@/settings/ytMusic": stubModule(`export const ytMusicEnabled = () => false;`),
-    "./DiscoverSettings": stubModule(`export const openDiscoverSettings = () => {};`),
+    "./DiscoverSettings": stubModule(`
+        import { opened } from ${openedSpecifier};
+        export const openDiscoverSettings = () => { opened.push("discover"); };
+      `),
     "./HomeEditor": stubModule(`export const HomeEditorCard = "homeEditor";`),
     "./homeTitleHint": stubModule(`
         import { opened } from ${openedSpecifier};
@@ -119,14 +114,19 @@ const tapped = (press: ReactTestInstance): string[] => {
   return [...openedModule.opened];
 };
 
-test("a tap on Home's title opens Home's menu, anchored to the title, and ends the waves' hint", () => {
-  const press = titlePress(homeTitleLongPress(strings));
-  assert.deepEqual(tapped(press), ["hint: menu opened", strings.home.options]);
+test("a tap on Home's title opens Adjust recommendations, anchored to the title, and ends the waves' hint", () => {
+  const press = titlePress(homeTitleLongPress(strings, true));
+  assert.deepEqual(tapped(press), ["hint: menu opened", "discover"]);
   assert.equal(press.props.opensMenu, true, "the card anchors to the title and keeps it lit");
 });
 
+test("with YT Music off, a tap on Home's title opens Edit Home", () => {
+  const press = titlePress(homeTitleLongPress(strings, false));
+  assert.deepEqual(tapped(press), ["hint: menu opened", strings.home.edit]);
+});
+
 test("Home's title ticks on the tap itself, not as a finger lands, so a scroll or a long press doesn't", () => {
-  const press = titlePress(homeTitleLongPress(strings));
+  const press = titlePress(homeTitleLongPress(strings, true));
   assert.equal(press.props.haptic, undefined, "no tick on press-in");
   hapticsModule.ticks.length = 0;
   tapped(press);
@@ -136,11 +136,11 @@ test("Home's title ticks on the tap itself, not as a finger lands, so a scroll o
   assert.deepEqual(hapticsModule.ticks, ["impact"], "a long press ticks once");
 });
 
-test("a long press on Home's title still opens Home's menu", () => {
-  const press = titlePress(homeTitleLongPress(strings));
+test("a long press on Home's title opens Edit Home", () => {
+  const press = titlePress(homeTitleLongPress(strings, true));
   openedModule.opened.length = 0;
   (press.props.onLongPress as () => void)();
-  assert.deepEqual(openedModule.opened, ["hint: menu opened", strings.home.options]);
+  assert.deepEqual(openedModule.opened, ["hint: menu opened", strings.home.edit]);
 });
 
 test("a tap on the Library's title opens nothing", () => {
@@ -150,11 +150,19 @@ test("a tap on the Library's title opens nothing", () => {
   assert.deepEqual(tapped(press), []);
 });
 
-test("TalkBack reads Home's title as a button for Home's options, without the long-press hint", () => {
-  const press = titlePress(homeTitleLongPress(strings));
+test("TalkBack reads Home's title as an Adjust recommendations button, with Edit Home as its long press", () => {
+  const press = titlePress(homeTitleLongPress(strings, true));
   assert.equal(press.props.accessibilityRole, "button");
-  assert.equal(press.props.accessibilityLabel, strings.home.options);
+  assert.equal(press.props.accessibilityLabel, strings.home.adjustRecommendations);
   assert.equal(press.props.accessibilityHint, undefined);
+  assert.deepEqual(press.props.accessibilityActions, [
+    { name: "longpress", label: strings.home.edit },
+  ]);
+  openedModule.opened.length = 0;
+  (press.props.onAccessibilityAction as (event: unknown) => void)({
+    nativeEvent: { actionName: "longpress" },
+  });
+  assert.deepEqual(openedModule.opened, ["hint: menu opened", strings.home.edit]);
 });
 
 test("TalkBack reads the Library's title as a header with the long-press hint", () => {
