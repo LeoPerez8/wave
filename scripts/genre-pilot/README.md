@@ -22,13 +22,11 @@ recordings missing a genre. The JSON also lists each recording's copies (indexes
 frozen rows) and genres. The same frozen file always gives the same reports.
 
 The decisions are Core's (`packages/core/src/genrePilot.ts`), and genres are read as the
-Library reads a tag. Recordings come from the pilot's strict identity (#2085,
-`packages/core/src/strictRecordingIdentity.ts`), not the rule that keeps one entry per song in a
-playlist (`currentRecordingIdentity`). No video id, title or credit alone proves two copies are
-one recording. They are one with the same video id, a title that agrees and no credit or length
-against it. Without a shared video id they need the same title, the same first artist, both
-lengths known and within 3 seconds, and albums that mark the same versions. A title keeps its
-version notes ("(Live)", "- Acapella", "(Remix)"), so covers, remixes and live takes stay apart.
+Library reads a tag. Recordings come from the pilot's strict identity (#2085), whose rules are
+in the doc comment of `packages/core/src/strictRecordingIdentity.ts`. The reports also give the
+counts under today's identity, the rule that keeps one entry per song in a playlist
+(`currentRecordingIdentity`, `todayIdentityTotals` in the JSON), so the strict rule's effect
+shows. Only the strict identity feeds the fill step.
 
 Copies the rule can't settle stay unresolved and aren't counted as recordings. The Markdown
 report lists each unresolved group with its reasons and copies, which can name titles, so it
@@ -51,14 +49,17 @@ A recording that has a label keeps it: that is the listener's own choice. For on
 labels on other identified recordings are its evidence. A label on the same album title by the
 same first artist is an album claim, and a label by that artist on another album is an artist
 claim. Every label is traced to one origin (`deezer-album`, per the source review), and an album
-title doesn't say which edition, so the claims carry none. However many recordings repeat a
+title doesn't say which edition, so the claims carry none. Each claim carries the label's rights
+from `sources.ts`, its origin's, which is why the label serves only as the baseline and as
+provisional evidence. However many recordings repeat a
 genre, they count once and stay provisional. Only a confirmed decision would be applied.
 Unresolved copies get no decision and lend no evidence.
 
 Each run writes, in the pilot directory:
 
 - `fill-decisions.json`: one decision per identified recording with its copies, its genres
-  before and after, the outcome, the reason, the evidence used and the recordings it came from.
+  before and after, the outcome, the reason, the evidence used (source, origin, version, rights and scope) and the
+  recordings it came from.
   It names titles, so it stays on this machine.
 - `fill-report.md` and `fill-report.json`: among the identified recordings missing a genre at
   baseline, the newly confirmed, provisional only, conflicting and still unknown counts (they

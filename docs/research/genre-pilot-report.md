@@ -7,17 +7,25 @@ machine that ran it (`fill-decisions.json`, `inspection.md`).
 ## The run
 
 Rules `genre-pilot/3`, evidence rules `1`. Frozen sample SHA-256 prefix `6f81db49`, frozen from
-the Library aggregate `c15a7f7a`; both hashed the same before and after. The one cleared source
-is the Library label (`docs/research/genre-sources.md`), which nearly always traces back to one
-origin, Deezer's album genre.
+the Library aggregate `c15a7f7a`; both hashed the same before and after. The one source used is
+the Library label (`docs/research/genre-sources.md`), which nearly always traces back to one
+origin, Deezer's album genre. Its rights are that origin's, unclear for a shared catalogue, so it
+is used only as the kept baseline and as provisional evidence, and every decision records them.
 
-|                                       |         Count |
-| ------------------------------------- | ------------: |
-| Input copies                          |         7,895 |
-| Identified recordings                 |         7,484 |
-| Unresolved identities                 | 5 (10 copies) |
-| Identified recordings with a genre    |         5,736 |
-| Identified recordings missing a genre |         1,748 |
+The sample has 7,895 input copies. Today's identity is the rule Wave uses now to keep one entry
+per song; the strict identity (#2085) is the one the fill step uses.
+
+|                                       | Today's identity | Strict identity |
+| ------------------------------------- | ---------------: | --------------: |
+| Identified recordings                 |            7,489 |           7,484 |
+| Unresolved identities                 |                0 |   5 (10 copies) |
+| Identified recordings with a genre    |            5,740 |           5,736 |
+| Identified recordings missing a genre |            1,749 |           1,748 |
+
+Both rules group the copies the same way. The strict rule's only effect on this sample is to
+leave 5 of those groups unresolved instead of calling each one recording: 4 hold copies of one
+video ID whose titles disagree, and 1 has credits that don't settle the artist. One of the five has
+no genre, so the strict rule has one gap fewer.
 
 Among the 1,748 missing a genre:
 
@@ -28,15 +36,15 @@ Among the 1,748 missing a genre:
 | Conflicting      |                                                      0 |
 | Still unknown    | 1,146 (no labelled recording by the same first artist) |
 
-Newly confirmed share: 0 of 1,748. Nothing was applied, and no listener's label changed: I
-checked all 5,736 labelled recordings against their decisions myself, besides the fill step's own
-check.
+Newly confirmed share: 0 of 1,748. Nothing was applied, and no listener's label changed. Besides
+the fill step's own check, all 5,736 labelled recordings were checked against their decisions by
+hand.
 
-## What I inspected
+## What was inspected
 
-There are no confirmed gains to inspect, so I looked at what the rules would suggest and where
-they abstained. Every verdict is my judgement as a reviewer, from title, credit, album, length and
-version notes, plus what I know of well-known recordings. The run was offline: no outside source
+With no confirmed gains to inspect, the review looked at what the rules would suggest and where
+they abstained. Every verdict is the reviewer's judgement, made offline and not a source: from
+title, credit, album, length and version notes, plus knowledge of well-known recordings. The run was offline: no outside source
 was consulted, and agreement with an existing tag isn't counted as accuracy.
 
 | Sample                               | Size | Judged | Finding                                                                  |
@@ -53,7 +61,7 @@ was consulted, and agreement with an existing tag isn't counted as accuracy.
 
 - **1 wrong merge.** A featured-artist version of a song, released as its own track on the same
   album, was merged with the plain version. The rule reads a "(feat. …)" note as credit, which was
-  right in every other case I checked. Both copies had the same label, so no genre and no gap
+  right in every other case checked. Both copies had the same label, so no genre and no gap
   changed.
 - **6 recordings kept apart that are one.** The 5 unresolved groups: one copy's title adds a
   "Live" or a "From the soundtrack" note the other lacks, or a record label appears as a credited
@@ -79,17 +87,24 @@ Nothing provisional is applied, so neither reached a listener.
 
 The 1,146 unknowns have no labelled recording by the same first artist in the sample. Two thirds
 are singles (album title equal to the track title), about one in six are noise, sleep or focus
-tracks, and many are lo-fi releases by small artists. Of the 20 sampled, I knew the genre of 5;
+tracks, and many are lo-fi releases by small artists. Of the 20 sampled, the reviewer knew the genre of 5;
 for each, the sample held no labelled recording by that artist, so abstaining was right.
 
 ## What could not be checked
 
-- Any recording against an outside source: the run is offline, and the verdicts are mine.
-- 6 of 35 provisional suggestions and 9 of 20 unknowns: artists I don't know.
+- Any recording against an outside source: the run is offline, and the verdicts are the
+  reviewer's.
+- 6 of 35 provisional suggestions and 9 of 20 unknowns: artists the reviewer doesn't know.
 - Which album edition a label came from: an album title doesn't say.
 - Whether a label was typed by a listener or written by Fix Song: the rows don't record it.
 - The 292 same-id merges whose titles agree: assumed to be the same audio, not inspected one by one.
 - Whether a longer music-video upload is the album recording or another edit.
+- The rule for copies without a video ID: the frozen sample has none, so only Core's tests cover
+  it.
+- Whether a label lent as evidence from another recording is a Deezer copy or another listener's
+  hand-typed choice. Wave can't tell them apart, and the spec says a listener's own choice is
+  never proof for anyone else. It does no harm in this run, since nothing confirms, but it will
+  matter once a source that can confirm is added.
 
 ## Recommendation
 

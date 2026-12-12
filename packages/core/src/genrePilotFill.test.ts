@@ -23,6 +23,7 @@ const LABEL: GenrePilotLabelSource = {
   source: "library-label",
   origin: "deezer-album",
   version: "snapshot-1",
+  rights: "origin's terms",
 };
 
 const fill = (copies: readonly PilotCopy[]) => {
@@ -59,6 +60,7 @@ test("a gap with a label on the same album and artist is provisional and never a
       source: "library-label",
       origin: "deezer-album",
       version: "snapshot-1",
+      rights: "origin's terms",
       scope: "albumEdition",
     },
   ]);
@@ -117,6 +119,10 @@ test("a recording with a label keeps it untouched, whatever its album says", () 
   const kept = decisionOf(result, copies, "Song A");
   assert.equal(kept.preserved, true);
   assert.equal(kept.reason, "fileTag");
+  assert.deepEqual(
+    kept.evidence.map((used) => used.rights),
+    ["listener"],
+  );
   assert.deepEqual(kept.before, ["Samba/Pagode"]);
   assert.deepEqual(kept.after, ["Samba/Pagode"]);
   assert.deepEqual(kept.from, { albumEdition: [], artist: [] });

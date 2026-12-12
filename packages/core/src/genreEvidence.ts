@@ -22,6 +22,8 @@ export interface GenreClaim {
   readonly origin: string;
   /** The version of the source's data the claim was read from. */
   readonly version: string;
+  /** The terms the claim was read under, as the source review records them. */
+  readonly rights: string;
   readonly scope: GenreEvidenceScope;
   /** For an album edition claim: the exact edition, so two claims can agree on it. */
   readonly edition?: string | null | undefined;
@@ -70,12 +72,28 @@ export type GenreDecisionReason =
   /** No valid genre anywhere. */
   | "noEvidence";
 
+/** The reasons in the order a report lists them. */
+export const GENRE_DECISION_REASONS: readonly GenreDecisionReason[] = [
+  "manualPrimary",
+  "fileTag",
+  "exactRecording",
+  "agreeingEdition",
+  "conflictingSources",
+  "unconfirmedRecording",
+  "albumOnly",
+  "artistOnly",
+  "localOnly",
+  "noEvidence",
+];
+
 /** One piece of evidence a decision used. */
 export interface GenreEvidenceUsed {
   readonly source: string;
   readonly origin: string;
   /** Null for the listener's own choice. */
   readonly version: string | null;
+  /** The claim's terms; `"listener"` for the listener's own choice, which is theirs alone. */
+  readonly rights: string;
   readonly scope: GenreEvidenceScope;
 }
 
@@ -133,7 +151,9 @@ const localDecision = (
 ): GenreDecision => ({
   outcome: "confirmed",
   genres: genres.slice(0, DECIDED_GENRES_MAX),
-  evidence: [{ source: reason, origin: LISTENER, version: null, scope: "recording" }],
+  evidence: [
+    { source: reason, origin: LISTENER, version: null, rights: LISTENER, scope: "recording" },
+  ],
   reason,
   local: true,
 });
@@ -265,11 +285,11 @@ const evidenceOf = (claims: readonly GenreClaim[], units: Set<Unit>): GenreEvide
   const seen = new Set<string>();
   return claims.flatMap((claim) => {
     if (!used.has(claim)) return [];
-    const { source, origin, version, scope } = claim;
-    const id = JSON.stringify([source, origin, version, scope]);
+    const { source, origin, version, rights, scope } = claim;
+    const id = JSON.stringify([source, origin, version, rights, scope]);
     if (seen.has(id)) return [];
     seen.add(id);
-    return [{ source, origin, version, scope }];
+    return [{ source, origin, version, rights, scope }];
   });
 };
 
