@@ -30,6 +30,8 @@ export interface GenrePilotLabelSource {
   /** The origin every label is traced to; labels sharing it count once. */
   readonly origin: string;
   readonly version: string;
+  /** The terms the labels are read under: their origin's, as the source review records them. */
+  readonly rights: string;
 }
 
 /** One identified recording's decision. */
@@ -152,6 +154,7 @@ export const genrePilotFill = (
     source: label.source,
     origin: label.origin,
     version: label.version,
+    rights: label.rights,
     scope,
     edition: null,
     genres: recordings[from]!.genres,

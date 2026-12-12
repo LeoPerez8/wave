@@ -1,10 +1,11 @@
 # What each genre source proves, and whether the pilot may use it (#2083)
 
-Reviewed on 2026-12-11 for the genre evidence pilot (spec #2079). I read Wave's code and spec to
-trace where today's genre labels come from, and each service's published terms. No request was
-made to any service's data endpoints, and no importer was built.
+Reviewed on 2026-12-11 for the genre evidence pilot (spec #2079). The review traces where today's
+genre labels come from through Wave's code and spec, and reads each service's published terms. No
+request was made to any service's data endpoints, and no importer was built.
 
-The machine-readable version of the verdicts below is `scripts/genre-pilot/sources.ts`.
+The machine-readable version of the verdicts below, with each source's rights, is
+`scripts/genre-pilot/sources.ts`.
 
 ## The short answer
 
@@ -63,15 +64,17 @@ the phone.
   path, so many copies agreeing is one Deezer claim repeated, not several sources.
 - **Version.** The sync database as read on 2026-12-11 by the aggregate export. The rows carry no
   timestamp for when the genre was written.
-- **Rights.** The listeners' own synced data, read locally under the sample's authorization. Labels
-  that came from Deezer fall under Deezer's terms (below), so this run doesn't clear them for any
-  shared catalogue.
+- **Rights.** Those of its origin: Deezer's terms (below), which leave a shared catalogue
+  unclear. The pilot reads the labels locally, under the sample's authorization, and records these
+  rights on every piece of evidence a label gives.
 - **Proves.** What the listener's copy says today. Preserved as the baseline choice.
 - **Cannot prove.** Anything for other listeners or other copies. It isn't independent of Deezer.
   Its exact recording and edition are unknown.
-- **Pilot.** Used, local only. It is the baseline and is never overwritten. As evidence for another
-  recording it counts at most as one album-level claim of origin "Deezer, probably", so it stays
-  provisional.
+- **Pilot.** Used, as the one exception to the rule that a source with unclear rights isn't used.
+  The exception is narrow. The label is the local baseline, kept and never published or
+  overwritten. Inside this private run it is also evidence for another recording, at most one
+  album-level claim of origin "Deezer, probably", so it stays provisional. It never confirms a
+  genre and never feeds a shared catalogue.
 
 ### File tags read from the listener's files
 
@@ -84,8 +87,8 @@ the phone.
 
 - **Scope.** Album. Wave takes `genres.data[0]` of the matched album (`deezerAlbum` in
   `lyricsAndGenre.ts`); Wave reads no genre from a Deezer track. Artist profiles are artist-level.
-- **Origin.** Deezer's catalogue. Its terms don't say who assigns album genres; I couldn't confirm
-  whether labels, distributors or Deezer's editors do.
+- **Origin.** Deezer's catalogue. Its terms don't say who assigns album genres, and the review couldn't
+  confirm whether labels, distributors or Deezer's editors do.
 - **Version.** Live API, no versioned snapshot. Answers change over time without notice.
 - **Rights.** [Deezer API Terms of Use](https://developers.deezer.com/termsofuse), last updated
   27 October 2026. "Content" includes metadata. Section III(4): "The Developer is not authorised to
@@ -142,8 +145,8 @@ Discogs, Wikidata, Last.fm, Spotify and store feeds. None is in the sample, so n
 
 ## What this means for the run
 
-The pilot uses one source, the Library label, as the baseline and as provisional album-level
-evidence of a single origin. Expect zero newly confirmed genres; the spec counts that as a valid
+The pilot uses one source, the Library label, under the exception above: as the baseline and as
+provisional album-level evidence of a single origin. Expect zero newly confirmed genres; the spec counts that as a valid
 result. The gap is a source that states a genre for an exact recording with rights that allow a
 shared catalogue, plus recording identifiers (MusicBrainz core) to match copies. Neither is in this
 sample.

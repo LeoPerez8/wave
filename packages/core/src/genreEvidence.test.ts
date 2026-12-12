@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { decideGenre } from "./index.ts";
+import { GENRE_DECISION_REASONS, decideGenre } from "./index.ts";
 import type { GenreClaim } from "./index.ts";
 
 /** A synthetic catalog claim: one origin, seen through one source. */
@@ -10,7 +10,15 @@ const claim = (
   scope: GenreClaim["scope"],
   genres: readonly string[],
   extra: Partial<GenreClaim> = {},
-): GenreClaim => ({ source: origin, origin, version: "v1", scope, genres, ...extra });
+): GenreClaim => ({
+  source: origin,
+  origin,
+  version: "v1",
+  rights: "CC0",
+  scope,
+  genres,
+  ...extra,
+});
 
 describe("Genre evidence: local choices", () => {
   test("a manual primary wins over a file tag and every catalog claim", () => {
@@ -24,7 +32,13 @@ describe("Genre evidence: local choices", () => {
     assert.equal(decision.local, true);
     assert.deepEqual(decision.genres, ["Shoegaze"]);
     assert.deepEqual(decision.evidence, [
-      { source: "manualPrimary", origin: "listener", version: null, scope: "recording" },
+      {
+        source: "manualPrimary",
+        origin: "listener",
+        version: null,
+        rights: "listener",
+        scope: "recording",
+      },
     ]);
   });
 
@@ -75,8 +89,31 @@ describe("Genre evidence: catalog claims", () => {
     assert.equal(decision.reason, "exactRecording");
     assert.deepEqual(decision.genres, ["Bossa Nova"]);
     assert.deepEqual(decision.evidence, [
-      { source: "musicbrainz", origin: "musicbrainz", version: "2026-11", scope: "recording" },
+      {
+        source: "musicbrainz",
+        origin: "musicbrainz",
+        version: "2026-11",
+        rights: "CC0",
+        scope: "recording",
+      },
     ]);
+  });
+
+  test("each piece of evidence names the rights its claim was read under", () => {
+    const decision = decideGenre({
+      claims: [
+        claim("catalog-a", "albumEdition", ["Pop"], { rights: "terms A" }),
+        claim("catalog-a", "albumEdition", ["Pop"], { source: "mirror", rights: "terms B" }),
+      ],
+    });
+    assert.equal(decision.outcome, "provisional");
+    assert.deepEqual(
+      decision.evidence.map((used) => [used.source, used.rights]),
+      [
+        ["catalog-a", "terms A"],
+        ["mirror", "terms B"],
+      ],
+    );
   });
 
   test("a recording claim from an unreliable source stays provisional", () => {
@@ -267,4 +304,15 @@ describe("Genre evidence: families and styles", () => {
     assert.equal(decision.outcome, "confirmed");
     assert.deepEqual(decision.genres, ["Grunge"]);
   });
+});
+
+test("the report order names each decision reason once", () => {
+  assert.equal(new Set(GENRE_DECISION_REASONS).size, GENRE_DECISION_REASONS.length);
+  for (const evidence of [
+    { manualPrimary: "Jazz", claims: [] },
+    { fileTag: ["Jazz"], claims: [] },
+    { claims: [claim("catalog-a", "artist", ["Jazz"])] },
+    { claims: [] },
+  ])
+    assert.ok(GENRE_DECISION_REASONS.includes(decideGenre(evidence).reason));
 });

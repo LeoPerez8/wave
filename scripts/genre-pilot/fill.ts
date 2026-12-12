@@ -2,47 +2,30 @@
 //   node scripts/genre-pilot/fill.ts
 // Reads WAVE_GENRE_PILOT_DIR (default ~/.wave/genre-pilot) and writes only there. Run
 // baseline.ts first: this step never freezes. Core decides; this file reads and writes.
-import { createHash } from "node:crypto";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
+  GENRE_DECISION_REASONS,
   GENRE_EVIDENCE_RULES,
   GENRE_PILOT_RULES_VERSION,
   genrePilotBaseline,
-  genrePilotCopies,
   genrePilotFill,
   strictRecordingIdentity,
+  type GenreDecisionReason,
   type GenrePilotFill,
-  type PilotCopy,
 } from "../../packages/core/src/index.ts";
-import { GENRE_SOURCES, PILOT_SOURCES } from "./sources.ts";
+import { FROZEN, LIBRARY, fail, fileSha256, percent, pilotDir, readFrozenSample } from "./io.ts";
+import { GENRE_SOURCES, LABEL_SOURCE, PILOT_SOURCES } from "./sources.ts";
 
-const FROZEN = "frozen-sample.json";
-const LIBRARY = "library.json";
 const DECISIONS = "fill-decisions.json";
 const REPORT_JSON = "fill-report.json";
 const REPORT_MD = "fill-report.md";
-const LABEL_SOURCE = "library-label";
 
-const fail = (message: string): never => {
-  process.stderr.write(`${message}\n`);
-  process.exit(1);
-};
-
-const sha256 = (path: string): string | null =>
-  existsSync(path) ? createHash("sha256").update(readFileSync(path)).digest("hex") : null;
-
-const dir = process.env.WAVE_GENRE_PILOT_DIR ?? join(homedir(), ".wave", "genre-pilot");
+const dir = pilotDir();
 const frozenPath = join(dir, FROZEN);
 const libraryPath = join(dir, LIBRARY);
-if (!existsSync(frozenPath)) fail(`No ${FROZEN} in ${dir}: run baseline.ts first.`);
-
-const inputBefore = { frozen: sha256(frozenPath), library: sha256(libraryPath) };
-const frozen = JSON.parse(readFileSync(frozenPath, "utf8")) as { rows?: unknown };
-const read = genrePilotCopies(frozen.rows);
-if (read === null || read.skipped > 0) fail(`${FROZEN} is damaged: freeze it again.`);
-const copies: PilotCopy[] = read!.copies;
+const inputBefore = { frozen: fileSha256(frozenPath), library: fileSha256(libraryPath) };
+const { copies } = readFrozenSample(dir);
 
 // Only cleared sources feed decisions; the Library label is the one this run has.
 const label = GENRE_SOURCES.find((s) => s.id === LABEL_SOURCE);
@@ -53,13 +36,11 @@ const fill: GenrePilotFill = genrePilotFill(copies, baseline, {
   source: label!.id,
   origin: label!.origin,
   version: label!.version,
+  rights: label!.rights,
 });
-const inputAfter = { frozen: sha256(frozenPath), library: sha256(libraryPath) };
+const inputAfter = { frozen: fileSha256(frozenPath), library: fileSha256(libraryPath) };
 const inputUnchanged =
   inputAfter.frozen === inputBefore.frozen && inputAfter.library === inputBefore.library;
-
-const percent = (part: number, whole: number): string =>
-  whole === 0 ? "n/a" : `${((part / whole) * 100).toFixed(1)}%`;
 
 /** A recording as the private decisions list names it: its first copy's title and credit. */
 const named = (copyIndexes: readonly number[]): string => {
@@ -68,7 +49,12 @@ const named = (copyIndexes: readonly number[]): string => {
 };
 
 const rules = { pilot: GENRE_PILOT_RULES_VERSION, evidence: GENRE_EVIDENCE_RULES };
-const sources = GENRE_SOURCES.map(({ id, pilot, reason }) => ({ id, pilot, reason }));
+const sources = GENRE_SOURCES.map(({ id, pilot, rights, reason }) => ({
+  id,
+  pilot,
+  rights,
+  reason,
+}));
 const { coverage, checks } = fill;
 const report = {
   rules,
@@ -94,7 +80,9 @@ writeFileSync(
 );
 writeFileSync(join(dir, REPORT_JSON), `${JSON.stringify(report, null, 1)}\n`);
 
-const REASON_TEXT: Record<string, string> = {
+const REASON_TEXT: Record<GenreDecisionReason, string> = {
+  manualPrimary: "The listener's manual primary",
+  fileTag: "The listener's own label",
   exactRecording: "A reliable source for the exact recording",
   agreeingEdition: "Two independent sources agree on the genre and the exact album edition",
   conflictingSources: "Confirming-strength sources disagree",
@@ -119,6 +107,8 @@ writeFileSync(
       .map((s) => s.id)
       .join(", ")} (see \`docs/research/genre-sources.md\`).`,
     "",
+    `Rights of ${LABEL_SOURCE}: ${label!.rights} It serves only as the kept baseline and as provisional evidence here.`,
+    "",
     "Among the identified recordings missing a genre at baseline:",
     "",
     "| Outcome | Recordings |",
@@ -136,9 +126,9 @@ writeFileSync(
     "",
     "| Reason | Gaps |",
     "| --- | ---: |",
-    ...Object.entries(REASON_TEXT).flatMap(([reason, text]) => {
-      const n = coverage.reasons[reason as keyof typeof coverage.reasons];
-      return n === undefined ? [] : [`| ${text} (\`${reason}\`) | ${n} |`];
+    ...GENRE_DECISION_REASONS.flatMap((reason) => {
+      const n = coverage.reasons[reason];
+      return n === undefined ? [] : [`| ${REASON_TEXT[reason]} (\`${reason}\`) | ${n} |`];
     }),
     "",
     "## Checks",

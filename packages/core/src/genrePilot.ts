@@ -1,6 +1,7 @@
 /**
  * The genre evidence pilot's baseline (#2079, #2082): the frozen sample's copies, grouped into
- * recordings by Wave's current recording identity, and where their genres stand today.
+ * recordings by a recording identity (the pilot's strict one, or Wave's current one to compare),
+ * and where their genres stand today.
  * Offline and read-only: the pilot's command reads and writes the files, Core decides.
  */
 
