@@ -3081,7 +3081,6 @@ export {
   magicSessionMoods,
   readMagicQueueMoods,
   storedMagicQueueMoods,
-  toggleMagicQueueMood,
 } from "./magicQueueMood.ts";
 export type {
   MagicQueuePagesDraw,
@@ -3967,6 +3966,7 @@ export {
   djSettingsChanged,
   djSettingsSummary,
   djToggleMood,
+  toggledMood,
 } from "./djSettings.ts";
 export type { DjMood } from "./djSettings.ts";
 export {

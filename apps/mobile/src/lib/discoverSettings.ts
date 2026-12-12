@@ -10,6 +10,7 @@ import {
   DISCOVER_LEVEL_SETTING,
   DISCOVER_SLIDERS_SETTING,
   MAGIC_QUEUE_MOODS_SETTING,
+  magicSessionMoods,
   readDiscoverMixLevel,
   readMagicQueueMoods,
   storedMagicQueueMoods,
@@ -17,6 +18,7 @@ import {
   storedMixSliders,
   type DiscoverMixLevel,
   type DjMood,
+  type MagicSession,
   type MixSliders,
 } from "@wave/core";
 
@@ -61,3 +63,7 @@ export const magicQueueMoods = persistedSetting<readonly DjMood[]>({
   write: storedMagicQueueMoods,
   equals: (a, b) => a.length === b.length && a.every((mood, at) => mood === b[at]),
 });
+
+/** The moods [session] goes by now (Core's `magicSessionMoods`): a DJ session's own, else Magic Queue's. */
+export const magicSessionMoodsNow = (session: MagicSession) =>
+  magicSessionMoods(session, magicQueueMoods.get());

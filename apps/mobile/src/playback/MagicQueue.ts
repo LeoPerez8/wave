@@ -13,7 +13,6 @@ import {
   magicStandInDue,
   magicStandInHeld,
   magicStandInSteps,
-  magicSessionMoods,
   mapSteps,
   magicQueueDislikedEntries,
   magicBatchRadios,
@@ -68,7 +67,12 @@ import { useSyncExternalStore } from "react";
 
 import { magicProfileOf, magicProfileOfSteps } from "@/home/artistGenres";
 import { recommendationSnapshot } from "@/home/recommendationSnapshot";
-import { discoverLevel, discoverSliders, magicQueueMoods } from "@/lib/discoverSettings";
+import {
+  discoverLevel,
+  discoverSliders,
+  magicQueueMoods,
+  magicSessionMoodsNow,
+} from "@/lib/discoverSettings";
 import { makeExternalStore, subscribeAll } from "@wave/client/externalStore";
 import { MAGIC_SESSION_KEY, magicSession } from "./magicSessionStore";
 import { oneAtATime } from "@/lib/oneAtATime";
@@ -1125,7 +1129,7 @@ export const layer = Layer.effectDiscard(
           yield* freeTurnEffect;
           const latest = recommendationSnapshot.peek();
           const library = latest.library ?? startingLibrary;
-          const moods = magicSessionMoods(session, magicQueueMoods.get());
+          const moods = magicSessionMoodsNow(session);
           const moodFeatures =
             moods.length === 0
               ? new Map()

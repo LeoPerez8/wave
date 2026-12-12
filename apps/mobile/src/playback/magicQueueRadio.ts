@@ -14,7 +14,6 @@ import {
   type MixKnownSongs,
   magicLibraryMapperSteps,
   magicVarietySession,
-  magicSessionMoods,
   magicLibrarySongs,
   magicRadioExclusionsSteps,
   magicRadioReadPlan,
@@ -48,7 +47,7 @@ import * as Fiber from "effect/Fiber";
 
 import { lookedUpProfileOf } from "@/home/artistGenres";
 import { freeTurnEffect } from "@/lib/backgroundWork";
-import { magicQueueMoods } from "@/lib/discoverSettings";
+import { magicSessionMoodsNow } from "@/lib/discoverSettings";
 import { runSteps } from "@/lib/stepped";
 import { dislikedSongsNow, loadDislikes } from "@/library/dislikes";
 import { rankingPopularity } from "@/library/radioPopularity";
@@ -312,7 +311,7 @@ const rankMagicRadios = (
     const context = yield* Effect.context<LibraryStore>();
     const store = yield* LibraryStore;
     // A DJ session's own moods, else Magic Queue's, read once for the batch (#2088).
-    const mood = magicSessionMoods(sessionNow?.() ?? session, magicQueueMoods.get());
+    const mood = magicSessionMoodsNow(sessionNow?.() ?? session);
     const { moodFeatures, libraryMoodFeatures, moodGenres } = yield* readMoodFeatures(
       store,
       mood,

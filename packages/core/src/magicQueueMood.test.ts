@@ -24,7 +24,7 @@ import {
   readMagicQueueMoods,
   storedDjSettings,
   storedMagicQueueMoods,
-  toggleMagicQueueMood,
+  toggledMood,
   DEFAULT_DJ_SETTINGS,
 } from "./index.ts";
 
@@ -32,11 +32,11 @@ describe("Magic Queue's Mood setting (#2088)", () => {
   test("starts with no mood, and each mood toggles on its own, in the order picked", () => {
     const none = readMagicQueueMoods(null);
     assert.deepEqual(none, []);
-    const relaxing = toggleMagicQueueMood(none, "relaxing");
-    const both = toggleMagicQueueMood(relaxing, "energetic");
+    const relaxing = toggledMood(none, "relaxing");
+    const both = toggledMood(relaxing, "energetic");
     assert.deepEqual(both, ["relaxing", "energetic"]);
-    assert.deepEqual(toggleMagicQueueMood(both, "relaxing"), ["energetic"]);
-    assert.deepEqual(toggleMagicQueueMood(toggleMagicQueueMood(both, "relaxing"), "energetic"), []);
+    assert.deepEqual(toggledMood(both, "relaxing"), ["energetic"]);
+    assert.deepEqual(toggledMood(toggledMood(both, "relaxing"), "energetic"), []);
   });
 
   test("keeps the moods picked, and nothing once all are cleared", () => {

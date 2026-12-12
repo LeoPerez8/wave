@@ -1,5 +1,5 @@
 import {
-  toggleMagicQueueMood,
+  toggledMood,
   type DiscoverMixLevel,
   type DjMood,
   type MixRowId,
@@ -67,4 +67,4 @@ export const useMagicQueueMoods = (): readonly DjMood[] => magicQueueMoods.useVa
  * and DJ's own moods stay as they are.
  */
 export const toggleMagicQueueMoodSetting = (mood: DjMood): void =>
-  magicQueueMoods.set(toggleMagicQueueMood(magicQueueMoods.get(), mood));
+  magicQueueMoods.set(toggledMood(magicQueueMoods.get(), mood));

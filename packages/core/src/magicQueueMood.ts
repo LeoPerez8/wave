@@ -6,7 +6,7 @@
  * with, and changing either leaves the other as it is. Kept on this phone
  * (not synced), like Discover's sliders.
  */
-import { savedMoodList, toggledMood, type DjMood } from "./djSettings.ts";
+import { savedMoodList, type DjMood } from "./djSettings.ts";
 import type { MagicSession } from "./magicQueue.ts";
 import { readStoredRecord } from "./storedJson.ts";
 
@@ -23,15 +23,13 @@ export const readMagicQueueMoods = (stored: string | null): readonly DjMood[] =>
 export const storedMagicQueueMoods = (moods: readonly DjMood[]): string | null =>
   moods.length === 0 ? null : JSON.stringify({ moods });
 
-/** A tap on [mood]'s pill: on after the moods already on, or off, the others left as they are. */
-export const toggleMagicQueueMood = (moods: readonly DjMood[], mood: DjMood): readonly DjMood[] =>
-  toggledMood(moods, mood);
-
 /**
  * The moods [session]'s batches and stand-ins go by: a DJ session's own,
- * whatever Magic Queue's [moods] say; none for a Related session (a tap on
- * a song in Search or a link), which keeps to its seed as it does to Discover's
- * sliders; any other Magic Queue goes by Magic Queue's [moods].
+ * whatever Magic Queue's [moods] say; none for a faithful session (Related,
+ * from a tap on a song in Search or a link, and a continued queue), which
+ * keeps to its seed whatever Discover's card says, its sliders included: its
+ * short-batch fill takes only songs it knows fit, so a mood there would leave
+ * out songs of unknown mood. Any other Magic Queue goes by [moods].
  */
 export const magicSessionMoods = (
   session: MagicSession,

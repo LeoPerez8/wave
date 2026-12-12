@@ -20,14 +20,13 @@ import {
   type MagicSong,
   type NetworkSignal,
   type QueueState,
-  magicSessionMoods,
 } from "@wave/core";
 import { songHasFile, type SongRow } from "@wave/client";
 import * as Effect from "effect/Effect";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 
 import { recommendationSnapshot } from "@/home/recommendationSnapshot";
-import { magicQueueMoods } from "@/lib/discoverSettings";
+import { magicSessionMoodsNow } from "@/lib/discoverSettings";
 import { namedWork } from "@/lib/stepped";
 import { dislikedSongsNow, onDislikesChanged } from "@/library/dislikes";
 import { libraryVersion } from "@/library/LibraryScan";
@@ -152,7 +151,7 @@ const play = Effect.gen(function* () {
       : yield* store.songsWithVideos(videoIds).pipe(Effect.orElseSucceed(() => new Map()));
   const active = magicSession.get();
   const session = active !== null && isMagicQueue(active, state) ? active : null;
-  const moods = session === null ? [] : magicSessionMoods(session, magicQueueMoods.get());
+  const moods = session === null ? [] : magicSessionMoodsNow(session);
   const moodFeatures =
     moods.length === 0
       ? new Map()
