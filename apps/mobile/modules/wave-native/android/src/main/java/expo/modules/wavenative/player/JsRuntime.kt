@@ -6,6 +6,7 @@ import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
 import com.facebook.react.ReactApplication
+import com.facebook.react.ReactHost
 import com.facebook.react.ReactInstanceEventListener
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.ReactContext
@@ -24,8 +25,10 @@ import expo.modules.wavenative.log.WaveLog
  * set of app services. It then holds the `WaveService` headless task, whose JS
  * side starts the app services (`apps/mobile/index.ts`). While a headless task
  * runs, React Native keeps JS timers going without a resumed Activity; Wave's
- * queue and play history rely on them. [release] ends the task; the runtime
- * itself is never torn down here.
+ * queue and play history rely on them. A reload (an OTA update applied) brings a
+ * new `ReactContext`, and the task starts again there while an owner wants it
+ * ([HeadlessTaskPlacement], #2080). [release] ends the task; the runtime itself is
+ * never torn down here.
  *
  * Main thread only.
  */
@@ -34,15 +37,31 @@ object JsRuntime {
   const val LOG_TAG = "WaveAuto"
 
   private val main = Handler(Looper.getMainLooper())
-  private var taskId: Int? = null
-  private var taskContext: ReactContext? = null
   private val owners = RuntimeOwners()
-  private var listening = false
+  private var host: ReactHost? = null
 
+  private val task = HeadlessTaskPlacement<ReactContext>(
+    owners,
+    start = { context ->
+      Log.i(LOG_TAG, "Starting the $TASK_KEY headless task")
+      HeadlessJsTaskContext.getInstance(context).startTask(
+        HeadlessJsTaskConfig(
+          TASK_KEY,
+          Arguments.createMap(),
+          /* timeout = */ 0,
+          /* isAllowedInForeground = */ true,
+        ),
+      )
+    },
+    isRunning = { context, id -> HeadlessJsTaskContext.getInstance(context).isTaskRunning(id) },
+    finish = { context, id -> HeadlessJsTaskContext.getInstance(context).finishTask(id) },
+  )
+
+  /** Every context the host brings, the first and each reload's, gets the task while wanted. */
   private val listener = object : ReactInstanceEventListener {
     override fun onReactContextInitialized(context: ReactContext) {
       Log.i(LOG_TAG, "JS runtime ready at ${SystemClock.elapsedRealtime()} ms")
-      if (owners.isWanted()) startTask(context)
+      startTask(context)
     }
   }
 
@@ -54,14 +73,16 @@ object JsRuntime {
       WaveLog.w(LOG_TAG, "No ReactHost: can't start JS for Auto")
       return
     }
+    if (this.host !== host) {
+      this.host = host
+      // Listened for whoever started the host (usually the Activity), so a reload's context
+      // gets the task too.
+      host.addReactInstanceEventListener(listener)
+    }
     val current = host.currentReactContext
     if (current != null && current.hasActiveReactInstance()) {
       startTask(current)
       return
-    }
-    if (!listening) {
-      listening = true
-      host.addReactInstanceEventListener(listener)
     }
     Log.i(LOG_TAG, "Starting JS runtime headless at ${SystemClock.elapsedRealtime()} ms")
     // Idempotent: a host that is already starting returns the same task.
@@ -72,15 +93,7 @@ object JsRuntime {
   fun release(owner: String = "auto") {
     check(Looper.myLooper() == Looper.getMainLooper()) { "JsRuntime is main-thread only" }
     owners.release(owner)
-    if (owners.isWanted()) return
-    val id = taskId ?: return
-    val context = taskContext
-    taskId = null
-    taskContext = null
-    if (context != null) {
-      val tasks = HeadlessJsTaskContext.getInstance(context)
-      if (tasks.isTaskRunning(id)) tasks.finishTask(id)
-    }
+    task.end()
   }
 
   /**
@@ -89,32 +102,17 @@ object JsRuntime {
    */
   fun debugState(): String {
     val owned = "runtime owners: ${owners.names().ifEmpty { listOf("none") }.joinToString("+")}"
-    val id = taskId ?: return "no headless task, $owned"
-    val context = taskContext ?: return "headless task $id without a context, $owned"
-    val tasks = HeadlessJsTaskContext.getInstance(context)
-    val running = if (tasks.isTaskRunning(id)) "running" else "not running"
-    return "headless task $running (any active: ${tasks.hasActiveTasks()}), $owned"
+    val state = task.describe(host?.currentReactContext) { context, id ->
+      val tasks = HeadlessJsTaskContext.getInstance(context)
+      val running = if (tasks.isTaskRunning(id)) "running" else "not running"
+      "$running (any active: ${tasks.hasActiveTasks()})"
+    }
+    return "$state, $owned"
   }
 
-  /** Starts the task unless it already runs in [context]. */
+  /** Starts the task in [context] unless it already runs there. */
   private fun startTask(context: ReactContext) {
     // Posted so a start from React Native's own callback doesn't re-enter it.
-    main.post {
-      val tasks = HeadlessJsTaskContext.getInstance(context)
-      val running = taskId
-      if (!owners.isWanted() || (running != null && taskContext === context && tasks.isTaskRunning(running))) {
-        return@post
-      }
-      Log.i(LOG_TAG, "Starting the $TASK_KEY headless task")
-      taskId = tasks.startTask(
-        HeadlessJsTaskConfig(
-          TASK_KEY,
-          Arguments.createMap(),
-          /* timeout = */ 0,
-          /* isAllowedInForeground = */ true,
-        ),
-      )
-      taskContext = context
-    }
+    main.post { task.place(context) }
   }
 }
