@@ -20,6 +20,10 @@ export const discoverPtBr: typeof discoverEn = {
   findingSongs: "Procurando músicas",
   mixTitle: (name: string) => `Mix de ${name}`,
   brazilianFunk: "Funk Brasileiro",
+  mpb: "MPB",
+  sambaPagode: "Samba e Pagode",
+  sertanejo: "Sertanejo",
+  forroAxe: "Forró e Axé",
   songs: (count: number) =>
     plural("pt-BR", count, {
       zero: "Nenhuma música",

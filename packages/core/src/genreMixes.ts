@@ -76,6 +76,8 @@ const FAMILIES: readonly (readonly [name: string, tags: readonly string[]])[] = 
     "Rock",
     [
       "Alternative",
+      "Alternativo",
+      "New Wave",
       "Alternative Rock",
       "Indie",
       "Indie Rock",
@@ -129,12 +131,14 @@ const FAMILIES: readonly (readonly [name: string, tags: readonly string[]])[] = 
       "Power Pop",
       "K-Pop",
       "J-Pop",
+      "Pop Internacional",
     ],
   ],
   [
     "Electronic",
     [
       "Electronica",
+      "Eletrônica",
       "EDM",
       "Dance",
       "House",
@@ -146,6 +150,7 @@ const FAMILIES: readonly (readonly [name: string, tags: readonly string[]])[] = 
       "Drum & Bass",
       "DnB",
       "Ambient",
+      "Ambiente",
       "IDM",
       "Electro",
       "Future Bass",
@@ -153,6 +158,7 @@ const FAMILIES: readonly (readonly [name: string, tags: readonly string[]])[] = 
       "Trip Hop",
       "Downtempo",
       "Breakbeat",
+      "Break",
       "Hardstyle",
     ],
   ],
@@ -162,6 +168,7 @@ const FAMILIES: readonly (readonly [name: string, tags: readonly string[]])[] = 
       "RnB",
       "Rhythm and Blues",
       "Contemporary R&B",
+      "R&B Contemporâneo",
       "Soul",
       "Neo Soul",
       "Funk",
@@ -189,19 +196,90 @@ const FAMILIES: readonly (readonly [name: string, tags: readonly string[]])[] = 
       "Trapfunk",
     ],
   ],
+  [discoverEn.mpb, ["Música Popular Brasileira", "Nova MPB", "Tropicália"]],
+  [
+    discoverEn.sambaPagode,
+    [
+      "Samba",
+      "Pagode",
+      "Samba/Pagode",
+      "Samba-Enredo",
+      "Samba de Raiz",
+      "Partido Alto",
+      "Pagode Romântico",
+      "Pagodão",
+    ],
+  ],
+  [
+    discoverEn.sertanejo,
+    ["Sertanejo Universitário", "Sertanejo Raiz", "Música Sertaneja", "Modão", "Feminejo"],
+  ],
+  [
+    discoverEn.forroAxe,
+    [
+      "Forró",
+      "Axé",
+      "Axé/Forró",
+      "Axé Music",
+      "Piseiro",
+      "Pisadinha",
+      "Xote",
+      "Baião",
+      "Forró Universitário",
+    ],
+  ],
   ["Jazz", ["Smooth Jazz", "Bebop", "Swing", "Jazz Fusion", "Acid Jazz", "Big Band", "Bossa Nova"]],
   [
     "Classical",
     ["Baroque", "Opera", "Orchestral", "Chamber Music", "Contemporary Classical", "Neoclassical"],
   ],
-  ["Country", ["Alt-Country", "Americana", "Bluegrass", "Country Pop"]],
-  ["Folk", ["Indie Folk", "Folk Rock", "Singer-Songwriter", "Acoustic"]],
+  ["Country", ["Alt-Country", "Americana", "Bluegrass", "Country Pop", "Country Tradicional"]],
+  [
+    "Folk",
+    [
+      "Indie Folk",
+      "Folk Rock",
+      "Singer-Songwriter",
+      "Singer/Songwriter",
+      "Singer & Songwriter",
+      "Cantores/Compositores",
+      "Acoustic",
+    ],
+  ],
   ["Reggae", ["Dancehall", "Dub", "Ska", "Roots Reggae"]],
-  ["Latin", ["Reggaeton", "Latin Pop", "Salsa", "Bachata", "Cumbia", "Latin Music"]],
+  [
+    "Latin",
+    [
+      "Reggaeton",
+      "Latin Pop",
+      "Pop Latino",
+      "Pop em Espanhol",
+      "Salsa",
+      "Bachata",
+      "Cumbia",
+      "Latin Music",
+      "Música Latina",
+      "Música Latina Urbana",
+      "Rap Latino",
+    ],
+  ],
   ["Blues", ["Blues Rock", "Delta Blues", "Electric Blues"]],
   [
     "Soundtrack",
-    ["Score", "Film Score", "Original Soundtrack", "OST", "Video Game Music", "Films/Games"],
+    [
+      "Score",
+      "Film Score",
+      "Original Soundtrack",
+      "OST",
+      "Video Game Music",
+      "Films/Games",
+      "Filmes/Games",
+      "Filmes",
+      "Games",
+      "Trilha Sonora",
+      "Trilha Sonora de TV",
+      "Trilhas de Filmes",
+    ],
   ],
 ];
 
@@ -228,6 +306,11 @@ const BY_TAG: ReadonlyMap<string, GenreFamily> = new Map(
   }),
 );
 
+/** Core's curated families, in the table's order: a tag outside them is a family of its own. */
+export const GENRE_FAMILIES: readonly GenreFamily[] = [
+  ...new Map([...BY_TAG.values()].map((family) => [family.key, family] as const)).values(),
+];
+
 export function genreTagParts(tag: string): string[] {
   if (!/[;/]/.test(tag) || BY_TAG.has(compact(tag))) return [tag];
   return tag.split(";").flatMap((value) => {
@@ -253,9 +336,21 @@ export const rapFunkLean = (profile: GenreProfile | null | undefined): GenreFami
   return funk > rap ? BRAZILIAN_FUNK : rap > funk ? HIP_HOP : null;
 };
 
+/** The families whose names come from the catalogue, by their canonical (English) name. */
+const CATALOGUE_FAMILIES: ReadonlyMap<
+  string,
+  "brazilianFunk" | "mpb" | "sambaPagode" | "sertanejo" | "forroAxe"
+> = new Map(
+  (["brazilianFunk", "mpb", "sambaPagode", "sertanejo", "forroAxe"] as const).map(
+    (key) => [discoverEn[key], key] as const,
+  ),
+);
+
 /** A canonical family name as the listener sees it. */
-export const genreFamilyName = (name: string, strings: Catalogue): string =>
-  name === BRAZILIAN_FUNK.name ? strings.discover.brazilianFunk : name;
+export const genreFamilyName = (name: string, strings: Catalogue): string => {
+  const key = CATALOGUE_FAMILIES.get(name);
+  return key === undefined ? name : strings.discover[key];
+};
 
 export interface GenreFamilyContext {
   /** The artists credited on the song. */
@@ -373,7 +468,17 @@ const STYLES: readonly (readonly [name: string, tags: readonly string[]])[] = [
   ["Alternative / indie", ["Alternative Rock", "Indie Rock", "Britpop", "Post-Rock"]],
   [
     "Soft / acoustic",
-    ["Soft Rock", "Pop Rock", "Acoustic", "Folk Rock", "Singer-Songwriter", "Indie Folk"],
+    [
+      "Soft Rock",
+      "Pop Rock",
+      "Acoustic",
+      "Folk Rock",
+      "Singer-Songwriter",
+      "Singer/Songwriter",
+      "Singer & Songwriter",
+      "Cantores/Compositores",
+      "Indie Folk",
+    ],
   ],
   [
     "Classic / prog / psych",

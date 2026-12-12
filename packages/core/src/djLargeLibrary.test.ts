@@ -129,7 +129,7 @@ const sources = {
 };
 
 test("a large Library's genre families, grid and candidates are the ones they were before (#1437)", () => {
-  assert.equal(digest(JSON.stringify(families)), "6076edd3");
+  assert.equal(digest(JSON.stringify(families)), "9cd8e359");
   assert.equal(tilesDigest(djGrid(sources)), "4c57a676");
   assert.equal(tilesDigest(djGridCandidates(sources)), "1ec7eb13");
   assert.equal(

@@ -118,3 +118,40 @@ catalogue. None is cleared today, so the pilot should stop here until one is.
 Before any provisional suggestion is shown to anyone, two fixes come first: read Deezer's "Soul &
 Funk" on Brazilian funk credits as Brazilian funk, and when all labels share one origin, drop a
 genre that only a small share of them carry instead of keeping every genre seen.
+
+## Replay with source names mapped (#2102)
+
+`node scripts/genre-pilot/replay.ts` replays the recorded Apple (iTunes Search, Brazilian
+storefront) and Deezer answers for the 1,748 gaps, offline, through Core's name mapping
+(`sourceGenreLabels`) and `decideGenre`. Apple's matched track genre is a reliable recording claim;
+Deezer's album genres and the Library labels lent as evidence share one origin and stay
+provisional. When Apple matched several tracks, it claims only if their names share one family.
+MusicBrainz, Discogs and the other open sources are left out, as the spec decided.
+
+| Outcome     |  Gaps | In a Wave family |
+| ----------- | ----: | ---------------: |
+| Confirmed   | 1,164 |            1,164 |
+| Provisional |   284 |              281 |
+| Conflicting |     0 |                  |
+| Unknown     |   300 |                  |
+
+1,164 of the 1,748 gaps (66.6%) are confirmed in a Wave family, against 0 at the pilot's fill
+step. Every confirmation comes from Apple, so no two confirming sources can disagree, and none
+conflict.
+
+Confirmed by family: Electronic 850, Rock 84, Pop 70, Hip-Hop 61, Brazilian Funk 17, Latin 13,
+R&B 13, Soundtrack 13, Country 8, Samba & Pagode 8, Reggae 7, Sertanejo 6, Forró & Axé 4, Punk 4,
+MPB 3, Folk 1, two families 2.
+
+Provisional by family: Brazilian Funk 73, Pop 48, Hip-Hop 40, Rock 18, Pop and Rock 18,
+Electronic 9, R&B 8, Reggae 6, other families and mixes of families 61, outside any family 3.
+
+Brazilian funk: a funk name (Deezer "Soul & Funk", Apple "Funk", "Baile Funk" or "Brasileira")
+becomes Brazilian funk with two signals among an MC or DJ credit, the artist's other recordings, and
+another source; with one, it is a provisional hint. That gives 17 confirmed and 73 provisional. An
+Apple "Baile Funk" with nothing else behind it stays a hint, which is stricter than the private
+check before this ticket (33 confirmed, counting the open sources' evidence too).
+
+Names that claim nothing (Brasileira, Música do mundo, Música asiática, Ligeira, Natal, New Age,
+Relaxamento, Infantil) are dropped before deciding. Of the 300 unknowns, 221 have no Apple match
+and 72 only a dropped Apple name (Brasileira 29, Ligeira 29, New Age 12, Relaxamento 2).
