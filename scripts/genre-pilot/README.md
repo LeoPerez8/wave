@@ -33,5 +33,38 @@ version notes ("(Live)", "- Acapella", "(Remix)"), so covers, remixes and live t
 Copies the rule can't settle stay unresolved and aren't counted as recordings. The Markdown
 report lists each unresolved group with its reasons and copies, which can name titles, so it
 stays in the pilot directory. Identified recordings with several genres are counted apart: that
-isn't an identity question. Rules `genre-pilot/2` read the same frozen file as `genre-pilot/1`,
-whose `frozenWith` names the rules it was frozen under.
+isn't an identity question. Rules `genre-pilot/2` and `/3` read the same frozen file as
+`genre-pilot/1`, whose `frozenWith` names the rules it was frozen under.
+
+## Fill (#2086)
+
+```sh
+node scripts/genre-pilot/fill.ts
+```
+
+Run the baseline first: this step reads `frozen-sample.json` and never freezes. It applies Core's
+evidence rules (`decideGenre`) to every identified recording, through `genrePilotFill`
+(`packages/core/src/genrePilotFill.ts`), with only the sources `sources.ts` marks `used`. Today
+that is the Library label alone.
+
+A recording that has a label keeps it: that is the listener's own choice. For one without, the
+labels on other identified recordings are its evidence. A label on the same album title by the
+same first artist is an album claim, and a label by that artist on another album is an artist
+claim. Every label is traced to one origin (`deezer-album`, per the source review), and an album
+title doesn't say which edition, so the claims carry none. However many recordings repeat a
+genre, they count once and stay provisional. Only a confirmed decision would be applied.
+Unresolved copies get no decision and lend no evidence.
+
+Each run writes, in the pilot directory:
+
+- `fill-decisions.json`: one decision per identified recording with its copies, its genres
+  before and after, the outcome, the reason, the evidence used and the recordings it came from.
+  It names titles, so it stays on this machine.
+- `fill-report.md` and `fill-report.json`: among the identified recordings missing a genre at
+  baseline, the newly confirmed, provisional only, conflicting and still unknown counts (they
+  add up to the baseline count), the confirmed share with its denominator, and the counts by
+  reason. It also checks that no labelled recording's genre changed, that no gap got a genre
+  without a confirmed decision, and that the frozen sample and `library.json` hash the same
+  before and after. The command exits 1 if any check fails.
+
+The same frozen file always gives the same three files.

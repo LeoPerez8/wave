@@ -18,7 +18,7 @@ import { recordingMatchTitle } from "./ytMusic.ts";
  * The version of the rules this module applies. Bump it whenever a change would give another
  * decision or total for the same frozen sample, so two reports name the rules they came from.
  */
-export const GENRE_PILOT_RULES_VERSION = "genre-pilot/2";
+export const GENRE_PILOT_RULES_VERSION = "genre-pilot/3";
 
 /** One copy of a song in the sample: only what the pilot needs, no account, path or play. */
 export interface PilotCopy {
