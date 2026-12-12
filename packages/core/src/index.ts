@@ -2793,6 +2793,21 @@ export type {
   GenreStyle,
 } from "./genreMixes.ts";
 export {
+  DECIDED_GENRES_MAX,
+  GENRE_DECISION_REASONS,
+  GENRE_EVIDENCE_RULES,
+  decideGenre,
+} from "./genreEvidence.ts";
+export type {
+  GenreClaim,
+  GenreDecision,
+  GenreDecisionReason,
+  GenreEvidence,
+  GenreEvidenceScope,
+  GenreEvidenceUsed,
+  GenreOutcome,
+} from "./genreEvidence.ts";
+export {
   GENRE_AFFINITY_THRESHOLD,
   artistProfilesKnown,
   artistProfileDue,
@@ -4286,3 +4301,31 @@ export type {
   ArtistTabSwipe,
   ArtistTabVisit,
 } from "./artistTabPager.ts";
+export {
+  GENRE_PILOT_RULES_VERSION,
+  currentRecordingIdentity,
+  frozenGenrePilotRows,
+  genrePilotBaseline,
+  genrePilotCopies,
+} from "./genrePilot.ts";
+export type {
+  FrozenPilotRow,
+  GenrePilotBaseline,
+  GenrePilotRecording,
+  PilotCopy,
+  RecordingIdentity,
+} from "./genrePilot.ts";
+export { genrePilotCoverage, genrePilotFill } from "./genrePilotFill.ts";
+export type {
+  GenrePilotChecks,
+  GenrePilotCoverage,
+  GenrePilotDecision,
+  GenrePilotFill,
+  GenrePilotLabelSource,
+} from "./genrePilotFill.ts";
+export {
+  UNRESOLVED_IDENTITY_REASONS,
+  compareRecordingCopies,
+  strictRecordingIdentity,
+} from "./strictRecordingIdentity.ts";
+export type { RecordingComparison, UnresolvedIdentityReason } from "./strictRecordingIdentity.ts";

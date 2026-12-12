@@ -228,7 +228,7 @@ const BY_TAG: ReadonlyMap<string, GenreFamily> = new Map(
   }),
 );
 
-function genreTagParts(tag: string): string[] {
+export function genreTagParts(tag: string): string[] {
   if (!/[;/]/.test(tag) || BY_TAG.has(compact(tag))) return [tag];
   return tag.split(";").flatMap((value) => {
     // Deezer assigns this single tag to both Brazilian rap and funk albums.
