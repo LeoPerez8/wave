@@ -99,7 +99,7 @@ const UNKNOWN = normalizeSearchText(UNKNOWN_ARTIST);
  * Library splits credits (`splitCredit`) and on "+", compared as matching
  * compares them. A credit naming nobody gives no names, so it shares no artist.
  */
-const artistNames = (credit: string): string[] =>
+export const artistNames = (credit: string): string[] =>
   credit
     .split(PLUS)
     .flatMap((part) => splitCredit(part))

@@ -15,11 +15,9 @@
  * aside), they share no artist, or their lengths are more than 3 s apart.
  */
 
-import { splitCredit } from "./credits.ts";
 import type { PilotCopy, RecordingIdentity } from "./genrePilot.ts";
-import { UNKNOWN_ARTIST } from "./library.ts";
 import { normalizeSearchText } from "./search.ts";
-import { recordingMatchTitle } from "./ytMusic.ts";
+import { artistNames, recordingMatchTitle } from "./ytMusic.ts";
 
 /** Why two copies linked by a video id or a title can't be called one recording or two. */
 export type UnresolvedIdentityReason =
@@ -64,17 +62,6 @@ const unresolved = (reason: UnresolvedIdentityReason): RecordingComparison => ({
 
 /** Lengths this close are one recording, as Wave's matching allows (`recordingMatches`). */
 const SAME_LENGTH_MS = 3000;
-
-const PLUS = /\s*\+\s*/u;
-const UNKNOWN = normalizeSearchText(UNKNOWN_ARTIST);
-
-/** The artists a credit names, first first, as Wave's matching splits and compares them. */
-export const artistNames = (credit: string): string[] =>
-  credit
-    .split(PLUS)
-    .flatMap((part) => splitCredit(part))
-    .map(normalizeSearchText)
-    .filter((name) => name !== "" && name !== UNKNOWN);
 
 /**
  * Album words that mark another version of its songs. `songVersionsOf` reads song titles, where

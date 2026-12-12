@@ -19,6 +19,8 @@
     "apps/updates/scripts/desktop-retention.ts",
     "scripts/ci/previous-tag.ts",
     "scripts/ci/merged-prs.ts",
+    "scripts/genre-pilot/baseline.ts",
+    "scripts/genre-pilot/fill.ts",
     "scripts/music-folder/organize.ts",
     "scripts/music-folder/replace.ts",
     "scripts/release-lookup/sample.ts",
