@@ -69,6 +69,7 @@ startSavingHomeSnapshot();
 
 export default function HomeScreen() {
   const { strings } = useLocalisation();
+  const ytMusic = useYtMusicEnabled();
   useFocusEffect(
     useCallback(() => {
       openArmedAnchoredMenu("layout-home");
@@ -81,7 +82,7 @@ export default function HomeScreen() {
   useHomeWorkSight();
   const [drawn, setDrawn] = useState(false);
   const newRecap = useRecapToAnnounce(drawn);
-  // The waves flow on the first three opens on Home, to show the title opens its menu (#1998).
+  // The waves flow on the first three opens on Home, to show the title opens something (#1998).
   const wavesFlow = useHomeTitleFlow();
   // The first frame draws Home's sections from memory or the cold-start snapshot (#1353);
   // the follow cards' and Recap's reads, Home's mixes and its lower sections wait until
@@ -92,8 +93,9 @@ export default function HomeScreen() {
         title={strings.home.title}
         waves
         wavesFlow={wavesFlow}
-        // Its long press opens Home's menu (#1696); its line holds the Settings gear (#1932).
-        titleLongPress={homeTitleLongPress(strings)}
+        // A tap opens Adjust recommendations, a long press Edit Home; its line holds the
+        // Settings gear (#1932).
+        titleLongPress={homeTitleLongPress(strings, ytMusic)}
         action={
           <IconButton
             icon={IconSettings}

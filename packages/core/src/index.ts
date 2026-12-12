@@ -563,7 +563,7 @@ export {
   startHomeRecap,
   storedKnownRecaps,
 } from "./homeRecap.ts";
-export { homeMenu } from "./homeMenu.ts";
+export { homeTitlePresses } from "./homeTitlePress.ts";
 export {
   tabBarMenu,
   tabCardUpdateMark,
@@ -576,7 +576,7 @@ export type {
   TabCardUpdateMark,
   VersionHistoryStrip,
 } from "./tabBarMenu.ts";
-export type { HomeMenuEntry, HomeMenuId } from "./homeMenu.ts";
+export type { HomeTitleAction, HomeTitleActionId, HomeTitlePresses } from "./homeTitlePress.ts";
 export type { HomeRecap, HomeRecapInput } from "./homeRecap.ts";
 export {
   AUTO_ROOT,

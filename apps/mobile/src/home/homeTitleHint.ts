@@ -22,7 +22,7 @@ import { persistedSetting, sameFields } from "@/lib/persistedSetting";
 
 /**
  * Home's title hint (#1998): the waves before Home's title flow once on the
- * first three opens on Home, until Home's menu is opened (Core's
+ * first three opens on Home, until a press on the title opens a card (Core's
  * `homeTitleHint`). Kept on the phone only: it never syncs.
  */
 const hint = persistedSetting<HomeTitleHintState>({
@@ -100,7 +100,7 @@ const askHomeTitleHint = (via: HomeShownVia, animationsRemoved: boolean): boolea
   return play;
 };
 
-/** Home's menu opened, by a tap or a long press on its title: the hint ends for good. */
+/** A tap or a long press on Home's title opened its card: the hint ends for good. */
 export const homeTitleMenuOpened = (): void =>
   hint.set(homeTitleHint(hint.get(), { type: "menuOpened" }).state);
 

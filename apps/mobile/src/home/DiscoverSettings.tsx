@@ -101,11 +101,11 @@ function DiscoverCard() {
 }
 
 /**
- * Opens Discover's card at [anchor], from Home's menu (Adjust recommendations,
+ * Opens Discover's card at [anchor], from a tap on Home's title (Adjust recommendations,
  * #1696). Its sliders apply as they move: both mix rows' saved mixes re-blend
  * (New music) or re-rank from the catalog (Artist variety, Popularity) at
  * once, offline; the Magic Queue's next queue starts at the share and ranks
- * from the next batch. Home's menu offers it only with YT Music on.
+ * from the next batch. Home's title opens it only with YT Music on.
  */
 export const openDiscoverSettings = (anchor: OverlayRect | undefined): void => {
   openOverlay({

@@ -58,8 +58,7 @@ export const homeEn = {
         ? `${more} ${plural("en", more, { one: "selection", other: "selections" })}`
         : names.join(", ") + (more > 0 ? ` and ${more} more` : ""),
   },
-  /** Home's menu (the title's ⋯ and long press) and its Discover sliders entry (#1696). */
-  options: "Home options",
+  /** Discover's sliders, from a tap on Home's title (#1696). */
   adjustRecommendations: "Adjust recommendations",
   notOnHome: "Not on Home",
   /** Other orbits (#1965): other accounts' orbits, one carousel per person chosen. */

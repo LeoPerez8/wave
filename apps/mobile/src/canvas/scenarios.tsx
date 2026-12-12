@@ -221,10 +221,12 @@ const visible = (element: HTMLElement): boolean => {
   return rect.width > 0 && rect.height > 0 && rect.bottom > 0 && rect.top < innerHeight;
 };
 const buttons = () => [...document.querySelectorAll<HTMLElement>('[role="button"]')];
-/** Discover's card from Home's title, as Home's menu opens it, with Magic Queue's [moods] on. */
+/** Discover's card from Home's title, as its tap opens it, with Magic Queue's [moods] on. */
 const openDiscoverCard = async (moods: readonly DjMood[]): Promise<void> => {
   magicQueueMoods.set(moods);
-  const title = await waitFor(() => button(currentLocalisation().strings.home.options));
+  const title = await waitFor(() =>
+    button(currentLocalisation().strings.home.adjustRecommendations),
+  );
   await anchored(title, () => openDiscoverSettings(pressedRect()));
 };
 /** A control by its accessible name: its label, or the text a text button shows. */
