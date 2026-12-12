@@ -68,3 +68,9 @@ Each run writes, in the pilot directory:
   before and after. The command exits 1 if any check fails.
 
 The same frozen file always gives the same three files.
+
+## Results (#2087)
+
+The owner's report on this run, with the inspection findings and the recommendation, is
+`docs/research/genre-pilot-report.md`. The inspection notes that name recordings stay in the pilot
+directory as `inspection.md`.
