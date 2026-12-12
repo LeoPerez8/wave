@@ -4303,6 +4303,14 @@ export type {
   PilotCopy,
   RecordingIdentity,
 } from "./genrePilot.ts";
+export { genrePilotCoverage, genrePilotFill } from "./genrePilotFill.ts";
+export type {
+  GenrePilotChecks,
+  GenrePilotCoverage,
+  GenrePilotDecision,
+  GenrePilotFill,
+  GenrePilotLabelSource,
+} from "./genrePilotFill.ts";
 export {
   UNRESOLVED_IDENTITY_REASONS,
   compareRecordingCopies,

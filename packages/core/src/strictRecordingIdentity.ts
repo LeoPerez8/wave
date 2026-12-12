@@ -69,7 +69,7 @@ const PLUS = /\s*\+\s*/u;
 const UNKNOWN = normalizeSearchText(UNKNOWN_ARTIST);
 
 /** The artists a credit names, first first, as Wave's matching splits and compares them. */
-const artistNames = (credit: string): string[] =>
+export const artistNames = (credit: string): string[] =>
   credit
     .split(PLUS)
     .flatMap((part) => splitCredit(part))
