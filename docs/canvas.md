@@ -209,6 +209,8 @@ The registry today:
 | `search-field-filled`        | `/search`            | `longest-title-song` | Search's field filled with that title, unfocused                               |
 | `search-field-focused`       | `/search`            | `longest-title-song` | Search's field focused, the title longer than the field                        |
 | `kind-cards`                 | `/search`            | none                 | Albums, artists, songs and playlists as shared tiles and rows, alone and mixed |
+| `discover-card-open`         | `/`                  | none                 | Adjust recommendations' card from Home's title, Mood with none on              |
+| `discover-card-moods`        | `/`                  | none                 | The same card with Relaxing and Upbeat on in Magic Queue's Mood                |
 
 Main-screen entries are defined in `src/canvas/screenScenarios.ts` and included in that same
 registry. Open them with `?state=<name>`:

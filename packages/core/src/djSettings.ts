@@ -74,13 +74,20 @@ export const djMixSliders = (settings: DjSettings): MixSliders => ({
  */
 export const djToggleMood = (settings: DjSettings, mood: DjMood): DjSettings => ({
   ...settings,
-  mood: settings.mood.includes(mood)
-    ? settings.mood.filter((each) => each !== mood)
-    : [...settings.mood, mood],
+  mood: toggledMood(settings.mood, mood),
 });
+
+/** [moods] with [mood] turned on after them, or off, as a tap on its pill does (`djToggleMood`). */
+export const toggledMood = (moods: readonly DjMood[], mood: DjMood): readonly DjMood[] =>
+  moods.includes(mood) ? moods.filter((each) => each !== mood) : [...moods, mood];
 
 const isMood = (value: unknown): value is DjMood =>
   typeof value === "string" && Object.hasOwn(MOODS, value);
+
+/** The moods a saved list ([listed]) names, each once in its first place; anything else is left out. */
+export const savedMoodList = (listed: readonly unknown[]): readonly DjMood[] => [
+  ...new Set(listed.filter(isMood)),
+];
 
 /**
  * The saved moods: `moods` when it's a list (`storedDjSettings`), else
@@ -89,8 +96,7 @@ const isMood = (value: unknown): value is DjMood =>
 const savedMoods = (saved: Readonly<Record<string, unknown>>): readonly DjMood[] => {
   const moods = saved["moods"];
   const mood = saved["mood"];
-  const listed = Array.isArray(moods) ? moods : Array.isArray(mood) ? mood : [mood];
-  return [...new Set(listed.filter(isMood))];
+  return savedMoodList(Array.isArray(moods) ? moods : Array.isArray(mood) ? mood : [mood]);
 };
 
 const oneOf = <T extends string>(

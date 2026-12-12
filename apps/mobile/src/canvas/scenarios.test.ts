@@ -23,7 +23,11 @@ const [{ CANVAS_SCENARIOS, canvasScenario }] = await loadWithStubs<
   "@/library/importPlaylistLink": stubModule(`export const openPlaylistImport = () => {};`),
   "@/library/PlaylistSheets": stubModule(`export const newPlaylist = async () => null;`),
   "@/localisation/localisation": stubModule(`export const currentLocalisation = () => ({});`),
-  "@/motion/pressedRect": stubModule(`export const runPressedAt = () => {};`),
+  "@/motion/pressedRect": stubModule(
+    `export const runPressedAt = () => {}, pressedRect = () => undefined;`,
+  ),
+  "@/home/DiscoverSettings": stubModule(`export const openDiscoverSettings = () => {};`),
+  "@/lib/discoverSettings": stubModule(`export const magicQueueMoods = { set: () => {} };`),
   "@/search/queryRequest": stubModule(`export const openSearch = () => {};`),
   "@/catalog/grid": stubModule(`export const grid = { row: 64 };`),
   "expo-router": stubModule(`export const router = {};`),
@@ -118,4 +122,9 @@ test("no state opens nothing", () => {
 
 test("an unknown scenario is an error that names it", () => {
   assert.throws(() => canvasScenario("nope"), /nope/);
+});
+
+test("Adjust recommendations' card has its Mood states on Home (#2088)", () => {
+  for (const name of ["discover-card-open", "discover-card-moods"])
+    assert.equal(canvasScenario(name)?.route, "/", name);
 });

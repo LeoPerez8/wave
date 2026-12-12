@@ -14,6 +14,7 @@ import {
   type MixKnownSongs,
   magicLibraryMapperSteps,
   magicVarietySession,
+  magicSessionMoods,
   magicLibrarySongs,
   magicRadioExclusionsSteps,
   magicRadioReadPlan,
@@ -47,6 +48,7 @@ import * as Fiber from "effect/Fiber";
 
 import { lookedUpProfileOf } from "@/home/artistGenres";
 import { freeTurnEffect } from "@/lib/backgroundWork";
+import { magicQueueMoods } from "@/lib/discoverSettings";
 import { runSteps } from "@/lib/stepped";
 import { dislikedSongsNow, loadDislikes } from "@/library/dislikes";
 import { rankingPopularity } from "@/library/radioPopularity";
@@ -96,7 +98,7 @@ function* allowedRadioSongs(
 const radioReaders = createAppSongRadioReaders("Magic Queue");
 
 /**
- * What a DJ session's [mood] filters by: the catalog's and the Library's mood features and the
+ * What a session's [mood] filters by: the catalog's and the Library's mood features and the
  * genres of [catalog]'s songs. None is read without a mood, and a failed read gives none.
  */
 const readMoodFeatures = (
@@ -309,7 +311,8 @@ const rankMagicRadios = (
     const yt = yield* YtMusic;
     const context = yield* Effect.context<LibraryStore>();
     const store = yield* LibraryStore;
-    const mood = (sessionNow?.() ?? session).dj?.mood ?? [];
+    // A DJ session's own moods, else Magic Queue's, read once for the batch (#2088).
+    const mood = magicSessionMoods(sessionNow?.() ?? session, magicQueueMoods.get());
     const { moodFeatures, libraryMoodFeatures, moodGenres } = yield* readMoodFeatures(
       store,
       mood,
@@ -336,7 +339,7 @@ const rankMagicRadios = (
     // Read before the first ranking; each ranking takes the dislikes as they are by then.
     yield* Effect.promise(loadDislikes);
     // A DJ session's New releases raises the songs on its artists' recent releases; any other keeps the order.
-    // Its mood then splits the ranking into the songs it matches and those it can't tell, and
+    // Its mood (or Magic Queue's) then splits the ranking into the songs it matches and those it can't tell, and
     // drops the off ones (`djMoodFiltered`). Both go over the whole ranking, the playable Library
     // included, so they run in slices (#1448).
     const rank = (
@@ -483,7 +486,7 @@ const rankMagicRadios = (
         const likedRanked = yield* rank(liked, false, false, start);
         const { matched, unknown } = yield* runSteps(
           djVarietyMoodPoolsSteps(
-            magicVarietySession(sessionNow?.() ?? session, sliders),
+            magicVarietySession(sessionNow?.() ?? session, sliders, mood),
             graph,
             { seed: seed.matched, liked: likedRanked.matched },
             { seed: seed.unknown, liked: likedRanked.unknown },

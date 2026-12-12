@@ -12,14 +12,17 @@ import { CELL } from "@/catalog/grid";
 import { Hairline } from "@/catalog/Hairline";
 import { Text } from "@/components/Text";
 import { SettingsSlider } from "@/components/SettingsSlider";
+import { MoodPills } from "@/dj/MoodPills";
 import { openOverlay } from "@/overlay/overlay";
 
 import {
   discoverSlidersNow,
   setDiscoverLevel,
   setDiscoverSliders,
+  toggleMagicQueueMoodSetting,
   useDiscoverLevel,
   useDiscoverSliders,
+  useMagicQueueMoods,
 } from "./discoverMixLevel";
 
 /** Every slider of the card: five steps, from its left end to its right one. */
@@ -29,7 +32,8 @@ const STEPS: SliderRange = { min: 1, max: 5, step: 1 };
  * Discover's level card: three sliders for the Magic Queue, Artist mixes
  * and Genre mixes alike, applied as they move. New music (each step's name
  * and share, "Balanced · 60% new"), Genre faithfulness (the penalty for known
- * unrelated genres) and Popularity (from hits to deep cuts).
+ * unrelated genres) and Popularity (from hits to deep cuts). Under them,
+ * DJ's Mood pills for the Magic Queue alone (#2088).
  * Live: it reads the values as they change, so a screen reader's adjust
  * and a drag both show at once.
  */
@@ -37,6 +41,7 @@ function DiscoverCard() {
   const { strings } = useLocalisation();
   const level = useDiscoverLevel();
   const sliders = useDiscoverSliders();
+  const moods = useMagicQueueMoods();
   return (
     <ScrollView style={{ flexShrink: 1 }} keyboardShouldPersistTaps="handled">
       <Text
@@ -84,6 +89,12 @@ function DiscoverCard() {
             setDiscoverSliders({ ...discoverSlidersNow(), popularity: sliderStep(value) })
           }
         />
+      </View>
+      <View className="pb-2">
+        <MoodPills moods={moods} onToggle={toggleMagicQueueMoodSetting} paddingTop={CELL * 2} />
+        <Text variant="footnote" tone="secondary" style={{ paddingTop: CELL }}>
+          {strings.discover.moodNote}
+        </Text>
       </View>
     </ScrollView>
   );

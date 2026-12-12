@@ -96,7 +96,12 @@ export function* artistHopsFromSteps(
  * of Discover's Artist variety slider ([sliders]'s `faithfulness`), so a Magic Queue's batches
  * keep to it as a DJ session's do (#1753). Both apps pass it to `djVarietyCandidates`.
  */
-export const magicVarietySession = (session: MagicSession, sliders: MixSliders): MagicSession =>
+export const magicVarietySession = (
+  session: MagicSession,
+  sliders: MixSliders,
+  /** Magic Queue's moods (`magicSessionMoods`), which a batch's matched songs take turns among. */
+  moods: readonly DjMood[] = [],
+): MagicSession =>
   session.dj !== undefined
     ? session
     : {
@@ -106,7 +111,7 @@ export const magicVarietySession = (session: MagicSession, sliders: MixSliders):
           newMusic: 3,
           faithfulness: sliders.faithfulness,
           popularity: sliders.popularity,
-          mood: [],
+          mood: moods,
         },
       };
 

@@ -13,6 +13,7 @@ import {
   magicStandInDue,
   magicStandInHeld,
   magicStandInSteps,
+  magicSessionMoods,
   mapSteps,
   magicQueueDislikedEntries,
   magicBatchRadios,
@@ -67,7 +68,7 @@ import { useSyncExternalStore } from "react";
 
 import { magicProfileOf, magicProfileOfSteps } from "@/home/artistGenres";
 import { recommendationSnapshot } from "@/home/recommendationSnapshot";
-import { discoverLevel, discoverSliders } from "@/lib/discoverSettings";
+import { discoverLevel, discoverSliders, magicQueueMoods } from "@/lib/discoverSettings";
 import { makeExternalStore, subscribeAll } from "@wave/client/externalStore";
 import { MAGIC_SESSION_KEY, magicSession } from "./magicSessionStore";
 import { oneAtATime } from "@/lib/oneAtATime";
@@ -1124,8 +1125,9 @@ export const layer = Layer.effectDiscard(
           yield* freeTurnEffect;
           const latest = recommendationSnapshot.peek();
           const library = latest.library ?? startingLibrary;
+          const moods = magicSessionMoods(session, magicQueueMoods.get());
           const moodFeatures =
-            (session.dj?.mood ?? []).length === 0
+            moods.length === 0
               ? new Map()
               : yield* store.djLibraryMoodFeatures().pipe(Effect.orElseSucceed(() => new Map()));
           // The whole Library, so in slices (#1448).
@@ -1143,6 +1145,7 @@ export const layer = Layer.effectDiscard(
               picking: picking.get() === session.id,
               sleepTimer: sleepTimerState.get(),
               moodFeatures,
+              moods,
               disliked: sessionDislikedNow(session),
               graph: latest.graph,
               taste: sessionTasteNow(session),
@@ -1324,6 +1327,7 @@ export const layer = Layer.effectDiscard(
           retryBatch.subscribe(() => fork(fill)),
           picking.subscribe(onPickEnded),
           discoverSliders.subscribe(askAgain),
+          magicQueueMoods.subscribe(askAgain),
           onPlayEnded((end) => {
             const kind = magicPlaySignal(end);
             if (kind !== null) teach(kind, [end.play.trackId]);
