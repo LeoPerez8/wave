@@ -67,7 +67,7 @@ const alertOk = async (): Promise<() => HTMLElement | undefined> => {
  * read, it never shows; read already (the Library's own lookup may have asked for it as the app
  * opened), it shows or is showing, and its OK is pressed and the card waited out.
  */
-const releaseNoticeSaid = async (): Promise<void> => {
+export const releaseNoticeSaid = async (): Promise<void> => {
   const { Storage } = await import("./kvStore");
   const { ensureReleaseNotice } = await import("@/library/releaseDates");
   Storage.setItemSync("releaseDates.notice", "true");

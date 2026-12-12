@@ -154,6 +154,11 @@ export interface ActionSubject<A extends LibraryArtistRef = LibraryArtistRef> {
    * person's taste): Magic Queue is offered for any one song, a streamed or unsearched one too.
    */
   readonly ownMagicQueue?: boolean | undefined;
+  /**
+   * The Search tab is on the tab bar: with [ytMusic], a playlist's unsearched
+   * entry offers Replace…, which picks the song that takes its place there.
+   */
+  readonly searchTab?: boolean | undefined;
   /** The current route, so Go to doesn't lead to the page you're on. */
   readonly here: string;
   /**
@@ -173,6 +178,7 @@ export type ItemAction =
   | "dislike"
   | "removeDislike"
   | "removeFromPlaylist"
+  | "replace"
   | "removeFromQueue"
   | "goToAlbum"
   | "goToArtist"
@@ -447,6 +453,18 @@ export const itemActions = <A extends LibraryArtistRef = LibraryArtistRef>(
     if (!unsearched)
       entries.push({ action: items.every((item) => item.disliked) ? "removeDislike" : "dislike" });
     if (items.every((item) => item.inPlaylist)) entries.push({ action: "removeFromPlaylist" });
+    // One unsearched entry's menu replaces it with a song picked in Search, as an unavailable
+    // entry's does (`unavailableEntryActions`).
+    if (
+      surface === "menu" &&
+      !playingMenu &&
+      items.length === 1 &&
+      only?.unsearched === true &&
+      only.inPlaylist === true &&
+      subject.ytMusic === true &&
+      subject.searchTab === true
+    )
+      entries.push({ action: "replace" });
   }
   // In selection, Download fetches the checked songs that aren't the Library's files yet.
   if (surface === "selection" && kind === "track" && items.some(needsDownload))

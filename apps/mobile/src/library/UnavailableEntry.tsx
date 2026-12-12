@@ -27,6 +27,7 @@ import { MenuRow } from "@/overlay/MenuRow";
 import { openOverlay } from "@/overlay/overlay";
 import { showToast } from "@/overlay/toast";
 import { openSearch } from "@/search/queryRequest";
+import { openReplaceEntry } from "./replaceEntry";
 import { useTabBar } from "@/settings/tabBar";
 import { useYtMusicEnabled } from "@/settings/ytMusic";
 
@@ -41,9 +42,10 @@ export const explainUnavailable = (song: UnavailableSong): void => {
 
 /**
  * Opens an unavailable entry's long-press menu as a sheet: Remove from
- * Playlist, and Search while Search is on the tab bar, which opens it with
- * the song's title and main artist (Core's `unavailableEntryActions`,
- * `unavailableSearchQuery`).
+ * Playlist; Search while Search is on the tab bar, which opens it with the
+ * song's title and main artist; and Replace… with YT Music on too, which
+ * opens that search to pick the song taking the entry's place (Core's
+ * `unavailableEntryActions`, `unavailableSearchQuery`).
  */
 export const openUnavailableEntryActions = (
   song: UnavailableSong,
@@ -77,6 +79,9 @@ const run = (
     case "search":
       openSearch(unavailableSearchQuery(song));
       return;
+    case "replace":
+      if (playlistItem !== undefined) openReplaceEntry(playlistItem);
+      return;
   }
 };
 
@@ -95,9 +100,11 @@ function UnavailableEntryMenu({
   const ytMusic = useYtMusicEnabled();
   const { language } = useLocalisation();
   const search = useTabBar().includes("search");
-  const entries = unavailableEntryActions({ search }).filter(
-    (action) => playlistItem !== undefined || action !== "removeFromPlaylist",
-  );
+  const entries = unavailableEntryActions({
+    search,
+    ytMusic,
+    inPlaylist: playlistItem !== undefined,
+  });
   const choose = (index: number) => {
     const action = entries[index];
     if (action === undefined) return;

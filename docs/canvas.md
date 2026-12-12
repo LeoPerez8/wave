@@ -209,8 +209,16 @@ The registry today:
 | `search-field-filled`        | `/search`            | `longest-title-song` | Search's field filled with that title, unfocused                               |
 | `search-field-focused`       | `/search`            | `longest-title-song` | Search's field focused, the title longer than the field                        |
 | `kind-cards`                 | `/search`            | none                 | Albums, artists, songs and playlists as shared tiles and rows, alone and mixed |
+| `replace-unavailable-menu`   | `/library/playlists` | `playlist`           | An unavailable entry's menu with Replace…, YT Music on                         |
+| `replace-unsearched-menu`    | `/library/playlists` | `playlist`           | An unsearched entry's menu with Replace…, YT Music on                          |
+| `replace-search`             | `/library/playlists` | `plain-song`         | Replace…'s song search over the playlist, on an entry's title and artist       |
 | `discover-card-open`         | `/`                  | none                 | Adjust recommendations' card from Home's title, Mood with none on              |
 | `discover-card-moods`        | `/`                  | none                 | The same card with Relaxing and Upbeat on in Magic Queue's Mood                |
+
+The Replace… entries (`src/canvas/replaceEntryScenarios.ts`) put an unavailable and an unsearched
+entry at the top of the playlist with the most songs in the canvas's database, since the snapshot
+may hold none. The canvas's YT Music search finds nothing, so `replace-search`'s entry is the
+target song's title and artist, for the Library's results to show.
 
 Main-screen entries are defined in `src/canvas/screenScenarios.ts` and included in that same
 registry. Open them with `?state=<name>`:

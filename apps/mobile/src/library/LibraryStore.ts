@@ -237,6 +237,7 @@ import {
   type IndexedFile,
   type LibrarySongSort,
   type PlaylistPlays,
+  type EntryReplacement,
   type PlaylistSong,
   type MissingTrack,
   type FavoriteWithoutFile,
@@ -427,6 +428,7 @@ import {
   selectUnsearchedEntries,
   settleTryAgain,
   settleUnsearchedEntries,
+  replacePlaylistEntry,
   type PlaylistUnsearched,
   type UnsearchedEntriesSettled,
 } from "@wave/client/db/playlists";
@@ -1201,6 +1203,15 @@ export class LibraryStore extends Context.Service<
       song: UnsearchedSong,
       becomes: PlaylistSong,
     ) => Effect.Effect<UnsearchedEntriesSettled, LibraryStoreError>;
+    /**
+     * Replace…: the unavailable or unsearched entry [itemId] becomes [chosen]
+     * in its place (Core's `entryReplacement`).
+     */
+    readonly replacePlaylistEntry: (
+      playlistId: number,
+      itemId: number,
+      chosen: PlaylistSong,
+    ) => Effect.Effect<EntryReplacement, LibraryStoreError>;
     /** Makes the playlist hold exactly [songs], in that order (an import's Replace). */
     readonly replacePlaylistSongs: (
       playlistId: number,
@@ -2660,6 +2671,11 @@ const make = Effect.gen(function* () {
     settleUnsearched: (song, becomes) =>
       writeAttempt("save what the search found", () =>
         settleUnsearchedEntries(db, song, becomes, Date.now()),
+      ),
+
+    replacePlaylistEntry: (playlistId, itemId, chosen) =>
+      writeAttempt("replace the playlist entry", () =>
+        replacePlaylistEntry(db, playlistId, itemId, chosen, Date.now()),
       ),
 
     replacePlaylistSongs: (playlistId, songs) =>
