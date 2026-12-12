@@ -29,6 +29,23 @@ const yt = (videoId: string, title: string, fields: Partial<YtSong> = {}): YtSon
   ...fields,
 });
 
+/** Beyoncé's "Crazy In Love" as the "Fifty Shades Of Grey" soundtrack lists it. */
+const fromSoundtrack = (fields: Partial<SpotifySong> = {}): SpotifySong =>
+  spotify('Crazy In Love - From The "Fifty Shades Of Grey" Soundtrack', {
+    artists: ["Beyoncé"],
+    album: "Fifty Shades Of Grey (Original Motion Picture Soundtrack)",
+    durationMs: 226_000,
+    ...fields,
+  });
+const soundtrackRemix = (fields: Partial<YtSong> = {}): YtSong =>
+  yt("remix", "Crazy In Love (Remix)", {
+    artists: ["Beyoncé"],
+    album: "Crazy In Love (Remix)",
+    durationMs: 227_000,
+    videoType: "MUSIC_VIDEO_TYPE_ATV",
+    ...fields,
+  });
+
 describe("linkImportView for Spotify", () => {
   const source = {
     title: "  Daft   Punk Essentials ",
@@ -339,6 +356,75 @@ describe("spotifyYtMatch", () => {
       ),
       duo,
     );
+  });
+
+  describe('a soundtrack\'s "From …" note standing in for the version', () => {
+    test("matches the remix YouTube Music has, by its length", () => {
+      const found = soundtrackRemix();
+      assert.equal(spotifyYtMatch(fromSoundtrack(), [found]), found);
+    });
+
+    test("without the note, a remix still isn't the song", () => {
+      assert.equal(
+        spotifyYtMatch(fromSoundtrack({ title: "Crazy In Love" }), [soundtrackRemix()]),
+        null,
+      );
+    });
+
+    test("a remix more than 3 seconds off isn't the song", () => {
+      assert.equal(
+        spotifyYtMatch(fromSoundtrack(), [soundtrackRemix({ durationMs: 236_000 })]),
+        null,
+      );
+    });
+
+    test("a song with no length (Recognize) gets no such exception", () => {
+      assert.equal(
+        spotifyYtMatch(fromSoundtrack({ durationMs: null }), [soundtrackRemix()], true),
+        null,
+      );
+    });
+
+    test("a result without edition notes wins over a remix above it", () => {
+      const plain = yt("plain", "Crazy In Love", {
+        artists: ["Beyoncé"],
+        durationMs: 226_500,
+        videoType: "MUSIC_VIDEO_TYPE_ATV",
+      });
+      assert.equal(spotifyYtMatch(fromSoundtrack(), [soundtrackRemix(), plain]), plain);
+    });
+
+    test("a UGC upload or an official video never matches this way", () => {
+      assert.equal(
+        spotifyYtMatch(fromSoundtrack(), [
+          soundtrackRemix({ videoType: "MUSIC_VIDEO_TYPE_UGC" }),
+          soundtrackRemix({ videoType: "MUSIC_VIDEO_TYPE_OMV" }),
+        ]),
+        null,
+      );
+    });
+
+    test("a song with its own edition note gets no such exception", () => {
+      assert.equal(
+        spotifyYtMatch(
+          fromSoundtrack({
+            title: 'Crazy In Love (Live) - From The "Fifty Shades Of Grey" Soundtrack',
+          }),
+          [soundtrackRemix()],
+        ),
+        null,
+      );
+    });
+
+    test("other artists or another title still don't match", () => {
+      assert.equal(
+        spotifyYtMatch(fromSoundtrack(), [
+          soundtrackRemix({ artists: ["Someone Else"] }),
+          soundtrackRemix({ title: "Drunk In Love (Remix)" }),
+        ]),
+        null,
+      );
+    });
   });
 
   test("a song without an artist matches nothing", () => {
