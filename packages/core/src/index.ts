@@ -4279,3 +4279,17 @@ export type {
   ArtistTabSwipe,
   ArtistTabVisit,
 } from "./artistTabPager.ts";
+export {
+  GENRE_PILOT_RULES_VERSION,
+  currentRecordingIdentity,
+  frozenGenrePilotRows,
+  genrePilotBaseline,
+  genrePilotCopies,
+} from "./genrePilot.ts";
+export type {
+  FrozenPilotRow,
+  GenrePilotBaseline,
+  GenrePilotRecording,
+  PilotCopy,
+  RecordingIdentity,
+} from "./genrePilot.ts";
