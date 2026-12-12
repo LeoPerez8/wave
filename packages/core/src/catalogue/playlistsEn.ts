@@ -75,10 +75,15 @@ export const playlistsEn = {
   addToPlaylist: "Add to playlist",
   addSongs: "Add Songs",
   addedToPlaylist: (playlist: string): string => `Added to ${playlist}`,
+  /** Replace…: the search that picks the song taking an unavailable entry's place. */
+  replaceSong: "Replace Song",
+  replacing: (title: string): string => `Replacing ${title}`,
+  replaced: (playlist: string): string => `Replaced in ${playlist}`,
   created: (name: string): string => `Created ${name}`,
   /** Toasts when an edit fails. */
   couldntList: "Couldn't list the playlists",
   couldntAdd: "Couldn't add to the playlist",
+  couldntReplace: "Couldn't replace the song",
   couldntCreate: "Couldn't create the playlist",
   couldntRename: "Couldn't rename the playlist",
   couldntChangeImage: "Couldn't change the image",

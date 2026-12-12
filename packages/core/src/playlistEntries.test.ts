@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import {
+  entryReplacement,
   planPlaylistSongs,
   playlistAddVisit,
   settlePlaylistAddVisit,
@@ -506,7 +507,29 @@ describe("an unavailable entry", () => {
     assert.deepEqual(UNAVAILABLE_ENTRY_ACTION_LABELS, {
       removeFromPlaylist: "Remove from Playlist",
       search: "Search",
+      replace: "Replace…",
     });
+  });
+
+  test("Replace… shows in a playlist while YT Music and the Search tab are on", () => {
+    assert.deepEqual(unavailableEntryActions({ search: true, ytMusic: true }), [
+      "removeFromPlaylist",
+      "search",
+      "replace",
+    ]);
+    assert.deepEqual(unavailableEntryActions({ search: true, ytMusic: false }), [
+      "removeFromPlaylist",
+      "search",
+    ]);
+    assert.deepEqual(unavailableEntryActions({ search: false, ytMusic: true }), [
+      "removeFromPlaylist",
+    ]);
+  });
+
+  test("outside a playlist (Favorites' rows) there's nothing to remove or replace", () => {
+    assert.deepEqual(unavailableEntryActions({ search: true, ytMusic: true, inPlaylist: false }), [
+      "search",
+    ]);
   });
 
   test("Search looks for its title and main artist", () => {
@@ -616,6 +639,35 @@ describe("playlist entries in Portuguese", () => {
       "Remover da playlist",
     );
     assert.deepEqual(unavailableEntryActionLabel("search", "pt-BR"), "Buscar");
+    assert.deepEqual(unavailableEntryActionLabel("replace", "pt-BR"), "Substituir…");
     assert.equal(unavailableEntryActionLabel("search"), UNAVAILABLE_ENTRY_ACTION_LABELS.search);
+  });
+});
+
+describe("entryReplacement", () => {
+  const listed = unavailable("Crazy In Love", { artists: ["Beyoncé"] });
+  const unsearched: PlaylistSong = { source: "unsearched", song: { ...listed.song } };
+  const remix = stream(yt("remix", { title: "Crazy In Love (Remix)", artists: ["Beyoncé"] }));
+
+  test("the song chosen takes the unavailable entry's place", () => {
+    assert.deepEqual(entryReplacement(listed, remix, []), { kind: "replace", song: remix });
+  });
+
+  test("an unsearched entry is replaced the same way, by a Library song too", () => {
+    assert.deepEqual(entryReplacement(unsearched, library(7), [library(3)]), {
+      kind: "replace",
+      song: library(7),
+    });
+  });
+
+  test("a song the playlist holds already changes nothing: a playlist never holds a song twice", () => {
+    assert.deepEqual(entryReplacement(listed, remix, [library(3), remix]), { kind: "alreadyIn" });
+    assert.deepEqual(entryReplacement(listed, library(3), [library(3)]), { kind: "alreadyIn" });
+  });
+
+  test("an entry that's gone, or found meanwhile, changes nothing", () => {
+    assert.deepEqual(entryReplacement(null, remix, []), { kind: "gone" });
+    assert.deepEqual(entryReplacement(library(9), remix, []), { kind: "gone" });
+    assert.deepEqual(entryReplacement(stream(yt("found")), remix, []), { kind: "gone" });
   });
 });

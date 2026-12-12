@@ -55,6 +55,16 @@ export const detailPath = (from: string, screen: DetailScreen, id: number): stri
 export const playlistAddSongsPath = (from: string, id: number): string =>
   `${detailPath(from, "playlist", id)}/add`;
 
+/**
+ * Replace…'s child route on the same stack as the playlist page: the search
+ * that picks the song taking the entry [place] holds.
+ */
+// not UI text: a route path
+export const playlistReplaceEntryPath = (
+  from: string,
+  place: { readonly playlistId: number; readonly itemId: number },
+): string => `${detailPath(from, "playlist", place.playlistId)}/replace?item=${place.itemId}`;
+
 /** Whether `pathname` is detail screen `id`, on the Library stack or in a section tab. */
 export const isDetailPath = (pathname: string, screen: DetailScreen, id: number): boolean =>
   (["library", ...LIBRARY_SECTION_SLUGS] as const).some(

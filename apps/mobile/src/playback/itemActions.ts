@@ -74,6 +74,8 @@ import {
   useLyricsAndGenreLookupsEnabled,
 } from "@/settings/lyricsAndGenre";
 import { ytMusicEnabled, useYtMusicEnabled } from "@/settings/ytMusic";
+import { getTabBar, useTabBar } from "@/settings/tabBar";
+import { openReplaceEntry } from "@/library/replaceEntry";
 import { openSharePlaylist } from "@/share/sharePlaylist";
 import {
   leavePlaylistFlow,
@@ -281,6 +283,7 @@ function usePlan(
   );
   const onlineLookups = useLyricsAndGenreLookupsEnabled();
   const ytMusic = useYtMusicEnabled();
+  const searchTab = useTabBar().includes("search");
   const download = useMissingSongDownloadStatus(onlyMissingSong(target));
   // YT Music songs among the items: whether each is a file by now, and who their artists are.
   const deferred = target.readOnAction === true;
@@ -331,6 +334,7 @@ function usePlan(
   const planned = itemActions({
     kind: target.kind,
     ytMusic,
+    searchTab,
     items: facts.map((item, index) =>
       item.missing === true
         ? { ...item, download }
@@ -576,6 +580,7 @@ export const planSongNow = (
     surface: "menu",
     selectable,
     onlineLookups: lyricsAndGenreLookupsEnabled(),
+    searchTab: getTabBar().includes("search"),
     here,
     streamedArtists:
       streamedArtists && hasStreamedSongs(target) ? streamedArtistContextNow() : undefined,
@@ -881,6 +886,11 @@ export const itemActionPress = ({
               showError(currentLocalisation().strings.playbackText.couldntRemoveTheSongs, error),
             );
           }
+        });
+      case "replace":
+        return run(() => {
+          const place = allTracks[0]?.playlistItem;
+          if (place !== undefined) openReplaceEntry(place);
         });
       case "removeFromQueue":
         return run(

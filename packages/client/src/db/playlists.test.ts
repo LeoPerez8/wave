@@ -44,6 +44,7 @@ import {
   removePlaylistItems,
   restorePlaylistItems,
   renamePlaylist,
+  replacePlaylistEntry,
   replacePlaylistSongs,
   selectPlaylist,
   selectPlaylistCovers,
@@ -841,6 +842,67 @@ describe("unsearched entries", () => {
     const luckyId = addTrack(db, { title: "Lucky", artist: "Radiohead", durationMs: 181_000 });
     assert.equal(linkPlaylistEntries(db, 0, [luckyId]), 1);
     assert.equal(titles().at(-1), "Lucky");
+  });
+});
+
+/** The playlist's entry at [index], as its page lists them. */
+const entryAt = (index: number) => selectPlaylistEntries(db, playlistId)[index];
+/** [title] as an import lists a song nothing has searched yet. */
+const unsearchedSong = (title: string): PlaylistSong => ({
+  source: "unsearched",
+  song: {
+    title,
+    artists: ["Radiohead"],
+    album: "OK Computer",
+    durationMs: 180_000,
+    artworkUrl: null,
+  },
+});
+
+describe("replacePlaylistEntry", () => {
+  test("the song picked takes an unavailable entry's place, keeping when it was added", () => {
+    appendPlaylistSongs(db, playlistId, [unavailable("Lucky"), library("Bloom")], 50);
+    const itemId = entryAt(4)?.itemId ?? -1;
+    const lucky = yt("lucky", { title: "Lucky" });
+    assert.deepEqual(replacePlaylistEntry(db, playlistId, itemId, stream(lucky), 1_000), {
+      kind: "replace",
+      song: stream(lucky),
+    });
+    assert.deepEqual(titles().slice(4), ["yt:Lucky", "Bloom"]);
+    assert.deepEqual(entryAt(4), { itemId, addedAt: 50, ...stream(lucky) });
+    // Stamped for the Wave account, as any playlist change is: the entry, not a new one.
+    assert.deepEqual(changedEntries(999), [["yt", false]]);
+  });
+
+  test("an unsearched entry takes a Library song the same way", () => {
+    appendPlaylistSongs(db, playlistId, [unsearchedSong("Lucky")], 50);
+    const itemId = entryAt(4)?.itemId ?? -1;
+    const luckyId = addTrack(db, { title: "Lucky", album: "OK Computer", artist: "Radiohead" });
+    const picked: PlaylistSong = { source: "library", trackId: luckyId };
+    assert.equal(replacePlaylistEntry(db, playlistId, itemId, picked, 1_000).kind, "replace");
+    assert.deepEqual(titles().slice(4), ["Lucky"]);
+    assert.equal(entryAt(4)?.addedAt, 50);
+  });
+
+  test("a song the playlist holds already changes nothing", () => {
+    appendPlaylistSongs(db, playlistId, [unavailable("Lucky")], 50);
+    const itemId = entryAt(4)?.itemId ?? -1;
+    assert.deepEqual(replacePlaylistEntry(db, playlistId, itemId, library("Creep"), 1_000), {
+      kind: "alreadyIn",
+    });
+    assert.deepEqual(titles().slice(4), ["unavailable:Lucky"]);
+    assert.deepEqual(changedEntries(999), []);
+  });
+
+  test("an entry removed, or one that isn't unavailable or unsearched, changes nothing", () => {
+    appendPlaylistSongs(db, playlistId, [unavailable("Lucky")], 50);
+    const itemId = entryAt(4)?.itemId ?? -1;
+    removePlaylistItems(db, playlistId, [itemId], 100);
+    const lucky = stream(yt("lucky", { title: "Lucky" }));
+    assert.deepEqual(replacePlaylistEntry(db, playlistId, itemId, lucky, 1_000), { kind: "gone" });
+    const airbag = entryAt(1)?.itemId ?? -1;
+    assert.deepEqual(replacePlaylistEntry(db, playlistId, airbag, lucky, 1_000), { kind: "gone" });
+    assert.deepEqual(titles(), ["Daydreaming", "Airbag", "Creep", "Airbag"]);
   });
 });
 

@@ -7,6 +7,7 @@ import {
   inLibraryStack,
   isDetailPath,
   playlistAddSongsPath,
+  playlistReplaceEntryPath,
   tabOfPath,
 } from "./index.ts";
 
@@ -75,6 +76,19 @@ describe("playlistAddSongsPath", () => {
   test("uses the Library stack for screens opened outside a section tab", () => {
     assert.equal(playlistAddSongsPath("/library/playlist/2", 2), "/library/playlist/2/add");
     assert.equal(playlistAddSongsPath("/search", 2), "/library/playlist/2/add");
+  });
+});
+
+describe("playlistReplaceEntryPath", () => {
+  test("opens Replace… on the playlist's stack, naming the entry it replaces", () => {
+    assert.equal(
+      playlistReplaceEntryPath("/playlists/playlist/2", { playlistId: 2, itemId: 41 }),
+      "/playlists/playlist/2/replace?item=41",
+    );
+    assert.equal(
+      playlistReplaceEntryPath("/search", { playlistId: 2, itemId: 41 }),
+      "/library/playlist/2/replace?item=41",
+    );
   });
 });
 
