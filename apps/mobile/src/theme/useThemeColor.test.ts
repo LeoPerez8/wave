@@ -52,6 +52,35 @@ function Freeze({ frozen, children }: { frozen: boolean; children?: ReactNode })
   return createElement(Fragment, null, children);
 }
 
+test("a mounted tuple stays stable when other readers cycle through the cache", () => {
+  const answers: string[][] = [];
+  function Probe() {
+    answers.push(useThemeColor(["fill", "accent"]));
+    return null;
+  }
+  function Other({ size }: { size: number }) {
+    useThemeColor(Array<"accent">(size).fill("accent"));
+    return null;
+  }
+  let renderer: ReactTestRenderer | undefined;
+  try {
+    act(() => {
+      renderer = create(
+        createElement(
+          Root,
+          null,
+          createElement(Probe),
+          ...Array.from({ length: 70 }, (_, i) => createElement(Other, { key: i, size: i + 1 })),
+        ),
+      );
+    });
+    act(() => native.change({ "--color-background": "#123456" }));
+    assert.equal(answers.length, 1);
+  } finally {
+    act(() => renderer?.unmount());
+  }
+});
+
 test("reads several native colours together, preserving order and transparent fallbacks", () => {
   native.change({ "--color-accent": "#14b7a6" });
   let colors: readonly string[] = [];

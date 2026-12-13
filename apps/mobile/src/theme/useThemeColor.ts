@@ -4,7 +4,7 @@ import {
   type RecapColour,
   type ThemeColors,
 } from "@wave/core";
-import { useLayoutEffect, useSyncExternalStore } from "react";
+import { useLayoutEffect, useMemo, useSyncExternalStore } from "react";
 import { useCSSVariable } from "uniwind";
 
 /**
@@ -47,6 +47,21 @@ export function useThemeColorSource(): void {
   }, [values]);
 }
 
+// Keep a mounted reader's snapshot stable even if other readers evict its tuple.
+const colourReader = () => {
+  let previous: readonly string[] | undefined;
+  return (tokens: ThemeColor | readonly ThemeColor[]) => {
+    if (typeof tokens === "string") return book.colour(tokens);
+    if (
+      previous?.length !== tokens.length ||
+      tokens.some((token, i) => book.colour(token) !== previous![i])
+    ) {
+      previous = book.colours(tokens);
+    }
+    return previous as string[];
+  };
+};
+
 /**
  * Reads a colour token from global.css for native props that can't take a
  * className (navigation options, icon colours, status bar). Updates when the
@@ -60,7 +75,6 @@ export function useThemeColor(name: ThemeColor | readonly ThemeColor[]): string 
   // Read inside the snapshot so a mounted reader follows the live book (#1786).
   // Unrelated tokens keep their scalar or tuple identity across a theme change.
   "use no memo";
-  return useSyncExternalStore(subscribe, () =>
-    typeof name === "string" ? book.colour(name) : (book.colours(name) as string[]),
-  );
+  const read = useMemo(colourReader, []);
+  return useSyncExternalStore(subscribe, () => read(name));
 }

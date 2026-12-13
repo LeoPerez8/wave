@@ -13,6 +13,7 @@ import {
   syncedBucket,
   typedReleaseDateOf,
   typedReleaseEntry,
+  typedReleaseAnswerKey,
   typedReleaseKey,
   withSyncedBucketEntry,
 } from "./index.ts";
@@ -20,6 +21,19 @@ import {
 const TODAY = "2026-11-02";
 
 describe("a typed release date", () => {
+  test("synced album keys map to their song while malformed and older keys are ignored", () => {
+    const song = { title: "Água", artist: "  An Artist ", album: "Live (Deluxe)" };
+    const key = typedReleaseKey(song);
+    assert.equal(typedReleaseAnswerKey(key), releaseAnswerKey(song));
+    for (const bad of ["legacy", "null", "[]", '[1,"two","three"]', releaseAnswerKey(song)]) {
+      assert.equal(typedReleaseAnswerKey(bad), null);
+      assert.equal(
+        typedReleaseDateOf({ [bad]: "1987", [key]: "1991" }, { ...song, album: null }),
+        "1991",
+      );
+    }
+  });
+
   test("takes a year, a year and month, or a full date", () => {
     assert.deepEqual(readTypedReleaseDate({ year: "1985", month: "", day: "" }, TODAY), {
       ok: true,

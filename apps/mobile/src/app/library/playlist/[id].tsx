@@ -295,13 +295,21 @@ export default function PlaylistScreen() {
   const playlistId = parseId(id);
   const rawDetail = usePlaylist(playlistId);
   const sort = usePlaylistSongSort(rawDetail?.playlist.syncId ?? String(playlistId));
-  const { dates, typed } = usePlaylistDates(sort.key === "releaseDate");
+  const releaseDates = usePlaylistDates(sort.key === "releaseDate" ? rawDetail?.items : undefined);
   const detail = useMemo(
     () =>
       rawDetail == null || sort.key === "custom"
         ? rawDetail
-        : { ...rawDetail, items: orderPlaylistEntries(rawDetail.items, sort, dates, typed) },
-    [rawDetail, sort, dates, typed],
+        : {
+            ...rawDetail,
+            items: orderPlaylistEntries(
+              rawDetail.items,
+              sort,
+              releaseDates?.dates,
+              releaseDates?.typed,
+            ),
+          },
+    [rawDetail, sort, releaseDates],
   );
   useScreenContent(detail !== undefined);
   const known = useKnownRow("playlist", playlistId);
@@ -334,7 +342,7 @@ export default function PlaylistScreen() {
           playlistId={playlist.id}
           canAddSongs={playlistId > 0}
           customOrder={sort.key === "custom"}
-          showReleaseYear={sort.key === "releaseDate"}
+          releaseDates={releaseDates}
           items={items}
           members={collaboration?.members}
           header={<PlaylistHead shown={{ playlist, items }} collaboration={collaboration} />}

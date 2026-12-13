@@ -26,7 +26,7 @@ export interface ThemeColourBook {
   publish(values: readonly unknown[]): boolean;
   /** One token's resolved value, including the transparent fallback. */
   colour(name: string): string;
-  /** The same array until one of the requested colours changes. */
+  /** Reuses the last 64 combinations until a requested colour changes. */
   colours(names: readonly string[]): readonly string[];
 }
 
@@ -65,6 +65,7 @@ export const createThemeColourBook = (names: readonly string[]): ThemeColourBook
       const kept = answers.get(key);
       if (kept !== undefined) return kept.values;
       const values = asked.map(colour);
+      if (answers.size === 64) answers.delete(answers.keys().next().value!);
       answers.set(key, { names: [...asked], values });
       return values;
     },

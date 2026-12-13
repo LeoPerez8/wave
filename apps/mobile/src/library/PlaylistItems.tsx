@@ -1,4 +1,4 @@
-import { usePlaylistDates } from "./usePlaylistDates";
+import type { PlaylistDates } from "./usePlaylistDates";
 import { entryReleaseSong, releaseSongDate } from "./releaseSong";
 import {
   GoToSuggestions,
@@ -249,7 +249,7 @@ const DraggableEntry = memo(function DraggableEntry({
 
 type Props = {
   customOrder?: boolean;
-  showReleaseYear?: boolean;
+  releaseDates?: PlaylistDates | undefined;
   playlistId: number;
   /** This page belongs to an owner-editable ordinary or collaborative playlist. */
   canAddSongs: boolean;
@@ -328,7 +328,7 @@ export function PlaylistItems({
   header,
   empty,
   customOrder = true,
-  showReleaseYear = false,
+  releaseDates,
   members = NO_MEMBERS,
   preview = false,
 }: Props) {
@@ -580,7 +580,7 @@ export function PlaylistItems({
         : [...(index > 0 ? [moves.up] : []), ...(index < count - 1 ? [moves.down] : [])],
     [selecting, reorderable, count, moves],
   );
-  const { dates, typed } = usePlaylistDates(showReleaseYear);
+  const { dates, typed } = releaseDates ?? {};
   const decorateRow = useCallback(
     (row: ReactElement, item: Item, index: number) => {
       const key = itemKey(item);
@@ -755,7 +755,7 @@ export function PlaylistItems({
           maintainVisibleContentPosition={
             anchored && recommending
               ? keepRecommendations
-              : showReleaseYear
+              : releaseDates
                 ? keepYearPosition
                 : undefined
           }

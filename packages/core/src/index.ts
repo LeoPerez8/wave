@@ -3891,6 +3891,7 @@ export {
   releaseShownDate,
   typedReleaseDateOf,
   typedReleaseEntry,
+  typedReleaseAnswerKey,
   typedReleaseKey,
 } from "./typedReleaseDate.ts";
 export type {
