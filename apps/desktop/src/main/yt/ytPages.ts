@@ -48,6 +48,8 @@ export interface YtPagesDeps {
   readonly call: YtPagesCall;
   /** Remembers songs a page brought, so they can stream and be queued. */
   readonly keep: (songs: readonly YtAlbumSong[]) => void;
+  /** Notes the YouTube play counts a page's songs carry (`YtMusic.notePlayCounts`, #2113). */
+  readonly notePlayCounts?: (songs: readonly YtAlbumSong[]) => void;
   /** YT Music's setting: off, nothing is asked. */
   readonly enabled: () => boolean;
 }
@@ -190,12 +192,16 @@ export const createYtPages = (deps: YtPagesDeps): YtPagesShape => {
   const songs = (value: unknown) => {
     const found = ytSongs(value);
     deps.keep(found);
+    deps.notePlayCounts?.(found);
     return found;
   };
   const radio = (answer: unknown) => {
     const page = record(answer);
+    const all = list(page["songs"]);
+    // A music video's byline is where a radio shows a play count ("13K views").
+    deps.notePlayCounts?.(ytSongs(all.filter((song) => record(song)["video"] === true)));
     return {
-      songs: songs(list(page["songs"]).filter((song) => record(song)["video"] !== true)),
+      songs: songs(all.filter((song) => record(song)["video"] !== true)),
       continuation: text(page["continuation"]) ? page["continuation"] : null,
     };
   };

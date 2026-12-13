@@ -117,7 +117,13 @@ import {
   selectListDownloadMembers,
   type DownloadListMembers,
 } from "@wave/client/db/listDownloadMembers";
-import type { ListDownloadsScope, PlayContext, RadioCount, StreamGenres } from "@wave/core";
+import type {
+  ListDownloadsScope,
+  PlayContext,
+  RadioCount,
+  StreamGenres,
+  YtPlayCount,
+} from "@wave/core";
 import {
   playedTotalsRead,
   playedTotalsSteps,
@@ -498,6 +504,7 @@ import {
   candidateRadioCounts,
   selectCandidateCatalog,
 } from "@wave/client/db/candidateCatalog";
+import { addPlayCounts, selectPlayCounts } from "@wave/client/db/ytPlayCounts";
 import {
   hasUnscannedRoot,
   pruneLeftBy,
@@ -1853,6 +1860,17 @@ export class LibraryStore extends Context.Service<
       videoIds: readonly string[],
     ) => Effect.Effect<readonly RadioCount[], LibraryStoreError>;
     /**
+     * Keeps the YouTube play counts answers gave (#2113), a newer count over
+     * an older one, and takes out what leaves now and then. This phone only.
+     */
+    readonly addPlayCounts: (
+      counts: readonly YtPlayCount[],
+    ) => Effect.Effect<void, LibraryStoreError>;
+    /** The kept YouTube play counts of [videoIds], by video, in one read. */
+    readonly playCounts: (
+      videoIds: readonly string[],
+    ) => Effect.Effect<ReadonlyMap<string, YtPlayCount>, LibraryStoreError>;
+    /**
      * Every saved YT Music artist page's artist with who "Fans might also
      * like", in the page's order (the artist graph's similar artists).
      */
@@ -2123,6 +2141,8 @@ const make = Effect.gen(function* () {
   let upkept = false;
   /** When this session last pruned the candidate catalog (`catalogPruneDue`). */
   let catalogPrunedAt: number | null = null;
+  /** When this session last pruned the YouTube play counts (`catalogPruneDue`). */
+  let playCountsPrunedAt: number | null = null;
   const startupUpkeep = Effect.gen(function* () {
     if (upkept) return;
     upkept = true;
@@ -3175,6 +3195,16 @@ const make = Effect.gen(function* () {
     candidateCatalog: attempt("read the candidate catalog", (db) => selectCandidateCatalog(db)),
     candidateRadioCounts: (videoIds) =>
       attempt("read candidate radio counts", (db) => candidateRadioCounts(db, videoIds)),
+    addPlayCounts: (counts) =>
+      writeAttempt("keep YouTube play counts", () => {
+        // What leaves is days old: pruned on the session's first write, then once an hour.
+        const at = Date.now();
+        const prune = catalogPruneDue(playCountsPrunedAt, at);
+        addPlayCounts(db, counts, prune ? { pruneAt: at } : {});
+        if (prune) playCountsPrunedAt = at;
+      }),
+    playCounts: (videoIds) =>
+      attempt("read YouTube play counts", (store) => selectPlayCounts(store, videoIds)),
 
     ytArtistSimilar: attempt("read the saved artist pages' similar artists", (db) =>
       selectYtArtistSimilar(db),
