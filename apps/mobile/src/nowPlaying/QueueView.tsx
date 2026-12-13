@@ -1,6 +1,7 @@
 import { useRenderCost } from "@/lib/renderCost";
 import { useQueueAdders } from "@/collaboration/queueAdders";
 import { useStagedCount } from "@/lib/stagedCount";
+import { useStoreSelector } from "@/lib/storeSelector";
 import { useLocalisation } from "@/localisation/localisation";
 import type { LegendListRef } from "@legendapp/list/react-native";
 import { AnimatedLegendList } from "@legendapp/list/reanimated";
@@ -86,7 +87,6 @@ import {
 } from "@/playback/actions";
 import { openQueuedSongActions } from "@/playback/ActionsMenu";
 import {
-  useQueue,
   useQueueContext,
   useQueueRepeat,
   useQueueShuffle,
@@ -561,6 +561,22 @@ type QueueRow =
 const HISTORY_HEAD: QueueRow = { kind: "historyHead" };
 const BAR_ROW: QueueRow = { kind: "bar" };
 
+// The bar subscribes to Repeat and Shuffle itself. Only an actual change in
+// play order, playing position or source affects the list and its actions.
+const listQueue = (queue: QueueState) => queue;
+const sameListQueue = (a: QueueState, b: QueueState) =>
+  a.entries === b.entries && a.index === b.index && a.context === b.context;
+
+const missingBySongs = new WeakMap<ReturnType<typeof useMissingSongs>, ReadonlySet<string>>();
+const idsOfMissing = (songs: ReturnType<typeof useMissingSongs>): ReadonlySet<string> => {
+  const known = missingBySongs.get(songs);
+  if (known !== undefined) return known;
+  const ids = new Set<string>();
+  for (const song of songs) ids.add(String(song.id));
+  missingBySongs.set(songs, ids);
+  return ids;
+};
+
 const rowKey = (row: QueueRow): string =>
   row.kind === "history"
     ? `history:${row.entry.key}`
@@ -619,7 +635,7 @@ const barOffset = (history: number): number => (history === 0 ? 0 : SECTION_HEAD
  * [ground] is the sheet's ground, and [paneTop] where the Queue view sits on
  * the sheet: the sticky bar draws its slice of the ground.
  */
-export function UpNextList({
+export const UpNextList = memo(function UpNextList({
   bottomInset: paneInset,
   ground,
   paneTop,
@@ -632,18 +648,14 @@ export function UpNextList({
   useRenderCount("UpNextList");
   useRenderCost("UpNextList");
   usePerfVisible("queue");
-  const queue = useQueue();
+  const queue = useStoreSelector(queueState, listQueue, sameListQueue);
   const [pending, setPending] = useState<readonly PendingMove[]>([]);
   const shown = useMemo(() => withPendingMoves(queue, pending), [queue, pending]);
   const entries = useMemo(() => upNext(shown), [shown]);
   const adders = useQueueAdders(queue.context, entries);
   const history = useMemo(() => queueHistory(shown), [shown]);
   const tracks = useQueueTracks(queue.entries);
-  const missingSongs = useMissingSongs();
-  const missingIds = useMemo(
-    () => new Set(missingSongs.map((song) => String(song.id))),
-    [missingSongs],
-  );
+  const missingIds = idsOfMissing(useMissingSongs());
   const playingKey = currentEntry(queue)?.key ?? null;
   const batchLoading = useMagicBatchLoading();
   const batchFailed = useMagicBatchFailed();
@@ -651,15 +663,6 @@ export function UpNextList({
   const footnote = useMagicQueueFootnote();
   const libraryOnly = useMagicQueueLibraryOnly();
 
-  const rows = useMemo(
-    (): QueueRow[] => [
-      ...(history.length > 0 ? [HISTORY_HEAD] : []),
-      ...history.map((entry): QueueRow => ({ kind: "history", entry })),
-      BAR_ROW,
-      ...entries.map((entry, index): QueueRow => ({ kind: "upNext", entry, index })),
-    ],
-    [history, entries],
-  );
   const barIndex = history.length > 0 ? history.length + 1 : 0;
   // History sits above the start, out of sight, so only Up Next's rows are staged: a few a
   // frame until the screen and the draw distance under it are full, then the rest at once,
@@ -675,7 +678,27 @@ export function UpNextList({
     [entries.length, windowHeight, barIndex],
   );
   const mounted = useStagedCount(mounts);
-  const whole = mounted >= rows.length;
+  const whole = mounted >= barIndex + 1 + entries.length;
+  // The warm Activity gets only the first stage until it becomes visible.
+  // Keep History and the opening rows stable while staging. Build the long
+  // tail and its drag keys only once Legend List can actually show them.
+  const openingCount = (mounts.at(-2) ?? mounts[0]!) - barIndex - 1;
+  const opening = useMemo(() => {
+    const rows: QueueRow[] = [];
+    if (history.length > 0) rows.push(HISTORY_HEAD);
+    for (const entry of history) rows.push({ kind: "history", entry });
+    rows.push(BAR_ROW);
+    for (let index = 0; index < openingCount; index++)
+      rows.push({ kind: "upNext", entry: entries[index]!, index });
+    return rows;
+  }, [history, entries, openingCount]);
+  const rows = useMemo(() => {
+    if (!whole || openingCount === entries.length) return opening;
+    const all = opening.slice();
+    for (let index = openingCount; index < entries.length; index++)
+      all.push({ kind: "upNext", entry: entries[index]!, index });
+    return all;
+  }, [whole, opening, entries, openingCount]);
   const drawn = useMemo(() => (whole ? rows : rows.slice(0, mounted)), [whole, rows, mounted]);
   const sticky = useMemo(() => [barIndex], [barIndex]);
   const start = barOffset(history.length);
@@ -724,12 +747,12 @@ export function UpNextList({
     if (ids.length === 0) return;
     let live = true;
     // Each id read settles: its row, or null when the song is gone or the read failed.
-    const settle = (rows: readonly LibrarySong[]) => {
+    const settle = (songs: readonly LibrarySong[]) => {
       if (!live) return;
       setLibraryRows((before) => {
         const next = new Map(before);
         for (const id of ids) if (!next.has(id)) next.set(id, null);
-        for (const row of rows) next.set(row.id, row);
+        for (const row of songs) next.set(row.id, row);
         return next;
       });
     };
@@ -756,7 +779,11 @@ export function UpNextList({
     setPending((list) => [...list, move]);
     void moved.finally(() => setPending((list) => list.filter((other) => other !== move)));
   }, []);
-  const keys = useMemo(() => entries.map((entry) => entry.key), [entries]);
+  const dragCount = whole ? entries.length : openingCount;
+  const keys = useMemo(
+    () => Array.from({ length: dragCount }, (_, index) => entries[index]!.key),
+    [entries, dragCount],
+  );
   const { drag, rowDrag, liftedStyle, height, scroll, scrollRef } = useRowDrag({
     keys,
     bottomInset: endInset,
@@ -1090,4 +1117,4 @@ export function UpNextList({
       )}
     </View>
   );
-}
+});
