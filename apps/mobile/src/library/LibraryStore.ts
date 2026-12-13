@@ -62,7 +62,7 @@ import type {
   TrackDetails,
 } from "@wave/client";
 import { saveReleaseDate, saveTypedReleaseDate } from "@wave/client/db/releaseDates";
-import { streamedSongGenres } from "@wave/client/db/streamedGenres";
+import { streamGenres, streamedSongGenres } from "@wave/client/db/streamedGenres";
 import { streamGenreHints } from "@wave/client/db/genreClassifications";
 import type { GenrePass } from "@wave/client/genreClassifier";
 import { startPhoneGenres, type PhoneGenresOptions } from "./phoneGenres";
@@ -117,7 +117,7 @@ import {
   selectListDownloadMembers,
   type DownloadListMembers,
 } from "@wave/client/db/listDownloadMembers";
-import type { ListDownloadsScope, PlayContext, RadioCount } from "@wave/core";
+import type { ListDownloadsScope, PlayContext, RadioCount, StreamGenres } from "@wave/core";
 import {
   playedTotalsRead,
   playedTotalsSteps,
@@ -1819,6 +1819,13 @@ export class LibraryStore extends Context.Service<
       videoIds: readonly string[],
     ) => Effect.Effect<ReadonlyMap<string, readonly string[]>, LibraryStoreError>;
     /**
+     * What Magic Queue knows of the streams [videoIds]' genres, by video id (Core's
+     * `StreamGenres`): their own, else their classification's hints.
+     */
+    readonly streamGenres: (
+      videoIds: readonly string[],
+    ) => Effect.Effect<ReadonlyMap<string, StreamGenres>, LibraryStoreError>;
+    /**
      * Starts the genre classification's background pass on this phone's Library (#2105): every
      * read and write it makes waits for a free turn (`options.turn`).
      */
@@ -3149,6 +3156,8 @@ const make = Effect.gen(function* () {
       attempt("read streamed song genres", (db) => streamedSongGenres(db, videoIds)),
     streamGenreHints: (videoIds) =>
       attempt("read streamed song genre hints", (db) => streamGenreHints(db, videoIds)),
+    streamGenres: (videoIds) =>
+      attempt("read streamed songs' genres for Magic Queue", (db) => streamGenres(db, videoIds)),
     startGenres: (options) => Effect.promise(() => startPhoneGenres({ ...options, db })),
     graphRadios: attempt("read Home's mix catalog radios", (db) => graphRadios(db)),
     graphRadioPage: (after) =>

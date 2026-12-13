@@ -13,7 +13,7 @@ import {
   trackGenreCopy,
   videoGenreCopy,
 } from "./genreClassifications.ts";
-import { streamedSongGenres } from "./streamedGenres.ts";
+import { keepStreamedGenre, streamGenres, streamedSongGenres } from "./streamedGenres.ts";
 import { mixSongs, mixSongsInOrder, mixSongsPage } from "./mixInputs.ts";
 import { selectSongGenres } from "./tracks.ts";
 import { addTrack, openTestDatabase } from "./testDatabase.ts";
@@ -112,4 +112,41 @@ test("a stream's hints are read for the Genre mixes, and Stats never reads them"
     streamedSongGenres(db, ["v1", "v2"]).map((row) => row.id),
     ["v2"],
   );
+});
+
+test("Magic Queue reads a stream's own genres, else its hints", async () => {
+  const db = await openTestDatabase();
+  keepGenreClassification(
+    db,
+    "recording-1",
+    [videoGenreCopy("v1")],
+    albumClaim(["Rock"]),
+    VERSION,
+    1,
+  );
+  keepGenreClassification(
+    db,
+    "recording-2",
+    [videoGenreCopy("v2")],
+    storeClaim(["Jazz"]),
+    VERSION,
+    1,
+  );
+  // A phone's older Deezer answer is the stream's own genre, and outranks a hint.
+  keepGenreClassification(
+    db,
+    "recording-3",
+    [videoGenreCopy("v3")],
+    albumClaim(["Pop"]),
+    VERSION,
+    1,
+  );
+  keepStreamedGenre(db, "v3", "Metal");
+  keepStreamedGenre(db, "v4", null);
+  assert.deepEqual(Object.fromEntries(streamGenres(db, ["v1", "v2", "v3", "v4", "v5"])), {
+    v1: { genres: null, genreHints: ["Rock"] },
+    v2: { genres: ["Jazz"], genreHints: null },
+    v3: { genres: ["Metal"], genreHints: null },
+  });
+  assert.equal(streamGenres(db, []).size, 0);
 });

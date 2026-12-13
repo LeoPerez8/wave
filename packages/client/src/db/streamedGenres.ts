@@ -1,8 +1,8 @@
 /** Phone-local Deezer answers, including permanent misses, keyed by video id. */
 import { and, eq, gt, isNotNull, isNull, asc, sql } from "drizzle-orm";
-import type { RecapSongGenre } from "@wave/core";
+import type { RecapSongGenre, StreamGenres } from "@wave/core";
 import type { LibraryDatabase } from "./database.ts";
-import { confirmedStreamGenres } from "./genreClassifications.ts";
+import { confirmedStreamGenres, streamGenreHints } from "./genreClassifications.ts";
 import { playEvents, streamedGenres } from "./schema.ts";
 
 /** Bounded keyset page of videos in history that have never received an answer. */
@@ -53,4 +53,24 @@ export const streamedSongGenres = (
   for (const [id, genres] of confirmed)
     rows.push({ id, genre: genres[0] ?? null, genres: genres.length > 1 ? genres : null });
   return rows;
+};
+
+/**
+ * What Magic Queue knows of the streams [videoIds]' genres, by video id (Core's `StreamGenres`):
+ * their own (`streamedSongGenres`), else a provisional classification's hints. A stream with
+ * neither is left out.
+ */
+export const streamGenres = (
+  db: LibraryDatabase,
+  videoIds: readonly string[],
+): Map<string, StreamGenres> => {
+  const known = new Map<string, StreamGenres>();
+  if (videoIds.length === 0) return known;
+  for (const row of streamedSongGenres(db, videoIds)) {
+    const genres = row.genres?.length ? row.genres : row.genre === null ? [] : [row.genre];
+    if (genres.length > 0) known.set(String(row.id), { genres, genreHints: null });
+  }
+  for (const [videoId, hints] of streamGenreHints(db, videoIds))
+    if (!known.has(videoId)) known.set(videoId, { genres: null, genreHints: hints });
+  return known;
 };
