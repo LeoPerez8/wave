@@ -47,7 +47,7 @@ import {
 } from "@/sync/waveSignedIn";
 
 import { homeTurnOf } from "./homeWork";
-import { listeningNow, useListeningNow } from "./listeningNowStore";
+import { keptListening, useListeningNow } from "./listeningNowStore";
 import { otherOrbitsChoice } from "./otherOrbitsChoice";
 
 /** The served summaries as last read, with when. */
@@ -261,11 +261,11 @@ const shownFrom = (
 
 /** What Other orbits shows now, outside React (Edit's sheet). */
 export const currentOtherOrbits = (): OtherOrbitsShown =>
-  shownFrom(otherOrbitsChoice.get(), kept.get(), listeningNow());
+  shownFrom(otherOrbitsChoice.get(), kept.get(), keptListening());
 
 /** What Other orbits shows for [chosen] instead of the saved choice (Edit's sheet, before Done). */
 export const otherOrbitsShownFor = (chosen: readonly string[]): OtherOrbitsShown =>
-  shownFrom(chosen, kept.get(), listeningNow());
+  shownFrom(chosen, kept.get(), keptListening());
 
 /** Saves the people Other orbits shows, in order. */
 export const setOtherOrbitsChoice = otherOrbitsChoice.set;

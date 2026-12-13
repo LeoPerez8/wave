@@ -99,3 +99,35 @@ test("Home reads Listening now on focus and every 60 s in sight, never out of si
   act(() => renderer!.unmount());
   mock.timers.reset();
 });
+
+test("Home coming into focus reads at once, even a moment after a read, unless one goes on", async () => {
+  mock.timers.enable({ apis: ["setInterval", "Date"], now: 5_000_000 });
+  let renderer: ReturnType<typeof create> | undefined;
+  function Probe() {
+    useListeningNow();
+    return null;
+  }
+  act(() => {
+    renderer = create(createElement(Probe));
+  });
+  const first = harness.focus!();
+  assert.equal(harness.reads.length, 1);
+  const second = harness.focus!();
+  assert.equal(harness.reads.length, 1, "a read goes on: no other");
+  await act(async () => harness.reads.shift()!({ type: "failed", status: 500 }));
+  for (const blur of [first, second]) if (typeof blur === "function") blur();
+
+  mock.timers.tick(1_000);
+  const third = harness.focus!();
+  assert.equal(harness.reads.length, 1, "back into focus a second after a failed read");
+  await act(async () => harness.reads.shift()!({ type: "done", value: SERVED }));
+  if (typeof third === "function") third();
+
+  mock.timers.tick(1_000);
+  const fourth = harness.focus!();
+  assert.equal(harness.reads.length, 1, "back into focus a second after a read");
+  await act(async () => harness.reads.shift()!({ type: "done", value: SERVED }));
+  if (typeof fourth === "function") fourth();
+  act(() => renderer!.unmount());
+  mock.timers.reset();
+});

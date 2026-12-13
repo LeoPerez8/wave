@@ -2,6 +2,10 @@
 export const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
+/** Whether [value] is a number JSON can hold (not NaN, not infinite). */
+export const isFiniteNumber = (value: unknown): value is number =>
+  typeof value === "number" && Number.isFinite(value);
+
 /**
  * A setting stored as a JSON object, as a plain record to read field by field.
  * Nothing stored, unreadable JSON or anything but an object reads as empty, so

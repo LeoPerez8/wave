@@ -4262,6 +4262,7 @@ export {
   magicSessionDisliked,
   magicSessionTaste,
   orbitQueueSeeds,
+  orbitSongSeed,
   orbitRecordingKeys,
 } from "./orbitQueue.ts";
 export type { LibraryIdOf, OrbitQueueSeed, OrbitQueueSeeds } from "./orbitQueue.ts";
@@ -4323,6 +4324,7 @@ export {
 } from "./listeningNow.ts";
 export type {
   KeptListening,
+  ListeningReadMoment,
   ListeningLine,
   ListeningRow,
   ListeningSendInput,

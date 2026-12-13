@@ -86,8 +86,11 @@ export interface OrbitQueueSeeds {
   readonly libraryOnly: boolean;
 }
 
-/** How [song] seeds a Magic Queue: from the Library ([playableId]), a stream, or a search. */
-const orbitQueueSeed = (song: OrbitSong, playableId: LibraryIdOf): OrbitQueueSeed => {
+/**
+ * How [song] plays on this phone, an orbit song or a Listening now line's: from the Library's
+ * song of the same recording ([playableId]), else streamed by its video, else searched for.
+ */
+export const orbitSongSeed = (song: OrbitSong, playableId: LibraryIdOf): OrbitQueueSeed => {
   const trackId = playableId(song.recordingKey);
   if (trackId !== undefined) return { from: "library", trackId, title: song.title };
   const artists = splitCredit(song.credit);
@@ -130,7 +133,7 @@ export const orbitQueueSeeds = (
   { playableId, ytMusic }: { readonly playableId: LibraryIdOf; readonly ytMusic: boolean },
 ): OrbitQueueSeeds => {
   const songs = which === "all" ? summary.orbit : summary.orbit.slice(which, which + 1);
-  const seeds = songs.map((song) => orbitQueueSeed(song, playableId));
+  const seeds = songs.map((song) => orbitSongSeed(song, playableId));
   return {
     seeds: ytMusic ? seeds : seeds.filter((seed) => seed.from === "library"),
     libraryOnly: !ytMusic,

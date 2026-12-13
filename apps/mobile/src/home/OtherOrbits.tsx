@@ -11,7 +11,7 @@ import {
   type ServedOrbit,
 } from "@wave/core";
 import IconPlayerPlay from "@tabler/icons-react-native/IconPlayerPlay";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useWindowDimensions, View } from "react-native";
 import {
   cancelAnimation,
@@ -31,6 +31,7 @@ import { IconButton } from "@/components/IconButton";
 import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 import { WaveMark, type WaveFlow } from "@/components/WaveMark";
+import { useScreenSight } from "@/lib/screenSight";
 import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
 import { Press } from "@/motion/Press";
 import { pressedRect } from "@/motion/pressedRect";
@@ -39,6 +40,8 @@ import { runMagicQueueStart } from "@/playback/magicQueueStart";
 import { startOrbitMagicQueue } from "@/playback/orbitMagicQueue";
 import {
   openOrbitSongActions,
+  openOrbitSongMenu,
+  playOrbitSong,
   readOrbitTiles,
   type OrbitTile,
   type OrbitTiles,
@@ -87,17 +90,33 @@ const NO_TILES: readonly OrbitTile[] = [];
 const LINE_TYPE = { size: 13, height: 18 } as const;
 
 /**
+ * Whether Home is in sight (focused, not under a pushed screen or Now Playing, the app in
+ * front): spec › Performance rules 1, "Unseen is idle".
+ */
+const useHomeSeen = (): boolean => {
+  const sight = useScreenSight();
+  const subscribe = useCallback(
+    (onChange: () => void) => sight.subscribe(() => onChange()),
+    [sight],
+  );
+  return useSyncExternalStore(subscribe, sight.visible);
+};
+
+/**
  * Wave's waves before "Listening", in the accent colour at the line's text size, flowing on the
- * UI thread for as long as the line shows: one sweep per period of Home's title hint, linear, on
- * repeat. Still under Reduce motion. Every line of a size shares `WaveMark`'s frames.
+ * UI thread while the line shows and Home is in sight: one sweep per period of Home's title hint,
+ * linear, on repeat. Out of sight the repeat is cancelled and the still mark shows, until Home is
+ * seen again. Still under Reduce motion. Every line of a size shares `WaveMark`'s frames.
  */
 function ListeningWaves() {
   const colour = useThemeColor("accent");
   const { fontScale } = useWindowDimensions();
   const reduceMotion = useReducedMotion();
+  const seen = useHomeSeen();
+  const flows = seen && !reduceMotion;
   const phase = useSharedValue(0);
   useEffect(() => {
-    if (reduceMotion) return;
+    if (!flows) return;
     phase.set(0);
     phase.set(
       withRepeat(
@@ -107,10 +126,10 @@ function ListeningWaves() {
       ),
     );
     return () => cancelAnimation(phase);
-  }, [phase, reduceMotion]);
+  }, [phase, flows]);
   const flow = useMemo<WaveFlow | undefined>(
-    () => (reduceMotion ? undefined : { phase, running: true }),
-    [phase, reduceMotion],
+    () => (flows ? { phase, running: true } : undefined),
+    [phase, flows],
   );
   return (
     <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
@@ -124,34 +143,20 @@ function ListeningWaves() {
   );
 }
 
-/** [orbit]'s owner with [line]'s song as its orbit's one song, played and opened as an orbit song is. */
-const lineOwner = (orbit: ServedOrbit, line: ListeningLine) => ({
-  ...orbitOwner(orbit),
-  summary: { ...orbit.summary, orbit: [line.song] },
-});
-
 /**
  * The line under a person's name (#2134): "Listening · …" in the accent colour
  * after Wave's flowing waves, or "Listened <n> min ago · …" in the secondary tone. A
- * tap starts a Magic Queue from the song, as a tap on an orbit song does; a
- * long press opens its menu.
+ * tap plays the song itself (`playOrbitSong`); a long press opens its menu.
  */
 function ListeningLineRow({ orbit, line }: { orbit: ServedOrbit; line: ListeningLine }) {
   const { strings } = useLocalisation();
   const text = strings.home.otherOrbits;
-  const { title, credit } = line.song;
-  const owner = lineOwner(orbit, line);
-  const play = (): void => runMagicQueueStart(startOrbitMagicQueue(owner, 0));
   return (
     <Press
       accessibilityRole="button"
-      accessibilityLabel={
-        line.kind === "listening"
-          ? text.listeningLabel(orbit.name, title, credit)
-          : text.listenedLabel(orbit.name, line.minutes, title, credit)
-      }
-      onPress={play}
-      onLongPress={() => openOrbitSongActions(owner, 0, play)}
+      accessibilityLabel={text.lineLabel(orbit.name, line)}
+      onPress={() => void playOrbitSong(line.song)}
+      onLongPress={() => openOrbitSongMenu(line.song)}
       depth={0.02}
       className="flex-row items-center"
       style={{ gap: CELL * 0.75 }}
@@ -160,12 +165,12 @@ function ListeningLineRow({ orbit, line }: { orbit: ServedOrbit; line: Listening
         <>
           <ListeningWaves />
           <Text variant="footnote" tone="accent" weight={500} numberOfLines={1} className="shrink">
-            {text.listening(title, credit)}
+            {text.line(line)}
           </Text>
         </>
       ) : (
         <Text variant="footnote" tone="secondary" numberOfLines={1} className="shrink">
-          {text.listened(line.minutes, title, credit)}
+          {text.line(line)}
         </Text>
       )}
     </Press>

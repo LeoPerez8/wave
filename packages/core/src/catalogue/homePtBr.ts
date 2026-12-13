@@ -1,3 +1,4 @@
+import type { ListeningLine } from "../listeningNow.ts";
 import type { homeEn } from "./homeEn.ts";
 import { plural } from "../plural.ts";
 
@@ -61,12 +62,13 @@ export const homePtBr: typeof homeEn = {
     notServed: "Não é mais público",
     editNote:
       "Só aparecem perfis públicos com uma órbita. Quem estiver indisponível volta sozinho.",
-    listening: (title: string, artist: string) => `Ouvindo · ${title} — ${artist}`,
-    listened: (minutes: number, title: string, artist: string) =>
-      `Ouviu há ${minutes} min · ${title} — ${artist}`,
-    listeningLabel: (name: string, title: string, artist: string) =>
-      `${name} está ouvindo ${title}, de ${artist}. Começa uma Fila Mágica guiada pelo gosto de ${name}`,
-    listenedLabel: (name: string, minutes: number, title: string, artist: string) =>
-      `${name} ouviu ${title}, de ${artist}, há ${minutes} ${minutes === 1 ? "minuto" : "minutos"}. Começa uma Fila Mágica guiada pelo gosto de ${name}`,
+    line: (line: ListeningLine) =>
+      line.kind === "listening"
+        ? `Ouvindo · ${line.song.title} — ${line.song.credit}`
+        : `Ouviu há ${line.minutes} min · ${line.song.title} — ${line.song.credit}`,
+    lineLabel: (name: string, line: ListeningLine) =>
+      line.kind === "listening"
+        ? `${name} está ouvindo ${line.song.title}, de ${line.song.credit}. Toca a música`
+        : `${name} ouviu ${line.song.title}, de ${line.song.credit}, há ${line.minutes} ${line.minutes === 1 ? "minuto" : "minutos"}. Toca a música`,
   },
 };
