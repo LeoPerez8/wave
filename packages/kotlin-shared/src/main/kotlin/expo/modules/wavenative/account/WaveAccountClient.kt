@@ -262,7 +262,7 @@ class WaveAccountClient(
     const val ID = "[0-9A-Za-z_-]{1,128}"
     /** An invite search's text as `encodeURIComponent` writes it (Core's `SEARCH_TEXT`). */
     const val SEARCH_TEXT = "[0-9A-Za-z%_.!~*'()-]{0,1800}"
-    /** Core's `isCollaborationRequest`: the account's name, collaborations, the invite search and invites, a member's push and pull, public orbits. */
+    /** Core's `isCollaborationRequest`: the account's name, collaborations, the invite search and invites, a member's push and pull, public orbits, Listening now. */
     val COLLABORATION = listOf(
       "PUT" to Regex("""^/v1/account/name$"""),
       "POST" to Regex("""^/v1/collaboration$"""),
@@ -282,6 +282,8 @@ class WaveAccountClient(
       "PUT" to Regex("""^/v1/orbit$"""),
       "DELETE" to Regex("""^/v1/orbit$"""),
       "GET" to Regex("""^/v1/orbits$"""),
+      "POST" to Regex("""^/v1/listening$"""),
+      "GET" to Regex("""^/v1/listening$"""),
     )
   }
 }

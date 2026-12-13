@@ -160,16 +160,16 @@ const recentDislikes = (
 };
 
 /** Whether [key] can name something in a summary. */
-const isKey = (key: unknown): key is string =>
+export const isKey = (key: unknown): key is string =>
   typeof key === "string" && key !== "" && key.length <= ORBIT_KEY_MAX;
 
 const cut = (text: string): string => text.slice(0, ORBIT_TEXT_MAX);
 
-const isLength = (value: unknown): value is number | null =>
+export const isLength = (value: unknown): value is number | null =>
   value === null || (typeof value === "number" && Number.isFinite(value) && value >= 0);
 
 /** [song] as a summary holds it: a video or length the check doesn't take is left unknown. */
-const orbitSong = (song: OrbitSongSource): OrbitSong => ({
+export const orbitSong = (song: OrbitSongSource): OrbitSong => ({
   recordingKey: song.recordingKey ?? recordingKey(song),
   videoId: isKey(song.videoId) ? song.videoId : null,
   title: cut(song.title),
@@ -244,7 +244,7 @@ export const orbitSummary = (input: OrbitSummaryInput): OrbitSummary | null => {
   });
 };
 
-const isText = (value: unknown): value is string =>
+export const isText = (value: unknown): value is string =>
   typeof value === "string" && value.length <= ORBIT_TEXT_MAX;
 
 const parseOrbitSong = (value: unknown): OrbitSong | null => {

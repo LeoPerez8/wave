@@ -5,6 +5,7 @@
  * Core's `parseOrbitSummary`, keeps it as that gives it back, and serves it as kept.
  */
 
+import { removeListening } from "./listening.ts";
 import type { Client } from "./turso.ts";
 import { type OrbitSummary, recentWindowStart } from "@wave/core";
 
@@ -23,9 +24,18 @@ export const keepOrbit = async (
   });
 };
 
-/** Deletes [accountId]'s summary, if it has one. */
+/**
+ * Deletes [accountId]'s summary and its Listening now start (`listening.ts`), if it has them:
+ * the profile went private, or the orbit emptied.
+ */
 export const removeOrbit = async (db: Client, accountId: string): Promise<void> => {
-  await db.execute({ sql: "DELETE FROM public_orbits WHERE account_id = ?", args: [accountId] });
+  await db.batch(
+    [
+      { sql: "DELETE FROM public_orbits WHERE account_id = ?", args: [accountId] },
+      removeListening(accountId),
+    ],
+    "write",
+  );
 };
 
 /**
