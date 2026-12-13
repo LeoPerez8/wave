@@ -12,6 +12,7 @@
 import {
   explicitPassOver,
   inYourOrbitSongs,
+  isTasteAccount,
   jamOpeners,
   jamQueueSeeds,
   jamSeed,
@@ -20,7 +21,6 @@ import {
   ytTrackId,
   type DjSettings,
   type ExplicitFlag,
-  type MagicTasteAccount,
   type MagicTasteMember,
   type OrbitQueueSeed,
   type YtSong,
@@ -79,9 +79,9 @@ export const startJamMagicQueue = (
 ) =>
   Effect.gen(function* () {
     const store = yield* LibraryStore;
-    const accounts = members.filter((member): member is MagicTasteAccount => !("owner" in member));
+    const accounts = members.filter(isTasteAccount);
     yield* Effect.forEach(accounts, (account) => readOrbitLibrary(account), { discard: true });
-    const own = members.some((member) => "owner" in member) ? yield* ownOrbit(store) : [];
+    const own = members.some((member) => !isTasteAccount(member)) ? yield* ownOrbit(store) : [];
     const disliked = magicSessionDisliked(
       { tasteMembers: members },
       dislikedSongsNow(),

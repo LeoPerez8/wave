@@ -13,6 +13,7 @@ import {
   type PlayContext,
 } from "./playEvents.ts";
 import { compareRefIds } from "./refOrder.ts";
+import { isTasteAccount } from "./tasteAccount.ts";
 
 /** A played song, as the store reads it for the shelf. */
 export interface LatestPlayedSong<Id = number> {
@@ -145,7 +146,7 @@ export const recordedPlayContext = (
 ): PlayContext | null => {
   if (context?.kind !== "magic" || session === null || session.id !== context.id) return context;
   const members = session.tasteMembers ?? [];
-  const accounts = members.flatMap((member) => ("accountId" in member ? [member.accountId] : []));
+  const accounts = members.filter(isTasteAccount).map((member) => member.accountId);
   if (members.length > 1) return jamPlayContext(accounts);
   if (accounts.length === 1) return orbitPlayContext(accounts[0]!);
   if (session.plainPlay === true) return { kind: SONG_PLAY_CONTEXT, id: session.seed.id };

@@ -3148,6 +3148,7 @@ export {
   tasteWeight,
 } from "./tasteProfile.ts";
 export type { TasteHistory, TasteProfile, TasteSignal, TasteSignalKind } from "./tasteProfile.ts";
+export { isTasteAccount } from "./tasteAccount.ts";
 export {
   NO_NETWORK_USE,
   answerBytes,

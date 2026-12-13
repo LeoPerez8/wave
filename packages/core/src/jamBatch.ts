@@ -12,6 +12,7 @@ import {
   type MagicSession,
   type MagicSong,
 } from "./magicQueue.ts";
+import { isTasteAccount } from "./tasteAccount.ts";
 import { tasteWeight, type TasteProfile } from "./tasteProfile.ts";
 
 /**
@@ -138,9 +139,9 @@ export const jamEntryAdder = (
     (id): { name: string; photoUrl: string | null; orbit: string | null }[] => {
       const member = members.get(id);
       if (member === undefined) return [];
-      return "owner" in member
-        ? [{ name: owner.name, photoUrl: owner.photoUrl, orbit: null }]
-        : [{ name: member.name, photoUrl: member.photo ?? null, orbit: member.name }];
+      return isTasteAccount(member)
+        ? [{ name: member.name, photoUrl: member.photo ?? null, orbit: member.name }]
+        : [{ name: owner.name, photoUrl: owner.photoUrl, orbit: null }];
     },
   );
   const [first, ...more] = looks;

@@ -14,6 +14,7 @@ import {
   type MagicTasteAccount,
   type MagicTasteMember,
 } from "./magicQueue.ts";
+import { isTasteAccount } from "./tasteAccount.ts";
 import { orbitQueueSeeds, type LibraryIdOf, type OrbitQueueSeed } from "./orbitQueue.ts";
 import { ORBIT_TASTE_SONGS, orbitTaste } from "./orbitSummary.ts";
 import type { PassOver } from "./queue.ts";
@@ -67,7 +68,7 @@ const topTaste = (
   member: MagicTasteMember,
   { playableId, ownTaste }: JamSeedOptions,
 ): readonly TasteSong[] => {
-  if ("owner" in member)
+  if (!isTasteAccount(member))
     return (
       [...(ownTaste?.songs ?? [])]
         .filter(([, score]) => score > 0)
@@ -129,12 +130,11 @@ export const jamFirstSong = (
     );
   for (const member of members) {
     const id = magicTasteMemberId(member);
-    const orbit =
-      "owner" in member
-        ? ownOrbit.flatMap((seed) =>
-            ytMusic || seed.from === "library" ? [[seed, null] as const] : [],
-          )
-        : orbitSeedsOf(member);
+    const orbit = isTasteAccount(member)
+      ? orbitSeedsOf(member)
+      : ownOrbit.flatMap((seed) =>
+          ytMusic || seed.from === "library" ? [[seed, null] as const] : [],
+        );
     for (const [seed, key] of orbit) {
       const trackId = seedTrackId(seed);
       add([seedKey(seed), trackId, key === null ? null : `key:${key}`], id, () => ({
@@ -151,11 +151,11 @@ export const jamFirstSong = (
       }));
   const blend = blendedTaste(
     members.flatMap((member) =>
-      "owner" in member
-        ? ownTaste === null
+      isTasteAccount(member)
+        ? [orbitTaste(member.summary, playableId(member))]
+        : ownTaste === null
           ? []
-          : [ownTaste]
-        : [orbitTaste(member.summary, playableId(member))],
+          : [ownTaste],
     ),
   );
   const scoreOf = ({ trackId }: Candidate): number =>
@@ -186,7 +186,7 @@ export const jamFirstSong = (
     const sharing = best.candidate.members;
     return { seed: best.seed, members: order.filter((id) => sharing.includes(id)) };
   }
-  const first = members.find((member): member is MagicTasteAccount => !("owner" in member));
+  const first = members.find(isTasteAccount);
   if (first === undefined) return null;
   for (const [seed] of orbitSeedsOf(first)) {
     const trackId = seedTrackId(seed);
@@ -221,10 +221,9 @@ export const jamQueueSeeds = (
   if (opening !== null) for (const member of opening.members) add(opening.seed, member);
   for (const member of members) {
     const id = magicTasteMemberId(member);
-    const own =
-      "owner" in member
-        ? ownOrbit
-        : orbitQueueSeeds(member.summary, "all", { playableId: playableId(member), ytMusic }).seeds;
+    const own = isTasteAccount(member)
+      ? orbitQueueSeeds(member.summary, "all", { playableId: playableId(member), ytMusic }).seeds
+      : ownOrbit;
     for (const seed of own) add(seed, id);
   }
   return [...seeds.values()];
@@ -254,6 +253,9 @@ export const jamOpeners = (
  */
 export const jamSeed = (members: readonly MagicTasteMember[], catalogue: Catalogue): MagicSeed => ({
   kind: "list",
-  id: `jam:${members.flatMap((member) => ("owner" in member ? [] : [member.accountId])).join(",")}`,
+  id: `jam:${members
+    .filter(isTasteAccount)
+    .map((member) => member.accountId)
+    .join(",")}`,
   title: catalogue.dj.modeJam,
 });
