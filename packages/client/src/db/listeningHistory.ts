@@ -8,10 +8,11 @@ import {
   type PlaySnapshot,
   type YtAlbumSong,
 } from "@wave/core";
-import { and, asc, desc, eq, inArray, isNull, min, sql, type SQL } from "drizzle-orm";
+import { and, asc, eq, inArray, min, sql, type SQL } from "drizzle-orm";
 
 import type { SongRow } from "../types.ts";
 import type { LibraryDatabase } from "./database.ts";
+import { decodedValues } from "./offThreadReads.ts";
 import { playEvents, tracks } from "./schema.ts";
 import { hasFile, trackQuery } from "./tracks.ts";
 
@@ -46,23 +47,36 @@ const readPlays = (
   order: "newest" | "oldest",
   limit: number,
 ) => {
-  const by = order === "newest" ? desc : asc;
-  return db
-    .select({
-      id: playEvents.id,
-      trackId: playEvents.trackId,
-      videoId: playEvents.videoId,
-      recordingKey: playEvents.recordingKey,
-      streamedSong: playEvents.streamedSong,
-      startedAt: playEvents.startedAt,
-      snapshot: playEvents.snapshot,
-    })
-    .from(playEvents)
-    .where(and(eq(playEvents.counted, true), isNull(playEvents.importedFrom), where))
-    .orderBy(by(playEvents.startedAt), by(playEvents.id))
-    .limit(limit)
-    .all();
+  const by = order === "newest" ? sql`DESC` : sql`ASC`;
+  // The Home index includes skips. Walk only counted plays on history pages,
+  // leaving a single play opened by id to its primary key.
+  const index = limit === 1 ? sql.empty() : sql`INDEXED BY play_events_history_idx`;
+  return decodedValues(
+    db,
+    sql`
+    SELECT id, track_id, video_id, recording_key, streamed_song, started_at, snapshot
+    FROM play_events ${index}
+    WHERE counted = 1 AND imported_from IS NULL ${where ? sql`AND ${where}` : sql.empty()}
+    ORDER BY started_at ${by}, id ${by} LIMIT ${limit}`,
+    historyPlay,
+  );
 };
+
+const historyPlay = (row: readonly unknown[]) => ({
+  id: row[0] as number,
+  trackId: row[1] as number | null,
+  videoId: row[2] as string | null,
+  recordingKey: row[3] as string | null,
+  streamedSong:
+    row[4] === null
+      ? null
+      : (playEvents.streamedSong.mapFromDriverValue(row[4] as string) as YtAlbumSong),
+  startedAt: row[5] as number,
+  snapshot:
+    row[6] === null
+      ? null
+      : (playEvents.snapshot.mapFromDriverValue(row[6] as string) as PlaySnapshot),
+});
 
 type Play = ReturnType<typeof readPlays>[number];
 

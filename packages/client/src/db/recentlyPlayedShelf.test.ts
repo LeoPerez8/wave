@@ -9,7 +9,13 @@ import { finishReplaySteps, readConnections, replayRead } from "./offThreadReads
 import { homePlays, homePlaysRead, homePlaysSteps, recordPlay } from "./playHistory.ts";
 import { createPlaylist, deletePlaylist } from "./playlists.ts";
 import { contextSongs, type RecentlyPlayedEntry } from "./recentlyPlayed.ts";
-import { addTrack, asyncReadClient, openTestDatabase, type TestDatabase } from "./testDatabase.ts";
+import {
+  addTrack,
+  asyncReadClient,
+  traceQueries,
+  openTestDatabase,
+  type TestDatabase,
+} from "./testDatabase.ts";
 
 const play = (id: string, at: number, context: PlayContext | null): PlayEvent => ({
   trackId: id,
@@ -184,7 +190,14 @@ test("Recently played reads a page of plays at a time, however long the history"
       kind: "search",
       id: null,
     });
-  const shelf = homePlays(db).recentlyPlayed;
+  const { result, queries } = traceQueries(db, () => homePlays(db));
+  const plans = queries.filter((q) => q.sql.includes("imported_from")).map((q) => q.plan.join(" "));
+  assert.ok(plans.length > 1);
+  for (const plan of plans) {
+    assert.match(plan, /play_events_recent_idx/);
+    assert.doesNotMatch(plan, /TEMP B-TREE/);
+  }
+  const shelf = result.recentlyPlayed;
   assert.equal(shelf.length, 12);
   assert.equal(card(shelf[0]!), "album Same album (online)");
   assert.equal(card(shelf[1]!), "song Song g10 (streamed)");
@@ -199,6 +212,11 @@ test("Home's plays read for a replay are homePlays' (#1452)", async () => {
       (d) => homePlaysRead(d, scope),
       () => 0,
     );
+    const steps = homePlaysSteps(read.value);
+    let count = 0;
+    while (!steps.next().done) count++;
+    const plays = homePlays(db, scope);
+    assert.ok(count > 0 && count >= plays.recentlyPlayed.length + plays.mostPlayed.length);
     assert.deepEqual(
       (await finishReplaySteps(homePlaysSteps(read.value), () => 0)).value,
       homePlays(db, scope),

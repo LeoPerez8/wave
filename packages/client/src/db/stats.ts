@@ -274,12 +274,26 @@ export type ArtistPlays = Pick<ArtistStatsInput, "songIds" | "listening" | "song
 /**
  * The listening of the songs whose credit names [artistId], kept credits of
  * deleted songs included: `songListening`'s rows for those songs. Reads
- * only those songs' plays: the credits' artist indexes give the songs, the
- * play events' track index their plays.
+ * those songs by their credit indexes and looks up one total per song.
  */
-const artistListening = (db: LibraryDatabase, artistId: number): SongListening[] => {
+const artistListening = (
+  db: LibraryDatabase,
+  artistId: number,
+  now: number,
+): Pick<ArtistPlays, "listening" | "songPlays"> => {
+  const songPlays: PlayTotals[] = [];
+  const future: number[] = [];
   const songs = new Map<number, Omit<SongListening, "artistIds"> & { artistIds: number[] }>();
-  for (const { artistId: credited, ...song } of db.all<{
+  for (const {
+    artistId: credited,
+    sortKey: titleSort,
+    latestPlayAt,
+    countedMs,
+    ...song
+  } of db.all<{
+    sortKey: string | null;
+    latestPlayAt: number | null;
+    countedMs: number;
     trackId: number;
     inLibrary: number;
     countedPlays: number;
@@ -292,10 +306,7 @@ const artistListening = (db: LibraryDatabase, artistId: number): SongListening[]
         UNION
         SELECT track_id FROM deleted_track_artists WHERE artist_id = ${artistId}
       ), played AS (
-        SELECT play_events.track_id AS track_id, sum(play_events.counted) AS counted_plays,
-          sum(play_events.listened_ms) AS listened_ms, max(play_events.started_at) AS last_played_at
-        FROM songs CROSS JOIN play_events ON play_events.track_id = songs.track_id
-        GROUP BY play_events.track_id
+        SELECT play_totals.* FROM songs CROSS JOIN play_totals ON play_totals.track_id = songs.track_id
       ), credited AS (
         SELECT track_id, artist_id, position FROM track_artists
         WHERE track_id IN (SELECT track_id FROM played)
@@ -305,7 +316,9 @@ const artistListening = (db: LibraryDatabase, artistId: number): SongListening[]
       )
       SELECT played.track_id AS "trackId", tracks.id IS NOT NULL AS "inLibrary",
         played.counted_plays AS "countedPlays", played.listened_ms AS "listenedMs",
-        played.last_played_at AS "lastPlayedAt", credited.artist_id AS "artistId"
+        played.last_played_at AS "lastPlayedAt", credited.artist_id AS "artistId",
+        tracks.title_sort AS "sortKey", played.last_counted_at AS "latestPlayAt",
+        played.counted_listened_ms AS "countedMs"
       FROM played
       JOIN credited ON credited.track_id = played.track_id
       LEFT JOIN tracks ON tracks.id = played.track_id
@@ -313,10 +326,24 @@ const artistListening = (db: LibraryDatabase, artistId: number): SongListening[]
   )) {
     const known = songs.get(song.trackId);
     if (known === undefined) {
+      // Only clock skew can put an all-time counted play beyond the ranking window.
+      if (titleSort !== null && latestPlayAt !== null && song.countedPlays > 0) {
+        if (latestPlayAt > now) future.push(song.trackId);
+        else
+          songPlays.push({
+            id: song.trackId,
+            sortKey: titleSort,
+            countedPlays: song.countedPlays,
+            listenedMs: countedMs,
+            latestPlayAt,
+          });
+      }
       songs.set(song.trackId, { ...song, inLibrary: song.inLibrary === 1, artistIds: [credited] });
     } else known.artistIds.push(credited);
   }
-  return [...songs.values()];
+  if (future.length > 0)
+    for (const row of trackPlayTotals(db, { from: null, to: now }, future)) songPlays.push(row);
+  return { listening: [...songs.values()], songPlays };
 };
 
 /**
@@ -441,18 +468,5 @@ export const countedListeningPage = (db: LibraryDatabase, after: number): Counte
  * (`trackPlayTotals`).
  */
 export const artistPlays = (db: LibraryDatabase, artistId: number, now: number): ArtistPlays => {
-  const listening = artistListening(db, artistId);
-  const played = listening.filter((song) => song.inLibrary && song.countedPlays > 0);
-  return {
-    songIds: songsCrediting(db, artistId),
-    listening,
-    songPlays:
-      played.length === 0
-        ? []
-        : trackPlayTotals(
-            db,
-            { from: null, to: now },
-            played.map((song) => song.trackId),
-          ),
-  };
+  return { songIds: songsCrediting(db, artistId), ...artistListening(db, artistId, now) };
 };

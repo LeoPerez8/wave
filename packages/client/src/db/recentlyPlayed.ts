@@ -5,6 +5,7 @@
  * the plays a page at a time and finds what each card shows.
  */
 import {
+  finishSteps,
   mixReplayContext,
   parseTrackId,
   recentlyPlayedContexts,
@@ -14,7 +15,7 @@ import {
   type RecentPlay,
   type YtAlbumSong,
 } from "@wave/core";
-import { and, asc, desc, eq, inArray, isNotNull, isNull, or } from "drizzle-orm";
+import { and, asc, desc, eq, sql, isNotNull, isNull, or } from "drizzle-orm";
 
 import type { AlbumRow, ArtistRow, PlaylistRow, SongRow } from "../types.ts";
 import { selectAlbums } from "./albums.ts";
@@ -24,7 +25,7 @@ import type { OnlineAlbum, OnlineArtist, PlayedAlbum, PlayedArtist } from "./pla
 import { selectPlaylistsById } from "./playlists.ts";
 import * as schema from "./schema.ts";
 import { streamedSongsOf } from "./streamedSongs.ts";
-import { trackQuery, type TrackScope } from "./tracks.ts";
+import { songRows, type TrackScope } from "./tracks.ts";
 
 /** A song a card shows: a Library song, or a streamed one the Library hasn't. */
 export type RecentSong = SongRow | YtAlbumSong;
@@ -113,11 +114,19 @@ const songsOf = (
       : db
           .select({ id: tracks.id, videoId: tracks.videoId })
           .from(tracks)
-          .where(inArray(tracks.videoId, videoIds))
+          .where(
+            sql`${tracks.videoId} IN (SELECT value FROM json_each(${JSON.stringify(videoIds)}))`,
+          )
           .all();
   const wanted = [...ids, ...downloads.map((row) => row.id)];
   const rows = byId(
-    wanted.length === 0 ? [] : trackQuery(db, scope).where(inArray(tracks.id, wanted)).all(),
+    wanted.length === 0
+      ? []
+      : songRows(
+          db,
+          scope,
+          sql`WHERE tracks.id IN (SELECT value FROM json_each(${JSON.stringify(wanted)}))`,
+        ),
   );
   const songs = new Map<string, RecentSong>();
   for (const id of ids) {
@@ -181,15 +190,26 @@ export const recentlyPlayedEntries = (
   db: LibraryDatabase,
   scope: TrackScope = "library",
   limit = RECENTLY_PLAYED_SHELF,
-): RecentlyPlayedEntry[] => {
+): RecentlyPlayedEntry[] => finishSteps(recentlyPlayedSteps(recentlyPlayedRead(db, scope, limit)));
+
+export const recentlyPlayedRead = (
+  db: LibraryDatabase,
+  scope: TrackScope,
+  limit = RECENTLY_PLAYED_SHELF,
+) => {
   const contexts = playedContexts(db, limit);
-  if (contexts.length === 0) return [];
+  if (contexts.length === 0) return null;
   const playlists = selectPlaylistsById(db, numericIds(contexts, "playlist"));
   const albumIds = numericIds(contexts, "album");
   const albums: Map<number, AlbumRow> = byId(
     albumIds.length === 0
       ? []
-      : selectAlbums(db, inArray(schema.albums.id, albumIds), undefined, scope),
+      : selectAlbums(
+          db,
+          sql`albums.id IN (SELECT value FROM json_each(${JSON.stringify(albumIds)}))`,
+          undefined,
+          scope,
+        ),
   );
   const artistIds = numericIds(contexts, "artist");
   const artists: Map<number, ArtistRow> = byId(
@@ -200,8 +220,15 @@ export const recentlyPlayedEntries = (
     contexts.map((entry) => entry.trackId),
     scope,
   );
-  const streamedOn = scope === "library";
-  return contexts.flatMap((entry): RecentlyPlayedEntry[] => {
+  return { contexts, playlists, albums, artists, songs, streamedOn: scope === "library" };
+};
+
+export function* recentlyPlayedSteps(
+  read: ReturnType<typeof recentlyPlayedRead>,
+): Generator<void, RecentlyPlayedEntry[]> {
+  if (!read) return [];
+  const { contexts, playlists, albums, artists, songs, streamedOn } = read;
+  const card = (entry: RecentlyPlayedContext): RecentlyPlayedEntry[] => {
     const { context, playedAt } = entry;
     const played = { context, playedAt };
     const song = songs.get(entry.trackId);
@@ -232,8 +259,14 @@ export const recentlyPlayedEntries = (
     }
     if (entry.kind === "song") return song === undefined ? [] : [{ ...played, kind: "song", song }];
     return streamedOn ? [{ ...played, kind: "mix", song: song ?? null }] : [];
-  });
-};
+  };
+  const entries: RecentlyPlayedEntry[] = [];
+  for (const context of contexts) {
+    entries.push(...card(context));
+    yield;
+  }
+  return entries;
+}
 
 /**
  * The songs played in the mix [mix] (as it played, or played again from its

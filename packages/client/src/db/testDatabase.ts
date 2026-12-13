@@ -70,6 +70,10 @@ const lendLaterColumns = (db: TestDatabase): void => {
     db.run(sql.raw(`ALTER TABLE ${table} ADD COLUMN ${column} integer`));
     added.push(name);
   }
+  // Old fixtures use today's credit writer. Lend it an empty stamp until the
+  // upgrade creates the real revision and its triggers over the seeded rows.
+  if (db.all(sql`SELECT 1 FROM sqlite_master WHERE name='credit_revision'`).length === 0)
+    db.run(sql`CREATE TEMP TABLE credit_revision(revision integer, verified integer)`);
   lent.set(db, added);
 };
 
@@ -78,6 +82,7 @@ const takeBackLaterColumns = (db: TestDatabase): void => {
     const [table, column] = name.split(".") as [string, string];
     db.run(sql.raw(`ALTER TABLE ${table} DROP COLUMN ${column}`));
   }
+  db.run(sql`DROP TABLE IF EXISTS temp.credit_revision`);
   lent.delete(db);
 };
 
