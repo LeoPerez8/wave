@@ -35,6 +35,8 @@ interface Scope {
   list?: Record<string, unknown>;
   /** Up Next's adder cells (`useQueueAdders`); none by default. */
   adders?: { reserved: boolean; byKey: ReadonlyMap<string, EntryAdder> };
+  /** Up Next's listeners for adders read after it drew. */
+  adderListeners?: Set<() => void>;
   /** Reads Library rows by id, as `songsWithIds` does; none by default. */
   songs?: (ids: readonly number[]) => Promise<{ id: number }[]>;
   queue: { state: QueueState | null; listeners: Set<() => void> };
@@ -90,14 +92,19 @@ const [{ UpNextList }, { useSelectedTarget }] = await loadWithStubs<
     IconX: "i",
   }),
   "@legendapp/list/reanimated": stubModule(`
-      import { createElement, Fragment } from ${react};
+      import { createElement, memo } from ${react};
       // Every row drawn, as Legend List draws the ones on screen: each item through renderItem.
+      // Like Legend List, a drawn row renders again only when its item or extraData changes.
       const scope = ${shared};
+      const Cell = memo(
+        ({ item, renderItem }) => renderItem({ item }),
+        (before, after) => before.item === after.item && before.extraData === after.extraData,
+      );
       export const AnimatedLegendList = (props) => {
         scope.list = props;
-        const { data, keyExtractor, renderItem, ListFooterComponent } = props;
+        const { data, keyExtractor, renderItem, extraData, ListFooterComponent } = props;
         return createElement("view", null,
-          data.map(item => createElement(Fragment, { key: keyExtractor(item) }, renderItem({ item }))),
+          data.map(item => createElement(Cell, { key: keyExtractor(item), item, renderItem, extraData })),
           ListFooterComponent);
       };
     `),
@@ -171,9 +178,15 @@ const [{ UpNextList }, { useSelectedTarget }] = await loadWithStubs<
     `),
   "@/library/hooks": stubModule(`const none = []; export const useMissingSongs = () => none;`),
   "@/collaboration/queueAdders": stubModule(`
+      import { useSyncExternalStore } from ${react};
       const scope = ${shared};
       const none = { reserved: false, byKey: new Map() };
-      export const useQueueAdders = () => scope.adders ?? none;
+      const subscribe = (listener) => {
+        (scope.adderListeners ??= new Set()).add(listener);
+        return () => scope.adderListeners.delete(listener);
+      };
+      // Read after the first render, as the real hook reads them from the Library.
+      export const useQueueAdders = () => useSyncExternalStore(subscribe, () => scope.adders ?? none);
     `),
   "./hooks": stubModule(`const none = new Map(); export const useQueueTracks = () => none;`),
   "@/lib/renderCost": stubModule(`export const useRenderCost = () => {};`),
@@ -537,6 +550,42 @@ test("Up Next playing a collaborative playlist keeps an adder cell on every row,
     assert.equal(row("k5").addedByInitial, undefined);
     assert.equal(row("k5").reservesAddedBy, false);
     assert.equal(row("k5").accessibilityLabel, "Song, ");
+  } finally {
+    scope().adders = undefined;
+    await act(() => renderer?.unmount());
+  }
+});
+
+test("adders read after Up Next drew show on the rows already drawn (#2120)", async () => {
+  // Playlist 7 plays k3; the Queue opens before its adders are read.
+  const playing = queueAt(3);
+  show({ ...playing, context: { kind: "playlist", id: "7" } });
+  let renderer: ReactTestRenderer | undefined;
+  await act(() => {
+    renderer = create(
+      createElement(UpNextList, { bottomInset: 0, ground: {} as never, paneTop: 0 }),
+    );
+  });
+  try {
+    await drawAll();
+    const row = (key: string) => scope().props![key]!;
+    assert.equal(row("k5").addedByInitial, undefined, "no adder read yet");
+
+    // The read lands: Ana added k5, and k6 came with Play Next.
+    await act(() => {
+      scope().adders = {
+        reserved: true,
+        byKey: new Map([
+          ["k5", { initial: "A", name: "Ana Souza", photoUrl: "https://a/ana.jpg" }],
+        ]),
+      };
+      for (const listener of scope().adderListeners ?? []) listener();
+    });
+    assert.equal(row("k5").addedByInitial, "A", "the row already drawn shows who added it");
+    assert.equal(row("k5").addedByPhotoUrl, "https://a/ana.jpg");
+    assert.equal(row("k5").reservesAddedBy, true);
+    assert.equal(row("k6").addedByInitial, undefined, "a song lined up by hand shows no one");
+    assert.equal(row("k6").reservesAddedBy, true, "and keeps its cell");
   } finally {
     scope().adders = undefined;
     await act(() => renderer?.unmount());

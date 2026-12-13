@@ -25,6 +25,13 @@ export interface QueueAdders {
 const NONE: QueueAdders = { reserved: false, byKey: new Map() };
 const NO_ADDERS: ReadonlyMap<number, string> = new Map();
 
+/**
+ * The last adders read, by playlist item, kept for the next time the Queue opens so its rows show
+ * who added each song from its first frame while the read runs again. An item's adder never
+ * changes, and the lookup is by item, so ids this queue doesn't hold do no harm.
+ */
+let lastRead: ReadonlyMap<number, string> = NO_ADDERS;
+
 /** Up Next's adder cells; none outside a collaborative playlist. */
 export const useQueueAdders = (
   context: QueueContext | null,
@@ -37,15 +44,18 @@ export const useQueueAdders = (
     () => (collaboration === undefined ? [] : entries.flatMap((entry) => entry.itemId ?? [])),
     [collaboration, entries],
   );
-  const [adders, setAdders] = useState(NO_ADDERS);
   const wanted = itemIds.join(",");
+  const [adders, setAdders] = useState(() => (itemIds.length === 0 ? NO_ADDERS : lastRead));
   useEffect(() => {
     if (itemIds.length === 0) return setAdders(NO_ADDERS);
     let live = true;
     void appRuntime
       // oxlint-disable-next-line react/rules-of-hooks -- Effect Service.use resolves a service; it is not a React Hook.
       .runPromise(LibraryStore.use((store) => store.shuffleAdders(itemIds)))
-      .then((read) => live && setAdders(read))
+      .then((read) => {
+        lastRead = read;
+        if (live) setAdders(read);
+      })
       .catch(() => {});
     return () => {
       live = false;
