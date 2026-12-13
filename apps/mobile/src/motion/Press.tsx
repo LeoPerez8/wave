@@ -42,6 +42,7 @@ import { useLongPressDelayMs } from "@/settings/longPressDelay";
 
 import { cancelHeldTouch, holdTouch, moveHeldTouch, releaseHeldTouch } from "./heldTouch";
 import { measurePressed, type Measurable, type PressedPlace } from "./measureRect";
+import { armMenuPreview } from "./menuPreview";
 import { opensOnlyMenu } from "./menuLongPress";
 import { listenForAnchoredMenu } from "./menuRequest";
 import { runPressedAt, type PreparedHold } from "./pressedRect";
@@ -246,6 +247,7 @@ export function Press({
   const touchPoint = useRef<{ x: number; y: number } | undefined>(undefined);
   const lastPoint = useRef<{ x: number; y: number } | undefined>(undefined);
   const prepareTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const preview = useRef<(() => void) | undefined>(undefined);
   const preparedOpened = useRef<boolean | null>(null);
   const delay = delayLongPress ?? longPressDelay;
   const [key] = useState(() => ++lastKey);
@@ -257,6 +259,7 @@ export function Press({
   // A row that unmounts mid-hold can't report the finger lifting.
   useEffect(
     () => () => {
+      preview.current?.();
       intent.cancel();
       if (prepareTimer.current !== null) clearTimeout(prepareTimer.current);
       dropPreparedFrom(key);
@@ -310,7 +313,12 @@ export function Press({
   }, [menuRequestId, onMenuRequest]);
 
   // A long press called off: a card it prepared goes, and its timer stops.
+  const stopPreview = (): void => {
+    preview.current?.();
+    preview.current = undefined;
+  };
   const dropPrepared = (): void => {
+    stopPreview();
     if (prepareTimer.current !== null) clearTimeout(prepareTimer.current);
     prepareTimer.current = null;
     dropPreparedFrom(key);
@@ -318,6 +326,7 @@ export function Press({
 
   // A long press that opened no menu lets the finger go again.
   const openedNothing = (request: number): void => {
+    stopPreview();
     cancelLongPressTiming(key);
     menuPress.end(key);
     if (intent.cancel(request) && holding.current) {
@@ -351,6 +360,7 @@ export function Press({
         }
       },
     });
+    if (!opened) stopPreview();
     preparedOpened.current = opened;
     traceLongPress(key, "prepare-ended", `request=${request} cardRequested=${opened}`);
     // Past the delay already, and nothing to show.
@@ -478,6 +488,15 @@ export function Press({
           // is queued behind it, so it still waits for that lift to drop it (#1645).
           const rested = longPressPrepareWaitMs(touchAt.current - touchStamp.current);
           event.persist();
+          preview.current = armMenuPreview(place, {
+            touchAt: touchStamp.current,
+            delayMs: delay,
+            onChrome,
+            shown: (at) => {
+              veilLongPressTiming(key, at);
+              longPress(event);
+            },
+          });
           prepareTimer.current = setTimeout(() => prepare(event), rested);
         }
         restIntent.touchStart(event);
@@ -495,6 +514,7 @@ export function Press({
         onTouchMove?.(event);
       }}
       onTouchEnd={(event) => {
+        stopPreview();
         if (intent.release()) dropPrepared();
         menuPress.end(key);
         restIntent.lifted();
