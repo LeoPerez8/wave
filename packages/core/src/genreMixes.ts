@@ -626,6 +626,23 @@ export const songFamilies = (song: SongGenres, context?: GenreFamilyContext): Ge
   );
 
 /**
+ * How much a genre hint weighs beside a confirmed genre (a song's own, or a confirmed
+ * classification's): Magic Queue and the Genre mixes count a hinted song at this share.
+ */
+export const GENRE_HINT_WEIGHT = 0.5;
+
+/**
+ * The families a Library song's genre hints (`DiscoverLibrarySong.genreHints`) name, each once:
+ * none when the song has a family of its own, which always wins over a hint.
+ */
+export const songHintFamilies = (
+  song: Pick<DiscoverLibrarySong, "genre" | "genres" | "genreHints">,
+): GenreFamily[] =>
+  !song.genreHints?.length || songFamilies(song).length > 0
+    ? []
+    : songFamilies({ genre: null, genres: song.genreHints });
+
+/**
  * `songFamilies` for a song whose artist's own tags lean to [lean] (`rapFunkLean`): how
  * `genreProfile` reads `Rap/Funk Brasileiro` among an artist's other songs.
  */
@@ -708,12 +725,15 @@ export function* genreMixLibraryFilterSteps(
   library: GenreMixLibrary,
 ): Generator<void, (song: DiscoverLibrarySong) => boolean> {
   const key = genreFamily(family)?.key;
+  // A song hinted in the family joins it; a hint never takes one out.
+  const hinted = (song: DiscoverLibrarySong) => songHintFamilies(song).some((of) => of.key === key);
   if (key !== BRAZILIAN_FUNK.key && key !== "rb" && key !== HIP_HOP.key)
-    return (song) => key !== undefined && songFamilies(song).some((of) => of.key === key);
+    return (song) =>
+      key !== undefined && (songFamilies(song).some((of) => of.key === key) || hinted(song));
   const artists = yield* indexSteps(library.artists, (artist) => [artist.id, artist] as const);
   const profileOf = library.profileOf ?? (yield* libraryGenreProfilesSteps(library));
   const familiesOf = librarySongFamilies(library, artists, profileOf);
-  return (song) => familiesOf(song).some((of) => of.key === key);
+  return (song) => familiesOf(song).some((of) => of.key === key) || hinted(song);
 }
 
 interface FamilyArtist {
@@ -803,9 +823,16 @@ function* libraryFamiliesSteps(library: GenreMixLibrary): Generator<void, Ranked
       }
       ofSong = [...inherited.values()];
     }
-    const share = 1 / ofSong.length;
+    // A hinted song counts in its hints' families too, at reduced weight; never in fewer.
+    const hinted = songHintFamilies(song).filter(
+      (family) => !ofSong.some((of) => of.key === family.key),
+    );
     const songPlays = plays.get(song.id) ?? 0;
-    for (const family of ofSong) {
+    const shares = [
+      ...ofSong.map((family) => [family, 1 / ofSong.length] as const),
+      ...hinted.map((family) => [family, GENRE_HINT_WEIGHT / hinted.length] as const),
+    ];
+    for (const [family, share] of shares) {
       const entry = families.get(family.key) ?? { family, plays: 0, songs: 0, artists: new Map() };
       families.set(family.key, entry);
       entry.plays += songPlays * share;

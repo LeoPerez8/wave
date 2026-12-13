@@ -2,7 +2,7 @@ import { en, type Catalogue } from "./catalogueEn.ts";
 import { artistPhotoName } from "./artistPhoto.ts";
 import type { DislikedSongs } from "./dislikes.ts";
 import type { DiscoverMixLevel } from "./discoverMixLevels.ts";
-import type { DiscoverRadioSong } from "./discoverMixes.ts";
+import type { DiscoverLibrarySong, DiscoverRadioSong } from "./discoverMixes.ts";
 import {
   djMixSliders,
   parseDjSettings,
@@ -17,7 +17,7 @@ import {
   type DjRound,
 } from "./djRounds.ts";
 import { type GenreProfile, type GenreProfileOf, type GenreTagged } from "./genreAffinity.ts";
-import { commonStyle, songFamilies, songStyle } from "./genreMixes.ts";
+import { commonStyle, songFamilies, songHintFamilies, songStyle } from "./genreMixes.ts";
 import type { MixSliders } from "./mixSliders.ts";
 import { parseOrbitSummary, type OrbitSummary } from "./orbitSummary.ts";
 import type { PlayEnd } from "./playEvents.ts";
@@ -84,10 +84,16 @@ export interface MagicSong {
    * own tags; radio songs carry no style.
    */
   readonly style: string | null;
+  /**
+   * Its genre hint's family key (`songHintFamilies`), when it has no genre known: weighed at
+   * reduced weight (`GENRE_HINT_WEIGHT`), and never the only reason to leave it out. Absent
+   * for none.
+   */
+  readonly hint?: string | null;
 }
 
 /** A Library song as `magicLibrarySongs` reads it. */
-export interface MagicLibrarySong extends GenreTagged {
+export interface MagicLibrarySong extends GenreTagged, Pick<DiscoverLibrarySong, "genreHints"> {
   readonly id: number;
   /** Every artist it credits, primary first. */
   readonly artistIds: readonly number[];
@@ -107,12 +113,17 @@ export const magicLibrarySongs = (
 
 const magicSongMapper =
   (keys: ReadonlyMap<number, MagicArtistKey>) =>
-  (song: MagicLibrarySong): MagicSong => ({
-    trackId: String(song.id),
-    artists: song.artistIds.flatMap((id) => keys.get(id) ?? []),
-    genre: songFamilies(song)[0]?.key ?? null,
-    style: songStyle(song),
-  });
+  (song: MagicLibrarySong): MagicSong => {
+    const genre = songFamilies(song)[0]?.key ?? null;
+    const hint = genre === null ? (songHintFamilies(song)[0]?.key ?? null) : null;
+    return {
+      trackId: String(song.id),
+      artists: song.artistIds.flatMap((id) => keys.get(id) ?? []),
+      genre,
+      style: songStyle(song),
+      ...(hint === null ? {} : { hint }),
+    };
+  };
 
 /** Builds the shared Library-to-MagicSong mapper without one unbounded artist pass. */
 export function* magicLibraryMapperSteps(

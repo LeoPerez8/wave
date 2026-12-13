@@ -2786,11 +2786,13 @@ export {
 export type { YtChartArtist, YtChartKept } from "./ytChart.ts";
 export {
   GENRE_FAMILIES,
+  GENRE_HINT_WEIGHT,
   GENRE_MIX_COUNT,
   commonStyle,
   genreFamily,
   genreFamilyName,
   songFamilies,
+  songHintFamilies,
   genreMixDjCandidates,
   genreMixSeeds,
   genreStyle,
