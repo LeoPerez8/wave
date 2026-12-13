@@ -366,6 +366,14 @@ export const SCREEN_SCENARIOS: readonly CanvasScenario[] = [
   },
   {
     ...screen(
+      "home-dj-jam",
+      "/",
+      "Home's DJ card left in Jam: You, Marina and Caio's faces and its Jam with … line.",
+    ),
+    open: djJamScenario([JAM_OWNER, "canvas-marina", "canvas-caio"]),
+  },
+  {
+    ...screen(
       "other-orbits",
       "/",
       "Other orbits after In your orbit: Marina's, Caio's and Teo's carousels, with Edit.",
