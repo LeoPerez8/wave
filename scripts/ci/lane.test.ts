@@ -2,7 +2,15 @@
 // repository with its own origin, a lane root in a temporary folder and a `pnpm` that records
 // its calls instead of installing. The tests run side by side, each on its own copy.
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { exec, fixture, git, gitEnv, pathSeparator } from "./test-repo.ts";
@@ -39,6 +47,18 @@ const ROOM = "16384 50 20 200";
 const NO_ROOM = "5734 83 90 12";
 
 /**
+ * A process table ("<pid> <parent> <start> <name>") where the script (300) runs in a shell (200)
+ * that an agent session (100, started at 500) runs.
+ */
+const AGENT_ALIVE = "1 0 1 init\n100 1 500 claude.exe\n200 100 600 bash.exe\n300 200 700 bash";
+/**
+ * That agent gone and its PID reused by a process started later; the script now runs under
+ * another agent session (150).
+ */
+const AGENT_GONE =
+  "1 0 1 init\n100 1 900 notepad.exe\n150 1 950 codex.exe\n200 150 960 bash.exe\n300 200 970 bash";
+
+/**
  * A main checkout cloned from its own origin, with an empty lane root next to it. [lanes] and
  * [ceiling] lower the 8 lanes always there and the 12 at most; [readings] stand in for the
  * machine's, with no room by default.
@@ -48,6 +68,8 @@ const setup = async ({ lanes = 8, ceiling = 12, readings = NO_ROOM } = {}) => {
   const main = `${dir}/main`;
   const root = `${dir}/w`;
   const calls = `${dir}/pnpm-calls`;
+  /** The process table the script reads; a test swaps it to end the agent session. */
+  const machine = { processes: AGENT_ALIVE };
   const run = (...args: string[]) => runAs(undefined, ...args);
   const runAs = (owner: string | undefined, ...args: string[]) =>
     exec("bash", [script, ...args], {
@@ -61,6 +83,9 @@ const setup = async ({ lanes = 8, ceiling = 12, readings = NO_ROOM } = {}) => {
         WAVE_LANE_CEILING: String(ceiling),
         WAVE_LANE_READINGS: readings,
         WAVE_LANE_OWNER: owner,
+        WAVE_LANE_PROCESSES: machine.processes,
+        WAVE_LANE_SELF: "300",
+        T3CODE_THREAD_ID: "thread-1",
       },
     });
   /** The pnpm calls since the last look, as "<folder> <args>". */
@@ -75,7 +100,15 @@ const setup = async ({ lanes = 8, ceiling = 12, readings = NO_ROOM } = {}) => {
     await git(main, "commit", "-q", "-am", "lockfile");
     await git(main, "push", "-q", "origin", "main");
   };
-  return { dir, main, root, run, runAs, installs, changeLockfile };
+  return { dir, main, root, run, runAs, installs, changeLockfile, machine };
+};
+
+/** Commits a change on [lane]'s branch and pushes it. */
+const commitIn = async (lane: string, branch: string) => {
+  writeFileSync(`${lane}/work.txt`, `${Date.now()}\n`);
+  await git(lane, "add", "work.txt");
+  await git(lane, "commit", "-q", "-m", "work");
+  await git(lane, "push", "-q", "origin", branch);
 };
 
 describe("lane.sh", { concurrency: true }, () => {
@@ -264,11 +297,11 @@ describe("lane.sh", { concurrency: true }, () => {
       await runAs("chat 2", "take", "feat/2-b");
       assert.equal(
         (await run("list")).stdout,
-        "lane-1  feat/1-a  chat 1\nlane-2  feat/2-b  chat 2\n",
+        "lane-1  feat/1-a  active  chat 1\nlane-2  feat/2-b  active  chat 2\n",
       );
       assert.equal((await run("sync", "2")).status, 0);
       assert.equal((await run("release", "lane-2")).status, 0);
-      assert.equal((await run("list")).stdout, "lane-1  feat/1-a  chat 1\nlane-2  free\n");
+      assert.equal((await run("list")).stdout, "lane-1  feat/1-a  active  chat 1\nlane-2  free\n");
       assert.match((await run("release", "3")).stderr, /not a lane/);
       assert.ok(!existsSync(`${root}/lane-3`));
     });
@@ -282,7 +315,83 @@ describe("lane.sh", { concurrency: true }, () => {
       await run("release", "2");
       const { status, stdout, stderr } = await run("list");
       assert.equal(status, 0, stderr);
-      assert.equal(stdout, "lane-1  feat/1-a  chat 42\nlane-2  free\nlane-3  free\n");
+      assert.equal(stdout, "lane-1  feat/1-a  active  chat 42\nlane-2  free\nlane-3  free\n");
+    });
+  });
+
+  describe("holders", () => {
+    it("records the agent session above the shells as the lane's holder", async () => {
+      const { root, run, main } = await setup({ lanes: 1 });
+      await run("take", "feat/1-a");
+      const base = await git(main, "rev-parse", "origin/main");
+      const gitDir = await git(`${root}/lane-1`, "rev-parse", "--absolute-git-dir");
+      assert.equal(
+        readFileSync(`${gitDir}/wave-lane-holder`, "utf8"),
+        `100 500 ${base} thread-1\n`,
+      );
+    });
+
+    it("reuses a lane whose holder is gone and that holds no work", async () => {
+      const { root, run, runAs, machine } = await setup({ lanes: 1, ceiling: 1 });
+      await runAs("chat 1", "take", "feat/1-a");
+      machine.processes = AGENT_GONE;
+      assert.match((await run("list")).stdout, /^lane-1 {2}feat\/1-a {2}empty {2}chat 1\n$/);
+      const { status, stdout, stderr } = await runAs("chat 2", "take", "feat/2-b");
+      assert.equal(status, 0, stderr);
+      assert.equal(stdout, `${root}/lane-1\n`);
+      assert.match(stderr, /reusing lane-1, empty \(feat\/1-a, chat 1\)/);
+      assert.equal(await git(`${root}/lane-1`, "branch", "--show-current"), "feat/2-b");
+      assert.equal((await run("list")).stdout, "lane-1  feat/2-b  active  chat 2\n");
+    });
+
+    it("never reuses a lane whose holder is alive", async () => {
+      const { run } = await setup({ lanes: 1, ceiling: 1 });
+      await run("take", "feat/1-a");
+      assert.match((await run("take", "feat/2-b")).stderr, /all 1 lanes are taken/);
+    });
+
+    it("keeps a lane with changed files or unpushed commits parked", async () => {
+      const { root, run, machine } = await setup({ lanes: 2, ceiling: 2 });
+      await run("take", "feat/1-a");
+      await run("take", "feat/2-b");
+      writeFileSync(`${root}/lane-1/.gitignore`, "edited\n");
+      writeFileSync(`${root}/lane-2/work.txt`, "work\n");
+      await git(`${root}/lane-2`, "add", "work.txt");
+      await git(`${root}/lane-2`, "commit", "-q", "-m", "unpushed");
+      machine.processes = AGENT_GONE;
+      assert.match(
+        (await run("list")).stdout,
+        /^lane-1 {2}feat\/1-a {2}parked .*\nlane-2 {2}feat\/2-b {2}parked /,
+      );
+      assert.match((await run("take", "feat/3-c")).stderr, /all 2 lanes are taken/);
+      assert.equal(readFileSync(`${root}/lane-1/.gitignore`, "utf8"), "edited\n");
+    });
+
+    it("reuses a lane whose branch merged, even with its holder alive", async () => {
+      const { root, run, main } = await setup({ lanes: 1, ceiling: 1 });
+      await run("take", "feat/1-a");
+      await commitIn(`${root}/lane-1`, "feat/1-a");
+      assert.match((await run("list")).stdout, / active /);
+      await git(main, "fetch", "-q", "origin");
+      await git(main, "merge", "-q", "--ff-only", "origin/feat/1-a");
+      await git(main, "push", "-q", "origin", "main");
+      const { status, stderr } = await run("take", "feat/2-b");
+      assert.equal(status, 0, stderr);
+      assert.match(stderr, /reusing lane-1/);
+    });
+
+    it("reuses a lane taken before holders only once git left it alone for a day", async () => {
+      const { root, run, machine } = await setup({ lanes: 1, ceiling: 1 });
+      await run("take", "feat/1-a");
+      const gitDir = await git(`${root}/lane-1`, "rev-parse", "--absolute-git-dir");
+      rmSync(`${gitDir}/wave-lane-holder`);
+      machine.processes = AGENT_GONE;
+      assert.match((await run("list")).stdout, / unknown /);
+      assert.match((await run("take", "feat/2-b")).stderr, /all 1 lanes are taken/);
+      const dayAgo = new Date(Date.now() - 25 * 3600 * 1000);
+      utimesSync(`${gitDir}/logs/HEAD`, dayAgo, dayAgo);
+      assert.match((await run("list")).stdout, / empty /);
+      assert.equal((await run("take", "feat/2-b")).status, 0);
     });
   });
 
