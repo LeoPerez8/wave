@@ -187,3 +187,50 @@ The private `ambiente-audit.json` holds indices for a separate review of Ambient
 through each group of standalone and combined labels, up to 20 per group. Compare musical ambient,
 environmental recordings and borderline cases by ear before considering any mapping. No listening
 judgments were collected in this run.
+
+## Whole-Library profile baseline (#2152)
+
+```sh
+node scripts/genre-pilot/measure-library-baseline.ts
+```
+
+Run it before new feature or style lookups, so later runs have a baseline to compare with. It reads
+two kinds of input, read only, and writes `library-profile-baseline.json` and `.md` in the pilot
+directory. Both hold aggregates only: no title, path or recording key.
+
+- The frozen cohort: `frozen-sample.json`, with the confirmed styles in `replay-decisions.json`
+  and an optional `dj-features.json`. The command measures it twice and exits 1 unless both runs
+  give the same baseline, or if an input changed during the run.
+- Each device's Library now: the Desktop database (`%APPDATA%/Wave/wave.db`, or
+  `WAVE_DESKTOP_DB`) and its download journal (`kotlin/download-jobs-v1` beside it, or
+  `WAVE_DESKTOP_JOURNAL`), and a copy of a phone's database the owner supplies as `WAVE_PHONE_DB`
+  (`WAVE_PHONE_JOURNAL` for its journal). The database is read in one transaction. A device
+  without a database is reported unavailable, and each device is compared with the frozen
+  cohort: recordings in both, new, gone and unresolved.
+
+Copies are grouped by Core's strict identity (`strictRecordingIdentity`), so one recording
+counts once however many copies it has, and a live, remix or edit title stays a recording of its
+own (`library-baseline.ts`). A file the download journal names is a download, a file it doesn't
+name an import, and a Track without a file on the device a saved stream. Without a journal a
+file's source is `file`, and the frozen aggregate keeps no source at all (`unknown`). Each source
+gives its copies, recordings and unresolved groups, and the overlaps give recordings by the exact
+set of sources they come from.
+
+The complete profile is energy, acousticness and valence together. Its lower bound counts every
+unresolved copy as a recording without one; its upper bound counts each unresolved group, and
+each recording the cache could still fill, as one with one. All ten fields are counted by state:
+available, miss (a cached lookup without the field), pending and cleared (explicit states only),
+unknown (the cache holds nothing about the recording) and unavailable (the device has no feature
+cache; today only the phone keeps one, `dj_library_mood_features`). Styles are specific styles
+(Core's `songStyles`, families aside) from the recording's own tag or a confirmed recording-level
+decision, counted by origin; never from the artist or album.
+
+On 13 December 2026 the frozen cohort (7,895 copies, 7,484 identified recordings, 5 unresolved
+groups of 10 copies) reproduced on the second run. It had no feature cache, so all ten fields were
+unavailable: complete profiles 0, bounds 0.0% to 100.0%. 76 recordings (1.0%) had a supported
+specific style, 51 from `deezer-album` decisions and 25 from tags. The Desktop Library had 2,583
+copies: 2,575 identified recordings and 1 unresolved group of 2 copies. Of those, 2,329 copies were
+downloads (2,325 recordings), 10 imports (9) and 244 saved streams (244); 3 recordings were both a
+download and a saved stream. It has no feature cache either, and 3 recordings (0.1%) had a
+specific style from their tag. 2,333 of its recordings were in the frozen cohort, 239 were new and
+5,151 of the cohort's were not on this computer. No phone database was supplied.
