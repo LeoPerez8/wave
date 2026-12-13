@@ -80,6 +80,8 @@ export interface QueueEvidence {
   readonly origin: string;
   readonly family?: string;
   readonly style?: string;
+  /** All explicit styles of this recording, retained alongside the legacy first-style field. */
+  readonly styles?: readonly string[];
   readonly provisional?: boolean;
 }
 
@@ -179,7 +181,8 @@ export const summarizeQueues = (sessions: readonly QueueSession[]): QueueSummary
       };
       counts.recordings.add(song.recording);
       if (rows.some((row) => row.family !== undefined)) counts.families.add(song.recording);
-      if (rows.some((row) => row.style !== undefined)) counts.styles.add(song.recording);
+      if (rows.some((row) => row.style !== undefined || (row.styles?.length ?? 0) > 0))
+        counts.styles.add(song.recording);
       if (rows.some((row) => row.provisional === true)) counts.provisionalHints.add(song.recording);
       if (featureOrigins.includes(origin)) counts.soundFeatures.add(song.recording);
       byOrigin.set(origin, counts);
@@ -204,7 +207,11 @@ export const summarizeQueues = (sessions: readonly QueueSession[]): QueueSummary
     const both = (matches: (row: QueueEvidence) => boolean) =>
       left.evidence.some(matches) && right.evidence.some(matches);
     if (both((row) => !!row.family)) comparablePairs.family++;
-    if (both((row) => !!row.style)) comparablePairs.style++;
+    if (
+      left.evidence.some((row) => row.style !== undefined || (row.styles?.length ?? 0) > 0) &&
+      right.evidence.some((row) => row.style !== undefined || (row.styles?.length ?? 0) > 0)
+    )
+      comparablePairs.style++;
     if (both((row) => row.provisional === true)) comparablePairs.provisionalHint++;
     let featuresComparable = false;
     for (const [origin, feature] of Object.entries(left.features ?? {}))
