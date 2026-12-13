@@ -8,12 +8,28 @@
 #                                           lockfile changed since its last install
 #   scripts/lane.sh list                    each lane with its branch and owner, or free
 #   scripts/lane.sh main                    put the main checkout on the newest origin/main
-# WAVE_LANE_ROOT (default C:/w) and WAVE_LANES (default 8) say where the lanes live and how many;
-# WAVE_LANE_OWNER names who takes one (default: the time it was taken).
+# Lanes 1 to 8 are always there to take. With all 8 taken, take opens lane 9 and up, to 12 at
+# most, only while the machine has room for another (room_problems): free memory, committed
+# memory, CPU load and free disk, read at that moment. A refusal names each reading out of range.
+# WAVE_LANE_ROOT (default C:/w) says where the lanes live, and WAVE_LANE_OWNER who takes one
+# (default: the time it was taken). For tests only: WAVE_LANES and WAVE_LANE_CEILING can lower the
+# 8 and the 12, never raise them, and WAVE_LANE_READINGS stands in for the machine's readings.
 set -euo pipefail
 
 lane_root="${WAVE_LANE_ROOT:-C:/w}"
-lane_count="${WAVE_LANES:-8}"
+# The lanes always there, and the most there can be. The environment can only lower them.
+base_lanes=8
+ceiling=12
+[[ "${WAVE_LANES:-}" =~ ^[1-9][0-9]*$ ]] && [ "$WAVE_LANES" -lt "$base_lanes" ] && base_lanes="$WAVE_LANES"
+[[ "${WAVE_LANE_CEILING:-}" =~ ^[1-9][0-9]*$ ]] && [ "$WAVE_LANE_CEILING" -lt "$ceiling" ] &&
+  ceiling="$WAVE_LANE_CEILING"
+[ "$ceiling" -ge "$base_lanes" ] || ceiling="$base_lanes"
+
+# What a lane past the base needs from the machine when it opens.
+min_free_mb=8192    # free physical memory
+max_commit_pct=80   # committed memory, as a share of the commit limit
+max_cpu_pct=70      # CPU load, averaged over about 5 seconds
+min_disk_gb=30      # free space on the lane root's drive
 printf -v taken_at '%(%F %H:%M)T' -1
 owner="${WAVE_LANE_OWNER:-taken $taken_at}"
 
@@ -50,18 +66,87 @@ lane_is_free() { [ ! -e "$1" ] || { [ -e "$1/.git" ] && [ ! -e "$(owner_file "$1
 # Writes the owner file only if there is none, so two takers never get the same lane.
 claim() { (set -o noclobber && echo "$owner" >"$(owner_file "$1")") 2>/dev/null; }
 
-# Claims the first free lane, making it on first use, and prints its path.
+# The machine's readings, as "<free memory MB> <committed %> <CPU %> <free disk GB>": Windows'
+# own counters through PowerShell, else Linux's /proc and df.
+readings() {
+  if [ -n "${WAVE_LANE_READINGS:-}" ]; then
+    echo "$WAVE_LANE_READINGS"
+  elif command -v powershell.exe >/dev/null; then
+    WAVE_LANE_DRIVE="${lane_root:0:1}" powershell.exe -NoProfile -NonInteractive -Command '
+      $os = Get-CimInstance Win32_OperatingSystem
+      $cpu = 1..5 | ForEach-Object {
+        (Get-CimInstance Win32_Processor | Measure-Object LoadPercentage -Average).Average
+        Start-Sleep -Milliseconds 1000
+      } | Measure-Object -Average
+      $disk = (Get-PSDrive $env:WAVE_LANE_DRIVE).Free
+      $commit = 100 * ($os.TotalVirtualMemorySize - $os.FreeVirtualMemory) / $os.TotalVirtualMemorySize
+      "{0} {1} {2} {3}" -f [math]::Floor($os.FreePhysicalMemory / 1KB), [math]::Ceiling($commit),
+        [math]::Ceiling($cpu.Average), [math]::Floor($disk / 1GB)' | tr -d '\r'
+  else
+    local idle1 total1 idle2 total2 spent disk_dir="$lane_root"
+    cpu_times() { awk '/^cpu / {print $5 + $6, $2 + $3 + $4 + $5 + $6 + $7 + $8}' /proc/stat; }
+    read -r idle1 total1 < <(cpu_times)
+    sleep 5
+    read -r idle2 total2 < <(cpu_times)
+    spent=$((total2 - total1 > 0 ? total2 - total1 : 1))
+    [ -e "$disk_dir" ] || disk_dir=.
+    awk -v cpu="$(((100 * (spent - idle2 + idle1) + spent - 1) / spent))" \
+      -v disk="$(df -Pk "$disk_dir" | awk 'NR == 2 {print int($4 / 1048576)}')" '
+      /^MemAvailable:/ {free = $2} /^Committed_AS:/ {used = $2} /^CommitLimit:/ {limit = $2}
+      END {printf "%d %d %d %d\n", free / 1024, int((100 * used + limit - 1) / limit), cpu, disk}
+    ' /proc/meminfo
+  fi
+}
+
+# Each reading out of range for another lane, one per line; nothing when there's room.
+room_problems() {
+  local free commit cpu disk
+  read -r free commit cpu disk < <(readings)
+  [[ "$free $commit $cpu $disk" =~ ^[0-9]+\ [0-9]+\ [0-9]+\ [0-9]+$ ]] ||
+    { echo "couldn't read the machine (got \"$free $commit $cpu $disk\")"; return; }
+  [ "$free" -ge "$min_free_mb" ] ||
+    echo "free memory $(awk -v m="$free" 'BEGIN {printf "%.1f", m / 1024}') GB < $((min_free_mb / 1024)) GB"
+  [ "$commit" -le "$max_commit_pct" ] || echo "committed memory $commit% > $max_commit_pct%"
+  [ "$cpu" -le "$max_cpu_pct" ] || echo "CPU $cpu% > $max_cpu_pct%"
+  [ "$disk" -ge "$min_disk_gb" ] || echo "free disk $disk GB < $min_disk_gb GB"
+}
+
+# Claims [lane], making it on first use from [base], and prints its path.
+claim_lane() {
+  [ -e "$1" ] || git worktree add -q --detach "$1" "$2" || return 1
+  claim "$1" && echo "$1"
+}
+
+# Claims the first free lane of the base; past it, while the machine has room, a free lane
+# already made, else a new one. Prints its path, or why there is none on stderr.
 claim_free_lane() {
-  local n lane
-  for ((n = 1; n <= lane_count; n++)); do
+  local n lane problems
+  for ((n = 1; n <= base_lanes; n++)); do
     lane="$(lane_path "$n")"
-    lane_is_free "$lane" || continue
-    [ -e "$lane" ] || git worktree add -q --detach "$lane" "$1" || continue
-    if claim "$lane"; then
-      echo "$lane"
-      return
-    fi
+    lane_is_free "$lane" && claim_lane "$lane" "$1" && return
   done
+  for ((n = base_lanes + 1; n <= ceiling; n++)); do
+    lane_is_free "$(lane_path "$n")" && break
+  done
+  if [ "$n" -gt "$ceiling" ]; then
+    echo "lane.sh: all $ceiling lanes are taken; release one first." >&2
+    return 1
+  fi
+  problems="$(room_problems)"
+  if [ -n "$problems" ]; then
+    echo "lane.sh: all $base_lanes lanes are taken and the machine has no room for another: ${problems//$'\n'/; }. Release one first." >&2
+    return 1
+  fi
+  # Lanes already made come before new ones.
+  for ((n = base_lanes + 1; n <= ceiling; n++)); do
+    lane="$(lane_path "$n")"
+    [ -e "$lane" ] && lane_is_free "$lane" && claim_lane "$lane" "$1" && return
+  done
+  for ((n = base_lanes + 1; n <= ceiling; n++)); do
+    lane="$(lane_path "$n")"
+    [ -e "$lane" ] || { claim_lane "$lane" "$1" && return; }
+  done
+  echo "lane.sh: all $ceiling lanes are taken; release one first." >&2
   return 1
 }
 
@@ -109,7 +194,7 @@ take() {
   git fetch -q origin
   git rev-parse -q --verify "$base^{commit}" >/dev/null || die "$base is not a commit."
   trap unclaim_on_failure EXIT
-  taken="$(claim_free_lane "$base")" || die "all $lane_count lanes are taken; release one first."
+  taken="$(claim_free_lane "$base")" || exit 1
   if branch_exists "$branch"; then
     git -C "$taken" switch -q "$branch"
   else
@@ -122,7 +207,7 @@ take() {
 # A lane named by its number, its name or its path; nothing else, since release discards work.
 lane_named() {
   local n="${1##*lane-}"
-  [[ "$n" =~ ^[0-9]+$ ]] && [ "$n" -ge 1 ] && [ "$n" -le "$lane_count" ] && [ -e "$(lane_path "$n")" ] ||
+  [[ "$n" =~ ^[0-9]+$ ]] && [ "$n" -ge 1 ] && [ "$n" -le "$ceiling" ] && [ -e "$(lane_path "$n")" ] ||
     die "$1 is not a lane under $lane_root."
   lane_path "$n"
 }
@@ -138,8 +223,10 @@ release() {
 
 list() {
   local n lane
-  for ((n = 1; n <= lane_count; n++)); do
+  for ((n = 1; n <= ceiling; n++)); do
     lane="$(lane_path "$n")"
+    # Past the base, only the lanes made so far.
+    [ "$n" -le "$base_lanes" ] || [ -e "$lane" ] || continue
     if lane_is_free "$lane"; then
       echo "lane-$n  free"
     else
@@ -168,5 +255,5 @@ case "${1:-}" in
     ;;
   list) list ;;
   main) main_checkout ;;
-  *) sed -n 3,12p "$0" >&2; exit 64 ;;
+  *) sed -n 3,16p "$0" >&2; exit 64 ;;
 esac

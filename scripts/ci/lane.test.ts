@@ -34,8 +34,16 @@ echo "pnpm output"
   await git(main, "push", "-q", "origin", "main");
 });
 
-/** A main checkout cloned from its own origin, with an empty lane root next to it. */
-const setup = async ({ lanes = 8 } = {}) => {
+/** Machine readings ("<free MB> <committed %> <CPU %> <free disk GB>") with room, and without. */
+const ROOM = "16384 50 20 200";
+const NO_ROOM = "5734 83 90 12";
+
+/**
+ * A main checkout cloned from its own origin, with an empty lane root next to it. [lanes] and
+ * [ceiling] lower the 8 lanes always there and the 12 at most; [readings] stand in for the
+ * machine's, with no room by default.
+ */
+const setup = async ({ lanes = 8, ceiling = 12, readings = NO_ROOM } = {}) => {
   const dir = await fresh();
   const main = `${dir}/main`;
   const root = `${dir}/w`;
@@ -50,6 +58,8 @@ const setup = async ({ lanes = 8 } = {}) => {
         PATH: `${dir}/bin${pathSeparator}${process.env.PATH}`,
         WAVE_LANE_ROOT: root,
         WAVE_LANES: String(lanes),
+        WAVE_LANE_CEILING: String(ceiling),
+        WAVE_LANE_READINGS: readings,
         WAVE_LANE_OWNER: owner,
       },
     });
@@ -187,6 +197,80 @@ describe("lane.sh", { concurrency: true }, () => {
       const { status, stderr } = await run("release", "../main");
       assert.notEqual(status, 0);
       assert.match(stderr, /not a lane/);
+    });
+  });
+
+  describe("take, past the lanes always there", () => {
+    it("opens the next lane while the machine has room", async () => {
+      const { root, run } = await setup({ lanes: 1, readings: ROOM });
+      await run("take", "feat/1-a");
+      const { status, stdout, stderr } = await run("take", "feat/2-b");
+      assert.equal(status, 0, stderr);
+      assert.equal(stdout, `${root}/lane-2\n`);
+      assert.equal(await git(`${root}/lane-2`, "branch", "--show-current"), "feat/2-b");
+    });
+
+    it("refuses without room, naming every reading out of range", async () => {
+      const { root, run } = await setup({ lanes: 1 });
+      await run("take", "feat/1-a");
+      const { status, stdout, stderr } = await run("take", "feat/2-b");
+      assert.notEqual(status, 0);
+      assert.equal(stdout, "");
+      assert.equal(
+        stderr,
+        "lane.sh: all 1 lanes are taken and the machine has no room for another: " +
+          "free memory 5.6 GB < 8 GB; committed memory 83% > 80%; CPU 90% > 70%; " +
+          "free disk 12 GB < 30 GB. Release one first.\n",
+      );
+      assert.ok(!existsSync(`${root}/lane-2`));
+    });
+
+    it("refuses when one reading alone is out of range", async () => {
+      const { run } = await setup({ lanes: 1, readings: "16384 81 20 200" });
+      await run("take", "feat/1-a");
+      const { status, stderr } = await run("take", "feat/2-b");
+      assert.notEqual(status, 0);
+      assert.match(stderr, /no room for another: committed memory 81% > 80%\. Release/);
+    });
+
+    it("never reads the machine for the lanes always there", async () => {
+      const { run } = await setup({ lanes: 2, readings: "not a reading" });
+      assert.equal((await run("take", "feat/1-a")).status, 0);
+      assert.equal((await run("take", "feat/2-b")).status, 0);
+      const { stderr } = await run("take", "feat/3-c");
+      assert.match(stderr, /couldn't read the machine/);
+    });
+
+    it("takes a free lane already made before making a new one", async () => {
+      const { root, run, main } = await setup({ lanes: 1, readings: ROOM });
+      await run("take", "feat/1-a");
+      await git(main, "worktree", "add", "-q", "--detach", `${root}/lane-3`);
+      assert.equal((await run("take", "feat/2-b")).stdout, `${root}/lane-3\n`);
+      assert.equal((await run("take", "feat/4-d")).stdout, `${root}/lane-2\n`);
+    });
+
+    it("stops at the most lanes there can be, with room or not", async () => {
+      const { run } = await setup({ lanes: 1, ceiling: 2, readings: ROOM });
+      await run("take", "feat/1-a");
+      await run("take", "feat/2-b");
+      const { status, stderr } = await run("take", "feat/3-c");
+      assert.notEqual(status, 0);
+      assert.equal(stderr, "lane.sh: all 2 lanes are taken; release one first.\n");
+    });
+
+    it("lists, syncs and releases the lanes past the base", async () => {
+      const { root, run, runAs } = await setup({ lanes: 1, readings: ROOM });
+      await runAs("chat 1", "take", "feat/1-a");
+      await runAs("chat 2", "take", "feat/2-b");
+      assert.equal(
+        (await run("list")).stdout,
+        "lane-1  feat/1-a  chat 1\nlane-2  feat/2-b  chat 2\n",
+      );
+      assert.equal((await run("sync", "2")).status, 0);
+      assert.equal((await run("release", "lane-2")).status, 0);
+      assert.equal((await run("list")).stdout, "lane-1  feat/1-a  chat 1\nlane-2  free\n");
+      assert.match((await run("release", "3")).stderr, /not a lane/);
+      assert.ok(!existsSync(`${root}/lane-3`));
     });
   });
 

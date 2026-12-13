@@ -50,7 +50,8 @@ Code through `CLAUDE.md` and Gemini CLI through `.gemini/settings.json`. Skills 
 
 - Work in a lane: `scripts/lane.sh take <branch> [<base>]` prints a permanent worktree under
   `C:/w` with its own install, and `scripts/lane.sh release <lane>` frees it once the branch has
-  merged. The main checkout follows `main` (`scripts/lane.sh main`); read the current app there
+  merged. With 8 lanes taken, `take` opens a 9th and more (12 at most) only while the machine has
+  room, and otherwise says which reading stopped it: wait or ask the owner, never get around it. The main checkout follows `main` (`scripts/lane.sh main`); read the current app there
   and edit nowhere but a lane. While working, run `pnpm test:affected` and the typecheck of each
   package you touched.
 - Own Wave for the long run: fix what recurs in code, else in tooling or docs; what the next run
