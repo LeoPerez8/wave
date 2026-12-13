@@ -23,13 +23,14 @@ const [{ GlassSurface }] = await loadWithStubs<[typeof import("./Glass.tsx")]>(
   },
 );
 
+const surface = (blur: number, refraction: number) =>
+  createElement(GlassSurface, {
+    backdropId: "tabs",
+    cornerRadius: 24,
+    glass: { blur, refraction, tint: 50, rim: 40 },
+  });
+
 test("release glass shares a backdrop while each surface keeps its own effects", () => {
-  const surface = (blur: number, refraction: number) =>
-    createElement(GlassSurface, {
-      backdropId: "tabs",
-      cornerRadius: 24,
-      glass: { blur, refraction, tint: 50, rim: 40 },
-    });
   let tree: ReactTestRenderer | undefined;
   try {
     act(() => {
