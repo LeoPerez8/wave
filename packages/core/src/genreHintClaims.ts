@@ -14,10 +14,9 @@
  * they also carry the "artist leans to Brazilian funk" signal of `sourceGenreLabels`.
  */
 
-import { discoverEn } from "./catalogue/discoverEn.ts";
 import { splitCredit } from "./credits.ts";
 import type { GenreClaim } from "./genreEvidence.ts";
-import { genreFamily } from "./genreMixes.ts";
+import { BRAZILIAN_FUNK_FAMILY, genreFamily } from "./genreMixes.ts";
 import { foldAccentsAndCase } from "./library.ts";
 import { creditAliases, recordingKeyOf } from "./recordingMatch.ts";
 
@@ -132,7 +131,7 @@ export const guardedArtistClaim = (
     ? null
     : { ...claim, scope: "artist" };
 
-const BRAZILIAN_FUNK_KEY = genreFamily(discoverEn.brazilianFunk)!.key;
+const BRAZILIAN_FUNK_KEY = BRAZILIAN_FUNK_FAMILY.key;
 
 /**
  * Whether [recording]'s artist leans to Brazilian funk in the Library: another of the listener's

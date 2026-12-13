@@ -8,7 +8,7 @@
  */
 
 import { indexSteps } from "./buildSteps.ts";
-import { GENRE_HINT_WEIGHT } from "./genreMixes.ts";
+import { songGenreWeights } from "./genreMixes.ts";
 import type { MagicSong } from "./magicQueue.ts";
 import { ORBIT_PLAY_CONTEXT, type PlayContext, type PlayEvent } from "./playEvents.ts";
 
@@ -125,12 +125,9 @@ const score = (scores: Scores, kind: TasteSignalKind, song: MagicSong, points: n
   for (const artist of new Set(song.artists)) add(scores.artists, artist, points);
   if (kind === "dislike") return;
   add(scores.songs, song.trackId, points);
-  const genre = genreKey(song.genre);
-  if (genre !== null) add(scores.genres, genre, points);
-  else {
-    // A hint counts at reduced weight, and only for a song without a genre known.
-    const hint = genreKey(song.hint ?? null);
-    if (hint !== null) add(scores.genres, hint, points * GENRE_HINT_WEIGHT);
+  for (const { key, weight } of songGenreWeights(song)) {
+    const genre = genreKey(key);
+    if (genre !== null) add(scores.genres, genre, points * weight);
   }
 };
 
@@ -268,15 +265,9 @@ const factor = (
 export const tasteWeight = (profile: TasteProfile, song: MagicSong): number => {
   let artists = 0;
   for (const artist of new Set(song.artists)) artists += profile.artists.get(artist) ?? 0;
-  const genre = genreKey(song.genre);
-  // A hint (`MagicSong.hint`) counts at reduced weight, and only for a song without a genre known.
-  const hint = genre === null ? genreKey(song.hint ?? null) : null;
-  const genrePoints =
-    genre !== null
-      ? (profile.genres.get(genre) ?? 0)
-      : hint !== null
-        ? (profile.genres.get(hint) ?? 0) * GENRE_HINT_WEIGHT
-        : 0;
+  let genrePoints = 0;
+  for (const { key, weight } of songGenreWeights(song))
+    genrePoints += (profile.genres.get(genreKey(key) ?? "") ?? 0) * weight;
   return (
     factor(profile.songs.get(song.trackId) ?? 0, SONG) *
     factor(artists, ARTIST) *

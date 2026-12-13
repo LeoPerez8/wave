@@ -2,6 +2,7 @@
 import { artistNeighbourhood, type ArtistGraph } from "./artistGraph.ts";
 import { finishSteps, sortSteps } from "./buildSteps.ts";
 import { isDisliked, NO_DISLIKES, type DislikedSongs } from "./dislikes.ts";
+import { songGenreWeights } from "./genreMixes.ts";
 import {
   GENRE_AFFINITY_THRESHOLD,
   genreAffinity,
@@ -144,21 +145,24 @@ const incompatibleWith = (
   artists: readonly string[],
 ): boolean => {
   if (seed.profile == null || seed.profile.size === 0) return false;
+  const weights = library ? songGenreWeights(candidate) : [];
+  const own = weights.filter((genre) => !genre.hint);
   const profiles =
-    library && candidate.genre !== null
-      ? [new Map([[candidate.genre, 1]])]
+    own.length > 0
+      ? own.map((genre) => new Map([[genre.key, 1]]))
       : artists.flatMap((artist) => {
           const profile = profileOf(artist);
           return profile == null || profile.size === 0 ? [] : [profile];
         });
   // A hint never makes a song incompatible on its own: it only clears one that fits the seed.
-  const hint =
-    library && candidate.genre === null && candidate.hint != null ? candidate.hint : null;
-  if (hint !== null) profiles.push(new Map([[hint, 1]]));
+  const hints = own.length > 0 ? [] : weights.filter((genre) => genre.hint);
+  if (profiles.length === 0) return false;
   return (
-    profiles.length > (hint === null ? 0 : 1) &&
-    Math.max(...profiles.map((profile) => genreAffinity(seed.profile!, profile))) <
-      GENRE_AFFINITY_THRESHOLD
+    Math.max(
+      ...[...profiles, ...hints.map((genre) => new Map([[genre.key, 1]]))].map((profile) =>
+        genreAffinity(seed.profile!, profile),
+      ),
+    ) < GENRE_AFFINITY_THRESHOLD
   );
 };
 

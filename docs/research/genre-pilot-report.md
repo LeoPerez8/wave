@@ -146,11 +146,13 @@ MPB 3, Folk 1, two families 2.
 Provisional by family: Brazilian Funk 73, Pop 48, Hip-Hop 40, Rock 18, Pop and Rock 18,
 Electronic 9, R&B 8, Reggae 6, other families and mixes of families 61, outside any family 3.
 
-Brazilian funk: a funk name (Deezer "Soul & Funk", Apple "Funk", "Baile Funk" or "Brasileira")
-becomes Brazilian funk with two signals among an MC or DJ credit, the artist's other recordings, and
-another source; with one, it is a provisional hint. That gives 17 confirmed and 73 provisional. An
-Apple "Baile Funk" with nothing else behind it stays a hint, which is stricter than the private
-check before this ticket (33 confirmed, counting the open sources' evidence too).
+Brazilian funk: a name that is Brazilian funk outright ("Baile Funk", "Funk Carioca", "Funk
+Mandelão") maps to it like any other name, so a strict Apple match with one confirms it. The
+ambiguous names, Deezer "Soul & Funk" and Apple "Funk", are Brazilian funk only with a second
+signal: the artist's lean in the Library (its genres or another of its songs), or another source
+naming Brazilian funk outright. With only an MC or DJ credit they are a provisional hint, and with
+neither they stay R&B. The counts above came from an earlier version of this rule; the current
+counts are in "Brazilian funk names (review of #2100)" below.
 
 Names that claim nothing (Brasileira, Música do mundo, Música asiática, Ligeira, Natal, New Age,
 Relaxamento, Infantil) are dropped before deciding. Of the 300 unknowns, 221 have no Apple match
@@ -192,3 +194,40 @@ right (an ambient noise track hinted Ambient and Pop) and 2 wrong (a noise track
 Brazilian funk and trap song hinted Latin). The first wrong one looks like a homonym the app's guard
 is meant to catch. The 78 still unknown are mostly noise tracks whose artists no source knows, and
 fan uploads whose credit is the uploader's.
+
+## Matcher hand check (#2103)
+
+A hand check of 40 matches from Core's recording matcher on the private sample: 25 sampled from
+all matches and 15 from those the refined matcher newly makes. None is the wrong song. The old and
+new matchers disagreed on 9 recordings, and the new one was right on all 9.
+
+## Brazilian funk names (review of #2100)
+
+The Brazilian funk rule is now the one in the #2102 section above. Compared with the rule the
+replay first ran with: a name that is Brazilian funk outright confirms on a strict Apple match
+without anything else; an MC or DJ credit is no longer a second signal, so with an ambiguous name
+alone it gives only a hint; and "Brasileira" is no longer a funk name, so it claims nothing. In
+the app, another source's answer for the same recording now counts as a second signal, as it
+already did in the replay.
+
+Rerun on 2026-12-12, of the 1,748 gaps:
+
+| Outcome     | With hints | Without | First rule, with hints |
+| ----------- | ---------: | ------: | ---------------------: |
+| Confirmed   |      1,160 |   1,160 |                  1,164 |
+| Provisional |        510 |     276 |                    506 |
+| Conflicting |          0 |       0 |                      0 |
+| Unknown     |         78 |     312 |                     78 |
+
+1,160 of the 1,748 gaps (66.4%) are confirmed in a Wave family. Brazilian funk has 13 confirmed
+and 127 provisional (17 and 144 under the first rule). The 4 confirmations lost rested on an MC
+credit with Apple's "Brasileira", and stay provisional. 12 gaps whose only evidence was an MC
+credit with "Brasileira" are unknown without the artist hints; with them, all 12 still get a hint.
+
+Confirmed by family: Electronic 850, Rock 84, Pop 70, Hip-Hop 62, Brazilian Funk 13, Latin 13,
+R&B 13, Soundtrack 13, Country 8, Samba & Pagode 8, Reggae 7, Sertanejo 7, Forró & Axé 4, Punk 4,
+MPB 3, Folk 1.
+
+Provisional by family: Pop 91, Brazilian Funk 89, Hip-Hop 68, Rock 44, Electronic 32, Hip-Hop and
+Rock 22, Pop and Rock 19, Hip-Hop and Pop 16, Brazilian Funk and Hip-Hop 13, other families and
+mixes of families 107, outside any family 9.

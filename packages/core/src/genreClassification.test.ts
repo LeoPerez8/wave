@@ -10,6 +10,7 @@ import {
   catalogueOf,
   classifyGenre,
   decideGenre,
+  genreClaimsOf,
   genreClassificationVersion,
   genreHostAfter,
   genreHostOpen,
@@ -52,6 +53,40 @@ describe("classifyGenre", () => {
       [["deezer", "albumEdition", DEEZER_GENRE_SOURCE.version]],
     );
     assert.deepEqual(ask, [APPLE_GENRE_SOURCE]);
+  });
+
+  test("an ambiguous funk name and an MC credit need the artist's lean or another source; Apple's Baile Funk confirms alone", () => {
+    const mc: GenreRecording = { ...song, credit: "MC Faísca" };
+    const soulFunk = deezer({ albumGenres: ["Soul & Funk"] });
+    const alone = classifyGenre({ recording: mc, answers: [soulFunk] }).decision;
+    assert.equal(alone.outcome, "provisional");
+    assert.deepEqual(alone.genres, ["Brazilian Funk"]);
+    const apple = (names: string[]): GenreSourceAnswer => ({
+      source: "apple",
+      version: APPLE_GENRE_SOURCE.version,
+      checkedAt: 1,
+      finding: { trackIds: [1], genreNames: names },
+    });
+    assert.equal(
+      classifyGenre({ recording: mc, answers: [apple(["Funk"])] }).decision.outcome,
+      "provisional",
+    );
+    const leaning = classifyGenre({
+      recording: mc,
+      answers: [apple(["Funk"])],
+      library: [{ title: "Outra", credit: "MC Faísca", genres: ["Funk Carioca"] }],
+    }).decision;
+    assert.equal(leaning.outcome, "confirmed");
+    assert.deepEqual(leaning.genres, ["Brazilian Funk"]);
+    const baile = classifyGenre({ recording: mc, answers: [apple(["Baile Funk"])] }).decision;
+    assert.equal(baile.outcome, "confirmed");
+    assert.deepEqual(baile.genres, ["Baile Funk"]);
+    // Another source naming Brazilian funk outright is the second signal for Deezer's name.
+    const [claim] = genreClaimsOf(soulFunk, mc, [], [apple(["Baile Funk"])]);
+    assert.deepEqual(claim?.genres, ["Brazilian Funk"]);
+    assert.notEqual(claim?.edition, null);
+    const [hint] = genreClaimsOf(soulFunk, mc, [], [apple(["Funk"])]);
+    assert.equal(hint?.edition, null);
   });
 
   test("asks a source without an answer, or with one from an older version", () => {
@@ -172,6 +207,22 @@ describe("genreRecordingKey", () => {
     });
     assert.notEqual(file, null);
     assert.equal(file, stream);
+  });
+
+  test("every credited artist counts, in any order and alias", () => {
+    const key = (title: string, credit: string) =>
+      genreRecordingKey({ title, credit, album: null, durationMs: 180_000 });
+    const both = key("Night Drive", "Aurora Lane & MC Faísca");
+    assert.notEqual(both, null);
+    assert.equal(key("Night Drive", "Faísca, Aurora Lane"), both);
+    assert.equal(key("Night Drive (feat. Mc Faisca)", "Aurora Lane"), both);
+    assert.equal(key("Night Drive", "Faísca x Aurora Lane"), both);
+    assert.notEqual(key("Night Drive", "Aurora Lane"), both);
+    assert.notEqual(key("Night Drive", "Aurora Lane & Duda"), both);
+    assert.notEqual(
+      key("Night Drive", "Aurora Lane & Duda"),
+      key("Night Drive", "Aurora Lane & Lia"),
+    );
   });
 
   test("another version is another recording, and nothing to key on gives null", () => {

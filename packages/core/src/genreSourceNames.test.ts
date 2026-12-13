@@ -157,8 +157,19 @@ describe("source genre names", () => {
 });
 
 describe("Brazilian funk from source names", () => {
-  test("a funk name with an MC credit and a second signal is Brazilian funk", () => {
-    for (const name of ["Soul & Funk", "Funk", "Brasileira"]) {
+  test("a name that is Brazilian funk outright confirms it, whatever the credit", () => {
+    for (const name of ["Baile Funk", "Funk Carioca", "Funk Brasileiro", "Funk Mandelão"]) {
+      assert.deepEqual(funk([name]), { genres: ["Brazilian Funk"], hints: [] }, name);
+      assert.deepEqual(
+        funk([name], { artists: ["Teste"] }),
+        { genres: ["Brazilian Funk"], hints: [] },
+        name,
+      );
+    }
+  });
+
+  test("an ambiguous funk name is Brazilian funk with a second signal, with or without an MC credit", () => {
+    for (const name of ["Soul & Funk", "Funk"]) {
       assert.deepEqual(
         funk([name], { artists: ["MC Teste"], artistLean: true }),
         { genres: ["Brazilian Funk"], hints: [] },
@@ -169,47 +180,47 @@ describe("Brazilian funk from source names", () => {
         { genres: ["Brazilian Funk"], hints: [] },
         name,
       );
+      assert.deepEqual(
+        funk([name], { artists: ["Teste"], artistLean: true }),
+        { genres: ["Brazilian Funk"], hints: [] },
+        name,
+      );
     }
-    assert.deepEqual(
-      funk(["Soul & Funk"], { artists: ["Teste"], artistLean: true, otherSource: true }),
-      {
-        genres: ["Brazilian Funk"],
-        hints: [],
-      },
-    );
-    assert.deepEqual(funk(["Baile Funk"], { artists: ["DJ Teste"] }), {
-      genres: ["Brazilian Funk"],
+  });
+
+  test("an ambiguous funk name and an MC credit without a second signal stay a hint, never R&B", () => {
+    for (const name of ["Soul & Funk", "Funk"])
+      assert.deepEqual(
+        funk([name], { artists: ["MC Teste", "DJ Outro"] }),
+        { genres: [], hints: ["Brazilian Funk"] },
+        name,
+      );
+  });
+
+  test("an ambiguous funk name beside an outright one is Brazilian funk", () => {
+    assert.deepEqual(funk(["Soul & Funk", "Funk Carioca"]), {
+      genres: ["Brazilian Funk", "Brazilian Funk"],
       hints: [],
     });
   });
 
-  test("with one signal it stays a hint, and never becomes R&B", () => {
-    assert.deepEqual(funk(["Soul & Funk"], { artists: ["MC Teste"] }), {
+  test("Brasileira claims nothing, whatever the signals", () => {
+    assert.deepEqual(funk(["Brasileira"], { artists: ["MC Teste"], artistLean: true }), {
       genres: [],
-      hints: ["Brazilian Funk"],
+      hints: [],
     });
-    assert.deepEqual(funk(["Funk"], { artists: ["Teste"], artistLean: true }), {
-      genres: [],
-      hints: ["Brazilian Funk"],
-    });
-    assert.deepEqual(funk(["Brasileira"], { artists: ["Mc Teste"] }), {
-      genres: [],
-      hints: ["Brazilian Funk"],
-    });
-    assert.deepEqual(funk(["Baile Funk"]), { genres: [], hints: ["Brazilian Funk"] });
   });
 
   test("a hint gives way to another name's genre", () => {
-    assert.deepEqual(funk(["Brasileira", "Sertanejo"], { artists: ["MC Teste"] }), {
+    assert.deepEqual(funk(["Funk", "Sertanejo"], { artists: ["MC Teste"] }), {
       genres: ["Sertanejo"],
       hints: [],
     });
   });
 
-  test("without a signal Soul & Funk and Funk stay R&B, and Brasileira claims nothing", () => {
+  test("without a signal Soul & Funk and Funk stay R&B", () => {
     assert.deepEqual(funk(["Soul & Funk"], { artists: ["Teste"] }), { genres: ["R&B"], hints: [] });
     assert.deepEqual(funk(["Funk"]), { genres: ["R&B"], hints: [] });
-    assert.deepEqual(funk(["Brasileira"], { artists: ["Teste"] }), { genres: [], hints: [] });
   });
 
   test("an MC credit alone doesn't touch other names", () => {

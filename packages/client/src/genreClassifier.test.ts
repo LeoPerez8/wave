@@ -30,8 +30,10 @@ import {
 import {
   genreAnswers,
   genreClassification,
+  keepGenreAnswer,
   keepGenreClassification,
   pendingGenreTracks,
+  recordingOfCopy,
   trackGenreCopy,
   trackGenreTag,
   videoGenreCopy,
@@ -286,6 +288,40 @@ describe("createGenreClassifier", () => {
       1,
     );
     assert.equal(genreOf(db, id), "Jazz");
+  });
+
+  test("a copy kept under an older recording key moves to its new key with its answers and written genres", async () => {
+    const db = await openTestDatabase();
+    const id = addTrack(db, { title: "Night Drive", artist: "Aurora Lane" });
+    const deezer = fakeDeezer(["Rock"]);
+    // The key an older Core gave it: its first credited artist alone.
+    const old = "night drive\u001fauroralane\u001f";
+    keepGenreAnswer(
+      db,
+      old,
+      await deezer.source.ask(recordingOf("Night Drive", "Aurora Lane & Duda"), undefined!, 1),
+    );
+    keepGenreClassification(db, old, [trackGenreCopy(id)], reliable(["Rock"]), "older rules", 1);
+    assert.equal(genreOf(db, id), "Rock");
+    deezer.asked.length = 0;
+    const decision = await createGenreClassifier({
+      db,
+      sources: [deezer.source],
+      queues: queues(),
+    }).classify({
+      copy: trackGenreCopy(id),
+      recording: recordingOf("Night Drive", "Aurora Lane & Duda"),
+    });
+    const key = genreRecordingKey(recordingOf("Night Drive", "Aurora Lane & Duda"))!;
+    assert.notEqual(key, old);
+    assert.deepEqual(deezer.asked, []);
+    assert.notEqual(decision.reason, "fileTag");
+    assert.equal(recordingOfCopy(db, trackGenreCopy(id)), key);
+    assert.equal(genreClassification(db, key)?.rules, VERSION);
+    assert.equal(genreClassification(db, old), null);
+    assert.deepEqual(genreAnswers(db, old), []);
+    // Only a provisional decision now: the genre the older one wrote is taken off.
+    assert.equal(genreOf(db, id), null);
   });
 
   test("a failed source leaves the classification incomplete, to be asked again", async () => {
