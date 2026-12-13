@@ -74,3 +74,9 @@ apps/mobile/.impeccable/review/
 # Release performance runner output (scripts/perf): results and Perfetto traces.
 # A run worth keeping is copied into docs/performance/results/.
 /perf-results/
+
+# Local Magic Queue research exports
+WaveQueueCaptures*
+ExpoSQLiteStorage*
+queue-captures/
+replay-report.json

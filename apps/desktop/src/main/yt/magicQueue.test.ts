@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   artistGraph,
+  completeMagicRadioBatch,
   EMPTY_QUEUE,
+  parseMagicSession,
   reduceQueue,
   ytTrackId,
   type ArtistGraph,
@@ -15,6 +17,7 @@ import {
   type YtAlbumSong,
 } from "@wave/core";
 import { createMagicQueue, type MagicQueueInput, type MagicQueueSong } from "./magicQueue.ts";
+import { queueCaptureReport, type QueueCapture } from "@wave/client";
 import type { YtRadioRead } from "./ytPages.ts";
 
 const librarySong = (id: number, title: string): MagicQueueSong => ({
@@ -57,6 +60,8 @@ const setup = ({
   sliders,
   graph,
   streamGenres,
+  captures,
+  rejectAppend,
 }: {
   readonly streamGenres?: ReadonlyMap<string, StreamGenres>;
   readonly sliders?: MixSliders;
@@ -66,6 +71,8 @@ const setup = ({
   readonly findSong?: (song: SongSearchKey) => Promise<string | null>;
   readonly online?: boolean;
   readonly continuation?: () => MagicQueueInput | null;
+  readonly captures?: QueueCapture[];
+  readonly rejectAppend?: boolean;
 } = {}) => {
   let state: QueueState = EMPTY_QUEUE;
   const asked: string[] = [];
@@ -79,6 +86,7 @@ const setup = ({
   const magic = createMagicQueue({
     queue: () => state,
     dispatch: async (command: QueueCommand) => {
+      if (rejectAppend && command.type === "append") throw new Error("Queue replaced");
       state = reduceQueue(state, command, () => 0).state;
     },
     library: () => ({ songs: library, artists: [{ id: 1, name: "Daft Punk" }] }),
@@ -119,6 +127,9 @@ const setup = ({
     continuation,
     load: () => null,
     save: () => {},
+    ...(captures === undefined
+      ? {}
+      : { capture: (capture: QueueCapture) => captures.push(capture) }),
     random: () => 0,
     now: () => 1_000,
   });
@@ -131,6 +142,107 @@ const setup = ({
   const toLast = () => play({ type: "jumpTo", key: state.entries.at(-1)!.key });
   return { magic, asked, world, play, toLast, queue: () => state };
 };
+
+test("opted-in capture freezes first play and a real first batch for local replay", async () => {
+  const captures: QueueCapture[] = [];
+  const { magic, queue } = setup({ captures });
+  await magic.start({
+    seed: { kind: "track", id: "1", title: "Get Lucky" },
+    songs: [getLucky],
+    streamed: [],
+  });
+  await magic.settled();
+  assert.deepEqual(
+    captures.map((row) => row.phase),
+    ["firstPlay", "start"],
+  );
+  const batch = captures[1]!;
+  assert.equal(batch.sessionId, queue().context?.id);
+  assert.equal(batch.candidates.length, 9);
+  assert.deepEqual(
+    batch.accepted,
+    queue()
+      .entries.slice(1)
+      .map((entry) => entry.trackId),
+  );
+  assert.equal(batch.tailComplete, true);
+  assert.equal(batch.playableTail, "1");
+  const session = parseMagicSession(batch.session);
+  assert.ok(session);
+  const replay = completeMagicRadioBatch(
+    session,
+    batch.candidates
+      .filter((candidate) => candidate.pool === "seed")
+      .map(
+        (candidate) => candidate.snapshot as Parameters<typeof completeMagicRadioBatch>[1][number],
+      ),
+    batch.candidates
+      .filter((candidate) => candidate.pool === "liked")
+      .map(
+        (candidate) => candidate.snapshot as Parameters<typeof completeMagicRadioBatch>[2][number],
+      ),
+  );
+  assert.deepEqual(replay.trackIds, batch.accepted);
+});
+
+test("captured first batch and append count the seed's transition and the seam once, replayed by Core", async () => {
+  const captures: QueueCapture[] = [];
+  const { magic, toLast } = setup({ captures });
+  await magic.start({
+    seed: { kind: "track", id: "1", title: "Get Lucky" },
+    songs: [getLucky],
+    streamed: [],
+  });
+  await magic.settled();
+  await toLast();
+  assert.deepEqual(
+    captures
+      .filter((row) => row.phase !== "progress")
+      .map((row) => [row.phase, row.platform, row.kind]),
+    [
+      ["firstPlay", "desktop", "ordinary"],
+      ["start", "desktop", "ordinary"],
+      ["append", "desktop", "ordinary"],
+    ],
+  );
+  const append = captures.find((row) => row.phase === "append")!;
+  assert.equal(append.playableTail, captures[1]!.accepted.at(-1));
+  assert.equal(queueCaptureReport(captures).cohorts.ordinary.edges.played, 0);
+  const report = queueCaptureReport(captures);
+  const { ordinary } = report.cohorts;
+  assert.equal(ordinary.reproduced, 2);
+  assert.equal(ordinary.mismatched, 0);
+  assert.equal(ordinary.edges.first, 1);
+  assert.equal(ordinary.edges.seam, 1);
+  assert.equal(ordinary.edges.total, captures[1]!.accepted.length + append.accepted.length);
+  assert.equal(report.sessions[0]!.edges[0], `1>${captures[1]!.accepted[0]}`);
+  // No DJ cache was resident: every edge is reported missing, none dropped.
+  assert.equal(ordinary.edges.missing, ordinary.edges.total);
+  assert.equal(ordinary.sessionsWithoutChange, 1);
+});
+
+test("a sampled session starts from a random Library song not sampled before, tagged by cohort", async () => {
+  const captures: QueueCapture[] = [];
+  const { magic, queue } = setup({ captures });
+  const seed = await magic.startSampled("evaluation", new Set(["1"]));
+  await magic.settled();
+  assert.equal(seed, "2");
+  assert.equal(queue().entries[0]?.trackId, "2");
+  assert.ok(captures.length >= 2);
+  for (const row of captures) {
+    assert.equal(row.kind, "sampled-library-seed");
+    assert.equal(row.cohort, "evaluation");
+  }
+  assert.equal(await magic.startSampled("evaluation", new Set(["1", "2"])), null);
+  captures.length = 0;
+  await magic.start({
+    seed: { kind: "track", id: "1", title: "Get Lucky" },
+    songs: [getLucky],
+    streamed: [],
+  });
+  await magic.settled();
+  assert.ok(captures.every((row) => row.kind === "ordinary" && row.cohort === undefined));
+});
 
 test("a Magic Queue from a Library song plays it, with nine recommendations after it", async () => {
   const { magic, queue } = setup();
@@ -385,4 +497,49 @@ test("Discover's Artist variety keeps a batch near the seed's artists by the art
   assert.deepEqual(new Set(same), new Set(["Daft", "Justice"]), same.join());
   // Wander reaches past the graph's neighbours.
   assert.ok((await batch(5)).includes("Stranger"));
+});
+
+test("phone replay fills a short primary pool from frozen lower-priority mood candidates", async () => {
+  const captures: QueueCapture[] = [];
+  const { magic } = setup({ captures });
+  await magic.startSampled("development", new Set());
+  await magic.settled();
+  const row = captures[1]!;
+  assert.ok(row.accepted.length > 1);
+  const phone = {
+    ...row,
+    platform: "mobile" as const,
+    candidates: row.candidates.map((song) => ({
+      ...song,
+      priority: song.trackId === row.accepted.at(-1) ? 0 : 1,
+    })),
+    accepted: [row.accepted.at(-1)!, ...row.accepted.slice(0, -1)],
+  };
+  assert.equal(queueCaptureReport([phone]).cohorts.development.reproduced, 1);
+});
+
+test("sampling stops without starting a queue when radio is offline", async () => {
+  const captures: QueueCapture[] = [];
+  const { magic, queue } = setup({ captures, online: false });
+  assert.equal(await magic.startSampled("evaluation", new Set()), null);
+  await magic.settled();
+  assert.deepEqual(queue(), EMPTY_QUEUE);
+  assert.deepEqual(captures, []);
+});
+
+test("the first recommendation is reached even if the listener stops before an append", async () => {
+  const captures: QueueCapture[] = [];
+  const { magic, play, queue } = setup({ captures });
+  await magic.startSampled("evaluation", new Set());
+  await magic.settled();
+  await play({ type: "jumpTo", key: queue().entries[1]!.key });
+  assert.equal(queueCaptureReport(captures).cohorts.evaluation.edges.played, 1);
+});
+
+test("a rejected append contributes no recommendations to replay", async () => {
+  const captures: QueueCapture[] = [];
+  const { magic } = setup({ captures, rejectAppend: true });
+  await magic.startSampled("development", new Set());
+  await magic.settled();
+  assert.equal(queueCaptureReport(captures).cohorts.development.edges.total, 0);
 });

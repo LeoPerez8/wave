@@ -6,6 +6,7 @@
 import { selectDjLibraryMoodFeatures } from "@wave/client/db/djLibraryMoodFeatures";
 import { djCatalogMoodFeatureRows } from "@wave/client/db/djMoodFeatures";
 import { Database } from "@wave/client";
+import type { QueueCapture } from "@wave/client";
 import type { LibraryDatabase } from "@wave/client/db/database";
 import { selectAlbums } from "@wave/client/db/albums";
 import { trackGenreHints } from "@wave/client/db/genreClassifications";
@@ -257,6 +258,14 @@ const LISTS: readonly BrowseKind[] = ["album", "artist", "playlist"];
 /** YtFeatures over the Library, playback and the JVM; [online] is the system's connection. */
 export const ytFeaturesLayer = (options: {
   readonly online: () => boolean;
+  readonly capture?: (capture: QueueCapture) => void;
+  /** Research capture (#2153): sampled sessions to start once the Library and YT Music are ready. */
+  readonly sampleCaptures?: {
+    readonly cohort: NonNullable<QueueCapture["cohort"]>;
+    readonly count: number;
+    /** Seeds sampled before, read again before each draw. */
+    readonly used: () => ReadonlySet<string>;
+  };
   /** The app's language, for the name a mix's downloads group under; absent, English. */
   readonly language?: () => AppLanguage;
 }) =>
@@ -438,9 +447,9 @@ export const ytFeaturesLayer = (options: {
           : { seed: { ...source, title: song.title }, songs: [], streamed: [song] };
       };
 
-      // Warm an optional snapshot outside playback. Only the experimental build reads it.
+      // Warm an optional snapshot outside playback. Capture also needs profiles while ordering stays off.
       let transitionFeatures: ReadonlyMap<string, DjAudioFeatures> | undefined;
-      if (MAGIC_QUEUE_TRANSITIONS_EXPERIMENT) {
+      if (MAGIC_QUEUE_TRANSITIONS_EXPERIMENT || options.capture !== undefined) {
         yield* Effect.forkScoped(
           Effect.gen(function* () {
             yield* Effect.yieldNow;
@@ -454,6 +463,7 @@ export const ytFeaturesLayer = (options: {
         );
       }
       const magicQueue = createMagicQueue({
+        ...(options.capture === undefined ? {} : { capture: options.capture }),
         cachedFeatureOf: (id) => transitionFeatures?.get(id),
         queue: playback.queueState,
         dispatch: playback.dispatch,
@@ -486,6 +496,31 @@ export const ytFeaturesLayer = (options: {
           await magicQueue.settled();
         }),
       );
+      const sample = options.sampleCaptures;
+      if (sample !== undefined)
+        yield* Effect.forkScoped(
+          Effect.gen(function* () {
+            // Waits for a scanned Library and YT Music's real radio, up to ten minutes.
+            for (let tries = 0; tries < 300; tries++) {
+              if (
+                library.status().status !== "scanning" &&
+                current().songs.length > 0 &&
+                yt.enabled() &&
+                options.online()
+              )
+                break;
+              if (tries === 299) return;
+              yield* Effect.sleep("2 seconds");
+            }
+            for (let n = 0; n < sample.count; n++) {
+              const seed = yield* Effect.promise(() =>
+                magicQueue.startSampled(sample.cohort, sample.used()),
+              );
+              if (seed === null) return;
+              yield* Effect.promise(() => magicQueue.settled());
+            }
+          }),
+        );
 
       const artistSection = createArtistSection({
         db,
