@@ -39,3 +39,60 @@ partial, missing, eligible (two dimensions in common), changed and played (obser
 Sessions and batches that changed nothing stay counted. First-play, first-batch and append
 timings are reported per cohort. It writes only `replay-report.json` next to its input, and exits
 1 when a batch doesn't reproduce.
+
+## Provisional calibration and listening yield (#2164)
+
+The same replay command adds a private `calibration` section. The original counts describe
+Core's tail-only order. The calibration counts describe that order after independent safety
+checks. Compare the accepted baseline with #2163 using the current provisional score tolerance
+and improvement threshold (both 0.05). Version 1 captures do not certify a feature model
+version or approved styles. No combined style result is available. Supply #2189 through
+`calibrate(rows, order, clips)` once its Core implementation is ready. The callback receives
+the frozen row and the original seed profile when captured at start, even on appends.
+Never substitute the current tail for a missing seed.
+
+- Use development captures alone for tuning. Record the exact Core revision, feature versions,
+  tolerances and sampling policy before running held-out evaluation. Keep input files immutable.
+- Each source has start and append metrics for reproduced batches. Coverage counts the original
+  edges. Changed share divides removed directed edges by all original edges, including unknown
+  tails and unchanged sessions. The cohort section also counts observed edges, mismatches,
+  superseded rows and timings from the client. Offline replay milliseconds include selection
+  and validation and cannot estimate a change in device latency.
+- Jump and seed drift are paired distance sums over the same shared dimensions per comparison.
+  Divide each sum by its pair count. Drift weights distance by reciprocal position within
+  each batch so moving a poor match earlier costs more. These are proxies for tuning only.
+  A changed batch must lower total jump without increasing measured seed drift, preserve the
+  selected set, source and tier, move each song at most one place and introduce no artist repeat.
+  A failed audit keeps baseline and disqualifies the session. Core remains responsible for
+  session eligibility and the immutable boundary around published, manual and first-play items.
+- To estimate playable yield, set `WAVE_AUTHORIZED_CLIPS` to a private JSON object file
+  outside the input directory mapping recording or track IDs to opaque clip tokens. Give all
+  aliases of one recording the same token. Omit anything without authorized local playback.
+  Without this map the shortlist is empty. No clips are read or played.
+- The provisional ledger keeps the original zero-based batch and transition index. It takes
+  isolated swaps with unchanged context on both sides where present. SHA-256 orders the
+  windows deterministically. Reserve a seam, partial evidence and both sources where possible,
+  then fill in hash order up to 100, skipping repeated sessions and either orientation of a
+  repeated excerpt. Development sessions, their seeds and their eligible windows are excluded.
+  A trial has the #2157 manifest shape. The ledger is private and **never** a frozen study.
+  Verify clips with the listening tool only after the seed-aware replay, safety review and
+  sample freeze. Never publish the report, map or votes.
+
+### Local inventory, 2026-12-13
+
+No v1 files were present in the default private replay or desktop capture directories.
+The earlier pilot contained 25 reconstructed sessions, 25 first batches and 225 adjacencies.
+The #2153 parser rejected all 25 records. They lack the frozen ranked candidates and playable
+tail evidence required here. None can count as a new listening session.
+
+| Source              | Valid sessions | Unchanged | Usable trials |
+| ------------------- | -------------: | --------: | ------------: |
+| Ordinary use        |              0 |         0 |             0 |
+| Sampled development |              0 |         0 |             0 |
+| Sampled evaluation  |              0 |         0 |             0 |
+
+Yield is 0 of 100 required comparisons. With no eligible observations, changed share,
+coverage, costs, uncertainty and listener preference are unestimated. Collection needs
+opted-in real playback after merge. Collect development first, then fresh ordinary and
+randomized Library-seed sessions until at least 100 independent playable changes survive
+the checks. No tolerances, feature versions, sample or votes have been frozen.
