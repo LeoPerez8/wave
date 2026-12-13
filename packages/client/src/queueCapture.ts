@@ -2,6 +2,8 @@
 import {
   completeMagicRadioBatch,
   parseMagicSession,
+  sharedSoundDimensions,
+  type MagicArtistKey,
   type MagicSession,
   type QueueState,
   type RankedRadioSong,
@@ -44,6 +46,7 @@ export interface QueueCapture {
   readonly candidates: readonly QueueCaptureCandidate[];
   readonly accepted: readonly string[];
   readonly playableTail: string | null;
+  readonly tailArtists?: readonly MagicArtistKey[];
   readonly tailComplete: boolean;
   /** The playable tail's cached features, so the first transition and seams have both sides. */
   readonly tailFeatures?: QueueCaptureFeatures;
@@ -154,7 +157,10 @@ export const sampleCaptureSeed = (
 };
 
 /** Core's batch selection again over a capture's frozen session and ranked rows. */
-const replayQueueCapture = (capture: QueueCapture): readonly string[] | null => {
+const replayQueueCapture = (
+  capture: QueueCapture,
+  transitions = false,
+): readonly string[] | null => {
   const session = parseMagicSession(capture.session);
   if (session === null) return null;
   const pools = () => ({ seed: [] as RankedRadioSong[], liked: [] as RankedRadioSong[] });
@@ -164,11 +170,44 @@ const replayQueueCapture = (capture: QueueCapture): readonly string[] | null => 
     const tier = candidate.priority === 0 ? primary : fallback;
     tier[candidate.pool === "liked" ? "liked" : "seed"].push(candidate.snapshot as RankedRadioSong);
   }
-  return completeMagicRadioBatch(session, primary.seed, primary.liked, () => fallback).trackIds;
+  const tail = capture.playableTail;
+  const artists = capture.tailArtists;
+  const faithfulness = capture.settings["faithfulness"];
+  const features = new Map(capture.candidates.map((row) => [row.trackId, row.features]));
+  const context =
+    transitions &&
+    session.id === capture.sessionId &&
+    capture.tailComplete &&
+    tail &&
+    artists?.length &&
+    capture.settings["shuffle"] === false &&
+    typeof faithfulness === "number" &&
+    capture.candidates.every((row) => {
+      const song = row.snapshot as RankedRadioSong;
+      return song.trackId === row.trackId && song.score === row.score && Number.isFinite(row.score);
+    })
+      ? {
+          preceding: { trackId: tail, artists, genre: null, style: null },
+          shuffle: false,
+          faithfulness,
+          featureOf: (id: string) => (id === tail ? capture.tailFeatures : features.get(id)),
+        }
+      : null;
+  return completeMagicRadioBatch(
+    session,
+    primary.seed,
+    primary.liked,
+    fallback.seed.length || fallback.liked.length ? () => fallback : undefined,
+    undefined,
+    context ? () => context : undefined,
+  ).trackIds;
 };
 
-/** The dimensions a transition compares (#2151); two in common make a pair eligible. */
-const SOUND = ["energy", "acousticness", "valence"] as const;
+/** Offline only. A stale selection cannot supply an alternative listening order. */
+export const queueCaptureTransitionOrder = (capture: QueueCapture): readonly string[] =>
+  JSON.stringify(replayQueueCapture(capture)) === JSON.stringify(capture.accepted)
+    ? (replayQueueCapture(capture, true) ?? capture.accepted)
+    : capture.accepted;
 
 export interface QueueCaptureTiming {
   readonly count: number;
@@ -288,7 +327,9 @@ export const queueCaptureReport = (
   } = {},
 ): QueueCaptureReport => {
   const replay = options.replay ?? replayQueueCapture;
-  const reorder = options.reorder ?? ((capture: QueueCapture) => capture.accepted);
+  const reorder =
+    options.reorder ??
+    ((capture: QueueCapture) => replayQueueCapture(capture, true) ?? capture.accepted);
   const seen = new Set<string>();
   let duplicates = 0;
   let superseded = 0;
@@ -355,7 +396,7 @@ export const queueCaptureReport = (
       if (same) reproduced++;
       const tail = row.tailComplete ? row.playableTail : null;
       const path = [tail ?? "?", ...row.accepted];
-      const proposed = [tail ?? "?", ...reorder(row)];
+      const proposed = [tail ?? "?", ...(same ? reorder(row) : row.accepted)];
       const proposedEdges = new Set(proposed.slice(1).map((to, at) => `${proposed[at]}>${to}`));
       const batchEdges = row.accepted.map((to, at) => `${path[at]}>${to}`);
       const batchChanged = batchEdges.filter((edge) => !proposedEdges.has(edge)).length;
@@ -379,10 +420,8 @@ export const queueCaptureReport = (
         const a =
           (at === 0 ? (tail === null ? undefined : row.tailFeatures) : features.get(from)) ?? {};
         const b = features.get(to) ?? {};
-        const common = SOUND.filter(
-          (dimension) => typeof a[dimension] === "number" && typeof b[dimension] === "number",
-        ).length;
-        if (common === SOUND.length) tally.edges.complete++;
+        const common = sharedSoundDimensions([a, b]).length;
+        if (common === 3) tally.edges.complete++;
         else if (common > 0) tally.edges.partial++;
         else tally.edges.missing++;
         if (common >= 2) tally.edges.eligible++;

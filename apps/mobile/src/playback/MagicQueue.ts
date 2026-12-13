@@ -61,13 +61,13 @@ import {
   type MagicTasteMember,
   type YtSong,
   ytTrackId,
-  parseTrackId,
 } from "@wave/core";
 import * as Effect from "effect/Effect";
 import * as Cause from "effect/Cause";
 import * as Layer from "effect/Layer";
 import { openDatabaseSync, type SQLiteDatabase } from "expo-sqlite";
 import { Storage } from "expo-sqlite/kv-store";
+import { mobileBatchTransitions, mobileTransitionFeature } from "./magicQueueTransitions";
 import { captureQueueProgress, type QueueCapture } from "@wave/client";
 import { useSyncExternalStore } from "react";
 
@@ -1074,6 +1074,21 @@ export const layer = Layer.effectDiscard(
         // Completed in slices (#1448): the Close fill re-ranks every candidate. No stand-in
         // joins meanwhile, so the batch saves a session that holds every song queued.
         completing = session.id;
+        const transitions = (state: QueueState) =>
+          yt.transitionData
+            ? mobileBatchTransitions(
+                state.entries.at(-1)?.trackId,
+                state.shuffle,
+                sliders.faithfulness,
+                yt.transitionData,
+                (id) => {
+                  const track = queueTracks.get().get(id);
+                  return track
+                    ? magicStreamedSong({ id, artists: track.artists ?? [track.artist] })
+                    : undefined;
+                },
+              )
+            : null;
         const batch = yield* runSteps(
           completeMagicRadioBatchSteps(
             session,
@@ -1082,33 +1097,7 @@ export const layer = Layer.effectDiscard(
             yt.fallback,
             // A Jam shares the batch's places among its members (`jamSharedBatchSteps`).
             magicSessionMemberTastes(session, latestTasteProfile(), sessionOrbitLibraryId(session)),
-            MAGIC_QUEUE_TRANSITIONS_EXPERIMENT && yt.transitionData
-              ? () => {
-                  const queueNow = queueState.get();
-                  const id = queueNow.entries.at(-1)?.trackId;
-                  const data = yt.transitionData;
-                  if (!id || !data) return null;
-                  const track = queueTracks.get().get(id);
-                  const preceding =
-                    data.playableMagic.find((song) => song.trackId === id) ??
-                    data.previousFound.find((song) => song.trackId === id) ??
-                    (track
-                      ? magicStreamedSong({ id, artists: track.artists ?? [track.artist] })
-                      : null);
-                  if (!preceding) return null;
-                  return {
-                    preceding,
-                    shuffle: queueNow.shuffle,
-                    faithfulness: sliders.faithfulness,
-                    featureOf: (key: string) => {
-                      const ref = parseTrackId(key);
-                      return ref?.kind === "yt"
-                        ? data.moodFeatures.get(ref.videoId)
-                        : data.libraryMoodFeatures.get(key);
-                    },
-                  };
-                }
-              : undefined,
+            MAGIC_QUEUE_TRANSITIONS_EXPERIMENT ? () => transitions(queueState.get()) : undefined,
           ),
           freeTurnEffect,
         );
@@ -1147,23 +1136,22 @@ export const layer = Layer.effectDiscard(
             })),
           ];
           // Stream features are kept by video id and the Library's by Track id, as ordering reads them.
-          const capturedFeatureOf = (trackId: string) => {
-            const data = yt.transitionData;
-            if (!data) return undefined;
-            const ref = parseTrackId(trackId);
-            return ref?.kind === "yt"
-              ? data.moodFeatures.get(ref.videoId)
-              : data.libraryMoodFeatures.get(trackId);
-          };
+          const capturedFeatureOf = (id: string) =>
+            yt.transitionData ? mobileTransitionFeature(yt.transitionData, id) : undefined;
           captureQueue({
             ...captureTrail(queueBeforeAppend, capturedFeatureOf),
+            tailArtists: transitions(queueBeforeAppend)?.preceding.artists ?? [],
             phase: session.batches === 0 ? "start" : "append",
             sessionId: session.id,
             capturedAt: Date.now(),
             elapsedMs: Date.now() - captureStartedAt,
             seed: { id: session.seed.id, title: session.seed.title, artists: session.radioArtists },
             session,
-            settings: { faithfulness: sliders.faithfulness, popularity: sliders.popularity },
+            settings: {
+              shuffle: queueBeforeAppend.shuffle,
+              faithfulness: sliders.faithfulness,
+              popularity: sliders.popularity,
+            },
             candidates: allCandidates.map(({ song, rank, pool, priority }) => ({
               trackId: song.trackId,
               recordingId: song.song?.videoId ?? (song.source === "library" ? song.trackId : null),

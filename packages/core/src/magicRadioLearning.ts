@@ -1,6 +1,6 @@
 /** Magic Queue keeps its seed in the lead while learning from liked-song radios. */
 import { magicQueueTransitionOrder } from "./magicQueueTransitions.ts";
-import type { DjAudioFeatures } from "./djMood.ts";
+import type { TransitionSound } from "./magicQueueTransitions.ts";
 import type { MagicSong } from "./magicQueue.ts";
 import { filterSteps, finishSteps } from "./buildSteps.ts";
 import { radioRankingBatchSteps, type RankedRadioSong } from "./radioRanking.ts";
@@ -232,7 +232,7 @@ export interface MagicBatchTransitions {
   readonly shuffle: boolean;
   readonly faithfulness: number;
   readonly preceding: MagicSong;
-  readonly featureOf?: (trackId: string) => DjAudioFeatures | undefined;
+  readonly featureOf?: (trackId: string) => TransitionSound | undefined;
 }
 
 function smoothBatch(
@@ -252,10 +252,8 @@ function smoothBatch(
     )
   )
     return;
-  const styles = new Map<string, readonly string[]>();
-  const features = new Map<string, DjAudioFeatures>();
+  const features = new Map<string, TransitionSound>();
   for (const song of [preceding, ...selected]) {
-    if (!song.hint && song.styles?.length) styles.set(song.trackId, song.styles);
     const feature = featureOf?.(song.trackId);
     if (feature) features.set(song.trackId, feature);
   }
@@ -274,7 +272,6 @@ function smoothBatch(
     enabled: true,
     precedingTrackId: preceding.trackId,
     precedingArtists: preceding.artists,
-    styles,
     features,
   });
   selected.splice(0, selected.length, ...ordered.map((row) => row.song));
@@ -395,6 +392,7 @@ export function* completeMagicRadioBatchSteps(
     );
     remaining = batchSize(session) - selected.length;
   }
+  const primaryCount = selected.length;
   const fills = remaining > 0 ? fallback?.() : undefined;
   if (fills !== undefined && remaining > 0)
     selected.push(
@@ -418,10 +416,12 @@ export function* completeMagicRadioBatchSteps(
   // Fallback fills have their own tier. Keep the entire batch stable if one was needed.
   if (
     transition &&
-    !fills &&
+    selected.length === primaryCount &&
+    !session.faithful &&
+    !session.plainPlay &&
+    session.tasteMembers === undefined &&
     !session.dj &&
-    session.seed.kind !== "dj" &&
-    !magicSessionIsJam(session)
+    session.seed.kind !== "dj"
   ) {
     const context = transition();
     if (context && !context.shuffle && context.faithfulness !== 5)

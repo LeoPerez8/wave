@@ -414,31 +414,30 @@ export const createMagicQueue = (deps: MagicQueueDeps): MagicQueueShape => {
     if (live?.id !== wanted.id || !wantsMagicBatch(live, deps.queue(), deps.sleepTimer()))
       return "appended";
     const pools = allowed(plan.size);
+    const queueBeforeAppend = deps.queue();
+    const tail = queueBeforeAppend.entries.at(-1)?.trackId;
+    const preceding = (() => {
+      if (!tail || (!MAGIC_QUEUE_TRANSITIONS_EXPERIMENT && !deps.capture)) return null;
+      const known = found.get(tail);
+      if (known) return known;
+      const previous = library.songs.find((song) => String(song.id) === tail);
+      return previous ? mapLibrary(previous) : null;
+    })();
     const batch = completeMagicRadioBatch(
       live,
       pools.seed,
       pools.liked,
       undefined,
       undefined,
-      MAGIC_QUEUE_TRANSITIONS_EXPERIMENT
-        ? () => {
-            const queue = deps.queue();
-            const id = queue.entries.at(-1)?.trackId;
-            if (!id) return null;
-            const previous = library.songs.find((song) => String(song.id) === id);
-            const preceding = found.get(id) ?? (previous ? mapLibrary(previous) : null);
-            return preceding
-              ? {
-                  preceding,
-                  shuffle: queue.shuffle,
-                  faithfulness: sliders.faithfulness,
-                  ...(deps.cachedFeatureOf ? { featureOf: deps.cachedFeatureOf } : {}),
-                }
-              : null;
-          }
+      MAGIC_QUEUE_TRANSITIONS_EXPERIMENT && preceding
+        ? () => ({
+            preceding,
+            shuffle: queueBeforeAppend.shuffle,
+            faithfulness: sliders.faithfulness,
+            ...(deps.cachedFeatureOf ? { featureOf: deps.cachedFeatureOf } : {}),
+          })
         : undefined,
     );
-    const queueBeforeAppend = deps.queue();
     if (batch.trackIds.length > 0) {
       save(batch.session);
       for (const song of batch.songs) if (song.source === "stream") found.set(song.trackId, song);
@@ -448,13 +447,18 @@ export const createMagicQueue = (deps: MagicQueueDeps): MagicQueueShape => {
       deps.capture?.({
         ...captureTags(live.id),
         ...captureTrail(queueBeforeAppend),
+        tailArtists: preceding?.artists ?? [],
         phase: live.batches === 0 ? "start" : "append",
         sessionId: live.id,
         capturedAt: now(),
         elapsedMs: now() - captureStartedAt,
         seed: { id: live.seed.id, title: live.seed.title, artists: live.radioArtists },
         session: live,
-        settings: { faithfulness: sliders.faithfulness, popularity: sliders.popularity },
+        settings: {
+          shuffle: queueBeforeAppend.shuffle,
+          faithfulness: sliders.faithfulness,
+          popularity: sliders.popularity,
+        },
         candidates: [
           ...pools.seed.map((song, rank) => ({ song, rank, pool: "seed" as const })),
           ...pools.liked.map((song, rank) => ({ song, rank, pool: "liked" as const })),

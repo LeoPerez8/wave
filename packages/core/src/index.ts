@@ -3503,6 +3503,8 @@ export {
   magicQueueTransitionOrder,
   magicTransitionDistance,
   MAGIC_QUEUE_TRANSITIONS_EXPERIMENT,
+  sharedSoundDimensions,
+  type TransitionSound,
   type MagicQueueTransitionEvidence,
   type MagicQueueTransitionOptions,
   type MagicQueueTransitionSong,
