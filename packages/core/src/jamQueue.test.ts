@@ -7,6 +7,7 @@ import {
   jamFirstSong,
   jamOpeners,
   jamQueueSeeds,
+  jamSeed,
   magicBatchRadios,
   magicQueueLabel,
   magicSessionDisliked,
@@ -186,6 +187,19 @@ describe("a Jam's queue", () => {
       "Fila Mágica · Jam com você, Marina, Caio",
     );
     assert.equal(magicQueueLabel(jam([caio, marina])), "Magic Queue · Jam with Caio, Marina");
+  });
+
+  test("its seed is named by its accounts, titled in the owner's language", () => {
+    const members = [OWNER_TASTE_MEMBER, account("Marina"), account("Caio")];
+    for (const language of ["en", "pt-BR"] as const) {
+      const catalogue = catalogueOf(language);
+      const named = { ...catalogue, dj: { ...catalogue.dj, modeJam: `Jam (${language})` } };
+      assert.deepEqual(jamSeed(members, named), {
+        kind: "list",
+        id: "jam:acc-marina,acc-caio",
+        title: `Jam (${language})`,
+      });
+    }
   });
 
   test("its seeds are every member's orbit, the owner's In your orbit for the owner, each once", () => {

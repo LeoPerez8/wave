@@ -1,5 +1,7 @@
 /// <reference types="node" />
 import {
+  jamPlayContext,
+  mixReplayContext,
   orbitPlayContext,
   tasteProfile,
   ytFavoriteWithoutFile,
@@ -158,5 +160,28 @@ describe("What the taste profile is derived from", () => {
     const songs = tasteProfile(tasteHistory(db), songOf, 3_000).songs;
     assert.equal(songs.has(String(own)), true);
     assert.equal(songs.has(String(theirs)), false);
+  });
+
+  test("a Jam or someone else's orbit played again from Recently played stays out of the owner's taste", () => {
+    const own = addTrack(db, { title: "Own" });
+    const jammed = addTrack(db, { title: "Jammed" });
+    const theirs = addTrack(db, { title: "Theirs" });
+    recordPlay(db, play(own, 1_000, { context: mixReplayContext({ kind: "dj", id: "7" }) }));
+    recordPlay(
+      db,
+      play(jammed, 2_000, {
+        context: mixReplayContext(jamPlayContext(["acc-marina", "acc-caio"])),
+      }),
+    );
+    recordPlay(
+      db,
+      play(theirs, 3_000, { context: mixReplayContext(orbitPlayContext("acc-marina")) }),
+    );
+    const songOf = (trackId: string) => ({ trackId, artists: [], genre: null, style: null });
+    const history = tasteHistory(db);
+    for (const plays of [history.plays, tastePlaysPage(db, [-Number.MAX_VALUE, 0]).rows]) {
+      const songs = tasteProfile({ ...history, plays }, songOf, 4_000).songs;
+      assert.deepEqual([...songs.keys()], [String(own)]);
+    }
   });
 });

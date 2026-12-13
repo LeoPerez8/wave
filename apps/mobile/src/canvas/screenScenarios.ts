@@ -362,6 +362,7 @@ const upNextJam = async (): Promise<void> => {
   await otherOrbits(CHOSEN)();
   const { jamSeed, MAGIC_QUEUE_CONTEXT, magicTasteMemberId, OWNER_TASTE_MEMBER, startMagicQueue } =
     await import("@wave/core");
+  const { currentLocalisation } = await import("@/localisation/localisation");
   const { currentOtherOrbits } = await import("@/home/otherOrbitsStore");
   const [marina, caio] = currentOtherOrbits().carousels;
   // An empty database (CI's smoke test) has no songs for the people, or no saved queue.
@@ -372,7 +373,7 @@ const upNextJam = async (): Promise<void> => {
   const playing = queue.entries[queue.index];
   if (playing === undefined) return;
   const started = startMagicQueue(
-    jamSeed(members),
+    jamSeed(members, currentLocalisation().strings),
     [{ trackId: playing.trackId, artists: [], genre: null, style: null }],
     { id: "canvas-jam", random: () => 0, tasteMembers: members },
   );
@@ -395,7 +396,6 @@ const upNextJam = async (): Promise<void> => {
   });
   await releaseNoticeSaid();
   await nowPlaying();
-  const { currentLocalisation } = await import("@/localisation/localisation");
   await press(currentLocalisation().strings.playbackText.queue);
 };
 

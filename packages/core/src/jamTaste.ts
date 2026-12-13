@@ -4,6 +4,7 @@
  * what two or more of them share ranked higher.
  */
 import type { MagicTasteMember } from "./magicQueue.ts";
+import { isTasteAccount } from "./tasteAccount.ts";
 import type { TasteProfile } from "./tasteProfile.ts";
 
 /**
@@ -78,7 +79,7 @@ export const jamSessionArtists = (
 ): readonly string[] => {
   const tops = members.map((member) =>
     topArtists(
-      "owner" in member ? (own?.artists ?? []) : member.summary.taste.artists,
+      isTasteAccount(member) ? member.summary.taste.artists : (own?.artists ?? []),
       JAM_TOP_ARTISTS,
     ),
   );

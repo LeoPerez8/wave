@@ -282,11 +282,31 @@ describe("a Jam song's attribution", () => {
     assert.match(row(["Marina"], "pt-BR"), /, Da órbita de Marina$/);
     assert.match(row([null], "en"), /, From your orbit$/);
     assert.match(row([null], "pt-BR"), /, Da sua órbita$/);
-    assert.match(row(["Marina", "Caio", null], "en"), /, From Marina's, Caio's and your orbits$/);
+    assert.match(row(["Marina", "Caio"], "en"), /, From Marina's and Caio's orbits$/);
     assert.match(row(["Marina", "Caio"], "pt-BR"), /, Das órbitas de Marina e Caio$/);
+  });
+
+  test("the owner's orbit is read first among several, in both languages", () => {
+    const fromOrbits = (language: "en" | "pt-BR", orbits: readonly (string | null)[]) =>
+      catalogueOf(language).playbackText.fromOrbits(orbits);
+    assert.equal(fromOrbits("en", ["Marina", null]), "From your and Marina's orbits");
+    assert.equal(fromOrbits("pt-BR", ["Marina", null]), "Da sua órbita e da de Marina");
     assert.equal(
-      catalogueOf("pt-BR").playbackText.fromOrbits(["Marina", null]),
-      "Das órbitas de Marina e você",
+      fromOrbits("en", ["Marina", "Caio", null]),
+      "From your, Marina's and Caio's orbits",
     );
+    assert.equal(
+      fromOrbits("pt-BR", ["Marina", null, "Caio"]),
+      "Da sua órbita e das de Marina e Caio",
+    );
+    assert.equal(
+      fromOrbits("pt-BR", ["Marina", "Caio", "Teo"]),
+      "Das órbitas de Marina, Caio e Teo",
+    );
+  });
+
+  test("no orbit reads as nothing, in both languages", () => {
+    assert.equal(catalogueOf("en").playbackText.fromOrbits([]), "");
+    assert.equal(catalogueOf("pt-BR").playbackText.fromOrbits([]), "");
   });
 });

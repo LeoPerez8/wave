@@ -9,6 +9,7 @@ import {
   JAM_TOP_ARTISTS,
   jamSessionArtists,
   magicArtistKey,
+  magicSessionMemberTastes,
   OWNER_TASTE_MEMBER,
   parseMagicSession,
   startMagicQueue,
@@ -222,5 +223,64 @@ describe("New music in a Jam", () => {
     const picked = completeMagicRadioBatch(session, [...streamed, ...owned], []).songs;
     assert.equal(picked.length, 9);
     assert.equal(picked.filter((song) => song.source === "stream").length, 2);
+  });
+});
+
+describe("Adjust in a Jam whose batches are shared by its members' tastes", () => {
+  const marina = account("Marina", ["Deftones"]);
+  const caio = account("Caio", ["Bjork"]);
+  const members = [OWNER_TASTE_MEMBER, marina, caio];
+  const own = ownTaste(["Sade"]);
+  const tastesOf = (session: ReturnType<typeof jam>) =>
+    magicSessionMemberTastes(session, own, (key) => key);
+  const streams = (songs: readonly RankedRadioSong[]) =>
+    songs.filter((song) => song.source === "stream").length;
+
+  test("Mostly new keeps its share of new songs, though only Library songs suit the members", () => {
+    const session = jam(members, { newMusic: 4 }, own);
+    // New songs nobody's taste scores, ranked first; the Library's songs by the members' artists.
+    const fresh = songsBy(10, "Stranger", "Newcomer");
+    const owned = Array.from({ length: 12 }, (_, at) =>
+      songBy(["Sade", "Deftones", "Bjork"][at % 3]!, "library", 5),
+    );
+    const picked = completeMagicRadioBatch(
+      session,
+      [...fresh, ...owned],
+      [],
+      undefined,
+      tastesOf(session),
+    ).songs;
+    assert.equal(picked.length, 9);
+    assert.equal(streams(picked), Math.round(9 * 0.8));
+  });
+
+  test("Mostly new at Same artists keeps both: the members' artists, and its new songs", () => {
+    const session = jam(members, { newMusic: 4, variety: "low" }, own);
+    const graph = graphOf({ Deftones: ["Near D"], Bjork: ["Near B"], Sade: ["Near S"] });
+    // The Library's songs rank above the new ones, all by the members' artists or their neighbours.
+    const owned = Array.from({ length: 12 }, (_, at) =>
+      songBy(["Sade", "Deftones", "Bjork"][at % 3]!, "library", 20),
+    );
+    const fresh = songsBy(6, "Sade", "Near D", "Deftones", "Bjork", "Near B");
+    const pools = djVarietyCandidates(
+      session,
+      graph,
+      { seed: [...owned, ...fresh], liked: [] },
+      10,
+    );
+    const picked = completeMagicRadioBatch(
+      session,
+      pools.seed,
+      pools.liked,
+      undefined,
+      tastesOf(session),
+    ).songs;
+    assert.equal(picked.length, 9);
+    assert.equal(streams(picked), Math.round(9 * 0.8));
+    for (const song of picked)
+      assert.ok(
+        ["Sade", "Deftones", "Bjork"].includes(song.song!.artists[0]!),
+        song.song!.artists[0],
+      );
   });
 });

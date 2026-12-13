@@ -10,7 +10,7 @@
 import { indexSteps } from "./buildSteps.ts";
 import { songGenreWeights } from "./genreWeights.ts";
 import type { MagicSong } from "./magicQueue.ts";
-import { tasteLeavesOut, type PlayContext, type PlayEvent } from "./playEvents.ts";
+import { tasteLeavesOut, type PlayEvent, type TastePlayContext } from "./playEvents.ts";
 
 /** A play skipped before this much of it played is a skip; later, it's neutral. */
 export const MAGIC_SKIP_MS = 30_000;
@@ -52,7 +52,7 @@ export interface TasteHistory {
     PlayEvent,
     "trackId" | "startedAt" | "listenedMs" | "endReason"
   > & {
-    readonly context?: Pick<PlayContext, "kind"> | null;
+    readonly context?: TastePlayContext | null;
   })[];
   /** Every starred song, with when its star last changed. */
   readonly favorites: readonly { readonly trackId: string; readonly changedAt: number }[];

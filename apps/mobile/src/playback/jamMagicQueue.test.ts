@@ -81,6 +81,9 @@ const [{ startJamMagicQueue }] = await loadWithStubs<[typeof import("./jamMagicQ
       `import * as Effect from ${effect};
        export const readMostListenedRecently = () => Effect.sync(() => ${shared}.ownOrbit);`,
     ),
+    "@/localisation/localisation": stubModule(
+      `export const currentLocalisation = () => ({ strings: { dj: { modeJam: "Jam" } } });`,
+    ),
     "./songRadioSession": stubModule(`export const MAGIC_RADIO_DEADLINE_MS = 8000;`),
     "./MagicQueue": stubModule(
       `import * as Effect from ${effect};
