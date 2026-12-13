@@ -615,6 +615,26 @@ test("a completed scan that saved nothing still prunes what other saves left, sk
     const unchanged = traceQueries(fixture.db, () => runTestSync(finishScanIndex(store, [], turn)));
     assert.ok(unchanged.queries.every((query) => /^\s*select/i.test(query.sql)));
     assert.ok(unchanged.queries.length <= 1);
+    // A long list of vanished files yields between committed groups.
+    turns = 0;
+    const gonePaths = Array.from({ length: 80 }, (_, i) => "/Startup/absent-" + i);
+    const savedGroups: string[][] = [];
+    runTestSync(
+      finishScanIndex(
+        {
+          ...store,
+          filesGone: (paths) =>
+            Effect.sync(() => {
+              assert.equal(turns, savedGroups.length + 1);
+              savedGroups.push([...paths]);
+            }),
+        },
+        gonePaths,
+        turn,
+      ),
+    );
+    assert.ok(turns > 1);
+    assert.deepEqual(savedGroups.flat(), gonePaths);
     // A changed scan prunes on its own turn.
     turns = 0;
     const gone = await scanned("/Startup/gone.mp3", "Gone");
