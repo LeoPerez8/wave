@@ -29,6 +29,34 @@ export const trackGenreCopy = (trackId: number): string => `track:${trackId}`;
 /** A stream's copy name. */
 export const videoGenreCopy = (videoId: string): string => `video:${videoId}`;
 
+/** What a copy name (`trackGenreCopy`, `videoGenreCopy`) names; null for anything else. */
+export const parseGenreCopy = (
+  copy: string,
+): { readonly trackId: number } | { readonly videoId: string } | null => {
+  if (copy.startsWith("track:")) {
+    const trackId = Number(copy.slice("track:".length));
+    return Number.isInteger(trackId) ? { trackId } : null;
+  }
+  if (copy.startsWith("video:") && copy.length > "video:".length)
+    return { videoId: copy.slice("video:".length) };
+  return null;
+};
+
+/** The Library songs and streams [copies] name, apart. */
+export const genreCopiesApart = (
+  copies: Iterable<string>,
+): { readonly trackIds: number[]; readonly videoIds: string[] } => {
+  const trackIds: number[] = [];
+  const videoIds: string[] = [];
+  for (const copy of copies) {
+    const parsed = parseGenreCopy(copy);
+    if (parsed === null) continue;
+    if ("trackId" in parsed) trackIds.push(parsed.trackId);
+    else videoIds.push(parsed.videoId);
+  }
+  return { trackIds, videoIds };
+};
+
 /** A recording's stored classification. */
 export type StoredGenreClassification = typeof genreClassifications.$inferSelect;
 
@@ -73,6 +101,15 @@ export const genreClassification = (
     .from(genreClassifications)
     .where(eq(genreClassifications.recording, recording))
     .get() ?? null;
+
+/** Every copy classified under [recording]. */
+const copiesOfRecording = (db: LibraryDatabase, recording: string): string[] =>
+  db
+    .select({ copy: genreCopies.copy })
+    .from(genreCopies)
+    .where(eq(genreCopies.recording, recording))
+    .all()
+    .map((row) => row.copy);
 
 /** The recording [copy] was classified under, or null. */
 export const recordingOfCopy = (db: LibraryDatabase, copy: string): string | null =>
@@ -133,11 +170,32 @@ const fileTrackUnder = (db: LibraryDatabase, trackId: number, genres: readonly s
       AND NOT EXISTS (SELECT 1 FROM tracks WHERE tracks.genre_id = ${old})`);
 };
 
+/** What Magic Queue and the Genre mixes read of a classification: its hints. */
+const hintsOf = (
+  stored: { readonly outcome: string; readonly genres: readonly string[] } | null,
+) => (stored?.outcome === "provisional" ? stored.genres : []);
+
+/** What Stats and the mixes read of a classification for a stream: its confirmed genres. */
+const confirmedOf = (
+  stored: {
+    readonly outcome: string;
+    readonly reason: string;
+    readonly genres: readonly string[];
+  } | null,
+) =>
+  stored?.outcome === "confirmed" &&
+  stored.reason !== "manualPrimary" &&
+  stored.reason !== "fileTag"
+    ? stored.genres
+    : [];
+
 /**
  * Keeps [decision] as [recording]'s classification at [version], made at [now], and links
  * [copies] to it. Its confirmed genres (`shownGenresOf`) are written to each Library copy without
  * a genre of its own, or with the ones an earlier decision wrote; once a decision no longer
  * confirms them, they are taken off again. A file tag and the listener's choice are never touched.
+ * Gives every copy of the recording when what the Library and the mixes read of it changed (a
+ * written genre, a stream's confirmed genres or a hint), else none.
  */
 export const keepGenreClassification = (
   db: LibraryDatabase,
@@ -146,7 +204,7 @@ export const keepGenreClassification = (
   decision: GenreDecision,
   version: string,
   now: number,
-): void => {
+): string[] =>
   db.transaction((tx) => {
     const before = genreClassification(tx, recording);
     for (const copy of copies)
@@ -154,23 +212,25 @@ export const keepGenreClassification = (
         .values({ copy, recording })
         .onConflictDoUpdate({ target: genreCopies.copy, set: { recording } })
         .run();
-    const linked = tx
-      .select({ copy: genreCopies.copy })
-      .from(genreCopies)
-      .where(eq(genreCopies.recording, recording))
-      .all()
-      .flatMap((row) => (row.copy.startsWith("track:") ? [Number(row.copy.slice(6))] : []));
+    const linked = copiesOfRecording(tx, recording);
     const shown = shownGenresOf(decision);
     let kept: string[] | null = null;
-    for (const trackId of linked) {
+    let written = false;
+    for (const trackId of genreCopiesApart(linked).trackIds) {
       const own = trackGenres(tx, trackId);
       if (own === null) continue;
       const ours = before?.shown != null && sameGenres(own, before.shown);
       if (own.length > 0 && !ours) continue;
       if (shown.length > 0) {
-        if (!ours || !sameGenres(own, shown)) fileTrackUnder(tx, trackId, shown);
+        if (!ours || !sameGenres(own, shown)) {
+          fileTrackUnder(tx, trackId, shown);
+          written = true;
+        }
         kept = [...shown];
-      } else if (ours) fileTrackUnder(tx, trackId, []);
+      } else if (ours) {
+        fileTrackUnder(tx, trackId, []);
+        written = true;
+      }
     }
     const style = decision.genres.map((genre) => genreStyle(genre)).find((found) => found != null);
     const row = {
@@ -188,8 +248,12 @@ export const keepGenreClassification = (
       .values(row)
       .onConflictDoUpdate({ target: genreClassifications.recording, set: row })
       .run();
+    const changed =
+      written ||
+      !sameGenres(hintsOf(before), hintsOf(row)) ||
+      !sameGenres(confirmedOf(before), confirmedOf(row));
+    return changed ? linked : [];
   });
-};
 
 /** The most Library songs a recording's genre hints read. */
 const KNOWN_SONGS = 500;
@@ -231,16 +295,23 @@ export interface PendingGenreCopy extends GenrePassCandidate {
   readonly recording: GenreRecording;
 }
 
+/** Which pending copies to read: the most to read, and copies to leave out. */
+export interface PendingGenreRead {
+  readonly limit: number;
+  readonly skip?: readonly string[];
+}
+
 /**
  * Library songs with a file and no genre of their own (or only one a classification wrote) whose
  * classification isn't current at [version], and those a reread file took the written genres
- * off, leaving out [skip]'s copies: the background pass's Library work, with each song's counted
- * plays.
+ * off, leaving out [read]'s skipped copies: the background pass's Library work, with each song's
+ * counted plays. At most [read]'s limit, in the pass's order (Core's `genrePassOrder`): most
+ * counted plays first, then the most recently played.
  */
 export const pendingGenreTracks = (
   db: LibraryDatabase,
   version: string,
-  skip: readonly string[] = [],
+  { limit, skip = [] }: PendingGenreRead,
 ): PendingGenreCopy[] =>
   db
     .all<{
@@ -265,7 +336,9 @@ export const pendingGenreTracks = (
             AND (g.rules IS NULL OR g.rules != ${version}))
           -- A reread file took off the confirmed genres a classification wrote: written again.
           OR (t.genre_id IS NULL AND g.shown IS NOT NULL))
-        AND 'track:' || t.id NOT IN (SELECT value FROM json_each(${JSON.stringify(skip)}))`,
+        AND 'track:' || t.id NOT IN (SELECT value FROM json_each(${JSON.stringify(skip)}))
+      ORDER BY coalesce(p.counted_plays, 0) DESC, coalesce(p.last_counted_at, -1) DESC, t.id
+      LIMIT ${limit}`,
     )
     .map((row) => ({
       copy: trackGenreCopy(row.id),
@@ -279,19 +352,21 @@ export const pendingGenreTracks = (
       lastCountedAt: row.lastCountedAt,
     }));
 
+/** A stream the background pass may classify, its song read apart (`streamedSongsOf`). */
+export interface PendingGenreStream extends GenrePassCandidate {
+  readonly videoId: string;
+}
+
 /**
  * Streams with a counted play whose classification isn't current at [version], leaving out
- * [skip]'s copies, with their counted plays. Their songs are read apart (`streamedSongsOf`).
+ * [read]'s skipped copies, with their counted plays: at most [read]'s limit, in the pass's order
+ * (most counted plays first, then the most recently played).
  */
 export const pendingGenreStreams = (
   db: LibraryDatabase,
   version: string,
-  skip: readonly string[] = [],
-): {
-  readonly videoId: string;
-  readonly countedPlays: number;
-  readonly lastCountedAt: number | null;
-}[] =>
+  { limit, skip = [] }: PendingGenreRead,
+): PendingGenreStream[] =>
   db.all(
     sql`SELECT e.video_id AS "videoId", count(*) AS "countedPlays",
         max(e.started_at) AS "lastCountedAt"
@@ -301,8 +376,38 @@ export const pendingGenreStreams = (
       WHERE e.video_id IS NOT NULL AND e.counted = 1
         AND (g.rules IS NULL OR g.rules != ${version})
         AND 'video:' || e.video_id NOT IN (SELECT value FROM json_each(${JSON.stringify(skip)}))
-      GROUP BY e.video_id`,
+      GROUP BY e.video_id
+      ORDER BY "countedPlays" DESC, "lastCountedAt" DESC, e.video_id
+      LIMIT ${limit}`,
   );
+
+/**
+ * The stream of the latest counted play, when its classification isn't current at [version] and
+ * it isn't one of [skip]'s copies: what a counted stream classifies while the app is in use.
+ */
+export const latestPendingGenreStream = (
+  db: LibraryDatabase,
+  version: string,
+  skip: readonly string[] = [],
+): PendingGenreStream | null => {
+  const latest = db.get<{ videoId: string | null } | undefined>(
+    sql`SELECT video_id AS "videoId" FROM play_events WHERE counted = 1
+      ORDER BY started_at DESC, id DESC LIMIT 1`,
+  );
+  if (latest?.videoId == null || skip.includes(videoGenreCopy(latest.videoId))) return null;
+  return (
+    db.get<PendingGenreStream | undefined>(
+      sql`SELECT e.video_id AS "videoId", count(*) AS "countedPlays",
+          max(e.started_at) AS "lastCountedAt"
+        FROM play_events e
+        LEFT JOIN genre_copies c ON c.copy = 'video:' || e.video_id
+        LEFT JOIN genre_classifications g ON g.recording = c.recording
+        WHERE e.video_id = ${latest.videoId} AND e.counted = 1
+          AND (g.rules IS NULL OR g.rules != ${version})
+        GROUP BY e.video_id`,
+    ) ?? null
+  );
+};
 
 /**
  * The confirmed genres of the streams [videoIds] (`shownGenresOf`), by video id: what Stats reads
@@ -321,9 +426,10 @@ export const confirmedStreamGenres = (
   );
   return new Map(
     rows.flatMap((row) => {
-      const genres = JSON.parse(row.genres) as unknown;
-      return Array.isArray(genres) && genres.length > 0
-        ? [[row.copy.slice(6), genres.filter((genre) => typeof genre === "string")] as const]
+      const genres = readGenreHints(row.genres);
+      const parsed = parseGenreCopy(row.copy);
+      return parsed !== null && "videoId" in parsed && genres.length > 0
+        ? [[parsed.videoId, genres] as const]
         : [];
     }),
   );
@@ -365,6 +471,33 @@ export const trackGenreHints = (
     rows.flatMap((row) => {
       const hints = readGenreHints(row.hints);
       return hints.length > 0 ? [[row.id, hints] as const] : [];
+    }),
+  );
+};
+
+/**
+ * The genre hints of the streams [videoIds] (a provisional classification's genres), by video
+ * id: what the Genre mixes weigh for a stream nothing else names a family for. Stats never reads
+ * them.
+ */
+export const streamGenreHints = (
+  db: LibraryDatabase,
+  videoIds: readonly string[],
+): Map<string, string[]> => {
+  if (videoIds.length === 0) return new Map();
+  const rows = db.all<{ copy: string; genres: string }>(
+    sql`SELECT c.copy, g.genres FROM genre_copies c
+      JOIN genre_classifications g ON g.recording = c.recording
+      WHERE g.outcome = 'provisional'
+        AND c.copy IN (SELECT 'video:' || value FROM json_each(${JSON.stringify(videoIds)}))`,
+  );
+  return new Map(
+    rows.flatMap((row) => {
+      const hints = readGenreHints(row.genres);
+      const parsed = parseGenreCopy(row.copy);
+      return parsed !== null && "videoId" in parsed && hints.length > 0
+        ? [[parsed.videoId, hints] as const]
+        : [];
     }),
   );
 };

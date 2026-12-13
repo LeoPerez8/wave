@@ -92,6 +92,8 @@ let window: BrowserWindow | undefined;
 let system: ReturnType<typeof installDesktopSystem> | undefined;
 /** The genre classification's background pass, once the services are up. */
 let genres: ReturnType<typeof startDesktopGenres> | undefined;
+/** Stops what wakes the genre pass (plays, scans), once it listens. */
+let stopGenreWakes: (() => void) | undefined;
 /** Seconds without input after which a focused Wave counts as idle for background lookups. */
 const GENRE_IDLE_SECONDS = 30;
 let showRequested = false;
@@ -682,6 +684,8 @@ else {
       // The genre pass stops after its lookup under way, or is left behind after a second.
       const pass = genres;
       genres = undefined;
+      stopGenreWakes?.();
+      stopGenreWakes = undefined;
       const passStopped = Promise.race([
         pass?.stop().catch(() => {}),
         new Promise<void>((resolve) => setTimeout(resolve, 1_000).unref()),
@@ -756,11 +760,12 @@ else {
           desktopLibrary.status().status !== "scanning" &&
           (BrowserWindow.getFocusedWindow() === null ||
             powerMonitor.getSystemIdleTime() >= GENRE_IDLE_SECONDS),
+        edited: () => desktopLibrary.genresEdited(),
         log: (line) =>
           process.stderr.write(`[genres] ${line}
 `),
       });
-      wakeGenrePass(genres, { playback, library: desktopLibrary });
+      stopGenreWakes = wakeGenrePass(genres, { playback, library: desktopLibrary });
     }
     // Closed while the services started: Wave is quitting.
     if (window === undefined || quitting) return;

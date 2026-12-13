@@ -8,6 +8,8 @@ import {
   GenreHostRefused,
   appleGenreSource,
   createGenreHostQueues,
+  type GenreHostQueues,
+  type GenreSource,
 } from "./genreClassifier.ts";
 
 const song: GenreRecording = {
@@ -44,7 +46,9 @@ const fakeFetch = (replies: readonly (readonly unknown[] | number)[], clock: () 
   return { fetch, asked };
 };
 
-const signal = () => new AbortController().signal;
+/** [source]'s answer for [recording], asked in its host's turn of [queues]. */
+const ask = (queues: GenreHostQueues, source: GenreSource, recording: GenreRecording, at: number) =>
+  queues.run(source.host, (request) => source.ask(recording, request, at));
 
 describe("appleGenreSource", () => {
   test("a strict match's genre is the answer; without one, the first artist is searched", async () => {
@@ -53,12 +57,8 @@ describe("appleGenreSource", () => {
       [[result({ trackTimeMillis: 260_000, primaryGenreName: "Jazz" })], [result({})]],
       () => now,
     );
-    const source = appleGenreSource({
-      fetch,
-      now: () => now,
-      sleep: async (ms) => void (now += ms),
-    });
-    const answer = await source.ask(song, signal(), 5);
+    const queues = createGenreHostQueues({ now: () => now, sleep: async (ms) => void (now += ms) });
+    const answer = await ask(queues, appleGenreSource(fetch), song, 5);
     assert.deepEqual(answer, {
       source: "apple",
       version: "apple/1",
@@ -80,19 +80,17 @@ describe("appleGenreSource", () => {
 
   test("no strict match anywhere is an answer with no genre", async () => {
     const { fetch } = fakeFetch([[], []], () => 0);
-    const answer = await appleGenreSource({ fetch, sleep: async () => {} }).ask(song, signal(), 1);
+    const queues = createGenreHostQueues({ sleep: async () => {} });
+    const answer = await ask(queues, appleGenreSource(fetch), song, 1);
     assert.deepEqual(answer.finding, { trackIds: [], genreNames: [] });
   });
 
   test("requests, fallbacks included, stay under the recorded rate in any minute", async () => {
     let now = 0;
     const { fetch, asked } = fakeFetch([], () => now);
-    const source = appleGenreSource({
-      fetch,
-      now: () => now,
-      sleep: async (ms) => void (now += ms),
-    });
-    for (let i = 0; i < 30; i += 1) await source.ask(song, signal(), now);
+    const queues = createGenreHostQueues({ now: () => now, sleep: async (ms) => void (now += ms) });
+    const source = appleGenreSource(fetch);
+    for (let i = 0; i < 30; i += 1) await ask(queues, source, song, now);
     assert.equal(asked.length, 60);
     for (const { at } of asked) {
       const inMinute = asked.filter((other) => other.at >= at && other.at < at + 60_000).length;
@@ -104,19 +102,13 @@ describe("appleGenreSource", () => {
     for (const status of [403, 429]) {
       let now = 0;
       const { fetch, asked } = fakeFetch([status], () => now);
-      const source = appleGenreSource({ fetch, now: () => now, sleep: async () => {} });
+      const source = appleGenreSource(fetch);
       const queues = createGenreHostQueues({ now: () => now, sleep: async () => {} });
-      await assert.rejects(
-        queues.run(source.host, (s) => source.ask(song, s, now)),
-        GenreHostRefused,
-      );
-      await assert.rejects(
-        queues.run(source.host, (s) => source.ask(song, s, now)),
-        GenreHostPaused,
-      );
+      await assert.rejects(ask(queues, source, song, now), GenreHostRefused);
+      await assert.rejects(ask(queues, source, song, now), GenreHostPaused);
       assert.equal(asked.length, 1);
       now += 60 * 60_000;
-      await queues.run(source.host, (s) => source.ask(song, s, now));
+      await ask(queues, source, song, now);
       assert.equal(asked.length, 3);
     }
   });

@@ -403,6 +403,10 @@ export const pickDeezerVideoAlbum = (
 export const deezerAlbumUrl = (albumId: number): string =>
   `https://api.deezer.com/album/${albumId}`;
 
+/** A Deezer artist's most played songs, at most [limit]. */
+export const deezerArtistTopUrl = (artistId: number, limit: number): string =>
+  `https://api.deezer.com/artist/${artistId}/top?limit=${limit}`;
+
 /** What Wave takes from a Deezer album: its genres and the year it came out. */
 export interface DeezerAlbum {
   /** Its first genre, the one written to a file's tag; null when it has none. */

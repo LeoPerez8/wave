@@ -8,6 +8,8 @@ import {
   deezerAlbumTracksUrl,
   deezerTags,
   deezerAlbumUrl,
+  deezerArtistAlbumsUrl,
+  deezerArtistTopUrl,
   deezerTrackCandidates,
   deezerTrackSearchUrl,
   describeTagLookups,
@@ -447,6 +449,11 @@ describe("deezerAlbum", () => {
       { genre: "Rock", genres: ["Rock", "Alternative"], year: 1997 },
     );
     assert.equal(deezerAlbumUrl(14879699), "https://api.deezer.com/album/14879699");
+  });
+
+  test("names an artist's albums and top songs on Deezer, at most [limit] of each", () => {
+    assert.equal(deezerArtistAlbumsUrl(27, 3), "https://api.deezer.com/artist/27/albums?limit=3");
+    assert.equal(deezerArtistTopUrl(27, 100), "https://api.deezer.com/artist/27/top?limit=100");
   });
 
   test("finds no genre for an album without one", () => {

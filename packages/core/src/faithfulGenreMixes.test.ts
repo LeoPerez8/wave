@@ -184,3 +184,24 @@ test("Artist mixes still use radio candidates and allow unknown genres", () => {
     songs.map(({ videoId }) => videoId),
   );
 });
+
+test("a stream's genre hint counts it in its family when nothing else names one", () => {
+  const hinted = Array.from({ length: 30 }, (_, i) => song(`hinted ${i}`, "Unknown"));
+  const build = faithfulGenreMixesSteps(
+    [rock],
+    {
+      catalog: catalog([song("unhinted", "Unknown"), ...hinted]),
+      genreOf: () => null,
+      hintsOf: (videoId) => (videoId.startsWith("hinted") ? ["Grunge"] : undefined),
+      library: { artists: [], songs: [], profileOf: () => undefined },
+      known: { inLibrary: () => null, known: () => false, nonD: [] },
+    },
+    { faithfulness: 5, popularity: 3 },
+  );
+  let step = build.next();
+  while (!step.done && step.value === undefined) step = build.next();
+  if (step.done || step.value?.kind !== "local") return assert.fail("Expected local mixes first");
+  const [mix] = step.value.mixes;
+  assert.equal(mix?.songs.length, 25);
+  assert.ok(mix?.songs.every(({ videoId }) => videoId.startsWith("hinted")));
+});

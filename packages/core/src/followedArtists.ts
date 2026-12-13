@@ -304,9 +304,9 @@ export const deezerReleases = (value: unknown, artistKey: string): FollowRelease
     ];
   });
 };
-/** The first page of a Deezer artist's releases. */
-export const deezerArtistAlbumsUrl = (deezerId: number): string =>
-  `https://api.deezer.com/artist/${deezerId}/albums?limit=100`;
+/** The first page of a Deezer artist's releases, at most [limit] (100 unless given). */
+export const deezerArtistAlbumsUrl = (deezerId: number, limit = 100): string =>
+  `https://api.deezer.com/artist/${deezerId}/albums?limit=${limit}`;
 /**
  * The next page of [deezerId]'s releases a Deezer albums reply names, over
  * HTTPS; null on the last page or when it points anywhere but that artist's albums.

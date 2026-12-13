@@ -3,6 +3,8 @@ import { test } from "node:test";
 import { pendingStreamedGenres, keepStreamedGenre, streamedSongGenres } from "./streamedGenres.ts";
 import { openTestDatabase, reopenTestDatabase } from "./testDatabase.ts";
 import { playEvents } from "./schema.ts";
+import { decideGenre } from "@wave/core";
+import { keepGenreClassification, videoGenreCopy } from "./genreClassifications.ts";
 
 test("history fill visits each video once, persisting genres and misses across reads", async () => {
   let db = await openTestDatabase();
@@ -69,4 +71,30 @@ test("skipped-only streams are never sent for lookup; a later counted play makes
     .values({ ...play, startedAt: 2, counted: true })
     .run();
   assert.deepEqual(pendingStreamedGenres(db, ""), ["skip"]);
+});
+
+test("a confirmed genre classification takes precedence over the older Deezer answer", async () => {
+  const db = await openTestDatabase();
+  keepStreamedGenre(db, "v1", "Rock");
+  keepGenreClassification(
+    db,
+    "recording-1",
+    [videoGenreCopy("v1")],
+    decideGenre({
+      claims: [
+        {
+          source: "store",
+          origin: "store",
+          version: "1",
+          rights: "terms",
+          scope: "recording",
+          reliable: true,
+          genres: ["Jazz"],
+        },
+      ],
+    }),
+    "rules",
+    1,
+  );
+  assert.deepEqual(streamedSongGenres(db, ["v1"]), [{ id: "v1", genre: "Jazz", genres: null }]);
 });
