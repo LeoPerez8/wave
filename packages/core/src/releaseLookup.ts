@@ -6,6 +6,7 @@
  * the song falls back to its Year, then the Deezer album's date.
  */
 
+import { finishSteps } from "./buildSteps.ts";
 import { isSameSong } from "./lyricsAndGenre.ts";
 import { readReleaseDate, type ReleaseDate } from "./releaseDate.ts";
 import { isRecord, readStoredRecord } from "./storedJson.ts";
@@ -375,6 +376,20 @@ export const releaseBackgroundLine = (
  */
 export type ReleaseLookupEnd = "done" | "failed" | "stopped";
 
+/** First occurrence of each key determines eligibility and progress, in input order. */
+function* dueReleaseSteps(songs: readonly ReleaseLookupSong[], at: number) {
+  const seen = new Set<string>();
+  const due: ReleaseLookupSong[] = [];
+  for (const song of songs) {
+    if (!seen.has(song.key)) {
+      seen.add(song.key);
+      if (releaseDue(song, song.held, song.answer, at)) due.push(song);
+    }
+    yield;
+  }
+  return { due, total: seen.size };
+}
+
 /**
  * Looks up the due songs of a playlist's [songs] (`releaseDue`), each key once. Each song is
  * searched on Deezer, and as soon as the songs searched hold `RELEASE_BATCH_CODES` ISRCs
@@ -396,7 +411,9 @@ export const lookUpReleaseDates = async ({
   going,
   answered,
   progress,
+  runSteps,
 }: {
+  readonly runSteps?: <A>(steps: Generator<void, A>) => Promise<A>;
   readonly songs: readonly ReleaseLookupSong[];
   readonly services: ReleaseServices;
   readonly now: () => number;
@@ -404,18 +421,15 @@ export const lookUpReleaseDates = async ({
   readonly answered: (song: ReleaseLookupSong, answer: ReleaseAnswer) => Promise<void>;
   readonly progress: (progress: ReleaseProgress | null) => void;
 }): Promise<ReleaseLookupEnd> => {
-  const byKey = new Map<string, ReleaseLookupSong>();
-  for (const song of songs) if (!byKey.has(song.key)) byKey.set(song.key, song);
-  const unique = [...byKey.values()];
-  const at = now();
-  const due = unique.filter((song) => releaseDue(song, song.held, song.answer, at));
+  const work = dueReleaseSteps(songs, now());
+  const { due, total } = runSteps ? await runSteps(work) : finishSteps(work);
   if (due.length === 0) {
     progress(null);
     return "done";
   }
-  let done = unique.length - due.length;
+  let done = total - due.length;
   let failed = false;
-  const show = () => progress({ done, total: unique.length, offline: failed });
+  const show = () => progress({ done, total, offline: failed });
   show();
 
   const answer = async (song: ReleaseLookupSong, found: ReleaseAnswer) => {
@@ -507,12 +521,23 @@ export const lookUpReleaseDates = async ({
  * When the next of [songs] (a playlist's, as `lookUpReleaseDates` takes them) is due for a
  * lookup: [now] for one never asked, its answer's retry for the rest, null when none ever is.
  */
-export const releaseNextDue = (songs: readonly ReleaseLookupSong[], now: number): number | null => {
+export const releaseNextDue = (songs: readonly ReleaseLookupSong[], now: number): number | null =>
+  finishSteps(releaseNextDueSteps(songs, now));
+
+/** Read fresh answers after a run without copying every song before checking its deadline. */
+export function* releaseNextDueSteps(
+  songs: readonly ReleaseLookupSong[],
+  now: number,
+  answerOf: (song: ReleaseLookupSong) => ReleaseAnswer | null = (song) => song.answer,
+): Generator<void, number | null> {
   let next: number | null = null;
   for (const song of songs) {
-    if (!releaseDue(song, song.held, null, now)) continue;
-    const at = song.answer === null ? now : retryOf(song.answer);
-    if (at !== null && (next === null || at < next)) next = Math.max(at, now);
+    if (releaseDue(song, song.held, null, now)) {
+      const answer = answerOf(song);
+      const at = answer === null ? now : retryOf(answer);
+      if (at !== null && (next === null || at < next)) next = Math.max(at, now);
+    }
+    yield;
   }
   return next;
-};
+}

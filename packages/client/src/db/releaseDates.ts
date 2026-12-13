@@ -1,5 +1,6 @@
-import { readPlaylistYtSong, type YtAlbumSong } from "@wave/core";
+import { finishSteps, readPlaylistYtSong, type YtAlbumSong } from "@wave/core";
 import { and, eq, isNull, sql } from "drizzle-orm";
+import { decodedValues } from "./offThreadReads.ts";
 import type { LibraryDatabase } from "./database.ts";
 import { playlistItems, playlists, tracks, videoIdIn } from "./schema.ts";
 /**
@@ -43,8 +44,10 @@ const storedVideoId = videoIdIn(playlistItems.ytSong);
  * Library track with the same video id, read in one SQL query via `playlist_items_video_idx`
  * without opening every playlist.
  */
-export const selectUndatedStreamedPlaylistSongs = (db: LibraryDatabase): YtAlbumSong[] => {
-  const rows = db.all<{ ytSong: string }>(sql`
+export const undatedStreamedPlaylistRows = (db: LibraryDatabase) =>
+  decodedValues(
+    db,
+    sql`
     SELECT ${playlistItems.ytSong} AS ytSong
     FROM ${playlistItems}
     WHERE ${playlistItems.ytSong} IS NOT NULL
@@ -56,11 +59,23 @@ export const selectUndatedStreamedPlaylistSongs = (db: LibraryDatabase): YtAlbum
         WHERE ${tracks.videoId} = ${storedVideoId} AND ${tracks.releaseDate} IS NOT NULL
       )
     GROUP BY ${storedVideoId}
-  `);
+  `,
+    decodePlaylistSong,
+  );
+
+const decodePlaylistSong = (row: readonly unknown[]) => readPlaylistYtSong(row[0] as string);
+
+/** Skip a malformed entry without filtering every playlist again in each replay pass. */
+export function* undatedStreamedPlaylistSteps(
+  rows: readonly (YtAlbumSong | null)[],
+): Generator<void, YtAlbumSong[]> {
   const songs: YtAlbumSong[] = [];
-  for (const { ytSong } of rows) {
-    const song = readPlaylistYtSong(ytSong);
+  for (const song of rows) {
     if (song !== null) songs.push(song);
+    yield;
   }
   return songs;
-};
+}
+
+export const selectUndatedStreamedPlaylistSongs = (db: LibraryDatabase): YtAlbumSong[] =>
+  finishSteps(undatedStreamedPlaylistSteps(undatedStreamedPlaylistRows(db)));
