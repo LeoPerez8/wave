@@ -3498,6 +3498,12 @@ export {
   magicRadioExclusionsSteps,
 } from "./magicRadioLearning.ts";
 export {
+  magicQueueTransitionOrder,
+  type MagicQueueTransitionEvidence,
+  type MagicQueueTransitionOptions,
+  type MagicQueueTransitionSong,
+} from "./magicQueueTransitions.ts";
+export {
   rankRadioSongs,
   rankRadioSongsSteps,
   radioRankingLibrary,

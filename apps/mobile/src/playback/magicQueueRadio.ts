@@ -268,6 +268,7 @@ export const magicQueueYtCandidates = (
       return {
         candidates: [],
         likedCandidates: [],
+        transitionData: null,
         fallback: undefined,
         ranked: 0,
         eligible: 0,
@@ -532,6 +533,7 @@ const rankMagicRadios = (
     return {
       candidates,
       likedCandidates,
+      transitionData: { playableMagic, moodFeatures, libraryMoodFeatures },
       fallback,
       ranked: songs,
       eligible:

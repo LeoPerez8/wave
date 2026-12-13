@@ -44,6 +44,7 @@ import {
   type MagicSeed,
   type MagicSession,
   type MagicSong,
+  type DjAudioFeatures,
   type MagicSongRadioSeed,
   type MixSliders,
   type PlayEvent,
@@ -85,7 +86,11 @@ export interface MagicQueueInput {
   readonly faithful?: boolean;
 }
 
+const MAGIC_QUEUE_TRANSITIONS_EXPERIMENT = false;
+
 export interface MagicQueueDeps {
+  /** Only already resident features may be supplied here. */
+  readonly cachedFeatureOf?: (trackId: string) => DjAudioFeatures | undefined;
   readonly queue: () => QueueState;
   readonly dispatch: (command: QueueCommand) => Promise<void>;
   /** The Library's songs with a file, and its artists. */
@@ -366,7 +371,25 @@ export const createMagicQueue = (deps: MagicQueueDeps): MagicQueueShape => {
     if (live?.id !== wanted.id || !wantsMagicBatch(live, deps.queue(), deps.sleepTimer()))
       return "appended";
     const pools = allowed(plan.size);
-    const batch = completeMagicRadioBatch(live, pools.seed, pools.liked);
+    const batch = completeMagicRadioBatch(
+      live,
+      pools.seed,
+      pools.liked,
+      undefined,
+      undefined,
+      MAGIC_QUEUE_TRANSITIONS_EXPERIMENT && sliders.faithfulness !== 5
+        ? () => {
+            const queue = deps.queue();
+            const id = queue.entries.at(-1)?.trackId;
+            if (queue.shuffle || !id) return null;
+            const previous = library.songs.find((song) => String(song.id) === id);
+            const preceding = found.get(id) ?? (previous ? mapLibrary(previous) : null);
+            return preceding
+              ? { preceding, ...(deps.cachedFeatureOf ? { featureOf: deps.cachedFeatureOf } : {}) }
+              : null;
+          }
+        : undefined,
+    );
     if (batch.trackIds.length === 0)
       return status === "offline" || !connected
         ? "offline"
