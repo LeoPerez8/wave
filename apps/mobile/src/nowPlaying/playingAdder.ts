@@ -8,20 +8,21 @@ import { currentEntry, type EntryAdder, type QueueEntry, type QueueState } from 
 import { useMemo } from "react";
 
 import { useQueueAdders } from "@/collaboration/queueAdders";
-import { useQueueContext } from "@/playback/hooks";
 import { queueState } from "@/playback/Queue";
-import { useStoreSelector } from "@/lib/storeSelector";
 
-const currentOf = (queue: QueueState): QueueEntry | undefined => currentEntry(queue) ?? undefined;
+import { useFollowWhileShown } from "./closedFollow";
+
+const readContext = (): QueueState["context"] => queueState.get().context;
+const readCurrent = (): QueueEntry | undefined => currentEntry(queueState.get()) ?? undefined;
 
 /**
  * The playing song's adder; undefined when it shows no one, or while [shown] is false (a
- * screen that never shows it reads nothing). Re-renders only when the playing entry, the
- * queue's context or the adders change.
+ * screen that never shows it reads nothing, and closed Now Playing subscribes to nothing).
+ * Re-renders only when the playing entry, the queue's context or the adders change while shown.
  */
 export const usePlayingAdder = (shown = true): EntryAdder | undefined => {
-  const context = useQueueContext();
-  const current = useStoreSelector(queueState, currentOf);
+  const context = useFollowWhileShown(queueState.subscribe, readContext, shown);
+  const current = useFollowWhileShown(queueState.subscribe, readCurrent, shown);
   const one = useMemo(() => (current === undefined ? [] : [current]), [current]);
   const adders = useQueueAdders(shown ? context : null, one);
   return current === undefined ? undefined : adders.byKey.get(current.key);
