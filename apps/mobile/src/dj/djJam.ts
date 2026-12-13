@@ -6,12 +6,14 @@
  */
 import {
   DJ_JAM_SETTING,
+  djCardJam,
   jamOpened,
   jamPeople,
   jamReduce,
   jamView,
   readDjJamRemembered,
   storedDjJamRemembered,
+  type DjCardJam,
   type DjJamRemembered,
   type DjMode,
   type JamGrid,
@@ -73,4 +75,19 @@ export const useJamGrid = (): {
     [grid],
   );
   return { grid, view, toggle };
+};
+
+/**
+ * Home's DJ card in the mode DJ was left in (Core's `djCardJam`): the Jam of
+ * the remembered selection, kept to who is served now, or null when the card
+ * is DJ's.
+ */
+export const useDjCardJam = (): DjCardJam | null => {
+  const { mode } = useDjMode();
+  const { chosen, served } = useOtherOrbitsSources();
+  const { picked } = djJamRemembered.useValue();
+  return useMemo(
+    () => (mode === "jam" ? djCardJam(mode, jamOpened(peopleNow(chosen, served), picked)) : null),
+    [mode, chosen, served, picked],
+  );
 };

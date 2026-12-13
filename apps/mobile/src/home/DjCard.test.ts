@@ -29,17 +29,24 @@ const remembered = stubModule(`
 `);
 const starts = stubModule(`
   export const calls = [];
+  export const jamCalls = [];
   export const startDj = (...args) => { calls.push(args); return Promise.resolve("started"); };
+  export const startJam = (...args) => { jamCalls.push(args); return Promise.resolve("started"); };
+`);
+const jamCard = stubModule(`
+  export const state = { card: null };
+  export const useDjCardJam = () => state.card;
 `);
 
-const [{ DjCard }, { ran }, rememberedModule, startsModule] = await loadWithStubs<
+const [{ DjCard }, { ran }, rememberedModule, startsModule, jamModule] = await loadWithStubs<
   [
     typeof import("./DjCard.tsx"),
     { ran: unknown[] },
     { state: { tiles: unknown[]; settings: unknown } },
-    { calls: unknown[][] },
+    { calls: unknown[][]; jamCalls: unknown[][] },
+    { state: { card: unknown } },
   ]
->([import.meta.resolve("./DjCard.tsx"), runtime, remembered, starts], {
+>([import.meta.resolve("./DjCard.tsx"), runtime, remembered, starts, jamCard], {
   ...nativeStubs(),
   ...iconStubs({
     IconPlus: "IconPlus",
@@ -57,11 +64,16 @@ const [{ DjCard }, { ran }, rememberedModule, startsModule] = await loadWithStub
     `export const djDone = (set, close) => ({ run: async (start) => { set("loading"); const result = await start(new AbortController().signal); set(result === "started" ? "idle" : result); if (result === "started") close(); }, cancel: () => {} });`,
   ),
   "@/dj/djRemembered": remembered,
+  "@/dj/djJam": jamCard,
+  "@/dj/jamPersonLook": stubModule(
+    `export const usePersonLook = () => (person) => person.owner ? { name: "You", photo: "own.jpg" } : { name: person.orbit.name, photo: person.orbit.photo };`,
+  ),
+  "@/settings/AccountPhoto": stubModule(`export const AccountPhoto = "accountPhoto";`),
   "@/dj/routes": stubModule(`export const openDj = () => {};`),
   "@/dj/startDj": starts,
   "@/library/runtime": runtime,
   "@/localisation/localisation": stubModule(
-    `export const useLocalisation = () => ({ strings: { dj: { title: "DJ", cardDetail: "A queue made from the artists you pick", cardAction: "Pick artists", play: "Play", playCount: (count) => "Play · " + count, starting: "Starting your queue", noSongsFound: "No songs found" }, home: { djCard: { selection: (names, more) => names.join(", ") + (more > 0 ? " and " + more + " more" : "") } } } });`,
+    `export const useLocalisation = () => ({ strings: { dj: { title: "DJ", cardDetail: "A queue made from the artists you pick", cardAction: "Pick artists", play: "Play", playCount: (count) => "Play · " + count, starting: "Starting your queue", noSongsFound: "No songs found" }, home: { djCard: { selection: (names, more) => names.join(", ") + (more > 0 ? " and " + more + " more" : ""), jam: (names, more) => "Jam with " + names.join(", ") + (more > 0 ? " and " + more + " more" : "") } }, playbackText: { jamYou: "you" } } });`,
   ),
   "@/stats/PlayedEntityViews": stubModule(
     `export const usePlayedArtist = (artist) => ({ image: artist });`,
@@ -112,4 +124,43 @@ test("a remembered selection gives Play the only action and starts the remembere
   ]);
   act(() => renderer!.unmount());
   rememberedState.tiles = [];
+});
+
+test("left in Jam, the card shows the people picked and its Play starts their Jam", async () => {
+  const person = (id: string, name: string) => ({
+    id,
+    owner: false,
+    orbit: { accountId: id, name, photo: `${id}.jpg` },
+  });
+  const you = { id: "you", owner: true };
+  const people = [you, person("acc-marina", "Marina"), person("acc-caio", "Caio")];
+  const members = [{ owner: true }, { accountId: "acc-marina" }, { accountId: "acc-caio" }];
+  jamModule.state.card = { people, faces: people, members };
+  rememberedModule.state.settings = { newMusic: 0.2 };
+
+  let renderer: ReturnType<typeof create> | undefined;
+  act(() => {
+    renderer = create(createElement(DjCard));
+  });
+  assert.deepEqual(
+    renderer!.root.findAllByType("accountPhoto" as never).map((photo) => photo.props.name),
+    ["Marina", "You", "Caio"],
+  );
+  assert.deepEqual(renderer!.root.findAllByType("artistImage" as never), []);
+  assert.equal(
+    renderer!.root.findByType("cardPress" as never).props.accessibilityLabel,
+    "DJ, Jam with you, Marina and 1 more",
+  );
+  const buttons = renderer!.root.findAllByType("textButton" as never);
+  assert.deepEqual(
+    buttons.map((button) => button.props.label),
+    ["Play"],
+  );
+  await act(async () => {
+    await buttons[0]!.props.onPress();
+  });
+  assert.deepEqual(startsModule.jamCalls[0]?.slice(0, 2), [members, { newMusic: 0.2 }]);
+  assert.equal(startsModule.calls.length, 1);
+  act(() => renderer!.unmount());
+  jamModule.state.card = null;
 });

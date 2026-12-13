@@ -414,6 +414,14 @@ export const SCREEN_SCENARIOS: readonly CanvasScenario[] = [
   },
   {
     ...screen(
+      "home-dj-jam",
+      "/",
+      "Home's DJ card left in Jam: You, Marina and Caio's faces and its Jam with … line.",
+    ),
+    open: djJamScenario([JAM_OWNER, "canvas-marina", "canvas-caio"]),
+  },
+  {
+    ...screen(
       "up-next-jam",
       "/",
       "Up Next over a Jam with you, Marina and Caio: its label and each song's person, a shared song's stacked.",

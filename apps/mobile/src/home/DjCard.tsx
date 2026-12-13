@@ -1,19 +1,22 @@
 /**
  * Discover's DJ card (docs/spec.md, DJ): a wide panel that opens DJ, where
  * the owner picks the artists a Magic Queue starts from. Hidden with YT
- * Music off, as DJ's queue needs it.
+ * Music off, as DJ's queue needs it. Left in Jam (DJ Jam), it shows the
+ * people picked and its Play starts their Jam.
  */
 import {
   djCardArtists,
+  djCardJamLine,
   djCardSelection,
   fullRadius,
   ICON,
   RADIUS,
   type DjArtistTile,
+  type JamPerson,
 } from "@wave/core";
 import IconPlus from "@tabler/icons-react-native/IconPlus";
 import IconPlayerPlay from "@tabler/icons-react-native/IconPlayerPlay";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ActivityIndicator, View } from "react-native";
 
 import { ArtistImage } from "@/catalog/ArtistImage";
@@ -22,12 +25,15 @@ import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 import { RecommendationsFailed } from "@/components/RecommendationsFailed";
 import { djDone, type DjDone, type DjDoneRunner } from "@/dj/djDone";
+import { useDjCardJam } from "@/dj/djJam";
 import { djRemembered } from "@/dj/djRemembered";
+import { usePersonLook } from "@/dj/jamPersonLook";
 import { openDj } from "@/dj/routes";
-import { startDj } from "@/dj/startDj";
+import { startDj, startJam } from "@/dj/startDj";
 import { appRuntime } from "@/library/runtime";
 import { useLocalisation } from "@/localisation/localisation";
 import { Press } from "@/motion/Press";
+import { AccountPhoto } from "@/settings/AccountPhoto";
 import { usePlayedArtist } from "@/stats/PlayedEntityViews";
 import { useThemeColor } from "@/theme/useThemeColor";
 import type { ArtistRow } from "@wave/client";
@@ -93,19 +99,8 @@ const useSnapshotLibrary = (): MixIndexes | null => {
   return peeked ?? read;
 };
 
-/** One face of the fan: the artist's image in a ring of the card's colour. */
-function Face({
-  tile,
-  artist,
-  slot,
-}: {
-  tile: DjArtistTile;
-  artist: ArtistRow | undefined;
-  slot: (typeof SLOTS)[number];
-}) {
-  const { image } = usePlayedArtist(
-    artist ?? { id: tile.key, online: true, name: tile.name, thumbPath: null, artworkPath: null },
-  );
+/** A face's ring of the card's colour, at [slot], holding its picture. */
+function Ring({ slot, children }: { slot: (typeof SLOTS)[number]; children: ReactNode }) {
   const outer = slot.size + RING * 2;
   return (
     <View
@@ -120,8 +115,45 @@ function Face({
         padding: RING,
       }}
     >
-      <ArtistImage artist={image} size={slot.size} large />
+      {children}
     </View>
+  );
+}
+
+/** One face of the fan: the artist's image in a ring of the card's colour. */
+function Face({
+  tile,
+  artist,
+  slot,
+}: {
+  tile: DjArtistTile;
+  artist: ArtistRow | undefined;
+  slot: (typeof SLOTS)[number];
+}) {
+  const { image } = usePlayedArtist(
+    artist ?? { id: tile.key, online: true, name: tile.name, thumbPath: null, artworkPath: null },
+  );
+  return (
+    <Ring slot={slot}>
+      <ArtistImage artist={image} size={slot.size} large />
+    </Ring>
+  );
+}
+
+/** One face of the fan left in Jam: the person's photo, else their initial, in the ring. */
+function PersonFace({
+  name,
+  photo,
+  slot,
+}: {
+  name: string;
+  photo: string | null;
+  slot: (typeof SLOTS)[number];
+}) {
+  return (
+    <Ring slot={slot}>
+      <AccountPhoto name={name} photoUrl={photo} size={slot.size} ground="separator" />
+    </Ring>
   );
 }
 
@@ -130,7 +162,10 @@ function Face({
  * and "Pick artists" in the primary colour at its bottom-left, with up to 4
  * artist faces fanning out from its right edge (Core's `djCardArtists`: the
  * remembered DJ selection's artists, then the most played). A remembered
- * selection replaces the line and action with its names and Play.
+ * selection replaces the line and action with its names and Play. Left in
+ * Jam with people enough to play (Core's `djCardJam`), the faces are the
+ * first 4 people picked, the line "Jam with you, Marina and 1 more", and Play
+ * starts that Jam with DJ's Adjust choices.
  */
 export function DjCard() {
   const { strings } = useLocalisation();
@@ -138,7 +173,13 @@ export function DjCard() {
   const rememberedState = djRemembered.useValue();
   const remembered = rememberedState.tiles;
   const settings = rememberedState.settings;
-  const selectionKey = remembered.map((tile) => tile.key).join("\u0000");
+  const jam = useDjCardJam();
+  const look = usePersonLook();
+  const selectionKey = (
+    jam === null
+      ? remembered.map((tile) => tile.key)
+      : ["jam", ...jam.people.map((person) => person.id)]
+  ).join("\u0000");
   const [reducedNames, setReducedNames] = useState<{ key: string; count: number } | null>(null);
   const visibleNames = reducedNames?.key === selectionKey ? reducedNames.count : 2;
   const selection = useMemo(
@@ -146,7 +187,7 @@ export function DjCard() {
     [remembered, visibleNames],
   );
   const playLabel = strings.dj.play;
-  const hasSelection = remembered.length > 0;
+  const hasSelection = jam !== null || remembered.length > 0;
   const [done, setDone] = useState<DjDone>("idle");
   const loading = done === "loading";
   const runner = useRef<DjDoneRunner | null>(null);
@@ -172,13 +213,32 @@ export function DjCard() {
     () => new Map((library?.artists ?? []).map((artist) => [artist.id, artist])),
     [library],
   );
-  const textInset = Math.max(0, fanSpan(faces.length) - PADDING);
-  const actionInset = Math.max(0, actionSpan(faces.length) - PADDING);
-  const namesLine = strings.home.djCard.selection(selection.names, selection.more);
-  const accessibilityDetail = hasSelection ? namesLine : strings.dj.cardDetail;
+  const faceCount = jam === null ? faces.length : jam.faces.length;
+  const textInset = Math.max(0, fanSpan(faceCount) - PADDING);
+  const actionInset = Math.max(0, actionSpan(faceCount) - PADDING);
+  const namesLine =
+    jam === null
+      ? strings.home.djCard.selection(selection.names, selection.more)
+      : djCardJamLine(jam.people, visibleNames, strings);
+  // TalkBack reads a Jam's line whole, however short the visible one had to get.
+  const accessibilityDetail =
+    jam !== null
+      ? djCardJamLine(jam.people, 2, strings)
+      : hasSelection
+        ? namesLine
+        : strings.dj.cardDetail;
   const play = (): void => {
     if (!hasSelection) return;
-    void runner.current?.run((signal) => startDj(remembered, settings, signal));
+    void runner.current?.run((signal) =>
+      jam === null
+        ? startDj(remembered, settings, signal)
+        : startJam(jam.members, settings, signal),
+    );
+  };
+  const personFace = (person: JamPerson | undefined, rank: (typeof ORDER)[number]) => {
+    if (person === undefined) return null;
+    const { name, photo } = look(person);
+    return <PersonFace key={person.id} name={name} photo={photo} slot={SLOTS[rank]} />;
   };
   return (
     <View
@@ -207,6 +267,7 @@ export function DjCard() {
         style={{ ...absoluteFill }}
       >
         {ORDER.map((rank) => {
+          if (jam !== null) return personFace(jam.faces[rank], rank);
           const tile = faces[rank];
           return tile === undefined ? null : (
             <Face
