@@ -647,9 +647,10 @@ const UNKNOWN_ADDER = "\u0000";
  * Even Shuffle's order after [previous] (the song before it, if any): artists
  * take turns, then genres, then a lone artist's albums (`evenTaker`). In a
  * collaborative playlist, where [adders] names who added two or more of the
- * entries' items, the members take turns first (`turnTaker`, the songs whose
- * adder is unknown as one member), and the rest decides among the songs of the
- * member whose turn it is.
+ * entries' items, the members take strict turns first: their order is drawn
+ * once, the playing song's adder going last, and every round follows it, a
+ * member who runs out dropping out (the songs whose adder is unknown are one
+ * member). The rest decides among the songs of the member whose turn it is.
  */
 const evenShuffled = (
   entries: readonly QueueEntry[],
@@ -683,12 +684,20 @@ const evenShuffled = (
     for (let left = entries.length; left > 0; left -= 1) order.push((last = taker.take(last)));
     return order;
   }
-  const members = new Map(
-    [...byAdder].map(([adder, own]) => [adder, evenTaker(own, keys, random)] as const),
-  );
-  const turns = turnTaker({ entries, groupOf: adderOf, genreOf: () => null, previous, random });
-  while (turns.groupsLeft() > 0) {
-    order.push((last = members.get(adderOf(turns.take()))!.take(last)));
+  // The members' order, drawn once; the playing song's adder, if they'd open it, goes last.
+  const turns = shuffled([...byAdder.keys()], random);
+  if (previous !== null && turns[0] === adderOf(previous)) turns.push(turns.shift()!);
+  const members = turns.map((adder) => {
+    const own = byAdder.get(adder)!;
+    return { taker: evenTaker(own, keys, random), left: own.length };
+  });
+  // Every round follows that order; a member who runs out drops out.
+  for (let playing = members; playing.length > 0;) {
+    for (const member of playing) {
+      order.push((last = member.taker.take(last)));
+      member.left -= 1;
+    }
+    playing = playing.filter((member) => member.left > 0);
   }
   return order;
 };
