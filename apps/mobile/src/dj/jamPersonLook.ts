@@ -4,33 +4,18 @@
  * Home's DJ card draw people with it.
  */
 import type { JamPerson } from "@wave/core";
-import { useEffect, useState } from "react";
 
 import { useLocalisation } from "@/localisation/localisation";
-import { WaveAccount } from "@/native/waveAccount";
+import { useOwnAccount } from "@/sync/ownAccount";
 
-/** The signed-in account's photo, for the owner; null without one, or until known. */
-const useOwnPhoto = (): string | null => {
-  const [photo, setPhoto] = useState<string | null>(null);
-  useEffect(() => {
-    let live = true;
-    void WaveAccount.session().then(
-      (session) => {
-        if (live && session.status === "signedIn") setPhoto(session.account.photoUrl);
-      },
-      () => {},
-    );
-    return () => {
-      live = false;
-    };
-  }, []);
-  return photo;
-};
-
-/** How a person shows: their name (You for the owner) and photo. */
-export const usePersonLook = () => {
+/**
+ * How a person shows: their name (You for the owner) and photo. The
+ * account's photo is read only while [wanted]: Home's DJ card wants it only
+ * when it's left in Jam, so Home's start reads nothing for it (#1607).
+ */
+export const usePersonLook = (wanted = true) => {
   const { strings } = useLocalisation();
-  const own = useOwnPhoto();
+  const own = useOwnAccount(wanted)?.photoUrl ?? null;
   return (person: JamPerson): { readonly name: string; readonly photo: string | null } =>
     person.owner
       ? { name: strings.dj.you, photo: own }

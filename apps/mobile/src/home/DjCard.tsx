@@ -5,6 +5,7 @@
  * people picked and its Play starts their Jam.
  */
 import {
+  DJ_CARD_NAMES,
   djCardArtists,
   djCardJamLine,
   djCardSelection,
@@ -174,14 +175,14 @@ export function DjCard() {
   const remembered = rememberedState.tiles;
   const settings = rememberedState.settings;
   const jam = useDjCardJam();
-  const look = usePersonLook();
+  const look = usePersonLook(jam !== null);
   const selectionKey = (
     jam === null
       ? remembered.map((tile) => tile.key)
       : ["jam", ...jam.people.map((person) => person.id)]
   ).join("\u0000");
   const [reducedNames, setReducedNames] = useState<{ key: string; count: number } | null>(null);
-  const visibleNames = reducedNames?.key === selectionKey ? reducedNames.count : 2;
+  const visibleNames = reducedNames?.key === selectionKey ? reducedNames.count : DJ_CARD_NAMES;
   const selection = useMemo(
     () => djCardSelection(remembered, visibleNames),
     [remembered, visibleNames],
@@ -223,7 +224,7 @@ export function DjCard() {
   // TalkBack reads a Jam's line whole, however short the visible one had to get.
   const accessibilityDetail =
     jam !== null
-      ? djCardJamLine(jam.people, 2, strings)
+      ? djCardJamLine(jam.people, DJ_CARD_NAMES, strings)
       : hasSelection
         ? namesLine
         : strings.dj.cardDetail;
