@@ -25,7 +25,6 @@ import {
   compareTransitions,
   randomizedBlindPairs,
   scoreBlindResponses,
-  type TransitionVariant,
 } from "./measurement.ts";
 import { fail, fileSha256, pilotDir, readFrozenSample } from "./io.ts";
 

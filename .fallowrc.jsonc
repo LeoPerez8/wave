@@ -21,6 +21,7 @@
     "scripts/ci/merged-prs.ts",
     "scripts/genre-pilot/baseline.ts",
     "scripts/genre-pilot/fill.ts",
+    "scripts/genre-pilot/measure-usable-evidence.ts",
     "scripts/genre-pilot/replay.ts",
     "scripts/music-folder/organize.ts",
     "scripts/music-folder/replace.ts",
