@@ -320,10 +320,11 @@ const publishSheet = (atLimit: boolean) => async (): Promise<void> => {
 };
 
 /** Other orbits (#1965) filled with made-up people, signed in, [chosen] in order. */
-const otherOrbits = (chosen: readonly string[]) => async (): Promise<void> => {
-  const { otherOrbitsFixture } = await import("./otherOrbitsFixture");
-  await otherOrbitsFixture(chosen);
-};
+const otherOrbits =
+  (chosen: readonly string[], options?: { listening?: boolean }) => async (): Promise<void> => {
+    const { otherOrbitsFixture } = await import("./otherOrbitsFixture");
+    await otherOrbitsFixture(chosen, options);
+  };
 
 /** Signs the made-up account Public profile's scenarios show in (no network). */
 const signInMadeUpAccount = async (): Promise<void> => {
@@ -341,6 +342,17 @@ export const SCREEN_SCENARIOS: readonly CanvasScenario[] = [
     open: async () => {
       const { CHOSEN } = await import("./otherOrbitsFixture");
       await otherOrbits(CHOSEN)();
+    },
+  },
+  {
+    ...screen(
+      "other-orbits-listening",
+      "/",
+      "Listening now (#2134): Teo listening, first; Caio listened 23 min ago, next; Marina with no line.",
+    ),
+    open: async () => {
+      const { CHOSEN } = await import("./otherOrbitsFixture");
+      await otherOrbits(CHOSEN, { listening: true })();
     },
   },
   {

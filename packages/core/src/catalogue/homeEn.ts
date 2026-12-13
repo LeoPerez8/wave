@@ -81,5 +81,16 @@ export const homeEn = {
     notServed: "No longer public",
     editNote:
       "Only public profiles with an orbit are listed. Someone unavailable comes back on their own.",
+    /** A head's line under the name (#2134): the song the person is playing now. */
+    listening: (title: string, artist: string) => `Listening · ${title} — ${artist}`,
+    /** The same line once the song's length has passed, for up to 1 hour after its start. */
+    listened: (minutes: number, title: string, artist: string) =>
+      `Listened ${minutes} min ago · ${title} — ${artist}`,
+    /** The listening line as a screen reader says it: a tap starts a Magic Queue from the song. */
+    listeningLabel: (name: string, title: string, artist: string) =>
+      `${name} is listening to ${title} by ${artist}. Starts a Magic Queue guided by ${name}'s taste`,
+    /** The listened line as a screen reader says it. */
+    listenedLabel: (name: string, minutes: number, title: string, artist: string) =>
+      `${name} listened to ${title} by ${artist} ${minutes} ${minutes === 1 ? "minute" : "minutes"} ago. Starts a Magic Queue guided by ${name}'s taste`,
   },
 };

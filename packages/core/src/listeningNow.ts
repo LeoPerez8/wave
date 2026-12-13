@@ -6,7 +6,7 @@
  * service checks the start with `parseListeningStart`, against the orbit summary's limits.
  */
 
-import { isKey, isLength, isText, orbitSong } from "./orbitSummary.ts";
+import { isKey, isLength, isText, orbitSong, type OrbitSong } from "./orbitSummary.ts";
 import { orbitSource, type PublicOrbitSeed, type PublicOrbitTrack } from "./publicOrbit.ts";
 
 /** How long after it started a song is served to the other accounts. */
@@ -86,3 +86,105 @@ export const parseListeningStart = (value: unknown): ListeningStart | null => {
 
 /** The earliest start the service serves at [now]: one from the last hour. */
 export const listeningWindowStart = (now: number): number => now - LISTENING_SHOWN_MS;
+
+/** An account's last start as `GET /v1/listening` serves it, stamped with the service's clock. */
+export interface ListeningRow {
+  readonly accountId: string;
+  readonly song: ListeningStart;
+  /** When it started, by the service's clock. */
+  readonly startedAt: number;
+}
+
+/** `GET /v1/listening`'s answer: the other public accounts' starts, and the service's time. */
+export interface ServedListening {
+  /** The service's time as it answered. */
+  readonly now: number;
+  readonly listening: readonly ListeningRow[];
+}
+
+const parseListeningRow = (value: unknown): ListeningRow | null => {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
+  const { accountId, song, startedAt } = value as Readonly<Record<string, unknown>>;
+  if (typeof accountId !== "string" || accountId === "") return null;
+  if (typeof startedAt !== "number" || !Number.isFinite(startedAt)) return null;
+  const start = parseListeningStart(song);
+  return start === null ? null : { accountId, song: start, startedAt };
+};
+
+/**
+ * [value] as `GET /v1/listening`'s answer, or null without the service's time or the list of
+ * starts. A row that isn't a start is dropped, the others kept.
+ */
+export const parseServedListening = (value: unknown): ServedListening | null => {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
+  const { now, listening } = value as Readonly<Record<string, unknown>>;
+  if (typeof now !== "number" || !Number.isFinite(now) || !Array.isArray(listening)) return null;
+  return { now, listening: listening.flatMap((row: unknown) => parseListeningRow(row) ?? []) };
+};
+
+/** What Home last read of Listening now, kept in memory only: the answer, and when (phone's clock). */
+export interface KeptListening {
+  readonly readAt: number;
+  readonly served: ServedListening;
+}
+
+/** How often Home reads Listening now while it stays focused, and a failed read's wait. */
+export const LISTENING_READ_MS = 60_000;
+
+/**
+ * Whether Home reads Listening now: with nothing kept, 60 seconds after the last read (or a
+ * clock gone back), never while a read goes on or before a failed read's [retryAt].
+ */
+export const listeningReadDue = (
+  kept: KeptListening | null,
+  at: { readonly now: number; readonly reading: boolean; readonly retryAt: number | null },
+): boolean => {
+  if (at.reading) return false;
+  if (at.retryAt !== null && at.now < at.retryAt) return false;
+  return kept === null || kept.readAt > at.now || at.now - kept.readAt >= LISTENING_READ_MS;
+};
+
+/** How long a song whose length isn't known counts as listening: a typical song's. */
+export const LISTENING_UNKNOWN_LENGTH_MS = 4 * 60_000;
+
+/** What the line under a person's name says (`otherOrbitsShown`). */
+export type ListeningLine =
+  /** The song is playing: from its start until its length has passed. */
+  | { readonly kind: "listening"; readonly song: OrbitSong }
+  /** The song played [minutes] ago (whole minutes since its start), until an hour after it. */
+  | { readonly kind: "listened"; readonly song: OrbitSong; readonly minutes: number };
+
+/** The service's time now: its time at the read, gone on by the phone's wait since (never back). */
+const serviceNow = (kept: KeptListening, now: number): number =>
+  kept.served.now + Math.max(0, now - kept.readAt);
+
+/**
+ * Each account's line from [kept] at the phone's [now], by account id: an account served more
+ * than once goes by its latest start, and one whose start is an hour old has none.
+ */
+export const listeningLines = (
+  kept: KeptListening | null,
+  now: number,
+): ReadonlyMap<string, ListeningLine> => {
+  const lines = new Map<string, ListeningLine>();
+  if (kept === null) return lines;
+  const at = serviceNow(kept, now);
+  const latest = new Map<string, ListeningRow>();
+  for (const row of kept.served.listening) {
+    const before = latest.get(row.accountId);
+    if (before === undefined || row.startedAt > before.startedAt) latest.set(row.accountId, row);
+  }
+  for (const [accountId, { song, startedAt }] of latest) {
+    const since = Math.max(0, at - startedAt);
+    if (since >= LISTENING_SHOWN_MS) continue;
+    const shown: OrbitSong = { ...song, albumArtist: song.credit };
+    const length = song.durationMs ?? LISTENING_UNKNOWN_LENGTH_MS;
+    lines.set(
+      accountId,
+      since < length
+        ? { kind: "listening", song: shown }
+        : { kind: "listened", song: shown, minutes: Math.floor(since / 60_000) },
+    );
+  }
+  return lines;
+};

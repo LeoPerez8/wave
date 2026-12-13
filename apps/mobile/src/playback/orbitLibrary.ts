@@ -17,10 +17,23 @@ type OrbitTracks = ReadonlyMap<string, { readonly id: number; readonly playable:
  */
 const known = knownPages<OrbitTracks>(4);
 
-const summaryKey = (owner: MagicTasteOwner): string =>
-  `${owner.accountId}\u0000${owner.summary.at}`;
+/**
+ * A summary's key: its account, when it was built, and its orbit's songs, which a Listening now
+ * line's summary (#2134) swaps for the song playing.
+ */
+const orbitKeys = new WeakMap<MagicTasteOwner["summary"]["orbit"], string>();
 
-/** The songs read for [owner]'s summary (the same account, built at the same time), if any. */
+const summaryKey = (owner: MagicTasteOwner): string => {
+  const { orbit } = owner.summary;
+  let songs = orbitKeys.get(orbit);
+  if (songs === undefined) {
+    songs = orbit.map((song) => song.recordingKey).join("\u0000");
+    orbitKeys.set(orbit, songs);
+  }
+  return `${owner.accountId}\u0000${owner.summary.at}\u0000${songs}`;
+};
+
+/** The songs read for [owner]'s summary (the same account, built at the same time, same orbit), if any. */
 const readFor = (owner: MagicTasteOwner): OrbitTracks | null =>
   known.get(summaryKey(owner)) ?? null;
 

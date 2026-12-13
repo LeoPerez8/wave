@@ -4,6 +4,7 @@ import {
   editOtherOrbitsChoice,
   fullRadius,
   orbitSongCover,
+  type ListeningLine,
   type OrbitCoverFound,
   type OtherOrbitsEditEntry,
   type ServedOrbit,
@@ -68,6 +69,83 @@ const startOrbitQueue = (orbit: ServedOrbit, which: number | "all"): void =>
 
 const NO_TILES: readonly OrbitTile[] = [];
 
+/** The equalizer's bars, their heights out of its own, still: it marks the line, it doesn't play. */
+const EQUALIZER_BARS = [0.55, 1, 0.75] as const;
+const EQUALIZER_HEIGHT = CELL * 1.5;
+const EQUALIZER_BAR = CELL / 4;
+
+/** The small equalizer before "Listening", in the accent colour. */
+function Equalizer() {
+  return (
+    <View
+      className="flex-row items-end"
+      style={{ height: EQUALIZER_HEIGHT, gap: EQUALIZER_BAR / 2 }}
+      importantForAccessibility="no"
+      accessibilityElementsHidden
+    >
+      {EQUALIZER_BARS.map((height, index) => (
+        <View
+          key={index}
+          className="bg-accent"
+          style={{
+            width: EQUALIZER_BAR,
+            height: EQUALIZER_HEIGHT * height,
+            borderRadius: EQUALIZER_BAR / 2,
+          }}
+        />
+      ))}
+    </View>
+  );
+}
+
+/** [orbit]'s owner with [line]'s song as its orbit's one song, played and opened as an orbit song is. */
+const lineOwner = (orbit: ServedOrbit, line: ListeningLine) => ({
+  ...orbitOwner(orbit),
+  summary: { ...orbit.summary, orbit: [line.song] },
+});
+
+/**
+ * The line under a person's name (#2134): "Listening · …" in the accent colour
+ * with the equalizer, or "Listened <n> min ago · …" in the secondary tone. A
+ * tap starts a Magic Queue from the song, as a tap on an orbit song does; a
+ * long press opens its menu.
+ */
+function ListeningLineRow({ orbit, line }: { orbit: ServedOrbit; line: ListeningLine }) {
+  const { strings } = useLocalisation();
+  const text = strings.home.otherOrbits;
+  const { title, credit } = line.song;
+  const owner = lineOwner(orbit, line);
+  const play = (): void => runMagicQueueStart(startOrbitMagicQueue(owner, 0));
+  return (
+    <Press
+      accessibilityRole="button"
+      accessibilityLabel={
+        line.kind === "listening"
+          ? text.listeningLabel(orbit.name, title, credit)
+          : text.listenedLabel(orbit.name, line.minutes, title, credit)
+      }
+      onPress={play}
+      onLongPress={() => openOrbitSongActions(owner, 0, play)}
+      depth={0.02}
+      className="flex-row items-center"
+      style={{ gap: CELL * 0.75 }}
+    >
+      {line.kind === "listening" ? (
+        <>
+          <Equalizer />
+          <Text variant="footnote" tone="accent" weight={500} numberOfLines={1} className="shrink">
+            {text.listening(title, credit)}
+          </Text>
+        </>
+      ) : (
+        <Text variant="footnote" tone="secondary" numberOfLines={1} className="shrink">
+          {text.listened(line.minutes, title, credit)}
+        </Text>
+      )}
+    </Press>
+  );
+}
+
 /**
  * The songs of [orbit] as Home's selection sees them: read on its menu's
  * Select, or once Home selects, and reported to the selection from then on.
@@ -102,16 +180,19 @@ function useOrbitTiles(orbit: ServedOrbit, selection: HomeSelection) {
 }
 
 /**
- * One person's carousel: their photo, name and ▷ over the 9 songs of their
- * orbit. A tap on a song starts a Magic Queue from it; a long press opens its
- * menu, whose Magic Queue starts the same one, and which offers Select. While Home selects, a tap checks the song.
+ * One person's carousel: their photo, name (with their Listening now line
+ * under it) and ▷ over the 9 songs of their orbit. A tap on a song starts a
+ * Magic Queue from it; a long press opens its menu, whose Magic Queue starts
+ * the same one, and which offers Select. While Home selects, a tap checks the song.
  */
 function OrbitCarousel({
   orbit,
+  line,
   covers,
   selection,
 }: {
   orbit: ServedOrbit;
+  line: ListeningLine | null;
   covers: ReadonlyMap<string, OrbitCoverFound>;
   selection: HomeSelection;
 }) {
@@ -122,19 +203,30 @@ function OrbitCarousel({
   return (
     <View style={{ gap: CELL * 1.5 }}>
       <View className="flex-row items-center" style={{ gap: CELL }}>
-        <Press
-          accessibilityRole="button"
-          accessibilityLabel={text.play(orbit.name)}
-          onPress={() => startOrbitQueue(orbit, "all")}
-          depth={0.02}
-          className="shrink flex-row items-center"
-          style={{ gap: CELL * 1.5 }}
-        >
-          <AccountPhoto name={orbit.name} photoUrl={orbit.photo} size={HEAD_PHOTO} />
-          <Text variant="body" weight={600} numberOfLines={1} className="shrink">
-            {orbit.name}
-          </Text>
-        </Press>
+        {/* The photo and the name each play the orbit; the line under the name is its own button. */}
+        <View className="shrink flex-row items-center" style={{ gap: CELL * 1.5 }}>
+          <Press
+            accessible={false}
+            importantForAccessibility="no-hide-descendants"
+            onPress={() => startOrbitQueue(orbit, "all")}
+            depth={0.02}
+          >
+            <AccountPhoto name={orbit.name} photoUrl={orbit.photo} size={HEAD_PHOTO} />
+          </Press>
+          <View className="shrink">
+            <Press
+              accessibilityRole="button"
+              accessibilityLabel={text.play(orbit.name)}
+              onPress={() => startOrbitQueue(orbit, "all")}
+              depth={0.02}
+            >
+              <Text variant="body" weight={600} numberOfLines={1}>
+                {orbit.name}
+              </Text>
+            </Press>
+            {line === null ? null : <ListeningLineRow orbit={orbit} line={line} />}
+          </View>
+        </View>
         <IconButton
           icon={IconPlayerPlay}
           label={text.play(orbit.name)}
@@ -307,7 +399,7 @@ export const openOtherOrbitsEditor = (): void => {
 
 /**
  * Other orbits (spec #1965): a carousel per person chosen who shows, in the
- * owner's order, or the invitation while none does and someone could; nothing
+ * owner's order after those listening now (#2134), or the invitation while none does and someone could; nothing
  * signed out or with no public profile to choose. It draws what's kept on the
  * phone and never waits on the network.
  */
@@ -337,10 +429,11 @@ export function OtherOrbitsSection({
         <Invitation edit={edit} />
       ) : (
         <View style={{ gap: CAROUSEL_GAP }}>
-          {carousels.map((orbit) => (
+          {carousels.map(({ orbit, line }) => (
             <OrbitCarousel
               key={orbit.accountId}
               orbit={orbit}
+              line={line}
               covers={covers}
               selection={selection}
             />

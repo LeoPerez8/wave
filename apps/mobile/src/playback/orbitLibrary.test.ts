@@ -86,3 +86,26 @@ test("a newer summary of an account is read again", async () => {
   await run(readOrbitLibrary(after));
   assert.equal(orbitLibraryId(after)("new"), 32);
 });
+
+test("the same summary holding another orbit song (a Listening now line's) is read again", async () => {
+  harness.songs = new Map([
+    ["dislike", { id: 41, playable: true }],
+    ["playing", { id: 42, playable: true }],
+  ]);
+  const carousel = owner("dani", 1_000, "dislike");
+  await run(readOrbitLibrary(carousel));
+  const song = {
+    recordingKey: "playing",
+    videoId: null,
+    title: "Playing",
+    credit: "Dani",
+    album: null,
+    albumArtist: "Dani",
+    durationMs: null,
+  };
+  const line = { ...carousel, summary: { ...carousel.summary, orbit: [song] } };
+
+  await run(readOrbitLibrary(line));
+  assert.equal(orbitLibraryId(line)("playing"), 42);
+  assert.equal(orbitLibraryId(carousel)("dislike"), 41, "the carousel's songs stay known");
+});
