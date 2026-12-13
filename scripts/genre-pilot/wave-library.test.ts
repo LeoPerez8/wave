@@ -41,6 +41,8 @@ const libraryDatabase = (withFeatures: boolean): DatabaseSync => {
   `);
   if (withFeatures)
     db.exec(`
+      ALTER TABLE tracks ADD COLUMN isrc TEXT;
+      UPDATE tracks SET isrc = CASE id WHEN 1 THEN 'X' WHEN 2 THEN 'Y' END;
       CREATE TABLE dj_library_mood_features (track_id INTEGER PRIMARY KEY, isrc TEXT,
         energy REAL, valence REAL, acousticness REAL, mode INTEGER, checked_at INTEGER);
       INSERT INTO dj_library_mood_features VALUES (1, 'X', 0.8, 0.6, 0.1, 1, 0), (2, 'Y', NULL, NULL, NULL, NULL, 0);
@@ -112,4 +114,26 @@ test("reads the phone's feature cache: a row without a value is a miss, no row i
   });
   assert.equal(copies[2]!.fields, undefined);
   assert.equal(copies[2]!.states, undefined);
+});
+
+test("a changed or removed ISRC invalidates cached values and misses", () => {
+  const db = libraryDatabase(true);
+  db.exec("UPDATE tracks SET isrc = 'Z' WHERE id = 1; UPDATE tracks SET isrc = NULL WHERE id = 2");
+  const { copies } = readWaveLibrary(db, null);
+  assert.equal(copies[0]!.fields, undefined);
+  assert.equal(copies[1]!.states, undefined);
+});
+
+test("video cache covers saved streams and downloads even without a file cache", () => {
+  const db = libraryDatabase(false);
+  db.exec(`
+    CREATE TABLE dj_mood_features (video_id TEXT PRIMARY KEY, energy REAL, valence REAL,
+      acousticness REAL, mode INTEGER);
+    INSERT INTO dj_mood_features VALUES ('aaaaaaaaaaa', 0.4, 0.5, 0.6, 0),
+      ('bbbbbbbbbbb', 0.1, 0.2, 0.3, 1);
+  `);
+  const { copies, featureCache } = readWaveLibrary(db, null);
+  assert.equal(featureCache, true);
+  assert.equal(copies[0]!.fields?.mode, 0);
+  assert.deepEqual(copies[2]!.fields, { energy: 0.1, valence: 0.2, acousticness: 0.3, mode: 1 });
 });

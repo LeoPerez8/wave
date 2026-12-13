@@ -78,14 +78,14 @@ test("shows unresolved groups and keeps them in conservative bounds", () => {
   assert.equal(result.unresolvedCopies, 2);
   assert.equal(result.bySource["saved-stream"]?.unresolvedGroups, 1);
   // Lower: 1 complete over 2 identified + 2 unresolved copies counted as recordings of their own.
-  // Upper: the other identified recording (unknown in the cache) and the group could be complete.
+  // Upper: the other identified recording (unknown in the cache) and both unresolved copies could be complete.
   assert.deepEqual(result.completeCoreProfile, {
     recordings: 1,
     ofIdentified: 0.5,
     lowerBound: 1 / 4,
-    upperBound: 3 / 3,
+    upperBound: 4 / 4,
     lowerDenominator: 4,
-    upperDenominator: 3,
+    upperDenominator: 4,
   });
 });
 
@@ -267,4 +267,16 @@ test("compares a frozen cohort with the grown Library by recording", () => {
     onlyCurrent: 0,
     unresolvedGroups: 0,
   });
+});
+
+test("the upper bound allows every unresolved copy to be a distinct complete recording", () => {
+  const result = summarizeLibraryBaseline(
+    [
+      copy({ source: "import", title: "Known miss", states: { energy: "miss" } }),
+      copy({ source: "download", videoId: "aaaaaaaaaaa", title: "One" }),
+      copy({ source: "saved-stream", videoId: "aaaaaaaaaaa", title: "Two" }),
+    ],
+    { featureCache: true },
+  );
+  assert.equal(result.completeCoreProfile.upperBound, 2 / 3);
 });

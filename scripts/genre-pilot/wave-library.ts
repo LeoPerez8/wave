@@ -72,20 +72,35 @@ interface TrackRow {
  * [journalPaths] names its path and an import when it doesn't; with no journal its source can't be
  * told ("file"). A Track without a file on this device (a missing song) is a saved stream. Its tag's
  * specific styles (Core's `songStyles`, families aside) are its `library-tag` claim. Sound fields
- * come from the phone's ReccoBeats cache (`dj_library_mood_features`): a cached row's empty field
- * is a miss, a Track without a row stays unknown, and without the table there is no cache.
+ * come from the phone's ReccoBeats caches (current file ISRC or video id): a cached row's empty field
+ * is a miss, a Track without a row stays unknown, and without either table there is no cache.
  */
 export const readWaveLibrary = (
   db: DatabaseSync,
   journalPaths: ReadonlySet<string> | null,
 ): { copies: LibraryCopy[]; featureCache: boolean } => {
-  const featureCache = hasTable(db, "dj_library_mood_features");
+  const fileCache = hasTable(db, "dj_library_mood_features");
+  const videoCache = hasTable(db, "dj_mood_features");
   const features = new Map<number, Record<string, number | null>>();
-  if (featureCache)
+  if (fileCache)
     for (const row of db
-      .prepare(`SELECT track_id, ${FEATURE_COLUMNS.join(", ")} FROM dj_library_mood_features`)
+      .prepare(
+        `SELECT track_id, ${FEATURE_COLUMNS.join(", ")} FROM dj_library_mood_features f
+        JOIN tracks t ON t.id = f.track_id AND t.isrc = f.isrc`,
+      )
       .all() as Record<string, number | null>[])
       features.set(row.track_id!, row);
+
+  if (videoCache)
+    for (const row of db
+      .prepare(
+        `SELECT t.id AS track_id, ${FEATURE_COLUMNS.join(", ")} FROM dj_mood_features f
+        JOIN tracks t ON t.video_id = f.video_id WHERE t.video_id <> ''`,
+      )
+      .all() as Record<string, number | null>[]) {
+      // DJ prefers a video hit. A video miss cannot displace a file hit.
+      if (row.energy != null || !features.has(row.track_id!)) features.set(row.track_id!, row);
+    }
 
   const rows = db
     .prepare(
@@ -132,5 +147,5 @@ export const readWaveLibrary = (
       ...(Object.keys(states).length > 0 ? { states } : {}),
     };
   });
-  return { copies, featureCache };
+  return { copies, featureCache: fileCache || videoCache };
 };

@@ -184,7 +184,7 @@ const report = {
   devices: deviceReports,
   notes: [
     "Field states: available has a value; miss is a cached lookup without the field; pending and cleared need an explicit state; unknown is a recording the cache holds nothing about; unavailable means the device has no feature cache.",
-    "Complete profile: energy, acousticness and valence together. The lower bound counts each unresolved copy as a recording without one; the upper bound counts each unresolved group as one recording with one.",
+    "Complete profile: energy, acousticness and valence together. The lower bound counts each unresolved copy as a recording without one; the upper bound counts each unresolved copy and each identified recording without a miss or clear as potentially complete.",
     "Sources: download is a file the device's download journal names, import a file it doesn't name (a pruned journal entry would also count here), file a file on a device without a journal, saved-stream a Library song without a file on that device, unknown a copy from a source that keeps no origin.",
     "Styles are specific (family keys aside) and supported by the recording's tag or a confirmed recording-level decision; never by artist or album.",
   ],

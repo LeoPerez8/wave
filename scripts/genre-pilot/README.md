@@ -217,11 +217,12 @@ gives its copies, recordings and unresolved groups, and the overlaps give record
 set of sources they come from.
 
 The complete profile is energy, acousticness and valence together. Its lower bound counts every
-unresolved copy as a recording without one; its upper bound counts each unresolved group, and
+unresolved copy as a recording without one; its upper bound counts each unresolved copy, and
 each recording the cache could still fill, as one with one. All ten fields are counted by state:
 available, miss (a cached lookup without the field), pending and cleared (explicit states only),
 unknown (the cache holds nothing about the recording) and unavailable (the device has no feature
-cache; today only the phone keeps one, `dj_library_mood_features`). Styles are specific styles
+cache). The phone uses `dj_library_mood_features` for the current file ISRC and `dj_mood_features`
+for the current video ID. A video hit takes precedence over a file hit. Styles are specific styles
 (Core's `songStyles`, families aside) from the recording's own tag or a confirmed recording-level
 decision, counted by origin; never from the artist or album.
 

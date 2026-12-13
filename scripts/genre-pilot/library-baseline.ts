@@ -70,7 +70,7 @@ export interface LibraryBaseline {
   /**
    * Identified recordings with energy, acousticness and valence all known. The lower bound counts
    * every unresolved copy as a recording without a profile; the upper bound counts each unresolved
-   * group as one recording with a profile, and so does any recording the cache might still fill.
+   * copy as one recording with a profile, and so does any recording the cache might still fill.
    * Null when its denominator is 0.
    */
   readonly completeCoreProfile: {
@@ -183,9 +183,8 @@ export const summarizeLibraryBaseline = (
     if (states.every((state) => state === "available")) complete++;
     if (states.every((state) => state !== "miss" && state !== "cleared")) possible++;
   }
-  const lowerDenominator =
-    identified.length + unresolved.reduce((sum, rows) => sum + rows.length, 0);
-  const upperDenominator = identified.length + unresolved.length;
+  const unresolvedCopies = unresolved.reduce((sum, rows) => sum + rows.length, 0);
+  const denominator = identified.length + unresolvedCopies;
 
   const styleOrigins = new Map<string, { recordings: number; styles: Set<string> }>();
   let styled = 0;
@@ -213,17 +212,17 @@ export const summarizeLibraryBaseline = (
     identifiedRecordings: identified.length,
     duplicateCopies: identified.reduce((sum, rows) => sum + rows.length - 1, 0),
     unresolvedGroups: unresolved.length,
-    unresolvedCopies: lowerDenominator - identified.length,
+    unresolvedCopies,
     bySource: sortedRecord(bySource),
     sourceOverlaps: sortedRecord(overlaps),
     versionMarked: sortedRecord(versions),
     completeCoreProfile: {
       recordings: complete,
       ofIdentified: share(complete, identified.length),
-      lowerBound: share(complete, lowerDenominator),
-      upperBound: share(possible + unresolved.length, upperDenominator),
-      lowerDenominator,
-      upperDenominator,
+      lowerBound: share(complete, denominator),
+      upperBound: share(possible + unresolvedCopies, denominator),
+      lowerDenominator: denominator,
+      upperDenominator: denominator,
     },
     fields,
     styles: {
