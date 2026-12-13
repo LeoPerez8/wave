@@ -3,7 +3,7 @@ import { streamedSongCover, ytSongArtist, type YtAlbumSong } from "@wave/core";
 import { SongCard } from "@/catalog/cards/SongCard";
 import { useLocalisation } from "@/localisation/localisation";
 import { ytTrackItem } from "@/playback/mixedItems";
-import { type HomeSelection, useHomeTiles } from "@/selection/useHomeSelection";
+import type { HomeSelection } from "@/selection/useHomeSelection";
 import { openYtSongActions } from "@/ytmusic/YtSongActions";
 
 import { startStreamedMagicQueueFrom } from "./magicQueueSection";
@@ -25,7 +25,6 @@ export function StreamedTile({
   const { strings } = useLocalisation();
   const artist = ytSongArtist(song);
   const item = ytTrackItem(song as import("@/native/waveYtMusic").NativeYtSong);
-  useHomeTiles(selection, [item]);
   return (
     <SongCard
       title={song.title}

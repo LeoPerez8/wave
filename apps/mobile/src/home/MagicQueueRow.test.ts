@@ -1,0 +1,384 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { createElement } from "react";
+import { act, create, type ReactTestRenderer } from "react-test-renderer";
+
+import type { DiscoverMixesSection, MagicQueueSeed, YtAlbumSong } from "@wave/core";
+import type { PlayableSongRow } from "@wave/client";
+
+import { loadWithStubs, nativeStubs, stubModule } from "../perf/renderHarness.ts";
+import type { MagicQueueSection } from "./magicQueueSection.ts";
+
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+
+const HARNESS = "__magicQueueRowTest";
+const shared = `globalThis.${HARNESS}`;
+const reactModule = JSON.stringify(import.meta.resolve("react"));
+
+const librarySong = (id: number, title: string): PlayableSongRow =>
+  ({
+    id,
+    title,
+    artist: `Artist ${id}`,
+    album: `Album ${id}`,
+    thumbPath: null,
+    artworkPath: null,
+    fileUri: `file:///music/${id}.mp3`,
+  }) as unknown as PlayableSongRow;
+
+const streamSong = (videoId: string, title: string): YtAlbumSong => ({
+  videoId,
+  title,
+  artists: [`Stream Artist ${videoId}`],
+  album: `Stream Album ${videoId}`,
+  albumId: null,
+  durationMs: 180_000,
+  artworkUrl: null,
+  explicit: false,
+});
+
+const makePage = (pageIndex: number, prefix = "p"): readonly MagicQueueSeed<PlayableSongRow>[] =>
+  Array.from({ length: 9 }, (_, slot) =>
+    slot % 2 === 0
+      ? {
+          source: "library" as const,
+          song: librarySong(pageIndex * 100 + slot, `${prefix}${pageIndex}-lib-${slot}`),
+        }
+      : {
+          source: "stream" as const,
+          song: streamSong(`${prefix}${pageIndex}-yt-${slot}`, `${prefix}${pageIndex}-yt-${slot}`),
+        },
+  );
+
+interface Harness {
+  width: number;
+  fontScale: number;
+  artistMixes: DiscoverMixesSection;
+  magicQueue: MagicQueueSection;
+  songCardRenders: Map<string, number>;
+  scrollHandlers: number;
+  scrollViewsMounted: number;
+  scrollViewsUnmounted: number;
+  homeTilesCalls: number;
+  lastScrollHandler: ((event: { contentOffset: { x: number } }) => void) | null;
+}
+
+const initialPages = [makePage(0), makePage(1), makePage(2)];
+
+const harness: Harness = {
+  width: 392.72727272727275,
+  fontScale: 1,
+  artistMixes: { kind: "hidden", failed: false },
+  magicQueue: {
+    shown: { kind: "pages", pages: initialPages },
+    refresh: () => {},
+  },
+  songCardRenders: new Map(),
+  scrollHandlers: 0,
+  scrollViewsMounted: 0,
+  scrollViewsUnmounted: 0,
+  homeTilesCalls: 0,
+  lastScrollHandler: null,
+};
+Object.assign(globalThis, { [HARNESS]: harness });
+
+const host = (name: string) =>
+  stubModule(
+    `import { createElement } from ${reactModule}; export const ${name} = (props) => createElement(${JSON.stringify(name)}, props, props.children);`,
+  );
+
+const noop = (...names: string[]) =>
+  stubModule(names.map((name) => `export const ${name} = () => null;`).join("\n"));
+
+const [{ HomeDiscoverRowsProvider, HomeSection }] = await loadWithStubs<
+  [typeof import("./HomeSection.tsx")]
+>([import.meta.resolve("./HomeSection.tsx")], {
+  ...nativeStubs(),
+  "react-native": stubModule(`
+    export const View = "view";
+    export const AccessibilityInfo = { announceForAccessibility: () => {} };
+    export const useWindowDimensions = () => ({ width: ${shared}.width, height: 800, fontScale: ${shared}.fontScale });
+  `),
+  "react-native-reanimated": stubModule(`
+    import { useMemo, useRef, useState } from ${reactModule};
+    export const useAnimatedRef = () => useRef({ scrollTo: () => {} });
+    export const useSharedValue = (initial) =>
+      useState(() => {
+        let value = initial;
+        return { get: () => value, set: (next) => { value = next; } };
+      })[0];
+    export const useAnimatedScrollHandler = (handler, deps = []) =>
+      useMemo(() => {
+        ${shared}.scrollHandlers += 1;
+        ${shared}.lastScrollHandler = handler;
+        return handler;
+      }, deps);
+  `),
+  "react-native-worklets": stubModule(`export const scheduleOnRN = (fn, ...args) => fn(...args);`),
+  "@/lib/renderCost": stubModule(`export const RenderCost = ({ children }) => children;`),
+  "./useHomeFollow": stubModule(
+    `export const HomeFollowProvider = ({ children }) => children; export const useHomeFollowPresence = () => true;`,
+  ),
+  "./NewReleases": noop("NewReleases"),
+  "./UpcomingShows": noop("UpcomingShows"),
+  "@/localisation/localisation": stubModule(`
+    const localisation = {
+      strings: {
+        home: { seeAll: "See all", sections: { "magic-queue": "Magic Queue", "artist-mixes": "Artist mixes" } },
+        discover: {
+          rows: { "magic-queue": "Magic Queue", "artist-mixes": "Artist mixes" },
+          otherSongs: "Other songs",
+          refreshShort: "Refresh",
+          findingSongs: "Finding songs",
+          updating: "Updating",
+          refresh: { "artist-mixes": "Refresh artist mixes" },
+          pageOf: (name, now, count) => name + ", page " + now + " of " + count,
+          startMagicQueue: (title) => "Start " + title,
+        },
+        stats: { plays: (n) => String(n) },
+        itemActions: { labels: { select: "Select" } },
+      },
+    };
+    export const useLocalisation = () => localisation;
+  `),
+  "@/lib/timingRouter": stubModule(`export const router = { push: () => {} };`),
+  "@wave/client/artworkUri": stubModule(`export const artworkUri = () => undefined;`),
+  "@/catalog/CoverRow": stubModule(
+    `export const COVER_ROW_TILE = 120; export const CoverRow = ({ children }) => children;`,
+  ),
+  "@/catalog/cards/PlaylistCard": host("PlaylistCard"),
+  "@/catalog/CrossfadeCoverRow": host("CrossfadeCoverRow"),
+  "@/catalog/cards/SongCard": stubModule(`
+    import { createElement } from ${reactModule};
+    export const SongCard = (props) => {
+      const count = ${shared}.songCardRenders.get(props.title) ?? 0;
+      ${shared}.songCardRenders.set(props.title, count + 1);
+      return createElement("SongCard", props);
+    };
+  `),
+  "@/catalog/grid": stubModule(
+    `export const CELL = 8; export const grid = { margin: 16, gutter: 12, row: 56 };`,
+  ),
+  "@/catalog/Skeletons": stubModule(
+    `export const SkeletonGroup = ({ children }) => children; export const SongCardSkeleton = () => null;`,
+  ),
+  "@/catalog/TitledSection": host("TitledSection"),
+  "@/components/Text": host("Text"),
+  "@/components/TextButton": host("TextButton"),
+  "@/components/RecommendationsFailed": host("RecommendationsFailed"),
+  "@/library/routes": noop("openPlaylist", "openStatsSeeAll", "prefetchPlaylist"),
+  "@/library/TrackList": stubModule(`export const songCount = () => "";`),
+  "@/motion/Crossfade": stubModule(`export const Crossfade = ({ children }) => children;`),
+  "@/motion/HeldScrollLock": stubModule(`
+    import { createElement, useEffect } from ${reactModule};
+    export const HeldAnimatedScrollView = (props) => {
+      useEffect(() => {
+        ${shared}.scrollViewsMounted += 1;
+        return () => { ${shared}.scrollViewsUnmounted += 1; };
+      }, []);
+      return createElement("ScrollView", props, props.children);
+    };
+  `),
+  "@/motion/menuLongPress": stubModule(`export const menuLongPress = (fn) => fn;`),
+  "@/playback/ActionsMenu": noop("openPlaylistActions", "openTrackActions"),
+  "@/settings/ytMusic": stubModule(`export const useYtMusicEnabled = () => true;`),
+  "@/ytmusic/routes": noop("openDiscoverMix", "openYtPlaylist"),
+  "@/ytmusic/YtSongActions": noop("openYtSongActions"),
+  "@/playback/mixedItems": stubModule(`
+    export const discoverMixItem = (m) => ({ kind: "mix", id: m.id });
+    export const playlistItem = (p) => ({ kind: "playlist", id: p.id });
+    export const trackItem = (s) => ({ kind: "track", id: s.id });
+    export const ytTrackItem = (s) => ({ kind: "yt", id: s.videoId });
+  `),
+  "@/overlay/MenuChoices": host("MenuChoices"),
+  "@/overlay/overlay": noop("openOverlay"),
+  "@/selection/useHomeSelection": stubModule(`
+    import { useLayoutEffect } from ${reactModule};
+    export const useHomeTiles = (selection, items) => {
+      useLayoutEffect(() => {
+        ${shared}.homeTilesCalls += 1;
+      }, [selection, items]);
+    };
+  `),
+  "./discoverMixes": noop("refreshMixes", "useDiscoverMixes", "useDiscoverMixesFocus"),
+  "./DiscoverMixActions": noop("openDiscoverMixActions"),
+  "./DiscoverMixesSkeleton": noop("DiscoverMixesSkeleton"),
+  "./DjCard": noop("DjCard"),
+  "./HomeRefreshControl": stubModule(`export const useHomeRefresh = () => {};`),
+  "./discoverRefresh": stubModule(`export const discoverRefreshAccessibility = () => ({});`),
+  "./magicQueueSection": stubModule(`
+    export const startMagicQueueFrom = () => {};
+    export const startStreamedMagicQueueFrom = () => {};
+    export const useMagicQueueSection = () => ${shared}.magicQueue;
+  `),
+  "./homeDiscoverRows": stubModule(`
+    export const useHomeDiscoverRows = () => ({
+      artistMixes: ${shared}.artistMixes,
+      magicQueue: ${shared}.magicQueue,
+    });
+  `),
+  "./communityPlaylists": stubModule(`export const useCommunityPlaylists = () => [];`),
+  "./fromYourLibrary": stubModule(`export const useFromYourLibrary = () => [];`),
+  "./homeArrangement": stubModule(
+    `export const useHomeArrangement = () => ({ discoverRows: ["magic-queue"] });`,
+  ),
+  "./inYourOrbit": stubModule(
+    `export const tapInYourOrbit = () => {}; export const useInYourOrbit = () => [];`,
+  ),
+  "./OtherOrbits": noop("OtherOrbitsSection"),
+  "./mostPlayedOfAllTime": stubModule(`export const useMostPlayedOfAllTime = () => undefined;`),
+  "./HomeSections": noop("AlbumShelf", "ArtistShelf", "MixedSongRows", "MostPlayedRows"),
+  "./HomeStats": noop("HomeStats"),
+  "./RecentlyPlayedShelf": noop("RecentlyPlayedShelf"),
+  "./HomeSectionSpace": noop("HomeSectionSpace"),
+  "./homeSnapshot": stubModule(
+    `export const noteCarouselPage = () => {}; export const snapshotCarouselPage = () => 0;`,
+  ),
+});
+
+const frameClock = () => {
+  let waiting: FrameRequestCallback[] = [];
+  const original = globalThis.requestAnimationFrame;
+  const originalCancel = globalThis.cancelAnimationFrame;
+  globalThis.requestAnimationFrame = (callback) => waiting.push(callback);
+  globalThis.cancelAnimationFrame = (id: number | null | undefined) => {
+    if (id == null) return;
+    waiting[id - 1] = () => {};
+  };
+  return {
+    step: () => {
+      const due = waiting;
+      waiting = [];
+      act(() => due.forEach((callback) => callback(0)));
+    },
+    drain: () => {
+      for (let i = 0; i < 20 && waiting.length > 0; i++) {
+        const due = waiting;
+        waiting = [];
+        act(() => due.forEach((callback) => callback(0)));
+      }
+    },
+    restore: () => {
+      globalThis.requestAnimationFrame = original;
+      globalThis.cancelAnimationFrame = originalCancel;
+    },
+  };
+};
+
+const totalRenders = (prefix?: string): number => {
+  let sum = 0;
+  for (const [title, count] of harness.songCardRenders) {
+    if (prefix === undefined || title.startsWith(prefix)) sum += count;
+  }
+  return sum;
+};
+
+const home = {};
+
+const renderMagicQueue = () => {
+  const props = { home, children: createElement(HomeSection, { id: "magic-queue", home }) };
+  return createElement(HomeDiscoverRowsProvider, props);
+};
+
+test("MagicQueueRow stages first-frame tiles, ignores subpixel onLayout rounding, and keeps pages memoized across swipes, page refresh, and Artist mixes updates", () => {
+  const clock = frameClock();
+  const pages = [makePage(0), makePage(1), makePage(2)];
+  Object.assign(harness, {
+    width: 392.72727272727275,
+    fontScale: 1,
+    artistMixes: { kind: "hidden", failed: false },
+    magicQueue: { shown: { kind: "pages", pages }, refresh: () => {} },
+    songCardRenders: new Map(),
+    scrollHandlers: 0,
+    scrollViewsMounted: 0,
+    scrollViewsUnmounted: 0,
+    homeTilesCalls: 0,
+    lastScrollHandler: null,
+  });
+
+  let renderer: ReactTestRenderer | undefined;
+  try {
+    act(() => {
+      renderer = create(renderMagicQueue());
+    });
+
+    // 1. First-frame mount is staged: only row 1 (3 tiles) of page 0 mounts immediately.
+    assert.equal(
+      renderer!.root.findAllByType("SongCard" as never).length,
+      3,
+      "first frame mounts only the first row (3 tiles) of the visible page",
+    );
+
+    // 2. Subpixel onLayout rounding (and 0-width collapse) must not remount the carousel or re-render tiles.
+    const layoutView = renderer!.root.find(
+      (node) => node.type === "view" && typeof node.props.onLayout === "function",
+    );
+    const rendersBeforeLayout = totalRenders();
+    act(() => {
+      layoutView.props.onLayout({ nativeEvent: { layout: { width: 360.7272644042969 } } });
+      layoutView.props.onLayout({ nativeEvent: { layout: { width: 0 } } });
+    });
+    assert.equal(harness.scrollViewsMounted, 1, "carousel does not remount on subpixel layout");
+    assert.equal(harness.scrollViewsUnmounted, 0);
+    assert.equal(totalRenders(), rendersBeforeLayout, "no extra tile renders on subpixel layout");
+
+    // Drain staged frames so all 3 pages (27 tiles) finish mounting.
+    clock.drain();
+    assert.equal(renderer!.root.findAllByType("SongCard" as never).length, 27);
+    assert.equal(totalRenders(), 27, "staging does not redraw earlier rows");
+    assert.equal(
+      harness.homeTilesCalls,
+      3,
+      "each page registers its tiles once (3 total, not 27 per-tile layout effects)",
+    );
+
+    // 3. Swiping to page 1 must not re-render any MagicQueuePage/tile or re-register scroll worklet.
+    const rendersBeforeSwipe = totalRenders();
+    const handlersBeforeSwipe = harness.scrollHandlers;
+    const tileCallsBeforeSwipe = harness.homeTilesCalls;
+    act(() => {
+      harness.lastScrollHandler!({ contentOffset: { x: 392.72727272727275 } });
+    });
+    assert.equal(totalRenders(), rendersBeforeSwipe, "swiping pages re-renders zero tiles");
+    assert.equal(
+      harness.scrollHandlers,
+      handlersBeforeSwipe,
+      "swiping keeps the scroll handler stable",
+    );
+    assert.equal(harness.homeTilesCalls, tileCallsBeforeSwipe, "swiping skips useHomeTiles churn");
+
+    // 4. Updating Artist mixes in HomeDiscoverRowsProvider must not re-render Magic Queue.
+    harness.artistMixes = { kind: "skeleton", failed: false };
+    act(() => {
+      renderer!.update(renderMagicQueue());
+    });
+    assert.equal(
+      totalRenders(),
+      rendersBeforeSwipe,
+      "artistMixes updates never re-render Magic Queue",
+    );
+    assert.equal(harness.scrollHandlers, handlersBeforeSwipe);
+
+    // 5. Refreshing page 0 alone re-renders only page 0, leaving pages 1 and 2 untouched.
+    const p1Before = totalRenders("p1-");
+    const p2Before = totalRenders("p2-");
+    const nextPages = [makePage(0, "refreshed-"), pages[1]!, pages[2]!];
+    harness.magicQueue = {
+      shown: { kind: "pages", pages: nextPages },
+      refresh: harness.magicQueue.refresh,
+    };
+    act(() => {
+      renderer!.update(renderMagicQueue());
+    });
+    assert.equal(totalRenders("p1-"), p1Before, "refreshing page 0 does not re-render page 1");
+    assert.equal(totalRenders("p2-"), p2Before, "refreshing page 0 does not re-render page 2");
+    assert.equal(
+      totalRenders("refreshed-0-"),
+      9,
+      "only the refreshed page renders its 9 new tiles",
+    );
+  } finally {
+    act(() => renderer?.unmount());
+    clock.restore();
+  }
+});
