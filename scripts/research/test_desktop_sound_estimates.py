@@ -13,6 +13,22 @@ from desktop_sound_estimates import (
 
 
 class DesktopSoundEstimateTests(unittest.TestCase):
+    def test_filling_every_missing_prediction_cannot_rescue_the_2155_ridge_results(self):
+        # Synthetic pairs reproduce the published counts without private recordings.
+        hits = {"energy": 61, "acousticness": 58, "valence": 33}
+        rows = [
+            {"id": str(i), "artist": "artist-2",
+             "references": {field: 0.5 for field in hits if field != "energy" or i != 89},
+             "estimates": {field: 0.6 if i < count else 0.8 for field, count in hits.items()} if i < 90 else {}}
+            for i in range(99)
+        ]
+        fields = aggregate({"tracks": rows})["dimensions"]
+        for field, deficit in (("energy", 29), ("acousticness", 32), ("valence", 57)):
+            with self.subTest(field=field):
+                self.assertFalse(fields[field]["qualified"])
+                self.assertEqual(fields[field]["hitsShortOfTarget"], deficit)
+                self.assertEqual(fields[field]["hitsShortWithPerfectMissingPredictions"], deficit - 9)
+
     def test_evaluation_accuracy_keeps_missing_estimates_in_denominator(self):
         artists = []
         index = 0
@@ -111,6 +127,13 @@ def music_like(seconds, rate=16_000):
 
 
 class AnalysisTests(unittest.TestCase):
+    def test_long_file_ignores_sound_outside_the_middle_two_minutes(self):
+        samples = np.zeros(124 * 16_000)
+        samples[:16_000] = samples[-16_000:] = music_like(1)
+        with tempfile.TemporaryDirectory() as folder:
+            result = analyze_file(write_wav(folder, "bookends.wav", samples), 124)
+        self.assertEqual(result["abstained"], "silent")
+
     def test_decoded_music_gives_finite_descriptors(self):
         with tempfile.TemporaryDirectory() as folder:
             result = analyze_file(write_wav(folder, "tone.wav", music_like(20)), 20.0)
