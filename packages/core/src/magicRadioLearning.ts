@@ -188,6 +188,9 @@ function* magicRadioBatchSteps(
   return result;
 }
 
+/** Whether [song] is new to the owner: a stream, not in their Library (New music). */
+const isStream = (song: RankedRadioSong): boolean => song.source === "stream";
+
 /** A seed song plays ahead of a session's first batch, except a continued queue's and DJ's. */
 const batchSize = (session: MagicSession): number =>
   session.batches === 0 && !session.continuation && session.seed.kind !== "dj"
@@ -289,7 +292,6 @@ export function* completeMagicRadioBatchSteps(
   // that can't be filled is given back below.
   // New music's places in the batch, which the shares and what fills them after keep.
   const newPlaces = Math.round(batchSize(session) * Math.max(0, Math.min(1, session.ytShare)));
-  const isStream = (song: RankedRadioSong) => song.source === "stream";
   if (tastes !== null)
     primary = yield* jamSharedBatchSteps(
       both(primary, both(eligibleSeed, eligibleLiked)),

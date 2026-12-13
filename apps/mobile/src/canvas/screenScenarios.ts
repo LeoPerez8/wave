@@ -396,7 +396,6 @@ const upNextJam = async (): Promise<void> => {
   });
   await releaseNoticeSaid();
   await nowPlaying();
-  const { currentLocalisation } = await import("@/localisation/localisation");
   await press(currentLocalisation().strings.playbackText.queue);
 };
 
