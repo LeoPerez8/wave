@@ -61,7 +61,11 @@ import type {
   SongRow,
   TrackDetails,
 } from "@wave/client";
-import { saveReleaseDate, saveTypedReleaseDate } from "@wave/client/db/releaseDates";
+import {
+  saveReleaseDate,
+  saveTypedReleaseDate,
+  selectUndatedStreamedPlaylistSongs,
+} from "@wave/client/db/releaseDates";
 import { streamGenres, streamedSongGenres } from "@wave/client/db/streamedGenres";
 import { streamGenreHints } from "@wave/client/db/genreClassifications";
 import type { GenrePass } from "@wave/client/genreClassifier";
@@ -1093,6 +1097,8 @@ export class LibraryStore extends Context.Service<
       id: number,
       date: string | null,
     ) => Effect.Effect<{ readonly path: string | null } | null, LibraryStoreError>;
+    /** Distinct undated streamed YT Music songs held by live playlists, for background release lookups. */
+    readonly undatedStreamedPlaylistSongs: Effect.Effect<readonly YtAlbumSong[], LibraryStoreError>;
     /** Every playlist by name, with its mosaic. */
     readonly listPlaylists: Effect.Effect<readonly PlaylistRow[], LibraryStoreError>;
     /** When a song last played from each playlist, by playlist id (never played: absent). */
@@ -2572,9 +2578,13 @@ const make = Effect.gen(function* () {
     }),
 
     saveReleaseDate: (id, date) =>
-      attempt("save release date", (db) => saveReleaseDate(db, id, date)),
+      writeAttempt("save release date", () => saveReleaseDate(db, id, date)),
     saveTypedReleaseDate: (id, date) =>
-      attempt("save typed release date", (db) => saveTypedReleaseDate(db, id, date)),
+      writeAttempt("save typed release date", () => saveTypedReleaseDate(db, id, date)),
+    undatedStreamedPlaylistSongs: attempt(
+      "read undated streamed playlist songs",
+      selectUndatedStreamedPlaylistSongs,
+    ),
     listPlaylists: attempt("list playlists", (db) => selectPlaylists(db)),
 
     playlistsLastPlayed: attempt("read when playlists last played", (db) =>

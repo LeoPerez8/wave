@@ -297,3 +297,33 @@ test("DJ mood features read off the thread in one statement each, as the synchro
     fixture.close();
   }
 });
+
+test("saveReleaseDate and saveTypedReleaseDate run on the write path without NotReplayable warnings", async () => {
+  const fixture = await createFastAgainFixture();
+  try {
+    const log = await appLog();
+    const away = await loadLibraryStore(root, fixture.db, { offThreadReads: true });
+    const trackId = fixture.songIds[0]!;
+    const first = Effect.runSyncExit(away.saveReleaseDate(trackId, "1985-06-21"));
+    assert.ok(Exit.isSuccess(first), "saveReleaseDate runs synchronously through writeAttempt");
+    assert.notEqual(first.value, null);
+    const typed = Effect.runSyncExit(away.saveTypedReleaseDate(trackId, "1986"));
+    assert.ok(
+      Exit.isSuccess(typed),
+      "saveTypedReleaseDate runs synchronously through writeAttempt",
+    );
+    assert.notEqual(typed.value, null);
+    const saved = await Effect.runPromise(away.songsByIds([trackId]));
+    assert.equal(saved[0]?.releaseDate, "1986");
+    log.flush();
+    assert.deepEqual(
+      log.lines.filter(
+        (line) => line.includes("runs on the JS thread") || line.includes("not a plain read"),
+      ),
+      [],
+      "release-date writes must never fall back from the read replay",
+    );
+  } finally {
+    fixture.close();
+  }
+});
