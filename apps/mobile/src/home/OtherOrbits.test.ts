@@ -43,6 +43,7 @@ Object.assign(globalThis, {
   [HARNESS]: {
     shown: { carousels: [{ orbit: eva, line: null }], edit: [], invitation: false },
     covers: new Map(),
+    cards: [] as string[],
     menus: [] as [string, number, unknown, unknown][],
     queues: [] as [string, number | "all"][],
     owners: [] as unknown[],
@@ -59,6 +60,8 @@ Object.assign(globalThis, {
 
 interface Harness {
   shown: unknown;
+  covers: Map<string, { library: string }>;
+  cards: string[];
   menus: [string, number, unknown, unknown][];
   queues: [string, number | "all"][];
   owners: { summary: { orbit: OrbitSong[] } }[];
@@ -112,7 +115,10 @@ const [{ OtherOrbitsSection }] = await loadWithStubs<[typeof import("./OtherOrbi
        export const COVER_ROW_TILE = 120;
        export const CoverRow = (props) => createElement("coverRow", null, props.children);`,
     ),
-    "@/catalog/cards/SongCard": host("SongCard"),
+    "@/catalog/cards/SongCard": stubModule(
+      `import { createElement } from ${reactModule};
+       export const SongCard = props => { ${shared}.cards.push(props.label); return createElement("SongCard", props); };`,
+    ),
     "@/catalog/grid": stubModule(`export const CELL = 8;`),
     "@/catalog/TitledSection": host("TitledSection"),
     "@/components/ArrangementEditor": host("ArrangementEditor"),
@@ -266,6 +272,50 @@ test("while Home selects, a tap checks an orbit's song and a long press does not
 });
 
 const playing: OrbitSong = { ...song("playing", "Civil War"), credit: "Guns N' Roses" };
+
+test("listening and cover updates leave other people's song cards mounted and idle", async () => {
+  const original = harness.shown;
+  const other = {
+    ...eva,
+    accountId: "luz",
+    name: "Luz",
+    summary: { ...eva.summary, orbit: [song("luz", "Track")] },
+  };
+  const show = (line: unknown) => {
+    harness.shown = {
+      carousels: [
+        { orbit: eva, line },
+        { orbit: other, line: null },
+      ],
+      edit: [],
+      invitation: false,
+    };
+  };
+  show(null);
+  const { selection } = homeSelection(false);
+  const renderer = await renderSection(selection);
+  const update = () =>
+    act(() =>
+      renderer.update(
+        createElement(OtherOrbitsSection, { title: "Other orbits", selection: selection as never }),
+      ),
+    );
+  try {
+    harness.cards.length = 0;
+    show({ kind: "listening", song: playing });
+    update();
+    assert.equal(lineButton(renderer)?.props.accessibilityLabel, "Eva is listening to Civil War");
+    assert.deepEqual(harness.cards, []);
+    harness.covers = new Map([["luz", { library: "file:///new.jpg" }]]);
+    update();
+    assert.deepEqual(harness.cards, ["Track, Artist, Luz"]);
+    assert.equal(songCards(renderer).at(-1)!.props.artworkUri, "file:///new.jpg");
+  } finally {
+    act(() => renderer.unmount());
+    harness.covers = new Map();
+    harness.shown = original;
+  }
+});
 
 /** Draws the section with Eva's carousel under [line]. */
 const renderWithLine = async (line: unknown) => {

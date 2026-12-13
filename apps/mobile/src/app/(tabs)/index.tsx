@@ -4,9 +4,9 @@ import { useLocalisation } from "@/localisation/localisation";
 import { useScreenContent } from "@/lib/screenTiming";
 import IconMusic from "@tabler/icons-react-native/IconMusic";
 import IconSettings from "@tabler/icons-react-native/IconSettings";
-import { homeItems, type RecapPeriod } from "@wave/core";
+import { homeItems, type HomeSectionId, type RecapPeriod } from "@wave/core";
 import { Link, useFocusEffect } from "expo-router";
-import { useCallback, useState } from "react";
+import { createContext, memo, use, useCallback, useState } from "react";
 import { Pressable, View, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -31,7 +31,7 @@ import { useHomeContentDrawn } from "@/home/homeContentDrawn";
 import { useYtMusicEnabled } from "@/settings/ytMusic";
 import { startSavingHomeSnapshot } from "@/home/homeSnapshot";
 import { useHomeWorkSight } from "@/home/useHomeWorkSight";
-import { useHomeSelection } from "@/selection/useHomeSelection";
+import { type HomeSelection, useHomeSelection } from "@/selection/useHomeSelection";
 import { useRenderCount } from "@/perf/perf";
 import { useRecapToAnnounce } from "@/stats/hooks";
 import { RecapCard } from "@/stats/StatsViews";
@@ -131,13 +131,6 @@ function HomeContent({
   useScreenContent(ready);
   useHomeContentDrawn(ready, onDrawn);
   const arrangement = useHomeArrangement();
-  const { fontScale, width, height } = useWindowDimensions();
-  const statusBar = useSafeAreaInsets().top;
-  const ytMusic = useYtMusicEnabled();
-  // The first frame mounts the sections that start on screen; once they're drawn, each one
-  // below takes a frame of its own, into room kept for it (#1380, #1487).
-  const shown = homeItems(arrangement, { nothingPlayed });
-
   return (
     <HomeDiscoverRowsProvider home={home}>
       {empty && (
@@ -160,32 +153,20 @@ function HomeContent({
           <HomeRecap period={newRecap} />
           {/* Sections with nothing to show draw nothing, so whichever shows first is pulled up. */}
           <View style={newRecap === null ? FIRST_SECTION : undefined}>
-            <StagedSections
-              name="HomeSections"
-              estimate={(index) => homeItemEstimate(shown[index]!, fontScale, width, ytMusic)}
-              viewport={homeSectionsViewport(height, statusBar)}
-              topDown
-              waitFor={drawn}
-            >
-              {shown.map((item, index) =>
-                item === "no-sections" ? (
-                  <HomeLine key={item} top={SECTION_GAP}>
-                    {strings.home.noSections}
-                  </HomeLine>
-                ) : item === "play-hint" ? (
-                  <HomeLine key={item} top={index === 0 ? SECTION_GAP : CELL * 3}>
-                    {strings.home.playHint}
-                  </HomeLine>
-                ) : (
-                  <HomeSection
-                    key={item.section}
-                    id={item.section}
-                    home={home}
-                    selection={selection}
-                  />
-                ),
-              )}
-            </StagedSections>
+            <Added.Provider value={home.recentlyAdded}>
+              <Recent.Provider value={home.recentlyPlayed}>
+                <Most.Provider value={home.mostPlayed}>
+                  <Favorites.Provider value={home.favorites}>
+                    <HomeRows
+                      arrangement={arrangement}
+                      nothingPlayed={nothingPlayed}
+                      drawn={drawn}
+                      selection={selection}
+                    />
+                  </Favorites.Provider>
+                </Most.Provider>
+              </Recent.Provider>
+            </Added.Provider>
           </View>
           {/* Temporary entry to the glass spike (#4), kept until its numbers confirm the technique. */}
           {__DEV__ && (
@@ -202,3 +183,83 @@ function HomeContent({
     </HomeDiscoverRowsProvider>
   );
 }
+
+// Each list can arrive separately after a cold start. Its context reaches just that shelf,
+// through the memoized staging pass. Other sections read their own queries.
+type Lists = ReturnType<typeof useHomeScreenContent>;
+const Added = createContext<Lists["recentlyAdded"]>(undefined);
+const Recent = createContext<Lists["recentlyPlayed"]>(undefined);
+const Most = createContext<Lists["mostPlayed"]>(undefined);
+const Favorites = createContext<Lists["favorites"]>(undefined);
+const NONE: Lists = {};
+
+function StagedShelf({ id, selection }: { id: HomeSectionId; selection: HomeSelection }) {
+  let home = NONE;
+  switch (id) {
+    case "recently-added": {
+      const recentlyAdded = use(Added);
+      if (recentlyAdded !== undefined) home = { recentlyAdded };
+      break;
+    }
+    case "recently-played": {
+      const recentlyPlayed = use(Recent);
+      if (recentlyPlayed !== undefined) home = { recentlyPlayed };
+      break;
+    }
+    case "most-played": {
+      const mostPlayed = use(Most);
+      if (mostPlayed !== undefined) home = { mostPlayed };
+      break;
+    }
+    case "favorites": {
+      const favorites = use(Favorites);
+      if (favorites !== undefined) home = { favorites };
+      break;
+    }
+  }
+  return <HomeSection id={id} home={home} selection={selection} />;
+}
+
+const HomeRows = memo(function HomeRows({
+  arrangement,
+  nothingPlayed,
+  drawn,
+  selection,
+}: {
+  arrangement: ReturnType<typeof useHomeArrangement>;
+  nothingPlayed: boolean;
+  drawn: boolean;
+  selection: HomeSelection;
+}) {
+  const { strings } = useLocalisation();
+  const { fontScale, width, height } = useWindowDimensions();
+  const statusBar = useSafeAreaInsets().top;
+  const ytMusic = useYtMusicEnabled();
+  // The first frame mounts the sections that start on screen; once they're drawn, each one
+  // below takes a frame of its own, into room kept for it (#1380, #1487).
+  const shown = homeItems(arrangement, { nothingPlayed });
+
+  return (
+    <StagedSections
+      name="HomeSections"
+      estimate={(index) => homeItemEstimate(shown[index]!, fontScale, width, ytMusic)}
+      viewport={homeSectionsViewport(height, statusBar)}
+      topDown
+      waitFor={drawn}
+    >
+      {shown.map((item, index) =>
+        item === "no-sections" ? (
+          <HomeLine key={item} top={SECTION_GAP}>
+            {strings.home.noSections}
+          </HomeLine>
+        ) : item === "play-hint" ? (
+          <HomeLine key={item} top={index === 0 ? SECTION_GAP : CELL * 3}>
+            {strings.home.playHint}
+          </HomeLine>
+        ) : (
+          <StagedShelf key={item.section} id={item.section} selection={selection} />
+        ),
+      )}
+    </StagedSections>
+  );
+});
