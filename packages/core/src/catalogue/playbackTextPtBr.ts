@@ -276,9 +276,16 @@ export const playbackTextPtBr: typeof playbackTextEn = {
   magicQueueJam: (names: readonly string[]) => `Fila Mágica · Jam com ${names.join(", ")}`,
   jamYou: "você",
   fromOrbits: (names: readonly (string | null)[]) => {
-    if (names.length === 1) return names[0] === null ? "Da sua órbita" : `Da órbita de ${names[0]}`;
-    const who = names.map((name) => name ?? "você");
-    return `Das órbitas de ${who.slice(0, -1).join(", ")} e ${who[who.length - 1]!}`;
+    const others = names.flatMap((name) => (name === null ? [] : [name]));
+    const list =
+      others.length <= 1
+        ? (others[0] ?? "")
+        : `${others.slice(0, -1).join(", ")} e ${others[others.length - 1]!}`;
+    const theirs = others.length > 1 ? `das de ${list}` : `da de ${list}`;
+    if (others.length < names.length)
+      return others.length === 0 ? "Da sua órbita" : `Da sua órbita e ${theirs}`;
+    if (others.length === 0) return "";
+    return others.length > 1 ? `Das órbitas de ${list}` : `Da órbita de ${list}`;
   },
   saveJamAsPlaylist: "Salvar como playlist",
   jamPlaylistName: (names: readonly string[]) => `Jam · ${names.join(", ")}`,

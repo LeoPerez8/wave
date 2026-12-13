@@ -285,13 +285,16 @@ export const playbackTextEn = {
   jamYou: "you",
   /**
    * An Up Next song's spoken attribution in a DJ Jam (spec #2118): whose orbits it came from,
-   * strongest first, null for the owner.
+   * strongest first, null for the owner, whose orbit is read first among several. None reads as
+   * nothing.
    */
   fromOrbits: (names: readonly (string | null)[]) => {
-    const whose = names.map((name) => (name === null ? "your" : `${name}'s`));
+    const others = names.flatMap((name) => (name === null ? [] : [`${name}'s`]));
+    const whose = others.length < names.length ? ["your", ...others] : others;
+    if (whose.length === 0) return "";
     const list =
-      whose.length <= 1
-        ? (whose[0] ?? "")
+      whose.length === 1
+        ? whose[0]!
         : `${whose.slice(0, -1).join(", ")} and ${whose[whose.length - 1]!}`;
     return `From ${list} ${whose.length > 1 ? "orbits" : "orbit"}`;
   },
