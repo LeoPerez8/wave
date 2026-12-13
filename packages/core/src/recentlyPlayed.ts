@@ -120,7 +120,8 @@ export interface RecordedSession {
   readonly id: string;
   readonly seed: { readonly kind: string; readonly id: string };
   readonly plainPlay?: boolean;
-  readonly tasteOwner?: { readonly accountId: string };
+  /** Whose taste it follows (`MagicSession.tasteMembers`): an account, or the owner's marker. */
+  readonly tasteMembers?: readonly ({ readonly accountId: string } | { readonly owner: true })[];
 }
 
 /**
@@ -128,7 +129,7 @@ export interface RecordedSession {
  * the Magic Queue session saved: a session a plain play of a song began (a
  * Search tap) records its plays as that song's, and a DJ session as the DJ's,
  * so Recently played tells them from a Magic Queue. A session that follows
- * another account's taste records its plays under their orbit
+ * another account's taste alone records its plays under their orbit
  * (`orbitPlayContext`), which the owner's taste leaves out. Any other queue
  * keeps its context.
  */
@@ -137,7 +138,9 @@ export const recordedPlayContext = (
   session: RecordedSession | null,
 ): PlayContext | null => {
   if (context?.kind !== "magic" || session === null || session.id !== context.id) return context;
-  if (session.tasteOwner !== undefined) return orbitPlayContext(session.tasteOwner.accountId);
+  const members = session.tasteMembers;
+  const orbit = members?.length === 1 ? members[0]! : null;
+  if (orbit !== null && "accountId" in orbit) return orbitPlayContext(orbit.accountId);
   if (session.plainPlay === true) return { kind: SONG_PLAY_CONTEXT, id: session.seed.id };
   if (session.seed.kind === "dj") return { kind: "dj", id: session.id };
   return context;

@@ -6,10 +6,12 @@ import {
   magicQueueLabel,
   magicQueueLibraryOnlyLine,
   magicQueueRunsWithoutYtMusic,
+  magicSessionAccounts,
   magicSessionDisliked,
   magicSessionTaste,
   orbitQueueSeeds,
   orbitRecordingKeys,
+  OWNER_TASTE_MEMBER,
   parseMagicSession,
   recordedPlayContext,
   startMagicQueue,
@@ -67,7 +69,8 @@ const SEED: MagicSeed = { kind: "track", id: "7", title: "Song 1" };
 const SEED_SONG: MagicSong = { trackId: "7", artists: [], genre: null, style: null };
 
 const orbitSession = (): MagicSession =>
-  startMagicQueue(SEED, [SEED_SONG], { id: "orbit", random: () => 0, tasteOwner: MARINA })!.session;
+  startMagicQueue(SEED, [SEED_SONG], { id: "orbit", random: () => 0, tasteMembers: [MARINA] })!
+    .session;
 
 describe("a Magic Queue that follows another account's taste", () => {
   test("Up Next names whose orbit it follows", () => {
@@ -89,15 +92,15 @@ describe("a Magic Queue that follows another account's taste", () => {
         artworkUrl: null,
         explicit: false,
       },
-      { id: "streamed", tasteOwner: MARINA },
+      { id: "streamed", tasteMembers: [MARINA] },
     );
-    assert.deepEqual(session.tasteOwner, MARINA);
+    assert.deepEqual(session.tasteMembers, [MARINA]);
     assert.equal(magicQueueLabel(session), "Magic Queue · Marina's orbit");
   });
 
   test("a saved session keeps whose taste it follows, so it resumes offline", () => {
     const resumed = parseMagicSession(JSON.parse(storedMagicSession(orbitSession())));
-    assert.deepEqual(resumed?.tasteOwner, MARINA);
+    assert.deepEqual(resumed?.tasteMembers, [MARINA]);
     assert.equal(magicQueueLabel(resumed!), "Magic Queue · Marina's orbit");
   });
 
@@ -225,5 +228,78 @@ describe("a Magic Queue that follows another account's taste", () => {
       ...SUMMARY.orbit.map((song) => song.recordingKey),
       "key-lost",
     ]);
+  });
+});
+
+describe("a Magic Queue's taste members", () => {
+  const stored = (session: MagicSession): Record<string, unknown> =>
+    JSON.parse(storedMagicSession(session)) as Record<string, unknown>;
+
+  test("a session saved with one taste owner resumes following that one member", () => {
+    const saved = stored(orbitSession());
+    delete saved["tasteMembers"];
+    saved["tasteOwner"] = MARINA;
+    const resumed = parseMagicSession(JSON.parse(JSON.stringify(saved)));
+    assert.deepEqual(resumed?.tasteMembers, [MARINA]);
+    assert.equal(resumed?.["tasteOwner" as keyof MagicSession], undefined);
+    assert.equal(magicQueueLabel(resumed!), "Magic Queue · Marina's orbit");
+    assert.deepEqual(magicSessionAccounts(resumed), [MARINA]);
+  });
+
+  test("a saved list of members resumes in order, the owner's marker and photos kept", () => {
+    const caio = { accountId: "acc-caio", name: "Caio", photo: "https://p/caio", summary: SUMMARY };
+    const members = [OWNER_TASTE_MEMBER, MARINA, caio];
+    const session = startMagicQueue(SEED, [SEED_SONG], {
+      id: "jam",
+      random: () => 0,
+      tasteMembers: members,
+    })!.session;
+    const resumed = parseMagicSession(JSON.parse(storedMagicSession(session)));
+    assert.deepEqual(resumed?.tasteMembers, members);
+    assert.deepEqual(magicSessionAccounts(resumed), [MARINA, caio]);
+  });
+
+  test("a saved list with a member that can't be read doesn't resume", () => {
+    for (const member of [{ accountId: "acc-x", name: "X" }, { owner: "yes" }, null, "acc-x"]) {
+      const saved = stored(orbitSession());
+      saved["tasteMembers"] = [MARINA, member];
+      assert.equal(parseMagicSession(saved), null, JSON.stringify(member));
+    }
+    const saved = stored(orbitSession());
+    saved["tasteMembers"] = { accountId: "acc-marina" };
+    assert.equal(parseMagicSession(saved), null);
+  });
+
+  test("a session with no members, or none saved, follows the owner's own taste", () => {
+    const none = startMagicQueue(SEED, [SEED_SONG], {
+      id: "own",
+      random: () => 0,
+      tasteMembers: [],
+    })!.session;
+    assert.equal("tasteMembers" in none, false);
+    const saved = stored(none);
+    saved["tasteMembers"] = [];
+    const resumed = parseMagicSession(saved)!;
+    assert.equal("tasteMembers" in resumed, false);
+    assert.deepEqual(magicSessionAccounts(resumed), []);
+    assert.deepEqual(magicSessionAccounts(null), []);
+  });
+
+  test("the owner alone as a member is a Magic Queue of the owner's own taste", () => {
+    const session = startMagicQueue(SEED, [SEED_SONG], {
+      id: "self",
+      random: () => 0,
+      tasteMembers: [OWNER_TASTE_MEMBER],
+    })!.session;
+    assert.equal(magicSessionTaste(session, OWN_TASTE, libraryId), OWN_TASTE);
+    const own = new Set(["42"]);
+    assert.equal(magicSessionDisliked(session, own, libraryId), own);
+    assert.equal(magicQueueRunsWithoutYtMusic(session), false);
+    assert.equal(magicQueueLibraryOnlyLine(session, false), false);
+    assert.equal(magicQueueLabel(session), "Magic Queue · from Song 1");
+    assert.deepEqual(recordedPlayContext({ kind: "magic", id: "self" }, session), {
+      kind: "magic",
+      id: "self",
+    });
   });
 });

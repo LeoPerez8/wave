@@ -148,7 +148,7 @@ describe("recentlyPlayedContexts", () => {
     const orbit = recordedPlayContext(magic, {
       id: "56",
       seed: { kind: "track", id: "yt:g" },
-      tasteOwner: { accountId: "acct-2" },
+      tasteMembers: [{ accountId: "acct-2" }],
     });
     const replay = mixReplayContext(orbit!);
     const read = plays(

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import * as Effect from "effect/Effect";
 
-import type { MagicTasteOwner, OrbitSummary } from "@wave/core";
+import { OWNER_TASTE_MEMBER, type MagicTasteAccount, type OrbitSummary } from "@wave/core";
 
 import { loadWithStubs, stubModule } from "../perf/renderHarness.ts";
 
@@ -28,21 +28,23 @@ const harness = {
 Object.assign(globalThis, { [HARNESS]: harness });
 
 const effect = JSON.stringify(import.meta.resolve("effect/Effect"));
-const [{ orbitLibraryId, readOrbitLibrary }] = await loadWithStubs<
-  [typeof import("./orbitLibrary.ts")]
->([import.meta.resolve("./orbitLibrary.ts")], {
-  "@/library/LibraryStore": stubModule(
-    `import * as Effect from ${effect};
+const [{ orbitLibraryId, readOrbitLibrary, readSessionOrbitLibraries, sessionOrbitLibraryId }] =
+  await loadWithStubs<[typeof import("./orbitLibrary.ts")]>(
+    [import.meta.resolve("./orbitLibrary.ts")],
+    {
+      "@/library/LibraryStore": stubModule(
+        `import * as Effect from ${effect};
      export const LibraryStore = Effect.sync(() => globalThis.${HARNESS}.store);`,
-  ),
-});
+      ),
+    },
+  );
 
 /** Runs [work]: the stubbed `LibraryStore` gives the harness's store, so it needs none. */
 const run = <A, E>(work: Effect.Effect<A, E, unknown>) =>
   Effect.runPromise(work as Effect.Effect<A, E>);
 
 /** An account whose summary, built at [at], dislikes the recording [disliked]. */
-const owner = (accountId: string, at: number, disliked: string): MagicTasteOwner => {
+const owner = (accountId: string, at: number, disliked: string): MagicTasteAccount => {
   const summary: OrbitSummary = {
     at,
     orbit: [],
@@ -85,4 +87,21 @@ test("a newer summary of an account is read again", async () => {
   assert.equal(orbitLibraryId(after)("new"), undefined, "unread until it's read");
   await run(readOrbitLibrary(after));
   assert.equal(orbitLibraryId(after)("new"), 32);
+});
+
+test("a session reads and names the songs of every account it follows, not the owner's", async () => {
+  harness.songs = new Map([
+    ["dan-dislike", { id: 41, playable: true }],
+    ["eva-dislike", { id: 42, playable: true }],
+  ]);
+  const dan = owner("dan", 1_000, "dan-dislike");
+  const eva = owner("eva", 1_000, "eva-dislike");
+  const session = { tasteMembers: [OWNER_TASTE_MEMBER, dan, eva] };
+
+  await run(readSessionOrbitLibraries(session));
+
+  const id = sessionOrbitLibraryId(session);
+  assert.equal(id("dan-dislike"), 41);
+  assert.equal(id("eva-dislike"), 42);
+  assert.equal(sessionOrbitLibraryId({})("dan-dislike"), undefined);
 });
