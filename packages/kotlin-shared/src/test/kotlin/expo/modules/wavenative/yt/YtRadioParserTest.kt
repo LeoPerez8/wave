@@ -55,6 +55,14 @@ class YtRadioParserTest {
   }
 
   @Test
+  fun readsAVideosViewCountFromItsByline() {
+    val songs = page("radio-song.json").songs
+    assertEquals(13_000L, songs[4].song.views)
+    assertEquals(13_000.0, songs[4].toMap()["views"])
+    assertNull(songs[1].song.views)
+  }
+
+  @Test
   fun readsTheTokenForMore() {
     assertEquals(
       "CDISOxILNmNjZTdBVGo0Z2MiEVJEQU1WTTZUZGU5Y1Bua3AwMgR3QUVCODH6ARBENjI1QUI0MDI5NEQzODFEGAo%3D",

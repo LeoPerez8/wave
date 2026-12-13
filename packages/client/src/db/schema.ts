@@ -1229,6 +1229,25 @@ export const candidateRadios = sqliteTable(
 );
 
 /**
+ * YouTube play counts (#2113): the latest play or view count an answer Wave
+ * already read gave each video (search, radios, artist pages, playlists,
+ * Related), with when it was seen. Core decides which count stays
+ * (`newerPlayCount`) and what leaves (`PLAY_COUNT_UNSEEN_MS`,
+ * `PLAY_COUNTS_MOST`). Beside the candidate catalog rather than in it: a
+ * count outlives the catalog's songs and comes from pages that add none.
+ * This device only, never synced.
+ */
+export const ytPlayCounts = sqliteTable(
+  "yt_play_counts",
+  {
+    videoId: text("video_id").primaryKey(),
+    views: integer("views").notNull(),
+    seenAt: integer("seen_at").notNull(),
+  },
+  (t) => [index("yt_play_counts_seen_idx").on(t.seenAt)],
+);
+
+/**
  * Files Wave must delete, recorded in the transaction that made them
  * leftovers: a quality replacement's old file once its Track took the new
  * one (`replaceTrackFile`), or a failed replacement's new file. Cleared once
