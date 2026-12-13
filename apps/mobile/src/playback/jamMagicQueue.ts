@@ -5,15 +5,21 @@
  * when the owner is in, each tagged with whose it is so batches take turns
  * (`magicBatchRadios`). Each seed plays as an orbit's does: the Library's
  * file, else its stream, else a YouTube Music search. It opens on Core's
- * first song (`jamFirstSong`), and keeps DJ's Adjust choices.
+ * first song (`jamFirstSong`: the one most of them share), else the next seed
+ * that plays, never a disliked or explicit-filtered one (`jamOpeners`), and
+ * keeps DJ's Adjust choices.
  */
 import {
+  explicitPassOver,
   inYourOrbitSongs,
+  jamOpeners,
   jamQueueSeeds,
   jamSeed,
+  magicSessionDisliked,
   settleUnsearched,
   ytTrackId,
   type DjSettings,
+  type ExplicitFlag,
   type MagicTasteAccount,
   type MagicTasteMember,
   type OrbitQueueSeed,
@@ -22,14 +28,16 @@ import {
 import * as Effect from "effect/Effect";
 
 import { readMostListenedRecently } from "@/home/mostListenedRecentlyRead";
+import { dislikedSongsNow } from "@/library/dislikes";
 import { LibraryStore } from "@/library/LibraryStore";
 import { dontPlayExplicit } from "@/settings/dontPlayExplicit";
 import { ytMusicEnabled } from "@/settings/ytMusic";
 import { searchRecordingInTurn } from "@/ytmusic/askYtMusic";
 
 import { startMagicQueue, type DjStart } from "./MagicQueue";
-import { orbitLibraryId, readOrbitLibrary } from "./orbitLibrary";
+import { orbitLibraryId, readOrbitLibrary, sessionOrbitLibraryId } from "./orbitLibrary";
 import { MAGIC_RADIO_DEADLINE_MS } from "./songRadioSession";
+import { latestTasteProfile } from "./TasteProfile";
 
 /** A seed's YouTube Music song: its stream, or what a search for it found; null otherwise. */
 const streamOf = (seed: OrbitQueueSeed) =>
@@ -73,10 +81,17 @@ export const startJamMagicQueue = (
     const accounts = members.filter((member): member is MagicTasteAccount => !("owner" in member));
     yield* Effect.forEach(accounts, (account) => readOrbitLibrary(account), { discard: true });
     const own = members.some((member) => "owner" in member) ? yield* ownOrbit(store) : [];
+    const disliked = magicSessionDisliked(
+      { tasteMembers: members },
+      dislikedSongsNow(),
+      sessionOrbitLibraryId({ tasteMembers: members }),
+    );
     const seeds = jamQueueSeeds(members, {
       playableId: (account) => orbitLibraryId(account, true),
       ytMusic: ytMusicEnabled(),
       ownOrbit: own,
+      ownTaste: latestTasteProfile(),
+      disliked,
     });
     const libraryIds = [
       ...new Set(
@@ -116,10 +131,19 @@ export const startJamMagicQueue = (
         found.flatMap((song): [string, YtSong][] => (song === null ? [] : [[song.videoId, song]])),
       ).values(),
     ];
-    if (rows.length === 0 && streamed.length === 0) return "empty" satisfies DjStart;
+    const explicitOf = new Map<string, ExplicitFlag | boolean>([
+      ...rows.map((row) => [String(row.id), row.explicit] as const),
+      ...streamed.map((song) => [ytTrackId(song.videoId), song.explicit] as const),
+    ]);
+    const openers = jamOpeners(trackIds, {
+      disliked,
+      passOver: explicitPassOver({ on: dontPlayExplicit(), flagOf: (id) => explicitOf.get(id) }),
+    });
+    // Nothing it may open on: a disliked or explicit-filtered song never opens a Jam.
+    if (openers.length === 0) return "empty" satisfies DjStart;
     const started = yield* startMagicQueue(jamSeed(members), rows, streamed, undefined, {
       tasteMembers: members,
-      first: trackIds.flatMap((id) => (id === null ? [] : [id])),
+      first: openers,
       dj: settings,
       seedMembers,
       ...(closed === undefined ? {} : { closed }),

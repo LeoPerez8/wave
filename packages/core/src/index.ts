@@ -4274,7 +4274,13 @@ export {
 } from "./orbitQueue.ts";
 export type { LibraryIdOf, OrbitQueueSeed, OrbitQueueSeeds } from "./orbitQueue.ts";
 export { blendedTaste, JAM_SHARED_BONUS } from "./jamTaste.ts";
-export { jamFirstSong, jamQueueSeeds, jamSeed } from "./jamQueue.ts";
+export {
+  jamFirstSong,
+  jamOpeners,
+  jamQueueSeeds,
+  jamSeed,
+  type JamSeedOptions,
+} from "./jamQueue.ts";
 export type { JamQueueSeed } from "./jamQueue.ts";
 export {
   DEFAULT_DJ_JAM,
