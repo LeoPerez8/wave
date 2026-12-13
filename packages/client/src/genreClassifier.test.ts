@@ -388,6 +388,56 @@ describe("startGenrePass", () => {
     await pass.stop();
     assert.deepEqual(deezer.asked, ["Streamed Song", "Library Song"]);
   });
+
+  test("reads only the songs of the streams it classifies next, and steps over one without a song", async () => {
+    const db = await openTestDatabase();
+    // A long history: the song of each stream is read only when its turn comes.
+    for (let at = 0; at < 40; at++)
+      countPlays(db, { videoId: `v${String(at).padStart(2, "0")}` }, 1);
+    countPlays(db, { videoId: "lost" }, 9);
+    countPlays(db, { videoId: "kept" }, 5);
+    const deezer = fakeDeezer();
+    const reads: number[] = [];
+    const pass = startGenrePass({
+      db,
+      classifier: createGenreClassifier({ db, sources: [deezer.source], queues: queues() }),
+      sources: SOURCES,
+      streamedSongs: (ids) => {
+        reads.push(ids.length);
+        return new Map(
+          ids.flatMap((id): [string, YtAlbumSong][] =>
+            id === "lost"
+              ? []
+              : [
+                  [
+                    id,
+                    {
+                      videoId: id,
+                      title: `Song ${id}`,
+                      artists: ["Aurora Lane"],
+                      album: null,
+                      durationMs: 180_000,
+                      artworkUrl: null,
+                      explicit: false,
+                      albumId: null,
+                    },
+                  ],
+                ],
+          ),
+        );
+      },
+      enabled: () => true,
+      idle: () => true,
+      sleep: async () => {},
+    });
+    await until(() => deezer.asked.length === 41);
+    await pass.stop();
+    assert.equal(deezer.asked[0], "Song kept", "the most played stream with a song goes first");
+    assert.ok(
+      reads.every((count) => count <= 16),
+      `read ${reads.join(", ")} songs at once`,
+    );
+  });
 });
 
 /** Deezer, faked: no track matches, and the artist has one Rock album. */

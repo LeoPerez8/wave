@@ -1,0 +1,212 @@
+/** #2105: genre classification on the phone, through its service seams (fetch, turns, triggers). */
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { sql } from "drizzle-orm";
+import { decideGenre, genreRecordingKey, type YtAlbumSong } from "@wave/core";
+import {
+  genreClassification,
+  keepGenreClassification,
+  trackGenreCopy,
+} from "@wave/client/db/genreClassifications";
+import { playEvents } from "@wave/client/db/schema";
+import { keepStreamedGenre, streamedSongGenres } from "@wave/client/db/streamedGenres";
+import { addTrack, openTestDatabase, type TestDatabase } from "@wave/client/testing";
+
+import { startPhoneGenres, wakePhoneGenres } from "./phoneGenres.ts";
+
+const song: YtAlbumSong = {
+  videoId: "v1",
+  title: "Night Drive",
+  artists: ["Aurora Lane"],
+  album: "Neon Roads",
+  durationMs: 200_000,
+  artworkUrl: null,
+  explicit: false,
+  albumId: null,
+};
+
+/** Deezer, faked: every search finds both songs on album 3, which has two genres. */
+const deezer = (asked: string[]) =>
+  (async (input: string | URL | Request) => {
+    const url = String(input);
+    asked.push(url);
+    const body = url.includes("/search")
+      ? {
+          data: ["Night Drive", "Downloaded Song"].map((title, at) => ({
+            id: 11 + at,
+            title,
+            duration: 200,
+            artist: { name: "Aurora Lane" },
+            album: { id: 3, title: "Neon Roads" },
+          })),
+        }
+      : { id: 3, genres: { data: [{ name: "Pop" }, { name: "Eletrônica" }] } };
+    return new Response(JSON.stringify(body), { status: 200 });
+  }) as typeof globalThis.fetch;
+
+/** The phone's free turns, held until the test gives them. */
+const heldTurns = () => {
+  const waiting: (() => void)[] = [];
+  return {
+    turn: () => new Promise<void>((resolve) => waiting.push(resolve)),
+    waiting: () => waiting.length,
+    /** Gives turns, letting what each one starts run, until [done] (5 s at most: Deezer's queue spaces lookups). */
+    giveUntil: async (done: () => boolean) => {
+      const until = Date.now() + 5_000;
+      while (!done() && Date.now() < until) {
+        waiting.shift()?.();
+        await new Promise((resolve) => setTimeout(resolve, 1));
+      }
+      assert.ok(done(), "the pass didn't get there");
+    },
+  };
+};
+
+const countedStream = (db: TestDatabase, videoId: string, streamed: YtAlbumSong) =>
+  db
+    .insert(playEvents)
+    .values({
+      videoId,
+      streamedSong: streamed,
+      counted: true,
+      startedAt: 1,
+      listenedMs: 120_000,
+      durationMs: 200_000,
+      endReason: "completed",
+    })
+    .run();
+
+const keyOf = (title: string, album: string | null) =>
+  genreRecordingKey({ title, credit: "Aurora Lane", album, durationMs: 200_000 })!;
+
+test("a streamed and a downloaded song with no genre get a classification with evidence, on free turns only", async () => {
+  const db = await openTestDatabase();
+  countedStream(db, "v1", song);
+  addTrack(db, {
+    title: "Downloaded Song",
+    artist: "Aurora Lane",
+    album: "Neon Roads",
+    durationMs: 200_000,
+  });
+  const asked: string[] = [];
+  const turns = heldTurns();
+  const started = startPhoneGenres({
+    db,
+    enabled: () => true,
+    turn: turns.turn,
+    fetch: deezer(asked),
+  });
+  for (let at = 0; at < 20; at++) await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(asked.length, 0, "nothing is read or asked before a free turn");
+  assert.equal(turns.waiting(), 1);
+
+  const stream = keyOf("Night Drive", "Neon Roads");
+  const download = keyOf("Downloaded Song", "Neon Roads");
+  await turns.giveUntil(
+    () => genreClassification(db, stream) !== null && genreClassification(db, download) !== null,
+  );
+  const pass = await started;
+  void turns.giveUntil(() => true);
+  const stopping = pass.stop();
+  await turns.giveUntil(() => turns.waiting() === 0);
+  await stopping;
+
+  for (const key of [stream, download]) {
+    const stored = genreClassification(db, key);
+    assert.equal(stored?.outcome, "provisional");
+    assert.deepEqual(stored?.genres, ["Pop", "Eletrônica"]);
+    assert.deepEqual(
+      stored?.evidence.map((used) => [used.source, used.scope]),
+      [["deezer", "albumEdition"]],
+    );
+  }
+  assert.ok(asked.every((url) => url.startsWith("https://api.deezer.com/")));
+  assert.deepEqual(streamedSongGenres(db, ["v1"]), [], "a provisional genre isn't shown");
+  const filed = db.get<{ genreId: number | null }>(
+    sql`SELECT genre_id AS "genreId" FROM tracks WHERE title = 'Downloaded Song'`,
+  );
+  assert.equal(filed.genreId, null, "a provisional genre doesn't reach the synced genre");
+});
+
+test("a stream's earlier Deezer genre is kept beside its classification", async () => {
+  const db = await openTestDatabase();
+  countedStream(db, "v1", song);
+  keepStreamedGenre(db, "v1", "Rock");
+  const turns = heldTurns();
+  const started = startPhoneGenres({
+    db,
+    enabled: () => true,
+    turn: turns.turn,
+    fetch: deezer([]),
+  });
+  await turns.giveUntil(() => genreClassification(db, keyOf("Night Drive", "Neon Roads")) !== null);
+  void (await started).stop();
+  await turns.giveUntil(() => turns.waiting() === 0);
+  assert.deepEqual(streamedSongGenres(db, ["v1"]), [{ id: "v1", genre: "Rock" }]);
+});
+
+test("a decision that takes written genres off a Library song tells the Library", async () => {
+  const db = await openTestDatabase();
+  const trackId = addTrack(db, {
+    title: "Old Song",
+    artist: "Aurora Lane",
+    album: "Neon Roads",
+    durationMs: 200_000,
+  });
+  const key = keyOf("Old Song", "Neon Roads");
+  const confirmed = decideGenre({
+    claims: [
+      {
+        source: "store",
+        origin: "store",
+        version: "1",
+        rights: "terms",
+        scope: "recording",
+        reliable: true,
+        genres: ["Jazz"],
+      },
+    ],
+  });
+  assert.equal(confirmed.outcome, "confirmed");
+  // Confirmed under older rules: written to the song, and decided again now.
+  keepGenreClassification(db, key, [trackGenreCopy(trackId)], confirmed, "older rules", 0);
+  assert.equal(genreClassification(db, key)?.shown?.[0], "Jazz");
+  const edited: (readonly number[])[] = [];
+  const turns = heldTurns();
+  const started = startPhoneGenres({
+    db,
+    enabled: () => true,
+    turn: turns.turn,
+    fetch: deezer([]),
+    edited: (ids) => edited.push(ids),
+  });
+  await turns.giveUntil(() => edited.length > 0);
+  void (await started).stop();
+  await turns.giveUntil(() => turns.waiting() === 0);
+  assert.deepEqual(edited, [[trackId]]);
+  assert.equal(genreClassification(db, key)?.shown, null);
+});
+
+test("a counted play, a scan, a download or Fix Song wakes the pass on a free turn", async () => {
+  const wakes: (boolean | undefined)[] = [];
+  const plays = new Set<() => void>();
+  const library = new Set<() => void>();
+  const subscribe = (listeners: Set<() => void>) => (listener: () => void) => {
+    listeners.add(listener);
+    return () => void listeners.delete(listener);
+  };
+  const turns = heldTurns();
+  const stop = wakePhoneGenres(
+    { wake: (played) => wakes.push(played) },
+    { plays: subscribe(plays), library: subscribe(library) },
+    turns.turn,
+  );
+  for (const listener of plays) listener();
+  for (const listener of library) listener();
+  assert.deepEqual(wakes, [], "a wake waits for a free turn");
+  await turns.giveUntil(() => wakes.length === 2);
+  assert.deepEqual(wakes, [true, undefined]);
+  stop();
+  for (const listener of library) listener();
+  assert.equal(turns.waiting(), 0);
+});
