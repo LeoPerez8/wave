@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import {
   ytTrackId,
   type HomeCardShape,
@@ -89,7 +90,7 @@ export const usePlayedAlbumSongCounts = (albums: readonly PlayedAlbum[]): Played
   const yt = useYtAlbumSongCounts(
     albums.flatMap((album) => ("online" in album && album.albumId ? [album.albumId] : [])),
   );
-  return { library, yt };
+  return useMemo(() => ({ library, yt }), [library, yt]);
 };
 
 /** What a one-song album's card is given: its [song], what follows its artist, and Home's selection. */

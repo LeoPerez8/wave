@@ -53,13 +53,20 @@ export function AlbumShelf<A extends PlayedAlbum>({
 }) {
   const activeSelection = selection?.enabled ? selection : undefined;
   const counts = usePlayedAlbumSongCounts(albums);
-  const shown = homeCardsShown(albums, (album) => playedAlbumShape(album, counts), homeSongKey);
-  const items = shown.map((entry) =>
-    entry.kind === "song"
-      ? homeSongItem(entry.song)
-      : "online" in entry.card
-        ? onlineAlbumItem(entry.card)
-        : albumItem(entry.card),
+  const shown = useMemo(
+    () => homeCardsShown(albums, (album) => playedAlbumShape(album, counts), homeSongKey),
+    [albums, counts],
+  );
+  const items = useMemo(
+    () =>
+      shown.map((entry) =>
+        entry.kind === "song"
+          ? homeSongItem(entry.song)
+          : "online" in entry.card
+            ? onlineAlbumItem(entry.card)
+            : albumItem(entry.card),
+      ),
+    [shown],
   );
   useHomeTiles(activeSelection, items);
   return (
@@ -150,7 +157,8 @@ export function MixedSongRows<R extends HomeFavoriteRow>({
 }) {
   const { strings } = useLocalisation();
   const places = usePositions(rows);
-  useHomeTiles(selection?.enabled ? selection : undefined, rows.map(mixedRowItem));
+  const items = useMemo(() => rows.map(mixedRowItem), [rows]);
+  useHomeTiles(selection?.enabled ? selection : undefined, items);
   const entry = useCallback(
     (row: R) =>
       mixedSongEntry(

@@ -60,6 +60,8 @@ interface Harness {
   scrollViewsMounted: number;
   scrollViewsUnmounted: number;
   homeTilesCalls: number;
+  artistRenders: number;
+  redrawPlaylists?: () => void;
   lastScrollHandler: ((event: { contentOffset: { x: number } }) => void) | null;
 }
 
@@ -78,6 +80,7 @@ const harness: Harness = {
   scrollViewsMounted: 0,
   scrollViewsUnmounted: 0,
   homeTilesCalls: 0,
+  artistRenders: 0,
   lastScrollHandler: null,
 };
 Object.assign(globalThis, { [HARNESS]: harness });
@@ -202,7 +205,9 @@ const [{ HomeDiscoverRowsProvider, HomeSection }] = await loadWithStubs<
   `),
   "./discoverMixes": noop("refreshMixes", "useDiscoverMixes", "useDiscoverMixesFocus"),
   "./DiscoverMixActions": noop("openDiscoverMixActions"),
-  "./DiscoverMixesSkeleton": noop("DiscoverMixesSkeleton"),
+  "./DiscoverMixesSkeleton": stubModule(
+    `export const DiscoverMixesSkeleton = () => { ${shared}.artistRenders++; return null; };`,
+  ),
   "./DjCard": noop("DjCard"),
   "./HomeRefreshControl": stubModule(`export const useHomeRefresh = () => {};`),
   "./discoverRefresh": stubModule(`export const discoverRefreshAccessibility = () => ({});`),
@@ -218,7 +223,14 @@ const [{ HomeDiscoverRowsProvider, HomeSection }] = await loadWithStubs<
     });
   `),
   "./communityPlaylists": stubModule(`export const useCommunityPlaylists = () => [];`),
-  "./fromYourLibrary": stubModule(`export const useFromYourLibrary = () => [];`),
+  "./fromYourLibrary": stubModule(`
+    import { useReducer } from ${reactModule};
+    const playlists = [{ id: 1, name: "Mix", trackCount: 2, thumbPaths: [] }];
+    export const useFromYourLibrary = () => {
+      const [, redraw] = useReducer(x => x + 1, 0);
+      ${shared}.redrawPlaylists = redraw;
+      return playlists;
+    };`),
   "./homeArrangement": stubModule(
     `export const useHomeArrangement = () => ({ discoverRows: ["magic-queue"] });`,
   ),
@@ -275,8 +287,8 @@ const totalRenders = (prefix?: string): number => {
 
 const home = {};
 
-const renderMagicQueue = () => {
-  const props = { home, children: createElement(HomeSection, { id: "magic-queue", home }) };
+const renderDiscoverRow = (id: "magic-queue" | "artist-mixes") => {
+  const props = { home, children: createElement(HomeSection, { id, home }) };
   return createElement(HomeDiscoverRowsProvider, props);
 };
 
@@ -299,7 +311,7 @@ test("MagicQueueRow stages first-frame tiles, ignores subpixel onLayout rounding
   let renderer: ReactTestRenderer | undefined;
   try {
     act(() => {
-      renderer = create(renderMagicQueue());
+      renderer = create(renderDiscoverRow("magic-queue"));
     });
 
     // 1. First-frame mount is staged: only row 1 (3 tiles) of page 0 mounts immediately.
@@ -350,7 +362,7 @@ test("MagicQueueRow stages first-frame tiles, ignores subpixel onLayout rounding
     // 4. Updating Artist mixes in HomeDiscoverRowsProvider must not re-render Magic Queue.
     harness.artistMixes = { kind: "skeleton", failed: false };
     act(() => {
-      renderer!.update(renderMagicQueue());
+      renderer!.update(renderDiscoverRow("magic-queue"));
     });
     assert.equal(
       totalRenders(),
@@ -368,7 +380,7 @@ test("MagicQueueRow stages first-frame tiles, ignores subpixel onLayout rounding
       refresh: harness.magicQueue.refresh,
     };
     act(() => {
-      renderer!.update(renderMagicQueue());
+      renderer!.update(renderDiscoverRow("magic-queue"));
     });
     assert.equal(totalRenders("p1-"), p1Before, "refreshing page 0 does not re-render page 1");
     assert.equal(totalRenders("p2-"), p2Before, "refreshing page 0 does not re-render page 2");
@@ -380,5 +392,37 @@ test("MagicQueueRow stages first-frame tiles, ignores subpixel onLayout rounding
   } finally {
     act(() => renderer?.unmount());
     clock.restore();
+  }
+});
+
+test("a new Magic Queue page does not redraw the Artist mixes row", () => {
+  harness.artistMixes = { kind: "skeleton", failed: false };
+  harness.artistRenders = 0;
+  let renderer: ReactTestRenderer | undefined;
+  try {
+    act(() => {
+      renderer = create(renderDiscoverRow("artist-mixes"));
+    });
+    assert.equal(harness.artistRenders, 1);
+    harness.magicQueue = { ...harness.magicQueue, shown: { kind: "pages", pages: [makePage(0)] } };
+    act(() => renderer!.update(renderDiscoverRow("artist-mixes")));
+    assert.equal(harness.artistRenders, 1);
+  } finally {
+    act(() => renderer?.unmount());
+  }
+});
+
+test("a playlist shelf with the same songs does not register its selection tiles again", () => {
+  harness.homeTilesCalls = 0;
+  let renderer: ReactTestRenderer | undefined;
+  try {
+    act(() => {
+      renderer = create(createElement(HomeSection, { id: "from-your-library", home }));
+    });
+    assert.equal(harness.homeTilesCalls, 1);
+    act(() => harness.redrawPlaylists!());
+    assert.equal(harness.homeTilesCalls, 1);
+  } finally {
+    act(() => renderer?.unmount());
   }
 });
