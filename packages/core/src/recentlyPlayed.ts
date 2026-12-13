@@ -7,6 +7,7 @@
 import {
   JAM_PLAY_CONTEXT,
   ORBIT_PLAY_CONTEXT,
+  REPLAY_PLAY_CONTEXT,
   jamPlayContext,
   orbitPlayContext,
   type PlayContext,
@@ -101,16 +102,13 @@ const MIXES: ReadonlySet<string> = new Set([
   "newReleases",
 ]);
 
-/** The play context of a mix played again from Recently played; its id names the mix. */
-const MIX_REPLAY = "replay";
-
 /**
  * What a mix's card plays its songs under: a context of its own, which
  * Recently played reads back as [mix], so the mix stays one card however
  * often it's played again, and no Magic Queue or DJ takes it for theirs.
  */
 export const mixReplayContext = (mix: PlayContext): PlayContext => ({
-  kind: MIX_REPLAY,
+  kind: REPLAY_PLAY_CONTEXT,
   id: `${mix.kind}:${mix.id ?? ""}`,
 });
 
@@ -178,7 +176,7 @@ export const recentlyPlayedContext = (
   trackId: string,
 ): Pick<RecentlyPlayedContext, "kind" | "context"> => {
   const page = context === null || context.id === null ? undefined : PAGES[context.kind];
-  if (context?.kind === MIX_REPLAY && context.id !== null)
+  if (context?.kind === REPLAY_PLAY_CONTEXT && context.id !== null)
     return { kind: "mix", context: replayedMix(context.id) };
   if (context !== null && MIXES.has(context.kind)) return { kind: "mix", context };
   if (page !== undefined)

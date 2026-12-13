@@ -72,12 +72,28 @@ export const jamPlayContext = (accountIds: readonly string[]): PlayContext => ({
   id: accountIds.join(","),
 });
 
+/**
+ * The play context kind of a mix played again from Recently played; its id
+ * names the mix played, `<kind>:<id>` (`mixReplayContext`).
+ */
+export const REPLAY_PLAY_CONTEXT = "replay";
+
 /** The play context kinds whose plays the owner's taste profile leaves out: other people's taste picked them. */
 const TASTE_LEFT_OUT: ReadonlySet<string> = new Set([ORBIT_PLAY_CONTEXT, JAM_PLAY_CONTEXT]);
 
-/** Whether a play from [context] stays out of the owner's taste profile (Other orbits, a Jam). */
-export const tasteLeavesOut = (context: Pick<PlayContext, "kind"> | null | undefined): boolean =>
-  context !== null && context !== undefined && TASTE_LEFT_OUT.has(context.kind);
+/** The kind of a context, or of the mix a replay of one names. */
+const playedKind = (context: PlayContext): string => {
+  if (context.kind !== REPLAY_PLAY_CONTEXT || context.id === null) return context.kind;
+  const colon = context.id.indexOf(":");
+  return colon < 0 ? context.id : context.id.slice(0, colon);
+};
+
+/**
+ * Whether a play from [context] stays out of the owner's taste profile
+ * (Other orbits, a Jam, or either played again from Recently played).
+ */
+export const tasteLeavesOut = (context: PlayContext | null | undefined): boolean =>
+  context !== null && context !== undefined && TASTE_LEFT_OUT.has(playedKind(context));
 
 /**
  * Where a play was started from: `auto` when Android Auto started the
