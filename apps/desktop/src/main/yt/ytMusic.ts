@@ -6,8 +6,16 @@
  * A stream address and its headers are the session's: they go to the audio process and are
  * never logged or shown.
  */
-import { parseTrackId, type QueueEntry, type YtAlbumSong } from "@wave/core";
+import {
+  catalogPruneDue,
+  parseTrackId,
+  type QueueEntry,
+  type YtAlbumSong,
+  type YtSong,
+} from "@wave/core";
 import { Database } from "@wave/client";
+import { addPlayCounts } from "@wave/client/db/ytPlayCounts";
+import { playCountNotes } from "@wave/client/playCountNotes";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -43,6 +51,8 @@ export interface YtMusicDeps {
   readonly fetch?: typeof globalThis.fetch;
   /** The largest cover taken, in bytes. */
   readonly maxArtworkBytes?: number;
+  /** Notes the YouTube play counts an answer's songs carry (#2113); none noted without it. */
+  readonly notePlayCounts?: (songs: readonly Pick<YtSong, "videoId" | "views">[]) => void;
 }
 
 export interface YtMusicShape {
@@ -64,6 +74,11 @@ export interface YtMusicShape {
   readonly keepQueued: (entries: readonly QueueEntry[], undo?: readonly QueueEntry[]) => void;
   /** A cover from YouTube's image hosts as a data URL, or null. */
   readonly artwork: (url: string) => Promise<string | null>;
+  /**
+   * Notes the YouTube play counts [songs] (one answer's) carry, kept in the database on a later
+   * turn (#2113): every page that lists songs hands them here, radios' music videos included.
+   */
+  readonly notePlayCounts: (songs: readonly Pick<YtSong, "videoId" | "views">[]) => void;
 }
 
 export const VIDEO_ID = /^[A-Za-z0-9_-]{11}$/;
@@ -130,6 +145,7 @@ const artworkAllowed = (url: string): boolean => {
 
 export const createYtMusic = (deps: YtMusicDeps): YtMusicShape => {
   const fetchImage = deps.fetch ?? globalThis.fetch;
+  const notePlayCounts = deps.notePlayCounts ?? (() => {});
   const maxArtworkBytes = deps.maxArtworkBytes ?? 2_000_000;
   const known = new Map<string, YtAlbumSong>();
   let queued = new Map<string, YtAlbumSong>();
@@ -200,6 +216,7 @@ export const createYtMusic = (deps: YtMusicDeps): YtMusicShape => {
         const page = (await deps.call("search", { query: trimmed })) as { songs?: unknown } | null;
         const songs = ytSongs(page?.songs);
         for (const song of songs) remember(song);
+        notePlayCounts(songs);
         return { status: "ok", songs };
       } catch (error) {
         const code = codeOf(error);
@@ -216,6 +233,7 @@ export const createYtMusic = (deps: YtMusicDeps): YtMusicShape => {
     keep: (songs) => {
       for (const song of songs) remember(song);
     },
+    notePlayCounts,
     withSongs: async (songs, play) => {
       const batch = new Map(songs.map((song) => [song.videoId, withDetails(song)]));
       batches.add(batch);
@@ -278,10 +296,23 @@ export const ytMusicLayer = (options: { readonly fetch?: typeof globalThis.fetch
     Effect.gen(function* () {
       const db = yield* Database;
       const kotlin = yield* Kotlin;
+      /** When this run last pruned the play counts (`catalogPruneDue`). */
+      let countsPrunedAt: number | null = null;
       const yt = createYtMusic({
         read: (key) => preference(db, key),
         save: (key, value) => savePreference(db, key, value),
         call: (method, params) => Effect.runPromise(kotlin.call(method, params)),
+        // Written on a later turn, after the answer reached the window, in one statement.
+        notePlayCounts: playCountNotes({
+          now: Date.now,
+          later: (run) => void setTimeout(run, 0),
+          write: (counts) => {
+            const at = Date.now();
+            const prune = catalogPruneDue(countsPrunedAt, at);
+            addPlayCounts(db, counts, prune ? { pruneAt: at } : {});
+            if (prune) countsPrunedAt = at;
+          },
+        }),
         ...(options.fetch === undefined ? {} : { fetch: options.fetch }),
       });
       // Written to the JVM now, ahead of any later call, and never waited for: Wave's start

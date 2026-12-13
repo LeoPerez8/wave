@@ -296,3 +296,30 @@ test("an album page's songs carry the album, so a download saves them as one alb
     ["khnokW3Mw24", "5NV6Rdv1a3I"],
   );
 });
+
+test("every page's play counts are noted, a radio's music videos' too", async () => {
+  const noted: string[] = [];
+  const pages = createYtPages({
+    call: async (method) =>
+      (method === "songRadio"
+        ? {
+            songs: [
+              { ...songOf("aaaaaaaaaaa"), video: false },
+              { ...songOf("bbbbbbbbbbb"), video: true, views: 13_000 },
+            ],
+            continuation: null,
+          }
+        : { songs: [{ ...songOf("ccccccccccc"), views: 847_000_000 }], artists: [] }) as never,
+    keep: () => {},
+    enabled: () => true,
+    notePlayCounts: (songs) =>
+      void noted.push(...songs.map((song) => `${song.videoId} ${song.views ?? "-"}`)),
+  });
+  await pages.songRadio("khnokW3Mw24");
+  await pages.related("khnokW3Mw24", null);
+  assert.deepEqual(noted.toSorted(), [
+    "aaaaaaaaaaa -",
+    "bbbbbbbbbbb 13000",
+    "ccccccccccc 847000000",
+  ]);
+});

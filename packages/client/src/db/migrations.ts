@@ -1663,6 +1663,16 @@ CREATE TABLE genre_copies (
 --> statement-breakpoint
 CREATE INDEX genre_copies_recording_idx ON genre_copies (recording);`;
 
+// YouTube play counts (`schema.ts`'s `ytPlayCounts`): this device only, never synced (#2113).
+const m0079 = `
+CREATE TABLE yt_play_counts (
+  video_id text PRIMARY KEY NOT NULL,
+  views integer NOT NULL,
+  seen_at integer NOT NULL
+);
+--> statement-breakpoint
+CREATE INDEX yt_play_counts_seen_idx ON yt_play_counts (seen_at);`;
+
 export default {
   journal: {
     entries: [
@@ -1780,6 +1790,7 @@ export default {
       { idx: 76, when: 1_798_372_800_000, tag: "0076_video_album_lookup", breakpoints: true },
       { idx: 77, when: 1_798_459_200_000, tag: "0077_received_invites", breakpoints: true },
       { idx: 78, when: 1_798_545_600_000, tag: "0078_genre_classifications", breakpoints: true },
+      { idx: 79, when: 1_798_632_000_000, tag: "0079_yt_play_counts", breakpoints: true },
     ],
   },
   migrations: {
@@ -1862,5 +1873,6 @@ export default {
     m0076,
     m0077,
     m0078,
+    m0079,
   },
 };

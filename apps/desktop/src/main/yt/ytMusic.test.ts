@@ -7,6 +7,8 @@ import { join } from "node:path";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as ManagedRuntime from "effect/ManagedRuntime";
+import { Database } from "@wave/client";
+import { selectPlayCounts } from "@wave/client/db/ytPlayCounts";
 import { libraryLayer } from "../database.ts";
 import { Kotlin } from "../kotlin/kotlin.ts";
 import { YtMusic, createYtMusic, ytMusicLayer, type YtCall } from "./ytMusic.ts";
@@ -36,12 +38,14 @@ const setup = (
     calls.push(`${method} ${JSON.stringify(params)}`);
     return answer(method, params) as never;
   };
+  const noted: { readonly videoId: string; readonly views?: number | null }[] = [];
   const yt = createYtMusic({
     read: (key) => settings.get(key),
     save: (key, value) => void settings.set(key, value),
     call,
+    notePlayCounts: (songs) => void noted.push(...songs),
   });
-  return { yt, settings, calls };
+  return { yt, settings, calls, noted };
 };
 
 test("YT Music is on until it's turned off, and the JVM is told each time", async () => {
@@ -74,6 +78,47 @@ test("a search answers YouTube Music's songs and remembers them for playback", a
     "malformed rows are skipped",
   );
   assert.equal(yt.song("abcdefghijk")?.title, "Song abcdefghijk");
+});
+
+test("a search notes its songs' play counts", async () => {
+  const { yt, noted } = setup((method) =>
+    method === "search" ? { songs: [{ ...songOf("abcdefghijk"), views: 840_000_000 }] } : null,
+  );
+  await yt.search("pink moon");
+  assert.deepEqual(
+    noted.map((song) => [song.videoId, song.views]),
+    [["abcdefghijk", 840_000_000]],
+  );
+});
+
+test("the layer keeps the counts noted in the database, off the answer's path", async () => {
+  const folder = mkdtempSync(join(tmpdir(), "wave-yt-"));
+  const idle = Layer.succeed(Kotlin, {
+    call: () => Effect.succeed(null as never),
+    readTags: () => Effect.never,
+  });
+  const runtime = ManagedRuntime.make(
+    ytMusicLayer().pipe(
+      Layer.provideMerge(Layer.mergeAll(libraryLayer(join(folder, "wave.db")), idle)),
+    ),
+  );
+  try {
+    await runtime.runPromise(
+      Effect.map(YtMusic, (yt) => yt.notePlayCounts([{ ...songOf("abcdefghijk"), views: 13_000 }])),
+    );
+    const read = () =>
+      runtime.runPromise(
+        Effect.map(
+          Database,
+          (db) => selectPlayCounts(db, ["abcdefghijk"]).get("abcdefghijk")?.views,
+        ),
+      );
+    assert.equal(await read(), undefined, "not written on the answer's turn");
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.equal(await read(), 13_000);
+  } finally {
+    await runtime.dispose();
+  }
 });
 
 test("a search tells offline, off and failed apart, and never rejects", async () => {

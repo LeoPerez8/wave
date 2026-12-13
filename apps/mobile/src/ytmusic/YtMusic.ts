@@ -36,6 +36,7 @@ import {
 } from "@/native/waveYtMusic";
 
 import { readYtAlbum } from "./albumPages";
+import { notePlayCounts } from "./playCounts";
 import { readYtPlaylistGuarded, type PlaylistReadOptions } from "./playlistRead";
 
 /**
@@ -196,13 +197,19 @@ const metered = <A>(
     Effect.tryPromise({ try: () => read(meter), catch: fromNative }),
   );
 
+/** Notes the YouTube play counts of the songs an answer lists (#2113), once it's read. */
+const counted = <A extends { readonly songs: readonly NativeYtSong[] }, E>(
+  read: Effect.Effect<A, E>,
+): Effect.Effect<A, E> =>
+  Effect.tap(read, (answer) => Effect.sync(() => notePlayCounts(answer.songs)));
+
 // Reading, checking or forgetting the session doesn't fail (no answer leaves it
 // as it was), so a rejection there is a defect.
 export const layer = Layer.succeed(YtMusic, {
   searchVideos: (query) =>
-    Effect.tryPromise({ try: () => WaveYtMusic.searchVideos(query), catch: fromNative }),
+    counted(Effect.tryPromise({ try: () => WaveYtMusic.searchVideos(query), catch: fromNative })),
   searchSongs: (query) =>
-    Effect.tryPromise({ try: () => WaveYtMusic.searchSongs(query), catch: fromNative }),
+    counted(Effect.tryPromise({ try: () => WaveYtMusic.searchSongs(query), catch: fromNative })),
   searchArtists: (query) => metered((meter) => WaveYtMusic.searchArtists(query, meter)),
   searchAlbums: (query) =>
     Effect.tryPromise({ try: () => WaveYtMusic.searchAlbums(query), catch: fromNative }),
@@ -211,31 +218,35 @@ export const layer = Layer.succeed(YtMusic, {
       try: () => WaveYtMusic.searchCommunityPlaylists(query),
       catch: fromNative,
     }),
-  artist: (browseId) => metered((meter) => WaveYtMusic.artist(browseId, meter)),
+  artist: (browseId) => counted(metered((meter) => WaveYtMusic.artist(browseId, meter))),
   artistForLink: (browseId) =>
-    Effect.flatMap(ytNetworkMeter, (meter) =>
-      Effect.tryPromise({
-        try: () => WaveYtMusic.artist(browseId, meter),
-        catch: (error) =>
-          ytErrorCode(error) === "ERR_YT_NOT_FOUND"
-            ? new YtArtistPageNotFoundError()
-            : fromNative(error),
-      }),
+    counted(
+      Effect.flatMap(ytNetworkMeter, (meter) =>
+        Effect.tryPromise({
+          try: () => WaveYtMusic.artist(browseId, meter),
+          catch: (error) =>
+            ytErrorCode(error) === "ERR_YT_NOT_FOUND"
+              ? new YtArtistPageNotFoundError()
+              : fromNative(error),
+        }),
+      ),
     ),
   chartArtists: metered((meter) => WaveYtMusic.chartArtists(meter)),
   homePlaylistShelves: metered((meter) => WaveYtMusic.homePlaylistShelves(meter)),
   // Album pages are read by the downloads module (a download's tags come from them), once a session.
   album: (browseId) => Effect.tryPromise({ try: () => readYtAlbum(browseId), catch: fromNative }),
   playlist: (playlistId, options = {}) =>
-    Effect.tryPromise({
-      try: (signal) =>
-        readYtPlaylistGuarded(
-          () => WaveYtMusic.playlist(playlistId),
-          (continuation) => WaveYtMusic.playlistMore(continuation),
-          { ...options, signal: options.signal ?? signal },
-        ),
-      catch: fromNative,
-    }),
+    counted(
+      Effect.tryPromise({
+        try: (signal) =>
+          readYtPlaylistGuarded(
+            () => WaveYtMusic.playlist(playlistId),
+            (continuation) => WaveYtMusic.playlistMore(continuation),
+            { ...options, signal: options.signal ?? signal },
+          ),
+        catch: fromNative,
+      }),
+    ),
   libraryPlaylists: Effect.tryPromise({
     try: () => WaveYtMusic.libraryPlaylists(),
     catch: libraryFailure,
@@ -255,14 +266,17 @@ export const layer = Layer.succeed(YtMusic, {
       catch: libraryFailure,
     }),
   radio: (seed) =>
-    metered((meter) =>
-      "videoId" in seed
-        ? WaveYtMusic.songRadio(seed.videoId, meter)
-        : WaveYtMusic.startedRadio(seed.start.playlistId, seed.start.params, meter),
+    counted(
+      metered((meter) =>
+        "videoId" in seed
+          ? WaveYtMusic.songRadio(seed.videoId, meter)
+          : WaveYtMusic.startedRadio(seed.start.playlistId, seed.start.params, meter),
+      ),
     ),
-  artistRadio: (browseId) => metered((meter) => WaveYtMusic.artistRadio(browseId, meter)),
-  radioMore: (continuation) => metered((meter) => WaveYtMusic.radioMore(continuation, meter)),
-  related: (videoId) => metered((meter) => WaveYtMusic.related(videoId, meter)),
+  artistRadio: (browseId) => counted(metered((meter) => WaveYtMusic.artistRadio(browseId, meter))),
+  radioMore: (continuation) =>
+    counted(metered((meter) => WaveYtMusic.radioMore(continuation, meter))),
+  related: (videoId) => counted(metered((meter) => WaveYtMusic.related(videoId, meter))),
   cacheArtwork: (url) =>
     Effect.tryPromise({ try: () => WaveYtMusic.cacheArtwork(url), catch: fromNative }).pipe(
       Effect.map(toIndexedArtwork),

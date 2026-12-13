@@ -315,6 +315,7 @@ export const ytFeaturesLayer = (options: {
       const pages = createYtPages({
         call: (method, params) => Effect.runPromise(kotlin.call(method, params)),
         keep: yt.keep,
+        notePlayCounts: yt.notePlayCounts,
         enabled: yt.enabled,
       });
       // Artist variety orders Artist mixes and Magic Queue batches by it, as on the phone.

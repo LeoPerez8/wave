@@ -3247,6 +3247,14 @@ export {
   catalogSeedKey,
   catalogSeen,
 } from "./candidateCatalog.ts";
+export {
+  PLAY_COUNTS_MOST,
+  PLAY_COUNT_UNSEEN_MS,
+  newerPlayCount,
+  withPlayCounts,
+  ytPlayCountsSeen,
+} from "./ytPlayCounts.ts";
+export type { YtPlayCount } from "./ytPlayCounts.ts";
 export type {
   CatalogLeaving,
   CatalogPage,

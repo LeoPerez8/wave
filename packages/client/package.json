@@ -38,6 +38,7 @@
     "./resolveRecognition": "./src/resolveRecognition.ts",
     "./lyricsTranslationSource": "./src/lyricsTranslationSource.ts",
     "./serialWork": "./src/serialWork.ts",
+    "./playCountNotes": "./src/playCountNotes.ts",
     "./genreClassifier": "./src/genreClassifier.ts",
     "./sight": "./src/sight.ts",
     "./playlistSuggestionStorage": "./src/playlistSuggestionStorage.ts",

@@ -50,7 +50,8 @@ data class YtArtistRadio(val page: YtRadioPage, val start: YtRadioStart) {
  *
  * A queue item's byline is "Artist, Artist & Artist • Album • 2024" for a
  * song and "Artist • 13K views • 372 likes" for a video, the artists linked
- * to their pages when YouTube Music has one.
+ * to their pages when YouTube Music has one. A video's view count is kept
+ * as its `views`.
  */
 object YtRadioParser {
   private val json = Json { ignoreUnknownKeys = true }
@@ -112,6 +113,9 @@ object YtRadioParser {
       explicit = item["badges"].arr.orEmpty().any {
         it.path("musicInlineBadgeRenderer", "icon", "iconType").string == "MUSIC_EXPLICIT_BADGE"
       },
+      // A video's byline counts its views after the artists ("13K views"); a song's has none.
+      views = byline.dropWhile { it["text"].string?.trim() != SEPARATOR }
+        .firstNotNullOfOrNull { it["text"].string?.let(YtSearchParser::views) },
     )
     return YtRadioSong(song, video = type != null && type != SONG)
   }
