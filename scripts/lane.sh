@@ -13,7 +13,8 @@
 # memory, CPU load and free disk, read at that moment. A refusal names each reading out of range.
 # A taken lane is active, parked or empty. take records its holder: the agent session's process
 # (the first ancestor of the calling shell that isn't a shell), with its start time so a reused
-# PID doesn't count. Active: the holder is alive and the branch hasn't merged. Parked: the lane
+# PID doesn't count, and the T3 Code thread when there is one. Active: the holder is alive, or
+# its thread is still open, and the branch hasn't merged. Parked: the lane
 # holds work (changed files, or commits on no remote). Empty: no work, and the holder is gone or
 # the branch's commits are all on origin/main. With no lane free, take reuses an empty one before
 # it opens one past the base; it never touches an active or parked lane. A lane taken before
@@ -21,7 +22,8 @@
 # WAVE_LANE_ROOT (default C:/w) says where the lanes live, and WAVE_LANE_OWNER who takes one
 # (default: the time it was taken). For tests only: WAVE_LANES and WAVE_LANE_CEILING can lower the
 # 8 and the 12, never raise them, WAVE_LANE_READINGS stands in for the machine's readings, and
-# WAVE_LANE_PROCESSES and WAVE_LANE_SELF for the process table and the calling process.
+# WAVE_LANE_PROCESSES and WAVE_LANE_SELF for the process table and the calling process
+# (T3CODE_CLI_PATH, set by T3 Code, is the CLI that answers whether a thread is open).
 set -euo pipefail
 
 lane_root="${WAVE_LANE_ROOT:-C:/w}"
@@ -140,6 +142,15 @@ find_holder() {
 
 holder_alive() { awk -v p="$1" -v s="$2" '$1 == p && $3 == s {f = 1} END {exit !f}' <<<"$process_table"; }
 
+# The T3 Code thread [id] is still open: neither archived nor settled. A harness that starts a
+# process per turn (Codex) leaves no process between turns, so the thread is what holds the lane.
+thread_open() {
+  local cli="${T3CODE_CLI_PATH:-}" shown
+  [ "$1" != - ] && [ -n "$1" ] && [ -n "$cli" ] || return 1
+  shown="$("$cli" thread show --json --messages 0 "$1" 2>/dev/null | tr -d '\r')" || return 1
+  [[ "$shown" == *'"archived":false'* && "$shown" == *'"settled":false'* ]]
+}
+
 # Work only this lane has: changed or new files, or commits on no remote.
 holds_work() {
   [ -n "$(git -C "$1" status --porcelain 2>/dev/null)" ] ||
@@ -156,14 +167,14 @@ touched_today() {
 # A taken lane's state: active, parked, empty, or unknown (taken before holders were recorded,
 # and written to within 24 hours). Reads git only when the holder can't settle it alone.
 lane_state() {
-  local lane="$1" gd pid start base
+  local lane="$1" gd pid start base thread
   gd="$(git_dir "$lane")"
   if [ -e "$(holder_file "$lane")" ]; then
-    read -r pid start base _ <"$(holder_file "$lane")"
+    read -r pid start base thread <"$(holder_file "$lane")"
     if [ "$(git -C "$lane" rev-parse HEAD)" != "$base" ] &&
       git -C "$lane" merge-base --is-ancestor HEAD origin/main 2>/dev/null; then
       :
-    elif holder_alive "$pid" "$start"; then
+    elif holder_alive "$pid" "$start" || thread_open "$thread"; then
       echo active
       return
     fi
@@ -396,5 +407,5 @@ case "${1:-}" in
     ;;
   list) list ;;
   main) main_checkout ;;
-  *) sed -n 3,24p "$0" >&2; exit 64 ;;
+  *) sed -n 3,26p "$0" >&2; exit 64 ;;
 esac

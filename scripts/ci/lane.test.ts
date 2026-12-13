@@ -32,6 +32,17 @@ echo "pnpm output"
 `,
   );
   chmodSync(`${dir}/bin/pnpm`, 0o755);
+  // T3 Code's CLI: a thread named in open-threads is open, any other is settled.
+  writeFileSync(`${dir}/open-threads`, "");
+  writeFileSync(
+    `${dir}/bin/t3`,
+    `#!/bin/sh
+for id; do :; done
+if grep -qx "$id" "${dir}/open-threads"; then settled=false; else settled=true; fi
+echo "{\\"thread\\":{\\"archived\\":false,\\"settled\\":$settled}}"
+`,
+  );
+  chmodSync(`${dir}/bin/t3`, 0o755);
   mkdirSync(dir, { recursive: true });
   await git(dir, "init", "-q", "--template=", "--bare", "-b", "main", `${dir}/origin.git`);
   await git(dir, "clone", "-q", "--template=", `${dir}/origin.git`, main);
@@ -86,6 +97,7 @@ const setup = async ({ lanes = 8, ceiling = 12, readings = NO_ROOM } = {}) => {
         WAVE_LANE_PROCESSES: machine.processes,
         WAVE_LANE_SELF: "300",
         T3CODE_THREAD_ID: "thread-1",
+        T3CODE_CLI_PATH: `${dir}/bin/t3`,
       },
     });
   /** The pnpm calls since the last look, as "<folder> <args>". */
@@ -342,6 +354,17 @@ describe("lane.sh", { concurrency: true }, () => {
       assert.match(stderr, /reusing lane-1, empty \(feat\/1-a, chat 1\)/);
       assert.equal(await git(`${root}/lane-1`, "branch", "--show-current"), "feat/2-b");
       assert.equal((await run("list")).stdout, "lane-1  feat/2-b  active  chat 2\n");
+    });
+
+    it("keeps a lane active while its T3 Code thread is open, with no process left", async () => {
+      const { dir, run, machine } = await setup({ lanes: 1, ceiling: 1 });
+      await run("take", "feat/1-a");
+      writeFileSync(`${dir}/open-threads`, "thread-1\n");
+      machine.processes = AGENT_GONE;
+      assert.match((await run("list")).stdout, / active /);
+      assert.match((await run("take", "feat/2-b")).stderr, /all 1 lanes are taken/);
+      writeFileSync(`${dir}/open-threads`, "");
+      assert.match((await run("list")).stdout, / empty /);
     });
 
     it("never reuses a lane whose holder is alive", async () => {
