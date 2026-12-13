@@ -1,3 +1,4 @@
+import { installMenuPreview } from "./menuPreview.ts";
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, mock, test } from "node:test";
 import { createElement } from "react";
@@ -147,4 +148,50 @@ test("the UI thread showing the veil opens the menu before Pressability's timer,
   assert.equal(taps, 0);
   await act(() => press().props.onLongPress(touch(100, 220)));
   assert.equal(menus, 1);
+});
+
+test("finger down arms only the shell, a cancelled touch disarms it", async () => {
+  const events: number[] = [];
+  const uninstall = installMenuPreview(({ touchAt }) => {
+    events.push(touchAt);
+    return () => events.push(-1);
+  });
+  try {
+    press().props.onTouchStart(touch(100, 220, 990));
+    assert.equal(menus, 0);
+    assert.deepEqual(events, [990]);
+    press().props.onTouchCancel(touch(100, 220));
+    assert.deepEqual(events, [990, -1]);
+    await wait(120);
+    assert.equal(menus, 0);
+  } finally {
+    uninstall();
+  }
+});
+
+test("a menu handler that opens nothing withdraws the preview before the deadline", async () => {
+  let armed = false;
+  const uninstall = installMenuPreview(() => {
+    armed = true;
+    return () => {
+      armed = false;
+    };
+  });
+  try {
+    await act(() =>
+      renderer!.update(
+        createElement(Press, {
+          ...row(() => {}).props,
+          onLongPress: () => {},
+        }),
+      ),
+    );
+    press().props.onTouchStart(touch(100, 220));
+    assert.equal(armed, true);
+    await wait(45);
+    assert.equal(armed, false);
+    assert.equal(overlay.isOverlayOpen(), false);
+  } finally {
+    uninstall();
+  }
 });
