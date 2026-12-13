@@ -8,6 +8,7 @@ import {
   startMagicQueue,
   ytTrackId,
   magicQueueTransitionOrder,
+  magicTransitionDistance,
   type MagicQueueTransitionSong,
   type DjAudioFeatures,
 } from "../../packages/core/src/index.ts";
@@ -86,17 +87,17 @@ export function replayPage(
           ? { features: known.get(seed.videoId)!.features }
           : {}),
       },
-      candidates: batch.songs.flatMap(({ song: candidate }) => {
+      candidates: batch.songs.flatMap(({ song: candidate, artists, score }) => {
         if (!candidate) return [];
         const knownSong = known.get(candidate.videoId);
         return [
           {
             trackId: ytTrackId(candidate.videoId),
             recording: entry(candidate.videoId).recording,
-            artists: candidate.artists,
+            artists,
             pool: "stream",
             priority: 0,
-            score: ranked.find((row) => row.trackId === ytTrackId(candidate.videoId))?.score ?? 0,
+            score,
             ...(styleEvidence(candidate.videoId).length
               ? { styles: styleEvidence(candidate.videoId) }
               : {}),
@@ -179,34 +180,8 @@ export interface TransitionResult {
   readonly elapsedMs: number;
 }
 
-const styleGap = (a: readonly string[], b: readonly string[]): number | null => {
-  if (a.length === 0 || b.length === 0) return null;
-  const left = new Set(a);
-  const right = new Set(b);
-  const intersection = [...left].filter((style) => right.has(style)).length;
-  return 1 - intersection / (left.size + right.size - intersection);
-};
-const featureGap = (a: SoundFeatures | undefined, b: SoundFeatures | undefined): number | null =>
-  a === undefined || b === undefined
-    ? null
-    : 0.5 * Math.abs(a.energy - b.energy) +
-      0.25 * Math.abs(a.valence - b.valence) +
-      0.25 * Math.abs(a.acousticness - b.acousticness);
-const transitionGap = (
-  a: TransitionCandidate,
-  b: TransitionCandidate,
-  variant: TransitionVariant,
-): number | null => {
-  const style = variant === "features" ? null : styleGap(a.styles ?? [], b.styles ?? []);
-  const feature =
-    variant === "styles"
-      ? null
-      : featureGap(a.features?.dj ?? undefined, b.features?.dj ?? undefined);
-  if (variant === "baseline") return null;
-  if (style === null) return feature;
-  if (feature === null) return style;
-  return (style + feature) / 2;
-};
+const changedEdge = (baseline: readonly string[], order: readonly string[], index: number) =>
+  baseline[index] !== order[index] || (index > 0 && baseline[index - 1] !== order[index - 1]);
 const artistRepeat = (a: TransitionCandidate, b: TransitionCandidate): boolean =>
   a.artists.some((artist) => b.artists.includes(artist));
 
@@ -214,13 +189,8 @@ const artistRepeat = (a: TransitionCandidate, b: TransitionCandidate): boolean =
 export const compareTransitions = (
   cases: readonly TransitionCase[],
   variant: TransitionVariant,
-  options: {
-    readonly randomize?: (
-      candidates: readonly TransitionCandidate[],
-    ) => readonly TransitionCandidate[];
-  } = {},
 ): TransitionResult => {
-  const started = performance.now();
+  let elapsedMs = 0;
   let changedTransitions = 0;
   let comparableTransitions = 0;
   let candidateTransitions = 0;
@@ -231,7 +201,7 @@ export const compareTransitions = (
   let adjacentArtistRepeatsAfter = 0;
   let constraintViolations = 0;
   const sessions = cases.map(({ session, seed, candidates }) => {
-    const base = options.randomize?.(candidates) ?? candidates;
+    const base = candidates;
     const styles = new Map<string, readonly string[]>();
     const features = new Map<string, DjAudioFeatures>();
     for (const row of [seed, ...base]) {
@@ -242,6 +212,7 @@ export const compareTransitions = (
       ...(variant === "styles" || variant === "combined" ? { styles } : {}),
       ...(variant === "features" || variant === "combined" ? { features } : {}),
     };
+    const started = performance.now();
     const order =
       variant === "baseline"
         ? base
@@ -253,10 +224,11 @@ export const compareTransitions = (
             scoreTolerance: 0.05,
             improvementThreshold: 0.05,
           });
+    elapsedMs += performance.now() - started;
     const baseIds = base.map((row) => row.trackId);
     const orderIds = order.map((row) => row.trackId);
     changedTransitions += orderIds.reduce(
-      (count, id, at) => count + (id !== baseIds[at] ? 1 : 0),
+      (count, _id, at) => count + (changedEdge(baseIds, orderIds, at) ? 1 : 0),
       0,
     );
     displacedCandidates += orderIds.reduce(
@@ -278,7 +250,7 @@ export const compareTransitions = (
           else adjacentArtistRepeatsBefore++;
         }
         if (variant !== "baseline") {
-          const gap = transitionGap(left, right, variant);
+          const gap = magicTransitionDistance(left.trackId, right.trackId, evidence);
           if (gap !== null) {
             if (countCoverage) comparableTransitions++;
             if (gap > 0.5) {
@@ -298,7 +270,7 @@ export const compareTransitions = (
         (id, at) => !baselinePosition.has(id) || Math.abs(baselinePosition.get(id)! - at) > 1,
       ) ||
       order.some((row, at) => {
-        const original = base[baselinePosition.get(row.trackId)!]!;
+        const original = base[at]!;
         return (
           row.pool !== original.pool ||
           row.priority !== original.priority ||
@@ -329,7 +301,7 @@ export const compareTransitions = (
     adjacentArtistRepeatsBefore,
     adjacentArtistRepeatsAfter,
     constraintViolations,
-    elapsedMs: performance.now() - started,
+    elapsedMs,
   };
 };
 
@@ -345,8 +317,10 @@ export const randomizedBlindPairs = (
   const proposed = byVariant.get("combined");
   if (!base || !proposed) return [];
   const changed = base.sessions.flatMap((row, sessionIndex) =>
-    row.baseline.flatMap((id, index) =>
-      id === proposed.sessions[sessionIndex]?.order[index] ? [] : [{ sessionIndex, index }],
+    row.baseline.flatMap((_id, index) =>
+      changedEdge(row.baseline, proposed.sessions[sessionIndex]!.order, index)
+        ? [{ sessionIndex, index }]
+        : [],
     ),
   );
   const selected = [...changed];
@@ -370,6 +344,7 @@ export const scoreBlindResponses = (
     readonly seedFit: "A" | "B" | "tie" | null;
     readonly order: readonly ["A" | "B", "B" | "A"];
   }[],
+  constraintViolations = 0,
 ) => {
   let smoothnessWins = 0;
   let smoothnessLosses = 0;
@@ -379,15 +354,16 @@ export const scoreBlindResponses = (
   let seedFitLosses = 0;
   let seedFitTies = 0;
   for (const response of responses) {
-    const proposed = response.order.indexOf("B");
+    // A vote names the first or second position. The private key names the method there.
+    const proposed = response.order[0] === "B" ? "A" : "B";
     if (response.smoothness === null || response.seedFit === null) abstentions++;
     if (response.smoothness === "tie") ties++;
     else if (response.smoothness !== null) {
-      if (response.order.indexOf(response.smoothness) === proposed) smoothnessWins++;
+      if (response.smoothness === proposed) smoothnessWins++;
       else smoothnessLosses++;
     }
     if (response.seedFit !== null && response.seedFit !== "tie") {
-      if (response.order.indexOf(response.seedFit) === proposed) seedFitWins++;
+      if (response.seedFit === proposed) seedFitWins++;
       else seedFitLosses++;
     } else if (response.seedFit === "tie") seedFitTies++;
   }
@@ -405,7 +381,7 @@ export const scoreBlindResponses = (
     seedFitTies,
     status: !covered
       ? ("inconclusive" as const)
-      : smoothnessWins >= 26 && seedFitWins >= seedFitLosses
+      : constraintViolations === 0 && smoothnessWins >= 26 && seedFitWins >= seedFitLosses
         ? ("passes" as const)
         : ("does not pass" as const),
   };

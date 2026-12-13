@@ -135,7 +135,8 @@ test("final order is shared by sliced completion, the queue and restored history
     ytShare: 0,
   })!.session;
   const batch = [ranked("2", "grunge"), ranked("3", "house")];
-  const args = [session, batch, [], undefined, undefined, () => ({ preceding })] as const;
+  const context = { preceding, shuffle: false, faithfulness: 3 };
+  const args = [session, batch, [], undefined, undefined, () => context] as const;
   const completed = completeMagicRadioBatch(...args);
   assert.deepEqual(completed.trackIds, ["3", "2"]);
   assert.deepEqual(finishSteps(completeMagicRadioBatchSteps(...args)), completed);
@@ -144,10 +145,18 @@ test("final order is shared by sliced completion, the queue and restored history
     "3",
     "2",
   ]);
+  for (const bypass of [{ shuffle: true }, { faithfulness: 5 }]) {
+    assert.deepEqual(
+      completeMagicRadioBatch(session, batch, [], undefined, undefined, () => ({
+        ...context,
+        ...bypass,
+      })).trackIds,
+      ["2", "3"],
+    );
+  }
   const skipped = magicSignal(session, { kind: "skip", song: preceding });
   assert.deepEqual(
-    completeMagicRadioBatch(skipped, batch, [], undefined, undefined, () => ({ preceding }))
-      .trackIds,
+    completeMagicRadioBatch(skipped, batch, [], undefined, undefined, () => context).trackIds,
     ["2", "3"],
   );
 });

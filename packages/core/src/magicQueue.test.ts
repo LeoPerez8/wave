@@ -341,7 +341,6 @@ describe("A Magic Queue's songs from both sources", () => {
         .keys()
         .next().value,
       style: null,
-      styles: [],
     });
   });
 

@@ -34,6 +34,7 @@ import {
   magicSignal,
   magicVarietySession,
   magicYtSong,
+  MAGIC_QUEUE_TRANSITIONS_EXPERIMENT,
   parseMagicSession,
   queueContinuation,
   rankRadioSongs,
@@ -85,8 +86,6 @@ export interface MagicQueueInput {
   /** A faithful session (Same genres, Balanced popularity), as a song clicked in Search starts. */
   readonly faithful?: boolean;
 }
-
-const MAGIC_QUEUE_TRANSITIONS_EXPERIMENT = false;
 
 export interface MagicQueueDeps {
   /** Only already resident features may be supplied here. */
@@ -377,15 +376,20 @@ export const createMagicQueue = (deps: MagicQueueDeps): MagicQueueShape => {
       pools.liked,
       undefined,
       undefined,
-      MAGIC_QUEUE_TRANSITIONS_EXPERIMENT && sliders.faithfulness !== 5
+      MAGIC_QUEUE_TRANSITIONS_EXPERIMENT
         ? () => {
             const queue = deps.queue();
             const id = queue.entries.at(-1)?.trackId;
-            if (queue.shuffle || !id) return null;
+            if (!id) return null;
             const previous = library.songs.find((song) => String(song.id) === id);
             const preceding = found.get(id) ?? (previous ? mapLibrary(previous) : null);
             return preceding
-              ? { preceding, ...(deps.cachedFeatureOf ? { featureOf: deps.cachedFeatureOf } : {}) }
+              ? {
+                  preceding,
+                  shuffle: queue.shuffle,
+                  faithfulness: sliders.faithfulness,
+                  ...(deps.cachedFeatureOf ? { featureOf: deps.cachedFeatureOf } : {}),
+                }
               : null;
           }
         : undefined,
