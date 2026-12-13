@@ -96,12 +96,14 @@ const bumpLibraryVersion = (...changes: readonly LibraryChange[]): void =>
 const FOLDERS: LibraryChange = { kind: "folders" };
 /** A scan's link turned playlists' streamed entries into Library songs. */
 const ENTRIES_LINKED: LibraryChange = { kind: "playlists" };
+/** A download's link turned playlists' streamed entries into its songs (`linkDownloadedEntries`). */
+const DOWNLOAD_ENTRIES_LINKED: LibraryChange = { kind: "playlists", burst: true };
 
 /** A genre classification changed what streamed songs' genres or hints read: the mixes read them again. */
 export const streamedGenresEdited = (): void => bumpLibraryVersion({ kind: "streamed" });
 
 /** A download's link turned playlists' streamed entries into its songs (`linkDownloadedEntries`). */
-export const downloadEntriesLinked = (): void => bumpLibraryVersion(ENTRIES_LINKED);
+export const downloadEntriesLinked = (): void => changeLibrary([DOWNLOAD_ENTRIES_LINKED], true);
 
 /**
  * The owner changed the library outside a scan (deleted songs, edited tags,

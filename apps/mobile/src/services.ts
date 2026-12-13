@@ -122,7 +122,9 @@ export const startServices = (by: ServicesStarter): void => {
   // It reads every playlist's unsearched songs: in the app, after the first screen.
   if (by === "app") afterFirstSettled("backgroundFill", startBackgroundFill);
   else startBackgroundFill();
-  startReleaseDates();
+  // It reads Library songs and streamed playlist entries: in the app, after the first screen.
+  if (by === "app") afterFirstSettled("releaseDates", startReleaseDates);
+  else startReleaseDates();
   // It reads the stars: in the app, after the first screen.
   if (by === "app") afterFirstSettled("notificationStar", startNotificationStar);
   else startNotificationStar();
