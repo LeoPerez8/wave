@@ -3,7 +3,6 @@ import { currentLocalisation, useLocalisation } from "@/localisation/localisatio
 import { useScreenContent } from "@/lib/screenTiming";
 import IconSearch from "@tabler/icons-react-native/IconSearch";
 import {
-  heldTracks,
   SEARCH_FILTERS,
   searchFilterSections,
   searchKeyRow,
@@ -81,7 +80,7 @@ import { useSearchIndex } from "@/search/searchIndex";
 import { useTopArtistSongs } from "@/search/topArtistSongs";
 import { SearchResultsList } from "@/search/SearchResultsList";
 import { useListSelection } from "@/selection/useListSelection";
-import { useHeldSongs, useHeldYtSectionView, useSongsInPlace } from "@/ytmusic/songsInPlace";
+import { useSearchDownloads, useHeldYtSectionView, useSongsInPlace } from "@/ytmusic/songsInPlace";
 import { PageTopGradient } from "@/pageGradient/PageGradient";
 
 const NO_YT_SONGS: readonly NativeYtSong[] = [];
@@ -90,8 +89,6 @@ const NO_SONG_ROWS: readonly SongRow[] = [];
 const NO_ITEMS: readonly TrackItem[] = [];
 const NO_GENIUS_HITS: readonly GeniusLyricsHit[] = [];
 const NO_FILTERS: readonly SearchFilter[] = [];
-
-const trackId = (song: SongRow): number => song.id;
 
 function RecentSearches({ onPick }: { onPick: (query: string) => void }) {
   const { strings } = useLocalisation();
@@ -266,11 +263,7 @@ const SearchContent = memo(function SearchContent({
   // those files out, so they show once, and neither take the top result nor end YT Music's
   // matches the Library had nothing for.
   const find = library?.find ?? null;
-  const holding = useHeldSongs(query);
-  const downloads = useMemo(
-    () => (find === null ? NO_TRACKS : heldTracks(holding.held, find, trackId)),
-    [holding.held, find],
-  );
+  const { holding, downloads } = useSearchDownloads(query, find);
   // A query naming a Library song by its title has that song on top (#1470, #1813).
   const libraryResults = useMemo(() => {
     const found = index?.search(query, {
