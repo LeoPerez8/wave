@@ -4275,15 +4275,24 @@ export {
   magicQueueLibraryOnlyLine,
   magicQueueRunsWithoutYtMusic,
   magicSessionDisliked,
+  magicSessionMemberTastes,
   magicSessionTaste,
   orbitQueueSeeds,
   orbitRecordingKeys,
 } from "./orbitQueue.ts";
 export type { LibraryIdOf, OrbitQueueSeed, OrbitQueueSeeds } from "./orbitQueue.ts";
 export { blendedTaste, JAM_SHARED_BONUS, JAM_TOP_ARTISTS, jamSessionArtists } from "./jamTaste.ts";
-export { jamFirstSong, jamQueueSeeds, jamSeed } from "./jamQueue.ts";
+export {
+  jamFirstSong,
+  jamOpeners,
+  jamQueueSeeds,
+  jamSeed,
+  type JamSeedOptions,
+} from "./jamQueue.ts";
 export { jamPlaylist } from "./jamPlaylist.ts";
 export type { JamQueueSeed } from "./jamQueue.ts";
+export { jamEntryAdder, jamSongMembers, magicJamAttribution } from "./jamBatch.ts";
+export type { JamMemberTaste, JamOwnerLook } from "./jamBatch.ts";
 export {
   DEFAULT_DJ_JAM,
   DJ_JAM_SETTING,

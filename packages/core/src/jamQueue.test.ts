@@ -5,6 +5,7 @@ import { catalogueOf } from "./localisation.ts";
 import {
   DEFAULT_DJ_SETTINGS,
   jamFirstSong,
+  jamOpeners,
   jamQueueSeeds,
   magicBatchRadios,
   magicQueueLabel,
@@ -187,16 +188,6 @@ describe("a Jam's queue", () => {
     assert.equal(magicQueueLabel(jam([caio, marina])), "Magic Queue · Jam with Caio, Marina");
   });
 
-  test("it opens on the top orbit song of the first picked member who isn't the owner", () => {
-    const marina = account("Marina");
-    const caio = account("Caio");
-    assert.deepEqual(jamFirstSong([OWNER_TASTE_MEMBER, caio, marina]), {
-      accountId: "acc-caio",
-      song: caio.summary.orbit[0],
-    });
-    assert.equal(jamFirstSong([OWNER_TASTE_MEMBER]), null);
-  });
-
   test("its seeds are every member's orbit, the owner's In your orbit for the owner, each once", () => {
     const shared = orbitSong("key-a", "shared");
     const marina = account("Marina", {
@@ -335,6 +326,131 @@ describe("a saved Jam", () => {
     assert.deepEqual(
       magicSessionSliders(resumed, { faithfulness: 1, popularity: 1 }),
       magicSessionSliders(session, { faithfulness: 1, popularity: 1 }),
+    );
+  });
+});
+
+describe("a Jam's first song", () => {
+  /** [keys] as orbit songs, then filler up to nine. */
+  const orbitOf = (name: string, keys: readonly string[]): OrbitSong[] => [
+    ...keys.map((key) => orbitSong(key)),
+    ...Array.from({ length: 9 - keys.length }, (_, n) => orbitSong(`${name}-${n}`)),
+  ];
+  const first = (
+    members: readonly MagicTasteMember[],
+    options: { ownTaste?: TasteProfile | null; disliked?: ReadonlySet<string> } = {},
+  ) =>
+    jamFirstSong(members, {
+      playableId: () => libraryId,
+      ytMusic: true,
+      ownOrbit: [],
+      ...options,
+    });
+
+  test("the song the most members share opens it, from their orbits and top taste", () => {
+    const marina = account("Marina", { orbit: orbitOf("m", ["m-top", "key-a", "key-b"]) });
+    const caio = account("Caio", { orbit: orbitOf("c", ["key-a"]), songs: [["key-b", 4]] });
+    const dani = account("Dani", { orbit: orbitOf("d", ["key-b"]) });
+    assert.deepEqual(first([marina, caio, dani]), {
+      seed: { from: "library", trackId: 2, title: "Song key-b" },
+      members: ["acc-marina", "acc-caio", "acc-dani"],
+    });
+  });
+
+  test("a tie goes to the song with the higher blended score", () => {
+    const songs = [
+      ["key-c", 10],
+      ["key-a", 1],
+    ] as const;
+    const marina = account("Marina", { orbit: orbitOf("m", ["key-a", "key-c"]), songs });
+    const caio = account("Caio", { orbit: orbitOf("c", ["key-a", "key-c"]), songs });
+    assert.deepEqual(first([marina, caio])?.seed, {
+      from: "library",
+      trackId: 3,
+      title: "Song key-c",
+    });
+  });
+
+  test("the owner's top taste and In your orbit count as theirs", () => {
+    const marina = account("Marina", { orbit: orbitOf("m", ["m-top", "key-b"]) });
+    const ownTaste: TasteProfile = { ...NO_TASTE, songs: new Map([["2", 5]]) };
+    assert.deepEqual(first([OWNER_TASTE_MEMBER, marina], { ownTaste })?.members, [
+      OWNER_MEMBER_ID,
+      "acc-marina",
+    ]);
+    const ownOrbit = [{ from: "library" as const, trackId: 1, title: "Mine" }];
+    const withOrbit = jamFirstSong(
+      [OWNER_TASTE_MEMBER, account("Caio", { orbit: orbitOf("c", ["key-a"]) })],
+      {
+        playableId: () => libraryId,
+        ytMusic: true,
+        ownOrbit,
+      },
+    );
+    assert.deepEqual(withOrbit?.members, [OWNER_MEMBER_ID, "acc-caio"]);
+  });
+
+  test("a song two members like only in their taste opens from the Library", () => {
+    const marina = account("Marina", { songs: [["key-c", 3]] });
+    const caio = account("Caio", { songs: [["key-c", 1]] });
+    assert.deepEqual(first([marina, caio])?.seed, { from: "library", trackId: 3, title: "" });
+  });
+
+  test("with nothing shared, the first picked member who isn't the owner's top orbit song opens it", () => {
+    const marina = account("Marina");
+    const caio = account("Caio");
+    assert.deepEqual(first([OWNER_TASTE_MEMBER, caio, marina]), {
+      seed: {
+        from: "stream",
+        song: {
+          videoId: "v-Caio-0",
+          title: "Song Caio-0",
+          artists: ["Artist Caio-0"],
+          album: null,
+          durationMs: 200_000,
+          artworkUrl: null,
+          explicit: false,
+        },
+      },
+      members: ["acc-caio"],
+    });
+    assert.equal(first([OWNER_TASTE_MEMBER]), null);
+  });
+
+  test("a disliked song never opens it, shared or not", () => {
+    const marina = account("Marina", { orbit: orbitOf("m", ["key-a", "key-b"]) });
+    const caio = account("Caio", { orbit: orbitOf("c", ["key-a", "key-c"]) });
+    const disliked = new Set(["1"]);
+    assert.deepEqual(first([marina, caio], { disliked }), {
+      seed: { from: "library", trackId: 2, title: "Song key-b" },
+      members: ["acc-marina"],
+    });
+    assert.deepEqual(first([caio, marina], { disliked }), {
+      seed: { from: "library", trackId: 3, title: "Song key-c" },
+      members: ["acc-caio"],
+    });
+  });
+
+  test("its seeds start with it", () => {
+    const marina = account("Marina", { orbit: orbitOf("m", ["m-top", "key-b"]) });
+    const caio = account("Caio", { orbit: orbitOf("c", ["c-top", "key-b"]) });
+    const seeds = jamQueueSeeds([marina, caio], {
+      playableId: () => libraryId,
+      ytMusic: true,
+      ownOrbit: [],
+    });
+    assert.deepEqual(seeds[0]?.seed, { from: "library", trackId: 2, title: "Song key-b" });
+    assert.equal(seeds.length, 1 + 8 + 8);
+  });
+
+  test("the phone opens on the first seed that plays, never a disliked or explicit-filtered one", () => {
+    const explicit = new Set(["yt:x"]);
+    assert.deepEqual(
+      jamOpeners([null, "1", "yt:x", "2", "yt:y"], {
+        disliked: new Set(["1"]),
+        passOver: (trackId) => explicit.has(trackId),
+      }),
+      ["2", "yt:y"],
     );
   });
 });

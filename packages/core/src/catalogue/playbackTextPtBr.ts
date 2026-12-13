@@ -275,6 +275,11 @@ export const playbackTextPtBr: typeof playbackTextEn = {
   magicQueueOrbit: (name: string) => `Fila Mágica · órbita de ${name}`,
   magicQueueJam: (names: readonly string[]) => `Fila Mágica · Jam com ${names.join(", ")}`,
   jamYou: "você",
+  fromOrbits: (names: readonly (string | null)[]) => {
+    if (names.length === 1) return names[0] === null ? "Da sua órbita" : `Da órbita de ${names[0]}`;
+    const who = names.map((name) => name ?? "você");
+    return `Das órbitas de ${who.slice(0, -1).join(", ")} e ${who[who.length - 1]!}`;
+  },
   saveJamAsPlaylist: "Salvar como playlist",
   jamPlaylistName: (names: readonly string[]) => `Jam · ${names.join(", ")}`,
   jamSaved: (name: string) => `${name} salva`,

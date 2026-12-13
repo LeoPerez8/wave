@@ -9,7 +9,14 @@
 import { splitCredit } from "./credits.ts";
 import { blendedTaste } from "./jamTaste.ts";
 import type { DislikedSongs } from "./dislikes.ts";
-import { magicSessionAccounts, type MagicSession, type MagicTasteMember } from "./magicQueue.ts";
+import type { JamMemberTaste } from "./jamBatch.ts";
+import {
+  magicSessionAccounts,
+  magicSessionIsJam,
+  magicTasteMemberId,
+  type MagicSession,
+  type MagicTasteMember,
+} from "./magicQueue.ts";
 import { orbitTaste, type OrbitSong, type OrbitSummary } from "./orbitSummary.ts";
 import type { UnsearchedSong } from "./playlistEntries.ts";
 import type { TasteProfile } from "./tasteProfile.ts";
@@ -50,6 +57,24 @@ export const magicSessionTaste = <Own extends TasteProfile | null>(
   const known = members.flatMap((member) => memberTaste(member, own, libraryId) ?? []);
   return known.length === 0 ? own : known.length === 1 ? known[0]! : blendedTaste(known);
 };
+
+/**
+ * Each of a Jam's taste members' own taste on this phone, in [session]'s
+ * order, for sharing its batches (`completeMagicRadioBatch`): an account's
+ * summary on this Library ([libraryId]), [own] for the owner (null while
+ * unknown). None outside a Jam.
+ */
+export const magicSessionMemberTastes = (
+  session: Pick<MagicSession, "tasteMembers"> | null,
+  own: TasteProfile | null,
+  libraryId: LibraryIdOf,
+): readonly JamMemberTaste[] =>
+  magicSessionIsJam(session)
+    ? (session?.tasteMembers ?? []).map((member) => ({
+        member: magicTasteMemberId(member),
+        taste: memberTaste(member, own, libraryId),
+      }))
+    : [];
 
 /**
  * The songs [session] leaves out: the owner's dislikes ([own]) and those of

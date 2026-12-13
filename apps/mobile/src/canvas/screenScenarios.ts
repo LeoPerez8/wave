@@ -351,6 +351,54 @@ const djJamScenario =
     await releaseNoticeSaid();
   };
 
+/**
+ * Up Next over a Jam of the owner, Marina and Caio (spec #2118): the saved queue turned into the
+ * Jam's Magic Queue, each Up Next song attributed by turns as a fair batch shares them, every
+ * fourth one brought by both Marina and Caio, so their photos stack. Without people or a saved
+ * queue (an empty database) it leaves the queue as it is.
+ */
+const upNextJam = async (): Promise<void> => {
+  const { CHOSEN } = await import("./otherOrbitsFixture");
+  await otherOrbits(CHOSEN)();
+  const { jamSeed, MAGIC_QUEUE_CONTEXT, magicTasteMemberId, OWNER_TASTE_MEMBER, startMagicQueue } =
+    await import("@wave/core");
+  const { currentOtherOrbits } = await import("@/home/otherOrbitsStore");
+  const [marina, caio] = currentOtherOrbits().carousels;
+  // An empty database (CI's smoke test) has no songs for the people, or no saved queue.
+  if (marina === undefined || caio === undefined) return;
+  const members = [OWNER_TASTE_MEMBER, marina, caio];
+  const { queueState } = await import("@/playback/Queue");
+  const queue = queueState.get();
+  const playing = queue.entries[queue.index];
+  if (playing === undefined) return;
+  const started = startMagicQueue(
+    jamSeed(members),
+    [{ trackId: playing.trackId, artists: [], genre: null, style: null }],
+    { id: "canvas-jam", random: () => 0, tasteMembers: members },
+  );
+  if (started === null) return;
+  const ids = members.map(magicTasteMemberId);
+  const jamAttribution = Object.fromEntries(
+    queue.entries
+      .slice(queue.index + 1)
+      .map((entry, at) => [
+        entry.trackId,
+        at % 4 === 3 ? [marina.accountId, caio.accountId] : [ids[at % ids.length]!],
+      ]),
+  );
+  const { magicSession } = await import("@/playback/magicSessionStore");
+  magicSession.set({ ...started.session, jamAttribution });
+  queueState.set({
+    ...queue,
+    context: { kind: MAGIC_QUEUE_CONTEXT, id: "canvas-jam" },
+    entries: queue.entries.map((entry, at) => ({ ...entry, contextIndex: at })),
+  });
+  await releaseNoticeSaid();
+  await nowPlaying();
+  const { currentLocalisation } = await import("@/localisation/localisation");
+  await press(currentLocalisation().strings.playbackText.queue);
+};
+
 export const SCREEN_SCENARIOS: readonly CanvasScenario[] = [
   {
     ...screen("dj-jam", "/dj", "DJ in Jam: You, Marina and Caio picked from the public profiles."),
@@ -371,6 +419,15 @@ export const SCREEN_SCENARIOS: readonly CanvasScenario[] = [
       "Home's DJ card left in Jam: You, Marina and Caio's faces and its Jam with … line.",
     ),
     open: djJamScenario([JAM_OWNER, "canvas-marina", "canvas-caio"]),
+  },
+  {
+    ...screen(
+      "up-next-jam",
+      "/",
+      "Up Next over a Jam with you, Marina and Caio: its label and each song's person, a shared song's stacked.",
+    ),
+    target: "playing-song",
+    open: upNextJam,
   },
   {
     ...screen(

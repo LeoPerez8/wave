@@ -283,6 +283,18 @@ export const playbackTextEn = {
   magicQueueJam: (names: readonly string[]) => `Magic Queue · Jam with ${names.join(", ")}`,
   /** The owner, as a Jam's label names them. */
   jamYou: "you",
+  /**
+   * An Up Next song's spoken attribution in a DJ Jam (spec #2118): whose orbits it came from,
+   * strongest first, null for the owner.
+   */
+  fromOrbits: (names: readonly (string | null)[]) => {
+    const whose = names.map((name) => (name === null ? "your" : `${name}'s`));
+    const list =
+      whose.length <= 1
+        ? (whose[0] ?? "")
+        : `${whose.slice(0, -1).join(", ")} and ${whose[whose.length - 1]!}`;
+    return `From ${list} ${whose.length > 1 ? "orbits" : "orbit"}`;
+  },
   /** The playing song's card entry that saves a Jam as a playlist (spec #2118). */
   saveJamAsPlaylist: "Save as Playlist",
   /** The playlist a Jam is saved as: its people in selection order, the owner left out. */

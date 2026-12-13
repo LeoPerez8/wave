@@ -55,6 +55,11 @@ export type SongRowSource = (
        * `queueEntryAdder`): the spoken label ends with it.
        */
       readonly addedBy?: string | undefined;
+      /**
+       * Whose orbits an Up Next song of a DJ Jam came from (Core's `jamEntryAdder`; null for
+       * the owner): the spoken label ends with it, in place of [addedBy].
+       */
+      readonly fromOrbits?: readonly (string | null)[] | undefined;
     }
   | {
       readonly kind: "history";
@@ -324,10 +329,15 @@ export const songRowView = (source: SongListRowSource, state: SongRowState = {})
     trackRowDownloaded({ trackId: row.trackId, missing: row.missing, fileNotFound });
   const queue = source.kind === "queue";
   // An Up Next song of a collaborative playlist ends its spoken label with who added it.
+  // A DJ Jam's song ends it with whose orbits it came from.
   const addedBy =
-    source.kind === "queue" && source.addedBy !== undefined
-      ? `, ${catalogueOf(language).collaborativePage.addedBy(source.addedBy)}`
-      : "";
+    source.kind !== "queue"
+      ? ""
+      : source.fromOrbits !== undefined && source.fromOrbits.length > 0
+        ? `, ${catalogueOf(language).playbackText.fromOrbits(source.fromOrbits)}`
+        : source.addedBy !== undefined
+          ? `, ${catalogueOf(language).collaborativePage.addedBy(source.addedBy)}`
+          : "";
   const remoteSong = source.kind === "ytMusic" || source.kind === "unsearched";
   const download = row.missing || remoteSong ? (state.download ?? null) : null;
   const downloadLine = ytDownloadLine(download, catalogueOf(language));
