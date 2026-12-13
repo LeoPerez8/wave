@@ -149,6 +149,17 @@ candidate may lose during ranking.
 On 13 December 2026, 25 hash-verified pages (1,250 candidate positions) gave 25 seeds and 225
 recommendations. Of 225 adjacent pairs including the seed transitions, 50 had a recognized family
 on both sides and none had distinct styles on both sides. No pair had provisional hints on both
-sides. The two orders matched. These are reconstructed batches, not observed listening sessions.
+sides. These are reconstructed batches, not observed listening sessions. Repeated baseline replay
+produced identical orders.
 The capture contains no append boundaries or DJ feature cache, so those measurements remain
 unavailable. The synthetic tests cover append boundaries independently.
+
+The measurement also compares the Core-ranked baseline with Core's `magicQueueTransitionOrder`
+using distinct styles only, cached DJ features only, and both. All variants use identical held-out
+sessions and candidate membership. The score gap and minimum improvement are frozen at 0.05.
+Aggregate reports include changed share, displacement, comparable-edge jumps, artist repeats,
+constraint violations and measured ordering time. Artist groups remain together in the held-out
+sample; calibration is reported unavailable when no calibration sessions exist. Synthetic tests
+cover randomized blind A/B order, preference and seed-fit scoring, ties, abstentions and the
+40-comparison gate. The run records no listening votes. Fewer than 40 changed transitions keeps
+rollout off; reports and any blind plan stay in the private pilot directory.
