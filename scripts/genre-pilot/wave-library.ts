@@ -5,7 +5,12 @@
  */
 import type { DatabaseSync } from "node:sqlite";
 import { GENRE_FAMILIES, songStyles } from "../../packages/core/src/index.ts";
-import type { FieldState, LibraryCopy, ProfileField } from "./library-baseline.ts";
+import {
+  PROFILE_FIELDS,
+  type FieldState,
+  type LibraryCopy,
+  type ProfileField,
+} from "./library-baseline.ts";
 
 /** A path as both a journal and a Library store it, so Windows separators and case agree. */
 const comparablePath = (path: string): string =>
@@ -30,7 +35,7 @@ export const downloadJournalPaths = (bytes: Uint8Array): Set<string> => {
     const end = at + header + length;
     if (length === 0 || end > buffer.length) continue;
     const text = buffer.toString("utf8", at + header, end);
-    if (/^([A-Za-z]:[\\/]|\/)[^\u0000-\u001f]+$/.test(text) && !text.includes("�")) {
+    if (/^([A-Za-z]:[\\/]|\/)[^\p{Cc}]+$/u.test(text) && !text.includes("�")) {
       paths.add(comparablePath(text));
       at = end - 1;
     }
@@ -82,7 +87,23 @@ export const readWaveLibrary = (
   const fileCache = hasTable(db, "dj_library_mood_features");
   const videoCache = hasTable(db, "dj_mood_features");
   const features = new Map<number, Record<string, number | null>>();
-  if (fileCache)
+  const profiles = hasTable(db, "sound_profiles");
+  if (profiles) {
+    for (const row of db
+      .prepare(
+        `SELECT id, failures, ${PROFILE_FIELDS.map(
+          (field) => `json_extract(evidence,'$.${field}.value') AS "${field}"`,
+        ).join(",")}
+      FROM library_sound_identity JOIN sound_profiles USING(recording)`,
+      )
+      .all() as Record<string, number | null>[])
+      features.set(row.id!, row);
+    for (const row of db.prepare("SELECT * FROM library_video_sound").all() as Record<
+      string,
+      number | null
+    >[])
+      features.set(row.id!, { ...features.get(row.id!), ...row });
+  } else if (fileCache)
     for (const row of db
       .prepare(
         `SELECT track_id, ${FEATURE_COLUMNS.join(", ")} FROM dj_library_mood_features f
@@ -91,7 +112,7 @@ export const readWaveLibrary = (
       .all() as Record<string, number | null>[])
       features.set(row.track_id!, row);
 
-  if (videoCache)
+  if (!profiles && videoCache)
     for (const row of db
       .prepare(
         `SELECT t.id AS track_id, ${FEATURE_COLUMNS.join(", ")} FROM dj_mood_features f
@@ -129,10 +150,10 @@ export const readWaveLibrary = (
     const fields: Partial<Record<ProfileField, number>> = {};
     const states: Partial<Record<ProfileField, FieldState>> = {};
     if (cached !== undefined)
-      for (const column of FEATURE_COLUMNS) {
+      for (const column of profiles && cached.failures != null ? PROFILE_FIELDS : FEATURE_COLUMNS) {
         const value = cached[column];
         if (typeof value === "number") fields[column] = value;
-        else states[column] = "miss";
+        else states[column] = cached.failures ? "pending" : "miss";
       }
     return {
       videoId: row.video_id === "" ? null : row.video_id,
@@ -147,5 +168,5 @@ export const readWaveLibrary = (
       ...(Object.keys(states).length > 0 ? { states } : {}),
     };
   });
-  return { copies, featureCache: fileCache || videoCache };
+  return { copies, featureCache: profiles || fileCache || videoCache };
 };

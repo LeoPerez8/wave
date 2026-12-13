@@ -1663,6 +1663,63 @@ CREATE TABLE genre_copies (
 --> statement-breakpoint
 CREATE INDEX genre_copies_recording_idx ON genre_copies (recording);`;
 
+// A video only links exact copies to a unique tag. It is never sent as an ISRC.
+const m0079 = `
+CREATE VIEW library_sound_identity AS
+SELECT id, path, video_id, code, json_array(code,title,artist_credit,duration_ms) AS recording FROM (
+  SELECT t.*, coalesce(t.isrc, CASE WHEN t.video_id <> '' AND t.duration_ms > 0 THEN (
+    SELECT min(s.isrc) FROM tracks s
+    WHERE s.video_id=t.video_id AND s.title=t.title AND s.artist_credit=t.artist_credit
+      AND s.duration_ms=t.duration_ms
+    HAVING count(DISTINCT s.isrc)=1
+  ) END) AS code FROM tracks t
+);
+--> statement-breakpoint
+CREATE TABLE sound_profiles (
+  recording text PRIMARY KEY NOT NULL,
+  evidence text NOT NULL,
+  checked_at integer NOT NULL,
+  failures integer NOT NULL DEFAULT 0,
+  attempts integer NOT NULL DEFAULT 0
+);
+--> statement-breakpoint
+INSERT OR IGNORE INTO sound_profiles(recording,evidence,checked_at)
+SELECT i.recording,json_object(
+  'energy',json(CASE WHEN f.energy IS NOT NULL THEN json_object('value',f.energy,'source','dj-library','confidence','isrc','at',f.checked_at,'version',1) END),
+  'valence',json(CASE WHEN f.valence IS NOT NULL THEN json_object('value',f.valence,'source','dj-library','confidence','isrc','at',f.checked_at,'version',1) END),
+  'acousticness',json(CASE WHEN f.acousticness IS NOT NULL THEN json_object('value',f.acousticness,'source','dj-library','confidence','isrc','at',f.checked_at,'version',1) END),
+  'mode',json(CASE WHEN f.mode IS NOT NULL THEN json_object('value',f.mode,'source','dj-library','confidence','isrc','at',f.checked_at,'version',1) END)
+),f.checked_at FROM dj_library_mood_features f
+JOIN library_sound_identity i ON i.id=f.track_id AND i.code=f.isrc
+ORDER BY f.energy IS NULL, f.checked_at DESC;
+--> statement-breakpoint
+CREATE VIEW sound_video_copies AS
+SELECT t.id,t.video_id,t.isrc FROM tracks t JOIN candidate_songs c USING(video_id)
+WHERE t.video_id<>'' AND CASE WHEN json_valid(c.song) THEN
+    json_extract(c.song,'$.title')=t.title
+    AND (SELECT group_concat(value, ', ') FROM json_each(c.song,'$.artists'))=t.artist_credit
+    AND t.duration_ms>0 AND abs(json_extract(c.song,'$.durationMs')-t.duration_ms)<=3000
+  END;
+--> statement-breakpoint
+CREATE VIEW library_video_sound AS
+SELECT t.id, f.energy, f.acousticness, f.valence, f.mode, f.checked_at
+FROM dj_mood_features f JOIN sound_video_copies t USING(video_id)
+WHERE f.energy IS NOT NULL AND f.acousticness IS NOT NULL AND f.valence IS NOT NULL
+  AND f.mode IN (0,1) AND (t.isrc IS NULL OR f.isrc IS NULL OR t.isrc=f.isrc);
+--> statement-breakpoint
+CREATE VIEW stream_library_sound AS
+SELECT t.video_id,json_extract(p.evidence,'$.energy.value') AS energy,
+  json_extract(p.evidence,'$.valence.value') AS valence,
+  json_extract(p.evidence,'$.acousticness.value') AS acousticness,
+  json_extract(p.evidence,'$.mode.value') AS mode
+FROM sound_video_copies t JOIN library_sound_identity i ON i.id=t.id
+JOIN sound_profiles p ON p.recording=i.recording
+WHERE NOT EXISTS (SELECT 1 FROM dj_mood_features f WHERE f.video_id=t.video_id AND f.energy IS NOT NULL)
+  AND NOT EXISTS (SELECT 1 FROM sound_video_copies other
+    WHERE other.video_id=t.video_id AND other.isrc <> i.code)
+GROUP BY t.video_id HAVING count(DISTINCT i.recording)=1 AND energy IS NOT NULL
+  AND acousticness IS NOT NULL AND valence IS NOT NULL AND mode IN (0,1);`;
+
 export default {
   journal: {
     entries: [
@@ -1780,6 +1837,7 @@ export default {
       { idx: 76, when: 1_798_372_800_000, tag: "0076_video_album_lookup", breakpoints: true },
       { idx: 77, when: 1_798_459_200_000, tag: "0077_received_invites", breakpoints: true },
       { idx: 78, when: 1_798_545_600_000, tag: "0078_genre_classifications", breakpoints: true },
+      { idx: 79, when: 1_798_632_000_000, tag: "0079_sound_profiles", breakpoints: true },
     ],
   },
   migrations: {
@@ -1862,5 +1920,6 @@ export default {
     m0076,
     m0077,
     m0078,
+    m0079,
   },
 };

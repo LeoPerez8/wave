@@ -137,3 +137,15 @@ test("video cache covers saved streams and downloads even without a file cache",
   assert.equal(copies[0]!.fields?.mode, 0);
   assert.deepEqual(copies[2]!.fields, { energy: 0.1, valence: 0.2, acousticness: 0.3, mode: 1 });
 });
+
+test("the current Library counts partial and secondary evidence and separates retries from misses", () => {
+  const db = libraryDatabase(true);
+  db.exec(`CREATE TABLE sound_profiles(recording TEXT,evidence TEXT,failures INTEGER);
+ CREATE VIEW library_sound_identity AS SELECT id,title AS recording FROM tracks;
+ CREATE VIEW library_video_sound AS SELECT id,NULL AS energy,NULL AS valence,NULL AS acousticness,NULL AS mode FROM tracks WHERE 0;
+ INSERT INTO sound_profiles VALUES ('Harbor Lights','{"energy":{"value":0},"tempo":{"value":130}}',1);`);
+  const { copies } = readWaveLibrary(db, null);
+  assert.deepEqual(copies[0]?.fields, { energy: 0, tempo: 130 });
+  assert.equal(copies[0]?.states?.valence, "pending");
+  assert.equal(copies[1]?.states, undefined);
+});

@@ -30,6 +30,17 @@ const song = (videoId: string): CatalogPageSong => ({
   explicit: false,
 });
 
+test("on-demand streaming prioritizes only existing catalog work and respects cached misses", async () => {
+  const db = await openTestDatabase();
+  addCandidates(db, { songs: ["a", "b", "c"].map(song), seeds: ["Artist"] }, 10);
+  keepDjMoodFeatures(db, [{ videoId: "b", isrc: null, features: null, checkedAt: 11 }]);
+  const page = pendingDjMoodSongs(db, "", 12, 40, ["c", "c", "b", "absent"]);
+  assert.deepEqual(
+    page.songs.map((s) => s.videoId),
+    ["c"],
+  );
+});
+
 test("candidate mood misses expire after 30 days while matches stay cached by video id", async () => {
   const db = await openTestDatabase();
   addCandidates(db, { songs: [song("a"), song("b")], seeds: ["Artist"] }, 10);

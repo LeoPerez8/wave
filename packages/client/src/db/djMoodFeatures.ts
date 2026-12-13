@@ -50,6 +50,7 @@ export const pendingDjMoodSongs = (
   after: string,
   now: number,
   limit = DJ_MOOD_PAGE_SIZE,
+  requested?: readonly string[],
 ): DjMoodLookupPage => {
   const rows = db
     .select({ videoId: candidateSongs.videoId, song: candidateSongs.song })
@@ -58,6 +59,11 @@ export const pendingDjMoodSongs = (
     .where(
       and(
         gt(candidateSongs.videoId, after),
+        requested
+          ? sql`${candidateSongs.videoId} IN (SELECT value FROM json_each(${JSON.stringify(requested)}))`
+          : undefined,
+        // A compatible tagged copy belongs to the ISRC worker, including during backoff.
+        sql`${candidateSongs.videoId} NOT IN (SELECT video_id FROM sound_video_copies WHERE isrc IS NOT NULL)`,
         or(
           isNull(djMoodFeatures.videoId),
           and(
@@ -161,7 +167,8 @@ export const djMoodFeatureRows = (
   videoIds.length === 0
     ? []
     : db.all<DjMoodFeatureRow>(sql`SELECT video_id AS id, energy, valence, acousticness, mode
-        FROM dj_mood_features
+        FROM (SELECT video_id,energy,valence,acousticness,mode FROM dj_mood_features
+          UNION ALL SELECT * FROM stream_library_sound)
         WHERE video_id IN (SELECT value FROM json_each(${JSON.stringify(videoIds)}))
           AND energy IS NOT NULL`);
 
@@ -174,7 +181,8 @@ export const djCatalogMoodFeatureRows = (db: LibraryDatabase): DjMoodFeatureRow[
   db.all<DjMoodFeatureRow>(sql`SELECT f.video_id AS id, f.energy, f.valence, f.acousticness, f.mode
     FROM dj_mood_features AS f
     JOIN candidate_songs AS c ON c.video_id = f.video_id
-    WHERE f.energy IS NOT NULL`);
+    WHERE f.energy IS NOT NULL
+    UNION ALL SELECT * FROM stream_library_sound`);
 
 /** Cached feature rows for the requested videos; misses are omitted. */
 export const selectDjMoodFeatures = (
