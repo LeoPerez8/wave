@@ -5,6 +5,7 @@ import {
   DEEZER_GENRE_SOURCE,
   GENRE_HOST_PAUSE_MS,
   GENRE_HOST_READY,
+  GENRE_SOURCES,
   catalogueOf,
   classifyGenre,
   decideGenre,
@@ -38,10 +39,10 @@ const deezer = (
 
 describe("classifyGenre", () => {
   test("a Deezer album alone is a provisional hint with its evidence", () => {
-    const { decision, ask } = classifyGenre({
-      recording: song,
-      answers: [deezer({ albumGenres: ["Eletrônica", "Pop"] })],
-    });
+    const { decision, ask } = classifyGenre(
+      { recording: song, answers: [deezer({ albumGenres: ["Eletrônica", "Pop"] })] },
+      [DEEZER_GENRE_SOURCE],
+    );
     assert.equal(decision.outcome, "provisional");
     assert.equal(decision.reason, "albumOnly");
     assert.deepEqual(decision.genres, ["Eletrônica", "Pop"]);
@@ -53,11 +54,13 @@ describe("classifyGenre", () => {
   });
 
   test("asks a source without an answer, or with one from an older version", () => {
-    assert.deepEqual(classifyGenre({ recording: song, answers: [] }).ask, [DEEZER_GENRE_SOURCE]);
-    assert.deepEqual(classifyGenre({ recording: song, answers: [deezer({}, "deezer/0")] }).ask, [
-      DEEZER_GENRE_SOURCE,
-    ]);
-    assert.deepEqual(classifyGenre({ recording: song, answers: [deezer({})] }).ask, []);
+    const sources = [DEEZER_GENRE_SOURCE];
+    assert.deepEqual(classifyGenre({ recording: song, answers: [] }, sources).ask, sources);
+    assert.deepEqual(
+      classifyGenre({ recording: song, answers: [deezer({}, "deezer/0")] }, sources).ask,
+      sources,
+    );
+    assert.deepEqual(classifyGenre({ recording: song, answers: [deezer({})] }, sources).ask, []);
   });
 
   test("the file tag and the listener's choice win, and nothing is asked", () => {
@@ -119,7 +122,7 @@ describe("classifyGenre", () => {
 describe("genreClassificationVersion", () => {
   test("changes with the rules or any source's version", () => {
     const current = genreClassificationVersion();
-    assert.equal(current, genreClassificationVersion([DEEZER_GENRE_SOURCE]));
+    assert.equal(current, genreClassificationVersion(GENRE_SOURCES));
     assert.notEqual(
       current,
       genreClassificationVersion([{ ...DEEZER_GENRE_SOURCE, version: "deezer/0" }]),

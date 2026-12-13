@@ -6,23 +6,32 @@
  * `genrePassOrder`, `genreHostAfter`); this module only asks, waits and stores.
  */
 import {
+  APPLE_ARTIST_GENRE_SOURCE,
   DEEZER_GENRE_SOURCE,
   GENRE_HOST_READY,
+  appleArtistCandidates,
+  appleArtistSearchUrl,
+  appleArtistSongTitles,
+  appleArtistSongsUrl,
   classifyGenre,
   deezerAlbum,
   deezerAlbumUrl,
   deezerArtistSearchUrl,
   deezerTrackCandidates,
   deezerTrackSearchUrl,
+  derivedWorkKind,
+  genreArtistOf,
   genreClassificationVersion,
   genreHostAfter,
   genreHostOpen,
+  genreLibraryArtists,
   genrePassOrder,
   genreRecordingKey,
+  pickAppleArtist,
   pickDeezerRecording,
   resolveDeezerFollowArtist,
   songLookup,
-  splitCredit,
+  type AppleArtistGenreFinding,
   type GenreDecision,
   type GenreHostState,
   type GenreRecording,
@@ -35,6 +44,8 @@ import {
   genreAnswers,
   keepGenreAnswer,
   keepGenreClassification,
+  knownSongsBy,
+  libraryArtistNames,
   pendingGenreStreams,
   pendingGenreTracks,
   trackGenreTag,
@@ -54,6 +65,11 @@ export class GenreHostPaused extends Error {
 const LOOKUP_TIMEOUT_MS = 30_000;
 /** The least time between two requests to one host. */
 const HOST_GAP_MS = 400;
+/** Apple's host, asked about 18 times a minute (spec #2100). */
+const APPLE_HOST = "itunes.apple.com";
+const APPLE_GAP_MS = 3_400;
+/** The least time between two requests to a host that asks for more than `HOST_GAP_MS`. */
+const HOST_GAPS: Readonly<Record<string, number>> = { [APPLE_HOST]: APPLE_GAP_MS };
 
 export interface GenreHostQueuesOptions {
   readonly now?: () => number;
@@ -105,7 +121,7 @@ export const createGenreHostQueues = (options: GenreHostQueuesOptions = {}): Gen
       const entry = hostOf(host);
       const result = entry.turn.then(async () => {
         if (!genreHostOpen(entry.state, now())) throw new GenreHostPaused(host);
-        const gap = options.gapMs?.[host] ?? HOST_GAP_MS;
+        const gap = options.gapMs?.[host] ?? HOST_GAPS[host] ?? HOST_GAP_MS;
         if (entry.lastAt !== null) {
           const wait = entry.lastAt + gap - now();
           if (wait > 0) await sleep(wait);
@@ -146,11 +162,21 @@ const isListing = (value: unknown): value is { readonly data: readonly unknown[]
 
 /** The most albums of an artist read for the artist's genres. */
 const ARTIST_ALBUMS = 3;
+/** The most of an artist's top songs read for the homonym guard. */
+const ARTIST_TOP_SONGS = 100;
+
+/** The titles in a Deezer track list. */
+const trackTitles = (listing: { readonly data: readonly unknown[] }): string[] =>
+  listing.data.flatMap((track) => {
+    const title = (track as { title?: unknown } | null)?.title;
+    return typeof title === "string" ? [title] : [];
+  });
 
 /**
  * Deezer: the album of the track Core's matcher says is the recording, with every genre; when
- * that album has none (or no track matches), the genres of the first credited artist's albums.
- * Only the title, credit, album and length are sent.
+ * that album has none (or no track matches), the genres of the first credited artist's albums
+ * and the titles of their top songs (for the homonym guard), unless the credit is an uploader's
+ * (`genreArtistOf`). Only the title, credit, album and length are sent.
  */
 export const deezerGenreSource = (
   fetch: typeof globalThis.fetch = globalThis.fetch,
@@ -165,11 +191,15 @@ export const deezerGenreSource = (
     if (found === null) throw new Error("Deezer didn't answer with an album");
     return found;
   };
-  const artistAlbums = async (credit: string, signal: AbortSignal) => {
-    const [name] = splitCredit(credit);
-    if (name === undefined) return [];
+  const artistAlbums = async (
+    recording: GenreRecording,
+    signal: AbortSignal,
+  ): Promise<{ genres: string[][]; titles: string[] }> => {
+    const none = { genres: [], titles: [] };
+    const name = genreArtistOf(recording);
+    if (name === null) return none;
     const id = resolveDeezerFollowArtist(await json(deezerArtistSearchUrl(name), signal), name);
-    if (id === null) return [];
+    if (id === null) return none;
     const albums = await json(
       `https://api.deezer.com/artist/${id}/albums?limit=${ARTIST_ALBUMS}`,
       signal,
@@ -181,7 +211,12 @@ export const deezerGenreSource = (
       const albumId = (entry as { id?: unknown } | null)?.id;
       if (typeof albumId === "number") genres.push([...(await album(albumId, signal)).genres]);
     }
-    return genres;
+    const top = await json(
+      `https://api.deezer.com/artist/${id}/top?limit=${ARTIST_TOP_SONGS}`,
+      signal,
+    );
+    if (!isListing(top)) throw new Error("Deezer didn't answer with top songs");
+    return { genres, titles: trackTitles(top) };
   };
   return {
     source: DEEZER_GENRE_SOURCE,
@@ -204,13 +239,76 @@ export const deezerGenreSource = (
           albumGenres = (await album(match.albumId, signal)).genres;
         }
       }
-      const artistAlbumGenres =
-        albumGenres.length === 0 ? await artistAlbums(recording.credit, signal) : [];
+      const artist =
+        albumGenres.length === 0
+          ? await artistAlbums(recording, signal)
+          : { genres: [], titles: [] };
       return {
         source: "deezer",
         version: DEEZER_GENRE_SOURCE.version,
         checkedAt: now,
-        finding: { albumId, albumGenres: [...albumGenres], artistAlbumGenres },
+        finding: {
+          albumId,
+          albumGenres: [...albumGenres],
+          artistAlbumGenres: artist.genres,
+          artistTitles: artist.titles,
+        },
+      };
+    },
+  };
+};
+
+/** Artists' answers an Apple artist source keeps in memory, so one artist is asked once a run. */
+const APPLE_ARTISTS_KEPT = 500;
+
+/**
+ * Apple's artist genre (iTunes Search API, Brazilian storefront): the primary genre of the Apple
+ * artist named as the recording's first credited artist, and their songs' titles for the homonym
+ * guard; nothing is asked for an uploader's credit (`genreArtistOf`). Only the artist's name is
+ * sent. Each artist's answer is kept for the run, so their other songs ask nothing. Its two
+ * requests are as far apart as two lookups in Apple's queue.
+ */
+export const appleArtistGenreSource = (
+  fetch: typeof globalThis.fetch = globalThis.fetch,
+  sleep: (ms: number) => Promise<void> = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+): GenreSource => {
+  const json = async (url: string, signal: AbortSignal): Promise<unknown> => {
+    const response = await fetch(url, { signal, headers: { accept: "application/json" } });
+    if (!response.ok) throw new Error(`HTTP ${response.status} from Apple`);
+    return JSON.parse((await response.text()).trim()) as unknown;
+  };
+  const kept = new Map<string, AppleArtistGenreFinding>();
+  const none: AppleArtistGenreFinding = { artistId: null, genre: null, titles: [] };
+  const findingFor = async (name: string, signal: AbortSignal) => {
+    const key = name.toLowerCase();
+    const known = kept.get(key);
+    if (known !== undefined) return known;
+    const candidates = appleArtistCandidates(await json(appleArtistSearchUrl(name), signal));
+    if (candidates === null) throw new Error("Apple didn't answer with artists");
+    const artist = pickAppleArtist(candidates, name);
+    let finding = none;
+    if (artist !== null) {
+      await sleep(APPLE_GAP_MS);
+      const titles = appleArtistSongTitles(
+        await json(appleArtistSongsUrl(artist.artistId), signal),
+      );
+      if (titles === null) throw new Error("Apple didn't answer with songs");
+      finding = { artistId: artist.artistId, genre: artist.genre, titles };
+    }
+    if (kept.size >= APPLE_ARTISTS_KEPT) kept.clear();
+    kept.set(key, finding);
+    return finding;
+  };
+  return {
+    source: APPLE_ARTIST_GENRE_SOURCE,
+    host: APPLE_HOST,
+    ask: async (recording, signal, now) => {
+      const name = genreArtistOf(recording);
+      return {
+        source: "apple-artist",
+        version: APPLE_ARTIST_GENRE_SOURCE.version,
+        checkedAt: now,
+        finding: name === null ? none : await findingFor(name, signal),
       };
     },
   };
@@ -252,7 +350,16 @@ export const createGenreClassifier = (options: {
       const fileTag = copy.startsWith("track:")
         ? trackGenreTag(db, Number(copy.slice(6)), key)
         : [];
-      const input = { recording, fileTag, answers: genreAnswers(db, key) };
+      const artists = genreLibraryArtists(
+        recording,
+        derivedWorkKind(recording.title) === null ? [] : libraryArtistNames(db),
+      );
+      const input = {
+        recording,
+        fileTag,
+        answers: genreAnswers(db, key),
+        library: knownSongsBy(db, artists),
+      };
       let incomplete = false;
       for (const wanted of classifyGenre(input, versions).ask) {
         const source = sources.find((it) => it.source.source === wanted.source);

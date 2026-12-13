@@ -105,7 +105,14 @@ test("a counted stream with no genre gets a classification with its evidence, no
       stored?.evidence.map((used) => [used.source, used.scope]),
       [["deezer", "albumEdition"]],
     );
-    assert.ok(asked.every((url) => url.startsWith("https://api.deezer.com/")));
+    // Deezer for the album, and Apple for the artist's genre, a hint the album outranks.
+    assert.ok(
+      asked.every(
+        (url) =>
+          url.startsWith("https://api.deezer.com/") || url.startsWith("https://itunes.apple.com/"),
+      ),
+    );
+    assert.ok(asked.some((url) => url.startsWith("https://itunes.apple.com/")));
     assert.deepEqual(songGenres(db, ["v1"]), [], "a provisional genre stays out of Stats");
   } finally {
     await runtime.dispose();

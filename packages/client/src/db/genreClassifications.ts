@@ -18,6 +18,7 @@ import {
   type GenreRecording,
   type GenrePassCandidate,
   type GenreSourceAnswer,
+  type KnownSong,
 } from "@wave/core";
 import { eq, sql } from "drizzle-orm";
 import type { LibraryDatabase } from "./database.ts";
@@ -189,6 +190,40 @@ export const keepGenreClassification = (
       .run();
   });
 };
+
+/** The most Library songs a recording's genre hints read. */
+const KNOWN_SONGS = 500;
+
+/**
+ * The Library songs credited to any of [artists] (as the Library keys an artist's name), with the
+ * genres it files them under (a file tag, the listener's choice or a confirmed classification):
+ * what a recording's genre hints read (`KnownSong`).
+ */
+export const knownSongsBy = (db: LibraryDatabase, artists: readonly string[]): KnownSong[] => {
+  if (artists.length === 0) return [];
+  const keys = JSON.stringify([...new Set(artists.map(identityKey))]);
+  return db
+    .all<{ title: string; credit: string; genre: string | null; genres: string | null }>(
+      sql`SELECT t.title, t.artist_credit AS credit, g.name AS genre, t.genres FROM tracks t
+        LEFT JOIN genres g ON g.id = t.genre_id
+        WHERE t.id IN (SELECT ta.track_id FROM track_artists ta
+          JOIN artists a ON a.id = ta.artist_id
+          WHERE a.key IN (SELECT value FROM json_each(${keys})))
+        LIMIT ${KNOWN_SONGS}`,
+    )
+    .map((row) => {
+      const values = readStoredGenres(row.genres);
+      return {
+        title: row.title,
+        credit: row.credit,
+        genres: values.length > 0 ? values : row.genre === null ? [] : [row.genre],
+      };
+    });
+};
+
+/** Every artist name in the Library, for telling which ones a derived work's title names. */
+export const libraryArtistNames = (db: LibraryDatabase): string[] =>
+  db.all<{ name: string }>(sql`SELECT name FROM artists`).map((row) => row.name);
 
 /** A copy the background pass may classify: what it is, its recording and its plays. */
 export interface PendingGenreCopy extends GenrePassCandidate {
