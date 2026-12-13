@@ -381,7 +381,7 @@ type Props = {
 /** The Related chevron's box: the title's line height, so the line is no taller for it. */
 const CHEVRON = 26;
 /** The star's column at the title's end, where the artist line shows who added the song. */
-const ADDER_COLUMN = CELL * 5;
+const ADDER_COLUMN = CHEVRON;
 /** What its touch target gains on each side, to reach 48. */
 const CHEVRON_SLOP = (48 - CHEVRON) / 2;
 
@@ -524,7 +524,7 @@ export function PlayerView({ item, details }: Props) {
             />
           </View>
           {adder !== undefined && (
-            <View style={{ width: ADDER_COLUMN, alignItems: "center" }}>
+            <View className="items-center" style={{ width: ADDER_COLUMN }}>
               <MemberCircle initial={adder.initial} photoUrl={adder.photoUrl} />
             </View>
           )}

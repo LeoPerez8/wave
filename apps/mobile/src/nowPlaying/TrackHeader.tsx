@@ -51,7 +51,13 @@ export function TrackHeader({
           </Text>
         </View>
       </Press>
-      {adder !== undefined && <MemberCircle initial={adder.initial} photoUrl={adder.photoUrl} />}
+      {adder !== undefined && (
+        // Up Next's rows have no gap before their X, so the circle takes back the row's gap to sit
+        // in the column of theirs.
+        <View style={{ marginRight: -CELL }}>
+          <MemberCircle initial={adder.initial} photoUrl={adder.photoUrl} />
+        </View>
+      )}
       {trailing}
     </View>
   );
