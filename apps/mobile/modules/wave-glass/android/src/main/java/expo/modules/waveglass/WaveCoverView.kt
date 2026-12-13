@@ -3,6 +3,7 @@ package expo.modules.waveglass
 import android.content.Context
 import android.view.View
 import android.view.ViewTreeObserver
+import android.view.animation.AnimationUtils
 import expo.modules.kotlin.AppContext
 import expo.modules.kotlin.views.ExpoView
 
@@ -17,8 +18,8 @@ import expo.modules.kotlin.views.ExpoView
  * The check runs on every window pre-draw, after the frame's animations and
  * gestures have placed the sheet. So the frame in which the sheet first moves (a
  * drag down, a closing spring), however late JS hears of it, draws the screen
- * again, its glass recording first. Each glass view runs the check too before it
- * decides whether to record ([refreshAll]), so the order of pre-draw listeners
+ * again, its glass recording first. The first cover or glass listener runs the
+ * check for everyone ([refreshAll]), so the order of pre-draw listeners
  * never leaves a glass a frame behind. Showing the screen again needs no layout:
  * it stayed laid out and mounted while hidden, and only what changed meanwhile
  * records anew.
@@ -47,7 +48,7 @@ class WaveCoverView(context: Context, appContext: AppContext) : ExpoView(context
   private val location = IntArray(2)
 
   private val preDrawListener = ViewTreeObserver.OnPreDrawListener {
-    refresh()
+    refreshAll()
     true
   }
 
@@ -111,9 +112,13 @@ class WaveCoverView(context: Context, appContext: AppContext) : ExpoView(context
     /** Every cover in a window; main thread only, as every view callback is. */
     private val attached = mutableSetOf<WaveCoverView>()
 
-    /** Brings each cover up to date for this frame (a glass view asks before it records). */
-    internal fun refreshAll() {
+    private val covers = CoverRefresh {
       for (cover in attached) cover.refresh()
+    }
+
+    /** Android holds the animation clock at the vsync time throughout the frame's traversal. */
+    internal fun refreshAll() {
+      if (attached.isNotEmpty()) covers.beforeDraw(AnimationUtils.currentAnimationTimeMillis())
     }
   }
 }

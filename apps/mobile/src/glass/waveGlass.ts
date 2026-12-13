@@ -45,8 +45,7 @@ export interface NativeGlassViewProps extends ViewProps {
   readonly rim: number;
   /**
    * Share one backdrop recording with the other glass views over the same
-   * backdrop, re-recorded only when the backdrop changed (the glass probe's
-   * `coalesced`, #316). Off by default: unmeasured on a phone yet.
+   * backdrop, re-recorded only when the backdrop changed. On by default.
    */
   readonly coalesce?: boolean;
 }

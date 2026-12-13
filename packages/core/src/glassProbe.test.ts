@@ -6,19 +6,19 @@ import { DEFAULT_GLASS_SETTINGS, GLASS_PROBES, glassLayers, readGlassProbe } fro
 const TUNED = { blur: 30, refraction: 6, tint: 90, rim: 50 };
 
 describe("glassLayers", () => {
-  test("without a probe, the glass is what Settings says: live backdrop, blur and refraction", () => {
+  test("live glass shares its backdrop and keeps the chosen blur and refraction", () => {
     assert.deepEqual(glassLayers(DEFAULT_GLASS_SETTINGS), {
       backdrop: true,
       blur: 24,
       refraction: 12,
-      coalesce: false,
+      coalesce: true,
       opaque: false,
     });
     assert.deepEqual(glassLayers(TUNED, "live"), {
       backdrop: true,
       blur: 30,
       refraction: 6,
-      coalesce: false,
+      coalesce: true,
       opaque: false,
     });
   });
@@ -29,14 +29,14 @@ describe("glassLayers", () => {
       backdrop: true,
       blur: 30,
       refraction: 0,
-      coalesce: false,
+      coalesce: true,
       opaque: false,
     });
     assert.deepEqual(glassLayers(TUNED, "record"), {
       backdrop: true,
       blur: 0,
       refraction: 0,
-      coalesce: false,
+      coalesce: true,
       opaque: false,
     });
     assert.deepEqual(glassLayers(TUNED, "off"), {
@@ -48,14 +48,8 @@ describe("glassLayers", () => {
     });
   });
 
-  test("coalesced keeps the look of live and only changes how the backdrop is recorded", () => {
-    assert.deepEqual(glassLayers(TUNED, "coalesced"), {
-      backdrop: true,
-      blur: 30,
-      refraction: 6,
-      coalesce: true,
-      opaque: false,
-    });
+  test("the coalesced probe still selects the shipped Full glass", () => {
+    assert.deepEqual(glassLayers(TUNED, "coalesced"), glassLayers(TUNED));
   });
 });
 
