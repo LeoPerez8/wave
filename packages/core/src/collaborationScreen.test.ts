@@ -11,6 +11,7 @@ import {
   queueEntryAdder,
   queueReservesAdderCell,
   receivedInviteLine,
+  spokenWithAdder,
   type CollaborationMember,
 } from "./index.ts";
 
@@ -305,5 +306,29 @@ describe("Up Next's adder cell", () => {
     assert.equal(cell({ kind: "album", id: "7" }, 1), null);
     assert.equal(cell({ kind: "playlist", id: null }, 1), null);
     assert.equal(cell(null, 1), null);
+  });
+});
+
+describe("the playing song's adder, spoken", () => {
+  const adder = queueEntryAdder({ kind: "playlist", id: "7" }, 1, {
+    membersOf: () => MEMBERS,
+    adderOf: () => "ana",
+  });
+
+  test("ends the label with who added the song", () => {
+    assert.equal(spokenWithAdder("Show player", adder?.name), "Show player, Added by Ana Souza");
+    assert.equal(
+      spokenWithAdder("Djavan", adder?.name, "pt-BR"),
+      "Djavan, Adicionada por Ana Souza",
+    );
+  });
+
+  test("leaves the label as it is for a song no one is shown for", () => {
+    const lined = queueEntryAdder({ kind: "playlist", id: "7" }, undefined, {
+      membersOf: () => MEMBERS,
+      adderOf: () => "ana",
+    });
+    assert.equal(spokenWithAdder("Show player", lined?.name), "Show player");
+    assert.equal(spokenWithAdder("Show player", undefined, "pt-BR"), "Show player");
   });
 });

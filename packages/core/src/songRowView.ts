@@ -10,6 +10,7 @@ import { ytSongArtist, ytSongCredit, ytTrackId, type YtSong } from "./ytMusic.ts
 import type { ExplicitFlag } from "./explicit.ts";
 import { showsExplicitBadge } from "./explicit.ts";
 import { trackRowDownloaded } from "./trackRowDownloaded.ts";
+import { spokenWithAdder } from "./collaborationScreen.ts";
 import { catalogueOf, type AppLanguage } from "./localisation.ts";
 import { trackRowTrailing } from "./trackRowTrailing.ts";
 
@@ -323,11 +324,6 @@ export const songRowView = (source: SongListRowSource, state: SongRowState = {})
     !unavailable &&
     trackRowDownloaded({ trackId: row.trackId, missing: row.missing, fileNotFound });
   const queue = source.kind === "queue";
-  // An Up Next song of a collaborative playlist ends its spoken label with who added it.
-  const addedBy =
-    source.kind === "queue" && source.addedBy !== undefined
-      ? `, ${catalogueOf(language).collaborativePage.addedBy(source.addedBy)}`
-      : "";
   const remoteSong = source.kind === "ytMusic" || source.kind === "unsearched";
   const download = row.missing || remoteSong ? (state.download ?? null) : null;
   const downloadLine = ytDownloadLine(download, catalogueOf(language));
@@ -376,7 +372,12 @@ export const songRowView = (source: SongListRowSource, state: SongRowState = {})
       ? { disabled, checked: selection === "checked" }
       : { disabled, selected: playing },
     accessibilityLabel: queue
-      ? `${source.track?.title ?? text.row.song}, ${source.track?.artist ?? ""}${downloaded ? `, ${text.row.downloaded}` : ""}${addedBy}`
+      ? // An Up Next song of a collaborative playlist ends its spoken label with who added it.
+        spokenWithAdder(
+          `${source.track?.title ?? text.row.song}, ${source.track?.artist ?? ""}${downloaded ? `, ${text.row.downloaded}` : ""}`,
+          source.kind === "queue" ? source.addedBy : undefined,
+          language,
+        )
       : [
           row.title,
           credit,

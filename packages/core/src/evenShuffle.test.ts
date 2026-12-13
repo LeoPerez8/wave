@@ -317,76 +317,105 @@ describe("Even Shuffle in a collaborative playlist", () => {
     members: readonly (string | null)[],
   ): (string | null)[] => entries.map((entry) => members[entry.itemId! - 1] ?? null);
 
-  test("members take turns, and artists still don't repeat within them", () => {
-    // Ana added 6 songs, Bia 4, Caio 3, each by artists of their own and shared ones.
-    const tracks = [
-      ...many("a", 3),
-      ...many("b", 3),
-      ...many("c", 2),
-      ...many("d", 2),
-      ...many("e", 3),
-    ];
+  /**
+   * The order members take turns in when the first round is [first]: every
+   * round in that order, a member who runs out of [counts] songs dropping out.
+   */
+  const roundRobin = (first: readonly string[], counts: ReadonlyMap<string, number>): string[] => {
+    const left = new Map(counts);
+    const out: string[] = [];
+    while ([...left.values()].some((n) => n > 0)) {
+      for (const member of first) {
+        const n = left.get(member) ?? 0;
+        if (n === 0) continue;
+        out.push(member);
+        left.set(member, n - 1);
+      }
+    }
+    return out;
+  };
+
+  /** How many songs each of [members] added ("?" for an unknown adder). */
+  const countsOf = (members: readonly (string | null)[]): Map<string, number> => {
+    const counts = new Map<string, number>();
+    for (const member of members) counts.set(member ?? "?", (counts.get(member ?? "?") ?? 0) + 1);
+    return counts;
+  };
+
+  test("three members take strict turns in one drawn order, drawn anew each shuffle", () => {
+    const tracks = [...many("a", 4), ...many("b", 4), ...many("c", 2), ...many("d", 2)];
     const members = [
-      ...Array<string>(6).fill("ana"),
+      ...Array<string>(4).fill("ana"),
       ...Array<string>(4).fill("bia"),
-      ...Array<string>(3).fill("caio"),
+      ...Array<string>(4).fill("caio"),
+    ];
+    const openings = new Set<string>();
+    for (const seed of SEEDS) {
+      const { state } = run(EMPTY_QUEUE, shufflePlay(tracks), seed, evenBy(tracks, members));
+      assert.deepEqual(ids(state.entries).toSorted(), tracks.toSorted());
+      const who = membersOf(state.entries, members) as string[];
+      const first = who.slice(0, 3);
+      assert.deepEqual(first.toSorted(), ["ana", "bia", "caio"], `seed ${seed}: ${who.join(" ")}`);
+      assert.deepEqual(
+        who,
+        Array.from({ length: 4 }, () => first).flat(),
+        `seed ${seed}: ${who.join(" ")}`,
+      );
+      openings.add(first.join(" "));
+    }
+    assert.ok(openings.size > 1, "every shuffle drew the same order");
+  });
+
+  test("the playing song's adder goes last rather than open the order", () => {
+    const tracks = [...many("a", 3), ...many("b", 3), ...many("c", 3)];
+    const names = ["ana", "bia", "caio"];
+    const lasts = new Set<number>();
+    for (const seed of SEEDS) {
+      for (const turn of [0, 1, 2]) {
+        // The first song, which plays, was added by ana, bia or caio in turn.
+        const members = tracks.map((_, i) => names[(i + turn) % 3]!);
+        const startIndex = 0;
+        const playing = reduceQueue(EMPTY_QUEUE, {
+          type: "play",
+          trackIds: tracks,
+          startIndex,
+          context: playlist,
+          contextItems: items(tracks),
+        }).state;
+        const { state } = run(
+          playing,
+          { type: "setShuffle", on: true },
+          seed,
+          evenBy(tracks, members),
+        );
+        const who = membersOf(upNext(state), members) as string[];
+        const first = who.slice(0, 3);
+        // Never opening the order: when they'd have opened it, it turned so they go last.
+        assert.notEqual(first[0], members[startIndex], `seed ${seed}: ${who.join(" ")}`);
+        lasts.add(first.indexOf(members[startIndex]!));
+        assert.deepEqual(
+          who,
+          roundRobin(first, countsOf(members.filter((_, i) => i !== startIndex))),
+          `seed ${seed}: ${who.join(" ")}`,
+        );
+      }
+    }
+    assert.ok(lasts.has(2), "the playing song's adder never went last");
+  });
+
+  test("a member who runs out drops out, and the rest keep their order", () => {
+    const tracks = [...many("a", 10), ...many("b", 10), ...many("c", 5)];
+    const members = [
+      ...Array<string>(12).fill("ana"),
+      ...Array<string>(3).fill("bia"),
+      ...Array<string>(10).fill("caio"),
     ];
     for (const seed of SEEDS) {
       const { state } = run(EMPTY_QUEUE, shufflePlay(tracks), seed, evenBy(tracks, members));
-      const order = ids(state.entries);
-      assert.deepEqual(order.toSorted(), tracks.toSorted());
-      const who = membersOf(state.entries, members);
-      assert.equal(
-        repeats(who as string[], (m) => m),
-        0,
-        `seed ${seed}: ${who.join(" ")}`,
-      );
-    }
-  });
-
-  test("one member's leftover songs close the order when they added most of the playlist", () => {
-    const tracks = [...many("a", 10), ...many("b", 10), ...many("c", 5)];
-    const members = [...Array<string>(20).fill("ana"), ...Array<string>(5).fill("bia")];
-    for (const seed of SEEDS) {
-      const { state } = run(EMPTY_QUEUE, shufflePlay(tracks), seed, evenBy(tracks, members));
-      const who = membersOf(state.entries, members);
-      assert.deepEqual(
-        who.slice(0, 10),
-        Array.from({ length: 5 }, () => ["ana", "bia"]).flat(),
-        `seed ${seed}: ${who.join(" ")}`,
-      );
-      assert.deepEqual(who.slice(10), Array(15).fill("ana"));
-      // Ana's leftover songs still take turns by artist, as far as her artists' counts allow.
-      const tail = ids(state.entries).slice(10);
-      const as = tail.filter((id) => artistOf(id) === "a").length;
-      const forced = Math.max(0, Math.abs(2 * as - tail.length) - 1);
-      assert.equal(repeats(tail, artistOf), forced, `seed ${seed}: ${tail.join(" ")}`);
-    }
-  });
-
-  test("the first song shuffled after the playing one is another member's", () => {
-    const tracks = [...many("a", 4), ...many("b", 4)];
-    const members = ["ana", "ana", "bia", "bia", "ana", "bia", "ana", "bia"];
-    for (const seed of SEEDS) {
-      const playing = reduceQueue(EMPTY_QUEUE, {
-        type: "play",
-        trackIds: tracks,
-        startIndex: 0,
-        context: playlist,
-        contextItems: items(tracks),
-      }).state;
-      const { state } = run(
-        playing,
-        { type: "setShuffle", on: true },
-        seed,
-        evenBy(tracks, members),
-      );
-      const who = membersOf(state.entries, members);
-      assert.equal(
-        repeats(who as string[], (m) => m),
-        0,
-        `seed ${seed}: ${who.join(" ")}`,
-      );
+      const who = membersOf(state.entries, members) as string[];
+      assert.deepEqual(who, roundRobin(who.slice(0, 3), countsOf(members)), `seed ${seed}`);
+      // Only the largest contributor's songs are left at the end.
+      assert.deepEqual(who.slice(-2), ["ana", "ana"]);
     }
   });
 
@@ -396,11 +425,9 @@ describe("Even Shuffle in a collaborative playlist", () => {
     for (const seed of SEEDS) {
       const { state } = run(EMPTY_QUEUE, shufflePlay(tracks), seed, evenBy(tracks, members));
       const who = membersOf(state.entries, members).map((m) => m ?? "?");
-      assert.equal(
-        repeats(who, (m) => m),
-        0,
-        `seed ${seed}: ${who.join(" ")}`,
-      );
+      const first = who.slice(0, 3);
+      assert.deepEqual(first.toSorted(), ["?", "ana", "bia"], `seed ${seed}: ${who.join(" ")}`);
+      assert.deepEqual(who, [...first, ...first, ...first], `seed ${seed}: ${who.join(" ")}`);
     }
   });
 

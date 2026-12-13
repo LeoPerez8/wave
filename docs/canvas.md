@@ -239,6 +239,22 @@ registry. Open them with `?state=<name>`:
 | `looks-publish-sheet`, `looks-publish-sheet-limit`                                                                                                    | `/settings/appearance`                                          | Publish sheet for Amber below and at 20 published                      |
 | `looks-preview`, `looks-preview-community`, `looks-preview-home`, `looks-preview-album`, `looks-preview-now-playing`, `looks-preview-dj`              | Appearance, See All, `/`, the album, Now Playing, DJ            | The floating preview bar: Amber (yours) or Peach by Rafa               |
 
+Collaborative playlist entries are defined in `src/canvas/collaborationScenarios.ts` and included
+in that same registry. Each makes the playlist with the most songs collaborative in the canvas's
+own database, its songs spread over four placeholder members (their initials show), and opens from
+`/library/playlists` with the `playlist` target:
+
+| Scenario                                              | What it shows                                                                  |
+| ----------------------------------------------------- | ------------------------------------------------------------------------------ |
+| `collaboration-screen`, `collaboration-screen-member` | The Collaboration screen as the owner and as another member                    |
+| `collaboration-member-card`                           | The owner's long press on a member: the card with Remove                       |
+| `invite-search-empty`, `invite-search-results`        | Invite People before a word, and its results for "an"                          |
+| `playlists-invites`, `invite-preview`                 | An invite above Library › Playlists, and its preview with Decline and Accept   |
+| `playlist-members-line`, `playlist-menu-slim`         | The playlist's members line, and the owner's slimmer playlist menu             |
+| `playlist-cover-image-card`                           | A tap on the playlist's cover: its image card                                  |
+| `up-next-adders`                                      | The Queue playing it: who added the header's song and each Up Next song        |
+| `now-playing-adder`                                   | Now Playing on its song: who added it, at the artist line's end under the star |
+
 Settings page names follow their route slugs: `library`, `appearance`, `layout`, `swipe-actions`,
 `playback`, `history`, `followed-artists`, `disliked-songs`, `lyrics-and-tags`, `downloads`,
 `accounts`, `developer` and `version-history`. Data targets use Core's `canvasTarget`; an absent
