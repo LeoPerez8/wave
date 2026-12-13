@@ -6,14 +6,22 @@
 #                                           keeping node_modules
 #   scripts/lane.sh sync <lane>             install in a lane (offline, frozen) only when its
 #                                           lockfile changed since its last install
-#   scripts/lane.sh list                    each lane with its branch and owner, or free
+#   scripts/lane.sh list                    each lane with its branch, state and owner, or free
 #   scripts/lane.sh main                    put the main checkout on the newest origin/main
 # Lanes 1 to 8 are always there to take. With all 8 taken, take opens lane 9 and up, to 12 at
 # most, only while the machine has room for another (room_problems): free memory, committed
 # memory, CPU load and free disk, read at that moment. A refusal names each reading out of range.
+# A taken lane is active, parked or empty. take records its holder: the agent session's process
+# (the first ancestor of the calling shell that isn't a shell), with its start time so a reused
+# PID doesn't count. Active: the holder is alive and the branch hasn't merged. Parked: the lane
+# holds work (changed files, or commits on no remote). Empty: no work, and the holder is gone or
+# the branch's commits are all on origin/main. With no lane free, take reuses an empty one before
+# it opens one past the base; it never touches an active or parked lane. A lane taken before
+# holders were recorded counts as empty only once git hasn't written to it for 24 hours.
 # WAVE_LANE_ROOT (default C:/w) says where the lanes live, and WAVE_LANE_OWNER who takes one
 # (default: the time it was taken). For tests only: WAVE_LANES and WAVE_LANE_CEILING can lower the
-# 8 and the 12, never raise them, and WAVE_LANE_READINGS stands in for the machine's readings.
+# 8 and the 12, never raise them, WAVE_LANE_READINGS stands in for the machine's readings, and
+# WAVE_LANE_PROCESSES and WAVE_LANE_SELF for the process table and the calling process.
 set -euo pipefail
 
 lane_root="${WAVE_LANE_ROOT:-C:/w}"
@@ -58,6 +66,8 @@ git_dir() {
 
 # The lane's own git dir holds its owner and its lockfile stamp, out of the tree.
 owner_file() { echo "$(git_dir "$1")/wave-lane-owner"; }
+# "<pid> <start> <base commit> <T3 thread>": the holder take recorded, and where the lane began.
+holder_file() { echo "$(git_dir "$1")/wave-lane-holder"; }
 stamp_file() { echo "$(git_dir "$1")/wave-lane-lockfile"; }
 
 # Free: not made yet, or a worktree with no owner. Any other folder there is left alone.
@@ -65,6 +75,123 @@ lane_is_free() { [ ! -e "$1" ] || { [ -e "$1/.git" ] && [ ! -e "$(owner_file "$1
 
 # Writes the owner file only if there is none, so two takers never get the same lane.
 claim() { (set -o noclobber && echo "$owner" >"$(owner_file "$1")") 2>/dev/null; }
+
+# The process table, one "<pid> <parent pid> <start> <name>" per line, read once per run.
+process_table=""
+load_processes() {
+  [ -z "$process_table" ] || return 0
+  if [ -n "${WAVE_LANE_PROCESSES+set}" ]; then
+    process_table="$WAVE_LANE_PROCESSES"
+  elif command -v powershell.exe >/dev/null; then
+    process_table="$(powershell.exe -NoProfile -NonInteractive -Command '
+      Get-CimInstance Win32_Process | ForEach-Object {
+        "{0} {1} {2} {3}" -f $_.ProcessId, $_.ParentProcessId, $_.CreationDate.Ticks, $_.Name }' |
+      tr -d '\r')"
+  else
+    local stat line name
+    process_table="$(for stat in /proc/[0-9]*/stat; do
+      line="$(cat "$stat" 2>/dev/null)" || continue
+      name="${line#*(}" name="${name%)*}"
+      # shellcheck disable=SC2086 # the fields after the name, split on purpose
+      set -- ${line##*) }
+      echo "${stat//[^0-9]/} $2 ${20} ${name// /_}"
+    done)"
+  fi
+  process_table+=$'\n'
+}
+
+# The process that runs this script: Git Bash's Windows PID, else the shell's own.
+self_pid() {
+  if [ -n "${WAVE_LANE_SELF:-}" ]; then
+    echo "$WAVE_LANE_SELF"
+  elif [ -r "/proc/$$/winpid" ]; then
+    cat "/proc/$$/winpid"
+  else
+    echo "$$"
+  fi
+}
+
+# Shells and the small programs between an agent and its shell.
+shell_names='^(bash|sh|dash|zsh|fish|pwsh|powershell|cmd|conhost|env|timeout|nohup|setsid|winpty)(\.exe)?$'
+
+# The holder, as "<pid> <start>": the first ancestor of this script that isn't a shell.
+find_holder() {
+  local pid line ppid start name i
+  pid="$(self_pid)"
+  for ((i = 0; i < 32; i++)); do
+    line="$(awk -v p="$pid" '$1 == p {print; exit}' <<<"$process_table")"
+    [ -n "$line" ] || return 1
+    read -r _ ppid start name <<<"$line"
+    if ! [[ "${name,,}" =~ $shell_names ]]; then
+      echo "$pid $start"
+      return
+    fi
+    pid="$ppid"
+  done
+  return 1
+}
+
+holder_alive() { awk -v p="$1" -v s="$2" '$1 == p && $3 == s {f = 1} END {exit !f}' <<<"$process_table"; }
+
+# Work only this lane has: changed or new files, or commits on no remote.
+holds_work() {
+  [ -n "$(git -C "$1" status --porcelain 2>/dev/null)" ] ||
+    [ -n "$(git -C "$1" rev-list -n 1 HEAD --not --remotes 2>/dev/null)" ]
+}
+
+# Git wrote to [git dir]'s HEAD or its log within the last 24 hours.
+touched_today() {
+  local log="$1/logs/HEAD"
+  [ -e "$log" ] || log="$1/HEAD"
+  [ -z "$(find "$log" -mmin +1440 2>/dev/null)" ]
+}
+
+# A taken lane's state: active, parked, empty, or unknown (taken before holders were recorded,
+# and written to within 24 hours). Reads git only when the holder can't settle it alone.
+lane_state() {
+  local lane="$1" gd pid start base
+  gd="$(git_dir "$lane")"
+  if [ -e "$(holder_file "$lane")" ]; then
+    read -r pid start base _ <"$(holder_file "$lane")"
+    if [ "$(git -C "$lane" rev-parse HEAD)" != "$base" ] &&
+      git -C "$lane" merge-base --is-ancestor HEAD origin/main 2>/dev/null; then
+      :
+    elif holder_alive "$pid" "$start"; then
+      echo active
+      return
+    fi
+  elif touched_today "$gd"; then
+    holds_work "$lane" && echo parked || echo unknown
+    return
+  fi
+  holds_work "$lane" && echo parked || echo empty
+}
+
+# Records the calling agent as [lane]'s holder, and where the lane begins.
+record_holder() {
+  local holder
+  holder="$(find_holder)" || { rm -f "$(holder_file "$1")"; return 0; }
+  echo "$holder $(git -C "$1" rev-parse HEAD) ${T3CODE_THREAD_ID:--}" >"$(holder_file "$1")"
+}
+
+# Resets [lane] and frees it, keeping node_modules.
+reset_lane() {
+  git -C "$1" reset -q --hard
+  git -C "$1" clean -q -fdx -e node_modules
+  git -C "$1" switch -q --detach
+  rm -f "$(holder_file "$1")"
+}
+
+# Takes over an empty lane: only one taker can move its owner file aside, so only one wins.
+reuse_lane() {
+  local lane="$1" aside
+  aside="$(owner_file "$lane").reused.$$"
+  mv "$(owner_file "$lane")" "$aside" 2>/dev/null || return 1
+  echo "lane.sh: reusing $(basename "$lane"), empty ($(git -C "$lane" branch --show-current), $(cat "$aside"))." >&2
+  reset_lane "$lane"
+  rm -f "$aside"
+  claim_lane "$lane" "$2"
+}
 
 # The machine's readings, as "<free memory MB> <committed %> <CPU %> <free disk GB>": Windows'
 # own counters through PowerShell, else Linux's /proc and df.
@@ -125,6 +252,12 @@ claim_free_lane() {
     lane="$(lane_path "$n")"
     lane_is_free "$lane" && claim_lane "$lane" "$1" && return
   done
+  # An empty lane, made already, before one past the base.
+  for ((n = 1; n <= ceiling; n++)); do
+    lane="$(lane_path "$n")"
+    [ -e "$lane/.git" ] && ! lane_is_free "$lane" && [ "$(lane_state "$lane")" = empty ] &&
+      reuse_lane "$lane" "$1" && return
+  done
   for ((n = base_lanes + 1; n <= ceiling; n++)); do
     lane_is_free "$(lane_path "$n")" && break
   done
@@ -184,7 +317,7 @@ taken=""
 unclaim_on_failure() {
   [ "$?" -ne 0 ] && [ -n "$taken" ] || return 0
   git -C "$taken" switch -q --detach 2>/dev/null || true
-  rm -f "$(owner_file "$taken")"
+  rm -f "$(holder_file "$taken")" "$(owner_file "$taken")"
 }
 
 take() {
@@ -194,12 +327,14 @@ take() {
   git fetch -q origin
   git rev-parse -q --verify "$base^{commit}" >/dev/null || die "$base is not a commit."
   trap unclaim_on_failure EXIT
+  load_processes
   taken="$(claim_free_lane "$base")" || exit 1
   if branch_exists "$branch"; then
     git -C "$taken" switch -q "$branch"
   else
     git -C "$taken" switch -q --no-track -c "$branch" "$base"
   fi
+  record_holder "$taken"
   install_if_changed "$taken" --offline
   echo "$taken"
 }
@@ -215,14 +350,13 @@ lane_named() {
 release() {
   local lane
   lane="$(lane_named "$1")"
-  git -C "$lane" reset -q --hard
-  git -C "$lane" clean -q -fdx -e node_modules
-  git -C "$lane" switch -q --detach
+  reset_lane "$lane"
   rm -f "$(owner_file "$lane")"
 }
 
 list() {
   local n lane
+  load_processes
   for ((n = 1; n <= ceiling; n++)); do
     lane="$(lane_path "$n")"
     # Past the base, only the lanes made so far.
@@ -230,7 +364,7 @@ list() {
     if lane_is_free "$lane"; then
       echo "lane-$n  free"
     else
-      echo "lane-$n  $(git -C "$lane" branch --show-current)  $(cat "$(owner_file "$lane")")"
+      echo "lane-$n  $(git -C "$lane" branch --show-current)  $(lane_state "$lane")  $(cat "$(owner_file "$lane")")"
     fi
   done
 }
@@ -255,5 +389,5 @@ case "${1:-}" in
     ;;
   list) list ;;
   main) main_checkout ;;
-  *) sed -n 3,16p "$0" >&2; exit 64 ;;
+  *) sed -n 3,24p "$0" >&2; exit 64 ;;
 esac
