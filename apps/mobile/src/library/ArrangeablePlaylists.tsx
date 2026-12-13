@@ -203,7 +203,7 @@ const playlistFind = (playlist: PlaylistRow): PlaylistFindText => playlistFindTe
  * query narrows the list to the playlists found, in the list's order, and
  * nothing drags until it's cleared.
  */
-export function ArrangeablePlaylists({
+export const ArrangeablePlaylists = memo(function ArrangeablePlaylists({
   playlists,
   layout,
   tile,
@@ -313,4 +313,4 @@ export function ArrangeablePlaylists({
       </HeldAnimatedScrollView>
     </FindFrame>
   );
-}
+});

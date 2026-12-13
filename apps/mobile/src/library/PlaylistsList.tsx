@@ -201,6 +201,11 @@ export function PlaylistsList({ empty }: { empty: string }) {
   const tile = useTileSize(layout);
   const { fontScale } = useWindowDimensions();
   const selection = useListSelection({ items: playlists, keyOf, target: playlistsOf });
+  const header = useMemo(
+    () => <PlaylistsHeader count={playlists.length} footer={<FavoritesExportLine />} />,
+    [playlists.length],
+  );
+  const lead = useMemo(() => <ImportBatchLine />, []);
   const ids = useMemo(() => playlists.map((playlist) => playlist.id), [playlists]);
   const collaborations = useShownCollaborations();
   const renderPlaylist = useCallback(
@@ -249,8 +254,8 @@ export function PlaylistsList({ empty }: { empty: string }) {
       tile={tile}
       rowHeight={rowHeight(layout, tile, fontScale)}
       selecting={selection.selecting}
-      header={<PlaylistsHeader count={playlists.length} footer={<FavoritesExportLine />} />}
-      lead={<ImportBatchLine />}
+      header={header}
+      lead={lead}
       renderPlaylist={renderPlaylist}
     />
   );

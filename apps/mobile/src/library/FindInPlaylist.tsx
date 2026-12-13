@@ -15,6 +15,7 @@ import {
   type ReactNode,
   type RefObject,
   useCallback,
+  useDeferredValue,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -137,6 +138,7 @@ export function useFindInList<T>(
   scrollTo: (y: number) => void,
   findable = true,
   inTab = false,
+  deferFilter = false,
 ): FindInList<T> {
   const { height } = useWindowDimensions();
   const keepVisible = useKeepFindVisible();
@@ -154,7 +156,10 @@ export function useFindInList<T>(
     () => createFindableList(songs, describe, findable),
     [songs, describe, findable],
   );
-  const { found, songs: shown, placeOf } = useMemo(() => list.show(query), [list, query]);
+  // Keep the input responsive. Clearing must restore the full list before its saved scroll.
+  const deferred = useDeferredValue(deferFilter ? query : "");
+  const filter = deferFilter && hasFindQuery(query) ? deferred : query;
+  const { found, songs: shown, placeOf } = useMemo(() => list.show(filter), [list, filter]);
   // Hidden lists never ask for a turn. A focused field prepares between keystrokes.
   const [focused, onFocusChange] = useState(false);
   const preparingFind = findable && (focused || hasFindQuery(query));
@@ -211,20 +216,36 @@ export function useFindInList<T>(
     const frame = requestAnimationFrame(() => scroll.current.scrollTo(y));
     return () => cancelAnimationFrame(frame);
   }, [pinned]);
-  return {
-    query,
-    onFocusChange,
-    onChange,
-    clear,
-    found,
-    shown,
-    placeOf,
-    pinned,
-    initialOffset,
-    initialScrollOffset: queried ? undefined : initialOffset,
-    openingOffset: placement.initialOffset,
-    minHeight,
-  };
+  return useMemo(
+    () => ({
+      query,
+      onFocusChange,
+      onChange,
+      clear,
+      found,
+      shown,
+      placeOf,
+      pinned,
+      initialOffset,
+      initialScrollOffset: queried ? undefined : initialOffset,
+      openingOffset: placement.initialOffset,
+      minHeight,
+    }),
+    [
+      query,
+      onFocusChange,
+      onChange,
+      clear,
+      found,
+      shown,
+      placeOf,
+      pinned,
+      initialOffset,
+      queried,
+      placement.initialOffset,
+      minHeight,
+    ],
+  );
 }
 
 /**
@@ -238,6 +259,7 @@ export function useFindInLegendList<T>(
   describe: (song: T) => PlaylistFindText | null,
   enabled: boolean,
   inTab = false,
+  deferFilter = false,
 ): FindInList<T> {
   return useFindInList(
     songs,
@@ -246,6 +268,7 @@ export function useFindInLegendList<T>(
     (y) => void list.current?.scrollToOffset({ offset: y, animated: false }),
     enabled,
     inTab,
+    deferFilter,
   );
 }
 
