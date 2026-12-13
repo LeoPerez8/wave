@@ -1,4 +1,4 @@
-import { parseTrackId, type MagicSong, type TransitionSound } from "@wave/core";
+﻿import { finishSteps, parseTrackId, type MagicSong, type TransitionSound } from "@wave/core";
 
 interface Profiles {
   readonly playableMagic: readonly MagicSong[];
@@ -7,10 +7,27 @@ interface Profiles {
   readonly libraryMoodFeatures: ReadonlyMap<string, TransitionSound>;
 }
 
-export const mobileTransitionFeature = (data: Profiles, id: string) => {
+export const mobileTransitionFeature = (
+  data: Pick<Profiles, "moodFeatures" | "libraryMoodFeatures">,
+  id: string,
+) => {
   const ref = parseTrackId(id);
   return ref?.kind === "yt" ? data.moodFeatures.get(ref.videoId) : data.libraryMoodFeatures.get(id);
 };
+
+export function* mobileTailSteps(
+  id: string,
+  data: Profiles,
+  queued: (id: string) => MagicSong | undefined,
+) {
+  for (const songs of [data.playableMagic, data.previousFound]) {
+    for (const song of songs) {
+      if (song.trackId === id) return song;
+      yield;
+    }
+  }
+  return queued(id);
+}
 
 /** Resolve the live tail at the final slice, including manual entries outside the radio. */
 export const mobileBatchTransitions = (
@@ -22,10 +39,7 @@ export const mobileBatchTransitions = (
   seedId?: string | null,
 ) => {
   if (!id) return null;
-  const preceding =
-    data.playableMagic.find((song) => song.trackId === id) ??
-    data.previousFound.find((song) => song.trackId === id) ??
-    queued(id);
+  const preceding = finishSteps(mobileTailSteps(id, data, queued));
   return preceding
     ? {
         preceding,

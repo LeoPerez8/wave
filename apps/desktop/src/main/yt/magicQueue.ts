@@ -314,7 +314,7 @@ export const createMagicQueue = (deps: MagicQueueDeps): MagicQueueShape => {
     return {
       playableTail: tail,
       tailComplete: tail !== null,
-      tailFeatures: (tail === null ? undefined : deps.cachedFeatureOf?.(tail)) ?? {},
+      tailFeatures: { ...(tail === null ? undefined : deps.cachedFeatureOf?.(tail)) },
     };
   };
 
@@ -444,50 +444,54 @@ export const createMagicQueue = (deps: MagicQueueDeps): MagicQueueShape => {
           })
         : undefined,
     );
-    if (batch.trackIds.length > 0) {
-      save(batch.session);
-      for (const song of batch.songs) if (song.source === "stream") found.set(song.trackId, song);
-      await deps.dispatch({ type: "append", trackIds: [...batch.trackIds] });
-    }
-    if (isOrdinaryCaptureSession(live))
-      deps.capture?.({
-        ...captureTags(live.id),
-        ...captureTrail(queueBeforeAppend),
-        tailArtists: preceding?.artists ?? [],
-        phase: live.batches === 0 ? "start" : "append",
-        sessionId: live.id,
-        capturedAt: now(),
-        elapsedMs: now() - captureStartedAt,
-        soundRequests: soundRequestCount() - requestsBefore,
-        seed: { id: live.seed.id, title: live.seed.title, artists: live.radioArtists },
-        seedFeatures: { ...deps.cachedFeatureOf?.(live.seed.id) },
-        session: live,
-        settings: {
-          shuffle: queueBeforeAppend.shuffle,
-          faithfulness: sliders.faithfulness,
-          popularity: sliders.popularity,
-        },
-        candidates: [
-          ...pools.seed.map((song, rank) => ({ song, rank, pool: "seed" as const })),
-          ...pools.liked.map((song, rank) => ({ song, rank, pool: "liked" as const })),
-        ].map(({ song, rank, pool }) => ({
-          trackId: song.trackId,
-          recordingId: song.song?.videoId ?? (song.source === "library" ? song.trackId : null),
-          rank,
-          score: song.score,
-          pool,
-          priority: 0,
-          features: deps.cachedFeatureOf?.(song.trackId) ?? {},
-          snapshot: song,
-        })),
-        accepted: [...batch.trackIds],
-      });
     if (batch.trackIds.length === 0)
       return status === "offline" || !connected
         ? "offline"
         : status === "failed"
           ? "failed"
           : "empty";
+    const evidence =
+      deps.capture && isOrdinaryCaptureSession(live)
+        ? ({
+            ...captureTags(live.id),
+            ...captureTrail(queueBeforeAppend),
+            tailArtists: preceding?.artists ?? [],
+            phase: live.batches === 0 ? "start" : "append",
+            sessionId: live.id,
+            seed: { id: live.seed.id, title: live.seed.title, artists: live.radioArtists },
+            seedFeatures: { ...deps.cachedFeatureOf?.(live.seed.id) },
+            session: live,
+            settings: {
+              shuffle: queueBeforeAppend.shuffle,
+              faithfulness: sliders.faithfulness,
+              popularity: sliders.popularity,
+            },
+            candidates: [
+              ...pools.seed.map((song, rank) => ({ song, rank, pool: "seed" as const })),
+              ...pools.liked.map((song, rank) => ({ song, rank, pool: "liked" as const })),
+            ].map(({ song, rank, pool }) => ({
+              trackId: song.trackId,
+              recordingId: song.song?.videoId ?? (song.source === "library" ? song.trackId : null),
+              rank,
+              score: song.score,
+              pool,
+              priority: 0,
+              features: { ...deps.cachedFeatureOf?.(song.trackId) },
+              snapshot: song,
+            })),
+            accepted: [...batch.trackIds],
+          } as const)
+        : undefined;
+    save(batch.session);
+    for (const song of batch.songs) if (song.source === "stream") found.set(song.trackId, song);
+    await deps.dispatch({ type: "append", trackIds: [...batch.trackIds] });
+    if (evidence)
+      deps.capture?.({
+        ...evidence,
+        capturedAt: now(),
+        elapsedMs: now() - captureStartedAt,
+        soundRequests: soundRequestCount() - requestsBefore,
+      });
     return "appended";
   };
 

@@ -62,6 +62,7 @@ const setup = ({
   streamGenres,
   captures,
   rejectAppend,
+  warmDuringAppend,
 }: {
   readonly streamGenres?: ReadonlyMap<string, StreamGenres>;
   readonly sliders?: MixSliders;
@@ -72,6 +73,7 @@ const setup = ({
   readonly online?: boolean;
   readonly continuation?: () => MagicQueueInput | null;
   readonly captures?: QueueCapture[];
+  readonly warmDuringAppend?: boolean;
   readonly rejectAppend?: boolean;
 } = {}) => {
   let state: QueueState = EMPTY_QUEUE;
@@ -84,10 +86,13 @@ const setup = ({
     sleepTimer: null as SleepTimer | null,
     continueQueue: true,
   };
+  let warm = false;
   const magic = createMagicQueue({
+    cachedFeatureOf: () => (warm ? { energy: 0.8, acousticness: 0.2, valence: 0.5 } : undefined),
     sound: (songs, ids) => requested.push(...ids.map(String), ...songs.map((s) => s.videoId)),
     queue: () => state,
     dispatch: async (command: QueueCommand) => {
+      if (warmDuringAppend && command.type === "append") warm = true;
       if (rejectAppend && command.type === "append") throw new Error("Queue replaced");
       state = reduceQueue(state, command, () => 0).state;
     },
@@ -557,4 +562,20 @@ test("a rejected append contributes no recommendations to replay", async () => {
   await magic.startSampled("development", new Set());
   await magic.settled();
   assert.equal(queueCaptureReport(captures).cohorts.development.edges.total, 0);
+});
+
+test("a cold selection stays cold when the profile worker fills the cache during append", async () => {
+  const captures: QueueCapture[] = [];
+  const { magic } = setup({ captures, warmDuringAppend: true });
+  await magic.start({
+    seed: { kind: "track", id: "1", title: "Get Lucky" },
+    songs: [getLucky],
+    streamed: [],
+  });
+  await magic.settled();
+  const batch = captures[1]!;
+  assert.deepEqual(batch.seedFeatures, {});
+  assert.deepEqual(batch.tailFeatures, {});
+  assert.ok(batch.candidates.length > 0);
+  for (const row of batch.candidates) assert.deepEqual(row.features, {});
 });
