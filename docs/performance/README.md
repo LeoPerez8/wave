@@ -63,8 +63,10 @@ node scripts/perf/perf.ts run --dry-run             # the whole pipeline on a si
 - `--meta key=value`: records a value as given. On a plain APK, pass the Library's size this way
   (`--meta library.tracks=12000 --meta library.playEvents=54000`).
 - `--glass <probe>`: launches Wave with a glass probe (perf builds only; #316): `live`,
-  `coalesced`, `blur`, `record` or `off`. Each drops glass layers so runs differ by one cost; see
-  `perf.ts scenarios` and `docs/performance/316-glass-frame-budget.md`. The run stops before
+  `coalesced`, `blur`, `record` or `off`. Since #2185, Full glass shares its backdrop in
+  `live`, `blur` and `record`, so each step still removes one cost. The original `coalesced`
+  probe now matches `live` on Full glass. Use a build from before #2185 for the old comparison
+  in `docs/performance/316-glass-frame-budget.md`. The run stops before
   measuring when the app reports a different probe than asked.
 - `--perfetto`: records a Perfetto trace per scenario under `perf-results/traces/`.
 - `--serial <serial>`: picks the phone when more than one is attached.

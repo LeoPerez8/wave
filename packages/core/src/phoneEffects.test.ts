@@ -284,7 +284,7 @@ describe("glassLayers on a weak phone", () => {
       backdrop: true,
       blur: 24,
       refraction: 12,
-      coalesce: false,
+      coalesce: true,
       opaque: false,
     });
   });

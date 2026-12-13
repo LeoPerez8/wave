@@ -192,6 +192,7 @@ export function LookScreen({
             pointerEvents="none"
             style={StyleSheet.absoluteFill}
             backdropNativeId={layers.backdrop ? backdrop : null}
+            coalesce={layers.coalesce}
             blurRadius={blur}
             refraction={0}
             cornerRadius={bar.height / 2}
