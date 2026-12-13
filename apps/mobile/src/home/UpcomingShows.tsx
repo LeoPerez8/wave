@@ -1,4 +1,5 @@
 import { fullRadius, showCardDate, type FollowShow, type FollowedArtist } from "@wave/core";
+import { memo, useMemo } from "react";
 import { Linking, View, useWindowDimensions } from "react-native";
 
 import { ArtistImage } from "@/catalog/ArtistImage";
@@ -23,11 +24,11 @@ const STUB = CELL * 10;
 const CARD = CELL * 34;
 /** The notches cut where the stub tears off. */
 const NOTCH = CELL * 2;
-const PERFORATION_DOTS = 40;
+const PERFORATION_WIDTH = 2;
 
 /**
  * The tear line between stub and body: a notch cut from each edge and a
- * column of holes, all in the ground's tone, so the card reads as a ticket.
+ * single dashed line, all in the ground's tone, so the card reads as a ticket.
  */
 function Perforation({ at }: { at: number }) {
   const notch = {
@@ -38,16 +39,28 @@ function Perforation({ at }: { at: number }) {
   };
   return (
     <>
-      <View className="absolute bg-background" style={{ ...notch, top: -NOTCH / 2 }} />
-      <View className="absolute bg-background" style={{ ...notch, bottom: -NOTCH / 2 }} />
       <View
-        className="absolute overflow-hidden"
-        style={{ left: at - 1, top: NOTCH, bottom: NOTCH, width: 2, gap: CELL / 2 }}
-      >
-        {Array.from({ length: PERFORATION_DOTS }, (_, index) => (
-          <View key={index} className="bg-background" style={{ width: 2, height: 2 }} />
-        ))}
-      </View>
+        pointerEvents="none"
+        className="absolute bg-background"
+        style={{ ...notch, top: -NOTCH / 2 }}
+      />
+      <View
+        pointerEvents="none"
+        className="absolute bg-background"
+        style={{ ...notch, bottom: -NOTCH / 2 }}
+      />
+      <View
+        pointerEvents="none"
+        className="absolute border-background"
+        style={{
+          left: at - PERFORATION_WIDTH / 2,
+          top: NOTCH,
+          bottom: NOTCH,
+          width: PERFORATION_WIDTH,
+          borderLeftWidth: PERFORATION_WIDTH,
+          borderStyle: "dashed",
+        }}
+      />
     </>
   );
 }
@@ -61,13 +74,24 @@ function Perforation({ at }: { at: number }) {
  * never reads as an album, a mix or a playlist. A tap opens the ticket page;
  * a long press offers Go to Artist and Open Tickets.
  */
-function ShowCard({ show, artist }: { show: FollowShow; artist: FollowedArtist }) {
+const ShowCard = memo(function ShowCard({
+  show,
+  artist,
+  cardWidth,
+  stubWidth,
+}: {
+  show: FollowShow;
+  artist: FollowedArtist;
+  cardWidth: number;
+  stubWidth: number;
+}) {
   const { language, strings } = useLocalisation();
   const copy = strings.upcomingShows;
-  const { width, fontScale } = useWindowDimensions();
-  const cardWidth = showCardWidth(width, fontScale);
-  const stubWidth = STUB * Math.min(Math.max(1, fontScale), 1.5);
-  const date = showCardDate(language, show.startsAt);
+  const date = useMemo(() => showCardDate(language, show.startsAt), [language, show.startsAt]);
+  const artistImage = useMemo(
+    () => ({ name: artist.name, thumbPath: null, artworkPath: null }),
+    [artist.name],
+  );
   const openTickets = () => {
     void Linking.openURL(show.ticketUrl).catch(() => showMessage(artist.name, copy.openFailed));
   };
@@ -130,10 +154,7 @@ function ShowCard({ show, artist }: { show: FollowShow; artist: FollowedArtist }
           )}
         </View>
         <View className="flex-1" style={{ padding: CELL * 2, gap: CELL }}>
-          <ArtistImage
-            artist={{ name: artist.name, thumbPath: null, artworkPath: null }}
-            size={CELL * 5}
-          />
+          <ArtistImage artist={artistImage} size={CELL * 5} />
           <View>
             <Text numberOfLines={2} variant="body" weight={500}>
               {artist.name}
@@ -150,7 +171,7 @@ function ShowCard({ show, artist }: { show: FollowShow; artist: FollowedArtist }
       </View>
     </Press>
   );
-}
+});
 
 /** A card's width in a window [width] wide, at [fontScale]: it grows with the text. */
 const showCardWidth = (width: number, fontScale: number): number =>
@@ -158,24 +179,41 @@ const showCardWidth = (width: number, fontScale: number): number =>
 
 /**
  * Home's Upcoming Shows: absent until a shows-level artist has a show coming
- * in the country. Its row mounts the cards in sight first and the rest in the
- * frames after: every card is a ticket of some ninety views, and an owner
- * following many touring artists held Home's first rows for most of a second
- * drawing them all at once (#1487).
+ * in the country. Its recycled row mounts only the cards in sight and a little
+ * ahead (#1487, #1556), and each ticket draws its tear line in a single view (#2175).
  */
 export function UpcomingShows({ title }: { title: string }) {
   const { showCards: cards, follows } = useHomeFollow();
   const { width, fontScale } = useWindowDimensions();
+  const cardWidth = showCardWidth(width, fontScale);
+  const stubWidth = STUB * Math.min(Math.max(1, fontScale), 1.5);
+  const followsByKey = useMemo(
+    () => new Map(follows.map((follow) => [follow.key, follow])),
+    [follows],
+  );
+  const items = useMemo(
+    () =>
+      cards.flatMap((show) => {
+        const artist = followsByKey.get(show.artistKey);
+        return artist === undefined
+          ? []
+          : [
+              <ShowCard
+                key={show.id}
+                show={show}
+                artist={artist}
+                cardWidth={cardWidth}
+                stubWidth={stubWidth}
+              />,
+            ];
+      }),
+    [cards, followsByKey, cardWidth, stubWidth],
+  );
   if (cards.length === 0) return null;
   return (
     <TitledSection title={title}>
-      <CoverRow recycled tile={showCardWidth(width, fontScale)}>
-        {cards.flatMap((show) => {
-          const artist = follows.find((f) => f.key === show.artistKey);
-          return artist === undefined
-            ? []
-            : [<ShowCard key={show.id} show={show} artist={artist} />];
-        })}
+      <CoverRow recycled tile={cardWidth}>
+        {items}
       </CoverRow>
     </TitledSection>
   );
