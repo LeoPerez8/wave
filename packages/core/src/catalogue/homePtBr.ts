@@ -61,5 +61,12 @@ export const homePtBr: typeof homeEn = {
     notServed: "Não é mais público",
     editNote:
       "Só aparecem perfis públicos com uma órbita. Quem estiver indisponível volta sozinho.",
+    listening: (title: string, artist: string) => `Ouvindo · ${title} — ${artist}`,
+    listened: (minutes: number, title: string, artist: string) =>
+      `Ouviu há ${minutes} min · ${title} — ${artist}`,
+    listeningLabel: (name: string, title: string, artist: string) =>
+      `${name} está ouvindo ${title}, de ${artist}. Começa uma Fila Mágica guiada pelo gosto de ${name}`,
+    listenedLabel: (name: string, minutes: number, title: string, artist: string) =>
+      `${name} ouviu ${title}, de ${artist}, há ${minutes} ${minutes === 1 ? "minuto" : "minutos"}. Começa uma Fila Mágica guiada pelo gosto de ${name}`,
   },
 };

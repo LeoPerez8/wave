@@ -9,7 +9,7 @@
  */
 import { accountPhotoUrl } from "./accountPhoto.ts";
 import type { InviteAccount, PendingInvite } from "./collaborationScreen.ts";
-import type { ListeningStart } from "./listeningNow.ts";
+import { parseServedListening, type ListeningStart, type ServedListening } from "./listeningNow.ts";
 import { type OrbitSummary, parseOrbitSummary } from "./orbitSummary.ts";
 import type { ServedOrbit } from "./otherOrbits.ts";
 import {
@@ -423,6 +423,18 @@ export const orbitsCall = (): CollaborationCall<readonly ServedOrbit[]> =>
  */
 export const listeningStartCall = (start: ListeningStart): CollaborationCall<null> =>
   call("POST", "/v1/listening", start, nothing);
+
+/**
+ * `GET /v1/listening`: the other public accounts' starts from the last hour and the service's
+ * time (Listening now); a row that isn't a start is dropped.
+ */
+export const listeningCall = (): CollaborationCall<ServedListening> =>
+  call(
+    "GET",
+    "/v1/listening",
+    undefined,
+    some((body) => parseServedListening(parse(body))),
+  );
 
 /** An id or cursor as the routes take it in a query. */
 const ID = "[0-9A-Za-z_-]{1,128}";

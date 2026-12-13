@@ -41,17 +41,28 @@ const eva: ServedOrbit = {
 };
 Object.assign(globalThis, {
   [HARNESS]: {
-    shown: { carousels: [eva], edit: [], invitation: false },
+    shown: { carousels: [{ orbit: eva, line: null }], edit: [], invitation: false },
     covers: new Map(),
     menus: [] as [string, number, unknown, unknown][],
     queues: [] as [string, number | "all"][],
+    owners: [] as unknown[],
     shownTiles: [] as unknown[],
+    reduceMotion: false,
+    repeats: [] as unknown[],
   },
 });
 
 interface Harness {
+  shown: unknown;
   menus: [string, number, unknown, unknown][];
   queues: [string, number | "all"][];
+  owners: { summary: { orbit: OrbitSong[] } }[];
+  reduceMotion: boolean;
+  repeats: {
+    animation: { to: number; options: { duration: number; easing: unknown } };
+    times: number;
+    reverse: boolean;
+  }[];
   shownTiles: unknown[];
 }
 const harness = (globalThis as unknown as Record<string, Harness>)[HARNESS]!;
@@ -71,6 +82,20 @@ const [{ OtherOrbitsSection }] = await loadWithStubs<[typeof import("./OtherOrbi
   [import.meta.resolve("./OtherOrbits.tsx")],
   {
     ...nativeStubs(),
+    "react-native": stubModule(
+      `export const View = "view";
+       export const useWindowDimensions = () => ({ fontScale: 2, width: 400, height: 800 });`,
+    ),
+    "react-native-reanimated": stubModule(
+      `export const Easing = { linear: "linear" };
+       export const useReducedMotion = () => ${shared}.reduceMotion;
+       export const useSharedValue = (initial) => ({ value: initial, get() { return this.value; }, set(next) { this.value = next; } });
+       export const withTiming = (to, options) => ({ to, options });
+       export const withRepeat = (animation, times, reverse) => { ${shared}.repeats.push({ animation, times, reverse }); return 0; };
+       export const cancelAnimation = () => {};`,
+    ),
+    "@/components/WaveMark": host("WaveMark"),
+    "@/theme/useThemeColor": stubModule(`export const useThemeColor = (name) => "colour:" + name;`),
     ...iconStubs({ IconPlayerPlay: "IconPlayerPlay" }),
     "@/catalog/CoverRow": stubModule(
       `import { createElement } from ${reactModule};
@@ -88,6 +113,10 @@ const [{ OtherOrbitsSection }] = await loadWithStubs<[typeof import("./OtherOrbi
       `const localisation = { strings: { home: { otherOrbits: {
          edit: "Edit", play: (name) => "Play " + name,
          startFrom: (title, credit, name) => title + ", " + credit + ", " + name,
+         listening: (title, credit) => "Listening · " + title + " — " + credit,
+         listened: (minutes, title, credit) => "Listened " + minutes + " min ago · " + title + " — " + credit,
+         listeningLabel: (name, title, credit) => name + " is listening to " + title,
+         listenedLabel: (name, minutes, title, credit) => name + " listened to " + title + " " + minutes,
        }, sections: { "other-orbits": "Other orbits" } } } };
        export const useLocalisation = () => localisation;
        export const currentLocalisation = () => localisation;`,
@@ -97,10 +126,10 @@ const [{ OtherOrbitsSection }] = await loadWithStubs<[typeof import("./OtherOrbi
     "@/overlay/overlay": stubModule(`export const openOverlay = () => {};`),
     "@/playback/magicQueueStart": stubModule(`export const runMagicQueueStart = () => {};`),
     "@/playback/orbitMagicQueue": stubModule(
-      `export const startOrbitMagicQueue = (owner, which) => { ${shared}.queues.push([owner.accountId, which]); return null; };`,
+      `export const startOrbitMagicQueue = (owner, which) => { ${shared}.queues.push([owner.accountId, which]); ${shared}.owners.push(owner); return null; };`,
     ),
     "@/playback/orbitSongActions": stubModule(
-      `export const openOrbitSongActions = (owner, index, magicQueue, select) => ${shared}.menus.push([owner.accountId, index, magicQueue, select]);
+      `export const openOrbitSongActions = (owner, index, magicQueue, select) => { ${shared}.menus.push([owner.accountId, index, magicQueue, select]); ${shared}.owners.push(owner); };
        export const readOrbitTiles = async () => ${shared}.tiles;`,
     ),
     "@/selection/useHomeSelection": stubModule(
@@ -210,4 +239,87 @@ test("while Home selects, a tap checks an orbit's song and a long press does not
   assert.deepEqual(home.toggled, [tiles[3]]);
   assert.deepEqual(home.started, []);
   await act(async () => renderer.unmount());
+});
+
+const playing: OrbitSong = { ...song("playing", "Civil War"), credit: "Guns N' Roses" };
+
+/** Draws the section with Eva's carousel under [line]. */
+const renderWithLine = async (line: unknown) => {
+  Object.assign(harness, {
+    shown: { carousels: [{ orbit: eva, line }], edit: [], invitation: false },
+    menus: [],
+    queues: [],
+    owners: [],
+  });
+  return renderSection(homeSelection(false).selection);
+};
+
+const lineButton = (renderer: ReturnType<typeof create>) =>
+  renderer.root
+    .findAllByType("Press" as never)
+    .find((press) => /listen/.test(String(press.props.accessibilityLabel)));
+
+test("a person listening has the line under their name, and a tap plays that song from their taste", async () => {
+  const renderer = await renderWithLine({ kind: "listening", song: playing });
+  const line = lineButton(renderer)!;
+  assert.equal(line.props.accessibilityLabel, "Eva is listening to Civil War");
+  const texts = line.findAllByType("Text" as never).map((text) => text.props.children);
+  assert.deepEqual(texts, ["Listening · Civil War — Guns N' Roses"]);
+
+  act(() => line.props.onPress());
+  assert.deepEqual(harness.queues, [["eva", 0]]);
+  assert.deepEqual(harness.owners[0]!.summary.orbit, [playing], "the song played is the line's");
+  await act(async () => renderer.unmount());
+});
+
+test("a long press on the line opens the song's menu, whose Magic Queue plays it", async () => {
+  const renderer = await renderWithLine({ kind: "listened", song: playing, minutes: 23 });
+  const line = lineButton(renderer)!;
+  assert.equal(line.props.accessibilityLabel, "Eva listened to Civil War 23");
+  assert.deepEqual(
+    line.findAllByType("Text" as never).map((text) => text.props.children),
+    ["Listened 23 min ago · Civil War — Guns N' Roses"],
+  );
+
+  act(() => line.props.onLongPress());
+  const [[account, index, magicQueue, select]] = harness.menus as [
+    [string, number, () => void, unknown],
+  ];
+  assert.deepEqual([account, index, select], ["eva", 0, undefined]);
+  assert.deepEqual(harness.owners[0]!.summary.orbit, [playing]);
+  magicQueue();
+  assert.deepEqual(harness.queues, [["eva", 0]]);
+  await act(async () => renderer.unmount());
+});
+
+test("without a line, the head has no line button", async () => {
+  const renderer = await renderWithLine(null);
+  assert.equal(lineButton(renderer), undefined);
+  await act(async () => renderer.unmount());
+});
+
+test("the listening line flows Wave's waves at its text size in the accent colour, on repeat", async () => {
+  Object.assign(harness, { reduceMotion: false, repeats: [] });
+  const renderer = await renderWithLine({ kind: "listening", song: playing });
+  const [mark] = renderer.root.findAllByType("WaveMark" as never);
+  assert.equal(mark!.props.size, 13 * 2, "the footnote's size at the font scale");
+  assert.equal(mark!.props.colour, "colour:accent");
+  assert.equal(mark!.props.flow.running, true);
+  const [repeat] = harness.repeats;
+  assert.deepEqual([repeat!.animation.to, repeat!.times, repeat!.reverse], [1, -1, false]);
+  assert.equal(repeat!.animation.options.easing, "linear");
+  await act(async () => renderer.unmount());
+});
+
+test("under Reduce motion the waves stand still, and a listened line has none", async () => {
+  Object.assign(harness, { reduceMotion: true, repeats: [] });
+  const still = await renderWithLine({ kind: "listening", song: playing });
+  const [mark] = still.root.findAllByType("WaveMark" as never);
+  assert.equal(mark!.props.flow, undefined);
+  assert.deepEqual(harness.repeats, []);
+  await act(async () => still.unmount());
+  harness.reduceMotion = false;
+  const listened = await renderWithLine({ kind: "listened", song: playing, minutes: 5 });
+  assert.deepEqual(listened.root.findAllByType("WaveMark" as never), []);
+  await act(async () => listened.unmount());
 });
