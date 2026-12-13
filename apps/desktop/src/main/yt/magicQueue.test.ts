@@ -17,7 +17,7 @@ import {
   type YtAlbumSong,
 } from "@wave/core";
 import { createMagicQueue, type MagicQueueInput, type MagicQueueSong } from "./magicQueue.ts";
-import type { QueueCapture } from "@wave/client";
+import { queueCaptureReport, type QueueCapture } from "@wave/client";
 import type { YtRadioRead } from "./ytPages.ts";
 
 const librarySong = (id: number, title: string): MagicQueueSong => ({
@@ -180,6 +180,63 @@ test("opted-in capture freezes first play and a real first batch for local repla
       ),
   );
   assert.deepEqual(replay.trackIds, batch.accepted);
+});
+
+test("captured first batch and append count the seed's transition and the seam once, replayed by Core", async () => {
+  const captures: QueueCapture[] = [];
+  const { magic, toLast } = setup({ captures });
+  await magic.start({
+    seed: { kind: "track", id: "1", title: "Get Lucky" },
+    songs: [getLucky],
+    streamed: [],
+  });
+  await magic.settled();
+  await toLast();
+  assert.deepEqual(
+    captures.map((row) => [row.phase, row.platform, row.kind]),
+    [
+      ["firstPlay", "desktop", "ordinary"],
+      ["start", "desktop", "ordinary"],
+      ["append", "desktop", "ordinary"],
+    ],
+  );
+  const append = captures[2]!;
+  assert.equal(append.playableTail, captures[1]!.accepted.at(-1));
+  assert.deepEqual(append.reached, ["1", ...captures[1]!.accepted]);
+  const report = queueCaptureReport(captures);
+  const { ordinary } = report.cohorts;
+  assert.equal(ordinary.reproduced, 2);
+  assert.equal(ordinary.mismatched, 0);
+  assert.equal(ordinary.edges.first, 1);
+  assert.equal(ordinary.edges.seam, 1);
+  assert.equal(ordinary.edges.total, captures[1]!.accepted.length + append.accepted.length);
+  assert.equal(report.sessions[0]!.edges[0], `1>${captures[1]!.accepted[0]}`);
+  // No DJ cache was resident: every edge is reported missing, none dropped.
+  assert.equal(ordinary.edges.missing, ordinary.edges.total);
+  assert.equal(ordinary.sessionsWithoutChange, 1);
+});
+
+test("a sampled session starts from a random Library song not sampled before, tagged by cohort", async () => {
+  const captures: QueueCapture[] = [];
+  const { magic, queue } = setup({ captures });
+  const seed = await magic.startSampled("evaluation", new Set(["1"]));
+  await magic.settled();
+  assert.equal(seed, "2");
+  assert.equal(queue().entries[0]?.trackId, "2");
+  assert.ok(captures.length >= 2);
+  for (const row of captures) {
+    assert.equal(row.kind, "sampled-library-seed");
+    assert.equal(row.cohort, "evaluation");
+  }
+  assert.equal(await magic.startSampled("evaluation", new Set(["1", "2"])), null);
+  captures.length = 0;
+  await magic.start({
+    seed: { kind: "track", id: "1", title: "Get Lucky" },
+    songs: [getLucky],
+    streamed: [],
+  });
+  await magic.settled();
+  assert.ok(captures.every((row) => row.kind === "ordinary" && row.cohort === undefined));
 });
 
 test("a Magic Queue from a Library song plays it, with nine recommendations after it", async () => {

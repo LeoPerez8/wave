@@ -259,6 +259,13 @@ const LISTS: readonly BrowseKind[] = ["album", "artist", "playlist"];
 export const ytFeaturesLayer = (options: {
   readonly online: () => boolean;
   readonly capture?: (capture: QueueCapture) => void;
+  /** Research capture (#2153): sampled sessions to start once the Library and YT Music are ready. */
+  readonly sampleCaptures?: {
+    readonly cohort: NonNullable<QueueCapture["cohort"]>;
+    readonly count: number;
+    /** Seeds sampled before, read again before each draw. */
+    readonly used: () => ReadonlySet<string>;
+  };
   /** The app's language, for the name a mix's downloads group under; absent, English. */
   readonly language?: () => AppLanguage;
 }) =>
@@ -489,6 +496,30 @@ export const ytFeaturesLayer = (options: {
           await magicQueue.settled();
         }),
       );
+      const sample = options.sampleCaptures;
+      if (sample !== undefined)
+        yield* Effect.forkScoped(
+          Effect.gen(function* () {
+            // Waits for a scanned Library and YT Music's real radio, up to ten minutes.
+            for (let tries = 0; tries < 300; tries++) {
+              if (
+                library.status().status !== "scanning" &&
+                current().songs.length > 0 &&
+                yt.enabled() &&
+                options.online()
+              )
+                break;
+              yield* Effect.sleep("2 seconds");
+            }
+            for (let n = 0; n < sample.count; n++) {
+              const seed = yield* Effect.promise(() =>
+                magicQueue.startSampled(sample.cohort, sample.used()),
+              );
+              if (seed === null) return;
+              yield* Effect.promise(() => magicQueue.settled());
+            }
+          }),
+        );
 
       const artistSection = createArtistSection({
         db,

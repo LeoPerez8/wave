@@ -147,6 +147,23 @@ const captureQueue = (capture: QueueCapture): void => {
   }
 };
 
+/** The queue's actual playable tail, its known features, and the songs reached so far. */
+const captureTrail = (
+  state: QueueState,
+  featureOf: (trackId: string) => QueueCapture["tailFeatures"] | undefined,
+) => {
+  const tail = state.entries.at(-1)?.trackId ?? null;
+  return {
+    version: 1 as const,
+    kind: "ordinary" as const,
+    platform: "mobile" as const,
+    playableTail: tail,
+    tailComplete: tail !== null,
+    tailFeatures: (tail === null ? undefined : featureOf(tail)) ?? {},
+    reached: state.entries.slice(0, state.index + 1).map((entry) => entry.trackId),
+  };
+};
+
 const isOrdinaryCaptureSession = (session: MagicSession): boolean =>
   session.seed.kind !== "dj" &&
   session.faithful !== true &&
@@ -673,10 +690,8 @@ const begin = (session: MagicSession, startedAt: number, track: QueueTrack) =>
       [track],
     );
     if (process.env.EXPO_PUBLIC_WAVE_QUEUE_CAPTURE === "1" && isOrdinaryCaptureSession(session)) {
-      const stateAfterStart = queueState.get();
       captureQueue({
-        version: 1,
-        kind: "ordinary",
+        ...captureTrail(queueState.get(), () => undefined),
         phase: "firstPlay",
         sessionId: session.id,
         capturedAt: Date.now(),
@@ -686,8 +701,6 @@ const begin = (session: MagicSession, startedAt: number, track: QueueTrack) =>
         settings: { faithfulness: 3, popularity: 3 },
         candidates: [],
         accepted: [track.id],
-        playableTail: stateAfterStart.entries.at(-1)?.trackId ?? null,
-        tailComplete: stateAfterStart.entries.length > 0,
       });
     }
     if (session.seed.kind === "dj")
@@ -1099,10 +1112,18 @@ export const layer = Layer.effectDiscard(
           ...candidates.map((song, rank) => ({ song, rank, pool: "seed" as const })),
           ...likedCandidates.map((song, rank) => ({ song, rank, pool: "liked" as const })),
         ];
+        // Stream features are kept by video id and the Library's by Track id, as ordering reads them.
+        const capturedFeatureOf = (trackId: string) => {
+          const data = yt.transitionData;
+          if (!data) return undefined;
+          const ref = parseTrackId(trackId);
+          return ref?.kind === "yt"
+            ? data.moodFeatures.get(ref.videoId)
+            : data.libraryMoodFeatures.get(trackId);
+        };
         if (isOrdinaryCaptureSession(session))
           captureQueue({
-            version: 1,
-            kind: "ordinary",
+            ...captureTrail(queueBeforeAppend, capturedFeatureOf),
             phase: session.batches === 0 ? "start" : "append",
             sessionId: session.id,
             capturedAt: Date.now(),
@@ -1117,12 +1138,10 @@ export const layer = Layer.effectDiscard(
               score: song.score,
               pool,
               priority: 0,
-              features: yt.transitionData?.moodFeatures.get(song.trackId) ?? {},
+              features: capturedFeatureOf(song.trackId) ?? {},
               snapshot: song,
             })),
             accepted: [...batch.trackIds],
-            playableTail: queueBeforeAppend.entries.at(-1)?.trackId ?? null,
-            tailComplete: queueBeforeAppend.entries.length > 0,
           });
         if (batch.trackIds.length === 0)
           return {

@@ -1,96 +1,83 @@
-/** Offline replay for local Magic Queue captures (#2153). It reads and writes only the private directory. */
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+/**
+ * Offline replay for local Magic Queue captures (#2153). It reads and writes only the private
+ * directory. Inputs: the desktop's `sessions.jsonl`, and from the phone either its key-value
+ * database (`ExpoSQLiteStorage`) or the value of `research.queueCaptures.v1` saved as a JSON file.
+ *   node scripts/queue-capture/replay.ts [capture files...]
+ */
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import {
-  completeMagicRadioBatch,
-  parseMagicSession,
-  type RankedRadioSong,
-} from "../../packages/core/src/index.ts";
-import type { QueueCapture } from "../../packages/client/src/queueCapture.ts";
+  parseQueueCaptures,
+  queueCaptureReport,
+  type QueueCapture,
+} from "../../packages/client/src/queueCapture.ts";
 
+const PHONE_KEY = "research.queueCaptures.v1";
 const directory =
   process.env["WAVE_QUEUE_CAPTURE_DIR"] ?? join(homedir(), ".wave", "queue-captures");
-const input = join(directory, "sessions.jsonl");
-if (!existsSync(input)) throw new Error(`No local capture at ${input}`);
 
-const captures = readFileSync(input, "utf8")
-  .split(/\r?\n/u)
-  .filter(Boolean)
-  .map((line) => JSON.parse(line) as QueueCapture);
-const sessions = new Map<string, QueueCapture[]>();
-for (const capture of captures) {
-  const rows = sessions.get(capture.sessionId) ?? [];
-  rows.push(capture);
-  sessions.set(capture.sessionId, rows);
+/** The capture files named, else every capture file in the private directory. */
+const inputs =
+  process.argv.length > 2
+    ? process.argv.slice(2)
+    : existsSync(directory)
+      ? readdirSync(directory)
+          .filter(
+            (name) =>
+              name.endsWith(".jsonl") ||
+              name === "ExpoSQLiteStorage" ||
+              (name.endsWith(".json") && name !== "replay-report.json"),
+          )
+          .map((name) => join(directory, name))
+      : [];
+if (inputs.length === 0) throw new Error(`No local capture in ${directory}`);
+
+/** A file's capture text: the phone's database gives its key's value, others are read whole. */
+const captureText = (file: string): string => {
+  const head = readFileSync(file).subarray(0, 16).toString("latin1");
+  if (!head.startsWith("SQLite format 3")) return readFileSync(file, "utf8");
+  const db = new DatabaseSync(file, { readOnly: true });
+  try {
+    const row = db.prepare("SELECT value FROM storage WHERE key = ?").get(PHONE_KEY) as
+      { value: string | null } | undefined;
+    return row?.value ?? "[]";
+  } finally {
+    db.close();
+  }
+};
+
+const captures: QueueCapture[] = [];
+const files: { file: string; captures: number; rejected: number }[] = [];
+for (const file of inputs) {
+  const read = parseQueueCaptures(captureText(file));
+  captures.push(...read.captures);
+  files.push({ file: basename(file), captures: read.captures.length, rejected: read.rejected });
 }
 
-let reproduced = 0;
-let mismatched = 0;
-let partial = 0;
-let eligibleEdges = 0;
-let completeEdges = 0;
-let changedEdges = 0;
-const details = [...sessions].map(([id, rows]) => {
-  const batches = rows.filter((row) => row.phase !== "firstPlay");
-  const baselineOrders: string[][] = [];
-  let replayedBatches = 0;
-  for (const capture of batches) {
-    const parsed = parseMagicSession(capture.session);
-    if (!parsed) {
-      mismatched++;
-      continue;
-    }
-    const seed: RankedRadioSong[] = [];
-    const liked: RankedRadioSong[] = [];
-    for (const candidate of capture.candidates) {
-      const row = candidate.snapshot as RankedRadioSong;
-      (candidate.pool === "liked" ? liked : seed).push(row);
-    }
-    const replayed = completeMagicRadioBatch(parsed, seed, liked).trackIds;
-    const same = JSON.stringify(replayed) === JSON.stringify(capture.accepted);
-    if (same) reproduced++;
-    else mismatched++;
-    if (same) replayedBatches++;
-    baselineOrders.push([...capture.accepted]);
-    eligibleEdges += capture.accepted.length;
-    completeEdges +=
-      capture.tailComplete && capture.playableTail !== null
-        ? capture.accepted.length
-        : Math.max(0, capture.accepted.length - 1);
-    changedEdges += capture.accepted.reduce(
-      (n, trackId, at) => n + Number(replayed[at] !== trackId),
-      0,
-    );
-    if (capture.playableTail === null || !capture.tailComplete) partial++;
-  }
-  return {
-    id,
-    kind: rows[0]?.kind ?? "ordinary",
-    batches: batches.length,
-    reproduced: replayedBatches,
-    baselineOrders,
-    phases: rows.map((row) => row.phase),
-  };
+const report = { files, ...queueCaptureReport(captures) };
+const out = join(process.argv.length > 2 ? dirname(inputs[0]!) : directory, "replay-report.json");
+writeFileSync(out, `${JSON.stringify(report, null, 2)}\n`, "utf8");
+const { ordinary, development, evaluation } = report.cohorts;
+const line = (cohort: typeof ordinary) => ({
+  sessions: cohort.sessions,
+  sessionsWithoutChange: cohort.sessionsWithoutChange,
+  reproduced: cohort.reproduced,
+  mismatched: cohort.mismatched,
+  edges: cohort.edges,
+  timings: cohort.timings,
 });
-const report = {
-  version: 1,
-  captures: captures.length,
-  sessions: sessions.size,
-  reproduced,
-  mismatched,
-  eligibleEdges,
-  completeEdges,
-  partialSessions: partial,
-  changedEdges,
-  details,
-};
-writeFileSync(
-  join(directory, "replay-report.json"),
-  `${JSON.stringify(report, null, 2)}\n`,
-  "utf8",
-);
 process.stdout.write(
-  `${JSON.stringify({ captures: captures.length, sessions: sessions.size, reproduced, mismatched, eligibleEdges, completeEdges, partialSessions: partial, changedEdges })}\n`,
+  `${JSON.stringify({
+    captures: report.captures,
+    duplicates: report.duplicates,
+    superseded: report.superseded,
+    rejected: files.reduce((n, file) => n + file.rejected, 0),
+    excludedEvaluationSessions: report.excludedEvaluationSessions,
+    ordinary: line(ordinary),
+    development: line(development),
+    evaluation: line(evaluation),
+  })}\n`,
 );
-if (mismatched > 0) process.exitCode = 1;
+if (ordinary.mismatched + development.mismatched + evaluation.mismatched > 0) process.exitCode = 1;
