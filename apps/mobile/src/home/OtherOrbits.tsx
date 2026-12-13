@@ -1,16 +1,26 @@
 import {
+  HOME_TITLE_FLOW,
   ICON,
   RADIUS,
   editOtherOrbitsChoice,
   fullRadius,
   orbitSongCover,
+  type ListeningLine,
   type OrbitCoverFound,
   type OtherOrbitsEditEntry,
   type ServedOrbit,
 } from "@wave/core";
 import IconPlayerPlay from "@tabler/icons-react-native/IconPlayerPlay";
-import { useEffect, useMemo, useState } from "react";
-import { View } from "react-native";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useWindowDimensions, View } from "react-native";
+import {
+  cancelAnimation,
+  Easing,
+  useReducedMotion,
+  useSharedValue,
+  withRepeat,
+  withTiming,
+} from "react-native-reanimated";
 
 import { COVER_ROW_TILE, CoverRow } from "@/catalog/CoverRow";
 import { SongCard } from "@/catalog/cards/SongCard";
@@ -20,6 +30,8 @@ import { ArrangementEditor } from "@/components/ArrangementEditor";
 import { IconButton } from "@/components/IconButton";
 import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
+import { WaveMark, type WaveFlow } from "@/components/WaveMark";
+import { useScreenSight } from "@/lib/screenSight";
 import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
 import { Press } from "@/motion/Press";
 import { pressedRect } from "@/motion/pressedRect";
@@ -28,6 +40,8 @@ import { runMagicQueueStart } from "@/playback/magicQueueStart";
 import { startOrbitMagicQueue } from "@/playback/orbitMagicQueue";
 import {
   openOrbitSongActions,
+  openOrbitSongMenu,
+  playOrbitSong,
   readOrbitTiles,
   type OrbitTile,
   type OrbitTiles,
@@ -35,6 +49,7 @@ import {
 import { type HomeSelection, useHomeTiles } from "@/selection/useHomeSelection";
 import { AccountPhoto } from "@/settings/AccountPhoto";
 import { useWaveSignedIn } from "@/sync/waveSignedIn";
+import { useThemeColor } from "@/theme/useThemeColor";
 
 import {
   currentOtherOrbits,
@@ -70,6 +85,100 @@ const startOrbitQueue = (orbit: ServedOrbit, which: number | "all"): void =>
 const NO_TILES: readonly OrbitTile[] = [];
 
 /**
+ * The line's type, the footnote role's size and line height in global.css, in dp at the
+ * standard font scale: the box the waves before "Listening" are drawn in.
+ */
+const LINE_TYPE = { size: 13, height: 18 } as const;
+
+/**
+ * Whether Home is in sight (focused, not under a pushed screen or Now Playing, the app in
+ * front): spec › Performance rules 1, "Unseen is idle".
+ */
+const useHomeSeen = (): boolean => {
+  const sight = useScreenSight();
+  const subscribe = useCallback(
+    (onChange: () => void) => sight.subscribe(() => onChange()),
+    [sight],
+  );
+  return useSyncExternalStore(subscribe, sight.visible);
+};
+
+/**
+ * Wave's waves before "Listening", in the accent colour at the line's text size, flowing on the
+ * UI thread while the line shows and Home is in sight: one sweep per period of Home's title hint,
+ * linear, on repeat. Out of sight the repeat is cancelled and the still mark shows, until Home is
+ * seen again. Still under Reduce motion. Every line of a size shares `WaveMark`'s frames.
+ */
+function ListeningWaves() {
+  const colour = useThemeColor("accent");
+  const { fontScale } = useWindowDimensions();
+  const reduceMotion = useReducedMotion();
+  const seen = useHomeSeen();
+  const flows = seen && !reduceMotion;
+  const phase = useSharedValue(0);
+  useEffect(() => {
+    if (!flows) return;
+    phase.set(0);
+    phase.set(
+      withRepeat(
+        withTiming(1, { duration: HOME_TITLE_FLOW.durationMs, easing: Easing.linear }),
+        -1,
+        false,
+      ),
+    );
+    return () => cancelAnimation(phase);
+  }, [phase, flows]);
+  const flow = useMemo<WaveFlow | undefined>(
+    () => (flows ? { phase, running: true } : undefined),
+    [phase, flows],
+  );
+  return (
+    <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <WaveMark
+        size={LINE_TYPE.size * fontScale}
+        height={LINE_TYPE.height * fontScale}
+        colour={colour}
+        flow={flow}
+      />
+    </View>
+  );
+}
+
+/**
+ * The line under a person's name (#2134): "Listening · …" in the accent colour
+ * after Wave's flowing waves, or "Listened <n> min ago · …" in the secondary tone. A
+ * tap plays the song itself (`playOrbitSong`); a long press opens its menu.
+ */
+function ListeningLineRow({ orbit, line }: { orbit: ServedOrbit; line: ListeningLine }) {
+  const { strings } = useLocalisation();
+  const text = strings.home.otherOrbits;
+  return (
+    <Press
+      accessibilityRole="button"
+      accessibilityLabel={text.lineLabel(orbit.name, line)}
+      onPress={() => void playOrbitSong(line.song)}
+      onLongPress={() => openOrbitSongMenu(line.song)}
+      depth={0.02}
+      className="flex-row items-center"
+      style={{ gap: CELL * 0.75 }}
+    >
+      {line.kind === "listening" ? (
+        <>
+          <ListeningWaves />
+          <Text variant="footnote" tone="accent" weight={500} numberOfLines={1} className="shrink">
+            {text.line(line)}
+          </Text>
+        </>
+      ) : (
+        <Text variant="footnote" tone="secondary" numberOfLines={1} className="shrink">
+          {text.line(line)}
+        </Text>
+      )}
+    </Press>
+  );
+}
+
+/**
  * The songs of [orbit] as Home's selection sees them: read on its menu's
  * Select, or once Home selects, and reported to the selection from then on.
  */
@@ -103,16 +212,19 @@ function useOrbitTiles(orbit: ServedOrbit, selection: HomeSelection) {
 }
 
 /**
- * One person's carousel: their photo, name and ▷ over the 9 songs of their
- * orbit. A tap on a song starts a Magic Queue from it; a long press opens its
- * menu, whose Magic Queue starts the same one, and which offers Select. While Home selects, a tap checks the song.
+ * One person's carousel: their photo, name (with their Listening now line
+ * under it) and ▷ over the 9 songs of their orbit. A tap on a song starts a
+ * Magic Queue from it; a long press opens its menu, whose Magic Queue starts
+ * the same one, and which offers Select. While Home selects, a tap checks the song.
  */
 function OrbitCarousel({
   orbit,
+  line,
   covers,
   selection,
 }: {
   orbit: ServedOrbit;
+  line: ListeningLine | null;
   covers: ReadonlyMap<string, OrbitCoverFound>;
   selection: HomeSelection;
 }) {
@@ -123,19 +235,30 @@ function OrbitCarousel({
   return (
     <View style={{ gap: CELL * 1.5 }}>
       <View className="flex-row items-center" style={{ gap: CELL }}>
-        <Press
-          accessibilityRole="button"
-          accessibilityLabel={text.play(orbit.name)}
-          onPress={() => startOrbitQueue(orbit, "all")}
-          depth={0.02}
-          className="shrink flex-row items-center"
-          style={{ gap: CELL * 1.5 }}
-        >
-          <AccountPhoto name={orbit.name} photoUrl={orbit.photo} size={HEAD_PHOTO} />
-          <Text variant="body" weight={600} numberOfLines={1} className="shrink">
-            {orbit.name}
-          </Text>
-        </Press>
+        {/* The photo and the name each play the orbit; the line under the name is its own button. */}
+        <View className="shrink flex-row items-center" style={{ gap: CELL * 1.5 }}>
+          <Press
+            accessible={false}
+            importantForAccessibility="no-hide-descendants"
+            onPress={() => startOrbitQueue(orbit, "all")}
+            depth={0.02}
+          >
+            <AccountPhoto name={orbit.name} photoUrl={orbit.photo} size={HEAD_PHOTO} />
+          </Press>
+          <View className="shrink">
+            <Press
+              accessibilityRole="button"
+              accessibilityLabel={text.play(orbit.name)}
+              onPress={() => startOrbitQueue(orbit, "all")}
+              depth={0.02}
+            >
+              <Text variant="body" weight={600} numberOfLines={1}>
+                {orbit.name}
+              </Text>
+            </Press>
+            {line === null ? null : <ListeningLineRow orbit={orbit} line={line} />}
+          </View>
+        </View>
         <IconButton
           icon={IconPlayerPlay}
           label={text.play(orbit.name)}
@@ -308,7 +431,7 @@ export const openOtherOrbitsEditor = (): void => {
 
 /**
  * Other orbits (spec #1965): a carousel per person chosen who shows, in the
- * owner's order, or the invitation while none does and someone could; nothing
+ * owner's order after those listening now (#2134), or the invitation while none does and someone could; nothing
  * signed out or with no public profile to choose. It draws what's kept on the
  * phone and never waits on the network.
  */
@@ -338,10 +461,11 @@ export function OtherOrbitsSection({
         <Invitation edit={edit} />
       ) : (
         <View style={{ gap: CAROUSEL_GAP }}>
-          {carousels.map((orbit) => (
+          {carousels.map(({ orbit, line }) => (
             <OrbitCarousel
               key={orbit.accountId}
               orbit={orbit}
+              line={line}
               covers={covers}
               selection={selection}
             />

@@ -133,7 +133,8 @@ export type PublicOrbitSeed =
         /** The credit as written. */
         readonly artist: string;
         readonly album: string;
-        readonly durationMs: number;
+        /** Null while it isn't known. */
+        readonly durationMs: number | null;
         readonly discNumber: number | null;
         readonly trackNumber: number | null;
       };
@@ -174,7 +175,8 @@ export const publicOrbitTrackIds = (sources: Omit<PublicOrbitSources, "at">): nu
   return [...ids];
 };
 
-const orbitSource = (
+/** [seed] as `orbitSummary` takes a song, its Library song as [tracks] has it. */
+export const orbitSource = (
   seed: PublicOrbitSeed,
   tracks: ReadonlyMap<number, PublicOrbitTrack>,
 ): OrbitSongSource => {

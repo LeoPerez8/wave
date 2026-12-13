@@ -1,4 +1,5 @@
 import type { HomeSectionId } from "../homeSections.ts";
+import type { ListeningLine } from "../listeningNow.ts";
 import { plural } from "../plural.ts";
 
 /** Home: its title's button, section titles, empty states and edit mode. */
@@ -86,5 +87,18 @@ export const homeEn = {
     notServed: "No longer public",
     editNote:
       "Only public profiles with an orbit are listed. Someone unavailable comes back on their own.",
+    /**
+     * A head's line under the name (#2134): the song the person is playing now, or, once its
+     * length has passed, for up to 1 hour after its start, how long ago it started.
+     */
+    line: (line: ListeningLine) =>
+      line.kind === "listening"
+        ? `Listening · ${line.song.title} — ${line.song.credit}`
+        : `Listened ${line.minutes} min ago · ${line.song.title} — ${line.song.credit}`,
+    /** The line as a screen reader says it: a tap plays the song. */
+    lineLabel: (name: string, line: ListeningLine) =>
+      line.kind === "listening"
+        ? `${name} is listening to ${line.song.title} by ${line.song.credit}. Plays the song`
+        : `${name} listened to ${line.song.title} by ${line.song.credit} ${line.minutes} ${line.minutes === 1 ? "minute" : "minutes"} ago. Plays the song`,
   },
 };

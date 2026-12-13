@@ -11,6 +11,7 @@ import {
   magicSessionTaste,
   orbitQueueSeeds,
   orbitRecordingKeys,
+  orbitSongSeed,
   OWNER_TASTE_MEMBER,
   parseMagicSession,
   recordedPlayContext,
@@ -221,6 +222,17 @@ describe("a Magic Queue that follows another account's taste", () => {
         libraryOnly: true,
       });
     });
+  });
+
+  test("one song alone (a Listening now line) is found as an orbit song is", () => {
+    const playable = (key: string): number | undefined => (key === "key-1" ? 7 : undefined);
+    assert.deepEqual(orbitSongSeed(orbitSong(1, "v1"), playable), {
+      from: "library",
+      trackId: 7,
+      title: "Song 1",
+    });
+    assert.equal(orbitSongSeed(orbitSong(2, "v2"), playable).from, "stream");
+    assert.equal(orbitSongSeed(orbitSong(3), playable).from, "search");
   });
 
   test("the recording keys this phone looks up are the summary's, without its streams", () => {

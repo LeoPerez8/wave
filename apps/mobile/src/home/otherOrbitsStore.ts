@@ -5,7 +5,8 @@
  * comes into focus and Core says a read is due (`otherOrbitsReadDue`: at most
  * every 10 minutes). Their songs' covers are kept beside them: the Library's
  * own by recording key, else the shared artwork lookup's for a song with no
- * video. What shows is Core's (`otherOrbitsShown`), from the synced choice.
+ * video. What shows is Core's (`otherOrbitsShown`), from the synced choice
+ * and Listening now's starts (`listeningNowStore`, read every 60 seconds).
  * Signing out forgets what was kept.
  */
 import {
@@ -16,6 +17,7 @@ import {
   readOrbitCovers,
   storedKeptOtherOrbits,
   storedOrbitCovers,
+  type KeptListening,
   type KeptOtherOrbits,
   type OrbitCoverFound,
   type OrbitSong,
@@ -45,6 +47,7 @@ import {
 } from "@/sync/waveSignedIn";
 
 import { homeTurnOf } from "./homeWork";
+import { keptListening, useListeningNow } from "./listeningNowStore";
 import { otherOrbitsChoice } from "./otherOrbitsChoice";
 
 /** The served summaries as last read, with when. */
@@ -247,18 +250,22 @@ const focus = (): void => {
   });
 };
 
-/** What Other orbits shows from [chosen] and the kept summaries, as of now. */
-const shownFrom = (chosen: readonly string[], value: KeptOtherOrbits | null): OtherOrbitsShown =>
-  // The service never serves the account's own orbit, so nothing needs leaving out here.
-  otherOrbitsShown({ chosen, served: value?.orbits ?? [], self: "", now: Date.now() });
+/** What Other orbits shows from [chosen], the kept summaries and Listening now, as of now. */
+const shownFrom = (
+  chosen: readonly string[],
+  value: KeptOtherOrbits | null,
+  listening: KeptListening | null,
+): OtherOrbitsShown =>
+  // The service never serves the account's own orbit or start, so nothing needs leaving out here.
+  otherOrbitsShown({ chosen, served: value?.orbits ?? [], self: "", now: Date.now(), listening });
 
 /** What Other orbits shows now, outside React (Edit's sheet). */
 export const currentOtherOrbits = (): OtherOrbitsShown =>
-  shownFrom(otherOrbitsChoice.get(), kept.get());
+  shownFrom(otherOrbitsChoice.get(), kept.get(), keptListening());
 
 /** What Other orbits shows for [chosen] instead of the saved choice (Edit's sheet, before Done). */
 export const otherOrbitsShownFor = (chosen: readonly string[]): OtherOrbitsShown =>
-  shownFrom(chosen, kept.get());
+  shownFrom(chosen, kept.get(), keptListening());
 
 /** Saves the people Other orbits shows, in order. */
 export const setOtherOrbitsChoice = otherOrbitsChoice.set;
@@ -271,7 +278,8 @@ export const keepOrbitCovers = covers.set;
 
 /**
  * What Other orbits shows, from what's kept (never waiting on the network),
- * with the songs' covers; each focus of Home checks whether a read is due.
+ * with the songs' covers and each person's Listening now line; each focus of
+ * Home checks whether a read is due.
  */
 export const useOtherOrbits = (): {
   readonly shown: OtherOrbitsShown;
@@ -281,7 +289,8 @@ export const useOtherOrbits = (): {
   const chosen = otherOrbitsChoice.useValue();
   const value = kept.useValue();
   const found = covers.useValue();
-  const shown = useMemo(() => shownFrom(chosen, value), [chosen, value]);
+  const listening = useListeningNow();
+  const shown = useMemo(() => shownFrom(chosen, value, listening), [chosen, value, listening]);
   return { shown, covers: found };
 };
 

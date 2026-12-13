@@ -1,7 +1,8 @@
 import type { SongRow } from "@wave/client";
 import { artworkUri } from "@wave/client/artworkUri";
-import type { OrbitCoverFound, OrbitSong, ServedOrbit } from "@wave/core";
+import type { ListeningRow, OrbitCoverFound, OrbitSong, ServedOrbit } from "@wave/core";
 
+import { keepListening } from "@/home/listeningNowStore";
 import { keepOrbitCovers, keepOtherOrbits, setOtherOrbitsChoice } from "@/home/otherOrbitsStore";
 
 import { canvasDatabase } from "./canvasDatabase";
@@ -9,6 +10,16 @@ import { signInCanvasAccount } from "./canvasAccount";
 import { readLibrary as read } from "./libraryRead";
 
 const DAY = 24 * 60 * 60 * 1000;
+const MINUTE = 60 * 1000;
+
+/**
+ * Listening now (#2134): Teo started a song a minute ago, Caio one 23 minutes
+ * ago, and Marina nothing in the last hour, so Teo comes first and Caio next.
+ */
+const LISTENING: Readonly<Record<string, number>> = {
+  "canvas-teo": 1 * MINUTE,
+  "canvas-caio": 23 * MINUTE,
+};
 
 /** Made-up public profiles (#1965); none is a real person. Bia's orbit is too old to show. */
 const PEOPLE = [
@@ -66,9 +77,13 @@ const recordingKeyOf = (song: SongRow): string => {
 /**
  * Signs a made-up account in and keeps the canvas's public profiles as if the
  * service had just served them, each orbit nine songs of the snapshot, with
- * [chosen] the people Other orbits shows, in order.
+ * [chosen] the people Other orbits shows, in order. With [listening], the
+ * service served Teo's and Caio's last starts too (`LISTENING`).
  */
-export const otherOrbitsFixture = async (chosen: readonly string[]): Promise<void> => {
+export const otherOrbitsFixture = async (
+  chosen: readonly string[],
+  { listening = false }: { listening?: boolean } = {},
+): Promise<void> => {
   const candidates = orbitSongs(await read((store) => store.listSongs)).slice(
     0,
     PEOPLE.length * 9 * 2,
@@ -108,4 +123,20 @@ export const otherOrbitsFixture = async (chosen: readonly string[]): Promise<voi
   keepOrbitCovers(covers);
   keepOtherOrbits({ readAt: now, orbits: served });
   setOtherOrbitsChoice(chosen);
+  const rows = served.flatMap((orbit): ListeningRow[] => {
+    const ago = LISTENING[orbit.accountId];
+    const song = orbit.summary.orbit[0];
+    if (!listening || ago === undefined || song === undefined) return [];
+    // A song still playing at a minute in; for Caio's, long over at 23.
+    const durationMs = Math.max(song.durationMs ?? 0, 4 * MINUTE);
+    const { recordingKey, videoId, title, credit, album } = song;
+    return [
+      {
+        accountId: orbit.accountId,
+        song: { recordingKey, videoId, title, credit, album, durationMs },
+        startedAt: now - ago,
+      },
+    ];
+  });
+  keepListening(listening ? { readAt: now, served: { now, listening: rows } } : null);
 };

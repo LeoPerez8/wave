@@ -321,10 +321,11 @@ const publishSheet = (atLimit: boolean) => async (): Promise<void> => {
 };
 
 /** Other orbits (#1965) filled with made-up people, signed in, [chosen] in order. */
-const otherOrbits = (chosen: readonly string[]) => async (): Promise<void> => {
-  const { otherOrbitsFixture } = await import("./otherOrbitsFixture");
-  await otherOrbitsFixture(chosen);
-};
+const otherOrbits =
+  (chosen: readonly string[], options?: { listening?: boolean }) => async (): Promise<void> => {
+    const { otherOrbitsFixture } = await import("./otherOrbitsFixture");
+    await otherOrbitsFixture(chosen, options);
+  };
 
 /** Signs the made-up account Public profile's scenarios show in (no network). */
 const signInMadeUpAccount = async (): Promise<void> => {
@@ -364,7 +365,7 @@ const upNextJam = async (): Promise<void> => {
     await import("@wave/core");
   const { currentLocalisation } = await import("@/localisation/localisation");
   const { currentOtherOrbits } = await import("@/home/otherOrbitsStore");
-  const [marina, caio] = currentOtherOrbits().carousels;
+  const [marina, caio] = currentOtherOrbits().carousels.map(({ orbit }) => orbit);
   // An empty database (CI's smoke test) has no songs for the people, or no saved queue.
   if (marina === undefined || caio === undefined) return;
   const members = [OWNER_TASTE_MEMBER, marina, caio];
@@ -454,6 +455,17 @@ export const SCREEN_SCENARIOS: readonly CanvasScenario[] = [
     open: async () => {
       const { CHOSEN } = await import("./otherOrbitsFixture");
       await otherOrbits(CHOSEN)();
+    },
+  },
+  {
+    ...screen(
+      "other-orbits-listening",
+      "/",
+      "Listening now (#2134): Teo listening, first; Caio listened 23 min ago, next; Marina with no line.",
+    ),
+    open: async () => {
+      const { CHOSEN } = await import("./otherOrbitsFixture");
+      await otherOrbits(CHOSEN, { listening: true })();
     },
   },
   {

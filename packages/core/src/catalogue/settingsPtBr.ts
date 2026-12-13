@@ -439,13 +439,13 @@ export const settingsPtBr: typeof settingsEn = {
   },
   publicProfile: {
     label: "Perfil público",
-    line: "Quem tem Conta Wave vê seu nome, foto e órbita, e pode tocar uma Fila Mágica guiada pelo seu gosto.",
+    line: "Quem tem Conta Wave vê seu nome, foto, órbita e a música que você está ouvindo, e pode tocar uma Fila Mágica guiada pelo seu gosto.",
     noticeTitle: "Seu perfil agora é público",
     noticeLine: "Contas Wave agora podem ouvir pelo gosto umas das outras. Os outros veem:",
     nameTitle: "Seu nome e foto",
     name: "Da sua conta Google, como em Conta Wave.",
     orbitTitle: "Sua órbita",
-    orbit: "As 9 músicas que você mais ouviu nos últimos 14 dias.",
+    orbit: "As 9 músicas que você mais ouviu nos últimos 14 dias, e a que está ouvindo agora.",
     tasteTitle: "Seu gosto",
     taste: "O que guia sua Fila Mágica, para a deles escolher músicas como a sua escolhe.",
     noticeNote:
