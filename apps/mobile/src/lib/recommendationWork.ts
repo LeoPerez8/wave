@@ -7,7 +7,7 @@ import { AppState } from "react-native";
 import { WaveAppLog } from "../native/waveAppLog";
 import { createRecommendationWork } from "./recommendationTurn.ts";
 import { checkRadioDeadlines } from "./radioDeadline.ts";
-import { backgroundTransition, workTurnTaken } from "./backgroundWork";
+import { backgroundTransition, scheduleWorkTurn, workTurnTaken } from "./backgroundWork";
 import { namedWork } from "./stepped.ts";
 
 AppState.addEventListener("change", (state) => {
@@ -28,12 +28,12 @@ const work = createRecommendationWork({
   },
   request: (run) => {
     let frame: number | undefined;
-    let timer: ReturnType<typeof setTimeout> | undefined;
+    let cancelTurn: (() => void) | undefined;
     const background = () => {
       if (frame !== undefined) cancelAnimationFrame(frame);
       frame = undefined;
       // Android may stop frames in the background; keep work cancellable there too.
-      timer ??= setTimeout(run, 0);
+      cancelTurn ??= scheduleWorkTurn(0, run);
     };
     const subscription = AppState.addEventListener("change", (state) => {
       if (state !== "active") background();
@@ -43,7 +43,7 @@ const work = createRecommendationWork({
     return () => {
       subscription.remove();
       if (frame !== undefined) cancelAnimationFrame(frame);
-      if (timer !== undefined) clearTimeout(timer);
+      cancelTurn?.();
     };
   },
 });

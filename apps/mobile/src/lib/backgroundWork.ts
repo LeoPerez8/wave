@@ -7,7 +7,8 @@
  * each slice on a free turn, after the owner's touch and the motion it
  * started, never holding the JavaScript thread for a tap.
  */
-import { runReplayPassesWith } from "@wave/client/db/offThreadReads";
+import { createWorkTurn } from "./workTurn";
+import { runReplayPassesWith, yieldReplaysWith } from "@wave/client/db/offThreadReads";
 import { BACKGROUND_WORK_LIMITS, createBackgroundWork, createJsBlockLog } from "@wave/core";
 import * as Effect from "effect/Effect";
 import { AppState, type GestureResponderEvent } from "react-native";
@@ -130,13 +131,17 @@ export const namedAsyncWork = <A>(name: string, run: () => Promise<A>): Promise<
   return run().finally(end);
 };
 
+const backgrounded = () => AppState.currentState === "background";
+export const scheduleWorkTurn = createWorkTurn(
+  backgrounded,
+  WaveAppLog?.backgroundTurn?.bind(WaveAppLog),
+);
+yieldReplaysWith(() => new Promise<void>((resolve) => scheduleWorkTurn(0, resolve)));
+
 const work = createBackgroundWork({
   // The perf build's marks and React Native's startup timings use this clock too.
   now: () => performance.now(),
-  schedule: (ms, run) => {
-    const timer = setTimeout(run, ms);
-    return () => clearTimeout(timer);
-  },
+  schedule: scheduleWorkTurn,
   sliceRan: blocks.sliceRan,
 });
 
@@ -227,7 +232,6 @@ AppState.addEventListener("change", (state) => {
 });
 
 // Headless starts (Android Auto with no activity) report "background" too.
-const backgrounded = () => AppState.currentState === "background";
 const settledOrAway = openWhileBackgrounded(
   { settled: isScreenSettled, subscribe: onScreenSettled },
   {
