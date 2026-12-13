@@ -90,7 +90,7 @@ export const describeCause = (error: unknown): string => {
 };
 
 /** The online services a lookup asks. */
-export type LookupService = "LRCLIB" | "Deezer" | "YT Music";
+export type LookupService = "LRCLIB" | "Deezer" | "Apple" | "YT Music";
 
 /**
  * The log line for [what] (a Fix Song lookup, a lyrics search) failing on

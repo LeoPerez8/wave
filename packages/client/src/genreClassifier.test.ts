@@ -16,11 +16,15 @@ import {
 import { sql } from "drizzle-orm";
 import {
   GenreHostPaused,
+  GenreHostRefused,
   appleArtistGenreSource,
   createGenreClassifier,
   createGenreHostQueues,
   deezerGenreSource,
+  genreBatch,
   startGenrePass,
+  type GenreHostQueues,
+  type GenreRequest,
   type GenreSource,
 } from "./genreClassifier.ts";
 import {
@@ -52,7 +56,7 @@ const fakeDeezer = (genres: readonly string[] = ["Rock"], fail = false) => {
   const source: GenreSource = {
     source: DEEZER_GENRE_SOURCE,
     host: "deezer.test",
-    ask: async (recording, _signal, now): Promise<GenreSourceAnswer> => {
+    ask: async (recording, _request, now): Promise<GenreSourceAnswer> => {
       asked.push(recording.title);
       if (fail) throw new Error("offline");
       return {
@@ -67,6 +71,14 @@ const fakeDeezer = (genres: readonly string[] = ["Rock"], fail = false) => {
 };
 
 const queues = () => createGenreHostQueues({ sleep: async () => {}, gapMs: { "deezer.test": 0 } });
+
+/** [source]'s answer for [recording], asked in its host's turn of [hosts]. */
+const askThrough = (
+  hosts: GenreHostQueues,
+  source: GenreSource,
+  recording: GenreRecording,
+  at: number,
+) => hosts.run(source.host, (request) => source.ask(recording, request, at));
 
 const genreOf = (db: TestDatabase, trackId: number) =>
   db.get<{ genre: string | null }>(
@@ -115,7 +127,7 @@ describe("createGenreHostQueues", () => {
     assert.equal(await hosts.run("h", async () => "back"), "back");
   });
 
-  test("a lookup past its timeout fails, and lookups to one host are spaced", async () => {
+  test("a request past its timeout fails, and every request to one host is spaced", async () => {
     let now = 0;
     const waits: number[] = [];
     const controller = new AbortController();
@@ -128,12 +140,67 @@ describe("createGenreHostQueues", () => {
       timeout: () => controller.signal,
       gapMs: { h: 400 },
     });
-    const hanging = hosts.run("h", () => new Promise<never>(() => {}));
+    const hanging = hosts.run("h", (request) => request(() => new Promise<never>(() => {})));
     controller.abort(new Error("timed out"));
     await assert.rejects(hanging, /timed out/);
     assert.equal(hosts.state("h").failures, 1);
-    await assert.rejects(hosts.run("h", async () => "after"));
+    await assert.rejects(hosts.run("h", (request) => request(async () => "after")));
     assert.deepEqual(waits, [400]);
+  });
+
+  test("three requests in one lookup wait the host's gap between each", async () => {
+    let now = 0;
+    const waits: number[] = [];
+    const hosts = createGenreHostQueues({
+      now: () => now,
+      sleep: async (ms) => {
+        waits.push(ms);
+        now += ms;
+      },
+      gapMs: { h: 400 },
+    });
+    await hosts.run("h", async (request) => {
+      for (let at = 0; at < 3; at++) await request(async () => at);
+    });
+    assert.deepEqual(waits, [400, 400]);
+  });
+
+  test("waiting for the host's gap or a free turn never runs down a request's timer", async () => {
+    // Every timer started so far runs out whenever the device waits: a gap or a busy phone.
+    const timers: AbortController[] = [];
+    const expire = () => {
+      for (const timer of timers) timer.abort(new Error("timed out"));
+    };
+    const hosts = createGenreHostQueues({
+      sleep: async () => expire(),
+      timeout: () => {
+        const timer = new AbortController();
+        timers.push(timer);
+        return timer.signal;
+      },
+      gapMs: { "deezer.test": 400 },
+    });
+    const db = await openTestDatabase();
+    const id = addTrack(db, { title: "Night Drive", artist: "Aurora Lane" });
+    const failed: string[] = [];
+    const twoRequests: GenreSource = {
+      ...fakeDeezer().source,
+      ask: async (recording, request, at) => {
+        await request(async () => "search");
+        await request(async () => "album");
+        return fakeDeezer(["Rock"]).source.ask(recording, request, at);
+      },
+    };
+    const decision = await createGenreClassifier({
+      db,
+      sources: [twoRequests],
+      queues: hosts,
+      turn: async () => expire(),
+      failed: (source) => failed.push(source),
+    }).classify({ copy: trackGenreCopy(id), recording: recordingOf("Night Drive") });
+    assert.deepEqual(failed, []);
+    assert.deepEqual(decision.genres, ["Rock"]);
+    assert.equal(hosts.state("deezer.test").failures, 0);
   });
 });
 
@@ -189,8 +256,8 @@ describe("createGenreClassifier", () => {
     const newer = {
       ...deezer.source,
       source: { ...DEEZER_GENRE_SOURCE, version: "deezer/next" },
-      ask: async (recording: GenreRecording, signal: AbortSignal, now: number) => ({
-        ...(await deezer.source.ask(recording, signal, now)),
+      ask: async (recording: GenreRecording, request: GenreRequest, now: number) => ({
+        ...(await deezer.source.ask(recording, request, now)),
         version: "deezer/next",
       }),
     };
@@ -305,11 +372,11 @@ describe("keepGenreClassification", () => {
       { id: "v1", genre: "Grunge", genres: ["Grunge", "Jazz"] },
     ]);
 
-    assert.deepEqual(pendingGenreTracks(db, VERSION), []);
+    assert.deepEqual(pendingGenreTracks(db, VERSION, { limit: 16 }), []);
     // A reread file without a genre takes the written one off: the pass writes it again.
     db.run(sql`UPDATE tracks SET genre_id = NULL, genres = NULL WHERE id = ${id}`);
     assert.deepEqual(
-      pendingGenreTracks(db, VERSION).map((pending) => pending.copy),
+      pendingGenreTracks(db, VERSION, { limit: 16 }).map((pending) => pending.copy),
       [trackGenreCopy(id)],
     );
     keepGenreClassification(db, key, copies, reliable(["Grunge", "Jazz"]), VERSION, 3);
@@ -498,9 +565,10 @@ describe("deezerGenreSource", () => {
       urls.push(url);
       return new Response(JSON.stringify(reply(url)), { status: 200 });
     }) as typeof globalThis.fetch;
-    const answer = await deezerGenreSource(fetch).ask(
+    const answer = await askThrough(
+      queues(),
+      deezerGenreSource(fetch),
       recordingOf("Night Drive"),
-      new AbortController().signal,
       5,
     );
     assert.deepEqual(answer, {
@@ -523,9 +591,10 @@ describe("deezerGenreSource", () => {
       urls.push(String(input));
       return new Response(JSON.stringify(reply(String(input))), { status: 200 });
     }) as typeof globalThis.fetch;
-    const answer = await deezerGenreSource(fetch).ask(
+    const answer = await askThrough(
+      queues(),
+      deezerGenreSource(fetch),
       recordingOf("Night Drive", "Neon Mashups"),
-      new AbortController().signal,
       5,
     );
     assert.equal(answer.source, "deezer");
@@ -559,21 +628,21 @@ const fakeApple = () => {
     urls.push(String(input));
     return new Response(JSON.stringify(appleReply(String(input))), { status: 200 });
   }) as typeof globalThis.fetch;
-  const source = appleArtistGenreSource({
-    fetch,
+  const source = appleArtistGenreSource(fetch);
+  const hosts = createGenreHostQueues({
     now: () => 0,
     sleep: async (ms) => {
       waits.push(ms);
     },
   });
-  return { source, urls, waits };
+  const ask = (recording: GenreRecording, at: number) => askThrough(hosts, source, recording, at);
+  return { source, ask, urls, waits };
 };
 
 describe("appleArtistGenreSource", () => {
   test("reads the artist's genre and songs once per artist, spacing its two requests", async () => {
-    const { source, urls, waits } = fakeApple();
-    const signal = new AbortController().signal;
-    const first = await source.ask(recordingOf("Night Drive"), signal, 5);
+    const { source, ask, urls, waits } = fakeApple();
+    const first = await ask(recordingOf("Night Drive"), 5);
     assert.deepEqual(first, {
       source: "apple-artist",
       version: APPLE_ARTIST_GENRE_SOURCE.version,
@@ -583,18 +652,14 @@ describe("appleArtistGenreSource", () => {
     assert.equal(urls.length, 2);
     assert.ok(urls.every((url) => url.startsWith("https://itunes.apple.com/")));
     assert.equal(waits.length, 1);
-    await source.ask(recordingOf("Glass City"), signal, 6);
+    await ask(recordingOf("Glass City"), 6);
     assert.equal(urls.length, 2);
     assert.equal(source.host, "itunes.apple.com");
   });
 
   test("asks nothing for an uploader's credit", async () => {
-    const { source, urls } = fakeApple();
-    const answer = await source.ask(
-      recordingOf("Night Drive (Lyrics) - Aurora Lane", "Pixel Fan"),
-      new AbortController().signal,
-      5,
-    );
+    const { ask, urls } = fakeApple();
+    const answer = await ask(recordingOf("Night Drive (Lyrics) - Aurora Lane", "Pixel Fan"), 5);
     assert.deepEqual(answer.finding, { artistId: null, genre: null, titles: [] });
     assert.deepEqual(urls, []);
   });
@@ -664,5 +729,186 @@ describe("genre hints from the Library", () => {
     assert.equal(decision.outcome, "provisional");
     assert.deepEqual(decision.genres, ["Synthwave"]);
     assert.equal(genreOf(db, id), null);
+  });
+});
+
+describe("the pass's hosts, streams and batches", () => {
+  test("every Deezer request of one lookup waits the host's gap", async () => {
+    let now = 0;
+    const waits: number[] = [];
+    const fetch = (async (input: string | URL | Request) =>
+      new Response(JSON.stringify(reply(String(input))), {
+        status: 200,
+      })) as typeof globalThis.fetch;
+    const hosts = createGenreHostQueues({
+      now: () => now,
+      sleep: async (ms) => {
+        waits.push(ms);
+        now += ms;
+      },
+      gapMs: { "api.deezer.com": 400 },
+    });
+    await askThrough(hosts, deezerGenreSource(fetch), recordingOf("Night Drive"), 1);
+    // Track search, artist search, albums, one album, top songs: four gaps between five requests.
+    assert.deepEqual(waits, [400, 400, 400, 400]);
+  });
+
+  test("a paused host is skipped while the others go on, and asked again once it reopens", async () => {
+    let now = 0;
+    const db = await openTestDatabase();
+    addTrack(db, { title: "First Song", artist: "Aurora Lane" });
+    addTrack(db, { title: "Second Song", artist: "Aurora Lane" });
+    const deezer = fakeDeezer(["Rock"]);
+    const appleAsked: string[] = [];
+    let appleDown = true;
+    const apple: GenreSource = {
+      source: { source: "apple", version: "apple/1" },
+      host: "apple.test",
+      ask: async (recording, _request, at) => {
+        appleAsked.push(recording.title);
+        if (appleDown) throw new GenreHostRefused("apple.test", 429);
+        return {
+          source: "apple",
+          version: "apple/1",
+          checkedAt: at,
+          finding: { trackIds: [], genreNames: [] },
+        };
+      },
+    };
+    const sources = [deezer.source, apple];
+    const hosts = createGenreHostQueues({
+      now: () => now,
+      sleep: async () => {},
+      gapMs: { "deezer.test": 0, "apple.test": 0 },
+    });
+    let resting: (() => void) | null = null;
+    const pass = startGenrePass({
+      db,
+      classifier: createGenreClassifier({ db, sources, queues: hosts, now: () => now }),
+      sources: sources.map((source) => source.source),
+      streamedSongs: () => new Map(),
+      enabled: () => true,
+      idle: () => true,
+      reopensAt: hosts.reopensAt,
+      now: () => now,
+      sleep: (ms) =>
+        ms === 0
+          ? Promise.resolve()
+          : new Promise((resolve) => {
+              resting = () => resolve();
+            }),
+    });
+    await until(() => deezer.asked.length === 2 && resting !== null);
+    assert.deepEqual(appleAsked.length, 1, "a refusal pauses Apple; Deezer goes on");
+    pass.wake();
+    for (let turn = 0; turn < 30; turn++) await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(appleAsked.length, 1, "a wake within the pause asks Apple nothing");
+    appleDown = false;
+    now = hosts.reopensAt()!;
+    (resting as (() => void) | null)?.();
+    await until(() => appleAsked.length === 3);
+    await pass.stop();
+    assert.deepEqual(deezer.asked.length, 2, "Deezer's cached answers aren't asked again");
+  });
+
+  test("a counted stream in use classifies that stream alone; the backlog waits for idle", async () => {
+    const db = await openTestDatabase();
+    countPlays(db, { videoId: "old" }, 5);
+    db.insert(playEvents)
+      .values({
+        videoId: "new",
+        counted: true,
+        startedAt: 100,
+        listenedMs: 60_000,
+        durationMs: 180_000,
+        endReason: "completed",
+      })
+      .run();
+    const deezer = fakeDeezer();
+    const song = (videoId: string): YtAlbumSong => ({
+      videoId,
+      title: `Song ${videoId}`,
+      artists: ["Aurora Lane"],
+      album: null,
+      durationMs: 180_000,
+      artworkUrl: null,
+      explicit: false,
+      albumId: null,
+    });
+    const pass = startGenrePass({
+      db,
+      classifier: createGenreClassifier({ db, sources: [deezer.source], queues: queues() }),
+      sources: SOURCES,
+      streamedSongs: (ids) => new Map(ids.map((id) => [id, song(id)])),
+      enabled: () => true,
+      idle: () => false,
+      sleep: async () => {
+        await new Promise((resolve) => setImmediate(resolve));
+      },
+      idleCheckMs: 1,
+    });
+    pass.wake(true);
+    await until(() => deezer.asked.length === 1);
+    for (let turn = 0; turn < 30; turn++) await new Promise((resolve) => setImmediate(resolve));
+    await pass.stop();
+    assert.deepEqual(deezer.asked, ["Song new"]);
+  });
+
+  test("the Library's pending songs are read most played first, at most the limit", async () => {
+    const db = await openTestDatabase();
+    const ids = ["A", "B", "C", "D"].map((title) => addTrack(db, { title, artist: "Aurora Lane" }));
+    countPlays(db, { trackId: ids[2]! }, 3);
+    countPlays(db, { trackId: ids[1]! }, 1);
+    assert.deepEqual(
+      pendingGenreTracks(db, VERSION, { limit: 3 }).map((pending) => pending.recording.title),
+      ["C", "B", "A"],
+    );
+  });
+
+  test("a batch tells once which Library songs and streams its classifications changed", async () => {
+    const db = await openTestDatabase();
+    const first = addTrack(db, { title: "First Song", artist: "Aurora Lane" });
+    const second = addTrack(db, { title: "Second Song", artist: "Aurora Lane" });
+    const edits: { trackIds: readonly number[]; videoIds: readonly string[] }[] = [];
+    const pass = startGenrePass({
+      db,
+      classifier: createGenreClassifier({ db, sources: [fakeDeezer().source], queues: queues() }),
+      sources: SOURCES,
+      streamedSongs: () => new Map(),
+      enabled: () => true,
+      idle: () => true,
+      sleep: async () => {},
+      edited: (edited) => edits.push(edited),
+    });
+    await until(() => edits.length === 1);
+    await pass.stop();
+    assert.deepEqual(
+      edits.map((edited) => [[...edited.trackIds].toSorted(), edited.videoIds]),
+      [[[first, second].toSorted(), []]],
+    );
+  });
+
+  test("the listener's own genre wins, and nothing is asked", async () => {
+    const db = await openTestDatabase();
+    const id = addTrack(db, { title: "Night Drive", artist: "Aurora Lane" });
+    const deezer = fakeDeezer(["Rock"]);
+    const decision = await createGenreClassifier({
+      db,
+      sources: [deezer.source],
+      queues: queues(),
+      listenerGenre: (copy) => (copy === trackGenreCopy(id) ? "Jazz" : null),
+    }).classify({ copy: trackGenreCopy(id), recording: recordingOf("Night Drive") });
+    assert.equal(decision.reason, "manualPrimary");
+    assert.deepEqual(deezer.asked, []);
+  });
+
+  test("a batch reads the Library's artists once", async () => {
+    const db = await openTestDatabase();
+    addTrack(db, { title: "Night Drive", artist: "Aurora Lane" });
+    const batch = genreBatch(db);
+    const before = batch.libraryArtists();
+    addTrack(db, { title: "Glass City", artist: "Pixel Fan" });
+    assert.equal(batch.libraryArtists(), before);
+    assert.ok(genreBatch(db).libraryArtists().includes("Pixel Fan"));
   });
 });

@@ -34,6 +34,8 @@ import {
 import { clearArtistPhotos, downloadArtistPhotos, loadArtistPhotos } from "./artistPhotos";
 import * as LibraryStore from "./LibraryStore";
 import * as NativeScanner from "./NativeScanner";
+import { PhoneGenres, phoneGenres } from "./phoneGenres";
+import { lazyService } from "@/lib/lazyService";
 
 /** Every app service, built once and shared by the whole app. */
 const services = Layer.mergeAll(
@@ -54,6 +56,10 @@ export const appLayer = Layer.mergeAll(
   WaveSync.layer,
   // Settings › Accounts, From Spotify and sharing on Spotify.
   Spotify.layer,
+  // Genres for songs without one, once "Fix songs online" is on (#2105).
+  lazyService(PhoneGenres, () =>
+    Effect.map(LibraryStore.LibraryStore, (store) => phoneGenres(store.startGenres)),
+  ),
 ).pipe(Layer.provideMerge(services));
 
 export const appRuntime = ManagedRuntime.make(appLayer);

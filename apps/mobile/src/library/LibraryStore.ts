@@ -63,6 +63,7 @@ import type {
 } from "@wave/client";
 import { saveReleaseDate, saveTypedReleaseDate } from "@wave/client/db/releaseDates";
 import { streamedSongGenres } from "@wave/client/db/streamedGenres";
+import { streamGenreHints } from "@wave/client/db/genreClassifications";
 import type { GenrePass } from "@wave/client/genreClassifier";
 import { startPhoneGenres, type PhoneGenresOptions } from "./phoneGenres";
 import {
@@ -1813,6 +1814,10 @@ export class LibraryStore extends Context.Service<
     readonly streamedSongGenres: (
       videoIds: readonly string[],
     ) => Effect.Effect<ReturnType<typeof streamedSongGenres>, LibraryStoreError>;
+    /** The genre hints of the streams [videoIds], by video id: for the Genre mixes only. */
+    readonly streamGenreHints: (
+      videoIds: readonly string[],
+    ) => Effect.Effect<ReadonlyMap<string, readonly string[]>, LibraryStoreError>;
     /**
      * Starts the genre classification's background pass on this phone's Library (#2105): every
      * read and write it makes waits for a free turn (`options.turn`).
@@ -3142,6 +3147,8 @@ const make = Effect.gen(function* () {
     mixCatalog: attempt("read Home's mix catalog", (db) => mixCatalog(db)),
     streamedSongGenres: (videoIds) =>
       attempt("read streamed song genres", (db) => streamedSongGenres(db, videoIds)),
+    streamGenreHints: (videoIds) =>
+      attempt("read streamed song genre hints", (db) => streamGenreHints(db, videoIds)),
     startGenres: (options) => Effect.promise(() => startPhoneGenres({ ...options, db })),
     graphRadios: attempt("read Home's mix catalog radios", (db) => graphRadios(db)),
     graphRadioPage: (after) =>

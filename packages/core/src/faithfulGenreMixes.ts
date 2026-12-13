@@ -35,6 +35,11 @@ interface GenreMixSources<L extends DiscoverLibrarySong>
     Pick<RadioRankingSources, "taste" | "disliked"> {
   readonly catalog: readonly CatalogSong[];
   readonly genreOf: (videoId: string) => string | null | undefined;
+  /**
+   * A stream's genre hints (a provisional genre classification's genres, spec #2100): they count
+   * it in their families when nothing else names one, and never take it out of a family.
+   */
+  readonly hintsOf?: (videoId: string) => readonly string[] | null | undefined;
 }
 
 /** The strongest family of the first credit with a profile must be unambiguous. */
@@ -62,7 +67,7 @@ const artistFamily = (song: YtAlbumSong, profileOf: GenreProfileOf | undefined) 
  */
 export function* faithfulGenreMixesSteps<L extends DiscoverLibrarySong>(
   seeds: readonly DiscoverMixSeed[],
-  { catalog, genreOf, known, library, taste, disliked }: GenreMixSources<L>,
+  { catalog, genreOf, hintsOf, known, library, taste, disliked }: GenreMixSources<L>,
   sliders: MixSliders,
   avoid?: ReadonlySet<string>,
 ): Generator<GenreMixStep | void, DiscoverMix[], RadioRankingPage | undefined> {
@@ -91,7 +96,10 @@ export function* faithfulGenreMixesSteps<L extends DiscoverLibrarySong>(
     );
     if (tagged.length > 0) return tagged.map(({ key }) => key);
     const key = artistFamily(song, library.profileOf);
-    return key === undefined ? [] : [key];
+    const hints = hintsOf?.(song.videoId) ?? [];
+    const hinted =
+      hints.length === 0 ? [] : songFamilies({ genre: null, genres: hints }).map((of) => of.key);
+    return [...new Set([...(key === undefined ? [] : [key]), ...hinted])];
   };
   const classification = new Map<string, readonly string[]>();
   const keysOf = (song: YtAlbumSong): readonly string[] => {

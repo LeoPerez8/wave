@@ -22,7 +22,9 @@ import {
   classifyGenre,
   deezerAlbum,
   deezerAlbumUrl,
+  deezerArtistAlbumsUrl,
   deezerArtistSearchUrl,
+  deezerArtistTopUrl,
   deezerTrackCandidates,
   deezerTrackSearchUrl,
   derivedWorkKind,
@@ -50,17 +52,22 @@ import {
 import type { LibraryDatabase } from "./db/database.ts";
 import {
   genreAnswers,
+  genreCopiesApart,
   moveGenreCopy,
   keepGenreAnswer,
   keepGenreClassification,
   knownSongsBy,
+  latestPendingGenreStream,
   libraryArtistNames,
+  parseGenreCopy,
   pendingGenreStreams,
   pendingGenreTracks,
   trackGenreTag,
   videoGenreCopy,
   type PendingGenreCopy,
+  type PendingGenreStream,
 } from "./db/genreClassifications.ts";
+import { streamedSongsOf } from "./db/streamedSongs.ts";
 
 /** A host that failed three times in a row is left alone for a while. */
 export class GenreHostPaused extends Error {
@@ -80,25 +87,40 @@ export class GenreHostRefused extends Error {
   }
 }
 
-/** One request a lookup takes longer than this has failed. */
+/** One request that takes longer than this has failed. */
 const LOOKUP_TIMEOUT_MS = 30_000;
 /** The least time between two requests to one host. */
 const HOST_GAP_MS = 400;
+const APPLE_HOST = "itunes.apple.com";
 
 export interface GenreHostQueuesOptions {
   readonly now?: () => number;
   readonly sleep?: (ms: number) => Promise<void>;
-  /** A signal aborted after [ms]: the lookup's timeout. */
+  /** A signal aborted after [ms]: a request's timeout. */
   readonly timeout?: (ms: number) => AbortSignal;
   readonly timeoutMs?: number;
-  /** The least time between two lookups to a host, by host; `HOST_GAP_MS` for the others. */
+  /**
+   * The least time between two requests to a host, by host: Apple's `APPLE_SEARCH_REQUEST_GAP_MS`
+   * (every Apple source shares it, so the device stays under Apple's rate), `HOST_GAP_MS` for the
+   * others.
+   */
   readonly gapMs?: Readonly<Record<string, number>>;
 }
 
-/** Lookups, one at a time per host, spaced, timed out, and paused after three failures in a row. */
+/**
+ * One request of a lookup, made in the host's turn: it waits until the host's gap since its last
+ * request has passed, and only then is timed; [request] gets the signal its timeout aborts.
+ */
+export type GenreRequest = <T>(request: (signal: AbortSignal) => Promise<T>) => Promise<T>;
+
+/** Lookups, one at a time per host, each request spaced and timed, paused after three failures in a row. */
 export interface GenreHostQueues {
   /** Runs [lookup] in [host]'s turn; rejects with `GenreHostPaused` while the host is paused. */
-  readonly run: <T>(host: string, lookup: (signal: AbortSignal) => Promise<T>) => Promise<T>;
+  readonly run: <T>(host: string, lookup: (request: GenreRequest) => Promise<T>) => Promise<T>;
+  /** Whether [host] may be asked now: it isn't paused. */
+  readonly open: (host: string) => boolean;
+  /** When the first paused host may be asked again; null when none is paused. */
+  readonly reopensAt: () => number | null;
   /** The host's state, for tests and logs. */
   readonly state: (host: string) => GenreHostState;
 }
@@ -109,6 +131,10 @@ export const createGenreHostQueues = (options: GenreHostQueuesOptions = {}): Gen
     options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
   const timeout = options.timeout ?? ((ms: number) => AbortSignal.timeout(ms));
   const timeoutMs = options.timeoutMs ?? LOOKUP_TIMEOUT_MS;
+  const gaps: Readonly<Record<string, number>> = {
+    [APPLE_HOST]: APPLE_SEARCH_REQUEST_GAP_MS,
+    ...options.gapMs,
+  };
   const hosts = new Map<
     string,
     { state: GenreHostState; turn: Promise<unknown>; lastAt: number | null }
@@ -121,28 +147,32 @@ export const createGenreHostQueues = (options: GenreHostQueuesOptions = {}): Gen
     }
     return entry;
   };
-  const timed = <T>(lookup: (signal: AbortSignal) => Promise<T>): Promise<T> => {
+  const timed = <T>(request: (signal: AbortSignal) => Promise<T>): Promise<T> => {
     const signal = timeout(timeoutMs);
     return new Promise<T>((resolve, reject) => {
       const timedOut = () => reject(signal.reason ?? new Error("timed out"));
       if (signal.aborted) return timedOut();
       signal.addEventListener("abort", timedOut, { once: true });
-      lookup(signal).then(resolve, reject);
+      request(signal).then(resolve, reject);
     });
   };
   return {
     run: (host, lookup) => {
       const entry = hostOf(host);
-      const result = entry.turn.then(async () => {
-        if (!genreHostOpen(entry.state, now())) throw new GenreHostPaused(host);
-        const gap = options.gapMs?.[host] ?? HOST_GAP_MS;
+      const gap = gaps[host] ?? HOST_GAP_MS;
+      // The wait for the host's gap comes before the timer starts: only the request is timed.
+      const request: GenreRequest = async (made) => {
         if (entry.lastAt !== null) {
           const wait = entry.lastAt + gap - now();
           if (wait > 0) await sleep(wait);
         }
         entry.lastAt = now();
+        return timed(made);
+      };
+      const result = entry.turn.then(async () => {
+        if (!genreHostOpen(entry.state, now())) throw new GenreHostPaused(host);
         try {
-          const value = await timed(lookup);
+          const value = await lookup(request);
           entry.state = genreHostAfter(entry.state, true, now());
           return value;
         } catch (cause) {
@@ -156,6 +186,15 @@ export const createGenreHostQueues = (options: GenreHostQueuesOptions = {}): Gen
       entry.turn = result.catch(() => {});
       return result;
     },
+    open: (host) => genreHostOpen(hostOf(host).state, now()),
+    reopensAt: () => {
+      const at = now();
+      let first: number | null = null;
+      for (const { state } of hosts.values())
+        if (state.pausedUntil !== null && state.pausedUntil > at)
+          first = first === null ? state.pausedUntil : Math.min(first, state.pausedUntil);
+      return first;
+    },
     state: (host) => hostOf(host).state,
   };
 };
@@ -165,10 +204,13 @@ export interface GenreSource {
   readonly source: GenreSourceVersion;
   /** The host its lookups go to, whose queue they wait in. */
   readonly host: string;
-  /** [recording]'s answer, asked at [now]; rejects when the source couldn't answer. */
+  /**
+   * [recording]'s answer, asked at [now], each request made through [request] (its host's turn);
+   * rejects when the source couldn't answer.
+   */
   readonly ask: (
     recording: GenreRecording,
-    signal: AbortSignal,
+    request: GenreRequest,
     now: number,
   ) => Promise<GenreSourceAnswer>;
 }
@@ -198,47 +240,42 @@ const trackTitles = (listing: { readonly data: readonly unknown[] }): string[] =
 export const deezerGenreSource = (
   fetch: typeof globalThis.fetch = globalThis.fetch,
 ): GenreSource => {
-  const json = async (url: string, signal: AbortSignal): Promise<unknown> => {
-    const response = await fetch(url, { signal });
-    if (!response.ok) throw new Error(`HTTP ${response.status} for ${url}`);
-    return (await response.json()) as unknown;
-  };
-  const album = async (albumId: number, signal: AbortSignal) => {
-    const found = deezerAlbum(await json(deezerAlbumUrl(albumId), signal));
+  const json = (url: string, request: GenreRequest): Promise<unknown> =>
+    request(async (signal) => {
+      const response = await fetch(url, { signal });
+      if (!response.ok) throw new Error(`HTTP ${response.status} for ${url}`);
+      return (await response.json()) as unknown;
+    });
+  const album = async (albumId: number, request: GenreRequest) => {
+    const found = deezerAlbum(await json(deezerAlbumUrl(albumId), request));
     if (found === null) throw new Error("Deezer didn't answer with an album");
     return found;
   };
   const artistAlbums = async (
     recording: GenreRecording,
-    signal: AbortSignal,
+    request: GenreRequest,
   ): Promise<{ genres: string[][]; titles: string[] }> => {
     const none = { genres: [], titles: [] };
     const name = genreArtistOf(recording);
     if (name === null) return none;
-    const id = resolveDeezerFollowArtist(await json(deezerArtistSearchUrl(name), signal), name);
+    const id = resolveDeezerFollowArtist(await json(deezerArtistSearchUrl(name), request), name);
     if (id === null) return none;
-    const albums = await json(
-      `https://api.deezer.com/artist/${id}/albums?limit=${ARTIST_ALBUMS}`,
-      signal,
-    );
+    const albums = await json(deezerArtistAlbumsUrl(id, ARTIST_ALBUMS), request);
     const listed = isListing(albums) ? albums.data : null;
     if (listed === null) throw new Error("Deezer didn't answer with albums");
     const genres: string[][] = [];
     for (const entry of listed.slice(0, ARTIST_ALBUMS)) {
       const albumId = (entry as { id?: unknown } | null)?.id;
-      if (typeof albumId === "number") genres.push([...(await album(albumId, signal)).genres]);
+      if (typeof albumId === "number") genres.push([...(await album(albumId, request)).genres]);
     }
-    const top = await json(
-      `https://api.deezer.com/artist/${id}/top?limit=${ARTIST_TOP_SONGS}`,
-      signal,
-    );
+    const top = await json(deezerArtistTopUrl(id, ARTIST_TOP_SONGS), request);
     if (!isListing(top)) throw new Error("Deezer didn't answer with top songs");
     return { genres, titles: trackTitles(top) };
   };
   return {
     source: DEEZER_GENRE_SOURCE,
     host: "api.deezer.com",
-    ask: async (recording, signal, now) => {
+    ask: async (recording, request, now) => {
       const song = songLookup({
         title: recording.title,
         artist: recording.credit,
@@ -248,17 +285,17 @@ export const deezerGenreSource = (
       let albumId: number | null = null;
       let albumGenres: readonly string[] = [];
       if (song !== null) {
-        const tracks = deezerTrackCandidates(await json(deezerTrackSearchUrl(song), signal));
+        const tracks = deezerTrackCandidates(await json(deezerTrackSearchUrl(song), request));
         if (tracks === null) throw new Error("Deezer didn't answer with search results");
         const match = pickDeezerRecording(song, tracks);
         if (match !== null) {
           albumId = match.albumId;
-          albumGenres = (await album(match.albumId, signal)).genres;
+          albumGenres = (await album(match.albumId, request)).genres;
         }
       }
       const artist =
         albumGenres.length === 0
-          ? await artistAlbums(recording, signal)
+          ? await artistAlbums(recording, request)
           : { genres: [], titles: [] };
       return {
         source: "deezer",
@@ -275,76 +312,48 @@ export const deezerGenreSource = (
   };
 };
 
-export interface AppleGenreSourceOptions {
-  readonly fetch?: typeof globalThis.fetch;
-  readonly now?: () => number;
-  readonly sleep?: (ms: number) => Promise<void>;
-  /** The least time between two requests; `APPLE_SEARCH_REQUEST_GAP_MS` (18 a minute). */
-  readonly requestGapMs?: number;
-  /**
-   * Waits for the next request's turn (`appleRequestSpacing`): give Apple's sources one between
-   * them, so the device as a whole stays under `APPLE_SEARCH_REQUESTS_PER_MINUTE`.
-   */
-  readonly spacing?: () => Promise<void>;
-}
-
-const APPLE_HOST = "itunes.apple.com";
-
-/** Spaces requests to Apple `requestGapMs` apart: one shared by every Apple source. */
-export const appleRequestSpacing = (
-  options: Omit<AppleGenreSourceOptions, "fetch" | "spacing"> = {},
-): (() => Promise<void>) => {
-  const now = options.now ?? Date.now;
-  const sleep =
-    options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
-  const gap = options.requestGapMs ?? APPLE_SEARCH_REQUEST_GAP_MS;
-  let lastAt: number | null = null;
-  return async () => {
-    if (lastAt !== null) {
-      const wait = lastAt + gap - now();
-      if (wait > 0) await sleep(wait);
-    }
-    lastAt = now();
-  };
-};
+/** The JSON an Apple request answers; a 403 or 429 is Apple turning lookups away. */
+const appleJson = (
+  fetch: typeof globalThis.fetch,
+  url: string,
+  request: GenreRequest,
+): Promise<unknown> =>
+  request(async (signal) => {
+    const response = await fetch(url, { signal });
+    if (genreHostRefusal(response.status)) throw new GenreHostRefused(APPLE_HOST, response.status);
+    if (!response.ok) throw new Error(`HTTP ${response.status} from Apple`);
+    return (await response.json()) as unknown;
+  });
 
 /**
  * Apple: the iTunes Search API on the BR storefront, by title and credit, then by the title and
  * the first credited artist when that finds no track Core's matcher says is the recording. The
- * strict matches' primary genres are the answer. Every request, a fallback too, waits its turn so
- * the device stays under `APPLE_SEARCH_REQUESTS_PER_MINUTE`; a 403 or 429 pauses the host. Only
- * the title and credit are sent, and the answer is kept on this device only.
+ * strict matches' primary genres are the answer. Every request, a fallback too, waits its turn
+ * in Apple's queue, whose gap keeps the device under `APPLE_SEARCH_REQUESTS_PER_MINUTE`; a 403 or
+ * 429 pauses the host. Only the title and credit are sent, and the answer is kept on this device
+ * only.
  */
-export const appleGenreSource = (options: AppleGenreSourceOptions = {}): GenreSource => {
-  const fetch = options.fetch ?? globalThis.fetch;
-  const spacing = options.spacing ?? appleRequestSpacing(options);
-  const search = async (url: string, signal: AbortSignal) => {
-    await spacing();
-    const response = await fetch(url, { signal });
-    if (genreHostRefusal(response.status)) throw new GenreHostRefused(APPLE_HOST, response.status);
-    if (!response.ok) throw new Error(`HTTP ${response.status} for ${url}`);
-    const tracks = appleSearchTracks((await response.json()) as unknown);
-    if (tracks === null) throw new Error("Apple didn't answer with search results");
-    return tracks;
-  };
-  return {
-    source: APPLE_GENRE_SOURCE,
-    host: APPLE_HOST,
-    ask: async (recording, signal, asked) => {
-      let finding = { trackIds: [] as readonly number[], genreNames: [] as readonly string[] };
-      for (const query of appleSearchQueries(recording)) {
-        finding = appleStrictGenreNames(recording, await search(appleSearchUrl(query), signal));
-        if (finding.trackIds.length > 0) break;
-      }
-      return {
-        source: "apple",
-        version: APPLE_GENRE_SOURCE.version,
-        checkedAt: asked,
-        finding,
-      };
-    },
-  };
-};
+export const appleGenreSource = (
+  fetch: typeof globalThis.fetch = globalThis.fetch,
+): GenreSource => ({
+  source: APPLE_GENRE_SOURCE,
+  host: APPLE_HOST,
+  ask: async (recording, request, asked) => {
+    let finding = { trackIds: [] as readonly number[], genreNames: [] as readonly string[] };
+    for (const query of appleSearchQueries(recording)) {
+      const tracks = appleSearchTracks(await appleJson(fetch, appleSearchUrl(query), request));
+      if (tracks === null) throw new Error("Apple didn't answer with search results");
+      finding = appleStrictGenreNames(recording, tracks);
+      if (finding.trackIds.length > 0) break;
+    }
+    return {
+      source: "apple",
+      version: APPLE_GENRE_SOURCE.version,
+      checkedAt: asked,
+      finding,
+    };
+  },
+});
 
 /** Artists' answers an Apple artist source keeps in memory, so one artist is asked once a run. */
 const APPLE_ARTISTS_KEPT = 500;
@@ -354,31 +363,25 @@ const APPLE_ARTISTS_KEPT = 500;
  * artist named as the recording's first credited artist, and their songs' titles for the homonym
  * guard; nothing is asked for an uploader's credit (`genreArtistOf`). Only the artist's name is
  * sent. Each artist's answer is kept for the run, so their other songs ask nothing. Its requests
- * wait their turn as Apple's track source's do (`spacing`); a 403 or 429 pauses the host.
+ * wait their turn in Apple's queue, as the track source's do; a 403 or 429 pauses the host.
  */
-export const appleArtistGenreSource = (options: AppleGenreSourceOptions = {}): GenreSource => {
-  const fetch = options.fetch ?? globalThis.fetch;
-  const spacing = options.spacing ?? appleRequestSpacing(options);
-  const json = async (url: string, signal: AbortSignal): Promise<unknown> => {
-    await spacing();
-    const response = await fetch(url, { signal });
-    if (genreHostRefusal(response.status)) throw new GenreHostRefused(APPLE_HOST, response.status);
-    if (!response.ok) throw new Error(`HTTP ${response.status} from Apple`);
-    return (await response.json()) as unknown;
-  };
+export const appleArtistGenreSource = (
+  fetch: typeof globalThis.fetch = globalThis.fetch,
+): GenreSource => {
+  const json = (url: string, request: GenreRequest) => appleJson(fetch, url, request);
   const kept = new Map<string, AppleArtistGenreFinding>();
   const none: AppleArtistGenreFinding = { artistId: null, genre: null, titles: [] };
-  const findingFor = async (name: string, signal: AbortSignal) => {
+  const findingFor = async (name: string, request: GenreRequest) => {
     const key = name.toLowerCase();
     const known = kept.get(key);
     if (known !== undefined) return known;
-    const candidates = appleArtistCandidates(await json(appleArtistSearchUrl(name), signal));
+    const candidates = appleArtistCandidates(await json(appleArtistSearchUrl(name), request));
     if (candidates === null) throw new Error("Apple didn't answer with artists");
     const artist = pickAppleArtist(candidates, name);
     let finding = none;
     if (artist !== null) {
       const titles = appleArtistSongTitles(
-        await json(appleArtistSongsUrl(artist.artistId), signal),
+        await json(appleArtistSongsUrl(artist.artistId), request),
       );
       if (titles === null) throw new Error("Apple didn't answer with songs");
       finding = { artistId: artist.artistId, genre: artist.genre, titles };
@@ -390,13 +393,13 @@ export const appleArtistGenreSource = (options: AppleGenreSourceOptions = {}): G
   return {
     source: APPLE_ARTIST_GENRE_SOURCE,
     host: APPLE_HOST,
-    ask: async (recording, signal, now) => {
+    ask: async (recording, request, now) => {
       const name = genreArtistOf(recording);
       return {
         source: "apple-artist",
         version: APPLE_ARTIST_GENRE_SOURCE.version,
         checkedAt: now,
-        finding: name === null ? none : await findingFor(name, signal),
+        finding: name === null ? none : await findingFor(name, request),
       };
     },
   };
@@ -409,43 +412,76 @@ export interface GenreCopy {
   readonly recording: GenreRecording;
 }
 
+/** What the copies of one batch of the pass share. */
+export interface GenreBatch {
+  /** Every artist name in the Library (`libraryArtistNames`), read at most once a batch. */
+  readonly libraryArtists: () => readonly string[];
+  /** The copies whose written genre, confirmed genres or hints a classification changed. */
+  readonly edited: Set<string>;
+}
+
+/** A batch that reads the Library's artists from [db] the first time a copy needs them. */
+export const genreBatch = (db: LibraryDatabase): GenreBatch => {
+  let artists: readonly string[] | null = null;
+  return {
+    libraryArtists: () => (artists ??= libraryArtistNames(db)),
+    edited: new Set(),
+  };
+};
+
 export interface GenreClassifier {
   /**
    * Classifies [copy]: asks each source without a cached answer at its version, keeps the
-   * answers and Core's decision, and gives the decision. A source that fails leaves the
-   * classification incomplete, so a later pass asks it again.
+   * answers and Core's decision, and gives the decision. A source that fails, or whose host is
+   * paused, leaves the classification incomplete, so a later pass asks it again; a paused host
+   * isn't asked at all. Puts the copies whose genres changed in [batch]'s `edited`.
    */
-  readonly classify: (copy: GenreCopy) => Promise<GenreDecision>;
+  readonly classify: (copy: GenreCopy, batch?: GenreBatch) => Promise<GenreDecision>;
 }
 
 /** The version a classification some source didn't answer for is kept at: never current. */
 const INCOMPLETE = "incomplete";
 
-export const createGenreClassifier = (options: {
+export interface GenreClassifierOptions {
   readonly db: LibraryDatabase;
   readonly sources: readonly GenreSource[];
   readonly queues: GenreHostQueues;
   readonly now?: () => number;
+  /**
+   * Waits before each database step (a copy's first read, an answer's write): the phone's free
+   * turn. Never inside a request's timer.
+   */
+  readonly turn?: () => Promise<void>;
+  /**
+   * The genre the listener chose for [copy] (Core's `manualPrimary`), which always wins; none
+   * while the Library keeps no such choice.
+   */
+  readonly listenerGenre?: (copy: string) => string | null;
   /** Hears a lookup that failed, for the log. */
   readonly failed?: (source: string, cause: unknown) => void;
-}): GenreClassifier => {
+}
+
+export const createGenreClassifier = (options: GenreClassifierOptions): GenreClassifier => {
   const { db, sources, queues } = options;
   const now = options.now ?? Date.now;
+  const turn = options.turn ?? (() => Promise.resolve());
   const versions = sources.map((source) => source.source);
   return {
-    classify: async ({ copy, recording }) => {
+    classify: async ({ copy, recording }, batch = genreBatch(db)) => {
+      await turn();
       const key = genreRecordingKey(recording) ?? `copy:${copy}`;
       // A copy kept under an older key keeps its answers and the genres a classification wrote.
       moveGenreCopy(db, copy, key);
-      const fileTag = copy.startsWith("track:")
-        ? trackGenreTag(db, Number(copy.slice(6)), key)
-        : [];
+      const parsed = parseGenreCopy(copy);
+      const fileTag =
+        parsed !== null && "trackId" in parsed ? trackGenreTag(db, parsed.trackId, key) : [];
       const artists = genreLibraryArtists(
         recording,
-        derivedWorkKind(recording.title) === null ? [] : libraryArtistNames(db),
+        derivedWorkKind(recording.title) === null ? [] : batch.libraryArtists(),
       );
       const input = {
         recording,
+        manualPrimary: options.listenerGenre?.(copy) ?? null,
         fileTag,
         answers: genreAnswers(db, key),
         library: knownSongsBy(db, artists),
@@ -461,24 +497,25 @@ export const createGenreClassifier = (options: {
         if (wanted === undefined) break;
         tried.add(wanted.source);
         const source = sources.find((it) => it.source.source === wanted.source);
-        if (source === undefined) {
+        // A paused host is left alone until it reopens; the other sources go on.
+        if (source === undefined || !queues.open(source.host)) {
           incomplete = true;
           continue;
         }
         try {
-          const answer = await queues.run(source.host, (signal) =>
-            source.ask(recording, signal, now()),
+          const answer = await queues.run(source.host, (request) =>
+            source.ask(recording, request, now()),
           );
+          await turn();
           keepGenreAnswer(db, key, answer);
         } catch (cause) {
-          // Nothing is kept while the host is paused: the copy stays pending as it was.
-          if (cause instanceof GenreHostPaused) throw cause;
           incomplete = true;
-          options.failed?.(wanted.source, cause);
+          if (!(cause instanceof GenreHostPaused)) options.failed?.(wanted.source, cause);
+          await turn();
         }
       }
       const { decision } = classifyGenre({ ...input, answers: genreAnswers(db, key) }, versions);
-      keepGenreClassification(
+      const edited = keepGenreClassification(
         db,
         key,
         [copy],
@@ -486,10 +523,17 @@ export const createGenreClassifier = (options: {
         incomplete ? INCOMPLETE : genreClassificationVersion(versions),
         now(),
       );
+      for (const changed of edited) batch.edited.add(changed);
       return decision;
     },
   };
 };
+
+/** The Library songs and streams whose genres a batch of the pass changed. */
+export interface GenresEdited {
+  readonly trackIds: readonly number[];
+  readonly videoIds: readonly string[];
+}
 
 export interface GenrePassOptions {
   readonly db: LibraryDatabase;
@@ -502,9 +546,17 @@ export interface GenrePassOptions {
   readonly enabled: () => boolean;
   /** The app is idle: the Library's backlog waits for it. */
   readonly idle: () => boolean;
+  /** When a paused host may be asked again (`GenreHostQueues.reopensAt`): the pass wakes then. */
+  readonly reopensAt?: () => number | null;
+  readonly now?: () => number;
   readonly sleep?: (ms: number) => Promise<void>;
   /** How long the pass waits before it looks again whether the app is idle. */
   readonly idleCheckMs?: number;
+  /**
+   * Hears, once per batch, the Library songs and streams whose written genre, confirmed genres or
+   * hints changed: what the Library and the mixes read again.
+   */
+  readonly edited?: (edited: GenresEdited) => void;
   /** Hears an error that stopped a round, for the log. */
   readonly failed?: (cause: unknown) => void;
 }
@@ -512,7 +564,7 @@ export interface GenrePassOptions {
 export interface GenrePass {
   /**
    * Something may need a classification: a scan, a download, Fix Song ([played] false), or a
-   * counted stream ([played] true), whose recordings are classified without waiting for idle.
+   * counted stream ([played] true), whose stream is classified without waiting for idle.
    */
   readonly wake: (played?: boolean) => void;
   /** Stops after the lookup under way. */
@@ -523,15 +575,37 @@ const IDLE_CHECK_MS = 5_000;
 /** Copies read at once; the pass reads again once they are classified. */
 const BATCH = 16;
 
+/** [stream] as a copy to classify, or null without its song. */
+const streamCopy = (
+  stream: PendingGenreStream,
+  songs: ReadonlyMap<string, YtAlbumSong>,
+): PendingGenreCopy | null => {
+  const song = songs.get(stream.videoId);
+  if (song === undefined) return null;
+  return {
+    copy: videoGenreCopy(stream.videoId),
+    recording: {
+      title: song.title,
+      credit: song.artists.join(", "),
+      album: song.album ?? null,
+      durationMs: song.durationMs ?? 0,
+    },
+    countedPlays: stream.countedPlays,
+    lastCountedAt: stream.lastCountedAt,
+  };
+};
+
 /**
  * The background pass: classifies once every Library song without a genre of its own and every
  * counted stream whose classification isn't current, most played first (`genrePassOrder`). It
  * resumes after a restart (what is pending is read from the stored classifications), never asks a
- * source again for an answer cached at its version, and asks only while the app is idle; a
- * counted stream's recording goes without waiting. A copy that failed waits for the next wake.
+ * source again for an answer cached at its version, and works through the backlog only while the
+ * app is idle; a counted stream's own recording goes without waiting. A copy that failed waits
+ * for the next wake; one that waited on a paused host, for the host to reopen.
  */
 export const startGenrePass = (options: GenrePassOptions): GenrePass => {
   const { db, classifier } = options;
+  const now = options.now ?? Date.now;
   const sleep =
     options.sleep ??
     ((ms: number) =>
@@ -548,44 +622,36 @@ export const startGenrePass = (options: GenrePassOptions): GenrePass => {
   let tried = new Set<string>();
 
   /**
-   * The next copies to classify, most played first. A stream's song is read only for the
-   * streams in the batch (a long history isn't read whole on each batch); one without a song is
-   * stepped over until the next wake.
+   * The next copies to classify, most played first: the backlog's, or ([latest]) only the stream
+   * of the latest counted play. A stream's song is read only for the streams in the batch (a long
+   * history isn't read whole on each batch); one without a song is stepped over until the next
+   * wake.
    */
-  const pendingCopies = (streamsOnly: boolean): PendingGenreCopy[] => {
+  const pendingCopies = (latest: boolean): PendingGenreCopy[] => {
     for (;;) {
       const skip = [...tried];
-      const streams = pendingGenreStreams(db, version, skip).map((stream) => ({
-        ...stream,
-        copy: videoGenreCopy(stream.videoId),
-      }));
-      const next = genrePassOrder<PendingGenreCopy | (typeof streams)[number]>(
-        streamsOnly ? streams : [...streams, ...pendingGenreTracks(db, version, skip)],
-      ).slice(0, BATCH);
+      let streams: PendingGenreStream[];
+      let tracks: PendingGenreCopy[] = [];
+      if (latest) {
+        const stream = latestPendingGenreStream(db, version, skip);
+        streams = stream === null ? [] : [stream];
+      } else {
+        streams = pendingGenreStreams(db, version, { limit: BATCH, skip });
+        tracks = pendingGenreTracks(db, version, { limit: BATCH, skip });
+      }
+      const next = genrePassOrder<PendingGenreCopy | PendingGenreStream>([
+        ...streams,
+        ...tracks,
+      ]).slice(0, BATCH);
       if (next.length === 0) return [];
       const videoIds = next.flatMap((copy) => ("videoId" in copy ? [copy.videoId] : []));
       const songs =
         videoIds.length === 0 ? new Map<string, YtAlbumSong>() : options.streamedSongs(videoIds);
       const copies = next.flatMap((copy): PendingGenreCopy[] => {
         if (!("videoId" in copy)) return [copy];
-        const song = songs.get(copy.videoId);
-        if (song === undefined) {
-          tried.add(copy.copy);
-          return [];
-        }
-        return [
-          {
-            copy: copy.copy,
-            recording: {
-              title: song.title,
-              credit: song.artists.join(", "),
-              album: song.album ?? null,
-              durationMs: song.durationMs ?? 0,
-            },
-            countedPlays: copy.countedPlays,
-            lastCountedAt: copy.lastCountedAt,
-          },
-        ];
+        const found = streamCopy(copy, songs);
+        if (found === null) tried.add(videoGenreCopy(copy.videoId));
+        return found === null ? [] : [found];
       });
       if (copies.length > 0) return copies;
     }
@@ -598,20 +664,56 @@ export const startGenrePass = (options: GenrePassOptions): GenrePass => {
 
   /** The copies to classify next, read again once used up or after a wake. */
   let batch: PendingGenreCopy[] = [];
+  let work = genreBatch(db);
+  /** Tells what the finished batch changed, and starts the next one. */
+  const flush = () => {
+    if (work.edited.size > 0) {
+      const edited = genreCopiesApart(work.edited);
+      try {
+        options.edited?.(edited);
+      } catch (cause) {
+        options.failed?.(cause);
+      }
+    }
+    work = genreBatch(db);
+  };
+  /** Waits for a wake or, while a host is paused, for it to reopen; then looks again. */
+  const rest = async () => {
+    const reopensAt = options.reopensAt?.() ?? null;
+    if (reopensAt === null) return waitForWake();
+    let reopened = false;
+    await Promise.race([
+      sleep(Math.max(0, reopensAt - now())).then(() => {
+        reopened = true;
+      }),
+      waitForWake(),
+    ]);
+    if (reopened && !pending && !stopped) {
+      woken = null;
+      pending = true;
+      tried = new Set();
+      batch = [];
+    }
+  };
   const loop = async () => {
     while (!stopped) {
       if (!pending || !options.enabled()) {
-        await waitForWake();
+        flush();
+        await (pending ? waitForWake() : rest());
         continue;
       }
       const urgent = played;
       const idle = options.idle();
       if (!idle && !urgent) {
+        flush();
         await Promise.race([sleep(options.idleCheckMs ?? IDLE_CHECK_MS), waitForWake()]);
         continue;
       }
       try {
-        if (batch.length === 0 || !idle) batch = pendingCopies(!idle);
+        if (batch.length === 0 || !idle) {
+          flush();
+          batch = pendingCopies(!idle);
+        }
         const next = batch.shift();
         if (next === undefined) {
           played = false;
@@ -619,17 +721,17 @@ export const startGenrePass = (options: GenrePassOptions): GenrePass => {
           continue;
         }
         tried.add(next.copy);
-        await classifier.classify(next);
+        await classifier.classify(next, work);
         // A decision from cached answers asks nothing: the next one waits a turn anyway.
         await sleep(0);
       } catch (cause) {
-        // A paused host fails every lookup: the pass waits for the next wake.
-        if (!(cause instanceof GenreHostPaused)) options.failed?.(cause);
+        options.failed?.(cause);
         batch = [];
         pending = false;
         played = false;
       }
     }
+    flush();
   };
   const running = loop();
   return {
@@ -650,4 +752,54 @@ export const startGenrePass = (options: GenrePassOptions): GenrePass => {
       await running;
     },
   };
+};
+
+export interface DeviceGenresOptions {
+  readonly db: LibraryDatabase;
+  /** Settings › Fix songs online: without it nothing is looked up. */
+  readonly enabled: () => boolean;
+  /** The app is idle: the Library's backlog waits for it. */
+  readonly idle: () => boolean;
+  readonly fetch?: typeof globalThis.fetch;
+  /** The least time between two requests to a host, by host (`GenreHostQueuesOptions.gapMs`). */
+  readonly gapMs?: Readonly<Record<string, number>>;
+  /** Waits before each database step (the phone's free turn; `GenreClassifierOptions.turn`). */
+  readonly turn?: () => Promise<void>;
+  readonly sleep?: (ms: number) => Promise<void>;
+  readonly edited?: (edited: GenresEdited) => void;
+  /** Hears a lookup that failed ([source] named) or a round that stopped (null). */
+  readonly failed?: (source: string | null, cause: unknown) => void;
+}
+
+/**
+ * Genre classification on this device: Deezer, Apple's track genre and Apple's artist genre, in
+ * one queue per host (Apple's two sources share Apple's, and so its rate), and the background
+ * pass over this device's Library and streams.
+ */
+export const startDeviceGenres = (options: DeviceGenresOptions): GenrePass => {
+  const { db } = options;
+  const sources = [
+    deezerGenreSource(options.fetch),
+    appleGenreSource(options.fetch),
+    appleArtistGenreSource(options.fetch),
+  ];
+  const queues = createGenreHostQueues(options.gapMs === undefined ? {} : { gapMs: options.gapMs });
+  return startGenrePass({
+    db,
+    classifier: createGenreClassifier({
+      db,
+      sources,
+      queues,
+      ...(options.turn === undefined ? {} : { turn: options.turn }),
+      failed: (source, cause) => options.failed?.(source, cause),
+    }),
+    sources: sources.map((source) => source.source),
+    streamedSongs: (videoIds) => streamedSongsOf(db, videoIds),
+    enabled: options.enabled,
+    idle: options.idle,
+    reopensAt: queues.reopensAt,
+    ...(options.sleep === undefined ? {} : { sleep: options.sleep }),
+    ...(options.edited === undefined ? {} : { edited: options.edited }),
+    failed: (cause) => options.failed?.(null, cause),
+  });
 };

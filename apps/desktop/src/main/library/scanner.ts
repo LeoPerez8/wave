@@ -503,6 +503,13 @@ export const createScanner = ({
       for (const listener of listeners) listener();
     },
     status: (): ScanStatus => state,
+    /**
+     * A genre classification changed songs' genres or hints: what reads the Library by revision
+     * (the mixes, Magic Queue) reads it again. Not a change to the song list, so no listener hears it.
+     */
+    genresEdited: (): void => {
+      state = { ...state, revision: state.revision + 1 };
+    },
     /** Hears each change to the song list (a scan that finished, an import, a removal); the Wave account's sync looks at it then. */
     subscribe: (listener: () => void): (() => void) => {
       listeners.add(listener);

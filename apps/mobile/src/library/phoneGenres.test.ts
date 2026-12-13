@@ -12,7 +12,8 @@ import { playEvents } from "@wave/client/db/schema";
 import { keepStreamedGenre, streamedSongGenres } from "@wave/client/db/streamedGenres";
 import { addTrack, openTestDatabase, type TestDatabase } from "@wave/client/testing";
 
-import { startPhoneGenres, wakePhoneGenres } from "./phoneGenres.ts";
+import * as Effect from "effect/Effect";
+import { phoneGenres, startPhoneGenres, wakePhoneGenres } from "./phoneGenres.ts";
 
 const song: YtAlbumSong = {
   videoId: "v1",
@@ -207,7 +208,7 @@ test("a decision that takes written genres off a Library song tells the Library"
     turn: turns.turn,
     appleGapMs: 0,
     fetch: deezer([]),
-    edited: (ids) => edited.push(ids),
+    edited: ({ trackIds }) => edited.push(trackIds),
   });
   await turns.giveUntil(() => edited.length > 0);
   void (await started).stop();
@@ -233,7 +234,7 @@ test("Apple's strict match confirms a downloaded song's genre, written to the so
     turn: turns.turn,
     appleGapMs: 0,
     fetch: deezer(asked, { "Downloaded Song": "Rock" }),
-    edited: (ids) => edited.push(ids),
+    edited: ({ trackIds }) => edited.push(trackIds),
   });
   await turns.giveUntil(() => edited.length > 0);
   void (await started).stop();
@@ -273,4 +274,35 @@ test("a counted play, a scan, a download or Fix Song wakes the pass on a free tu
   stop();
   for (const listener of library) listener();
   assert.equal(turns.waiting(), 0);
+});
+
+test("the service starts the pass with its triggers, and stopping it stops both", async () => {
+  const wakes: (boolean | undefined)[] = [];
+  let stops = 0;
+  const library = new Set<() => void>();
+  const service = phoneGenres(() =>
+    Effect.succeed({
+      wake: (played?: boolean) => void wakes.push(played),
+      stop: async () => void stops++,
+    }),
+  );
+  const stop = await Effect.runPromise(
+    service.start({
+      enabled: () => true,
+      turn: async () => {},
+      triggers: {
+        plays: () => () => {},
+        library: (listener) => {
+          library.add(listener);
+          return () => void library.delete(listener);
+        },
+      },
+    }),
+  );
+  for (const listener of library) listener();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(wakes, [undefined]);
+  stop();
+  assert.equal(library.size, 0);
+  assert.equal(stops, 1);
 });

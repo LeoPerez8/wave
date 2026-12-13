@@ -1586,6 +1586,7 @@ export {
   deezerAlbumTracksUrl,
   deezerTags,
   deezerAlbumUrl,
+  deezerArtistTopUrl,
   deezerTrackCandidates,
   deezerTrackSearchUrl,
   describeTagLookups,

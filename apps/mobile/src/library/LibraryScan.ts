@@ -97,6 +97,9 @@ const FOLDERS: LibraryChange = { kind: "folders" };
 /** A scan's link turned playlists' streamed entries into Library songs. */
 const ENTRIES_LINKED: LibraryChange = { kind: "playlists" };
 
+/** A genre classification changed what streamed songs' genres or hints read: the mixes read them again. */
+export const streamedGenresEdited = (): void => bumpLibraryVersion({ kind: "streamed" });
+
 /** A download's link turned playlists' streamed entries into its songs (`linkDownloadedEntries`). */
 export const downloadEntriesLinked = (): void => bumpLibraryVersion(ENTRIES_LINKED);
 

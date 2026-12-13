@@ -320,6 +320,7 @@ const genreMixInputs = Effect.gen(function* () {
   const cachedProfileOf = knownGenreMixProfiles();
   const graph = recommendationSnapshot.peek().graph;
   const tags = new Map<string, string | null>();
+  const hints = new Map<string, readonly string[]>();
   const readTags = (songs: Iterable<YtAlbumSong>) =>
     Effect.gen(function* () {
       const ids = yield* runSteps(
@@ -333,6 +334,7 @@ const genreMixInputs = Effect.gen(function* () {
         }),
         recommendationTurnEffect,
       );
+      for (const [id, hinted] of yield* store.streamGenreHints(ids)) hints.set(id, hinted);
     });
   const catalogSongs = yield* runSteps(
     mapSteps(catalog, ({ song }) => song),
@@ -357,6 +359,7 @@ const genreMixInputs = Effect.gen(function* () {
     taste: latestTasteProfile(),
     disliked: yield* Effect.promise(currentDislikedSongs),
     genreOf: (videoId: string) => tags.get(videoId),
+    hintsOf: (videoId: string) => hints.get(videoId),
     readRadio: (artist: Pick<DiscoverMixSeed, "name" | "browseId">, timing?: GenreBuildTiming) =>
       Effect.gen(function* () {
         const id = artistRadioCacheId(artist.name);

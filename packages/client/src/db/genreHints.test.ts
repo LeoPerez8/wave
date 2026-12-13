@@ -7,7 +7,13 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { decideGenre, genreClassificationVersion, genreRecordingKey } from "@wave/core";
-import { keepGenreClassification, trackGenreCopy } from "./genreClassifications.ts";
+import {
+  keepGenreClassification,
+  streamGenreHints,
+  trackGenreCopy,
+  videoGenreCopy,
+} from "./genreClassifications.ts";
+import { streamedSongGenres } from "./streamedGenres.ts";
 import { mixSongs, mixSongsInOrder, mixSongsPage } from "./mixInputs.ts";
 import { selectSongGenres } from "./tracks.ts";
 import { addTrack, openTestDatabase } from "./testDatabase.ts";
@@ -81,4 +87,29 @@ test("a provisional classification reaches the mix songs as hints, a confirmed o
   assert.deepEqual(of(mixSongsPage(db, hinted - 1, {}, 1)), { [hinted]: wanted[hinted] });
   // The Library's genre values never take a hint.
   assert.deepEqual(selectSongGenres(db), []);
+});
+
+test("a stream's hints are read for the Genre mixes, and Stats never reads them", async () => {
+  const db = await openTestDatabase();
+  keepGenreClassification(
+    db,
+    "recording-1",
+    [videoGenreCopy("v1")],
+    albumClaim(["Rock"]),
+    VERSION,
+    1,
+  );
+  keepGenreClassification(
+    db,
+    "recording-2",
+    [videoGenreCopy("v2")],
+    storeClaim(["Jazz"]),
+    VERSION,
+    1,
+  );
+  assert.deepEqual([...streamGenreHints(db, ["v1", "v2", "v3"])], [["v1", ["Rock"]]]);
+  assert.deepEqual(
+    streamedSongGenres(db, ["v1", "v2"]).map((row) => row.id),
+    ["v2"],
+  );
 });

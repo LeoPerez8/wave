@@ -68,7 +68,9 @@ test("a counted stream with no genre gets a classification with its evidence, no
   try {
     const db = (await runtime.runPromise(Database)) as unknown as TestDatabase;
     const asked: string[] = [];
+    let edits = 0;
     const pass = startDesktopGenres({
+      edited: () => edits++,
       db,
       enabled: () => true,
       // Someone is using Wave: only the counted stream goes.
@@ -96,7 +98,7 @@ test("a counted stream with no genre gets a classification with its evidence, no
       album: song.album,
       durationMs: 200_000,
     })!;
-    for (let turn = 0; turn < 200 && genreClassification(db, key) === null; turn++)
+    for (let turn = 0; turn < 200 && edits === 0; turn++)
       await new Promise((resolve) => setTimeout(resolve, 5));
     stop();
     await pass.stop();
@@ -112,6 +114,7 @@ test("a counted stream with no genre gets a classification with its evidence, no
       "itunes.apple.com",
     ]);
     assert.deepEqual(songGenres(db, ["v1"]), [], "a provisional genre stays out of Stats");
+    assert.equal(edits, 1, "the mixes hear of the stream's new hint once");
   } finally {
     await runtime.dispose();
     rmSync(folder, { recursive: true, force: true });

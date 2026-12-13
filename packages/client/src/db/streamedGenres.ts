@@ -33,26 +33,23 @@ export const keepStreamedGenre = (
 };
 
 /**
- * The genres of the streams [videoIds] by video id: the phone's Deezer answer, else a confirmed
- * genre classification (`confirmedStreamGenres`). A provisional classification is never read.
+ * The genres of the streams [videoIds] by video id: a confirmed genre classification
+ * (`confirmedStreamGenres`), which takes precedence, else the phone's older Deezer answer. A
+ * provisional classification is never read.
  */
 export const streamedSongGenres = (
   db: LibraryDatabase,
   videoIds: readonly string[],
 ): RecapSongGenre[] => {
   if (videoIds.length === 0) return [];
+  const confirmed = confirmedStreamGenres(db, videoIds);
   // One statement however many songs: a replayed read runs this in every pass (#1452).
-  const answered = db.all<RecapSongGenre>(
-    sql`SELECT video_id AS id, genre FROM streamed_genres
-      WHERE video_id IN (SELECT value FROM json_each(${JSON.stringify(videoIds)}))`,
-  );
-  const known = new Set(answered.flatMap((row) => (row.genre === null ? [] : [row.id])));
-  const confirmed = confirmedStreamGenres(
-    db,
-    videoIds.filter((id) => !known.has(id)),
-  );
-  if (confirmed.size === 0) return answered;
-  const rows = answered.filter((row) => !confirmed.has(String(row.id)));
+  const rows = db
+    .all<RecapSongGenre>(
+      sql`SELECT video_id AS id, genre FROM streamed_genres
+        WHERE video_id IN (SELECT value FROM json_each(${JSON.stringify(videoIds)}))`,
+    )
+    .filter((row) => !confirmed.has(String(row.id)));
   for (const [id, genres] of confirmed)
     rows.push({ id, genre: genres[0] ?? null, genres: genres.length > 1 ? genres : null });
   return rows;
