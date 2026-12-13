@@ -35,6 +35,7 @@ import {
   type PlaylistSong as ListedSong,
 } from "./browse.ts";
 import { lookupsEnabled } from "../lookupSettings.ts";
+import { missingMenuSound } from "@wave/client/db/djLibraryMoodFeatures";
 import { requestSound } from "./soundProfiles.ts";
 import { streamedLibraryFacts, streamedPlaylistEntry } from "../yt/streamedSong.ts";
 
@@ -136,7 +137,7 @@ export const songFacts = (db: LibraryDatabase, ids: readonly number[]): SongFact
         t.has_lyrics AS hasLyrics, g.name AS genre, t.track_number AS trackNumber, t.year,
         t.explicit, EXISTS(
           SELECT 1 FROM library_sound_identity i LEFT JOIN sound_profiles p USING(recording)
-          WHERE i.id=t.id AND i.code IS NOT NULL AND t.path IS NOT NULL
+          WHERE i.id=t.id AND (i.code IS NOT NULL OR i.video_id <> '') AND t.path IS NOT NULL
             AND NOT EXISTS(SELECT 1 FROM library_video_sound v WHERE v.id=t.id)
             AND (json_extract(p.evidence,'$.energy.value') IS NULL
               OR json_extract(p.evidence,'$.acousticness.value') IS NULL
@@ -190,6 +191,7 @@ export const songMenu = (
       {
         title: entry.song.title,
         streamed: true,
+        needsSound: lookupsEnabled(db) && missingMenuSound(db, [], [entry.song.videoId]),
         downloaded: facts.hasFile,
         favorite: facts.starred,
         inPlaylist,

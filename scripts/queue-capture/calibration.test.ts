@@ -77,6 +77,7 @@ test("private shortlist requires authorized clips and excludes development seeds
   };
   const sampled: QueueCapture = {
     ...row("fresh", "new"),
+    seedFeatures: { energy: 0, valence: 0 },
     kind: "sampled-library-seed",
     cohort: "evaluation",
     phase: "append",
@@ -140,4 +141,45 @@ test("a mislabeled seed cannot supply a listening context even when the batch re
   const result = calibrate([capture], undefined, clips);
   assert.equal(result.shortlist.length, 0);
   assert.equal(result.metrics.ordinary.start.rejected, 1);
+});
+
+test("both clients compare tail-only swaps with the frozen seed, including missing evidence", () => {
+  for (const platform of ["mobile", "desktop"] as const) {
+    const first = { ...row("s"), platform, tailFeatures: { energy: 1, valence: 1 } };
+    const append: QueueCapture = {
+      ...row("s"),
+      platform,
+      phase: "append",
+      playableTail: "edited",
+      session: { ...(first.session as object), batches: 1 },
+    };
+    const result = calibrate([first, append]);
+    assert.equal(result.metrics.ordinary.append.moved, 0);
+    assert.equal(result.tailOnly.ordinary.append.moved, 2);
+    assert.ok(
+      result.tailOnly.ordinary.append.seedDrift.after >
+        result.tailOnly.ordinary.append.seedDrift.before,
+    );
+    const unknown = calibrate([append], () => ["b", "a"]);
+    assert.equal(unknown.metrics.ordinary.append.rejected, 1);
+    assert.equal(unknown.metrics.ordinary.append.seedDrift.pairs, 0);
+  }
+});
+
+test("client coverage keeps cold and warm seeds separate and leaves unobserved requests unknown", () => {
+  const first = row("warm");
+  const result = calibrate([
+    first,
+    {
+      ...row("cold"),
+      platform: "mobile",
+      tailFeatures: {},
+      soundRequests: 2,
+    },
+  ]);
+  assert.equal(result.clients.desktop.warm.start.library.usable, 2);
+  assert.equal(result.clients.desktop.warm.start.requests.observations, 0);
+  assert.equal(result.clients.mobile.cold.start.requests.count, 2);
+  assert.equal(result.clients.mobile.cold.start.elapsedMs.total, 30);
+  assert.equal(result.clients.mobile.cold.start.library.total, 2);
 });

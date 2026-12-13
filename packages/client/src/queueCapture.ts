@@ -50,6 +50,10 @@ export interface QueueCapture {
   readonly tailComplete: boolean;
   /** The playable tail's cached features, so the first transition and seams have both sides. */
   readonly tailFeatures?: QueueCaptureFeatures;
+  /** Cached original song at this batch, even after a queue edit. */
+  readonly seedFeatures?: QueueCaptureFeatures;
+  /** Device-wide profile request attempts observed during this batch. */
+  readonly soundRequests?: number;
   /** Observed current entries, in order. A jump skips the intervening songs. */
   readonly reached?: readonly string[];
 }
@@ -160,6 +164,7 @@ export const sampleCaptureSeed = (
 const replayQueueCapture = (
   capture: QueueCapture,
   transitions = false,
+  seedSound?: QueueCaptureFeatures | null,
 ): readonly string[] | null => {
   const session = parseMagicSession(capture.session);
   if (session === null) return null;
@@ -187,6 +192,9 @@ const replayQueueCapture = (
       return song.trackId === row.trackId && song.score === row.score && Number.isFinite(row.score);
     })
       ? {
+          ...(seedSound !== undefined
+            ? { seedSound: session.seed.kind === "track" ? seedSound : null }
+            : {}),
           preceding: { trackId: tail, artists, genre: null, style: null },
           shuffle: false,
           faithfulness,
@@ -204,9 +212,12 @@ const replayQueueCapture = (
 };
 
 /** Offline only. A stale selection cannot supply an alternative listening order. */
-export const queueCaptureTransitionOrder = (capture: QueueCapture): readonly string[] =>
+export const queueCaptureTransitionOrder = (
+  capture: QueueCapture,
+  seedSound?: QueueCaptureFeatures | null,
+): readonly string[] =>
   JSON.stringify(replayQueueCapture(capture)) === JSON.stringify(capture.accepted)
-    ? (replayQueueCapture(capture, true) ?? capture.accepted)
+    ? (replayQueueCapture(capture, true, seedSound) ?? capture.accepted)
     : capture.accepted;
 
 export interface QueueCaptureTiming {

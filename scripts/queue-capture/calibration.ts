@@ -24,6 +24,15 @@ const tally = () => ({
   replayMs: 0,
   batches: 0,
 });
+const coverage = () => ({ total: 0, usable: 0 });
+const observations = () => ({
+  library: coverage(),
+  stream: coverage(),
+  requests: { observations: 0, count: 0 },
+  elapsedMs: { observations: 0, total: 0 },
+});
+const temperatures = () => ({ start: observations(), append: observations() });
+const client = () => ({ cold: temperatures(), warm: temperatures(), unknown: temperatures() });
 const phases = () => ({ start: tally(), append: tally() });
 const key = (r: QueueCapture) => [r.platform, r.sessionId].join(":");
 
@@ -96,9 +105,22 @@ function sample(windows: Window[]) {
  * start profile independently of the live tail. No study is emitted during calibration. */
 export function calibrate(
   rows: readonly QueueCapture[],
-  order: (r: QueueCapture, seed: Profile) => readonly string[] = queueCaptureTransitionOrder,
+  order: (r: QueueCapture, seed: Profile) => readonly string[] = (r, seed) =>
+    queueCaptureTransitionOrder(r, seed ?? null),
   clips: ReadonlyMap<string, string> = new Map(),
 ) {
+  const variant = evaluate(rows, order, clips, true);
+  const control = evaluate(rows, (r) => queueCaptureTransitionOrder(r), clips, false);
+  return { ...variant, tailOnly: control.metrics };
+}
+
+function evaluate(
+  rows: readonly QueueCapture[],
+  order: (r: QueueCapture, seed: Profile) => readonly string[],
+  clips: ReadonlyMap<string, string>,
+  seedAware: boolean,
+) {
+  const clients = { mobile: client(), desktop: client() };
   const windows: Window[] = [];
   const rejectedSessions = new Set<string>();
   const tuning = rows.filter((r) => r.kind === "sampled-library-seed" && r.cohort !== "evaluation");
@@ -119,7 +141,33 @@ export function calibrate(
       if (source === "evaluation" && developmentIds.has(r.seed.id)) return r.accepted;
       if (r.phase === "start" && r.tailComplete && r.playableTail === r.seed.id && r.tailFeatures)
         seeds.set(key(r), r.tailFeatures);
-      const seed = seeds.get(key(r));
+      const seed = r.seedFeatures ?? seeds.get(key(r));
+      if (seedAware && (r.platform === "mobile" || r.platform === "desktop")) {
+        const state = !seed
+          ? "unknown"
+          : sharedSoundDimensions([seed]).length >= 2
+            ? "warm"
+            : "cold";
+        const observed = clients[r.platform][state][r.phase === "append" ? "append" : "start"];
+        if (
+          typeof r.soundRequests === "number" &&
+          Number.isSafeInteger(r.soundRequests) &&
+          r.soundRequests >= 0
+        ) {
+          observed.requests.observations++;
+          observed.requests.count += r.soundRequests;
+        }
+        if (r.elapsedMs !== null) {
+          observed.elapsedMs.observations++;
+          observed.elapsedMs.total += r.elapsedMs;
+        }
+        for (const candidate of r.candidates) {
+          const origin = (candidate.snapshot as RankedRadioSong).source;
+          if (origin !== "library" && origin !== "stream") continue;
+          observed[origin].total++;
+          if (sharedSoundDimensions([candidate.features]).length >= 2) observed[origin].usable++;
+        }
+      }
       const begin = performance.now();
       let proposal = order(r, seed);
       totals.replayMs += performance.now() - begin;
@@ -137,7 +185,8 @@ export function calibrate(
       const baseline = [tail, ...r.accepted];
       // Independently audit every changed slot before admitting the batch to the metrics.
       const safe = () => {
-        if (JSON.stringify(proposal) === JSON.stringify(r.accepted)) return true;
+        if (JSON.stringify(proposal) === JSON.stringify(r.accepted))
+          return parseMagicSession(r.session)?.seed.id === r.seed.id;
         const session = parseMagicSession(r.session);
         if (
           !session ||
@@ -193,7 +242,11 @@ export function calibrate(
             const pairs = jump.pairs;
             compare(jump, profile(prior), profile(old), profile(prev), profile(id));
             if (jump.pairs === pairs) return false;
-            compare(drift, seed, profile(old), seed, profile(id), 1 / (i + 1));
+            if (id !== old && seedAware) {
+              const count = drift.pairs;
+              compare(drift, seed, profile(old), seed, profile(id), 1 / (i + 1));
+              if (drift.pairs === count) return false;
+            }
           }
         }
         return jump.after < jump.before && drift.after <= drift.before;
@@ -230,6 +283,7 @@ export function calibrate(
           totals.artistRepeats.after += repeats(nextFrom, nextTo);
         }
       }
+      if (!seedAware) return proposal;
       for (let i = 1; i < baseline.length - 1; i++) {
         if (
           proposed[i] !== baseline[i + 1] ||
@@ -240,7 +294,7 @@ export function calibrate(
         // Both windows must have identical context even when several swaps touch.
         if (proposed[i - 1] !== baseline[i - 1] || proposed[i + 2] !== baseline[i + 2]) continue;
         const ids = baseline.slice(i - 1, i + 3) as string[];
-        const common = sharedSoundDimensions(ids.map(profile)).length;
+        const common = sharedSoundDimensions([seed, ...ids.map(profile)]).length;
         const token = (id: string) =>
           clips.get(candidates.get(id)?.recordingId ?? id) ?? clips.get(id) ?? "";
         const before = ids.map(token);
@@ -282,5 +336,5 @@ export function calibrate(
   const shortlist = sample(
     windows.filter((w) => valid.has(w.session) && !rejectedSessions.has(w.session)),
   );
-  return { metrics, cohorts: report.cohorts, shortlist, study: null };
+  return { clients, metrics, cohorts: report.cohorts, shortlist, study: null };
 }

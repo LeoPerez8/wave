@@ -19,6 +19,7 @@ export type StreamedArtistChoice =
 
 /** The entries main runs on a streamed song. */
 export const STREAMED_RUN_ACTIONS = [
+  "fixSong",
   "playNext",
   "addToQueue",
   "favorite",
@@ -46,10 +47,9 @@ export interface StreamedSongMenu {
 }
 
 /** What a run did, for its toast: Core's toasts as the Library's songs give them. */
-export type StreamedRunResult = Exclude<
-  SongRunResult,
-  { readonly kind: "removed" | "playlistRemoved" | "fixed" }
->;
+export type StreamedRunResult =
+  | { readonly kind: "soundRequested" }
+  | Exclude<SongRunResult, { readonly kind: "removed" | "playlistRemoved" | "fixed" }>;
 
 export interface StreamedContract {
   /** The menu of a song a page or the queue brought; [playing] for the song playing. */

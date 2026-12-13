@@ -1,3 +1,4 @@
+import { soundRequestCount } from "@wave/client/db/soundRequests";
 import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
 import {
   GENRE_FAITHFULNESS_STEPS,
@@ -1012,6 +1013,7 @@ export const layer = Layer.effectDiscard(
      * while still wanted; gives how it ended, for the app log (`magicBatchLine`).
      */
     const pick = (wanted: MagicSession, appended: (count: number) => void) => {
+      const requestsBefore = soundRequestCount();
       const captureStartedAt = Date.now();
       return Effect.gen(function* () {
         yield* waitForSignals();
@@ -1087,6 +1089,7 @@ export const layer = Layer.effectDiscard(
                     ? magicStreamedSong({ id, artists: track.artists ?? [track.artist] })
                     : undefined;
                 },
+                session.seed.kind === "track" ? session.seed.id : null,
               )
             : null;
         const batch = yield* runSteps(
@@ -1145,7 +1148,9 @@ export const layer = Layer.effectDiscard(
             sessionId: session.id,
             capturedAt: Date.now(),
             elapsedMs: Date.now() - captureStartedAt,
+            soundRequests: soundRequestCount() - requestsBefore,
             seed: { id: session.seed.id, title: session.seed.title, artists: session.radioArtists },
+            seedFeatures: capturedFeatureOf(session.seed.id) ?? {},
             session,
             settings: {
               shuffle: queueBeforeAppend.shuffle,

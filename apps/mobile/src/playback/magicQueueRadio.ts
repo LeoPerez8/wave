@@ -116,7 +116,7 @@ const readMoodFeatures = (
         ? new Map()
         : yield* store.djCatalogMoodFeatures().pipe(Effect.orElseSucceed(() => new Map()));
     const libraryMoodFeatures =
-      mood.length === 0 && !transitions
+      mood.length === 0
         ? new Map()
         : yield* store.djLibraryMoodFeatures().pipe(Effect.orElseSucceed(() => new Map()));
     const genreRows =
@@ -126,7 +126,10 @@ const readMoodFeatures = (
             .songGenres(catalog.map(({ song }) => song.videoId))
             .pipe(Effect.orElseSucceed(() => []));
     const moodGenres = new Map(genreRows.map(({ id, genre }) => [String(id), genre] as const));
-    return { moodFeatures, libraryMoodFeatures, moodGenres };
+    const transitionSound = transitions
+      ? yield* store.transitionProfiles().pipe(Effect.orElseSucceed(() => new Map()))
+      : libraryMoodFeatures;
+    return { moodFeatures, libraryMoodFeatures, moodGenres, transitionSound };
   });
 
 /**
@@ -323,12 +326,8 @@ const rankMagicRadios = (
     const mood = magicSessionMoodsNow(sessionNow?.() ?? session);
     const transitionProfiles =
       MAGIC_QUEUE_TRANSITIONS_EXPERIMENT || process.env.EXPO_PUBLIC_WAVE_QUEUE_CAPTURE === "1";
-    const { moodFeatures, libraryMoodFeatures, moodGenres } = yield* readMoodFeatures(
-      store,
-      mood,
-      catalog,
-      transitionProfiles && session.dj === undefined,
-    );
+    const { moodFeatures, libraryMoodFeatures, moodGenres, transitionSound } =
+      yield* readMoodFeatures(store, mood, catalog, transitionProfiles && session.dj === undefined);
     const artists = [...new Set(seeds.flatMap((seed) => seed.artists))];
     const readers = radioReaders(yt, context);
     // Every Library song and artist, so in slices (#1448).
@@ -547,7 +546,7 @@ const rankMagicRadios = (
       candidates,
       likedCandidates,
       transitionData: transitionProfiles
-        ? { previousFound, playableMagic, moodFeatures, libraryMoodFeatures }
+        ? { previousFound, playableMagic, moodFeatures, libraryMoodFeatures: transitionSound }
         : null,
       fallback,
       ranked: songs,

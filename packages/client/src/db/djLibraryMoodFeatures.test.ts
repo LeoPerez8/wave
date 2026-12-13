@@ -10,7 +10,10 @@ import { addCandidates } from "./candidateCatalog.ts";
 import { creditSplits } from "./credits.ts";
 import {
   DJ_LIBRARY_MOOD_MISS_TTL_MS,
+  missingMenuSound,
+  librarySoundPage,
   djLibraryMoodFeatureRows,
+  transitionFeatureSteps,
   keepDjLibraryMoodFeatures,
   pendingDjLibraryMoodSongs,
   selectDjLibraryMoodFeatures,
@@ -49,6 +52,16 @@ const idOf = (db: Db, title: string): number => {
 };
 
 const loud = { energy: 0.9, valence: 0.8, acousticness: 0.1, mode: 1 as const };
+
+test("Fix Song asks for missing profiles independently of tags and stops after a match", async () => {
+  const db = await openTestDatabase();
+  save(db, [scanned("Song", "USRC17607839")]);
+  const trackId = idOf(db, "Song");
+  assert.deepEqual(missingMenuSound(db, [trackId], ["saved"]), true);
+  keepDjLibraryMoodFeatures(db, [{ trackId, isrc: "USRC17607839", features: loud, checkedAt: 10 }]);
+  assert.equal(missingMenuSound(db, [trackId], []), false);
+  assert.equal(missingMenuSound(db, [], ["saved"]), true);
+});
 
 test("a tag qualifies a song while an unlinked file stays unknown", async () => {
   const db = await openTestDatabase();
@@ -392,4 +405,38 @@ test("a Library response is also the stream's DJ answer, without another catalog
   assert.equal(pendingDjMoodSongs(db, "", 11).songs.length, 0);
   db.update(tracks).set({ title: "Song (Live)" }).run();
   assert.equal(selectDjMoodFeatures(db, ["video"]).size, 0);
+});
+
+test("two continuous fields can guide Magic Queue while manual DJ still requires mode", async () => {
+  const db = await openTestDatabase();
+  save(db, [scanned("Partial", "USRC17607839")]);
+  const [song] = pendingDjLibraryMoodSongs(db, 0, 10);
+  keepDjLibraryMoodFeatures(db, [
+    { ...song!, features: { energy: 0, valence: 0.4 }, checkedAt: 10 },
+  ]);
+  assert.equal(selectDjLibraryMoodFeatures(db).size, 0);
+  const profiles = finishSteps(transitionFeatureSteps(djLibraryMoodFeatureRows(db, true)));
+  assert.deepEqual(profiles.get(String(song!.trackId)), {
+    energy: 0,
+    valence: 0.4,
+    acousticness: null,
+  });
+});
+
+test("a rejected code does not turn the rest of a mobile Library page into misses", async () => {
+  const db = await openTestDatabase();
+  const good = "GBAYE0601498";
+  save(db, [scanned("Good", good), scanned("Rejected", "USRC17607839")]);
+  const writes = await librarySoundPage(pendingDjLibraryMoodSongs(db, 0, 10), {
+    enabled: () => true,
+    now: () => 10,
+    pace: async () => {},
+    request: async (codes) => {
+      if (codes.some((code) => code !== good)) throw new RangeError("rejected");
+      return [{ isrc: good, ...loud }];
+    },
+    rejected: (error) => error instanceof RangeError,
+  });
+  assert.equal(writes?.find((w) => w.isrc === good)?.features?.energy, 0.9);
+  assert.equal(writes?.find((w) => w.isrc !== good)?.failed, true);
 });

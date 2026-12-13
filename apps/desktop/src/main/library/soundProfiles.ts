@@ -1,3 +1,4 @@
+import { noteSoundRequest } from "@wave/client/db/soundRequests";
 import type { LibraryDatabase } from "@wave/client/db/database";
 import { addCandidates } from "@wave/client/db/candidateCatalog";
 import {
@@ -48,6 +49,7 @@ export const createSoundWorker = ({ db, enabled, fetch, now = Date.now, changed 
       },
       request: async (codes) => {
         next = now() + 400;
+        noteSoundRequest();
         const response = await fetch(
           "https://api.reccobeats.com/v1/audio-features?ids=" + encodeURIComponent(codes.join(",")),
           { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(18000)]) },

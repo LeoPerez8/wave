@@ -1,3 +1,4 @@
+import { soundRequestCount } from "@wave/client/db/soundRequests";
 /**
  * The Magic Queue on the desktop (docs/spec.md, story 29a): a queue that goes on by itself from
  * a seed's YouTube Music radio and the Library, picked by Core's rules as the phone picks it.
@@ -45,7 +46,7 @@ import {
   type MagicSeed,
   type MagicSession,
   type MagicSong,
-  type DjAudioFeatures,
+  type TransitionSound,
   type MagicSongRadioSeed,
   type MixSliders,
   type PlayEvent,
@@ -91,7 +92,7 @@ export interface MagicQueueInput {
 export interface MagicQueueDeps {
   readonly sound?: (songs: readonly YtAlbumSong[], ids: readonly number[]) => void;
   /** Only already resident features may be supplied here. */
-  readonly cachedFeatureOf?: (trackId: string) => DjAudioFeatures | undefined;
+  readonly cachedFeatureOf?: (trackId: string) => TransitionSound | undefined;
   /** Private local research capture; absent and disabled by default. */
   readonly capture?: (capture: QueueCapture) => void;
   readonly queue: () => QueueState;
@@ -321,6 +322,7 @@ export const createMagicQueue = (deps: MagicQueueDeps): MagicQueueShape => {
   const pick = async (
     wanted: MagicSession,
   ): Promise<"appended" | Exclude<MagicQueueStatus, "idle" | "loading">> => {
+    const requestsBefore = soundRequestCount();
     const captureStartedAt = now();
     const drawn = magicBatchRadios(wanted, random);
     if (drawn.session !== wanted) save(drawn.session);
@@ -434,6 +436,8 @@ export const createMagicQueue = (deps: MagicQueueDeps): MagicQueueShape => {
       MAGIC_QUEUE_TRANSITIONS_EXPERIMENT && preceding
         ? () => ({
             preceding,
+            seedSound:
+              live.seed.kind === "track" ? (deps.cachedFeatureOf?.(live.seed.id) ?? null) : null,
             shuffle: queueBeforeAppend.shuffle,
             faithfulness: sliders.faithfulness,
             ...(deps.cachedFeatureOf ? { featureOf: deps.cachedFeatureOf } : {}),
@@ -454,7 +458,9 @@ export const createMagicQueue = (deps: MagicQueueDeps): MagicQueueShape => {
         sessionId: live.id,
         capturedAt: now(),
         elapsedMs: now() - captureStartedAt,
+        soundRequests: soundRequestCount() - requestsBefore,
         seed: { id: live.seed.id, title: live.seed.title, artists: live.radioArtists },
+        seedFeatures: { ...deps.cachedFeatureOf?.(live.seed.id) },
         session: live,
         settings: {
           shuffle: queueBeforeAppend.shuffle,

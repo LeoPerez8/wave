@@ -98,6 +98,8 @@ export interface ActionItem {
    * year, a genre or a checked explicit flag (`canFixSong`).
    */
   readonly fixable?: boolean | undefined;
+  /** A missing recording profile, independent of file tags. */
+  readonly needsSound?: boolean;
   /**
    * An album's missing songs, each as where its download is (null when never
    * asked for): the album offers to download them.
@@ -141,6 +143,8 @@ export interface ActionSubject<A extends LibraryArtistRef = LibraryArtistRef> {
   readonly selectable?: boolean | undefined;
   /** Settings allows looking songs up online: songs missing something offer Fix Song. */
   readonly onlineLookups?: boolean | undefined;
+  /** At least one selected recording lacks sound, including saved streams. */
+  readonly missingSound?: boolean;
   /**
    * The song is the one playing (its card from the mini player's long press
    * or Now Playing's Song menu): Play Next and Add to Queue don't apply to
@@ -349,12 +353,14 @@ const COLLECTIONS: ReadonlySet<ItemKind> = new Set<CollectionKind>([
 /** Whether [kind]'s items hold songs (an album, artist, playlist or genre). */
 export const isCollectionKind = (kind: ItemKind): kind is CollectionKind => COLLECTIONS.has(kind);
 
-/** A song that's a Library file Fix Song can do something for. */
-const fixableFile = (song: ActionItem): boolean =>
-  song.fixable === true && song.missing !== true && song.streamed !== true;
+/** A playable recording missing tags or sound. */
+const fixableSong = (song: ActionItem): boolean =>
+  song.missing !== true &&
+  song.unsearched !== true &&
+  (song.needsSound === true || (song.fixable === true && song.streamed !== true));
 
 /** Whether a collection's [songs] give Fix Songs something to do: one Library file missing something. */
-export const collectionFixable = (songs: readonly ActionItem[]): boolean => songs.some(fixableFile);
+export const collectionFixable = (songs: readonly ActionItem[]): boolean => songs.some(fixableSong);
 
 /**
  * Whether a menu starts a Magic Queue from its item: one Library song with a
@@ -476,16 +482,17 @@ export const itemActions = <A extends LibraryArtistRef = LibraryArtistRef>(
   const fixable =
     kind === "track" &&
     subject.onlineLookups === true &&
-    files === items.length &&
-    items.some((item) => item.fixable === true);
+    (subject.missingSound ||
+      items.some((item) => item.needsSound && fixableSong(item)) ||
+      (files === items.length && items.some(fixableSong)));
   if (fixable && !playingMenu)
     entries.push({ action: items.length === 1 ? "fixSong" : "fixSongs" });
-  // A collection's songs the same way: only its Library files count (not its
-  // missing songs, nor a playlist's streamed entries), so it runs on those.
+  // Collections can also prepare saved streams without touching their tags.
   if (
     isCollectionKind(kind) &&
     subject.onlineLookups === true &&
-    items.some((item) => item.songsUnread === true || collectionFixable(item.songs ?? []))
+    (subject.missingSound ||
+      items.some((item) => item.songsUnread === true || collectionFixable(item.songs ?? [])))
   )
     entries.push({ action: "fixSongs" });
   // Another member leaves where the owner deletes; the bar deletes only playlists the account owns.
@@ -523,6 +530,7 @@ export type YtSongActionEntry<A> =
         | "dislike"
         | "removeDislike"
         | "removeFromPlaylist"
+        | "fixSong"
         | "releaseDate"
         | "share"
         | "select"
@@ -538,6 +546,7 @@ export type YtSongActionEntry<A> =
 
 /** What a YT Music song's menu needs to know besides where its artists lead. */
 export interface YtSongActionOptions {
+  readonly missingSound?: boolean;
   /** Shown in a playlist, which it can be removed from. */
   readonly inPlaylist?: boolean | undefined;
   /**
@@ -588,8 +597,7 @@ export interface YtSongActionOptions {
  * so it has no Play Next or Add to Queue, and Sleep Timer leads instead, then, with
  * YT Music on, Related, which opens Now Playing's Related view. With YT Music on, it starts a
  * Magic Queue from its radio, as a Library song's menu does. The Library's
- * other entries (Fix Song, Delete) are about its files, which a streamed
- * song isn't.
+ * Delete requires a file. Fix Song can prepare a stream's missing sound.
  */
 export const ytSongActions = <A>(
   artists?: StreamedArtistLink<A>,
@@ -603,6 +611,7 @@ export const ytSongActions = <A>(
     selectable = false,
     playing = false,
     surface = "phone",
+    missingSound = false,
   }: YtSongActionOptions = {},
 ): YtSongActionEntry<A>[] => {
   const playingCard = playing && surface === "phone";
@@ -625,8 +634,14 @@ export const ytSongActions = <A>(
     ...(artists === undefined || artists.kind === "here"
       ? []
       : [{ action: "goToArtist", artists } as const]),
+    ...(missingSound && !playingCard ? [{ action: "fixSong" } as const] : []),
     ...(playingCard
-      ? [{ action: "editSong", edits: ["releaseDate"] } as const]
+      ? [
+          {
+            action: "editSong",
+            edits: missingSound ? ["fixSong", "releaseDate"] : ["releaseDate"],
+          } satisfies SongEditEntry,
+        ]
       : [{ action: "releaseDate" } as const]),
     { action: "share" },
     ...(selectable ? [{ action: "select" } as const] : []),

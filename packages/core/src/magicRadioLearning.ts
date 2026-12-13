@@ -229,6 +229,8 @@ export const magicRadioReadPlan = (
 
 /** Read the playable tail and already resident evidence only at the last slice. */
 export interface MagicBatchTransitions {
+  /** Omitted for the tail-only control. Null means the seed is unknown. */
+  readonly seedSound?: TransitionSound | null;
   readonly shuffle: boolean;
   readonly faithfulness: number;
   readonly preceding: MagicSong;
@@ -270,6 +272,7 @@ function smoothBatch(
   }));
   const ordered = magicQueueTransitionOrder(candidates, {
     enabled: true,
+    ...(context.seedSound !== undefined ? { seedSound: context.seedSound } : {}),
     precedingTrackId: preceding.trackId,
     precedingArtists: preceding.artists,
     features,
