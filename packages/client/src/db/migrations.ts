@@ -1750,6 +1750,13 @@ WHERE NOT EXISTS (SELECT 1 FROM dj_mood_features f WHERE f.video_id=t.video_id A
 GROUP BY t.video_id HAVING count(DISTINCT i.recording)=1 AND energy IS NOT NULL
   AND acousticness IS NOT NULL AND valence IS NOT NULL AND mode IN (0,1);`;
 
+// Old stream hits lack the identity checks needed to share them with a download.
+const m0081 = `
+DELETE FROM dj_mood_features WHERE energy IS NOT NULL OR valence IS NOT NULL
+  OR acousticness IS NOT NULL OR mode IS NOT NULL;
+--> statement-breakpoint
+ALTER TABLE dj_mood_features ADD COLUMN evidence text;`;
+
 export default {
   journal: {
     entries: [
@@ -1874,6 +1881,7 @@ export default {
         breakpoints: true,
       },
       { idx: 80, when: 1_798_718_400_000, tag: "0080_sound_profiles", breakpoints: true },
+      { idx: 81, when: 1_798_804_800_000, tag: "0081_stream_evidence", breakpoints: true },
     ],
   },
   migrations: {
@@ -1958,5 +1966,6 @@ export default {
     m0078,
     m0079,
     m0080,
+    m0081,
   },
 };

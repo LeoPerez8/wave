@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { saveMoodPage, djMoodPageWrites, type DjMoodPagePorts } from "./djMoodPage.ts";
+import {
+  uniqueFallback,
+  uniqueDeezerCode,
+  saveMoodPage,
+  djMoodPageWrites,
+  type DjMoodPagePorts,
+} from "./djMoodPage.ts";
 
 const song = (videoId: string) => ({
   videoId,
@@ -107,4 +113,61 @@ test("each song's Deezer read and fallback search waits for its own free turn", 
     }),
   );
   assert.deepEqual(turns, ["ISRCs", "ISRCs", "search fallback"]);
+});
+
+test("a fallback cannot supply a different recording's features under the Deezer code", async () => {
+  const writes = await djMoodPageWrites(
+    { songs: [song("a")], unreadable: [], last: "a" },
+    ports({
+      searchFallback: async () => ({ id: "track", isrc: "USABC0000001" }),
+      featureRows: async (ids) =>
+        ids.includes("track") ? [{ id: ids[0], isrc: "USABC0000002", ...features }] : [],
+    }),
+  );
+  assert.equal(writes?.[0]?.features, null);
+});
+
+test("only one exact title, full credit and known close duration identifies a stream", () => {
+  const a = song("a");
+  const row = { id: "one", trackTitle: a.title, artists: [{ name: "Artist" }], durationMs: 201000 };
+  assert.deepEqual(uniqueFallback(a, { content: [row] }), { id: "one", isrc: null });
+  for (const content of [
+    [row, { ...row, id: "two" }],
+    [{ ...row, durationMs: null }],
+    [{ ...row, durationMs: 204000 }],
+    [{ ...row, artists: [...row.artists, { name: "Guest" }] }],
+    [{ ...row, trackTitle: a.title + " (Live)" }],
+  ])
+    assert.equal(uniqueFallback(a, { content }), null);
+  assert.equal(uniqueFallback({ ...a, durationMs: null }, { content: [row] }), null);
+  const track = {
+    id: 1,
+    title: a.title,
+    artist: { name: "Artist" },
+    duration: 201,
+    isrc: "USABC0000001",
+  };
+  assert.equal(uniqueDeezerCode(a, { data: [track] }), track.isrc);
+  assert.equal(
+    uniqueDeezerCode(a, { data: [track, { ...track, id: 2, isrc: "USABC0000002" }] }),
+    null,
+  );
+  assert.equal(uniqueDeezerCode(a, { data: [{ ...track, duration: 0 }] }), null);
+});
+
+test("a stream retains valid dimensions without mode, including a verified fallback", async () => {
+  const writes = await djMoodPageWrites(
+    { songs: [song("a"), song("b")], unreadable: [], last: "b" },
+    ports({
+      featureRows: async (ids) =>
+        ids.includes("track")
+          ? [{ id: "track", isrc: "USABC0000002", valence: 0.4 }]
+          : [{ isrc: "USABC0000001", energy: 0.6, tempo: 120, valence: -1, mode: 2 }],
+      searchFallback: async () => ({ id: "track", isrc: null }),
+    }),
+  );
+  assert.deepEqual(
+    writes?.map((w) => w.features),
+    [{ energy: 0.6, tempo: 120 }, { valence: 0.4 }],
+  );
 });
