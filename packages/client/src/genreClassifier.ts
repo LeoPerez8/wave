@@ -6,8 +6,14 @@
  * `genrePassOrder`, `genreHostAfter`); this module only asks, waits and stores.
  */
 import {
+  APPLE_GENRE_SOURCE,
+  APPLE_SEARCH_REQUEST_GAP_MS,
   DEEZER_GENRE_SOURCE,
   GENRE_HOST_READY,
+  appleSearchQueries,
+  appleSearchTracks,
+  appleSearchUrl,
+  appleStrictGenreNames,
   classifyGenre,
   deezerAlbum,
   deezerAlbumUrl,
@@ -17,6 +23,8 @@ import {
   genreClassificationVersion,
   genreHostAfter,
   genreHostOpen,
+  genreHostRefusal,
+  genreHostRefused,
   genrePassOrder,
   genreRecordingKey,
   pickDeezerRecording,
@@ -47,6 +55,16 @@ export class GenreHostPaused extends Error {
   constructor(host: string) {
     super(`${host} is paused after failed lookups`);
     this.name = "GenreHostPaused";
+  }
+}
+
+/** A host turned a lookup away (HTTP 403 or 429): its queue pauses at once. */
+export class GenreHostRefused extends Error {
+  readonly status: number;
+  constructor(host: string, status: number) {
+    super(`${host} turned the lookup away (HTTP ${status})`);
+    this.name = "GenreHostRefused";
+    this.status = status;
   }
 }
 
@@ -116,7 +134,10 @@ export const createGenreHostQueues = (options: GenreHostQueuesOptions = {}): Gen
           entry.state = genreHostAfter(entry.state, true, now());
           return value;
         } catch (cause) {
-          entry.state = genreHostAfter(entry.state, false, now());
+          entry.state =
+            cause instanceof GenreHostRefused
+              ? genreHostRefused(now())
+              : genreHostAfter(entry.state, false, now());
           throw cause;
         }
       });
@@ -211,6 +232,62 @@ export const deezerGenreSource = (
         version: DEEZER_GENRE_SOURCE.version,
         checkedAt: now,
         finding: { albumId, albumGenres: [...albumGenres], artistAlbumGenres },
+      };
+    },
+  };
+};
+
+export interface AppleGenreSourceOptions {
+  readonly fetch?: typeof globalThis.fetch;
+  readonly now?: () => number;
+  readonly sleep?: (ms: number) => Promise<void>;
+  /** The least time between two requests; `APPLE_SEARCH_REQUEST_GAP_MS` (18 a minute). */
+  readonly requestGapMs?: number;
+}
+
+const APPLE_HOST = "itunes.apple.com";
+
+/**
+ * Apple: the iTunes Search API on the BR storefront, by title and credit, then by the title and
+ * the first credited artist when that finds no track Core's matcher says is the recording. The
+ * strict matches' primary genres are the answer. Every request, a fallback too, waits its turn so
+ * the device stays under `APPLE_SEARCH_REQUESTS_PER_MINUTE`; a 403 or 429 pauses the host. Only
+ * the title and credit are sent, and the answer is kept on this device only.
+ */
+export const appleGenreSource = (options: AppleGenreSourceOptions = {}): GenreSource => {
+  const fetch = options.fetch ?? globalThis.fetch;
+  const now = options.now ?? Date.now;
+  const sleep =
+    options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+  const gap = options.requestGapMs ?? APPLE_SEARCH_REQUEST_GAP_MS;
+  let lastAt: number | null = null;
+  const search = async (url: string, signal: AbortSignal) => {
+    if (lastAt !== null) {
+      const wait = lastAt + gap - now();
+      if (wait > 0) await sleep(wait);
+    }
+    lastAt = now();
+    const response = await fetch(url, { signal });
+    if (genreHostRefusal(response.status)) throw new GenreHostRefused(APPLE_HOST, response.status);
+    if (!response.ok) throw new Error(`HTTP ${response.status} for ${url}`);
+    const tracks = appleSearchTracks((await response.json()) as unknown);
+    if (tracks === null) throw new Error("Apple didn't answer with search results");
+    return tracks;
+  };
+  return {
+    source: APPLE_GENRE_SOURCE,
+    host: APPLE_HOST,
+    ask: async (recording, signal, asked) => {
+      let finding = { trackIds: [] as readonly number[], genreNames: [] as readonly string[] };
+      for (const query of appleSearchQueries(recording)) {
+        finding = appleStrictGenreNames(recording, await search(appleSearchUrl(query), signal));
+        if (finding.trackIds.length > 0) break;
+      }
+      return {
+        source: "apple",
+        version: APPLE_GENRE_SOURCE.version,
+        checkedAt: asked,
+        finding,
       };
     },
   };

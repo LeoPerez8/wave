@@ -436,6 +436,12 @@ export const deezerAlbum = (response: unknown): DeezerAlbum | null => {
 };
 
 /**
+ * The origin of a store's genre that came with the distributor's delivery: Deezer's album genres
+ * and Apple's track genre. Copies of one origin count once, so the two are never two votes.
+ */
+export const DISTRIBUTOR_GENRE_ORIGIN = "deezer-album";
+
+/**
  * Deezer's claim about a recording's genres: every genre of the album it matched ([albumId]),
  * about that album edition, not the recording. Null for an album without genres.
  */
@@ -448,7 +454,7 @@ export const deezerAlbumGenreClaim = (
     ? null
     : {
         source: "deezer",
-        origin: "deezer-album",
+        origin: DISTRIBUTOR_GENRE_ORIGIN,
         version,
         rights: "Deezer API Terms of Use, read on the listener's own device.",
         scope: "albumEdition",

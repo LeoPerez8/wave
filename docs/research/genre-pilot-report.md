@@ -155,3 +155,13 @@ check before this ticket (33 confirmed, counting the open sources' evidence too)
 Names that claim nothing (Brasileira, Música do mundo, Música asiática, Ligeira, Natal, New Age,
 Relaxamento, Infantil) are dropped before deciding. Of the 300 unknowns, 221 have no Apple match
 and 72 only a dropped Apple name (Brasileira 29, Ligeira 29, New Age 12, Relaxamento 2).
+
+## Apple in the app (#2106)
+
+The app now asks Apple itself, on each device: title and credit, then the title and first artist,
+at most 18 requests a minute, pausing at once on a 403 or 429. The replay builds Apple's claims
+with the same Core function the app uses (`appleGenreClaims`), and Apple and Deezer now share one
+origin, so they never count as two votes. Rerun on 2026-12-12, the aggregate is unchanged: 1,164
+confirmed, 284 provisional, 0 conflicting and 300 unknown of the 1,748 gaps, by the same families
+as above. Apple was already the only confirming source, so sharing an origin with Deezer moved no
+decision.

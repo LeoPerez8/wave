@@ -1,0 +1,216 @@
+import assert from "node:assert/strict";
+import { describe, test } from "node:test";
+
+import {
+  APPLE_GENRE_SOURCE,
+  APPLE_SEARCH_REQUEST_GAP_MS,
+  APPLE_SEARCH_REQUESTS_PER_MINUTE,
+  DEEZER_GENRE_SOURCE,
+  GENRE_SOURCES,
+  appleGenreClaims,
+  appleSearchQueries,
+  appleSearchUrl,
+  appleSearchTracks,
+  appleStrictGenreNames,
+  catalogueOf,
+  classifyGenre,
+  genreClaimsOf,
+  genreHostOpen,
+  genreHostRefusal,
+  genreHostRefused,
+  GENRE_HOST_PAUSE_MS,
+  type AppleGenreFinding,
+  type GenreRecording,
+  type GenreSourceAnswer,
+} from "./index.ts";
+
+const song: GenreRecording = {
+  title: "Night Drive",
+  credit: "Aurora Lane",
+  album: "Neon Roads",
+  durationMs: 200_000,
+};
+
+const apple = (finding: Partial<AppleGenreFinding>): GenreSourceAnswer => ({
+  source: "apple",
+  version: APPLE_GENRE_SOURCE.version,
+  checkedAt: 1,
+  finding: { trackIds: [11], genreNames: [], ...finding },
+});
+
+const deezer = (albumGenres: readonly string[]): GenreSourceAnswer => ({
+  source: "deezer",
+  version: DEEZER_GENRE_SOURCE.version,
+  checkedAt: 1,
+  finding: { albumId: 7, albumGenres, artistAlbumGenres: [] },
+});
+
+/** An iTunes Search API track result. */
+const track = (fields: Record<string, unknown>) => ({
+  wrapperType: "track",
+  kind: "song",
+  trackId: 11,
+  trackName: "Night Drive",
+  artistName: "Aurora Lane",
+  collectionName: "Neon Roads",
+  trackTimeMillis: 201_000,
+  primaryGenreName: "Pop",
+  ...fields,
+});
+
+describe("Apple search requests", () => {
+  test("search the BR storefront's songs by title and credit, 25 results", () => {
+    const url = new URL(appleSearchUrl({ title: "Night Drive", artist: "Aurora Lane" }));
+    assert.equal(url.origin + url.pathname, "https://itunes.apple.com/search");
+    assert.equal(url.searchParams.get("term"), "Night Drive Aurora Lane");
+    assert.equal(url.searchParams.get("country"), "BR");
+    assert.equal(url.searchParams.get("entity"), "song");
+    assert.equal(url.searchParams.get("limit"), "25");
+  });
+
+  test("title and full credit first, then the title without a guest and the first artist", () => {
+    assert.deepEqual(
+      appleSearchQueries({
+        ...song,
+        title: "Night Drive (feat. Duda)",
+        credit: "Aurora Lane, Duda",
+      }),
+      [
+        { title: "Night Drive (feat. Duda)", artist: "Aurora Lane, Duda" },
+        { title: "Night Drive", artist: "Aurora Lane" },
+      ],
+    );
+    assert.deepEqual(appleSearchQueries(song), [{ title: "Night Drive", artist: "Aurora Lane" }]);
+    assert.deepEqual(appleSearchQueries({ ...song, credit: "" }), []);
+  });
+
+  test("a 403 or 429 pauses the host at once", () => {
+    assert.deepEqual([403, 429, 500, 404].map(genreHostRefusal), [true, true, false, false]);
+    const paused = genreHostRefused(1_000);
+    assert.ok(!genreHostOpen(paused, 1_000));
+    assert.ok(genreHostOpen(paused, 1_000 + GENRE_HOST_PAUSE_MS));
+  });
+
+  test("stays under the rate the Apple terms state", () => {
+    assert.ok(APPLE_SEARCH_REQUESTS_PER_MINUTE < 20);
+    assert.ok(APPLE_SEARCH_REQUEST_GAP_MS * APPLE_SEARCH_REQUESTS_PER_MINUTE >= 60_000);
+  });
+});
+
+describe("appleSearchTracks and appleStrictGenreNames", () => {
+  test("reads song results and drops anything else", () => {
+    const tracks = appleSearchTracks({
+      resultCount: 3,
+      results: [track({}), { wrapperType: "collection", collectionId: 2 }, track({ trackId: "x" })],
+    });
+    assert.deepEqual(tracks, [
+      {
+        trackId: 11,
+        title: "Night Drive",
+        credit: "Aurora Lane",
+        album: "Neon Roads",
+        durationMs: 201_000,
+        genreName: "Pop",
+      },
+    ]);
+    assert.equal(appleSearchTracks({ errorMessage: "bad" }), null);
+  });
+
+  test("only strict matches give their genre: another version or length gives none", () => {
+    const tracks = appleSearchTracks({
+      results: [
+        track({ trackId: 1, primaryGenreName: "Rock" }),
+        track({ trackId: 2, trackName: "Night Drive (Live)", primaryGenreName: "Jazz" }),
+        track({ trackId: 3, trackTimeMillis: 260_000, primaryGenreName: "Blues" }),
+        track({ trackId: 4, artistName: "Someone Else", primaryGenreName: "Metal" }),
+        track({ trackId: 5, collectionName: "Hits", primaryGenreName: "Rock" }),
+      ],
+    })!;
+    assert.deepEqual(appleStrictGenreNames(song, tracks), {
+      trackIds: [1, 5],
+      genreNames: ["Rock"],
+    });
+  });
+
+  test("an MC credit matches the catalogue's bare name", () => {
+    const tracks = appleSearchTracks({
+      results: [track({ artistName: "Faísca", primaryGenreName: "Funk" })],
+    })!;
+    assert.deepEqual(appleStrictGenreNames({ ...song, credit: "MC Faísca" }, tracks).genreNames, [
+      "Funk",
+    ]);
+  });
+});
+
+describe("Apple claims", () => {
+  test("a strict Apple match confirms its mapped genre alone", () => {
+    const { decision } = classifyGenre({
+      recording: song,
+      answers: [apple({ genreNames: ["Eletrônica"] })],
+    });
+    assert.equal(decision.outcome, "confirmed");
+    assert.equal(decision.reason, "exactRecording");
+    assert.deepEqual(decision.genres, ["Eletrônica"]);
+    assert.deepEqual(
+      decision.evidence.map((used) => [used.source, used.scope, used.version]),
+      [["apple", "recording", APPLE_GENRE_SOURCE.version]],
+    );
+  });
+
+  test("a dropped name, or no strict match, confirms nothing", () => {
+    for (const finding of [{ genreNames: ["Brasileira"] }, { trackIds: [], genreNames: [] }])
+      assert.equal(
+        classifyGenre({ recording: song, answers: [apple(finding)] }).decision.outcome,
+        "unknown",
+      );
+  });
+
+  test("strict matches whose names fall in two families confirm nothing", () => {
+    const { decision } = classifyGenre({
+      recording: song,
+      answers: [apple({ genreNames: ["Rock", "Jazz"] })],
+    });
+    assert.notEqual(decision.outcome, "confirmed");
+    const sameFamily = classifyGenre({
+      recording: song,
+      answers: [apple({ genreNames: ["Rock", "Hard rock"] })],
+    }).decision;
+    assert.equal(sameFamily.outcome, "confirmed");
+  });
+
+  test("Apple plus Deezer on the same album counts once", () => {
+    const appleClaims = genreClaimsOf(apple({ genreNames: ["Pop"] }), song);
+    const deezerClaims = genreClaimsOf(deezer(["Pop"]), song);
+    assert.deepEqual(
+      [...new Set([...appleClaims, ...deezerClaims].map((claim) => claim.origin))],
+      [deezerClaims[0]!.origin],
+    );
+    const { decision } = classifyGenre({
+      recording: song,
+      answers: [deezer(["Rock", "Pop"]), apple({ genreNames: ["Pop"] })],
+    });
+    assert.equal(decision.outcome, "confirmed");
+    assert.deepEqual(decision.genres, ["Pop"]);
+  });
+
+  test("Apple's Funk from an MC is a Brazilian funk hint; with a second signal, a genre", () => {
+    const funk = ["Funk"];
+    const hint = appleGenreClaims(funk, { artists: ["MC Faísca"] }, "apple/1");
+    assert.deepEqual(
+      hint.map((claim) => [claim.reliable === true, claim.genres]),
+      [[false, [catalogueOf("en").discover.brazilianFunk]]],
+    );
+    const confirmed = appleGenreClaims(funk, { artists: ["MC Faísca"], artistLean: true }, "x");
+    assert.deepEqual(
+      confirmed.map((claim) => [claim.reliable === true, claim.genres]),
+      [[true, [catalogueOf("en").discover.brazilianFunk]]],
+    );
+  });
+
+  test("Apple is one of the sources asked", () => {
+    assert.deepEqual(GENRE_SOURCES, [DEEZER_GENRE_SOURCE, APPLE_GENRE_SOURCE]);
+    assert.deepEqual(classifyGenre({ recording: song, answers: [deezer([])] }).ask, [
+      APPLE_GENRE_SOURCE,
+    ]);
+  });
+});

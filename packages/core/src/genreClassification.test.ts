@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import {
+  APPLE_GENRE_SOURCE,
   DEEZER_GENRE_SOURCE,
   GENRE_HOST_PAUSE_MS,
   GENRE_HOST_READY,
@@ -49,15 +50,16 @@ describe("classifyGenre", () => {
       decision.evidence.map((used) => [used.source, used.scope, used.version]),
       [["deezer", "albumEdition", DEEZER_GENRE_SOURCE.version]],
     );
-    assert.deepEqual(ask, []);
+    assert.deepEqual(ask, [APPLE_GENRE_SOURCE]);
   });
 
   test("asks a source without an answer, or with one from an older version", () => {
-    assert.deepEqual(classifyGenre({ recording: song, answers: [] }).ask, [DEEZER_GENRE_SOURCE]);
-    assert.deepEqual(classifyGenre({ recording: song, answers: [deezer({}, "deezer/0")] }).ask, [
-      DEEZER_GENRE_SOURCE,
-    ]);
-    assert.deepEqual(classifyGenre({ recording: song, answers: [deezer({})] }).ask, []);
+    const sources = [DEEZER_GENRE_SOURCE];
+    const ask = (answers: GenreSourceAnswer[]) =>
+      classifyGenre({ recording: song, answers }, sources).ask;
+    assert.deepEqual(ask([]), [DEEZER_GENRE_SOURCE]);
+    assert.deepEqual(ask([deezer({}, "deezer/0")]), [DEEZER_GENRE_SOURCE]);
+    assert.deepEqual(ask([deezer({})]), []);
   });
 
   test("the file tag and the listener's choice win, and nothing is asked", () => {
@@ -119,7 +121,7 @@ describe("classifyGenre", () => {
 describe("genreClassificationVersion", () => {
   test("changes with the rules or any source's version", () => {
     const current = genreClassificationVersion();
-    assert.equal(current, genreClassificationVersion([DEEZER_GENRE_SOURCE]));
+    assert.equal(current, genreClassificationVersion([DEEZER_GENRE_SOURCE, APPLE_GENRE_SOURCE]));
     assert.notEqual(
       current,
       genreClassificationVersion([{ ...DEEZER_GENRE_SOURCE, version: "deezer/0" }]),
