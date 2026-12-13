@@ -102,3 +102,53 @@ catalogue titles, so the homonym guard isn't replayed.
 The owner's report on this run, with the inspection findings and the recommendation, is
 `docs/research/genre-pilot-report.md`. The inspection notes that name recordings stay in the pilot
 directory as `inspection.md`.
+
+## Usable evidence in radio queues (#2143)
+
+```sh
+node scripts/genre-pilot/measure-usable-evidence.ts
+```
+
+This reads the frozen sample, baseline, fill and replay outputs. It reports the processed copy and
+recording inventory; confirmed, provisional, conflicting and unknown replay outcomes; family and
+distinct-style coverage by evidence origin; provisional hints; and cached sound features by origin.
+Pending and cleared states are reported as unavailable when the frozen inputs do not record them.
+The style comparison follows #2142: only direct or confirmed rows are eligible, and a recording is
+distinct when its first Core style key is not a standard family key.
+
+An authorized real radio sample is optional. Supply a separate file as `radio-batches.json` in this
+private directory, or set `WAVE_RADIO_SAMPLE` to its path. The input must declare
+`{"kind":"recorded-radio-sample","authorized":true,"synthetic":false}` and contain
+`sessions`, each with ordered `batches`, each with ordered `songs`. A song has a local-only
+`recording` key, evidence entries (`origin`, optional `family`, `style`, and `provisional`), and
+optional sound `features` keyed by origin. Session boundaries do not produce a pair; adjacent songs
+across batches in the same session do. Reports contain aggregates; the optional
+`radio-baseline-orders.json` keeps recording keys local beside the other private pilot data.
+
+The existing `queue.json` is a synthetic simulation summary and is deliberately not read as a real
+radio sample. With no authorized radio sample, pair coverage and baseline orders are reported as
+unavailable. The report and all inputs remain outside the repository. Repeated runs check that the
+same frozen inputs reproduce the same totals and orders.
+
+### Replaying the frozen radio pages
+
+Set `WAVE_REPLAY_CAPTURE=1` instead of supplying a sessions file to replay the private catalog
+study's first pages. Under `open-check/queue-eval`, each `poolNNN.json` named by
+`frozen-inputs.json` must match its SHA-256. Each page has a seed and an ordered page of tracks.
+Join video IDs only to identified frozen recordings. An unmatched video keeps its own key with
+unknown evidence. Optional `dj-features.json` holds a `features` list keyed by numeric recording
+index and origin, with energy, valence, acousticness and mode.
+
+Rebuild each first batch twice using Core's streamed ranking and batch completion at step 3 for
+faithfulness and popularity, excluding the seed and videos. Each seed starts an independent
+session. No personal taste, prior signals or inferred continuations are added. Family and style
+comparisons use the common Wave taxonomy across sources. Sound features require a shared origin.
+The evidence describes what the frozen inventory could supply, including styles a streamed
+candidate may lose during ranking.
+
+On 13 December 2026, 25 hash-verified pages (1,250 candidate positions) gave 25 seeds and 225
+recommendations. Of 225 adjacent pairs including the seed transitions, 50 had a recognized family
+on both sides and none had distinct styles on both sides. No pair had provisional hints on both
+sides. The two orders matched. These are reconstructed batches, not observed listening sessions.
+The capture contains no append boundaries or DJ feature cache, so those measurements remain
+unavailable. The synthetic tests cover append boundaries independently.
