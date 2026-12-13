@@ -4,6 +4,7 @@ import {
   storedSyncedBucket,
   syncedBucket,
   typedReleaseEntry,
+  typedReleaseAnswerKey,
   typedReleaseKey,
   withSyncedBucketEntry,
   type ReleaseKeySong,
@@ -12,7 +13,8 @@ import { useSyncExternalStore } from "react";
 
 import { persistedSetting } from "@/lib/persistedSetting";
 
-const listeners = new Set<() => void>();
+type DateListener = (answerKeys: ReadonlySet<string>) => void;
+const listeners = new Set<DateListener>();
 let merged: Readonly<Record<string, string>> | null = null;
 
 /**
@@ -20,21 +22,33 @@ let merged: Readonly<Record<string, string>> | null = null;
  * Music and unsearched songs alike: a few synced preferences (Core's `syncedBucket`), so they
  * reach the owner's other phones, where they win over every date too.
  */
-const buckets = Array.from({ length: TYPED_RELEASE_BUCKETS }, (_, bucket) =>
-  persistedSetting<Readonly<Record<string, string>>>({
+const buckets = Array.from({ length: TYPED_RELEASE_BUCKETS }, (_, bucket) => {
+  let previous: Readonly<Record<string, string>> = {};
+  return persistedSetting<Readonly<Record<string, string>>>({
     key: `releaseDates.typed.${bucket}`,
     synced: true,
     read: readTypedReleaseDates,
     write: storedSyncedBucket,
-    onValue: () => {
+    onValue: (next) => {
       merged = null;
-      for (const listener of listeners) listener();
+      const before = previous;
+      previous = next;
+      if (listeners.size === 0) return;
+      // A synced bucket is capped at 16 KiB. An album-less song can inherit
+      // a date from any album, so notify by title and artist.
+      const changed = new Set<string>();
+      for (const key of new Set([...Object.keys(before), ...Object.keys(next)])) {
+        if (before[key] === next[key]) continue;
+        const loose = typedReleaseAnswerKey(key);
+        if (loose !== null) changed.add(loose);
+      }
+      for (const listener of listeners) listener(changed);
     },
-  }),
-);
+  });
+});
 
 /** Calls [listener] whenever a typed date changes, here or from another phone; gives its stop. */
-export const onTypedReleaseDatesChanged = (listener: () => void): (() => void) => {
+export const onTypedReleaseDatesChanged = (listener: DateListener): (() => void) => {
   listeners.add(listener);
   return () => {
     listeners.delete(listener);

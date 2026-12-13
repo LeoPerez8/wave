@@ -121,6 +121,23 @@ export const typedReleaseKey = (song: ReleaseKeySong): string =>
     albumName(song.album),
   ]);
 
+/** Album-independent lookup key for a synced typed date. Ignore unrecognized keys. */
+export const typedReleaseAnswerKey = (key: string): string | null => {
+  let parts: unknown;
+  try {
+    parts = JSON.parse(key);
+  } catch {
+    return null;
+  }
+  if (
+    !Array.isArray(parts) ||
+    parts.length !== 3 ||
+    !parts.every((part) => typeof part === "string")
+  )
+    return null;
+  return JSON.stringify(parts.slice(0, 2));
+};
+
 /** A typed date, and the key it's kept under. */
 export interface TypedReleaseEntry {
   readonly key: string;
@@ -146,9 +163,8 @@ export const typedReleaseEntry = (
   if (find === undefined) {
     const byTitleAndArtist = new Map<string, string[]>();
     for (const key of Object.keys(typed)) {
-      const parsed: unknown = JSON.parse(key);
-      if (!Array.isArray(parsed) || parsed.length !== 3) continue;
-      const loose = JSON.stringify(parsed.slice(0, 2));
+      const loose = typedReleaseAnswerKey(key);
+      if (loose === null) continue;
       byTitleAndArtist.set(loose, [...(byTitleAndArtist.get(loose) ?? []), key]);
     }
     const entry = (key: string): TypedReleaseEntry | null => {
