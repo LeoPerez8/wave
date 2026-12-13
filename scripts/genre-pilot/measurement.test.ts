@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { summarizeQueues, type QueueSession } from "./measurement.ts";
+import { replayPage, summarizeQueues, type QueueSession } from "./measurement.ts";
 
 const sessions: QueueSession[] = [
   {
@@ -103,4 +103,30 @@ test("an adjacent pair counts once even when several origins support it", () => 
 
   assert.equal(summary.adjacentPairs, 1);
   assert.equal(summary.comparablePairs.family, 1);
+});
+
+test("replays a captured radio page with the seed first and comparable families across sources", () => {
+  const song = (videoId: string, video = false) => ({
+    videoId,
+    title: videoId,
+    artists: [videoId],
+    album: null,
+    durationMs: 180000,
+    explicit: false,
+    video,
+  });
+  const pool = {
+    seed: song("seed"),
+    page: [song("seed"), song("video", true), song("next"), song("next")],
+  };
+  const lookup = new Map(
+    ["seed", "next"].map((recording) => [
+      recording,
+      { recording, genres: ["Rock"], evidence: [{ origin: recording, family: "rock" }] },
+    ]),
+  );
+  const summary = summarizeQueues([replayPage("sample", pool, lookup)]);
+  assert.deepEqual(summary.orders[0]?.batches[0]?.recordings, ["seed", "next"]);
+  assert.equal(summary.comparablePairs.family, 1);
+  assert.equal(summary.comparablePairs.style, 0);
 });

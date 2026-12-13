@@ -129,3 +129,26 @@ The existing `queue.json` is a synthetic simulation summary and is deliberately 
 radio sample. With no authorized radio sample, pair coverage and baseline orders are reported as
 unavailable. The report and all inputs remain outside the repository. Repeated runs check that the
 same frozen inputs reproduce the same totals and orders.
+
+### Replaying the frozen radio pages
+
+Set `WAVE_REPLAY_CAPTURE=1` instead of supplying a sessions file to replay the private catalog
+study's first pages. Under `open-check/queue-eval`, each `poolNNN.json` named by
+`frozen-inputs.json` must match its SHA-256. Each page has a seed and an ordered page of tracks.
+Join video IDs only to identified frozen recordings. An unmatched video keeps its own key with
+unknown evidence. Optional `dj-features.json` holds a `features` list keyed by numeric recording
+index and origin, with energy, valence, acousticness and mode.
+
+Rebuild each first batch twice using Core's streamed ranking and batch completion at step 3 for
+faithfulness and popularity, excluding the seed and videos. Each seed starts an independent
+session. No personal taste, prior signals or inferred continuations are added. Family and style
+comparisons use the common Wave taxonomy across sources. Sound features require a shared origin.
+The evidence describes what the frozen inventory could supply, including styles a streamed
+candidate may lose during ranking.
+
+On 13 December 2026, 25 hash-verified pages (1,250 candidate positions) gave 25 seeds and 225
+recommendations. Of 225 adjacent pairs including the seed transitions, 50 had a recognized family
+on both sides and none had distinct styles on both sides. No pair had provisional hints on both
+sides. The two orders matched. These are reconstructed batches, not observed listening sessions.
+The capture contains no append boundaries or DJ feature cache, so those measurements remain
+unavailable. The synthetic tests cover append boundaries independently.

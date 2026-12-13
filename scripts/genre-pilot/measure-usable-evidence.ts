@@ -6,8 +6,6 @@ import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { relative, resolve, sep, join } from "node:path";
 import {
   GENRE_FAMILIES,
-  genreFamily,
-  genreStyle,
   songFamilies,
   songStyle,
   type GenreEvidenceUsed,
@@ -18,7 +16,9 @@ import {
   summarizeQueues,
   type QueueEvidence,
   type QueueSession,
-  type QueueSong,
+  type KnownRecording,
+  type CapturedPage,
+  replayPage,
   type SoundFeatures,
 } from "./measurement.ts";
 import { fail, fileSha256, pilotDir, readFrozenSample } from "./io.ts";
@@ -52,6 +52,7 @@ interface BaselineInput {
 }
 
 interface FillDecision {
+  readonly copies: readonly number[];
   readonly recording: number;
   readonly before: readonly string[];
   readonly outcome: GenreOutcome;
@@ -87,7 +88,7 @@ const beforeHashes = Object.fromEntries(inputNames.map((name) => [name, fileSha2
 if (Object.values(beforeHashes).some((hash) => hash === null))
   fail("Run baseline.ts, fill.ts and replay.ts before measuring usable evidence.");
 
-const { sha256: frozenSha256 } = readFrozenSample(dir);
+const { copies, sha256: frozenSha256 } = readFrozenSample(dir);
 const baseline = read<BaselineInput>(BASELINE);
 const fill = read<{ readonly decisions: readonly FillDecision[] }>(FILL).decisions;
 const replay = read<readonly ReplayDecision[]>(REPLAY);
@@ -99,7 +100,7 @@ if (replay.length !== baseline.totals.identifiedMissingGenre)
 
 const knownFamilyKeys = new Set(GENRE_FAMILIES.map((family) => family.key));
 const standardStyleKeys = knownFamilyKeys;
-const inventorySongs: QueueSong[] = [];
+const inventorySongs: KnownRecording[] = [];
 let styleEligible = 0;
 let distinctStyleRecordings = 0;
 const outcomeCounts: Record<GenreOutcome, number> = {
@@ -124,29 +125,21 @@ for (const row of fill) {
     if (style !== null && !standardStyleKeys.has(style)) distinctStyleRecordings++;
   }
 
-  const evidence: QueueEvidence[] = [];
-  for (const origin of [...new Set(claims.map(({ origin }) => origin))]) {
-    const tags = claims.some((claim) => claim.origin === origin) ? genres : [];
-    const families = tags.flatMap((genre) => {
-      const family = genreFamily(genre);
-      return family !== null && knownFamilyKeys.has(family.key) ? [family.key] : [];
-    });
-    const originStyle = tags.length > 0 ? songStyle({ genres: tags }) : null;
-    const isHint = decision?.outcome === "provisional";
-    evidence.push({
+  const family = songFamilies({ genres }).find((item) => knownFamilyKeys.has(item.key));
+  const evidence: QueueEvidence[] = [...new Set(claims.map(({ origin }) => origin))].map(
+    (origin) => ({
       origin,
-      ...(families[0] === undefined ? {} : { family: families[0] }),
-      ...(originStyle === null || standardStyleKeys.has(originStyle) ? {} : { style: originStyle }),
-      ...(isHint ? { provisional: true } : {}),
-    });
-  }
-  // A source may have contributed a provisional hint without winning a family/style decision.
-  if (decision?.outcome === "provisional")
-    for (const origin of new Set(decision.evidence.map(({ origin }) => origin)))
-      if (!evidence.some((item) => item.origin === origin))
-        evidence.push({ origin, provisional: true });
-
-  inventorySongs.push({ recording: String(row.recording), evidence });
+      ...(family ? { family: family.key } : {}),
+      ...(style !== null && !standardStyleKeys.has(style) ? { style } : {}),
+      ...(decision?.outcome === "provisional" ? { provisional: true } : {}),
+    }),
+  );
+  inventorySongs.push({
+    recording: String(row.recording),
+    genres,
+    evidence,
+    ...(decision?.outcome === "provisional" ? { genreHints: decision.genres } : {}),
+  });
 }
 
 const featureRows = existsSync(path(FEATURES))
@@ -180,14 +173,46 @@ const featureCoverage = Object.fromEntries(
     ]),
 );
 
-const radioPath = process.env.WAVE_RADIO_SAMPLE
-  ? resolve(process.env.WAVE_RADIO_SAMPLE)
-  : path(RADIO);
+// Opt in to the previously captured, hash-pinned radio pages from the private catalog study.
+const capture = process.env.WAVE_REPLAY_CAPTURE === "1";
+const manifest = "open-check/queue-eval/frozen-inputs.json";
+const capturePages: [string, CapturedPage][] = [];
+const known = new Map<string, KnownRecording>();
+if (capture) {
+  if (process.env.WAVE_RADIO_SAMPLE) fail("Choose one radio input.");
+  const hashes = read<Record<string, string>>(manifest);
+  for (const name of Object.keys(hashes)
+    .filter((name) => /^pool\d+\.json$/.test(name))
+    .sort()) {
+    const file = "open-check/queue-eval/" + name;
+    if (fileSha256(path(file)) !== hashes[name]) fail("Radio capture hash mismatch.");
+    capturePages.push([name, read<CapturedPage>(file)]);
+    beforeHashes[file] = hashes[name]!;
+    inputNames.push(file);
+  }
+  if (!capturePages.length) fail("No radio pages in the frozen manifest.");
+  for (const row of fill) {
+    const song = inventoryByRecording.get(row.recording)!;
+    for (const index of row.copies) {
+      const id = copies[index]?.videoId;
+      if (!id) continue;
+      if (known.has(id) && known.get(id) !== song) fail("Ambiguous recording in radio join.");
+      known.set(id, song);
+    }
+  }
+}
+const radioPath = capture
+  ? path(manifest)
+  : process.env.WAVE_RADIO_SAMPLE
+    ? resolve(process.env.WAVE_RADIO_SAMPLE)
+    : path(RADIO);
 const radioAvailable = existsSync(radioPath);
 let radio: ReturnType<typeof summarizeQueues> | null = null;
 let radioSha256: string | null = null;
 let radioSessions: QueueSession[] | null = null;
-if (radioAvailable) {
+if (capture) {
+  radioSha256 = fileSha256(radioPath);
+} else if (radioAvailable) {
   const resolved = realpathSync(radioPath);
   const repoPath = realpathSync(resolve(process.cwd()));
   const insideRepo = relative(repoPath, resolved);
@@ -209,8 +234,22 @@ if (radioAvailable) {
     fail("The external radio sample must declare recorded, authorized, non-synthetic data.");
   if (!Array.isArray(input.sessions)) fail("The radio sample has no sessions list.");
   radioSessions = input.sessions as QueueSession[];
-  radio = summarizeQueues(radioSessions);
 }
+
+function measure() {
+  const sessions = capture
+    ? capturePages.map(([id, pool]) => replayPage(id, pool, known))
+    : radioSessions;
+  return {
+    inventory: summarizeQueues(librarySession).byOrigin,
+    radio: sessions === null ? null : summarizeQueues(sessions),
+  };
+}
+const first = measure();
+const second = measure();
+radio = first.radio;
+const reproduced = canonicalJson(first) === canonicalJson(second);
+if (!reproduced) fail("The same frozen inputs did not reproduce identical totals and queue order.");
 
 const afterHashes = Object.fromEntries(inputNames.map((name) => [name, fileSha256(path(name))]));
 if (canonicalJson(beforeHashes) !== canonicalJson(afterHashes))
@@ -218,54 +257,6 @@ if (canonicalJson(beforeHashes) !== canonicalJson(afterHashes))
 const radioAfter = radioAvailable ? fileSha256(radioPath) : null;
 if (radioAvailable && radioSha256 !== radioAfter)
   fail("The radio sample changed during measurement.");
-
-const radioTotals = (summary: ReturnType<typeof summarizeQueues> | null) =>
-  summary === null
-    ? null
-    : {
-        totals: {
-          sessions: summary.sessions,
-          batches: summary.batches,
-          queueEntries: summary.queueEntries,
-          recordings: summary.recordings,
-          adjacentPairs: summary.adjacentPairs,
-          comparablePairs: summary.comparablePairs,
-        },
-        byOrigin: summary.byOrigin,
-        orders: summary.orders,
-      };
-const first = {
-  inventory: baseline.totals,
-  outcomes: outcomeCounts,
-  styleComparison: { eligible: styleEligible, distinct: distinctStyleRecordings },
-  inventoryCoverage: summarizeQueues(librarySession).byOrigin,
-  featureCoverage: Object.fromEntries(
-    Object.entries(summarizeQueues(librarySession).byOrigin)
-      .filter(([, counts]) => counts.soundFeatures > 0)
-      .map(([origin, counts]) => [
-        origin,
-        { recordings: counts.soundFeatures, features: counts.soundFeatures },
-      ]),
-  ),
-  radio: radioTotals(radioSessions === null ? null : summarizeQueues(radioSessions)),
-};
-const second = {
-  inventory: baseline.totals,
-  outcomes: outcomeCounts,
-  styleComparison: { eligible: styleEligible, distinct: distinctStyleRecordings },
-  inventoryCoverage: summarizeQueues(librarySession).byOrigin,
-  featureCoverage: Object.fromEntries(
-    Object.entries(summarizeQueues(librarySession).byOrigin)
-      .filter(([, counts]) => counts.soundFeatures > 0)
-      .map(([origin, counts]) => [
-        origin,
-        { recordings: counts.soundFeatures, features: counts.soundFeatures },
-      ]),
-  ),
-  radio: radioTotals(radioSessions === null ? null : summarizeQueues(radioSessions)),
-};
-const reproduced = canonicalJson(first) === canonicalJson(second);
-if (!reproduced) fail("The same frozen inputs did not reproduce identical totals and queue order.");
 
 const report = {
   rules: { pilot: baseline.rulesVersion, source: "offline replay" },
@@ -289,7 +280,7 @@ const report = {
     distinct: distinctStyleRecordings,
     rule: "count each recording once when its first Core style key is not any standard family key; provisional and unknown outcomes are excluded",
   },
-  soundFeatureCoverageByOrigin: featureCoverage,
+  soundFeatureCoverageByOrigin: existsSync(path(FEATURES)) ? featureCoverage : null,
   radio:
     radio === null
       ? {
@@ -299,13 +290,19 @@ const report = {
         }
       : {
           available: true,
+          source: capture
+            ? "Core replay of captured first pages with frozen Library evidence"
+            : "recorded sessions",
           totals: {
             sessions: radio.sessions,
             batches: radio.batches,
             queueEntries: radio.queueEntries,
             recordings: radio.recordings,
             adjacentPairs: radio.adjacentPairs,
-            comparablePairs: radio.comparablePairs,
+            comparablePairs:
+              capture && !existsSync(path(FEATURES))
+                ? { ...radio.comparablePairs, soundFeatures: null }
+                : radio.comparablePairs,
           },
           coverageByOrigin: radio.byOrigin,
           baselineOrdersFile: ORDERS,
@@ -333,10 +330,17 @@ writeFileSync(
     }.`,
     `Distinct style comparison: ${distinctStyleRecordings} of ${styleEligible} eligible recordings. Provisional and unknown rows are excluded.`,
     `Outcomes: ${outcomeCounts.confirmed} confirmed, ${outcomeCounts.provisional} provisional, ${outcomeCounts.conflicting} conflicting, ${outcomeCounts.unknown} unknown. Pending and cleared status are not recorded in this frozen pilot.`,
-    `Sound feature coverage: ${featureRows.length} recorded feature rows across ${Object.keys(featureCoverage).length} origins.`,
+    !existsSync(path(FEATURES))
+      ? "Sound feature coverage unavailable (no cache supplied)."
+      : `Sound feature coverage: ${featureRows.length} recorded feature rows across ${Object.keys(featureCoverage).length} origins.`,
     radio === null
       ? "No separately authorized real radio sample was supplied. The local synthetic queue simulation is excluded; adjacent-pair coverage and baseline order are therefore unavailable."
       : `Radio sample: ${radio.sessions} sessions, ${radio.batches} batches, ${radio.queueEntries} queue entries, ${radio.adjacentPairs} adjacent pairs; baseline order is in ${ORDERS}.`,
+    ...(radio
+      ? [
+          `Comparable pairs: family ${radio.comparablePairs.family}, style ${radio.comparablePairs.style}, provisional hints ${radio.comparablePairs.provisionalHint}.`,
+        ]
+      : []),
     radio === null
       ? `Reproducibility: identical totals ${reproduced ? "yes" : "no"}; baseline-order replay not checked without a radio sample; frozen inputs unchanged yes.`
       : `Reproducibility: identical totals and baseline orders ${reproduced ? "yes" : "no"}; frozen inputs unchanged yes.`,

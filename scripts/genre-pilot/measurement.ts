@@ -1,5 +1,74 @@
 /** Pure metrics for measuring usable evidence in replayed radio queues (#2143). */
 
+import {
+  completeMagicRadioBatch,
+  magicSeedProfile,
+  magicYtSong,
+  rankRadioSongs,
+  startMagicQueue,
+  ytTrackId,
+} from "../../packages/core/src/index.ts";
+
+interface CapturedSong {
+  videoId: string;
+  artists: string[];
+  title: string;
+  album: string | null;
+  durationMs: number;
+  explicit: boolean;
+  video: boolean;
+}
+export interface CapturedPage {
+  seed: CapturedSong;
+  page: CapturedSong[];
+}
+export interface KnownRecording extends QueueSong {
+  genres: readonly string[];
+  genreHints?: readonly string[];
+}
+
+/** Rebuild a first streamed batch, without inventing playback history or stitching independent seeds. */
+export function replayPage(
+  id: string,
+  pool: CapturedPage,
+  known: ReadonlyMap<string, KnownRecording>,
+): QueueSession {
+  const { seed, page } = pool;
+  const trackId = ytTrackId(seed.videoId);
+  const initial = magicYtSong(
+    { trackId, artists: seed.artists },
+    () => null,
+    known.get(seed.videoId),
+  );
+  const started = startMagicQueue({ kind: "track", id: trackId, title: seed.title }, [initial], {
+    id,
+    random: () => 0,
+    ytShare: 1,
+  });
+  if (!started) throw new Error("Cannot start captured seed");
+  const { session } = started;
+  const songs = page
+    .filter((song) => !song.video)
+    .map((song) => ({ ...song, albumId: null, artworkUrl: null }));
+  const ranked = rankRadioSongs(
+    { artists: seed.artists, profile: magicSeedProfile(session) },
+    { pages: [{ id, artists: seed.artists, songs }], streamGenresOf: (key) => known.get(key) },
+    { exclude: new Set(session.used), faithfulness: 3, popularity: 3 },
+  );
+  const batch = completeMagicRadioBatch(session, ranked, []);
+  const entry = (videoId: string): QueueSong =>
+    known.get(videoId) ?? { recording: "video:" + videoId, evidence: [] };
+  return {
+    id,
+    batches: [
+      {
+        id: "first",
+        songs: [entry(seed.videoId), ...batch.songs.map((item) => entry(item.song!.videoId))],
+      },
+    ],
+  };
+}
+
 export interface SoundFeatures {
   readonly energy: number;
   readonly valence: number;
@@ -131,35 +200,12 @@ export const summarizeQueues = (sessions: readonly QueueSession[]): QueueSummary
 
   const comparablePairs = { family: 0, style: 0, provisionalHint: 0, soundFeatures: 0 };
   for (const [left, right] of edges) {
-    const sharedOrigins = new Set(left.evidence.map(({ origin }) => origin));
-    const rightByOrigin = new Map<string, QueueEvidence[]>();
-    for (const evidence of right.evidence) {
-      const rows = rightByOrigin.get(evidence.origin) ?? [];
-      rows.push(evidence);
-      rightByOrigin.set(evidence.origin, rows);
-    }
-    let familyComparable = false;
-    let styleComparable = false;
-    let hintComparable = false;
-    for (const origin of sharedOrigins) {
-      const a = left.evidence.filter((item) => item.origin === origin);
-      const b = rightByOrigin.get(origin) ?? [];
-      if (
-        a.some((item) => item.family !== undefined) &&
-        b.some((item) => item.family !== undefined)
-      )
-        familyComparable = true;
-      if (a.some((item) => item.style !== undefined) && b.some((item) => item.style !== undefined))
-        styleComparable = true;
-      if (
-        a.some((item) => item.provisional === true) &&
-        b.some((item) => item.provisional === true)
-      )
-        hintComparable = true;
-    }
-    if (familyComparable) comparablePairs.family++;
-    if (styleComparable) comparablePairs.style++;
-    if (hintComparable) comparablePairs.provisionalHint++;
+    // The normalized taxonomy is shared even when the two tracks came from different catalogs.
+    const both = (matches: (row: QueueEvidence) => boolean) =>
+      left.evidence.some(matches) && right.evidence.some(matches);
+    if (both((row) => !!row.family)) comparablePairs.family++;
+    if (both((row) => !!row.style)) comparablePairs.style++;
+    if (both((row) => row.provisional === true)) comparablePairs.provisionalHint++;
     let featuresComparable = false;
     for (const [origin, feature] of Object.entries(left.features ?? {}))
       if (hasFeature(feature) && hasFeature(right.features?.[origin])) featuresComparable = true;
