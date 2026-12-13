@@ -3,6 +3,7 @@
 // Reads private pilot inputs only and writes aggregate reports plus optional baseline orders only
 // under WAVE_GENRE_PILOT_DIR (~/.wave/genre-pilot by default). It never decodes or uploads audio.
 import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { randomInt } from "node:crypto";
 import { relative, resolve, sep, join } from "node:path";
 import {
   GENRE_FAMILIES,
@@ -21,6 +22,10 @@ import {
   type CapturedPage,
   replayPage,
   type SoundFeatures,
+  compareTransitions,
+  randomizedBlindPairs,
+  scoreBlindResponses,
+  type TransitionVariant,
 } from "./measurement.ts";
 import { fail, fileSha256, pilotDir, readFrozenSample } from "./io.ts";
 
@@ -32,6 +37,7 @@ const RADIO = "radio-batches.json";
 const REPORT = "usable-evidence-report.json";
 const MARKDOWN = "usable-evidence-report.md";
 const ORDERS = "radio-baseline-orders.json";
+const BLIND = "transition-listening-plan.json";
 
 interface BaselineRecording {
   readonly status: "identified" | "unresolved";
@@ -259,6 +265,27 @@ function measure() {
 const first = measure();
 const second = measure();
 radio = first.radio;
+const transitionResults =
+  radio === null || !capture
+    ? []
+    : (["baseline", "styles", "features", "combined"] as const).map((variant) =>
+        compareTransitions(
+          capturePages
+            .map(([id, pool]) => replayPage(id, pool, known))
+            .flatMap((session) => (session.transitionCase ? [session.transitionCase] : [])),
+          variant,
+        ),
+      );
+const blindSeed = randomInt(0, 2 ** 31);
+let blindRandomState = blindSeed | 0;
+const blindRandom = () => {
+  blindRandomState ^= blindRandomState << 13;
+  blindRandomState ^= blindRandomState >>> 17;
+  blindRandomState ^= blindRandomState << 5;
+  return (blindRandomState >>> 0) / 2 ** 32;
+};
+const blindPlan = randomizedBlindPairs(transitionResults, blindRandom);
+const artistGroups = new Set(capturePages.map(([, page]) => page.seed.artists[0]).filter(Boolean));
 const reproduced = canonicalJson(first) === canonicalJson(second);
 if (!reproduced) fail("The same frozen inputs did not reproduce identical totals and queue order.");
 
@@ -321,6 +348,29 @@ const report = {
           },
           coverageByOrigin: radio.byOrigin,
           baselineOrdersFile: ORDERS,
+          transitionComparison: transitionResults.length
+            ? {
+                scoreTolerance: 0.05,
+                improvementThreshold: 0.05,
+                artistSplit: {
+                  unit: "primary seed artist",
+                  heldOutArtistGroups: artistGroups.size,
+                  calibrationArtistGroups: 0,
+                  calibrationSessions: 0,
+                  status: "all captured sessions are held out; no calibration sample was available",
+                },
+                calibrationSessions: 0,
+                variants: transitionResults.map(
+                  ({ sessions: _sessions, ...aggregate }) => aggregate,
+                ),
+                blindPairs: blindPlan.length,
+                blindPlanFile: BLIND,
+                votesRecorded: false,
+                listening: scoreBlindResponses([]),
+                rollout:
+                  "off; inconclusive until 40 changed transitions receive blinded listening votes",
+              }
+            : null,
         },
   reproducibility: {
     identicalTotals: reproduced,
@@ -356,6 +406,17 @@ writeFileSync(
           `Comparable pairs: family ${radio.comparablePairs.family}, style ${radio.comparablePairs.style}, provisional hints ${radio.comparablePairs.provisionalHint}.`,
         ]
       : []),
+    ...(transitionResults.length
+      ? transitionResults.map(
+          (row) =>
+            `${row.variant}: ${row.changedTransitions} changed transitions of ${row.candidateTransitions} (${(row.changedShare * 100).toFixed(1)}%); displacement ${row.displacedCandidates}; jumps above 0.5 ${row.comparableTransitions ? `${row.jumpsAboveHalfBefore} → ${row.jumpsAboveHalfAfter}` : "unavailable (0 comparable edges)"}; adjacent artist repeats ${row.adjacentArtistRepeatsBefore} → ${row.adjacentArtistRepeatsAfter}; invariant violations ${row.constraintViolations}; measured ordering time ${row.elapsedMs.toFixed(3)} ms.`,
+        )
+      : []),
+    ...(transitionResults.length
+      ? [
+          `Listening check: ${blindPlan.length} changed transitions were prepared with randomized A/B labels in ${BLIND}; no votes or playback were recorded. The result is inconclusive, and rollout stays off. Calibration data and append seams are unavailable in this capture.`,
+        ]
+      : []),
     radio === null
       ? `Reproducibility: identical totals ${reproduced ? "yes" : "no"}; baseline-order replay not checked without a radio sample; frozen inputs unchanged yes.`
       : `Reproducibility: identical totals and baseline orders ${reproduced ? "yes" : "no"}; frozen inputs unchanged yes.`,
@@ -363,6 +424,10 @@ writeFileSync(
   ].join("\n"),
 );
 if (radio !== null) writeFileSync(path(ORDERS), `${JSON.stringify(radio.orders, null, 1)}\n`);
+if (transitionResults.length > 0) {
+  // The private plan contains randomized blind labels and null votes only. It has no identifiers.
+  writeFileSync(path(BLIND), `${JSON.stringify({ seed: blindSeed, pairs: blindPlan }, null, 1)}\n`);
+}
 process.stdout.write(
   `${JSON.stringify({
     inventory: baseline.totals,
@@ -370,6 +435,9 @@ process.stdout.write(
     styleComparison: report.styleComparison,
     soundFeatureRows: featureRows.length,
     radioSampleAvailable: radio !== null,
+    changedTransitions:
+      transitionResults.find((row) => row.variant === "combined")?.changedTransitions ?? null,
+    listeningPlan: blindPlan.length,
     identicalTotals: reproduced,
     identicalBaselineOrders: radio === null ? null : reproduced,
   })}\n`,
