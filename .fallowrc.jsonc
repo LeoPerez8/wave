@@ -19,6 +19,7 @@
     "apps/updates/scripts/desktop-retention.ts",
     "scripts/ci/previous-tag.ts",
     "scripts/ci/merged-prs.ts",
+    "scripts/genre-pilot/audit-recordings.mjs",
     "scripts/genre-pilot/baseline.ts",
     "scripts/genre-pilot/fill.ts",
     "scripts/genre-pilot/measure-usable-evidence.ts",
