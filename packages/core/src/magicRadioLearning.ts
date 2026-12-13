@@ -287,12 +287,16 @@ export function* completeMagicRadioBatchSteps(
   const tastes = magicSessionIsJam(session) && jam !== undefined && jam.length > 1 ? jam : null;
   // Everyone's share first, from the batch as ranked, then the rest of the ranking; a share
   // that can't be filled is given back below.
+  // New music's places in the batch, which the shares and what fills them after keep.
+  const newPlaces = Math.round(batchSize(session) * Math.max(0, Math.min(1, session.ytShare)));
+  const isStream = (song: RankedRadioSong) => song.source === "stream";
   if (tastes !== null)
     primary = yield* jamSharedBatchSteps(
       both(primary, both(eligibleSeed, eligibleLiked)),
       tastes,
       batchSize(session),
       session.batches,
+      { places: newPlaces, isNew: isStream },
     );
   const selected = [...primary];
   const isNewRecording = (song: RankedRadioSong): boolean =>
@@ -316,12 +320,17 @@ export function* completeMagicRadioBatchSteps(
     !selected.some((chosen) => chosen.trackId === song.trackId) &&
     isNewRecording(song);
   let remaining = batchSize(session) - selected.length;
+  // A Jam's shares took part of the batch: what fills the rest makes up New music's share.
+  const fillShare = () =>
+    tastes === null
+      ? session.ytShare
+      : Math.max(0, Math.min(1, (newPlaces - selected.filter(isStream).length) / remaining));
   if (remaining > 0) {
     selected.push(
       ...(yield* magicRadioBatchSteps(
         yield* filterSteps(eligibleSeed, isFill),
         yield* filterSteps(eligibleLiked, isFill),
-        { size: remaining, newMusicShare: session.ytShare },
+        { size: remaining, newMusicShare: fillShare() },
       )),
     );
     remaining = batchSize(session) - selected.length;
@@ -332,7 +341,7 @@ export function* completeMagicRadioBatchSteps(
       ...(yield* magicRadioBatchSteps(
         yield* filterSteps(fills.seed, isFill),
         yield* filterSteps(fills.liked, isFill),
-        { size: remaining, newMusicShare: session.ytShare },
+        { size: remaining, newMusicShare: fillShare() },
       )),
     );
   const trackIds = selected.map((song) => song.trackId);
