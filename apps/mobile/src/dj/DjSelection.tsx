@@ -27,7 +27,8 @@ const CHECK = 24;
 const CHECK_DISC = CHECK + 4;
 
 /** A mark of the selection row. */
-const MARK = 52;
+export const SELECTION_MARK = 52;
+const MARK = SELECTION_MARK;
 
 /** A mark's remove badge, overlapping the mark's top-right corner by [BADGE_OVERLAP]. */
 const BADGE = 20;
@@ -99,14 +100,18 @@ function ArtistMark({ tile, artist }: { tile: DjArtistTile; artist: ArtistRow | 
 }
 
 /** One tile's mark in the selection row: the tile's picture at 52dp, with its remove badge. */
-function SelectionMark({
-  tile,
-  artist,
+/**
+ * A mark of a Your selection row (DJ's, Jam's): [picture] at `SELECTION_MARK`
+ * with a remove badge; a tap takes [name] out of the selection.
+ */
+export function SelectionMark({
+  name,
+  picture,
   disabled,
   onPress,
 }: {
-  tile: DjArtistTile;
-  artist: ArtistRow | undefined;
+  name: string;
+  picture: ReactNode;
   disabled: boolean;
   onPress: () => void;
 }) {
@@ -115,13 +120,13 @@ function SelectionMark({
   return (
     <Press
       accessibilityRole="button"
-      accessibilityLabel={strings.dj.removeFromSelection(tile.name)}
+      accessibilityLabel={strings.dj.removeFromSelection(name)}
       accessibilityState={{ disabled }}
       disabled={disabled}
       onPress={onPress}
       style={{ width: MARK, height: MARK }}
     >
-      <ArtistMark tile={tile} artist={artist} />
+      {picture}
       <View
         pointerEvents="none"
         className="absolute items-center justify-center rounded-full border-background bg-separator"
@@ -199,8 +204,13 @@ export function DjSelectionRow({
           tile.kind !== "artist" ? null : (
             <SelectionMark
               key={tile.key}
-              tile={tile}
-              artist={tile.libraryId === null ? undefined : artists.get(tile.libraryId)}
+              name={tile.name}
+              picture={
+                <ArtistMark
+                  tile={tile}
+                  artist={tile.libraryId === null ? undefined : artists.get(tile.libraryId)}
+                />
+              }
               disabled={disabled}
               onPress={() => onRemove(tile.key)}
             />

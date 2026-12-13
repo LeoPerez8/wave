@@ -5,7 +5,7 @@
  * an unsearched entry, which YouTube Music is searched for only on a choice
  * that needs its video.
  */
-import { orbitQueueSeeds, type MagicTasteOwner } from "@wave/core";
+import { orbitQueueSeeds, type MagicTasteAccount } from "@wave/core";
 import * as Effect from "effect/Effect";
 
 import { LibraryStore } from "@/library/LibraryStore";
@@ -25,7 +25,7 @@ export type OrbitTile = Extract<MixedItem, { readonly kind: "track" }>;
 export type OrbitTiles = readonly (OrbitTile | null)[];
 
 /** Reads [owner]'s orbit songs as tiles: this phone's songs of the summary, then their rows. */
-const orbitTiles = (owner: MagicTasteOwner) =>
+const orbitTiles = (owner: MagicTasteAccount) =>
   Effect.gen(function* () {
     const store = yield* LibraryStore;
     yield* readOrbitLibrary(owner);
@@ -47,7 +47,7 @@ const orbitTiles = (owner: MagicTasteOwner) =>
   });
 
 /** [owner]'s orbit songs as tiles; null when they couldn't be read. */
-export const readOrbitTiles = (owner: MagicTasteOwner): Promise<OrbitTiles | null> =>
+export const readOrbitTiles = (owner: MagicTasteAccount): Promise<OrbitTiles | null> =>
   appRuntime.runPromise(orbitTiles(owner)).catch(() => null);
 
 /**
@@ -72,7 +72,7 @@ const openTileActions = (
  * one pressed.
  */
 export const openOrbitSongActions = (
-  owner: MagicTasteOwner,
+  owner: MagicTasteAccount,
   index: number,
   magicQueue: () => void,
   select?: (tiles: OrbitTiles, tile: OrbitTile) => void,
