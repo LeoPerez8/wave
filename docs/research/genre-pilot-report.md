@@ -192,3 +192,42 @@ right (an ambient noise track hinted Ambient and Pop) and 2 wrong (a noise track
 Brazilian funk and trap song hinted Latin). The first wrong one looks like a homonym the app's guard
 is meant to catch. The 78 still unknown are mostly noise tracks whose artists no source knows, and
 fan uploads whose credit is the uploader's.
+
+## Matcher hand check (#2103)
+
+A hand check of 40 matches from Core's recording matcher on the private sample: 25 sampled from
+all matches and 15 from those the refined matcher newly makes. None is the wrong song. The old and
+new matchers disagreed on 9 recordings, and the new one was right on all 9.
+
+## Brazilian funk's second signal (review of #2100)
+
+The rule now follows the spec. A funk name (Deezer "Soul & Funk", Apple "Funk" or "Baile Funk")
+is Brazilian funk only with a second signal: the artist's lean in the Library (its genres or
+another of its songs) or another source naming Brazilian funk. An MC or DJ credit, or a Brazilian
+funk name such as "Baile Funk", is not a second signal: with only those, the name stays a hint.
+"Brasileira" is no longer a funk name: it claims nothing and is dropped before deciding. In the
+app, another source's answer for the same recording now counts as that signal too, as it did in
+the replay.
+
+Rerun on 2026-12-12 with the hints, of the 1,748 gaps:
+
+| Outcome     | With hints | Without | Before this change |
+| ----------- | ---------: | ------: | -----------------: |
+| Confirmed   |      1,151 |   1,151 |              1,164 |
+| Provisional |        519 |     285 |                506 |
+| Conflicting |          0 |       0 |                  0 |
+| Unknown     |         78 |     312 |                 78 |
+
+1,151 of the 1,748 gaps (65.8%) are confirmed in a Wave family. Brazilian funk drops from 17
+confirmed to 4, with 136 provisional (144 before). The 13 lost confirmations rested on an MC or DJ
+credit with Apple's "Baile Funk" (9) or "Brasileira" (4); all 13 stay provisional. 12 more gaps
+whose only evidence was an MC credit with "Brasileira" are unknown without the artist hints; with
+them, all 12 still get a hint.
+
+Confirmed by family: Electronic 850, Rock 84, Pop 70, Hip-Hop 62, Latin 13, R&B 13, Soundtrack 13,
+Country 8, Samba & Pagode 8, Reggae 7, Sertanejo 7, Brazilian Funk 4, Forró & Axé 4, Punk 4, MPB 3,
+Folk 1.
+
+Provisional by family: Brazilian Funk 98, Pop 91, Hip-Hop 68, Rock 44, Electronic 32, Hip-Hop and
+Rock 22, Pop and Rock 19, Hip-Hop and Pop 16, Brazilian Funk and Hip-Hop 13, other families and
+mixes of families 107, outside any family 9.

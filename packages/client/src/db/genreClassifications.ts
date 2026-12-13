@@ -82,6 +82,36 @@ export const recordingOfCopy = (db: LibraryDatabase, copy: string): string | nul
     .where(eq(genreCopies.copy, copy))
     .get()?.recording ?? null;
 
+/**
+ * Moves [copy] to the recording [key] when it was classified under another key (Core's
+ * `genreRecordingKey` changed): the new key takes the old one's cached answers and its
+ * classification, kept at its older rules so it is decided again, and its written genres
+ * (`shown`) so they aren't read as a file tag. The old key's rows go once no copy is left on it.
+ */
+export const moveGenreCopy = (db: LibraryDatabase, copy: string, key: string): void => {
+  const old = recordingOfCopy(db, copy);
+  if (old === null || old === key) return;
+  db.transaction((tx) => {
+    tx.run(sql`INSERT INTO genre_source_answers (recording, source, version, answer, checked_at)
+      SELECT ${key}, source, version, answer, checked_at FROM genre_source_answers
+      WHERE recording = ${old}
+      ON CONFLICT (recording, source) DO NOTHING`);
+    tx.run(sql`INSERT INTO genre_classifications
+        (recording, rules, outcome, reason, genres, style, evidence, shown, decided_at)
+      SELECT ${key}, rules, outcome, reason, genres, style, evidence, shown, decided_at
+      FROM genre_classifications WHERE recording = ${old}
+      ON CONFLICT (recording) DO NOTHING`);
+    tx.run(sql`UPDATE genre_copies SET recording = ${key} WHERE copy = ${copy}`);
+    if (
+      tx.get<{ n: number }>(sql`SELECT count(*) AS n FROM genre_copies WHERE recording = ${old}`)
+        .n === 0
+    ) {
+      tx.run(sql`DELETE FROM genre_source_answers WHERE recording = ${old}`);
+      tx.run(sql`DELETE FROM genre_classifications WHERE recording = ${old}`);
+    }
+  });
+};
+
 const sameGenres = (a: readonly string[], b: readonly string[]): boolean =>
   a.length === b.length && a.every((genre, at) => identityKey(genre) === identityKey(b[at]!));
 

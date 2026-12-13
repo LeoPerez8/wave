@@ -2792,6 +2792,7 @@ export {
   genreFamily,
   genreFamilyName,
   songFamilies,
+  songGenreWeights,
   songHintFamilies,
   genreMixDjCandidates,
   genreMixSeeds,
@@ -2804,6 +2805,7 @@ export type {
   GenreMixDjCandidate,
   GenreMixLibrary,
   GenreStyle,
+  SongGenreWeight,
 } from "./genreMixes.ts";
 export { GENRE_NAMES_WITHOUT_CLAIM, sourceGenreLabels } from "./genreSourceNames.ts";
 export {
