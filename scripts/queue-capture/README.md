@@ -42,14 +42,25 @@ timings are reported per cohort. It writes only `replay-report.json` next to its
 
 ## Provisional calibration and listening yield (#2164)
 
-The same replay command adds a private `calibration` section. The original counts describe
-Core's tail-only order. The calibration counts describe that order after independent safety
-checks. Compare the accepted baseline with #2163 using the current provisional score tolerance
-and improvement threshold (both 0.05). Version 1 captures do not certify a feature model
-version or approved styles. No combined style result is available. Supply #2189 through
-`calibrate(rows, order, clips)` once its Core implementation is ready. The callback receives
-the frozen row and the original seed profile when captured at start, even on appends.
-Never substitute the current tail for a missing seed.
+The replay command keeps the original tail-only report and adds two independent audits.
+`calibration.metrics` compares the baseline with seed-aware v1. `calibration.tailOnly`
+compares the baseline with the #2163 control. Only seed-aware changes can enter the
+private shortlist. Both use a 0.05 score tolerance and a 0.05 improvement threshold.
+The seed-aware order requires at least two continuous dimensions shared by the original
+song, playable predecessor, both candidates and any successor. It only advances a song
+if it is at least as close to the seed and the outside edges improve. Each client freezes
+the seed evidence at batch selection. For older captures only an observed start on the
+seed itself can supply that evidence. A missing comparison cannot certify drift. The
+control can measure a jump without a seed, with zero drift pairs meaning unknown.
+The client breakdown groups reproduced batches by platform and seed availability at
+selection. Warm means at least two usable seed dimensions, cold means a recorded profile
+with fewer, and unknown means no evidence was captured. Library and stream coverage count
+ranked candidate occurrences. Elapsed time and process-wide profile request attempts during
+each pick include an observation count. An older capture without a counter contributes no
+request observation. Requests outside the pick window are excluded, and concurrent background
+attempts are included. These counts cannot attribute network activity to a single session.
+
+Neither variant changes playback by default. No styles or listening results are inferred.
 
 - Use development captures alone for tuning. Record the exact Core revision, feature versions,
   tolerances and sampling policy before running held-out evaluation. Keep input files immutable.

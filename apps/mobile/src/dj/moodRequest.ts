@@ -1,3 +1,4 @@
+import { noteSoundRequest } from "@wave/client/db/soundRequests";
 import { AppState } from "react-native";
 import { online } from "@/native/waveNative";
 import { lyricsAndGenreLookupsEnabled } from "@/settings/lyricsAndGenre";
@@ -16,6 +17,7 @@ export const paceMoodRequest = async (): Promise<void> => {
 export const moodRequest = async (url: string, enabled: () => boolean, signal?: AbortSignal) => {
   await paceMoodRequest();
   if (!enabled()) throw new Error("Mood lookup stopped");
+  noteSoundRequest();
   const response = await fetch(url, { signal });
   if (response.status === 429 || response.status === 503) {
     const retry = response.headers.get("Retry-After");

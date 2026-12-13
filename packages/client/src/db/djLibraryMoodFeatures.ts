@@ -8,10 +8,37 @@ import {
   type SoundField,
   type SoundProfile,
   type DjAudioFeatures,
+  type TransitionSound,
   type DjMoodFeatureRow,
 } from "@wave/core";
 import type { LibraryDatabase } from "./database.ts";
 import { DJ_MOOD_MAX_FAILURES, DJ_MOOD_MISS_TTL_MS, DJ_MOOD_RETRY_MS } from "./djMoodFeatures.ts";
+
+// Uses the same recording and verified video views as the background workers.
+export const missingMenuSound = (
+  db: LibraryDatabase,
+  ids: readonly number[],
+  videos: readonly string[],
+  playlists: readonly number[] = [],
+): boolean =>
+  db.all(sql`WITH videos AS (
+    SELECT value AS video FROM json_each(${JSON.stringify(videos)})
+    UNION ALL SELECT json_extract(yt_song,'$.videoId') FROM playlist_items
+      WHERE playlist_id IN (SELECT value FROM json_each(${JSON.stringify(playlists)}))
+        AND deleted=0 AND json_valid(yt_song)
+  )
+  SELECT 1 FROM library_sound_identity i LEFT JOIN sound_profiles p USING(recording)
+    WHERE i.id IN (SELECT value FROM json_each(${JSON.stringify(ids)}))
+      AND i.path IS NOT NULL AND (i.code IS NOT NULL OR i.video_id <> '')
+      AND NOT EXISTS(SELECT 1 FROM library_video_sound v WHERE v.id=i.id)
+      AND (json_extract(p.evidence,'$.energy.value') IS NULL
+        OR json_extract(p.evidence,'$.acousticness.value') IS NULL
+        OR json_extract(p.evidence,'$.valence.value') IS NULL)
+  UNION ALL SELECT 1 FROM videos WHERE video <> ''
+    AND NOT EXISTS(SELECT 1 FROM dj_mood_features f WHERE f.video_id=video
+      AND f.energy IS NOT NULL AND f.valence IS NOT NULL AND f.acousticness IS NOT NULL)
+    AND NOT EXISTS(SELECT 1 FROM stream_library_sound s WHERE s.video_id=video)
+  LIMIT 1`).length > 0;
 
 export const DJ_LIBRARY_MOOD_MISS_TTL_MS = DJ_MOOD_MISS_TTL_MS;
 export const DJ_LIBRARY_MOOD_PAGE_SIZE = 40;
@@ -135,7 +162,10 @@ export const librarySoundProfiles = (db: LibraryDatabase): ReadonlyMap<number, E
 };
 
 /** DJ still requires mode. Its single replayable read prefers video evidence. */
-export const djLibraryMoodFeatureRows = (db: LibraryDatabase): DjMoodFeatureRow[] =>
+export const djLibraryMoodFeatureRows = (
+  db: LibraryDatabase,
+  includePartial = false,
+): DjMoodFeatureRow[] =>
   db.all<DjMoodFeatureRow>(sql`SELECT id, energy, valence, acousticness, mode FROM (
       SELECT CAST(i.id AS TEXT) AS id, json_extract(evidence,'$.energy.value') AS energy,
         json_extract(evidence,'$.valence.value') AS valence,
@@ -144,8 +174,19 @@ export const djLibraryMoodFeatureRows = (db: LibraryDatabase): DjMoodFeatureRow[
         FROM library_sound_identity i JOIN sound_profiles USING(recording)
       UNION ALL
       SELECT CAST(id AS TEXT), energy,valence,acousticness,mode,1 FROM library_video_sound)
-    WHERE energy IS NOT NULL AND valence IS NOT NULL AND acousticness IS NOT NULL AND mode IS NOT NULL
+    WHERE ${includePartial ? 1 : 0} OR (energy IS NOT NULL AND valence IS NOT NULL AND acousticness IS NOT NULL AND mode IS NOT NULL)
     ORDER BY stream`);
+
+export function* transitionFeatureSteps(
+  rows: Iterable<DjMoodFeatureRow>,
+): Generator<void, ReadonlyMap<string, TransitionSound>> {
+  const profiles = new Map<string, TransitionSound>();
+  for (const { id, energy, valence, acousticness } of rows) {
+    profiles.set(id, { energy, valence, acousticness });
+    yield;
+  }
+  return profiles;
+}
 
 export const selectDjLibraryMoodFeatures = (
   db: LibraryDatabase,
@@ -159,6 +200,7 @@ export const librarySoundPage = async (
     enabled: () => boolean;
     pace: () => Promise<void>;
     request: (codes: readonly string[]) => Promise<readonly unknown[]>;
+    rejected?: (error: unknown) => boolean;
     now: () => number;
   },
 ): Promise<DjLibraryMoodFeatureWrite[] | null> => {
@@ -169,7 +211,20 @@ export const librarySoundPage = async (
   let found: ReadonlyMap<string, SoundProfile> | null;
   try {
     found = soundProfilesByIsrc(await ports.request(codes));
-  } catch {
+  } catch (error) {
+    if (ports.rejected?.(error) && codes.length > 1) {
+      const left = new Set(codes.slice(0, Math.floor(codes.length / 2)));
+      const first = await librarySoundPage(
+        page.filter((song) => left.has(song.isrc)),
+        ports,
+      );
+      if (!first) return null;
+      const rest = await librarySoundPage(
+        page.filter((song) => !left.has(song.isrc)),
+        ports,
+      );
+      return rest ? [...first, ...rest] : null;
+    }
     found = null;
   }
   if (!ports.enabled()) return null;

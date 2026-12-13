@@ -19,9 +19,22 @@ test("Fix Songs, playback, seed and overlapping candidates wake one background p
     turns[0]!();
     assert.equal(wakes, 1);
     assert.deepEqual(soundDemand.take(), {
+      songs: [],
       paths: ["complete"],
       videos: ["playing", "seed", "candidate"],
     });
+    const playing = {
+      videoId: "v",
+      title: "Song",
+      artists: ["Artist"],
+      album: "",
+      durationMs: 3000,
+      artworkUrl: null,
+      explicit: false,
+    };
+    soundDemand.streams([playing, playing]);
+    soundDemand.videos(["v"]);
+    assert.deepEqual(soundDemand.take(), { paths: [], videos: ["v"], songs: [playing] });
     soundDemand.fix();
     assert.equal(turns.length, 2);
     soundDemand.videos(Array.from({ length: 500 }, (_, i) => String(i)));

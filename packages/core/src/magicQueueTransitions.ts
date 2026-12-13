@@ -20,6 +20,8 @@ export interface MagicQueueTransitionEvidence {
 }
 
 export interface MagicQueueTransitionOptions extends MagicQueueTransitionEvidence {
+  /** Omitted for the tail-only control. Null means the seed is unknown. */
+  readonly seedSound?: TransitionSound | null;
   readonly enabled: boolean;
   /** The actual last playable queue entry immediately before this batch is appended. */
   readonly precedingTrackId: string | null;
@@ -124,10 +126,14 @@ export const magicQueueTransitionOrder = <S extends MagicQueueTransitionSong>(
     const right = options.features?.get(after.trackId);
     const next = nextId === undefined ? undefined : options.features?.get(nextId);
     if (!previous || !left || !right || (nextId !== undefined && !next)) continue;
-    const keys = sharedSoundDimensions(
-      next ? [previous, left, right, next] : [previous, left, right],
-    );
+    const profiles = next ? [previous, left, right, next] : [previous, left, right];
+    const seed = options.seedSound;
+    if (seed === null) continue;
+    if (seed) profiles.push(seed);
+    const keys = sharedSoundDimensions(profiles);
     if (keys.length < 2) continue;
+    // A smoother transition can advance only a song at least as close to the seed.
+    if (seed && featureDistance(seed, right, keys) > featureDistance(seed, left, keys)) continue;
     // The middle edge is symmetric and cancels. Never mix in unvalidated style tags.
     let improvement =
       featureDistance(previous, left, keys) - featureDistance(previous, right, keys);

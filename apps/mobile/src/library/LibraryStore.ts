@@ -76,6 +76,8 @@ import {
 } from "@wave/client/db/djMoodFeatures";
 import {
   pendingDjLibraryMoodSongs,
+  missingMenuSound,
+  transitionFeatureSteps,
   keepDjLibraryMoodFeatures,
   djLibraryMoodFeatureRows,
   type DjLibraryMoodFeatureWrite,
@@ -1504,6 +1506,11 @@ export class LibraryStore extends Context.Service<
       LibraryStoreError
     >;
     /** Trusted Library recordings due for an idle lookup, prioritizing current demand. */
+    readonly missingMenuSound: (
+      ids: readonly number[],
+      videos: readonly string[],
+      playlists: readonly number[],
+    ) => Effect.Effect<boolean, LibraryStoreError>;
     readonly pendingDjLibraryMoodSongs: (
       afterTrackId: number,
       now: number,
@@ -1514,6 +1521,10 @@ export class LibraryStore extends Context.Service<
       writes: readonly DjLibraryMoodFeatureWrite[],
     ) => Effect.Effect<void, LibraryStoreError>;
     /** Library songs' cached ReccoBeats features, by Track id as Core's candidates name it. */
+    readonly transitionProfiles: () => Effect.Effect<
+      ReadonlyMap<string, import("@wave/core").TransitionSound>,
+      LibraryStoreError
+    >;
     readonly djLibraryMoodFeatures: () => Effect.Effect<
       ReadonlyMap<string, import("@wave/core").DjAudioFeatures>,
       LibraryStoreError
@@ -2914,12 +2925,21 @@ const make = Effect.gen(function* () {
         djCatalogMoodFeatureRows,
         djMoodFeaturesSteps,
       ),
+    missingMenuSound: (ids, videos, playlists) =>
+      attempt("read missing menu sound", (db) => missingMenuSound(db, ids, videos, playlists)),
     pendingDjLibraryMoodSongs: (afterTrackId, now, demand) =>
       attempt("read pending DJ Library mood songs", (db) =>
         pendingDjLibraryMoodSongs(db, afterTrackId, now, undefined, demand),
       ),
     keepDjLibraryMoodFeatures: (writes) =>
       writeAttempt("save DJ Library mood features", () => keepDjLibraryMoodFeatures(db, writes)),
+    transitionProfiles: () =>
+      attemptStepped(
+        "read Magic Queue sound profiles",
+        LIBRARY_READ_REPLAY,
+        (db) => djLibraryMoodFeatureRows(db, true),
+        transitionFeatureSteps,
+      ),
     djLibraryMoodFeatures: () =>
       attemptStepped(
         "read DJ Library mood features",

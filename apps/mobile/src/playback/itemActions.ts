@@ -1,3 +1,4 @@
+import { soundDemand } from "@/dj/soundDemand";
 import { beginTiming } from "@/lib/timing";
 import { openCollaboration } from "@/collaboration/routes";
 import { currentLocalisation } from "@/localisation/localisation";
@@ -45,6 +46,7 @@ import {
   useAlbumsMissingSongs,
   linkRowsAhead,
   useCollectionSongs,
+  useMissingMenuSound,
   useLinkRows,
   type SongsCollection,
 } from "@/library/hooks";
@@ -311,6 +313,17 @@ function usePlan(
     ) ??
     readFirst ??
     NO_SONGS;
+  const selected = onlineLookups && target.kind === "track" ? target.items : [];
+  const missingSound = useMissingMenuSound(
+    onlineLookups
+      ? [
+          ...collectionSongs.map((s) => s.id),
+          ...selected.flatMap((item) => ("song" in item ? [item.song.id] : [])),
+        ]
+      : [],
+    selected.flatMap((item) => ("ytSong" in item ? [item.ytSong.videoId] : [])),
+    onlineLookups && target.kind === "playlist" ? target.items.map((item) => item.id) : [],
+  );
   const songFacts = useMemo(() => collectionSongFacts(collectionSongs), [collectionSongs]);
   // Each album's share of [statuses], in the albums' order.
   const albumStatuses = (index: number) => {
@@ -350,13 +363,15 @@ function usePlan(
     surface,
     selectable,
     onlineLookups,
+    missingSound,
     here,
     streamedArtists,
     playing,
   });
   // In its slot, Fix Songs keeps its place (Core is told the songs are unread) and runs only
   // once they're read and one of them is a file it can fix.
-  const fixWaiting = songsInSlot && (readFirst === undefined || !collectionFixable(songFacts));
+  const fixWaiting =
+    songsInSlot && !missingSound && (readFirst === undefined || !collectionFixable(songFacts));
   return { planned, missingSongs, perAlbum, collectionSongs, collaborations, fixWaiting };
 }
 
@@ -520,6 +535,7 @@ const waitingPress = (): void => undefined;
 
 /** What a song's menu planned from the stores as they are now (`planSongNow`) reads. */
 export interface SongPlanOptions {
+  readonly missingSound?: boolean;
   readonly selectable: boolean;
   readonly playing?: boolean | undefined;
   /** YT Music on in Settings (Magic Queue, Related); left out, Core's default. */
@@ -552,6 +568,7 @@ export const planSongNow = (
     streamedArtists,
     pending,
     ownMagicQueue,
+    missingSound = false,
   }: SongPlanOptions,
 ): readonly ItemActionEntry<ArtistRow>[] => {
   const items = target.kind === "track" ? target.items : [];
@@ -576,6 +593,7 @@ export const planSongNow = (
     surface: "menu",
     selectable,
     onlineLookups: lyricsAndGenreLookupsEnabled(),
+    missingSound,
     here,
     streamedArtists:
       streamedArtists && hasStreamedSongs(target) ? streamedArtistContextNow() : undefined,
@@ -600,9 +618,11 @@ const nothing = (): void => undefined;
 export const songMenuActions = (
   target: ActionItems,
   { finish, onSelect, playing, magicQueue }: Omit<ActionOptions, "surface" | "collectionSongs">,
+  missingSound = false,
 ): readonly ActionEntry[] => {
   const streams = hasStreamedSongs(target);
   const options = (): SongPlanOptions => ({
+    missingSound,
     selectable: onSelect !== undefined,
     playing,
     ytMusic: ytMusicEnabled(),
@@ -754,6 +774,24 @@ export const itemActionPress = ({
       }),
     );
 
+  const prepareSongs = () => {
+    if (target.kind === "track" || target.kind === "playlist") {
+      void entriesNow()
+        .then((entries) => {
+          soundDemand.streams(
+            entries.flatMap((entry) => (entry.source === "stream" ? [entry.song] : [])),
+          );
+          return fixSongs(
+            entries.flatMap((entry) =>
+              entry.source === "library" && songHasFile(entry.track) ? [entry.track] : [],
+            ),
+          );
+        })
+        .catch((error: unknown) =>
+          showError(currentLocalisation().strings.playbackText.couldntLoadTheSongs, error),
+        );
+    } else void fixSongs(collectionSongs.filter(songHasFile));
+  };
   const run = (action: () => void) => () => {
     finish();
     action();
@@ -939,14 +977,7 @@ export const itemActionPress = ({
         });
       case "fixSong":
       case "fixSongs":
-        // Only the songs missing something are fixed (Core's `songsToFix`); a
-        // collection's are its Library files, the others counted as skipped.
-        return run(
-          () =>
-            void fixSongs(
-              target.kind === "track" ? withFiles : collectionSongs.filter(songHasFile),
-            ),
-        );
+        return run(prepareSongs);
       case "releaseDate":
         return run(() => {
           const [only] = allTracks;
@@ -956,7 +987,7 @@ export const itemActionPress = ({
         return run(() => {
           const [only] = allTracks;
           if (only !== undefined)
-            openSongEdits(releaseSongOf(only, find), entry.edits, () => void fixSongs(withFiles));
+            openSongEdits(releaseSongOf(only, find), entry.edits, prepareSongs);
         });
       case "share":
         // A playlist goes out as a playlist on another service (#483); one song, as a card on

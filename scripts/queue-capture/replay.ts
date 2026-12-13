@@ -73,7 +73,9 @@ const clips = new Map(
 const calibration = calibrate(captures, undefined, clips);
 const report = { files, ...queueCaptureReport(captures), calibration };
 const summary = {
-  status: "pending-seed-aware-replay",
+  status: "seed-aware-v1-pending-listening",
+  clients: calibration.clients,
+  tailOnly: calibration.tailOnly,
   shortlisted: calibration.shortlist.length,
   changedShare: Object.fromEntries(
     Object.entries(calibration.cohorts).map(([name, { edges }]) => [

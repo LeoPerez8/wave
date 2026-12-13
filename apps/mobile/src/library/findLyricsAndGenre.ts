@@ -274,6 +274,11 @@ export const cancelFixSongs = (): void => {
   fixRun?.controller.abort();
 };
 
+export const readMenuSound = (ids: number[], videos: string[]) =>
+  appRuntime
+    .runPromise(Effect.flatMap(LibraryStore, (store) => store.missingMenuSound(ids, videos, [])))
+    .catch(() => false);
+
 let showingSummary = false;
 
 /**

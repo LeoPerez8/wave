@@ -4,6 +4,10 @@
  * downloads: a favorite without a file, or the Library's song when the Library has it),
  * adding it to a playlist (the Library's song, else a YT Music entry) and downloading it.
  */
+import { missingMenuSound } from "@wave/client/db/djLibraryMoodFeatures";
+import { lookupsEnabled } from "../lookupSettings.ts";
+import { requestSound } from "../library/soundProfiles.ts";
+
 import type { LibraryDatabase } from "@wave/client/db/database";
 import { selectNowPlayingSong } from "@wave/client/db/nowPlayingSong";
 import {
@@ -50,6 +54,7 @@ export interface StreamedSongPorts {
 
 /** The entries the desktop offers; Select and the playing card's are the phone's. */
 const OFFERED: ReadonlySet<string> = new Set<StreamedEntry["action"]>([
+  "fixSong",
   "playNext",
   "addToQueue",
   "magicQueue",
@@ -141,6 +146,7 @@ export const streamedSongMenu = (
   });
   const entries: StreamedEntry[] = [
     ...ytSongActions(artists, {
+      missingSound: lookupsEnabled(ports.db) && missingMenuSound(ports.db, [], [song.videoId]),
       favorite: starred,
       album: song.albumId,
       ytMusic,
@@ -182,6 +188,9 @@ export const runStreamedAction = async (
       ? downloads.missing([track.id], by)
       : downloads.yt([song.videoId], by);
   switch (action) {
+    case "fixSong":
+      if (lookupsEnabled(db)) requestSound(db, { songs: [song] });
+      return { kind: "soundRequested" };
     case "playNext":
     case "addToQueue":
       await ports.queue(action, song.videoId);

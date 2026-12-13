@@ -19,6 +19,7 @@ export const mobileBatchTransitions = (
   faithfulness: number,
   data: Profiles,
   queued: (id: string) => MagicSong | undefined,
+  seedId?: string | null,
 ) => {
   if (!id) return null;
   const preceding =
@@ -28,6 +29,9 @@ export const mobileBatchTransitions = (
   return preceding
     ? {
         preceding,
+        ...(seedId === undefined
+          ? {}
+          : { seedSound: seedId ? (mobileTransitionFeature(data, seedId) ?? null) : null }),
         shuffle,
         faithfulness,
         featureOf: (key: string) => mobileTransitionFeature(data, key),

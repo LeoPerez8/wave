@@ -3,12 +3,15 @@ import { AppState } from "react-native";
 
 import { freeTurn, whenFree } from "@/lib/backgroundWork";
 import { currentEntry, parseTrackId } from "@wave/core";
+import { queueTracks, queuedYtSong } from "@/playback/queueTracks";
 import { queueState } from "@/playback/Queue";
 import { soundDemand } from "./soundDemand";
 import { requestDjMoodFill } from "./djMoodLookup";
 import { LibraryStore } from "@/library/LibraryStore";
 import { appRuntime } from "@/library/runtime";
 import { moodOnline, moodRequest } from "./moodRequest";
+
+class RejectedCodes extends Error {}
 
 const RECCOBEATS = "https://api.reccobeats.com/v1";
 /** How often the worker looks for songs a scan tagged since its last run. */
@@ -25,6 +28,7 @@ const featureRows = async (
     enabled,
     signal,
   );
+  if (response.status === 400) throw new RejectedCodes();
   if (!response.ok) throw new Error(`ReccoBeats HTTP ${response.status}`);
   const body: unknown = await response.json();
   const content =
@@ -52,7 +56,11 @@ export const startDjLibraryMoodLookup = (): (() => void) => {
     try {
       const store = await appRuntime.runPromise(LibraryStore);
       const demand = soundDemand.take();
-      if (demand.videos.length) requestDjMoodFill(demand.videos);
+      if (demand.songs.length && enabled())
+        await appRuntime.runPromise(
+          store.addCandidates({ songs: demand.songs, seeds: [] }, Date.now()),
+        );
+      if (demand.videos.length && enabled()) requestDjMoodFill(demand.videos);
       while (enabled()) {
         await freeTurn("DJ Library mood lookup");
         if (!enabled()) break;
@@ -60,9 +68,15 @@ export const startDjLibraryMoodLookup = (): (() => void) => {
           store.pendingDjLibraryMoodSongs(0, Date.now(), demand),
         );
         if (page.length === 0) break;
+        let interrupted = false;
         const writes = await librarySoundPage(page, {
           enabled,
           pace: () => freeTurn("DJ Library mood request"),
+          rejected: (error) => {
+            if (error instanceof RejectedCodes) return true;
+            interrupted = true;
+            return false;
+          },
           request: (codes) => featureRows(codes, enabled, controller.signal),
           now: Date.now,
         });
@@ -70,7 +84,7 @@ export const startDjLibraryMoodLookup = (): (() => void) => {
         await appRuntime.runPromise(store.keepDjLibraryMoodFeatures(writes));
         checked += writes.length;
         matched += writes.filter(({ features }) => features !== null).length;
-        if (dirty || writes.some((write) => write.failed)) break;
+        if (dirty || interrupted) break;
       }
       if (checked > 0)
         console.info(`[wave] DJ Library mood lookup: ${checked} songs checked, ${matched} matched`);
@@ -94,7 +108,11 @@ export const startDjLibraryMoodLookup = (): (() => void) => {
     if (trackId === lastTrack) return;
     lastTrack = trackId;
     const ref = parseTrackId(trackId ?? "");
-    if (ref?.kind === "yt") soundDemand.videos([ref.videoId]);
+    if (ref?.kind !== "yt") return;
+    const track = queueTracks.get().get(trackId!);
+    const song = track && queuedYtSong(track);
+    if (song) soundDemand.streams([song]);
+    else soundDemand.videos([ref.videoId]);
   };
   const stopPlaying = queueState.subscribe(playing);
   playing();

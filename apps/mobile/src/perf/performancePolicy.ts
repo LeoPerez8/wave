@@ -1324,6 +1324,9 @@ export const MODULE_COLLECTIONS: Record<string, { readonly bound: string }> = {
   "dj/soundDemand.ts#paths": {
     bound: "at most 160 Fix Songs paths, cleared on each pass and when online lookups stop",
   },
+  "dj/soundDemand.ts#songs": {
+    bound: "at most 160 stream descriptions, cleared on each pass and on opt-out",
+  },
   "dj/soundDemand.ts#videos": {
     bound: "at most 160 playback and radio video ids, cleared on each pass and on opt-out",
   },

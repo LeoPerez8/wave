@@ -28,42 +28,23 @@ const song = {
   videoType: "MUSIC_VIDEO_TYPE_ATV",
 } as const;
 
-test("a playing streamed song's desktop menu still offers Favorite and Release Date", () => {
-  const query = {
-    from: () => query,
-    leftJoin: () => query,
-    orderBy: () => query,
-    all: () => [],
-  };
-  const ports = {
-    db: {
-      select: () => query,
-      all: () => [],
-    },
-    ytMusic: () => true,
-    downloads: {
-      yt: () => {},
-      missing: () => {},
-      cancel: () => {},
-      retry: () => {},
-      status: () => null,
-      ytStatus: () => null,
-    },
-    queue: async () => {},
-    changed: () => {},
-  } as unknown as StreamedSongPorts;
-
+test("a playing streamed song's desktop menu still offers Favorite and Release Date, plus Fix Song for missing sound", async () => {
+  const { ports } = await realPorts();
   const actions = streamedSongMenu(ports, song, true).entries.map(
     (entry) => entry.action as string,
   );
   assert.ok(actions.includes("favorite"));
   assert.ok(actions.includes("releaseDate"));
+  assert.ok(actions.includes("fixSong"));
   assert.ok(!actions.includes("editSong"));
 });
 
 /** A streamed song's ports on a real Library, noting every download asked for. */
 const realPorts = async () => {
   const db = await openTestDatabase();
+  db.run(
+    sql`CREATE TABLE IF NOT EXISTS desktop_synced_preferences (key TEXT PRIMARY KEY, value TEXT NOT NULL)`,
+  );
   const asked: string[] = [];
   const ports: StreamedSongPorts = {
     db,

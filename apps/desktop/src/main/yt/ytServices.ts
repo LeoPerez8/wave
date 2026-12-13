@@ -3,7 +3,10 @@
  * the queue and the JVM: what `ytPages.ts`, `discover.ts` and `magicQueue.ts` decide, read from
  * the database and wired to playback. The window reaches them through `ytBridge.ts`.
  */
-import { selectDjLibraryMoodFeatures } from "@wave/client/db/djLibraryMoodFeatures";
+import {
+  djLibraryMoodFeatureRows,
+  transitionFeatureSteps,
+} from "@wave/client/db/djLibraryMoodFeatures";
 import { djCatalogMoodFeatureRows } from "@wave/client/db/djMoodFeatures";
 import { Database } from "@wave/client";
 import type { QueueCapture } from "@wave/client";
@@ -21,7 +24,7 @@ import {
   MAGIC_QUEUE_TRANSITIONS_EXPERIMENT,
   finishSteps,
   djMoodFeaturesSteps,
-  type DjAudioFeatures,
+  type TransitionSound,
   discoverMixCaption,
   discoverMixName,
   libraryArtistFinder,
@@ -449,10 +452,12 @@ export const ytFeaturesLayer = (options: {
       };
 
       // Warm an optional snapshot outside playback. Capture also needs profiles while ordering stays off.
-      let transitionFeatures: ReadonlyMap<string, DjAudioFeatures> | undefined;
+      let transitionFeatures: ReadonlyMap<string, TransitionSound> | undefined;
       if (MAGIC_QUEUE_TRANSITIONS_EXPERIMENT || options.capture !== undefined) {
         const refresh = () => {
-          const local = new Map(selectDjLibraryMoodFeatures(db));
+          const local = new Map(
+            finishSteps(transitionFeatureSteps(djLibraryMoodFeatureRows(db, true))),
+          );
           for (const [id, features] of finishSteps(
             djMoodFeaturesSteps(djCatalogMoodFeatureRows(db)),
           ))

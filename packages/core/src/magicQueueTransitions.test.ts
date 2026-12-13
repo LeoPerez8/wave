@@ -202,3 +202,16 @@ test("the same two dimensions must cover the tail, pair and successor", () => {
     batch,
   );
 });
+
+test("a smoother tail must not pull an append away from the original song", () => {
+  const batch = [song("club", 1), song("bridge", 0.98)];
+  for (const seedSound of [null, { energy: 0 }, { energy: 1, valence: 0 }])
+    assert.deepEqual(magicQueueTransitionOrder(batch, { ...options, seedSound }), batch);
+  assert.equal(
+    magicQueueTransitionOrder(batch, {
+      ...options,
+      seedSound: { energy: 0.1, valence: 0.2 },
+    })[0]?.trackId,
+    "bridge",
+  );
+});
