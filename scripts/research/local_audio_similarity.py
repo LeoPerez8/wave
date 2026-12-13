@@ -272,7 +272,7 @@ def make_music_manifest(music_root: Path, output_path: Path, metadata_path: Path
     return dict(sorted(counts.items()))
 
 
-def load_model(model_path: Path):
+def load_model(model_path: Path, threads: int | None = None):
     try:
         import numpy as np
         import librosa
@@ -282,7 +282,11 @@ def load_model(model_path: Path):
             "Inference requires an isolated environment with numpy, librosa and onnxruntime; "
             "see docs/research/2144-local-audio-similarity.md"
         ) from error
-    session = ort.InferenceSession(str(model_path), providers=["CPUExecutionProvider"])
+    options = ort.SessionOptions()
+    if threads is not None:
+        options.intra_op_num_threads = threads
+        options.inter_op_num_threads = 1
+    session = ort.InferenceSession(str(model_path), options, providers=["CPUExecutionProvider"])
     input_name = session.get_inputs()[0].name
     output_shapes = {item.name: item.shape for item in session.get_outputs()}
     prediction_name = next((name for name, shape in output_shapes.items() if shape[-1] == 400), None)
