@@ -33,6 +33,7 @@ import {
   magicQueueLibraryOnlyLine,
   magicSessionAccounts,
   magicSessionDisliked,
+  magicSessionMemberTastes,
   magicSessionTaste,
   magicPlaySignal,
   magicQueueEdits,
@@ -1012,7 +1013,14 @@ export const layer = Layer.effectDiscard(
         // joins meanwhile, so the batch saves a session that holds every song queued.
         completing = session.id;
         const batch = yield* runSteps(
-          completeMagicRadioBatchSteps(session, candidates, likedCandidates, yt.fallback),
+          completeMagicRadioBatchSteps(
+            session,
+            candidates,
+            likedCandidates,
+            yt.fallback,
+            // A Jam shares the batch's places among its members (`jamSharedBatchSteps`).
+            magicSessionMemberTastes(session, latestTasteProfile(), sessionOrbitLibraryId(session)),
+          ),
           freeTurnEffect,
         );
         if (batch.trackIds.length === 0)

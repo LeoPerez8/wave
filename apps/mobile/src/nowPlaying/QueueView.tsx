@@ -288,7 +288,12 @@ const queueSource = (
   track,
   missing: missingIds.has(entry.trackId),
   history,
-  ...(adder === undefined ? {} : { addedBy: adder.name }),
+  // A Jam's song says whose orbits it came from; a collaborative playlist's, who added it.
+  ...(adder === undefined
+    ? {}
+    : adder.orbits !== undefined
+      ? { fromOrbits: adder.orbits }
+      : { addedBy: adder.name }),
 });
 
 /**
@@ -351,9 +356,9 @@ type RowProps = {
   actions: QueueRowActions;
   /** Up Next or History is selecting: no X, no grip, no screen-reader moves on any row. */
   selecting: boolean;
-  /** Who added it, while the queue plays a collaborative playlist; else undefined. */
+  /** Who added it, while the queue plays a collaborative playlist (whose orbit, in a Jam); else undefined. */
   adder: EntryAdder | undefined;
-  /** The queue plays a collaborative playlist: the row keeps its adder cell, someone in it or not. */
+  /** The queue plays a collaborative playlist or a Jam: the row keeps its adder cell, someone in it or not. */
   reservesAdder: boolean;
 };
 
@@ -441,6 +446,7 @@ const UpNextRow = memo(function UpNextRow({
         accessory={selecting ? undefined : accessory}
         addedByInitial={adder?.initial}
         addedByPhotoUrl={adder?.photoUrl}
+        addedByMore={adder?.more}
         reservesAddedBy={reservesAdder}
       />
     </Animated.View>
@@ -1072,6 +1078,7 @@ export function UpNextList({
                 onPress={ignore}
                 addedByInitial={liftedAdder?.initial}
                 addedByPhotoUrl={liftedAdder?.photoUrl}
+                addedByMore={liftedAdder?.more}
                 reservesAddedBy={adders.reserved}
               />
             )}
