@@ -839,8 +839,9 @@ const creditedTotalsSql = (kind: CreditKind, plan: KeptTotalsPlan, limit?: numbe
     FROM totals GROUP BY entity HAVING sum(plays) > 0`;
   if (limit === undefined || (kind !== "artist" && kind !== "album")) return totals;
   const numericId = sql`ranked.entity GLOB '[0-9]*' AND ranked.entity NOT GLOB '*[^0-9]*'`;
-  if (kind === "artist")
-    return sql`WITH ranked AS (${totals})
+  const eligible =
+    kind === "artist"
+      ? sql`
       SELECT ranked.entity AS entity, ranked."countedPlays", ranked."listenedMs", ranked."latestPlayAt"
       FROM ranked
       LEFT JOIN artists AS library_artist
@@ -857,17 +858,8 @@ const creditedTotalsSql = (kind: CreditKind, plan: KeptTotalsPlan, limit?: numbe
             WHERE album_artists.artist_id = library_artist.id
           )
         )
-      ) OR online_artist.entity IS NOT NULL
-      ORDER BY
-        ranked."countedPlays" DESC,
-        ranked."listenedMs" DESC,
-        ranked."latestPlayAt" DESC,
-        CASE WHEN library_artist.id IS NOT NULL THEN library_artist.sort ELSE online_artist.sort_key END,
-        CASE WHEN library_artist.id IS NOT NULL THEN 0 ELSE 1 END,
-        CASE WHEN library_artist.id IS NOT NULL THEN library_artist.id ELSE 0 END,
-        ranked.entity
-      LIMIT ${limit}`;
-  return sql`WITH ranked AS (${totals})
+      ) OR online_artist.entity IS NOT NULL`
+      : sql`
     SELECT ranked.entity AS entity, ranked."countedPlays", ranked."listenedMs", ranked."latestPlayAt"
     FROM ranked
     LEFT JOIN albums AS library_album
@@ -878,16 +870,19 @@ const creditedTotalsSql = (kind: CreditKind, plan: KeptTotalsPlan, limit?: numbe
       library_album.id IS NOT NULL
       AND EXISTS (SELECT 1 FROM artists WHERE artists.id = library_album.album_artist_id)
       AND EXISTS (SELECT 1 FROM tracks WHERE tracks.album_id = library_album.id)
-    ) OR online_album.entity IS NOT NULL
-    ORDER BY
-      ranked."countedPlays" DESC,
-      ranked."listenedMs" DESC,
-      ranked."latestPlayAt" DESC,
-      CASE WHEN library_album.id IS NOT NULL THEN library_album.title_sort ELSE online_album.sort_key END,
-      CASE WHEN library_album.id IS NOT NULL THEN 0 ELSE 1 END,
-      CASE WHEN library_album.id IS NOT NULL THEN library_album.id ELSE 0 END,
-      ranked.entity
-    LIMIT ${limit}`;
+    ) OR online_album.entity IS NOT NULL`;
+  // SQLite compares text as UTF-8, Core as UTF-16. Keep the entire numeric boundary
+  // tie so Core can order it by sort key and id before truncating the hydrated rows.
+  return sql`WITH ranked AS (${totals}), eligible AS (${eligible}), leaders AS (
+      SELECT "countedPlays", "listenedMs", "latestPlayAt" FROM eligible
+      ORDER BY "countedPlays" DESC, "listenedMs" DESC, "latestPlayAt" DESC
+      LIMIT ${limit}
+    )
+    SELECT * FROM eligible
+    WHERE ("countedPlays", "listenedMs", "latestPlayAt") >= (
+      SELECT * FROM leaders
+      ORDER BY "countedPlays", "listenedMs", "latestPlayAt" LIMIT 1
+    )`;
 };
 
 const LIBRARY_ID = /^\d+$/u;

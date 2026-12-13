@@ -282,6 +282,7 @@ import {
 import * as Context from "effect/Context";
 import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 
 import {
@@ -2039,12 +2040,12 @@ const make = Effect.gen(function* () {
       (db) =>
         playedTotalsRead(db, window, albums, limit, limit),
   );
-  // Stats and Home ask for the same day with slightly different clocks. Keep the first
-  // exact window until the next write, sharing See all's read with the smaller rankings.
-  const windowDayKey = (window: StatsWindow) =>
-    `${window.from === null ? "all" : Math.floor(window.from / 86_400_000)}:${Math.floor(window.to / 86_400_000)}`;
+  // Home and Stats can start the same ranking a few ticks apart. Only a running read
+  // can absorb that clock skew. A completed sliding window may already have lost a play.
+  const JOIN_SKEW_MS = 1_000;
   type TotalsRead = Effect.Effect<PlayedEntityTotals, LibraryStoreError>;
-  const playedTotalsCache = new Map<string, TotalsRead>();
+  type Ranking = { read: TotalsRead; period: string; to: number; pending: boolean };
+  const playedTotalsCache = new Map<string, Ranking>();
   const memoizedPlayedTotals = (
     window: StatsWindow,
     { albums = Infinity, artists = Infinity }: PlayedEntityLimits = {},
@@ -2054,32 +2055,50 @@ const make = Effect.gen(function* () {
       const withAlbums = albums > 0 || window.to !== EVERY_PLAY.to;
       const limit = Math.max(withAlbums ? STATS_SEE_ALL : 0, albums, artists);
       const stamp = writesNow();
-      const key = `${windowDayKey(window)}:${stamp}:${withAlbums}:${limit}`;
-      let shared = playedTotalsCache.get(key);
-      if (shared === undefined) {
+      const duration = window.from === null ? "all" : window.to - window.from;
+      const period = `${duration}:${stamp}:${withAlbums}:${limit}`;
+      const key = `${period}:${window.from}:${window.to}`;
+      let ranking = playedTotalsCache.get(key);
+      if (ranking === undefined && stamp !== null) {
+        for (const running of playedTotalsCache.values()) {
+          if (
+            running.pending &&
+            running.period === period &&
+            Math.abs(running.to - window.to) <= JOIN_SKEW_MS
+          ) {
+            ranking = running;
+            break;
+          }
+        }
+      }
+      if (ranking === undefined) {
         const read = attemptStepped(
           withAlbums ? "sum up played albums and artists" : "sum up played artists",
           PLAY_TOTALS_FALLBACK,
           playedEntitiesRead({ window, limit, albums: withAlbums }),
           playedTotalsSteps,
         );
-        // Publish the memoized effect before starting it. Joining fibers wait on the
-        // same replay. Failure or interruption leaves the next request free to retry.
-        shared = yield* Effect.cached(
-          Effect.onError(read, () =>
+        // Publish before starting. A failed or interrupted read must never block a retry.
+        const shared: TotalsRead = yield* Effect.cached(
+          Effect.onExit(read, (exit) =>
             Effect.sync(() => {
-              if (playedTotalsCache.get(key) === shared) playedTotalsCache.delete(key);
+              const current = playedTotalsCache.get(key);
+              if (current?.read !== shared) return;
+              if (Exit.isSuccess(exit)) current.pending = false;
+              else playedTotalsCache.delete(key);
             }),
           ),
         );
+        ranking = { read: shared, period, to: window.to, pending: true };
       }
-      if (stamp !== null) {
+      // A join is not a result for the joining window. Keep only the original exact key.
+      if (stamp !== null && ranking.to === window.to) {
         playedTotalsCache.delete(key);
-        playedTotalsCache.set(key, shared);
+        playedTotalsCache.set(key, ranking);
         if (playedTotalsCache.size > 8)
           playedTotalsCache.delete(playedTotalsCache.keys().next().value!);
       }
-      const result = yield* shared;
+      const result = yield* ranking.read;
       return {
         albums: albums < result.albums.length ? result.albums.slice(0, albums) : result.albums,
         artists:

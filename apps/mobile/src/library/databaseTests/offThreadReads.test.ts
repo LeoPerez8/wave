@@ -10,7 +10,7 @@ import { loadLibraryStore, loadWorktreeModule } from "../../../bench/fastAgain/s
 import { keptTotalsSettled } from "@wave/client/db/keptPlayTotals";
 import { appendPlaylistSongs } from "@wave/client/db/playlists";
 import { addStreamedPlays, createFastAgainFixture } from "@wave/client/testing/fastAgainFixture";
-import { traceQueries } from "@wave/client/testing";
+import { openTestDatabase, traceQueries } from "@wave/client/testing";
 
 const root = fileURLToPath(new URL("../../../../../", import.meta.url));
 
@@ -153,6 +153,48 @@ test("concurrent Home and Stats rankings share the same replay until a write", a
   } finally {
     fixture.close();
   }
+});
+
+test("completed rankings reuse only exact windows as plays expire without a write", async () => {
+  const db = await openTestDatabase();
+  const noon = Date.UTC(2026, 9, 1, 12);
+  addStreamedPlays(db, 1, noon);
+  const store = await loadLibraryStore(root, db, { offThreadReads: true });
+  const read = (offset: number) =>
+    Effect.runPromise(
+      store.playedArtistTotals({ from: noon + offset, to: noon + offset + 7 * 86_400_000 }, 10),
+    );
+  const [morning, joined, later, shorter] = await Promise.all([
+    read(0),
+    read(1),
+    read(5 * 3_600_000),
+    Effect.runPromise(store.playedArtistTotals({ from: noon + 1, to: noon + 7 * 86_400_000 }, 10)),
+  ]);
+  assert.equal(joined[0], morning[0]);
+  assert.deepEqual(later, []);
+  assert.deepEqual(shorter, []);
+  assert.ok(morning.length > 0);
+  assert.equal((await read(0))[0], morning[0]);
+  assert.deepEqual(await read(1), []);
+  assert.deepEqual(await read(5 * 3_600_000), []);
+});
+
+test("a failed ranking can be retried with the same exact window and no write", async (t) => {
+  const db = await openTestDatabase();
+  const noon = Date.UTC(2026, 9, 1, 12);
+  addStreamedPlays(db, 1, noon);
+  const store = await loadLibraryStore(root, db);
+  const read = store.playedArtistTotals({ from: null, to: noon }, 10);
+  t.mock.method(
+    db,
+    "all",
+    () => {
+      throw new Error("temporary read failure");
+    },
+    { times: 1 },
+  );
+  assert.ok(Exit.isFailure(await Effect.runPromiseExit(read)));
+  assert.ok((await Effect.runPromise(read)).length > 0);
 });
 
 test("a built played artist totals effect checks its cache again each time it runs", async () => {
