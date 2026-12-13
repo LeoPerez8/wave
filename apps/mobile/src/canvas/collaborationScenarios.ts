@@ -364,4 +364,41 @@ export const COLLABORATION_SCENARIOS: readonly CanvasScenario[] = [
       await pause(5000);
     },
   },
+  {
+    name: "now-playing-adder",
+    shows: "MOCK: Now Playing on a collaborative playlist song, with who added it.",
+    route: ROUTE,
+    target: "playlist",
+    open: async (playlist) => {
+      await dismissNotice();
+      await seedCollaboration(playlist);
+      const detail = await read((store) => store.getPlaylist(playlist.id));
+      if (detail === null) return;
+      // The canvas's player holds its saved queue: the playlist's queue is set as a play sets it.
+      const { queueState } = await import("@/playback/Queue");
+      const entries = detail.items.flatMap((entry, index) =>
+        entry.source === "library"
+          ? [
+              {
+                key: `canvas-${index}`,
+                trackId: String(entry.track.id),
+                contextIndex: index,
+                itemId: entry.itemId,
+              },
+            ]
+          : [],
+      );
+      queueState.set({
+        ...queueState.get(),
+        context: { kind: "playlist", id: String(playlist.id) },
+        entries,
+        index: 0,
+        nextKey: entries.length,
+      });
+      await pause(800);
+      const { openNowPlaying } = await import("@/nowPlaying/sheet");
+      openNowPlaying();
+      await pause(3000);
+    },
+  },
 ];

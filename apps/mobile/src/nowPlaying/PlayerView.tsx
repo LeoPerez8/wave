@@ -61,6 +61,8 @@ import { useStreamedArtistLink } from "@/ytmusic/streamedArtist";
 import { nowPlayingLibraryArtistLink } from "./artistLink";
 import { usePlayingYtSong } from "./hooks";
 import { MarqueeText, useMarqueeGroup, type MarqueeGroup } from "./Marquee";
+import { adderMock, usePlayingAdder } from "./playingAdder";
+import { MemberCircle } from "@/catalog/MemberCircle";
 import { openRelated } from "./openRelated";
 import {
   nowPlayingSongActions,
@@ -114,6 +116,7 @@ type ArtworkProps = {
  */
 function NowPlayingArtwork({ uri, signal, streamed }: ArtworkProps) {
   const { strings } = useLocalisation();
+  const mockAdder = usePlayingAdder();
   const [box, setBox] = useState(lastBox);
   const reduceMotion = useReducedMotion();
   const [fill, tertiary] = useThemeColor(["fill", "tertiary"]);
@@ -189,6 +192,11 @@ function NowPlayingArtwork({ uri, signal, streamed }: ArtworkProps) {
             accessibilityIgnoresInvertColors
           />
         )}
+        {adderMock() === "c" && mockAdder !== undefined ? (
+          <View style={{ position: "absolute", right: CELL * 1.5, bottom: CELL * 1.5, borderRadius: 999, borderWidth: 2, borderColor: "rgba(0,0,0,0.35)" }}>
+            <MemberCircle initial={mockAdder.initial} photoUrl={mockAdder.photoUrl} size="sheet" />
+          </View>
+        ) : null}
       </Animated.View>
     </View>
   );
@@ -383,6 +391,8 @@ export function PlayerView({ item, details }: Props) {
   useRenderCount("PlayerView");
   useRenderCost("PlayerView");
   const title = item.title ?? strings.playbackText.unknownTitle;
+  const adder = usePlayingAdder();
+  const mock = adderMock();
   const artist = details?.artist ?? item.artist ?? strings.playbackText.unknownArtist;
   const album = details?.album ?? item.album ?? strings.playbackText.unknownAlbum;
   const failure = useSyncExternalStore(playbackState.subscribe, playbackState.get);
@@ -480,6 +490,9 @@ export function PlayerView({ item, details }: Props) {
           </View>
           <FavoriteStar title={title} />
         </View>
+        {mock === "a" && adder !== undefined ? (
+          <View className="flex-row items-center" style={{ gap: CELL }}>
+            <View className="min-w-0 flex-1">
         <MetaLink
           label={artist}
           open={
@@ -499,6 +512,57 @@ export function PlayerView({ item, details }: Props) {
               : streamedTo?.kind === "here"
           }
         />
+            </View>
+            <View style={{ width: CELL * 5, alignItems: "center" }}>
+              <MemberCircle initial={adder.initial} photoUrl={adder.photoUrl} />
+            </View>
+          </View>
+        ) : mock === "d" && adder !== undefined ? (
+          <View className="flex-row items-center" style={{ gap: CELL }}>
+            <MemberCircle initial={adder.initial} photoUrl={adder.photoUrl} />
+            <View className="min-w-0 flex-1">
+        <MetaLink
+          label={artist}
+          open={
+            openLocalArtist !== null
+              ? openLocalArtist
+              : streamedTo !== undefined
+                ? () => followStreamedArtistLink(streamedTo)
+                : null
+          }
+          hint={strings.playbackText.opensTheArtist}
+          timingKind="artistLink"
+          marquee={marquee}
+          line={1}
+          revealsCurrentScreen={
+            openLocalArtist !== null
+              ? details !== null && details.artistIds.length > 0 && artistTo === undefined
+              : streamedTo?.kind === "here"
+          }
+        />
+            </View>
+          </View>
+        ) : (
+        <MetaLink
+          label={artist}
+          open={
+            openLocalArtist !== null
+              ? openLocalArtist
+              : streamedTo !== undefined
+                ? () => followStreamedArtistLink(streamedTo)
+                : null
+          }
+          hint={strings.playbackText.opensTheArtist}
+          timingKind="artistLink"
+          marquee={marquee}
+          line={1}
+          revealsCurrentScreen={
+            openLocalArtist !== null
+              ? details !== null && details.artistIds.length > 0 && artistTo === undefined
+              : streamedTo?.kind === "here"
+          }
+        />
+        )}
         {notice === null ? (
           <MetaLink
             label={album}
@@ -521,6 +585,14 @@ export function PlayerView({ item, details }: Props) {
             </Text>
           </View>
         )}
+        {mock === "b" && adder !== undefined ? (
+          <View className="flex-row items-center" style={{ gap: CELL }}>
+            <MemberCircle initial={adder.initial} photoUrl={adder.photoUrl} />
+            <Text numberOfLines={1} variant="body" tone="secondary">
+              {strings.collaborativePage.addedBy(adder.name)}
+            </Text>
+          </View>
+        ) : null}
       </View>
     </View>
   );
