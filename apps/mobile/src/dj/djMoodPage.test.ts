@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { djMoodPageWrites, type DjMoodPagePorts } from "./djMoodPage.ts";
+import { saveMoodPage, djMoodPageWrites, type DjMoodPagePorts } from "./djMoodPage.ts";
 
 const song = (videoId: string) => ({
   videoId,
@@ -20,6 +20,31 @@ const ports = (overrides: Partial<DjMoodPagePorts> = {}): DjMoodPagePorts => ({
   featureRows: async (ids) => ids.map((isrc) => ({ isrc, ...features })),
   now: () => 50,
   ...overrides,
+});
+
+test("a paused save leaves the rest of the DJ page pending for a later pass", async () => {
+  const writes = await djMoodPageWrites(
+    { songs: [], unreadable: Array.from({ length: 40 }, (_, index) => String(index)), last: "39" },
+    ports(),
+  );
+  assert.ok(writes);
+  let turns = 0;
+  const saved: string[] = [];
+  await saveMoodPage(writes, {
+    turn: async () => {
+      turns++;
+    },
+    enabled: () => turns < 3,
+    save: async (batch) => {
+      saved.push(...batch.map((row) => row.videoId));
+    },
+  });
+  assert.equal(turns, 3);
+  assert.ok(saved.length > 0 && saved.length < writes.length);
+  assert.deepEqual(
+    saved,
+    writes.slice(0, saved.length).map((row) => row.videoId),
+  );
 });
 
 test("every song of a page is saved: found, missed or failed", async () => {

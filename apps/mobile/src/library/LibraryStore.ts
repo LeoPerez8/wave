@@ -544,6 +544,7 @@ import { streamedSongsRead, streamedSongsSteps } from "@wave/client/db/streamedS
 import { keyRecordings, stampLook, stampLooksKept, stampPreference } from "@wave/client/db/sync";
 import {
   filesGone,
+  leaveFiles,
   removeSongs,
   selectAlbumsMissingSongs,
   selectMissingSongs,
@@ -891,7 +892,10 @@ export class LibraryStore extends Context.Service<
      * without tracks go (also after tag changes, so call it once per scan).
      * With no files, it does nothing when nothing was written since it last ran.
      */
-    readonly filesGone: (paths: readonly string[]) => Effect.Effect<void, LibraryStoreError>;
+    readonly filesGone: (
+      paths: readonly string[],
+      more?: boolean,
+    ) => Effect.Effect<void, LibraryStoreError>;
     /**
      * Takes these songs out of the Library and, signed in, out of the Wave
      * account (Remove from Library; Delete once their files are gone).
@@ -2496,9 +2500,16 @@ const make = Effect.gen(function* () {
 
     indexedFiles: (paths) => attempt("read missing files", (db) => indexedFiles(db, paths)),
 
-    filesGone: (paths) =>
+    filesGone: (paths, more = false) =>
       writeAttempt("update songs whose files are gone", () => {
         if (paths.length === 0 && prunedAt === writes()) return;
+        // Prune once, after the last group. An interrupted scan leaves cleanup
+        // due even when the next scan finds no further missing paths.
+        if (more) {
+          db.transaction((tx) => leaveFiles(tx, paths, Date.now()));
+          prunedAt = null;
+          return;
+        }
         filesGone(db, splits, paths, Date.now());
         prunedAt = writes();
       }),
