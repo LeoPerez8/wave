@@ -366,7 +366,7 @@ describe("Home's all-time reads", () => {
         const scans = query.plan.filter((step) => /\bSCAN play_events\b/.test(step));
         // Recently played walks the plays newest first and stops at a page.
         if (scans.length === 0) continue;
-        assert.deepEqual(scans, ["SCAN play_events USING INDEX play_events_started_at_idx"]);
+        assert.deepEqual(scans, ["SCAN play_events USING INDEX play_events_recent_idx"]);
         assert.match(query.sql, / limit \?$/, query.sql);
         assert.doesNotMatch(query.plan.join("; "), /TEMP B-TREE/, query.sql);
       }

@@ -2,6 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { inArray, sql } from "drizzle-orm";
 
+import { selectAlbums } from "./albums.ts";
+import { selectLibraryGains } from "./loudness.ts";
+import { selectOrbitTracks } from "./tracks.ts";
 import { libraryCounts } from "./counts.ts";
 import { countTracks, listSongs } from "./libraryQueries.ts";
 import {
@@ -339,6 +342,25 @@ const passesOf = <A>(read: (d: LibraryDatabase) => A) => {
   };
   return counter;
 };
+
+test("albums, Library gains and a large orbit each replay one statement", async () => {
+  const db = await library();
+  db.run(sql`UPDATE tracks SET tag_track_gain = -3.5`);
+  const ids = Array.from({ length: 2000 }, (_, index) => index + 1);
+  const reads: ((db: LibraryDatabase) => unknown)[] = [
+    (d) => selectAlbums(d, undefined, { offset: 1, limit: 8 }, "files"),
+    selectLibraryGains,
+    (d) => selectOrbitTracks(d, ids),
+  ];
+  for (const read of reads) {
+    const { connection } = countedReads(db);
+    const counted = passesOf(read);
+    const replayed = await replayRead(connection, counted.read, () => 0);
+    assert.equal(replayed.statements, 1);
+    assert.equal(counted.passes, 2);
+    assert.deepEqual(replayed.value, read(db));
+  }
+});
 
 // Three statements, each from the rows of the one before.
 const chained = (d: LibraryDatabase) => {
