@@ -368,6 +368,8 @@ export function Press({
       `request=${request} elapsed=${(performance.now() - touchAt.current).toFixed(1)}`,
     );
     if (request === null) return;
+    // Only an engaged hold rules out the tap. Preparing a hidden card still allows it.
+    restIntent.taken();
     if (preparesMenu) void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     if (intent.prepared(request)) {
       // Its handler ran during the hold: the card it prepared opens in place.

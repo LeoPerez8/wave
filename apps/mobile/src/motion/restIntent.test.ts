@@ -25,13 +25,13 @@ afterEach(() => mock.timers.reset());
 const touch = (x: number, y: number) => ({ nativeEvent: { pageX: x, pageY: y, timestamp: 0 } });
 const rest = () => act(() => mock.timers.tick(PREFETCH_ON_REST.restMs + 20));
 
-const mount = async (onIntent: () => (() => void) | void) => {
+const mount = async (onIntent: () => (() => void) | void, onLongPress?: () => void) => {
   let renderer: ReactTestRenderer | undefined;
   await act(() => {
     renderer = create(
       createElement(
         Press,
-        { onPress: () => {}, onIntent } as unknown as Parameters<typeof Press>[0],
+        { onPress: () => {}, onIntent, onLongPress } as unknown as Parameters<typeof Press>[0],
         createElement("text", null, "Album"),
       ),
     );
@@ -74,6 +74,29 @@ test("a finger that slides away, or lifts first, starts nothing", async () => {
     await act(() => press.pressable().props.onTouchEnd(touch(100, 100)));
     await rest();
     assert.equal(intents, 0);
+  } finally {
+    await press.unmount();
+  }
+});
+
+test("a long press drops its preloaded route before opening the menu, only once", async () => {
+  const events: string[] = [];
+  const press = await mount(
+    () => {
+      events.push("preload");
+      return () => events.push("drop");
+    },
+    () => {
+      events.push("menu");
+    },
+  );
+  try {
+    const event = { ...touch(100, 100), persist: () => {} };
+    await act(() => press.pressable().props.onTouchStart(event));
+    await rest();
+    await act(() => press.pressable().props.onLongPress(event));
+    await act(() => press.pressable().props.onTouchEnd(event));
+    assert.deepEqual(events, ["preload", "drop", "menu"]);
   } finally {
     await press.unmount();
   }
