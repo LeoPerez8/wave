@@ -286,3 +286,42 @@ test("a later cache fill at the seam cannot change the first edge's frozen evide
   assert.equal(edges.complete, 1);
   assert.equal(edges.missing, 1);
 });
+
+import { startMagicQueue, magicArtistKey } from "@wave/core";
+test("frozen append compares partial profiles at the edited seam only on a reproduced batch", () => {
+  const song = (trackId: string) => ({
+    trackId,
+    artists: [magicArtistKey(trackId)],
+    genre: null,
+    style: null,
+    source: "library",
+    song: null,
+    radio: null,
+    score: 1,
+  });
+  const session = startMagicQueue({ kind: "track", id: "1", title: "Seed" }, [song("1")], {
+    id: "s",
+    random: () => 0,
+    ytShare: 0,
+  })!.session;
+  const row = batch("s", 1, ["2", "3"], "4", {
+    session: { ...session, batches: 1 },
+    settings: { shuffle: false, faithfulness: 3 },
+    tailArtists: [magicArtistKey("guest")],
+    tailFeatures: features(0, 1, null),
+    candidates: ["2", "3"].map((id) => ({
+      ...candidate(id, id === "2" ? features(1, 0, 1) : features(0, 1, 0)),
+      snapshot: song(id),
+    })),
+  });
+  const edges = (extra: Partial<QueueCapture>) =>
+    queueCaptureReport([{ ...row, ...extra }]).cohorts.ordinary.edges;
+  assert.equal(edges({}).changed, 2);
+  assert.equal(edges({}).partial, 1);
+  assert.equal(edges({}).complete, 1);
+  assert.equal(edges({ tailArtists: [magicArtistKey("3")] }).changed, 0);
+  assert.equal(edges({ tailComplete: false }).changed, 0);
+  assert.equal(edges({ accepted: ["3", "2"] }).changed, 0);
+  assert.equal(edges({ settings: { shuffle: true, faithfulness: 3 } }).changed, 0);
+  assert.equal(edges({ tailFeatures: features(0, 1, 1.2) }).complete, 1);
+});

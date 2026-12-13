@@ -214,13 +214,14 @@ test("compares baseline, style, feature and combined variants on the same fixtur
     variants.map((row) => row.sessions[0]?.order),
     [
       ["club", "bridge"],
-      ["bridge", "club"],
+      ["club", "bridge"],
       ["bridge", "club"],
       ["bridge", "club"],
     ],
   );
   assert.equal(variants[1]?.constraintViolations, 0);
-  assert.equal(variants[1]?.changedTransitions, 2);
+  assert.equal(variants[1]?.changedTransitions, 0);
+  assert.equal(variants[2]?.changedTransitions, 2);
 });
 
 test("randomizes blind pair order without exposing method names", () => {
@@ -312,7 +313,7 @@ test("moving a pair also changes the edge into the next unmoved song", () => {
     score: 0,
   };
   const sample = { ...transitionFixture, candidates: [...transitionFixture.candidates, last] };
-  const result = compareTransitions([sample], "styles");
+  const result = compareTransitions([sample], "features");
   assert.equal(result.changedTransitions, 3);
   assert.equal(result.displacedCandidates, 2);
 });

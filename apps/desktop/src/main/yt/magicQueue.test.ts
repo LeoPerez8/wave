@@ -167,6 +167,8 @@ test("opted-in capture freezes first play and a real first batch for local repla
   );
   assert.equal(batch.tailComplete, true);
   assert.equal(batch.playableTail, "1");
+  assert.deepEqual(batch.tailArtists, ["daft punk"]);
+  assert.equal(batch.settings["shuffle"], false);
   const session = parseMagicSession(batch.session);
   assert.ok(session);
   const replay = completeMagicRadioBatch(

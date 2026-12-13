@@ -27,7 +27,12 @@ const styles = new Map([
 const options = {
   enabled: true,
   precedingTrackId: "quiet",
-  styles,
+  features: new Map(
+    ["quiet", "club", "bridge", "house"].map((id) => [
+      id,
+      { energy: id === "club" || id === "house" ? 1 : 0, valence: 0 },
+    ]),
+  ),
   scoreTolerance: 0.05,
   improvementThreshold: 0.05,
 };
@@ -64,7 +69,7 @@ test("disabled, unknown, non-neighbor, pool, priority and score-gap cases keep t
 });
 
 test("each automatic song moves at most one place and artist limits remain intact", () => {
-  const batch = [song("club", 1), song("bridge", 0.99), song("house", 0.98)];
+  const batch = [song("club", 1), song("bridge", 0.99), song("house", 0.8)];
   const result = magicQueueTransitionOrder(batch, options);
   assert.deepEqual(
     result.map(({ trackId }) => trackId),
@@ -74,10 +79,18 @@ test("each automatic song moves at most one place and artist limits remain intac
     magicQueueTransitionOrder(batch, {
       ...options,
       precedingTrackId: "quiet",
-      styles: new Map([...styles, ["club", ["ambient"]], ["house", ["house"]]]),
+      precedingArtists: ["bridge"],
     }).map(({ trackId }) => trackId),
     ["club", "bridge", "house"],
   );
+});
+
+test("a sound tie stays put even when unreviewed tags favor a swap", () => {
+  const batch = [song("club", 1), song("bridge", 0.99)];
+  const features = new Map(
+    ["quiet", "club", "bridge"].map((id) => [id, { energy: 0.5, valence: 0.5 }]),
+  );
+  assert.deepEqual(magicQueueTransitionOrder(batch, { ...options, features, styles }), batch);
 });
 
 test("cached features can compare transitions without style labels", () => {
@@ -135,7 +148,12 @@ test("final order is shared by sliced completion, the queue and restored history
     ytShare: 0,
   })!.session;
   const batch = [ranked("2", "grunge"), ranked("3", "house")];
-  const context = { preceding, shuffle: false, faithfulness: 3 };
+  const context = {
+    preceding,
+    shuffle: false,
+    faithfulness: 3,
+    featureOf: (id: string) => ({ energy: id === "2" ? 1 : 0, valence: 0 }),
+  };
   const args = [session, batch, [], undefined, undefined, () => context] as const;
   const completed = completeMagicRadioBatch(...args);
   assert.deepEqual(completed.trackIds, ["3", "2"]);
@@ -154,9 +172,33 @@ test("final order is shared by sliced completion, the queue and restored history
       ["2", "3"],
     );
   }
-  const skipped = magicSignal(session, { kind: "skip", song: preceding });
+  for (const stale of [
+    magicSignal(session, { kind: "skip", song: preceding }),
+    magicSignal(session, { kind: "removed", song: preceding }),
+    { ...session, plainPlay: true },
+    { ...session, faithful: true },
+  ]) {
+    assert.deepEqual(
+      completeMagicRadioBatch(stale, batch, [], undefined, undefined, () => context).trackIds,
+      ["2", "3"],
+    );
+  }
+});
+
+test("the same two dimensions must cover the tail, pair and successor", () => {
+  const batch = [song("club", 1), song("bridge", 0.99), song("house", 0.5)];
+  const features = new Map([
+    ["quiet", { energy: 0, acousticness: 1, valence: 0 }],
+    ["club", { energy: 1, acousticness: 0, valence: 1 }],
+    ["bridge", { energy: 0, acousticness: 1, valence: null }],
+    ["house", { energy: 1, acousticness: 0, valence: 1 }],
+  ]);
+  const context = { enabled: true, precedingTrackId: "quiet", features };
+  assert.deepEqual(magicQueueTransitionOrder(batch, context), [batch[1], batch[0], batch[2]]);
+  features.set("house", { energy: 1, acousticness: NaN, valence: 1 });
+  assert.deepEqual(magicQueueTransitionOrder(batch, context), batch);
   assert.deepEqual(
-    completeMagicRadioBatch(skipped, batch, [], undefined, undefined, () => context).trackIds,
-    ["2", "3"],
+    magicQueueTransitionOrder(batch, { ...context, features: new Map(), styles }),
+    batch,
   );
 });
