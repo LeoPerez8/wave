@@ -60,6 +60,8 @@ const answer = (sql: string) => {
       [[text(HELD), integer(0), text("warm-up"), integer(0), integer(0)]],
     );
   }
+  // A public profile's start, kept.
+  if (sql.startsWith("INSERT INTO listening")) return { ...result([], []), affected_row_count: 1 };
   return result([], []);
 };
 
@@ -210,6 +212,14 @@ const requests = (): Request[] => [
   request("GET", "/v1/invites"),
   request("GET", "/v1/orbits"),
   request("PUT", "/v1/orbit", orbit()),
+  request("POST", "/v1/listening", {
+    recordingKey: "warm-up",
+    videoId: null,
+    title: "warm-up",
+    credit: "warm-up",
+    album: null,
+    durationMs: 1,
+  }),
   request("GET", "/v1/soulseek"),
   // A gzip of nothing: the app log's upload, to a bucket that keeps nothing.
   request(

@@ -16,6 +16,7 @@ import {
   isLookApplierId,
   issueUpdatePass,
   type LookApplier,
+  parseListeningStart,
   parseOrbitSummary,
   sha256Hex,
   ticketmasterUpstreamUrl,
@@ -56,6 +57,7 @@ import {
   proxiedAnswer,
 } from "./proxy.ts";
 import { galleryOffset, gallerySort, listGallery, recordApply } from "./looksGallery.ts";
+import { keepListening, servedListening } from "./listening.ts";
 import { keepOrbit, removeOrbit, servedOrbits } from "./orbits.ts";
 import { SESSION_UNUSED_MS } from "./sessions.ts";
 import {
@@ -1204,6 +1206,27 @@ export const createSyncService = (options: SyncServiceOptions): SyncService => {
       }),
   );
 
+  /**
+   * `POST /v1/listening`: the song that just started on one of the session's account's phones
+   * (Listening now), stamped with the service's clock, replacing the one kept. One Core's
+   * `parseListeningStart` refuses answers 400; while the account's profile is private, 403
+   * `private`. Either way nothing is kept.
+   */
+  const postListening = withSession(async ({ request }, session) => {
+    const start = parseListeningStart(await readJson(request));
+    if (start === null) throw invalid("not a listening start");
+    if (!(await keepListening(db, session.accountId, start, now()))) throw failure(403, "private");
+    return new Response(null, { status: 204 });
+  });
+
+  /** `GET /v1/listening`: the other public accounts' starts from the last hour, and the time. */
+  const listListening = withSession(
+    async (_context, session) =>
+      new Response(await servedListening(db, session.accountId, now()), {
+        headers: { "content-type": "application/json", "cache-control": "no-store" },
+      }),
+  );
+
   /** Each route by method and path. */
   const routes: Readonly<Record<string, Route>> = {
     "POST /v1/session": createSession,
@@ -1241,6 +1264,8 @@ export const createSyncService = (options: SyncServiceOptions): SyncService => {
     "PUT /v1/orbit": putOrbit,
     "DELETE /v1/orbit": deleteOrbit,
     "GET /v1/orbits": listOrbits,
+    "POST /v1/listening": postListening,
+    "GET /v1/listening": listListening,
   };
 
   return async (request) => {

@@ -528,6 +528,21 @@ const MIGRATIONS: readonly Migration[] = [
       "CREATE INDEX playlist_invites_invited_by_idx ON playlist_invites (invited_by)",
     ],
   },
+  {
+    // Listening now (`POST /v1/listening`, src/listening.ts): one row per account, the song
+    // that last started on one of its phones (Core's `parseListeningStart`) and when it reached
+    // the service, so `maxAccounts` rows at most. Each start overwrites the row; `GET` reads the
+    // last hour's by `started_at`. Turning Public profile off or deleting the account deletes it.
+    id: "0028_listening",
+    statements: [
+      `CREATE TABLE listening (
+        account_id TEXT PRIMARY KEY,
+        song TEXT NOT NULL,
+        started_at INTEGER NOT NULL
+      )`,
+      "CREATE INDEX listening_started_idx ON listening (started_at)",
+    ],
+  },
 ];
 
 /**

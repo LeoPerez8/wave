@@ -753,8 +753,8 @@ What's kept is what `parseOrbitSummary` gives back, so a field it doesn't know i
 
 #### `DELETE /v1/orbit`
 
-Removes the session's account's summary: Public profile turned off, or no orbit any more. `204`,
-no body, whether or not it had one.
+Removes the session's account's summary and its Listening now start (below): Public profile
+turned off, or no orbit any more. `204`, no body, whether or not it had them.
 
 #### `GET /v1/orbits`
 
@@ -783,6 +783,68 @@ The Worker sends each summary as the JSON it kept, without parsing it, and Turso
 fresh ones (`json_extract` on `at`). No answer says who asked for an account's summary, and
 nothing counts it.
 
+### Listening now
+
+Other orbits shows what each account is playing right now (spec #2134). While a phone's Public
+profile is on, each song that starts on it goes up the moment it starts, and the service keeps
+the last one per account, stamped with its own clock, and serves it to the other accounts for an
+hour. The phone decides everything else (Core's `listeningStart`, `sendsListeningStarts`); it
+never retries a start that failed. Both routes need a session and count toward
+`maxRequestsPerMinute`.
+
+Migration `0028_listening` adds `listening`: one row per account (its id, the start as JSON, when
+it reached the service), indexed by `started_at`. `DELETE /v1/orbit` and deleting the account
+delete the row.
+
+#### `POST /v1/listening`
+
+The song that just started, as Core's `parseListeningStart` takes it, replacing the one kept,
+started at the service's time. `204`, no body.
+
+```json
+{
+  "recordingKey": "mezzanine\u001fmassive attack\u001fteardrop",
+  "videoId": "u7K72X4eo_s",
+  "title": "Teardrop",
+  "credit": "Massive Attack",
+  "album": "Mezzanine",
+  "durationMs": 330000
+}
+```
+
+Keys (`recordingKey`, `videoId`) are up to 1000 characters and text up to 200, the orbit
+summary's limits; `videoId`, `album` and `durationMs` may be null. A body that isn't JSON or that
+the check refuses answers `400 { "error": "bad_request" }`. While the account's synced Public
+profile switch (the `settings.publicProfile` preference) is off, it answers
+`403 { "error": "private" }`. Either way the start kept stays. It is one statement.
+
+#### `GET /v1/listening`
+
+Every other account's start from the last hour (Core's `listeningWindowStart`), by the
+service's clock, while that account's Public profile is on; never the session's own account.
+`now` is the service's time, which the phone counts the time since a start from, so a phone's
+wrong clock changes nothing. One query on `started_at`'s index; the answer is `no-store`.
+
+```json
+{
+  "now": 1792000000000,
+  "listening": [
+    {
+      "accountId": "0b6e…",
+      "song": {
+        "recordingKey": "…",
+        "videoId": null,
+        "title": "…",
+        "credit": "…",
+        "album": null,
+        "durationMs": 241000
+      },
+      "startedAt": 1791999880000
+    }
+  ]
+}
+```
+
 ### Errors
 
 | Status | Body                                                                                           |
@@ -792,6 +854,7 @@ nothing counts it.
 | 401    | `{ "error": "invalid_id_token" }`                                                              |
 | 401    | `{ "error": "id_token_required" }`                                                             |
 | 403    | `{ "error": "not_allowed" }`                                                                   |
+| 403    | `{ "error": "private" }` (`POST /v1/listening` while Public profile is off)                    |
 | 403    | `{ "error": "limit", "limit": "maxAccounts" }`                                                 |
 | 403    | `{ "error": "limit", "limit": "maxSessionsPerAccount" }`                                       |
 | 404    | `{ "error": "not_found" }`                                                                     |
@@ -981,6 +1044,7 @@ The rows the service keeps for itself, apart from the synced Library, and what b
 | `collaboration_members` | one row per collaborative playlist and account in it, so at most `maxAccounts` a playlist  |
 | `collaboration_ends`    | one row per account and playlist it was in and isn't any more; deleted with the account    |
 | `public_orbits`         | one row per account, replaced by its next summary; deleted with the account                |
+| `listening`             | one row per account, replaced by its next start; deleted with the profile or the account   |
 
 The usage watch deletes `usage_warnings` rows and nothing else. Sessions, sign-in counts,
 tombstones and synced rows are bounded by the session, sign-in and table limits above, never by
@@ -1255,6 +1319,9 @@ accepts it before any desktop build sends plays. Existing phones keep their web 
 Deploy `@wave/sync` with the public orbit routes (`PUT`/`DELETE /v1/orbit`, `GET /v1/orbits`,
 migration `0026_public_orbits`) before the app release that carries Other orbits: an older
 service answers them `404`, and a phone then sends no summary and shows no one.
+Deploy it with the Listening now routes (`POST`/`GET /v1/listening`, migration
+`0028_listening`) before the app release that sends starts: an older service answers them `404`,
+and the phone drops the start.
 
 ### The owner's machine
 
