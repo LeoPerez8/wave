@@ -75,3 +75,13 @@ test("frames are kept: a later flow at the same size draws none", () => {
   render({ size: 25, colour: "#fff", flow: { phase, running: true } });
   assert.equal(framesDrawn(), 0);
 });
+
+test("two sizes flowing at once (Home's title, a Listening now line) each keep their frames", () => {
+  render({ size: 26, colour: "#fff", flow: { phase, running: true } });
+  render({ size: 13, colour: "#fff", flow: { phase, running: true } });
+  assert.ok(framesDrawn() > 0);
+  render({ size: 26, colour: "#fff", flow: { phase, running: true } });
+  render({ size: 13, colour: "#fff", flow: { phase, running: true } });
+  render({ size: 13, colour: "#fff", flow: { phase, running: true } });
+  assert.equal(framesDrawn(), 0, "neither size draws its frames again");
+});

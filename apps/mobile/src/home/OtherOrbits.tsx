@@ -1,4 +1,5 @@
 import {
+  HOME_TITLE_FLOW,
   ICON,
   RADIUS,
   editOtherOrbitsChoice,
@@ -11,7 +12,15 @@ import {
 } from "@wave/core";
 import IconPlayerPlay from "@tabler/icons-react-native/IconPlayerPlay";
 import { useEffect, useMemo, useState } from "react";
-import { View } from "react-native";
+import { useWindowDimensions, View } from "react-native";
+import {
+  cancelAnimation,
+  Easing,
+  useReducedMotion,
+  useSharedValue,
+  withRepeat,
+  withTiming,
+} from "react-native-reanimated";
 
 import { COVER_ROW_TILE, CoverRow } from "@/catalog/CoverRow";
 import { SongCard } from "@/catalog/cards/SongCard";
@@ -21,6 +30,7 @@ import { ArrangementEditor } from "@/components/ArrangementEditor";
 import { IconButton } from "@/components/IconButton";
 import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
+import { WaveMark, type WaveFlow } from "@/components/WaveMark";
 import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
 import { Press } from "@/motion/Press";
 import { pressedRect } from "@/motion/pressedRect";
@@ -36,6 +46,7 @@ import {
 import { type HomeSelection, useHomeTiles } from "@/selection/useHomeSelection";
 import { AccountPhoto } from "@/settings/AccountPhoto";
 import { useWaveSignedIn } from "@/sync/waveSignedIn";
+import { useThemeColor } from "@/theme/useThemeColor";
 
 import {
   currentOtherOrbits,
@@ -69,31 +80,43 @@ const startOrbitQueue = (orbit: ServedOrbit, which: number | "all"): void =>
 
 const NO_TILES: readonly OrbitTile[] = [];
 
-/** The equalizer's bars, their heights out of its own, still: it marks the line, it doesn't play. */
-const EQUALIZER_BARS = [0.55, 1, 0.75] as const;
-const EQUALIZER_HEIGHT = CELL * 1.5;
-const EQUALIZER_BAR = CELL / 4;
+/** The footnote role's type (`--text-footnote` in global.css), in dp at the standard font scale. */
+const FOOTNOTE = { fontSize: 13, lineHeight: 18 } as const;
 
-/** The small equalizer before "Listening", in the accent colour. */
-function Equalizer() {
+/**
+ * Wave's waves before "Listening", in the accent colour at the line's text size, flowing on the
+ * UI thread for as long as the line shows: one sweep per period of Home's title hint, linear, on
+ * repeat. Still under Reduce motion. Every line of a size shares `WaveMark`'s frames.
+ */
+function ListeningWaves() {
+  const colour = useThemeColor("accent");
+  const { fontScale } = useWindowDimensions();
+  const reduceMotion = useReducedMotion();
+  const phase = useSharedValue(0);
+  useEffect(() => {
+    if (reduceMotion) return;
+    phase.set(0);
+    phase.set(
+      withRepeat(
+        withTiming(1, { duration: HOME_TITLE_FLOW.durationMs, easing: Easing.linear }),
+        -1,
+        false,
+      ),
+    );
+    return () => cancelAnimation(phase);
+  }, [phase, reduceMotion]);
+  const flow = useMemo<WaveFlow | undefined>(
+    () => (reduceMotion ? undefined : { phase, running: true }),
+    [phase, reduceMotion],
+  );
   return (
-    <View
-      className="flex-row items-end"
-      style={{ height: EQUALIZER_HEIGHT, gap: EQUALIZER_BAR / 2 }}
-      importantForAccessibility="no"
-      accessibilityElementsHidden
-    >
-      {EQUALIZER_BARS.map((height, index) => (
-        <View
-          key={index}
-          className="bg-accent"
-          style={{
-            width: EQUALIZER_BAR,
-            height: EQUALIZER_HEIGHT * height,
-            borderRadius: EQUALIZER_BAR / 2,
-          }}
-        />
-      ))}
+    <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <WaveMark
+        size={FOOTNOTE.fontSize * fontScale}
+        height={FOOTNOTE.lineHeight * fontScale}
+        colour={colour}
+        flow={flow}
+      />
     </View>
   );
 }
@@ -106,7 +129,7 @@ const lineOwner = (orbit: ServedOrbit, line: ListeningLine) => ({
 
 /**
  * The line under a person's name (#2134): "Listening · …" in the accent colour
- * with the equalizer, or "Listened <n> min ago · …" in the secondary tone. A
+ * after Wave's flowing waves, or "Listened <n> min ago · …" in the secondary tone. A
  * tap starts a Magic Queue from the song, as a tap on an orbit song does; a
  * long press opens its menu.
  */
@@ -132,7 +155,7 @@ function ListeningLineRow({ orbit, line }: { orbit: ServedOrbit; line: Listening
     >
       {line.kind === "listening" ? (
         <>
-          <Equalizer />
+          <ListeningWaves />
           <Text variant="footnote" tone="accent" weight={500} numberOfLines={1} className="shrink">
             {text.listening(title, credit)}
           </Text>

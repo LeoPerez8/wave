@@ -1126,7 +1126,11 @@ export const OWN_PRESS: Record<string, Exception> = {
   },
   "home/OtherOrbits.tsx#OrbitCarousel": {
     reason:
-      "The head of a person's Other orbits carousel: photo and name as one target that starts their whole orbit; Play stays a shared icon button beside it.",
+      "The head of a person's Other orbits carousel: the photo and the name, each a target that starts their whole orbit; Play stays a shared icon button beside it.",
+  },
+  "home/OtherOrbits.tsx#ListeningLineRow": {
+    reason:
+      "The Listening now line under a person's name (#2134): its waves and text as one target that plays the song, and whose long press opens the song's menu.",
   },
   "home/DjCard.tsx#DjCard": {
     reason:

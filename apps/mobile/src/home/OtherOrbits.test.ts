@@ -47,6 +47,8 @@ Object.assign(globalThis, {
     queues: [] as [string, number | "all"][],
     owners: [] as unknown[],
     shownTiles: [] as unknown[],
+    reduceMotion: false,
+    repeats: [] as unknown[],
   },
 });
 
@@ -55,6 +57,12 @@ interface Harness {
   menus: [string, number, unknown, unknown][];
   queues: [string, number | "all"][];
   owners: { summary: { orbit: OrbitSong[] } }[];
+  reduceMotion: boolean;
+  repeats: {
+    animation: { to: number; options: { duration: number; easing: unknown } };
+    times: number;
+    reverse: boolean;
+  }[];
   shownTiles: unknown[];
 }
 const harness = (globalThis as unknown as Record<string, Harness>)[HARNESS]!;
@@ -74,6 +82,20 @@ const [{ OtherOrbitsSection }] = await loadWithStubs<[typeof import("./OtherOrbi
   [import.meta.resolve("./OtherOrbits.tsx")],
   {
     ...nativeStubs(),
+    "react-native": stubModule(
+      `export const View = "view";
+       export const useWindowDimensions = () => ({ fontScale: 2, width: 400, height: 800 });`,
+    ),
+    "react-native-reanimated": stubModule(
+      `export const Easing = { linear: "linear" };
+       export const useReducedMotion = () => ${shared}.reduceMotion;
+       export const useSharedValue = (initial) => ({ value: initial, get() { return this.value; }, set(next) { this.value = next; } });
+       export const withTiming = (to, options) => ({ to, options });
+       export const withRepeat = (animation, times, reverse) => { ${shared}.repeats.push({ animation, times, reverse }); return 0; };
+       export const cancelAnimation = () => {};`,
+    ),
+    "@/components/WaveMark": host("WaveMark"),
+    "@/theme/useThemeColor": stubModule(`export const useThemeColor = (name) => "colour:" + name;`),
     ...iconStubs({ IconPlayerPlay: "IconPlayerPlay" }),
     "@/catalog/CoverRow": stubModule(
       `import { createElement } from ${reactModule};
@@ -274,4 +296,30 @@ test("without a line, the head has no line button", async () => {
   const renderer = await renderWithLine(null);
   assert.equal(lineButton(renderer), undefined);
   await act(async () => renderer.unmount());
+});
+
+test("the listening line flows Wave's waves at its text size in the accent colour, on repeat", async () => {
+  Object.assign(harness, { reduceMotion: false, repeats: [] });
+  const renderer = await renderWithLine({ kind: "listening", song: playing });
+  const [mark] = renderer.root.findAllByType("WaveMark" as never);
+  assert.equal(mark!.props.size, 13 * 2, "the footnote's size at the font scale");
+  assert.equal(mark!.props.colour, "colour:accent");
+  assert.equal(mark!.props.flow.running, true);
+  const [repeat] = harness.repeats;
+  assert.deepEqual([repeat!.animation.to, repeat!.times, repeat!.reverse], [1, -1, false]);
+  assert.equal(repeat!.animation.options.easing, "linear");
+  await act(async () => renderer.unmount());
+});
+
+test("under Reduce motion the waves stand still, and a listened line has none", async () => {
+  Object.assign(harness, { reduceMotion: true, repeats: [] });
+  const still = await renderWithLine({ kind: "listening", song: playing });
+  const [mark] = still.root.findAllByType("WaveMark" as never);
+  assert.equal(mark!.props.flow, undefined);
+  assert.deepEqual(harness.repeats, []);
+  await act(async () => still.unmount());
+  harness.reduceMotion = false;
+  const listened = await renderWithLine({ kind: "listened", song: playing, minutes: 5 });
+  assert.deepEqual(listened.root.findAllByType("WaveMark" as never), []);
+  await act(async () => listened.unmount());
 });
