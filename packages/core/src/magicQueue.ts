@@ -5,6 +5,7 @@ import type { DiscoverMixLevel } from "./discoverMixLevels.ts";
 import type { DiscoverLibrarySong, DiscoverRadioSong } from "./discoverMixes.ts";
 import {
   djMixSliders,
+  djNewMusicShare,
   parseDjSettings,
   storedDjSettingsRecord,
   type DjSettings,
@@ -24,7 +25,9 @@ import type { PlayEnd } from "./playEvents.ts";
 import type { QueueState } from "./queue.ts";
 import type { SleepTimer } from "./sleepTimer.ts";
 import { isRecord } from "./storedJson.ts";
-import { MAGIC_SKIP_MS } from "./tasteProfile.ts";
+import { isTasteAccount } from "./tasteAccount.ts";
+import { jamSessionArtists } from "./jamTaste.ts";
+import { MAGIC_SKIP_MS, type TasteProfile } from "./tasteProfile.ts";
 import { drawSeedSongs } from "./seedSongDraw.ts";
 import { type RandomSource } from "./weightedPick.ts";
 import type { MixedSong } from "./ytDiscover.ts";
@@ -224,6 +227,11 @@ export interface MagicSongRadioSeed {
 export interface MagicSeedSong extends MagicSongRadioSeed {
   /** Its counted plays: the most played are drawn most often. */
   readonly plays: number;
+  /**
+   * In a Jam, the taste members whose orbit it's from (`magicTasteMemberId`),
+   * whose turns read its radio; none otherwise.
+   */
+  readonly members?: readonly string[];
 }
 
 /**
@@ -261,23 +269,68 @@ export const magicListSeedSongs = (
   });
 
 /**
- * Whose taste a Magic Queue follows when it isn't its owner's own: another
- * account's, with the summary it started from (spec #1965). It's saved with
- * the session, so a resumed session follows it offline.
+ * A taste member that is another account (spec #1965, #2118): their name,
+ * photo and the orbit summary the session started from. It's saved with the
+ * session, so a resumed session follows it offline.
  */
-export interface MagicTasteOwner {
+export interface MagicTasteAccount {
   readonly accountId: string;
   readonly name: string;
+  /** Their photo's address, or null without one; sessions saved before have none. */
+  readonly photo?: string | null;
   readonly summary: OrbitSummary;
 }
+
+/** The taste member that is the owner: a marker, whose taste is the owner's live taste profile. */
+export interface MagicOwnerMember {
+  readonly owner: true;
+}
+
+/** Whose taste a Magic Queue follows: another account, or the owner (`MagicSession.tasteMembers`). */
+export type MagicTasteMember = MagicTasteAccount | MagicOwnerMember;
+
+/** The owner as a taste member. */
+export const OWNER_TASTE_MEMBER: MagicOwnerMember = { owner: true };
+
+/** The owner's id as a taste member (`magicTasteMemberId`): never an account's. */
+export const OWNER_MEMBER_ID = "~owner";
+
+/** [member]'s id: an account's id, or `OWNER_MEMBER_ID` for the owner. */
+export const magicTasteMemberId = (member: MagicTasteMember): string =>
+  isTasteAccount(member) ? member.accountId : OWNER_MEMBER_ID;
+
+/** Whether [session] is a DJ Jam (spec #2118): it follows two or more taste members. */
+export const magicSessionIsJam = (session: Pick<MagicSession, "tasteMembers"> | null): boolean =>
+  (session?.tasteMembers?.length ?? 0) > 1;
+
+/**
+ * The other accounts whose taste [session] follows (`MagicSession.tasteMembers`),
+ * in its order: none for a session of the owner's own taste, or none.
+ */
+export const magicSessionAccounts = (
+  session: Pick<MagicSession, "tasteMembers"> | null,
+): readonly MagicTasteAccount[] => session?.tasteMembers?.filter(isTasteAccount) ?? [];
+
+/**
+ * The account [session] follows alone (Other orbits): its one taste member,
+ * when that's another account; null otherwise.
+ */
+export const magicSessionOrbit = (
+  session: Pick<MagicSession, "tasteMembers"> | null,
+): MagicTasteAccount | null => {
+  const members = session?.tasteMembers;
+  const only = members?.length === 1 ? members[0]! : null;
+  return only !== null && isTasteAccount(only) ? only : null;
+};
 
 /** A Magic Queue under way: plain JSON saved with its queue. */
 export interface MagicSession {
   /**
-   * The account whose taste it follows (started from their orbit); none for
-   * a Magic Queue of the owner's own taste.
+   * Whose taste it follows, in order: one other account for Other orbits
+   * (started from their orbit). None for a Magic Queue of the owner's own
+   * taste; never an empty list. Saved before as a single `tasteOwner`.
    */
-  readonly tasteOwner?: MagicTasteOwner;
+  readonly tasteMembers?: readonly MagicTasteMember[];
   /** Search starts and automatic queue continuations keep to their seed. */
   readonly faithful?: boolean;
   /**
@@ -301,6 +354,17 @@ export interface MagicSession {
   readonly seedDraws?: readonly string[];
   /** The seed songs whose radios batch [batch] reads, by id. */
   readonly seedRadios?: { readonly batch: number; readonly ids: readonly string[] };
+  /**
+   * A Jam's turn: the taste member (by place in `tasteMembers`) whose seeds
+   * the next batch reads first (`magicBatchRadios`). None before its first draw.
+   */
+  readonly jamTurn?: number;
+  /**
+   * A Jam's attribution: for each song its batches picked, by queue track id,
+   * the taste members (`magicTasteMemberId`) whose taste scored it, strongest
+   * first (`magicJamAttribution`). Songs no member scored have none.
+   */
+  readonly jamAttribution?: Readonly<Record<string, readonly string[]>>;
   /**
    * The ranking choices of a session started from DJ, which it ranks with
    * in place of Discover's sliders (`magicSessionSliders`); none otherwise.
@@ -434,8 +498,14 @@ export const magicQueueShare = (level: DiscoverMixLevel): number => (level * YT_
  * without). YouTube Music's share of a batch starts at [ytShare]
  * (`magicQueueShare`, kept within 0-100%), half without. [plainPlay] marks
  * a session a plain play of the song began (`MagicSession.plainPlay`), and
- * [tasteOwner] one that follows another account's taste
- * (`MagicSession.tasteOwner`). Null when the seed has no songs.
+ * [tasteMembers] whose taste it follows (`MagicSession.tasteMembers`; none,
+ * or an empty list, for the owner's own). [first] names the songs to start
+ * with, the first of them among [seedSongs] played (a Jam's opening song,
+ * `jamQueueSeeds`), and [dj] the ranking choices it keeps (DJ's Adjust, for
+ * a Jam), whose New music sets the share in [ytShare]'s place. A Jam's
+ * artists, which Artist variety measures from, are its members' top artists
+ * (`jamSessionArtists`, the owner's from [ownTaste]) rather than its seed
+ * songs'. Null when the seed has no songs.
  */
 export const startMagicQueue = (
   seed: MagicSeed,
@@ -447,7 +517,10 @@ export const startMagicQueue = (
     ytShare = YT_SHARE_START,
     faithful = false,
     plainPlay = false,
-    tasteOwner,
+    tasteMembers,
+    first = [],
+    dj,
+    ownTaste = null,
   }: {
     readonly id: string;
     readonly random: RandomSource;
@@ -455,20 +528,34 @@ export const startMagicQueue = (
     readonly ytShare?: number;
     readonly faithful?: boolean;
     readonly plainPlay?: boolean;
-    readonly tasteOwner?: MagicTasteOwner;
+    readonly tasteMembers?: readonly MagicTasteMember[];
+    readonly first?: readonly string[];
+    readonly dj?: DjSettings;
+    /** The owner's taste profile, for a Jam with the owner in it; null while it's unknown. */
+    readonly ownTaste?: TasteProfile | null;
   },
 ): { readonly session: MagicSession; readonly first: string } | null => {
+  const preferred = first
+    .map((trackId) => seedSongs.find((candidate) => candidate.trackId === trackId))
+    .find((candidate) => candidate !== undefined);
   const pick =
-    seed.kind === "track"
+    preferred ??
+    (seed.kind === "track"
       ? (seedSongs.find((candidate) => candidate.trackId === seed.id) ?? seedSongs[0])
-      : seedSongs[Math.floor(random() * seedSongs.length)];
+      : seedSongs[Math.floor(random() * seedSongs.length)]);
   if (pick === undefined) return null;
+  const seedArtists = radio === undefined ? [] : magicRadioArtists(seed, radio.artists);
+  const jamArtists =
+    tasteMembers !== undefined && magicSessionIsJam({ tasteMembers })
+      ? jamSessionArtists(tasteMembers, ownTaste)
+      : [];
   return {
     session: {
       id,
       ...(faithful ? { faithful: true } : {}),
       ...(plainPlay ? { plainPlay: true } : {}),
-      ...(tasteOwner === undefined ? {} : { tasteOwner }),
+      ...(tasteMembers === undefined || tasteMembers.length === 0 ? {} : { tasteMembers }),
+      ...(dj === undefined ? {} : { dj }),
       seed,
       ...(radio?.song === undefined ? {} : { radioSeed: radio.song }),
       ...(radio?.songs === undefined || radio.songs.length === 0
@@ -476,8 +563,8 @@ export const startMagicQueue = (
         : { seedSongs: mostPlayed(radio.songs), seedDraws: [] }),
       used: [pick.trackId],
       batches: 0,
-      ytShare: clampShare(ytShare),
-      radioArtists: radio === undefined ? [] : magicRadioArtists(seed, radio.artists),
+      ytShare: clampShare(dj === undefined ? ytShare : djNewMusicShare(dj)),
+      radioArtists: jamArtists.length > 0 ? jamArtists : seedArtists,
       seedProfile:
         radio === undefined || radio.profile === null ? null : Object.fromEntries(radio.profile),
       seedStyle: commonStyle(seedSongs.map((candidate) => candidate.style)),
@@ -627,7 +714,7 @@ export const startStreamedMagicQueue = (
     faithful = false,
     plainPlay = false,
     firstTrackId,
-    tasteOwner,
+    tasteMembers,
   }: {
     readonly id: string;
     readonly ytShare?: number;
@@ -635,8 +722,8 @@ export const startStreamedMagicQueue = (
     readonly plainPlay?: boolean;
     /** Queue id of a local file that will play for this streamed seed. */
     readonly firstTrackId?: string;
-    /** Another account whose taste it follows (`MagicSession.tasteOwner`). */
-    readonly tasteOwner?: MagicTasteOwner;
+    /** Whose taste it follows (`MagicSession.tasteMembers`). */
+    readonly tasteMembers?: readonly MagicTasteMember[];
   },
 ): { readonly session: MagicSession; readonly first: string } => {
   const trackId = ytTrackId(song.videoId);
@@ -648,7 +735,7 @@ export const startStreamedMagicQueue = (
       random: () => 0,
       faithful,
       plainPlay,
-      ...(tasteOwner === undefined ? {} : { tasteOwner }),
+      ...(tasteMembers === undefined ? {} : { tasteMembers }),
       radio: {
         song: {
           id: `song:${trackId}`,
@@ -702,6 +789,8 @@ export const magicBatchRadios = (
   const byId = new Map(songs.map((song) => [song.id, song]));
   if (session.seedRadios?.batch === session.batches)
     return { session, seeds: session.seedRadios.ids.flatMap((id) => byId.get(id) ?? []) };
+  if (magicSessionIsJam(session) && songs.some((song) => (song.members?.length ?? 0) > 0))
+    return jamBatchRadios(session, songs, random);
   const drawn = drawSeedSongs(
     songs.map((song) => ({ id: song.id, artist: song.artists[0] ?? "", plays: song.plays })),
     { weight: "plays", recent: session.seedDraws ?? [], random },
@@ -734,6 +823,52 @@ export const magicBatchRadios = (
       seedRadios: { batch: session.batches, ids: requested },
     },
     seeds: requested.flatMap((id) => byId.get(id) ?? []),
+  };
+};
+
+/** A Jam's batch reads at most this many radios, each from a different member's seeds. */
+const JAM_BATCH_RADIOS = 3;
+
+/**
+ * `magicBatchRadios` for a Jam: its members take turns, from the one whose
+ * turn it is (`MagicSession.jamTurn`), each giving one of their seed songs
+ * (the most played most often, those drawn lately left out while others
+ * remain), up to 3. A member with no seed is passed over. The next batch
+ * starts its turns further on, never with the member this one started with.
+ */
+const jamBatchRadios = (
+  session: MagicSession,
+  songs: readonly MagicSeedSong[],
+  random: RandomSource,
+): { readonly session: MagicSession; readonly seeds: readonly MagicSongRadioSeed[] } => {
+  const members = (session.tasteMembers ?? []).map(magicTasteMemberId);
+  const turn = session.jamTurn ?? 0;
+  const recent = session.seedDraws ?? [];
+  const drawn: MagicSeedSong[] = [];
+  let turns = 0;
+  for (let at = 0; at < members.length && drawn.length < JAM_BATCH_RADIOS; at++) {
+    turns += 1;
+    const member = members[(turn + at) % members.length]!;
+    const own = songs.filter((song) => song.members?.includes(member) && !drawn.includes(song));
+    const [song] = drawSeedSongs(
+      own.map((candidate) => ({ ...candidate, artist: candidate.artists[0] ?? "" })),
+      { count: 1, weight: "plays", recent, random },
+    );
+    const picked = song === undefined ? undefined : own.find((each) => each.id === song.id);
+    if (picked !== undefined) drawn.push(picked);
+  }
+  // Moving on by a whole round would start the next batch with the same member.
+  const step = turns % members.length === 0 ? turns + 1 : turns;
+  const ids = drawn.map((song) => song.id);
+  const again = new Set(ids);
+  return {
+    session: {
+      ...session,
+      jamTurn: (turn + step) % Math.max(1, members.length),
+      seedDraws: [...recent.filter((id) => !again.has(id)), ...ids],
+      seedRadios: { batch: session.batches, ids },
+    },
+    seeds: drawn,
   };
 };
 
@@ -1128,16 +1263,25 @@ export type MagicYtCandidate<S extends DiscoverRadioSong> = MagicSong & { readon
  * What Up Next says over a Magic Queue: "Magic Queue · from <seed>", "from DJ"
  * for a DJ seed, "Related · from <song>" over one a plain play of a song
  * began (`MagicSession.plainPlay`), or "Magic Queue · <name>'s orbit" over
- * one that follows another account's taste (`MagicSession.tasteOwner`).
+ * one that follows another account's taste alone (`magicSessionOrbit`), or
+ * "Magic Queue · Jam with <names>" over a Jam, the owner named "you".
  */
-export const magicQueueLabel = (session: MagicSession, catalogue: Catalogue = en): string =>
-  session.tasteOwner !== undefined
-    ? catalogue.playbackText.magicQueueOrbit(session.tasteOwner.name)
+export const magicQueueLabel = (session: MagicSession, catalogue: Catalogue = en): string => {
+  const orbit = magicSessionOrbit(session);
+  if (magicSessionIsJam(session))
+    return catalogue.playbackText.magicQueueJam(
+      (session.tasteMembers ?? []).map((member) =>
+        isTasteAccount(member) ? member.name : catalogue.playbackText.jamYou,
+      ),
+    );
+  return orbit !== null
+    ? catalogue.playbackText.magicQueueOrbit(orbit.name)
     : session.seed.kind === "dj"
       ? catalogue.dj.magicQueueFromDj
       : session.plainPlay === true
         ? catalogue.playbackText.relatedFrom(session.seed.title)
         : catalogue.playbackText.magicQueueFrom(session.seed.title);
+};
 
 /**
  * The sliders [session]'s batches rank with: a DJ session's own choices
@@ -1172,14 +1316,45 @@ const isRadioSeed = (value: unknown): value is Record<string, unknown> =>
   (value["videoId"] === undefined || typeof value["videoId"] === "string") &&
   (value["kind"] === undefined || value["kind"] === "song" || value["kind"] === "artist");
 
-/** A saved `MagicTasteOwner`: undefined for none, null for one that can't be read. */
-const parseTasteOwner = (value: unknown): MagicTasteOwner | null | undefined => {
-  if (value === undefined) return undefined;
+/** A saved `MagicTasteMember`, or null for one that can't be read. */
+const parseTasteMember = (value: unknown): MagicTasteMember | null => {
   if (!isRecord(value)) return null;
-  const { accountId, name } = value;
+  if ("owner" in value) return value["owner"] === true ? OWNER_TASTE_MEMBER : null;
+  const { accountId, name, photo } = value;
   if (typeof accountId !== "string" || typeof name !== "string") return null;
+  if (photo !== undefined && photo !== null && typeof photo !== "string") return null;
   const summary = parseOrbitSummary(value["summary"]);
-  return summary === null ? null : { accountId, name, summary };
+  if (summary === null) return null;
+  return { accountId, name, ...(photo === undefined ? {} : { photo }), summary };
+};
+
+/** A saved single taste owner, as sessions kept it before their members: undefined for none. */
+const parseTasteOwner = (value: unknown): readonly MagicTasteAccount[] | null | undefined => {
+  if (value === undefined) return undefined;
+  const member = parseTasteMember(value);
+  return member === null || !isTasteAccount(member) ? null : [member];
+};
+
+/**
+ * A session's saved taste members ([members]), else its single taste owner
+ * as saved before ([owner]): undefined for none (or an empty list), null
+ * when either can't be read.
+ */
+const parseTasteMembers = (
+  members: unknown,
+  owner: unknown,
+): readonly MagicTasteMember[] | null | undefined => {
+  const single = parseTasteOwner(owner);
+  if (single === null) return null;
+  if (members === undefined) return single;
+  if (!Array.isArray(members)) return null;
+  const parsed: MagicTasteMember[] = [];
+  for (const value of members) {
+    const member = parseTasteMember(value);
+    if (member === null) return null;
+    parsed.push(member);
+  }
+  return parsed.length === 0 ? undefined : parsed;
 };
 
 /**
@@ -1194,7 +1369,7 @@ export const storedMagicSession = (session: MagicSession): string =>
 
 /**
  * Reads a saved session (`JSON.parse` of one), or null when it isn't a valid
- * one, or follows a taste owner that can't be read. A session saved before it
+ * one, or follows a taste member that can't be read. A session saved before it
  * kept its radio (or with an unreadable one) reads back with none.
  */
 export const parseMagicSession = (value: unknown): MagicSession | null => {
@@ -1217,16 +1392,23 @@ export const parseMagicSession = (value: unknown): MagicSession | null => {
     djGenreRadios.every(
       (radio) => isRecord(radio) && typeof radio["id"] === "string" && isStrings(radio["families"]),
     );
-  const tasteOwner = parseTasteOwner(value["tasteOwner"]);
+  const tasteMembers = parseTasteMembers(value["tasteMembers"], value["tasteOwner"]);
   // A session that followed someone else's taste never falls back to the owner's own.
-  if (tasteOwner === null) return null;
+  if (tasteMembers === null) return null;
   const validSeed = isRadioSeed(radioSeed);
   const seedSongs = value["seedSongs"];
   const seedDraws = value["seedDraws"];
   const seedRadios = value["seedRadios"];
   const validSeedSongs =
     Array.isArray(seedSongs) &&
-    seedSongs.every((song) => isRadioSeed(song) && typeof song["plays"] === "number");
+    seedSongs.every(
+      (song) =>
+        isRadioSeed(song) &&
+        typeof song["plays"] === "number" &&
+        (song["members"] === undefined || isStrings(song["members"])),
+    );
+  const jamTurn = value["jamTurn"];
+  const jamAttribution = value["jamAttribution"];
   const validSeedRadios =
     isRecord(seedRadios) &&
     typeof seedRadios["batch"] === "number" &&
@@ -1251,11 +1433,21 @@ export const parseMagicSession = (value: unknown): MagicSession | null => {
     ...(value["continuation"] === true ? { continuation: true } : {}),
     ...(value["faithful"] === true ? { faithful: true } : {}),
     ...(value["plainPlay"] === true ? { plainPlay: true } : {}),
-    ...(tasteOwner === undefined ? {} : { tasteOwner }),
+    ...(tasteMembers === undefined ? {} : { tasteMembers }),
     ...(Array.isArray(likedRadios) && likedRadios.every(isRadioSeed)
       ? { likedRadios: likedRadios as unknown as readonly MagicSongRadioSeed[] }
       : {}),
-    ...(seed["kind"] === "dj" ? { dj: parseDjSettings(value["dj"]) } : {}),
+    // A Jam keeps DJ's Adjust choices too.
+    ...(seed["kind"] === "dj" ||
+    (tasteMembers !== undefined && magicSessionIsJam({ tasteMembers }) && value["dj"] !== undefined)
+      ? { dj: parseDjSettings(value["dj"]) }
+      : {}),
+    ...(typeof jamTurn === "number" && Number.isInteger(jamTurn) && jamTurn >= 0
+      ? { jamTurn }
+      : {}),
+    ...(isRecord(jamAttribution) && Object.values(jamAttribution).every(isStrings)
+      ? { jamAttribution: jamAttribution as Readonly<Record<string, readonly string[]>> }
+      : {}),
     ...(isStrings(value["djArtistSeeds"]) ? { djArtistSeeds: value["djArtistSeeds"] } : {}),
     ...(isStrings(value["djStartedArtists"])
       ? { djStartedArtists: value["djStartedArtists"] }

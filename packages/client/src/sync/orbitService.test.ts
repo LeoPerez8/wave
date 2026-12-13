@@ -80,6 +80,21 @@ describe("orbitService", () => {
     assert.deepEqual(service.sent, [{ method: "GET", path: "/v1/orbits", body: null }]);
   });
 
+  test("listening answers the other accounts' last starts, with the service's time", async () => {
+    const start = {
+      recordingKey: "teardrop|massive attack",
+      videoId: null,
+      title: "Teardrop",
+      credit: "Massive Attack",
+      album: null,
+      durationMs: 330_000,
+    };
+    const served = { now: AT, listening: [{ accountId: "bo", song: start, startedAt: AT - 1 }] };
+    const service = transport({ status: 200, body: JSON.stringify(served) });
+    assert.deepEqual(await orbitService(service).listening(), { type: "done", value: served });
+    assert.deepEqual(service.sent, [{ method: "GET", path: "/v1/listening", body: null }]);
+  });
+
   test("a summary past the cap is refused, and nothing reaching the service is told apart", async () => {
     const full = orbitService(
       transport({ status: 413, body: '{"error":"limit","limit":"maxOrbitSummaryBytes"}' }),

@@ -42,4 +42,13 @@ export const djPtBr: typeof djEn = {
   newToYou: "Novo para você",
   adjustSummary: (summary: string) => `Ajustar, ${summary}`,
   magicQueueFromDj: "Fila Mágica · de DJ",
+  modes: "DJ ou Jam",
+  modeDj: "DJ",
+  modeJam: "Jam",
+  you: "Você",
+  personTile: (name: string) => `Pessoa, ${name}`,
+  jamPickPeople: "Escolha de 2 a 6 pessoas",
+  jamNobody:
+    "Ninguém compartilhou a órbita ainda. As pessoas aparecem aqui quando o perfil Wave delas é público.",
+  jamDetail: "Mistura as órbitas das pessoas que você escolher. Todo mundo tem vez em cada lote.",
 };

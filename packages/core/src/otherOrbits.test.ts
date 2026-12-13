@@ -56,8 +56,8 @@ const ids = (orbits: readonly { readonly accountId: string }[]) => orbits.map((o
 describe("Other orbits", () => {
   test("shows the chosen people's carousels in the chosen order", () => {
     const result = shown(["c", "a"], [served("a"), served("b"), served("c")]);
-    assert.deepEqual(ids(result.carousels), ["c", "a"]);
-    assert.equal(result.carousels[0]?.name, "Name c");
+    assert.deepEqual(ids(result.carousels.map((carousel) => carousel.orbit)), ["c", "a"]);
+    assert.equal(result.carousels[0]?.orbit.name, "Name c");
   });
 
   test("leaves out a private, stale or short orbit, and the owner's own", () => {
@@ -70,7 +70,7 @@ describe("Other orbits", () => {
         served("fresh", { at: NOW - 14 * DAY }),
       ],
     );
-    assert.deepEqual(ids(result.carousels), ["fresh"]);
+    assert.deepEqual(ids(result.carousels.map((carousel) => carousel.orbit)), ["fresh"]);
   });
 
   test("lists in Edit every served orbit, the chosen first in order, those gone as unavailable", () => {

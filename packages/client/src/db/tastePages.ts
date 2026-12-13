@@ -26,15 +26,20 @@ export const tasteSong = sql`CASE WHEN pe.track_id IS NOT NULL
   ELSE ${streamedTrack(sql`pe.video_id`, sql`pe.recording_key`)} END`;
 
 /**
- * A taste read's play row with the kind of context it played from, when it
- * has one, as Core's taste history takes it: the owner's taste leaves out a
- * play of someone else's orbit (`orbitPlayContext`).
+ * A taste read's play row with the context it played from, when it has one,
+ * as Core's taste history takes it: the owner's taste leaves out a play of
+ * someone else's orbit or a Jam, played again from Recently played too
+ * (`tasteLeavesOut` reads the mix a replay's id names).
  */
-export const withContextKind = <P extends { readonly contextKind: string | null }>({
+export const withContext = <
+  P extends { readonly contextKind: string | null; readonly contextId: string | null },
+>({
   contextKind,
+  contextId,
   ...play
-}: P): Omit<P, "contextKind"> & { readonly context?: { readonly kind: string } } =>
-  contextKind === null ? play : { ...play, context: { kind: contextKind } };
+}: P): Omit<P, "contextKind" | "contextId"> & {
+  readonly context?: { readonly kind: string; readonly id: string | null };
+} => (contextKind === null ? play : { ...play, context: { kind: contextKind, id: contextId } });
 
 export const tastePlaysPage = (
   db: LibraryDatabase,
@@ -48,17 +53,18 @@ export const tastePlaysPage = (
     listenedMs: number;
     endReason: TasteHistory["plays"][number]["endReason"];
     contextKind: string | null;
+    contextId: string | null;
   }>(
     db,
     after,
     sql`pe.id, ${tasteSong} AS song, pe.video_id AS videoId,
       pe.started_at AS startedAt, pe.listened_ms AS listenedMs, pe.end_reason AS endReason,
-      pe.context_type AS contextKind`,
+      pe.context_type AS contextKind, pe.context_id AS contextId`,
     sql``,
   );
   return {
     rows: rows
-      .map(withContextKind)
+      .map(withContext)
       .flatMap(({ song, videoId, id: _id, ...play }) =>
         song !== null
           ? [{ ...play, trackId: String(song) }]

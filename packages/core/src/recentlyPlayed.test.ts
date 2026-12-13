@@ -148,7 +148,7 @@ describe("recentlyPlayedContexts", () => {
     const orbit = recordedPlayContext(magic, {
       id: "56",
       seed: { kind: "track", id: "yt:g" },
-      tasteOwner: { accountId: "acct-2" },
+      tasteMembers: [{ accountId: "acct-2" }],
     });
     const replay = mixReplayContext(orbit!);
     const read = plays(
@@ -212,6 +212,17 @@ describe("recordedPlayContext", () => {
       kind: "dj",
       id: "55",
     });
+  });
+
+  test("a Jam records its plays under the Jam, by its accounts, the owner left out", () => {
+    const jam = recordedPlayContext(magic, {
+      ...session({ kind: "list", id: "jam" }),
+      tasteMembers: [{ owner: true }, { accountId: "acct-2" }, { accountId: "acct-3" }],
+    });
+    assert.deepEqual(jam, { kind: "jam", id: "acct-2,acct-3" });
+    assert.deepEqual(recentlyPlayedContexts(plays([jam!.kind, jam!.id, "41", 900]), 12, true), [
+      { kind: "mix", context: jam, trackId: "41", playedAt: 900 },
+    ]);
   });
 
   test("any other queue keeps its context", () => {

@@ -177,6 +177,8 @@ class WaveAccountClientTest {
         "PUT" to "/v1/orbit",
         "DELETE" to "/v1/orbit",
         "GET" to "/v1/orbits",
+        "POST" to "/v1/listening",
+        "GET" to "/v1/listening",
       )
       for ((method, path) in allowed) {
         val body = if (method == "POST" || method == "PUT") "{}" else null
@@ -217,6 +219,8 @@ class WaveAccountClientTest {
         "PUT" to "/v1/orbits",
         "PUT" to "/v1/orbit?account=a",
         "GET" to "/v1/orbits?account=a",
+        "PUT" to "/v1/listening",
+        "GET" to "/v1/listening?account=a",
       ))
         assertEquals("$method $path", WaveAccountFailure.FORBIDDEN_REQUEST, failure { client.request(method, path, null) })
       assertEquals(allowed.size, service.received.size)

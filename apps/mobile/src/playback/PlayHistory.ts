@@ -80,6 +80,20 @@ export const playsImported = (): void => {
   for (const listener of recordedListeners) listener("imported");
 };
 
+const playStartListeners = new Set<(play: PlayEvent) => void>();
+
+/**
+ * Calls [listener] with every play as it starts here, from any source, in the foreground or
+ * from the playback service, whether or not the history could record it: Listening now sends
+ * it. Returns how to stop.
+ */
+export const onPlayStarted = (listener: (play: PlayEvent) => void): (() => void) => {
+  playStartListeners.add(listener);
+  return () => {
+    playStartListeners.delete(listener);
+  };
+};
+
 const playEndListeners = new Set<(end: PlayEnd) => void>();
 
 /**
@@ -176,6 +190,7 @@ export const layer = Layer.effectDiscard(
           const song = queued === undefined ? undefined : (queuedYtSong(queued) ?? undefined);
           rowId = write(store.recordPlay(step.play, tracker.fading !== null, song));
           if (rowId !== null) rowIds.set(identity(step.play), rowId);
+          for (const listener of playStartListeners) listener(step.play);
         } else {
           rowId = rowIds.get(identity(step.play));
           if (rowId !== undefined) write(store.endPlay(rowId, step.play));

@@ -56,6 +56,11 @@ export type SongRowSource = (
        * `queueEntryAdder`): the spoken label ends with it.
        */
       readonly addedBy?: string | undefined;
+      /**
+       * Whose orbits an Up Next song of a DJ Jam came from (Core's `jamEntryAdder`; null for
+       * the owner): the spoken label ends with it, in place of [addedBy].
+       */
+      readonly fromOrbits?: readonly (string | null)[] | undefined;
     }
   | {
       readonly kind: "history";
@@ -324,6 +329,10 @@ export const songRowView = (source: SongListRowSource, state: SongRowState = {})
     !unavailable &&
     trackRowDownloaded({ trackId: row.trackId, missing: row.missing, fileNotFound });
   const queue = source.kind === "queue";
+  const queueSpoken =
+    source.kind === "queue"
+      ? `${source.track?.title ?? text.row.song}, ${source.track?.artist ?? ""}${downloaded ? `, ${text.row.downloaded}` : ""}`
+      : "";
   const remoteSong = source.kind === "ytMusic" || source.kind === "unsearched";
   const download = row.missing || remoteSong ? (state.download ?? null) : null;
   const downloadLine = ytDownloadLine(download, catalogueOf(language));
@@ -372,12 +381,11 @@ export const songRowView = (source: SongListRowSource, state: SongRowState = {})
       ? { disabled, checked: selection === "checked" }
       : { disabled, selected: playing },
     accessibilityLabel: queue
-      ? // An Up Next song of a collaborative playlist ends its spoken label with who added it.
-        spokenWithAdder(
-          `${source.track?.title ?? text.row.song}, ${source.track?.artist ?? ""}${downloaded ? `, ${text.row.downloaded}` : ""}`,
-          source.kind === "queue" ? source.addedBy : undefined,
-          language,
-        )
+      ? // An Up Next song of a collaborative playlist ends its spoken label with who added it;
+        // a DJ Jam's song ends it with whose orbits it came from.
+        source.fromOrbits !== undefined && source.fromOrbits.length > 0
+        ? `${queueSpoken}, ${catalogueOf(language).playbackText.fromOrbits(source.fromOrbits)}`
+        : spokenWithAdder(queueSpoken, source.addedBy, language)
       : [
           row.title,
           credit,

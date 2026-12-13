@@ -22,6 +22,7 @@ import { startRecognizeTile } from "@/recognize/startRecognizeTile";
 import { applyCrossfade } from "@/settings/crossfade";
 import { applyNormalizeVolume } from "@/settings/normalizeVolume";
 import { applyStreamBuffer } from "@/settings/streamBuffer";
+import { startListeningNow } from "@/sync/listeningNow";
 import { WaveSync } from "@/sync/WaveSync";
 import { startAppUpdates } from "@/updates/appUpdates";
 import { startDownloads } from "@/ytmusic/YtDownloads";
@@ -93,7 +94,7 @@ const stampLooksKeptHere = (): void => {
  * Starts the app services that work without UI: the library store, the queue
  * and player sync, playback persistence and play history (one `appRuntime`),
  * the Android Auto responder, Auto's lyrics, the notification's star, the
- * Recognize tile, the searches of unsearched songs about to play, the
+ * Recognize tile, Listening now's starts, the searches of unsearched songs about to play, the
  * background fill of the others and the stamps of synced preference changes.
  * The Activity's root layout and the headless `WaveService` task (index.ts) both call it;
  * whichever comes first starts them, and later calls change nothing, so one
@@ -115,6 +116,8 @@ export const startServices = (by: ServicesStarter): void => {
   startedBy = by;
   console.log(`[wave] services started by the ${by}`);
   connectPlayer();
+  // Each song that starts goes up while the profile is public, with the app or without it.
+  startListeningNow();
   startPlayingSearches();
   // It reads every playlist's unsearched songs: in the app, after the first screen.
   if (by === "app") afterFirstSettled("backgroundFill", startBackgroundFill);

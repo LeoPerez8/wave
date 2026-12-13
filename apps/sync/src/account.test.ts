@@ -201,6 +201,10 @@ describe("DELETE /v1/account", () => {
       await service.request("PUT", "/v1/soulseek", { session, json: soulseek });
       await service.request("GET", "/v1/genius/search?q=Teardrop%20Massive%20Attack", { session });
       await service.request("PUT", "/v1/orbit", { session, json: orbitSummary(service.now) });
+      await service.request("POST", "/v1/listening", {
+        session,
+        json: orbitSummary(service.now).orbit[0],
+      });
       service.now += 24 * 60 * 60 * 1000;
     }
 

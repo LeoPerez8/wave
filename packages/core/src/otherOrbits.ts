@@ -5,6 +5,7 @@
  */
 
 import { sameOrder } from "./homeSections.ts";
+import { listeningLines, type KeptListening, type ListeningLine } from "./listeningNow.ts";
 import { IN_YOUR_ORBIT_SONGS } from "./magicQueueCarousel.ts";
 import { parseOrbitSummary, type OrbitSong, type OrbitSummary } from "./orbitSummary.ts";
 import { moveItem } from "./playlists.ts";
@@ -32,10 +33,17 @@ export interface OtherOrbitsEditEntry {
   readonly served: ServedOrbit | null;
 }
 
+/** One person's carousel, with the line under their name (Listening now, spec #2134). */
+export interface OtherOrbitCarousel {
+  readonly orbit: ServedOrbit;
+  /** What they're listening to or listened to in the last hour, or null for no line. */
+  readonly line: ListeningLine | null;
+}
+
 /** What Other orbits shows. */
 export interface OtherOrbitsShown {
-  /** The carousels, in the chosen order. */
-  readonly carousels: readonly ServedOrbit[];
+  /** The carousels: the listening first, then those who listened, then the rest as chosen. */
+  readonly carousels: readonly OtherOrbitCarousel[];
   /** Edit's list: the chosen first, in order, then everyone else who can show, by name. */
   readonly edit: readonly OtherOrbitsEditEntry[];
   /** Whether the card inviting the owner to choose people shows. */
@@ -50,8 +58,15 @@ export interface OtherOrbitsInput {
   readonly served: readonly ServedOrbit[];
   /** This account's id, never shown. */
   readonly self: string;
+  /** The phone's time. */
   readonly now: number;
+  /** Listening now as last read (`GET /v1/listening`), or null with none read. */
+  readonly listening?: KeptListening | null;
 }
+
+/** Where a line puts its carousel: the listening, then the listened, then the rest. */
+const lineRank = (line: ListeningLine | null): number =>
+  line === null ? 2 : line.kind === "listening" ? 0 : 1;
 
 /**
  * What Other orbits shows ([input]): a carousel for each chosen person,
@@ -59,13 +74,17 @@ export interface OtherOrbitsInput {
  * days and holds an orbit of 9 songs, never the owner's own. Edit lists the
  * chosen first, in order, those who can't show as unavailable, then everyone
  * else whose carousel could show. The invitation shows while no chosen person
- * shows and someone could.
+ * shows and someone could. Each carousel carries its line from [input].listening at the
+ * service's time: listening until the song's length has passed since its start, then listened
+ * until an hour after it; those listening come first, then those who listened, the rest after
+ * them, each kept in the chosen order. Nobody else's start shows.
  */
 export const otherOrbitsShown = ({
   chosen,
   served,
   self,
   now,
+  listening = null,
 }: OtherOrbitsInput): OtherOrbitsShown => {
   const from = recentWindowStart(now);
   const shows = (orbit: ServedOrbit): boolean =>
@@ -79,9 +98,13 @@ export const otherOrbitsShown = ({
     const orbit = byId.get(accountId) ?? null;
     return { accountId, chosen: true, available: orbit !== null && shows(orbit), served: orbit };
   });
-  const carousels = edit.flatMap((entry) =>
-    entry.available && entry.served !== null ? [entry.served] : [],
-  );
+  const lines = listeningLines(listening, now);
+  const carousels = edit
+    .flatMap((entry) => (entry.available && entry.served !== null ? [entry.served] : []))
+    .map((orbit, place) => ({ orbit, line: lines.get(orbit.accountId) ?? null, place }))
+    // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh array; Hermes lacks toSorted
+    .sort((a, b) => lineRank(a.line) - lineRank(b.line) || a.place - b.place)
+    .map(({ orbit, line }): OtherOrbitCarousel => ({ orbit, line }));
   const others = [...byId.values()]
     .filter((orbit) => !picked.includes(orbit.accountId) && shows(orbit))
     // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh array; Hermes lacks toSorted

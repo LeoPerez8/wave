@@ -4,8 +4,16 @@
  * page at a time, so the shelf costs a few songs however long the history.
  */
 
-import { ORBIT_PLAY_CONTEXT, orbitPlayContext, type PlayContext } from "./playEvents.ts";
+import {
+  JAM_PLAY_CONTEXT,
+  ORBIT_PLAY_CONTEXT,
+  REPLAY_PLAY_CONTEXT,
+  jamPlayContext,
+  orbitPlayContext,
+  type PlayContext,
+} from "./playEvents.ts";
 import { compareRefIds } from "./refOrder.ts";
+import { isTasteAccount } from "./tasteAccount.ts";
 
 /** A played song, as the store reads it for the shelf. */
 export interface LatestPlayedSong<Id = number> {
@@ -79,7 +87,7 @@ export interface RecentlyPlayedContext {
 export const SONG_PLAY_CONTEXT = "song";
 
 /**
- * The mixes: Magic Queue (one that follows another account's orbit too),
+ * The mixes: Magic Queue (one that follows another account's orbit, or a Jam, too),
  * DJ, Discover's mixes, Related (Now Playing's radio) and New from Artists
  * You Follow's Play. They have no page, so their card plays them again
  * (`mixReplayContext`).
@@ -87,6 +95,7 @@ export const SONG_PLAY_CONTEXT = "song";
 const MIXES: ReadonlySet<string> = new Set([
   "magic",
   ORBIT_PLAY_CONTEXT,
+  JAM_PLAY_CONTEXT,
   "dj",
   "discoverMix",
   "mix",
@@ -94,16 +103,13 @@ const MIXES: ReadonlySet<string> = new Set([
   "newReleases",
 ]);
 
-/** The play context of a mix played again from Recently played; its id names the mix. */
-const MIX_REPLAY = "replay";
-
 /**
  * What a mix's card plays its songs under: a context of its own, which
  * Recently played reads back as [mix], so the mix stays one card however
  * often it's played again, and no Magic Queue or DJ takes it for theirs.
  */
 export const mixReplayContext = (mix: PlayContext): PlayContext => ({
-  kind: MIX_REPLAY,
+  kind: REPLAY_PLAY_CONTEXT,
   id: `${mix.kind}:${mix.id ?? ""}`,
 });
 
@@ -120,7 +126,8 @@ export interface RecordedSession {
   readonly id: string;
   readonly seed: { readonly kind: string; readonly id: string };
   readonly plainPlay?: boolean;
-  readonly tasteOwner?: { readonly accountId: string };
+  /** Whose taste it follows (`MagicSession.tasteMembers`): an account, or the owner's marker. */
+  readonly tasteMembers?: readonly ({ readonly accountId: string } | { readonly owner: true })[];
 }
 
 /**
@@ -128,8 +135,9 @@ export interface RecordedSession {
  * the Magic Queue session saved: a session a plain play of a song began (a
  * Search tap) records its plays as that song's, and a DJ session as the DJ's,
  * so Recently played tells them from a Magic Queue. A session that follows
- * another account's taste records its plays under their orbit
- * (`orbitPlayContext`), which the owner's taste leaves out. Any other queue
+ * another account's taste alone records its plays under their orbit
+ * (`orbitPlayContext`), and a Jam (several taste members) under its accounts
+ * (`jamPlayContext`): the owner's taste leaves both out. Any other queue
  * keeps its context.
  */
 export const recordedPlayContext = (
@@ -137,7 +145,10 @@ export const recordedPlayContext = (
   session: RecordedSession | null,
 ): PlayContext | null => {
   if (context?.kind !== "magic" || session === null || session.id !== context.id) return context;
-  if (session.tasteOwner !== undefined) return orbitPlayContext(session.tasteOwner.accountId);
+  const members = session.tasteMembers ?? [];
+  const accounts = members.filter(isTasteAccount).map((member) => member.accountId);
+  if (members.length > 1) return jamPlayContext(accounts);
+  if (accounts.length === 1) return orbitPlayContext(accounts[0]!);
   if (session.plainPlay === true) return { kind: SONG_PLAY_CONTEXT, id: session.seed.id };
   if (session.seed.kind === "dj") return { kind: "dj", id: session.id };
   return context;
@@ -166,7 +177,7 @@ export const recentlyPlayedContext = (
   trackId: string,
 ): Pick<RecentlyPlayedContext, "kind" | "context"> => {
   const page = context === null || context.id === null ? undefined : PAGES[context.kind];
-  if (context?.kind === MIX_REPLAY && context.id !== null)
+  if (context?.kind === REPLAY_PLAY_CONTEXT && context.id !== null)
     return { kind: "mix", context: replayedMix(context.id) };
   if (context !== null && MIXES.has(context.kind)) return { kind: "mix", context };
   if (page !== undefined)

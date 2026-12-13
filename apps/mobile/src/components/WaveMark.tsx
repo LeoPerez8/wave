@@ -31,7 +31,10 @@ type Props = {
   readonly bottom?: string;
   /** The drawing's height, the waves centred in it; a [size] square by default. */
   readonly height?: number;
-  /** The waves' flow, while one runs or is about to (Home's title hint); absent: the still logo. */
+  /**
+   * The waves' flow, while one runs or is about to (Home's title hint, a Listening now line);
+   * absent: the still logo.
+   */
   readonly flow?: WaveFlow | undefined;
 };
 
@@ -45,11 +48,17 @@ const FLOW_FRAMES = 100;
 
 type FlowFrames = { readonly top: readonly string[]; readonly bottom: readonly string[] };
 
-/** The last flow's frames and their size: Home's waves have one size at a time. */
-let kept: { readonly size: number; readonly frames: FlowFrames } | undefined;
+/**
+ * Flows' frames by size: Home's title waves and Other orbits' Listening now waves (#2134) can
+ * flow at once at their own sizes, and each size's waves share theirs. A few sizes at most (a
+ * font scale change brings new ones), the oldest dropped first.
+ */
+const kept = new Map<number, FlowFrames>();
+const KEPT_SIZES = 4;
 
 const flowFrames = (size: number): FlowFrames => {
-  if (kept?.size === size) return kept.frames;
+  const before = kept.get(size);
+  if (before !== undefined) return before;
   const drawn = Array.from({ length: FLOW_FRAMES }, (_, i) =>
     logoIconPaths({ size, inset: 0, phase: i / FLOW_FRAMES }),
   );
@@ -57,7 +66,8 @@ const flowFrames = (size: number): FlowFrames => {
     top: drawn.map((frame) => frame.top),
     bottom: drawn.map((frame) => frame.bottom),
   };
-  kept = { size, frames };
+  if (kept.size >= KEPT_SIZES) kept.delete(kept.keys().next().value!);
+  kept.set(size, frames);
   return frames;
 };
 

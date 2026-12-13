@@ -279,6 +279,33 @@ export const playbackTextEn = {
   relatedFrom: (title: string) => `Related · from ${title}`,
   /** Up Next over a Magic Queue that follows another account's taste (`MagicSession.tasteOwner`). */
   magicQueueOrbit: (name: string) => `Magic Queue · ${name}'s orbit`,
+  /** Up Next over a DJ Jam (spec #2118): its people in selection order, the owner as [jamYou]. */
+  magicQueueJam: (names: readonly string[]) => `Magic Queue · Jam with ${names.join(", ")}`,
+  /** The owner, as a Jam's label names them. */
+  jamYou: "you",
+  /**
+   * An Up Next song's spoken attribution in a DJ Jam (spec #2118): whose orbits it came from,
+   * strongest first, null for the owner, whose orbit is read first among several. None reads as
+   * nothing.
+   */
+  fromOrbits: (names: readonly (string | null)[]) => {
+    const others = names.flatMap((name) => (name === null ? [] : [`${name}'s`]));
+    const whose = others.length < names.length ? ["your", ...others] : others;
+    if (whose.length === 0) return "";
+    const list =
+      whose.length === 1
+        ? whose[0]!
+        : `${whose.slice(0, -1).join(", ")} and ${whose[whose.length - 1]!}`;
+    return `From ${list} ${whose.length > 1 ? "orbits" : "orbit"}`;
+  },
+  /** The playing song's card entry that saves a Jam as a playlist (spec #2118). */
+  saveJamAsPlaylist: "Save as Playlist",
+  /** The playlist a Jam is saved as: its people in selection order, the owner left out. */
+  jamPlaylistName: (names: readonly string[]) => `Jam · ${names.join(", ")}`,
+  /** The toast after a Jam is saved, and its action that opens the playlist. */
+  jamSaved: (name: string) => `Saved ${name}`,
+  openJamPlaylist: "Open",
+  jamSaveFailed: "Couldn't save the Jam as a playlist",
   /** Up Next's heading over a queue a section of Home played (New from Artists You Follow). */
   upNextFrom: (title: string) => `Up next · from ${title}`,
   newQueuePlaying: "New queue playing",

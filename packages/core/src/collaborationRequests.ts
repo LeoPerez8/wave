@@ -1,13 +1,15 @@
 /**
  * The sync service's routes for collaborative playlists (`apps/sync/README.md`, Collaborative
  * playlists, Invites, `PUT /v1/account/name`) and for public orbits (Public orbits: the
- * account's summary and the ones Other orbits shows), as the app calls them. The session token
+ * account's summary and the ones Other orbits shows, and Listening now's starts), as the app
+ * calls them. The session token
  * stays with the phone's native module and the desktop's main process, which send each request
  * only when `isCollaborationRequest` takes it; this builds the requests and reads the answers.
  * An answer is what the route gives, a refusal the caller can act on, or a failure.
  */
 import { accountPhotoUrl } from "./accountPhoto.ts";
 import type { InviteAccount, PendingInvite } from "./collaborationScreen.ts";
+import { parseServedListening, type ListeningStart, type ServedListening } from "./listeningNow.ts";
 import { type OrbitSummary, parseOrbitSummary } from "./orbitSummary.ts";
 import type { ServedOrbit } from "./otherOrbits.ts";
 import {
@@ -415,6 +417,25 @@ export const orbitsCall = (): CollaborationCall<readonly ServedOrbit[]> =>
     }),
   );
 
+/**
+ * `POST /v1/listening`: [start] is the song that just started on this phone (Listening now). The
+ * service refuses it while the account's profile is private; the phone never sends it again.
+ */
+export const listeningStartCall = (start: ListeningStart): CollaborationCall<null> =>
+  call("POST", "/v1/listening", start, nothing);
+
+/**
+ * `GET /v1/listening`: the other public accounts' starts from the last hour and the service's
+ * time (Listening now); a row that isn't a start is dropped.
+ */
+export const listeningCall = (): CollaborationCall<ServedListening> =>
+  call(
+    "GET",
+    "/v1/listening",
+    undefined,
+    some((body) => parseServedListening(parse(body))),
+  );
+
 /** An id or cursor as the routes take it in a query. */
 const ID = "[0-9A-Za-z_-]{1,128}";
 
@@ -441,6 +462,8 @@ const ALLOWED: readonly (readonly [CollaborationMethod, RegExp])[] = [
   ["PUT", /^\/v1\/orbit$/],
   ["DELETE", /^\/v1\/orbit$/],
   ["GET", /^\/v1\/orbits$/],
+  ["POST", /^\/v1\/listening$/],
+  ["GET", /^\/v1\/listening$/],
 ];
 
 /**

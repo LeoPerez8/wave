@@ -31,7 +31,9 @@ import {
   type QueueTimeAhead,
   magicYtSong,
   magicQueueLibraryOnlyLine,
+  magicSessionAccounts,
   magicSessionDisliked,
+  magicSessionMemberTastes,
   magicSessionTaste,
   magicPlaySignal,
   magicQueueEdits,
@@ -55,7 +57,7 @@ import {
   type MagicSession,
   type MagicSignalKind,
   type QueueState,
-  type MagicTasteOwner,
+  type MagicTasteMember,
   type YtSong,
   ytTrackId,
 } from "@wave/core";
@@ -108,7 +110,7 @@ import { fillingPlay } from "./fillingPlay";
 import { readQueueContinuationSeed } from "./queueContinuationSeed";
 import { savedDiscoverMixForContinuation } from "../home/discoverMixes";
 import { makeQueueLengths } from "./queueLengths";
-import { orbitLibraryId, readOrbitLibrary } from "./orbitLibrary";
+import { readSessionOrbitLibraries, sessionOrbitLibraryId } from "./orbitLibrary";
 import { latestTasteProfile, tasteProfileForRecommendation } from "./TasteProfile";
 import { cacheYtCoversInBackground, ytQueueTrack } from "./ytQueueTracks";
 
@@ -129,11 +131,11 @@ let startingLibrary: {
 
 /** The taste [session] ranks with now: the owner's, or the account's whose orbit it follows. */
 const sessionTasteNow = (session: MagicSession) =>
-  magicSessionTaste(session, latestTasteProfile(), orbitLibraryId(session.tasteOwner));
+  magicSessionTaste(session, latestTasteProfile(), sessionOrbitLibraryId(session));
 
 /** The songs [session] leaves out now: the owner's dislikes, and those of the account it follows. */
 const sessionDislikedNow = (session: MagicSession) =>
-  magicSessionDisliked(session, dislikedSongsNow(), orbitLibraryId(session.tasteOwner));
+  magicSessionDisliked(session, dislikedSongsNow(), sessionOrbitLibraryId(session));
 
 const save = (session: MagicSession): void => {
   magicSession.set(session);
@@ -335,8 +337,16 @@ export interface MagicStart {
   readonly faithful?: boolean;
   /** A plain play of the song began it (a Search tap, a song link): Up Next says Related. */
   readonly plainPlay?: boolean;
-  /** Another account whose taste it follows (an orbit's songs, `startOrbitMagicQueue`). */
-  readonly tasteOwner?: MagicTasteOwner;
+  /** Whose taste it follows (an orbit's account, `startOrbitMagicQueue`); none for the owner's own. */
+  readonly tasteMembers?: readonly MagicTasteMember[];
+  /** The songs to start with, by queue track id: the first that's among the seed's plays (a Jam's). */
+  readonly first?: readonly string[];
+  /** The ranking choices it keeps (DJ's Adjust, for a Jam: `startJamMagicQueue`). */
+  readonly dj?: DjSettings;
+  /** A list seed's songs' taste members, by queue track id (a Jam's: `MagicSeedSong.members`). */
+  readonly seedMembers?: ReadonlyMap<string, readonly string[]>;
+  /** DJ closed while it was read: nothing starts, and the queue is left alone. */
+  readonly closed?: AbortSignal;
 }
 
 /**
@@ -350,18 +360,28 @@ export interface MagicStart {
  * streamed ones included, drawn again each batch by their counted plays
  * (`magicBatchRadios`), streamed plays included; known genres only rank them.
  * YouTube Music's share of a batch starts at Discover's New music level
- * (`discoverLevel`), from Home or any long-press menu.
+ * (`discoverLevel`), from Home or any long-press menu. Whether the queue
+ * started comes back.
  */
 export const startMagicQueue = (
   seed: MagicSeed,
   seedSongs: readonly SongRow[],
   streamedSongs: readonly YtSong[] = [],
   continuation?: QueueState,
-  { faithful = false, plainPlay = false, tasteOwner }: MagicStart = {},
+  {
+    faithful = false,
+    plainPlay = false,
+    tasteMembers,
+    first: firstWanted,
+    dj,
+    seedMembers,
+    closed,
+  }: MagicStart = {},
 ) =>
   Effect.gen(function* () {
     // Another account's orbit plays from the Library alone with YT Music off.
-    if (continuation === undefined && !ytMusicEnabled() && tasteOwner === undefined) return;
+    const followsAccounts = magicSessionAccounts({ tasteMembers }).length > 0;
+    if (continuation === undefined && !ytMusicEnabled() && !followsAccounts) return false;
     const startedAt = Date.now();
     const playable = seedSongs.filter(songHasFile);
     // A list seed's songs are radio seeds, with or without a file.
@@ -386,28 +406,31 @@ export const startMagicQueue = (
       : new Map<string, number>();
     const names = new Map(artists.map((artist) => [artist.id, artist.name]));
     const listSeedSongs = (): MagicSeedSong[] =>
-      magicListSeedSongs(
-        [
-          ...seedSongs.map((song) => ({
-            source: "library" as const,
-            track: {
-              id: song.id,
-              title: song.title,
-              artists: song.artistIds.flatMap((id) => names.get(id) ?? []),
-              durationMs: song.durationMs,
-              ...(videoIds.get(song.id) === undefined ? {} : { videoId: videoIds.get(song.id)! }),
-            },
-          })),
-          ...streamed.map((song) => ({ source: "stream" as const, song })),
-        ],
-        plays,
+      withSeedMembers(
+        magicListSeedSongs(
+          [
+            ...seedSongs.map((song) => ({
+              source: "library" as const,
+              track: {
+                id: song.id,
+                title: song.title,
+                artists: song.artistIds.flatMap((id) => names.get(id) ?? []),
+                durationMs: song.durationMs,
+                ...(videoIds.get(song.id) === undefined ? {} : { videoId: videoIds.get(song.id)! }),
+              },
+            })),
+            ...streamed.map((song) => ({ source: "stream" as const, song })),
+          ],
+          plays,
+        ),
+        seedMembers,
       );
     const current =
       continuation === undefined ? undefined : continuation.entries[continuation.index];
     const currentTrack = current === undefined ? undefined : queueTracks.get().get(current.trackId);
     // An orbit's streamed songs can play first: its owner may have none of them in the Library.
     const streamedFirst =
-      tasteOwner === undefined || !ytMusicEnabled()
+      !followsAccounts || !ytMusicEnabled()
         ? []
         : streamed.map((song) =>
             magicYtSong({ trackId: ytTrackId(song.videoId), artists: song.artists }, () => null),
@@ -467,12 +490,17 @@ export const startMagicQueue = (
       ytShare: magicQueueShare(discoverLevel.get()),
       faithful: faithful || continuation !== undefined,
       plainPlay,
-      ...(tasteOwner === undefined ? {} : { tasteOwner }),
+      // A Jam's artists are its members' top ones, the owner's from their live taste.
+      ...(tasteMembers === undefined ? {} : { tasteMembers, ownTaste: latestTasteProfile() }),
+      ...(firstWanted === undefined ? {} : { first: firstWanted }),
+      ...(dj === undefined ? {} : { dj }),
     });
-    if (started === null) return;
+    // DJ closed while it was read (a Jam's Play): the queue is left alone.
+    if (started === null || aborted(closed)) return false;
     if (continuation !== undefined) {
       // Reads can finish after a skip, Repeat, a timer or a new Play. None adopts a stale session.
-      if (queueState.get() !== continuation || continuationSeedNow(continuation) === null) return;
+      if (queueState.get() !== continuation || continuationSeedNow(continuation) === null)
+        return false;
       const session = continueMagicQueue(started.session, continuation);
       const queue = yield* Queue;
       yield* queue.dispatch({
@@ -480,28 +508,40 @@ export const startMagicQueue = (
         sessionId: session.id,
         from: continuation,
       });
-      if (queueState.get().context?.id !== session.id) return;
+      if (queueState.get().context?.id !== session.id) return false;
       startingLibrary = { songs: playable, artists };
       batchStart = { id: session.id, at: startedAt, first: true };
       failedBatch.set(null);
       emptyBatch.set(null);
       save(session);
-      return;
+      return true;
     }
     const first = playable.find((song) => String(song.id) === started.first);
     const firstStreamed =
       first === undefined
         ? streamed.find((song) => ytTrackId(song.videoId) === started.first)
         : undefined;
-    if (first === undefined && firstStreamed === undefined) return;
+    if (first === undefined && firstStreamed === undefined) return false;
+    const track = first === undefined ? yield* ytQueueTrack(firstStreamed!) : toQueueTrack(first);
+    if (aborted(closed)) return false;
     startingLibrary = { songs: playable, artists };
-    yield* begin(
-      started.session,
-      startedAt,
-      first === undefined ? yield* ytQueueTrack(firstStreamed!) : toQueueTrack(first),
-    );
+    yield* begin(started.session, startedAt, track);
     if (firstStreamed !== undefined) yield* cacheYtCoversInBackground([firstStreamed]);
+    return true;
   }).pipe(namedWork("Magic Queue start"));
+
+/** Whether [signal] aborted by now: read again after each wait. */
+const aborted = (signal: AbortSignal | undefined): boolean => signal?.aborted === true;
+
+/** [songs], each with its taste members in [members] (by queue track id), when it has any. */
+const withSeedMembers = (
+  songs: readonly MagicSeedSong[],
+  members: ReadonlyMap<string, readonly string[]> | undefined,
+): MagicSeedSong[] =>
+  songs.map((song) => {
+    const of = members?.get(song.id.slice("song:".length));
+    return of === undefined || of.length === 0 ? song : { ...song, members: of };
+  });
 
 /**
  * Starts a Magic Queue from a streamed YT Music [song] (its long-press menu
@@ -513,7 +553,7 @@ export const startMagicQueue = (
  */
 export const startStreamedMagicQueue = (
   song: YtSong,
-  { faithful = false, plainPlay = false, tasteOwner }: MagicStart = {},
+  { faithful = false, plainPlay = false, tasteMembers }: MagicStart = {},
   libraryTrack?: SongRow,
 ) =>
   Effect.gen(function* () {
@@ -524,7 +564,7 @@ export const startStreamedMagicQueue = (
       ytShare: magicQueueShare(discoverLevel.get()),
       faithful,
       plainPlay,
-      ...(tasteOwner === undefined ? {} : { tasteOwner }),
+      ...(tasteMembers === undefined ? {} : { tasteMembers }),
       ...(libraryTrack?.path === null || libraryTrack === undefined
         ? {}
         : { firstTrackId: String(libraryTrack.id) }),
@@ -924,7 +964,7 @@ export const layer = Layer.effectDiscard(
         const catalog = latest.catalog ?? [];
         const graph = latest.graph;
         // A session that follows another account ranks with their taste, on this Library.
-        yield* readOrbitLibrary(wanted.tasteOwner).pipe(Effect.provideService(LibraryStore, store));
+        yield* readSessionOrbitLibraries(wanted).pipe(Effect.provideService(LibraryStore, store));
         const taste = sessionTasteNow(wanted);
         // A DJ session ranks with its own choices, whatever Discover's sliders say.
         const sliders = magicSessionSliders(wanted, discoverSliders.get());
@@ -974,7 +1014,14 @@ export const layer = Layer.effectDiscard(
         // joins meanwhile, so the batch saves a session that holds every song queued.
         completing = session.id;
         const batch = yield* runSteps(
-          completeMagicRadioBatchSteps(session, candidates, likedCandidates, yt.fallback),
+          completeMagicRadioBatchSteps(
+            session,
+            candidates,
+            likedCandidates,
+            yt.fallback,
+            // A Jam shares the batch's places among its members (`jamSharedBatchSteps`).
+            magicSessionMemberTastes(session, latestTasteProfile(), sessionOrbitLibraryId(session)),
+          ),
           freeTurnEffect,
         );
         if (batch.trackIds.length === 0)
@@ -1141,7 +1188,7 @@ export const layer = Layer.effectDiscard(
             freeTurnEffect,
           );
           const songs = yield* runSteps(mapSteps(playable, mapLibrary), freeTurnEffect);
-          yield* readOrbitLibrary(session.tasteOwner).pipe(
+          yield* readSessionOrbitLibraries(session).pipe(
             Effect.provideService(LibraryStore, store),
           );
           const picked = yield* runSteps(
@@ -1275,7 +1322,7 @@ export const layer = Layer.effectDiscard(
       if (session === null) return;
       fork(
         Effect.gen(function* () {
-          yield* readOrbitLibrary(session.tasteOwner).pipe(
+          yield* readSessionOrbitLibraries(session).pipe(
             Effect.provideService(LibraryStore, store),
           );
           if (activeMagicSession()?.id !== session.id) return;

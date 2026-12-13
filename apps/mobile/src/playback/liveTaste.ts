@@ -1,8 +1,8 @@
 import {
-  ORBIT_PLAY_CONTEXT,
   parseTrackId,
   tasteLearned,
   tasteLearnedSteps,
+  tasteLeavesOut,
   tastePlaySignal,
   type MagicSong,
   type PlayContext,
@@ -236,7 +236,7 @@ export const makeLiveTaste = <R>({
      * A play ended: one played to the end, or skipped within its first 30 s
      * (`tastePlaySignal`), moves the profile, a streamed song's as a Library
      * song's: both are in the history it's derived from again. A play of
-     * someone else's orbit (`orbitPlayContext`) is left out, as the history
+     * someone else's orbit (`orbitPlayContext`) or a Jam (`jamPlayContext`) is left out, as the history
      * leaves it out.
      */
     played: (
@@ -244,7 +244,7 @@ export const makeLiveTaste = <R>({
         readonly context?: PlayContext | null;
       },
     ) => {
-      const kind = play.context?.kind === ORBIT_PLAY_CONTEXT ? null : tastePlaySignal(play);
+      const kind = tasteLeavesOut(play.context) ? null : tastePlaySignal(play);
       return kind === null ? Effect.void : learn(kind, [play.trackId], play.startedAt);
     },
 

@@ -69,6 +69,10 @@ const [{ useOtherOrbits, currentOtherOrbits }] = await loadWithStubs<
   "@/lib/stepped": stubModule(`export const namedWork = () => (work) => work;`),
   "@/library/backgroundReads": stubModule(`export const asBackgroundReads = (work) => work;`),
   "./homeWork": stubModule(`export const homeTurnOf = (turn) => turn;`),
+  "./listeningNowStore": stubModule(
+    `export const useListeningNow = () => null;
+     export const keptListening = () => null;`,
+  ),
   "@wave/client/artworkLookup": stubModule(`export const findSongCover = async () => null;`),
   "@wave/client/artworkUri": stubModule(`export const artworkUri = () => undefined;`),
 });

@@ -461,13 +461,13 @@ export const settingsEn = {
   },
   publicProfile: {
     label: "Public profile",
-    line: "People with a Wave account see your name, photo and orbit, and can play a Magic Queue your taste guides.",
+    line: "People with a Wave account see your name, photo, orbit and the song you're playing, and can play a Magic Queue your taste guides.",
     noticeTitle: "Your profile is now public",
     noticeLine: "Wave accounts can now listen through each other's taste. Others see:",
     nameTitle: "Your name and photo",
     name: "From your Google account, as on Wave Account.",
     orbitTitle: "Your orbit",
-    orbit: "The 9 songs you played most in the last 14 days.",
+    orbit: "The 9 songs you played most in the last 14 days, and the song you're playing now.",
     tasteTitle: "Your taste",
     taste: "What guides your Magic Queue, so theirs picks songs the way yours does.",
     noticeNote:

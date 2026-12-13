@@ -150,3 +150,17 @@ test("mood features are read only for a session with a mood, never on Home's sta
   }
   assert.ok(reads >= 5, "the DJ's and the stand-ins' mood reads were found");
 });
+
+test("Home's DJ card reads the Wave account only when it's left in Jam (#1607)", () => {
+  // The card is on Home, so an account read there runs on every start; it shows the owner's
+  // photo only in Jam, so DJ mode reads nothing.
+  assert.match(read("home/DjCard.tsx"), /usePersonLook\(jam !== null\)/);
+  assert.match(read("dj/jamPersonLook.ts"), /useOwnAccount\(wanted\)/);
+  const own = read("sync/ownAccount.ts");
+  const effect = own.slice(own.indexOf("useEffect("));
+  assert.ok(
+    effect.indexOf("if (!wanted) return;") >= 0 &&
+      effect.indexOf("if (!wanted) return;") < effect.indexOf("WaveAccount.session()"),
+    "the account is read only while wanted",
+  );
+});
