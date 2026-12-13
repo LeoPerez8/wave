@@ -102,3 +102,30 @@ catalogue titles, so the homonym guard isn't replayed.
 The owner's report on this run, with the inspection findings and the recommendation, is
 `docs/research/genre-pilot-report.md`. The inspection notes that name recordings stay in the pilot
 directory as `inspection.md`.
+
+## Usable evidence in radio queues (#2143)
+
+```sh
+node scripts/genre-pilot/measure-usable-evidence.ts
+```
+
+This reads the frozen sample, baseline, fill and replay outputs. It reports the processed copy and
+recording inventory; confirmed, provisional, conflicting and unknown replay outcomes; family and
+distinct-style coverage by evidence origin; provisional hints; and cached sound features by origin.
+Pending and cleared states are reported as unavailable when the frozen inputs do not record them.
+The style comparison follows #2142: only direct or confirmed rows are eligible, and a recording is
+distinct when its first Core style key is not a standard family key.
+
+An authorized real radio sample is optional. Supply a separate file as `radio-batches.json` in this
+private directory, or set `WAVE_RADIO_SAMPLE` to its path. The input must declare
+`{"kind":"recorded-radio-sample","authorized":true,"synthetic":false}` and contain
+`sessions`, each with ordered `batches`, each with ordered `songs`. A song has a local-only
+`recording` key, evidence entries (`origin`, optional `family`, `style`, and `provisional`), and
+optional sound `features` keyed by origin. Session boundaries do not produce a pair; adjacent songs
+across batches in the same session do. Reports contain aggregates; the optional
+`radio-baseline-orders.json` keeps recording keys local beside the other private pilot data.
+
+The existing `queue.json` is a synthetic simulation summary and is deliberately not read as a real
+radio sample. With no authorized radio sample, pair coverage and baseline orders are reported as
+unavailable. The report and all inputs remain outside the repository. Repeated runs check that the
+same frozen inputs reproduce the same totals and orders.
