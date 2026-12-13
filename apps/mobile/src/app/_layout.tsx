@@ -187,9 +187,9 @@ export default function RootLayout() {
   }, [granted]);
 
   const genreLookups = useLyricsAndGenreLookupsEnabled();
-  // While "Fix songs online" is on: streamed songs' genres; mood lookups, which send candidate
-  // titles and artists to Deezer and ReccoBeats; and Library songs' mood features, by their
-  // file's ISRC tag. Each starts after the first screen settles, in this order.
+  // While "Fix songs online" is on: genres for Library songs and streams without one; mood
+  // lookups, which send candidate titles and artists to Deezer and ReccoBeats; and Library songs'
+  // mood features, by their file's ISRC tag. Each starts after the first screen settles, in this order.
   useEffect(() => {
     if (!granted || !genreLookups) return;
     let disposed = false;
@@ -201,8 +201,8 @@ export default function RootLayout() {
         });
       });
     const cancels = [
-      lookup("streamedGenres", () =>
-        import("@/library/streamedGenres").then((module) => module.startStreamedGenres),
+      lookup("genreClassification", () =>
+        import("@/library/genreClassification").then((module) => module.startGenreClassification),
       ),
       lookup("djMoodFeatures", () =>
         import("@/dj/djMoodLookup").then((module) => module.startDjMoodLookup),

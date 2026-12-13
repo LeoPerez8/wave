@@ -419,30 +419,48 @@ export const startGenrePass = (options: GenrePassOptions): GenrePass => {
   /** Copies tried since the last wake: a failed one isn't tried again in a loop. */
   let tried = new Set<string>();
 
+  /**
+   * The next copies to classify, most played first. A stream's song is read only for the
+   * streams in the batch (a long history isn't read whole on each batch); one without a song is
+   * stepped over until the next wake.
+   */
   const pendingCopies = (streamsOnly: boolean): PendingGenreCopy[] => {
-    const skip = [...tried];
-    const streams = pendingGenreStreams(db, version, skip);
-    const songs = options.streamedSongs(streams.map((stream) => stream.videoId));
-    const streamCopies = streams.flatMap((stream): PendingGenreCopy[] => {
-      const song = songs.get(stream.videoId);
-      if (song === undefined) return [];
-      return [
-        {
-          copy: videoGenreCopy(stream.videoId),
-          recording: {
-            title: song.title,
-            credit: song.artists.join(", "),
-            album: song.album ?? null,
-            durationMs: song.durationMs ?? 0,
+    for (;;) {
+      const skip = [...tried];
+      const streams = pendingGenreStreams(db, version, skip).map((stream) => ({
+        ...stream,
+        copy: videoGenreCopy(stream.videoId),
+      }));
+      const next = genrePassOrder<PendingGenreCopy | (typeof streams)[number]>(
+        streamsOnly ? streams : [...streams, ...pendingGenreTracks(db, version, skip)],
+      ).slice(0, BATCH);
+      if (next.length === 0) return [];
+      const videoIds = next.flatMap((copy) => ("videoId" in copy ? [copy.videoId] : []));
+      const songs =
+        videoIds.length === 0 ? new Map<string, YtAlbumSong>() : options.streamedSongs(videoIds);
+      const copies = next.flatMap((copy): PendingGenreCopy[] => {
+        if (!("videoId" in copy)) return [copy];
+        const song = songs.get(copy.videoId);
+        if (song === undefined) {
+          tried.add(copy.copy);
+          return [];
+        }
+        return [
+          {
+            copy: copy.copy,
+            recording: {
+              title: song.title,
+              credit: song.artists.join(", "),
+              album: song.album ?? null,
+              durationMs: song.durationMs ?? 0,
+            },
+            countedPlays: copy.countedPlays,
+            lastCountedAt: copy.lastCountedAt,
           },
-          countedPlays: stream.countedPlays,
-          lastCountedAt: stream.lastCountedAt,
-        },
-      ];
-    });
-    return genrePassOrder(
-      streamsOnly ? streamCopies : [...streamCopies, ...pendingGenreTracks(db, version, skip)],
-    );
+        ];
+      });
+      if (copies.length > 0) return copies;
+    }
   };
 
   const waitForWake = () =>
@@ -465,7 +483,7 @@ export const startGenrePass = (options: GenrePassOptions): GenrePass => {
         continue;
       }
       try {
-        if (batch.length === 0 || !idle) batch = pendingCopies(!idle).slice(0, BATCH);
+        if (batch.length === 0 || !idle) batch = pendingCopies(!idle);
         const next = batch.shift();
         if (next === undefined) {
           played = false;
