@@ -4065,6 +4065,7 @@ export {
 export type { DjRemembered } from "./djRemembered.ts";
 export {
   DJ_CARD_ARTISTS,
+  DJ_CARD_NAMES,
   djCardArtists,
   djCardJam,
   djCardJamLine,
@@ -4304,6 +4305,7 @@ export {
   jamOpened,
   jamPeople,
   jamReduce,
+  jamTapped,
   jamTasteMembers,
   jamView,
   readDjJamRemembered,

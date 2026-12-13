@@ -22,8 +22,8 @@ import { useShownCollaborations } from "@/library/collaborativePlaylists";
 import { LibraryStore } from "@/library/LibraryStore";
 import { appRuntime } from "@/library/runtime";
 import { useLocalisation } from "@/localisation/localisation";
-import { WaveAccount } from "@/native/waveAccount";
 import { magicSession } from "@/playback/magicSessionStore";
+import { useOwnAccount } from "@/sync/ownAccount";
 
 /** Up Next's adder cells: whether every row keeps one, and who added each entry, by its key. */
 export interface QueueAdders {
@@ -33,30 +33,6 @@ export interface QueueAdders {
 
 const NONE: QueueAdders = { reserved: false, byKey: new Map() };
 const NO_ADDERS: ReadonlyMap<number, string> = new Map();
-
-/** The signed-in account's name and photo, for the owner's cell in a Jam; null until known. */
-const useOwnAccount = (
-  wanted: boolean,
-): { name: string | null; photoUrl: string | null } | null => {
-  const [account, setAccount] = useState<{ name: string | null; photoUrl: string | null } | null>(
-    null,
-  );
-  useEffect(() => {
-    if (!wanted) return;
-    let live = true;
-    void WaveAccount.session().then(
-      (session) => {
-        if (live && session.status === "signedIn")
-          setAccount({ name: session.account.name, photoUrl: session.account.photoUrl });
-      },
-      () => {},
-    );
-    return () => {
-      live = false;
-    };
-  }, [wanted]);
-  return account;
-};
 
 /** The Jam [context] plays, if it's one: its Magic Queue session. */
 const useJamSession = (context: QueueContext | null): MagicSession | null => {

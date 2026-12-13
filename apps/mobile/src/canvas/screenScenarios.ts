@@ -399,6 +399,13 @@ const upNextJam = async (): Promise<void> => {
   await press(currentLocalisation().strings.playbackText.queue);
 };
 
+/** The playing song's card from Now Playing's ⋮ over the same Jam: Save as Playlist leads it. */
+const playingCardJam = async (): Promise<void> => {
+  await upNextJam();
+  const { openPlayingActions } = await import("@/playback/ActionsMenu");
+  openPlayingActions("full");
+};
+
 export const SCREEN_SCENARIOS: readonly CanvasScenario[] = [
   {
     ...screen("dj-jam", "/dj", "DJ in Jam: You, Marina and Caio picked from the public profiles."),
@@ -428,6 +435,15 @@ export const SCREEN_SCENARIOS: readonly CanvasScenario[] = [
     ),
     target: "playing-song",
     open: upNextJam,
+  },
+  {
+    ...screen(
+      "playing-card-jam",
+      "/",
+      "The playing song's card from Now Playing's ⋮ over a Jam: Save as Playlist comes first.",
+    ),
+    target: "playing-song",
+    open: playingCardJam,
   },
   {
     ...screen(

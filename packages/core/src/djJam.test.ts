@@ -7,6 +7,7 @@ import {
   jamOpened,
   jamPeople,
   jamReduce,
+  jamTapped,
   jamTasteMembers,
   jamView,
   OWNER_TASTE_MEMBER,
@@ -149,6 +150,44 @@ describe("Jam's people grid", () => {
     const again = jamReduce(grid, { type: "served", people: people([], [CAIO]) });
     assert.deepEqual(again.picked, [JAM_OWNER, "acc-caio"]);
     assert.deepEqual(ids(again), [JAM_OWNER, "acc-caio"]);
+  });
+
+  test("a tap before the served people are known keeps the rest of the remembered selection", () => {
+    // A first run, or the kept summaries cleared: the grid is You alone until they're read.
+    const remembered = [JAM_OWNER, "acc-marina", "acc-caio"];
+    const cold = jamOpened(people([], []), remembered);
+    assert.deepEqual(jamTapped({ remembered, grid: cold, id: JAM_OWNER, loaded: false }), [
+      "acc-marina",
+      "acc-caio",
+    ]);
+    const unpicked = ["acc-marina", "acc-caio"];
+    assert.deepEqual(
+      jamTapped({
+        remembered: unpicked,
+        grid: jamOpened(people([], []), unpicked),
+        id: JAM_OWNER,
+        loaded: false,
+      }),
+      ["acc-marina", "acc-caio", JAM_OWNER],
+    );
+    // Once they're read, a tap saves the selection kept to who is served.
+    const warm = jamOpened(people([], [CAIO]), remembered);
+    assert.deepEqual(jamTapped({ remembered, grid: warm, id: JAM_OWNER, loaded: true }), [
+      "acc-caio",
+    ]);
+  });
+
+  test("a tap saves no more than 6 people, the ones not yet known counted", () => {
+    const remembered = ["acc-ana", "acc-caio", "acc-marina", "acc-rafa", "acc-teo"];
+    const grid = jamOpened(people([], []), remembered);
+    assert.deepEqual(
+      jamTapped({ remembered: [...remembered, "acc-ze"], grid, id: JAM_OWNER, loaded: false }),
+      [...remembered, "acc-ze"],
+    );
+    assert.deepEqual(jamTapped({ remembered, grid, id: JAM_OWNER, loaded: false }), [
+      ...remembered,
+      JAM_OWNER,
+    ]);
   });
 
   test("the session's taste members follow the selection's order, with the summaries served", () => {

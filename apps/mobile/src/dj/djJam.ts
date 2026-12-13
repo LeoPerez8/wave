@@ -9,7 +9,7 @@ import {
   djCardJam,
   jamOpened,
   jamPeople,
-  jamReduce,
+  jamTapped,
   jamView,
   readDjJamRemembered,
   storedDjJamRemembered,
@@ -55,24 +55,28 @@ const peopleNow = (chosen: readonly string[], served: readonly ServedOrbit[]) =>
 /**
  * Jam's grid: the people served now (Other orbits' kept summaries) with the
  * remembered selection, what it shows, and a tap's change, kept at once.
+ * Before any summaries are kept, a tap keeps the remembered people the grid
+ * can't show yet (Core's `jamTapped`).
  */
 export const useJamGrid = (): {
   readonly grid: JamGrid;
   readonly view: JamView;
   readonly toggle: (id: string) => void;
 } => {
-  const { chosen, served } = useOtherOrbitsSources();
+  const { chosen, served, loaded } = useOtherOrbitsSources();
   const { picked } = djJamRemembered.useValue();
   const people = useMemo(() => peopleNow(chosen, served), [chosen, served]);
   const grid = useMemo(() => jamOpened(people, picked), [people, picked]);
   const view = useMemo(() => jamView(grid), [grid]);
   const toggle = useCallback(
-    (id: string) =>
+    (id: string) => {
+      const remembered = djJamRemembered.get();
       djJamRemembered.set({
-        ...djJamRemembered.get(),
-        picked: jamReduce(grid, { type: "toggle", id }).picked,
-      }),
-    [grid],
+        ...remembered,
+        picked: jamTapped({ remembered: remembered.picked, grid, id, loaded }),
+      });
+    },
+    [grid, loaded],
   );
   return { grid, view, toggle };
 };
@@ -86,6 +90,7 @@ export const useDjCardJam = (): DjCardJam | null => {
   const { mode } = useDjMode();
   const { chosen, served } = useOtherOrbitsSources();
   const { picked } = djJamRemembered.useValue();
+  // In DJ mode the card is DJ's whatever the selection: no grid to work out.
   return useMemo(
     () => (mode === "jam" ? djCardJam(mode, jamOpened(peopleNow(chosen, served), picked)) : null),
     [mode, chosen, served, picked],

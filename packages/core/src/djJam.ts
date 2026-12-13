@@ -93,6 +93,29 @@ export const jamReduce = (grid: JamGrid, action: JamAction): JamGrid => {
   return pickable(grid, action.id) ? { ...grid, picked: [...grid.picked, action.id] } : grid;
 };
 
+/**
+ * The selection to remember after a tap on [id] in [grid], from the one
+ * [remembered] (`DjJamRemembered.picked`). Once the served people are known
+ * ([loaded]), it's the grid's selection after the tap, so whoever is no longer
+ * served is dropped. Until then (a first run, the kept summaries cleared) the
+ * grid lacks people still served, and the remembered ones it lacks are kept
+ * in their places; a pick that would make more than 6 counting them is no pick.
+ */
+export const jamTapped = (input: {
+  readonly remembered: readonly string[];
+  readonly grid: JamGrid;
+  readonly id: string;
+  readonly loaded: boolean;
+}): readonly string[] => {
+  const { remembered, grid, id, loaded } = input;
+  const next = jamReduce(grid, { type: "toggle", id }).picked;
+  if (loaded) return next;
+  const inGrid = new Set(grid.people.map((person) => person.id));
+  const kept = remembered.filter((picked) => !inGrid.has(picked) || next.includes(picked));
+  const added = next.filter((picked) => !kept.includes(picked));
+  return kept.length + added.length > JAM_MAX_MEMBERS ? remembered : [...kept, ...added];
+};
+
 /** A person's tile as Jam's grid draws it. */
 export interface JamTile {
   readonly person: JamPerson;
@@ -145,8 +168,10 @@ const tasteMember = (person: JamPerson): MagicTasteMember =>
  * The taste members a Jam of [grid] starts with, in selection order
  * (`MagicSession.tasteMembers`); null while Play can't start one.
  */
-export const jamTasteMembers = (grid: JamGrid): readonly MagicTasteMember[] | null =>
-  jamView(grid).canPlay ? jamView(grid).selection.map(tasteMember) : null;
+export const jamTasteMembers = (grid: JamGrid): readonly MagicTasteMember[] | null => {
+  const view = jamView(grid);
+  return view.canPlay ? view.selection.map(tasteMember) : null;
+};
 
 /** Where DJ's mode and Jam's selection are kept, on this device only (not synced). */
 export const DJ_JAM_SETTING = "dj.jam";

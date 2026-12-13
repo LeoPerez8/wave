@@ -946,10 +946,11 @@ export function UpNextList({
     ],
   );
   // Legend List re-renders a row only when its item or extraData changes, and a
-  // queue picked back up after JS restarted learns its tracks after the first render.
+  // queue picked back up after JS restarted learns its tracks after the first render;
+  // a Jam's cells learn the owner's account after it too.
   const rowState = useMemo(
-    () => ({ tracks, missingIds, drag, selection }),
-    [tracks, missingIds, drag, selection],
+    () => ({ tracks, missingIds, drag, selection, adders }),
+    [tracks, missingIds, drag, selection, adders],
   );
 
   const failure = batchFailed ? (

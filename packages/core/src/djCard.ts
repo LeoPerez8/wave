@@ -19,6 +19,9 @@ import type { MagicTasteMember } from "./magicQueue.ts";
 /** The most faces the DJ card shows. */
 export const DJ_CARD_ARTISTS = 4;
 
+/** The most names the DJ card's line starts with, before the card shortens it to fit. */
+export const DJ_CARD_NAMES = 2;
+
 /**
  * The artists Home's DJ card shows, at most `DJ_CARD_ARTISTS`: the artist
  * tiles of the selection the last DJ was started from ([remembered]), in the
@@ -50,7 +53,7 @@ export const djCardArtists = ({
 };
 
 /** The names shown under DJ on Home, in selection order, and how many follow them. */
-export const djCardSelection = (tiles: readonly DjTile[], maxNames = 2) => {
+export const djCardSelection = (tiles: readonly DjTile[], maxNames = DJ_CARD_NAMES) => {
   const names = tiles.slice(0, Math.max(0, maxNames)).map((tile) => tile.name);
   return { names, more: tiles.length - names.length };
 };
@@ -85,7 +88,7 @@ export const djCardJam = (mode: DjMode, grid: JamGrid): DjCardJam | null => {
  */
 export const djCardJamLine = (
   people: readonly JamPerson[],
-  maxNames = 2,
+  maxNames = DJ_CARD_NAMES,
   catalogue: Catalogue = en,
 ): string => {
   const names = people
