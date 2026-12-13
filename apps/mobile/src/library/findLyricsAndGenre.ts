@@ -275,9 +275,8 @@ export const cancelFixSongs = (): void => {
 };
 
 export const readMenuSound = (ids: number[], videos: string[]) =>
-  // oxlint-disable-next-line react/rules-of-hooks -- Effect service access.
   appRuntime
-    .runPromise(LibraryStore.use((store) => store.missingMenuSound(ids, videos, [])))
+    .runPromise(Effect.flatMap(LibraryStore, (store) => store.missingMenuSound(ids, videos, [])))
     .catch(() => false);
 
 let showingSummary = false;
