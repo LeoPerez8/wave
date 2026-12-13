@@ -100,12 +100,19 @@ load_processes() {
   process_table+=$'\n'
 }
 
-# The process that runs this script: Git Bash's Windows PID, else the shell's own.
+# Where the walk to the holder starts. Git Bash: the Windows PID of the outermost Git Bash
+# process above this script, since the Windows processes between MSYS ones may be gone already.
+# Elsewhere: this shell.
 self_pid() {
+  local pid="$$" parent
   if [ -n "${WAVE_LANE_SELF:-}" ]; then
     echo "$WAVE_LANE_SELF"
   elif [ -r "/proc/$$/winpid" ]; then
-    cat "/proc/$$/winpid"
+    while parent="$(cat "/proc/$pid/ppid" 2>/dev/null)" && [ "$parent" != 1 ] &&
+      [ -r "/proc/$parent/winpid" ]; do
+      pid="$parent"
+    done
+    cat "/proc/$pid/winpid"
   else
     echo "$$"
   fi
