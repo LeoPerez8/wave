@@ -24,7 +24,6 @@ import {
   magicListSeedSongs,
   completeMagicRadioBatch,
   completeMagicRadioBatchSteps,
-  magicQueueTransitionOrder,
   filterSteps,
   continueMagicQueue,
   queueContinuation,
@@ -61,6 +60,7 @@ import {
   type MagicTasteMember,
   type YtSong,
   ytTrackId,
+  parseTrackId,
 } from "@wave/core";
 import * as Effect from "effect/Effect";
 import * as Cause from "effect/Cause";
@@ -98,6 +98,7 @@ import {
   magicQueueDjLibraryRanking,
   magicQueueFirstRadioSong,
   magicQueueYtCandidates,
+  magicStreamedSong,
   releaseMagicRadioRead,
   startMagicRadioRead,
 } from "./magicQueueRadio";
@@ -865,9 +866,8 @@ const fork = (
  * The signals that ask an empty pick again (`magicPickDue`): a play's end or a
  * skip just moves through the queue, which the same inputs would answer alike.
  */
-const ASKS_AGAIN: ReadonlySet<MagicSignalKind> = new Set(["favorite", "download", "added"]);
-/** Controlled replay switch for #2146; kept off until the offline and listening checks finish. */
 const MAGIC_QUEUE_TRANSITIONS_EXPERIMENT = false;
+const ASKS_AGAIN: ReadonlySet<MagicSignalKind> = new Set(["favorite", "download", "added"]);
 
 /**
  * Bumped by each ask for a batch again (a signal of `ASKS_AGAIN`, a slider
@@ -1016,24 +1016,38 @@ export const layer = Layer.effectDiscard(
         // Completed in slices (#1448): the Close fill re-ranks every candidate. No stand-in
         // joins meanwhile, so the batch saves a session that holds every song queued.
         completing = session.id;
-        const fallbackPoolIds = new Set<string>();
-        const fallback =
-          yt.fallback === undefined
-            ? undefined
-            : () => {
-                const fills = yt.fallback!();
-                for (const candidate of [...fills.seed, ...fills.liked])
-                  fallbackPoolIds.add(candidate.trackId);
-                return fills;
-              };
         const batch = yield* runSteps(
           completeMagicRadioBatchSteps(
             session,
             candidates,
             likedCandidates,
-            fallback,
+            yt.fallback,
             // A Jam shares the batch's places among its members (`jamSharedBatchSteps`).
             magicSessionMemberTastes(session, latestTasteProfile(), sessionOrbitLibraryId(session)),
+            MAGIC_QUEUE_TRANSITIONS_EXPERIMENT && sliders.faithfulness !== 5 && yt.transitionData
+              ? () => {
+                  const queueNow = queueState.get();
+                  const id = queueNow.entries.at(-1)?.trackId;
+                  const data = yt.transitionData;
+                  if (!id || queueNow.shuffle || !data) return null;
+                  const track = queueTracks.get().get(id);
+                  const preceding =
+                    data.playableMagic.find((song) => song.trackId === id) ??
+                    (track
+                      ? magicStreamedSong({ id, artists: track.artists ?? [track.artist] })
+                      : null);
+                  if (!preceding) return null;
+                  return {
+                    preceding,
+                    featureOf: (key: string) => {
+                      const ref = parseTrackId(key);
+                      return ref?.kind === "yt"
+                        ? data.moodFeatures.get(ref.videoId)
+                        : data.libraryMoodFeatures.get(key);
+                    },
+                  };
+                }
+              : undefined,
           ),
           freeTurnEffect,
         );
@@ -1050,56 +1064,10 @@ export const layer = Layer.effectDiscard(
             yt: { ranked: yt.ranked, eligible: yt.eligible },
             refill: yt.refilled,
           } satisfies MagicBatchOutcome;
-        // Read the playable tail after the batch finishes: edits, skips and removals may
-        // have changed it while radio ranking was sliced across free turns.
-        const latestQueueSession = activeMagicSession();
-        if (latestQueueSession !== session) return { kind: "dropped" } satisfies MagicBatchOutcome;
-        const queueNow = queueState.get();
-        const precedingTrackId =
-          queueNow.entries.at(-1)?.trackId ?? queueNow.entries[queueNow.index]?.trackId ?? null;
-        const styles = new Map<string, readonly string[]>();
-        for (const candidate of batch.songs)
-          if (candidate.style !== null) styles.set(candidate.trackId, [candidate.style]);
-        if (precedingTrackId !== null) {
-          const previous = library.songs.find(
-            (candidate) => String(candidate.id) === precedingTrackId,
-          );
-          if (previous !== undefined) {
-            const style = magicLibrarySongs(library.artists)(previous).style;
-            if (style !== null) styles.set(precedingTrackId, [style]);
-          }
-        }
-        const learnedIds = new Set(likedCandidates.map((candidate) => candidate.trackId));
-        const transitionSongs = batch.songs.map((song) => ({
-          song,
-          trackId: song.trackId,
-          artists: song.artists,
-          pool: `${
-            fallbackPoolIds.has(song.trackId)
-              ? "fallback"
-              : learnedIds.has(song.trackId)
-                ? "learned"
-                : "seed"
-          }:${song.source}`,
-          priority: 0,
-          score: song.score,
-        }));
-        const ordered = magicQueueTransitionOrder(transitionSongs, {
-          enabled:
-            MAGIC_QUEUE_TRANSITIONS_EXPERIMENT &&
-            session.dj === undefined &&
-            (session.tasteMembers?.length ?? 0) <= 1 &&
-            sliders.faithfulness !== 5,
-          precedingTrackId,
-          styles,
-        });
-        const orderedBatch = {
-          ...batch,
-          songs: ordered.map(({ song }) => song),
-          trackIds: ordered.map(({ trackId }) => trackId),
-        };
-        save(orderedBatch.session);
-        const songs = batchQueueTracks(orderedBatch, library.songs);
+        if (MAGIC_QUEUE_TRANSITIONS_EXPERIMENT && activeMagicSession() !== session)
+          return { kind: "dropped" } satisfies MagicBatchOutcome;
+        save(batch.session);
+        const songs = batchQueueTracks(batch, library.songs);
         yield* queue.dispatch({ type: "append", trackIds: songs.map((song) => song.id) }, songs);
         completing = null;
         appended(songs.length);

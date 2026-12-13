@@ -1,6 +1,16 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { magicQueueTransitionOrder, type MagicQueueTransitionSong } from "./index.ts";
+import {
+  completeMagicRadioBatch,
+  completeMagicRadioBatchSteps,
+  finishSteps,
+  parseMagicSession,
+  magicArtistKey,
+  magicSignal,
+  startMagicQueue,
+  magicQueueTransitionOrder,
+  type MagicQueueTransitionSong,
+} from "./index.ts";
 
 const song = (
   trackId: string,
@@ -94,4 +104,50 @@ test("the same evidence always produces the same order without mutating persiste
   assert.deepEqual(first, second);
   assert.deepEqual(batch, before);
   assert.equal(new Set(first.map(({ trackId }) => trackId)).size, batch.length);
+});
+
+test("the anchor's other artists and non-finite scores prevent swaps", () => {
+  const pair = [song("club", 1), song("bridge", 0.99, "seed", ["guest", "anchor"])];
+  assert.deepEqual(
+    magicQueueTransitionOrder(pair, { ...options, precedingArtists: ["anchor"] }),
+    pair,
+  );
+  const bad = [song("club", NaN), song("bridge", 1)];
+  assert.deepEqual(magicQueueTransitionOrder(bad, options), bad);
+});
+
+const ranked = (trackId: string, style: string) => ({
+  trackId,
+  artists: [magicArtistKey(trackId)],
+  styles: [style],
+  genre: null,
+  style: null,
+  source: "library" as const,
+  score: 1,
+  radio: null,
+  song: null,
+});
+test("final order is shared by sliced completion, the queue and restored history", () => {
+  const preceding = ranked("1", "house");
+  const session = startMagicQueue({ kind: "track", id: "1", title: "Seed" }, [preceding], {
+    id: "session",
+    random: () => 0,
+    ytShare: 0,
+  })!.session;
+  const batch = [ranked("2", "grunge"), ranked("3", "house")];
+  const args = [session, batch, [], undefined, undefined, () => ({ preceding })] as const;
+  const completed = completeMagicRadioBatch(...args);
+  assert.deepEqual(completed.trackIds, ["3", "2"]);
+  assert.deepEqual(finishSteps(completeMagicRadioBatchSteps(...args)), completed);
+  assert.deepEqual(parseMagicSession(JSON.parse(JSON.stringify(completed.session)))?.used, [
+    "1",
+    "3",
+    "2",
+  ]);
+  const skipped = magicSignal(session, { kind: "skip", song: preceding });
+  assert.deepEqual(
+    completeMagicRadioBatch(skipped, batch, [], undefined, undefined, () => ({ preceding }))
+      .trackIds,
+    ["2", "3"],
+  );
 });

@@ -22,6 +22,7 @@ export interface MagicQueueTransitionOptions extends MagicQueueTransitionEvidenc
   readonly enabled: boolean;
   /** The actual last playable queue entry immediately before this batch is appended. */
   readonly precedingTrackId: string | null;
+  readonly precedingArtists?: readonly string[];
   /** Maximum existing-rank score difference for considering a pair. */
   readonly scoreTolerance?: number;
   /** Required reduction in the known entering/leaving edge distance. */
@@ -61,7 +62,8 @@ const edgeDistance = (
   return (byStyle + byFeatures) / 2;
 };
 
-const primaryArtist = (song: MagicQueueTransitionSong): string | null => song.artists[0] ?? null;
+const overlap = (a: readonly string[], b: readonly string[]) =>
+  a.some((artist) => b.includes(artist));
 
 /**
  * Smooths one unpublished batch after its membership and ranking are fixed.
@@ -84,6 +86,8 @@ export const magicQueueTransitionOrder = <S extends MagicQueueTransitionSong>(
     if (
       moved.has(before.trackId) ||
       moved.has(after.trackId) ||
+      !Number.isFinite(before.score) ||
+      !Number.isFinite(after.score) ||
       before.pool !== after.pool ||
       before.priority !== after.priority ||
       Math.abs(before.score - after.score) > scoreTolerance
@@ -106,16 +110,14 @@ export const magicQueueTransitionOrder = <S extends MagicQueueTransitionSong>(
       improvement += oldLeaving - newLeaving;
     }
 
-    if (improvement <= improvementThreshold) continue;
+    if (!Number.isFinite(improvement) || improvement <= improvementThreshold) continue;
     // A swap cannot add adjacent repeats at either outside edge or inside the pair.
-    const previousArtist = index === 0 ? null : primaryArtist(ordered[index - 1]!);
-    const nextArtist = nextId === undefined ? null : primaryArtist(ordered[index + 2]!);
-    const newPrevious = primaryArtist(after);
-    const newNext = primaryArtist(before);
+    const previousArtists =
+      index === 0 ? (options.precedingArtists ?? []) : ordered[index - 1]!.artists;
     if (
-      (previousArtist !== null && previousArtist === newPrevious) ||
-      (newPrevious !== null && newPrevious === newNext) ||
-      (nextArtist !== null && newNext === nextArtist)
+      overlap(previousArtists, after.artists) ||
+      overlap(after.artists, before.artists) ||
+      overlap(before.artists, ordered[index + 2]?.artists ?? [])
     )
       continue;
 

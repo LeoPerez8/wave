@@ -31,7 +31,6 @@ import {
   magicQueueShare,
   magicRadioExclusions,
   magicRadioReadPlan,
-  magicQueueTransitionOrder,
   magicSignal,
   magicVarietySession,
   magicYtSong,
@@ -45,6 +44,7 @@ import {
   type MagicSeed,
   type MagicSession,
   type MagicSong,
+  type DjAudioFeatures,
   type MagicSongRadioSeed,
   type MixSliders,
   type PlayEvent,
@@ -86,7 +86,11 @@ export interface MagicQueueInput {
   readonly faithful?: boolean;
 }
 
+const MAGIC_QUEUE_TRANSITIONS_EXPERIMENT = false;
+
 export interface MagicQueueDeps {
+  /** Only already resident features may be supplied here. */
+  readonly cachedFeatureOf?: (trackId: string) => DjAudioFeatures | undefined;
   readonly queue: () => QueueState;
   readonly dispatch: (command: QueueCommand) => Promise<void>;
   /** The Library's songs with a file, and its artists. */
@@ -197,9 +201,6 @@ export const radioFirstPage = async (
   if (artist.status !== "ok" || filled(artist)) return artist;
   return direct ?? artist;
 };
-
-/** Controlled replay switch for #2146; kept off until the offline and listening checks finish. */
-const MAGIC_QUEUE_TRANSITIONS_EXPERIMENT = false;
 
 export const createMagicQueue = (deps: MagicQueueDeps): MagicQueueShape => {
   const random = deps.random ?? Math.random;
@@ -370,51 +371,34 @@ export const createMagicQueue = (deps: MagicQueueDeps): MagicQueueShape => {
     if (live?.id !== wanted.id || !wantsMagicBatch(live, deps.queue(), deps.sleepTimer()))
       return "appended";
     const pools = allowed(plan.size);
-    const batch = completeMagicRadioBatch(live, pools.seed, pools.liked);
+    const batch = completeMagicRadioBatch(
+      live,
+      pools.seed,
+      pools.liked,
+      undefined,
+      undefined,
+      MAGIC_QUEUE_TRANSITIONS_EXPERIMENT && sliders.faithfulness !== 5
+        ? () => {
+            const queue = deps.queue();
+            const id = queue.entries.at(-1)?.trackId;
+            if (queue.shuffle || !id) return null;
+            const previous = library.songs.find((song) => String(song.id) === id);
+            const preceding = found.get(id) ?? (previous ? mapLibrary(previous) : null);
+            return preceding
+              ? { preceding, ...(deps.cachedFeatureOf ? { featureOf: deps.cachedFeatureOf } : {}) }
+              : null;
+          }
+        : undefined,
+    );
     if (batch.trackIds.length === 0)
       return status === "offline" || !connected
         ? "offline"
         : status === "failed"
           ? "failed"
           : "empty";
-    // Re-read the live tail after ranking so queue edits and skips choose the real entering edge.
-    const queueNow = deps.queue();
-    if (session !== live || !wantsMagicBatch(live, queueNow, deps.sleepTimer())) return "appended";
-    const precedingTrackId =
-      queueNow.entries.at(-1)?.trackId ?? queueNow.entries[queueNow.index]?.trackId ?? null;
-    const styles = new Map<string, readonly string[]>();
-    for (const candidate of batch.songs)
-      if (candidate.style !== null) styles.set(candidate.trackId, [candidate.style]);
-    if (precedingTrackId !== null) {
-      const previous = library.songs.find((candidate) => String(candidate.id) === precedingTrackId);
-      if (previous !== undefined) {
-        const style = mapLibrary(previous).style;
-        if (style !== null) styles.set(precedingTrackId, [style]);
-      }
-    }
-    const learnedIds = new Set(pools.liked.map((candidate) => candidate.trackId));
-    const transitionSongs = batch.songs.map((song) => ({
-      song,
-      trackId: song.trackId,
-      artists: song.artists,
-      pool: `${learnedIds.has(song.trackId) ? "learned" : "seed"}:${song.source}`,
-      priority: 0,
-      score: song.score,
-    }));
-    const ordered = magicQueueTransitionOrder(transitionSongs, {
-      enabled:
-        MAGIC_QUEUE_TRANSITIONS_EXPERIMENT &&
-        live.dj === undefined &&
-        (live.tasteMembers?.length ?? 0) <= 1 &&
-        sliders.faithfulness !== 5,
-      precedingTrackId,
-      styles,
-    });
-    const orderedSongs = ordered.map(({ song }) => song);
-    const orderedIds = ordered.map(({ trackId }) => trackId);
     save(batch.session);
-    for (const song of orderedSongs) if (song.source === "stream") found.set(song.trackId, song);
-    await deps.dispatch({ type: "append", trackIds: orderedIds });
+    for (const song of batch.songs) if (song.source === "stream") found.set(song.trackId, song);
+    await deps.dispatch({ type: "append", trackIds: [...batch.trackIds] });
     return "appended";
   };
 
