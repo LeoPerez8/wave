@@ -36,6 +36,7 @@ import { SELECTION_RUN_ACTIONS } from "../../shared/collectionActions.ts";
 import { MAX_TARGET_IDS, type SongTarget } from "../../shared/songActions.ts";
 import type { DesktopDownloadsShape } from "../downloads/downloadsLayer.ts";
 import { lookupsEnabled } from "../lookupSettings.ts";
+import { requestSound } from "./soundProfiles.ts";
 import type { PlaybackShape } from "../playback/playback.ts";
 import type { YtMusicShape } from "../yt/ytMusic.ts";
 import { albumArtists } from "./artistPage.ts";
@@ -207,6 +208,8 @@ const runOnSongs = async (
       return { kind: "playlist", name, added, alreadyIn };
     }
     case "fixSongs": {
+      const streams = songs.flatMap((entry) => (entry.source === "stream" ? [entry.song] : []));
+      if (streams.length && lookupsEnabled(db)) requestSound(db, { songs: streams });
       const result = await downloads.fixSongs(libraryIds(songs));
       playback.refresh();
       return { kind: "fixed", ...result };

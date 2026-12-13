@@ -89,6 +89,7 @@ export interface MagicQueueInput {
 }
 
 export interface MagicQueueDeps {
+  readonly sound?: (songs: readonly YtAlbumSong[], ids: readonly number[]) => void;
   /** Only already resident features may be supplied here. */
   readonly cachedFeatureOf?: (trackId: string) => DjAudioFeatures | undefined;
   /** Private local research capture; absent and disabled by default. */
@@ -280,6 +281,7 @@ export const createMagicQueue = (deps: MagicQueueDeps): MagicQueueShape => {
             ? await firstPage(seed)
             : await deps.pages.radioMore(known.continuation!);
         if (page.status !== "ok") return page.status;
+        deps.sound?.(page.songs, []);
         radios.set(seed.id, {
           songs: [...(known?.songs ?? []), ...page.songs],
           continuation: page.continuation,
@@ -550,6 +552,10 @@ export const createMagicQueue = (deps: MagicQueueDeps): MagicQueueShape => {
     from?: QueueState,
   ) => {
     const startedAt = now();
+    deps.sound?.(
+      streamed,
+      songs.map((song) => song.id),
+    );
     const { artists } = deps.library();
     const names = new Map(artists.map((artist) => [artist.id, artist.name]));
     const credited = (song: MagicQueueSong) => song.artistIds.flatMap((id) => names.get(id) ?? []);
@@ -703,6 +709,7 @@ export const createMagicQueue = (deps: MagicQueueDeps): MagicQueueShape => {
       return seed;
     },
     startStreamed: async (song) => {
+      deps.sound?.([song], []);
       running = running.then(() => {
         const startedAt = now();
         const { session: started, first } = startStreamedMagicQueue(song, {
