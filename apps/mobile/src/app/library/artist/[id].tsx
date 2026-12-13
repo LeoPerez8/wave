@@ -186,14 +186,12 @@ function ArtistContent({ shown, openedIntegrated }: { shown: Shown; openedIntegr
   const entry = useCallback(
     (song: PageSong): SongListEntry => {
       const rank = song.popularRank;
+      // Ranked by popularity, every row keeps the rank's cell so the covers line up; a Library
+      // song YouTube Music doesn't rank leaves it empty.
       const leading =
-        byPopularity && song.source === "library"
-          ? rank === undefined
-            ? { kind: "trackNumber" as const }
-            : { kind: "rank" as const, number: rank }
-          : rank === undefined
-            ? { kind: "cover" as const }
-            : { kind: "rank" as const, number: rank };
+        byPopularity || rank !== undefined
+          ? { kind: "rankedCover" as const, number: rank }
+          : { kind: "cover" as const };
       return mixedSongEntry(song, { leading, kindLine: true });
     },
     [byPopularity],
@@ -238,6 +236,7 @@ function ArtistContent({ shown, openedIntegrated }: { shown: Shown; openedIntegr
       shows={shows}
       stats={stats}
       target={mixedTarget}
+      rankedPopular={byPopularity}
       popularFooter={
         ytView === null || ytView.note === "loading" ? null : (
           <YtLookupFooter note={ytView.note === null ? null : ytArtistNote(ytView.note, strings)} />

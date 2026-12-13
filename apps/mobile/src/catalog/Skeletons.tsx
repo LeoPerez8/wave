@@ -47,9 +47,9 @@ type SkeletonTrailing = "length" | "queue";
 
 /**
  * A track row's leading: a square cover, a song card's cover (Search's and the artist page's
- * songs), or a number.
+ * songs), a number, or a ranking's number before its cover (the artist page's Popular).
  */
-type TrackLeading = "artwork" | "card" | "number";
+type TrackLeading = "artwork" | "card" | "number" | "rankedCard";
 
 /**
  * A track row's stand-in, laid out as `SongRow` is: the leading cover square
@@ -65,7 +65,14 @@ function TrackRowSkeleton({
 }) {
   const start = (
     <>
-      {leading !== "number" ? (
+      {leading === "rankedCard" && (
+        <View style={{ width: grid.rankCell }}>
+          <Line lineHeight={22} width="60%" />
+        </View>
+      )}
+      {leading === "rankedCard" ? (
+        <View className="bg-fill" style={{ width: THUMB, height: THUMB, borderRadius: CELL / 2 }} />
+      ) : leading !== "number" ? (
         // A song card's cover has 4dp corners; the others are square.
         <View
           className="bg-fill"

@@ -170,7 +170,12 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
             )}
           </View>
         )}
-        {props.leading === "artwork" || props.leading === "cover" ? (
+        {props.leading === "rankedCover" && (
+          <RankNumber rank={props.number} top={props.top} width={grid.rankCell} />
+        )}
+        {props.leading === "artwork" ||
+        props.leading === "cover" ||
+        props.leading === "rankedCover" ? (
           props.fadedCover || props.dimmed ? (
             <View style={{ opacity: DISABLED_COVER_OPACITY }}>
               <Artwork uri={props.artworkUri} size={CELL * 5} radius={RADIUS.row} />

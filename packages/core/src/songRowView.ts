@@ -106,12 +106,14 @@ export type SongRowArtwork =
 /**
  * The row's first cell. `cover` is a song card's row (Songs, Favorites, a genre, Search, Home,
  * the artist page, Add to Playlist): its cover at 4dp with no play disc, which only a song tile
- * draws. `artwork` is the plain cover.
+ * draws. `artwork` is the plain cover. `rankedCover` is a ranking that shows covers (the artist
+ * page's Popular): the rank in its own cell, left empty for a song without one, then the cover.
  */
 export type SongRowLeading =
   | { readonly kind: "artwork" | "cover" }
   | { readonly kind: "trackNumber"; readonly number?: number | undefined }
-  | { readonly kind: "rank"; readonly number: number };
+  | { readonly kind: "rank"; readonly number: number }
+  | { readonly kind: "rankedCover"; readonly number?: number | undefined };
 
 export interface SongRowState {
   readonly playing?: boolean;
@@ -149,8 +151,9 @@ export interface SongRowView {
   readonly starred: boolean;
   readonly selecting: boolean;
   readonly leading:
-    | Exclude<SongRowLeading, { readonly kind: "rank" }>
-    | { readonly kind: "rank"; readonly number: number; readonly top: boolean };
+    | Exclude<SongRowLeading, { readonly kind: "rank" | "rankedCover" }>
+    | { readonly kind: "rank"; readonly number: number; readonly top: boolean }
+    | { readonly kind: "rankedCover"; readonly number?: number | undefined; readonly top: boolean };
   readonly accessibilityState:
     | { readonly disabled: boolean; readonly selected: boolean }
     | { readonly disabled: boolean; readonly checked: boolean };
@@ -284,8 +287,8 @@ export const songRowView = (source: SongListRowSource, state: SongRowState = {})
   const playing = state.playing === true;
   const selection = state.selection ?? "off";
   const selecting = selection !== "off";
-  const leading =
-    state.leading?.kind === "rank"
+  const leading: SongRowView["leading"] =
+    state.leading?.kind === "rank" || state.leading?.kind === "rankedCover"
       ? { ...state.leading, top: state.leading.number === 1 }
       : (state.leading ?? { kind: "artwork" as const });
   if (source.kind === "discHeader" || source.kind === "loading") {
