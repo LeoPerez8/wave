@@ -289,16 +289,6 @@ function UpNextBar() {
             <Text variant="subheadline" tone="secondary" tabular>
               {strings.playbackText.songCount(count)}
             </Text>
-            {!selecting && playing !== null && (
-              <TextButton
-                label={strings.playbackText.saveJam}
-                tone="accent"
-                accessibilityLabel={strings.playbackText.saveJamAsPlaylist}
-                onPress={() => undefined}
-                hitSlop={CLEAR_SLOP}
-                style={CLEAR_LOOK}
-              />
-            )}
             {!selecting && (
               <TextButton
                 label={strings.playbackText.clear}

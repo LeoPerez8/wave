@@ -51,6 +51,7 @@ import { readSongStates, songStatesRead } from "@/library/songStates";
 import { libraryQueryResult } from "@/library/sharedQueries";
 import { pressedMenuAllowed, pressedRect } from "@/motion/pressedRect";
 import { CardHeading, CardHeadingLines } from "@/overlay/CardHeading";
+import { djJam } from "@/dj/djJam";
 import { MenuChoices, type MenuChoice, type MenuCardChoice } from "@/overlay/MenuChoices";
 import { menuSheet } from "@/overlay/menuSheet";
 import { afterCardDrawn } from "@/overlay/afterCardDrawn";
@@ -352,6 +353,18 @@ export const openPlayingActions = (card: PlayingCard): void => {
     ),
     playlistItem: queuePlaylistPlace(queue, current.key) ?? undefined,
     playingCard: card,
+    // DJ Jam (#2118, canvas mock): a Jam is saved from the playing song's card.
+    ...(djJam.get().playing === null
+      ? {}
+      : {
+          extraEntries: [
+            {
+              action: "saveAsPlaylist" as const,
+              label: currentLocalisation().strings.playbackText.saveJamAsPlaylist,
+              onPress: () => undefined,
+            },
+          ],
+        }),
   });
 };
 
@@ -704,7 +717,21 @@ function SongActionsMenu({
           void nowPlayingSongActions.download(playingTarget).catch(songActionFailed);
       },
     });
-    return <MenuCard heading={targetHeading(target, undefined)} cards={[]} entries={entries} />;
+    // A queue-wide entry (a Jam's Save as Playlist, #2118 mock) leads the card.
+    const extra = extraEntries.map((entry) => ({
+      ...entry,
+      onPress: () => {
+        close();
+        entry.onPress();
+      },
+    }));
+    return (
+      <MenuCard
+        heading={targetHeading(target, undefined)}
+        cards={[]}
+        entries={[...extra, ...entries]}
+      />
+    );
   }
   return (
     <ItemMenuCard

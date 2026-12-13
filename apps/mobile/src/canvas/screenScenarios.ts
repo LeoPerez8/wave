@@ -370,7 +370,7 @@ export const SCREEN_SCENARIOS: readonly CanvasScenario[] = [
     open: djJamScenario(JAM_PICKED),
   },
   {
-    ...screen("up-next-jam", "/", "Up Next over a Jam: its label, Save, and each song's person."),
+    ...screen("up-next-jam", "/", "Up Next over a Jam: its label and each song's person."),
     target: "playing-song",
     open: async () => {
       // Up Next needs no YT Music, and with it on the release-dates notice would cover it.
