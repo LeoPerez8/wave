@@ -7,6 +7,7 @@
  */
 
 import { splitCredit } from "./credits.ts";
+import { blendedTaste } from "./jamTaste.ts";
 import type { DislikedSongs } from "./dislikes.ts";
 import { magicSessionAccounts, type MagicSession, type MagicTasteMember } from "./magicQueue.ts";
 import { orbitTaste, type OrbitSong, type OrbitSummary } from "./orbitSummary.ts";
@@ -35,16 +36,19 @@ const memberTaste = <Own extends TasteProfile | null>(
  * (`MagicSession.tasteMembers`): an account's summary, on this phone's
  * Library ([libraryId]); [own] (the owner's taste profile, null while it's
  * unknown) for the owner, or for a session of the owner's own taste, or none.
- * With one member it's that member's taste. Blending several is DJ Jam's
- * (spec #2118, #2127); until then the first member's taste stands.
+ * With one member it's that member's taste; a Jam's members are blended
+ * (`blendedTaste`), leaving out the owner's while it's unknown.
  */
 export const magicSessionTaste = <Own extends TasteProfile | null>(
   session: Pick<MagicSession, "tasteMembers"> | null,
   own: Own,
   libraryId: LibraryIdOf,
 ): TasteProfile | Own => {
-  const first = session?.tasteMembers?.[0];
-  return first === undefined ? own : memberTaste(first, own, libraryId);
+  const members = session?.tasteMembers ?? [];
+  if (members.length <= 1)
+    return members[0] === undefined ? own : memberTaste(members[0], own, libraryId);
+  const known = members.flatMap((member) => memberTaste(member, own, libraryId) ?? []);
+  return known.length === 0 ? own : known.length === 1 ? known[0]! : blendedTaste(known);
 };
 
 /**

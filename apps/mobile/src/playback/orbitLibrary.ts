@@ -1,4 +1,5 @@
 import {
+  JAM_MAX_MEMBERS,
   knownPages,
   magicSessionAccounts,
   orbitRecordingKeys,
@@ -19,10 +20,10 @@ import { LibraryStore } from "@/library/LibraryStore";
 type OrbitTracks = ReadonlyMap<string, { readonly id: number; readonly playable: boolean }>;
 
 /**
- * The songs read per summary, by account and when it was built: the
- * session's, and a few taps on other orbits.
+ * The songs read per summary, by account and when it was built: a Jam's
+ * every account (at most 6 people), and a few taps on other orbits.
  */
-const known = knownPages<OrbitTracks>(4);
+const known = knownPages<OrbitTracks>(JAM_MAX_MEMBERS + 2);
 
 const summaryKey = (owner: MagicTasteAccount): string =>
   `${owner.accountId}\u0000${owner.summary.at}`;

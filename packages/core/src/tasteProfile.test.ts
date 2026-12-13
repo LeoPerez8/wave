@@ -4,6 +4,7 @@ import { describe, test } from "node:test";
 import {
   isCountedPlay,
   magicArtistKey,
+  jamPlayContext,
   orbitPlayContext,
   magicYtSong,
   tasteLearned,
@@ -214,5 +215,37 @@ describe("Plays of someone else's orbit", () => {
   test("count as plays, by whose orbit they played", () => {
     assert.deepEqual(orbitPlayContext("account-2"), { kind: "orbit", id: "account-2" });
     assert.equal(isCountedPlay({ ...theirs, durationMs: 200_000 }), true);
+  });
+});
+
+describe("Plays of a Jam", () => {
+  const songs = new Map([
+    ["mine", song("mine", "Mine")],
+    ["jammed", song("jammed", "Jammed", "jazz")],
+  ]);
+  const songOf = (trackId: string) => songs.get(trackId);
+  const jammed = { ...played("jammed", NOW), context: jamPlayContext(["account-2", "account-3"]) };
+  const history: TasteHistory = {
+    ...NONE,
+    plays: [{ ...played("mine", NOW), context: { kind: "album", id: "1" } }, jammed],
+  };
+
+  test("leave the owner's taste profile untouched, even with the owner in the Jam", () => {
+    for (const profile of [
+      tasteProfile(history, songOf, NOW),
+      derive(tasteProfileSteps(history, songOf, NOW)),
+    ]) {
+      assert.deepEqual([...profile.songs.keys()], ["mine"]);
+      assert.equal(profile.artists.has(magicArtistKey("Jammed")), false);
+      assert.equal(profile.genres.has("jazz"), false);
+    }
+  });
+
+  test("count as plays, under the Jam's accounts", () => {
+    assert.deepEqual(jamPlayContext(["account-2", "account-3"]), {
+      kind: "jam",
+      id: "account-2,account-3",
+    });
+    assert.equal(isCountedPlay({ ...jammed, durationMs: 200_000 }), true);
   });
 });

@@ -10,7 +10,7 @@
 import { indexSteps } from "./buildSteps.ts";
 import { songGenreWeights } from "./genreWeights.ts";
 import type { MagicSong } from "./magicQueue.ts";
-import { ORBIT_PLAY_CONTEXT, type PlayContext, type PlayEvent } from "./playEvents.ts";
+import { tasteLeavesOut, type PlayContext, type PlayEvent } from "./playEvents.ts";
 
 /** A play skipped before this much of it played is a skip; later, it's neutral. */
 export const MAGIC_SKIP_MS = 30_000;
@@ -46,7 +46,7 @@ const weightAt = (
 export interface TasteHistory {
   /**
    * Every play on record, with what it played from when known: a play of
-   * someone else's orbit (`orbitPlayContext`) is left out.
+   * someone else's orbit (`orbitPlayContext`) or a Jam (`jamPlayContext`) is left out.
    */
   readonly plays: readonly (Pick<
     PlayEvent,
@@ -73,9 +73,9 @@ export const tastePlaySignal = (
   return play.endReason === "skipped" && play.listenedMs < MAGIC_SKIP_MS ? "skip" : null;
 };
 
-/** What a play on record tells the owner's taste: nothing when it played someone else's orbit. */
+/** What a play on record tells the owner's taste: nothing when someone else's taste picked it. */
 const historyPlaySignal = (play: TasteHistory["plays"][number]): "skip" | "playedThrough" | null =>
-  play.context?.kind === ORBIT_PLAY_CONTEXT ? null : tastePlaySignal(play);
+  tasteLeavesOut(play.context) ? null : tastePlaySignal(play);
 
 /** What the owner likes: a score for each song, artist and genre family, positive liked. */
 export interface TasteProfile {

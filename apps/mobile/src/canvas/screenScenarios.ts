@@ -1,5 +1,6 @@
 import {
   DEFAULT_THEME_CHOICE,
+  JAM_OWNER,
   SETTINGS_PAGES,
   canvasDevice,
   chooseCustomInk,
@@ -331,7 +332,38 @@ const signInMadeUpAccount = async (): Promise<void> => {
   signInCanvasAccount({ email: "alex@example.com", name: "Alex", photoUrl: null });
 };
 
+/** DJ Jam (spec #2118): Other orbits' made-up people, YT Music on, DJ left in Jam with [picked]. */
+const djJamScenario =
+  (picked: readonly string[], people = true) =>
+  async (): Promise<void> => {
+    if (people) {
+      const { CHOSEN } = await import("./otherOrbitsFixture");
+      await otherOrbits(CHOSEN)();
+    } else {
+      await signInMadeUpAccount();
+      const { keepOtherOrbits } = await import("@/home/otherOrbitsStore");
+      keepOtherOrbits({ readAt: Date.now(), orbits: [] });
+    }
+    const { setYtMusicEnabled } = await import("@/settings/ytMusic");
+    setYtMusicEnabled(true);
+    const { djJamRemembered } = await import("@/dj/djJam");
+    djJamRemembered.set({ mode: "jam", picked });
+    await releaseNoticeSaid();
+  };
+
 export const SCREEN_SCENARIOS: readonly CanvasScenario[] = [
+  {
+    ...screen("dj-jam", "/dj", "DJ in Jam: You, Marina and Caio picked from the public profiles."),
+    open: djJamScenario([JAM_OWNER, "canvas-marina", "canvas-caio"]),
+  },
+  {
+    ...screen("dj-jam-none", "/dj", "DJ in Jam with nobody picked yet: Play disabled."),
+    open: djJamScenario([]),
+  },
+  {
+    ...screen("dj-jam-nobody", "/dj", "DJ in Jam with no public profile but the owner's."),
+    open: djJamScenario([JAM_OWNER], false),
+  },
   {
     ...screen(
       "other-orbits",

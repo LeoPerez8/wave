@@ -273,6 +273,8 @@ export const playbackTextPtBr: typeof playbackTextEn = {
   magicQueueFrom: (title: string) => `Fila Mágica · a partir de ${title}`,
   relatedFrom: (title: string) => `Relacionadas · de ${title}`,
   magicQueueOrbit: (name: string) => `Fila Mágica · órbita de ${name}`,
+  magicQueueJam: (names: readonly string[]) => `Fila Mágica · Jam com ${names.join(", ")}`,
+  jamYou: "você",
   upNextFrom: (title: string) => `A seguir · de ${title}`,
   newQueuePlaying: "Nova fila em reprodução",
   clearUpNext: "Limpar A seguir",

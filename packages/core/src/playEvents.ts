@@ -60,6 +60,26 @@ export const orbitPlayContext = (accountId: string): PlayContext => ({
 });
 
 /**
+ * The play context kind of a DJ Jam (spec #2118): a Magic Queue blended from
+ * several people's taste. Its plays count and show in history like any other,
+ * and stay out of the owner's taste profile, even when the owner is in it.
+ */
+export const JAM_PLAY_CONTEXT = "jam";
+
+/** The context of a play in a Jam of the accounts [accountIds] (the owner's not among them). */
+export const jamPlayContext = (accountIds: readonly string[]): PlayContext => ({
+  kind: JAM_PLAY_CONTEXT,
+  id: accountIds.join(","),
+});
+
+/** The play context kinds whose plays the owner's taste profile leaves out: other people's taste picked them. */
+const TASTE_LEFT_OUT: ReadonlySet<string> = new Set([ORBIT_PLAY_CONTEXT, JAM_PLAY_CONTEXT]);
+
+/** Whether a play from [context] stays out of the owner's taste profile (Other orbits, a Jam). */
+export const tasteLeavesOut = (context: Pick<PlayContext, "kind"> | null | undefined): boolean =>
+  context !== null && context !== undefined && TASTE_LEFT_OUT.has(context.kind);
+
+/**
  * Where a play was started from: `auto` when Android Auto started the
  * playback, `phone` otherwise (the app, the notification, the lock screen,
  * Bluetooth), or `desktop` when started on a computer.
