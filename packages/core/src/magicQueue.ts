@@ -5,6 +5,7 @@ import type { DiscoverMixLevel } from "./discoverMixLevels.ts";
 import type { DiscoverLibrarySong, DiscoverRadioSong } from "./discoverMixes.ts";
 import {
   djMixSliders,
+  djNewMusicShare,
   parseDjSettings,
   storedDjSettingsRecord,
   type DjSettings,
@@ -24,7 +25,8 @@ import type { PlayEnd } from "./playEvents.ts";
 import type { QueueState } from "./queue.ts";
 import type { SleepTimer } from "./sleepTimer.ts";
 import { isRecord } from "./storedJson.ts";
-import { MAGIC_SKIP_MS } from "./tasteProfile.ts";
+import { jamSessionArtists } from "./jamTaste.ts";
+import { MAGIC_SKIP_MS, type TasteProfile } from "./tasteProfile.ts";
 import { drawSeedSongs } from "./seedSongDraw.ts";
 import { type RandomSource } from "./weightedPick.ts";
 import type { MixedSong } from "./ytDiscover.ts";
@@ -496,7 +498,10 @@ export const magicQueueShare = (level: DiscoverMixLevel): number => (level * YT_
  * or an empty list, for the owner's own). [first] names the songs to start
  * with, the first of them among [seedSongs] played (a Jam's opening song,
  * `jamQueueSeeds`), and [dj] the ranking choices it keeps (DJ's Adjust, for
- * a Jam). Null when the seed has no songs.
+ * a Jam), whose New music sets the share in [ytShare]'s place. A Jam's
+ * artists, which Artist variety measures from, are its members' top artists
+ * (`jamSessionArtists`, the owner's from [ownTaste]) rather than its seed
+ * songs'. Null when the seed has no songs.
  */
 export const startMagicQueue = (
   seed: MagicSeed,
@@ -511,6 +516,7 @@ export const startMagicQueue = (
     tasteMembers,
     first = [],
     dj,
+    ownTaste = null,
   }: {
     readonly id: string;
     readonly random: RandomSource;
@@ -521,6 +527,8 @@ export const startMagicQueue = (
     readonly tasteMembers?: readonly MagicTasteMember[];
     readonly first?: readonly string[];
     readonly dj?: DjSettings;
+    /** The owner's taste profile, for a Jam with the owner in it; null while it's unknown. */
+    readonly ownTaste?: TasteProfile | null;
   },
 ): { readonly session: MagicSession; readonly first: string } | null => {
   const preferred = first
@@ -532,6 +540,11 @@ export const startMagicQueue = (
       ? (seedSongs.find((candidate) => candidate.trackId === seed.id) ?? seedSongs[0])
       : seedSongs[Math.floor(random() * seedSongs.length)]);
   if (pick === undefined) return null;
+  const seedArtists = radio === undefined ? [] : magicRadioArtists(seed, radio.artists);
+  const jamArtists =
+    tasteMembers !== undefined && tasteMembers.length > 1
+      ? jamSessionArtists(tasteMembers, ownTaste)
+      : [];
   return {
     session: {
       id,
@@ -546,8 +559,8 @@ export const startMagicQueue = (
         : { seedSongs: mostPlayed(radio.songs), seedDraws: [] }),
       used: [pick.trackId],
       batches: 0,
-      ytShare: clampShare(ytShare),
-      radioArtists: radio === undefined ? [] : magicRadioArtists(seed, radio.artists),
+      ytShare: clampShare(dj === undefined ? ytShare : djNewMusicShare(dj)),
+      radioArtists: jamArtists.length > 0 ? jamArtists : seedArtists,
       seedProfile:
         radio === undefined || radio.profile === null ? null : Object.fromEntries(radio.profile),
       seedStyle: commonStyle(seedSongs.map((candidate) => candidate.style)),

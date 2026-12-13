@@ -192,3 +192,13 @@ test("a queue that doesn't start says so", async () => {
 
   assert.equal(await run(startJamMagicQueue([marina, caio], DEFAULT_DJ_SETTINGS)), "failed");
 });
+
+test("the Adjust choices made in Jam are the ones the next Jam keeps", async () => {
+  const { marina, caio } = people();
+  const settings = { ...DEFAULT_DJ_SETTINGS, variety: "low" as const, newMusic: 5 as const };
+
+  await run(startJamMagicQueue([marina, caio], settings));
+
+  const [{ start }] = harness.started as [(typeof harness.started)[number]];
+  assert.deepEqual(start.dj, settings);
+});
