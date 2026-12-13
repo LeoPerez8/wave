@@ -3866,6 +3866,7 @@ export {
   releaseCandidates,
   releaseDue,
   releaseNextDue,
+  releaseNextDueSteps,
   releaseRequestDelay,
   releaseSortChosen,
   releaseTagDate,

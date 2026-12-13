@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { eq } from "drizzle-orm";
 import {
+  asyncReadClient,
   addLibrary,
   addMissingSong,
   addTrack,
@@ -16,6 +17,7 @@ import {
   removePlaylistItems,
   selectPlaylistEntries,
 } from "./playlists.ts";
+import { readConnections, replayRead, yieldReplaysWith } from "./offThreadReads.ts";
 import { tracks } from "./schema.ts";
 import { trackQuery } from "./tracks.ts";
 import {
@@ -73,6 +75,29 @@ const streamedSong = (videoId: string, title: string, artworkUrl: string | null 
   },
 });
 
+test("a large streamed playlist decodes its stored JSON over multiple replay turns", async () => {
+  const db = await openTestDatabase();
+  try {
+    const entries = Array.from({ length: 260 }, (_, i) => streamedSong("v" + i, "Song " + i));
+    createPlaylist(db, "Large", entries, 1);
+    let turns = 0,
+      time = 0;
+    yieldReplaysWith(async () => {
+      turns++;
+    });
+    const replayed = await replayRead(
+      readConnections(async () => asyncReadClient(db)),
+      selectUndatedStreamedPlaylistSongs,
+      () => ++time,
+    );
+    assert.equal(replayed.statements, 1);
+    assert.equal(replayed.value.length, entries.length);
+    assert.ok(turns > 1);
+  } finally {
+    yieldReplaysWith(() => new Promise((resolve) => setTimeout(resolve, 0)));
+    closeTestDatabase(db);
+  }
+});
 test("selectUndatedStreamedPlaylistSongs reads distinct undated streamed entries in one indexed SQL query", async () => {
   const db = await openTestDatabase();
   try {
