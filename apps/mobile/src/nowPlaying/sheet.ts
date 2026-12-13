@@ -24,7 +24,7 @@ import {
 import { useSyncExternalStore } from "react";
 import { Dimensions } from "react-native";
 import { makeMutable, withSpring } from "react-native-reanimated";
-import { createSynchronizable, scheduleOnRN } from "react-native-worklets";
+import { createSynchronizable, scheduleOnRN, scheduleOnUI } from "react-native-worklets";
 
 import { makeExternalStore } from "@wave/client/externalStore";
 import { menuTouchOwnership } from "@/motion/heldTouch";
@@ -52,7 +52,8 @@ export const sheetOffset = makeMutable(Dimensions.get("window").height);
 /** The sheet's travel: the window height, kept current by the sheet. */
 export const sheetHeight = makeMutable(Dimensions.get("window").height);
 
-const phase = makeExternalStore<SheetPhase>("hidden");
+let phase: SheetPhase = "hidden";
+const shown = makeExternalStore(false);
 /** The phases by number, for the UI thread's copy. */
 const PHASES: readonly SheetPhase[] = ["hidden", "opening", "open", "drag", "closing"];
 /**
@@ -117,11 +118,10 @@ export const revealNowPlayingLink = (id: number | undefined): void => {
 
 /** A cold artist link opened nothing (an error shows instead): its timing ends unmeasured. */
 export const failNowPlayingLink = (id: number | undefined): void => linkReveal.fail(id);
-/** True only once the opening spring finished and the player content drew. */
+/** True after the opening spring and first draw, kept through the closing motion. */
 export const useNowPlayingSettled = (): boolean =>
   useSyncExternalStore(sheetSettled.subscribe, sheetSettled.get);
-const updateSettled = (): void =>
-  sheetSettled.set(motionDone && contentDrawn && phase.get() === "open");
+const updateSettled = (): void => sheetSettled.set(motionDone && contentDrawn && phase === "open");
 const springOpened = (id: number | undefined, generation: number): void => {
   if (generation !== motionGeneration || id !== sheetTimingId) return;
   step({ type: "opened" });
@@ -153,18 +153,18 @@ export const nowPlayingContentCommitted = (): void => {
 let afterClose: (() => void) | null = null;
 
 /** Whether Now Playing is on screen at all (open, opening, dragged or leaving). */
-export const isNowPlayingShown = (): boolean => phase.get() !== "hidden";
+export const isNowPlayingShown = shown.get;
 
 /** `isNowPlayingShown`, re-rendering as it changes. */
 export const useNowPlayingShown = (): boolean =>
-  useSyncExternalStore(phase.subscribe, isNowPlayingShown);
+  useSyncExternalStore(shown.subscribe, isNowPlayingShown);
 
 /**
- * Calls `listener` with `isNowPlayingShown()` whenever the sheet moves
- * between phases (it may repeat a value); returns the unsubscribe.
+ * Only crossing the visibility boundary wakes covered screens. Neither the
+ * opening spring settling nor the closing spring starting changes visibility.
  */
 export const onNowPlayingShownChange = (listener: (shown: boolean) => void): (() => void) =>
-  phase.subscribe(() => listener(isNowPlayingShown()));
+  shown.subscribe(() => listener(isNowPlayingShown()));
 
 /** Calls `listener` whenever the sheet has just gone out of sight. */
 const hiddenListeners = new Set<() => void>();
@@ -174,7 +174,7 @@ export const onNowPlayingHidden = (listener: () => void): (() => void) => {
 };
 
 /** How many listeners follow the sheet's phase and its hiding (a perf build reports it). */
-export const nowPlayingListenerCount = (): number => phase.listenerCount() + hiddenListeners.size;
+export const nowPlayingListenerCount = (): number => shown.listenerCount() + hiddenListeners.size;
 
 const runAfterClose = (): void => {
   const then = afterClose;
@@ -204,13 +204,15 @@ const uiSpringEnded = (serial: number, finished: boolean): void => {
  * is already moving.
  */
 const step = (event: SheetEvent, velocity = 0, uiSerial = 0): SheetStep => {
-  const next = stepNowPlayingSheet(phase.get(), event);
+  const next = stepNowPlayingSheet(phase, event);
   perfMark("nowPlaying.step", event.type);
   const timingId = sheetTimingId;
   if (next.spring !== null) {
     motionGeneration++;
     motionDone = false;
-    sheetSettled.set(false);
+    // WaveCoverView checks the sheet's bounds on every native pre-draw. It
+    // uncovers the screen on the first moving frame without a React commit.
+    if (next.spring !== "closed") sheetSettled.set(false);
     uiSpring = null;
   }
   const generation = motionGeneration;
@@ -255,9 +257,10 @@ const step = (event: SheetEvent, velocity = 0, uiSerial = 0): SheetStep => {
     }
   }
   // A card opened in Now Playing leaves with it rather than float over the app.
-  if ((phase.get() === "open" || phase.get() === "opening") && next.phase === "closing")
-    dismissAllOverlays();
-  phase.set(next.phase);
+  if ((phase === "open" || phase === "opening") && next.phase === "closing") dismissAllOverlays();
+  phase = next.phase;
+  if (next.hidden) sheetSettled.set(false);
+  shown.set(phase !== "hidden");
   setTimingSurface(next.phase === "hidden" ? undefined : "Now Playing");
   if (next.spring === "rise" || next.spring === "open")
     requestAnimationFrame(nowPlayingContentCommitted);
@@ -272,7 +275,7 @@ const step = (event: SheetEvent, velocity = 0, uiSerial = 0): SheetStep => {
 
 /** A tap that opens the sheet is timed from its touch (the lift). */
 const beginOpenTiming = (): number | undefined => {
-  if (phase.get() !== "hidden" && phase.get() !== "closing") return undefined;
+  if (phase !== "hidden" && phase !== "closing") return undefined;
   sheetTimingId = beginTiming("nowPlayingOpen", "Now Playing");
   contentDrawn = false;
   sheetSettled.set(false);
@@ -325,6 +328,7 @@ const followUiStart = (
   atMs: number,
   velocity: number,
   revision: number | undefined,
+  source: "Back" | "chevron" | undefined,
 ): void => {
   uiFollowed = Math.max(uiFollowed, serial);
   if (revision !== undefined && !menuTouchOwnership.allows(revision)) {
@@ -336,7 +340,16 @@ const followUiStart = (
     // Its first frame is the first the UI thread began after the spring started (#1600).
     if (id !== undefined) timingUiStarted(id, atMs);
   }
-  if (event.type === "close") beginClose(undefined, "chevron", atMs);
+  // A downward release closes from the sheet. A cancelled swipe up from
+  // the mini player carries its menu revision and isn't a close interaction.
+  if (
+    event.type === "close" ||
+    (event.type === "release" &&
+      event.running === "closed" &&
+      revision === undefined &&
+      phase === "open")
+  )
+    beginClose(undefined, source, atMs);
   step(event, velocity, serial);
 };
 
@@ -372,6 +385,7 @@ const startThenFollow = (
   event: Extract<SheetEvent, { type: "tap" | "close" | "release" }>,
   velocity: number,
   revision?: number,
+  source?: "Back" | "chevron",
 ): void => {
   "worklet";
   const at = performance.now();
@@ -384,6 +398,7 @@ const startThenFollow = (
       at,
       velocity,
       revision,
+      source,
     );
 };
 
@@ -398,7 +413,7 @@ export const tapOpenNowPlayingOnUi = (): void => {
 export const tapCloseNowPlayingOnUi = (): void => {
   "worklet";
   noteUiTap("closeHandle");
-  startThenFollow({ type: "close" }, 0);
+  startThenFollow({ type: "close" }, 0, undefined, "chevron");
 };
 
 /** On the UI thread: a swipe up on the mini player took the touch; the sheet follows the finger. */
@@ -460,7 +475,7 @@ export const beginNowPlayingDrag = (revision?: number): void => {
  * open the sheet or let it fall back.
  */
 export const endNowPlayingDrag = (translationY: number, velocityY: number): void => {
-  if (phase.get() !== "drag") return;
+  if (phase !== "drag") return;
   const height = sheetHeight.get();
   const offset = Math.min(height, Math.max(0, height + translationY));
   const to = settleSheet({ from: "closed", offset, velocity: velocityY, height });
@@ -472,9 +487,13 @@ export const endNowPlayingDrag = (translationY: number, velocityY: number): void
  * straight away when it is already out of sight. Links use link-close instead.
  */
 export const closeNowPlaying = (then?: () => void, source?: "Back" | "chevron" | "card"): void => {
+  if (source === "Back" && then === undefined && isNowPlayingShown()) {
+    scheduleOnUI(startThenFollow, { type: "close" }, 0, undefined, "Back");
+    return;
+  }
   beginClose(then, source);
   step({ type: "close" });
-  if (phase.get() === "hidden") runAfterClose();
+  if (phase === "hidden") runAfterClose();
 };
 
 /** A close's timing, from JS, or from the UI thread's spring started at [uiAtMs]. */
@@ -494,7 +513,6 @@ function beginClose(
     if (uiAtMs !== undefined) timingUiStarted(sheetTimingId, uiAtMs);
     timingSurfaceCommitted(sheetTimingId, false);
   }
-  sheetSettled.set(false);
 }
 
 /** A link owns its navigation now, independently of the closing spring or later closes. */
@@ -510,5 +528,5 @@ export const closeNowPlayingForLink = (navigate: () => void): void => {
 /** The window changed size: keep a closed sheet just out of sight. */
 export const resizeNowPlaying = (height: number): void => {
   sheetHeight.set(height);
-  if (phase.get() === "hidden") sheetOffset.set(height);
+  if (phase === "hidden") sheetOffset.set(height);
 };
