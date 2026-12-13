@@ -10,6 +10,7 @@ import { ytSongArtist, ytSongCredit, ytTrackId, type YtSong } from "./ytMusic.ts
 import type { ExplicitFlag } from "./explicit.ts";
 import { showsExplicitBadge } from "./explicit.ts";
 import { trackRowDownloaded } from "./trackRowDownloaded.ts";
+import { spokenWithAdder } from "./collaborationScreen.ts";
 import { catalogueOf, type AppLanguage } from "./localisation.ts";
 import { trackRowTrailing } from "./trackRowTrailing.ts";
 
@@ -328,16 +329,10 @@ export const songRowView = (source: SongListRowSource, state: SongRowState = {})
     !unavailable &&
     trackRowDownloaded({ trackId: row.trackId, missing: row.missing, fileNotFound });
   const queue = source.kind === "queue";
-  // An Up Next song of a collaborative playlist ends its spoken label with who added it.
-  // A DJ Jam's song ends it with whose orbits it came from.
-  const addedBy =
-    source.kind !== "queue"
-      ? ""
-      : source.fromOrbits !== undefined && source.fromOrbits.length > 0
-        ? `, ${catalogueOf(language).playbackText.fromOrbits(source.fromOrbits)}`
-        : source.addedBy !== undefined
-          ? `, ${catalogueOf(language).collaborativePage.addedBy(source.addedBy)}`
-          : "";
+  const queueSpoken =
+    source.kind === "queue"
+      ? `${source.track?.title ?? text.row.song}, ${source.track?.artist ?? ""}${downloaded ? `, ${text.row.downloaded}` : ""}`
+      : "";
   const remoteSong = source.kind === "ytMusic" || source.kind === "unsearched";
   const download = row.missing || remoteSong ? (state.download ?? null) : null;
   const downloadLine = ytDownloadLine(download, catalogueOf(language));
@@ -386,7 +381,11 @@ export const songRowView = (source: SongListRowSource, state: SongRowState = {})
       ? { disabled, checked: selection === "checked" }
       : { disabled, selected: playing },
     accessibilityLabel: queue
-      ? `${source.track?.title ?? text.row.song}, ${source.track?.artist ?? ""}${downloaded ? `, ${text.row.downloaded}` : ""}${addedBy}`
+      ? // An Up Next song of a collaborative playlist ends its spoken label with who added it;
+        // a DJ Jam's song ends it with whose orbits it came from.
+        source.fromOrbits !== undefined && source.fromOrbits.length > 0
+        ? `${queueSpoken}, ${catalogueOf(language).playbackText.fromOrbits(source.fromOrbits)}`
+        : spokenWithAdder(queueSpoken, source.addedBy, language)
       : [
           row.title,
           credit,

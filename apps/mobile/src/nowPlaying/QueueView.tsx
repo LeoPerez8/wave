@@ -139,6 +139,7 @@ export function QueueHeader({
       <TrackHeader
         item={item}
         onShowPlayer={onShowPlayer}
+        showsAdder
         trailing={
           <View className="flex-row">
             <IconButton
@@ -947,7 +948,7 @@ export function UpNextList({
   );
   // Legend List re-renders a row only when its item or extraData changes, and a
   // queue picked back up after JS restarted learns its tracks after the first render;
-  // a Jam's cells learn the owner's account after it too.
+  // the adders are read after it too (#2120), and a Jam's cells learn the owner's account after it.
   const rowState = useMemo(
     () => ({ tracks, missingIds, drag, selection, adders }),
     [tracks, missingIds, drag, selection, adders],

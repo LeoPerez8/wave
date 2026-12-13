@@ -67,6 +67,21 @@ const useJamAdders = (
   }, [jam, entries, account, strings]);
 };
 
+/**
+ * Every adder read so far, by playlist item: each read adds to it, so the player's one-song read
+ * never shrinks what Up Next read. A reopened Queue's rows show who added each song from its
+ * first frame, and a read whose items are all known here is skipped (the player and the Queue's
+ * header ask for the same song). An item's adder never changes, and the lookup is by item, so
+ * ids a queue doesn't hold do no harm.
+ */
+let known: ReadonlyMap<number, string> = NO_ADDERS;
+
+const remember = (read: ReadonlyMap<number, string>): ReadonlyMap<number, string> => {
+  if (read.size === 0) return known;
+  known = new Map([...known, ...read]);
+  return known;
+};
+
 /** Up Next's adder cells; none outside a collaborative playlist or a Jam. */
 export const useQueueAdders = (
   context: QueueContext | null,
@@ -89,15 +104,19 @@ const useCollaborationAdders = (
     () => (collaboration === undefined ? [] : entries.flatMap((entry) => entry.itemId ?? [])),
     [collaboration, entries],
   );
-  const [adders, setAdders] = useState(NO_ADDERS);
   const wanted = itemIds.join(",");
+  const [adders, setAdders] = useState(() => (itemIds.length === 0 ? NO_ADDERS : known));
   useEffect(() => {
     if (itemIds.length === 0) return setAdders(NO_ADDERS);
+    if (itemIds.every((id) => known.has(id))) return setAdders(known);
     let live = true;
     void appRuntime
       // oxlint-disable-next-line react/rules-of-hooks -- Effect Service.use resolves a service; it is not a React Hook.
       .runPromise(LibraryStore.use((store) => store.shuffleAdders(itemIds)))
-      .then((read) => live && setAdders(read))
+      .then((read) => {
+        const all = remember(read);
+        if (live) setAdders(all);
+      })
       .catch(() => {});
     return () => {
       live = false;
