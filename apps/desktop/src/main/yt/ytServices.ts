@@ -9,6 +9,7 @@ import { selectAlbums } from "@wave/client/db/albums";
 import { trackGenreHints } from "@wave/client/db/genreClassifications";
 import { listArtistsSync } from "@wave/client/db/libraryQueries";
 import { mixSongsPage } from "@wave/client/db/mixInputs";
+import { streamGenres } from "@wave/client/db/streamedGenres";
 import { selectCountedPlays } from "@wave/client/db/playTotals";
 import { selectPlaylistEntryVideoIdsPage } from "@wave/client/db/playlists";
 import { selectVideoIds, trackQuery } from "@wave/client/db/tracks";
@@ -441,6 +442,7 @@ export const ytFeaturesLayer = (options: {
           return { faithfulness, popularity };
         },
         graph,
+        streamGenres: (videoIds) => streamGenres(db, videoIds),
         ytMusic: yt.enabled,
         online: options.online,
         continueQueue: () => readContinueQueue(syncedPreference(db, CONTINUE_QUEUE)),

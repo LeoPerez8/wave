@@ -11,6 +11,7 @@ import {
   type QueueState,
   type SleepTimer,
   type SongSearchKey,
+  type StreamGenres,
   type YtAlbumSong,
 } from "@wave/core";
 import { createMagicQueue, type MagicQueueInput, type MagicQueueSong } from "./magicQueue.ts";
@@ -55,7 +56,9 @@ const setup = ({
   continuation = (): MagicQueueInput | null => null,
   sliders,
   graph,
+  streamGenres,
 }: {
+  readonly streamGenres?: ReadonlyMap<string, StreamGenres>;
   readonly sliders?: MixSliders;
   readonly graph?: ArtistGraph;
   readonly library?: readonly MagicQueueSong[];
@@ -97,6 +100,16 @@ const setup = ({
     },
     ...(sliders === undefined ? {} : { sliders: () => sliders }),
     ...(graph === undefined ? {} : { graph: () => graph }),
+    ...(streamGenres === undefined
+      ? {}
+      : {
+          streamGenres: (videoIds: readonly string[]) =>
+            new Map(
+              videoIds.flatMap((id) =>
+                streamGenres.has(id) ? [[id, streamGenres.get(id)!] as const] : [],
+              ),
+            ),
+        }),
     ytMusic: () => true,
     online: () => world.online,
     continueQueue: () => world.continueQueue,
@@ -173,6 +186,32 @@ test("offline with nothing to add, it says so; Try Again picks once back online"
   await magic.settled();
   assert.equal(queue().entries.length, 1 + 9);
   assert.equal(magic.view().status, "idle");
+});
+
+test("a faithful queue weighs a stream by its own genre, and never leaves it out for a hint", async () => {
+  const radio = radioPage(0).songs.map((song) => song.videoId);
+  const own = radio.filter((_, at) => at % 2 === 0);
+  const hinted = radio[1]!;
+  const { magic, queue } = setup({
+    streamGenres: new Map<string, StreamGenres>([
+      ...own.map((id) => [id, { genres: ["Metal"] }] as const),
+      [hinted, { genreHints: ["Metal"] }],
+    ]),
+  });
+  await magic.start({
+    seed: { kind: "track", id: "1", title: "Get Lucky" },
+    songs: [getLucky],
+    streamed: [],
+    faithful: true,
+  });
+  await magic.settled();
+  const queued = new Set(queue().entries.map((entry) => entry.trackId));
+  assert.ok(queued.has(ytTrackId(hinted)), "a hint alone never leaves a song out");
+  assert.deepEqual(
+    own.filter((id) => queued.has(ytTrackId(id))),
+    [],
+    "a stream's own genre far from the seed's leaves it out",
+  );
 });
 
 test("a YT Music song starts a Magic Queue of its own radio", async () => {

@@ -12,11 +12,15 @@ import {
   magicArtistKey,
   mixKnownSongs,
   magicLibrarySongs,
+  magicYtSong,
   rankRadioSongs,
   songGenreWeights,
+  tasteProfile,
   tasteWeight,
   type MagicSong,
+  type StreamGenres,
   type TasteProfile,
+  type YtAlbumSong,
 } from "./index.ts";
 
 const ARTISTS = [
@@ -157,6 +161,152 @@ describe("Magic Queue reads genre hints", () => {
     assert.equal(score("fits"), 3);
     assert.equal(score("plain"), -2);
     assert.equal(score("far"), -2);
+  });
+});
+
+describe("Magic Queue reads streamed songs' genres and hints", () => {
+  const metalArtist = () => new Map([["metal", 1]]);
+
+  test("a stream's own genre counts as its genre, before its artist's", () => {
+    assert.deepEqual(
+      magicYtSong({ trackId: "yt:v1", artists: ["Other Band"] }, metalArtist, {
+        genres: ["Jazz"],
+        genreHints: ["Pop"],
+      }),
+      { trackId: "yt:v1", artists: [magicArtistKey("Other Band")], genre: "jazz", style: null },
+    );
+  });
+
+  test("a stream with no genre of its own takes its hint", () => {
+    assert.deepEqual(
+      magicYtSong({ trackId: "yt:v1", artists: ["Other Band"] }, metalArtist, {
+        genres: null,
+        genreHints: ["Pop"],
+      }),
+      {
+        trackId: "yt:v1",
+        artists: [magicArtistKey("Other Band")],
+        genre: null,
+        style: null,
+        hint: "pop",
+      },
+    );
+  });
+
+  test("a stream with nothing known keeps its artist's genre", () => {
+    for (const known of [undefined, null, {}, { genres: [], genreHints: [] }] as const)
+      assert.deepEqual(
+        magicYtSong({ trackId: "yt:v1", artists: ["Other Band"] }, metalArtist, known),
+        { trackId: "yt:v1", artists: [magicArtistKey("Other Band")], genre: "metal", style: null },
+      );
+  });
+
+  const stream = (videoId: string): YtAlbumSong => ({
+    videoId,
+    title: videoId,
+    artists: ["Other Band"],
+    album: null,
+    albumId: null,
+    durationMs: 200_000,
+    artworkUrl: null,
+    explicit: false,
+  });
+  const known: Readonly<Record<string, StreamGenres>> = {
+    own: { genres: ["Metal"] },
+    hinted: { genreHints: ["Metal"] },
+    fits: { genreHints: ["Reggae"] },
+  };
+  const rank = (
+    profileOf: (artist: string) => Map<string, number> | null,
+    options: Parameters<typeof rankRadioSongs>[2],
+    taste?: TasteProfile,
+  ) =>
+    rankRadioSongs(
+      { artists: ["Seed Band"], profile: new Map([["reggae", 1]]) },
+      {
+        pages: [
+          {
+            id: "song:seed",
+            artists: ["Seed Band"],
+            songs: ["own", "hinted", "fits", "plain"].map(stream),
+          },
+        ],
+        profileOf,
+        streamGenresOf: (videoId) => known[videoId],
+        ...(taste === undefined ? {} : { taste }),
+      },
+      options,
+    );
+
+  test("a stream's own genre can leave it out of a faithful queue; a hint alone never does", () => {
+    const ranked = rank(() => null, { faithfulness: 1 });
+    assert.deepEqual(
+      ranked.map((song) => [song.trackId, song.genre, song.hint ?? null]),
+      [
+        ["yt:hinted", null, "metal"],
+        ["yt:fits", null, "reggae"],
+        ["yt:plain", null, null],
+      ],
+    );
+  });
+
+  test("a stream's hint that fits the seed lifts the penalty its artist's genres would give", () => {
+    const score = (options: Parameters<typeof rankRadioSongs>[2]) =>
+      new Map(rank(metalArtist, options).map((song) => [song.trackId, song.score]));
+    const faithful = score({ faithfulness: 1 });
+    assert.deepEqual([...faithful.keys()], ["yt:fits"]);
+    const balanced = score({ faithfulness: 3 });
+    const at = (position: number) => 10 / (1 + position / 10);
+    assert.equal(balanced.get("yt:fits"), at(2));
+    assert.equal(balanced.get("yt:hinted"), at(1) - 5);
+    assert.equal(balanced.get("yt:plain"), at(3) - 5);
+  });
+
+  test("a stream's hint weighs less than its own genre in the owner's taste", () => {
+    const taste: TasteProfile = {
+      at: 0,
+      songs: new Map(),
+      artists: new Map(),
+      genres: new Map([["metal", 30]]),
+    };
+    // Faithfulness 5 gives no penalty: what is left past a song's radio position is its taste.
+    const lift = new Map(
+      rank(() => null, { faithfulness: 5 }, taste).map((song) => [
+        song.trackId,
+        song.score - 10 / (1 + song.radio!.position / 10),
+      ]),
+    );
+    assert.equal(lift.get("yt:plain"), 0);
+    assert.ok(lift.get("yt:hinted")! > 0);
+    assert.ok(lift.get("yt:own")! > lift.get("yt:hinted")!);
+  });
+
+  test("a streamed play teaches the taste profile its genre, a hint at the hint weight", () => {
+    const songs = new Map<string, MagicSong>([
+      [
+        "yt:own",
+        magicYtSong({ trackId: "yt:own", artists: ["A"] }, () => null, { genres: ["Metal"] }),
+      ],
+      [
+        "yt:hinted",
+        magicYtSong({ trackId: "yt:hinted", artists: ["B"] }, () => null, { genreHints: ["Jazz"] }),
+      ],
+    ]);
+    const profile = tasteProfile(
+      {
+        plays: [],
+        favorites: [
+          { trackId: "yt:own", changedAt: 0 },
+          { trackId: "yt:hinted", changedAt: 0 },
+        ],
+        downloads: [],
+      },
+      (id) => songs.get(id),
+      0,
+    );
+    const metal = profile.genres.get("metal")!;
+    assert.ok(metal > 0);
+    assert.equal(profile.genres.get("jazz"), metal * GENRE_HINT_WEIGHT);
   });
 });
 

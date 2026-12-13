@@ -151,25 +151,54 @@ const dominantFamily = (profile: GenreProfile | null | undefined): string | null
 };
 
 /**
- * A YouTube Music song as the Magic Queue weighs it: by its artists' names,
- * and the dominant genre family of its first artist with a profile known
- * ([profileOf]: the Library's, else Deezer's); none when no artist's is.
+ * What a device knows of a streamed song's genre, as stored names: its own genres (a confirmed
+ * classification's, else the phone's Deezer answer) and its genre hints (a provisional
+ * classification's), read only when it has no genre of its own.
+ */
+export interface StreamGenres {
+  readonly genres?: readonly string[] | null;
+  readonly genreHints?: readonly string[] | null;
+}
+
+/**
+ * The family keys [known] names for a stream: its own genre's, else its hint's (as a Library
+ * song's are read, `magicLibrarySongs`); both null when it names none.
+ */
+export const streamGenreKeys = (
+  known: StreamGenres | null | undefined,
+): { readonly genre: string | null; readonly hint: string | null } => {
+  const genres = known?.genres ?? null;
+  const genreHints = known?.genreHints ?? null;
+  if (!genres?.length && !genreHints?.length) return { genre: null, hint: null };
+  const song = { genre: null, genres, genreHints };
+  return {
+    genre: songFamilies(song)[0]?.key ?? null,
+    hint: songHintFamilies(song)[0]?.key ?? null,
+  };
+};
+
+/**
+ * A YouTube Music song as the Magic Queue weighs it: by its artists' names, and its genre as a
+ * downloaded song's is read: its own genre ([known]), else its hint, else (a guess, not its own)
+ * the dominant genre family of its first artist with a profile known ([profileOf]: the
+ * Library's, else Deezer's); none when nothing is known.
  */
 export const magicYtSong = (
   song: { readonly trackId: string; readonly artists: readonly string[] },
   profileOf: GenreProfileOf,
+  known?: StreamGenres | null,
 ): MagicSong => {
+  const artists = song.artists.map(magicArtistKey);
+  const own = streamGenreKeys(known);
+  if (own.genre !== null) return { trackId: song.trackId, artists, genre: own.genre, style: null };
+  if (own.hint !== null)
+    return { trackId: song.trackId, artists, genre: null, style: null, hint: own.hint };
   let genre: string | null = null;
   for (const artist of song.artists) {
     genre = dominantFamily(profileOf(artist));
     if (genre !== null) break;
   }
-  return {
-    trackId: song.trackId,
-    artists: song.artists.map(magicArtistKey),
-    genre,
-    style: null,
-  };
+  return { trackId: song.trackId, artists, genre, style: null };
 };
 
 /** What a Magic Queue was started from. */

@@ -53,6 +53,7 @@ import {
   type QueueTimeAhead,
   type RankedRadioSong,
   type SleepTimer,
+  type StreamGenres,
   type YtAlbumSong,
 } from "@wave/core";
 
@@ -98,6 +99,11 @@ export interface MagicQueueDeps {
   >;
   /** Discover's Artist variety and Popularity sliders; absent, their defaults. */
   readonly sliders?: () => MixSliders;
+  /**
+   * What the device knows of these streams' genres, by video id (Core's `StreamGenres`): their
+   * own, else their classification's hints. Absent, none is known.
+   */
+  readonly streamGenres?: (videoIds: readonly string[]) => ReadonlyMap<string, StreamGenres>;
   /** Which artists are close to which (`keptArtistGraph`); absent or null, the seed artists only. */
   readonly graph?: () => ArtistGraph | null;
   /** YT Music's setting. */
@@ -299,6 +305,9 @@ export const createMagicQueue = (deps: MagicQueueDeps): MagicQueueShape => {
           ? []
           : [{ id: seed.id, artists: seed.artists, songs: radio.songs }];
       });
+      const streamGenres =
+        deps.streamGenres?.(pages.flatMap((page) => page.songs.map((song) => song.videoId))) ??
+        null;
       return availableMagicSongs(
         live,
         rankRadioSongs(
@@ -315,6 +324,9 @@ export const createMagicQueue = (deps: MagicQueueDeps): MagicQueueShape => {
               const local = inLibrary(song);
               return local === null ? null : mapLibrary(local);
             },
+            ...(streamGenres === null
+              ? {}
+              : { streamGenresOf: (videoId: string) => streamGenres.get(videoId) }),
             signals: live.radioSignals ?? [],
           },
           {

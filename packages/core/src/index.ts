@@ -1282,6 +1282,7 @@ export {
   magicSeedProfile,
   magicFaithfulGenreProfile,
   magicYtSong,
+  streamGenreKeys,
   magicPlaySignal,
   magicQueueDislikedEntries,
   magicQueueEdits,
@@ -1314,6 +1315,7 @@ export type {
   MagicSignal,
   MagicSignalKind,
   MagicSong,
+  StreamGenres,
   MagicYtCandidate,
 } from "./magicQueue.ts";
 export {

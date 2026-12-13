@@ -5,6 +5,9 @@ import { fileURLToPath } from "node:url";
 import * as Effect from "effect/Effect";
 import { runTestPromise, runTestSync } from "../lib/steppedTesting.ts";
 import {
+  GENRE_HINT_WEIGHT,
+  decideGenre,
+  genreClassificationVersion,
   magicArtistKey,
   magicLibrarySongs,
   magicYtSong,
@@ -22,6 +25,7 @@ import { createFastAgainFixture } from "@wave/client/testing/fastAgainFixture";
 import { addTrack, openTestDatabase, traceQueries, observeSqlTasks } from "@wave/client/testing";
 import { recordPlay } from "@wave/client/db/playHistory";
 import { deleteTracksById } from "@wave/client/db/tracks";
+import { keepGenreClassification, videoGenreCopy } from "@wave/client/db/genreClassifications";
 import { buildHomeMagicQueue } from "../home/magicQueueJob.ts";
 import {
   readTasteLibrary,
@@ -435,4 +439,85 @@ test("a favorite without a file counts for its song and its artists, until it's 
   runTestSync(store.removeFavoritesWithoutFile([ytTrackId("v-starred")]));
   const unstarred = await derive();
   assert.equal(unstarred.songs.get(ytTrackId("v-starred")), undefined);
+});
+
+test("a streamed play teaches the taste its own genre, else its hint at the hint weight", async () => {
+  const db = await openTestDatabase();
+  const store = await loadLibraryStore(root, db);
+  const now = Date.UTC(2026, 10, 20, 12);
+  const stream = (videoId: string, artist: string): YtAlbumSong => ({
+    videoId,
+    title: `Streamed ${videoId}`,
+    artists: [artist],
+    album: null,
+    albumId: null,
+    durationMs: 180_000,
+    artworkUrl: null,
+    explicit: false,
+  });
+  const claim = (genres: readonly string[], reliable: boolean) =>
+    decideGenre({
+      claims: [
+        reliable
+          ? {
+              source: "store",
+              origin: "store",
+              version: "1",
+              rights: "terms",
+              scope: "recording",
+              reliable: true,
+              genres,
+            }
+          : {
+              source: "deezer",
+              origin: "deezer-album",
+              version: "1",
+              rights: "terms",
+              scope: "albumEdition",
+              edition: "deezer:1",
+              genres,
+            },
+      ],
+    });
+  const version = genreClassificationVersion();
+  keepGenreClassification(
+    db,
+    "rec-own",
+    [videoGenreCopy("own")],
+    claim(["Metal"], true),
+    version,
+    1,
+  );
+  keepGenreClassification(
+    db,
+    "rec-hint",
+    [videoGenreCopy("hint")],
+    claim(["Jazz"], false),
+    version,
+    1,
+  );
+  for (const [videoId, artist] of [
+    ["own", "First Artist"],
+    ["hint", "Second Artist"],
+  ] as const)
+    Effect.runSync(
+      store.recordPlay(
+        {
+          trackId: ytTrackId(videoId),
+          context: null,
+          startedAt: now,
+          listenedMs: 180_000,
+          durationMs: 180_000,
+          endReason: "completed",
+          counted: true,
+          source: "phone",
+        },
+        false,
+        stream(videoId, artist),
+      ),
+    );
+  const profile = runTestSync(deriveTaste(store, Effect.void, now));
+  const metal = profile.genres.get("metal")!;
+  assert.ok(metal > 0);
+  assert.equal(profile.genres.get("jazz"), metal * GENRE_HINT_WEIGHT);
 });
