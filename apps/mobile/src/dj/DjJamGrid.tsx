@@ -4,7 +4,7 @@
  * photo and name, ringed and checked when picked, dimmed once 6 are. What
  * shows and in which order is Core's (`jamView`).
  */
-import { fullRadius, type JamPerson, type JamView } from "@wave/core";
+import { fullRadius, type JamView } from "@wave/core";
 import { ScrollView, View } from "react-native";
 
 import { CardTile, CardTitle } from "@/catalog/cards/CardParts";
