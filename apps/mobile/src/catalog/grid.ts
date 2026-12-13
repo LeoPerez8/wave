@@ -23,6 +23,8 @@ export const grid = {
   row: CELL * 7,
   /** Width of a numbered row's leading cell (track number, missing). */
   stateCell: CELL * 4,
+  /** Width of a ranking's number before its cover (the artist page's Popular): two digits. */
+  rankCell: CELL * 3,
   /** Width of the drawn A–Z spine. */
   spine: CELL * 3,
   /**

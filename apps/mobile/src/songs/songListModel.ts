@@ -39,7 +39,7 @@ export const songRowPresentation = (
     checked: "checked" in view.accessibilityState ? view.accessibilityState.checked : false,
     leading: view.leading.kind,
     number: "number" in view.leading ? view.leading.number : undefined,
-    top: view.leading.kind === "rank" && view.leading.top,
+    top: (view.leading.kind === "rank" || view.leading.kind === "rankedCover") && view.leading.top,
     wideTrailing: state.trailingLabel !== undefined || state.countedPlays !== undefined,
     accessibilityRole: view.accessibilityRole,
     accessibilityLabel: view.accessibilityLabel,

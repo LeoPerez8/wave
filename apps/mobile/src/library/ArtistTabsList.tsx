@@ -249,6 +249,7 @@ export function ArtistTabsList<S extends ArtistPageSong>({
   popularFooter = null,
   target,
   sortable = true,
+  rankedPopular = false,
 }: {
   known: ArtistTabsKnown<S>;
   /** The page's head over the tab bar, given the list Play and Shuffle play in the open tab. */
@@ -270,6 +271,8 @@ export function ArtistTabsList<S extends ArtistPageSong>({
   target: (items: readonly MixedItem[]) => ActionItems;
   /** Whether the songs tabs offer the sort chosen for artists beside Find (the Library's page). */
   sortable?: boolean;
+  /** Whether Popular's rows lead with their rank before the cover, as its skeletons then do. */
+  rankedPopular?: boolean;
 }) {
   const { strings } = useLocalisation();
   const list = useRef<LegendListRef>(null);
@@ -375,7 +378,9 @@ export function ArtistTabsList<S extends ArtistPageSong>({
         case "noMatch":
           return <NoMatch of="artist" />;
         case "skeletons":
-          return <TrackSkeletons leading="card" />;
+          return (
+            <TrackSkeletons leading={rankedPopular && tab === "popular" ? "rankedCard" : "card"} />
+          );
         case "about":
           return <ArtistAbout about={item.about} heading={false} />;
         case "awards":
@@ -441,6 +446,8 @@ export function ArtistTabsList<S extends ArtistPageSong>({
     [
       findInArtist,
       sortable,
+      rankedPopular,
+      tab,
       shows,
       stats,
       strings,

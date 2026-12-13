@@ -114,6 +114,12 @@ test("file not found disables a row, replaces its second line and moves its icon
     leading: { kind: "trackNumber", number: 1 },
   });
   assert.equal(numbered.fileNotFoundIcon, "leading");
+  // A ranking with covers keeps its rank; the mark goes after the text, as in a Songs list.
+  const rankedCover = songRowView(source, {
+    fileNotFound: true,
+    leading: { kind: "rankedCover", number: 1 },
+  });
+  assert.equal(rankedCover.fileNotFoundIcon, "trailing");
 });
 
 const ytSong = {
@@ -244,10 +250,22 @@ test("playing, stars, selection, leading cells and trailing overrides preserve t
     { kind: "trackNumber", number: 7 },
     { kind: "trackNumber" },
     { kind: "rank", number: 2 },
+    { kind: "rankedCover", number: 2 },
+    { kind: "rankedCover" },
   ] as const) {
     const row = songRowView(source, { leading });
-    assert.deepEqual(row.leading, leading.kind === "rank" ? { ...leading, top: false } : leading);
+    assert.deepEqual(
+      row.leading,
+      leading.kind === "rank" || leading.kind === "rankedCover"
+        ? { ...leading, top: false }
+        : leading,
+    );
   }
+  assert.deepEqual(songRowView(source, { leading: { kind: "rankedCover", number: 1 } }).leading, {
+    kind: "rankedCover",
+    number: 1,
+    top: true,
+  });
   const override = songRowView(source, { trailingLabel: "9:41 AM", countedPlays: 1 });
   assert.equal(override.trailingText, "9:41 AM");
   // TrackRow speaks the override both as the time and as the replaced plays cell.

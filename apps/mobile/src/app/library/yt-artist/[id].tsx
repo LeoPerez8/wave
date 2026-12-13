@@ -183,7 +183,7 @@ function YtArtistTabs({
   const entry = useCallback(
     (song: Song): SongListEntry =>
       mixedSongEntry(song, {
-        leading: { kind: "rank", number: song.popularRank },
+        leading: { kind: "rankedCover", number: song.popularRank },
         kindLine: true,
       }),
     [],
@@ -228,6 +228,7 @@ function YtArtistTabs({
       target={artistSelectionTarget}
       // Its songs are YouTube Music's list itself, in its order: Find alone, no sort.
       sortable={false}
+      rankedPopular
       popularFooter={
         view === null || view.note === "loading" ? null : (
           <QuietLine
