@@ -284,3 +284,18 @@ export const useOtherOrbits = (): {
   const shown = useMemo(() => shownFrom(chosen, value), [chosen, value]);
   return { shown, covers: found };
 };
+
+/**
+ * The people's summaries and Other orbits' choice, from what's kept (never
+ * waiting on the network): what DJ Jam's grid is worked out from (Core's
+ * `jamPeople`). Each focus checks whether a read is due, as Home's does.
+ */
+export const useOtherOrbitsSources = (): {
+  readonly chosen: readonly string[];
+  readonly served: readonly ServedOrbit[];
+} => {
+  useFocusEffect(useCallback(() => focus(), []));
+  const chosen = otherOrbitsChoice.useValue();
+  const value = kept.useValue();
+  return useMemo(() => ({ chosen, served: value?.orbits ?? [] }), [chosen, value]);
+};

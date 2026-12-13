@@ -338,6 +338,14 @@ export interface MagicStart {
   readonly plainPlay?: boolean;
   /** Whose taste it follows (an orbit's account, `startOrbitMagicQueue`); none for the owner's own. */
   readonly tasteMembers?: readonly MagicTasteMember[];
+  /** The songs to start with, by queue track id: the first that's among the seed's plays (a Jam's). */
+  readonly first?: readonly string[];
+  /** The ranking choices it keeps (DJ's Adjust, for a Jam: `startJamMagicQueue`). */
+  readonly dj?: DjSettings;
+  /** A list seed's songs' taste members, by queue track id (a Jam's: `MagicSeedSong.members`). */
+  readonly seedMembers?: ReadonlyMap<string, readonly string[]>;
+  /** DJ closed while it was read: nothing starts, and the queue is left alone. */
+  readonly closed?: AbortSignal;
 }
 
 /**
@@ -351,19 +359,28 @@ export interface MagicStart {
  * streamed ones included, drawn again each batch by their counted plays
  * (`magicBatchRadios`), streamed plays included; known genres only rank them.
  * YouTube Music's share of a batch starts at Discover's New music level
- * (`discoverLevel`), from Home or any long-press menu.
+ * (`discoverLevel`), from Home or any long-press menu. Whether the queue
+ * started comes back.
  */
 export const startMagicQueue = (
   seed: MagicSeed,
   seedSongs: readonly SongRow[],
   streamedSongs: readonly YtSong[] = [],
   continuation?: QueueState,
-  { faithful = false, plainPlay = false, tasteMembers }: MagicStart = {},
+  {
+    faithful = false,
+    plainPlay = false,
+    tasteMembers,
+    first: firstWanted,
+    dj,
+    seedMembers,
+    closed,
+  }: MagicStart = {},
 ) =>
   Effect.gen(function* () {
     // Another account's orbit plays from the Library alone with YT Music off.
     const followsAccounts = magicSessionAccounts({ tasteMembers }).length > 0;
-    if (continuation === undefined && !ytMusicEnabled() && !followsAccounts) return;
+    if (continuation === undefined && !ytMusicEnabled() && !followsAccounts) return false;
     const startedAt = Date.now();
     const playable = seedSongs.filter(songHasFile);
     // A list seed's songs are radio seeds, with or without a file.
@@ -388,21 +405,24 @@ export const startMagicQueue = (
       : new Map<string, number>();
     const names = new Map(artists.map((artist) => [artist.id, artist.name]));
     const listSeedSongs = (): MagicSeedSong[] =>
-      magicListSeedSongs(
-        [
-          ...seedSongs.map((song) => ({
-            source: "library" as const,
-            track: {
-              id: song.id,
-              title: song.title,
-              artists: song.artistIds.flatMap((id) => names.get(id) ?? []),
-              durationMs: song.durationMs,
-              ...(videoIds.get(song.id) === undefined ? {} : { videoId: videoIds.get(song.id)! }),
-            },
-          })),
-          ...streamed.map((song) => ({ source: "stream" as const, song })),
-        ],
-        plays,
+      withSeedMembers(
+        magicListSeedSongs(
+          [
+            ...seedSongs.map((song) => ({
+              source: "library" as const,
+              track: {
+                id: song.id,
+                title: song.title,
+                artists: song.artistIds.flatMap((id) => names.get(id) ?? []),
+                durationMs: song.durationMs,
+                ...(videoIds.get(song.id) === undefined ? {} : { videoId: videoIds.get(song.id)! }),
+              },
+            })),
+            ...streamed.map((song) => ({ source: "stream" as const, song })),
+          ],
+          plays,
+        ),
+        seedMembers,
       );
     const current =
       continuation === undefined ? undefined : continuation.entries[continuation.index];
@@ -470,11 +490,15 @@ export const startMagicQueue = (
       faithful: faithful || continuation !== undefined,
       plainPlay,
       ...(tasteMembers === undefined ? {} : { tasteMembers }),
+      ...(firstWanted === undefined ? {} : { first: firstWanted }),
+      ...(dj === undefined ? {} : { dj }),
     });
-    if (started === null) return;
+    // DJ closed while it was read (a Jam's Play): the queue is left alone.
+    if (started === null || aborted(closed)) return false;
     if (continuation !== undefined) {
       // Reads can finish after a skip, Repeat, a timer or a new Play. None adopts a stale session.
-      if (queueState.get() !== continuation || continuationSeedNow(continuation) === null) return;
+      if (queueState.get() !== continuation || continuationSeedNow(continuation) === null)
+        return false;
       const session = continueMagicQueue(started.session, continuation);
       const queue = yield* Queue;
       yield* queue.dispatch({
@@ -482,28 +506,40 @@ export const startMagicQueue = (
         sessionId: session.id,
         from: continuation,
       });
-      if (queueState.get().context?.id !== session.id) return;
+      if (queueState.get().context?.id !== session.id) return false;
       startingLibrary = { songs: playable, artists };
       batchStart = { id: session.id, at: startedAt, first: true };
       failedBatch.set(null);
       emptyBatch.set(null);
       save(session);
-      return;
+      return true;
     }
     const first = playable.find((song) => String(song.id) === started.first);
     const firstStreamed =
       first === undefined
         ? streamed.find((song) => ytTrackId(song.videoId) === started.first)
         : undefined;
-    if (first === undefined && firstStreamed === undefined) return;
+    if (first === undefined && firstStreamed === undefined) return false;
+    const track = first === undefined ? yield* ytQueueTrack(firstStreamed!) : toQueueTrack(first);
+    if (aborted(closed)) return false;
     startingLibrary = { songs: playable, artists };
-    yield* begin(
-      started.session,
-      startedAt,
-      first === undefined ? yield* ytQueueTrack(firstStreamed!) : toQueueTrack(first),
-    );
+    yield* begin(started.session, startedAt, track);
     if (firstStreamed !== undefined) yield* cacheYtCoversInBackground([firstStreamed]);
+    return true;
   }).pipe(namedWork("Magic Queue start"));
+
+/** Whether [signal] aborted by now: read again after each wait. */
+const aborted = (signal: AbortSignal | undefined): boolean => signal?.aborted === true;
+
+/** [songs], each with its taste members in [members] (by queue track id), when it has any. */
+const withSeedMembers = (
+  songs: readonly MagicSeedSong[],
+  members: ReadonlyMap<string, readonly string[]> | undefined,
+): MagicSeedSong[] =>
+  songs.map((song) => {
+    const of = members?.get(song.id.slice("song:".length));
+    return of === undefined || of.length === 0 ? song : { ...song, members: of };
+  });
 
 /**
  * Starts a Magic Queue from a streamed YT Music [song] (its long-press menu
