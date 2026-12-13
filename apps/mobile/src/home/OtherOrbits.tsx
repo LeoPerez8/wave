@@ -11,7 +11,7 @@ import {
   type ServedOrbit,
 } from "@wave/core";
 import IconPlayerPlay from "@tabler/icons-react-native/IconPlayerPlay";
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { memo, useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useWindowDimensions, View } from "react-native";
 import {
   cancelAnimation,
@@ -217,57 +217,97 @@ function useOrbitTiles(orbit: ServedOrbit, selection: HomeSelection) {
  * Magic Queue from it; a long press opens its menu, whose Magic Queue starts
  * the same one, and which offers Select. While Home selects, a tap checks the song.
  */
-function OrbitCarousel({
-  orbit,
-  line,
-  covers,
-  selection,
-}: {
-  orbit: ServedOrbit;
-  line: ListeningLine | null;
-  covers: ReadonlyMap<string, OrbitCoverFound>;
-  selection: HomeSelection;
-}) {
-  const { strings } = useLocalisation();
-  const text = strings.home.otherOrbits;
-  const { tiles, select } = useOrbitTiles(orbit, selection);
-  const { selecting } = selection;
-  return (
-    <View style={{ gap: CELL * 1.5 }}>
-      <View className="flex-row items-center" style={{ gap: CELL }}>
-        {/* The photo and the name each play the orbit; the line under the name is its own button. */}
-        <View className="shrink flex-row items-center" style={{ gap: CELL * 1.5 }}>
-          <Press
-            accessible={false}
-            importantForAccessibility="no-hide-descendants"
-            onPress={() => startOrbitQueue(orbit, "all")}
-            depth={0.02}
-          >
-            <AccountPhoto name={orbit.name} photoUrl={orbit.photo} size={HEAD_PHOTO} />
-          </Press>
-          <View className="shrink">
+const OrbitCarousel = memo(
+  function OrbitCarousel({
+    orbit,
+    line,
+    covers,
+    selection,
+  }: {
+    orbit: ServedOrbit;
+    line: ListeningLine | null;
+    covers: ReadonlyMap<string, OrbitCoverFound>;
+    selection: HomeSelection;
+  }) {
+    const { strings } = useLocalisation();
+    const text = strings.home.otherOrbits;
+    return (
+      <View style={{ gap: CELL * 1.5 }}>
+        <View className="flex-row items-center" style={{ gap: CELL }}>
+          {/* The photo and the name each play the orbit; the line under the name is its own button. */}
+          <View className="shrink flex-row items-center" style={{ gap: CELL * 1.5 }}>
             <Press
-              accessibilityRole="button"
-              accessibilityLabel={text.play(orbit.name)}
+              accessible={false}
+              importantForAccessibility="no-hide-descendants"
               onPress={() => startOrbitQueue(orbit, "all")}
               depth={0.02}
             >
-              <Text variant="body" weight={600} numberOfLines={1}>
-                {orbit.name}
-              </Text>
+              <AccountPhoto name={orbit.name} photoUrl={orbit.photo} size={HEAD_PHOTO} />
             </Press>
-            {line === null ? null : <ListeningLineRow orbit={orbit} line={line} />}
+            <View className="shrink">
+              <Press
+                accessibilityRole="button"
+                accessibilityLabel={text.play(orbit.name)}
+                onPress={() => startOrbitQueue(orbit, "all")}
+                depth={0.02}
+              >
+                <Text variant="body" weight={600} numberOfLines={1}>
+                  {orbit.name}
+                </Text>
+              </Press>
+              {line === null ? null : <ListeningLineRow orbit={orbit} line={line} />}
+            </View>
           </View>
+          <IconButton
+            icon={IconPlayerPlay}
+            label={text.play(orbit.name)}
+            size={CELL * 2}
+            iconSize={ICON.small.size}
+            hitSlop={CELL * 2}
+            onPress={() => startOrbitQueue(orbit, "all")}
+          />
         </View>
-        <IconButton
-          icon={IconPlayerPlay}
-          label={text.play(orbit.name)}
-          size={CELL * 2}
-          iconSize={ICON.small.size}
-          hitSlop={CELL * 2}
-          onPress={() => startOrbitQueue(orbit, "all")}
-        />
+        <OrbitSongs orbit={orbit} covers={covers} selection={selection} />
       </View>
+    );
+  },
+  (before, after) =>
+    before.orbit === after.orbit &&
+    before.selection === after.selection &&
+    before.line?.song === after.line?.song &&
+    before.line?.kind === after.line?.kind &&
+    (before.line?.kind !== "listened" ||
+      (after.line?.kind === "listened" && before.line.minutes === after.line.minutes)) &&
+    sameCovers(before.orbit, before.covers, after.covers),
+);
+
+type Covers = ReadonlyMap<string, OrbitCoverFound>;
+
+/** A cover lookup can replace the whole map. Only the nine displayed covers matter. */
+const sameCovers = (orbit: ServedOrbit, before: Covers, after: Covers): boolean =>
+  before === after ||
+  orbit.summary.orbit.every((song) => {
+    const a = before.get(song.recordingKey);
+    const b = after.get(song.recordingKey);
+    return a === b || orbitSongCover(song, a ?? {}) === orbitSongCover(song, b ?? {});
+  });
+
+/** The live line can change every minute without rebuilding the song cards. */
+const OrbitSongs = memo(
+  function OrbitSongs({
+    orbit,
+    covers,
+    selection,
+  }: {
+    orbit: ServedOrbit;
+    covers: Covers;
+    selection: HomeSelection;
+  }) {
+    const { strings } = useLocalisation();
+    const text = strings.home.otherOrbits;
+    const { tiles, select } = useOrbitTiles(orbit, selection);
+    const { selecting } = selection;
+    return (
       <CoverRow recycled>
         {orbit.summary.orbit.map((song, index) => {
           const tile = tiles?.[index] ?? null;
@@ -300,9 +340,13 @@ function OrbitCarousel({
           );
         })}
       </CoverRow>
-    </View>
-  );
-}
+    );
+  },
+  (before, after) =>
+    before.orbit === after.orbit &&
+    before.selection === after.selection &&
+    sameCovers(before.orbit, before.covers, after.covers),
+);
 
 /** A face of the invitation's cluster, ringed in the card's ground so the overlap reads. */
 function Face({ orbit, index }: { orbit: ServedOrbit; index: number }) {
