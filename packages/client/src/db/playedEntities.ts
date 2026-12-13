@@ -387,19 +387,19 @@ export function* playedTotalsSteps(read: PlayedTotalsRead): Generator<void, Play
     yield;
   }
   return {
-    albums:
-      !withAlbums || (read.albumLimit !== undefined && read.albumLimit <= 0)
-        ? []
-        : read.albumLimit === undefined || !Number.isFinite(read.albumLimit)
-          ? yield* rankEntityPlaysSteps([...albums.values()], Infinity)
-          : yield* topEntityPlaysSteps(albums.values(), Math.floor(read.albumLimit)),
-    artists:
-      read.artistLimit !== undefined && read.artistLimit <= 0
-        ? []
-        : read.artistLimit === undefined || !Number.isFinite(read.artistLimit)
-          ? yield* rankEntityPlaysSteps([...artists.values()], Infinity)
-          : yield* topEntityPlaysSteps(artists.values(), Math.floor(read.artistLimit)),
+    albums: withAlbums ? yield* rankedTotals(albums.values(), read.albumLimit) : [],
+    artists: yield* rankedTotals(artists.values(), read.artistLimit),
   };
+}
+
+function* rankedTotals<A extends EntityPlayTotals>(
+  entries: Iterable<A>,
+  limit = Infinity,
+): Generator<void, A[]> {
+  if (limit <= 0) return [];
+  return Number.isFinite(limit)
+    ? yield* topEntityPlaysSteps(entries, Math.floor(limit))
+    : yield* rankEntityPlaysSteps(entries, Infinity);
 }
 
 /**

@@ -588,6 +588,22 @@ test("top-N artist and album totals fill the requested count after obsolete cred
   assert.ok(boundedEntities.queries.some(({ sql: statement }) => /\bLIMIT\s+\?/u.test(statement)));
 });
 
+test("a tie at the SQL boundary follows Core's UTF-16 order for artists and albums", async () => {
+  const db = await openTestDatabase();
+  const first = addTrack(db, { title: "S1", artist: "Band 🎵", album: "Album 🎵" });
+  const other = addTrack(db, { title: "S2", artist: "Band 﨑", album: "Album 﨑" });
+  relinkCredits(db, creditSplits());
+  for (const id of [first, other]) recordPlay(db, play(String(id), NOW));
+  settle(db);
+  const window = statsWindow("all", NOW);
+  const full = playedEntityTotals(db, window);
+  assert.equal(full.artists[0]?.item.name, "Band 🎵");
+  assert.deepEqual(playedEntityTotals(db, window, { artists: 1, albums: 1 }), {
+    artists: full.artists.slice(0, 1),
+    albums: full.albums.slice(0, 1),
+  });
+});
+
 test("bounded played totals match unbounded ranking across ties and online entities", async () => {
   const db = await openTestDatabase();
   // Create tied Library and online artists/albums with identical plays, duration, and timestamp.
