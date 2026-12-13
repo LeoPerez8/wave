@@ -55,7 +55,7 @@ describe("classifyGenre", () => {
     assert.deepEqual(ask, [APPLE_GENRE_SOURCE]);
   });
 
-  test("a funk name and an MC credit need the artist's lean or another source", () => {
+  test("an ambiguous funk name and an MC credit need the artist's lean or another source; Apple's Baile Funk confirms alone", () => {
     const mc: GenreRecording = { ...song, credit: "MC Faísca" };
     const soulFunk = deezer({ albumGenres: ["Soul & Funk"] });
     const alone = classifyGenre({ recording: mc, answers: [soulFunk] }).decision;
@@ -78,6 +78,9 @@ describe("classifyGenre", () => {
     }).decision;
     assert.equal(leaning.outcome, "confirmed");
     assert.deepEqual(leaning.genres, ["Brazilian Funk"]);
+    const baile = classifyGenre({ recording: mc, answers: [apple(["Baile Funk"])] }).decision;
+    assert.equal(baile.outcome, "confirmed");
+    assert.deepEqual(baile.genres, ["Baile Funk"]);
     // Another source naming Brazilian funk outright is the second signal for Deezer's name.
     const [claim] = genreClaimsOf(soulFunk, mc, [], [apple(["Baile Funk"])]);
     assert.deepEqual(claim?.genres, ["Brazilian Funk"]);

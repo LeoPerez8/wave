@@ -37,10 +37,11 @@ const nameKey = (name: string): string =>
 const WITHOUT_CLAIM: ReadonlySet<string> = new Set(GENRE_NAMES_WITHOUT_CLAIM.map(nameKey));
 
 /**
- * Names the stores give Brazilian funk among other music: Deezer's "Soul & Funk", Apple's "Funk"
- * and "Baile Funk".
+ * Names the stores give Brazilian funk among other music: Deezer's "Soul & Funk" and Apple's
+ * "Funk". A name that is Brazilian funk outright ("Baile Funk", "Funk Carioca") isn't one: it maps
+ * to the family like any other name.
  */
-const FUNK_NAMES: ReadonlySet<string> = new Set(["Soul & Funk", "Funk", "Baile Funk"].map(nameKey));
+const FUNK_NAMES: ReadonlySet<string> = new Set(["Soul & Funk", "Funk"].map(nameKey));
 
 const BRAZILIAN_FUNK = BRAZILIAN_FUNK_FAMILY.name;
 const BRAZILIAN_FUNK_KEY = BRAZILIAN_FUNK_FAMILY.key;
@@ -71,20 +72,21 @@ export interface SourceGenreLabels {
 const isMcOrDj = (artist: string): boolean => /^\s*(mc|dj)\.?\s+\S/i.test(artist);
 
 /**
- * How strongly [names] (funk names) and [signals] say Brazilian funk: `confirmed` with a second
- * signal (the artist's lean, or another source); `hint` with only a first one (a Brazilian funk
- * name such as "Baile Funk", or an MC or DJ credit); `none` otherwise.
+ * How strongly [signals] and the source's other [names] say an ambiguous funk name is Brazilian
+ * funk: `confirmed` with a second signal (the artist's lean, another source, or a name beside it
+ * that is Brazilian funk outright); `hint` with only an MC or DJ credit; `none` otherwise.
  */
 const funkStrength = (
   names: readonly string[],
   signals: BrazilianFunkSignals | undefined,
 ): "confirmed" | "hint" | "none" => {
-  if (names.length === 0) return "none";
-  if (signals?.artistLean === true || signals?.otherSource === true) return "confirmed";
-  const first =
-    signals?.artists.some(isMcOrDj) === true ||
-    names.some((name) => genreFamily(name)?.key === BRAZILIAN_FUNK_KEY);
-  return first ? "hint" : "none";
+  if (
+    signals?.artistLean === true ||
+    signals?.otherSource === true ||
+    names.some((name) => genreFamily(name)?.key === BRAZILIAN_FUNK_KEY)
+  )
+    return "confirmed";
+  return signals?.artists.some(isMcOrDj) === true ? "hint" : "none";
 };
 
 /**
@@ -92,21 +94,22 @@ const funkStrength = (
  * Library splits a tag ("Techno/House"), names that claim nothing dropped
  * (`GENRE_NAMES_WITHOUT_CLAIM`), each label once.
  *
- * A funk name (Deezer "Soul & Funk", Apple "Funk" or "Baile Funk") is Brazilian funk only with a
- * second signal: the artist's lean in the Library (its genres, or another of its songs) or another
- * source (`BrazilianFunkSignals`). With only an MC or DJ credit, or a Brazilian funk name such as
- * "Baile Funk", it is a Brazilian funk hint, neither R&B nor a claim; the hint is dropped when
- * another name gives a genre. With neither, "Soul & Funk" and "Funk" stay R&B.
+ * A name that is Brazilian funk outright ("Baile Funk", "Funk Carioca", "Funk Mandelão") maps
+ * to it like any other name. An ambiguous funk name (Deezer "Soul & Funk", Apple "Funk") is
+ * Brazilian funk only with a second signal: the artist's lean in the Library (its genres, or
+ * another of its songs), another source naming Brazilian funk (`BrazilianFunkSignals`), or one of
+ * [names] naming it outright. With only an MC or DJ credit, it is a Brazilian funk hint, neither
+ * R&B nor a claim; the hint is dropped when another name gives a genre. With neither, "Soul &
+ * Funk" and "Funk" stay R&B.
  */
 export const sourceGenreLabels = (
   names: readonly string[],
   signals?: BrazilianFunkSignals,
 ): SourceGenreLabels => {
   const valid = names.flatMap((name) => parseGenre(name) ?? []);
-  const strength = funkStrength(
-    valid.filter((name) => FUNK_NAMES.has(nameKey(name))),
-    signals,
-  );
+  const strength = valid.some((name) => FUNK_NAMES.has(nameKey(name)))
+    ? funkStrength(valid, signals)
+    : "none";
   const genres: string[] = [];
   const hints: string[] = [];
   const seen = new Set<string>();
@@ -118,8 +121,7 @@ export const sourceGenreLabels = (
   };
   for (const name of valid) {
     if (FUNK_NAMES.has(nameKey(name)) && strength !== "none") {
-      const label = genreFamily(name)?.key === BRAZILIAN_FUNK_KEY ? name : BRAZILIAN_FUNK;
-      add(strength === "confirmed" ? genres : hints, label);
+      add(strength === "confirmed" ? genres : hints, BRAZILIAN_FUNK);
       continue;
     }
     for (const part of genreTagParts(name)) {
