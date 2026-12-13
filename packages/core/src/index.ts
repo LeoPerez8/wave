@@ -2817,6 +2817,7 @@ export {
 } from "./appleGenreSearch.ts";
 export type { AppleGenreFinding, AppleSearchQuery, AppleSearchTrack } from "./appleGenreSearch.ts";
 export {
+  APPLE_ARTIST_GENRE_SOURCE,
   APPLE_GENRE_SOURCE,
   DEEZER_GENRE_SOURCE,
   GENRE_CLASSIFICATION_RULES,
@@ -2836,6 +2837,7 @@ export {
   shownGenresOf,
 } from "./genreClassification.ts";
 export type {
+  AppleArtistGenreFinding,
   DeezerGenreFinding,
   GenreClassificationInput,
   GenreClassificationStep,
@@ -2846,6 +2848,21 @@ export type {
   GenreSourceVersion,
 } from "./genreClassification.ts";
 export type { BrazilianFunkSignals, SourceGenreLabels } from "./genreSourceNames.ts";
+export {
+  appleArtistCandidates,
+  appleArtistSearchUrl,
+  appleArtistSongTitles,
+  appleArtistSongsUrl,
+  artistLeansToBrazilianFunk,
+  derivedGenreClaims,
+  derivedWorkKind,
+  genreArtistOf,
+  genreLibraryArtists,
+  guardedArtistClaim,
+  isUploaderCredit,
+  pickAppleArtist,
+} from "./genreHintClaims.ts";
+export type { AppleArtist, DerivedWorkKind, KnownSong } from "./genreHintClaims.ts";
 export {
   DECIDED_GENRES_MAX,
   GENRE_DECISION_REASONS,

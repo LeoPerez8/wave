@@ -3,7 +3,9 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import {
+  APPLE_ARTIST_GENRE_SOURCE,
   DEEZER_GENRE_SOURCE,
+  catalogueOf,
   decideGenre,
   genreClassificationVersion,
   genreRecordingKey,
@@ -14,6 +16,7 @@ import {
 import { sql } from "drizzle-orm";
 import {
   GenreHostPaused,
+  appleArtistGenreSource,
   createGenreClassifier,
   createGenreHostQueues,
   deezerGenreSource,
@@ -183,10 +186,10 @@ describe("createGenreClassifier", () => {
     });
     const newer = {
       ...deezer.source,
-      source: { ...DEEZER_GENRE_SOURCE, version: "deezer/2" },
+      source: { ...DEEZER_GENRE_SOURCE, version: "deezer/next" },
       ask: async (recording: GenreRecording, signal: AbortSignal, now: number) => ({
         ...(await deezer.source.ask(recording, signal, now)),
-        version: "deezer/2",
+        version: "deezer/next",
       }),
     };
     await createGenreClassifier({ db, sources: [newer], queues: queues() }).classify({
@@ -445,6 +448,8 @@ const reply = (url: string): unknown => {
   if (url.includes("/search/artist")) return { data: [{ id: 9, name: "Aurora Lane", nb_fan: 10 }] };
   if (url.includes("/search")) return { data: [] };
   if (url.includes("/artist/9/albums")) return { data: [{ id: 3 }] };
+  if (url.includes("/artist/9/top"))
+    return { data: [{ title: "Night Drive" }, { title: "Glass City" }] };
   if (url.includes("/album/3"))
     return { id: 3, genres: { data: [{ name: "Rock" }] }, release_date: "2020-01-01" };
   return null;
@@ -466,8 +471,162 @@ describe("deezerGenreSource", () => {
       source: "deezer",
       version: DEEZER_GENRE_SOURCE.version,
       checkedAt: 5,
-      finding: { albumId: null, albumGenres: [], artistAlbumGenres: [["Rock"]] },
+      finding: {
+        albumId: null,
+        albumGenres: [],
+        artistAlbumGenres: [["Rock"]],
+        artistTitles: ["Night Drive", "Glass City"],
+      },
     });
     assert.ok(urls.every((url) => url.startsWith("https://api.deezer.com/")));
+  });
+
+  test("asks nothing about the artist when the credit is an uploader's", async () => {
+    const urls: string[] = [];
+    const fetch = (async (input: string | URL | Request) => {
+      urls.push(String(input));
+      return new Response(JSON.stringify(reply(String(input))), { status: 200 });
+    }) as typeof globalThis.fetch;
+    const answer = await deezerGenreSource(fetch).ask(
+      recordingOf("Night Drive", "Neon Mashups"),
+      new AbortController().signal,
+      5,
+    );
+    assert.equal(answer.source, "deezer");
+    assert.ok(!urls.some((url) => url.includes("/artist")));
+  });
+});
+
+/** Apple, faked: one artist named Aurora Lane, with two songs. */
+const appleReply = (url: string): unknown => {
+  if (url.includes("/search"))
+    return {
+      results: [
+        { wrapperType: "artist", artistName: "Aurora Lane", artistId: 4, primaryGenreName: "Rock" },
+      ],
+    };
+  if (url.includes("/lookup"))
+    return {
+      results: [
+        { wrapperType: "artist", artistName: "Aurora Lane", artistId: 4 },
+        { wrapperType: "track", kind: "song", trackName: "Night Drive" },
+        { wrapperType: "track", kind: "song", trackName: "Glass City" },
+      ],
+    };
+  return null;
+};
+
+const fakeApple = () => {
+  const urls: string[] = [];
+  const waits: number[] = [];
+  const fetch = (async (input: string | URL | Request) => {
+    urls.push(String(input));
+    return new Response(JSON.stringify(appleReply(String(input))), { status: 200 });
+  }) as typeof globalThis.fetch;
+  const source = appleArtistGenreSource({
+    fetch,
+    now: () => 0,
+    sleep: async (ms) => {
+      waits.push(ms);
+    },
+  });
+  return { source, urls, waits };
+};
+
+describe("appleArtistGenreSource", () => {
+  test("reads the artist's genre and songs once per artist, spacing its two requests", async () => {
+    const { source, urls, waits } = fakeApple();
+    const signal = new AbortController().signal;
+    const first = await source.ask(recordingOf("Night Drive"), signal, 5);
+    assert.deepEqual(first, {
+      source: "apple-artist",
+      version: APPLE_ARTIST_GENRE_SOURCE.version,
+      checkedAt: 5,
+      finding: { artistId: 4, genre: "Rock", titles: ["Night Drive", "Glass City"] },
+    });
+    assert.equal(urls.length, 2);
+    assert.ok(urls.every((url) => url.startsWith("https://itunes.apple.com/")));
+    assert.equal(waits.length, 1);
+    await source.ask(recordingOf("Glass City"), signal, 6);
+    assert.equal(urls.length, 2);
+    assert.equal(source.host, "itunes.apple.com");
+  });
+
+  test("asks nothing for an uploader's credit", async () => {
+    const { source, urls } = fakeApple();
+    const answer = await source.ask(
+      recordingOf("Night Drive (Lyrics) - Aurora Lane", "Pixel Fan"),
+      new AbortController().signal,
+      5,
+    );
+    assert.deepEqual(answer.finding, { artistId: null, genre: null, titles: [] });
+    assert.deepEqual(urls, []);
+  });
+});
+
+/** A source that answers [finding] from Apple's artist for every recording. */
+const appleSource = (genre: string, titles: readonly string[]): GenreSource => ({
+  source: APPLE_ARTIST_GENRE_SOURCE,
+  host: "apple.test",
+  ask: async (_recording, _signal, now) => ({
+    source: "apple-artist",
+    version: APPLE_ARTIST_GENRE_SOURCE.version,
+    checkedAt: now,
+    finding: { artistId: 4, genre, titles: [...titles] },
+  }),
+});
+
+describe("genre hints from the Library", () => {
+  test("the listener's songs by the credit tell a homonym", async () => {
+    const db = await openTestDatabase();
+    addTrack(db, { title: "Glass City", artist: "Aurora Lane", genre: "Pop" });
+    const id = addTrack(db, { title: "Night Drive", artist: "Aurora Lane" });
+    const classify = (titles: readonly string[]) =>
+      createGenreClassifier({
+        db,
+        sources: [appleSource("Rock", titles)],
+        queues: queues(),
+      }).classify({ copy: trackGenreCopy(id), recording: recordingOf("Night Drive") });
+    assert.equal((await classify(["Something Else"])).outcome, "unknown");
+    const db2 = await openTestDatabase();
+    addTrack(db2, { title: "Glass City", artist: "Aurora Lane", genre: "Pop" });
+    const id2 = addTrack(db2, { title: "Night Drive", artist: "Aurora Lane" });
+    const hinted = await createGenreClassifier({
+      db: db2,
+      sources: [appleSource("Rock", ["Glass City"])],
+      queues: queues(),
+    }).classify({ copy: trackGenreCopy(id2), recording: recordingOf("Night Drive") });
+    assert.equal(hinted.reason, "artistOnly");
+    assert.deepEqual(hinted.genres, ["Rock"]);
+    assert.equal(genreOf(db2, id2), null);
+  });
+
+  test("another song by the artist filed as Brazilian funk is the funk rule's second signal", async () => {
+    const db = await openTestDatabase();
+    addTrack(db, { title: "Baile Novo", artist: "Faísca", genre: "Funk Carioca" });
+    const id = addTrack(db, { title: "Na Pista", artist: "Faísca" });
+    const decision = await createGenreClassifier({
+      db,
+      sources: [fakeDeezer(["Soul & Funk"]).source],
+      queues: queues(),
+    }).classify({ copy: trackGenreCopy(id), recording: recordingOf("Na Pista", "Faísca") });
+    assert.deepEqual(decision.genres, [catalogueOf("en").discover.brazilianFunk]);
+  });
+
+  test("a derived work takes the genre of the Library song its title names", async () => {
+    const db = await openTestDatabase();
+    addTrack(db, { title: "Night Drive", artist: "Aurora Lane", genre: "Synthwave" });
+    const id = addTrack(db, { title: "Night Drive (Karaoke) - Aurora Lane", artist: "Pixel Fan" });
+    const decision = await createGenreClassifier({
+      db,
+      sources: [fakeDeezer([], false).source],
+      queues: queues(),
+    }).classify({
+      copy: trackGenreCopy(id),
+      recording: recordingOf("Night Drive (Karaoke) - Aurora Lane", "Pixel Fan"),
+    });
+    assert.equal(decision.outcome, "provisional");
+    assert.deepEqual(decision.genres, ["Synthwave"]);
+    assert.equal(genreOf(db, id), null);
   });
 });

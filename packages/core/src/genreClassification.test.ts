@@ -6,6 +6,7 @@ import {
   DEEZER_GENRE_SOURCE,
   GENRE_HOST_PAUSE_MS,
   GENRE_HOST_READY,
+  GENRE_SOURCES,
   catalogueOf,
   classifyGenre,
   decideGenre,
@@ -39,10 +40,10 @@ const deezer = (
 
 describe("classifyGenre", () => {
   test("a Deezer album alone is a provisional hint with its evidence", () => {
-    const { decision, ask } = classifyGenre({
-      recording: song,
-      answers: [deezer({ albumGenres: ["Eletrônica", "Pop"] })],
-    });
+    const { decision, ask } = classifyGenre(
+      { recording: song, answers: [deezer({ albumGenres: ["Eletrônica", "Pop"] })] },
+      [DEEZER_GENRE_SOURCE, APPLE_GENRE_SOURCE],
+    );
     assert.equal(decision.outcome, "provisional");
     assert.equal(decision.reason, "albumOnly");
     assert.deepEqual(decision.genres, ["Eletrônica", "Pop"]);
@@ -121,7 +122,7 @@ describe("classifyGenre", () => {
 describe("genreClassificationVersion", () => {
   test("changes with the rules or any source's version", () => {
     const current = genreClassificationVersion();
-    assert.equal(current, genreClassificationVersion([DEEZER_GENRE_SOURCE, APPLE_GENRE_SOURCE]));
+    assert.equal(current, genreClassificationVersion(GENRE_SOURCES));
     assert.notEqual(
       current,
       genreClassificationVersion([{ ...DEEZER_GENRE_SOURCE, version: "deezer/0" }]),

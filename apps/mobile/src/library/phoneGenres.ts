@@ -16,7 +16,9 @@ import type { LibraryDatabase } from "@wave/client/db/database";
 import { genreClassification, recordingOfCopy } from "@wave/client/db/genreClassifications";
 import { streamedSongsOf } from "@wave/client/db/streamedSongs";
 import {
+  appleArtistGenreSource,
   appleGenreSource,
+  appleRequestSpacing,
   createGenreClassifier,
   createGenreHostQueues,
   deezerGenreSource,
@@ -92,12 +94,17 @@ const classifyingOnTurns = (
  */
 export const startPhoneGenres = async (options: PhoneGenresOptions): Promise<GenrePass> => {
   const { db, turn } = options;
+  // Apple's track and artist sources share one spacing, so the phone stays under Apple's rate.
+  const apple = {
+    ...(options.fetch === undefined ? {} : { fetch: options.fetch }),
+    spacing: appleRequestSpacing(
+      options.appleGapMs === undefined ? {} : { requestGapMs: options.appleGapMs },
+    ),
+  };
   const sources = [
     deezerGenreSource(options.fetch),
-    appleGenreSource({
-      ...(options.fetch === undefined ? {} : { fetch: options.fetch }),
-      ...(options.appleGapMs === undefined ? {} : { requestGapMs: options.appleGapMs }),
-    }),
+    appleGenreSource(apple),
+    appleArtistGenreSource(apple),
   ].map((source) => answeringOnTurns(source, turn));
   await turn();
   return startGenrePass({

@@ -165,3 +165,30 @@ origin, so they never count as two votes. Rerun on 2026-12-12, the aggregate is 
 confirmed, 284 provisional, 0 conflicting and 300 unknown of the 1,748 gaps, by the same families
 as above. Apple was already the only confirming source, so sharing an origin with Deezer moved no
 decision.
+
+## Genre hints (#2108)
+
+The replay then adds the genre hints, which stay provisional: the artist's genre (Apple's artist
+primary genre and the majority genre of the Deezer artist's albums, recorded for 487 of the gaps
+in the private source checks) and, for a cover, karaoke, mashup, piano or instrumental version,
+the genre of the known song its title names with its artist. A known song is one with a Library
+label or a confirmed replay decision.
+
+| Outcome     | With hints | Without |
+| ----------- | ---------: | ------: |
+| Confirmed   |      1,164 |   1,164 |
+| Provisional |        506 |     284 |
+| Conflicting |          0 |       0 |
+| Unknown     |         78 |     300 |
+
+222 of the 300 gaps no source knew gain a hint: 206 from the artist and 16 from a derived work's
+original. 31 of the gaps with a recorded artist genre are credited to an uploader or a channel, and
+the guard gives them none. The recorded artist answers hold no catalogue titles, so the homonym
+guard (the artist's catalogue must hold one of the listener's songs by that credit) runs only in
+the app; the replay's artist hints are counted before it.
+
+A hand check of 20 artist hints, spread over the decisions that rest on one: 17 right, 1 partly
+right (an ambient noise track hinted Ambient and Pop) and 2 wrong (a noise track hinted Pop, and a
+Brazilian funk and trap song hinted Latin). The first wrong one looks like a homonym the app's guard
+is meant to catch. The 78 still unknown are mostly noise tracks whose artists no source knows, and
+fan uploads whose credit is the uploader's.

@@ -17,6 +17,12 @@ import {
   type GenreClaim,
   type GenreDecision,
 } from "./genreEvidence.ts";
+import {
+  artistLeansToBrazilianFunk,
+  derivedGenreClaims,
+  guardedArtistClaim,
+  type KnownSong,
+} from "./genreHintClaims.ts";
 import { sourceGenreLabels } from "./genreSourceNames.ts";
 import { deezerAlbumGenreClaim } from "./lyricsAndGenre.ts";
 import { recordingKeyOf, type RecordingMatchSide } from "./recordingMatch.ts";
@@ -28,7 +34,7 @@ export type GenreRecording = RecordingMatchSide;
  * The version of the classification's rules: the evidence rules and how source names are read.
  * A stored classification of another version is decided again from its cached answers.
  */
-export const GENRE_CLASSIFICATION_RULES = `${GENRE_EVIDENCE_RULES}.1`;
+export const GENRE_CLASSIFICATION_RULES = `${GENRE_EVIDENCE_RULES}.3`;
 
 /** What Deezer said about a recording (`deezer` source). */
 export interface DeezerGenreFinding {
@@ -41,6 +47,21 @@ export interface DeezerGenreFinding {
    * the album gave none; empty otherwise.
    */
   readonly artistAlbumGenres: readonly (readonly string[])[];
+  /**
+   * The titles of that artist's top songs on Deezer, read with their albums, for the homonym
+   * guard (`genreHintClaims.ts`); absent from an answer older than `deezer/2`, which can't tell.
+   */
+  readonly artistTitles?: readonly string[] | undefined;
+}
+
+/** What Apple said about a recording's first credited artist (`apple-artist` source). */
+export interface AppleArtistGenreFinding {
+  /** The Apple artist of that name; null when none (or the credit is an uploader's). */
+  readonly artistId: number | null;
+  /** The artist's primary genre, as Apple names it; null without one. */
+  readonly genre: string | null;
+  /** The titles of the artist's songs on Apple, for the homonym guard. */
+  readonly titles: readonly string[];
 }
 
 /** One source's cached answer for one recording, with the source version it came from. */
@@ -58,16 +79,31 @@ export type GenreSourceAnswer =
       /** When it was asked (ms). */
       readonly checkedAt: number;
       readonly finding: AppleGenreFinding;
+    }
+  | {
+      readonly source: "apple-artist";
+      readonly version: string;
+      readonly checkedAt: number;
+      readonly finding: AppleArtistGenreFinding;
     };
 
 /** A source as the classification asks it: its name and the version of what it answers. */
 export interface GenreSourceVersion {
   readonly source: GenreSourceAnswer["source"];
   readonly version: string;
+  /** The source only gives hints: it isn't asked once another source confirms the recording. */
+  readonly hint?: boolean | undefined;
 }
 
 /** The Deezer source's current version: bump it when what it asks or keeps changes. */
-export const DEEZER_GENRE_SOURCE: GenreSourceVersion = { source: "deezer", version: "deezer/1" };
+export const DEEZER_GENRE_SOURCE: GenreSourceVersion = { source: "deezer", version: "deezer/2" };
+
+/** Apple's artist genre (ticket #2108): a provisional hint about the recording's artist. */
+export const APPLE_ARTIST_GENRE_SOURCE: GenreSourceVersion = {
+  source: "apple-artist",
+  version: "apple-artist/1",
+  hint: true,
+};
 
 /** The Apple source's current version (iTunes Search API, BR storefront). */
 export const APPLE_GENRE_SOURCE: GenreSourceVersion = { source: "apple", version: "apple/1" };
@@ -76,6 +112,7 @@ export const APPLE_GENRE_SOURCE: GenreSourceVersion = { source: "apple", version
 export const GENRE_SOURCES: readonly GenreSourceVersion[] = [
   DEEZER_GENRE_SOURCE,
   APPLE_GENRE_SOURCE,
+  APPLE_ARTIST_GENRE_SOURCE,
 ];
 
 /**
@@ -87,6 +124,7 @@ export const genreClassificationVersion = (
 ): string => [GENRE_CLASSIFICATION_RULES, ...sources.map((source) => source.version)].join(" ");
 
 const DEEZER_RIGHTS = "Deezer API Terms of Use, read on the listener's own device.";
+const APPLE_RIGHTS = "iTunes Search API terms, read on the listener's own device.";
 
 /** An artist's genre takes at least this share of their albums; rarer ones are dropped. */
 const ARTIST_SHARE = 0.5;
@@ -113,12 +151,19 @@ const artistGenres = (albums: readonly (readonly string[])[]): string[] => {
     .map((entry) => entry.label);
 };
 
+/** The Brazilian funk signals the Library gives [recording] (`BrazilianFunkSignals`). */
+const funkSignalsOf = (recording: GenreRecording, library: readonly KnownSong[]) => ({
+  artists: artistsOf(recording),
+  artistLean: artistLeansToBrazilianFunk(recording, library),
+});
+
 const deezerClaims = (
-  answer: Extract<GenreSourceAnswer, { source: "deezer" }>,
+  finding: DeezerGenreFinding,
+  version: string,
   recording: GenreRecording,
+  library: readonly KnownSong[],
 ): readonly GenreClaim[] => {
-  const { finding, version } = answer;
-  const signals = { artists: artistsOf(recording) };
+  const signals = funkSignalsOf(recording, library);
   const claims: GenreClaim[] = [];
   if (finding.albumId !== null) {
     const album = sourceGenreLabels(finding.albumGenres, signals);
@@ -141,16 +186,41 @@ const deezerClaims = (
       return labels.genres.length > 0 ? labels.genres : labels.hints;
     }),
   );
-  if (artist.length > 0)
-    claims.push({
-      source: "deezer",
-      origin: "deezer-artist",
-      version,
-      rights: DEEZER_RIGHTS,
-      scope: "artist",
-      genres: artist,
-    });
+  const [credited] = artistsOf(recording);
+  const artistClaim = guardedArtistClaim(
+    { source: "deezer", origin: "deezer-artist", version, rights: DEEZER_RIGHTS, genres: artist },
+    credited ?? recording.credit,
+    finding.artistTitles,
+    recording,
+    library,
+  );
+  if (artistClaim !== null) claims.push(artistClaim);
   return claims;
+};
+
+const appleArtistClaims = (
+  finding: AppleArtistGenreFinding,
+  version: string,
+  recording: GenreRecording,
+  library: readonly KnownSong[],
+): readonly GenreClaim[] => {
+  if (finding.genre === null) return [];
+  const labels = sourceGenreLabels([finding.genre], funkSignalsOf(recording, library));
+  const [credited] = artistsOf(recording);
+  const claim = guardedArtistClaim(
+    {
+      source: "apple-artist",
+      origin: "apple-artist",
+      version,
+      rights: APPLE_RIGHTS,
+      genres: labels.genres.length > 0 ? labels.genres : labels.hints,
+    },
+    credited ?? recording.credit,
+    finding.titles,
+    recording,
+    library,
+  );
+  return claim === null ? [] : [claim];
 };
 
 /**
@@ -158,21 +228,27 @@ const deezerClaims = (
  * (`sourceGenreLabels`). Deezer: every genre of the matched album edition (a provisional hint
  * when only a funk name with one signal gives one), and, when the album gave none, the genres
  * most of the artist's albums carry, about the artist. Apple: a strict match's primary genre,
- * a reliable recording claim (`appleGenreClaims`).
+ * a reliable recording claim (`appleGenreClaims`). Apple's artist: its primary genre, about the
+ * artist, asked only while nothing confirms the recording. An artist claim is dropped for an
+ * uploader's credit or a homonym, judged against the listener's songs in [library]
+ * (`genreHintClaims.ts`), which also say whether the artist leans to Brazilian funk.
  */
 export const genreClaimsOf = (
   answer: GenreSourceAnswer,
   recording: GenreRecording,
+  library: readonly KnownSong[] = [],
 ): readonly GenreClaim[] => {
   switch (answer.source) {
     case "deezer":
-      return deezerClaims(answer, recording);
+      return deezerClaims(answer.finding, answer.version, recording, library);
     case "apple":
       return appleGenreClaims(
         answer.finding.genreNames,
-        { artists: artistsOf(recording) },
+        funkSignalsOf(recording, library),
         answer.version,
       );
+    case "apple-artist":
+      return appleArtistClaims(answer.finding, answer.version, recording, library);
   }
 };
 
@@ -185,6 +261,11 @@ export interface GenreClassificationInput {
   readonly fileTag?: readonly string[] | null | undefined;
   /** Each source's cached answer. */
   readonly answers: readonly GenreSourceAnswer[];
+  /**
+   * The listener's songs by the recording's credited artists and, for a derived work, by the
+   * artists its title names (`genreLibraryArtists`), with the genres the Library files them under.
+   */
+  readonly library?: readonly KnownSong[] | undefined;
 }
 
 /** What to do for one recording: its decision now, and the sources still to ask. */
@@ -197,22 +278,32 @@ export interface GenreClassificationStep {
 /**
  * [input]'s classification: decided by `decideGenre` from the listener's choice, the file tag
  * and every cached answer's claims; and which of [sources] to ask next (those without an answer
- * at their version). The listener's choice and a file tag always win, so with either nothing is
- * asked.
+ * at their version, and a hint source only while nothing confirms the recording). The listener's
+ * choice and a file tag always win, so with either nothing is asked. When nothing but an artist claim gives a genre, a derived work takes the genres of the
+ * known songs its title names (`derivedGenreClaims`), a provisional hint.
  */
 export const classifyGenre = (
   input: GenreClassificationInput,
   sources: readonly GenreSourceVersion[] = GENRE_SOURCES,
 ): GenreClassificationStep => {
-  const decision = decideGenre({
-    manualPrimary: input.manualPrimary,
-    fileTag: input.fileTag,
-    claims: input.answers.flatMap((answer) => genreClaimsOf(answer, input.recording)),
-  });
+  const library = input.library ?? [];
+  const claims = input.answers.flatMap((answer) => genreClaimsOf(answer, input.recording, library));
+  const decide = (extra: readonly GenreClaim[]) =>
+    decideGenre({
+      manualPrimary: input.manualPrimary,
+      fileTag: input.fileTag,
+      claims: [...claims, ...extra],
+    });
+  let decision = decide([]);
+  if (decision.outcome === "unknown" || decision.reason === "artistOnly") {
+    const derived = derivedGenreClaims(input.recording, library);
+    if (derived.length > 0) decision = decide(derived);
+  }
   const ask = decision.local
     ? []
     : sources.filter(
         (source) =>
+          !(source.hint === true && decision.outcome === "confirmed") &&
           !input.answers.some(
             (answer) => answer.source === source.source && answer.version === source.version,
           ),

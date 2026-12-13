@@ -208,9 +208,10 @@ describe("Apple claims", () => {
   });
 
   test("Apple is one of the sources asked", () => {
-    assert.deepEqual(GENRE_SOURCES, [DEEZER_GENRE_SOURCE, APPLE_GENRE_SOURCE]);
-    assert.deepEqual(classifyGenre({ recording: song, answers: [deezer([])] }).ask, [
+    assert.deepEqual(GENRE_SOURCES.slice(0, 2), [DEEZER_GENRE_SOURCE, APPLE_GENRE_SOURCE]);
+    assert.deepEqual(
+      classifyGenre({ recording: song, answers: [deezer([])] }).ask[0],
       APPLE_GENRE_SOURCE,
-    ]);
+    );
   });
 });

@@ -91,6 +91,12 @@ names each source gave; it names songs, so it stays there), `replay-report.json`
 Wave family (`GENRE_FAMILIES`), and the families. The command exits 1 if an input changed during
 the run.
 
+It then adds the genre hints (#2108, `packages/core/src/genreHints.ts`): the artists' genres
+recorded in `more-sources/analysis.json` (when present) and derived works' original songs, both
+provisional. The reports count the outcomes with and without them and how many gaps gain a hint,
+and `hints-check.md` lists 20 artist hints for a hand check. The recorded artist answers hold no
+catalogue titles, so the homonym guard isn't replayed.
+
 ## Results (#2087)
 
 The owner's report on this run, with the inspection findings and the recommendation, is
