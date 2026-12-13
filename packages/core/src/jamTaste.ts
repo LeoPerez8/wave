@@ -3,6 +3,7 @@
  * profiles blended so each counts the same however much they listen, with
  * what two or more of them share ranked higher.
  */
+import type { MagicTasteMember } from "./magicQueue.ts";
 import type { TasteProfile } from "./tasteProfile.ts";
 
 /**
@@ -51,3 +52,41 @@ export const blendedTaste = (profiles: readonly TasteProfile[]): TasteProfile =>
   artists: blended(profiles.map((profile) => profile.artists)),
   genres: blended(profiles.map((profile) => profile.genres)),
 });
+
+/** How many of each member's top artists a Jam's artists take (`jamSessionArtists`). */
+export const JAM_TOP_ARTISTS = 3;
+
+/** The [limit] artists [scores] likes most (a positive score), strongest first. */
+const topArtists = (scores: Iterable<readonly [string, number]>, limit: number): string[] =>
+  [...scores]
+    .filter(([, score]) => score > 0 && Number.isFinite(score))
+    // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh array; Hermes lacks toSorted
+    .sort(([a, aScore], [b, bScore]) => bScore - aScore || (a < b ? -1 : 1))
+    .slice(0, limit)
+    .map(([artist]) => artist);
+
+/**
+ * A Jam's artists (`MagicSession.radioArtists`), which Artist variety
+ * measures from as DJ's measures from the selected artists: each of
+ * [members]' `JAM_TOP_ARTISTS` most liked artists, an account's from its
+ * summary and the owner's from [own] (their taste profile; none while it's
+ * unknown), the members taking turns by rank in their order, each artist once.
+ */
+export const jamSessionArtists = (
+  members: readonly MagicTasteMember[],
+  own: TasteProfile | null,
+): readonly string[] => {
+  const tops = members.map((member) =>
+    topArtists(
+      "owner" in member ? (own?.artists ?? []) : member.summary.taste.artists,
+      JAM_TOP_ARTISTS,
+    ),
+  );
+  const artists = new Set<string>();
+  for (let rank = 0; rank < JAM_TOP_ARTISTS; rank++)
+    for (const top of tops) {
+      const artist = top[rank];
+      if (artist !== undefined) artists.add(artist);
+    }
+  return [...artists];
+};

@@ -283,6 +283,14 @@ export const playbackTextEn = {
   magicQueueJam: (names: readonly string[]) => `Magic Queue · Jam with ${names.join(", ")}`,
   /** The owner, as a Jam's label names them. */
   jamYou: "you",
+  /** The playing song's card entry that saves a Jam as a playlist (spec #2118). */
+  saveJamAsPlaylist: "Save as Playlist",
+  /** The playlist a Jam is saved as: its people in selection order, the owner left out. */
+  jamPlaylistName: (names: readonly string[]) => `Jam · ${names.join(", ")}`,
+  /** The toast after a Jam is saved, and its action that opens the playlist. */
+  jamSaved: (name: string) => `Saved ${name}`,
+  openJamPlaylist: "Open",
+  jamSaveFailed: "Couldn't save the Jam as a playlist",
   /** Up Next's heading over a queue a section of Home played (New from Artists You Follow). */
   upNextFrom: (title: string) => `Up next · from ${title}`,
   newQueuePlaying: "New queue playing",

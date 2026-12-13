@@ -26,6 +26,8 @@ export interface PlayingSongCardRowsOptions {
   readonly toggleShuffle: () => void;
   readonly cycleRepeat: () => void;
   readonly download: () => void;
+  /** Entries about the whole queue, not the song (a Jam's Save as Playlist): they lead the card. */
+  readonly leading?: readonly MenuChoice[] | undefined;
 }
 
 /** Maps Core's visible playing-card plan to the app's menu rows and slot-equivalent actions. */
@@ -41,6 +43,7 @@ export const playingSongCardRows = ({
   toggleShuffle,
   cycleRepeat,
   download,
+  leading = [],
 }: PlayingSongCardRowsOptions): readonly MenuChoice[] => {
   const available = [
     ...actions.map(({ action }) => (action === "removeDislike" ? "dislike" : action)),
@@ -52,7 +55,7 @@ export const playingSongCardRows = ({
   const byAction = new Map(actions.map((entry) => [entry.action, entry]));
   const plan = playingSongCard({ actions: available, card, slots, shuffle, repeat, downloadKind });
 
-  return plan.flatMap(({ action }): MenuChoice[] => {
+  const rows = plan.flatMap(({ action }): MenuChoice[] => {
     if (action === "lyrics") return [{ action, label: labels.lyrics, onPress: toggleLyrics }];
     if (action === "shuffle") return [{ action, label: labels.shuffle, onPress: toggleShuffle }];
     if (action === "repeat") return [{ action, label: labels.repeat, onPress: cycleRepeat }];
@@ -71,4 +74,5 @@ export const playingSongCardRows = ({
           },
         ];
   });
+  return [...leading, ...rows];
 };
