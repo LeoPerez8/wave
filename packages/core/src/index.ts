@@ -1633,6 +1633,8 @@ export {
   recordingVersionMarkers,
 } from "./recordingMatch.ts";
 export type { RecordingMatchSide } from "./recordingMatch.ts";
+export { resolveRecordingCandidate } from "./recordingResolver.ts";
+export type { RecordingCandidate, RecordingResolution } from "./recordingResolver.ts";
 export type {
   DeezerAlbum,
   DeezerAlbumTrack,
