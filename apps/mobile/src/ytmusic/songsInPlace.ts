@@ -1,4 +1,5 @@
 import {
+  heldTracks,
   inLibraryUnlessHeld,
   NO_HELD_SONGS,
   songsInPlace,
@@ -58,6 +59,18 @@ export const useHeldYtSectionView = (
   );
 
 const trackId = (track: SongRow): number => track.id;
+
+const NO_DOWNLOADS: ReadonlySet<number> = new Set();
+
+/** Search and Add Songs omit downloads already held in their streamed rows. */
+export const useSearchDownloads = (query: string, find: FindInLibrary | null) => {
+  const holding = useHeldSongs(query);
+  const downloads = useMemo(
+    () => (find === null ? NO_DOWNLOADS : heldTracks(holding.held, find, trackId)),
+    [holding.held, find],
+  );
+  return { holding, downloads };
+};
 
 const nowhere: FindInLibrary = () => null;
 
