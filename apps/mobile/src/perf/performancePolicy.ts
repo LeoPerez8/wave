@@ -1321,6 +1321,10 @@ export const BACKGROUND_JOBS: Record<string, { readonly turns: string }> = {
  * docs/performance/1358-frozen-tabs-memory.md.
  */
 export const MODULE_COLLECTIONS: Record<string, { readonly bound: string }> = {
+  "components/WaveMark.tsx#kept": {
+    bound:
+      "flow frames for at most 4 sizes (KEPT_SIZES), the oldest dropped first: Home's title waves and the Listening now lines'",
+  },
   "canvas/expoShim.ts#modules": {
     bound:
       "one stand-in per native module declared in the app; lives only until the canvas page closes",

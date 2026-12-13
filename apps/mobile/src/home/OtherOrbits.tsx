@@ -80,8 +80,11 @@ const startOrbitQueue = (orbit: ServedOrbit, which: number | "all"): void =>
 
 const NO_TILES: readonly OrbitTile[] = [];
 
-/** The footnote role's type (`--text-footnote` in global.css), in dp at the standard font scale. */
-const FOOTNOTE = { fontSize: 13, lineHeight: 18 } as const;
+/**
+ * The line's type, the footnote role's size and line height in global.css, in dp at the
+ * standard font scale: the box the waves before "Listening" are drawn in.
+ */
+const LINE_TYPE = { size: 13, height: 18 } as const;
 
 /**
  * Wave's waves before "Listening", in the accent colour at the line's text size, flowing on the
@@ -112,8 +115,8 @@ function ListeningWaves() {
   return (
     <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
       <WaveMark
-        size={FOOTNOTE.fontSize * fontScale}
-        height={FOOTNOTE.lineHeight * fontScale}
+        size={LINE_TYPE.size * fontScale}
+        height={LINE_TYPE.height * fontScale}
         colour={colour}
         flow={flow}
       />
