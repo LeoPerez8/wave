@@ -2,8 +2,10 @@
 import { filterSteps, finishSteps } from "./buildSteps.ts";
 import { radioRankingBatchSteps, type RankedRadioSong } from "./radioRanking.ts";
 import { djRoundGivenBack, type DjTurn } from "./djRounds.ts";
+import { jamSharedBatchSteps, jamSongMembers, type JamMemberTaste } from "./jamBatch.ts";
 import {
   magicArtistKey,
+  magicSessionIsJam,
   type MagicArtistKey,
   type MagicSession,
   type MagicSongRadioSeed,
@@ -230,8 +232,9 @@ export const completeMagicRadioBatch = (
   seed: readonly RankedRadioSong[],
   liked: readonly RankedRadioSong[],
   fallback?: () => MagicRadioFallback,
+  jam?: readonly JamMemberTaste[],
 ): CompletedMagicRadioBatch =>
-  finishSteps(completeMagicRadioBatchSteps(session, seed, liked, fallback));
+  finishSteps(completeMagicRadioBatchSteps(session, seed, liked, fallback, jam));
 
 /** The rankings a short faithful batch fills its missing places from. */
 export interface MagicRadioFallback {
@@ -248,13 +251,17 @@ export interface CompletedMagicRadioBatch {
 
 /**
  * `completeMagicRadioBatch`, a few candidates per step, for a background
- * slice (#1448): a batch weighs the whole playable Library.
+ * slice (#1448): a batch weighs the whole playable Library. A Jam's batch,
+ * given its members' tastes ([jam], `magicSessionMemberTastes`), shares its
+ * places among them (`jamSharedBatchSteps`) before the ranking fills what's
+ * left, and keeps each song's attribution (`MagicSession.jamAttribution`).
  */
 export function* completeMagicRadioBatchSteps(
   session: MagicSession,
   seed: readonly RankedRadioSong[],
   liked: readonly RankedRadioSong[],
   fallback?: () => MagicRadioFallback,
+  jam?: readonly JamMemberTaste[],
 ): Generator<void, CompletedMagicRadioBatch> {
   const eligible = yield* magicRadioEligibleSteps(session, both(seed, liked));
   const eligibleSeed = yield* filterSteps(seed, eligible);
@@ -277,6 +284,16 @@ export function* completeMagicRadioBatchSteps(
     // A batch with no turn played still plays what it can, so the queue goes on.
     if (played.songs.length > 0) primary = played.songs;
   }
+  const tastes = magicSessionIsJam(session) && jam !== undefined && jam.length > 1 ? jam : null;
+  // Everyone's share first, from the batch as ranked, then the rest of the ranking; a share
+  // that can't be filled is given back below.
+  if (tastes !== null)
+    primary = yield* jamSharedBatchSteps(
+      both(primary, both(eligibleSeed, eligibleLiked)),
+      tastes,
+      batchSize(session),
+      session.batches,
+    );
   const selected = [...primary];
   const isNewRecording = (song: RankedRadioSong): boolean =>
     !selected.some((chosen) => {
@@ -334,11 +351,19 @@ export function* completeMagicRadioBatchSteps(
     used.add(song.trackId);
     if (song.song !== null) used.add(ytTrackId(song.song.videoId));
   }
+  const attribution: Record<string, readonly string[]> = { ...session.jamAttribution };
+  if (tastes !== null)
+    for (const song of selected) {
+      const members = jamSongMembers(song, tastes);
+      if (members.length > 0) attribution[song.trackId] = members;
+      yield;
+    }
   return {
     trackIds,
     songs: selected,
     session: {
       ...session,
+      ...(tastes === null ? {} : { jamAttribution: attribution }),
       ...(round === undefined ? {} : { djRound: round }),
       used: [...used],
       batches: session.batches + 1,
@@ -402,7 +427,7 @@ function* djTurnsPlayedSteps(
 }
 
 /** [first]'s values, then [second]'s, without copying either. */
-function* both<A>(first: readonly A[], second: readonly A[]): Generator<A> {
+function* both<A>(first: Iterable<A>, second: Iterable<A>): Generator<A> {
   yield* first;
   yield* second;
 }

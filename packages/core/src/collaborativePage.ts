@@ -17,7 +17,7 @@ const nameOf = (name: string | null): string | null => {
 };
 
 /** A name's first letter, a whole code point, in capitals. */
-const initialOf = (name: string): string => (Array.from(name)[0] ?? "").toLocaleUpperCase();
+export const initialOf = (name: string): string => (Array.from(name)[0] ?? "").toLocaleUpperCase();
 
 /** A name's first word. */
 const firstNameOf = (name: string): string => name.split(/\s+/)[0] ?? name;
@@ -57,6 +57,16 @@ export interface EntryAdder {
   readonly initial: string;
   readonly name: string;
   readonly photoUrl: string | null;
+  /**
+   * In a DJ Jam (`jamEntryAdder`), the further people whose taste brought the song, drawn
+   * stacked after the first.
+   */
+  readonly more?: readonly { readonly initial: string; readonly photoUrl: string | null }[];
+  /**
+   * In a DJ Jam, whose orbits the song came from (null for the owner), which the spoken label
+   * says in place of who added it.
+   */
+  readonly orbits?: readonly (string | null)[];
 }
 
 /**

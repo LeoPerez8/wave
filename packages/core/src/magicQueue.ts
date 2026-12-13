@@ -360,6 +360,12 @@ export interface MagicSession {
    */
   readonly jamTurn?: number;
   /**
+   * A Jam's attribution: for each song its batches picked, by queue track id,
+   * the taste members (`magicTasteMemberId`) whose taste scored it, strongest
+   * first (`magicJamAttribution`). Songs no member scored have none.
+   */
+  readonly jamAttribution?: Readonly<Record<string, readonly string[]>>;
+  /**
    * The ranking choices of a session started from DJ, which it ranks with
    * in place of Discover's sliders (`magicSessionSliders`); none otherwise.
    */
@@ -1391,6 +1397,7 @@ export const parseMagicSession = (value: unknown): MagicSession | null => {
         (song["members"] === undefined || isStrings(song["members"])),
     );
   const jamTurn = value["jamTurn"];
+  const jamAttribution = value["jamAttribution"];
   const validSeedRadios =
     isRecord(seedRadios) &&
     typeof seedRadios["batch"] === "number" &&
@@ -1425,6 +1432,9 @@ export const parseMagicSession = (value: unknown): MagicSession | null => {
       : {}),
     ...(typeof jamTurn === "number" && Number.isInteger(jamTurn) && jamTurn >= 0
       ? { jamTurn }
+      : {}),
+    ...(isRecord(jamAttribution) && Object.values(jamAttribution).every(isStrings)
+      ? { jamAttribution: jamAttribution as Readonly<Record<string, readonly string[]>> }
       : {}),
     ...(isStrings(value["djArtistSeeds"]) ? { djArtistSeeds: value["djArtistSeeds"] } : {}),
     ...(isStrings(value["djStartedArtists"])
