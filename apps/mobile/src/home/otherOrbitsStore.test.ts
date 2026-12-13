@@ -71,7 +71,7 @@ const [{ useOtherOrbits, currentOtherOrbits }] = await loadWithStubs<
   "./homeWork": stubModule(`export const homeTurnOf = (turn) => turn;`),
   "./listeningNowStore": stubModule(
     `export const useListeningNow = () => null;
-     export const listeningNow = () => null;`,
+     export const keptListening = () => null;`,
   ),
   "@wave/client/artworkLookup": stubModule(`export const findSongCover = async () => null;`),
   "@wave/client/artworkUri": stubModule(`export const artworkUri = () => undefined;`),

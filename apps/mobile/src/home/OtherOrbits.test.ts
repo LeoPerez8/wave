@@ -49,6 +49,11 @@ Object.assign(globalThis, {
     shownTiles: [] as unknown[],
     reduceMotion: false,
     repeats: [] as unknown[],
+    cancels: 0,
+    played: [] as unknown[],
+    songMenus: [] as unknown[],
+    visible: true,
+    sightListeners: new Set<(visible: boolean) => void>(),
   },
 });
 
@@ -58,6 +63,11 @@ interface Harness {
   queues: [string, number | "all"][];
   owners: { summary: { orbit: OrbitSong[] } }[];
   reduceMotion: boolean;
+  cancels: number;
+  played: OrbitSong[];
+  songMenus: OrbitSong[];
+  visible: boolean;
+  sightListeners: Set<(visible: boolean) => void>;
   repeats: {
     animation: { to: number; options: { duration: number; easing: unknown } };
     times: number;
@@ -92,7 +102,7 @@ const [{ OtherOrbitsSection }] = await loadWithStubs<[typeof import("./OtherOrbi
        export const useSharedValue = (initial) => ({ value: initial, get() { return this.value; }, set(next) { this.value = next; } });
        export const withTiming = (to, options) => ({ to, options });
        export const withRepeat = (animation, times, reverse) => { ${shared}.repeats.push({ animation, times, reverse }); return 0; };
-       export const cancelAnimation = () => {};`,
+       export const cancelAnimation = () => { ${shared}.cancels += 1; };`,
     ),
     "@/components/WaveMark": host("WaveMark"),
     "@/theme/useThemeColor": stubModule(`export const useThemeColor = (name) => "colour:" + name;`),
@@ -113,10 +123,12 @@ const [{ OtherOrbitsSection }] = await loadWithStubs<[typeof import("./OtherOrbi
       `const localisation = { strings: { home: { otherOrbits: {
          edit: "Edit", play: (name) => "Play " + name,
          startFrom: (title, credit, name) => title + ", " + credit + ", " + name,
-         listening: (title, credit) => "Listening · " + title + " — " + credit,
-         listened: (minutes, title, credit) => "Listened " + minutes + " min ago · " + title + " — " + credit,
-         listeningLabel: (name, title, credit) => name + " is listening to " + title,
-         listenedLabel: (name, minutes, title, credit) => name + " listened to " + title + " " + minutes,
+         line: (line) => line.kind === "listening"
+           ? "Listening · " + line.song.title + " — " + line.song.credit
+           : "Listened " + line.minutes + " min ago · " + line.song.title + " — " + line.song.credit,
+         lineLabel: (name, line) => line.kind === "listening"
+           ? name + " is listening to " + line.song.title
+           : name + " listened to " + line.song.title + " " + line.minutes,
        }, sections: { "other-orbits": "Other orbits" } } } };
        export const useLocalisation = () => localisation;
        export const currentLocalisation = () => localisation;`,
@@ -130,7 +142,19 @@ const [{ OtherOrbitsSection }] = await loadWithStubs<[typeof import("./OtherOrbi
     ),
     "@/playback/orbitSongActions": stubModule(
       `export const openOrbitSongActions = (owner, index, magicQueue, select) => { ${shared}.menus.push([owner.accountId, index, magicQueue, select]); ${shared}.owners.push(owner); };
-       export const readOrbitTiles = async () => ${shared}.tiles;`,
+       export const readOrbitTiles = async () => ${shared}.tiles;
+       export const playOrbitSong = async (song) => { ${shared}.played.push(song); };
+       export const openOrbitSongMenu = (song) => { ${shared}.songMenus.push(song); };`,
+    ),
+    "@/lib/screenSight": stubModule(
+      `const sight = {
+         visible: () => ${shared}.visible,
+         subscribe: (listener) => {
+           ${shared}.sightListeners.add(listener);
+           return () => ${shared}.sightListeners.delete(listener);
+         },
+       };
+       export const useScreenSight = () => sight;`,
     ),
     "@/selection/useHomeSelection": stubModule(
       `export const useHomeTiles = (selection, items) => { ${shared}.shownTiles = items; };`,
@@ -259,7 +283,8 @@ const lineButton = (renderer: ReturnType<typeof create>) =>
     .findAllByType("Press" as never)
     .find((press) => /listen/.test(String(press.props.accessibilityLabel)));
 
-test("a person listening has the line under their name, and a tap plays that song from their taste", async () => {
+test("a person listening has the line under their name, and a tap plays that song", async () => {
+  Object.assign(harness, { played: [], songMenus: [] });
   const renderer = await renderWithLine({ kind: "listening", song: playing });
   const line = lineButton(renderer)!;
   assert.equal(line.props.accessibilityLabel, "Eva is listening to Civil War");
@@ -267,12 +292,13 @@ test("a person listening has the line under their name, and a tap plays that son
   assert.deepEqual(texts, ["Listening · Civil War — Guns N' Roses"]);
 
   act(() => line.props.onPress());
-  assert.deepEqual(harness.queues, [["eva", 0]]);
-  assert.deepEqual(harness.owners[0]!.summary.orbit, [playing], "the song played is the line's");
+  assert.deepEqual(harness.played, [playing], "the line's song, played");
+  assert.deepEqual(harness.queues, [], "no Magic Queue");
   await act(async () => renderer.unmount());
 });
 
-test("a long press on the line opens the song's menu, whose Magic Queue plays it", async () => {
+test("a long press on the line opens the song's own menu", async () => {
+  Object.assign(harness, { played: [], songMenus: [] });
   const renderer = await renderWithLine({ kind: "listened", song: playing, minutes: 23 });
   const line = lineButton(renderer)!;
   assert.equal(line.props.accessibilityLabel, "Eva listened to Civil War 23");
@@ -282,13 +308,9 @@ test("a long press on the line opens the song's menu, whose Magic Queue plays it
   );
 
   act(() => line.props.onLongPress());
-  const [[account, index, magicQueue, select]] = harness.menus as [
-    [string, number, () => void, unknown],
-  ];
-  assert.deepEqual([account, index, select], ["eva", 0, undefined]);
-  assert.deepEqual(harness.owners[0]!.summary.orbit, [playing]);
-  magicQueue();
-  assert.deepEqual(harness.queues, [["eva", 0]]);
+  assert.deepEqual(harness.songMenus, [playing]);
+  assert.deepEqual(harness.menus, [], "not an orbit song's menu");
+  assert.deepEqual([harness.played, harness.queues], [[], []]);
   await act(async () => renderer.unmount());
 });
 
@@ -308,6 +330,36 @@ test("the listening line flows Wave's waves at its text size in the accent colou
   const [repeat] = harness.repeats;
   assert.deepEqual([repeat!.animation.to, repeat!.times, repeat!.reverse], [1, -1, false]);
   assert.equal(repeat!.animation.options.easing, "linear");
+  await act(async () => renderer.unmount());
+});
+
+test("the waves stand still while Home is out of sight, and flow again once it's back", async () => {
+  Object.assign(harness, { reduceMotion: false, repeats: [], cancels: 0, visible: false });
+  const renderer = await renderWithLine({ kind: "listening", song: playing });
+  const mark = () => renderer.root.findAllByType("WaveMark" as never)[0]!;
+  assert.equal(mark().props.flow, undefined, "drawn out of sight: the still mark");
+  assert.deepEqual(harness.repeats, []);
+
+  await act(async () => {
+    harness.visible = true;
+    for (const listener of harness.sightListeners) listener(true);
+  });
+  assert.equal(mark().props.flow.running, true);
+  assert.equal(harness.repeats.length, 1);
+
+  await act(async () => {
+    harness.visible = false;
+    for (const listener of harness.sightListeners) listener(false);
+  });
+  assert.equal(mark().props.flow, undefined, "a pushed screen, Now Playing, a tab, the background");
+  assert.equal(harness.cancels, 1, "the repeat is cancelled");
+
+  await act(async () => {
+    harness.visible = true;
+    for (const listener of harness.sightListeners) listener(true);
+  });
+  assert.equal(mark().props.flow.running, true);
+  assert.equal(harness.repeats.length, 2, "it flows again");
   await act(async () => renderer.unmount());
 });
 

@@ -231,15 +231,16 @@ describe("the starts the service serves", () => {
   });
 });
 
-/** Whether a read is due with the starts read at [readAt] (null: none kept). */
+/** Whether a repeat read is due with the starts read at [readAt] (null: none kept). */
 const due = (
   readAt: number | null,
-  at: { now?: number; reading?: boolean; retryAt?: number | null } = {},
+  at: { now?: number; reading?: boolean; retryAt?: number | null; why?: "focus" | "repeat" } = {},
 ) =>
   listeningReadDue(readAt === null ? null : kept([], readAt), {
     now: at.now ?? NOW,
     reading: at.reading ?? false,
     retryAt: at.retryAt ?? null,
+    why: at.why ?? "repeat",
   });
 
 describe("when Home reads Listening now again", () => {
@@ -247,7 +248,7 @@ describe("when Home reads Listening now again", () => {
     assert.equal(due(null), true);
   });
 
-  test("every 60 seconds", () => {
+  test("every 60 seconds while Home stays focused", () => {
     assert.equal(LISTENING_READ_MS, MINUTE);
     assert.equal(due(NOW - MINUTE + 1), false);
     assert.equal(due(NOW - MINUTE), true);
@@ -262,5 +263,11 @@ describe("when Home reads Listening now again", () => {
     assert.equal(due(NOW - 2 * MINUTE, { reading: true }), false);
     assert.equal(due(null, { retryAt: NOW + 1 }), false);
     assert.equal(due(null, { retryAt: NOW }), true);
+  });
+
+  test("Home coming into focus always reads, unless a read goes on", () => {
+    assert.equal(due(NOW - 1, { why: "focus" }), true, "a read a moment ago");
+    assert.equal(due(null, { why: "focus", retryAt: NOW + MINUTE }), true, "a failed read's wait");
+    assert.equal(due(NOW - 1, { why: "focus", reading: true }), false);
   });
 });

@@ -8,6 +8,7 @@
 
 import { isKey, isLength, isText, orbitSong, type OrbitSong } from "./orbitSummary.ts";
 import { orbitSource, type PublicOrbitSeed, type PublicOrbitTrack } from "./publicOrbit.ts";
+import { isFiniteNumber, isRecord } from "./storedJson.ts";
 
 /** How long after it started a song is served to the other accounts. */
 export const LISTENING_SHOWN_MS = 3_600_000;
@@ -74,10 +75,8 @@ export const listeningStart = (
  * doesn't hold is left out. The sync service checks what a phone sends with it.
  */
 export const parseListeningStart = (value: unknown): ListeningStart | null => {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
-  const { recordingKey, videoId, title, credit, album, durationMs } = value as Readonly<
-    Record<string, unknown>
-  >;
+  if (!isRecord(value)) return null;
+  const { recordingKey, videoId, title, credit, album, durationMs } = value;
   if (!isKey(recordingKey) || !(videoId === null || isKey(videoId))) return null;
   if (!isText(title) || !isText(credit) || !(album === null || isText(album))) return null;
   if (!isLength(durationMs)) return null;
@@ -103,10 +102,9 @@ export interface ServedListening {
 }
 
 const parseListeningRow = (value: unknown): ListeningRow | null => {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
-  const { accountId, song, startedAt } = value as Readonly<Record<string, unknown>>;
-  if (typeof accountId !== "string" || accountId === "") return null;
-  if (typeof startedAt !== "number" || !Number.isFinite(startedAt)) return null;
+  if (!isRecord(value)) return null;
+  const { accountId, song, startedAt } = value;
+  if (typeof accountId !== "string" || accountId === "" || !isFiniteNumber(startedAt)) return null;
   const start = parseListeningStart(song);
   return start === null ? null : { accountId, song: start, startedAt };
 };
@@ -116,9 +114,9 @@ const parseListeningRow = (value: unknown): ListeningRow | null => {
  * starts. A row that isn't a start is dropped, the others kept.
  */
 export const parseServedListening = (value: unknown): ServedListening | null => {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
-  const { now, listening } = value as Readonly<Record<string, unknown>>;
-  if (typeof now !== "number" || !Number.isFinite(now) || !Array.isArray(listening)) return null;
+  if (!isRecord(value)) return null;
+  const { now, listening } = value;
+  if (!isFiniteNumber(now) || !Array.isArray(listening)) return null;
   return { now, listening: listening.flatMap((row: unknown) => parseListeningRow(row) ?? []) };
 };
 
@@ -131,15 +129,26 @@ export interface KeptListening {
 /** How often Home reads Listening now while it stays focused, and a failed read's wait. */
 export const LISTENING_READ_MS = 60_000;
 
+/** The moment Home asks whether to read Listening now (`listeningReadDue`). */
+export interface ListeningReadMoment {
+  /** The phone's time. */
+  readonly now: number;
+  /** Whether a read goes on. */
+  readonly reading: boolean;
+  /** After a read that failed: no repeat read before then; null otherwise. */
+  readonly retryAt: number | null;
+  /** Home coming into focus, or the read that repeats while it stays focused. */
+  readonly why: "focus" | "repeat";
+}
+
 /**
- * Whether Home reads Listening now: with nothing kept, 60 seconds after the last read (or a
- * clock gone back), never while a read goes on or before a failed read's [retryAt].
+ * Whether Home reads Listening now: never while a read goes on; otherwise always as Home comes
+ * into focus. While it stays focused, with nothing kept or 60 seconds after the last read (or a
+ * clock gone back), never before a failed read's [retryAt].
  */
-export const listeningReadDue = (
-  kept: KeptListening | null,
-  at: { readonly now: number; readonly reading: boolean; readonly retryAt: number | null },
-): boolean => {
+export const listeningReadDue = (kept: KeptListening | null, at: ListeningReadMoment): boolean => {
   if (at.reading) return false;
+  if (at.why === "focus") return true;
   if (at.retryAt !== null && at.now < at.retryAt) return false;
   return kept === null || kept.readAt > at.now || at.now - kept.readAt >= LISTENING_READ_MS;
 };
