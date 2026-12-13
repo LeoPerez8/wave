@@ -432,8 +432,13 @@ export const useScopedSongStarred = (
   id: number | null,
   video: string | null,
   saved: { readonly favorite: boolean; readonly favoriteWithoutFile: boolean },
+  active = true,
 ): boolean =>
-  useSyncExternalStore(subscribeSongStars, () => scopedSongStarredNow(id, video, saved));
+  useSyncExternalStore(active ? subscribeSongStars : skipStars, () =>
+    scopedSongStarredNow(id, video, saved),
+  );
+
+const skipStars = () => () => {};
 
 /** Library track [id]'s star as this phone knows it now, or null before the stars are read. */
 export const knownStarNow = (id: number): boolean | null =>

@@ -1,5 +1,5 @@
 import { networkSignalHoldsUp, UNDERLINE_WAVE, underlineMotion } from "@wave/core";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import {
   interpolateColor,
   useAnimatedStyle,
@@ -70,16 +70,21 @@ const usePlayingTitleTone = (): "highlight" | "secondary" => {
 /**
  * An animated text colour for the playing song's title: [tone] (ember in lists,
  * the foreground in Now Playing), easing to the secondary colour over
- * [HELD_UP_EASE_MS] while [heldUp], and back; at once under reduce motion.
+ * [HELD_UP_EASE_MS] while [heldUp], and back; at once under reduce motion or
+ * when opening from a hidden state ([shown] flipping false -> true).
  */
-export function useHeldUpTitleStyle(tone: ThemeColor, heldUp: boolean) {
+export function useHeldUpTitleStyle(tone: ThemeColor, heldUp: boolean, shown = true) {
   const [base, secondary] = useThemeColor([tone, "secondary"]);
   const reduceMotion = useReducedMotion();
   const held = useSharedValue(heldUp ? 1 : 0);
+  const wasShown = useRef(shown);
   useEffect(() => {
+    const animate = wasShown.current && shown;
+    wasShown.current = shown;
     const to = heldUp ? 1 : 0;
-    held.set(reduceMotion ? to : withTiming(to, { duration: HELD_UP_EASE_MS }));
-  }, [heldUp, reduceMotion, held]);
+    if (held.get() === to) return;
+    held.set(reduceMotion || !animate ? to : withTiming(to, { duration: HELD_UP_EASE_MS }));
+  }, [heldUp, reduceMotion, shown, held]);
   return useAnimatedStyle(() => ({
     color: interpolateColor(held.get(), [0, 1], [base, secondary]),
   }));

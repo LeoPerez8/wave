@@ -1,20 +1,22 @@
 import {
+  currentEntry,
   groundGradient,
   NOW_PLAYING_FADE,
-  parseTrackId,
   type ArtworkPalette,
   type GroundFade,
   type GroundGradient,
   type QueueEntry,
 } from "@wave/core";
 import * as Effect from "effect/Effect";
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import { useColorScheme } from "react-native";
+import { useEffect, useMemo, useSyncExternalStore } from "react";
+import { AppState, useColorScheme } from "react-native";
 
+import { onLibraryChange } from "@/library/libraryChanges";
 import { LibraryStore } from "@/library/LibraryStore";
 import { type TrackDetails } from "@wave/client";
 import { appRuntime } from "@/library/runtime";
 import type { NativeYtSong } from "@/native/waveYtMusic";
+import { queueState } from "@/playback/Queue";
 import {
   learnUnknownQueueTracks,
   queuedYtSong,
@@ -24,46 +26,63 @@ import {
 import { savedYtQueueTracks } from "@/playback/savedYtTracks";
 import { usePageGradient } from "@/settings/pageGradient";
 import { useThemeColor } from "@/theme/useThemeColor";
+import { useFollowWhileShown } from "./closedFollow";
 import { usePlayingSongAnswer, usePlayingSongTarget } from "./playingSong";
+import { createTrackDetailsCache } from "./trackDetailsCache";
+
+/**
+ * Keeps the playing Library track's details and artwork palette warm outside React while Now
+ * Playing is closed, so opening right after a song change has them on commit 1 (#1547).
+ */
+export const playingTrackDetails = createTrackDetailsCache({
+  currentTrackId: () => currentEntry(queueState.get())?.trackId ?? null,
+  subscribeQueue: queueState.subscribe,
+  read: (libraryId) =>
+    appRuntime.runPromise(
+      Effect.gen(function* () {
+        const store = yield* LibraryStore;
+        return yield* store.trackDetails(libraryId);
+      }),
+    ),
+  onLibraryChange,
+  active: {
+    get: () => AppState.currentState !== "background",
+    subscribe: (listener) => {
+      const subscription = AppState.addEventListener("change", () => listener());
+      return () => subscription.remove();
+    },
+  },
+});
 
 /**
  * The playing track's album and artist (for the links) and palette, from the
- * library; null for a YT Music song, which isn't in it.
+ * library; null for a YT Music song, which isn't in it. Reads synchronously
+ * from `playingTrackDetails` so opening Now Playing after a song change has
+ * details and palette in its first commit; closed, it subscribes to nothing.
  */
-export const useTrackDetails = (trackId: string | null): TrackDetails | null => {
-  const [details, setDetails] = useState<TrackDetails | null>(null);
-  const track = trackId === null ? null : parseTrackId(trackId);
-  const libraryId = track?.kind === "library" ? track.id : null;
+export const useTrackDetails = (trackId: string | null, shown = true): TrackDetails | null => {
+  const details = useFollowWhileShown(
+    playingTrackDetails.subscribe,
+    () => playingTrackDetails.get(trackId),
+    shown,
+    trackId,
+  );
   useEffect(() => {
-    if (libraryId === null) return undefined;
-    let current = true;
-    appRuntime
-      .runPromise(
-        Effect.gen(function* () {
-          const store = yield* LibraryStore;
-          return yield* store.trackDetails(libraryId);
-        }),
-      )
-      .then((result) => {
-        if (current) setDetails(result);
-      })
-      .catch(() => {
-        if (current) setDetails(null);
-      });
-    return () => {
-      current = false;
-    };
-  }, [libraryId]);
+    if (shown && trackId !== null) playingTrackDetails.ensure(trackId);
+  }, [shown, trackId]);
   return details !== null && String(details.id) === trackId ? details : null;
 };
 
 /**
  * The YT Music song [trackId] streams, as the queue keeps it (`queuedYtSong`):
- * null for a Library track.
+ * null for a Library track. Closed, it subscribes to nothing (#1547).
  */
-export const usePlayingYtSong = (trackId: string | null): NativeYtSong | null => {
-  const track = useSyncExternalStore(queueTracks.subscribe, () =>
-    trackId === null ? null : (queueTracks.get().get(trackId) ?? null),
+export const usePlayingYtSong = (trackId: string | null, shown = true): NativeYtSong | null => {
+  const track = useFollowWhileShown(
+    queueTracks.subscribe,
+    () => (trackId === null ? null : (queueTracks.get().get(trackId) ?? null)),
+    shown,
+    trackId,
   );
   return useMemo(() => (track === null ? null : queuedYtSong(track)), [track]);
 };
@@ -75,9 +94,12 @@ export interface LibraryFile {
 }
 
 /** The shared playing-song answer's file; unread until settlement or an early gesture. */
-export const useDownloadedFile = (ytSong: NativeYtSong | null): LibraryFile | null | undefined => {
+export const useDownloadedFile = (
+  ytSong: NativeYtSong | null,
+  shown = true,
+): LibraryFile | null | undefined => {
   const target = usePlayingSongTarget(ytSong === null ? null : `yt:${ytSong.videoId}`, ytSong);
-  const answer = usePlayingSongAnswer(target);
+  const answer = usePlayingSongAnswer(target, shown);
   if (ytSong === null) return null;
   if (answer === undefined) return undefined;
   const track = answer.track;
@@ -86,14 +108,22 @@ export const useDownloadedFile = (ytSong: NativeYtSong | null): LibraryFile | nu
 
 /**
  * The palette Now Playing is tinted from: the Library track's artwork's, or a
- * YT Music song's cached cover's (kept with the queue's tracks).
+ * YT Music song's cached cover's (kept with the queue's tracks). Closed, it
+ * subscribes to nothing (#1547).
  */
 export const useNowPlayingPalette = (
   trackId: string | null,
   details: TrackDetails | null,
+  shown = true,
 ): ArtworkPalette | null => {
-  const streamed = useSyncExternalStore(queueTracks.subscribe, () =>
-    trackId === null || details !== null ? null : (queueTracks.get().get(trackId)?.palette ?? null),
+  const streamed = useFollowWhileShown(
+    queueTracks.subscribe,
+    () =>
+      trackId === null || details !== null
+        ? null
+        : (queueTracks.get().get(trackId)?.palette ?? null),
+    shown,
+    trackId,
   );
   return details?.palette ?? streamed;
 };
