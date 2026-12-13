@@ -115,7 +115,8 @@ const magicSongMapper =
   (keys: ReadonlyMap<number, MagicArtistKey>) =>
   (song: MagicLibrarySong): MagicSong => {
     const genre = songFamilies(song)[0]?.key ?? null;
-    const hint = genre === null ? (songHintFamilies(song)[0]?.key ?? null) : null;
+    // `songHintFamilies` names none for a song with a family of its own (`songGenreWeights`).
+    const hint = songHintFamilies(song)[0]?.key ?? null;
     return {
       trackId: String(song.id),
       artists: song.artistIds.flatMap((id) => keys.get(id) ?? []),

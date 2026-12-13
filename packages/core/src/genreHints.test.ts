@@ -6,12 +6,14 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import {
+  GENRE_HINT_WEIGHT,
   discoverMixFamiliarPool,
   genreMixSeeds,
   magicArtistKey,
   mixKnownSongs,
   magicLibrarySongs,
   rankRadioSongs,
+  songGenreWeights,
   tasteWeight,
   type MagicSong,
   type TasteProfile,
@@ -47,6 +49,32 @@ const libraryOf = (songs: readonly Fixture[]) => ({
 
 const times = (count: number, song: Fixture): Fixture[] =>
   Array.from({ length: count }, () => song);
+
+describe("songGenreWeights", () => {
+  test("a song's genre at full weight, else its hint at the hint weight, else nothing", () => {
+    assert.deepEqual(songGenreWeights({ genre: "rock", hint: "pop" }), [
+      { key: "rock", weight: 1, hint: false },
+    ]);
+    assert.deepEqual(songGenreWeights({ genre: null, hint: "pop" }), [
+      { key: "pop", weight: GENRE_HINT_WEIGHT, hint: true },
+    ]);
+    assert.deepEqual(songGenreWeights({ genre: null }), []);
+    assert.deepEqual(songGenreWeights({ genre: " ", hint: null }), []);
+  });
+
+  test("a Library song's hint is read only when it has no genre of its own", () => {
+    const tagged = toMagic({ id: 1, artistIds: [1], genre: "Rock", genreHints: ["Pop"] });
+    const hinted = toMagic({ id: 2, artistIds: [1], genre: null, genreHints: ["Pop"] });
+    assert.deepEqual(
+      songGenreWeights(tagged).map(({ key, hint }) => [key, hint]),
+      [["rock", false]],
+    );
+    assert.deepEqual(
+      songGenreWeights(hinted).map(({ key, hint }) => [key, hint]),
+      [["pop", true]],
+    );
+  });
+});
 
 describe("Magic Queue reads genre hints", () => {
   test("a confirmed genre counts like today's genre, and outranks a hint", () => {

@@ -11,6 +11,7 @@ import { isDisliked, NO_DISLIKES, type DislikedSongs } from "./dislikes.ts";
 import { djMoodsFit, djMoodTurnsSteps, type DjAudioFeatures } from "./djMood.ts";
 import type { DjMood } from "./djSettings.ts";
 import { djArtistTile } from "./dj.ts";
+import { songGenreWeights } from "./genreMixes.ts";
 import { artistHopsFrom, REACH } from "./djVariety.ts";
 import {
   magicArtistKey,
@@ -96,7 +97,7 @@ const selected = (session: MagicSession): ((song: MagicSong) => boolean) => {
   return (song) =>
     seedSongs.has(`song:${song.trackId}`) ||
     // A hint counts a song in, and never out: a family artist's hinted song still has no genre.
-    families.has(song.genre ?? song.hint ?? "") ||
+    songGenreWeights(song).some((genre) => families.has(genre.key)) ||
     song.artists.some((artist) => {
       const only = artists.get(artist);
       return only === null || (only !== undefined && song.genre === null);

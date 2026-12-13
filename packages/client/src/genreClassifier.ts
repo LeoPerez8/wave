@@ -50,6 +50,7 @@ import {
 import type { LibraryDatabase } from "./db/database.ts";
 import {
   genreAnswers,
+  moveGenreCopy,
   keepGenreAnswer,
   keepGenreClassification,
   knownSongsBy,
@@ -434,6 +435,8 @@ export const createGenreClassifier = (options: {
   return {
     classify: async ({ copy, recording }) => {
       const key = genreRecordingKey(recording) ?? `copy:${copy}`;
+      // A copy kept under an older key keeps its answers and the genres a classification wrote.
+      moveGenreCopy(db, copy, key);
       const fileTag = copy.startsWith("track:")
         ? trackGenreTag(db, Number(copy.slice(6)), key)
         : [];

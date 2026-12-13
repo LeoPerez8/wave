@@ -178,18 +178,38 @@ export const isSameFullCredit = (a: string, b: string): boolean => {
   );
 };
 
+/** A guest a title credits: "(feat. X)", "[ft. X]", "(Part. X)" or a trailing "feat. X". */
+const TITLE_GUEST =
+  /[([]\s*(?:feat\.?|ft\.?|featuring|part\.|participação|participacao|with)\s+([^)\]]+)[)\]]|\s(?:feat\.?|ft\.?|featuring|part\.|participação|participacao)\s+([^([]+)$/giu;
+
+/**
+ * Every artist [recording] credits as matching compares them ("MC X" is "X"), the guests its
+ * title names too, each once and sorted: the same for "A & B", "B, A" and "Song (feat. B)" by A.
+ */
+const keyedArtists = (recording: Pick<RecordingMatchSide, "title" | "credit">): string[] => {
+  const guests = [...recording.title.matchAll(TITLE_GUEST)].map(
+    ([, bracketed, trailing]) => bracketed ?? trailing ?? "",
+  );
+  const names = [recording.credit, ...guests].flatMap((credit) =>
+    credit.split(CREDIT_SEPARATOR).map(aliasKey),
+  );
+  // oxlint-disable-next-line unicorn/no-array-sort -- sorts the fresh array spread made; Hermes lacks toSorted
+  return [...new Set(names.filter((name) => name.length > 1))].sort();
+};
+
 /**
  * The key every copy of one recording shares, so a Library copy and a stream of it keep one
- * genre classification: its title as matching compares it, its first credited artist (as an
- * alias: "MC X" is "X") and its version markers. Null when the title or credit gives nothing to
- * key on. Lengths aren't keyed: two copies of one recording differ by up to 3 s.
+ * genre classification: its title as matching compares it, every artist it credits (as aliases:
+ * "MC X" is "X"; in any order; a title's "feat." guests too) and its version markers. Null when
+ * the title or credit gives nothing to key on. Lengths aren't keyed: two copies of one recording
+ * differ by up to 3 s.
  */
 export const recordingKeyOf = (
   recording: Pick<RecordingMatchSide, "title" | "credit" | "album">,
 ): string | null => {
   const title = matchTitle(recording.title, recording.credit);
-  const [artist] = recording.credit.split(CREDIT_SEPARATOR).map(aliasKey);
-  if (title === "" || artist === undefined || artist.length <= 1) return null;
+  const [lead] = recording.credit.split(CREDIT_SEPARATOR).map(aliasKey);
+  if (title === "" || lead === undefined || lead.length <= 1) return null;
   const markers = recordingVersionMarkers(recording.title, recording.album);
-  return [title, artist, markers.join(",")].join("\u001f");
+  return [title, keyedArtists(recording).join(","), markers.join(",")].join("\u001f");
 };
