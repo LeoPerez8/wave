@@ -5,7 +5,7 @@
  * turns among the members (`magicBatchRadios`). The song most of them
  * share opens it (`jamFirstSong`).
  */
-import { en } from "./catalogueEn.ts";
+import type { Catalogue } from "./catalogueEn.ts";
 import type { DislikedSongs } from "./dislikes.ts";
 import { blendedTaste } from "./jamTaste.ts";
 import {
@@ -247,11 +247,13 @@ export const jamOpeners = (
 
 /**
  * What a Jam of [members] is seeded by: a list of their orbits, named by
- * their account ids (the owner's not among them). Up Next names it from the
- * members (`magicQueueLabel`), never from this.
+ * their account ids (the owner's not among them), titled from [catalogue]
+ * (the owner's language). Up Next's label names it from the members
+ * (`magicQueueLabel`); the title shows where a seed's does, as when a batch
+ * finds no songs.
  */
-export const jamSeed = (members: readonly MagicTasteMember[]): MagicSeed => ({
+export const jamSeed = (members: readonly MagicTasteMember[], catalogue: Catalogue): MagicSeed => ({
   kind: "list",
   id: `jam:${members.flatMap((member) => ("owner" in member ? [] : [member.accountId])).join(",")}`,
-  title: en.dj.modeJam,
+  title: catalogue.dj.modeJam,
 });

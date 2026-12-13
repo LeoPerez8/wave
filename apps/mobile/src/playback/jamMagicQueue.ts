@@ -30,6 +30,7 @@ import * as Effect from "effect/Effect";
 import { readMostListenedRecently } from "@/home/mostListenedRecentlyRead";
 import { dislikedSongsNow } from "@/library/dislikes";
 import { LibraryStore } from "@/library/LibraryStore";
+import { currentLocalisation } from "@/localisation/localisation";
 import { dontPlayExplicit } from "@/settings/dontPlayExplicit";
 import { ytMusicEnabled } from "@/settings/ytMusic";
 import { searchRecordingInTurn } from "@/ytmusic/askYtMusic";
@@ -141,12 +142,18 @@ export const startJamMagicQueue = (
     });
     // Nothing it may open on: a disliked or explicit-filtered song never opens a Jam.
     if (openers.length === 0) return "empty" satisfies DjStart;
-    const started = yield* startMagicQueue(jamSeed(members), rows, streamed, undefined, {
-      tasteMembers: members,
-      first: openers,
-      dj: settings,
-      seedMembers,
-      ...(closed === undefined ? {} : { closed }),
-    });
+    const started = yield* startMagicQueue(
+      jamSeed(members, currentLocalisation().strings),
+      rows,
+      streamed,
+      undefined,
+      {
+        tasteMembers: members,
+        first: openers,
+        dj: settings,
+        seedMembers,
+        ...(closed === undefined ? {} : { closed }),
+      },
+    );
     return (started ? "started" : "failed") satisfies DjStart;
   });
