@@ -79,6 +79,7 @@ import { readPlaylistMenuFacts, readPlaylistMenuSlots } from "./playlistMenuRead
 import { queueState } from "./Queue";
 import { playTarget } from "./playTarget";
 import { queueTracks } from "./queueTracks";
+import { jamCardEntries } from "./saveJam";
 import { songMenuTarget } from "./songMenuTarget";
 import { savedNowPlayingButtons } from "@/settings/nowPlayingButtons";
 import { openPlayingLyrics } from "@/nowPlaying/openLyrics";
@@ -352,6 +353,8 @@ export const openPlayingActions = (card: PlayingCard): void => {
     ),
     playlistItem: queuePlaylistPlace(queue, current.key) ?? undefined,
     playingCard: card,
+    // While the queue is a Jam, Save as Playlist leads the card (spec #2118).
+    extraEntries: jamCardEntries(),
   });
 };
 
@@ -703,6 +706,13 @@ function SongActionsMenu({
         if (playingTarget !== null)
           void nowPlayingSongActions.download(playingTarget).catch(songActionFailed);
       },
+      leading: extraEntries.map((entry) => ({
+        ...entry,
+        onPress: () => {
+          close();
+          entry.onPress();
+        },
+      })),
     });
     return <MenuCard heading={targetHeading(target, undefined)} cards={[]} entries={entries} />;
   }

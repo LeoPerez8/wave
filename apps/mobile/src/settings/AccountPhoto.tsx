@@ -49,7 +49,10 @@ export function AccountPhoto({
       {initial === "" ? (
         <IconUser size={size / 3} color={secondary} strokeWidth={PLACEHOLDER_STROKE} />
       ) : (
-        <Text variant={size < ACCOUNT_PHOTO ? "caption" : "body"} tone="secondary">
+        <Text
+          variant={size < ACCOUNT_PHOTO ? "caption" : size >= CELL * 10 ? "largeTitle" : "body"}
+          tone="secondary"
+        >
           {initial}
         </Text>
       )}

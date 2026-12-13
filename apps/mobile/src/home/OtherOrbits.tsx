@@ -74,6 +74,7 @@ const INVITATION_FACES = 4;
 const orbitOwner = (orbit: ServedOrbit) => ({
   accountId: orbit.accountId,
   name: orbit.name,
+  photo: orbit.photo,
   summary: orbit.summary,
 });
 

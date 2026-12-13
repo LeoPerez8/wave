@@ -456,8 +456,11 @@ export {
   EMPTY_PLAY_TRACKER,
   fadingPlaySoFar,
   ORBIT_PLAY_CONTEXT,
+  JAM_PLAY_CONTEXT,
   isCountedPlay,
+  jamPlayContext,
   orbitPlayContext,
+  tasteLeavesOut,
   keptPlayingEntry,
   movedToFollowing,
   playEndPending,
@@ -478,6 +481,7 @@ export type {
   PlaybackSignal,
   PlaySource,
   PlayListening,
+  TastePlayContext,
 } from "./playEvents.ts";
 export { favoriteStar, starWriteSettled, starWriteStarted } from "./favorites.ts";
 export type { FavoriteStar } from "./favorites.ts";
@@ -1287,6 +1291,12 @@ export {
   magicQueueDislikedEntries,
   magicQueueEdits,
   magicQueueLabel,
+  magicSessionAccounts,
+  magicSessionIsJam,
+  magicSessionOrbit,
+  magicTasteMemberId,
+  OWNER_MEMBER_ID,
+  OWNER_TASTE_MEMBER,
   magicQueueKeepsPlayingSong,
   magicSignal,
   parseMagicSession,
@@ -1309,7 +1319,9 @@ export type {
   SearchSongTap,
   MagicSeedSong,
   MagicSession,
-  MagicTasteOwner,
+  MagicOwnerMember,
+  MagicTasteAccount,
+  MagicTasteMember,
   MagicSongRadioSeed,
   MagicSongLength,
   MagicSignal,
@@ -3138,6 +3150,7 @@ export {
   tasteWeight,
 } from "./tasteProfile.ts";
 export type { TasteHistory, TasteProfile, TasteSignal, TasteSignalKind } from "./tasteProfile.ts";
+export { isTasteAccount } from "./tasteAccount.ts";
 export {
   NO_NETWORK_USE,
   answerBytes,
@@ -4052,7 +4065,15 @@ export {
   storedDjRemembered,
 } from "./djRemembered.ts";
 export type { DjRemembered } from "./djRemembered.ts";
-export { DJ_CARD_ARTISTS, djCardArtists, djCardSelection } from "./djCard.ts";
+export {
+  DJ_CARD_ARTISTS,
+  DJ_CARD_NAMES,
+  djCardArtists,
+  djCardJam,
+  djCardJamLine,
+  djCardSelection,
+} from "./djCard.ts";
+export type { DjCardJam } from "./djCard.ts";
 export {
   DJ_MOOD_FILTERS,
   djSettingsChanged,
@@ -4260,12 +4281,49 @@ export {
   magicQueueLibraryOnlyLine,
   magicQueueRunsWithoutYtMusic,
   magicSessionDisliked,
+  magicSessionMemberTastes,
   magicSessionTaste,
   orbitQueueSeeds,
   orbitSongSeed,
   orbitRecordingKeys,
 } from "./orbitQueue.ts";
 export type { LibraryIdOf, OrbitQueueSeed, OrbitQueueSeeds } from "./orbitQueue.ts";
+export { blendedTaste, JAM_SHARED_BONUS, JAM_TOP_ARTISTS, jamSessionArtists } from "./jamTaste.ts";
+export {
+  jamFirstSong,
+  jamOpeners,
+  jamQueueSeeds,
+  jamSeed,
+  type JamSeedOptions,
+} from "./jamQueue.ts";
+export { jamPlaylist } from "./jamPlaylist.ts";
+export type { JamQueueSeed } from "./jamQueue.ts";
+export { jamEntryAdder, jamSongMembers, magicJamAttribution } from "./jamBatch.ts";
+export type { JamMemberTaste, JamOwnerLook } from "./jamBatch.ts";
+export {
+  DEFAULT_DJ_JAM,
+  DJ_JAM_SETTING,
+  JAM_MAX_MEMBERS,
+  JAM_MIN_MEMBERS,
+  JAM_OWNER,
+  jamOpened,
+  jamPeople,
+  jamReduce,
+  jamTapped,
+  jamTasteMembers,
+  jamView,
+  readDjJamRemembered,
+  storedDjJamRemembered,
+} from "./djJam.ts";
+export type {
+  DjJamRemembered,
+  DjMode,
+  JamAction,
+  JamGrid,
+  JamPerson,
+  JamTile,
+  JamView,
+} from "./djJam.ts";
 export {
   OTHER_ORBITS_REFRESH_MS,
   OTHER_ORBITS_SETTING,

@@ -9,7 +9,7 @@
 import {
   orbitQueueSeeds,
   orbitSongSeed,
-  type MagicTasteOwner,
+  type MagicTasteAccount,
   type OrbitQueueSeed,
   type OrbitSong,
   type QueueContext,
@@ -53,7 +53,7 @@ const seedTiles = (seeds: readonly OrbitQueueSeed[]) =>
   });
 
 /** Reads [owner]'s orbit songs as tiles: this phone's songs of the summary, then their rows. */
-const orbitTiles = (owner: MagicTasteOwner) =>
+const orbitTiles = (owner: MagicTasteAccount) =>
   Effect.gen(function* () {
     yield* readOrbitLibrary(owner);
     const { seeds } = orbitQueueSeeds(owner.summary, "all", {
@@ -85,7 +85,7 @@ const readSongTile = (song: OrbitSong, playable: boolean): Promise<OrbitTile | n
   appRuntime.runPromise(songTile(song, playable)).catch(() => null);
 
 /** [owner]'s orbit songs as tiles; null when they couldn't be read. */
-export const readOrbitTiles = (owner: MagicTasteOwner): Promise<OrbitTiles | null> =>
+export const readOrbitTiles = (owner: MagicTasteAccount): Promise<OrbitTiles | null> =>
   appRuntime.runPromise(orbitTiles(owner)).catch(() => null);
 
 /**
@@ -133,7 +133,7 @@ const openPressedMenu = (read: () => Promise<(() => void) | null>): void => {
  * one pressed.
  */
 export const openOrbitSongActions = (
-  owner: MagicTasteOwner,
+  owner: MagicTasteAccount,
   index: number,
   magicQueue: () => void,
   select?: (tiles: OrbitTiles, tile: OrbitTile) => void,

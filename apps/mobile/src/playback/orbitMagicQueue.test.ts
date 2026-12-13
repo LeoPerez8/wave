@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
 import * as Effect from "effect/Effect";
 
-import type { MagicTasteOwner, OrbitSong } from "@wave/core";
+import type { MagicTasteAccount, OrbitSong } from "@wave/core";
 
 import { loadWithStubs, stubModule } from "../perf/renderHarness.ts";
 
@@ -84,7 +84,7 @@ const song = (recordingKey: string, videoId: string | null): OrbitSong => ({
 });
 
 /** Dani's orbit: a song this Library has, one streamed by its video, one to search for. */
-const dani: MagicTasteOwner = {
+const dani: MagicTasteAccount = {
   accountId: "dani",
   name: "Dani",
   summary: {
@@ -135,7 +135,7 @@ test("all 9 with nothing playable says why", async () => {
   assert.deepEqual(harness.toasts, ["YT Music is off"]);
 
   harness.ytMusic = true;
-  const searchedOnly: MagicTasteOwner = {
+  const searchedOnly: MagicTasteAccount = {
     ...dani,
     summary: { ...dani.summary, at: 2_000, orbit: [song("searched", null)] },
   };

@@ -1,5 +1,6 @@
 import {
   DEFAULT_THEME_CHOICE,
+  JAM_OWNER,
   SETTINGS_PAGES,
   canvasDevice,
   chooseCustomInk,
@@ -332,7 +333,119 @@ const signInMadeUpAccount = async (): Promise<void> => {
   signInCanvasAccount({ email: "alex@example.com", name: "Alex", photoUrl: null });
 };
 
+/** DJ Jam (spec #2118): Other orbits' made-up people, YT Music on, DJ left in Jam with [picked]. */
+const djJamScenario =
+  (picked: readonly string[], people = true) =>
+  async (): Promise<void> => {
+    if (people) {
+      const { CHOSEN } = await import("./otherOrbitsFixture");
+      await otherOrbits(CHOSEN)();
+    } else {
+      await signInMadeUpAccount();
+      const { keepOtherOrbits } = await import("@/home/otherOrbitsStore");
+      keepOtherOrbits({ readAt: Date.now(), orbits: [] });
+    }
+    const { setYtMusicEnabled } = await import("@/settings/ytMusic");
+    setYtMusicEnabled(true);
+    const { djJamRemembered } = await import("@/dj/djJam");
+    djJamRemembered.set({ mode: "jam", picked });
+    await releaseNoticeSaid();
+  };
+
+/**
+ * Up Next over a Jam of the owner, Marina and Caio (spec #2118): the saved queue turned into the
+ * Jam's Magic Queue, each Up Next song attributed by turns as a fair batch shares them, every
+ * fourth one brought by both Marina and Caio, so their photos stack. Without people or a saved
+ * queue (an empty database) it leaves the queue as it is.
+ */
+const upNextJam = async (): Promise<void> => {
+  const { CHOSEN } = await import("./otherOrbitsFixture");
+  await otherOrbits(CHOSEN)();
+  const { jamSeed, MAGIC_QUEUE_CONTEXT, magicTasteMemberId, OWNER_TASTE_MEMBER, startMagicQueue } =
+    await import("@wave/core");
+  const { currentLocalisation } = await import("@/localisation/localisation");
+  const { currentOtherOrbits } = await import("@/home/otherOrbitsStore");
+  const [marina, caio] = currentOtherOrbits().carousels.map(({ orbit }) => orbit);
+  // An empty database (CI's smoke test) has no songs for the people, or no saved queue.
+  if (marina === undefined || caio === undefined) return;
+  const members = [OWNER_TASTE_MEMBER, marina, caio];
+  const { queueState } = await import("@/playback/Queue");
+  const queue = queueState.get();
+  const playing = queue.entries[queue.index];
+  if (playing === undefined) return;
+  const started = startMagicQueue(
+    jamSeed(members, currentLocalisation().strings),
+    [{ trackId: playing.trackId, artists: [], genre: null, style: null }],
+    { id: "canvas-jam", random: () => 0, tasteMembers: members },
+  );
+  if (started === null) return;
+  const ids = members.map(magicTasteMemberId);
+  const jamAttribution = Object.fromEntries(
+    queue.entries
+      .slice(queue.index + 1)
+      .map((entry, at) => [
+        entry.trackId,
+        at % 4 === 3 ? [marina.accountId, caio.accountId] : [ids[at % ids.length]!],
+      ]),
+  );
+  const { magicSession } = await import("@/playback/magicSessionStore");
+  magicSession.set({ ...started.session, jamAttribution });
+  queueState.set({
+    ...queue,
+    context: { kind: MAGIC_QUEUE_CONTEXT, id: "canvas-jam" },
+    entries: queue.entries.map((entry, at) => ({ ...entry, contextIndex: at })),
+  });
+  await releaseNoticeSaid();
+  await nowPlaying();
+  await press(currentLocalisation().strings.playbackText.queue);
+};
+
+/** The playing song's card from Now Playing's ⋮ over the same Jam: Save as Playlist leads it. */
+const playingCardJam = async (): Promise<void> => {
+  await upNextJam();
+  const { openPlayingActions } = await import("@/playback/ActionsMenu");
+  openPlayingActions("full");
+};
+
 export const SCREEN_SCENARIOS: readonly CanvasScenario[] = [
+  {
+    ...screen("dj-jam", "/dj", "DJ in Jam: You, Marina and Caio picked from the public profiles."),
+    open: djJamScenario([JAM_OWNER, "canvas-marina", "canvas-caio"]),
+  },
+  {
+    ...screen("dj-jam-none", "/dj", "DJ in Jam with nobody picked yet: Play disabled."),
+    open: djJamScenario([]),
+  },
+  {
+    ...screen("dj-jam-nobody", "/dj", "DJ in Jam with no public profile but the owner's."),
+    open: djJamScenario([JAM_OWNER], false),
+  },
+  {
+    ...screen(
+      "home-dj-jam",
+      "/",
+      "Home's DJ card left in Jam: You, Marina and Caio's faces and its Jam with … line.",
+    ),
+    open: djJamScenario([JAM_OWNER, "canvas-marina", "canvas-caio"]),
+  },
+  {
+    ...screen(
+      "up-next-jam",
+      "/",
+      "Up Next over a Jam with you, Marina and Caio: its label and each song's person, a shared song's stacked.",
+    ),
+    target: "playing-song",
+    open: upNextJam,
+  },
+  {
+    ...screen(
+      "playing-card-jam",
+      "/",
+      "The playing song's card from Now Playing's ⋮ over a Jam: Save as Playlist comes first.",
+    ),
+    target: "playing-song",
+    open: playingCardJam,
+  },
   {
     ...screen(
       "other-orbits",

@@ -44,6 +44,10 @@ export const homePtBr: typeof homeEn = {
       names.length === 0 && more > 0
         ? `${more} ${plural("pt-BR", more, { one: "seleção", other: "seleções" })}`
         : names.join(", ") + (more > 0 ? ` e mais ${more}` : ""),
+    jam: (names: readonly string[], more: number) =>
+      names.length === 0
+        ? `Jam com ${more} ${plural("pt-BR", more, { one: "pessoa", other: "pessoas" })}`
+        : `Jam com ${names.join(", ")}${more > 0 ? ` e mais ${more}` : ""}`,
   },
   adjustRecommendations: "Ajustar recomendações",
   notOnHome: "Fora do Início",

@@ -10,7 +10,7 @@ import { and, eq, isNotNull, sql } from "drizzle-orm";
 import type { LibraryDatabase } from "./database.ts";
 import { selectDislikes } from "./dislikes.ts";
 import * as schema from "./schema.ts";
-import { tasteFavoritesWithoutFile, tasteSong, withContextKind } from "./tastePages.ts";
+import { tasteFavoritesWithoutFile, tasteSong, withContext } from "./tastePages.ts";
 
 /**
  * Every play of a song still in the Library (one gone has no artist or
@@ -31,13 +31,14 @@ export const tasteHistory = (db: LibraryDatabase): TasteHistory => {
       listenedMs: number;
       endReason: TasteHistory["plays"][number]["endReason"];
       contextKind: string | null;
+      contextId: string | null;
     }>(
       sql`SELECT ${tasteSong} AS song, pe.video_id AS "videoId", pe.started_at AS "startedAt",
         pe.listened_ms AS "listenedMs", pe.end_reason AS "endReason",
-        pe.context_type AS "contextKind"
+        pe.context_type AS "contextKind", pe.context_id AS "contextId"
       FROM play_events pe ORDER BY pe.started_at, pe.id`,
     )
-    .map(withContextKind)
+    .map(withContext)
     .flatMap(({ song, videoId, ...play }) =>
       song !== null
         ? [{ trackId: String(song), ...play }]

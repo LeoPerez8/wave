@@ -1,20 +1,29 @@
 /**
  * Who added each Up Next song (docs/spec.md, Collaborative playlists; Core's `queueEntryAdder`): only while the queue
  * plays a collaborative playlist, for the entries it knows the playlist place of. Songs added
- * with Play Next or Add to Queue carry none and show no one.
+ * with Play Next or Add to Queue carry none and show no one. Over a DJ Jam the same cell shows
+ * whose orbit each song came from (Core's `jamEntryAdder`), a shared song's people stacked.
  */
 import {
+  jamEntryAdder,
+  MAGIC_QUEUE_CONTEXT,
+  magicSessionIsJam,
   queueEntryAdder,
   queueReservesAdderCell,
   type EntryAdder,
+  type JamOwnerLook,
+  type MagicSession,
   type QueueContext,
   type QueueEntry,
 } from "@wave/core";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 
 import { useShownCollaborations } from "@/library/collaborativePlaylists";
 import { LibraryStore } from "@/library/LibraryStore";
 import { appRuntime } from "@/library/runtime";
+import { useLocalisation } from "@/localisation/localisation";
+import { magicSession } from "@/playback/magicSessionStore";
+import { useOwnAccount } from "@/sync/ownAccount";
 
 /** Up Next's adder cells: whether every row keeps one, and who added each entry, by its key. */
 export interface QueueAdders {
@@ -24,6 +33,39 @@ export interface QueueAdders {
 
 const NONE: QueueAdders = { reserved: false, byKey: new Map() };
 const NO_ADDERS: ReadonlyMap<number, string> = new Map();
+
+/** The Jam [context] plays, if it's one: its Magic Queue session. */
+const useJamSession = (context: QueueContext | null): MagicSession | null => {
+  const session = useSyncExternalStore(magicSession.subscribe, magicSession.get);
+  return context?.kind === MAGIC_QUEUE_CONTEXT &&
+    session !== null &&
+    session.id === context.id &&
+    magicSessionIsJam(session)
+    ? session
+    : null;
+};
+
+/** Up Next's cells over a Jam: every row keeps one, and each song shows whose orbit it's from. */
+const useJamAdders = (
+  jam: MagicSession | null,
+  entries: readonly QueueEntry[],
+): QueueAdders | null => {
+  const { strings } = useLocalisation();
+  const account = useOwnAccount(jam !== null);
+  return useMemo(() => {
+    if (jam === null) return null;
+    const owner: JamOwnerLook = {
+      name: account?.name?.trim() || strings.dj.you,
+      photoUrl: account?.photoUrl ?? null,
+    };
+    const byKey = new Map<string, EntryAdder>();
+    for (const entry of entries) {
+      const adder = jamEntryAdder(jam, entry.trackId, owner);
+      if (adder !== null) byKey.set(entry.key, adder);
+    }
+    return { reserved: true, byKey };
+  }, [jam, entries, account, strings]);
+};
 
 /**
  * Every adder read so far, by playlist item: each read adds to it, so the player's one-song read
@@ -40,8 +82,18 @@ const remember = (read: ReadonlyMap<number, string>): ReadonlyMap<number, string
   return known;
 };
 
-/** Up Next's adder cells; none outside a collaborative playlist. */
+/** Up Next's adder cells; none outside a collaborative playlist or a Jam. */
 export const useQueueAdders = (
+  context: QueueContext | null,
+  entries: readonly QueueEntry[],
+): QueueAdders => {
+  const jam = useJamAdders(useJamSession(context), entries);
+  const collaboration = useCollaborationAdders(context, entries);
+  return jam ?? collaboration;
+};
+
+/** Up Next's adder cells over a collaborative playlist; none outside one. */
+const useCollaborationAdders = (
   context: QueueContext | null,
   entries: readonly QueueEntry[],
 ): QueueAdders => {

@@ -2,12 +2,21 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import {
+  catalogueOf,
   djAlbumTile,
   djArtistTile,
   djCardArtists,
+  djCardJam,
+  djCardJamLine,
   djCardSelection,
   djGenreTile,
+  JAM_OWNER,
+  jamOpened,
+  jamTasteMembers,
   type DjTile,
+  type JamGrid,
+  type JamPerson,
+  type ServedOrbit,
 } from "./index.ts";
 
 const artist = (name: string): DjTile => {
@@ -109,5 +118,81 @@ describe("djCardSelection", () => {
       names: [],
       more: 1,
     });
+  });
+});
+
+const served = (accountId: string, name: string): ServedOrbit => ({
+  accountId,
+  name,
+  photo: `https://photos.example/${accountId}`,
+  summary: {
+    at: 1_800_000_000_000,
+    orbit: [],
+    taste: { songs: [], artists: [], genres: [] },
+    disliked: [],
+  },
+});
+
+const you: JamPerson = { id: JAM_OWNER, owner: true };
+const person = (name: string): JamPerson => {
+  const orbit = served(`acc-${name.toLowerCase()}`, name);
+  return { id: orbit.accountId, owner: false, orbit };
+};
+const MARINA = person("Marina");
+const CAIO = person("Caio");
+const TEO = person("Teo");
+const ANA = person("Ana");
+const RAFA = person("Rafa");
+const ptBr = catalogueOf("pt-BR");
+
+const jamGrid = (picked: readonly JamPerson[]): JamGrid =>
+  jamOpened(
+    [you, MARINA, CAIO, TEO, ANA, RAFA],
+    picked.map((picked) => picked.id),
+  );
+
+describe("djCardJam", () => {
+  test("in Jam, shows the people picked in selection order, the first 4 as faces, and plays them", () => {
+    const grid = jamGrid([MARINA, you, CAIO, TEO, ANA]);
+    const card = djCardJam("jam", grid);
+    assert.ok(card);
+    assert.deepEqual(
+      card.people.map((picked) => picked.id),
+      [MARINA.id, JAM_OWNER, CAIO.id, TEO.id, ANA.id],
+    );
+    assert.deepEqual(
+      card.faces.map((picked) => picked.id),
+      [MARINA.id, JAM_OWNER, CAIO.id, TEO.id],
+    );
+    assert.deepEqual(card.members, jamTasteMembers(grid));
+  });
+
+  test("in DJ mode the card is DJ's, whatever Jam's selection", () => {
+    assert.equal(djCardJam("dj", jamGrid([you, MARINA])), null);
+  });
+
+  test("a Jam selection that can't play leaves the card DJ's", () => {
+    assert.equal(djCardJam("jam", jamGrid([you])), null);
+    assert.equal(djCardJam("jam", jamGrid([])), null);
+  });
+});
+
+describe("djCardJamLine", () => {
+  test("names the owner as you, then the others, and counts the rest", () => {
+    assert.equal(djCardJamLine([you, MARINA, CAIO]), "Jam with you, Marina and 1 more");
+    assert.equal(djCardJamLine([you, MARINA, CAIO], 2, ptBr), "Jam com você, Marina e mais 1");
+  });
+
+  test("without the owner, names the people picked", () => {
+    assert.equal(djCardJamLine([MARINA, CAIO]), "Jam with Marina, Caio");
+    assert.equal(djCardJamLine([MARINA, CAIO], 2, ptBr), "Jam com Marina, Caio");
+    assert.equal(djCardJamLine([CAIO, MARINA, TEO, ANA]), "Jam with Caio, Marina and 2 more");
+    assert.equal(djCardJamLine([CAIO, MARINA, TEO, ANA], 2, ptBr), "Jam com Caio, Marina e mais 2");
+  });
+
+  test("with fewer names room, names fewer and counts the people when none fits", () => {
+    assert.equal(djCardJamLine([you, MARINA, CAIO], 1), "Jam with you and 2 more");
+    assert.equal(djCardJamLine([you, MARINA, CAIO], 0), "Jam with 3 people");
+    assert.equal(djCardJamLine([you, MARINA, CAIO], 0, ptBr), "Jam com 3 pessoas");
   });
 });
