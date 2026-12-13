@@ -87,3 +87,28 @@ alternatives, rejected queries, timing and retry costs. A single returned code
 cannot establish the recording. This audit made zero network requests. A future
 ReccoBeats evaluation needs independently tagged recordings, full alternative
 sets and a disjoint verification sample before untagged results can count.
+
+## Completed lookup log, 2026-12-13
+
+Run `node scripts/genre-pilot/measure-profile-reach.ts` without flags for the
+679 earlier rows and all 1,895 subsequent rows. The 2,574 distinct keys include
+1,873 matched searches, 1,259 with multiple candidates. The interim flag
+reproduces the older log cut on the current inventory. Membership can change.
+
+| Cohort and origin         | Identified | Logged | All three values | One candidate, one feature row and one valid code |
+| ------------------------- | ---------: | -----: | ---------------: | ------------------------------------------------: |
+| Frozen, unknown origin    |      7,484 |  2,286 |            1,751 |                                               581 |
+| Current desktop, all      |      2,578 |  2,567 |            1,820 |                                               611 |
+| Download only             |      2,298 |  2,290 |            1,756 |                                               582 |
+| Import only               |          9 |      9 |                5 |                                                 2 |
+| Saved stream only         |        244 |    241 |               48 |                                                26 |
+| Download and saved stream |         27 |     27 |               11 |                                                 1 |
+
+The pre-fix projection has 1,820 triples and 611 singletons on 2,576 identified
+recordings. The separate file inventory found 1,453 of 2,339 files with all three
+values and one returned ISRC. Multiple candidates can share that code. The table
+groups recordings, includes saved streams and allows ambiguous triples in the
+fourth column. Neither count establishes correct identity. Even granting every
+triple, the desktop reaches only 1,820/2,580 including unresolved copies.
+Reconstructed pairs reach 18/225 with both triples and 0/225 with two singletons.
+No new actual-use sessions or qualified matches were added.
