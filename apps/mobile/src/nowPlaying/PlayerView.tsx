@@ -1,5 +1,6 @@
 import { useRenderCost } from "@/lib/renderCost";
 import {
+  currentEntry,
   networkSignalHoldsUp,
   nowPlayingRelatedChevronShown,
   playerNotice,
@@ -23,7 +24,7 @@ import {
   streamedSongCover,
 } from "@wave/core";
 import { Image } from "expo-image";
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { View } from "react-native";
 import Animated, {
   ReduceMotion,
@@ -49,8 +50,8 @@ import { openAlbum, useCurrentPath } from "@/library/routes";
 import { Press } from "@/motion/Press";
 import { IconButton } from "@/components/IconButton";
 import { useRenderCount } from "@/perf/perf";
-import { useCurrentTrackId } from "@/playback/hooks";
-import { useNetworkSignal } from "@/playback/networkSignal";
+import { useFollowWhileShown } from "./closedFollow";
+import { networkSignalState } from "@/playback/networkSignal";
 import { playbackState, type PlaybackState } from "@/playback/Player";
 import { playerTrouble } from "@/playback/playbackStores";
 import { queueState } from "@/playback/Queue";
@@ -98,6 +99,7 @@ const HELD_UP_LOOK: Record<NetworkSignal, { saturate: number; brightness: number
 let lastBox = { width: 0, height: 0 };
 
 type ArtworkProps = {
+  shown: boolean;
   uri: string | null;
   /** The network signal: Offline and Slow keep the full size and take the colour away. */
   signal: NetworkSignal;
@@ -115,7 +117,7 @@ type ArtworkProps = {
  * paused. It's only a picture: a tap does nothing, and a drag down closes Now
  * Playing through the sheet.
  */
-function NowPlayingArtwork({ uri, signal, streamed }: ArtworkProps) {
+function NowPlayingArtwork({ uri, signal, streamed, shown }: ArtworkProps) {
   const { strings } = useLocalisation();
   const [box, setBox] = useState(lastBox);
   const reduceMotion = useReducedMotion();
@@ -123,12 +125,18 @@ function NowPlayingArtwork({ uri, signal, streamed }: ArtworkProps) {
   const look = HELD_UP_LOOK[signal];
   const saturate = useSharedValue(look.saturate);
   const brightness = useSharedValue(look.brightness);
+  const previous = useRef({ shown, uri });
+  // A cover that changed behind the closed sheet must replace the old bitmap on open.
+  // oxlint-disable-next-line react/refs -- compare against the last committed cover.
+  const catchUp = shown && !previous.current.shown && previous.current.uri !== uri;
   useEffect(() => {
+    const animate = previous.current.shown && shown;
+    previous.current = { shown, uri };
     const ease = (to: number) =>
-      reduceMotion ? to : withTiming(to, { duration: HELD_UP_EASE_MS });
+      reduceMotion || !animate ? to : withTiming(to, { duration: HELD_UP_EASE_MS });
     saturate.set(ease(look.saturate));
     brightness.set(ease(look.brightness));
-  }, [look.saturate, look.brightness, reduceMotion, saturate, brightness]);
+  }, [look.saturate, look.brightness, reduceMotion, saturate, brightness, shown, uri]);
 
   const style = useAnimatedStyle(() => {
     const s = saturate.get();
@@ -188,7 +196,8 @@ function NowPlayingArtwork({ uri, signal, streamed }: ArtworkProps) {
             source={{ uri }}
             style={{ width: size, height: size }}
             contentFit="cover"
-            transition={240}
+            transition={catchUp ? 0 : 240}
+            recyclingKey={uri}
             accessibilityIgnoresInvertColors
           />
         )}
@@ -271,17 +280,25 @@ const starPop = createStarPop();
  * too (Core's `playingStarSubject`); an early toggle acquires the actual saved
  * state. A star that fills from a tap on the empty star asks for the star's pop.
  */
+const useVisibleTrackId = (shown: boolean) =>
+  useFollowWhileShown(
+    queueState.subscribe,
+    () => currentEntry(queueState.get())?.trackId ?? null,
+    shown,
+  );
+
 function useNowPlayingStar(): {
   song: string | null;
   favorite: boolean;
   disabled: boolean;
   star: () => void;
 } {
-  const trackId = useCurrentTrackId();
-  const ytSong = usePlayingYtSong(trackId);
+  const shown = useNowPlayingShown();
+  const trackId = useVisibleTrackId(shown);
+  const ytSong = usePlayingYtSong(trackId, shown);
   const target = usePlayingSongTarget(trackId, ytSong);
-  const subject = playingStarSubject(trackId, usePlayingStarAnswer(target));
-  const favorite = useScopedSongStarred(subject.track, subject.video, subject.saved);
+  const subject = playingStarSubject(trackId, usePlayingStarAnswer(target, shown));
+  const favorite = useScopedSongStarred(subject.track, subject.video, subject.saved, shown);
   const star = (): void => {
     if (target === null) return;
     if (!favorite) starPop.ask(target.trackId);
@@ -349,12 +366,17 @@ const subscribeQueueAndTracks = subscribeAll(queueState, queueTracks);
  * the rows cached), found by the queue entry the item is; null for a Library
  * track.
  */
-const useStreamedCover = (itemKey: string): StreamedCover | null => {
-  const track = useSyncExternalStore(subscribeQueueAndTracks, () => {
-    const trackId = queueState.get().entries.find((entry) => entry.key === itemKey)?.trackId;
-    if (trackId === undefined || parseTrackId(trackId)?.kind !== "yt") return null;
-    return queueTracks.get().get(trackId) ?? null;
-  });
+const useStreamedCover = (itemKey: string, shown: boolean): StreamedCover | null => {
+  const track = useFollowWhileShown(
+    subscribeQueueAndTracks,
+    () => {
+      const trackId = queueState.get().entries.find((entry) => entry.key === itemKey)?.trackId;
+      if (trackId === undefined || parseTrackId(trackId)?.kind !== "yt") return null;
+      return queueTracks.get().get(trackId) ?? null;
+    },
+    shown,
+    itemKey,
+  );
   const streamed = track !== null;
   const thumb =
     track === null
@@ -364,12 +386,15 @@ const useStreamedCover = (itemKey: string): StreamedCover | null => {
 };
 
 /** The queue's details of the current track when it's a YT Music song (streamed), else null. */
-const useStreamedTrack = (): QueueTrack | null => {
-  const trackId = useCurrentTrackId();
-  return useSyncExternalStore(queueTracks.subscribe, () =>
-    trackId !== null && parseTrackId(trackId)?.kind === "yt"
-      ? (queueTracks.get().get(trackId) ?? null)
-      : null,
+const useStreamedTrack = (trackId: string | null, shown: boolean): QueueTrack | null => {
+  return useFollowWhileShown(
+    queueTracks.subscribe,
+    () =>
+      trackId !== null && parseTrackId(trackId)?.kind === "yt"
+        ? (queueTracks.get().get(trackId) ?? null)
+        : null,
+    shown,
+    trackId,
   );
 };
 
@@ -399,23 +424,27 @@ export function PlayerView({ item, details }: Props) {
   useRenderCount("PlayerView");
   useRenderCost("PlayerView");
   const title = item.title ?? strings.playbackText.unknownTitle;
-  const adder = usePlayingAdder();
+  const shown = useNowPlayingShown();
+  const adder = usePlayingAdder(shown);
   const artist = details?.artist ?? item.artist ?? strings.playbackText.unknownArtist;
   const album = details?.album ?? item.album ?? strings.playbackText.unknownAlbum;
-  const failure = useSyncExternalStore(playbackState.subscribe, playbackState.get);
+  const failure = useFollowWhileShown(playbackState.subscribe, playbackState.get, shown);
   const notice = playerNotice(playerTrouble(failure), strings);
-  const { signal } = useNetworkSignal();
-  const titleStyle = useHeldUpTitleStyle("foreground", networkSignalHoldsUp(signal));
+  const { signal } = useFollowWhileShown(
+    networkSignalState.subscribe,
+    networkSignalState.get,
+    shown,
+  );
+  const titleStyle = useHeldUpTitleStyle("foreground", networkSignalHoldsUp(signal), shown);
   // Title, artist and album scroll together when too long (the notice in the album's place doesn't).
   const marquee = useMarqueeGroup([title, artist, notice === null ? album : null]);
   // Read ahead, so the screens open header-first; only while the sheet is
   // shown, so track changes behind a closed Now Playing don't pay for it.
-  const shown = useNowPlayingShown();
   // One artist opens straight away, several open the choice Go to Artist
   // offers; on an artist's page, they're left out (Core's `artistLink`).
   // Followed only while shown: navigation under a closed Now Playing doesn't render it.
   const here = useCurrentPath(shown);
-  const currentTrackId = useCurrentTrackId();
+  const currentTrackId = useVisibleTrackId(shown);
   const parsedTrack = currentTrackId === null ? null : parseTrackId(currentTrackId);
   const artistTo = details === null ? undefined : artistLink(details.artistIds, here);
   const links = useLinkRows(
@@ -424,7 +453,7 @@ export function PlayerView({ item, details }: Props) {
   );
   // A streamed song's artists are names (Core's `streamedArtistLink`); saved before they
   // were kept, its credit stands for them.
-  const streamed = useStreamedTrack();
+  const streamed = useStreamedTrack(currentTrackId, shown);
   const streamedArtists = useMemo(
     () =>
       parsedTrack?.kind === "yt"
@@ -435,7 +464,7 @@ export function PlayerView({ item, details }: Props) {
     [streamed, parsedTrack?.kind, artist],
   );
   const streamedTo = useStreamedArtistLink(streamedArtists, shown);
-  const streamedCover = useStreamedCover(item.id);
+  const streamedCover = useStreamedCover(item.id, shown);
   const relatedChevron = nowPlayingRelatedChevronShown("song", useYtMusicEnabled());
   const openLocalArtist =
     parsedTrack?.kind !== "library"
@@ -465,7 +494,12 @@ export function PlayerView({ item, details }: Props) {
         };
   return (
     <View className="flex-1" style={{ gap: CELL * 4 }}>
-      <NowPlayingArtwork uri={item.artworkUri} signal={signal} streamed={streamedCover} />
+      <NowPlayingArtwork
+        shown={shown}
+        uri={item.artworkUri}
+        signal={signal}
+        streamed={streamedCover}
+      />
       <View style={{ gap: CELL }}>
         <View className="flex-row items-center" style={{ gap: CELL }}>
           <View className="min-w-0 flex-1 flex-row items-center">

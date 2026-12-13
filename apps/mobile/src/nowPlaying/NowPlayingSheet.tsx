@@ -3,6 +3,7 @@ import { useLocalisation } from "@/localisation/localisation";
 import { activeTiming, beginTiming, timingSurfaceCommitted } from "@/lib/timing";
 import IconDotsVertical from "@tabler/icons-react-native/IconDotsVertical";
 import {
+  currentEntry,
   NOW_PLAYING_FOOTER_SLOTS,
   NOW_PLAYING_TRANSPORT_SLOTS,
   isUnsearchedTrackId,
@@ -43,7 +44,8 @@ import { endSelectionIn } from "@/selection/selection";
 import { useRenderCount } from "@/perf/perf";
 import type { TrackDetails } from "@wave/client";
 import { openPlayingActions } from "@/playback/ActionsMenu";
-import { useCurrentTrackId } from "@/playback/hooks";
+import { queueState } from "@/playback/Queue";
+import { useFollowWhileShown } from "./closedFollow";
 import { playbackState, type PlaybackState } from "@/playback/Player";
 import { LyricCardLayer } from "@/share/LyricCardLayer";
 import { useLyricCardShown } from "@/share/lyricCard";
@@ -64,6 +66,7 @@ import {
   useNowPlayingGradient,
   useNowPlayingPalette,
   usePlayingYtSong,
+  playingTrackDetails,
   useTrackDetails,
 } from "./hooks";
 import { LyricsView } from "./LyricsView";
@@ -246,14 +249,30 @@ export function NowPlayingSheet() {
   const shown = useNowPlayingShown();
   const songSharing = useSongShareShown();
   const lyricSharing = useLyricCardShown();
-  const item = useSyncExternalStore(playbackState.subscribe, () => playbackState.get().item);
-  const trackId = useCurrentTrackId();
-  const details = useTrackDetails(trackId);
-  const ytSong = usePlayingYtSong(trackId);
+  // Keep the sheet mounted while playback exists. Only opening needs the latest song.
+  useEffect(() => playingTrackDetails.start(), []);
+  const playing = useSyncExternalStore(
+    playbackState.subscribe,
+    () => playbackState.get().item !== null,
+  );
+  const item = useFollowWhileShown(
+    playbackState.subscribe,
+    () => playbackState.get().item,
+    shown,
+    playing,
+  );
+  const trackId = useFollowWhileShown(
+    queueState.subscribe,
+    () => currentEntry(queueState.get())?.trackId ?? null,
+    shown,
+    playing,
+  );
+  const details = useTrackDetails(trackId, shown);
+  const ytSong = usePlayingYtSong(trackId, shown);
   const songTarget = usePlayingSongTarget(trackId, ytSong);
   const settled = useNowPlayingSettled();
   usePreparePlayingSong(songTarget, shown, settled);
-  const palette = useNowPlayingPalette(trackId, details);
+  const palette = useNowPlayingPalette(trackId, details, shown);
   const [view, setView] = useState<NowPlayingView>("player");
   const ytMusic = useYtMusicEnabled();
   const showPlayer = useCallback(() => setView("player"), []);
@@ -330,7 +349,7 @@ export function NowPlayingSheet() {
       timingSurfaceCommitted(active.id);
   }, [screen]);
   // A streamed song downloaded since it was queued: Lyrics reads its file, as for a Library song.
-  const downloaded = useDownloadedFile(ytSong);
+  const downloaded = useDownloadedFile(ytSong, shown);
   const lyricsFile: LibraryFile | null =
     details === null ? (downloaded ?? null) : { id: details.id, path: details.path };
   // A non-D song's search waits until the Library is read: a song with a file reads it instead.
