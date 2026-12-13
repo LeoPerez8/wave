@@ -1,33 +1,40 @@
-import { RADIUS } from "@wave/core";
+import { RADIUS, spokenWithAdder } from "@wave/core";
 import { useLocalisation } from "@/localisation/localisation";
 import type { ReactNode } from "react";
 import { View } from "react-native";
 
 import { Artwork } from "@/catalog/Artwork";
 import { CELL, grid } from "@/catalog/grid";
+import { MemberCircle } from "@/catalog/MemberCircle";
 import { Text } from "@/components/Text";
 import { Press } from "@/motion/Press";
 import type { PlaybackState } from "@/playback/Player";
 
+import { usePlayingAdder } from "./playingAdder";
+
 /**
  * What's playing, small: the artwork, title and artist in one row. Tops the
- * Queue and Lyrics views; tapping it returns to the player.
+ * Queue and Lyrics views; tapping it returns to the player. The Queue's ([showsAdder]) also
+ * shows who added the song before [trailing], in the column of Up Next's adder cells.
  */
 export function TrackHeader({
   item,
   onShowPlayer,
   trailing,
+  showsAdder = false,
 }: {
   item: NonNullable<PlaybackState["item"]>;
   onShowPlayer: () => void;
   trailing?: ReactNode;
+  showsAdder?: boolean;
 }) {
-  const { strings } = useLocalisation();
+  const { strings, language } = useLocalisation();
+  const adder = usePlayingAdder(showsAdder);
   return (
     <View className="flex-row items-center" style={{ height: grid.row + CELL * 2, gap: CELL }}>
       <Press
         accessibilityRole="button"
-        accessibilityLabel={strings.playbackText.showPlayer}
+        accessibilityLabel={spokenWithAdder(strings.playbackText.showPlayer, adder?.name, language)}
         onPress={onShowPlayer}
         haptic="selection"
         depth={0.015}
@@ -44,6 +51,7 @@ export function TrackHeader({
           </Text>
         </View>
       </Press>
+      {adder !== undefined && <MemberCircle initial={adder.initial} photoUrl={adder.photoUrl} />}
       {trailing}
     </View>
   );

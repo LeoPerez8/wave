@@ -269,3 +269,17 @@ export const queueEntryAdder = (
     ? null
     : entryAdder(adderOf(itemId), members);
 };
+
+/**
+ * A spoken label for the playing song or an Up Next song ([label]) that ends with who added it
+ * ([adderName], `queueEntryAdder`'s name): "Djavan, Added by Ana". A song no one is shown for
+ * keeps [label] as it is.
+ */
+export const spokenWithAdder = (
+  label: string,
+  adderName: string | null | undefined,
+  language: AppLanguage = "en",
+): string =>
+  adderName == null
+    ? label
+    : `${label}, ${catalogueOf(language).collaborativePage.addedBy(adderName)}`;
