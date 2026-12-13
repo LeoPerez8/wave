@@ -15,6 +15,10 @@ import { loadWithStubs, stubModule } from "../perf/renderHarness.ts";
 const HARNESS = "__jamMagicQueueTest";
 const harness = {
   ytMusic: true,
+  /** Whether Don't play explicit is on. */
+  clean: false,
+  /** The owner's dislikes, by queue track id. */
+  disliked: new Set<string>(),
   /** What a YouTube Music search answers. */
   search: null as unknown,
   /** Whether the queue starts once asked (`startMagicQueue`'s answer). */
@@ -28,6 +32,8 @@ const harness = {
   }[],
   /** The owner's In your orbit, as Home reads it. */
   ownOrbit: [] as unknown[],
+  /** This Library's explicit songs, by id. */
+  explicit: new Set<number>(),
   /** This Library's songs with a file, by recording key. */
   library: new Map<string, number>(),
   store: {
@@ -42,7 +48,13 @@ const harness = {
           ),
       ),
     songsByIds: (ids: readonly number[]) =>
-      Effect.sync(() => ids.map((id) => ({ id, title: `Song ${id}` }))),
+      Effect.sync(() =>
+        ids.map((id) => ({
+          id,
+          title: `Song ${id}`,
+          explicit: harness.explicit.has(id) ? "explicit" : "clean",
+        })),
+      ),
   },
 };
 Object.assign(globalThis, { [HARNESS]: harness });
@@ -57,7 +69,11 @@ const [{ startJamMagicQueue }] = await loadWithStubs<[typeof import("./jamMagicQ
        export const LibraryStore = Effect.sync(() => ${shared}.store);`,
     ),
     "@/settings/ytMusic": stubModule(`export const ytMusicEnabled = () => ${shared}.ytMusic;`),
-    "@/settings/dontPlayExplicit": stubModule(`export const dontPlayExplicit = () => false;`),
+    "@/settings/dontPlayExplicit": stubModule(
+      `export const dontPlayExplicit = () => ${shared}.clean;`,
+    ),
+    "@/library/dislikes": stubModule(`export const dislikedSongsNow = () => ${shared}.disliked;`),
+    "./TasteProfile": stubModule(`export const latestTasteProfile = () => null;`),
     "@/ytmusic/askYtMusic": stubModule(
       `export const searchRecordingInTurn = async () => ${shared}.search;`,
     ),
@@ -115,6 +131,9 @@ const OWN_IDS = OWN.map((tile) => String(tile.song.id));
 
 beforeEach(() => {
   harness.ytMusic = true;
+  harness.clean = false;
+  harness.disliked = new Set();
+  harness.explicit = new Set();
   harness.search = null;
   harness.starts = true;
   harness.started = [];
@@ -122,7 +141,7 @@ beforeEach(() => {
   harness.library = new Map([["shared", 7]]);
 });
 
-test("Play starts a Magic Queue of the people picked, opening on the first one's top song", async () => {
+test("Play starts a Magic Queue of the people picked, opening on the song they share", async () => {
   harness.ownOrbit = OWN;
   const { marina, caio } = people();
   const members = [OWNER_TASTE_MEMBER, marina, caio];
@@ -136,22 +155,45 @@ test("Play starts a Magic Queue of the people picked, opening on the first one's
   assert.equal(start.dj, DEFAULT_DJ_SETTINGS);
   assert.deepEqual(
     rows.map((row) => String(row.id)),
-    [...OWN_IDS, "7"],
+    ["7", ...OWN_IDS],
   );
   assert.deepEqual(
     streamed.map((each) => each.videoId),
     ["vm", "vc"],
   );
-  assert.deepEqual(start.first, ["yt:vm", ...OWN_IDS, "7", "yt:vc"]);
+  assert.deepEqual(start.first, ["7", ...OWN_IDS, "yt:vm", "yt:vc"]);
   assert.deepEqual(
     [...(start.seedMembers as ReadonlyMap<string, readonly string[]>)],
     [
-      ["yt:vm", ["acc-marina"]],
-      ...OWN_IDS.map((id) => [id, [OWNER_MEMBER_ID]]),
       ["7", ["acc-marina", "acc-caio"]],
+      ...OWN_IDS.map((id) => [id, [OWNER_MEMBER_ID]]),
+      ["yt:vm", ["acc-marina"]],
       ["yt:vc", ["acc-caio"]],
     ],
   );
+});
+
+test("a disliked or explicit-filtered song never opens it", async () => {
+  const { marina, caio } = people();
+  harness.disliked = new Set(["7"]);
+  await run(startJamMagicQueue([marina, caio], DEFAULT_DJ_SETTINGS));
+  assert.deepEqual(harness.started[0]?.start.first, ["yt:vm", "yt:vc"]);
+
+  harness.started = [];
+  harness.disliked = new Set();
+  harness.clean = true;
+  harness.explicit = new Set([7]);
+  await run(startJamMagicQueue([marina, caio], DEFAULT_DJ_SETTINGS));
+  assert.deepEqual(harness.started[0]?.start.first, ["yt:vm", "yt:vc"]);
+});
+
+test("with every song it could open on disliked, it doesn't start", async () => {
+  harness.ytMusic = false;
+  harness.disliked = new Set(["7"]);
+  const { marina, caio } = people();
+
+  assert.equal(await run(startJamMagicQueue([marina, caio], DEFAULT_DJ_SETTINGS)), "empty");
+  assert.deepEqual(harness.started, []);
 });
 
 test("a song that can't be found is left out, and the next one opens", async () => {

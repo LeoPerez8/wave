@@ -2,9 +2,12 @@
  * A DJ Jam's seeds (docs/spec.md, DJ Jam; spec #2118): every account
  * member's orbit songs, and the owner's In your orbit songs when the owner is
  * in it, each knowing whose orbit it's from, so each batch's radios take
- * turns among the members (`magicBatchRadios`). The first song opens it.
+ * turns among the members (`magicBatchRadios`). The song most of them
+ * share opens it (`jamFirstSong`).
  */
 import { en } from "./catalogueEn.ts";
+import type { DislikedSongs } from "./dislikes.ts";
+import { blendedTaste } from "./jamTaste.ts";
 import {
   magicTasteMemberId,
   type MagicSeed,
@@ -12,25 +15,19 @@ import {
   type MagicTasteMember,
 } from "./magicQueue.ts";
 import { orbitQueueSeeds, type LibraryIdOf, type OrbitQueueSeed } from "./orbitQueue.ts";
-import type { OrbitSong } from "./orbitSummary.ts";
+import { ORBIT_TASTE_SONGS, orbitTaste } from "./orbitSummary.ts";
+import type { PassOver } from "./queue.ts";
+import type { TasteProfile } from "./tasteProfile.ts";
+import { ytTrackId } from "./ytMusic.ts";
 
-/** A Jam's seed, and the members (`magicTasteMemberId`) whose orbit it's from. */
+/**
+ * A Jam's seed, and the members (`magicTasteMemberId`) whose orbit it's from
+ * (for the first song, whose orbit or top taste).
+ */
 export interface JamQueueSeed {
   readonly seed: OrbitQueueSeed;
   readonly members: readonly string[];
 }
-
-/**
- * The song a Jam of [members] opens with: the top orbit song of the first
- * member who isn't the owner, with who that is; null with no such member.
- */
-export const jamFirstSong = (
-  members: readonly MagicTasteMember[],
-): { readonly accountId: string; readonly song: OrbitSong } | null => {
-  const first = members.find((member): member is MagicTasteAccount => !("owner" in member));
-  const song = first?.summary.orbit[0];
-  return first === undefined || song === undefined ? null : { accountId: first.accountId, song };
-};
 
 /** What tells two seeds of the same song apart from others: its Library song, video or search. */
 const seedKey = (seed: OrbitQueueSeed): string =>
@@ -40,26 +37,178 @@ const seedKey = (seed: OrbitQueueSeed): string =>
       ? `stream:${seed.song.videoId}`
       : `search:${seed.song.title.toLowerCase()}\u0000${seed.song.artists.join(",").toLowerCase()}`;
 
+/** A seed's queue track id when it's known before it plays: a Library song's or a stream's. */
+const seedTrackId = (seed: OrbitQueueSeed): string | null =>
+  seed.from === "library"
+    ? String(seed.trackId)
+    : seed.from === "stream"
+      ? ytTrackId(seed.song.videoId)
+      : null;
+
+/** How a Jam's seeds are read on this phone (`jamQueueSeeds`). */
+export interface JamSeedOptions {
+  /** This phone's Library song of an account's recording key, playable. */
+  readonly playableId: (account: MagicTasteAccount) => LibraryIdOf;
+  /** Whether YouTube Music is on: off, only the Library's songs seed it. */
+  readonly ytMusic: boolean;
+  /** The owner's In your orbit songs, for the owner. */
+  readonly ownOrbit: readonly OrbitQueueSeed[];
+  /** The owner's taste profile, null while it's unknown: their top taste, and the blend. */
+  readonly ownTaste?: TasteProfile | null;
+  /** The songs the Jam leaves out (`magicSessionDisliked`), by queue track id. */
+  readonly disliked?: DislikedSongs;
+}
+
+/** A top taste song: its queue track id on this phone (else `key:<recording key>`), and its recording key. */
+type TasteSong = readonly [trackId: string, recordingKey: string | null];
+
+/** [member]'s top taste songs: their strongest liked ones. */
+const topTaste = (
+  member: MagicTasteMember,
+  { playableId, ownTaste }: JamSeedOptions,
+): readonly TasteSong[] => {
+  if ("owner" in member)
+    return (
+      [...(ownTaste?.songs ?? [])]
+        .filter(([, score]) => score > 0)
+        // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh array; Hermes lacks toSorted
+        .sort(([, a], [, b]) => b - a)
+        .slice(0, ORBIT_TASTE_SONGS)
+        .map(([trackId]): TasteSong => [trackId, null])
+    );
+  const libraryId = playableId(member);
+  return member.summary.taste.songs.flatMap(([key, score]): TasteSong[] => {
+    if (score <= 0) return [];
+    if (key.startsWith(ytTrackId(""))) return [[key, null]];
+    const id = libraryId(key);
+    return [[id === undefined ? `key:${key}` : String(id), key]];
+  });
+};
+
+/**
+ * The song a Jam of [members] opens with, and who of them has it: the song
+ * in the orbit or top taste of the most members, two at least, a tie going
+ * to the higher blended score (`blendedTaste`, then the order picked); its
+ * members in the order picked. A song only in taste plays from the Library
+ * (its title is the Library's).
+ * With none shared, the top orbit song of the first picked member who isn't
+ * the owner. Never a disliked one ([disliked]), nor, with YouTube Music off,
+ * one the Library lacks. Null with no such song.
+ */
+export const jamFirstSong = (
+  members: readonly MagicTasteMember[],
+  options: JamSeedOptions,
+): JamQueueSeed | null => {
+  const { playableId, ytMusic, ownOrbit, ownTaste = null, disliked = new Set() } = options;
+  interface Candidate {
+    readonly seed: OrbitQueueSeed | null;
+    readonly trackId: string | null;
+    readonly members: string[];
+  }
+  const candidates: Candidate[] = [];
+  /** A candidate by every name it goes by: its seed, its track id and its recording key. */
+  const byName = new Map<string, Candidate>();
+  const add = (
+    names: readonly (string | null)[],
+    member: string,
+    make: () => Omit<Candidate, "members">,
+  ): void => {
+    const known = names
+      .map((name) => (name === null ? undefined : byName.get(name)))
+      .find((candidate) => candidate !== undefined);
+    const candidate = known ?? { ...make(), members: [] };
+    if (known === undefined) candidates.push(candidate);
+    for (const name of names) if (name !== null) byName.set(name, candidate);
+    if (!candidate.members.includes(member)) candidate.members.push(member);
+  };
+  const orbitSeedsOf = (account: MagicTasteAccount) =>
+    account.summary.orbit.flatMap((song, at) =>
+      orbitQueueSeeds(account.summary, at, { playableId: playableId(account), ytMusic }).seeds.map(
+        (seed) => [seed, song.recordingKey] as const,
+      ),
+    );
+  for (const member of members) {
+    const id = magicTasteMemberId(member);
+    const orbit =
+      "owner" in member
+        ? ownOrbit.flatMap((seed) =>
+            ytMusic || seed.from === "library" ? [[seed, null] as const] : [],
+          )
+        : orbitSeedsOf(member);
+    for (const [seed, key] of orbit) {
+      const trackId = seedTrackId(seed);
+      add([seedKey(seed), trackId, key === null ? null : `key:${key}`], id, () => ({
+        seed,
+        trackId,
+      }));
+    }
+  }
+  for (const member of members)
+    for (const [trackId, key] of topTaste(member, options))
+      add([trackId, key === null ? null : `key:${key}`], magicTasteMemberId(member), () => ({
+        seed: null,
+        trackId,
+      }));
+  const blend = blendedTaste(
+    members.flatMap((member) =>
+      "owner" in member
+        ? ownTaste === null
+          ? []
+          : [ownTaste]
+        : [orbitTaste(member.summary, playableId(member))],
+    ),
+  );
+  const scoreOf = ({ trackId }: Candidate): number =>
+    trackId === null ? -Infinity : (blend.songs.get(trackId) ?? -Infinity);
+  /** The candidate's seed: its own, else the Library's song of a taste one; null when it can't seed. */
+  const playable = (candidate: Candidate): OrbitQueueSeed | null => {
+    if (candidate.trackId !== null && disliked.has(candidate.trackId)) return null;
+    if (candidate.seed !== null) return candidate.seed;
+    const { trackId } = candidate;
+    return trackId === null || trackId.startsWith(ytTrackId("")) || trackId.startsWith("key:")
+      ? null
+      : { from: "library", trackId: /^\d+$/.test(trackId) ? Number(trackId) : trackId, title: "" };
+  };
+  let best: { readonly candidate: Candidate; readonly seed: OrbitQueueSeed } | null = null;
+  for (const candidate of candidates) {
+    if (candidate.members.length < 2) continue;
+    const seed = playable(candidate);
+    if (seed === null) continue;
+    const ahead =
+      best === null ||
+      candidate.members.length > best.candidate.members.length ||
+      (candidate.members.length === best.candidate.members.length &&
+        scoreOf(candidate) > scoreOf(best.candidate));
+    if (ahead) best = { candidate, seed };
+  }
+  if (best !== null) {
+    const order = members.map(magicTasteMemberId);
+    const sharing = best.candidate.members;
+    return { seed: best.seed, members: order.filter((id) => sharing.includes(id)) };
+  }
+  const first = members.find((member): member is MagicTasteAccount => !("owner" in member));
+  if (first === undefined) return null;
+  for (const [seed] of orbitSeedsOf(first)) {
+    const trackId = seedTrackId(seed);
+    if (trackId === null || !disliked.has(trackId)) return { seed, members: [first.accountId] };
+  }
+  return null;
+};
+
 /**
  * The seeds of a Jam of [members], each once with every member whose orbit
- * holds it: the first song first (`jamFirstSong`), then each member's orbit
- * in their order, the owner's In your orbit songs ([ownOrbit]) for the
- * owner. An account's songs play as an orbit's do (`orbitQueueSeeds`: this
- * Library's file by recording key, [playableId] of the account, else a stream,
- * else a search); with YouTube Music off ([ytMusic]) only the Library's do.
+ * holds it: the first song first (`jamFirstSong`, with those who share it),
+ * then each member's orbit in their order, the owner's In your orbit songs
+ * (`ownOrbit`) for the owner. An account's songs play as an orbit's do
+ * (`orbitQueueSeeds`: this Library's file by recording key, `playableId` of
+ * the account, else a stream, else a search); with YouTube Music off
+ * (`ytMusic`) only the Library's do.
  */
 export const jamQueueSeeds = (
   members: readonly MagicTasteMember[],
-  {
-    playableId,
-    ytMusic,
-    ownOrbit,
-  }: {
-    readonly playableId: (account: MagicTasteAccount) => LibraryIdOf;
-    readonly ytMusic: boolean;
-    readonly ownOrbit: readonly OrbitQueueSeed[];
-  },
+  options: JamSeedOptions,
 ): readonly JamQueueSeed[] => {
+  const { playableId, ytMusic, ownOrbit } = options;
   const seeds = new Map<string, { seed: OrbitQueueSeed; members: string[] }>();
   const add = (seed: OrbitQueueSeed, member: string): void => {
     if (!ytMusic && seed.from !== "library") return;
@@ -68,23 +217,33 @@ export const jamQueueSeeds = (
     if (known === undefined) seeds.set(key, { seed, members: [member] });
     else if (!known.members.includes(member)) known.members.push(member);
   };
-  const opening = jamFirstSong(members);
-  const ofAccount = (account: MagicTasteAccount, which: number | "all") =>
-    orbitQueueSeeds(account.summary, which, { playableId: playableId(account), ytMusic }).seeds;
-  if (opening !== null) {
-    const account = members.find(
-      (member): member is MagicTasteAccount =>
-        !("owner" in member) && member.accountId === opening.accountId,
-    )!;
-    for (const seed of ofAccount(account, 0)) add(seed, account.accountId);
-  }
+  const opening = jamFirstSong(members, options);
+  if (opening !== null) for (const member of opening.members) add(opening.seed, member);
   for (const member of members) {
     const id = magicTasteMemberId(member);
-    const own = "owner" in member ? ownOrbit : ofAccount(member, "all");
+    const own =
+      "owner" in member
+        ? ownOrbit
+        : orbitQueueSeeds(member.summary, "all", { playableId: playableId(member), ytMusic }).seeds;
     for (const seed of own) add(seed, id);
   }
   return [...seeds.values()];
 };
+
+/**
+ * The queue track ids a Jam may open on, in its seeds' order ([trackIds]:
+ * each seed's, null for one that found nothing to play): never a disliked
+ * one ([disliked]) nor one Don't play explicit passes over ([passOver]).
+ * The phone opens on the first of them it has.
+ */
+export const jamOpeners = (
+  trackIds: readonly (string | null)[],
+  { disliked, passOver }: { readonly disliked: DislikedSongs; readonly passOver: PassOver },
+): readonly string[] =>
+  trackIds.filter(
+    (trackId): trackId is string =>
+      trackId !== null && !disliked.has(trackId) && !passOver(trackId),
+  );
 
 /**
  * What a Jam of [members] is seeded by: a list of their orbits, named by
