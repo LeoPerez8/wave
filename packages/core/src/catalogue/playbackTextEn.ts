@@ -295,6 +295,14 @@ export const playbackTextEn = {
         : `${whose.slice(0, -1).join(", ")} and ${whose[whose.length - 1]!}`;
     return `From ${list} ${whose.length > 1 ? "orbits" : "orbit"}`;
   },
+  /** The playing song's card entry that saves a Jam as a playlist (spec #2118). */
+  saveJamAsPlaylist: "Save as Playlist",
+  /** The playlist a Jam is saved as: its people in selection order, the owner left out. */
+  jamPlaylistName: (names: readonly string[]) => `Jam · ${names.join(", ")}`,
+  /** The toast after a Jam is saved, and its action that opens the playlist. */
+  jamSaved: (name: string) => `Saved ${name}`,
+  openJamPlaylist: "Open",
+  jamSaveFailed: "Couldn't save the Jam as a playlist",
   /** Up Next's heading over a queue a section of Home played (New from Artists You Follow). */
   upNextFrom: (title: string) => `Up next · from ${title}`,
   newQueuePlaying: "New queue playing",

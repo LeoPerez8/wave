@@ -280,6 +280,11 @@ export const playbackTextPtBr: typeof playbackTextEn = {
     const who = names.map((name) => name ?? "você");
     return `Das órbitas de ${who.slice(0, -1).join(", ")} e ${who[who.length - 1]!}`;
   },
+  saveJamAsPlaylist: "Salvar como playlist",
+  jamPlaylistName: (names: readonly string[]) => `Jam · ${names.join(", ")}`,
+  jamSaved: (name: string) => `${name} salva`,
+  openJamPlaylist: "Abrir",
+  jamSaveFailed: "Não foi possível salvar a Jam como playlist",
   upNextFrom: (title: string) => `A seguir · de ${title}`,
   newQueuePlaying: "Nova fila em reprodução",
   clearUpNext: "Limpar A seguir",
