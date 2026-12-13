@@ -67,6 +67,7 @@ import * as Effect from "effect/Effect";
 import * as Cause from "effect/Cause";
 import * as Layer from "effect/Layer";
 import { Storage } from "expo-sqlite/kv-store";
+import type { QueueCapture } from "@wave/client";
 import { useSyncExternalStore } from "react";
 
 import { magicProfileOf, magicProfileOfSteps } from "@/home/artistGenres";
@@ -131,6 +132,26 @@ let startingLibrary: {
   readonly songs: readonly SongRow[];
   readonly artists: readonly ArtistRow[];
 } = { songs: [], artists: [] };
+
+const QUEUE_CAPTURE_KEY = "research.queueCaptures.v1";
+/** Private SQLite key-value store, enabled only in an explicitly opted-in research build. */
+const captureQueue = (capture: QueueCapture): void => {
+  if (process.env.EXPO_PUBLIC_WAVE_QUEUE_CAPTURE !== "1") return;
+  try {
+    const previous = Storage.getItemSync(QUEUE_CAPTURE_KEY);
+    const rows = previous === null ? [] : (JSON.parse(previous) as QueueCapture[]);
+    rows.push(capture);
+    Storage.setItemSync(QUEUE_CAPTURE_KEY, JSON.stringify(rows.slice(-500)));
+  } catch {
+    // Capture is best effort and never delays playback.
+  }
+};
+
+const isOrdinaryCaptureSession = (session: MagicSession): boolean =>
+  session.seed.kind !== "dj" &&
+  session.faithful !== true &&
+  session.plainPlay !== true &&
+  session.tasteMembers === undefined;
 
 /** The taste [session] ranks with now: the owner's, or the account's whose orbit it follows. */
 const sessionTasteNow = (session: MagicSession) =>
@@ -651,6 +672,24 @@ const begin = (session: MagicSession, startedAt: number, track: QueueTrack) =>
       },
       [track],
     );
+    if (process.env.EXPO_PUBLIC_WAVE_QUEUE_CAPTURE === "1" && isOrdinaryCaptureSession(session)) {
+      const stateAfterStart = queueState.get();
+      captureQueue({
+        version: 1,
+        kind: "ordinary",
+        phase: "firstPlay",
+        sessionId: session.id,
+        capturedAt: Date.now(),
+        elapsedMs: Date.now() - startedAt,
+        seed: { id: session.seed.id, title: session.seed.title, artists: session.radioArtists },
+        session,
+        settings: { faithfulness: 3, popularity: 3 },
+        candidates: [],
+        accepted: [track.id],
+        playableTail: stateAfterStart.entries.at(-1)?.trackId ?? null,
+        tailComplete: stateAfterStart.entries.length > 0,
+      });
+    }
     if (session.seed.kind === "dj")
       appLog("info", "WaveTiming", `DJ first song: ${Date.now() - startedAt}ms`);
   });
@@ -954,8 +993,9 @@ export const layer = Layer.effectDiscard(
      * Picks [wanted]'s next batch, weighing every signal so far, and adds it
      * while still wanted; gives how it ended, for the app log (`magicBatchLine`).
      */
-    const pick = (wanted: MagicSession, appended: (count: number) => void) =>
-      Effect.gen(function* () {
+    const pick = (wanted: MagicSession, appended: (count: number) => void) => {
+      const captureStartedAt = Date.now();
+      return Effect.gen(function* () {
         yield* waitForSignals();
         if (activeMagicSession()?.id !== wanted.id)
           return { kind: "dropped" } satisfies MagicBatchOutcome;
@@ -1054,6 +1094,36 @@ export const layer = Layer.effectDiscard(
           ),
           freeTurnEffect,
         );
+        const queueBeforeAppend = queueState.get();
+        const allCandidates = [
+          ...candidates.map((song, rank) => ({ song, rank, pool: "seed" as const })),
+          ...likedCandidates.map((song, rank) => ({ song, rank, pool: "liked" as const })),
+        ];
+        if (isOrdinaryCaptureSession(session))
+          captureQueue({
+            version: 1,
+            kind: "ordinary",
+            phase: session.batches === 0 ? "start" : "append",
+            sessionId: session.id,
+            capturedAt: Date.now(),
+            elapsedMs: Date.now() - captureStartedAt,
+            seed: { id: session.seed.id, title: session.seed.title, artists: session.radioArtists },
+            session,
+            settings: { faithfulness: sliders.faithfulness, popularity: sliders.popularity },
+            candidates: allCandidates.map(({ song, rank, pool }) => ({
+              trackId: song.trackId,
+              recordingId: song.song?.videoId ?? null,
+              rank,
+              score: song.score,
+              pool,
+              priority: 0,
+              features: yt.transitionData?.moodFeatures.get(song.trackId) ?? {},
+              snapshot: song,
+            })),
+            accepted: [...batch.trackIds],
+            playableTail: queueBeforeAppend.entries.at(-1)?.trackId ?? null,
+            tailComplete: queueBeforeAppend.entries.length > 0,
+          });
         if (batch.trackIds.length === 0)
           return {
             kind: "empty",
@@ -1089,6 +1159,7 @@ export const layer = Layer.effectDiscard(
         whileBatchQueues,
         namedWork("Magic Queue batch"),
       );
+    };
 
     /**
      * Picks a batch for the session under way if it wants one

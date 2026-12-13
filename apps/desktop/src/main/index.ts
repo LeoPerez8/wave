@@ -57,6 +57,7 @@ import { downloadsLayer } from "./downloads/downloadsLayer.ts";
 import { keyringHost } from "./downloads/keyring.ts";
 import type { KotlinEvent } from "./kotlin/protocol.ts";
 import { ytFeaturesLayer } from "./yt/ytServices.ts";
+import { desktopQueueCapture } from "./yt/queueCaptureStore.ts";
 import { lyricsLayer } from "./lyrics/lyrics.ts";
 import { geniusLyricsSearchLayer } from "./lyrics/geniusLyricsSearchLayer.ts";
 import { guardCapture } from "./recognize/capturePermissions.ts";
@@ -577,7 +578,11 @@ else {
             ),
           ).pipe(
             Layer.provideMerge(
-              ytFeaturesLayer({ online: () => net.isOnline(), language: () => language }).pipe(
+              ytFeaturesLayer({
+                online: () => net.isOnline(),
+                language: () => language,
+                capture: desktopQueueCapture(app.getPath("userData")),
+              }).pipe(
                 Layer.provideMerge(
                   playlists.pipe(
                     Layer.provideMerge(

@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   artistGraph,
+  completeMagicRadioBatch,
   EMPTY_QUEUE,
+  parseMagicSession,
   reduceQueue,
   ytTrackId,
   type ArtistGraph,
@@ -15,6 +17,7 @@ import {
   type YtAlbumSong,
 } from "@wave/core";
 import { createMagicQueue, type MagicQueueInput, type MagicQueueSong } from "./magicQueue.ts";
+import type { QueueCapture } from "@wave/client";
 import type { YtRadioRead } from "./ytPages.ts";
 
 const librarySong = (id: number, title: string): MagicQueueSong => ({
@@ -57,6 +60,7 @@ const setup = ({
   sliders,
   graph,
   streamGenres,
+  captures,
 }: {
   readonly streamGenres?: ReadonlyMap<string, StreamGenres>;
   readonly sliders?: MixSliders;
@@ -66,6 +70,7 @@ const setup = ({
   readonly findSong?: (song: SongSearchKey) => Promise<string | null>;
   readonly online?: boolean;
   readonly continuation?: () => MagicQueueInput | null;
+  readonly captures?: QueueCapture[];
 } = {}) => {
   let state: QueueState = EMPTY_QUEUE;
   const asked: string[] = [];
@@ -119,6 +124,9 @@ const setup = ({
     continuation,
     load: () => null,
     save: () => {},
+    ...(captures === undefined
+      ? {}
+      : { capture: (capture: QueueCapture) => captures.push(capture) }),
     random: () => 0,
     now: () => 1_000,
   });
@@ -131,6 +139,48 @@ const setup = ({
   const toLast = () => play({ type: "jumpTo", key: state.entries.at(-1)!.key });
   return { magic, asked, world, play, toLast, queue: () => state };
 };
+
+test("opted-in capture freezes first play and a real first batch for local replay", async () => {
+  const captures: QueueCapture[] = [];
+  const { magic, queue } = setup({ captures });
+  await magic.start({
+    seed: { kind: "track", id: "1", title: "Get Lucky" },
+    songs: [getLucky],
+    streamed: [],
+  });
+  await magic.settled();
+  assert.deepEqual(
+    captures.map((row) => row.phase),
+    ["firstPlay", "start"],
+  );
+  const batch = captures[1]!;
+  assert.equal(batch.sessionId, queue().context?.id);
+  assert.equal(batch.candidates.length, 9);
+  assert.deepEqual(
+    batch.accepted,
+    queue()
+      .entries.slice(1)
+      .map((entry) => entry.trackId),
+  );
+  assert.equal(batch.tailComplete, true);
+  assert.equal(batch.playableTail, "1");
+  const session = parseMagicSession(batch.session);
+  assert.ok(session);
+  const replay = completeMagicRadioBatch(
+    session,
+    batch.candidates
+      .filter((candidate) => candidate.pool === "seed")
+      .map(
+        (candidate) => candidate.snapshot as Parameters<typeof completeMagicRadioBatch>[1][number],
+      ),
+    batch.candidates
+      .filter((candidate) => candidate.pool === "liked")
+      .map(
+        (candidate) => candidate.snapshot as Parameters<typeof completeMagicRadioBatch>[2][number],
+      ),
+  );
+  assert.deepEqual(replay.trackIds, batch.accepted);
+});
 
 test("a Magic Queue from a Library song plays it, with nine recommendations after it", async () => {
   const { magic, queue } = setup();

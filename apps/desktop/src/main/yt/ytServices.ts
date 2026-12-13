@@ -6,6 +6,7 @@
 import { selectDjLibraryMoodFeatures } from "@wave/client/db/djLibraryMoodFeatures";
 import { djCatalogMoodFeatureRows } from "@wave/client/db/djMoodFeatures";
 import { Database } from "@wave/client";
+import type { QueueCapture } from "@wave/client";
 import type { LibraryDatabase } from "@wave/client/db/database";
 import { selectAlbums } from "@wave/client/db/albums";
 import { trackGenreHints } from "@wave/client/db/genreClassifications";
@@ -257,6 +258,7 @@ const LISTS: readonly BrowseKind[] = ["album", "artist", "playlist"];
 /** YtFeatures over the Library, playback and the JVM; [online] is the system's connection. */
 export const ytFeaturesLayer = (options: {
   readonly online: () => boolean;
+  readonly capture?: (capture: QueueCapture) => void;
   /** The app's language, for the name a mix's downloads group under; absent, English. */
   readonly language?: () => AppLanguage;
 }) =>
@@ -454,6 +456,7 @@ export const ytFeaturesLayer = (options: {
         );
       }
       const magicQueue = createMagicQueue({
+        ...(options.capture === undefined ? {} : { capture: options.capture }),
         cachedFeatureOf: (id) => transitionFeatures?.get(id),
         queue: playback.queueState,
         dispatch: playback.dispatch,

@@ -60,6 +60,7 @@ import {
 } from "@wave/core";
 
 import type { MagicQueueStatus, MagicQueueView } from "../../shared/ytPages.ts";
+import type { QueueCapture } from "@wave/client";
 import type { YtStatus } from "../../shared/yt.ts";
 import type { YtPagesShape, YtRadioRead } from "./ytPages.ts";
 
@@ -90,6 +91,8 @@ export interface MagicQueueInput {
 export interface MagicQueueDeps {
   /** Only already resident features may be supplied here. */
   readonly cachedFeatureOf?: (trackId: string) => DjAudioFeatures | undefined;
+  /** Private local research capture; absent and disabled by default. */
+  readonly capture?: (capture: QueueCapture) => void;
   readonly queue: () => QueueState;
   readonly dispatch: (command: QueueCommand) => Promise<void>;
   /** The Library's songs with a file, and its artists. */
@@ -154,6 +157,12 @@ export interface MagicQueueShape {
 
 /** How many of a seed's video ids a session keeps (the phone's `SEED_VIDEO_IDS`). */
 const SEED_VIDEO_IDS = 50;
+
+const isOrdinaryCaptureSession = (session: MagicSession): boolean =>
+  session.seed.kind !== "dj" &&
+  session.faithful !== true &&
+  session.plainPlay !== true &&
+  session.tasteMembers === undefined;
 
 /** One radio as read so far this session: its songs and where it goes on. */
 interface RadioRead {
@@ -276,6 +285,7 @@ export const createMagicQueue = (deps: MagicQueueDeps): MagicQueueShape => {
   const pick = async (
     wanted: MagicSession,
   ): Promise<"appended" | Exclude<MagicQueueStatus, "idle" | "loading">> => {
+    const captureStartedAt = now();
     const drawn = magicBatchRadios(wanted, random);
     if (drawn.session !== wanted) save(drawn.session);
     const current = () => (session?.id === wanted.id ? session : drawn.session);
@@ -394,6 +404,35 @@ export const createMagicQueue = (deps: MagicQueueDeps): MagicQueueShape => {
           }
         : undefined,
     );
+    const queueBeforeAppend = deps.queue();
+    if (isOrdinaryCaptureSession(live))
+      deps.capture?.({
+        version: 1,
+        kind: "ordinary",
+        phase: live.batches === 0 ? "start" : "append",
+        sessionId: live.id,
+        capturedAt: now(),
+        elapsedMs: now() - captureStartedAt,
+        seed: { id: live.seed.id, title: live.seed.title, artists: live.radioArtists },
+        session: live,
+        settings: { faithfulness: sliders.faithfulness, popularity: sliders.popularity },
+        candidates: [
+          ...pools.seed.map((song, rank) => ({ song, rank, pool: "seed" as const })),
+          ...pools.liked.map((song, rank) => ({ song, rank, pool: "liked" as const })),
+        ].map(({ song, rank, pool }) => ({
+          trackId: song.trackId,
+          recordingId: song.song?.videoId ?? (song.source === "library" ? song.trackId : null),
+          rank,
+          score: song.score,
+          pool,
+          priority: 0,
+          features: deps.cachedFeatureOf?.(song.trackId) ?? {},
+          snapshot: song,
+        })),
+        accepted: [...batch.trackIds],
+        playableTail: queueBeforeAppend.entries.at(-1)?.trackId ?? null,
+        tailComplete: queueBeforeAppend.entries.length > 0,
+      });
     if (batch.trackIds.length === 0)
       return status === "offline" || !connected
         ? "offline"
@@ -433,7 +472,7 @@ export const createMagicQueue = (deps: MagicQueueDeps): MagicQueueShape => {
   };
 
   /** Plays [first] as the queue of [started]'s session, its batches to follow. */
-  const begin = async (started: MagicSession, first: string) => {
+  const begin = async (started: MagicSession, first: string, startedAt = now()) => {
     save(started);
     stuck = null;
     const state = deps.queue();
@@ -449,6 +488,23 @@ export const createMagicQueue = (deps: MagicQueueDeps): MagicQueueShape => {
         ? { keepCurrentAndReplaceUpNext: { trackId: first } }
         : {}),
     });
+    const afterStart = deps.queue();
+    if (isOrdinaryCaptureSession(started))
+      deps.capture?.({
+        version: 1,
+        kind: "ordinary",
+        phase: "firstPlay",
+        sessionId: started.id,
+        capturedAt: now(),
+        elapsedMs: now() - startedAt,
+        seed: { id: started.seed.id, title: started.seed.title, artists: started.radioArtists },
+        session: started,
+        settings: { faithfulness: 3, popularity: 3 },
+        candidates: [],
+        accepted: [first],
+        playableTail: afterStart.entries.at(-1)?.trackId ?? null,
+        tailComplete: afterStart.entries.length > 0,
+      });
     seen = deps.queue();
     fill();
   };
@@ -458,6 +514,7 @@ export const createMagicQueue = (deps: MagicQueueDeps): MagicQueueShape => {
     { seed, songs, streamed, faithful }: MagicQueueInput,
     from?: QueueState,
   ) => {
+    const startedAt = now();
     const { artists } = deps.library();
     const names = new Map(artists.map((artist) => [artist.id, artist.name]));
     const credited = (song: MagicQueueSong) => song.artistIds.flatMap((id) => names.get(id) ?? []);
@@ -540,7 +597,7 @@ export const createMagicQueue = (deps: MagicQueueDeps): MagicQueueShape => {
       fill();
       return true;
     }
-    await begin(started.session, started.first);
+    await begin(started.session, started.first, startedAt);
     return true;
   };
 
@@ -583,11 +640,12 @@ export const createMagicQueue = (deps: MagicQueueDeps): MagicQueueShape => {
     },
     startStreamed: async (song) => {
       running = running.then(() => {
+        const startedAt = now();
         const { session: started, first } = startStreamedMagicQueue(song, {
           id: String(now()),
           ytShare: magicQueueShare(DEFAULT_DISCOVER_MIX_LEVEL),
         });
-        return begin(started, first);
+        return begin(started, first, startedAt);
       });
       await running;
     },
