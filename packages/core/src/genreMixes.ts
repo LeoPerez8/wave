@@ -489,8 +489,22 @@ const STYLES: readonly (readonly [name: string, tags: readonly string[]])[] = [
   ],
 ];
 
+/** Newly retained specific labels; unlike the curated splits above, these don't split a family. */
+const EXTRA_STYLES: readonly (readonly [name: string, tags: readonly string[]])[] = [
+  ["House", ["House"]],
+  ["Pagode", ["Pagode"]],
+  ["Forró", ["Forró"]],
+  ["Reggaeton", ["Reggaeton"]],
+  ["K-pop", ["K-Pop"]],
+  ["Latin Rap", ["Latin Rap"]],
+  ["J-Pop", ["J-Pop"]],
+  ["Indie Pop", ["Indie Pop"]],
+  ["New Wave", ["New Wave"]],
+  ["Contemporary Soul", ["Contemporary Soul"]],
+];
+
 const BY_STYLE: ReadonlyMap<string, GenreStyle> = new Map(
-  STYLES.flatMap(([name, tags]) => {
+  [...STYLES, ...EXTRA_STYLES].flatMap(([name, tags]) => {
     const style = { key: compact(name), name };
     return tags.map((tag) => [compact(tag), style] as const);
   }),
@@ -498,7 +512,7 @@ const BY_STYLE: ReadonlyMap<string, GenreStyle> = new Map(
 
 /** The families with a style split of their own (`STYLES`'s tags). */
 const SPLIT_FAMILIES: ReadonlySet<string> = new Set(
-  [...BY_STYLE.keys()].flatMap((key) => BY_TAG.get(key)?.key ?? []),
+  STYLES.flatMap(([, tags]) => tags.map(compact)).flatMap((key) => BY_TAG.get(key)?.key ?? []),
 );
 
 const genreFamilyForKey = (tag: string, key: string): GenreFamily | null =>
@@ -550,20 +564,39 @@ export const genreStyle = (tag: string): GenreStyle | null => {
   return family;
 };
 
-/**
- * A song's style (`genreStyle`): the first of its genre values' styles, a
- * value joined as `songFamilies` splits it; null when none has one.
- */
-export const songStyle = (song: Pick<DiscoverLibrarySong, "genre" | "genres">): string | null => {
+/** The original single-style mapping, retained for consumers with saved scalar semantics. */
+const legacyGenreStyle = (tag: string): GenreStyle | null => {
+  const key = compact(tag);
+  const style = BY_STYLE.get(key);
+  if (
+    style !== undefined &&
+    !EXTRA_STYLES.some(([, tags]) => tags.some((value) => compact(value) === key))
+  )
+    return style;
+  const family = BY_TAG.get(key);
+  if (family === undefined || family.key === key || SPLIT_FAMILIES.has(family.key)) return null;
+  return family;
+};
+
+/** Every explicit style on a song, in genre-tag order, with repeats removed. */
+export const songStyles = (song: Pick<DiscoverLibrarySong, "genre" | "genres">): string[] => {
   const values = song.genres?.length ? song.genres : [song.genre ?? ""];
+  const styles = new Set<string>();
   for (const value of values) {
     for (const part of genreTagParts(value)) {
       const style = genreStyle(part);
-      if (style !== null) return style.key;
+      if (style !== null) styles.add(style.key);
     }
   }
-  return null;
+  return [...styles];
 };
+
+/** The first explicit style on a song, kept for existing single-style consumers. */
+export const songStyle = (song: Pick<DiscoverLibrarySong, "genre" | "genres">): string | null =>
+  (song.genres?.length ? song.genres : [song.genre ?? ""])
+    .flatMap(genreTagParts)
+    .map((part) => legacyGenreStyle(part)?.key ?? null)
+    .find((style): style is string => style !== null) ?? null;
 
 /** The style most of [styles] are (the first met on a tie), ignoring the null ones; null when none is. */
 export const commonStyle = (styles: readonly (string | null)[]): string | null => {

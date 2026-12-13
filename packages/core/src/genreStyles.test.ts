@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { commonStyle, genreFamily, genreStyle, songStyle } from "./index.ts";
+import { commonStyle, genreFamily, genreStyle, songStyle, songStyles } from "./index.ts";
 
 const styleName = (tag: string) => genreStyle(tag)?.name ?? null;
 
@@ -47,6 +47,39 @@ describe("Genre styles", () => {
     assert.equal(songStyle({ genres: ["Rock", "Rap Metal"] }), genreStyle("Rap Metal")?.key);
     assert.equal(songStyle({ genre: "Metalcore; Rock" }), genreStyle("Metalcore")?.key);
     assert.equal(songStyle({ genre: null }), null);
+  });
+
+  test("specific labels retain their named styles without inferring from broad or combined tags", () => {
+    for (const tag of [
+      "House",
+      "Pagode",
+      "Forró",
+      "Reggaeton",
+      "K-Pop",
+      "Latin Rap",
+      "J-Pop",
+      "Indie Pop",
+      "New Wave",
+      "Contemporary Soul",
+    ])
+      assert.equal(styleName(tag), tag === "K-Pop" ? "K-pop" : tag, tag);
+    for (const tag of ["Electronic", "Ambiente", "Dance", "Electro"])
+      assert.ok(genreStyle(tag) === null || genreStyle(tag)?.key === genreFamily(tag)?.key, tag);
+    assert.deepEqual(songStyles({ genres: ["Samba/Pagode", "Axé/Forró"] }), ["forróaxé"]);
+  });
+
+  test("a song retains every explicit style, once, in tag order", () => {
+    assert.deepEqual(songStyles({ genres: ["House", "Pagode", "House", "Electronic"] }), [
+      "house",
+      "pagode",
+    ]);
+    assert.equal(
+      songStyle({ genre: "House" }),
+      "electronic",
+      "legacy single-style consumers keep their baseline",
+    );
+    assert.deepEqual(songStyles({ genre: "Forró" }), ["forró"]);
+    assert.deepEqual(songStyles({ genre: "Electronic" }), []);
   });
 
   test("the style most of some songs have, ignoring the unknown", () => {

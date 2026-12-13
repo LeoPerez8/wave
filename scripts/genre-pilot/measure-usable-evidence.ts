@@ -8,6 +8,7 @@ import {
   GENRE_FAMILIES,
   songFamilies,
   songStyle,
+  songStyles,
   type GenreEvidenceUsed,
   type GenreOutcome,
 } from "../../packages/core/src/index.ts";
@@ -102,7 +103,10 @@ const knownFamilyKeys = new Set(GENRE_FAMILIES.map((family) => family.key));
 const standardStyleKeys = knownFamilyKeys;
 const inventorySongs: KnownRecording[] = [];
 let styleEligible = 0;
-let distinctStyleRecordings = 0;
+let firstStyleDistinctRecordings = 0;
+let allStyleDistinctRecordings = 0;
+let distinctStyleClaims = 0;
+let recordingsWithSeveralStyles = 0;
 const outcomeCounts: Record<GenreOutcome, number> = {
   confirmed: 0,
   provisional: 0,
@@ -119,10 +123,15 @@ for (const row of fill) {
   const genres =
     row.before.length > 0 ? row.before : decision?.outcome === "confirmed" ? decision.genres : [];
   const claims = row.before.length > 0 ? row.evidence : (decision?.evidence ?? []);
-  const style = genres.length > 0 ? songStyle({ genres }) : null;
+  const styles = genres.length > 0 ? songStyles({ genres }) : [];
+  const distinctStyles = styles.filter((style) => !standardStyleKeys.has(style));
+  const firstStyle = genres.length > 0 ? songStyle({ genres }) : null;
   if (genres.length > 0) {
     styleEligible++;
-    if (style !== null && !standardStyleKeys.has(style)) distinctStyleRecordings++;
+    if (firstStyle !== null && !standardStyleKeys.has(firstStyle)) firstStyleDistinctRecordings++;
+    if (distinctStyles.length > 0) allStyleDistinctRecordings++;
+    distinctStyleClaims += distinctStyles.length;
+    if (distinctStyles.length > 1) recordingsWithSeveralStyles++;
   }
 
   const family = songFamilies({ genres }).find((item) => knownFamilyKeys.has(item.key));
@@ -130,7 +139,9 @@ for (const row of fill) {
     (origin) => ({
       origin,
       ...(family ? { family: family.key } : {}),
-      ...(style !== null && !standardStyleKeys.has(style) ? { style } : {}),
+      ...(distinctStyles[0] === undefined
+        ? {}
+        : { style: distinctStyles[0], styles: distinctStyles }),
       ...(decision?.outcome === "provisional" ? { provisional: true } : {}),
     }),
   );
@@ -277,8 +288,12 @@ const report = {
   familyAndStyleCoverageByOrigin: inventoryCoverage,
   styleComparison: {
     eligible: styleEligible,
-    distinct: distinctStyleRecordings,
-    rule: "count each recording once when its first Core style key is not any standard family key; provisional and unknown outcomes are excluded",
+    firstStyleDistinct: firstStyleDistinctRecordings,
+    anyStyleDistinct: allStyleDistinctRecordings,
+    distinctStyleClaims,
+    recordingsWithSeveralStyles,
+    incrementalRecordings: allStyleDistinctRecordings - firstStyleDistinctRecordings,
+    rule: "count a recording once when at least one supported Core style key is not any standard family key; provisional and unknown outcomes are excluded",
   },
   soundFeatureCoverageByOrigin: existsSync(path(FEATURES)) ? featureCoverage : null,
   radio:
@@ -328,7 +343,7 @@ writeFileSync(
         .map(([origin, row]) => `${origin} ${row.families}/${row.recordings}`)
         .join(", ") || "none"
     }.`,
-    `Distinct style comparison: ${distinctStyleRecordings} of ${styleEligible} eligible recordings. Provisional and unknown rows are excluded.`,
+    `Distinct style comparison: first-style ${firstStyleDistinctRecordings}, any supported style ${allStyleDistinctRecordings} of ${styleEligible} eligible recordings (${distinctStyleClaims} distinct style claims; ${recordingsWithSeveralStyles} recordings have several). Provisional and unknown rows are excluded.`,
     `Outcomes: ${outcomeCounts.confirmed} confirmed, ${outcomeCounts.provisional} provisional, ${outcomeCounts.conflicting} conflicting, ${outcomeCounts.unknown} unknown. Pending and cleared status are not recorded in this frozen pilot.`,
     !existsSync(path(FEATURES))
       ? "Sound feature coverage unavailable (no cache supplied)."
@@ -352,7 +367,7 @@ process.stdout.write(
   `${JSON.stringify({
     inventory: baseline.totals,
     outcomes: outcomeCounts,
-    distinctStyles: distinctStyleRecordings,
+    styleComparison: report.styleComparison,
     soundFeatureRows: featureRows.length,
     radioSampleAvailable: radio !== null,
     identicalTotals: reproduced,
