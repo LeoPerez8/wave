@@ -17,6 +17,7 @@ import {
   type MagicSession,
   type MagicTasteMember,
 } from "./magicQueue.ts";
+import { isTasteAccount } from "./tasteAccount.ts";
 import { orbitTaste, type OrbitSong, type OrbitSummary } from "./orbitSummary.ts";
 import type { UnsearchedSong } from "./playlistEntries.ts";
 import type { TasteProfile } from "./tasteProfile.ts";
@@ -36,7 +37,7 @@ const memberTaste = <Own extends TasteProfile | null>(
   member: MagicTasteMember,
   own: Own,
   libraryId: LibraryIdOf,
-): TasteProfile | Own => ("owner" in member ? own : orbitTaste(member.summary, libraryId));
+): TasteProfile | Own => (isTasteAccount(member) ? orbitTaste(member.summary, libraryId) : own);
 
 /**
  * The taste [session]'s picks rank with, from its taste members

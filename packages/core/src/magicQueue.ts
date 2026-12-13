@@ -25,6 +25,7 @@ import type { PlayEnd } from "./playEvents.ts";
 import type { QueueState } from "./queue.ts";
 import type { SleepTimer } from "./sleepTimer.ts";
 import { isRecord } from "./storedJson.ts";
+import { isTasteAccount } from "./tasteAccount.ts";
 import { jamSessionArtists } from "./jamTaste.ts";
 import { MAGIC_SKIP_MS, type TasteProfile } from "./tasteProfile.ts";
 import { drawSeedSongs } from "./seedSongDraw.ts";
@@ -291,9 +292,6 @@ export type MagicTasteMember = MagicTasteAccount | MagicOwnerMember;
 /** The owner as a taste member. */
 export const OWNER_TASTE_MEMBER: MagicOwnerMember = { owner: true };
 
-const isTasteAccount = (member: MagicTasteMember): member is MagicTasteAccount =>
-  !("owner" in member);
-
 /** The owner's id as a taste member (`magicTasteMemberId`): never an account's. */
 export const OWNER_MEMBER_ID = "~owner";
 
@@ -548,7 +546,7 @@ export const startMagicQueue = (
   if (pick === undefined) return null;
   const seedArtists = radio === undefined ? [] : magicRadioArtists(seed, radio.artists);
   const jamArtists =
-    tasteMembers !== undefined && tasteMembers.length > 1
+    tasteMembers !== undefined && magicSessionIsJam({ tasteMembers })
       ? jamSessionArtists(tasteMembers, ownTaste)
       : [];
   return {
@@ -1440,7 +1438,8 @@ export const parseMagicSession = (value: unknown): MagicSession | null => {
       ? { likedRadios: likedRadios as unknown as readonly MagicSongRadioSeed[] }
       : {}),
     // A Jam keeps DJ's Adjust choices too.
-    ...(seed["kind"] === "dj" || ((tasteMembers?.length ?? 0) > 1 && value["dj"] !== undefined)
+    ...(seed["kind"] === "dj" ||
+    (tasteMembers !== undefined && magicSessionIsJam({ tasteMembers }) && value["dj"] !== undefined)
       ? { dj: parseDjSettings(value["dj"]) }
       : {}),
     ...(typeof jamTurn === "number" && Number.isInteger(jamTurn) && jamTurn >= 0

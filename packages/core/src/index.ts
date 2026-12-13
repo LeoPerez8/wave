@@ -481,6 +481,7 @@ export type {
   PlaybackSignal,
   PlaySource,
   PlayListening,
+  TastePlayContext,
 } from "./playEvents.ts";
 export { favoriteStar, starWriteSettled, starWriteStarted } from "./favorites.ts";
 export type { FavoriteStar } from "./favorites.ts";
@@ -3147,6 +3148,7 @@ export {
   tasteWeight,
 } from "./tasteProfile.ts";
 export type { TasteHistory, TasteProfile, TasteSignal, TasteSignalKind } from "./tasteProfile.ts";
+export { isTasteAccount } from "./tasteAccount.ts";
 export {
   NO_NETWORK_USE,
   answerBytes,

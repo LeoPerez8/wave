@@ -12,6 +12,7 @@ import {
   type MagicSession,
   type MagicSong,
 } from "./magicQueue.ts";
+import { isTasteAccount } from "./tasteAccount.ts";
 import { tasteWeight, type TasteProfile } from "./tasteProfile.ts";
 
 /**
@@ -54,32 +55,49 @@ const shares = (members: number, size: number, batch: number): number[] => {
 };
 
 /**
+ * A batch's places for songs new to the owner: [places] of them, the songs
+ * [isNew] says are new (Adjust's New music share).
+ */
+export interface JamNewMusic<S> {
+  readonly places: number;
+  readonly isNew: (song: S) => boolean;
+}
+
+/**
  * A Jam batch's songs by shares, a step per candidate: [ranked] walked in
  * order, a song taken while any member whose taste scores it
  * (`jamSongMembers`) still has places in their share ([size] shared by
  * `shares`), and counted for each of them, so a shared song fills several
- * shares at once. What's left of the shares is left for the ranking to fill.
+ * shares at once. With [newMusic], new songs take no more than its places
+ * and the others no more than the rest, so the shares keep New music's share.
+ * What's left of the shares is left for the ranking to fill.
  */
 export function* jamSharedBatchSteps<S extends MagicSong>(
   ranked: Iterable<S>,
   tastes: readonly JamMemberTaste[],
   size: number,
   batch: number,
+  newMusic?: JamNewMusic<S>,
 ): Generator<void, S[]> {
   const left = shares(tastes.length, size, batch);
   const at = new Map(tastes.map(({ member }, index) => [member, index]));
   const picked: S[] = [];
   const seen = new Set<string>();
+  // Places left for new songs and for the others.
+  const room = { new: newMusic?.places ?? size, other: size - (newMusic?.places ?? 0) };
   for (const song of ranked) {
     yield;
     if (picked.length >= size || left.every((places) => places <= 0)) break;
     if (seen.has(song.trackId)) continue;
     seen.add(song.trackId);
+    const kind = newMusic === undefined || newMusic.isNew(song) ? "new" : "other";
+    if (newMusic !== undefined && room[kind] <= 0) continue;
     const due = jamSongMembers(song, tastes)
       .map((member) => at.get(member)!)
       .filter((index) => left[index]! > 0);
     if (due.length === 0) continue;
     picked.push(song);
+    room[kind] -= 1;
     for (const index of due) left[index]! -= 1;
   }
   return picked;
@@ -121,9 +139,9 @@ export const jamEntryAdder = (
     (id): { name: string; photoUrl: string | null; orbit: string | null }[] => {
       const member = members.get(id);
       if (member === undefined) return [];
-      return "owner" in member
-        ? [{ name: owner.name, photoUrl: owner.photoUrl, orbit: null }]
-        : [{ name: member.name, photoUrl: member.photo ?? null, orbit: member.name }];
+      return isTasteAccount(member)
+        ? [{ name: member.name, photoUrl: member.photo ?? null, orbit: member.name }]
+        : [{ name: owner.name, photoUrl: owner.photoUrl, orbit: null }];
     },
   );
   const [first, ...more] = looks;
