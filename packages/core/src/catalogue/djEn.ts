@@ -64,4 +64,19 @@ export const djEn = {
   adjustSummary: (summary: string) => `Adjust, ${summary}`,
   /** What Up Next says over a queue started from DJ. */
   magicQueueFromDj: "Magic Queue · from DJ",
+  /** DJ Jam (#2118): the switch under the title, and its name for screen readers. */
+  modes: "DJ or Jam",
+  modeDj: "DJ",
+  modeJam: "Jam",
+  /** The owner's own tile in Jam's grid. */
+  you: "You",
+  /** A person tile's name for screen readers. */
+  personTile: (name: string) => `Person, ${name}`,
+  /** The line under Your selection with nobody picked. */
+  jamPickPeople: "Pick 2 to 6 people",
+  /** Jam's grid with no public profile but the owner's. */
+  jamNobody:
+    "No one has shared their orbit yet. People show up here when their Wave profile is public.",
+  /** Under the grid: what a Jam does. */
+  jamDetail: "Mixes the orbits of the people you pick. Everyone gets a turn in every batch.",
 };

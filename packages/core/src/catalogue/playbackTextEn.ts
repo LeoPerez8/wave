@@ -279,6 +279,13 @@ export const playbackTextEn = {
   relatedFrom: (title: string) => `Related · from ${title}`,
   /** Up Next over a Magic Queue that follows another account's taste (`MagicSession.tasteOwner`). */
   magicQueueOrbit: (name: string) => `Magic Queue · ${name}'s orbit`,
+  /** Up Next over a DJ Jam (#2118), its people named in selection order. */
+  magicQueueJam: (names: readonly string[]) => `Magic Queue · Jam with ${names.join(", ")}`,
+  /** A Jam song's person, as a screen reader says it. */
+  fromOrbit: (name: string) => `From ${name}'s orbit`,
+  /** Up Next's action over a Jam, and its full name for screen readers. */
+  saveJam: "Save",
+  saveJamAsPlaylist: "Save as Playlist",
   /** Up Next's heading over a queue a section of Home played (New from Artists You Follow). */
   upNextFrom: (title: string) => `Up next · from ${title}`,
   newQueuePlaying: "New queue playing",

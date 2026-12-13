@@ -23,6 +23,9 @@ import { TextButton } from "@/components/TextButton";
 import { RecommendationsFailed } from "@/components/RecommendationsFailed";
 import { djDone, type DjDone, type DjDoneRunner } from "@/dj/djDone";
 import { djRemembered } from "@/dj/djRemembered";
+import { djJam, JAM_YOU } from "@/dj/djJam";
+import { useJamPeople, type JamPerson } from "@/dj/DjJamGrid";
+import { AccountPhoto } from "@/settings/AccountPhoto";
 import { openDj } from "@/dj/routes";
 import { startDj } from "@/dj/startDj";
 import { appRuntime } from "@/library/runtime";
@@ -125,6 +128,32 @@ function Face({
   );
 }
 
+/** One face of the fan in Jam mode: the person's photo in a ring of the card's colour. */
+function PersonFace({ person, slot }: { person: JamPerson; slot: (typeof SLOTS)[number] }) {
+  const outer = slot.size + RING * 2;
+  return (
+    <View
+      className="bg-fill"
+      style={{
+        position: "absolute",
+        right: slot.right - RING,
+        top: slot.top - RING,
+        width: outer,
+        height: outer,
+        borderRadius: fullRadius(outer),
+        padding: RING,
+      }}
+    >
+      <AccountPhoto
+        name={person.name}
+        photoUrl={person.photo}
+        size={slot.size}
+        ground="separator"
+      />
+    </View>
+  );
+}
+
 /**
  * The card: "DJ" in the light Headline size, its line in Footnote graphite
  * and "Pick artists" in the primary colour at its bottom-left, with up to 4
@@ -172,10 +201,22 @@ export function DjCard() {
     () => new Map((library?.artists ?? []).map((artist) => [artist.id, artist])),
     [library],
   );
-  const textInset = Math.max(0, fanSpan(faces.length) - PADDING);
-  const actionInset = Math.max(0, actionSpan(faces.length) - PADDING);
-  const namesLine = strings.home.djCard.selection(selection.names, selection.more);
-  const accessibilityDetail = hasSelection ? namesLine : strings.dj.cardDetail;
+  // DJ Jam (#2118, canvas mock): the card follows the mode DJ was left in.
+  const jam = djJam.useValue();
+  const people = useJamPeople();
+  const jamMode = jam.mode === "jam" && jam.picked.length > 0;
+  const jamPeople = jam.picked.flatMap((id) => people.find((person) => person.id === id) ?? []);
+  const faceCount = jamMode ? Math.min(4, jamPeople.length) : faces.length;
+  const textInset = Math.max(0, fanSpan(faceCount) - PADDING);
+  const actionInset = Math.max(0, actionSpan(faceCount) - PADDING);
+  const jamNames = jamPeople.map((person) =>
+    person.id === JAM_YOU ? strings.dj.you.toLowerCase() : person.name,
+  );
+  const namesLine = jamMode
+    ? strings.home.djCard.jam(jamNames.slice(0, 2), Math.max(0, jamNames.length - 2))
+    : strings.home.djCard.selection(selection.names, selection.more);
+  const showSelection = hasSelection || jamMode;
+  const accessibilityDetail = showSelection ? namesLine : strings.dj.cardDetail;
   const play = (): void => {
     if (!hasSelection) return;
     void runner.current?.run((signal) => startDj(remembered, settings, signal));
@@ -207,6 +248,12 @@ export function DjCard() {
         style={{ ...absoluteFill }}
       >
         {ORDER.map((rank) => {
+          if (jamMode) {
+            const person = jamPeople[rank];
+            return person === undefined ? null : (
+              <PersonFace key={person.id} person={person} slot={SLOTS[rank]} />
+            );
+          }
           const tile = faces[rank];
           return tile === undefined ? null : (
             <Face
@@ -228,7 +275,7 @@ export function DjCard() {
         <Text
           variant="footnote"
           tone="secondary"
-          numberOfLines={hasSelection && visibleNames === 0 ? 1 : undefined}
+          numberOfLines={showSelection && visibleNames === 0 ? 1 : undefined}
           onTextLayout={
             hasSelection
               ? (event) => {
@@ -239,7 +286,7 @@ export function DjCard() {
           }
           style={{ paddingTop: CELL / 2 }}
         >
-          {hasSelection ? namesLine : strings.dj.cardDetail}
+          {showSelection ? namesLine : strings.dj.cardDetail}
         </Text>
       </View>
       {done === "failed" || done === "empty" ? (
@@ -248,7 +295,7 @@ export function DjCard() {
           style={{ marginRight: actionInset }}
           {...(done === "empty" ? { message: strings.dj.noSongsFound } : {})}
         />
-      ) : hasSelection ? (
+      ) : showSelection ? (
         <View className="flex-row items-center" style={{ gap: CELL, marginRight: actionInset }}>
           <TextButton
             label={playLabel}

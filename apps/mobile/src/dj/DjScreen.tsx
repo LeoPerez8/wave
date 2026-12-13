@@ -55,6 +55,7 @@ import { usePreviewBarRoom } from "@/chrome/previewBarRoom";
 import { IconButton } from "@/components/IconButton";
 import { RecommendationsFailed } from "@/components/RecommendationsFailed";
 import { ScreenHeader } from "@/components/ScreenHeader";
+import { SegmentedControl } from "@/components/SegmentedControl";
 import { StagedSections } from "@/components/StagedSections";
 import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
@@ -90,6 +91,8 @@ import {
   type DjOpeningRead,
 } from "./djOpening";
 import { DjSearch } from "./DjSearch";
+import { djJam, JAM_MIN, type DjMode } from "./djJam";
+import { DjJamGrid, JamSelectionRow, useJamPeople } from "./DjJamGrid";
 import { createDjCandidateReader } from "./djCandidateRead";
 import { djDone, type DjDone, type DjDoneRunner } from "./djDone";
 import { djRemembered } from "./djRemembered";
@@ -560,6 +563,9 @@ export function DjScreen() {
     loadingMore,
   } = useDjGrid();
   const [done, setDone] = useState<DjDone>("idle");
+  const jam = djJam.useValue();
+  const jamMode = jam.mode === "jam";
+  const people = useJamPeople();
   const [settings, setSettings] = useState(() => djRemembered.get().settings);
   const [adjusting, setAdjusting] = useState(false);
   const [searching, setSearching] = useState(false);
@@ -599,8 +605,11 @@ export function DjScreen() {
   // A tile's row, over the tiles a row holds, for mounting the grid a screen at a time.
   const perRow = Math.max(1, Math.floor((available + CELL) / (size + CELL)));
   const cellEstimate = (size + CELL + titleLineHeight(fontScale) + CELL * 2) / perRow;
-  const canStart = state !== undefined && djCanStart(state);
-  const play = seed.length > 0 ? strings.dj.playCount(seed.length) : strings.dj.play;
+  const canStart = jamMode
+    ? jam.picked.length >= JAM_MIN
+    : state !== undefined && djCanStart(state);
+  const count = jamMode ? jam.picked.length : seed.length;
+  const play = count > 0 ? strings.dj.playCount(count) : strings.dj.play;
   const summary = djSettingsSummary(settings, strings);
   const changed = djSettingsChanged(settings);
   // Play can't start and isn't starting: drawn disabled.
@@ -620,9 +629,12 @@ export function DjScreen() {
     };
   }, []);
   const start = (): void =>
-    void doneRunner.current?.run(async (closed) => {
-      return startDj(seed, settings, closed);
-    });
+    // The canvas mock (#2118) starts no Jam.
+    jamMode
+      ? undefined
+      : void doneRunner.current?.run(async (closed) => {
+          return startDj(seed, settings, closed);
+        });
   // The failure line, over the Play that was tapped: the bar's, or the sheet's while it's up.
   const failed = (done === "failed" || done === "empty") && (
     <RecommendationsFailed
@@ -686,7 +698,21 @@ export function DjScreen() {
               />
             </View>
           ) : (
-            <ScreenHeader title={strings.dj.title} />
+            <>
+              <ScreenHeader title={strings.dj.title} />
+              <View style={{ paddingHorizontal: grid.margin, paddingBottom: CELL * 3 }}>
+                <SegmentedControl<DjMode>
+                  label={strings.dj.modes}
+                  fill
+                  selected={jam.mode}
+                  onSelect={(mode) => djJam.set({ mode })}
+                  segments={[
+                    { id: "dj", label: strings.dj.modeDj },
+                    { id: "jam", label: strings.dj.modeJam },
+                  ]}
+                />
+              </View>
+            </>
           )}
           {searching && (
             <DjSearch
@@ -723,7 +749,12 @@ export function DjScreen() {
               paddingBottom: insets.bottom + CELL * 11 + previewBarRoom,
             }}
           >
-            {state !== undefined && (
+            {jamMode && (
+              <View style={{ paddingBottom: CELL * 3 }}>
+                <JamSelectionRow people={people} />
+              </View>
+            )}
+            {!jamMode && state !== undefined && (
               <View style={{ paddingBottom: CELL * 3 }}>
                 <DjSelectionRow
                   tiles={seed}
@@ -742,7 +773,9 @@ export function DjScreen() {
               </View>
             )}
             <View onLayout={(event) => setAvailable(widthOf(event))}>
-              {state === undefined && opening?.kind === "skeleton" ? (
+              {jamMode ? (
+                <DjJamGrid people={people} size={size} width={available} />
+              ) : state === undefined && opening?.kind === "skeleton" ? (
                 <TilesSkeleton size={size} fontScale={fontScale} />
               ) : state === undefined && opening?.kind === "nothing" ? (
                 <Text variant="subheadline" tone="secondary">
@@ -817,7 +850,7 @@ export function DjScreen() {
             gap: CELL,
           }}
         >
-          {(state !== undefined || opening?.kind === "nothing") && (
+          {!jamMode && (state !== undefined || opening?.kind === "nothing") && (
             <View style={{ width: BAR, height: BAR }} className="items-center justify-center">
               <Glass backdropId={BACKDROP.dj} cornerRadius={fullRadius(BAR)} />
               <IconButton
@@ -885,7 +918,7 @@ export function DjScreen() {
             <Text variant="body" weight={600} tone={idle ? "secondary" : "onAccent"}>
               {strings.dj.play}
             </Text>
-            {seed.length > 0 && (
+            {count > 0 && (
               <View
                 className={`items-center justify-center ${idle ? "bg-background" : "bg-on-accent"}`}
                 style={{
@@ -896,7 +929,7 @@ export function DjScreen() {
                 }}
               >
                 <Text variant="subheadline" weight={500} tone={idle ? "secondary" : "accent"}>
-                  {String(seed.length)}
+                  {String(count)}
                 </Text>
               </View>
             )}

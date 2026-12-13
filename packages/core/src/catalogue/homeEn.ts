@@ -57,6 +57,9 @@ export const homeEn = {
       names.length === 0 && more > 0
         ? `${more} ${plural("en", more, { one: "selection", other: "selections" })}`
         : names.join(", ") + (more > 0 ? ` and ${more} more` : ""),
+    /** The card's line in Jam mode (#2118). */
+    jam: (names: readonly string[], more: number) =>
+      `Jam with ${names.join(", ")}${more > 0 ? ` and ${more} more` : ""}`,
   },
   /** Discover's sliders, from a tap on Home's title (#1696). */
   adjustRecommendations: "Adjust recommendations",

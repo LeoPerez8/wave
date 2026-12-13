@@ -331,7 +331,65 @@ const signInMadeUpAccount = async (): Promise<void> => {
   signInCanvasAccount({ email: "alex@example.com", name: "Alex", photoUrl: null });
 };
 
+/** DJ Jam (#2118): Other orbits' made-up people, YT Music on, DJ in Jam with [picked]. */
+const djJamScenario =
+  (picked: readonly string[], people = true) =>
+  async (): Promise<void> => {
+    if (people) {
+      const { CHOSEN } = await import("./otherOrbitsFixture");
+      await otherOrbits(CHOSEN)();
+    } else {
+      await signInMadeUpAccount();
+      const { keepOtherOrbits } = await import("@/home/otherOrbitsStore");
+      keepOtherOrbits({ readAt: Date.now(), orbits: [] });
+    }
+    const { setYtMusicEnabled } = await import("@/settings/ytMusic");
+    setYtMusicEnabled(true);
+    const { djJam } = await import("@/dj/djJam");
+    djJam.set({ mode: "jam", picked });
+    await releaseNoticeSaid();
+  };
+
+const JAM_PICKED = ["you", "canvas-marina", "canvas-caio"] as const;
+
 export const SCREEN_SCENARIOS: readonly CanvasScenario[] = [
+  {
+    ...screen("dj-jam", "/dj", "DJ in Jam: You, Marina and Caio picked from the public profiles."),
+    open: djJamScenario(JAM_PICKED),
+  },
+  {
+    ...screen("dj-jam-none", "/dj", "DJ in Jam with nobody picked yet: Play disabled."),
+    open: djJamScenario([]),
+  },
+  {
+    ...screen("dj-jam-nobody", "/dj", "DJ in Jam with no public profile but the owner's."),
+    open: djJamScenario(["you"], false),
+  },
+  {
+    ...screen("home-dj-jam", "/", "Home's DJ card left in Jam: the people's faces and Jam with …"),
+    open: djJamScenario(JAM_PICKED),
+  },
+  {
+    ...screen("up-next-jam", "/", "Up Next over a Jam: its label, Save, and each song's person."),
+    target: "playing-song",
+    open: async () => {
+      // Up Next needs no YT Music, and with it on the release-dates notice would cover it.
+      const { CHOSEN } = await import("./otherOrbitsFixture");
+      await otherOrbits(CHOSEN)();
+      const { djJam } = await import("@/dj/djJam");
+      const { currentLocalisation } = await import("@/localisation/localisation");
+      const { strings } = currentLocalisation();
+      djJam.set({
+        playing: [
+          { id: "you", name: strings.dj.you.toLowerCase() },
+          { id: "canvas-marina", name: "Marina" },
+          { id: "canvas-caio", name: "Caio" },
+        ],
+      });
+      await nowPlaying();
+      await press(strings.playbackText.queue);
+    },
+  },
   {
     ...screen(
       "other-orbits",

@@ -111,6 +111,32 @@ import { useThemeColor } from "@/theme/useThemeColor";
 
 import { Background, type GroundColors } from "./Background";
 import { useQueueTracks } from "./hooks";
+import { djJam } from "@/dj/djJam";
+
+/**
+ * DJ Jam (#2118, canvas mock): while the queue is a Jam, each Up Next song's
+ * person in the adder cell, by turns, as the fair batch would share them.
+ */
+const useJamAdders = (
+  entries: readonly QueueEntry[],
+  adders: ReturnType<typeof useQueueAdders>,
+): ReturnType<typeof useQueueAdders> => {
+  const { playing } = djJam.useValue();
+  const { strings } = useLocalisation();
+  return useMemo(() => {
+    if (playing === null || playing.length === 0) return adders;
+    const byKey = new Map<string, EntryAdder>();
+    entries.forEach((entry, index) => {
+      const person = playing[index % playing.length]!;
+      byKey.set(entry.key, {
+        initial: (Array.from(person.name)[0] ?? "").toLocaleUpperCase(),
+        name: strings.playbackText.fromOrbit(person.name),
+        photoUrl: null,
+      });
+    });
+    return { reserved: true, byKey };
+  }, [playing, entries, adders, strings]);
+};
 import { useShuffleControl } from "./ShuffleMenu";
 import { TrackHeader } from "./TrackHeader";
 import { ROW, useDraggedRow, useRowDrag, type DragRows } from "@/catalog/rowDrag";
@@ -242,6 +268,11 @@ function UpNextBar() {
   const selecting = useIsSelecting("nowPlaying");
   const context = useQueueContext();
   const magic = useMagicQueueLabel();
+  const { playing } = djJam.useValue();
+  const jamLabel =
+    playing === null
+      ? null
+      : strings.playbackText.magicQueueJam(playing.map((person) => person.name));
   return (
     <View className="overflow-hidden" style={{ height: BAR }}>
       {ground !== null && <BarGround {...ground} />}
@@ -251,13 +282,23 @@ function UpNextBar() {
         style={{ paddingBottom: HEAD_GAP }}
       >
         <CatalogLine header className="shrink">
-          {magic ?? followQueueLabel(context, strings) ?? strings.playbackText.upNext}
+          {jamLabel ?? magic ?? followQueueLabel(context, strings) ?? strings.playbackText.upNext}
         </CatalogLine>
         {count > 0 && (
           <View className="flex-row items-end" style={{ gap: CELL * 2 }}>
             <Text variant="subheadline" tone="secondary" tabular>
               {strings.playbackText.songCount(count)}
             </Text>
+            {!selecting && playing !== null && (
+              <TextButton
+                label={strings.playbackText.saveJam}
+                tone="accent"
+                accessibilityLabel={strings.playbackText.saveJamAsPlaylist}
+                onPress={() => undefined}
+                hitSlop={CLEAR_SLOP}
+                style={CLEAR_LOOK}
+              />
+            )}
             {!selecting && (
               <TextButton
                 label={strings.playbackText.clear}
@@ -629,7 +670,7 @@ export function UpNextList({
   const [pending, setPending] = useState<readonly PendingMove[]>([]);
   const shown = useMemo(() => withPendingMoves(queue, pending), [queue, pending]);
   const entries = useMemo(() => upNext(shown), [shown]);
-  const adders = useQueueAdders(queue.context, entries);
+  const adders = useJamAdders(entries, useQueueAdders(queue.context, entries));
   const history = useMemo(() => queueHistory(shown), [shown]);
   const tracks = useQueueTracks(queue.entries);
   const missingSongs = useMissingSongs();
