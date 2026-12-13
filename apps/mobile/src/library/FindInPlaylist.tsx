@@ -75,6 +75,7 @@ export const entryText = (
 
 export interface FindInList<T = unknown> {
   readonly query: string;
+  readonly onFocusChange: (focused: boolean) => void;
   readonly onChange: (query: string) => void;
   /**
    * Empties the query without taking the list back to where it was before it: what replaces
@@ -154,8 +155,11 @@ export function useFindInList<T>(
     [songs, describe, findable],
   );
   const { found, songs: shown, placeOf } = useMemo(() => list.show(query), [list, query]);
-  // Ready for the first letter, prepared between frames: never in the render that opens the list.
+  // Hidden lists never ask for a turn. A focused field prepares between keystrokes.
+  const [focused, onFocusChange] = useState(false);
+  const preparingFind = findable && (focused || hasFindQuery(query));
   useEffect(() => {
+    if (!preparingFind) return;
     const preparing = new AbortController();
     appRuntime
       .runPromise(runSteps(list.prepare(), freeTurnEffect).pipe(namedWork("Find in list")), {
@@ -163,7 +167,7 @@ export function useFindInList<T>(
       })
       .catch(() => {});
     return () => preparing.abort();
-  }, [list]);
+  }, [list, preparingFind]);
   // The list's latest scroll handles, for a change made after the render that passed them.
   const scroll = useRef({ offset, scrollTo });
   useLayoutEffect(() => {
@@ -209,6 +213,7 @@ export function useFindInList<T>(
   }, [pinned]);
   return {
     query,
+    onFocusChange,
     onChange,
     clear,
     found,
@@ -345,6 +350,7 @@ export function FindField({
     <SearchField
       value={find.query}
       onChange={find.onChange}
+      onFocusChange={find.onFocusChange}
       placeholder={placeholder}
       accessibilityLabel={placeholder}
     />

@@ -2,7 +2,7 @@
 /**
  * A kept Home mix build's reads of what a write touched (#1553) take any
  * number of songs or playlists: past SQLite's limit on bound values they
- * read in runs, and give what a read of the same ids in one go gives.
+ * still give the result of reading just the matching ids.
  */
 import type { PlayEvent, YtAlbumSong } from "@wave/core";
 import assert from "node:assert/strict";
@@ -16,8 +16,9 @@ import {
   mixPlayTotalsOf,
 } from "./mixInputs.ts";
 import { recordPlay } from "./playHistory.ts";
+import { sql } from "drizzle-orm";
 import { createPlaylist } from "./playlists.ts";
-import { addTrack, openTestDatabase } from "./testDatabase.ts";
+import { addTrack, openTestDatabase, traceQueries } from "./testDatabase.ts";
 
 const NOW = Date.UTC(2026, 10, 28, 12);
 
@@ -74,5 +75,21 @@ test("the reads of what a write touched take more ids than one statement binds",
   assert.deepEqual(mixCreditsOf(db, songsAndMore), credits);
   const playlisted = mixPlaylistedRowsOf(db, [playlistId]);
   assert.equal(playlisted.length, 2);
-  assert.deepEqual(mixPlaylistedRowsOf(db, [...many, playlistId]), playlisted);
+  const read = traceQueries(db, () => mixPlaylistedRowsOf(db, [...many, playlistId]));
+  assert.deepEqual(read.result, playlisted);
+  assert.equal(read.queries.length, 1);
+
+  // Repeated songs retain their first position and the most recent addition.
+  const repeated = { source: "stream" as const, song: online(1) };
+  db.run(
+    sql`UPDATE playlist_items SET yt_song = (SELECT yt_song FROM playlist_items WHERE id = ${playlisted[0]!.id}), added_at = ${NOW + 1} WHERE id = ${playlisted[1]!.id}`,
+  );
+  const other = createPlaylist(db, "Other", [repeated], NOW + 2);
+  const all = mixPlaylistedRowsOf(db, null);
+  assert.deepEqual(
+    all.map((row) => row.playlistId),
+    [playlistId, other.playlistId],
+  );
+  assert.equal(all[0]?.id, playlisted[0]?.id);
+  assert.equal(all[0]?.entry.addedAt, NOW + 1);
 });
