@@ -3,7 +3,6 @@
   "WaveAppLog.awaitTimingFirstFrame",
   "WaveAppLog.awaitTimingUiFrame",
   "WaveAppLog.crash",
-  "WaveAppLog.debugJsHeartbeat",
   "WaveAppLog.device",
   "WaveAppLog.markTimingFrames",
   "WaveAppLog.reportHermesHeap",
