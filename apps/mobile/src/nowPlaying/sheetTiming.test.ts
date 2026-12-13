@@ -54,6 +54,7 @@ const stubs: Record<string, string> = {
   `),
   "react-native-worklets": stub(`
     export const scheduleOnRN = (run, ...args) => run(...args);
+    export const scheduleOnUI = (run, ...args) => run(...args);
     export const createSynchronizable = (value) => {
       let v = value;
       return { getDirty: () => v, getBlocking: () => v, setBlocking: (n) => { v = n; } };

@@ -765,16 +765,9 @@ class PlaybackService : MediaLibraryService() {
     }
   }
 
-  // [DEBUG-5d1a] Temporary: screen-off frames, headless task and JS heartbeat. Remove with ScreenOffProbe.
-  private val screenOffProbe = ScreenOffProbe(this, main) {
-    val player = exoPlayer
-    "playing: ${player?.isPlaying}, playback holds JS: ${runtimeHold.holding}, ${JsRuntime.debugState()}"
-  }
-
   @OptIn(UnstableApi::class)
   override fun onCreate() {
     super.onCreate()
-    screenOffProbe.start()
     ActiveWaveAudio.count = { listOf(exoPlayer, secondPlayer).count { it?.isPlaying == true } }
     ResumeStore.init(this)
     // The stored Buffer setting and Normalize Volume switch, before JS (if any) sends them again.
@@ -1027,7 +1020,6 @@ class PlaybackService : MediaLibraryService() {
   }
 
   override fun onDestroy() {
-    screenOffProbe.stop()
     main.removeCallbacks(recognizePlayGiveUp)
     RecognizeFavoriteService.onSettled = null
     stopConnectivity?.invoke()

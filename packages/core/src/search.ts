@@ -56,6 +56,7 @@ export interface SearchIndex<E extends SearchEntry> {
   readonly search: (query: string, options?: SearchOptions<E>) => SearchResults<E>;
 }
 
+const SIMPLE_WORDS = /^[A-Za-z0-9]+(?: [A-Za-z0-9]+)*$/;
 const APOSTROPHES = /['’ʼ`´]/g;
 const SEPARATORS = /[^\p{L}\p{N}]+/gu;
 const LEADING_ARTICLE = /^(?:the|a|an) (?=\S)/;
@@ -65,7 +66,9 @@ const LEADING_ARTICLE = /^(?:the|a|an) (?=\S)/;
  * and any other punctuation turned into a word break (`AC/DC` → `ac dc`).
  */
 export const normalizeSearchText = (text: string): string =>
-  foldAccentsAndCase(text.replace(APOSTROPHES, "")).replace(SEPARATORS, " ").trim();
+  SIMPLE_WORDS.test(text)
+    ? text.toLowerCase()
+    : foldAccentsAndCase(text.replace(APOSTROPHES, "")).replace(SEPARATORS, " ").trim();
 
 export interface LyricSearchMatch {
   readonly line: string;
@@ -272,7 +275,8 @@ export const prepareSearchEntry = <E extends SearchEntry>(
   normalize: (text: string) => string,
 ): Indexed<E> => {
   const name = normalize(entry.name);
-  let allWords = ` ${name}`;
+  const nameWords = ` ${name}`;
+  let allWords = nameWords;
   for (const text of entry.also ?? []) allWords += ` ${normalize(text)}`;
   return {
     entry,
@@ -281,7 +285,7 @@ export const prepareSearchEntry = <E extends SearchEntry>(
     name,
     bare: name.replace(LEADING_ARTICLE, ""),
     compact: name.replaceAll(" ", ""),
-    nameWords: ` ${name}`,
+    nameWords,
     allWords,
   };
 };

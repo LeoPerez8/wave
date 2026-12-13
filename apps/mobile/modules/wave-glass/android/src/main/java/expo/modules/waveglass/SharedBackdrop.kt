@@ -5,13 +5,8 @@ import android.view.View
 import java.util.WeakHashMap
 
 /**
- * One recording of a backdrop view, shared by every coalescing glass view over it
- * (the glass probe's `coalesced`, issue #316; not the shipped default until a
- * phone measures it).
- *
- * The live glass has each glass view record the whole backdrop when it changed:
- * three glass views over the tabs make three recordings of it. This records it
- * once, and only when the backdrop changed, or on its first use or a size change.
+ * One recording of a backdrop view shared by the glass views over it (#2185).
+ * Record once when the backdrop changes, on its first use or a size change.
  * Each glass view then draws this node by reference, offset to line up.
  *
  * Why the skip is safe: a recording holds the backdrop's own drawing plus

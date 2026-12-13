@@ -194,7 +194,7 @@ test("every stack's push and pop follow the effects in use (#1608)", () => {
 // navigators may read it; app code asks for its own route instead.
 test("no app code reads the root navigation state a kept tab holds (#1570)", () => {
   const readers = Object.entries(sources)
-    .filter(([path]) => path !== "chrome/tabScreens.tsx" && !path.endsWith(".test.ts"))
+    .filter(([path]) => path !== "chrome/navigationState.tsx" && !path.endsWith(".test.ts"))
     .filter(([, text]) => /useRootNavigationState|RootNavigationStateContext/.test(text))
     .map(([path]) => path);
   assert.deepEqual(readers, []);

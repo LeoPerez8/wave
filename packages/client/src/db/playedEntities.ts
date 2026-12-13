@@ -64,6 +64,10 @@ export type OnlineArtist = PlayedArtistKey & {
 export type PlayedAlbum = AlbumRow | OnlineAlbum;
 export type PlayedArtist = ArtistRow | OnlineArtist;
 export type PlayedEntityTotal<A> = EntityPlayTotals & { readonly item: A };
+export interface PlayedEntityLimits {
+  readonly albums?: number;
+  readonly artists?: number;
+}
 export interface PlayedEntityTotals {
   readonly albums: readonly PlayedEntityTotal<PlayedAlbum>[];
   readonly artists: readonly PlayedEntityTotal<PlayedArtist>[];
@@ -160,8 +164,22 @@ const playedArtist = (
  * song: read from the kept totals (`keptPlayedTotals`), or summed from the
  * history while those still settle.
  */
-export const playedEntityTotals = (db: LibraryDatabase, window: StatsWindow): PlayedEntityTotals =>
-  finishSteps(playedTotalsSteps(playedTotalsRead(db, window, true)));
+export const playedEntityTotals = (
+  db: LibraryDatabase,
+  window: StatsWindow,
+  limits?: PlayedEntityLimits,
+): PlayedEntityTotals =>
+  finishSteps(
+    playedTotalsSteps(
+      playedTotalsRead(
+        db,
+        window,
+        limits?.albums === undefined || limits.albums > 0,
+        limits?.artists,
+        limits?.albums,
+      ),
+    ),
+  );
 
 /**
  * Each played artist's totals as `playedEntityTotals` counts them, without
@@ -216,8 +234,12 @@ export interface SummedTotalsRows {
  * (`replayRead`), which callers may share: nothing that reads it changes it.
  */
 export type PlayedTotalsRead =
-  | { readonly kept: PlayedEntityTotals; readonly artistLimit?: number }
-  | (SummedTotalsRows & { readonly artistLimit?: number });
+  | {
+      readonly kept: PlayedEntityTotals;
+      readonly artistLimit?: number;
+      readonly albumLimit?: number;
+    }
+  | (SummedTotalsRows & { readonly artistLimit?: number; readonly albumLimit?: number });
 
 /** Each album's and artist's totals over [window] as one read (`PlayedTotalsRead`). */
 export const playedTotalsRead = (
@@ -225,11 +247,13 @@ export const playedTotalsRead = (
   window: StatsWindow,
   withAlbums: boolean,
   artistLimit?: number,
+  albumLimit?: number,
 ): PlayedTotalsRead => {
-  const kept = keptPlayedTotals(db, window, withAlbums, artistLimit);
+  const includeAlbums = withAlbums && (albumLimit === undefined || albumLimit > 0);
+  const kept = keptPlayedTotals(db, window, includeAlbums, artistLimit, albumLimit);
   return kept === null
-    ? { ...summedTotalsRows(db, window, withAlbums), artistLimit }
-    : { kept, artistLimit };
+    ? { ...summedTotalsRows(db, window, includeAlbums), artistLimit, albumLimit }
+    : { kept, artistLimit, albumLimit };
 };
 
 const summedTotalsRows = (
@@ -264,11 +288,7 @@ const summedTotalsRows = (
  * it is, for callers sharing one read.
  */
 export function* playedTotalsSteps(read: PlayedTotalsRead): Generator<void, PlayedEntityTotals> {
-  if (read.kept !== undefined) {
-    return read.artistLimit === undefined
-      ? read.kept
-      : { ...read.kept, artists: yield* topEntityPlaysSteps(read.kept.artists, read.artistLimit) };
-  }
+  if (read.kept !== undefined) return read.kept;
   const { withAlbums } = read;
   const songs = yield* streamedSongsSteps(read.streams, read.songRows);
   const credits: string[] = [];
@@ -367,12 +387,19 @@ export function* playedTotalsSteps(read: PlayedTotalsRead): Generator<void, Play
     yield;
   }
   return {
-    albums: yield* rankEntityPlaysSteps([...albums.values()], Infinity),
-    artists:
-      read.artistLimit === undefined
-        ? yield* rankEntityPlaysSteps([...artists.values()], Infinity)
-        : yield* topEntityPlaysSteps(artists.values(), read.artistLimit),
+    albums: withAlbums ? yield* rankedTotals(albums.values(), read.albumLimit) : [],
+    artists: yield* rankedTotals(artists.values(), read.artistLimit),
   };
+}
+
+function* rankedTotals<A extends EntityPlayTotals>(
+  entries: Iterable<A>,
+  limit = Infinity,
+): Generator<void, A[]> {
+  if (limit <= 0) return [];
+  return Number.isFinite(limit)
+    ? yield* topEntityPlaysSteps(entries, Math.floor(limit))
+    : yield* rankEntityPlaysSteps(entries, Infinity);
 }
 
 /**

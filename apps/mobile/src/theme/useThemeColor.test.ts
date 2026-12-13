@@ -52,6 +52,35 @@ function Freeze({ frozen, children }: { frozen: boolean; children?: ReactNode })
   return createElement(Fragment, null, children);
 }
 
+test("a mounted tuple stays stable when other readers cycle through the cache", () => {
+  const answers: string[][] = [];
+  function Probe() {
+    answers.push(useThemeColor(["fill", "accent"]));
+    return null;
+  }
+  function Other({ size }: { size: number }) {
+    useThemeColor(Array<"accent">(size).fill("accent"));
+    return null;
+  }
+  let renderer: ReactTestRenderer | undefined;
+  try {
+    act(() => {
+      renderer = create(
+        createElement(
+          Root,
+          null,
+          createElement(Probe),
+          ...Array.from({ length: 70 }, (_, i) => createElement(Other, { key: i, size: i + 1 })),
+        ),
+      );
+    });
+    act(() => native.change({ "--color-background": "#123456" }));
+    assert.equal(answers.length, 1);
+  } finally {
+    act(() => renderer?.unmount());
+  }
+});
+
 test("reads several native colours together, preserving order and transparent fallbacks", () => {
   native.change({ "--color-accent": "#14b7a6" });
   let colors: readonly string[] = [];
@@ -103,6 +132,54 @@ test("keeps the scalar API and accepts readonly tuples or an empty batch", () =>
     assert.equal(missing, "transparent");
     assert.deepEqual(tuple, ["#14b7a6", "transparent"]);
     assert.deepEqual(empty, []);
+  } finally {
+    act(() => renderer?.unmount());
+  }
+});
+
+test("only readers whose resolved colours change render during previews and scheme switches", () => {
+  native.change({ "--color-accent": "#111111", "--color-background": "#ffffff" });
+  const grounds: string[] = [];
+  const pairs: string[][] = [];
+  const accents: string[] = [];
+  function Ground() {
+    grounds.push(useThemeColor("background"));
+    return null;
+  }
+  function Pair() {
+    pairs.push(useThemeColor(["background", "secondary"]));
+    return null;
+  }
+  function Accent() {
+    accents.push(useThemeColor("accent"));
+    return null;
+  }
+  let renderer: ReactTestRenderer | undefined;
+  try {
+    act(() => {
+      renderer = create(
+        createElement(
+          Root,
+          null,
+          createElement(Ground),
+          createElement(Pair),
+          createElement(Accent),
+        ),
+      );
+    });
+    act(() => native.change({ "--color-accent": "#cc3344" }));
+    act(() => native.change({ "--color-accent": "#111111" }));
+    assert.deepEqual(grounds, ["#ffffff"]);
+    assert.deepEqual(pairs, [["#ffffff", "transparent"]]);
+    assert.deepEqual(accents, ["#111111", "#cc3344", "#111111"]);
+    act(() => native.change({ "--color-background": "#000000", "--color-secondary": "#bbbbbb" }));
+    assert.deepEqual(grounds, ["#ffffff", "#000000"]);
+    assert.deepEqual(pairs.at(-1), ["#000000", "#bbbbbb"]);
+    assert.equal(accents.length, 3);
+    act(() => native.change({ "--color-secondary": "#dddddd" }));
+    assert.equal(grounds.length, 2);
+    assert.equal(pairs.length, 3);
+    assert.deepEqual(pairs.at(-1), ["#000000", "#dddddd"]);
   } finally {
     act(() => renderer?.unmount());
   }

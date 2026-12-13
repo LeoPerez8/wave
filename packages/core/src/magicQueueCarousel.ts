@@ -40,7 +40,7 @@ export const magicQueueCarouselRestarts = (
   before: MagicQueueCarouselRow,
   now: MagicQueueCarouselRow,
 ): boolean => {
-  if (before.width !== now.width) return true;
+  if (Math.abs(before.width - now.width) >= 1) return true;
   if (before.pages[before.index] !== now.pages[now.index]) return false;
   return (
     before.index !== now.index ||

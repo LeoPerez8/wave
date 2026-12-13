@@ -37,8 +37,8 @@ import expo.modules.kotlin.views.ExpoView
  * nothing. So an idle screen renders no frames, and a scroll costs one re-record
  * per frame.
  * A glass that isn't shown skips its recording, as under a settled Now Playing
- * ([WaveCoverView], issue #721). With [coalesce] (a glass probe,
- * issue #316), the glass over one backdrop share one recording ([SharedBackdrop]).
+ * ([WaveCoverView], issue #721). By default the glass views over one backdrop
+ * share one recording ([SharedBackdrop]).
  */
 class WaveGlassView(context: Context, appContext: AppContext) : ExpoView(context, appContext) {
   private val density = resources.displayMetrics.density
@@ -65,7 +65,7 @@ class WaveGlassView(context: Context, appContext: AppContext) : ExpoView(context
     }
 
   /** Share one backdrop recording with the other glass over it ([SharedBackdrop]). */
-  var coalesce = false
+  var coalesce = true
     set(value) {
       if (field == value) return
       field = value
@@ -189,13 +189,15 @@ class WaveGlassView(context: Context, appContext: AppContext) : ExpoView(context
   /** From the pre-draw: whether this frame's draw should record the backdrop ([BackdropRecording]). */
   private fun needsRecording(): Boolean {
     if (width == 0 || height == 0) return false
-    if (recordPending || effectDirty) return true
-    val target = findBackdrop() ?: return false
+    // Even when this glass already needs a draw, note a dirty target before the window
+    // draws it and clears isDirty. Otherwise a changed effect could reuse a stale recording.
+    val pending = recordPending || effectDirty
+    val target = findBackdrop() ?: return pending
     val place = placeOver(target) ?: return false
     val changed =
       if (coalesce) sharedFor(target).noteChanges(unwatched = !shownBefore) else target.isDirty
     val recorded = if (node.hasDisplayList()) recordedPlace else null
-    return BackdropRecording.needed(shownBefore, changed, recorded, place)
+    return pending || BackdropRecording.needed(shownBefore, changed, recorded, place)
   }
 
   /** From this view's draw, inside the window's draw pass: records the backdrop under this view. */

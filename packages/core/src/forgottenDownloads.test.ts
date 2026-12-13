@@ -91,3 +91,48 @@ test("a missing song's finished job follows its Track when its file moves and it
     [],
   );
 });
+
+test("mixed batches preserve cancelled, resumed, kept, moved and deleted download decisions", () => {
+  const jobs: YtDownloadJournalJob[] = [
+    job("cancelled", { phase: "cancelled" }),
+    job("resumed", { resumed: true }),
+    job("importFailed", { importFailure: "storage" }),
+    job("kept-path"),
+    job("missing:9"),
+    job("moved", {
+      song: { ...job("moved").song, title: "Moved Song", artists: ["Moved Artist"] },
+      saved: { path: "/old/moved.m4a" },
+    }),
+    job("alias-kept", {
+      song: { ...job("alias-kept").song, title: "Original Title" },
+      aliases: [{ ...job("alias-kept").song, title: "Moved Song", artists: ["Moved Artist"] }],
+      saved: { path: "/old/alias.m4a" },
+    }),
+    job("deleted-1", { song: { ...job("deleted-1").song, title: "Gone One" } }),
+    job("deleted-2", { song: { ...job("deleted-2").song, title: "Gone Two" } }),
+  ];
+  const library = [
+    {
+      id: 1,
+      path: "/music/kept-path.m4a",
+      title: "Different Title",
+      artist: "Other",
+      durationMs: 180_000,
+    },
+    {
+      id: 9,
+      path: "/elsewhere/retagged.m4a",
+      title: "Retagged",
+      artist: "Other",
+      durationMs: 180_000,
+    },
+    {
+      id: 10,
+      path: "/music/new-place.m4a",
+      title: "Moved Song",
+      artist: "Moved Artist",
+      durationMs: 180_000,
+    },
+  ];
+  assert.deepEqual(ytDownloadsToForget(jobs, library), ["deleted-1", "deleted-2"]);
+});

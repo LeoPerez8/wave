@@ -18,7 +18,7 @@ import { storedMatchTitle } from "./playlistMatchTitles.ts";
 import * as schema from "./schema.ts";
 
 /** The ids in a `group_concat` of them ("3,7"), in order; none for null. */
-const idList = (value: unknown): number[] =>
+export const idList = (value: unknown): number[] =>
   typeof value === "string" && value !== "" ? value.split(",").map(Number) : [];
 
 /**
@@ -274,22 +274,28 @@ export const selectOrbitTracks = (
     readonly albumArtist: string;
   }
 > =>
-  new Map(
-    chunks(ids).flatMap((some) =>
-      db
-        .select({
-          id: schema.tracks.id,
-          recordingKey: schema.tracks.recordingKey,
-          videoId: schema.tracks.videoId,
-          albumArtist: schema.albums.albumArtistCredit,
-        })
-        .from(schema.tracks)
-        .innerJoin(schema.albums, eq(schema.albums.id, schema.tracks.albumId))
-        .where(inArray(schema.tracks.id, some))
-        .all()
-        .map(({ id, ...track }) => [id, track] as const),
-    ),
-  );
+  ids.length === 0
+    ? new Map()
+    : new Map(
+        decodedValues(
+          db,
+          sql`
+    SELECT tracks.id, tracks.recording_key, tracks.video_id, albums.album_artist_credit
+    FROM tracks JOIN albums ON albums.id = tracks.album_id
+    WHERE tracks.id IN (SELECT value FROM json_each(${JSON.stringify(ids)}))`,
+          orbitTrack,
+        ),
+      );
+
+const orbitTrack = (row: readonly unknown[]) =>
+  [
+    row[0] as number,
+    {
+      recordingKey: row[1] as string | null,
+      videoId: row[2] as string | null,
+      albumArtist: row[3] as string,
+    },
+  ] as const;
 
 /**
  * The song with a file on this phone that was downloaded from the YouTube

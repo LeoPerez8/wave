@@ -14,12 +14,9 @@ import {
   type TabBarTab,
   type TabScreens,
 } from "@wave/core";
-import { RootNavigationStateContext } from "expo-router/build/react-navigation/core/RootNavigationStateContext";
-import { CHILD_STATE } from "expo-router/build/react-navigation/core/useRouteCache";
 import type { TabSlot } from "expo-router/ui";
 import {
   memo,
-  use,
   useInsertionEffect,
   useLayoutEffect,
   useMemo,
@@ -43,6 +40,8 @@ import { PageGradientScope } from "@/pageGradient/PageGradient";
 import { PERF_ENABLED, perfMark, registerPerfMeta } from "@/perf/perf";
 import { useThemeColor } from "@/theme/useThemeColor";
 
+import { childStateOf, HeldRootState, sameOptions } from "./navigationState";
+import { sameRouteParams } from "./routeParams";
 import { attachedOnUi, coveredOnUi, shownOnUi } from "./uiTabSwitch";
 
 /**
@@ -275,48 +274,6 @@ function TabShown({ focused, children }: { focused: boolean; children: ReactNode
 
 type TabDescriptor = Parameters<RenderTab>[0];
 
-// expo-router's copy of react-navigation keeps a route's nested state under this private symbol.
-// Without it `TabContent` can't see a push inside a kept tab, so a bundle that lost it fails
-// loudly in development; `tabRenders.test.ts` drives expo-router's own route cache.
-if (process.env.NODE_ENV !== "production" && typeof CHILD_STATE !== "symbol")
-  throw new Error("expo-router no longer exports CHILD_STATE from its route cache");
-
-/**
- * The nested navigator's state a tab's route carries. react-navigation keeps a route's object
- * while its key, name and params hold, and hangs the nested state on it under `CHILD_STATE`
- * (`useRouteCache`, which drops `route.state`), so a push inside a tab changes this and not the
- * route.
- */
-const childStateOf = (route: TabDescriptor["route"]): unknown =>
-  (route as unknown as Record<symbol, unknown>)[CHILD_STATE];
-
-const sameOptions = (a: object, b: object): boolean => {
-  if (a === b) return true;
-  const keys = Object.keys(a);
-  if (keys.length !== Object.keys(b).length) return false;
-  return keys.every((key) => Object.hasOwn(b, key) && Object.is(a[key as never], b[key as never]));
-};
-
-/**
- * Hands the tab's navigators the root navigation state as it was when the tab's content last
- * rendered (#1570). expo-router's navigators read their state from the whole root state
- * (`useNavigationBuilder` reads `RootNavigationStateContext`), a new object on every navigation,
- * and a context reaches past `TabContent`'s memo: without this every kept tab's stack rendered
- * on every switch, its screens' layouts with it, so a tab neither shown nor left logged
- * `rendering index`. A change inside the tab changes its nested state, which renders
- * `TabContent` and brings the held state up to date with the same render. The whole subtree sees
- * the held state, so a shown tab that didn't render for its switch still sees the one before it:
- * app code never reads it (`perf/memoryGuards.test.ts`).
- */
-function HeldRootState({ children }: { children: ReactNode }) {
-  const root = use(RootNavigationStateContext);
-  const [held, setHeld] = useState({ children, root });
-  // Adjusting state while rendering: new children mean `TabContent` rendered.
-  if (held.children !== children) setHeld({ children, root });
-  const value = held.children === children ? held.root : root;
-  return <RootNavigationStateContext value={value}>{children}</RootNavigationStateContext>;
-}
-
 type TabContentProps = {
   name: string;
   descriptor: TabDescriptor;
@@ -342,8 +299,7 @@ const changedTabContent = (previous: TabContentProps, next: TabContentProps): st
     const after = next.descriptor.route;
     if (before.key !== after.key) changes.push("route.key");
     if (before.name !== after.name) changes.push("route.name");
-    if (!Object.is(before.params, after.params)) changes.push("route.params");
-    if (changes.length === 0) changes.push("route descriptor");
+    if (!sameRouteParams(before.params, after.params)) changes.push("route.params");
   }
   if (previous.descriptor.navigation !== next.descriptor.navigation) changes.push("navigation");
   if (!sameOptions(previous.descriptor.options, next.descriptor.options))

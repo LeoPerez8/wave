@@ -1,3 +1,4 @@
+import { armMenuPreview } from "../motion/menuPreview.ts";
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { Profiler, createElement, useContext } from "react";
@@ -132,7 +133,7 @@ const [
     "@/localisation/localisation": stubModule(
       `export const useLocalisation = () => ({ strings: { settings: { close: "Close" } } });`,
     ),
-    "@/glass/Glass": stubModule(`export const Glass = () => null;`),
+    "@/glass/Glass": stubModule(`export const Glass = "glass";`),
     "@/lib/screenReader": stubModule(
       `export const useScreenReader = () => globalThis.__overlayHostTest.reader;`,
     ),
@@ -165,10 +166,7 @@ const ENTRY = { x: 0, y: 300, width: 412, height: 56 };
 /** Fabric answers a laid-out view's size: the veil's, and a card 300 dp tall; and an entry's place. */
 const createNodeMock = (element: { props: unknown }) => ({
   offsetWidth: WINDOW.width,
-  offsetHeight:
-    (element.props as { accessibilityLabel?: string }).accessibilityLabel === undefined
-      ? veilHeight
-      : 300,
+  offsetHeight: (element.props as { testID?: string }).testID !== "overlay-card" ? veilHeight : 300,
   measureInWindow: (done: (x: number, y: number, width: number, height: number) => void) => {
     done(ENTRY.x, ENTRY.y, ENTRY.width, ENTRY.height);
   },
@@ -178,7 +176,10 @@ let renderer: ReactTestRenderer | undefined;
 afterEach(async () => {
   await act(() => {
     overlay.dismissAllOverlays();
-    // The cards' exits run at once under the test's Reanimated, removing them.
+    // The stub's timing does not deliver completion callbacks.
+    const { entries, prepared } = overlay.hostCards();
+    for (const entry of entries) overlay.removeOverlay(entry.id);
+    if (prepared) overlay.closeOverlay(prepared.id);
   });
   await act(() => renderer?.unmount());
   renderer = undefined;
@@ -339,9 +340,9 @@ const prepareFromRow = async (hold: ReturnType<typeof holding>["hold"]) =>
   });
 
 const layerOf = (host: ReactTestRenderer) =>
-  host.root.find(
+  host.root.findAll(
     (node) => (node.type as unknown) === "view" && node.props.pointerEvents !== undefined,
-  );
+  )[0]!;
 const cardsIn = (host: ReactTestRenderer) =>
   host.root.findAll(
     (node) => (node.type as unknown) === "view" && node.props.accessibilityLabel === "Song",
@@ -653,6 +654,27 @@ const cardOf = (host: ReactTestRenderer) =>
     )
     .at(-1)!;
 
+test("the idle menu keeps its glass and slots across sheets without retaining the last actions", async () => {
+  const host = await mount();
+  const glass = host.root.findByType("glass" as never);
+  const slots = host.root.findAllByProps({ testID: "menu-row-slot" });
+  assert.ok(slots.length > 1);
+  assert.equal(layerOf(host).props.pointerEvents, "none");
+  assert.equal(layerOf(host).props.importantForAccessibility, "no-hide-descendants");
+  for (const label of ["first", "second"]) {
+    await openSheetFrom(ROW, () => createElement("text", null, label));
+    assert.equal(host.root.findByType("glass" as never), glass);
+    assert.equal(host.root.findAllByProps({ testID: "menu-row-slot" })[0], slots[0]);
+    assert.equal(cardsIn(host), 1);
+    assert.equal(flatStyle(cardOf(host)).opacity, 1);
+    const entry = overlay.hostCards().entries.at(-1)!;
+    await act(() => overlay.removeOverlay(entry.id));
+    assert.equal(cardsIn(host), 0);
+    assert.equal(layerOf(host).props.pointerEvents, "none");
+    assert.equal(host.root.findAllByType("text" as never).length, 0);
+  }
+});
+
 test("a menu's sheet docks to the bottom edge at full width, the gesture bar's inset inside it", async () => {
   const host = await mount();
   await openSheetFrom(ROW);
@@ -816,4 +838,85 @@ test("a sheet prepared during the hold lays out unseen below the edge, and slide
   const after = flatStyle(cardOf(host));
   assert.equal(after.opacity, 1);
   assert.deepEqual(after.transform, [{ translateY: 0 }]);
+});
+
+test("the idle shell highlights the measured row at the native deadline without a JS render", async () => {
+  frames = [];
+  const host = await mount();
+  const before = commits;
+  const layer = layerOf(host);
+  const shell = host.root.findByProps({ testID: "overlay-card" });
+  const shown: number[] = [];
+  const arm = () =>
+    armMenuPreview(() => ({ rect: ROW, radius: undefined }), {
+      touchAt: 1000,
+      delayMs: 110,
+      onChrome: false,
+      shown: (at) => void shown.push(at),
+    });
+  const stop = arm()!;
+  frameAt(1109);
+  assert.equal(flatStyle(layer).display, "none");
+  frameAt(1116);
+  assert.deepEqual(shown, [1116]);
+  assert.equal(flatStyle(layer).display, "flex");
+  assert.equal(flatStyle(shell).opacity, 1);
+  assert.equal(flatStyle(host.root.findByProps({ testID: "preview-tint" })).top, ROW.top);
+  assert.equal(commits, before);
+  stop();
+  assert.equal(flatStyle(layer).display, "none");
+  arm()!();
+  frameAt(1132);
+  assert.deepEqual(shown, [1116]);
+  assert.equal(flatStyle(layer).display, "none");
+});
+
+test("a dropped sheet's pending frame cannot open the next hold early", async () => {
+  frames = [];
+  const host = await mount();
+  const prepare = (touchAt: number) => {
+    const { hold, state } = holding();
+    hold.touchAt = touchAt;
+    runPressedAt(
+      ROW,
+      () =>
+        overlay.openOverlay({ label: "Song", sheet: true, render: () => createElement(Content) }),
+      { key: 7, hold },
+    );
+    return state;
+  };
+  const states: ReturnType<typeof holding>["state"][] = [];
+  await act(() => void states.push(prepare(1000)));
+  await act(() => overlay.dropPreparedFrom(7));
+  await act(() => void states.push(prepare(1050)));
+  frameAt(1116);
+  assert.deepEqual(
+    states.map((state) => state.shown),
+    [[], []],
+  );
+  assert.equal(flatStyle(cardOf(host)).opacity, 0);
+  frameAt(1164);
+  assert.deepEqual(
+    states.map((state) => state.shown),
+    [[], [[1164, true]]],
+  );
+});
+
+test("an anchored menu takes over the preview without showing a second sheet", async () => {
+  frames = [];
+  const host = await mount();
+  const idleLayer = layerOf(host);
+  const { hold } = holding();
+  const shown: number[] = [];
+  armMenuPreview(() => ({ rect: ROW, radius: undefined }), {
+    touchAt: hold.touchAt,
+    delayMs: hold.delayMs,
+    onChrome: false,
+    shown: (at) => void shown.push(at),
+  });
+  await prepareFromRow(hold);
+  frameAt(1116);
+  assert.equal(veilOpacity(host), 1);
+  assert.equal(flatStyle(idleLayer).display, "none");
+  assert.deepEqual(shown, []);
 });

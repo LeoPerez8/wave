@@ -4,6 +4,7 @@
  * SQLite in plain Node (`testDatabase.ts`); `LibraryStore` calls them.
  */
 import {
+  finishSteps,
   dislikeKeys,
   favoriteSongs,
   isDisliked,
@@ -34,8 +35,12 @@ import {
   type StreamedListeningTotal,
   type PlayedAlbum,
 } from "./playedEntities.ts";
-import { recentlyPlayedEntries, type RecentlyPlayedEntry } from "./recentlyPlayed.ts";
-import { BY_TITLE, inScope, songColumns, trackQuery, type TrackScope } from "./tracks.ts";
+import {
+  recentlyPlayedRead,
+  recentlyPlayedSteps,
+  type RecentlyPlayedEntry,
+} from "./recentlyPlayed.ts";
+import { BY_TITLE, inScope, songColumns, songRows, type TrackScope } from "./tracks.ts";
 
 /**
  * A Most Played song with its number of counted plays: a Library song (its
@@ -285,11 +290,11 @@ const recentlyPlayedLocal = (db: LibraryDatabase, scope: TrackScope, limit: numb
  * which count for the Library song they are now (`streamedTrack`). With
  * [scope] "files", only songs with a file: no streamed song of its own.
  */
-const mostPlayedSongs = (
+const mostPlayedRead = (
   db: LibraryDatabase,
   scope: TrackScope,
   streams: readonly StreamedListeningTotal[],
-): MostPlayedRow[] => {
+) => {
   const { playTotals, tracks, artists, albums, artwork } = schema;
   const top = db
     .select({
@@ -334,7 +339,7 @@ const mostPlayedSongs = (
           .leftJoin(playTotals, eq(playTotals.trackId, tracks.id))
           .where(
             and(
-              inArray(tracks.id, counted),
+              sql`${tracks.id} IN (SELECT value FROM json_each(${JSON.stringify(counted)}))`,
               scope === "files" ? isNotNull(tracks.path) : undefined,
             ),
           )
@@ -355,23 +360,38 @@ const mostPlayedSongs = (
     song.kind === "library" && !rows.has(song.id) ? [song.id] : [],
   );
   if (lifted.length > 0)
-    for (const row of trackQuery(db, scope).where(inArray(tracks.id, lifted)).all())
+    for (const row of songRows(
+      db,
+      scope,
+      sql`WHERE tracks.id IN (SELECT value FROM json_each(${JSON.stringify(lifted)}))`,
+    ))
       rows.set(row.id, row);
   const songs = streamedSongsOf(
     db,
     ranked.flatMap(({ song }) => (song.kind === "yt" ? [song.videoId] : [])),
   );
-  return ranked.flatMap(({ song, countedPlays }): MostPlayedRow[] => {
+  return { ranked, rows, songs };
+};
+
+function* mostPlayedSteps({
+  ranked,
+  rows,
+  songs,
+}: ReturnType<typeof mostPlayedRead>): Generator<void, MostPlayedRow[]> {
+  const result: MostPlayedRow[] = [];
+  for (const { song, countedPlays } of ranked) {
     if (song.kind === "library") {
       const track = rows.get(song.id);
-      return track === undefined ? [] : [{ source: "library", track, playCount: countedPlays }];
+      if (track !== undefined) result.push({ source: "library", track, playCount: countedPlays });
+    } else {
+      const streamedSong = songs.get(song.videoId);
+      if (streamedSong !== undefined)
+        result.push({ source: "stream", song: streamedSong, playCount: countedPlays });
     }
-    const streamedSong = songs.get(song.videoId);
-    return streamedSong === undefined
-      ? []
-      : [{ source: "stream", song: streamedSong, playCount: countedPlays }];
-  });
-};
+    yield;
+  }
+  return result;
+}
 
 const recentFavorites = (db: LibraryDatabase, scope: TrackScope): FavoriteRow[] => {
   const { favorites, tracks, artists, albums, artwork } = schema;
@@ -597,29 +617,28 @@ export const homeAdded = (
  * Recently played, from the plays (`recentlyPlayedEntries`), and Most Played,
  * from the play totals (`play_totals`).
  */
-export const homePlays = (db: LibraryDatabase, scope: TrackScope = "library"): HomePlays => ({
-  recentlyPlayed: recentlyPlayedEntries(db, scope),
-  mostPlayed: mostPlayedSongs(db, scope, streamedListeningTotals(db)),
-});
+export const homePlays = (db: LibraryDatabase, scope: TrackScope = "library"): HomePlays =>
+  finishSteps(homePlaysSteps(homePlaysRead(db, scope)));
 
-/**
- * What Home's plays (`homePlays`) are read from in a replayed read (#1452): the sections
- * themselves, which `homePlaysSteps` hands on.
- */
 export interface HomePlaysRead {
-  readonly plays: HomePlays;
+  readonly recent: ReturnType<typeof recentlyPlayedRead>;
+  readonly most: ReturnType<typeof mostPlayedRead>;
 }
 
-/** What `homePlays` reads in [scope], for `homePlaysSteps`. */
+/** The shelf rows and their lookups, ready to assemble a card per step. */
 export const homePlaysRead = (
   db: LibraryDatabase,
   scope: TrackScope = "library",
-): HomePlaysRead => ({ plays: homePlays(db, scope) });
+): HomePlaysRead => ({
+  recent: recentlyPlayedRead(db, scope),
+  most: mostPlayedRead(db, scope, streamedListeningTotals(db)),
+});
 
-/** `homePlays` from what `homePlaysRead` read. [read] is left as it is. */
 export function* homePlaysSteps(read: HomePlaysRead): Generator<void, HomePlays> {
-  yield* [];
-  return read.plays;
+  return {
+    recentlyPlayed: yield* recentlyPlayedSteps(read.recent),
+    mostPlayed: yield* mostPlayedSteps(read.most),
+  };
 }
 
 /** How many albums a desktop shelf's See all list may hold. */

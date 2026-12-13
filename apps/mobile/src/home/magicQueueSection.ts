@@ -6,6 +6,7 @@ import { currentLocalisation } from "@/localisation/localisation";
  * neither, nine streamed songs of the Artist mixes (Core's `magicQueueRow`).
  */
 import { namedWork } from "@/lib/stepped";
+import { equalToDepth } from "@/lib/storeSelector";
 import { asBackgroundReads } from "@/library/backgroundReads";
 import {
   magicQueueMixPicks,
@@ -70,6 +71,33 @@ const videoIdsOf = (songs: readonly YtAlbumSong[]): string[] => songs.map((song)
 /** A seed of the row: a Library song, or a playlist's YT Music entry. */
 type Seed = MagicQueueSeed<PlayableSongRow>;
 
+// Page → seed → song → artists. A refresh reads every page back as fresh
+// objects. Keep each untouched grid without masking metadata or cover edits.
+const samePage = equalToDepth(4);
+
+type Pages = readonly (readonly Seed[])[] | null;
+
+const visiblePages = (
+  drawn: Pages,
+  disliked: ReturnType<typeof useDislikedSongs>,
+  previous: Pages,
+): Pages => {
+  if (drawn === null || (previous === null && disliked.size === 0)) return drawn;
+  const pages = drawn.map((page, index) => {
+    const before = previous?.[index];
+    const next =
+      disliked.size === 0
+        ? page
+        : withoutDisliked(page, disliked, (seed) =>
+            seed.source === "library" ? { id: seed.song.id } : { videoId: seed.song.videoId },
+          );
+    return before !== undefined && samePage(before, next) ? before : next;
+  });
+  return previous?.length === pages.length && pages.every((page, i) => page === previous[i])
+    ? previous
+    : pages;
+};
+
 /** How much of a hit each song of the pool is, kept per snapshot Library and catalog. */
 const popularity = magicQueuePopularity({
   library: homeRecommendationSnapshot.library,
@@ -123,10 +151,6 @@ const usePoolPages = (enabled: boolean) => {
     [read],
   );
   const answer = useLibraryQuery<readonly (readonly Seed[])[] | null>(enabled ? query : null, null);
-  const [shown, setShown] = useState<readonly (readonly Seed[])[] | null>(
-    () => keptPages ?? snapshotSection("magicQueue") ?? null,
-  );
-  if (answer !== null && answer !== shown) setShown(answer);
   // Kept for the session, and noted for the next snapshot once read.
   useSnapshotted("magicQueue", answer ?? undefined);
   useEffect(() => {
@@ -134,18 +158,16 @@ const usePoolPages = (enabled: boolean) => {
   }, [answer]);
   // A seed disliked while the row shows leaves it at once; the next draw fills its place.
   const disliked = useDislikedSongs(enabled);
-  const drawn = answer ?? shown;
-  const pages = useMemo(
-    () =>
-      drawn === null
-        ? null
-        : drawn.map((page) =>
-            withoutDisliked(page, disliked, (seed) =>
-              seed.source === "library" ? { id: seed.song.id } : { videoId: seed.song.videoId },
-            ),
-          ),
-    [drawn, disliked],
-  );
+  const [shown, setShown] = useState(() => {
+    const drawn = answer ?? keptPages ?? snapshotSection("magicQueue") ?? null;
+    return { drawn, disliked, pages: visiblePages(drawn, disliked, null) };
+  });
+  const drawn = answer ?? shown.drawn;
+  let pages = shown.pages;
+  if (drawn !== shown.drawn || disliked !== shown.disliked) {
+    pages = visiblePages(drawn, disliked, shown.pages);
+    setShown({ drawn, disliked, pages });
+  }
   return { pages, setRead };
 };
 
@@ -164,9 +186,11 @@ export const useMagicQueueSection = (
   // Null until the mixes are first drawn from.
   const [mixPicks, setMixPicks] = useState<MagicQueueMixPicks | null>(null);
   // Memoized, as the section it returns: Discover renders often, and its rows take it (#1423).
+  const fallback = pages?.some((page) => page.length > 0) ? undefined : artistMixes;
   const row = useMemo(
-    () => magicQueueRow({ ytMusic, pages, artistMixes }),
-    [ytMusic, pages, artistMixes],
+    () =>
+      magicQueueRow({ ytMusic, pages, artistMixes: fallback ?? { kind: "hidden", failed: false } }),
+    [ytMusic, pages, fallback],
   );
   const { shown, picks } = useMemo(
     () => magicQueueShown(row, mixPicks, Math.random),

@@ -96,20 +96,6 @@ object JsRuntime {
     task.end()
   }
 
-  /**
-   * [DEBUG-5d1a] Temporary: whether the headless task runs and who holds the runtime,
-   * for ScreenOffProbe's lines. Remove with it.
-   */
-  fun debugState(): String {
-    val owned = "runtime owners: ${owners.names().ifEmpty { listOf("none") }.joinToString("+")}"
-    val state = task.describe(host?.currentReactContext) { context, id ->
-      val tasks = HeadlessJsTaskContext.getInstance(context)
-      val running = if (tasks.isTaskRunning(id)) "running" else "not running"
-      "$running (any active: ${tasks.hasActiveTasks()})"
-    }
-    return "$state, $owned"
-  }
-
   /** Starts the task in [context] unless it already runs there. */
   private fun startTask(context: ReactContext) {
     // Posted so a start from React Native's own callback doesn't re-enter it.

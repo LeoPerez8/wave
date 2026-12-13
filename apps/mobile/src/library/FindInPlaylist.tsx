@@ -15,6 +15,7 @@ import {
   type ReactNode,
   type RefObject,
   useCallback,
+  useDeferredValue,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -75,6 +76,7 @@ export const entryText = (
 
 export interface FindInList<T = unknown> {
   readonly query: string;
+  readonly onFocusChange: (focused: boolean) => void;
   readonly onChange: (query: string) => void;
   /**
    * Empties the query without taking the list back to where it was before it: what replaces
@@ -136,6 +138,7 @@ export function useFindInList<T>(
   scrollTo: (y: number) => void,
   findable = true,
   inTab = false,
+  deferFilter = false,
 ): FindInList<T> {
   const { height } = useWindowDimensions();
   const keepVisible = useKeepFindVisible();
@@ -153,9 +156,15 @@ export function useFindInList<T>(
     () => createFindableList(songs, describe, findable),
     [songs, describe, findable],
   );
-  const { found, songs: shown, placeOf } = useMemo(() => list.show(query), [list, query]);
-  // Ready for the first letter, prepared between frames: never in the render that opens the list.
+  // Keep the input responsive. Clearing must restore the full list before its saved scroll.
+  const deferred = useDeferredValue(deferFilter ? query : "");
+  const filter = deferFilter && hasFindQuery(query) ? deferred : query;
+  const { found, songs: shown, placeOf } = useMemo(() => list.show(filter), [list, filter]);
+  // Hidden lists never ask for a turn. A focused field prepares between keystrokes.
+  const [focused, onFocusChange] = useState(false);
+  const preparingFind = findable && (focused || hasFindQuery(query));
   useEffect(() => {
+    if (!preparingFind) return;
     const preparing = new AbortController();
     appRuntime
       .runPromise(runSteps(list.prepare(), freeTurnEffect).pipe(namedWork("Find in list")), {
@@ -163,7 +172,7 @@ export function useFindInList<T>(
       })
       .catch(() => {});
     return () => preparing.abort();
-  }, [list]);
+  }, [list, preparingFind]);
   // The list's latest scroll handles, for a change made after the render that passed them.
   const scroll = useRef({ offset, scrollTo });
   useLayoutEffect(() => {
@@ -207,19 +216,36 @@ export function useFindInList<T>(
     const frame = requestAnimationFrame(() => scroll.current.scrollTo(y));
     return () => cancelAnimationFrame(frame);
   }, [pinned]);
-  return {
-    query,
-    onChange,
-    clear,
-    found,
-    shown,
-    placeOf,
-    pinned,
-    initialOffset,
-    initialScrollOffset: queried ? undefined : initialOffset,
-    openingOffset: placement.initialOffset,
-    minHeight,
-  };
+  return useMemo(
+    () => ({
+      query,
+      onFocusChange,
+      onChange,
+      clear,
+      found,
+      shown,
+      placeOf,
+      pinned,
+      initialOffset,
+      initialScrollOffset: queried ? undefined : initialOffset,
+      openingOffset: placement.initialOffset,
+      minHeight,
+    }),
+    [
+      query,
+      onFocusChange,
+      onChange,
+      clear,
+      found,
+      shown,
+      placeOf,
+      pinned,
+      initialOffset,
+      queried,
+      placement.initialOffset,
+      minHeight,
+    ],
+  );
 }
 
 /**
@@ -233,6 +259,7 @@ export function useFindInLegendList<T>(
   describe: (song: T) => PlaylistFindText | null,
   enabled: boolean,
   inTab = false,
+  deferFilter = false,
 ): FindInList<T> {
   return useFindInList(
     songs,
@@ -241,6 +268,7 @@ export function useFindInLegendList<T>(
     (y) => void list.current?.scrollToOffset({ offset: y, animated: false }),
     enabled,
     inTab,
+    deferFilter,
   );
 }
 
@@ -345,6 +373,7 @@ export function FindField({
     <SearchField
       value={find.query}
       onChange={find.onChange}
+      onFocusChange={find.onFocusChange}
       placeholder={placeholder}
       accessibilityLabel={placeholder}
     />

@@ -6,9 +6,8 @@ import {
 } from "@wave/core";
 import { playlistSongSetting, usePlaylistSongSort } from "@/library/playlistSongSetting";
 import { orderPlaylistEntries, PlaylistSongSortButton } from "@/library/playlistSongSort";
-import { releaseAnswers } from "@/library/releaseAnswers";
+import { usePlaylistDates } from "@/library/usePlaylistDates";
 import { releaseStatus } from "@/library/releaseDates";
-import { typedReleaseDates } from "@/library/typedReleaseDates";
 import { useScreenContent } from "@/lib/screenTiming";
 import { useLocalisation } from "@/localisation/localisation";
 import IconDots from "@tabler/icons-react-native/IconDots";
@@ -294,16 +293,23 @@ export default function PlaylistScreen() {
   const { strings } = useLocalisation();
   const { id } = useLocalSearchParams<{ id: string }>();
   const playlistId = parseId(id);
-  const dates = releaseAnswers.useValue();
-  const typed = typedReleaseDates.useValue();
   const rawDetail = usePlaylist(playlistId);
   const sort = usePlaylistSongSort(rawDetail?.playlist.syncId ?? String(playlistId));
+  const releaseDates = usePlaylistDates(sort.key === "releaseDate" ? rawDetail?.items : undefined);
   const detail = useMemo(
     () =>
-      rawDetail == null
+      rawDetail == null || sort.key === "custom"
         ? rawDetail
-        : { ...rawDetail, items: orderPlaylistEntries(rawDetail.items, sort, dates, typed) },
-    [rawDetail, sort, dates, typed],
+        : {
+            ...rawDetail,
+            items: orderPlaylistEntries(
+              rawDetail.items,
+              sort,
+              releaseDates?.dates,
+              releaseDates?.typed,
+            ),
+          },
+    [rawDetail, sort, releaseDates],
   );
   useScreenContent(detail !== undefined);
   const known = useKnownRow("playlist", playlistId);
@@ -336,7 +342,7 @@ export default function PlaylistScreen() {
           playlistId={playlist.id}
           canAddSongs={playlistId > 0}
           customOrder={sort.key === "custom"}
-          showReleaseYear={sort.key === "releaseDate"}
+          releaseDates={releaseDates}
           items={items}
           members={collaboration?.members}
           header={<PlaylistHead shown={{ playlist, items }} collaboration={collaboration} />}

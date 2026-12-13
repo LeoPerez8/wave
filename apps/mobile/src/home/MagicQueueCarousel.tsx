@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { memo, useEffect, useState, type ReactNode } from "react";
 import { View } from "react-native";
 import Animated, {
   useAnimatedRef,
@@ -55,16 +55,16 @@ export function MagicQueueCarousel({
     pages: pages.map((page) => page.key),
     index,
   };
-  // The row starts over at its page when its width or the pages before that page change
-  // (`magicQueueCarouselRestarts`); a swipe and a page joining after it leave it mounted.
+  // The row starts over at its page when its width changes meaningfully (>= 1 dp) or the pages
+  // before that page change (`magicQueueCarouselRestarts`); subpixel layout rounding, a swipe and
+  // a page joining after it leave it mounted at its stable width (#2175).
   const [row, setRow] = useState({ shown: now, starts: 0 });
-  const starts = row.starts + (magicQueueCarouselRestarts(row.shown, now) ? 1 : 0);
-  if (
-    starts !== row.starts ||
-    row.shown.index !== index ||
-    row.shown.pages.join("|") !== now.pages.join("|")
-  )
-    setRow({ shown: now, starts });
+  const restarted = magicQueueCarouselRestarts(row.shown, now);
+  const starts = row.starts + (restarted ? 1 : 0);
+  const stablePageWidth = restarted ? pageWidth : row.shown.width;
+  const nextShown = restarted ? now : { ...now, width: stablePageWidth };
+  if (restarted || row.shown.index !== index || row.shown.pages.join("|") !== now.pages.join("|"))
+    setRow({ shown: nextShown, starts });
   return (
     <View style={{ marginHorizontal: -grid.margin }}>
       <CarouselScrollView
@@ -72,7 +72,7 @@ export function MagicQueueCarousel({
         pages={pages}
         index={index}
         onIndex={onIndex}
-        pageWidth={pageWidth}
+        pageWidth={stablePageWidth}
       />
     </View>
   );
@@ -150,7 +150,7 @@ const DOT = CELL * 0.75;
  * accent. TalkBack hears it as one adjustable control saying [label] (the
  * page's name and its place), whose adjust moves a page forward or back.
  */
-export function CarouselPageDots({
+export const CarouselPageDots = memo(function CarouselPageDots({
   count,
   index,
   label,
@@ -190,4 +190,4 @@ export function CarouselPageDots({
       ))}
     </View>
   );
-}
+});

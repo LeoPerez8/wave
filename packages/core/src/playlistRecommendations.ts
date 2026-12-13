@@ -15,7 +15,7 @@ import {
   type GenreTally,
 } from "./genreAffinity.ts";
 import { magicArtistKey, type MagicSong } from "./magicQueue.ts";
-import { rankRadioSongs, type RadioRankingPage } from "./radioRanking.ts";
+import { rankRadioSongsSteps, type RadioRankingPage } from "./radioRanking.ts";
 import { normalizeSearchText } from "./search.ts";
 import {
   growingLibraryMatches,
@@ -311,14 +311,18 @@ function* rankedPlaylistRecommendationsSteps(
   const present = yield* playlistRecordingMatchSteps(playlist);
   const excluded = yield* playlistRecordingMatchSteps(sources.exclude ?? []);
   // A dismissed recording never returns, unless the playlist accepted it since.
-  const accepted = yield* playlistRecordingMatchSteps(
-    signals.flatMap((signal) => (signal.value === 1 ? [signal.track] : [])),
-  );
-  const dismissed = yield* playlistRecordingMatchSteps(
-    signals.flatMap((signal) =>
-      signal.value === -1 && accepted(signal.track) === null ? [signal.track] : [],
-    ),
-  );
+  const acceptedTracks: PlaylistRecommendationTrack[] = [];
+  for (const signal of signals) {
+    if (signal.value === 1) acceptedTracks.push(signal.track);
+    yield;
+  }
+  const accepted = yield* playlistRecordingMatchSteps(acceptedTracks);
+  const dismissedTracks: PlaylistRecommendationTrack[] = [];
+  for (const signal of signals) {
+    if (signal.value === -1 && accepted(signal.track) === null) dismissedTracks.push(signal.track);
+    yield;
+  }
+  const dismissed = yield* playlistRecordingMatchSteps(dismissedTracks);
   const playlistArtists = new Set<string>();
   for (const track of playlist) {
     for (const artist of track.artists) {
@@ -337,7 +341,7 @@ function* rankedPlaylistRecommendationsSteps(
     yield;
   }
   const streams = sources.online !== false && sources.ytMusicEnabled !== false;
-  const ranked = rankRadioSongs(
+  const ranked = yield* rankRadioSongsSteps(
     { artists: [...seedArtists], profile },
     {
       pages: sources.pages ?? [],

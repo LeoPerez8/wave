@@ -61,7 +61,12 @@ import type {
   SongRow,
   TrackDetails,
 } from "@wave/client";
-import { saveReleaseDate, saveTypedReleaseDate } from "@wave/client/db/releaseDates";
+import {
+  saveReleaseDate,
+  saveTypedReleaseDate,
+  undatedStreamedPlaylistRows,
+  undatedStreamedPlaylistSteps,
+} from "@wave/client/db/releaseDates";
 import { streamGenres, streamedSongGenres } from "@wave/client/db/streamedGenres";
 import { streamGenreHints } from "@wave/client/db/genreClassifications";
 import type { GenrePass } from "@wave/client/genreClassifier";
@@ -112,7 +117,7 @@ import {
   selectDismissedFollowSuggestions,
   undoFollowSuggestionDismissal,
 } from "@wave/client/db/followSuggestionDismissals";
-import { selectDownloadsToForget } from "@wave/client/db/downloadRecovery";
+import { downloadRecoverySteps, selectDownloadsToForget } from "@wave/client/db/downloadRecovery";
 import {
   selectListDownloadMembers,
   type DownloadListMembers,
@@ -127,6 +132,7 @@ import {
   streamedLibraryPlays,
   recapPlays,
   type PlayedArtist,
+  type PlayedEntityLimits,
   type PlayedEntityTotals,
   type PlayedArtistSongs,
   type RecapPlays,
@@ -248,6 +254,8 @@ import {
   type PlayTotals,
   type SongPlayTotals,
   type ListeningSums,
+  EVERY_PLAY,
+  STATS_SEE_ALL,
   type StatsWindow,
   type TryAgainAnswered,
   type UnsearchedSong,
@@ -274,6 +282,7 @@ import {
 import * as Context from "effect/Context";
 import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 
 import {
@@ -537,6 +546,8 @@ import { streamedSongsRead, streamedSongsSteps } from "@wave/client/db/streamedS
 import { keyRecordings, stampLook, stampLooksKept, stampPreference } from "@wave/client/db/sync";
 import {
   filesGone,
+  orderVanishedFiles,
+  leaveFiles,
   removeSongs,
   selectAlbumsMissingSongs,
   selectMissingSongs,
@@ -873,6 +884,10 @@ export class LibraryStore extends Context.Service<
     readonly skipFiles: (files: readonly SkippedFile[]) => Effect.Effect<number, LibraryStoreError>;
     /** Forgets the skipped files at [paths]: gone, or music after all. */
     readonly unskipFiles: (paths: readonly string[]) => Effect.Effect<void, LibraryStoreError>;
+    /** Order a long scan cleanup so deleting duplicate recordings preserves the first star. */
+    readonly orderVanishedFiles: (
+      paths: readonly string[],
+    ) => Effect.Effect<readonly string[], LibraryStoreError>;
     /** What identifies the indexed files at [paths] when they turn up elsewhere. */
     readonly indexedFiles: (
       paths: readonly string[],
@@ -884,7 +899,10 @@ export class LibraryStore extends Context.Service<
      * without tracks go (also after tag changes, so call it once per scan).
      * With no files, it does nothing when nothing was written since it last ran.
      */
-    readonly filesGone: (paths: readonly string[]) => Effect.Effect<void, LibraryStoreError>;
+    readonly filesGone: (
+      paths: readonly string[],
+      more?: boolean,
+    ) => Effect.Effect<void, LibraryStoreError>;
     /**
      * Takes these songs out of the Library and, signed in, out of the Wave
      * account (Remove from Library; Delete once their files are gone).
@@ -1093,6 +1111,8 @@ export class LibraryStore extends Context.Service<
       id: number,
       date: string | null,
     ) => Effect.Effect<{ readonly path: string | null } | null, LibraryStoreError>;
+    /** Distinct undated streamed YT Music songs held by live playlists, for background release lookups. */
+    readonly undatedStreamedPlaylistSongs: Effect.Effect<readonly YtAlbumSong[], LibraryStoreError>;
     /** Every playlist by name, with its mosaic. */
     readonly listPlaylists: Effect.Effect<readonly PlaylistRow[], LibraryStoreError>;
     /** When a song last played from each playlist, by playlist id (never played: absent). */
@@ -1409,8 +1429,9 @@ export class LibraryStore extends Context.Service<
      */
     readonly playedEntityTotals: (
       window: StatsWindow,
+      limits?: PlayedEntityLimits,
     ) => Effect.Effect<PlayedEntityTotals, LibraryStoreError>;
-    /** `playedEntityTotals`' artists alone, without reading albums. */
+    /** `playedEntityTotals`' artists, sharing Stats' replay when the windows match. */
     readonly playedArtistTotals: (
       window: StatsWindow,
       limit?: number,
@@ -2012,53 +2033,77 @@ const make = Effect.gen(function* () {
       return read;
     };
   };
-  const windowKey = (window: StatsWindow) => `${window.from}:${window.to}`;
   const playedEntitiesRead = keptReads(
-    windowKey,
-    (window: StatsWindow) => (db) => playedTotalsRead(db, window, true),
-  );
-  const playedArtistsRead = keptReads(
-    ({ window, limit }: { readonly window: StatsWindow; readonly limit?: number }) =>
-      `${windowKey(window)}:${limit ?? "all"}`,
-    ({ window, limit }) =>
+    ({ window, limit, albums }: { window: StatsWindow; limit: number; albums: boolean }) =>
+      `${window.from}:${window.to}:${limit}:${albums}`,
+    ({ window, limit, albums }) =>
       (db) =>
-        playedTotalsRead(db, window, false, limit),
+        playedTotalsRead(db, window, albums, limit, limit),
   );
-  // Totals kept per UTC day of the window and per database write: a new play is a write, so it
-  // is summed with the real now; between writes the same day's window ends where the last one did.
-  const windowDayKey = (window: StatsWindow) =>
-    `${window.from === null ? "all" : Math.floor(window.from / 86_400_000)}:${Math.floor(window.to / 86_400_000)}`;
-  const playedTotalsCache = new Map<string, PlayedEntityTotals>();
+  // Home and Stats can start the same ranking a few ticks apart. Only a running read
+  // can absorb that clock skew. A completed sliding window may already have lost a play.
+  const JOIN_SKEW_MS = 1_000;
+  type TotalsRead = Effect.Effect<PlayedEntityTotals, LibraryStoreError>;
+  type Ranking = { read: TotalsRead; period: string; to: number; pending: boolean };
+  const playedTotalsCache = new Map<string, Ranking>();
   const memoizedPlayedTotals = (
     window: StatsWindow,
-    withAlbums: boolean,
-    artistLimit?: number,
-  ): Effect.Effect<PlayedEntityTotals, LibraryStoreError> =>
-    Effect.suspend(() => {
-      const key = `${windowDayKey(window)}:${writesNow()}:${withAlbums}:${artistLimit ?? "all"}`;
-      const cached = playedTotalsCache.get(key);
-      if (cached !== undefined) {
-        playedTotalsCache.delete(key);
-        playedTotalsCache.set(key, cached);
-        return Effect.succeed(cached);
+    { albums = Infinity, artists = Infinity }: PlayedEntityLimits = {},
+  ): TotalsRead =>
+    Effect.gen(function* () {
+      // The mix builder and follow suggestions use a separate, open-ended artist window.
+      const withAlbums = albums > 0 || window.to !== EVERY_PLAY.to;
+      const limit = Math.max(withAlbums ? STATS_SEE_ALL : 0, albums, artists);
+      const stamp = writesNow();
+      const duration = window.from === null ? "all" : window.to - window.from;
+      const period = `${duration}:${stamp}:${withAlbums}:${limit}`;
+      const key = `${period}:${window.from}:${window.to}`;
+      let ranking = playedTotalsCache.get(key);
+      if (ranking === undefined && stamp !== null) {
+        for (const running of playedTotalsCache.values()) {
+          if (
+            running.pending &&
+            running.period === period &&
+            Math.abs(running.to - window.to) <= JOIN_SKEW_MS
+          ) {
+            ranking = running;
+            break;
+          }
+        }
       }
-      const read = withAlbums
-        ? playedEntitiesRead(window)
-        : playedArtistsRead({ window, limit: artistLimit });
-      return Effect.map(
-        attemptStepped(
+      if (ranking === undefined) {
+        const read = attemptStepped(
           withAlbums ? "sum up played albums and artists" : "sum up played artists",
           PLAY_TOTALS_FALLBACK,
-          read,
+          playedEntitiesRead({ window, limit, albums: withAlbums }),
           playedTotalsSteps,
-        ),
-        (totals) => {
-          playedTotalsCache.set(key, totals);
-          if (playedTotalsCache.size > 8)
-            playedTotalsCache.delete(playedTotalsCache.keys().next().value!);
-          return totals;
-        },
-      );
+        );
+        // Publish before starting. A failed or interrupted read must never block a retry.
+        const shared: TotalsRead = yield* Effect.cached(
+          Effect.onExit(read, (exit) =>
+            Effect.sync(() => {
+              const current = playedTotalsCache.get(key);
+              if (current?.read !== shared) return;
+              if (Exit.isSuccess(exit)) current.pending = false;
+              else playedTotalsCache.delete(key);
+            }),
+          ),
+        );
+        ranking = { read: shared, period, to: window.to, pending: true };
+      }
+      // A join is not a result for the joining window. Keep only the original exact key.
+      if (stamp !== null && ranking.to === window.to) {
+        playedTotalsCache.delete(key);
+        playedTotalsCache.set(key, ranking);
+        if (playedTotalsCache.size > 8)
+          playedTotalsCache.delete(playedTotalsCache.keys().next().value!);
+      }
+      const result = yield* ranking.read;
+      return {
+        albums: albums < result.albums.length ? result.albums.slice(0, albums) : result.albums,
+        artists:
+          artists < result.artists.length ? result.artists.slice(0, artists) : result.artists,
+      };
     });
   const playlistOpeningRead = keptReads(
     ({ id, scope }: { readonly id: number; readonly scope: TrackScope | undefined }) =>
@@ -2350,8 +2395,30 @@ const make = Effect.gen(function* () {
     matchingSong: (song) => attempt("read matching song", (db) => selectMatchingSong(db, song)),
     matchingSongs: (songs) =>
       attempt("read matching songs", (db) => selectMatchingSongs(db, songs)),
-    downloadsToForget: (jobs) =>
-      attempt("read downloaded files", (db) => selectDownloadsToForget(db, jobs)),
+    downloadsToForget: (jobs) => {
+      const operation = "read downloaded files";
+      return readBoundary(
+        operation,
+        () => readHere(operation, (db) => selectDownloadsToForget(db, jobs)),
+        async (replay, wait) => {
+          const { value } = await finishReplaySteps(
+            downloadRecoverySteps(jobs),
+            now,
+            LIBRARY_READ_REPLAY,
+            wait,
+          );
+          return readSteppedOffThread(
+            replay,
+            operation,
+            LIBRARY_READ_REPLAY,
+            value.read,
+            value.match,
+            undefined,
+            wait,
+          );
+        },
+      );
+    },
     listSongs: Effect.suspend(() => {
       const at = writesNow();
       return Effect.tap(
@@ -2458,9 +2525,18 @@ const make = Effect.gen(function* () {
 
     indexedFiles: (paths) => attempt("read missing files", (db) => indexedFiles(db, paths)),
 
-    filesGone: (paths) =>
+    orderVanishedFiles: (paths) =>
+      attempt("order missing files", (reader) => orderVanishedFiles(reader, paths)),
+    filesGone: (paths, more = false) =>
       writeAttempt("update songs whose files are gone", () => {
         if (paths.length === 0 && prunedAt === writes()) return;
+        // Prune once, after the last group. An interrupted scan leaves cleanup
+        // due even when the next scan finds no further missing paths.
+        if (more) {
+          db.transaction((tx) => leaveFiles(tx, paths, Date.now()));
+          prunedAt = null;
+          return;
+        }
         filesGone(db, splits, paths, Date.now());
         prunedAt = writes();
       }),
@@ -2572,9 +2648,15 @@ const make = Effect.gen(function* () {
     }),
 
     saveReleaseDate: (id, date) =>
-      attempt("save release date", (db) => saveReleaseDate(db, id, date)),
+      writeAttempt("save release date", () => saveReleaseDate(db, id, date)),
     saveTypedReleaseDate: (id, date) =>
-      attempt("save typed release date", (db) => saveTypedReleaseDate(db, id, date)),
+      writeAttempt("save typed release date", () => saveTypedReleaseDate(db, id, date)),
+    undatedStreamedPlaylistSongs: attemptStepped(
+      "read undated streamed playlist songs",
+      LIBRARY_READ_REPLAY,
+      undatedStreamedPlaylistRows,
+      undatedStreamedPlaylistSteps,
+    ),
     listPlaylists: attempt("list playlists", (db) => selectPlaylists(db)),
 
     playlistsLastPlayed: attempt("read when playlists last played", (db) =>
@@ -2844,9 +2926,12 @@ const make = Effect.gen(function* () {
       ),
 
     // While the kept totals settle these sum the history: the summing runs in steps.
-    playedEntityTotals: (window) => memoizedPlayedTotals(window, true),
+    playedEntityTotals: memoizedPlayedTotals,
     playedArtistTotals: (window, limit) =>
-      Effect.map(memoizedPlayedTotals(window, false, limit), (totals) => totals.artists),
+      Effect.map(
+        memoizedPlayedTotals(window, { albums: 0, artists: limit }),
+        (totals) => totals.artists,
+      ),
     keptArtistSongs: attempt("read the artists of kept songs", (db) => keptArtistSongs(db)),
     streamedLibraryPlays: attempt("sum up the Library songs' streamed plays", (db) =>
       streamedLibraryPlays(db),

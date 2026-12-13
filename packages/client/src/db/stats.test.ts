@@ -688,6 +688,13 @@ describe("One artist's plays", () => {
     }
   });
 
+  test("without future plays the artist page needs no raw events", () => {
+    seedLibrary();
+    const miles = artistNamed("Miles Davis");
+    const { queries } = traceQueries(db, () => artistPlays(db, miles, now + 10000));
+    assert.ok(queries.every((q) => !q.sql.includes("play_events")));
+  });
+
   test("find the artist's songs and their plays through indexes, never reading a whole table", () => {
     seedLibrary();
     const { queries } = traceQueries(db, () => artistPlays(db, artistNamed("Miles Davis"), now));

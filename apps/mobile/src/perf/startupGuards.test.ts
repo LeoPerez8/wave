@@ -164,3 +164,11 @@ test("Home's DJ card reads the Wave account only when it's left in Jam (#1607)",
     "the account is read only while wanted",
   );
 });
+
+test("background release-date lookups start after the first screen settles", () => {
+  const services = read("services.ts");
+  assert.match(
+    services,
+    /if \(by === "app"\) afterFirstSettled\("releaseDates", startReleaseDates\);/,
+  );
+});
