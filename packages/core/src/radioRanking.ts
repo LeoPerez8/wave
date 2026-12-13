@@ -2,7 +2,7 @@
 import { artistNeighbourhood, type ArtistGraph } from "./artistGraph.ts";
 import { finishSteps, sortSteps } from "./buildSteps.ts";
 import { isDisliked, NO_DISLIKES, type DislikedSongs } from "./dislikes.ts";
-import { songGenreWeights } from "./genreMixes.ts";
+import { songGenreWeights } from "./genreWeights.ts";
 import {
   GENRE_AFFINITY_THRESHOLD,
   genreAffinity,

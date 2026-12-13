@@ -28,6 +28,7 @@ import { artistNeighbourhoodSteps, type ArtistGraph } from "./artistGraph.ts";
 import { identityKey } from "./library.ts";
 import { freshFirstSteps, type MixRefreshAvoid } from "./mixRefresh.ts";
 import { ytArtistQuery } from "./ytArtist.ts";
+import { GENRE_HINT_WEIGHT } from "./genreWeights.ts";
 
 /** A genre family: the tags that sound alike, under one name. */
 export interface GenreFamily {
@@ -626,38 +627,6 @@ export const songFamilies = (song: SongGenres, context?: GenreFamilyContext): Ge
       rapFunk: () => genreFamily(RAP_FUNK, context),
     },
   );
-
-/**
- * How much a genre hint weighs beside a confirmed genre (a song's own, or a confirmed
- * classification's): Magic Queue and the Genre mixes count a hinted song at this share.
- */
-export const GENRE_HINT_WEIGHT = 0.5;
-
-/** One genre key a song counts in, with how much it counts. */
-export interface SongGenreWeight {
-  /** A family key (`GenreFamily.key`). */
-  readonly key: string;
-  /** 1 for a genre of its own, `GENRE_HINT_WEIGHT` for a hint. */
-  readonly weight: number;
-  /** It is a hint: it may count a song in, and never alone take it out. */
-  readonly hint: boolean;
-}
-
-/**
- * The genres a song counts in as Magic Queue weighs it ([genre] and [hint], family keys): its
- * genre at full weight, else its hint at `GENRE_HINT_WEIGHT`, else none. The one rule every
- * reader of a song's genre and hint follows.
- */
-export const songGenreWeights = (song: {
-  readonly genre: string | null;
-  readonly hint?: string | null | undefined;
-}): readonly SongGenreWeight[] => {
-  if (song.genre != null && song.genre.trim() !== "")
-    return [{ key: song.genre, weight: 1, hint: false }];
-  if (song.hint != null && song.hint.trim() !== "")
-    return [{ key: song.hint, weight: GENRE_HINT_WEIGHT, hint: true }];
-  return [];
-};
 
 /**
  * The families a Library song's genre hints (`DiscoverLibrarySong.genreHints`) name, each once:

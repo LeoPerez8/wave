@@ -12,6 +12,7 @@ import { genreFamily } from "./genreMixes.ts";
 import { sourceGenreLabels, type BrazilianFunkSignals } from "./genreSourceNames.ts";
 import { DISTRIBUTOR_GENRE_ORIGIN, songLookup } from "./lyricsAndGenre.ts";
 import { isSameRecording, type RecordingMatchSide } from "./recordingMatch.ts";
+import { isRecord } from "./storedJson.ts";
 
 /** Requests a device makes to the Search API in a minute at most: under the ~20 Apple states. */
 export const APPLE_SEARCH_REQUESTS_PER_MINUTE = 18;
@@ -69,9 +70,6 @@ export interface AppleSearchTrack extends RecordingMatchSide {
   /** Apple's primary genre for the track; null when it gives none. */
   readonly genreName: string | null;
 }
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null;
 
 const text = (value: unknown): string | null =>
   typeof value === "string" && value.trim() !== "" ? value.trim() : null;

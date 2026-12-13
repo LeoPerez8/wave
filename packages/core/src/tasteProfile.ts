@@ -8,7 +8,7 @@
  */
 
 import { indexSteps } from "./buildSteps.ts";
-import { songGenreWeights } from "./genreMixes.ts";
+import { songGenreWeights } from "./genreWeights.ts";
 import type { MagicSong } from "./magicQueue.ts";
 import { ORBIT_PLAY_CONTEXT, type PlayContext, type PlayEvent } from "./playEvents.ts";
 

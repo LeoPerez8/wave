@@ -446,12 +446,24 @@ export const latestPendingGenreStream = (
 export const confirmedStreamGenres = (
   db: LibraryDatabase,
   videoIds: readonly string[],
+): Map<string, string[]> =>
+  videoClassificationGenres(
+    db,
+    videoIds,
+    sql`g.outcome = 'confirmed' AND g.reason NOT IN ('manualPrimary', 'fileTag')`,
+  );
+
+/** The genres of the classifications of the streams [videoIds] that [where] keeps, by video id. */
+const videoClassificationGenres = (
+  db: LibraryDatabase,
+  videoIds: readonly string[],
+  where: SQL,
 ): Map<string, string[]> => {
   if (videoIds.length === 0) return new Map();
   const rows = db.all<{ copy: string; genres: string }>(
     sql`SELECT c.copy, g.genres FROM genre_copies c
       JOIN genre_classifications g ON g.recording = c.recording
-      WHERE g.outcome = 'confirmed' AND g.reason NOT IN ('manualPrimary', 'fileTag')
+      WHERE ${where}
         AND c.copy IN (SELECT 'video:' || value FROM json_each(${JSON.stringify(videoIds)}))`,
   );
   return new Map(
@@ -513,21 +525,4 @@ export const trackGenreHints = (
 export const streamGenreHints = (
   db: LibraryDatabase,
   videoIds: readonly string[],
-): Map<string, string[]> => {
-  if (videoIds.length === 0) return new Map();
-  const rows = db.all<{ copy: string; genres: string }>(
-    sql`SELECT c.copy, g.genres FROM genre_copies c
-      JOIN genre_classifications g ON g.recording = c.recording
-      WHERE g.outcome = 'provisional'
-        AND c.copy IN (SELECT 'video:' || value FROM json_each(${JSON.stringify(videoIds)}))`,
-  );
-  return new Map(
-    rows.flatMap((row) => {
-      const hints = readGenreHints(row.genres);
-      const parsed = parseGenreCopy(row.copy);
-      return parsed !== null && "videoId" in parsed && hints.length > 0
-        ? [[parsed.videoId, hints] as const]
-        : [];
-    }),
-  );
-};
+): Map<string, string[]> => videoClassificationGenres(db, videoIds, sql`g.outcome = 'provisional'`);

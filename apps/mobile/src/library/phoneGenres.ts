@@ -86,7 +86,7 @@ export const wakePhoneGenres = (
 };
 
 /** How the app starts the phone's genre classification. */
-export type PhoneGenresStart = Omit<PhoneGenresOptions, "db"> & {
+type PhoneGenresStart = Omit<PhoneGenresOptions, "db"> & {
   readonly triggers: PhoneGenreTriggers;
 };
 
