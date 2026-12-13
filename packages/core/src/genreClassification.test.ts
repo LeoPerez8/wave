@@ -1,0 +1,212 @@
+import assert from "node:assert/strict";
+import { describe, test } from "node:test";
+
+import {
+  DEEZER_GENRE_SOURCE,
+  GENRE_HOST_PAUSE_MS,
+  GENRE_HOST_READY,
+  catalogueOf,
+  classifyGenre,
+  decideGenre,
+  genreClassificationVersion,
+  genreHostAfter,
+  genreHostOpen,
+  genrePassOrder,
+  genreRecordingKey,
+  shownGenresOf,
+  type DeezerGenreFinding,
+  type GenreRecording,
+  type GenreSourceAnswer,
+} from "./index.ts";
+
+const song: GenreRecording = {
+  title: "Night Drive",
+  credit: "Aurora Lane",
+  album: "Neon Roads",
+  durationMs: 200_000,
+};
+
+const deezer = (
+  finding: Partial<DeezerGenreFinding>,
+  version = DEEZER_GENRE_SOURCE.version,
+): GenreSourceAnswer => ({
+  source: "deezer",
+  version,
+  checkedAt: 1,
+  finding: { albumId: 7, albumGenres: [], artistAlbumGenres: [], ...finding },
+});
+
+describe("classifyGenre", () => {
+  test("a Deezer album alone is a provisional hint with its evidence", () => {
+    const { decision, ask } = classifyGenre({
+      recording: song,
+      answers: [deezer({ albumGenres: ["Eletrônica", "Pop"] })],
+    });
+    assert.equal(decision.outcome, "provisional");
+    assert.equal(decision.reason, "albumOnly");
+    assert.deepEqual(decision.genres, ["Eletrônica", "Pop"]);
+    assert.deepEqual(
+      decision.evidence.map((used) => [used.source, used.scope, used.version]),
+      [["deezer", "albumEdition", DEEZER_GENRE_SOURCE.version]],
+    );
+    assert.deepEqual(ask, []);
+  });
+
+  test("asks a source without an answer, or with one from an older version", () => {
+    assert.deepEqual(classifyGenre({ recording: song, answers: [] }).ask, [DEEZER_GENRE_SOURCE]);
+    assert.deepEqual(classifyGenre({ recording: song, answers: [deezer({}, "deezer/0")] }).ask, [
+      DEEZER_GENRE_SOURCE,
+    ]);
+    assert.deepEqual(classifyGenre({ recording: song, answers: [deezer({})] }).ask, []);
+  });
+
+  test("the file tag and the listener's choice win, and nothing is asked", () => {
+    const tagged = classifyGenre({ recording: song, fileTag: ["Jazz"], answers: [] });
+    assert.equal(tagged.decision.reason, "fileTag");
+    assert.deepEqual(tagged.decision.genres, ["Jazz"]);
+    assert.deepEqual(tagged.ask, []);
+    const chosen = classifyGenre({
+      recording: song,
+      manualPrimary: "Blues",
+      fileTag: ["Jazz"],
+      answers: [deezer({ albumGenres: ["Rock"] })],
+    });
+    assert.deepEqual(chosen.decision.genres, ["Blues"]);
+    assert.deepEqual(chosen.ask, []);
+  });
+
+  test("a match with nothing found, or names that claim nothing, leaves it unknown", () => {
+    assert.equal(
+      classifyGenre({ recording: song, answers: [deezer({ albumId: null })] }).decision.outcome,
+      "unknown",
+    );
+    assert.equal(
+      classifyGenre({ recording: song, answers: [deezer({ albumGenres: ["Brasileira"] })] })
+        .decision.outcome,
+      "unknown",
+    );
+  });
+
+  test("Soul & Funk from an MC with no second signal stays a Brazilian funk hint", () => {
+    const { decision } = classifyGenre({
+      recording: { ...song, credit: "MC Faísca" },
+      answers: [deezer({ albumGenres: ["Soul & Funk"] })],
+    });
+    assert.equal(decision.outcome, "provisional");
+    assert.deepEqual(decision.genres, [catalogueOf("en").discover.brazilianFunk]);
+  });
+
+  test("without album genres, the artist's usual genres are a provisional artist claim", () => {
+    const { decision } = classifyGenre({
+      recording: song,
+      answers: [
+        deezer({
+          albumGenres: [],
+          artistAlbumGenres: [["Rock", "Alternativo"], ["Rock"], ["Jazz"], []],
+        }),
+      ],
+    });
+    assert.equal(decision.outcome, "provisional");
+    assert.equal(decision.reason, "artistOnly");
+    assert.deepEqual(decision.genres, ["Rock"]);
+    assert.deepEqual(
+      decision.evidence.map((used) => [used.origin, used.scope]),
+      [["deezer-artist", "artist"]],
+    );
+  });
+});
+
+describe("genreClassificationVersion", () => {
+  test("changes with the rules or any source's version", () => {
+    const current = genreClassificationVersion();
+    assert.equal(current, genreClassificationVersion([DEEZER_GENRE_SOURCE]));
+    assert.notEqual(
+      current,
+      genreClassificationVersion([{ ...DEEZER_GENRE_SOURCE, version: "deezer/0" }]),
+    );
+  });
+});
+
+describe("shownGenresOf", () => {
+  test("only a confirmed catalogue decision is shown; hints and local choices aren't", () => {
+    const provisional = classifyGenre({
+      recording: song,
+      answers: [deezer({ albumGenres: ["Rock"] })],
+    }).decision;
+    assert.deepEqual(shownGenresOf(provisional), []);
+    const confirmed = decideGenre({
+      claims: [
+        {
+          source: "store",
+          origin: "store",
+          version: "1",
+          rights: "terms",
+          scope: "recording",
+          reliable: true,
+          genres: ["Rock"],
+        },
+      ],
+    });
+    assert.deepEqual(shownGenresOf(confirmed), ["Rock"]);
+    const local = classifyGenre({ recording: song, fileTag: ["Jazz"], answers: [] }).decision;
+    assert.deepEqual(shownGenresOf(local), []);
+  });
+});
+
+describe("genreRecordingKey", () => {
+  test("a Library copy and a stream of one recording share a key", () => {
+    const file = genreRecordingKey({
+      title: "Na Pista (feat. Duda)",
+      credit: "MC Faísca",
+      album: "Baile",
+      durationMs: 150_000,
+    });
+    const stream = genreRecordingKey({
+      title: "MC Faísca - Na Pista (Official Video)",
+      credit: "Faísca, Duda",
+      album: null,
+      durationMs: 151_000,
+    });
+    assert.notEqual(file, null);
+    assert.equal(file, stream);
+  });
+
+  test("another version is another recording, and nothing to key on gives null", () => {
+    const studio = genreRecordingKey(song);
+    assert.notEqual(studio, genreRecordingKey({ ...song, title: "Night Drive (Live)" }));
+    assert.notEqual(studio, genreRecordingKey({ ...song, title: "Night Drive - Slowed" }));
+    assert.equal(genreRecordingKey({ ...song, credit: "" }), null);
+  });
+});
+
+describe("genrePassOrder", () => {
+  test("most counted plays first, then the most recently played, then as given", () => {
+    const order = genrePassOrder([
+      { id: "a", countedPlays: 1, lastCountedAt: 5 },
+      { id: "b", countedPlays: 9, lastCountedAt: 1 },
+      { id: "c", countedPlays: 1, lastCountedAt: 8 },
+      { id: "d", countedPlays: 0, lastCountedAt: null },
+      { id: "e", countedPlays: 0, lastCountedAt: null },
+    ]);
+    assert.deepEqual(
+      order.map((item) => item.id),
+      ["b", "c", "a", "d", "e"],
+    );
+  });
+});
+
+describe("genreHostAfter", () => {
+  test("the third failure in a row pauses the host; an answer starts again", () => {
+    let state = GENRE_HOST_READY;
+    state = genreHostAfter(state, false, 0);
+    state = genreHostAfter(state, false, 0);
+    assert.ok(genreHostOpen(state, 0));
+    state = genreHostAfter(state, true, 0);
+    state = genreHostAfter(state, false, 0);
+    state = genreHostAfter(state, false, 0);
+    assert.ok(genreHostOpen(state, 0));
+    state = genreHostAfter(state, false, 100);
+    assert.ok(!genreHostOpen(state, 100));
+    assert.ok(genreHostOpen(state, 100 + GENRE_HOST_PAUSE_MS));
+  });
+});

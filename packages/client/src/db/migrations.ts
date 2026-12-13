@@ -1633,6 +1633,36 @@ CREATE TABLE received_invites (
   created_at integer NOT NULL
 );`;
 
+// Genre classifications per recording, their sources' answers and their copies (#2104).
+const m0078 = `
+CREATE TABLE genre_classifications (
+  recording text PRIMARY KEY NOT NULL,
+  rules text NOT NULL,
+  outcome text NOT NULL,
+  reason text NOT NULL,
+  genres text NOT NULL,
+  style text,
+  evidence text NOT NULL,
+  shown text,
+  decided_at integer NOT NULL
+);
+--> statement-breakpoint
+CREATE TABLE genre_source_answers (
+  recording text NOT NULL,
+  source text NOT NULL,
+  version text NOT NULL,
+  answer text NOT NULL,
+  checked_at integer NOT NULL,
+  PRIMARY KEY (recording, source)
+);
+--> statement-breakpoint
+CREATE TABLE genre_copies (
+  copy text PRIMARY KEY NOT NULL,
+  recording text NOT NULL
+);
+--> statement-breakpoint
+CREATE INDEX genre_copies_recording_idx ON genre_copies (recording);`;
+
 export default {
   journal: {
     entries: [
@@ -1749,6 +1779,7 @@ export default {
       { idx: 75, when: 1_798_286_400_000, tag: "0075_favorites_without_file", breakpoints: true },
       { idx: 76, when: 1_798_372_800_000, tag: "0076_video_album_lookup", breakpoints: true },
       { idx: 77, when: 1_798_459_200_000, tag: "0077_received_invites", breakpoints: true },
+      { idx: 78, when: 1_798_545_600_000, tag: "0078_genre_classifications", breakpoints: true },
     ],
   },
   migrations: {
@@ -1830,5 +1861,6 @@ export default {
     m0075,
     m0076,
     m0077,
+    m0078,
   },
 };
