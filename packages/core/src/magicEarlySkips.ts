@@ -256,7 +256,8 @@ export const magicEarlySkipReport = (records: Iterable<MagicPlayRecord>): EarlyS
     counts.set(key, group);
   }
   const groups = [...counts.values()]
-    .toSorted((a, b) => a.step - b.step || (a.band ?? 6) - (b.band ?? 6))
+    // A fresh array: Hermes has no toSorted.
+    .sort((a, b) => a.step - b.step || (a.band ?? 6) - (b.band ?? 6))
     .map((group) => ({ ...group, rate: group.earlySkips / group.plays }));
   return {
     plays,
