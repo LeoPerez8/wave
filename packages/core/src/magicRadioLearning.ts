@@ -2,6 +2,7 @@
 import { filterSteps, finishSteps } from "./buildSteps.ts";
 import { radioRankingBatchSteps, type RankedRadioSong } from "./radioRanking.ts";
 import { djRoundGivenBack, type DjTurn } from "./djRounds.ts";
+import { magicBatchOrigins, withMagicOrigins } from "./magicEarlySkips.ts";
 import {
   magicArtistKey,
   type MagicArtistKey,
@@ -342,6 +343,11 @@ export function* completeMagicRadioBatchSteps(
       ...(round === undefined ? {} : { djRound: round }),
       used: [...used],
       batches: session.batches + 1,
+      // Each song's batch and slot, for the record of its play (#2115).
+      playOrigins: withMagicOrigins(
+        session.playOrigins,
+        magicBatchOrigins(session.batches + 1, selected),
+      ),
     },
   };
 }

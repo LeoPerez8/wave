@@ -18,6 +18,7 @@ import {
 } from "./djRounds.ts";
 import { type GenreProfile, type GenreProfileOf, type GenreTagged } from "./genreAffinity.ts";
 import { commonStyle, songFamilies, songHintFamilies, songStyle } from "./genreMixes.ts";
+import { parseMagicOrigins, type MagicPlayOrigin } from "./magicEarlySkips.ts";
 import type { MixSliders } from "./mixSliders.ts";
 import { parseOrbitSummary, type OrbitSummary } from "./orbitSummary.ts";
 import type { PlayEnd } from "./playEvents.ts";
@@ -318,6 +319,11 @@ export interface MagicSession {
   readonly djGenreRadios?: readonly { readonly id: string; readonly families: readonly string[] }[];
   /** Signals consumed by the shared radio ranking. Old sessions have none. */
   readonly radioSignals?: readonly MagicSignal[];
+  /**
+   * Where the songs its batches queued came from, until each one's play ends
+   * (`magicPlayEnded`, #2115). Old sessions have none.
+   */
+  readonly playOrigins?: readonly MagicPlayOrigin[];
   /** Tells this session apart from the others: its queue's context id. */
   readonly id: string;
   readonly seed: MagicSeed;
@@ -1268,6 +1274,9 @@ export const parseMagicSession = (value: unknown): MagicSession | null => {
         }
       : {}),
     ...(validSignals ? { radioSignals: radioSignals as unknown as readonly MagicSignal[] } : {}),
+    ...(Array.isArray(value["playOrigins"])
+      ? { playOrigins: parseMagicOrigins(value["playOrigins"]) }
+      : {}),
     // A list session saved before its seed songs were kept reads its old radio, if any.
     ...(validSeedSongs
       ? {

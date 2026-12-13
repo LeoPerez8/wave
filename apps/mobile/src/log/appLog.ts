@@ -139,9 +139,23 @@ export const appLog = (level: LogLevel, tag: string, message: string): void => {
 export const appLogHeader = (now: number): string | null =>
   WaveAppLog === null ? null : logHeader(logDevice(WaveAppLog), now);
 
+const exportListeners = new Set<() => void>();
+
+/**
+ * Reports written when the owner asks for the log (Export Logs, Save Logs), before it's copied:
+ * the Magic Queue's early-skip report (#2115).
+ */
+export const onAppLogExport = (report: () => void): (() => void) => {
+  exportListeners.add(report);
+  return () => {
+    exportListeners.delete(report);
+  };
+};
+
 /** Both destinations flush pending entries and use Core's same header and file name. */
 const copyAppLog = async (destination: "share" | "saveToDownloads"): Promise<void> => {
   if (WaveAppLog === null) throw new Error("This build of Wave has no app log");
+  for (const report of exportListeners) report();
   await flushAppLog(true);
   const now = Date.now();
   const build = logDevice(WaveAppLog);

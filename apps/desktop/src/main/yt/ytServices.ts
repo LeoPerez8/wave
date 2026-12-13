@@ -15,6 +15,9 @@ import { selectPlaylistEntryVideoIdsPage } from "@wave/client/db/playlists";
 import { selectVideoIds, trackQuery } from "@wave/client/db/tracks";
 import {
   catalogueOf,
+  createMagicPlayLog,
+  readMagicPlays,
+  storedMagicPlays,
   discoverMixCaption,
   discoverMixName,
   libraryArtistFinder,
@@ -80,6 +83,10 @@ import { YtMusic } from "./ytMusic.ts";
 
 /** Where the Magic Queue's session is kept across launches. */
 const MAGIC_QUEUE_SESSION = "playback.magicQueue";
+/** The Magic Queue plays kept for the early-skip report (#2115), on this computer only. */
+const MAGIC_QUEUE_PLAYS = "playback.magicQueuePlays";
+/** When the weekly early-skip report was last written. */
+const MAGIC_QUEUE_REPORTED_AT = "playback.magicQueueReportedAt";
 /** Settings › Playback › Continue with Magic Queue, as the account syncs it. */
 const CONTINUE_QUEUE = "settings.continueQueue";
 
@@ -433,6 +440,19 @@ export const ytFeaturesLayer = (options: {
           : { seed: { ...source, title: song.title }, songs: [], streamed: [song] };
       };
 
+      // The desktop's log is its stderr, as the WaveTiming lines are.
+      const magicPlays = createMagicPlayLog({
+        load: () => readMagicPlays(preference(db, MAGIC_QUEUE_PLAYS) ?? null),
+        save: (records) => savePreference(db, MAGIC_QUEUE_PLAYS, storedMagicPlays(records)),
+        reportedAt: () => {
+          const at = Number(preference(db, MAGIC_QUEUE_REPORTED_AT));
+          return Number.isFinite(at) ? at : null;
+        },
+        setReportedAt: (at) => savePreference(db, MAGIC_QUEUE_REPORTED_AT, String(at)),
+        log: (line) => process.stderr.write(`[WaveMagicQueue] ${line}\n`),
+        now: Date.now,
+      });
+      magicPlays.reportIfDue();
       const magicQueue = createMagicQueue({
         queue: playback.queueState,
         dispatch: playback.dispatch,
@@ -452,6 +472,7 @@ export const ytFeaturesLayer = (options: {
         // The Buffer's look-ahead isn't on the desktop: a queue goes on at its last song.
         ahead: () => null,
         continuation,
+        plays: magicPlays,
         load: () => preference(db, MAGIC_QUEUE_SESSION) ?? null,
         save: (json) => savePreference(db, MAGIC_QUEUE_SESSION, json),
       });
