@@ -174,3 +174,12 @@ test("Lyrics, Shuffle, Repeat and Download rows call the matching slot handlers"
     result.find((row) => row.action === action)?.onPress();
   assert.deepEqual(ran, ["lyrics", "shuffle", "repeat", "download"]);
 });
+
+test("a queue-wide entry (a Jam's Save as Playlist) leads the card, the rest in Core order", () => {
+  const options = rowOptions();
+  const plain = playingSongCardRows(options);
+  const save = { action: "saveAsPlaylist" as const, label: "Save as Playlist", onPress: () => {} };
+  const result = playingSongCardRows({ ...options, leading: [save] });
+  assert.deepEqual(result[0], save);
+  assert.deepEqual(result.slice(1), plain);
+});

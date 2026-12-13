@@ -4,9 +4,12 @@ import { describe, test } from "node:test";
 import {
   isCountedPlay,
   magicArtistKey,
+  jamPlayContext,
   orbitPlayContext,
   magicYtSong,
+  mixReplayContext,
   tasteLearned,
+  tasteLeavesOut,
   tasteProfile,
   tasteProfileSteps,
   ytTrackId,
@@ -214,5 +217,74 @@ describe("Plays of someone else's orbit", () => {
   test("count as plays, by whose orbit they played", () => {
     assert.deepEqual(orbitPlayContext("account-2"), { kind: "orbit", id: "account-2" });
     assert.equal(isCountedPlay({ ...theirs, durationMs: 200_000 }), true);
+  });
+});
+
+describe("Plays of a Jam", () => {
+  const songs = new Map([
+    ["mine", song("mine", "Mine")],
+    ["jammed", song("jammed", "Jammed", "jazz")],
+  ]);
+  const songOf = (trackId: string) => songs.get(trackId);
+  const jammed = { ...played("jammed", NOW), context: jamPlayContext(["account-2", "account-3"]) };
+  const history: TasteHistory = {
+    ...NONE,
+    plays: [{ ...played("mine", NOW), context: { kind: "album", id: "1" } }, jammed],
+  };
+
+  test("leave the owner's taste profile untouched, even with the owner in the Jam", () => {
+    for (const profile of [
+      tasteProfile(history, songOf, NOW),
+      derive(tasteProfileSteps(history, songOf, NOW)),
+    ]) {
+      assert.deepEqual([...profile.songs.keys()], ["mine"]);
+      assert.equal(profile.artists.has(magicArtistKey("Jammed")), false);
+      assert.equal(profile.genres.has("jazz"), false);
+    }
+  });
+
+  test("count as plays, under the Jam's accounts", () => {
+    assert.deepEqual(jamPlayContext(["account-2", "account-3"]), {
+      kind: "jam",
+      id: "account-2,account-3",
+    });
+    assert.equal(isCountedPlay({ ...jammed, durationMs: 200_000 }), true);
+  });
+});
+
+describe("Plays of a Jam or someone else's orbit played again from Recently played", () => {
+  const songs = new Map([
+    ["mine", song("mine", "Mine")],
+    ["jammed", song("jammed", "Jammed", "jazz")],
+    ["theirs", song("theirs", "Theirs", "funk")],
+  ]);
+  const songOf = (trackId: string) => songs.get(trackId);
+  const history: TasteHistory = {
+    ...NONE,
+    plays: [
+      { ...played("mine", NOW), context: mixReplayContext({ kind: "dj", id: "7" }) },
+      {
+        ...played("jammed", NOW),
+        context: mixReplayContext(jamPlayContext(["account-2", "account-3"])),
+      },
+      { ...played("theirs", NOW), context: mixReplayContext(orbitPlayContext("account-2")) },
+    ],
+  };
+
+  test("stay out of the owner's taste profile, like the first time", () => {
+    for (const profile of [
+      tasteProfile(history, songOf, NOW),
+      derive(tasteProfileSteps(history, songOf, NOW)),
+    ]) {
+      assert.deepEqual([...profile.songs.keys()], ["mine"]);
+      assert.equal(profile.genres.has("jazz"), false);
+      assert.equal(profile.genres.has("funk"), false);
+    }
+  });
+
+  test("while a replay of the owner's own mix still teaches it", () => {
+    assert.equal(tasteLeavesOut(mixReplayContext({ kind: "magic", id: "9" })), false);
+    assert.equal(tasteLeavesOut(mixReplayContext(orbitPlayContext("account-2"))), true);
+    assert.equal(tasteLeavesOut(mixReplayContext(jamPlayContext(["account-2"]))), true);
   });
 });

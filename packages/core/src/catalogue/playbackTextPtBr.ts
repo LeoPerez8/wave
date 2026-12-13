@@ -273,6 +273,25 @@ export const playbackTextPtBr: typeof playbackTextEn = {
   magicQueueFrom: (title: string) => `Fila Mágica · a partir de ${title}`,
   relatedFrom: (title: string) => `Relacionadas · de ${title}`,
   magicQueueOrbit: (name: string) => `Fila Mágica · órbita de ${name}`,
+  magicQueueJam: (names: readonly string[]) => `Fila Mágica · Jam com ${names.join(", ")}`,
+  jamYou: "você",
+  fromOrbits: (names: readonly (string | null)[]) => {
+    const others = names.flatMap((name) => (name === null ? [] : [name]));
+    const list =
+      others.length <= 1
+        ? (others[0] ?? "")
+        : `${others.slice(0, -1).join(", ")} e ${others[others.length - 1]!}`;
+    const theirs = others.length > 1 ? `das de ${list}` : `da de ${list}`;
+    if (others.length < names.length)
+      return others.length === 0 ? "Da sua órbita" : `Da sua órbita e ${theirs}`;
+    if (others.length === 0) return "";
+    return others.length > 1 ? `Das órbitas de ${list}` : `Da órbita de ${list}`;
+  },
+  saveJamAsPlaylist: "Salvar como playlist",
+  jamPlaylistName: (names: readonly string[]) => `Jam · ${names.join(", ")}`,
+  jamSaved: (name: string) => `${name} salva`,
+  openJamPlaylist: "Abrir",
+  jamSaveFailed: "Não foi possível salvar a Jam como playlist",
   upNextFrom: (title: string) => `A seguir · de ${title}`,
   newQueuePlaying: "Nova fila em reprodução",
   clearUpNext: "Limpar A seguir",
