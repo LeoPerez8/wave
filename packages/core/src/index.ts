@@ -715,6 +715,7 @@ export {
   inLibraryStack,
   isDetailPath,
   playlistAddSongsPath,
+  playlistReplaceEntryPath,
   tabOfPath,
 } from "./navigation.ts";
 export type { DetailScreen } from "./navigation.ts";
@@ -1985,6 +1986,7 @@ export {
   playlistAddVisit,
   settlePlaylistAddVisit,
   stepPlaylistAddVisit,
+  entryReplacement,
   planPlaylistSongs,
   playlistEntryLinks,
   playlistEntryLinkSteps,
@@ -2024,6 +2026,7 @@ export type {
   UnsearchedSong,
   UnavailableEntry,
   UnavailableEntryAction,
+  EntryReplacement,
   UnavailableEntryView,
   UnavailableReason,
   UnavailableSong,

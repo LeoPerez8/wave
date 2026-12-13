@@ -15,6 +15,7 @@ export const itemActionsEn = {
     dislike: "Dislike",
     removeDislike: "Remove dislike",
     removeFromPlaylist: "Remove from Playlist",
+    replace: "Replace…",
     removeFromQueue: "Remove from Queue",
     goToAlbum: "Go to Album",
     goToArtist: "Go to Artist",

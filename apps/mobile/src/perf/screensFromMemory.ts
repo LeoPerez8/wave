@@ -184,6 +184,9 @@ export const SCREENS_FROM_MEMORY: Record<string, ScreenFromMemory> = {
   "app/library/playlist/[id]/add.tsx": {
     draws: ["library/hooks.ts#usePlaylist"],
   },
+  "app/library/playlist/[id]/replace.tsx": {
+    draws: ["library/hooks.ts#usePlaylist"],
+  },
   "app/library/playlist/[id]/collaboration.tsx": {
     via: ["library/collaborativePlaylists.tsx"],
     draws: [
@@ -200,24 +203,48 @@ export const SCREENS_FROM_MEMORY: Record<string, ScreenFromMemory> = {
     via: ["app/library/playlist/[id]/add.tsx"],
     draws: ["library/hooks.ts#usePlaylist"],
   },
+  "app/(tabs)/albums/playlist/[id]/replace.tsx": {
+    via: ["app/library/playlist/[id]/replace.tsx"],
+    draws: ["library/hooks.ts#usePlaylist"],
+  },
   "app/(tabs)/artists/playlist/[id]/add.tsx": {
     via: ["app/library/playlist/[id]/add.tsx"],
+    draws: ["library/hooks.ts#usePlaylist"],
+  },
+  "app/(tabs)/artists/playlist/[id]/replace.tsx": {
+    via: ["app/library/playlist/[id]/replace.tsx"],
     draws: ["library/hooks.ts#usePlaylist"],
   },
   "app/(tabs)/favorites/playlist/[id]/add.tsx": {
     via: ["app/library/playlist/[id]/add.tsx"],
     draws: ["library/hooks.ts#usePlaylist"],
   },
+  "app/(tabs)/favorites/playlist/[id]/replace.tsx": {
+    via: ["app/library/playlist/[id]/replace.tsx"],
+    draws: ["library/hooks.ts#usePlaylist"],
+  },
   "app/(tabs)/genres/playlist/[id]/add.tsx": {
     via: ["app/library/playlist/[id]/add.tsx"],
+    draws: ["library/hooks.ts#usePlaylist"],
+  },
+  "app/(tabs)/genres/playlist/[id]/replace.tsx": {
+    via: ["app/library/playlist/[id]/replace.tsx"],
     draws: ["library/hooks.ts#usePlaylist"],
   },
   "app/(tabs)/playlists/playlist/[id]/add.tsx": {
     via: ["app/library/playlist/[id]/add.tsx"],
     draws: ["library/hooks.ts#usePlaylist"],
   },
+  "app/(tabs)/playlists/playlist/[id]/replace.tsx": {
+    via: ["app/library/playlist/[id]/replace.tsx"],
+    draws: ["library/hooks.ts#usePlaylist"],
+  },
   "app/(tabs)/songs/playlist/[id]/add.tsx": {
     via: ["app/library/playlist/[id]/add.tsx"],
+    draws: ["library/hooks.ts#usePlaylist"],
+  },
+  "app/(tabs)/songs/playlist/[id]/replace.tsx": {
+    via: ["app/library/playlist/[id]/replace.tsx"],
     draws: ["library/hooks.ts#usePlaylist"],
   },
   "app/library/playlist-graveyard/[id].tsx": { draws: ["library/hooks.ts#usePlaylistGraveyard"] },

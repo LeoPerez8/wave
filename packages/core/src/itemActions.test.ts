@@ -848,6 +848,35 @@ describe("itemActions on YT Music songs checked with the Library's", () => {
     ]);
   });
 
+  test("an unsearched entry's menu offers Replace… while YT Music and the Search tab are on", () => {
+    const unsearched = { ...streamed("Justice"), unsearched: true, inPlaylist: true };
+    const menu = (fields: Partial<ActionSubject> = {}) =>
+      names(itemActions(tracks([unsearched], { ytMusic: true, searchTab: true, ...fields })));
+    assert.deepEqual(menu(), [
+      "playNext",
+      "addToQueue",
+      "addToPlaylist",
+      "removeFromPlaylist",
+      "replace",
+      "releaseDate",
+      "share",
+    ]);
+    assert.ok(!menu({ ytMusic: false }).includes("replace"));
+    assert.ok(!menu({ searchTab: false }).includes("replace"));
+    // Not in the selection bar, nor outside a playlist (Favorites' rows), nor for any other song.
+    assert.ok(!menu({ surface: "selection" }).includes("replace"));
+    const favorite = { ...streamed("Justice"), unsearched: true, favorite: true };
+    assert.ok(
+      !names(itemActions(tracks([favorite], { ytMusic: true, searchTab: true }))).includes(
+        "replace",
+      ),
+    );
+    const plain = { ...streamed("Justice"), inPlaylist: true };
+    assert.ok(
+      !names(itemActions(tracks([plain], { ytMusic: true, searchTab: true }))).includes("replace"),
+    );
+  });
+
   test("starred unsearched songs (Favorites' rows) offer Remove from Favorites, still no Dislike", () => {
     const starred = { ...streamed("Justice"), unsearched: true, favorite: true };
     const bar = names(itemActions(tracks([starred, { favorite: true }], { surface: "selection" })));

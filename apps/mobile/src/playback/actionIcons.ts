@@ -24,6 +24,7 @@ import IconPlayerPlay from "@tabler/icons-react-native/IconPlayerPlay";
 import IconPlaylistAdd from "@tabler/icons-react-native/IconPlaylistAdd";
 import IconPlaylistX from "@tabler/icons-react-native/IconPlaylistX";
 import IconRefresh from "@tabler/icons-react-native/IconRefresh";
+import IconReplace from "@tabler/icons-react-native/IconReplace";
 import IconRepeat from "@tabler/icons-react-native/IconRepeat";
 import IconQuote from "@tabler/icons-react-native/IconQuote";
 import IconRowInsertBottom from "@tabler/icons-react-native/IconRowInsertBottom";
@@ -137,6 +138,7 @@ export const ACTION_ICONS: { readonly [A in MenuAction]: ActionIcon } = {
   dislike: IconCircleMinus,
   removeDislike: DislikedIcon,
   removeFromPlaylist: IconPlaylistX,
+  replace: IconReplace,
   removeFromQueue: IconPlaylistX,
   goToAlbum: IconDisc,
   goToArtist: IconMicrophone2,

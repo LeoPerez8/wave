@@ -13,6 +13,7 @@ export const itemActionsPtBr: typeof itemActionsEn = {
     dislike: "Não gostei",
     removeDislike: "Remover não gostei",
     removeFromPlaylist: "Remover da playlist",
+    replace: "Substituir…",
     removeFromQueue: "Remover da fila",
     goToAlbum: "Ir para o álbum",
     goToArtist: "Ir para o artista",

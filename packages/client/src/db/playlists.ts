@@ -21,12 +21,14 @@ import {
   readPlaylistEntrySong,
   recordingMatchTitle,
   sortKey,
+  entryReplacement,
   tryAgainSettles,
   unsearchedSettles,
   unsearchedTrackId,
   playlistOfContextId,
   recentWindowStart,
   writePlaylistEntrySong,
+  type EntryReplacement,
   type HeldPlaylistTrack,
   type OrderedEntry,
   type PlaylistEntryLinks,
@@ -39,6 +41,7 @@ import {
   type TryAgainAnswered,
   type UnsearchedSong,
   type YtAlbumSong,
+  type YtSong,
 } from "@wave/core";
 import {
   and,
@@ -1054,6 +1057,62 @@ export const settleTryAgain = (
     return { found, failed };
   });
 
+/** Entry [itemId] holds [song] in its place from now on, stamped at [now] for sync. */
+const rewriteEntrySong = (
+  db: LibraryDatabase,
+  itemId: number,
+  song: PlaylistSong<YtSong & { readonly albumId?: string | null }>,
+  now: number,
+): void => {
+  const { playlistItems } = schema;
+  const ytSong = song.source === "library" ? null : writePlaylistEntrySong(song);
+  db.update(playlistItems)
+    .set({
+      trackId: song.source === "library" ? song.trackId : null,
+      ytSong,
+      matchTitle: storedMatchTitle(ytSong),
+      ...stamped(playlistItems, now),
+    })
+    .where(eq(playlistItems.id, itemId))
+    .run();
+};
+
+/**
+ * Replace…: the entry [itemId] of [playlistId] becomes [chosen] in its place,
+ * keeping its position and when it was added (Core's `entryReplacement`),
+ * when it is still an unavailable or unsearched entry and the playlist
+ * doesn't hold [chosen] already. The change is stamped at [now], so the Wave
+ * account, and a collaborative playlist's members, get it as any edit.
+ */
+export const replacePlaylistEntry = <S extends YtSong & { readonly albumId?: string | null }>(
+  db: LibraryDatabase,
+  playlistId: number,
+  itemId: number,
+  chosen: PlaylistSong<S>,
+  now: number,
+): EntryReplacement<S> =>
+  db.transaction((tx) => {
+    const { playlists, playlistItems } = schema;
+    const row = tx
+      .select({ trackId: playlistItems.trackId, ytSong: playlistItems.ytSong })
+      .from(playlistItems)
+      .where(and(eq(playlistItems.id, itemId), eq(playlistItems.playlistId, playlistId), live))
+      .get();
+    const current: PlaylistSong | null =
+      row === undefined
+        ? null
+        : row.trackId !== null
+          ? { source: "library", trackId: row.trackId }
+          : row.ytSong === null
+            ? null
+            : decode(playlistId, row.ytSong);
+    const plan = entryReplacement(current, chosen, heldAmong(tx, playlistId, [chosen]));
+    if (plan.kind !== "replace") return plan;
+    rewriteEntrySong(tx, itemId, chosen, now);
+    tx.update(playlists).set({ updatedAt: now }).where(eq(playlists.id, playlistId)).run();
+    return plan;
+  });
+
 /**
  * Settles the unsearched song [song] as [becomes] (Core's `settleUnsearched`:
  * the YT Music song found, or the unavailable song not found) in every
@@ -1103,16 +1162,7 @@ export const settleUnsearchedEntries = (
         becomes.source === "unavailable" && listed !== undefined
           ? { source: "unavailable", song: { ...listed, reason: becomes.song.reason } }
           : becomes;
-      const ytSong = entry.source === "library" ? null : writePlaylistEntrySong(entry);
-      tx.update(playlistItems)
-        .set({
-          trackId: entry.source === "library" ? entry.trackId : null,
-          ytSong,
-          matchTitle: storedMatchTitle(ytSong),
-          ...stamped(playlistItems, now),
-        })
-        .where(eq(playlistItems.id, itemId))
-        .run();
+      rewriteEntrySong(tx, itemId, entry, now);
     }
     for (let i = 0; i < drops.length; i += LINK_CHUNK) {
       tx.update(playlistItems)

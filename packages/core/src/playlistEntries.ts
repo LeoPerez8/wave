@@ -555,34 +555,85 @@ export const playlistUnplayableNotice = <S extends YtSong, L>(
 };
 
 /** What an unavailable entry's menu offers. */
-export type UnavailableEntryAction = "removeFromPlaylist" | "search";
+export type UnavailableEntryAction = "removeFromPlaylist" | "search" | "replace";
 
-/** How [action] reads in [language]'s menu. */
+/** How [action] reads in [language]'s menu; Replace… reads as an unsearched entry's does. */
 export const unavailableEntryActionLabel = (
   action: UnavailableEntryAction,
   language: AppLanguage = "en",
-): string => catalogueOf(language).library.unavailable[action];
+): string =>
+  action === "replace"
+    ? catalogueOf(language).itemActions.labels.replace
+    : catalogueOf(language).library.unavailable[action];
 
 export const UNAVAILABLE_ENTRY_ACTION_LABELS: {
   readonly [A in UnavailableEntryAction]: string;
 } = {
   removeFromPlaylist: unavailableEntryActionLabel("removeFromPlaylist"),
   search: unavailableEntryActionLabel("search"),
+  replace: unavailableEntryActionLabel("replace"),
 };
 
 /**
- * An unavailable entry's menu: Remove from Playlist, and Search, which opens
- * Search with the song's title and main artist (`unavailableSearchQuery`),
- * while [search] (the Search tab is on the tab bar).
+ * An unavailable entry's menu: Remove from Playlist, in a playlist
+ * ([inPlaylist], so not Favorites' rows); Search, which opens Search with
+ * the song's title and main artist (`unavailableSearchQuery`), while
+ * [search] (the Search tab is on the tab bar); and Replace…, which opens
+ * that search to pick the song that takes the entry's place
+ * (`entryReplacement`), in a playlist while [search] and [ytMusic] (YT
+ * Music is on).
  */
 export const unavailableEntryActions = ({
   search,
+  ytMusic = false,
+  inPlaylist = true,
 }: {
   readonly search: boolean;
-}): UnavailableEntryAction[] => ["removeFromPlaylist", ...(search ? (["search"] as const) : [])];
+  readonly ytMusic?: boolean;
+  readonly inPlaylist?: boolean;
+}): UnavailableEntryAction[] => [
+  ...(inPlaylist ? (["removeFromPlaylist"] as const) : []),
+  ...(search ? (["search"] as const) : []),
+  ...(inPlaylist && search && ytMusic ? (["replace"] as const) : []),
+];
 
-/** What Search looks for from an unavailable entry: its title and main artist (the first its credits name). */
-export const unavailableSearchQuery = (song: UnavailableSong): string => {
+/**
+ * What replacing an entry with a song picked in Search does: the song takes
+ * the entry's place (its position and date added stay), or nothing changes,
+ * because the playlist holds the song already or the entry is no longer
+ * unavailable or unsearched (removed, or found meanwhile).
+ */
+export type EntryReplacement<S extends YtSong = YtSong> =
+  | { readonly kind: "replace"; readonly song: PlaylistSong<S> }
+  | { readonly kind: "alreadyIn" }
+  | { readonly kind: "gone" };
+
+/**
+ * What Replace… does to an entry that now holds [current] (null when it's
+ * removed) when [chosen] is picked, the playlist holding [held] (what it
+ * holds that may be [chosen], compared by `playlistSongKey`): only an
+ * unavailable or unsearched entry is replaced, and a playlist never holds a
+ * song twice.
+ */
+export const entryReplacement = <S extends YtSong>(
+  current: PlaylistSong | null,
+  chosen: PlaylistSong<S>,
+  held: readonly PlaylistSong[],
+): EntryReplacement<S> => {
+  if (current === null || (current.source !== "unavailable" && current.source !== "unsearched"))
+    return { kind: "gone" };
+  const key = playlistSongKey(chosen);
+  if (held.some((song) => playlistSongKey(song) === key)) return { kind: "alreadyIn" };
+  return { kind: "replace", song: chosen };
+};
+
+/**
+ * What Search looks for from an unavailable or unsearched entry: its title
+ * and main artist (the first its credits name).
+ */
+export const unavailableSearchQuery = (
+  song: Pick<UnavailableSong, "title" | "artists">,
+): string => {
   const main = song.artists.flatMap((credit) => splitCredit(credit))[0];
   return main === undefined ? song.title : `${song.title} ${main}`;
 };

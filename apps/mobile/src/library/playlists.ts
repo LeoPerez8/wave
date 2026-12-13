@@ -6,6 +6,7 @@ import {
   sortKey,
   type ImageFraming,
   type ImageSize,
+  type EntryReplacement,
   type PlaylistPlace,
   type PlaylistSong,
   playlistSongKey,
@@ -292,6 +293,20 @@ export const movePlaylistItem = (
   toIndex: number,
 ): Promise<void> =>
   edit((store) => store.movePlaylistItem(playlistId, itemId, toIndex), playlistId);
+
+/**
+ * Replace…: the unavailable or unsearched entry at [place] becomes [chosen]
+ * in its place, keeping its position and date added (Core's
+ * `entryReplacement`); it syncs as any playlist edit does.
+ */
+export const replacePlaylistEntry = (
+  place: PlaylistPlace,
+  chosen: PlaylistSong,
+): Promise<EntryReplacement> =>
+  edit(
+    (store) => store.replacePlaylistEntry(place.playlistId, place.itemId, chosen),
+    place.playlistId,
+  );
 
 /** Makes the playlist hold exactly these songs, in this order (an import's Replace). */
 export const replacePlaylistSongs = (
