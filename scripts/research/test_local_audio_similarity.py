@@ -41,6 +41,33 @@ class ExcerptTests(unittest.TestCase):
 
 
 class SimilarityEvaluationTests(unittest.TestCase):
+    def test_only_unambiguous_leaf_styles_are_comparable(self):
+        labels = ["Electronic---House", "Electronic---Electro", "Hip Hop---Electro",
+                  "Reggae---Reggae", "Rock---Grunge"]
+        tags = ["house", "Rock", "Reggae", "Samba/Pagode", "Electro", "Dance"]
+        rows = [dict(id=str(i), artist=str(i), split="evaluation", metadataStyle=tag,
+                     prediction="Electronic---House") for i, tag in enumerate(tags)]
+        result = pilot.evaluate(rows, [{"from": "missing", "to": "missing"}], classes=labels)
+        self.assertEqual(result["metadataTagComparableTracks"], 1)
+        self.assertEqual(result["metadataTop1Agreement"], 1.0)
+
+    def test_pair_coverage_uses_only_eligible_cross_artist_edges(self):
+        def row(key, artist, split="evaluation"):
+            return dict(id=key, artist=artist, split=split, whole=[1], excerpts=[[1]] * 3)
+        rows = [row("a", "A"), row("b", "B"), row("c", "A"), row("d", "D", "calibration")]
+        result = pilot.evaluate(rows, [{"from": "a", "to": key} for key in "bcd"])
+        self.assertEqual(result["evaluationPairsEligible"], 1)
+        self.assertEqual(result["evaluationPairs"], 1)
+        self.assertEqual(result["wholeTrackPairCoverage"], 1.0)
+
+    def test_queue_join_keeps_only_unique_matches_on_adjacent_tracks(self):
+        def track(key, title):
+            return dict(id=key, artist="A", album="B", title=title, duration_seconds=60)
+        tracks = [track("a", "Intro"), track("b", "Live"), track("c", "Live"), track("d", "Outro")]
+        refs = {x["id"]: [(x["title"], "A", "B", 60000)] for x in tracks}
+        pairs = pilot.queue_pairs(tracks, refs, [["a", "b", "d"], ["a", "d"]])
+        self.assertEqual(pairs, [{"from": "a", "to": "d"}])
+
     def test_zero_vectors_do_not_create_a_similarity(self):
         self.assertIsNone(pilot.cosine([0, 0], [1, 0]))
         self.assertIsNone(pilot.cosine([1], [1, 0]))
@@ -49,8 +76,8 @@ class SimilarityEvaluationTests(unittest.TestCase):
         rows = [
             {"id": "c1", "split": "calibration", "truth": "Rock", "prediction": "Rock", "confidence": 0.9, "whole": [1, 0], "excerpts": [[1, 0], [1, 0], [0, 1]]},
             {"id": "c2", "split": "calibration", "truth": "Rock", "prediction": "Pop", "confidence": 0.4, "whole": [1, 0], "excerpts": [[1, 0], [1, 0], [0, 1]]},
-            {"id": "e1", "split": "evaluation", "truth": "Rock", "prediction": "Rock", "confidence": 0.9, "whole": [1, 0], "excerpts": [[1, 0], [1, 0], [0, 1]]},
-            {"id": "e2", "split": "evaluation", "truth": "Pop", "prediction": "Rock", "confidence": 0.4, "whole": [0, 1], "excerpts": [[1, 0], [1, 0], [1, 0]]},
+            {"id": "e1", "artist": "A", "split": "evaluation", "truth": "Rock", "prediction": "Rock", "confidence": 0.9, "whole": [1, 0], "excerpts": [[1, 0], [1, 0], [0, 1]]},
+            {"id": "e2", "artist": "B", "split": "evaluation", "truth": "Pop", "prediction": "Rock", "confidence": 0.4, "whole": [0, 1], "excerpts": [[1, 0], [1, 0], [1, 0]]},
         ]
         result = pilot.evaluate(rows, [{"from": "e1", "to": "e2"}])
         self.assertEqual(result["styleConfidenceThreshold"], 0.9)

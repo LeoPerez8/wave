@@ -98,6 +98,7 @@ def evaluate(
     inferred: list[dict[str, Any]],
     pairs: list[dict[str, Any]],
     selected: list[dict[str, Any]] | None = None,
+    classes: Sequence[str] = (),
 ) -> dict[str, Any]:
     """Aggregate held-out style and transition metrics; tracks remain private."""
     calibration = [row for row in inferred if row["split"] == "calibration" and row.get("truth")]
@@ -117,13 +118,16 @@ def evaluate(
 
     named_eval = [row for row in eval_rows if row["confidence"] >= threshold]
     correct = sum(row["prediction"] == row["truth"] for row in named_eval)
-    metadata_eval = [row for row in inferred if row["split"] == "evaluation" and row.get("metadataStyle")]
-    comparable_metadata = [row for row in metadata_eval if "---" not in row["metadataStyle"]]
-    selected_metadata = [
-        row for row in selected_rows
-        if row["split"] == "evaluation" and row.get("metadata_style")
-        and "---" not in row["metadata_style"]
-    ]
+    # Only single, unique leaves have an exact counterpart in the model vocabulary.
+    families = {label.split("---")[0].strip().casefold() for label in classes}
+    leaves = Counter(label.split("---")[-1].strip().casefold() for label in classes)
+
+    def comparable_tag(row):
+        name = (row.get("metadataStyle") or row.get("metadata_style") or "").strip().casefold()
+        return row["split"] == "evaluation" and name not in families and leaves[name] == 1
+
+    comparable_metadata = [row for row in inferred if comparable_tag(row)]
+    selected_metadata = [row for row in selected_rows if comparable_tag(row)]
     metadata_agreements = sum(
         row["prediction"].split("---")[-1].strip().casefold() == row["metadataStyle"].strip().casefold()
         for row in comparable_metadata
@@ -139,6 +143,13 @@ def evaluate(
             for right in eval_tracks[index + 1:]
             if left["artist"].casefold() != right["artist"].casefold()
         ]
+    def eligible(pair):
+        left = selected_by_id.get(pair.get("from"))
+        right = selected_by_id.get(pair.get("to"))
+        return (left and right and left["split"] == right["split"] == "evaluation"
+                and left["artist"].strip().casefold() != right["artist"].strip().casefold())
+
+    pairs = [pair for pair in pairs if eligible(pair)]
     comparable = []
     for pair in pairs:
         left, right = by_id.get(pair.get("from", "")), by_id.get(pair.get("to", ""))
@@ -151,11 +162,6 @@ def evaluate(
                 boundary = (forward + reverse) / 2 if forward is not None and reverse is not None else None
             if whole is not None and boundary is not None:
                 comparable.append((whole, boundary))
-    pair_total = sum(
-        1 for pair in pairs
-        if pair.get("from") in selected_by_id and pair.get("to") in selected_by_id
-        and selected_by_id[pair["from"]]["split"] == selected_by_id[pair["to"]]["split"] == "evaluation"
-    )
     return {
         "styleConfidenceThreshold": threshold if threshold <= 1 else None,
         "namedStylePrecision": correct / len(named_eval) if named_eval else None,
@@ -168,7 +174,7 @@ def evaluate(
         "wholeTrackPairCoverage": len(comparable) / len(pairs) if pairs else None,
         "boundaryPairCoverage": len(comparable) / len(pairs) if pairs else None,
         "evaluationPairs": len(comparable),
-        "evaluationPairsEligible": pair_total,
+        "evaluationPairsEligible": len(pairs),
         "pairComparisonMode": pair_mode,
         "meanWholeTrackCosine": sum(pair[0] for pair in comparable) / len(comparable) if comparable else None,
         "meanBoundaryCosine": sum(pair[1] for pair in comparable) / len(comparable) if comparable else None,
@@ -301,13 +307,67 @@ def load_model(model_path: Path):
     return infer
 
 
+def queue_pairs(tracks, references, orders):
+    """Keep unique local matches without jumping across gaps or between sessions."""
+    def key(title, artist, album):
+        return tuple((value or "").strip().casefold() for value in (title, artist, album))
+
+    index = defaultdict(list)
+    for track in tracks:
+        index[key(track["title"], track["artist"], track["album"])].append(track)
+    matches = {}
+    for recording, refs in references.items():
+        hits = {
+            track["id"] for title, artist, album, duration in refs if duration and title and artist
+            for track in index[key(title, artist, album)]
+            if abs(track["duration_seconds"] - duration / 1000) <= 2
+        }
+        if len(hits) == 1:
+            matches[recording] = hits.pop()
+    return [
+        {"from": matches[a], "to": matches[b]}
+        for order in orders for a, b in zip(order, order[1:])
+        if a in matches and b in matches and matches[a] != matches[b]
+    ]
+
+
+def replay_manifest(manifest, root):
+    """Attach the private #2143 replay edges to the authorized local manifest."""
+    def read(name):
+        return json.loads((root / name).read_text(encoding="utf-8-sig"))
+
+    frozen = read("frozen-sample.json")["rows"]
+    refs = {str(row["recording"]): [frozen[i][1:5] for i in row["copies"]]
+            for row in read("fill-decisions.json")["decisions"]}
+    sessions = read("radio-baseline-orders.json")
+    orders = []
+    for session in sessions:
+        name = session["session"]
+        if Path(name).name != name or not name.startswith("pool") or not name.endswith(".json"):
+            raise ValueError("Use the first-page capture from #2143")
+        pool = read(Path("open-check/queue-eval") / name)
+        for song in [pool["seed"], *pool["page"]]:
+            refs["video:" + song["videoId"]] = [
+                (song["title"], ", ".join(song["artists"]), song["album"], song["durationMs"])
+            ]
+        orders.append([key for batch in session["batches"] for key in batch["recordings"]])
+    pairs = queue_pairs(manifest["tracks"], refs, orders)
+    if not pairs:
+        raise ValueError("No matching transitions in this replay")
+    ids = {endpoint for pair in pairs for endpoint in pair.values()}
+    return dict(manifest, pairs=pairs, tracks=[row for row in manifest["tracks"] if row["id"] in ids])
+
+
 def run_manifest(
     manifest_path: Path,
     output_path: Path,
     model_path: Path,
     max_tracks: int | None = None,
+    replay_root: Path | None = None,
 ) -> dict[str, Any]:
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    if replay_root is not None:
+        manifest = replay_manifest(manifest, replay_root)
     rows = manifest.get("tracks", [])
     if not isinstance(rows, list):
         raise ValueError("manifest.tracks must be a list")
@@ -376,7 +436,7 @@ def run_manifest(
         "medianDesktopSecondsPerTrack": round(statistics.median(track_elapsed), 3) if track_elapsed else None,
         "p95DesktopSecondsPerTrack": round(sorted(track_elapsed)[max(0, math.ceil(len(track_elapsed) * 0.95) - 1)], 3) if track_elapsed else None,
     }
-    summary.update(evaluate(usable, manifest.get("pairs", []), prepared))
+    summary.update(evaluate(usable, manifest.get("pairs", []), prepared, classes))
     # Keep all track-level vectors local in the requested output, which must live
     # outside the checkout. The report alongside it contains aggregate-only data.
     output_path.parent.mkdir(parents=True, exist_ok=True)
@@ -398,6 +458,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     run.add_argument("--manifest", type=Path, required=True)
     run.add_argument("--output", type=Path, required=True)
     run.add_argument("--model", type=Path, required=True)
+    run.add_argument("--replay-root", type=Path, help="private #2143 capture replay directory")
     run.add_argument("--max-tracks", type=int, help="stable genre-stratified sample; default runs all tracks")
     args = parser.parse_args(argv)
     try:
@@ -410,7 +471,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 if args.max_tracks is not None:
                     if args.max_tracks < 1:
                         raise ValueError("--max-tracks must be at least 1")
-                print(json.dumps(run_manifest(args.manifest, args.output, args.model, args.max_tracks), sort_keys=True))
+                print(json.dumps(run_manifest(args.manifest, args.output, args.model, args.max_tracks, args.replay_root), sort_keys=True))
     except (OSError, ValueError, RuntimeError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 2
