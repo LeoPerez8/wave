@@ -4,6 +4,7 @@
  * database (`WaveQueueCaptures`) or the value of `research.queueCaptures.v1` saved as a JSON file.
  *   node scripts/queue-capture/replay.ts [capture files...]
  */
+import { calibrate } from "./calibration.ts";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
@@ -63,7 +64,25 @@ for (const file of inputs) {
   files.push({ file: basename(file), captures: read.captures.length, rejected: read.rejected });
 }
 
-const report = { files, ...queueCaptureReport(captures) };
+const clipFile = process.env["WAVE_AUTHORIZED_CLIPS"];
+const clips = new Map(
+  Object.entries(
+    clipFile ? (JSON.parse(readFileSync(clipFile, "utf8")) as Record<string, string>) : {},
+  ),
+);
+const calibration = calibrate(captures, undefined, clips);
+const report = { files, ...queueCaptureReport(captures), calibration };
+const summary = {
+  status: "pending-seed-aware-replay",
+  shortlisted: calibration.shortlist.length,
+  changedShare: Object.fromEntries(
+    Object.entries(calibration.cohorts).map(([name, { edges }]) => [
+      name,
+      edges.total ? edges.changed / edges.total : null,
+    ]),
+  ),
+  metrics: calibration.metrics,
+};
 const out = join(process.argv.length > 2 ? dirname(inputs[0]!) : directory, "replay-report.json");
 writeFileSync(out, `${JSON.stringify(report, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });
 const { ordinary, development, evaluation } = report.cohorts;
@@ -78,6 +97,7 @@ const line = (cohort: typeof ordinary) => ({
 process.stdout.write(
   `${JSON.stringify({
     captures: report.captures,
+    calibration: summary,
     duplicates: report.duplicates,
     superseded: report.superseded,
     rejected: files.reduce((n, file) => n + file.rejected, 0),

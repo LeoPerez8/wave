@@ -49,6 +49,9 @@ test("phone database replay reports totals without printing song or session iden
     const totals = JSON.parse(result.stdout);
     assert.equal(totals.ordinary.sessions, 1);
     assert.equal(totals.rejected, 1);
+    assert.equal(totals.calibration.shortlisted, 0);
+    assert.equal(totals.calibration.changedShare.ordinary, null);
+    assert.equal(totals.calibration.status, "pending-seed-aware-replay");
     assert.equal(
       JSON.parse(readFileSync(join(dir, "replay-report.json"), "utf8")).sessions[0].seed,
       "private-song",
