@@ -129,6 +129,32 @@ test("while the kept totals settle, the played totals sum off the thread with th
   }
 });
 
+test("concurrent Home and Stats rankings share the same replay until a write", async () => {
+  const fixture = await createFastAgainFixture();
+  try {
+    const store = await loadLibraryStore(root, fixture.db, { offThreadReads: true });
+    const window = { from: null, to: fixture.now };
+    const [top, all, artists] = await Promise.all([
+      Effect.runPromise(store.playedEntityTotals(window, { albums: 2, artists: 2 })),
+      Effect.runPromise(
+        store.playedEntityTotals({ ...window, to: window.to + 1 }, { albums: 100, artists: 100 }),
+      ),
+      Effect.runPromise(store.playedArtistTotals(window, 3)),
+    ]);
+    assert.ok(all.artists.length >= 3);
+    assert.deepEqual(top.albums, all.albums.slice(0, 2));
+    assert.deepEqual(top.artists, all.artists.slice(0, 2));
+    assert.deepEqual(artists, all.artists.slice(0, 3));
+    assert.equal(top.albums[0], all.albums[0]);
+    assert.equal(artists[0], all.artists[0]);
+    addStreamedPlays(fixture.db, 1, fixture.now);
+    const after = await Effect.runPromise(store.playedArtistTotals(window));
+    assert.ok(after.some((artist) => artist.item.name === "Online artist 0"));
+  } finally {
+    fixture.close();
+  }
+});
+
 test("a built played artist totals effect checks its cache again each time it runs", async () => {
   const fixture = await createFastAgainFixture();
   try {

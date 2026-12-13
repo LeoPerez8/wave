@@ -525,27 +525,126 @@ test("top-N artist totals keep the full ranking order while kept and summed", as
     else unsettle(db);
     const full = playedArtistTotals(db, window);
     assert.deepEqual(playedArtistTotals(db, window, 2), full.slice(0, 2));
+    assert.deepEqual(playedArtistTotals(db, window, 0), []);
     if (settled) {
       const limited = traceQueries(db, () => playedArtistTotals(db, window, 2));
       assert.deepEqual(limited.result, full.slice(0, 2));
-      assert.ok(limited.queries.every(({ sql: statement }) => !/\bLIMIT\s+\?/u.test(statement)));
+      assert.ok(limited.queries.some(({ sql: statement }) => /\bLIMIT\s+\?/u.test(statement)));
+      const artistHydration = limited.queries.find(({ sql: statement }) =>
+        statement.includes("FROM artists"),
+      );
+      assert.ok(artistHydration === undefined || artistHydration.rows <= 2);
     }
   }
 });
 
-test("top-N artist totals fill the requested count after obsolete credits are filtered", async () => {
+test("top-N artist and album totals fill the requested count after obsolete credits are filtered", async () => {
   const { db } = await library();
   settle(db);
   const window = statsWindow("all", NOW);
+  // Delete all tracks of the #1 artist (leaving its kept credit row via deleted_track_artists)
+  // and settle so keptPlayedTotals itself must skip the obsolete artist before LIMIT.
   const oldCredit = playedArtistTotals(db, window)[0]!;
   const id = Number(oldCredit.id);
-  db.run(sql`DELETE FROM track_artists WHERE artist_id = ${id}`);
-  db.run(sql`DELETE FROM album_artists WHERE artist_id = ${id}`);
+  const artistTracks = db
+    .all<{ id: number }>(
+      sql`SELECT track_id AS id FROM track_artists WHERE artist_id = ${id}
+        UNION SELECT tracks.id FROM tracks JOIN album_artists ON album_artists.album_id = tracks.album_id
+          WHERE album_artists.artist_id = ${id}`,
+    )
+    .map((row) => row.id);
+  deleteTracksById(db, artistTracks);
+  settle(db);
+  assert.equal(keptTotalsSettled(db), true);
   const full = playedArtistTotals(db, window);
   assert.ok(full.length >= 2);
   assert.ok(!full.some((artist) => artist.id === id));
-  assert.deepEqual(playedArtistTotals(db, window, 2), full.slice(0, 2));
+  const boundedArtists = traceQueries(db, () => playedArtistTotals(db, window, 2));
+  assert.deepEqual(boundedArtists.result, full.slice(0, 2));
+  assert.ok(boundedArtists.queries.some(({ sql: statement }) => /\bLIMIT\s+\?/u.test(statement)));
   assert.deepEqual(playedArtistTotals(db, window, Infinity), full);
+
+  // Same for obsolete album credits on a settled database.
+  const db2 = (await library()).db;
+  settle(db2);
+  const oldAlbum = playedEntityTotals(db2, window).albums[0]!;
+  const albumId = Number(oldAlbum.id);
+  const albumTracks = db2
+    .all<{ id: number }>(sql`SELECT id FROM tracks WHERE album_id = ${albumId}`)
+    .map((row) => row.id);
+  deleteTracksById(db2, albumTracks);
+  settle(db2);
+  assert.equal(keptTotalsSettled(db2), true);
+  const fullEntities = playedEntityTotals(db2, window);
+  assert.ok(fullEntities.albums.length >= 2);
+  assert.ok(!fullEntities.albums.some((album) => album.id === albumId));
+  const boundedEntities = traceQueries(db2, () =>
+    playedEntityTotals(db2, window, { albums: 2, artists: 2 }),
+  );
+  assert.deepEqual(boundedEntities.result, {
+    albums: fullEntities.albums.slice(0, 2),
+    artists: fullEntities.artists.slice(0, 2),
+  });
+  assert.ok(boundedEntities.queries.some(({ sql: statement }) => /\bLIMIT\s+\?/u.test(statement)));
+});
+
+test("bounded played totals match unbounded ranking across ties and online entities", async () => {
+  const db = await openTestDatabase();
+  // Create tied Library and online artists/albums with identical plays, duration, and timestamp.
+  const t1 = addTrack(db, { title: "S1", artist: "Echo", album: "The Second" });
+  const t2 = addTrack(db, { title: "S2", artist: "Alpha", album: "Alpha Album" });
+  const t3 = addTrack(db, { title: "S3", artist: "Beta", album: "Second" });
+  const t4 = addTrack(db, { title: "S4", artist: "Gamma", album: "Gamma Album" });
+  relinkCredits(db, creditSplits());
+  const at = NOW - 2 * DAY;
+  for (const id of [t1, t2, t3, t4]) recordPlay(db, play(String(id), at));
+  // This stream resolves to the Library artist, but its album stays online.
+  recordPlay(
+    db,
+    play("yt:o-echo", at),
+    false,
+    streamed("o-echo", ["The Echo"], "Second", "MPREb_second"),
+  );
+  // Two tied online-only artists/albums with same sortKey ("delta album"), broken by entity id.
+  recordPlay(
+    db,
+    play("yt:o-delta-b", at),
+    false,
+    streamed("o-delta-b", ["Delta B"], "Delta Album", "MPREb_delta_b"),
+  );
+  recordPlay(
+    db,
+    play("yt:o-delta-a", at),
+    false,
+    streamed("o-delta-a", ["Delta A"], "Delta Album", "MPREb_delta_a"),
+  );
+  const window = statsWindow("all", NOW);
+  for (const settled of [false, true]) {
+    if (settled) settle(db);
+    else unsettle(db);
+    const full = playedEntityTotals(db, window);
+    assert.ok(full.artists.length >= 6);
+    assert.ok(full.albums.length >= 6);
+    const tied = full.albums.filter((entry) => entry.sortKey === "delta album");
+    assert.equal(tied.length, 2);
+    assert.ok(tied[0]!.id < tied[1]!.id);
+    for (const limit of [0, 1, 2, 3, 4, 5, 6, 10, Infinity]) {
+      const bounded = playedEntityTotals(db, window, { albums: limit, artists: limit });
+      assert.deepEqual(
+        bounded,
+        {
+          albums: full.albums.slice(0, limit),
+          artists: full.artists.slice(0, limit),
+        },
+        `settled=${settled} limit=${limit}`,
+      );
+      assert.deepEqual(
+        playedArtistTotals(db, window, limit),
+        full.artists.slice(0, limit),
+        `artists settled=${settled} limit=${limit}`,
+      );
+    }
+  }
 });
 
 /** How many steps `playedTotalsSteps` takes over [window]'s read. */

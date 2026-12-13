@@ -22,6 +22,7 @@ import {
   playedEntityTotals,
   type PlayedAlbum,
   type PlayedArtist,
+  type PlayedEntityLimits,
   type PlayedEntityTotals,
   type PlayedArtistSongs,
 } from "./playedEntities.ts";
@@ -48,7 +49,10 @@ interface StatsReads<E> {
   readonly streamedSongsByIds: (
     ids: readonly string[],
   ) => Effect.Effect<ReadonlyMap<string, YtAlbumSong>, E>;
-  readonly playedEntityTotals: (window: StatsWindow) => Effect.Effect<PlayedEntityTotals, E>;
+  readonly playedEntityTotals: (
+    window: StatsWindow,
+    limits?: PlayedEntityLimits,
+  ) => Effect.Effect<PlayedEntityTotals, E>;
   readonly songGenres: (
     ids: readonly (number | string)[],
     includeStreamed: boolean,
@@ -69,7 +73,7 @@ export const statsDatabaseReads = (
   songPlayTotals: (window) => Effect.sync(() => songPlayTotals(db, window)),
   songsByIds: (ids) => Effect.sync(() => selectPlayableSongs(db, ids).filter(songHasFile)),
   streamedSongsByIds: (ids) => Effect.sync(() => streamedSongsOf(db, ids)),
-  playedEntityTotals: (window) => Effect.sync(() => playedEntityTotals(db, window)),
+  playedEntityTotals: (window, limits) => Effect.sync(() => playedEntityTotals(db, window, limits)),
   songGenres: (ids, includeStreamed) => Effect.sync(() => songGenres(db, ids, includeStreamed)),
 });
 
@@ -145,7 +149,12 @@ export const topAlbumsAndArtists = <E>(
   now = Date.now,
 ): Effect.Effect<TopAlbumsAndArtists, E> =>
   Effect.map(
-    Effect.suspend(() => store.playedEntityTotals(statsWindow(period, now()))),
+    Effect.suspend(() =>
+      store.playedEntityTotals(statsWindow(period, now()), {
+        albums: albumLimit,
+        artists: artistLimit,
+      }),
+    ),
     (totals) => ({
       albums: totals.albums.slice(0, albumLimit),
       artists: totals.artists.slice(0, artistLimit),
@@ -174,9 +183,9 @@ export const statsQueries = <E>(
     topSongs: (period: StatsPeriod, limit: number) =>
       Effect.flatMap(songsIn(period), (totals) => rankSongs(store, rankSongPlays(totals, limit))),
     topAlbums: (period: StatsPeriod, limit: number) =>
-      Effect.map(topAlbumsAndArtists(store, period, limit, 0, now), (totals) => totals.albums),
+      Effect.map(topAlbumsAndArtists(store, period, limit, limit, now), (totals) => totals.albums),
     topArtists: (period: StatsPeriod, limit: number) =>
-      Effect.map(topAlbumsAndArtists(store, period, 0, limit, now), (totals) => totals.artists),
+      Effect.map(topAlbumsAndArtists(store, period, limit, limit, now), (totals) => totals.artists),
     topGenres: (period: StatsPeriod) => Effect.flatMap(songsIn(period), genresFor),
     overview: (period: StatsPeriod, limit: number) =>
       Effect.gen(function* () {
