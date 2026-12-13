@@ -4273,7 +4273,7 @@ export {
   orbitRecordingKeys,
 } from "./orbitQueue.ts";
 export type { LibraryIdOf, OrbitQueueSeed, OrbitQueueSeeds } from "./orbitQueue.ts";
-export { blendedTaste, JAM_SHARED_BONUS } from "./jamTaste.ts";
+export { blendedTaste, JAM_SHARED_BONUS, JAM_TOP_ARTISTS, jamSessionArtists } from "./jamTaste.ts";
 export { jamFirstSong, jamQueueSeeds, jamSeed } from "./jamQueue.ts";
 export type { JamQueueSeed } from "./jamQueue.ts";
 export {

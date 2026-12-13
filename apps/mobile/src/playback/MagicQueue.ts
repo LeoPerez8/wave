@@ -489,7 +489,8 @@ export const startMagicQueue = (
       ytShare: magicQueueShare(discoverLevel.get()),
       faithful: faithful || continuation !== undefined,
       plainPlay,
-      ...(tasteMembers === undefined ? {} : { tasteMembers }),
+      // A Jam's artists are its members' top ones, the owner's from their live taste.
+      ...(tasteMembers === undefined ? {} : { tasteMembers, ownTaste: latestTasteProfile() }),
       ...(firstWanted === undefined ? {} : { first: firstWanted }),
       ...(dj === undefined ? {} : { dj }),
     });

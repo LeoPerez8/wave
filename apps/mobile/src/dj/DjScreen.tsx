@@ -587,8 +587,12 @@ export function DjScreen() {
   const state = picked ?? undefined;
   const seed = useMemo(() => (state === undefined ? [] : djSeedTiles(state)), [state]);
   // Keep the visit's selection and choices so closing DJ and reopening it restores the same view.
+  // Adjust's choices are both modes', so a Jam keeps them while DJ's grid has none to keep yet.
   useEffect(() => {
-    if (state !== undefined) djRemembered.set({ tiles: seed, settings });
+    djRemembered.set({
+      tiles: state === undefined ? djRemembered.get().tiles : seed,
+      settings,
+    });
   }, [state, seed, settings]);
   const cells = useMemo(() => (state === undefined ? [] : djCells(state)), [state]);
   const onGridScroll = (event: NativeSyntheticEvent<NativeScrollEvent>): void => {
