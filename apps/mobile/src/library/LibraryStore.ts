@@ -544,6 +544,7 @@ import { streamedSongsRead, streamedSongsSteps } from "@wave/client/db/streamedS
 import { keyRecordings, stampLook, stampLooksKept, stampPreference } from "@wave/client/db/sync";
 import {
   filesGone,
+  orderVanishedFiles,
   leaveFiles,
   removeSongs,
   selectAlbumsMissingSongs,
@@ -881,6 +882,10 @@ export class LibraryStore extends Context.Service<
     readonly skipFiles: (files: readonly SkippedFile[]) => Effect.Effect<number, LibraryStoreError>;
     /** Forgets the skipped files at [paths]: gone, or music after all. */
     readonly unskipFiles: (paths: readonly string[]) => Effect.Effect<void, LibraryStoreError>;
+    /** Order a long scan cleanup so deleting duplicate recordings preserves the first star. */
+    readonly orderVanishedFiles: (
+      paths: readonly string[],
+    ) => Effect.Effect<readonly string[], LibraryStoreError>;
     /** What identifies the indexed files at [paths] when they turn up elsewhere. */
     readonly indexedFiles: (
       paths: readonly string[],
@@ -2500,6 +2505,8 @@ const make = Effect.gen(function* () {
 
     indexedFiles: (paths) => attempt("read missing files", (db) => indexedFiles(db, paths)),
 
+    orderVanishedFiles: (paths) =>
+      attempt("order missing files", (reader) => orderVanishedFiles(reader, paths)),
     filesGone: (paths, more = false) =>
       writeAttempt("update songs whose files are gone", () => {
         if (paths.length === 0 && prunedAt === writes()) return;

@@ -22,6 +22,7 @@ import {
 } from "@wave/core";
 import { and, asc, eq, gt, inArray, isNotNull, isNull, sql, type SQL } from "drizzle-orm";
 
+import { decodedValues } from "./offThreadReads.ts";
 import { chunks } from "./chunks.ts";
 import { readCredits, type CreditSplits } from "./credits.ts";
 import type { LibraryDatabase } from "./database.ts";
@@ -300,6 +301,22 @@ export const selectAlbumsMissingSongs = (
     rows.flatMap((row) => (row.albumId === albumId ? [row.id] : [])),
   );
 };
+
+/**
+ * Delete unstarred copies first, then the newest stars. A later slice can
+ * still see the other copies, so the earliest star must leave last to keep
+ * its original date. Each committed prefix is safe to resume after a restart.
+ */
+export const orderVanishedFiles = (db: LibraryDatabase, paths: readonly string[]) =>
+  decodedValues(
+    db,
+    sql`
+    SELECT p.value FROM json_each(${JSON.stringify(paths)}) p
+    LEFT JOIN tracks t ON t.path = p.value
+    LEFT JOIN favorites f ON f.track_id = t.id AND NOT f.deleted
+    ORDER BY f.added_at IS NOT NULL, f.added_at DESC, p.key`,
+    ([path]) => path as string,
+  );
 
 /**
  * What a scan does with the files at [paths] it no longer found, once it
