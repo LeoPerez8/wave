@@ -17,7 +17,6 @@ import {
   jamQueueSeeds,
   jamSeed,
   magicSessionDisliked,
-  settleUnsearched,
   ytTrackId,
   type DjSettings,
   type ExplicitFlag,
@@ -33,25 +32,12 @@ import { LibraryStore } from "@/library/LibraryStore";
 import { currentLocalisation } from "@/localisation/localisation";
 import { dontPlayExplicit } from "@/settings/dontPlayExplicit";
 import { ytMusicEnabled } from "@/settings/ytMusic";
-import { searchRecordingInTurn } from "@/ytmusic/askYtMusic";
 
+import { orbitSeedStream } from "./orbitSeedStream";
 import { startMagicQueue, type DjStart } from "./MagicQueue";
 import { orbitLibraryId, readOrbitLibrary, sessionOrbitLibraryId } from "./orbitLibrary";
 import { MAGIC_RADIO_DEADLINE_MS } from "./songRadioSession";
 import { latestTasteProfile } from "./TasteProfile";
-
-/** A seed's YouTube Music song: its stream, or what a search for it found; null otherwise. */
-const streamOf = (seed: OrbitQueueSeed) =>
-  Effect.gen(function* () {
-    if (seed.from === "stream") return seed.song;
-    if (seed.from !== "search") return null;
-    const answer = yield* Effect.tryPromise(() => searchRecordingInTurn("playing", seed.song)).pipe(
-      Effect.orElseSucceed(() => null),
-    );
-    if (answer === null) return null;
-    const settled = settleUnsearched(seed.song, answer);
-    return settled.kind === "found" ? settled.becomes.song : null;
-  });
 
 /** The owner's In your orbit songs, as a Jam's seeds: the Library's files and streams. */
 const ownOrbit = (store: LibraryStore["Service"]) =>
@@ -106,7 +92,7 @@ export const startJamMagicQueue = (
       ({ seed }) =>
         seed.from === "library"
           ? Effect.succeed(null)
-          : streamOf(seed).pipe(
+          : orbitSeedStream(seed).pipe(
               Effect.timeout(MAGIC_RADIO_DEADLINE_MS),
               Effect.orElseSucceed(() => null),
             ),
