@@ -15,7 +15,7 @@ import type * as Effect from "effect/Effect";
 import { useEffect, useMemo } from "react";
 
 import { inSlice, whenFree } from "@/lib/backgroundWork";
-import { useStoreWhile } from "@/lib/storeWhile";
+import { useSightedStore } from "@/lib/screenSight";
 import { libraryListQueries } from "@/library/hooks";
 import { onLibraryChange } from "@/library/libraryChanges";
 import { publishLibraryRows } from "@/library/libraryRows";
@@ -270,7 +270,8 @@ const subscribeIndex = (listener: () => void): (() => void) => {
   };
 };
 const currentShown = (): Shown | null => shown;
-const shownIndex = { subscribe: subscribeIndex, get: currentShown };
+const idleIndex = () => null;
+const ignoreIndex = () => () => {};
 
 registerPerfMeta("search", () => ({
   ...catalog.stats(),
@@ -332,7 +333,12 @@ export const useSearchIndex = (active: boolean, following = true): LibrarySearch
     if (active && !started) startSearchIndex();
   }, [active]);
 
-  const current = useStoreWhile(shownIndex, following, null);
+  // A kept Search tab can still have text. Hold its last snapshot while hidden, so a scan
+  // doesn't re-run the search for every batch before the owner comes back.
+  const current = useSightedStore<Shown | null>(
+    following ? subscribeIndex : ignoreIndex,
+    following ? currentShown : idleIndex,
+  );
   const songs = current?.songs;
   const artists = current?.artists;
   const albums = current?.albums;

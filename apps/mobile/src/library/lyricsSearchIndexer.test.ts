@@ -10,6 +10,7 @@ import { creditSplits } from "@wave/client/db/credits";
 import {
   keepLyricsSearchText,
   selectLyricsCandidates,
+  selectLyricsSearchText,
   selectLyricsIndexPage,
   selectLyricsIndexTarget,
   selectStaleLyricsIndexPage,
@@ -37,7 +38,7 @@ const store = (): LyricsIndexStore => ({
   indexSavedLyricsSearchText: (candidate) => Effect.sync(() => indexSavedLyrics(db, candidate)),
 });
 
-const indexer = () =>
+const indexer = (freeTurn: (name: string) => Promise<void> = async () => {}) =>
   createLyricsSearchIndexer({
     withStore: (run) => Effect.runPromise(run(store())),
     readLyrics: async (path) => {
@@ -47,7 +48,7 @@ const indexer = () =>
     changed: () => {
       changes++;
     },
-    freeTurn: async () => {},
+    freeTurn,
   });
 
 const saveTrack = (title: string): number => {
@@ -84,6 +85,18 @@ beforeEach(async () => {
 });
 
 describe("lyrics Search indexer", () => {
+  test("a stop after the disk read defers the atomic word replacement to the next fill", async () => {
+    const id = saveTrack("Interrupted");
+    lyricsOnDisk.set("/Music/Interrupted.mp3", { kind: "unsynced", lines: ["keep the phrase"] });
+    const run = indexer(async () => {
+      if (reads.length > 0) run.stop();
+    });
+    await run.fill();
+    assert.equal(selectLyricsSearchText(db, id), null);
+    await indexer().fill();
+    assert.equal(selectLyricsSearchText(db, id), "keep the phrase");
+    assert.equal(selectLyricsCandidates(db, "the phrase").length, 1);
+  });
   test("a file whose lyrics read as empty is read once, not on every Library change", async () => {
     saveTrack("Blank");
     const run = indexer();

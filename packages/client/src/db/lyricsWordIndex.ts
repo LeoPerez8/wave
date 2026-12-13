@@ -22,9 +22,6 @@ export interface LyricsWordIndex {
  */
 export const LYRICS_CANDIDATE_LIMIT = 100;
 
-/** Rows per insert; three variables each, well under SQLite's cap. */
-const WORDS_PER_INSERT = 250;
-
 /**
  * Replaces [key]'s text and words in one transaction. Null removes the song
  * from the index; text with no words keeps an empty row, which marks the song
@@ -57,14 +54,13 @@ export const keepLyricsWords = (
           ON CONFLICT (${column}) DO UPDATE SET lyrics = excluded.lyrics`,
     );
     const words = normalizeSearchText(text).split(" ").filter(Boolean);
-    for (let start = 0; start < words.length; start += WORDS_PER_INSERT) {
-      const rows = words
-        .slice(start, start + WORDS_PER_INSERT)
-        .map((word, offset) => sql`(${key}, ${start + offset}, ${word})`);
+    // One stable statement for any song length. SQLite supplies the word positions,
+    // avoiding thousands of Drizzle fragments and bound parameters on the JS thread.
+    if (words.length > 0)
       tx.run(
-        sql`INSERT INTO ${wordsTable} (${column}, position, word) VALUES ${sql.join(rows, sql`, `)}`,
+        sql`INSERT INTO ${wordsTable} (${column}, position, word)
+            SELECT ${key}, key, value FROM json_each(${JSON.stringify(words)})`,
       );
-    }
   });
 };
 
