@@ -1,8 +1,9 @@
 import {
   lookUpReleaseDates,
+  mapSteps,
   releaseBackgroundAllowed,
   releaseAnswerKey,
-  releaseNextDue,
+  releaseNextDueSteps,
   releaseSortChosen,
   releaseTagDate,
   type ReleaseAnswer,
@@ -10,6 +11,8 @@ import {
   type ReleaseProgress,
 } from "@wave/core";
 
+import { startupTurn } from "@/lib/backgroundWork";
+import { sliceOf } from "@/lib/stepped";
 import { onMobileData, subscribeConnectivity } from "@/native/waveNative";
 import { ytMobileData } from "@/settings/ytMobileData";
 import { subscribeYtMusicEnabled, ytMusicEnabled } from "@/settings/ytMusic";
@@ -115,11 +118,52 @@ export const backgroundReleaseStatus = persistedSetting<ReleaseProgress | null>(
   write: () => null,
 });
 
+const releaseWork = "release date lookup";
+const releaseSlice = sliceOf(releaseWork);
+const releaseSteps = async <A>(steps: Generator<void, A>): Promise<A> => {
+  for (;;) {
+    await startupTurn(releaseWork);
+    const slice = releaseSlice(steps);
+    if (slice.done) return slice.value;
+  }
+};
+
 type LookupInput = {
   song: ReturnType<typeof libraryReleaseSong>;
   track: SongRow | null;
-  stream?: boolean;
 };
+
+function* prepareLookup(input: readonly LookupInput[], chosen: boolean) {
+  const tracksByReleaseKey = new Map<string, Map<number, SongRow>>();
+  const toKeep = new Map<string, ReleaseAnswer>();
+  const songs: ReleaseLookupSong[] = [];
+  for (const { song, track } of input) {
+    const key = releaseAnswerKey(song);
+    if (track !== null) {
+      let tracks = tracksByReleaseKey.get(key);
+      if (!tracks) {
+        tracks = new Map();
+        tracksByReleaseKey.set(key, tracks);
+      }
+      tracks.set(track.id, track);
+    }
+    let answer = releaseAnswers.get()[key] ?? null;
+    const held = heldReleaseDate(song);
+    if (held === null) {
+      // A streamed song answered before its file arrived takes its date now.
+      if (track !== null && answer?.source === "first-release" && answer.date)
+        toKeep.set(key, answer);
+      const asked = chosen ? releaseSortChosen(answer, Date.now()) : null;
+      if (asked !== null) {
+        releaseAnswers.put(key, asked);
+        answer = asked;
+      }
+    }
+    songs.push({ ...song, key, held, answer });
+    yield;
+  }
+  return { songs, tracksByReleaseKey, toKeep };
+}
 type LookupJob = {
   /** The sorted playlist's id; null for the general lookup. */
   playlistId: number | null;
@@ -152,11 +196,12 @@ const playlistInput = async (id: number): Promise<LookupInput[]> => {
     // oxlint-disable-next-line react-hooks/rules-of-hooks -- Effect Service.use resolves a service.
     LibraryStore.use((store) => store.getPlaylist(id)),
   );
-  const input = (detail?.items ?? []).map((entry) => ({
-    song: entryReleaseSong(entry),
-    track: entry.source === "library" ? entry.track : null,
-    stream: entry.source === "stream",
-  }));
+  const input = await releaseSteps(
+    mapSteps(detail?.items ?? [], (entry) => ({
+      song: entryReleaseSong(entry),
+      track: entry.source === "library" ? entry.track : null,
+    })),
+  );
   if (version === inputVersion) playlistInputs.set(id, input);
   return input;
 };
@@ -215,12 +260,20 @@ const run = async (): Promise<void> => {
             // oxlint-disable-next-line react-hooks/rules-of-hooks -- Effect Service.use resolves a service.
             LibraryStore.use((store) => store.undatedStreamedPlaylistSongs),
           );
-          const input: LookupInput[] = tracks.map((track) => ({
-            song: libraryReleaseSong(track),
-            track,
-          }));
-          for (const song of streamed)
-            input.push({ song: streamedReleaseSong(song), track: null, stream: true });
+          const input = await releaseSteps(
+            (function* () {
+              const rows: LookupInput[] = [];
+              for (const track of tracks) {
+                rows.push({ song: libraryReleaseSong(track), track });
+                yield;
+              }
+              for (const song of streamed) {
+                rows.push({ song: streamedReleaseSong(song), track: null });
+                yield;
+              }
+              return rows;
+            })(),
+          );
           if (version === inputVersion) generalInput = input;
           return input;
         },
@@ -228,34 +281,22 @@ const run = async (): Promise<void> => {
       });
     for (const job of jobs) {
       if (!job.selected()) continue;
-      const tracksByReleaseKey = new Map<string, SongRow[]>();
       const input = await job.input();
-      for (const { song, track } of input) {
-        if (track === null) continue;
-        const key = releaseAnswerKey(song);
-        const matchingTracks = tracksByReleaseKey.get(key) ?? [];
-        if (!matchingTracks.some((entry) => entry.id === track.id)) matchingTracks.push(track);
-        tracksByReleaseKey.set(key, matchingTracks);
-      }
-      const songs: ReleaseLookupSong[] = [];
+      if (!job.selected()) continue;
       const chosen = job.playlistId !== null && sortChosen.delete(job.playlistId);
-      for (const { song } of input) {
-        const key = releaseAnswerKey(song);
-        let answer = releaseAnswers.get()[key] ?? null;
-        const held = heldReleaseDate(song);
-        // A song answered before it was in the Library (or before its file came) takes its date now.
-        if (answer !== null && held === null)
-          for (const track of tracksByReleaseKey.get(key) ?? [])
-            await keepReleaseDate(track, answer);
-        // Kept, so a failed run's retry or a restart still asks about it.
-        const asked = chosen && held === null ? releaseSortChosen(answer, Date.now()) : null;
-        if (asked !== null) {
-          releaseAnswers.put(key, asked);
-          answer = asked;
+      const { songs, tracksByReleaseKey, toKeep } = await releaseSteps(
+        prepareLookup(input, chosen),
+      );
+      const keepMatching = async (key: string, answer: ReleaseAnswer) => {
+        if (answer.source !== "first-release" || !answer.date) return;
+        for (const track of tracksByReleaseKey.get(key)?.values() ?? []) {
+          await startupTurn(releaseWork);
+          await keepReleaseDate(track, answer);
         }
-        songs.push({ ...song, key, held, answer });
-      }
-      const at = releaseNextDue(songs, Date.now());
+      };
+      for (const [key, answer] of toKeep) await keepMatching(key, answer);
+      const at = await releaseSteps(releaseNextDueSteps(songs, Date.now()));
+      if (!job.selected()) continue;
       if (at === null) continue;
       if (at > Date.now()) {
         next = next === null ? at : Math.min(next, at);
@@ -266,12 +307,12 @@ const run = async (): Promise<void> => {
       const end = await lookUpReleaseDates({
         songs,
         services: client,
+        runSteps: releaseSteps,
         now: Date.now,
         going: job.selected,
         answered: async (song, answer) => {
           releaseAnswers.put(song.key, answer);
-          for (const track of tracksByReleaseKey.get(song.key) ?? [])
-            await keepReleaseDate(track, answer);
+          await keepMatching(song.key, answer);
         },
         progress: job.progress,
       });
@@ -282,9 +323,8 @@ const run = async (): Promise<void> => {
         break;
       }
       if (end === "stopped") continue;
-      const after = releaseNextDue(
-        songs.map((song) => ({ ...song, answer: releaseAnswers.get()[song.key] ?? null })),
-        Date.now(),
+      const after = await releaseSteps(
+        releaseNextDueSteps(songs, Date.now(), (song) => releaseAnswers.get()[song.key] ?? null),
       );
       if (after !== null) next = next === null ? after : Math.min(next, after);
     }

@@ -22,10 +22,12 @@ const harness = () => {
   const songs = [{ id: 1, title: "Song", artist: "Artist", year: null, original: null }];
   const streamedSongs = [{ title: "Streamed", artist: "Artist", year: null, original: null }];
   const playlistOpens: number[] = [];
+  const writeTurns: number[] = [];
   const savedDates: { id: number; date: string }[] = [];
   const store = {
     saveReleaseDate: (id: number, date: string) => {
       if (failSave) throw Error("save release date");
+      writeTurns.push(turns);
       savedDates.push({ id, date });
       return null;
     },
@@ -52,7 +54,15 @@ const harness = () => {
     listeners[name] = fn;
     return () => {};
   };
+  let turns = 0;
   const deps = {
+    startupTurn: async () => {
+      turns++;
+    },
+    sliceOf:
+      () =>
+      <A>(steps: Iterator<void, A>) =>
+        core.runStepSlice(steps, { now: () => 0, maxSteps: 4, sliceMs: 6 }),
     ...core,
     persistedSetting: ({ key }: { key: string }) => ({
       get: () => (key.endsWith("notice") ? true : null),
@@ -118,6 +128,9 @@ const harness = () => {
   return {
     start,
     settle,
+    get turns() {
+      return turns;
+    },
     sorts,
     answers,
     listeners,
@@ -127,6 +140,7 @@ const harness = () => {
     streamedSongs,
     playlistOpens,
     savedDates,
+    writeTurns,
     get stopped() {
       return stopped;
     },
@@ -150,6 +164,48 @@ const harness = () => {
     },
   };
 };
+
+test("input conversion and answer checks yield throughout a large background lookup", async () => {
+  const h = harness();
+  const converted = new Set<number>();
+  const checked = new Set<number>();
+  for (let id = 2; id <= 65; id++) {
+    h.songs.push({ ...h.songs[0]!, id, title: "Song " + id });
+    h.streamedSongs.push({ ...h.streamedSongs[0]!, title: "Stream " + id });
+  }
+  h.deps.libraryReleaseSong = h.deps.streamedReleaseSong = (song) => {
+    converted.add(h.turns);
+    return song;
+  };
+  h.deps.heldReleaseDate = () => {
+    checked.add(h.turns);
+    return null;
+  };
+  h.start();
+  for (let i = 0; i < 10; i++) await h.settle();
+  assert.equal(Object.keys(h.answers).length, 130);
+  assert.ok(converted.size >= 32);
+  assert.ok(checked.size >= 32);
+});
+
+test("a cached date is saved once per matching Library file, on separate turns", async () => {
+  const h = harness();
+  const first = h.songs[0]!;
+  h.songs.push({ ...first, id: 2 }, first);
+  h.streamedSongs.push(first);
+  h.answers[core.releaseAnswerKey(first)] = {
+    date: "1998",
+    source: "first-release",
+    retryAt: null,
+  };
+  h.start();
+  await h.settle();
+  assert.deepEqual(h.savedDates, [
+    { id: 1, date: "1998" },
+    { id: 2, date: "1998" },
+  ]);
+  assert.equal(new Set(h.writeTurns).size, 2);
+});
 
 test("idle eligibility and typed-date triggers reuse songs without reads", async () => {
   const h = harness();
@@ -186,7 +242,10 @@ test("failed jobs preserve an earlier group's retry deadline", async () => {
   h.deps.lookUpReleaseDates = async () => "failed";
   // First sorted group waits ten seconds; the general group's failure retries in a minute.
   let calls = 0;
-  h.deps.releaseNextDue = () => (++calls === 1 ? Date.now() + 10000 : Date.now());
+  h.deps.releaseNextDueSteps = function* () {
+    yield;
+    return ++calls === 1 ? Date.now() + 10000 : Date.now();
+  };
   h.start();
   await h.settle();
   assert.ok([...h.timers.keys()].some((ms) => ms > 0 && ms <= 10000));

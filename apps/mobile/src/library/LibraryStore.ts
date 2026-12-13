@@ -64,7 +64,8 @@ import type {
 import {
   saveReleaseDate,
   saveTypedReleaseDate,
-  selectUndatedStreamedPlaylistSongs,
+  undatedStreamedPlaylistRows,
+  undatedStreamedPlaylistSteps,
 } from "@wave/client/db/releaseDates";
 import { streamGenres, streamedSongGenres } from "@wave/client/db/streamedGenres";
 import { streamGenreHints } from "@wave/client/db/genreClassifications";
@@ -2631,9 +2632,11 @@ const make = Effect.gen(function* () {
       writeAttempt("save release date", () => saveReleaseDate(db, id, date)),
     saveTypedReleaseDate: (id, date) =>
       writeAttempt("save typed release date", () => saveTypedReleaseDate(db, id, date)),
-    undatedStreamedPlaylistSongs: attempt(
+    undatedStreamedPlaylistSongs: attemptStepped(
       "read undated streamed playlist songs",
-      selectUndatedStreamedPlaylistSongs,
+      LIBRARY_READ_REPLAY,
+      undatedStreamedPlaylistRows,
+      undatedStreamedPlaylistSteps,
     ),
     listPlaylists: attempt("list playlists", (db) => selectPlaylists(db)),
 
