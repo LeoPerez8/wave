@@ -28,6 +28,7 @@ type WaveAppLogEvents = {
 declare class WaveAppLogModule extends NativeModule<WaveAppLogEvents> {
   /** Appends formatted entries off the JS thread; resolves the log's size in bytes. */
   timingFrameIntervalMs?(): number;
+  backgroundTurn?(): Promise<void>;
   startTimingFrames?(id: number, ageMs: number): void;
   /**
    * The transition's motion started at [atMs], a UI frame's time (Choreographer's clock, as

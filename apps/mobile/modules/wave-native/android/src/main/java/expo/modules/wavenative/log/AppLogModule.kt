@@ -94,6 +94,9 @@ class AppLogModule : Module() {
       stopListening = emptyList()
     }
 
+    // Resolve from Expo's async queue so JS yields without Android's screen-off timer tick.
+    AsyncFunction("backgroundTurn") { -> Unit }
+
     Function("timingFrameIntervalMs") { timingFrames.intervalMs() }
     Function("startTimingFrames") { id: Int, ageMs: Double ->
       listenToCommits()
