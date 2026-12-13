@@ -39,9 +39,9 @@ queries. This stresses false acceptance when the recording is absent. These are
 catalogue rows from gap searches, not representative Wave files. Neither the
 distribution nor the measured precision transfers to ReccoBeats.
 
-## Provisional reach
+## Interim provisional reach
 
-Run `node scripts/genre-pilot/measure-profile-reach.ts` on the owner's desktop.
+Run `node scripts/genre-pilot/measure-profile-reach.ts --interim` on the owner's desktop.
 This reads the current Library in a read-only transaction. It takes the first
 679 completed #2155 rows and 1,502 subsequent research rows to avoid moving totals
 as the lookup resumes. File keys use the original manifest path and matching

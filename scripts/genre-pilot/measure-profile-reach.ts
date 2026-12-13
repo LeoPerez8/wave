@@ -15,7 +15,7 @@ function prefix(name: string, size: number) {
 }
 const rows = [
   ...prefix("2155/references.jsonl", 679),
-  ...prefix("pc-fix-2151/profiles.jsonl", 1502),
+  ...prefix("pc-fix-2151/profiles.jsonl", process.argv.includes("--interim") ? 1502 : 1895),
 ];
 interface FileRow {
   id: string;
