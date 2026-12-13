@@ -47,7 +47,7 @@ const phoneHost: PlaylistSuggestionsHost = {
   profileOf: lookedUpProfileOf,
   seeds: playlistSuggestionSeeds,
   radios: (visitId, seeds, when, signal) =>
-    appRuntime.runPromise(playlistSuggestionRadios(visitId, seeds, when), { signal }),
+    appRuntime.runPromise(playlistSuggestionRadios(visitId, seeds, when).pipe(named), { signal }),
   steps: (steps, awaited, signal) =>
     appRuntime.runPromise(
       recommendationSteps(steps, awaited).pipe(named),
