@@ -5,6 +5,7 @@ import {
   finishSteps,
   soundProfilesByIsrc,
   soundFields,
+  type CatalogPageSong,
   type SoundField,
   type SoundProfile,
   type DjAudioFeatures,
@@ -13,6 +14,26 @@ import {
 } from "@wave/core";
 import type { LibraryDatabase } from "./database.ts";
 import { DJ_MOOD_MAX_FAILURES, DJ_MOOD_MISS_TTL_MS, DJ_MOOD_RETRY_MS } from "./djMoodFeatures.ts";
+
+/** Playback can retain an exact, unambiguous tagged identity without becoming a radio sighting. */
+export const rememberSoundStreams = (db: LibraryDatabase, songs: readonly CatalogPageSong[]) => {
+  db.transaction((tx) => {
+    for (const song of songs) {
+      if (!song.videoId) continue;
+      const credit = song.artists.join(", ");
+      tx.run(sql`DELETE FROM sound_streams WHERE video_id=${song.videoId} AND
+        (json_extract(recording,'$[1]') IS NOT ${song.title}
+         OR json_extract(recording,'$[2]') IS NOT ${credit}
+         OR json_extract(recording,'$[3]') IS NOT ${song.durationMs}
+         OR EXISTS (SELECT 1 FROM tracks WHERE video_id=${song.videoId}))`);
+      tx.run(sql`INSERT OR IGNORE INTO sound_streams(video_id,recording)
+        SELECT video_id,json_array(min(isrc),title,artist_credit,duration_ms) FROM tracks
+        WHERE video_id=${song.videoId} AND title=${song.title} AND artist_credit=${credit}
+          AND duration_ms=${song.durationMs} AND duration_ms>0
+        GROUP BY video_id HAVING count(DISTINCT isrc)=1`);
+    }
+  });
+};
 
 // Uses the same recording and verified video views as the background workers.
 export const missingMenuSound = (
@@ -37,7 +58,8 @@ export const missingMenuSound = (
   UNION ALL SELECT 1 FROM videos WHERE video <> ''
     AND NOT EXISTS(SELECT 1 FROM dj_mood_features f WHERE f.video_id=video
       AND f.energy IS NOT NULL AND f.valence IS NOT NULL AND f.acousticness IS NOT NULL)
-    AND NOT EXISTS(SELECT 1 FROM stream_library_sound s WHERE s.video_id=video)
+    AND NOT EXISTS(SELECT 1 FROM stream_library_sound s WHERE s.video_id=video
+      AND s.energy IS NOT NULL AND s.valence IS NOT NULL AND s.acousticness IS NOT NULL)
   LIMIT 1`).length > 0;
 
 export const DJ_LIBRARY_MOOD_MISS_TTL_MS = DJ_MOOD_MISS_TTL_MS;
@@ -71,16 +93,16 @@ export const pendingDjLibraryMoodSongs = (
   demand?: { readonly paths: readonly string[]; readonly videos: readonly string[] },
 ): DjLibraryMoodSong[] =>
   db.all<DjLibraryMoodSong>(sql`WITH due AS (
-    SELECT min(i.id) AS trackId, i.code AS isrc, i.recording,
+    SELECT coalesce(min(i.id) FILTER (WHERE i.id>0), min(i.id)) AS trackId, i.code AS isrc, i.recording,
       max(CASE WHEN i.video_id IN (SELECT value FROM json_each(${JSON.stringify(demand?.videos ?? [])}))
         OR i.path IN (SELECT value FROM json_each(${JSON.stringify(demand?.paths ?? [])}))
         THEN 9007199254740991 ELSE max(coalesce(pt.last_played_at,0),coalesce(c.last_seen_at,0)) END) AS priority
-    FROM library_sound_identity i
+    FROM sound_lookup_identity i
     LEFT JOIN sound_profiles p USING(recording)
     LEFT JOIN library_video_sound v ON v.id=i.id
     LEFT JOIN play_totals pt ON pt.track_id=i.id
     LEFT JOIN candidate_songs c ON c.video_id=i.video_id
-    WHERE i.id > ${afterTrackId} AND i.code GLOB '[A-Z][A-Z][A-Z0-9][A-Z0-9][A-Z0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]'
+    WHERE (i.id > ${afterTrackId} OR (${afterTrackId}=0 AND i.id<0)) AND i.code GLOB '[A-Z][A-Z][A-Z0-9][A-Z0-9][A-Z0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]'
       AND v.id IS NULL AND (p.recording IS NULL OR (
         (json_extract(p.evidence,'$.energy.value') IS NULL OR
          json_extract(p.evidence,'$.acousticness.value') IS NULL OR
@@ -115,7 +137,7 @@ export const keepDjLibraryMoodFeatures = (
         evidence: string | null;
         failures: number | null;
       }>(sql`
-        SELECT i.recording,p.evidence,p.failures FROM library_sound_identity i
+        SELECT i.recording,p.evidence,p.failures FROM sound_lookup_identity i
         LEFT JOIN sound_profiles p USING(recording) WHERE i.id=${write.trackId} AND i.code=${write.isrc}`);
       if (!row || (write.recording !== undefined && row.recording !== write.recording)) continue;
       const evidence: Evidence = JSON.parse(row.evidence ?? "{}");
@@ -192,6 +214,8 @@ export const selectDjLibraryMoodFeatures = (
   db: LibraryDatabase,
 ): ReadonlyMap<string, DjAudioFeatures> =>
   finishSteps(djMoodFeaturesSteps(djLibraryMoodFeatureRows(db)));
+
+export class RejectedCodes extends Error {}
 
 /** Only this worker boundary sees the provider. No titles, video ids or files leave the device. */
 export const librarySoundPage = async (

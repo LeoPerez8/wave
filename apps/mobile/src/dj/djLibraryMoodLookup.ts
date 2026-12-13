@@ -1,4 +1,4 @@
-import { librarySoundPage } from "@wave/client/db/djLibraryMoodFeatures";
+import { librarySoundPage, RejectedCodes } from "@wave/client/db/djLibraryMoodFeatures";
 import { AppState } from "react-native";
 
 import { freeTurn, whenFree } from "@/lib/backgroundWork";
@@ -11,7 +11,7 @@ import { LibraryStore } from "@/library/LibraryStore";
 import { appRuntime } from "@/library/runtime";
 import { moodOnline, moodRequest } from "./moodRequest";
 
-class RejectedCodes extends Error {}
+class Throttled extends Error {}
 
 const RECCOBEATS = "https://api.reccobeats.com/v1";
 /** How often the worker looks for songs a scan tagged since its last run. */
@@ -29,6 +29,7 @@ const featureRows = async (
     signal,
   );
   if (response.status === 400) throw new RejectedCodes();
+  if (response.status === 429 || response.status === 503) throw new Throttled();
   if (!response.ok) throw new Error(`ReccoBeats HTTP ${response.status}`);
   const body: unknown = await response.json();
   const content =
@@ -57,9 +58,7 @@ export const startDjLibraryMoodLookup = (): (() => void) => {
       const store = await appRuntime.runPromise(LibraryStore);
       const demand = soundDemand.take();
       if (demand.songs.length && enabled())
-        await appRuntime.runPromise(
-          store.addCandidates({ songs: demand.songs, seeds: [] }, Date.now()),
-        );
+        await appRuntime.runPromise(store.rememberSoundStreams(demand.songs));
       if (demand.videos.length && enabled()) requestDjMoodFill(demand.videos);
       while (enabled()) {
         await freeTurn("DJ Library mood lookup");
@@ -69,11 +68,13 @@ export const startDjLibraryMoodLookup = (): (() => void) => {
         );
         if (page.length === 0) break;
         let interrupted = false;
+        let throttled = false;
         const writes = await librarySoundPage(page, {
-          enabled,
+          enabled: () => enabled() && !throttled,
           pace: () => freeTurn("DJ Library mood request"),
           rejected: (error) => {
             if (error instanceof RejectedCodes) return true;
+            throttled = error instanceof Throttled;
             interrupted = true;
             return false;
           },
