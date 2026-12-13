@@ -13,6 +13,7 @@ import { appRuntime } from "@/library/runtime";
 import { moodOnline, moodRequest } from "./moodRequest";
 
 import { djMoodPageWrites } from "./djMoodPage";
+import { prioritizeSound } from "./soundDemand";
 
 const RECCOBEATS = "https://api.reccobeats.com/v1";
 let notify: ((videos?: readonly string[]) => void) | null = null;
@@ -210,7 +211,7 @@ export const startDjMoodLookup = (): (() => void) => {
     }
   };
   notify = (videos) => {
-    if (videos) for (const id of videos) requested.add(id);
+    if (videos) for (const id of videos) prioritizeSound(requested, id);
     dirty = true;
     void run();
   };

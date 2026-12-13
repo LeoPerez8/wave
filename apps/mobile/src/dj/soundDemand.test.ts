@@ -24,6 +24,10 @@ test("Fix Songs, playback, seed and overlapping candidates wake one background p
     });
     soundDemand.fix();
     assert.equal(turns.length, 2);
+    soundDemand.videos(Array.from({ length: 500 }, (_, i) => String(i)));
+    const pending = soundDemand.take();
+    assert.equal(pending.videos.length, 160);
+    assert.equal(pending.videos.at(-1), "499");
     stop();
     turns[1]!();
     assert.equal(wakes, 1);
