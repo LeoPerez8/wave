@@ -125,16 +125,17 @@ test("measures retained style arrays on radio pairs and per-origin coverage", ()
   assert.equal(summary.byOrigin.profile?.styles, 2);
 });
 
+const song = (videoId: string, video = false) => ({
+  videoId,
+  title: videoId,
+  artists: [videoId],
+  album: null,
+  durationMs: 180000,
+  explicit: false,
+  video,
+});
+
 test("replays a captured radio page with the seed first and comparable families across sources", () => {
-  const song = (videoId: string, video = false) => ({
-    videoId,
-    title: videoId,
-    artists: [videoId],
-    album: null,
-    durationMs: 180000,
-    explicit: false,
-    video,
-  });
   const pool = {
     seed: song("seed"),
     page: [song("seed"), song("video", true), song("next"), song("next")],

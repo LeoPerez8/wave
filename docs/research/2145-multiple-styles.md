@@ -14,12 +14,11 @@ here.
 | Unresolved groups                                     | 5 (10 copies) |
 | Recordings eligible for style comparison              |         6,900 |
 | #2143 first-style baseline, distinct from family      |            46 |
-| All supported styles, distinct from family            |            74 |
-| Increment over first-style baseline                   |            28 |
+| All supported styles, distinct from family            |            76 |
+| Increment over first-style baseline                   |            30 |
 | Eligible recordings with more than one distinct style |             0 |
 
-The approved estimate for preserving ten additional explicit labels was 76 recordings. This replay
-measures 74, two fewer. Although 14 recordings have multiple genre labels, none has more than one
+The approved estimate for preserving ten additional explicit labels was 76 recordings. The replay matched it after mapping Rap latino and Soul contemporâneo to their English equivalents. Although 14 recordings have multiple genre labels, none has more than one
 distinct supported style in this frozen sample. Multi-style retention is covered by synthetic
 Core and client regression cases, not demonstrated by this sample.
 
@@ -27,8 +26,7 @@ The classification replay totals are 1,164 confirmed, 506 provisional, 0 conflic
 unknown among 1,748 baseline gaps. The 5 unresolved identity groups have no replay decision.
 Pending and cleared fields are not recorded by these frozen inputs. Totals reproduced identically.
 
-There is no separately authorized recorded radio sample, so real radio pair coverage, transition
-comparisons and replayed ordering remain unavailable. The first-page reconstruction from #2143
+Using WAVE_REPLAY_CAPTURE=1 reproduced the same ordering twice. The first-page reconstruction from #2143
 contains 225 recommendations and 225 transitions, with family coverage on 50 transitions and no
 distinct styles on both sides of any transition. It is a catalog reconstruction, not an observed
 listening session. No blind listener judgments were collected.

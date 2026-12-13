@@ -9,8 +9,7 @@ import {
 import { addTrack, openTestDatabase, reopenTestDatabase } from "./testDatabase.ts";
 import { playEvents } from "./schema.ts";
 import { decideGenre } from "@wave/core";
-import { keepGenreClassification, videoGenreCopy } from "./genreClassifications.ts";
-import { trackGenreCopy } from "./genreClassifications.ts";
+import { keepGenreClassification, trackGenreCopy, videoGenreCopy } from "./genreClassifications.ts";
 
 test("history fill visits each video once, persisting genres and misses across reads", async () => {
   let db = await openTestDatabase();

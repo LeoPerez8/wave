@@ -193,8 +193,8 @@ if (capture) {
   if (process.env.WAVE_RADIO_SAMPLE) fail("Choose one radio input.");
   const hashes = read<Record<string, string>>(manifest);
   for (const name of Object.keys(hashes)
-    .filter((name) => /^pool\d+\.json$/.test(name))
-    .sort()) {
+    .filter((file) => /^pool\d+\.json$/.test(file))
+    .toSorted()) {
     const file = "open-check/queue-eval/" + name;
     if (fileSha256(path(file)) !== hashes[name]) fail("Radio capture hash mismatch.");
     capturePages.push([name, read<CapturedPage>(file)]);

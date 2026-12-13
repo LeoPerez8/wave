@@ -62,10 +62,26 @@ describe("Genre styles", () => {
       "New Wave",
       "Contemporary Soul",
     ])
-      assert.equal(styleName(tag), tag === "K-Pop" ? "K-pop" : tag, tag);
+      assert.deepEqual(
+        songStyles({ genre: tag }),
+        [tag.toLowerCase().replaceAll(/[- ]/g, "")],
+        tag,
+      );
     for (const tag of ["Electronic", "Ambiente", "Dance", "Electro"])
       assert.ok(genreStyle(tag) === null || genreStyle(tag)?.key === genreFamily(tag)?.key, tag);
-    assert.deepEqual(songStyles({ genres: ["Samba/Pagode", "Axé/Forró"] }), ["forróaxé"]);
+    assert.deepEqual(songStyles({ genres: ["Samba/Pagode", "Axé/Forró"] }), []);
+  });
+
+  test("specific style keys survive language changes and broad tags stay out", () => {
+    assert.deepEqual(songStyles({ genres: ["Rap latino", "Latin Rap", "Soul contemporâneo"] }), [
+      "latinrap",
+      "contemporarysoul",
+    ]);
+    assert.deepEqual(
+      songStyles({ genres: ["House", "Techno", "Deep House", "Trap", "Funk Mandelão"] }),
+      ["house", "techno", "deephouse", "trap", "funkmandelão"],
+    );
+    assert.deepEqual(songStyles({ genres: ["Ambiente", "Dance", "Eletrônica"] }), []);
   });
 
   test("a song retains every explicit style, once, in tag order", () => {
