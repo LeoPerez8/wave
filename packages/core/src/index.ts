@@ -1797,7 +1797,7 @@ export {
   sameFailedDownload,
   settledDownloadFailures,
 } from "./failedDownloads.ts";
-export { ytDownloadsToForget } from "./forgottenDownloads.ts";
+export { unmatchedDownloadSteps, ytDownloadsToForget } from "./forgottenDownloads.ts";
 export {
   queuedDownloadCounts,
   queuedDownloadLines,
@@ -1860,6 +1860,7 @@ export {
   ytDownloadLine,
   ytDownloadProgress,
   ytDownloadStatus,
+  completedDownloadPath,
   ytDownloadSharedJob,
   ytDownloadUnfinished,
   ytDownloadsFromJournal,

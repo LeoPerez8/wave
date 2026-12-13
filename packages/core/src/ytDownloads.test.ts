@@ -33,6 +33,28 @@ const job = (videoId: string, patch: Partial<YtDownloadJournalJob> = {}): YtDown
 const shown = (jobs: readonly YtDownloadJournalJob[], videoId: string) =>
   ytDownloadStatus(ytDownloadsFromJournal(jobs), videoId);
 
+test("rows and aliases share one pass over a large immutable download snapshot", () => {
+  const { jobs } = ytDownloadsFromJournal(
+    Array.from({ length: 2200 }, (_, i) => job(String(i), { aliases: [song("shared")] })),
+  );
+  let reads = 0;
+  const state = {
+    jobs: new Proxy(jobs, {
+      get(target, key, receiver) {
+        if (typeof key === "string" && /^\d+$/.test(key)) reads++;
+        return Reflect.get(target, key, receiver);
+      },
+    }),
+  };
+  for (let i = 2199; i >= 2100; i--) {
+    assert.equal(ytDownloadStatus(state, String(i)), jobs[i]!.status);
+  }
+  assert.equal(ytDownloadStatus(state, "shared"), jobs[0]!.status);
+  assert.equal(ytDownloadStatus(state, "absent"), null);
+  assert.equal(reads, jobs.length);
+  assert.equal(ytDownloadStatus({ jobs: [] }, "shared"), null);
+});
+
 /** What the row says for a YouTube Music job at [patch]'s phase. */
 const youtubeLine = (patch: Partial<YtDownloadJournalJob>) =>
   ytDownloadLine(shown([job("a", { source: "youtube", ...patch })], "a"));
