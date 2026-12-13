@@ -2,39 +2,52 @@
 
 ## Decision
 
-**Inconclusive; no field qualifies.** The authorized local 2144 manifest contains 2,339 audio files (804 distinct tagged artists), but it has no reference values for energy, acousticness, or valence. Its `truth` field is empty for every track. The two private 2144 inference outputs contain style predictions and embeddings, not estimates of these three fields. Therefore no accuracy claim can be made from this collection, and the issue's 90% per-field threshold is unmet for all three dimensions.
+**Reject all three dimensions for Wave.** On 99 held-out tracks, even the highest observed hit counts were 61 for energy (61.6%), 58 for acousticness (58.6%) and 33 for valence (33.3%). Each field independently needs 90 hits here to reach 90% within absolute error 0.10 on the 0–1 scale. Even perfect predictions for the nine missing outputs would leave all three below target. Keep the fields unknown.
 
-The frozen, artist-disjoint split contains 487 evaluation tracks and 1,852 calibration tracks. For each dimension the evaluation denominator remains 487: reference availability 0, estimate availability 0, paired examples 0, within ±0.10 0/487, and qualification **no**. The reported 0% is a conservative coverage score with no evidence; paired accuracy and MAE are undefined. No reference extremes can be assessed.
+| Calibration method          | Energy hits / 99 | Acousticness hits / 99 | Valence hits / 99 |
+| --------------------------- | ---------------: | ---------------------: | ----------------: |
+| Calibration mean            |               34 |                     23 |                25 |
+| Signal descriptors, ridge   |               57 |                     52 |                32 |
+| Signal descriptors, RBF SVR |               55 |                     51 |                33 |
+| Discogs embedding, ridge    |               56 |                     51 |                33 |
+| Discogs embedding, RBF SVR  |               44 |                     46 |                31 |
+| Both, ridge                 |               61 |                     58 |                33 |
+| Both, RBF SVR               |               43 |                     51 |                30 |
 
-| Dimension    | Evaluation denominator | References | Estimates | Within ±0.10 of denominator | Qualified |
-| ------------ | ---------------------: | ---------: | --------: | --------------------------: | --------- |
-| Energy       |                    487 |          0 |         0 |                  0/487 (0%) | No        |
-| Acousticness |                    487 |          0 |         0 |                  0/487 (0%) | No        |
-| Valence      |                    487 |          0 |         0 |                  0/487 (0%) | No        |
+All six regressors produced 90 estimates per field. One energy label was missing. The constant baseline produced 99 estimates per field. Missing references and predictions count as misses. The next table describes ridge on both inputs. Errors use paired tracks only. Extremes count hits among references at or below 0.10 and at or above 0.90.
 
-Model time, peak memory and playback interference are unmeasured because no candidate inference ran. Silence, short-file, decode/model failure and interruption behavior are likewise untested. The preceding #2144 style run's timing is not evidence for these features and is not reused here. The audio analysis stayed local; this work did not open, decode, upload or fetch any audio or streams.
+| Field        | Paired | Mean absolute error | p95 absolute error |   Low | High |
+| ------------ | -----: | ------------------: | -----------------: | ----: | ---: |
+| Energy       |     89 |               0.077 |              0.170 |   0/0 | 6/12 |
+| Acousticness |     90 |               0.092 |              0.245 | 41/61 |  0/2 |
+| Valence      |     90 |               0.161 |              0.404 |   0/3 |  2/8 |
 
-## Candidate and rights review
+There is no evidence for low energy and little for high acousticness or low valence. Approximate 95% Wilson intervals for the three combined ridge hit rates are 52–71%, 49–68% and 25–43%. These describe track-level sampling uncertainty only. Repeated artists, partial coverage and inspecting multiple models preclude interpreting these as independent confirmation.
 
-- **Existing Discogs-EffNet #2144 model:** its documented outputs are 400 Discogs style scores and a 1,280-value embedding, so it does not produce any of the three requested fields. The official Essentia model catalogue lists MTG models under CC BY-NC-SA 4.0; that does not clear distribution in Wave. The earlier #2144 report independently records the installed model's non-commercial license and the absence of distribution clearance.
-- **Official emoMusic MusicCNN model:** the Essentia catalogue documents valence and arousal regression on a 1–9 scale. Valence could be normalized for a future candidate benchmark, but that output is not a reference label and arousal is not a validated substitute for Wave energy. It does not cover acousticness. The model weights are CC BY-NC-SA 4.0, while Essentia is AGPLv3 for non-commercial use. Model rights, runtime dependency rights, and permission to distribute either with Wave are separate; distribution has not been cleared. No weights or dependency were downloaded or added.
-- **Signal descriptors:** RMS/loudness and spectral flatness are measurable DSP quantities, but they are not interchangeable with perceptual energy or acousticness. Without independent reference labels they would create plausible-looking numbers without validating the requested semantics, so they were not relabelled as estimates.
-- **References:** no reviewed values, licensed reference dataset, or per-track Spotify-style feature values are present in the authorized manifest or 2144 result files. The evaluation was not expanded with guessed metadata labels or unrelated recordings.
+## Sample and safeguards
 
-The official descriptions and terms were checked at [Essentia's model catalogue](https://essentia.upf.edu/models.html) and [Essentia licensing page](https://essentia.upf.edu/licensing_information.html). The model licence allows non-commercial use as stated there; Wave's distribution rights remain unresolved.
+- Freeze the earlier authorized 2,339-file manifest, the 679 existing private reference rows and the first 703 completed analyses. The checkpoints overlap only partially. This is a convenience sample. A later partial resume is excluded.
+- The cached ReccoBeats search had 617 matches and 616 rows with at least one label. Matching used normalized title retaining version, shared artist and duration within three seconds. Use the median for each field unless its spread exceeds 0.20. Exclude matches with multiple ISRCs (157 among all searches). This leaves 460 labeled tracks. A tag match can still be wrong and provider labels are proxies for perceived sound.
+- Hash the trimmed, case-folded artist credit with SHA-256 using the prefix `wave-2155-v1\0` (NUL delimiter). The first four bytes as an unsigned big-endian integer modulo five select evaluation at zero. Keep those credits fixed. Remove 20 calibration tracks sharing parsed artist names with evaluation. Aliases and incomplete tags remain possible. The resulting 440 tracks include 341 calibration tracks (154 credits) and 99 evaluation tracks (38 credits). Energy has 436 labels, the other fields 440 each. Fit each field only on available calibration pairs.
+- Decode up to the middle 120 seconds of authorized local files as 16 kHz mono in memory. Withhold silence, clips under five seconds and failed analyses. Standardize on calibration data and fit ridge with internal cross-validation or RBF support vector regression (C 1, epsilon 0.05). Clip predictions to the unit interval. No holdout tuning.
+- Across 703 extractions there were zero recorded abstentions, 1,932 seconds total, median 2.215 s, p95 4.542 s and maximum 27.376 s per file. Peak Python working set was 1,180,712,960 bytes. These exclude separate decoder memory and offline regressor fitting.
+- One silent 20-second round per condition measured 2,000 synthetic 10 ms periods each. Wakeups over the 20 ms buffer numbered 97 alone (p99 delay 33.967 ms) and 54 beside below-normal-priority extraction on two threads (p99 27.728 ms). Four files completed including warmup and shutdown. Both runs missed deadlines under variable machine load. This cannot establish a benefit, actual audible dropouts or safe background playback.
 
-## Reproduction
+## Rights and scope
 
-`scripts/research/desktop_sound_estimates.py` accepts local JSON with a `tracks` array. Each row has an opaque local `id`, `artist`, and optional 0–1 `references` and `estimates` maps. It fixes the artist split using SHA-256 salt `wave-2155-v1`, evaluates each field independently, counts missing outputs against the full held-out denominator, and emits only aggregate metrics to the requested output. Keep both input and output outside Git. To reproduce this no-candidate decision, make a private input from the authorized manifest with empty reference and estimate maps, then run:
+The [Discogs-EffNet model metadata](https://essentia.upf.edu/models/feature-extractors/discogs-effnet/discogs-effnet-bsdynamic-1.json) and [#2144 review](2144-local-audio-similarity.md) record CC BY-NC-SA 4.0. Use the existing weights for local noncommercial research only. The model supplies a 1,280-value embedding. No Essentia runtime is linked.
 
-```powershell
-python scripts/research/desktop_sound_estimates.py `
-  --input "$HOME/.wave/genre-pilot/2144/2155-empty-candidates.json" `
-  --output "$HOME/.wave/genre-pilot/2144/2155-aggregate.json"
+Dependency review is separate. The isolated Python environment uses NumPy 2.2.6 and scikit-learn 1.7.2 (BSD), librosa 0.11.0 (ISC) and ONNX Runtime 1.23.2 (MIT). FFmpeg is an external local executable whose redistribution terms depend on the build. No redistribution clearance is assumed for binaries, transitive dependencies, provider data, weights or fitted models. Nothing ships in Wave.
+
+## Offline reproduction
+
+Keep all inputs, checkpoints and models outside Git. Use the #2144 environment with scikit-learn, soundfile for tests and FFmpeg on PATH. The private reference JSONL has one row per local `id` with `matchedRows`, `isrcs` and a `references` object keyed by dimension. The runner uses existing references only. It has no provider requests or stream retrieval. Never publish private rows or decoded audio.
+
+```sh
+python -B -m unittest discover -s scripts/research -p 'test_desktop_sound_estimates.py'
+python scripts/research/desktop_sound_estimates.py evaluate --manifest "$MANIFEST" --references "$REFERENCES" --estimates "$FROZEN_703" --output "$REPORT"
+python scripts/research/desktop_sound_estimates.py estimate --manifest "$MANIFEST" --model "$MODEL" --references "$REFERENCES" --output "$NEW_CHECKPOINT" --threads 2
+python scripts/research/desktop_sound_estimates.py interference --manifest "$MANIFEST" --model "$MODEL" --scratch "$UNUSED_PATH" --seconds 20 --rounds 1 --output "$PROBE"
 ```
 
-The aggregator tests cover deterministic artist grouping, invalid values, and missing estimates remaining in the denominator. Its output does not claim inference, timing, memory use or playback safety.
-
-## Remaining evidence needed
-
-An authorized, version-correct reference set with independent artist-held-out labels is needed before comparing candidate outputs. Then evaluate estimator and dependency rights separately, run idle desktop inference, and report each dimension's accuracy, extremes, missing values, timing, peak memory and playback interference. Until then, keep all three features unknown and do not use them for ranking.
+The second command reproduces the table. The third starts a fresh analysis with potentially different coverage. Resume with the same inputs and checkpoint. Use a separate checkpoint for each model. The interference command mixes synthetic blocks in memory without an audio device. Tests cover silence, short clips, decoder failure, nonfinite model output, interruption and resume, missing estimates and overlapping artist credits.
