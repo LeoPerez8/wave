@@ -1,13 +1,14 @@
 /**
  * Genre classification on the desktop (spec #2100, ticket #2104): the shared classifier and
  * background pass (`@wave/client/genreClassifier`) over this computer's Library, asking Deezer
- * in its own queue. A counted stream is classified at once; a scan, a download or Fix Song (each
+ * and Apple (iTunes Search API, under 18 requests a minute), each in its own queue. A counted stream is classified at once; a scan, a download or Fix Song (each
  * a change to the song list) wakes the pass, which fills the Library while the app is idle. Only
  * confirmed genres reach the places Wave reads a genre; no music file is written.
  */
 import type { LibraryDatabase } from "@wave/client/db/database";
 import { streamedSongsOf } from "@wave/client/db/streamedSongs";
 import {
+  appleGenreSource,
   createGenreClassifier,
   createGenreHostQueues,
   deezerGenreSource,
@@ -30,7 +31,10 @@ const describe = (cause: unknown) => (cause instanceof Error ? cause.message : S
 /** Starts the background pass; it waits for a wake or for idle before asking anything. */
 export const startDesktopGenres = (options: DesktopGenresOptions): GenrePass => {
   const { db } = options;
-  const sources = [deezerGenreSource(options.fetch)];
+  const sources = [
+    deezerGenreSource(options.fetch),
+    appleGenreSource(options.fetch === undefined ? {} : { fetch: options.fetch }),
+  ];
   const log = options.log ?? (() => {});
   return startGenrePass({
     db,
