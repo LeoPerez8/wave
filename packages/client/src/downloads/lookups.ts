@@ -1,7 +1,8 @@
 /**
  * Fix Song's online lookups, shared by the phone and desktop: a
  * song's lyrics on LRCLIB (synced preferred) and, on Deezer, its album's genre and year, its
- * track number and whether it's explicit, all matched by Core. Only the title, artist, album and
+ * track number and whether it's explicit, from the same recording as Core's matcher tells it
+ * (`pickDeezerRecording`). Only the title, artist, album and
  * length are sent. Each service settles on its own (Core's `settledTags`).
  */
 import {
@@ -17,7 +18,7 @@ import {
   fixLookups,
   lrclibCandidates,
   lrclibSearchUrl,
-  pickDeezerTrack,
+  pickDeezerRecording,
   pickDeezerVideoAlbum,
   pickFoundLyrics,
   settledTags,
@@ -111,7 +112,7 @@ export const createLookups = (
     const match =
       has.albumless === "video"
         ? pickDeezerVideoAlbum(song, tracks)
-        : pickDeezerTrack(song, tracks);
+        : pickDeezerRecording(song, tracks);
     if (match === null) return null;
     const next = deezerFollowUps(has, match);
     const album = next.album ? await findAlbum(match.albumId, signal) : null;

@@ -130,6 +130,60 @@ the phone.
   use in Wave's catalogue is unclear.
 - **Pilot.** Excluded: rights unclear for commercial redistribution, and not in the sample.
 
+### Apple iTunes Search API
+
+Added on 2026-12-12 for spec #2100 (ticket #2101), which queries this API from each device.
+
+- **Scope.** Recording, once the match is strict. A track result (`/search` or `/lookup` with
+  `entity=song`) carries one `primaryGenreName`. The BR storefront (`country=BR`) returns names in
+  Portuguese. An artist result carries the artist's primary genre, which is artist-level.
+- **Origin.** Apple's store catalogue. The genre comes with the distributor's delivery, as
+  Deezer's does, so Apple and Deezer are one origin and never two votes for each other.
+- **Version.** Live API, no versioned snapshot. Answers change without notice; the app keeps the
+  date it asked.
+- **Rights.** Read on 2026-12-12:
+  - [iTunes Search API](https://performance-partners.apple.com/search-api) (Apple Services
+    Performance Partners; undated, footer © 2022) and its older copy in the
+    [developer archive](https://developer.apple.com/library/archive/documentation/AudioVideo/Conceptual/iTuneSearchAPI/index.html)
+    (last updated 2017-09-19). Rate: "The Search API is limited to approximately 20 calls per
+    minute (subject to change)"; heavier use is pointed at the Enterprise Partner Feed. Caching is
+    encouraged: "Large websites should set up caching logic for the search and lookup requests sent
+    to the Search API." The page names no key, sign-up or membership. Its Legal section covers only
+    "Promo Content" (song and video previews, album art, app icons): it may be used only to promote
+    store content, next to a store badge, and previews must be "streamed only, and not downloaded,
+    saved, cached". It says nothing about metadata such as genre names.
+  - [Apple Media Services Terms and Conditions](https://www.apple.com/legal/internet-services/itunes/),
+    last updated 14 September 2026. These govern a customer's use of Apple's services (App Store,
+    Apple Music and the rest). The usage rules forbid using "any software, device, automated
+    process ... to scrape, copy, or perform measurement, analysis, or monitoring of, any portion of
+    the Content or Services", say "You may access our Services only using Apple's software", and
+    forbid using outputs "to train, fine-tune, or improve any artificial intelligence model".
+  - [Apple website Terms of Use](https://www.apple.com/legal/internet-services/terms/site.html)
+    (updated 20 November 2009), linked from the Search API page's footer. It bars robots and
+    scraping of the site "to obtain or attempt to obtain any materials ... not purposely made
+    available through the Site".
+  - Not read: a Performance Partners program agreement. No page linked from the Search API or the
+    program's home page states one, and the guessed terms URL returned 404.
+- **Proves.** Apple's primary genre for a track. After a strict identity match (#2085), a
+  reliable claim about that recording.
+- **Cannot prove.** More than one genre per track, a specific style in most cases, or anything
+  independent of Deezer. An artist's primary genre says nothing about one of their songs.
+- **This spec.** Use, with conditions. The API is published for third parties to call, keyless,
+  with a stated rate and an invitation to cache, so it reads as "purposely made available" rather
+  than scraping. The Media Services usage rules are written for Apple's consumer services; they
+  don't name the Search API, and their scraping clause is the part a strict reader could apply.
+  The conditions keep use inside what the Search API page invites:
+  - each device asks only about its own songs, at most 18 requests a minute per device (under
+    the stated ~20, which is "subject to change"), through the spec's per-host queue that pauses after three failures in a row;
+  - answers are cached on that device only, per recording, and never synced, pooled into a
+    shared catalogue or sent to a Worker;
+  - the app shows a Wave family or style derived from the answer, never Apple's text, artwork or
+    previews, so the Promo Content rules (badge, attribution, streaming only) don't come into play;
+  - no answer is used to train or tune a model.
+
+  If Apple adds a key, a membership or a lower rate, or its terms start covering metadata, this
+  verdict needs another review.
+
 ### Acoustic resemblance and co-listening
 
 Audio features (for example ReccoBeats, see `reccobeats-mood.md`), audio fingerprints and

@@ -70,6 +70,33 @@ Each run writes, in the pilot directory:
 
 The same frozen file always gives the same three files.
 
+## Replay (#2102)
+
+```sh
+node scripts/genre-pilot/replay.ts
+```
+
+Run the baseline and the fill step first. This step replays the recorded Apple and Deezer answers
+for the gaps (`apple-check/results.json`, `deezer-check/results.json`, written by the private
+checks) through Core's name mapping (`sourceGenreLabels` in
+`packages/core/src/genreSourceNames.ts`) and `decideGenre`, with no network call. Apple's matched
+track genre is a reliable recording claim, built by the app's own `appleGenreClaims`. Deezer's
+album genres, Apple's genre and the Library labels the fill step lent are one origin
+(`DISTRIBUTOR_GENRE_ORIGIN`), so they never add up; only Apple's confirms. A funk name's Brazilian funk signals are the
+credit, the artist's other recordings in the sample and the other source's names.
+
+Each run writes, in the pilot directory, `replay-decisions.json` (one decision per gap with the
+names each source gave; it names songs, so it stays there), `replay-report.json` and
+`replay-report.md`: the confirmed, provisional, conflicting and unknown counts, how many are in a
+Wave family (`GENRE_FAMILIES`), and the families. The command exits 1 if an input changed during
+the run.
+
+It then adds the genre hints (#2108, `packages/core/src/genreHints.ts`): the artists' genres
+recorded in `more-sources/analysis.json` (when present) and derived works' original songs, both
+provisional. The reports count the outcomes with and without them and how many gaps gain a hint,
+and `hints-check.md` lists 20 artist hints for a hand check. The recorded artist answers hold no
+catalogue titles, so the homonym guard isn't replayed.
+
 ## Results (#2087)
 
 The owner's report on this run, with the inspection findings and the recommendation, is

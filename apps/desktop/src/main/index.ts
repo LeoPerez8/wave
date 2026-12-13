@@ -13,6 +13,7 @@ import {
   shell,
   nativeImage,
   nativeTheme,
+  powerMonitor,
   safeStorage,
   session as electronSession,
   systemPreferences,
@@ -29,7 +30,8 @@ import { libraryLayer } from "./database.ts";
 import { kotlinLayer } from "./kotlin/kotlin.ts";
 import { jvmCommand, spawnLines } from "./kotlin/spawn.ts";
 import { guardWindow, windowWebPreferences } from "./security.ts";
-import { desktopLibraryLayer } from "./library/library.ts";
+import { DesktopLibrary, desktopLibraryLayer } from "./library/library.ts";
+import { startDesktopGenres, wakeGenrePass } from "./library/genreClassification.ts";
 import { desktopPlaylistsLayer } from "./library/playlists.ts";
 import { nativeImageCodec } from "./library/nativeImageCodec.ts";
 import { Database } from "@wave/client";
@@ -88,6 +90,12 @@ if (dataFolder !== undefined && dataFolder !== "") app.setPath("userData", dataF
 
 let window: BrowserWindow | undefined;
 let system: ReturnType<typeof installDesktopSystem> | undefined;
+/** The genre classification's background pass, once the services are up. */
+let genres: ReturnType<typeof startDesktopGenres> | undefined;
+/** Stops what wakes the genre pass (plays, scans), once it listens. */
+let stopGenreWakes: (() => void) | undefined;
+/** Seconds without input after which a focused Wave counts as idle for background lookups. */
+const GENRE_IDLE_SECONDS = 30;
 let showRequested = false;
 // Set once the page is loaded and the services are up, or took too long; the window isn't shown
 // before.
@@ -673,8 +681,17 @@ else {
     let quitReady = false;
     const closeServices = () => {
       let timer: ReturnType<typeof setTimeout> | undefined;
+      // The genre pass stops after its lookup under way, or is left behind after a second.
+      const pass = genres;
+      genres = undefined;
+      stopGenreWakes?.();
+      stopGenreWakes = undefined;
+      const passStopped = Promise.race([
+        pass?.stop().catch(() => {}),
+        new Promise<void>((resolve) => setTimeout(resolve, 1_000).unref()),
+      ]);
       return Promise.race([
-        runtime.dispose().catch(() => {}),
+        passStopped.then(() => runtime.dispose()).catch(() => {}),
         new Promise<void>((resolve) => (timer = setTimeout(resolve, 5_000))),
       ]).finally(() => clearTimeout(timer));
     };
@@ -733,6 +750,23 @@ else {
       runtime.runPromise(YtMusic),
     ]);
     recognize = await runtime.runPromise(Recognize);
+    // Genres for songs without one: a counted stream at once, the Library while Wave is idle.
+    const desktopLibrary = await runtime.runPromise(DesktopLibrary);
+    if (!quitting) {
+      genres = startDesktopGenres({
+        db,
+        enabled: () => lookupsEnabled(db),
+        idle: () =>
+          desktopLibrary.status().status !== "scanning" &&
+          (BrowserWindow.getFocusedWindow() === null ||
+            powerMonitor.getSystemIdleTime() >= GENRE_IDLE_SECONDS),
+        edited: () => desktopLibrary.genresEdited(),
+        log: (line) =>
+          process.stderr.write(`[genres] ${line}
+`),
+      });
+      stopGenreWakes = wakeGenrePass(genres, { playback, library: desktopLibrary });
+    }
     // Closed while the services started: Wave is quitting.
     if (window === undefined || quitting) return;
     // A file that won't open leaves its queue showing, stopped, as any such song does.

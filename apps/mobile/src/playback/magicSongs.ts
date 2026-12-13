@@ -4,6 +4,7 @@ import {
   parseTrackId,
   type MagicSong,
   type MagicSignalKind,
+  type StreamGenres,
 } from "@wave/core";
 import * as Effect from "effect/Effect";
 
@@ -35,7 +36,8 @@ export const magicSignalsOf = (kind: MagicSignalKind, trackIds: readonly string[
  * The songs [trackIds] are, as the Magic Queue and the taste profile weigh
  * them (Core's `MagicSong`): the Library's that can play, by their artists
  * and genre family, and the YouTube Music songs the queue knows, by their
- * artists (`magicStreamedSong`). Those it can't tell are left out.
+ * artists and the genre the device knows of them (`magicStreamedSong`). Those
+ * it can't tell are left out.
  */
 export const magicSongsOf = (trackIds: readonly string[]) =>
   Effect.gen(function* () {
@@ -48,11 +50,21 @@ export const magicSongsOf = (trackIds: readonly string[]) =>
         : yield* store.artistsByIds([...new Set(library.flatMap((song) => song.artistIds))]),
     );
     const known = queueTracks.get();
-    const streamed = trackIds.flatMap((id) => {
+    const tracks = trackIds.flatMap((id) => {
       const track = known.get(id);
-      return track === undefined || parseTrackId(id)?.kind !== "yt"
+      const ref = parseTrackId(id);
+      return track === undefined || ref?.kind !== "yt"
         ? []
-        : [magicStreamedSong({ id, artists: track.artists ?? [track.artist] })];
+        : [{ id, videoId: ref.videoId, artists: track.artists ?? [track.artist] }];
     });
+    const genres =
+      tracks.length === 0
+        ? new Map<string, StreamGenres>()
+        : yield* store
+            .streamGenres(tracks.map((track) => track.videoId))
+            .pipe(Effect.orElseSucceed((): ReadonlyMap<string, StreamGenres> => new Map()));
+    const streamed = tracks.map(({ id, videoId, artists }) =>
+      magicStreamedSong({ id, artists }, genres.get(videoId)),
+    );
     return [...library.map(toMagicSong), ...streamed] satisfies MagicSong[];
   });

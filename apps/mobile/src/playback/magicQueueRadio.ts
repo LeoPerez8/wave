@@ -35,6 +35,7 @@ import {
   type GenreProfileOf,
   type MagicSession,
   type MagicSong,
+  type StreamGenres,
   type MixSliders,
   type TasteProfile,
   type YtAlbumSong,
@@ -431,6 +432,10 @@ const rankMagicRadios = (
           popularity,
           radios.flatMap((radio) => radio.audio),
         ).pipe(Effect.orElseSucceed(() => undefined));
+        // A stream's own genre, or its hint, as a Library song's: one read for the radios' songs.
+        const streamGenres = yield* store
+          .streamGenres(radios.flatMap((radio) => radio.audio.map((song) => song.videoId)))
+          .pipe(Effect.orElseSucceed((): ReadonlyMap<string, StreamGenres> => new Map()));
         const signals = current.radioSignals;
         // Ranked in background slices (#1350): a batch never holds the JS thread past 8 ms at a time.
         const ranked = rankRadioSongsSteps(
@@ -441,6 +446,7 @@ const rankMagicRadios = (
             graph,
             taste,
             profileOf,
+            streamGenresOf: (videoId) => streamGenres.get(videoId),
             library: original ? yield* libraryHalf(signals) : [],
             inLibrary: (song) => {
               const local = find(song);
@@ -739,10 +745,13 @@ export const magicQueueFirstRadioSong = (
     return yield* Deferred.await(first);
   });
 
-/** Signals use already known genres; this path never looks an artist up. */
-export const magicStreamedSong = (track: {
-  readonly id: string;
-  readonly artists: readonly string[];
-}): MagicSong =>
-  found.find((candidate) => candidate.trackId === track.id) ??
-  magicYtSong({ trackId: track.id, artists: track.artists }, lookedUpProfileOf);
+/**
+ * Signals use already known genres; this path never looks an artist up. [known]: what the
+ * device knows of the stream's genre (`LibraryStore.streamGenres`), which outranks its artists'.
+ */
+export const magicStreamedSong = (
+  track: { readonly id: string; readonly artists: readonly string[] },
+  known?: StreamGenres | null,
+): MagicSong =>
+  (known == null ? found.find((candidate) => candidate.trackId === track.id) : undefined) ??
+  magicYtSong({ trackId: track.id, artists: track.artists }, lookedUpProfileOf, known);

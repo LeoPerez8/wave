@@ -9,7 +9,9 @@ import { en, type Catalogue } from "./catalogueEn.ts";
 import { artistPhotoName, artistPhotoQuery } from "./artistPhoto.ts";
 import type { ExplicitFlag } from "./explicit.ts";
 import { splitCredit } from "./credits.ts";
+import type { GenreClaim } from "./genreEvidence.ts";
 import { UNKNOWN_ALBUM } from "./library.ts";
+import { isSameFullCredit, isSameRecording } from "./recordingMatch.ts";
 import { musicVideoAudioTrack } from "./spotifyImport.ts";
 
 /** What a lookup sends about a song: nothing else leaves the phone. */
@@ -284,22 +286,64 @@ export interface DeezerMatch {
  * with the song's title and artist (or its primary artist, at the song's
  * length: `isSameSongByPrimaryArtist`), preferring one on the song's own
  * album, then the whole credit, then the closest length. Its album's genre
- * is the song's.
+ * is the song's. Covers and the DJ's ISRC lookup match this way; genre lookups match the
+ * recording strictly (`pickDeezerRecording`).
  */
 export const pickDeezerTrack = (
   song: SongLookup,
   candidates: readonly GenreCandidate[],
+): DeezerMatch | null =>
+  bestDeezerMatch(song, candidates, (candidate) => {
+    const sameCredit = isSameSong(song, candidate.title, candidate.artist);
+    return sameCredit ||
+      isSameSongByPrimaryArtist(song, candidate.title, candidate.artist, candidate.durationMs)
+      ? sameCredit
+      : null;
+  });
+
+/**
+ * The Deezer track that is [song]'s recording, for its genre and tags (download, Fix Song,
+ * streamed songs), or null without a confident match: a track that is the same recording by
+ * Core's matcher (`isSameRecording`: the title, a credited artist in any order or
+ * alias, lengths within 3 s and the same version markers), preferring one on the song's own
+ * album, then the whole credit, then the closest length. Its album's genres are the song's.
+ */
+export const pickDeezerRecording = (
+  song: SongLookup,
+  candidates: readonly GenreCandidate[],
+): DeezerMatch | null => {
+  const seen = {
+    title: song.title,
+    credit: song.artist,
+    album: song.album,
+    durationMs: song.durationMs,
+  };
+  return bestDeezerMatch(song, candidates, (candidate) => {
+    const track = {
+      title: candidate.title,
+      credit: candidate.artist,
+      album: candidate.album,
+      durationMs: candidate.durationMs,
+    };
+    return isSameRecording(seen, track) ? isSameFullCredit(song.artist, candidate.artist) : null;
+  });
+};
+
+/**
+ * Of [candidates] that [sameCredit] accepts (null for one that isn't [song]), the best match:
+ * one on the song's own album, then one with the whole credit, then the closest length.
+ */
+const bestDeezerMatch = (
+  song: SongLookup,
+  candidates: readonly GenreCandidate[],
+  sameCredit: (candidate: GenreCandidate) => boolean | null,
 ): DeezerMatch | null => {
   let best: { match: DeezerMatch; rank: readonly number[] } | null = null;
   for (const candidate of candidates) {
-    const sameCredit = isSameSong(song, candidate.title, candidate.artist);
-    if (
-      !sameCredit &&
-      !isSameSongByPrimaryArtist(song, candidate.title, candidate.artist, candidate.durationMs)
-    )
-      continue;
+    const credit = sameCredit(candidate);
+    if (credit === null) continue;
     const onSongsAlbum = isSameAlbum(song, candidate.album);
-    const rank = [onSongsAlbum ? 0 : 1, sameCredit ? 0 : 1, lengthGap(song, candidate.durationMs)];
+    const rank = [onSongsAlbum ? 0 : 1, credit ? 0 : 1, lengthGap(song, candidate.durationMs)];
     if (best === null || isBetter(rank, best.rank)) {
       const { trackId, albumId, explicit, coverUrl } = candidate;
       const cover = coverUrl === undefined ? {} : { coverUrl };
@@ -362,9 +406,16 @@ export const pickDeezerVideoAlbum = (
 export const deezerAlbumUrl = (albumId: number): string =>
   `https://api.deezer.com/album/${albumId}`;
 
-/** What Wave takes from a Deezer album: its genre and the year it came out. */
+/** A Deezer artist's most played songs, at most [limit]. */
+export const deezerArtistTopUrl = (artistId: number, limit: number): string =>
+  `https://api.deezer.com/artist/${artistId}/top?limit=${limit}`;
+
+/** What Wave takes from a Deezer album: its genres and the year it came out. */
 export interface DeezerAlbum {
+  /** Its first genre, the one written to a file's tag; null when it has none. */
   readonly genre: string | null;
+  /** Every genre it lists, in Deezer's order. */
+  readonly genres: readonly string[];
   readonly year: number | null;
 }
 
@@ -376,19 +427,47 @@ const releaseYear = (value: unknown): number | null => {
 };
 
 /**
- * The genre (its first one) and year of a Deezer album response; each is null
- * when the album doesn't give it. The whole result is null when the response
- * isn't an album (a failed lookup).
+ * The genres (every one, and the first) and year of a Deezer album response; the first genre
+ * and the year are null when the album doesn't give them. The whole result is null when the
+ * response isn't an album (a failed lookup).
  */
 export const deezerAlbum = (response: unknown): DeezerAlbum | null => {
   if (!isRecord(response) || typeof response.id !== "number") return null;
-  const genres = isRecord(response.genres) ? response.genres.data : undefined;
-  const first: unknown = Array.isArray(genres) ? genres[0] : undefined;
-  return {
-    genre: isRecord(first) ? (text(first.name)?.trim() ?? null) : null,
-    year: releaseYear(response.release_date),
-  };
+  const listed = isRecord(response.genres) ? response.genres.data : undefined;
+  const names = (Array.isArray(listed) ? listed : []).flatMap((genre: unknown) => {
+    const name = isRecord(genre) ? text(genre.name)?.trim() : undefined;
+    return name === undefined ? [] : [name];
+  });
+  const genres = [...new Set(names)];
+  return { genre: genres[0] ?? null, genres, year: releaseYear(response.release_date) };
 };
+
+/**
+ * The origin of a store's genre that came with the distributor's delivery: Deezer's album genres
+ * and Apple's track genre. Copies of one origin count once, so the two are never two votes.
+ */
+export const DISTRIBUTOR_GENRE_ORIGIN = "deezer-album";
+
+/**
+ * Deezer's claim about a recording's genres: every genre of the album it matched ([albumId]),
+ * about that album edition, not the recording. Null for an album without genres.
+ */
+export const deezerAlbumGenreClaim = (
+  albumId: number,
+  album: Pick<DeezerAlbum, "genres">,
+  version: string,
+): GenreClaim | null =>
+  album.genres.length === 0
+    ? null
+    : {
+        source: "deezer",
+        origin: DISTRIBUTOR_GENRE_ORIGIN,
+        version,
+        rights: "Deezer API Terms of Use, read on the listener's own device.",
+        scope: "albumEdition",
+        edition: `deezer:${albumId}`,
+        genres: album.genres,
+      };
 
 /**
  * A Deezer album's tracklist, which says where each track sits on it. One
@@ -432,6 +511,8 @@ export const deezerAlbumTracks = (response: unknown): DeezerAlbumTrack[] | null 
  */
 export interface DeezerTags {
   readonly genre: string | null;
+  /** Every genre of the matched album, when it was fetched and lists any (`DeezerAlbum.genres`). */
+  readonly genres?: readonly string[];
   readonly trackNumber: number | null;
   readonly discNumber: number | null;
   readonly year: number | null;
@@ -457,13 +538,15 @@ export const deezerTags = (
   tracklist: readonly DeezerAlbumTrack[] | null,
 ): DeezerTags => {
   const genre = album?.genre ?? null;
+  const genres = album === null || album.genres.length === 0 ? {} : { genres: album.genres };
   const { explicit } = match;
   if (!match.onSongsAlbum)
-    return { genre, trackNumber: null, discNumber: null, year: null, explicit };
+    return { genre, ...genres, trackNumber: null, discNumber: null, year: null, explicit };
   const place = tracklist?.find((track) => track.trackId === match.trackId);
   const discs = tracklist?.some((track) => (track.discNumber ?? 1) > 1) ?? false;
   return {
     genre,
+    ...genres,
     trackNumber: place?.trackNumber ?? null,
     discNumber: discs ? (place?.discNumber ?? null) : null,
     year: album?.year ?? null,

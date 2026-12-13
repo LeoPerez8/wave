@@ -7,6 +7,7 @@ import {
   mapSteps,
   ytTrackId,
   type MagicSong,
+  type StreamGenres,
   type TasteHistory,
 } from "@wave/core";
 import * as Effect from "effect/Effect";
@@ -250,15 +251,28 @@ export const readTasteHistory = (store: LibraryStore["Service"], turn: Turn) =>
 /** What `readTasteHistory` reads: the history, each dislike with its song's artists as listed. */
 type ReadTasteHistory = Effect.Success<ReturnType<typeof readTasteHistory>>;
 
-/** A streamed song as the profile weighs it, from its queue id and its artists. */
-export type StreamedTasteSong = (track: {
-  readonly id: string;
-  readonly artists: readonly string[];
-}) => MagicSong;
+/**
+ * A streamed song as the profile weighs it, from its queue id, its artists and what the device
+ * knows of its genre ([known], `LibraryStore.streamGenres`).
+ */
+export type StreamedTasteSong = (
+  track: { readonly id: string; readonly artists: readonly string[] },
+  known?: StreamGenres | null,
+) => MagicSong;
 
-/** By its artists alone, no genre known: what a profile reads with no YT Music lookups at hand. */
-const byArtists: StreamedTasteSong = (track) =>
-  magicYtSong({ trackId: track.id, artists: track.artists }, () => null);
+/**
+ * By its artists and its known genre: what a profile reads with no YT Music lookups at hand.
+ */
+const byArtists: StreamedTasteSong = (track, known) =>
+  magicYtSong({ trackId: track.id, artists: track.artists }, () => null, known);
+
+/** What the device knows of [videoIds]' genres; none when it can't be read. */
+const knownStreamGenres = (store: LibraryStore["Service"], videoIds: readonly string[]) =>
+  videoIds.length === 0
+    ? Effect.succeed<ReadonlyMap<string, StreamGenres>>(new Map())
+    : store
+        .streamGenres(videoIds)
+        .pipe(Effect.orElseSucceed((): ReadonlyMap<string, StreamGenres> => new Map()));
 
 /** How many streamed songs one read gives the songs of. */
 const STREAMED_PAGE = 128;
@@ -289,15 +303,34 @@ const readStreamedSongs = (
     const songs = new Map<string, MagicSong>();
     for (let start = 0; start < videoIds.length; start += STREAMED_PAGE) {
       yield* pace;
-      const page = yield* store.streamedSongsByIds(videoIds.slice(start, start + STREAMED_PAGE));
+      const ids = videoIds.slice(start, start + STREAMED_PAGE);
+      const page = yield* store.streamedSongsByIds(ids);
+      const known = yield* knownStreamGenres(store, ids);
       for (const [videoId, song] of page) {
         const id = ytTrackId(videoId);
-        songs.set(id, streamedSong({ id, artists: song.artists }));
+        songs.set(id, streamedSong({ id, artists: song.artists }, known.get(videoId)));
       }
     }
-    for (const { trackId, artists } of [...history.favorites, ...history.dislikes])
-      if (artists !== undefined && !songs.has(trackId))
-        songs.set(trackId, streamedSong({ id: trackId, artists }));
+    const rest = [...history.favorites, ...history.dislikes].flatMap(({ trackId, artists }) => {
+      const ref = parseTrackId(trackId);
+      return artists === undefined || songs.has(trackId)
+        ? []
+        : [{ trackId, artists, videoId: ref?.kind === "yt" ? ref.videoId : null }];
+    });
+    for (let start = 0; start < rest.length; start += STREAMED_PAGE) {
+      yield* pace;
+      const slice = rest.slice(start, start + STREAMED_PAGE);
+      const known = yield* knownStreamGenres(
+        store,
+        slice.flatMap(({ videoId }) => (videoId === null ? [] : [videoId])),
+      );
+      for (const { trackId, artists, videoId } of slice)
+        if (!songs.has(trackId))
+          songs.set(
+            trackId,
+            streamedSong({ id: trackId, artists }, videoId === null ? null : known.get(videoId)),
+          );
+    }
     return songs;
   });
 

@@ -2,7 +2,7 @@ import { en, type Catalogue } from "./catalogueEn.ts";
 import { artistPhotoName } from "./artistPhoto.ts";
 import type { DislikedSongs } from "./dislikes.ts";
 import type { DiscoverMixLevel } from "./discoverMixLevels.ts";
-import type { DiscoverRadioSong } from "./discoverMixes.ts";
+import type { DiscoverLibrarySong, DiscoverRadioSong } from "./discoverMixes.ts";
 import {
   djMixSliders,
   parseDjSettings,
@@ -17,7 +17,7 @@ import {
   type DjRound,
 } from "./djRounds.ts";
 import { type GenreProfile, type GenreProfileOf, type GenreTagged } from "./genreAffinity.ts";
-import { commonStyle, songFamilies, songStyle } from "./genreMixes.ts";
+import { commonStyle, songFamilies, songHintFamilies, songStyle } from "./genreMixes.ts";
 import type { MixSliders } from "./mixSliders.ts";
 import { parseOrbitSummary, type OrbitSummary } from "./orbitSummary.ts";
 import type { PlayEnd } from "./playEvents.ts";
@@ -84,10 +84,16 @@ export interface MagicSong {
    * own tags; radio songs carry no style.
    */
   readonly style: string | null;
+  /**
+   * Its genre hint's family key (`songHintFamilies`), when it has no genre known: weighed at
+   * reduced weight (`GENRE_HINT_WEIGHT`), and never the only reason to leave it out. Absent
+   * for none.
+   */
+  readonly hint?: string | null;
 }
 
 /** A Library song as `magicLibrarySongs` reads it. */
-export interface MagicLibrarySong extends GenreTagged {
+export interface MagicLibrarySong extends GenreTagged, Pick<DiscoverLibrarySong, "genreHints"> {
   readonly id: number;
   /** Every artist it credits, primary first. */
   readonly artistIds: readonly number[];
@@ -107,12 +113,18 @@ export const magicLibrarySongs = (
 
 const magicSongMapper =
   (keys: ReadonlyMap<number, MagicArtistKey>) =>
-  (song: MagicLibrarySong): MagicSong => ({
-    trackId: String(song.id),
-    artists: song.artistIds.flatMap((id) => keys.get(id) ?? []),
-    genre: songFamilies(song)[0]?.key ?? null,
-    style: songStyle(song),
-  });
+  (song: MagicLibrarySong): MagicSong => {
+    const genre = songFamilies(song)[0]?.key ?? null;
+    // `songHintFamilies` names none for a song with a family of its own (`songGenreWeights`).
+    const hint = songHintFamilies(song)[0]?.key ?? null;
+    return {
+      trackId: String(song.id),
+      artists: song.artistIds.flatMap((id) => keys.get(id) ?? []),
+      genre,
+      style: songStyle(song),
+      ...(hint === null ? {} : { hint }),
+    };
+  };
 
 /** Builds the shared Library-to-MagicSong mapper without one unbounded artist pass. */
 export function* magicLibraryMapperSteps(
@@ -139,25 +151,54 @@ const dominantFamily = (profile: GenreProfile | null | undefined): string | null
 };
 
 /**
- * A YouTube Music song as the Magic Queue weighs it: by its artists' names,
- * and the dominant genre family of its first artist with a profile known
- * ([profileOf]: the Library's, else Deezer's); none when no artist's is.
+ * What a device knows of a streamed song's genre, as stored names: its own genres (a confirmed
+ * classification's, else the phone's Deezer answer) and its genre hints (a provisional
+ * classification's), read only when it has no genre of its own.
+ */
+export interface StreamGenres {
+  readonly genres?: readonly string[] | null;
+  readonly genreHints?: readonly string[] | null;
+}
+
+/**
+ * The family keys [known] names for a stream: its own genre's, else its hint's (as a Library
+ * song's are read, `magicLibrarySongs`); both null when it names none.
+ */
+export const streamGenreKeys = (
+  known: StreamGenres | null | undefined,
+): { readonly genre: string | null; readonly hint: string | null } => {
+  const genres = known?.genres ?? null;
+  const genreHints = known?.genreHints ?? null;
+  if (!genres?.length && !genreHints?.length) return { genre: null, hint: null };
+  const song = { genre: null, genres, genreHints };
+  return {
+    genre: songFamilies(song)[0]?.key ?? null,
+    hint: songHintFamilies(song)[0]?.key ?? null,
+  };
+};
+
+/**
+ * A YouTube Music song as the Magic Queue weighs it: by its artists' names, and its genre as a
+ * downloaded song's is read: its own genre ([known]), else its hint, else (a guess, not its own)
+ * the dominant genre family of its first artist with a profile known ([profileOf]: the
+ * Library's, else Deezer's); none when nothing is known.
  */
 export const magicYtSong = (
   song: { readonly trackId: string; readonly artists: readonly string[] },
   profileOf: GenreProfileOf,
+  known?: StreamGenres | null,
 ): MagicSong => {
+  const artists = song.artists.map(magicArtistKey);
+  const own = streamGenreKeys(known);
+  if (own.genre !== null) return { trackId: song.trackId, artists, genre: own.genre, style: null };
+  if (own.hint !== null)
+    return { trackId: song.trackId, artists, genre: null, style: null, hint: own.hint };
   let genre: string | null = null;
   for (const artist of song.artists) {
     genre = dominantFamily(profileOf(artist));
     if (genre !== null) break;
   }
-  return {
-    trackId: song.trackId,
-    artists: song.artists.map(magicArtistKey),
-    genre,
-    style: null,
-  };
+  return { trackId: song.trackId, artists, genre, style: null };
 };
 
 /** What a Magic Queue was started from. */

@@ -28,6 +28,7 @@ import { artistNeighbourhoodSteps, type ArtistGraph } from "./artistGraph.ts";
 import { identityKey } from "./library.ts";
 import { freshFirstSteps, type MixRefreshAvoid } from "./mixRefresh.ts";
 import { ytArtistQuery } from "./ytArtist.ts";
+import { GENRE_HINT_WEIGHT } from "./genreWeights.ts";
 
 /** A genre family: the tags that sound alike, under one name. */
 export interface GenreFamily {
@@ -76,6 +77,8 @@ const FAMILIES: readonly (readonly [name: string, tags: readonly string[]])[] = 
     "Rock",
     [
       "Alternative",
+      "Alternativo",
+      "New Wave",
       "Alternative Rock",
       "Indie",
       "Indie Rock",
@@ -129,12 +132,14 @@ const FAMILIES: readonly (readonly [name: string, tags: readonly string[]])[] = 
       "Power Pop",
       "K-Pop",
       "J-Pop",
+      "Pop Internacional",
     ],
   ],
   [
     "Electronic",
     [
       "Electronica",
+      "Eletrônica",
       "EDM",
       "Dance",
       "House",
@@ -146,6 +151,7 @@ const FAMILIES: readonly (readonly [name: string, tags: readonly string[]])[] = 
       "Drum & Bass",
       "DnB",
       "Ambient",
+      "Ambiente",
       "IDM",
       "Electro",
       "Future Bass",
@@ -153,6 +159,7 @@ const FAMILIES: readonly (readonly [name: string, tags: readonly string[]])[] = 
       "Trip Hop",
       "Downtempo",
       "Breakbeat",
+      "Break",
       "Hardstyle",
     ],
   ],
@@ -162,6 +169,7 @@ const FAMILIES: readonly (readonly [name: string, tags: readonly string[]])[] = 
       "RnB",
       "Rhythm and Blues",
       "Contemporary R&B",
+      "R&B Contemporâneo",
       "Soul",
       "Neo Soul",
       "Funk",
@@ -189,19 +197,90 @@ const FAMILIES: readonly (readonly [name: string, tags: readonly string[]])[] = 
       "Trapfunk",
     ],
   ],
+  [discoverEn.mpb, ["Música Popular Brasileira", "Nova MPB", "Tropicália"]],
+  [
+    discoverEn.sambaPagode,
+    [
+      "Samba",
+      "Pagode",
+      "Samba/Pagode",
+      "Samba-Enredo",
+      "Samba de Raiz",
+      "Partido Alto",
+      "Pagode Romântico",
+      "Pagodão",
+    ],
+  ],
+  [
+    discoverEn.sertanejo,
+    ["Sertanejo Universitário", "Sertanejo Raiz", "Música Sertaneja", "Modão", "Feminejo"],
+  ],
+  [
+    discoverEn.forroAxe,
+    [
+      "Forró",
+      "Axé",
+      "Axé/Forró",
+      "Axé Music",
+      "Piseiro",
+      "Pisadinha",
+      "Xote",
+      "Baião",
+      "Forró Universitário",
+    ],
+  ],
   ["Jazz", ["Smooth Jazz", "Bebop", "Swing", "Jazz Fusion", "Acid Jazz", "Big Band", "Bossa Nova"]],
   [
     "Classical",
     ["Baroque", "Opera", "Orchestral", "Chamber Music", "Contemporary Classical", "Neoclassical"],
   ],
-  ["Country", ["Alt-Country", "Americana", "Bluegrass", "Country Pop"]],
-  ["Folk", ["Indie Folk", "Folk Rock", "Singer-Songwriter", "Acoustic"]],
+  ["Country", ["Alt-Country", "Americana", "Bluegrass", "Country Pop", "Country Tradicional"]],
+  [
+    "Folk",
+    [
+      "Indie Folk",
+      "Folk Rock",
+      "Singer-Songwriter",
+      "Singer/Songwriter",
+      "Singer & Songwriter",
+      "Cantores/Compositores",
+      "Acoustic",
+    ],
+  ],
   ["Reggae", ["Dancehall", "Dub", "Ska", "Roots Reggae"]],
-  ["Latin", ["Reggaeton", "Latin Pop", "Salsa", "Bachata", "Cumbia", "Latin Music"]],
+  [
+    "Latin",
+    [
+      "Reggaeton",
+      "Latin Pop",
+      "Pop Latino",
+      "Pop em Espanhol",
+      "Salsa",
+      "Bachata",
+      "Cumbia",
+      "Latin Music",
+      "Música Latina",
+      "Música Latina Urbana",
+      "Rap Latino",
+    ],
+  ],
   ["Blues", ["Blues Rock", "Delta Blues", "Electric Blues"]],
   [
     "Soundtrack",
-    ["Score", "Film Score", "Original Soundtrack", "OST", "Video Game Music", "Films/Games"],
+    [
+      "Score",
+      "Film Score",
+      "Original Soundtrack",
+      "OST",
+      "Video Game Music",
+      "Films/Games",
+      "Filmes/Games",
+      "Filmes",
+      "Games",
+      "Trilha Sonora",
+      "Trilha Sonora de TV",
+      "Trilhas de Filmes",
+    ],
   ],
 ];
 
@@ -228,6 +307,11 @@ const BY_TAG: ReadonlyMap<string, GenreFamily> = new Map(
   }),
 );
 
+/** Core's curated families, in the table's order: a tag outside them is a family of its own. */
+export const GENRE_FAMILIES: readonly GenreFamily[] = [
+  ...new Map([...BY_TAG.values()].map((family) => [family.key, family] as const)).values(),
+];
+
 export function genreTagParts(tag: string): string[] {
   if (!/[;/]/.test(tag) || BY_TAG.has(compact(tag))) return [tag];
   return tag.split(";").flatMap((value) => {
@@ -238,6 +322,8 @@ export function genreTagParts(tag: string): string[] {
 }
 
 const BRAZILIAN_FUNK = BY_TAG.get("brazilianfunk")!;
+/** The Brazilian funk family: its key and canonical name, for rules that name it. */
+export const BRAZILIAN_FUNK_FAMILY: GenreFamily = BRAZILIAN_FUNK;
 const HIP_HOP = BY_TAG.get("hiphop")!;
 
 /**
@@ -253,9 +339,21 @@ export const rapFunkLean = (profile: GenreProfile | null | undefined): GenreFami
   return funk > rap ? BRAZILIAN_FUNK : rap > funk ? HIP_HOP : null;
 };
 
+/** The families whose names come from the catalogue, by their canonical (English) name. */
+const CATALOGUE_FAMILIES: ReadonlyMap<
+  string,
+  "brazilianFunk" | "mpb" | "sambaPagode" | "sertanejo" | "forroAxe"
+> = new Map(
+  (["brazilianFunk", "mpb", "sambaPagode", "sertanejo", "forroAxe"] as const).map(
+    (key) => [discoverEn[key], key] as const,
+  ),
+);
+
 /** A canonical family name as the listener sees it. */
-export const genreFamilyName = (name: string, strings: Catalogue): string =>
-  name === BRAZILIAN_FUNK.name ? strings.discover.brazilianFunk : name;
+export const genreFamilyName = (name: string, strings: Catalogue): string => {
+  const key = CATALOGUE_FAMILIES.get(name);
+  return key === undefined ? name : strings.discover[key];
+};
 
 export interface GenreFamilyContext {
   /** The artists credited on the song. */
@@ -373,7 +471,17 @@ const STYLES: readonly (readonly [name: string, tags: readonly string[]])[] = [
   ["Alternative / indie", ["Alternative Rock", "Indie Rock", "Britpop", "Post-Rock"]],
   [
     "Soft / acoustic",
-    ["Soft Rock", "Pop Rock", "Acoustic", "Folk Rock", "Singer-Songwriter", "Indie Folk"],
+    [
+      "Soft Rock",
+      "Pop Rock",
+      "Acoustic",
+      "Folk Rock",
+      "Singer-Songwriter",
+      "Singer/Songwriter",
+      "Singer & Songwriter",
+      "Cantores/Compositores",
+      "Indie Folk",
+    ],
   ],
   [
     "Classic / prog / psych",
@@ -521,6 +629,17 @@ export const songFamilies = (song: SongGenres, context?: GenreFamilyContext): Ge
   );
 
 /**
+ * The families a Library song's genre hints (`DiscoverLibrarySong.genreHints`) name, each once:
+ * none when the song has a family of its own, which always wins over a hint.
+ */
+export const songHintFamilies = (
+  song: Pick<DiscoverLibrarySong, "genre" | "genres" | "genreHints">,
+): GenreFamily[] =>
+  !song.genreHints?.length || songFamilies(song).length > 0
+    ? []
+    : songFamilies({ genre: null, genres: song.genreHints });
+
+/**
  * `songFamilies` for a song whose artist's own tags lean to [lean] (`rapFunkLean`): how
  * `genreProfile` reads `Rap/Funk Brasileiro` among an artist's other songs.
  */
@@ -603,12 +722,15 @@ export function* genreMixLibraryFilterSteps(
   library: GenreMixLibrary,
 ): Generator<void, (song: DiscoverLibrarySong) => boolean> {
   const key = genreFamily(family)?.key;
+  // A song hinted in the family joins it; a hint never takes one out.
+  const hinted = (song: DiscoverLibrarySong) => songHintFamilies(song).some((of) => of.key === key);
   if (key !== BRAZILIAN_FUNK.key && key !== "rb" && key !== HIP_HOP.key)
-    return (song) => key !== undefined && songFamilies(song).some((of) => of.key === key);
+    return (song) =>
+      key !== undefined && (songFamilies(song).some((of) => of.key === key) || hinted(song));
   const artists = yield* indexSteps(library.artists, (artist) => [artist.id, artist] as const);
   const profileOf = library.profileOf ?? (yield* libraryGenreProfilesSteps(library));
   const familiesOf = librarySongFamilies(library, artists, profileOf);
-  return (song) => familiesOf(song).some((of) => of.key === key);
+  return (song) => familiesOf(song).some((of) => of.key === key) || hinted(song);
 }
 
 interface FamilyArtist {
@@ -698,9 +820,16 @@ function* libraryFamiliesSteps(library: GenreMixLibrary): Generator<void, Ranked
       }
       ofSong = [...inherited.values()];
     }
-    const share = 1 / ofSong.length;
+    // A hinted song counts in its hints' families too, at reduced weight; never in fewer.
+    const hinted = songHintFamilies(song).filter(
+      (family) => !ofSong.some((of) => of.key === family.key),
+    );
     const songPlays = plays.get(song.id) ?? 0;
-    for (const family of ofSong) {
+    const shares = [
+      ...ofSong.map((family) => [family, 1 / ofSong.length] as const),
+      ...hinted.map((family) => [family, GENRE_HINT_WEIGHT / hinted.length] as const),
+    ];
+    for (const [family, share] of shares) {
       const entry = families.get(family.key) ?? { family, plays: 0, songs: 0, artists: new Map() };
       families.set(family.key, entry);
       entry.plays += songPlays * share;

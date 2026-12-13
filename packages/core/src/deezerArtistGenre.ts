@@ -1,5 +1,5 @@
 import { deezerArtistSearchUrl } from "./artistPhoto.ts";
-import { resolveDeezerFollowArtist } from "./followedArtists.ts";
+import { deezerArtistAlbumsUrl, resolveDeezerFollowArtist } from "./followedArtists.ts";
 import { genreProfile, type GenreProfile } from "./genreAffinity.ts";
 import { deezerAlbum, deezerAlbumUrl } from "./lyricsAndGenre.ts";
 import { isRecord } from "./storedJson.ts";
@@ -14,7 +14,7 @@ export const lookUpDeezerArtistGenre = async (
     throw new Error("Invalid Deezer artist response");
   const id = resolveDeezerFollowArtist(artists, name);
   if (id === null) return null;
-  const albums = await json(`https://api.deezer.com/artist/${id}/albums?limit=3`);
+  const albums = await json(deezerArtistAlbumsUrl(id, 3));
   if (!isRecord(albums) || !Array.isArray(albums.data)) throw new Error("Invalid Deezer releases");
   const tags: { genre: string | null }[] = [];
   for (const entry of (albums.data as unknown[]).slice(0, 3)) {

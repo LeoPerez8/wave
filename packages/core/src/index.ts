@@ -1282,6 +1282,7 @@ export {
   magicSeedProfile,
   magicFaithfulGenreProfile,
   magicYtSong,
+  streamGenreKeys,
   magicPlaySignal,
   magicQueueDislikedEntries,
   magicQueueEdits,
@@ -1314,6 +1315,7 @@ export type {
   MagicSignal,
   MagicSignalKind,
   MagicSong,
+  StreamGenres,
   MagicYtCandidate,
 } from "./magicQueue.ts";
 export {
@@ -1581,10 +1583,12 @@ export {
 export {
   LRCLIB_HEADERS,
   deezerAlbum,
+  deezerAlbumGenreClaim,
   deezerAlbumTracks,
   deezerAlbumTracksUrl,
   deezerTags,
   deezerAlbumUrl,
+  deezerArtistTopUrl,
   deezerTrackCandidates,
   deezerTrackSearchUrl,
   describeTagLookups,
@@ -1596,7 +1600,9 @@ export {
   lrclibCandidates,
   lrclibSearchUrl,
   missingTags,
+  DISTRIBUTOR_GENRE_ORIGIN,
   pickFoundLyrics,
+  pickDeezerRecording,
   pickDeezerTrack,
   pickDeezerVideoAlbum,
   videoAlbumNotFound,
@@ -1606,6 +1612,13 @@ export {
   songTagOutcome,
   songsToFix,
 } from "./lyricsAndGenre.ts";
+export {
+  creditAliases,
+  isSameFullCredit,
+  isSameRecording,
+  recordingVersionMarkers,
+} from "./recordingMatch.ts";
+export type { RecordingMatchSide } from "./recordingMatch.ts";
 export type {
   DeezerAlbum,
   DeezerAlbumTrack,
@@ -2775,11 +2788,13 @@ export {
 } from "./ytChart.ts";
 export type { YtChartArtist, YtChartKept } from "./ytChart.ts";
 export {
+  GENRE_FAMILIES,
   GENRE_MIX_COUNT,
   commonStyle,
   genreFamily,
   genreFamilyName,
   songFamilies,
+  songHintFamilies,
   genreMixDjCandidates,
   genreMixSeeds,
   genreStyle,
@@ -2792,6 +2807,66 @@ export type {
   GenreMixLibrary,
   GenreStyle,
 } from "./genreMixes.ts";
+export { GENRE_HINT_WEIGHT, songGenreWeights } from "./genreWeights.ts";
+export type { SongGenreWeight } from "./genreWeights.ts";
+export { GENRE_NAMES_WITHOUT_CLAIM, sourceGenreLabels } from "./genreSourceNames.ts";
+export {
+  APPLE_SEARCH_REQUEST_GAP_MS,
+  APPLE_SEARCH_REQUESTS_PER_MINUTE,
+  appleGenreClaims,
+  appleSearchQueries,
+  appleSearchTracks,
+  appleSearchUrl,
+  appleStrictGenreNames,
+} from "./appleGenreSearch.ts";
+export type { AppleGenreFinding, AppleSearchQuery, AppleSearchTrack } from "./appleGenreSearch.ts";
+export {
+  APPLE_ARTIST_GENRE_SOURCE,
+  APPLE_GENRE_SOURCE,
+  DEEZER_GENRE_SOURCE,
+  GENRE_CLASSIFICATION_RULES,
+  GENRE_HOST_FAILURES_TO_PAUSE,
+  GENRE_HOST_PAUSE_MS,
+  GENRE_HOST_READY,
+  GENRE_SOURCES,
+  classifyGenre,
+  genreClaimsOf,
+  genreClassificationVersion,
+  genreHostAfter,
+  genreHostOpen,
+  genreHostRefusal,
+  genreHostRefused,
+  genrePassOrder,
+  genreRecordingKey,
+  shownGenresOf,
+} from "./genreClassification.ts";
+export type {
+  AppleArtistGenreFinding,
+  DeezerGenreFinding,
+  GenreClassificationInput,
+  GenreClassificationStep,
+  GenreHostState,
+  GenrePassCandidate,
+  GenreRecording,
+  GenreSourceAnswer,
+  GenreSourceVersion,
+} from "./genreClassification.ts";
+export type { BrazilianFunkSignals, SourceGenreLabels } from "./genreSourceNames.ts";
+export {
+  appleArtistCandidates,
+  appleArtistSearchUrl,
+  appleArtistSongTitles,
+  appleArtistSongsUrl,
+  artistLeansToBrazilianFunk,
+  derivedGenreClaims,
+  derivedWorkKind,
+  genreArtistOf,
+  genreLibraryArtists,
+  guardedArtistClaim,
+  isUploaderCredit,
+  pickAppleArtist,
+} from "./genreHintClaims.ts";
+export type { AppleArtist, DerivedWorkKind, KnownSong } from "./genreHintClaims.ts";
 export {
   DECIDED_GENRES_MAX,
   GENRE_DECISION_REASONS,

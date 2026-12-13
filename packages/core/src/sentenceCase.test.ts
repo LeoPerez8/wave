@@ -33,6 +33,8 @@ const names = [
   "Instagram",
   "Wi-Fi",
   "Funk Brasileiro",
+  "Samba e Pagode",
+  "Forró e Axé",
   "Biblioteca",
   "Início",
   "Ajustes",

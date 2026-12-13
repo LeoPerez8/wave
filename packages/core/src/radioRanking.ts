@@ -2,13 +2,21 @@
 import { artistNeighbourhood, type ArtistGraph } from "./artistGraph.ts";
 import { finishSteps, sortSteps } from "./buildSteps.ts";
 import { isDisliked, NO_DISLIKES, type DislikedSongs } from "./dislikes.ts";
+import { songGenreWeights } from "./genreWeights.ts";
 import {
   GENRE_AFFINITY_THRESHOLD,
   genreAffinity,
   type GenreProfile,
   type GenreProfileOf,
 } from "./genreAffinity.ts";
-import { magicArtistKey, magicYtSong, type MagicSong, type MagicSignal } from "./magicQueue.ts";
+import {
+  magicArtistKey,
+  magicYtSong,
+  streamGenreKeys,
+  type MagicSong,
+  type MagicSignal,
+  type StreamGenres,
+} from "./magicQueue.ts";
 import type { MixSliderStep } from "./mixSliders.ts";
 import { popularityLean } from "./radioPopularity.ts";
 import { tasteWeight, type TasteProfile } from "./tasteProfile.ts";
@@ -41,6 +49,11 @@ export interface RadioRankingSources {
   readonly library?: readonly MagicSong[] | RadioRankingLibrary;
   /** Resolve radio recordings with libraryFinder; return null for a song without a local file. */
   readonly inLibrary?: (song: YtAlbumSong) => MagicSong | null;
+  /**
+   * What the device knows of a radio song's genre by its video (`magicYtSong`): a stream with a
+   * genre of its own, or a hint, is weighed by it as a Library song is. Absent, none is known.
+   */
+  readonly streamGenresOf?: (videoId: string) => StreamGenres | null | undefined;
   /**
    * The disliked songs (`dislikes.ts`): none is ranked, whether the radio or
    * the Library brought it. Every caller that picks songs on its own passes them.
@@ -135,26 +148,37 @@ export interface RadioRankingLibrary {
   readonly weigh: (song: PreparedLibrarySong) => LibraryWeights;
 }
 
-/** Whether a candidate's genres are all too far from [seed]'s: its Faithfulness weighs that. */
+/**
+ * Whether a candidate's genres are all too far from [seed]'s: its Faithfulness weighs that.
+ * [ownGenre]: its genre and hint are its own (a Library song's, or a stream's known one), not a
+ * guess from its artists, which their profiles weigh instead.
+ */
 const incompatibleWith = (
   seed: RadioRankingSeed,
   profileOf: GenreProfileOf,
   candidate: MagicSong,
-  library: boolean,
+  ownGenre: boolean,
   artists: readonly string[],
 ): boolean => {
   if (seed.profile == null || seed.profile.size === 0) return false;
+  const weights = ownGenre ? songGenreWeights(candidate) : [];
+  const own = weights.filter((genre) => !genre.hint);
   const profiles =
-    library && candidate.genre !== null
-      ? [new Map([[candidate.genre, 1]])]
+    own.length > 0
+      ? own.map((genre) => new Map([[genre.key, 1]]))
       : artists.flatMap((artist) => {
           const profile = profileOf(artist);
           return profile == null || profile.size === 0 ? [] : [profile];
         });
+  // A hint never makes a song incompatible on its own: it only clears one that fits the seed.
+  const hints = own.length > 0 ? [] : weights.filter((genre) => genre.hint);
+  if (profiles.length === 0) return false;
   return (
-    profiles.length > 0 &&
-    Math.max(...profiles.map((profile) => genreAffinity(seed.profile!, profile))) <
-      GENRE_AFFINITY_THRESHOLD
+    Math.max(
+      ...[...profiles, ...hints.map((genre) => new Map([[genre.key, 1]]))].map((profile) =>
+        genreAffinity(seed.profile!, profile),
+      ),
+    ) < GENRE_AFFINITY_THRESHOLD
   );
 };
 
@@ -274,8 +298,10 @@ export function* rankRadioSongsSteps(
       const videoTrack = ytTrackId(song.videoId);
       if (local !== null && excluded.has(videoTrack)) excluded.add(local.trackId);
       yield;
+      const known = local === null ? sources.streamGenresOf?.(song.videoId) : null;
+      const knownKeys = streamGenreKeys(known);
       const candidate: RankedRadioSong = {
-        ...(local ?? magicYtSong({ trackId: videoTrack, artists: song.artists }, profileOf)),
+        ...(local ?? magicYtSong({ trackId: videoTrack, artists: song.artists }, profileOf, known)),
         source: local === null ? "stream" : "library",
         song,
         radio: { id: page.id, position },
@@ -286,7 +312,7 @@ export function* rankRadioSongsSteps(
         seed,
         profileOf,
         candidate,
-        candidate.source === "library",
+        candidate.source === "library" || knownKeys.genre !== null || knownKeys.hint !== null,
         song.artists,
       );
       if (

@@ -118,3 +118,116 @@ catalogue. None is cleared today, so the pilot should stop here until one is.
 Before any provisional suggestion is shown to anyone, two fixes come first: read Deezer's "Soul &
 Funk" on Brazilian funk credits as Brazilian funk, and when all labels share one origin, drop a
 genre that only a small share of them carry instead of keeping every genre seen.
+
+## Replay with source names mapped (#2102)
+
+`node scripts/genre-pilot/replay.ts` replays the recorded Apple (iTunes Search, Brazilian
+storefront) and Deezer answers for the 1,748 gaps, offline, through Core's name mapping
+(`sourceGenreLabels`) and `decideGenre`. Apple's matched track genre is a reliable recording claim;
+Deezer's album genres and the Library labels lent as evidence share one origin and stay
+provisional. When Apple matched several tracks, it claims only if their names share one family.
+MusicBrainz, Discogs and the other open sources are left out, as the spec decided.
+
+| Outcome     |  Gaps | In a Wave family |
+| ----------- | ----: | ---------------: |
+| Confirmed   | 1,164 |            1,164 |
+| Provisional |   284 |              281 |
+| Conflicting |     0 |                  |
+| Unknown     |   300 |                  |
+
+1,164 of the 1,748 gaps (66.6%) are confirmed in a Wave family, against 0 at the pilot's fill
+step. Every confirmation comes from Apple, so no two confirming sources can disagree, and none
+conflict.
+
+Confirmed by family: Electronic 850, Rock 84, Pop 70, Hip-Hop 61, Brazilian Funk 17, Latin 13,
+R&B 13, Soundtrack 13, Country 8, Samba & Pagode 8, Reggae 7, Sertanejo 6, Forró & Axé 4, Punk 4,
+MPB 3, Folk 1, two families 2.
+
+Provisional by family: Brazilian Funk 73, Pop 48, Hip-Hop 40, Rock 18, Pop and Rock 18,
+Electronic 9, R&B 8, Reggae 6, other families and mixes of families 61, outside any family 3.
+
+Brazilian funk: a name that is Brazilian funk outright ("Baile Funk", "Funk Carioca", "Funk
+Mandelão") maps to it like any other name, so a strict Apple match with one confirms it. The
+ambiguous names, Deezer "Soul & Funk" and Apple "Funk", are Brazilian funk only with a second
+signal: the artist's lean in the Library (its genres or another of its songs), or another source
+naming Brazilian funk outright. With only an MC or DJ credit they are a provisional hint, and with
+neither they stay R&B. The counts above came from an earlier version of this rule; the current
+counts are in "Brazilian funk names (review of #2100)" below.
+
+Names that claim nothing (Brasileira, Música do mundo, Música asiática, Ligeira, Natal, New Age,
+Relaxamento, Infantil) are dropped before deciding. Of the 300 unknowns, 221 have no Apple match
+and 72 only a dropped Apple name (Brasileira 29, Ligeira 29, New Age 12, Relaxamento 2).
+
+## Apple in the app (#2106)
+
+The app now asks Apple itself, on each device: title and credit, then the title and first artist,
+at most 18 requests a minute, pausing at once on a 403 or 429. The replay builds Apple's claims
+with the same Core function the app uses (`appleGenreClaims`), and Apple and Deezer now share one
+origin, so they never count as two votes. Rerun on 2026-12-12, the aggregate is unchanged: 1,164
+confirmed, 284 provisional, 0 conflicting and 300 unknown of the 1,748 gaps, by the same families
+as above. Apple was already the only confirming source, so sharing an origin with Deezer moved no
+decision.
+
+## Genre hints (#2108)
+
+The replay then adds the genre hints, which stay provisional: the artist's genre (Apple's artist
+primary genre and the majority genre of the Deezer artist's albums, recorded for 487 of the gaps
+in the private source checks) and, for a cover, karaoke, mashup, piano or instrumental version,
+the genre of the known song its title names with its artist. A known song is one with a Library
+label or a confirmed replay decision.
+
+| Outcome     | With hints | Without |
+| ----------- | ---------: | ------: |
+| Confirmed   |      1,164 |   1,164 |
+| Provisional |        506 |     284 |
+| Conflicting |          0 |       0 |
+| Unknown     |         78 |     300 |
+
+222 of the 300 gaps no source knew gain a hint: 206 from the artist and 16 from a derived work's
+original. 31 of the gaps with a recorded artist genre are credited to an uploader or a channel, and
+the guard gives them none. The recorded artist answers hold no catalogue titles, so the homonym
+guard (the artist's catalogue must hold one of the listener's songs by that credit) runs only in
+the app; the replay's artist hints are counted before it.
+
+A hand check of 20 artist hints, spread over the decisions that rest on one: 17 right, 1 partly
+right (an ambient noise track hinted Ambient and Pop) and 2 wrong (a noise track hinted Pop, and a
+Brazilian funk and trap song hinted Latin). The first wrong one looks like a homonym the app's guard
+is meant to catch. The 78 still unknown are mostly noise tracks whose artists no source knows, and
+fan uploads whose credit is the uploader's.
+
+## Matcher hand check (#2103)
+
+A hand check of 40 matches from Core's recording matcher on the private sample: 25 sampled from
+all matches and 15 from those the refined matcher newly makes. None is the wrong song. The old and
+new matchers disagreed on 9 recordings, and the new one was right on all 9.
+
+## Brazilian funk names (review of #2100)
+
+The Brazilian funk rule is now the one in the #2102 section above. Compared with the rule the
+replay first ran with: a name that is Brazilian funk outright confirms on a strict Apple match
+without anything else; an MC or DJ credit is no longer a second signal, so with an ambiguous name
+alone it gives only a hint; and "Brasileira" is no longer a funk name, so it claims nothing. In
+the app, another source's answer for the same recording now counts as a second signal, as it
+already did in the replay.
+
+Rerun on 2026-12-12, of the 1,748 gaps:
+
+| Outcome     | With hints | Without | First rule, with hints |
+| ----------- | ---------: | ------: | ---------------------: |
+| Confirmed   |      1,160 |   1,160 |                  1,164 |
+| Provisional |        510 |     276 |                    506 |
+| Conflicting |          0 |       0 |                      0 |
+| Unknown     |         78 |     312 |                     78 |
+
+1,160 of the 1,748 gaps (66.4%) are confirmed in a Wave family. Brazilian funk has 13 confirmed
+and 127 provisional (17 and 144 under the first rule). The 4 confirmations lost rested on an MC
+credit with Apple's "Brasileira", and stay provisional. 12 gaps whose only evidence was an MC
+credit with "Brasileira" are unknown without the artist hints; with them, all 12 still get a hint.
+
+Confirmed by family: Electronic 850, Rock 84, Pop 70, Hip-Hop 62, Brazilian Funk 13, Latin 13,
+R&B 13, Soundtrack 13, Country 8, Samba & Pagode 8, Reggae 7, Sertanejo 7, Forró & Axé 4, Punk 4,
+MPB 3, Folk 1.
+
+Provisional by family: Pop 91, Brazilian Funk 89, Hip-Hop 68, Rock 44, Electronic 32, Hip-Hop and
+Rock 22, Pop and Rock 19, Hip-Hop and Pop 16, Brazilian Funk and Hip-Hop 13, other families and
+mixes of families 107, outside any family 9.
