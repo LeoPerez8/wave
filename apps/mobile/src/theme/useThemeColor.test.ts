@@ -108,6 +108,54 @@ test("keeps the scalar API and accepts readonly tuples or an empty batch", () =>
   }
 });
 
+test("only readers whose resolved colours change render during previews and scheme switches", () => {
+  native.change({ "--color-accent": "#111111", "--color-background": "#ffffff" });
+  const grounds: string[] = [];
+  const pairs: string[][] = [];
+  const accents: string[] = [];
+  function Ground() {
+    grounds.push(useThemeColor("background"));
+    return null;
+  }
+  function Pair() {
+    pairs.push(useThemeColor(["background", "secondary"]));
+    return null;
+  }
+  function Accent() {
+    accents.push(useThemeColor("accent"));
+    return null;
+  }
+  let renderer: ReactTestRenderer | undefined;
+  try {
+    act(() => {
+      renderer = create(
+        createElement(
+          Root,
+          null,
+          createElement(Ground),
+          createElement(Pair),
+          createElement(Accent),
+        ),
+      );
+    });
+    act(() => native.change({ "--color-accent": "#cc3344" }));
+    act(() => native.change({ "--color-accent": "#111111" }));
+    assert.deepEqual(grounds, ["#ffffff"]);
+    assert.deepEqual(pairs, [["#ffffff", "transparent"]]);
+    assert.deepEqual(accents, ["#111111", "#cc3344", "#111111"]);
+    act(() => native.change({ "--color-background": "#000000", "--color-secondary": "#bbbbbb" }));
+    assert.deepEqual(grounds, ["#ffffff", "#000000"]);
+    assert.deepEqual(pairs.at(-1), ["#000000", "#bbbbbb"]);
+    assert.equal(accents.length, 3);
+    act(() => native.change({ "--color-secondary": "#dddddd" }));
+    assert.equal(grounds.length, 2);
+    assert.equal(pairs.length, 3);
+    assert.deepEqual(pairs.at(-1), ["#000000", "#dddddd"]);
+  } finally {
+    act(() => renderer?.unmount());
+  }
+});
+
 test("only the root follows Uniwind, reading every token once per render", () => {
   native.change({ "--color-accent": "#14b7a6" });
   function Probe() {

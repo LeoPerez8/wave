@@ -28,7 +28,6 @@ const subscribe = (listener: () => void): (() => void) => {
     listeners.delete(listener);
   };
 };
-const revision = (): number => book.revision;
 /** The revision the readers last heard of. */
 let told = 0;
 
@@ -58,11 +57,10 @@ export function useThemeColor<const T extends readonly ThemeColor[]>(
   names: T,
 ): { -readonly [K in keyof T]: string };
 export function useThemeColor(name: ThemeColor | readonly ThemeColor[]): string | string[] {
-  // The React Compiler would keep `book.colours` per name, since the revision isn't one of its
-  // inputs, and a mounted reader would show its first theme until it remounted (#1786). The book
-  // keeps the answer per name and revision itself.
+  // Read inside the snapshot so a mounted reader follows the live book (#1786).
+  // Unrelated tokens keep their scalar or tuple identity across a theme change.
   "use no memo";
-  useSyncExternalStore(subscribe, revision);
-  const colours = book.colours(typeof name === "string" ? [name] : name);
-  return typeof name === "string" ? colours[0]! : (colours as string[]);
+  return useSyncExternalStore(subscribe, () =>
+    typeof name === "string" ? book.colour(name) : (book.colours(name) as string[]),
+  );
 }

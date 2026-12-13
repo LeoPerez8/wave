@@ -28,10 +28,13 @@ const loadTheme = async (
       setItemSync: (key, value) => kept.set(key, value),
       removeItemSync: key => kept.delete(key),
     };
-    export const device = { alias: null, recents: undefined, launch: null, css: {} };
+    export const device = { alias: null, recents: undefined, launch: null, css: {}, updates: [] };
     export const Uniwind = {
       setTheme: () => {},
-      updateCSSVariables: (mode, values) => { device.css[mode] = values; },
+      updateCSSVariables: (mode, values) => {
+        device.updates.push({ mode, values });
+        Object.assign(device.css[mode] ??= {}, values);
+      },
     };
     export const WaveNative = {
       setAppearance: async () => {},
@@ -85,6 +88,7 @@ const loadTheme = async (
         recents: string | null | undefined;
         launch: LaunchTheme;
         css: Record<string, Record<string, string>>;
+        updates: { mode: string; values: Record<string, string> }[];
       };
       Storage: { getItemSync: (key: string) => string | null };
     };
@@ -131,6 +135,36 @@ test("a former Light preset migrates to a saved custom background", async () => 
   assert.deepEqual(choice.savedLight, ["#ede6da"]);
   assert.equal(device.css.light?.["--color-background"], "#ede6da");
   assert.equal(device.alias, "LauncherIcon_white_white");
+});
+
+test("a preview sends only changed variables and keeping it does not apply them again", async () => {
+  const { theme, device } = await loadTheme();
+  assert.deepEqual(
+    device.updates.map(({ mode }) => mode),
+    ["light", "dark"],
+  );
+  const light = { ...device.css.light };
+  const dark = { ...device.css.dark };
+  device.updates.length = 0;
+  theme.previewCustomInk("light").pick("#f2e9e7");
+  assert.deepEqual(
+    device.updates.map(({ mode }) => mode),
+    ["light"],
+  );
+  assert.equal(device.css.light?.["--color-background"], "#f2e9e7");
+  assert.deepEqual(device.css.dark, dark);
+  for (const [name, value] of Object.entries(device.updates[0]!.values)) {
+    assert.notEqual(value, light[name], name);
+  }
+  await theme.setCustomInk("light", "#f2e9e7", unexpected);
+  theme.saveCustomInk("primary", "#ff0d00");
+  assert.equal(device.updates.length, 1);
+  await theme.setCustomInk("dark", "#10131a", unexpected);
+  assert.deepEqual(
+    device.updates.map(({ mode }) => mode),
+    ["light", "dark"],
+  );
+  assert.equal(device.css.dark?.["--color-background"], "#10131a");
 });
 
 test("cancel restores the kept Light background after a live picker preview", async () => {
