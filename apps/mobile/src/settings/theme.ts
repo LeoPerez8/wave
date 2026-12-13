@@ -44,10 +44,6 @@ import {
   useStoredLauncherIcon,
 } from "./launcherIcon";
 
-/** The colours as CSS variables (`--color-<token>`), the names global.css declares. */
-const cssVariables = (colors: ThemeColors): Record<string, string> =>
-  Object.fromEntries(Object.entries(colors).map(([token, value]) => [`--color-${token}`, value]));
-
 /** The media notification takes the primary in the scheme Wave shows (Settings › Appearance). */
 const colourNotification = (theme: Theme, appearance: Appearance): void => {
   const accent = appearanceAccent(theme, appearance);
@@ -56,13 +52,21 @@ const colourNotification = (theme: Theme, appearance: Appearance): void => {
   );
 };
 
-/**
- * Lays a theme over global.css's defaults. Every className and
- * `useThemeColor` reader (glass tint, native props) re-renders with it.
- */
+// Uniwind merges updates and notifies variable readers on every call. Keep both schemes
+// ready for system changes, sending only the tokens that moved since the previous preview.
+const appliedColours: Partial<Record<"light" | "dark", ThemeColors>> = {};
 const recolour = (theme: Theme): void => {
-  Uniwind.updateCSSVariables("light", cssVariables(theme.light));
-  Uniwind.updateCSSVariables("dark", cssVariables(theme.dark));
+  for (const scheme of ["light", "dark"] as const) {
+    const previous = appliedColours[scheme];
+    const next = theme[scheme];
+    if (previous === next) continue;
+    const changes: Record<string, string> = {};
+    for (const token of Object.keys(next) as (keyof ThemeColors)[]) {
+      if (previous?.[token] !== next[token]) changes[`--color-${token}`] = next[token];
+    }
+    if (Object.keys(changes).length > 0) Uniwind.updateCSSVariables(scheme, changes);
+    appliedColours[scheme] = next;
+  }
 };
 
 /** The custom colour the open picker shows on the app, or null with no picker open. */
@@ -177,8 +181,7 @@ let preview: ColourPickerPreview | null = null;
  * Starts recolouring the app with the group's custom colour as the picker
  * moves, without keeping it: the notification, the launcher icon and the
  * splash wait for Done. A drag recolours only once the finger rests or lifts
- * (Core's `createColourPickerPreview`), since a recolour re-renders every
- * themed view. [applied] hears each colour the app takes.
+ * (Core's `createColourPickerPreview`). [applied] hears each colour the app takes.
  */
 export const previewCustomInk = (
   group: InkGroup,
