@@ -941,10 +941,11 @@ export function UpNextList({
     ],
   );
   // Legend List re-renders a row only when its item or extraData changes, and a
-  // queue picked back up after JS restarted learns its tracks after the first render.
+  // queue picked back up after JS restarted learns its tracks after the first render;
+  // the adders are read after it too (#2120).
   const rowState = useMemo(
-    () => ({ tracks, missingIds, drag, selection }),
-    [tracks, missingIds, drag, selection],
+    () => ({ tracks, missingIds, drag, selection, adders }),
+    [tracks, missingIds, drag, selection, adders],
   );
 
   const failure = batchFailed ? (
