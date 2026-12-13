@@ -3499,6 +3499,8 @@ export {
 } from "./magicRadioLearning.ts";
 export {
   magicQueueTransitionOrder,
+  magicTransitionDistance,
+  MAGIC_QUEUE_TRANSITIONS_EXPERIMENT,
   type MagicQueueTransitionEvidence,
   type MagicQueueTransitionOptions,
   type MagicQueueTransitionSong,

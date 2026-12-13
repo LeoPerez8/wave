@@ -3,6 +3,8 @@
  * the queue and the JVM: what `ytPages.ts`, `discover.ts` and `magicQueue.ts` decide, read from
  * the database and wired to playback. The window reaches them through `ytBridge.ts`.
  */
+import { selectDjLibraryMoodFeatures } from "@wave/client/db/djLibraryMoodFeatures";
+import { djCatalogMoodFeatureRows } from "@wave/client/db/djMoodFeatures";
 import { Database } from "@wave/client";
 import type { LibraryDatabase } from "@wave/client/db/database";
 import { selectAlbums } from "@wave/client/db/albums";
@@ -15,6 +17,10 @@ import { selectPlaylistEntryVideoIdsPage } from "@wave/client/db/playlists";
 import { selectVideoIds, trackQuery } from "@wave/client/db/tracks";
 import {
   catalogueOf,
+  MAGIC_QUEUE_TRANSITIONS_EXPERIMENT,
+  finishSteps,
+  djMoodFeaturesSteps,
+  type DjAudioFeatures,
   discoverMixCaption,
   discoverMixName,
   libraryArtistFinder,
@@ -432,7 +438,23 @@ export const ytFeaturesLayer = (options: {
           : { seed: { ...source, title: song.title }, songs: [], streamed: [song] };
       };
 
+      // Warm an optional snapshot outside playback. Only the experimental build reads it.
+      let transitionFeatures: ReadonlyMap<string, DjAudioFeatures> | undefined;
+      if (MAGIC_QUEUE_TRANSITIONS_EXPERIMENT) {
+        yield* Effect.forkScoped(
+          Effect.gen(function* () {
+            yield* Effect.yieldNow;
+            const local = new Map(selectDjLibraryMoodFeatures(db));
+            for (const [id, features] of finishSteps(
+              djMoodFeaturesSteps(djCatalogMoodFeatureRows(db)),
+            ))
+              local.set(ytTrackId(id), features);
+            transitionFeatures = local;
+          }),
+        );
+      }
       const magicQueue = createMagicQueue({
+        cachedFeatureOf: (id) => transitionFeatures?.get(id),
         queue: playback.queueState,
         dispatch: playback.dispatch,
         library: () => current(),

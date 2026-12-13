@@ -163,3 +163,27 @@ sample; calibration is reported unavailable when no calibration sessions exist. 
 cover randomized blind A/B order, preference and seed-fit scoring, ties, abstentions and the
 40-comparison gate. The run records no listening votes. Fewer than 40 changed transitions keeps
 rollout off; reports and any blind plan stay in the private pilot directory.
+
+### Frozen transition comparison (#2147)
+
+The 25 first pages above all went to evaluation. No separate development sessions were available,
+so the thresholds were fixed before replay, without fitting on those pages. Neither adjacent styles
+nor cached DJ features were available in pairs. All four orders matched on all 225 edges. Each
+had 26 adjacent artist repetitions, zero displacement and zero invariant violations. No eligible
+A/B comparison could be heard. The result is inconclusive. Keep the experiment disabled.
+
+The timer covers only ordering the already selected recommendations. Device first-play latency
+and the cost of a batch append cannot be inferred from first pages. The report counts a changed
+edge if either endpoint differs. An origin called `joint-support` means the stored decision lacks
+per-label attribution across its contributors.
+
+Keep the administrator's `transition-listening-plan.json` separate from `transition-ballot.json`.
+Freeze both before listening and save responses separately from generated files. A ballot's A
+means the first option heard and B the second. Join responses by comparison ID to the private key
+for scoring. Count incomplete responses as abstentions. Require 40 complete comparisons, at least
+26 smoothness wins, no more seed-fit losses than wins, and no invariant violations.
+
+The private `ambiente-audit.json` holds indices for a separate review of Ambiente, sampled evenly
+through each group of standalone and combined labels, up to 20 per group. Compare musical ambient,
+environmental recordings and borderline cases by ear before considering any mapping. No listening
+judgments were collected in this run.

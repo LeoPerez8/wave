@@ -122,6 +122,11 @@ export const magicLibrarySongs = (
   return magicSongMapper(keys);
 };
 
+const retainedStyles = (song: Parameters<typeof songStyles>[0]) => {
+  const styles = songStyles(song);
+  return styles.length ? { styles } : {};
+};
+
 const magicSongMapper =
   (keys: ReadonlyMap<number, MagicArtistKey>) =>
   (song: MagicLibrarySong): MagicSong => {
@@ -133,7 +138,7 @@ const magicSongMapper =
       artists: song.artistIds.flatMap((id) => keys.get(id) ?? []),
       genre,
       style: songStyle(song),
-      styles: songStyles(song),
+      ...retainedStyles(song),
       ...(hint === null ? {} : { hint }),
     };
   };
@@ -208,7 +213,7 @@ export const magicYtSong = (
       artists,
       genre: own.genre,
       style: null,
-      styles: songStyles({ genres: known?.genres ?? null }),
+      ...retainedStyles({ genres: known?.genres ?? null }),
     };
   if (own.hint !== null)
     return {
@@ -216,7 +221,6 @@ export const magicYtSong = (
       artists,
       genre: null,
       style: null,
-      styles: songStyles({ genres: known?.genreHints ?? null }),
       hint: own.hint,
     };
   let genre: string | null = null;
@@ -224,7 +228,7 @@ export const magicYtSong = (
     genre = dominantFamily(profileOf(artist));
     if (genre !== null) break;
   }
-  return { trackId: song.trackId, artists, genre, style: null, styles: [] };
+  return { trackId: song.trackId, artists, genre, style: null };
 };
 
 /** What a Magic Queue was started from. */

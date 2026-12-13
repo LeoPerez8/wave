@@ -1,5 +1,8 @@
 import type { DjAudioFeatures } from "./djMood.ts";
 
+/** Only an offline experiment until the listening decision is approved. */
+export const MAGIC_QUEUE_TRANSITIONS_EXPERIMENT = false;
+
 /** One already-selected recommendation in an unpublished ordinary batch. */
 export interface MagicQueueTransitionSong {
   readonly trackId: string;
@@ -44,7 +47,7 @@ const styleDistance = (a: readonly string[], b: readonly string[]): number | nul
   return union === 0 ? null : 1 - shared / union;
 };
 
-const edgeDistance = (
+export const magicTransitionDistance = (
   a: string,
   b: string,
   evidence: MagicQueueTransitionEvidence,
@@ -96,15 +99,15 @@ export const magicQueueTransitionOrder = <S extends MagicQueueTransitionSong>(
 
     const previousId = index === 0 ? options.precedingTrackId : ordered[index - 1]!.trackId;
     const nextId = ordered[index + 2]?.trackId;
-    const oldEntering = edgeDistance(previousId, before.trackId, options);
-    const newEntering = edgeDistance(previousId, after.trackId, options);
+    const oldEntering = magicTransitionDistance(previousId, before.trackId, options);
+    const newEntering = magicTransitionDistance(previousId, after.trackId, options);
     // Unknown entering edges stay in place, even when the next edge is known.
     if (oldEntering === null || newEntering === null) continue;
     let improvement = oldEntering - newEntering;
 
     if (nextId !== undefined) {
-      const oldLeaving = edgeDistance(after.trackId, nextId, options);
-      const newLeaving = edgeDistance(before.trackId, nextId, options);
+      const oldLeaving = magicTransitionDistance(after.trackId, nextId, options);
+      const newLeaving = magicTransitionDistance(before.trackId, nextId, options);
       // Do not disturb an edge if its evidence is incomplete.
       if (oldLeaving === null || newLeaving === null) continue;
       improvement += oldLeaving - newLeaving;

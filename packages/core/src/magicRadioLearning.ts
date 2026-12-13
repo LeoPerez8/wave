@@ -229,6 +229,8 @@ export const magicRadioReadPlan = (
 
 /** Read the playable tail and already resident evidence only at the last slice. */
 export interface MagicBatchTransitions {
+  readonly shuffle: boolean;
+  readonly faithfulness: number;
   readonly preceding: MagicSong;
   readonly featureOf?: (trackId: string) => DjAudioFeatures | undefined;
 }
@@ -422,7 +424,8 @@ export function* completeMagicRadioBatchSteps(
     !magicSessionIsJam(session)
   ) {
     const context = transition();
-    if (context) smoothBatch(selected, eligibleSeed, eligibleLiked, session, context);
+    if (context && !context.shuffle && context.faithfulness !== 5)
+      smoothBatch(selected, eligibleSeed, eligibleLiked, session, context);
   }
   const trackIds = selected.map((song) => song.trackId);
   for (const song of selected) {

@@ -141,7 +141,9 @@ for (const row of fill) {
   }
 
   const family = songFamilies({ genres }).find((item) => knownFamilyKeys.has(item.key));
-  const evidence: QueueEvidence[] = [...new Set(claims.map(({ origin }) => origin))].map(
+  // Stored decisions have no per-label lineage. Do not credit each contributor with the union.
+  const origins = [...new Set(claims.map(({ origin }) => origin))];
+  const evidence: QueueEvidence[] = (origins.length > 1 ? ["joint-support"] : origins).map(
     (origin) => ({
       origin,
       ...(family ? { family: family.key } : {}),
@@ -258,6 +260,9 @@ function measure() {
     ? capturePages.map(([id, pool]) => replayPage(id, pool, known))
     : radioSessions;
   return {
+    cases:
+      sessions?.flatMap((session) => (session.transitionCase ? [session.transitionCase] : [])) ??
+      [],
     inventory: summarizeQueues(librarySession).byOrigin,
     radio: sessions === null ? null : summarizeQueues(sessions),
   };
@@ -269,14 +274,9 @@ const transitionResults =
   radio === null || !capture
     ? []
     : (["baseline", "styles", "features", "combined"] as const).map((variant) =>
-        compareTransitions(
-          capturePages
-            .map(([id, pool]) => replayPage(id, pool, known))
-            .flatMap((session) => (session.transitionCase ? [session.transitionCase] : [])),
-          variant,
-        ),
+        compareTransitions(first.cases, variant),
       );
-const blindSeed = randomInt(0, 2 ** 31);
+const blindSeed = randomInt(1, 2 ** 31);
 let blindRandomState = blindSeed | 0;
 const blindRandom = () => {
   blindRandomState ^= blindRandomState << 13;
@@ -285,6 +285,19 @@ const blindRandom = () => {
   return (blindRandomState >>> 0) / 2 ** 32;
 };
 const blindPlan = randomizedBlindPairs(transitionResults, blindRandom);
+// Keep the broad category out of ordering. Reserve examples for a separate private listening audit.
+const ambient = replay.filter(
+  (row) => row.outcome === "confirmed" && row.genres.includes("Ambiente"),
+);
+const audit = [true, false].flatMap((single) => {
+  const group = ambient.filter((row) => (row.genres.length === 1) === single);
+  const count = Math.min(group.length, 20);
+  return Array.from(
+    { length: count },
+    (_, i) => group[Math.floor((i * group.length) / count)]!.recording,
+  );
+});
+writeFileSync(path("ambiente-audit.json"), JSON.stringify(audit, null, 1) + "\n");
 const artistGroups = new Set(capturePages.map(([, page]) => page.seed.artists[0]).filter(Boolean));
 const reproduced = canonicalJson(first) === canonicalJson(second);
 if (!reproduced) fail("The same frozen inputs did not reproduce identical totals and queue order.");
@@ -366,7 +379,10 @@ const report = {
                 blindPairs: blindPlan.length,
                 blindPlanFile: BLIND,
                 votesRecorded: false,
-                listening: scoreBlindResponses([]),
+                listening: scoreBlindResponses(
+                  [],
+                  transitionResults.reduce((sum, x) => sum + x.constraintViolations, 0),
+                ),
                 rollout:
                   "off; inconclusive until 40 changed transitions receive blinded listening votes",
               }
@@ -425,7 +441,9 @@ writeFileSync(
 );
 if (radio !== null) writeFileSync(path(ORDERS), `${JSON.stringify(radio.orders, null, 1)}\n`);
 if (transitionResults.length > 0) {
-  // The private plan contains randomized blind labels and null votes only. It has no identifiers.
+  // The administrator keeps this answer key separate from the listener's ballot.
+  const ballot = blindPlan.map(({ id, smoothness, seedFit }) => ({ id, smoothness, seedFit }));
+  writeFileSync(path("transition-ballot.json"), JSON.stringify(ballot, null, 1) + "\n");
   writeFileSync(path(BLIND), `${JSON.stringify({ seed: blindSeed, pairs: blindPlan }, null, 1)}\n`);
 }
 process.stdout.write(

@@ -30,6 +30,7 @@ import {
   queueLengthsToRead,
   type QueueTimeAhead,
   magicYtSong,
+  MAGIC_QUEUE_TRANSITIONS_EXPERIMENT,
   magicQueueLibraryOnlyLine,
   magicSessionAccounts,
   magicSessionDisliked,
@@ -866,7 +867,6 @@ const fork = (
  * The signals that ask an empty pick again (`magicPickDue`): a play's end or a
  * skip just moves through the queue, which the same inputs would answer alike.
  */
-const MAGIC_QUEUE_TRANSITIONS_EXPERIMENT = false;
 const ASKS_AGAIN: ReadonlySet<MagicSignalKind> = new Set(["favorite", "download", "added"]);
 
 /**
@@ -1024,21 +1024,24 @@ export const layer = Layer.effectDiscard(
             yt.fallback,
             // A Jam shares the batch's places among its members (`jamSharedBatchSteps`).
             magicSessionMemberTastes(session, latestTasteProfile(), sessionOrbitLibraryId(session)),
-            MAGIC_QUEUE_TRANSITIONS_EXPERIMENT && sliders.faithfulness !== 5 && yt.transitionData
+            MAGIC_QUEUE_TRANSITIONS_EXPERIMENT && yt.transitionData
               ? () => {
                   const queueNow = queueState.get();
                   const id = queueNow.entries.at(-1)?.trackId;
                   const data = yt.transitionData;
-                  if (!id || queueNow.shuffle || !data) return null;
+                  if (!id || !data) return null;
                   const track = queueTracks.get().get(id);
                   const preceding =
                     data.playableMagic.find((song) => song.trackId === id) ??
+                    data.previousFound.find((song) => song.trackId === id) ??
                     (track
                       ? magicStreamedSong({ id, artists: track.artists ?? [track.artist] })
                       : null);
                   if (!preceding) return null;
                   return {
                     preceding,
+                    shuffle: queueNow.shuffle,
+                    faithfulness: sliders.faithfulness,
                     featureOf: (key: string) => {
                       const ref = parseTrackId(key);
                       return ref?.kind === "yt"

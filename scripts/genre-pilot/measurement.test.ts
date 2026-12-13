@@ -290,9 +290,29 @@ test("scores blinded votes with ties and abstentions and enforces the 40-compari
   });
   const enough = Array.from({ length: 40 }, (_, index) => ({
     order: index % 2 ? (["B", "A"] as const) : (["A", "B"] as const),
-    smoothness: index < 26 ? ("B" as const) : ("A" as const),
-    seedFit: index < 20 ? ("B" as const) : ("A" as const),
+    smoothness: index < 26 !== !!(index % 2) ? ("B" as const) : ("A" as const),
+    seedFit: index < 20 !== !!(index % 2) ? ("B" as const) : ("A" as const),
   }));
   assert.equal(scoreBlindResponses(enough).status, "passes");
+  assert.equal(scoreBlindResponses(enough, 1).status, "does not pass");
   assert.equal(scoreBlindResponses([...enough, enough[0]!]).status, "inconclusive");
+});
+
+test("a vote is for the displayed position even when the proposal comes first", () => {
+  const reversed = scoreBlindResponses([{ order: ["B", "A"], smoothness: "A", seedFit: "B" }]);
+  assert.equal(reversed.smoothnessWins, 1);
+  assert.equal(reversed.seedFitLosses, 1);
+});
+
+test("moving a pair also changes the edge into the next unmoved song", () => {
+  const last = {
+    ...transitionFixture.candidates[0]!,
+    trackId: "tail",
+    artists: ["tail"],
+    score: 0,
+  };
+  const sample = { ...transitionFixture, candidates: [...transitionFixture.candidates, last] };
+  const result = compareTransitions([sample], "styles");
+  assert.equal(result.changedTransitions, 3);
+  assert.equal(result.displacedCandidates, 2);
 });
