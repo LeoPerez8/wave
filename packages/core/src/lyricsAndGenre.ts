@@ -292,25 +292,14 @@ export interface DeezerMatch {
 export const pickDeezerTrack = (
   song: SongLookup,
   candidates: readonly GenreCandidate[],
-): DeezerMatch | null => {
-  let best: { match: DeezerMatch; rank: readonly number[] } | null = null;
-  for (const candidate of candidates) {
+): DeezerMatch | null =>
+  bestDeezerMatch(song, candidates, (candidate) => {
     const sameCredit = isSameSong(song, candidate.title, candidate.artist);
-    if (
-      !sameCredit &&
-      !isSameSongByPrimaryArtist(song, candidate.title, candidate.artist, candidate.durationMs)
-    )
-      continue;
-    const onSongsAlbum = isSameAlbum(song, candidate.album);
-    const rank = [onSongsAlbum ? 0 : 1, sameCredit ? 0 : 1, lengthGap(song, candidate.durationMs)];
-    if (best === null || isBetter(rank, best.rank)) {
-      const { trackId, albumId, explicit, coverUrl } = candidate;
-      const cover = coverUrl === undefined ? {} : { coverUrl };
-      best = { match: { trackId, albumId, onSongsAlbum, explicit, ...cover }, rank };
-    }
-  }
-  return best?.match ?? null;
-};
+    return sameCredit ||
+      isSameSongByPrimaryArtist(song, candidate.title, candidate.artist, candidate.durationMs)
+      ? sameCredit
+      : null;
+  });
 
 /**
  * The Deezer track that is [song]'s recording, for its genre and tags (download, Fix Song,
@@ -329,18 +318,32 @@ export const pickDeezerRecording = (
     album: song.album,
     durationMs: song.durationMs,
   };
-  let best: { match: DeezerMatch; rank: readonly number[] } | null = null;
-  for (const candidate of candidates) {
+  return bestDeezerMatch(song, candidates, (candidate) => {
     const track = {
       title: candidate.title,
       credit: candidate.artist,
       album: candidate.album,
       durationMs: candidate.durationMs,
     };
-    if (!isSameRecording(seen, track)) continue;
+    return isSameRecording(seen, track) ? isSameFullCredit(song.artist, candidate.artist) : null;
+  });
+};
+
+/**
+ * Of [candidates] that [sameCredit] accepts (null for one that isn't [song]), the best match:
+ * one on the song's own album, then one with the whole credit, then the closest length.
+ */
+const bestDeezerMatch = (
+  song: SongLookup,
+  candidates: readonly GenreCandidate[],
+  sameCredit: (candidate: GenreCandidate) => boolean | null,
+): DeezerMatch | null => {
+  let best: { match: DeezerMatch; rank: readonly number[] } | null = null;
+  for (const candidate of candidates) {
+    const credit = sameCredit(candidate);
+    if (credit === null) continue;
     const onSongsAlbum = isSameAlbum(song, candidate.album);
-    const sameCredit = isSameFullCredit(song.artist, candidate.artist);
-    const rank = [onSongsAlbum ? 0 : 1, sameCredit ? 0 : 1, lengthGap(song, candidate.durationMs)];
+    const rank = [onSongsAlbum ? 0 : 1, credit ? 0 : 1, lengthGap(song, candidate.durationMs)];
     if (best === null || isBetter(rank, best.rank)) {
       const { trackId, albumId, explicit, coverUrl } = candidate;
       const cover = coverUrl === undefined ? {} : { coverUrl };

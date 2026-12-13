@@ -11,7 +11,7 @@ import { isDisliked, NO_DISLIKES, type DislikedSongs } from "./dislikes.ts";
 import { djMoodsFit, djMoodTurnsSteps, type DjAudioFeatures } from "./djMood.ts";
 import type { DjMood } from "./djSettings.ts";
 import { djArtistTile } from "./dj.ts";
-import { songGenreWeights } from "./genreMixes.ts";
+import { songGenreWeights } from "./genreWeights.ts";
 import { artistHopsFrom, REACH } from "./djVariety.ts";
 import {
   magicArtistKey,

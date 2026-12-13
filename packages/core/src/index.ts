@@ -2789,13 +2789,11 @@ export {
 export type { YtChartArtist, YtChartKept } from "./ytChart.ts";
 export {
   GENRE_FAMILIES,
-  GENRE_HINT_WEIGHT,
   GENRE_MIX_COUNT,
   commonStyle,
   genreFamily,
   genreFamilyName,
   songFamilies,
-  songGenreWeights,
   songHintFamilies,
   genreMixDjCandidates,
   genreMixSeeds,
@@ -2808,8 +2806,9 @@ export type {
   GenreMixDjCandidate,
   GenreMixLibrary,
   GenreStyle,
-  SongGenreWeight,
 } from "./genreMixes.ts";
+export { GENRE_HINT_WEIGHT, songGenreWeights } from "./genreWeights.ts";
+export type { SongGenreWeight } from "./genreWeights.ts";
 export { GENRE_NAMES_WITHOUT_CLAIM, sourceGenreLabels } from "./genreSourceNames.ts";
 export {
   APPLE_SEARCH_REQUEST_GAP_MS,
