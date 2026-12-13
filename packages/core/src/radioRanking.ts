@@ -151,8 +151,12 @@ const incompatibleWith = (
           const profile = profileOf(artist);
           return profile == null || profile.size === 0 ? [] : [profile];
         });
+  // A hint never makes a song incompatible on its own: it only clears one that fits the seed.
+  const hint =
+    library && candidate.genre === null && candidate.hint != null ? candidate.hint : null;
+  if (hint !== null) profiles.push(new Map([[hint, 1]]));
   return (
-    profiles.length > 0 &&
+    profiles.length > (hint === null ? 0 : 1) &&
     Math.max(...profiles.map((profile) => genreAffinity(seed.profile!, profile))) <
       GENRE_AFFINITY_THRESHOLD
   );

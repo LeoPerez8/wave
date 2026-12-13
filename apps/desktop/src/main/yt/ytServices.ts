@@ -6,6 +6,7 @@
 import { Database } from "@wave/client";
 import type { LibraryDatabase } from "@wave/client/db/database";
 import { selectAlbums } from "@wave/client/db/albums";
+import { trackGenreHints } from "@wave/client/db/genreClassifications";
 import { listArtistsSync } from "@wave/client/db/libraryQueries";
 import { mixSongsPage } from "@wave/client/db/mixInputs";
 import { selectCountedPlays } from "@wave/client/db/playTotals";
@@ -164,8 +165,13 @@ const readLibrary = (db: LibraryDatabase): LibraryRead => {
     db,
     rows.map((row) => row.id),
   );
+  const hints = trackGenreHints(
+    db,
+    rows.map((row) => row.id),
+  );
   const songs = rows.map((row): MagicQueueSong => {
     const videoId = videoIds.get(row.id);
+    const genreHints = hints.get(row.id);
     return {
       id: row.id,
       title: row.title,
@@ -173,6 +179,7 @@ const readLibrary = (db: LibraryDatabase): LibraryRead => {
       artistIds: row.artistIds,
       durationMs: row.durationMs ?? 0,
       genre: row.genre ?? null,
+      ...(genreHints === undefined ? {} : { genreHints }),
       ...(videoId === undefined ? {} : { videoId }),
     };
   });

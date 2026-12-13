@@ -15,6 +15,7 @@ import { chunks } from "./chunks.ts";
 import { readCredits } from "./credits.ts";
 import type { LibraryDatabase } from "./database.ts";
 import { decodedRows } from "./offThreadReads.ts";
+import { readGenreHints, trackGenreHintsColumn } from "./genreClassifications.ts";
 import { streamedTrack } from "./stats.ts";
 import { streamedSongsOf } from "./streamedSongs.ts";
 import { songRows } from "./tracks.ts";
@@ -57,6 +58,13 @@ const readPage = <Row extends { readonly cursor: number }, T>(
   };
 };
 
+/** A Library song's genre hints (`trackGenreHintsColumn`), as the genre reads below select them. */
+const HINTS = trackGenreHintsColumn(sql`tracks.id`);
+
+/** Every song's multi-value genre tag and genre hints, for those with either. */
+const TAGGED = sql`SELECT * FROM (SELECT id, genres, ${HINTS} AS hints FROM tracks)
+  WHERE genres IS NOT NULL OR hints IS NOT NULL`;
+
 export const mixSongsPage = (
   db: LibraryDatabase,
   after: number,
@@ -75,21 +83,38 @@ export const mixSongsPage = (
     db,
     songs,
     rows === null
-      ? sql`SELECT id, genres FROM tracks WHERE genres IS NOT NULL ORDER BY id`
-      : sql`SELECT id, genres FROM tracks WHERE id > ${after} AND id <= ${end} ORDER BY id`,
+      ? sql`${TAGGED} ORDER BY id`
+      : sql`SELECT id, genres, ${HINTS} AS hints FROM tracks
+          WHERE id > ${after} AND id <= ${end} ORDER BY id`,
   );
 };
 
-/** [songs] with the multi-value genre tags [tagged] reads (`id`, `genres`) on those that have some. */
-const withGenres = (db: LibraryDatabase, songs: ReturnType<typeof songRows>, tagged: SQL) => {
+/**
+ * [songs] with the multi-value genre tags and the genre hints [tagged] reads (`id`, `genres`,
+ * `hints`) on those that have some: a hint is a provisional classification's genre, for Magic
+ * Queue and the Genre mixes alone.
+ */
+const withGenres = (
+  db: LibraryDatabase,
+  songs: ReturnType<typeof songRows>,
+  tagged: SQL,
+): (ReturnType<typeof songRows>[number] & {
+  readonly genres?: readonly string[];
+  readonly genreHints?: readonly string[];
+})[] => {
   const genres = new Map(
     db
-      .all<{ id: number; genres: string | null }>(tagged)
-      .map((row) => [row.id, readStoredGenres(row.genres)]),
+      .all<{ id: number; genres: string | null; hints: string | null }>(tagged)
+      .map((row) => [row.id, [readStoredGenres(row.genres), readGenreHints(row.hints)]] as const),
   );
   return songs.map((song) => {
-    const values = genres.get(song.id);
-    return values === undefined || values.length === 0 ? song : { ...song, genres: values };
+    const [values = [], hints = []] = genres.get(song.id) ?? [];
+    if (values.length === 0 && hints.length === 0) return song;
+    return {
+      ...song,
+      ...(values.length === 0 ? {} : { genres: values }),
+      ...(hints.length === 0 ? {} : { genreHints: hints }),
+    };
   });
 };
 
@@ -105,7 +130,7 @@ export const mixSongsInOrder = (db: LibraryDatabase) =>
       "library",
       sql`ORDER BY "tracks"."title_sort", "artists"."sort", "tracks"."path", "tracks"."id"`,
     ),
-    sql`SELECT id, genres FROM tracks WHERE genres IS NOT NULL`,
+    TAGGED,
   );
 
 /**
@@ -114,7 +139,7 @@ export const mixSongsInOrder = (db: LibraryDatabase) =>
  * take the shared song list this way when no write came after it (#1588).
  */
 export const mixSongsOfList = (db: LibraryDatabase, songs: ReturnType<typeof songRows>) =>
-  withGenres(db, tiedById(songs), sql`SELECT id, genres FROM tracks WHERE genres IS NOT NULL`);
+  withGenres(db, tiedById(songs), TAGGED);
 
 /** [songs] (in the song list's order) with each run tied on title, artist and path by id. */
 const tiedById = (songs: ReturnType<typeof songRows>) => {

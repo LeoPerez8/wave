@@ -388,6 +388,20 @@ describe("Library stand-in: the DJ selection first", () => {
     );
   });
 
+  test("counts a song hinted in the selected family in, and a family artist's hinted song too", () => {
+    const session = jazzSession("low");
+    const songs = [
+      tagged("outsiderRock", "Outsider", ROCK),
+      { ...tagged("outsiderHinted", "Outsider", null), hint: JAZZ },
+      { ...tagged("milesHintedRock", "Miles", null), hint: ROCK },
+    ];
+    assert.deepEqual(
+      magicStandIn(session, lastPlaying(session, ["1"]), songs, { picking: true, graph: jazzGraph })
+        ?.trackIds,
+      ["milesHintedRock", "outsiderHinted"],
+    );
+  });
+
   test("plays a selected album's songs with the selected artists", () => {
     const session = queued(
       {

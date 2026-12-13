@@ -78,7 +78,8 @@ interface Candidate {
  * Whether a Library song is inside [session]'s selection, which a DJ
  * session's batches draw from first (`djLibraryCandidates`): a selected
  * album's song, a selected artist's song, a song of a selected genre
- * family, or a family tile's artist's song in that family or with no genre.
+ * family (or hinted in one), or a family tile's artist's song in that family
+ * or with no genre.
  */
 const selected = (session: MagicSession): ((song: MagicSong) => boolean) => {
   const seedSongs = new Set((session.seedSongs ?? []).map((seed) => seed.id));
@@ -94,7 +95,8 @@ const selected = (session: MagicSession): ((song: MagicSong) => boolean) => {
   }
   return (song) =>
     seedSongs.has(`song:${song.trackId}`) ||
-    (song.genre !== null && families.has(song.genre)) ||
+    // A hint counts a song in, and never out: a family artist's hinted song still has no genre.
+    families.has(song.genre ?? song.hint ?? "") ||
     song.artists.some((artist) => {
       const only = artists.get(artist);
       return only === null || (only !== undefined && song.genre === null);
