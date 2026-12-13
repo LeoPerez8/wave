@@ -66,13 +66,15 @@ export const createLyricsSearchIndexer = ({
   /** Refreshes one file's index from the reader, which honours sidecar LRC precedence. */
   const refreshTrack = async (trackId: number): Promise<void> => {
     const target = await withStore((store) => store.lyricsIndexTarget(trackId));
-    if (target == null || target.path === null || !target.hasLyrics) {
-      await withStore((store) => store.keepLyricsSearchText(trackId, null));
-      changed();
-      return;
-    }
-    const lyrics = await readLyrics(target.path);
-    await withStore((store) => store.keepLyricsSearchText(trackId, plainText(lyrics)));
+    if (target === undefined || stopped) return;
+    const text =
+      target == null || target.path === null || !target.hasLyrics
+        ? null
+        : plainText(await readLyrics(target.path));
+    // A gesture may have started during disk I/O. Replace one complete song per free turn.
+    await freeTurn("lyrics search index: write");
+    if (stopped) return;
+    await withStore((store) => store.keepLyricsSearchText(trackId, text));
     changed();
   };
 

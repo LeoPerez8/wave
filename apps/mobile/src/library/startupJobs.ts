@@ -403,8 +403,14 @@ export const finishScanIndex = (
   turn: Turn,
 ) =>
   Effect.gen(function* () {
-    yield* turn;
-    yield* store.filesGone(missing);
+    const size = 16;
+    // Even an unchanged scan has a final cleanup turn.
+    for (let start = 0; ; start += size) {
+      yield* turn;
+      const more = start + size < missing.length;
+      yield* store.filesGone(missing.slice(start, start + size), more);
+      if (!more) return;
+    }
   });
 
 /** A filled import prepares Library membership before handing entries to the download service. */

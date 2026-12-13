@@ -163,3 +163,22 @@ export const djMoodPageWrites = async (
     })),
   ];
 };
+
+/** Each commit updates the pending query. A stopped page needs no separate cursor. */
+export const saveMoodPage = async (
+  writes: readonly DjMoodFeatureWrite[],
+  ports: Pick<DjMoodPagePorts, "enabled" | "turn"> & {
+    save: (batch: readonly DjMoodFeatureWrite[]) => Promise<void>;
+  },
+): Promise<number> => {
+  const size = 4;
+  let saved = 0;
+  while (saved < writes.length && ports.enabled()) {
+    await ports.turn("save");
+    if (!ports.enabled()) break;
+    const batch = writes.slice(saved, saved + size);
+    await ports.save(batch);
+    saved += batch.length;
+  }
+  return saved;
+};

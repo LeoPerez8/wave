@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
 import { beforeEach, test } from "node:test";
+import { createElement } from "react";
+import { act, create, type ReactTestRenderer } from "react-test-renderer";
 
 // Now Playing's tap, close handle and drag releases start their spring on the UI thread, then JS
 // follows with the same step, told the spring is already running (#1604). Worklets run here as
@@ -12,11 +14,13 @@ const state = {
   springs: [] as Spring[],
   marks: [] as Mark[],
   offset: 0,
+  frames: [] as (() => void)[],
   // While set, what the UI thread schedules on JS waits here, as when JS is busy.
   queue: null as (() => void)[] | null,
 };
 Object.assign(globalThis, {
-  requestAnimationFrame: () => 0,
+  IS_REACT_ACT_ENVIRONMENT: true,
+  requestAnimationFrame: (run: () => void) => state.frames.push(run),
   __sheetUi: state,
 });
 
@@ -51,6 +55,7 @@ const stubs: Record<string, string> = {
     };
   `),
   "react-native-worklets": stub(`
+    export const scheduleOnUI = (run, ...args) => run(...args);
     export const scheduleOnRN = (run, ...args) => {
       if (${t}.queue === null) run(...args);
       else ${t}.queue.push(() => run(...args));
@@ -117,6 +122,7 @@ beforeEach(() => {
   state.springs.length = 0;
   state.marks.length = 0;
   state.queue = null;
+  state.frames.length = 0;
   menuTouchOwnership.release();
   // Taps whose presses never came are an earlier touch's: a later press drops them.
   sheet.pressFollowsUiTap("miniPlayer", performance.now() + 1000);
@@ -201,11 +207,58 @@ test("a tap on the mini player while the sheet leaves turns it around, and the o
   assert.equal(sheet.isNowPlayingShown(), true);
   settle(reopening);
   assert.equal(sheet.isNowPlayingShown(), true);
-  // Back closes from JS as before.
+  // Back also starts a closing spring.
   sheet.closeNowPlaying(undefined, "Back");
   settle(lastSpring());
   assert.equal(sheet.isNowPlayingShown(), false);
 });
+
+for (const [path, close] of [
+  ["chevron", sheet.tapCloseNowPlayingOnUi],
+  ["swipe", () => sheet.releaseNowPlayingOnUi(300, 200)],
+  ["Back", () => sheet.closeNowPlaying(undefined, "Back")],
+] as const) {
+  test(`${path} starts on the UI thread without rendering the sheet or waking covered screens`, () => {
+    sheet.openNowPlaying();
+    settle(lastSpring());
+    while (state.frames.length > 0) state.frames.shift()?.();
+    let renders = 0;
+    function Sheet() {
+      sheet.useNowPlayingShown();
+      sheet.useNowPlayingSettled();
+      renders++;
+      return null;
+    }
+    const changes: boolean[] = [];
+    const stop = sheet.onNowPlayingShownChange((shown) => changes.push(shown));
+    let renderer: ReactTestRenderer | undefined;
+    try {
+      act(() => {
+        renderer = create(createElement(Sheet));
+      });
+      state.queue = [];
+      act(close);
+      assert.equal(lastSpring().to, 800);
+      assert.equal(state.queue.length, 1, "JS follows the spring's start");
+      act(() => flush());
+      const [timing] = marks("nowPlayingClose");
+      assert.ok(timing);
+      assert.equal(marks("ui").at(-1)?.id, timing.id);
+      assert.equal(renders, 1, "no close-start commit");
+      assert.deepEqual(changes, []);
+      act(() => {
+        settle(lastSpring());
+        flush();
+      });
+      assert.deepEqual(changes, [false]);
+      assert.equal(renders, 2, "only the hidden sheet commits");
+    } finally {
+      state.queue = null;
+      stop();
+      act(() => renderer?.unmount());
+    }
+  });
+}
 
 test("a swipe up let go high springs open from the UI thread; one let go low falls back", () => {
   sheet.beginNowPlayingDragOnUi();
