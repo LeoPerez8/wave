@@ -131,6 +131,7 @@ import {
   streamedLibraryPlays,
   recapPlays,
   type PlayedArtist,
+  type PlayedEntityLimits,
   type PlayedEntityTotals,
   type PlayedArtistSongs,
   type RecapPlays,
@@ -252,6 +253,8 @@ import {
   type PlayTotals,
   type SongPlayTotals,
   type ListeningSums,
+  EVERY_PLAY,
+  STATS_SEE_ALL,
   type StatsWindow,
   type TryAgainAnswered,
   type UnsearchedSong,
@@ -1415,8 +1418,9 @@ export class LibraryStore extends Context.Service<
      */
     readonly playedEntityTotals: (
       window: StatsWindow,
+      limits?: PlayedEntityLimits,
     ) => Effect.Effect<PlayedEntityTotals, LibraryStoreError>;
-    /** `playedEntityTotals`' artists alone, without reading albums. */
+    /** `playedEntityTotals`' artists, sharing Stats' replay when the windows match. */
     readonly playedArtistTotals: (
       window: StatsWindow,
       limit?: number,
@@ -2018,53 +2022,59 @@ const make = Effect.gen(function* () {
       return read;
     };
   };
-  const windowKey = (window: StatsWindow) => `${window.from}:${window.to}`;
   const playedEntitiesRead = keptReads(
-    windowKey,
-    (window: StatsWindow) => (db) => playedTotalsRead(db, window, true),
-  );
-  const playedArtistsRead = keptReads(
-    ({ window, limit }: { readonly window: StatsWindow; readonly limit?: number }) =>
-      `${windowKey(window)}:${limit ?? "all"}`,
-    ({ window, limit }) =>
+    ({ window, limit, albums }: { window: StatsWindow; limit: number; albums: boolean }) =>
+      `${window.from}:${window.to}:${limit}:${albums}`,
+    ({ window, limit, albums }) =>
       (db) =>
-        playedTotalsRead(db, window, false, limit),
+        playedTotalsRead(db, window, albums, limit, limit),
   );
-  // Totals kept per UTC day of the window and per database write: a new play is a write, so it
-  // is summed with the real now; between writes the same day's window ends where the last one did.
+  // Stats and Home ask for the same day with slightly different clocks. Keep the first
+  // exact window until the next write, sharing See all's read with the smaller rankings.
   const windowDayKey = (window: StatsWindow) =>
     `${window.from === null ? "all" : Math.floor(window.from / 86_400_000)}:${Math.floor(window.to / 86_400_000)}`;
-  const playedTotalsCache = new Map<string, PlayedEntityTotals>();
+  type TotalsRead = Effect.Effect<PlayedEntityTotals, LibraryStoreError>;
+  const playedTotalsCache = new Map<string, TotalsRead>();
   const memoizedPlayedTotals = (
     window: StatsWindow,
-    withAlbums: boolean,
-    artistLimit?: number,
-  ): Effect.Effect<PlayedEntityTotals, LibraryStoreError> =>
-    Effect.suspend(() => {
-      const key = `${windowDayKey(window)}:${writesNow()}:${withAlbums}:${artistLimit ?? "all"}`;
-      const cached = playedTotalsCache.get(key);
-      if (cached !== undefined) {
-        playedTotalsCache.delete(key);
-        playedTotalsCache.set(key, cached);
-        return Effect.succeed(cached);
-      }
-      const read = withAlbums
-        ? playedEntitiesRead(window)
-        : playedArtistsRead({ window, limit: artistLimit });
-      return Effect.map(
-        attemptStepped(
+    { albums = Infinity, artists = Infinity }: PlayedEntityLimits = {},
+  ): TotalsRead =>
+    Effect.gen(function* () {
+      // The mix builder and follow suggestions use a separate, open-ended artist window.
+      const withAlbums = albums > 0 || window.to !== EVERY_PLAY.to;
+      const limit = Math.max(withAlbums ? STATS_SEE_ALL : 0, albums, artists);
+      const stamp = writesNow();
+      const key = `${windowDayKey(window)}:${stamp}:${withAlbums}:${limit}`;
+      let shared = playedTotalsCache.get(key);
+      if (shared === undefined) {
+        const read = attemptStepped(
           withAlbums ? "sum up played albums and artists" : "sum up played artists",
           PLAY_TOTALS_FALLBACK,
-          read,
+          playedEntitiesRead({ window, limit, albums: withAlbums }),
           playedTotalsSteps,
-        ),
-        (totals) => {
-          playedTotalsCache.set(key, totals);
-          if (playedTotalsCache.size > 8)
-            playedTotalsCache.delete(playedTotalsCache.keys().next().value!);
-          return totals;
-        },
-      );
+        );
+        // Publish the memoized effect before starting it. Joining fibers wait on the
+        // same replay. Failure or interruption leaves the next request free to retry.
+        shared = yield* Effect.cached(
+          Effect.onError(read, () =>
+            Effect.sync(() => {
+              if (playedTotalsCache.get(key) === shared) playedTotalsCache.delete(key);
+            }),
+          ),
+        );
+      }
+      if (stamp !== null) {
+        playedTotalsCache.delete(key);
+        playedTotalsCache.set(key, shared);
+        if (playedTotalsCache.size > 8)
+          playedTotalsCache.delete(playedTotalsCache.keys().next().value!);
+      }
+      const result = yield* shared;
+      return {
+        albums: albums < result.albums.length ? result.albums.slice(0, albums) : result.albums,
+        artists:
+          artists < result.artists.length ? result.artists.slice(0, artists) : result.artists,
+      };
     });
   const playlistOpeningRead = keptReads(
     ({ id, scope }: { readonly id: number; readonly scope: TrackScope | undefined }) =>
@@ -2854,9 +2864,12 @@ const make = Effect.gen(function* () {
       ),
 
     // While the kept totals settle these sum the history: the summing runs in steps.
-    playedEntityTotals: (window) => memoizedPlayedTotals(window, true),
+    playedEntityTotals: memoizedPlayedTotals,
     playedArtistTotals: (window, limit) =>
-      Effect.map(memoizedPlayedTotals(window, false, limit), (totals) => totals.artists),
+      Effect.map(
+        memoizedPlayedTotals(window, { albums: 0, artists: limit }),
+        (totals) => totals.artists,
+      ),
     keptArtistSongs: attempt("read the artists of kept songs", (db) => keptArtistSongs(db)),
     streamedLibraryPlays: attempt("sum up the Library songs' streamed plays", (db) =>
       streamedLibraryPlays(db),

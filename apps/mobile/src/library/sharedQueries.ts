@@ -82,7 +82,8 @@ const registry = createLibraryQueries<unknown>({
   },
 });
 
-// Kept queries wait out plays while Wave is on screen and catch up once it isn't (#1489).
+// Kept queries wait out plays while Wave is on screen, catch up at most once when leaving,
+// and do not continuously re-read on song changes while backgrounded (#1489, #2173).
 const away = (state: string | null | undefined): boolean => state === "background";
 registry.away(away(AppState.currentState));
 AppState.addEventListener("change", (state) => registry.away(away(state)));

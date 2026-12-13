@@ -199,8 +199,10 @@ export interface LibraryQueries<V> {
   readonly keep: (key: string, reads: LibraryReads, traits?: LibraryQueryTraits<V>) => () => void;
   /**
    * Wave left the screen ([away] true: the home screen, another app, the
-   * screen off) or came back. While away, kept queries catch up on the
-   * changes that wait for sight (`waitsForSight`) at the kept pace.
+   * screen off) or came back. On leaving, kept queries that are already stale
+   * from changes waiting for sight (`waitsForSight`) catch up at most once;
+   * further plays while Wave stays away wait until a screen showing them comes
+   * into sight (or Wave leaves again).
    */
   readonly away: (away: boolean) => void;
   /** The query's current result, or undefined before its first read. The same box until it changes. */
@@ -235,6 +237,8 @@ interface Entry<V> {
   stale: boolean;
   /** Every change since its last read started waits for sight (`waitsForSight`). */
   waits: boolean;
+  /** Allowed one catch-up read for waited-out plays after Wave left the screen (`away(true)`). */
+  awayCatchUp: boolean;
   /** The pending re-read shouldn't wait for the throttle (an edit, a screen coming back). */
   urgent: boolean;
   /** The read under way (its number), or null. */
@@ -380,6 +384,7 @@ export const createLibraryQueries = <V>(options: {
     entry.outdated = false;
     entry.stale = false;
     entry.waits = false;
+    entry.awayCatchUp = false;
     entry.urgent = false;
     entry.readAt = now();
     entry.failed = false;
@@ -427,12 +432,12 @@ export const createLibraryQueries = <V>(options: {
     if (!entry.stale) return;
     // Paused: bursts wait while only hidden screens show it. Edits and its first read don't.
     // A kept one keeps reading, at the kept pace (`burstReadAt`), but plays wait for sight
-    // while Wave is on the screen (`waitsForSight`).
+    // (`waitsForSight`), catching up at most once when Wave leaves the screen (`awayCatchUp`).
     if (
       entry.result !== undefined &&
       !entry.urgent &&
-      !inSight(entry) &&
-      (entry.keepers === 0 || (entry.waits && !isAway))
+      ((isAway && entry.waits) || !inSight(entry)) &&
+      (entry.keepers === 0 || (entry.waits && !entry.awayCatchUp))
     )
       return;
     const wait = entry.urgent || entry.result === undefined ? 0 : burstReadAt(entry) - now();
@@ -458,6 +463,7 @@ export const createLibraryQueries = <V>(options: {
     failed: false,
     stale: true,
     waits: false,
+    awayCatchUp: false,
     urgent: true,
     reading: null,
     forEdit: false,
@@ -539,7 +545,25 @@ export const createLibraryQueries = <V>(options: {
     away: (away) => {
       if (isAway === away) return;
       isAway = away;
-      if (away) for (const entry of entries.values()) plan(entry);
+      if (away) {
+        for (const entry of entries.values()) {
+          if (entry.keepers > 0 && entry.stale && entry.waits) {
+            entry.awayCatchUp = true;
+            plan(entry);
+          }
+        }
+      } else {
+        for (const entry of entries.values()) {
+          entry.awayCatchUp = false;
+          if (entry.waits && inSight(entry)) {
+            entry.urgent = true;
+            plan(entry);
+          } else if (entry.cancelWait !== null && entry.waits) {
+            entry.cancelWait();
+            entry.cancelWait = null;
+          }
+        }
+      }
     },
     current: (key) => entries.get(key)?.result,
     state: (key) => {
