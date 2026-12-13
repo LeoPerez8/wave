@@ -112,7 +112,11 @@ def aggregate(document: dict[str, Any]) -> dict[str, Any]:
         paired = [(ref, estimate) for ref, estimate in zip(refs, estimates) if ref is not None and estimate is not None]
         within = sum(abs(ref - estimate) <= TOLERANCE + 1e-12 for ref, estimate in paired)
         errors = [abs(ref - estimate) for ref, estimate in paired]
+        shortfall = max(0, math.ceil(TARGET * len(evaluation)) - within)
+        recoverable = sum(ref is not None and est is None for ref, est in zip(refs, estimates))
         output["dimensions"][dimension] = {
+            "hitsShortOfTarget": shortfall if evaluation else None,
+            "hitsShortWithPerfectMissingPredictions": max(0, shortfall - recoverable) if evaluation else None,
             "evaluationDenominator": len(evaluation),
             "referenceAvailable": sum(ref is not None for ref in refs),
             "estimateAvailable": sum(estimate is not None for estimate in estimates),

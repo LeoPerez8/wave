@@ -24,6 +24,46 @@ All six regressors produced 90 estimates per field. One energy label was missing
 
 There is no evidence for low energy and little for high acousticness or low valence. Approximate 95% Wilson intervals for the three combined ridge hit rates are 52–71%, 49–68% and 25–43%. These describe track-level sampling uncertainty only. Repeated artists, partial coverage and inspecting multiple models preclude interpreting these as independent confirmation.
 
+## Desktop qualification and incremental cost (#2160)
+
+Keep desktop inference disabled. The combined ridge run reaches the best observed
+count in each field. The offline report gives the additional hits required
+(`hitsShortOfTarget`) and the remaining deficit if every missing prediction with
+a valid reference were perfect (`hitsShortWithPerfectMissingPredictions`).
+An absent reference still earns no credit.
+
+| Field        | Hits short of 90 | Still short after nine perfect predictions | Qualified additions / 99 |
+| ------------ | ---------------: | -----------------------------------------: | -----------------------: |
+| Energy       |               29 |                                         20 |                     0/99 |
+| Acousticness |               32 |                                         23 |                     0/99 |
+| Valence      |               57 |                                         48 |                     0/99 |
+
+Against the same evidence with inference off, the decision adds **0 complete
+profiles on 99 held-out tracks** and **0 on all 2,339 manifest files**. Across
+that manifest it adds zero scheduled jobs, decoded seconds, model bytes,
+requests and writes. These are exact deltas from shipping no inference path.
+The 1,932 seconds below belong to offline research. No app timing was sampled.
+There is no estimate to cancel, resume or publish after a file change, online
+or offline. Verified values and provenance stay intact. Gaps stay unknown.
+
+Files are not unique recordings. These deltas leave the #2151 targets of 90%
+complete Library recordings and 80% complete transition pairs unchanged.
+Neither absolute rate can be inferred from this sample.
+
+### Ways to fill gaps
+
+1. Use the [desktop worker](desktop-sound-profiles.md) with trusted ISRCs from
+   tagged copies or compatible cached evidence. The original files had no ISRC
+   tags. Audit additional version matches independently before expanding lookup.
+   Keep ambiguous matches out and measure gains on the frozen Library and queue.
+2. For authorized files, repeat the offline benchmark with signal descriptors
+   alone and a larger rights-cleared calibration set covering the sparse extremes.
+   The current descriptor-only bests are 57, 52 and 33 hits. Use a fresh
+   artist-disjoint confirmation set after tuning. Require separate clearance for
+   labels, weights and decoder distribution before shipping any passing field.
+   Then test idle-only execution, interruption on playback or foreground demand,
+   file revision checks on resume and publish, and per-field source and version.
+
 ## Sample and safeguards
 
 - Freeze the earlier authorized 2,339-file manifest, the 679 existing private reference rows and the first 703 completed analyses. The checkpoints overlap only partially. This is a convenience sample. A later partial resume is excluded.
