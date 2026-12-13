@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { mock, test } from "node:test";
-import { createElement } from "react";
+import { createElement, useEffect } from "react";
 import { act, create } from "react-test-renderer";
 
 import type { KeptListening } from "@wave/core";
@@ -62,9 +62,12 @@ const setSight = (visible: boolean): void => {
 
 test("Home reads Listening now on focus and every 60 s in sight, never out of sight", async () => {
   mock.timers.enable({ apis: ["setInterval", "Date"], now: 1_000_000 });
-  let seen: KeptListening | null = null;
+  const seen: { current: KeptListening | null } = { current: null };
   function Probe() {
-    seen = useListeningNow();
+    const value = useListeningNow();
+    useEffect(() => {
+      seen.current = value;
+    });
     return null;
   }
   let renderer: ReturnType<typeof create> | undefined;
@@ -74,14 +77,14 @@ test("Home reads Listening now on focus and every 60 s in sight, never out of si
   const blur = harness.focus!();
   assert.equal(harness.reads.length, 1, "a read on focus");
   await act(async () => harness.reads.shift()!({ type: "done", value: SERVED }));
-  assert.deepEqual(seen, { readAt: 1_000_000, served: SERVED });
+  assert.deepEqual(seen.current, { readAt: 1_000_000, served: SERVED });
 
   mock.timers.tick(30_000);
   assert.equal(harness.reads.length, 0, "not before 60 s");
   mock.timers.tick(30_000);
   assert.equal(harness.reads.length, 1, "60 s on, in sight");
   await act(async () => harness.reads.shift()!({ type: "failed", status: 500 }));
-  assert.equal(seen, null, "a failed read shows nothing");
+  assert.equal(seen.current, null, "a failed read shows nothing");
 
   setSight(false);
   mock.timers.tick(10 * 60_000);
