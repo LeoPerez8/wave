@@ -20,7 +20,7 @@ import {
   type GenreSourceAnswer,
   type KnownSong,
 } from "@wave/core";
-import { eq, sql } from "drizzle-orm";
+import { eq, sql, type SQL } from "drizzle-orm";
 import type { LibraryDatabase } from "./database.ts";
 import { genreClassifications, genreCopies, genreSourceAnswers } from "./schema.ts";
 
@@ -325,6 +325,46 @@ export const confirmedStreamGenres = (
       return Array.isArray(genres) && genres.length > 0
         ? [[row.copy.slice(6), genres.filter((genre) => typeof genre === "string")] as const]
         : [];
+    }),
+  );
+};
+
+/**
+ * The genre hints of the Library song whose id is [trackId] (a column or a value), as a SQL
+ * expression: its provisional classification's genres (a JSON array), or null.
+ */
+export const trackGenreHintsColumn = (trackId: SQL): SQL =>
+  sql`(SELECT g.genres FROM genre_copies c
+    JOIN genre_classifications g ON g.recording = c.recording
+    WHERE c.copy = 'track:' || ${trackId} AND g.outcome = 'provisional')`;
+
+/** Genre hints as `trackGenreHintsColumn` reads them: each string of its array, none for null. */
+export const readGenreHints = (stored: string | null): string[] => {
+  if (stored === null) return [];
+  const genres = JSON.parse(stored) as unknown;
+  return Array.isArray(genres)
+    ? genres.filter((genre): genre is string => typeof genre === "string")
+    : [];
+};
+
+/**
+ * The genre hints of the Library songs [trackIds] (a provisional classification's genres), by
+ * song: what Magic Queue and the Genre mixes weigh at reduced weight (Core's `GENRE_HINT_WEIGHT`).
+ * Stats and the Library's genre never read them.
+ */
+export const trackGenreHints = (
+  db: LibraryDatabase,
+  trackIds: readonly number[],
+): Map<number, string[]> => {
+  if (trackIds.length === 0) return new Map();
+  const rows = db.all<{ id: number; hints: string | null }>(
+    sql`SELECT value AS id, ${trackGenreHintsColumn(sql`value`)} AS hints
+      FROM json_each(${JSON.stringify(trackIds)})`,
+  );
+  return new Map(
+    rows.flatMap((row) => {
+      const hints = readGenreHints(row.hints);
+      return hints.length > 0 ? [[row.id, hints] as const] : [];
     }),
   );
 };

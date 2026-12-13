@@ -9,6 +9,7 @@
  * `GenreSourceAnswer` and to `genreClaimsOf`; nothing else changes shape.
  */
 
+import { appleGenreClaims, type AppleGenreFinding } from "./appleGenreSearch.ts";
 import { splitCredit } from "./credits.ts";
 import {
   GENRE_EVIDENCE_RULES,
@@ -21,7 +22,7 @@ import {
   derivedGenreClaims,
   guardedArtistClaim,
   type KnownSong,
-} from "./genreHints.ts";
+} from "./genreHintClaims.ts";
 import { sourceGenreLabels } from "./genreSourceNames.ts";
 import { deezerAlbumGenreClaim } from "./lyricsAndGenre.ts";
 import { recordingKeyOf, type RecordingMatchSide } from "./recordingMatch.ts";
@@ -33,7 +34,7 @@ export type GenreRecording = RecordingMatchSide;
  * The version of the classification's rules: the evidence rules and how source names are read.
  * A stored classification of another version is decided again from its cached answers.
  */
-export const GENRE_CLASSIFICATION_RULES = `${GENRE_EVIDENCE_RULES}.2`;
+export const GENRE_CLASSIFICATION_RULES = `${GENRE_EVIDENCE_RULES}.3`;
 
 /** What Deezer said about a recording (`deezer` source). */
 export interface DeezerGenreFinding {
@@ -48,7 +49,7 @@ export interface DeezerGenreFinding {
   readonly artistAlbumGenres: readonly (readonly string[])[];
   /**
    * The titles of that artist's top songs on Deezer, read with their albums, for the homonym
-   * guard (`genreHints.ts`); absent from an answer older than `deezer/2`, which can't tell.
+   * guard (`genreHintClaims.ts`); absent from an answer older than `deezer/2`, which can't tell.
    */
   readonly artistTitles?: readonly string[] | undefined;
 }
@@ -73,6 +74,13 @@ export type GenreSourceAnswer =
       readonly finding: DeezerGenreFinding;
     }
   | {
+      readonly source: "apple";
+      readonly version: string;
+      /** When it was asked (ms). */
+      readonly checkedAt: number;
+      readonly finding: AppleGenreFinding;
+    }
+  | {
       readonly source: "apple-artist";
       readonly version: string;
       readonly checkedAt: number;
@@ -83,6 +91,8 @@ export type GenreSourceAnswer =
 export interface GenreSourceVersion {
   readonly source: GenreSourceAnswer["source"];
   readonly version: string;
+  /** The source only gives hints: it isn't asked once another source confirms the recording. */
+  readonly hint?: boolean | undefined;
 }
 
 /** The Deezer source's current version: bump it when what it asks or keeps changes. */
@@ -92,11 +102,16 @@ export const DEEZER_GENRE_SOURCE: GenreSourceVersion = { source: "deezer", versi
 export const APPLE_ARTIST_GENRE_SOURCE: GenreSourceVersion = {
   source: "apple-artist",
   version: "apple-artist/1",
+  hint: true,
 };
+
+/** The Apple source's current version (iTunes Search API, BR storefront). */
+export const APPLE_GENRE_SOURCE: GenreSourceVersion = { source: "apple", version: "apple/1" };
 
 /** The sources the classification asks, in the order it asks them. */
 export const GENRE_SOURCES: readonly GenreSourceVersion[] = [
   DEEZER_GENRE_SOURCE,
+  APPLE_GENRE_SOURCE,
   APPLE_ARTIST_GENRE_SOURCE,
 ];
 
@@ -212,10 +227,11 @@ const appleArtistClaims = (
  * The claims [answer] makes about [recording]'s genres, its names read as Wave's labels
  * (`sourceGenreLabels`). Deezer: every genre of the matched album edition (a provisional hint
  * when only a funk name with one signal gives one), and, when the album gave none, the genres
- * most of the artist's albums carry, about the artist. Apple's artist: its primary genre, about
- * the artist. An artist claim is dropped for an uploader's credit or a homonym, judged against
- * the listener's songs in [library] (`genreHints.ts`), which also say whether the artist leans
- * to Brazilian funk.
+ * most of the artist's albums carry, about the artist. Apple: a strict match's primary genre,
+ * a reliable recording claim (`appleGenreClaims`). Apple's artist: its primary genre, about the
+ * artist, asked only while nothing confirms the recording. An artist claim is dropped for an
+ * uploader's credit or a homonym, judged against the listener's songs in [library]
+ * (`genreHintClaims.ts`), which also say whether the artist leans to Brazilian funk.
  */
 export const genreClaimsOf = (
   answer: GenreSourceAnswer,
@@ -225,6 +241,12 @@ export const genreClaimsOf = (
   switch (answer.source) {
     case "deezer":
       return deezerClaims(answer.finding, answer.version, recording, library);
+    case "apple":
+      return appleGenreClaims(
+        answer.finding.genreNames,
+        funkSignalsOf(recording, library),
+        answer.version,
+      );
     case "apple-artist":
       return appleArtistClaims(answer.finding, answer.version, recording, library);
   }
@@ -256,8 +278,8 @@ export interface GenreClassificationStep {
 /**
  * [input]'s classification: decided by `decideGenre` from the listener's choice, the file tag
  * and every cached answer's claims; and which of [sources] to ask next (those without an answer
- * at their version). The listener's choice and a file tag always win, so with either nothing is
- * asked. When nothing but an artist claim gives a genre, a derived work takes the genres of the
+ * at their version, and a hint source only while nothing confirms the recording). The listener's
+ * choice and a file tag always win, so with either nothing is asked. When nothing but an artist claim gives a genre, a derived work takes the genres of the
  * known songs its title names (`derivedGenreClaims`), a provisional hint.
  */
 export const classifyGenre = (
@@ -281,6 +303,7 @@ export const classifyGenre = (
     ? []
     : sources.filter(
         (source) =>
+          !(source.hint === true && decision.outcome === "confirmed") &&
           !input.answers.some(
             (answer) => answer.source === source.source && answer.version === source.version,
           ),
@@ -354,6 +377,15 @@ export const genreHostAfter = (
     ? { failures: 0, pausedUntil: now + GENRE_HOST_PAUSE_MS }
     : { failures, pausedUntil: state.pausedUntil };
 };
+
+/** Whether an HTTP [status] is a host turning lookups away (403, 429), which pauses it at once. */
+export const genreHostRefusal = (status: number): boolean => status === 403 || status === 429;
+
+/** A host's state once it turned a lookup away at [now] (`genreHostRefusal`): paused at once. */
+export const genreHostRefused = (now: number): GenreHostState => ({
+  failures: 0,
+  pausedUntil: now + GENRE_HOST_PAUSE_MS,
+});
 
 /** Whether a host in [state] may be asked at [now]. */
 export const genreHostOpen = (state: GenreHostState, now: number): boolean =>

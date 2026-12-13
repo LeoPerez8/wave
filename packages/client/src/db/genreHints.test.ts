@@ -1,0 +1,84 @@
+/// <reference types="node" />
+/**
+ * Genre hints (spec #2100, ticket #2109): Home's mix songs carry a provisional classification's
+ * genres as hints for Magic Queue and the Genre mixes, and nothing else reads them.
+ */
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { decideGenre, genreClassificationVersion, genreRecordingKey } from "@wave/core";
+import { keepGenreClassification, trackGenreCopy } from "./genreClassifications.ts";
+import { mixSongs, mixSongsInOrder, mixSongsPage } from "./mixInputs.ts";
+import { selectSongGenres } from "./tracks.ts";
+import { addTrack, openTestDatabase } from "./testDatabase.ts";
+
+const VERSION = genreClassificationVersion();
+
+const albumClaim = (genres: readonly string[]) =>
+  decideGenre({
+    claims: [
+      {
+        source: "deezer",
+        origin: "deezer-album",
+        version: "1",
+        rights: "terms",
+        scope: "albumEdition",
+        edition: "deezer:1",
+        genres,
+      },
+    ],
+  });
+
+const storeClaim = (genres: readonly string[]) =>
+  decideGenre({
+    claims: [
+      {
+        source: "store",
+        origin: "store",
+        version: "1",
+        rights: "terms",
+        scope: "recording",
+        reliable: true,
+        genres,
+      },
+    ],
+  });
+
+test("a provisional classification reaches the mix songs as hints, a confirmed one as the genre", async () => {
+  const db = await openTestDatabase();
+  const hinted = addTrack(db, { title: "Night Drive", artist: "Aurora Lane" });
+  const confirmed = addTrack(db, { title: "Day Ride", artist: "Aurora Lane" });
+  const plain = addTrack(db, { title: "Dusk", artist: "Aurora Lane" });
+  const keyOf = (title: string) =>
+    genreRecordingKey({ title, credit: "Aurora Lane", album: null, durationMs: 180_000 })!;
+  keepGenreClassification(
+    db,
+    keyOf("Night Drive"),
+    [trackGenreCopy(hinted)],
+    albumClaim(["Pop"]),
+    VERSION,
+    1,
+  );
+  keepGenreClassification(
+    db,
+    keyOf("Day Ride"),
+    [trackGenreCopy(confirmed)],
+    storeClaim(["Grunge"]),
+    VERSION,
+    1,
+  );
+  const of = (songs: readonly { id: number; genre?: string | null; genreHints?: unknown }[]) =>
+    Object.fromEntries(
+      songs.map((song) => [song.id, { genre: song.genre ?? null, hints: song.genreHints ?? null }]),
+    );
+  const wanted = {
+    [hinted]: { genre: null, hints: ["Pop"] },
+    [confirmed]: { genre: "Grunge", hints: null },
+    [plain]: { genre: null, hints: null },
+  };
+  assert.deepEqual(of(mixSongs(db)), wanted);
+  assert.deepEqual(of(mixSongsInOrder(db)), wanted);
+  assert.deepEqual(of(mixSongsPage(db, hinted - 1, {}, 1)), { [hinted]: wanted[hinted] });
+  // The Library's genre values never take a hint.
+  assert.deepEqual(selectSongGenres(db), []);
+});

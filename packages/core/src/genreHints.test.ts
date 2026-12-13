@@ -1,326 +1,185 @@
+/**
+ * Genre hints (spec #2100, ticket #2109): a provisional classification's genres reach Magic
+ * Queue and the Genre mixes at reduced weight, and never as the only reason to leave a song out.
+ */
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import {
-  APPLE_ARTIST_GENRE_SOURCE,
-  DEEZER_GENRE_SOURCE,
-  appleArtistCandidates,
-  appleArtistSearchUrl,
-  appleArtistSongTitles,
-  appleArtistSongsUrl,
-  catalogueOf,
-  classifyGenre,
-  derivedWorkKind,
-  genreArtistOf,
-  genreLibraryArtists,
-  isUploaderCredit,
-  pickAppleArtist,
-  type AppleArtistGenreFinding,
-  type DeezerGenreFinding,
-  type GenreRecording,
-  type GenreSourceAnswer,
-  type KnownSong,
+  discoverMixFamiliarPool,
+  genreMixSeeds,
+  magicArtistKey,
+  mixKnownSongs,
+  magicLibrarySongs,
+  rankRadioSongs,
+  tasteWeight,
+  type MagicSong,
+  type TasteProfile,
 } from "./index.ts";
 
-const BRAZILIAN_FUNK = catalogueOf("en").discover.brazilianFunk;
+const ARTISTS = [
+  { id: 1, name: "Seed Band" },
+  { id: 2, name: "Other Band" },
+];
 
-const song: GenreRecording = {
-  title: "Night Drive",
-  credit: "Aurora Lane",
-  album: "Neon Roads",
-  durationMs: 200_000,
-};
+const toMagic = magicLibrarySongs(ARTISTS);
 
-const apple = (finding: Partial<AppleArtistGenreFinding>): GenreSourceAnswer => ({
-  source: "apple-artist",
-  version: APPLE_ARTIST_GENRE_SOURCE.version,
-  checkedAt: 1,
-  finding: { artistId: 9, genre: "Alternativo", titles: ["Night Drive"], ...finding },
+interface Fixture {
+  readonly artist: number;
+  readonly genre?: string;
+  readonly hints?: readonly string[];
+}
+
+/** A Library of [songs], ids from 1 in order. */
+const libraryOf = (songs: readonly Fixture[]) => ({
+  artists: ARTISTS,
+  songs: songs.map((song, at) => ({
+    id: at + 1,
+    title: `Song ${at + 1}`,
+    artist: ARTISTS.find((artist) => artist.id === song.artist)!.name,
+    artistIds: [song.artist],
+    durationMs: 200_000,
+    addedAt: at,
+    genre: song.genre ?? null,
+    ...(song.hints === undefined ? {} : { genreHints: song.hints }),
+  })),
 });
 
-const deezer = (finding: Partial<DeezerGenreFinding>): GenreSourceAnswer => ({
-  source: "deezer",
-  version: DEEZER_GENRE_SOURCE.version,
-  checkedAt: 1,
-  finding: { albumId: null, albumGenres: [], artistAlbumGenres: [], ...finding },
-});
+const times = (count: number, song: Fixture): Fixture[] =>
+  Array.from({ length: count }, () => song);
 
-const deezerAlbum: GenreSourceAnswer = deezer({ albumId: 7, albumGenres: ["Rock"] });
-
-describe("artist genre hints", () => {
-  test("Apple's artist genre is a provisional artist claim, read as a Wave label", () => {
-    const { decision } = classifyGenre({ recording: song, answers: [apple({})] });
-    assert.equal(decision.outcome, "provisional");
-    assert.equal(decision.reason, "artistOnly");
-    assert.deepEqual(decision.genres, ["Alternativo"]);
-    assert.deepEqual(
-      decision.evidence.map((used) => [used.source, used.scope]),
-      [["apple-artist", "artist"]],
-    );
-  });
-
-  test("the majority genre of the Deezer artist's albums is a provisional artist claim", () => {
-    const { decision } = classifyGenre({
-      recording: song,
-      answers: [
-        deezer({
-          artistAlbumGenres: [["Pop"], ["Pop", "Dance"], ["Jazz"]],
-          artistTitles: ["Night Drive"],
-        }),
-      ],
+describe("Magic Queue reads genre hints", () => {
+  test("a confirmed genre counts like today's genre, and outranks a hint", () => {
+    assert.deepEqual(toMagic({ id: 1, artistIds: [1], genre: "Rock", genreHints: ["Pop"] }), {
+      trackId: "1",
+      artists: [magicArtistKey("Seed Band")],
+      genre: "rock",
+      style: null,
     });
-    assert.equal(decision.reason, "artistOnly");
-    assert.deepEqual(decision.genres, ["Pop"]);
-  });
-
-  test("an artist claim never confirms, even with another source agreeing", () => {
-    const { decision } = classifyGenre({
-      recording: song,
-      answers: [
-        apple({ genre: "Rock" }),
-        deezer({ artistAlbumGenres: [["Rock"]], artistTitles: ["Night Drive"] }),
-      ],
+    assert.deepEqual(toMagic({ id: 2, artistIds: [1], genre: null, genreHints: ["Pop"] }), {
+      trackId: "2",
+      artists: [magicArtistKey("Seed Band")],
+      genre: null,
+      style: null,
+      hint: "pop",
     });
-    assert.equal(decision.outcome, "provisional");
-    assert.equal(decision.reason, "artistOnly");
   });
 
-  test("a credit that is an uploader's or a channel's name gives no artist claim", () => {
-    const uploads: GenreRecording[] = [
-      { ...song, title: "Night Drive (Lyrics) - Aurora Lane", credit: "Pixel Fan" },
-      { ...song, title: "Aurora Lane: Night Drive (Instrumental Cover)", credit: "Pixel Fan" },
-      { ...song, credit: "Neon Mashups" },
-      { ...song, credit: "Pixel Records" },
-    ];
-    for (const recording of uploads) {
-      const { decision } = classifyGenre({
-        recording,
-        answers: [
-          apple({ titles: [recording.title] }),
-          deezer({ artistAlbumGenres: [["Pop"]], artistTitles: [recording.title] }),
-        ],
-      });
-      assert.equal(decision.outcome, "unknown", recording.title);
-    }
-  });
-
-  test("the artist's own credit, a dashed note or several artists aren't an uploader", () => {
-    assert.equal(isUploaderCredit(song), false);
-    assert.equal(
-      isUploaderCredit({ title: "Aurora Lane - Night Drive", credit: "Aurora Lane" }),
-      false,
-    );
-    assert.equal(
-      isUploaderCredit({ title: "Night Drive - Ao Vivo", credit: "Aurora Lane" }),
-      false,
-    );
-    assert.equal(
-      isUploaderCredit({ title: "Night Drive (Lyrics) - Aurora Lane", credit: "Pixel Fan, Mira" }),
-      false,
-    );
-    assert.equal(genreArtistOf(song), "Aurora Lane");
-    assert.equal(genreArtistOf({ title: "Night Drive", credit: "Neon Mashups" }), null);
-  });
-
-  test("a homonym is rejected when its catalogue holds none of the listener's songs by that credit", () => {
-    const homonym = classifyGenre({
-      recording: song,
-      answers: [apple({ titles: ["Something Else"] })],
-      library: [{ title: "Glass City", credit: "Aurora Lane", genres: ["Pop"] }],
-    });
-    assert.equal(homonym.decision.outcome, "unknown");
-
-    const same = classifyGenre({
-      recording: song,
-      answers: [apple({ titles: ["Glass City (Remastered)", "Something Else"] })],
-      library: [{ title: "Glass City", credit: "Aurora Lane", genres: ["Pop"] }],
-    });
-    assert.equal(same.decision.reason, "artistOnly");
-
-    const deezerHomonym = classifyGenre({
-      recording: song,
-      answers: [deezer({ artistAlbumGenres: [["Pop"]], artistTitles: ["Other Song"] })],
-    });
-    assert.equal(deezerHomonym.decision.outcome, "unknown");
-  });
-
-  test("an artist claim stays out when a catalogue source knows the album", () => {
-    const { decision } = classifyGenre({ recording: song, answers: [deezerAlbum, apple({})] });
-    assert.equal(decision.reason, "albumOnly");
-    assert.deepEqual(decision.genres, ["Rock"]);
-  });
-
-  test("Apple's artist is asked like any source while nothing confirms the recording", () => {
-    const sources = [DEEZER_GENRE_SOURCE, APPLE_ARTIST_GENRE_SOURCE];
-    assert.deepEqual(classifyGenre({ recording: song, answers: [] }, sources).ask, sources);
-    const provisional = classifyGenre({ recording: song, answers: [deezerAlbum] }, sources);
-    assert.deepEqual(provisional.ask, [APPLE_ARTIST_GENRE_SOURCE]);
-    assert.deepEqual(
-      classifyGenre({ recording: song, answers: [deezerAlbum, apple({})] }, sources).ask,
-      [],
-    );
-  });
-});
-
-describe("the Library's Brazilian funk lean", () => {
-  const recording: GenreRecording = { ...song, title: "Na Pista", credit: "Faísca" };
-  const answers = [deezer({ albumId: 7, albumGenres: ["Soul & Funk"] })];
-
-  test("without it, Soul & Funk from an artist with no other signal stays R&B", () => {
-    const { decision } = classifyGenre({ recording, answers, library: [] });
-    assert.notDeepEqual(decision.genres, [BRAZILIAN_FUNK]);
-  });
-
-  test("another of the artist's songs filed as Brazilian funk is a signal", () => {
-    const library: KnownSong[] = [
-      { title: "Baile Novo", credit: "Faísca", genres: ["Funk Carioca"] },
-    ];
-    const { decision } = classifyGenre({ recording, answers, library });
-    assert.deepEqual(decision.genres, [BRAZILIAN_FUNK]);
-  });
-
-  test("the recording's own copy isn't another song", () => {
-    const library: KnownSong[] = [
-      { title: "Na Pista", credit: "Faísca", genres: ["Funk Carioca"] },
-    ];
-    const { decision } = classifyGenre({ recording, answers, library });
-    assert.notDeepEqual(decision.genres, [BRAZILIAN_FUNK]);
-  });
-});
-
-describe("derived works", () => {
-  const original: KnownSong = {
-    title: "Night Drive",
-    credit: "Aurora Lane",
-    genres: ["Synthwave"],
-  };
-
-  test("cover, karaoke, mashup, piano and instrumental are told from the title", () => {
-    assert.equal(derivedWorkKind("Night Drive (Piano Cover)"), "piano");
-    assert.equal(derivedWorkKind("Aurora Lane - Night Drive [KARAOKE]"), "karaoke");
-    assert.equal(derivedWorkKind("Night Drive x Glass City (Mash-Up)"), "mashup");
-    assert.equal(derivedWorkKind("Night Drive (Official Instrumental)"), "instrumental");
-    assert.equal(derivedWorkKind("Night Drive (Acoustic Cover)"), "cover");
-    assert.equal(derivedWorkKind("Night Drive"), null);
-  });
-
-  test("a derived work naming a known song and its artist takes its genre, provisionally", () => {
-    const titles = [
-      "Night Drive (Official Instrumental) - Aurora Lane",
-      "aurora lane - Night Drive (Karaoke)",
-      "Night Drive | Aurora | Lane [PIANO]",
-      "Aurora Lane: Night Drive (Instrumental Cover)",
-    ];
-    for (const title of titles) {
-      const { decision } = classifyGenre({
-        recording: { ...song, title, credit: "Pixel Fan" },
-        answers: [],
-        library: [original, { title: "Glass City", credit: "Aurora Lane", genres: ["Rock"] }],
-      });
-      assert.equal(decision.outcome, "provisional", title);
-      assert.deepEqual(decision.genres, ["Synthwave"], title);
-      assert.deepEqual(
-        decision.evidence.map((used) => used.origin),
-        ["original-song"],
-      );
-    }
-  });
-
-  test("a mashup takes the genres of each known song it names", () => {
-    const { decision } = classifyGenre({
-      recording: {
-        ...song,
-        title: "Night Drive x Glass City - Aurora Lane (Mashup)",
-        credit: "Pixel Fan",
-      },
-      answers: [],
-      library: [original, { title: "Glass City", credit: "Aurora Lane", genres: ["Rock"] }],
-    });
-    assert.equal(decision.outcome, "provisional");
-    assert.deepEqual(decision.genres, ["Synthwave", "Rock"]);
-  });
-
-  test("no claim without the artist named, from a song that isn't derived, or a song unknown", () => {
-    const cases: GenreRecording[] = [
-      { ...song, title: "Night Drive (Piano Cover)", credit: "Pixel Fan" },
-      { ...song, title: "Night Drive - Aurora Lane", credit: "Pixel Fan" },
-      { ...song, title: "Glass City (Karaoke) - Aurora Lane", credit: "Pixel Fan" },
-    ];
-    for (const recording of cases) {
-      const { decision } = classifyGenre({ recording, answers: [], library: [original] });
-      assert.equal(decision.outcome, "unknown", recording.title);
-    }
-  });
-
-  test("a derived claim only fills in when nothing but an artist knows the recording", () => {
-    const recording = {
-      ...song,
-      title: "Night Drive (Karaoke) - Aurora Lane",
-      credit: "Pixel Fan",
+  test("a hint counts less than a confirmed genre in the owner's taste", () => {
+    const taste: TasteProfile = {
+      at: 0,
+      songs: new Map(),
+      artists: new Map(),
+      genres: new Map([["rock", 30]]),
     };
-    const album = classifyGenre({ recording, answers: [deezerAlbum], library: [original] });
-    assert.deepEqual(album.decision.genres, ["Rock"]);
-    assert.equal(album.decision.reason, "albumOnly");
+    const song = (genre: string | null, hint?: string): MagicSong => ({
+      trackId: "1",
+      artists: [],
+      genre,
+      style: null,
+      ...(hint === undefined ? {} : { hint }),
+    });
+    const confirmed = tasteWeight(taste, song("rock"));
+    const hinted = tasteWeight(taste, song(null, "rock"));
+    const unknown = tasteWeight(taste, song(null));
+    assert.equal(unknown, 1);
+    assert.ok(hinted > unknown, `${hinted} > ${unknown}`);
+    assert.ok(confirmed > hinted, `${confirmed} > ${hinted}`);
   });
 
-  test("the Library artists a derived title names are the ones to read songs for", () => {
-    assert.deepEqual(
-      genreLibraryArtists({ title: "Night Drive (Karaoke) - Aurora Lane", credit: "Pixel Fan" }, [
-        "Aurora Lane",
-        "Glass",
-        "Lane",
-      ]),
-      ["Pixel Fan", "Aurora Lane", "Lane"],
+  test("a song with only a hint is never excluded because of it", () => {
+    const seed = { artists: ["Seed Band"], profile: new Map([["reggae", 1]]) };
+    const hinted = (trackId: string, hint: string): MagicSong => ({
+      trackId,
+      artists: [magicArtistKey("Other Band")],
+      genre: null,
+      style: null,
+      hint,
+    });
+    const ranked = rankRadioSongs(
+      seed,
+      { pages: [], library: [hinted("1", "metal")], profileOf: () => null },
+      { faithfulness: 1, excludeIncompatible: true, libraryFallback: true },
     );
-    assert.deepEqual(genreLibraryArtists(song, ["Glass City"]), ["Aurora Lane"]);
+    assert.deepEqual(
+      ranked.map((song) => [song.trackId, song.score]),
+      [["1", 3]],
+    );
+  });
+
+  test("a hint that fits the seed lifts the penalty its artist's genres would give", () => {
+    const seed = { artists: ["Seed Band"], profile: new Map([["reggae", 1]]) };
+    const song = (trackId: string, hint?: string): MagicSong => ({
+      trackId,
+      artists: [magicArtistKey("Other Band")],
+      genre: null,
+      style: null,
+      ...(hint === undefined ? {} : { hint }),
+    });
+    const ranked = rankRadioSongs(
+      seed,
+      {
+        pages: [],
+        library: [song("plain"), song("fits", "reggae"), song("far", "metal")],
+        profileOf: () => new Map([["metal", 1]]),
+      },
+      { faithfulness: 3, libraryFallback: true },
+    );
+    const score = (id: string) => ranked.find((entry) => entry.trackId === id)?.score;
+    assert.equal(score("fits"), 3);
+    assert.equal(score("plain"), -2);
+    assert.equal(score("far"), -2);
   });
 });
 
-describe("Apple's artist lookup", () => {
-  test("asks for the artist on the Brazilian storefront, then for their songs", () => {
-    const search = new URL(appleArtistSearchUrl("Aurora Lane"));
-    assert.equal(search.host, "itunes.apple.com");
-    assert.equal(search.searchParams.get("term"), "Aurora Lane");
-    assert.equal(search.searchParams.get("entity"), "musicArtist");
-    assert.equal(search.searchParams.get("country"), "BR");
-    const songs = new URL(appleArtistSongsUrl(9));
-    assert.equal(songs.searchParams.get("id"), "9");
-    assert.equal(songs.searchParams.get("entity"), "song");
+describe("Genre mixes read genre hints", () => {
+  test("a hinted song counts less than a confirmed one toward a family's mix", () => {
+    const confirmed = times(4, { artist: 1, genre: "Metal" });
+    const names = (hinted: number) =>
+      genreMixSeeds(
+        libraryOf([...confirmed, ...times(hinted, { artist: 2, hints: ["Metal"] })]),
+      ).map((seed) => seed.name);
+    assert.deepEqual(names(1), []);
+    assert.deepEqual(names(2), ["Metal"]);
+    assert.deepEqual(
+      genreMixSeeds(libraryOf(times(5, { artist: 1, genre: "Metal" }))).map((seed) => seed.name),
+      ["Metal"],
+    );
   });
 
-  test("picks the artist of that name and reads their songs' titles", () => {
-    const found = pickAppleArtist(
-      appleArtistCandidates({
-        results: [
-          {
-            wrapperType: "artist",
-            artistName: "Aurora Lane Tribute",
-            artistId: 1,
-            primaryGenreName: "Pop",
-          },
-          {
-            wrapperType: "artist",
-            artistName: "aurora lane",
-            artistId: 2,
-            primaryGenreName: "Rock",
-          },
-        ],
-      })!,
-      "Aurora Lane",
-    );
-    assert.deepEqual(found, { name: "aurora lane", artistId: 2, genre: "Rock" });
-    assert.equal(pickAppleArtist(appleArtistCandidates({ results: [] })!, "Aurora Lane"), null);
-    assert.equal(appleArtistCandidates({ error: "rate" }), null);
-    assert.deepEqual(
-      appleArtistSongTitles({
-        results: [
-          { wrapperType: "artist", artistName: "Aurora Lane" },
-          { wrapperType: "track", kind: "song", trackName: "Night Drive" },
-          { wrapperType: "track", kind: "song", trackName: "Glass City" },
-        ],
+  test("a family's mix takes the songs hinted in it", () => {
+    const library = libraryOf([
+      ...times(4, { artist: 1, genre: "Metal" }),
+      ...times(2, { artist: 2, hints: ["Metal"] }),
+      { artist: 2, hints: ["Jazz"] },
+    ]);
+    const [seed] = genreMixSeeds(library);
+    const pool = discoverMixFamiliarPool(seed!, {
+      radio: [],
+      known: mixKnownSongs({
+        library: library.songs,
+        playedRecordingKeys: [],
+        streamed: [],
+        playlisted: [],
       }),
-      ["Night Drive", "Glass City"],
+      library,
+      taken: { tracks: new Set(), videos: new Set() },
+      length: 20,
+    });
+    assert.deepEqual(
+      pool.flatMap((song) => (song.source === "library" ? [song.track.id] : [])).toSorted(),
+      [1, 2, 3, 4, 5, 6],
     );
-    assert.equal(appleArtistSongTitles("nope"), null);
+  });
+
+  test("a hint never takes a song out of the family its artist gives it", () => {
+    const library = libraryOf([
+      ...times(4, { artist: 1, genre: "Metal" }),
+      { artist: 1, hints: ["Jazz"] },
+    ]);
+    assert.deepEqual(
+      genreMixSeeds(library).map((seed) => seed.name),
+      ["Metal"],
+    );
   });
 });

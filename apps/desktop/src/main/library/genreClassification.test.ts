@@ -25,11 +25,13 @@ const song: YtAlbumSong = {
   albumId: null,
 };
 
-/** Deezer, faked: the song's track on an album with two genres. */
+/** Deezer, faked: the song's track on an album with two genres; Apple, faked: no song found. */
 const deezer = (asked: string[]) =>
   (async (input: string | URL | Request) => {
     const url = String(input);
     asked.push(url);
+    if (url.startsWith("https://itunes.apple.com/"))
+      return new Response(JSON.stringify({ resultCount: 0, results: [] }), { status: 200 });
     const body = url.includes("/search")
       ? {
           data: [
@@ -105,14 +107,10 @@ test("a counted stream with no genre gets a classification with its evidence, no
       stored?.evidence.map((used) => [used.source, used.scope]),
       [["deezer", "albumEdition"]],
     );
-    // Deezer for the album, and Apple for the artist's genre, a hint the album outranks.
-    assert.ok(
-      asked.every(
-        (url) =>
-          url.startsWith("https://api.deezer.com/") || url.startsWith("https://itunes.apple.com/"),
-      ),
-    );
-    assert.ok(asked.some((url) => url.startsWith("https://itunes.apple.com/")));
+    assert.deepEqual([...new Set(asked.map((url) => new URL(url).host))].toSorted(), [
+      "api.deezer.com",
+      "itunes.apple.com",
+    ]);
     assert.deepEqual(songGenres(db, ["v1"]), [], "a provisional genre stays out of Stats");
   } finally {
     await runtime.dispose();

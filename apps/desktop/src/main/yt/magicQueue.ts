@@ -69,6 +69,8 @@ export interface MagicQueueSong {
   readonly artistIds: readonly number[];
   readonly durationMs: number;
   readonly genre: string | null;
+  /** A provisional genre classification's genres: a hint, at reduced weight (Core's `MagicSong.hint`). */
+  readonly genreHints?: readonly string[];
   /** The YouTube video it was downloaded from, when it was. */
   readonly videoId?: string;
 }

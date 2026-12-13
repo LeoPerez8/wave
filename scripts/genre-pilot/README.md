@@ -80,8 +80,9 @@ Run the baseline and the fill step first. This step replays the recorded Apple a
 for the gaps (`apple-check/results.json`, `deezer-check/results.json`, written by the private
 checks) through Core's name mapping (`sourceGenreLabels` in
 `packages/core/src/genreSourceNames.ts`) and `decideGenre`, with no network call. Apple's matched
-track genre is a reliable recording claim. Deezer's album genres and the Library labels the fill
-step lent are one origin and stay provisional. A funk name's Brazilian funk signals are the
+track genre is a reliable recording claim, built by the app's own `appleGenreClaims`. Deezer's
+album genres, Apple's genre and the Library labels the fill step lent are one origin
+(`DISTRIBUTOR_GENRE_ORIGIN`), so they never add up; only Apple's confirms. A funk name's Brazilian funk signals are the
 credit, the artist's other recordings in the sample and the other source's names.
 
 Each run writes, in the pilot directory, `replay-decisions.json` (one decision per gap with the

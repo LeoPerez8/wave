@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import {
+  APPLE_GENRE_SOURCE,
   DEEZER_GENRE_SOURCE,
   GENRE_HOST_PAUSE_MS,
   GENRE_HOST_READY,
@@ -41,7 +42,7 @@ describe("classifyGenre", () => {
   test("a Deezer album alone is a provisional hint with its evidence", () => {
     const { decision, ask } = classifyGenre(
       { recording: song, answers: [deezer({ albumGenres: ["Eletrônica", "Pop"] })] },
-      [DEEZER_GENRE_SOURCE],
+      [DEEZER_GENRE_SOURCE, APPLE_GENRE_SOURCE],
     );
     assert.equal(decision.outcome, "provisional");
     assert.equal(decision.reason, "albumOnly");
@@ -50,17 +51,16 @@ describe("classifyGenre", () => {
       decision.evidence.map((used) => [used.source, used.scope, used.version]),
       [["deezer", "albumEdition", DEEZER_GENRE_SOURCE.version]],
     );
-    assert.deepEqual(ask, []);
+    assert.deepEqual(ask, [APPLE_GENRE_SOURCE]);
   });
 
   test("asks a source without an answer, or with one from an older version", () => {
     const sources = [DEEZER_GENRE_SOURCE];
-    assert.deepEqual(classifyGenre({ recording: song, answers: [] }, sources).ask, sources);
-    assert.deepEqual(
-      classifyGenre({ recording: song, answers: [deezer({}, "deezer/0")] }, sources).ask,
-      sources,
-    );
-    assert.deepEqual(classifyGenre({ recording: song, answers: [deezer({})] }, sources).ask, []);
+    const ask = (answers: GenreSourceAnswer[]) =>
+      classifyGenre({ recording: song, answers }, sources).ask;
+    assert.deepEqual(ask([]), [DEEZER_GENRE_SOURCE]);
+    assert.deepEqual(ask([deezer({}, "deezer/0")]), [DEEZER_GENRE_SOURCE]);
+    assert.deepEqual(ask([deezer({})]), []);
   });
 
   test("the file tag and the listener's choice win, and nothing is asked", () => {

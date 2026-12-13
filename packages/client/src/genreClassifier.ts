@@ -7,12 +7,18 @@
  */
 import {
   APPLE_ARTIST_GENRE_SOURCE,
+  APPLE_GENRE_SOURCE,
+  APPLE_SEARCH_REQUEST_GAP_MS,
   DEEZER_GENRE_SOURCE,
   GENRE_HOST_READY,
   appleArtistCandidates,
   appleArtistSearchUrl,
   appleArtistSongTitles,
   appleArtistSongsUrl,
+  appleSearchQueries,
+  appleSearchTracks,
+  appleSearchUrl,
+  appleStrictGenreNames,
   classifyGenre,
   deezerAlbum,
   deezerAlbumUrl,
@@ -24,6 +30,8 @@ import {
   genreClassificationVersion,
   genreHostAfter,
   genreHostOpen,
+  genreHostRefusal,
+  genreHostRefused,
   genreLibraryArtists,
   genrePassOrder,
   genreRecordingKey,
@@ -61,15 +69,20 @@ export class GenreHostPaused extends Error {
   }
 }
 
+/** A host turned a lookup away (HTTP 403 or 429): its queue pauses at once. */
+export class GenreHostRefused extends Error {
+  readonly status: number;
+  constructor(host: string, status: number) {
+    super(`${host} turned the lookup away (HTTP ${status})`);
+    this.name = "GenreHostRefused";
+    this.status = status;
+  }
+}
+
 /** One request a lookup takes longer than this has failed. */
 const LOOKUP_TIMEOUT_MS = 30_000;
 /** The least time between two requests to one host. */
 const HOST_GAP_MS = 400;
-/** Apple's host, asked about 18 times a minute (spec #2100). */
-const APPLE_HOST = "itunes.apple.com";
-const APPLE_GAP_MS = 3_400;
-/** The least time between two requests to a host that asks for more than `HOST_GAP_MS`. */
-const HOST_GAPS: Readonly<Record<string, number>> = { [APPLE_HOST]: APPLE_GAP_MS };
 
 export interface GenreHostQueuesOptions {
   readonly now?: () => number;
@@ -121,7 +134,7 @@ export const createGenreHostQueues = (options: GenreHostQueuesOptions = {}): Gen
       const entry = hostOf(host);
       const result = entry.turn.then(async () => {
         if (!genreHostOpen(entry.state, now())) throw new GenreHostPaused(host);
-        const gap = options.gapMs?.[host] ?? HOST_GAPS[host] ?? HOST_GAP_MS;
+        const gap = options.gapMs?.[host] ?? HOST_GAP_MS;
         if (entry.lastAt !== null) {
           const wait = entry.lastAt + gap - now();
           if (wait > 0) await sleep(wait);
@@ -132,7 +145,10 @@ export const createGenreHostQueues = (options: GenreHostQueuesOptions = {}): Gen
           entry.state = genreHostAfter(entry.state, true, now());
           return value;
         } catch (cause) {
-          entry.state = genreHostAfter(entry.state, false, now());
+          entry.state =
+            cause instanceof GenreHostRefused
+              ? genreHostRefused(now())
+              : genreHostAfter(entry.state, false, now());
           throw cause;
         }
       });
@@ -258,6 +274,77 @@ export const deezerGenreSource = (
   };
 };
 
+export interface AppleGenreSourceOptions {
+  readonly fetch?: typeof globalThis.fetch;
+  readonly now?: () => number;
+  readonly sleep?: (ms: number) => Promise<void>;
+  /** The least time between two requests; `APPLE_SEARCH_REQUEST_GAP_MS` (18 a minute). */
+  readonly requestGapMs?: number;
+  /**
+   * Waits for the next request's turn (`appleRequestSpacing`): give Apple's sources one between
+   * them, so the device as a whole stays under `APPLE_SEARCH_REQUESTS_PER_MINUTE`.
+   */
+  readonly spacing?: () => Promise<void>;
+}
+
+const APPLE_HOST = "itunes.apple.com";
+
+/** Spaces requests to Apple `requestGapMs` apart: one shared by every Apple source. */
+export const appleRequestSpacing = (
+  options: Omit<AppleGenreSourceOptions, "fetch" | "spacing"> = {},
+): (() => Promise<void>) => {
+  const now = options.now ?? Date.now;
+  const sleep =
+    options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+  const gap = options.requestGapMs ?? APPLE_SEARCH_REQUEST_GAP_MS;
+  let lastAt: number | null = null;
+  return async () => {
+    if (lastAt !== null) {
+      const wait = lastAt + gap - now();
+      if (wait > 0) await sleep(wait);
+    }
+    lastAt = now();
+  };
+};
+
+/**
+ * Apple: the iTunes Search API on the BR storefront, by title and credit, then by the title and
+ * the first credited artist when that finds no track Core's matcher says is the recording. The
+ * strict matches' primary genres are the answer. Every request, a fallback too, waits its turn so
+ * the device stays under `APPLE_SEARCH_REQUESTS_PER_MINUTE`; a 403 or 429 pauses the host. Only
+ * the title and credit are sent, and the answer is kept on this device only.
+ */
+export const appleGenreSource = (options: AppleGenreSourceOptions = {}): GenreSource => {
+  const fetch = options.fetch ?? globalThis.fetch;
+  const spacing = options.spacing ?? appleRequestSpacing(options);
+  const search = async (url: string, signal: AbortSignal) => {
+    await spacing();
+    const response = await fetch(url, { signal });
+    if (genreHostRefusal(response.status)) throw new GenreHostRefused(APPLE_HOST, response.status);
+    if (!response.ok) throw new Error(`HTTP ${response.status} for ${url}`);
+    const tracks = appleSearchTracks((await response.json()) as unknown);
+    if (tracks === null) throw new Error("Apple didn't answer with search results");
+    return tracks;
+  };
+  return {
+    source: APPLE_GENRE_SOURCE,
+    host: APPLE_HOST,
+    ask: async (recording, signal, asked) => {
+      let finding = { trackIds: [] as readonly number[], genreNames: [] as readonly string[] };
+      for (const query of appleSearchQueries(recording)) {
+        finding = appleStrictGenreNames(recording, await search(appleSearchUrl(query), signal));
+        if (finding.trackIds.length > 0) break;
+      }
+      return {
+        source: "apple",
+        version: APPLE_GENRE_SOURCE.version,
+        checkedAt: asked,
+        finding,
+      };
+    },
+  };
+};
+
 /** Artists' answers an Apple artist source keeps in memory, so one artist is asked once a run. */
 const APPLE_ARTISTS_KEPT = 500;
 
@@ -265,17 +352,18 @@ const APPLE_ARTISTS_KEPT = 500;
  * Apple's artist genre (iTunes Search API, Brazilian storefront): the primary genre of the Apple
  * artist named as the recording's first credited artist, and their songs' titles for the homonym
  * guard; nothing is asked for an uploader's credit (`genreArtistOf`). Only the artist's name is
- * sent. Each artist's answer is kept for the run, so their other songs ask nothing. Its two
- * requests are as far apart as two lookups in Apple's queue.
+ * sent. Each artist's answer is kept for the run, so their other songs ask nothing. Its requests
+ * wait their turn as Apple's track source's do (`spacing`); a 403 or 429 pauses the host.
  */
-export const appleArtistGenreSource = (
-  fetch: typeof globalThis.fetch = globalThis.fetch,
-  sleep: (ms: number) => Promise<void> = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
-): GenreSource => {
+export const appleArtistGenreSource = (options: AppleGenreSourceOptions = {}): GenreSource => {
+  const fetch = options.fetch ?? globalThis.fetch;
+  const spacing = options.spacing ?? appleRequestSpacing(options);
   const json = async (url: string, signal: AbortSignal): Promise<unknown> => {
-    const response = await fetch(url, { signal, headers: { accept: "application/json" } });
+    await spacing();
+    const response = await fetch(url, { signal });
+    if (genreHostRefusal(response.status)) throw new GenreHostRefused(APPLE_HOST, response.status);
     if (!response.ok) throw new Error(`HTTP ${response.status} from Apple`);
-    return JSON.parse((await response.text()).trim()) as unknown;
+    return (await response.json()) as unknown;
   };
   const kept = new Map<string, AppleArtistGenreFinding>();
   const none: AppleArtistGenreFinding = { artistId: null, genre: null, titles: [] };
@@ -288,7 +376,6 @@ export const appleArtistGenreSource = (
     const artist = pickAppleArtist(candidates, name);
     let finding = none;
     if (artist !== null) {
-      await sleep(APPLE_GAP_MS);
       const titles = appleArtistSongTitles(
         await json(appleArtistSongsUrl(artist.artistId), signal),
       );
@@ -361,7 +448,15 @@ export const createGenreClassifier = (options: {
         library: knownSongsBy(db, artists),
       };
       let incomplete = false;
-      for (const wanted of classifyGenre(input, versions).ask) {
+      const tried = new Set<string>();
+      // Asked again after each answer: a hint source isn't asked once another confirms.
+      for (;;) {
+        const wanted = classifyGenre(
+          { ...input, answers: genreAnswers(db, key) },
+          versions,
+        ).ask.find((it) => !tried.has(it.source));
+        if (wanted === undefined) break;
+        tried.add(wanted.source);
         const source = sources.find((it) => it.source.source === wanted.source);
         if (source === undefined) {
           incomplete = true;
@@ -449,30 +544,48 @@ export const startGenrePass = (options: GenrePassOptions): GenrePass => {
   /** Copies tried since the last wake: a failed one isn't tried again in a loop. */
   let tried = new Set<string>();
 
+  /**
+   * The next copies to classify, most played first. A stream's song is read only for the
+   * streams in the batch (a long history isn't read whole on each batch); one without a song is
+   * stepped over until the next wake.
+   */
   const pendingCopies = (streamsOnly: boolean): PendingGenreCopy[] => {
-    const skip = [...tried];
-    const streams = pendingGenreStreams(db, version, skip);
-    const songs = options.streamedSongs(streams.map((stream) => stream.videoId));
-    const streamCopies = streams.flatMap((stream): PendingGenreCopy[] => {
-      const song = songs.get(stream.videoId);
-      if (song === undefined) return [];
-      return [
-        {
-          copy: videoGenreCopy(stream.videoId),
-          recording: {
-            title: song.title,
-            credit: song.artists.join(", "),
-            album: song.album ?? null,
-            durationMs: song.durationMs ?? 0,
+    for (;;) {
+      const skip = [...tried];
+      const streams = pendingGenreStreams(db, version, skip).map((stream) => ({
+        ...stream,
+        copy: videoGenreCopy(stream.videoId),
+      }));
+      const next = genrePassOrder<PendingGenreCopy | (typeof streams)[number]>(
+        streamsOnly ? streams : [...streams, ...pendingGenreTracks(db, version, skip)],
+      ).slice(0, BATCH);
+      if (next.length === 0) return [];
+      const videoIds = next.flatMap((copy) => ("videoId" in copy ? [copy.videoId] : []));
+      const songs =
+        videoIds.length === 0 ? new Map<string, YtAlbumSong>() : options.streamedSongs(videoIds);
+      const copies = next.flatMap((copy): PendingGenreCopy[] => {
+        if (!("videoId" in copy)) return [copy];
+        const song = songs.get(copy.videoId);
+        if (song === undefined) {
+          tried.add(copy.copy);
+          return [];
+        }
+        return [
+          {
+            copy: copy.copy,
+            recording: {
+              title: song.title,
+              credit: song.artists.join(", "),
+              album: song.album ?? null,
+              durationMs: song.durationMs ?? 0,
+            },
+            countedPlays: copy.countedPlays,
+            lastCountedAt: copy.lastCountedAt,
           },
-          countedPlays: stream.countedPlays,
-          lastCountedAt: stream.lastCountedAt,
-        },
-      ];
-    });
-    return genrePassOrder(
-      streamsOnly ? streamCopies : [...streamCopies, ...pendingGenreTracks(db, version, skip)],
-    );
+        ];
+      });
+      if (copies.length > 0) return copies;
+    }
   };
 
   const waitForWake = () =>
@@ -495,7 +608,7 @@ export const startGenrePass = (options: GenrePassOptions): GenrePass => {
         continue;
       }
       try {
-        if (batch.length === 0 || !idle) batch = pendingCopies(!idle).slice(0, BATCH);
+        if (batch.length === 0 || !idle) batch = pendingCopies(!idle);
         const next = batch.shift();
         if (next === undefined) {
           played = false;

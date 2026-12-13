@@ -58,6 +58,12 @@ export interface DiscoverLibrarySong extends DiscoverSeedSong {
    * [genre] is the first; absent for a single one. Only Genre mixes read them.
    */
   readonly genres?: readonly string[] | null;
+  /**
+   * A provisional genre classification's genres (spec #2100): a hint, read only when the song
+   * has no genre of its own, and only by Magic Queue and the Genre mixes, at reduced weight
+   * (`GENRE_HINT_WEIGHT`). It never takes a song out of a queue or a mix. Absent for none.
+   */
+  readonly genreHints?: readonly string[] | null;
 }
 
 /** A Library song's all-time counted plays. */
