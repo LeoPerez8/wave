@@ -75,6 +75,6 @@ export function useThemeColor(name: ThemeColor | readonly ThemeColor[]): string 
   // Read inside the snapshot so a mounted reader follows the live book (#1786).
   // Unrelated tokens keep their scalar or tuple identity across a theme change.
   "use no memo";
-  const read = useMemo(colourReader, []);
+  const read = useMemo(() => colourReader(), []);
   return useSyncExternalStore(subscribe, () => read(name));
 }
