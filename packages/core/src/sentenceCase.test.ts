@@ -6,6 +6,8 @@ import { catalogueOf } from "./index.ts";
 // Proper names and references to named pages/features retain their glossary spelling.
 const names = [
   "YouTube Music",
+  // DJ Jam's name in both languages (docs/spec.md, Glossary).
+  "Jam",
   "YT Music",
   "Android Auto",
   "Fila Mágica",

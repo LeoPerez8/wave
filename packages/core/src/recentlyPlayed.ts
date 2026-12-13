@@ -4,7 +4,13 @@
  * page at a time, so the shelf costs a few songs however long the history.
  */
 
-import { ORBIT_PLAY_CONTEXT, orbitPlayContext, type PlayContext } from "./playEvents.ts";
+import {
+  JAM_PLAY_CONTEXT,
+  ORBIT_PLAY_CONTEXT,
+  jamPlayContext,
+  orbitPlayContext,
+  type PlayContext,
+} from "./playEvents.ts";
 import { compareRefIds } from "./refOrder.ts";
 
 /** A played song, as the store reads it for the shelf. */
@@ -79,7 +85,7 @@ export interface RecentlyPlayedContext {
 export const SONG_PLAY_CONTEXT = "song";
 
 /**
- * The mixes: Magic Queue (one that follows another account's orbit too),
+ * The mixes: Magic Queue (one that follows another account's orbit, or a Jam, too),
  * DJ, Discover's mixes, Related (Now Playing's radio) and New from Artists
  * You Follow's Play. They have no page, so their card plays them again
  * (`mixReplayContext`).
@@ -87,6 +93,7 @@ export const SONG_PLAY_CONTEXT = "song";
 const MIXES: ReadonlySet<string> = new Set([
   "magic",
   ORBIT_PLAY_CONTEXT,
+  JAM_PLAY_CONTEXT,
   "dj",
   "discoverMix",
   "mix",
@@ -130,7 +137,8 @@ export interface RecordedSession {
  * Search tap) records its plays as that song's, and a DJ session as the DJ's,
  * so Recently played tells them from a Magic Queue. A session that follows
  * another account's taste alone records its plays under their orbit
- * (`orbitPlayContext`), which the owner's taste leaves out. Any other queue
+ * (`orbitPlayContext`), and a Jam (several taste members) under its accounts
+ * (`jamPlayContext`): the owner's taste leaves both out. Any other queue
  * keeps its context.
  */
 export const recordedPlayContext = (
@@ -138,9 +146,10 @@ export const recordedPlayContext = (
   session: RecordedSession | null,
 ): PlayContext | null => {
   if (context?.kind !== "magic" || session === null || session.id !== context.id) return context;
-  const members = session.tasteMembers;
-  const orbit = members?.length === 1 ? members[0]! : null;
-  if (orbit !== null && "accountId" in orbit) return orbitPlayContext(orbit.accountId);
+  const members = session.tasteMembers ?? [];
+  const accounts = members.flatMap((member) => ("accountId" in member ? [member.accountId] : []));
+  if (members.length > 1) return jamPlayContext(accounts);
+  if (accounts.length === 1) return orbitPlayContext(accounts[0]!);
   if (session.plainPlay === true) return { kind: SONG_PLAY_CONTEXT, id: session.seed.id };
   if (session.seed.kind === "dj") return { kind: "dj", id: session.id };
   return context;

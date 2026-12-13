@@ -456,8 +456,11 @@ export {
   EMPTY_PLAY_TRACKER,
   fadingPlaySoFar,
   ORBIT_PLAY_CONTEXT,
+  JAM_PLAY_CONTEXT,
   isCountedPlay,
+  jamPlayContext,
   orbitPlayContext,
+  tasteLeavesOut,
   keptPlayingEntry,
   movedToFollowing,
   playEndPending,
@@ -1288,7 +1291,10 @@ export {
   magicQueueEdits,
   magicQueueLabel,
   magicSessionAccounts,
+  magicSessionIsJam,
   magicSessionOrbit,
+  magicTasteMemberId,
+  OWNER_MEMBER_ID,
   OWNER_TASTE_MEMBER,
   magicQueueKeepsPlayingSong,
   magicSignal,
@@ -4267,6 +4273,32 @@ export {
   orbitRecordingKeys,
 } from "./orbitQueue.ts";
 export type { LibraryIdOf, OrbitQueueSeed, OrbitQueueSeeds } from "./orbitQueue.ts";
+export { blendedTaste, JAM_SHARED_BONUS } from "./jamTaste.ts";
+export { jamFirstSong, jamQueueSeeds, jamSeed } from "./jamQueue.ts";
+export type { JamQueueSeed } from "./jamQueue.ts";
+export {
+  DEFAULT_DJ_JAM,
+  DJ_JAM_SETTING,
+  JAM_MAX_MEMBERS,
+  JAM_MIN_MEMBERS,
+  JAM_OWNER,
+  jamOpened,
+  jamPeople,
+  jamReduce,
+  jamTasteMembers,
+  jamView,
+  readDjJamRemembered,
+  storedDjJamRemembered,
+} from "./djJam.ts";
+export type {
+  DjJamRemembered,
+  DjMode,
+  JamAction,
+  JamGrid,
+  JamPerson,
+  JamTile,
+  JamView,
+} from "./djJam.ts";
 export {
   OTHER_ORBITS_REFRESH_MS,
   OTHER_ORBITS_SETTING,
