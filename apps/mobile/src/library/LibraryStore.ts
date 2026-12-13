@@ -1485,6 +1485,7 @@ export class LibraryStore extends Context.Service<
     readonly pendingDjMoodSongs: (
       after: string,
       now: number,
+      requested?: readonly string[],
     ) => Effect.Effect<DjMoodLookupPage, LibraryStoreError>;
     /** Keeps feature matches permanently and misses for their retry window. */
     readonly keepDjMoodFeatures: (
@@ -1502,10 +1503,11 @@ export class LibraryStore extends Context.Service<
       ReadonlyMap<string, import("@wave/core").DjAudioFeatures>,
       LibraryStoreError
     >;
-    /** Library songs with an ISRC tag due for a mood feature lookup, after Track [afterTrackId]. */
+    /** Trusted Library recordings due for an idle lookup, prioritizing current demand. */
     readonly pendingDjLibraryMoodSongs: (
       afterTrackId: number,
       now: number,
+      demand?: { readonly paths: readonly string[]; readonly videos: readonly string[] },
     ) => Effect.Effect<readonly DjLibraryMoodSong[], LibraryStoreError>;
     /** Keeps Library songs' feature matches for their ISRC, and misses for their retry window. */
     readonly keepDjLibraryMoodFeatures: (
@@ -2886,10 +2888,10 @@ const make = Effect.gen(function* () {
       ),
     countedListening: attempt("sum up counted listening", (db) => countedListening(db)),
 
-    pendingDjMoodSongs: (after, now) =>
+    pendingDjMoodSongs: (after, now, requested) =>
       attempt(
         "read pending DJ mood songs",
-        (db) => pendingDjMoodSongs(db, after, now),
+        (db) => pendingDjMoodSongs(db, after, now, undefined, requested),
         // The page's songs, not the page: an empty one logged as "1 row" looked like a stuck song.
         (page) => page.songs.length + page.unreadable.length,
       ),
@@ -2912,9 +2914,9 @@ const make = Effect.gen(function* () {
         djCatalogMoodFeatureRows,
         djMoodFeaturesSteps,
       ),
-    pendingDjLibraryMoodSongs: (afterTrackId, now) =>
+    pendingDjLibraryMoodSongs: (afterTrackId, now, demand) =>
       attempt("read pending DJ Library mood songs", (db) =>
-        pendingDjLibraryMoodSongs(db, afterTrackId, now),
+        pendingDjLibraryMoodSongs(db, afterTrackId, now, undefined, demand),
       ),
     keepDjLibraryMoodFeatures: (writes) =>
       writeAttempt("save DJ Library mood features", () => keepDjLibraryMoodFeatures(db, writes)),

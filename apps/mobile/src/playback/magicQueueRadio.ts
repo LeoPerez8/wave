@@ -1,4 +1,5 @@
 /** Magic Queue reads its seed's radio and ranks it with the last available Wave signals. */
+import { soundDemand } from "@/dj/soundDemand";
 import {
   catalogSeedKey,
   djFirstRadioSong,
@@ -195,6 +196,10 @@ export const startMagicRadioRead = (
     const yt = yield* YtMusic;
     const context = yield* Effect.context<LibraryStore>();
     const seeds = drawn.length > 0 ? drawn : [legacySeed(session)];
+    soundDemand.videos([
+      ...session.seedVideoIds,
+      ...seeds.flatMap((seed) => (seed.videoId ? [seed.videoId] : [])),
+    ]);
     const liked = ((sessionNow?.() ?? session).likedRadios ?? []).filter(
       (radio) =>
         !seeds.some(
@@ -439,8 +444,10 @@ const rankMagicRadios = (
           radios.flatMap((radio) => radio.audio),
         ).pipe(Effect.orElseSucceed(() => undefined));
         // A stream's own genre, or its hint, as a Library song's: one read for the radios' songs.
+        const radioVideos = radios.flatMap((radio) => radio.audio.map((song) => song.videoId));
+        soundDemand.videos(radioVideos);
         const streamGenres = yield* store
-          .streamGenres(radios.flatMap((radio) => radio.audio.map((song) => song.videoId)))
+          .streamGenres(radioVideos)
           .pipe(Effect.orElseSucceed((): ReadonlyMap<string, StreamGenres> => new Map()));
         const signals = current.radioSignals;
         // Ranked in background slices (#1350): a batch never holds the JS thread past 8 ms at a time.

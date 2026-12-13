@@ -264,6 +264,10 @@ test("DJ mood features read off the thread in one statement each, as the synchro
     // Library songs downloaded from the first videos go by their stream features.
     for (const [at, id] of fixture.songIds.slice(0, 50).entries())
       fixture.db.run(sql`UPDATE tracks SET video_id = ${videoIds[at]!} WHERE id = ${id}`);
+    fixture.db.run(sql`UPDATE candidate_songs SET song=(
+      SELECT json_object('title',title,'artists',json_array(artist_credit),'durationMs',duration_ms)
+      FROM tracks WHERE tracks.video_id=candidate_songs.video_id)
+      WHERE video_id IN (SELECT video_id FROM tracks WHERE video_id IS NOT NULL)`);
     const log = await appLog();
     const here = await loadLibraryStore(root, fixture.db);
     const away = await loadLibraryStore(root, fixture.db, { offThreadReads: true });

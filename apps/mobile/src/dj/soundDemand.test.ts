@@ -1,0 +1,33 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { soundDemand } from "./soundDemand.ts";
+
+test("Fix Songs, playback, seed and overlapping candidates wake one background pass", () => {
+  const turns: (() => void)[] = [];
+  let wakes = 0;
+  const stop = soundDemand.listen(
+    (turn) => turns.push(turn),
+    () => wakes++,
+  );
+  try {
+    soundDemand.fix([{ path: "complete" }]);
+    soundDemand.fix();
+    soundDemand.videos(["playing"]);
+    soundDemand.videos(["seed", "playing", "candidate", "candidate"]);
+    assert.equal(wakes, 0);
+    assert.equal(turns.length, 1);
+    turns[0]!();
+    assert.equal(wakes, 1);
+    assert.deepEqual(soundDemand.take(), {
+      paths: ["complete"],
+      videos: ["playing", "seed", "candidate"],
+    });
+    soundDemand.fix();
+    assert.equal(turns.length, 2);
+    stop();
+    turns[1]!();
+    assert.equal(wakes, 1);
+  } finally {
+    stop();
+  }
+});

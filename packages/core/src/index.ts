@@ -4129,7 +4129,14 @@ export {
   playDownloadedSongsSteps,
 } from "./playDownloadedSongs.ts";
 export type { DownloadedSongsPick, PlayDownloadedSongsOptions } from "./playDownloadedSongs.ts";
-export { djAudioFeaturesByIsrc, isrcFromTag } from "./isrcTag.ts";
+export {
+  soundFields,
+  soundProfilesByIsrc,
+  type SoundField,
+  type SoundProfile,
+  djAudioFeaturesByIsrc,
+  isrcFromTag,
+} from "./isrcTag.ts";
 export { magicSessionSliders } from "./magicQueue.ts";
 export type {
   DjAction,

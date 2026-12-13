@@ -41,3 +41,37 @@ describe("a file's ISRC tag", () => {
     assert.equal(isrcFromTag("12RC17607839"), null);
   });
 });
+
+test("sound profiles keep valid dimensions independently, including zero and minor mode", async () => {
+  const { soundProfilesByIsrc } = await import("./index.ts");
+  const isrc = "USRC17607839";
+  assert.deepEqual(
+    soundProfilesByIsrc([
+      {
+        isrc,
+        energy: 0,
+        valence: 2,
+        acousticness: NaN,
+        tempo: 120,
+        danceability: 0.6,
+        instrumentalness: 0,
+        speechiness: 0.1,
+        liveness: 0.2,
+        key: 11,
+        mode: 0,
+      },
+      { isrc, valence: 0.5, key: -1, tempo: -10, mode: 0.5 },
+    ]).get(isrc),
+    {
+      energy: 0,
+      valence: 0.5,
+      tempo: 120,
+      danceability: 0.6,
+      instrumentalness: 0,
+      speechiness: 0.1,
+      liveness: 0.2,
+      key: 11,
+      mode: 0,
+    },
+  );
+});
