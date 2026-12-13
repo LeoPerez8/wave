@@ -19,6 +19,7 @@ import {
   largeCoverRadius,
   parseTrackId,
   playingStarSubject,
+  spokenWithAdder,
   streamedSongCover,
 } from "@wave/core";
 import { Image } from "expo-image";
@@ -61,6 +62,8 @@ import { useStreamedArtistLink } from "@/ytmusic/streamedArtist";
 import { nowPlayingLibraryArtistLink } from "./artistLink";
 import { usePlayingYtSong } from "./hooks";
 import { MarqueeText, useMarqueeGroup, type MarqueeGroup } from "./Marquee";
+import { usePlayingAdder } from "./playingAdder";
+import { MemberCircle } from "@/catalog/MemberCircle";
 import { openRelated } from "./openRelated";
 import {
   nowPlayingSongActions,
@@ -204,6 +207,8 @@ type LinkProps = {
   /** The scrolling lines it belongs to, and its place among them. */
   marquee: MarqueeGroup;
   line: number;
+  /** What TalkBack reads, when more than [label]: the artist line ends with who added the song. */
+  spoken?: string;
 };
 
 /** A line of metadata that opens its album or artist screen; a long one scrolls. */
@@ -215,6 +220,7 @@ function MetaLink({
   revealsCurrentScreen,
   marquee,
   line,
+  spoken,
 }: LinkProps) {
   const text = (
     <MarqueeText
@@ -222,14 +228,22 @@ function MetaLink({
       group={marquee}
       index={line}
       kind="detail"
-      standalone={open === null}
+      standalone={open === null && spoken === undefined}
     />
   );
-  if (open === null) return text;
+  if (open === null) {
+    return spoken === undefined ? (
+      text
+    ) : (
+      <View accessible accessibilityLabel={spoken}>
+        {text}
+      </View>
+    );
+  }
   return (
     <Press
       accessibilityRole="link"
-      accessibilityLabel={label}
+      accessibilityLabel={spoken ?? label}
       accessibilityHint={hint}
       // The screen opens under Now Playing on this tap, while the sheet slides away.
       onPress={() => {
@@ -366,6 +380,8 @@ type Props = {
 
 /** The Related chevron's box: the title's line height, so the line is no taller for it. */
 const CHEVRON = 26;
+/** The star's column at the title's end, where the artist line shows who added the song. */
+const ADDER_COLUMN = CELL * 5;
 /** What its touch target gains on each side, to reach 48. */
 const CHEVRON_SLOP = (48 - CHEVRON) / 2;
 
@@ -379,10 +395,11 @@ const CHEVRON_SLOP = (48 - CHEVRON) / 2;
  * page, else the YouTube Music artist page) while YT Music is on.
  */
 export function PlayerView({ item, details }: Props) {
-  const { strings } = useLocalisation();
+  const { strings, language } = useLocalisation();
   useRenderCount("PlayerView");
   useRenderCost("PlayerView");
   const title = item.title ?? strings.playbackText.unknownTitle;
+  const adder = usePlayingAdder();
   const artist = details?.artist ?? item.artist ?? strings.playbackText.unknownArtist;
   const album = details?.album ?? item.album ?? strings.playbackText.unknownAlbum;
   const failure = useSyncExternalStore(playbackState.subscribe, playbackState.get);
@@ -480,25 +497,38 @@ export function PlayerView({ item, details }: Props) {
           </View>
           <FavoriteStar title={title} />
         </View>
-        <MetaLink
-          label={artist}
-          open={
-            openLocalArtist !== null
-              ? openLocalArtist
-              : streamedTo !== undefined
-                ? () => followStreamedArtistLink(streamedTo)
-                : null
-          }
-          hint={strings.playbackText.opensTheArtist}
-          timingKind="artistLink"
-          marquee={marquee}
-          line={1}
-          revealsCurrentScreen={
-            openLocalArtist !== null
-              ? details !== null && details.artistIds.length > 0 && artistTo === undefined
-              : streamedTo?.kind === "here"
-          }
-        />
+        {/* Who added the song ends the artist line, in the star's column; the artist shrinks first. */}
+        <View className="flex-row items-center" style={{ gap: CELL }}>
+          <View className="min-w-0 flex-1">
+            <MetaLink
+              label={artist}
+              spoken={
+                adder === undefined ? undefined : spokenWithAdder(artist, adder.name, language)
+              }
+              open={
+                openLocalArtist !== null
+                  ? openLocalArtist
+                  : streamedTo !== undefined
+                    ? () => followStreamedArtistLink(streamedTo)
+                    : null
+              }
+              hint={strings.playbackText.opensTheArtist}
+              timingKind="artistLink"
+              marquee={marquee}
+              line={1}
+              revealsCurrentScreen={
+                openLocalArtist !== null
+                  ? details !== null && details.artistIds.length > 0 && artistTo === undefined
+                  : streamedTo?.kind === "here"
+              }
+            />
+          </View>
+          {adder !== undefined && (
+            <View style={{ width: ADDER_COLUMN, alignItems: "center" }}>
+              <MemberCircle initial={adder.initial} photoUrl={adder.photoUrl} />
+            </View>
+          )}
+        </View>
         {notice === null ? (
           <MetaLink
             label={album}

@@ -1,9 +1,9 @@
 /**
  * The Collaboration screen, the invite search, the Library's invites, an invite's preview, the
- * slimmer playlist menu, the cover's image card and Up Next's adders (canvas scenarios). The
- * canvas has no sync service to ask: the scenario makes the playlist with the most songs
- * collaborative in the canvas's own database, spreads its songs over four members, and fills
- * the invite stores the screens follow. Nothing here reaches the snapshot file.
+ * slimmer playlist menu, the cover's image card, and who added each song in Up Next, the Queue's
+ * header and Now Playing (canvas scenarios). The canvas has no sync service to ask: the scenario
+ * makes the playlist with the most songs collaborative in the canvas's own database, spreads its
+ * songs over four members, and fills the invite stores the screens follow. Nothing here reaches the snapshot file.
  */
 import type { PlaylistRow } from "@wave/client";
 import type { CollaborationMember, InviteAccount } from "@wave/core";
@@ -192,6 +192,42 @@ const strings = async () =>
 
 const ROUTE = "/library/playlists";
 
+/**
+ * Plays [playlist], made collaborative, from its first song, and opens Now Playing; false when
+ * the playlist can't be read. The canvas's player holds its saved queue: the playlist's queue is
+ * set as a play sets it, each entry keeping its place in the playlist.
+ */
+const playCollaborative = async (playlist: PlaylistRow): Promise<boolean> => {
+  await dismissNotice();
+  await seedCollaboration(playlist);
+  const detail = await read((store) => store.getPlaylist(playlist.id));
+  if (detail === null) return false;
+  const { queueState } = await import("@/playback/Queue");
+  const entries = detail.items.flatMap((entry, index) =>
+    entry.source === "library"
+      ? [
+          {
+            key: `canvas-${index}`,
+            trackId: String(entry.track.id),
+            contextIndex: index,
+            itemId: entry.itemId,
+          },
+        ]
+      : [],
+  );
+  queueState.set({
+    ...queueState.get(),
+    context: { kind: "playlist", id: String(playlist.id) },
+    entries,
+    index: 0,
+    nextKey: entries.length,
+  });
+  await pause(800);
+  const { openNowPlaying } = await import("@/nowPlaying/sheet");
+  openNowPlaying();
+  return true;
+};
+
 export const COLLABORATION_SCENARIOS: readonly CanvasScenario[] = [
   {
     name: "collaboration-screen",
@@ -327,41 +363,26 @@ export const COLLABORATION_SCENARIOS: readonly CanvasScenario[] = [
   },
   {
     name: "up-next-adders",
-    shows: "Up Next playing a collaborative playlist: each song ends with who added it.",
+    shows:
+      "The Queue playing a collaborative playlist: the header's song and each Up Next song end with who added it.",
     route: ROUTE,
     target: "playlist",
     open: async (playlist) => {
-      await dismissNotice();
-      await seedCollaboration(playlist);
-      const detail = await read((store) => store.getPlaylist(playlist.id));
-      if (detail === null) return;
-      // The canvas's player holds its saved queue: the playlist's queue is set as a play sets it.
-      const { queueState } = await import("@/playback/Queue");
-      const entries = detail.items.flatMap((entry, index) =>
-        entry.source === "library"
-          ? [
-              {
-                key: `canvas-${index}`,
-                trackId: String(entry.track.id),
-                contextIndex: index,
-                itemId: entry.itemId,
-              },
-            ]
-          : [],
-      );
-      queueState.set({
-        ...queueState.get(),
-        context: { kind: "playlist", id: String(playlist.id) },
-        entries,
-        index: 0,
-        nextKey: entries.length,
-      });
-      await pause(800);
-      const { openNowPlaying } = await import("@/nowPlaying/sheet");
-      openNowPlaying();
+      if (!(await playCollaborative(playlist))) return;
       const queue = (await strings()).playbackText.queue;
       (await waitFor(() => labelled(queue))).click();
       await pause(5000);
+    },
+  },
+  {
+    name: "now-playing-adder",
+    shows:
+      "Now Playing on a collaborative playlist's song: who added it, at the end of the artist line under the star.",
+    route: ROUTE,
+    target: "playlist",
+    open: async (playlist) => {
+      if (!(await playCollaborative(playlist))) return;
+      await pause(3000);
     },
   },
 ];
