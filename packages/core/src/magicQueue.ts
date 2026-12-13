@@ -18,7 +18,13 @@ import {
   type DjRound,
 } from "./djRounds.ts";
 import { type GenreProfile, type GenreProfileOf, type GenreTagged } from "./genreAffinity.ts";
-import { commonStyle, songFamilies, songHintFamilies, songStyle } from "./genreMixes.ts";
+import {
+  commonStyle,
+  songFamilies,
+  songHintFamilies,
+  songStyle,
+  songStyles,
+} from "./genreMixes.ts";
 import type { MixSliders } from "./mixSliders.ts";
 import { parseOrbitSummary, type OrbitSummary } from "./orbitSummary.ts";
 import type { PlayEnd } from "./playEvents.ts";
@@ -87,6 +93,8 @@ export interface MagicSong {
    * own tags; radio songs carry no style.
    */
   readonly style: string | null;
+  /** Every supported explicit style key, preserved for offline recommendation replay. */
+  readonly styles?: readonly string[];
   /**
    * Its genre hint's family key (`songHintFamilies`), when it has no genre known: weighed at
    * reduced weight (`GENRE_HINT_WEIGHT`), and never the only reason to leave it out. Absent
@@ -114,6 +122,11 @@ export const magicLibrarySongs = (
   return magicSongMapper(keys);
 };
 
+const retainedStyles = (song: Parameters<typeof songStyles>[0]) => {
+  const styles = songStyles(song);
+  return styles.length ? { styles } : {};
+};
+
 const magicSongMapper =
   (keys: ReadonlyMap<number, MagicArtistKey>) =>
   (song: MagicLibrarySong): MagicSong => {
@@ -125,6 +138,7 @@ const magicSongMapper =
       artists: song.artistIds.flatMap((id) => keys.get(id) ?? []),
       genre,
       style: songStyle(song),
+      ...retainedStyles(song),
       ...(hint === null ? {} : { hint }),
     };
   };
@@ -193,9 +207,22 @@ export const magicYtSong = (
 ): MagicSong => {
   const artists = song.artists.map(magicArtistKey);
   const own = streamGenreKeys(known);
-  if (own.genre !== null) return { trackId: song.trackId, artists, genre: own.genre, style: null };
+  if (own.genre !== null)
+    return {
+      trackId: song.trackId,
+      artists,
+      genre: own.genre,
+      style: null,
+      ...retainedStyles({ genres: known?.genres ?? null }),
+    };
   if (own.hint !== null)
-    return { trackId: song.trackId, artists, genre: null, style: null, hint: own.hint };
+    return {
+      trackId: song.trackId,
+      artists,
+      genre: null,
+      style: null,
+      hint: own.hint,
+    };
   let genre: string | null = null;
   for (const artist of song.artists) {
     genre = dominantFamily(profileOf(artist));

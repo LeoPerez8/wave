@@ -1,10 +1,16 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { pendingStreamedGenres, keepStreamedGenre, streamedSongGenres } from "./streamedGenres.ts";
-import { openTestDatabase, reopenTestDatabase } from "./testDatabase.ts";
+import {
+  pendingStreamedGenres,
+  keepStreamedGenre,
+  streamedSongGenres,
+  streamGenres,
+} from "./streamedGenres.ts";
+import { addTrack, openTestDatabase, reopenTestDatabase } from "./testDatabase.ts";
 import { playEvents } from "./schema.ts";
+import { selectSongGenres } from "./tracks.ts";
 import { decideGenre } from "@wave/core";
-import { keepGenreClassification, videoGenreCopy } from "./genreClassifications.ts";
+import { keepGenreClassification, trackGenreCopy, videoGenreCopy } from "./genreClassifications.ts";
 
 test("history fill visits each video once, persisting genres and misses across reads", async () => {
   let db = await openTestDatabase();
@@ -98,3 +104,40 @@ test("a confirmed genre classification takes precedence over the older Deezer an
   );
   assert.deepEqual(streamedSongGenres(db, ["v1"]), [{ id: "v1", genre: "Jazz", genres: null }]);
 });
+
+for (const streamFirst of [true, false])
+  test(
+    "shared recording retains styles when " +
+      (streamFirst ? "stream" : "download") +
+      " arrives first",
+    async () => {
+      const db = await openTestDatabase();
+      const trackId = addTrack(db, { title: "Two Rooms", artist: "A Band", album: "Rooms" });
+      const decision = decideGenre({
+        claims: [
+          {
+            source: "catalog",
+            origin: "catalog",
+            version: "1",
+            rights: "terms",
+            scope: "recording",
+            reliable: true,
+            genres: ["House", "Pagode"],
+          },
+        ],
+      });
+      const copies = [trackGenreCopy(trackId), videoGenreCopy("v-shared")];
+      if (streamFirst) copies.reverse();
+      for (const copy of copies)
+        keepGenreClassification(db, "recording-shared", [copy], decision, "rules", 1);
+      assert.deepEqual(selectSongGenres(db).find((row) => row.id === trackId)?.genres, [
+        "House",
+        "Pagode",
+      ]);
+
+      assert.deepEqual(streamedSongGenres(db, ["v-shared"]), [
+        { id: "v-shared", genre: "House", genres: ["House", "Pagode"] },
+      ]);
+      assert.deepEqual(streamGenres(db, ["v-shared"]).get("v-shared")?.genres, ["House", "Pagode"]);
+    },
+  );

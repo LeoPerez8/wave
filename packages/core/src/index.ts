@@ -2813,6 +2813,7 @@ export {
   genreMixSeeds,
   genreStyle,
   songStyle,
+  songStyles,
 } from "./genreMixes.ts";
 export type {
   GenreFamily,
@@ -3496,6 +3497,14 @@ export {
   magicRadioExclusions,
   magicRadioExclusionsSteps,
 } from "./magicRadioLearning.ts";
+export {
+  magicQueueTransitionOrder,
+  magicTransitionDistance,
+  MAGIC_QUEUE_TRANSITIONS_EXPERIMENT,
+  type MagicQueueTransitionEvidence,
+  type MagicQueueTransitionOptions,
+  type MagicQueueTransitionSong,
+} from "./magicQueueTransitions.ts";
 export {
   rankRadioSongs,
   rankRadioSongsSteps,

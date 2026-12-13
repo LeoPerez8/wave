@@ -102,3 +102,88 @@ catalogue titles, so the homonym guard isn't replayed.
 The owner's report on this run, with the inspection findings and the recommendation, is
 `docs/research/genre-pilot-report.md`. The inspection notes that name recordings stay in the pilot
 directory as `inspection.md`.
+
+## Usable evidence in radio queues (#2143)
+
+```sh
+node scripts/genre-pilot/measure-usable-evidence.ts
+```
+
+This reads the frozen sample, baseline, fill and replay outputs. It reports the processed copy and
+recording inventory; confirmed, provisional, conflicting and unknown replay outcomes; family and
+distinct-style coverage by evidence origin; provisional hints; and cached sound features by origin.
+Pending and cleared states are reported as unavailable when the frozen inputs do not record them.
+The style comparison follows #2142: only direct or confirmed rows are eligible, and a recording is
+distinct when its first Core style key is not a standard family key.
+
+An authorized real radio sample is optional. Supply a separate file as `radio-batches.json` in this
+private directory, or set `WAVE_RADIO_SAMPLE` to its path. The input must declare
+`{"kind":"recorded-radio-sample","authorized":true,"synthetic":false}` and contain
+`sessions`, each with ordered `batches`, each with ordered `songs`. A song has a local-only
+`recording` key, evidence entries (`origin`, optional `family`, `style`, and `provisional`), and
+optional sound `features` keyed by origin. Session boundaries do not produce a pair; adjacent songs
+across batches in the same session do. Reports contain aggregates; the optional
+`radio-baseline-orders.json` keeps recording keys local beside the other private pilot data.
+
+The existing `queue.json` is a synthetic simulation summary and is deliberately not read as a real
+radio sample. With no authorized radio sample, pair coverage and baseline orders are reported as
+unavailable. The report and all inputs remain outside the repository. Repeated runs check that the
+same frozen inputs reproduce the same totals and orders.
+
+### Replaying the frozen radio pages
+
+Set `WAVE_REPLAY_CAPTURE=1` instead of supplying a sessions file to replay the private catalog
+study's first pages. Under `open-check/queue-eval`, each `poolNNN.json` named by
+`frozen-inputs.json` must match its SHA-256. Each page has a seed and an ordered page of tracks.
+Join video IDs only to identified frozen recordings. An unmatched video keeps its own key with
+unknown evidence. Optional `dj-features.json` holds a `features` list keyed by numeric recording
+index and origin, with energy, valence, acousticness and mode.
+
+Rebuild each first batch twice using Core's streamed ranking and batch completion at step 3 for
+faithfulness and popularity, excluding the seed and videos. Each seed starts an independent
+session. No personal taste, prior signals or inferred continuations are added. Family and style
+comparisons use the common Wave taxonomy across sources. Sound features require a shared origin.
+The evidence describes what the frozen inventory could supply, including styles a streamed
+candidate may lose during ranking.
+
+On 13 December 2026, 25 hash-verified pages (1,250 candidate positions) gave 25 seeds and 225
+recommendations. Of 225 adjacent pairs including the seed transitions, 50 had a recognized family
+on both sides and none had distinct styles on both sides. No pair had provisional hints on both
+sides. These are reconstructed batches, not observed listening sessions. Repeated baseline replay
+produced identical orders.
+The capture contains no append boundaries or DJ feature cache, so those measurements remain
+unavailable. The synthetic tests cover append boundaries independently.
+
+The measurement also compares the Core-ranked baseline with Core's `magicQueueTransitionOrder`
+using distinct styles only, cached DJ features only, and both. All variants use identical held-out
+sessions and candidate membership. The score gap and minimum improvement are frozen at 0.05.
+Aggregate reports include changed share, displacement, comparable-edge jumps, artist repeats,
+constraint violations and measured ordering time. Artist groups remain together in the held-out
+sample; calibration is reported unavailable when no calibration sessions exist. Synthetic tests
+cover randomized blind A/B order, preference and seed-fit scoring, ties, abstentions and the
+40-comparison gate. The run records no listening votes. Fewer than 40 changed transitions keeps
+rollout off; reports and any blind plan stay in the private pilot directory.
+
+### Frozen transition comparison (#2147)
+
+The 25 first pages above all went to evaluation. No separate development sessions were available,
+so the thresholds were fixed before replay, without fitting on those pages. Neither adjacent styles
+nor cached DJ features were available in pairs. All four orders matched on all 225 edges. Each
+had 26 adjacent artist repetitions, zero displacement and zero invariant violations. No eligible
+A/B comparison could be heard. The result is inconclusive. Keep the experiment disabled.
+
+The timer covers only ordering the already selected recommendations. Device first-play latency
+and the cost of a batch append cannot be inferred from first pages. The report counts a changed
+edge if either endpoint differs. An origin called `joint-support` means the stored decision lacks
+per-label attribution across its contributors.
+
+Keep the administrator's `transition-listening-plan.json` separate from `transition-ballot.json`.
+Freeze both before listening and save responses separately from generated files. A ballot's A
+means the first option heard and B the second. Join responses by comparison ID to the private key
+for scoring. Count incomplete responses as abstentions. Require 40 complete comparisons, at least
+26 smoothness wins, no more seed-fit losses than wins, and no invariant violations.
+
+The private `ambiente-audit.json` holds indices for a separate review of Ambiente, sampled evenly
+through each group of standalone and combined labels, up to 20 per group. Compare musical ambient,
+environmental recordings and borderline cases by ear before considering any mapping. No listening
+judgments were collected in this run.

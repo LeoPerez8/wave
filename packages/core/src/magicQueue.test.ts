@@ -344,6 +344,16 @@ describe("A Magic Queue's songs from both sources", () => {
     });
   });
 
+  test("a Library and streamed copy retain the same multiple explicit styles", () => {
+    const local = fromLibrary({ id: 12, artistIds: [2], genres: ["House", "Pagode"] });
+    const stream = magicYtSong({ trackId: "yt:12", artists: ["Paramore"] }, profileOf, {
+      genres: ["House", "Pagode"],
+    });
+    assert.deepEqual(local.styles, ["house", "pagode"]);
+    assert.deepEqual(stream.styles, local.styles);
+    assert.equal(local.genre, stream.genre);
+  });
+
   test("a YouTube Music song's genre comes from its artist's Deezer profile", () => {
     const deezer = magicYtSong({ trackId: "yt:d", artists: ["Nobody", "Deezer Band"] }, profileOf);
     assert.equal(deezer.genre, metal!.keys().next().value);

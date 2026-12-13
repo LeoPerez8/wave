@@ -1,4 +1,7 @@
 /** Magic Queue keeps its seed in the lead while learning from liked-song radios. */
+import { magicQueueTransitionOrder } from "./magicQueueTransitions.ts";
+import type { DjAudioFeatures } from "./djMood.ts";
+import type { MagicSong } from "./magicQueue.ts";
 import { filterSteps, finishSteps } from "./buildSteps.ts";
 import { radioRankingBatchSteps, type RankedRadioSong } from "./radioRanking.ts";
 import { djRoundGivenBack, type DjTurn } from "./djRounds.ts";
@@ -224,6 +227,59 @@ export const magicRadioReadPlan = (
   };
 };
 
+/** Read the playable tail and already resident evidence only at the last slice. */
+export interface MagicBatchTransitions {
+  readonly shuffle: boolean;
+  readonly faithfulness: number;
+  readonly preceding: MagicSong;
+  readonly featureOf?: (trackId: string) => DjAudioFeatures | undefined;
+}
+
+function smoothBatch(
+  selected: RankedRadioSong[],
+  seed: readonly RankedRadioSong[],
+  liked: readonly RankedRadioSong[],
+  session: MagicSession,
+  context: MagicBatchTransitions,
+) {
+  const { preceding, featureOf } = context;
+  if (
+    !preceding.artists.length ||
+    session.radioSignals?.some(
+      (signal) =>
+        signal.song.trackId === preceding.trackId &&
+        (signal.kind === "skip" || signal.kind === "removed"),
+    )
+  )
+    return;
+  const styles = new Map<string, readonly string[]>();
+  const features = new Map<string, DjAudioFeatures>();
+  for (const song of [preceding, ...selected]) {
+    if (!song.hint && song.styles?.length) styles.set(song.trackId, song.styles);
+    const feature = featureOf?.(song.trackId);
+    if (feature) features.set(song.trackId, feature);
+  }
+  const candidates = selected.map((song) => ({
+    song,
+    trackId: song.trackId,
+    artists: song.artists,
+    score: song.score,
+    pool:
+      (seed.includes(song) ? "seed" : liked.includes(song) ? "liked" : song.trackId) +
+      ":" +
+      song.source,
+    priority: 0,
+  }));
+  const ordered = magicQueueTransitionOrder(candidates, {
+    enabled: true,
+    precedingTrackId: preceding.trackId,
+    precedingArtists: preceding.artists,
+    styles,
+    features,
+  });
+  selected.splice(0, selected.length, ...ordered.map((row) => row.song));
+}
+
 /**
  * Selects and commits a ranked batch against the latest session, including
  * recording aliases. A short batch fills its missing places from [fallback]'s
@@ -236,8 +292,9 @@ export const completeMagicRadioBatch = (
   liked: readonly RankedRadioSong[],
   fallback?: () => MagicRadioFallback,
   jam?: readonly JamMemberTaste[],
+  transition?: () => MagicBatchTransitions | null,
 ): CompletedMagicRadioBatch =>
-  finishSteps(completeMagicRadioBatchSteps(session, seed, liked, fallback, jam));
+  finishSteps(completeMagicRadioBatchSteps(session, seed, liked, fallback, jam, transition));
 
 /** The rankings a short faithful batch fills its missing places from. */
 export interface MagicRadioFallback {
@@ -265,6 +322,7 @@ export function* completeMagicRadioBatchSteps(
   liked: readonly RankedRadioSong[],
   fallback?: () => MagicRadioFallback,
   jam?: readonly JamMemberTaste[],
+  transition?: () => MagicBatchTransitions | null,
 ): Generator<void, CompletedMagicRadioBatch> {
   const eligible = yield* magicRadioEligibleSteps(session, both(seed, liked));
   const eligibleSeed = yield* filterSteps(seed, eligible);
@@ -346,11 +404,10 @@ export function* completeMagicRadioBatchSteps(
         { size: remaining, newMusicShare: fillShare() },
       )),
     );
-  const trackIds = selected.map((song) => song.trackId);
-  if (trackIds.length === 0)
+  if (selected.length === 0)
     return {
       session: round === undefined ? session : { ...session, djRound: round },
-      trackIds,
+      trackIds: [],
       songs: selected,
     };
   const used = new Set<string>();
@@ -358,6 +415,19 @@ export function* completeMagicRadioBatchSteps(
     used.add(id);
     yield;
   }
+  // Fallback fills have their own tier. Keep the entire batch stable if one was needed.
+  if (
+    transition &&
+    !fills &&
+    !session.dj &&
+    session.seed.kind !== "dj" &&
+    !magicSessionIsJam(session)
+  ) {
+    const context = transition();
+    if (context && !context.shuffle && context.faithfulness !== 5)
+      smoothBatch(selected, eligibleSeed, eligibleLiked, session, context);
+  }
+  const trackIds = selected.map((song) => song.trackId);
   for (const song of selected) {
     used.add(song.trackId);
     if (song.song !== null) used.add(ytTrackId(song.song.videoId));

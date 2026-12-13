@@ -30,6 +30,7 @@ import {
   queueLengthsToRead,
   type QueueTimeAhead,
   magicYtSong,
+  MAGIC_QUEUE_TRANSITIONS_EXPERIMENT,
   magicQueueLibraryOnlyLine,
   magicSessionAccounts,
   magicSessionDisliked,
@@ -60,6 +61,7 @@ import {
   type MagicTasteMember,
   type YtSong,
   ytTrackId,
+  parseTrackId,
 } from "@wave/core";
 import * as Effect from "effect/Effect";
 import * as Cause from "effect/Cause";
@@ -97,6 +99,7 @@ import {
   magicQueueDjLibraryRanking,
   magicQueueFirstRadioSong,
   magicQueueYtCandidates,
+  magicStreamedSong,
   releaseMagicRadioRead,
   startMagicRadioRead,
 } from "./magicQueueRadio";
@@ -1021,6 +1024,33 @@ export const layer = Layer.effectDiscard(
             yt.fallback,
             // A Jam shares the batch's places among its members (`jamSharedBatchSteps`).
             magicSessionMemberTastes(session, latestTasteProfile(), sessionOrbitLibraryId(session)),
+            MAGIC_QUEUE_TRANSITIONS_EXPERIMENT && yt.transitionData
+              ? () => {
+                  const queueNow = queueState.get();
+                  const id = queueNow.entries.at(-1)?.trackId;
+                  const data = yt.transitionData;
+                  if (!id || !data) return null;
+                  const track = queueTracks.get().get(id);
+                  const preceding =
+                    data.playableMagic.find((song) => song.trackId === id) ??
+                    data.previousFound.find((song) => song.trackId === id) ??
+                    (track
+                      ? magicStreamedSong({ id, artists: track.artists ?? [track.artist] })
+                      : null);
+                  if (!preceding) return null;
+                  return {
+                    preceding,
+                    shuffle: queueNow.shuffle,
+                    faithfulness: sliders.faithfulness,
+                    featureOf: (key: string) => {
+                      const ref = parseTrackId(key);
+                      return ref?.kind === "yt"
+                        ? data.moodFeatures.get(ref.videoId)
+                        : data.libraryMoodFeatures.get(key);
+                    },
+                  };
+                }
+              : undefined,
           ),
           freeTurnEffect,
         );
@@ -1037,6 +1067,8 @@ export const layer = Layer.effectDiscard(
             yt: { ranked: yt.ranked, eligible: yt.eligible },
             refill: yt.refilled,
           } satisfies MagicBatchOutcome;
+        if (MAGIC_QUEUE_TRANSITIONS_EXPERIMENT && activeMagicSession() !== session)
+          return { kind: "dropped" } satisfies MagicBatchOutcome;
         save(batch.session);
         const songs = batchQueueTracks(batch, library.songs);
         yield* queue.dispatch({ type: "append", trackIds: songs.map((song) => song.id) }, songs);

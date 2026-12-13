@@ -20,6 +20,7 @@ import {
   magicFaithfulGenreProfile,
   magicSeedProfile,
   magicYtSong,
+  MAGIC_QUEUE_TRANSITIONS_EXPERIMENT,
   magicQueueRunsWithoutYtMusic,
   magicSessionDisliked,
   availableMagicSongsSteps,
@@ -99,21 +100,22 @@ const radioReaders = createAppSongRadioReaders("Magic Queue");
 
 /**
  * What a session's [mood] filters by: the catalog's and the Library's mood features and the
- * genres of [catalog]'s songs. None is read without a mood, and a failed read gives none.
+ * genres of [catalog]'s songs. Only the opt-in transition experiment can also request features without a mood.
  */
 const readMoodFeatures = (
   store: LibraryStore["Service"],
   mood: readonly unknown[],
   catalog: readonly CatalogSong[],
+  transitions = false,
 ) =>
   Effect.gen(function* () {
     // The catalog's features by a join, not its thousands of video ids (#1584).
     const moodFeatures =
-      mood.length === 0
+      mood.length === 0 && !transitions
         ? new Map()
         : yield* store.djCatalogMoodFeatures().pipe(Effect.orElseSucceed(() => new Map()));
     const libraryMoodFeatures =
-      mood.length === 0
+      mood.length === 0 && !transitions
         ? new Map()
         : yield* store.djLibraryMoodFeatures().pipe(Effect.orElseSucceed(() => new Map()));
     const genreRows =
@@ -268,6 +270,7 @@ export const magicQueueYtCandidates = (
       return {
         candidates: [],
         likedCandidates: [],
+        transitionData: null,
         fallback: undefined,
         ranked: 0,
         eligible: 0,
@@ -317,6 +320,7 @@ const rankMagicRadios = (
       store,
       mood,
       catalog,
+      MAGIC_QUEUE_TRANSITIONS_EXPERIMENT && session.dj === undefined,
     );
     const artists = [...new Set(seeds.flatMap((seed) => seed.artists))];
     const readers = radioReaders(yt, context);
@@ -527,11 +531,15 @@ const rankMagicRadios = (
       : unknown.seed.length + unknown.liked.length > 0
         ? () => unknown
         : undefined;
+    const previousFound = found;
     found = [...candidates, ...likedCandidates, ...unknown.seed, ...unknown.liked];
     const songs = read.reduce((sum, { page }) => sum + (page?.songs.length ?? 0), 0);
     return {
       candidates,
       likedCandidates,
+      transitionData: MAGIC_QUEUE_TRANSITIONS_EXPERIMENT
+        ? { previousFound, playableMagic, moodFeatures, libraryMoodFeatures }
+        : null,
       fallback,
       ranked: songs,
       eligible:
