@@ -553,23 +553,85 @@ describe("kept queries (#1352)", () => {
     assert.equal(readsOf("home:plays"), 1);
   });
 
-  test("once Wave leaves the screen, kept queries catch up on the plays they waited out", () => {
+  test("once Wave leaves the screen, kept queries catch up once and ignore further plays while away", () => {
     const { queries, answer, readsOf, advance } = setup({ throttleMs: 1000, keptThrottleMs: 5000 });
     queries.keep("home:plays", { plays: true });
     answer("home:plays", "A");
     queries.change({ kind: "plays", ids: [4], burst: true });
     advance(60_000);
     queries.away(true);
-    assert.equal(readsOf("home:plays"), 1);
+    assert.equal(readsOf("home:plays"), 1, "catches up once on leaving");
     answer("home:plays", "B");
-    queries.change({ kind: "plays", ids: [5], burst: true });
-    advance(5000);
-    assert.equal(readsOf("home:plays"), 1);
-    answer("home:plays", "C");
+    // Plays while Wave stays in the background / screen off must not trigger repeated re-reads.
+    for (let id = 5; id <= 10; id++) {
+      queries.change({ kind: "plays", ids: [id], burst: true });
+      advance(30_000);
+      assert.equal(readsOf("home:plays"), 0, `play ${id} while away triggers no background read`);
+    }
     queries.away(false);
-    queries.change({ kind: "plays", ids: [6], burst: true });
+    // Coming back to a screen showing it catches up immediately.
+    const home = queries.attach(
+      "home:plays",
+      { plays: true },
+      { visible: true, onChange: () => {} },
+    );
+    assert.equal(readsOf("home:plays"), 1, "returning to sight catches up once");
+    answer("home:plays", "C");
+    assert.deepEqual(queries.current("home:plays"), { value: "C" });
+    home.hide();
+    queries.change({ kind: "plays", ids: [11], burst: true });
     advance(60_000);
     assert.equal(readsOf("home:plays"), 0);
+  });
+
+  test("a focused tab stays idle through background plays and catches up on resume", () => {
+    const { queries, answer, readsOf, advance } = setup();
+    queries.keep("home:plays", { plays: true });
+    queries.attach("home:plays", { plays: true }, { visible: true, onChange: () => {} });
+    answer("home:plays", "A");
+    queries.away(true);
+    for (let id = 1; id <= 5; id++) {
+      queries.change({ kind: "plays", ids: [id], burst: true });
+      advance(60_000);
+    }
+    assert.equal(readsOf("home:plays"), 0);
+    queries.away(false);
+    assert.equal(readsOf("home:plays"), 1);
+  });
+
+  test("leaving the screen with clean kept queries triggers zero reads while songs play in the background", () => {
+    const { queries, answer, readsOf, advance } = setup({ throttleMs: 1000, keptThrottleMs: 5000 });
+    queries.keep("stats:topAlbums", { plays: true, tracks: true });
+    answer("stats:topAlbums", "A");
+    queries.away(true);
+    assert.equal(readsOf("stats:topAlbums"), 0);
+    for (let id = 1; id <= 5; id++) {
+      queries.change({ kind: "plays", ids: [id], burst: true });
+      advance(60_000);
+    }
+    assert.equal(readsOf("stats:topAlbums"), 0, "zero reads across background song changes");
+    // Leaving again after returning catches up once for plays that waited out.
+    queries.away(false);
+    queries.away(true);
+    assert.equal(readsOf("stats:topAlbums"), 1);
+    answer("stats:topAlbums", "B");
+    queries.change({ kind: "plays", ids: [99], burst: true });
+    advance(60_000);
+    assert.equal(readsOf("stats:topAlbums"), 0);
+  });
+
+  test("returning to the foreground cancels a throttled away catch-up for a hidden kept query", () => {
+    const { queries, answer, readsOf, advance } = setup({ throttleMs: 1000, keptThrottleMs: 5000 });
+    queries.keep("stats:topArtists", { plays: true });
+    answer("stats:topArtists", "A");
+    queries.change({ kind: "plays", ids: [4], burst: true });
+    advance(1000);
+    queries.away(true);
+    assert.equal(readsOf("stats:topArtists"), 0, "waiting for keptThrottleMs");
+    advance(1000);
+    queries.away(false);
+    advance(60_000);
+    assert.equal(readsOf("stats:topArtists"), 0, "pending away catch-up cancelled on return");
   });
 
   test("a scan's batch still re-reads a kept query at the kept pace when a play reached it too", () => {

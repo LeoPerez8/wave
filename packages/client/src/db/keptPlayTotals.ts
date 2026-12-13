@@ -15,7 +15,6 @@ import {
   releaseTitle,
   sortKey,
   streamedCreditResolverSteps,
-  topEntityPlaysSteps,
   type CreditedPlayTotals,
   type KeptTotalsPlan,
   type SongPlayTotals,
@@ -802,18 +801,24 @@ interface KeptTotal {
   readonly latestPlayAt: number;
 }
 
+const boundOf = (limit: number | undefined): number | undefined =>
+  limit === undefined || !Number.isFinite(limit) ? undefined : Math.max(0, Math.floor(limit));
+
 /** The sums [plan] reads of every [kind] entity: its kept blocks and days, and its partial days' plays. */
 export const creditedTotals = (
   db: LibraryDatabase,
   kind: CreditKind,
   plan: KeptTotalsPlan,
+  limit?: number,
 ): KeptTotal[] => {
-  const totals = creditedTotalsSql(kind, plan);
+  const bound = boundOf(limit);
+  if (bound === 0) return [];
+  const totals = creditedTotalsSql(kind, plan, bound);
   return totals === null ? [] : db.all<KeptTotal>(totals);
 };
 
 /** `creditedTotals`' statement, for a reader that joins more to it; null when [plan] reads nothing. */
-const creditedTotalsSql = (kind: CreditKind, plan: KeptTotalsPlan): SQL | null => {
+const creditedTotalsSql = (kind: CreditKind, plan: KeptTotalsPlan, limit?: number): SQL | null => {
   const parts: SQL[] = [];
   const kept = (span: number, from: number, to: number) =>
     sql`SELECT entity, counted_plays, listened_ms, latest_play_at FROM credited_buckets
@@ -827,11 +832,62 @@ const creditedTotalsSql = (kind: CreditKind, plan: KeptTotalsPlan): SQL | null =
       CROSS JOIN play_credits AS c ON c.song = ${sql.raw(songKeySql("e"))} AND c.kind = ${kind}
       WHERE e.counted AND e.started_at BETWEEN ${plays.from} AND ${plays.to}`);
   if (parts.length === 0) return null;
-  return sql`WITH totals (entity, plays, listened, latest) AS (
+  const totals = sql`WITH totals (entity, plays, listened, latest) AS (
       ${sql.join(parts, sql` UNION ALL `)})
     SELECT entity, sum(plays) AS "countedPlays", sum(listened) AS "listenedMs",
       max(latest) AS "latestPlayAt"
     FROM totals GROUP BY entity HAVING sum(plays) > 0`;
+  if (limit === undefined || (kind !== "artist" && kind !== "album")) return totals;
+  const numericId = sql`ranked.entity GLOB '[0-9]*' AND ranked.entity NOT GLOB '*[^0-9]*'`;
+  if (kind === "artist")
+    return sql`WITH ranked AS (${totals})
+      SELECT ranked.entity AS entity, ranked."countedPlays", ranked."listenedMs", ranked."latestPlayAt"
+      FROM ranked
+      LEFT JOIN artists AS library_artist
+        ON ${numericId} AND library_artist.id = CAST(ranked.entity AS INTEGER)
+      LEFT JOIN played_entities AS online_artist
+        ON NOT (${numericId}) AND online_artist.kind = 'artist' AND online_artist.entity = ranked.entity
+      WHERE (
+        library_artist.id IS NOT NULL
+        AND (
+          EXISTS (SELECT 1 FROM track_artists WHERE track_artists.artist_id = library_artist.id)
+          OR EXISTS (
+            SELECT 1 FROM album_artists
+            JOIN tracks ON tracks.album_id = album_artists.album_id
+            WHERE album_artists.artist_id = library_artist.id
+          )
+        )
+      ) OR online_artist.entity IS NOT NULL
+      ORDER BY
+        ranked."countedPlays" DESC,
+        ranked."listenedMs" DESC,
+        ranked."latestPlayAt" DESC,
+        CASE WHEN library_artist.id IS NOT NULL THEN library_artist.sort ELSE online_artist.sort_key END,
+        CASE WHEN library_artist.id IS NOT NULL THEN 0 ELSE 1 END,
+        CASE WHEN library_artist.id IS NOT NULL THEN library_artist.id ELSE 0 END,
+        ranked.entity
+      LIMIT ${limit}`;
+  return sql`WITH ranked AS (${totals})
+    SELECT ranked.entity AS entity, ranked."countedPlays", ranked."listenedMs", ranked."latestPlayAt"
+    FROM ranked
+    LEFT JOIN albums AS library_album
+      ON ${numericId} AND library_album.id = CAST(ranked.entity AS INTEGER)
+    LEFT JOIN played_entities AS online_album
+      ON NOT (${numericId}) AND online_album.kind = 'album' AND online_album.entity = ranked.entity
+    WHERE (
+      library_album.id IS NOT NULL
+      AND EXISTS (SELECT 1 FROM artists WHERE artists.id = library_album.album_artist_id)
+      AND EXISTS (SELECT 1 FROM tracks WHERE tracks.album_id = library_album.id)
+    ) OR online_album.entity IS NOT NULL
+    ORDER BY
+      ranked."countedPlays" DESC,
+      ranked."listenedMs" DESC,
+      ranked."latestPlayAt" DESC,
+      CASE WHEN library_album.id IS NOT NULL THEN library_album.title_sort ELSE online_album.sort_key END,
+      CASE WHEN library_album.id IS NOT NULL THEN 0 ELSE 1 END,
+      CASE WHEN library_album.id IS NOT NULL THEN library_album.id ELSE 0 END,
+      ranked.entity
+    LIMIT ${limit}`;
 };
 
 const LIBRARY_ID = /^\d+$/u;
@@ -887,31 +943,33 @@ export const keptPlayedTotals = (
   window: StatsWindow,
   withAlbums: boolean,
   artistLimit?: number,
+  albumLimit?: number,
 ): PlayedEntityTotals | null => {
   if (!keptTotalsSettled(db)) return null;
   const plan = keptTotalsPlan(window);
-  const artistTotals = creditedTotals(db, "artist", plan);
-  const artistIds = libraryIds(artistTotals);
-  const artists = withItems<PlayedArtist>(
-    artistTotals,
-    new Map(
-      (artistIds.length === 0 ? [] : selectArtists(db, { ids: artistIds })).map((row) => [
-        row.id,
-        row,
-      ]),
-    ),
-    (row) => (row as ArtistRow).sort,
-    onlineEntities<PlayedArtist>(db, "artist", artistTotals),
-  );
-  if (!withAlbums)
-    return {
-      albums: [],
-      artists:
-        artistLimit === undefined
-          ? rankEntityPlays(artists, Infinity)
-          : finishSteps(topEntityPlaysSteps(artists, artistLimit)),
-    };
-  const albumTotals = creditedTotals(db, "album", plan);
+  const artistBound = boundOf(artistLimit);
+  const artists =
+    artistBound === 0
+      ? []
+      : (() => {
+          const artistTotals = creditedTotals(db, "artist", plan, artistBound);
+          const artistIds = libraryIds(artistTotals);
+          const hydrated = withItems<PlayedArtist>(
+            artistTotals,
+            new Map(
+              (artistIds.length === 0 ? [] : selectArtists(db, { ids: artistIds })).map((row) => [
+                row.id,
+                row,
+              ]),
+            ),
+            (row) => (row as ArtistRow).sort,
+            onlineEntities<PlayedArtist>(db, "artist", artistTotals),
+          );
+          return rankEntityPlays(hydrated, artistBound ?? Infinity);
+        })();
+  const albumBound = withAlbums ? boundOf(albumLimit) : 0;
+  if (albumBound === 0) return { albums: [], artists };
+  const albumTotals = creditedTotals(db, "album", plan, albumBound);
   const albumIds = libraryIds(albumTotals);
   const albums = withItems<PlayedAlbum>(
     albumTotals,
@@ -928,11 +986,8 @@ export const keptPlayedTotals = (
     onlineEntities<PlayedAlbum>(db, "album", albumTotals),
   );
   return {
-    albums: rankEntityPlays(albums, Infinity),
-    artists:
-      artistLimit === undefined
-        ? rankEntityPlays(artists, Infinity)
-        : finishSteps(topEntityPlaysSteps(artists, artistLimit)),
+    albums: rankEntityPlays(albums, albumBound ?? Infinity),
+    artists,
   };
 };
 
