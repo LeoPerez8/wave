@@ -1,6 +1,6 @@
 import { useLocalisation } from "@/localisation/localisation";
 import { formatNumber, type QueueContext, type GeniusLyricsHit, type SearchKind } from "@wave/core";
-import { useCallback, useMemo } from "react";
+import { memo, useCallback, useLayoutEffect, useMemo, useRef } from "react";
 import { View } from "react-native";
 
 import { artworkUri } from "@wave/client/artworkUri";
@@ -37,7 +37,7 @@ import {
   runMixedSongSwipe,
   songSelection,
 } from "@/songs/mixedSongs";
-import { SongList } from "@/songs/SongList";
+import { SongList, type SongListProps } from "@/songs/SongList";
 import type { SongListEntry } from "@/songs/songListSources";
 
 /** The list's songs' context (a tap plays what `playSearchSong` decides). */
@@ -108,17 +108,16 @@ function Hit({
   hit,
   top,
   onPress,
-  selection,
+  selecting,
 }: {
   hit: Exclude<SearchHit, { readonly kind: "song" }>;
   /** The top result says what type it is (genres, which have no card). */
   top: boolean;
   /** The row's tap (`tapResultRow`). */
   onPress: () => void;
-  selection: ListSelection<TrackItem>;
+  selecting: boolean;
 }) {
   const { strings } = useLocalisation();
-  const { selecting } = selection;
   const press = selecting ? ignore : onPress;
   const menu = (action: () => void) => (selecting ? ignore : action);
   switch (hit.kind) {
@@ -164,191 +163,241 @@ function Hit({
   }
 }
 
+// Events on a retained cell must act on the current query and current selection source.
+function useCurrentAction<A extends unknown[]>(action: (...args: A) => void) {
+  const current = useRef(action);
+  useLayoutEffect(() => {
+    current.current = action;
+  }, [action]);
+  return useCallback((...args: A) => current.current(...args), []);
+}
+
+type SlotProps = {
+  item: ResultRow;
+  selecting: boolean;
+  pending: boolean;
+  actions: Pick<
+    Props,
+    "integrated" | "onOpen" | "onShowAll" | "onShowAllLyrics" | "onGeniusHit" | "onRetryGenius"
+  >;
+};
+
+// resultRows rebuilds lightweight row wrappers. Keep a recycled cell when all its fields
+// (including the actual hit and not just its key) and actions still match.
+const ResultSlot = memo(
+  function ResultSlot({ item, selecting, pending, actions }: SlotProps) {
+    const { strings, language } = useLocalisation();
+    const { integrated, onOpen, onShowAll, onShowAllLyrics, onGeniusHit, onRetryGenius } = actions;
+    const tap = selecting ? ignore : () => tapResultRow(item, { integrated, onOpen, onGeniusHit });
+    switch (item.type) {
+      case "heading":
+        return (
+          <View className="justify-end" style={{ height: HEIGHT.heading, paddingBottom: CELL }}>
+            <CatalogLine header>{item.label}</CatalogLine>
+          </View>
+        );
+      case "lyric":
+        return <LyricResultRow hit={item.hit} selecting={selecting} onPress={tap} />;
+      case "geniusLyric":
+        return (
+          <GeniusLyricResultRow
+            hit={item.hit}
+            selecting={selecting}
+            pending={pending}
+            onPress={tap}
+          />
+        );
+      case "geniusState":
+        // Why the online part of Lyrics has nothing to show; wraps, so its height varies.
+        return (
+          <View className="justify-center" style={{ minHeight: HEIGHT.geniusState }}>
+            {item.status === "signedOut" ? (
+              <WaveSignInButton
+                look="row"
+                message={strings.playbackText.signInToWaveAccountToSearchLyricsOnline}
+              />
+            ) : item.status === "offline" ? (
+              <Text accessibilityLiveRegion="polite" variant="footnote" tone="secondary">
+                {strings.playbackText.noConnection}
+              </Text>
+            ) : (
+              <View className="flex-row items-center" style={{ gap: CELL * 2 }}>
+                <Text
+                  accessibilityLiveRegion="polite"
+                  variant="footnote"
+                  tone="secondary"
+                  className="flex-1"
+                >
+                  {strings.playbackText.couldntSearchLyricsOnline}
+                </Text>
+                <TextButton label={strings.playbackText.tryAgain} onPress={onRetryGenius} />
+              </View>
+            )}
+          </View>
+        );
+      case "moreLyrics":
+        return (
+          <View style={{ height: HEIGHT.moreLyrics }}>
+            <TextButton
+              label={strings.playbackText.showAllValue(formatNumber(language, item.total))}
+              onPress={onShowAllLyrics}
+            />
+          </View>
+        );
+      case "hit":
+        return item.hit.kind === "song" ? null : (
+          <Hit hit={item.hit} top={item.top} onPress={tap} selecting={selecting} />
+        );
+      case "more":
+        return (
+          <View style={{ height: HEIGHT.more }}>
+            <TextButton
+              label={strings.playbackText.showAllValue(formatNumber(language, item.total))}
+              onPress={() => onShowAll(item.kind)}
+            />
+          </View>
+        );
+      case "capped":
+        return (
+          <View
+            className="justify-center"
+            style={{ minHeight: HEIGHT.capped, paddingVertical: CELL }}
+          >
+            <Text variant="footnote" tone="secondary">
+              {strings.playbackText.theBestValueOfValueKeepTypingToNarrowThemDown(
+                formatNumber(language, item.shown),
+                formatNumber(language, item.total),
+              )}
+            </Text>
+          </View>
+        );
+      case "ytSong":
+        return null;
+      case "ytArtist": {
+        const { artist } = item;
+        return (
+          <ArtistCardRow
+            name={artist.name}
+            artist={{
+              name: artist.name,
+              thumbPath: null,
+              artworkPath: null,
+              imageUrl: artist.artworkUrl,
+            }}
+            detail={strings.playbackText.artistYouTubeMusic}
+            onPress={tap}
+            onLongPress={selecting ? ignore : () => openYtArtistActions(artist)}
+          />
+        );
+      }
+      case "ytAlbum": {
+        const head = ytAlbumHead(item.album);
+        return (
+          <AlbumCardRow
+            title={head.title}
+            artist={head.line}
+            artworkUri={head.artworkUrl ?? undefined}
+            onPress={tap}
+            onLongPress={selecting ? ignore : () => openYtAlbumActions(head)}
+          />
+        );
+      }
+      case "ytPlaylist": {
+        const { playlist } = item;
+        const { author } = playlist;
+        // Reads "Playlist · <author>", as a Library playlist's row does; TalkBack says title and author.
+        return (
+          <PlaylistCardRow
+            name={playlist.title}
+            detail={author ?? strings.library.pageKind.playlist}
+            plainDetail={author === null}
+            paths={playlist.artworkUrl === null ? NO_COVERS : [playlist.artworkUrl]}
+            onPress={tap}
+          />
+        );
+      }
+      case "note":
+        return (
+          <View
+            className="justify-center"
+            style={{ minHeight: HEIGHT.note, paddingVertical: CELL }}
+          >
+            <Text accessibilityLiveRegion="polite" variant="footnote" tone="secondary">
+              {item.text}
+            </Text>
+          </View>
+        );
+      case "skeleton":
+        return <TrackSkeletons label={strings.playbackText.loadingOnlineResults} leading="card" />;
+    }
+  },
+  (previous, next) =>
+    previous.selecting === next.selecting &&
+    previous.pending === next.pending &&
+    previous.actions === next.actions &&
+    previous.item.type === next.item.type &&
+    Object.keys(previous.item).every((key) =>
+      Object.is(previous.item[key as never], next.item[key as never]),
+    ),
+);
+
+const menu: NonNullable<SongListProps<ResultRow>["onMenu"]> = (row, options) => {
+  const song = songOf(row);
+  if (song !== null) openMixedSongActions(song, options);
+};
+const swipe: NonNullable<SongListProps<ResultRow>["onSongSwipe"]> = (row, side) => {
+  const song = songOf(row);
+  if (song !== null) runMixedSongSwipe(song, side);
+};
+
 /**
  * Search results in one virtualised list of fixed-height rows: section heads,
  * results and "Show all". Scrolling or tapping a row lets the keyboard go.
  */
-export function SearchResultsList({
+export const SearchResultsList = memo(function SearchResultsList({
   rows,
-  onOpen,
+  onOpen: remember,
   onShowAll,
   onShowAllLyrics,
   onGeniusHit,
   pendingGeniusHit,
-  onRetryGenius,
+  onRetryGenius: retry,
   integrated,
   selection,
 }: Props) {
-  const { strings } = useLocalisation();
   const { language } = useLocalisation();
   const bottomInset = useChromeInset();
-  const rowSelection = useMemo(() => songSelection(selection, songItem), [selection]);
+  const { selecting, isChecked, toggle } = selection;
+  const start = useCurrentAction(selection.start);
+  const rowSelection = useMemo(
+    () => songSelection({ selecting, isChecked, toggle, start }, songItem),
+    [selecting, isChecked, toggle, start],
+  );
   const rowState = useMemo(
     () => ({ selection: selection.selection, integrated, language, pendingGeniusHit }),
     [selection.selection, integrated, language, pendingGeniusHit],
   );
-
+  const onOpen = useCurrentAction(remember);
+  const onRetryGenius = useCurrentAction(retry);
+  const actions = useMemo(
+    () => ({ integrated, onOpen, onShowAll, onShowAllLyrics, onGeniusHit, onRetryGenius }),
+    [integrated, onOpen, onShowAll, onShowAllLyrics, onGeniusHit, onRetryGenius],
+  );
+  const play = useCallback((row: ResultRow) => tapResultRow(row, actions), [actions]);
   const renderSlot = useCallback(
-    ({ item }: { item: ResultRow }) => {
-      const tap = selection.selecting
-        ? ignore
-        : () => tapResultRow(item, { integrated, onOpen, onGeniusHit });
-      switch (item.type) {
-        case "heading":
-          return (
-            <View className="justify-end" style={{ height: HEIGHT.heading, paddingBottom: CELL }}>
-              <CatalogLine header>{item.label}</CatalogLine>
-            </View>
-          );
-        case "lyric":
-          return <LyricResultRow hit={item.hit} selecting={selection.selecting} onPress={tap} />;
-        case "geniusLyric":
-          return (
-            <GeniusLyricResultRow
-              hit={item.hit}
-              selecting={selection.selecting}
-              pending={pendingGeniusHit === item.hit.id}
-              onPress={tap}
-            />
-          );
-        case "geniusState":
-          // Why the online part of Lyrics has nothing to show; wraps, so its height varies.
-          return (
-            <View className="justify-center" style={{ minHeight: HEIGHT.geniusState }}>
-              {item.status === "signedOut" ? (
-                <WaveSignInButton
-                  look="row"
-                  message={strings.playbackText.signInToWaveAccountToSearchLyricsOnline}
-                />
-              ) : item.status === "offline" ? (
-                <Text accessibilityLiveRegion="polite" variant="footnote" tone="secondary">
-                  {strings.playbackText.noConnection}
-                </Text>
-              ) : (
-                <View className="flex-row items-center" style={{ gap: CELL * 2 }}>
-                  <Text
-                    accessibilityLiveRegion="polite"
-                    variant="footnote"
-                    tone="secondary"
-                    className="flex-1"
-                  >
-                    {strings.playbackText.couldntSearchLyricsOnline}
-                  </Text>
-                  <TextButton label={strings.playbackText.tryAgain} onPress={onRetryGenius} />
-                </View>
-              )}
-            </View>
-          );
-        case "moreLyrics":
-          return (
-            <View style={{ height: HEIGHT.moreLyrics }}>
-              <TextButton
-                label={strings.playbackText.showAllValue(formatNumber(language, item.total))}
-                onPress={onShowAllLyrics}
-              />
-            </View>
-          );
-        case "hit":
-          return item.hit.kind === "song" ? null : (
-            <Hit hit={item.hit} top={item.top} onPress={tap} selection={selection} />
-          );
-        case "more":
-          return (
-            <View style={{ height: HEIGHT.more }}>
-              <TextButton
-                label={strings.playbackText.showAllValue(formatNumber(language, item.total))}
-                onPress={() => onShowAll(item.kind)}
-              />
-            </View>
-          );
-        case "capped":
-          return (
-            <View
-              className="justify-center"
-              style={{ minHeight: HEIGHT.capped, paddingVertical: CELL }}
-            >
-              <Text variant="footnote" tone="secondary">
-                {strings.playbackText.theBestValueOfValueKeepTypingToNarrowThemDown(
-                  formatNumber(language, item.shown),
-                  formatNumber(language, item.total),
-                )}
-              </Text>
-            </View>
-          );
-        case "ytSong":
-          return null;
-        case "ytArtist": {
-          const { artist } = item;
-          return (
-            <ArtistCardRow
-              name={artist.name}
-              artist={{
-                name: artist.name,
-                thumbPath: null,
-                artworkPath: null,
-                imageUrl: artist.artworkUrl,
-              }}
-              detail={strings.playbackText.artistYouTubeMusic}
-              onPress={tap}
-              onLongPress={selection.selecting ? ignore : () => openYtArtistActions(artist)}
-            />
-          );
-        }
-        case "ytAlbum": {
-          const head = ytAlbumHead(item.album);
-          return (
-            <AlbumCardRow
-              title={head.title}
-              artist={head.line}
-              artworkUri={head.artworkUrl ?? undefined}
-              onPress={tap}
-              onLongPress={selection.selecting ? ignore : () => openYtAlbumActions(head)}
-            />
-          );
-        }
-        case "ytPlaylist": {
-          const { playlist } = item;
-          const { author } = playlist;
-          // Reads "Playlist · <author>", as a Library playlist's row does; TalkBack says title and author.
-          return (
-            <PlaylistCardRow
-              name={playlist.title}
-              detail={author ?? strings.library.pageKind.playlist}
-              plainDetail={author === null}
-              paths={playlist.artworkUrl === null ? NO_COVERS : [playlist.artworkUrl]}
-              onPress={tap}
-            />
-          );
-        }
-        case "note":
-          return (
-            <View
-              className="justify-center"
-              style={{ minHeight: HEIGHT.note, paddingVertical: CELL }}
-            >
-              <Text accessibilityLiveRegion="polite" variant="footnote" tone="secondary">
-                {item.text}
-              </Text>
-            </View>
-          );
-        case "skeleton":
-          return (
-            <TrackSkeletons label={strings.playbackText.loadingOnlineResults} leading="card" />
-          );
-      }
-    },
-    [
-      onOpen,
-      onShowAll,
-      onShowAllLyrics,
-      onGeniusHit,
-      pendingGeniusHit,
-      onRetryGenius,
-      integrated,
-      selection,
-      language,
-      strings,
-    ],
+    ({ item }: { item: ResultRow }) => (
+      <ResultSlot
+        item={item}
+        selecting={selecting}
+        pending={item.type === "geniusLyric" && pendingGeniusHit === item.hit.id}
+        actions={actions}
+      />
+    ),
+    [actions, selecting, pendingGeniusHit],
+  );
+  const contentStyle = useMemo(
+    () => ({ paddingHorizontal: grid.margin, paddingBottom: bottomInset }),
+    [bottomInset],
   );
 
   return (
@@ -364,19 +413,13 @@ export function SearchResultsList({
         slotSize={itemSize}
         extraData={rowState}
         selection={rowSelection}
-        onPlay={(row) => tapResultRow(row, { integrated, onOpen, onGeniusHit })}
-        onMenu={(row, options) => {
-          const song = songOf(row);
-          if (song !== null) openMixedSongActions(song, options);
-        }}
-        onSongSwipe={(row, side) => {
-          const song = songOf(row);
-          if (song !== null) runMixedSongSwipe(song, side);
-        }}
+        onPlay={play}
+        onMenu={menu}
+        onSongSwipe={swipe}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
-        contentContainerStyle={{ paddingHorizontal: grid.margin, paddingBottom: bottomInset }}
+        contentContainerStyle={contentStyle}
       />
     </View>
   );
-}
+});

@@ -14,7 +14,7 @@ import { sql, type SQL } from "drizzle-orm";
 import { chunks } from "./chunks.ts";
 import { readCredits } from "./credits.ts";
 import type { LibraryDatabase } from "./database.ts";
-import { decodedRows } from "./offThreadReads.ts";
+import { decodedRows, decodedValues } from "./offThreadReads.ts";
 import { readGenreHints, trackGenreHintsColumn } from "./genreClassifications.ts";
 import { streamedTrack } from "./stats.ts";
 import { streamedSongsOf } from "./streamedSongs.ts";
@@ -442,38 +442,43 @@ export interface MixPlaylistedRow {
   readonly entry: ReturnType<typeof mixPlaylisted>[number];
 }
 
-const playlistedRows = (row: {
-  cursor: number;
-  playlistId: number;
-  song: string;
-  addedAt: number;
-}): MixPlaylistedRow[] => {
-  const song = readPlaylistEntrySong(row.song);
+const keptPlaylistRow = ([
+  id,
+  playlistId,
+  raw,
+  addedAt,
+]: readonly unknown[]): MixPlaylistedRow | null => {
+  const song = readPlaylistEntrySong(raw as string);
   return song === null
-    ? []
-    : [{ id: row.cursor, playlistId: row.playlistId, entry: { song, addedAt: row.addedAt } }];
+    ? null
+    : {
+        id: id as number,
+        playlistId: playlistId as number,
+        entry: { song, addedAt: addedAt as number },
+      };
 };
 
 /**
- * `mixPlaylisted`'s entries with their row ids, in its order: of every
- * playlist, or of the playlists [playlistIds] alone.
+ * Mixes keep the first occurrence and newest addition of a song. Collapse
+ * identical entries within each playlist so edits can still replace one
+ * playlist at a time. Bind the selection once to keep global row order in SQL.
  */
 export const mixPlaylistedRowsOf = (
   db: LibraryDatabase,
   playlistIds: readonly number[] | null,
 ): MixPlaylistedRow[] => {
-  const rowsWhere = (playlists: SQL) =>
-    decodedRows(
-      db,
-      sql`SELECT pi.id AS cursor, pi.playlist_id AS "playlistId", pi.yt_song AS song,
-      pi.added_at AS "addedAt"
+  if (playlistIds?.length === 0) return [];
+  const selected =
+    playlistIds === null
+      ? sql``
+      : sql`AND pi.playlist_id IN (SELECT value FROM json_each(${JSON.stringify(playlistIds)}))`;
+  return decodedValues(
+    db,
+    sql`
+    SELECT min(pi.id), pi.playlist_id, pi.yt_song, max(pi.added_at)
     FROM playlist_items pi JOIN playlists p ON p.id = pi.playlist_id
-    WHERE pi.yt_song IS NOT NULL AND NOT pi.deleted AND NOT p.deleted ${playlists}
-    ORDER BY pi.id`,
-      playlistedRows,
-    ).flat();
-  if (playlistIds === null) return rowsWhere(sql``);
-  // Each run is in row order; the runs of several playlists interleave.
-  const rows = inRuns(playlistIds, (list) => rowsWhere(sql`AND pi.playlist_id IN (${list})`));
-  return playlistIds.length > 1 ? rows.sort((a, b) => a.id - b.id) : rows;
+    WHERE pi.yt_song IS NOT NULL AND NOT pi.deleted AND NOT p.deleted ${selected}
+    GROUP BY pi.playlist_id, pi.yt_song ORDER BY min(pi.id)`,
+    keptPlaylistRow,
+  ).filter((row) => row !== null);
 };

@@ -1,0 +1,92 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { createElement } from "react";
+import { act, create, type ReactTestRenderer } from "react-test-renderer";
+
+import { iconStubs, loadWithStubs, nativeStubs, stubModule } from "../perf/renderHarness.ts";
+
+const changes = {
+  home: { recentlyAdded: [1], recentlyPlayed: [2], mostPlayed: [3], favorites: [4] },
+  stages: 0,
+  rendered: [] as string[],
+};
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true, __DEV__: false, __homeRows: changes });
+
+const noop = (name: string) => stubModule(`export const ${name} = () => null;`);
+const parent = (name: string) => stubModule(`export const ${name} = ({ children }) => children;`);
+const [{ default: Home }] = await loadWithStubs<[typeof import("../app/(tabs)/index.tsx")]>(
+  [import.meta.resolve("../app/(tabs)/index.tsx")],
+  {
+    ...nativeStubs(),
+    ...iconStubs({ IconSettings: "IconSettings" }),
+    "expo-router": stubModule("export const Link = null; export const useFocusEffect = () => {};"),
+    "react-native": stubModule(`export const View = "view", Pressable = "press";
+      export const useWindowDimensions = () => ({ width: 400, height: 800, fontScale: 1 });`),
+    "react-native-safe-area-context": stubModule(
+      "export const useSafeAreaInsets = () => ({ top: 0 });",
+    ),
+    "@/lib/renderCost": noop("useRenderCost"),
+    "@/lib/screenTiming": noop("useScreenContent"),
+    "@/lib/timingRouter": stubModule("export const router = {};"),
+    "@/localisation/localisation": stubModule(
+      "export const useLocalisation = () => ({ strings: { home: {}, settings: {} } });",
+    ),
+    "@/catalog/grid": stubModule("export const CELL = 8; export const grid = {margin: 16};"),
+    "@/components/EmptyState": noop("EmptyState"),
+    "@/components/IconButton": noop("IconButton"),
+    "@/components/LargeTitleScreen": parent("LargeTitleScreen"),
+    "@/components/Text": noop("Text"),
+    "@/components/StagedSections": stubModule(`export const StagedSections = ({ children }) => {
+      globalThis.__homeRows.stages++;
+      return children;
+    };`),
+    "@/home/useHomeFollow": parent("HomeFollowProvider"),
+    "@/home/homeArrangement":
+      stubModule(`const arrangement = { sections: ["recently-added", "recently-played", "most-played", "favorites", "other-orbits"] };
+      export const useHomeArrangement = () => arrangement;
+      export const homeTitleLongPress = () => {};`),
+    "@/home/homeTitleHint": noop("useHomeTitleFlow"),
+    "@/home/HomeSection": stubModule(`
+      export const HomeDiscoverRowsProvider = ({ children }) => children;
+      export const HomeSection = ({ id, home }) => {
+        globalThis.__homeRows.rendered.push(id);
+        return id === "favorites" ? String(home.favorites[0]) : null;
+      };`),
+    "@/home/HomeRefreshControl": noop("HomeRefreshControl"),
+    "@/home/homeContent": stubModule(
+      "export const useHomeScreenContent = () => globalThis.__homeRows.home;",
+    ),
+    "@/home/homeContentDrawn": noop("useHomeContentDrawn"),
+    "@/settings/ytMusic": noop("useYtMusicEnabled"),
+    "@/home/homeSnapshot": noop("startSavingHomeSnapshot"),
+    "@/home/useHomeWorkSight": noop("useHomeWorkSight"),
+    "@/selection/useHomeSelection": stubModule(
+      "const selection = { end: () => {} }; export const useHomeSelection = () => selection;",
+    ),
+    "@/perf/perf": noop("useRenderCount"),
+    "@/stats/hooks": noop("useRecapToAnnounce"),
+    "@/stats/StatsViews": noop("RecapCard"),
+    "@/motion/menuRequest": noop("openArmedAnchoredMenu"),
+  },
+);
+
+test("changing Favorites bypasses staging and every sibling, but clearing play history updates the layout", () => {
+  let renderer: ReactTestRenderer | undefined;
+  try {
+    act(() => {
+      renderer = create(createElement(Home));
+    });
+    assert.equal(changes.rendered.length, 5);
+    changes.rendered = [];
+    changes.home = { ...changes.home, favorites: [5] };
+    act(() => renderer!.update(createElement(Home)));
+    assert.equal(changes.stages, 1);
+    assert.deepEqual(changes.rendered, ["favorites"]);
+    assert.ok(JSON.stringify(renderer!.toJSON()).includes('"5"'));
+    changes.home = { ...changes.home, mostPlayed: [], recentlyPlayed: [] };
+    act(() => renderer!.update(createElement(Home)));
+    assert.equal(changes.stages, 2);
+  } finally {
+    act(() => renderer?.unmount());
+  }
+});

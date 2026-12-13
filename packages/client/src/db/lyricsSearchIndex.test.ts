@@ -17,7 +17,12 @@ import {
 import { saveBatch } from "./save.ts";
 import { deleteTracksById } from "./tracks.ts";
 import * as schema from "./schema.ts";
-import { openTestDatabase, reopenTestDatabase, type TestDatabase } from "./testDatabase.ts";
+import {
+  openTestDatabase,
+  reopenTestDatabase,
+  traceQueries,
+  type TestDatabase,
+} from "./testDatabase.ts";
 
 let db: TestDatabase;
 
@@ -53,6 +58,15 @@ const saveTrack = (title: string): number => {
 };
 
 describe("local lyrics search index", () => {
+  test("long lyrics keep one word insert and phrase positions across the whole song", () => {
+    const id = saveTrack("Long");
+    const text = "verse ".repeat(999) + "last chorus";
+    const { queries } = traceQueries(db, () => keepLyricsSearchText(db, id, text));
+    assert.equal(queries.filter((q) => /insert into lyrics_search_words/i.test(q.sql)).length, 1);
+    assert.deepEqual(selectLyricsCandidates(db, "verse last chorus"), [
+      { trackId: id, lyrics: text },
+    ]);
+  });
   test("the token index narrows phrase candidates with punctuation and diacritics folded", () => {
     const id = saveTrack("Trem bala");
     keepLyricsSearchText(db, id, "Trem-Balá!\nOther line");

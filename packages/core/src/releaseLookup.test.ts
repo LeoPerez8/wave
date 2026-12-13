@@ -501,12 +501,14 @@ const run = async (
   songs: readonly ReleaseLookupSong[],
   services: Partial<ReleaseServices> = {},
   going: () => boolean = () => true,
+  runSteps?: <A>(steps: Generator<void, A>) => Promise<A>,
 ) => {
   const log: string[] = [];
   const answers = new Map<string, ReleaseAnswer>();
   const shown: (ReleaseProgress | null)[] = [];
   const end = await lookUpReleaseDates({
     songs,
+    ...(runSteps ? { runSteps } : {}),
     services: {
       search: async (title, artist) => {
         log.push(`search ${title}`);
@@ -539,6 +541,24 @@ const run = async (
 };
 
 describe("a playlist's lookup run", () => {
+  test("checks each input in a step while keeping one lookup per release key", async () => {
+    let steps = 0;
+    const input = Array.from({ length: 100 }, (_, i) => song(i % 3));
+    const result = await run(
+      input,
+      {},
+      () => true,
+      async (iterator) => {
+        for (;;) {
+          const turn = iterator.next();
+          if (turn.done) return turn.value;
+          steps++;
+        }
+      },
+    );
+    assert.equal(result.answers.size, 3);
+    assert.ok(steps >= input.length);
+  });
   test("asks MusicBrainz about whole songs, a batch's worth of ISRCs at a time", async () => {
     const songs = Array.from({ length: 30 }, (_, n) => song(n));
     const { end, log, answers } = await run(songs);

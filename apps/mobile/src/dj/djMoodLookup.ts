@@ -12,7 +12,7 @@ import { LibraryStore } from "@/library/LibraryStore";
 import { appRuntime } from "@/library/runtime";
 import { moodOnline, moodRequest } from "./moodRequest";
 
-import { djMoodPageWrites } from "./djMoodPage";
+import { djMoodPageWrites, saveMoodPage } from "./djMoodPage";
 import { prioritizeSound } from "./soundDemand";
 
 const RECCOBEATS = "https://api.reccobeats.com/v1";
@@ -191,12 +191,17 @@ export const startDjMoodLookup = (): (() => void) => {
             now: () => Date.now(),
           });
           if (writes === null) break;
-          if (writes.length > 0)
-            await inSlice(`${STEP}: save`, () =>
-              appRuntime.runPromise(store.keepDjMoodFeatures(writes)),
-            );
-          totalChecked += writes.length;
-          totalMatched += writes.filter(({ features }) => features !== null).length;
+          const saved = await saveMoodPage(writes, {
+            enabled,
+            turn,
+            save: (batch) =>
+              inSlice(`${STEP}: save`, () =>
+                appRuntime.runPromise(store.keepDjMoodFeatures(batch)),
+              ),
+          });
+          totalChecked += saved;
+          totalMatched += writes.slice(0, saved).filter(({ features }) => features !== null).length;
+          if (saved < writes.length) break;
         }
       }
       if (totalChecked > 0)

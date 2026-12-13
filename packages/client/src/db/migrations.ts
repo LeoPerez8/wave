@@ -1663,8 +1663,38 @@ CREATE TABLE genre_copies (
 --> statement-breakpoint
 CREATE INDEX genre_copies_recording_idx ON genre_copies (recording);`;
 
-// A video only links exact copies to a unique tag. It is never sent as an ISRC.
+// Invalidate verification even for an interrupted scan or an edit outside the scan.
+// Changes to unrelated metadata (artwork, plays, titles) leave the stamp alone.
+const creditTriggers = (table: string, columns: string[]) => {
+  const changed = columns.map((column) => `old.${column} IS NOT new.${column}`).join(" OR ");
+  return ["INSERT", "DELETE", "UPDATE"]
+    .map(
+      (event) =>
+        `CREATE TRIGGER credit_${table}_${event} AFTER ${event} ON ${table}
+      ${event === "UPDATE" ? `WHEN ${changed}` : ""}
+      BEGIN UPDATE credit_revision SET revision = revision + 1; END;`,
+    )
+    .join("\n--> statement-breakpoint\n");
+};
+
 const m0079 = `
+CREATE INDEX play_events_recent_idx ON play_events (started_at DESC, id DESC) WHERE imported_from IS NULL;
+--> statement-breakpoint
+CREATE TABLE credit_revision (revision integer NOT NULL, verified integer);
+--> statement-breakpoint
+INSERT INTO credit_revision VALUES (0, NULL);
+--> statement-breakpoint
+${creditTriggers("tracks", ["id", "artist_credit", "artist_credits"])}
+--> statement-breakpoint
+${creditTriggers("albums", ["id", "album_artist_credit", "album_artist_credits"])}
+--> statement-breakpoint
+${creditTriggers("artists", ["id", "key", "name"])}
+--> statement-breakpoint
+${creditTriggers("track_artists", ["track_id", "artist_id", "position"])}
+--> statement-breakpoint
+${creditTriggers("album_artists", ["album_id", "artist_id", "position"])}`;
+// A video only links exact copies to a unique tag. It is never sent as an ISRC.
+const m0080 = `
 CREATE VIEW library_sound_identity AS
 SELECT id, path, video_id, code, json_array(code,title,artist_credit,duration_ms) AS recording FROM (
   SELECT t.*, coalesce(t.isrc, CASE WHEN t.video_id <> '' AND t.duration_ms > 0 THEN (
@@ -1837,7 +1867,13 @@ export default {
       { idx: 76, when: 1_798_372_800_000, tag: "0076_video_album_lookup", breakpoints: true },
       { idx: 77, when: 1_798_459_200_000, tag: "0077_received_invites", breakpoints: true },
       { idx: 78, when: 1_798_545_600_000, tag: "0078_genre_classifications", breakpoints: true },
-      { idx: 79, when: 1_798_632_000_000, tag: "0079_sound_profiles", breakpoints: true },
+      {
+        idx: 79,
+        when: 1_798_632_000_000,
+        tag: "0079_recent_plays_and_credit_revision",
+        breakpoints: true,
+      },
+      { idx: 80, when: 1_798_718_400_000, tag: "0080_sound_profiles", breakpoints: true },
     ],
   },
   migrations: {
@@ -1921,5 +1957,6 @@ export default {
     m0077,
     m0078,
     m0079,
+    m0080,
   },
 };

@@ -1,8 +1,30 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { addMissingSong, addTrack, openTestDatabase } from "./testDatabase.ts";
+import { eq } from "drizzle-orm";
+import {
+  asyncReadClient,
+  addLibrary,
+  addMissingSong,
+  addTrack,
+  closeTestDatabase,
+  openTestDatabase,
+  traceQueries,
+} from "./testDatabase.ts";
+import {
+  appendPlaylistSongs,
+  createPlaylist,
+  deletePlaylist,
+  removePlaylistItems,
+  selectPlaylistEntries,
+} from "./playlists.ts";
+import { readConnections, replayRead, yieldReplaysWith } from "./offThreadReads.ts";
+import { tracks } from "./schema.ts";
 import { trackQuery } from "./tracks.ts";
-import { saveReleaseDate } from "./releaseDates.ts";
+import {
+  saveReleaseDate,
+  saveTypedReleaseDate,
+  selectUndatedStreamedPlaylistSongs,
+} from "./releaseDates.ts";
 test("persists first-release dates but never replaces an original or typed date", async () => {
   const db = await openTestDatabase();
   const id = addTrack(db, { title: "Song" });
@@ -22,7 +44,6 @@ test("a date saved says which file can take it, once", async () => {
 });
 
 test("a typed date replaces the song's date, and clearing it leaves none for the lookup", async () => {
-  const { saveTypedReleaseDate } = await import("./releaseDates.ts");
   const db = await openTestDatabase();
   const id = addTrack(db, { title: "Song", album: "Album" });
   saveReleaseDate(db, id, "2005");
@@ -38,4 +59,128 @@ test("a typed date replaces the song's date, and clearing it leaves none for the
   const missing = addMissingSong(db, { title: "Elsewhere" });
   assert.deepEqual(saveTypedReleaseDate(db, missing, "1990"), { path: null });
   assert.equal(saveTypedReleaseDate(db, 999, "1990"), null);
+});
+
+const streamedSong = (videoId: string, title: string, artworkUrl: string | null = null) => ({
+  source: "stream" as const,
+  song: {
+    videoId,
+    title,
+    artists: ["Artist"],
+    album: "Album",
+    albumId: "MPRE_1",
+    durationMs: 210_000,
+    artworkUrl,
+    explicit: false,
+  },
+});
+
+test("a large streamed playlist decodes its stored JSON over multiple replay turns", async () => {
+  const db = await openTestDatabase();
+  try {
+    const entries = Array.from({ length: 260 }, (_, i) => streamedSong("v" + i, "Song " + i));
+    createPlaylist(db, "Large", entries, 1);
+    let turns = 0,
+      time = 0;
+    yieldReplaysWith(async () => {
+      turns++;
+    });
+    const replayed = await replayRead(
+      readConnections(async () => asyncReadClient(db)),
+      selectUndatedStreamedPlaylistSongs,
+      () => ++time,
+    );
+    assert.equal(replayed.statements, 1);
+    assert.equal(replayed.value.length, entries.length);
+    assert.ok(turns > 1);
+  } finally {
+    yieldReplaysWith(() => new Promise((resolve) => setTimeout(resolve, 0)));
+    closeTestDatabase(db);
+  }
+});
+test("selectUndatedStreamedPlaylistSongs reads distinct undated streamed entries in one indexed SQL query", async () => {
+  const db = await openTestDatabase();
+  try {
+    addLibrary(db, { tracks: 50, artists: 5, albums: 10 });
+    const libraryTrack = addTrack(db, { title: "Local Only", album: "Album", artist: "Artist" });
+    const datedTrack = addTrack(db, { title: "Already Dated", album: "Album", artist: "Artist" });
+    db.update(tracks)
+      .set({ videoId: "vid-dated", releaseDate: "1999-05-01" })
+      .where(eq(tracks.id, datedTrack))
+      .run();
+    const undatedTrack = addTrack(db, { title: "Still Undated", album: "Album", artist: "Artist" });
+    db.update(tracks).set({ videoId: "vid-undated" }).where(eq(tracks.id, undatedTrack)).run();
+
+    const p1 = createPlaylist(
+      db,
+      "First",
+      [
+        { source: "library", trackId: libraryTrack },
+        streamedSong("vid-a", "Stream A"),
+        streamedSong("vid-b", "Stream B"),
+        streamedSong("vid-dated", "Already Dated"),
+        streamedSong("vid-undated", "Still Undated"),
+        {
+          source: "unsearched",
+          song: {
+            title: "Unsearched",
+            artists: ["Artist"],
+            album: null,
+            durationMs: null,
+            artworkUrl: null,
+          },
+        },
+        {
+          source: "unavailable",
+          song: {
+            title: "Unavailable",
+            artists: ["Artist"],
+            album: null,
+            durationMs: null,
+            artworkUrl: null,
+            reason: "notFound",
+          },
+        },
+      ],
+      1,
+    );
+    // Duplicate across playlists (including differing artworkUrl) and a removed item.
+    const p2 = createPlaylist(
+      db,
+      "Second",
+      [
+        streamedSong("vid-a", "Stream A", "https://example.com/other.jpg"),
+        streamedSong("vid-removed", "Removed Stream"),
+      ],
+      2,
+    );
+    // Remove vid-removed from p2 and add vid-c.
+    const added = appendPlaylistSongs(db, p2.playlistId, [streamedSong("vid-c", "Temp")], 3);
+    assert.equal(added.added, 1);
+    // Delete a third playlist completely: its streamed songs must not be returned.
+    const p3 = createPlaylist(db, "Deleted", [streamedSong("vid-deleted-pl", "Gone Playlist")], 4);
+    deletePlaylist(db, p3.playlistId, 5);
+    // Mark vid-removed deleted via removePlaylistItems.
+    const p2Entries = selectPlaylistEntries(db, p2.playlistId);
+    const toRemove = p2Entries.find(
+      (entry) => entry.source === "stream" && entry.song.videoId === "vid-removed",
+    )!;
+    removePlaylistItems(db, p2.playlistId, [toRemove.itemId], 6);
+
+    assert.ok(p1.playlistId > 0);
+    const measured = traceQueries(db, () => selectUndatedStreamedPlaylistSongs(db));
+    assert.equal(measured.queries.length, 1);
+    assert.ok(
+      measured.queries[0]!.plan.some((line) => line.includes("playlist_items_video_idx")),
+      `expected playlist_items_video_idx in plan: ${measured.queries[0]!.plan.join("; ")}`,
+    );
+    assert.deepEqual(measured.result.map((song) => song.videoId).sort(), [
+      "vid-a",
+      "vid-b",
+      "vid-c",
+      "vid-undated",
+    ]);
+  } finally {
+    closeTestDatabase(db);
+  }
 });

@@ -50,6 +50,37 @@ const ids = (
   sources: PlaylistRecommendationSources,
 ) => playlistRecommendations(playlist, sources).map((offer) => offer.track.id);
 
+test("radio candidates yield during scoring before consuming the whole response", async () => {
+  const { playlistRecommendationsSteps } = await import("./playlistRecommendations.ts");
+  let seen = 0;
+  const page = radio(
+    "large",
+    Array.from({ length: 400 }, (_, i) => {
+      let visited = false;
+      return {
+        ...song(String(i), "Band"),
+        get videoId() {
+          if (!visited) seen++;
+          visited = true;
+          return String(i);
+        },
+      };
+    }),
+  );
+  const steps = playlistRecommendationsSteps([track("seed")], {
+    library: [],
+    graph: null,
+    pages: [page],
+  });
+  for (;;) {
+    const before = seen;
+    const next = steps.next();
+    assert.ok(seen - before <= 1, "one step visits at most one new radio candidate");
+    if (next.done) break;
+  }
+  assert.equal(seen, 400);
+});
+
 test("suggestions follow the seeds' radios in order, leaving the playlist's own songs out", () => {
   const seed = track("seed", { videoId: "seed-video" });
   const pages = [

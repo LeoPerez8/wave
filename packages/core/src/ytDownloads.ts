@@ -196,6 +196,13 @@ const journalStatus = (job: YtDownloadJournalJob): YtDownloadStatus => {
   }
 };
 
+/** Recovery only checks files acknowledged as done by the journal. */
+export const completedDownloadPath = (job: YtDownloadJournalJob): string | null => {
+  if (job.phase !== "completed" || job.acknowledged !== true) return null;
+  const status = journalStatus(job);
+  return status.kind === "done" ? status.path : null;
+};
+
 /** The journal's jobs as rows and menus show them; a cancelled job is forgotten. */
 export const ytDownloadsFromJournal = <S extends YtSong>(
   jobs: readonly YtDownloadJournalJob<S>[],
@@ -231,10 +238,10 @@ export const ytDownloadSharedJob = <S extends YtSong>(
 
 /** Where [videoId]'s download is, or null when it was never asked for (or was cancelled). */
 export const ytDownloadStatus = (state: YtDownloads, videoId: string): YtDownloadStatus | null =>
-  state.jobs.find(
-    (job) =>
-      job.song.videoId === videoId || job.relatedSongs?.some((song) => song.videoId === videoId),
-  )?.status ?? null;
+  ytDownloadStatuses(state)(videoId);
+
+// Rows, menu hooks and batch actions all see the same immutable snapshot.
+const statusIndexes = new WeakMap<YtDownloads, (videoId: string) => YtDownloadStatus | null>();
 
 /**
  * `ytDownloadStatus` for any number of video ids, the jobs read once: a long
@@ -243,13 +250,17 @@ export const ytDownloadStatus = (state: YtDownloads, videoId: string): YtDownloa
 export const ytDownloadStatuses = (
   state: YtDownloads,
 ): ((videoId: string) => YtDownloadStatus | null) => {
+  const cached = statusIndexes.get(state);
+  if (cached !== undefined) return cached;
   const byId = new Map<string, YtDownloadStatus>();
   for (const job of state.jobs) {
     for (const { videoId } of [job.song, ...(job.relatedSongs ?? [])]) {
       if (!byId.has(videoId)) byId.set(videoId, job.status);
     }
   }
-  return (videoId) => byId.get(videoId) ?? null;
+  const lookup = (videoId: string) => byId.get(videoId) ?? null;
+  statusIndexes.set(state, lookup);
+  return lookup;
 };
 
 export type YtDownloadAction = "download" | "cancelDownload" | "retryDownload";

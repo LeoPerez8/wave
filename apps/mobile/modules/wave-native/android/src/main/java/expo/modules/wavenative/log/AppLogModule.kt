@@ -94,6 +94,9 @@ class AppLogModule : Module() {
       stopListening = emptyList()
     }
 
+    // Resolve from Expo's async queue so JS yields without Android's screen-off timer tick.
+    AsyncFunction("backgroundTurn") { -> Unit }
+
     Function("timingFrameIntervalMs") { timingFrames.intervalMs() }
     Function("startTimingFrames") { id: Int, ageMs: Double ->
       listenToCommits()
@@ -125,9 +128,6 @@ class AppLogModule : Module() {
 
     /** The route showing, which a freeze's entry names. */
     Function("setScreen") { path: String -> NativeLog.screen = path }
-
-    // [DEBUG-5d1a] Temporary: a JS timer fired (src/log/startAppLog.ts). Remove with ScreenOffProbe.
-    Function("debugJsHeartbeat") { expo.modules.wavenative.player.ScreenOffProbe.jsHeartbeat() }
 
     /** Settings › Developer's debug trigger: an uncaught Kotlin exception on the main thread. */
     Function("crash") {

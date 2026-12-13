@@ -25,6 +25,13 @@ describe("THEME_COLOUR_NAMES", () => {
 });
 
 describe("createThemeColourBook", () => {
+  it("releases old colour tuples after 64 other combinations", () => {
+    const book = createThemeColourBook(["accent", "fill"]);
+    const oldest = book.colours(["fill"]);
+    for (let i = 1; i <= 64; i++) book.colours(Array<string>(i).fill("accent"));
+    assert.notEqual(book.colours(["fill"]), oldest);
+  });
+
   it("reads the CSS variables of its names, in their order", () => {
     const book = createThemeColourBook(["accent", "fill"]);
     assert.deepEqual(book.variables, ["--color-accent", "--color-fill"]);

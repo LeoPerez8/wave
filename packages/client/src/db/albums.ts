@@ -9,7 +9,8 @@ import { asc, desc, eq, sql, type SQL } from "drizzle-orm";
 import type { AlbumDetail, AlbumRow } from "../types.ts";
 import type { LibraryDatabase, RowPage } from "./database.ts";
 import * as schema from "./schema.ts";
-import { albumArtistIds, inScope, trackQuery, type TrackScope } from "./tracks.ts";
+import { decodedValues } from "./offThreadReads.ts";
+import { idList, albumArtistIds, inScope, trackQuery, type TrackScope } from "./tracks.ts";
 
 /**
  * The albums matching [where] with Tracks in [scope], by title, then album
@@ -22,31 +23,38 @@ export const selectAlbums = (
   page?: RowPage,
   scope: TrackScope = "library",
 ): AlbumRow[] => {
-  const { tracks, artists, albums, artwork } = schema;
-  const query = db
-    .select({
-      id: albums.id,
-      title: albums.title,
-      titleSort: albums.titleSort,
-      albumArtist: albums.albumArtistCredit,
-      albumArtistId: albums.albumArtistId,
-      albumArtistIds,
-      year: albums.year,
-      compilation: albums.compilation,
-      trackCount: sql<number>`count(${tracks.id})`,
-      durationMs: sql<number>`coalesce(sum(${tracks.durationMs}), 0)`,
-      thumbPath: artwork.thumbPath,
-      artworkPath: artwork.path,
-    })
-    .from(albums)
-    .innerJoin(artists, eq(albums.albumArtistId, artists.id))
-    .innerJoin(tracks, inScope(eq(tracks.albumId, albums.id), scope))
-    .leftJoin(artwork, eq(albums.artworkHash, artwork.hash))
-    .where(where)
-    .groupBy(albums.id)
-    .orderBy(asc(albums.titleSort), asc(artists.sort), asc(albums.id));
-  return page === undefined ? query.all() : query.limit(page.limit).offset(page.offset).all();
+  const { tracks, albums } = schema;
+  return decodedValues(
+    db,
+    sql`SELECT albums.id, albums.title, albums.title_sort,
+      albums.album_artist_credit, albums.album_artist_id, ${albumArtistIds},
+      albums.year, albums.compilation, count(tracks.id), coalesce(sum(tracks.duration_ms),0),
+      artwork.thumb_path, artwork.path
+    FROM albums
+    JOIN artists ON albums.album_artist_id = artists.id
+    JOIN tracks ON ${inScope(eq(tracks.albumId, albums.id), scope)}
+    LEFT JOIN artwork ON albums.artwork_hash = artwork.hash
+    ${where === undefined ? sql.empty() : sql`WHERE ${where}`}
+    GROUP BY albums.id ORDER BY albums.title_sort, artists.sort, albums.id
+    ${page === undefined ? sql.empty() : sql`LIMIT ${page.limit} OFFSET ${page.offset}`}`,
+    albumRow,
+  );
 };
+
+const albumRow = (row: readonly unknown[]): AlbumRow => ({
+  id: row[0] as number,
+  title: row[1] as string,
+  titleSort: row[2] as string,
+  albumArtist: row[3] as string,
+  albumArtistId: row[4] as number,
+  albumArtistIds: idList(row[5]),
+  year: row[6] as number | null,
+  compilation: Number(row[7]) === 1,
+  trackCount: row[8] as number,
+  durationMs: row[9] as number,
+  thumbPath: row[10] as string | null,
+  artworkPath: row[11] as string | null,
+});
 
 /**
  * An album's screen: its row, its most common genre and its Tracks in

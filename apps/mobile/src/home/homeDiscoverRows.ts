@@ -8,7 +8,7 @@ import { homeOpeningState, type HomeContent } from "./homeOpening.ts";
 import { useHomeArrangement } from "./homeArrangementSetting.ts";
 import { useMagicQueueSection, type MagicQueueSection } from "./magicQueueSection.ts";
 
-export type HomeDiscoverRows = {
+type HomeDiscoverRows = {
   readonly artistMixes: DiscoverMixesSection;
   readonly magicQueue: MagicQueueSection;
 };

@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import { Effect } from "effect";
 import { View } from "react-native";
 import {
@@ -150,17 +151,24 @@ export function RecentlyPlayedShelf({
   const words = strings.home.recentlyPlayed;
   const active = selection?.enabled ? selection : undefined;
   const selecting = active?.selecting ?? false;
-  const counts = usePlayedAlbumSongCounts(
-    entries.flatMap((entry) => (entry.kind === "album" ? [entry.album] : [])),
+  const albums = useMemo(
+    () => entries.flatMap((entry) => (entry.kind === "album" ? [entry.album] : [])),
+    [entries],
   );
-  const shown = homeCardsShown(entries, (entry) => entryShape(entry, counts), homeSongKey);
-  const items = shown.map((card) =>
-    card.kind === "song" ? songItem(card.song) : entryItem(card.card, words.playlist),
+  const counts = usePlayedAlbumSongCounts(albums);
+  const shown = useMemo(
+    () => homeCardsShown(entries, (entry) => entryShape(entry, counts), homeSongKey),
+    [entries, counts],
   );
-  useHomeTiles(
-    active,
-    items.filter((item) => item !== undefined),
+  const items = useMemo(
+    () =>
+      shown.map((card) =>
+        card.kind === "song" ? songItem(card.song) : entryItem(card.card, words.playlist),
+      ),
+    [shown, words.playlist],
   );
+  const tiles = useMemo(() => items.filter((item) => item !== undefined), [items]);
+  useHomeTiles(active, tiles);
   const checked = (item: MixedItem | undefined): boolean | undefined =>
     selecting && item !== undefined ? active!.isChecked(item) : undefined;
   const press = (item: MixedItem | undefined, open: () => void) => () => {

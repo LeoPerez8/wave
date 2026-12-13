@@ -10,7 +10,7 @@ import { loadLibraryStore, loadWorktreeModule } from "../../../bench/fastAgain/s
 import { keptTotalsSettled } from "@wave/client/db/keptPlayTotals";
 import { appendPlaylistSongs } from "@wave/client/db/playlists";
 import { addStreamedPlays, createFastAgainFixture } from "@wave/client/testing/fastAgainFixture";
-import { traceQueries } from "@wave/client/testing";
+import { openTestDatabase, traceQueries } from "@wave/client/testing";
 
 const root = fileURLToPath(new URL("../../../../../", import.meta.url));
 
@@ -127,6 +127,74 @@ test("while the kept totals settle, the played totals sum off the thread with th
   } finally {
     fixture.close();
   }
+});
+
+test("concurrent Home and Stats rankings share the same replay until a write", async () => {
+  const fixture = await createFastAgainFixture();
+  try {
+    const store = await loadLibraryStore(root, fixture.db, { offThreadReads: true });
+    const window = { from: null, to: fixture.now };
+    const [top, all, artists] = await Promise.all([
+      Effect.runPromise(store.playedEntityTotals(window, { albums: 2, artists: 2 })),
+      Effect.runPromise(
+        store.playedEntityTotals({ ...window, to: window.to + 1 }, { albums: 100, artists: 100 }),
+      ),
+      Effect.runPromise(store.playedArtistTotals(window, 3)),
+    ]);
+    assert.ok(all.artists.length >= 3);
+    assert.deepEqual(top.albums, all.albums.slice(0, 2));
+    assert.deepEqual(top.artists, all.artists.slice(0, 2));
+    assert.deepEqual(artists, all.artists.slice(0, 3));
+    assert.equal(top.albums[0], all.albums[0]);
+    assert.equal(artists[0], all.artists[0]);
+    addStreamedPlays(fixture.db, 1, fixture.now);
+    const after = await Effect.runPromise(store.playedArtistTotals(window));
+    assert.ok(after.some((artist) => artist.item.name === "Online artist 0"));
+  } finally {
+    fixture.close();
+  }
+});
+
+test("completed rankings reuse only exact windows as plays expire without a write", async () => {
+  const db = await openTestDatabase();
+  const noon = Date.UTC(2026, 9, 1, 12);
+  addStreamedPlays(db, 1, noon);
+  const store = await loadLibraryStore(root, db, { offThreadReads: true });
+  const read = (offset: number) =>
+    Effect.runPromise(
+      store.playedArtistTotals({ from: noon + offset, to: noon + offset + 7 * 86_400_000 }, 10),
+    );
+  const [morning, joined, later, shorter] = await Promise.all([
+    read(0),
+    read(1),
+    read(5 * 3_600_000),
+    Effect.runPromise(store.playedArtistTotals({ from: noon + 1, to: noon + 7 * 86_400_000 }, 10)),
+  ]);
+  assert.equal(joined[0], morning[0]);
+  assert.deepEqual(later, []);
+  assert.deepEqual(shorter, []);
+  assert.ok(morning.length > 0);
+  assert.equal((await read(0))[0], morning[0]);
+  assert.deepEqual(await read(1), []);
+  assert.deepEqual(await read(5 * 3_600_000), []);
+});
+
+test("a failed ranking can be retried with the same exact window and no write", async (t) => {
+  const db = await openTestDatabase();
+  const noon = Date.UTC(2026, 9, 1, 12);
+  addStreamedPlays(db, 1, noon);
+  const store = await loadLibraryStore(root, db);
+  const read = store.playedArtistTotals({ from: null, to: noon }, 10);
+  t.mock.method(
+    db,
+    "all",
+    () => {
+      throw new Error("temporary read failure");
+    },
+    { times: 1 },
+  );
+  assert.ok(Exit.isFailure(await Effect.runPromiseExit(read)));
+  assert.ok((await Effect.runPromise(read)).length > 0);
 });
 
 test("a built played artist totals effect checks its cache again each time it runs", async () => {
@@ -296,6 +364,36 @@ test("DJ mood features read off the thread in one statement each, as the synchro
     assert.deepEqual(
       log.lines.filter((line) => line.includes("runs on the JS thread")),
       [],
+    );
+  } finally {
+    fixture.close();
+  }
+});
+
+test("saveReleaseDate and saveTypedReleaseDate run on the write path without NotReplayable warnings", async () => {
+  const fixture = await createFastAgainFixture();
+  try {
+    const log = await appLog();
+    const away = await loadLibraryStore(root, fixture.db, { offThreadReads: true });
+    const trackId = fixture.songIds[0]!;
+    const first = Effect.runSyncExit(away.saveReleaseDate(trackId, "1985-06-21"));
+    assert.ok(Exit.isSuccess(first), "saveReleaseDate runs synchronously through writeAttempt");
+    assert.notEqual(first.value, null);
+    const typed = Effect.runSyncExit(away.saveTypedReleaseDate(trackId, "1986"));
+    assert.ok(
+      Exit.isSuccess(typed),
+      "saveTypedReleaseDate runs synchronously through writeAttempt",
+    );
+    assert.notEqual(typed.value, null);
+    const saved = await Effect.runPromise(away.songsByIds([trackId]));
+    assert.equal(saved[0]?.releaseDate, "1986");
+    log.flush();
+    assert.deepEqual(
+      log.lines.filter(
+        (line) => line.includes("runs on the JS thread") || line.includes("not a plain read"),
+      ),
+      [],
+      "release-date writes must never fall back from the read replay",
     );
   } finally {
     fixture.close();

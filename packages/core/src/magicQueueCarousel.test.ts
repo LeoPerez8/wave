@@ -215,9 +215,15 @@ describe("magicQueueCarouselRestarts", () => {
     );
   });
 
-  test("a change of width starts the row over", () => {
+  test("a change of width starts the row over, while subpixel layout rounding does not", () => {
     const pages = ["recent", "queue"];
-    assert.equal(magicQueueCarouselRestarts(row(pages, 1), row(pages, 1, 401)), true);
+    assert.equal(magicQueueCarouselRestarts(row(pages, 1, 400), row(pages, 1, 401)), true);
+    assert.equal(magicQueueCarouselRestarts(row(pages, 1, 400), row(pages, 1, 399)), true);
+    assert.equal(
+      magicQueueCarouselRestarts(row(pages, 1, 392.727272), row(pages, 1, 392.727264)),
+      false,
+    );
+    assert.equal(magicQueueCarouselRestarts(row(pages, 1, 400), row(pages, 1, 400.49)), false);
   });
 
   test("the same row doesn't start over", () => {

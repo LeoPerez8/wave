@@ -38,12 +38,4 @@ class HeadlessTaskPlacement<C : Any>(
     this.context = null
     if (context != null && isRunning(context, id)) finish(context, id)
   }
-
-  /** The task's state against the runtime's [current] context, for the screen-off probe. */
-  fun describe(current: C?, describeRunning: (C, Int) -> String): String {
-    val id = taskId ?: return "no headless task"
-    val context = context ?: return "headless task $id without a context"
-    val stale = if (current != null && current !== context) " in an old context" else ""
-    return "headless task${stale} ${describeRunning(context, id)}"
-  }
 }

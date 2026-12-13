@@ -15,7 +15,7 @@ compatible cached answer can remain unknown. The general metadata path is still
 unqualified under the [recording audit](recording-match-audit.md).
 
 The recording key includes edition-bearing title, credit, duration and code. Migration
-0079 imports current file answers and their original dates. New answers fill missing
+0080 imports current file answers and their original dates. New answers fill missing
 dimensions only. Library tags, edits and intentional clears are outside this store.
 Only energy, acousticness and valence count toward completeness. Legacy DJ reads still
 require mode. A failed page waits six hours, then thirty days on the third consecutive

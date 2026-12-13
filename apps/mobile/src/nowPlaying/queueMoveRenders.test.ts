@@ -25,6 +25,7 @@ const reanimated = JSON.stringify(countingReanimated);
  */
 interface Scope {
   rows: string[];
+  listRenders?: number;
   /** Each song row's last props, by row key. */
   props?: Record<string, Record<string, unknown>>;
   /** The options the last song menu opened with. */
@@ -132,7 +133,10 @@ const [{ UpNextList }, { useSelectedTarget }] = await loadWithStubs<
     `),
   "@/playback/Queue": stubModule(`
       const { queue } = ${shared};
-      export const queueState = { get: () => queue.state };
+      export const queueState = {
+        get: () => queue.state,
+        subscribe: listener => { queue.listeners.add(listener); return () => queue.listeners.delete(listener); },
+      };
     `),
   "@/localisation/localisation": stubModule(`
       import { catalogueOf } from ${core};
@@ -192,7 +196,10 @@ const [{ UpNextList }, { useSelectedTarget }] = await loadWithStubs<
   "@/lib/renderCost": stubModule(`export const useRenderCost = () => {};`),
   "@/motion/HeldScrollLock": stubModule(`export const heldAnimatedListScroll = () => null;`),
   "@/perf/perf": stubModule(`
-      export const useRenderCount = () => {}, usePerfVisible = () => {}, perfCount = () => {};
+      export const useRenderCount = name => {
+        if (name === "UpNextList") ${shared}.listRenders++;
+      };
+      export const usePerfVisible = () => {}, perfCount = () => {};
     `),
   "@/theme/useThemeColor": stubModule(`export const useThemeColor = () => "#888888";`),
   "@/catalog/CatalogLine": stubModule(`
@@ -252,6 +259,43 @@ const drawAll = async () => {
   while (waiting.length > 0) await nextFrame();
 };
 const listRows = () => (scope().list?.data as unknown[] | undefined)?.length ?? 0;
+
+test("Queue opening leaves distant drag keys alone and a repeat change or same pane skips the list", async () => {
+  const queue = queueAt(
+    2,
+    Array.from({ length: 100 }, (_, index) => `k${index}`),
+  );
+  let reads = 0;
+  Object.defineProperty(queue.entries.at(-1)!, "key", {
+    get: () => {
+      reads++;
+      return "k99";
+    },
+  });
+  show(queue);
+  scope().listRenders = 0;
+  const props = { bottomInset: 0, ground: {} as never, paneTop: 0 };
+  let renderer: ReactTestRenderer | undefined;
+  try {
+    await act(() => {
+      renderer = create(createElement(UpNextList, props));
+    });
+    assert.equal(listRows(), 8, "History and the bar precede four upcoming songs");
+    assert.equal(reads, 0, "no drag keys outside the opening window");
+    const before = scope().listRenders;
+    const data = scope().list?.data;
+    await act(() => renderer?.update(createElement(UpNextList, props)));
+    await act(() => show({ ...queue, repeat: "one" }));
+    assert.equal(scope().listRenders, before);
+    assert.equal(scope().list?.data, data);
+    await drawAll();
+    assert.ok(reads > 0, "the last row can be dragged once mounted");
+    assert.equal(listRows(), 101);
+  } finally {
+    await act(() => renderer?.unmount());
+    scope().rows = [];
+  }
+});
 
 const rowsFor = async (change: () => void): Promise<string[]> => {
   scope().rows = [];

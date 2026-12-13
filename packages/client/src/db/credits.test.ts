@@ -29,6 +29,7 @@ import {
   migrateTestDatabase,
   openTestDatabase,
   star,
+  traceQueries,
   type TestDatabase,
 } from "./testDatabase.ts";
 
@@ -340,6 +341,22 @@ describe("credits", () => {
     assert.equal(splits.split, split);
   });
 
+  test("a completed scan skips link verification until a credit changes", () => {
+    scan(...ariana);
+    const verify = () => traceQueries(db, () => readLibraryCredits(db));
+    db.run(sql`UPDATE tracks SET title = 'Retitled'`);
+    assert.equal(
+      verify().queries.some((q) => q.sql.includes("track_artists")),
+      false,
+    );
+    db.run(sql`UPDATE tracks SET artist_credit = 'New name', artist_credits = null`);
+    const read = verify();
+    assert.ok(read.queries.some((q) => q.sql.includes("track_artists")));
+    const fresh = creditSplits();
+    const warming = warmCreditSplitsSteps(fresh, read.result);
+    while (!warming.next().done);
+    assert.equal(fresh.stale, true);
+  });
   test("credits read ahead find a Library filed as they split, so the scan's end re-files nothing", () => {
     scan(...ariana);
     const warmed = () => {

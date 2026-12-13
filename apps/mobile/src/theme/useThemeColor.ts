@@ -4,7 +4,7 @@ import {
   type RecapColour,
   type ThemeColors,
 } from "@wave/core";
-import { useLayoutEffect, useSyncExternalStore } from "react";
+import { useLayoutEffect, useMemo, useSyncExternalStore } from "react";
 import { useCSSVariable } from "uniwind";
 
 /**
@@ -28,7 +28,6 @@ const subscribe = (listener: () => void): (() => void) => {
     listeners.delete(listener);
   };
 };
-const revision = (): number => book.revision;
 /** The revision the readers last heard of. */
 let told = 0;
 
@@ -48,6 +47,21 @@ export function useThemeColorSource(): void {
   }, [values]);
 }
 
+// Keep a mounted reader's snapshot stable even if other readers evict its tuple.
+const colourReader = () => {
+  let previous: readonly string[] | undefined;
+  return (tokens: ThemeColor | readonly ThemeColor[]) => {
+    if (typeof tokens === "string") return book.colour(tokens);
+    if (
+      previous?.length !== tokens.length ||
+      tokens.some((token, i) => book.colour(token) !== previous![i])
+    ) {
+      previous = book.colours(tokens);
+    }
+    return previous as string[];
+  };
+};
+
 /**
  * Reads a colour token from global.css for native props that can't take a
  * className (navigation options, icon colours, status bar). Updates when the
@@ -58,11 +72,9 @@ export function useThemeColor<const T extends readonly ThemeColor[]>(
   names: T,
 ): { -readonly [K in keyof T]: string };
 export function useThemeColor(name: ThemeColor | readonly ThemeColor[]): string | string[] {
-  // The React Compiler would keep `book.colours` per name, since the revision isn't one of its
-  // inputs, and a mounted reader would show its first theme until it remounted (#1786). The book
-  // keeps the answer per name and revision itself.
+  // Read inside the snapshot so a mounted reader follows the live book (#1786).
+  // Unrelated tokens keep their scalar or tuple identity across a theme change.
   "use no memo";
-  useSyncExternalStore(subscribe, revision);
-  const colours = book.colours(typeof name === "string" ? [name] : name);
-  return typeof name === "string" ? colours[0]! : (colours as string[]);
+  const read = useMemo(() => colourReader(), []);
+  return useSyncExternalStore(subscribe, () => read(name));
 }

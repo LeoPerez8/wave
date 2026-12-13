@@ -96,7 +96,8 @@ type NestedState = { readonly index: number; readonly routes: readonly { name: s
 type TabRoute = {
   readonly key: string;
   readonly name: string;
-  readonly params?: Readonly<Record<string, string>>;
+  readonly params?: Readonly<Record<string, string | undefined>>;
+  readonly path?: string;
   readonly state?: NestedState;
 };
 type NavigatorState = { readonly index: number; readonly routes: readonly TabRoute[] };
@@ -253,6 +254,54 @@ test("a switch between kept tabs renders neither the tab left nor the tab shown"
     assert.deepEqual(await rendersDuring(() => tabs.show("library")), []);
     assert.deepEqual(await rendersDuring(() => tabs.show("albums")), []);
     assert.deepEqual(await rendersDuring(() => tabs.show("index")), []);
+  } finally {
+    await tabs.close();
+  }
+});
+
+test("returning to Home with shallow-equal params ({} vs undefined or equal values) renders nothing (#2174)", async () => {
+  const tabs = await mount();
+  try {
+    harness.causes.length = 0;
+    await tabs.show("library");
+    // expo-router's return to Home hands the route a fresh `{}` params object and a path.
+    assert.deepEqual(
+      await rendersDuring(async () => {
+        await tabs.change("index", { params: {}, path: "/" });
+        await tabs.show("index");
+      }),
+      [],
+    );
+    assert.deepEqual(harness.causes, []);
+    // Another fresh `{}` or `{ filter: undefined }` still matches empty params.
+    assert.deepEqual(
+      await rendersDuring(() => tabs.change("index", { params: { filter: undefined } })),
+      [],
+    );
+    // An actual param change still renders once with `changed route.params`.
+    assert.deepEqual(
+      await rendersDuring(() => tabs.change("albums", { params: { sort: "year" } })),
+      ["albums"],
+    );
+    assert.deepEqual(harness.causes, ["tab:albums changed route.params"]);
+    // A new object with the same primitive key-value pairs renders nothing.
+    assert.deepEqual(
+      await rendersDuring(() => tabs.change("albums", { params: { sort: "year" } })),
+      [],
+    );
+    assert.deepEqual(
+      await rendersDuring(() =>
+        tabs.change("albums", { params: { sort: "year", extra: undefined } }),
+      ),
+      [],
+    );
+    // Changing a value or clearing params renders again.
+    assert.deepEqual(
+      await rendersDuring(() => tabs.change("albums", { params: { sort: "title" } })),
+      ["albums"],
+    );
+    assert.deepEqual(await rendersDuring(() => tabs.change("albums", { params: {} })), ["albums"]);
+    assert.deepEqual(await rendersDuring(() => tabs.change("albums", { params: undefined })), []);
   } finally {
     await tabs.close();
   }

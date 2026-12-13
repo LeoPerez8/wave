@@ -1261,10 +1261,6 @@ export const OWN_DEFERRALS: Record<string, { readonly reason: string }> = {
     reason:
       "The leaving screen's release (#1605) waits one microtask so a navigation step superseded in the same turn hands its screen over instead of releasing it; its 2 s cap is a plain timer. Neither is background work.",
   },
-  "lib/recommendationWork.ts": {
-    reason:
-      "The recommendation scheduler's own frame request: with Wave in the background, Android stops frames, so a zero timer stands in for the next one.",
-  },
   "library/artistLookup.ts": {
     reason:
       "A tapped artist link's or menu's own lookup: the owner waits for it, so it yields between pages without queuing behind background work.",

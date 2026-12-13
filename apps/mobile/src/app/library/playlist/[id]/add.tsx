@@ -1,6 +1,5 @@
 import { useLocalisation } from "@/localisation/localisation";
 import {
-  heldTracks,
   playlistAddVisit,
   playlistSongKey,
   settlePlaylistAddVisit,
@@ -23,7 +22,7 @@ import { SearchField } from "@/search/SearchField";
 import { songResults } from "@/search/rows";
 import { useSearchIndex } from "@/search/searchIndex";
 import { useYtMusicSongsSection } from "@/search/ytMusicSearch";
-import { useHeldSongs, useHeldYtSectionView, useSongsInPlace } from "@/ytmusic/songsInPlace";
+import { useSearchDownloads, useHeldYtSectionView, useSongsInPlace } from "@/ytmusic/songsInPlace";
 import { usePlaylist } from "@/library/hooks";
 import { parseId } from "@/library/routes";
 import { addToPlaylist, undoAddToPlaylist } from "@/library/playlists";
@@ -38,7 +37,6 @@ type AddSong =
   | { readonly kind: "library"; readonly track: SongRow }
   | { readonly kind: "stream"; readonly song: NativeYtSong };
 
-const NO_TRACKS: ReadonlySet<number> = new Set();
 const NO_YT_SONGS: readonly NativeYtSong[] = [];
 const CONTEXT: QueueContext = { kind: "search", id: null };
 const SONG_CARD = { leading: { kind: "cover" }, kindLine: true } as const;
@@ -68,11 +66,7 @@ export default function AddPlaylistSongsScreen() {
   const library = useSearchIndex(query.trim() !== "");
   const index = library?.index ?? null;
   const find = library?.find ?? null;
-  const holding = useHeldSongs(query);
-  const downloads = useMemo(
-    () => (find === null ? NO_TRACKS : heldTracks(holding.held, find, (song) => song.id)),
-    [holding.held, find],
-  );
+  const { holding, downloads } = useSearchDownloads(query, find);
   const results = useMemo(
     () =>
       index === null || query.trim() === ""

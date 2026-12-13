@@ -7,9 +7,8 @@ import type { PhoneEffects } from "./phoneEffects.ts";
  * launches Wave with a probe (`--glass <probe>`), and every glass surface drops
  * the layers the probe names, so two runs differ by a single cost:
  *
- * - `live`: the glass as shipped (record the backdrop, blur, refract).
- * - `coalesced`: looks like `live`; the glass views over one backdrop share a
- *   single recording of it, re-recorded only when the backdrop changed.
+ * - `live`: the glass as shipped (share the backdrop recording, blur, refract).
+ * - `coalesced`: the original shared-recording probe. On Full glass it now matches live.
  * - `blur`: no refraction. `live` − `blur` is the refraction shader.
  * - `record`: no blur either: the backdrop recorded and drawn as is.
  *   `blur` − `record` is the blur.
@@ -26,9 +25,8 @@ export const GLASS_PROBE_EXTRA = "wave.perf.glass";
 
 /** What each probe keeps, for the runner's help. */
 export const GLASS_PROBE_SUMMARY: Readonly<Record<GlassProbe, string>> = {
-  live: "the glass as shipped: backdrop recorded every frame, blur, refraction",
-  coalesced:
-    "looks like live; one shared backdrop recording, redone only when the backdrop changed",
+  live: "the glass as shipped with a shared backdrop, blur and refraction on Full glass",
+  coalesced: "shared backdrop even on a phone using simple effects",
   blur: "backdrop and blur, no refraction",
   record: "backdrop drawn unblurred, no blur or refraction",
   off: "tint and rim only, no backdrop: the screen's own cost",
@@ -46,7 +44,7 @@ export interface GlassLayers {
   readonly blur: number;
   /** Edge refraction in dp; 0 turns the shader off. */
   readonly refraction: number;
-  /** Share one backdrop recording between the glass views over it (the candidate change). */
+  /** Share one backdrop recording between the glass views over it. */
   readonly coalesce: boolean;
   /**
    * Draw the theme's opaque surface instead of glass, as below Android 12: no
@@ -85,5 +83,7 @@ export const glassLayers = (
   const blur = probe === "record" || probe === "off" ? 0 : radius;
   const refraction =
     !simple && (probe === "live" || probe === "coalesced") ? settings.refraction : 0;
-  return { backdrop, blur, refraction, coalesce: probe === "coalesced", opaque: false };
+  // Keep the recording strategy fixed when measuring the cost of removing a Full glass layer.
+  const coalesce = simple ? probe === "coalesced" : backdrop;
+  return { backdrop, blur, refraction, coalesce, opaque: false };
 };

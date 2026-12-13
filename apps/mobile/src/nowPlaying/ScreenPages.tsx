@@ -160,6 +160,8 @@ export const useScreenPages = (): ScreenPages => {
     (event: NowPlayingScreensEvent, velocity = 0): boolean => {
       const before = latest.current;
       const step = stepNowPlayingScreens(before, event);
+      // Back on the player closes the sheet without changing either page.
+      if (step.close) return true;
       // Asked for with Now Playing closed, Related rises with the sheet: Now Playing open's tap.
       const timed = isNowPlayingShown() ? relatedTimingKind(before, event) : null;
       if (timed !== null) beginTiming(timed, timed === "relatedOpen" ? "Related" : "player");
@@ -182,7 +184,7 @@ export const useScreenPages = (): ScreenPages => {
       // Out of sight, there is nothing to slide, and a swipe left half way ends there.
       else if (event.type === "closed") turnTo(screen, 0, false);
       else if (screen !== before.screen) turnTo(screen, 0, !still);
-      return step.close;
+      return false;
     },
     [turnTo, movePanel, still, relatedHere],
   );

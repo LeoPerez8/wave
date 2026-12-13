@@ -27,6 +27,7 @@ import { useStagedCount } from "@/lib/stagedCount";
 import {
   createContext,
   memo,
+  useCallback,
   useContext,
   useEffect,
   useMemo,
@@ -84,7 +85,7 @@ import {
   useMagicQueueSection,
   type MagicQueueSection,
 } from "./magicQueueSection";
-import { useHomeDiscoverRows, type HomeDiscoverRows } from "./homeDiscoverRows";
+import { useHomeDiscoverRows } from "./homeDiscoverRows";
 import { useCommunityPlaylists } from "./communityPlaylists";
 import { useFromYourLibrary } from "./fromYourLibrary";
 import { CarouselPageDots, MagicQueueCarousel } from "./MagicQueueCarousel";
@@ -129,8 +130,8 @@ type SectionProps = {
 function MostPlayedAlbums({ title, selection }: SectionProps) {
   const { strings } = useLocalisation();
   const ranking = useMostPlayedOfAllTime();
+  const albums = useMemo(() => withPlays(ranking?.albums), [ranking?.albums]);
   if (ranking === undefined) return <HomeSectionSpace id="most-played-albums" />;
-  const albums = withPlays(ranking.albums);
   if (albums.length === 0) return null;
   return (
     <TitledSection
@@ -147,7 +148,8 @@ function MostPlayedAlbums({ title, selection }: SectionProps) {
   );
 }
 
-const DiscoverRowsContext = createContext<HomeDiscoverRows | null>(null);
+const ArtistMixesContext = createContext<DiscoverMixesSection | null>(null);
+const MagicQueueContext = createContext<MagicQueueSection | null>(null);
 
 /** Home owns the mix work shared by its two independently shown sections. */
 export function HomeDiscoverRowsProvider({
@@ -157,8 +159,12 @@ export function HomeDiscoverRowsProvider({
   readonly home: HomeContent;
   readonly children: ReactNode;
 }) {
-  const value = useHomeDiscoverRows(home);
-  return <DiscoverRowsContext.Provider value={value}>{children}</DiscoverRowsContext.Provider>;
+  const { artistMixes, magicQueue } = useHomeDiscoverRows(home);
+  return (
+    <ArtistMixesContext.Provider value={artistMixes}>
+      <MagicQueueContext.Provider value={magicQueue}>{children}</MagicQueueContext.Provider>
+    </ArtistMixesContext.Provider>
+  );
 }
 
 /**
@@ -171,14 +177,21 @@ export function HomeDiscoverRowsProvider({
  * an empty pool and no chart mix to take songs from). The section
  * is gone when every arranged row is gone and YT Music is off.
  */
-function DiscoverRowSection(
-  props: SectionProps & { readonly row: "magic-queue" | "artist-mixes" },
-) {
-  const shared = useContext(DiscoverRowsContext);
-  return shared === null ? (
-    <StandaloneDiscoverRowSection {...props} />
+function MagicQueueHomeSection(props: SectionProps) {
+  const section = useContext(MagicQueueContext);
+  return section === null ? (
+    <StandaloneDiscoverRowSection {...props} row="magic-queue" />
   ) : (
-    <SharedDiscoverRowSection {...props} rows={shared} />
+    <QueueShelf section={section} selection={props.selection} />
+  );
+}
+
+function ArtistMixesHomeSection(props: SectionProps) {
+  const section = useContext(ArtistMixesContext);
+  return section === null ? (
+    <StandaloneDiscoverRowSection {...props} row="artist-mixes" />
+  ) : (
+    <ArtistMixShelf section={section} selection={props.selection} />
   );
 }
 
@@ -202,48 +215,41 @@ function StandaloneDiscoverRowSection({
   );
   const magicQueueOn = ytMusic && discoverRows.includes("magic-queue");
   const magicQueue = useMagicQueueSection(magicQueueOn, artistMixes);
-  if (
-    !ytMusic ||
-    (row === "magic-queue" && magicQueue.shown.kind === "hidden") ||
-    (row === "artist-mixes" && artistMixes.kind === "hidden")
-  )
-    return null;
-  return (
-    <SharedDiscoverRowSection selection={selection} row={row} rows={{ artistMixes, magicQueue }} />
+  if (!ytMusic) return null;
+  return row === "magic-queue" ? (
+    <QueueShelf section={magicQueue} selection={selection} />
+  ) : (
+    <ArtistMixShelf section={artistMixes} selection={selection} />
   );
 }
 
-function SharedDiscoverRowSection({
+function QueueShelf({
+  section,
   selection,
-  row,
-  rows,
-}: Pick<SectionProps, "selection"> & {
-  readonly row: "magic-queue" | "artist-mixes";
-  readonly rows: HomeDiscoverRows;
+}: {
+  section: MagicQueueSection;
+  selection: HomeSelection;
 }) {
-  const { artistMixes, magicQueue } = rows;
-  if (
-    (row === "magic-queue" && magicQueue.shown.kind === "hidden") ||
-    (row === "artist-mixes" && artistMixes.kind === "hidden")
-  )
-    return null;
-  return (
+  return section.shown.kind === "hidden" ? null : (
     <View style={{ marginTop: SECTION_GAP }}>
-      {row === "magic-queue" ? (
-        <MagicQueueRow section={magicQueue} selection={selection} />
-      ) : (
-        <MixRow id={row} section={artistMixes} selection={selection} />
-      )}
+      <MagicQueueRow section={section} selection={selection} />
     </View>
   );
 }
 
-const MagicQueueHomeSection = (props: SectionProps) => (
-  <DiscoverRowSection {...props} row="magic-queue" />
-);
-const ArtistMixesHomeSection = (props: SectionProps) => (
-  <DiscoverRowSection {...props} row="artist-mixes" />
-);
+function ArtistMixShelf({
+  section,
+  selection,
+}: {
+  section: DiscoverMixesSection;
+  selection: HomeSelection;
+}) {
+  return section.kind === "hidden" ? null : (
+    <View style={{ marginTop: SECTION_GAP }}>
+      <MixRow id="artist-mixes" section={section} selection={selection} />
+    </View>
+  );
+}
 
 /**
  * A Discover row's refresh at the label's right (#1696): "Refresh" in the
@@ -415,7 +421,7 @@ function DiscoverMixRow({
   selection: HomeSelection;
 }) {
   const { strings } = useLocalisation();
-  const items = mixes.map(discoverMixItem);
+  const items = useMemo(() => mixes.map(discoverMixItem), [mixes]);
   useHomeTiles(selection, items);
   return (
     <CrossfadeCoverRow>
@@ -476,9 +482,6 @@ const seedTiles = (
         },
   );
 
-/** A tile of the row, under the key its place crossfades by. */
-type RowTile = { readonly key: string; readonly tile: ReactNode };
-
 /**
  * A page of the Magic Queue row in its grid, [width] wide: the pool's
  * [seeds], or the mixes' [songs] (an empty pool), or placeholder tiles while
@@ -502,6 +505,30 @@ const MagicQueuePage = memo(function MagicQueuePage({
 }) {
   const { strings } = useLocalisation();
   const { fontScale } = useWindowDimensions();
+  const count = seeds?.length ?? songs?.length ?? 0;
+  const { columns, height } = magicQueueGrid(width, fontScale, count);
+  const mounted = useStagedCount(listMounts({ count, perFrame: columns, screen: count }));
+  // Register the whole page once, independently of how many rows have painted.
+  const items = useMemo(
+    () =>
+      seeds !== undefined
+        ? seeds.map((seed) =>
+            seed.source === "library" ? trackItem(seed.song) : ytTrackItem(seed.song),
+          )
+        : (songs ?? []).map((song) => ytTrackItem(song)),
+    [seeds, songs],
+  );
+  useHomeTiles(selection, items);
+  const tiles = useMemo(
+    () =>
+      seeds !== undefined
+        ? seedTiles(seeds, size, selection)
+        : (songs ?? []).map((song) => ({
+            key: song.videoId,
+            tile: <StreamedTile song={song} size={size} selection={selection} />,
+          })),
+    [seeds, songs, size, selection],
+  );
   if (skeleton)
     return (
       <SkeletonGroup label={strings.discover.findingSongs}>
@@ -512,16 +539,9 @@ const MagicQueuePage = memo(function MagicQueuePage({
         </MagicQueueGrid>
       </SkeletonGroup>
     );
-  const tiles: readonly RowTile[] =
-    seeds !== undefined
-      ? seedTiles(seeds, size, selection)
-      : (songs ?? []).map((song) => ({
-          key: song.videoId,
-          tile: <StreamedTile song={song} size={size} selection={selection} />,
-        }));
   return (
-    <MagicQueueGrid width={width}>
-      {tiles.map(({ key, tile }, place) => (
+    <MagicQueueGrid width={width} minHeight={mounted < count ? height : undefined}>
+      {tiles.slice(0, mounted).map(({ key, tile }, place) => (
         // oxlint-disable-next-line react/no-array-index-key -- a place crossfades between its previous and next song
         <Crossfade key={place} swapKey={key}>
           {tile}
@@ -547,7 +567,7 @@ const MagicQueuePage = memo(function MagicQueuePage({
  * songs, with placeholder tiles while the first mixes build. Each place
  * crossfades its tile when its song changes. Hidden with YT Music off.
  */
-function MagicQueueRow({
+const MagicQueueRow = memo(function MagicQueueRow({
   section,
   selection,
 }: {
@@ -579,14 +599,17 @@ function MagicQueueRow({
           follows: shown.kind === "pages" ? undefined : "artist-mixes",
         },
   );
+  const show = useCallback(
+    (next: number) => {
+      if (next < 0 || next >= count) return;
+      setKept(next);
+      AccessibilityInfo.announceForAccessibility(magicQueueCarouselPageLabel(next, count, strings));
+    },
+    [count, strings],
+  );
   if (count === 0) return null;
   const index = magicQueueCarouselPage(count, kept);
   const paged = count > 1;
-  const show = (next: number) => {
-    if (next < 0 || next >= count) return;
-    setKept(next);
-    AccessibilityInfo.announceForAccessibility(magicQueueCarouselPageLabel(next, count, strings));
-  };
   const refresh = () => section.refresh(index);
   // The page's songs keep their arrays across a swipe, so its memoized grid isn't drawn again.
   const page = (place: number) => (
@@ -619,7 +642,12 @@ function MagicQueueRow({
         ) : undefined
       }
     >
-      <View onLayout={(event) => setAvailable(event.nativeEvent.layout.width)}>
+      <View
+        onLayout={(event) => {
+          const measured = event.nativeEvent.layout.width;
+          if (measured > 0 && Math.abs(measured - available) >= 1) setAvailable(measured);
+        }}
+      >
         {paged ? (
           <MagicQueueCarousel
             pages={Array.from({ length: count }, (_, place) => ({
@@ -636,7 +664,7 @@ function MagicQueueRow({
       </View>
     </DiscoverRow>
   );
-}
+});
 
 /** The Magic Queue row's wrapping grid, [width] wide and at least [minHeight] tall. */
 function MagicQueueGrid({
@@ -667,7 +695,6 @@ function LibraryTile({
 }) {
   const { strings } = useLocalisation();
   const item = trackItem(song);
-  useHomeTiles(selection, [item]);
   return (
     <SongCard
       title={song.title}
@@ -743,11 +770,17 @@ function OrbitTile({
   const { strings } = useLocalisation();
   const { title, album } = seed.song;
   const artist = seed.source === "library" ? seed.song.artist : ytSongArtist(seed.song);
-  const item =
-    seed.source === "library"
-      ? trackItem(seed.song)
-      : ytTrackItem(seed.song as import("@/native/waveYtMusic").NativeYtSong);
-  useHomeTiles(selection, [item]);
+  const items = useMemo(
+    () =>
+      [
+        seed.source === "library"
+          ? trackItem(seed.song)
+          : ytTrackItem(seed.song as import("@/native/waveYtMusic").NativeYtSong),
+      ] as const,
+    [seed],
+  );
+  const item = items[0];
+  useHomeTiles(selection, items);
   return (
     <SongCard
       title={title}
@@ -827,7 +860,7 @@ function InYourOrbit({ title, selection }: SectionProps) {
 function FromYourLibrary({ title, selection }: SectionProps) {
   const { strings } = useLocalisation();
   const playlists = useFromYourLibrary();
-  const items = (playlists ?? []).map(playlistItem);
+  const items = useMemo(() => (playlists ?? []).map(playlistItem), [playlists]);
   useHomeTiles(selection, items);
   if (playlists === undefined) return <HomeSectionSpace id="from-your-library" />;
   if (playlists.length === 0) return null;
@@ -905,15 +938,19 @@ const openHomePlaylistSelectMenu = (
 function CommunityPlaylists({ title, selection }: SectionProps) {
   const { strings } = useLocalisation();
   const playlists = useCommunityPlaylists();
-  const items = playlists.map((playlist): MixedItem => ({
-    kind: "ytPlaylist",
-    item: {
-      playlistId: playlist.playlistId,
-      title: playlist.title,
-      author: playlist.author ?? "",
-      artworkUrl: playlist.artworkUrl,
-    },
-  }));
+  const items = useMemo(
+    () =>
+      playlists.map((playlist): MixedItem => ({
+        kind: "ytPlaylist",
+        item: {
+          playlistId: playlist.playlistId,
+          title: playlist.title,
+          author: playlist.author ?? "",
+          artworkUrl: playlist.artworkUrl,
+        },
+      })),
+    [playlists],
+  );
   useHomeTiles(selection, items);
   if (playlists.length === 0) return null;
   return (

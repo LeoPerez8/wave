@@ -13,7 +13,7 @@ const PREFIX = "releaseDates.answer.";
 /** Each answer is durable before it is published, without rewriting its neighbours. */
 export const releaseAnswerStore = (storage: AnswerStorage) => {
   let current: Record<string, ReleaseAnswer> | undefined;
-  const listeners = new Set<() => void>();
+  const listeners = new Set<(key: string) => void>();
   const write = (key: string, answer: ReleaseAnswer) =>
     storage.setItemSync(PREFIX + key, JSON.stringify({ "": answer }));
   const get = (): Readonly<Record<string, ReleaseAnswer>> => {
@@ -33,25 +33,25 @@ export const releaseAnswerStore = (storage: AnswerStorage) => {
     current = answers;
     return current;
   };
-  const publish = (answers: Record<string, ReleaseAnswer>) => {
+  const publish = (key: string, answers: Record<string, ReleaseAnswer>) => {
     current = answers;
-    for (const listener of listeners) listener();
+    for (const listener of listeners) listener(key);
   };
   return {
     get,
     put: (key: string, answer: ReleaseAnswer): void => {
       const answers = get();
       write(key, answer);
-      publish({ ...answers, [key]: answer });
+      publish(key, { ...answers, [key]: answer });
     },
     remove: (key: string): void => {
       const answers = get();
       if (!Object.hasOwn(answers, key)) return;
       storage.removeItemSync(PREFIX + key);
       const { [key]: _removed, ...remaining } = answers;
-      publish(remaining);
+      publish(key, remaining);
     },
-    subscribe: (listener: () => void): (() => void) => {
+    subscribe: (listener: (key: string) => void): (() => void) => {
       listeners.add(listener);
       return () => {
         listeners.delete(listener);

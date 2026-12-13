@@ -3,7 +3,9 @@
  * recommendations): those of 3 of its songs, drawn per renewal and kept apart
  * per playlist, each read as the Magic Queue reads a song's radio (#642).
  */
-import { type PlaylistRecommendationTrack, type RadioRankingPage } from "@wave/core";
+import { runSteps } from "@/lib/stepped";
+import { recommendationTurnEffect } from "@/lib/recommendationWork";
+import { filterSteps, type PlaylistRecommendationTrack, type RadioRankingPage } from "@wave/core";
 import * as Effect from "effect/Effect";
 import { drawSuggestionSeeds } from "@wave/client/playlistSuggestionStorage";
 
@@ -47,15 +49,14 @@ export const playlistSuggestionRadios = (
   Effect.gen(function* () {
     const readers = radioReaders(yield* YtMusic, yield* Effect.context<LibraryStore>());
     const read = yield* readers.read(visitId, seeds.map(radioSeed), when);
-    return read.flatMap(({ seed, page }): RadioRankingPage[] =>
-      page === null
-        ? []
-        : [
-            {
-              id: seed.id,
-              artists: seed.artists,
-              songs: page.songs.filter((song) => song.video !== true),
-            },
-          ],
-    );
+    const pages: RadioRankingPage[] = [];
+    for (const { seed, page } of read) {
+      if (page === null) continue;
+      const songs = yield* runSteps(
+        filterSteps(page.songs, (song) => song.video !== true),
+        recommendationTurnEffect,
+      );
+      pages.push({ id: seed.id, artists: seed.artists, songs });
+    }
+    return pages;
   });

@@ -1,8 +1,9 @@
 import {
   lookUpReleaseDates,
+  mapSteps,
   releaseBackgroundAllowed,
   releaseAnswerKey,
-  releaseNextDue,
+  releaseNextDueSteps,
   releaseSortChosen,
   releaseTagDate,
   type ReleaseAnswer,
@@ -10,6 +11,8 @@ import {
   type ReleaseProgress,
 } from "@wave/core";
 
+import { startupTurn } from "@/lib/backgroundWork";
+import { sliceOf } from "@/lib/stepped";
 import { onMobileData, subscribeConnectivity } from "@/native/waveNative";
 import { ytMobileData } from "@/settings/ytMobileData";
 import { subscribeYtMusicEnabled, ytMusicEnabled } from "@/settings/ytMusic";
@@ -22,12 +25,16 @@ import { onLibraryChange } from "./libraryChanges";
 import { LibraryStore } from "./LibraryStore";
 import { type SongRow } from "@wave/client";
 import { onPlaylistSongSortChanged, playlistSongSetting } from "./playlistSongSetting";
-import { onPlaylistsEdited } from "./playlists";
 import { releaseAnswers } from "./releaseAnswers";
 import { writeReleaseDateTag } from "./releaseDateTag";
 import { followReleaseEligibility } from "./releaseEligibility";
 import { releaseLookupClient } from "./releaseLookupClient";
-import { entryReleaseSong, libraryReleaseSong, heldReleaseDate } from "./releaseSong";
+import {
+  entryReleaseSong,
+  heldReleaseDate,
+  libraryReleaseSong,
+  streamedReleaseSong,
+} from "./releaseSong";
 import { appRuntime } from "./runtime";
 import { onTypedReleaseDatesChanged } from "./typedReleaseDates";
 
@@ -111,11 +118,52 @@ export const backgroundReleaseStatus = persistedSetting<ReleaseProgress | null>(
   write: () => null,
 });
 
+const releaseWork = "release date lookup";
+const releaseSlice = sliceOf(releaseWork);
+const releaseSteps = async <A>(steps: Generator<void, A>): Promise<A> => {
+  for (;;) {
+    await startupTurn(releaseWork);
+    const slice = releaseSlice(steps);
+    if (slice.done) return slice.value;
+  }
+};
+
 type LookupInput = {
   song: ReturnType<typeof libraryReleaseSong>;
   track: SongRow | null;
-  stream?: boolean;
 };
+
+function* prepareLookup(input: readonly LookupInput[], chosen: boolean) {
+  const tracksByReleaseKey = new Map<string, Map<number, SongRow>>();
+  const toKeep = new Map<string, ReleaseAnswer>();
+  const songs: ReleaseLookupSong[] = [];
+  for (const { song, track } of input) {
+    const key = releaseAnswerKey(song);
+    if (track !== null) {
+      let tracks = tracksByReleaseKey.get(key);
+      if (!tracks) {
+        tracks = new Map();
+        tracksByReleaseKey.set(key, tracks);
+      }
+      tracks.set(track.id, track);
+    }
+    let answer = releaseAnswers.get()[key] ?? null;
+    const held = heldReleaseDate(song);
+    if (held === null) {
+      // A streamed song answered before its file arrived takes its date now.
+      if (track !== null && answer?.source === "first-release" && answer.date)
+        toKeep.set(key, answer);
+      const asked = chosen ? releaseSortChosen(answer, Date.now()) : null;
+      if (asked !== null) {
+        releaseAnswers.put(key, asked);
+        answer = asked;
+      }
+    }
+    songs.push({ ...song, key, held, answer });
+    yield;
+  }
+  return { songs, tracksByReleaseKey, toKeep };
+}
 type LookupJob = {
   /** The sorted playlist's id; null for the general lookup. */
   playlistId: number | null;
@@ -148,11 +196,12 @@ const playlistInput = async (id: number): Promise<LookupInput[]> => {
     // oxlint-disable-next-line react-hooks/rules-of-hooks -- Effect Service.use resolves a service.
     LibraryStore.use((store) => store.getPlaylist(id)),
   );
-  const input = (detail?.items ?? []).map((entry) => ({
-    song: entryReleaseSong(entry),
-    track: entry.source === "library" ? entry.track : null,
-    stream: entry.source === "stream",
-  }));
+  const input = await releaseSteps(
+    mapSteps(detail?.items ?? [], (entry) => ({
+      song: entryReleaseSong(entry),
+      track: entry.source === "library" ? entry.track : null,
+    })),
+  );
   if (version === inputVersion) playlistInputs.set(id, input);
   return input;
 };
@@ -169,6 +218,7 @@ const run = async (): Promise<void> => {
   }
   running = true;
   clearTimeout(soon);
+  soon = undefined;
   playlistRequested = false;
   clearTimeout(wake);
   let next: number | null = null;
@@ -206,14 +256,24 @@ const run = async (): Promise<void> => {
             // oxlint-disable-next-line react-hooks/rules-of-hooks -- Effect Service.use resolves a service.
             LibraryStore.use((store) => store.listSongs),
           );
-          const input: LookupInput[] = tracks.map((track) => ({
-            song: libraryReleaseSong(track),
-            track,
-          }));
-          for (const playlist of playlists) {
-            const detail = await playlistInput(playlist.id);
-            for (const item of detail) if (item.track === null && item.stream) input.push(item);
-          }
+          const streamed = await appRuntime.runPromise(
+            // oxlint-disable-next-line react-hooks/rules-of-hooks -- Effect Service.use resolves a service.
+            LibraryStore.use((store) => store.undatedStreamedPlaylistSongs),
+          );
+          const input = await releaseSteps(
+            (function* () {
+              const rows: LookupInput[] = [];
+              for (const track of tracks) {
+                rows.push({ song: libraryReleaseSong(track), track });
+                yield;
+              }
+              for (const song of streamed) {
+                rows.push({ song: streamedReleaseSong(song), track: null });
+                yield;
+              }
+              return rows;
+            })(),
+          );
           if (version === inputVersion) generalInput = input;
           return input;
         },
@@ -221,34 +281,22 @@ const run = async (): Promise<void> => {
       });
     for (const job of jobs) {
       if (!job.selected()) continue;
-      const tracksByReleaseKey = new Map<string, SongRow[]>();
       const input = await job.input();
-      for (const { song, track } of input) {
-        if (track === null) continue;
-        const key = releaseAnswerKey(song);
-        const matchingTracks = tracksByReleaseKey.get(key) ?? [];
-        if (!matchingTracks.some((entry) => entry.id === track.id)) matchingTracks.push(track);
-        tracksByReleaseKey.set(key, matchingTracks);
-      }
-      const songs: ReleaseLookupSong[] = [];
+      if (!job.selected()) continue;
       const chosen = job.playlistId !== null && sortChosen.delete(job.playlistId);
-      for (const { song } of input) {
-        const key = releaseAnswerKey(song);
-        let answer = releaseAnswers.get()[key] ?? null;
-        const held = heldReleaseDate(song);
-        // A song answered before it was in the Library (or before its file came) takes its date now.
-        if (answer !== null && held === null)
-          for (const track of tracksByReleaseKey.get(key) ?? [])
-            await keepReleaseDate(track, answer);
-        // Kept, so a failed run's retry or a restart still asks about it.
-        const asked = chosen && held === null ? releaseSortChosen(answer, Date.now()) : null;
-        if (asked !== null) {
-          releaseAnswers.put(key, asked);
-          answer = asked;
+      const { songs, tracksByReleaseKey, toKeep } = await releaseSteps(
+        prepareLookup(input, chosen),
+      );
+      const keepMatching = async (key: string, answer: ReleaseAnswer) => {
+        if (answer.source !== "first-release" || !answer.date) return;
+        for (const track of tracksByReleaseKey.get(key)?.values() ?? []) {
+          await startupTurn(releaseWork);
+          await keepReleaseDate(track, answer);
         }
-        songs.push({ ...song, key, held, answer });
-      }
-      const at = releaseNextDue(songs, Date.now());
+      };
+      for (const [key, answer] of toKeep) await keepMatching(key, answer);
+      const at = await releaseSteps(releaseNextDueSteps(songs, Date.now()));
+      if (!job.selected()) continue;
       if (at === null) continue;
       if (at > Date.now()) {
         next = next === null ? at : Math.min(next, at);
@@ -259,12 +307,12 @@ const run = async (): Promise<void> => {
       const end = await lookUpReleaseDates({
         songs,
         services: client,
+        runSteps: releaseSteps,
         now: Date.now,
         going: job.selected,
         answered: async (song, answer) => {
           releaseAnswers.put(song.key, answer);
-          for (const track of tracksByReleaseKey.get(song.key) ?? [])
-            await keepReleaseDate(track, answer);
+          await keepMatching(song.key, answer);
         },
         progress: job.progress,
       });
@@ -275,9 +323,8 @@ const run = async (): Promise<void> => {
         break;
       }
       if (end === "stopped") continue;
-      const after = releaseNextDue(
-        songs.map((song) => ({ ...song, answer: releaseAnswers.get()[song.key] ?? null })),
-        Date.now(),
+      const after = await releaseSteps(
+        releaseNextDueSteps(songs, Date.now(), (song) => releaseAnswers.get()[song.key] ?? null),
       );
       if (after !== null) next = next === null ? after : Math.min(next, after);
     }
@@ -291,7 +338,8 @@ const run = async (): Promise<void> => {
   }
   if (again) {
     again = false;
-    void run().catch(() => {});
+    if (playlistRequested) void run().catch(() => {});
+    else runSoon(againDelay);
   } else if (next !== null)
     wake = setTimeout(
       () => void run().catch(() => {}),
@@ -299,13 +347,20 @@ const run = async (): Promise<void> => {
     );
 };
 
+const CHANGE_DEBOUNCE_MS = 2_000;
+const BURST_DEBOUNCE_MS = 5_000;
 let started = false;
 let soon: ReturnType<typeof setTimeout> | undefined;
+let againDelay = CHANGE_DEBOUNCE_MS;
 
 /** Runs the lookup a moment after a burst of changes settles. */
-const runSoon = (): void => {
+const runSoon = (ms = CHANGE_DEBOUNCE_MS): void => {
+  againDelay = ms;
   clearTimeout(soon);
-  soon = setTimeout(() => void run().catch(() => {}), 2_000);
+  soon = setTimeout(() => {
+    soon = undefined;
+    void run().catch(() => {});
+  }, ms);
 };
 
 /**
@@ -315,29 +370,6 @@ const runSoon = (): void => {
 export const startReleaseDates = (): void => {
   if (started) return;
   started = true;
-  const playlistChanged = async (ids?: readonly number[]) => {
-    const previous = new Map(playlistInputs);
-    cachedPlaylists = null;
-    generalInput = null;
-    inputVersion++;
-    if (ids === undefined) playlistInputs.clear();
-    else for (const id of ids) playlistInputs.delete(id);
-    const playlists = await readPlaylists();
-    for (const playlist of playlists) {
-      if (ids !== undefined && !ids.includes(playlist.id)) continue;
-      if (playlistSongSetting(playlist.syncId ?? String(playlist.id)).get().key !== "releaseDate")
-        continue;
-      const input = await playlistInput(playlist.id);
-      if (JSON.stringify(previous.get(playlist.id)) !== JSON.stringify(input))
-        playlistRequested = true;
-    }
-    again = running;
-    runSoon();
-  };
-  const changed = (ids?: readonly number[]) => {
-    if (ids?.some((id) => sortedIds.has(id))) playlistRequested = true;
-    void playlistChanged(ids).catch(() => runSoon());
-  };
   const rememberSorts = () => {
     const selected = new Set(
       (cachedPlaylists ?? [])
@@ -357,22 +389,37 @@ export const startReleaseDates = (): void => {
   };
   onPlaylistSongSortChanged(() => {
     rememberSorts();
+    if (running && playlistRequested) again = true;
     runSoon();
   });
-  onPlaylistsEdited(() => changed());
   followReleaseEligibility(backgroundAllowed, () => void run().catch(() => {}), [
     ytMobileData.subscribe,
     subscribeConnectivity,
     subscribeYtMusicEnabled,
   ]);
-  onTypedReleaseDatesChanged(runSoon);
+  onTypedReleaseDatesChanged(() => runSoon());
   onLibraryChange((change) => {
-    if (change.kind === "playlists") changed(change.ids);
-    else if (change.kind === "tracks") {
+    if (change.kind === "playlists") {
+      cachedPlaylists = null;
+      generalInput = null;
+      inputVersion++;
+      if (change.ids === undefined) playlistInputs.clear();
+      else for (const id of change.ids) playlistInputs.delete(id);
+      const affectsSorted =
+        !change.burst &&
+        (change.ids === undefined
+          ? sortedIds.size > 0
+          : change.ids.some((id) => sortedIds.has(id)));
+      if (affectsSorted) {
+        playlistRequested = true;
+        if (running) again = true;
+      }
+      runSoon(change.burst ? BURST_DEBOUNCE_MS : CHANGE_DEBOUNCE_MS);
+    } else if (change.kind === "tracks") {
       generalInput = null;
       playlistInputs.clear();
       inputVersion++;
-      runSoon();
+      runSoon(change.burst ? BURST_DEBOUNCE_MS : CHANGE_DEBOUNCE_MS);
     }
   });
   void run()

@@ -1019,10 +1019,9 @@ export const layer = Layer.effectDiscard(
         yield* waitForSignals();
         if (activeMagicSession()?.id !== wanted.id)
           return { kind: "dropped" } satisfies MagicBatchOutcome;
-        fork(warmInputs, "Magic Queue inputs");
-        const latest = recommendationSnapshot.peek();
-        // The batch's JS starts on a free turn, away from the owner's tap.
+        // A cold snapshot may have finished while the batch waited for its turn.
         yield* freeTurnEffect;
+        const latest = recommendationSnapshot.peek();
         const library = latest.library ?? startingLibrary;
         const catalog = latest.catalog ?? [];
         const graph = latest.graph;
@@ -1245,6 +1244,10 @@ export const layer = Layer.effectDiscard(
           magicBatchLine({ first: timing.first, ms: Date.now() - timing.at, outcome }),
         );
       };
+      // Cold starts still warm immediately. With a usable snapshot, keep refresh
+      // reads off the Library lanes until the batch has finished using them.
+      const warmAfter = recommendationSnapshot.peek().library !== null;
+      if (!warmAfter) fork(warmInputs, "Magic Queue inputs");
       return pick(wanted, (songs) => log({ kind: "appended", songs })).pipe(
         Effect.tap((outcome) =>
           Effect.sync(() => {
@@ -1281,6 +1284,8 @@ export const layer = Layer.effectDiscard(
               songLength,
             );
             picking.set(ended.picking);
+            if (warmAfter && activeMagicSession()?.id === wanted.id)
+              fork(warmInputs, "Magic Queue inputs");
             again = ended.again || askedMeanwhile;
           }),
         ),

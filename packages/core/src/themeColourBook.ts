@@ -20,11 +20,13 @@ const NO_COLOUR = "transparent";
 export interface ThemeColourBook {
   /** The CSS variables the source reads, `--color-<name>`, in [names]' order. */
   readonly variables: readonly string[];
-  /** Moves whenever a published colour changes; a store's snapshot. */
+  /** Moves whenever a published colour changes, for the source to notify its readers. */
   readonly revision: number;
   /** Takes the source's values for [variables], in order. Whether any colour changed. */
   publish(values: readonly unknown[]): boolean;
-  /** The colours of [names], in order; the same array for the same names until a colour changes. */
+  /** One token's resolved value, including the transparent fallback. */
+  colour(name: string): string;
+  /** Reuses the last 64 combinations until a requested colour changes. */
   colours(names: readonly string[]): readonly string[];
 }
 
@@ -34,9 +36,14 @@ export const createThemeColourBook = (names: readonly string[]): ThemeColourBook
   const place = new Map(names.map((name, index) => [name, index]));
   let shown: readonly string[] = names.map(() => NO_COLOUR);
   let revision = 0;
-  let answers = new Map<string, readonly string[]>();
+  const colour = (name: string): string => {
+    const index = place.get(name);
+    return index === undefined ? NO_COLOUR : shown[index]!;
+  };
+  const answers = new Map<string, { names: readonly string[]; values: readonly string[] }>();
   return {
     variables,
+    colour,
     get revision() {
       return revision;
     },
@@ -45,22 +52,22 @@ export const createThemeColourBook = (names: readonly string[]): ThemeColourBook
         const value = values[index];
         return typeof value === "string" ? value : NO_COLOUR;
       });
-      if (next.every((colour, index) => colour === shown[index])) return false;
+      if (next.every((value, index) => value === shown[index])) return false;
       shown = next;
       revision++;
-      answers = new Map();
+      for (const [key, answer] of answers) {
+        if (answer.names.some((name, i) => colour(name) !== answer.values[i])) answers.delete(key);
+      }
       return true;
     },
     colours(asked) {
       const key = asked.join("|");
       const kept = answers.get(key);
-      if (kept !== undefined) return kept;
-      const answer = asked.map((name) => {
-        const index = place.get(name);
-        return index === undefined ? NO_COLOUR : shown[index]!;
-      });
-      answers.set(key, answer);
-      return answer;
+      if (kept !== undefined) return kept.values;
+      const values = asked.map(colour);
+      if (answers.size === 64) answers.delete(answers.keys().next().value!);
+      answers.set(key, { names: [...asked], values });
+      return values;
     },
   };
 };

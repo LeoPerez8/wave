@@ -77,6 +77,8 @@ type Splitter = (credits: string | Credits) => readonly string[];
 export interface CreditSplits {
   /** The whole credits [split] was built from; null until the Library is first read. */
   known: Set<string> | null;
+  /** A cold read verified this revision. Save it only if no edit has raced it. */
+  checkedRevision?: number;
   split: Splitter;
   /**
    * Whether some links may not follow [split]: a save brought a credit others
@@ -103,6 +105,8 @@ export const creditSplits = (
  * leave the JS thread.
  */
 export interface LibraryCreditsRead {
+  readonly revision: number;
+  readonly verified: boolean;
   readonly credits: readonly { readonly credit: string; readonly stored: string | null }[];
   readonly rows: readonly {
     readonly kind: CreditRow["kind"];
@@ -122,20 +126,32 @@ const linkRows = (db: LibraryDatabase, table: LinkTable) =>
   );
 
 /** What `warmCreditSplitsSteps` works from. */
-export const readLibraryCredits = (db: LibraryDatabase): LibraryCreditsRead => ({
-  credits: db.all<{ credit: string; stored: string | null }>(
-    sql`SELECT DISTINCT artist_credit AS "credit", artist_credits AS "stored" FROM tracks
+export const readLibraryCredits = (db: LibraryDatabase): LibraryCreditsRead => {
+  const stamp = db.get<{ revision: number; verified: number | null }>(
+    sql`SELECT revision, verified FROM credit_revision`,
+  );
+  const verified = stamp.verified === stamp.revision;
+  return {
+    revision: stamp.revision,
+    verified,
+    credits: db.all<{ credit: string; stored: string | null }>(
+      sql`SELECT DISTINCT artist_credit AS "credit", artist_credits AS "stored" FROM tracks
       UNION SELECT album_artist_credit, album_artist_credits FROM albums`,
-  ),
-  rows: db.all<{ kind: CreditRow["kind"]; id: number; credit: string; stored: string | null }>(
-    SELECT_CREDITS,
-  ),
-  artists: db.all<{ id: number; key: string; name: string }>(
-    sql`SELECT id AS "id", key AS "key", name AS "name" FROM artists`,
-  ),
-  trackLinks: linkRows(db, TRACKS),
-  albumLinks: linkRows(db, ALBUMS),
-});
+    ),
+    rows: verified
+      ? []
+      : db.all<{ kind: CreditRow["kind"]; id: number; credit: string; stored: string | null }>(
+          SELECT_CREDITS,
+        ),
+    artists: verified
+      ? []
+      : db.all<{ id: number; key: string; name: string }>(
+          sql`SELECT id AS "id", key AS "key", name AS "name" FROM artists`,
+        ),
+    trackLinks: verified ? [] : linkRows(db, TRACKS),
+    albumLinks: verified ? [] : linkRows(db, ALBUMS),
+  };
+};
 
 /** [rows] (in credit order) by what they file, a step per row. */
 function* linksByOwner(
@@ -200,11 +216,14 @@ export function* warmCreditSplitsSteps(
   }
   const split =
     splits.build === creditSplitter ? yield* creditSplitterSteps(credits) : splits.build(credits);
-  const filed = yield* filedAsSplit(read, split);
+  const filed = read.verified || (yield* filedAsSplit(read, split));
   if (splits.known !== null) return;
   splits.known = credits;
   splits.split = split;
-  if (filed) splits.stale = false;
+  if (filed) {
+    splits.stale = false;
+    if (!read.verified) splits.checkedRevision = read.revision;
+  }
 }
 
 /** The splitter for [credits]: the Library's whole credits and theirs. */
@@ -538,8 +557,15 @@ export const relinkCredits = (db: LibraryDatabase, splits: CreditSplits): void =
     splits.split = splits.build(current);
     splits.stale = true;
   }
-  if (splits.stale) relinkAll(db, splits);
+  const refiling = splits.stale;
+  if (refiling) relinkAll(db, splits);
   pruneArtists(db, splits.split);
+  if (refiling) db.run(sql`UPDATE credit_revision SET verified = revision`);
+  else if (splits.checkedRevision !== undefined)
+    db.run(
+      sql`UPDATE credit_revision SET verified = revision WHERE revision = ${splits.checkedRevision}`,
+    );
+  delete splits.checkedRevision;
 };
 
 /** Splits every credit in the Library and re-files what changed. */

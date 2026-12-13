@@ -615,6 +615,26 @@ test("a completed scan that saved nothing still prunes what other saves left, sk
     const unchanged = traceQueries(fixture.db, () => runTestSync(finishScanIndex(store, [], turn)));
     assert.ok(unchanged.queries.every((query) => /^\s*select/i.test(query.sql)));
     assert.ok(unchanged.queries.length <= 1);
+    // A long list of vanished files yields between committed groups.
+    turns = 0;
+    const gonePaths = Array.from({ length: 80 }, (_, i) => "/Startup/absent-" + i);
+    const savedGroups: string[][] = [];
+    runTestSync(
+      finishScanIndex(
+        {
+          ...store,
+          filesGone: (paths) =>
+            Effect.sync(() => {
+              assert.equal(turns, savedGroups.length + 1);
+              savedGroups.push([...paths]);
+            }),
+        },
+        gonePaths,
+        turn,
+      ),
+    );
+    assert.ok(turns > 1);
+    assert.deepEqual(savedGroups.flat(), gonePaths);
     // A changed scan prunes on its own turn.
     turns = 0;
     const gone = await scanned("/Startup/gone.mp3", "Gone");
@@ -785,6 +805,34 @@ test("with Skip voice notes on, indexed voice notes leave the Library before a s
     const retagged = runTestSync(readScanIndex(store, ["/Startup"], Effect.void, true));
     assert.deepEqual(paths(retagged.scanKnown).toSorted(), [note.path, song.path].toSorted());
     assert.deepEqual(paths(runTestSync(store.skippedFiles(["/Startup"]))), [note.path]);
+  } finally {
+    fixture.close();
+  }
+});
+
+test("a scan losing two starred copies in separate turns keeps the original favorite date", async () => {
+  const { finishScanIndex } = await import("./startupJobs.ts");
+  const { setFavorites } = await import("@wave/client/db/playHistory");
+  const fixture = await createFastAgainFixture();
+  try {
+    const store = await loadLibraryStore(root, fixture.db);
+    const first = await scanned("/Startup/first.mp3", "Copies");
+    const second = await scanned("/Startup/second.mp3", "Copies");
+    const { trackIds } = runTestSync(
+      store.saveBatch([first, second], [], [], { linkEntries: false }),
+    );
+    assert.equal(trackIds.length, 2);
+    setFavorites(fixture.db, [trackIds[0]!], true, 300);
+    setFavorites(fixture.db, [trackIds[1]!], true, 600);
+    const gone = Array.from({ length: 15 }, (_, i) => "/Startup/absent-" + i);
+    runTestSync(finishScanIndex(store, [first.path, ...gone, second.path], Effect.void));
+    const copies = runTestSync(store.listFavoritesWithoutFile).filter(
+      (row) => row.song.song.title === "Copies",
+    );
+    assert.deepEqual(
+      copies.map((row) => row.addedAt),
+      [300],
+    );
   } finally {
     fixture.close();
   }
