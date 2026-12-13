@@ -1,7 +1,7 @@
 /**
  * Offline replay for local Magic Queue captures (#2153). It reads and writes only the private
  * directory. Inputs: the desktop's `sessions.jsonl`, and from the phone either its key-value
- * database (`ExpoSQLiteStorage`) or the value of `research.queueCaptures.v1` saved as a JSON file.
+ * database (`WaveQueueCaptures`) or the value of `research.queueCaptures.v1` saved as a JSON file.
  *   node scripts/queue-capture/replay.ts [capture files...]
  */
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -27,6 +27,7 @@ const inputs =
           .filter(
             (name) =>
               name.endsWith(".jsonl") ||
+              name === "WaveQueueCaptures" ||
               name === "ExpoSQLiteStorage" ||
               (name.endsWith(".json") && name !== "replay-report.json"),
           )
@@ -40,6 +41,12 @@ const captureText = (file: string): string => {
   if (!head.startsWith("SQLite format 3")) return readFileSync(file, "utf8");
   const db = new DatabaseSync(file, { readOnly: true });
   try {
+    if (db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'captures'").get())
+      return db
+        .prepare("SELECT value FROM captures ORDER BY rowid")
+        .all()
+        .map((row) => row["value"])
+        .join("\n");
     const row = db.prepare("SELECT value FROM storage WHERE key = ?").get(PHONE_KEY) as
       { value: string | null } | undefined;
     return row?.value ?? "[]";
@@ -58,7 +65,7 @@ for (const file of inputs) {
 
 const report = { files, ...queueCaptureReport(captures) };
 const out = join(process.argv.length > 2 ? dirname(inputs[0]!) : directory, "replay-report.json");
-writeFileSync(out, `${JSON.stringify(report, null, 2)}\n`, "utf8");
+writeFileSync(out, `${JSON.stringify(report, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });
 const { ordinary, development, evaluation } = report.cohorts;
 const line = (cohort: typeof ordinary) => ({
   sessions: cohort.sessions,

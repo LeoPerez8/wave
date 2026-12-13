@@ -588,7 +588,9 @@ else {
               ytFeaturesLayer({
                 online: () => net.isOnline(),
                 language: () => language,
-                capture: desktopQueueCapture(app.getPath("userData")),
+                ...(process.env["WAVE_QUEUE_CAPTURE"] === "1"
+                  ? { capture: desktopQueueCapture(app.getPath("userData")) }
+                  : {}),
                 ...(sampledRun === null
                   ? {}
                   : {

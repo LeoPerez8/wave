@@ -1,5 +1,11 @@
 /** Local-only, opt-in records used to replay real Magic Queue sessions (#2153). */
-import { completeMagicRadioBatch, parseMagicSession, type RankedRadioSong } from "@wave/core";
+import {
+  completeMagicRadioBatch,
+  parseMagicSession,
+  type MagicSession,
+  type QueueState,
+  type RankedRadioSong,
+} from "@wave/core";
 
 export interface QueueCaptureCandidate {
   readonly trackId: string;
@@ -23,7 +29,7 @@ export interface QueueCapture {
   /** A sampled session's cohort: tuning (development) or fresh evaluation. Absent when ordinary. */
   readonly cohort?: "development" | "evaluation";
   readonly platform?: "desktop" | "mobile";
-  readonly phase: "firstPlay" | "start" | "append";
+  readonly phase: "firstPlay" | "start" | "append" | "progress";
   readonly sessionId: string;
   readonly capturedAt: number;
   readonly elapsedMs: number | null;
@@ -41,9 +47,46 @@ export interface QueueCapture {
   readonly tailComplete: boolean;
   /** The playable tail's cached features, so the first transition and seams have both sides. */
   readonly tailFeatures?: QueueCaptureFeatures;
-  /** The queue's songs up to the one playing, in order: what was reached by this capture. */
+  /** Observed current entries, in order. A jump skips the intervening songs. */
   readonly reached?: readonly string[];
 }
+
+/** Record only an observed change of current entry within this session. */
+export const captureQueueProgress = (
+  append: (row: QueueCapture) => void,
+  tags: Pick<QueueCapture, "platform" | "kind" | "cohort">,
+  session: MagicSession,
+  before: QueueState,
+  after: QueueState,
+  capturedAt: number,
+): void => {
+  const from = before.entries[before.index];
+  const to = after.entries[after.index];
+  if (
+    before.context?.kind !== "magic" ||
+    before.context.id !== session.id ||
+    !from ||
+    !to ||
+    from.key === to.key
+  )
+    return;
+  append({
+    ...tags,
+    version: 1,
+    phase: "progress",
+    sessionId: session.id,
+    capturedAt,
+    elapsedMs: null,
+    seed: { id: session.seed.id, title: session.seed.title, artists: session.radioArtists },
+    session: null,
+    settings: {},
+    candidates: [],
+    accepted: [],
+    playableTail: null,
+    tailComplete: false,
+    reached: [from.trackId, to.trackId],
+  });
+};
 
 export interface QueueCaptureStore {
   readonly enabled: () => boolean;
@@ -71,7 +114,10 @@ const isCapture = (value: unknown): value is QueueCapture =>
   value["version"] === 1 &&
   value["synthetic"] === undefined &&
   (value["kind"] === "ordinary" || value["kind"] === "sampled-library-seed") &&
-  (value["phase"] === "firstPlay" || value["phase"] === "start" || value["phase"] === "append") &&
+  (value["phase"] === "progress" ||
+    value["phase"] === "firstPlay" ||
+    value["phase"] === "start" ||
+    value["phase"] === "append") &&
   typeof value["sessionId"] === "string" &&
   typeof value["capturedAt"] === "number" &&
   Array.isArray(value["candidates"]) &&
@@ -111,11 +157,14 @@ export const sampleCaptureSeed = (
 const replayQueueCapture = (capture: QueueCapture): readonly string[] | null => {
   const session = parseMagicSession(capture.session);
   if (session === null) return null;
-  const seed: RankedRadioSong[] = [];
-  const liked: RankedRadioSong[] = [];
-  for (const candidate of capture.candidates)
-    (candidate.pool === "liked" ? liked : seed).push(candidate.snapshot as RankedRadioSong);
-  return completeMagicRadioBatch(session, seed, liked).trackIds;
+  const pools = () => ({ seed: [] as RankedRadioSong[], liked: [] as RankedRadioSong[] });
+  const primary = pools();
+  const fallback = pools();
+  for (const candidate of capture.candidates) {
+    const tier = candidate.priority === 0 ? primary : fallback;
+    tier[candidate.pool === "liked" ? "liked" : "seed"].push(candidate.snapshot as RankedRadioSong);
+  }
+  return completeMagicRadioBatch(session, primary.seed, primary.liked, () => fallback).trackIds;
 };
 
 /** The dimensions a transition compares (#2151); two in common make a pair eligible. */
@@ -281,20 +330,15 @@ export const queueCaptureReport = (
     }
     const batches = new Map<number, QueueCapture>();
     ordered
-      .filter((row) => row.phase !== "firstPlay")
+      .filter((row) => row.phase === "start" || row.phase === "append")
       .forEach((row, at) => {
         const index = batchIndex(row, at);
         if (batches.has(index)) superseded++;
         batches.set(index, row);
       });
-    const features = new Map<string, QueueCaptureFeatures>();
-    for (const row of ordered) {
-      for (const candidate of row.candidates) features.set(candidate.trackId, candidate.features);
-      if (row.playableTail !== null && row.tailFeatures !== undefined)
-        features.set(row.playableTail, row.tailFeatures);
-    }
-    const reached = ordered.findLast((row) => row.reached !== undefined)?.reached ?? [];
-    const heard = new Set(reached.slice(1).map((to, at) => `${reached[at]}>${to}`));
+    const heard = new Set<string>();
+    for (const { reached = [] } of ordered)
+      for (let i = 1; i < reached.length; i++) heard.add(`${reached[i - 1]}>${reached[i]}`);
 
     const edges: string[] = [];
     let reproduced = 0;
@@ -305,6 +349,7 @@ export const queueCaptureReport = (
         if (row.phase === "firstPlay" && row.elapsedMs !== null)
           tally.times.firstPlay.push(row.elapsedMs);
     for (const row of [...batches.entries()].toSorted((a, b) => a[0] - b[0]).map(([, r]) => r)) {
+      const features = new Map(row.candidates.map((song) => [song.trackId, song.features]));
       const replayed = replay(row);
       const same = replayed !== null && JSON.stringify(replayed) === JSON.stringify(row.accepted);
       if (same) reproduced++;
@@ -331,7 +376,8 @@ export const queueCaptureReport = (
         else if (row.phase === "append") tally.edges.seam++;
         else tally.edges.first++;
         if (from === "?") tally.edges.tailUnknown++;
-        const a = features.get(from) ?? {};
+        const a =
+          (at === 0 ? (tail === null ? undefined : row.tailFeatures) : features.get(from)) ?? {};
         const b = features.get(to) ?? {};
         const common = SOUND.filter(
           (dimension) => typeof a[dimension] === "number" && typeof b[dimension] === "number",

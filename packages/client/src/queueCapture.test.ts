@@ -275,3 +275,14 @@ test("a sampled seed is drawn uniformly from the Library songs not sampled befor
     null,
   );
 });
+
+test("a later cache fill at the seam cannot change the first edge's frozen evidence", () => {
+  const full = features(0.5, 0.6, 0.7);
+  const rows = [
+    batch("a", 0, ["x"], "seed", { tailFeatures: full }),
+    batch("a", 1, ["y"], "x", { tailFeatures: full, candidates: [candidate("y", full)] }),
+  ];
+  const edges = queueCaptureReport(rows, { replay: same }).cohorts.ordinary.edges;
+  assert.equal(edges.complete, 1);
+  assert.equal(edges.missing, 1);
+});

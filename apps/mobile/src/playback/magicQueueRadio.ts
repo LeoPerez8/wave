@@ -316,11 +316,13 @@ const rankMagicRadios = (
     const store = yield* LibraryStore;
     // A DJ session's own moods, else Magic Queue's, read once for the batch (#2088).
     const mood = magicSessionMoodsNow(sessionNow?.() ?? session);
+    const transitionProfiles =
+      MAGIC_QUEUE_TRANSITIONS_EXPERIMENT || process.env.EXPO_PUBLIC_WAVE_QUEUE_CAPTURE === "1";
     const { moodFeatures, libraryMoodFeatures, moodGenres } = yield* readMoodFeatures(
       store,
       mood,
       catalog,
-      MAGIC_QUEUE_TRANSITIONS_EXPERIMENT && session.dj === undefined,
+      transitionProfiles && session.dj === undefined,
     );
     const artists = [...new Set(seeds.flatMap((seed) => seed.artists))];
     const readers = radioReaders(yt, context);
@@ -537,7 +539,7 @@ const rankMagicRadios = (
     return {
       candidates,
       likedCandidates,
-      transitionData: MAGIC_QUEUE_TRANSITIONS_EXPERIMENT
+      transitionData: transitionProfiles
         ? { previousFound, playableMagic, moodFeatures, libraryMoodFeatures }
         : null,
       fallback,

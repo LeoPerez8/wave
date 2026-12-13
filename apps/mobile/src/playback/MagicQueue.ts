@@ -66,8 +66,9 @@ import {
 import * as Effect from "effect/Effect";
 import * as Cause from "effect/Cause";
 import * as Layer from "effect/Layer";
+import { openDatabaseSync, type SQLiteDatabase } from "expo-sqlite";
 import { Storage } from "expo-sqlite/kv-store";
-import type { QueueCapture } from "@wave/client";
+import { captureQueueProgress, type QueueCapture } from "@wave/client";
 import { useSyncExternalStore } from "react";
 
 import { magicProfileOf, magicProfileOfSteps } from "@/home/artistGenres";
@@ -133,21 +134,26 @@ let startingLibrary: {
   readonly artists: readonly ArtistRow[];
 } = { songs: [], artists: [] };
 
-const QUEUE_CAPTURE_KEY = "research.queueCaptures.v1";
-/** Private SQLite key-value store, enabled only in an explicitly opted-in research build. */
+let captureDb: SQLiteDatabase | undefined;
+/** Separate from preferences so an export or removal touches only research data. */
 const captureQueue = (capture: QueueCapture): void => {
   if (process.env.EXPO_PUBLIC_WAVE_QUEUE_CAPTURE !== "1") return;
   try {
-    const previous = Storage.getItemSync(QUEUE_CAPTURE_KEY);
-    const rows = previous === null ? [] : (JSON.parse(previous) as QueueCapture[]);
-    rows.push(capture);
-    Storage.setItemSync(QUEUE_CAPTURE_KEY, JSON.stringify(rows.slice(-500)));
+    if (!captureDb) {
+      const db = openDatabaseSync("WaveQueueCaptures");
+      db.execSync(
+        "CREATE TABLE IF NOT EXISTS captures (id INTEGER PRIMARY KEY, value TEXT NOT NULL)",
+      );
+      captureDb = db;
+    }
+    captureDb.runSync("INSERT INTO captures(value) VALUES (?)", JSON.stringify(capture));
+    captureDb.execSync("DELETE FROM captures WHERE id <= (SELECT MAX(id) - 500 FROM captures)");
   } catch {
-    // Capture is best effort and never delays playback.
+    // A failed capture must never prevent playback.
   }
 };
 
-/** The queue's actual playable tail, its known features, and the songs reached so far. */
+/** The queue's actual playable tail, and its known features. */
 const captureTrail = (
   state: QueueState,
   featureOf: (trackId: string) => QueueCapture["tailFeatures"] | undefined,
@@ -160,7 +166,6 @@ const captureTrail = (
     playableTail: tail,
     tailComplete: tail !== null,
     tailFeatures: (tail === null ? undefined : featureOf(tail)) ?? {},
-    reached: state.entries.slice(0, state.index + 1).map((entry) => entry.trackId),
   };
 };
 
@@ -698,7 +703,7 @@ const begin = (session: MagicSession, startedAt: number, track: QueueTrack) =>
         elapsedMs: Date.now() - startedAt,
         seed: { id: session.seed.id, title: session.seed.title, artists: session.radioArtists },
         session,
-        settings: { faithfulness: 3, popularity: 3 },
+        settings: { ...magicSessionSliders(session, discoverSliders.get()) },
         candidates: [],
         accepted: [track.id],
       });
@@ -1107,21 +1112,49 @@ export const layer = Layer.effectDiscard(
           ),
           freeTurnEffect,
         );
+        if (
+          activeMagicSession()?.id !== session.id ||
+          (MAGIC_QUEUE_TRANSITIONS_EXPERIMENT && activeMagicSession() !== session)
+        )
+          return { kind: "dropped" } satisfies MagicBatchOutcome;
         const queueBeforeAppend = queueState.get();
-        const allCandidates = [
-          ...candidates.map((song, rank) => ({ song, rank, pool: "seed" as const })),
-          ...likedCandidates.map((song, rank) => ({ song, rank, pool: "liked" as const })),
-        ];
-        // Stream features are kept by video id and the Library's by Track id, as ordering reads them.
-        const capturedFeatureOf = (trackId: string) => {
-          const data = yt.transitionData;
-          if (!data) return undefined;
-          const ref = parseTrackId(trackId);
-          return ref?.kind === "yt"
-            ? data.moodFeatures.get(ref.videoId)
-            : data.libraryMoodFeatures.get(trackId);
-        };
-        if (isOrdinaryCaptureSession(session))
+        const captureBatch = (accepted: readonly string[]) => {
+          if (
+            process.env.EXPO_PUBLIC_WAVE_QUEUE_CAPTURE !== "1" ||
+            !isOrdinaryCaptureSession(session)
+          )
+            return;
+          const fallback = yt.fallback?.();
+          const allCandidates = [
+            ...candidates.map((song, rank) => ({ song, rank, pool: "seed" as const, priority: 0 })),
+            ...likedCandidates.map((song, rank) => ({
+              song,
+              rank,
+              pool: "liked" as const,
+              priority: 0,
+            })),
+            ...(fallback?.seed ?? []).map((song, rank) => ({
+              song,
+              rank,
+              pool: "seed" as const,
+              priority: 1,
+            })),
+            ...(fallback?.liked ?? []).map((song, rank) => ({
+              song,
+              rank,
+              pool: "liked" as const,
+              priority: 1,
+            })),
+          ];
+          // Stream features are kept by video id and the Library's by Track id, as ordering reads them.
+          const capturedFeatureOf = (trackId: string) => {
+            const data = yt.transitionData;
+            if (!data) return undefined;
+            const ref = parseTrackId(trackId);
+            return ref?.kind === "yt"
+              ? data.moodFeatures.get(ref.videoId)
+              : data.libraryMoodFeatures.get(trackId);
+          };
           captureQueue({
             ...captureTrail(queueBeforeAppend, capturedFeatureOf),
             phase: session.batches === 0 ? "start" : "append",
@@ -1131,19 +1164,21 @@ export const layer = Layer.effectDiscard(
             seed: { id: session.seed.id, title: session.seed.title, artists: session.radioArtists },
             session,
             settings: { faithfulness: sliders.faithfulness, popularity: sliders.popularity },
-            candidates: allCandidates.map(({ song, rank, pool }) => ({
+            candidates: allCandidates.map(({ song, rank, pool, priority }) => ({
               trackId: song.trackId,
-              recordingId: song.song?.videoId ?? null,
+              recordingId: song.song?.videoId ?? (song.source === "library" ? song.trackId : null),
               rank,
               score: song.score,
               pool,
-              priority: 0,
+              priority,
               features: capturedFeatureOf(song.trackId) ?? {},
               snapshot: song,
             })),
-            accepted: [...batch.trackIds],
+            accepted,
           });
-        if (batch.trackIds.length === 0)
+        };
+        if (batch.trackIds.length === 0) {
+          captureBatch([]);
           return {
             kind: "empty",
             seedGenre: session.seedProfile !== null,
@@ -1156,11 +1191,11 @@ export const layer = Layer.effectDiscard(
             yt: { ranked: yt.ranked, eligible: yt.eligible },
             refill: yt.refilled,
           } satisfies MagicBatchOutcome;
-        if (MAGIC_QUEUE_TRANSITIONS_EXPERIMENT && activeMagicSession() !== session)
-          return { kind: "dropped" } satisfies MagicBatchOutcome;
+        }
         save(batch.session);
         const songs = batchQueueTracks(batch, library.songs);
         yield* queue.dispatch({ type: "append", trackIds: songs.map((song) => song.id) }, songs);
+        captureBatch(songs.map((song) => song.id));
         completing = null;
         appended(songs.length);
         yield* cacheYtCoversInBackground(batchStreams(batch)).pipe(
@@ -1468,6 +1503,15 @@ export const layer = Layer.effectDiscard(
         followQueueEnd();
         return;
       }
+      if (process.env.EXPO_PUBLIC_WAVE_QUEUE_CAPTURE === "1" && isOrdinaryCaptureSession(session))
+        captureQueueProgress(
+          captureQueue,
+          { platform: "mobile", kind: "ordinary" },
+          session,
+          before,
+          state,
+          Date.now(),
+        );
       if (wantsMagicBatch(session, state, null, songLength) && batchStart?.id !== session.id)
         batchStart = { id: session.id, at: Date.now(), first: session.used.length <= 1 };
       const { added, removed } = magicQueueEdits(session, before, state);

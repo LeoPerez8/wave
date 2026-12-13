@@ -447,9 +447,9 @@ export const ytFeaturesLayer = (options: {
           : { seed: { ...source, title: song.title }, songs: [], streamed: [song] };
       };
 
-      // Warm an optional snapshot outside playback. Only the experimental build reads it.
+      // Warm an optional snapshot outside playback. Capture also needs profiles while ordering stays off.
       let transitionFeatures: ReadonlyMap<string, DjAudioFeatures> | undefined;
-      if (MAGIC_QUEUE_TRANSITIONS_EXPERIMENT) {
+      if (MAGIC_QUEUE_TRANSITIONS_EXPERIMENT || options.capture !== undefined) {
         yield* Effect.forkScoped(
           Effect.gen(function* () {
             yield* Effect.yieldNow;
@@ -509,6 +509,7 @@ export const ytFeaturesLayer = (options: {
                 options.online()
               )
                 break;
+              if (tries === 299) return;
               yield* Effect.sleep("2 seconds");
             }
             for (let n = 0; n < sample.count; n++) {
