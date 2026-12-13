@@ -16,21 +16,26 @@ export const ytDownloadsToForget = (
   jobs: readonly YtDownloadJournalJob[],
   library: readonly DownloadedLibrarySong[] | null,
 ): string[] => {
-  if (library === null) return [];
+  if (library === null || jobs.length === 0) return [];
+  const active = jobs.filter((job) => job.phase !== "cancelled");
+  if (active.length === 0) return [];
+  const statuses = ytDownloadsFromJournal(active).jobs;
   const files = library.filter((song) => song.path !== null);
   const paths = new Set(files.map((song) => song.path));
   const trackIds = new Set(files.map((song) => song.id));
-  const find = libraryFinder(files);
-  return jobs
-    .filter((job) => {
-      const status = ytDownloadsFromJournal([job]).jobs[0]?.status;
-      const trackId = missingSongTrackId(job.id);
-      return (
-        status?.kind === "done" &&
-        !paths.has(status.path) &&
-        (trackId === null || !trackIds.has(trackId)) &&
-        ![job.song, ...(job.aliases ?? [])].some((song) => find(song) !== null)
-      );
-    })
-    .map((job) => job.id);
+  let find: ReturnType<typeof libraryFinder> | null = null;
+  const forgotten: string[] = [];
+  for (let i = 0; i < active.length; i++) {
+    const job = active[i]!;
+    const status = statuses[i]?.status;
+    if (status?.kind !== "done") continue;
+    if (paths.has(status.path)) continue;
+    const trackId = missingSongTrackId(job.id);
+    if (trackId !== null && trackIds.has(trackId)) continue;
+    find ??= libraryFinder(files);
+    if (![job.song, ...(job.aliases ?? [])].some((song) => find!(song) !== null)) {
+      forgotten.push(job.id);
+    }
+  }
+  return forgotten;
 };

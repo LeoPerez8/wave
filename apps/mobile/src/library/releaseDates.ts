@@ -22,12 +22,16 @@ import { onLibraryChange } from "./libraryChanges";
 import { LibraryStore } from "./LibraryStore";
 import { type SongRow } from "@wave/client";
 import { onPlaylistSongSortChanged, playlistSongSetting } from "./playlistSongSetting";
-import { onPlaylistsEdited } from "./playlists";
 import { releaseAnswers } from "./releaseAnswers";
 import { writeReleaseDateTag } from "./releaseDateTag";
 import { followReleaseEligibility } from "./releaseEligibility";
 import { releaseLookupClient } from "./releaseLookupClient";
-import { entryReleaseSong, libraryReleaseSong, heldReleaseDate } from "./releaseSong";
+import {
+  entryReleaseSong,
+  heldReleaseDate,
+  libraryReleaseSong,
+  streamedReleaseSong,
+} from "./releaseSong";
 import { appRuntime } from "./runtime";
 import { onTypedReleaseDatesChanged } from "./typedReleaseDates";
 
@@ -169,6 +173,7 @@ const run = async (): Promise<void> => {
   }
   running = true;
   clearTimeout(soon);
+  soon = undefined;
   playlistRequested = false;
   clearTimeout(wake);
   let next: number | null = null;
@@ -206,14 +211,16 @@ const run = async (): Promise<void> => {
             // oxlint-disable-next-line react-hooks/rules-of-hooks -- Effect Service.use resolves a service.
             LibraryStore.use((store) => store.listSongs),
           );
+          const streamed = await appRuntime.runPromise(
+            // oxlint-disable-next-line react-hooks/rules-of-hooks -- Effect Service.use resolves a service.
+            LibraryStore.use((store) => store.undatedStreamedPlaylistSongs),
+          );
           const input: LookupInput[] = tracks.map((track) => ({
             song: libraryReleaseSong(track),
             track,
           }));
-          for (const playlist of playlists) {
-            const detail = await playlistInput(playlist.id);
-            for (const item of detail) if (item.track === null && item.stream) input.push(item);
-          }
+          for (const song of streamed)
+            input.push({ song: streamedReleaseSong(song), track: null, stream: true });
           if (version === inputVersion) generalInput = input;
           return input;
         },
@@ -291,7 +298,8 @@ const run = async (): Promise<void> => {
   }
   if (again) {
     again = false;
-    void run().catch(() => {});
+    if (playlistRequested) void run().catch(() => {});
+    else runSoon(againDelay);
   } else if (next !== null)
     wake = setTimeout(
       () => void run().catch(() => {}),
@@ -299,13 +307,20 @@ const run = async (): Promise<void> => {
     );
 };
 
+const CHANGE_DEBOUNCE_MS = 2_000;
+const BURST_DEBOUNCE_MS = 5_000;
 let started = false;
 let soon: ReturnType<typeof setTimeout> | undefined;
+let againDelay = CHANGE_DEBOUNCE_MS;
 
 /** Runs the lookup a moment after a burst of changes settles. */
-const runSoon = (): void => {
+const runSoon = (ms = CHANGE_DEBOUNCE_MS): void => {
+  againDelay = ms;
   clearTimeout(soon);
-  soon = setTimeout(() => void run().catch(() => {}), 2_000);
+  soon = setTimeout(() => {
+    soon = undefined;
+    void run().catch(() => {});
+  }, ms);
 };
 
 /**
@@ -315,29 +330,6 @@ const runSoon = (): void => {
 export const startReleaseDates = (): void => {
   if (started) return;
   started = true;
-  const playlistChanged = async (ids?: readonly number[]) => {
-    const previous = new Map(playlistInputs);
-    cachedPlaylists = null;
-    generalInput = null;
-    inputVersion++;
-    if (ids === undefined) playlistInputs.clear();
-    else for (const id of ids) playlistInputs.delete(id);
-    const playlists = await readPlaylists();
-    for (const playlist of playlists) {
-      if (ids !== undefined && !ids.includes(playlist.id)) continue;
-      if (playlistSongSetting(playlist.syncId ?? String(playlist.id)).get().key !== "releaseDate")
-        continue;
-      const input = await playlistInput(playlist.id);
-      if (JSON.stringify(previous.get(playlist.id)) !== JSON.stringify(input))
-        playlistRequested = true;
-    }
-    again = running;
-    runSoon();
-  };
-  const changed = (ids?: readonly number[]) => {
-    if (ids?.some((id) => sortedIds.has(id))) playlistRequested = true;
-    void playlistChanged(ids).catch(() => runSoon());
-  };
   const rememberSorts = () => {
     const selected = new Set(
       (cachedPlaylists ?? [])
@@ -357,22 +349,37 @@ export const startReleaseDates = (): void => {
   };
   onPlaylistSongSortChanged(() => {
     rememberSorts();
+    if (running && playlistRequested) again = true;
     runSoon();
   });
-  onPlaylistsEdited(() => changed());
   followReleaseEligibility(backgroundAllowed, () => void run().catch(() => {}), [
     ytMobileData.subscribe,
     subscribeConnectivity,
     subscribeYtMusicEnabled,
   ]);
-  onTypedReleaseDatesChanged(runSoon);
+  onTypedReleaseDatesChanged(() => runSoon());
   onLibraryChange((change) => {
-    if (change.kind === "playlists") changed(change.ids);
-    else if (change.kind === "tracks") {
+    if (change.kind === "playlists") {
+      cachedPlaylists = null;
+      generalInput = null;
+      inputVersion++;
+      if (change.ids === undefined) playlistInputs.clear();
+      else for (const id of change.ids) playlistInputs.delete(id);
+      const affectsSorted =
+        !change.burst &&
+        (change.ids === undefined
+          ? sortedIds.size > 0
+          : change.ids.some((id) => sortedIds.has(id)));
+      if (affectsSorted) {
+        playlistRequested = true;
+        if (running) again = true;
+      }
+      runSoon(change.burst ? BURST_DEBOUNCE_MS : CHANGE_DEBOUNCE_MS);
+    } else if (change.kind === "tracks") {
       generalInput = null;
       playlistInputs.clear();
       inputVersion++;
-      runSoon();
+      runSoon(change.burst ? BURST_DEBOUNCE_MS : CHANGE_DEBOUNCE_MS);
     }
   });
   void run()

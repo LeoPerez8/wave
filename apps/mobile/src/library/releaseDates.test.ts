@@ -16,13 +16,17 @@ const harness = () => {
   let interrupt: (() => void) | undefined;
   let stopped = false;
   const answers: Record<string, core.ReleaseAnswer> = {};
-  const playlists = [{ id: 1 }, { id: 2 }];
+  const playlists = [{ id: 1 }, { id: 2 }, { id: 3 }];
   // Each playlist's sort, by sync id (here its id); Custom when absent.
   const sorts: Record<string, string> = { "1": "releaseDate" };
   const songs = [{ id: 1, title: "Song", artist: "Artist", year: null, original: null }];
+  const streamedSongs = [{ title: "Streamed", artist: "Artist", year: null, original: null }];
+  const playlistOpens: number[] = [];
+  const savedDates: { id: number; date: string }[] = [];
   const store = {
-    saveReleaseDate: () => {
+    saveReleaseDate: (id: number, date: string) => {
       if (failSave) throw Error("save release date");
+      savedDates.push({ id, date });
       return null;
     },
     get listPlaylists() {
@@ -33,8 +37,14 @@ const harness = () => {
       if (failRead) throw Error("read");
       return songs;
     },
+    get undatedStreamedPlaylistSongs() {
+      reads++;
+      if (failRead) throw Error("read");
+      return streamedSongs;
+    },
     getPlaylist: (id: number) => {
       reads++;
+      playlistOpens.push(id);
       return { items: id === 1 ? [] : [{ source: "stream", song: songs[0] }] };
     },
   };
@@ -72,6 +82,7 @@ const harness = () => {
       },
     },
     libraryReleaseSong: (song: unknown) => song,
+    streamedReleaseSong: (song: unknown) => song,
     entryReleaseSong: (entry: { song: unknown }) => entry.song,
     heldReleaseDate: () => null,
     releaseLookupClient: () => ({}),
@@ -113,6 +124,9 @@ const harness = () => {
     timers,
     deps,
     songs,
+    streamedSongs,
+    playlistOpens,
+    savedDates,
     get stopped() {
       return stopped;
     },
@@ -243,13 +257,13 @@ test("choosing Release date asks again about songs the general lookup didn't dat
   };
   h.start();
   await h.settle();
-  // The general lookup found nothing for the Library song, also playlist 2's YT Music entry.
-  assert.deepEqual(asked, [["Song", "Song"]]);
+  // The general lookup found nothing for the Library song and the streamed playlist song.
+  assert.deepEqual(asked, [["Song", "Streamed"]]);
   h.sorts["2"] = "releaseDate";
   h.listeners.sort!();
   h.timers.get(2000)?.();
   await h.settle();
-  assert.deepEqual(asked, [["Song", "Song"], ["Song"]]);
+  assert.deepEqual(asked, [["Song", "Streamed"], ["Song"]]);
   // Only the choice asks: the next run waits for the retry again.
   h.listeners.typed!();
   h.timers.get(2000)?.();
@@ -260,13 +274,14 @@ test("choosing Release date asks again about songs the general lookup didn't dat
 test("a playlist already on Release date at launch waits for its songs' retries", async () => {
   const h = harness();
   h.sorts["2"] = "releaseDate";
-  const key = core.releaseAnswerKey(h.songs[0]!);
-  h.answers[key] = {
-    date: null,
-    source: "unknown",
-    retryAt: Date.now() + 86_400_000,
-    version: core.RELEASE_LOOKUP_VERSION,
-  };
+  for (const song of [...h.songs, ...h.streamedSongs]) {
+    h.answers[core.releaseAnswerKey(song)] = {
+      date: null,
+      source: "unknown",
+      retryAt: Date.now() + 86_400_000,
+      version: core.RELEASE_LOOKUP_VERSION,
+    };
+  }
   let calls = 0;
   h.deps.lookUpReleaseDates = async () => {
     calls++;
@@ -275,4 +290,73 @@ test("a playlist already on Release date at launch waits for its songs' retries"
   h.start();
   await h.settle();
   assert.equal(calls, 0);
+});
+
+test("general background lookup reads streamed playlist songs directly without opening unsorted playlists", async () => {
+  const h = harness();
+  h.deps.lookUpReleaseDates = async ({
+    songs,
+    answered,
+  }: Parameters<typeof core.lookUpReleaseDates>[0]) => {
+    for (const song of songs)
+      await answered(song, { source: "first-release", date: "2001-03-14", retryAt: null });
+    return "done";
+  };
+  h.start();
+  await h.settle();
+  assert.deepEqual(h.playlistOpens, [1]);
+  assert.deepEqual(h.savedDates, [{ id: 1, date: "2001-03-14" }]);
+  assert.equal(h.answers[core.releaseAnswerKey(h.songs[0]!)]?.date, "2001-03-14");
+  assert.equal(h.answers[core.releaseAnswerKey(h.streamedSongs[0]!)]?.date, "2001-03-14");
+
+  h.playlistOpens.length = 0;
+  h.listeners.library!({ kind: "tracks", ids: [1] });
+  h.listeners.library!({ kind: "playlists", ids: [2] });
+  h.timers.get(2000)?.();
+  await h.settle();
+  assert.equal(h.playlistOpens.includes(2), false);
+  assert.equal(h.playlistOpens.includes(3), false);
+});
+
+test("download bursts debounce without reading playlists mid-burst or interrupting general lookup", async () => {
+  const h = harness();
+  h.interrupt = () => {
+    h.listeners.library!({ kind: "tracks", ids: [2], burst: true });
+    h.listeners.library!({ kind: "playlists", burst: true });
+  };
+  h.start();
+  await h.settle();
+  assert.equal(h.stopped, false, "download bursts must not interrupt general lookup");
+
+  const readsBefore = h.reads;
+  h.playlistOpens.length = 0;
+  for (let i = 0; i < 10; i++) {
+    h.listeners.library!({ kind: "tracks", ids: [i + 10], burst: true });
+    h.listeners.library!({ kind: "playlists", burst: true });
+  }
+  await h.settle();
+  assert.equal(h.reads, readsBefore, "no DB reads happen synchronously during a download burst");
+  assert.equal(h.playlistOpens.length, 0);
+  const burstTimer = [...h.timers.entries()].find(([ms]) => ms >= 5000);
+  assert.ok(burstTimer, "download burst schedules a debounced follow-up");
+  burstTimer[1]();
+  await h.settle();
+  assert.ok(h.reads > readsBefore, "debounced follow-up reads once after burst settles");
+  assert.equal(h.playlistOpens.includes(2), false);
+  assert.equal(h.playlistOpens.includes(3), false);
+});
+
+test("editing a Release-date sorted playlist interrupts general lookup without reading eagerly on the event", async () => {
+  const h = harness();
+  let readsAtEvent = 0;
+  let readsRightAfter = 0;
+  h.interrupt = () => {
+    readsAtEvent = h.reads;
+    h.listeners.library!({ kind: "playlists", ids: [1] });
+    readsRightAfter = h.reads;
+  };
+  h.start();
+  await h.settle();
+  assert.equal(readsRightAfter, readsAtEvent);
+  assert.equal(h.stopped, true);
 });

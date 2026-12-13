@@ -1,5 +1,5 @@
 import { currentLocalisation } from "@/localisation/localisation";
-import { useEffect, useMemo, useSyncExternalStore } from "react";
+import { useEffect, useMemo } from "react";
 import { scopedSongStarredNow, rememberSongFavorite } from "@/library/favorites";
 import { onDownloadedRecording, onLibraryChange } from "@/library/libraryChanges";
 import { confirmDeleteSongs } from "@/library/deleteSongs";
@@ -18,6 +18,7 @@ import { createDeletePlayingSong } from "./deletePlayingSong";
 import { createNowPlayingSongLookup, playingSongTarget } from "./songLookup";
 import { type PlayingSongTarget } from "@wave/client";
 import { createNowPlayingSongActions } from "./songActions";
+import { useFollowWhileShown } from "./closedFollow";
 
 /** A playing-song lookup reading the Library store, following its changes and downloads. */
 export const createPlayingSongLookup = (): ReturnType<typeof createNowPlayingSongLookup> => {
@@ -129,18 +130,25 @@ export const usePreparePlayingSong = (
     return () => nowPlayingSongLookup.update(target, false, false);
   }, [target, shown, settled]);
 };
-export const usePlayingSongAnswer = (target: PlayingSongTarget | null) =>
-  useSyncExternalStore(nowPlayingSongLookup.subscribe, () => nowPlayingSongLookup.get(target));
+export const usePlayingSongAnswer = (target: PlayingSongTarget | null, shown = true) =>
+  useFollowWhileShown(
+    nowPlayingSongLookup.subscribe,
+    () => nowPlayingSongLookup.get(target),
+    shown,
+    target,
+  );
 
 const subscribeStarAnswer = subscribeAll(nowPlayingSongLookup, followedSongLookup);
 
 /**
  * The answer Now Playing's star draws from. The sheet reads the song only once it has opened,
  * so until then the star takes the answer the notification's star already holds, and shows
- * the song's real star on its first frame.
+ * the song's real star on its first frame. Closed, it subscribes to nothing (#1547).
  */
-export const usePlayingStarAnswer = (target: PlayingSongTarget | null) =>
-  useSyncExternalStore(
+export const usePlayingStarAnswer = (target: PlayingSongTarget | null, shown = true) =>
+  useFollowWhileShown(
     subscribeStarAnswer,
     () => nowPlayingSongLookup.get(target) ?? followedSongLookup.get(target),
+    shown,
+    target,
   );
