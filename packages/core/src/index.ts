@@ -1597,6 +1597,7 @@ export {
   lrclibCandidates,
   lrclibSearchUrl,
   missingTags,
+  DISTRIBUTOR_GENRE_ORIGIN,
   pickFoundLyrics,
   pickDeezerRecording,
   pickDeezerTrack,
@@ -2804,6 +2805,17 @@ export type {
 } from "./genreMixes.ts";
 export { GENRE_NAMES_WITHOUT_CLAIM, sourceGenreLabels } from "./genreSourceNames.ts";
 export {
+  APPLE_SEARCH_REQUEST_GAP_MS,
+  APPLE_SEARCH_REQUESTS_PER_MINUTE,
+  appleGenreClaims,
+  appleSearchQueries,
+  appleSearchTracks,
+  appleSearchUrl,
+  appleStrictGenreNames,
+} from "./appleGenreSearch.ts";
+export type { AppleGenreFinding, AppleSearchQuery, AppleSearchTrack } from "./appleGenreSearch.ts";
+export {
+  APPLE_GENRE_SOURCE,
   DEEZER_GENRE_SOURCE,
   GENRE_CLASSIFICATION_RULES,
   GENRE_HOST_FAILURES_TO_PAUSE,
@@ -2815,6 +2827,8 @@ export {
   genreClassificationVersion,
   genreHostAfter,
   genreHostOpen,
+  genreHostRefusal,
+  genreHostRefused,
   genrePassOrder,
   genreRecordingKey,
   shownGenresOf,
