@@ -5,6 +5,7 @@ import { drizzle } from "drizzle-orm/expo-sqlite";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { openDatabaseAsync, openDatabaseSync } from "expo-sqlite";
+import { syncStatements } from "./syncStatements.ts";
 
 /**
  * The phone keeps the same file and connection lifetime as before the package
@@ -19,7 +20,7 @@ export const sqliteDriverLayer = Layer.effect(
     try: () => {
       const client = openDatabaseSync("wave.db");
       return {
-        db: drizzle(client, { schema }),
+        db: drizzle(syncStatements(client), { schema }),
         exec: (statements: string) => client.execSync(statements),
         // Desktop benches load this file with no asynchronous connection: their reads stay here.
         reads:
