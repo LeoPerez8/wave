@@ -54,6 +54,9 @@ export interface SongRowActions {
   readonly addedByInitial?: string | undefined;
   /** Their photo, shown in place of [addedByInitial]; null or absent shows the initial. */
   readonly addedByPhotoUrl?: string | null | undefined;
+  /** A DJ Jam's song several people's taste brought: the others, stacked after the first. */
+  readonly addedByMore?:
+    readonly { readonly initial: string; readonly photoUrl: string | null }[] | undefined;
   /**
    * The adder's cell stays where no one shows (an Up Next song lined up by hand in a
    * collaborative playlist's queue), so the rows line up.
@@ -241,7 +244,12 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
           </View>
         )}
         {props.addedByInitial !== undefined ? (
-          <MemberCircle initial={props.addedByInitial} photoUrl={props.addedByPhotoUrl} />
+          <View className="flex-row items-center">
+            <MemberCircle initial={props.addedByInitial} photoUrl={props.addedByPhotoUrl} />
+            {props.addedByMore?.map((person, at) => (
+              <MemberCircle key={at} initial={person.initial} photoUrl={person.photoUrl} stacked />
+            ))}
+          </View>
         ) : (
           props.reservesAddedBy === true && <View style={{ width: MEMBER_CIRCLE_ROW }} />
         )}
