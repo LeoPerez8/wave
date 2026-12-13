@@ -1,6 +1,18 @@
 /** Conservative resolution of a recording to an existing DJ feature candidate. */
 import { isSameRecording, type RecordingMatchSide } from "./recordingMatch.ts";
 
+import { foldAccentsAndCase } from "./library.ts";
+
+// The general genre matcher discards bracketed notes. For sound profiles a named
+// remix, radio edit or concert can have a different arrangement at the same length.
+const editionTitle = (title: string): string => {
+  const normalized = foldAccentsAndCase(title)
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
+  return /\b(?:edit|edicao|mix|remix|rmx|live|ao vivo|en vivo|extended|cut)\b/u.test(normalized)
+    ? normalized
+    : "";
+};
 export interface RecordingCandidate extends RecordingMatchSide {
   readonly id: string;
   readonly source: string;
@@ -61,11 +73,16 @@ export const resolveRecordingCandidate = (
       (isrc !== null && candidateIsrc !== null && !sameIsrc) ||
       (mbid !== null && candidateMbid !== null && !sameMbid);
 
-    if ((sameIsrc || sameMbid) && !isSameRecording(recording, candidate)) {
+    const agrees =
+      Number.isFinite(recording.durationMs) &&
+      Number.isFinite(candidate.durationMs) &&
+      isSameRecording(recording, candidate) &&
+      editionTitle(recording.title) === editionTitle(candidate.title);
+    if ((sameIsrc || sameMbid) && (idsConflict || !agrees)) {
       identityConflict = true;
       continue;
     }
-    if (idsConflict || !isSameRecording(recording, candidate)) continue;
+    if (idsConflict || !agrees) continue;
     compatible.push({
       candidate,
       basis: sameIsrc ? "isrc" : sameMbid ? "musicBrainzRecordingId" : "metadata",

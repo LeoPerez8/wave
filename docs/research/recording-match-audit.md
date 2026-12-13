@@ -13,16 +13,23 @@ used only as the comparison label: rows sharing a video ID were treated as posit
 candidate catalogue contained one representative per distinct video ID, including hard competing
 titles and credits. The query copies were not inserted as candidates.
 
-| Measure                                  |                 Result |
-| ---------------------------------------- | ---------------------: |
-| Frozen sample rows                       |                  7,895 |
-| Distinct video IDs                       |                  7,558 |
-| Held-out copies with a repeated video ID |                    337 |
-| Correct accepted matches                 |                    330 |
-| Accepted matches to a different video ID |                      0 |
-| Abstentions                              | 7 (all candidate ties) |
-| Precision among accepted held-out pairs  |         100% (330/330) |
-| Recall among these repeated-ID copies    |        97.9% (330/337) |
+| Measure                                  |          Result |
+| ---------------------------------------- | --------------: |
+| Frozen sample rows                       |           7,895 |
+| Distinct video IDs                       |           7,558 |
+| Held-out copies with a repeated video ID |             337 |
+| Correct accepted matches                 |             323 |
+| Accepted matches to a different video ID |               0 |
+| Abstentions                              |              14 |
+| Precision among accepted held-out pairs  |  100% (323/323) |
+| Recall among these repeated-ID copies    | 95.8% (323/337) |
+
+Repeat with `node scripts/genre-pilot/audit-recordings.mjs`. The frozen video catalog is
+the only source in this check. Among queries tagged live by the version matcher, four of
+six matched and two abstained. Of four remix queries, one matched and three abstained.
+No query carried an explicit edit marker. There were zero observed errors in either
+represented group. These samples are too small to qualify any edition independently.
+After adding stricter title checks for named editions, seven more queries abstained.
 
 This supports the resolver on this narrow repeated-video cohort only. It does not establish
 precision on recordings without a video ID, provider search results, single-copy songs, or any

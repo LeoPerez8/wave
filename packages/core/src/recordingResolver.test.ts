@@ -105,3 +105,32 @@ test("a shared MusicBrainz recording ID is identified as the evidence basis", ()
     },
   );
 });
+
+test("radio edits and distinct named remixes or live takes never collapse", () => {
+  for (const [title, other] of [
+    ["Teardrop", "Teardrop (Radio Edit)"],
+    ["Teardrop (Alpha Remix)", "Teardrop (Beta Remix)"],
+    ["Teardrop (Live at Paris)", "Teardrop (Live at London)"],
+  ] as const) {
+    assert.equal(
+      resolveRecordingCandidate({ ...song, title }, [{ ...song, id: "second", title: other }])
+        .verdict,
+      "abstained",
+    );
+  }
+});
+
+test("contradictory trusted identities prevent a weaker fallback", () => {
+  const query = {
+    ...song,
+    isrc: "GBAYE0601498",
+    musicBrainzRecordingId: "12345678-1234-4234-8234-123456789abc",
+  };
+  assert.equal(
+    resolveRecordingCandidate(query, [
+      { ...query, id: "mismatch", isrc: "USRC17607839" },
+      { ...song, id: "fallback" },
+    ]).verdict,
+    "abstained",
+  );
+});
