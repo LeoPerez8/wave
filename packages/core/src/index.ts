@@ -4498,3 +4498,14 @@ export {
   strictRecordingIdentity,
 } from "./strictRecordingIdentity.ts";
 export type { RecordingComparison, UnresolvedIdentityReason } from "./strictRecordingIdentity.ts";
+export { decideStyleEvidence } from "./styleEvidence.ts";
+export type {
+  ListenerStyleChoice,
+  RankedStyleClaim,
+  StyleEvidenceClaim,
+  StyleEvidenceDecision,
+  StyleEvidenceHint,
+  StyleEvidenceInput,
+  StyleEvidenceProvenance,
+  StyleEvidenceScope,
+} from "./styleEvidence.ts";
