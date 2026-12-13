@@ -116,7 +116,7 @@ import {
   selectDismissedFollowSuggestions,
   undoFollowSuggestionDismissal,
 } from "@wave/client/db/followSuggestionDismissals";
-import { selectDownloadsToForget } from "@wave/client/db/downloadRecovery";
+import { downloadRecoverySteps, selectDownloadsToForget } from "@wave/client/db/downloadRecovery";
 import {
   selectListDownloadMembers,
   type DownloadListMembers,
@@ -2366,8 +2366,30 @@ const make = Effect.gen(function* () {
     matchingSong: (song) => attempt("read matching song", (db) => selectMatchingSong(db, song)),
     matchingSongs: (songs) =>
       attempt("read matching songs", (db) => selectMatchingSongs(db, songs)),
-    downloadsToForget: (jobs) =>
-      attempt("read downloaded files", (db) => selectDownloadsToForget(db, jobs)),
+    downloadsToForget: (jobs) => {
+      const operation = "read downloaded files";
+      return readBoundary(
+        operation,
+        () => readHere(operation, (db) => selectDownloadsToForget(db, jobs)),
+        async (replay, wait) => {
+          const { value } = await finishReplaySteps(
+            downloadRecoverySteps(jobs),
+            now,
+            LIBRARY_READ_REPLAY,
+            wait,
+          );
+          return readSteppedOffThread(
+            replay,
+            operation,
+            LIBRARY_READ_REPLAY,
+            value.read,
+            value.match,
+            undefined,
+            wait,
+          );
+        },
+      );
+    },
     listSongs: Effect.suspend(() => {
       const at = writesNow();
       return Effect.tap(
