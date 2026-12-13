@@ -33,6 +33,10 @@ const song = (videoId: string): YtAlbumSong => ({
   explicit: false,
 });
 
+const page = (id: string, title = id): MagicQueueSeed<never>[] => [
+  { source: "stream", song: { ...song(id), title } },
+];
+
 const harness = {
   /** The screen's focus effects, as the navigator holds them. */
   focused: new Set<Focused>(),
@@ -41,6 +45,7 @@ const harness = {
   /** Whether the pool has songs: without them the row shows the mixes' songs. */
   pool: true,
   answers: new Map<string, readonly (readonly MagicQueueSeed<never>[])[]>(),
+  nextPages: undefined as readonly (readonly MagicQueueSeed<never>[])[] | undefined,
   /** Whether pool reads are still on their way (the first frame of a cold start). */
   pending: false,
   /** The cold-start snapshot's pages, or undefined for none. */
@@ -89,7 +94,7 @@ const builds = await reactCompilerBuilds<Section>(
            test.loads.push(query.key);
            test.answers.set(
              query.key,
-             test.pool ? [[{ source: "stream", song: { videoId: query.key } }]] : [],
+             test.nextPages ?? (test.pool ? [[{ source: "stream", song: { videoId: query.key } }]] : []),
            );
          }
          return test.answers.get(query.key);
@@ -291,4 +296,56 @@ for (const [build, hooks] of Object.entries(builds)) {
         harness.pool = true;
       }
     });
+
+  test(`${build}: Artist mixes updates do not churn the Magic Queue section while pool pages are shown (#2175)`, () => {
+    harness.pool = true;
+    harness.answers.clear();
+    let currentMixes: DiscoverMixesSection = NO_MIXES;
+    const seen: ReturnType<Section["useMagicQueueSection"]>[] = [];
+    function Row() {
+      seen.push(hooks.useMagicQueueSection(true, currentMixes));
+      return null;
+    }
+    let renderer: ReactTestRenderer | undefined;
+    act(() => {
+      renderer = create(createElement(Row));
+    });
+    try {
+      const before = seen.at(-1)!;
+      assert.equal(before.shown.kind, "pages");
+      currentMixes = { kind: "skeleton", failed: false };
+      act(() => renderer?.update(createElement(Row)));
+      assert.equal(seen.at(-1), before, "skeleton artistMixes must not churn Magic Queue section");
+      currentMixes = MIXES;
+      act(() => renderer?.update(createElement(Row)));
+      assert.equal(seen.at(-1), before, "loaded artistMixes must not churn Magic Queue section");
+    } finally {
+      act(() => renderer?.unmount());
+    }
+  });
+
+  test(`${build}: refreshing one page keeps the other pages and picks up changed metadata (#2175)`, () => {
+    harness.pool = true;
+    harness.answers.clear();
+    harness.nextPages = [page("a"), page("b"), page("c")];
+    const row = open(hooks, NO_MIXES);
+    try {
+      const initial = row.section().shown;
+      assert.equal(initial.kind, "pages");
+      if (initial.kind !== "pages") return;
+      const initialPages = initial.pages;
+
+      harness.nextPages = [page("d"), page("b"), page("c", "New title")];
+      act(() => row.section().refresh(0));
+      const after = row.section().shown;
+      assert.equal(after.kind, "pages");
+      if (after.kind !== "pages") return;
+      assert.notEqual(after.pages[0], initialPages[0], "refreshed page 0 updates");
+      assert.equal(after.pages[1], initialPages[1], "unchanged page 1 keeps its array identity");
+      assert.equal(after.pages[2]?.[0]?.song.title, "New title");
+    } finally {
+      row.close();
+      harness.nextPages = undefined;
+    }
+  });
 }

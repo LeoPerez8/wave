@@ -7,11 +7,12 @@ import {
   type PageCover,
 } from "@wave/core";
 import * as Effect from "effect/Effect";
-import { useEffect, useSyncExternalStore, type ReactElement, type ReactNode } from "react";
+import { memo, useEffect, useSyncExternalStore, type ReactElement, type ReactNode } from "react";
 import { StyleSheet, useColorScheme, useWindowDimensions } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 
 import { ClearRowsContext } from "@/catalog/SwipeableRow";
+import { childStateOf, HeldRootState, sameOptions } from "@/chrome/navigationState";
 import { LibraryStore } from "@/library/LibraryStore";
 import { appRuntime } from "@/library/runtime";
 import { screenCostLayout } from "@/lib/renderCost";
@@ -54,11 +55,35 @@ export function PageGradientScope({
   );
 }
 
-/** A stack's `screenLayout`: each screen's render cost (`screenCostLayout`) in its own scope. */
-export const pageScreenLayout = (props: {
+type StackPageProps = {
   route: { name: string; key: string };
+  navigation: object;
+  options: object;
   children: ReactElement;
-}): ReactElement => <PageGradientScope pushed>{screenCostLayout(props)}</PageGradientScope>;
+};
+
+// Expo builds a fresh SceneView element for every route on every stack navigation.
+// Compare its inputs instead. Activating a prebuilt route replaces both the cached route
+// and its navigation helpers, so the mounted scene gets its live helpers immediately.
+const StackPage = memo(
+  function StackPage(props: StackPageProps & { childState: unknown }) {
+    return (
+      <HeldRootState>
+        <PageGradientScope pushed>{screenCostLayout(props)}</PageGradientScope>
+      </HeldRootState>
+    );
+  },
+  (before, after) =>
+    before.route === after.route &&
+    before.navigation === after.navigation &&
+    before.childState === after.childState &&
+    sameOptions(before.options, after.options),
+);
+
+/** Capture nested state now: Expo mutates it on the cached route before the next render. */
+export const pageScreenLayout = (props: StackPageProps): ReactElement => (
+  <StackPage {...props} childState={childStateOf(props.route)} />
+);
 
 // The playing Library song's cover colours, read once per song for every page showing them.
 const libraryPalettes = new Map<number, ArtworkPalette | null>();

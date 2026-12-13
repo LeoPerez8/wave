@@ -27,6 +27,7 @@ import { useStagedCount } from "@/lib/stagedCount";
 import {
   createContext,
   memo,
+  useCallback,
   useContext,
   useEffect,
   useMemo,
@@ -476,9 +477,6 @@ const seedTiles = (
         },
   );
 
-/** A tile of the row, under the key its place crossfades by. */
-type RowTile = { readonly key: string; readonly tile: ReactNode };
-
 /**
  * A page of the Magic Queue row in its grid, [width] wide: the pool's
  * [seeds], or the mixes' [songs] (an empty pool), or placeholder tiles while
@@ -502,6 +500,30 @@ const MagicQueuePage = memo(function MagicQueuePage({
 }) {
   const { strings } = useLocalisation();
   const { fontScale } = useWindowDimensions();
+  const count = seeds?.length ?? songs?.length ?? 0;
+  const { columns, height } = magicQueueGrid(width, fontScale, count);
+  const mounted = useStagedCount(listMounts({ count, perFrame: columns, screen: count }));
+  // Register the whole page once, independently of how many rows have painted.
+  const items = useMemo(
+    () =>
+      seeds !== undefined
+        ? seeds.map((seed) =>
+            seed.source === "library" ? trackItem(seed.song) : ytTrackItem(seed.song),
+          )
+        : (songs ?? []).map((song) => ytTrackItem(song)),
+    [seeds, songs],
+  );
+  useHomeTiles(selection, items);
+  const tiles = useMemo(
+    () =>
+      seeds !== undefined
+        ? seedTiles(seeds, size, selection)
+        : (songs ?? []).map((song) => ({
+            key: song.videoId,
+            tile: <StreamedTile song={song} size={size} selection={selection} />,
+          })),
+    [seeds, songs, size, selection],
+  );
   if (skeleton)
     return (
       <SkeletonGroup label={strings.discover.findingSongs}>
@@ -512,16 +534,9 @@ const MagicQueuePage = memo(function MagicQueuePage({
         </MagicQueueGrid>
       </SkeletonGroup>
     );
-  const tiles: readonly RowTile[] =
-    seeds !== undefined
-      ? seedTiles(seeds, size, selection)
-      : (songs ?? []).map((song) => ({
-          key: song.videoId,
-          tile: <StreamedTile song={song} size={size} selection={selection} />,
-        }));
   return (
-    <MagicQueueGrid width={width}>
-      {tiles.map(({ key, tile }, place) => (
+    <MagicQueueGrid width={width} minHeight={mounted < count ? height : undefined}>
+      {tiles.slice(0, mounted).map(({ key, tile }, place) => (
         // oxlint-disable-next-line react/no-array-index-key -- a place crossfades between its previous and next song
         <Crossfade key={place} swapKey={key}>
           {tile}
@@ -547,7 +562,7 @@ const MagicQueuePage = memo(function MagicQueuePage({
  * songs, with placeholder tiles while the first mixes build. Each place
  * crossfades its tile when its song changes. Hidden with YT Music off.
  */
-function MagicQueueRow({
+const MagicQueueRow = memo(function MagicQueueRow({
   section,
   selection,
 }: {
@@ -579,14 +594,17 @@ function MagicQueueRow({
           follows: shown.kind === "pages" ? undefined : "artist-mixes",
         },
   );
+  const show = useCallback(
+    (next: number) => {
+      if (next < 0 || next >= count) return;
+      setKept(next);
+      AccessibilityInfo.announceForAccessibility(magicQueueCarouselPageLabel(next, count, strings));
+    },
+    [count, strings],
+  );
   if (count === 0) return null;
   const index = magicQueueCarouselPage(count, kept);
   const paged = count > 1;
-  const show = (next: number) => {
-    if (next < 0 || next >= count) return;
-    setKept(next);
-    AccessibilityInfo.announceForAccessibility(magicQueueCarouselPageLabel(next, count, strings));
-  };
   const refresh = () => section.refresh(index);
   // The page's songs keep their arrays across a swipe, so its memoized grid isn't drawn again.
   const page = (place: number) => (
@@ -619,7 +637,12 @@ function MagicQueueRow({
         ) : undefined
       }
     >
-      <View onLayout={(event) => setAvailable(event.nativeEvent.layout.width)}>
+      <View
+        onLayout={(event) => {
+          const measured = event.nativeEvent.layout.width;
+          if (measured > 0 && Math.abs(measured - available) >= 1) setAvailable(measured);
+        }}
+      >
         {paged ? (
           <MagicQueueCarousel
             pages={Array.from({ length: count }, (_, place) => ({
@@ -636,7 +659,7 @@ function MagicQueueRow({
       </View>
     </DiscoverRow>
   );
-}
+});
 
 /** The Magic Queue row's wrapping grid, [width] wide and at least [minHeight] tall. */
 function MagicQueueGrid({
@@ -667,7 +690,6 @@ function LibraryTile({
 }) {
   const { strings } = useLocalisation();
   const item = trackItem(song);
-  useHomeTiles(selection, [item]);
   return (
     <SongCard
       title={song.title}
