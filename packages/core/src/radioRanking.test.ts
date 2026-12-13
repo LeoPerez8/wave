@@ -303,7 +303,10 @@ test("radio seeds and ranking signals survive a saved Magic Queue and old sessio
   assert.equal(parseMagicSession(legacy)?.radioSignals, undefined);
 });
 
-test("popularity is asked for only when the Popularity slider leans, and ranks the same as none at the default", () => {
+const trackScores = (ranked: readonly { trackId: string; score: number }[]) =>
+  ranked.map(({ trackId, score }) => [trackId, score]);
+
+test("popularity weighs nothing at the default, where it's read only for the record (#2115)", () => {
   const asked: string[] = [];
   const popularityOf = (videoId: string) => {
     asked.push(videoId);
@@ -315,14 +318,13 @@ test("popularity is asked for only when the Popularity slider leans, and ranks t
     { pages: [page], popularityOf },
     { popularity: 3 },
   );
-  assert.deepEqual(asked, []);
-  assert.deepEqual(atDefault, plain);
+  assert.deepEqual(trackScores(atDefault), trackScores(plain));
+  assert.deepEqual(asked, ["first", "second", "third"]);
   const leaning = rankRadioSongs(
     { artists: ["Seed"] },
     { pages: [page], popularityOf },
     { popularity: 1 },
   );
-  assert.deepEqual(asked, ["first", "second", "third"]);
   const third = (ranked: readonly { trackId: string; score: number }[]) =>
     ranked.find(({ trackId }) => trackId === "yt:third")!.score;
   assert.equal(third(leaning), third(plain) + 1);

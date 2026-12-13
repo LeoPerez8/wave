@@ -2,10 +2,13 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   artistGraph,
+  createMagicPlayLog,
   EMPTY_QUEUE,
   reduceQueue,
   ytTrackId,
   type ArtistGraph,
+  type MagicPlayLog,
+  type MagicPlayRecord,
   type MixSliders,
   type QueueCommand,
   type QueueState,
@@ -57,7 +60,9 @@ const setup = ({
   sliders,
   graph,
   streamGenres,
+  plays,
 }: {
+  readonly plays?: MagicPlayLog;
   readonly streamGenres?: ReadonlyMap<string, StreamGenres>;
   readonly sliders?: MixSliders;
   readonly graph?: ArtistGraph;
@@ -100,6 +105,7 @@ const setup = ({
     },
     ...(sliders === undefined ? {} : { sliders: () => sliders }),
     ...(graph === undefined ? {} : { graph: () => graph }),
+    ...(plays === undefined ? {} : { plays }),
     ...(streamGenres === undefined
       ? {}
       : {
@@ -164,6 +170,47 @@ test("at its last recommendation, ten more join: the queue goes past its first b
   assert.ok(asked.includes("radioMore more-1"), asked.join(", "));
   const ids = queue().entries.map((entry) => entry.trackId);
   assert.equal(new Set(ids).size, ids.length, "no song comes twice");
+});
+
+test("a play a batch brought records its batch and slot for the early-skip report", async () => {
+  let kept: readonly MagicPlayRecord[] = [];
+  const plays = createMagicPlayLog({
+    load: () => kept,
+    save: (records) => (kept = records),
+    reportedAt: () => 0,
+    setReportedAt: () => {},
+    log: () => {},
+    now: () => 1_000,
+  });
+  const { magic, queue } = setup({ plays });
+  await magic.start({
+    seed: { kind: "track", id: "1", title: "Get Lucky" },
+    songs: [getLucky],
+    streamed: [],
+  });
+  await magic.settled();
+  const state = queue();
+  const third = state.entries[3]!.trackId;
+  const play = (trackId: string, listenedMs: number) =>
+    magic.playEnded(
+      { trackId, context: state.context, startedAt: 500, endReason: "skipped", listenedMs },
+      true,
+    );
+  // The seed song came before any batch: it isn't one of the report's plays.
+  play("1", 4_000);
+  play(third, 4_000);
+  assert.deepEqual(
+    kept.map(({ batch, slot, earlySkip, popularityStep }) => [
+      batch,
+      slot,
+      earlySkip,
+      popularityStep,
+    ]),
+    [[1, 2, true, 3]],
+  );
+  // Played again, it's the batch's play no more.
+  play(third, 40_000);
+  assert.equal(kept.length, 1);
 });
 
 test("offline with nothing to add, it says so; Try Again picks once back online", async () => {

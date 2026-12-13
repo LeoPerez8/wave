@@ -48,6 +48,7 @@ const TEXT_ALLOWLIST = [
   "packages/core/src/networkUse.ts",
   "packages/core/src/lostTap.ts",
   "packages/core/src/magicBatchReport.ts",
+  "packages/core/src/magicEarlySkips.ts",
   "packages/core/src/slowRead.ts",
   "packages/core/src/timing.ts",
   "packages/core/src/overlayOrigin.ts",

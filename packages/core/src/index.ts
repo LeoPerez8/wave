@@ -1327,6 +1327,28 @@ export {
 } from "./magicQueue.ts";
 export { magicPickEnded } from "./magicQueue.ts";
 export { magicBatchLine } from "./magicBatchReport.ts";
+export {
+  MAGIC_PLAYS_KEPT,
+  createMagicPlayLog,
+  keptMagicPlays,
+  magicEarlySkipLine,
+  magicEarlySkipReport,
+  magicEarlySkipReportDue,
+  magicPlayEnded,
+  popularityBand,
+  readMagicPlays,
+  storedMagicPlays,
+} from "./magicEarlySkips.ts";
+export type {
+  EarlySkipGroup,
+  EarlySkipReport,
+  MagicPlayEnd,
+  MagicPlayLog,
+  MagicPlayLogDeps,
+  MagicPlayOrigin,
+  MagicPlayRecord,
+  PopularityBand,
+} from "./magicEarlySkips.ts";
 export type { MagicBatchOutcome, MagicBatchReport, MagicSourceCount } from "./magicBatchReport.ts";
 export type { MagicPickEnd } from "./magicQueue.ts";
 export { artistRanking } from "./moreFromArtist.ts";
@@ -3493,6 +3515,7 @@ export {
   type RadioRankingOptions,
   type RadioRankingLibrary,
   type RadioRankingLibrarySources,
+  type RankedPopularity,
   type RankedRadioSong,
 } from "./radioRanking.ts";
 

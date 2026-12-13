@@ -427,10 +427,11 @@ const rankMagicRadios = (
           freeTurnEffect,
         );
         const popularity = current.faithful ? 3 : sliders.popularity;
-        // Read only when the Popularity slider weighs it, for just the radios' songs (#1582).
+        // Read for just the radios' songs (#1582), at every step: each play records it (#2115).
         const popularityOf = yield* rankingPopularity(
           popularity,
           radios.flatMap((radio) => radio.audio),
+          { recorded: true },
         ).pipe(Effect.orElseSucceed(() => undefined));
         // A stream's own genre, or its hint, as a Library song's: one read for the radios' songs.
         const streamGenres = yield* store

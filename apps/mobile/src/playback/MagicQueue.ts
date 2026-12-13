@@ -102,6 +102,8 @@ import { MAGIC_RADIO_DEADLINE_MS } from "./songRadioSession";
 import { magicSignalsOf } from "./magicSongs";
 import { Player, playbackState, sleepTimerState, sleepTimerLoaded } from "./Player";
 import { onPlayEnded } from "./PlayHistory";
+import { magicPlayRecorder } from "./magicPlayRecords";
+import { magicPlays } from "./magicPlays";
 import { Queue, queueState, toQueueTrack, type QueueTrack } from "./Queue";
 import { queueTracks, toYtQueueTrack } from "./queueTracks";
 import { fillingPlay } from "./fillingPlay";
@@ -1289,6 +1291,13 @@ export const layer = Layer.effectDiscard(
       );
     };
 
+    /** Keeps each play a batch brought, for the early-skip report (#2115). */
+    const recordMagicPlay = magicPlayRecorder({
+      session: () => activeMagicSession(),
+      save,
+      plays: magicPlays,
+    });
+
     let previous = queueState.get();
     const onQueue = (): void => {
       const state = queueState.get();
@@ -1332,6 +1341,7 @@ export const layer = Layer.effectDiscard(
           picking.subscribe(onPickEnded),
           discoverSliders.subscribe(askAgain),
           magicQueueMoods.subscribe(askAgain),
+          onPlayEnded(recordMagicPlay),
           onPlayEnded((end) => {
             const kind = magicPlaySignal(end);
             if (kind !== null) teach(kind, [end.play.trackId]);
@@ -1340,6 +1350,8 @@ export const layer = Layer.effectDiscard(
           onStarred((trackIds) => teach("favorite", trackIds.map(String))),
           onDislikesChanged(dropDisliked),
         ];
+        // The weekly early-skip report, when a week went by since the last (#2115).
+        magicPlays.reportIfDue();
         // Dislikes read before this ran: a queue picked back up may hold one.
         dropDisliked();
         // A Magic Queue picked back up at launch may want its batch already.

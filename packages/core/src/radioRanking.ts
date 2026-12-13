@@ -39,8 +39,13 @@ export interface RadioRankingSources {
   readonly graph?: ArtistGraph | null;
   readonly taste?: TasteProfile | null;
   readonly signals?: readonly MagicSignal[];
-  /** Fraction from 0 to 1; e.g. 1 - 0.5 ** distinctRadioCount. */
+  /**
+   * Fraction from 0 to 1; e.g. 1 - 0.5 ** distinctRadioCount. Weighed only when the Popularity
+   * slider leans; read at every step when given, so a Magic Queue play can record it (#2115).
+   */
   readonly popularityOf?: (videoId: string) => number;
+  /** Whether a radio song's popularity came from a known YouTube play count. Absent, none did. */
+  readonly hasPlayCount?: (videoId: string) => boolean;
   /**
    * Playable Library songs. Genre never excludes them. Several rankings with
    * the same seed, graph, taste, genres and signals pass them prepared once
@@ -252,12 +257,25 @@ export interface RadioRankingOptions {
   /** Queue track ids already played, queued or explicitly excluded by the caller. */
   readonly exclude?: ReadonlySet<string>;
 }
+/** What a candidate was ranked with, which a Magic Queue play records (#2115). */
+export interface RankedPopularity {
+  /** The Popularity slider's step. */
+  readonly step: MixSliderStep;
+  /** Genre faithfulness's step. */
+  readonly faithfulness: MixSliderStep;
+  /** The popularity the ranking read for it (`popularityOf`), 0 to 1; null when none was read. */
+  readonly value: number | null;
+  /** Whether that value came from a known play count. */
+  readonly playCountKnown: boolean;
+}
 export interface RankedRadioSong extends MagicSong {
   readonly source: "stream" | "library";
   readonly song: YtAlbumSong | null;
   /** Best position across the supplied radios, zero-based. Null for Library additions. */
   readonly radio: { readonly id: string; readonly position: number } | null;
   readonly score: number;
+  /** What it was ranked with; `rankRadioSongs` always sets it. */
+  readonly popularity?: RankedPopularity;
 }
 
 /** Higher scores first, ties in input order. Inputs are never mutated. */
@@ -284,6 +302,14 @@ export function* rankRadioSongsSteps(
   const excluded = new Set(options.exclude);
   for (const trackId of signals.removed) excluded.add(trackId);
   const step = options.faithfulness ?? 3;
+  const popularityStep = options.popularity ?? 3;
+  // Library additions read no popularity: one record serves them all.
+  const unread: RankedPopularity = {
+    step: popularityStep,
+    faithfulness: step,
+    value: null,
+    playCountKnown: false,
+  };
   const penaltyOf = (incompatible: boolean): number =>
     incompatible ? { 1: 8, 2: 8, 3: 5, 4: 2, 5: 0 }[step] : 0;
   /** Keeps [candidate] at [score] unless its track is kept at a higher one. */
@@ -322,10 +348,18 @@ export function* rankRadioSongsSteps(
       )
         continue;
       const session = signalWeight(signals, candidate.trackId, candidate.artists);
-      // The default Popularity weighs it zero: it isn't asked for (#1582).
-      const popularity = lean === 0 ? 0 : (sources.popularityOf?.(song.videoId) ?? 0);
+      // The default Popularity weighs it zero; it's read only for the record then (#1582, #2115).
+      const value = sources.popularityOf?.(song.videoId) ?? null;
+      const popularity = lean === 0 ? 0 : (value ?? 0);
       keep(
-        candidate,
+        {
+          ...candidate,
+          popularity: {
+            ...unread,
+            value,
+            playCountKnown: value !== null && sources.hasPlayCount?.(song.videoId) === true,
+          },
+        },
         candidate.score -
           penaltyOf(incompatible) +
           Math.max(-4, Math.min(4, session)) +
@@ -344,7 +378,7 @@ export function* rankRadioSongsSteps(
     const score = near ? 5 : 3;
     // Summed in the order a radio song's score is, so both round alike.
     keep(
-      { ...song, source: "library", song: null, radio: null, score },
+      { ...song, source: "library", song: null, radio: null, score, popularity: unread },
       score - penaltyOf(incompatible) + Math.max(-4, Math.min(4, session)) + taste + 0,
     );
   }

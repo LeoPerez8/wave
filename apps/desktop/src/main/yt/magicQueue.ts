@@ -41,6 +41,7 @@ import {
   startStreamedMagicQueue,
   wantsMagicBatch,
   type ArtistGraph,
+  type MagicPlayLog,
   type MagicSeed,
   type MagicSession,
   type MagicSong,
@@ -122,6 +123,8 @@ export interface MagicQueueDeps {
   readonly ahead: () => QueueTimeAhead | null;
   /** The list a queue that ends came from (`queueContinuation`), or null when it's gone. */
   readonly continuation: (seed: QueueContinuationSeed) => MagicQueueInput | null;
+  /** Where each play a batch brought is kept for the early-skip report (#2115); absent, none is. */
+  readonly plays?: Pick<MagicPlayLog, "playEnded">;
   /** The saved session, across launches. */
   readonly load: () => string | null;
   readonly save: (json: string) => void;
@@ -136,9 +139,12 @@ export interface MagicQueueShape {
   readonly startStreamed: (song: YtAlbumSong) => Promise<void>;
   /** The queue changed: the owner's edits teach the session, and a batch may be due. */
   readonly queueChanged: () => void;
-  /** A play ended: a quick skip or a song played through teaches the session. */
+  /**
+   * A play ended: a quick skip or a song played through teaches the session, and a play a batch
+   * brought is kept for the early-skip report.
+   */
   readonly playEnded: (
-    play: Pick<PlayEvent, "trackId" | "endReason" | "listenedMs">,
+    play: Pick<PlayEvent, "trackId" | "context" | "startedAt" | "endReason" | "listenedMs">,
     byNext: boolean,
   ) => void;
   readonly view: () => MagicQueueView;
@@ -582,13 +588,15 @@ export const createMagicQueue = (deps: MagicQueueDeps): MagicQueueShape => {
       else followQueueEnd(state);
     },
     playEnded: (play, byNext) => {
-      const live = active();
-      if (live === null) return;
+      const current = active();
+      if (current === null) return;
+      const live = deps.plays?.playEnded(current, { play, byNext }) ?? current;
       const kind = magicPlaySignal({
         play,
         byNext,
       });
       if (kind !== null) save(magicSignal(live, { kind, song: magicSong(play.trackId) }));
+      else if (live !== current) save(live);
     },
     view: () => {
       const live = active();
