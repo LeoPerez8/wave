@@ -1,7 +1,7 @@
 /**
  * A Magic Queue from another account's orbit (spec #1965): seeded by one of
  * its songs or by all 9, it follows that account's taste
- * (`MagicSession.tasteOwner`). Core resolves each seed (`orbitQueueSeeds`):
+ * (`MagicSession.tasteMembers`, one member). Core resolves each seed (`orbitQueueSeeds`):
  * the Library's song of the same recording, else the stream by its video,
  * else a YouTube Music search as an unsearched entry gets (`settleUnsearched`).
  * With YT Music off only Library songs play, and the queue says so. A tap
@@ -10,7 +10,7 @@
 import {
   orbitQueueSeeds,
   settleUnsearched,
-  type MagicTasteOwner,
+  type MagicTasteAccount,
   type OrbitQueueSeed,
   type YtSong,
 } from "@wave/core";
@@ -58,7 +58,7 @@ const sayNothingPlays = (which: number | "all"): void => {
  * [which], or from all 9. When no seed can play nothing starts, and a toast
  * says why (`sayNothingPlays`).
  */
-export const startOrbitMagicQueue = (owner: MagicTasteOwner, which: number | "all") =>
+export const startOrbitMagicQueue = (owner: MagicTasteAccount, which: number | "all") =>
   Effect.gen(function* () {
     const store = yield* LibraryStore;
     yield* readOrbitLibrary(owner);
@@ -75,7 +75,7 @@ export const startOrbitMagicQueue = (owner: MagicTasteOwner, which: number | "al
       seeds.filter((seed) => seed.from !== "library").map(streamOf),
       { concurrency: "unbounded" },
     )).filter((song): song is YtSong => song !== null);
-    const start = { tasteOwner: owner };
+    const start = { tasteMembers: [owner] };
     if (which !== "all") {
       const seed = seeds[0];
       const row = rows[0];

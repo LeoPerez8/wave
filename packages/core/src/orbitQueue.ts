@@ -1,6 +1,6 @@
 /**
  * Other orbits (docs/spec.md, spec #1965): a Magic Queue that follows
- * another account's taste (`MagicSession.tasteOwner`). It ranks with the
+ * another account's taste (`MagicSession.tasteMembers`). It ranks with the
  * summary it started from, turned into a taste profile of this phone's
  * Library (`orbitTaste`), so the owner's own taste neither steers it nor
  * learns from it.
@@ -8,7 +8,7 @@
 
 import { splitCredit } from "./credits.ts";
 import type { DislikedSongs } from "./dislikes.ts";
-import type { MagicSession } from "./magicQueue.ts";
+import { magicSessionAccounts, type MagicSession, type MagicTasteMember } from "./magicQueue.ts";
 import { orbitTaste, type OrbitSong, type OrbitSummary } from "./orbitSummary.ts";
 import type { UnsearchedSong } from "./playlistEntries.ts";
 import type { TasteProfile } from "./tasteProfile.ts";
@@ -21,35 +21,51 @@ const YT_PREFIX = ytTrackId("");
 export type LibraryIdOf = (recordingKey: string) => number | string | undefined;
 
 /**
- * The taste [session]'s picks rank with: the summary of the account it
- * follows, on this phone's Library ([libraryId]); [own] (the owner's taste
- * profile, null while it's unknown) for a session of the owner's own taste,
- * or none.
+ * [member]'s taste on this phone: an account's summary on this Library
+ * ([libraryId]), or the owner's own ([own]).
  */
-export const magicSessionTaste = <Own extends TasteProfile | null>(
-  session: Pick<MagicSession, "tasteOwner"> | null,
+const memberTaste = <Own extends TasteProfile | null>(
+  member: MagicTasteMember,
   own: Own,
   libraryId: LibraryIdOf,
-): TasteProfile | Own =>
-  session?.tasteOwner === undefined ? own : orbitTaste(session.tasteOwner.summary, libraryId);
+): TasteProfile | Own => ("owner" in member ? own : orbitTaste(member.summary, libraryId));
 
 /**
- * The songs [session] leaves out: the owner's dislikes ([own]) and, for a
- * session that follows another account, theirs too, on this phone's
- * Library ([libraryId]: a song it lacks has nothing to leave out; a
- * streamed song keeps its `yt:<videoId>`).
+ * The taste [session]'s picks rank with, from its taste members
+ * (`MagicSession.tasteMembers`): an account's summary, on this phone's
+ * Library ([libraryId]); [own] (the owner's taste profile, null while it's
+ * unknown) for the owner, or for a session of the owner's own taste, or none.
+ * With one member it's that member's taste. Blending several is DJ Jam's
+ * (spec #2118, #2127); until then the first member's taste stands.
+ */
+export const magicSessionTaste = <Own extends TasteProfile | null>(
+  session: Pick<MagicSession, "tasteMembers"> | null,
+  own: Own,
+  libraryId: LibraryIdOf,
+): TasteProfile | Own => {
+  const first = session?.tasteMembers?.[0];
+  return first === undefined ? own : memberTaste(first, own, libraryId);
+};
+
+/**
+ * The songs [session] leaves out: the owner's dislikes ([own]) and those of
+ * every other account it follows, on this phone's Library ([libraryId]: a
+ * song it lacks has nothing to leave out; a streamed song keeps its
+ * `yt:<videoId>`).
  */
 export const magicSessionDisliked = (
-  session: Pick<MagicSession, "tasteOwner"> | null,
+  session: Pick<MagicSession, "tasteMembers"> | null,
   own: DislikedSongs,
   libraryId: LibraryIdOf,
 ): DislikedSongs => {
-  if (session?.tasteOwner === undefined) return own;
+  const accounts = magicSessionAccounts(session);
+  if (accounts.length === 0) return own;
   const disliked = new Set(own);
-  for (const key of session.tasteOwner.summary.disliked) {
-    const id = key.startsWith(YT_PREFIX) ? key : libraryId(key);
-    if (id !== undefined) disliked.add(String(id));
-  }
+  for (const account of accounts)
+    for (const key of account.summary.disliked) {
+      const id = key.startsWith(YT_PREFIX) ? key : libraryId(key);
+      if (id !== undefined) disliked.add(String(id));
+    }
   return disliked;
 };
 
@@ -59,17 +75,17 @@ export const magicSessionDisliked = (
  * Any other Magic Queue needs YouTube Music.
  */
 export const magicQueueRunsWithoutYtMusic = (
-  session: Pick<MagicSession, "continuation" | "tasteOwner">,
-): boolean => session.continuation === true || session.tasteOwner !== undefined;
+  session: Pick<MagicSession, "continuation" | "tasteMembers">,
+): boolean => session.continuation === true || magicSessionAccounts(session).length > 0;
 
 /**
  * Whether Up Next says, under [session], that only the Library's songs play:
  * one that follows another account while YouTube Music is off ([ytMusic]).
  */
 export const magicQueueLibraryOnlyLine = (
-  session: Pick<MagicSession, "tasteOwner"> | null,
+  session: Pick<MagicSession, "tasteMembers"> | null,
   ytMusic: boolean,
-): boolean => !ytMusic && session?.tasteOwner !== undefined;
+): boolean => !ytMusic && magicSessionAccounts(session).length > 0;
 
 /** How an orbit song seeds a Magic Queue on this phone (`orbitQueueSeeds`). */
 export type OrbitQueueSeed =

@@ -61,7 +61,7 @@ import { YtMusic } from "@/ytmusic/YtMusic";
 import type { SongRadioSeed } from "./songRadioSession";
 import type { SongRadioRead } from "./songRadioReaders";
 import { createAppSongRadioReaders } from "./songRadioSetup";
-import { orbitLibraryId } from "./orbitLibrary";
+import { sessionOrbitLibraryId } from "./orbitLibrary";
 
 let found: readonly MagicSong[] = [];
 
@@ -458,7 +458,7 @@ const rankMagicRadios = (
             disliked: magicSessionDisliked(
               current,
               dislikedSongsNow(),
-              orbitLibraryId(current.tasteOwner),
+              sessionOrbitLibraryId(current),
             ),
           },
           {
