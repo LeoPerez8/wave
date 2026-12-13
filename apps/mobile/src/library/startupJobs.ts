@@ -404,11 +404,12 @@ export const finishScanIndex = (
 ) =>
   Effect.gen(function* () {
     const size = 16;
+    const paths = missing.length > size ? yield* store.orderVanishedFiles(missing) : missing;
     // Even an unchanged scan has a final cleanup turn.
     for (let start = 0; ; start += size) {
       yield* turn;
-      const more = start + size < missing.length;
-      yield* store.filesGone(missing.slice(start, start + size), more);
+      const more = start + size < paths.length;
+      yield* store.filesGone(paths.slice(start, start + size), more);
       if (!more) return;
     }
   });
