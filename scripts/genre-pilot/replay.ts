@@ -8,10 +8,12 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
+  DISTRIBUTOR_GENRE_ORIGIN,
   GENRE_DECISION_REASONS,
   GENRE_EVIDENCE_RULES,
   GENRE_FAMILIES,
   GENRE_PILOT_RULES_VERSION,
+  appleGenreClaims,
   decideGenre,
   genreFamily,
   songFamilies,
@@ -147,7 +149,7 @@ const decide = (gap: FillDecision): GenreDecision => {
     ...claimsOf(
       {
         source: "deezer",
-        origin: "deezer-album",
+        origin: DISTRIBUTOR_GENRE_ORIGIN,
         version: VERSION,
         rights: "Deezer API Terms of Use",
         scope: "albumEdition",
@@ -162,32 +164,8 @@ const decide = (gap: FillDecision): GenreDecision => {
         sourceGenreLabels(library, signals([...a, ...d])),
       ),
     );
-  // Apple: a strict match's primary genre is a reliable recording claim. Several matches with
-  // different names claim only when their labels share one family.
-  const ap = sourceGenreLabels(a, signals([...d, ...library]));
-  const families = new Set(ap.genres.map((genre) => genreFamily(genre)?.key));
-  if (ap.genres.length > 0 && families.size === 1)
-    claims.push({
-      source: "apple-search",
-      origin: "apple",
-      version: VERSION,
-      rights: "iTunes Search API",
-      scope: "recording",
-      reliable: true,
-      genres: ap.genres,
-    });
-  claims.push(
-    ...claimsOf(
-      {
-        source: "apple-search",
-        origin: "apple",
-        version: VERSION,
-        rights: "iTunes Search API",
-        scope: "recording",
-      },
-      { genres: [], hints: ap.hints },
-    ),
-  );
+  // Apple: the claims the app makes from a strict match's primary genres (Core's builder).
+  claims.push(...appleGenreClaims(a, signals([...d, ...library]), VERSION));
   return decideGenre({ claims });
 };
 

@@ -9,6 +9,7 @@
  * `GenreSourceAnswer` and to `genreClaimsOf`; nothing else changes shape.
  */
 
+import { appleGenreClaims, type AppleGenreFinding } from "./appleGenreSearch.ts";
 import { splitCredit } from "./credits.ts";
 import {
   GENRE_EVIDENCE_RULES,
@@ -43,13 +44,21 @@ export interface DeezerGenreFinding {
 }
 
 /** One source's cached answer for one recording, with the source version it came from. */
-export type GenreSourceAnswer = {
-  readonly source: "deezer";
-  readonly version: string;
-  /** When it was asked (ms). */
-  readonly checkedAt: number;
-  readonly finding: DeezerGenreFinding;
-};
+export type GenreSourceAnswer =
+  | {
+      readonly source: "deezer";
+      readonly version: string;
+      /** When it was asked (ms). */
+      readonly checkedAt: number;
+      readonly finding: DeezerGenreFinding;
+    }
+  | {
+      readonly source: "apple";
+      readonly version: string;
+      /** When it was asked (ms). */
+      readonly checkedAt: number;
+      readonly finding: AppleGenreFinding;
+    };
 
 /** A source as the classification asks it: its name and the version of what it answers. */
 export interface GenreSourceVersion {
@@ -60,8 +69,14 @@ export interface GenreSourceVersion {
 /** The Deezer source's current version: bump it when what it asks or keeps changes. */
 export const DEEZER_GENRE_SOURCE: GenreSourceVersion = { source: "deezer", version: "deezer/1" };
 
+/** The Apple source's current version (iTunes Search API, BR storefront). */
+export const APPLE_GENRE_SOURCE: GenreSourceVersion = { source: "apple", version: "apple/1" };
+
 /** The sources the classification asks, in the order it asks them. */
-export const GENRE_SOURCES: readonly GenreSourceVersion[] = [DEEZER_GENRE_SOURCE];
+export const GENRE_SOURCES: readonly GenreSourceVersion[] = [
+  DEEZER_GENRE_SOURCE,
+  APPLE_GENRE_SOURCE,
+];
 
 /**
  * The version a stored classification is current at: the rules and every source's version. A
@@ -99,7 +114,7 @@ const artistGenres = (albums: readonly (readonly string[])[]): string[] => {
 };
 
 const deezerClaims = (
-  answer: GenreSourceAnswer,
+  answer: Extract<GenreSourceAnswer, { source: "deezer" }>,
   recording: GenreRecording,
 ): readonly GenreClaim[] => {
   const { finding, version } = answer;
@@ -142,7 +157,8 @@ const deezerClaims = (
  * The claims [answer] makes about [recording]'s genres, its names read as Wave's labels
  * (`sourceGenreLabels`). Deezer: every genre of the matched album edition (a provisional hint
  * when only a funk name with one signal gives one), and, when the album gave none, the genres
- * most of the artist's albums carry, about the artist.
+ * most of the artist's albums carry, about the artist. Apple: a strict match's primary genre,
+ * a reliable recording claim (`appleGenreClaims`).
  */
 export const genreClaimsOf = (
   answer: GenreSourceAnswer,
@@ -151,6 +167,12 @@ export const genreClaimsOf = (
   switch (answer.source) {
     case "deezer":
       return deezerClaims(answer, recording);
+    case "apple":
+      return appleGenreClaims(
+        answer.finding.genreNames,
+        { artists: artistsOf(recording) },
+        answer.version,
+      );
   }
 };
 
@@ -264,6 +286,15 @@ export const genreHostAfter = (
     ? { failures: 0, pausedUntil: now + GENRE_HOST_PAUSE_MS }
     : { failures, pausedUntil: state.pausedUntil };
 };
+
+/** Whether an HTTP [status] is a host turning lookups away (403, 429), which pauses it at once. */
+export const genreHostRefusal = (status: number): boolean => status === 403 || status === 429;
+
+/** A host's state once it turned a lookup away at [now] (`genreHostRefusal`): paused at once. */
+export const genreHostRefused = (now: number): GenreHostState => ({
+  failures: 0,
+  pausedUntil: now + GENRE_HOST_PAUSE_MS,
+});
 
 /** Whether a host in [state] may be asked at [now]. */
 export const genreHostOpen = (state: GenreHostState, now: number): boolean =>
