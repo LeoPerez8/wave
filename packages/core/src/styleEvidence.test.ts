@@ -21,7 +21,10 @@ const claim = (
 
 describe("recording style evidence", () => {
   test("a specific recording claim retains source, version, confidence, and original label", () => {
-    const result = decideStyleEvidence({ claims: [claim("catalog-a", "Rap Metal")] });
+    const result = decideStyleEvidence({
+      recordingVersion: "v1",
+      claims: [claim("catalog-a", "Rap Metal")],
+    });
     assert.equal(result.primary?.style, "heavy");
     assert.deepEqual(result.primary?.evidence, [
       {
@@ -38,6 +41,7 @@ describe("recording style evidence", () => {
 
   test("mixed language aliases deduplicate to one style while preserving both claims", () => {
     const result = decideStyleEvidence({
+      recordingVersion: "v1",
       claims: [claim("apple", "Rap latino"), claim("local", "Latin Rap")],
     });
     assert.equal(result.primary?.style, "latinrap");
@@ -46,6 +50,7 @@ describe("recording style evidence", () => {
 
   test("album and artist claims are retained as hints but never rank as direct styles", () => {
     const result = decideStyleEvidence({
+      recordingVersion: "v1",
       claims: [
         claim("album", "Grunge", { scope: "albumEdition" }),
         claim("artist", "Nu Metal", { scope: "artist" }),
@@ -56,13 +61,17 @@ describe("recording style evidence", () => {
   });
 
   test("broad family labels remain visible but do not become a specific style", () => {
-    const result = decideStyleEvidence({ claims: [claim("catalog", "Rock")] });
+    const result = decideStyleEvidence({
+      recordingVersion: "v1",
+      claims: [claim("catalog", "Rock")],
+    });
     assert.equal(result.primary, null);
     assert.equal(result.hints[0]?.originalLabel, "Rock");
   });
 
   test("higher confidence ranks first and additional recording styles remain separate", () => {
     const result = decideStyleEvidence({
+      recordingVersion: "v1",
       claims: [
         claim("a", "Nu Metal", { confidence: 0.7 }),
         claim("b", "Grunge", { confidence: 0.9 }),
@@ -75,11 +84,12 @@ describe("recording style evidence", () => {
     );
   });
 
-  test("equally confident conflicting versions abstain from a primary style", () => {
+  test("equally confident conflicting styles on one version abstain from a primary style", () => {
     const result = decideStyleEvidence({
+      recordingVersion: "v1",
       claims: [
-        claim("catalog", "Nu Metal", { version: "album", confidence: 0.9 }),
-        claim("catalog", "Grunge", { version: "single edit", confidence: 0.9 }),
+        claim("catalog", "Nu Metal", { confidence: 0.9 }),
+        claim("catalog", "Grunge", { confidence: 0.9 }),
       ],
     });
     assert.equal(result.primary, null);
@@ -93,14 +103,31 @@ describe("recording style evidence", () => {
   test("a listener edit wins and an explicit clear blocks every catalog claim", () => {
     const claims = [claim("catalog", "Grunge", { confidence: 1 })];
     const edited = decideStyleEvidence({
+      recordingVersion: "v1",
       listenerChoice: { kind: "set", label: "Nu Metal" },
       claims,
     });
     assert.equal(edited.primary?.style, "heavy");
     assert.equal(edited.primary?.evidence[0]?.source, "listener");
 
-    const cleared = decideStyleEvidence({ listenerChoice: { kind: "clear" }, claims });
+    const cleared = decideStyleEvidence({
+      recordingVersion: "v1",
+      listenerChoice: { kind: "clear" },
+      claims,
+    });
     assert.equal(cleared.primary, null);
     assert.equal(cleared.cleared, true);
   });
+});
+
+test("a higher confidence claim for another edition cannot displace this recording", () => {
+  const result = decideStyleEvidence({
+    recordingVersion: "studio",
+    claims: [
+      claim("a", "Nu Metal", { version: "live", confidence: 1 }),
+      claim("b", "Grunge", { version: "studio", confidence: 0.7 }),
+    ],
+  });
+  assert.equal(result.primary?.style, "hardrockgrunge");
+  assert.equal(result.hints[0]?.version, "live");
 });

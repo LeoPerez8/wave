@@ -46,17 +46,15 @@ Reviewed 2026-12-13; terms and API access can change.
 ## Coverage observed
 
 The frozen Wave Library aggregate has 7,895 copies, 7,484 identified recordings, and 6,900
-eligible for the existing specific-style comparison. Existing labels support 46 first styles and
-76 distinct styles in total (30 additional label claims); no recording has multiple distinct
+eligible for the existing specific-style comparison. Existing labels support a specific style on 46 recordings using the first tag and
+on 76 recordings using all tags (30 more recordings); no recording has multiple distinct
 supported styles in this frozen sample. These are coverage of existing tag labels, not validated
 accuracy or independent source coverage. Origin and explicit-clear state are missing in the
 aggregate, so exact listener edits and cleared values cannot be counted.
 
 The local audio pilot analyzed 120 of 2,339 authorized files, with 24 artist-held-out evaluation
-recordings. It had 21 comparable metadata tags, but none mapped unambiguously to one specific
-model style; named-style precision was unavailable because no human `truth` labels existed.
-Model top-1 agreement with those weak metadata comparisons was 0/21. This is not an accuracy
-estimate. The local audition sample covers those 24 held-out recordings across the model's
+recordings. No tag provided an unambiguous reference for model accuracy.
+Human reference judgments remain unavailable. The local audition sample covers those 24 held-out recordings across the model's
 predicted style strata, with the local audio paths in its private key. The blinded sheet and key
 were frozen locally; no agent listened and no votes were collected.
 
@@ -68,3 +66,19 @@ identify a specific recording/version, expose styles at that scope, preserve a d
 provenance, and permit the intended commercial use and retention. Any broad genre family remains
 a family, never an inferred substyle. No private recording names, paths, labels, or model output
 are published in this report.
+
+## Private listening on Windows
+
+Run `python -B scripts/research/style_audit.py` in an interactive terminal with FFmpeg on PATH.
+The tool checks the compact JSON fingerprint and the held-out identities in the private folder.
+It plays 30 seconds starting at second 15 in memory. Press **p** to hear the excerpt before
+seeing candidate styles in shuffled order. Select every defensible style by number, separated
+by commas. Use **none** for no correct label, **skip** for uncertainty, or **q** to pause.
+The private SQLite file saves completed judgments. Resume with the same command.
+
+Only the complete ballot shows primary and extra results, abstentions and the proportion with
+any defensible label, with descriptive Wilson intervals by source and primary style. Skips stay
+in the denominator. The listener sees candidate labels after hearing the excerpt but does not
+see scores, model rank or track paths. This single-source pilot cannot qualify unrelated
+catalog labels, demonstrate Library coverage or grant distribution rights. No agent plays
+audio or votes. Run `python -B scripts/research/test_style_audit.py` for silent fixtures.

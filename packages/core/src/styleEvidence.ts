@@ -18,6 +18,8 @@ export type ListenerStyleChoice =
   { readonly kind: "set"; readonly label: string } | { readonly kind: "clear" };
 
 export interface StyleEvidenceInput {
+  /** Exact edition key after recording resolution. */
+  readonly recordingVersion: string;
   readonly claims: readonly StyleEvidenceClaim[];
   /** A local choice overrides catalog evidence; clear is an explicit abstention. */
   readonly listenerChoice?: ListenerStyleChoice | null | undefined;
@@ -127,7 +129,12 @@ export const decideStyleEvidence = (input: StyleEvidenceInput): StyleEvidenceDec
       originalLabel: claim.label,
       confidence: claim.confidence,
     };
-    if (claim.scope !== "recording" || style === null) {
+    if (
+      claim.scope !== "recording" ||
+      !input.recordingVersion.trim() ||
+      claim.version !== input.recordingVersion ||
+      style === null
+    ) {
       hints.push({ ...provenance, style });
       continue;
     }
