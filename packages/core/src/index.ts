@@ -4218,6 +4218,7 @@ export {
   queueEntryAdder,
   queueReservesAdderCell,
   receivedInviteLine,
+  spokenWithAdder,
 } from "./collaborationScreen.ts";
 export { inviteNotices } from "./inviteNotices.ts";
 export type { AnnouncedInvite, InviteNotification } from "./inviteNotices.ts";

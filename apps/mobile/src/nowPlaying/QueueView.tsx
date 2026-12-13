@@ -139,6 +139,7 @@ export function QueueHeader({
       <TrackHeader
         item={item}
         onShowPlayer={onShowPlayer}
+        showsAdder
         trailing={
           <View className="flex-row">
             <IconButton
