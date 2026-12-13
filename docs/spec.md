@@ -1283,6 +1283,10 @@ Every translation ticket follows it, so one English term always gets the same Po
 | <x> selections (DJ card selection, when no name fits)                           | <x> seleções (seleção do cartão DJ, quando nenhum nome cabe)                    |
 | Jam with <names> and <x> more (DJ card in Jam)                                  | Jam com <nomes> e mais <x> (cartão DJ em Jam)                                   |
 | Jam with <x> people (DJ card in Jam, when no name fits)                         | Jam com <x> pessoas (cartão DJ em Jam, quando nenhum nome cabe)                 |
+| Magic Queue · Jam with <names> (Up Next over a Jam; the owner as you)           | Fila Mágica · Jam com <nomes> (o dono como você)                                |
+| Person, <name> (Jam's people grid for screen readers)                           | Pessoa, <nome>                                                                  |
+| Pick 2 to 6 people (Jam)                                                        | Escolha de 2 a 6 pessoas                                                        |
+| Save as Playlist (a Jam's song card)                                            | Salvar como playlist                                                            |
 | Search artists and albums (DJ)                                                  | Buscar artistas e álbuns                                                        |
 | Genre, <family> (DJ tile for screen readers)                                    | Gênero, <família>                                                               |
 | Artists, albums (DJ's search field)                                             | Artistas, álbuns                                                                |
