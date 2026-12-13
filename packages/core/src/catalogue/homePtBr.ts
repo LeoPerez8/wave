@@ -61,5 +61,8 @@ export const homePtBr: typeof homeEn = {
     notServed: "Não é mais público",
     editNote:
       "Só aparecem perfis públicos com uma órbita. Quem estiver indisponível volta sozinho.",
+    listening: (title: string, artist: string) => `Ouvindo · ${title} — ${artist}`,
+    listened: (minutes: number, title: string, artist: string) =>
+      `Ouviu há ${minutes} min · ${title} — ${artist}`,
   },
 };

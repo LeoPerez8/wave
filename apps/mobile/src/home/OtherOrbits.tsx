@@ -36,6 +36,7 @@ import { type HomeSelection, useHomeTiles } from "@/selection/useHomeSelection";
 import { AccountPhoto } from "@/settings/AccountPhoto";
 import { useWaveSignedIn } from "@/sync/waveSignedIn";
 
+import { byListening, type ListeningLine, useListeningLines } from "./listeningNow";
 import {
   currentOtherOrbits,
   otherOrbitsShownFor,
@@ -67,6 +68,59 @@ const startOrbitQueue = (orbit: ServedOrbit, which: number | "all"): void =>
   runMagicQueueStart(startOrbitMagicQueue(orbitOwner(orbit), which));
 
 const NO_TILES: readonly OrbitTile[] = [];
+
+/** The equalizer's bars, their heights out of its own, still: it marks the line, it doesn't play. */
+const EQUALIZER_BARS = [0.55, 1, 0.75] as const;
+const EQUALIZER_HEIGHT = CELL * 1.5;
+const EQUALIZER_BAR = CELL / 4;
+
+/** The small equalizer before "Listening", in the accent colour. */
+function Equalizer() {
+  return (
+    <View
+      className="flex-row items-end"
+      style={{ height: EQUALIZER_HEIGHT, gap: EQUALIZER_BAR / 2 }}
+      importantForAccessibility="no"
+      accessibilityElementsHidden
+    >
+      {EQUALIZER_BARS.map((height, index) => (
+        <View
+          key={index}
+          className="bg-accent"
+          style={{
+            width: EQUALIZER_BAR,
+            height: EQUALIZER_HEIGHT * height,
+            borderRadius: EQUALIZER_BAR / 2,
+          }}
+        />
+      ))}
+    </View>
+  );
+}
+
+/**
+ * The line under a person's name (#2134, mock A): "Listening · …" in the accent
+ * colour with the equalizer, or "Listened <n> min ago · …" in the secondary tone.
+ */
+function ListeningLineText({ line }: { line: ListeningLine }) {
+  const { strings } = useLocalisation();
+  const text = strings.home.otherOrbits;
+  const { title, credit } = line.row;
+  if (line.kind === "listened")
+    return (
+      <Text variant="footnote" tone="secondary" numberOfLines={1}>
+        {text.listened(line.minutes, title, credit)}
+      </Text>
+    );
+  return (
+    <View className="flex-row items-center" style={{ gap: CELL * 0.75 }}>
+      <Equalizer />
+      <Text variant="footnote" tone="accent" weight={500} numberOfLines={1} className="shrink">
+        {text.listening(title, credit)}
+      </Text>
+    </View>
+  );
+}
 
 /**
  * The songs of [orbit] as Home's selection sees them: read on its menu's
@@ -110,10 +164,12 @@ function OrbitCarousel({
   orbit,
   covers,
   selection,
+  line,
 }: {
   orbit: ServedOrbit;
   covers: ReadonlyMap<string, OrbitCoverFound>;
   selection: HomeSelection;
+  line: ListeningLine | null;
 }) {
   const { strings } = useLocalisation();
   const text = strings.home.otherOrbits;
@@ -131,9 +187,12 @@ function OrbitCarousel({
           style={{ gap: CELL * 1.5 }}
         >
           <AccountPhoto name={orbit.name} photoUrl={orbit.photo} size={HEAD_PHOTO} />
-          <Text variant="body" weight={600} numberOfLines={1} className="shrink">
-            {orbit.name}
-          </Text>
+          <View className="shrink">
+            <Text variant="body" weight={600} numberOfLines={1}>
+              {orbit.name}
+            </Text>
+            {line === null ? null : <ListeningLineText line={line} />}
+          </View>
         </Press>
         <IconButton
           icon={IconPlayerPlay}
@@ -321,7 +380,9 @@ export function OtherOrbitsSection({
   const { strings } = useLocalisation();
   const signedIn = useWaveSignedIn();
   const { shown, covers } = useOtherOrbits();
-  const { carousels, invitation, edit } = shown;
+  const { invitation, edit } = shown;
+  const lines = useListeningLines();
+  const carousels = byListening(shown.carousels, lines);
   if (signedIn === false || (carousels.length === 0 && !invitation)) return null;
   return (
     <TitledSection
@@ -343,6 +404,7 @@ export function OtherOrbitsSection({
               orbit={orbit}
               covers={covers}
               selection={selection}
+              line={lines.get(orbit.accountId) ?? null}
             />
           ))}
         </View>
