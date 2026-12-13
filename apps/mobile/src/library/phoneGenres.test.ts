@@ -25,11 +25,32 @@ const song: YtAlbumSong = {
   albumId: null,
 };
 
-/** Deezer, faked: every search finds both songs on album 3, which has two genres. */
-const deezer = (asked: string[]) =>
+/**
+ * Deezer and Apple, faked: every Deezer search finds both songs on album 3, which has two
+ * genres; Apple finds the songs [apple] names, with their genre, and nothing else.
+ */
+const deezer = (asked: string[], apple: Readonly<Record<string, string>> = {}) =>
   (async (input: string | URL | Request) => {
     const url = String(input);
     asked.push(url);
+    if (url.startsWith("https://itunes.apple.com/")) {
+      const term = new URL(url).searchParams.get("term") ?? "";
+      const results = Object.entries(apple)
+        .filter(([title]) => term.includes(title))
+        .map(([title, genre], at) => ({
+          wrapperType: "track",
+          kind: "song",
+          trackId: 21 + at,
+          trackName: title,
+          artistName: "Aurora Lane",
+          collectionName: "Neon Roads",
+          trackTimeMillis: 200_000,
+          primaryGenreName: genre,
+        }));
+      return new Response(JSON.stringify({ resultCount: results.length, results }), {
+        status: 200,
+      });
+    }
     const body = url.includes("/search")
       ? {
           data: ["Night Drive", "Downloaded Song"].map((title, at) => ({
@@ -94,6 +115,7 @@ test("a streamed and a downloaded song with no genre get a classification with e
     db,
     enabled: () => true,
     turn: turns.turn,
+    appleGapMs: 0,
     fetch: deezer(asked),
   });
   for (let at = 0; at < 20; at++) await new Promise((resolve) => setImmediate(resolve));
@@ -120,7 +142,12 @@ test("a streamed and a downloaded song with no genre get a classification with e
       [["deezer", "albumEdition"]],
     );
   }
-  assert.ok(asked.every((url) => url.startsWith("https://api.deezer.com/")));
+  assert.ok(
+    asked.every(
+      (url) =>
+        url.startsWith("https://api.deezer.com/") || url.startsWith("https://itunes.apple.com/"),
+    ),
+  );
   assert.deepEqual(streamedSongGenres(db, ["v1"]), [], "a provisional genre isn't shown");
   const filed = db.get<{ genreId: number | null }>(
     sql`SELECT genre_id AS "genreId" FROM tracks WHERE title = 'Downloaded Song'`,
@@ -137,6 +164,7 @@ test("a stream's earlier Deezer genre is kept beside its classification", async 
     db,
     enabled: () => true,
     turn: turns.turn,
+    appleGapMs: 0,
     fetch: deezer([]),
   });
   await turns.giveUntil(() => genreClassification(db, keyOf("Night Drive", "Neon Roads")) !== null);
@@ -177,6 +205,7 @@ test("a decision that takes written genres off a Library song tells the Library"
     db,
     enabled: () => true,
     turn: turns.turn,
+    appleGapMs: 0,
     fetch: deezer([]),
     edited: (ids) => edited.push(ids),
   });
@@ -185,6 +214,41 @@ test("a decision that takes written genres off a Library song tells the Library"
   await turns.giveUntil(() => turns.waiting() === 0);
   assert.deepEqual(edited, [[trackId]]);
   assert.equal(genreClassification(db, key)?.shown, null);
+});
+
+test("Apple's strict match confirms a downloaded song's genre, written to the song", async () => {
+  const db = await openTestDatabase();
+  const trackId = addTrack(db, {
+    title: "Downloaded Song",
+    artist: "Aurora Lane",
+    album: "Neon Roads",
+    durationMs: 200_000,
+  });
+  const asked: string[] = [];
+  const edited: (readonly number[])[] = [];
+  const turns = heldTurns();
+  const started = startPhoneGenres({
+    db,
+    enabled: () => true,
+    turn: turns.turn,
+    appleGapMs: 0,
+    fetch: deezer(asked, { "Downloaded Song": "Rock" }),
+    edited: (ids) => edited.push(ids),
+  });
+  await turns.giveUntil(() => edited.length > 0);
+  void (await started).stop();
+  await turns.giveUntil(() => turns.waiting() === 0);
+  const stored = genreClassification(db, keyOf("Downloaded Song", "Neon Roads"));
+  assert.equal(stored?.outcome, "confirmed");
+  assert.equal(stored?.genres[0], "Rock");
+  assert.ok(stored?.evidence.some((used) => used.source === "apple"));
+  assert.deepEqual(edited, [[trackId]]);
+  const filed = db.get<{ genre: string | null }>(
+    sql`SELECT g.name AS genre FROM tracks t LEFT JOIN genres g ON g.id = t.genre_id
+      WHERE t.id = ${trackId}`,
+  );
+  assert.equal(filed.genre, "Rock", "a confirmed genre reaches the synced genre");
+  assert.ok(asked.some((url) => url.startsWith("https://itunes.apple.com/")));
 });
 
 test("a counted play, a scan, a download or Fix Song wakes the pass on a free turn", async () => {

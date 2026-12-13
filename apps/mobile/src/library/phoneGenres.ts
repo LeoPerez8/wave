@@ -1,7 +1,8 @@
 /**
  * Genre classification on the phone (spec #2100, ticket #2104's shared classifier, #2105): the
  * same classifier, per-host queues and background pass as the desktop, over this phone's Library
- * songs and counted streams, asking Deezer. It replaces the streamed-genre lookups; their answers
+ * songs and counted streams, asking Deezer and Apple (iTunes Search API, under 18 requests a
+ * minute), each in its own queue. It replaces the streamed-genre lookups; their answers
  * (`streamed_genres`) stay and are still read first for a stream.
  *
  * Every step that reads or writes the database runs on a free turn of the phone's background
@@ -15,6 +16,7 @@ import type { LibraryDatabase } from "@wave/client/db/database";
 import { genreClassification, recordingOfCopy } from "@wave/client/db/genreClassifications";
 import { streamedSongsOf } from "@wave/client/db/streamedSongs";
 import {
+  appleGenreSource,
   createGenreClassifier,
   createGenreHostQueues,
   deezerGenreSource,
@@ -32,6 +34,8 @@ export interface PhoneGenresOptions {
   /** The next free turn of the phone's background work. */
   readonly turn: () => Promise<void>;
   readonly fetch?: typeof globalThis.fetch;
+  /** The least time between two Apple searches; Apple's limit (18 a minute) by default. */
+  readonly appleGapMs?: number;
   /** Library songs whose genre a decision wrote or took off, for what follows the Library. */
   readonly edited?: (trackIds: readonly number[]) => void;
   /** Hears a lookup that failed ([source] named) or a round that stopped. */
@@ -88,7 +92,13 @@ const classifyingOnTurns = (
  */
 export const startPhoneGenres = async (options: PhoneGenresOptions): Promise<GenrePass> => {
   const { db, turn } = options;
-  const sources = [answeringOnTurns(deezerGenreSource(options.fetch), turn)];
+  const sources = [
+    deezerGenreSource(options.fetch),
+    appleGenreSource({
+      ...(options.fetch === undefined ? {} : { fetch: options.fetch }),
+      ...(options.appleGapMs === undefined ? {} : { requestGapMs: options.appleGapMs }),
+    }),
+  ].map((source) => answeringOnTurns(source, turn));
   await turn();
   return startGenrePass({
     db,
