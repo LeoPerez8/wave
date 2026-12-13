@@ -11,8 +11,9 @@
  * the Track has now. Measurements stay on this phone and never sync.
  */
 import { knownGain, type AlbumLoudness, type SongLoudness } from "@wave/core";
-import { and, eq, inArray, isNotNull, isNull, ne, or } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
 
+import { decodedValues } from "./offThreadReads.ts";
 import { chunks } from "./chunks.ts";
 import type { LibraryDatabase } from "./database.ts";
 import * as schema from "./schema.ts";
@@ -70,15 +71,22 @@ export const selectSongLoudness = (
  * no file, aren't counted.
  */
 export const selectLibraryGains = (db: LibraryDatabase): number[] =>
-  db
-    .select(loudnessColumns)
-    .from(t)
-    .where(hasValue)
-    .all()
-    .flatMap((row) => {
-      const gain = knownGain(songLoudness(row))?.gainDb;
-      return gain === undefined ? [] : [gain];
-    });
+  decodedValues(
+    db,
+    sql`SELECT ${t.tagTrackGain}, ${t.tagTrackPeak}, ${t.measuredLoudness}, ${t.measuredPeak}
+    FROM tracks WHERE ${hasValue}`,
+    libraryGain,
+  ).filter((gain) => gain !== undefined);
+
+const libraryGain = (row: readonly unknown[]) =>
+  knownGain(
+    songLoudness({
+      trackGainDb: row[0] as number | null,
+      trackPeak: row[1] as number | null,
+      measuredLoudness: row[2] as number | null,
+      measuredPeak: row[3] as number | null,
+    }),
+  )?.gainDb;
 
 /** A Library file to measure, as the scan last saw it. */
 export interface SongToMeasure {

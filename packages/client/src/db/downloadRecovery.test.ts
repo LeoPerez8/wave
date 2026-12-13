@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ytDownloadsToForget, type YtDownloadJournalJob } from "@wave/core";
-import { selectDownloadsToForget } from "./downloadRecovery.ts";
+import { finishSteps, ytDownloadsToForget, type YtDownloadJournalJob } from "@wave/core";
+import { downloadRecoverySteps, selectDownloadsToForget } from "./downloadRecovery.ts";
+import { readConnections, replayRead } from "./offThreadReads.ts";
 import { backfillRecordingTitles } from "./matchingSong.ts";
 import {
   addLibrary,
   addMissingSong,
   addTrack,
+  asyncReadClient,
   closeTestDatabase,
   openTestDatabase,
   traceQueries,
@@ -35,7 +37,35 @@ const completedJob = (
   ...patch,
 });
 
-test("downloads still at their saved paths stop after the path lookup without scanning match titles", async () => {
+test("a large mixed journal replays a single statement and preserves forgotten job order", async () => {
+  const db = await openTestDatabase();
+  try {
+    addTrack(db, { title: "Moved", album: "Album", artist: "Artist" });
+    await backfillRecordingTitles(db);
+    const jobs = Array.from({ length: 2200 }, (_, i) =>
+      completedJob(
+        String(i),
+        i % 3 === 0 ? "/Music/Album/Moved.mp3" : `/old/${i}`,
+        i % 3 === 1 ? "Moved" : `Gone ${i}`,
+      ),
+    );
+    const expected = ytDownloadsToForget(jobs, trackQuery(db).all());
+    const reads = readConnections(async () => asyncReadClient(db));
+    const recovery = finishSteps(downloadRecoverySteps(jobs));
+    const replayed = await replayRead(reads, recovery.read, () => 0);
+    assert.equal(replayed.statements, 1);
+    const matching = recovery.match(replayed.value);
+    // The matcher must still yield after collecting every SQL row.
+    for (let i = 0; i < replayed.value.length + expected.length; i++) {
+      assert.equal(matching.next().done, false);
+    }
+    assert.deepEqual(finishSteps(matching), expected);
+  } finally {
+    closeTestDatabase(db);
+  }
+});
+
+test("downloads still at their saved paths return no recording candidates", async () => {
   const db = await openTestDatabase();
   try {
     addLibrary(db, { tracks: 50, artists: 5, albums: 10 });
@@ -48,7 +78,7 @@ test("downloads still at their saved paths stop after the path lookup without sc
     const measured = traceQueries(db, () => selectDownloadsToForget(db, jobs));
     assert.deepEqual(measured.result, []);
     assert.equal(measured.queries.length, 1);
-    assert.doesNotMatch(measured.queries[0]!.sql, /match_title/);
+    assert.equal(measured.queries[0]!.rows, 0);
   } finally {
     closeTestDatabase(db);
   }
