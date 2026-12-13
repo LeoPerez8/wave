@@ -44,6 +44,7 @@ export type WriteSong = (
 ) => Promise<TagWriteReport | { readonly failed: unknown }>;
 
 export interface FixSongsPorts {
+  readonly sound?: (paths: readonly string[], signal?: AbortSignal) => void;
   readonly db: LibraryDatabase;
   readonly lookUp: (song: SongLookup, has: IndexedTags) => Promise<FoundTags | null>;
   readonly writeSong: WriteSong;
@@ -153,7 +154,13 @@ export const fixSongs = async (
   ids: readonly number[],
   { signal, progress }: FixSongsRunOptions = {},
 ): Promise<FixSongsResult> => {
-  const { fix, skipped } = songsToFix(fixableSongs(ports.db, ids));
+  const files = fixableSongs(ports.db, ids);
+  if (!signal?.aborted)
+    ports.sound?.(
+      files.map((song) => song.path),
+      signal,
+    );
+  const { fix, skipped } = songsToFix(files);
   const minMs = ports.minMs ?? SONG_MIN_MS;
   const results: { title: string; outcome: SongTagOutcome }[] = [];
   progress?.(0, fix.length);

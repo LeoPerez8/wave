@@ -21,6 +21,7 @@ import type { LibraryFixProgress, LyricsAndTagsSettings } from "../../shared/lyr
 import type { FixSongsResult } from "../../shared/songActions.ts";
 import type { FixSongsRunOptions } from "./fixSongs.ts";
 import { lookupsEnabled } from "../lookupSettings.ts";
+import { cancelSound, requestSound } from "./soundProfiles.ts";
 import { keepPreference, syncedPreference } from "../sync/desktopSync.ts";
 
 /** Settings › Download artist photos, as the account holds it. */
@@ -61,6 +62,10 @@ export const saveLyricsAndTags = (
     if (after[name] === before[name]) continue;
     keepPreference(db, key, value);
     stampPreference(db, key, now);
+  }
+  if (before.fixSongsOnline !== after.fixSongsOnline) {
+    if (after.fixSongsOnline) requestSound(db);
+    else cancelSound(db);
   }
   return after;
 };

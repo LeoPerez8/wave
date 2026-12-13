@@ -70,6 +70,7 @@ import { DesktopLibrary } from "../library/library.ts";
 import { targetSongs } from "../library/songActions.ts";
 import { Playback } from "../playback/playback.ts";
 import { preference, savePreference } from "../preferences.ts";
+import { requestSound, watchSound } from "../library/soundProfiles.ts";
 import { syncedPreference } from "../sync/desktopSync.ts";
 import { keptArtistGraph } from "./artistGraph.ts";
 import { createDiscover, type DiscoverShape, type PlacedMixSong } from "./discover.ts";
@@ -450,19 +451,25 @@ export const ytFeaturesLayer = (options: {
       // Warm an optional snapshot outside playback. Capture also needs profiles while ordering stays off.
       let transitionFeatures: ReadonlyMap<string, DjAudioFeatures> | undefined;
       if (MAGIC_QUEUE_TRANSITIONS_EXPERIMENT || options.capture !== undefined) {
+        const refresh = () => {
+          const local = new Map(selectDjLibraryMoodFeatures(db));
+          for (const [id, features] of finishSteps(
+            djMoodFeaturesSteps(djCatalogMoodFeatureRows(db)),
+          ))
+            local.set(ytTrackId(id), features);
+          transitionFeatures = local;
+        };
+        const unsubscribe = watchSound(db, refresh);
+        yield* Effect.addFinalizer(() => Effect.sync(unsubscribe));
         yield* Effect.forkScoped(
           Effect.gen(function* () {
             yield* Effect.yieldNow;
-            const local = new Map(selectDjLibraryMoodFeatures(db));
-            for (const [id, features] of finishSteps(
-              djMoodFeaturesSteps(djCatalogMoodFeatureRows(db)),
-            ))
-              local.set(ytTrackId(id), features);
-            transitionFeatures = local;
+            refresh();
           }),
         );
       }
       const magicQueue = createMagicQueue({
+        sound: (songs, ids) => requestSound(db, { songs, ids }),
         ...(options.capture === undefined ? {} : { capture: options.capture }),
         cachedFeatureOf: (id) => transitionFeatures?.get(id),
         queue: playback.queueState,
@@ -486,8 +493,18 @@ export const ytFeaturesLayer = (options: {
         load: () => preference(db, MAGIC_QUEUE_SESSION) ?? null,
         save: (json) => savePreference(db, MAGIC_QUEUE_SESSION, json),
       });
+      let lastTrack: string | undefined;
       const unwatch = playback.watch({
-        queueChanged: magicQueue.queueChanged,
+        queueChanged: () => {
+          magicQueue.queueChanged();
+          const state = playback.queueState();
+          const id = state.entries[state.index]?.trackId;
+          if (lastTrack === id) return;
+          lastTrack = id;
+          const ref = parseTrackId(id ?? "");
+          if (ref?.kind === "yt")
+            requestSound(db, { videos: [ref.videoId], songs: streamedOf([id!]) });
+        },
         playEnded: magicQueue.playEnded,
       });
       yield* Effect.addFinalizer(() =>

@@ -76,6 +76,7 @@ const setup = ({
 } = {}) => {
   let state: QueueState = EMPTY_QUEUE;
   const asked: string[] = [];
+  const requested: string[] = [];
   const world = {
     online,
     songRadio,
@@ -84,6 +85,7 @@ const setup = ({
     continueQueue: true,
   };
   const magic = createMagicQueue({
+    sound: (songs, ids) => requested.push(...ids.map(String), ...songs.map((s) => s.videoId)),
     queue: () => state,
     dispatch: async (command: QueueCommand) => {
       if (rejectAppend && command.type === "append") throw new Error("Queue replaced");
@@ -140,8 +142,19 @@ const setup = ({
   };
   /** Jumps to the queue's last song, as Next does at its end. */
   const toLast = () => play({ type: "jumpTo", key: state.entries.at(-1)!.key });
-  return { magic, asked, world, play, toLast, queue: () => state };
+  return { magic, asked, world, play, toLast, requested, queue: () => state };
 };
+
+test("the seed and entire unpublished radio page request background profiles", async () => {
+  const { magic, requested } = setup();
+  await magic.start({
+    seed: { kind: "track", id: "1", title: "Get Lucky" },
+    songs: [getLucky],
+    streamed: [],
+  });
+  await magic.settled();
+  assert.deepEqual(requested.slice(0, 13), ["1", ...radioPage(0).songs.map((s) => s.videoId)]);
+});
 
 test("opted-in capture freezes first play and a real first batch for local replay", async () => {
   const captures: QueueCapture[] = [];

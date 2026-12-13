@@ -32,6 +32,7 @@ import { jvmCommand, spawnLines } from "./kotlin/spawn.ts";
 import { guardWindow, windowWebPreferences } from "./security.ts";
 import { DesktopLibrary, desktopLibraryLayer } from "./library/library.ts";
 import { startDesktopGenres, wakeGenrePass } from "./library/genreClassification.ts";
+import { startDesktopSound, requestSound } from "./library/soundProfiles.ts";
 import { desktopPlaylistsLayer } from "./library/playlists.ts";
 import { nativeImageCodec } from "./library/nativeImageCodec.ts";
 import { Database } from "@wave/client";
@@ -700,8 +701,10 @@ else {
     );
     // The queue's position and the play so far are saved before the app exits.
     let quitting = false;
+    let stopSound: (() => void) | undefined;
     let quitReady = false;
     const closeServices = () => {
+      stopSound?.();
       let timer: ReturnType<typeof setTimeout> | undefined;
       // The genre pass stops after its lookup under way, or is left behind after a second.
       const pass = genres;
@@ -775,6 +778,15 @@ else {
     // Genres for songs without one: a counted stream at once, the Library while Wave is idle.
     const desktopLibrary = await runtime.runPromise(DesktopLibrary);
     if (!quitting) {
+      const stop = startDesktopSound(
+        db,
+        () => net.isOnline() && lookupsEnabled(db) && desktopLibrary.status().status !== "scanning",
+      );
+      const unsubscribe = desktopLibrary.subscribe(() => requestSound(db));
+      stopSound = () => {
+        unsubscribe();
+        stop();
+      };
       genres = startDesktopGenres({
         db,
         enabled: () => lookupsEnabled(db),
