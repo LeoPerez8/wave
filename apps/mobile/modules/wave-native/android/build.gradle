@@ -31,7 +31,7 @@ dependencies {
   // Gradle builds it from packages/kotlin-shared, which prebuild includes (plugins/kotlinShared.ts).
   implementation 'dev.leoperez.wave:kotlin-shared:0.0.0'
   implementation 'androidx.palette:palette:1.0.0'
-  implementation 'androidx.recyclerview:recyclerview:1.4.0'
+  implementation 'androidx.recyclerview:recyclerview:1.2.1'
   // The "Import to Wave" sharing shortcut (ShareShortcut): ShortcutManagerCompat.
   implementation 'androidx.core:core:1.16.0'
   // Playback: ExoPlayer in a MediaSessionService (notification, lock screen, headset buttons).
