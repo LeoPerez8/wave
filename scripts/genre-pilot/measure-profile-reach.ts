@@ -1,4 +1,4 @@
-// Aggregate a fixed prefix of completed private lookup rows, including missed searches.
+﻿// Aggregate a fixed prefix of completed private lookup rows, including missed searches.
 import { readFileSync } from "node:fs";
 import { join, normalize } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -6,6 +6,7 @@ import { pilotDir, readFrozenSample } from "./io.ts";
 import { readWaveLibrary, downloadJournalPaths } from "./wave-library.ts";
 import { provisionalReach, type Lookup } from "./profile-coverage.ts";
 
+import { measureCodes } from "./measure-code-audit.ts";
 const dir = pilotDir();
 const read = (name: string) => readFileSync(join(dir, name), "utf8");
 function prefix(name: string, size: number) {
@@ -75,6 +76,7 @@ const orders: { batches: { recordings: string[] }[] }[] = JSON.parse(
 const sessions = orders.map((session) => session.batches.map((batch) => batch.recordings));
 console.log(
   JSON.stringify({
+    codeAudit: process.argv.includes("--codes") ? measureCodes(copies, ids, rows) : undefined,
     rows: rows.length,
     repeated: rows.length - new Set(rows.map((row) => row.id)).size,
     featureLookups: rows.filter((row) => row.matchedRows > 0).length,
