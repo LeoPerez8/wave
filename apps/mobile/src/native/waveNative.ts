@@ -139,9 +139,40 @@ type WaveNativeEvents = {
   onPreferredLanguagesChanged: () => void;
   /** Normalize Volume's charging job kept a result; `libraryMeasurements` has it. */
   onLibraryMeasured: () => void;
+  onPlaylistReferenceIntent: (event: PlaylistReferenceIntent) => void;
 };
 
+/** An accepted native Playlists command; acceptance is not completion by the product owner. */
+export interface PlaylistReferenceIntent {
+  readonly id: string;
+  readonly revision: number;
+  readonly accountId: string;
+  readonly playlistId: number;
+  readonly action: string;
+}
+
+export interface PlaylistReferenceRow {
+  readonly id: number;
+  readonly title: string;
+  readonly actions: readonly string[];
+}
+
 declare class WaveNativeModule extends NativeModule<WaveNativeEvents> {
+  /** Publishes the bounded, Core-approved playlist capabilities for the native reference host. */
+  publishPlaylistReference(
+    revision: number,
+    accountId: string,
+    rows: readonly PlaylistReferenceRow[],
+  ): boolean;
+  /** Accepts one current capability and emits its ordered intent exactly once. */
+  acceptPlaylistReferenceIntent(
+    revision: number,
+    playlistId: number,
+    action: string,
+    commandToken: string,
+  ): boolean;
+  /** Removes one action capability immediately after mobile state invalidates it. */
+  invalidatePlaylistReferenceAction(playlistId: number, action: string): boolean;
   /**
    * Normalize Volume: decodes the Library file at [path] as the player would
    * and measures its integrated loudness (ITU-R BS.1770) and sample peak, one
