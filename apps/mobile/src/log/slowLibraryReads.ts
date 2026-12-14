@@ -41,6 +41,8 @@ export const connectLibraryReadLog = (sink: ReadLog): (() => void) => {
   return timing.flush;
 };
 
+/** Process totals. Compare consecutive perf samples to include sub-budget reads. */
+export const libraryReadTotals = timing.totals;
 export const timeLibraryRead = timing.read;
 /** An off-thread read's JS time, measured by the read itself. */
 export const heldLibraryRead = timing.held;

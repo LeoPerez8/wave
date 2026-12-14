@@ -137,6 +137,7 @@ export class FakeDevice implements Device {
   private sleepMenu = false;
   /** Home's menu (its ⋯): Edit Home and Settings (#1696). */
   private homeMenu = false;
+  private playlistMenu = false;
   /** The JS thread's voluntary context switches since the launch: how often it woke. */
   private jsSwitches = 0;
   /** When the screen went off, while it is. */
@@ -355,6 +356,13 @@ export class FakeDevice implements Device {
     if (node === undefined) return;
     const label = node.desc ?? node.text ?? "";
     const tabRoute = TAB_ROUTES[label];
+    if (this.playlistMenu && label === "Select") {
+      this.playlistMenu = false;
+      this.respond("playlist.command", JSON.stringify({ gesture: 1, atMs: this.clock }));
+      this.advance(15);
+      this.respond("playlist.selected");
+      return;
+    }
     if (tabRoute !== undefined && node.desc !== undefined) {
       const first = !this.visited.has(label);
       this.visited.add(label);
@@ -493,6 +501,7 @@ export class FakeDevice implements Device {
    * quick one is a fling: the list scrolls on for about 1.5 s, more frames than gfxinfo keeps.
    */
   private swipe(durationMs: number): void {
+    if (this.route === "/playlists" && durationMs === 800) this.playlistMenu = true;
     this.ran(SCROLL_RULES);
     this.recorder?.touch(this.clock - 4);
     this.render(this.clock + 8, durationMs < FLING_MS ? 180 : Math.round(durationMs / INTERVAL));
@@ -501,6 +510,7 @@ export class FakeDevice implements Device {
   }
 
   private back(): void {
+    this.playlistMenu = false;
     if (this.keyboard) this.keyboard = false;
     else if (this.nowPlaying) this.nowPlaying = this.queue = false;
     else if (this.routes.length > 1) this.routes.pop();
@@ -510,6 +520,7 @@ export class FakeDevice implements Device {
   private nodes(): Node[] {
     if (!this.running) return [];
     if (this.importCard) return [{ text: "Import", bounds: [900, 2400, 1300, 2520] }];
+    if (this.playlistMenu) return [{ text: "Select", bounds: [50, 1000, 1000, 1200] }];
     if (this.homeMenu)
       return [
         { text: "Edit Home", desc: "Edit Home", bounds: [700, 330, 1400, 450] },
@@ -557,6 +568,8 @@ export class FakeDevice implements Device {
       bounds: [80 + i * 300, 2900, 340 + i * 300, 3040],
     }));
     const mini: Node = { desc: "Now playing: Airbag, Radiohead", bounds: [40, 2700, 1400, 2860] };
+    if (route === "/playlists")
+      return [{ text: this.playlist, bounds: [80, 700, 900, 800] }, mini, ...tabs];
     if (route === "/search")
       return [
         ...(this.searchQuery === ""

@@ -446,3 +446,15 @@ describe("rememberSearch", () => {
     assert.equal(next[9], "search 9");
   });
 });
+
+test("a cancelled prefix cannot truncate a later search", () => {
+  const rows = Array.from({ length: 4096 }, (_, i) => artist("Artist " + i));
+  const index = createSearchIndex(rows);
+  const first = index.searchSteps("art", { limit: 10 });
+  assert.equal(first.next().done, false);
+  first.return?.(index.search(""));
+  const next = index.searchSteps("artist 4095", { limit: 10 });
+  let part = next.next();
+  while (!part.done) part = next.next();
+  assert.deepEqual(part.value, createSearchIndex(rows).search("artist 4095", { limit: 10 }));
+});

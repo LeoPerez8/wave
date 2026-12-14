@@ -20,10 +20,12 @@ interface ReadTimingOptions {
 /**
  * The store's read boundary: `read` times a read run on the JS thread, `held`
  * takes the JS time an off-thread read measured itself (#1348). Fast reads take just two timestamps and
- * a budget comparison: no route lookup, row inspection, allocation or timer.
+ * two counter updates and a budget comparison: no route lookup, row inspection, allocation or timer.
  * Slow completions in one second share one entry, even during continuous work.
  */
 export const createLibraryReadTiming = (options: ReadTimingOptions) => {
+  let calls = 0;
+  let heldMs = 0;
   let pending: SlowRead[] = [];
   let groupStartedAt = -Infinity;
   let cancel: (() => void) | undefined;
@@ -45,6 +47,8 @@ export const createLibraryReadTiming = (options: ReadTimingOptions) => {
     result: A | undefined,
     rows: (result: A) => number = libraryReadRows,
   ): void => {
+    calls++;
+    heldMs += durationMs;
     if (durationMs <= SLOW_READ_BUDGET_MS) return;
     // Diagnostic failures must never turn a successful read into a failed
     // one, nor hide the original database error from Effect's catch.
@@ -83,9 +87,9 @@ export const createLibraryReadTiming = (options: ReadTimingOptions) => {
       return result;
     } finally {
       const durationMs = options.now() - start;
-      if (durationMs > SLOW_READ_BUDGET_MS) held(operation, durationMs, result, rows);
+      held(operation, durationMs, result, rows);
     }
   };
 
-  return { read, held, flush };
+  return { read, held, flush, totals: () => ({ calls, heldMs }) };
 };

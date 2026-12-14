@@ -38,6 +38,7 @@ import { AccountPhoto } from "@/settings/AccountPhoto";
 import { usePlayedArtist } from "@/stats/PlayedEntityViews";
 import { useThemeColor } from "@/theme/useThemeColor";
 import type { ArtistRow } from "@wave/client";
+import { artworkUri } from "@wave/client/artworkUri";
 
 import type { MixIndexes } from "./mixKnown";
 import { homeRecommendationSnapshot } from "./recommendationSnapshot";
@@ -169,73 +170,27 @@ function PersonFace({
  * starts that Jam with DJ's Adjust choices.
  */
 export function DjCard() {
-  const { strings } = useLocalisation();
+  const {
+    strings,
+    jam,
+    look,
+    faces,
+    artists,
+    hasSelection,
+    loading,
+    done,
+    play,
+    accessibilityDetail,
+    playLabel,
+    namesLine,
+    visibleNames,
+    selectionKey,
+    setReducedNames,
+  } = useDjPresentation();
   const accent = useThemeColor("accent");
-  const rememberedState = djRemembered.useValue();
-  const remembered = rememberedState.tiles;
-  const settings = rememberedState.settings;
-  const jam = useDjCardJam();
-  const look = usePersonLook(jam !== null);
-  const selectionKey = (
-    jam === null
-      ? remembered.map((tile) => tile.key)
-      : ["jam", ...jam.people.map((person) => person.id)]
-  ).join("\u0000");
-  const [reducedNames, setReducedNames] = useState<{ key: string; count: number } | null>(null);
-  const visibleNames = reducedNames?.key === selectionKey ? reducedNames.count : DJ_CARD_NAMES;
-  const selection = useMemo(
-    () => djCardSelection(remembered, visibleNames),
-    [remembered, visibleNames],
-  );
-  const playLabel = strings.dj.play;
-  const hasSelection = jam !== null || remembered.length > 0;
-  const [done, setDone] = useState<DjDone>("idle");
-  const loading = done === "loading";
-  const runner = useRef<DjDoneRunner | null>(null);
-  useEffect(() => {
-    const created = djDone(setDone, () => setDone("idle"));
-    runner.current = created;
-    return () => {
-      created.cancel();
-      runner.current = null;
-    };
-  }, []);
-  const library = useSnapshotLibrary();
-  const faces = useMemo(
-    () =>
-      djCardArtists({
-        remembered,
-        played: library?.topArtists ?? [],
-        artists: library?.artists ?? [],
-      }),
-    [remembered, library],
-  );
-  const artists = useMemo(
-    () => new Map((library?.artists ?? []).map((artist) => [artist.id, artist])),
-    [library],
-  );
   const faceCount = jam === null ? faces.length : jam.faces.length;
   const textInset = Math.max(0, fanSpan(faceCount) - PADDING);
   const actionInset = Math.max(0, actionSpan(faceCount) - PADDING);
-  const namesLine =
-    jam === null
-      ? strings.home.djCard.selection(selection.names, selection.more)
-      : djCardJamLine(jam.people, visibleNames, strings);
-  // TalkBack reads a Jam's line whole, however short the visible one had to get.
-  const accessibilityDetail =
-    jam !== null
-      ? djCardJamLine(jam.people, DJ_CARD_NAMES, strings)
-      : hasSelection
-        ? namesLine
-        : strings.dj.cardDetail;
-  const play = (): void => {
-    if (!hasSelection) return;
-    void runner.current?.run((signal) =>
-      jam === null
-        ? startDj(remembered, settings, signal)
-        : startJam(jam.members, settings, signal),
-    );
-  };
   const personFace = (person: JamPerson | undefined, rank: (typeof ORDER)[number]) => {
     if (person === undefined) return null;
     const { name, photo } = look(person);
@@ -354,6 +309,129 @@ export function DjCard() {
       )}
     </View>
   );
+}
+
+function useDjPresentation() {
+  const { strings } = useLocalisation();
+  const rememberedState = djRemembered.useValue();
+  const remembered = rememberedState.tiles;
+  const settings = rememberedState.settings;
+  const jam = useDjCardJam();
+  const look = usePersonLook(jam !== null);
+  const selectionKey = (
+    jam === null
+      ? remembered.map((tile) => tile.key)
+      : ["jam", ...jam.people.map((person) => person.id)]
+  ).join("\u0000");
+  const [reducedNames, setReducedNames] = useState<{ key: string; count: number } | null>(null);
+  const visibleNames = reducedNames?.key === selectionKey ? reducedNames.count : DJ_CARD_NAMES;
+  const selection = useMemo(
+    () => djCardSelection(remembered, visibleNames),
+    [remembered, visibleNames],
+  );
+  const playLabel = strings.dj.play;
+  const hasSelection = jam !== null || remembered.length > 0;
+  const [done, setDone] = useState<DjDone>("idle");
+  const loading = done === "loading";
+  const runner = useRef<DjDoneRunner | null>(null);
+  useEffect(() => {
+    const created = djDone(setDone, () => setDone("idle"));
+    runner.current = created;
+    return () => {
+      created.cancel();
+      runner.current = null;
+    };
+  }, []);
+  const library = useSnapshotLibrary();
+  const faces = useMemo(
+    () =>
+      djCardArtists({
+        remembered,
+        played: library?.topArtists ?? [],
+        artists: library?.artists ?? [],
+      }),
+    [remembered, library],
+  );
+  const artists = useMemo(
+    () => new Map((library?.artists ?? []).map((artist) => [artist.id, artist])),
+    [library],
+  );
+  const namesLine =
+    jam === null
+      ? strings.home.djCard.selection(selection.names, selection.more)
+      : djCardJamLine(jam.people, visibleNames, strings);
+  // TalkBack reads a Jam's line whole, however short the visible one had to get.
+  const accessibilityDetail =
+    jam !== null
+      ? djCardJamLine(jam.people, DJ_CARD_NAMES, strings)
+      : hasSelection
+        ? namesLine
+        : strings.dj.cardDetail;
+  const play = (): void => {
+    if (!hasSelection) return;
+    void runner.current?.run((signal) =>
+      jam === null
+        ? startDj(remembered, settings, signal)
+        : startJam(jam.members, settings, signal),
+    );
+  };
+  return {
+    strings,
+    jam,
+    look,
+    faces,
+    artists,
+    hasSelection,
+    loading,
+    done,
+    play,
+    accessibilityDetail,
+    playLabel,
+    namesLine,
+    visibleNames,
+    selectionKey,
+    setReducedNames,
+  };
+}
+
+/** The live data and actions for Home's native DJ card, derived from DJ's same saved state. */
+export function useDjHomeNativePresentation() {
+  const { strings, jam, look, faces, artists, hasSelection, done, play, accessibilityDetail } =
+    useDjPresentation();
+  const firstJamPerson = jam?.people[0];
+  const personLook = firstJamPerson === undefined ? undefined : look(firstJamPerson);
+  const image =
+    jam !== null
+      ? (personLook?.photo ?? undefined)
+      : (() => {
+          const face = faces[0];
+          const artist =
+            face?.libraryId === null || face === undefined
+              ? undefined
+              : artists.get(face.libraryId);
+          return artist === undefined ? undefined : artworkUri(artist, "medium");
+        })();
+  const failed = done === "failed" || done === "empty";
+  return {
+    title: strings.dj.title,
+    detail: accessibilityDetail,
+    artwork: image ?? null,
+    hasSelection,
+    loading: done === "loading",
+    failed,
+    hint: !hasSelection
+      ? strings.dj.cardAction
+      : done === "empty"
+        ? strings.dj.noSongsFound
+        : done === "failed"
+          ? strings.playbackText.couldntLoadRecommendations
+          : undefined,
+    playLabel: strings.dj.play,
+    loadingLabel: strings.dj.starting,
+    retryLabel: strings.playbackText.tryAgain,
+    onPlay: play,
+    onOpen: openDj,
+  };
 }
 
 const absoluteFill = { position: "absolute", top: 0, right: 0, bottom: 0, left: 0 } as const;

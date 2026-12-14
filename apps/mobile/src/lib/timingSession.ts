@@ -27,7 +27,22 @@ export interface TimingTransition {
   readonly to: string;
   readonly phase: "start" | "settled" | "cancelled";
 }
+export interface InteractionStamp {
+  readonly id: number;
+  readonly kind: TimingKind;
+  readonly outcome: "superseded" | "cancelled" | "dismissed" | "settled";
+  readonly inputMs: number;
+  readonly origin: "hold" | "lift" | "fallback";
+  readonly dispatchMs: number | null;
+  readonly responseMs: number | null;
+  readonly commitMs: number | null;
+  readonly contentMs: number | null;
+  readonly jsFrameMs: number | null;
+  readonly drawMs: number | null;
+  readonly endMs: number | null;
+}
 interface Ports {
+  readonly attempt?: (stamp: InteractionStamp) => void;
   readonly now: () => number;
   readonly wallNow: () => number;
   readonly write: (line: string) => void;
@@ -106,7 +121,7 @@ interface WaitingMenu {
  * How long a settled step's record waits for Android to report its first frame on screen (#1569):
  * the native observer gives up 2 s after the commit, so a step settled after that never waits long.
  */
-export const DRAWN_WAIT_MS = 2000;
+const DRAWN_WAIT_MS = 2000;
 
 /** A touch JS heard this long ago, still held, made nothing that's beginning now. */
 const TOUCH_LIFE_MS = 60_000;
@@ -176,6 +191,23 @@ export const createTimingSession = (ports: Ports) => {
       ...(p.dispatch === null ? {} : { dispatchAt: p.dispatch }),
     });
   const zeroOf = (p: Pending): number => split(p).zeroAt;
+  const stamp = (p: Pending | null, outcome: InteractionStamp["outcome"]) => {
+    if (!p?.tap || !ports.attempt) return;
+    ports.attempt({
+      id: p.id,
+      kind: p.kind,
+      outcome,
+      inputMs: zeroOf(p) + p.delayMs,
+      origin: p.kind === "longPressMenu" ? "hold" : p.lift === null ? "fallback" : "lift",
+      dispatchMs: p.dispatch,
+      responseMs: p.response,
+      commitMs: p.committing,
+      contentMs: p.content,
+      jsFrameMs: p.frame,
+      drawMs: p.drawn,
+      endMs: p.end,
+    });
+  };
   const rendersOf = (p: Pending, zero: number): TimingRender[] =>
     p.renders.map(({ name, durationMs, startedAt, renderMs, commitMs, cause }) => ({
       name,
@@ -191,6 +223,7 @@ export const createTimingSession = (ports: Ports) => {
    */
   const record = (p: Pending) => {
     held.delete(p.id);
+    stamp(p, "settled");
     const frame = p.frame!;
     // Budgets count from the lift (#1600); the hold and JS's wait are shown apart.
     const { zeroAt: zero, ...parts } = split(p);
@@ -300,7 +333,9 @@ export const createTimingSession = (ports: Ports) => {
     emit(p, "settled");
     notify();
   };
-  const cancel = () => {
+  const cancel = (outcome: "cancelled" | "superseded" = "cancelled") => {
+    stamp(beside, outcome);
+    stamp(pending, outcome);
     beside = null;
     if (pending !== null) emit(pending, "cancelled");
     pending = null;
@@ -352,7 +387,7 @@ export const createTimingSession = (ports: Ports) => {
     tap = true,
     from = route,
   ): number => {
-    cancel();
+    cancel("superseded");
     pending = step(kind, to, at, tap, from);
     emit(pending, "start");
     return pending.id;
@@ -485,6 +520,7 @@ export const createTimingSession = (ports: Ports) => {
         const p = step("longPressMenu", "menu", at, true, from ?? route);
         p.delayMs = delayMs;
         p.during = `${pending.kind} to ${pending.to}`;
+        stamp(beside, "superseded");
         beside = p;
         return p.id;
       }
@@ -501,11 +537,13 @@ export const createTimingSession = (ports: Ports) => {
     dismiss: (id: number): void => {
       // A menu beside a tap's step leaves that step, and the screen's settling, alone (#1641).
       if (beside?.id === id) {
+        stamp(beside, "dismissed");
         beside = null;
         return;
       }
       if (pending === null || pending.id !== id) return;
       const p = pending;
+      stamp(p, "dismissed");
       pending = null;
       // Unlike `cancel` (a newer tap or backgrounding), nothing else will settle this screen.
       settled = true;

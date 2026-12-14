@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { onMemoryWarning } from "../lib/memoryWarnings.ts";
 import { createWarmPanes } from "./warmPanes.ts";
 
-/** Whether the Queue and Related's panel stay mounted, hidden (`warmPanes.ts`). */
+/** Whether the Queue stays mounted while hidden (`warmPanes.ts`). */
 export const useWarmPanes = (shown: boolean, settled: boolean): boolean => {
   const [warm, setWarm] = useState(false);
   const [panes] = useState(() =>

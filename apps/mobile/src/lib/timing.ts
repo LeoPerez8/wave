@@ -12,6 +12,7 @@ import { setLongPressTiming } from "@/motion/longPressTiming";
 import { onSlowLibraryRead } from "@/log/slowLibraryReads";
 import { WaveAppLog } from "@/native/waveAppLog";
 import { online } from "@/native/waveNative";
+import { PERF_ENABLED, perfMark } from "@/perf/perf";
 
 import { createTransitionFrames } from "./transitionFrames";
 import { createLinkTapMonitor } from "./linkTapMonitor";
@@ -20,6 +21,7 @@ import { createTimingSession } from "./timingSession";
 
 const background = new Map<string, () => string | null>();
 const session = createTimingSession({
+  ...(PERF_ENABLED ? { attempt: (stamp) => perfMark("interaction", JSON.stringify(stamp)) } : {}),
   now: () => performance.now(),
   wallNow: Date.now,
   write: (line) => appLog("info", "WaveTiming", line),

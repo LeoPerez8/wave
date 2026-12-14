@@ -271,6 +271,8 @@ export {
   findLyricMatch,
   normalizeSearchText,
   rememberSearch,
+  prepareSearchEntry,
+  searchIndexOverParts,
   searchKindOrder,
 } from "./search.ts";
 export type {
@@ -4522,3 +4524,8 @@ export type {
   StyleEvidenceProvenance,
   StyleEvidenceScope,
 } from "./styleEvidence.ts";
+export {
+  assessInteractions,
+  compareInteractions,
+  type InteractionAttempt,
+} from "./interactionBudget.ts";

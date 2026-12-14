@@ -82,7 +82,8 @@ const leaveLibrary = (ids: readonly number[]) =>
     const store = yield* LibraryStore;
     const queue = yield* Queue;
     // Stars and playlist entries stay, as songs without a file; history stays.
-    yield* store.removeSongs(ids).pipe(Effect.ensuring(Effect.sync(() => libraryEdited(ids))));
+    // Pruning can also change the artists of surviving collaborations.
+    yield* store.removeSongs(ids).pipe(Effect.ensuring(Effect.sync(() => libraryEdited())));
     void starsLeftLibrary(ids);
     yield* queue.dispatch({ type: "removeTracks", trackIds: ids.map(String) });
   });
