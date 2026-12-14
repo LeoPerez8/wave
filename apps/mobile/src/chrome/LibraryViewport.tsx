@@ -63,39 +63,44 @@ export function LibraryViewport({
     accent: processColor(accent),
     divider: processColor(divider),
   };
-  const data = JSON.stringify(content);
-  const [published, publish] = useState({ data, revision: 1 });
-  const revision = published.data === data ? published.revision : published.revision + 1;
-  if (published.data !== data) publish({ data, revision });
+  const snapshot = JSON.stringify(content);
   const [height, setHeight] = useState(grid.row * rows.length);
-  const current = useRef(0);
-  const last = useRef(0);
+  const currentEntries = useRef(entries);
+  const currentSnapshot = useRef(snapshot);
+  const currentRevision = useRef(1);
+  const lastRequest = useRef(0);
   useLayoutEffect(() => {
-    current.current = revision;
+    currentEntries.current = entries;
+  }, [entries]);
+  useLayoutEffect(() => {
+    if (currentSnapshot.current !== snapshot) currentRevision.current++;
+    currentSnapshot.current = snapshot;
     return () => {
-      current.current = 0;
+      if (currentSnapshot.current === snapshot) currentSnapshot.current = "";
     };
-  }, [revision]);
+  }, [snapshot]);
   return (
     <Entries
-      snapshot={JSON.stringify({ revision, ...content })}
+      snapshot={snapshot}
       style={{ height }}
       onContentHeight={({ nativeEvent }) => setHeight(nativeEvent.height)}
       onAction={({ nativeEvent: event }) => {
         if (
-          current.current !== revision ||
-          event.revision !== revision ||
-          event.requestId <= last.current
+          currentSnapshot.current !== snapshot ||
+          event.revision !== currentRevision.current ||
+          event.requestId <= lastRequest.current
         )
           return;
-        last.current = event.requestId;
-        const entry = entries.find(({ id }) => id === event.id);
+        lastRequest.current = event.requestId;
+        const entry = currentEntries.current.find(({ id }) => id === event.id);
         if (!entry) return;
         if (event.action === "press") entry.onPress();
         if (event.action === "hold" && entry.onLongPress) {
           const { left, top, right, bottom } = event;
           runPressedAt({ left, top, right, bottom }, entry.onLongPress, {
-            menuAllowed: () => current.current === revision,
+            menuAllowed: () =>
+              currentSnapshot.current === snapshot &&
+              currentEntries.current.some(({ id }) => id === event.id),
           });
         }
       }}
