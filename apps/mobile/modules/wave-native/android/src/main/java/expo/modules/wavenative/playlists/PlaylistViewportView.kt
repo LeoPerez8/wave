@@ -23,6 +23,8 @@ class PlaylistViewportView(context: Context, appContext: AppContext) : ExpoView(
   private val model = PlaylistViewportModel()
   private val rows = Rows()
   private var menu: JSONObject? = null
+  private var anchor: Pair<Long,Int>? = null
+  private var finding = false
 
   init {
     viewport.layoutManager = GridLayoutManager(context, 1)
@@ -38,7 +40,15 @@ class PlaylistViewportView(context: Context, appContext: AppContext) : ExpoView(
       PlaylistViewportRow(item.getLong("id"), item.getString("title"), item.optString("detail"))
     }
     if (!model.publish(incoming)) return
-    rows.submitList(model.rows())
+    rows.submitList(model.rows()) {
+      val manager = viewport.layoutManager as GridLayoutManager
+      if (finding) manager.scrollToPositionWithOffset(0,0)
+      else anchor?.let { (id,offset) ->
+        val position = rows.currentList.indexOfFirst { it.id == id }
+        if (position >= 0) manager.scrollToPositionWithOffset(position,offset)
+        anchor = null
+      }
+    }
   }
 
   fun setLayout(next: String?) {
@@ -47,7 +57,15 @@ class PlaylistViewportView(context: Context, appContext: AppContext) : ExpoView(
   }
 
   fun bindMenu(json: String) {
-    menu = JSONObject(json)
+    val next = JSONObject(json)
+    if (menu?.optString("scope") != next.optString("scope")) anchor = null
+    val searching = next.getBoolean("finding")
+    if (searching && !finding) {
+      val first = viewport.getChildAt(0)
+      if (first != null) anchor = viewport.getChildItemId(first) to first.top
+    }
+    finding = searching
+    menu = next
     rows.notifyItemRangeChanged(0, rows.itemCount)
   }
 
@@ -84,6 +102,11 @@ class PlaylistViewportView(context: Context, appContext: AppContext) : ExpoView(
         onCommand(event + mapOf("id" to row.id.toDouble(),"scope" to scope))
       }
       holder.target.bind(JSONObject(config.toString()).apply {
+        val actions = getJSONObject("actions")
+        if (!finding) {
+          if (position > 0) actions.put("moveUp",config.getString("moveUp"))
+          if (position < itemCount - 1) actions.put("moveDown",config.getString("moveDown"))
+        }
         put("id",row.id)
         put("title",row.title)
         put("description",row.title + ", " + row.detail)

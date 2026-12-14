@@ -1,0 +1,61 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { createElement } from "react";
+import { act, create, type ReactTestRenderer } from "react-test-renderer";
+import type { PlaylistRow } from "@wave/client";
+import { loadWithStubs, stubModule } from "../perf/renderHarness.ts";
+const state = { finding: false, moves: [] as number[][] };
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true, viewportTest: state });
+const [{ PlaylistViewportExperiment }] = await loadWithStubs<
+  [typeof import("./PlaylistViewportExperiment.tsx")]
+>([import.meta.resolve("./PlaylistViewportExperiment.tsx")], {
+  expo: stubModule('export const requireNativeView=()=>"viewport"'),
+  "react-native": stubModule("export const processColor=()=>0"),
+  "@/theme/useThemeColor": stubModule('export const useThemeColor=()=>["a","b","c"]'),
+  "@/native/waveAccount": stubModule("export const WaveAccount={addListener:()=>({remove(){}})}"),
+  "@/sync/waveSignedIn": stubModule("export const waveAccountNow=()=>null"),
+  "@/perf/perf": stubModule("export const perfMark=()=>{}"),
+  "@/localisation/localisation": stubModule(
+    'export const useLocalisation=()=>({strings:{settings:{more:"More"},playlists:{moveUp:"Up",moveDown:"Down",cancel:"Cancel"},itemActions:{labels:{select:"Select"}}}})',
+  ),
+  "@/settings/longPressDelay": stubModule("export const useLongPressDelayMs=()=>110"),
+  "./TrackList": stubModule('export const songCount=()=>""'),
+  "./FindInPlaylist": stubModule(
+    'export const FindFrame="frame",FindHead="header",useFindInList=rows=>({shown:rows,found:globalThis.viewportTest.finding?[0]:null})',
+  ),
+  "./playlistOrder": stubModule(
+    "export const moveShownPlaylist=(ids,a,b)=>globalThis.viewportTest.moves.push([...ids,a,b])",
+  ),
+});
+test("Find suppresses reorder, rejects deleted targets and moves once in displayed order", async () => {
+  let tree!: ReactTestRenderer;
+  const opened: number[] = [];
+  const list = (ids: number[]) =>
+    createElement(PlaylistViewportExperiment, {
+      header: null,
+      lead: null,
+      layout: "list",
+      playlists: ids.map((id) => ({ id, name: String(id) }) as PlaylistRow),
+      onSelect: () => {},
+      onHold: () => {},
+      onOpen: (p) => opened.push(p.id),
+    });
+  await act(async () => {
+    tree = create(list([3, 2, 1]));
+  });
+  const view = () => tree.root.findByType("viewport" as never).props;
+  const scope = JSON.parse(view().menu).scope;
+  const send = (gesture: number, action: string, id = 2) =>
+    view().onCommand({ nativeEvent: { scope, id, gesture, action, atMs: 5 } });
+  send(1, "moveUp");
+  send(1, "moveUp");
+  state.finding = true;
+  await act(async () => tree.update(list([2])));
+  send(2, "moveDown");
+  await act(async () => tree.update(list([3])));
+  send(3, "open");
+  send(4, "open", 3);
+  assert.deepEqual(state.moves, [[3, 2, 1, 1, 0]]);
+  assert.deepEqual(opened, [3]);
+  await act(async () => tree.unmount());
+});
