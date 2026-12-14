@@ -1,13 +1,11 @@
-import { useState } from "react";
-import { Linking, processColor, useWindowDimensions } from "react-native";
+import { memo, useMemo, useState, useEffect } from "react";
+import { PixelRatio, processColor, useWindowDimensions } from "react-native";
 import {
   discoverRowTitle,
   homeSectionTitle,
   showCardDate,
   streamedSongCover,
   ytSongArtist,
-  type FollowShow,
-  type FollowedArtist,
   type HomeSectionId,
   type YtAlbumSong,
   type MagicQueueSeed,
@@ -15,12 +13,10 @@ import {
 import { artworkUri } from "@wave/client/artworkUri";
 import type { PlayableSongRow } from "@wave/client";
 
-import { useLocalisation, currentLocalisation } from "@/localisation/localisation";
+import { useLocalisation } from "@/localisation/localisation";
 import { useThemeColor } from "@/theme/useThemeColor";
-import { openFollowedArtist } from "@/library/openFollowedArtist";
-import { openOverlay } from "@/overlay/overlay";
-import { showMessage } from "@/overlay/alert";
-import { MenuChoices, type MenuChoice } from "@/overlay/MenuChoices";
+import { useArtistPhoto } from "@/library/artistPhotos";
+import { showActions, showCardWidth, showStubWidth } from "./UpcomingShows";
 import { openTrackActions } from "@/playback/ActionsMenu";
 import { openYtSongActions } from "@/ytmusic/YtSongActions";
 import { trackItem, ytTrackItem } from "@/playback/mixedItems";
@@ -33,12 +29,13 @@ import { HomeViewport } from "./NativeHomeViewport";
 import {
   homeViewportSnapshot,
   runHomeViewportAction,
+  showWindow,
   type HomeViewportCard,
   type HomeViewportSection,
 } from "./homeViewport";
 import { startMagicQueueFrom, startStreamedMagicQueueFrom } from "./magicQueueSection";
 import { magicQueueGrid, SECTION_GAP } from "./homeOpening";
-import { CELL, grid } from "@/catalog/grid";
+import { grid } from "@/catalog/grid";
 
 type Props = { id: HomeSectionId };
 type ActionMap = Record<string, Record<string, () => void>>;
@@ -53,7 +50,9 @@ export function HomeNativeSection({ id }: Props) {
 function NativeShelf({
   section,
   actions,
+  onFirst,
 }: {
+  onFirst?: ((index: number) => void) | undefined;
   section: HomeViewportSection | null;
   actions: ActionMap;
 }) {
@@ -70,10 +69,14 @@ function NativeShelf({
       "#" + (typeof value === "number" ? (value >>> 0).toString(16).padStart(8, "0") : "ff000000")
     );
   });
-  const [published, setPublished] = useState({ section, revision: 1 });
+  const theme = palette.join("");
+  const [published, setPublished] = useState({ section, theme, revision: 1 });
   const currentRevision =
-    published.section === section ? published.revision : published.revision + 1;
-  if (published.section !== section) setPublished({ section, revision: currentRevision });
+    published.section === section && published.theme === theme
+      ? published.revision
+      : published.revision + 1;
+  if (published.revision !== currentRevision)
+    setPublished({ section, theme, revision: currentRevision });
 
   if (section === null) return null;
 
@@ -87,7 +90,11 @@ function NativeShelf({
   if (snapshot === null) return null;
   return (
     <HomeViewport
-      style={{ marginTop: section.presentation === "song" ? 0 : SECTION_GAP }}
+      onFirst={onFirst}
+      style={{
+        marginHorizontal: section.presentation === "show" ? -grid.margin : 0,
+        marginTop: section.presentation === "song" ? 0 : SECTION_GAP,
+      }}
       snapshot={snapshot}
       onAction={({ cardId, action }) => runHomeViewportAction(actions, cardId, action)}
     />
@@ -143,68 +150,92 @@ function NativeShowsSection() {
   const { strings, language } = useLocalisation();
   const { width, fontScale } = useWindowDimensions();
   const { showCards, follows } = useHomeFollow();
-  const followsByKey = new Map(follows.map((follow) => [follow.key, follow]));
+  const rows = useMemo(() => {
+    const byKey = new Map(follows.map((follow) => [follow.key, follow]));
+    return showCards.flatMap((show) => {
+      const artist = byKey.get(show.artistKey);
+      return artist ? [{ show, artist }] : [];
+    });
+  }, [showCards, follows]);
+  const [first, setFirst] = useState(0);
+  const [photos, setPhotos] = useState<ReadonlyMap<string, string>>(new Map());
+  const cardWidth = Math.max(1, Math.floor(showCardWidth(width, fontScale)));
+  const { start, end } = showWindow(rows.length, first, Math.ceil(width / cardWidth));
   const actions: ActionMap = {};
-  const cards = showCards.flatMap((show) => {
-    const artist = followsByKey.get(show.artistKey);
-    if (artist === undefined) return [];
+  const names = new Set<string>();
+  const cards = rows.slice(start, end).map(({ show, artist }) => {
+    names.add(artist.name);
     const date = showCardDate(language, show.startsAt);
     const cardId = `show:${show.id}`;
-    const detail = [date.day, date.month, date.weekday, date.time, show.city, show.venue]
-      .filter(Boolean)
-      .join(" · ");
-    actions[cardId] = {
-      press: () => {
-        void Linking.openURL(show.ticketUrl).catch(() =>
-          showMessage(artist.name, strings.upcomingShows.openFailed),
-        );
+    const { openTickets, menu } = showActions(show, artist, strings.upcomingShows);
+    actions[cardId] = { press: openTickets, longPress: menu };
+    return {
+      id: cardId,
+      presentation: "show" as const,
+      title: artist.name,
+      detail: "",
+      artwork: photos.get(artist.name) ?? null,
+      ticket: {
+        day: date.day,
+        month: date.month,
+        weekday: date.weekday,
+        time: date.time,
+        city: show.city,
+        venue: show.venue,
+        cardWidth,
+        stubWidth: showStubWidth(fontScale),
       },
-      longPress: () =>
-        openShowActions(
-          show,
-          artist,
-          strings.upcomingShows.goToArtist,
-          strings.upcomingShows.openTickets,
-        ),
+      accessibilityLabel: `${artist.name}, ${date.spoken}, ${show.city}, ${show.venue}`,
+      actions: [
+        { id: "press", label: strings.upcomingShows.opensTickets },
+        { id: "longPress", label: strings.settings.moreActions },
+      ],
     };
-    return [
-      {
-        id: cardId,
-        presentation: "show" as const,
-        title: artist.name,
-        detail,
-        artwork: null,
-        ticket: {
-          day: date.day,
-          month: date.month,
-          weekday: date.weekday,
-          time: date.time,
-          city: show.city,
-          venue: show.venue,
-          cardWidth: showCardWidth(width, fontScale),
-          stubWidth: showStubWidth(fontScale),
-        },
-        accessibilityLabel: `${artist.name}, ${date.spoken}, ${show.city}, ${show.venue}`,
-        actions: [
-          { id: "press", label: strings.upcomingShows.opensTickets },
-          { id: "longPress", label: strings.upcomingShows.openTickets },
-        ],
-      },
-    ];
   });
   const section =
     cards.length === 0
       ? null
       : {
           id: "upcoming-shows",
+          start,
+          total: rows.length,
           title: homeSectionTitle("upcoming-shows", strings),
           presentation: "show" as const,
           cards,
         };
-  return <NativeShelf section={section} actions={actions} />;
+  return (
+    <>
+      {[...names].map((name) => (
+        <TicketPhoto key={name} name={name} update={setPhotos} />
+      ))}
+      <NativeShelf section={section} actions={actions} onFirst={setFirst} />
+    </>
+  );
 }
 
-export function NativeMagicQueuePage({
+function TicketPhoto({
+  name,
+  update,
+}: {
+  name: string;
+  update: React.Dispatch<React.SetStateAction<ReadonlyMap<string, string>>>;
+}) {
+  const photo = useArtistPhoto(name);
+  const uri = artworkUri({ photo }, "thumbnail");
+  useEffect(() => {
+    if (!uri) return;
+    update((previous) => new Map(previous).set(name, uri));
+    return () =>
+      update((previous) => {
+        const next = new Map(previous);
+        next.delete(name);
+        return next;
+      });
+  }, [name, uri, update]);
+  return null;
+}
+
+export const NativeMagicQueuePage = memo(function NativeMagicQueuePage({
   selection,
   seeds,
   songs,
@@ -234,7 +265,11 @@ export function NativeMagicQueuePage({
       id,
       title: song.title,
       detail: song.artist,
-      artwork: artworkUri(song, "medium") ?? null,
+      artwork:
+        artworkUri(
+          song,
+          PixelRatio.getPixelSizeForLayoutSize(magicQueueGrid(width, fontScale).size),
+        ) ?? null,
       accessible: strings.discover.startMagicQueue(song.title, song.artist, song.album),
       selected: selection.selecting && selection.isChecked(item),
       item,
@@ -292,14 +327,18 @@ export function NativeMagicQueuePage({
     title: entry.title,
     detail: entry.detail,
     artwork: entry.artwork,
-    width: layout.size,
-    accessibilityLabel: entry.accessible,
+    width: Math.floor(layout.size),
+    selecting: selection.selecting,
+    accessibilityLabel: selection.selecting
+      ? [entry.title, entry.detail].filter(Boolean).join(", ")
+      : entry.accessible,
     selected: entry.selected,
     actions: [
-      { id: "press", label: entry.accessible },
-      ...(selection.selecting
-        ? []
-        : [{ id: "longPress", label: strings.itemActions.labels.select }]),
+      {
+        id: "press",
+        label: selection.selecting ? strings.itemActions.labels.select : entry.accessible,
+      },
+      ...(selection.selecting ? [] : [{ id: "longPress", label: strings.settings.moreActions }]),
     ],
   }));
   const section =
@@ -311,53 +350,7 @@ export function NativeMagicQueuePage({
           presentation: "song" as const,
           cards,
           columns: layout.columns,
+          height: layout.height,
         };
   return <NativeShelf section={section} actions={actions} />;
-}
-
-const openShowActions = (
-  show: FollowShow,
-  artist: FollowedArtist,
-  artistLabel: string,
-  ticketsLabel: string,
-) => {
-  const strings = currentLocalisation().strings;
-  const entries: MenuChoice[] = [
-    {
-      action: "goToArtist",
-      label: artistLabel,
-      onPress: () => {
-        void openFollowedArtist(artist).catch(() => {});
-      },
-    },
-    {
-      action: "openTickets",
-      label: ticketsLabel,
-      onPress: () => {
-        void Linking.openURL(show.ticketUrl).catch(() =>
-          showMessage(artist.name, strings.upcomingShows.openFailed),
-        );
-      },
-    },
-  ];
-  openOverlay({
-    label: artist.name,
-    render: (close) => (
-      <MenuChoices
-        cards={[]}
-        entries={entries.map((entry) => ({
-          ...entry,
-          onPress: () => {
-            close();
-            entry.onPress();
-          },
-        }))}
-      />
-    ),
-  });
-};
-
-const showCardWidth = (width: number, fontScale: number): number =>
-  Math.min(CELL * 34 * Math.max(1, fontScale), width - grid.margin * 2 - CELL * 3);
-const showStubWidth = (fontScale: number): number =>
-  CELL * 10 * Math.min(Math.max(1, fontScale), 1.5);
+});
