@@ -17,7 +17,7 @@ const behind = new Set<() => void>();
 const catchUp = (): void => {
   pending = undefined;
   generation += 1;
-  for (const listener of [...behind]) listener();
+  for (const listener of behind) listener();
 };
 
 const skipped = (): void => {
