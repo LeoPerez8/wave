@@ -4,6 +4,9 @@ import { describe, test } from "node:test";
 import {
   createSearchCatalog,
   createSearchIndex,
+  searchIndexOverParts,
+  prepareSearchEntry,
+  normalizeSearchText,
   type SearchEntry,
   type SearchIndex,
   type SearchResults,
@@ -73,6 +76,26 @@ describe("search catalog", () => {
     ]);
     for (const query of ["b", "beyo", "love", "h", "bjork hyper", "zz"])
       assert.deepEqual(names(catalog.index()!.search(query)), names(whole.search(query)), query);
+  });
+
+  test("searches prepared source arrays together without changing cross-source ranking", () => {
+    const normalize = normalizeSearchText;
+    const artists = ARTISTS.map((row, order) =>
+      prepareSearchEntry(artistOf(row), 0, order, normalize),
+    );
+    const songs = SONGS.map((row, order) => prepareSearchEntry(songOf(row), 1, order, normalize));
+    const playlists = PLAYLISTS.map((row, order) =>
+      prepareSearchEntry(playlistOf(row), 2, order, normalize),
+    );
+    const sharded = searchIndexOverParts([artists, songs, playlists]);
+    const whole = createSearchIndex([
+      ...ARTISTS.map(artistOf),
+      ...SONGS.map(songOf),
+      ...PLAYLISTS.map(playlistOf),
+    ]);
+
+    for (const query of ["love", "beyo", "bjork hyper", "halo", "zz"])
+      assert.deepEqual(names(sharded.search(query)), names(whole.search(query)), query);
   });
 
   test("preparing takes bounded steps: each prepares at most the budget given", () => {
@@ -298,4 +321,58 @@ describe("search catalog", () => {
     assert.ok(p95 < 50, `95th-percentile step ${p95} ms (longest ${longest} ms)`);
     assert.equal(catalog.index()!.search("song 4999").groups[0]?.total, 11);
   });
+});
+
+test("an in-place credit edit visits one key and preserves earlier search snapshots", () => {
+  const catalog = createSearchCatalog<"songs", Hit>(["songs"]);
+  let reads = 0;
+  const rows = Array.from({ length: 1000 }, (_, id) => ({
+    name: String(id).padStart(4, "0"),
+    by: "old",
+  }));
+  catalog.update("songs", rows, songOf, (row) => {
+    reads++;
+    return row.name;
+  });
+  finish(catalog);
+  const old = catalog.index()!;
+  reads = 0;
+  catalog.patch("songs", [{ name: "0250", by: "newcredit" }], (a, b) =>
+    a.name.localeCompare(b.name),
+  );
+  assert.equal(catalog.index(), old);
+  assert.equal(catalog.work(1), false);
+  assert.ok(reads <= 3);
+  assert.deepEqual(names(old.search("newcredit")), []);
+  assert.deepEqual(names(catalog.index()!.search("newcredit")), ["0250"]);
+});
+
+test("moving a song across the source takes one step and keeps ties in source order", () => {
+  const catalog = createSearchCatalog<"songs", Hit>(["songs"]);
+  const rows = Array.from({ length: 1000 }, (_, id) => ({
+    id,
+    name: String(id).padStart(4, "0"),
+    by: "old",
+  }));
+  const order = (a: (typeof rows)[number], b: (typeof rows)[number]) =>
+    a.name.localeCompare(b.name) || a.id - b.id;
+  catalog.update("songs", rows, songOf, (row) => row.id);
+  finish(catalog);
+  for (const [id, name] of [
+    [999, "0001"],
+    [0, "0500"],
+    [900, "0500"],
+    [999, "0999"],
+  ] as const) {
+    const edit = { id, name, by: "old" };
+    catalog.patch("songs", [edit], order);
+    assert.equal(catalog.work(1), false);
+    rows[rows.findIndex((row) => row.id === id)] = edit;
+    rows.sort(order);
+    assert.deepEqual(catalog.rows("songs"), rows);
+    assert.deepEqual(
+      catalog.index()!.search(name),
+      createSearchIndex(rows.map(songOf)).search(name),
+    );
+  }
 });

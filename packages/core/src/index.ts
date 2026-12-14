@@ -271,6 +271,8 @@ export {
   findLyricMatch,
   normalizeSearchText,
   rememberSearch,
+  prepareSearchEntry,
+  searchIndexOverParts,
   searchKindOrder,
 } from "./search.ts";
 export type {

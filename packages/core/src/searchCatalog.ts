@@ -27,7 +27,7 @@ import {
   prepareSearchEntry,
   type SearchEntry,
   type SearchIndex,
-  searchIndexOver,
+  searchIndexOverParts,
 } from "./search.ts";
 
 export interface SearchCatalogStats {
@@ -94,6 +94,7 @@ interface Pending<E> {
   readonly done: Indexed<E>[];
   /** The prepared entries by key, filled as [done] is; null without keys. */
   readonly keyed: Map<Key, Indexed<E>> | null;
+  readonly edit?: { from: number; to: number; rank: number };
   readonly normalize: (text: string) => string;
 }
 
@@ -101,7 +102,7 @@ interface Current<E> {
   readonly rows: readonly unknown[];
   readonly entries: readonly Indexed<E>[];
   /** The entries by key, when the rows were given with keys. */
-  readonly byKey: ReadonlyMap<Key, Indexed<E>> | null;
+  readonly byKey: Map<Key, Indexed<E>> | null;
 }
 
 /** Whether [a] and [b] are searched by the same texts. */
@@ -156,9 +157,8 @@ export const createSearchCatalog = <S extends string, E extends SearchEntry>(
     const parts: (readonly Indexed<E>[])[] = [];
     for (const source of bySource.values())
       if (source.current !== null) parts.push(source.current.entries);
-    const all = parts.flat();
-    index = searchIndexOver(all);
-    entries = all.length;
+    index = searchIndexOverParts(parts);
+    entries = parts.reduce((sum, part) => sum + part.length, 0);
     indexes++;
   };
 
@@ -208,6 +208,60 @@ export const createSearchCatalog = <S extends string, E extends SearchEntry>(
       const keyOf = source.way?.keyOf;
       if (base === null || keyOf === undefined || source.way === null) return false;
       const order = compare as (a: unknown, b: unknown) => number;
+      // A single existing row can move without preparing all the rows it passes.
+      // Rank is only the final search tie breaker. Renumber in the normal sliced
+      // rebuild if repeated insertions leave no representable gap.
+      const current = source.current;
+      if (rows.length === 1 && current?.rows === base && current.byKey && !source.pending) {
+        const row = rows[0]!;
+        const previous = current.byKey.get(keyOf(row));
+        if (previous) {
+          const sourceEntries = current.entries;
+          let low = 0,
+            high = base.length;
+          while (low < high) {
+            const mid = (low + high) >>> 1;
+            if (sourceEntries[mid]!.order < previous.order) low = mid + 1;
+            else high = mid;
+          }
+          const from = low;
+          const next = base.slice();
+          next.splice(from, 1);
+          low = 0;
+          high = next.length;
+          while (low < high) {
+            const mid = (low + high) >>> 1;
+            if (order(next[mid], row) <= 0) low = mid + 1;
+            else high = mid;
+          }
+          const to = low;
+          const rankAt = (slot: number) => sourceEntries[slot >= from ? slot + 1 : slot]?.order;
+          const before = rankAt(to - 1);
+          const after = rankAt(to);
+          const rank =
+            from === to
+              ? previous.order
+              : before === undefined
+                ? (after ?? 1) - 1
+                : after === undefined
+                  ? before + 1
+                  : (before + after) / 2;
+          if ((before === undefined || before < rank) && (after === undefined || rank < after)) {
+            next.splice(to, 0, row);
+            source.given = next;
+            source.pending = {
+              rows: next,
+              entryOf: source.way.entryOf,
+              keyOf,
+              done: [],
+              keyed: current.byKey,
+              edit: { from, to, rank },
+              normalize: normalizeSearchText,
+            };
+            return true;
+          }
+        }
+      }
       const replaced = new Set(rows.map(keyOf));
       // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh array; Hermes lacks toSorted
       const added = [...rows].sort(order);
@@ -229,24 +283,64 @@ export const createSearchCatalog = <S extends string, E extends SearchEntry>(
       for (const source of bySource.values()) {
         const pending = source.pending;
         if (pending === null) continue;
-        const { rows, done, entryOf, keyOf, keyed, normalize } = pending;
+        const { rows, done, entryOf, keyOf, keyed, edit, normalize } = pending;
+        if (edit && source.current && keyed && keyOf) {
+          const { from, to, rank } = edit;
+          const next = source.current.entries.slice();
+          const row = rows[to];
+          const entry = entryOf(row);
+          const previous = next[from]!;
+          const unchanged = sameTexts(previous.entry, entry);
+          const item = unchanged
+            ? { ...previous, entry, order: rank }
+            : prepareSearchEntry(entry, source.group, rank, normalize);
+          if (!unchanged) prepared++;
+          if (from === to) next[to] = item;
+          else {
+            next.splice(from, 1);
+            next.splice(to, 0, item);
+          }
+          keyed.set(keyOf(row), item);
+          source.current = { rows, entries: next, byKey: keyed };
+          source.pending = null;
+          changed = true;
+          if (--left <= 0) break;
+          continue;
+        }
         const before = keyOf === undefined ? null : (source.current?.byKey ?? null);
         const start = done.length;
         const end = Math.min(rows.length, start + left);
         for (let order = start; order < end; order++) {
           const row = rows[order];
-          const entry = entryOf(row);
           const key = keyed === null ? undefined : keyOf!(row);
           const last = key === undefined ? undefined : before?.get(key);
+          const sameRow =
+            last !== undefined &&
+            source.current?.rows[order] === row &&
+            source.current?.entries[order] === last;
+          if (
+            last !== undefined &&
+            sameRow &&
+            last.order === order &&
+            last.group === source.group
+          ) {
+            done.push(last);
+            keyed!.set(key!, last);
+            continue;
+          }
+          const entry = entryOf(row);
           let item: Indexed<E>;
           if (last !== undefined && sameTexts(last.entry, entry)) {
-            item = { ...last, entry, group: source.group, order };
+            const currentEntry = sameRow ? last.entry : entry;
+            item = { ...last, entry: currentEntry, group: source.group, order };
           } else {
             item = prepareSearchEntry(entry, source.group, order, normalize);
             prepared++;
           }
           done.push(item);
-          if (key !== undefined) keyed!.set(key, item);
+          if (key !== undefined) {
+            keyed!.set(key, item);
+          }
         }
         left -= end - start;
         if (done.length === rows.length) {
