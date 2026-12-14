@@ -147,6 +147,29 @@ const typing = time(() => {
     index.search(query, { limit: 200 });
 });
 
+// A keystroke cold (no earlier query narrows it): every first letter and each step of typing a
+// word, against Core's reference search over every entry (#2248).
+const reference = createSearchIndex(everything());
+const KEYSTROKES = [
+  ..."abcdefghijklmnopqrstuvwxyz",
+  ...["love", "night", "beyonce"].flatMap((word) =>
+    Array.from({ length: word.length - 1 }, (_, end) => word.slice(0, end + 2)),
+  ),
+];
+const keystrokes = (search: (query: string) => void): string => {
+  const times = KEYSTROKES.map((query) => time(() => search(query)));
+  // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh array
+  times.sort((a, b) => a - b);
+  const at = (share: number) =>
+    times[Math.min(times.length - 1, Math.floor(times.length * share))]!;
+  return `p50 ${ms(at(0.5))}, p90 ${ms(at(0.9))}, longest ${ms(times.at(-1)!)}`;
+};
+const linearKeystrokes = keystrokes((query) => {
+  createSearchIndex([]);
+  reference.search(query, { limit: 50 });
+});
+const indexedKeystrokes = keystrokes((query) => catalog.index()!.search(query, { limit: 50 }));
+
 console.log(
   `Search index, ${SONGS} songs, ${catalog.stats().entries} entries (desktop, Node ${process.version})`,
 );
@@ -167,3 +190,6 @@ console.log(
   `| One song credit edit, read order unchanged | n/a | ${ms(creditChange.elapsed)}, ${creditChange.prepared} rows prepared, longest ${ms(creditChange.longest)} |`,
 );
 console.log(`| Typing "love sa" (6 searches, 200 a kind) | same | ${ms(typing)} |`);
+console.log(
+  `| A cold keystroke, 50 a kind (${KEYSTROKES.length} queries) | ${linearKeystrokes} (whole scan) | ${indexedKeystrokes} (#2248 lookup) |`,
+);

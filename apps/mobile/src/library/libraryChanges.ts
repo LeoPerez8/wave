@@ -12,10 +12,20 @@ import type { LibraryChange, LibrarySongKey } from "@wave/core";
  */
 const listeners = new Set<(change: LibraryChange) => void>();
 
+/** How many changes were published this session, followed or not. */
+let published = 0;
+
 /** Tells everything following the Library that [change] happened. */
 export const publishLibraryChange = (change: LibraryChange): void => {
+  published++;
   for (const listener of listeners) listener(change);
 };
+
+/**
+ * The Library's version: it moves with every change published (`publishLibraryChange`), so
+ * something that stopped following can tell on its return whether it missed any (#2248).
+ */
+export const libraryChangeVersion = (): number => published;
 
 /** Calls [listener] with every Library change; returns how to stop. */
 export const onLibraryChange = (listener: (change: LibraryChange) => void): (() => void) => {
