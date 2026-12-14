@@ -409,6 +409,12 @@ export const tapOpenNowPlayingOnUi = (): void => {
   startThenFollow({ type: "tap" }, 0);
 };
 
+/** The native player surface owns Back only when closing is the sole action. */
+export const backOnUi = (): void => {
+  "worklet";
+  startThenFollow({ type: "close" }, 0, undefined, "Back");
+};
+
 /** On the UI thread: the sheet's close handle was tapped. Closes Now Playing. */
 export const tapCloseNowPlayingOnUi = (): void => {
   "worklet";
@@ -488,7 +494,7 @@ export const endNowPlayingDrag = (translationY: number, velocityY: number): void
  */
 export const closeNowPlaying = (then?: () => void, source?: "Back" | "chevron" | "card"): void => {
   if (source === "Back" && then === undefined && isNowPlayingShown()) {
-    scheduleOnUI(startThenFollow, { type: "close" }, 0, undefined, "Back");
+    scheduleOnUI(backOnUi);
     return;
   }
   beginClose(then, source);
