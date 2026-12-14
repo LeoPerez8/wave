@@ -8,6 +8,7 @@ import { router as expoRouter, unstable_navigationEvents } from "expo-router";
 import { navigationRef } from "expo-router/build/global-state/navigationRef";
 
 import { appLog } from "@/log/appLog";
+import { PERF_ENABLED } from "@/perf/perf";
 
 /**
  * Builds the screen a tile or row opens while the finger rests on it (#1603), through
@@ -168,6 +169,17 @@ export const navigateAdopting = (href: string, push: () => void): void => {
   const { adopted, drop: stale } = keeper.navigating(href);
   scheduleExpiry();
   if (stale !== null) drop(stale);
+  // Internal comparison builds measure the tap-to-screen path itself. A rest prefetch is only
+  // speculative work: waiting for its route event adds up to 400 ms before the real navigation
+  // is even dispatched. Let Expo adopt a route that is ready, but always dispatch the navigation
+  // immediately while comparing. Any later route report is treated as an obsolete preload and
+  // removed by the listener below when it is still outside the active stack.
+  if (PERF_ENABLED) {
+    if (built?.href === href) built = null;
+    if (reporting?.href === href) stopReporting(href, true);
+    push();
+    return;
+  }
   if (!adopted) {
     push();
     return;

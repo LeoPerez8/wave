@@ -239,6 +239,11 @@ for (const [path, close] of [
       state.queue = [];
       act(close);
       assert.equal(lastSpring().to, 800);
+      assert.equal(
+        sheet.sheetOffset.get(),
+        800,
+        "the sheet's UI-thread position changed while JS was busy",
+      );
       assert.equal(state.queue.length, 1, "JS follows the spring's start");
       act(() => flush());
       const [timing] = marks("nowPlayingClose");
