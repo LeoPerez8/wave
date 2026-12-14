@@ -637,11 +637,14 @@ const barOffset = (history: number): number => (history === 0 ? 0 : SECTION_HEAD
  */
 export const UpNextList = memo(function UpNextList({
   active = true,
+  visible = active,
   bottomInset: paneInset,
   ground,
   paneTop,
 }: {
   active?: boolean;
+  /** The Queue owns the screen, even if the list stays active through a turn. */
+  visible?: boolean;
   bottomInset: number;
   ground: GroundColors;
   paneTop: number;
@@ -737,6 +740,13 @@ export const UpNextList = memo(function UpNextList({
   const historyChecked = historySelection.selection;
   const selection = upNextChecked ?? historyChecked;
   const selecting = selection !== null;
+  const { end: endUpNext } = listSelection;
+  const { end: endHistory } = historySelection;
+  useLayoutEffect(() => {
+    if (visible || !selecting) return;
+    endUpNext();
+    endHistory();
+  }, [visible, selecting, endUpNext, endHistory]);
   useEffect(() => {
     if (selection === null) return;
     const ids = queueState
