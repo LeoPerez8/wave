@@ -12,6 +12,7 @@ import { moveShownPlaylist } from "./playlistOrder";
 import type { ReactNode } from "react";
 import { useLocalisation } from "@/localisation/localisation";
 import { songCount } from "./TrackList";
+import { useYtMusicEnabled } from "@/settings/ytMusic";
 import { useLongPressDelayMs } from "@/settings/longPressDelay";
 
 let nextScope = 0;
@@ -67,16 +68,18 @@ export function PlaylistViewportExperiment({
     () => {},
   );
   const shown = find.shown;
+  const onlineCovers = useYtMusicEnabled();
   const rows = useMemo(
     () =>
       JSON.stringify(
-        shown.map(({ id, name, trackCount }) => ({
+        shown.map(({ id, name, trackCount, thumbPaths }) => ({
+          covers: thumbPaths.filter((path) => onlineCovers || !/^https?:/i.test(path)).slice(0, 4),
           id,
           title: name,
           detail: songCount(trackCount, strings),
         })),
       ),
-    [shown, strings],
+    [shown, strings, onlineCovers],
   );
   const byId = useMemo(() => new Map(shown.map((playlist) => [playlist.id, playlist])), [shown]);
   return (

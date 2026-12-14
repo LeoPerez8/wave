@@ -18,6 +18,7 @@ const [{ PlaylistViewportExperiment }] = await loadWithStubs<
   "@/localisation/localisation": stubModule(
     'export const useLocalisation=()=>({strings:{settings:{more:"More"},playlists:{moveUp:"Up",moveDown:"Down",cancel:"Cancel"},itemActions:{labels:{select:"Select"}}}})',
   ),
+  "@/settings/ytMusic": stubModule("export const useYtMusicEnabled=()=>false"),
   "@/settings/longPressDelay": stubModule("export const useLongPressDelayMs=()=>110"),
   "./TrackList": stubModule('export const songCount=()=>""'),
   "./FindInPlaylist": stubModule(
@@ -35,7 +36,22 @@ test("Find suppresses reorder, rejects deleted targets and moves once in display
       header: null,
       lead: null,
       layout: "list",
-      playlists: ids.map((id) => ({ id, name: String(id) }) as PlaylistRow),
+      playlists: ids.map(
+        (id) =>
+          ({
+            id,
+            name: String(id),
+            sort: String(id),
+            createdAt: 0,
+            lastEntryAddedAt: null,
+            trackCount: 0,
+            durationMs: 0,
+            unavailableCount: 0,
+            artworkPaths: [],
+            hasImage: false,
+            thumbPaths: ["https://example.com/private", "/local"],
+          }) satisfies PlaylistRow,
+      ),
       onSelect: () => {},
       onHold: () => {},
       onOpen: (p) => opened.push(p.id),
@@ -44,6 +60,7 @@ test("Find suppresses reorder, rejects deleted targets and moves once in display
     tree = create(list([3, 2, 1]));
   });
   const view = () => tree.root.findByType("viewport" as never).props;
+  assert.deepEqual(JSON.parse(view().rows)[0].covers, ["/local"]);
   const scope = JSON.parse(view().menu).scope;
   const send = (gesture: number, action: string, id = 2) =>
     view().onCommand({ nativeEvent: { scope, id, gesture, action, atMs: 5 } });

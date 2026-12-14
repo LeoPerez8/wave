@@ -1,6 +1,9 @@
 package expo.modules.wavenative.playlists
 
 import android.content.Context
+import android.view.Gravity
+import com.facebook.drawee.view.SimpleDraweeView
+import expo.modules.wavenative.artwork.ArtworkUris
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -37,7 +40,9 @@ class PlaylistViewportView(context: Context, appContext: AppContext) : ExpoView(
     val items = JSONArray(json ?: "[]")
     val incoming = List(items.length()) { index ->
       val item = items.getJSONObject(index)
-      PlaylistViewportRow(item.getLong("id"), item.getString("title"), item.optString("detail"))
+      val paths = item.optJSONArray("covers") ?: JSONArray()
+      PlaylistViewportRow(item.getLong("id"), item.getString("title"), item.optString("detail"),
+        List(minOf(4,paths.length())) { paths.getString(it) })
     }
     if (!model.publish(incoming)) return
     rows.submitList(model.rows()) {
@@ -84,14 +89,30 @@ class PlaylistViewportView(context: Context, appContext: AppContext) : ExpoView(
       val detail = TextView(parent.context).apply { textSize = 12f; maxLines = 1 }
       column.addView(title)
       column.addView(detail)
-      root.addView(column, LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
+      val cover = SimpleDraweeView(parent.context)
+      cover.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+      val body = LinearLayout(parent.context).apply {
+        gravity = Gravity.CENTER_VERTICAL
+        addView(cover)
+        addView(column,LayoutParams.MATCH_PARENT,LayoutParams.WRAP_CONTENT)
+      }
+      root.addView(body, LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
       val target = PlaylistReferenceView(parent.context, appContext)
       target.timingSink = { onTiming(it) }
       root.addView(target, LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
-      return Holder(root,title,detail,target)
+      return Holder(root,title,detail,target,body,cover)
     }
     override fun onBindViewHolder(holder: Holder, position: Int) {
       val row = getItem(position)
+      val grid = (viewport.layoutManager as GridLayoutManager).spanCount > 1
+      val size = if (grid) (viewport.width / 2).coerceAtLeast(1) else (40 * resources.displayMetrics.density).toInt()
+      holder.body.orientation = if (grid) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+      holder.cover.layoutParams = LinearLayout.LayoutParams(size, size)
+      val authority = ArtworkUris.authority(context.packageName)
+      val hash = row.covers.singleOrNull()?.let(ArtworkUris::hashOf)
+      val uri = if (hash != null) "content://$authority/thumbnail/$hash"
+        else ArtworkUris.forCovers(authority, row.covers.map { listOf(it) })
+      holder.cover.setImageURI(uri)
       holder.title.text = row.title
       holder.detail.text = row.detail
       val config = menu ?: return
@@ -114,6 +135,7 @@ class PlaylistViewportView(context: Context, appContext: AppContext) : ExpoView(
       }.toString())
     }
     override fun onViewRecycled(holder: Holder) {
+      holder.cover.controller = null
       holder.target.bind(null)
       holder.target.commandSink = null
     }
@@ -126,5 +148,5 @@ class PlaylistViewportView(context: Context, appContext: AppContext) : ExpoView(
     }
   }
 
-  private class Holder(root: FrameLayout, val title: TextView, val detail: TextView, val target: PlaylistReferenceView) : RecyclerView.ViewHolder(root)
+  private class Holder(root: FrameLayout, val title: TextView, val detail: TextView, val target: PlaylistReferenceView, val body: LinearLayout, val cover: SimpleDraweeView) : RecyclerView.ViewHolder(root)
 }
