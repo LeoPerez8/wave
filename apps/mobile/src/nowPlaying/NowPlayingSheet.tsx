@@ -48,7 +48,7 @@ import { NativeVisibilitySurface } from "@/native/NativeVisibilitySurface";
 
 import { useOverlayEntries } from "@/overlay/overlay";
 import { useIsSelecting } from "@/selection/selection";
-import { addScreenBackHandler } from "@/overlay/back";
+import { useNowPlayingBack } from "./useNowPlayingBack";
 import { endSelectionIn } from "@/selection/selection";
 import { useRenderCount } from "@/perf/perf";
 import type { TrackDetails } from "@wave/client";
@@ -94,7 +94,6 @@ import {
 import { Scrubber } from "./Scrubber";
 import { usePlayheadSource } from "./playhead";
 import {
-  closeNowPlaying,
   backOnUi,
   noteUiTap,
   pressFollowsUiTap,
@@ -134,12 +133,14 @@ type Item = NonNullable<PlaybackState["item"]>;
 const QueuePane = memo(function QueuePane({
   item,
   active,
+  visible,
   ground,
   top,
   onShowPlayer,
 }: {
   item: Item;
   active: boolean;
+  visible: boolean;
   ground: GroundColors;
   /** Where the page sits on the sheet: the list's sticky bar draws the ground there. */
   top: number;
@@ -150,7 +151,13 @@ const QueuePane = memo(function QueuePane({
       <DismissArea>
         <QueueHeader item={item} onShowPlayer={onShowPlayer} />
       </DismissArea>
-      <UpNextList active={active} bottomInset={CELL * 2} ground={ground} paneTop={top} />
+      <UpNextList
+        active={active}
+        visible={visible}
+        bottomInset={CELL * 2}
+        ground={ground}
+        paneTop={top}
+      />
     </View>
   );
 });
@@ -391,15 +398,7 @@ export function NowPlayingSheet() {
     if (nothingPlaying) send({ type: "show", screen: "player" });
   }, [nothingPlaying, send]);
 
-  // Back leaves edit mode, then the Queue or Related; on the player it slides the sheet
-  // away instead of leaving the screen under it (Core's `stepNowPlayingScreens`).
-  useEffect(() => {
-    if (!shown) return undefined;
-    return addScreenBackHandler(() => {
-      if (send({ type: "back" })) closeNowPlaying(undefined, "Back");
-      return true;
-    });
-  }, [shown, send]);
+  useNowPlayingBack(shown, send);
 
   // The sheet takes touches while any of it is on screen, as the UI thread moves it. A tap or
   // swipe up starts its spring there before JS renders (#1604): a frozen JS used to leave the
@@ -588,6 +587,7 @@ export function NowPlayingSheet() {
                   >
                     <QueuePane
                       active={page === "queue" || turning}
+                      visible={screen === "queue"}
                       item={item}
                       ground={ground}
                       top={pagesTop}
