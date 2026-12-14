@@ -6,6 +6,8 @@ import { pilotDir, readFrozenSample } from "./io.ts";
 import { readWaveLibrary, downloadJournalPaths } from "./wave-library.ts";
 import { provisionalReach, type Lookup } from "./profile-coverage.ts";
 
+import { pageProfiles } from "./direct-reach.ts";
+import { candidateReach } from "./candidate-reach.ts";
 import { measureCodes } from "./measure-code-audit.ts";
 const dir = pilotDir();
 const read = (name: string) => readFileSync(join(dir, name), "utf8");
@@ -42,6 +44,26 @@ const ids = copies.map((copy, i) => {
     return Math.round(file.duration_seconds * 1000) === copy.durationMs ? file.id : undefined;
   return "desktop-" + String(row.id);
 });
+if (process.argv.includes("--candidates")) {
+  const retries = process.argv.includes("--retries")
+    ? read("2159-direct/gap-check.jsonl")
+        .split("\n")
+        .filter(Boolean)
+        .map((line) => JSON.parse(line))
+    : [];
+  const profiles = process.argv.includes("--signals")
+    ? pageProfiles(
+        ["feature-pages", "expanded-features"].flatMap((file) =>
+          read("2159-direct/" + file + ".jsonl")
+            .split("\n")
+            .filter(Boolean)
+            .map((line) => JSON.parse(line)),
+        ),
+      )
+    : undefined;
+  console.log(JSON.stringify(candidateReach(copies, ids, rows, retries, profiles)));
+  process.exit(0);
+}
 const before = new DatabaseSync(join(dir, "pc-fix-2151/before.db"), { readOnly: true });
 const original = readWaveLibrary(before, journal).copies;
 const originalTracks = before.prepare("SELECT id FROM tracks ORDER BY id").all();
