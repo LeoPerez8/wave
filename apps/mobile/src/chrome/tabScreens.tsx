@@ -18,6 +18,7 @@ import { NavigationProvider } from "expo-router/build/react-navigation/core/Navi
 import type { TabSlot } from "expo-router/ui";
 import {
   memo,
+  useEffect,
   useInsertionEffect,
   useLayoutEffect,
   useMemo,
@@ -427,6 +428,29 @@ const LibrarySlot = memo(function LibrarySlot({
 });
 
 /**
+ * Screen's DelayedFreeze wraps the native screen itself. A quick visit can end
+ * before its thaw timer runs, leaving it frozen with activityState 2 over the
+ * next tab. Commit the inactive state once before allowing it to freeze again.
+ */
+function FreezableTabScreen(props: ComponentProps<typeof Screen>) {
+  const inactive = props.activityState === 0;
+  const [ready, setReady] = useState(inactive);
+  // Clear this on the visit itself, even if another tab opens before the timers run.
+  if (!inactive && ready) setReady(false);
+  useEffect(() => {
+    if (!inactive || ready) return;
+    let left = true;
+    queueMicrotask(() => {
+      if (left) setReady(true);
+    });
+    return () => {
+      left = false;
+    };
+  }, [inactive, ready]);
+  return <Screen {...props} shouldFreeze={inactive && ready} />;
+}
+
+/**
  * Renders the tab screens for `TabSlot` as expo-router's default does, with [screens]' choices
  * (`TAB_SCREENS`): a tab not [kept] isn't rendered while hidden (a kept one is, even before its
  * first visit), a weak phone's hidden tab freezes, and a comparison bundle's can keep its layout. Each tab has its page-top gradient's scope
@@ -497,6 +521,7 @@ export const renderTabScreens =
     // In the native container (the other tabs detach), a screen can't take touches' choice: an
     // overlaid Home is hidden by a view inside it, there whether it shows or not.
     const covered = inWindow && screens.detach;
+    const TabScreen = screens.freeze && !inWindow ? FreezableTabScreen : Screen;
     const content = covered ? (
       <View style={[styles.cover, overlaid && styles.unseen]} collapsable={false} {...hiding}>
         {tabContent}
@@ -506,7 +531,7 @@ export const renderTabScreens =
     );
     return (
       <TabShown key={descriptor.route.key} focused={isFocused}>
-        <Screen
+        <TabScreen
           enabled={screens.detach}
           // Without `detach`, react-native-screens hides an inactive screen with `display: none`;
           // an overlaid one stays active, hidden only by its opacity. In the native container an
@@ -530,7 +555,7 @@ export const renderTabScreens =
           ) : (
             content
           )}
-        </Screen>
+        </TabScreen>
       </TabShown>
     );
   };
