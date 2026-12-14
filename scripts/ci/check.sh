@@ -324,6 +324,61 @@ else
   selected=("${jobs[@]}")
 fi
 
+# The local gate alone supplies a proof directory. Keep Desktop's build and smoke run
+# together: smoke consumes this same run's build. Never reuse a partial group.
+declare -A reused proofs
+passed=" "
+gate_head=""
+desktop_manifest_matches() {
+  # Only the release packager reads the phone version. Keep invalidating on any
+  # other manifest edit, even when the release also changed the version.
+  local manifest=apps/mobile/package.json
+  git diff --quiet --no-ext-diff "$1" "$gate_head" -- "$manifest" && return 0
+  git show "$1:$manifest" | node --input-type=module -e '
+    import { readFileSync } from "node:fs";
+    import { versionOnly, APP_PACKAGE } from "./scripts/ci/changes.ts";
+    if (!versionOnly({previous: readFileSync(0, "utf8"), current: readFileSync(APP_PACKAGE, "utf8")})) process.exit(1);'
+}
+
+gate_group() {
+  local group="$1" members="$2" job previous file
+  shift 2
+  for job in $members; do
+    [[ " ${selected[*]} " == *" $job "* ]] || return 0
+  done
+  file="$WAVE_GATE_PROOFS/$os-$group"
+  # Exclusions are the *only* paths the group cannot read. Compare entire trees, including
+  # whatever main contributed to the merge. A missing object or any diff error means run.
+  if [ "${WAVE_GATE_AGAIN:-}" != --again ] && [ -f "$file" ] &&
+    [ -n "$(find "$file" -mmin -120)" ] && read -r previous <"$file" &&
+    [[ "$previous" =~ ^[0-9a-f]{40}$ ]] &&
+    git diff --quiet --no-ext-diff --ignore-submodules=none "$previous" "$gate_head" -- . "$@" &&
+    { [ "$group" != desktop ] || desktop_manifest_matches "$previous"; }; then
+    for job in $members; do reused[$job]="$previous"; done
+  else
+    rm -f "$file"
+    proofs[$file]="$members"
+  fi
+}
+
+if $full && ! $dry_run && ! $in_ci && [ -n "${WAVE_GATE_PROOFS:-}" ] &&
+  gate_head="$(git rev-parse --verify HEAD)" && mkdir -p "$WAVE_GATE_PROOFS"; then
+  desktop="desktop-checks desktop-build"
+  if [ "$os" = linux ]; then desktop+=" desktop-app"; fi
+  # Desktop uses the phone's icon and PO token page. Don't exclude all of mobile.
+  gate_group desktop "$desktop" ':(exclude)apps/mobile/src/' \
+    ':(exclude)apps/mobile/package.json' \
+    ':(exclude,glob)apps/mobile/modules/*/android/src/main/java/**/*.kt' \
+    ':(exclude,glob)apps/mobile/modules/*/android/src/test/**' \
+    ':(exclude,glob)apps/mobile/modules/*/android/build.gradle'
+  # The Desktop side never supplies the phone's prebuild, bundle or canvas.
+  if [ "$os" = linux ]; then
+    gate_group phone "canvas native-tests android-bundle" \
+      ':(exclude)apps/desktop/src/' ':(exclude)apps/desktop/native/' ':(exclude)apps/desktop/e2e/'
+  fi
+fi
+unset WAVE_GATE_PROOFS WAVE_GATE_AGAIN
+
 logs="$temp/check-logs"
 mkdir -p "$logs"
 failed=0
@@ -340,6 +395,10 @@ for job in "${selected[@]}"; do
       continue
     fi
   fi
+  if [ -n "${reused[$job]:-}" ]; then
+    echo "check.sh: $job reused ${reused[$job]}"
+    continue
+  fi
   echo "== $job"
   start=$SECONDS
   (
@@ -348,10 +407,18 @@ for job in "${selected[@]}"; do
   ) 2>&1 | tee "$logs/$job.log"
   if [ "${PIPESTATUS[0]}" -eq 0 ]; then
     echo "check.sh: $job passed"
+    passed+="$job "
   else
     echo "check.sh: $job failed"
     echo "$job took $((SECONDS - start)) s; its log: $logs/$job.log" >&2
     failed=1
   fi
+done
+for file in "${!proofs[@]}"; do
+  for job in ${proofs[$file]}; do
+    [[ "$passed" == *" $job "* ]] || continue 2
+  done
+  # A stopped run leaves no evidence, and reuse never extends the original lifetime.
+  printf '%s\n' "$gate_head" >"$file.$$" && mv "$file.$$" "$file"
 done
 exit "$failed"

@@ -17,7 +17,8 @@
 # One gate runs at a time in WSL, in the order they arrived; a waiting one says how many are ahead
 # (#2007). Each commit keeps its WSL logs and result: running the gate again for a commit whose
 # gate is queued or running waits for that one, and for one gated in the last two hours shows its
-# result, instead of running again. --again runs it anew.
+# result if main has not moved. A "reuse" line identifies a recent pass on unchanged inputs
+# for that system. --again runs every job anew, ignoring both kinds of reuse.
 set -euo pipefail
 
 distro="${WAVE_GATE_DISTRO:-Ubuntu}"
@@ -57,6 +58,7 @@ report() {
     found=1
     case "$st" in
       passed) printf 'pass  %-7s  %s\n' "$side" "$job" ;;
+      reused) printf 'reuse %-7s  %s  passed at %s\n' "$side" "$job" "${reason:0:9}" ;;
       failed)
         printf 'FAIL  %-7s  %s  log: %s\n' "$side" "$job" "$(display_path "$file")"
         tail -n "$tail_lines" "$file" | sed 's/^/      /'
@@ -66,7 +68,7 @@ report() {
     esac
   done < <(awk -v dir="$dir" -v side="$side" '
     { buf[n++] = $0 }
-    /^check\.sh: [a-z0-9-]+ (passed|failed|skipped)/ {
+    /^check\.sh: [a-z0-9-]+ (passed|failed|skipped|reused)/ {
       file = dir "/" side "-" $2 ".log"
       printf "" > file
       for (i = 0; i < n; i++) print buf[i] > file
@@ -172,6 +174,16 @@ locked() {
   return "$status"
 }
 
+# A result belongs to both sides of the merge. Check the remote without touching the
+# checkout, which another gate may have locked. Any uncertainty means taking a new turn.
+same_merge() {
+  local run="$1" branch="$2" sha="$3" refs
+  [ -s "$run/main" ] || return 1
+  refs="$(git -C "$clone" ls-remote --refs origin refs/heads/main "refs/heads/$branch")" || return 1
+  grep -Fqx -- "$sha"$'\t'"refs/heads/$branch" <<<"$refs" &&
+    grep -Fqx -- "$(cat "$run/main")"$'\t'refs/heads/main <<<"$refs"
+}
+
 # Gates [$sha], origin/[$branch]'s commit when the caller checked, unless [$again] is --again and
 # a gate of it is queued, running or finished in the last $reuse_minutes: then shows that one's
 # result. A run dir per commit keeps its logs, what it printed and its exit code.
@@ -189,7 +201,7 @@ in_wsl_run() {
     flock 8
   fi
   if [ "$again" != --again ] && [ -f "$run/status" ] &&
-    [ -n "$(find "$run/status" -mmin -"$reuse_minutes")" ]; then
+    [ -n "$(find "$run/status" -mmin -"$reuse_minutes")" ] && same_merge "$run" "$branch" "$sha"; then
     echo "gate.sh: $branch at ${sha:0:9} was gated at $(date -r "$run/status" +%H:%M)," \
       "merged with origin/main at $(cat "$run/main" 2>/dev/null || echo ?); its result:" >&2
     cat "$run/out"
@@ -198,7 +210,7 @@ in_wsl_run() {
   rm -rf "$run"
   mkdir -p "$run"
   set +e
-  locked "$branch" run_locked "$branch" "$sha" "$run" | tee "$run/out.part"
+  locked "$branch" run_locked "$branch" "$sha" "$run" "$again" | tee "$run/out.part"
   status="${PIPESTATUS[0]}"
   set -e
   # A pass or a failed job stands for the commit; a conflict or a moved branch depends on the
@@ -211,7 +223,7 @@ in_wsl_run() {
 }
 
 run_locked() {
-  local branch="$1" sha="$2" run="$3" logs status now
+  local branch="$1" sha="$2" run="$3" again="$4" logs status now
   cd "$clone"
   git fetch -q --prune origin
   now="$(git rev-parse -q --verify "origin/$branch^{commit}" || true)"
@@ -237,7 +249,7 @@ run_locked() {
 
   logs="$run/logs"
   mkdir -p "$logs"
-  git rev-parse --short origin/main >"$run/main"
+  git rev-parse origin/main >"$run/main"
   echo "gate.sh: $branch merged with origin/main at $(git rev-parse --short HEAD) in WSL" >&2
   if ! pnpm install --frozen-lockfile >"$logs/install.log" 2>&1; then
     printf 'FAIL  %-7s  %s  log: %s\n' linux install "$(display_path "$logs/install.log")"
@@ -245,7 +257,8 @@ run_locked() {
     exit 1
   fi
   status=0
-  bash scripts/ci/check.sh all --full >"$logs/linux.log" 2>&1 || status=$?
+  WAVE_GATE_PROOFS="$state/proofs" WAVE_GATE_AGAIN="$again" \
+    bash scripts/ci/check.sh all --full >"$logs/linux.log" 2>&1 || status=$?
   failed=0
   report linux "$logs/linux.log" "$status" "$logs" "all --full"
   exit "$failed"
@@ -463,6 +476,9 @@ windows_gate() {
   fi
   failed="$linux"
   skips="$(grep '^skip ' "$out" || true)"
+  # The Windows lane alone can't see a change on main while the gate waited.
+  # Require evidence from the merged tree as well as Windows' own successful jobs.
+  if ! grep -q '^reuse linux *desktop-checks ' "$out"; then again=--again; fi
   rm -f "$out"
 
   # Windows runs CI's Windows legs and each job WSL skipped that it can run (the Android SDK's,
@@ -516,7 +532,9 @@ windows_gate() {
     logs="$base/$$"
     rm -rf "$logs"
     mkdir -p "$logs"
-    (cd "$lane" && CI=true bash scripts/ci/check.sh "${wanted[@]}" --full) \
+    (cd "$lane" && CI=true WAVE_GATE_AGAIN="$again" \
+      WAVE_GATE_PROOFS="$(git rev-parse --path-format=absolute --git-common-dir)/wave-gate-proofs" \
+      bash scripts/ci/check.sh "${wanted[@]}" --full) \
       >"$logs/windows.log" 2>&1 || status=$?
     out="$(report windows "$logs/windows.log" "$status" "$logs" "${wanted[*]} --full")" || true
     grep -v '^skip ' <<<"$out" || true
