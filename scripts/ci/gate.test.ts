@@ -197,6 +197,42 @@ const setup = async ({ withCheck = true, cloned = true } = {}) => {
 
 describe("gate.sh", { concurrency: true }, () => {
   describe("<branch>", () => {
+    it("reports reused jobs and requires separate Windows evidence after a phone edit", async () => {
+      const { main, branch, gate } = await setup();
+      mkdirSync(`${main}/apps/mobile/src`, { recursive: true });
+      const run = readFileSync(new URL("check.sh", import.meta.url), "utf8");
+      // Run the real selector on both simulated platforms. The expensive steps are no-ops.
+      script(`${main}/scripts/ci/step.sh`, "#!/bin/sh\nexit 0\n");
+      await branch("fix/1-phone", {
+        "scripts/ci/check.sh": `#!/bin/bash
+unset GITHUB_ACTIONS GITHUB_EVENT_NAME CI_STEP_TIMES BASE_REF RUNNER_TEMP BUILT_APK
+CHECK_OS="\${WAVE_TEST_OS:-windows}"
+${run}`,
+        "apps/mobile/src/Player.tsx": "first",
+      });
+      const first = await gate("fix/1-phone");
+      assert.equal(first.status, 0, first.stdout + first.stderr);
+      assert.match(first.stdout, /^pass +windows +desktop-build$/m);
+      writeFileSync(`${main}/apps/mobile/src/Player.tsx`, "second");
+      await git(main, "commit", "-qam", "more phone changes");
+      await git(main, "push", "-q", "origin", "fix/1-phone");
+      const next = await gate("fix/1-phone");
+      assert.equal(next.status, 0, next.stdout + next.stderr);
+      assert.match(next.stdout, /^reuse +linux +desktop-app +passed at /m);
+      assert.match(next.stdout, /^reuse +windows +desktop-build +passed at /m);
+      assert.match(next.stdout, /^pass +linux +android-bundle$/m);
+    });
+
+    it("rechecks the same branch when main advances under its recent result", async () => {
+      const { branch, gate, onMain, lines } = await setup();
+      await branch("feat/1-x", { "b.txt": "new" });
+      assert.equal((await gate("feat/1-x")).status, 0);
+      await onMain({ "jobs.txt": "static linux fail\n" });
+      const changed = await gate("feat/1-x");
+      assert.equal(changed.status, 1, changed.stdout + changed.stderr);
+      assert.deepEqual(lines("checks"), ["linux all --full", "linux all --full"]);
+    });
+
     it("merges the branch with the newest origin/main in the WSL clone, installs, and passes", async () => {
       const { main, home, onMain, branch, gate, lines } = await setup();
       await branch("feat/1-x", { "jobs.txt": "static linux pass\ndesktop-checks both pass\n" });
