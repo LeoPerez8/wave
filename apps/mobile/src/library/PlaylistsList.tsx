@@ -283,8 +283,9 @@ export function PlaylistsList({ empty }: { empty: string }) {
   ) {
     return (
       <View className="flex-1">
-        <PlaylistsHeader count={playlists.length} footer={<FavoritesExportLine />} />
         <PlaylistViewportExperiment
+          header={header}
+          lead={lead}
           playlists={playlists}
           layout={layout}
           onOpen={(playlist) => openPlaylist(playlist.id, playlist)}
