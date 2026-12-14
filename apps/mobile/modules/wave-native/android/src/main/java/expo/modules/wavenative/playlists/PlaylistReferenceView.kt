@@ -37,6 +37,12 @@ class PlaylistReferenceView(context: Context, appContext: AppContext) : ExpoView
   private val onTiming by EventDispatcher()
   private val handler = Handler(Looper.getMainLooper())
   private val hold = PlaylistHold()
+  private val swipe = PlaylistSwipe()
+  private var velocity: android.view.VelocityTracker? = null
+  private var armed = false
+  private var leftSwipe: PlaylistSwipeAction? = null
+  private var rightSwipe: PlaylistSwipeAction? = null
+  var onSlide: ((Float, PlaylistSwipeAction?, Boolean) -> Unit)? = null
   private val slop = ViewConfiguration.get(context).scaledTouchSlop
   private val host = PlaylistReferenceHost(maxRows = 1)
   private var version = 0L
@@ -62,7 +68,11 @@ class PlaylistReferenceView(context: Context, appContext: AppContext) : ExpoView
     setOnLongClickListener { showMenu(SystemClock.uptimeMillis()); true }
   }
 
-  fun bind(json: String?) {
+  fun bind(json: String?, swipeLeft: PlaylistSwipeAction? = null, swipeRight: PlaylistSwipeAction? = null) {
+    cancelPendingInputEvents()
+    isPressed = false
+    leftSwipe = null
+    rightSwipe = null
     clearGesture()
     dialog?.dismiss()
     dialog = null
@@ -77,27 +87,50 @@ class PlaylistReferenceView(context: Context, appContext: AppContext) : ExpoView
     if (json == null) return
     val data = JSONObject(json)
     val labels = data.getJSONObject("actions")
+    if (!data.optBoolean("selecting")) {
+      leftSwipe = swipeLeft
+      rightSwipe = swipeRight
+    }
     val row = PlaylistReferenceRow(data.getLong("id"), data.getString("title"),
-      labels.keys().asSequence().toSet() + "open")
+      labels.keys().asSequence().toSet() + "open" +
+        listOfNotNull(leftSwipe?.let { "left:" + it.action }, rightSwipe?.let { "right:" + it.action }))
     if (!host.publish(PlaylistReferenceSnapshot(version, data.getString("scope"), listOf(row)))) return
     binding = data
-    isEnabled = true
+    isEnabled = data.optBoolean("enabled", true)
+    isClickable = isEnabled
     importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
-    isLongClickable = !data.optBoolean("selecting")
+    isLongClickable = isEnabled && !data.optBoolean("selecting")
     contentDescription = data.getString("description")
   }
 
   override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
     super.onInitializeAccessibilityNodeInfo(info)
-    if (binding?.optBoolean("selecting") == true) {
+    info.isCheckable = false
+    info.isChecked = false
+    if (isEnabled && binding?.optBoolean("selecting") == true) {
       info.className = android.widget.CheckBox::class.java.name
       info.isCheckable = true
       info.isChecked = isSelected
     } else info.className = Button::class.java.name
     info.text = binding?.getString("title")
+    leftSwipe?.let { info.addAction(AccessibilityNodeInfo.AccessibilityAction(android.R.id.button1, it.accessibilityLabel)) }
+    rightSwipe?.let { info.addAction(AccessibilityNodeInfo.AccessibilityAction(android.R.id.button2, it.accessibilityLabel)) }
+  }
+
+  override fun performAccessibilityAction(action: Int, arguments: android.os.Bundle?): Boolean {
+    when (action) {
+      android.R.id.button1 -> leftSwipe?.let { send("left:" + it.action, nextGesture()); return true }
+      android.R.id.button2 -> rightSwipe?.let { send("right:" + it.action, nextGesture()); return true }
+    }
+    return super.performAccessibilityAction(action, arguments)
   }
 
   private fun clearGesture() {
+    swipe.cancel()
+    velocity?.recycle()
+    velocity = null
+    armed = false
+    onSlide?.invoke(0f, null, false)
     hold.cancel()
     handler.removeCallbacks(wake)
   }
@@ -122,22 +155,55 @@ class PlaylistReferenceView(context: Context, appContext: AppContext) : ExpoView
 
   override fun onTouchEvent(event: MotionEvent): Boolean {
     val data = binding ?: return false
+    if (!isEnabled) return false
     if (data.optBoolean("selecting")) return super.onTouchEvent(event)
     when (event.actionMasked) {
       MotionEvent.ACTION_DOWN -> {
         clearGesture()
+        if (leftSwipe != null || rightSwipe != null) {
+          swipe.start()
+          velocity = android.view.VelocityTracker.obtain().also { it.addMovement(event) }
+        }
         x = event.x
         y = event.y
         val delay = data.getLong("delay")
         hold.start(version, event.downTime, delay)
         handler.postAtTime(wake, event.downTime + delay)
       }
-      MotionEvent.ACTION_MOVE -> if (abs(event.x - x) > slop || abs(event.y - y) > slop) clearGesture()
+      MotionEvent.ACTION_MOVE -> {
+        val dx = event.x - x
+        val dy = event.y - y
+        velocity?.addMovement(event)
+        if (swipe.move(dx, dy, slop)) {
+          hold.cancel()
+          handler.removeCallbacks(wake)
+          parent.requestDisallowInterceptTouchEvent(true)
+          val action = if (dx < 0) leftSwipe else rightSwipe
+          val ready = action != null && swipe.armed(dx, width) != null
+          if (ready && !armed) performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
+          armed = ready
+          onSlide?.invoke(if (action == null) 0f else dx, action, ready)
+        } else if (abs(dx) > slop || abs(dy) > slop) clearGesture()
+      }
       MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_POINTER_DOWN -> clearGesture()
       MotionEvent.ACTION_UP -> {
         handler.removeCallbacks(wake)
+        val speed = velocity?.run {
+          addMovement(event)
+          computeCurrentVelocity(1000)
+          xVelocity / resources.displayMetrics.density
+        } ?: 0f
+        val side = swipe.release(event.x - x, width, speed)
+        val action = when (side) {
+          "left" -> leftSwipe
+          "right" -> rightSwipe
+          else -> null
+        }
         expire(event.eventTime)
-        if (hold.release(version)) performClick()
+        val tap = hold.release(version)
+        clearGesture()
+        if (action != null) send("$side:" + action.action, nextGesture())
+        else if (tap) performClick()
       }
     }
     return true
@@ -145,11 +211,13 @@ class PlaylistReferenceView(context: Context, appContext: AppContext) : ExpoView
 
   private fun expire(now: Long = SystemClock.uptimeMillis()) {
     val expiry = hold.expire(version, now) ?: return
+    clearGesture()
     if (isShown && hasWindowFocus()) showMenu(expiry)
   }
 
   private fun send(action: String, gesture: Long) {
     val data = binding ?: return
+    if (!isEnabled || !isAttachedToWindow || !isShown) return
     val command = host.intent(version, data.getLong("id"), action, gesture.toString()) ?: return
     val payload = mapOf("action" to command.action, "gesture" to gesture.toDouble(),
       "binding" to data.getString("key"), "atMs" to System.nanoTime() / 1e6)

@@ -1,10 +1,5 @@
+import { useRowDirections } from "./useRowDirections";
 import {
-  isDisliked,
-  NO_DISLIKES,
-  songRowSwipeDirections,
-  songRowTrackId,
-  streamedArtistLink,
-  swipesChoose,
   ytDownloadStatus,
   type QueueContext,
   type RowMenuAction,
@@ -22,22 +17,14 @@ import {
 } from "react";
 import type { AccessibilityActionInfo } from "react-native";
 
-import { useDislikedSongs } from "@/library/dislikes";
 import { useFavoriteIds, useFavoriteWithoutFileVideos } from "@/library/favorites";
-import { useCurrentPath } from "@/library/routes";
 import { useSightedStore } from "@/lib/screenSight";
 import type { MenuOptions } from "@/playback/ActionsMenu";
 import { useCurrentPlayingIds } from "@/playback/hooks";
 import { unavailableStreamedVideos } from "@/playback/PlayHistory";
-import { lyricsAndGenreLookupsEnabled } from "@/settings/lyricsAndGenre";
-import { useSwipeSettings } from "@/settings/swipeActions";
 import { ytMusicEnabled, useYtMusicEnabled } from "@/settings/ytMusic";
-import { knownLibraryFinder } from "@/ytmusic/libraryFinder";
-import { ytAlbumPageHere } from "@/ytmusic/routes";
-import { streamedArtistContextNow } from "@/ytmusic/streamedArtist";
 import { useSongListDownloads } from "@/ytmusic/YtDownloads";
 import { online, subscribeConnectivity } from "@/native/waveNative";
-import type { NativeYtSong } from "@/native/waveYtMusic";
 
 import { SongRow } from "./SongRow";
 import { createSongListModel, type SongRowPresentation } from "./songListModel";
@@ -121,13 +108,8 @@ export function useSongRows<T>({
   const favorites = useFavoriteIds();
   const pending = useFavoriteWithoutFileVideos();
   const downloads = useSongListDownloads();
-  const settings = useSwipeSettings();
-  // Only a direction set to Dislike shows whether a song is disliked: unfollowed otherwise.
-  const dislikeSwipes = swipesChoose(settings, "dislike");
-  const followedDislikes = useDislikedSongs(dislikeSwipes);
-  const disliked = dislikeSwipes ? followedDislikes : NO_DISLIKES;
-  const here = useCurrentPath(false);
   const ytMusic = useYtMusicEnabled();
+  const { directionsOf, settings, here, disliked } = useRowDirections(ytMusic);
   const { language } = useLocalisation();
   const unplayable = useSightedStore(
     unavailableStreamedVideos.subscribe,
@@ -225,53 +207,6 @@ export function useSongRows<T>({
     const item = current.items.get(key);
     if (item !== undefined) current.onRowAction?.(item, name);
   }, []);
-
-  const directionsOf = useCallback(
-    (entry: SongListEntry, starred: boolean, state: ReturnType<typeof songRowState>["state"]) => {
-      const { source } = entry;
-      if (source.kind === "ytMusic")
-        return songRowSwipeDirections(
-          {
-            kind: "ytMusic",
-            options: {
-              favorite: starred,
-              // By its video, or as the Library song it is by now, as its menu reads it.
-              disliked: isDisliked(disliked, {
-                id: knownLibraryFinder()?.(source.song)?.id,
-                videoId: source.song.videoId,
-              }),
-              album: (source.song as NativeYtSong).albumId,
-              ytAlbumHere: ytAlbumPageHere(here),
-              ytMusic,
-              inPlaylist: entry.facts?.inPlaylist === true,
-            },
-            download: state.download,
-            inLibrary: knownLibraryFinder() === null || knownLibraryFinder()?.(source.song) != null,
-            artists: streamedArtistLink(source.song.artists ?? [], streamedArtistContextNow()),
-          },
-          settings,
-        );
-      if (source.kind === "unavailable")
-        return songRowSwipeDirections({ kind: "unavailable" }, settings);
-      if (entry.facts === undefined) return NO_SWIPE;
-      return songRowSwipeDirections(
-        {
-          kind: "track",
-          item: {
-            ...entry.facts,
-            favorite: starred,
-            // The set holds a disliked Library song's Track id, whatever key keeps it (Core's `dislikedSongs`).
-            disliked: disliked.has(songRowTrackId(source) ?? ""),
-            download: state.download,
-          },
-          here,
-          onlineLookups: lyricsAndGenreLookupsEnabled(),
-        },
-        settings,
-      );
-    },
-    [here, ytMusic, settings, disliked],
-  );
 
   /** What [item]'s row shows, or null for a non-song slot. */
   const shownOf = useCallback(
