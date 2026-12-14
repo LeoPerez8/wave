@@ -709,6 +709,18 @@ test("a sheet that never lays out dismisses once and releases Home", async () =>
   assert.equal(frames.length, 0);
 });
 
+test("TalkBack waits for the sheet to draw before focusing its actions", async () => {
+  frames = [];
+  probe().reader = true;
+  const host = await mount();
+  await openSheetFrom(ROW);
+  assert.equal(probe().focused, 0);
+  assert.equal(layerOf(host).props.importantForAccessibility, "no-hide-descendants");
+  await act(() => frameAt(1016));
+  assert.equal(layerOf(host).props.importantForAccessibility, "auto");
+  assert.equal(probe().focused, 1);
+});
+
 test("the idle menu keeps its glass and slots across sheets without retaining the last actions", async () => {
   const host = await mount();
   const glass = host.root.findByType("glass" as never);

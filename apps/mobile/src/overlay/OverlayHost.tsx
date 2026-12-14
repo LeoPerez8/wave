@@ -357,6 +357,11 @@ function OverlayCard({
   // The veil is read first: the heading it settles may change the card's height. When it
   // settles the heading the hidden layout drew, the card's height is read at once, so one
   // render places the card (#1560); otherwise it's read after the heading changes.
+  const measureCard = useCallback(() => {
+    const height = card.current?.offsetHeight ?? 0;
+    if (height > 0) setCardHeight(height);
+    return height > 0;
+  }, [setCardHeight]);
   const [drawnHeading] = useState(showsHeading);
   // The touch already armed the shell. Fill a late card in this commit.
   const contentIn = !idle;
@@ -372,14 +377,12 @@ function OverlayCard({
       sheet || cardShowsHeading({ window: measuredVeil ?? opening.window, ...opening.origin });
     setSettledHeading(settled);
     if (settled !== drawnHeading || !contentIn) return;
-    const height = card.current?.offsetHeight ?? 0;
-    if (height > 0) setCardHeight(height);
-  }, [opening, drawnHeading, contentIn, placeVeil, sheet, idle, setCardHeight]);
+    measureCard();
+  }, [opening, drawnHeading, contentIn, placeVeil, sheet, idle, measureCard]);
   useLayoutEffect(() => {
     if (settledHeading === null || settledHeading === drawnHeading || !contentIn) return;
-    const height = card.current?.offsetHeight ?? 0;
-    if (height > 0) setCardHeight(height);
-  }, [settledHeading, drawnHeading, contentIn, setCardHeight]);
+    measureCard();
+  }, [settledHeading, drawnHeading, contentIn, measureCard]);
 
   // The persistent shell may still be display:none at the first Fabric read (#2207).
   useLayoutEffect(() => {
@@ -387,12 +390,7 @@ function OverlayCard({
     let active = true;
     let firstFrame: number | undefined;
     const retry = (at: number) => {
-      if (!active) return;
-      const height = card.current?.offsetHeight ?? 0;
-      if (height > 0) {
-        setCardHeight(height);
-        return;
-      }
+      if (!active || measureCard()) return;
       firstFrame ??= at;
       if (at - firstFrame >= SHEET_LAYOUT_TIMEOUT_MS) {
         appLog("warn", "WaveTiming", "Menu sheet dismissed after waiting for layout");
@@ -405,7 +403,7 @@ function OverlayCard({
     return () => {
       active = false;
     };
-  }, [sheet, hidden, measured, entry, setCardHeight]);
+  }, [sheet, hidden, measured, entry, measureCard]);
 
   // A long press's menu is timed to its first frame and its entrance's end (#1555).
   const originKey = entry.origin?.key;
@@ -490,19 +488,34 @@ function OverlayCard({
     if (entry.closing && !measured) removeOverlay(entry.id);
   }, [entry.closing, measured, entry.id]);
 
+  // A measured sheet can still be transparent until the first step of its entrance.
+  const [visibleSheet, setVisibleSheet] = useState<number | null>(null);
+  const accessible =
+    frontmost &&
+    measured &&
+    !hidden &&
+    !entry.closing &&
+    (!sheet || !screenReader || visibleSheet === entry.id);
+  useEffect(() => {
+    if (!screenReader || !sheet || hidden || !measured || entry.closing) return;
+    let active = true;
+    const check = () => {
+      if (!active) return;
+      if (progress.get() > 0) setVisibleSheet(entry.id);
+      else requestAnimationFrame(check);
+    };
+    requestAnimationFrame(check);
+    return () => {
+      active = false;
+    };
+  }, [screenReader, sheet, hidden, measured, entry.id, entry.closing, progress]);
+
   // Screen readers move into the card as it opens; without one there is nothing to move (#1642).
   useEffect(() => {
-    if (
-      screenReader &&
-      measured &&
-      frontmost &&
-      !hidden &&
-      !entry.closing &&
-      card.current !== null
-    ) {
+    if (screenReader && accessible && card.current !== null) {
       AccessibilityInfo.sendAccessibilityEvent(card.current, "focus");
     }
-  }, [screenReader, measured, frontmost, hidden, entry.closing]);
+  }, [screenReader, accessible]);
 
   // A prepared card's content is rendered once: opening it re-renders the card around it, not
   // its content. So is a menu's, whose content reads its own state (#1641). Any other card
@@ -651,9 +664,7 @@ function OverlayCard({
         ref={layer}
         style={[StyleSheet.absoluteFill, layerStyle]}
         pointerEvents={entry.closing || hidden ? "none" : "box-none"}
-        importantForAccessibility={
-          frontmost && measured && !hidden ? "auto" : "no-hide-descendants"
-        }
+        importantForAccessibility={accessible ? "auto" : "no-hide-descendants"}
       >
         <Animated.View
           style={[StyleSheet.absoluteFill, veilStyle]}
