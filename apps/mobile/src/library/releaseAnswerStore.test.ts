@@ -147,3 +147,34 @@ test("an unchanged answer preserves its snapshot and does no storage or publicat
   store.put("song", { ...found, version: 4 });
   assert.equal(changes, 1);
 });
+
+test("sparse lookups yield between misses and reuse the answer directory for later edits", async () => {
+  const storage = phone();
+  storage.data.delete("releaseDates.answers");
+  let directories = 0;
+  let turns = 0;
+  const store = releaseAnswerStore({
+    ...storage,
+    getAllKeysAsync: async () => {
+      directories++;
+      return [];
+    },
+    getItemSync: () => {
+      throw Error("unexpected sync miss");
+    },
+  });
+  const keys = Array.from({ length: 10000 }, (_, i) => String(i));
+  await store.warm(
+    keys,
+    () => turns < 2,
+    async () => {
+      turns++;
+    },
+  );
+  assert.equal(turns, 2);
+  await store.warm(["new"], () => true);
+  assert.equal(store.read("another"), undefined);
+  assert.equal(directories, 1);
+  store.put("another", found);
+  assert.deepEqual(store.read("another"), found);
+});
