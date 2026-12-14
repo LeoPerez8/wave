@@ -160,6 +160,7 @@ describe("search index follower", () => {
 });
 
 const song = (titleSort: string, artistSort: string, path: string | null) => ({
+  id: 1,
   titleSort,
   artistSort,
   path,

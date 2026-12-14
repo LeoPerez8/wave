@@ -236,8 +236,8 @@ export const createSearchCatalog = <S extends string, E extends SearchEntry>(
           }
           const from = low;
           const next = base.slice();
-          next.splice(from, 1);
           if (rows.length === 0) {
+            next.splice(from, 1);
             source.given = next;
             source.pending = {
               rows: next,
@@ -251,14 +251,20 @@ export const createSearchCatalog = <S extends string, E extends SearchEntry>(
             return true;
           }
           const row = rows[0]!;
-          low = 0;
-          high = next.length;
-          while (low < high) {
-            const mid = (low + high) >>> 1;
-            if (order(next[mid], row) <= 0) low = mid + 1;
-            else high = mid;
+          // Equal keys keep their original position among tied matches.
+          const unchanged = order(base[from], row) === 0;
+          let to = from;
+          if (!unchanged) {
+            next.splice(from, 1);
+            low = 0;
+            high = next.length;
+            while (low < high) {
+              const mid = (low + high) >>> 1;
+              if (order(next[mid], row) <= 0) low = mid + 1;
+              else high = mid;
+            }
+            to = low;
           }
-          const to = low;
           const rankAt = (slot: number) => sourceEntries[slot >= from ? slot + 1 : slot]?.order;
           const before = rankAt(to - 1);
           const after = rankAt(to);
@@ -271,7 +277,8 @@ export const createSearchCatalog = <S extends string, E extends SearchEntry>(
                   ? before + 1
                   : (before + after) / 2;
           if ((before === undefined || before < rank) && (after === undefined || rank < after)) {
-            next.splice(to, 0, row);
+            if (unchanged) next[to] = row;
+            else next.splice(to, 0, row);
             source.given = next;
             source.pending = {
               rows: next,

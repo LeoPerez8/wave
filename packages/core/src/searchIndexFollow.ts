@@ -154,6 +154,7 @@ export const createSearchIndexFollower = <S extends string>(options: {
 
 /** What orders a song as the Library's songs list reads them. */
 export interface SongReadKeys {
+  readonly id: number;
   readonly titleSort: string;
   readonly artistSort: string;
   readonly path: string | null;
@@ -169,10 +170,11 @@ const compareBinary = (a: string | null, b: string | null): number => {
 
 /**
  * The order the songs list is read in (the client's `BY_TITLE`: title sort
- * key, artist sort key, path), so songs patched into the index (`patch`) sit
+ * key, artist sort key, path, Track id), so songs patched into the index (`patch`) sit
  * where a whole read would put them and ties rank the same.
  */
 export const compareSongReadOrder = (a: SongReadKeys, b: SongReadKeys): number =>
   compareBinary(a.titleSort, b.titleSort) ||
   compareBinary(a.artistSort, b.artistSort) ||
-  compareBinary(a.path, b.path);
+  compareBinary(a.path, b.path) ||
+  a.id - b.id;
