@@ -725,6 +725,8 @@ function PlayerSurface({
       value={sheetOffset}
       boundary={sheetHeight}
       relation="below"
+      // Closed, the sheet sits below the screen: drawn there, the first open has it ready.
+      drawsHidden
     >
       {children}
     </NativeVisibilitySurface>

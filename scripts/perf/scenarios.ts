@@ -637,6 +637,17 @@ export const SCENARIOS: readonly Scenario[] = [
     warmup: 1,
   },
   {
+    name: "now-playing-skipped",
+    summary:
+      "The mini player's Next track (unmeasured), then Mini player › Now Playing and its Close button: an open after the song changed behind the closed sheet (#2237).",
+    steps: () => [
+      { ...OPEN_NOW_PLAYING, before: [{ kind: "tap", target: { desc: "Next track" } }] },
+      CLOSE_NOW_PLAYING,
+    ],
+    iterations: 10,
+    warmup: 1,
+  },
+  {
     name: "now-playing-first",
     summary: "The first Mini player › Now Playing after a launch.",
     coldEachIteration: true,
