@@ -37,7 +37,7 @@ class PlaylistFilesTest {
 
   @Test
   fun aFileOnStorageHasItsPath() {
-    assertEquals("/storage/emulated/0/Playlists/Drive.m3u", path("primary:Playlists/Drive.m3u")?.replace(java.io.File.separatorChar, '/'))
+    assertEquals("/storage/emulated/0/Playlists/Drive.m3u", path("primary:Playlists/Drive.m3u"))
   }
 
   @Test

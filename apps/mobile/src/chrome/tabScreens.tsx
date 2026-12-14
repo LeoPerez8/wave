@@ -14,7 +14,6 @@ import {
   type TabBarTab,
   type TabScreens,
 } from "@wave/core";
-import { NavigationProvider } from "expo-router/build/react-navigation/core/NavigationProvider";
 import type { TabSlot } from "expo-router/ui";
 import {
   memo,
@@ -25,7 +24,6 @@ import {
   useState,
   useSyncExternalStore,
   type ComponentProps,
-  type ComponentType,
   type ReactNode,
 } from "react";
 import { StyleSheet, View } from "react-native";
@@ -68,14 +66,6 @@ export const TAB_SCREENS = tabScreensOf(
   process.env.EXPO_PUBLIC_WAVE_TABS,
   tabScreensEffects(measuredVerdict()),
 );
-
-export const nativeTabs =
-  TAB_SCREENS.uiSwitch &&
-  process.env.EXPO_PUBLIC_WAVE_PERF === "1" &&
-  process.env.EXPO_PUBLIC_WAVE_NATIVE_TABS === "1" &&
-  (require("react-native") as typeof import("react-native")).Platform.OS === "android"
-    ? (require("./NativeTabSurface") as typeof import("./NativeTabSurface"))
-    : null;
 
 let logged = false;
 
@@ -139,7 +129,7 @@ export const warmedTabs = (): readonly TabBarTab[] => warmed;
  * too (`router.prefetch`, applied in a transition); `renderTabScreens` then builds it hidden.
  */
 export const warmTabScreen = (tab: TabBarTab): void => {
-  if (nativeTabs || warmed.includes(tab)) return;
+  if (warmed.includes(tab)) return;
   warmed = [...warmed, tab];
   for (const listener of warmedListeners) listener();
   router.prefetch(TAB_PATH[tab]);
@@ -151,38 +141,16 @@ export const warmTabScreen = (tab: TabBarTab): void => {
  * unmounted and built again on its next visit. The list keeps its identity while it holds the
  * same tabs (`sameKeptTabs`), so a switch between kept tabs doesn't draw the navigator for it.
  */
-export function useKeptTabs(
-  tab: TabBarTab | null,
-  bar: TabBar,
-  lifecycle = nativeTabs?.followTabLifetime,
-): readonly TabBarTab[] {
+export function useKeptTabs(tab: TabBarTab | null, bar: TabBar): readonly TabBarTab[] {
   const warm = useSyncExternalStore(subscribeWarmed, readWarmed);
   const [state, setState] = useState<{
     kept: readonly TabBarTab[];
     shown: readonly TabBarTab[];
     warm: readonly TabBarTab[];
   }>({ kept: [], shown: [], warm: [] });
-  const visits = useRef(state.kept);
-  useLayoutEffect(() => {
-    visits.current = state.kept;
-  }, [state.kept]);
-  useLayoutEffect(() => {
-    if (!lifecycle) return;
-    return lifecycle((kind) => {
-      // Withdraw the old surface before React unmounts it. A tap during that
-      // commit must go through the router, just like a first visit.
-      const [current, hidden] = visits.current;
-      if (!current || !hidden) return;
-      if ((kind === "plays" || kind === "streamed") && hidden !== "index") return;
-      attachedOnUi.set([current]);
-      visits.current = [current];
-      setState((previous) => ({ ...previous, kept: [current] }));
-    });
-  }, [lifecycle]);
-  const limit = lifecycle ? Math.min(2, TAB_SCREENS.retain) : TAB_SCREENS.retain;
-  let kept = keepTabs(state.kept, tab, bar, limit);
+  let kept = keepTabs(state.kept, tab, bar, TAB_SCREENS.retain);
   // A warm request counts once: a warmed tab that later leaves isn't brought back.
-  if (!lifecycle && warm !== state.warm)
+  if (warm !== state.warm)
     for (const next of warm)
       if (!state.warm.includes(next)) kept = warmTab(kept, next, bar, TAB_SCREENS.retain);
   const shown = sameKeptTabs(state.shown, kept);
@@ -236,26 +204,7 @@ export function useAttachedOnUi(attached: readonly TabBarTab[]): void {
  * (`display: none`) until JS's commit [focused]s it, and steps aside while the UI thread shows an
  * attached one (`coveredOnUi`). Screen readers follow JS's commit.
  */
-const NativeSurface = nativeTabs?.NativeTabSurface;
-
-function UiSwitchedTab(props: {
-  name: string;
-  focused: boolean;
-  attached: boolean;
-  children: ReactNode;
-}) {
-  if (!NativeSurface) return <ControlTab {...props} />;
-  return (
-    <NativeSurface
-      name={props.name}
-      style={[styles.laidOut, !props.attached && !props.focused && styles.outOfSight]}
-    >
-      {props.children}
-    </NativeSurface>
-  );
-}
-
-function ControlTab({
+function UiSwitchedTab({
   name,
   focused,
   attached,
@@ -396,36 +345,6 @@ const TabContent = memo(
   },
 );
 
-// Resolve on the first Library visit, never on Home's launch.
-function NativeLibrary() {
-  const { LibrarySurface } = require("./LibrarySurface") as typeof import("./LibrarySurface");
-  return <LibrarySurface />;
-}
-
-// Library is a leaf. Provide the router's focus, blur and re-tap events without
-// mounting its SceneView or keeping a descriptor and nested navigator alive.
-type LiveRoute = ComponentProps<typeof NavigationProvider>["route"];
-const isLiveLibrary = (route: TabDescriptor["route"]): route is LiveRoute =>
-  route.name === "library" && route.key !== undefined;
-
-const LibrarySlot = memo(function LibrarySlot({
-  route,
-  navigation,
-  Surface,
-}: Pick<TabDescriptor, "navigation"> & { route: LiveRoute; Surface: ComponentType }) {
-  return (
-    <NavigationProvider route={route} navigation={navigation}>
-      <ScreenKey value={route.key}>
-        <PageGradientScope>
-          <RenderCost name="tab:library">
-            <Surface />
-          </RenderCost>
-        </PageGradientScope>
-      </ScreenKey>
-    </NavigationProvider>
-  );
-});
-
 /**
  * Renders the tab screens for `TabSlot` as expo-router's default does, with [screens]' choices
  * (`TAB_SCREENS`): a tab not [kept] isn't rendered while hidden (a kept one is, even before its
@@ -439,7 +358,6 @@ export const renderTabScreens =
     kept: readonly string[],
     screens: TabScreens = TAB_SCREENS,
     attached: readonly string[] = NONE,
-    library: ComponentType | null = nativeTabs ? NativeLibrary : null,
   ): RenderTab =>
   (descriptor, { isFocused, loaded }) => {
     const name = descriptor.route.name;
@@ -447,20 +365,13 @@ export const renderTabScreens =
     // A kept tab renders hidden even before its first visit: a warmed one (`warmTabScreen`).
     if (!isFocused && (isTab(name) ? !kept.includes(name) : lazy && !loaded)) return null;
     if (screens.uiSwitch) {
-      const content =
-        library && isLiveLibrary(descriptor.route) ? (
-          <LibrarySlot
-            route={descriptor.route}
-            navigation={descriptor.navigation}
-            Surface={library}
-          />
-        ) : (
-          <TabContent
-            name={name}
-            descriptor={descriptor}
-            childState={childStateOf(descriptor.route)}
-          />
-        );
+      const content = (
+        <TabContent
+          name={name}
+          descriptor={descriptor}
+          childState={childStateOf(descriptor.route)}
+        />
+      );
       return (
         <TabShown key={descriptor.route.key} focused={isFocused}>
           <UiSwitchedTab name={name} focused={isFocused} attached={attached.includes(name)}>

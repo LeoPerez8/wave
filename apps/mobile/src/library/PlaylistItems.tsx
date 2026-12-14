@@ -247,13 +247,6 @@ const DraggableEntry = memo(function DraggableEntry({
   );
 });
 
-const PlaylistDetailViewport =
-  process.env.EXPO_PUBLIC_WAVE_PERF === "1" &&
-  process.env.EXPO_PUBLIC_WAVE_NATIVE_PLAYLIST_VIEWPORT === "1"
-    ? (require("./PlaylistViewportExperiment") as typeof import("./PlaylistViewportExperiment"))
-        .PlaylistDetailViewport
-    : null;
-
 type Props = {
   customOrder?: boolean;
   releaseDates?: PlaylistDates | undefined;
@@ -387,14 +380,7 @@ export function PlaylistItems({
     target: tracksOf,
   });
   const list = useRef<LegendListRef>(null);
-  const nativeRows =
-    PlaylistDetailViewport !== null &&
-    read.length > 0 &&
-    !preview &&
-    !releaseDates &&
-    members === NO_MEMBERS;
-  const find = useFindInLegendList(list, order, entryText, true, false, !nativeRows);
-  const [viewportHeight, setViewportHeight] = useState(0);
+  const find = useFindInLegendList(list, order, entryText, true, false, true);
   // The rows shown: the whole playlist, or the songs the query finds, in playlist order.
   const { found, shown } = find;
   const reorderable = found === null && customOrder && !preview;
@@ -423,7 +409,7 @@ export function PlaylistItems({
   // The rows start under the head (the Find field and the playlist's head).
   const [lead, setLead] = useState(0);
   // Filtered rows cannot be dragged. Keep the full order until dragging resumes.
-  const keys = useMemo(() => (nativeRows ? [] : order.map(entryKey)), [nativeRows, order]);
+  const keys = useMemo(() => order.map(entryKey), [order]);
   const { drag, rowDrag, liftedStyle, height, scroll, scrollRef } = useRowDrag({
     keys,
     bottomInset,
@@ -435,18 +421,6 @@ export function PlaylistItems({
     onDrop: (_key, from, to) => void reorder(from, to),
   });
   const pill = useGoToSuggestionsPill(scrollRef);
-  const outerOffset = useRef<number | null>(null);
-  const searching = found !== null;
-  useLayoutEffect(() => {
-    if (!nativeRows) return;
-    if (searching && outerOffset.current === null) {
-      outerOffset.current = scroll.get();
-      scrollRef.current?.scrollTo({ y: 0, animated: false });
-    } else if (!searching && outerOffset.current !== null) {
-      scrollRef.current?.scrollTo({ y: outerOffset.current, animated: false });
-      outerOffset.current = null;
-    }
-  }, [nativeRows, searching, scroll, scrollRef]);
   // The title's scroll is a tap's: it doesn't keep the pill.
   useCompactTitleList({ list, find, scroll, onGoUp: pill.tapped });
 
@@ -507,8 +481,7 @@ export function PlaylistItems({
     () => ({ drag, recommendations: recommendationSelection }),
     [drag, recommendationSelection],
   );
-  const bodyHeight = Math.min(viewportHeight, shown.length * ROW);
-  const suggestionsTop = lead + (nativeRows ? bodyHeight : shown.length * ROW);
+  const suggestionsTop = lead + shown.length * ROW;
   useLayoutEffect(() => {
     // Before the head's height is known the section's place would read too high, as in sight.
     recommendationsTop.set(recommending && lead > 0 ? suggestionsTop : Number.POSITIVE_INFINITY);
@@ -745,57 +718,6 @@ export function PlaylistItems({
     ),
     [find, header, canAddSongs, found, selecting, playlistId, path],
   );
-  if (PlaylistDetailViewport && nativeRows) {
-    return (
-      <FindFrame find={find}>
-        <Animated.ScrollView
-          ref={scrollRef}
-          nestedScrollEnabled
-          keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="on-drag"
-          onLayout={(event) => {
-            const measured = event.nativeEvent.layout.height;
-            setViewportHeight(measured);
-            height.set(measured);
-          }}
-          contentContainerStyle={{ paddingHorizontal: grid.margin, paddingBottom: bottomInset }}
-          contentOffset={{ x: 0, y: find.initialOffset }}
-          scrollEventThrottle={16}
-        >
-          {listHeader}
-          <View style={{ height: bodyHeight }}>
-            <PlaylistDetailViewport
-              entryOf={shownEntry}
-              onSongSwipe={swipe}
-              onSongRemove={onSongRemove}
-              query={find.query}
-              selection={listSelection}
-              onMove={reorder}
-              key={playlistId}
-              items={shown}
-              finding={found !== null}
-              reorderable={reorderable}
-              onAction={(entry, action) => {
-                if (action === "open") onPlay(entry);
-                else if (action === "select") selection.start(entry);
-                else if (action === "more") menu(entry, { onSelect: () => selection.start(entry) });
-                else if (reorderable && (action === "moveUp" || action === "moveDown"))
-                  onRowAction(entry, action);
-              }}
-            />
-          </View>
-          {recommending && (
-            <PlaylistRecommendations
-              playlistId={playlistId}
-              items={read}
-              visit={suggestions}
-              selection={recommendationSelection}
-            />
-          )}
-        </Animated.ScrollView>
-      </FindFrame>
-    );
-  }
   return (
     <FindFrame find={find}>
       <View

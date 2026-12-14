@@ -46,7 +46,7 @@ test("a new query is immediate, later answers share a frame and a hidden tab cat
     });
   const changes: string[] = [];
   function Search({ answer }: { answer: { query: string; rows: string } }) {
-    const current = useResultFrame(answer, answer.rows === "ranking");
+    const current = useResultFrame(answer);
     if (current.rows !== changes.at(-1)) changes.push(current.rows);
     return null;
   }
@@ -63,11 +63,6 @@ test("a new query is immediate, later answers share a frame and a hidden tab cat
     answer("a", "lyrics + online");
     assert.equal(frames.size, 1);
     assert.deepEqual(changes, ["library"]);
-    paint();
-    assert.deepEqual(changes, ["library", "lyrics + online"]);
-    answer("a", "ranking");
-    paint();
-    answer("ab", "ranking");
     paint();
     assert.deepEqual(changes, ["library", "lyrics + online"]);
     answer("a", "old");

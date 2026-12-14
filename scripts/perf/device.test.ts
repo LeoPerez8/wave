@@ -402,11 +402,3 @@ describe("parseThreadSwitches", () => {
     assert.equal(parseThreadSwitches("").size, 0);
   });
 });
-
-it("keeps a reported presentation separate from frame completion and rejects missing display times", () => {
-  const { frames } = parseGfxinfo(
-    GFXINFO.replace("81000105500000,0,20000", "81000105500000,81000115000000,20000"),
-  );
-  assert.deepEqual(frames[0]?.presentation, { token: "9001", atMs: 81000115 });
-  assert.equal(frames[1]?.presentation, undefined);
-});

@@ -173,6 +173,9 @@ export const replaceWithPlaylist = (id: number): void => {
 /** `openAlbum`'s screen, built while the finger rests on its tile (`prefetchDetail`). */
 export const prefetchAlbum = (id: number, known?: AlbumRow | null, from?: DetailOpening) =>
   prefetchDetail("album", id, known, integratedQuery(from));
+/** `openPlaylist`'s screen, built while the finger rests on its tile (`prefetchDetail`). */
+export const prefetchPlaylist = (id: number, known?: PlaylistRow | null) =>
+  prefetchDetail("playlist", id, known);
 
 /** Whether the album or artist screen was opened integrated (`openAlbum`'s, `openArtist`'s [from]). */
 export const useOpenedIntegrated = (): boolean =>
@@ -196,11 +199,11 @@ export const useKnownRow = <S extends DetailScreen>(
 };
 
 /** Stats, pushed from Home; a Library stack screen so the mini player stays. */
-const statsHref = "/library/stats" as const;
+export const statsHref = "/library/stats" as const;
 export const openStats = (): void => router.push(statsHref);
 
 /** A ranking's See all, for the period selected on Stats (read back with Core's `statsSeeAll`). */
-const statsSeeAllHref = (ranking: StatsRanking, period: StatsPeriod) =>
+export const statsSeeAllHref = (ranking: StatsRanking, period: StatsPeriod) =>
   `/library/stats/${ranking}?period=${period}` as const;
 export const openStatsSeeAll = (ranking: StatsRanking, period: StatsPeriod): void =>
   router.push(statsSeeAllHref(ranking, period));

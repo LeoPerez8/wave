@@ -9,17 +9,6 @@ class MediumCoverBackfillTest {
   private val a = "0123456789abcdef0123456789abcdef01234567"
   private val b = "1111111111111111111111111111111111111111"
 
-  @Test fun aTurnCannotWalkAnEntireDirectoryOfNonCovers() {
-    val dir = Fixtures.tempDir()
-    repeat(500) { File(dir, "$it.palette").writeText("metadata") }
-    val job = MediumCoverBackfill(dir) { _, _ -> error("not an original") }
-    assertFalse(job.step())
-    assertFalse(File(dir, ".medium-v1-complete").exists())
-    var remaining = 500
-    while (!job.step()) assertTrue(--remaining > 0)
-    assertTrue(File(dir, ".medium-v1-complete").exists())
-  }
-
   @Test fun processesAtMostOneOriginalPerTurnAndNeverTouchesTagsOrThumbnails() {
     val dir = Fixtures.tempDir()
     File(dir, "$a.png").writeText("first")

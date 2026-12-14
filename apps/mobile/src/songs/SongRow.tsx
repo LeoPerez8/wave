@@ -30,19 +30,7 @@ import { useRenderCount } from "@/perf/perf";
 import { useThemeColor } from "@/theme/useThemeColor";
 import type { SongRowPresentation } from "./songListModel";
 
-const nativeMenus =
-  process.env.EXPO_PUBLIC_WAVE_PERF === "1" && process.env.EXPO_PUBLIC_WAVE_NATIVE_MENUS === "1"
-    ? (require("../library/PlaylistReferenceView") as typeof import("../library/PlaylistReferenceView"))
-    : null;
-
 export interface SongRowActions {
-  readonly summaryMenu?:
-    | {
-        id: number;
-        facts: import("@wave/core").ActionItem;
-        select: ((key: string) => void) | undefined;
-      }
-    | undefined;
   readonly onPress: (key: string) => void;
   readonly onLongPress?: ((key: string) => void) | undefined;
   /** [action] is the direction's entry, as the row offered it. */
@@ -279,51 +267,12 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
       </View>
     </Press>
   );
-  const menu =
-    nativeMenus &&
-    preparesMenu &&
-    onLongPress &&
-    !props.disabled &&
-    !props.selecting &&
-    !extraActions.length
-      ? nativeMenus
-      : null;
-  const target =
-    menu && props.summaryMenu ? (
-      <menu.NativeSummaryTarget
-        songId={props.summaryMenu.id}
-        facts={props.summaryMenu.facts}
-        starred={props.starred}
-        title={props.title}
-        description={props.accessibilityLabel}
-        onOpen={press}
-        onMore={longPress}
-        onSelect={props.summaryMenu.select ? () => props.summaryMenu?.select?.(rowKey) : undefined}
-      >
-        {row}
-      </menu.NativeSummaryTarget>
-    ) : menu && swipe && !swipe.left?.leaves && !swipe.right?.leaves ? (
-      <menu.NativeActionTarget
-        identity={rowKey}
-        title={props.title}
-        description={props.accessibilityLabel}
-        entries={[swipe.left, swipe.right].flatMap((side) =>
-          side ? [{ action: side.action, label: side.accessibilityLabel, onPress: side.run }] : [],
-        )}
-        onOpen={press}
-        onMore={longPress}
-      >
-        {row}
-      </menu.NativeActionTarget>
-    ) : (
-      row
-    );
   const full =
     props.accessory === undefined ? (
-      target
+      row
     ) : (
       <View className="flex-row items-center">
-        <View className="flex-1">{target}</View>
+        <View className="flex-1">{row}</View>
         {props.accessory}
       </View>
     );

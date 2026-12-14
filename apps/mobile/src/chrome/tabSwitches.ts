@@ -11,14 +11,7 @@ import { TAB_PATH } from "@wave/core";
 import { activeTiming, beginTiming, timingResponse, timingTransitionEnd } from "@/lib/timing";
 import { perfMark } from "@/perf/perf";
 
-import {
-  acceptActivation,
-  resetActivations,
-  type TabActivation,
-  committedTab,
-  seenTab,
-  uiTapsAhead,
-} from "./uiTabSwitch";
+import { committedTab, seenTab, uiTapsAhead } from "./uiTabSwitch";
 
 /** expo-router's switch to a tab by name (`useTabTrigger().switchTab`). */
 export type SwitchTab = (name: string, options: { resetOnFocus?: boolean }) => void;
@@ -26,7 +19,6 @@ export type SwitchTab = (name: string, options: { resetOnFocus?: boolean }) => v
 /** The tapped tab's trigger (`useTabTrigger`). */
 export interface TappedTrigger {
   readonly switchTab: SwitchTab;
-  readonly activated?: (() => void) | undefined;
   /**
    * The trigger's own press (`triggerProps.onPress`): emits `tabPress`, which
    * scrolls the tab's list to the top (`useScrollToTop`) and pops its stack
@@ -39,11 +31,7 @@ export interface TappedTrigger {
  * The tab bar's tap handler: the tapped tab, its trigger, and whether the UI thread already shows
  * it (the bar's worklet switched before JS heard the tap, #1601).
  */
-export type TabTap = (
-  to: TabBarTab,
-  trigger: TappedTrigger,
-  seen?: boolean | TabActivation,
-) => void;
+export type TabTap = (to: TabBarTab, trigger: TappedTrigger, seen?: boolean) => void;
 
 export interface TabSwitches {
   /** The stable tap handler for the tab bar. */
@@ -75,7 +63,6 @@ export interface TabSwitches {
 export function useTabSwitches(
   enter: (from: TabBarTab, to: TabBarTab) => void,
   ui = false,
-  nativeHost = false,
 ): TabSwitches {
   // Null until the first tab shows: Wave opening on it is no switch.
   const switches = useRef<TabSwitch<TabBarTab> | null>(null);
@@ -86,15 +73,6 @@ export function useTabSwitches(
     (tab: TabBarTab | null) => {
       const current = switches.current;
       if (ui && tab !== null) committedTab.set(tab);
-      if (
-        nativeHost &&
-        (current === null || (tab !== current.shown && (tab === null || tab !== current.sent)))
-      ) {
-        resetActivations(tab);
-        switches.current = startTabSwitch<TabBarTab>(tab);
-        switchTab.current = null;
-        return;
-      }
       if (current === null) {
         switches.current = startTabSwitch<TabBarTab>(tab);
         if (ui && tab !== null) seenTab.set(tab);
@@ -121,16 +99,12 @@ export function useTabSwitches(
         }
       }
     },
-    [enter, ui, nativeHost],
+    [enter, ui],
   );
 
   const tap = useCallback(
-    (to: TabBarTab, trigger: TappedTrigger, report: boolean | TabActivation = false) => {
+    (to: TabBarTab, trigger: TappedTrigger, seen = false) => {
       const current = (switches.current ??= startTabSwitch<TabBarTab>(null));
-      const native = typeof report !== "boolean";
-      if (native && !acceptActivation(report, current.sent !== null)) return;
-      trigger.activated?.();
-      const seen = native || report;
       if (to !== current.shown) beginTiming("tab", TAB_PATH[to]);
       switchTab.current = trigger.switchTab;
       const step = stepTabSwitch<TabBarTab>(current, {

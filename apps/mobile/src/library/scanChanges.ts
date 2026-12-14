@@ -8,7 +8,3 @@ export const scanBatchChange = (trackIds: readonly number[]): LibraryChange => (
   // A scan's batches link no playlist entry: that's once it ends, announced as its own change.
   scanned: true,
 });
-
-/** Linking happens after the last batch. A streamed entry has no previous track ID. */
-export const scanAddedChanges = (ids: readonly number[], linked: number): LibraryChange[] =>
-  linked > 0 ? [scanBatchChange(ids), { kind: "playlists" }] : [scanBatchChange(ids)];

@@ -11,7 +11,6 @@ import { BACKDROP, ChromeProvider } from "@/chrome/chrome";
 import { TabBar } from "@/chrome/TabBar";
 import { useTabEntry } from "@/chrome/tabEntry";
 import {
-  nativeTabs,
   renderTabScreens,
   TAB_SCREENS,
   useAttachedOnUi,
@@ -52,7 +51,7 @@ export default memo(function TabsLayout() {
   useRenderCost("TabsLayout");
   const bar = useTabBar();
   const entry = useTabEntry();
-  const switches = useTabSwitches(entry.enter, TAB_SCREENS.uiSwitch, !!nativeTabs);
+  const switches = useTabSwitches(entry.enter, TAB_SCREENS.uiSwitch);
   const [kept, setKept] = useState<readonly TabBarTab[]>(NONE_KEPT);
   const [attached, setAttached] = useState<readonly TabBarTab[]>(NONE_KEPT);
   return (

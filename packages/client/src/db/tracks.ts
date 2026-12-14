@@ -197,7 +197,7 @@ export const songRows = (db: LibraryDatabase, scope: TrackScope, rest: SQL): Tra
 
 /** `BY_TITLE` in raw SQL, for `songRows`. */
 export const BY_TITLE_SQL = sql.raw(
-  `ORDER BY "tracks"."title_sort", "artists"."sort", "tracks"."path", "tracks"."id"`,
+  `ORDER BY "tracks"."title_sort", "artists"."sort", "tracks"."path"`,
 );
 
 /**
@@ -343,7 +343,6 @@ export const BY_TITLE = [
   asc(schema.tracks.titleSort),
   asc(schema.artists.sort),
   asc(schema.tracks.path),
-  asc(schema.tracks.id),
 ] as const;
 
 /**

@@ -109,7 +109,7 @@ const [{ default: TabsLayout }, { useRememberedPathReads }] = await loadWithStub
   // As the app keeps them: every tab visited, the same list while it holds the same tabs.
   "@/chrome/tabScreens": stubModule(
     `import { useState } from ${react};
-       export const nativeTabs = null; export const TAB_SCREENS = { detach: false, retain: 3 };
+       export const TAB_SCREENS = { detach: false, retain: 3 };
        export const renderTabScreens = () => () => null;
        const none = [];
        export const useAttachedTabs = () => none;

@@ -28,13 +28,11 @@ const name = (words: number): string =>
   Array.from({ length: words }, () => pick() + pick()).join(" ");
 
 interface Row {
-  readonly id: number;
   readonly name: string;
   readonly also?: readonly string[];
 }
 const rows = (count: number, words: number, also = 0): Row[] =>
-  Array.from({ length: count }, (_, id) => ({
-    id,
+  Array.from({ length: count }, () => ({
     name: name(words),
     ...(also === 0 ? {} : { also: Array.from({ length: also }, () => name(2)) }),
   }));
@@ -46,7 +44,6 @@ const library = {
   playlists: rows(200, 2),
   genres: rows(300, 1),
 };
-library.songs.sort((a, b) => a.name.localeCompare(b.name) || a.id - b.id);
 type Source = keyof typeof library;
 const SOURCES: readonly Source[] = ["artists", "albums", "songs", "playlists", "genres"];
 const KIND: Record<Source, SearchEntry["kind"]> = {
@@ -75,8 +72,7 @@ const everything = (): SearchEntry[] =>
 const whole = time(() => createSearchIndex(everything()));
 
 const catalog = createSearchCatalog<Source, SearchEntry>(SOURCES);
-for (const source of SOURCES)
-  catalog.update(source, library[source], entryOf(source), (row) => row.id);
+for (const source of SOURCES) catalog.update(source, library[source], entryOf(source));
 /** Works the catalog until it is done; returns each step's time. */
 const drain = (): number[] => {
   const times: number[] = [];
@@ -96,7 +92,7 @@ const rePrepare = (
   next: Row[],
 ): { total: number; longest: number; steps: number } => {
   library[source] = next;
-  catalog.update(source, next, entryOf(source), (row) => row.id);
+  catalog.update(source, next, entryOf(source));
   const times = drain();
   return {
     total: times.reduce((a, b) => a + b, 0),
@@ -104,42 +100,12 @@ const rePrepare = (
     steps: times.length,
   };
 };
-const playlistEdit = rePrepare("playlists", [
-  ...library.playlists,
-  { id: library.playlists.length, name: "Imported mix" },
-]);
+const playlistEdit = rePrepare("playlists", [...library.playlists, { name: "Imported mix" }]);
 const unchanged = time(() => {
-  for (const source of SOURCES)
-    catalog.update(source, library[source], entryOf(source), (row) => row.id);
+  for (const source of SOURCES) catalog.update(source, library[source], entryOf(source));
   catalog.work(STEP_ENTRIES);
 });
-const songStarted = performance.now();
-const songPrepared = catalog.stats().prepared;
-const changedSong = { ...library.songs[0]!, name: "Zzz changed song" };
-catalog.patch("songs", [changedSong], (a, b) => a.name.localeCompare(b.name) || a.id - b.id);
-const songTimes = drain();
-const songChange = {
-  elapsed: performance.now() - songStarted,
-  longest: Math.max(...songTimes),
-  steps: songTimes.length,
-  prepared: catalog.stats().prepared - songPrepared,
-};
-library.songs = catalog.rows("songs") as Row[];
-
-// A committed scan/tag edit that changes the searchable credit while leaving
-// the song's read-order key (title) alone. Unchanged row identities and index
-// entries should be reused instead of allocating across the 50k source.
-const credited = { ...library.songs[0]!, also: ["Updated artist", "Updated album"] };
-const creditStarted = performance.now();
-const creditPrepared = catalog.stats().prepared;
-catalog.patch("songs", [credited], (a, b) => a.name.localeCompare(b.name) || a.id - b.id);
-const creditSteps = drain();
-const creditChange = {
-  elapsed: performance.now() - creditStarted,
-  longest: Math.max(...creditSteps),
-  prepared: catalog.stats().prepared - creditPrepared,
-};
-library.songs = catalog.rows("songs") as Row[];
+const songsChange = rePrepare("songs", [...library.songs.slice(1), { name: "Downloaded song" }]);
 
 const index = catalog.index()!;
 const typing = time(() => {
@@ -161,9 +127,6 @@ console.log(
 );
 console.log(`| Sources read again unchanged | ${ms(whole)} (whole rebuild) | ${ms(unchanged)} |`);
 console.log(
-  `| One title edit that reorders the source | ${ms(whole)} (whole rebuild) | ${ms(songChange.elapsed)} total, ${songChange.prepared} rows prepared in ${songChange.steps} steps; longest ${ms(songChange.longest)} |`,
-);
-console.log(
-  `| One song credit edit, read order unchanged | n/a | ${ms(creditChange.elapsed)}, ${creditChange.prepared} rows prepared, longest ${ms(creditChange.longest)} |`,
+  `| A song download or edit | ${ms(whole)} (whole rebuild) | ${ms(songsChange.total)} in ${songsChange.steps} steps, longest ${ms(songsChange.longest)} |`,
 );
 console.log(`| Typing "love sa" (6 searches, 200 a kind) | same | ${ms(typing)} |`);

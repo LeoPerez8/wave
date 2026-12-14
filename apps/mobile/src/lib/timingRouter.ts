@@ -1,6 +1,6 @@
 import { router as expoRouter } from "expo-router";
 
-import { abandonRest, navigateAdopting } from "./prefetchOnRest";
+import { navigateAdopting } from "./prefetchOnRest";
 import { activeTiming, beginTiming, hasTimingTouch, timingLinkNavigated } from "./timing";
 
 const destination = (href: Parameters<typeof expoRouter.push>[0]): string =>
@@ -40,7 +40,6 @@ export const router: typeof expoRouter = {
   },
   back: () => {
     start("pop", "Back");
-    abandonRest();
     expoRouter.back();
   },
 };

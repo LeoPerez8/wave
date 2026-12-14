@@ -319,9 +319,9 @@ export const WHOLE_LIBRARY: Record<string, WholeLibraryException> = {
       "@wave/client/db/stats.ts#countedListeningPage",
     ],
   },
-  "library/releaseDates.ts#generalInput": {
+  "library/releaseDates.ts#run": {
     howOften:
-      "Once when automatic release lookup first needs the Library and again after a broad invalidation. Small changes read only the affected tracks.",
+      "At most once per Library or playlist change while the automatic release lookup may run, kept in memory until the next such change; never under Only on demand or with YT Music off.",
     reason:
       "The background release lookup (#939) covers every Library song, so it needs the whole list to find the songs due; a network or preference change reuses the kept list. Actual coverage: releaseDates.test.ts.",
     capabilities: ["library/LibraryStore.ts#listSongs"],
@@ -1000,10 +1000,6 @@ export const SONG_ROW_SITES: Record<string, Exception> = {
 };
 /** Core's song row view is computed once per song and state, by the song list's model. */
 export const SONG_ROW_VIEW_SITES: Record<string, Exception> = {
-  "songs/songListModel.ts#nativeSongRowPresentation": {
-    reason:
-      "The native playlist receives display primitives and raw cover paths from the same model.",
-  },
   "songs/songListModel.ts#songRowPresentation": {
     reason: "The model's memoized presentation of one row: Core's view of its source and state.",
   },

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createTimingSession, type InteractionStamp } from "./timingSession.ts";
+import { createTimingSession } from "./timingSession.ts";
 
 const setup = (
   context: () => { background: readonly string[]; offline: boolean } = () => ({
@@ -13,11 +13,9 @@ const setup = (
   let now = 0;
   let wall = new Date(2026, 9, 22, 14, 2).getTime();
   const lines: string[] = [];
-  const attempts: InteractionStamp[] = [];
   const events: string[] = [];
   const timers: (() => void)[] = [];
   const session = createTimingSession({
-    attempt: (event) => attempts.push(event),
     now: () => now,
     wallNow: () => wall,
     write: (line) => lines.push(line),
@@ -30,7 +28,6 @@ const setup = (
     session,
     lines,
     events,
-    attempts,
     at: (time: number) => {
       now = time;
     },
@@ -1001,30 +998,4 @@ test("a switch the UI thread makes counts its first frame from its own stamp (#1
   h.session.uiStarted(id, 1_030);
   assert.deepEqual(h.session.firstFrameFrom(id), { atMs: 1_004, ui: true });
   h.session.uiStarted(id + 1, 1_040);
-});
-
-test("perf ledger keeps superseded and dismissed gestures and excludes routes from marks", () => {
-  const { session, attempts, at } = setup();
-  const first = session.begin("tab", "/private");
-  at(11);
-  const menu = session.beginLongPressMenu(2, 8);
-  session.dismiss(menu);
-  at(20);
-  const last = session.begin("push", "/private");
-  session.response(last);
-  at(30);
-  session.frame(last);
-  at(45);
-  session.content(last);
-  session.end(last);
-  assert.deepEqual(
-    attempts.map((a) => [a.id, a.outcome, a.inputMs]),
-    [
-      [menu, "dismissed", 10],
-      [first, "superseded", 0],
-      [last, "settled", 20],
-    ],
-  );
-  assert.doesNotMatch(JSON.stringify(attempts), /private/);
-  assert.equal(attempts[2]?.contentMs, 45);
 });

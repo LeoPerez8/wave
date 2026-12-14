@@ -3,11 +3,6 @@ import { test } from "node:test";
 import { createElement } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 
-import {
-  armAnchoredMenu,
-  listenForAnchoredMenu,
-  openArmedAnchoredMenu,
-} from "../motion/menuRequest.ts";
 import { loadWithStubs, nativeStubs, stubModule } from "../perf/renderHarness.ts";
 
 // expo-router's tab triggers read the navigation state, so every tab on the
@@ -25,8 +20,6 @@ const harness = {
   presses: new Map<string, (event: unknown) => void>(),
   triggered: [] as string[],
   searchFocus: 0,
-  listenForAnchoredMenu,
-  editorOpens: 0,
   /** Whether a received invite waits in the Library. */
   invitesWaiting: false,
   invitesListeners: new Set<() => void>(),
@@ -92,13 +85,7 @@ const [{ TabBar }] = await loadWithStubs<[typeof import("./TabBar.tsx")]>(
     ),
     // Records each tab drawn, by its label, and its latest tap handler.
     "@/motion/Press": stubModule(
-      `import { useEffect } from ${react};
-       export const Press = (props) => {
-         const { menuRequestId, onMenuRequest } = props;
-         useEffect(() => {
-           if (menuRequestId && onMenuRequest)
-             return ${t}.listenForAnchoredMenu(menuRequestId, onMenuRequest);
-         }, [menuRequestId, onMenuRequest]);
+      `export const Press = (props) => {
          ${t}.drawn.push(props.accessibilityLabel);
          ${t}.presses.set(props.accessibilityLabel, props.onPress);
          return props.children;
@@ -116,13 +103,11 @@ const [{ TabBar }] = await loadWithStubs<[typeof import("./TabBar.tsx")]>(
        export const chrome = { tabBar: 64, gap: 8 };`,
     ),
     "./onFloatingChrome": stubModule(`export const OnFloatingChrome = ({ children }) => children;`),
-    "./TabBarEditor": stubModule(`export const openTabBarEditor = () => { ${t}.editorOpens++; };`),
+    "./TabBarEditor": stubModule(`export const openTabBarEditor = () => {};`),
     "./TabBarCard": stubModule(`export const openTabBarCard = () => {};`),
     "@/lib/timingRouter": stubModule(`export const router = { push: () => {} };`),
     "./tabs": stubModule(`export const tabLook = (name) => ({ label: name, icon: "Icon" });`),
-    "./tabScreens": stubModule(
-      `export const nativeTabs = null; export const TAB_SCREENS = { uiSwitch: false };`,
-    ),
+    "./tabScreens": stubModule(`export const TAB_SCREENS = { uiSwitch: false };`),
     "@/settings/longPressDelay": stubModule(`export const useLongPressDelayMs = () => 400;`),
     "react-native-gesture-handler": stubModule(
       `export const GestureDetector = ({ children }) => children;
@@ -210,22 +195,6 @@ test("tapping Search asks for its field's focus, when it switches and when it's 
     // Other tabs never ask for it.
     await act(() => harness.presses.get("library")!({}));
     assert.equal(harness.searchFocus, 2);
-  } finally {
-    await bar.close();
-  }
-});
-
-test("Layout's Tab bar request opens the editor once when Home gains focus", async () => {
-  const bar = await drawn();
-  try {
-    await act(() => navigate("library"));
-    armAnchoredMenu("layout-tab-bar");
-    assert.equal(harness.editorOpens, 0);
-    await act(() => navigate("index"));
-    openArmedAnchoredMenu("layout-tab-bar");
-    assert.equal(harness.editorOpens, 1);
-    openArmedAnchoredMenu("layout-tab-bar");
-    assert.equal(harness.editorOpens, 1);
   } finally {
     await bar.close();
   }

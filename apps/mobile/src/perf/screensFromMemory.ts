@@ -149,7 +149,6 @@ export const SCREENS_FROM_MEMORY: Record<string, ScreenFromMemory> = {
     ],
   },
   "app/(tabs)/library.tsx": {
-    via: ["library/LibraryShell.tsx"],
     draws: [
       "library/hooks.ts#useLibraryCounts",
       "library/hooks.ts#useTrackCount",

@@ -1,69 +1,39 @@
 package expo.modules.wavenative.artwork
 
 import java.io.File
-import java.nio.file.DirectoryStream
-import java.nio.file.Files
-import java.nio.file.Path
 
-/** Inspect a bounded batch of names and encode at most one original per free turn. */
+/** One cached original per call, scheduled by JS on free turns. No audio files or tag readers. */
 class MediumCoverBackfill(
   private val directory: File,
   private val encode: (original: File, medium: File) -> Boolean,
-) : AutoCloseable {
+) {
   private val marker get() = File(directory, ".medium-v1-complete")
-  private var stream: DirectoryStream<Path>? = null
-  private var entries: Iterator<Path>? = null
+  private var originals: Iterator<File>? = null
   private var failed = false
   private var finished = false
 
-  @Synchronized
-  override fun close() {
-    entries = null
-    val open = stream
-    stream = null
-    open?.close()
-  }
-
-  /** True when this launch's pass is done. A failed cover is retried on the next launch. */
+  /** True when this launch's pass is done. A failed cover is tried again on the next launch. */
   @Synchronized
   fun step(): Boolean {
-    if (finished) return true
-    try {
-      if (entries == null) {
-        if (marker.isFile) {
-          finished = true
-          return true
-        }
+    if (finished || marker.isFile) return true
+    val files = originals ?: (directory.listFiles() ?: emptyArray()).asSequence()
+      .filter { it.isFile && !it.name.endsWith("_thumb.jpg") && ArtworkUris.hashOf(it.path) != null }
+      .iterator().also { originals = it }
+    if (!files.hasNext()) {
+      if (!failed) {
         directory.mkdirs()
-        val open = Files.newDirectoryStream(directory.toPath())
-        stream = open
-        entries = open.iterator()
+        ArtworkStore.writeAtomically(marker, byteArrayOf(1))
       }
-      val files = checkNotNull(entries)
-      repeat(64) {
-        if (!files.hasNext()) {
-          close()
-          if (!failed) ArtworkStore.writeAtomically(marker, byteArrayOf(1))
-          finished = true
-          return true
-        }
-        val path = files.next()
-        val name = path.fileName.toString()
-        if (name.endsWith("_thumb.jpg")) return@repeat
-        val hash = ArtworkUris.hashOf(name) ?: return@repeat
-        val original = path.toFile()
-        if (!original.isFile) return@repeat
-        val medium = File(directory, "${hash}_medium.jpg")
-        if (!medium.isFile) {
-          val written = runCatching { encode(original, medium) && medium.isFile }.getOrDefault(false)
-          if (!written) failed = true
-        }
-        return false
-      }
-      return false
-    } catch (error: Exception) {
-      close()
-      throw error
+      finished = true
+      return true
     }
+    val original = files.next()
+    val hash = ArtworkUris.hashOf(original.path)!!
+    val medium = File(directory, "${hash}_medium.jpg")
+    if (!medium.isFile) {
+      val written = runCatching { encode(original, medium) && medium.isFile }.getOrDefault(false)
+      if (!written) failed = true
+    }
+    return false
   }
 }
