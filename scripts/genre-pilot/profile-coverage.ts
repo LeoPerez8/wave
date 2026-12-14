@@ -7,7 +7,7 @@
 } from "../../packages/core/src/index.ts";
 import type { LibraryCopy } from "./library-baseline.ts";
 
-const valid = (value: string | null): value is string =>
+export const validAuditCode = (value: string | null): value is string =>
   /^[A-Z]{2}[A-Z0-9]{3}\d{7}$/u.test(value ?? "");
 const counts = () => ({ correct: 0, wrong: 0, unknown: 0, abstained: 0, absent: 0, ties: 0 });
 
@@ -25,7 +25,7 @@ export function auditAlternatives(pages: readonly RecordingCandidate[][], strict
     }));
     for (const query of blind) {
       const truth = labels.get(query.id) ?? null;
-      if (!valid(truth) || seen.has(truth)) continue;
+      if (!validAuditCode(truth) || seen.has(truth)) continue;
       seen.add(truth);
       const alternatives = blind.filter((row) => row.id !== query.id);
       const result = resolveRecordingCandidate(query, alternatives);
@@ -55,7 +55,7 @@ export function auditAlternatives(pages: readonly RecordingCandidate[][], strict
           group.abstained++;
           if (result.reason === "ambiguousCandidates") group.ties++;
         } else if (reject) group.abstained++;
-        else if (!valid(chosen)) group.unknown++;
+        else if (!validAuditCode(chosen)) group.unknown++;
         else if (chosen === truth) group.correct++;
         else group.wrong++;
       }
@@ -70,7 +70,7 @@ export function independentPages(
 ) {
   const rows = development.flat();
   const ids = new Set(rows.map((row) => row.id));
-  const labels = new Set(rows.map((row) => row.isrc).filter(valid));
+  const labels = new Set(rows.map((row) => row.isrc).filter(validAuditCode));
   return verification.filter((page) =>
     page.every((row) => !ids.has(row.id) && !(row.isrc && labels.has(row.isrc))),
   );
@@ -119,7 +119,7 @@ export function provisionalReach(
       tally.recordings++;
       if (level) tally.logged++;
       if (level >= 2) tally.complete++;
-      if (level === 3) tally.singleton++;
+      if (level === COMPLETE_SINGLETON) tally.singleton++;
     }
   }
   for (const session of sessions) {
@@ -131,7 +131,7 @@ export function provisionalReach(
         if (previous !== undefined) {
           tally.pairs++;
           if (Math.min(level, previous) >= 2) tally.complete++;
-          if (Math.min(level, previous) === 3) tally.singleton++;
+          if (Math.min(level, previous) === COMPLETE_SINGLETON) tally.singleton++;
         }
         previous = level;
       }
@@ -139,6 +139,7 @@ export function provisionalReach(
   }
   return { all, sources, unresolved, first, append };
 }
+export const COMPLETE_SINGLETON = 3;
 export function lookupLevel(row: Lookup) {
   const complete = ["energy", "acousticness", "valence"].every((field) => {
     const value = row.references[field];
@@ -148,6 +149,6 @@ export function lookupLevel(row: Lookup) {
     row.matchedRows === 1 &&
     row.featureRows === 1 &&
     row.isrcs.length === 1 &&
-    valid(row.isrcs[0] ?? null);
-  return !complete ? 1 : singleton ? 3 : 2;
+    validAuditCode(row.isrcs[0] ?? null);
+  return !complete ? 1 : singleton ? COMPLETE_SINGLETON : 2;
 }

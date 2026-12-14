@@ -59,6 +59,26 @@ test("offline and empty radios never count Library fallback as radio evidence", 
   assert.equal(calls, 1);
 });
 
+test("repeated seed rows cannot qualify a Library fallback", async () => {
+  const batch = await developmentBatch(
+    library,
+    new Set(),
+    () => true,
+    async (videoId) =>
+      [1, 2].map(() => ({
+        videoId,
+        title: "Seed",
+        artists: ["Artist"],
+        durationMs: 200000,
+        album: null,
+        albumId: null,
+        artworkUrl: null,
+        explicit: false,
+      })),
+  );
+  assert.equal(batch, null);
+});
+
 const item = (type: string) => ({
   playlistPanelVideoRenderer: {
     videoId: "example0001",

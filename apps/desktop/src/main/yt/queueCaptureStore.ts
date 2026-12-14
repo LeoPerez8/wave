@@ -1,6 +1,6 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { parseQueueCaptures, type QueueCapture } from "@wave/client";
+import { parseQueueCaptures, sampledSeedKeys, type QueueCapture } from "@wave/client";
 
 const captureFile = (userData: string) => join(userData, "queue-captures", "sessions.jsonl");
 
@@ -19,7 +19,8 @@ export const desktopSampledSeeds = (userData: string): ReadonlySet<string> => {
   for (const file of [captureFile(userData), developmentFile(userData)]) {
     if (!existsSync(file)) continue;
     for (const row of parseQueueCaptures(readFileSync(file, "utf8")).captures)
-      if (row.kind === "sampled-library-seed") used.add(row.seed.id);
+      if (row.kind === "sampled-library-seed")
+        for (const key of sampledSeedKeys(row)) used.add(key);
   }
   return used;
 };

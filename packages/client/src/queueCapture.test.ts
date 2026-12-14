@@ -229,7 +229,8 @@ test("sampled Library seeds report apart, development apart from fresh evaluatio
   const report = queueCaptureReport(
     [
       batch("o", 0, ["r1"], "seed"),
-      sampled("d", "s1", "development"),
+      { ...sampled("d", "s1", "development"), session: { seedVideoIds: ["video000001"] } },
+      { ...sampled("alias", "s3", "evaluation"), session: { seedVideoIds: ["video000001"] } },
       sampled("e1", "s1", "evaluation"),
       sampled("e2", "s2", "evaluation"),
     ],
@@ -239,7 +240,7 @@ test("sampled Library seeds report apart, development apart from fresh evaluatio
   assert.equal(report.cohorts.development.sessions, 1);
   // An evaluation seed already used in development is not fresh: it is excluded.
   assert.equal(report.cohorts.evaluation.sessions, 1);
-  assert.equal(report.excludedEvaluationSessions, 1);
+  assert.equal(report.excludedEvaluationSessions, 2);
 });
 
 test("baseline reproduction and first-play and append timings are reported", () => {

@@ -6,7 +6,7 @@ import { DatabaseSync } from "node:sqlite";
 import { setTimeout as delay } from "node:timers/promises";
 import { DISCOVER_SLIDERS_SETTING, readMixSliders } from "@wave/core";
 import { desktopSampledSeeds, developmentFile } from "../src/main/yt/queueCaptureStore.ts";
-import { developmentBatch, signedOutRadio } from "./development.ts";
+import { developmentBatch, signedOutRadio, validRadioVideo } from "./development.ts";
 
 const count = Number(process.argv[3]);
 if (
@@ -61,12 +61,12 @@ WHERE t.path IS NOT NULL ORDER BY t.id`,
     const id = String(song.id);
     if (
       !song.videoId ||
-      !/^[-\w]{11}$/.test(song.videoId) ||
+      !validRadioVideo(song.videoId) ||
       videos.has(song.videoId) ||
-      byVideo.has(song.videoId)
+      used.has("video:" + song.videoId)
     )
       used.add(id);
-    else byVideo.set(song.videoId, id);
+    else if (!byVideo.has(song.videoId)) byVideo.set(song.videoId, id);
   }
   let requests = 0,
     captured = 0,

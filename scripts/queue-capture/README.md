@@ -34,8 +34,9 @@ stream genre lookups and sound profiles. It never launches the player, opens aud
 restores an account or requests streams. It drops first-play events and elapsed times.
 Only sampled development starts with `settings.silent` go to
 `%APPDATA%/Wave/queue-captures/development.jsonl`. Both desktop samplers skip previously
-captured sampled track IDs in either file. Keep both files private and together through
-evaluation. Check recording aliases separately before freezing if the Library changes.
+captured sampled track IDs and video IDs in either file. Replay excludes evaluation seeds
+sharing either ID with development. Keep both files private and together through
+evaluation. Check alternate uploads of the same recording separately before freezing.
 Replay that file explicitly, alongside `sessions.jsonl` when present.
 
 ## Replay
