@@ -7,7 +7,8 @@ import { readWaveLibrary, downloadJournalPaths } from "./wave-library.ts";
 import { provisionalReach, type Lookup } from "./profile-coverage.ts";
 
 import { pageProfiles } from "./direct-reach.ts";
-import { candidateReach } from "./candidate-reach.ts";
+import { radioStudy, studyProfiles } from "./radio-study.ts";
+import { candidateGroups, candidateReach } from "./candidate-reach.ts";
 import { measureCodes } from "./measure-code-audit.ts";
 const dir = pilotDir();
 const read = (name: string) => readFileSync(join(dir, name), "utf8");
@@ -44,23 +45,42 @@ const ids = copies.map((copy, i) => {
     return Math.round(file.duration_seconds * 1000) === copy.durationMs ? file.id : undefined;
   return "desktop-" + String(row.id);
 });
-if (process.argv.includes("--candidates")) {
-  const retries = process.argv.includes("--retries")
-    ? read("2159-direct/gap-check.jsonl")
-        .split("\n")
-        .filter(Boolean)
-        .map((line) => JSON.parse(line))
-    : [];
-  const profiles = process.argv.includes("--signals")
-    ? pageProfiles(
-        ["feature-pages", "expanded-features"].flatMap((file) =>
-          read("2159-direct/" + file + ".jsonl")
-            .split("\n")
-            .filter(Boolean)
-            .map((line) => JSON.parse(line)),
-        ),
-      )
-    : undefined;
+const radio = process.argv.includes("--radio");
+if (radio || process.argv.includes("--candidates")) {
+  const lines = (file: string) =>
+    read("2159-direct/" + file + ".jsonl")
+      .split("\n")
+      .filter(Boolean)
+      .map((line) => JSON.parse(line));
+  const retries = radio || process.argv.includes("--retries") ? lines("gap-check") : [];
+  const pages = ["feature-pages", "expanded-features"];
+  if (radio) pages.push("stream-features");
+  const profiles =
+    radio || process.argv.includes("--signals") ? pageProfiles(pages.flatMap(lines)) : undefined;
+  if (radio && profiles) {
+    const local = new Map<string, string>();
+    const evidence = lines("stream-check");
+    for (const { indices, codes } of candidateGroups(copies, ids, rows, retries).candidates) {
+      const videos = new Set(indices.flatMap((i) => copies[i]!.videoId ?? []));
+      if (videos.size !== 1) continue;
+      const id = [...videos][0]!;
+      evidence.push({ id, codes: [...codes] });
+      for (const i of indices) local.set(String(tracks[i]!.id), id);
+    }
+    const direct = new Map<string, string>(
+      Object.entries(JSON.parse(read("2159-direct/direct-private.json"))),
+    );
+    const resolve = studyProfiles(profiles, direct, evidence);
+    const data = readFileSync(join(root, "queue-captures", "development.jsonl"), "utf8");
+    const all = radioStudy(data, local, resolve);
+    const starts = data.trim().split("\n").filter(Boolean);
+    const groups = [];
+    for (let at = 0; at < starts.length; at += 25) {
+      groups.push(radioStudy(starts.slice(at, at + 25).join("\n"), local, resolve));
+    }
+    console.log(JSON.stringify({ all, groups }));
+    process.exit(0);
+  }
   console.log(JSON.stringify(candidateReach(copies, ids, rows, retries, profiles)));
   process.exit(0);
 }

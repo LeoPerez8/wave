@@ -90,6 +90,19 @@ export const magicTransitionDistance = (
 const overlap = (a: readonly string[], b: readonly string[]) =>
   a.some((artist) => b.includes(artist));
 
+/** Radio starts at 10 / (1 + position / 10). Allow nearby ranks, but
+ * keep the absolute gap small even with strong taste boosts. Penalized
+ * nonpositive scores keep the original narrow margin. */
+export const magicTransitionScoresClose = (a: number, b: number, override?: number): boolean => {
+  const tolerance = override ?? Math.min(1.5, Math.max(0.05, 0.2 * Math.max(a, b)));
+  return (
+    Number.isFinite(a) &&
+    Number.isFinite(b) &&
+    Number.isFinite(tolerance) &&
+    Math.abs(a - b) <= tolerance
+  );
+};
+
 /**
  * Smooths one unpublished batch after its membership and ranking are fixed.
  * Each automatic song can move at most one slot. This function has no storage,
@@ -102,7 +115,6 @@ export const magicQueueTransitionOrder = <S extends MagicQueueTransitionSong>(
   if (!options.enabled || options.precedingTrackId === null || songs.length < 2) return songs;
   const ordered = [...songs];
   const moved = new Set<string>();
-  const scoreTolerance = options.scoreTolerance ?? 0.05;
   const improvementThreshold = options.improvementThreshold ?? 0.05;
 
   for (let index = 0; index < ordered.length - 1; index++) {
@@ -111,11 +123,9 @@ export const magicQueueTransitionOrder = <S extends MagicQueueTransitionSong>(
     if (
       moved.has(before.trackId) ||
       moved.has(after.trackId) ||
-      !Number.isFinite(before.score) ||
-      !Number.isFinite(after.score) ||
       before.pool !== after.pool ||
       before.priority !== after.priority ||
-      Math.abs(before.score - after.score) > scoreTolerance
+      !magicTransitionScoresClose(before.score, after.score, options.scoreTolerance)
     )
       continue;
 

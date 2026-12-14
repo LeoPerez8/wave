@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import {
   parseMagicSession,
   magicTransitionDistance,
+  magicTransitionScoresClose,
   sharedSoundDimensions,
   type RankedRadioSong,
 } from "../../packages/core/src/index.ts";
@@ -223,7 +224,7 @@ function evaluate(
             !r.accepted.includes(id) ||
             a.priority !== b.priority ||
             a.pool !== b.pool ||
-            Math.abs(a.score - b.score) > 0.05 ||
+            !magicTransitionScoresClose(a.score, b.score) ||
             (a.snapshot as RankedRadioSong).source !== (b.snapshot as RankedRadioSong).source
           )
             return false;

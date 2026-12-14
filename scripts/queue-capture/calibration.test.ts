@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { startMagicQueue, magicArtistKey } from "../../packages/core/src/index.ts";
 import type { QueueCapture } from "../../packages/client/src/queueCapture.ts";
+import { radioStudy } from "../genre-pilot/radio-study.ts";
 import { calibrate } from "./calibration.ts";
 
 const row = (id: string, seed = "seed"): QueueCapture => {
@@ -182,4 +183,53 @@ test("client coverage keeps cold and warm seeds separate and leaves unobserved r
   assert.equal(result.clients.mobile.cold.start.requests.count, 2);
   assert.equal(result.clients.mobile.cold.start.elapsedMs.total, 30);
   assert.equal(result.clients.mobile.cold.start.library.total, 2);
+});
+
+test("replay and the independent safety check agree on real radio score gaps", () => {
+  const withScores = (scores: number[]) => {
+    const original = row("real");
+    return {
+      ...original,
+      candidates: original.candidates.map((candidate, i) => ({
+        ...candidate,
+        score: scores[i]!,
+        snapshot: { ...(candidate.snapshot as object), score: scores[i]! },
+      })),
+    };
+  };
+  const result = calibrate([withScores([10 / 1.1, 10 / 1.2])]);
+  assert.equal(result.metrics.ordinary.start.moved, 2);
+  assert.equal(result.metrics.ordinary.start.rejected, 0);
+  assert.equal(
+    calibrate([withScores([9, 7])], () => ["b", "a"]).metrics.ordinary.start.rejected,
+    1,
+  );
+});
+
+test("provisional radio studies replay silent starts only and keep partial evidence separate", () => {
+  const fixture = row("example");
+  const input = {
+    ...fixture,
+    kind: "sampled-library-seed",
+    cohort: "development",
+    settings: { ...fixture.settings, silent: true },
+    session: { ...(fixture.session as object), seedVideoIds: ["original"] },
+  };
+  const local = new Map([
+    ["seed", "original"],
+    ["a", "one"],
+    ["b", "two"],
+  ]);
+  const study = (x: unknown) =>
+    radioStudy(JSON.stringify(x), local, (v) => ({ energy: v === "one" ? 1 : 0, valence: 0 }));
+  const result = study(input);
+  assert.equal(result.changed, 1);
+  assert.equal(result.seedAware.edges.partial, 2);
+  assert.equal(result.seedAware.edges.complete, 0);
+  assert.equal(result.withSound, 1);
+  assert.throws(() => study({ ...input, cohort: "evaluation" }));
+  assert.throws(() => study([input, input]));
+  assert.throws(() => study({ ...input, accepted: ["b", "a"] }));
+  local.set("seed", "changed");
+  assert.throws(() => study(input));
 });

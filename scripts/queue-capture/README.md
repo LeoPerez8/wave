@@ -64,9 +64,14 @@ timings are reported per cohort. It writes only `replay-report.json` next to its
 ## Provisional calibration and listening yield (#2164)
 
 The replay command keeps the original tail-only report and adds two independent audits.
-`calibration.metrics` compares the baseline with seed-aware v1. `calibration.tailOnly`
+`calibration.metrics` compares the baseline with seed-aware v2. `calibration.tailOnly`
 compares the baseline with the #2163 control. Only seed-aware changes can enter the
-private shortlist. Both use a 0.05 score tolerance and a 0.05 improvement threshold.
+private shortlist. Both require a sound improvement above 0.05. The maximum rank gap is 20% of the higher
+score, bounded between 0.05 and 1.5. The radio score starts at 10 / (1 + position / 10).
+A fixed 0.05 gap excluded even consecutive recommendations in all 25 initial radios.
+The 1.5-point ceiling is below the smallest incompatibility penalty of two points.
+The Core selector and the replay audit share this limit. An unrelated missing profile
+does not block a swap elsewhere in the batch.
 The seed-aware order requires at least two continuous dimensions shared by the original
 song, playable predecessor, both candidates and any successor. It only advances a song
 if it is at least as close to the seed and the outside edges improve. Each client freezes
