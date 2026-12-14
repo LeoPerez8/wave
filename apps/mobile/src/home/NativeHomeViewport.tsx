@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useMemo, useRef } from "react";
 import { requireNativeView } from "expo";
 import type { NativeSyntheticEvent, ViewProps } from "react-native";
 
@@ -6,7 +6,7 @@ import type { HomeViewportSnapshot } from "./homeViewport";
 
 interface NativeProps extends ViewProps {
   snapshot: string;
-  onContentHeight: (event: NativeSyntheticEvent<{ height: number; first?: number }>) => void;
+  onWindow: (event: NativeSyntheticEvent<{ first: number }>) => void;
   onAction?: (event: NativeSyntheticEvent<HomeViewportNativeAction>) => void;
 }
 const NativeHomeViewport = requireNativeView<NativeProps>("WaveNative", "HomeViewportView");
@@ -30,18 +30,15 @@ export function HomeViewport({
   onAction?: (event: HomeViewportNativeAction) => void;
 }) {
   const lastAction = useRef(0);
-  const [height, setHeight] = useState<number>();
+  const encoded = useMemo(() => JSON.stringify(snapshot), [snapshot]);
   const section = snapshot.sections[0];
   const estimate = section?.height ?? (section?.presentation === "dj" ? 168 : 238);
   return (
     <NativeHomeViewport
       {...props}
-      style={[props.style, { height: section?.height ?? height ?? estimate }]}
-      onContentHeight={({ nativeEvent }) => {
-        if (nativeEvent.height > 0) setHeight(nativeEvent.height);
-        if (nativeEvent.first !== undefined) onFirst?.(nativeEvent.first);
-      }}
-      snapshot={JSON.stringify(snapshot)}
+      style={[props.style, { minHeight: section?.height ?? estimate }]}
+      onWindow={({ nativeEvent }) => onFirst?.(nativeEvent.first)}
+      snapshot={encoded}
       onAction={({ nativeEvent }) => {
         if (
           nativeEvent.revision !== snapshot.revision ||

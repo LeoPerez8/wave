@@ -1,4 +1,4 @@
-import { memo, useMemo, useState, useEffect } from "react";
+import { memo, useEffect, useMemo, useState } from "react";
 import { PixelRatio, processColor, useWindowDimensions } from "react-native";
 import {
   discoverRowTitle,
@@ -15,7 +15,7 @@ import type { PlayableSongRow } from "@wave/client";
 
 import { useLocalisation } from "@/localisation/localisation";
 import { useThemeColor } from "@/theme/useThemeColor";
-import { useArtistPhoto } from "@/library/artistPhotos";
+import { useArtistPhotos } from "@/library/artistPhotos";
 import { showActions, showCardWidth, showStubWidth } from "./UpcomingShows";
 import { openTrackActions } from "@/playback/ActionsMenu";
 import { openYtSongActions } from "@/ytmusic/YtSongActions";
@@ -34,6 +34,7 @@ import {
   type HomeViewportCard,
   type HomeViewportSection,
 } from "./homeViewport";
+import { reviseHomeViewportPublication } from "./homeViewportRevision";
 import { startMagicQueueFrom, startStreamedMagicQueueFrom } from "./magicQueueSection";
 import { magicQueueGrid, SECTION_GAP } from "./homeOpening";
 import { grid } from "@/catalog/grid";
@@ -64,37 +65,47 @@ function NativeShelf({
     "secondary",
     "accent",
   ] as const);
-  const palette = colors.map((color) => {
-    const value = processColor(color);
-    return (
-      "#" + (typeof value === "number" ? (value >>> 0).toString(16).padStart(8, "0") : "ff000000")
-    );
-  });
+  const palette = useMemo(
+    () =>
+      colors.map((color) => {
+        const value = processColor(color);
+        return (
+          "#" +
+          (typeof value === "number" ? (value >>> 0).toString(16).padStart(8, "0") : "ff000000")
+        );
+      }),
+    [colors[0], colors[1], colors[2], colors[3], colors[4]],
+  );
   const theme = palette.join("");
   const longPressDelayMs = useLongPressDelayMs();
-  const [published, setPublished] = useState({ section, theme, longPressDelayMs, revision: 1 });
-  const currentRevision =
-    published.section === section &&
-    published.theme === theme &&
-    published.longPressDelayMs === longPressDelayMs
-      ? published.revision
-      : published.revision + 1;
-  if (published.revision !== currentRevision)
-    setPublished({ section, theme, longPressDelayMs, revision: currentRevision });
+  const signature = useMemo(
+    () => JSON.stringify({ section, theme, longPressDelayMs }),
+    [section, theme, longPressDelayMs],
+  );
+  const [published, setPublished] = useState({ signature, revision: 1 });
+  const nextPublished = reviseHomeViewportPublication(published, signature);
+  const currentRevision = nextPublished.revision;
+  useEffect(() => {
+    if (nextPublished !== published) setPublished(nextPublished);
+  }, [nextPublished, published]);
 
   if (section === null) return null;
 
-  const snapshot = homeViewportSnapshot(
-    currentRevision,
-    [section],
-    {
-      background: palette[0]!,
-      fill: palette[1]!,
-      foreground: palette[2]!,
-      secondary: palette[3]!,
-      accent: palette[4]!,
-    },
-    longPressDelayMs,
+  const snapshot = useMemo(
+    () =>
+      homeViewportSnapshot(
+        currentRevision,
+        [section],
+        {
+          background: palette[0]!,
+          fill: palette[1]!,
+          foreground: palette[2]!,
+          secondary: palette[3]!,
+          accent: palette[4]!,
+        },
+        longPressDelayMs,
+      ),
+    [currentRevision, section, palette, longPressDelayMs],
   );
   if (snapshot === null) return null;
   return (
@@ -167,81 +178,60 @@ function NativeShowsSection() {
     });
   }, [showCards, follows]);
   const [first, setFirst] = useState(0);
-  const [photos, setPhotos] = useState<ReadonlyMap<string, string>>(new Map());
   const cardWidth = Math.max(1, Math.floor(showCardWidth(width, fontScale)));
   const { start, end } = showWindow(rows.length, first, Math.ceil(width / cardWidth));
-  const actions: ActionMap = {};
-  const names = new Set<string>();
-  const cards = rows.slice(start, end).map(({ show, artist }) => {
-    names.add(artist.name);
-    const date = showCardDate(language, show.startsAt);
-    const cardId = `show:${show.id}`;
-    const { openTickets, menu } = showActions(show, artist, strings.upcomingShows);
-    actions[cardId] = { press: openTickets, longPress: menu };
-    return {
-      id: cardId,
-      presentation: "show" as const,
-      title: artist.name,
-      detail: "",
-      artwork: photos.get(artist.name) ?? null,
-      ticket: {
-        day: date.day,
-        month: date.month,
-        weekday: date.weekday,
-        time: date.time,
-        city: show.city,
-        venue: show.venue,
-        cardWidth,
-        stubWidth: showStubWidth(fontScale),
-      },
-      accessibilityLabel: `${artist.name}, ${date.spoken}, ${show.city}, ${show.venue}`,
-      actions: [
-        { id: "press", label: strings.upcomingShows.opensTickets },
-        { id: "longPress", label: strings.settings.moreActions },
-      ],
-    };
-  });
-  const section =
-    cards.length === 0
-      ? null
-      : {
-          id: "upcoming-shows",
-          start,
-          total: rows.length,
-          title: homeSectionTitle("upcoming-shows", strings),
-          presentation: "show" as const,
-          cards,
-        };
-  return (
-    <>
-      {[...names].map((name) => (
-        <TicketPhoto key={name} name={name} update={setPhotos} />
-      ))}
-      <NativeShelf section={section} actions={actions} onFirst={setFirst} />
-    </>
+  const windowRows = useMemo(() => rows.slice(start, end), [rows, start, end]);
+  const names = useMemo(
+    () => [...new Set(windowRows.map(({ artist }) => artist.name))],
+    [windowRows],
   );
-}
-
-function TicketPhoto({
-  name,
-  update,
-}: {
-  name: string;
-  update: React.Dispatch<React.SetStateAction<ReadonlyMap<string, string>>>;
-}) {
-  const photo = useArtistPhoto(name);
-  const uri = artworkUri({ photo }, "thumbnail");
-  useEffect(() => {
-    if (!uri) return;
-    update((previous) => new Map(previous).set(name, uri));
-    return () =>
-      update((previous) => {
-        const next = new Map(previous);
-        next.delete(name);
-        return next;
-      });
-  }, [name, uri, update]);
-  return null;
+  const photos = useArtistPhotos(names);
+  const { section, actions } = useMemo(() => {
+    const nextActions: ActionMap = {};
+    const cards = windowRows.map(({ show, artist }) => {
+      const date = showCardDate(language, show.startsAt);
+      const cardId = `show:${show.id}`;
+      const { openTickets, menu } = showActions(show, artist, strings.upcomingShows);
+      nextActions[cardId] = { press: openTickets, longPress: menu };
+      return {
+        id: cardId,
+        presentation: "show" as const,
+        title: artist.name,
+        detail: "",
+        artwork: artworkUri({ photo: photos.get(artist.name) ?? null }, "thumbnail") ?? null,
+        ticket: {
+          day: date.day,
+          month: date.month,
+          weekday: date.weekday,
+          time: date.time,
+          city: show.city,
+          venue: show.venue,
+          cardWidth,
+          stubWidth: showStubWidth(fontScale),
+        },
+        accessibilityLabel: `${artist.name}, ${date.spoken}, ${show.city}, ${show.venue}`,
+        actions: [
+          { id: "press", label: strings.upcomingShows.opensTickets },
+          { id: "longPress", label: strings.settings.moreActions },
+        ],
+      };
+    });
+    return {
+      actions: nextActions,
+      section:
+        cards.length === 0
+          ? null
+          : {
+              id: "upcoming-shows",
+              start,
+              total: rows.length,
+              title: homeSectionTitle("upcoming-shows", strings),
+              presentation: "show" as const,
+              cards,
+            },
+    };
+  }, [windowRows, language, strings, photos, cardWidth, fontScale, start, rows.length]);
+  return <NativeShelf section={section} actions={actions} onFirst={setFirst} />;
 }
 
 export const NativeMagicQueuePage = memo(function NativeMagicQueuePage({
