@@ -112,7 +112,7 @@ const readMoodFeatures = (
   Effect.gen(function* () {
     // The catalog's features by a join, not its thousands of video ids (#1584).
     const moodFeatures =
-      mood.length === 0 && !transitions
+      mood.length === 0
         ? new Map()
         : yield* store.djCatalogMoodFeatures().pipe(Effect.orElseSucceed(() => new Map()));
     const libraryMoodFeatures =
@@ -129,7 +129,10 @@ const readMoodFeatures = (
     const transitionSound = transitions
       ? yield* store.transitionProfiles().pipe(Effect.orElseSucceed(() => new Map()))
       : libraryMoodFeatures;
-    return { moodFeatures, libraryMoodFeatures, moodGenres, transitionSound };
+    const streamSound = transitions
+      ? yield* store.streamTransitionProfiles().pipe(Effect.orElseSucceed(() => new Map()))
+      : moodFeatures;
+    return { moodFeatures, libraryMoodFeatures, moodGenres, transitionSound, streamSound };
   });
 
 /**
@@ -326,7 +329,7 @@ const rankMagicRadios = (
     const mood = magicSessionMoodsNow(sessionNow?.() ?? session);
     const transitionProfiles =
       MAGIC_QUEUE_TRANSITIONS_EXPERIMENT || process.env.EXPO_PUBLIC_WAVE_QUEUE_CAPTURE === "1";
-    const { moodFeatures, libraryMoodFeatures, moodGenres, transitionSound } =
+    const { moodFeatures, libraryMoodFeatures, moodGenres, transitionSound, streamSound } =
       yield* readMoodFeatures(store, mood, catalog, transitionProfiles && session.dj === undefined);
     const artists = [...new Set(seeds.flatMap((seed) => seed.artists))];
     const readers = radioReaders(yt, context);
@@ -546,7 +549,12 @@ const rankMagicRadios = (
       candidates,
       likedCandidates,
       transitionData: transitionProfiles
-        ? { previousFound, playableMagic, moodFeatures, libraryMoodFeatures: transitionSound }
+        ? {
+            previousFound,
+            playableMagic,
+            moodFeatures: streamSound,
+            libraryMoodFeatures: transitionSound,
+          }
         : null,
       fallback,
       ranked: songs,

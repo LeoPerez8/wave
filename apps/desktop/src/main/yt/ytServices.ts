@@ -23,7 +23,6 @@ import {
   catalogueOf,
   MAGIC_QUEUE_TRANSITIONS_EXPERIMENT,
   finishSteps,
-  djMoodFeaturesSteps,
   type TransitionSound,
   discoverMixCaption,
   discoverMixName,
@@ -459,7 +458,7 @@ export const ytFeaturesLayer = (options: {
             finishSteps(transitionFeatureSteps(djLibraryMoodFeatureRows(db, true))),
           );
           for (const [id, features] of finishSteps(
-            djMoodFeaturesSteps(djCatalogMoodFeatureRows(db)),
+            transitionFeatureSteps(djCatalogMoodFeatureRows(db)),
           ))
             local.set(ytTrackId(id), features);
           transitionFeatures = local;
