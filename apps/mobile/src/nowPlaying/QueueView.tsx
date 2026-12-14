@@ -249,7 +249,7 @@ function UpNextBar() {
       <Hairline />
       <View
         className="flex-1 flex-row items-end justify-between"
-        style={{ paddingBottom: HEAD_GAP }}
+        style={{ paddingBottom: HEAD_GAP, columnGap: CELL }}
       >
         <CatalogLine header className="shrink">
           {magic ?? followQueueLabel(context, strings) ?? strings.playbackText.upNext}
