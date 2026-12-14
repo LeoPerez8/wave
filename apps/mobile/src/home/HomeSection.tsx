@@ -25,7 +25,6 @@ import {
 import { router } from "@/lib/timingRouter";
 import { useStagedCount } from "@/lib/stagedCount";
 import {
-  createContext,
   memo,
   useCallback,
   useContext,
@@ -48,7 +47,7 @@ import { TitledSection } from "@/catalog/TitledSection";
 import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 import { RecommendationsFailed } from "@/components/RecommendationsFailed";
-import { openPlaylist, openStatsSeeAll, prefetchPlaylist } from "@/library/routes";
+import { openPlaylist, openStatsSeeAll } from "@/library/routes";
 import { songCount } from "@/library/TrackList";
 import type { PlayableSongRow } from "@wave/client";
 import { Crossfade } from "@/motion/Crossfade";
@@ -93,6 +92,7 @@ import { useHomeArrangement } from "./homeArrangement";
 import { tapInYourOrbit, useInYourOrbit } from "./inYourOrbit";
 import { OtherOrbitsSection } from "./OtherOrbits";
 import { useMostPlayedOfAllTime } from "./mostPlayedOfAllTime";
+import { ArtistMixesContext, MagicQueueContext } from "./homeDiscoverRowsContext";
 
 import { AlbumShelf, ArtistShelf, MixedSongRows, MostPlayedRows } from "./HomeSections";
 import { HomeStats } from "./HomeStats";
@@ -147,9 +147,6 @@ function MostPlayedAlbums({ title, selection }: SectionProps) {
     </TitledSection>
   );
 }
-
-const ArtistMixesContext = createContext<DiscoverMixesSection | null>(null);
-const MagicQueueContext = createContext<MagicQueueSection | null>(null);
 
 /** Home owns the mix work shared by its two independently shown sections. */
 export function HomeDiscoverRowsProvider({
@@ -567,6 +564,11 @@ const MagicQueuePage = memo(function MagicQueuePage({
  * songs, with placeholder tiles while the first mixes build. Each place
  * crossfades its tile when its song changes. Hidden with YT Music off.
  */
+const NativeMagicPage =
+  process.env.EXPO_PUBLIC_WAVE_PERF === "1" && process.env.EXPO_PUBLIC_WAVE_NATIVE_HOME === "1"
+    ? (require("./HomeNativeSection") as typeof import("./HomeNativeSection")).NativeMagicQueuePage
+    : null;
+
 const MagicQueueRow = memo(function MagicQueueRow({
   section,
   selection,
@@ -612,16 +614,24 @@ const MagicQueueRow = memo(function MagicQueueRow({
   const paged = count > 1;
   const refresh = () => section.refresh(index);
   // The page's songs keep their arrays across a swipe, so its memoized grid isn't drawn again.
-  const page = (place: number) => (
-    <MagicQueuePage
-      seeds={shown.kind === "pages" ? shown.pages[place] : undefined}
-      songs={shown.kind === "mixes" ? shown.songs : undefined}
-      skeleton={skeleton}
-      size={size}
-      width={available}
-      selection={selection}
-    />
-  );
+  const page = (place: number) =>
+    NativeMagicPage && !skeleton ? (
+      <NativeMagicPage
+        width={available}
+        selection={selection}
+        seeds={shown.kind === "pages" ? shown.pages[place] : undefined}
+        songs={shown.kind === "mixes" ? shown.songs : undefined}
+      />
+    ) : (
+      <MagicQueuePage
+        seeds={shown.kind === "pages" ? shown.pages[place] : undefined}
+        songs={shown.kind === "mixes" ? shown.songs : undefined}
+        skeleton={skeleton}
+        size={size}
+        width={available}
+        selection={selection}
+      />
+    );
   return (
     <DiscoverRow
       label={strings.discover.rows["magic-queue"]}
@@ -684,6 +694,13 @@ function MagicQueueGrid({
 }
 
 /** A Library song as a song card in its grid column; a tap starts the Magic Queue from it. */
+const NativeSongTarget =
+  process.env.EXPO_PUBLIC_WAVE_PERF === "1" && process.env.EXPO_PUBLIC_WAVE_NATIVE_MENUS === "1"
+    ? (
+        require("../library/PlaylistReferenceView") as typeof import("../library/PlaylistReferenceView")
+      ).NativeSongTarget
+    : null;
+
 function LibraryTile({
   song,
   size,
@@ -695,7 +712,7 @@ function LibraryTile({
 }) {
   const { strings } = useLocalisation();
   const item = trackItem(song);
-  return (
+  const card = (
     <SongCard
       title={song.title}
       artist={song.artist}
@@ -713,6 +730,18 @@ function LibraryTile({
               })
       }
     />
+  );
+  if (!NativeSongTarget || selection.selecting) return card;
+  return (
+    <NativeSongTarget
+      song={song}
+      description={card.props.label}
+      onOpen={card.props.onPress}
+      onMore={card.props.onLongPress}
+      onSelect={selection.enabled ? () => selection.start(item) : undefined}
+    >
+      {card}
+    </NativeSongTarget>
   );
 }
 
@@ -881,7 +910,6 @@ function FromYourLibrary({ title, selection }: SectionProps) {
                 onPress={() =>
                   selection.selecting ? selection.toggle(item) : openPlaylist(playlist.id, playlist)
                 }
-                onIntent={() => prefetchPlaylist(playlist.id, playlist)}
                 onLongPress={
                   selection.selecting
                     ? undefined

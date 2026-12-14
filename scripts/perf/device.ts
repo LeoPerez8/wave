@@ -28,6 +28,8 @@ export interface GfxFrame {
   readonly inputEventId: number;
   readonly intendedVsyncMs: number;
   readonly completedMs: number;
+  /** Optional display timestamp. Never substitute GPU completion for presentation. */
+  readonly presentation?: { readonly token: string; readonly atMs: number };
   /** When the frame was due; null before Android 12. */
   readonly deadlineMs: number | null;
   readonly intervalMs: number | null;
@@ -73,6 +75,8 @@ const parseFrames = (text: string): GfxFrame[] => {
     const lines = (blocks[i] ?? "").split(/\r?\n/).filter((line) => line.trim() !== "");
     const header = (lines[0] ?? "").split(",");
     const column = (name: string): number => header.indexOf(name);
+    const tokenColumn = column("FrameTimelineVsyncId");
+    const presentColumn = column("DisplayPresentTime");
     const [flags, input, intended, completed, deadline, interval] = [
       "Flags",
       "InputEventId",
@@ -101,6 +105,8 @@ const parseFrames = (text: string): GfxFrame[] => {
       const intendedNs = at(intended);
       const completedNs = at(completed);
       if (intendedNs === null || completedNs === null || completedNs === 0) continue;
+      const token = at(tokenColumn);
+      const display = at(presentColumn);
       const deadlineNs = at(deadline);
       const intervalNs = at(interval);
       /** [from] to [to] in ms; null when either timestamp is missing or they're out of order. */
@@ -116,6 +122,14 @@ const parseFrames = (text: string): GfxFrame[] => {
         inputEventId: at(input) ?? 0,
         intendedVsyncMs: intendedNs / NS_PER_MS,
         completedMs: completedNs / NS_PER_MS,
+        ...(token !== null &&
+        token > 0 &&
+        Number.isSafeInteger(token) &&
+        display !== null &&
+        display >= completedNs &&
+        Number.isSafeInteger(display)
+          ? { presentation: { token: String(token), atMs: display / NS_PER_MS } }
+          : {}),
         deadlineMs: deadlineNs === null || deadlineNs === 0 ? null : deadlineNs / NS_PER_MS,
         intervalMs: intervalNs === null || intervalNs === 0 ? null : intervalNs / NS_PER_MS,
         parts: {

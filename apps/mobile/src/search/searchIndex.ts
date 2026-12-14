@@ -74,13 +74,8 @@ type Source = "artists" | "albums" | "songs" | "playlists" | "genres";
  * `createSearchCatalog`, rows given with their ids). Its sources keep the
  * order they always had, which ranks ties.
  */
-const catalog = createSearchCatalog<Source, SearchHit>([
-  "artists",
-  "albums",
-  "songs",
-  "playlists",
-  "genres",
-]);
+const newCatalog = () =>
+  createSearchCatalog<Source, SearchHit>(["artists", "albums", "songs", "playlists", "genres"]);
 
 /** How each source is read whole (the Library tabs' reads, off the JS thread since #1348) and found. */
 const SOURCES = {
@@ -98,21 +93,22 @@ type Rows = readonly { readonly id: number }[];
 
 /**
  * When the index reads (Core's `createSearchIndexFollower`): every source
- * once, then each edit's sources at once; a scan batch's or a download's
+ * once, then each edit's sources at once; a known change's
  * songs patched in by id, the rest of a burst at most once per throttle.
  * Songs are read first, so a search finds songs soonest.
  */
-const follower = createSearchIndexFollower<Source>({
-  sources: {
-    songs: SOURCES.songs.query.reads,
-    artists: SOURCES.artists.query.reads,
-    albums: SOURCES.albums.query.reads,
-    playlists: SOURCES.playlists.query.reads,
-    genres: SOURCES.genres.query.reads,
-  },
-  patchable: "songs",
-  throttleMs: LIBRARY_QUERY_LIMITS.throttleMs,
-});
+const newFollower = () =>
+  createSearchIndexFollower<Source>({
+    sources: {
+      songs: SOURCES.songs.query.reads,
+      artists: SOURCES.artists.query.reads,
+      albums: SOURCES.albums.query.reads,
+      playlists: SOURCES.playlists.query.reads,
+      genres: SOURCES.genres.query.reads,
+    },
+    patchable: "songs",
+    throttleMs: LIBRARY_QUERY_LIMITS.throttleMs,
+  });
 
 /** Entries prepared per step, and how long a run of steps may hold the JS thread. */
 const STEP_ENTRIES = 250;
@@ -131,6 +127,8 @@ const NO_ARTISTS: readonly ArtistRow[] = [];
 const NO_ALBUMS: readonly AlbumRow[] = [];
 
 const listeners = new Set<() => void>();
+let catalog = newCatalog();
+let follower = newFollower();
 let shown: Shown | null = null;
 let preparingScheduled = false;
 let followScheduled = false;
@@ -190,22 +188,24 @@ const schedulePreparing = (): void => {
 };
 
 /** Reads [source] whole and gives the catalog its rows. */
-const readSource = async (source: Source): Promise<void> => {
+const readSource = async (source: Source, target: typeof catalog): Promise<void> => {
   const { query, hit } = SOURCES[source];
   const read = query.read as Effect.Effect<Rows, LibraryStoreError, LibraryStore>;
   const rows = await appRuntime.runPromise(read);
+  if (target !== catalog) return;
   inSlice("Search index reads", () =>
-    catalog.update(source, rows, hit as (row: Rows[number]) => SearchHit, idOf),
+    target.update(source, rows, hit as (row: Rows[number]) => SearchHit, idOf),
   );
 };
 
-/** Reads the songs [ids] and puts them in their place: a burst asks no whole read of the songs. */
-const patchSongs = async (ids: readonly number[]): Promise<void> => {
+/** Reads the songs [ids] and puts them in their place: an absent ID removes its old row. */
+const patchSongs = async (ids: readonly number[], target: typeof catalog): Promise<void> => {
   const rows = await appRuntime.runPromise(
     // oxlint-disable-next-line react/rules-of-hooks -- Effect Service.use resolves a service; it is not a React Hook.
     LibraryStore.use((store) => store.songsWithIds(ids)),
   );
-  inSlice("Search index reads", () => catalog.patch("songs", rows, compareSongReadOrder));
+  if (target !== catalog) return;
+  inSlice("Search index reads", () => target.patch("songs", rows, compareSongReadOrder, ids));
 };
 
 const scheduleFollow = (): void => {
@@ -228,14 +228,17 @@ const follow = (): void => {
       }, job.wait);
     return;
   }
-  const run = job.kind === "read" ? readSource(job.source) : patchSongs(job.ids);
+  const session = follower;
+  const run = job.kind === "read" ? readSource(job.source, catalog) : patchSongs(job.ids, catalog);
   void run.then(
     () => {
+      if (session !== follower) return;
       follower.done(job, Date.now(), true);
       schedulePreparing();
       scheduleFollow();
     },
     () => {
+      if (session !== follower) return;
       follower.done(job, Date.now(), false);
       scheduleFollow();
     },
@@ -250,14 +253,20 @@ const follow = (): void => {
 export const startSearchIndex = (): (() => void) => {
   if (started) return () => {};
   started = true;
+  const session = follower;
   const stop = onLibraryChange((change) => {
     follower.change(change, Date.now());
     scheduleFollow();
   });
   scheduleFollow();
   return () => {
+    if (session !== follower) return;
     stop();
     started = false;
+    // A stopped follower can miss commits. Discard outstanding reads, even when the same IDs exist after restart.
+    catalog = newCatalog();
+    follower = newFollower();
+    showIndex();
     if (followTimer !== null) clearTimeout(followTimer);
     followTimer = null;
   };

@@ -1,10 +1,5 @@
+import { useRowDirections } from "./useRowDirections";
 import {
-  isDisliked,
-  NO_DISLIKES,
-  songRowSwipeDirections,
-  songRowTrackId,
-  streamedArtistLink,
-  swipesChoose,
   ytDownloadStatus,
   type QueueContext,
   type RowMenuAction,
@@ -22,22 +17,14 @@ import {
 } from "react";
 import type { AccessibilityActionInfo } from "react-native";
 
-import { useDislikedSongs } from "@/library/dislikes";
 import { useFavoriteIds, useFavoriteWithoutFileVideos } from "@/library/favorites";
-import { useCurrentPath } from "@/library/routes";
 import { useSightedStore } from "@/lib/screenSight";
 import type { MenuOptions } from "@/playback/ActionsMenu";
 import { useCurrentPlayingIds } from "@/playback/hooks";
 import { unavailableStreamedVideos } from "@/playback/PlayHistory";
-import { lyricsAndGenreLookupsEnabled } from "@/settings/lyricsAndGenre";
-import { useSwipeSettings } from "@/settings/swipeActions";
 import { ytMusicEnabled, useYtMusicEnabled } from "@/settings/ytMusic";
-import { knownLibraryFinder } from "@/ytmusic/libraryFinder";
-import { ytAlbumPageHere } from "@/ytmusic/routes";
-import { streamedArtistContextNow } from "@/ytmusic/streamedArtist";
 import { useSongListDownloads } from "@/ytmusic/YtDownloads";
 import { online, subscribeConnectivity } from "@/native/waveNative";
-import type { NativeYtSong } from "@/native/waveYtMusic";
 
 import { SongRow } from "./SongRow";
 import { createSongListModel, type SongRowPresentation } from "./songListModel";
@@ -75,6 +62,8 @@ export interface SongRowsOptions<T> {
   readonly decorateRow?: ((row: ReactElement, item: T, index: number) => ReactNode) | undefined;
 }
 
+const nativeMenus =
+  process.env.EXPO_PUBLIC_WAVE_PERF === "1" && process.env.EXPO_PUBLIC_WAVE_NATIVE_MENUS === "1";
 const NO_SWIPE: RowSwipeActions = { right: null, left: null };
 const ignore = (): void => undefined;
 const NO_ACTIONS: readonly AccessibilityActionInfo[] = [];
@@ -88,6 +77,9 @@ interface Kept {
   readonly extras: readonly AccessibilityActionInfo[];
   readonly removes: boolean;
   readonly element: ReactElement;
+  readonly summary:
+    Extract<SongListEntry["source"], { kind: "librarySummary" }>["song"] | undefined;
+  readonly selectable: boolean;
 }
 
 /**
@@ -116,13 +108,8 @@ export function useSongRows<T>({
   const favorites = useFavoriteIds();
   const pending = useFavoriteWithoutFileVideos();
   const downloads = useSongListDownloads();
-  const settings = useSwipeSettings();
-  // Only a direction set to Dislike shows whether a song is disliked: unfollowed otherwise.
-  const dislikeSwipes = swipesChoose(settings, "dislike");
-  const followedDislikes = useDislikedSongs(dislikeSwipes);
-  const disliked = dislikeSwipes ? followedDislikes : NO_DISLIKES;
-  const here = useCurrentPath(false);
   const ytMusic = useYtMusicEnabled();
+  const { directionsOf, settings, here, disliked } = useRowDirections(ytMusic);
   const { language } = useLocalisation();
   const unplayable = useSightedStore(
     unavailableStreamedVideos.subscribe,
@@ -202,6 +189,11 @@ export function useSongRows<T>({
       current.selection === undefined ? {} : { onSelect: () => current.selection?.start(item) },
     );
   }, []);
+  const select = useCallback((key: string) => {
+    const current = latest.current;
+    const item = current.items.get(key);
+    if (item !== undefined && !current.selection?.selecting) current.selection?.start(item);
+  }, []);
   const swipe = useCallback((key: string, side: RowSwipeSide, action: RowMenuAction) => {
     const current = latest.current;
     const item = current.items.get(key);
@@ -215,53 +207,6 @@ export function useSongRows<T>({
     const item = current.items.get(key);
     if (item !== undefined) current.onRowAction?.(item, name);
   }, []);
-
-  const directionsOf = useCallback(
-    (entry: SongListEntry, starred: boolean, state: ReturnType<typeof songRowState>["state"]) => {
-      const { source } = entry;
-      if (source.kind === "ytMusic")
-        return songRowSwipeDirections(
-          {
-            kind: "ytMusic",
-            options: {
-              favorite: starred,
-              // By its video, or as the Library song it is by now, as its menu reads it.
-              disliked: isDisliked(disliked, {
-                id: knownLibraryFinder()?.(source.song)?.id,
-                videoId: source.song.videoId,
-              }),
-              album: (source.song as NativeYtSong).albumId,
-              ytAlbumHere: ytAlbumPageHere(here),
-              ytMusic,
-              inPlaylist: entry.facts?.inPlaylist === true,
-            },
-            download: state.download,
-            inLibrary: knownLibraryFinder() === null || knownLibraryFinder()?.(source.song) != null,
-            artists: streamedArtistLink(source.song.artists ?? [], streamedArtistContextNow()),
-          },
-          settings,
-        );
-      if (source.kind === "unavailable")
-        return songRowSwipeDirections({ kind: "unavailable" }, settings);
-      if (entry.facts === undefined) return NO_SWIPE;
-      return songRowSwipeDirections(
-        {
-          kind: "track",
-          item: {
-            ...entry.facts,
-            favorite: starred,
-            // The set holds a disliked Library song's Track id, whatever key keeps it (Core's `dislikedSongs`).
-            disliked: disliked.has(songRowTrackId(source) ?? ""),
-            download: state.download,
-          },
-          here,
-          onlineLookups: lyricsAndGenreLookupsEnabled(),
-        },
-        settings,
-      );
-    },
-    [here, ytMusic, settings, disliked],
-  );
 
   /** What [item]'s row shows, or null for a non-song slot. */
   const shownOf = useCallback(
@@ -300,11 +245,16 @@ export function useSongRows<T>({
       const extras = names === "" ? NO_ACTIONS : (interned.get(names) ?? listed);
       if (names !== "" && !interned.has(names)) interned.set(names, listed);
       const removes = onSongRemove !== undefined;
+      const summary =
+        nativeMenus && entry.source.kind === "librarySummary" ? entry.source : undefined;
+      const selectable = summary !== undefined && selection !== undefined;
       const kept = elements.get(key);
       let element: ReactElement;
       if (
         kept !== undefined &&
         kept.shown === shown &&
+        kept.summary === summary?.song &&
+        kept.selectable === selectable &&
         kept.right === directions.right &&
         kept.left === directions.left &&
         kept.extras === extras &&
@@ -317,6 +267,15 @@ export function useSongRows<T>({
             {...shown}
             onPress={press}
             onLongPress={menu}
+            summaryMenu={
+              summary && entry.facts
+                ? {
+                    id: summary.song.id,
+                    facts: entry.facts,
+                    select: selectable ? select : undefined,
+                  }
+                : undefined
+            }
             onSwipe={swipe}
             swipeRight={directions.right}
             swipeLeft={directions.left}
@@ -328,6 +287,8 @@ export function useSongRows<T>({
         elements.delete(key);
         elements.set(key, {
           shown,
+          summary: summary?.song,
+          selectable,
           right: directions.right,
           left: directions.left,
           extras,
@@ -349,6 +310,7 @@ export function useSongRows<T>({
       elements,
       press,
       menu,
+      select,
       swipe,
       extra,
       decorateRow,

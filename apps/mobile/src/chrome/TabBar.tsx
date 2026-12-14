@@ -38,15 +38,18 @@ import { BACKDROP, chrome } from "./chrome";
 import { OnFloatingChrome } from "./onFloatingChrome";
 import { openTabBarCard } from "./TabBarCard";
 import { openTabBarEditor } from "./TabBarEditor";
-import { TAB_SCREENS } from "./tabScreens";
+import { nativeTabs, TAB_SCREENS } from "./tabScreens";
 import { tabLook } from "./tabs";
 import type { TabTap, TappedTrigger } from "./tabSwitches";
 import {
+  activateTab,
+  type TabActivation,
   committedTab,
   firstReportOfTap,
   followUiTabSwitch,
   heardUiTap,
   seenTab,
+  shownOnUi,
   seeTabOnUi,
   uiSwitching,
   uiSwitchingNow,
@@ -56,6 +59,13 @@ import {
 
 /** The bar's worklet switches kept tabs on the UI thread this session (`ui-switch`, #1601). */
 const UI_SWITCH = TAB_SCREENS.uiSwitch;
+const NativeTarget = nativeTabs?.NativeTabTarget;
+const NATIVE = !!NativeTarget;
+
+const action = (actionName: string) => {
+  if (actionName === "versionHistory") router.push("/settings/version-history");
+  if (actionName === "editTabBar") openTabBarEditor();
+};
 
 type TabProps = {
   name: TabBarTab;
@@ -113,7 +123,7 @@ type TabFaceProps = Required<Pick<TabProps, "showLabel">> &
  * Under `ui-switch` (#1601) both faces are drawn, stacked, and their opacity follows the tab the
  * UI thread shows (`seenTab`), so the highlight moves in the frame after the lift; a tap the
  * bar's worklet hears (`UiTap`) shows a kept tab from there too and is handed to JS, which
- * switches as before. Screen readers hear `selected` from JS's commit.
+ * switches as before. The Android candidate exposes the presented tab to TalkBack.
  */
 const TabFace = memo(function TabFace({
   name,
@@ -147,26 +157,48 @@ const TabFace = memo(function TabFace({
       )}
     </>
   );
+  const labelText = dotted ? `${label}, ${strings.collaboration.waiting}` : label;
+  const actions = [
+    { name: "versionHistory", label: strings.settings.pages.versionHistory },
+    { name: "editTabBar", label: strings.tabBar.edit },
+  ];
+
+  const handOver = useCallback(
+    (event: TabActivation) => {
+      const now = trigger.current;
+      onSwitch(
+        name,
+        {
+          activated: onTap,
+          switchTab: now.switchTab,
+          press: () => now.onPress?.(undefined as never),
+        },
+        event,
+      );
+    },
+    [name, onSwitch, onTap, trigger],
+  );
+  const activate = () => {
+    "worklet";
+    const event = activateTab(name);
+    scheduleOnRN(handOver, event);
+    if (event.attached && committedTab.get() !== name)
+      requestAnimationFrame((frameAt: number) => scheduleOnRN(uiTabDrawn, name, frameAt));
+  };
   const press = (
     <Press
       accessibilityRole="tab"
-      accessibilityLabel={dotted ? `${label}, ${strings.collaboration.waiting}` : label}
+      accessibilityLabel={labelText}
+      importantForAccessibility={NATIVE ? "no-hide-descendants" : "auto"}
       accessibilityHint={strings.tabBar.editHint}
       accessibilityState={{ selected: focused }}
-      accessibilityActions={[
-        { name: "versionHistory", label: strings.settings.pages.versionHistory },
-        { name: "editTabBar", label: strings.tabBar.edit },
-      ]}
-      menuRequestId="layout-tab-bar"
-      onMenuRequest={openTabBarEditor}
-      onAccessibilityAction={({ nativeEvent: { actionName } }) => {
-        if (actionName === "versionHistory") router.push("/settings/version-history");
-        if (actionName === "editTabBar") openTabBarEditor();
-      }}
+      accessibilityActions={actions}
+      onAccessibilityAction={({ nativeEvent }) => action(nativeEvent.actionName)}
       onPress={(event) => {
+        if (NATIVE && event.nativeEvent.touches) return;
         onTap?.();
         // The bar's worklet may have handed this tap to JS already.
-        if (UI_SWITCH && !firstReportOfTap(name, "press")) return;
+        if (UI_SWITCH && !NATIVE && !firstReportOfTap(name, "press")) return;
         const now = trigger.current;
         onSwitch(
           name,
@@ -175,6 +207,8 @@ const TabFace = memo(function TabFace({
         );
       }}
       onLongPress={openTabBarCard}
+      menuRequestId={name === "index" ? "layout-tab-bar" : undefined}
+      onMenuRequest={openTabBarEditor}
       haptic="selection"
       depth={0.1}
       className="flex-1 items-center justify-center"
@@ -183,6 +217,22 @@ const TabFace = memo(function TabFace({
       {UI_SWITCH ? <BothFaces name={name} lit={face(accent)} dim={face(secondary)} /> : face(color)}
     </Press>
   );
+  if (NativeTarget)
+    return (
+      <NativeTarget
+        name={name}
+        activate={activate}
+        action={action}
+        accessibilityRole="tab"
+        accessibilityLabel={labelText}
+        accessibilityHint={strings.tabBar.editHint}
+        accessibilityActions={[{ name: "activate" }, ...actions]}
+      >
+        <UiTap name={name} onSwitch={onSwitch} trigger={trigger} activate={activate}>
+          {press}
+        </UiTap>
+      </NativeTarget>
+    );
   return UI_SWITCH ? (
     <UiTap name={name} onSwitch={onSwitch} trigger={trigger}>
       {press}
@@ -194,8 +244,12 @@ const TabFace = memo(function TabFace({
 
 /** A tab's accent and graphite faces, stacked; the one drawn follows the tab the UI thread shows. */
 function BothFaces({ name, lit, dim }: { name: string; lit: ReactNode; dim: ReactNode }) {
-  const litStyle = useAnimatedStyle(() => ({ opacity: seenTab.get() === name ? 1 : 0 }));
-  const dimStyle = useAnimatedStyle(() => ({ opacity: seenTab.get() === name ? 0 : 1 }));
+  const selected = () => {
+    "worklet";
+    return NATIVE ? shownOnUi(name) : seenTab.get() === name;
+  };
+  const litStyle = useAnimatedStyle(() => ({ opacity: selected() ? 1 : 0 }));
+  const dimStyle = useAnimatedStyle(() => ({ opacity: selected() ? 0 : 1 }));
   return (
     <>
       <Animated.View style={[faces.face, litStyle]}>{lit}</Animated.View>
@@ -214,17 +268,20 @@ const faces = StyleSheet.create({
  * The bar's worklet for a tab (#1601): a tap (a lift inside the tab, before the long-press delay)
  * shows the tab on the UI thread (`seeTabOnUi`) and hands the tap to JS. It never activates, so
  * the tab's Pressable still presses (haptics, the long press, a screen reader's tap), and the two
- * reports are taken as one (`firstReportOfTap`). With a screen reader on it does nothing.
+ * reports are taken as one (`firstReportOfTap`). The Android candidate instead sends a single
+ * ordered activation from this gesture or from the accessibility action.
  */
 function UiTap({
   name,
   onSwitch,
   trigger,
+  activate,
   children,
 }: {
   name: TabBarTab;
   onSwitch: TabTap;
   trigger: RefObject<TriggerNow>;
+  activate?: () => void;
   children: ReactNode;
 }) {
   const delay = useLongPressDelayMs();
@@ -253,6 +310,7 @@ function UiTap({
       downAt.set(-1);
       if (at < 0 || event.numberOfTouches > 0 || !uiSwitching.get()) return;
       if (Date.now() - at >= delay) return;
+      if (activate) return activate();
       const attached = seeTabOnUi(name);
       scheduleOnRN(handOver);
       // The frame that draws the switch: the step's first frame counts from it (#1600).
@@ -281,7 +339,7 @@ const CORNER = fullRadius(chrome.tabBar);
 export const TabBar = memo(function TabBar({ onTabTap }: { onTabTap: TabTap }) {
   useRenderCount("TabBar");
   useRenderCost("TabBar");
-  useEffect(() => followUiTabSwitch(UI_SWITCH), []);
+  useEffect(() => followUiTabSwitch(UI_SWITCH, NATIVE), []);
   const insets = useSafeAreaInsets();
   const bar = useTabBar();
   return (

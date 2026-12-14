@@ -5,6 +5,8 @@ import android.app.Application
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.view.KeyEvent
+import expo.modules.core.interfaces.ReactActivityHandler
 import androidx.core.app.OnNewIntentProvider
 import expo.modules.core.interfaces.ApplicationLifecycleListener
 import expo.modules.core.interfaces.Package
@@ -45,6 +47,12 @@ class WaveNativePackage : Package {
       }
     },
   )
+
+  override fun createReactActivityHandlers(activityContext: Context): List<ReactActivityHandler> =
+    listOf(object : ReactActivityHandler {
+      override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean =
+        keyCode == KeyEvent.KEYCODE_BACK && !event.isCanceled && TabSurface.hardwareBack(activityContext)
+    })
 
   override fun createReactActivityLifecycleListeners(
     activityContext: Context,

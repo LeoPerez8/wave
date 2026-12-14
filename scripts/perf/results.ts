@@ -61,6 +61,15 @@ export interface RunRecord {
 
 export type MeasuredStep = StepRecord & {
   readonly flushComplete?: boolean | null;
+  /** Native activation through the committed selection. */
+  readonly selectionLatencyMs?: number;
+  readonly interactionMarks?: readonly string[];
+  readonly displayFrames?: readonly {
+    token: string;
+    atMs: number;
+    completedMs: number;
+    deadlineMs: number | null;
+  }[];
   readonly launch?: AmStart;
   readonly appStartup?: Readonly<Record<string, number>>;
   readonly importProgress?: {
@@ -76,6 +85,8 @@ export type MeasuredStep = StepRecord & {
    * entries, retained, consumers.
    */
   readonly libraryQueries?: Readonly<Record<string, unknown>>;
+  /** Cumulative JS hold time and call count, including reads below the slow log threshold. */
+  readonly libraryReads?: Readonly<Record<string, unknown>>;
   /** Search's index counters at the step's flush, since launch (Core's `SearchCatalogStats`). */
   readonly search?: Readonly<Record<string, unknown>>;
   /**

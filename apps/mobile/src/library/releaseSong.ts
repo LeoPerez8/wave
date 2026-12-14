@@ -78,13 +78,16 @@ export const entryReleaseSong = (entry: PlaylistEntryRow): ReleaseDateSong =>
  */
 export const releaseSongDate = (
   song: ReleaseDateSong,
-  answers: Readonly<Record<string, ReleaseAnswer>> = releaseAnswers.get(),
+  answers?: Readonly<Record<string, ReleaseAnswer>>,
   typed: Readonly<Record<string, string>> = typedReleaseDates.get(),
 ): ReleaseDate | null =>
   releaseShownDate({
     typed: typedReleaseDateOf(typed, song),
     original: song.original,
-    answer: answers[releaseAnswerKey(song)],
+    answer:
+      answers === undefined
+        ? releaseAnswers.read(releaseAnswerKey(song))
+        : answers[releaseAnswerKey(song)],
     year: song.year,
   });
 
