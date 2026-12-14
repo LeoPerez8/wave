@@ -67,7 +67,8 @@ export const heardUiTap = (): void => {
 
 /** How long a tap's two reports (the worklet's and Pressable's) are taken as one. */
 const PAIRED_MS = 1_000;
-let unpaired: { tab: TabBarTab; from: "ui" | "press"; at: number } | null = null;
+// A JS stall can deliver a whole burst from one source before the other catches up.
+const unpaired: { tab: TabBarTab; from: "ui" | "press"; at: number }[] = [];
 
 /**
  * Whether this report of a tap on [tab] is the first of its two: the bar's worklet hands each tap
@@ -76,12 +77,14 @@ let unpaired: { tab: TabBarTab; from: "ui" | "press"; at: number } | null = null
  */
 export const firstReportOfTap = (tab: TabBarTab, from: "ui" | "press"): boolean => {
   const now = performance.now();
-  if (unpaired !== null && unpaired.tab === tab && unpaired.from !== from) {
-    const paired = now - unpaired.at < PAIRED_MS;
-    unpaired = null;
-    if (paired) return false;
+  while (unpaired.length && now - unpaired[0]!.at >= PAIRED_MS) unpaired.shift();
+  const match = unpaired.findIndex((item) => item.tab === tab && item.from !== from);
+  if (match !== -1) {
+    unpaired.splice(match, 1);
+    return false;
   }
-  unpaired = { tab, from, at: now };
+  if (unpaired.length === 16) unpaired.shift();
+  unpaired.push({ tab, from, at: now });
   return true;
 };
 
