@@ -696,8 +696,19 @@ export const createMagicQueue = (deps: MagicQueueDeps): MagicQueueShape => {
       running = running.then(async () => {
         if (!deps.online() || !deps.ytMusic() || !deps.capture) return;
         const { songs } = deps.library();
+        const seenVideos = new Set(
+          songs.flatMap((song) =>
+            song.videoId && used.has(String(song.id)) ? [song.videoId] : [],
+          ),
+        );
+        const eligible = songs.filter(({ videoId }) => {
+          if (!videoId) return true;
+          if (seenVideos.has(videoId) || used.has("video:" + videoId)) return false;
+          seenVideos.add(videoId);
+          return true;
+        });
         const id = sampleCaptureSeed(
-          songs.map((song) => String(song.id)),
+          eligible.map((song) => String(song.id)),
           used,
           random,
         );

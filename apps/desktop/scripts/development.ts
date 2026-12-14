@@ -26,7 +26,7 @@ export async function developmentBatch(
     pages: {
       songRadio: async (id) => {
         const songs = await radio(id);
-        filled = songs.length > 1;
+        filled = songs.some((song) => song.videoId !== id);
         return { status: "ok", songs, continuation: null };
       },
       findArtist: async () => ({ status: "ok", browseId: null }),
@@ -73,11 +73,12 @@ interface Item {
     };
   };
 }
+export const validRadioVideo = (id: string) => /^[\w-]{11}$/.test(id);
 export async function signedOutRadio(
   videoId: string,
   request: typeof fetch = fetch,
 ): Promise<YtAlbumSong[]> {
-  if (!/^[\w-]{11}$/.test(videoId)) throw Error("Invalid video ID");
+  if (!validRadioVideo(videoId)) throw Error("Invalid video ID");
   const response = await request("https://music.youtube.com/youtubei/v1/next", {
     method: "POST",
     credentials: "omit",

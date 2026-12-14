@@ -4,7 +4,12 @@
   recordingVersionMarkers,
   resolveRecordingCandidate,
 } from "../../packages/core/src/index.ts";
-import { lookupLevel, type Lookup } from "./profile-coverage.ts";
+import {
+  COMPLETE_SINGLETON,
+  validAuditCode,
+  lookupLevel,
+  type Lookup,
+} from "./profile-coverage.ts";
 import type { LibraryCopy } from "./library-baseline.ts";
 
 type Metadata = { title: string; credit: string; album: string | null; durationMs: number | null };
@@ -95,7 +100,7 @@ export function uniqueReferences(rows: Reference[]) {
   for (const group of Map.groupBy(rows, (x) => x.rid).values()) {
     const first = group[0]!;
     if (
-      /^[A-Z]{2}[A-Z0-9]{3}\d{7}$/u.test(first.code) &&
+      validAuditCode(first.code) &&
       group.every((x) => x.code === first.code) &&
       byCode.get(first.code)!.every((x) => x.rid === first.rid)
     )
@@ -117,7 +122,7 @@ export function desktopSupport(
     result.recordings++;
     const matches = group.copies.flatMap((i) => {
       const log = hits.get(ids[i] ?? "");
-      if (log?.length !== 1 || lookupLevel(log[0]!) !== 3) return [];
+      if (log?.length !== 1 || lookupLevel(log[0]!) !== COMPLETE_SINGLETON) return [];
       return [{ copy: copies[i]!, reference: codes.get(log[0]!.isrcs[0]!) }];
     });
     if (matches.length) result.singletons++;
