@@ -48,6 +48,7 @@ const [{ PlaylistItems }, { PlaylistsList }, { usePlaylistDates }, { setTypedRel
     ],
     {
       ...nativeStubs(),
+      "@/lib/backgroundWork": stubModule("export const freeTurn = async () => {}"),
       "./releaseAnswers": stubModule(
         "export const releaseAnswers=globalThis.playlistRenderTest.answers",
       ),

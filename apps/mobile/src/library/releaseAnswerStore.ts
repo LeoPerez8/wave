@@ -51,7 +51,7 @@ export const releaseAnswerStore = (storage: AnswerStorage) => {
   const warm = async (
     keys: readonly string[],
     active: () => boolean,
-    turn: () => Promise<void> = () => new Promise((resolve) => setTimeout(resolve, 0)),
+    turn: () => Promise<void>,
   ) => {
     if (loaded || !active() || keys.length === 0) return;
     if (!migrated) {
