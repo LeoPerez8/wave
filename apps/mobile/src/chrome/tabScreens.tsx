@@ -67,6 +67,14 @@ export const TAB_SCREENS = tabScreensOf(
   tabScreensEffects(measuredVerdict()),
 );
 
+export const nativeTabs =
+  TAB_SCREENS.uiSwitch &&
+  process.env.EXPO_PUBLIC_WAVE_PERF === "1" &&
+  process.env.EXPO_PUBLIC_WAVE_NATIVE_TABS === "1" &&
+  (require("react-native") as typeof import("react-native")).Platform.OS === "android"
+    ? (require("./NativeTabSurface") as typeof import("./NativeTabSurface"))
+    : null;
+
 let logged = false;
 
 /** Logs how this session keeps hidden tabs, and what picked it, once per start. */
@@ -129,7 +137,7 @@ export const warmedTabs = (): readonly TabBarTab[] => warmed;
  * too (`router.prefetch`, applied in a transition); `renderTabScreens` then builds it hidden.
  */
 export const warmTabScreen = (tab: TabBarTab): void => {
-  if (warmed.includes(tab)) return;
+  if (nativeTabs || warmed.includes(tab)) return;
   warmed = [...warmed, tab];
   for (const listener of warmedListeners) listener();
   router.prefetch(TAB_PATH[tab]);
@@ -141,16 +149,38 @@ export const warmTabScreen = (tab: TabBarTab): void => {
  * unmounted and built again on its next visit. The list keeps its identity while it holds the
  * same tabs (`sameKeptTabs`), so a switch between kept tabs doesn't draw the navigator for it.
  */
-export function useKeptTabs(tab: TabBarTab | null, bar: TabBar): readonly TabBarTab[] {
+export function useKeptTabs(
+  tab: TabBarTab | null,
+  bar: TabBar,
+  lifecycle = nativeTabs?.followTabLifetime,
+): readonly TabBarTab[] {
   const warm = useSyncExternalStore(subscribeWarmed, readWarmed);
   const [state, setState] = useState<{
     kept: readonly TabBarTab[];
     shown: readonly TabBarTab[];
     warm: readonly TabBarTab[];
   }>({ kept: [], shown: [], warm: [] });
-  let kept = keepTabs(state.kept, tab, bar, TAB_SCREENS.retain);
+  const visits = useRef(state.kept);
+  useLayoutEffect(() => {
+    visits.current = state.kept;
+  }, [state.kept]);
+  useLayoutEffect(() => {
+    if (!lifecycle) return;
+    return lifecycle((kind) => {
+      // Withdraw the old surface before React unmounts it. A tap during that
+      // commit must go through the router, just like a first visit.
+      const [current, hidden] = visits.current;
+      if (!current || !hidden) return;
+      if ((kind === "plays" || kind === "streamed") && hidden !== "index") return;
+      attachedOnUi.set([current]);
+      visits.current = [current];
+      setState((previous) => ({ ...previous, kept: [current] }));
+    });
+  }, [lifecycle]);
+  const limit = lifecycle ? Math.min(2, TAB_SCREENS.retain) : TAB_SCREENS.retain;
+  let kept = keepTabs(state.kept, tab, bar, limit);
   // A warm request counts once: a warmed tab that later leaves isn't brought back.
-  if (warm !== state.warm)
+  if (!lifecycle && warm !== state.warm)
     for (const next of warm)
       if (!state.warm.includes(next)) kept = warmTab(kept, next, bar, TAB_SCREENS.retain);
   const shown = sameKeptTabs(state.shown, kept);
@@ -204,10 +234,7 @@ export function useAttachedOnUi(attached: readonly TabBarTab[]): void {
  * (`display: none`) until JS's commit [focused]s it, and steps aside while the UI thread shows an
  * attached one (`coveredOnUi`). Screen readers follow JS's commit.
  */
-const NativeSurface =
-  process.env.EXPO_PUBLIC_WAVE_PERF === "1" && process.env.EXPO_PUBLIC_WAVE_NATIVE_TABS === "1"
-    ? (require("./NativeTabSurface") as typeof import("./NativeTabSurface")).NativeTabSurface
-    : null;
+const NativeSurface = nativeTabs?.NativeTabSurface;
 
 function UiSwitchedTab(props: {
   name: string;
@@ -218,9 +245,11 @@ function UiSwitchedTab(props: {
   if (!NativeSurface) return <ControlTab {...props} />;
   return (
     <NativeSurface
-      {...props}
+      name={props.name}
       style={[styles.laidOut, !props.attached && !props.focused && styles.outOfSight]}
-    />
+    >
+      {props.children}
+    </NativeSurface>
   );
 }
 
