@@ -167,6 +167,12 @@ class WaveNativeModule : Module() {
       }
     }
 
+    View(LibraryViewportView::class) {
+      Name("LibraryViewportView")
+      Events("onAction", "onContentHeight")
+      Prop("snapshot") { view: LibraryViewportView, snapshot: String? -> view.setSnapshot(snapshot) }
+    }
+
     View(TabSurface::class) {
       Name("TabSurface")
       Prop("tabRoute") { view: TabSurface, route: String? -> view.restoreRoute(route) }
