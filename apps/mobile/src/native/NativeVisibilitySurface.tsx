@@ -48,6 +48,9 @@ export function NativeVisibilitySurface({
   readonly target?: SharedValue<NowPlayingPage>;
   readonly page?: NowPlayingPage;
 }) {
+  // Without these, `visible` is new on every render and Reanimated restarts both mappers,
+  // pushing their props on the UI thread in that render's frame (#2239).
+  const deps = [value, boundary, relation, target, page];
   const visible = () => {
     "worklet";
     const edge = typeof boundary === "number" ? boundary : boundary.get();
@@ -61,7 +64,7 @@ export function NativeVisibilitySurface({
       ...(canFocus ? { surfaceActive: active } : {}),
       importantForAccessibility: active ? ("auto" as const) : ("no-hide-descendants" as const),
     };
-  });
+  }, deps);
   const interaction = useAnimatedStyle(() => {
     const shown = visible();
     return {
@@ -69,7 +72,7 @@ export function NativeVisibilitySurface({
       pointerEvents:
         shown && (!target || target.get() === page) ? ("auto" as const) : ("none" as const),
     };
-  });
+  }, deps);
   if (!Surface)
     return <Animated.View {...props} style={[style, interaction]} animatedProps={animatedProps} />;
   const back = canHandleBack && onSurfaceBack ? { handlesBack, onSurfaceBack } : {};
