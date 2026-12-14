@@ -297,9 +297,6 @@ export function PlaylistsList({ empty }: { empty: string }) {
           layout={layout}
           onOpen={(playlist) => openPlaylist(playlist.id, playlist)}
           onSelect={(playlist) => selection.start(playlist)}
-          onHold={(playlist) =>
-            openPlaylistActions(playlist, { onSelect: () => selection.start(playlist) })
-          }
         />
       </View>
     );

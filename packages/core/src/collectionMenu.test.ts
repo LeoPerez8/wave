@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { collectionFixable, downloadSlot, itemActions, settleSlot } from "./index.ts";
+import {
+  collectionFixable,
+  downloadSlot,
+  itemActions,
+  orderMenuEntries,
+  settleSlot,
+} from "./index.ts";
 
 const names = (entries: readonly { readonly action: string }[]): string[] =>
   entries.map((entry) => entry.action);
@@ -109,5 +115,38 @@ describe("Fix Songs before a collection's songs are read (#1644)", () => {
     assert.equal(collectionFixable([{ fixable: true, streamed: true }]), false);
     assert.equal(collectionFixable([{}]), false);
     assert.equal(collectionFixable([]), false);
+  });
+});
+
+describe("a collection menu's entry order", () => {
+  const entries = (...actions: string[]) => actions.map((action) => ({ action }));
+
+  test("download entries follow Add to Playlist; extras come before Select, which is last", () => {
+    assert.deepEqual(
+      names(
+        orderMenuEntries(
+          entries("playNext", "addToPlaylist", "renamePlaylist", "select", "deletePlaylist"),
+          entries("pauseDownloads", "cancelPlaylistDownload"),
+          entries("graveyard"),
+        ),
+      ),
+      [
+        "playNext",
+        "addToPlaylist",
+        "pauseDownloads",
+        "cancelPlaylistDownload",
+        "renamePlaylist",
+        "deletePlaylist",
+        "graveyard",
+        "select",
+      ],
+    );
+  });
+
+  test("without Add to Playlist there is nowhere for download entries", () => {
+    assert.deepEqual(
+      names(orderMenuEntries(entries("playNext", "select"), entries("downloadPlaylist"), [])),
+      ["playNext", "select"],
+    );
   });
 });

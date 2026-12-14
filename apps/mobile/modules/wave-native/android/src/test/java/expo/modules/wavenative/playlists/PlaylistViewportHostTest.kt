@@ -1,0 +1,257 @@
+package expo.modules.wavenative.playlists
+
+import android.content.Context
+import android.os.Looper
+import android.os.SystemClock
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.ProgressBar
+import android.widget.TextView
+import androidx.activity.ComponentActivity
+import androidx.recyclerview.widget.RecyclerView
+import expo.modules.wavenative.menu.NativeMenuRow
+import expo.modules.wavenative.menu.NativeMenus
+import java.time.Duration
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], manifest = Config.NONE, qualifiers = "w360dp-h640dp")
+class PlaylistViewportHostTest {
+  private val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+  private val activity = controller.get()
+  private val coverBinds = mutableListOf<Pair<String?, Int>>()
+  private val commands = mutableListOf<Map<String, Any>>()
+  private val needed = mutableListOf<IntRange>()
+  private val anchors = mutableListOf<PlaylistAnchor>()
+  private val covers = object : PlaylistCovers {
+    override fun create(context: Context) = View(context)
+    override fun bind(view: View, uri: String?, size: Int) { coverBinds += uri to size }
+  }
+  private val events = object : PlaylistViewportEvents {
+    override fun command(event: Map<String, Any>) { commands += event }
+    override fun timing(event: Map<String, Any>) = Unit
+    override fun anchor(anchor: PlaylistAnchor) { anchors += anchor }
+    override fun offset(pixels: Int) = Unit
+    override fun needMenus(first: Int, last: Int) { needed += first..last }
+  }
+  private val host = PlaylistViewportHost(activity, covers, events)
+  private val model = PlaylistViewportModel()
+  private val binds = mutableListOf<Pair<Long, Int>>()
+  private var revision = 0L
+  private val menu = listOf(NativeMenuRow("play", "Play", false), NativeMenuRow("select", "Select", false))
+  private val removeSwipe = PlaylistSwipeAction("removeFromPlaylist", "Remove", "Remove from Playlist")
+  private val mode = PlaylistViewportMode(scope = "1.1", menuPrefix = "song", reorderable = true,
+    moveUp = "Move Up", moveDown = "Move Down", delay = 300)
+  private var datasetChanges = 0
+
+  init {
+    activity.setContentView(FrameLayout(activity).apply {
+      addView(host, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+    })
+    controller.windowFocusChanged(true)
+    host.binds = { id, bits -> binds += id to bits }
+    host.list.adapter!!.registerAdapterDataObserver(object : RecyclerView.AdapterDataObserver() {
+      override fun onChanged() { datasetChanges++ }
+    })
+    settle()
+  }
+
+  private fun settle() = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(40))
+
+  private fun row(id: Long) = PlaylistViewportRow(id, "Song $id", "Artist", covers = listOf("/covers/$id.jpg"),
+    left = removeSwipe, menu = menu, menuRevision = 1)
+
+  private fun publish(update: PlaylistViewportUpdate) {
+    host.apply(model.apply(update)!!)
+    settle()
+  }
+
+  private fun update(order: LongArray? = null, upserts: List<PlaylistViewportRow> = emptyList(),
+    mode: PlaylistViewportMode? = null, checked: PlaylistChecks? = null) =
+    PlaylistViewportUpdate(++revision, order, upserts, mode, checked)
+
+  private fun rows(count: Int) = publish(update(LongArray(count) { it.toLong() }, List(count) { row(it.toLong()) }, mode))
+
+  private fun head(height: Int) = View(activity).apply { layout(0, 0, 1080, height) }
+
+  private fun shownRows(): List<Pair<Int, View>> = (0 until host.list.childCount).map { host.list.getChildAt(it) }
+    .map { host.list.getChildAdapterPosition(it) to it }
+    .filter { (position, _) -> host.list.adapter!!.getItemViewType(position) == PlaylistViewportHost.ROW }
+
+  private fun rowView(id: Long): View = shownRows().first { (position, _) ->
+    host.state.rows[position - (if (host.slot(0) != null) 1 else 0)].id == id
+  }.second
+
+  private fun touch(view: View, action: Int, x: Float, y: Float = 20f, down: Long = SystemClock.uptimeMillis()) {
+    val event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, x, y, 0)
+    view.dispatchTouchEvent(event)
+    event.recycle()
+  }
+
+  @Test fun theHeadRowsAndFootAreViewTypesOfOneVerticalList() {
+    val header = head(100)
+    val footer = head(60)
+    host.setSlot(0, header)
+    host.setSlot(1, footer)
+    rows(3)
+    val adapter = host.list.adapter!!
+    assertEquals(5, adapter.itemCount)
+    assertEquals(listOf(PlaylistViewportHost.HEAD, PlaylistViewportHost.ROW, PlaylistViewportHost.ROW,
+      PlaylistViewportHost.ROW, PlaylistViewportHost.FOOT), (0 until 5).map(adapter::getItemViewType))
+    // React's head sits in the list's first cell, as tall as React laid it out.
+    val cell = header.parent as View
+    assertSame(host.list, cell.parent)
+    assertEquals(100, cell.height)
+    assertSame(host.list, (footer.parent as View).parent)
+    // Nothing else scrolls vertically: the list is the host's one scrolling view.
+    fun scrollers(view: View): Int = (if (view is RecyclerView || view is android.widget.ScrollView) 1 else 0) +
+      ((view as? ViewGroup)?.let { group -> (0 until group.childCount).sumOf { scrollers(group.getChildAt(it)) } } ?: 0)
+    assertEquals(1, scrollers(host))
+  }
+
+  @Test fun aDownloadTickBindsOnlyTheRowsProgress() {
+    rows(20)
+    binds.clear()
+    val coversBefore = coverBinds.size
+    publish(update(upserts = listOf(row(2).copy(progress = 40))))
+    assertEquals(listOf(2L to PlaylistRowChange.PROGRESS), binds)
+    assertEquals(coversBefore, coverBinds.size)
+    assertEquals(0, datasetChanges)
+    val progress = (rowView(2) as ViewGroup).let { group -> (0 until group.childCount).map(group::getChildAt) }
+      .filterIsInstance<ProgressBar>().single()
+    assertEquals(View.VISIBLE, progress.visibility)
+    assertEquals(40, progress.progress)
+  }
+
+  @Test fun aPlayingSongOrStarBindsItsMarksAndARenameKeepsTheCover() {
+    rows(20)
+    binds.clear()
+    val coversBefore = coverBinds.size
+    publish(update(upserts = listOf(row(3).copy(playing = true), row(4).copy(starred = true))))
+    assertEquals(setOf(3L to (PlaylistRowChange.PLAYING or PlaylistRowChange.MARKS), 4L to PlaylistRowChange.MARKS), binds.toSet())
+    publish(update(upserts = listOf(row(5).copy(title = "Renamed"))))
+    assertEquals(coversBefore, coverBinds.size)
+    publish(update(upserts = listOf(row(5).copy(title = "Renamed", covers = listOf("/covers/new.jpg")))))
+    assertEquals(coversBefore + 1, coverBinds.size)
+  }
+
+  @Test fun aFastFlingThroughTenThousandRowsNeverShowsABlankRow() {
+    rows(10_000)
+    for (target in listOf(2_500, 7_000, 9_990, 120)) {
+      host.list.scrollToPosition(target)
+      settle()
+      val shown = shownRows()
+      assertTrue(shown.isNotEmpty())
+      for ((position, view) in shown) {
+        assertEquals(View.VISIBLE, view.visibility)
+        val title = (view as ViewGroup).findTitle()
+        assertEquals("Song ${host.state.rows[position].id}", title)
+      }
+    }
+    host.list.fling(0, 40_000)
+    repeat(30) {
+      shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(16))
+      for ((position, view) in shownRows()) {
+        assertEquals(View.VISIBLE, view.visibility)
+        assertEquals("Song ${host.state.rows[position].id}", (view as ViewGroup).findTitle())
+      }
+    }
+  }
+
+  private fun ViewGroup.findTitle(): String? {
+    for (i in 0 until childCount) {
+      val child = getChildAt(i)
+      if (child is TextView && child.textSize >= 16f * resources.displayMetrics.scaledDensity - 0.5f) return child.text.toString()
+      if (child is ViewGroup) child.findTitle()?.let { return it }
+    }
+    return null
+  }
+
+  @Test fun aCheckBindsOnlyTheRowItChecked() {
+    rows(20)
+    publish(update(checked = PlaylistChecks(setOf(1L))))
+    binds.clear()
+    publish(update(checked = PlaylistChecks(setOf(1L, 2L))))
+    assertEquals(listOf(2L to PlaylistRowChange.CHECK), binds)
+    assertEquals(0, datasetChanges)
+  }
+
+  @Test fun findStartsAtTheTopAndClearingItReturnsToTheRowShownBefore() {
+    host.setSlot(0, head(300))
+    rows(500)
+    host.list.scrollToPosition(201)
+    settle()
+    val before = host.anchorNow()!!
+    publish(update(order = longArrayOf(7, 70, 300), mode = mode.copy(finding = true, query = "7")))
+    assertEquals(0, (host.list.layoutManager as androidx.recyclerview.widget.LinearLayoutManager).findFirstVisibleItemPosition())
+    publish(update(order = LongArray(500) { it.toLong() }, mode = mode))
+    assertEquals(before, host.anchorNow())
+  }
+
+  @Test fun aHoldOpensTheRowsPublishedPlanWithItsMovesInTheWindowsHost() {
+    rows(5)
+    val view = rowView(2)
+    val down = SystemClock.uptimeMillis()
+    touch(view, MotionEvent.ACTION_DOWN, 40f, down = down)
+    shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(400))
+    val menus = NativeMenus.host(activity)
+    assertTrue(menus.isShowing)
+    val plan = menus.showing!!
+    assertEquals("song:2@1.1", plan.item)
+    assertEquals(listOf("play", "select", "moveUp", "moveDown"), plan.rows.map { it.action })
+    menus.rowFor("moveUp")!!.performClick()
+    val command = commands.single()
+    assertEquals("moveUp", command["action"])
+    assertEquals(2.0, command["id"])
+    assertEquals("song:2@1.1", command["item"])
+    assertEquals(1.0, command["revision"])
+  }
+
+  @Test fun aSwipeSurvivesAnUpdateOfItsRowAndRunsTheArmedAction() {
+    rows(5)
+    val view = rowView(1)
+    val down = SystemClock.uptimeMillis()
+    touch(view, MotionEvent.ACTION_DOWN, 300f, down = down)
+    touch(view, MotionEvent.ACTION_MOVE, 220f, down = down)
+    touch(view, MotionEvent.ACTION_MOVE, 120f, down = down)
+    publish(update(upserts = listOf(row(1).copy(progress = 10, starred = true))))
+    assertSame(view, rowView(1))
+    touch(view, MotionEvent.ACTION_MOVE, 100f, down = down)
+    touch(view, MotionEvent.ACTION_UP, 100f, down = down)
+    assertEquals("left:removeFromPlaylist", commands.single()["action"])
+  }
+
+  @Test fun aRowWithoutItsPlanAsksForItOnTouchAndItsHoldFallsBackToThePublisher() {
+    publish(update(longArrayOf(1, 2), listOf(row(1).copy(menu = null), row(2).copy(menu = null)), mode))
+    val view = rowView(2)
+    touch(view, MotionEvent.ACTION_DOWN, 40f)
+    assertEquals(listOf(1..1), needed)
+    shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(400))
+    assertFalse(NativeMenus.host(activity).isShowing)
+    assertEquals("hold", commands.single()["action"])
+  }
+
+  @Test fun aMenuOpenFollowsItsRowsNewerPlanAndClosesWhenTheRowGoes() {
+    rows(5)
+    touch(rowView(3), MotionEvent.ACTION_DOWN, 40f)
+    shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(400))
+    val menus = NativeMenus.host(activity)
+    publish(update(upserts = listOf(row(3).copy(menu = menu + NativeMenuRow("share", "Share", false), menuRevision = 2))))
+    assertTrue(menus.isShowing)
+    assertNotNull(menus.rowFor("share"))
+    publish(update(order = longArrayOf(0, 1, 2, 4)))
+    assertFalse(menus.isShowing)
+  }
+}
