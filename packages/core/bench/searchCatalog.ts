@@ -115,10 +115,11 @@ const unchanged = time(() => {
 });
 const songStarted = performance.now();
 const songPrepared = catalog.stats().prepared;
-const changedSong = { ...library.songs[0]!, name: "A changed song" };
+const changedSong = { ...library.songs[0]!, name: "Zzz changed song" };
 catalog.patch("songs", [changedSong], (a, b) => a.name.localeCompare(b.name) || a.id - b.id);
 const songTimes = drain();
 const songChange = {
+  elapsed: performance.now() - songStarted,
   longest: Math.max(...songTimes),
   steps: songTimes.length,
   prepared: catalog.stats().prepared - songPrepared,
@@ -160,9 +161,9 @@ console.log(
 );
 console.log(`| Sources read again unchanged | ${ms(whole)} (whole rebuild) | ${ms(unchanged)} |`);
 console.log(
-  `| One song edit by id | ${ms(whole)} (whole rebuild) | ${ms(performance.now() - songStarted)} total, ${songChange.prepared} rows prepared in ${songChange.steps} steps; longest ${ms(songChange.longest)} |`,
+  `| One title edit that reorders the source | ${ms(whole)} (whole rebuild) | ${ms(songChange.elapsed)} total, ${songChange.prepared} rows prepared in ${songChange.steps} steps; longest ${ms(songChange.longest)} |`,
 );
 console.log(
-  `| One song credit edit, read order unchanged | � | ${ms(creditChange.elapsed)}, ${creditChange.prepared} rows prepared, longest ${ms(creditChange.longest)} |`,
+  `| One song credit edit, read order unchanged | n/a | ${ms(creditChange.elapsed)}, ${creditChange.prepared} rows prepared, longest ${ms(creditChange.longest)} |`,
 );
 console.log(`| Typing "love sa" (6 searches, 200 a kind) | same | ${ms(typing)} |`);

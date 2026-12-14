@@ -94,7 +94,7 @@ interface Pending<E> {
   readonly done: Indexed<E>[];
   /** The prepared entries by key, filled as [done] is; null without keys. */
   readonly keyed: Map<Key, Indexed<E>> | null;
-  readonly rowsByKey: Map<Key, unknown> | null;
+  readonly replaceAt?: number;
   readonly normalize: (text: string) => string;
 }
 
@@ -102,9 +102,7 @@ interface Current<E> {
   readonly rows: readonly unknown[];
   readonly entries: readonly Indexed<E>[];
   /** The entries by key, when the rows were given with keys. */
-  readonly byKey: ReadonlyMap<Key, Indexed<E>> | null;
-  /** Original keyed rows let unchanged patches retain both hits and prepared text. */
-  readonly rowsByKey: ReadonlyMap<Key, unknown> | null;
+  readonly byKey: Map<Key, Indexed<E>> | null;
 }
 
 /** Whether [a] and [b] are searched by the same texts. */
@@ -195,7 +193,6 @@ export const createSearchCatalog = <S extends string, E extends SearchEntry>(
       keyOf: keyOf as ((row: unknown) => Key) | undefined,
       done: [],
       keyed: keyOf === undefined ? null : new Map(),
-      rowsByKey: keyOf === undefined ? null : new Map(),
       normalize: memoize(normalizeSearchText),
     };
   };
@@ -211,6 +208,32 @@ export const createSearchCatalog = <S extends string, E extends SearchEntry>(
       const keyOf = source.way?.keyOf;
       if (base === null || keyOf === undefined || source.way === null) return false;
       const order = compare as (a: unknown, b: unknown) => number;
+      // If the sort position is unchanged, copy the snapshot arrays without
+      // rebuilding every key. The private key map changes only when work commits.
+      const current = source.current;
+      if (rows.length === 1 && current?.rows === base && current.byKey && !source.pending) {
+        const row = rows[0]!;
+        const at = current.byKey.get(keyOf(row))?.order;
+        if (
+          at !== undefined &&
+          (at === 0 || order(base[at - 1], row) < 0) &&
+          (at === base.length - 1 || order(row, base[at + 1]) < 0)
+        ) {
+          const next = base.slice();
+          next[at] = row;
+          source.given = next;
+          source.pending = {
+            rows: next,
+            entryOf: source.way.entryOf,
+            keyOf,
+            done: [],
+            keyed: current.byKey,
+            replaceAt: at,
+            normalize: normalizeSearchText,
+          };
+          return true;
+        }
+      }
       const replaced = new Set(rows.map(keyOf));
       // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh array; Hermes lacks toSorted
       const added = [...rows].sort(order);
@@ -232,7 +255,24 @@ export const createSearchCatalog = <S extends string, E extends SearchEntry>(
       for (const source of bySource.values()) {
         const pending = source.pending;
         if (pending === null) continue;
-        const { rows, done, entryOf, keyOf, keyed, rowsByKey, normalize } = pending;
+        const { rows, done, entryOf, keyOf, keyed, replaceAt, normalize } = pending;
+        if (replaceAt !== undefined && source.current && keyed && keyOf) {
+          const next = source.current.entries.slice();
+          const row = rows[replaceAt];
+          const entry = entryOf(row);
+          const previous = next[replaceAt]!;
+          if (sameTexts(previous.entry, entry)) next[replaceAt] = { ...previous, entry };
+          else {
+            next[replaceAt] = prepareSearchEntry(entry, source.group, replaceAt, normalize);
+            prepared++;
+          }
+          keyed.set(keyOf(row), next[replaceAt]!);
+          source.current = { rows, entries: next, byKey: keyed };
+          source.pending = null;
+          changed = true;
+          if (--left <= 0) break;
+          continue;
+        }
         const before = keyOf === undefined ? null : (source.current?.byKey ?? null);
         const start = done.length;
         const end = Math.min(rows.length, start + left);
@@ -240,7 +280,7 @@ export const createSearchCatalog = <S extends string, E extends SearchEntry>(
           const row = rows[order];
           const key = keyed === null ? undefined : keyOf!(row);
           const last = key === undefined ? undefined : before?.get(key);
-          const sameRow = key !== undefined && source.current?.rowsByKey?.get(key) === row;
+          const sameRow = last !== undefined && source.current?.rows[last.order] === row;
           if (
             last !== undefined &&
             sameRow &&
@@ -249,7 +289,6 @@ export const createSearchCatalog = <S extends string, E extends SearchEntry>(
           ) {
             done.push(last);
             keyed!.set(key!, last);
-            rowsByKey!.set(key!, row);
             continue;
           }
           const entry = entryOf(row);
@@ -264,12 +303,11 @@ export const createSearchCatalog = <S extends string, E extends SearchEntry>(
           done.push(item);
           if (key !== undefined) {
             keyed!.set(key, item);
-            rowsByKey!.set(key, row);
           }
         }
         left -= end - start;
         if (done.length === rows.length) {
-          source.current = { rows, entries: done, byKey: keyed, rowsByKey };
+          source.current = { rows, entries: done, byKey: keyed };
           source.pending = null;
           changed = true;
         }

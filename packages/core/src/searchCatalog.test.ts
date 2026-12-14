@@ -322,3 +322,27 @@ describe("search catalog", () => {
     assert.equal(catalog.index()!.search("song 4999").groups[0]?.total, 11);
   });
 });
+
+test("an in-place credit edit visits one key and preserves earlier search snapshots", () => {
+  const catalog = createSearchCatalog<"songs", Hit>(["songs"]);
+  let reads = 0;
+  const rows = Array.from({ length: 1000 }, (_, id) => ({
+    name: String(id).padStart(4, "0"),
+    by: "old",
+  }));
+  catalog.update("songs", rows, songOf, (row) => {
+    reads++;
+    return row.name;
+  });
+  finish(catalog);
+  const old = catalog.index()!;
+  reads = 0;
+  catalog.patch("songs", [{ name: "0250", by: "newcredit" }], (a, b) =>
+    a.name.localeCompare(b.name),
+  );
+  assert.equal(catalog.index(), old);
+  assert.equal(catalog.work(1), false);
+  assert.ok(reads <= 3);
+  assert.deepEqual(names(old.search("newcredit")), []);
+  assert.deepEqual(names(catalog.index()!.search("newcredit")), ["0250"]);
+});
