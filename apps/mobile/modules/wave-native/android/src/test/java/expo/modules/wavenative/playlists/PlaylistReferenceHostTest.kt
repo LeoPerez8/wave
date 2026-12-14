@@ -64,5 +64,21 @@ class PlaylistReferenceHostTest {
     assertNull(hold.expire(2, 1050))
   }
 
+  @Test fun removingARowRevokesItsMenuEvenIfThePublisherReusesTheSameCollections() {
+    val host = PlaylistReferenceHost()
+    val actions = mutableSetOf("open", "rename")
+    val rows = mutableListOf(PlaylistReferenceRow(7, "A", actions))
+    assertTrue(host.publish(PlaylistReferenceSnapshot(1, "a", rows)))
+    actions.add("delete")
+    assertNull(host.intent(1, 7, "delete", "unexpected"))
+    rows.clear()
+    assertTrue(host.publish(PlaylistReferenceSnapshot(2, "a", rows)))
+    assertNull(host.intent(1, 7, "rename", "old"))
+    assertFalse(host.publish(PlaylistReferenceSnapshot(1, "a", listOf(row(7)))))
+    assertTrue(host.publish(PlaylistReferenceSnapshot(3, "a", listOf(row(7)))))
+    assertNull(host.intent(1, 7, "rename", "old"))
+    assertEquals("rename", host.intent(3, 7, "rename", "fresh")?.action)
+  }
+
   private fun row(id: Long) = PlaylistReferenceRow(id, "Playlist $id", setOf("open", "queue", "rename"))
 }
