@@ -54,6 +54,11 @@ export interface SearchOptions<E extends SearchEntry = SearchEntry> {
 
 export interface SearchIndex<E extends SearchEntry> {
   readonly search: (query: string, options?: SearchOptions<E>) => SearchResults<E>;
+  /** Drop an unfinished iterator to cancel. Only complete queries populate the prefix cache. */
+  readonly searchSteps: (
+    query: string,
+    options?: SearchOptions<E>,
+  ) => Generator<void, SearchResults<E>>;
 }
 
 const SIMPLE_WORDS = /^[A-Za-z0-9]+(?: [A-Za-z0-9]+)*$/;
@@ -345,51 +350,66 @@ export const searchIndexOverParts = <E extends SearchEntry>(
     return best?.matches ?? parts;
   };
 
-  return {
-    search: (text, options = {}) => {
-      const normalized = normalizeSearchText(text);
-      if (normalized === "") return NOTHING;
-      const words = normalized.split(" ");
-      const query: Query = {
-        text: normalized,
-        compact: words.join(""),
-        wordStarts: words.map((word) => ` ${word}`),
-      };
-      const limit = Math.max(1, options.limit ?? Number.POSITIVE_INFINITY);
-      const { skip } = options;
+  function* searchSteps(
+    text: string,
+    options: SearchOptions<E> = {},
+  ): Generator<void, SearchResults<E>> {
+    const normalized = normalizeSearchText(text);
+    if (normalized === "") return NOTHING;
+    const words = normalized.split(" ");
+    const query: Query = {
+      text: normalized,
+      compact: words.join(""),
+      wordStarts: words.map((word) => ` ${word}`),
+    };
+    const limit = Math.max(1, options.limit ?? Number.POSITIVE_INFINITY);
+    const { skip } = options;
 
-      const candidates = candidatesFor(normalized);
-      const matches: Indexed<E>[] = [];
-      const byKind = new Map<SearchKind, Ranking<E>>();
-      for (const part of candidates) {
-        for (const item of part) {
-          const tier = tierOf(item, query);
-          if (tier === null) continue;
-          matches.push(item);
-          if (skip?.(item.entry) === true) continue;
-          let ranking = byKind.get(item.entry.kind);
-          if (ranking === undefined) {
-            ranking = { hits: [], total: 0 };
-            byKind.set(item.entry.kind, ranking);
-          }
-          addHit(ranking, { item, tier }, limit);
+    const candidates = candidatesFor(normalized);
+    const matches: Indexed<E>[] = [];
+    const byKind = new Map<SearchKind, Ranking<E>>();
+    let remaining = 512;
+    for (const part of candidates) {
+      for (const item of part) {
+        if (remaining-- === 0) {
+          yield;
+          remaining = 511;
         }
+        const tier = tierOf(item, query);
+        if (tier === null) continue;
+        matches.push(item);
+        if (skip?.(item.entry) === true) continue;
+        let ranking = byKind.get(item.entry.kind);
+        if (ranking === undefined) {
+          ranking = { hits: [], total: 0 };
+          byKind.set(item.entry.kind, ranking);
+        }
+        addHit(ranking, { item, tier }, limit);
       }
-      const same = recent.findIndex((earlier) => earlier.text === normalized);
-      if (same >= 0) recent.splice(same, 1);
-      recent.push({ text: normalized, matches: [matches] });
-      if (recent.length > RECENT_QUERIES) recent.shift();
+    }
+    const same = recent.findIndex((earlier) => earlier.text === normalized);
+    if (same >= 0) recent.splice(same, 1);
+    recent.push({ text: normalized, matches: [matches] });
+    if (recent.length > RECENT_QUERIES) recent.shift();
 
-      // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh array; Hermes lacks toSorted
-      const ranked = [...byKind.values()].sort((a, b) => compareHits(a.hits[0]!, b.hits[0]!));
-      return {
-        top: ranked[0]?.hits[0]?.item.entry ?? null,
-        groups: ranked.map((ranking) => ({
-          kind: ranking.hits[0]!.item.entry.kind,
-          items: ranking.hits.map((hit) => hit.item.entry),
-          total: ranking.total,
-        })),
-      };
+    // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh array; Hermes lacks toSorted
+    const ranked = [...byKind.values()].sort((a, b) => compareHits(a.hits[0]!, b.hits[0]!));
+    return {
+      top: ranked[0]?.hits[0]?.item.entry ?? null,
+      groups: ranked.map((ranking) => ({
+        kind: ranking.hits[0]!.item.entry.kind,
+        items: ranking.hits.map((hit) => hit.item.entry),
+        total: ranking.total,
+      })),
+    };
+  }
+  return {
+    searchSteps,
+    search: (text, options) => {
+      const steps = searchSteps(text, options);
+      let step = steps.next();
+      while (!step.done) step = steps.next();
+      return step.value;
     },
   };
 };
