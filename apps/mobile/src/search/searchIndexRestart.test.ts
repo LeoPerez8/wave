@@ -19,7 +19,7 @@ const harness = () => {
   const library = { songs: [old], version: 0 };
   let reads = 0;
   const patches: number[][] = [];
-  const delayed = Promise.withResolvers<typeof songs>();
+  const delayed = Promise.withResolvers<(typeof library)["songs"]>();
   let change: (event: core.LibraryChange) => void;
   const lists = Object.fromEntries(
     ["songs", "albums", "artists", "genres", "playlists"].map((name) => [
