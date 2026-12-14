@@ -32,7 +32,7 @@ test("join overlapping actions by frame token, never the next available frame", 
 });
 
 test("paired windows require the full plan, matching workloads and three distinct runs", () => {
-  const windows = Array.from({ length: 3 }, (_, run) => ({
+  const windows = Array.from({ length: 3 }, (_window, run) => ({
     run: String(run),
     action: "tab",
     intended: 400,

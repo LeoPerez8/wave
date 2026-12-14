@@ -55,14 +55,14 @@ test("a frame before readiness, duplicate, proxy, or failed action cannot prove 
   );
 });
 
+const check = (
+  b: number,
+  c: number,
+  kind: "warm" | "first" | "launch" = "first",
+  hz = 60,
+  count = 1000,
+) => compareInteractions(samples(count, b), samples(count, c), kind, hz).pass;
 test("paired budgets apply the strictest limit and keep the launch clock separate", () => {
-  const check = (
-    b: number,
-    c: number,
-    kind: "warm" | "first" | "launch" = "first",
-    hz = 60,
-    count = 1000,
-  ) => compareInteractions(samples(count, b), samples(count, c), kind, hz).pass;
   assert.equal(check(250, 25), true);
   assert.equal(check(250, 26), false);
   assert.equal(check(90, 31), false);

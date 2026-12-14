@@ -46,5 +46,23 @@ class PlaylistReferenceHostTest {
     assertNull(host.intent(4, 7, "open", "old-menu"))
   }
 
+  @Test fun oneGestureCannotBothOpenAndSelectOrSurviveARebind() {
+    val hold = PlaylistHold()
+    hold.start(1, 100, 110)
+    assertNull(hold.expire(1, 209))
+    assertEquals(210L, hold.expire(1, 245))
+    assertFalse(hold.release(1))
+    hold.start(1, 300, 110)
+    assertTrue(hold.release(1))
+    assertNull(hold.expire(1, 500))
+    hold.start(1, 600, 110)
+    assertNull(hold.expire(2, 800))
+    assertFalse(hold.release(2))
+    hold.start(2, 900, 110)
+    hold.cancel()
+    assertFalse(hold.release(2))
+    assertNull(hold.expire(2, 1050))
+  }
+
   private fun row(id: Long) = PlaylistReferenceRow(id, "Playlist $id", setOf("open", "queue", "rename"))
 }

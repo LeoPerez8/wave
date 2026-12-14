@@ -753,3 +753,16 @@ it("replays a playlist hold from the Playlists tab without skipping the scenario
     ["menu", "menu"],
   );
 });
+
+it("pairs the native selection command with the selected list commit", async () => {
+  const { out } = await runPerf(
+    new FakeDevice(),
+    options("select-playlist", { scenarios: ["select-playlist"] }),
+  );
+  const { errors, steps } = readResults(readFileSync(out, "utf8"));
+  assert.deepEqual(errors, []);
+  assert.deepEqual(
+    steps.filter((s) => s.measure === "select").map((s) => s.selectionLatencyMs),
+    [15, 15],
+  );
+});

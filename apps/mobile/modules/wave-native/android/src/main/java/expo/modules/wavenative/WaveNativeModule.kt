@@ -60,9 +60,7 @@ import expo.modules.wavenative.normalize.LibrarySong
 import expo.modules.wavenative.playlists.AndroidPlaylistImages
 import expo.modules.wavenative.playlists.PlaylistFiles
 import expo.modules.wavenative.playlists.PlaylistImageStore
-import expo.modules.wavenative.playlists.PlaylistReferenceHost
-import expo.modules.wavenative.playlists.PlaylistReferenceRow
-import expo.modules.wavenative.playlists.PlaylistReferenceSnapshot
+import expo.modules.wavenative.playlists.PlaylistReferenceView
 import expo.modules.wavenative.playlists.Square
 import expo.modules.wavenative.scan.KnownFile
 import expo.modules.wavenative.scan.LibraryScanner
@@ -126,7 +124,6 @@ class WaveNativeModule : Module() {
     Thread(runnable, "wave-scanner").apply { priority = Thread.NORM_PRIORITY - 1 }
   }
   private val scans = ScanSlot()
-  private val playlistReferenceHost = PlaylistReferenceHost()
   private val lyricsReader by lazy {
     LyricsReader(AudioTagReader(primary = JAudioTaggerReader(), fallback = MediaRetrieverTagReader()))
   }
@@ -153,7 +150,6 @@ class WaveNativeModule : Module() {
       "onConnectivityChanged",
       "onPreferredLanguagesChanged",
       "onLibraryMeasured",
-      "onPlaylistReferenceIntent",
     )
 
     // A share can arrive before JS listens: it stays in the inbox until `takeSharedText`.
@@ -171,35 +167,10 @@ class WaveNativeModule : Module() {
 
     Function("hasAllFilesAccess") { Environment.isExternalStorageManager() }
 
-    /** Publishes bounded, Core-approved playlist rows and capabilities for the native reference path. */
-    AsyncFunction("publishPlaylistReference") { revision: Long, accountId: String, rows: List<Map<String, Any?>> ->
-      val parsed = rows.map { row ->
-        PlaylistReferenceRow(
-          id = (row["id"] as? Number)?.toLong() ?: -1,
-          title = row["title"] as? String ?: "",
-          actions = (row["actions"] as? List<*>)?.mapNotNull { it as? String }?.toSet() ?: emptySet(),
-        )
-      }
-      playlistReferenceHost.publish(PlaylistReferenceSnapshot(revision, accountId, parsed))
-    }
-
-    /** Accepts an intent only when its capability and revision are still current. */
-    Function("acceptPlaylistReferenceIntent") { revision: Long, playlistId: Long, action: String, commandToken: String ->
-      val intent = playlistReferenceHost.intent(revision, playlistId, action, commandToken)
-      if (intent == null) false else {
-        sendEvent("onPlaylistReferenceIntent", mapOf(
-          "id" to intent.id,
-          "revision" to intent.revision,
-          "accountId" to intent.accountId,
-          "playlistId" to intent.playlistId,
-          "action" to intent.action,
-        ))
-        true
-      }
-    }
-
-    Function("invalidatePlaylistReferenceAction") { playlistId: Long, action: String ->
-      playlistReferenceHost.invalidate(playlistId, action)
+    View(PlaylistReferenceView::class) {
+      Name("PlaylistReferenceView")
+      Events("onCommand", "onTiming")
+      Prop("descriptor") { view: PlaylistReferenceView, json: String? -> view.bind(json) }
     }
 
     /**

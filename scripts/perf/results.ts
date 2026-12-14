@@ -61,6 +61,8 @@ export interface RunRecord {
 
 export type MeasuredStep = StepRecord & {
   readonly flushComplete?: boolean | null;
+  /** Native activation through the committed selection. */
+  readonly selectionLatencyMs?: number;
   readonly interactionMarks?: readonly string[];
   readonly displayFrames?: readonly {
     token: string;

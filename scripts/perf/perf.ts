@@ -402,6 +402,12 @@ const profileCommands: Record<string, () => Promise<void>> = {
   },
 };
 
+const interactionFile = (i: number) => {
+  const path = positionals[i];
+  if (!path) throw new Error("interactions requires plan, baseline and candidate JSON files");
+  return JSON.parse(readFileSync(path, "utf8"));
+};
+
 const commands: Record<string, () => Promise<void>> = {
   scenarios: async () => {
     for (const scenario of SCENARIOS)
@@ -645,12 +651,7 @@ ${describeRun(results)}`);
     console.log(JSON.stringify(windowFromSteps(round, kind, steps)));
   },
   interactions: async () => {
-    const load = (i: number) => {
-      const path = positionals[i];
-      if (!path) throw new Error("interactions requires plan, baseline and candidate JSON files");
-      return JSON.parse(readFileSync(path, "utf8"));
-    };
-    const report = compareRuns(load(1), load(2), load(3));
+    const report = compareRuns(interactionFile(1), interactionFile(2), interactionFile(3));
     console.log(JSON.stringify(report, null, 2));
     if (!report.pass) process.exitCode = 1;
   },

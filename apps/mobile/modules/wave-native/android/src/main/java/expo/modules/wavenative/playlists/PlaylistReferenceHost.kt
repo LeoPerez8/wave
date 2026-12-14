@@ -70,3 +70,28 @@ class PlaylistReferenceHost(private val maxRows: Int = 200, private val maxInten
     return PlaylistReferenceIntent(intentId, state.revision, state.accountId, playlistId, action)
   }
 }
+
+/** The timestamp stays the configured expiry even if the UI thread wakes late. */
+class PlaylistHold {
+  private var revision: Long? = null
+  private var expiry = 0L
+
+  fun start(version: Long, down: Long, delay: Long) {
+    revision = version
+    expiry = down + delay
+  }
+
+  fun cancel() { revision = null }
+
+  fun expire(version: Long, now: Long): Long? {
+    if (revision != version || now < expiry) return null
+    cancel()
+    return expiry
+  }
+
+  fun release(version: Long): Boolean {
+    val tap = revision == version
+    cancel()
+    return tap
+  }
+}

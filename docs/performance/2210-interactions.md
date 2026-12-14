@@ -14,6 +14,10 @@ pnpm perf interaction-window round1.jsonl 1 hold-playlist idle menu longPressMen
 pnpm perf interactions scripts/perf/interaction-plan.json baseline.json candidate.json
 ```
 
+For the Playlists control set `EXPO_PUBLIC_WAVE_PERF=1`. The candidate adds `EXPO_PUBLIC_WAVE_NATIVE_PLAYLIST=1`. Use separate build identifiers including the variant. The candidate binds the visible row to an Android view. Its non-destructive actions come from the current item plan. More opens the full sheet for actions that need extra facts or confirmation. This is an internal experiment and does not replace release menus.
+
+Repeat with `EXPO_PUBLIC_WAVE_PERF_STALL_MS=250` on both arms and a 110 ms hold delay on the emulator. The root's test stall begins on touch down. Verify the overlap in the trace. Use `select-playlist` for the separate command test. Its `selectionLatencyMs` measures native activation through the selection commit. Verify the displayed check independently. Confirm that the focus announcement matches the visible playlist and that Back clears the selection.
+
 Use short traced batches to keep the trace buffer from wrapping. Match paired captures with and without tracing separately. Set the perf build's touch stall to 250 ms only for the fault-injection pair. Check that the stall actually spans the input or hold expiry. Do not count injected blocks as ordinary stalls.
 
 ## Evidence

@@ -162,6 +162,7 @@ const PT_BR: Readonly<Record<string, string>> = {
   Home: "Início",
   Library: "Biblioteca",
   Settings: "Ajustes",
+  Select: "Selecionar",
   Back: "Voltar",
   Albums: "Álbuns",
   Songs: "Músicas",
@@ -445,6 +446,28 @@ export const SCENARIOS: readonly Scenario[] = [
     steps: () => pushPop({ text: "Appearance" }),
     iterations: 10,
     warmup: 1,
+  },
+  {
+    name: "select-playlist",
+    byName: true,
+    summary: "Hold the named playlist, select it and exit selection mode.",
+    setup: [{ kind: "tap", target: tab("Playlists") }],
+    steps: ({ playlist }) => [
+      {
+        measure: "menu",
+        action: { kind: "hold", target: { text: playlist ?? "" }, durationMs: 800 },
+      },
+      {
+        measure: "select",
+        action: { kind: "tap", target: { text: "Select" } },
+        from: { mark: "playlist.command" },
+        expect: { mark: "playlist.selected" },
+      },
+    ],
+    teardown: [{ kind: "back" }],
+    iterations: 10,
+    warmup: 1,
+    needsPlaylist: true,
   },
   {
     name: "hold-playlist",

@@ -587,6 +587,15 @@ export const runPerf = async (
           .filter(([key]) => key.startsWith(prefix))
           .map(([key, value]) => [key.slice(prefix.length), value]),
       );
+    const playlistCommands =
+      perf?.entries.flatMap((entry) =>
+        entry.kind === "mark" && entry.name === "playlist.command" && entry.detail
+          ? [JSON.parse(entry.detail)]
+          : [],
+      ) ?? [];
+    const selected = perf?.entries.find(
+      (entry) => entry.kind === "mark" && entry.name === "playlist.selected",
+    );
     const interactionMarks =
       perf?.entries.flatMap((entry) =>
         entry.kind === "mark" && entry.name === "interaction" && entry.detail ? [entry.detail] : [],
@@ -626,6 +635,12 @@ export const runPerf = async (
           }
         : {}),
       // Counters since launch: compare a step's with the one before it for its reads.
+      ...(playlistCommands.length === 1 &&
+      selected &&
+      Number.isFinite(playlistCommands[0].atMs) &&
+      selected.at >= playlistCommands[0].atMs
+        ? { selectionLatencyMs: selected.at - playlistCommands[0].atMs }
+        : {}),
       ...(interactionMarks.length
         ? {
             interactionMarks,

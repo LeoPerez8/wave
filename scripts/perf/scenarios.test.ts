@@ -98,3 +98,16 @@ it("holds the named playlist on its tab, then dismisses without editing", () => 
   assert.deepEqual(scenario?.teardown, [{ kind: "back" }]);
   assert.equal(scenario?.needsPlaylist, true);
 });
+
+it("measures the result of Select separately from opening the native menu", () => {
+  const scenario = findScenario("select-playlist");
+  assert.deepEqual(
+    scenario?.steps({ ...config, playlist: "Road" }).map((s) => [s.measure, s.expect?.mark]),
+    [
+      ["menu", undefined],
+      ["select", "playlist.selected"],
+    ],
+  );
+  assert.deepEqual(localTarget({ text: "Select" }, "pt-BR"), { text: "Selecionar" });
+  assert.deepEqual(scenario?.teardown, [{ kind: "back" }]);
+});

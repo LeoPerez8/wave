@@ -4,7 +4,7 @@ import { useScreenContent } from "@/lib/screenTiming";
 import { libraryQueryHasContent } from "./sharedQueries";
 import IconPlaylist from "@tabler/icons-react-native/IconPlaylist";
 import { importProgressLine, importRing, type Catalogue, type PlaylistLayout } from "@wave/core";
-import { useCallback, useMemo, type ReactNode } from "react";
+import { useCallback, useMemo, useLayoutEffect, type ReactNode } from "react";
 import { useWindowDimensions, View, type AccessibilityActionEvent } from "react-native";
 
 import { PlaylistCard, PlaylistCardRow } from "@/catalog/cards/PlaylistCard";
@@ -34,7 +34,7 @@ import { useSortedPlaylists } from "./playlistSort";
 import { openPlaylist, prefetchPlaylist } from "./routes";
 import { songCount } from "./TrackList";
 import { useLocalisation } from "@/localisation/localisation";
-import { useRenderCount } from "@/perf/perf";
+import { useRenderCount, perfMark } from "@/perf/perf";
 import { useYtMusicEnabled } from "@/settings/ytMusic";
 import { useListDownloadProgress } from "@/ytmusic/listDownloadProgress";
 
@@ -44,6 +44,13 @@ const createAndOpen = (): void => {
     if (created !== null) openPlaylist(created.id, emptyPlaylistRow(created.id, created.name));
   });
 };
+
+// Keep the control build free of native view registration and extra row subscriptions.
+const PlaylistReferenceView =
+  process.env.EXPO_PUBLIC_WAVE_PERF === "1" && process.env.EXPO_PUBLIC_WAVE_NATIVE_PLAYLIST === "1"
+    ? (require("./PlaylistReferenceView") as typeof import("./PlaylistReferenceView"))
+        .PlaylistReferenceView
+    : null;
 
 const keyOf = (playlist: PlaylistRow): string => String(playlist.id);
 
@@ -139,8 +146,8 @@ function PlaylistView({
       : importProgressLine(progress, language));
   const ring = importRing(progress);
   const marks = { collaborative, changed: collaboration?.unseen === true };
-  if (layout === "list") {
-    return (
+  const card =
+    layout === "list" ? (
       <PlaylistCardRow
         name={playlist.name}
         detail={detail}
@@ -152,21 +159,30 @@ function PlaylistView({
         {...press}
         {...moves}
       />
+    ) : (
+      <PlaylistCard
+        name={playlist.name}
+        detail={detail}
+        paths={playlist.thumbPaths}
+        ring={ring}
+        size={tile}
+        sleeves={false}
+        nameInset={TILE_GRIP_INSET}
+        {...marks}
+        {...press}
+        {...moves}
+      />
     );
-  }
+  if (PlaylistReferenceView === null || selection.selecting) return card;
   return (
-    <PlaylistCard
-      name={playlist.name}
+    <PlaylistReferenceView
+      playlist={playlist}
       detail={detail}
-      paths={playlist.thumbPaths}
-      ring={ring}
-      size={tile}
-      sleeves={false}
-      nameInset={TILE_GRIP_INSET}
-      {...marks}
-      {...press}
-      {...moves}
-    />
+      onOpen={press.onPress}
+      onSelect={() => selection.start(playlist)}
+    >
+      {card}
+    </PlaylistReferenceView>
   );
 }
 
@@ -201,6 +217,10 @@ export function PlaylistsList({ empty }: { empty: string }) {
   const tile = useTileSize(layout);
   const { fontScale } = useWindowDimensions();
   const selection = useListSelection({ items: playlists, keyOf, target: playlistsOf });
+  useLayoutEffect(() => {
+    if (process.env.EXPO_PUBLIC_WAVE_PERF === "1" && selection.selecting)
+      perfMark("playlist.selected");
+  }, [selection.selecting]);
   const header = useMemo(
     () => <PlaylistsHeader count={playlists.length} footer={<FavoritesExportLine />} />,
     [playlists.length],
