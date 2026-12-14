@@ -10,25 +10,26 @@ export function useLocalResults(
   downloads: ReadonlySet<number>,
   limit: number,
 ) {
-  const request = useMemo(
-    () => ({ index, query, downloads, limit, token: Symbol() }),
-    [index, query, downloads, limit],
-  );
+  const request = useMemo(() => {
+    if (!index || !query.trim()) return null;
+    const steps = index.searchSteps(query, {
+      limit,
+      skip:
+        downloads.size === 0
+          ? undefined
+          : (hit) => hit.kind === "song" && downloads.has(hit.song.id),
+    });
+    // A short prefix refinement can finish in the first bounded slice.
+    const first = steps.next();
+    return { steps, first, token: Symbol() };
+  }, [index, query, downloads, limit]);
   const [finished, setFinished] = useState<{
     token: symbol;
     results: SearchResults<SearchHit>;
   } | null>(null);
   useEffect(() => {
-    if (!request.index || !request.query.trim()) {
-      return;
-    }
-    const steps = request.index.searchSteps(request.query, {
-      limit: request.limit,
-      skip:
-        request.downloads.size === 0
-          ? undefined
-          : (hit) => hit.kind === "song" && request.downloads.has(hit.song.id),
-    });
+    if (!request || request.first.done) return;
+    const { steps } = request;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const advance = () => {
       const deadline = performance.now() + 3;
@@ -44,5 +45,7 @@ export function useLocalResults(
     timer = setTimeout(advance, 0);
     return () => clearTimeout(timer);
   }, [request]);
+  if (!request) return null;
+  if (request.first.done) return request.first.value;
   return finished?.token === request.token ? finished.results : null;
 }
