@@ -1546,6 +1546,10 @@ export class LibraryStore extends Context.Service<
       writes: readonly DjLibraryMoodFeatureWrite[],
     ) => Effect.Effect<void, LibraryStoreError>;
     /** Library songs' cached ReccoBeats features, by Track id as Core's candidates name it. */
+    readonly streamTransitionProfiles: () => Effect.Effect<
+      ReadonlyMap<string, import("@wave/core").TransitionSound>,
+      LibraryStoreError
+    >;
     readonly transitionProfiles: () => Effect.Effect<
       ReadonlyMap<string, import("@wave/core").TransitionSound>,
       LibraryStoreError
@@ -3024,6 +3028,13 @@ const make = Effect.gen(function* () {
       ),
     keepDjLibraryMoodFeatures: (writes) =>
       writeAttempt("save DJ Library mood features", () => keepDjLibraryMoodFeatures(db, writes)),
+    streamTransitionProfiles: () =>
+      attemptStepped(
+        "read Magic Queue stream profiles",
+        LIBRARY_READ_REPLAY,
+        djCatalogMoodFeatureRows,
+        transitionFeatureSteps,
+      ),
     transitionProfiles: () =>
       attemptStepped(
         "read Magic Queue sound profiles",

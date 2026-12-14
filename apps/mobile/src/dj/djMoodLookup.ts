@@ -1,10 +1,6 @@
 /** Free-turn ReccoBeats fill for the candidate catalog's local mood cache. */
-import {
-  deezerTrackCandidates,
-  deezerTrackSearchUrl,
-  pickDeezerTrack,
-  songLookup,
-} from "@wave/core";
+import { deezerTrackSearchUrl, songLookup } from "@wave/core";
+import type { DjMoodLookupSong } from "@wave/client/db/djMoodFeatures";
 import { AppState } from "react-native";
 
 import { freeTurnAlone, inSlice } from "@/lib/backgroundWork";
@@ -12,7 +8,7 @@ import { LibraryStore } from "@/library/LibraryStore";
 import { appRuntime } from "@/library/runtime";
 import { moodOnline, moodRequest } from "./moodRequest";
 
-import { djMoodPageWrites, saveMoodPage } from "./djMoodPage";
+import { uniqueDeezerCode, uniqueFallback, djMoodPageWrites, saveMoodPage } from "./djMoodPage";
 import { prioritizeSound } from "./soundDemand";
 
 const RECCOBEATS = "https://api.reccobeats.com/v1";
@@ -65,11 +61,7 @@ const featureRows = async (
  * it goes on to the ReccoBeats search.
  */
 const deezerIsrc = async (
-  song: {
-    readonly title: string;
-    readonly artists: readonly string[];
-    readonly durationMs: number | null;
-  },
+  song: DjMoodLookupSong,
   enabled: () => boolean,
 ): Promise<string | null> => {
   const lookup = songLookup({
@@ -81,68 +73,14 @@ const deezerIsrc = async (
   if (lookup === null) return null;
   const response = await moodRequest(deezerTrackSearchUrl(lookup), enabled);
   if (!response.ok) throw new Error(`Deezer HTTP ${response.status}`);
-  return readBody(response, "ISRCs", (body) => {
-    const candidates = deezerTrackCandidates(body);
-    if (candidates === null) throw new Error("Deezer returned invalid track results");
-    const match = pickDeezerTrack(lookup, candidates);
-    if (match === null || typeof body !== "object" || body === null) return null;
-    const tracks = (body as { data?: unknown }).data;
-    if (!Array.isArray(tracks)) return null;
-    const matched = tracks.find(
-      (row): row is Record<string, unknown> =>
-        typeof row === "object" && row !== null && (row as { id?: unknown }).id === match.trackId,
-    );
-    return typeof matched?.isrc === "string" && /^[A-Z]{2}[A-Z0-9]{3}\d{7}$/.test(matched.isrc)
-      ? matched.isrc.toUpperCase()
-      : null;
-  });
+  return readBody(response, "ISRCs", (body) => uniqueDeezerCode(song, body));
 };
 
-const searchFallback = async (
-  song: {
-    readonly title: string;
-    readonly artists: readonly string[];
-    readonly durationMs: number | null;
-  },
-  enabled: () => boolean,
-): Promise<string | null> => {
+const searchFallback = async (song: DjMoodLookupSong, enabled: () => boolean) => {
   const query = new URLSearchParams({ searchText: song.title, artist: song.artists.join(", ") });
   const response = await moodRequest(`${RECCOBEATS}/track/search?${query}`, enabled);
   if (!response.ok) throw new Error(`ReccoBeats search HTTP ${response.status}`);
-  return readBody(response, "search fallback", (body): string | null => {
-    if (
-      typeof body !== "object" ||
-      body === null ||
-      !Array.isArray((body as { content?: unknown }).content)
-    )
-      return null;
-    const rows = (body as { content: Record<string, unknown>[] }).content;
-    const folded = (value: string) =>
-      value
-        .normalize("NFD")
-        .replace(/[\u0300-\u036f]/g, "")
-        .toLowerCase();
-    const matches = rows.filter((row) => {
-      if (typeof row.trackTitle !== "string" || folded(row.trackTitle) !== folded(song.title))
-        return false;
-      if (
-        typeof row.durationMs === "number" &&
-        song.durationMs !== null &&
-        Math.abs(row.durationMs - song.durationMs) > 3_000
-      )
-        return false;
-      if (!Array.isArray(row.artists)) return false;
-      return row.artists.some(
-        (artist) =>
-          typeof artist === "object" &&
-          artist !== null &&
-          typeof (artist as { name?: unknown }).name === "string" &&
-          song.artists.some((name) => folded(name) === folded((artist as { name: string }).name)),
-      );
-    });
-    const match = matches[0];
-    return typeof match?.id === "string" ? match.id : null;
-  });
+  return readBody(response, "search fallback", (body) => uniqueFallback(song, body));
 };
 
 /** Starts a cancellable worker. Each turn handles at most 40 catalog entries. */

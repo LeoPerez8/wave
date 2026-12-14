@@ -13,7 +13,7 @@ evidence or an unambiguous tagged copy. A standalone video ID cannot qualify a s
 The [recording audit](recording-match-audit.md) does not qualify general title searches.
 The legacy mobile DJ search is not extended to new desktop candidates.
 
-Both devices keep verified playback links separately in `sound_streams` (0081).
+Both devices keep verified playback links separately in `sound_streams` (0082).
 An exact video, title, artist credit and positive duration with one distinct file
 ISRC can establish the link. A stream can then reuse or retry that recording after
 the download leaves the Library. A changed edition invalidates the link. A real

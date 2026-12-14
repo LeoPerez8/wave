@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { djMoodFeaturesSteps, finishSteps, type CatalogPageSong } from "@wave/core";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 
 import { addCandidates } from "./candidateCatalog.ts";
 import {
@@ -17,7 +17,7 @@ import {
 } from "./djMoodFeatures.ts";
 import { readConnections, replayRead } from "./offThreadReads.ts";
 import { candidateSongs } from "./schema.ts";
-import { asyncReadClient, openTestDatabase } from "./testDatabase.ts";
+import { asyncReadClient, migrateTestDatabase, openTestDatabase } from "./testDatabase.ts";
 
 const song = (videoId: string): CatalogPageSong => ({
   videoId,
@@ -259,4 +259,41 @@ test("the catalog's feature rows read by a join, as the catalog's video ids read
       .sort(),
     ["b", "c"],
   );
+});
+
+test("upgrading rechecks unaudited hits and keeps the miss backoff", async () => {
+  const db = await openTestDatabase({ through: "0080_sound_profiles" });
+  addCandidates(db, { songs: ["a", "b"].map(song), seeds: ["Artist"] }, 10);
+  db.run(sql`INSERT INTO dj_mood_features(video_id,energy,valence,acousticness,mode,checked_at)
+    VALUES ('a',0.4,0.5,0.6,1,11),('b',NULL,NULL,NULL,NULL,11)`);
+  await migrateTestDatabase(db);
+  assert.equal(selectDjMoodFeatures(db, ["a"]).size, 0);
+  assert.deepEqual(
+    pendingDjMoodSongs(db, "", 12).songs.map((s) => s.videoId),
+    ["a"],
+  );
+});
+
+test("replay reads partial streams, DJ needs mode, and a retry fills only missing dimensions", async () => {
+  const db = await openTestDatabase();
+  addCandidates(db, { songs: [song("a")], seeds: ["Artist"] }, 10);
+  const base = { videoId: "a", isrc: "USABC0000001", checkedAt: 11 };
+  keepDjMoodFeatures(db, [{ ...base, features: { valence: 0.5 } }]);
+  assert.deepEqual(djCatalogMoodFeatureRows(db), [
+    { id: "a", energy: null, valence: 0.5, acousticness: null, mode: null },
+  ]);
+  assert.equal(selectDjMoodFeatures(db, ["a"]).size, 0);
+  assert.equal(pendingDjMoodSongs(db, "", 11 + DJ_MOOD_MISS_TTL_MS).songs.length, 1);
+  keepDjMoodFeatures(db, [
+    { ...base, checkedAt: 12, features: { energy: 0.7, acousticness: 0.1 } },
+  ]);
+  assert.equal(djMoodFeatureRows(db, ["a"])[0]?.valence, 0.5);
+  assert.equal(selectDjMoodFeatures(db, ["a"]).size, 0);
+  const due = 12 + DJ_MOOD_MISS_TTL_MS;
+  assert.equal(pendingDjMoodSongs(db, "", due - 1).songs.length, 0);
+  assert.equal(pendingDjMoodSongs(db, "", due).songs.length, 1);
+  keepDjMoodFeatures(db, [{ ...base, checkedAt: due, features: { mode: 0, energy: 0.2 } }]);
+  assert.equal(selectDjMoodFeatures(db, ["a"]).get("a")?.mode, 0);
+  assert.equal(selectDjMoodFeatures(db, ["a"]).get("a")?.energy, 0.7);
+  assert.equal(pendingDjMoodSongs(db, "", due + DJ_MOOD_MISS_TTL_MS).songs.length, 0);
 });

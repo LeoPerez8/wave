@@ -1751,8 +1751,15 @@ WHERE f.energy IS NOT NULL AND f.acousticness IS NOT NULL AND f.valence IS NOT N
 CREATE VIEW stream_library_sound AS
 ${catalogLibrarySound};`;
 
-// Verified playback identities survive removal of a download. Candidate pages keep their own identity.
+// Old stream hits lack the identity checks needed to share them with a download.
 const m0081 = `
+DELETE FROM dj_mood_features WHERE energy IS NOT NULL OR valence IS NOT NULL
+  OR acousticness IS NOT NULL OR mode IS NOT NULL;
+--> statement-breakpoint
+ALTER TABLE dj_mood_features ADD COLUMN evidence text;`;
+
+// Verified playback identities survive removal of a download. Candidate pages keep their own identity.
+const m0082 = `
 CREATE TABLE sound_streams (video_id text PRIMARY KEY NOT NULL, recording text NOT NULL);
 --> statement-breakpoint
 CREATE VIEW verified_sound_streams AS
@@ -1907,7 +1914,8 @@ export default {
         breakpoints: true,
       },
       { idx: 80, when: 1_798_718_400_000, tag: "0080_sound_profiles", breakpoints: true },
-      { idx: 81, when: 1_798_804_800_000, tag: "0081_sound_streams", breakpoints: true },
+      { idx: 81, when: 1_798_804_800_000, tag: "0081_stream_evidence", breakpoints: true },
+      { idx: 82, when: 1_798_891_200_000, tag: "0082_sound_streams", breakpoints: true },
     ],
   },
   migrations: {
@@ -1993,5 +2001,6 @@ export default {
     m0079,
     m0080,
     m0081,
+    m0082,
   },
 };

@@ -66,9 +66,13 @@ import {
 import * as Effect from "effect/Effect";
 import * as Cause from "effect/Cause";
 import * as Layer from "effect/Layer";
-import { openDatabaseSync, type SQLiteDatabase } from "expo-sqlite";
+import { openDatabaseAsync } from "expo-sqlite";
 import { Storage } from "expo-sqlite/kv-store";
-import { mobileBatchTransitions, mobileTransitionFeature } from "./magicQueueTransitions";
+import {
+  mobileTailSteps,
+  mobileBatchTransitions,
+  mobileTransitionFeature,
+} from "./magicQueueTransitions";
 import { captureQueueProgress, type QueueCapture } from "@wave/client";
 import { useSyncExternalStore } from "react";
 
@@ -83,7 +87,8 @@ import {
 import { makeExternalStore, subscribeAll } from "@wave/client/externalStore";
 import { MAGIC_SESSION_KEY, magicSession } from "./magicSessionStore";
 import { oneAtATime } from "@/lib/oneAtATime";
-import { freeTurnEffect } from "@/lib/backgroundWork";
+import { captureCandidates, createCaptureWriter } from "./mobileQueueCapture";
+import { freeTurn, freeTurnEffect } from "@/lib/backgroundWork";
 import { type BackgroundWorkName, namedWork, runSteps } from "@/lib/stepped";
 import { dislikedSongsNow, onDislikesChanged } from "@/library/dislikes";
 import { onStarred, onYtSongSignal } from "@/library/libraryChanges";
@@ -135,24 +140,11 @@ let startingLibrary: {
   readonly artists: readonly ArtistRow[];
 } = { songs: [], artists: [] };
 
-let captureDb: SQLiteDatabase | undefined;
-/** Separate from preferences so an export or removal touches only research data. */
-const captureQueue = (capture: QueueCapture): void => {
-  if (process.env.EXPO_PUBLIC_WAVE_QUEUE_CAPTURE !== "1") return;
-  try {
-    if (!captureDb) {
-      const db = openDatabaseSync("WaveQueueCaptures");
-      db.execSync(
-        "CREATE TABLE IF NOT EXISTS captures (id INTEGER PRIMARY KEY, value TEXT NOT NULL)",
-      );
-      captureDb = db;
-    }
-    captureDb.runSync("INSERT INTO captures(value) VALUES (?)", JSON.stringify(capture));
-    captureDb.execSync("DELETE FROM captures WHERE id <= (SELECT MAX(id) - 500 FROM captures)");
-  } catch {
-    // A failed capture must never prevent playback.
-  }
-};
+const captureEnabled = process.env.EXPO_PUBLIC_WAVE_QUEUE_CAPTURE === "1";
+const captureQueue = createCaptureWriter(
+  () => openDatabaseAsync("WaveQueueCaptures"),
+  () => freeTurn("Magic Queue capture"),
+);
 
 /** The queue's actual playable tail, and its known features. */
 const captureTrail = (
@@ -695,8 +687,8 @@ const begin = (session: MagicSession, startedAt: number, track: QueueTrack) =>
       },
       [track],
     );
-    if (process.env.EXPO_PUBLIC_WAVE_QUEUE_CAPTURE === "1" && isOrdinaryCaptureSession(session)) {
-      captureQueue({
+    if (captureEnabled && isOrdinaryCaptureSession(session)) {
+      void captureQueue({
         ...captureTrail(queueState.get(), () => undefined),
         phase: "firstPlay",
         sessionId: session.id,
@@ -1013,8 +1005,8 @@ export const layer = Layer.effectDiscard(
      * while still wanted; gives how it ended, for the app log (`magicBatchLine`).
      */
     const pick = (wanted: MagicSession, appended: (count: number) => void) => {
-      const requestsBefore = soundRequestCount();
-      const captureStartedAt = Date.now();
+      const requestsBefore = captureEnabled ? soundRequestCount() : 0;
+      const captureStartedAt = captureEnabled ? Date.now() : 0;
       return Effect.gen(function* () {
         yield* waitForSignals();
         if (activeMagicSession()?.id !== wanted.id)
@@ -1108,69 +1100,7 @@ export const layer = Layer.effectDiscard(
           (MAGIC_QUEUE_TRANSITIONS_EXPERIMENT && activeMagicSession() !== session)
         )
           return { kind: "dropped" } satisfies MagicBatchOutcome;
-        const queueBeforeAppend = queueState.get();
-        const captureBatch = (accepted: readonly string[]) => {
-          if (
-            process.env.EXPO_PUBLIC_WAVE_QUEUE_CAPTURE !== "1" ||
-            !isOrdinaryCaptureSession(session)
-          )
-            return;
-          const fallback = yt.fallback?.();
-          const allCandidates = [
-            ...candidates.map((song, rank) => ({ song, rank, pool: "seed" as const, priority: 0 })),
-            ...likedCandidates.map((song, rank) => ({
-              song,
-              rank,
-              pool: "liked" as const,
-              priority: 0,
-            })),
-            ...(fallback?.seed ?? []).map((song, rank) => ({
-              song,
-              rank,
-              pool: "seed" as const,
-              priority: 1,
-            })),
-            ...(fallback?.liked ?? []).map((song, rank) => ({
-              song,
-              rank,
-              pool: "liked" as const,
-              priority: 1,
-            })),
-          ];
-          // Stream features are kept by video id and the Library's by Track id, as ordering reads them.
-          const capturedFeatureOf = (id: string) =>
-            yt.transitionData ? mobileTransitionFeature(yt.transitionData, id) : undefined;
-          captureQueue({
-            ...captureTrail(queueBeforeAppend, capturedFeatureOf),
-            tailArtists: transitions(queueBeforeAppend)?.preceding.artists ?? [],
-            phase: session.batches === 0 ? "start" : "append",
-            sessionId: session.id,
-            capturedAt: Date.now(),
-            elapsedMs: Date.now() - captureStartedAt,
-            soundRequests: soundRequestCount() - requestsBefore,
-            seed: { id: session.seed.id, title: session.seed.title, artists: session.radioArtists },
-            seedFeatures: capturedFeatureOf(session.seed.id) ?? {},
-            session,
-            settings: {
-              shuffle: queueBeforeAppend.shuffle,
-              faithfulness: sliders.faithfulness,
-              popularity: sliders.popularity,
-            },
-            candidates: allCandidates.map(({ song, rank, pool, priority }) => ({
-              trackId: song.trackId,
-              recordingId: song.song?.videoId ?? (song.source === "library" ? song.trackId : null),
-              rank,
-              score: song.score,
-              pool,
-              priority,
-              features: capturedFeatureOf(song.trackId) ?? {},
-              snapshot: song,
-            })),
-            accepted,
-          });
-        };
         if (batch.trackIds.length === 0) {
-          captureBatch([]);
           return {
             kind: "empty",
             seedGenre: session.seedProfile !== null,
@@ -1184,10 +1114,54 @@ export const layer = Layer.effectDiscard(
             refill: yt.refilled,
           } satisfies MagicBatchOutcome;
         }
+        const evidence = (() => {
+          if (!captureEnabled || !isOrdinaryCaptureSession(session)) return;
+          const state = queueState.get();
+          const profiles = yt.transitionData;
+          const tail = state.entries.at(-1)?.trackId;
+          const track = tail ? queueTracks.get().get(tail) : undefined;
+          const featureOf = (id: string) =>
+            profiles ? mobileTransitionFeature(profiles, id) : undefined;
+          return {
+            ...captureTrail(state, featureOf),
+            tailSearch:
+              profiles && tail
+                ? mobileTailSteps(tail, profiles, (id) =>
+                    track
+                      ? magicStreamedSong({ id, artists: track.artists ?? [track.artist] })
+                      : undefined,
+                  )
+                : undefined,
+            tailArtists: [],
+            phase: session.batches === 0 ? "start" : "append",
+            sessionId: session.id,
+            seed: { id: session.seed.id, title: session.seed.title, artists: session.radioArtists },
+            seedFeatures: featureOf(session.seed.id) ?? {},
+            session,
+            settings: {
+              shuffle: state.shuffle,
+              faithfulness: sliders.faithfulness,
+              popularity: sliders.popularity,
+            },
+            candidates: captureCandidates(
+              { seed: candidates, liked: likedCandidates },
+              yt.fallback?.(),
+              profiles,
+            ),
+          } as const;
+        })();
         save(batch.session);
         const songs = batchQueueTracks(batch, library.songs);
-        yield* queue.dispatch({ type: "append", trackIds: songs.map((song) => song.id) }, songs);
-        captureBatch(songs.map((song) => song.id));
+        const trackIds = songs.map((song) => song.id);
+        yield* queue.dispatch({ type: "append", trackIds }, songs);
+        if (evidence && trackIds.length)
+          void captureQueue({
+            ...evidence,
+            capturedAt: Date.now(),
+            elapsedMs: Date.now() - captureStartedAt,
+            soundRequests: soundRequestCount() - requestsBefore,
+            accepted: trackIds,
+          });
         completing = null;
         appended(songs.length);
         yield* cacheYtCoversInBackground(batchStreams(batch)).pipe(
@@ -1501,7 +1475,7 @@ export const layer = Layer.effectDiscard(
         followQueueEnd();
         return;
       }
-      if (process.env.EXPO_PUBLIC_WAVE_QUEUE_CAPTURE === "1" && isOrdinaryCaptureSession(session))
+      if (captureEnabled && isOrdinaryCaptureSession(session))
         captureQueueProgress(
           captureQueue,
           { platform: "mobile", kind: "ordinary" },
