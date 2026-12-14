@@ -23,6 +23,7 @@
     "scripts/genre-pilot/audit-recordings.mjs",
     "scripts/genre-pilot/baseline.ts",
     "scripts/genre-pilot/fill.ts",
+    "scripts/genre-pilot/measure-direct-reach.ts",
     "scripts/genre-pilot/measure-library-baseline.ts",
     "scripts/genre-pilot/measure-profile-reach.ts",
     "scripts/genre-pilot/measure-usable-evidence.ts",
