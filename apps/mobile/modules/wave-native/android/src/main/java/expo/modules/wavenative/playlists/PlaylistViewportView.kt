@@ -38,15 +38,30 @@ class PlaylistViewportView(context: Context, appContext: AppContext) : ExpoView(
 
   init {
     viewport.layoutManager = GridLayoutManager(context, 1)
+    viewport.isNestedScrollingEnabled = true
     viewport.adapter = rows
     viewport.setOnDragListener { _, event -> routeDrag(event) }
     viewport.itemAnimator = null
     viewport.addOnScrollListener(object : RecyclerView.OnScrollListener() {
+      override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
+        if (newState == RecyclerView.SCROLL_STATE_IDLE) savePosition()
+      }
+
       override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
         requestVisibleRows()
       }
     })
     addView(viewport, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+  }
+
+  private fun savePosition() {
+    if (finding || menu?.optString("scope") != revision) return
+    val manager = viewport.layoutManager as GridLayoutManager
+    val first = manager.findFirstVisibleItemPosition()
+    val child = manager.findViewByPosition(first) ?: return
+    val id = (viewport.getChildViewHolder(child) as Holder).bound
+    if (id < 0 || model.rows().getOrNull(first - start)?.id != id) return
+    onRange(mapOf("scope" to revision, "first" to first, "anchorId" to id.toDouble(), "offset" to child.top))
   }
 
   private fun requestVisibleRows() {
@@ -77,6 +92,7 @@ class PlaylistViewportView(context: Context, appContext: AppContext) : ExpoView(
   }
 
   override fun onDetachedFromWindow() {
+    savePosition()
     moving = null
     stopScroll()
     super.onDetachedFromWindow()
@@ -135,13 +151,27 @@ class PlaylistViewportView(context: Context, appContext: AppContext) : ExpoView(
       val item = items.getJSONObject(index)
       val paths = item.optJSONArray("covers") ?: JSONArray()
       PlaylistViewportRow(item.getLong("id"), item.getString("title"), item.optString("detail"),
-        List(minOf(4,paths.length())) { paths.getString(it) })
+        List(minOf(4,paths.length())) { paths.getString(it) },
+        description = item.optString("description", item.getString("title") + ", " + item.optString("detail")),
+        trailing = item.optString("trailing"),
+        playing = item.optBoolean("playing"),
+        starred = item.optBoolean("starred"),
+        downloaded = item.optBoolean("downloaded"),
+        explicit = item.optBoolean("explicit"),
+        dimmed = item.optBoolean("dimmed"),
+        checkable = item.optBoolean("checkable", true),
+        progress = if (item.isNull("progress")) null else (item.getDouble("progress") * 100).toInt())
     }
     val oldStart = start
     val previous = model.rows()
     val oldEnd = start + previous.size
     val replaced = total != nextTotal || nextRevision != revision
     if (!model.publish(incoming)) return
+    if (revision.isEmpty()) page.optJSONObject("restore")?.let {
+      val id = it.getLong("anchorId")
+      if (incoming.getOrNull(it.getInt("first") - nextStart)?.id == id)
+        anchor = id to it.getInt("offset")
+    }
     requested = -1
     start = nextStart
     total = nextTotal
@@ -179,12 +209,15 @@ class PlaylistViewportView(context: Context, appContext: AppContext) : ExpoView(
 
   fun bindMenu(json: String) {
     val next = JSONObject(json)
-    if (menu?.optString("scope")?.substringBefore("/") != next.optString("scope").substringBefore("/")) anchor = null
+    if (menu != null && menu?.optString("scope")?.substringBefore("/") != next.optString("scope").substringBefore("/")) anchor = null
     val searching = next.getBoolean("finding")
     if (searching && !finding) {
       val first = viewport.getChildAt(0)
       if (first != null) anchor = (viewport.getChildViewHolder(first) as Holder).bound to first.top
-      viewport.scrollToPosition(0)
+    }
+    if (searching && (!finding || next.optString("query") != menu?.optString("query"))) {
+      viewport.stopScroll()
+      (viewport.layoutManager as GridLayoutManager).scrollToPositionWithOffset(0, 0)
     }
     val previous = checked
     checked = next.optJSONArray("checked")?.let { ids ->
@@ -207,9 +240,9 @@ class PlaylistViewportView(context: Context, appContext: AppContext) : ExpoView(
   }
 
   private fun updateCheck(holder: Holder) {
-    holder.check.visibility = if (checked != null) View.VISIBLE else View.GONE
+    holder.check.visibility = if (checked != null && holder.checkable) View.VISIBLE else View.GONE
     holder.check.isChecked = checked?.contains(holder.bound) == true
-    holder.target.isSelected = holder.check.isChecked
+    holder.target.isSelected = if (checked == null) holder.playing else holder.check.isChecked
   }
 
   private inner class Rows : RecyclerView.Adapter<Holder>() {
@@ -249,7 +282,18 @@ class PlaylistViewportView(context: Context, appContext: AppContext) : ExpoView(
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
       }
       root.addView(grip, FrameLayout.LayoutParams(pad*3,pad*3,Gravity.END or Gravity.CENTER_VERTICAL))
-      val holder = Holder(root,title,detail,target,body,cover,check,grip)
+      val marks = TextView(context).apply {
+        textSize = 12f
+        gravity = Gravity.END
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+      }
+      val progress = android.widget.ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal).apply {
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+      }
+      root.addView(progress, FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, pad / 4, Gravity.BOTTOM))
+      val holder = Holder(root,title,detail,target,body,cover,check,grip,marks,progress)
+      column.layoutParams = LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f)
+      body.addView(marks)
       grip.setOnTouchListener { _, event ->
         val from = holder.bindingAdapterPosition
         if (event.actionMasked == MotionEvent.ACTION_DOWN && from >= 0 && canMove() &&
@@ -273,12 +317,20 @@ class PlaylistViewportView(context: Context, appContext: AppContext) : ExpoView(
         return
       }
       holder.bound = row.id
+      holder.checkable = row.checkable
+      holder.playing = row.playing
       updateCheck(holder)
       holder.body.setPaddingRelative(0,0,if (checked == null && !canMove()) 0 else (48*resources.displayMetrics.density).toInt(),0)
       holder.itemView.visibility = View.VISIBLE
       val grid = (viewport.layoutManager as GridLayoutManager).spanCount > 1
       val size = if (grid) (viewport.width / 2).coerceAtLeast(1) else (40 * resources.displayMetrics.density).toInt()
       holder.body.orientation = if (grid) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+      holder.title.maxLines = if (grid) 2 else 1
+      holder.title.ellipsize = android.text.TextUtils.TruncateAt.END
+      holder.detail.ellipsize = android.text.TextUtils.TruncateAt.END
+      holder.body.getChildAt(1).layoutParams = if (grid)
+        LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
+      else LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f)
       holder.cover.layoutParams = LinearLayout.LayoutParams(size, size)
       val authority = ArtworkUris.authority(context.packageName)
       val hash = row.covers.singleOrNull()?.let(ArtworkUris::hashOf)
@@ -290,14 +342,35 @@ class PlaylistViewportView(context: Context, appContext: AppContext) : ExpoView(
       val config = menu ?: return
       holder.grip.visibility = if (canMove()) View.VISIBLE else View.GONE
       holder.grip.setColorFilter(config.getInt("secondary"))
-      holder.title.setTextColor(config.getInt("ink"))
+      holder.body.alpha = if (row.dimmed) 0.45f else 1f
+      holder.marks.text = buildString {
+        append(row.trailing)
+        val flags = listOfNotNull(
+          if (row.playing) "\u25B6" else null, if (row.starred) "\u2605" else null,
+          if (row.downloaded) "\u2193" else null, if (row.explicit) "\uD83C\uDD74" else null
+        )
+        if (flags.isNotEmpty()) {
+          if (isNotEmpty()) append('\n')
+          append(flags.joinToString(" "))
+        }
+      }
+      holder.marks.visibility = if (holder.marks.text.isEmpty()) View.GONE else View.VISIBLE
+      holder.marks.setTextColor(config.getInt("secondary"))
+      holder.progress.visibility = if (row.progress == null) View.GONE else View.VISIBLE
+      holder.progress.progress = row.progress ?: 0
+      holder.title.setTextColor(config.getInt(if (row.playing) "highlight" else "ink"))
+      holder.target.isEnabled = checked == null || row.checkable
       holder.detail.setTextColor(config.getInt("secondary"))
       val scope = config.getString("scope")
       holder.target.commandSink = { event ->
-        if (scope == revision && holder.bindingAdapterPosition == position && holder.bound == row.id) onCommand(event + mapOf("id" to row.id.toDouble(),"scope" to scope))
+        if (holder.target.isEnabled && scope == revision && holder.bindingAdapterPosition == position &&
+          holder.bound == row.id && model.rows().getOrNull(position - start)?.id == row.id) {
+          onCommand(event + mapOf("id" to row.id.toDouble(), "scope" to scope))
+        }
       }
       holder.target.bind(JSONObject(config.toString()).apply {
         val actions = getJSONObject("actions")
+        if (!row.checkable) actions.remove("select")
         if (!finding && config.optBoolean("reorderable")) {
           if (position > 0) actions.put("moveUp",config.getString("moveUp"))
           if (position < itemCount - 1) actions.put("moveDown",config.getString("moveDown"))
@@ -306,7 +379,7 @@ class PlaylistViewportView(context: Context, appContext: AppContext) : ExpoView(
         put("selecting",checked != null)
         put("id",row.id)
         put("title",row.title)
-        put("description",row.title + ", " + row.detail)
+        put("description",row.description)
         put("key",scope + "/" + row.id)
       }.toString())
     }
@@ -320,5 +393,10 @@ class PlaylistViewportView(context: Context, appContext: AppContext) : ExpoView(
     }
   }
 
-  private class Holder(root: FrameLayout, val title: TextView, val detail: TextView, val target: PlaylistReferenceView, val body: LinearLayout, val cover: SimpleDraweeView, val check: android.widget.CheckBox, val grip: android.widget.ImageView) : RecyclerView.ViewHolder(root) { var bound = -1L }
+  private class Holder(root: FrameLayout, val title: TextView, val detail: TextView, val target: PlaylistReferenceView, val body: LinearLayout, val cover: SimpleDraweeView, val check: android.widget.CheckBox, val grip: android.widget.ImageView,
+    val marks: TextView, val progress: android.widget.ProgressBar) : RecyclerView.ViewHolder(root) {
+    var bound = -1L
+    var playing = false
+    var checkable = true
+  }
 }
