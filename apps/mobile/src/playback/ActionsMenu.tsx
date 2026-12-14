@@ -11,6 +11,7 @@ import { followMenuPress } from "@/library/FollowButton";
 import {
   currentEntry,
   downloadSlot,
+  orderMenuEntries,
   settleSlot,
   type DownloadOrigin,
   type DownloadSlotAction,
@@ -861,16 +862,9 @@ function ItemMenuCard({
   const { strings } = useLocalisation();
   // A playlist's download entries follow Add to Playlist, before Rename and Delete; Select
   // comes after the extra entries. The layout then takes the cards and what waits behind More.
-  const withDownloads = actions.flatMap((entry): MenuChoice[] =>
-    entry.action === "addToPlaylist" ? [entry, ...downloads] : [entry],
-  );
   const sheet = menuSheet(
     target.kind,
-    [
-      ...withDownloads.filter((entry) => entry.action !== "select"),
-      ...extraEntries,
-      ...withDownloads.filter((entry) => entry.action === "select"),
-    ],
+    orderMenuEntries<MenuChoice>(actions, downloads, extraEntries),
     { play: { run: play, shuffleLabel: strings.itemActions.playLabels.shuffle } },
   );
 
