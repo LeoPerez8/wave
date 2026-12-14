@@ -30,14 +30,19 @@ import { useRenderCount } from "@/perf/perf";
 import { useThemeColor } from "@/theme/useThemeColor";
 import type { SongRowPresentation } from "./songListModel";
 
-const NativeActionTarget =
+const nativeMenus =
   process.env.EXPO_PUBLIC_WAVE_PERF === "1" && process.env.EXPO_PUBLIC_WAVE_NATIVE_MENUS === "1"
-    ? (
-        require("../library/PlaylistReferenceView") as typeof import("../library/PlaylistReferenceView")
-      ).NativeActionTarget
+    ? (require("../library/PlaylistReferenceView") as typeof import("../library/PlaylistReferenceView"))
     : null;
 
 export interface SongRowActions {
+  readonly summaryMenu?:
+    | {
+        id: number;
+        facts: import("@wave/core").ActionItem;
+        select: ((key: string) => void) | undefined;
+      }
+    | undefined;
   readonly onPress: (key: string) => void;
   readonly onLongPress?: ((key: string) => void) | undefined;
   /** [action] is the direction's entry, as the row offered it. */
@@ -274,17 +279,31 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
       </View>
     </Press>
   );
-  const target =
-    NativeActionTarget &&
+  const menu =
+    nativeMenus &&
     preparesMenu &&
     onLongPress &&
     !props.disabled &&
     !props.selecting &&
-    !extraActions.length &&
-    swipe &&
-    !swipe.left?.leaves &&
-    !swipe.right?.leaves ? (
-      <NativeActionTarget
+    !extraActions.length
+      ? nativeMenus
+      : null;
+  const target =
+    menu && props.summaryMenu ? (
+      <menu.NativeSummaryTarget
+        songId={props.summaryMenu.id}
+        facts={props.summaryMenu.facts}
+        starred={props.starred}
+        title={props.title}
+        description={props.accessibilityLabel}
+        onOpen={press}
+        onMore={longPress}
+        onSelect={props.summaryMenu.select ? () => props.summaryMenu?.select?.(rowKey) : undefined}
+      >
+        {row}
+      </menu.NativeSummaryTarget>
+    ) : menu && swipe && !swipe.left?.leaves && !swipe.right?.leaves ? (
+      <menu.NativeActionTarget
         identity={rowKey}
         title={props.title}
         description={props.accessibilityLabel}
@@ -295,7 +314,7 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
         onMore={longPress}
       >
         {row}
-      </NativeActionTarget>
+      </menu.NativeActionTarget>
     ) : (
       row
     );

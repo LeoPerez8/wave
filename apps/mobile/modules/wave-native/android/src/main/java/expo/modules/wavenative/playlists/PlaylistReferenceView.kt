@@ -2,7 +2,12 @@ package expo.modules.wavenative.playlists
 
 import android.app.Dialog
 import android.content.Context
+import android.content.res.Configuration
 import android.graphics.Rect
+import android.graphics.drawable.ColorDrawable
+import android.view.View
+import android.view.WindowInsets
+import android.widget.FrameLayout
 import java.lang.ref.WeakReference
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
@@ -16,7 +21,6 @@ import android.view.MotionEvent
 import android.view.ViewConfiguration
 import android.view.ViewGroup.LayoutParams
 import android.view.Window
-import android.view.accessibility.AccessibilityEvent
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -61,15 +65,24 @@ class PlaylistReferenceView(context: Context, appContext: AppContext) : ExpoView
   fun bind(json: String?) {
     clearGesture()
     dialog?.dismiss()
+    dialog = null
+    version++
+    if (json == null) binding?.let {
+      host.publish(PlaylistReferenceSnapshot(version, it.getString("scope"), emptyList()))
+    }
     binding = null
+    isEnabled = false
+    importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
     contentDescription = null
     if (json == null) return
     val data = JSONObject(json)
     val labels = data.getJSONObject("actions")
     val row = PlaylistReferenceRow(data.getLong("id"), data.getString("title"),
       labels.keys().asSequence().toSet() + "open")
-    if (!host.publish(PlaylistReferenceSnapshot(++version, data.getString("scope"), listOf(row)))) return
+    if (!host.publish(PlaylistReferenceSnapshot(version, data.getString("scope"), listOf(row)))) return
     binding = data
+    isEnabled = true
+    importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
     isLongClickable = !data.optBoolean("selecting")
     contentDescription = data.getString("description")
   }
@@ -87,6 +100,18 @@ class PlaylistReferenceView(context: Context, appContext: AppContext) : ExpoView
   private fun clearGesture() {
     hold.cancel()
     handler.removeCallbacks(wake)
+  }
+
+  // Cancel a pending hold on rotation. A live sheet is laid out again by its window,
+  // including new cutouts and navigation bars. Its labels come from the next binding.
+  override fun onConfigurationChanged(newConfig: Configuration) {
+    super.onConfigurationChanged(newConfig)
+    clearGesture()
+  }
+
+  override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
+    super.onWindowFocusChanged(hasWindowFocus)
+    if (!hasWindowFocus) clearGesture()
   }
 
   override fun onDetachedFromWindow() {
@@ -111,15 +136,15 @@ class PlaylistReferenceView(context: Context, appContext: AppContext) : ExpoView
       MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_POINTER_DOWN -> clearGesture()
       MotionEvent.ACTION_UP -> {
         handler.removeCallbacks(wake)
-        expire()
+        expire(event.eventTime)
         if (hold.release(version)) performClick()
       }
     }
     return true
   }
 
-  private fun expire() {
-    val expiry = hold.expire(version, SystemClock.uptimeMillis()) ?: return
+  private fun expire(now: Long = SystemClock.uptimeMillis()) {
+    val expiry = hold.expire(version, now) ?: return
     if (isShown && hasWindowFocus()) showMenu(expiry)
   }
 
@@ -138,7 +163,14 @@ class PlaylistReferenceView(context: Context, appContext: AppContext) : ExpoView
     val gesture = ++sequence
     val expected = version
     val anchor = Rect()
-    if (!getGlobalVisibleRect(anchor) || anchor.isEmpty) return
+    if (!isAttachedToWindow || !hasWindowFocus() || !getLocalVisibleRect(anchor) || anchor.isEmpty) return
+    fun phase(name: String) {
+      if (timingSink == null) onTiming(mapOf("phase" to name, "gesture" to gesture.toDouble(),
+        "binding" to data.getString("key"), "atMs" to System.nanoTime() / 1e6))
+    }
+    phase("open")
+    val restoreAccessibility = isAccessibilityFocused
+    val restoreKeyboard = isFocused
     showing.get()?.dismiss()
     val sheet = Dialog(activity)
     sheet.requestWindowFeature(Window.FEATURE_NO_TITLE)
@@ -147,87 +179,153 @@ class PlaylistReferenceView(context: Context, appContext: AppContext) : ExpoView
     val ink = data.getInt("ink")
     val list = recycled.get()?.takeIf { it.context === activity && it.parent == null } ?: LinearLayout(activity).apply {
       orientation = LinearLayout.VERTICAL
-      setPadding(pad, pad, pad, pad)
     }
+    list.setPadding(pad, pad, pad, pad)
+    list.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
     recycled.clear()
-    val heading = (list.getChildAt(0) as? TextView ?: TextView(activity).also { list.addView(it) }).apply {
+    (list.getChildAt(0) as? TextView ?: TextView(activity).also { list.addView(it) }).apply {
       text = data.getString("title")
       textSize = 20f
+      maxLines = 2
+      ellipsize = android.text.TextUtils.TruncateAt.END
+      isAccessibilityHeading = true
       setTextColor(ink)
       setPadding(pad, pad, pad, pad)
     }
     var index = 1
     var interactive = false
+    val destructive = data.optJSONArray("destructive")
+    val danger = data.optInt("danger", ink)
     val actions = data.getJSONObject("actions")
+    var committed = false
+    val visible = Rect()
+    fun visibleAction(row: View): Boolean =
+      row.isShown && row.getGlobalVisibleRect(visible) && visible.width() > 0 && visible.height() > 0
     for (key in actions.keys()) {
       val row = list.getChildAt(index++) as? Button ?: Button(activity).also {
         list.addView(it, LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
       }
       row.apply {
+        isEnabled = false
+        isFocusable = true
+        textSize = 17f
         text = actions.getString(key)
         isAllCaps = false
         minHeight = (48 * density).toInt()
-        setTextColor(ink)
+        val deleting = destructive != null && (0 until destructive.length()).any { destructive.getString(it) == key }
+        setTextColor(if (deleting) danger else ink)
         setBackgroundColor(Color.TRANSPARENT)
         gravity = Gravity.CENTER_VERTICAL or Gravity.START
         setPadding(pad, 0, pad, 0)
         setOnClickListener {
           if (interactive && dialog === sheet && version == expected && sheet.isShowing &&
-            isShown && getGlobalVisibleRect(Rect()) && hasWindowFocus()) {
+            visibleAction(this) && hasWindowFocus() && this@PlaylistReferenceView.isAttachedToWindow) {
+            committed = key != "cancel"
             interactive = false
             sheet.dismiss()
-            if (key != "cancel") send(key, gesture)
+            if (committed) send(key, gesture)
           }
         }
       }
     }
     if (list.childCount > index) list.removeViews(index, list.childCount - index)
-    val scroll = ScrollView(activity).apply { addView(list) }
-    sheet.setContentView(scroll)
-    sheet.setCanceledOnTouchOutside(true)
     val window = sheet.window ?: return
+    @Suppress("DEPRECATION")
+    window.setDecorFitsSystemWindows(false)
+    window.setWindowAnimations(0)
+    window.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+    val scroll = ScrollView(activity).apply {
+      background = GradientDrawable().apply {
+        setColor(data.getInt("surface"))
+        cornerRadius = 24 * density
+      }
+      clipToOutline = true
+      addView(list)
+      isClickable = true
+    }
+    // Wave's single-item menu is always a bottom sheet, even for a clipped tile.
+    // The dialog owns Back (including predictive Back) and blocks the underlying route.
+    val veil = FrameLayout(activity).apply {
+      setOnClickListener { sheet.cancel() }
+      importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+      setOnApplyWindowInsetsListener { view, insets ->
+        val bars = insets.getInsets(WindowInsets.Type.systemBars() or
+          WindowInsets.Type.displayCutout() or WindowInsets.Type.ime())
+        view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+        WindowInsets.CONSUMED
+      }
+      addView(scroll, FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.BOTTOM))
+    }
+    sheet.setContentView(veil)
+    sheet.setCancelable(true)
+    val first = list.getChildAt(1) ?: return
+    fun updateVisibility() {
+      for (i in 1 until list.childCount) {
+        val row = list.getChildAt(i)
+        val enabled = interactive && visibleAction(row)
+        row.isEnabled = enabled
+        row.importantForAccessibility = if (enabled) IMPORTANT_FOR_ACCESSIBILITY_YES else IMPORTANT_FOR_ACCESSIBILITY_NO
+      }
+    }
+    scroll.setOnScrollChangeListener { _, _, _, _, _ -> updateVisibility() }
+    scroll.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> updateVisibility() }
     var ready = 0.0
     var reported = false
+    lateinit var timeout: Runnable
     var listener: Window.OnFrameMetricsAvailableListener? = null
     fun report(draw: Double?) {
       if (reported) return
       reported = true
+      handler.removeCallbacks(timeout)
       listener?.let { window.removeOnFrameMetricsAvailableListener(it) }
       val event = mutableMapOf<String, Any>("inputMs" to expiry.toDouble(), "readyMs" to ready,
         "gesture" to gesture.toDouble(), "binding" to data.getString("key"))
       if (draw != null) event["drawMs"] = draw
       timingSink?.invoke(event) ?: onTiming(event)
     }
+    timeout = Runnable {
+      if (!interactive && dialog === sheet) sheet.dismiss()
+      report(null)
+    }
     sheet.setOnDismissListener {
       interactive = false
+      phase("dismiss")
       if (dialog === sheet) dialog = null
       if (showing.get() === sheet) {
         showing.clear()
-        if (version == expected && isShown) requestFocus()
+        if (!committed && version == expected && isShown && isAttachedToWindow) {
+          if (restoreKeyboard) requestFocus()
+          if (restoreAccessibility) performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null)
+        }
       }
-      for (i in 1 until list.childCount) list.getChildAt(i).setOnClickListener(null)
+      for (i in 1 until list.childCount) {
+        list.getChildAt(i).apply {
+          cancelPendingInputEvents()
+          clearFocus()
+          setOnClickListener(null)
+          isEnabled = false
+        }
+      }
       scroll.removeView(list)
       recycled = WeakReference(list)
       report(null)
-    }
-    sheet.window?.apply {
-      setGravity(Gravity.BOTTOM)
-      setWindowAnimations(0)
-      setBackgroundDrawable(GradientDrawable().apply {
-        setColor(data.getInt("surface"))
-        cornerRadius = 24 * density
-      })
     }
     dialog = sheet
     showing = WeakReference(sheet)
     scroll.viewTreeObserver.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
       override fun onPreDraw(): Boolean {
         scroll.viewTreeObserver.removeOnPreDrawListener(this)
-        if (dialog === sheet && version == expected && scroll.isShown && scroll.height > 0 && list.getChildAt(1)?.getGlobalVisibleRect(Rect()) == true) {
-          interactive = true
-          ready = System.nanoTime() / 1e6
-          heading.post { if (heading.isShown) heading.sendAccessibilityEvent(AccessibilityEvent.TYPE_VIEW_FOCUSED) }
-        }
+        if (dialog !== sheet || version != expected || !scroll.isShown || scroll.height <= 0) return true
+        // Even in a short landscape window at maximum font scale an action must be reachable.
+        if (first.bottom > scroll.height) scroll.scrollTo(0, first.top)
+        if (!visibleAction(first)) return true
+        interactive = true
+        list.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_AUTO
+        updateVisibility()
+        first.requestFocusFromTouch()
+        if (restoreAccessibility) first.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null)
+        ready = System.nanoTime() / 1e6
+        if (first.isFocused || first.isAccessibilityFocused) phase("focus")
         return true
       }
     })
@@ -241,15 +339,19 @@ class PlaylistReferenceView(context: Context, appContext: AppContext) : ExpoView
       report(null)
       return
     }
-    window.setLayout(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
+    window.setLayout(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
     val metrics = Window.OnFrameMetricsAvailableListener { _, frame, dropped ->
       val start = frame.getMetric(FrameMetrics.INTENDED_VSYNC_TIMESTAMP)
       val elapsed = frame.getMetric(FrameMetrics.TOTAL_DURATION)
       val end = (start + elapsed) / 1e6
-      report(end.takeIf { dropped == 0 && ready > 0 && elapsed > 0 && end >= ready })
+      if (ready > 0) report(end.takeIf { dropped == 0 && elapsed > 0 && end >= ready })
+      else {
+        sheet.dismiss()
+        report(null)
+      }
     }
     runCatching { window.addOnFrameMetricsAvailableListener(metrics, handler) }
       .onSuccess { listener = metrics }
-    handler.postDelayed({ if (!interactive && dialog === sheet) sheet.dismiss(); report(null) }, 1000)
+    handler.postDelayed(timeout, 1000)
   }
 }
