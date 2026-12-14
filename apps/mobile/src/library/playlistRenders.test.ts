@@ -20,9 +20,7 @@ Object.assign(globalThis, {
   IS_REACT_ACT_ENVIRONMENT: true,
   playlistRenderTest: {
     answers: {
-      get: () => assert.fail("a visible playlist must not request all Library dates"),
-      peek: (key: string) => answers.get()[key],
-      warm: async () => {},
+      get: answers.get,
       subscribe: (tell: (key: string) => void) => answers.subscribe(() => tell(changed)),
     },
     count,
@@ -48,7 +46,6 @@ const [{ PlaylistItems }, { PlaylistsList }, { usePlaylistDates }, { setTypedRel
     ],
     {
       ...nativeStubs(),
-      "@/lib/backgroundWork": stubModule("export const freeTurn = async () => {}"),
       "./releaseAnswers": stubModule(
         "export const releaseAnswers=globalThis.playlistRenderTest.answers",
       ),
@@ -150,7 +147,7 @@ const [{ PlaylistItems }, { PlaylistsList }, { usePlaylistDates }, { setTypedRel
       ),
       "./routes": stubModule("export const openPlaylist=()=>null,prefetchPlaylist=()=>null"),
       "./TrackList": stubModule("export const songCount=()=>null"),
-      "@/perf/perf": stubModule("export const useRenderCount=()=>null,perfMark=()=>{}"),
+      "@/perf/perf": stubModule("export const useRenderCount=()=>null"),
       "@/ytmusic/listDownloadProgress": stubModule("export const useListDownloadProgress=()=>null"),
       "@/lib/useListScroll": stubModule("export const usePageListOffset=()=>null"),
       "expo-router": stubModule("export const useScrollToTop=()=>null"),

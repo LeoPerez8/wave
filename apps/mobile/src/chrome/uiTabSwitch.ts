@@ -13,7 +13,7 @@ import { activeTiming, timingUiStarted } from "@/lib/timing";
  * set [seenTab] itself (`stepTabSwitch`'s `seen`), so rapid taps settle on the last tab.
  *
  * A tab not attached (never visited, past `retain`, or past the attached limit) shows as JS's
- * commit shows it: the bar's highlight still moves at once. With a screen reader on, the control's UI
+ * commit shows it: the bar's highlight still moves at once. With a screen reader on, the UI
  * thread switches nothing and taps take JS's path, so TalkBack hears the tab it lands on.
  */
 
@@ -23,10 +23,10 @@ export const seenTab = makeMutable<string>("");
 export const committedTab = makeMutable<string>("");
 /** The kept tabs attached and laid out for the UI thread to switch (`switchedTabs`). */
 export const attachedOnUi = makeMutable<readonly string[]>([]);
-/** Only the comparison control disables switching for a screen reader. */
+/** The UI thread switches tabs: `ui-switch` is on and no screen reader runs. */
 export const uiSwitching = makeMutable(false);
 /** Taps the bar's worklet showed, counted on the UI thread. */
-const uiTaps = makeMutable(0);
+export const uiTaps = makeMutable(0);
 
 /** The tab [name]'s view shows: the seen one when it's attached, else the committed one. */
 export const shownOnUi = (name: string): boolean => {
@@ -54,31 +54,8 @@ export const seeTabOnUi = (tab: string): boolean => {
   return attachedOnUi.get().includes(tab);
 };
 
-/** Both touch and Android accessibility activation enter here on the UI thread. */
-export const activateTab = (tab: TabBarTab) => {
-  "worklet";
-  const repeat = seenTab.get() === tab;
-  const attached = seeTabOnUi(tab);
-  return { tab, repeat, attached, id: uiTaps.get() };
-};
-
-export type TabActivation = ReturnType<typeof activateTab>;
-
-/** Consume a burst once. A reversal is still needed if the router already started switching. */
-export const acceptActivation = (event: TabActivation, switching = false): boolean => {
-  if (event.id <= heardUiTaps) return false;
-  heardUiTaps = event.id;
-  return !uiTapsAhead() && (switching || event.repeat || committedTab.get() !== event.tab);
-};
-
 // Taps of the bar's worklet JS has heard.
 let heardUiTaps = 0;
-
-/** A route restored or opened outside the bar takes precedence over queued reports. */
-export const resetActivations = (tab: TabBarTab | null): void => {
-  heardUiTaps = uiTaps.get();
-  if (tab !== null) seenTab.set(tab);
-};
 
 /** The UI thread shows a tap JS hasn't heard yet. Reads the UI thread's count synchronously. */
 export const uiTapsAhead = (): boolean => uiTaps.get() > heardUiTaps;
@@ -90,8 +67,7 @@ export const heardUiTap = (): void => {
 
 /** How long a tap's two reports (the worklet's and Pressable's) are taken as one. */
 const PAIRED_MS = 1_000;
-// A JS stall can deliver a whole burst from one source before the other catches up.
-const unpaired: { tab: TabBarTab; from: "ui" | "press"; at: number }[] = [];
+let unpaired: { tab: TabBarTab; from: "ui" | "press"; at: number } | null = null;
 
 /**
  * Whether this report of a tap on [tab] is the first of its two: the bar's worklet hands each tap
@@ -100,14 +76,12 @@ const unpaired: { tab: TabBarTab; from: "ui" | "press"; at: number }[] = [];
  */
 export const firstReportOfTap = (tab: TabBarTab, from: "ui" | "press"): boolean => {
   const now = performance.now();
-  while (unpaired.length && now - unpaired[0]!.at >= PAIRED_MS) unpaired.shift();
-  const match = unpaired.findIndex((item) => item.tab === tab && item.from !== from);
-  if (match !== -1) {
-    unpaired.splice(match, 1);
-    return false;
+  if (unpaired !== null && unpaired.tab === tab && unpaired.from !== from) {
+    const paired = now - unpaired.at < PAIRED_MS;
+    unpaired = null;
+    if (paired) return false;
   }
-  if (unpaired.length === 16) unpaired.shift();
-  unpaired.push({ tab, from, at: now });
+  unpaired = { tab, from, at: now };
   return true;
 };
 
@@ -123,17 +97,15 @@ export const uiTabDrawn = (tab: TabBarTab, atMs: number): void => {
 let screenReaderOn = false;
 let following = false;
 
-const apply = (reader: boolean) => {
-  screenReaderOn = reader;
-  uiSwitching.set(!screenReaderOn);
-};
-
-/** Turns the UI thread's switch on for `ui-switch`, the control waits for JS while a screen reader runs. */
-export const followUiTabSwitch = (on: boolean, native = false): void => {
+/** Turns the UI thread's switch on for `ui-switch`, off while a screen reader runs. */
+export const followUiTabSwitch = (on: boolean): void => {
   if (!on || following) return;
   following = true;
+  const apply = (reader: boolean) => {
+    screenReaderOn = reader;
+    uiSwitching.set(!screenReaderOn);
+  };
   apply(false);
-  if (native) return;
   AccessibilityInfo.addEventListener("screenReaderChanged", apply);
   AccessibilityInfo.isScreenReaderEnabled().then(apply, () => {});
 };

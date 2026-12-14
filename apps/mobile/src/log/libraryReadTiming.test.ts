@@ -214,18 +214,3 @@ test("an off-thread read reports only the JS time it held, in the same line", ()
     ],
   );
 });
-
-test("perf totals include short, failed and off-thread reads once across log flushes", () => {
-  const c = clock();
-  c.read("first", 3, 1);
-  c.timing.held("off-thread", 8, []);
-  assert.throws(() =>
-    c.timing.read("failed", () => {
-      c.block(20);
-      throw new Error("expected");
-    }),
-  );
-  c.timing.flush();
-  assert.deepEqual(c.timing.totals(), { calls: 3, heldMs: 31 });
-  assert.equal(c.slow.length, 1);
-});

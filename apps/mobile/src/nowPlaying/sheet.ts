@@ -70,16 +70,12 @@ const uiStarts = createSynchronizable(0, { fixedType: true });
 let uiFollowed = 0;
 
 /** A surface whose tap the UI thread takes before the press under it hears the lift. */
-export type UiTapSurface = "miniPlayer" | "closeHandle" | "queue";
+export type UiTapSurface = "miniPlayer" | "closeHandle";
 /**
  * Each surface's UI taps: how many, and when the latest was taken (`performance.now()` there),
  * written in that order by the worklet.
  */
 const uiTaps = {
-  queue: {
-    taps: createSynchronizable(0, { fixedType: true }),
-    at: createSynchronizable(0, { fixedType: true }),
-  },
   miniPlayer: {
     taps: createSynchronizable(0, { fixedType: true }),
     at: createSynchronizable(0, { fixedType: true }),
@@ -90,7 +86,7 @@ const uiTaps = {
   },
 };
 /** How many of each surface's UI taps its presses have answered (JS only: worklets copy `uiTaps`). */
-const uiTapsTaken: Record<UiTapSurface, number> = { miniPlayer: 0, closeHandle: 0, queue: 0 };
+const uiTapsTaken: Record<UiTapSurface, number> = { miniPlayer: 0, closeHandle: 0 };
 /** The running spring the UI thread started, as JS followed it: its end ends the step. */
 let uiSpring: {
   readonly serial: number;
@@ -313,7 +309,7 @@ export const pressFollowsUiTap = (surface: UiTapSurface, liftedAt: number): bool
 };
 
 /** On the UI thread: a tap on [surface] was taken there; its press then does nothing. */
-export const noteUiTap = (surface: UiTapSurface): void => {
+const noteUiTap = (surface: UiTapSurface): void => {
   "worklet";
   const record = uiTaps[surface];
   record.at.setBlocking(performance.now());
@@ -413,12 +409,6 @@ export const tapOpenNowPlayingOnUi = (): void => {
   startThenFollow({ type: "tap" }, 0);
 };
 
-/** The native player surface owns Back only when closing is the sole action. */
-export const backOnUi = (): void => {
-  "worklet";
-  startThenFollow({ type: "close" }, 0, undefined, "Back");
-};
-
 /** On the UI thread: the sheet's close handle was tapped. Closes Now Playing. */
 export const tapCloseNowPlayingOnUi = (): void => {
   "worklet";
@@ -498,7 +488,7 @@ export const endNowPlayingDrag = (translationY: number, velocityY: number): void
  */
 export const closeNowPlaying = (then?: () => void, source?: "Back" | "chevron" | "card"): void => {
   if (source === "Back" && then === undefined && isNowPlayingShown()) {
-    scheduleOnUI(backOnUi);
+    scheduleOnUI(startThenFollow, { type: "close" }, 0, undefined, "Back");
     return;
   }
   beginClose(then, source);

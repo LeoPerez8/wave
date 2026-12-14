@@ -31,7 +31,6 @@ import { useHomeContentDrawn } from "@/home/homeContentDrawn";
 import { useYtMusicEnabled } from "@/settings/ytMusic";
 import { startSavingHomeSnapshot } from "@/home/homeSnapshot";
 import { useHomeWorkSight } from "@/home/useHomeWorkSight";
-
 import { type HomeSelection, useHomeSelection } from "@/selection/useHomeSelection";
 import { useRenderCount } from "@/perf/perf";
 import { useRecapToAnnounce } from "@/stats/hooks";
@@ -143,10 +142,7 @@ function HomeContent({
           />
           {/* Discover's Artist mixes grow from YouTube Music's chart while the Library is empty. */}
           {homeItems(arrangement, { nothingPlayed, empty }).map((item) =>
-            typeof item === "string" ? null : HomeNativeSection &&
-              (item.section === "dj" || item.section === "upcoming-shows") ? (
-              <HomeNativeSection key={item.section} id={item.section} />
-            ) : (
+            typeof item === "string" ? null : (
               <HomeSection key={item.section} id={item.section} home={home} selection={selection} />
             ),
           )}
@@ -197,15 +193,7 @@ const Most = createContext<Lists["mostPlayed"]>(undefined);
 const Favorites = createContext<Lists["favorites"]>(undefined);
 const NONE: Lists = {};
 
-const HomeNativeSection =
-  process.env.EXPO_PUBLIC_WAVE_PERF === "1" && process.env.EXPO_PUBLIC_WAVE_NATIVE_HOME === "1"
-    ? (require("@/home/HomeNativeSection") as typeof import("@/home/HomeNativeSection"))
-        .HomeNativeSection
-    : null;
-
 function StagedShelf({ id, selection }: { id: HomeSectionId; selection: HomeSelection }) {
-  if (HomeNativeSection && (id === "dj" || id === "upcoming-shows"))
-    return <HomeNativeSection id={id} />;
   let home = NONE;
   switch (id) {
     case "recently-added": {

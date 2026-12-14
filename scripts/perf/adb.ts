@@ -6,17 +6,9 @@ import type { Device } from "./runner.ts";
 const MAX_OUTPUT = 64 * 1024 * 1024;
 
 /** Runs adb with [args]; resolves stdout, whatever the remote command's exit code. */
-type AdbCommand = readonly [string, ...string[]];
-const adb = (
-  args: readonly string[],
-  input?: string,
-  command: AdbCommand = ["adb"],
-): Promise<string> =>
+const adb = (args: readonly string[], input?: string): Promise<string> =>
   new Promise((resolve, reject) => {
-    const child = spawn(command[0], [...command.slice(1), ...args], {
-      stdio: ["pipe", "pipe", "pipe"],
-      windowsHide: true,
-    });
+    const child = spawn("adb", args, { stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
     let stdout = "";
     let stderr = "";
     child.stdout.setEncoding("utf8").on("data", (chunk: string) => {
@@ -46,21 +38,19 @@ const adb = (
   });
 
 /** Serials of the devices adb sees, with their state ("device", "offline", "unauthorized"). */
-export const listDevices = async (
-  command?: AdbCommand,
-): Promise<{ serial: string; state: string }[]> =>
-  (await adb(["devices"], undefined, command))
+export const listDevices = async (): Promise<{ serial: string; state: string }[]> =>
+  (await adb(["devices"]))
     .split(/\r?\n/)
     .slice(1)
     .map((line) => line.trim().split(/\s+/))
     .filter((parts): parts is [string, string] => parts.length === 2)
     .map(([serial, state]) => ({ serial, state }));
 
-export const adbDevice = (serial: string, executable?: AdbCommand): Device => ({
+export const adbDevice = (serial: string): Device => ({
   serial,
-  shell: (command, input) => adb(["-s", serial, "shell", command], input, executable),
+  shell: (command, input) => adb(["-s", serial, "shell", command], input),
   pull: async (remote, local) => {
-    await adb(["-s", serial, "pull", remote, local], undefined, executable);
+    await adb(["-s", serial, "pull", remote, local]);
   },
   sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
 });

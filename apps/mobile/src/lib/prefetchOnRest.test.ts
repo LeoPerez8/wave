@@ -3,8 +3,8 @@ import { mock, test } from "node:test";
 
 import { loadWithStubs, stubModule } from "../perf/renderHarness.ts";
 
-// The router dispatches the real navigation immediately, even while a
-// resting-finger preload is still building; a stale route report is removed from history.
+// A tile's resting finger builds its screen (#1603): the tap's push adopts it, once its build
+// committed; a scroll, an expiry or a push elsewhere drops it from the stack that preloaded it.
 
 type Navigation = {
   calls: string[];
@@ -17,22 +17,17 @@ Object.assign(globalThis, { __prefetchTest: navigation });
 
 mock.timers.enable({ apis: ["setTimeout"] });
 
-const [{ prefetchOnRest, navigateAdopting, restPrefetchReporting }, { router }] =
-  await loadWithStubs<[typeof import("./prefetchOnRest.ts"), typeof import("./timingRouter.ts")]>(
-    [import.meta.resolve("./prefetchOnRest.ts"), import.meta.resolve("./timingRouter.ts")],
-    {
-      "./timing": stubModule(`
-    export const activeTiming = () => null, beginTiming = () => {}, hasTimingTouch = () => false,
-      timingLinkNavigated = () => {};
-  `),
-      "expo-router": stubModule(`
+const [{ prefetchOnRest, navigateAdopting, restPrefetchReporting }] = await loadWithStubs<
+  [typeof import("./prefetchOnRest.ts")]
+>([import.meta.resolve("./prefetchOnRest.ts")], {
+  "expo-router": stubModule(`
     const navigation = globalThis.__prefetchTest;
-    export const router = { back: () => navigation.calls.push("back"), prefetch: (href) => navigation.calls.push("prefetch " + href) };
+    export const router = { prefetch: (href) => navigation.calls.push("prefetch " + href) };
     export const unstable_navigationEvents = {
       addListener: (_type, listener) => { navigation.preloaded.push(listener); return () => {}; },
     };
   `),
-      "expo-router/build/global-state/navigationRef": stubModule(`
+  "expo-router/build/global-state/navigationRef": stubModule(`
     const navigation = globalThis.__prefetchTest;
     export const navigationRef = {
       current: {
@@ -41,10 +36,8 @@ const [{ prefetchOnRest, navigateAdopting, restPrefetchReporting }, { router }] 
       },
     };
   `),
-      "@/log/appLog": stubModule(`export const appLog = () => {};`),
-      "@/perf/perf": stubModule(`export const PERF_ENABLED = true;`),
-    },
-  );
+  "@/log/appLog": stubModule(`export const appLog = () => {};`),
+});
 
 const ALBUM = "/library/album/5";
 const reset = () => {
@@ -75,7 +68,7 @@ const preloadedOverHome = (routeKey: string, href = ALBUM) => {
 };
 const push = (href: string) => () => navigation.calls.push(`push ${href}`);
 
-test("a ready resting-finger preload is adopted without delaying navigation", () => {
+test("a tap's push adopts the screen its resting finger built", () => {
   reset();
   prefetchOnRest(ALBUM);
   preloadedOverHome("library-1");
@@ -83,17 +76,13 @@ test("a ready resting-finger preload is adopted without delaying navigation", ()
   assert.deepEqual(navigation.calls, [`prefetch ${ALBUM}`, `push ${ALBUM}`]);
 });
 
-test("a push dispatches immediately while the speculative build is still rendering", () => {
+test("a push that lands while the build still renders waits for its commit", () => {
   reset();
   prefetchOnRest(ALBUM);
   navigateAdopting(ALBUM, push(ALBUM));
-  assert.deepEqual(navigation.calls, [`prefetch ${ALBUM}`, `push ${ALBUM}`]);
+  assert.deepEqual(navigation.calls, [`prefetch ${ALBUM}`], "it would throw the build away");
   preloadedOverHome("library-2");
-  assert.deepEqual(navigation.calls, [
-    `prefetch ${ALBUM}`,
-    `push ${ALBUM}`,
-    "dispatch REMOVE_ROUTES",
-  ]);
+  assert.deepEqual(navigation.calls, [`prefetch ${ALBUM}`, `push ${ALBUM}`]);
 });
 
 test("a scroll that takes the touch drops the screen from the stack that preloaded it", () => {
@@ -128,21 +117,17 @@ test("a screen dropped before its build reported is dropped as it reports", () =
 });
 
 const OTHER_ALBUM = "/library/album/6";
-/** Lets a build's report wait run out ([REPORT_TIMEOUT_MS]). */
+/** Lets a build's report wait run out ([ADOPT_WAIT_MS]). */
 const waitOut = () => mock.timers.tick(400);
 
-test("a report for another screen's build cannot hold up navigation (#1603 review)", () => {
+test("a report for another screen's build isn't taken for the rest's (#1603 review)", () => {
   reset();
   prefetchOnRest(ALBUM);
   preloadedOverHome("library-6", "/library/playlist/3");
   navigateAdopting(ALBUM, push(ALBUM));
-  assert.deepEqual(navigation.calls, [`prefetch ${ALBUM}`, `push ${ALBUM}`]);
+  assert.deepEqual(navigation.calls, [`prefetch ${ALBUM}`], "its own build still renders");
   preloadedOverHome("library-7");
-  assert.deepEqual(navigation.calls, [
-    `prefetch ${ALBUM}`,
-    `push ${ALBUM}`,
-    "dispatch REMOVE_ROUTES",
-  ]);
+  assert.deepEqual(navigation.calls, [`prefetch ${ALBUM}`, `push ${ALBUM}`]);
 });
 
 test("a rest while another build hasn't reported builds nothing, and that build drops as it reports", () => {
@@ -172,32 +157,14 @@ test("a build that never reports stops holding the others back", () => {
   assert.deepEqual(navigation.calls.at(-1), `push ${OTHER_ALBUM}`);
 });
 
-test("a late report after immediate navigation is dropped from the preloading stack", () => {
+test("a late report of a build that stopped waiting is dropped once nobody keeps it", () => {
   reset();
   prefetchOnRest(ALBUM);
   navigateAdopting(ALBUM, push(ALBUM));
-  assert.deepEqual(navigation.calls, [`prefetch ${ALBUM}`, `push ${ALBUM}`]);
+  waitOut();
+  assert.deepEqual(navigation.calls, [`prefetch ${ALBUM}`, `push ${ALBUM}`], "the push ran anyway");
   assert.equal(restPrefetchReporting(), false);
   preloadedOverHome("library-10");
-  assert.deepEqual(navigation.dispatched, [
-    { type: "REMOVE_ROUTES", payload: { routeNames: ["library"] }, target: "root" },
-  ]);
-});
-
-test("Back abandons a pending rest without waiting and removes only its late preload", () => {
-  reset();
-  prefetchOnRest(ALBUM);
-  router.back();
-  assert.deepEqual(navigation.calls, [`prefetch ${ALBUM}`, "back"]);
-  preloadedOverHome("library-back");
-  assert.deepEqual(navigation.calls, [`prefetch ${ALBUM}`, "back", "dispatch REMOVE_ROUTES"]);
-});
-
-test("Back drops a ready speculative route once even when the touch later cancels", () => {
-  reset();
-  const undo = prefetchOnRest(ALBUM);
-  preloadedOverHome("library-ready-back");
-  router.back();
-  undo();
-  assert.deepEqual(navigation.calls, [`prefetch ${ALBUM}`, "dispatch REMOVE_ROUTES", "back"]);
+  assert.deepEqual(navigation.dispatched, [], "the push may still adopt it");
+  assert.deepEqual(navigation.calls.length, 2);
 });

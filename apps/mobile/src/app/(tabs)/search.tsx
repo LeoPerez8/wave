@@ -76,7 +76,6 @@ import { useYtMusicSection } from "@/search/ytMusicSearch";
 import { useSearchFieldFocus } from "@/search/fieldFocus";
 import { SearchField } from "@/search/SearchField";
 import { SearchFilterPills } from "@/search/SearchFilterPills";
-import { useLocalResults } from "@/search/useLocalResults";
 import { useSearchIndex } from "@/search/searchIndex";
 import { useTopArtistSongs } from "@/search/topArtistSongs";
 import { SearchResultsList } from "@/search/SearchResultsList";
@@ -266,11 +265,16 @@ const SearchContent = memo(function SearchContent({
   const find = library?.find ?? null;
   const { holding, downloads } = useSearchDownloads(query, find);
   // A query naming a Library song by its title has that song on top (#1470, #1813).
-  const ranked = useLocalResults(index, query, downloads, RESULT_LIMIT);
-  const libraryResults = useMemo(
-    () => (ranked === null ? null : namedSongOnTop(ranked, query)),
-    [ranked, query],
-  );
+  const libraryResults = useMemo(() => {
+    const found = index?.search(query, {
+      limit: RESULT_LIMIT,
+      skip:
+        downloads.size === 0
+          ? undefined
+          : (hit) => hit.kind === "song" && downloads.has(hit.song.id),
+    });
+    return found === undefined ? null : namedSongOnTop(found, query);
+  }, [index, query, downloads]);
   const empty = libraryResults !== null && libraryResults.groups.length === 0;
   // YT Music is asked as you type while it may go online; it answers on its own time, and
   // its songs, artists and albums the library doesn't have join the library's. Offline, or
@@ -304,7 +308,7 @@ const SearchContent = memo(function SearchContent({
   const namesSong = matches !== null && namesTopSong(matches, view, query);
   const { state: geniusLyrics, retry: retryGeniusLyrics } = useGeniusLyricsSearch(
     query,
-    libraryResults !== null,
+    index !== null,
     namesSong,
   );
   // A Library artist on top, with Online, counts the songs their online page adds.
@@ -335,9 +339,7 @@ const SearchContent = memo(function SearchContent({
     [query, filters, matches, empty, view, block, placement, local, artistSongs, hits, status],
   );
   // A filter tap changes which lyric duplicates are hidden. Apply both changes together.
-  const ranking = active && index !== null && ranked === null;
-  const displayed = useResultFrame(answers, ranking);
-  const pending = ranking || (active && displayed.results === null && matches !== null);
+  const displayed = useResultFrame(answers);
   const {
     results,
     libraryEmpty,
@@ -348,7 +350,7 @@ const SearchContent = memo(function SearchContent({
     topArtistSongs,
     onlineLyrics,
     onlineLyricsStatus,
-  } = ranking || displayed.filters === filters ? displayed : answers;
+  } = displayed.filters === filters ? displayed : answers;
 
   // Songs lists originals and the Library's songs; Covers & remixes every version (#1812).
   const parts = useMemo(
@@ -476,7 +478,7 @@ const SearchContent = memo(function SearchContent({
       submitLyrics(text);
       const row = searchKeyRow({
         typed: text,
-        resultsFor: pending || results === null ? null : query,
+        resultsFor: results === null ? null : query,
         rows,
         kindOf: searchKeyKind,
         selecting: selection.selecting,
@@ -484,29 +486,19 @@ const SearchContent = memo(function SearchContent({
       if (row === null) rememberSearch(text);
       else tapResultRow(row, { integrated, onOpen: remember, onGeniusHit: openGeniusHit });
     },
-    [
-      query,
-      pending,
-      submitLyrics,
-      results,
-      rows,
-      selection.selecting,
-      integrated,
-      remember,
-      openGeniusHit,
-    ],
+    [query, submitLyrics, results, rows, selection.selecting, integrated, remember, openGeniusHit],
   );
 
   useImperativeHandle(commands, () => ({ submit, submitLyrics }), [submit, submitLyrics]);
 
   // The release runner's typing response: the results for what was typed, on screen.
   useEffect(() => {
-    if (pending || results === null) return undefined;
+    if (results === null) return undefined;
     const frame = requestAnimationFrame(() => {
       if (typed.current === query) perfMark("search.results", query);
     });
     return () => cancelAnimationFrame(frame);
-  }, [pending, results, typed, query]);
+  }, [results, typed, query]);
 
   // What's shown; a change of it rises in. Results and no results count as
   // one, so refining a query never animates or remounts the list.
@@ -521,14 +513,7 @@ const SearchContent = memo(function SearchContent({
     onlineLyricsStatus === null;
   return (
     <LayoutAnimationConfig skipEntering>
-      <Animated.View
-        key={content}
-        pointerEvents={pending ? "none" : "auto"}
-        importantForAccessibility={pending ? "no-hide-descendants" : "auto"}
-        accessibilityElementsHidden={pending}
-        entering={reduceMotion ? riseReduced : rise}
-        style={{ flex: 1 }}
-      >
+      <Animated.View key={content} entering={reduceMotion ? riseReduced : rise} style={{ flex: 1 }}>
         {content === "recents" ? (
           <RecentSearches onPick={pickRecent} />
         ) : content === "preparing" ? (

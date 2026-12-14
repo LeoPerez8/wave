@@ -12,9 +12,6 @@ import { View, type AccessibilityActionEvent } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
 import Animated, { useAnimatedStyle } from "react-native-reanimated";
 
-import { useLongPressDelayMs } from "@/settings/longPressDelay";
-import { heldTouchFree } from "@/motion/heldTouchFree";
-import { useUiTap } from "./uiTap";
 import { CELL } from "@/catalog/grid";
 import { IconButton } from "@/components/IconButton";
 import { menuLongPress } from "@/motion/menuLongPress";
@@ -51,7 +48,7 @@ export function ViewToggle({
   icon: ComponentType<IconProps>;
   label: string;
   on: boolean;
-  onPress: (event: import("react-native").GestureResponderEvent) => void;
+  onPress: () => void;
   change?: SlotChange | undefined;
 }) {
   return (
@@ -77,8 +74,7 @@ export interface SlotContext {
   readonly toggleLyrics: () => void;
   readonly queueShown: boolean;
   /** Opens the Queue screen, as the swipe and the edge mark do. */
-  readonly openQueue: (event: import("react-native").GestureResponderEvent) => void;
-  readonly tapQueue: (() => void) | undefined;
+  readonly openQueue: () => void;
   /** Shares the song playing, as its menu's Share does. */
   readonly share: () => void;
   /** Starts edit mode, as a long press on any slot does. */
@@ -196,7 +192,15 @@ export function SlotButton({
         />
       );
     case "queue":
-      return <QueueSlot context={context} change={change} label={strings.playbackText.queue} />;
+      return (
+        <ViewToggle
+          icon={IconListNumbers}
+          label={strings.playbackText.queue}
+          on={context.queueShown}
+          onPress={context.openQueue}
+          change={change}
+        />
+      );
     case "sleepTimer":
       return <SleepTimerButton change={change} />;
     case "addToPlaylist":
@@ -361,35 +365,4 @@ export function SlotDragPreview({
       </View>
     </Animated.View>
   );
-}
-
-function QueueSlot({
-  context,
-  change,
-  label,
-}: {
-  context: SlotContext;
-  change: SlotChange;
-  label: string;
-}) {
-  const tap = useUiTap({
-    enabled: context.tapQueue ? heldTouchFree : false,
-    longPressMs: useLongPressDelayMs(),
-    slop: CELL * 1.5,
-    onTap: context.tapQueue ?? ignoreTap,
-  });
-  return (
-    <GestureDetector gesture={tap}>
-      <ViewToggle
-        icon={IconListNumbers}
-        label={label}
-        on={context.queueShown}
-        onPress={context.openQueue}
-        change={change}
-      />
-    </GestureDetector>
-  );
-}
-function ignoreTap() {
-  "worklet";
 }

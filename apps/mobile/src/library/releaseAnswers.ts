@@ -29,7 +29,7 @@ export const releaseAnswers = {
 export const downloadReleaseDate = (song: ReleaseKeySong): string | null =>
   typedReleaseDateOf(typedReleaseDates.get(), song) ??
   releaseTagDate({
-    answer: releaseAnswers.read(releaseAnswerKey(song)),
+    answer: releaseAnswers.get()[releaseAnswerKey(song)],
     held: null,
     hasFile: true,
   });

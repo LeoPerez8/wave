@@ -20,7 +20,7 @@ import { currentPath, subscribeCurrentRoute } from "@/library/routes";
 import { getTabBar } from "@/settings/tabBar";
 
 import { createPrebuilder } from "./prebuilder";
-import { nativeTabs, TAB_SCREENS, warmTabScreen, warmedTabs } from "./tabScreens";
+import { TAB_SCREENS, warmTabScreen, warmedTabs } from "./tabScreens";
 
 /** The parts of a navigator's state read here. */
 interface StackState {
@@ -56,7 +56,7 @@ const prebuildState = (): PrebuildState | null => {
     front: currentPath(),
     bar: getTabBar(),
     builtTabs: [...new Set([...warmedTabs(), ...visited])],
-    retain: nativeTabs ? 0 : TAB_SCREENS.retain,
+    retain: TAB_SCREENS.retain,
     preloaded: names.slice(index + 1),
     open: names.slice(0, index + 1),
   };

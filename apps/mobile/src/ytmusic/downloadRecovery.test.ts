@@ -141,9 +141,7 @@ const loadLibraryScan = async () => {
     ),
     "./LibraryStore": stubModule("export const LibraryStore = {};"),
     "./NativeScanner": stubModule("export const NativeScanner = {};"),
-    "./scanChanges": stubModule(
-      "export const scanBatchChange = () => ({ kind: 'tracks' }); export const scanAddedChanges = () => [scanBatchChange()];",
-    ),
+    "./scanChanges": stubModule("export const scanBatchChange = () => ({ kind: 'tracks' });"),
   };
   Object.assign(globalThis, { __downloadRecoveryTestChanges: changes });
   const hooks = registerHooks({

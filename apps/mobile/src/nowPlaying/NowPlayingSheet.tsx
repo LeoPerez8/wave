@@ -28,12 +28,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { StyleSheet, View, useWindowDimensions } from "react-native";
-import Animated, {
-  useAnimatedStyle,
-  useAnimatedProps,
-  useEvent,
-  useReducedMotion,
-} from "react-native-reanimated";
+import Animated, { useAnimatedStyle } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { CELL, grid } from "@/catalog/grid";
@@ -44,11 +39,7 @@ import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 import { NativeCover } from "@/glass/waveGlass";
 import { CoveredByNowPlaying } from "@/lib/screenSight";
-import { NativeVisibilitySurface } from "@/native/NativeVisibilitySurface";
-
-import { useOverlayEntries } from "@/overlay/overlay";
-import { useIsSelecting } from "@/selection/selection";
-import { useNowPlayingBack } from "./useNowPlayingBack";
+import { addScreenBackHandler } from "@/overlay/back";
 import { endSelectionIn } from "@/selection/selection";
 import { useRenderCount } from "@/perf/perf";
 import type { TrackDetails } from "@wave/client";
@@ -94,9 +85,7 @@ import {
 import { Scrubber } from "./Scrubber";
 import { usePlayheadSource } from "./playhead";
 import {
-  backOnUi,
-  noteUiTap,
-  pressFollowsUiTap,
+  closeNowPlaying,
   nowPlayingContentCommitted,
   onNowPlayingHidden,
   resizeNowPlaying,
@@ -126,21 +115,23 @@ type Item = NonNullable<PlaybackState["item"]>;
 
 /**
  * The Queue screen: what's playing in the drag-to-dismiss area, then the
- * list, at the page's full height. While the sheet is open the native page
- * keeps a viewport ready, including its gestures. Closing the sheet suspends
- * the list's effects and subscriptions until the next opening.
+ * list, at the page's full height. Once shown it stays mounted, hidden
+ * (`Activity`) while the player shows and while Now Playing is closed: coming back
+ * shows its rows as they were, re-rendering only what changed meanwhile.
+ * Hidden, it follows nothing (its store subscriptions, gestures and frame
+ * callbacks are effects, which `Activity` tears down) and holds only the
+ * rows Legend List had drawn; each showing places Up Next again through the
+ * list (`UpNextList`), so the rows show at once even if the queue changed out
+ * of sight. Memoized, so the sheet's renders (the playing state) don't reach
+ * it while it's hidden.
  */
 const QueuePane = memo(function QueuePane({
   item,
-  active,
-  visible,
   ground,
   top,
   onShowPlayer,
 }: {
   item: Item;
-  active: boolean;
-  visible: boolean;
   ground: GroundColors;
   /** Where the page sits on the sheet: the list's sticky bar draws the ground there. */
   top: number;
@@ -151,13 +142,7 @@ const QueuePane = memo(function QueuePane({
       <DismissArea>
         <QueueHeader item={item} onShowPlayer={onShowPlayer} />
       </DismissArea>
-      <UpNextList
-        active={active}
-        visible={visible}
-        bottomInset={CELL * 2}
-        ground={ground}
-        paneTop={top}
-      />
+      <UpNextList bottomInset={CELL * 2} ground={ground} paneTop={top} />
     </View>
   );
 });
@@ -165,8 +150,8 @@ const QueuePane = memo(function QueuePane({
 const PLAYER_AREA = { flex: 1, paddingTop: CELL } as const;
 
 /**
- * The player view. It stays laid out behind the Queue. While
- * Lyrics shows or Related covers it,
+ * The player view. It stays mounted, hidden (`Activity`) while the Queue or
+ * Lyrics shows or Related covers it, so coming back to it draws the artwork straight away; hidden,
  * it follows nothing (links, the route, the star). While Now Playing is
  * closed it shows (out of sight) and follows the playing track, so an open's
  * first frame is right.
@@ -222,22 +207,17 @@ const UNDER_NOW_PLAYING = "wave-under-now-playing";
  * moves again (`NativeCover`).
  */
 export function UnderNowPlaying({ children }: { children: ReactNode }) {
+  const shown = useNowPlayingShown();
   const sharing = useSongShareShown();
-  const focus = useAnimatedProps(() => ({
-    importantForAccessibility:
-      sharing || sheetOffset.get() < sheetHeight.get()
-        ? ("no-hide-descendants" as const)
-        : ("auto" as const),
-  }));
   return (
-    <Animated.View
+    <View
       nativeID={UNDER_NOW_PLAYING}
       collapsable={false}
       style={{ flex: 1 }}
-      animatedProps={focus}
+      importantForAccessibility={shown || sharing ? "no-hide-descendants" : "auto"}
     >
       <CoveredByNowPlaying.Provider value>{children}</CoveredByNowPlaying.Provider>
-    </Animated.View>
+    </View>
   );
 }
 
@@ -298,10 +278,7 @@ export function NowPlayingSheet() {
   const showPlayer = useCallback(() => setView("player"), []);
   // The player and the Queue, side by side; the Queue mounts as `useWarmPanes` says.
   // Related rises over them.
-  const warm = useWarmPanes(shown, settled);
-  const pages = useScreenPages(warm && shown && item !== null);
-  const still = useReducedMotion();
-  const { move } = pages.turn;
+  const pages = useScreenPages();
   const { screen, editing, page, turning, send } = pages;
   // Lyrics and the Queue set text all down the ground; the player only from its title.
   const gradient = useNowPlayingGradient(palette, view === "lyrics" || screen !== "player");
@@ -323,21 +300,32 @@ export function NowPlayingSheet() {
   const pageSwipesEnabled = nowPlayingPageSwipesEnabled({ screen, editing }) && !relatedMounted;
   // A drag up on the player raises Related. It doesn't wait on `relatedMounted`: the drag
   // itself draws the panel, which turns the page swipes off under the finger.
-  const { panel, relatedRiseBegan, relatedRiseEnded } = pages;
+  const { related, relatedRiseBegan, relatedRiseEnded } = pages;
   const riseEnabled = nowPlayingRelatedSwipeEnabled({
     screens: { screen, editing },
     ytMusic,
     playing: item !== null,
   });
   const rise = useMemo<RelatedRise>(
-    () => ({ enabled: riseEnabled, panel, relatedRiseBegan, relatedRiseEnded }),
-    [riseEnabled, panel, relatedRiseBegan, relatedRiseEnded],
+    () => ({ enabled: riseEnabled, related, relatedRiseBegan, relatedRiseEnded }),
+    [riseEnabled, related, relatedRiseBegan, relatedRiseEnded],
   );
   const { videoId, findAgain } = usePlayingVideoId(relatedMounted ? trackId : null, ytSong);
-  // A settled sheet prepares the Queue behind the native surface.
-  // A cold Queue mounts only after a committed request.
+  // Once Now Playing has settled open, the Queue and Related's panel mount hidden (`Activity`,
+  // drawn at low priority), so a first swipe or rise finds them drawn (#1380). Closed, they
+  // unmount a few seconds later, or at a memory warning, so track changes don't re-render them.
+  const warm = useWarmPanes(shown, settled);
+  // Before then, only a Queue that is showing, or a swipe toward it, mounts it.
   const queueMounted = warm || (shown && (screen === "queue" || page === "queue" || turning));
-  const playerPageInSight = !covered;
+  // Related opens fresh each time, as when it mounted on opening: a panel that has left is
+  // replaced, hidden, by a new one.
+  const [relatedGeneration, setRelatedGeneration] = useState(0);
+  const [relatedWasMounted, setRelatedWasMounted] = useState(relatedMounted);
+  if (relatedWasMounted !== relatedMounted) {
+    setRelatedWasMounted(relatedMounted);
+    if (!relatedMounted) setRelatedGeneration((generation) => generation + 1);
+  }
+  const playerPageInSight = (page === "player" || turning) && !covered;
   const leaveQueue = useCallback(() => void send({ type: "headerTap" }), [send]);
   // Where the pages sit on the sheet, for the Queue's sticky bar.
   const [pagesTop, setPagesTop] = useState(0);
@@ -383,15 +371,23 @@ export function NowPlayingSheet() {
   useEffect(() => onRelatedOpened(() => void send({ type: "show", screen: "related" })), [send]);
   // Related needs YouTube Music: turned off, the player comes back.
   useEffect(() => {
-    if (!ytMusic && (screen === "related" || pages.relatedMoving)) send({ type: "ytMusicOff" });
-  }, [ytMusic, screen, pages.relatedMoving, send]);
+    if (!ytMusic && screen === "related") send({ type: "ytMusicOff" });
+  }, [ytMusic, screen, send]);
   // The Queue is the playing song's: with nothing playing, the player shows.
   const nothingPlaying = item === null;
   useEffect(() => {
     if (nothingPlaying) send({ type: "show", screen: "player" });
   }, [nothingPlaying, send]);
 
-  useNowPlayingBack(shown, send);
+  // Back leaves edit mode, then the Queue or Related; on the player it slides the sheet
+  // away instead of leaving the screen under it (Core's `stepNowPlayingScreens`).
+  useEffect(() => {
+    if (!shown) return undefined;
+    return addScreenBackHandler(() => {
+      if (send({ type: "back" })) closeNowPlaying(undefined, "Back");
+      return true;
+    });
+  }, [shown, send]);
 
   // The sheet takes touches while any of it is on screen, as the UI thread moves it. A tap or
   // swipe up starts its spring there before JS renders (#1604): a frozen JS used to leave the
@@ -405,13 +401,7 @@ export function NowPlayingSheet() {
   });
 
   // The Queue slot's button and the edge mark open the Queue screen (a swipe times its own open).
-  const tapQueue = () => {
-    "worklet";
-    noteUiTap("queue");
-    move("queue", still);
-  };
-  const openQueue = (event: import("react-native").GestureResponderEvent) => {
-    if (pressFollowsUiTap("queue", event.nativeEvent.timestamp)) return;
+  const openQueue = () => {
     if (item === null) return;
     if (screen !== "queue") beginTiming("queue", "Queue");
     send({ type: "show", screen: "queue" });
@@ -457,7 +447,6 @@ export function NowPlayingSheet() {
     toggleLyrics,
     queueShown: screen === "queue",
     openQueue,
-    tapQueue: pages.prepared ? tapQueue : undefined,
     share,
     edit: startEditing,
     runSongMenu: slotMenu.run,
@@ -497,236 +486,188 @@ export function NowPlayingSheet() {
     slotButton(slot),
   ).filter((button) => button !== null);
   const songMenu = nowPlayingSongMenuShow(slotSong);
-  const handlesBack =
-    shown &&
-    settled &&
-    screen !== "related" &&
-    !turning &&
-    !editing &&
-    !relatedMounted &&
-    view === "player" &&
-    !songSharing &&
-    !lyricSharing;
 
   return (
-    <PlayerSurface handlesBack={handlesBack} turn={pages.turn}>
-      <Animated.View
-        ref={sheet}
-        // Out of sight, it takes no touches (`sheetStyle`) and screen readers skip it.
-        style={[StyleSheet.absoluteFill, sheetStyle]}
-        importantForAccessibility={songSharing ? "no-hide-descendants" : "auto"}
-        accessibilityElementsHidden={songSharing}
-      >
-        {/* The sheet's ground and content: what its selection bar's glass shows through. */}
-        <View nativeID={BACKDROP.nowPlaying} collapsable={false} style={StyleSheet.absoluteFill}>
-          <Background colors={ground} />
-          {/* Opaque and settled over the screens under it, the sheet stops their drawing (#721). */}
-          <NativeCover
-            pointerEvents="none"
-            style={StyleSheet.absoluteFill}
-            coveredNativeId={UNDER_NOW_PLAYING}
-            settled={settled}
-          />
-          <View
-            className="flex-1"
-            importantForAccessibility={
-              lyricSharing || screen === "related" ? "no-hide-descendants" : "auto"
-            }
-            accessibilityElementsHidden={screen === "related"}
-            style={{
-              paddingTop: insets.top,
-              paddingBottom: insets.bottom + CELL * 2 + previewBarRoom,
-              paddingHorizontal: grid.margin,
-            }}
+    <Animated.View
+      ref={sheet}
+      // Out of sight, it takes no touches (`sheetStyle`) and screen readers skip it.
+      style={[StyleSheet.absoluteFill, sheetStyle]}
+      importantForAccessibility={shown && !songSharing ? "auto" : "no-hide-descendants"}
+      accessibilityElementsHidden={!shown || songSharing}
+    >
+      {/* The sheet's ground and content: what its selection bar's glass shows through. */}
+      <View nativeID={BACKDROP.nowPlaying} collapsable={false} style={StyleSheet.absoluteFill}>
+        <Background colors={ground} />
+        {/* Opaque and settled over the screens under it, the sheet stops their drawing (#721). */}
+        <NativeCover
+          pointerEvents="none"
+          style={StyleSheet.absoluteFill}
+          coveredNativeId={UNDER_NOW_PLAYING}
+          settled={settled}
+        />
+        <View
+          className="flex-1"
+          importantForAccessibility={
+            lyricSharing || screen === "related" ? "no-hide-descendants" : "auto"
+          }
+          accessibilityElementsHidden={screen === "related"}
+          style={{
+            paddingTop: insets.top,
+            paddingBottom: insets.bottom + CELL * 2 + previewBarRoom,
+            paddingHorizontal: grid.margin,
+          }}
+        >
+          <DismissArea
+            style={{ marginHorizontal: -grid.margin, paddingHorizontal: grid.margin - 12 }}
           >
-            <DismissArea
-              style={{ marginHorizontal: -grid.margin, paddingHorizontal: grid.margin - 12 }}
-            >
-              <View className="flex-row items-center justify-between" style={{ height: CELL * 7 }}>
-                {/* In edit mode the header holds only Done, at the right; a drag down still closes. */}
-                {editing ? (
-                  <View />
-                ) : (
-                  <CloseHandle label={strings.playbackText.closeNowPlaying} ink={topInk} />
-                )}
-                {editing && (
-                  <TextButton
-                    label={strings.playbackText.doneEditing}
-                    onPress={() => void send({ type: "done" })}
-                    ink={topInk}
-                    style={DONE}
-                  />
-                )}
-                {/* The playing song's card, anchored here; off while an unsearched entry's search runs. */}
-                {!editing && songMenu !== "hidden" && (
-                  <IconButton
-                    icon={IconDotsVertical}
-                    ink={topInk}
-                    label={strings.playbackText.songMenu}
-                    disabled={songMenu === "off"}
-                    opensMenu
-                    onPress={openFullPlayingCard}
-                  />
-                )}
-              </View>
-            </DismissArea>
-
-            <View className="flex-1" onLayout={(event) => setPagesTop(event.nativeEvent.layout.y)}>
-              {item !== null && queueMounted && (
-                <ScreenPage screen="queue" pages={pages} swipes={pageSwipesEnabled}>
-                  <Activity
-                    mode={shown && !covered ? "visible" : "hidden"}
-                    name={strings.playbackText.queue}
-                  >
-                    <QueuePane
-                      active={page === "queue" || turning}
-                      visible={screen === "queue"}
-                      item={item}
-                      ground={ground}
-                      top={pagesTop}
-                      onShowPlayer={leaveQueue}
-                    />
-                  </Activity>
-                </ScreenPage>
+            <View className="flex-row items-center justify-between" style={{ height: CELL * 7 }}>
+              {/* In edit mode the header holds only Done, at the right; a drag down still closes. */}
+              {editing ? (
+                <View />
+              ) : (
+                <CloseHandle label={strings.playbackText.closeNowPlaying} ink={topInk} />
               )}
-              {/*
-               * The player's page: a swipe to the left anywhere but the scrubber brings the Queue,
-               * and a drag up anywhere but the lyrics themselves raises Related (`RelatedRiseArea`).
-               */}
-              <ScreenPage
-                screen="player"
-                pages={pages}
-                swipes={pageSwipesEnabled && item !== null}
-                rise={rise}
-              >
-                <View className="flex-1" {...dimmed}>
-                  {item === null ? (
-                    <DismissArea style={{ flex: 1 }}>
-                      <View className="flex-1 items-center justify-center">
-                        <Text variant="subheadline" tone="secondary">
-                          {strings.playbackText.nothingIsPlaying}
-                        </Text>
-                      </View>
-                    </DismissArea>
-                  ) : (
-                    <>
-                      {/*
-                       * Hidden while the Queue or Related covers it, Lyrics stays open but follows
-                       * no playhead, and Back goes to the screens first.
-                       */}
-                      {view === "lyrics" && (
-                        <Activity
-                          mode={playerPageInSight ? "visible" : "hidden"}
-                          name={strings.playbackText.lyrics}
-                        >
-                          <LyricsView
-                            file={lyricsFile}
-                            nonDTrackId={nonDTrackId}
-                            item={item}
-                            palette={palette}
-                            gradient={gradient}
-                            onShowPlayer={showPlayer}
-                          />
-                        </Activity>
-                      )}
-                      <Activity
-                        mode={view === "player" && playerPageInSight ? "visible" : "hidden"}
-                        name="Player"
-                      >
-                        <PlayerPane item={item} details={details} />
-                      </Activity>
-                    </>
-                  )}
-                </View>
+              {editing && (
+                <TextButton
+                  label={strings.playbackText.doneEditing}
+                  onPress={() => void send({ type: "done" })}
+                  ink={topInk}
+                  style={DONE}
+                />
+              )}
+              {/* The playing song's card, anchored here; off while an unsearched entry's search runs. */}
+              {!editing && songMenu !== "hidden" && (
+                <IconButton
+                  icon={IconDotsVertical}
+                  ink={topInk}
+                  label={strings.playbackText.songMenu}
+                  disabled={songMenu === "off"}
+                  opensMenu
+                  onPress={openFullPlayingCard}
+                />
+              )}
+            </View>
+          </DismissArea>
 
-                <RelatedRiseArea>
-                  <DismissArea style={CONTROLS}>
-                    <View {...dimmed}>
-                      <Scrubber />
-                    </View>
-                    <Transport
-                      left={slotButton(NOW_PLAYING_TRANSPORT_SLOTS.left)}
-                      right={slotButton(NOW_PLAYING_TRANSPORT_SLOTS.right)}
-                      editing={editing}
-                    />
-                    {/*
-                     * The five footer slots (Settings › Layout's Now Playing editor). Empty, the row keeps
-                     * its height, so the transport stays put. The song controls share one lookup
-                     * after settlement or their own early tap.
-                     */}
-                    <View>
-                      <View
-                        className={`flex-row items-center ${footer.length === 1 ? "justify-center" : "justify-between"}`}
-                        style={{ minHeight: CELL * 6 }}
-                      >
-                        {footer}
-                      </View>
-                      {/* Under the slots, in the sheet's bottom margin, so nothing above it moves. */}
-                      {editing && (
-                        <Text
-                          variant="caption"
-                          tone="secondary"
-                          style={EDIT_NOTE}
-                          numberOfLines={1}
-                        >
-                          {strings.playbackText.tapASlotToChooseItsAction}
-                        </Text>
-                      )}
+          <View className="flex-1" onLayout={(event) => setPagesTop(event.nativeEvent.layout.y)}>
+            {item !== null && queueMounted && (
+              <ScreenPage screen="queue" pages={pages} swipes={pageSwipesEnabled}>
+                <Activity
+                  mode={(page === "queue" || turning) && !covered ? "visible" : "hidden"}
+                  name={strings.playbackText.queue}
+                >
+                  <QueuePane item={item} ground={ground} top={pagesTop} onShowPlayer={leaveQueue} />
+                </Activity>
+              </ScreenPage>
+            )}
+            {/*
+             * The player's page: a swipe to the left anywhere but the scrubber brings the Queue,
+             * and a drag up anywhere but the lyrics themselves raises Related (`RelatedRiseArea`).
+             */}
+            <ScreenPage
+              screen="player"
+              pages={pages}
+              swipes={pageSwipesEnabled && item !== null}
+              rise={rise}
+            >
+              <View className="flex-1" {...dimmed}>
+                {item === null ? (
+                  <DismissArea style={{ flex: 1 }}>
+                    <View className="flex-1 items-center justify-center">
+                      <Text variant="subheadline" tone="secondary">
+                        {strings.playbackText.nothingIsPlaying}
+                      </Text>
                     </View>
                   </DismissArea>
-                </RelatedRiseArea>
-                {item !== null && !editing && (
-                  <QueueEdgeMark onPress={openQueue} tapQueue={slotContext.tapQueue} />
+                ) : (
+                  <>
+                    {/*
+                     * Hidden while the Queue or Related covers it, Lyrics stays open but follows
+                     * no playhead, and Back goes to the screens first.
+                     */}
+                    {view === "lyrics" && (
+                      <Activity
+                        mode={playerPageInSight ? "visible" : "hidden"}
+                        name={strings.playbackText.lyrics}
+                      >
+                        <LyricsView
+                          file={lyricsFile}
+                          nonDTrackId={nonDTrackId}
+                          item={item}
+                          palette={palette}
+                          gradient={gradient}
+                          onShowPlayer={showPlayer}
+                        />
+                      </Activity>
+                    )}
+                    <Activity
+                      mode={view === "player" && playerPageInSight ? "visible" : "hidden"}
+                      name="Player"
+                    >
+                      <PlayerPane item={item} details={details} />
+                    </Activity>
+                  </>
                 )}
-              </ScreenPage>
-            </View>
+              </View>
+
+              <RelatedRiseArea>
+                <DismissArea style={CONTROLS}>
+                  <View {...dimmed}>
+                    <Scrubber />
+                  </View>
+                  <Transport
+                    left={slotButton(NOW_PLAYING_TRANSPORT_SLOTS.left)}
+                    right={slotButton(NOW_PLAYING_TRANSPORT_SLOTS.right)}
+                    editing={editing}
+                  />
+                  {/*
+                   * The five footer slots (Settings › Layout's Now Playing editor). Empty, the row keeps
+                   * its height, so the transport stays put. The song controls share one lookup
+                   * after settlement or their own early tap.
+                   */}
+                  <View>
+                    <View
+                      className={`flex-row items-center ${footer.length === 1 ? "justify-center" : "justify-between"}`}
+                      style={{ minHeight: CELL * 6 }}
+                    >
+                      {footer}
+                    </View>
+                    {/* Under the slots, in the sheet's bottom margin, so nothing above it moves. */}
+                    {editing && (
+                      <Text variant="caption" tone="secondary" style={EDIT_NOTE} numberOfLines={1}>
+                        {strings.playbackText.tapASlotToChooseItsAction}
+                      </Text>
+                    )}
+                  </View>
+                </DismissArea>
+              </RelatedRiseArea>
+              {item !== null && !editing && <QueueEdgeMark onPress={openQueue} />}
+            </ScreenPage>
           </View>
-          {item !== null && relatedMounted && (
+        </View>
+        {/*
+         * Related, over the header, the pages and the controls; drawn while it shows or moves,
+         * hidden otherwise once Now Playing has settled.
+         */}
+        {item !== null && ytMusic && (relatedMounted || warm) && (
+          <Activity
+            key={relatedGeneration}
+            mode={relatedMounted ? "visible" : "hidden"}
+            name={strings.playbackText.related}
+          >
             <RelatedPanel pages={pages} ground={ground}>
               <RelatedView item={item} videoId={videoId} findAgain={findAgain} pages={pages} />
             </RelatedPanel>
-          )}
-        </View>
-        {/* While one of its lists is selecting: the selection's heading and bar, over everything. */}
-        <NowPlayingSelectionChrome ground={ground} />
-        {/* The lyrics card's preview, over the whole sheet (Share in the Lyrics view). */}
-        <LyricCardLayer />
-        {slotDrag.dragging !== null && (
-          <SlotDragPreview drag={slotDrag} action={buttons[slotDrag.dragging] ?? null} />
+          </Activity>
         )}
-      </Animated.View>
-    </PlayerSurface>
-  );
-}
-
-/** Keep overlay and selection subscriptions off the full sheet. */
-function PlayerSurface({
-  turn,
-  handlesBack,
-  children,
-}: {
-  turn: ReturnType<typeof useScreenPages>["turn"];
-  handlesBack: boolean;
-  children: import("react").ReactNode;
-}) {
-  const cards = useOverlayEntries();
-  const selecting = useIsSelecting("nowPlaying");
-  const { back } = turn;
-  const still = useReducedMotion();
-  const nativeBack = useEvent(() => {
-    "worklet";
-    if (back(still) === "close") backOnUi();
-  }, ["onSurfaceBack", "topSurfaceBack"]);
-  return (
-    <NativeVisibilitySurface
-      style={StyleSheet.absoluteFill}
-      handlesBack={handlesBack && !selecting && cards.length === 0}
-      onSurfaceBack={nativeBack}
-      value={sheetOffset}
-      boundary={sheetHeight}
-      relation="below"
-    >
-      {children}
-    </NativeVisibilitySurface>
+      </View>
+      {/* While one of its lists is selecting: the selection's heading and bar, over everything. */}
+      <NowPlayingSelectionChrome ground={ground} />
+      {/* The lyrics card's preview, over the whole sheet (Share in the Lyrics view). */}
+      <LyricCardLayer />
+      {slotDrag.dragging !== null && (
+        <SlotDragPreview drag={slotDrag} action={buttons[slotDrag.dragging] ?? null} />
+      )}
+    </Animated.View>
   );
 }

@@ -4,7 +4,7 @@ import { useScreenContent } from "@/lib/screenTiming";
 import { libraryQueryHasContent } from "./sharedQueries";
 import IconPlaylist from "@tabler/icons-react-native/IconPlaylist";
 import { importProgressLine, importRing, type Catalogue, type PlaylistLayout } from "@wave/core";
-import { useCallback, useMemo, useLayoutEffect, type ReactNode } from "react";
+import { useCallback, useMemo, type ReactNode } from "react";
 import { useWindowDimensions, View, type AccessibilityActionEvent } from "react-native";
 
 import { PlaylistCard, PlaylistCardRow } from "@/catalog/cards/PlaylistCard";
@@ -31,18 +31,12 @@ import { moveShownPlaylist } from "./playlistOrder";
 import { emptyPlaylistRow } from "./playlists";
 import { newPlaylist } from "./PlaylistSheets";
 import { useSortedPlaylists } from "./playlistSort";
-import { openPlaylist } from "./routes";
+import { openPlaylist, prefetchPlaylist } from "./routes";
 import { songCount } from "./TrackList";
 import { useLocalisation } from "@/localisation/localisation";
-import { useRenderCount, perfMark } from "@/perf/perf";
+import { useRenderCount } from "@/perf/perf";
 import { useYtMusicEnabled } from "@/settings/ytMusic";
 import { useListDownloadProgress } from "@/ytmusic/listDownloadProgress";
-const PlaylistViewportExperiment =
-  process.env.EXPO_PUBLIC_WAVE_PERF === "1" &&
-  process.env.EXPO_PUBLIC_WAVE_NATIVE_PLAYLIST_VIEWPORT === "1"
-    ? (require("./PlaylistViewportExperiment") as typeof import("./PlaylistViewportExperiment"))
-        .PlaylistViewportExperiment
-    : null;
 
 /** Makes an empty playlist and opens it. */
 const createAndOpen = (): void => {
@@ -50,13 +44,6 @@ const createAndOpen = (): void => {
     if (created !== null) openPlaylist(created.id, emptyPlaylistRow(created.id, created.name));
   });
 };
-
-// Keep the control build free of native view registration and extra row subscriptions.
-const PlaylistReferenceView =
-  process.env.EXPO_PUBLIC_WAVE_PERF === "1" && process.env.EXPO_PUBLIC_WAVE_NATIVE_PLAYLIST === "1"
-    ? (require("./PlaylistReferenceView") as typeof import("./PlaylistReferenceView"))
-        .PlaylistReferenceView
-    : null;
 
 const keyOf = (playlist: PlaylistRow): string => String(playlist.id);
 
@@ -76,6 +63,7 @@ const playlistPress = (playlist: PlaylistRow, selection: ListSelection<PlaylistR
     selection,
     () => openPlaylist(playlist.id, playlist),
     (options) => openPlaylistActions(playlist, options),
+    () => prefetchPlaylist(playlist.id, playlist),
   );
 
 /**
@@ -151,8 +139,8 @@ function PlaylistView({
       : importProgressLine(progress, language));
   const ring = importRing(progress);
   const marks = { collaborative, changed: collaboration?.unseen === true };
-  const card =
-    layout === "list" ? (
+  if (layout === "list") {
+    return (
       <PlaylistCardRow
         name={playlist.name}
         detail={detail}
@@ -164,37 +152,21 @@ function PlaylistView({
         {...press}
         {...moves}
       />
-    ) : (
-      <PlaylistCard
-        name={playlist.name}
-        detail={detail}
-        paths={playlist.thumbPaths}
-        ring={ring}
-        size={tile}
-        sleeves={false}
-        nameInset={TILE_GRIP_INSET}
-        {...marks}
-        {...press}
-        {...moves}
-      />
     );
-  if (PlaylistReferenceView === null || selection.selecting) return card;
+  }
   return (
-    <PlaylistReferenceView
-      playlist={playlist}
+    <PlaylistCard
+      name={playlist.name}
       detail={detail}
-      moves={
-        moves.accessibilityActions?.map(({ name, label }) => ({
-          action: name,
-          label,
-          onPress: () => moveShownPlaylist(ids, index, index + (name === "moveUp" ? -1 : 1)),
-        })) ?? []
-      }
-      onOpen={press.onPress}
-      onSelect={() => selection.start(playlist)}
-    >
-      {card}
-    </PlaylistReferenceView>
+      paths={playlist.thumbPaths}
+      ring={ring}
+      size={tile}
+      sleeves={false}
+      nameInset={TILE_GRIP_INSET}
+      {...marks}
+      {...press}
+      {...moves}
+    />
   );
 }
 
@@ -229,22 +201,12 @@ export function PlaylistsList({ empty }: { empty: string }) {
   const tile = useTileSize(layout);
   const { fontScale } = useWindowDimensions();
   const selection = useListSelection({ items: playlists, keyOf, target: playlistsOf });
-  useLayoutEffect(() => {
-    if (process.env.EXPO_PUBLIC_WAVE_PERF === "1" && selection.selecting)
-      perfMark("playlist.selected");
-  }, [selection.selecting]);
   const header = useMemo(
     () => <PlaylistsHeader count={playlists.length} footer={<FavoritesExportLine />} />,
     [playlists.length],
   );
   const lead = useMemo(() => <ImportBatchLine />, []);
-  const ids = useMemo(
-    () =>
-      PlaylistViewportExperiment && (layout === "list" || layout === "grid")
-        ? []
-        : playlists.map((playlist) => playlist.id),
-    [playlists, layout],
-  );
+  const ids = useMemo(() => playlists.map((playlist) => playlist.id), [playlists]);
   const collaborations = useShownCollaborations();
   const renderPlaylist = useCallback(
     (playlist: PlaylistRow, index: number, arrangeable: boolean) => (
@@ -277,28 +239,6 @@ export function PlaylistsList({ empty }: { empty: string }) {
               <PlaylistsActions />
               <FavoritesExportLine />
             </View>
-          }
-        />
-      </View>
-    );
-  }
-
-  // Internal viewport candidate. It stays opt-in until Find, selection, drag ordering,
-  // artwork and accessibility parity have been verified on the reference device.
-  if (PlaylistViewportExperiment && (layout === "list" || layout === "grid")) {
-    return (
-      <View className="flex-1">
-        <PlaylistViewportExperiment
-          collaborations={collaborations}
-          selection={selection}
-          header={header}
-          lead={lead}
-          playlists={playlists}
-          layout={layout}
-          onOpen={(playlist) => openPlaylist(playlist.id, playlist)}
-          onSelect={(playlist) => selection.start(playlist)}
-          onHold={(playlist) =>
-            openPlaylistActions(playlist, { onSelect: () => selection.start(playlist) })
           }
         />
       </View>

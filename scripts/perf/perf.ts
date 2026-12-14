@@ -15,8 +15,6 @@
 //   node scripts/perf/perf.ts emulator-check [--noise-ms <ms>] [--iterations <n>] [--apk <file>]
 //        [--artist <name>] [--playlist <name>] [--album <name>] [--yt-artist <name>] [--playing]
 //        [--serial <s>] (reference-taps, then fails on a JS block over 50 ms or a tap kind's p90 past its budget)
-//   node scripts/perf/perf.ts interaction-window <results.jsonl> <run> <scenario> <variant> <measure> <kind>
-//   node scripts/perf/perf.ts interactions <plan.json> <baseline.json> <candidate.json>
 //   node scripts/perf/perf.ts summary <results.jsonl>
 //   node scripts/perf/perf.ts compare <before.jsonl> <after.jsonl>
 //   node scripts/perf/perf.ts profile generate --apk <unminified release APK> [--commit <sha>]
@@ -36,7 +34,6 @@ import {
   GLASS_PROBE_SUMMARY,
   readGlassProbe,
 } from "../../packages/core/src/index.ts";
-import { compareRuns, windowFromSteps } from "./interactionRuns.ts";
 import { adbDevice, installApk, listDevices } from "./adb.ts";
 import {
   checkApkProfile,
@@ -402,12 +399,6 @@ const profileCommands: Record<string, () => Promise<void>> = {
   },
 };
 
-const interactionFile = (i: number) => {
-  const path = positionals[i];
-  if (!path) throw new Error("interactions requires plan, baseline and candidate JSON files");
-  return JSON.parse(readFileSync(path, "utf8"));
-};
-
 const commands: Record<string, () => Promise<void>> = {
   scenarios: async () => {
     for (const scenario of SCENARIOS)
@@ -637,24 +628,6 @@ ${describeRun(results)}`);
     if (!result.verdict.ok) process.exit(1);
   },
 
-  "interaction-window": async () => {
-    const [, file, round, scenario, variant, measure, kind] = positionals;
-    const results = read(file);
-    if (!round || !scenario || !variant || !measure || !kind)
-      throw new Error("Expected file, round, scenario, variant, measure and action kind");
-    if (!results.run?.perfBuild || results.run.dryRun || !results.end || results.errors.length)
-      throw new Error("Need a complete real perf run with no skipped scenarios");
-    const steps = results.steps.filter(
-      (s) => s.scenario === scenario && s.variant === variant && s.measure === measure,
-    );
-    if (!steps.length) throw new Error("No matching attempts");
-    console.log(JSON.stringify(windowFromSteps(round, kind, steps)));
-  },
-  interactions: async () => {
-    const report = compareRuns(interactionFile(1), interactionFile(2), interactionFile(3));
-    console.log(JSON.stringify(report, null, 2));
-    if (!report.pass) process.exitCode = 1;
-  },
   summary: async () => printSummary(read(positionals[1])),
 
   profile: async () => {
@@ -737,6 +710,6 @@ const printSummary = (results: Results): void => {
 const action = commands[positionals[0] ?? ""];
 if (action === undefined)
   fail(
-    `Usage: node scripts/perf/perf.ts scenarios|doctor|run|emulator-check|interaction-window|interactions|summary|compare|profile (see the header of ${fileURLToPath(import.meta.url)})`,
+    `Usage: node scripts/perf/perf.ts scenarios|doctor|run|emulator-check|summary|compare|profile (see the header of ${fileURLToPath(import.meta.url)})`,
   );
 else await action();

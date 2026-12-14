@@ -619,7 +619,6 @@ export const songMenuActions = (
   target: ActionItems,
   { finish, onSelect, playing, magicQueue }: Omit<ActionOptions, "surface" | "collectionSongs">,
   missingSound = false,
-  stillCurrent: () => boolean = () => true,
 ): readonly ActionEntry[] => {
   const streams = hasStreamedSongs(target);
   const options = (): SongPlanOptions => ({
@@ -648,7 +647,6 @@ export const songMenuActions = (
         return {
           entries: planSongNow(target, here, find, options()),
           run: (entry: ItemActionEntry<ArtistRow>) =>
-            stillCurrent() &&
             itemActionPress({
               target,
               surface: "menu",

@@ -21,8 +21,8 @@ class PlaylistImageStoreTest {
     assertArrayEquals(large, File(files.path).readBytes())
     assertArrayEquals(thumb, File(files.thumbPath).readBytes())
     assertEquals(dir, File(files.path).parentFile)
-    val hash = ArtworkUris.hashOf(File(files.thumbPath).invariantSeparatorsPath)
-    assertEquals(hash, ArtworkUris.hashOf(File(files.path).invariantSeparatorsPath))
+    val hash = ArtworkUris.hashOf(files.thumbPath)
+    assertEquals(hash, ArtworkUris.hashOf(files.path))
     assertEquals(File(files.path), ArtworkUris.coverFile(dir.parentFile!!, hash!!))
   }
 

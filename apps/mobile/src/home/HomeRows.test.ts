@@ -52,7 +52,6 @@ const [{ default: Home }] = await loadWithStubs<[typeof import("../app/(tabs)/in
         globalThis.__homeRows.rendered.push(id);
         return id === "favorites" ? String(home.favorites[0]) : null;
       };`),
-    "@/home/HomeNativeSection": noop("HomeNativeSection"),
     "@/home/HomeRefreshControl": noop("HomeRefreshControl"),
     "@/home/homeContent": stubModule(
       "export const useHomeScreenContent = () => globalThis.__homeRows.home;",

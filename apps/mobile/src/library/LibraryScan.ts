@@ -43,7 +43,7 @@ import { publishLibraryChange, publishSavedStars, publishScanFinished } from "./
 import { LibraryStore } from "./LibraryStore";
 import { type IndexedArtwork, type IndexedTrack } from "@wave/client";
 import { NativeScanner, type ScanEvent } from "./NativeScanner";
-import { scanAddedChanges, scanBatchChange } from "./scanChanges";
+import { scanBatchChange } from "./scanChanges";
 
 export type ScanState =
   | { readonly status: "idle" }
@@ -480,8 +480,7 @@ const scanFolders = (roots: readonly string[]) =>
     // A folder's first scan that found nothing has Music folders show it scanned ("0 songs").
     // A rescan that changed nothing (the usual return to Wave) has nobody re-read anything.
     if (end.announce === "removed") bumpLibraryVersion({ kind: "tracks" });
-    else if (end.announce === "added")
-      bumpLibraryVersion(...scanAddedChanges(savedTrackIds, linked));
+    else if (end.announce === "added") bumpLibraryVersion(scanBatchChange(savedTrackIds));
     else if (end.announce === "scanned" || linked > 0) {
       bumpLibraryVersion(
         ...(end.announce === "scanned" ? [FOLDERS] : []),
