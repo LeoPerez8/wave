@@ -102,6 +102,7 @@ const menuTouchOwnership = (
     };
   }
 ).ownership;
+const { createPageTurn } = await import("./pageTurn.ts");
 hooks.deregister();
 
 const lastSpring = (): Spring => {
@@ -394,4 +395,34 @@ test("a UI tap whose press never ran swallows neither a screen reader's activati
   assert.equal(sheet.pressFollowsUiTap("miniPlayer", Number.NaN), false);
   // A later touch's press, with no UI tap of its own, runs too.
   assert.equal(sheet.pressFollowsUiTap("miniPlayer", performance.now() + 500), false);
+});
+
+test("warm Queue, Back and a stale swipe release reconcile once after JS resumes", () => {
+  const seen: string[] = [];
+  const turn = createPageTurn((page) => seen.push(page));
+  state.queue = [];
+  turn.move("queue", false);
+  assert.equal(turn.position.get(), 1);
+  assert.equal(turn.target.get(), "queue");
+  const swipe = turn.begin();
+  assert.equal(turn.back(true), "player");
+  turn.release(swipe, "queue", -250, -1000, 400, false);
+  assert.equal(turn.position.get(), 0);
+  assert.equal(turn.target.get(), "player");
+  assert.deepEqual(seen, []);
+  flush();
+  assert.deepEqual(seen, ["player"]);
+  state.queue = null;
+});
+
+test("Back during a partial drag restores the player before closing, a reverse flick cancels", () => {
+  const turn = createPageTurn(() => {});
+  const drag = turn.begin();
+  turn.position.set(0.7);
+  assert.equal(turn.back(true), "player");
+  turn.release(drag, "player", -280, -900, 400, true);
+  assert.equal(turn.position.get(), 0);
+  turn.release(turn.begin(), "player", -280, 900, 400, true);
+  assert.equal(turn.target.get(), "player");
+  assert.equal(turn.back(true), "close");
 });

@@ -1,6 +1,37 @@
 import { artworkUri } from "@wave/client/artworkUri";
 import { songRowView, type SongListRowSource, type SongRowState } from "@wave/core";
 
+/** Android resolves raw cover paths itself when binding a recycled row. */
+export function nativeSongRowPresentation(
+  id: number,
+  source: SongListRowSource,
+  state: SongRowState,
+) {
+  const row = songRowView(source, state);
+  const art = row.artwork;
+  const cover =
+    art.kind === "remote"
+      ? art.url
+      : art.kind === "file"
+        ? (art.files.thumbPath ?? art.files.mediumPath ?? art.files.artworkPath)
+        : null;
+  return {
+    id,
+    title: row.title,
+    detail: row.secondLine,
+    description: row.accessibilityLabel,
+    covers: cover ? [cover] : [],
+    dimmed: row.dimmed,
+    playing: row.playing,
+    starred: row.starred,
+    downloaded: row.badges.downloaded,
+    explicit: row.badges.explicit,
+    trailing: row.trailingText,
+    checkable: source.kind !== "unavailable",
+    progress: row.progress,
+  };
+}
+
 /** The memoized leaf receives only display primitives and keyed action handlers. */
 export const songRowPresentation = (
   source: SongListRowSource,

@@ -1,3 +1,4 @@
+import { makeExternalStore } from "@wave/client/externalStore";
 import { useLocalisation } from "@/localisation/localisation";
 import {
   NOW_PLAYING_OPENS_ON,
@@ -17,9 +18,11 @@ import {
   useCallback,
   useContext,
   useMemo,
-  useRef,
+  useSyncExternalStore,
   useState,
   useEffect,
+  useLayoutEffect,
+  useRef,
   type ReactNode,
 } from "react";
 import { View, useWindowDimensions, type StyleProp, type ViewStyle } from "react-native";
@@ -36,12 +39,19 @@ import { scheduleOnRN } from "react-native-worklets";
 import { CELL, grid } from "@/catalog/grid";
 import { NativeVisibilitySurface } from "@/native/NativeVisibilitySurface";
 import { heldTouchFree } from "@/motion/heldTouchFree";
-import { beginTiming } from "@/lib/timing";
+import { useUiTap } from "./uiTap";
+import { createPageTurn } from "./pageTurn";
+import { useIsSelecting } from "@/selection/selection";
+import { beginTiming, timingUiStarted } from "@/lib/timing";
 import { handleSwipeSlop } from "@/motion/handleHold";
 import { Press } from "@/motion/Press";
 import { useThemeColor } from "@/theme/useThemeColor";
 
-import { isNowPlayingShown, takeNowPlayingLayoutEditRequest, useNowPlayingShown } from "./sheet";
+import {
+  isNowPlayingShown,
+  takeNowPlayingLayoutEditRequest,
+  onNowPlayingShownChange,
+} from "./sheet";
 
 /**
  * Now Playing's screens: the player and the Queue side by side, one swipe
@@ -69,6 +79,8 @@ export type ScreenPages = {
   readonly turning: boolean;
   /** Where the pages are: 0 on the player, 1 on the Queue. */
   readonly position: SharedValue<number>;
+  readonly turn: ReturnType<typeof createPageTurn>;
+  readonly prepared: boolean;
   /** Where Related's panel is: 0 below the screen, 1 risen over the pages. */
   readonly related: SharedValue<number>;
   /** The panel is rising, leaving or under a finger: the page under it is in sight. */
@@ -96,37 +108,68 @@ export type ScreenPages = {
  * reduce motion (Remove animations) on, a page or the panel shows or leaves at
  * once, with no slide.
  */
-export const useScreenPages = (): ScreenPages => {
-  const shown = useNowPlayingShown();
+export const useScreenPages = (prepared: boolean): ScreenPages => {
   const { width, height } = useWindowDimensions();
   const still = useReducedMotion();
-  const [screens, setScreens] = useState(NOW_PLAYING_OPENS_ON);
+  const [latest] = useState(() => makeExternalStore(NOW_PLAYING_OPENS_ON));
+  const screens = useSyncExternalStore(latest.subscribe, latest.get);
   const [turning, setTurning] = useState(false);
   const [page, setPage] = useState<NowPlayingPage>("player");
   const [relatedMoving, setRelatedMoving] = useState(false);
-  const position = useSharedValue(0);
+
   const related = useSharedValue(0);
   const relatedHere = useSharedValue(false);
   // What the handlers step from: the screens as of the last event, ahead of the render.
-  const latest = useRef(screens);
+  const followTurn = useCallback(
+    (to: NowPlayingPage, at: number) => {
+      if (!isNowPlayingShown() || latest.get().editing || latest.get().screen === "related") return;
+      if (to === "queue" && latest.get().screen !== "queue")
+        timingUiStarted(beginTiming("queue", "Queue"), at);
+      const next = stepNowPlayingScreens(latest.get(), { type: "swipe", to }).screens;
+      latest.set(next);
+      setPage(to);
+      setTurning(false);
+    },
+    [latest],
+  );
+  const [turn] = useState(() => createPageTurn(followTurn));
+  const { position } = turn;
+
+  // A cold Queue only exists after its first commit. Keep the player in place
+  // until then, including when reduced motion skips the spring entirely.
+  const pendingQueue = useRef<(() => void) | null>(null);
+  useLayoutEffect(() => {
+    if (page !== "queue") return;
+    const pending = pendingQueue.current;
+    pendingQueue.current = null;
+    pending?.();
+  }, [page]);
 
   const turnTo = useCallback(
     (screen: NowPlayingPage, velocity: number, slide: boolean) => {
+      const id = turn.begin();
+      pendingQueue.current = null;
       setPage(screen);
-      const to = screen === "queue" ? 1 : 0;
-      if (!slide) {
-        position.set(to);
-        setTurning(false);
-        return;
-      }
-      setTurning(true);
-      position.set(
-        withSpring(to, { ...SPRINGS.settle, velocity }, (finished) => {
-          if (finished === true) scheduleOnRN(setTurning, false);
-        }),
-      );
+      const present = () => {
+        if (turn.revision.getDirty() !== id) return;
+        turn.target.set(screen);
+        const to = screen === "queue" ? 1 : 0;
+        if (!slide) {
+          position.set(to);
+          setTurning(false);
+          return;
+        }
+        setTurning(true);
+        position.set(
+          withSpring(to, { ...SPRINGS.settle, velocity }, (finished) => {
+            if (finished === true) scheduleOnRN(setTurning, false);
+          }),
+        );
+      };
+      if (screen === "queue" && page !== "queue" && !prepared) pendingQueue.current = present;
+      else present();
     },
-    [position],
+    [position, turn, page, prepared],
   );
 
   // The panel came to rest. Risen, it covers the pages, so they turn to the
@@ -159,15 +202,14 @@ export const useScreenPages = (): ScreenPages => {
 
   const send = useCallback(
     (event: NowPlayingScreensEvent, velocity = 0): boolean => {
-      const before = latest.current;
+      const before = latest.get();
       const step = stepNowPlayingScreens(before, event);
       // Back on the player closes the sheet without changing either page.
       if (step.close) return true;
       // Asked for with Now Playing closed, Related rises with the sheet: Now Playing open's tap.
       const timed = isNowPlayingShown() ? relatedTimingKind(before, event) : null;
       if (timed !== null) beginTiming(timed, timed === "relatedOpen" ? "Related" : "player");
-      latest.current = step.screens;
-      setScreens(step.screens);
+      latest.set(step.screens);
       const { screen } = step.screens;
       // Ahead of the panel's own move, so a finger still on it stops moving it.
       relatedHere.set(screen === "related");
@@ -184,15 +226,25 @@ export const useScreenPages = (): ScreenPages => {
       else if (event.type === "swipe") turnTo(screen, velocity, !still);
       // Out of sight, there is nothing to slide, and a swipe left half way ends there.
       else if (event.type === "closed") turnTo(screen, 0, false);
-      else if (screen !== before.screen) turnTo(screen, 0, !still);
+      else if (
+        screen !== before.screen ||
+        event.type === "show" ||
+        event.type === "edit" ||
+        event.type === "headerTap"
+      )
+        turnTo(screen, 0, !still && screen !== before.screen);
       return false;
     },
-    [turnTo, movePanel, still, relatedHere],
+    [turnTo, movePanel, still, relatedHere, latest],
   );
 
-  useEffect(() => {
-    if (shown && takeNowPlayingLayoutEditRequest()) send({ type: "edit" });
-  }, [shown, send]);
+  useEffect(
+    () =>
+      onNowPlayingShownChange((shown) => {
+        if (shown && takeNowPlayingLayoutEditRequest()) send({ type: "edit" });
+      }),
+    [send],
+  );
 
   const swipeBegan = useCallback(() => {
     setTurning(true);
@@ -202,22 +254,22 @@ export const useScreenPages = (): ScreenPages => {
     (from: NowPlayingPage, translationX: number, velocityX: number) => {
       const to = settleScreenSwipe({ from, translationX, velocityX, width });
       // Most ways into the Queue are a swipe: its open is timed like the button's.
-      if (to === "queue" && latest.current.screen !== "queue") beginTiming("queue", "Queue");
+      if (to === "queue" && latest.get().screen !== "queue") beginTiming("queue", "Queue");
       // The pages move against the finger: a drag left raises the position.
       send({ type: "swipe", to }, width > 0 ? -velocityX / width : 0);
     },
-    [send, width],
+    [send, width, latest],
   );
 
   const relatedDragBegan = useCallback(() => {
-    if (latest.current.screen === "related") setRelatedMoving(true);
-  }, []);
+    if (latest.get().screen === "related") setRelatedMoving(true);
+  }, [latest]);
 
   const relatedDragEnded = useCallback(
     (translationY: number, velocityY: number) => {
       // The screen left Related under the finger (Back, the queue ending, YT Music
       // off): the panel goes the rest of the way and rests, wherever the drag left it.
-      if (latest.current.screen !== "related") {
+      if (latest.get().screen !== "related") {
         movePanel(false, 0, !still && isNowPlayingShown());
         return;
       }
@@ -228,7 +280,7 @@ export const useScreenPages = (): ScreenPages => {
         send({ type: "dragDown" }, height > 0 ? -velocityY / height : 0);
       else movePanel(true, 0, !still);
     },
-    [send, movePanel, height, still],
+    [send, movePanel, height, still, latest],
   );
 
   // Related's panel is drawn and under the finger from the drag's start.
@@ -239,7 +291,7 @@ export const useScreenPages = (): ScreenPages => {
       // The panel rises by the travel and speed that open the sheet (Core's
       // `settleRelatedRise`), unless the player left under the finger (Now Playing closed).
       const rise =
-        latest.current.screen === "player" && isNowPlayingShown()
+        latest.get().screen === "player" && isNowPlayingShown()
           ? settleRelatedRise({ translationY, velocityY, height })
           : "closed";
       // The panel's position rises as the finger goes up, either way it settles.
@@ -247,7 +299,7 @@ export const useScreenPages = (): ScreenPages => {
       if (rise === "open") send({ type: "show", screen: "related" }, velocity);
       else movePanel(false, velocity, !still && isNowPlayingShown());
     },
-    [send, movePanel, height, still],
+    [send, movePanel, height, still, latest],
   );
 
   return useMemo(
@@ -257,6 +309,8 @@ export const useScreenPages = (): ScreenPages => {
       page,
       turning,
       position,
+      turn,
+      prepared,
       related,
       relatedMoving,
       relatedHere,
@@ -274,6 +328,8 @@ export const useScreenPages = (): ScreenPages => {
       page,
       turning,
       position,
+      turn,
+      prepared,
       related,
       relatedMoving,
       relatedHere,
@@ -326,11 +382,14 @@ export function ScreenPage({
   const { width } = useWindowDimensions();
   const still = useReducedMotion();
   // A long-pressed finger slides onto its menu's entries; it doesn't turn the page.
-  const { position, swipeBegan, swipeEnded } = pages;
+  const { position, swipeBegan, swipeEnded, prepared, turn } = pages;
+  const { begin, revision, release, target } = turn;
+  const gesture = useSharedValue(0);
+  const selecting = useIsSelecting("nowPlaying");
   const start = useSharedValue(0);
   const player = screen === "player";
   const pan = usePanGesture({
-    enabled: swipes ? heldTouchFree : false,
+    enabled: swipes && !selecting ? heldTouchFree : false,
     // A handle's pan fails on an early move, so a swipe from one would turn the page.
     hitSlop: handleSwipeSlop(player ? 0 : HANDLES),
     // Only a drag toward the other page claims the touch.
@@ -339,17 +398,29 @@ export function ScreenPage({
     onActivate: () => {
       "worklet";
       start.set(position.get());
-      scheduleOnRN(swipeBegan);
+      gesture.set(prepared ? begin() : -1);
+      if (!prepared) scheduleOnRN(swipeBegan);
     },
     onUpdate: (event) => {
       "worklet";
-      if (still || width <= 0) return;
+      if (gesture.get() !== revision.getDirty() || still || width <= 0) return;
       position.set(Math.min(1, Math.max(0, start.get() - event.translationX / width)));
     },
     onDeactivate: (event) => {
       "worklet";
       // A touch taken away settles back where it started.
       const released = !event.canceled;
+      if (gesture.get() !== -1) {
+        release(
+          gesture.get(),
+          screen,
+          released ? event.translationX : 0,
+          released ? event.velocityX : 0,
+          width,
+          still,
+        );
+        return;
+      }
       scheduleOnRN(
         swipeEnded,
         screen,
@@ -365,8 +436,8 @@ export function ScreenPage({
     <GestureDetector gesture={pan}>
       <NativeVisibilitySurface
         style={[player ? PLAYER_PAGE : QUEUE_PAGE, style]}
-        pointerEvents="auto"
-        importantForAccessibility="auto"
+        target={target}
+        page={screen}
         value={position}
         boundary={player ? 1 : 0}
         relation={player ? "below" : "above"}
@@ -473,31 +544,49 @@ const MARK_PLACE = { position: "absolute", right: 0, top: "44%" } as const;
  * readers hear it as a button named Queue, which opens it. A drag up from it
  * raises Related, as from the rest of the player.
  */
-export function QueueEdgeMark({ onPress }: { onPress: () => void }) {
+export function QueueEdgeMark({
+  onPress,
+  tapQueue,
+}: {
+  onPress: (event: import("react-native").GestureResponderEvent) => void;
+  tapQueue: (() => void) | undefined;
+}) {
+  const tap = useUiTap({
+    enabled: tapQueue ? heldTouchFree : false,
+    longPressMs: Number.POSITIVE_INFINITY,
+    slop: SWIPE_SLOP,
+    onTap:
+      tapQueue ??
+      (() => {
+        "worklet";
+      }),
+  });
   const { strings } = useLocalisation();
   const tertiary = useThemeColor("tertiary");
   return (
     <RelatedRiseArea style={[MARK_TARGET, MARK_PLACE]}>
-      <Press
-        accessibilityRole="button"
-        accessibilityLabel={strings.playbackText.queue}
-        onPress={onPress}
-        haptic="selection"
-        depth={0}
-        className="items-end justify-center"
-        style={MARK_TARGET}
-      >
-        <View
-          style={[
-            MARK,
-            {
-              backgroundColor: tertiary,
-              borderTopLeftRadius: fullRadius(MARK.width, MARK.height),
-              borderBottomLeftRadius: fullRadius(MARK.width, MARK.height),
-            },
-          ]}
-        />
-      </Press>
+      <GestureDetector gesture={tap}>
+        <Press
+          accessibilityRole="button"
+          accessibilityLabel={strings.playbackText.queue}
+          onPress={onPress}
+          haptic="selection"
+          depth={0}
+          className="items-end justify-center"
+          style={MARK_TARGET}
+        >
+          <View
+            style={[
+              MARK,
+              {
+                backgroundColor: tertiary,
+                borderTopLeftRadius: fullRadius(MARK.width, MARK.height),
+                borderBottomLeftRadius: fullRadius(MARK.width, MARK.height),
+              },
+            ]}
+          />
+        </Press>
+      </GestureDetector>
     </RelatedRiseArea>
   );
 }

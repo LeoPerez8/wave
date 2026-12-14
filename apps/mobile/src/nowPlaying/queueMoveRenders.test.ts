@@ -300,7 +300,7 @@ test("Queue opening leaves distant drag keys alone and a repeat change or same p
 const rowsFor = async (change: () => void): Promise<string[]> => {
   scope().rows = [];
   await act(change);
-  return [...scope().rows].sort();
+  return scope().rows.toSorted();
 };
 
 test("a position change re-renders only the Queue rows whose state changed (#1441)", async () => {
@@ -783,6 +783,31 @@ test("the Queue's heads are labels: History and Up next are headings 8dp over th
       (node) => (node.type as unknown) === "textButton" && node.props.label === "Clear",
     );
     assert.equal(clear.props.tone, "secondary", "the head leads, not Clear");
+  } finally {
+    await act(() => renderer?.unmount());
+  }
+});
+
+test("a prepared Queue has a viewport of usable rows before activation and defers the tail", async () => {
+  show(
+    queueAt(
+      0,
+      Array.from({ length: 100 }, (_, n) => "k" + n),
+    ),
+  );
+  const ground = {} as never;
+  const pane = (active: boolean) =>
+    createElement(UpNextList, { bottomInset: 0, ground, paneTop: 0, active });
+  let renderer: ReactTestRenderer | undefined;
+  await act(() => {
+    renderer = create(pane(false));
+  });
+  try {
+    await drawAll();
+    assert.ok(listRows() > 5 && listRows() < 100);
+    await act(() => renderer?.update(pane(true)));
+    await drawAll();
+    assert.equal(listRows(), 100);
   } finally {
     await act(() => renderer?.unmount());
   }
