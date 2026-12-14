@@ -7,13 +7,7 @@ import { createSynchronizable, scheduleOnRN } from "react-native-worklets";
 export function createPageTurn(follow: (page: NowPlayingPage, at: number) => void) {
   const position = makeMutable(0);
   const target = makeMutable<NowPlayingPage>("player");
-  const revision = createSynchronizable(0, { fixedType: true });
-  const begin = () => {
-    "worklet";
-    const next = revision.getDirty() + 1;
-    revision.setBlocking(next);
-    return next;
-  };
+  const { revision, begin } = createMotionOwner();
   const commit = (id: number, page: NowPlayingPage, at: number) => {
     if (id === revision.getDirty()) follow(page, at);
   };
@@ -48,4 +42,65 @@ export function createPageTurn(follow: (page: NowPlayingPage, at: number) => voi
     return "close";
   };
   return { position, target, revision, begin, move, release, back };
+}
+
+function createMotionOwner() {
+  const revision = createSynchronizable(0, { fixedType: true });
+  const begin = () => {
+    "worklet";
+    const next = revision.getDirty() + 1;
+    revision.setBlocking(next);
+    return next;
+  };
+  return { revision, begin };
+}
+
+/** A new gesture or screen request supersedes even a spring that already
+ * finished on UI but hasn't delivered its completion to React yet. */
+export function createRelatedMotion(rested: (open: boolean) => void) {
+  const { revision, begin } = createMotionOwner();
+  const position = makeMutable(0);
+  // A settled panel hides the player Activity. A closed one is unmounted.
+  // Only a commit with both present can safely show an intermediate frame.
+  const ready = createSynchronizable(false, { fixedType: true });
+  let pending: (() => void) | null = null;
+  const setReady = (value: boolean) => {
+    ready.setBlocking(value);
+    if (!value) return;
+    const present = pending;
+    pending = null;
+    present?.();
+  };
+  const current = (id: number) => {
+    "worklet";
+    return revision.getDirty() === id;
+  };
+  const drag = (id: number, value: number) => {
+    "worklet";
+    if (current(id) && ready.getDirty()) position.set(Math.min(1, Math.max(0, value)));
+  };
+  const finish = (id: number, open: boolean) => {
+    if (current(id)) rested(open);
+  };
+  const move = (open: boolean, velocity: number, slide: boolean) => {
+    const id = begin();
+    pending = null;
+    const to = open ? 1 : 0;
+    if (!slide) {
+      position.set(to);
+      finish(id, open);
+      return;
+    }
+    const present = () => {
+      if (!current(id)) return;
+      position.set(
+        withSpring(to, { ...SPRINGS.settle, velocity }, (finished) => {
+          if (finished === true) scheduleOnRN(finish, id, open);
+        }),
+      );
+    };
+    if (ready.getDirty()) present();
+    else pending = present;
+  };
+  return { begin, current, position, drag, move, setReady };
 }

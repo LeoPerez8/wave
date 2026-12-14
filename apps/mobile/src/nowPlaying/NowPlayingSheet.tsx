@@ -323,27 +323,20 @@ export function NowPlayingSheet() {
   const pageSwipesEnabled = nowPlayingPageSwipesEnabled({ screen, editing }) && !relatedMounted;
   // A drag up on the player raises Related. It doesn't wait on `relatedMounted`: the drag
   // itself draws the panel, which turns the page swipes off under the finger.
-  const { related, relatedRiseBegan, relatedRiseEnded } = pages;
+  const { panel, relatedRiseBegan, relatedRiseEnded } = pages;
   const riseEnabled = nowPlayingRelatedSwipeEnabled({
     screens: { screen, editing },
     ytMusic,
     playing: item !== null,
   });
   const rise = useMemo<RelatedRise>(
-    () => ({ enabled: riseEnabled, related, relatedRiseBegan, relatedRiseEnded }),
-    [riseEnabled, related, relatedRiseBegan, relatedRiseEnded],
+    () => ({ enabled: riseEnabled, panel, relatedRiseBegan, relatedRiseEnded }),
+    [riseEnabled, panel, relatedRiseBegan, relatedRiseEnded],
   );
   const { videoId, findAgain } = usePlayingVideoId(relatedMounted ? trackId : null, ytSong);
-  // A settled sheet prepares the Queue behind the native surface. Before then, only a Queue that is showing, or a swipe toward it, mounts it.
+  // A settled sheet prepares the Queue behind the native surface.
+  // A cold Queue mounts only after a committed request.
   const queueMounted = warm || (shown && (screen === "queue" || page === "queue" || turning));
-  // Related opens fresh each time, as when it mounted on opening: a panel that has left is
-  // replaced, hidden, by a new one.
-  const [relatedGeneration, setRelatedGeneration] = useState(0);
-  const [relatedWasMounted, setRelatedWasMounted] = useState(relatedMounted);
-  if (relatedWasMounted !== relatedMounted) {
-    setRelatedWasMounted(relatedMounted);
-    if (!relatedMounted) setRelatedGeneration((generation) => generation + 1);
-  }
   const playerPageInSight = !covered;
   const leaveQueue = useCallback(() => void send({ type: "headerTap" }), [send]);
   // Where the pages sit on the sheet, for the Queue's sticky bar.
@@ -390,8 +383,8 @@ export function NowPlayingSheet() {
   useEffect(() => onRelatedOpened(() => void send({ type: "show", screen: "related" })), [send]);
   // Related needs YouTube Music: turned off, the player comes back.
   useEffect(() => {
-    if (!ytMusic && screen === "related") send({ type: "ytMusicOff" });
-  }, [ytMusic, screen, send]);
+    if (!ytMusic && (screen === "related" || pages.relatedMoving)) send({ type: "ytMusicOff" });
+  }, [ytMusic, screen, pages.relatedMoving, send]);
   // The Queue is the playing song's: with nothing playing, the player shows.
   const nothingPlaying = item === null;
   useEffect(() => {
@@ -688,20 +681,10 @@ export function NowPlayingSheet() {
               </ScreenPage>
             </View>
           </View>
-          {/*
-           * Related, over the header, the pages and the controls; drawn while it shows or moves,
-           * hidden otherwise once Now Playing has settled.
-           */}
-          {item !== null && ytMusic && (relatedMounted || warm) && (
-            <Activity
-              key={relatedGeneration}
-              mode={relatedMounted ? "visible" : "hidden"}
-              name={strings.playbackText.related}
-            >
-              <RelatedPanel pages={pages} ground={ground}>
-                <RelatedView item={item} videoId={videoId} findAgain={findAgain} pages={pages} />
-              </RelatedPanel>
-            </Activity>
+          {item !== null && relatedMounted && (
+            <RelatedPanel pages={pages} ground={ground}>
+              <RelatedView item={item} videoId={videoId} findAgain={findAgain} pages={pages} />
+            </RelatedPanel>
           )}
         </View>
         {/* While one of its lists is selecting: the selection's heading and bar, over everything. */}

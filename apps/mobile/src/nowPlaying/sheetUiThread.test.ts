@@ -102,7 +102,7 @@ const menuTouchOwnership = (
     };
   }
 ).ownership;
-const { createPageTurn } = await import("./pageTurn.ts");
+const { createPageTurn, createRelatedMotion } = await import("./pageTurn.ts");
 hooks.deregister();
 
 const lastSpring = (): Spring => {
@@ -425,4 +425,42 @@ test("Back during a partial drag restores the player before closing, a reverse f
   turn.release(turn.begin(), "player", -280, 900, 400, true);
   assert.equal(turn.target.get(), "player");
   assert.equal(turn.back(true), "close");
+});
+
+test("Related ignores an opening completion queued before a reversal and an old finger after reopen", () => {
+  const rested: boolean[] = [];
+  const panel = createRelatedMotion((open) => rested.push(open));
+  state.queue = [];
+  panel.setReady(true);
+  panel.move(true, 0, true);
+  settle(lastSpring());
+  const finger = panel.begin();
+  panel.move(false, 0, true);
+  settle(lastSpring());
+  panel.move(true, 0, false);
+  panel.drag(finger, 0.25);
+  flush();
+  assert.equal(panel.position.get(), 1);
+  assert.deepEqual(rested, [true]);
+  state.queue = null;
+});
+
+test("Related cannot reveal a hidden player or start an abandoned slide on a later commit", () => {
+  const panel = createRelatedMotion(() => {});
+  panel.move(true, 0, false);
+  const finger = panel.begin();
+  panel.drag(finger, 0.3);
+  assert.equal(panel.position.get(), 1);
+  panel.move(false, 0, true);
+  assert.equal(panel.position.get(), 1);
+  panel.move(true, 0, false);
+  panel.setReady(true);
+  assert.equal(panel.position.get(), 1);
+  panel.drag(panel.begin(), 0.3);
+  assert.equal(panel.position.get(), 0.3);
+  panel.setReady(false);
+  panel.move(false, 0, true);
+  assert.equal(panel.position.get(), 0.3);
+  panel.setReady(true);
+  assert.equal(panel.position.get(), 0);
 });
