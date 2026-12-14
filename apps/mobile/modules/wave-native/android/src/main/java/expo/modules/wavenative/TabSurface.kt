@@ -46,7 +46,11 @@ class TabSurface(context: Context, appContext: AppContext) : ExpoView(context, a
     scroll = route?.let { TabScroll(this, it) }
   }
 
-  init { present(false) }
+  init {
+    // The scrubber draws half a thumb beyond each end of its inset touch area.
+    clipChildren = false
+    present(false)
+  }
 
   // Fabric positions the overlapping pages and their insets. ExpoView inherits
   // LinearLayout, whose next layout pass would stack them from the origin.
