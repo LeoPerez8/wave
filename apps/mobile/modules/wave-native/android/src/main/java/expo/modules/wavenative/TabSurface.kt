@@ -36,6 +36,14 @@ class TabSurface(context: Context, appContext: AppContext) : ExpoView(context, a
   private var handlesBack = false
   private var back: OnBackPressedCallback? = null
 
+  private var scroll: TabScroll? = null
+
+  // Only routed tabs opt in. Player surfaces have neither observers nor saved offsets.
+  fun restoreRoute(route: String?) {
+    scroll?.dispose()
+    scroll = route?.let { TabScroll(this, it) }
+  }
+
   init { present(false) }
 
   fun handleBack(enabled: Boolean) {
@@ -94,6 +102,9 @@ class TabSurface(context: Context, appContext: AppContext) : ExpoView(context, a
     if (shown && isAttachedToWindow) sendAccessibilityEvent(AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)
   }
 
-  override fun dispatchTouchEvent(event: MotionEvent): Boolean =
-    active && visibility == View.VISIBLE && super.dispatchTouchEvent(event)
+  override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+    if (!active || visibility != View.VISIBLE) return false
+    if (event.actionMasked == MotionEvent.ACTION_DOWN) scroll?.interrupt()
+    return super.dispatchTouchEvent(event)
+  }
 }

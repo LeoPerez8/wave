@@ -169,6 +169,7 @@ class WaveNativeModule : Module() {
 
     View(TabSurface::class) {
       Name("TabSurface")
+      Prop("tabRoute") { view: TabSurface, route: String? -> view.restoreRoute(route) }
       Events("onSurfaceBack")
       Prop("surfaceActive") { view: TabSurface, active: Boolean -> view.activate(active) }
       Prop("handlesBack") { view: TabSurface, enabled: Boolean -> view.handleBack(enabled) }

@@ -92,34 +92,7 @@ const ShowCard = memo(function ShowCard({
     () => ({ name: artist.name, thumbPath: null, artworkPath: null }),
     [artist.name],
   );
-  const openTickets = () => {
-    void Linking.openURL(show.ticketUrl).catch(() => showMessage(artist.name, copy.openFailed));
-  };
-  const goToArtist = () => {
-    void openFollowedArtist(artist).catch(() => {});
-  };
-  const menu = () => {
-    const entries: MenuChoice[] = [
-      { action: "goToArtist", label: copy.goToArtist, onPress: goToArtist },
-      { action: "openTickets", label: copy.openTickets, onPress: openTickets },
-    ];
-    openOverlay({
-      label: artist.name,
-      anchor: pressedRect(),
-      render: (close) => (
-        <MenuChoices
-          cards={[]}
-          entries={entries.map((entry) => ({
-            ...entry,
-            onPress: () => {
-              close();
-              entry.onPress();
-            },
-          }))}
-        />
-      ),
-    });
-  };
+  const { openTickets, menu } = showActions(show, artist, copy);
   return (
     <Press
       accessibilityRole="link"
@@ -174,7 +147,7 @@ const ShowCard = memo(function ShowCard({
 });
 
 /** A card's width in a window [width] wide, at [fontScale]: it grows with the text. */
-const showCardWidth = (width: number, fontScale: number): number =>
+export const showCardWidth = (width: number, fontScale: number): number =>
   Math.min(CARD * Math.max(1, fontScale), width - grid.margin * 2 - CELL * 3);
 
 /**
@@ -186,7 +159,7 @@ export function UpcomingShows({ title }: { title: string }) {
   const { showCards: cards, follows } = useHomeFollow();
   const { width, fontScale } = useWindowDimensions();
   const cardWidth = showCardWidth(width, fontScale);
-  const stubWidth = STUB * Math.min(Math.max(1, fontScale), 1.5);
+  const stubWidth = showStubWidth(fontScale);
   const followsByKey = useMemo(
     () => new Map(follows.map((follow) => [follow.key, follow])),
     [follows],
@@ -218,3 +191,41 @@ export function UpcomingShows({ title }: { title: string }) {
     </TitledSection>
   );
 }
+
+export function showActions(
+  show: FollowShow,
+  artist: FollowedArtist,
+  copy: ReturnType<typeof useLocalisation>["strings"]["upcomingShows"],
+) {
+  const openTickets = () => {
+    void Linking.openURL(show.ticketUrl).catch(() => showMessage(artist.name, copy.openFailed));
+  };
+  const goToArtist = () => {
+    void openFollowedArtist(artist).catch(() => {});
+  };
+  const menu = () => {
+    const entries: MenuChoice[] = [
+      { action: "goToArtist", label: copy.goToArtist, onPress: goToArtist },
+      { action: "openTickets", label: copy.openTickets, onPress: openTickets },
+    ];
+    openOverlay({
+      label: artist.name,
+      anchor: pressedRect(),
+      render: (close) => (
+        <MenuChoices
+          cards={[]}
+          entries={entries.map((entry) => ({
+            ...entry,
+            onPress: () => {
+              close();
+              entry.onPress();
+            },
+          }))}
+        />
+      ),
+    });
+  };
+  return { openTickets, menu };
+}
+
+export const showStubWidth = (fontScale: number) => STUB * Math.min(Math.max(1, fontScale), 1.5);

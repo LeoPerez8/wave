@@ -107,7 +107,9 @@ const [{ TabBar }] = await loadWithStubs<[typeof import("./TabBar.tsx")]>(
     "./TabBarCard": stubModule(`export const openTabBarCard = () => {};`),
     "@/lib/timingRouter": stubModule(`export const router = { push: () => {} };`),
     "./tabs": stubModule(`export const tabLook = (name) => ({ label: name, icon: "Icon" });`),
-    "./tabScreens": stubModule(`export const TAB_SCREENS = { uiSwitch: false };`),
+    "./tabScreens": stubModule(
+      `export const nativeTabs = null; export const TAB_SCREENS = { uiSwitch: false };`,
+    ),
     "@/settings/longPressDelay": stubModule(`export const useLongPressDelayMs = () => 400;`),
     "react-native-gesture-handler": stubModule(
       `export const GestureDetector = ({ children }) => children;
