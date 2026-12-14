@@ -74,6 +74,7 @@ export const pendingDjMoodSongs = (
               isNull(djMoodFeatures.energy),
               isNull(djMoodFeatures.valence),
               isNull(djMoodFeatures.acousticness),
+              isNull(djMoodFeatures.mode),
             ),
             lte(djMoodFeatures.checkedAt, now - DJ_MOOD_MISS_TTL_MS),
           ),
@@ -138,7 +139,13 @@ export const keepDjMoodFeatures = (
         .from(djMoodFeatures)
         .where(eq(djMoodFeatures.videoId, write.videoId))
         .get();
-      if (known?.energy != null && known.valence != null && known.acousticness != null) continue;
+      if (
+        known?.energy != null &&
+        known.valence != null &&
+        known.acousticness != null &&
+        known.mode != null
+      )
+        continue;
       const evidence: Partial<
         Record<
           SoundField,
