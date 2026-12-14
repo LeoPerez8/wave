@@ -94,7 +94,7 @@ interface Pending<E> {
   readonly done: Indexed<E>[];
   /** The prepared entries by key, filled as [done] is; null without keys. */
   readonly keyed: Map<Key, Indexed<E>> | null;
-  readonly replaceAt?: number;
+  readonly edit?: { from: number; to: number; rank: number };
   readonly normalize: (text: string) => string;
 }
 
@@ -208,30 +208,58 @@ export const createSearchCatalog = <S extends string, E extends SearchEntry>(
       const keyOf = source.way?.keyOf;
       if (base === null || keyOf === undefined || source.way === null) return false;
       const order = compare as (a: unknown, b: unknown) => number;
-      // If the sort position is unchanged, copy the snapshot arrays without
-      // rebuilding every key. The private key map changes only when work commits.
+      // A single existing row can move without preparing all the rows it passes.
+      // Rank is only the final search tie breaker. Renumber in the normal sliced
+      // rebuild if repeated insertions leave no representable gap.
       const current = source.current;
       if (rows.length === 1 && current?.rows === base && current.byKey && !source.pending) {
         const row = rows[0]!;
-        const at = current.byKey.get(keyOf(row))?.order;
-        if (
-          at !== undefined &&
-          (at === 0 || order(base[at - 1], row) < 0) &&
-          (at === base.length - 1 || order(row, base[at + 1]) < 0)
-        ) {
+        const previous = current.byKey.get(keyOf(row));
+        if (previous) {
+          const sourceEntries = current.entries;
+          let low = 0,
+            high = base.length;
+          while (low < high) {
+            const mid = (low + high) >>> 1;
+            if (sourceEntries[mid]!.order < previous.order) low = mid + 1;
+            else high = mid;
+          }
+          const from = low;
           const next = base.slice();
-          next[at] = row;
-          source.given = next;
-          source.pending = {
-            rows: next,
-            entryOf: source.way.entryOf,
-            keyOf,
-            done: [],
-            keyed: current.byKey,
-            replaceAt: at,
-            normalize: normalizeSearchText,
-          };
-          return true;
+          next.splice(from, 1);
+          low = 0;
+          high = next.length;
+          while (low < high) {
+            const mid = (low + high) >>> 1;
+            if (order(next[mid], row) <= 0) low = mid + 1;
+            else high = mid;
+          }
+          const to = low;
+          const rankAt = (index: number) => sourceEntries[index >= from ? index + 1 : index]?.order;
+          const before = rankAt(to - 1);
+          const after = rankAt(to);
+          const rank =
+            from === to
+              ? previous.order
+              : before === undefined
+                ? (after ?? 1) - 1
+                : after === undefined
+                  ? before + 1
+                  : (before + after) / 2;
+          if ((before === undefined || before < rank) && (after === undefined || rank < after)) {
+            next.splice(to, 0, row);
+            source.given = next;
+            source.pending = {
+              rows: next,
+              entryOf: source.way.entryOf,
+              keyOf,
+              done: [],
+              keyed: current.byKey,
+              edit: { from, to, rank },
+              normalize: normalizeSearchText,
+            };
+            return true;
+          }
         }
       }
       const replaced = new Set(rows.map(keyOf));
@@ -255,18 +283,24 @@ export const createSearchCatalog = <S extends string, E extends SearchEntry>(
       for (const source of bySource.values()) {
         const pending = source.pending;
         if (pending === null) continue;
-        const { rows, done, entryOf, keyOf, keyed, replaceAt, normalize } = pending;
-        if (replaceAt !== undefined && source.current && keyed && keyOf) {
+        const { rows, done, entryOf, keyOf, keyed, edit, normalize } = pending;
+        if (edit && source.current && keyed && keyOf) {
+          const { from, to, rank } = edit;
           const next = source.current.entries.slice();
-          const row = rows[replaceAt];
+          const row = rows[to];
           const entry = entryOf(row);
-          const previous = next[replaceAt]!;
-          if (sameTexts(previous.entry, entry)) next[replaceAt] = { ...previous, entry };
+          const previous = next[from]!;
+          const unchanged = sameTexts(previous.entry, entry);
+          const item = unchanged
+            ? { ...previous, entry, order: rank }
+            : prepareSearchEntry(entry, source.group, rank, normalize);
+          if (!unchanged) prepared++;
+          if (from === to) next[to] = item;
           else {
-            next[replaceAt] = prepareSearchEntry(entry, source.group, replaceAt, normalize);
-            prepared++;
+            next.splice(from, 1);
+            next.splice(to, 0, item);
           }
-          keyed.set(keyOf(row), next[replaceAt]!);
+          keyed.set(keyOf(row), item);
           source.current = { rows, entries: next, byKey: keyed };
           source.pending = null;
           changed = true;
@@ -280,7 +314,10 @@ export const createSearchCatalog = <S extends string, E extends SearchEntry>(
           const row = rows[order];
           const key = keyed === null ? undefined : keyOf!(row);
           const last = key === undefined ? undefined : before?.get(key);
-          const sameRow = last !== undefined && source.current?.rows[last.order] === row;
+          const sameRow =
+            last !== undefined &&
+            source.current?.rows[order] === row &&
+            source.current?.entries[order] === last;
           if (
             last !== undefined &&
             sameRow &&

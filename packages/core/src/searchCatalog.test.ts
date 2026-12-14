@@ -346,3 +346,33 @@ test("an in-place credit edit visits one key and preserves earlier search snapsh
   assert.deepEqual(names(old.search("newcredit")), []);
   assert.deepEqual(names(catalog.index()!.search("newcredit")), ["0250"]);
 });
+
+test("moving a song across the source takes one step and keeps ties in source order", () => {
+  const catalog = createSearchCatalog<"songs", Hit>(["songs"]);
+  const rows = Array.from({ length: 1000 }, (_, id) => ({
+    id,
+    name: String(id).padStart(4, "0"),
+    by: "old",
+  }));
+  const order = (a: (typeof rows)[number], b: (typeof rows)[number]) =>
+    a.name.localeCompare(b.name) || a.id - b.id;
+  catalog.update("songs", rows, songOf, (row) => row.id);
+  finish(catalog);
+  for (const [id, name] of [
+    [999, "0001"],
+    [0, "0500"],
+    [900, "0500"],
+    [999, "0999"],
+  ] as const) {
+    const edit = { id, name, by: "old" };
+    catalog.patch("songs", [edit], order);
+    assert.equal(catalog.work(1), false);
+    rows[rows.findIndex((row) => row.id === id)] = edit;
+    rows.sort(order);
+    assert.deepEqual(catalog.rows("songs"), rows);
+    assert.deepEqual(
+      catalog.index()!.search(name),
+      createSearchIndex(rows.map(songOf)).search(name),
+    );
+  }
+});
