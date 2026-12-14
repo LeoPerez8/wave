@@ -39,8 +39,9 @@ test("Home viewport snapshots preserve ranked order and the supplied card data",
     ],
   };
   const dj = { id: "dj", title: "DJ", presentation: "dj" as const, cards: [] };
-  assert.deepEqual(homeViewportSnapshot(4, [dj, shows], colors), {
+  assert.deepEqual(homeViewportSnapshot(4, [dj, shows], colors, 100), {
     revision: 4,
+    longPressDelayMs: 100,
     colors,
     sections: [dj, shows],
   });
@@ -64,6 +65,7 @@ test("Home viewport snapshots reject duplicate identities and data above the bou
         { id: "second", title: "Second", presentation: "song", cards: [card] },
       ],
       colors,
+      500,
     ),
     null,
   );
@@ -79,6 +81,7 @@ test("Home viewport snapshots reject duplicate identities and data above the bou
         },
       ],
       colors,
+      500,
     ),
     null,
   );
@@ -102,6 +105,7 @@ test("Home viewport snapshots reject duplicate identities and data above the bou
         },
       ],
       colors,
+      500,
     ),
     null,
   );
@@ -117,6 +121,7 @@ test("Home viewport snapshots reject duplicate identities and data above the bou
         },
       ],
       colors,
+      500,
     ),
     null,
   );
@@ -156,7 +161,7 @@ test("ticket ranges cannot extend beyond the shelf or expose inherited actions",
     total: 4,
   };
   for (const start of [-1, 1.5, 5]) {
-    assert.equal(homeViewportSnapshot(1, [{ ...section, start }], colors), null);
+    assert.equal(homeViewportSnapshot(1, [{ ...section, start }], colors, 500), null);
   }
   assert.equal(runHomeViewportAction({ ticket: {} }, "ticket", "toString"), false);
 });
