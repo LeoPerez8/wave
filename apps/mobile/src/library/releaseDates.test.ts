@@ -24,7 +24,14 @@ const harness = () => {
   const playlistOpens: number[] = [];
   const writeTurns: number[] = [];
   const savedDates: { id: number; date: string }[] = [];
+  const patches: number[][] = [];
+  let fullReads = 0;
   const store = {
+    songsWithIds: (ids: readonly number[]) => {
+      patches.push([...ids]);
+      if (failRead) throw Error("read");
+      return songs.filter((song) => ids.includes(song.id));
+    },
     saveReleaseDate: (id: number, date: string) => {
       if (failSave) throw Error("save release date");
       writeTurns.push(turns);
@@ -35,6 +42,7 @@ const harness = () => {
       return playlists;
     },
     get listSongs() {
+      fullReads++;
       reads++;
       if (failRead) throw Error("read");
       return songs;
@@ -93,6 +101,7 @@ const harness = () => {
     LibraryStore: { use: (fn: (value: typeof store) => unknown) => fn(store) },
     appRuntime: { runPromise: async (value: unknown) => value },
     releaseAnswers: {
+      warm: async (_keys: readonly string[], _active: () => boolean) => {},
       get: () => answers,
       read: (key: string) => answers[key],
       put: (key: string, value: core.ReleaseAnswer) => {
@@ -102,7 +111,7 @@ const harness = () => {
     libraryReleaseSong: (song: unknown) => song,
     streamedReleaseSong: (song: unknown) => song,
     entryReleaseSong: (entry: { song: unknown }) => entry.song,
-    heldReleaseDate: () => null,
+    heldReleaseDate: (_song: unknown): string | null => null,
     releaseLookupClient: () => ({}),
     lookUpReleaseDates: async ({
       songs,
@@ -134,6 +143,10 @@ const harness = () => {
     for (let i = 0; i < 80; i++) await Promise.resolve();
   };
   return {
+    patches,
+    get fullReads() {
+      return fullReads;
+    },
     start,
     settle,
     get turns() {
@@ -444,4 +457,100 @@ test("editing a Release-date sorted playlist interrupts general lookup without r
   await h.settle();
   assert.equal(readsRightAfter, readsAtEvent);
   assert.equal(h.stopped, true);
+});
+
+test("a scan coalesces changed ids and drops deleted files without rereading the Library", async () => {
+  const h = harness();
+  h.songs.push({ ...h.songs[0]!, id: 2, title: "Gone" });
+  const titles: string[] = [];
+  h.deps.lookUpReleaseDates = async ({ songs }) => {
+    for (const song of songs) titles.push(song.title);
+    return "done";
+  };
+  h.start();
+  await h.settle();
+  const reads = h.reads;
+  titles.length = 0;
+  h.songs.pop();
+  h.songs[0]!.title = "Changed";
+  h.listeners.library!({ kind: "tracks", scanned: true, ids: [1] });
+  h.listeners.library!({ kind: "tracks", scanned: true, ids: [1, 2] });
+  h.timers.get(2000)?.();
+  await h.settle();
+  assert.deepEqual(h.patches, [[1, 2]]);
+  assert.equal(h.fullReads, 1);
+  assert.equal(h.reads, reads);
+  assert.deepEqual(titles, ["Changed", "Streamed"]);
+});
+
+test("losing eligibility during warm-up stops before synchronous reads or file saves", async () => {
+  const h = harness();
+  h.sorts["1"] = "custom";
+  let warmed = 0;
+  let reads = 0;
+  h.deps.releaseAnswers.warm = async (keys, active) => {
+    warmed += keys.length;
+    h.eligible = false;
+    assert.equal(active(), false);
+  };
+  h.deps.releaseAnswers.read = () => {
+    reads++;
+    return { source: "first-release", date: "1999", retryAt: null };
+  };
+  h.start();
+  await h.settle();
+  assert.equal(warmed, 2);
+  assert.equal(reads, 0);
+  assert.deepEqual(h.savedDates, []);
+});
+
+test("a streamed answer never replaces a file's held date", async () => {
+  const h = harness();
+  const file = h.songs[0]!;
+  h.streamedSongs.push({ ...file });
+  h.deps.heldReleaseDate = (song) => (song === file ? "2001" : null);
+  h.answers[core.releaseAnswerKey(file)] = { source: "first-release", date: "1998", retryAt: null };
+  h.start();
+  await h.settle();
+  assert.deepEqual(h.savedDates, []);
+});
+
+test("a late answer only dates copies unchanged since the lookup began", async () => {
+  const h = harness();
+  h.songs.push({ ...h.songs[0]!, id: 2 });
+  h.deps.lookUpReleaseDates = async ({ songs, answered }) => {
+    h.songs[0] = { ...h.songs[0]!, title: "Replacement" };
+    h.listeners.library!({ kind: "tracks", scanned: true, ids: [1] });
+    await answered(songs[0]!, { source: "first-release", date: "1998", retryAt: null });
+    return "done";
+  };
+  h.start();
+  await h.settle();
+  assert.deepEqual(h.savedDates, [{ id: 2, date: "1998" }]);
+});
+
+test("an unknown change during a patch discards it and rebuilds on retry", async () => {
+  const h = harness();
+  h.deps.libraryReleaseSong = (song) => {
+    if (song === h.songs[0] && h.songs[0]!.title === "Transient") {
+      h.songs[0] = { ...h.songs[0]!, title: "Current" };
+      h.listeners.library!({ kind: "tracks" });
+    }
+    return song;
+  };
+  h.start();
+  await h.settle();
+  h.songs[0] = { ...h.songs[0]!, title: "Transient" };
+  h.listeners.library!({ kind: "tracks", scanned: true, ids: [1] });
+  h.timers.get(2000)?.();
+  await h.settle();
+  assert.deepEqual(h.patches, [[1]]);
+  assert.equal(
+    h.answers[core.releaseAnswerKey({ title: "Transient", artist: "Artist" })],
+    undefined,
+  );
+  h.timers.get(2000)?.();
+  await h.settle();
+  assert.equal(h.fullReads, 2);
+  assert.ok(h.answers[core.releaseAnswerKey(h.songs[0]!)]);
 });
