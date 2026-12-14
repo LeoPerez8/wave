@@ -19,6 +19,11 @@ type Props = ViewProps & {
 const config = globalThis.expo?.getViewConfig?.("WaveNative", "TabSurface");
 const native = !!config?.validAttributes.presented;
 const canFocus = !!config?.validAttributes.surfaceActive;
+const canHandleBack =
+  !!config?.validAttributes.handlesBack &&
+  Object.values(config.directEventTypes ?? {}).some(
+    (event) => event.registrationName === "onSurfaceBack",
+  );
 const Surface = native
   ? createAnimatedComponent(requireNativeView<Props>("WaveNative", "TabSurface"))
   : null;
@@ -66,8 +71,7 @@ export function NativeVisibilitySurface({
   });
   if (!Surface)
     return <Animated.View {...props} style={[style, interaction]} animatedProps={animatedProps} />;
-  const back =
-    config?.validAttributes.handlesBack && onSurfaceBack ? { handlesBack, onSurfaceBack } : {};
+  const back = canHandleBack && onSurfaceBack ? { handlesBack, onSurfaceBack } : {};
   return (
     <Surface
       {...props}

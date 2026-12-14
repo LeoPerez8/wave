@@ -21,6 +21,8 @@ import {
   useSyncExternalStore,
   useState,
   useEffect,
+  useLayoutEffect,
+  useRef,
   type ReactNode,
 } from "react";
 import { View, useWindowDimensions, type StyleProp, type ViewStyle } from "react-native";
@@ -133,25 +135,41 @@ export const useScreenPages = (prepared: boolean): ScreenPages => {
   const [turn] = useState(() => createPageTurn(followTurn));
   const { position } = turn;
 
+  // A cold Queue only exists after its first commit. Keep the player in place
+  // until then, including when reduced motion skips the spring entirely.
+  const pendingQueue = useRef<(() => void) | null>(null);
+  useLayoutEffect(() => {
+    if (page !== "queue") return;
+    const pending = pendingQueue.current;
+    pendingQueue.current = null;
+    pending?.();
+  }, [page]);
+
   const turnTo = useCallback(
     (screen: NowPlayingPage, velocity: number, slide: boolean) => {
-      turn.begin();
-      turn.target.set(screen);
+      const id = turn.begin();
+      pendingQueue.current = null;
       setPage(screen);
-      const to = screen === "queue" ? 1 : 0;
-      if (!slide) {
-        position.set(to);
-        setTurning(false);
-        return;
-      }
-      setTurning(true);
-      position.set(
-        withSpring(to, { ...SPRINGS.settle, velocity }, (finished) => {
-          if (finished === true) scheduleOnRN(setTurning, false);
-        }),
-      );
+      const present = () => {
+        if (turn.revision.getDirty() !== id) return;
+        turn.target.set(screen);
+        const to = screen === "queue" ? 1 : 0;
+        if (!slide) {
+          position.set(to);
+          setTurning(false);
+          return;
+        }
+        setTurning(true);
+        position.set(
+          withSpring(to, { ...SPRINGS.settle, velocity }, (finished) => {
+            if (finished === true) scheduleOnRN(setTurning, false);
+          }),
+        );
+      };
+      if (screen === "queue" && page !== "queue" && !prepared) pendingQueue.current = present;
+      else present();
     },
-    [position, turn],
+    [position, turn, page, prepared],
   );
 
   // The panel came to rest. Risen, it covers the pages, so they turn to the
