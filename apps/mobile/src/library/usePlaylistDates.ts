@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { releaseAnswerKey, type ReleaseAnswer } from "@wave/core";
 import type { PlaylistEntryRow } from "@wave/client";
 
+import { freeTurn } from "@/lib/backgroundWork";
 import { useSightedStore } from "@/lib/screenSight";
 import { releaseAnswers } from "./releaseAnswers";
 import { entryReleaseSong, releaseSongDate, type ReleaseDateSong } from "./releaseSong";
@@ -68,7 +69,11 @@ const playlistDates = (entries: readonly PlaylistEntryRow[]) => {
         .filter(([, group]) => group.some((song) => song.original == null))
         .map(([key]) => key);
       void releaseAnswers
-        .warm(needed, () => active)
+        .warm(
+          needed,
+          () => active,
+          () => freeTurn("playlist release dates"),
+        )
         .then(() => {
           if (active) changed(needed);
         })

@@ -319,9 +319,9 @@ export const WHOLE_LIBRARY: Record<string, WholeLibraryException> = {
       "@wave/client/db/stats.ts#countedListeningPage",
     ],
   },
-  "library/releaseDates.ts#run": {
+  "library/releaseDates.ts#generalInput": {
     howOften:
-      "At most once per Library or playlist change while the automatic release lookup may run, kept in memory until the next such change; never under Only on demand or with YT Music off.",
+      "Once when automatic release lookup first needs the Library and again after a broad invalidation. Small changes read only the affected tracks.",
     reason:
       "The background release lookup (#939) covers every Library song, so it needs the whole list to find the songs due; a network or preference change reuses the kept list. Actual coverage: releaseDates.test.ts.",
     capabilities: ["library/LibraryStore.ts#listSongs"],

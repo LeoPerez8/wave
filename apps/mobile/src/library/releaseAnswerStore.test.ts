@@ -59,6 +59,7 @@ test("cold playlist reads are asynchronous, bounded and cannot overwrite newer a
   const load = store.warm(
     ["song", "other", ...Array.from({ length: 10000 }, (_, i) => String(i))],
     () => true,
+    async () => {},
   );
   store.put("song", failed);
   await load;
@@ -172,7 +173,11 @@ test("sparse lookups yield between misses and reuse the answer directory for lat
     },
   );
   assert.equal(turns, 2);
-  await store.warm(["new"], () => true);
+  await store.warm(
+    ["new"],
+    () => true,
+    async () => {},
+  );
   assert.equal(store.read("another"), undefined);
   assert.equal(directories, 1);
   store.put("another", found);
