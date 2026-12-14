@@ -76,6 +76,7 @@ import { useYtMusicSection } from "@/search/ytMusicSearch";
 import { useSearchFieldFocus } from "@/search/fieldFocus";
 import { SearchField } from "@/search/SearchField";
 import { SearchFilterPills } from "@/search/SearchFilterPills";
+import { useLocalResults } from "@/search/useLocalResults";
 import { useSearchIndex } from "@/search/searchIndex";
 import { useTopArtistSongs } from "@/search/topArtistSongs";
 import { SearchResultsList } from "@/search/SearchResultsList";
@@ -265,16 +266,11 @@ const SearchContent = memo(function SearchContent({
   const find = library?.find ?? null;
   const { holding, downloads } = useSearchDownloads(query, find);
   // A query naming a Library song by its title has that song on top (#1470, #1813).
-  const libraryResults = useMemo(() => {
-    const found = index?.search(query, {
-      limit: RESULT_LIMIT,
-      skip:
-        downloads.size === 0
-          ? undefined
-          : (hit) => hit.kind === "song" && downloads.has(hit.song.id),
-    });
-    return found === undefined ? null : namedSongOnTop(found, query);
-  }, [index, query, downloads]);
+  const ranked = useLocalResults(index, query, downloads, RESULT_LIMIT);
+  const libraryResults = useMemo(
+    () => (ranked === null ? null : namedSongOnTop(ranked, query)),
+    [ranked, query],
+  );
   const empty = libraryResults !== null && libraryResults.groups.length === 0;
   // YT Music is asked as you type while it may go online; it answers on its own time, and
   // its songs, artists and albums the library doesn't have join the library's. Offline, or
@@ -308,7 +304,7 @@ const SearchContent = memo(function SearchContent({
   const namesSong = matches !== null && namesTopSong(matches, view, query);
   const { state: geniusLyrics, retry: retryGeniusLyrics } = useGeniusLyricsSearch(
     query,
-    index !== null,
+    libraryResults !== null,
     namesSong,
   );
   // A Library artist on top, with Online, counts the songs their online page adds.
