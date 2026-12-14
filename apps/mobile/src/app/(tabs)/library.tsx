@@ -65,6 +65,23 @@ export default function LibraryScreen() {
   const invitesWaiting = useInvitesWaiting();
   const empty = scanStatus === "done" && trackCount === 0;
 
+  const entries = [
+    ...LIBRARY_SECTIONS.map((section) => ({
+      id: section.slug,
+      label: strings.tabs[section.slug],
+      count: counts?.[section.slug],
+      onPress: () => router.push(`/library/${section.slug}`),
+      onLongPress: () => openLibrarySectionActions(section),
+      changed:
+        section.slug === "playlists" && invitesWaiting ? strings.collaboration.waiting : undefined,
+    })),
+    {
+      id: "followed",
+      label: strings.settings.followedArtists,
+      onPress: () => router.push("/settings/followed-artists"),
+    },
+  ];
+
   return (
     <LargeTitleScreen
       title={strings.tabs.library}
@@ -87,48 +104,9 @@ export default function LibraryScreen() {
       )}
       <Hairline />
       {NativeEntries ? (
-        <NativeEntries
-          language={language}
-          entries={[
-            ...LIBRARY_SECTIONS.map((section) => ({
-              id: section.slug,
-              label: strings.tabs[section.slug],
-              count: counts?.[section.slug],
-              onPress: () => router.push(`/library/${section.slug}`),
-              onLongPress: () => openLibrarySectionActions(section),
-              changed:
-                section.slug === "playlists" && invitesWaiting
-                  ? strings.collaboration.waiting
-                  : undefined,
-            })),
-            {
-              id: "followed",
-              label: strings.settings.followedArtists,
-              onPress: () => router.push("/settings/followed-artists"),
-            },
-          ]}
-        />
+        <NativeEntries language={language} entries={entries} />
       ) : (
-        <>
-          {LIBRARY_SECTIONS.map((section) => (
-            <EntryRow
-              key={section.slug}
-              label={strings.tabs[section.slug]}
-              count={counts?.[section.slug]}
-              onPress={() => router.push(`/library/${section.slug}`)}
-              onLongPress={() => openLibrarySectionActions(section)}
-              changed={
-                section.slug === "playlists" && invitesWaiting
-                  ? strings.collaboration.waiting
-                  : undefined
-              }
-            />
-          ))}
-          <EntryRow
-            label={strings.settings.followedArtists}
-            onPress={() => router.push("/settings/followed-artists")}
-          />
-        </>
+        entries.map(({ id, ...props }) => <EntryRow key={id} {...props} />)
       )}
       {/* The shelf picked from a long press on the title; None draws nothing and reads nothing. */}
       {shelf !== "none" && <LibraryShelfSection id={shelf} />}
