@@ -3,8 +3,31 @@ import type { SearchIndex, SearchResults } from "@wave/core";
 import { whenFree } from "@/lib/backgroundWork";
 import type { SearchHit } from "./searchIndex";
 
-/** A later keystroke, download or Library snapshot cancels the unfinished query.
- * A partial ranking must never drive a tap or seed Core's prefix cache. */
+/** How long a keystroke's own render may search before the rest goes to free turns. */
+const RENDER_BUDGET_MS = 16;
+/** How long each free turn after that may search. */
+const SLICE_MS = 6;
+
+type Steps = Generator<void, SearchResults<SearchHit>>;
+
+/** Runs [steps] for at least one step and then while [budgetMs] lasts; returns the last step. */
+const stepWithin = (
+  steps: Steps,
+  budgetMs: number,
+): IteratorResult<void, SearchResults<SearchHit>> => {
+  const deadline = performance.now() + budgetMs;
+  let step = steps.next();
+  while (!step.done && performance.now() < deadline) step = steps.next();
+  return step;
+};
+
+/**
+ * The index's ranking for [query]. Core's catalog looks a query up by its first
+ * letters (#2248), so a keystroke's whole ranking usually fits the render's
+ * budget and shows with it; one that doesn't goes on in free turns.
+ * A later keystroke, download or Library snapshot cancels the unfinished query.
+ * A partial ranking must never drive a tap or seed Core's prefix cache.
+ */
 export function useLocalResults(
   index: SearchIndex<SearchHit> | null,
   query: string,
@@ -20,9 +43,7 @@ export function useLocalResults(
           ? undefined
           : (hit) => hit.kind === "song" && downloads.has(hit.song.id),
     });
-    // A short prefix refinement can finish in the first bounded slice.
-    const first = steps.next();
-    return { steps, first, token: Symbol() };
+    return { steps, first: stepWithin(steps, RENDER_BUDGET_MS), token: Symbol() };
   }, [index, query, downloads, limit]);
   const [finished, setFinished] = useState<{
     token: symbol;
@@ -33,15 +54,9 @@ export function useLocalResults(
     const { steps } = request;
     let cancel: () => void;
     const advance = () => {
-      const deadline = performance.now() + 3;
-      do {
-        const part = steps.next();
-        if (part.done) {
-          setFinished({ token: request.token, results: part.value });
-          return;
-        }
-      } while (performance.now() < deadline);
-      cancel = whenFree(advance, "Local Search");
+      const part = stepWithin(steps, SLICE_MS);
+      if (part.done) setFinished({ token: request.token, results: part.value });
+      else cancel = whenFree(advance, "Local Search");
     };
     cancel = whenFree(advance, "Local Search");
     return () => cancel();
