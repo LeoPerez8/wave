@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type { SearchIndex, SearchResults } from "@wave/core";
+import { whenFree } from "@/lib/backgroundWork";
 import type { SearchHit } from "./searchIndex";
 
 /** A later keystroke, download or Library snapshot cancels the unfinished query.
@@ -30,7 +31,7 @@ export function useLocalResults(
   useEffect(() => {
     if (!request || request.first.done) return;
     const { steps } = request;
-    let timer: ReturnType<typeof setTimeout> | undefined;
+    let cancel: () => void;
     const advance = () => {
       const deadline = performance.now() + 3;
       do {
@@ -40,10 +41,10 @@ export function useLocalResults(
           return;
         }
       } while (performance.now() < deadline);
-      timer = setTimeout(advance, 0);
+      cancel = whenFree(advance, "Local Search");
     };
-    timer = setTimeout(advance, 0);
-    return () => clearTimeout(timer);
+    cancel = whenFree(advance, "Local Search");
+    return () => cancel();
   }, [request]);
   if (!request) return null;
   if (request.first.done) return request.first.value;
