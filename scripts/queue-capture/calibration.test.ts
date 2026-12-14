@@ -208,8 +208,13 @@ test("replay and the independent safety check agree on real radio score gaps", (
 
 test("provisional radio studies replay silent starts only and keep partial evidence separate", () => {
   const fixture = row("example");
+  const candidates = fixture.candidates.map((c) => ({
+    ...c,
+    recordingId: c.trackId === "a" ? "one" : "two",
+  }));
   const input = {
     ...fixture,
+    candidates,
     kind: "sampled-library-seed",
     cohort: "development",
     settings: { ...fixture.settings, silent: true },
@@ -222,6 +227,7 @@ test("provisional radio studies replay silent starts only and keep partial evide
   ]);
   const study = (x: unknown) =>
     radioStudy(JSON.stringify(x), local, (v) => ({ energy: v === "one" ? 1 : 0, valence: 0 }));
+  assert.equal(study({ ...input, candidates: fixture.candidates }).changed, 0);
   const result = study(input);
   assert.equal(result.changed, 1);
   assert.equal(result.seedAware.edges.partial, 2);
