@@ -4,7 +4,13 @@ import { createElement } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import type { PlaylistRow } from "@wave/client";
 import { loadWithStubs, stubModule } from "../perf/renderHarness.ts";
-const state = { online: true, enabled: true, finding: false, moves: [] as number[][] };
+const state = {
+  swipes: { enabled: true, left: "remove", right: "playNext" },
+  online: true,
+  enabled: true,
+  finding: false,
+  moves: [] as number[][],
+};
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true, viewportTest: state });
 const [{ PlaylistViewportExperiment, PlaylistDetailViewport }] = await loadWithStubs<
   [typeof import("./PlaylistViewportExperiment.tsx")]
@@ -19,6 +25,17 @@ const [{ PlaylistViewportExperiment, PlaylistDetailViewport }] = await loadWithS
     'export const useLocalisation=()=>({strings:{collaborativePage:{libraryDetail:()=>"Shared",changed:"Changed"},settings:{more:"More"},playlists:{moveUp:"Up",moveDown:"Down",cancel:"Cancel"},itemActions:{labels:{select:"Select"}}}})',
   ),
 
+  "@/settings/swipeActions": stubModule(
+    "export const useSwipeSettings=()=>globalThis.viewportTest.swipes, swipeSettingsNow=useSwipeSettings",
+  ),
+  "@/library/dislikes": stubModule("export const useDislikedSongs=()=>new Set()"),
+  "@/library/routes": stubModule('export const useCurrentPath=()=>"/playlist"'),
+  "@/settings/lyricsAndGenre": stubModule("export const lyricsAndGenreLookupsEnabled=()=>true"),
+  "@/ytmusic/libraryFinder": stubModule("export const knownLibraryFinder=()=>null"),
+  "@/ytmusic/routes": stubModule("export const ytAlbumPageHere=()=>null"),
+  "@/ytmusic/streamedArtist": stubModule(
+    'export const streamedArtistContextNow=()=>({here:"/playlist",artists:[]})',
+  ),
   "@/settings/ytMusic": stubModule(
     "export const ytMusicEnabled=()=>globalThis.viewportTest.enabled,useYtMusicEnabled=ytMusicEnabled",
   ),
@@ -80,8 +97,12 @@ test("Find suppresses reorder, rejects deleted targets and moves once in display
   assert.deepEqual(JSON.parse(view().rows).items[0].covers, ["/local"]);
   assert.equal(JSON.parse(view().rows).items[0].description, "3, Shared, Changed");
   const scope = JSON.parse(view().menu).scope;
-  const send = (gesture: number, action: string, id = 2, scope = JSON.parse(view().menu).scope) =>
-    view().onCommand({ nativeEvent: { scope, id, gesture, action, atMs: 5 } });
+  const send = (
+    gesture: number,
+    action: string,
+    id = 2,
+    currentScope = JSON.parse(view().menu).scope,
+  ) => view().onCommand({ nativeEvent: { scope: currentScope, id, gesture, action, atMs: 5 } });
   send(1, "moveUp");
   send(1, "moveUp");
   const drop = { scope, gesture: 2, id: 3, action: "move", from: 0, to: 2, targetId: 1 };
@@ -216,6 +237,19 @@ test("mixed rows keep their slots, marks and menu while streamed playback loses 
       finding: true,
       reorderable: true,
       onAction: (item, action) => calls.push(action + item.itemId),
+      entryOf: (item) => ({
+        source:
+          item.source === "library"
+            ? { kind: "library", song: item.track }
+            : item.source === "stream"
+              ? { kind: "ytMusic", song: item.song }
+              : item.source === "unsearched"
+                ? { kind: "unsearched", song: item.song }
+                : { kind: "unavailable", song: item.song },
+        facts: { inPlaylist: true },
+      }),
+      onSongRemove: (item) => calls.push("undo" + item.itemId),
+      onSongSwipe: (item, action) => calls.push(action + item.itemId),
     });
   let tree!: ReactTestRenderer;
   await act(async () => {
@@ -237,8 +271,41 @@ test("mixed rows keep their slots, marks and menu while streamed playback loses 
     props().onCommand({
       nativeEvent: { gesture: ++gesture, scope: JSON.parse(props().menu).scope, id, action },
     });
+  assert.equal(rows()[3].left.action, "removeFromPlaylist");
+  assert.equal(rows()[3].right, null);
+  send(8, "left:removeFromPlaylist");
+  props().onCommand({
+    nativeEvent: {
+      gesture,
+      scope: JSON.parse(props().menu).scope,
+      id: 8,
+      action: "left:removeFromPlaylist",
+    },
+  });
+  send(5, "left:removeFromPlaylist");
+  send(6, "right:playNext");
+  send(6, "right:removeFromPlaylist");
+  send(8, "right:playNext");
+  assert.deepEqual(calls.splice(0), ["undo8", "undo5", "playNext6"]);
+  const stale = props();
+  state.swipes = { ...state.swipes, enabled: false };
+  send(8, "left:removeFromPlaylist");
+  await act(async () => tree.update(detail()));
+  assert.equal(rows()[1].right, null);
+  stale.onCommand({
+    nativeEvent: {
+      gesture: ++gesture,
+      scope: JSON.parse(stale.menu).scope,
+      id: 6,
+      action: "right:playNext",
+    },
+  });
+  assert.deepEqual(calls, []);
+  state.swipes = { ...state.swipes, enabled: true };
+  await act(async () => tree.update(detail()));
   send(5, "open");
   state.online = false;
+  send(5, "right:playNext");
   send(5, "open");
   send(7, "open");
   send(6, "open");
