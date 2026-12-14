@@ -1,5 +1,5 @@
 import { requireNativeView } from "expo";
-import type { ViewProps } from "react-native";
+import { Platform, type ViewProps } from "react-native";
 import type { SharedValue } from "react-native-reanimated";
 import Animated, {
   createAnimatedComponent,
@@ -16,7 +16,8 @@ type Props = ViewProps & {
   onSurfaceBack?: (event: object) => void;
 };
 
-const config = globalThis.expo?.getViewConfig?.("WaveNative", "TabSurface");
+const config =
+  Platform.OS === "android" ? globalThis.expo?.getViewConfig?.("WaveNative", "TabSurface") : null;
 const native = !!config?.validAttributes.presented;
 const canFocus = !!config?.validAttributes.surfaceActive;
 const canHandleBack =
