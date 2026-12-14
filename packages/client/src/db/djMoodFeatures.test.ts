@@ -289,5 +289,11 @@ test("replay reads partial streams, DJ needs mode, and a retry fills only missin
   ]);
   assert.equal(djMoodFeatureRows(db, ["a"])[0]?.valence, 0.5);
   assert.equal(selectDjMoodFeatures(db, ["a"]).size, 0);
-  assert.equal(pendingDjMoodSongs(db, "", 12 + DJ_MOOD_MISS_TTL_MS).songs.length, 0);
+  const due = 12 + DJ_MOOD_MISS_TTL_MS;
+  assert.equal(pendingDjMoodSongs(db, "", due - 1).songs.length, 0);
+  assert.equal(pendingDjMoodSongs(db, "", due).songs.length, 1);
+  keepDjMoodFeatures(db, [{ ...base, checkedAt: due, features: { mode: 0, energy: 0.2 } }]);
+  assert.equal(selectDjMoodFeatures(db, ["a"]).get("a")?.mode, 0);
+  assert.equal(selectDjMoodFeatures(db, ["a"]).get("a")?.energy, 0.7);
+  assert.equal(pendingDjMoodSongs(db, "", due + DJ_MOOD_MISS_TTL_MS).songs.length, 0);
 });
