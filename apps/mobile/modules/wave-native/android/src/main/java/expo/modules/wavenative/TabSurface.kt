@@ -5,6 +5,8 @@ import java.lang.ref.WeakReference
 import android.view.MotionEvent
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.OnBackPressedDispatcherOwner
+import com.facebook.react.uimanager.PointerEvents
+import com.facebook.react.uimanager.ReactPointerEventsView
 import expo.modules.kotlin.viewevent.EventDispatcher
 import android.view.View
 import android.view.accessibility.AccessibilityEvent
@@ -13,7 +15,7 @@ import expo.modules.kotlin.views.ExpoView
 
 /** The same UI-thread update controls drawing, touch and the accessibility tree.
  * INVISIBLE preserves layout and the scroll position of an attached child. */
-class TabSurface(context: Context, appContext: AppContext) : ExpoView(context, appContext) {
+class TabSurface(context: Context, appContext: AppContext) : ExpoView(context, appContext), ReactPointerEventsView {
   companion object {
     // ReactActivity handles legacy Back keys before AndroidX's dispatcher.
     // Both paths consult the same attached surface on the main thread.
@@ -102,8 +104,13 @@ class TabSurface(context: Context, appContext: AppContext) : ExpoView(context, a
     if (shown && isAttachedToWindow) sendAccessibilityEvent(AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)
   }
 
+  // React Native picks the JS target independently of Android's dispatchTouchEvent.
+  // Exclude the entire hidden subtree so a closed player cannot win that hit test.
+  override val pointerEvents: PointerEvents
+    get() = if (active && visibility == View.VISIBLE) PointerEvents.AUTO else PointerEvents.NONE
+
   override fun dispatchTouchEvent(event: MotionEvent): Boolean {
-    if (!active || visibility != View.VISIBLE) return false
+    if (pointerEvents == PointerEvents.NONE) return false
     if (event.actionMasked == MotionEvent.ACTION_DOWN) scroll?.interrupt()
     return super.dispatchTouchEvent(event)
   }
