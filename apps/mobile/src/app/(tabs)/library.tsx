@@ -6,6 +6,7 @@ import IconStack2 from "@tabler/icons-react-native/IconStack2";
 import type { HomeSectionId } from "@wave/core";
 import { router } from "@/lib/timingRouter";
 
+import { nativeTabs } from "@/chrome/tabScreens";
 import { EntryRow } from "@/catalog/EntryRow";
 import { Hairline } from "@/catalog/Hairline";
 import { LIBRARY_SECTIONS } from "@/catalog/sections";
@@ -45,12 +46,17 @@ function LibraryShelfSection({ id }: { id: HomeSectionId }) {
   return home === undefined ? null : <HomeSection id={id} home={home} selection={selection} />;
 }
 
+const NativeEntries = nativeTabs
+  ? (require("@/chrome/LibraryViewport") as typeof import("@/chrome/LibraryViewport"))
+      .LibraryViewport
+  : null;
+
 export default function LibraryScreen() {
   useFocusEffect(useCallback(() => openArmedAnchoredMenu("layout-library"), []));
   useScreenContent(true);
   useRenderCount("LibraryScreen");
   useRenderCost("LibraryScreen");
-  const { strings } = useLocalisation();
+  const { strings, language } = useLocalisation();
   const scanStatus = useScanStatus();
   const trackCount = useTrackCount();
   const roots = useScanRoots();
@@ -80,24 +86,50 @@ export default function LibraryScreen() {
         />
       )}
       <Hairline />
-      {LIBRARY_SECTIONS.map((section) => (
-        <EntryRow
-          key={section.slug}
-          label={strings.tabs[section.slug]}
-          count={counts?.[section.slug]}
-          onPress={() => router.push(`/library/${section.slug}`)}
-          onLongPress={() => openLibrarySectionActions(section)}
-          changed={
-            section.slug === "playlists" && invitesWaiting
-              ? strings.collaboration.waiting
-              : undefined
-          }
+      {NativeEntries ? (
+        <NativeEntries
+          language={language}
+          entries={[
+            ...LIBRARY_SECTIONS.map((section) => ({
+              id: section.slug,
+              label: strings.tabs[section.slug],
+              count: counts?.[section.slug],
+              onPress: () => router.push(`/library/${section.slug}`),
+              onLongPress: () => openLibrarySectionActions(section),
+              changed:
+                section.slug === "playlists" && invitesWaiting
+                  ? strings.collaboration.waiting
+                  : undefined,
+            })),
+            {
+              id: "followed",
+              label: strings.settings.followedArtists,
+              onPress: () => router.push("/settings/followed-artists"),
+            },
+          ]}
         />
-      ))}
-      <EntryRow
-        label={strings.settings.followedArtists}
-        onPress={() => router.push("/settings/followed-artists")}
-      />
+      ) : (
+        <>
+          {LIBRARY_SECTIONS.map((section) => (
+            <EntryRow
+              key={section.slug}
+              label={strings.tabs[section.slug]}
+              count={counts?.[section.slug]}
+              onPress={() => router.push(`/library/${section.slug}`)}
+              onLongPress={() => openLibrarySectionActions(section)}
+              changed={
+                section.slug === "playlists" && invitesWaiting
+                  ? strings.collaboration.waiting
+                  : undefined
+              }
+            />
+          ))}
+          <EntryRow
+            label={strings.settings.followedArtists}
+            onPress={() => router.push("/settings/followed-artists")}
+          />
+        </>
+      )}
       {/* The shelf picked from a long press on the title; None draws nothing and reads nothing. */}
       {shelf !== "none" && <LibraryShelfSection id={shelf} />}
     </LargeTitleScreen>
