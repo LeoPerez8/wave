@@ -80,10 +80,15 @@ def measure(cases):
     return counts
 
 
-def page_key(title, artist):
+def search_params(title, artist):
     params = dict(searchText=title, size=50)
     if artist:
         params.update(artist=artist)
+    return params
+
+
+def page_key(title, artist):
+    params = search_params(title, artist)
     return hashlib.sha256(json.dumps(params).encode()).hexdigest()
 
 

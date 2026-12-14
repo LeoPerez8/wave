@@ -7,6 +7,15 @@ import { parseQueueCaptures, sampledSeedKeys } from "../../packages/client/src/q
 import { calibrate } from "../queue-capture/calibration.ts";
 import { validAuditCode } from "./profile-coverage.ts";
 
+export function capturedVideo(
+  track: string,
+  recording: string | null | undefined,
+  local: ReadonlyMap<string, string>,
+) {
+  const video = local.get(track);
+  return video && recording !== track && video === recording ? video : undefined;
+}
+
 type Evidence = { id: string; codes: string[] };
 export function studyProfiles(
   profiles: ReadonlyMap<string, SoundProfile>,
@@ -55,7 +64,7 @@ export function radioStudy(
     if (sharedSoundDimensions([seed]).length >= 2) seeds++;
     const candidates = r.candidates.map((c) => {
       const streamed = c.trackId.startsWith("yt:");
-      const v = streamed ? c.trackId.slice(3) : local.get(c.trackId);
+      const v = streamed ? c.trackId.slice(3) : capturedVideo(c.trackId, c.recordingId, local);
       if (streamed && c.recordingId !== v) throw Error("Inconsistent video identity");
       return { ...c, features: v ? (resolve(v) ?? {}) : {} };
     });

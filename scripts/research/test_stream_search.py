@@ -171,7 +171,31 @@ class StreamSearch(unittest.TestCase):
                 page = self.cache / name
                 page.write_text(json.dumps(dict(asked=[CODE.lower()], rows=[])) + "\n")
                 self.assertEqual(self.collect(), dict(requests=0, complete=True))
+                self.assertEqual(self.read("stream-features.jsonl"), [])
                 page.unlink()
+
+    def test_resume_rejected_feature_batch_with_one_request_per_run(self):
+        path = self.desktop / "queue-captures/development.jsonl"
+        start = json.loads(path.read_text().splitlines()[0])
+        start["accepted"].append("yt:b")
+        path.write_text(json.dumps(start))
+        (self.cache / "stream-check.jsonl").write_text(
+            "".join(json.dumps(dict(id=i, codes=[c])) + "\n"
+                    for i, c in zip("ab", [CODE, OTHER]))
+        )
+        self.assertFalse(self.collect(response(status=400), limit=1)["complete"])
+        self.assertFalse(self.collect(response(status=400), limit=1)["complete"])
+        self.assertTrue(self.collect(response(), limit=1)["complete"])
+        self.collect()
+        self.assertEqual([q["ids"] for _, q in self.calls], [CODE + "," + OTHER, CODE, OTHER])
+
+    def test_rejections_do_not_count_as_misses_or_block_the_next_code(self):
+        self.collect(response(status=400), response(status=400))
+        self.assertEqual(self.read("stream-check.jsonl"), [])
+        self.assertFalse((self.cache / "search-pages.jsonl").exists())
+        self.collect()
+        self.assertEqual(len(self.calls), 2)
+        self.assertEqual(len(self.read("stream-rejections.jsonl")), 2)
 
     def test_outage_stops_after_three_tries_without_persisting_failure(self):
         with self.assertRaisesRegex(RuntimeError, "unavailable"):
