@@ -1834,6 +1834,7 @@ test("a streamed song has the phone's menu: star, playlist, download, its album 
           "favorite",
           "goToAlbum",
           "goToArtist",
+          "fixSong",
           "releaseDate",
           "share",
           "download",

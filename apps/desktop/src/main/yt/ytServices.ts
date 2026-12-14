@@ -3,9 +3,13 @@
  * the queue and the JVM: what `ytPages.ts`, `discover.ts` and `magicQueue.ts` decide, read from
  * the database and wired to playback. The window reaches them through `ytBridge.ts`.
  */
-import { selectDjLibraryMoodFeatures } from "@wave/client/db/djLibraryMoodFeatures";
+import {
+  djLibraryMoodFeatureRows,
+  transitionFeatureSteps,
+} from "@wave/client/db/djLibraryMoodFeatures";
 import { djCatalogMoodFeatureRows } from "@wave/client/db/djMoodFeatures";
 import { Database } from "@wave/client";
+import type { QueueCapture } from "@wave/client";
 import type { LibraryDatabase } from "@wave/client/db/database";
 import { selectAlbums } from "@wave/client/db/albums";
 import { trackGenreHints } from "@wave/client/db/genreClassifications";
@@ -19,8 +23,7 @@ import {
   catalogueOf,
   MAGIC_QUEUE_TRANSITIONS_EXPERIMENT,
   finishSteps,
-  djMoodFeaturesSteps,
-  type DjAudioFeatures,
+  type TransitionSound,
   discoverMixCaption,
   discoverMixName,
   libraryArtistFinder,
@@ -69,6 +72,7 @@ import { DesktopLibrary } from "../library/library.ts";
 import { targetSongs } from "../library/songActions.ts";
 import { Playback } from "../playback/playback.ts";
 import { preference, savePreference } from "../preferences.ts";
+import { requestSound, watchSound } from "../library/soundProfiles.ts";
 import { syncedPreference } from "../sync/desktopSync.ts";
 import { keptArtistGraph } from "./artistGraph.ts";
 import { createDiscover, type DiscoverShape, type PlacedMixSong } from "./discover.ts";
@@ -257,6 +261,14 @@ const LISTS: readonly BrowseKind[] = ["album", "artist", "playlist"];
 /** YtFeatures over the Library, playback and the JVM; [online] is the system's connection. */
 export const ytFeaturesLayer = (options: {
   readonly online: () => boolean;
+  readonly capture?: (capture: QueueCapture) => void;
+  /** Research capture (#2153): sampled sessions to start once the Library and YT Music are ready. */
+  readonly sampleCaptures?: {
+    readonly cohort: NonNullable<QueueCapture["cohort"]>;
+    readonly count: number;
+    /** Seeds sampled before, read again before each draw. */
+    readonly used: () => ReadonlySet<string>;
+  };
   /** The app's language, for the name a mix's downloads group under; absent, English. */
   readonly language?: () => AppLanguage;
 }) =>
@@ -438,22 +450,31 @@ export const ytFeaturesLayer = (options: {
           : { seed: { ...source, title: song.title }, songs: [], streamed: [song] };
       };
 
-      // Warm an optional snapshot outside playback. Only the experimental build reads it.
-      let transitionFeatures: ReadonlyMap<string, DjAudioFeatures> | undefined;
-      if (MAGIC_QUEUE_TRANSITIONS_EXPERIMENT) {
+      // Warm an optional snapshot outside playback. Capture also needs profiles while ordering stays off.
+      let transitionFeatures: ReadonlyMap<string, TransitionSound> | undefined;
+      if (MAGIC_QUEUE_TRANSITIONS_EXPERIMENT || options.capture !== undefined) {
+        const refresh = () => {
+          const local = new Map(
+            finishSteps(transitionFeatureSteps(djLibraryMoodFeatureRows(db, true))),
+          );
+          for (const [id, features] of finishSteps(
+            transitionFeatureSteps(djCatalogMoodFeatureRows(db)),
+          ))
+            local.set(ytTrackId(id), features);
+          transitionFeatures = local;
+        };
+        const unsubscribe = watchSound(db, refresh);
+        yield* Effect.addFinalizer(() => Effect.sync(unsubscribe));
         yield* Effect.forkScoped(
           Effect.gen(function* () {
             yield* Effect.yieldNow;
-            const local = new Map(selectDjLibraryMoodFeatures(db));
-            for (const [id, features] of finishSteps(
-              djMoodFeaturesSteps(djCatalogMoodFeatureRows(db)),
-            ))
-              local.set(ytTrackId(id), features);
-            transitionFeatures = local;
+            refresh();
           }),
         );
       }
       const magicQueue = createMagicQueue({
+        sound: (songs, ids) => requestSound(db, { songs, ids }),
+        ...(options.capture === undefined ? {} : { capture: options.capture }),
         cachedFeatureOf: (id) => transitionFeatures?.get(id),
         queue: playback.queueState,
         dispatch: playback.dispatch,
@@ -476,8 +497,18 @@ export const ytFeaturesLayer = (options: {
         load: () => preference(db, MAGIC_QUEUE_SESSION) ?? null,
         save: (json) => savePreference(db, MAGIC_QUEUE_SESSION, json),
       });
+      let lastTrack: string | undefined;
       const unwatch = playback.watch({
-        queueChanged: magicQueue.queueChanged,
+        queueChanged: () => {
+          magicQueue.queueChanged();
+          const state = playback.queueState();
+          const id = state.entries[state.index]?.trackId;
+          if (lastTrack === id) return;
+          lastTrack = id;
+          const ref = parseTrackId(id ?? "");
+          if (ref?.kind === "yt")
+            requestSound(db, { videos: [ref.videoId], songs: streamedOf([id!]) });
+        },
         playEnded: magicQueue.playEnded,
       });
       yield* Effect.addFinalizer(() =>
@@ -486,6 +517,31 @@ export const ytFeaturesLayer = (options: {
           await magicQueue.settled();
         }),
       );
+      const sample = options.sampleCaptures;
+      if (sample !== undefined)
+        yield* Effect.forkScoped(
+          Effect.gen(function* () {
+            // Waits for a scanned Library and YT Music's real radio, up to ten minutes.
+            for (let tries = 0; tries < 300; tries++) {
+              if (
+                library.status().status !== "scanning" &&
+                current().songs.length > 0 &&
+                yt.enabled() &&
+                options.online()
+              )
+                break;
+              if (tries === 299) return;
+              yield* Effect.sleep("2 seconds");
+            }
+            for (let n = 0; n < sample.count; n++) {
+              const seed = yield* Effect.promise(() =>
+                magicQueue.startSampled(sample.cohort, sample.used()),
+              );
+              if (seed === null) return;
+              yield* Effect.promise(() => magicQueue.settled());
+            }
+          }),
+        );
 
       const artistSection = createArtistSection({
         db,

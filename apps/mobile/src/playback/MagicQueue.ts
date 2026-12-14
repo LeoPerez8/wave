@@ -1,3 +1,4 @@
+import { soundRequestCount } from "@wave/client/db/soundRequests";
 import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
 import {
   GENRE_FAITHFULNESS_STEPS,
@@ -61,12 +62,18 @@ import {
   type MagicTasteMember,
   type YtSong,
   ytTrackId,
-  parseTrackId,
 } from "@wave/core";
 import * as Effect from "effect/Effect";
 import * as Cause from "effect/Cause";
 import * as Layer from "effect/Layer";
+import { openDatabaseAsync } from "expo-sqlite";
 import { Storage } from "expo-sqlite/kv-store";
+import {
+  mobileTailSteps,
+  mobileBatchTransitions,
+  mobileTransitionFeature,
+} from "./magicQueueTransitions";
+import { captureQueueProgress, type QueueCapture } from "@wave/client";
 import { useSyncExternalStore } from "react";
 
 import { magicProfileOf, magicProfileOfSteps } from "@/home/artistGenres";
@@ -80,7 +87,8 @@ import {
 import { makeExternalStore, subscribeAll } from "@wave/client/externalStore";
 import { MAGIC_SESSION_KEY, magicSession } from "./magicSessionStore";
 import { oneAtATime } from "@/lib/oneAtATime";
-import { freeTurnEffect } from "@/lib/backgroundWork";
+import { captureCandidates, createCaptureWriter } from "./mobileQueueCapture";
+import { freeTurn, freeTurnEffect } from "@/lib/backgroundWork";
 import { type BackgroundWorkName, namedWork, runSteps } from "@/lib/stepped";
 import { dislikedSongsNow, onDislikesChanged } from "@/library/dislikes";
 import { onStarred, onYtSongSignal } from "@/library/libraryChanges";
@@ -131,6 +139,34 @@ let startingLibrary: {
   readonly songs: readonly SongRow[];
   readonly artists: readonly ArtistRow[];
 } = { songs: [], artists: [] };
+
+const captureEnabled = process.env.EXPO_PUBLIC_WAVE_QUEUE_CAPTURE === "1";
+const captureQueue = createCaptureWriter(
+  () => openDatabaseAsync("WaveQueueCaptures"),
+  () => freeTurn("Magic Queue capture"),
+);
+
+/** The queue's actual playable tail, and its known features. */
+const captureTrail = (
+  state: QueueState,
+  featureOf: (trackId: string) => QueueCapture["tailFeatures"] | undefined,
+) => {
+  const tail = state.entries.at(-1)?.trackId ?? null;
+  return {
+    version: 1 as const,
+    kind: "ordinary" as const,
+    platform: "mobile" as const,
+    playableTail: tail,
+    tailComplete: tail !== null,
+    tailFeatures: (tail === null ? undefined : featureOf(tail)) ?? {},
+  };
+};
+
+const isOrdinaryCaptureSession = (session: MagicSession): boolean =>
+  session.seed.kind !== "dj" &&
+  session.faithful !== true &&
+  session.plainPlay !== true &&
+  session.tasteMembers === undefined;
 
 /** The taste [session] ranks with now: the owner's, or the account's whose orbit it follows. */
 const sessionTasteNow = (session: MagicSession) =>
@@ -651,6 +687,20 @@ const begin = (session: MagicSession, startedAt: number, track: QueueTrack) =>
       },
       [track],
     );
+    if (captureEnabled && isOrdinaryCaptureSession(session)) {
+      void captureQueue({
+        ...captureTrail(queueState.get(), () => undefined),
+        phase: "firstPlay",
+        sessionId: session.id,
+        capturedAt: Date.now(),
+        elapsedMs: Date.now() - startedAt,
+        seed: { id: session.seed.id, title: session.seed.title, artists: session.radioArtists },
+        session,
+        settings: { ...magicSessionSliders(session, discoverSliders.get()) },
+        candidates: [],
+        accepted: [track.id],
+      });
+    }
     if (session.seed.kind === "dj")
       appLog("info", "WaveTiming", `DJ first song: ${Date.now() - startedAt}ms`);
   });
@@ -954,8 +1004,10 @@ export const layer = Layer.effectDiscard(
      * Picks [wanted]'s next batch, weighing every signal so far, and adds it
      * while still wanted; gives how it ended, for the app log (`magicBatchLine`).
      */
-    const pick = (wanted: MagicSession, appended: (count: number) => void) =>
-      Effect.gen(function* () {
+    const pick = (wanted: MagicSession, appended: (count: number) => void) => {
+      const requestsBefore = captureEnabled ? soundRequestCount() : 0;
+      const captureStartedAt = captureEnabled ? Date.now() : 0;
+      return Effect.gen(function* () {
         yield* waitForSignals();
         if (activeMagicSession()?.id !== wanted.id)
           return { kind: "dropped" } satisfies MagicBatchOutcome;
@@ -1015,6 +1067,22 @@ export const layer = Layer.effectDiscard(
         // Completed in slices (#1448): the Close fill re-ranks every candidate. No stand-in
         // joins meanwhile, so the batch saves a session that holds every song queued.
         completing = session.id;
+        const transitions = (state: QueueState) =>
+          yt.transitionData
+            ? mobileBatchTransitions(
+                state.entries.at(-1)?.trackId,
+                state.shuffle,
+                sliders.faithfulness,
+                yt.transitionData,
+                (id) => {
+                  const track = queueTracks.get().get(id);
+                  return track
+                    ? magicStreamedSong({ id, artists: track.artists ?? [track.artist] })
+                    : undefined;
+                },
+                session.seed.kind === "track" ? session.seed.id : null,
+              )
+            : null;
         const batch = yield* runSteps(
           completeMagicRadioBatchSteps(
             session,
@@ -1023,37 +1091,16 @@ export const layer = Layer.effectDiscard(
             yt.fallback,
             // A Jam shares the batch's places among its members (`jamSharedBatchSteps`).
             magicSessionMemberTastes(session, latestTasteProfile(), sessionOrbitLibraryId(session)),
-            MAGIC_QUEUE_TRANSITIONS_EXPERIMENT && yt.transitionData
-              ? () => {
-                  const queueNow = queueState.get();
-                  const id = queueNow.entries.at(-1)?.trackId;
-                  const data = yt.transitionData;
-                  if (!id || !data) return null;
-                  const track = queueTracks.get().get(id);
-                  const preceding =
-                    data.playableMagic.find((song) => song.trackId === id) ??
-                    data.previousFound.find((song) => song.trackId === id) ??
-                    (track
-                      ? magicStreamedSong({ id, artists: track.artists ?? [track.artist] })
-                      : null);
-                  if (!preceding) return null;
-                  return {
-                    preceding,
-                    shuffle: queueNow.shuffle,
-                    faithfulness: sliders.faithfulness,
-                    featureOf: (key: string) => {
-                      const ref = parseTrackId(key);
-                      return ref?.kind === "yt"
-                        ? data.moodFeatures.get(ref.videoId)
-                        : data.libraryMoodFeatures.get(key);
-                    },
-                  };
-                }
-              : undefined,
+            MAGIC_QUEUE_TRANSITIONS_EXPERIMENT ? () => transitions(queueState.get()) : undefined,
           ),
           freeTurnEffect,
         );
-        if (batch.trackIds.length === 0)
+        if (
+          activeMagicSession()?.id !== session.id ||
+          (MAGIC_QUEUE_TRANSITIONS_EXPERIMENT && activeMagicSession() !== session)
+        )
+          return { kind: "dropped" } satisfies MagicBatchOutcome;
+        if (batch.trackIds.length === 0) {
           return {
             kind: "empty",
             seedGenre: session.seedProfile !== null,
@@ -1066,11 +1113,55 @@ export const layer = Layer.effectDiscard(
             yt: { ranked: yt.ranked, eligible: yt.eligible },
             refill: yt.refilled,
           } satisfies MagicBatchOutcome;
-        if (MAGIC_QUEUE_TRANSITIONS_EXPERIMENT && activeMagicSession() !== session)
-          return { kind: "dropped" } satisfies MagicBatchOutcome;
+        }
+        const evidence = (() => {
+          if (!captureEnabled || !isOrdinaryCaptureSession(session)) return;
+          const state = queueState.get();
+          const profiles = yt.transitionData;
+          const tail = state.entries.at(-1)?.trackId;
+          const track = tail ? queueTracks.get().get(tail) : undefined;
+          const featureOf = (id: string) =>
+            profiles ? mobileTransitionFeature(profiles, id) : undefined;
+          return {
+            ...captureTrail(state, featureOf),
+            tailSearch:
+              profiles && tail
+                ? mobileTailSteps(tail, profiles, (id) =>
+                    track
+                      ? magicStreamedSong({ id, artists: track.artists ?? [track.artist] })
+                      : undefined,
+                  )
+                : undefined,
+            tailArtists: [],
+            phase: session.batches === 0 ? "start" : "append",
+            sessionId: session.id,
+            seed: { id: session.seed.id, title: session.seed.title, artists: session.radioArtists },
+            seedFeatures: featureOf(session.seed.id) ?? {},
+            session,
+            settings: {
+              shuffle: state.shuffle,
+              faithfulness: sliders.faithfulness,
+              popularity: sliders.popularity,
+            },
+            candidates: captureCandidates(
+              { seed: candidates, liked: likedCandidates },
+              yt.fallback?.(),
+              profiles,
+            ),
+          } as const;
+        })();
         save(batch.session);
         const songs = batchQueueTracks(batch, library.songs);
-        yield* queue.dispatch({ type: "append", trackIds: songs.map((song) => song.id) }, songs);
+        const trackIds = songs.map((song) => song.id);
+        yield* queue.dispatch({ type: "append", trackIds }, songs);
+        if (evidence && trackIds.length)
+          void captureQueue({
+            ...evidence,
+            capturedAt: Date.now(),
+            elapsedMs: Date.now() - captureStartedAt,
+            soundRequests: soundRequestCount() - requestsBefore,
+            accepted: trackIds,
+          });
         completing = null;
         appended(songs.length);
         yield* cacheYtCoversInBackground(batchStreams(batch)).pipe(
@@ -1088,6 +1179,7 @@ export const layer = Layer.effectDiscard(
         whileBatchQueues,
         namedWork("Magic Queue batch"),
       );
+    };
 
     /**
      * Picks a batch for the session under way if it wants one
@@ -1383,6 +1475,15 @@ export const layer = Layer.effectDiscard(
         followQueueEnd();
         return;
       }
+      if (captureEnabled && isOrdinaryCaptureSession(session))
+        captureQueueProgress(
+          captureQueue,
+          { platform: "mobile", kind: "ordinary" },
+          session,
+          before,
+          state,
+          Date.now(),
+        );
       if (wantsMagicBatch(session, state, null, songLength) && batchStart?.id !== session.id)
         batchStart = { id: session.id, at: Date.now(), first: session.used.length <= 1 };
       const { added, removed } = magicQueueEdits(session, before, state);

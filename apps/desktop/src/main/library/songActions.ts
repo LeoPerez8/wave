@@ -35,6 +35,8 @@ import {
   type PlaylistSong as ListedSong,
 } from "./browse.ts";
 import { lookupsEnabled } from "../lookupSettings.ts";
+import { missingMenuSound } from "@wave/client/db/djLibraryMoodFeatures";
+import { requestSound } from "./soundProfiles.ts";
 import { streamedLibraryFacts, streamedPlaylistEntry } from "../yt/streamedSong.ts";
 
 /** What main needs to run the entries. */
@@ -124,6 +126,7 @@ export const songFacts = (db: LibraryDatabase, ids: readonly number[]): SongFact
       path: string | null;
       favorite: number;
       hasLyrics: number;
+      needsSound: number;
       genre: string | null;
       trackNumber: number | null;
       year: number | null;
@@ -132,7 +135,14 @@ export const songFacts = (db: LibraryDatabase, ids: readonly number[]): SongFact
       sql`SELECT t.id, t.title, t.album_id AS albumId, t.path,
         EXISTS(SELECT 1 FROM favorites f WHERE f.track_id=t.id AND f.deleted=0) AS favorite,
         t.has_lyrics AS hasLyrics, g.name AS genre, t.track_number AS trackNumber, t.year,
-        t.explicit
+        t.explicit, EXISTS(
+          SELECT 1 FROM library_sound_identity i LEFT JOIN sound_profiles p USING(recording)
+          WHERE i.id=t.id AND (i.code IS NOT NULL OR i.video_id <> '') AND t.path IS NOT NULL
+            AND NOT EXISTS(SELECT 1 FROM library_video_sound v WHERE v.id=t.id)
+            AND (json_extract(p.evidence,'$.energy.value') IS NULL
+              OR json_extract(p.evidence,'$.acousticness.value') IS NULL
+              OR json_extract(p.evidence,'$.valence.value') IS NULL)
+        ) AS needsSound
         FROM tracks t LEFT JOIN genres g ON g.id = t.genre_id WHERE t.id IN (${list})`,
     ))
       found.set(song.id, {
@@ -142,7 +152,7 @@ export const songFacts = (db: LibraryDatabase, ids: readonly number[]): SongFact
         artistIds: credits.get(song.id) ?? [],
         favorite: song.favorite === 1,
         missing: song.path === null,
-        fixable: canFixSong({ ...song, hasLyrics: song.hasLyrics === 1 }),
+        fixable: song.needsSound === 1 || canFixSong({ ...song, hasLyrics: song.hasLyrics === 1 }),
       });
   }
   return ids.flatMap((id) => found.get(id) ?? []);
@@ -181,6 +191,7 @@ export const songMenu = (
       {
         title: entry.song.title,
         streamed: true,
+        needsSound: lookupsEnabled(db) && missingMenuSound(db, [], [entry.song.videoId]),
         downloaded: facts.hasFile,
         favorite: facts.starred,
         inPlaylist,
@@ -314,6 +325,7 @@ export const runSongAction = async (
       return { kind: "removed", count: ids.length };
     case "fixSong":
     case "fixSongs": {
+      if (streams.length && lookupsEnabled(db)) requestSound(db, { songs: streams });
       const result = await ports.fixSongs(ids);
       ports.changed();
       return { kind: "fixed", ...result };

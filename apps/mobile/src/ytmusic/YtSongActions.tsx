@@ -33,6 +33,9 @@ import type { ArtistRow } from "@wave/client";
 import { openAddToPlaylist } from "@/library/PlaylistSheets";
 import { removePlaylistEntry } from "@/library/playlists";
 import { currentPath } from "@/library/routes";
+import { readMenuSound } from "@/library/findLyricsAndGenre";
+import { lyricsAndGenreLookupsEnabled } from "@/settings/lyricsAndGenre";
+import { soundDemand } from "@/dj/soundDemand";
 import { readSongStates, songStatesRead } from "@/library/songStates";
 import { pressedMenuAllowed, pressedRect } from "@/motion/pressedRect";
 import type { NativeYtSong } from "@/native/waveYtMusic";
@@ -77,11 +80,14 @@ export const openYtSongActions = (song: NativeYtSong, options: YtSongMenuOptions
   // The row stays highlighted meanwhile: the card opens inside the follow-up, once the stars
   // and dislikes it plans from have been read.
   void followUp(() =>
-    (songStatesRead() ? Promise.resolve() : readSongStates()).then(() => {
+    Promise.all([
+      lyricsAndGenreLookupsEnabled() ? readMenuSound([], [song.videoId]) : false,
+      songStatesRead() ? undefined : readSongStates(),
+    ]).then(([missingSound]) => {
       if (!allowed()) return;
       // The card's close, given once it renders (its `render` runs once per open).
       let close: () => void = nothing;
-      const menu = ytSongMenuOnce(song, options, () => close());
+      const menu = ytSongMenuOnce(song, options, () => close(), missingSound);
       openOverlay({
         label: song.title,
         anchor,
@@ -114,6 +120,7 @@ type Entry =
         | "magicQueue"
         | "addToPlaylist"
         | "removeFromPlaylist"
+        | "fixSong"
         | "releaseDate"
         | "share"
         | "select"
@@ -161,6 +168,7 @@ const menuEntries = (
 
 /** What a YT Music song's menu or swipe plans from, besides the stores as they are now. */
 interface YtSongPlan {
+  readonly missingSound?: boolean;
   readonly playlistItem: PlaylistPlace | undefined;
   readonly selectable: boolean;
   readonly playing?: boolean | undefined;
@@ -178,7 +186,15 @@ interface YtSongPlan {
  */
 const ytSongPlanNow = (
   song: NativeYtSong,
-  { playlistItem, selectable, playing, ytMusic, artists, downloads }: YtSongPlan,
+  {
+    playlistItem,
+    selectable,
+    playing,
+    ytMusic,
+    artists,
+    downloads,
+    missingSound = false,
+  }: YtSongPlan,
   find: FindInLibrary,
   at: string,
   inLibrary: boolean,
@@ -186,6 +202,7 @@ const ytSongPlanNow = (
   const entries = menuEntries(
     artists,
     {
+      missingSound: missingSound && lyricsAndGenreLookupsEnabled(),
       inPlaylist: playlistItem !== undefined,
       favorite: ytSongStarredNow(song.videoId, find(song)),
       disliked: ytSongDislikedNow(song.videoId, find(song)),
@@ -222,10 +239,12 @@ const ytSongMenuOnce = (
   song: NativeYtSong,
   { playlistItem, onSelect, playing, magicQueue }: YtSongMenuOptions,
   finish: () => void,
+  missingSound: boolean,
 ): YtSongMenu => {
   // A playlist's entry opens this menu with YT Music off too: then nothing is asked of YouTube.
   const ytMusic = ytMusicEnabled();
   const plan = (artists: StreamedArtistLink<ArtistRow> | undefined): YtSongPlan => ({
+    missingSound,
     playlistItem,
     selectable: onSelect !== undefined,
     playing,
@@ -331,8 +350,13 @@ const run = (
     return;
   }
   switch (entry.action) {
+    case "fixSong":
+      soundDemand.streams([song]);
+      return;
     case "editSong":
-      openSongEdits(streamedReleaseSong(song, find(song)), entry.edits, nothing);
+      openSongEdits(streamedReleaseSong(song, find(song)), entry.edits, () =>
+        soundDemand.streams([song]),
+      );
       return;
     case "playNext":
       void playYtNext([song]);

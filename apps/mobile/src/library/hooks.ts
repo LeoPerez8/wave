@@ -117,6 +117,17 @@ const storeQuery = <A>(
   // oxlint-disable-next-line react/rules-of-hooks -- Effect Service.use resolves a service; it is not a React Hook.
   libraryQuery(key, reads, LibraryStore.use(read));
 
+export const useMissingMenuSound = (ids: number[], videos: string[], playlists: number[]) => {
+  const key = JSON.stringify([ids, videos, playlists]);
+  const query = useMemo(() => {
+    const args = JSON.parse(key) as [number[], string[], number[]];
+    return args.some((rows) => rows.length)
+      ? storeQuery(`missingMenuSound:${key}`, TRACKS, (store) => store.missingMenuSound(...args))
+      : null;
+  }, [key]);
+  return useLibraryQuery(query, false);
+};
+
 const listMissingSongs = storeQuery("missingSongs", TRACKS, (store) => store.missingSongs());
 const NO_MISSING_SONGS: readonly MissingTrack[] = [];
 

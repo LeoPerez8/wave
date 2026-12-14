@@ -52,3 +52,59 @@ export const djAudioFeaturesByIsrc = (
   }
   return features;
 };
+
+export const soundFields = [
+  "energy",
+  "valence",
+  "acousticness",
+  "tempo",
+  "danceability",
+  "instrumentalness",
+  "speechiness",
+  "liveness",
+  "key",
+  "mode",
+] as const;
+export type SoundField = (typeof soundFields)[number];
+export type SoundProfile = Partial<Record<SoundField, number>>;
+
+/** As for DJ, take the lower median, but retain each dimension independently. */
+export const soundProfilesByIsrc = (
+  rows: readonly unknown[],
+): ReadonlyMap<string, SoundProfile> => {
+  const groups = new Map<string, Partial<Record<SoundField, number[]>>>();
+  for (const value of rows) {
+    if (!value || typeof value !== "object") continue;
+    const row = value as Record<string, unknown>;
+    const code = typeof row.isrc === "string" ? row.isrc.toUpperCase() : "";
+    if (!ISRC.test(code)) continue;
+    const group: Partial<Record<SoundField, number[]>> = groups.get(code) ?? {};
+    for (const field of soundFields) {
+      const n = row[field];
+      if (typeof n !== "number" || !Number.isFinite(n)) continue;
+      if (
+        field === "tempo"
+          ? n <= 0
+          : field === "key"
+            ? !Number.isInteger(n) || n < 0 || n > 11
+            : field === "mode"
+              ? n !== 0 && n !== 1
+              : !unitNumber(n)
+      )
+        continue;
+      (group[field] ??= []).push(n);
+      groups.set(code, group);
+    }
+  }
+  const result = new Map<string, SoundProfile>();
+  for (const [code, group] of groups) {
+    const profile: SoundProfile = {};
+    for (const field of soundFields) {
+      const values = group[field];
+      if (values)
+        profile[field] = values.sort((a, b) => a - b)[Math.floor((values.length - 1) / 2)]!;
+    }
+    result.set(code, profile);
+  }
+  return result;
+};

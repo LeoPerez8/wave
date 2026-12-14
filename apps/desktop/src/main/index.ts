@@ -32,6 +32,7 @@ import { jvmCommand, spawnLines } from "./kotlin/spawn.ts";
 import { guardWindow, windowWebPreferences } from "./security.ts";
 import { DesktopLibrary, desktopLibraryLayer } from "./library/library.ts";
 import { startDesktopGenres, wakeGenrePass } from "./library/genreClassification.ts";
+import { startDesktopSound, requestSound } from "./library/soundProfiles.ts";
 import { desktopPlaylistsLayer } from "./library/playlists.ts";
 import { nativeImageCodec } from "./library/nativeImageCodec.ts";
 import { Database } from "@wave/client";
@@ -57,6 +58,11 @@ import { downloadsLayer } from "./downloads/downloadsLayer.ts";
 import { keyringHost } from "./downloads/keyring.ts";
 import type { KotlinEvent } from "./kotlin/protocol.ts";
 import { ytFeaturesLayer } from "./yt/ytServices.ts";
+import {
+  desktopQueueCapture,
+  desktopSampledSeeds,
+  sampledCaptureRun,
+} from "./yt/queueCaptureStore.ts";
 import { lyricsLayer } from "./lyrics/lyrics.ts";
 import { geniusLyricsSearchLayer } from "./lyrics/geniusLyricsSearchLayer.ts";
 import { guardCapture } from "./recognize/capturePermissions.ts";
@@ -223,6 +229,9 @@ const openedFiles = createOpenedFiles({ play: (paths) => playOpenedFiles(paths) 
 // Tests and the gate run with WAVE_SILENT_AUDIO=1: the engine opens no device (output.rs), and
 // Chromium's own sound, such as the media session's silent element, is muted too (#1927).
 if (process.env["WAVE_SILENT_AUDIO"] === "1") app.commandLine.appendSwitch("mute-audio");
+
+/** Research capture (#2153): sampled Magic Queue sessions to start at launch, if any. */
+const sampledRun = sampledCaptureRun(process.env);
 
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
@@ -577,7 +586,21 @@ else {
             ),
           ).pipe(
             Layer.provideMerge(
-              ytFeaturesLayer({ online: () => net.isOnline(), language: () => language }).pipe(
+              ytFeaturesLayer({
+                online: () => net.isOnline(),
+                language: () => language,
+                ...(process.env["WAVE_QUEUE_CAPTURE"] === "1"
+                  ? { capture: desktopQueueCapture(app.getPath("userData")) }
+                  : {}),
+                ...(sampledRun === null
+                  ? {}
+                  : {
+                      sampleCaptures: {
+                        ...sampledRun,
+                        used: () => desktopSampledSeeds(app.getPath("userData")),
+                      },
+                    }),
+              }).pipe(
                 Layer.provideMerge(
                   playlists.pipe(
                     Layer.provideMerge(
@@ -678,8 +701,10 @@ else {
     );
     // The queue's position and the play so far are saved before the app exits.
     let quitting = false;
+    let stopSound: (() => void) | undefined;
     let quitReady = false;
     const closeServices = () => {
+      stopSound?.();
       let timer: ReturnType<typeof setTimeout> | undefined;
       // The genre pass stops after its lookup under way, or is left behind after a second.
       const pass = genres;
@@ -753,6 +778,15 @@ else {
     // Genres for songs without one: a counted stream at once, the Library while Wave is idle.
     const desktopLibrary = await runtime.runPromise(DesktopLibrary);
     if (!quitting) {
+      const stop = startDesktopSound(
+        db,
+        () => net.isOnline() && lookupsEnabled(db) && desktopLibrary.status().status !== "scanning",
+      );
+      const unsubscribe = desktopLibrary.subscribe(() => requestSound(db));
+      stopSound = () => {
+        unsubscribe();
+        stop();
+      };
       genres = startDesktopGenres({
         db,
         enabled: () => lookupsEnabled(db),

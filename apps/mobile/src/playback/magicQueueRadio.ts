@@ -1,4 +1,5 @@
 /** Magic Queue reads its seed's radio and ranks it with the last available Wave signals. */
+import { soundDemand } from "@/dj/soundDemand";
 import {
   catalogSeedKey,
   djFirstRadioSong,
@@ -111,11 +112,11 @@ const readMoodFeatures = (
   Effect.gen(function* () {
     // The catalog's features by a join, not its thousands of video ids (#1584).
     const moodFeatures =
-      mood.length === 0 && !transitions
+      mood.length === 0
         ? new Map()
         : yield* store.djCatalogMoodFeatures().pipe(Effect.orElseSucceed(() => new Map()));
     const libraryMoodFeatures =
-      mood.length === 0 && !transitions
+      mood.length === 0
         ? new Map()
         : yield* store.djLibraryMoodFeatures().pipe(Effect.orElseSucceed(() => new Map()));
     const genreRows =
@@ -125,7 +126,13 @@ const readMoodFeatures = (
             .songGenres(catalog.map(({ song }) => song.videoId))
             .pipe(Effect.orElseSucceed(() => []));
     const moodGenres = new Map(genreRows.map(({ id, genre }) => [String(id), genre] as const));
-    return { moodFeatures, libraryMoodFeatures, moodGenres };
+    const transitionSound = transitions
+      ? yield* store.transitionProfiles().pipe(Effect.orElseSucceed(() => new Map()))
+      : libraryMoodFeatures;
+    const streamSound = transitions
+      ? yield* store.streamTransitionProfiles().pipe(Effect.orElseSucceed(() => new Map()))
+      : moodFeatures;
+    return { moodFeatures, libraryMoodFeatures, moodGenres, transitionSound, streamSound };
   });
 
 /**
@@ -195,6 +202,10 @@ export const startMagicRadioRead = (
     const yt = yield* YtMusic;
     const context = yield* Effect.context<LibraryStore>();
     const seeds = drawn.length > 0 ? drawn : [legacySeed(session)];
+    soundDemand.videos([
+      ...session.seedVideoIds,
+      ...seeds.flatMap((seed) => (seed.videoId ? [seed.videoId] : [])),
+    ]);
     const liked = ((sessionNow?.() ?? session).likedRadios ?? []).filter(
       (radio) =>
         !seeds.some(
@@ -316,12 +327,10 @@ const rankMagicRadios = (
     const store = yield* LibraryStore;
     // A DJ session's own moods, else Magic Queue's, read once for the batch (#2088).
     const mood = magicSessionMoodsNow(sessionNow?.() ?? session);
-    const { moodFeatures, libraryMoodFeatures, moodGenres } = yield* readMoodFeatures(
-      store,
-      mood,
-      catalog,
-      MAGIC_QUEUE_TRANSITIONS_EXPERIMENT && session.dj === undefined,
-    );
+    const transitionProfiles =
+      MAGIC_QUEUE_TRANSITIONS_EXPERIMENT || process.env.EXPO_PUBLIC_WAVE_QUEUE_CAPTURE === "1";
+    const { moodFeatures, libraryMoodFeatures, moodGenres, transitionSound, streamSound } =
+      yield* readMoodFeatures(store, mood, catalog, transitionProfiles && session.dj === undefined);
     const artists = [...new Set(seeds.flatMap((seed) => seed.artists))];
     const readers = radioReaders(yt, context);
     // Every Library song and artist, so in slices (#1448).
@@ -437,8 +446,10 @@ const rankMagicRadios = (
           radios.flatMap((radio) => radio.audio),
         ).pipe(Effect.orElseSucceed(() => undefined));
         // A stream's own genre, or its hint, as a Library song's: one read for the radios' songs.
+        const radioVideos = radios.flatMap((radio) => radio.audio.map((song) => song.videoId));
+        soundDemand.videos(radioVideos);
         const streamGenres = yield* store
-          .streamGenres(radios.flatMap((radio) => radio.audio.map((song) => song.videoId)))
+          .streamGenres(radioVideos)
           .pipe(Effect.orElseSucceed((): ReadonlyMap<string, StreamGenres> => new Map()));
         const signals = current.radioSignals;
         // Ranked in background slices (#1350): a batch never holds the JS thread past 8 ms at a time.
@@ -537,8 +548,13 @@ const rankMagicRadios = (
     return {
       candidates,
       likedCandidates,
-      transitionData: MAGIC_QUEUE_TRANSITIONS_EXPERIMENT
-        ? { previousFound, playableMagic, moodFeatures, libraryMoodFeatures }
+      transitionData: transitionProfiles
+        ? {
+            previousFound,
+            playableMagic,
+            moodFeatures: streamSound,
+            libraryMoodFeatures: transitionSound,
+          }
         : null,
       fallback,
       ranked: songs,

@@ -1,5 +1,3 @@
-import type { DjAudioFeatures } from "./djMood.ts";
-
 /** Only an offline experiment until the listening decision is approved. */
 export const MAGIC_QUEUE_TRANSITIONS_EXPERIMENT = false;
 
@@ -18,10 +16,12 @@ export interface MagicQueueTransitionSong {
 /** Cached, caller-supplied labels/features. Missing evidence leaves an edge stable. */
 export interface MagicQueueTransitionEvidence {
   readonly styles?: ReadonlyMap<string, readonly string[]>;
-  readonly features?: ReadonlyMap<string, DjAudioFeatures>;
+  readonly features?: ReadonlyMap<string, TransitionSound>;
 }
 
 export interface MagicQueueTransitionOptions extends MagicQueueTransitionEvidence {
+  /** Omitted for the tail-only control. Null means the seed is unknown. */
+  readonly seedSound?: TransitionSound | null;
   readonly enabled: boolean;
   /** The actual last playable queue entry immediately before this batch is appended. */
   readonly precedingTrackId: string | null;
@@ -32,10 +32,29 @@ export interface MagicQueueTransitionOptions extends MagicQueueTransitionEvidenc
   readonly improvementThreshold?: number;
 }
 
-const featureDistance = (a: DjAudioFeatures, b: DjAudioFeatures): number =>
-  0.5 * Math.abs(a.energy - b.energy) +
-  0.25 * Math.abs(a.valence - b.valence) +
-  0.25 * Math.abs(a.acousticness - b.acousticness);
+const dimensions = ["energy", "valence", "acousticness"] as const;
+type Dimension = (typeof dimensions)[number];
+export type TransitionSound = Partial<Record<Dimension, number | null>>;
+
+export const sharedSoundDimensions = (profiles: readonly (TransitionSound | undefined)[]) =>
+  dimensions.filter((key) =>
+    profiles.every((profile) => {
+      const value = profile?.[key];
+      return typeof value === "number" && value >= 0 && value <= 1;
+    }),
+  );
+
+// Keep the DJ experiment's double weight for energy, normalized over shared dimensions.
+const featureDistance = (a: TransitionSound, b: TransitionSound, keys: readonly Dimension[]) => {
+  let distance = 0;
+  let weight = 0;
+  for (const key of keys) {
+    const w = key === "energy" ? 2 : 1;
+    distance += w * Math.abs(a[key]! - b[key]!);
+    weight += w;
+  }
+  return distance / weight;
+};
 
 const styleDistance = (a: readonly string[], b: readonly string[]): number | null => {
   if (a.length === 0 || b.length === 0) return null;
@@ -58,8 +77,11 @@ export const magicTransitionDistance = (
     styleA === undefined || styleB === undefined ? null : styleDistance(styleA, styleB);
   const featureA = evidence.features?.get(a);
   const featureB = evidence.features?.get(b);
+  const keys = sharedSoundDimensions([featureA, featureB]);
   const byFeatures =
-    featureA === undefined || featureB === undefined ? null : featureDistance(featureA, featureB);
+    featureA === undefined || featureB === undefined || keys.length < 2
+      ? null
+      : featureDistance(featureA, featureB, keys);
   if (byStyle === null) return byFeatures;
   if (byFeatures === null) return byStyle;
   return (byStyle + byFeatures) / 2;
@@ -99,19 +121,23 @@ export const magicQueueTransitionOrder = <S extends MagicQueueTransitionSong>(
 
     const previousId = index === 0 ? options.precedingTrackId : ordered[index - 1]!.trackId;
     const nextId = ordered[index + 2]?.trackId;
-    const oldEntering = magicTransitionDistance(previousId, before.trackId, options);
-    const newEntering = magicTransitionDistance(previousId, after.trackId, options);
-    // Unknown entering edges stay in place, even when the next edge is known.
-    if (oldEntering === null || newEntering === null) continue;
-    let improvement = oldEntering - newEntering;
-
-    if (nextId !== undefined) {
-      const oldLeaving = magicTransitionDistance(after.trackId, nextId, options);
-      const newLeaving = magicTransitionDistance(before.trackId, nextId, options);
-      // Do not disturb an edge if its evidence is incomplete.
-      if (oldLeaving === null || newLeaving === null) continue;
-      improvement += oldLeaving - newLeaving;
-    }
+    const previous = options.features?.get(previousId);
+    const left = options.features?.get(before.trackId);
+    const right = options.features?.get(after.trackId);
+    const next = nextId === undefined ? undefined : options.features?.get(nextId);
+    if (!previous || !left || !right || (nextId !== undefined && !next)) continue;
+    const profiles = next ? [previous, left, right, next] : [previous, left, right];
+    const seed = options.seedSound;
+    if (seed === null) continue;
+    if (seed) profiles.push(seed);
+    const keys = sharedSoundDimensions(profiles);
+    if (keys.length < 2) continue;
+    // A smoother transition can advance only a song at least as close to the seed.
+    if (seed && featureDistance(seed, right, keys) > featureDistance(seed, left, keys)) continue;
+    // The middle edge is symmetric and cancels. Never mix in unvalidated style tags.
+    let improvement =
+      featureDistance(previous, left, keys) - featureDistance(previous, right, keys);
+    if (next) improvement += featureDistance(right, next, keys) - featureDistance(left, next, keys);
 
     if (!Number.isFinite(improvement) || improvement <= improvementThreshold) continue;
     // A swap cannot add adjacent repeats at either outside edge or inside the pair.

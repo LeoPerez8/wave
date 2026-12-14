@@ -1317,6 +1317,15 @@ export const BACKGROUND_JOBS: Record<string, { readonly turns: string }> = {
  * docs/performance/1358-frozen-tabs-memory.md.
  */
 export const MODULE_COLLECTIONS: Record<string, { readonly bound: string }> = {
+  "dj/soundDemand.ts#paths": {
+    bound: "at most 160 Fix Songs paths, cleared on each pass and when online lookups stop",
+  },
+  "dj/soundDemand.ts#songs": {
+    bound: "at most 160 stream descriptions, cleared on each pass and on opt-out",
+  },
+  "dj/soundDemand.ts#videos": {
+    bound: "at most 160 playback and radio video ids, cleared on each pass and on opt-out",
+  },
   "components/WaveMark.tsx#kept": {
     bound:
       "flow frames for at most 4 sizes (KEPT_SIZES), the oldest dropped first: Home's title waves and the Listening now lines'",

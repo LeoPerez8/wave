@@ -247,6 +247,44 @@ describe("itemActions", () => {
     assert.ok(!names(menu).includes("fixSong"));
   });
 
+  test("an eligible stream can prepare sound from its menu or playing card", () => {
+    assert.ok(ytSongActions(undefined, { missingSound: true }).some((e) => e.action === "fixSong"));
+    assert.deepEqual(
+      ytSongActions(undefined, { missingSound: true, playing: true }).find(
+        (e) => e.action === "editSong",
+      ),
+      {
+        action: "editSong",
+        edits: ["fixSong", "releaseDate"],
+      },
+    );
+  });
+
+  test("missing sound alone enables Fix Song, a mixed selection and saved playlist streams", () => {
+    const stream = { streamed: true, needsSound: true };
+    const file = { ...song(), fixable: false, needsSound: true };
+    for (const item of [stream, file]) {
+      assert.ok(names(itemActions(tracks([item], { onlineLookups: true }))).includes("fixSong"));
+      assert.ok(!names(itemActions(tracks([item]))).includes("fixSong"));
+    }
+    assert.ok(
+      names(
+        itemActions(tracks([file, stream], { surface: "selection", onlineLookups: true })),
+      ).includes("fixSongs"),
+    );
+    assert.ok(
+      names(
+        itemActions({
+          kind: "playlist",
+          here: "/library",
+          surface: "menu",
+          items: [{ songs: [stream] }],
+          onlineLookups: true,
+        }),
+      ).includes("fixSongs"),
+    );
+  });
+
   test("selection offers Fix Songs when any checked song is missing something", () => {
     const bar = (fixable: readonly boolean[]) =>
       names(

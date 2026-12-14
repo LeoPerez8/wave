@@ -1,4 +1,6 @@
 import { RADIUS, nowPlayingDownload } from "@wave/core";
+import { lyricsAndGenreLookupsEnabled } from "@/settings/lyricsAndGenre";
+import { readMenuSound } from "@/library/findLyricsAndGenre";
 import { LibraryStore } from "@/library/LibraryStore";
 
 import { appRuntime } from "@/library/runtime";
@@ -196,15 +198,19 @@ const openSongActions = (
   options: MenuOptions,
   anchor = pressedRect(),
 ): void => {
-  const open = () => {
+  const open = (missingSound = false) => {
     // The card's close, given once it renders (its `render` runs once per open).
     let close: () => void = notOpenYet;
-    const actions = songMenuActions(target, {
-      finish: () => close(),
-      onSelect: options.onSelect,
-      playing: options.playing,
-      magicQueue: options.magicQueue,
-    });
+    const actions = songMenuActions(
+      target,
+      {
+        finish: () => close(),
+        onSelect: options.onSelect,
+        playing: options.playing,
+        magicQueue: options.magicQueue,
+      },
+      missingSound,
+    );
     openItemCard(
       target,
       (closeCard) => {
@@ -224,14 +230,24 @@ const openSongActions = (
       anchor,
     );
   };
-  if (songStatesRead()) {
+  const item = target.kind === "track" ? target.items[0] : undefined;
+  const check = item && !("unsearched" in item) && lyricsAndGenreLookupsEnabled();
+  if (!check && songStatesRead()) {
     open();
     return;
   }
   const allowed = pressedMenuAllowed();
   void followUp(async () => {
-    await readSongStates();
-    if (allowed()) open();
+    const [missing] = await Promise.all([
+      check
+        ? readMenuSound(
+            "song" in item ? [item.song.id] : [],
+            "ytSong" in item ? [item.ytSong.videoId] : [],
+          )
+        : false,
+      songStatesRead() ? undefined : readSongStates(),
+    ]);
+    if (allowed()) open(missing);
   });
 };
 

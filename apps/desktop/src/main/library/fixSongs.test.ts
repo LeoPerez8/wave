@@ -9,6 +9,7 @@ import type { FoundTags, SongLookup } from "@wave/core";
 import type { SongTags } from "../../shared/tags.ts";
 import { fixSongs, type WriteSong } from "./fixSongs.ts";
 import { createScanner } from "./scanner.ts";
+import { songFacts } from "./songActions.ts";
 
 const FOUND: FoundTags = {
   lyrics: { text: "[00:01.00]Pink moon is on its way", synced: true },
@@ -32,6 +33,7 @@ test("Fix Songs looks up what a song lacks, writes it into the file and the Libr
     (path.endsWith("Complete.mp3")
       ? {
           title: "Place to Be",
+          isrc: "USRC17607839",
           artist: "Nick Drake",
           album: "Pink Moon",
           genre: "Folk",
@@ -56,13 +58,16 @@ test("Fix Songs looks up what a song lacks, writes it into the file and the Libr
     },
   });
   const asked: SongLookup[] = [];
+  const requested: string[] = [];
   const written: Parameters<WriteSong>[0][] = [];
   try {
     await scanner.refresh();
     const ids = scanner.songs(0, 20).items.map((song) => song.id);
+    assert.equal(songFacts(db, ids).find((song) => song.title === "Place to Be")?.fixable, true);
     const result = await fixSongs(
       {
         db,
+        sound: (paths) => requested.push(...paths),
         lookUp: async (song) => {
           asked.push(song);
           return FOUND;
@@ -90,6 +95,10 @@ test("Fix Songs looks up what a song lacks, writes it into the file and the Libr
       },
       ids,
     );
+    assert.deepEqual(requested.map((path) => path.split("/").at(-1)).sort(), [
+      "Complete.mp3",
+      "Pink Moon.mp3",
+    ]);
     assert.deepEqual(asked, [
       { title: "Pink Moon", artist: "Nick Drake", album: "Pink Moon", durationMs: 124000 },
     ]);

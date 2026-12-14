@@ -1429,6 +1429,7 @@ export const djMoodFeatures = sqliteTable("dj_mood_features", {
   mode: integer("mode"),
   checkedAt: integer("checked_at").notNull(),
   /** Lookups that failed in a row since the last answer (#1449): `DJ_MOOD_MAX_FAILURES` leaves it. */
+  evidence: text("evidence"),
   failures: integer("failures").notNull().default(0),
 });
 

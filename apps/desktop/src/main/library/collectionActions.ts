@@ -36,6 +36,8 @@ import { SELECTION_RUN_ACTIONS } from "../../shared/collectionActions.ts";
 import { MAX_TARGET_IDS, type SongTarget } from "../../shared/songActions.ts";
 import type { DesktopDownloadsShape } from "../downloads/downloadsLayer.ts";
 import { lookupsEnabled } from "../lookupSettings.ts";
+import { missingMenuSound } from "@wave/client/db/djLibraryMoodFeatures";
+import { requestSound } from "./soundProfiles.ts";
 import type { PlaybackShape } from "../playback/playback.ts";
 import type { YtMusicShape } from "../yt/ytMusic.ts";
 import { albumArtists } from "./artistPage.ts";
@@ -100,6 +102,8 @@ export const collectionMenu = (
   const artists = target.kind === "album" ? albumArtists(db, target.id) : [];
   const entries = itemActions({
     kind: target.kind,
+    missingSound:
+      onlineLookups && target.kind === "playlist" && missingMenuSound(db, [], [], [target.id]),
     items: [
       {
         artistIds: artists.map((artist) => artist.id),
@@ -207,6 +211,8 @@ const runOnSongs = async (
       return { kind: "playlist", name, added, alreadyIn };
     }
     case "fixSongs": {
+      const streams = songs.flatMap((entry) => (entry.source === "stream" ? [entry.song] : []));
+      if (streams.length && lookupsEnabled(db)) requestSound(db, { songs: streams });
       const result = await downloads.fixSongs(libraryIds(songs));
       playback.refresh();
       return { kind: "fixed", ...result };
@@ -297,7 +303,13 @@ export const selectionMenu = (
   const factsOf = (entry: CollectionSong): ActionItem[] => {
     if (entry.source === "library") return [facts.get(entry.track.id) ?? {}];
     if (entry.source !== "stream") return [];
-    return [{ streamed: true, downloaded: streamedLibraryFacts(db, entry.song).hasFile }];
+    return [
+      {
+        streamed: true,
+        needsSound: lookupsEnabled(db) && missingMenuSound(db, [], [entry.song.videoId]),
+        downloaded: streamedLibraryFacts(db, entry.song).hasFile,
+      },
+    ];
   };
   const items: DesktopSelectionItem[] = [
     ...songs.flatMap(factsOf).map((song) => ({ ...song, kind: "track" as const })),

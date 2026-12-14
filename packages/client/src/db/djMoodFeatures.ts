@@ -3,6 +3,9 @@ import { and, asc, eq, gt, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import {
   djMoodFeaturesSteps,
   finishSteps,
+  soundFields,
+  type SoundProfile,
+  type SoundField,
   type DjAudioFeatures,
   type DjMoodFeatureRow,
 } from "@wave/core";
@@ -50,6 +53,7 @@ export const pendingDjMoodSongs = (
   after: string,
   now: number,
   limit = DJ_MOOD_PAGE_SIZE,
+  requested?: readonly string[],
 ): DjMoodLookupPage => {
   const rows = db
     .select({ videoId: candidateSongs.videoId, song: candidateSongs.song })
@@ -58,10 +62,20 @@ export const pendingDjMoodSongs = (
     .where(
       and(
         gt(candidateSongs.videoId, after),
+        requested
+          ? sql`${candidateSongs.videoId} IN (SELECT value FROM json_each(${JSON.stringify(requested)}))`
+          : undefined,
+        // A compatible tagged copy belongs to the ISRC worker, including during backoff.
+        sql`${candidateSongs.videoId} NOT IN (SELECT video_id FROM sound_video_copies WHERE isrc IS NOT NULL)`,
         or(
           isNull(djMoodFeatures.videoId),
           and(
-            isNull(djMoodFeatures.energy),
+            or(
+              isNull(djMoodFeatures.energy),
+              isNull(djMoodFeatures.valence),
+              isNull(djMoodFeatures.acousticness),
+              isNull(djMoodFeatures.mode),
+            ),
             lte(djMoodFeatures.checkedAt, now - DJ_MOOD_MISS_TTL_MS),
           ),
         ),
@@ -89,7 +103,7 @@ export const pendingDjMoodSongs = (
 export interface DjMoodFeatureWrite {
   readonly videoId: string;
   readonly isrc: string | null;
-  readonly features: DjAudioFeatures | null;
+  readonly features: SoundProfile | null;
   readonly checkedAt: number;
   /**
    * The lookup failed rather than missed: the song is due again after `DJ_MOOD_RETRY_MS`, or,
@@ -121,19 +135,44 @@ export const keepDjMoodFeatures = (
     for (const write of writes) {
       if (!present.has(write.videoId)) continue;
       const known = tx
-        .select({ energy: djMoodFeatures.energy, failures: djMoodFeatures.failures })
+        .select()
         .from(djMoodFeatures)
         .where(eq(djMoodFeatures.videoId, write.videoId))
         .get();
-      if (known?.energy != null) continue;
+      if (
+        known?.energy != null &&
+        known.valence != null &&
+        known.acousticness != null &&
+        known.mode != null
+      )
+        continue;
+      const evidence: Partial<
+        Record<
+          SoundField,
+          { value: number; at: number; source: string; confidence: string; version: number }
+        >
+      > = JSON.parse(known?.evidence ?? "{}");
+      const conflict = known?.isrc && write.isrc && known.isrc !== write.isrc;
+      for (const field of soundFields) {
+        const value = write.features?.[field];
+        if (!conflict && value !== undefined && !evidence[field])
+          evidence[field] = {
+            value,
+            at: write.checkedAt,
+            source: "reccobeats",
+            confidence: "metadata",
+            version: 1,
+          };
+      }
       const failures = write.failed ? (known?.failures ?? 0) + 1 : 0;
       const retried = write.failed && failures < DJ_MOOD_MAX_FAILURES;
       const values = {
-        isrc: write.isrc,
-        energy: write.features?.energy ?? null,
-        valence: write.features?.valence ?? null,
-        acousticness: write.features?.acousticness ?? null,
-        mode: write.features?.mode ?? null,
+        isrc: known?.isrc ?? write.isrc,
+        evidence: JSON.stringify(evidence),
+        energy: evidence.energy?.value ?? null,
+        valence: evidence.valence?.value ?? null,
+        acousticness: evidence.acousticness?.value ?? null,
+        mode: evidence.mode?.value ?? null,
         // A failed lookup is kept as a miss that expires after the retry wait, not the miss TTL.
         checkedAt: retried
           ? write.checkedAt - DJ_MOOD_MISS_TTL_MS + DJ_MOOD_RETRY_MS
@@ -161,9 +200,10 @@ export const djMoodFeatureRows = (
   videoIds.length === 0
     ? []
     : db.all<DjMoodFeatureRow>(sql`SELECT video_id AS id, energy, valence, acousticness, mode
-        FROM dj_mood_features
+        FROM (SELECT video_id,energy,valence,acousticness,mode FROM dj_mood_features
+          UNION ALL SELECT * FROM stream_library_sound)
         WHERE video_id IN (SELECT value FROM json_each(${JSON.stringify(videoIds)}))
-          AND energy IS NOT NULL`);
+          AND (energy IS NOT NULL OR valence IS NOT NULL OR acousticness IS NOT NULL)`);
 
 /**
  * The kept feature rows of every candidate catalog song, misses left out: what
@@ -174,7 +214,8 @@ export const djCatalogMoodFeatureRows = (db: LibraryDatabase): DjMoodFeatureRow[
   db.all<DjMoodFeatureRow>(sql`SELECT f.video_id AS id, f.energy, f.valence, f.acousticness, f.mode
     FROM dj_mood_features AS f
     JOIN candidate_songs AS c ON c.video_id = f.video_id
-    WHERE f.energy IS NOT NULL`);
+    WHERE f.energy IS NOT NULL OR f.valence IS NOT NULL OR f.acousticness IS NOT NULL
+    UNION ALL SELECT * FROM stream_library_sound`);
 
 /** Cached feature rows for the requested videos; misses are omitted. */
 export const selectDjMoodFeatures = (

@@ -1,4 +1,5 @@
 import { currentLocalisation } from "@/localisation/localisation";
+import { soundDemand } from "@/dj/soundDemand";
 /**
  * Fix Song as the owner starts it: on songs from a menu or the selection bar,
  * or on the whole Library from Settings. Every run goes on in the background
@@ -238,6 +239,7 @@ const startRun = async (
  * they join it. With none missing anything, nothing runs.
  */
 export const fixSongs = async (songs: readonly TaggableSong[]): Promise<void> => {
+  soundDemand.fix(songs);
   if (fixRun !== null && !fixRun.controller.signal.aborted) {
     const added = join(fixRun, songs);
     if (added > 0) appLog("info", TAG, `Fix Songs added ${added} songs to the run`);
@@ -256,6 +258,7 @@ export const fixSongs = async (songs: readonly TaggableSong[]): Promise<void> =>
  * background. Does nothing while a run goes on.
  */
 export const startLibraryLookup = async (): Promise<void> => {
+  soundDemand.fix();
   if (fixRun !== null) return;
   await startRun("the whole Library", () =>
     appRuntime.runPromise(
@@ -270,6 +273,11 @@ export const startLibraryLookup = async (): Promise<void> => {
 export const cancelFixSongs = (): void => {
   fixRun?.controller.abort();
 };
+
+export const readMenuSound = (ids: number[], videos: string[]) =>
+  appRuntime
+    .runPromise(Effect.flatMap(LibraryStore, (store) => store.missingMenuSound(ids, videos, [])))
+    .catch(() => false);
 
 let showingSummary = false;
 

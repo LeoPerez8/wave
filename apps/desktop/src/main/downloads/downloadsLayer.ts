@@ -26,6 +26,7 @@ import type { KotlinEvent } from "../kotlin/protocol.ts";
 import { browseTrackIds } from "../library/browse.ts";
 import { browseRows } from "../library/browseListing.ts";
 import { fixSongs, type FixSongsRunOptions } from "../library/fixSongs.ts";
+import { requestSound } from "../library/soundProfiles.ts";
 import { createLibraryFixRun, type LibraryFixRun } from "../library/lyricsAndTags.ts";
 import { DesktopLibrary } from "../library/library.ts";
 import { preference, savePreference } from "../preferences.ts";
@@ -195,6 +196,7 @@ export const downloadsLayer = (options: DownloadsLayerOptions) =>
         return fixSongs(
           {
             db,
+            sound: (paths, signal) => requestSound(db, { paths }, signal),
             lookUp,
             writeSong: async (params) =>
               (await Effect.runPromise(kotlin.call("tags.writeSong", params))) as
