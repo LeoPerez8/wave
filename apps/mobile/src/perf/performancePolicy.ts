@@ -1261,6 +1261,10 @@ export const OWN_PRESS: Record<string, Exception> = {
  * on their own, by file, and say why that isn't background work or why it can't move yet.
  */
 export const OWN_DEFERRALS: Record<string, { readonly reason: string }> = {
+  "chrome/tabScreens.tsx": {
+    reason:
+      "A tab can freeze again only after the native screen commits its inactive state (#2232). The microtask updates that UI flag after the commit so a hidden tab need not stay live behind queued background jobs.",
+  },
   "lib/leavingScreen.ts": {
     reason:
       "The leaving screen's release (#1605) waits one microtask so a navigation step superseded in the same turn hands its screen over instead of releasing it; its 2 s cap is a plain timer. Neither is background work.",

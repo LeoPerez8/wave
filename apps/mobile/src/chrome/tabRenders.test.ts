@@ -36,31 +36,24 @@ const [{ renderTabScreens }, ui] = await loadWithStubs<
   [typeof import("./tabScreens.tsx"), typeof import("./uiTabSwitch.ts")]
 >([import.meta.resolve("./tabScreens.tsx"), import.meta.resolve("./uiTabSwitch.ts")], {
   ...nativeStubs(),
-  // As react-native-screens' screen: it renders on each of its parent's renders and hands its
-  // children on, and a screen being hidden renders once more, then freezes (`DelayedFreeze`,
-  // react-freeze's suspender): it keeps its tree and renders nothing until it shows again.
+  // Use Screen's own freeze boundary. The native host receives only the activity states
+  // that make it past that boundary, even when the route has already changed.
   "react-native-screens": stubModule(
-    `import { createElement, Suspense, useEffect, useState } from ${JSON.stringify(import.meta.resolve("react"))};
-       const never = { then() {} };
-       const Suspender = ({ freeze, children }) => {
-         if (freeze) throw never;
-         return children;
+    `import { createElement, useLayoutEffect } from ${JSON.stringify(import.meta.resolve("react"))};
+       import delayed from ${JSON.stringify(import.meta.resolve("react-native-screens/lib/commonjs/components/helpers/DelayedFreeze.js"))};
+       const NativeScreen = ({ name, activityState, children }) => {
+         useLayoutEffect(() => {
+           globalThis.__tabRendersTest.frozen.delete(name);
+           return () => { globalThis.__tabRendersTest.frozen.add(name); };
+         }, [name]);
+         return createElement("native-screen", { name, activityState }, children);
        };
-       export const Screen = ({ activityState, freezeOnBlur, children }) => {
-         const [frozen, setFrozen] = useState(false);
-         const freeze = freezeOnBlur && activityState === 0;
-         useEffect(() => {
-           const id = setTimeout(() => setFrozen(freeze), 0);
-           return () => clearTimeout(id);
-         }, [freeze]);
+       export const Screen = ({ activityState, freezeOnBlur, shouldFreeze, children }) => {
+         const freeze = freezeOnBlur && (shouldFreeze ?? activityState === 0);
          // The tab's content, or under the view that hides an overlaid Home (#1572).
          const name = children.props.name ?? children.props.children.props.name;
-         useEffect(() => {
-           if (freeze && frozen) globalThis.__tabRendersTest.frozen.add(name);
-           else globalThis.__tabRendersTest.frozen.delete(name);
-         }, [freeze, frozen, name]);
-         return createElement(Suspense, { fallback: null },
-           createElement(Suspender, { freeze: freeze && frozen }, children));
+         return createElement(delayed.default, { freeze },
+           createElement(NativeScreen, { name, activityState }, children));
        };`,
   ),
   "@/lib/renderCost": stubModule(`
@@ -184,6 +177,53 @@ const route = (name: string, extra: Partial<TabRoute> = {}): TabRoute => ({
   ...extra,
 });
 const ROUTES: readonly TabRoute[] = KEPT.map((name) => route(name));
+
+test("a quick Playlists then Search detaches Playlists before it can freeze again (#2232)", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const names = ["index", "playlists", "search"];
+  const routes = names.map((name) => route(name));
+  const renderFn = renderTabScreens(names, WEAK);
+  let renderer!: ReactTestRenderer;
+  const show = (index: number) =>
+    act(() => {
+      const next = createElement(TabsNavigator, {
+        state: { routes, index },
+        options: {},
+        renderFn,
+      });
+      if (renderer) renderer.update(next);
+      else renderer = create(next);
+    });
+  const active = () =>
+    renderer.root
+      .findAllByType("native-screen" as never)
+      .filter((node) => node.props.activityState === 2)
+      .map((node) => node.props.name);
+  try {
+    await show(0);
+    await act(() => t.mock.timers.tick(1));
+    assert.deepEqual(active(), ["index"]);
+    await show(1);
+    assert.deepEqual(active(), ["playlists"]);
+    // Search commits before the timer from showing Playlists gets a turn.
+    await show(2);
+    assert.deepEqual(active(), ["search"]);
+    await act(() => t.mock.timers.tick(1));
+    assert.deepEqual(active(), ["search"]);
+    // Both hidden tabs should still freeze, and another burst can end on either one.
+    assert.ok(harness.frozen.has("playlists"));
+    assert.ok(harness.frozen.has("index"));
+    for (const index of [1, 0, 1, 2, 0]) {
+      await show(index);
+      assert.deepEqual(active(), [names[index]]);
+    }
+    await act(() => t.mock.timers.tick(1));
+    assert.deepEqual(active(), ["index"]);
+    assert.ok(harness.frozen.has("search"));
+  } finally {
+    await act(() => renderer.unmount());
+  }
+});
 
 const mount = async (screens?: typeof WEAK, attached?: readonly string[]) => {
   const renderFn = renderTabScreens(KEPT, screens, attached);
