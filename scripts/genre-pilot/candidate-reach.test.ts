@@ -66,7 +66,7 @@ test("count ten dimensions on the same code and distinguish ambiguous profiles",
   const partial = candidateReach(
     [copy],
     ["x"],
-    [{ ...miss, matchedRows: 1, isrcs: [code] }],
+    [{ ...miss, matchedRows: 1, isrcs: [code.toLowerCase()] }],
     [],
     new Map([[code, { energy: 0, valence: 0, acousticness: 0 }]]),
   );
