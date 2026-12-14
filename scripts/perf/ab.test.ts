@@ -1,0 +1,101 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+
+import { callOf, compareArms, mannWhitney, sampleOf, spread, type ArmStep } from "./ab.ts";
+import type { StepRecord } from "./metrics.ts";
+
+const step = (over: Partial<StepRecord> & { interactionMarks?: string[] }): StepRecord =>
+  ({
+    type: "step",
+    run: "r",
+    scenario: "tab-switch",
+    variant: "idle",
+    measure: "tab",
+    iteration: 0,
+    index: 0,
+    responseMs: 100,
+    firstFrameMs: 40,
+    frames: { deadlineMissed: 1 },
+    threadWork: { uiMs: 10, renderMs: 5, jsMs: 3, processMs: 20 },
+    ...over,
+  }) as unknown as StepRecord;
+
+describe("spread", () => {
+  it("gives the median, the middle half and the extremes", () => {
+    assert.deepEqual(spread([5, 1, 3, 2, 4]), { n: 5, median: 3, p25: 2, p75: 4, min: 1, max: 5 });
+    assert.equal(spread([]), null);
+  });
+});
+
+describe("mannWhitney", () => {
+  it("finds two clearly apart samples different and two alike ones not", () => {
+    const a = [8, 8.5, 9, 7.5, 8.2, 8.1, 7.9, 8.4];
+    const b = [14, 13.5, 14.2, 15, 13.8, 14.1, 13.9, 14.4];
+    assert.ok(mannWhitney(a, b) < 0.01);
+    assert.ok(mannWhitney(a, [...a].reverse()) > 0.5);
+  });
+
+  it("copes with every value tied", () => {
+    assert.equal(mannWhitney([1, 1, 1], [1, 1, 1]), 1);
+  });
+});
+
+describe("callOf", () => {
+  const s = (median: number, n = 10) => ({
+    n,
+    median,
+    p25: median,
+    p75: median,
+    min: median,
+    max: median,
+  });
+
+  it("calls an 8 to 14 ms rise slower, long before a frame is missed", () => {
+    assert.equal(callOf(s(8), s(14), 0.001), "B slower");
+    assert.equal(callOf(s(14), s(8), 0.001), "B faster");
+  });
+
+  it("makes no call on a difference the test doesn't find, or too small to matter", () => {
+    assert.equal(callOf(s(8), s(14), 0.2), "no difference");
+    assert.equal(callOf(s(100), s(103), 0.001), "no difference");
+  });
+
+  it("makes no call on fewer than five samples a side", () => {
+    assert.equal(callOf(s(8, 4), s(14), 0.001), "too few");
+  });
+});
+
+describe("sampleOf", () => {
+  it("takes first content from a settled interaction mark, after the hold delay", () => {
+    const mark = JSON.stringify({ outcome: "settled", inputMs: 1000, contentMs: 1043 });
+    assert.equal(sampleOf(step({ interactionMarks: [mark] })).firstContentMs, 43);
+  });
+
+  it("falls back to the expected mark, then to the first frame", () => {
+    assert.equal(sampleOf(step({})).firstContentMs, 100);
+    assert.equal(sampleOf(step({ responseMs: null })).firstContentMs, 40);
+  });
+});
+
+describe("compareArms", () => {
+  const arm = (ui: number, busy = false): ArmStep[] =>
+    Array.from({ length: 6 }, (_, i) => ({
+      step: step({ threadWork: { uiMs: ui + i * 0.1, renderMs: 5, jsMs: 3, processMs: 20 } }),
+      busy,
+    }));
+
+  it("calls each thread's work per interaction", () => {
+    const [row] = compareArms(arm(8), arm(14));
+    assert.equal(row?.interaction, "tab-switch/tab");
+    const ui = row?.metrics.find((m) => m.metric === "uiMs");
+    assert.equal(ui?.call, "B slower");
+    assert.equal(ui?.deltaMs, 6);
+    assert.equal(row?.metrics.find((m) => m.metric === "renderMs")?.call, "no difference");
+  });
+
+  it("leaves out steps from a busy PC unless asked to keep them", () => {
+    const b = [...arm(14), ...arm(40, true)];
+    assert.equal(compareArms(arm(8), b)[0]?.metrics[0]?.b?.n, 6);
+    assert.equal(compareArms(arm(8), b, true)[0]?.metrics[0]?.b?.n, 12);
+  });
+});

@@ -10,6 +10,7 @@ import {
   formatPhases,
   formatSummary,
   formatWakeups,
+  threadWork,
   stepMetrics,
   summarize,
   threadWakeups,
@@ -552,5 +553,29 @@ describe("summarize, screen-off wake-ups", () => {
     const rows = compareSummaries(summarize([off(120, 400)]), summarize([off(2, 30)]));
     const js = rows.find((row) => row.metric === "JS wake-ups/min median");
     assert.equal(js?.change, -118);
+  });
+});
+
+describe("threadWork", () => {
+  const read = (ui: number, render: number, js: number, pid = "10") => ({
+    pid,
+    threads: new Map([
+      [pid, { name: "dev.leoperez.wa", cpuNs: ui * 1e6 }],
+      ["11", { name: "RenderThread", cpuNs: render * 1e6 }],
+      ["12", { name: "mqt_v_js", cpuNs: js * 1e6 }],
+    ]),
+  });
+
+  it("gives each thread's CPU time between the readings, in ms", () => {
+    assert.deepEqual(threadWork(read(100, 50, 20), read(108, 55, 34)), {
+      uiMs: 8,
+      renderMs: 5,
+      jsMs: 14,
+      processMs: 27,
+    });
+  });
+
+  it("is null across a restart, when the pid changed", () => {
+    assert.equal(threadWork(read(100, 50, 20), read(108, 55, 34, "99")), null);
   });
 });

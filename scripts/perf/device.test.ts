@@ -10,6 +10,7 @@ import {
   parseGfxinfo,
   parseMeminfo,
   parsePackage,
+  parseThreadCpu,
   parseRefreshRate,
   parseThermalStatus,
   parseThreadSwitches,
@@ -409,4 +410,18 @@ it("keeps a reported presentation separate from frame completion and rejects mis
   );
   assert.deepEqual(frames[0]?.presentation, { token: "9001", atMs: 81000115 });
   assert.equal(frames[1]?.presentation, undefined);
+});
+
+describe("parseThreadCpu", () => {
+  it("reads the pid and each thread's ns on CPU", () => {
+    const read = parseThreadCpu(
+      "pid 4242\n4242 18000000 dev.leoperez.wa\n4310 9000000 RenderThread\n",
+    );
+    assert.equal(read?.pid, "4242");
+    assert.deepEqual(read?.threads.get("4310"), { name: "RenderThread", cpuNs: 9_000_000 });
+  });
+
+  it("is null when the app isn't running", () => {
+    assert.equal(parseThreadCpu(""), null);
+  });
 });

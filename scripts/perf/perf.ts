@@ -12,6 +12,13 @@
 //        (--launch-settle: how long a launch settles before the steps, the fixture's launchSettleMs
 //        by default; a longer one lets the launch's background work start, e.g. a --stale scan)
 //        (--scenario glass runs the glass comparison's scenarios; --glass needs a perf build)
+//   node scripts/perf/perf.ts ab --a <apk> --b <apk> --scenario <a,b> [--rounds <n>] [--iterations <n>]
+//        [--a-label <l>] [--b-label <l>] [--compile <filter>] [--playing] [--busy-cores <n>]
+//        [--keep-busy] [--out <dir>] [--serial <s>] [--dry-run]
+//        (#2258: alternating A/B rounds on one emulator; per interaction the CPU work of the UI,
+//        render and JS threads and the time to first content, with median, spread and a call)
+//   run, ab and emulator-check queue: one measurement at a time on the PC (measureQueue.ts);
+//        the same command again waits for or shows the queued one's result, --again measures anew
 //   node scripts/perf/perf.ts emulator-check [--noise-ms <ms>] [--iterations <n>] [--apk <file>]
 //        [--artist <name>] [--playlist <name>] [--album <name>] [--yt-artist <name>] [--playing]
 //        [--serial <s>] (reference-taps, then fails on a JS block over 50 ms or a tap kind's p90 past its budget)
@@ -37,6 +44,10 @@ import {
   readGlassProbe,
 } from "../../packages/core/src/index.ts";
 import { compareRuns, windowFromSteps } from "./interactionRuns.ts";
+import { compareArms, formatComparisonTable, type ArmStep } from "./ab.ts";
+import { restoreData, runRounds, snapshotData, type Arm } from "./abRun.ts";
+import { emulatorPid, hostLoad, readProcessTimes } from "./hostLoad.ts";
+import { measurementKey, queued } from "./measureQueue.ts";
 import { adbDevice, installApk, listDevices } from "./adb.ts";
 import {
   checkApkProfile,
@@ -61,7 +72,7 @@ import { compareMemory, formatGrowth, formatMemoryComparison, memoryGrowth } fro
 import { compileWithBaseline, generateProfiles, readProfileState } from "./profileDevice.ts";
 import { DEFAULT_NOISE_MS, formatVerdict, runEmulatorCheck } from "./emulatorCheck.ts";
 import { comparability, reactCompilerOf, readResults, type Results } from "./results.ts";
-import { runPerf, type Device } from "./runner.ts";
+import { runPerf, type Device, type RunOptions } from "./runner.ts";
 import {
   ALL_SCENARIOS,
   GLASS_SCENARIOS,
@@ -125,6 +136,14 @@ const { values, positionals } = parseArgs({
     locale: { type: "string", default: "en" },
     song: { type: "string" },
     playing: { type: "boolean", default: false },
+    a: { type: "string" },
+    b: { type: "string" },
+    "a-label": { type: "string" },
+    "b-label": { type: "string" },
+    rounds: { type: "string", default: "6" },
+    "busy-cores": { type: "string" },
+    "keep-busy": { type: "boolean", default: false },
+    again: { type: "boolean", default: false },
   },
 });
 
@@ -408,7 +427,61 @@ const interactionFile = (i: number) => {
   return JSON.parse(readFileSync(path, "utf8"));
 };
 
-const commands: Record<string, () => Promise<void>> = {
+const sha256 = (file: string): string =>
+  createHash("sha256").update(readFileSync(file)).digest("hex");
+
+/** The runner's options from the command line, with [over] on top. */
+const perfOptions = (
+  over: Pick<RunOptions, "label" | "scenarios" | "out" | "apkFile"> & Partial<RunOptions>,
+): RunOptions => {
+  const manual: Record<string, string> = {};
+  for (const pair of values.meta) {
+    const at = pair.indexOf("=");
+    if (at < 1) fail(`--meta takes key=value, not ${pair}`);
+    manual[pair.slice(0, at)] = pair.slice(at + 1);
+  }
+  return {
+    package: fixture.package,
+    variants: ["idle"],
+    ...(values.iterations === undefined ? {} : { iterations: Number(values.iterations) }),
+    config: {
+      tabs: fixture.tabs,
+      artist: artist(),
+      playlist: playlist(),
+      album: values.album ?? fixture.album ?? null,
+      ytArtist: values["yt-artist"] ?? fixture.ytArtist ?? null,
+      song: values.song ?? (values["dry-run"] ? "Airbag" : null),
+    },
+    importLink: values["import-link"] ?? fixture.importLink,
+    settleMs: fixture.settleMs,
+    windowMs: fixture.windowMs,
+    launchSettleMs:
+      values["launch-settle"] === undefined
+        ? fixture.launchSettleMs
+        : Number(values["launch-settle"]),
+    memoryIdleMs: fixture.memoryIdleMs,
+    flushTimeoutMs: fixture.flushTimeoutMs,
+    playing: values.playing,
+    commit: values.commit ?? null,
+    runnerCommit: gitCommit(),
+    manual,
+    compile: values.compile ?? null,
+    glass: null,
+    perfetto: null,
+    dryRun: values["dry-run"],
+    log: (line) => console.log(line),
+    now: () => new Date(),
+    ...over,
+  };
+};
+
+/** Each step of the arms' results files, with whether its arm ran on a busy PC. */
+const armSteps = (runs: readonly { arm: Arm; out: string; busy: boolean }[], arm: Arm): ArmStep[] =>
+  runs
+    .filter((run) => run.arm === arm && existsSync(run.out))
+    .flatMap((run) => read(run.out).steps.map((step) => ({ step, busy: run.busy })));
+
+const commands: Record<string, () => Promise<{ out: string; report: string } | void>> = {
   scenarios: async () => {
     for (const scenario of SCENARIOS)
       console.log(`${scenario.name.padEnd(18)} ${scenario.iterations}x  ${scenario.summary}`);
@@ -492,12 +565,6 @@ const commands: Record<string, () => Promise<void>> = {
     const variants = values.variant.split(",") as Variant[];
     for (const variant of variants)
       if (!VARIANTS.includes(variant)) fail(`No variant named ${variant}.`);
-    const manual: Record<string, string> = {};
-    for (const pair of values.meta) {
-      const at = pair.indexOf("=");
-      if (at < 1) fail(`--meta takes key=value, not ${pair}`);
-      manual[pair.slice(0, at)] = pair.slice(at + 1);
-    }
     const readOnly = values["read-only"];
     if (readOnly && values.apk !== undefined)
       fail(
@@ -523,51 +590,119 @@ const commands: Record<string, () => Promise<void>> = {
         "perf-results",
         `${values.label}-${stamp}${values["dry-run"] ? "-dry-run" : ""}.jsonl`,
       );
-    const result = await runPerf(device, {
-      package: fixture.package,
-      label: values.label,
-      scenarios,
-      variants,
-      ...(values.iterations === undefined ? {} : { iterations: Number(values.iterations) }),
-      config: {
-        tabs: fixture.tabs,
-        artist: artist(),
-        playlist: playlist(),
-        album: values.album ?? fixture.album ?? null,
-        ytArtist: values["yt-artist"] ?? fixture.ytArtist ?? null,
-        song: values.song ?? (values["dry-run"] ? "Airbag" : null),
-      },
-      importLink: values["import-link"] ?? fixture.importLink,
-      settleMs: fixture.settleMs,
-      windowMs: fixture.windowMs,
-      launchSettleMs:
-        values["launch-settle"] === undefined
-          ? fixture.launchSettleMs
-          : Number(values["launch-settle"]),
-      memoryIdleMs: fixture.memoryIdleMs,
-      flushTimeoutMs: fixture.flushTimeoutMs,
-      playing: values.playing,
-      commit: values.commit ?? null,
-      runnerCommit: gitCommit(),
-      apkFile,
-      manual,
-      compile: values.compile ?? null,
-      glass,
-      perfetto: values.perfetto
-        ? {
-            dir: join(root, "perf-results", "traces"),
-            config: readFileSync(join(here, "perfetto.pbtx"), "utf8"),
-          }
-        : null,
-      readOnly,
-      locale,
-      out,
-      dryRun: values["dry-run"],
-      log: (line) => console.log(line),
-      now: () => new Date(),
-    });
+    const result = await runPerf(
+      device,
+      perfOptions({
+        label: values.label,
+        scenarios,
+        variants,
+        apkFile,
+        glass,
+        perfetto: values.perfetto
+          ? {
+              dir: join(root, "perf-results", "traces"),
+              config: readFileSync(join(here, "perfetto.pbtx"), "utf8"),
+            }
+          : null,
+        readOnly,
+        locale,
+        out,
+      }),
+    );
     console.log(`\nResults: ${result.out}\n`);
     printSummary(read(result.out));
+    return { out: result.out, report: "" };
+  },
+
+  ab: async () => {
+    const [a, b] = [values.a, values.b];
+    if (a === undefined || b === undefined) return fail("Give both builds: --a <apk> --b <apk>.");
+    const scenarios = values.scenario.split(",");
+    if (values.scenario === "all") fail("Name the interactions' scenarios: --scenario <a,b>.");
+    for (const name of scenarios)
+      if (!SCENARIOS.some((scenario) => scenario.name === name))
+        fail(`No scenario named ${name}. See: perf.ts scenarios`);
+    const rounds = Number(values.rounds);
+    if (!Number.isInteger(rounds) || rounds < 1)
+      fail(`--rounds takes a count, not ${values.rounds}`);
+    const busyCores = values["busy-cores"] === undefined ? undefined : Number(values["busy-cores"]);
+    const labels = {
+      a: values["a-label"] ?? a.replace(/^.*[\\/]/, ""),
+      b: values["b-label"] ?? b.replace(/^.*[\\/]/, ""),
+    };
+    const dry = values["dry-run"];
+    const device = await pickDevice();
+    const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-");
+    const dir = values.out ?? join(root, "perf-results", `ab-${stamp}${dry ? "-dry-run" : ""}`);
+    mkdirSync(dir, { recursive: true });
+    const apks = { A: { path: a, sha256: sha256(a) }, B: { path: b, sha256: sha256(b) } };
+    const port = /^emulator-(\d+)$/.exec(device.serial)?.[1];
+    const qemu = port === undefined ? null : emulatorPid(Number(port));
+    if (!dry) {
+      if (port === undefined)
+        fail(`${device.serial} isn't an emulator: ab puts Wave's data back as root.`);
+      await snapshotData(device, fixture.package);
+    }
+    console.log(
+      `A/B on ${device.serial}: A ${labels.a}, B ${labels.b}; ${rounds} rounds of ${scenarios.join(", ")}`,
+    );
+    const runs = await runRounds(rounds, {
+      install: async (arm) => {
+        if (!dry) await installApk(device.serial, apks[arm].path, { downgrade: true });
+      },
+      restore: async () => {
+        if (!dry) await restoreData(device, fixture.package);
+      },
+      measure: async (arm, round, out) => {
+        await runPerf(
+          device,
+          perfOptions({
+            label: `${arm}-r${round}`,
+            scenarios,
+            apkFile: apks[arm],
+            out,
+            // What a phone runs: the APK compiled with the profile it ships.
+            compile: values.compile ?? (dry ? null : "baseline"),
+          }),
+        );
+      },
+      watchLoad: () => {
+        const before = readProcessTimes();
+        const started = Date.now();
+        return () =>
+          before.size === 0
+            ? null
+            : hostLoad(before, readProcessTimes(), (Date.now() - started) / 1000, [
+                ...(qemu === null ? [] : [qemu]),
+                process.pid,
+              ]);
+      },
+      outFor: (arm, round) => join(dir, `${arm}-r${round}.jsonl`),
+      log: (line) => console.log(line),
+      ...(busyCores === undefined ? {} : { busyCores }),
+    });
+    const rows = compareArms(armSteps(runs, "A"), armSteps(runs, "B"), values["keep-busy"]);
+    const busy = runs.filter((run) => run.busy);
+    const report = [
+      `A/B on ${device.serial}${dry ? " (DRY RUN: simulated numbers)" : ""}: ${rounds} rounds, alternating`,
+      `A: ${labels.a} (sha256 ${apks.A.sha256.slice(0, 12)})`,
+      `B: ${labels.b} (sha256 ${apks.B.sha256.slice(0, 12)})`,
+      busy.length === 0
+        ? "PC load: no arm ran beside other work."
+        : `PC load: ${busy.length} of ${runs.length} arms ran beside other work and are ${
+            values["keep-busy"] ? "kept (--keep-busy)" : "left out"
+          }: ${busy.map((run) => `${run.arm}-r${run.round}`).join(", ")}.`,
+      "",
+      "Work is CPU time from the tap to the end of the step's window; cells are median (middle half, samples).",
+      "",
+      rows.every((row) => row.metrics.every((m) => m.a === null && m.b === null))
+        ? "No step was left to compare: every arm ran on a busy PC or measured nothing. Free the PC (or --keep-busy) and run again with --again."
+        : formatComparisonTable(rows, labels),
+    ].join("\n");
+    writeFileSync(join(dir, "report.md"), `${report}\n`);
+    writeFileSync(join(dir, "rounds.json"), `${JSON.stringify(runs, null, 2)}\n`);
+    console.log(`\n${report}\n\nResults: ${dir}`);
+    return { out: dir, report };
   },
 
   "emulator-check": async () => {
@@ -633,8 +768,10 @@ ${describeRun(results)}`);
     );
     for (const error of results.errors)
       console.log(`Not measured: ${error.scenario} (${error.variant}): ${error.message}`);
-    console.log(formatVerdict(result.verdict, noiseMs));
-    if (!result.verdict.ok) process.exit(1);
+    const verdict = formatVerdict(result.verdict, noiseMs);
+    console.log(verdict);
+    if (!result.verdict.ok) process.exitCode = 1;
+    return { out, report: verdict };
   },
 
   "interaction-window": async () => {
@@ -734,9 +871,31 @@ const printSummary = (results: Results): void => {
     console.log(`\nNot measured: ${error.scenario} (${error.variant}): ${error.message}`);
 };
 
-const action = commands[positionals[0] ?? ""];
+/** The commands that measure: one at a time on the PC (#2258). */
+const MEASURING = new Set(["run", "ab", "emulator-check"]);
+
+const name = positionals[0] ?? "";
+const action = commands[name];
 if (action === undefined)
   fail(
-    `Usage: node scripts/perf/perf.ts scenarios|doctor|run|emulator-check|interaction-window|interactions|summary|compare|profile (see the header of ${fileURLToPath(import.meta.url)})`,
+    `Usage: node scripts/perf/perf.ts scenarios|doctor|run|ab|emulator-check|interaction-window|interactions|summary|compare|profile (see the header of ${fileURLToPath(import.meta.url)})`,
   );
-else await action();
+else if (!MEASURING.has(name) || values["dry-run"] || values["read-only"]) await action();
+else {
+  const args = process.argv.slice(2).filter((arg) => arg !== "--again");
+  const files = [values.apk, values.a, values.b].filter((file) => file !== undefined);
+  const result = await queued(
+    {
+      key: measurementKey(args, files),
+      what: `perf.ts ${args.join(" ")}`,
+      again: values.again,
+      log: (line) => console.log(line),
+    },
+    async () => (await action()) ?? { out: "", report: "" },
+  );
+  if (result.reused) {
+    if (result.report !== "") console.log(result.report);
+    else if (name === "run" && existsSync(result.out)) printSummary(read(result.out));
+    if (/^FAIL$/m.test(result.report)) process.exitCode = 1;
+  }
+}

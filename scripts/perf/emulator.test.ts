@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import {
+  FAST_PROFILE,
   WEAK_PROFILE,
   affinityMask,
   emulatorArgs,
@@ -9,7 +10,7 @@ import {
   muteCommand,
   muteStep,
   parseProfile,
-} from "./weakEmulator.ts";
+} from "./emulator.ts";
 
 describe("emulatorArgs", () => {
   it("boots a read-only instance on its own port with the profile's cores, memory and GPU", () => {
@@ -106,6 +107,12 @@ describe("affinityMask", () => {
     assert.equal(affinityMask(3, 16), 0b1010100);
   });
 
+  // The fast profile takes the top cores, so a weak instance beside it shares none.
+  it("takes the last cores down for the fast profile", () => {
+    assert.equal(affinityMask(4, 16, "high"), 0b0101010100000000);
+    assert.equal(affinityMask(4, 16, "high") & affinityMask(2, 16, "low"), 0);
+  });
+
   it("refuses more CPUs than the PC can spare", () => {
     assert.throws(() => affinityMask(8, 16), /spare/);
     assert.throws(() => affinityMask(0, 16), /at least one/);
@@ -113,9 +120,15 @@ describe("affinityMask", () => {
 });
 
 describe("parseProfile", () => {
-  it("takes the weak profile's values unless an option changes one", () => {
-    assert.deepEqual(parseProfile({}), WEAK_PROFILE);
-    assert.deepEqual(parseProfile({ "host-cpus": "3", gpu: "host" }), {
+  it("takes the fast profile unless one is named", () => {
+    assert.deepEqual(parseProfile({}), FAST_PROFILE);
+    assert.equal(FAST_PROFILE.gpu, "host");
+    assert.throws(() => parseProfile({ profile: "slow" }), /Not a profile/);
+  });
+
+  it("takes the named profile's values unless an option changes one", () => {
+    assert.deepEqual(parseProfile({ profile: "weak" }), WEAK_PROFILE);
+    assert.deepEqual(parseProfile({ profile: "weak", "host-cpus": "3", gpu: "host" }), {
       ...WEAK_PROFILE,
       hostCpus: 3,
       gpu: "host",
@@ -124,7 +137,7 @@ describe("parseProfile", () => {
 
   it("refuses one host CPU, on which the emulator's own System UI stops responding", () => {
     assert.throws(() => parseProfile({ "host-cpus": "1" }), /at least 2 host CPUs/);
-    assert.equal(parseProfile({ "host-cpus": "2" }).hostCpus, 2);
+    assert.equal(parseProfile({ profile: "weak", "host-cpus": "2" }).hostCpus, 2);
   });
 
   it("rejects a GPU mode the emulator doesn't have", () => {

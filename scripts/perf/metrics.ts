@@ -2,7 +2,13 @@
 // sum up per scenario (summarize), and how two runs compare (compareSummaries).
 // docs/performance/README.md defines each metric.
 import type { PerfEntry, PerfFlush } from "../../packages/core/src/index.ts";
-import { FRAME_PARTS, type GfxFrame, type GfxSummary, type ThreadSwitches } from "./device.ts";
+import {
+  FRAME_PARTS,
+  type GfxFrame,
+  type GfxSummary,
+  type ThreadCpu,
+  type ThreadSwitches,
+} from "./device.ts";
 
 type Part = (typeof FRAME_PARTS)[number];
 
@@ -309,6 +315,49 @@ export const threadWakeups = (
   };
 };
 
+/**
+ * The CPU time an interaction cost the app's threads, from just before the tap to the end of
+ * its window, after the screen settled (#2258). Work, not waiting: a frame that grows from 8 to
+ * 14 ms shows here long before it misses its deadline.
+ */
+export interface ThreadWork {
+  /** The main thread: input, layout, view drawing. */
+  readonly uiMs: number;
+  /** Android's RenderThread, which turns the drawing into GPU work. */
+  readonly renderMs: number;
+  /** React Native's JavaScript thread; null when the process has none. */
+  readonly jsMs: number | null;
+  /** Every thread of the process, the three above included. */
+  readonly processMs: number;
+}
+
+/**
+ * The CPU time between two readings of the app's threads; null when they come from different
+ * processes (the app restarted) or a reading is missing. A thread born in between counts all its
+ * time; one that ended in between is lost.
+ */
+export const threadWork = (
+  before: ThreadCpu | null,
+  after: ThreadCpu | null,
+): ThreadWork | null => {
+  if (before === null || after === null || before.pid !== after.pid) return null;
+  const ran = [...after.threads].map(([tid, { name, cpuNs }]) => ({
+    tid,
+    name,
+    ms: Math.max(0, cpuNs - (before.threads.get(tid)?.cpuNs ?? 0)) / 1_000_000,
+  }));
+  const of = (pick: (thread: (typeof ran)[number]) => boolean): number | null => {
+    const picked = ran.filter(pick);
+    return picked.length === 0 ? null : round(picked.reduce((sum, t) => sum + t.ms, 0));
+  };
+  return {
+    uiMs: of((t) => t.tid === after.pid) ?? 0,
+    renderMs: of((t) => t.name === "RenderThread") ?? 0,
+    jsMs: of((t) => (JS_THREADS as readonly string[]).includes(t.name)),
+    processMs: of(() => true) ?? 0,
+  };
+};
+
 /** One measured step, as the results file keeps it. */
 export interface StepRecord extends StepMetrics {
   readonly type: "step";
@@ -321,6 +370,8 @@ export interface StepRecord extends StepMetrics {
   readonly index: number;
   /** A screen-off window's wake-ups (`screenOff` steps only). */
   readonly wakeups?: Wakeups | null;
+  /** The CPU time the step's touch cost each thread, tap to window end (touch steps only, #2258). */
+  readonly threadWork?: ThreadWork | null;
 }
 
 export interface Distribution {

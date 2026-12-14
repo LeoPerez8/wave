@@ -1,0 +1,246 @@
+// The A/B comparison of `perf.ts ab` (#2258, docs/agents/emulator-checks.md): two builds measured
+// in alternating rounds on one emulator, compared per interaction by the work it cost each
+// thread and by its time to first content, with a significance call. Dropped frames are a
+// secondary number: they move only once work crosses the frame budget, while work moves first.
+import type { StepRecord } from "./metrics.ts";
+
+/** What one measured step gives the comparison; a value is null when the step didn't record it. */
+export interface AbSample {
+  readonly uiMs: number | null;
+  readonly renderMs: number | null;
+  readonly jsMs: number | null;
+  readonly processMs: number | null;
+  readonly firstContentMs: number | null;
+  readonly lateFrames: number | null;
+}
+
+export const AB_METRICS = [
+  ["uiMs", "UI thread work"],
+  ["renderMs", "RenderThread work"],
+  ["jsMs", "JS thread work"],
+  ["processMs", "Process work"],
+  ["firstContentMs", "Tap to first content"],
+  ["lateFrames", "Late frames"],
+] as const satisfies readonly (readonly [keyof AbSample, string])[];
+
+export type AbMetric = (typeof AB_METRICS)[number][0];
+
+/**
+ * A step's first content: the interaction mark's content time when the build marks one (a
+ * long press counts from its hold delay), else the step's expected mark, else its first frame.
+ */
+const firstContent = (
+  step: StepRecord & { interactionMarks?: readonly string[] },
+): number | null => {
+  const marks = (step.interactionMarks ?? []).flatMap((raw) => {
+    try {
+      const mark = JSON.parse(raw) as { outcome?: string; inputMs?: number; contentMs?: number };
+      return mark.outcome === "settled" &&
+        Number.isFinite(mark.inputMs) &&
+        Number.isFinite(mark.contentMs)
+        ? [(mark.contentMs as number) - (mark.inputMs as number)]
+        : [];
+    } catch {
+      return [];
+    }
+  });
+  if (marks.length === 1) return Math.round((marks[0] as number) * 100) / 100;
+  return step.responseMs ?? step.firstFrameMs;
+};
+
+export const sampleOf = (step: StepRecord): AbSample => ({
+  uiMs: step.threadWork?.uiMs ?? null,
+  renderMs: step.threadWork?.renderMs ?? null,
+  jsMs: step.threadWork?.jsMs ?? null,
+  processMs: step.threadWork?.processMs ?? null,
+  firstContentMs: firstContent(step),
+  lateFrames: step.frames.deadlineMissed,
+});
+
+export interface Spread {
+  readonly n: number;
+  readonly median: number;
+  /** The middle half: the 25th to the 75th percentile. */
+  readonly p25: number;
+  readonly p75: number;
+  readonly min: number;
+  readonly max: number;
+}
+
+const quantile = (sorted: readonly number[], q: number): number => {
+  const at = (sorted.length - 1) * q;
+  const low = Math.floor(at);
+  const high = Math.ceil(at);
+  return (
+    (sorted[low] as number) + ((sorted[high] as number) - (sorted[low] as number)) * (at - low)
+  );
+};
+
+const round = (value: number): number => Math.round(value * 10) / 10;
+
+export const spread = (values: readonly number[]): Spread | null => {
+  if (values.length === 0) return null;
+  const sorted = values.toSorted((a, b) => a - b);
+  return {
+    n: sorted.length,
+    median: round(quantile(sorted, 0.5)),
+    p25: round(quantile(sorted, 0.25)),
+    p75: round(quantile(sorted, 0.75)),
+    min: round(sorted[0] as number),
+    max: round(sorted[sorted.length - 1] as number),
+  };
+};
+
+/** The standard normal's cumulative distribution (Abramowitz and Stegun 7.1.26). */
+const normalCdf = (z: number): number => {
+  const x = Math.abs(z) / Math.SQRT2;
+  const t = 1 / (1 + 0.3275911 * x);
+  const erf =
+    1 -
+    ((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t + 0.254829592) *
+      t *
+      Math.exp(-x * x);
+  return z >= 0 ? (1 + erf) / 2 : (1 - erf) / 2;
+};
+
+/**
+ * The Mann-Whitney U test of [a] against [b]: the two-sided p-value, by the normal approximation
+ * with the tie correction and a continuity correction. It assumes nothing of the distributions,
+ * which a stall's long tail would break for a t-test.
+ */
+export const mannWhitney = (a: readonly number[], b: readonly number[]): number => {
+  const n1 = a.length;
+  const n2 = b.length;
+  if (n1 === 0 || n2 === 0) return 1;
+  const all = [...a.map((v) => ({ v, arm: 0 })), ...b.map((v) => ({ v, arm: 1 }))].toSorted(
+    (x, y) => x.v - y.v,
+  );
+  const ranks: number[] = Array.from({ length: all.length }, () => 0);
+  let ties = 0;
+  for (let i = 0; i < all.length;) {
+    let j = i;
+    while (j + 1 < all.length && all[j + 1]?.v === all[i]?.v) j += 1;
+    const t = j - i + 1;
+    ties += t ** 3 - t;
+    for (let k = i; k <= j; k += 1) ranks[k] = (i + j) / 2 + 1;
+    i = j + 1;
+  }
+  const rankSumA = all.reduce(
+    (sum, item, i) => sum + (item.arm === 0 ? (ranks[i] as number) : 0),
+    0,
+  );
+  const u = rankSumA - (n1 * (n1 + 1)) / 2;
+  const n = n1 + n2;
+  const variance = ((n1 * n2) / 12) * (n + 1 - ties / (n * (n - 1)));
+  if (variance <= 0) return 1;
+  const z = (Math.abs(u - (n1 * n2) / 2) - 0.5) / Math.sqrt(variance);
+  return Math.min(1, 2 * (1 - normalCdf(Math.max(0, z))));
+};
+
+export type Call = "B slower" | "B faster" | "no difference" | "too few";
+
+/** Fewer samples a side than this and no call is made. */
+export const MIN_SAMPLES = 5;
+/** The p-value under which a difference counts. */
+export const ALPHA = 0.05;
+
+/**
+ * The call on one metric: a difference counts when the test finds it (p under [ALPHA]) and it is
+ * big enough to matter: at least 1 ms (or one late frame) and 5% of A's median.
+ */
+export const callOf = (a: Spread | null, b: Spread | null, p: number): Call => {
+  if (a === null || b === null || a.n < MIN_SAMPLES || b.n < MIN_SAMPLES) return "too few";
+  const delta = b.median - a.median;
+  const matters = Math.abs(delta) >= Math.max(1, 0.05 * Math.abs(a.median));
+  if (p >= ALPHA || !matters) return "no difference";
+  return delta > 0 ? "B slower" : "B faster";
+};
+
+export interface MetricRow {
+  readonly metric: AbMetric;
+  readonly a: Spread | null;
+  readonly b: Spread | null;
+  readonly deltaMs: number | null;
+  readonly p: number | null;
+  readonly call: Call;
+}
+
+export interface InteractionRow {
+  /** `<scenario>/<measure>`, as the runner names a step. */
+  readonly interaction: string;
+  readonly metrics: readonly MetricRow[];
+}
+
+/** One measured step of an arm, with whether its round ran on a busy PC. */
+export interface ArmStep {
+  readonly step: StepRecord;
+  readonly busy: boolean;
+}
+
+/**
+ * Compares arm [a]'s steps with arm [b]'s, interaction by interaction. A step from a busy round
+ * is left out unless [keepBusy].
+ */
+export const compareArms = (
+  a: readonly ArmStep[],
+  b: readonly ArmStep[],
+  keepBusy = false,
+): InteractionRow[] => {
+  const keyOf = (step: StepRecord): string => `${step.scenario}/${step.measure}`;
+  const kept = (steps: readonly ArmStep[]) => steps.filter((s) => keepBusy || !s.busy);
+  const keys = [...new Set([...a, ...b].map((s) => keyOf(s.step)))];
+  return keys.map((interaction) => {
+    const samples = (steps: readonly ArmStep[]) =>
+      kept(steps)
+        .filter((s) => keyOf(s.step) === interaction)
+        .map((s) => sampleOf(s.step));
+    const sa = samples(a);
+    const sb = samples(b);
+    return {
+      interaction,
+      metrics: AB_METRICS.map(([metric]) => {
+        const values = (list: readonly AbSample[]) =>
+          list.map((s) => s[metric]).filter((v): v is number => v !== null);
+        const va = values(sa);
+        const vb = values(sb);
+        const spreadA = spread(va);
+        const spreadB = spread(vb);
+        const p = va.length > 0 && vb.length > 0 ? mannWhitney(va, vb) : null;
+        return {
+          metric,
+          a: spreadA,
+          b: spreadB,
+          deltaMs:
+            spreadA === null || spreadB === null ? null : round(spreadB.median - spreadA.median),
+          p: p === null ? null : Math.round(p * 1000) / 1000,
+          call: callOf(spreadA, spreadB, p ?? 1),
+        };
+      }),
+    };
+  });
+};
+
+const cell = (s: Spread | null): string =>
+  s === null ? "-" : `${s.median} (${s.p25}–${s.p75}, n ${s.n})`;
+
+/** The comparison as a Markdown table: median (middle half, samples) per arm, the change and the call. */
+export const formatComparisonTable = (
+  rows: readonly InteractionRow[],
+  labels: { readonly a: string; readonly b: string },
+): string => {
+  const lines = [
+    `| Interaction | Metric | A: ${labels.a} | B: ${labels.b} | B − A | p | Call |`,
+    "| --- | --- | ---: | ---: | ---: | ---: | --- |",
+  ];
+  for (const row of rows)
+    for (const m of row.metrics) {
+      if (m.a === null && m.b === null) continue;
+      const name = AB_METRICS.find(([key]) => key === m.metric)?.[1] ?? m.metric;
+      const unit = m.metric === "lateFrames" ? "" : " ms";
+      lines.push(
+        `| ${row.interaction} | ${name}${m.metric === "lateFrames" ? " (secondary)" : ""} | ${cell(m.a)} | ${cell(m.b)} | ` +
+          `${m.deltaMs === null ? "-" : `${m.deltaMs > 0 ? "+" : ""}${m.deltaMs}${unit}`} | ${m.p ?? "-"} | ${m.call} |`,
+      );
+    }
+  return lines.join("\n");
+};

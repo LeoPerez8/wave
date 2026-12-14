@@ -25,14 +25,23 @@ import {
   parsePackage,
   parseRefreshRate,
   parseThermalStatus,
+  parseThreadCpu,
   parseThreadSwitches,
   parseWmSize,
+  threadCpuCommand,
   threadSwitchesCommand,
   type AmStart,
   type Target,
 } from "./device.ts";
 import { compileWithBaseline, readProfileState } from "./profileDevice.ts";
-import { stepMetrics, threadWakeups, type StepRecord, type Wakeups } from "./metrics.ts";
+import {
+  stepMetrics,
+  threadWakeups,
+  threadWork,
+  type StepRecord,
+  type ThreadWork,
+  type Wakeups,
+} from "./metrics.ts";
 import {
   findScenario,
   localTarget,
@@ -537,6 +546,7 @@ export const runPerf = async (
     const command = await prepare(step.action);
     let launched: AmStart | null = null;
     let wakeups: Wakeups | null = null;
+    let cpuBefore: ReturnType<typeof parseThreadCpu> = null;
     if (step.action.kind === "launch") {
       launched = await launch();
     } else if (step.action.kind === "resume") {
@@ -556,12 +566,19 @@ export const runPerf = async (
       await device.sleep(options.settleMs);
       await clearLog();
       await shell(`dumpsys gfxinfo ${pkg} reset`);
-      if (command !== null) await shell(command);
+      if (command !== null) {
+        cpuBefore = parseThreadCpu(await shell(threadCpuCommand(pkg)));
+        await shell(command);
+      }
     }
     // A screen-off step's window was the screen off; what follows is the return.
     await device.sleep(
       step.action.kind === "screenOff" ? options.windowMs : (step.windowMs ?? options.windowMs),
     );
+    const work: ThreadWork | null =
+      cpuBefore === null
+        ? null
+        : threadWork(cpuBefore, parseThreadCpu(await shell(threadCpuCommand(pkg))));
     const gfx = parseGfxinfo(await shell(`dumpsys gfxinfo ${pkg} framestats`));
     // Wait for the flush even when not recording, so this step's marks don't reach the next.
     const perf = perfBuild ? await collect(touches(step.action), flushWait) : null;
@@ -661,6 +678,8 @@ export const runPerf = async (
       ...(Object.keys(listeners).length > 0 ? { listeners } : {}),
       // The screen-off window's wake-ups per minute, the JS thread's and the process's (#712).
       ...(wakeups === null ? {} : { wakeups }),
+      // CPU time the touch cost the UI, render and JS threads, tap to window end (#2258).
+      ...(work === null ? {} : { threadWork: work }),
       // Hermes's used heap in bytes at the step's flush, when it reports it (#318's growth check).
       ...(typeof meta["js.heapUsed"] === "number" ? { jsHeapUsed: meta["js.heapUsed"] } : {}),
     };
@@ -670,6 +689,9 @@ export const runPerf = async (
         metrics.firstFrameMs,
       )}, settle ${ms(metrics.settleMs)}, burst ${ms(metrics.burstMs)}, ` +
         `${metrics.frames.deadlineMissed}/${metrics.frames.total} frames late` +
+        (work === null
+          ? ""
+          : `, work UI ${work.uiMs} / render ${work.renderMs} / JS ${work.jsMs ?? "-"} ms`) +
         (launched === null ? "" : `, launch ${ms(launched.totalTimeMs)}`) +
         (wakeups === null
           ? ""

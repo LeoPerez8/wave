@@ -1,12 +1,16 @@
-// Boots the weak-phone emulator profile (#1559, docs/agents/emulator-checks.md): a read-only
-// instance of an AVD whose CPU and GPU are held down, meant to make tab switches, pushes and
-// long-presses cost about what they cost on the weak reference phone (the Xiaomi 25118PC98G).
-//   node scripts/perf/weakEmulator.ts [--avd wave-marquee] [--port 5560] [--cores <n>]
-//        [--host-cpus <n, at least 2>] [--gpu swiftshader_indirect|host|...] [--memory <MB>]
+// Boots a read-only emulator instance under a fixed profile (docs/agents/emulator-checks.md):
+//   fast (default, #2258): host GPU, 4 cores, 6 GB, for A/B timing. Steady enough that the work
+//     an interaction costs (`perf.ts ab`) moves with the build, not with the emulator.
+//   weak (#1559): CPU and GPU held down to look like the weak reference phone (the Xiaomi
+//     25118PC98G), for visual "does it jank or blank" checks only.
+//   node scripts/perf/emulator.ts [--profile fast|weak] [--avd wave-marquee] [--port 5560]
+//        [--cores <n>] [--host-cpus <n, at least 2>] [--gpu swiftshader_indirect|host|...]
+//        [--memory <MB>]
 //
-// The guest gets --cores virtual CPUs, and the whole emulator (its virtual CPUs and the
-// SwiftShader threads that draw for the guest) runs on --host-cpus of the PC's logical CPUs,
-// one per physical core, through Windows' process affinity. Every result from it is an
+// The guest gets --cores virtual CPUs, and the whole emulator runs on --host-cpus of the PC's
+// logical CPUs, one per physical core, through Windows' process affinity: the weak profile from
+// the second core up, the fast one from the last core down, so the two don't share a core. Once
+// booted, animations are set to scale 1 and the screen stays on. Every result from it is an
 // emulator result: label it so, with the profile's line this prints.
 //
 // The guest keeps its audio device, so a run can keep a song playing; once booted, this mutes the
@@ -19,6 +23,7 @@ import { parseArgs } from "node:util";
 import { fileURLToPath } from "node:url";
 
 export interface EmulatorProfile {
+  readonly name: "fast" | "weak";
   /** Virtual CPUs the guest sees (`-cores`). */
   readonly cores: number;
   /** The PC's logical CPUs the emulator process may run on. */
@@ -36,11 +41,26 @@ export interface EmulatorProfile {
  * mid-run, and 1 host CPU stopped the emulator's System UI.
  */
 export const WEAK_PROFILE: EmulatorProfile = {
+  name: "weak",
   cores: 2,
   hostCpus: 2,
   gpu: "swiftshader_indirect",
   memoryMb: 4096,
 };
+
+/**
+ * The A/B timing profile (#2258): the PC's GPU and four of its cores, so the emulator stays far
+ * from its limits and an interaction's work, not the emulator's struggle, sets the numbers.
+ */
+export const FAST_PROFILE: EmulatorProfile = {
+  name: "fast",
+  cores: 4,
+  hostCpus: 4,
+  gpu: "host",
+  memoryMb: 6144,
+};
+
+export const PROFILES = { fast: FAST_PROFILE, weak: WEAK_PROFILE } as const;
 
 const MIN_HOST_CPUS = 2;
 
@@ -120,15 +140,20 @@ export const hiddenStartCommand = (file: string, args: readonly string[]): strin
 
 /**
  * The affinity mask for [count] of [logical] CPUs: one logical CPU per physical core (the
- * even ones, with two threads a core), leaving the first core to the PC.
+ * even ones, with two threads a core), leaving the first core to the PC. [from] "low" takes the
+ * second core up (the weak profile), "high" the last core down (the fast one).
  */
-export const affinityMask = (count: number, logical: number): number => {
+export const affinityMask = (
+  count: number,
+  logical: number,
+  from: "low" | "high" = "low",
+): number => {
   if (!Number.isInteger(count) || count < 1) throw new Error("The emulator needs at least one CPU");
-  const spare = Math.floor(logical / 2) - 1;
-  if (count > Math.min(spare, 7))
-    throw new Error(`${count} CPUs: the PC can spare ${Math.min(spare, 7)} cores`);
+  const spare = Math.min(Math.floor(logical / 2) - 1, 15);
+  if (count > spare) throw new Error(`${count} CPUs: the PC can spare ${spare} cores`);
+  const first = from === "low" ? 1 : spare - count + 1;
   let mask = 0;
-  for (let k = 1; k <= count; k += 1) mask |= 1 << (2 * k);
+  for (let k = first; k < first + count; k += 1) mask += 2 ** (2 * k);
   return mask;
 };
 
@@ -139,36 +164,42 @@ const positive = (text: string | undefined, fallback: number, what: string): num
   return value;
 };
 
-/** [WEAK_PROFILE], with the values the options give. */
+/** The named profile (fast by default), with the values the options give. */
 export const parseProfile = (options: {
+  readonly profile?: string;
   readonly cores?: string;
   readonly "host-cpus"?: string;
   readonly gpu?: string;
   readonly memory?: string;
 }): EmulatorProfile => {
-  const gpu = options.gpu ?? WEAK_PROFILE.gpu;
+  const name = options.profile ?? "fast";
+  if (name !== "fast" && name !== "weak") throw new Error(`Not a profile: ${name} (fast, weak)`);
+  const base = PROFILES[name];
+  const gpu = options.gpu ?? base.gpu;
   if (!(GPU_MODES as readonly string[]).includes(gpu))
     throw new Error(`Not an emulator GPU mode: ${gpu} (${GPU_MODES.join(", ")})`);
-  const hostCpus = positive(options["host-cpus"], WEAK_PROFILE.hostCpus, "CPU count");
+  const hostCpus = positive(options["host-cpus"], base.hostCpus, "CPU count");
   // On one host CPU the emulator's System UI stops responding (#1559's calibration).
   if (hostCpus < MIN_HOST_CPUS)
     throw new Error(`The emulator needs at least ${MIN_HOST_CPUS} host CPUs, not ${hostCpus}`);
   return {
-    cores: positive(options.cores, WEAK_PROFILE.cores, "core count"),
+    name,
+    cores: positive(options.cores, base.cores, "core count"),
     hostCpus,
     gpu,
-    memoryMb: positive(options.memory, WEAK_PROFILE.memoryMb, "memory size"),
+    memoryMb: positive(options.memory, base.memoryMb, "memory size"),
   };
 };
 
 /** What a results doc names the profile by. */
 export const describeProfile = (avd: string, profile: EmulatorProfile): string =>
-  `${avd}, weak profile: ${profile.cores} cores on ${profile.hostCpus} host CPUs, ` +
+  `${avd}, ${profile.name} profile: ${profile.cores} cores on ${profile.hostCpus} host CPUs, ` +
   `GPU ${profile.gpu}, ${profile.memoryMb} MB`;
 
 const main = async (): Promise<void> => {
   const { values } = parseArgs({
     options: {
+      profile: { type: "string", default: "fast" },
       avd: { type: "string", default: "wave-marquee" },
       port: { type: "string", default: "5560" },
       cores: { type: "string" },
@@ -179,7 +210,11 @@ const main = async (): Promise<void> => {
   });
   const profile = parseProfile(values);
   const port = positive(values.port, 5560, "port");
-  const mask = affinityMask(profile.hostCpus, cpus().length);
+  const mask = affinityMask(
+    profile.hostCpus,
+    cpus().length,
+    profile.name === "fast" ? "high" : "low",
+  );
   const sdk =
     process.env.ANDROID_HOME ??
     process.env.ANDROID_SDK_ROOT ??
@@ -228,6 +263,15 @@ const main = async (): Promise<void> => {
     if (!booted) await sleep(2_000);
   }
   if (!booted) throw new Error(`${serial} didn't finish booting in 10 minutes`);
+
+  // A known animation scale and a screen that stays on: the same frames every run.
+  for (const scale of [
+    "window_animation_scale",
+    "transition_animation_scale",
+    "animator_duration_scale",
+  ])
+    adb("shell", "settings", "put", "global", scale, "1");
+  adb("shell", "svc", "power", "stayon", "true");
 
   const script = fileURLToPath(new URL("mute-emulators.ps1", import.meta.url));
   for (let attempt = 1; ; attempt += 1) {

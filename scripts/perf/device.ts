@@ -337,6 +337,35 @@ export const parseThreadSwitches = (text: string): ReadonlyMap<string, ThreadSwi
 export const threadSwitchesCommand = (pkg: string): string =>
   `p=$(pidof ${pkg}) && for t in /proc/$p/task/*; do echo "\${t##*/} $(awk '/^voluntary_ctxt_switches/ {print $2}' $t/status) $(cat $t/comm)"; done`;
 
+/** The app's threads' CPU time so far, from `threadCpuCommand` (#2258). */
+export interface ThreadCpu {
+  /** The process id: its main (UI) thread has this id. */
+  readonly pid: string;
+  /** Each thread by id: its name (`comm`) and the time it ran on a CPU, in ns. */
+  readonly threads: ReadonlyMap<string, { readonly name: string; readonly cpuNs: number }>;
+}
+
+/**
+ * Prints the app's pid, then each thread as `<tid> <ns on CPU> <comm>`: the first field of
+ * `/proc/<pid>/task/<tid>/schedstat`, the scheduler's own count in ns, so a frame's few
+ * milliseconds of work show (utime and stime count in 10 ms ticks).
+ */
+export const threadCpuCommand = (pkg: string): string =>
+  `p=$(pidof ${pkg}) && echo "pid $p" && for t in /proc/$p/task/*; do echo "\${t##*/} $(cut -d' ' -f1 $t/schedstat) $(cat $t/comm)"; done`;
+
+/** `threadCpuCommand`'s output; null when the app wasn't running or the kernel keeps no schedstat. */
+export const parseThreadCpu = (text: string): ThreadCpu | null => {
+  const pid = /^pid (\d+)\s*$/m.exec(text)?.[1];
+  if (pid === undefined) return null;
+  const threads = new Map<string, { name: string; cpuNs: number }>();
+  for (const line of text.split("\n")) {
+    const match = /^(\d+) (\d+) (.+)$/.exec(line.trim());
+    if (match !== null)
+      threads.set(match[1] ?? "", { name: match[3] ?? "", cpuNs: Number(match[2]) });
+  }
+  return threads.size === 0 ? null : { pid, threads };
+};
+
 /** What the runner taps, found in a `uiautomator dump`. */
 export type Target =
   | { readonly desc: string }
