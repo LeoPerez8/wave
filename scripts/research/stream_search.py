@@ -1,9 +1,11 @@
 """Private ReccoBeats collector for the desktop development sample only."""
 
 import argparse
+import hashlib
 import json
 import os
 import re
+import shutil
 import sqlite3
 import time
 from contextlib import closing
@@ -25,35 +27,54 @@ def _append(path, **row):
         print(json.dumps(row), file=output)
 
 
-def _songs(desktop):
-    songs = {}
+def development_starts(desktop, all_candidates=False):
     captures = desktop / "queue-captures/development.jsonl"
     if not captures.is_file():
         raise ValueError("Missing development sample")
-    for row in _read(captures):
+    rows = list(_read(captures))
+    if all_candidates and (
+        len(rows) != 50 or len({row["sessionId"] for row in rows}) != 50
+    ):
+        raise ValueError("Expected 50 distinct development sessions")
+    for row in rows:
         if (
             row.get("kind") != "sampled-library-seed"
             or row.get("cohort") != "development"
             or row.get("phase") != "start"
             or row.get("settings", {}).get("silent") is not True
+            or row.get("platform") != "desktop"
+            or row.get("playableTail") != row["seed"]["id"]
         ):
+            if all_candidates:
+                raise ValueError("Unexpected development capture")
             continue
+        yield row
+
+
+def _songs(starts, all_candidates):
+    songs = {}
+    for row in starts:
         for candidate in row["candidates"]:
             snapshot = candidate["snapshot"]
             if (
-                candidate["trackId"] not in row["accepted"]
-                or snapshot["source"] != "stream"
-            ):
+                not all_candidates and candidate["trackId"] not in row["accepted"]
+            ) or snapshot["source"] != "stream":
                 continue
             song = snapshot["song"]
             video = song["videoId"]
-            if not video or candidate["trackId"] != "yt:" + video:
+            if (
+                not video
+                or candidate["trackId"] != "yt:" + video
+                or candidate["recordingId"] != video
+            ):
                 raise ValueError("Inconsistent capture")
-            songs[video] = dict(
+            metadata = dict(
                 title=song["title"],
                 artist=", ".join(song["artists"]),
                 duration_seconds=(song["durationMs"] or 0) / 1000,
             )
+            if songs.setdefault(video, metadata) != metadata:
+                raise ValueError("Conflicting stream metadata")
     return songs
 
 
@@ -61,7 +82,9 @@ class _BudgetReached(Exception):
     pass
 
 
-def collect_streams(desktop, cache, get, max_requests, *, sleep=time.sleep):
+def collect_streams(
+    desktop, cache, get, max_requests, *, sleep=time.sleep, all_candidates=False
+):
     requests = 0
 
     def request(endpoint, params):
@@ -100,14 +123,36 @@ def collect_streams(desktop, cache, get, max_requests, *, sleep=time.sleep):
     try:
         uri = (desktop / "wave.db").as_uri() + "?mode=ro"
         with closing(sqlite3.connect(uri, uri=True)) as db:
-            _collect(desktop, cache, request)
+            _collect(desktop, cache, request, all_candidates)
     except _BudgetReached:
         return dict(requests=requests, complete=False)
     return dict(requests=requests, complete=True)
 
 
-def _collect(desktop, cache, request):
-    songs = _songs(desktop)
+def _collect(desktop, cache, request, all_candidates):
+    starts = list(development_starts(desktop, all_candidates))
+    songs = _songs(starts, all_candidates)
+    if all_candidates:
+        expanded = cache / "all-candidates"
+        expanded.mkdir(parents=True, exist_ok=True)
+        fingerprint = expanded / "development.sha256"
+        digest = hashlib.sha256(json.dumps(starts, sort_keys=True).encode()).hexdigest()
+        if fingerprint.exists():
+            if fingerprint.read_text() != digest:
+                raise ValueError("Development sample changed")
+        else:
+            fingerprint.write_text(digest)
+        for name in (
+            "search-pages.jsonl",
+            "stream-check.jsonl",
+            "feature-pages.jsonl",
+            "expanded-features.jsonl",
+            "stream-features.jsonl",
+            "stream-rejections.jsonl",
+        ):
+            if (cache / name).exists() and not (expanded / name).exists():
+                shutil.copyfile(cache / name, expanded / name)
+        cache = expanded
     cache.mkdir(parents=True, exist_ok=True)
     searches = cache / "search-pages.jsonl"
     saved = {row["k"]: row["rows"] for row in _read(searches)}
@@ -204,6 +249,11 @@ def main():
         help="Send titles, artists and unambiguous recording codes to ReccoBeats",
     )
     parser.add_argument("--max-requests", type=int, default=100)
+    parser.add_argument(
+        "--all-candidates",
+        action="store_true",
+        help="Include rejected streams from the 50 silent desktop starts in a separate cache",
+    )
     args = parser.parse_args()
     if not 1 <= args.max_requests <= 1000:
         parser.error("Expected a request budget between 1 and 1000")
@@ -214,7 +264,13 @@ def main():
     cache = Path.home() / ".wave/genre-pilot/2159-direct"
     try:
         with requests.Session() as session:
-            result = collect_streams(desktop, cache, session.get, args.max_requests)
+            result = collect_streams(
+                desktop,
+                cache,
+                session.get,
+                args.max_requests,
+                all_candidates=args.all_candidates,
+            )
     except requests.RequestException:
         raise SystemExit("Network failure. Cached progress retained.") from None
     except RuntimeError as error:

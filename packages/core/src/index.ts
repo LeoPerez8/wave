@@ -4529,3 +4529,10 @@ export {
   compareInteractions,
   type InteractionAttempt,
 } from "./interactionBudget.ts";
+export {
+  selectMagicReserve,
+  compareMagicReserve,
+  type MagicReserveOptions,
+  type MagicReserveSong,
+  type MagicReserveSound,
+} from "./magicReserve.ts";

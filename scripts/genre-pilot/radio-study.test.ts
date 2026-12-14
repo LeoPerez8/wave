@@ -32,3 +32,18 @@ test("replaced or unidentified Library recordings cannot borrow current evidence
   assert.equal(capturedVideo("1", "1", local), undefined);
   assert.equal(capturedVideo("1", "new", local), "new");
 });
+
+test("exploratory Library links need a stable binding on both sides of the captures", () => {
+  const current = new Map([
+    ["1", "same"],
+    ["2", "changed"],
+  ]);
+  const prior = new Map([
+    ["1", "same"],
+    ["2", "old"],
+  ]);
+  assert.equal(capturedVideo("1", "1", current, prior), "same");
+  assert.equal(capturedVideo("2", "2", current, prior), undefined);
+  assert.equal(capturedVideo("1", "other", current, prior), undefined);
+  assert.equal(capturedVideo("1", null, current, prior), undefined);
+});
