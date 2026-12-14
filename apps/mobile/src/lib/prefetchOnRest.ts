@@ -121,9 +121,7 @@ export const prefetchOnRest = (href: string, prepare?: () => void): (() => void)
   listen();
   if (reporting !== null && keeper.kept() !== href) {
     // Another build hasn't reported: this rest builds nothing, and the one kept is let go.
-    const left = keeper.kept();
-    if (left !== null && keeper.scrolled(left) !== null) drop(left);
-    scheduleExpiry();
+    abandonRest();
     return () => {};
   }
   const { prefetch, drop: previous } = keeper.rest(href, performance.now());
@@ -143,6 +141,15 @@ export const prefetchOnRest = (href: string, prepare?: () => void): (() => void)
     if (scrolled !== null) drop(scrolled);
     scheduleExpiry();
   };
+};
+
+/** Back cannot adopt a resting finger's destination. Keep listening for a
+ * pending build so its eventual report removes only the unused route. */
+export const abandonRest = (): void => {
+  const href = keeper.kept();
+  if (href === null) return;
+  if (keeper.scrolled(href) !== null) drop(href);
+  scheduleExpiry();
 };
 
 /** Push immediately, dropping an unrelated route and discarding a late preload report. */

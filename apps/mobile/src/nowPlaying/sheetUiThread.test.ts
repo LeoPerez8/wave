@@ -15,7 +15,8 @@ const state = {
   marks: [] as Mark[],
   offset: 0,
   frames: [] as (() => void)[],
-  // While set, what the UI thread schedules on JS waits here, as when JS is busy.
+  // When set, each queue holds work until the test lets that thread run.
+  ui: null as (() => void)[] | null,
   queue: null as (() => void)[] | null,
 };
 Object.assign(globalThis, {
@@ -55,7 +56,10 @@ const stubs: Record<string, string> = {
     };
   `),
   "react-native-worklets": stub(`
-    export const scheduleOnUI = (run, ...args) => run(...args);
+    export const scheduleOnUI = (run, ...args) => {
+      if (${t}.ui === null) run(...args);
+      else ${t}.ui.push(() => run(...args));
+    };
     export const scheduleOnRN = (run, ...args) => {
       if (${t}.queue === null) run(...args);
       else ${t}.queue.push(() => run(...args));
@@ -102,7 +106,7 @@ const menuTouchOwnership = (
     };
   }
 ).ownership;
-const { createPageTurn } = await import("./pageTurn.ts");
+const { createPageTurn, createRelatedMotion } = await import("./pageTurn.ts");
 hooks.deregister();
 
 const lastSpring = (): Spring => {
@@ -122,6 +126,7 @@ beforeEach(() => {
   assert.equal(sheet.isNowPlayingShown(), false);
   state.springs.length = 0;
   state.marks.length = 0;
+  state.ui = null;
   state.queue = null;
   state.frames.length = 0;
   menuTouchOwnership.release();
@@ -425,4 +430,90 @@ test("Back during a partial drag restores the player before closing, a reverse f
   turn.release(turn.begin(), "player", -280, 900, 400, true);
   assert.equal(turn.target.get(), "player");
   assert.equal(turn.back(true), "close");
+});
+
+test("Related ignores an opening completion queued before a reversal and an old finger after reopen", () => {
+  const rested: boolean[] = [];
+  const panel = createRelatedMotion((open) => rested.push(open));
+  state.queue = [];
+  panel.setReady(true);
+  panel.move(true, 0, true);
+  settle(lastSpring());
+  const finger = panel.begin();
+  panel.move(false, 0, true);
+  settle(lastSpring());
+  panel.move(true, 0, false);
+  panel.drag(finger, 0.25);
+  flush();
+  assert.equal(panel.position.get(), 1);
+  assert.deepEqual(rested, [true]);
+  state.queue = null;
+});
+
+test("Related cannot reveal a hidden player or start an abandoned slide on a later commit", () => {
+  const panel = createRelatedMotion(() => {});
+  panel.move(true, 0, false);
+  const finger = panel.begin();
+  panel.drag(finger, 0.3);
+  assert.equal(panel.position.get(), 1);
+  panel.move(false, 0, true);
+  assert.equal(panel.position.get(), 1);
+  panel.move(true, 0, false);
+  panel.setReady(true);
+  assert.equal(panel.position.get(), 1);
+  panel.drag(panel.begin(), 0.3);
+  assert.equal(panel.position.get(), 0.3);
+  panel.setReady(false);
+  panel.move(false, 0, true);
+  assert.equal(panel.position.get(), 0.3);
+  panel.setReady(true);
+  assert.equal(panel.position.get(), 0);
+});
+
+for (const open of [false, true]) {
+  test(`Related catches up to a held ${open ? "closing" : "opening"} drag when both surfaces commit`, () => {
+    const panel = createRelatedMotion(() => {});
+    panel.move(open, 0, false);
+    const finger = panel.begin();
+    panel.drag(finger, open ? 0.8 : 0.2);
+    panel.drag(finger, 0.5);
+    assert.equal(panel.position.get(), open ? 1 : 0);
+    panel.setReady(true);
+    assert.equal(panel.position.get(), 0.5);
+    assert.equal(state.springs.length, 0);
+  });
+}
+
+test("Related drops a released or cancelled drag before JS receives the end event", () => {
+  const panel = createRelatedMotion(() => {});
+  const first = panel.begin();
+  panel.drag(first, 0.4);
+  panel.endDrag(first);
+  panel.setReady(true);
+  assert.equal(panel.position.get(), 0);
+  panel.setReady(false);
+  const second = panel.begin();
+  panel.drag(second, 0.7);
+  panel.endDrag(first);
+  panel.setReady(true);
+  assert.equal(panel.position.get(), 0.7);
+});
+
+test("A delayed Related commit cannot rewind a live drag or move a new finger", () => {
+  const panel = createRelatedMotion(() => {});
+  const ui: (() => void)[] = [];
+  state.ui = ui;
+  const first = panel.begin();
+  panel.drag(first, 0.3);
+  panel.setReady(true);
+  panel.drag(first, 0.6);
+  ui.shift()!();
+  assert.equal(panel.position.get(), 0.6);
+
+  panel.setReady(false);
+  panel.drag(first, 0.7);
+  panel.setReady(true);
+  panel.begin();
+  ui.shift()!();
+  assert.equal(panel.position.get(), 0.6);
 });
