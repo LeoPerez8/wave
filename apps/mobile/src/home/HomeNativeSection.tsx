@@ -1,4 +1,4 @@
-import { useContext, useRef, useState } from "react";
+import { useState } from "react";
 import { Linking, processColor, useWindowDimensions } from "react-native";
 import {
   discoverRowTitle,
@@ -10,6 +10,7 @@ import {
   type FollowedArtist,
   type HomeSectionId,
   type YtAlbumSong,
+  type MagicQueueSeed,
 } from "@wave/core";
 import { artworkUri } from "@wave/client/artworkUri";
 import type { PlayableSongRow } from "@wave/client";
@@ -27,7 +28,7 @@ import { useHomeTiles, type HomeSelection } from "@/selection/useHomeSelection";
 import { useYtMusicEnabled } from "@/settings/ytMusic";
 import { useHomeFollow } from "./useHomeFollow";
 import { useDjHomeNativePresentation } from "./DjCard";
-import { MagicQueueContext } from "./homeDiscoverRowsContext";
+
 import { HomeViewport } from "./NativeHomeViewport";
 import {
   homeViewportSnapshot,
@@ -39,14 +40,13 @@ import { startMagicQueueFrom, startStreamedMagicQueueFrom } from "./magicQueueSe
 import { magicQueueGrid, SECTION_GAP } from "./homeOpening";
 import { CELL, grid } from "@/catalog/grid";
 
-type Props = { id: HomeSectionId; selection: HomeSelection };
+type Props = { id: HomeSectionId };
 type ActionMap = Record<string, Record<string, () => void>>;
 
 /** Home's migrated shelves. The previous React shelves are not mounted for these IDs. */
-export function HomeNativeSection({ id, selection }: Props) {
+export function HomeNativeSection({ id }: Props) {
   if (id === "dj") return <NativeDjSection />;
   if (id === "upcoming-shows") return <NativeShowsSection />;
-  if (id === "magic-queue") return <NativeMagicQueueSection selection={selection} />;
   return null;
 }
 
@@ -74,7 +74,7 @@ function NativeShelf({
   const currentRevision =
     published.section === section ? published.revision : published.revision + 1;
   if (published.section !== section) setPublished({ section, revision: currentRevision });
-  const lastAction = useRef(0);
+
   if (section === null) return null;
 
   const snapshot = homeViewportSnapshot(currentRevision, [section], {
@@ -87,13 +87,9 @@ function NativeShelf({
   if (snapshot === null) return null;
   return (
     <HomeViewport
-      style={{ marginTop: SECTION_GAP }}
+      style={{ marginTop: section.presentation === "song" ? 0 : SECTION_GAP }}
       snapshot={snapshot}
-      onAction={({ requestId, revision: actionRevision, cardId, action }) => {
-        if (requestId <= lastAction.current) return;
-        lastAction.current = requestId;
-        if (actionRevision === currentRevision) runHomeViewportAction(actions, cardId, action);
-      }}
+      onAction={({ cardId, action }) => runHomeViewportAction(actions, cardId, action)}
     />
   );
 }
@@ -208,12 +204,19 @@ function NativeShowsSection() {
   return <NativeShelf section={section} actions={actions} />;
 }
 
-function NativeMagicQueueSection({ selection }: { selection: HomeSelection }) {
+export function NativeMagicQueuePage({
+  selection,
+  seeds,
+  songs,
+  width,
+}: {
+  selection: HomeSelection;
+  seeds: readonly MagicQueueSeed<PlayableSongRow>[] | undefined;
+  songs: readonly YtAlbumSong[] | undefined;
+  width: number;
+}) {
   const { strings } = useLocalisation();
-  const { width, fontScale } = useWindowDimensions();
-  const ytMusic = useYtMusicEnabled();
-  const queue = useContext(MagicQueueContext);
-  const shown = queue?.shown;
+  const { fontScale } = useWindowDimensions();
   const actions: ActionMap = {};
   const entries: {
     id: string;
@@ -231,7 +234,7 @@ function NativeMagicQueueSection({ selection }: { selection: HomeSelection }) {
       id,
       title: song.title,
       detail: song.artist,
-      artwork: artworkUri(song, "thumbnail") ?? null,
+      artwork: artworkUri(song, "medium") ?? null,
       accessible: strings.discover.startMagicQueue(song.title, song.artist, song.album),
       selected: selection.selecting && selection.isChecked(item),
       item,
@@ -246,7 +249,7 @@ function NativeMagicQueueSection({ selection }: { selection: HomeSelection }) {
   };
   const addStream = (song: YtAlbumSong) => {
     const id = `yt:${song.videoId}`;
-    const item = ytTrackItem(song as never);
+    const item = ytTrackItem(song);
     const artist = ytSongArtist(song);
     entries.push({
       id,
@@ -261,19 +264,17 @@ function NativeMagicQueueSection({ selection }: { selection: HomeSelection }) {
       press: () =>
         selection.selecting ? selection.toggle(item) : startStreamedMagicQueueFrom(song),
       longPress: () =>
-        openYtSongActions(song as never, {
+        openYtSongActions(song, {
           onSelect: selection.enabled ? () => selection.start(item) : undefined,
         }),
     };
   };
-  if (shown?.kind === "pages") {
-    for (const page of shown.pages)
-      for (const seed of page)
-        if (seed.source === "library") addLibrary(seed.song as PlayableSongRow);
-        else addStream(seed.song as YtAlbumSong);
-  } else if (shown?.kind === "mixes") {
-    shown.songs.forEach(addStream);
-  }
+  if (seeds) {
+    for (const seed of seeds) {
+      if (seed.source === "library") addLibrary(seed.song);
+      else addStream(seed.song);
+    }
+  } else songs?.forEach(addStream);
   const seen = new Set<string>();
   const uniqueEntries = entries.filter((entry) => {
     if (seen.has(entry.id)) return false;
@@ -284,7 +285,7 @@ function NativeMagicQueueSection({ selection }: { selection: HomeSelection }) {
     selection,
     uniqueEntries.map(({ item }) => item),
   );
-  const layout = magicQueueGrid(width - grid.margin * 2, fontScale, uniqueEntries.length);
+  const layout = magicQueueGrid(width, fontScale, uniqueEntries.length);
   const cards: HomeViewportCard[] = uniqueEntries.map((entry) => ({
     id: entry.id,
     presentation: "song",
@@ -296,11 +297,13 @@ function NativeMagicQueueSection({ selection }: { selection: HomeSelection }) {
     selected: entry.selected,
     actions: [
       { id: "press", label: entry.accessible },
-      { id: "longPress", label: strings.itemActions.labels.select },
+      ...(selection.selecting
+        ? []
+        : [{ id: "longPress", label: strings.itemActions.labels.select }]),
     ],
   }));
   const section =
-    !ytMusic || cards.length === 0
+    cards.length === 0
       ? null
       : {
           id: "magic-queue",
@@ -308,12 +311,7 @@ function NativeMagicQueueSection({ selection }: { selection: HomeSelection }) {
           presentation: "song" as const,
           cards,
           columns: layout.columns,
-          ...(!selection.selecting
-            ? { action: { id: "refresh", label: strings.discover.otherSongs } }
-            : {}),
         };
-  if (!selection.selecting && queue !== null && queue !== undefined)
-    actions["magic-queue"] = { refresh: () => queue.refresh(0) };
   return <NativeShelf section={section} actions={actions} />;
 }
 
