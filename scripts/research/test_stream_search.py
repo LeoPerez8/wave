@@ -1,4 +1,5 @@
 import json
+import shutil
 import sqlite3
 import tempfile
 import unittest
@@ -6,6 +7,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from stream_search import collect_streams
+from stable_local import stable_local
 
 CODE = "USAAA2400001"
 OTHER = "USAAA2400002"
@@ -13,7 +15,11 @@ OTHER = "USAAA2400002"
 
 def candidate(video):
     song = dict(videoId=video, title="Song", artists=["Band"], durationMs=200000)
-    return dict(trackId="yt:" + video, snapshot=dict(source="stream", song=song))
+    return dict(
+        trackId="yt:" + video,
+        recordingId=video,
+        snapshot=dict(source="stream", song=song),
+    )
 
 
 def match(i, code):
@@ -49,6 +55,9 @@ class StreamSearch(unittest.TestCase):
         rows = [
             dict(
                 kind="sampled-library-seed",
+                platform="desktop",
+                seed=dict(id="local"),
+                playableTail="local",
                 cohort="development",
                 settings={"silent": True},
                 phase="start",
@@ -81,7 +90,7 @@ class StreamSearch(unittest.TestCase):
         self.calls = []
         self.waits = []
 
-    def collect(self, *responses, limit=20, sleep=None):
+    def collect(self, *responses, limit=20, sleep=None, all_candidates=False):
         replies = iter(responses)
 
         def get(url, *, params, timeout, allow_redirects):
@@ -91,11 +100,97 @@ class StreamSearch(unittest.TestCase):
             return next(replies)
 
         return collect_streams(
-            self.desktop, self.cache, get, limit, sleep=sleep or self.waits.append
+            self.desktop,
+            self.cache,
+            get,
+            limit,
+            sleep=sleep or self.waits.append,
+            all_candidates=all_candidates,
         )
 
     def read(self, name):
         return list(map(json.loads, (self.cache / name).read_text().splitlines()))
+
+    def starts(self):
+        path = self.desktop / "queue-captures/development.jsonl"
+        start = json.loads(path.read_text().splitlines()[0])
+        return path, [dict(start, sessionId=str(i)) for i in range(50)]
+
+    def test_expansion_includes_rejected_songs_and_preserves_accepted_cache(self):
+        path, rows = self.starts()
+        path.write_text("\n".join(map(json.dumps, rows)))
+        self.collect(response(match(1, CODE)), response(dict(isrc=CODE)))
+        baseline = {p.name: p.read_bytes() for p in self.cache.iterdir()}
+        self.assertEqual(
+            self.collect(all_candidates=True), dict(requests=0, complete=True)
+        )
+        self.collect(all_candidates=True)
+        self.assertEqual(
+            [r["id"] for r in self.read("all-candidates/stream-check.jsonl")],
+            ["a", "b"],
+        )
+        for name, data in baseline.items():
+            self.assertEqual((self.cache / name).read_bytes(), data)
+        rows[0]["sessionId"] = "replacement"
+        path.write_text("\n".join(map(json.dumps, rows)))
+        with self.assertRaisesRegex(ValueError, "sample changed"):
+            self.collect(all_candidates=True)
+
+    def test_expansion_checks_every_start_before_sending_anything(self):
+        for change in (
+            dict(sessionId="0"),
+            dict(platform="mobile"),
+            dict(kind="ordinary"),
+            dict(cohort="evaluation"),
+            dict(settings=dict(silent=False)),
+            dict(phase="append"),
+            dict(playableTail="different"),
+            dict(candidates=[dict(candidate("b"), recordingId="a")]),
+        ):
+            with self.subTest(change=change):
+                path, rows = self.starts()
+                rows[-1].update(change)
+                path.write_text("\n".join(map(json.dumps, rows)))
+                with self.assertRaises(ValueError):
+                    self.collect(all_candidates=True)
+        path.write_text("\n".join(map(json.dumps, rows[:49])))
+        with self.assertRaises(ValueError):
+            self.collect(all_candidates=True)
+        self.assertEqual(self.calls, [])
+
+    def test_stable_bindings_exclude_reused_ids_and_changed_files(self):
+        path, rows = self.starts()
+        for row in rows:
+            row["capturedAt"] = 9999999999999
+            row["candidates"] = [
+                dict(
+                    trackId=i,
+                    recordingId=i,
+                    snapshot=dict(source="library", trackId=i),
+                )
+                for i in ["1", "2", "3", "4", "5"]
+            ]
+        path.write_text("\n".join(map(json.dumps, rows)))
+        self.db.execute(
+            "CREATE TABLE tracks (id, video_id, path, title, artist_credit, "
+            "duration_ms, added_at, size_bytes, modified_at, recording_key)"
+        )
+        with self.db:
+            self.db.executemany(
+                "INSERT INTO tracks VALUES (?, ?, 'same', 'Song', 'Artist', "
+                "200000, 1, 50, 2, 'recording')",
+                [(1, "stable"), (2, "old"), (3, "changed"), (4, None)],
+            )
+        before = self.desktop / "before.db"
+        shutil.copyfile(self.desktop / "wave.db", before)
+        with self.db:
+            self.db.execute("UPDATE tracks SET video_id='new' WHERE id=2")
+            self.db.execute("UPDATE tracks SET modified_at=3 WHERE id=3")
+        self.assertEqual(stable_local(self.desktop, before), {"1": "stable"})
+        rows[0]["capturedAt"] = 1
+        path.write_text("\n".join(map(json.dumps, rows)))
+        with self.assertRaises(ValueError):
+            stable_local(self.desktop, before)
 
     def test_only_accepted_development_streams_and_no_choice_between_codes(self):
         self.collect(response(match(1, CODE.lower()), match(2, OTHER)))
@@ -180,14 +275,18 @@ class StreamSearch(unittest.TestCase):
         start["accepted"].append("yt:b")
         path.write_text(json.dumps(start))
         (self.cache / "stream-check.jsonl").write_text(
-            "".join(json.dumps(dict(id=i, codes=[c])) + "\n"
-                    for i, c in zip("ab", [CODE, OTHER]))
+            "".join(
+                json.dumps(dict(id=i, codes=[c])) + "\n"
+                for i, c in zip("ab", [CODE, OTHER])
+            )
         )
         self.assertFalse(self.collect(response(status=400), limit=1)["complete"])
         self.assertFalse(self.collect(response(status=400), limit=1)["complete"])
         self.assertTrue(self.collect(response(), limit=1)["complete"])
         self.collect()
-        self.assertEqual([q["ids"] for _, q in self.calls], [CODE + "," + OTHER, CODE, OTHER])
+        self.assertEqual(
+            [q["ids"] for _, q in self.calls], [CODE + "," + OTHER, CODE, OTHER]
+        )
 
     def test_rejections_do_not_count_as_misses_or_block_the_next_code(self):
         self.collect(response(status=400), response(status=400))

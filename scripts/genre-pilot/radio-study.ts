@@ -1,5 +1,6 @@
 import {
   type SoundProfile,
+  type RankedRadioSong,
   sharedSoundDimensions,
   magicTransitionScoresClose,
 } from "../../packages/core/src/index.ts";
@@ -11,8 +12,10 @@ export function capturedVideo(
   track: string,
   recording: string | null | undefined,
   local: ReadonlyMap<string, string>,
+  stable?: ReadonlyMap<string, string>,
 ) {
   const video = local.get(track);
+  if (recording === track && video && stable?.get(track) === video) return video;
   return video && recording !== track && video === recording ? video : undefined;
 }
 
@@ -33,10 +36,11 @@ export function studyProfiles(
 }
 
 /** Never combine provisional evidence with ordinary use or a held-out ballot. */
-export function radioStudy(
+export function prepareRadioStudy(
   text: string,
   local: Map<string, string>,
   resolve: ReturnType<typeof studyProfiles>,
+  stable?: ReadonlyMap<string, string>,
 ) {
   const { captures, rejected } = parseQueueCaptures(text);
   if (rejected || !captures.length) throw Error("Invalid development data");
@@ -64,9 +68,13 @@ export function radioStudy(
     if (sharedSoundDimensions([seed]).length >= 2) seeds++;
     const candidates = r.candidates.map((c) => {
       const streamed = c.trackId.startsWith("yt:");
-      const v = streamed ? c.trackId.slice(3) : capturedVideo(c.trackId, c.recordingId, local);
+      const song = c.snapshot as RankedRadioSong;
+      const bindings = song.source === "library" && song.trackId === c.trackId ? stable : undefined;
+      const v = streamed
+        ? c.trackId.slice(3)
+        : capturedVideo(c.trackId, c.recordingId, local, bindings);
       if (streamed && c.recordingId !== v) throw Error("Inconsistent video identity");
-      return { ...c, features: v ? (resolve(v) ?? {}) : {} };
+      return { ...c, verifiedVideo: v, features: v ? (resolve(v) ?? {}) : {} };
     });
     const accepted = r.accepted.map((id) => candidates.find((c) => c.trackId === id)!);
     for (const [i, a] of accepted.entries()) {
@@ -90,6 +98,14 @@ export function radioStudy(
     }
     return { ...r, candidates, seedFeatures: seed, tailFeatures: seed };
   });
+  return { rows, seeds, streaming, library, comparable, withSound };
+}
+
+export function radioStudy(...args: Parameters<typeof prepareRadioStudy>) {
+  return summarizeRadioStudy(prepareRadioStudy(...args));
+}
+
+export function summarizeRadioStudy({ rows, ...coverage }: ReturnType<typeof prepareRadioStudy>) {
   const result = calibrate(rows);
   const cohort = result.cohorts.development;
   if (cohort.reproduced !== rows.length || cohort.mismatched)
@@ -97,11 +113,7 @@ export function radioStudy(
   return {
     sessions: cohort.sessions,
     changed: cohort.sessions - cohort.sessionsWithoutChange,
-    seeds,
-    streaming,
-    library,
-    comparable,
-    withSound,
+    ...coverage,
     seedAware: result.metrics.development.start,
     tailOnly: result.tailOnly.development.start,
   };

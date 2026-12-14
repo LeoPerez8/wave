@@ -45,7 +45,11 @@ export const sharedSoundDimensions = (profiles: readonly (TransitionSound | unde
   );
 
 // Keep the DJ experiment's double weight for energy, normalized over shared dimensions.
-const featureDistance = (a: TransitionSound, b: TransitionSound, keys: readonly Dimension[]) => {
+export const featureDistance = (
+  a: TransitionSound,
+  b: TransitionSound,
+  keys: readonly Dimension[],
+) => {
   let distance = 0;
   let weight = 0;
   for (const key of keys) {

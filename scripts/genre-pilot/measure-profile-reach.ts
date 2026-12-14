@@ -45,10 +45,16 @@ const ids = copies.map((copy, i) => {
     return Math.round(file.duration_seconds * 1000) === copy.durationMs ? file.id : undefined;
   return "desktop-" + String(row.id);
 });
-const radio = process.argv.includes("--radio");
+const comparison = process.argv.includes("--compare-radio");
+const radio = comparison || process.argv.includes("--radio");
 if (radio || process.argv.includes("--candidates")) {
   const lines = (file: string) =>
-    read("2159-direct/" + file + ".jsonl")
+    read(
+      "2159-direct/" +
+        (comparison && file !== "gap-check" ? "all-candidates/" : "") +
+        file +
+        ".jsonl",
+    )
       .split("\n")
       .filter(Boolean)
       .map((line) => JSON.parse(line));
@@ -72,6 +78,17 @@ if (radio || process.argv.includes("--candidates")) {
     );
     const resolve = studyProfiles(profiles, direct, evidence);
     const data = readFileSync(join(root, "queue-captures", "development.jsonl"), "utf8");
+    if (comparison) {
+      const { compareRadio } = await import("./compare-radio.ts");
+      compareRadio(
+        join(dir, "2159-direct"),
+        process.argv.includes("--with-history"),
+        data,
+        local,
+        resolve,
+      );
+      process.exit(0);
+    }
     const all = radioStudy(data, local, resolve);
     const starts = data.trim().split("\n").filter(Boolean);
     const groups = [];
