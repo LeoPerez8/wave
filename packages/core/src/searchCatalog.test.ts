@@ -4,6 +4,9 @@ import { describe, test } from "node:test";
 import {
   createSearchCatalog,
   createSearchIndex,
+  searchIndexOverParts,
+  prepareSearchEntry,
+  normalizeSearchText,
   type SearchEntry,
   type SearchIndex,
   type SearchResults,
@@ -73,6 +76,26 @@ describe("search catalog", () => {
     ]);
     for (const query of ["b", "beyo", "love", "h", "bjork hyper", "zz"])
       assert.deepEqual(names(catalog.index()!.search(query)), names(whole.search(query)), query);
+  });
+
+  test("searches prepared source arrays together without changing cross-source ranking", () => {
+    const normalize = normalizeSearchText;
+    const artists = ARTISTS.map((row, order) =>
+      prepareSearchEntry(artistOf(row), 0, order, normalize),
+    );
+    const songs = SONGS.map((row, order) => prepareSearchEntry(songOf(row), 1, order, normalize));
+    const playlists = PLAYLISTS.map((row, order) =>
+      prepareSearchEntry(playlistOf(row), 2, order, normalize),
+    );
+    const sharded = searchIndexOverParts([artists, songs, playlists]);
+    const whole = createSearchIndex([
+      ...ARTISTS.map(artistOf),
+      ...SONGS.map(songOf),
+      ...PLAYLISTS.map(playlistOf),
+    ]);
+
+    for (const query of ["love", "beyo", "bjork hyper", "halo", "zz"])
+      assert.deepEqual(names(sharded.search(query)), names(whole.search(query)), query);
   });
 
   test("preparing takes bounded steps: each prepares at most the budget given", () => {

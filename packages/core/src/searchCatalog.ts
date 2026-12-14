@@ -27,7 +27,7 @@ import {
   prepareSearchEntry,
   type SearchEntry,
   type SearchIndex,
-  searchIndexOver,
+  searchIndexOverParts,
 } from "./search.ts";
 
 export interface SearchCatalogStats {
@@ -156,9 +156,8 @@ export const createSearchCatalog = <S extends string, E extends SearchEntry>(
     const parts: (readonly Indexed<E>[])[] = [];
     for (const source of bySource.values())
       if (source.current !== null) parts.push(source.current.entries);
-    const all = parts.flat();
-    index = searchIndexOver(all);
-    entries = all.length;
+    index = searchIndexOverParts(parts);
+    entries = parts.reduce((sum, part) => sum + part.length, 0);
     indexes++;
   };
 

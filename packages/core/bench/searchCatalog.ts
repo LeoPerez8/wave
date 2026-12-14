@@ -28,11 +28,13 @@ const name = (words: number): string =>
   Array.from({ length: words }, () => pick() + pick()).join(" ");
 
 interface Row {
+  readonly id: number;
   readonly name: string;
   readonly also?: readonly string[];
 }
 const rows = (count: number, words: number, also = 0): Row[] =>
-  Array.from({ length: count }, () => ({
+  Array.from({ length: count }, (_, id) => ({
+    id,
     name: name(words),
     ...(also === 0 ? {} : { also: Array.from({ length: also }, () => name(2)) }),
   }));
@@ -44,6 +46,7 @@ const library = {
   playlists: rows(200, 2),
   genres: rows(300, 1),
 };
+library.songs.sort((a, b) => a.name.localeCompare(b.name) || a.id - b.id);
 type Source = keyof typeof library;
 const SOURCES: readonly Source[] = ["artists", "albums", "songs", "playlists", "genres"];
 const KIND: Record<Source, SearchEntry["kind"]> = {
@@ -72,7 +75,8 @@ const everything = (): SearchEntry[] =>
 const whole = time(() => createSearchIndex(everything()));
 
 const catalog = createSearchCatalog<Source, SearchEntry>(SOURCES);
-for (const source of SOURCES) catalog.update(source, library[source], entryOf(source));
+for (const source of SOURCES)
+  catalog.update(source, library[source], entryOf(source), (row) => row.id);
 /** Works the catalog until it is done; returns each step's time. */
 const drain = (): number[] => {
   const times: number[] = [];
@@ -92,7 +96,7 @@ const rePrepare = (
   next: Row[],
 ): { total: number; longest: number; steps: number } => {
   library[source] = next;
-  catalog.update(source, next, entryOf(source));
+  catalog.update(source, next, entryOf(source), (row) => row.id);
   const times = drain();
   return {
     total: times.reduce((a, b) => a + b, 0),
@@ -100,12 +104,26 @@ const rePrepare = (
     steps: times.length,
   };
 };
-const playlistEdit = rePrepare("playlists", [...library.playlists, { name: "Imported mix" }]);
+const playlistEdit = rePrepare("playlists", [
+  ...library.playlists,
+  { id: library.playlists.length, name: "Imported mix" },
+]);
 const unchanged = time(() => {
-  for (const source of SOURCES) catalog.update(source, library[source], entryOf(source));
+  for (const source of SOURCES)
+    catalog.update(source, library[source], entryOf(source), (row) => row.id);
   catalog.work(STEP_ENTRIES);
 });
-const songsChange = rePrepare("songs", [...library.songs.slice(1), { name: "Downloaded song" }]);
+const songStarted = performance.now();
+const songPrepared = catalog.stats().prepared;
+const changedSong = { ...library.songs[0]!, name: "A changed song" };
+catalog.patch("songs", [changedSong], (a, b) => a.name.localeCompare(b.name) || a.id - b.id);
+const songTimes = drain();
+const songChange = {
+  longest: Math.max(...songTimes),
+  steps: songTimes.length,
+  prepared: catalog.stats().prepared - songPrepared,
+};
+library.songs = catalog.rows("songs") as Row[];
 
 const index = catalog.index()!;
 const typing = time(() => {
@@ -127,6 +145,6 @@ console.log(
 );
 console.log(`| Sources read again unchanged | ${ms(whole)} (whole rebuild) | ${ms(unchanged)} |`);
 console.log(
-  `| A song download or edit | ${ms(whole)} (whole rebuild) | ${ms(songsChange.total)} in ${songsChange.steps} steps, longest ${ms(songsChange.longest)} |`,
+  `| One song edit by id | ${ms(whole)} (whole rebuild) | ${ms(performance.now() - songStarted)} total, ${songChange.prepared} rows prepared in ${songChange.steps} steps; longest ${ms(songChange.longest)} |`,
 );
 console.log(`| Typing "love sa" (6 searches, 200 a kind) | same | ${ms(typing)} |`);
