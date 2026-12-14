@@ -51,7 +51,11 @@ test("seeds sampled before, in either cohort, are read back from the local captu
         row("sampled-library-seed", "9"),
       ].join("\n"),
     );
-    assert.deepEqual(desktopSampledSeeds(userData), new Set(["7", "9"]));
+    writeFileSync(
+      join(userData, "queue-captures", "development.jsonl"),
+      row("sampled-library-seed", "11"),
+    );
+    assert.deepEqual(desktopSampledSeeds(userData), new Set(["7", "9", "11"]));
   } finally {
     rmSync(userData, { recursive: true, force: true });
   }

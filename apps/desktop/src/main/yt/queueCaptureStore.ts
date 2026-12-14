@@ -15,14 +15,17 @@ export const desktopQueueCapture =
 
 /** The seeds of every sampled session captured so far, so none is drawn twice. */
 export const desktopSampledSeeds = (userData: string): ReadonlySet<string> => {
-  const file = captureFile(userData);
-  if (!existsSync(file)) return new Set();
-  return new Set(
-    parseQueueCaptures(readFileSync(file, "utf8"))
-      .captures.filter((row) => row.kind === "sampled-library-seed")
-      .map((row) => row.seed.id),
-  );
+  const used = new Set<string>();
+  for (const file of [captureFile(userData), developmentFile(userData)]) {
+    if (!existsSync(file)) continue;
+    for (const row of parseQueueCaptures(readFileSync(file, "utf8")).captures)
+      if (row.kind === "sampled-library-seed") used.add(row.seed.id);
+  }
+  return used;
 };
+
+export const developmentFile = (userData: string) =>
+  join(userData, "queue-captures", "development.jsonl");
 
 export interface SampledCaptureRun {
   readonly cohort: NonNullable<QueueCapture["cohort"]>;
