@@ -4,7 +4,7 @@ import { createElement } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import type { PlaylistRow } from "@wave/client";
 import { loadWithStubs, stubModule } from "../perf/renderHarness.ts";
-const state = { finding: false, moves: [] as number[][] };
+const state = { online: true, enabled: true, finding: false, moves: [] as number[][] };
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true, viewportTest: state });
 const [{ PlaylistViewportExperiment, PlaylistDetailViewport }] = await loadWithStubs<
   [typeof import("./PlaylistViewportExperiment.tsx")]
@@ -16,9 +16,24 @@ const [{ PlaylistViewportExperiment, PlaylistDetailViewport }] = await loadWithS
   "@/sync/waveSignedIn": stubModule("export const waveAccountNow=()=>null"),
   "@/perf/perf": stubModule("export const perfMark=()=>{}"),
   "@/localisation/localisation": stubModule(
-    'export const useLocalisation=()=>({strings:{settings:{more:"More"},playlists:{moveUp:"Up",moveDown:"Down",cancel:"Cancel"},itemActions:{labels:{select:"Select"}}}})',
+    'export const useLocalisation=()=>({strings:{collaborativePage:{libraryDetail:()=>"Shared",changed:"Changed"},settings:{more:"More"},playlists:{moveUp:"Up",moveDown:"Down",cancel:"Cancel"},itemActions:{labels:{select:"Select"}}}})',
   ),
-  "@/settings/ytMusic": stubModule("export const useYtMusicEnabled=()=>false"),
+
+  "@/settings/ytMusic": stubModule(
+    "export const ytMusicEnabled=()=>globalThis.viewportTest.enabled,useYtMusicEnabled=ytMusicEnabled",
+  ),
+  "@/library/favorites": stubModule(
+    'export const useFavoriteIds=()=>new Set([7]),useFavoriteWithoutFileVideos=()=>new Set(["abc"])',
+  ),
+  "@/playback/hooks": stubModule('export const useCurrentPlayingIds=()=>new Set(["7"])'),
+  "@/playback/PlayHistory": stubModule(
+    "export const unavailableStreamedVideos={get:()=>new Set()}",
+  ),
+  "@/ytmusic/YtDownloads": stubModule("export const useSongListDownloads=()=>({jobs:[]})"),
+  "@/native/waveNative": stubModule(
+    "export const online=()=>globalThis.viewportTest.online,subscribeConnectivity=()=>{}",
+  ),
+  "@/lib/screenSight": stubModule("export const useSightedStore=(_,read)=>read()"),
   "@/settings/longPressDelay": stubModule("export const useLongPressDelayMs=()=>110"),
   "./TrackList": stubModule('export const songCount=()=>""'),
   "./FindInPlaylist": stubModule(
@@ -30,9 +45,11 @@ const [{ PlaylistViewportExperiment, PlaylistDetailViewport }] = await loadWithS
 });
 test("Find suppresses reorder, rejects deleted targets and moves once in displayed order", async () => {
   let tree!: ReactTestRenderer;
+  state.enabled = false;
   const opened: number[] = [];
   const list = (ids: number[]) =>
     createElement(PlaylistViewportExperiment, {
+      collaborations: new Map([[3, { unseen: true }]]),
       header: null,
       lead: null,
       layout: "list",
@@ -61,6 +78,7 @@ test("Find suppresses reorder, rejects deleted targets and moves once in display
   });
   const view = () => tree.root.findByType("viewport" as never).props;
   assert.deepEqual(JSON.parse(view().rows).items[0].covers, ["/local"]);
+  assert.equal(JSON.parse(view().rows).items[0].description, "3, Shared, Changed");
   const scope = JSON.parse(view().menu).scope;
   const send = (gesture: number, action: string, id = 2, scope = JSON.parse(view().menu).scope) =>
     view().onCommand({ nativeEvent: { scope, id, gesture, action, atMs: 5 } });
@@ -168,5 +186,115 @@ test("two copies of a track keep separate item ids for playback and selection", 
     view().onCommand({ nativeEvent: { scope, gesture, id: 8000, action: "open" } });
   }
   assert.deepEqual(toggled, [8000]);
+  await act(async () => tree.unmount());
+});
+
+test("mixed rows keep their slots, marks and menu while streamed playback loses connectivity", async () => {
+  state.enabled = true;
+  const calls: string[] = [];
+  const song = {
+    videoId: "abc",
+    title: "Stream",
+    artists: ["Singer"],
+    album: null,
+    durationMs: 60000,
+    artworkUrl: "https://example.com/cover",
+  };
+  const items = [
+    { itemId: 5, source: "stream", song },
+    {
+      itemId: 6,
+      source: "library",
+      track: { id: 7, path: "file", title: "Local", artist: "Singer", durationMs: 60000 },
+    },
+    { itemId: 7, source: "unsearched", song },
+    { itemId: 8, source: "unavailable", song: { ...song, reason: "notFound" } },
+  ] as unknown as import("@wave/client").PlaylistEntryRow[];
+  const detail = () =>
+    createElement(PlaylistDetailViewport, {
+      items,
+      finding: true,
+      reorderable: true,
+      onAction: (item, action) => calls.push(action + item.itemId),
+    });
+  let tree!: ReactTestRenderer;
+  await act(async () => {
+    tree = create(detail());
+  });
+  const props = () => tree.root.findByType("viewport" as never).props;
+  const rows = () => JSON.parse(props().rows).items;
+  assert.deepEqual(
+    rows().map((row: { id: number }) => row.id),
+    [5, 6, 7, 8],
+  );
+  assert.equal(rows()[0].starred, true);
+  assert.equal(rows()[1].playing, true);
+  assert.equal(rows()[1].downloaded, true);
+  assert.equal(rows()[3].dimmed, true);
+  assert.equal(JSON.parse(props().menu).reorderable, false);
+  let gesture = 0;
+  const send = (id: number, action: string) =>
+    props().onCommand({
+      nativeEvent: { gesture: ++gesture, scope: JSON.parse(props().menu).scope, id, action },
+    });
+  send(5, "open");
+  state.online = false;
+  send(5, "open");
+  send(7, "open");
+  send(6, "open");
+  send(5, "more");
+  send(5, "moveDown");
+  send(8, "select");
+  await act(async () => tree.update(detail()));
+  assert.equal(rows()[0].dimmed, true);
+  state.enabled = false;
+  state.online = true;
+  await act(async () => tree.update(detail()));
+  assert.deepEqual(rows()[0].covers, []);
+  assert.deepEqual(calls, ["open5", "open6", "more5"]);
+  await act(async () => tree.unmount());
+});
+
+test("eviction restores the same unfiltered page and pixel offset, ignoring stale search callbacks", async () => {
+  const items = Array.from({ length: 400 }, (_, itemId) => ({
+    itemId,
+    source: "library",
+    track: { id: itemId, title: "Title", artist: "Artist", durationMs: 60000 },
+  })) as unknown as import("@wave/client").PlaylistEntryRow[];
+  const calls: number[] = [];
+  const detail = (finding = false) =>
+    createElement(PlaylistDetailViewport, {
+      items: finding ? items.slice(1, 3) : items,
+      finding,
+      reorderable: true,
+      onAction: (item) => calls.push(item.itemId),
+    });
+  let tree!: ReactTestRenderer;
+  await act(async () => {
+    tree = create(detail());
+  });
+  const props = () => tree.root.findByType("viewport" as never).props;
+  const range = (first: number, extra = {}) =>
+    props().onRange({ nativeEvent: { first, ...extra, scope: JSON.parse(props().menu).scope } });
+  const oldPage = props();
+  await act(async () => range(240));
+  oldPage.onCommand({
+    nativeEvent: { scope: JSON.parse(oldPage.menu).scope, gesture: 1, action: "open", id: 1 },
+  });
+  assert.deepEqual(calls, []);
+  await act(async () => range(240, { anchorId: 240, offset: -17 }));
+  const before = props();
+  await act(async () => tree.update(detail(true)));
+  before.onCommand({
+    nativeEvent: { scope: JSON.parse(before.menu).scope, gesture: 1, action: "open", id: 240 },
+  });
+  assert.deepEqual(calls, []);
+  await act(async () => tree.unmount());
+  await act(async () => {
+    tree = create(detail());
+  });
+  const page = JSON.parse(props().rows);
+  assert.equal(page.start, 208);
+  assert.deepEqual(page.restore, { first: 240, anchorId: 240, offset: -17 });
   await act(async () => tree.unmount());
 });

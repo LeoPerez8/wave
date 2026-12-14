@@ -231,7 +231,13 @@ export function PlaylistsList({ empty }: { empty: string }) {
     [playlists.length],
   );
   const lead = useMemo(() => <ImportBatchLine />, []);
-  const ids = useMemo(() => playlists.map((playlist) => playlist.id), [playlists]);
+  const ids = useMemo(
+    () =>
+      PlaylistViewportExperiment && (layout === "list" || layout === "grid")
+        ? []
+        : playlists.map((playlist) => playlist.id),
+    [playlists, layout],
+  );
   const collaborations = useShownCollaborations();
   const renderPlaylist = useCallback(
     (playlist: PlaylistRow, index: number, arrangeable: boolean) => (
@@ -272,16 +278,11 @@ export function PlaylistsList({ empty }: { empty: string }) {
 
   // Internal viewport candidate. It stays opt-in until Find, selection, drag ordering,
   // artwork and accessibility parity have been verified on the reference device.
-  if (
-    process.env.EXPO_PUBLIC_WAVE_PERF === "1" &&
-    process.env.EXPO_PUBLIC_WAVE_NATIVE_PLAYLIST === "1" &&
-    PlaylistViewportExperiment &&
-    playlists.length <= 10000 &&
-    (layout === "list" || layout === "grid")
-  ) {
+  if (PlaylistViewportExperiment && (layout === "list" || layout === "grid")) {
     return (
       <View className="flex-1">
         <PlaylistViewportExperiment
+          collaborations={collaborations}
           selection={selection}
           header={header}
           lead={lead}

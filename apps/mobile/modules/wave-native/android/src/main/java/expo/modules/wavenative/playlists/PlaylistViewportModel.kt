@@ -1,7 +1,21 @@
 package expo.modules.wavenative.playlists
 
 /** Small immutable row data accepted by the recycled Playlists viewport. */
-data class PlaylistViewportRow(val id: Long, val title: String, val detail: String, val covers: List<String> = emptyList())
+data class PlaylistViewportRow(
+  val id: Long,
+  val title: String,
+  val detail: String,
+  val covers: List<String> = emptyList(),
+  val description: String = "$title, $detail",
+  val trailing: String = "",
+  val playing: Boolean = false,
+  val starred: Boolean = false,
+  val downloaded: Boolean = false,
+  val explicit: Boolean = false,
+  val dimmed: Boolean = false,
+  val checkable: Boolean = true,
+  val progress: Int? = null,
+)
 
 /**
  * Bounded source snapshot and visible range math for the native playlist viewport. Product
