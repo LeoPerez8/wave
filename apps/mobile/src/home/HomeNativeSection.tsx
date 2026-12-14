@@ -1,5 +1,5 @@
-import { useContext, useRef } from "react";
-import { Linking, useWindowDimensions } from "react-native";
+import { useContext, useRef, useState } from "react";
+import { Linking, processColor, useWindowDimensions } from "react-native";
 import {
   discoverRowTitle,
   homeSectionTitle,
@@ -64,16 +64,25 @@ function NativeShelf({
     "secondary",
     "accent",
   ] as const);
-  const revision = useRef(0);
+  const palette = colors.map((color) => {
+    const value = processColor(color);
+    return (
+      "#" + (typeof value === "number" ? (value >>> 0).toString(16).padStart(8, "0") : "ff000000")
+    );
+  });
+  const [published, setPublished] = useState({ section, revision: 1 });
+  const currentRevision =
+    published.section === section ? published.revision : published.revision + 1;
+  if (published.section !== section) setPublished({ section, revision: currentRevision });
   const lastAction = useRef(0);
   if (section === null) return null;
-  const currentRevision = ++revision.current;
+
   const snapshot = homeViewportSnapshot(currentRevision, [section], {
-    background: colors[0],
-    fill: colors[1],
-    foreground: colors[2],
-    secondary: colors[3],
-    accent: colors[4],
+    background: palette[0]!,
+    fill: palette[1]!,
+    foreground: palette[2]!,
+    secondary: palette[3]!,
+    accent: palette[4]!,
   });
   if (snapshot === null) return null;
   return (
@@ -83,7 +92,7 @@ function NativeShelf({
       onAction={({ requestId, revision: actionRevision, cardId, action }) => {
         if (requestId <= lastAction.current) return;
         lastAction.current = requestId;
-        if (actionRevision === revision.current) runHomeViewportAction(actions, cardId, action);
+        if (actionRevision === currentRevision) runHomeViewportAction(actions, cardId, action);
       }}
     />
   );
@@ -260,15 +269,17 @@ function NativeMagicQueueSection({ selection }: { selection: HomeSelection }) {
   if (shown?.kind === "pages") {
     for (const page of shown.pages)
       for (const seed of page)
-        seed.source === "library"
-          ? addLibrary(seed.song as PlayableSongRow)
-          : addStream(seed.song as YtAlbumSong);
+        if (seed.source === "library") addLibrary(seed.song as PlayableSongRow);
+        else addStream(seed.song as YtAlbumSong);
   } else if (shown?.kind === "mixes") {
     shown.songs.forEach(addStream);
   }
-  const uniqueEntries = entries.filter(
-    (entry, index) => entries.findIndex((candidate) => candidate.id === entry.id) === index,
-  );
+  const seen = new Set<string>();
+  const uniqueEntries = entries.filter((entry) => {
+    if (seen.has(entry.id)) return false;
+    seen.add(entry.id);
+    return true;
+  });
   useHomeTiles(
     selection,
     uniqueEntries.map(({ item }) => item),

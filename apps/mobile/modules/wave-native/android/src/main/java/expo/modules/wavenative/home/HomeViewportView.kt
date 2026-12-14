@@ -1,11 +1,9 @@
 package expo.modules.wavenative.home
 
 import android.content.Context
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
+import com.facebook.drawee.view.SimpleDraweeView
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
-import android.net.Uri
 import android.view.Gravity
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.Button
@@ -14,15 +12,10 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.view.ViewGroup
-import android.util.LruCache
 import expo.modules.kotlin.AppContext
 import expo.modules.kotlin.viewevent.EventDispatcher
 import expo.modules.kotlin.views.ExpoView
 import org.json.JSONObject
-import java.net.URL
-import java.util.concurrent.ArrayBlockingQueue
-import java.util.concurrent.ThreadPoolExecutor
-import java.util.concurrent.TimeUnit
 
 /** A recycled native Home shelf. The surrounding screen owns vertical scrolling. */
 class HomeViewportView(context: Context, appContext: AppContext) : ExpoView(context, appContext) {
@@ -33,7 +26,7 @@ class HomeViewportView(context: Context, appContext: AppContext) : ExpoView(cont
   private val column = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
   private var revision = -1L
   private var actionSequence = 0L
-  private var colors = HomeViewportColors("#000000", "#202020", "#FFFFFF", "#AAAAAA", "#FFCC00")
+  private var paletteColors = HomeViewportColors("#000000", "#202020", "#FFFFFF", "#AAAAAA", "#FFCC00")
 
   init { addView(column, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)) }
 
@@ -53,11 +46,11 @@ class HomeViewportView(context: Context, appContext: AppContext) : ExpoView(cont
               val card = rows.getJSONObject(cardIndex)
               val actions = card.getJSONArray("actions")
               HomeViewportCard(card.getString("id"), card.getString("presentation"), card.getString("title"),
-                card.optString("detail"), card.optString("artwork").takeIf(String::isNotEmpty),
+                card.optString("detail"), card.optString("artwork").takeUnless { it.isEmpty() || it == "null" },
                 card.getString("accessibilityLabel"), List(actions.length()) { actionIndex ->
                   val action = actions.getJSONObject(actionIndex)
                   HomeViewportAction(action.getString("id"), action.getString("label"), action.optBoolean("busy", false))
-                }, card.optBoolean("selected", false), card.optString("hint").takeIf(String::isNotEmpty),
+                }, card.optBoolean("selected", false), card.optString("hint").takeUnless { it.isEmpty() || it == "null" },
                 card.optJSONObject("ticket")?.let { ticket -> HomeViewportTicket(
                   ticket.getString("day"), ticket.getString("month"), ticket.getString("weekday"),
                   if (ticket.isNull("time")) null else ticket.getString("time"),
@@ -70,9 +63,12 @@ class HomeViewportView(context: Context, appContext: AppContext) : ExpoView(cont
       })
       next
     } catch (_: Exception) { return }
-    if (parsed.revision <= revision || host.publish(parsed) == null) return
+    if (parsed.revision <= revision) return
+    val changes = host.publish(parsed) ?: return
+    val changed = changes.cardIds.toHashSet()
+    val repaint = paletteColors != parsed.colors
     revision = parsed.revision
-    colors = parsed.colors
+    paletteColors = parsed.colors
     val sectionIds = parsed.sections.map { it.id }.toSet()
     sections.keys.filter { it !in sectionIds }.forEach { id -> sections.remove(id)?.let(column::removeView) }
     val cardIds = parsed.sections.flatMap { it.cards }.map { it.id }.toSet()
@@ -86,23 +82,27 @@ class HomeViewportView(context: Context, appContext: AppContext) : ExpoView(cont
       val heading = header.findViewWithTag<TextView>("section-title")
       heading.text = section.title
       heading.visibility = if (section.title.isBlank()) android.view.View.GONE else android.view.View.VISIBLE
-      heading.setTextColor(Color.parseColor(colors.foreground))
+      heading.setTextColor(Color.parseColor(paletteColors.foreground))
       val sectionAction = header.findViewWithTag<Button>("section-action")
       sectionAction.visibility = if (section.action == null) android.view.View.GONE else android.view.View.VISIBLE
       section.action?.let { action ->
         sectionAction.text = action.label
         sectionAction.transformationMethod = null
         sectionAction.contentDescription = action.label
-        sectionAction.setTextColor(Color.parseColor(colors.secondary))
+        sectionAction.setTextColor(Color.parseColor(paletteColors.secondary))
         sectionAction.minHeight = dp(48)
         sectionAction.minWidth = dp(48)
         sectionAction.setOnClickListener { dispatch(section.id, action.id) }
       }
-      val shelf = row.getChildAt(1) as ViewGroup
-      if (shelf is GridLayout) shelf.columnCount = section.columns
+      val container = row.getChildAt(1) as ViewGroup
+      val shelf = if (container is android.widget.HorizontalScrollView) container.getChildAt(0) as ViewGroup else container
+      if (shelf is GridLayout && shelf.columnCount != section.columns) {
+        shelf.removeAllViews()
+        shelf.columnCount = section.columns
+      }
       section.cards.forEachIndexed { targetIndex, item ->
         val card = cards.getOrPut(item.id) { createCard(item.id, section.id) }
-        bindCard(card, item)
+        if (repaint || item.id in changed) bindCard(card, item)
         val oldIndex = shelf.indexOfChild(card)
         if (oldIndex != targetIndex) {
           (card.parent as? ViewGroup)?.removeView(card)
@@ -118,6 +118,29 @@ class HomeViewportView(context: Context, appContext: AppContext) : ExpoView(cont
         column.addView(row, index)
       }
     }
+    scheduleLayout()
+  }
+
+  private val onContentHeight by EventDispatcher()
+  private var lastHeight = -1
+  private val sizeContent = Runnable {
+    if (width <= 0) return@Runnable
+    column.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+    column.layout(0, 0, width, column.measuredHeight)
+    if (lastHeight != column.measuredHeight) {
+      lastHeight = column.measuredHeight
+      onContentHeight(mapOf("height" to lastHeight / resources.displayMetrics.density))
+    }
+  }
+
+  private fun scheduleLayout() {
+    removeCallbacks(sizeContent)
+    post(sizeContent)
+  }
+
+  override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+    super.onSizeChanged(w, h, oldw, oldh)
+    if (w != oldw) scheduleLayout()
   }
 
   private fun createSection(presentation: String) = LinearLayout(context).apply {
@@ -133,7 +156,7 @@ class HomeViewportView(context: Context, appContext: AppContext) : ExpoView(cont
       addView(GridLayout(context).apply { columnCount = 3; useDefaultMargins = false })
     } else {
       val shelf = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
-      addView(android.widget.HorizontalScrollView(context).apply {
+      if (presentation == "dj") addView(shelf) else addView(android.widget.HorizontalScrollView(context).apply {
         isHorizontalScrollBarEnabled = false
         clipToPadding = false
         addView(shelf)
@@ -173,8 +196,8 @@ class HomeViewportView(context: Context, appContext: AppContext) : ExpoView(cont
       val identity = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
       val avatar = android.widget.FrameLayout(context).apply {
         tag = "avatar"
-        background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.parseColor(colors.background)) }
-        addView(ImageView(context).apply { scaleType = ImageView.ScaleType.CENTER_CROP; tag = "artwork" }, android.widget.FrameLayout.LayoutParams(dp(40), dp(40)))
+        background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.parseColor(paletteColors.background)) }
+        addView(SimpleDraweeView(context).apply { scaleType = ImageView.ScaleType.CENTER_CROP; tag = "artwork" }, android.widget.FrameLayout.LayoutParams(dp(40), dp(40)))
         addView(TextView(context).apply { gravity = Gravity.CENTER; textSize = 18f; tag = "initial" }, android.widget.FrameLayout.LayoutParams(dp(40), dp(40)))
       }
       identity.addView(avatar, LinearLayout.LayoutParams(dp(40), dp(40)))
@@ -194,13 +217,13 @@ class HomeViewportView(context: Context, appContext: AppContext) : ExpoView(cont
       text.addView(TextView(context).apply { textSize = 14f; setPadding(0, dp(12), 0, 0); tag = "hint" })
       text.addView(LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; tag = "actions" })
       addView(text)
-      addView(ImageView(context).apply {
+      addView(SimpleDraweeView(context).apply {
         scaleType = ImageView.ScaleType.CENTER_CROP
-        background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.parseColor(colors.background)) }
+        background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.parseColor(paletteColors.background)) }
         tag = "artwork"
       }, LinearLayout.LayoutParams(dp(104), dp(104)))
     } else {
-      addView(ImageView(context).apply {
+      addView(SimpleDraweeView(context).apply {
         contentDescription = null
         scaleType = ImageView.ScaleType.CENTER_CROP
         tag = "artwork"
@@ -215,6 +238,8 @@ class HomeViewportView(context: Context, appContext: AppContext) : ExpoView(cont
   private fun bindCard(view: LinearLayout, card: HomeViewportCard) {
     view.contentDescription = card.accessibilityLabel
     view.isSelected = card.selected
+    view.isClickable = card.actions.any { it.id == "press" && !it.busy }
+    view.isLongClickable = card.actions.any { it.id == "longPress" && !it.busy }
     val moreActions = card.actions.firstOrNull { it.id == "longPress" }?.label
     view.setAccessibilityDelegate(object : android.view.View.AccessibilityDelegate() {
       override fun onInitializeAccessibilityNodeInfo(hostView: android.view.View, info: AccessibilityNodeInfo) {
@@ -227,49 +252,49 @@ class HomeViewportView(context: Context, appContext: AppContext) : ExpoView(cont
         )
       }
     })
-    val background = GradientDrawable().apply {
-      setColor(if (card.presentation == "song") Color.TRANSPARENT else Color.parseColor(colors.fill))
+    val backdrop = GradientDrawable().apply {
+      setColor(if (card.presentation == "song") Color.TRANSPARENT else Color.parseColor(paletteColors.fill))
       cornerRadius = dp(if (card.presentation == "dj") 24 else if (card.presentation == "show") 0 else 6).toFloat()
-      if (card.selected) setStroke(dp(2), Color.parseColor(colors.accent))
+      if (card.selected) setStroke(dp(2), Color.parseColor(paletteColors.accent))
     }
-    view.background = background
+    view.background = backdrop
     if (card.ticket != null) {
       val ticket = card.ticket
-      view.findViewWithTag<TextView>("day").apply { text = ticket.day; setTextColor(Color.parseColor(colors.foreground)) }
-      view.findViewWithTag<TextView>("month").apply { text = ticket.month.uppercase(); setTextColor(Color.parseColor(colors.foreground)) }
-      view.findViewWithTag<TextView>("weekday").apply { text = ticket.weekday; setTextColor(Color.parseColor(colors.secondary)) }
+      view.findViewWithTag<TextView>("day").apply { text = ticket.day; setTextColor(Color.parseColor(paletteColors.foreground)) }
+      view.findViewWithTag<TextView>("month").apply { text = ticket.month.uppercase(); setTextColor(Color.parseColor(paletteColors.foreground)) }
+      view.findViewWithTag<TextView>("weekday").apply { text = ticket.weekday; setTextColor(Color.parseColor(paletteColors.secondary)) }
       view.findViewWithTag<TextView>("time").apply {
         text = ticket.time.orEmpty()
         typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
-        setTextColor(Color.parseColor(colors.foreground))
+        setTextColor(Color.parseColor(paletteColors.foreground))
         visibility = if (ticket.time == null) android.view.View.GONE else android.view.View.VISIBLE
       }
       view.findViewWithTag<android.view.View>("date-stub").layoutParams = LinearLayout.LayoutParams(dp(ticket.stubWidth), LayoutParams.MATCH_PARENT)
-      (view.findViewWithTag<android.view.View>("perforation") as TicketPerforation).setGround(Color.parseColor(colors.background))
-      view.findViewWithTag<TextView>("title").apply { text = card.title; setTextColor(Color.parseColor(colors.foreground)) }
-      view.findViewWithTag<TextView>("initial").apply { text = card.title.take(1).uppercase(); setTextColor(Color.parseColor(colors.foreground)) }
-      view.findViewWithTag<ImageView>("artwork").apply { HomeArtwork.load(context, this, card.artwork); visibility = if (card.artwork == null) android.view.View.GONE else android.view.View.VISIBLE }
-      view.findViewWithTag<TextView>("city").apply { text = ticket.city; setTextColor(Color.parseColor(colors.foreground)) }
-      view.findViewWithTag<TextView>("venue").apply { text = ticket.venue; setTextColor(Color.parseColor(colors.secondary)) }
+      (view.findViewWithTag<android.view.View>("perforation") as TicketPerforation).setGround(Color.parseColor(paletteColors.background))
+      view.findViewWithTag<TextView>("title").apply { text = card.title; setTextColor(Color.parseColor(paletteColors.foreground)) }
+      view.findViewWithTag<TextView>("initial").apply { visibility = if (card.artwork == null) android.view.View.VISIBLE else android.view.View.GONE; text = card.title.take(1).uppercase(); setTextColor(Color.parseColor(paletteColors.foreground)) }
+      view.findViewWithTag<SimpleDraweeView>("artwork").apply { setImageURI(card.artwork); visibility = if (card.artwork == null) android.view.View.GONE else android.view.View.VISIBLE }
+      view.findViewWithTag<TextView>("city").apply { text = ticket.city; setTextColor(Color.parseColor(paletteColors.foreground)) }
+      view.findViewWithTag<TextView>("venue").apply { text = ticket.venue; setTextColor(Color.parseColor(paletteColors.secondary)) }
     } else {
-      view.findViewWithTag<ImageView>("artwork").apply {
-        HomeArtwork.load(context, this, card.artwork)
+      view.findViewWithTag<SimpleDraweeView>("artwork").apply {
+        setImageURI(card.artwork)
         visibility = if (card.artwork == null && card.presentation != "song") android.view.View.GONE else android.view.View.VISIBLE
         if (card.presentation == "song") layoutParams = LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(card.width - 24))
         background = GradientDrawable().apply {
           if (card.presentation == "dj") shape = GradientDrawable.OVAL else cornerRadius = dp(8).toFloat()
-          setColor(Color.parseColor(if (card.presentation == "song") colors.fill else colors.background))
+          setColor(Color.parseColor(if (card.presentation == "song") paletteColors.fill else paletteColors.background))
         }
       }
-      view.findViewWithTag<TextView>("title").apply { text = card.title; setTextColor(Color.parseColor(colors.foreground)) }
+      view.findViewWithTag<TextView>("title").apply { text = card.title; setTextColor(Color.parseColor(paletteColors.foreground)) }
       view.findViewWithTag<TextView>("detail").apply {
         text = card.detail
-        setTextColor(Color.parseColor(colors.secondary))
+        setTextColor(Color.parseColor(paletteColors.secondary))
         visibility = if (card.detail.isBlank()) android.view.View.GONE else android.view.View.VISIBLE
       }
       view.findViewWithTag<TextView>("hint").apply {
         text = card.hint.orEmpty()
-        setTextColor(Color.parseColor(colors.accent))
+        setTextColor(Color.parseColor(paletteColors.accent))
         visibility = if (card.hint == null) android.view.View.GONE else android.view.View.VISIBLE
       }
     }
@@ -285,7 +310,7 @@ class HomeViewportView(context: Context, appContext: AppContext) : ExpoView(cont
         isEnabled = !action.busy
         minHeight = dp(48)
         minWidth = dp(48)
-        setTextColor(Color.parseColor(colors.accent))
+        setTextColor(Color.parseColor(paletteColors.accent))
         setBackgroundColor(Color.TRANSPARENT)
         setOnClickListener { dispatch(card.id, action.id) }
       }
@@ -298,7 +323,7 @@ class HomeViewportView(context: Context, appContext: AppContext) : ExpoView(cont
     val current = host.snapshot() ?: return
     val sectionAction = current.sections.firstOrNull { it.id == cardId }?.action?.id == action
     val cardAction = current.sections.asSequence().flatMap { it.cards.asSequence() }
-      .firstOrNull { it.id == cardId }?.actions?.any { it.id == action } == true
+      .firstOrNull { it.id == cardId }?.actions?.any { it.id == action && !it.busy } == true
     if (!sectionAction && !cardAction) return
     actionSequence += 1
     onAction(mapOf("requestId" to actionSequence.toDouble(), "revision" to current.revision.toDouble(), "cardId" to cardId, "action" to action))
@@ -313,7 +338,7 @@ class HomeViewportView(context: Context, appContext: AppContext) : ExpoView(cont
       }
     } else {
       LinearLayout.LayoutParams(
-        dp(if (presentation == "dj") (resources.displayMetrics.widthPixels / resources.displayMetrics.density).toInt() - 48 else showWidth ?: 280),
+        if (presentation == "dj") LayoutParams.MATCH_PARENT else dp(showWidth ?: 280),
         LayoutParams.WRAP_CONTENT,
       ).apply { marginStart = dp(8); marginEnd = dp(8) }
     }
@@ -339,35 +364,4 @@ private class TicketPerforation(context: Context) : android.view.View(context) {
   }
 
   fun setGround(color: Int) { paint.color = color; notchPaint.color = color; invalidate() }
-}
-
-/** Artwork reads stay off the UI thread and the shared bitmap cache stays below 8 MiB. */
-private object HomeArtwork {
-  private val cache = object : LruCache<String, Bitmap>(8 * 1024 * 1024) {
-    override fun sizeOf(key: String, value: Bitmap) = value.byteCount
-  }
-  private val workers = ThreadPoolExecutor(2, 2, 0, TimeUnit.MILLISECONDS, ArrayBlockingQueue(32),
-    ThreadPoolExecutor.DiscardOldestPolicy())
-
-  fun load(context: Context, image: ImageView, value: String?) {
-    image.tag = value
-    if (value == null) { image.setImageDrawable(null); return }
-    val cached = cache.get(value)
-    if (cached != null) { image.setImageBitmap(cached); return }
-    image.setImageDrawable(null)
-    workers.execute {
-      val uri = Uri.parse(value)
-      val bitmap = try {
-        if (uri.scheme == "http" || uri.scheme == "https") {
-          (URL(value).openConnection().apply { connectTimeout = 3_000; readTimeout = 3_000 }).getInputStream().use { stream -> BitmapFactory.decodeStream(stream) }
-        } else {
-          context.contentResolver.openInputStream(uri)?.use { stream -> BitmapFactory.decodeStream(stream) }
-        }
-      } catch (_: Exception) { null }
-      if (bitmap != null) {
-        cache.put(value, bitmap)
-        image.post { if (image.tag == value) image.setImageBitmap(bitmap) }
-      }
-    }
-  }
 }

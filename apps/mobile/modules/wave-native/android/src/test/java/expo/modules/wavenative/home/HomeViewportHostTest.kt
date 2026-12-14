@@ -20,7 +20,7 @@ class HomeViewportHostTest {
     assertTrue(host.publish(accepted) != null)
     assertNull(host.publish(accepted))
     assertNull(host.publish(HomeViewportSnapshot(4, colors, listOf(section("dj", card("a")), section("dj", card("b"))))))
-    assertNull(host.publish(HomeViewportSnapshot(4, colors, listOf(section("dj", card("a"), card("b")))))
+    assertNull(host.publish(HomeViewportSnapshot(4, colors, listOf(section("dj", card("a"), card("b"))))))
     assertEquals(3L, host.snapshot()?.revision)
   }
 
