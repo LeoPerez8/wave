@@ -44,6 +44,15 @@ test("a short reserve excludes the seed, playable tail, previous songs and recor
   assert.deepEqual(ids(candidates, options("a", "b", "offline")), ["a", "b"]);
 });
 
+test("known videos exclude aliases of local seeds, the tail, used tracks and picks", () => {
+  const rows = ["seed", "tail", "used", "picked"].flatMap((id) => [
+    song(id, { source: "library", recordingId: id + "-video", available: id === "picked" }),
+    song("yt:" + id + "-video", { recordingId: null, taste: 1 }),
+  ]);
+  const selected = ids([...rows, song("safe")], options("picked", "safe"));
+  assert.deepEqual(selected, ["picked", "safe"]);
+});
+
 const sounds = (profiles: Record<string, number>) =>
   new Map(
     Object.entries(profiles).map(([id, n]) => [id, { energy: n, valence: n, acousticness: n }]),

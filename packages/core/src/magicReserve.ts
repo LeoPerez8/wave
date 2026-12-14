@@ -22,7 +22,7 @@ export interface MagicReserveOptions {
   readonly seedTrackId: string;
   readonly precedingTrackId: string;
   readonly precedingArtists: readonly string[];
-  /** Include magicRadioExclusions over the whole capture. */
+  /** Include magicRadioExclusions and known yt: aliases of local exclusions absent from candidates. */
   readonly excluded: ReadonlySet<string>;
   readonly features: ReadonlyMap<string, MagicReserveSound>;
 }
@@ -53,6 +53,10 @@ export function compareMagicReserve<S extends MagicReserveSong>(
   readonly reason: "improved" | "search-exhausted" | "constraints" | "no-gain";
 } {
   const excluded = new Set([...options.excluded, options.seedTrackId, options.precedingTrackId]);
+  // Even an unavailable Library file can identify the stream to exclude.
+  for (const s of candidates) {
+    if (s.recordingId && excluded.has(s.trackId)) excluded.add("yt:" + s.recordingId);
+  }
   const eligible = candidates.filter(
     (s) =>
       s.available &&
@@ -209,8 +213,12 @@ export function compareMagicReserve<S extends MagicReserveSong>(
 }
 const group = (a: MagicReserveSong, b: MagicReserveSong) =>
   a.pool === b.pool && a.source === b.source && a.priority === b.priority;
-const same = (a: MagicReserveSong, b: MagicReserveSong) =>
-  a.trackId === b.trackId || (!!a.recordingId && a.recordingId === b.recordingId);
+const video = (s: MagicReserveSong) =>
+  s.recordingId ?? (s.trackId.startsWith("yt:") ? s.trackId.slice(3) : null);
+const same = (a: MagicReserveSong, b: MagicReserveSong) => {
+  const id = video(a);
+  return a.trackId === b.trackId || (!!id && id === video(b));
+};
 
 const weights = {
   energy: 2,
