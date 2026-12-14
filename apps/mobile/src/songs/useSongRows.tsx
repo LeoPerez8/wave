@@ -75,6 +75,8 @@ export interface SongRowsOptions<T> {
   readonly decorateRow?: ((row: ReactElement, item: T, index: number) => ReactNode) | undefined;
 }
 
+const nativeMenus =
+  process.env.EXPO_PUBLIC_WAVE_PERF === "1" && process.env.EXPO_PUBLIC_WAVE_NATIVE_MENUS === "1";
 const NO_SWIPE: RowSwipeActions = { right: null, left: null };
 const ignore = (): void => undefined;
 const NO_ACTIONS: readonly AccessibilityActionInfo[] = [];
@@ -88,6 +90,9 @@ interface Kept {
   readonly extras: readonly AccessibilityActionInfo[];
   readonly removes: boolean;
   readonly element: ReactElement;
+  readonly summary:
+    Extract<SongListEntry["source"], { kind: "librarySummary" }>["song"] | undefined;
+  readonly selectable: boolean;
 }
 
 /**
@@ -202,6 +207,11 @@ export function useSongRows<T>({
       current.selection === undefined ? {} : { onSelect: () => current.selection?.start(item) },
     );
   }, []);
+  const select = useCallback((key: string) => {
+    const current = latest.current;
+    const item = current.items.get(key);
+    if (item !== undefined && !current.selection?.selecting) current.selection?.start(item);
+  }, []);
   const swipe = useCallback((key: string, side: RowSwipeSide, action: RowMenuAction) => {
     const current = latest.current;
     const item = current.items.get(key);
@@ -300,11 +310,16 @@ export function useSongRows<T>({
       const extras = names === "" ? NO_ACTIONS : (interned.get(names) ?? listed);
       if (names !== "" && !interned.has(names)) interned.set(names, listed);
       const removes = onSongRemove !== undefined;
+      const summary =
+        nativeMenus && entry.source.kind === "librarySummary" ? entry.source : undefined;
+      const selectable = summary !== undefined && selection !== undefined;
       const kept = elements.get(key);
       let element: ReactElement;
       if (
         kept !== undefined &&
         kept.shown === shown &&
+        kept.summary === summary?.song &&
+        kept.selectable === selectable &&
         kept.right === directions.right &&
         kept.left === directions.left &&
         kept.extras === extras &&
@@ -317,6 +332,15 @@ export function useSongRows<T>({
             {...shown}
             onPress={press}
             onLongPress={menu}
+            summaryMenu={
+              summary && entry.facts
+                ? {
+                    id: summary.song.id,
+                    facts: entry.facts,
+                    select: selectable ? select : undefined,
+                  }
+                : undefined
+            }
             onSwipe={swipe}
             swipeRight={directions.right}
             swipeLeft={directions.left}
@@ -328,6 +352,8 @@ export function useSongRows<T>({
         elements.delete(key);
         elements.set(key, {
           shown,
+          summary: summary?.song,
+          selectable,
           right: directions.right,
           left: directions.left,
           extras,
@@ -349,6 +375,7 @@ export function useSongRows<T>({
       elements,
       press,
       menu,
+      select,
       swipe,
       extra,
       decorateRow,
