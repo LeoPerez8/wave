@@ -28,7 +28,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { StyleSheet, View, useWindowDimensions } from "react-native";
-import Animated, { useAnimatedStyle } from "react-native-reanimated";
+import Animated, { useAnimatedStyle, useEvent } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { CELL, grid } from "@/catalog/grid";
@@ -40,6 +40,9 @@ import { TextButton } from "@/components/TextButton";
 import { NativeCover } from "@/glass/waveGlass";
 import { CoveredByNowPlaying } from "@/lib/screenSight";
 import { NativeVisibilitySurface } from "@/native/NativeVisibilitySurface";
+
+import { useOverlayEntries } from "@/overlay/overlay";
+import { useIsSelecting } from "@/selection/selection";
 import { addScreenBackHandler } from "@/overlay/back";
 import { endSelectionIn } from "@/selection/selection";
 import { useRenderCount } from "@/perf/perf";
@@ -87,6 +90,7 @@ import { Scrubber } from "./Scrubber";
 import { usePlayheadSource } from "./playhead";
 import {
   closeNowPlaying,
+  backOnUi,
   nowPlayingContentCommitted,
   onNowPlayingHidden,
   resizeNowPlaying,
@@ -487,14 +491,19 @@ export function NowPlayingSheet() {
     slotButton(slot),
   ).filter((button) => button !== null);
   const songMenu = nowPlayingSongMenuShow(slotSong);
+  const handlesBack =
+    shown &&
+    settled &&
+    screen === "player" &&
+    page === "player" &&
+    !turning &&
+    !editing &&
+    !relatedMounted &&
+    view === "player" &&
+    !songSharing;
 
   return (
-    <NativeVisibilitySurface
-      style={StyleSheet.absoluteFill}
-      value={sheetOffset}
-      boundary={sheetHeight}
-      relation="below"
-    >
+    <PlayerSurface handlesBack={handlesBack}>
       <Animated.View
         ref={sheet}
         // Out of sight, it takes no touches (`sheetStyle`) and screen readers skip it.
@@ -686,6 +695,34 @@ export function NowPlayingSheet() {
           <SlotDragPreview drag={slotDrag} action={buttons[slotDrag.dragging] ?? null} />
         )}
       </Animated.View>
+    </PlayerSurface>
+  );
+}
+
+/** Keep overlay and selection subscriptions off the full sheet. */
+function PlayerSurface({
+  handlesBack,
+  children,
+}: {
+  handlesBack: boolean;
+  children: import("react").ReactNode;
+}) {
+  const cards = useOverlayEntries();
+  const selecting = useIsSelecting();
+  const nativeBack = useEvent(() => {
+    "worklet";
+    backOnUi();
+  }, ["onSurfaceBack"]);
+  return (
+    <NativeVisibilitySurface
+      style={StyleSheet.absoluteFill}
+      handlesBack={handlesBack && !selecting && cards.length === 0}
+      onSurfaceBack={nativeBack}
+      value={sheetOffset}
+      boundary={sheetHeight}
+      relation="below"
+    >
+      {children}
     </NativeVisibilitySurface>
   );
 }

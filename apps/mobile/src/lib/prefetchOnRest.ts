@@ -8,7 +8,6 @@ import { router as expoRouter, unstable_navigationEvents } from "expo-router";
 import { navigationRef } from "expo-router/build/global-state/navigationRef";
 
 import { appLog } from "@/log/appLog";
-import { PERF_ENABLED } from "@/perf/perf";
 
 /**
  * Builds the screen a tile or row opens while the finger rests on it (#1603), through
@@ -16,11 +15,10 @@ import { PERF_ENABLED } from "@/perf/perf";
  * the push at the lift adopts it. Core's keeper holds at most one (`createPrefetchKeeper`);
  * this drops the others from the stack that preloaded them (`prefetchedDrop`).
  *
- * A push that adopts the kept screen waits for its build to commit, up to [ADOPT_WAIT_MS]: an
- * urgent push dispatched while the transition still renders would throw that render away and
- * build the screen again from nothing.
+ * A push adopts a ready screen immediately. Only subsequent speculative work
+ * waits for a route report. Navigation never waits on a preload.
  */
-const ADOPT_WAIT_MS = 400;
+const REPORT_TIMEOUT_MS = 400;
 
 const keeper = createPrefetchKeeper();
 
@@ -29,17 +27,13 @@ const keeper = createPrefetchKeeper();
 
 /** The kept href's preloaded route, once its build committed (`routePreloaded`). */
 let built: { readonly href: string; readonly routeKey: string } | null = null;
-/** The push waiting for its href's build to commit. */
-let waiting: { readonly href: string; readonly push: () => void; readonly timer: Timer } | null =
-  null;
 /**
  * The href whose `PRELOAD` was dispatched last and hasn't reported its route, for at most
- * [ADOPT_WAIT_MS] (expo-router reports only a `PRELOAD` it applies: a refused or overtaken one
+ * [REPORT_TIMEOUT_MS] (expo-router reports only a `PRELOAD` it applies: a refused or overtaken one
  * never does). Then it is [late]: its report, if one still comes, is dropped unless kept.
  */
 let reporting: { readonly href: string; readonly timer: Timer } | null = null;
 let late: string | null = null;
-let builtAt: { readonly href: string; readonly at: number } | null = null;
 let expiry: Timer | undefined;
 let listening = false;
 
@@ -60,7 +54,6 @@ const dropRoute = (routeKey: string): void => {
 
 /** Drops [href]'s screen; one that hasn't reported yet is dropped as it reports (`listen`). */
 const drop = (href: string): void => {
-  if (builtAt?.href === href) builtAt = null;
   if (built?.href !== href) return;
   const { routeKey } = built;
   built = null;
@@ -104,13 +97,6 @@ const listen = (): void => {
     if (href === undefined) return;
     if (reporting?.href === href) stopReporting(href, false);
     else late = null;
-    if (waiting?.href === href) {
-      const { push, timer } = waiting;
-      waiting = null;
-      clearTimeout(timer);
-      push();
-      return;
-    }
     // Dropped (a scroll, an expiry, another rest or push) before it reported.
     if (keeper.kept() !== href) {
       dropRoute(routeKey);
@@ -122,7 +108,7 @@ const listen = (): void => {
 
 /**
  * Whether a rest's build hasn't reported its route yet. Another `PRELOAD` meanwhile could build
- * over it, so other prefetches wait (#1607), for at most [ADOPT_WAIT_MS].
+ * over it, so other prefetches wait (#1607), for at most [REPORT_TIMEOUT_MS].
  */
 export const restPrefetchReporting = (): boolean => reporting !== null;
 
@@ -146,10 +132,9 @@ export const prefetchOnRest = (href: string, prepare?: () => void): (() => void)
     prepare?.();
     if (late === prefetch) late = null;
     const timer = setTimeout(() => {
-      if (waiting?.href !== prefetch) stopReporting(prefetch, true);
-    }, ADOPT_WAIT_MS);
+      stopReporting(prefetch, true);
+    }, REPORT_TIMEOUT_MS);
     reporting = { href: prefetch, timer };
-    builtAt = { href: prefetch, at: performance.now() };
     expoRouter.prefetch(prefetch as Parameters<typeof expoRouter.prefetch>[0]);
   }
   scheduleExpiry();
@@ -160,51 +145,12 @@ export const prefetchOnRest = (href: string, prepare?: () => void): (() => void)
   };
 };
 
-/**
- * Runs [push], a navigation to [href]: at once, unless it adopts the screen kept for it whose
- * build hasn't committed yet; then once it has, or after [ADOPT_WAIT_MS]. A kept screen for
- * anything else is dropped before it, so the stack can't adopt it for this push.
- */
+/** Push immediately, dropping an unrelated route and discarding a late preload report. */
 export const navigateAdopting = (href: string, push: () => void): void => {
-  const { adopted, drop: stale } = keeper.navigating(href);
+  const { drop: stale } = keeper.navigating(href);
   scheduleExpiry();
   if (stale !== null) drop(stale);
-  // Internal comparison builds measure the tap-to-screen path itself. A rest prefetch is only
-  // speculative work: waiting for its route event adds up to 400 ms before the real navigation
-  // is even dispatched. Let Expo adopt a route that is ready, but always dispatch the navigation
-  // immediately while comparing. Any later route report is treated as an obsolete preload and
-  // removed by the listener below when it is still outside the active stack.
-  if (PERF_ENABLED) {
-    if (built?.href === href) built = null;
-    if (reporting?.href === href) stopReporting(href, true);
-    push();
-    return;
-  }
-  if (!adopted) {
-    push();
-    return;
-  }
-  const started = builtAt?.href === href ? builtAt.at : undefined;
-  builtAt = null;
-  const ahead =
-    started === undefined
-      ? ""
-      : ` ${Math.round(performance.now() - started)} ms after its build began`;
-  if (late === href) late = null;
-  if (built?.href === href || reporting?.href !== href) {
-    built = null;
-    appLog("info", "WavePrefetch", `Push to ${href} adopted its built screen${ahead}`);
-    push();
-    return;
-  }
-  appLog("info", "WavePrefetch", `Push to ${href} waits for its build${ahead}`);
-  const timer = setTimeout(() => {
-    if (waiting?.href !== href) return;
-    waiting = null;
-    // The push adopts whatever it finds; a report after it is no longer this rest's.
-    stopReporting(href, false);
-    appLog("info", "WavePrefetch", `Push to ${href} stopped waiting for its build`);
-    push();
-  }, ADOPT_WAIT_MS);
-  waiting = { href, push, timer };
+  if (built?.href === href) built = null;
+  if (reporting?.href === href) stopReporting(href, true);
+  push();
 };

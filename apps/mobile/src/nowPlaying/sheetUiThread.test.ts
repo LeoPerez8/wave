@@ -214,6 +214,7 @@ test("a tap on the mini player while the sheet leaves turns it around, and the o
 });
 
 for (const [path, close] of [
+  ["native back", sheet.backOnUi],
   ["chevron", sheet.tapCloseNowPlayingOnUi],
   ["swipe", () => sheet.releaseNowPlayingOnUi(300, 200)],
   ["Back", () => sheet.closeNowPlaying(undefined, "Back")],

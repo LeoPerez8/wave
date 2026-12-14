@@ -5,7 +5,13 @@ import Animated, { createAnimatedComponent, useAnimatedProps } from "react-nativ
 import type { ComponentProps } from "react";
 
 const Surface = createAnimatedComponent(
-  requireNativeView<ViewProps & { presented?: boolean }>("WaveNative", "TabSurface"),
+  requireNativeView<
+    ViewProps & {
+      presented?: boolean;
+      handlesBack?: boolean;
+      onSurfaceBack?: (event: object) => void;
+    }
+  >("WaveNative", "TabSurface"),
 );
 
 /** A real WaveNative surface whose visibility follows a UI-thread shared value. */
