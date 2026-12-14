@@ -7,7 +7,10 @@ import { useScreenSight } from "@/lib/screenSight";
  * one frame, so two arrivals never build two lists before either can be painted.
  * Leaving Search cancels the frame. A return takes the latest answers together.
  */
-export const useResultFrame = <T extends { readonly query: string }>(answer: T): T => {
+export const useResultFrame = <T extends { readonly query: string }>(
+  answer: T,
+  ranking = false,
+): T => {
   const sight = useScreenSight();
   const [shown, setShown] = useState(answer);
   const [pending] = useState(() => {
@@ -48,6 +51,10 @@ export const useResultFrame = <T extends { readonly query: string }>(answer: T):
       pending.cancel();
     };
   }, [pending, sight]);
-  useLayoutEffect(() => pending.update(answer, sight.visible()), [answer, pending, sight]);
+  useLayoutEffect(() => {
+    if (ranking) pending.cancel();
+    else pending.update(answer, sight.visible());
+  }, [answer, pending, sight, ranking]);
+  if (ranking && shown.query.trim()) return shown;
   return shown.query === answer.query ? shown : answer;
 };

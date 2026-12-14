@@ -41,6 +41,15 @@ export const releaseAnswerStore = (storage: AnswerStorage) => {
     get,
     put: (key: string, answer: ReleaseAnswer): void => {
       const answers = get();
+      const old = answers[key];
+      if (
+        old &&
+        old.date === answer.date &&
+        old.source === answer.source &&
+        old.retryAt === answer.retryAt &&
+        old.version === answer.version
+      )
+        return;
       write(key, answer);
       publish(key, { ...answers, [key]: answer });
     },

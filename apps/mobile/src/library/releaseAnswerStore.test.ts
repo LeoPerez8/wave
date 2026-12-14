@@ -88,3 +88,18 @@ test("readers receive a new snapshot and can unsubscribe", () => {
   store.remove("song");
   assert.equal(changes, 1);
 });
+
+test("an unchanged answer preserves its snapshot and does no storage or publication work", () => {
+  const storage = phone({ song: found });
+  const store = releaseAnswerStore(storage);
+  const snapshot = store.get();
+  let changes = 0;
+  store.subscribe(() => changes++);
+  storage.writes.length = 0;
+  store.put("song", { ...found });
+  assert.equal(store.get(), snapshot);
+  assert.equal(changes, 0);
+  assert.equal(storage.writes.length, 0);
+  store.put("song", { ...found, version: 4 });
+  assert.equal(changes, 1);
+});
