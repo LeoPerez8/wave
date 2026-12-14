@@ -4522,3 +4522,10 @@ export type {
   StyleEvidenceProvenance,
   StyleEvidenceScope,
 } from "./styleEvidence.ts";
+export {
+  selectMagicReserve,
+  compareMagicReserve,
+  type MagicReserveOptions,
+  type MagicReserveSong,
+  type MagicReserveSound,
+} from "./magicReserve.ts";
