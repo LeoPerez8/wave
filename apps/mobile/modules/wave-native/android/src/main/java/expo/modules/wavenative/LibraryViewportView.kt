@@ -34,6 +34,7 @@ class LibraryViewportView(context: Context, appContext: AppContext) : ExpoView(c
   private val density = resources.displayMetrics.density
   private val font = ReactFontManager.getInstance().getTypeface("Inter", Typeface.NORMAL, context.assets)
   private val slop = ViewConfiguration.get(context).scaledTouchSlop
+  private var snapshot: String? = null
   private var revision = 0L
   private var sequence = 0L
   private var measured = 0
@@ -45,12 +46,12 @@ class LibraryViewportView(context: Context, appContext: AppContext) : ExpoView(c
   private fun dp(value: Int) = (density * value).roundToInt()
 
   fun setSnapshot(json: String?) {
+    if (json == snapshot) return
     val data = json?.let { JSONObject(it) } ?: return
-    val next = data.getLong("revision")
-    if (next <= revision) return
     val rows = data.getJSONArray("rows")
     if (rows.length() !in 1..16) return
-    revision = next
+    snapshot = json
+    revision++
     delay = data.getLong("delay")
     theme = NativeMenuTheme(data.optInt("surface", NativeMenuTheme.DEFAULT.surface), data.getInt("ink"),
       data.optInt("danger", data.getInt("ink")), data.getInt("divider"), data.optInt("scrim", NativeMenuTheme.DEFAULT.scrim))
@@ -84,6 +85,7 @@ class LibraryViewportView(context: Context, appContext: AppContext) : ExpoView(c
     private val label = text(20)
     private val count = text(15).apply { fontFeatureSettings = "tnum" }
     private val dot = View(context)
+    private val dotDrawable = GradientDrawable().apply { shape = GradientDrawable.OVAL }
     private val line = View(context)
     private var xDown = 0f
     private var yDown = 0f
@@ -114,6 +116,7 @@ class LibraryViewportView(context: Context, appContext: AppContext) : ExpoView(c
         addView(dot, LayoutParams(dp(8), dp(8)).apply { rightMargin = dp(8) })
         addView(count)
       }
+      dot.background = dotDrawable
       addView(body, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
       addView(line, LayoutParams(LayoutParams.MATCH_PARENT, 1))
       setOnClickListener {
@@ -143,7 +146,7 @@ class LibraryViewportView(context: Context, appContext: AppContext) : ExpoView(c
       count.setTextColor(data.getInt("secondary"))
       line.setBackgroundColor(data.getInt("divider"))
       dot.visibility = if (item.getBoolean("changed")) VISIBLE else GONE
-      dot.background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(data.getInt("accent")) }
+      dotDrawable.setColor(data.getInt("accent"))
     }
 
     /** Opens this entry's published plan in the Activity's one menu host, on the UI thread. */

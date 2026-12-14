@@ -48,7 +48,7 @@ test("a weak phone freezes its hidden tabs, a strong one doesn't, as the measure
   // No setting overrides it on an installed release (#1893).
   assert.match(
     tabs,
-    /export const TAB_SCREENS = tabScreensOf\(\s*process\.env\.EXPO_PUBLIC_WAVE_TABS,\s*tabScreensEffects\(measuredVerdict\(\)\),?\s*\);/,
+    /export const TAB_SCREENS = tabScreensOf\(\s*tabModeFor\(TAB_PLATFORM, process\.env\.EXPO_PUBLIC_WAVE_TABS\),\s*tabScreensEffects\(measuredVerdict\(\)\),?\s*\);/,
   );
   assert.doesNotMatch(tabs, /phoneEffects\(\)/);
   assert.match(
@@ -72,7 +72,7 @@ test("a weak phone freezes its hidden tabs, a strong one doesn't, as the measure
 
 // #1601: under `ui-switch` the tabs the UI thread switches stay attached with their display lists
 // while hidden; the Xiaomi already sits at 1.1 GB PSS (#1557). Home and the two latest others at
-// most, every other kept tab out of sight, and no phone gets it by default before it measures.
+// most, every other kept tab out of sight; Android uses this as its production default.
 test("the UI thread's tab switch keeps at most Home and two other tabs attached (#1601)", () => {
   assert.equal(ATTACHED_TABS_LIMIT, 3);
   const every = ["library", "songs", "albums", "artists", "index"] as const;
@@ -84,10 +84,9 @@ test("the UI thread's tab switch keeps at most Home and two other tabs attached 
   for (const effects of ["simple", "full"] as const)
     assert.equal(parseTabScreens(undefined, effects).uiSwitch, false);
   const tabs = sources["chrome/tabScreens.tsx"]!;
-  assert.match(
-    tabs,
-    /style=\{\[styles\.laidOut, !attached && !focused && styles\.outOfSight, seen\]\}/,
-  );
+  assert.match(tabs, /platform === "android" \? "ui-switch"/);
+  assert.match(tabs, /NativeSurface\s*\n\s*name=\{props\.name\}/);
+  assert.doesNotMatch(tabs, /ControlTab|EXPO_PUBLIC_WAVE_PERF === "1"/);
   assert.match(tabs, /outOfSight: \{ display: "none" \}/);
   assert.match(tabs, /attached=\{attached\.includes\(name\)\}/);
 });

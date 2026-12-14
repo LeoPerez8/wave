@@ -1401,6 +1401,17 @@ export const streamedGenres = sqliteTable("streamed_genres", {
   genre: text("genre"),
 });
 
+/** Deezer and MusicBrainz lookup answers for release dates, keyed by Core's releaseAnswerKey. */
+export const releaseAnswers = sqliteTable("release_answers", {
+  key: text("key").primaryKey(),
+  date: text("date"),
+  source: text("source", {
+    enum: ["first-release", "year", "album", "unknown", "failed"],
+  }).notNull(),
+  retryAt: integer("retry_at"),
+  version: integer("version"),
+});
+
 /**
  * ReccoBeats features for Library songs, found by the ISRC their file has (`tracks.isrc`), which
  * the row keeps: features of another ISRC stop counting. Phone-local, never synced.

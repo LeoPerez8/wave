@@ -98,9 +98,6 @@ export function LibraryViewport({
       ...(plan ? { menu: plan } : {}),
     };
   });
-  // The plans published last: an unchanged entry keeps its plan's revision.
-  if (menus.size !== plans.size || [...menus].some(([id, { plan }]) => plans.get(id) !== plan))
-    setPlans(new Map([...menus].map(([id, { plan }]) => [id, plan])));
   const content = {
     rows,
     delay,
@@ -112,33 +109,41 @@ export function LibraryViewport({
       ? { surface: processColor(surface), danger: processColor(danger), scrim: processColor(scrim) }
       : {}),
   };
-  const data = JSON.stringify(content);
-  const [published, publish] = useState({ data, revision: 1 });
-  const revision = published.data === data ? published.revision : published.revision + 1;
-  if (published.data !== data) publish({ data, revision });
+  const snapshot = JSON.stringify(content);
   const [height, setHeight] = useState(grid.row * rows.length);
-  const current = useRef(0);
-  const last = useRef(0);
+  const currentEntries = useRef(entries);
+  const currentSnapshot = useRef(snapshot);
+  const currentRevision = useRef(1);
+  const lastRequest = useRef(0);
   const lastMenu = useRef(0);
   const shownMenus = useRef(menus);
   useLayoutEffect(() => {
     shownMenus.current = menus;
-  });
+  }, [menus]);
   useLayoutEffect(() => {
-    current.current = revision;
+    currentEntries.current = entries;
+  }, [entries]);
+  useLayoutEffect(() => {
+    if (menus.size !== plans.size || [...menus].some(([id, { plan }]) => plans.get(id) !== plan))
+      setPlans(new Map([...menus].map(([id, { plan }]) => [id, plan])));
+  }, [menus, plans]);
+  useLayoutEffect(() => {
+    if (currentSnapshot.current !== snapshot) currentRevision.current++;
+    currentSnapshot.current = snapshot;
     return () => {
-      current.current = 0;
+      if (currentSnapshot.current === snapshot) currentSnapshot.current = "";
     };
-  }, [revision]);
+  }, [snapshot]);
   return (
     <Entries
-      snapshot={JSON.stringify({ revision, ...content })}
+      snapshot={snapshot}
       style={{ height }}
       onContentHeight={({ nativeEvent }) => setHeight(nativeEvent.height)}
       onAction={({ nativeEvent: event }) => {
         if (event.action === "menu") {
           // A native menu row: Core's plan for the entry decides, whatever the column's revision.
-          const menu = current.current === 0 ? undefined : shownMenus.current.get(event.id);
+          const menu =
+            currentSnapshot.current === "" ? undefined : shownMenus.current.get(event.id);
           const command = {
             item: event.item ?? "",
             revision: event.menuRevision ?? -1,
@@ -151,19 +156,21 @@ export function LibraryViewport({
           return;
         }
         if (
-          current.current !== revision ||
-          event.revision !== revision ||
-          event.requestId <= last.current
+          currentSnapshot.current !== snapshot ||
+          event.revision !== currentRevision.current ||
+          event.requestId <= lastRequest.current
         )
           return;
-        last.current = event.requestId;
-        const entry = entries.find(({ id }) => id === event.id);
+        lastRequest.current = event.requestId;
+        const entry = currentEntries.current.find(({ id }) => id === event.id);
         if (!entry) return;
         if (event.action === "press") entry.onPress();
         if (event.action === "hold" && entry.onLongPress) {
           const { left, top, right, bottom } = event;
           runPressedAt({ left, top, right, bottom }, entry.onLongPress, {
-            menuAllowed: () => current.current === revision,
+            menuAllowed: () =>
+              currentSnapshot.current === snapshot &&
+              currentEntries.current.some(({ id }) => id === event.id),
           });
         }
       }}

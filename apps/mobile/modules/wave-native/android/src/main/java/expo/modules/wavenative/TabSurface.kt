@@ -106,8 +106,10 @@ class TabSurface(context: Context, appContext: AppContext) : ExpoView(context, a
   fun present(shown: Boolean) {
     val next = if (shown) View.VISIBLE else View.INVISIBLE
     if (visibility == next) return
+    if (!shown) scroll?.capture()
     syncFocus(shown)
     visibility = next
+    if (shown) scroll?.onShown()
     syncBack()
     if (shown && isAttachedToWindow) sendAccessibilityEvent(AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)
   }

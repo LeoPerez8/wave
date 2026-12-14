@@ -3,7 +3,6 @@ package expo.modules.wavenative
 import android.os.Bundle
 import android.view.View
 import android.view.ViewGroup
-import android.view.ViewTreeObserver
 import android.widget.ScrollView
 import androidx.recyclerview.widget.RecyclerView
 import androidx.savedstate.SavedStateRegistryOwner
@@ -37,16 +36,18 @@ private object Positions {
   }
 }
 
+/** Captures only at a tab lifecycle boundary. Layout observation is attached to the root and
+ * resolved scroll container, so unrelated window layout and scroll activity is never observed. */
 internal class TabScroll(private val root: View, private val route: String) :
-  View.OnAttachStateChangeListener, ViewTreeObserver.OnGlobalLayoutListener,
-  ViewTreeObserver.OnScrollChangedListener {
+  View.OnAttachStateChangeListener, View.OnLayoutChangeListener {
   private var state: Bundle? = null
   private var target: ScrollView? = null
+  private var content: View? = null
   private var anchor = TabAnchor(null)
-  private var observer: ViewTreeObserver? = null
 
   init {
     root.addOnAttachStateChangeListener(this)
+    root.addOnLayoutChangeListener(this)
     if (root.isAttachedToWindow) onViewAttachedToWindow(root)
   }
 
@@ -55,31 +56,41 @@ internal class TabScroll(private val root: View, private val route: String) :
     val positions = Positions.of(owner)
     state = positions
     anchor = TabAnchor(positions.getInt(route, -1).takeIf { it >= 0 })
-    observer = root.viewTreeObserver.also {
-      it.addOnGlobalLayoutListener(this)
-      it.addOnScrollChangedListener(this)
-    }
+    resolve()
   }
 
   override fun onViewDetachedFromWindow(v: View) {
-    observer?.takeIf { it.isAlive }?.let {
-      it.removeOnGlobalLayoutListener(this)
-      it.removeOnScrollChangedListener(this)
-    }
-    observer = null
-    target = null
+    capture()
+    clearTarget()
     state = null
   }
 
   fun dispose() {
+    capture()
     root.removeOnAttachStateChangeListener(this)
-    onViewDetachedFromWindow(root)
+    root.removeOnLayoutChangeListener(this)
+    clearTarget()
+    state = null
   }
 
+  /** Called by the native tab host before it makes this surface invisible. */
+  fun capture() {
+    if (anchor.waiting) return
+    val view = target ?: return
+    state?.putInt(route, view.scrollY.coerceAtLeast(0))
+  }
+
+  fun onShown() = resolve()
+
   fun interrupt() {
-    if (!anchor.waiting) return
-    anchor.interrupt()
-    onScrollChanged()
+    if (anchor.waiting) anchor.interrupt()
+  }
+
+  override fun onLayoutChange(
+    view: View, left: Int, top: Int, right: Int, bottom: Int,
+    oldLeft: Int, oldTop: Int, oldRight: Int, oldBottom: Int,
+  ) {
+    if (view === root) resolve() else restore()
   }
 
   private fun vertical(view: View): ScrollView? {
@@ -93,18 +104,34 @@ internal class TabScroll(private val root: View, private val route: String) :
     return null
   }
 
-  override fun onGlobalLayout() {
+  private fun resolve() {
     if (!root.isShown) return
-    val view = target?.takeIf { it.isShown } ?: vertical(root)?.also { target = it } ?: return
+    val view = vertical(root) ?: return
+    if (view === target) {
+      restore()
+      return
+    }
+    clearTarget()
+    target = view
+    content = view.getChildAt(0)
+    view.addOnLayoutChangeListener(this)
+    content?.addOnLayoutChangeListener(this)
+    restore()
+  }
+
+  private fun restore() {
+    val view = target?.takeIf { it.isShown } ?: return
     if (!anchor.waiting || view.height == 0) return
     val height = view.getChildAt(0)?.height ?: return
-    val y = anchor.restore(height - view.height + view.paddingTop + view.paddingBottom) ?: return
+    val max = (height - view.height + view.paddingTop + view.paddingBottom).coerceAtLeast(0)
+    val y = anchor.restore(max) ?: return
     view.scrollTo(0, y)
   }
 
-  override fun onScrollChanged() {
-    if (anchor.waiting || !root.isShown) return
-    val view = target?.takeIf { it.isShown } ?: return
-    state?.putInt(route, view.scrollY.coerceAtLeast(0))
+  private fun clearTarget() {
+    target?.removeOnLayoutChangeListener(this)
+    content?.removeOnLayoutChangeListener(this)
+    target = null
+    content = null
   }
 }
