@@ -884,6 +884,7 @@ wrong clock changes nothing. One query on `started_at`'s index; the answer is `n
 | Limit                                     | Value     |                                                      |
 | ----------------------------------------- | --------- | ---------------------------------------------------- |
 | `maxBodyBytes`                            | 2 MiB     | per request; a large first push goes in batches      |
+| `maxPushBytes`                            | 192 KiB   | per push, checked before the session                 |
 | `maxSongs`                                | 100,000   | rows per account, tombstones included                |
 | `maxPlaylists`                            | 5,000     |                                                      |
 | `maxPlaylistEntries`                      | 250,000   |                                                      |
@@ -1000,8 +1001,10 @@ each kind of request at it, and redeployed it to time new isolates.
 
 What counts is Workers analytics after a deploy: `wave-sync`'s request CPU by outcome
 (`workersInvocationsAdaptive`, `quantiles { cpuTimeP50 cpuTimeP99 }` and `max { cpuTime }`,
-grouped by `status`). An app from before #2070 pushes 100 rows at a time (one from before
-#1889, 1,000), which costs more than 5 ms.
+grouped by `status`). An app from before #2070 pushes 100 rows at a time, which costs more than
+5 ms. One from before #1889 pushes 1,000 (about 320 KB): past `maxPushBytes`, it is refused by its
+declared length before the session check (#2222), since one such phone resent a refused batch
+every few minutes at 6–10 ms each.
 
 ## Usage watch
 
