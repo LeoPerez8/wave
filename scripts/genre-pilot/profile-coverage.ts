@@ -1,4 +1,4 @@
-import {
+﻿import {
   genrePilotBaseline,
   strictRecordingIdentity,
   recordingVersionMarkers,
@@ -101,16 +101,7 @@ export function provisionalReach(
   const flags = new Map<string, number>();
   const byId = new Map<string, number>();
   for (const row of rows) {
-    const complete = ["energy", "acousticness", "valence"].every((field) => {
-      const value = row.references[field];
-      return value !== undefined && Number.isFinite(value) && value >= 0 && value <= 1;
-    });
-    const singleton =
-      row.matchedRows === 1 &&
-      row.featureRows === 1 &&
-      row.isrcs.length === 1 &&
-      valid(row.isrcs[0] ?? null);
-    byId.set(row.id, byId.has(row.id) || !complete ? 1 : singleton ? 3 : 2);
+    byId.set(row.id, byId.has(row.id) ? 1 : lookupLevel(row));
   }
   let unresolved = 0;
   for (const [index, group] of genrePilotBaseline(
@@ -147,4 +138,16 @@ export function provisionalReach(
     }
   }
   return { all, sources, unresolved, first, append };
+}
+export function lookupLevel(row: Lookup) {
+  const complete = ["energy", "acousticness", "valence"].every((field) => {
+    const value = row.references[field];
+    return value !== undefined && Number.isFinite(value) && value >= 0 && value <= 1;
+  });
+  const singleton =
+    row.matchedRows === 1 &&
+    row.featureRows === 1 &&
+    row.isrcs.length === 1 &&
+    valid(row.isrcs[0] ?? null);
+  return !complete ? 1 : singleton ? 3 : 2;
 }
