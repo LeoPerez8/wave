@@ -37,6 +37,7 @@ class HomeViewportView(context: Context, appContext: AppContext) : ExpoView(cont
   override val shouldUseAndroidLayout = true
   private val onAction by EventDispatcher()
   private val host = HomeViewportHost()
+  private val horizontalPool = RecyclerView.RecycledViewPool()
   private val sections = LinkedHashMap<String, SectionView>()
   private val cards = LinkedHashMap<String, CardView>()
   private val column = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
@@ -218,6 +219,7 @@ class HomeViewportView(context: Context, appContext: AppContext) : ExpoView(cont
     val manager = LinearLayoutManager(context, RecyclerView.HORIZONTAL, false)
     layoutManager = manager
     adapter = Tickets(manager)
+    setRecycledViewPool(horizontalPool)
     itemAnimator = null
     isNestedScrollingEnabled = false
     clipToPadding = false
