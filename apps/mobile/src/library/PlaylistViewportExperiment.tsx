@@ -6,7 +6,15 @@ import { useThemeColor } from "@/theme/useThemeColor";
 import { WaveAccount } from "@/native/waveAccount";
 import { waveAccountNow } from "@/sync/waveSignedIn";
 import { perfMark } from "@/perf/perf";
-import { playlistFindText, ytDownloadStatus } from "@wave/core";
+import { swipeSettingsNow } from "@/settings/swipeActions";
+import { useRowDirections } from "@/songs/useRowDirections";
+import type { SongListEntry } from "@/songs/songListSources";
+import {
+  playlistFindText,
+  ytDownloadStatus,
+  swipeActionLabels,
+  type RowMenuAction,
+} from "@wave/core";
 import { FindFrame, FindHead, useFindInList } from "./FindInPlaylist";
 import { moveShownPlaylist } from "./playlistOrder";
 import type { ReactNode } from "react";
@@ -56,10 +64,10 @@ function useWindow<T>(
     total: source.length,
     revision,
     restore,
-    save: ({ first, anchorId, offset }: Anchor) => {
+    save: ({ first, anchorId, offset: pixelOffset }: Anchor) => {
       const row = source[first];
-      if (!finding && row !== undefined && id(row) === anchorId && Number.isInteger(offset))
-        anchors.set(source, { first, anchorId, offset });
+      if (!finding && row !== undefined && id(row) === anchorId && Number.isInteger(pixelOffset))
+        anchors.set(source, { first, anchorId, offset: pixelOffset });
     },
     request: finding ? setFiltered : setOffset,
   };
@@ -245,6 +253,9 @@ function applyDrop<T>(
 
 export function PlaylistDetailViewport({
   items,
+  entryOf,
+  onSongSwipe,
+  onSongRemove,
   query,
   finding,
   reorderable,
@@ -255,6 +266,9 @@ export function PlaylistDetailViewport({
   onMove?: (from: number, to: number) => void;
   selection?: Checks<PlaylistEntryRow>;
   items: readonly PlaylistEntryRow[];
+  entryOf?: (item: PlaylistEntryRow) => SongListEntry;
+  onSongSwipe?: (item: PlaylistEntryRow, action: RowMenuAction) => void;
+  onSongRemove?: (item: PlaylistEntryRow) => void;
   query?: string;
   finding: boolean;
   reorderable: boolean;
@@ -274,7 +288,12 @@ export function PlaylistDetailViewport({
     unavailableStreamedVideos.get,
   );
   const { language } = useLocalisation();
-  const rows = useMemo(() => {
+  const { directionsOf, settings } = useRowDirections(ytMusic);
+  const selecting = !!selection?.selecting;
+  const page = useMemo(() => {
+    const swipes = new Map<number, Map<string, RowMenuAction>>();
+    const describeSwipe = (action: RowMenuAction | null) =>
+      action === null ? null : { action, ...swipeActionLabels(action, language) };
     const snapshot = {
       playing,
       favorites,
@@ -285,7 +304,7 @@ export function PlaylistDetailViewport({
       unplayable,
       language,
     };
-    return JSON.stringify(
+    const rows = JSON.stringify(
       visible.map((item) => {
         const source =
           item.source === "library"
@@ -304,20 +323,59 @@ export function PlaylistDetailViewport({
           String(item.itemId),
           snapshot,
         );
-        return nativeSongRowPresentation(
+        const row = nativeSongRowPresentation(
           item.itemId,
           source,
           item.source === "unsearched" && (!ytMusic || offline)
             ? { ...state, unavailable: true }
             : state,
         );
+        if (
+          !onSongSwipe ||
+          selecting ||
+          row.disabled ||
+          state.unavailable ||
+          (item.source === "unsearched" && (!ytMusic || offline))
+        )
+          return row;
+        const directions = directionsOf(
+          entryOf?.(item) ?? { source },
+          state.starred === true,
+          state,
+        );
+        const allowed = new Map<string, RowMenuAction>();
+        for (const side of ["left", "right"] as const) {
+          const action = directions[side];
+          if (action !== null) allowed.set(side + ":" + action, action);
+        }
+        swipes.set(item.itemId, allowed);
+        return {
+          ...row,
+          left: describeSwipe(directions.left),
+          right: describeSwipe(directions.right),
+        };
       }),
     );
-  }, [visible, playing, favorites, pending, downloads, ytMusic, offline, unplayable, language]);
+    return { rows, swipes };
+  }, [
+    visible,
+    playing,
+    favorites,
+    pending,
+    downloads,
+    ytMusic,
+    offline,
+    unplayable,
+    language,
+    directionsOf,
+    entryOf,
+    onSongSwipe,
+    selecting,
+  ]);
   return (
     <Viewport
       window={window}
-      rows={rows}
+      rows={page.rows}
       layout="list"
       query={query}
       finding={finding}
@@ -335,6 +393,24 @@ export function PlaylistDetailViewport({
         if (!item) return;
         if (selection?.selecting) {
           if (event.action === "open" && item.source !== "unavailable") selection.toggle(item);
+          return;
+        }
+        if (event.action.startsWith("left:") || event.action.startsWith("right:")) {
+          const now = swipeSettingsNow();
+          const side = event.action.startsWith("left:") ? "left" : "right";
+          if (!now.enabled || now[side] !== settings[side]) return;
+          const action = page.swipes.get(item.itemId)?.get(event.action);
+          if (
+            !action ||
+            ((item.source === "stream" || item.source === "unsearched") &&
+              (!ytMusicEnabled() ||
+                !online() ||
+                (item.source === "stream" &&
+                  unavailableStreamedVideos.get().has(item.song.videoId))))
+          )
+            return;
+          if (action === "removeFromPlaylist") onSongRemove?.(item);
+          else onSongSwipe?.(item, action);
           return;
         }
         if (event.action === "select" && item.source === "unavailable") return;
@@ -375,11 +451,12 @@ function Viewport({
 }) {
   const { strings } = useLocalisation();
   const holdDelayMs = useLongPressDelayMs();
-  const [surface, ink, secondary, highlight] = useThemeColor([
+  const [surface, ink, secondary, highlight, danger] = useThemeColor([
     "surface",
     "foreground",
     "secondary",
     "highlight",
+    "destructive",
   ]);
   const account = waveAccountNow();
   const [session, setScope] = useState(() => String(++nextScope));
@@ -387,6 +464,10 @@ function Viewport({
   const last = useRef(0);
   const page = scope + "/" + window.start;
   const current = useRef("");
+  const latestDispatch = useRef(dispatch);
+  useLayoutEffect(() => {
+    latestDispatch.current = dispatch;
+  }, [dispatch]);
   useLayoutEffect(() => {
     current.current = page;
     return () => {
@@ -415,6 +496,7 @@ function Viewport({
         delay: holdDelayMs,
         query,
         highlight: processColor(highlight),
+        danger: processColor(danger),
         checked,
         finding,
         reorderable,
@@ -453,7 +535,7 @@ function Viewport({
         )
           return;
         last.current = nativeEvent.gesture;
-        dispatch(nativeEvent);
+        latestDispatch.current(nativeEvent);
       }}
     />
   );

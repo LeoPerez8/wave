@@ -21,6 +21,7 @@ import { openTrackActions } from "@/playback/ActionsMenu";
 import { openYtSongActions } from "@/ytmusic/YtSongActions";
 import { trackItem, ytTrackItem } from "@/playback/mixedItems";
 import { useHomeTiles, type HomeSelection } from "@/selection/useHomeSelection";
+import { useLongPressDelayMs } from "@/settings/longPressDelay";
 import { useYtMusicEnabled } from "@/settings/ytMusic";
 import { useHomeFollow } from "./useHomeFollow";
 import { useDjHomeNativePresentation } from "./DjCard";
@@ -70,23 +71,31 @@ function NativeShelf({
     );
   });
   const theme = palette.join("");
-  const [published, setPublished] = useState({ section, theme, revision: 1 });
+  const longPressDelayMs = useLongPressDelayMs();
+  const [published, setPublished] = useState({ section, theme, longPressDelayMs, revision: 1 });
   const currentRevision =
-    published.section === section && published.theme === theme
+    published.section === section &&
+    published.theme === theme &&
+    published.longPressDelayMs === longPressDelayMs
       ? published.revision
       : published.revision + 1;
   if (published.revision !== currentRevision)
-    setPublished({ section, theme, revision: currentRevision });
+    setPublished({ section, theme, longPressDelayMs, revision: currentRevision });
 
   if (section === null) return null;
 
-  const snapshot = homeViewportSnapshot(currentRevision, [section], {
-    background: palette[0]!,
-    fill: palette[1]!,
-    foreground: palette[2]!,
-    secondary: palette[3]!,
-    accent: palette[4]!,
-  });
+  const snapshot = homeViewportSnapshot(
+    currentRevision,
+    [section],
+    {
+      background: palette[0]!,
+      fill: palette[1]!,
+      foreground: palette[2]!,
+      secondary: palette[3]!,
+      accent: palette[4]!,
+    },
+    longPressDelayMs,
+  );
   if (snapshot === null) return null;
   return (
     <HomeViewport

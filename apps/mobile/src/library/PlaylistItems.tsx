@@ -765,6 +765,9 @@ export function PlaylistItems({
           {listHeader}
           <View style={{ height: bodyHeight }}>
             <PlaylistDetailViewport
+              entryOf={shownEntry}
+              onSongSwipe={swipe}
+              onSongRemove={onSongRemove}
               query={find.query}
               selection={listSelection}
               onMove={reorder}

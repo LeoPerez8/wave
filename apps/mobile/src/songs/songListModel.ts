@@ -22,6 +22,7 @@ export function nativeSongRowPresentation(
     description: row.accessibilityLabel,
     covers: cover ? [cover] : [],
     dimmed: row.dimmed,
+    disabled: row.disabled,
     playing: row.playing,
     starred: row.starred,
     downloaded: row.badges.downloaded,
