@@ -18,6 +18,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 class PlaylistViewportView(context: Context, appContext: AppContext) : ExpoView(context, appContext) {
+  override val shouldUseAndroidLayout = true
   private val onCommand by EventDispatcher()
   private val onRange by EventDispatcher()
   private var start = 0
@@ -31,6 +32,7 @@ class PlaylistViewportView(context: Context, appContext: AppContext) : ExpoView(
   private var menu: JSONObject? = null
   private var anchor: Pair<Long,Int>? = null
   private var finding = false
+  private var checked: Set<Long>? = null
 
   init {
     viewport.layoutManager = GridLayoutManager(context, 1)
@@ -106,10 +108,30 @@ class PlaylistViewportView(context: Context, appContext: AppContext) : ExpoView(
       if (first != null) anchor = (viewport.getChildViewHolder(first) as Holder).bound to first.top
       viewport.scrollToPosition(0)
     }
+    val previous = checked
+    checked = next.optJSONArray("checked")?.let { ids ->
+      (0 until ids.length()).mapTo(HashSet()) { ids.getLong(it) }
+    }
+    val onlyChecks = previous != null && checked != null &&
+      menu?.optString("scope") == next.optString("scope") &&
+      menu?.optInt("ink") == next.optInt("ink") && menu?.optInt("secondary") == next.optInt("secondary")
     finding = searching
     menu = next
+    if (onlyChecks) {
+      for (index in 0 until viewport.childCount) {
+        val holder = viewport.getChildViewHolder(viewport.getChildAt(index)) as Holder
+        updateCheck(holder)
+      }
+      return
+    }
     rows.notifyItemRangeChanged(0, rows.itemCount)
     restore()
+  }
+
+  private fun updateCheck(holder: Holder) {
+    holder.check.visibility = if (checked != null) View.VISIBLE else View.GONE
+    holder.check.isChecked = checked?.contains(holder.bound) == true
+    holder.target.isSelected = holder.check.isChecked
   }
 
   private inner class Rows : RecyclerView.Adapter<Holder>() {
@@ -137,7 +159,13 @@ class PlaylistViewportView(context: Context, appContext: AppContext) : ExpoView(
       val target = PlaylistReferenceView(parent.context, appContext)
       target.timingSink = { onTiming(it) }
       root.addView(target, LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
-      return Holder(root,title,detail,target,body,cover)
+      val check = android.widget.CheckBox(context).apply {
+        isClickable = false
+        isFocusable = false
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+      }
+      root.addView(check, FrameLayout.LayoutParams(pad*3,pad*3,Gravity.END or Gravity.CENTER_VERTICAL))
+      return Holder(root,title,detail,target,body,cover,check)
     }
     override fun onBindViewHolder(holder: Holder, position: Int) {
       val row = model.rows().getOrNull(position - start)
@@ -150,6 +178,8 @@ class PlaylistViewportView(context: Context, appContext: AppContext) : ExpoView(
         return
       }
       holder.bound = row.id
+      updateCheck(holder)
+      holder.body.setPaddingRelative(0,0,if (checked == null) 0 else (48*resources.displayMetrics.density).toInt(),0)
       holder.itemView.visibility = View.VISIBLE
       val grid = (viewport.layoutManager as GridLayoutManager).spanCount > 1
       val size = if (grid) (viewport.width / 2).coerceAtLeast(1) else (40 * resources.displayMetrics.density).toInt()
@@ -175,11 +205,16 @@ class PlaylistViewportView(context: Context, appContext: AppContext) : ExpoView(
           if (position > 0) actions.put("moveUp",config.getString("moveUp"))
           if (position < itemCount - 1) actions.put("moveDown",config.getString("moveDown"))
         }
+        remove("checked")
+        put("selecting",checked != null)
         put("id",row.id)
         put("title",row.title)
         put("description",row.title + ", " + row.detail)
         put("key",scope + "/" + row.id)
       }.toString())
+    }
+    override fun onViewAttachedToWindow(holder: Holder) {
+      updateCheck(holder)
     }
     override fun onViewRecycled(holder: Holder) {
       holder.cover.controller = null
@@ -188,5 +223,5 @@ class PlaylistViewportView(context: Context, appContext: AppContext) : ExpoView(
     }
   }
 
-  private class Holder(root: FrameLayout, val title: TextView, val detail: TextView, val target: PlaylistReferenceView, val body: LinearLayout, val cover: SimpleDraweeView) : RecyclerView.ViewHolder(root) { var bound = -1L }
+  private class Holder(root: FrameLayout, val title: TextView, val detail: TextView, val target: PlaylistReferenceView, val body: LinearLayout, val cover: SimpleDraweeView, val check: android.widget.CheckBox) : RecyclerView.ViewHolder(root) { var bound = -1L }
 }

@@ -69,12 +69,17 @@ class PlaylistReferenceView(context: Context, appContext: AppContext) : ExpoView
       labels.keys().asSequence().toSet() + "open")
     if (!host.publish(PlaylistReferenceSnapshot(++version, data.getString("scope"), listOf(row)))) return
     binding = data
+    isLongClickable = !data.optBoolean("selecting")
     contentDescription = data.getString("description")
   }
 
   override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
     super.onInitializeAccessibilityNodeInfo(info)
-    info.className = Button::class.java.name
+    if (binding?.optBoolean("selecting") == true) {
+      info.className = android.widget.CheckBox::class.java.name
+      info.isCheckable = true
+      info.isChecked = isSelected
+    } else info.className = Button::class.java.name
     info.text = binding?.getString("title")
   }
 
@@ -91,6 +96,7 @@ class PlaylistReferenceView(context: Context, appContext: AppContext) : ExpoView
 
   override fun onTouchEvent(event: MotionEvent): Boolean {
     val data = binding ?: return false
+    if (data.optBoolean("selecting")) return super.onTouchEvent(event)
     when (event.actionMasked) {
       MotionEvent.ACTION_DOWN -> {
         clearGesture()
@@ -127,7 +133,7 @@ class PlaylistReferenceView(context: Context, appContext: AppContext) : ExpoView
   private fun showMenu(expiry: Long) {
     val data = binding ?: return
     val activity = appContext.currentActivity ?: return
-    if (activity.isFinishing || activity.isDestroyed || dialog != null) return
+    if (data.optBoolean("selecting") || activity.isFinishing || activity.isDestroyed || dialog != null) return
     val gesture = ++sequence
     val expected = version
     val anchor = Rect()

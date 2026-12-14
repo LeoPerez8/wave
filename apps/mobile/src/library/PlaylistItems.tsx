@@ -737,7 +737,6 @@ export function PlaylistItems({
     PlaylistDetailViewport &&
     localViewport &&
     !preview &&
-    !selecting &&
     !recommending &&
     !releaseDates &&
     members === NO_MEMBERS
@@ -747,6 +746,7 @@ export function PlaylistItems({
         {listHeader}
         <View style={{ flex: 1, paddingBottom: bottomInset }}>
           <PlaylistDetailViewport
+            selection={listSelection}
             key={playlistId}
             items={shown}
             finding={found !== null}

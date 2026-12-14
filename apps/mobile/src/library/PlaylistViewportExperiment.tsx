@@ -15,19 +15,23 @@ import { songCount } from "./TrackList";
 import { useYtMusicEnabled } from "@/settings/ytMusic";
 import { useLongPressDelayMs } from "@/settings/longPressDelay";
 
+import type { ListSelection } from "@/selection/useListSelection";
+type Checks<T> = Pick<ListSelection<T>, "selecting" | "isChecked" | "toggle">;
+
 let nextScope = 0;
 const PAGE = 128;
-function useWindow<T>(source: readonly T[], finding: boolean) {
+function useWindow<T>(source: readonly T[], finding: boolean, selecting: boolean) {
   const [offset, setOffset] = useState(0);
   const [filtered, setFiltered] = useState(0);
   const start = Math.max(0, Math.min(finding ? filtered : offset, source.length - PAGE));
   const visible = useMemo(() => source.slice(start, start + PAGE), [source, start]);
-  const [previous, setPrevious] = useState({ source, finding, revision: 1 });
-  const changed = previous.source !== source || previous.finding !== finding;
+  const [previous, setPrevious] = useState({ source, finding, selecting, revision: 1 });
+  const changed =
+    previous.source !== source || previous.finding !== finding || previous.selecting !== selecting;
   const revision = changed ? previous.revision + 1 : previous.revision;
   if (changed) {
-    setPrevious({ source, finding, revision });
-    if (finding) setFiltered(0);
+    setPrevious({ source, finding, selecting, revision });
+    if (finding && previous.source !== source) setFiltered(0);
   }
   return {
     visible,
@@ -64,7 +68,9 @@ export function PlaylistViewportExperiment({
   onOpen,
   onHold,
   onSelect,
+  selection,
 }: {
+  selection?: Checks<PlaylistRow>;
   header: ReactNode;
   lead: ReactNode;
   playlists: readonly PlaylistRow[];
@@ -82,7 +88,7 @@ export function PlaylistViewportExperiment({
     () => {},
   );
   const shown = find.shown;
-  const window = useWindow(shown, find.found !== null);
+  const window = useWindow(shown, find.found !== null, !!selection?.selecting);
   const visible = window.visible;
   const onlineCovers = useYtMusicEnabled();
   const rows = useMemo(
@@ -109,10 +115,17 @@ export function PlaylistViewportExperiment({
         rows={rows}
         layout={layout}
         finding={find.found !== null}
-        reorderable={find.found === null}
+        checked={
+          selection?.selecting ? visible.filter(selection.isChecked).map((row) => row.id) : null
+        }
+        reorderable={find.found === null && !selection?.selecting}
         dispatch={(nativeEvent) => {
           const playlist = byId.get(nativeEvent.id);
           if (playlist === undefined) return;
+          if (selection?.selecting) {
+            if (nativeEvent.action === "open") selection.toggle(playlist);
+            return;
+          }
           perfMark(
             "playlist.command",
             JSON.stringify({ gesture: nativeEvent.gesture, atMs: nativeEvent.atMs }),
@@ -142,13 +155,15 @@ export function PlaylistDetailViewport({
   finding,
   reorderable,
   onAction,
+  selection,
 }: {
+  selection?: Checks<PlaylistEntryRow>;
   items: readonly PlaylistEntryRow[];
   finding: boolean;
   reorderable: boolean;
   onAction: (item: PlaylistEntryRow, action: string) => void;
 }) {
-  const window = useWindow(items, finding);
+  const window = useWindow(items, finding, !!selection?.selecting);
   const visible = window.visible;
   const byId = useMemo(() => new Map(visible.map((item) => [item.itemId, item])), [visible]);
   const rows = useMemo(
@@ -175,10 +190,16 @@ export function PlaylistDetailViewport({
       rows={rows}
       layout="list"
       finding={finding}
-      reorderable={reorderable}
+      checked={
+        selection?.selecting ? visible.filter(selection.isChecked).map((item) => item.itemId) : null
+      }
+      reorderable={reorderable && !selection?.selecting}
       dispatch={(event) => {
         const item = byId.get(event.id);
-        if (item && item.source === "library") onAction(item, event.action);
+        if (!item || item.source !== "library") return;
+        if (selection?.selecting) {
+          if (event.action === "open") selection.toggle(item);
+        } else onAction(item, event.action);
       }}
     />
   );
@@ -191,7 +212,9 @@ function Viewport({
   finding,
   reorderable,
   dispatch,
+  checked,
 }: {
+  checked: readonly number[] | null;
   rows: string;
   window: WindowProps;
   layout: "list" | "grid";
@@ -221,6 +244,7 @@ function Viewport({
       menu={JSON.stringify({
         scope,
         delay: holdDelayMs,
+        checked,
         finding,
         reorderable,
         moveUp: strings.playlists.moveUp,

@@ -128,5 +128,34 @@ test("two copies of a track keep separate item ids for playback and selection", 
   assert.equal(page.total, 10000);
   assert.equal(page.items[8000 - page.start].id, 8000);
   assert.equal(page.items.length, 128);
+  const staleScope = JSON.parse(view().menu).scope;
+  const toggled: number[] = [];
+  await act(async () =>
+    tree.update(
+      createElement(PlaylistDetailViewport, {
+        items: large,
+        finding: false,
+        reorderable: true,
+        selection: {
+          selecting: true,
+          isChecked: (item) => item.itemId === 8000,
+          toggle: (item) => toggled.push(item.itemId),
+        },
+        onAction: () => assert.fail("selection must not start playback"),
+      }),
+    ),
+  );
+  const current = JSON.parse(view().menu);
+  assert.equal(current.reorderable, false);
+  assert.deepEqual(current.checked, [8000]);
+  assert.equal(JSON.parse(view().rows).start, page.start);
+  for (const [scope, gesture] of [
+    [staleScope, 6],
+    [current.scope, 7],
+    [current.scope, 7],
+  ]) {
+    view().onCommand({ nativeEvent: { scope, gesture, id: 8000, action: "open" } });
+  }
+  assert.deepEqual(toggled, [8000]);
   await act(async () => tree.unmount());
 });

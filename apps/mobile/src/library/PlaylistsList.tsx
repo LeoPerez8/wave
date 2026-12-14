@@ -276,13 +276,13 @@ export function PlaylistsList({ empty }: { empty: string }) {
     process.env.EXPO_PUBLIC_WAVE_PERF === "1" &&
     process.env.EXPO_PUBLIC_WAVE_NATIVE_PLAYLIST === "1" &&
     PlaylistViewportExperiment &&
-    !selection.selecting &&
     playlists.length <= 10000 &&
     (layout === "list" || layout === "grid")
   ) {
     return (
       <View className="flex-1">
         <PlaylistViewportExperiment
+          selection={selection}
           header={header}
           lead={lead}
           playlists={playlists}
