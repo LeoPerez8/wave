@@ -61,6 +61,7 @@ import expo.modules.wavenative.playlists.AndroidPlaylistImages
 import expo.modules.wavenative.playlists.PlaylistFiles
 import expo.modules.wavenative.playlists.PlaylistImageStore
 import expo.modules.wavenative.playlists.PlaylistReferenceView
+import expo.modules.wavenative.home.HomeViewportView
 import expo.modules.wavenative.playlists.Square
 import expo.modules.wavenative.scan.KnownFile
 import expo.modules.wavenative.scan.LibraryScanner
@@ -171,6 +172,11 @@ class WaveNativeModule : Module() {
       Name("PlaylistReferenceView")
       Events("onCommand", "onTiming")
       Prop("descriptor") { view: PlaylistReferenceView, json: String? -> view.bind(json) }
+    }
+
+    View(HomeViewportView::class) {
+      Name("HomeViewportView")
+      Prop("snapshot") { view: HomeViewportView, snapshot: String? -> view.setSnapshot(snapshot) }
     }
 
     /**
