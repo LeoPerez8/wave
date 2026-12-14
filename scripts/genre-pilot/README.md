@@ -235,3 +235,53 @@ downloads (2,325 recordings), 10 imports (9) and 244 saved streams (244); 3 reco
 download and a saved stream. It has no feature cache either, and 3 recordings (0.1%) had a
 specific style from their tag. 2,333 of its recordings were in the frozen cohort, 239 were new and
 5,151 of the cohort's were not on this computer. No phone database was supplied.
+
+### Comparing frozen starts with the wider selection (#2164)
+
+This desktop-only experiment reuses the 50 signed-out development starts and the private
+evidence from #2219. No ordinary use, evaluation starts, simulated data, app changes or ballot.
+Keep a byte-for-byte copy of the original `%APPDATA%/Wave/queue-captures/development.jsonl`
+as `~/.wave/genre-pilot/2159-direct/frozen-50.jsonl` before collecting evidence. Never replace
+it with a different sample to make replay pass. The development file must still equal that copy.
+
+From the repository root, with the original private research files and desktop database available,
+run the following. Only the second command makes network requests. It sends candidate track
+metadata and recording codes to ReccoBeats. Use it only with authorization. Resume with the same
+command if the request budget runs out and wait for collection to complete before comparing.
+
+```sh
+node scripts/genre-pilot/measure-profile-reach.ts --radio
+python -B scripts/research/stream_search.py --online --all-candidates --max-requests 1000
+python -B scripts/research/stable_local.py
+node scripts/genre-pilot/measure-profile-reach.ts --compare-radio
+```
+
+The first command replays the prior evidence. The collector pins the SHA-256 of the parsed
+starts (Python JSON with sorted keys) in `2159-direct/all-candidates/development.sha256`.
+It expands a copy of the earlier lookup files, keeping those earlier inputs intact.
+The last command prints aggregates and writes private `2159-direct/comparison.json` with
+orders and per-position results. The strict study requires the capture to identify each video.
+The separate exploratory run also accepts Library file IDs whose video binding, metadata and
+file attributes agree in the pre-capture snapshot and current database. These observations cannot
+prove that a recording was unchanged between the two reads. All estimated matches are provisional.
+
+Each study uses one set of profiles for the original accepted batch, the adjacent-swap control
+and the wider selector. The selector can keep the adjacent order in its search. Every original
+order must reproduce. A transition contributes to the jump comparison only where all three
+orders have the same two or more sound fields in common across both endpoints. We use Core's
+energy, valence and acousticness distance, including the seed-to-first edge. Seed drift uses the
+same matching rule from the seed to each position, weighted by reciprocal position. Additional
+coverage is counted separately. Output includes both consecutive groups of 25.
+
+The frozen ranking has no separate taste field. Its residual over the radio position score is consistent
+with compatibility penalties alone. Both comparisons leave the taste term out. With permission
+to use local history, add `--with-history` to the last command for a separate exploratory run.
+It freezes Core's song-only taste profile once before the first capture from completed plays,
+early skips and active favorites in the earlier snapshot. It joins on video ID, ignores artist
+and genre effects, and supplies no downloads or dislikes. Unknown songs get neutral weight
+(0.5 on the normalized log scale). Selected coverage and scores include all nine positions per
+start. No play events or individual preference scores are written to the report.
+
+Availability is assumed for ranked candidates. Distinct artist counts measure variety.
+Times cover the adjacent replay, the additional selection and their sum in memory. No first-play or append performance, listening preference or held-out improvement
+can be inferred from these starts.
