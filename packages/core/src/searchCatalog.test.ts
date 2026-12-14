@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import {
+  compareSongReadOrder,
   createSearchCatalog,
   createSearchIndex,
   searchIndexOverParts,
@@ -16,6 +17,8 @@ interface Row {
   readonly name: string;
   readonly by?: string;
 }
+
+const byTitle = (a: Row, b: Row) => a.name.localeCompare(b.name);
 
 type Hit = SearchEntry & { readonly row: Row };
 
@@ -337,9 +340,7 @@ test("an in-place credit edit visits one key and preserves earlier search snapsh
   finish(catalog);
   const old = catalog.index()!;
   reads = 0;
-  catalog.patch("songs", [{ name: "0250", by: "newcredit" }], (a, b) =>
-    a.name.localeCompare(b.name),
-  );
+  catalog.patch("songs", [{ name: "0250", by: "newcredit" }], byTitle);
   assert.equal(catalog.index(), old);
   assert.equal(catalog.work(1), false);
   assert.ok(reads <= 3);
@@ -375,4 +376,121 @@ test("moving a song across the source takes one step and keeps ties in source or
       createSearchIndex(rows.map(songOf)).search(name),
     );
   }
+});
+
+for (const size of [10_000, 50_000]) {
+  test("a moved song and a deletion match a fresh index of " + size + " songs", () => {
+    const rows = Array.from({ length: size }, (_, id) => ({
+      id,
+      name: "Noite " + String(Math.floor(id / 10)).padStart(4, "0"),
+      titleSort: String(Math.floor(id / 10)).padStart(4, "0"),
+      artistSort: "artista " + (Math.floor(id / 10) % 900),
+      path: null,
+      by: "Artista " + (Math.floor(id / 10) % 900),
+      album: "Ver\u00e3o " + Math.floor(id / 12),
+    }));
+    type Song = (typeof rows)[number];
+    const hit = (row: Song): Hit => ({
+      kind: "song",
+      name: row.name,
+      also: [row.by, row.album],
+      row,
+    });
+    const catalog = createSearchCatalog<"songs", Hit>(["songs"]);
+    let visits = 0;
+    catalog.update("songs", rows, hit, (row) => {
+      visits++;
+      return row.id;
+    });
+    finish(catalog, 250);
+    const original = catalog.index()!;
+    const typing = original.searchSteps("noite", { limit: 10 });
+    assert.equal(typing.next().done, false);
+    const edit = {
+      ...rows.at(-1)!,
+      name: "Noite 0000",
+      titleSort: "0000",
+      artistSort: "bjork",
+      by: "Bj\u00f6rk",
+    };
+    visits = 0;
+    catalog.patch("songs", [edit], compareSongReadOrder, [edit.id]);
+    assert.equal(catalog.work(1), false);
+    const edited = catalog.index()!;
+    typing.return(original.search(""));
+    // Bj?rk follows the ten Artista 0 songs with the same title.
+    const moved = [...rows.slice(0, 10), edit, ...rows.slice(10, -1)];
+    const check = (index: SearchIndex<Hit>, expected: Song[]) => {
+      const whole = createSearchIndex(expected.map(hit));
+      for (const q of ["noite 0000", "bjork", "verao 0", rows.at(-1)!.name])
+        assert.deepEqual(index.search(q, { limit: 12 }), whole.search(q, { limit: 12 }), q);
+    };
+    check(edited, moved);
+    catalog.patch("songs", [], compareSongReadOrder, [edit.id]);
+    assert.equal(catalog.work(1), false);
+    assert.ok(visits < 10, "only changed keys should be visited");
+    assert.equal(catalog.stats().prepared, size + 1);
+    check(catalog.index()!, rows.slice(0, -1));
+    assert.equal(edited.search("bjork").top?.row, edit);
+    assert.equal(original.search("bjork").top, null);
+  });
+}
+
+test("a scan batch and a deletion during preparation leave only the latest rows", () => {
+  const catalog = createSearchCatalog<"songs", Hit>(["songs"]);
+  catalog.update("songs", SONGS, songOf, (row) => row.name);
+  assert.equal(catalog.work(1), true);
+  const changed = { name: "Halo", by: "New credit" };
+  const added = { name: "Joga" };
+  catalog.patch("songs", [changed, added], byTitle, ["Halo", "Hyperballad", "Joga"]);
+  assert.equal(catalog.work(1), true);
+  catalog.patch("songs", [], byTitle, ["Love on Top"]);
+  finish(catalog, 1);
+  assert.deepEqual(catalog.rows("songs"), [changed, added]);
+  const reference = createSearchIndex([changed, added].map(songOf));
+  for (const query of ["new", "hyper", "love", "joga"])
+    assert.deepEqual(catalog.index()!.search(query), reference.search(query));
+});
+
+test("a metadata edit keeps the first missing song ahead of an equal match", () => {
+  const catalog = createSearchCatalog<"songs", Hit>(["songs"]);
+  const first = { id: 1, name: "Intro", by: "A", path: null, album: "Old" };
+  const second = { ...first, id: 2 };
+  catalog.update("songs", [first, second], songOf, (row) => row.id);
+  finish(catalog);
+  const edited = { ...first, album: "New" };
+  catalog.patch("songs", [edited], byTitle);
+  assert.equal(catalog.work(1), false);
+  assert.equal(catalog.index()!.search("intro").top?.row, edited);
+});
+
+const missing = (id: number, name = "Intro") => ({
+  id,
+  name,
+  titleSort: name,
+  artistSort: "A",
+  path: null,
+});
+
+test("moves and batches into a tie between missing songs follow the full read's ID order", () => {
+  const catalog = createSearchCatalog<"songs", Hit>(["songs"]);
+  const first = missing(1);
+  const second = missing(2);
+  const third = missing(3);
+  catalog.update("songs", [third, missing(1, "Outro")], songOf, (row) => row.id);
+  finish(catalog);
+  const check = (expected: (typeof first)[]) => {
+    finish(catalog);
+    assert.deepEqual(catalog.rows("songs"), expected);
+    assert.deepEqual(
+      catalog.index()!.search("intro"),
+      createSearchIndex(expected.map(songOf)).search("intro"),
+    );
+  };
+  catalog.patch("songs", [first], compareSongReadOrder);
+  check([first, third]);
+  catalog.patch("songs", [second, first], compareSongReadOrder);
+  check([first, second, third]);
+  catalog.patch("songs", [], compareSongReadOrder, [1]);
+  check([second, third]);
 });

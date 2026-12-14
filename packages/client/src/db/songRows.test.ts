@@ -48,6 +48,7 @@ before(async () => {
     explicit: "clean",
   });
   addMissingSong(db, { title: "Gone", album: "Away", artist: "Nobody" });
+  addMissingSong(db, { title: "Gone", album: "Home", artist: "Nobody" });
   // What no fixture writes: a disc, an original date, and a credit naming two artists.
   db.run(sql`UPDATE tracks SET disc_number = 2, release_date = '1997-05-21' WHERE id = ${lyrics}`);
   db.run(sql`INSERT OR IGNORE INTO artists (key, name, sort) VALUES ('sza', 'SZA', 'sza')`);
@@ -73,11 +74,13 @@ const drizzlePlayable = (d: LibraryDatabase, some: readonly number[]) =>
     trackQuery(d, "files").where(inArray(schema.tracks.id, chunk)).all(),
   );
 const byId = <T extends { readonly id: number }>(rows: readonly T[]) =>
-  [...rows].sort((a, b) => a.id - b.id);
+  rows.toSorted((a, b) => a.id - b.id);
 
 test("the seed has every kind of field the parity checks", () => {
   const songs = drizzleSongs(db);
-  assert.ok(songs.some((song) => song.path === null));
+  const missing = songs.filter((song) => song.title === "Gone" && song.path === null);
+  assert.equal(missing.length, 2);
+  assert.ok(missing[0]!.id < missing[1]!.id);
   assert.ok(songs.some((song) => song.hasLyrics) && songs.some((song) => !song.hasLyrics));
   assert.ok(songs.some((song) => song.artistIds.length === 2));
   assert.ok(songs.some((song) => song.genre !== null) && songs.some((song) => song.genre === null));

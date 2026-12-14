@@ -59,9 +59,15 @@ export interface SearchCatalog<S extends string, E extends SearchEntry> {
    * in) files it, as `update` with those rows would: a scan batch or a
    * download shows without reading the whole source again, and only the rows
    * patched are prepared. Needs rows given with keys (`update`'s [keyOf]);
-   * without them it changes nothing and returns false.
+   * without them it changes nothing and returns false. When [requested] is
+   * supplied, keys requested but absent from the read have been removed.
    */
-  readonly patch: <R>(source: S, rows: readonly R[], compare: (a: R, b: R) => number) => boolean;
+  readonly patch: <R>(
+    source: S,
+    rows: readonly R[],
+    compare: (a: R, b: R) => number,
+    requested?: readonly Key[],
+  ) => boolean;
   /** Source [source]'s latest rows (given or patched), or null before the first. */
   readonly rows: (source: S) => readonly unknown[] | null;
   /**
@@ -94,7 +100,7 @@ interface Pending<E> {
   readonly done: Indexed<E>[];
   /** The prepared entries by key, filled as [done] is; null without keys. */
   readonly keyed: Map<Key, Indexed<E>> | null;
-  readonly edit?: { from: number; to: number; rank: number };
+  readonly edit?: { from: number; to: number; rank: number } | { from: number; removed: Key };
   readonly normalize: (text: string) => string;
 }
 
@@ -202,7 +208,7 @@ export const createSearchCatalog = <S extends string, E extends SearchEntry>(
 
   return {
     update,
-    patch: (name, rows, compare) => {
+    patch: (name, rows, compare, requested) => {
       const source = sourceOf(name);
       const base = latestRows(source);
       const keyOf = source.way?.keyOf;
@@ -212,9 +218,13 @@ export const createSearchCatalog = <S extends string, E extends SearchEntry>(
       // Rank is only the final search tie breaker. Renumber in the normal sliced
       // rebuild if repeated insertions leave no representable gap.
       const current = source.current;
-      if (rows.length === 1 && current?.rows === base && current.byKey && !source.pending) {
-        const row = rows[0]!;
-        const previous = current.byKey.get(keyOf(row));
+      const keys = new Set(requested);
+      for (const row of rows) keys.add(keyOf(row));
+      if (keys.size === 0) return true;
+      if (keys.size === 1 && current?.rows === base && current.byKey && !source.pending) {
+        const key = keys.values().next().value!;
+        const previous = current.byKey.get(key);
+        if (!previous && rows.length === 0) return true;
         if (previous) {
           const sourceEntries = current.entries;
           let low = 0,
@@ -226,15 +236,35 @@ export const createSearchCatalog = <S extends string, E extends SearchEntry>(
           }
           const from = low;
           const next = base.slice();
-          next.splice(from, 1);
-          low = 0;
-          high = next.length;
-          while (low < high) {
-            const mid = (low + high) >>> 1;
-            if (order(next[mid], row) <= 0) low = mid + 1;
-            else high = mid;
+          if (rows.length === 0) {
+            next.splice(from, 1);
+            source.given = next;
+            source.pending = {
+              rows: next,
+              entryOf: source.way.entryOf,
+              keyOf,
+              done: [],
+              keyed: current.byKey,
+              edit: { from, removed: key },
+              normalize: normalizeSearchText,
+            };
+            return true;
           }
-          const to = low;
+          const row = rows[0]!;
+          // Equal keys keep their original position among tied matches.
+          const unchanged = order(base[from], row) === 0;
+          let to = from;
+          if (!unchanged) {
+            next.splice(from, 1);
+            low = 0;
+            high = next.length;
+            while (low < high) {
+              const mid = (low + high) >>> 1;
+              if (order(next[mid], row) <= 0) low = mid + 1;
+              else high = mid;
+            }
+            to = low;
+          }
           const rankAt = (slot: number) => sourceEntries[slot >= from ? slot + 1 : slot]?.order;
           const before = rankAt(to - 1);
           const after = rankAt(to);
@@ -247,7 +277,8 @@ export const createSearchCatalog = <S extends string, E extends SearchEntry>(
                   ? before + 1
                   : (before + after) / 2;
           if ((before === undefined || before < rank) && (after === undefined || rank < after)) {
-            next.splice(to, 0, row);
+            if (unchanged) next[to] = row;
+            else next.splice(to, 0, row);
             source.given = next;
             source.pending = {
               rows: next,
@@ -262,13 +293,12 @@ export const createSearchCatalog = <S extends string, E extends SearchEntry>(
           }
         }
       }
-      const replaced = new Set(rows.map(keyOf));
       // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh array; Hermes lacks toSorted
       const added = [...rows].sort(order);
       const merged: unknown[] = [];
       let next = 0;
       for (const row of base) {
-        if (replaced.has(keyOf(row))) continue;
+        if (keys.has(keyOf(row))) continue;
         while (next < added.length && order(added[next], row) < 0) merged.push(added[next++]);
         merged.push(row);
       }
@@ -285,22 +315,27 @@ export const createSearchCatalog = <S extends string, E extends SearchEntry>(
         if (pending === null) continue;
         const { rows, done, entryOf, keyOf, keyed, edit, normalize } = pending;
         if (edit && source.current && keyed && keyOf) {
-          const { from, to, rank } = edit;
           const next = source.current.entries.slice();
-          const row = rows[to];
-          const entry = entryOf(row);
-          const previous = next[from]!;
-          const unchanged = sameTexts(previous.entry, entry);
-          const item = unchanged
-            ? { ...previous, entry, order: rank }
-            : prepareSearchEntry(entry, source.group, rank, normalize);
-          if (!unchanged) prepared++;
-          if (from === to) next[to] = item;
-          else {
-            next.splice(from, 1);
-            next.splice(to, 0, item);
+          if ("removed" in edit) {
+            next.splice(edit.from, 1);
+            keyed.delete(edit.removed);
+          } else {
+            const { from, to, rank } = edit;
+            const row = rows[to];
+            const entry = entryOf(row);
+            const previous = next[from]!;
+            const unchanged = sameTexts(previous.entry, entry);
+            const item = unchanged
+              ? { ...previous, entry, order: rank }
+              : prepareSearchEntry(entry, source.group, rank, normalize);
+            if (!unchanged) prepared++;
+            if (from === to) next[to] = item;
+            else {
+              next.splice(from, 1);
+              next.splice(to, 0, item);
+            }
+            keyed.set(keyOf(row), item);
           }
-          keyed.set(keyOf(row), item);
           source.current = { rows, entries: next, byKey: keyed };
           source.pending = null;
           changed = true;
