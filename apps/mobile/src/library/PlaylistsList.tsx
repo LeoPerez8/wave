@@ -37,7 +37,12 @@ import { useLocalisation } from "@/localisation/localisation";
 import { useRenderCount, perfMark } from "@/perf/perf";
 import { useYtMusicEnabled } from "@/settings/ytMusic";
 import { useListDownloadProgress } from "@/ytmusic/listDownloadProgress";
-import { PlaylistViewportExperiment } from "./PlaylistViewportExperiment";
+const PlaylistViewportExperiment =
+  process.env.EXPO_PUBLIC_WAVE_PERF === "1" &&
+  process.env.EXPO_PUBLIC_WAVE_NATIVE_PLAYLIST_VIEWPORT === "1"
+    ? (require("./PlaylistViewportExperiment") as typeof import("./PlaylistViewportExperiment"))
+        .PlaylistViewportExperiment
+    : null;
 
 /** Makes an empty playlist and opens it. */
 const createAndOpen = (): void => {
@@ -271,7 +276,9 @@ export function PlaylistsList({ empty }: { empty: string }) {
   if (
     process.env.EXPO_PUBLIC_WAVE_PERF === "1" &&
     process.env.EXPO_PUBLIC_WAVE_NATIVE_PLAYLIST === "1" &&
-    process.env.EXPO_PUBLIC_WAVE_NATIVE_PLAYLIST_VIEWPORT === "1" &&
+    PlaylistViewportExperiment &&
+    !selection.selecting &&
+    playlists.length <= 10000 &&
     (layout === "list" || layout === "grid")
   ) {
     return (
@@ -281,6 +288,7 @@ export function PlaylistsList({ empty }: { empty: string }) {
           playlists={playlists}
           layout={layout}
           onOpen={(playlist) => openPlaylist(playlist.id, playlist)}
+          onSelect={(playlist) => selection.start(playlist)}
           onHold={(playlist) =>
             openPlaylistActions(playlist, { onSelect: () => selection.start(playlist) })
           }

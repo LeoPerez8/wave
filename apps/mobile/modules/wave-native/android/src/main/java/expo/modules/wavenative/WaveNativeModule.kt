@@ -176,10 +176,10 @@ class WaveNativeModule : Module() {
 
     View(PlaylistViewportView::class) {
       Name("PlaylistViewportView")
-      Events("onCommand")
+      Events("onCommand","onTiming")
       Prop("rows") { view: PlaylistViewportView, json: String? -> view.publishRows(json) }
       Prop("layout") { view: PlaylistViewportView, layout: String? -> view.setLayout(layout) }
-      Prop("holdDelayMs") { view: PlaylistViewportView, delay: Double? -> view.setHoldDelay(delay) }
+      Prop("menu") { view: PlaylistViewportView, json: String -> view.bindMenu(json) }
     }
 
     /**
