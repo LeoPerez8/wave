@@ -41,6 +41,7 @@ export interface HomeViewportSection {
 
 export interface HomeViewportSnapshot {
   readonly revision: number;
+  readonly longPressDelayMs: number;
   readonly colors: {
     readonly background: string;
     readonly fill: string;
@@ -62,6 +63,7 @@ export const homeViewportSnapshot = (
   revision: number,
   sections: readonly HomeViewportSection[],
   colors: HomeViewportSnapshot["colors"],
+  longPressDelayMs: number,
 ): HomeViewportSnapshot | null => {
   if (!Number.isSafeInteger(revision) || revision < 0 || sections.length > MAX_SECTIONS)
     return null;
@@ -131,7 +133,7 @@ export const homeViewportSnapshot = (
       if (count > MAX_CARDS) return null;
     }
   }
-  return { revision, colors, sections };
+  return { revision, colors, sections, longPressDelayMs };
 };
 
 /** Runs only an action present in the current snapshot's per-card capability map. */

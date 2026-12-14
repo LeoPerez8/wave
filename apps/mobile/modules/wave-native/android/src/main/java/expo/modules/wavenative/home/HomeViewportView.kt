@@ -4,7 +4,10 @@ import android.content.Context
 import com.facebook.drawee.view.SimpleDraweeView
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
+import android.os.SystemClock
 import android.view.Gravity
+import android.view.MotionEvent
+import android.view.ViewConfiguration
 import android.view.View
 import androidx.recyclerview.widget.RecyclerView
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -33,6 +36,7 @@ class HomeViewportView(context: Context, appContext: AppContext) : ExpoView(cont
   private val cards = LinkedHashMap<String, LinearLayout>()
   private val column = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
   private var revision = -1L
+  private var longPressDelayMs = 500L
   private var actionSequence = 0L
   private var paletteColors = HomeViewportColors("#000000", "#202020", "#FFFFFF", "#AAAAAA", "#FFCC00")
 
@@ -111,6 +115,7 @@ class HomeViewportView(context: Context, appContext: AppContext) : ExpoView(cont
     val changed = changes.cardIds.toHashSet()
     val repaint = paletteColors != parsed.colors
     revision = parsed.revision
+    longPressDelayMs = data.optLong("longPressDelayMs", 500L).coerceIn(50L, 500L)
     paletteColors = parsed.colors
     val sectionIds = parsed.sections.map { it.id }.toSet()
     sections.keys.filter { it !in sectionIds }.forEach { id -> sections.remove(id)?.let(column::removeView) }
@@ -314,7 +319,64 @@ class HomeViewportView(context: Context, appContext: AppContext) : ExpoView(cont
     }
   }
 
-  private fun createCard(id: String, sectionId: String) = LinearLayout(context).apply {
+  private inner class CardView(context: Context) : LinearLayout(context) {
+    private val press = HomeCardPress(ViewConfiguration.get(context).scaledTouchSlop)
+    private val timeout = Runnable {
+      if (isShown && isEnabled && isLongClickable &&
+          press.timeout(revision, SystemClock.uptimeMillis()) == HomePressAction.HOLD) {
+        performLongClick()
+      }
+    }
+
+    private fun cancelPress() {
+      removeCallbacks(timeout)
+      press.cancel()
+    }
+
+    override fun onCancelPendingInputEvents() {
+      super.onCancelPendingInputEvents()
+      cancelPress()
+    }
+
+    override fun onDetachedFromWindow() {
+      cancelPress()
+      super.onDetachedFromWindow()
+    }
+
+    // Own touch timing only. Keyboard and TalkBack keep the labelled View actions.
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+      when (event.actionMasked) {
+        MotionEvent.ACTION_DOWN -> {
+          cancelPress()
+          if (!isEnabled || (!isClickable && !isLongClickable)) return false
+          val delay = longPressDelayMs.takeIf { isLongClickable }
+          press.down(revision, event.downTime, delay, event.x, event.y)
+          if (delay != null) handler?.postAtTime(timeout, event.downTime + delay)
+        }
+        MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP -> {
+          for (i in 0 until event.historySize) {
+            if (!press.move(event.getHistoricalX(i), event.getHistoricalY(i))) {
+              cancelPress()
+              return true
+            }
+          }
+          if (!press.move(event.x, event.y) || !isEnabled || !isShown) cancelPress()
+          else if (event.actionMasked == MotionEvent.ACTION_UP) {
+            removeCallbacks(timeout)
+            when (press.up(revision, event.eventTime)) {
+              HomePressAction.HOLD -> if (isLongClickable) performLongClick()
+              HomePressAction.TAP -> if (isClickable) performClick()
+              null -> Unit
+            }
+          }
+        }
+        else -> cancelPress()
+      }
+      return true
+    }
+  }
+
+  private fun createCard(id: String, sectionId: String) = CardView(context).apply {
     orientation = if (sectionId == "upcoming-shows" || sectionId == "dj") LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
     gravity = Gravity.CENTER_VERTICAL
     if (sectionId == "dj") { setPadding(dp(20), dp(20), dp(20), dp(20)); minimumHeight = dp(168) }
@@ -385,23 +447,23 @@ class HomeViewportView(context: Context, appContext: AppContext) : ExpoView(cont
   }
 
   private fun bindCard(view: LinearLayout, card: HomeViewportCard) {
+    view.cancelPendingInputEvents()
     if (view.tag != card.id) {
-      view.cancelPendingInputEvents()
       view.isPressed = false
       view.tag = card.id
     }
     view.contentDescription = card.accessibilityLabel
     view.isSelected = card.selected
     view.isClickable = card.actions.any { it.id == "press" && !it.busy }
-    view.isLongClickable = card.actions.any { it.id == "longPress" && !it.busy }
-    val moreActions = card.actions.firstOrNull { it.id == "longPress" }?.label
+    view.isLongClickable = !card.selecting && card.actions.any { it.id == "longPress" && !it.busy }
+    val moreActions = card.actions.firstOrNull { it.id == "longPress" && view.isLongClickable }?.label
     view.setAccessibilityDelegate(object : android.view.View.AccessibilityDelegate() {
       override fun onInitializeAccessibilityNodeInfo(hostView: android.view.View, info: AccessibilityNodeInfo) {
         super.onInitializeAccessibilityNodeInfo(hostView, info)
         info.className = if (card.selecting) android.widget.CheckBox::class.java.name else Button::class.java.name
         info.isCheckable = card.selecting
         info.isChecked = card.selected
-        card.actions.firstOrNull { it.id == "press" }?.let {
+        card.actions.firstOrNull { it.id == "press" && view.isClickable }?.let {
           info.addAction(AccessibilityNodeInfo.AccessibilityAction(AccessibilityNodeInfo.ACTION_CLICK, it.label))
         }
         info.contentDescription = hostView.contentDescription
