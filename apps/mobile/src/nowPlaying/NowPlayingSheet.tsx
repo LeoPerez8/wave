@@ -28,7 +28,12 @@ import {
   useSyncExternalStore,
 } from "react";
 import { StyleSheet, View, useWindowDimensions } from "react-native";
-import Animated, { useAnimatedStyle, useEvent } from "react-native-reanimated";
+import Animated, {
+  useAnimatedStyle,
+  useAnimatedProps,
+  useEvent,
+  useReducedMotion,
+} from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { CELL, grid } from "@/catalog/grid";
@@ -91,6 +96,8 @@ import { usePlayheadSource } from "./playhead";
 import {
   closeNowPlaying,
   backOnUi,
+  noteUiTap,
+  pressFollowsUiTap,
   nowPlayingContentCommitted,
   onNowPlayingHidden,
   resizeNowPlaying,
@@ -120,23 +127,19 @@ type Item = NonNullable<PlaybackState["item"]>;
 
 /**
  * The Queue screen: what's playing in the drag-to-dismiss area, then the
- * list, at the page's full height. Once shown it stays mounted, hidden
- * (`Activity`) while the player shows and while Now Playing is closed: coming back
- * shows its rows as they were, re-rendering only what changed meanwhile.
- * Hidden, it follows nothing (its store subscriptions, gestures and frame
- * callbacks are effects, which `Activity` tears down) and holds only the
- * rows Legend List had drawn; each showing places Up Next again through the
- * list (`UpNextList`), so the rows show at once even if the queue changed out
- * of sight. Memoized, so the sheet's renders (the playing state) don't reach
- * it while it's hidden.
+ * list, at the page's full height. While the sheet is open the native page
+ * keeps a viewport ready, including its gestures. Closing the sheet suspends
+ * the list's effects and subscriptions until the next opening.
  */
 const QueuePane = memo(function QueuePane({
   item,
+  active,
   ground,
   top,
   onShowPlayer,
 }: {
   item: Item;
+  active: boolean;
   ground: GroundColors;
   /** Where the page sits on the sheet: the list's sticky bar draws the ground there. */
   top: number;
@@ -147,7 +150,7 @@ const QueuePane = memo(function QueuePane({
       <DismissArea>
         <QueueHeader item={item} onShowPlayer={onShowPlayer} />
       </DismissArea>
-      <UpNextList bottomInset={CELL * 2} ground={ground} paneTop={top} />
+      <UpNextList active={active} bottomInset={CELL * 2} ground={ground} paneTop={top} />
     </View>
   );
 });
@@ -155,8 +158,8 @@ const QueuePane = memo(function QueuePane({
 const PLAYER_AREA = { flex: 1, paddingTop: CELL } as const;
 
 /**
- * The player view. It stays mounted, hidden (`Activity`) while the Queue or
- * Lyrics shows or Related covers it, so coming back to it draws the artwork straight away; hidden,
+ * The player view. It stays laid out behind the Queue. While
+ * Lyrics shows or Related covers it,
  * it follows nothing (links, the route, the star). While Now Playing is
  * closed it shows (out of sight) and follows the playing track, so an open's
  * first frame is right.
@@ -212,17 +215,22 @@ const UNDER_NOW_PLAYING = "wave-under-now-playing";
  * moves again (`NativeCover`).
  */
 export function UnderNowPlaying({ children }: { children: ReactNode }) {
-  const shown = useNowPlayingShown();
   const sharing = useSongShareShown();
+  const focus = useAnimatedProps(() => ({
+    importantForAccessibility:
+      sharing || sheetOffset.get() < sheetHeight.get()
+        ? ("no-hide-descendants" as const)
+        : ("auto" as const),
+  }));
   return (
-    <View
+    <Animated.View
       nativeID={UNDER_NOW_PLAYING}
       collapsable={false}
       style={{ flex: 1 }}
-      importantForAccessibility={shown || sharing ? "no-hide-descendants" : "auto"}
+      animatedProps={focus}
     >
       <CoveredByNowPlaying.Provider value>{children}</CoveredByNowPlaying.Provider>
-    </View>
+    </Animated.View>
   );
 }
 
@@ -283,7 +291,10 @@ export function NowPlayingSheet() {
   const showPlayer = useCallback(() => setView("player"), []);
   // The player and the Queue, side by side; the Queue mounts as `useWarmPanes` says.
   // Related rises over them.
-  const pages = useScreenPages();
+  const warm = useWarmPanes(shown, settled);
+  const pages = useScreenPages(warm && shown && item !== null);
+  const still = useReducedMotion();
+  const { move } = pages.turn;
   const { screen, editing, page, turning, send } = pages;
   // Lyrics and the Queue set text all down the ground; the player only from its title.
   const gradient = useNowPlayingGradient(palette, view === "lyrics" || screen !== "player");
@@ -316,11 +327,7 @@ export function NowPlayingSheet() {
     [riseEnabled, related, relatedRiseBegan, relatedRiseEnded],
   );
   const { videoId, findAgain } = usePlayingVideoId(relatedMounted ? trackId : null, ytSong);
-  // Once Now Playing has settled open, the Queue and Related's panel mount hidden (`Activity`,
-  // drawn at low priority), so a first swipe or rise finds them drawn (#1380). Closed, they
-  // unmount a few seconds later, or at a memory warning, so track changes don't re-render them.
-  const warm = useWarmPanes(shown, settled);
-  // Before then, only a Queue that is showing, or a swipe toward it, mounts it.
+  // A settled sheet prepares the Queue behind the native surface. Before then, only a Queue that is showing, or a swipe toward it, mounts it.
   const queueMounted = warm || (shown && (screen === "queue" || page === "queue" || turning));
   // Related opens fresh each time, as when it mounted on opening: a panel that has left is
   // replaced, hidden, by a new one.
@@ -330,7 +337,7 @@ export function NowPlayingSheet() {
     setRelatedWasMounted(relatedMounted);
     if (!relatedMounted) setRelatedGeneration((generation) => generation + 1);
   }
-  const playerPageInSight = (page === "player" || turning) && !covered;
+  const playerPageInSight = !covered;
   const leaveQueue = useCallback(() => void send({ type: "headerTap" }), [send]);
   // Where the pages sit on the sheet, for the Queue's sticky bar.
   const [pagesTop, setPagesTop] = useState(0);
@@ -406,7 +413,13 @@ export function NowPlayingSheet() {
   });
 
   // The Queue slot's button and the edge mark open the Queue screen (a swipe times its own open).
-  const openQueue = () => {
+  const tapQueue = () => {
+    "worklet";
+    noteUiTap("queue");
+    move("queue", still);
+  };
+  const openQueue = (event: import("react-native").GestureResponderEvent) => {
+    if (pressFollowsUiTap("queue", event.nativeEvent.timestamp)) return;
     if (item === null) return;
     if (screen !== "queue") beginTiming("queue", "Queue");
     send({ type: "show", screen: "queue" });
@@ -452,6 +465,7 @@ export function NowPlayingSheet() {
     toggleLyrics,
     queueShown: screen === "queue",
     openQueue,
+    tapQueue: pages.prepared ? tapQueue : undefined,
     share,
     edit: startEditing,
     runSongMenu: slotMenu.run,
@@ -494,22 +508,22 @@ export function NowPlayingSheet() {
   const handlesBack =
     shown &&
     settled &&
-    screen === "player" &&
-    page === "player" &&
+    screen !== "related" &&
     !turning &&
     !editing &&
     !relatedMounted &&
     view === "player" &&
-    !songSharing;
+    !songSharing &&
+    !lyricSharing;
 
   return (
-    <PlayerSurface handlesBack={handlesBack}>
+    <PlayerSurface handlesBack={handlesBack} turn={pages.turn}>
       <Animated.View
         ref={sheet}
         // Out of sight, it takes no touches (`sheetStyle`) and screen readers skip it.
         style={[StyleSheet.absoluteFill, sheetStyle]}
-        importantForAccessibility={shown && !songSharing ? "auto" : "no-hide-descendants"}
-        accessibilityElementsHidden={!shown || songSharing}
+        importantForAccessibility={songSharing ? "no-hide-descendants" : "auto"}
+        accessibilityElementsHidden={songSharing}
       >
         {/* The sheet's ground and content: what its selection bar's glass shows through. */}
         <View nativeID={BACKDROP.nowPlaying} collapsable={false} style={StyleSheet.absoluteFill}>
@@ -569,10 +583,11 @@ export function NowPlayingSheet() {
               {item !== null && queueMounted && (
                 <ScreenPage screen="queue" pages={pages} swipes={pageSwipesEnabled}>
                   <Activity
-                    mode={(page === "queue" || turning) && !covered ? "visible" : "hidden"}
+                    mode={shown && !covered ? "visible" : "hidden"}
                     name={strings.playbackText.queue}
                   >
                     <QueuePane
+                      active={page === "queue" || turning}
                       item={item}
                       ground={ground}
                       top={pagesTop}
@@ -667,7 +682,9 @@ export function NowPlayingSheet() {
                     </View>
                   </DismissArea>
                 </RelatedRiseArea>
-                {item !== null && !editing && <QueueEdgeMark onPress={openQueue} />}
+                {item !== null && !editing && (
+                  <QueueEdgeMark onPress={openQueue} tapQueue={slotContext.tapQueue} />
+                )}
               </ScreenPage>
             </View>
           </View>
@@ -701,18 +718,22 @@ export function NowPlayingSheet() {
 
 /** Keep overlay and selection subscriptions off the full sheet. */
 function PlayerSurface({
+  turn,
   handlesBack,
   children,
 }: {
+  turn: ReturnType<typeof useScreenPages>["turn"];
   handlesBack: boolean;
   children: import("react").ReactNode;
 }) {
   const cards = useOverlayEntries();
-  const selecting = useIsSelecting();
+  const selecting = useIsSelecting("nowPlaying");
+  const { back } = turn;
+  const still = useReducedMotion();
   const nativeBack = useEvent(() => {
     "worklet";
-    backOnUi();
-  }, ["onSurfaceBack"]);
+    if (back(still) === "close") backOnUi();
+  }, ["onSurfaceBack", "topSurfaceBack"]);
   return (
     <NativeVisibilitySurface
       style={StyleSheet.absoluteFill}

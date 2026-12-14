@@ -1,42 +1,78 @@
 import { requireNativeView } from "expo";
 import type { ViewProps } from "react-native";
 import type { SharedValue } from "react-native-reanimated";
-import Animated, { createAnimatedComponent, useAnimatedProps } from "react-native-reanimated";
+import Animated, {
+  createAnimatedComponent,
+  useAnimatedProps,
+  useAnimatedStyle,
+} from "react-native-reanimated";
 import type { ComponentProps } from "react";
+import type { NowPlayingPage } from "@wave/core";
 
-const Surface = createAnimatedComponent(
-  requireNativeView<
-    ViewProps & {
-      presented?: boolean;
-      handlesBack?: boolean;
-      onSurfaceBack?: (event: object) => void;
-    }
-  >("WaveNative", "TabSurface"),
-);
+type Props = ViewProps & {
+  presented?: boolean;
+  surfaceActive?: boolean;
+  handlesBack?: boolean;
+  onSurfaceBack?: (event: object) => void;
+};
 
-/** A real WaveNative surface whose visibility follows a UI-thread shared value. */
+const config = globalThis.expo?.getViewConfig?.("WaveNative", "TabSurface");
+const native = !!config?.validAttributes.presented;
+const canFocus = !!config?.validAttributes.surfaceActive;
+const Surface = native
+  ? createAnimatedComponent(requireNativeView<Props>("WaveNative", "TabSurface"))
+  : null;
+
+/** Older binaries retain the same page tree, using RN visibility and JS Back. */
 export function NativeVisibilitySurface({
   value,
   boundary,
   relation,
   style,
+  target,
+  page,
+  handlesBack,
+  onSurfaceBack,
   ...props
-}: Omit<ComponentProps<typeof Surface>, "animatedProps" | "style"> & {
+}: Omit<Props, "style"> & {
   readonly style?: ComponentProps<typeof Animated.View>["style"];
   readonly value: SharedValue<number>;
   readonly boundary: number | SharedValue<number>;
   readonly relation: "below" | "above";
+  readonly target?: SharedValue<NowPlayingPage>;
+  readonly page?: NowPlayingPage;
 }) {
-  const animatedProps = useAnimatedProps(() => ({
-    presented:
-      relation === "below"
-        ? value.get() < (typeof boundary === "number" ? boundary : boundary.get())
-        : value.get() > (typeof boundary === "number" ? boundary : boundary.get()),
-  }));
+  const visible = () => {
+    "worklet";
+    const edge = typeof boundary === "number" ? boundary : boundary.get();
+    return relation === "below" ? value.get() < edge : value.get() > edge;
+  };
+  const animatedProps = useAnimatedProps(() => {
+    const shown = visible();
+    const active = shown && (!target || target.get() === page);
+    return {
+      ...(native ? { presented: shown } : {}),
+      ...(canFocus ? { surfaceActive: active } : {}),
+      importantForAccessibility: active ? ("auto" as const) : ("no-hide-descendants" as const),
+    };
+  });
+  const interaction = useAnimatedStyle(() => {
+    const shown = visible();
+    return {
+      opacity: shown ? 1 : 0,
+      pointerEvents:
+        shown && (!target || target.get() === page) ? ("auto" as const) : ("none" as const),
+    };
+  });
+  if (!Surface)
+    return <Animated.View {...props} style={[style, interaction]} animatedProps={animatedProps} />;
+  const back =
+    config?.validAttributes.handlesBack && onSurfaceBack ? { handlesBack, onSurfaceBack } : {};
   return (
     <Surface
       {...props}
-      style={style as ComponentProps<typeof Surface>["style"]}
+      {...back}
+      style={[style, interaction] as ComponentProps<typeof Surface>["style"]}
       animatedProps={animatedProps}
     />
   );
