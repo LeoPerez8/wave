@@ -183,6 +183,13 @@ function PlaylistView({
     <PlaylistReferenceView
       playlist={playlist}
       detail={detail}
+      moves={
+        moves.accessibilityActions?.map(({ name, label }) => ({
+          action: name,
+          label,
+          onPress: () => moveShownPlaylist(ids, index, index + (name === "moveUp" ? -1 : 1)),
+        })) ?? []
+      }
       onOpen={press.onPress}
       onSelect={() => selection.start(playlist)}
     >
