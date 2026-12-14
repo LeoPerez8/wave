@@ -368,6 +368,15 @@
       "evidence": "POM names \"LGPL\"; 100 source files of the 3.0.1 sources jar on Maven Central state \"version 2.1 of the License, or (at your option) any later version\". LGPL-2.1-or-later is compatible with GPLv3 (FSF licence list)."
     },
     {
+      "id": "androidx.recyclerview:recyclerview:1.2.1",
+      "kind": "native-library",
+      "status": "compatible",
+      "coordinates": ["androidx.recyclerview:recyclerview:1.2.1"],
+      "licence": "Apache-2.0",
+      "notice": "Apache-2.0 text and the library's NOTICE file, if any.",
+      "evidence": "Google Maven POM for RecyclerView 1.2.1 recorded in android-release-closure.json."
+    },
+    {
       "id": "androidx.palette:palette:1.0.0",
       "kind": "native-library",
       "status": "compatible",
