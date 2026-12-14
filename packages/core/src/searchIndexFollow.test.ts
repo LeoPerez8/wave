@@ -66,9 +66,9 @@ describe("search index follower", () => {
     assert.deepEqual(drain(follow, 10), [{ kind: "read", source: "playlists" }]);
     follow.change({ kind: "tracks", ids: [7] }, 20);
     assert.deepEqual(drain(follow, 20), [
-      { kind: "read", source: "songs" },
       { kind: "read", source: "albums" },
       { kind: "read", source: "playlists" },
+      { kind: "patch", source: "songs", ids: [7] },
     ]);
   });
 
@@ -159,12 +159,13 @@ describe("search index follower", () => {
   });
 });
 
+const song = (titleSort: string, artistSort: string, path: string | null) => ({
+  titleSort,
+  artistSort,
+  path,
+});
+
 test("songs are ordered as the songs list reads them: title, artist, then path, a missing file first", () => {
-  const song = (titleSort: string, artistSort: string, path: string | null) => ({
-    titleSort,
-    artistSort,
-    path,
-  });
   const songs = [
     song("intro", "bjork", "/b.mp3"),
     song("intro", "beyonce", "/z.mp3"),
@@ -179,5 +180,22 @@ test("songs are ordered as the songs list reads them: title, artist, then path, 
     song("intro", "beyonce", "/z.mp3"),
     song("intro", "bjork", null),
     song("intro", "bjork", "/b.mp3"),
+  ]);
+});
+
+test("a full refresh covers queued scan IDs but keeps changes committed during the read", () => {
+  const follow = built();
+  const batch = Array.from({ length: 100 }, (_, i) => i + 1);
+  for (let i = 0; i < 20; i++) follow.change({ kind: "tracks", burst: true, ids: batch }, i);
+  follow.change({ kind: "tracks" }, 20);
+  const read = jobOf(follow.next(20));
+  assert.deepEqual(read, { kind: "read", source: "songs" });
+  follow.change({ kind: "tracks", burst: true, ids: [4, 101] }, 21);
+  follow.change({ kind: "tracks", ids: [4] }, 22);
+  follow.done(read, 23, true);
+  assert.deepEqual(drain(follow, 23), [
+    { kind: "read", source: "albums" },
+    { kind: "read", source: "playlists" },
+    { kind: "patch", source: "songs", ids: [4, 101] },
   ]);
 });
