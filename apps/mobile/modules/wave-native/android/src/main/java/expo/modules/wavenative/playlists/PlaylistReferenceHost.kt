@@ -36,13 +36,9 @@ class PlaylistReferenceHost(private val maxRows: Int = 200, private val maxInten
     if (next.rows.map { it.id }.toSet().size != next.rows.size) return false
     if (next.rows.any { it.id < 0 || it.title.isBlank() || it.actions.any(String::isBlank) }) return false
     val previous = current
-    if (previous != null && next.accountId != previous.accountId) {
-      invalidated.clear()
-      acceptedIds.clear()
-      current = next
-      return true
-    }
+    // Revisions belong to the publishing runtime and continue across account switches.
     if (previous != null && next.revision <= previous.revision) return false
+    if (previous?.accountId != next.accountId) acceptedIds.clear()
     current = next
     invalidated.clear()
     return true

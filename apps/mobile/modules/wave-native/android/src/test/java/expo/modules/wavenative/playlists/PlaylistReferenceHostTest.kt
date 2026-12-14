@@ -19,7 +19,7 @@ class PlaylistReferenceHostTest {
     val host = PlaylistReferenceHost()
     host.publish(PlaylistReferenceSnapshot(1, "account-a", listOf(row(7))))
     assertTrue(host.invalidate(7, "rename"))
-    assertNull(host.intent(7, "rename", "a1"))
+    assertNull(host.intent(1, 7, "rename", "a1"))
     assertTrue(host.publish(PlaylistReferenceSnapshot(2, "account-b", listOf(row(8)))))
     assertEquals("account-b", host.snapshot()?.accountId)
     assertNull(host.intent(1, 7, "open", "old-menu"))
@@ -35,6 +35,15 @@ class PlaylistReferenceHostTest {
     host.publish(PlaylistReferenceSnapshot(5, "account-a", listOf(row(7))))
     assertNull(host.intent(4, 7, "rename", "stale-reply"))
     assertEquals(5L, host.intent(5, 7, "rename", "menu-2-rename")?.revision)
+  }
+
+  @Test fun delayedPublicationCannotRestoreThePreviousAccount() {
+    val host = PlaylistReferenceHost()
+    host.publish(PlaylistReferenceSnapshot(4, "account-a", listOf(row(7))))
+    host.publish(PlaylistReferenceSnapshot(6, "account-b", listOf(row(7))))
+    assertFalse(host.publish(PlaylistReferenceSnapshot(5, "account-a", listOf(row(7)))))
+    assertEquals("account-b", host.snapshot()?.accountId)
+    assertNull(host.intent(4, 7, "open", "old-menu"))
   }
 
   private fun row(id: Long) = PlaylistReferenceRow(id, "Playlist $id", setOf("open", "queue", "rename"))
