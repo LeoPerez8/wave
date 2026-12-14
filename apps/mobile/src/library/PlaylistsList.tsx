@@ -37,6 +37,12 @@ import { useLocalisation } from "@/localisation/localisation";
 import { useRenderCount, perfMark } from "@/perf/perf";
 import { useYtMusicEnabled } from "@/settings/ytMusic";
 import { useListDownloadProgress } from "@/ytmusic/listDownloadProgress";
+const PlaylistViewportExperiment =
+  process.env.EXPO_PUBLIC_WAVE_PERF === "1" &&
+  process.env.EXPO_PUBLIC_WAVE_NATIVE_PLAYLIST_VIEWPORT === "1"
+    ? (require("./PlaylistViewportExperiment") as typeof import("./PlaylistViewportExperiment"))
+        .PlaylistViewportExperiment
+    : null;
 
 /** Makes an empty playlist and opens it. */
 const createAndOpen = (): void => {
@@ -259,6 +265,32 @@ export function PlaylistsList({ empty }: { empty: string }) {
               <PlaylistsActions />
               <FavoritesExportLine />
             </View>
+          }
+        />
+      </View>
+    );
+  }
+
+  // Internal viewport candidate. It stays opt-in until Find, selection, drag ordering,
+  // artwork and accessibility parity have been verified on the reference device.
+  if (
+    process.env.EXPO_PUBLIC_WAVE_PERF === "1" &&
+    process.env.EXPO_PUBLIC_WAVE_NATIVE_PLAYLIST === "1" &&
+    PlaylistViewportExperiment &&
+    !selection.selecting &&
+    playlists.length <= 10000 &&
+    (layout === "list" || layout === "grid")
+  ) {
+    return (
+      <View className="flex-1">
+        <PlaylistsHeader count={playlists.length} footer={<FavoritesExportLine />} />
+        <PlaylistViewportExperiment
+          playlists={playlists}
+          layout={layout}
+          onOpen={(playlist) => openPlaylist(playlist.id, playlist)}
+          onSelect={(playlist) => selection.start(playlist)}
+          onHold={(playlist) =>
+            openPlaylistActions(playlist, { onSelect: () => selection.start(playlist) })
           }
         />
       </View>
