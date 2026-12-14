@@ -159,12 +159,7 @@ export interface Indexed<E> {
   readonly allWords: string;
 }
 
-interface Query {
-  readonly text: string;
-  readonly compact: string;
-  /** Each word of the query with a leading space. */
-  readonly wordStarts: readonly string[];
-}
+type Query = SearchQuery;
 
 const startsWords = (name: string, query: string): boolean =>
   name.startsWith(query) && (name.length === query.length || name.charAt(query.length) === " ");
@@ -194,6 +189,18 @@ const tierOf = <E>(item: Indexed<E>, query: Query): Tier | null => {
   return Tier.anyWords;
 };
 
+/**
+ * The tier of an entry no word of whose name starts with the query's one word,
+ * while a word of its artist or album does: the query's only way into the name
+ * is spelled as one word. Equals `tierOf` for such an entry, with one check.
+ */
+const tierWithoutNameWord = <E>(item: Indexed<E>, query: Query): Tier =>
+  item.compact === query.compact
+    ? Tier.exact
+    : item.compact.startsWith(query.compact)
+      ? Tier.startsWith
+      : Tier.anyWords;
+
 interface Hit<E> {
   readonly item: Indexed<E>;
   readonly tier: Tier;
@@ -220,14 +227,18 @@ const EXACT_KIND_ORDER: Readonly<Record<SearchKind, number>> = {
   genre: 4,
 };
 
+/** Orders a match of [item] at [tier] against [other], best first. */
+const compareHit = <E extends SearchEntry>(tier: Tier, item: Indexed<E>, other: Hit<E>): number =>
+  tier - other.tier ||
+  (tier === Tier.exact ? EXACT_KIND_ORDER : KIND_ORDER)[item.entry.kind] -
+    (tier === Tier.exact ? EXACT_KIND_ORDER : KIND_ORDER)[other.item.entry.kind] ||
+  item.name.length - other.item.name.length ||
+  compareStrings(item.name, other.item.name) ||
+  item.group - other.item.group ||
+  item.order - other.item.order;
+
 const compareHits = <E extends SearchEntry>(a: Hit<E>, b: Hit<E>): number =>
-  a.tier - b.tier ||
-  (a.tier === Tier.exact ? EXACT_KIND_ORDER : KIND_ORDER)[a.item.entry.kind] -
-    (a.tier === Tier.exact ? EXACT_KIND_ORDER : KIND_ORDER)[b.item.entry.kind] ||
-  a.item.name.length - b.item.name.length ||
-  compareStrings(a.item.name, b.item.name) ||
-  a.item.group - b.item.group ||
-  a.item.order - b.item.order;
+  compareHit(a.tier, a.item, b);
 
 /** Normalizes repeated text (artist and album names) once per index build. */
 export const memoize = (normalize: (text: string) => string): ((text: string) => string) => {
@@ -248,18 +259,25 @@ interface Ranking<E> {
   total: number;
 }
 
-const addHit = <E extends SearchEntry>(ranking: Ranking<E>, hit: Hit<E>, limit: number): void => {
+/** Counts a match of [item] at [tier], keeping it when it is among the best [limit]. */
+const addHit = <E extends SearchEntry>(
+  ranking: Ranking<E>,
+  item: Indexed<E>,
+  tier: Tier,
+  limit: number,
+): void => {
   ranking.total++;
   const { hits } = ranking;
-  if (hits.length >= limit && compareHits(hit, hits[hits.length - 1]!) >= 0) return;
+  // Most matches of a broad query rank below the kept ones: turned down before anything is made.
+  if (hits.length >= limit && compareHit(tier, item, hits[hits.length - 1]!) >= 0) return;
   let low = 0;
   let high = hits.length;
   while (low < high) {
     const mid = (low + high) >>> 1;
-    if (compareHits(hits[mid]!, hit) <= 0) low = mid + 1;
+    if (compareHit(tier, item, hits[mid]!) >= 0) low = mid + 1;
     else high = mid;
   }
-  hits.splice(low, 0, hit);
+  hits.splice(low, 0, { item, tier });
   if (hits.length > limit) hits.pop();
 };
 
@@ -333,21 +351,61 @@ export const searchIndexOver = <E extends SearchEntry>(
 export const searchIndexOverParts = <E extends SearchEntry>(
   parts: readonly (readonly Indexed<E>[])[],
 ): SearchIndex<E> => {
+  const lists = parts.map((items) => ({ items }));
+  return searchIndexOverCandidates(() => lists);
+};
+
+/**
+ * Entries a query may match: [items], less those [keep] turns down. A list
+ * never holds an entry twice, and the lists of one query share none.
+ */
+export interface SearchCandidates<E> {
+  readonly items: readonly Indexed<E>[];
+  readonly keep?: ((item: Indexed<E>) => boolean) | undefined;
+  /**
+   * The query is one word, and each of [items] has a word of its artist or
+   * album starting with it but none of its name: they all match, and the
+   * name spelled as one word alone tells how well.
+   */
+  readonly withoutNameWord?: boolean | undefined;
+}
+
+/** A query as matching reads it. */
+export interface SearchQuery {
+  readonly text: string;
+  readonly compact: string;
+  /** Each word of the query with a leading space. */
+  readonly wordStarts: readonly string[];
+}
+
+/**
+ * A search index that checks only the entries [candidatesFor] gives a query:
+ * every entry the query matches has to be among them. Each candidate is
+ * matched and ranked by the rules above, so the results are those of a search
+ * over every entry; only the work follows the candidates.
+ */
+export const searchIndexOverCandidates = <E extends SearchEntry>(
+  candidatesFor: (query: SearchQuery) => readonly SearchCandidates<E>[],
+): SearchIndex<E> => {
   // The matches of recent queries, newest last. Typing onwards narrows the
   // latest; deleting back falls back to an earlier, shorter one.
   const recent: {
     readonly text: string;
-    readonly matches: readonly (readonly Indexed<E>[])[];
+    readonly matches: readonly Indexed<E>[];
   }[] = [];
-  const candidatesFor = (text: string): readonly (readonly Indexed<E>[])[] => {
+  const candidates = (query: SearchQuery): readonly SearchCandidates<E>[] => {
     let best: (typeof recent)[number] | undefined;
-    for (const query of recent)
+    for (const earlier of recent)
       if (
-        text.startsWith(query.text) &&
-        (best === undefined || query.text.length > best.text.length)
+        query.text.startsWith(earlier.text) &&
+        (best === undefined || earlier.text.length > best.text.length)
       )
-        best = query;
-    return best?.matches ?? parts;
+        best = earlier;
+    const given = candidatesFor(query);
+    if (best === undefined) return given;
+    let count = 0;
+    for (const list of given) count += list.items.length;
+    return best.matches.length <= count ? [{ items: best.matches }] : given;
   };
 
   function* searchSteps(
@@ -365,17 +423,18 @@ export const searchIndexOverParts = <E extends SearchEntry>(
     const limit = Math.max(1, options.limit ?? Number.POSITIVE_INFINITY);
     const { skip } = options;
 
-    const candidates = candidatesFor(normalized);
     const matches: Indexed<E>[] = [];
     const byKind = new Map<SearchKind, Ranking<E>>();
     let remaining = 512;
-    for (const part of candidates) {
-      for (const item of part) {
+    for (const { items, keep, withoutNameWord } of candidates(query)) {
+      for (const item of items) {
         if (remaining-- === 0) {
           yield;
           remaining = 511;
         }
-        const tier = tierOf(item, query);
+        if (keep !== undefined && !keep(item)) continue;
+        const tier =
+          withoutNameWord === true ? tierWithoutNameWord(item, query) : tierOf(item, query);
         if (tier === null) continue;
         matches.push(item);
         if (skip?.(item.entry) === true) continue;
@@ -384,12 +443,12 @@ export const searchIndexOverParts = <E extends SearchEntry>(
           ranking = { hits: [], total: 0 };
           byKind.set(item.entry.kind, ranking);
         }
-        addHit(ranking, { item, tier }, limit);
+        addHit(ranking, item, tier, limit);
       }
     }
     const same = recent.findIndex((earlier) => earlier.text === normalized);
     if (same >= 0) recent.splice(same, 1);
-    recent.push({ text: normalized, matches: [matches] });
+    recent.push({ text: normalized, matches });
     if (recent.length > RECENT_QUERIES) recent.shift();
 
     // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh array; Hermes lacks toSorted
