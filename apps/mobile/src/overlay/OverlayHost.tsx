@@ -48,6 +48,7 @@ import { installMenuPreview } from "../motion/menuPreview";
 import { Glass } from "@/glass/Glass";
 import { PerfProfiler, useRenderCost } from "@/lib/renderCost";
 import { useScreenReader } from "@/lib/screenReader";
+import { appLog } from "@/log/appLog";
 import { timingBackPressed, timingMenuEntered, timingMenuShown } from "@/lib/timing";
 import { useThemeColor } from "@/theme/useThemeColor";
 
@@ -77,6 +78,7 @@ const OVERLAY_PADDING = { horizontal: CELL * 3, vertical: CELL * 2 } as const;
 
 /** Cards never grow wider than this (landscape, tablets). */
 const MAX_WIDTH = CELL * 56;
+const SHEET_LAYOUT_TIMEOUT_MS = 500;
 
 /**
  * The shortest an anchored card (a menu) shrinks to stay beside its row: a
@@ -379,6 +381,32 @@ function OverlayCard({
     if (height > 0) setCardHeight(height);
   }, [settledHeading, drawnHeading, contentIn, setCardHeight]);
 
+  // The persistent shell may still be display:none at the first Fabric read (#2207).
+  useLayoutEffect(() => {
+    if (!sheet || hidden || measured || entry.closing) return;
+    let active = true;
+    let firstFrame: number | undefined;
+    const retry = (at: number) => {
+      if (!active) return;
+      const height = card.current?.offsetHeight ?? 0;
+      if (height > 0) {
+        setCardHeight(height);
+        return;
+      }
+      firstFrame ??= at;
+      if (at - firstFrame >= SHEET_LAYOUT_TIMEOUT_MS) {
+        appLog("warn", "WaveTiming", "Menu sheet dismissed after waiting for layout");
+        dismissOverlay(entry);
+        return;
+      }
+      requestAnimationFrame(retry);
+    };
+    requestAnimationFrame(retry);
+    return () => {
+      active = false;
+    };
+  }, [sheet, hidden, measured, entry, setCardHeight]);
+
   // A long press's menu is timed to its first frame and its entrance's end (#1555).
   const originKey = entry.origin?.key;
   const entered = useCallback(() => {
@@ -608,6 +636,7 @@ function OverlayCard({
       : sheet
         ? {
             opacity: progress.get() > 0 ? 1 : 0,
+            pointerEvents: progress.get() > 0 && measured ? ("auto" as const) : ("none" as const),
             transform: [{ translateY: dragged.get() + (1 - progress.get()) * sheetHeight }],
           }
         : { opacity: progress.get() },
@@ -622,7 +651,9 @@ function OverlayCard({
         ref={layer}
         style={[StyleSheet.absoluteFill, layerStyle]}
         pointerEvents={entry.closing || hidden ? "none" : "box-none"}
-        importantForAccessibility={frontmost && !hidden ? "auto" : "no-hide-descendants"}
+        importantForAccessibility={
+          frontmost && measured && !hidden ? "auto" : "no-hide-descendants"
+        }
       >
         <Animated.View
           style={[StyleSheet.absoluteFill, veilStyle]}
@@ -682,6 +713,7 @@ function OverlayCard({
                   // Content that changes height later (a list that grows) re-places the card.
                   if (!contentIn) return;
                   const laidOut = event.nativeEvent.layout.height;
+                  if (sheet && laidOut <= 0) return;
                   setCardHeight(
                     cardHeight === null
                       ? laidOut

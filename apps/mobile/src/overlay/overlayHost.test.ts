@@ -159,6 +159,7 @@ const [
 
 /** How tall the veil lays out: the window, or taller when drawing edge to edge. */
 let veilHeight = WINDOW.height;
+let measuredCardHeight = 300;
 
 /** A menu entry's place in the window: below the row, under a finger sliding down to it. */
 const ENTRY = { x: 0, y: 300, width: 412, height: 56 };
@@ -166,7 +167,11 @@ const ENTRY = { x: 0, y: 300, width: 412, height: 56 };
 /** Fabric answers a laid-out view's size: the veil's, and a card 300 dp tall; and an entry's place. */
 const createNodeMock = (element: { props: unknown }) => ({
   offsetWidth: WINDOW.width,
-  offsetHeight: (element.props as { testID?: string }).testID !== "overlay-card" ? veilHeight : 300,
+  get offsetHeight() {
+    return (element.props as { testID?: string }).testID !== "overlay-card"
+      ? veilHeight
+      : measuredCardHeight;
+  },
   measureInWindow: (done: (x: number, y: number, width: number, height: number) => void) => {
     done(ENTRY.x, ENTRY.y, ENTRY.width, ENTRY.height);
   },
@@ -184,6 +189,7 @@ afterEach(async () => {
   await act(() => renderer?.unmount());
   renderer = undefined;
   veilHeight = WINDOW.height;
+  measuredCardHeight = 300;
   Object.assign(probe(), {
     keyboard: [],
     keyboardUp: false,
@@ -653,6 +659,55 @@ const cardOf = (host: ReactTestRenderer) =>
       (node) => (node.type as unknown) === "view" && node.props.accessibilityLabel === "Song",
     )
     .at(-1)!;
+
+test("a song sheet waiting for layout keeps Favorite out of reach until it can show", async () => {
+  frames = [];
+  measuredCardHeight = 0;
+  const host = await mount();
+  const { hold, state } = holding();
+  await act(() => {
+    runPressedAt(
+      ROW,
+      () =>
+        overlay.openOverlay({
+          label: "Song",
+          sheet: true,
+          render: () => createElement("text", null, "Favorite"),
+        }),
+      { key: 7, hold },
+    );
+  });
+  state.hidden = false;
+  await act(() => void overlay.revealPreparedFrom(7));
+  const card = cardOf(host);
+  assert.equal(flatStyle(card).opacity, 0);
+  assert.equal(flatStyle(card).pointerEvents, "none");
+  assert.equal(layerOf(host).props.importantForAccessibility, "no-hide-descendants");
+  await act(() => card.props.onLayout({ nativeEvent: { layout: { height: 0 } } }));
+  assert.equal(flatStyle(card).opacity, 0);
+  measuredCardHeight = 300;
+  await act(() => frameAt(1120));
+  assert.equal(flatStyle(card).opacity, 1);
+  assert.equal(flatStyle(card).pointerEvents, "auto");
+  assert.equal(layerOf(host).props.importantForAccessibility, "auto");
+});
+
+test("a sheet that never lays out dismisses once and releases Home", async () => {
+  frames = [];
+  measuredCardHeight = 0;
+  const host = await mount();
+  let dismissed = 0;
+  await openSheetFrom(ROW, undefined, () => {
+    dismissed++;
+  });
+  await act(() => frameAt(1000));
+  assert.equal(dismissed, 0);
+  await act(() => frameAt(1600));
+  assert.equal(dismissed, 1);
+  assert.equal(cardsIn(host), 0);
+  assert.equal(overlay.isOverlayOpen(), false);
+  assert.equal(frames.length, 0);
+});
 
 test("the idle menu keeps its glass and slots across sheets without retaining the last actions", async () => {
   const host = await mount();
