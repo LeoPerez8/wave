@@ -17,7 +17,11 @@
  *   Library has since lost. Rows given again unchanged need no preparing.
  *
  * The index finds what `createSearchIndex` over every source's entries, in
- * source order, finds.
+ * source order, finds, but looks a query up by its first letters
+ * (`searchPostings.ts`, #2248): a keystroke checks the entries it can match,
+ * not the whole Library. A row patched in alone (an edit, a download, a
+ * deletion) changes the lookup in place; indexes made before keep their
+ * results.
  */
 
 import {
@@ -27,8 +31,16 @@ import {
   prepareSearchEntry,
   type SearchEntry,
   type SearchIndex,
-  searchIndexOverParts,
 } from "./search.ts";
+import {
+  addSearchPosting,
+  createSearchPostings,
+  editsInSearchPostings,
+  editSearchPostings,
+  type SearchPostings,
+  searchIndexOverPostings,
+  searchPostingsView,
+} from "./searchPostings.ts";
 
 export interface SearchCatalogStats {
   /** Entries in the current index. */
@@ -100,8 +112,13 @@ interface Pending<E> {
   readonly done: Indexed<E>[];
   /** The prepared entries by key, filled as [done] is; null without keys. */
   readonly keyed: Map<Key, Indexed<E>> | null;
-  readonly edit?: { from: number; to: number; rank: number } | { from: number; removed: Key };
+  readonly edit?:
+    | { from: number; to: number; rank: number }
+    | { from: number; removed: Key }
+    | { inserted: number; rank: number };
   readonly normalize: (text: string) => string;
+  /** The lookup over [done], filled as it is; null for an edit. */
+  readonly postings: SearchPostings<E> | null;
 }
 
 interface Current<E> {
@@ -109,7 +126,15 @@ interface Current<E> {
   readonly entries: readonly Indexed<E>[];
   /** The entries by key, when the rows were given with keys. */
   readonly byKey: Map<Key, Indexed<E>> | null;
+  /** The lookup over [entries]. */
+  readonly postings: SearchPostings<E>;
 }
+
+/**
+ * How many entries edits in place may add to or remove from a source's lookup
+ * before the next patch prepares the source again, starting it afresh.
+ */
+const editLimit = (entries: number): number => 256 + (entries >> 3);
 
 /** Whether [a] and [b] are searched by the same texts. */
 const sameTexts = (a: SearchEntry, b: SearchEntry): boolean => {
@@ -160,11 +185,14 @@ export const createSearchCatalog = <S extends string, E extends SearchEntry>(
 
   /** Puts the index together from every source prepared so far. */
   const assemble = (): void => {
-    const parts: (readonly Indexed<E>[])[] = [];
+    const views = [];
+    entries = 0;
     for (const source of bySource.values())
-      if (source.current !== null) parts.push(source.current.entries);
-    index = searchIndexOverParts(parts);
-    entries = parts.reduce((sum, part) => sum + part.length, 0);
+      if (source.current !== null) {
+        views.push(searchPostingsView(source.current.postings));
+        entries += source.current.entries.length;
+      }
+    index = searchIndexOverPostings(views);
     indexes++;
   };
 
@@ -200,6 +228,7 @@ export const createSearchCatalog = <S extends string, E extends SearchEntry>(
       done: [],
       keyed: keyOf === undefined ? null : new Map(),
       normalize: memoize(normalizeSearchText),
+      postings: createSearchPostings(),
     };
   };
 
@@ -221,10 +250,52 @@ export const createSearchCatalog = <S extends string, E extends SearchEntry>(
       const keys = new Set(requested);
       for (const row of rows) keys.add(keyOf(row));
       if (keys.size === 0) return true;
-      if (keys.size === 1 && current?.rows === base && current.byKey && !source.pending) {
+      if (
+        keys.size === 1 &&
+        current?.rows === base &&
+        current.byKey &&
+        !source.pending &&
+        editsInSearchPostings(current.postings) < editLimit(current.entries.length)
+      ) {
         const key = keys.values().next().value!;
         const previous = current.byKey.get(key);
         if (!previous && rows.length === 0) return true;
+        if (!previous && rows.length === 1) {
+          // A new row (a download landing) slots in between its neighbours.
+          const row = rows[0]!;
+          const sourceEntries = current.entries;
+          let low = 0,
+            high = base.length;
+          while (low < high) {
+            const mid = (low + high) >>> 1;
+            if (order(base[mid], row) <= 0) low = mid + 1;
+            else high = mid;
+          }
+          const before = sourceEntries[low - 1]?.order;
+          const after = sourceEntries[low]?.order;
+          const rank =
+            before === undefined
+              ? (after ?? 1) - 1
+              : after === undefined
+                ? before + 1
+                : (before + after) / 2;
+          if ((before === undefined || before < rank) && (after === undefined || rank < after)) {
+            const next = base.slice();
+            next.splice(low, 0, row);
+            source.given = next;
+            source.pending = {
+              rows: next,
+              entryOf: source.way.entryOf,
+              keyOf,
+              done: [],
+              keyed: current.byKey,
+              edit: { inserted: low, rank },
+              normalize: normalizeSearchText,
+              postings: null,
+            };
+            return true;
+          }
+        }
         if (previous) {
           const sourceEntries = current.entries;
           let low = 0,
@@ -247,6 +318,7 @@ export const createSearchCatalog = <S extends string, E extends SearchEntry>(
               keyed: current.byKey,
               edit: { from, removed: key },
               normalize: normalizeSearchText,
+              postings: null,
             };
             return true;
           }
@@ -288,6 +360,7 @@ export const createSearchCatalog = <S extends string, E extends SearchEntry>(
               keyed: current.byKey,
               edit: { from, to, rank },
               normalize: normalizeSearchText,
+              postings: null,
             };
             return true;
           }
@@ -313,12 +386,21 @@ export const createSearchCatalog = <S extends string, E extends SearchEntry>(
       for (const source of bySource.values()) {
         const pending = source.pending;
         if (pending === null) continue;
-        const { rows, done, entryOf, keyOf, keyed, edit, normalize } = pending;
+        const { rows, done, entryOf, keyOf, keyed, edit, normalize, postings } = pending;
         if (edit && source.current && keyed && keyOf) {
+          const lookup = source.current.postings;
           const next = source.current.entries.slice();
           if ("removed" in edit) {
-            next.splice(edit.from, 1);
+            const [gone] = next.splice(edit.from, 1);
             keyed.delete(edit.removed);
+            editSearchPostings(lookup, gone!, null);
+          } else if ("inserted" in edit) {
+            const row = rows[edit.inserted];
+            const item = prepareSearchEntry(entryOf(row), source.group, edit.rank, normalize);
+            prepared++;
+            next.splice(edit.inserted, 0, item);
+            keyed.set(keyOf(row), item);
+            editSearchPostings(lookup, null, item);
           } else {
             const { from, to, rank } = edit;
             const row = rows[to];
@@ -335,8 +417,9 @@ export const createSearchCatalog = <S extends string, E extends SearchEntry>(
               next.splice(to, 0, item);
             }
             keyed.set(keyOf(row), item);
+            editSearchPostings(lookup, previous, item);
           }
-          source.current = { rows, entries: next, byKey: keyed };
+          source.current = { rows, entries: next, byKey: keyed, postings: lookup };
           source.pending = null;
           changed = true;
           if (--left <= 0) break;
@@ -361,6 +444,7 @@ export const createSearchCatalog = <S extends string, E extends SearchEntry>(
           ) {
             done.push(last);
             keyed!.set(key!, last);
+            addSearchPosting(postings!, last);
             continue;
           }
           const entry = entryOf(row);
@@ -373,13 +457,14 @@ export const createSearchCatalog = <S extends string, E extends SearchEntry>(
             prepared++;
           }
           done.push(item);
+          addSearchPosting(postings!, item);
           if (key !== undefined) {
             keyed!.set(key, item);
           }
         }
         left -= end - start;
         if (done.length === rows.length) {
-          source.current = { rows, entries: done, byKey: keyed };
+          source.current = { rows, entries: done, byKey: keyed, postings: postings! };
           source.pending = null;
           changed = true;
         }

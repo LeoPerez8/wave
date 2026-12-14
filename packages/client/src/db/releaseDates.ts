@@ -1,8 +1,100 @@
 import { finishSteps, readPlaylistYtSong, type YtAlbumSong } from "@wave/core";
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import type { ReleaseAnswer } from "@wave/core";
 import { decodedValues } from "./offThreadReads.ts";
 import type { LibraryDatabase } from "./database.ts";
-import { playlistItems, playlists, tracks, videoIdIn } from "./schema.ts";
+import {
+  playlistItems,
+  playlists,
+  releaseAnswers as releaseAnswerRows,
+  tracks,
+  videoIdIn,
+} from "./schema.ts";
+
+export type StoredReleaseAnswer = { readonly key: string; readonly answer: ReleaseAnswer };
+
+/** Persists one durable lookup answer. */
+export const saveReleaseAnswer = (
+  db: LibraryDatabase,
+  key: string,
+  answer: ReleaseAnswer,
+): void => {
+  db.insert(releaseAnswerRows)
+    .values({ key, ...answer, version: answer.version ?? null })
+    .onConflictDoUpdate({
+      target: releaseAnswerRows.key,
+      set: { ...answer, version: answer.version ?? null },
+    })
+    .run();
+};
+
+/** Persists imported legacy answers without replacing an answer already written after startup. */
+export const importReleaseAnswers = (
+  db: LibraryDatabase,
+  answers: readonly StoredReleaseAnswer[],
+): void => {
+  db.transaction((tx) => {
+    for (const { key, answer } of answers) {
+      tx.insert(releaseAnswerRows)
+        .values({ key, ...answer })
+        .onConflictDoNothing()
+        .run();
+    }
+  });
+};
+
+/** One indexed query for every answer needed by a playlist. */
+export const selectReleaseAnswers = (db: LibraryDatabase, keys: readonly string[]) => {
+  if (keys.length === 0) return [];
+  return releaseAnswerSelection(db)
+    .where(inArray(releaseAnswerRows.key, keys))
+    .all()
+    .map(toStoredReleaseAnswer);
+};
+
+const releaseAnswerSelection = (db: LibraryDatabase) =>
+  db
+    .select({
+      key: releaseAnswerRows.key,
+      date: releaseAnswerRows.date,
+      source: releaseAnswerRows.source,
+      retryAt: releaseAnswerRows.retryAt,
+      version: releaseAnswerRows.version,
+    })
+    .from(releaseAnswerRows);
+
+const toStoredReleaseAnswer = ({
+  key,
+  date,
+  source,
+  retryAt,
+  version,
+}: {
+  readonly key: string;
+  readonly date: string | null;
+  readonly source: ReleaseAnswer["source"];
+  readonly retryAt: number | null;
+  readonly version: number | null;
+}): StoredReleaseAnswer => ({
+  key,
+  answer: { date, source, retryAt, ...(version === null ? {} : { version }) },
+});
+
+export const selectReleaseAnswer = (
+  db: LibraryDatabase,
+  key: string,
+): ReleaseAnswer | undefined => {
+  const row = releaseAnswerSelection(db).where(eq(releaseAnswerRows.key, key)).get();
+  return row ? toStoredReleaseAnswer(row).answer : undefined;
+};
+
+export const selectAllReleaseAnswers = (db: LibraryDatabase): StoredReleaseAnswer[] =>
+  releaseAnswerSelection(db).all().map(toStoredReleaseAnswer);
+
+/** Removes a lookup answer after Clear. */
+export const deleteReleaseAnswer = (db: LibraryDatabase, key: string): void => {
+  db.delete(releaseAnswerRows).where(eq(releaseAnswerRows.key, key)).run();
+};
 /**
  * A tag or owner date always wins, including one saved while the request was running. Returns
  * the song's file (null for a missing song) when the date went in, so it's written there once;

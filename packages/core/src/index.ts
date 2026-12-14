@@ -4536,3 +4536,10 @@ export {
   type MagicReserveSong,
   type MagicReserveSound,
 } from "./magicReserve.ts";
+export { acceptsNativeMenuCommand, NATIVE_MENU_ROWS, nativeMenuPlan } from "./nativeMenuPlan.ts";
+export type {
+  NativeMenuCommand,
+  NativeMenuEntry,
+  NativeMenuPlan,
+  NativeMenuRow,
+} from "./nativeMenuPlan.ts";

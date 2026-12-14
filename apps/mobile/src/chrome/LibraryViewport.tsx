@@ -1,8 +1,17 @@
-import { formatNumber, type AppLanguage, type OverlayRect } from "@wave/core";
+import {
+  acceptsNativeMenuCommand,
+  formatNumber,
+  nativeMenuPlan,
+  type AppLanguage,
+  type NativeMenuPlan,
+  type OverlayRect,
+} from "@wave/core";
 import { requireNativeView } from "expo";
 import { useLayoutEffect, useRef, useState } from "react";
 import { processColor, type NativeSyntheticEvent, type ViewProps } from "react-native";
 import { grid } from "@/catalog/grid";
+import type { LibrarySection } from "@/catalog/sections";
+import { useCurrentPath } from "@/library/routes";
 import { runPressedAt } from "@/motion/pressedRect";
 import { useLongPressDelayMs } from "@/settings/longPressDelay";
 import { useThemeColor } from "@/theme/useThemeColor";
@@ -12,6 +21,8 @@ type Entry = {
   label: string;
   count?: number | undefined;
   changed?: string | undefined;
+  /** The Library entry it opens: its hold opens the native menu under the perf switch. */
+  section?: LibrarySection | undefined;
   onPress: () => void;
   onLongPress?: () => void;
 };
@@ -20,7 +31,20 @@ type Action = OverlayRect & {
   requestId: number;
   id: string;
   action: string;
+  /** A native menu row's tap (`action` "menu"): Core's `NativeMenuCommand`. */
+  menuAction?: string;
+  item?: string;
+  menuRevision?: number;
+  gesture?: number;
 };
+
+const NO_PLANS: ReadonlyMap<string, NativeMenuPlan> = new Map();
+
+/** The Activity-window native menu (#2251), only in perf builds with the switch on. */
+const nativeMenus =
+  process.env.EXPO_PUBLIC_WAVE_PERF === "1" && process.env.EXPO_PUBLIC_WAVE_NATIVE_MENUS === "1"
+    ? (require("./libraryMenus") as typeof import("./libraryMenus"))
+    : null;
 const Entries = requireNativeView<
   ViewProps & {
     snapshot: string;
@@ -37,15 +61,33 @@ export function LibraryViewport({
   language: AppLanguage;
   entries: readonly Entry[];
 }) {
-  const [ink, secondary, accent, divider] = useThemeColor([
+  const [ink, secondary, accent, divider, surface, danger, scrim] = useThemeColor([
     "foreground",
     "secondary",
     "accent",
     "separator",
+    "surface",
+    "destructive",
+    "scrim",
   ] as const);
   const delay = useLongPressDelayMs();
-  const rows = entries.map(({ id, label, count, changed, onLongPress }) => {
+  const here = useCurrentPath();
+  // Each entry's whole menu, published with the column ahead of any hold.
+  const [plans, setPlans] = useState<ReadonlyMap<string, NativeMenuPlan>>(NO_PLANS);
+  const menus = new Map<string, { plan: NativeMenuPlan; run: (action: string) => void }>();
+  const rows = entries.map(({ id, label, count, changed, section, onLongPress }) => {
     const detail = count === undefined ? "" : formatNumber(language, count);
+    const menu =
+      nativeMenus && section && onLongPress ? nativeMenus.librarySectionMenu(section, here) : null;
+    const plan = menu
+      ? nativeMenuPlan(plans.get(id), {
+          item: "library:" + id,
+          title: label,
+          entries: menu.entries,
+          language,
+        })
+      : undefined;
+    if (menu && plan) menus.set(id, { plan, run: menu.run });
     return {
       id,
       label,
@@ -53,6 +95,7 @@ export function LibraryViewport({
       changed: changed !== undefined,
       hold: !!onLongPress,
       description: [label, detail, changed].filter(Boolean).join(", "),
+      ...(plan ? { menu: plan } : {}),
     };
   });
   const content = {
@@ -62,6 +105,9 @@ export function LibraryViewport({
     secondary: processColor(secondary),
     accent: processColor(accent),
     divider: processColor(divider),
+    ...(nativeMenus
+      ? { surface: processColor(surface), danger: processColor(danger), scrim: processColor(scrim) }
+      : {}),
   };
   const snapshot = JSON.stringify(content);
   const [height, setHeight] = useState(grid.row * rows.length);
@@ -69,9 +115,18 @@ export function LibraryViewport({
   const currentSnapshot = useRef(snapshot);
   const currentRevision = useRef(1);
   const lastRequest = useRef(0);
+  const lastMenu = useRef(0);
+  const shownMenus = useRef(menus);
+  useLayoutEffect(() => {
+    shownMenus.current = menus;
+  }, [menus]);
   useLayoutEffect(() => {
     currentEntries.current = entries;
   }, [entries]);
+  useLayoutEffect(() => {
+    if (menus.size !== plans.size || [...menus].some(([id, { plan }]) => plans.get(id) !== plan))
+      setPlans(new Map([...menus].map(([id, { plan }]) => [id, plan])));
+  }, [menus, plans]);
   useLayoutEffect(() => {
     if (currentSnapshot.current !== snapshot) currentRevision.current++;
     currentSnapshot.current = snapshot;
@@ -85,6 +140,21 @@ export function LibraryViewport({
       style={{ height }}
       onContentHeight={({ nativeEvent }) => setHeight(nativeEvent.height)}
       onAction={({ nativeEvent: event }) => {
+        if (event.action === "menu") {
+          // A native menu row: Core's plan for the entry decides, whatever the column's revision.
+          const menu =
+            currentSnapshot.current === "" ? undefined : shownMenus.current.get(event.id);
+          const command = {
+            item: event.item ?? "",
+            revision: event.menuRevision ?? -1,
+            action: event.menuAction ?? "",
+            gesture: event.gesture ?? -1,
+          };
+          if (!menu || !acceptsNativeMenuCommand(menu.plan, lastMenu.current, command)) return;
+          lastMenu.current = command.gesture;
+          menu.run(command.action);
+          return;
+        }
         if (
           currentSnapshot.current !== snapshot ||
           event.revision !== currentRevision.current ||

@@ -17,7 +17,7 @@ import { useEffect, useMemo } from "react";
 import { inSlice, whenFree } from "@/lib/backgroundWork";
 import { useSightedStore } from "@/lib/screenSight";
 import { libraryListQueries } from "@/library/hooks";
-import { onLibraryChange } from "@/library/libraryChanges";
+import { libraryChangeVersion, onLibraryChange } from "@/library/libraryChanges";
 import { publishLibraryRows } from "@/library/libraryRows";
 import { LibraryStore, type LibraryStoreError } from "@/library/LibraryStore";
 import { appRuntime } from "@/library/runtime";
@@ -134,6 +134,8 @@ let preparingScheduled = false;
 let followScheduled = false;
 let followTimer: ReturnType<typeof setTimeout> | null = null;
 let started = false;
+/** The Library's version when following last stopped, or null while following (or before the first start). */
+let stoppedAt: number | null = null;
 
 const rowsOf = <R>(source: Source, none: readonly R[]): readonly R[] =>
   (catalog.rows(source) as readonly R[] | null) ?? none;
@@ -249,10 +251,21 @@ const follow = (): void => {
  * Builds the index and keeps it current with the Library from then on: a
  * startup job after the first screen settles (`app/_layout.tsx`); Search
  * wanted before that starts it at once. Returns how to stop following.
+ *
+ * Stopping keeps what was built, out of sight. Started again with the
+ * Library's version unchanged (no change published meanwhile), the warm
+ * index shows at once and the follower carries on; a change missed while
+ * stopped discards both, outstanding reads too, and builds afresh (#2248).
  */
 export const startSearchIndex = (): (() => void) => {
   if (started) return () => {};
   started = true;
+  if (stoppedAt !== null && stoppedAt !== libraryChangeVersion()) {
+    catalog = newCatalog();
+    follower = newFollower();
+  }
+  stoppedAt = null;
+  showIndex();
   const session = follower;
   const stop = onLibraryChange((change) => {
     follower.change(change, Date.now());
@@ -260,13 +273,13 @@ export const startSearchIndex = (): (() => void) => {
   });
   scheduleFollow();
   return () => {
-    if (session !== follower) return;
+    if (session !== follower || !started) return;
     stop();
     started = false;
-    // A stopped follower can miss commits. Discard outstanding reads, even when the same IDs exist after restart.
-    catalog = newCatalog();
-    follower = newFollower();
-    showIndex();
+    stoppedAt = libraryChangeVersion();
+    // What isn't followed may fall behind: Search gets it back only once followed again.
+    shown = null;
+    for (const listener of listeners) listener();
     if (followTimer !== null) clearTimeout(followTimer);
     followTimer = null;
   };

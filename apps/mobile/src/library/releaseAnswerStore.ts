@@ -1,144 +1,131 @@
 import { readReleaseAnswers, type ReleaseAnswer } from "@wave/core";
 
-interface AnswerStorage {
-  getItemSync(key: string): string | null;
-  getAllKeysSync(): string[];
+export interface AnswerStorage {
   getAllKeysAsync(): Promise<string[]>;
   getItemAsync(key: string): Promise<string | null>;
-  setItemSync(key: string, value: string): void;
   removeItemSync(key: string): void;
+}
+
+export type StoredAnswer = { readonly key: string; readonly answer: ReleaseAnswer };
+
+export interface ReleaseAnswerBackend {
+  readonly read: (keys: readonly string[]) => Promise<readonly StoredAnswer[]>;
+  readonly readOne: (key: string) => ReleaseAnswer | undefined;
+  readonly readAll: () => readonly StoredAnswer[];
+  readonly save: (key: string, answer: ReleaseAnswer) => void;
+  readonly remove: (key: string) => void;
+  readonly import: (answers: readonly StoredAnswer[]) => void;
 }
 
 const LEGACY = "releaseDates.answers";
 const PREFIX = "releaseDates.answer.";
+const same = (a: ReleaseAnswer | undefined, b: ReleaseAnswer) =>
+  a !== undefined &&
+  a.date === b.date &&
+  a.source === b.source &&
+  a.retryAt === b.retryAt &&
+  a.version === b.version;
 
-/** Each answer is durable before it is published, without rewriting its neighbours. */
+/** A memory snapshot over durable SQLite answers; legacy storage is only read during startup. */
 export const releaseAnswerStore = (storage: AnswerStorage) => {
-  // A lookup does not require a snapshot. Cache misses too, until the store changes that key.
   const values = new Map<string, ReleaseAnswer | undefined>();
-  // Once enumerated, absence from the directory proves a miss without one entry per song.
-  // All later writes and removals are authoritative in values.
-  let directory: Set<string> | undefined;
-  let migrated = false;
-  let loaded = false;
   let current: Record<string, ReleaseAnswer> | undefined;
+  let backend: ReleaseAnswerBackend | undefined;
+  let ready: Promise<void> = Promise.resolve();
   const listeners = new Set<(key: string) => void>();
-  const write = (key: string, answer: ReleaseAnswer) =>
-    storage.setItemSync(PREFIX + key, JSON.stringify({ "": answer }));
-  const migrate = () => {
-    if (migrated) return;
-    const legacy = storage.getItemSync(LEGACY);
-    if (legacy !== null) {
-      const answers = readReleaseAnswers(legacy);
-      for (const [key, answer] of Object.entries(answers)) write(key, answer);
-      // Remove last so that interrupted migrations can safely replay.
-      storage.removeItemSync(LEGACY);
-      for (const [key, answer] of Object.entries(answers)) values.set(key, answer);
-    }
-    migrated = true;
-  };
-  const read = (key: string) => {
-    migrate();
-    if (!loaded && !values.has(key)) {
-      if (directory && !directory.has(key)) return undefined;
-      const raw = storage.getItemSync(PREFIX + key);
-      directory?.delete(key);
-      values.set(key, raw === null ? undefined : readReleaseAnswers(raw)[""]);
-    }
-    return values.get(key);
-  };
-  // Playlist renders read memory only. A concurrent lookup, write or removal wins over a late read.
-  const warm = async (
-    keys: readonly string[],
-    active: () => boolean,
-    turn: () => Promise<void>,
-  ) => {
-    if (loaded || !active() || keys.length === 0) return;
-    if (!migrated) {
-      const legacy = await storage.getItemAsync(LEGACY);
-      if (!active()) return;
-      if (legacy !== null) migrate();
-      else migrated = true;
-    }
-    if (!directory && keys.length > 64) {
-      const names = await storage.getAllKeysAsync();
-      const stored = new Set<string>();
-      for (let i = 0; i < names.length; i++) {
-        if (i && i % 512 === 0) await turn();
-        if (!active() || loaded) return;
-        const name = names[i]!;
-        if (name.startsWith(PREFIX)) stored.add(name.slice(PREFIX.length));
-      }
-      directory ??= stored;
-    }
-    for (let i = 0; i < keys.length;) {
-      if (i) await turn();
-      if (!active() || loaded) return;
-      const pending = new Set<string>();
-      const end = Math.min(i + 512, keys.length);
-      while (i < end && pending.size < 32) {
-        const key = keys[i++]!;
-        if (!values.has(key) && (!directory || directory.has(key))) pending.add(key);
-      }
-      await Promise.all(
-        [...pending].map(async (key) => {
-          const raw = await storage.getItemAsync(PREFIX + key);
-          if (!values.has(key) && !loaded) {
-            values.set(key, raw === null ? undefined : readReleaseAnswers(raw)[""]);
-            directory?.delete(key);
-          }
-        }),
-      );
-    }
-  };
-  const get = (): Readonly<Record<string, ReleaseAnswer>> => {
-    if (current !== undefined) return current;
-    migrate();
-    if (!loaded) {
-      for (const name of storage.getAllKeysSync()) {
-        if (name.startsWith(PREFIX)) read(name.slice(PREFIX.length));
-      }
-      loaded = true;
-      directory = undefined;
-    }
-    const snapshot: Record<string, ReleaseAnswer> = {};
-    for (const [key, answer] of values) if (answer !== undefined) snapshot[key] = answer;
-    current = snapshot;
-    return current;
-  };
+
   const publish = (key: string, answer: ReleaseAnswer | undefined) => {
     values.set(key, answer);
     current = undefined;
     for (const listener of listeners) listener(key);
   };
+  const requireBackend = () => {
+    if (!backend) throw new Error("Release answer database is not ready");
+    return backend;
+  };
+  const read = (key: string): ReleaseAnswer | undefined => {
+    if (!values.has(key)) values.set(key, requireBackend().readOne(key));
+    return values.get(key);
+  };
+  const attach = (database: ReleaseAnswerBackend): Promise<void> => {
+    backend = database;
+    ready = (async () => {
+      const names = await storage.getAllKeysAsync();
+      const legacyNames = names.filter((name) => name === LEGACY || name.startsWith(PREFIX));
+      if (legacyNames.length === 0) return;
+
+      const imported = new Map<string, ReleaseAnswer>();
+      const aggregate = await storage.getItemAsync(LEGACY);
+      if (aggregate !== null) {
+        for (const [key, answer] of Object.entries(readReleaseAnswers(aggregate)))
+          imported.set(key, answer);
+      }
+      const perKeyNames = legacyNames.filter((name) => name.startsWith(PREFIX));
+      const rawEntries = await Promise.all(
+        perKeyNames.map(async (name) => [name, await storage.getItemAsync(name)] as const),
+      );
+      for (const [name, raw] of rawEntries) {
+        if (raw === null) continue;
+        const key = name.slice(PREFIX.length);
+        const answer = readReleaseAnswers(raw)[""];
+        if (answer !== undefined) imported.set(key, answer);
+      }
+
+      const entries = [...imported].map(([key, answer]) => ({ key, answer }));
+      // The transaction commits before any old key is removed. Import is conflict-safe, so a
+      // restart after commit but during cleanup repeats without overwriting newer SQLite rows.
+      database.import(entries);
+      const persisted = entries.length ? await database.read(entries.map(({ key }) => key)) : [];
+      for (const { key, answer } of persisted) values.set(key, answer);
+      for (const name of legacyNames) storage.removeItemSync(name);
+    })();
+    return ready;
+  };
+
+  const get = (): Readonly<Record<string, ReleaseAnswer>> => {
+    if (current !== undefined) return current;
+    const snapshot: Record<string, ReleaseAnswer> = {};
+    for (const { key, answer } of requireBackend().readAll()) {
+      values.set(key, answer);
+      snapshot[key] = answer;
+    }
+    for (const [key, answer] of values) {
+      if (answer === undefined) delete snapshot[key];
+      else snapshot[key] = answer;
+    }
+    current = snapshot;
+    return current;
+  };
+
   return {
+    attach,
     get,
     read,
     peek: (key: string) => values.get(key),
-    warm,
+    warm: async (keys: readonly string[], active: () => boolean, _turn?: () => Promise<void>) => {
+      await ready;
+      if (!active() || keys.length === 0) return;
+      const pending = [...new Set(keys)].filter((key) => !values.has(key));
+      if (!pending.length) return;
+      const found = await requireBackend().read(pending);
+      if (!active()) return;
+      for (const { key, answer } of found) if (!values.has(key)) values.set(key, answer);
+      for (const key of pending) if (!values.has(key)) values.set(key, undefined);
+    },
     put: (key: string, answer: ReleaseAnswer): void => {
       const old = read(key);
-      if (
-        old &&
-        old.date === answer.date &&
-        old.source === answer.source &&
-        old.retryAt === answer.retryAt &&
-        old.version === answer.version
-      )
-        return;
-      write(key, answer);
+      if (same(old, answer)) return;
+      requireBackend().save(key, answer);
       publish(key, answer);
     },
     remove: (key: string): void => {
       if (read(key) === undefined) return;
-      storage.removeItemSync(PREFIX + key);
+      requireBackend().remove(key);
       publish(key, undefined);
     },
     subscribe: (listener: (key: string) => void): (() => void) => {
       listeners.add(listener);
-      return () => {
-        listeners.delete(listener);
-      };
+      return () => listeners.delete(listener);
     },
   };
 };
