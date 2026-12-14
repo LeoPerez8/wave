@@ -5,7 +5,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.ViewTreeObserver
 import android.widget.ScrollView
-import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.findViewTreeSavedStateRegistryOwner
@@ -42,7 +41,7 @@ internal class TabScroll(private val root: View, private val route: String) :
   View.OnAttachStateChangeListener, ViewTreeObserver.OnGlobalLayoutListener,
   ViewTreeObserver.OnScrollChangedListener {
   private var state: Bundle? = null
-  private var target: View? = null
+  private var target: ScrollView? = null
   private var anchor = TabAnchor(null)
   private var observer: ViewTreeObserver? = null
 
@@ -83,10 +82,11 @@ internal class TabScroll(private val root: View, private val route: String) :
     onScrollChanged()
   }
 
-  private fun vertical(view: View): View? {
+  private fun vertical(view: View): ScrollView? {
     if (view.visibility != View.VISIBLE) return null
     if (view is ScrollView) return view
-    if (view is RecyclerView && view.layoutManager?.canScrollVertically() == true) return view
+    // Paged native lists own their stable row id and offset (#2211).
+    if (view is RecyclerView) return null
     if (view is ViewGroup) {
       for (index in 0 until view.childCount) vertical(view.getChildAt(index))?.let { return it }
     }
@@ -97,32 +97,14 @@ internal class TabScroll(private val root: View, private val route: String) :
     if (!root.isShown) return
     val view = target?.takeIf { it.isShown } ?: vertical(root)?.also { target = it } ?: return
     if (!anchor.waiting || view.height == 0) return
-    when (view) {
-      is ScrollView -> {
-        val height = view.getChildAt(0)?.height ?: return
-        val y = anchor.restore(height - view.height + view.paddingTop + view.paddingBottom) ?: return
-        view.scrollTo(0, y)
-      }
-      is RecyclerView -> {
-        val manager = view.layoutManager as? LinearLayoutManager ?: return
-        val first = anchor.restore(manager.itemCount - 1) ?: return
-        manager.scrollToPositionWithOffset(first, state?.getInt("$route.top") ?: 0)
-      }
-    }
+    val height = view.getChildAt(0)?.height ?: return
+    val y = anchor.restore(height - view.height + view.paddingTop + view.paddingBottom) ?: return
+    view.scrollTo(0, y)
   }
 
   override fun onScrollChanged() {
     if (anchor.waiting || !root.isShown) return
-    val positions = state ?: return
-    when (val view = target) {
-      is ScrollView -> positions.putInt(route, view.scrollY.coerceAtLeast(0))
-      is RecyclerView -> {
-        val manager = view.layoutManager as? LinearLayoutManager ?: return
-        val first = manager.findFirstVisibleItemPosition()
-        val row = manager.findViewByPosition(first) ?: return
-        positions.putInt(route, first)
-        positions.putInt("$route.top", manager.getDecoratedTop(row) - view.paddingTop)
-      }
-    }
+    val view = target?.takeIf { it.isShown } ?: return
+    state?.putInt(route, view.scrollY.coerceAtLeast(0))
   }
 }

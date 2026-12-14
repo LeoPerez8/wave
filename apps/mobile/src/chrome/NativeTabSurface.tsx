@@ -23,7 +23,19 @@ export function NativeTabSurface({ name, ...props }: ViewProps & { name: string 
   const animatedProps = useAnimatedProps(() => ({
     presented: shownOnUi(name),
   }));
-  return <Surface tabRoute={name} {...props} animatedProps={animatedProps} />;
+  // The paged playlist viewport already restores by row id, including after eviction.
+  const savesOffset =
+    name === "index" ||
+    name === "library" ||
+    name === "artists" ||
+    (name === "playlists" && process.env.EXPO_PUBLIC_WAVE_NATIVE_PLAYLIST_VIEWPORT !== "1");
+  return (
+    <Surface
+      {...(savesOffset ? { tabRoute: name } : {})}
+      {...props}
+      animatedProps={animatedProps}
+    />
+  );
 }
 
 /** Android maps activate to ACTION_CLICK. Its delegate consumes the action, so
