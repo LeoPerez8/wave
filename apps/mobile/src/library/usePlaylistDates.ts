@@ -1,5 +1,5 @@
-﻿import { useMemo } from "react";
-import { releaseAnswerKey } from "@wave/core";
+import { useMemo } from "react";
+import { releaseAnswerKey, type ReleaseAnswer } from "@wave/core";
 import type { PlaylistEntryRow } from "@wave/client";
 
 import { useSightedStore } from "@/lib/screenSight";
@@ -7,8 +7,10 @@ import { releaseAnswers } from "./releaseAnswers";
 import { entryReleaseSong, releaseSongDate, type ReleaseDateSong } from "./releaseSong";
 import { onTypedReleaseDatesChanged, typedReleaseDates } from "./typedReleaseDates";
 
-const snapshot = () => ({ dates: releaseAnswers.get(), typed: typedReleaseDates.get() });
-export type PlaylistDates = ReturnType<typeof snapshot>;
+export type PlaylistDates = {
+  dates: Readonly<Record<string, ReleaseAnswer>>;
+  typed: ReturnType<typeof typedReleaseDates.get>;
+};
 
 const idle = { subscribe: () => () => {}, get: () => undefined };
 
@@ -21,25 +23,35 @@ const playlistDates = (entries: readonly PlaylistEntryRow[]) => {
     if (group) group.push(song);
     else songs.set(key, [song]);
   }
-  let shown = snapshot();
+  const dates: Record<string, ReleaseAnswer> = {};
+  for (const key of songs.keys()) {
+    const answer = releaseAnswers.read(key);
+    if (answer) dates[key] = answer;
+  }
+  let shown: PlaylistDates = { dates, typed: typedReleaseDates.get() };
   const refresh = (keys: Iterable<string>) => {
-    let next: PlaylistDates | undefined;
+    const typed = typedReleaseDates.get();
+    let changed: Record<string, ReleaseAnswer> | undefined;
+    let visible = false;
     for (const key of keys) {
       const group = songs.get(key);
       if (!group) continue;
-      next ??= snapshot();
-      if (shown.dates === next.dates && shown.typed === next.typed) return false;
-      for (const song of group) {
-        if (
-          releaseSongDate(song, shown.dates, shown.typed) !==
-          releaseSongDate(song, next.dates, next.typed)
-        ) {
-          shown = next;
-          return true;
-        }
-      }
+      const answer = releaseAnswers.read(key);
+      if (answer !== shown.dates[key]) {
+        changed ??= { ...shown.dates };
+        if (answer) changed[key] = answer;
+        else delete changed[key];
+      } else if (typed === shown.typed) continue;
+      // On resume, include every change since the screen was covered, even after a match.
+      if (!visible)
+        visible = group.some(
+          (song) =>
+            releaseSongDate(song, shown.dates, shown.typed) !==
+            releaseSongDate(song, changed ?? shown.dates, typed),
+        );
     }
-    return false;
+    if (visible) shown = { dates: changed ?? shown.dates, typed };
+    return visible;
   };
   return {
     get: () => shown,

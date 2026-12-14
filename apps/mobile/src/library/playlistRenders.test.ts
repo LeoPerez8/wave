@@ -20,7 +20,8 @@ Object.assign(globalThis, {
   IS_REACT_ACT_ENVIRONMENT: true,
   playlistRenderTest: {
     answers: {
-      get: answers.get,
+      get: () => assert.fail("a visible playlist must not request all Library dates"),
+      read: (key: string) => answers.get()[key],
       subscribe: (tell: (key: string) => void) => answers.subscribe(() => tell(changed)),
     },
     count,

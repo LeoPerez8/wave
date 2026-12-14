@@ -16,7 +16,7 @@ const harness = () => {
   let interrupt: (() => void) | undefined;
   let stopped = false;
   const answers: Record<string, core.ReleaseAnswer> = {};
-  const playlists = [{ id: 1 }, { id: 2 }, { id: 3 }];
+  const playlists = [{ id: 1 }, { id: 2 }, { id: 3 }, { id: 4 }];
   // Each playlist's sort, by sync id (here its id); Custom when absent.
   const sorts: Record<string, string> = { "1": "releaseDate" };
   const songs = [{ id: 1, title: "Song", artist: "Artist", year: null, original: null }];
@@ -47,7 +47,14 @@ const harness = () => {
     getPlaylist: (id: number) => {
       reads++;
       playlistOpens.push(id);
-      return { items: id === 1 ? [] : [{ source: "stream", song: songs[0] }] };
+      return {
+        items:
+          id === 1
+            ? []
+            : id === 4
+              ? [{ source: "library", track: songs[0], song: songs[0] }]
+              : [{ source: "stream", song: songs[0] }],
+      };
     },
   };
   const subscribe = (name: string) => (fn: (...args: unknown[]) => void) => {
@@ -87,6 +94,7 @@ const harness = () => {
     appRuntime: { runPromise: async (value: unknown) => value },
     releaseAnswers: {
       get: () => answers,
+      read: (key: string) => answers[key],
       put: (key: string, value: core.ReleaseAnswer) => {
         answers[key] = value;
       },
@@ -267,6 +275,24 @@ test("exceptions while keeping an answer clear progress and retry", async () => 
   await h.settle();
   assert.equal(h.status, null);
   assert.ok([...h.timers.keys()].some((ms) => ms > 2000 && ms <= 60000));
+});
+
+test("scan batches reopen only date-sorted playlists containing changed tracks", async () => {
+  const h = harness();
+  h.sorts["4"] = "releaseDate";
+  h.start();
+  await h.settle();
+  assert.deepEqual(h.playlistOpens, [1, 4]);
+  for (const id of [20, 1]) {
+    h.listeners.library!({ kind: "tracks", ids: [id], scanned: true, burst: true });
+    h.timers.get(5000)?.();
+    await h.settle();
+  }
+  assert.deepEqual(h.playlistOpens, [1, 4, 4]);
+  h.listeners.library!({ kind: "tracks", ids: [20] });
+  h.timers.get(2000)?.();
+  await h.settle();
+  assert.deepEqual(h.playlistOpens, [1, 4, 4, 1, 4]);
 });
 
 test("a scan invalidates cached songs and picks up a newly due track", async () => {
