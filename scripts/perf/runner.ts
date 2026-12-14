@@ -587,6 +587,11 @@ export const runPerf = async (
           .filter(([key]) => key.startsWith(prefix))
           .map(([key, value]) => [key.slice(prefix.length), value]),
       );
+    const interactionMarks =
+      perf?.entries.flatMap((entry) =>
+        entry.kind === "mark" && entry.name === "interaction" && entry.detail ? [entry.detail] : [],
+      ) ?? [];
+    const libraryReads = prefixed("libraryReads.");
     const libraryQueries = prefixed("libraryQueries.");
     const search = prefixed("search.");
     const listeners = prefixed("listeners.");
@@ -621,6 +626,17 @@ export const runPerf = async (
           }
         : {}),
       // Counters since launch: compare a step's with the one before it for its reads.
+      ...(interactionMarks.length
+        ? {
+            interactionMarks,
+            displayFrames: gfx.frames.flatMap((f) =>
+              f.presentation
+                ? [{ ...f.presentation, completedMs: f.completedMs, deadlineMs: f.deadlineMs }]
+                : [],
+            ),
+          }
+        : {}),
+      ...(Object.keys(libraryReads).length > 0 ? { libraryReads } : {}),
       ...(Object.keys(libraryQueries).length > 0 ? { libraryQueries } : {}),
       ...(Object.keys(search).length > 0 ? { search } : {}),
       ...(Object.keys(playlistWork).length > 0 ? { playlistWork } : {}),

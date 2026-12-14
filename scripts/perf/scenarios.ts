@@ -447,6 +447,23 @@ export const SCENARIOS: readonly Scenario[] = [
     warmup: 1,
   },
   {
+    name: "hold-playlist",
+    readOnly: true,
+    byName: true,
+    summary: "Hold a visible playlist on the Playlists tab and dismiss its menu with Back.",
+    setup: [{ kind: "tap", target: tab("Playlists") }],
+    steps: ({ playlist }) => [
+      {
+        measure: "menu",
+        action: { kind: "hold", target: { text: playlist ?? "" }, durationMs: 800 },
+      },
+    ],
+    teardown: [{ kind: "back" }],
+    iterations: 10,
+    warmup: 1,
+    needsPlaylist: true,
+  },
+  {
     name: "hold-song",
     readOnly: true,
     byName: true,

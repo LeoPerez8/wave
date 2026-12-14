@@ -740,3 +740,16 @@ describe("runPerf on the simulated phone", () => {
     assert.ok(readFileSync(traces[0]?.file ?? "", "utf8").length > 0);
   });
 });
+
+it("replays a playlist hold from the Playlists tab without skipping the scenario", async () => {
+  const { out } = await runPerf(
+    new FakeDevice(),
+    options("hold-playlist", { scenarios: ["hold-playlist"] }),
+  );
+  const { errors, steps } = readResults(readFileSync(out, "utf8"));
+  assert.deepEqual(errors, []);
+  assert.deepEqual(
+    steps.map((s) => s.measure),
+    ["menu", "menu"],
+  );
+});

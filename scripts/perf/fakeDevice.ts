@@ -557,6 +557,8 @@ export class FakeDevice implements Device {
       bounds: [80 + i * 300, 2900, 340 + i * 300, 3040],
     }));
     const mini: Node = { desc: "Now playing: Airbag, Radiohead", bounds: [40, 2700, 1400, 2860] };
+    if (route === "/playlists")
+      return [{ text: this.playlist, bounds: [80, 700, 900, 800] }, mini, ...tabs];
     if (route === "/search")
       return [
         ...(this.searchQuery === ""
