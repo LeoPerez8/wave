@@ -93,6 +93,7 @@ import { useHomeArrangement } from "./homeArrangement";
 import { tapInYourOrbit, useInYourOrbit } from "./inYourOrbit";
 import { OtherOrbitsSection } from "./OtherOrbits";
 import { useMostPlayedOfAllTime } from "./mostPlayedOfAllTime";
+import { ArtistMixesContext, MagicQueueContext } from "./homeDiscoverRowsContext";
 
 import { AlbumShelf, ArtistShelf, MixedSongRows, MostPlayedRows } from "./HomeSections";
 import { HomeStats } from "./HomeStats";
@@ -147,9 +148,6 @@ function MostPlayedAlbums({ title, selection }: SectionProps) {
     </TitledSection>
   );
 }
-
-const ArtistMixesContext = createContext<DiscoverMixesSection | null>(null);
-const MagicQueueContext = createContext<MagicQueueSection | null>(null);
 
 /** Home owns the mix work shared by its two independently shown sections. */
 export function HomeDiscoverRowsProvider({
