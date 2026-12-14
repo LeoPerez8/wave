@@ -168,6 +168,8 @@ class WaveNativeModule : Module() {
 
     View(TabSurface::class) {
       Name("TabSurface")
+      Events("onSurfaceBack")
+      Prop("handlesBack") { view: TabSurface, enabled: Boolean -> view.handleBack(enabled) }
       Prop("presented") { view: TabSurface, shown: Boolean -> view.present(shown) }
     }
 
