@@ -1610,6 +1610,12 @@ Every translation ticket follows it, so one English term always gets the same Po
   - A sign-in flood from enough addresses fills the minute's 1,000 sign-in counts and holds back new sign-ins until the next minute. Sessions already made keep working (#1127).
 - **Members of a collaborative playlist.** A member is a second actor inside the service: a signed-in account, known to the owner, that writes rows other members' apps read. It reaches only the rows of the collaborative playlists it belongs to, behind a membership check on every request. Those rows are validated and bounded (Collaborative playlists, Limits and validation). A former member keeps what their device already had.
 
+### Interaction deadlines (#2209)
+
+Measure from finger lift (or hold expiry) to the first presented frame with correct, usable content. Pair builds by device, action, refresh rate, data, workload and warm state. A notification, draw, empty surface or JS callback cannot establish presentation. Keep failures and missing frames in the ledger. Count cancelled and superseded intents separately. The reference build and trace procedure are in [the interaction protocol](performance/2210-interactions.md).
+
+For baseline p90 B above 50 ms require p90 at most 50 ms and at most B/3, tightened to B/10 for B at least 250 ms. Preserve faster baselines. Warm actions also need p90 within two display periods and p99 at most 50 ms over at least 1,000 eligible attempts. Cold launch through actionable Home must halve p90. During scrolling and transitions require at least 99% of actual display deadlines met, no visible freeze over 50 ms and no Wave audio underrun. Report work through idle and the following interaction.
+
 ### Performance rules
 
 Every feature is reviewed against these rules (#712). Budgets and the scenarios that measure them are in `docs/performance/712-budgets.md`: since #1347, a tap's first frame within 50 ms at the p90 from its native touch (Fluidity), the numbers Core's `TIMING_BUDGETS` hold, and the `reference-taps` scenario as the baseline; a ticket's before and after phone runs go in `docs/performance/<issue>-<slug>.md`. Phone runs never block a release.

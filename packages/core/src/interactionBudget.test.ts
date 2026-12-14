@@ -74,3 +74,13 @@ test("paired budgets apply the strictest limit and keep the launch clock separat
   assert.equal(check(600, 300, "launch"), true);
   assert.equal(check(600, 301, "launch"), false);
 });
+
+test("the 99th percentile includes exactly the 990th warm attempt at the boundary", () => {
+  const before = samples(1000, 180);
+  const candidate = (tail: number) => [...samples(989, 15), ...samples(1000, tail).slice(989)];
+  assert.equal(compareInteractions(before, candidate(50), "warm", 120).pass, true);
+  assert.equal(compareInteractions(before, candidate(51), "warm", 120).pass, false);
+  for (const hz of [0, -1, Infinity, NaN]) {
+    assert.equal(compareInteractions(before, candidate(50), "warm", hz).pass, false);
+  }
+});
