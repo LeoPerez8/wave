@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { homeViewportSnapshot, runHomeViewportAction } from "./homeViewport.ts";
+import { homeViewportSnapshot, runHomeViewportAction, showWindow } from "./homeViewport.ts";
 
 const colors = {
   background: "#000000",
@@ -133,4 +133,30 @@ test("Home native actions run the capability for the current card and ignore sta
   assert.equal(runHomeViewportAction(actions, "removed-song", "play"), false);
   assert.equal(runHomeViewportAction(actions, "song-1", "remove"), false);
   assert.deepEqual(called, ["played", "refreshed"]);
+});
+
+test("ticket windows bound both directions, jumps, large displays and shrinkage", () => {
+  for (const first of [0, 1, 513, 9999, 760, 2]) {
+    for (const visible of [1, 2, 7]) {
+      const { start, end } = showWindow(10000, first, visible);
+      assert.ok(start <= first && end >= Math.min(first + visible, 10000));
+      assert.ok(end - start <= Math.max(12, visible * 5));
+    }
+  }
+  assert.deepEqual(showWindow(0, 25, 2), { start: 0, end: 0 });
+  assert.deepEqual(showWindow(3, 99, 2), { start: 0, end: 3 });
+});
+
+test("ticket ranges cannot extend beyond the shelf or expose inherited actions", () => {
+  const section = {
+    id: "shows",
+    title: "Shows",
+    presentation: "show" as const,
+    cards: [],
+    total: 4,
+  };
+  for (const start of [-1, 1.5, 5]) {
+    assert.equal(homeViewportSnapshot(1, [{ ...section, start }], colors), null);
+  }
+  assert.equal(runHomeViewportAction({ ticket: {} }, "ticket", "toString"), false);
 });

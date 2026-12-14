@@ -24,6 +24,24 @@ class HomeViewportHostTest {
     assertEquals(3L, host.snapshot()?.revision)
   }
 
+  @Test fun changingWindowsNeverAliasesAnOldCoverOrActionAndKeepsTheVisibleTicket() {
+    val a = card("show-a").copy(artwork = "file:///a")
+    val b = card("show-b").copy(artwork = "file:///b")
+    val previous = section("shows", a, b).copy(start = 300, total = 1000)
+    val next = section("shows", b, a).copy(start = 301, total = 1000)
+    assertEquals(302, next.anchor(previous, 300))
+    assertNull(next.cardAt(300))
+    assertEquals(b.artwork, next.cardAt(301)?.artwork)
+    assertEquals(a.id, next.cardAt(302)?.id)
+    val host = HomeViewportHost()
+    host.publish(HomeViewportSnapshot(1, colors, listOf(previous)))
+    assertNull(host.publish(HomeViewportSnapshot(2, colors, listOf(next.copy(total = 302)))))
+    assertEquals(emptyList<String>(), host.publish(HomeViewportSnapshot(3, colors, listOf(next)))?.cardIds)
+    val empty = section("shows")
+    assertEquals(0, empty.anchor(next, 302))
+    assertNull(empty.cardAt(0))
+  }
+
   private val colors = HomeViewportColors("#000", "#222", "#fff", "#aaa", "#f90")
   private fun section(id: String, vararg cards: HomeViewportCard) = HomeViewportSection(id, id, if (id == "shows") "show" else "dj", cards.toList())
   private fun card(id: String): HomeViewportCard {
