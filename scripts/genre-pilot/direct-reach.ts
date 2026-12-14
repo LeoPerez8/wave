@@ -7,6 +7,11 @@ import type { LibraryCopy } from "./library-baseline.ts";
 import { PROFILE_FIELDS } from "./library-baseline.ts";
 
 type Page = { asked: string[]; rows: { isrc: string; [key: string]: unknown }[] };
+export function pageProfiles(pages: Page[]) {
+  return soundProfilesByIsrc(
+    pages.flatMap((page) => page.rows.filter((row) => page.asked.includes(row.isrc))),
+  );
+}
 const counts = () => ({ total: 0, linked: 0, complete: 0, allTen: 0 });
 /** Retrospective potential only. No updates to captured evidence or current device profiles. */
 export function directReach(
@@ -15,9 +20,7 @@ export function directReach(
   links: Map<string, string>,
   pages: Page[],
 ) {
-  const profiles = soundProfilesByIsrc(
-    pages.flatMap((page) => page.rows.filter((row) => page.asked.includes(row.isrc))),
-  );
+  const profiles = pageProfiles(pages);
   const profile = (video: string | null) =>
     video ? profiles.get(links.get(video) ?? "") : undefined;
   const complete = (video: string | null) => {

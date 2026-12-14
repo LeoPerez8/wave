@@ -63,6 +63,33 @@ cannot establish complete credit or version compatibility. Neither the selected
 sample nor the artificial negatives establish 95% production precision. Use
 alternative queries for candidate discovery only.
 
+## Desktop search expansion, 2026-12-14
+
+Of 701 old lookup misses, 700 completed the retry procedure (697 identified
+recording groups). One title-only query repeatedly failed with HTTP 500, even at
+20 rows, and remains in the denominator. There were 750 additional distinct
+successful search pages after the reference experiment, reusing cached pages.
+The old study used the default page size and retained codes from feature rows for
+at most ten matching tracks. Retries use codes from the new search pages.
+These asymmetric observations cannot rule out unobserved competing editions.
+
+| Origin             | Recordings | Initial candidate | After retries | Ten fields on any candidate | Ten fields, one observed code |
+| ------------------ | ---------: | ----------------: | ------------: | --------------------------: | ----------------------------: |
+| Download only      |       2292 |              1800 |          2058 |                        2056 |                          1635 |
+| Download and saved |         33 |                14 |            30 |                          30 |                            18 |
+| Import only        |          9 |                 5 |             7 |                           7 |                             5 |
+| Saved only         |        244 |                50 |            75 |                          75 |                            62 |
+| Total              |       2578 |              1869 |          2170 |                        2168 |                          1720 |
+
+The additional feature pass requested 2,481 distinct codes in 63 successful batches
+after reusing the earlier direct requests. Run step 4 with --signals to include
+expanded-features.jsonl alongside feature-pages.jsonl, using the same format.
+Core validates each dimension and aggregates per code. No dimensions are pooled
+across different codes. All 1,720 single-code groups also had the primary triple.
+The 448 remaining groups with ten fields had competing codes. Do not add the 203
+direct results to these counts because samples overlap. The code measures potential
+availability only. No profiles have been certified or installed by this study.
+
 ## Reproduction
 
 Keep all inputs and intermediate outputs private. In a new directory per snapshot

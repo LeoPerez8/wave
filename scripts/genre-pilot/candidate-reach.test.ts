@@ -38,3 +38,38 @@ test("an existing hit cannot be counted twice and missing logs stay in the denom
   assert.equal(report.all.combined, 1);
   assert.equal(report.all.oneCode, 1);
 });
+
+test("count ten dimensions on the same code and distinguish ambiguous profiles", () => {
+  const complete = {
+    energy: 0,
+    valence: 0,
+    acousticness: 0,
+    mode: 0,
+    key: 0,
+    liveness: 0,
+    danceability: 0,
+    instrumentalness: 0,
+    speechiness: 0,
+    tempo: 90,
+  };
+  const code = "USAAA2400001";
+  const profiles = new Map([[code, complete]]);
+  const result = candidateReach(
+    [copy],
+    ["x"],
+    [{ ...miss, matchedRows: 2, isrcs: [code, "USAAA2400002"] }],
+    [],
+    profiles,
+  );
+  assert.equal(result.all.anyTen, 1);
+  assert.equal(result.all.singleTen, 0);
+  const partial = candidateReach(
+    [copy],
+    ["x"],
+    [{ ...miss, matchedRows: 1, isrcs: [code] }],
+    [],
+    new Map([[code, { energy: 0, valence: 0, acousticness: 0 }]]),
+  );
+  assert.equal(partial.all.singleTriple, 1);
+  assert.equal(partial.all.singleTen, 0);
+});

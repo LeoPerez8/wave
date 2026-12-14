@@ -1,14 +1,28 @@
-﻿import { genrePilotBaseline, strictRecordingIdentity } from "../../packages/core/src/index.ts";
-import type { LibraryCopy } from "./library-baseline.ts";
+﻿import {
+  type SoundProfile,
+  genrePilotBaseline,
+  strictRecordingIdentity,
+} from "../../packages/core/src/index.ts";
+import { PROFILE_FIELDS, type LibraryCopy } from "./library-baseline.ts";
 import { validAuditCode, type Lookup } from "./profile-coverage.ts";
 
-const counts = () => ({ total: 0, initial: 0, retried: 0, combined: 0, oneCode: 0 });
+const counts = () => ({
+  total: 0,
+  initial: 0,
+  retried: 0,
+  combined: 0,
+  oneCode: 0,
+  anyTen: 0,
+  singleTriple: 0,
+  singleTen: 0,
+});
 /** A hit is a candidate, never a verified profile. Keep conflicting codes visible. */
 export function candidateReach(
   copies: LibraryCopy[],
   ids: (string | undefined)[],
   logs: Lookup[],
   retries: { id: string; matched: number; codes: string[] }[],
+  profiles: ReadonlyMap<string, SoundProfile> = new Map(),
 ) {
   const initial = Map.groupBy(logs, (r) => r.id);
   const next = Map.groupBy(retries, (r) => r.id);
@@ -43,12 +57,22 @@ export function candidateReach(
         }
       }
     }
+    const found = [...codes].flatMap((c) => profiles.get(c) ?? []);
+    const ten = found.some((profile) => PROFILE_FIELDS.every((key) => profile[key] !== undefined));
+    const triple = found.some(
+      (p) => p.energy !== undefined && p.valence !== undefined && p.acousticness !== undefined,
+    );
     for (const tally of [all, (sources[origin] ??= counts())]) {
       tally.total++;
       if (before) tally.initial++;
       if (retried) tally.retried++;
       if (before || after) tally.combined++;
-      if (codes.size === 1 && validAuditCode([...codes][0]!)) tally.oneCode++;
+      if (ten) tally.anyTen++;
+      if (codes.size === 1 && validAuditCode([...codes][0]!)) {
+        tally.oneCode++;
+        if (triple) tally.singleTriple++;
+        if (ten) tally.singleTen++;
+      }
     }
   }
   return { all, sources, unresolvedCopies };

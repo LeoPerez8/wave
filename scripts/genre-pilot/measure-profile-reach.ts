@@ -6,6 +6,7 @@ import { pilotDir, readFrozenSample } from "./io.ts";
 import { readWaveLibrary, downloadJournalPaths } from "./wave-library.ts";
 import { provisionalReach, type Lookup } from "./profile-coverage.ts";
 
+import { pageProfiles } from "./direct-reach.ts";
 import { candidateReach } from "./candidate-reach.ts";
 import { measureCodes } from "./measure-code-audit.ts";
 const dir = pilotDir();
@@ -50,7 +51,17 @@ if (process.argv.includes("--candidates")) {
         .filter(Boolean)
         .map((line) => JSON.parse(line))
     : [];
-  console.log(JSON.stringify(candidateReach(copies, ids, rows, retries)));
+  const profiles = process.argv.includes("--signals")
+    ? pageProfiles(
+        ["feature-pages", "expanded-features"].flatMap((file) =>
+          read("2159-direct/" + file + ".jsonl")
+            .split("\n")
+            .filter(Boolean)
+            .map((line) => JSON.parse(line)),
+        ),
+      )
+    : undefined;
+  console.log(JSON.stringify(candidateReach(copies, ids, rows, retries, profiles)));
   process.exit(0);
 }
 const before = new DatabaseSync(join(dir, "pc-fix-2151/before.db"), { readOnly: true });
