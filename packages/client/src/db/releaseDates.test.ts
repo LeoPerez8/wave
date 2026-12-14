@@ -24,6 +24,10 @@ import {
   saveReleaseDate,
   saveTypedReleaseDate,
   selectUndatedStreamedPlaylistSongs,
+  deleteReleaseAnswer,
+  importReleaseAnswers,
+  saveReleaseAnswer,
+  selectReleaseAnswers,
 } from "./releaseDates.ts";
 test("persists first-release dates but never replaces an original or typed date", async () => {
   const db = await openTestDatabase();
@@ -41,6 +45,81 @@ test("a date saved says which file can take it, once", async () => {
   // A missing song has no file: the date stays in the index.
   const missing = addMissingSong(db, { title: "Elsewhere" });
   assert.deepEqual(saveReleaseDate(db, missing, "1990"), { path: null });
+});
+
+test("release answers persist, update, clear, and read a playlist's keys in one off-thread query", async () => {
+  const db = await openTestDatabase();
+  try {
+    const answers = Array.from({ length: 1000 }, (_, i) => ({
+      key: `song-${i}`,
+      answer: {
+        date: i % 2 ? "1985-06" : null,
+        source: i % 2 ? ("first-release" as const) : ("failed" as const),
+        retryAt: i % 2 ? null : i,
+        version: 3,
+      },
+    }));
+    importReleaseAnswers(db, answers);
+    saveReleaseAnswer(db, "song-0", { date: "1990", source: "year", retryAt: 123, version: 4 });
+    const measured = traceQueries(db, () =>
+      selectReleaseAnswers(
+        db,
+        answers.map(({ key }) => key),
+      ),
+    );
+    assert.equal(measured.queries.length, 1);
+    assert.equal(measured.result.length, 1000);
+    const replayed = await replayRead(
+      readConnections(async () => asyncReadClient(db)),
+      (reader) =>
+        selectReleaseAnswers(
+          reader,
+          answers.map(({ key }) => key),
+        ),
+      () => performance.now(),
+    );
+    assert.equal(replayed.statements, 1);
+    assert.equal(replayed.value.length, 1000);
+    assert.deepEqual(measured.result.find(({ key }) => key === "song-0")?.answer, {
+      date: "1990",
+      source: "year",
+      retryAt: 123,
+      version: 4,
+    });
+    saveReleaseAnswer(db, "song-0", { date: "1990", source: "year", retryAt: 123 });
+    assert.deepEqual(selectReleaseAnswers(db, ["song-0"])[0]?.answer, {
+      date: "1990",
+      source: "year",
+      retryAt: 123,
+    });
+    deleteReleaseAnswer(db, "song-0");
+    assert.equal(selectReleaseAnswers(db, ["song-0"]).length, 0);
+  } finally {
+    closeTestDatabase(db);
+  }
+});
+
+test("legacy imports are idempotent and never replace an already saved answer", async () => {
+  const db = await openTestDatabase();
+  try {
+    saveReleaseAnswer(db, "song", { date: "1990", source: "year", retryAt: null });
+    importReleaseAnswers(db, [
+      { key: "song", answer: { date: "1985", source: "first-release", retryAt: null } },
+      { key: "other", answer: { date: null, source: "failed", retryAt: 99 } },
+    ]);
+    importReleaseAnswers(db, [
+      { key: "song", answer: { date: "1985", source: "first-release", retryAt: null } },
+    ]);
+    assert.deepEqual(
+      selectReleaseAnswers(db, ["song", "other"]).sort((a, b) => a.key.localeCompare(b.key)),
+      [
+        { key: "other", answer: { date: null, source: "failed", retryAt: 99 } },
+        { key: "song", answer: { date: "1990", source: "year", retryAt: null } },
+      ],
+    );
+  } finally {
+    closeTestDatabase(db);
+  }
 });
 
 test("a typed date replaces the song's date, and clearing it leaves none for the lookup", async () => {

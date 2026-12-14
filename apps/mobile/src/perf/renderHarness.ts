@@ -101,7 +101,9 @@ export const countingReanimated = stubModule(`
 `);
 
 /** The native modules every primitive reaches, as plain host components and no-ops. */
-export const nativeStubs = (): Record<string, string> => ({
+export const nativeStubs = (
+  platform: "android" | "ios" | "web" = "web",
+): Record<string, string> => ({
   "react-native": stubModule(`
     export const Text = "text", View = "view", Pressable = "pressable";
     export const ActivityIndicator = "activityIndicator";
@@ -113,6 +115,7 @@ export const nativeStubs = (): Record<string, string> => ({
       addEventListener: () => ({ remove() {} }),
       isScreenReaderEnabled: async () => false,
     };
+    export const Platform = { OS: ${JSON.stringify(platform)} };
   `),
   "react-native-reanimated": countingReanimated,
   "@/native/waveAppLog": stubModule(`export const WaveAppLog = {};`),
