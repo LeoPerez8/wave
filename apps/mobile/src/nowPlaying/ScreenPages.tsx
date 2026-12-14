@@ -24,7 +24,7 @@ import {
 } from "react";
 import { View, useWindowDimensions, type StyleProp, type ViewStyle } from "react-native";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
-import Animated, {
+import {
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
