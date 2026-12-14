@@ -533,7 +533,7 @@ function RelatedRisePan({
   // A long-pressed finger slides onto its menu's entries; it doesn't raise Related.
   const {
     enabled,
-    panel: { begin, drag },
+    panel: { begin, drag, endDrag },
     relatedRiseBegan,
     relatedRiseEnded,
   } = rise;
@@ -558,6 +558,7 @@ function RelatedRisePan({
       "worklet";
       // A touch taken away settles back where it started.
       const released = !event.canceled;
+      endDrag(finger.get());
       scheduleOnRN(
         relatedRiseEnded,
         finger.get(),

@@ -84,7 +84,7 @@ export function RelatedDragArea({
   const still = useReducedMotion();
   // A long-pressed finger slides onto its menu's entries; it doesn't drag the panel.
   const {
-    panel: { begin, drag },
+    panel: { begin, drag, endDrag },
     relatedHere,
     relatedDragBegan,
     relatedDragEnded,
@@ -108,6 +108,7 @@ export function RelatedDragArea({
     },
     onDeactivate: (event) => {
       "worklet";
+      endDrag(finger.get());
       // A touch taken away settles back where it started.
       const released = !event.canceled;
       scheduleOnRN(

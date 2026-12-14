@@ -1,6 +1,6 @@
 import { settleScreenSwipe, SPRINGS, type NowPlayingPage } from "@wave/core";
 import { makeMutable, withSpring } from "react-native-reanimated";
-import { createSynchronizable, scheduleOnRN } from "react-native-worklets";
+import { createSynchronizable, scheduleOnRN, scheduleOnUI } from "react-native-worklets";
 
 /** A turn owns its drag, destination and completion until the next input. JS
  * follows the winning turn without starting another spring. */
@@ -63,6 +63,18 @@ export function createRelatedMotion(rested: (open: boolean) => void) {
   // A settled panel hides the player Activity. A closed one is unmounted.
   // Only a commit with both present can safely show an intermediate frame.
   const ready = createSynchronizable(false, { fixedType: true });
+  const held = makeMutable<{ id: number; value: number } | null>(null);
+  const current = (id: number) => {
+    "worklet";
+    return revision.getDirty() === id;
+  };
+  const catchUp = () => {
+    "worklet";
+    const last = held.get();
+    if (!last || !ready.getDirty()) return;
+    held.set(null);
+    if (current(last.id)) position.set(last.value);
+  };
   let pending: (() => void) | null = null;
   const setReady = (value: boolean) => {
     ready.setBlocking(value);
@@ -70,14 +82,24 @@ export function createRelatedMotion(rested: (open: boolean) => void) {
     const present = pending;
     pending = null;
     present?.();
-  };
-  const current = (id: number) => {
-    "worklet";
-    return revision.getDirty() === id;
+    scheduleOnUI(catchUp);
   };
   const drag = (id: number, value: number) => {
     "worklet";
-    if (current(id) && ready.getDirty()) position.set(Math.min(1, Math.max(0, value)));
+    if (!current(id)) return;
+    const next = Math.min(1, Math.max(0, value));
+    if (!ready.getDirty()) {
+      held.set({ id, value: next });
+      return;
+    }
+    // A live update can beat the scheduled catch-up to the UI thread.
+    if (held.get()) held.set(null);
+    position.set(next);
+  };
+  const endDrag = (id: number) => {
+    "worklet";
+    // Drop the held frame before JS gets the release or cancellation.
+    if (held.get()?.id === id) held.set(null);
   };
   const finish = (id: number, open: boolean) => {
     if (current(id)) rested(open);
@@ -102,5 +124,5 @@ export function createRelatedMotion(rested: (open: boolean) => void) {
     if (ready.getDirty()) present();
     else pending = present;
   };
-  return { begin, current, position, drag, move, setReady };
+  return { begin, current, position, drag, endDrag, move, setReady };
 }
