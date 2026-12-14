@@ -4,11 +4,13 @@ import { useMemo } from "react";
 import type { ViewProps } from "react-native";
 import { useLocalisation } from "@/localisation/localisation";
 import { songCount } from "./TrackList";
+import { useLongPressDelayMs } from "@/settings/longPressDelay";
 
 type NativeProps = ViewProps & {
   rows: string;
   layout: "list" | "grid";
   onCommand: (event: { nativeEvent: { id: number; action: string } }) => void;
+  holdDelayMs: number;
 };
 
 const NativeViewport = requireNativeView<NativeProps>("WaveNative", "PlaylistViewportView");
@@ -26,6 +28,7 @@ export function PlaylistViewportExperiment({
   onHold: (playlist: PlaylistRow) => void;
 }) {
   const { strings } = useLocalisation();
+  const holdDelayMs = useLongPressDelayMs();
   const rows = useMemo(
     () =>
       JSON.stringify(
@@ -45,6 +48,7 @@ export function PlaylistViewportExperiment({
     <NativeViewport
       rows={rows}
       layout={layout}
+      holdDelayMs={holdDelayMs}
       style={{ flex: 1 }}
       onCommand={({ nativeEvent }) => {
         const playlist = byId.get(nativeEvent.id);

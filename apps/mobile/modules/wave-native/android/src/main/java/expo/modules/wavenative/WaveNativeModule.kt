@@ -179,6 +179,7 @@ class WaveNativeModule : Module() {
       Events("onCommand")
       Prop("rows") { view: PlaylistViewportView, json: String? -> view.publishRows(json) }
       Prop("layout") { view: PlaylistViewportView, layout: String? -> view.setLayout(layout) }
+      Prop("holdDelayMs") { view: PlaylistViewportView, delay: Double? -> view.setHoldDelay(delay) }
     }
 
     /**
