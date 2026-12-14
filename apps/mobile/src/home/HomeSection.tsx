@@ -737,7 +737,6 @@ function LibraryTile({
       song={song}
       description={card.props.label}
       onOpen={card.props.onPress}
-      onMore={card.props.onLongPress}
       onSelect={selection.enabled ? () => selection.start(item) : undefined}
     >
       {card}

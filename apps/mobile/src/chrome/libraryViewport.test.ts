@@ -55,6 +55,7 @@ const [{ LibraryViewport }, { LibrarySurface }] = await loadWithStubs<
   "react-native": stubModule("export const processColor = () => 42"),
   "@/theme/useThemeColor": stubModule("export const useThemeColor = () => ['a','b','c','d']"),
   "@/settings/longPressDelay": stubModule("export const useLongPressDelayMs = () => 110"),
+  "@/library/routes": stubModule("export const useCurrentPath = () => '/library'"),
   "@/motion/pressedRect": stubModule(
     `export * from ${JSON.stringify(import.meta.resolve("../motion/pressedRect.ts"))}`,
   ),
