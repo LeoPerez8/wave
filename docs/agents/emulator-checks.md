@@ -47,6 +47,30 @@ the base first.
 Use `wave-run-903` on host `local`, through the T3 device tools: `device_list`, `device_open`, then
 the `agent-device` command it returns. Use `adb` only for installs, logs and pushing files.
 
+### Player touch regression (#2228)
+
+The gate's `native-tests` job runs `PlayerTargetTest` on Robolectric Android 15. It asks React
+Native's `TouchTargetHelper` which control gets the touch, with the real player surface above
+the screen. It also dispatches Android motion events and checks that both paths agree.
+To run just these tests from a prebuilt `apps/mobile/android`:
+
+```sh
+./gradlew :wave-native:testDebugUnitTest --tests expo.modules.wavenative.PlayerTargetTest
+```
+
+The gate has no running Android emulator. For the full app, open an English seeded emulator
+with the default tabs, Home selected, a populated queue, and at least two local songs. Pass
+the bound command from `device_open` to the PowerShell script from the repo root:
+
+```powershell
+./scripts/perf/player-touch.ps1 -AgentDevice '<path to agent-device.cmd>'
+```
+
+This uses physical taps and a 700 ms hold. It checks tabs, Settings, opening and closing
+Now Playing, Queue and Related, playing a different downloaded song and pausing it, then
+opening another song's menu without changing playback. It leaves the new song paused and
+returns to Home. Only run it on a test library. It replaces the queue.
+
 ## Seed a reference-size Library (#1457)
 
 Measurements need a Library the size of the reference phone's, and a cold-booted AVD has almost

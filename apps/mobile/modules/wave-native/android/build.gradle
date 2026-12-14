@@ -58,6 +58,8 @@ dependencies {
   testImplementation 'org.mockito:mockito-core:5.14.2'
   // React Native's networking (its OkHttp cookie jar), resolved next to ktor's OkHttp as in the app.
   testImplementation 'com.facebook.react:react-android'
+  // Real Android views for React Native's touch target traversal.
+  testImplementation 'org.robolectric:robolectric:4.16.1'
 }
 
 // Print assertion messages in CI logs, which are all the PR comment shows.
