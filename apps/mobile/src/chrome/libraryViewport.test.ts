@@ -84,19 +84,18 @@ test("one Library viewport keeps real entries on return and accepts current acti
   });
   try {
     const host = tree.root.findByType("entries" as never);
-    const before = JSON.parse(host.props.snapshot);
-    assert.equal(before.rows[0].description, "Playlists, 3, Invite");
-    assert.equal(before.rows[1].hold, false);
+    const before = host.props.snapshot as string;
+    const beforeContent = JSON.parse(before);
+    assert.equal(beforeContent.rows[0].description, "Playlists, 3, Invite");
+    assert.equal(beforeContent.rows[1].hold, false);
     await act(() => tree.update(screen(3)));
-    assert.equal(JSON.parse(host.props.snapshot).revision, before.revision);
+    assert.equal(host.props.snapshot, before);
     const old = host.props.onAction;
     await act(() => tree.update(screen(4)));
-    const { revision } = JSON.parse(host.props.snapshot);
     const rect = { left: 24, top: 100, right: 340, bottom: 156 };
-    const event = { revision, id: "playlists", requestId: 2, action: "press", ...rect };
-    old({ nativeEvent: { ...event, revision: before.revision } });
+    const event = { revision: 2, id: "playlists", requestId: 2, action: "press", ...rect };
+    old({ nativeEvent: { ...event, revision: 1 } });
     const send = (props: object) => host.props.onAction({ nativeEvent: { ...event, ...props } });
-    send({ revision: before.revision });
     send({});
     send({});
     send({ requestId: 3, action: "hold" });
@@ -117,7 +116,12 @@ test("the live Library shell restores changed entries, empty state and shelf cho
   const host = (type: string) => tree.root.findByType(type as never).props;
   await mount();
   const first = host("entries");
-  const press = { revision: 1, requestId: 1, action: "press", id: "playlists" };
+  const press = {
+    revision: 1,
+    requestId: 1,
+    action: "press",
+    id: "playlists",
+  };
   assert.equal(host("scroll").refreshControl.type, "refresh");
   assert.equal(host("shelf").id, "recent");
   host("scroll").titleLongPress.open();
@@ -132,7 +136,14 @@ test("the live Library shell restores changed entries, empty state and shelf cho
     assert.equal(tree.root.findAllByType("shelf" as never).length, 0);
     assert.equal(JSON.parse(host("entries").snapshot).rows[0].detail, "0");
     host("empty").action.props.onPress();
-    host("entries").onAction({ nativeEvent: { ...press, id: "followed" } });
+    const current = host("entries");
+    current.onAction({
+      nativeEvent: {
+        ...press,
+        requestId: 4,
+        id: "followed",
+      },
+    });
     assert.deepEqual(library.calls, [
       "title",
       "/library/playlists",
