@@ -66,6 +66,14 @@ test("Find suppresses reorder, rejects deleted targets and moves once in display
     view().onCommand({ nativeEvent: { scope, id, gesture, action, atMs: 5 } });
   send(1, "moveUp");
   send(1, "moveUp");
+  const drop = { scope, gesture: 2, id: 3, action: "move", from: 0, to: 2, targetId: 1 };
+  for (const event of [
+    drop,
+    drop,
+    { ...drop, gesture: 3, targetId: 2 },
+    { ...drop, gesture: 4, from: 2 },
+  ])
+    view().onCommand({ nativeEvent: event });
   state.finding = true;
   await act(async () => tree.update(list([2])));
   send(2, "moveDown");
@@ -73,7 +81,10 @@ test("Find suppresses reorder, rejects deleted targets and moves once in display
   send(3, "open");
   send(4, "open", 3, scope);
   send(5, "open", 3);
-  assert.deepEqual(state.moves, [[3, 2, 1, 1, 0]]);
+  assert.deepEqual(state.moves, [
+    [3, 2, 1, 1, 0],
+    [3, 2, 1, 0, 2],
+  ]);
   assert.deepEqual(opened, [3]);
   await act(async () => tree.unmount());
 });

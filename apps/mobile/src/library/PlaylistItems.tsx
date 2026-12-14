@@ -747,6 +747,7 @@ export function PlaylistItems({
         <View style={{ flex: 1, paddingBottom: bottomInset }}>
           <PlaylistDetailViewport
             selection={listSelection}
+            onMove={reorder}
             key={playlistId}
             items={shown}
             finding={found !== null}

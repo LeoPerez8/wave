@@ -49,7 +49,16 @@ type NativeProps = ViewProps & {
   onRange: (event: { nativeEvent: { first: number; scope: string } }) => void;
   layout: "list" | "grid";
   onCommand: (event: {
-    nativeEvent: { id: number; action: string; scope: string; gesture: number; atMs: number };
+    nativeEvent: {
+      id: number;
+      action: string;
+      scope: string;
+      gesture: number;
+      atMs: number;
+      from?: number;
+      to?: number;
+      targetId?: number;
+    };
   }) => void;
   menu: string;
   onTiming: (event: {
@@ -120,6 +129,22 @@ export function PlaylistViewportExperiment({
         }
         reorderable={find.found === null && !selection?.selecting}
         dispatch={(nativeEvent) => {
+          if (nativeEvent.action === "move") {
+            if (find.found === null && !selection?.selecting) {
+              applyDrop(
+                nativeEvent,
+                shown,
+                (row) => row.id,
+                (from, to) =>
+                  moveShownPlaylist(
+                    shown.map((row) => row.id),
+                    from,
+                    to,
+                  ),
+              );
+            }
+            return;
+          }
           const playlist = byId.get(nativeEvent.id);
           if (playlist === undefined) return;
           if (selection?.selecting) {
@@ -150,13 +175,42 @@ export function PlaylistViewportExperiment({
   );
 }
 
+/** A drag can cross snapshot pages. Validate both ends against the original order. */
+function applyDrop<T>(
+  event: Parameters<NativeProps["onCommand"]>[0]["nativeEvent"],
+  rows: readonly T[],
+  id: (row: T) => number,
+  move: (from: number, to: number) => void,
+) {
+  const { from, to } = event;
+  if (
+    from === undefined ||
+    to === undefined ||
+    from === to ||
+    !Number.isInteger(from) ||
+    !Number.isInteger(to)
+  )
+    return;
+  const source = rows[from],
+    target = rows[to];
+  if (
+    source !== undefined &&
+    target !== undefined &&
+    id(source) === event.id &&
+    id(target) === event.targetId
+  )
+    move(from, to);
+}
+
 export function PlaylistDetailViewport({
   items,
   finding,
   reorderable,
   onAction,
+  onMove,
   selection,
 }: {
+  onMove?: (from: number, to: number) => void;
   selection?: Checks<PlaylistEntryRow>;
   items: readonly PlaylistEntryRow[];
   finding: boolean;
@@ -195,6 +249,11 @@ export function PlaylistDetailViewport({
       }
       reorderable={reorderable && !selection?.selecting}
       dispatch={(event) => {
+        if (event.action === "move") {
+          if (onMove && reorderable && !finding && !selection?.selecting)
+            applyDrop(event, items, (item) => item.itemId, onMove);
+          return;
+        }
         const item = byId.get(event.id);
         if (!item || item.source !== "library") return;
         if (selection?.selecting) {

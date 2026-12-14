@@ -38,10 +38,11 @@ class PlaylistReferenceView(context: Context, appContext: AppContext) : ExpoView
   private var version = 0L
   var commandSink: ((Map<String, Any>) -> Unit)? = null
   var timingSink: ((Map<String, Any>) -> Unit)? = null
-  private companion object {
-    var sequence = 0L
-    var showing = WeakReference<Dialog>(null)
-    var recycled = WeakReference<LinearLayout>(null)
+  companion object {
+    private var sequence = 0L
+    fun nextGesture(): Long = ++sequence
+    private var showing = WeakReference<Dialog>(null)
+    private var recycled = WeakReference<LinearLayout>(null)
   }
   private var binding: JSONObject? = null
   private var dialog: Dialog? = null
