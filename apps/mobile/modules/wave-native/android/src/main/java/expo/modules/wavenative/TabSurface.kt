@@ -48,6 +48,10 @@ class TabSurface(context: Context, appContext: AppContext) : ExpoView(context, a
 
   init { present(false) }
 
+  // Fabric positions the overlapping pages and their insets. ExpoView inherits
+  // LinearLayout, whose next layout pass would stack them from the origin.
+  override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) = Unit
+
   fun handleBack(enabled: Boolean) {
     handlesBack = enabled
     syncBack()
