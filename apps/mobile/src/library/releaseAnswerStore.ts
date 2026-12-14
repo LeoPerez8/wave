@@ -12,36 +12,59 @@ const PREFIX = "releaseDates.answer.";
 
 /** Each answer is durable before it is published, without rewriting its neighbours. */
 export const releaseAnswerStore = (storage: AnswerStorage) => {
+  // A lookup does not require a snapshot. Cache misses too, until the store changes that key.
+  const values = new Map<string, ReleaseAnswer | undefined>();
+  let migrated = false;
+  let loaded = false;
   let current: Record<string, ReleaseAnswer> | undefined;
   const listeners = new Set<(key: string) => void>();
   const write = (key: string, answer: ReleaseAnswer) =>
     storage.setItemSync(PREFIX + key, JSON.stringify({ "": answer }));
+  const migrate = () => {
+    if (migrated) return;
+    const legacy = storage.getItemSync(LEGACY);
+    if (legacy !== null) {
+      const answers = readReleaseAnswers(legacy);
+      for (const [key, answer] of Object.entries(answers)) write(key, answer);
+      // Remove last so that interrupted migrations can safely replay.
+      storage.removeItemSync(LEGACY);
+      for (const [key, answer] of Object.entries(answers)) values.set(key, answer);
+    }
+    migrated = true;
+  };
+  const read = (key: string) => {
+    migrate();
+    if (!loaded && !values.has(key)) {
+      const raw = storage.getItemSync(PREFIX + key);
+      values.set(key, raw === null ? undefined : readReleaseAnswers(raw)[""]);
+    }
+    return values.get(key);
+  };
   const get = (): Readonly<Record<string, ReleaseAnswer>> => {
     if (current !== undefined) return current;
-    const legacy = storage.getItemSync(LEGACY);
-    const answers = readReleaseAnswers(legacy);
-    // Remove the old record last: an interrupted migration can safely repeat on restart.
-    if (legacy !== null) {
-      for (const [key, answer] of Object.entries(answers)) write(key, answer);
-      storage.removeItemSync(LEGACY);
+    migrate();
+    if (!loaded) {
+      for (const name of storage.getAllKeysSync()) {
+        if (name.startsWith(PREFIX)) read(name.slice(PREFIX.length));
+      }
+      loaded = true;
     }
-    for (const key of storage.getAllKeysSync()) {
-      if (!key.startsWith(PREFIX)) continue;
-      const answer = readReleaseAnswers(storage.getItemSync(key))[""];
-      if (answer !== undefined) answers[key.slice(PREFIX.length)] = answer;
-    }
-    current = answers;
+    const snapshot: Record<string, ReleaseAnswer> = {};
+    for (const [key, answer] of values) if (answer !== undefined) snapshot[key] = answer;
+    current = snapshot;
     return current;
   };
-  const publish = (key: string, answers: Record<string, ReleaseAnswer>) => {
-    current = answers;
+  const publish = (key: string, answer: ReleaseAnswer | undefined) => {
+    if (answer === undefined) values.delete(key);
+    else values.set(key, answer);
+    current = undefined;
     for (const listener of listeners) listener(key);
   };
   return {
     get,
+    read,
     put: (key: string, answer: ReleaseAnswer): void => {
-      const answers = get();
-      const old = answers[key];
+      const old = read(key);
       if (
         old &&
         old.date === answer.date &&
@@ -51,14 +74,12 @@ export const releaseAnswerStore = (storage: AnswerStorage) => {
       )
         return;
       write(key, answer);
-      publish(key, { ...answers, [key]: answer });
+      publish(key, answer);
     },
     remove: (key: string): void => {
-      const answers = get();
-      if (!Object.hasOwn(answers, key)) return;
+      if (read(key) === undefined) return;
       storage.removeItemSync(PREFIX + key);
-      const { [key]: _removed, ...remaining } = answers;
-      publish(key, remaining);
+      publish(key, undefined);
     },
     subscribe: (listener: (key: string) => void): (() => void) => {
       listeners.add(listener);

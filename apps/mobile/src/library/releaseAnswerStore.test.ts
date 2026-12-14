@@ -23,6 +23,22 @@ const phone = (legacy: Record<string, ReleaseAnswer> = {}) => {
   };
 };
 
+test("a keyed lookup or change never enumerates unrelated answers", () => {
+  const storage = phone();
+  storage.data.delete("releaseDates.answers");
+  storage.data.set("releaseDates.answer.song", JSON.stringify({ "": found }));
+  storage.getAllKeysSync = () => {
+    throw Error("unexpected full read");
+  };
+  const store = releaseAnswerStore(storage);
+  assert.deepEqual(store.read("song"), found);
+  store.put("other", failed);
+  assert.deepEqual(store.read("other"), failed);
+  store.remove("song");
+  assert.equal(store.read("song"), undefined);
+  assert.deepEqual(releaseAnswerStore(storage).read("other"), failed);
+});
+
 test("one answer writes only that answer with 20,000 stored answers", () => {
   const storage = phone(
     Object.fromEntries(Array.from({ length: 20_000 }, (_, i) => [`song${i}`, found])),

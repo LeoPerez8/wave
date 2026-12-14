@@ -491,7 +491,7 @@ class WaveNativeModule : Module() {
     }
 
     /** Encodes at most one cached cover. JS calls again only on a free turn; no tag rescan. */
-    AsyncFunction("backfillMediumCover") { mediumCovers.step() }
+    AsyncFunction("backfillMediumCover") { mediumCovers.value.step() }
 
     Function("cancelScan") { scanId: Int -> scans.cancel(scanId) }
 
@@ -724,6 +724,7 @@ class WaveNativeModule : Module() {
     }
 
     OnDestroy {
+      if (mediumCovers.isInitialized()) mediumCovers.value.close()
       preferredLanguages?.close()
       preferredLanguages = null
       SharedTextInbox.onReceived = null
@@ -899,7 +900,7 @@ class WaveNativeModule : Module() {
     }
   }.getOrNull()
 
-  private val mediumCovers by lazy {
+  private val mediumCovers = lazy {
     val processor = AndroidArtworkProcessor()
     MediumCoverBackfill(File(context.filesDir, "artwork")) { original, target ->
       original.length() <= ArtworkStore.MAX_IMAGE_BYTES && processor.medium(original.readBytes(), target)

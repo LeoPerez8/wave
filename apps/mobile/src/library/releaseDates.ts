@@ -147,8 +147,8 @@ function* prepareLookup(input: readonly LookupInput[], chosen: boolean) {
       }
       tracks.set(track.id, track);
     }
-    let answer = releaseAnswers.get()[key] ?? null;
     const held = heldReleaseDate(song);
+    let answer = held === null ? (releaseAnswers.read(key) ?? null) : null;
     if (held === null) {
       // A streamed song answered before its file arrived takes its date now.
       if (track !== null && answer?.source === "first-release" && answer.date)
@@ -187,22 +187,24 @@ let sortedIds = new Set<number>();
 let chosenSorts: Set<number> | null = null;
 /** Playlists put on Release date since, whose undated songs are asked about again once. */
 const sortChosen = new Set<number>();
-const playlistInputs = new Map<number, LookupInput[]>();
+const playlistInputs = new Map<number, { input: LookupInput[]; tracks: Set<number> }>();
 const playlistInput = async (id: number): Promise<LookupInput[]> => {
   const cached = playlistInputs.get(id);
-  if (cached) return cached;
+  if (cached) return cached.input;
   const version = inputVersion;
   const detail = await appRuntime.runPromise(
     // oxlint-disable-next-line react-hooks/rules-of-hooks -- Effect Service.use resolves a service.
     LibraryStore.use((store) => store.getPlaylist(id)),
   );
+  const tracks = new Set<number>();
   const input = await releaseSteps(
-    mapSteps(detail?.items ?? [], (entry) => ({
-      song: entryReleaseSong(entry),
-      track: entry.source === "library" ? entry.track : null,
-    })),
+    mapSteps(detail?.items ?? [], (entry) => {
+      const track = entry.source === "library" ? entry.track : null;
+      if (track) tracks.add(track.id);
+      return { song: entryReleaseSong(entry), track };
+    }),
   );
-  if (version === inputVersion) playlistInputs.set(id, input);
+  if (version === inputVersion) playlistInputs.set(id, { input, tracks });
   return input;
 };
 
@@ -324,7 +326,7 @@ const run = async (): Promise<void> => {
       }
       if (end === "stopped") continue;
       const after = await releaseSteps(
-        releaseNextDueSteps(songs, Date.now(), (song) => releaseAnswers.get()[song.key] ?? null),
+        releaseNextDueSteps(songs, Date.now(), (song) => releaseAnswers.read(song.key) ?? null),
       );
       if (after !== null) next = next === null ? after : Math.min(next, after);
     }
@@ -417,7 +419,12 @@ export const startReleaseDates = (): void => {
       runSoon(change.burst ? BURST_DEBOUNCE_MS : CHANGE_DEBOUNCE_MS);
     } else if (change.kind === "tracks") {
       generalInput = null;
-      playlistInputs.clear();
+      // A scan batch does not link streamed entries. Downloads and reconciliation can.
+      if (change.scanned && change.ids) {
+        for (const [id, cached] of playlistInputs) {
+          if (change.ids.some((track) => cached.tracks.has(track))) playlistInputs.delete(id);
+        }
+      } else playlistInputs.clear();
       inputVersion++;
       runSoon(change.burst ? BURST_DEBOUNCE_MS : CHANGE_DEBOUNCE_MS);
     }
