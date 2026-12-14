@@ -60,9 +60,9 @@ test("Find suppresses reorder, rejects deleted targets and moves once in display
     tree = create(list([3, 2, 1]));
   });
   const view = () => tree.root.findByType("viewport" as never).props;
-  assert.deepEqual(JSON.parse(view().rows)[0].covers, ["/local"]);
+  assert.deepEqual(JSON.parse(view().rows).items[0].covers, ["/local"]);
   const scope = JSON.parse(view().menu).scope;
-  const send = (gesture: number, action: string, id = 2) =>
+  const send = (gesture: number, action: string, id = 2, scope = JSON.parse(view().menu).scope) =>
     view().onCommand({ nativeEvent: { scope, id, gesture, action, atMs: 5 } });
   send(1, "moveUp");
   send(1, "moveUp");
@@ -71,7 +71,8 @@ test("Find suppresses reorder, rejects deleted targets and moves once in display
   send(2, "moveDown");
   await act(async () => tree.update(list([3])));
   send(3, "open");
-  send(4, "open", 3);
+  send(4, "open", 3, scope);
+  send(5, "open", 3);
   assert.deepEqual(state.moves, [[3, 2, 1, 1, 0]]);
   assert.deepEqual(opened, [3]);
   await act(async () => tree.unmount());
@@ -96,7 +97,7 @@ test("two copies of a track keep separate item ids for playback and selection", 
   });
   const { rows, menu, onCommand } = tree.root.findByType("viewport" as never).props;
   assert.deepEqual(
-    JSON.parse(rows).map((r: { id: number }) => r.id),
+    JSON.parse(rows).items.map((r: { id: number }) => r.id),
     [41, 42],
   );
   for (const [gesture, id, action] of [
@@ -107,5 +108,25 @@ test("two copies of a track keep separate item ids for playback and selection", 
     onCommand({ nativeEvent: { gesture, id, action, scope: JSON.parse(menu).scope } });
   }
   assert.deepEqual(calls, [42, 41]);
+  const large = Array.from({ length: 10000 }, (_, i) => ({ ...items[0]!, itemId: i }));
+  await act(async () =>
+    tree.update(
+      createElement(PlaylistDetailViewport, {
+        items: large,
+        finding: false,
+        reorderable: true,
+        onAction: () => {},
+      }),
+    ),
+  );
+  const view = () => tree.root.findByType("viewport" as never).props;
+  assert.equal(JSON.parse(view().rows).items.length, 128);
+  await act(async () =>
+    view().onRange({ nativeEvent: { first: 8000, scope: JSON.parse(view().menu).scope } }),
+  );
+  const page = JSON.parse(view().rows);
+  assert.equal(page.total, 10000);
+  assert.equal(page.items[8000 - page.start].id, 8000);
+  assert.equal(page.items.length, 128);
   await act(async () => tree.unmount());
 });

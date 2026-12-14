@@ -10,8 +10,6 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.recyclerview.widget.GridLayoutManager
-import androidx.recyclerview.widget.DiffUtil
-import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import expo.modules.kotlin.AppContext
 import expo.modules.kotlin.viewevent.EventDispatcher
@@ -21,6 +19,11 @@ import org.json.JSONObject
 
 class PlaylistViewportView(context: Context, appContext: AppContext) : ExpoView(context, appContext) {
   private val onCommand by EventDispatcher()
+  private val onRange by EventDispatcher()
+  private var start = 0
+  private var total = 0
+  private var revision = ""
+  private var requested = -1
   private val onTiming by EventDispatcher()
   private val viewport = RecyclerView(context)
   private val model = PlaylistViewportModel()
@@ -33,27 +36,60 @@ class PlaylistViewportView(context: Context, appContext: AppContext) : ExpoView(
     viewport.layoutManager = GridLayoutManager(context, 1)
     viewport.adapter = rows
     viewport.itemAnimator = null
+    viewport.addOnScrollListener(object : RecyclerView.OnScrollListener() {
+      override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
+        val manager = recyclerView.layoutManager as GridLayoutManager
+        val first = manager.findFirstVisibleItemPosition()
+        val range = model.range(first,manager.findLastVisibleItemPosition(),total)
+        if (range.isEmpty() || range.first >= start && range.last < start + model.rows().size) return
+        if (requested >= 0 && kotlin.math.abs(first-requested) < 16) return
+        requested = first
+        onRange(mapOf("scope" to revision,"first" to first))
+      }
+    })
     addView(viewport, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
   }
 
   fun publishRows(json: String?) {
-    val items = JSONArray(json ?: "[]")
+    if (json == null) return
+    val page = JSONObject(json)
+    val items = page.getJSONArray("items")
+    val nextStart = page.getInt("start")
+    val nextTotal = page.getInt("total")
+    val nextRevision = page.getString("scope")
+    if (nextStart < 0 || nextStart + items.length() > nextTotal || items.length() > 128) return
     val incoming = List(items.length()) { index ->
       val item = items.getJSONObject(index)
       val paths = item.optJSONArray("covers") ?: JSONArray()
       PlaylistViewportRow(item.getLong("id"), item.getString("title"), item.optString("detail"),
         List(minOf(4,paths.length())) { paths.getString(it) })
     }
+    val oldStart = start
+    val oldEnd = start + model.rows().size
+    val replaced = total != nextTotal || nextRevision != revision
     if (!model.publish(incoming)) return
-    rows.submitList(model.rows()) {
-      val manager = viewport.layoutManager as GridLayoutManager
-      if (finding) manager.scrollToPositionWithOffset(0,0)
-      else anchor?.let { (id,offset) ->
-        val position = rows.currentList.indexOfFirst { it.id == id }
-        if (position >= 0) manager.scrollToPositionWithOffset(position,offset)
-        anchor = null
-      }
+    requested = -1
+    start = nextStart
+    total = nextTotal
+    revision = nextRevision
+    if (replaced) rows.notifyDataSetChanged()
+    else {
+      // Only newly supplied and dropped cells change. Leave overlapping controls intact.
+      val end = start + incoming.size
+      if (oldStart < start) rows.notifyItemRangeChanged(oldStart,minOf(start,oldEnd)-oldStart)
+      if (oldEnd > end) rows.notifyItemRangeChanged(maxOf(end,oldStart),oldEnd-maxOf(end,oldStart))
+      if (start < oldStart) rows.notifyItemRangeChanged(start,minOf(oldStart,end)-start)
+      if (end > oldEnd) rows.notifyItemRangeChanged(maxOf(start,oldEnd),end-maxOf(start,oldEnd))
     }
+    restore()
+  }
+
+  private fun restore() {
+    if (menu?.optString("scope") != revision || finding) return
+    val (id,offset) = anchor ?: return
+    val position = model.rows().indexOfFirst { it.id == id }
+    if (position >= 0) (viewport.layoutManager as GridLayoutManager).scrollToPositionWithOffset(start+position,offset)
+    anchor = null
   }
 
   fun setLayout(next: String?) {
@@ -63,20 +99,21 @@ class PlaylistViewportView(context: Context, appContext: AppContext) : ExpoView(
 
   fun bindMenu(json: String) {
     val next = JSONObject(json)
-    if (menu?.optString("scope") != next.optString("scope")) anchor = null
+    if (menu?.optString("scope")?.substringBefore("/") != next.optString("scope").substringBefore("/")) anchor = null
     val searching = next.getBoolean("finding")
     if (searching && !finding) {
       val first = viewport.getChildAt(0)
-      if (first != null) anchor = viewport.getChildItemId(first) to first.top
+      if (first != null) anchor = (viewport.getChildViewHolder(first) as Holder).bound to first.top
+      viewport.scrollToPosition(0)
     }
     finding = searching
     menu = next
     rows.notifyItemRangeChanged(0, rows.itemCount)
+    restore()
   }
 
-  private inner class Rows : ListAdapter<PlaylistViewportRow, Holder>(DIFF) {
-    init { setHasStableIds(true) }
-    override fun getItemId(position: Int) = getItem(position).id
+  private inner class Rows : RecyclerView.Adapter<Holder>() {
+    override fun getItemCount() = total
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder {
       val pad = (16 * resources.displayMetrics.density).toInt()
       val root = FrameLayout(parent.context)
@@ -103,7 +140,17 @@ class PlaylistViewportView(context: Context, appContext: AppContext) : ExpoView(
       return Holder(root,title,detail,target,body,cover)
     }
     override fun onBindViewHolder(holder: Holder, position: Int) {
-      val row = getItem(position)
+      val row = model.rows().getOrNull(position - start)
+      if (row == null || menu?.optString("scope") != revision) {
+        holder.bound = -1
+        holder.itemView.visibility = View.INVISIBLE
+        holder.itemView.minimumHeight = (72*resources.displayMetrics.density).toInt()
+        holder.target.bind(null)
+        holder.cover.controller = null
+        return
+      }
+      holder.bound = row.id
+      holder.itemView.visibility = View.VISIBLE
       val grid = (viewport.layoutManager as GridLayoutManager).spanCount > 1
       val size = if (grid) (viewport.width / 2).coerceAtLeast(1) else (40 * resources.displayMetrics.density).toInt()
       holder.body.orientation = if (grid) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
@@ -120,7 +167,7 @@ class PlaylistViewportView(context: Context, appContext: AppContext) : ExpoView(
       holder.detail.setTextColor(config.getInt("secondary"))
       val scope = config.getString("scope")
       holder.target.commandSink = { event ->
-        onCommand(event + mapOf("id" to row.id.toDouble(),"scope" to scope))
+        if (scope == revision && holder.bindingAdapterPosition == position && holder.bound == row.id) onCommand(event + mapOf("id" to row.id.toDouble(),"scope" to scope))
       }
       holder.target.bind(JSONObject(config.toString()).apply {
         val actions = getJSONObject("actions")
@@ -141,12 +188,5 @@ class PlaylistViewportView(context: Context, appContext: AppContext) : ExpoView(
     }
   }
 
-  companion object {
-    private val DIFF = object : DiffUtil.ItemCallback<PlaylistViewportRow>() {
-      override fun areItemsTheSame(old: PlaylistViewportRow, next: PlaylistViewportRow) = old.id == next.id
-      override fun areContentsTheSame(old: PlaylistViewportRow, next: PlaylistViewportRow) = old == next
-    }
-  }
-
-  private class Holder(root: FrameLayout, val title: TextView, val detail: TextView, val target: PlaylistReferenceView, val body: LinearLayout, val cover: SimpleDraweeView) : RecyclerView.ViewHolder(root)
+  private class Holder(root: FrameLayout, val title: TextView, val detail: TextView, val target: PlaylistReferenceView, val body: LinearLayout, val cover: SimpleDraweeView) : RecyclerView.ViewHolder(root) { var bound = -1L }
 }
