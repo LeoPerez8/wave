@@ -1,9 +1,6 @@
-﻿import {
-  type SoundProfile,
-  genrePilotBaseline,
-  strictRecordingIdentity,
-} from "../../packages/core/src/index.ts";
-import { PROFILE_FIELDS, type LibraryCopy } from "./library-baseline.ts";
+import type { SoundProfile } from "../../packages/core/src/index.ts";
+import { hasTriple, hasTen, recordingGroups } from "./recording-groups.ts";
+import type { LibraryCopy } from "./library-baseline.ts";
 import { validAuditCode, type Lookup } from "./profile-coverage.ts";
 
 const counts = () => ({
@@ -28,18 +25,13 @@ export function candidateReach(
   const next = Map.groupBy(retries, (r) => r.id);
   const all = counts();
   const sources: Record<string, ReturnType<typeof counts>> = {};
-  let unresolvedCopies = 0;
-  for (const group of genrePilotBaseline(copies, strictRecordingIdentity).recordings) {
-    if (group.status !== "identified") {
-      unresolvedCopies += group.copies.length;
-      continue;
-    }
-    const origin = [...new Set(group.copies.map((i) => copies[i]!.source))].sort().join("+");
+  const { groups, unresolvedCopies } = recordingGroups(copies);
+  for (const { indices, origin } of groups) {
     let before = false,
       after = false,
       retried = false;
     const codes = new Set<string>();
-    for (const i of group.copies) {
+    for (const i of indices) {
       const id = ids[i];
       if (!id) continue;
       const first = initial.get(id);
@@ -58,10 +50,8 @@ export function candidateReach(
       }
     }
     const found = [...codes].flatMap((c) => profiles.get(c) ?? []);
-    const ten = found.some((profile) => PROFILE_FIELDS.every((key) => profile[key] !== undefined));
-    const triple = found.some(
-      (p) => p.energy !== undefined && p.valence !== undefined && p.acousticness !== undefined,
-    );
+    const ten = found.some(hasTen);
+    const triple = found.some(hasTriple);
     for (const tally of [all, (sources[origin] ??= counts())]) {
       tally.total++;
       if (before) tally.initial++;

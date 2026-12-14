@@ -1,11 +1,6 @@
-﻿import {
-  genrePilotBaseline,
-  strictRecordingIdentity,
-  soundProfilesByIsrc,
-} from "../../packages/core/src/index.ts";
+import { soundProfilesByIsrc } from "../../packages/core/src/index.ts";
+import { hasTriple, hasTen, recordingGroups } from "./recording-groups.ts";
 import type { LibraryCopy } from "./library-baseline.ts";
-import { PROFILE_FIELDS } from "./library-baseline.ts";
-
 type Page = { asked: string[]; rows: { isrc: string; [key: string]: unknown }[] };
 export function pageProfiles(pages: Page[]) {
   return soundProfilesByIsrc(
@@ -27,20 +22,12 @@ export function directReach(
   const profiles = pageProfiles(pages);
   const profile = (video: string | null) =>
     video ? profiles.get(links.get(video) ?? "") : undefined;
-  const complete = (video: string | null) => {
-    const p = profile(video);
-    return p?.energy !== undefined && p.valence !== undefined && p.acousticness !== undefined;
-  };
+  const complete = (video: string | null) => hasTriple(profile(video));
   const library = counts();
   const sources: Record<string, ReturnType<typeof counts>> = {};
-  let unresolvedCopies = 0;
-  for (const group of genrePilotBaseline(copies, strictRecordingIdentity).recordings) {
-    if (group.status !== "identified") {
-      unresolvedCopies += group.copies.length;
-      continue;
-    }
-    const rows = group.copies.map((i) => copies[i]!);
-    const origin = [...new Set(rows.map((x) => x.source))].sort().join("+");
+  const { groups, unresolvedCopies } = recordingGroups(copies);
+  for (const { indices, origin } of groups) {
+    const rows = indices.map((i) => copies[i]!);
     const videos = new Set(rows.flatMap((x) => (x.videoId ? [x.videoId] : [])));
     const video = videos.size === 1 ? [...videos][0]! : null;
     const p = profile(video);
@@ -48,7 +35,7 @@ export function directReach(
       tally.total++;
       if (video && links.has(video)) tally.linked++;
       if (complete(video)) tally.complete++;
-      if (p && PROFILE_FIELDS.every((k) => p[k] !== undefined)) tally.allTen++;
+      if (p && hasTen(p)) tally.allTen++;
     }
   }
   const transitions = { total: 0, complete: 0, firstComplete: 0, oneSide: 0 };
