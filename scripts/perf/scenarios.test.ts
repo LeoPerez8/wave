@@ -88,3 +88,26 @@ describe("the weak phone's read-only steps (#1550)", () => {
     assert.deepEqual(scenario?.teardown, [{ kind: "back" }]);
   });
 });
+
+it("holds the named playlist on its tab, then dismisses without editing", () => {
+  const scenario = findScenario("hold-playlist");
+  assert.deepEqual(scenario?.setup, [{ kind: "tap", target: { desc: "Playlists" } }]);
+  assert.deepEqual(scenario?.steps({ ...config, playlist: "Road" }), [
+    { measure: "menu", action: { kind: "hold", target: { text: "Road" }, durationMs: 800 } },
+  ]);
+  assert.deepEqual(scenario?.teardown, [{ kind: "back" }]);
+  assert.equal(scenario?.needsPlaylist, true);
+});
+
+it("measures the result of Select separately from opening the native menu", () => {
+  const scenario = findScenario("select-playlist");
+  assert.deepEqual(
+    scenario?.steps({ ...config, playlist: "Road" }).map((s) => [s.measure, s.expect?.mark]),
+    [
+      ["menu", undefined],
+      ["select", "playlist.selected"],
+    ],
+  );
+  assert.deepEqual(localTarget({ text: "Select" }, "pt-BR"), { text: "Selecionar" });
+  assert.deepEqual(scenario?.teardown, [{ kind: "back" }]);
+});

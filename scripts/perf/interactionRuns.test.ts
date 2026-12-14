@@ -1,0 +1,108 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { assessInteractions as assessInteractionsForTest } from "../../packages/core/src/index.ts";
+import {
+  windowFromSteps,
+  compareRuns,
+  resolveAttempts,
+  type TraceWindow,
+} from "./interactionRuns.ts";
+
+test("join overlapping actions by frame token, never the next available frame", () => {
+  const window: TraceWindow = {
+    run: "1",
+    action: "tab",
+    intended: 4,
+    events: [
+      { id: "a", inputMs: 1, readyMs: 15, token: "17" },
+      { id: "b", inputMs: 7, readyMs: 10, token: "13" },
+      { id: "c", inputMs: 11, outcome: "cancelled" },
+      { id: "d", inputMs: 12, readyMs: 13, token: "19" },
+    ],
+    frames: [
+      { token: "13", presentedMs: 12, deadlineMs: 12 },
+      { token: "17", presentedMs: 20, deadlineMs: 19 },
+    ],
+  };
+  const result = resolveAttempts(window);
+  assert.deepEqual(
+    result.map((x) => (x.outcome === "presented" ? x.presentedMs : x.outcome)),
+    [20, 12, "cancelled", "missing"],
+  );
+});
+
+test("paired windows require the full plan, matching workloads and three distinct runs", () => {
+  const windows = Array.from({ length: 3 }, (_window, run) => ({
+    run: String(run),
+    action: "tab",
+    intended: 400,
+    events: Array.from({ length: 400 }, (_, i) => ({
+      id: String(i),
+      inputMs: i * 50,
+      readyMs: i * 50 + 1,
+      token: String(i),
+    })),
+    frames: Array.from({ length: 400 }, (_, i) => ({
+      token: String(i),
+      presentedMs: i * 50 + 10,
+      deadlineMs: i * 50 + 11,
+    })),
+  }));
+  const before = {
+    build: "81f87e636",
+    device: "weak",
+    hz: 60,
+    fixture: "reference",
+    load: "quiet",
+    windows,
+  };
+  const after = { ...before, build: "candidate" };
+  const plan = { tab: "warm" } as const;
+  assert.equal(compareRuns(plan, before, after).pass, true);
+  assert.equal(compareRuns({ ...plan, menu: "warm" }, before, after).pass, false);
+  assert.equal(compareRuns(plan, before, { ...after, windows: windows.slice(1) }).pass, false);
+  assert.equal(compareRuns(plan, before, { ...after, fixture: "10000" }).pass, false);
+  assert.equal(
+    compareRuns(plan, before, { ...after, windows: windows.map((w) => ({ ...w, run: "1" })) }).pass,
+    false,
+  );
+  assert.equal(
+    compareRuns(plan, before, {
+      ...after,
+      windows: windows.map((w) => ({
+        ...w,
+        frames: w.frames.map((f) => ({ ...f, deadlineMs: 0 })),
+      })),
+    }).pass,
+    false,
+  );
+});
+
+test("a late content callback cannot take credit for an earlier draw", () => {
+  const frames = [{ token: "f", atMs: 30, completedMs: 22, deadlineMs: 25 }];
+  const stamp = {
+    id: 2,
+    kind: "tab",
+    origin: "lift",
+    outcome: "settled",
+    inputMs: 5,
+    contentMs: 21,
+    drawMs: 22,
+  };
+  const step = {
+    flushComplete: true,
+    displayFrames: frames,
+    interactionMarks: [JSON.stringify(stamp)],
+  };
+  const resolve = (contentMs: number) =>
+    resolveAttempts(
+      windowFromSteps("one", "tab", [
+        { ...step, interactionMarks: [JSON.stringify({ ...stamp, contentMs })] },
+      ]),
+    );
+  assert.deepEqual(resolve(21), [
+    { id: "0:2", inputMs: 5, readyMs: 21, outcome: "presented", clock: "native", presentedMs: 30 },
+  ]);
+  assert.equal(assessInteractionsForTest(resolve(23)).measured, 0);
+  assert.equal(resolveAttempts(windowFromSteps("one", "tab", [{}]))[0]?.outcome, "missing");
+});

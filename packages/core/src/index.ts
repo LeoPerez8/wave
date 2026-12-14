@@ -4521,3 +4521,8 @@ export type {
   StyleEvidenceProvenance,
   StyleEvidenceScope,
 } from "./styleEvidence.ts";
+export {
+  assessInteractions,
+  compareInteractions,
+  type InteractionAttempt,
+} from "./interactionBudget.ts";

@@ -147,7 +147,7 @@ const [{ PlaylistItems }, { PlaylistsList }, { usePlaylistDates }, { setTypedRel
       ),
       "./routes": stubModule("export const openPlaylist=()=>null,prefetchPlaylist=()=>null"),
       "./TrackList": stubModule("export const songCount=()=>null"),
-      "@/perf/perf": stubModule("export const useRenderCount=()=>null"),
+      "@/perf/perf": stubModule("export const useRenderCount=()=>null,perfMark=()=>{}"),
       "@/ytmusic/listDownloadProgress": stubModule("export const useListDownloadProgress=()=>null"),
       "@/lib/useListScroll": stubModule("export const usePageListOffset=()=>null"),
       "expo-router": stubModule("export const useScrollToTop=()=>null"),

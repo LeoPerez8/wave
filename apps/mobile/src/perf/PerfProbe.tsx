@@ -6,6 +6,7 @@ import { scheduleOnRN } from "react-native-worklets";
 
 import { LibraryStore } from "@/library/LibraryStore";
 
+import { libraryReadTotals } from "@/log/slowLibraryReads";
 import { appRuntime } from "@/library/runtime";
 import {
   nowPlayingListenerCount,
@@ -145,6 +146,7 @@ export function PerfProbe() {
       true,
     );
     registerPerfMeta("listeners", listenerCounts);
+    registerPerfMeta("libraryReads", libraryReadTotals);
     const show = Keyboard.addListener("keyboardDidShow", () => perfMark("keyboard.show"));
     const hide = Keyboard.addListener("keyboardDidHide", () => perfMark("keyboard.hide"));
     let shown: boolean | null = null;
