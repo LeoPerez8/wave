@@ -94,6 +94,7 @@ interface Pending<E> {
   readonly done: Indexed<E>[];
   /** The prepared entries by key, filled as [done] is; null without keys. */
   readonly keyed: Map<Key, Indexed<E>> | null;
+  readonly rowsByKey: Map<Key, unknown> | null;
   readonly normalize: (text: string) => string;
 }
 
@@ -102,6 +103,8 @@ interface Current<E> {
   readonly entries: readonly Indexed<E>[];
   /** The entries by key, when the rows were given with keys. */
   readonly byKey: ReadonlyMap<Key, Indexed<E>> | null;
+  /** Original keyed rows let unchanged patches retain both hits and prepared text. */
+  readonly rowsByKey: ReadonlyMap<Key, unknown> | null;
 }
 
 /** Whether [a] and [b] are searched by the same texts. */
@@ -192,6 +195,7 @@ export const createSearchCatalog = <S extends string, E extends SearchEntry>(
       keyOf: keyOf as ((row: unknown) => Key) | undefined,
       done: [],
       keyed: keyOf === undefined ? null : new Map(),
+      rowsByKey: keyOf === undefined ? null : new Map(),
       normalize: memoize(normalizeSearchText),
     };
   };
@@ -228,28 +232,44 @@ export const createSearchCatalog = <S extends string, E extends SearchEntry>(
       for (const source of bySource.values()) {
         const pending = source.pending;
         if (pending === null) continue;
-        const { rows, done, entryOf, keyOf, keyed, normalize } = pending;
+        const { rows, done, entryOf, keyOf, keyed, rowsByKey, normalize } = pending;
         const before = keyOf === undefined ? null : (source.current?.byKey ?? null);
         const start = done.length;
         const end = Math.min(rows.length, start + left);
         for (let order = start; order < end; order++) {
           const row = rows[order];
-          const entry = entryOf(row);
           const key = keyed === null ? undefined : keyOf!(row);
           const last = key === undefined ? undefined : before?.get(key);
+          const sameRow = key !== undefined && source.current?.rowsByKey?.get(key) === row;
+          if (
+            last !== undefined &&
+            sameRow &&
+            last.order === order &&
+            last.group === source.group
+          ) {
+            done.push(last);
+            keyed!.set(key!, last);
+            rowsByKey!.set(key!, row);
+            continue;
+          }
+          const entry = entryOf(row);
           let item: Indexed<E>;
           if (last !== undefined && sameTexts(last.entry, entry)) {
-            item = { ...last, entry, group: source.group, order };
+            const currentEntry = sameRow ? last.entry : entry;
+            item = { ...last, entry: currentEntry, group: source.group, order };
           } else {
             item = prepareSearchEntry(entry, source.group, order, normalize);
             prepared++;
           }
           done.push(item);
-          if (key !== undefined) keyed!.set(key, item);
+          if (key !== undefined) {
+            keyed!.set(key, item);
+            rowsByKey!.set(key, row);
+          }
         }
         left -= end - start;
         if (done.length === rows.length) {
-          source.current = { rows, entries: done, byKey: keyed };
+          source.current = { rows, entries: done, byKey: keyed, rowsByKey };
           source.pending = null;
           changed = true;
         }

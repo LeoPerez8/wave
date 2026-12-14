@@ -125,6 +125,21 @@ const songChange = {
 };
 library.songs = catalog.rows("songs") as Row[];
 
+// A committed scan/tag edit that changes the searchable credit while leaving
+// the song's read-order key (title) alone. Unchanged row identities and index
+// entries should be reused instead of allocating across the 50k source.
+const credited = { ...library.songs[0]!, also: ["Updated artist", "Updated album"] };
+const creditStarted = performance.now();
+const creditPrepared = catalog.stats().prepared;
+catalog.patch("songs", [credited], (a, b) => a.name.localeCompare(b.name) || a.id - b.id);
+const creditSteps = drain();
+const creditChange = {
+  elapsed: performance.now() - creditStarted,
+  longest: Math.max(...creditSteps),
+  prepared: catalog.stats().prepared - creditPrepared,
+};
+library.songs = catalog.rows("songs") as Row[];
+
 const index = catalog.index()!;
 const typing = time(() => {
   for (const query of ["l", "lo", "lov", "love", "love s", "love sa"])
@@ -146,5 +161,8 @@ console.log(
 console.log(`| Sources read again unchanged | ${ms(whole)} (whole rebuild) | ${ms(unchanged)} |`);
 console.log(
   `| One song edit by id | ${ms(whole)} (whole rebuild) | ${ms(performance.now() - songStarted)} total, ${songChange.prepared} rows prepared in ${songChange.steps} steps; longest ${ms(songChange.longest)} |`,
+);
+console.log(
+  `| One song credit edit, read order unchanged | � | ${ms(creditChange.elapsed)}, ${creditChange.prepared} rows prepared, longest ${ms(creditChange.longest)} |`,
 );
 console.log(`| Typing "love sa" (6 searches, 200 a kind) | same | ${ms(typing)} |`);
