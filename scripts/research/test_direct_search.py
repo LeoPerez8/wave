@@ -41,6 +41,12 @@ class Search(unittest.TestCase):
         self.assertEqual(result["withRivals"], 1)
         self.assertEqual(result["falseSingleton"], 1)
 
+    def test_case_variants_are_removed_from_rivals(self):
+        result = measure([(track, code, [[candidate(1, code.lower())]])])
+        self.assertEqual(result["literalRetrieved"], 0)
+        self.assertEqual(result["retrieved"], 1)
+        self.assertEqual(result["withRivals"], 0)
+
     def test_empty(self):
         result = measure([(track, code, [[], [], []])])
         self.assertEqual(result["total"], 1)
