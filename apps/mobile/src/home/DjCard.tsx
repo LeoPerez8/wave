@@ -17,7 +17,7 @@ import {
 } from "@wave/core";
 import IconPlus from "@tabler/icons-react-native/IconPlus";
 import IconPlayerPlay from "@tabler/icons-react-native/IconPlayerPlay";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ActivityIndicator, View } from "react-native";
 
 import { ArtistImage } from "@/catalog/ArtistImage";
@@ -38,6 +38,7 @@ import { AccountPhoto } from "@/settings/AccountPhoto";
 import { usePlayedArtist } from "@/stats/PlayedEntityViews";
 import { useThemeColor } from "@/theme/useThemeColor";
 import type { ArtistRow } from "@wave/client";
+import { artworkUri } from "@wave/client/artworkUri";
 
 import type { MixIndexes } from "./mixKnown";
 import { homeRecommendationSnapshot } from "./recommendationSnapshot";
@@ -354,6 +355,90 @@ export function DjCard() {
       )}
     </View>
   );
+}
+
+/** The live data and actions for Home's native DJ card, derived from DJ's same saved state. */
+export function useDjHomeNativePresentation() {
+  const { strings } = useLocalisation();
+  const rememberedState = djRemembered.useValue();
+  const remembered = rememberedState.tiles;
+  const jam = useDjCardJam();
+  const look = usePersonLook(jam !== null);
+  const library = useSnapshotLibrary();
+  const faces = useMemo(
+    () =>
+      djCardArtists({
+        remembered,
+        played: library?.topArtists ?? [],
+        artists: library?.artists ?? [],
+      }),
+    [remembered, library],
+  );
+  const artists = useMemo(
+    () => new Map((library?.artists ?? []).map((artist) => [artist.id, artist])),
+    [library],
+  );
+  const hasSelection = jam !== null || remembered.length > 0;
+  const selection = djCardSelection(remembered, DJ_CARD_NAMES);
+  const firstJamPerson = jam?.people[0];
+  const personLook = firstJamPerson === undefined ? undefined : look(firstJamPerson);
+  const image =
+    jam !== null
+      ? (personLook?.photo ?? undefined)
+      : (() => {
+          const face = faces[0];
+          const artist =
+            face?.libraryId === null || face === undefined
+              ? undefined
+              : artists.get(face.libraryId);
+          return artist === undefined ? undefined : artworkUri(artist, "medium");
+        })();
+  const detail =
+    jam !== null
+      ? djCardJamLine(jam.people, DJ_CARD_NAMES, strings)
+      : hasSelection
+        ? strings.home.djCard.selection(selection.names, selection.more)
+        : strings.dj.cardDetail;
+  const [done, setDone] = useState<DjDone>("idle");
+  const runner = useRef<DjDoneRunner | null>(null);
+  useEffect(() => {
+    const created = djDone(setDone, () => setDone("idle"));
+    runner.current = created;
+    return () => {
+      created.cancel();
+      runner.current = null;
+    };
+  }, []);
+  const play = useCallback(() => {
+    if (!hasSelection) return;
+    void runner.current?.run((signal) =>
+      jam === null
+        ? startDj(remembered, rememberedState.settings, signal)
+        : startJam(jam.members, rememberedState.settings, signal),
+    );
+  }, [hasSelection, jam, remembered, rememberedState.settings]);
+  const failed = done === "failed" || done === "empty";
+  return {
+    title: strings.dj.title,
+    detail,
+    artwork: image ?? null,
+    hasSelection,
+    loading: done === "loading",
+    failed,
+    hint: !hasSelection
+      ? strings.dj.cardAction
+      : done === "empty"
+        ? strings.dj.noSongsFound
+        : done === "failed"
+          ? strings.playbackText.couldntLoadRecommendations
+          : undefined,
+    playLabel: strings.dj.play,
+    loadingLabel: strings.dj.starting,
+    retryLabel: strings.playbackText.tryAgain,
+    cardAction: strings.dj.cardAction,
+    onPlay: play,
+    onOpen: openDj,
+  };
 }
 
 const absoluteFill = { position: "absolute", top: 0, right: 0, bottom: 0, left: 0 } as const;
