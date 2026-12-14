@@ -39,7 +39,8 @@ class PlaylistReferenceHost(private val maxRows: Int = 200, private val maxInten
     // Revisions belong to the publishing runtime and continue across account switches.
     if (previous != null && next.revision <= previous.revision) return false
     if (previous?.accountId != next.accountId) acceptedIds.clear()
-    current = next
+    // The publisher may recycle mutable row and action collections for the next revision.
+    current = next.copy(rows = next.rows.map { it.copy(actions = it.actions.toSet()) })
     invalidated.clear()
     return true
   }
