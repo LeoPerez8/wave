@@ -1,12 +1,16 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { mock, test } from "node:test";
 import { createElement, memo, useLayoutEffect, useSyncExternalStore } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 
-import { useFollowWhileShown } from "./closedFollow.ts";
+import { CLOSED_CATCH_UP_MS, useFollowWhileShown } from "./closedFollow.ts";
 
-// Closed, Now Playing follows nothing: a song change renders neither the sheet nor its player
-// (#1547). Opening catches up in its first commit.
+// Closed, Now Playing doesn't follow a song change as it happens: the change renders neither the
+// sheet nor its player (#1547). Once playback has been quiet for CLOSED_CATCH_UP_MS it catches up
+// once, so an open finds the playing song drawn instead of rendering it on the tap (#2237).
+// Opening before then catches up in its first commit.
+
+mock.timers.enable({ apis: ["setTimeout"] });
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -67,10 +71,48 @@ test("closed, a song change renders neither the sheet nor its player", async () 
     await act(() => sheet.song.set("c"));
     assert.deepEqual(sheet.sheetRenders, []);
     assert.deepEqual(sheet.playerRenders, []);
-    assert.equal(sheet.song.listenerCount(), 0, "closed, it doesn't subscribe to the store");
   } finally {
     await sheet.unmount();
   }
+});
+
+test("closed, the sheet catches up once playback has been quiet, a burst of changes rendering once", async () => {
+  const sheet = await mount(false);
+  try {
+    await act(() => sheet.song.set("b"));
+    await act(() => mock.timers.tick(CLOSED_CATCH_UP_MS - 1));
+    await act(() => sheet.song.set("c"));
+    await act(() => mock.timers.tick(CLOSED_CATCH_UP_MS - 1));
+    assert.deepEqual(sheet.playerRenders, [], "each change restarts the wait");
+    await act(() => mock.timers.tick(1));
+    assert.deepEqual(sheet.playerRenders, ["c"]);
+    assert.deepEqual(sheet.committed, ["c"]);
+    // Opening then has nothing left to render for the song.
+    await act(() => sheet.show(true));
+    assert.deepEqual(sheet.playerRenders, ["c"]);
+  } finally {
+    await sheet.unmount();
+  }
+});
+
+test("a catch-up that would read the same song renders nothing", async () => {
+  const sheet = await mount(false);
+  try {
+    await act(() => sheet.song.set("b"));
+    await act(() => sheet.song.set("a"));
+    await act(() => mock.timers.tick(CLOSED_CATCH_UP_MS));
+    assert.deepEqual(sheet.sheetRenders, []);
+  } finally {
+    await sheet.unmount();
+  }
+});
+
+test("unmounted while waiting, the sheet stops listening", async () => {
+  const sheet = await mount(false);
+  await act(() => sheet.song.set("b"));
+  await sheet.unmount();
+  assert.equal(sheet.song.listenerCount(), 0);
+  await act(() => mock.timers.tick(CLOSED_CATCH_UP_MS));
 });
 
 test("opening after a song change shows the playing song in its first commit", async () => {
@@ -117,7 +159,6 @@ test("closing keeps the song shown last, and later changes wait for the next ope
     sheet.playerRenders.length = 0;
     await act(() => sheet.song.set("c"));
     assert.deepEqual(sheet.sheetRenders, []);
-    assert.equal(sheet.song.listenerCount(), 0);
     // An unrelated re-render while closed still holds the last shown song, not the new one.
     await act(() => sheet.show(false, 1));
     assert.deepEqual(sheet.sheetRenders, ["b"]);

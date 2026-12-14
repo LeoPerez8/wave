@@ -198,6 +198,8 @@ describe("runPerf on the simulated phone", () => {
       "push-empty/idle/pop",
       "now-playing/idle/open",
       "now-playing/idle/close",
+      "now-playing-skipped/idle/open",
+      "now-playing-skipped/idle/close",
       "now-playing-first/idle/open",
       "queue/idle/open",
       "queue/idle/close",

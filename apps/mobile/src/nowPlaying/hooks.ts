@@ -75,7 +75,7 @@ export const useTrackDetails = (trackId: string | null, shown = true): TrackDeta
 
 /**
  * The YT Music song [trackId] streams, as the queue keeps it (`queuedYtSong`):
- * null for a Library track. Closed, it subscribes to nothing (#1547).
+ * null for a Library track. Closed, it catches up once playback is quiet (`closedFollow.ts`).
  */
 export const usePlayingYtSong = (trackId: string | null, shown = true): NativeYtSong | null => {
   const track = useFollowWhileShown(
@@ -109,7 +109,7 @@ export const useDownloadedFile = (
 /**
  * The palette Now Playing is tinted from: the Library track's artwork's, or a
  * YT Music song's cached cover's (kept with the queue's tracks). Closed, it
- * subscribes to nothing (#1547).
+ * catches up once playback is quiet (`closedFollow.ts`).
  */
 export const useNowPlayingPalette = (
   trackId: string | null,

@@ -51,6 +51,57 @@ class PlayerTargetTest {
     expectTarget(settings, 375f, 40f)
   }
 
+  // The closed player stays drawn out of sight (#2237), so its first open doesn't record and
+  // upload the whole player on the tap. Drawn or not, a closed player takes no touch.
+  @Test fun aClosedPlayerDrawnOutOfSightStillLetsTapsThrough() {
+    player.drawHidden(true)
+    player.present(false)
+    assertEquals(View.VISIBLE, player.visibility)
+    val library = screen.place(View(context), 100, 700, 100, 100)
+    val settings = screen.place(View(context), 340, 10, 60, 60)
+    player.place(View(context), 100, 700, 100, 100)
+    expectTarget(library, 150f, 750f)
+    expectTarget(settings, 375f, 40f)
+    player.present(true)
+    expectTarget(player, 375f, 40f)
+    player.present(false)
+    assertEquals(View.VISIBLE, player.visibility)
+    expectTarget(settings, 375f, 40f)
+  }
+
+  @Test fun aClosedPlayerDrawnOutOfSightSendsTheSongItsGestures() {
+    player.drawHidden(true)
+    player.present(false)
+    val song = screen.place(View(context), 0, 160, 400, 70)
+    val cover = player.place(View(context))
+    val received = mutableListOf<Int>()
+    for (target in listOf(song, cover)) {
+      target.setOnTouchListener { view, event ->
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) received.add(view.id)
+        true
+      }
+    }
+    val start = SystemClock.uptimeMillis()
+    for ((action, time) in listOf(MotionEvent.ACTION_DOWN to start, MotionEvent.ACTION_UP to start + 45)) {
+      val event = MotionEvent.obtain(start, time, action, 200f, 190f, 0)
+      try {
+        root.dispatchTouchEvent(event)
+      } finally {
+        event.recycle()
+      }
+    }
+    assertEquals(listOf(song.id), received)
+    expectTarget(song, 200f, 190f)
+  }
+
+  @Test fun tabsStillStopDrawingWhileHidden() {
+    val tab = root.place(TabSurface(context, app))
+    tab.present(false)
+    assertEquals(View.INVISIBLE, tab.visibility)
+    tab.present(true)
+    assertEquals(View.VISIBLE, tab.visibility)
+  }
+
   @Test fun anOverlappingQueueCannotStealTheActivePageTouchDuringASwipe() {
     player.present(true)
     val controls = player.place(TabSurface(context, app))

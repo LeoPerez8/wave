@@ -7,6 +7,7 @@ import android.graphics.Paint
 import android.graphics.Rect
 import android.view.View
 import android.view.View.MeasureSpec
+import android.widget.FrameLayout
 import expo.modules.kotlin.AppContext
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -54,21 +55,42 @@ class TabSurfaceLayoutTest {
     pages.forEach { assertEquals(Rect(0, 200, 1080, 2000), it.bounds()) }
   }
 
-  @Test fun artworkTitleAndArtistKeepTheSameInsetAsTheScrubber() {
+  @Test fun returningFromQueueKeepsArtworkTitleArtistAndAlbumAlignedWithTheScrubber() {
+    val pane = FrameLayout(context)
+    surface.addView(pane, 976, 1600)
     val children = listOf(
-      Rect(52, 310, 1028, 1286),
-      Rect(52, 1320, 940, 1390),
-      Rect(52, 1400, 1028, 1460),
-      Rect(52, 1650, 1028, 1770),
+      Rect(0, 310, 976, 1286), // cover
+      Rect(0, 1320, 888, 1390), // title beside Favorite
+      Rect(0, 1400, 976, 1460), // artist
+      Rect(0, 1470, 976, 1530), // album
     ).map { rect ->
       val view = View(context)
-      surface.addView(view, rect.width(), rect.height())
-      view.layout(rect.left, rect.top, rect.right, rect.bottom)
+      pane.addView(view, FrameLayout.LayoutParams(rect.width(), rect.height()).apply {
+        topMargin = rect.top
+      })
       view to rect
     }
+    val scrubber = View(context)
+    surface.addView(scrubber, 976, 120)
     surface.present(true)
     layoutAgain()
-    children.forEach { (view, expected) -> assertEquals(expected, view.bounds()) }
+    pane.layout(52, 0, 1028, 1600)
+    scrubber.layout(52, 1650, 1028, 1770)
+    repeat(2) {
+      surface.activate(false)
+      surface.present(false)
+      surface.present(true)
+      surface.activate(true)
+      layoutAgain()
+      assertEquals(Rect(52, 1650, 1028, 1770), scrubber.bounds())
+      children.forEach { (view, expected) ->
+        val bounds = view.bounds()
+        surface.offsetDescendantRectToMyCoords(pane, bounds)
+        assertEquals(scrubber.left, bounds.left)
+        assertEquals(expected.top, bounds.top)
+        assertEquals(expected.width(), bounds.width())
+      }
+    }
   }
 
   @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
