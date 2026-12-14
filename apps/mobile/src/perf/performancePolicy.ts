@@ -1000,6 +1000,10 @@ export const SONG_ROW_SITES: Record<string, Exception> = {
 };
 /** Core's song row view is computed once per song and state, by the song list's model. */
 export const SONG_ROW_VIEW_SITES: Record<string, Exception> = {
+  "songs/songListModel.ts#nativeSongRowPresentation": {
+    reason:
+      "The native playlist receives display primitives and raw cover paths from the same model.",
+  },
   "songs/songListModel.ts#songRowPresentation": {
     reason: "The model's memoized presentation of one row: Core's view of its source and state.",
   },
