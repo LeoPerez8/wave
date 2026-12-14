@@ -153,3 +153,27 @@ Yield remains 0 of 100. First play, appends, seams, listening preference and the
 of styles remain unmeasured. Connect qualified resident profiles and repeat development
 before freezing tolerances, feature versions or sampling. Reserve fresh ordinary and
 randomized evaluation sessions for later. No ballot or votes were created.
+
+### Development replay with provisional streaming evidence (#2164)
+
+Run `python -B scripts/research/stream_search.py --online --max-requests 300`
+with online correction enabled, then `node scripts/genre-pilot/measure-profile-reach.ts --radio`
+on the same private pilot workspace. Keep responses and per-song orders local.
+
+The first 25 signed-out radios had zero qualified transitions at selection.
+Retrospective links and observed Library codes covered 24/225 transitions.
+Adding streaming search and provisional profiles brought this to 116/225.
+We tuned the relevance window on these radios, then kept it fixed for
+25 more development radios. The latter had 101/225 measurable transitions.
+
+Across both groups, 161/250 stream slots, 141/200 Library slots and 39/50
+seeds had usable study profiles. Of 72 comparable neighboring pairs, 16
+had sufficient sound evidence. Seed-aware replay changed two queues in
+the first group and one in the second. Across 217 measurable transitions
+the sum of weighted jumps fell from 36.15785 to 35.78840. Tail-only replay
+reached 35.37140 but increased aggregate seed drift from 10.68456 to
+10.69553. Seed-aware replay reduced drift to 10.65413.
+
+These are retrospective proxies using unverified recording matches.
+Missing edges stay in coverage denominators. Neither group qualifies for
+blind voting or production coverage. The experiment stays off by default.
