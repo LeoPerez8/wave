@@ -21,7 +21,15 @@ def replay(cases, tolerance_ms):
             counts["correct"] += eligible[0].upper() == truth
         if any(code.upper() != truth for code, _, _ in exact):
             counts["negatives"] += 1
-            counts["false_accepts"] += sum(c.upper() != truth for c in eligible) == 1
+            false = sum(c.upper() != truth for c in eligible) == 1
+            counts["false_accepts"] += false
+            kind = (
+                "removed"
+                if any(c.upper() == truth for c, _, _ in exact)
+                else "already_absent"
+            )
+            counts[kind] += 1
+            counts[kind + "_false"] += false
     return counts
 
 

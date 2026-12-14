@@ -26,20 +26,25 @@ def collect(track, read_page):
     return pages
 
 
+def normalized_code(row):
+    return (row.get("isrc") or "").upper()
+
+
 def measure(cases):
     counts = Counter()
     for track, truth, pages in cases:
         counts["total"] += 1
         rows = [r for page in pages for r in page]
-        counts["initial"] += any(r.get("isrc") == truth for r in pages[0])
-        counts["retrieved"] += any(r.get("isrc") == truth for r in rows)
+        counts["literalRetrieved"] += any(r.get("isrc") == truth for r in rows)
+        counts["initial"] += any(normalized_code(r) == truth for r in pages[0])
+        counts["retrieved"] += any(normalized_code(r) == truth for r in rows)
         counts["triedFallback"] += len(pages) > 1
         counts["saturated"] += any(len(p) == 50 for p in pages)
         counts["empty"] += not rows
 
         def compatible_codes(options):
             matching = set(matching_ids(track, options))
-            return {r.get("isrc") for r in options if str(r["id"]) in matching}
+            return {normalized_code(r) for r in options if str(r["id"]) in matching}
 
         def single(codes):
             return len(codes) == 1 and bool(
@@ -55,17 +60,21 @@ def measure(cases):
             counts["uniqueCorrect"] += truth in codes
         # Reuse only the alternatives actually returned. Do not run new
         # searches after removing the target or count this as ordinary precision.
-        rivals = [row for row in rows if row.get("isrc") != truth]
+        rivals = [row for row in rows if normalized_code(row) != truth]
         if rivals:
             counts["withRivals"] += 1
-            counts["falseSingleton"] += single(compatible_codes(rivals))
-        if any(row.get("isrc") == truth for row in rows) and not any(
-            row.get("isrc") == truth for row in pages[0]
+            false = single(compatible_codes(rivals))
+            counts["falseSingleton"] += false
+            kind = "removed" if len(rivals) < len(rows) else "alreadyAbsent"
+            counts[kind] += 1
+            counts[kind + "False"] += false
+        if any(normalized_code(row) == truth for row in rows) and not any(
+            normalized_code(row) == truth for row in pages[0]
         ):
             hit = next(
                 i
                 for i, page in enumerate(pages)
-                if any(r.get("isrc") == truth for r in page)
+                if any(normalized_code(r) == truth for r in page)
             )
             counts["leadArtist" if queries(track)[hit][1] else "titleOnly"] += 1
     return counts

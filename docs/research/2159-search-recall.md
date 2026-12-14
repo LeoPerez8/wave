@@ -54,7 +54,8 @@ The pilot title, overlapping artist and duration filter retained the expected
 code in 193 cases. It left 23 with conflicting codes. Among 171 searches with
 one compatible code, 170 agreed (99.4%). Removing all occurrences of the reference
 left alternatives for 102 queries. In 23 of those, the same filter would now
-produce a single wrong code. This stress test reuses returned pages and excludes
+produce a single wrong code. This includes 22/97 after a reference was removed
+and 1/5 where it was absent from the returned rows. This stress test reuses returned pages and excludes
 queries with no alternatives. It is separate from ordinary accuracy.
 
 This link-selected sample overrepresents downloads with editorial links and
@@ -114,6 +115,8 @@ matches, 143 codes agreed literally. Uppercasing recovered nine more (152/163,
 93.3%, descriptive Wilson 95% interval 88.3?96.2%). No marked versions passed
 among 45 complete marked pages. With all occurrences of the reference removed,
 17 of 55 queries with exact title-credit rivals would accept another code.
+That includes 7/28 after removing the reference from exact matches and 10/27
+where it was already absent from those matches.
 Different codes can refer to the same audio. Common upstream sources remain possible.
 
 Run scripts/research/blind_replay.py inside the private 2159-blind directory
