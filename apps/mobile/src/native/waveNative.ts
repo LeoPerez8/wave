@@ -163,7 +163,7 @@ declare class WaveNativeModule extends NativeModule<WaveNativeEvents> {
     revision: number,
     accountId: string,
     rows: readonly PlaylistReferenceRow[],
-  ): boolean;
+  ): Promise<boolean>;
   /** Accepts one current capability and emits its ordered intent exactly once. */
   acceptPlaylistReferenceIntent(
     revision: number,

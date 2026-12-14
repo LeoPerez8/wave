@@ -172,7 +172,7 @@ class WaveNativeModule : Module() {
     Function("hasAllFilesAccess") { Environment.isExternalStorageManager() }
 
     /** Publishes bounded, Core-approved playlist rows and capabilities for the native reference path. */
-    Function("publishPlaylistReference") { revision: Long, accountId: String, rows: List<Map<String, Any?>> ->
+    AsyncFunction("publishPlaylistReference") { revision: Long, accountId: String, rows: List<Map<String, Any?>> ->
       val parsed = rows.map { row ->
         PlaylistReferenceRow(
           id = (row["id"] as? Number)?.toLong() ?: -1,
