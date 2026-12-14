@@ -13,6 +13,14 @@ import { LOOKS_PUBLISHED_MAX, ORBIT_SUMMARY_MAX_BYTES } from "@wave/core";
 export const SYNC_LIMITS = {
   /** The largest request body, in bytes. A first push of a large history goes in batches under it. */
   maxBodyBytes: 2 * 1024 * 1024,
+  /**
+   * The largest `POST /v1/push` body, in bytes, refused by its declared length before the session
+   * check and the body are read (#2222). The app's batches stay under Core's
+   * `SYNC_PUSH_BATCH.maxBytes` (64 KB) and an app from before them sent 100 rows: this takes
+   * both. An app from before #1889 sends 1,000 rows, about 320 KB: one such phone sent a batch
+   * the service refused (400) every few minutes, each at 6–10 ms of CPU, past every other request.
+   */
+  maxPushBytes: 192 * 1024,
   maxSongs: 100_000,
   maxPlaylists: 5_000,
   maxPlaylistEntries: 250_000,

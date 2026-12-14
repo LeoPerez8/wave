@@ -273,7 +273,13 @@ const tooMany = (limit: SyncLimitName, at: number): Answer =>
   );
 
 /** Why a request was refused before reaching a route, in the order the log lists them. */
-const REFUSALS = ["malformed_token", "unknown_session", "held_address", "address_limit"] as const;
+const REFUSALS = [
+  "malformed_token",
+  "unknown_session",
+  "held_address",
+  "address_limit",
+  "push_too_large",
+] as const;
 
 type Refusal = (typeof REFUSALS)[number];
 
@@ -368,12 +374,15 @@ export const createSyncService = (options: SyncServiceOptions): SyncService => {
     log(`sync service refused requests: ${counts.join(", ")}`);
   };
 
-  /** The request's JSON body, refusing one past `maxBodyBytes`. */
-  const readJson = async (request: Request): Promise<unknown> => {
+  /** The request's JSON body, refusing one past [limit] (`maxBodyBytes` by default). */
+  const readJson = async (
+    request: Request,
+    limit: "maxBodyBytes" | "maxPushBytes" = "maxBodyBytes",
+  ): Promise<unknown> => {
     const declared = Number(request.headers.get("content-length") ?? "0");
-    if (declared > limits.maxBodyBytes) throw overLimit("maxBodyBytes");
+    if (declared > limits[limit]) throw overLimit(limit);
     const bytes = new Uint8Array(await request.arrayBuffer());
-    if (bytes.byteLength > limits.maxBodyBytes) throw overLimit("maxBodyBytes");
+    if (bytes.byteLength > limits[limit]) throw overLimit(limit);
     try {
       return JSON.parse(new TextDecoder().decode(bytes));
     } catch {
@@ -621,17 +630,31 @@ export const createSyncService = (options: SyncServiceOptions): SyncService => {
     return new Response(null, { status: 204 });
   });
 
-  const pushChanges = withSession(async ({ request }, session) => {
+  const pushSession = withSession(async ({ request }, session) => {
     const result = await pushRows(
       db,
       session.accountId,
-      parsePush(await readJson(request)),
+      parsePush(await readJson(request, "maxPushBytes")),
       limits,
       now(),
     );
     if ("overLimit" in result) throw overLimit(result.overLimit);
     return json({ accepted: result.accepted, corrected: result.corrected });
   });
+
+  /**
+   * `POST /v1/push`. A body declared past `maxPushBytes` is refused first, before the session
+   * check reaches the database: no app since #1889 sends one, and reading, parsing and checking
+   * an old app's 1,000-row batch cost up to 10 ms of CPU (#2222).
+   */
+  const pushChanges: Route = async (context) => {
+    const declared = Number(context.request.headers.get("content-length") ?? "0");
+    if (declared > limits.maxPushBytes) {
+      refused("push_too_large");
+      throw overLimit("maxPushBytes");
+    }
+    return pushSession(context);
+  };
 
   const pullChanges = withSession(async ({ url }, session) => {
     const since = url.searchParams.get("since") ?? "0";

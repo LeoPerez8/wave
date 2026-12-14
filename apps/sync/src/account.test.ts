@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
+import { SYNC_PUSH_BATCH } from "@wave/core";
 import { addMember } from "./collaborations.ts";
+import { SYNC_LIMITS } from "./limits.ts";
 import { favorite, harness, orbitSummary, pull, push, requestAccountDeletion } from "./testing.ts";
 
 const play = (id: string) => ({
@@ -21,11 +23,44 @@ describe("limits", () => {
   test("a body past maxBodyBytes is refused with 413, naming the limit", async () => {
     const service = await harness({ limits: { maxBodyBytes: 1_000 } });
     const session = await service.signIn();
+    const response = await service.request("POST", "/v1/listening", {
+      session,
+      json: { recordingKey: "x".repeat(2_000) },
+    });
+    assert.equal(response.status, 413);
+    assert.deepEqual(await response.json(), { error: "limit", limit: "maxBodyBytes" });
+  });
+
+  test("a push declared past maxPushBytes is refused before the session check or the body", async () => {
+    const service = await harness({ limits: { maxPushBytes: 1_000 } });
+    const session = await service.signIn();
+    const favorites = Array.from({ length: 50 }, (_, i) => favorite(`song-${i}`, 1));
+    const body = JSON.stringify({ favorites });
+    const sent = service.turso.calls.length;
+    const response = await service.request("POST", "/v1/push", {
+      session,
+      body,
+      headers: { "content-type": "application/json", "content-length": String(body.length) },
+    });
+    assert.equal(response.status, 413);
+    assert.deepEqual(await response.json(), { error: "limit", limit: "maxPushBytes" });
+    assert.equal(service.turso.calls.length, sent);
+    assert.deepEqual((await pull(service, session)).favorites, []);
+  });
+
+  test("a push past maxPushBytes without a declared length is refused once read", async () => {
+    const service = await harness({ limits: { maxPushBytes: 1_000 } });
+    const session = await service.signIn();
     const favorites = Array.from({ length: 50 }, (_, i) => favorite(`song-${i}`, 1));
     const response = await service.request("POST", "/v1/push", { session, json: { favorites } });
     assert.equal(response.status, 413);
-    assert.deepEqual(await response.json(), { error: "limit", limit: "maxBodyBytes" });
+    assert.deepEqual(await response.json(), { error: "limit", limit: "maxPushBytes" });
     assert.deepEqual((await pull(service, session)).favorites, []);
+  });
+
+  test("maxPushBytes takes the app's batches, those from before them and an older app's 100 rows", () => {
+    assert.ok(SYNC_LIMITS.maxPushBytes >= 2 * SYNC_PUSH_BATCH.maxBytes);
+    assert.ok(SYNC_LIMITS.maxPushBytes < SYNC_LIMITS.maxBodyBytes);
   });
 
   test("an ID token past maxBodyBytes is refused too", async () => {
