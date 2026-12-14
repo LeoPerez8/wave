@@ -21,7 +21,8 @@ Object.assign(globalThis, {
   playlistRenderTest: {
     answers: {
       get: () => assert.fail("a visible playlist must not request all Library dates"),
-      read: (key: string) => answers.get()[key],
+      peek: (key: string) => answers.get()[key],
+      warm: async () => {},
       subscribe: (tell: (key: string) => void) => answers.subscribe(() => tell(changed)),
     },
     count,

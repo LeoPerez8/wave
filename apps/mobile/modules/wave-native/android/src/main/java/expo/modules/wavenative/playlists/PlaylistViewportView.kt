@@ -43,16 +43,21 @@ class PlaylistViewportView(context: Context, appContext: AppContext) : ExpoView(
     viewport.itemAnimator = null
     viewport.addOnScrollListener(object : RecyclerView.OnScrollListener() {
       override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
-        val manager = recyclerView.layoutManager as GridLayoutManager
-        val first = manager.findFirstVisibleItemPosition()
-        val range = model.range(first,manager.findLastVisibleItemPosition(),total)
-        if (range.isEmpty() || range.first >= start && range.last < start + model.rows().size) return
-        if (requested >= 0 && kotlin.math.abs(first-requested) < 16) return
-        requested = first
-        onRange(mapOf("scope" to revision,"first" to first))
+        requestVisibleRows()
       }
     })
     addView(viewport, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+  }
+
+  private fun requestVisibleRows() {
+    val manager = viewport.layoutManager as GridLayoutManager
+    val first = manager.findFirstVisibleItemPosition()
+    val last = manager.findLastVisibleItemPosition()
+    val range = model.range(first,last,total)
+    if (range.isEmpty() || range.first >= start && range.last < start + model.rows().size) return
+    if (requested >= 0 && kotlin.math.abs(first-requested) < 16) return
+    requested = first
+    onRange(mapOf("scope" to revision,"first" to first))
   }
 
   private class Move(val scope: String, val id: Long, val from: Int)
@@ -133,7 +138,8 @@ class PlaylistViewportView(context: Context, appContext: AppContext) : ExpoView(
         List(minOf(4,paths.length())) { paths.getString(it) })
     }
     val oldStart = start
-    val oldEnd = start + model.rows().size
+    val previous = model.rows()
+    val oldEnd = start + previous.size
     val replaced = total != nextTotal || nextRevision != revision
     if (!model.publish(incoming)) return
     requested = -1
@@ -142,14 +148,20 @@ class PlaylistViewportView(context: Context, appContext: AppContext) : ExpoView(
     revision = nextRevision
     if (replaced) rows.notifyDataSetChanged()
     else {
-      // Only newly supplied and dropped cells change. Leave overlapping controls intact.
+      // Leave overlapping controls intact unless their artwork or labels changed.
       val end = start + incoming.size
+      for (position in maxOf(start,oldStart) until minOf(end,oldEnd)) {
+        if (previous[position-oldStart] != incoming[position-start]) rows.notifyItemChanged(position)
+      }
       if (oldStart < start) rows.notifyItemRangeChanged(oldStart,minOf(start,oldEnd)-oldStart)
       if (oldEnd > end) rows.notifyItemRangeChanged(maxOf(end,oldStart),oldEnd-maxOf(end,oldStart))
       if (start < oldStart) rows.notifyItemRangeChanged(start,minOf(oldStart,end)-start)
       if (end > oldEnd) rows.notifyItemRangeChanged(maxOf(start,oldEnd),end-maxOf(start,oldEnd))
     }
     restore()
+    // A reversal can put the viewport back inside the previous page before JS replies.
+    // RecyclerView does not guarantee an onScrolled callback when only the binding changed.
+    viewport.postOnAnimation { if (viewport.isAttachedToWindow) requestVisibleRows() }
   }
 
   private fun restore() {

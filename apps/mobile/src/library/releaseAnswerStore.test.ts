@@ -13,6 +13,8 @@ const phone = (legacy: Record<string, ReleaseAnswer> = {}) => {
     writes,
     getItemSync: (key: string) => data.get(key) ?? null,
     getAllKeysSync: () => [...data.keys()],
+    getAllKeysAsync: async () => [...data.keys()],
+    getItemAsync: async (key: string) => data.get(key) ?? null,
     setItemSync: (key: string, value: string) => {
       writes.push(value);
       data.set(key, value);
@@ -37,6 +39,32 @@ test("a keyed lookup or change never enumerates unrelated answers", () => {
   store.remove("song");
   assert.equal(store.read("song"), undefined);
   assert.deepEqual(releaseAnswerStore(storage).read("other"), failed);
+});
+
+test("cold playlist reads are asynchronous, bounded and cannot overwrite newer answers", async () => {
+  const storage = phone();
+  storage.data.delete("releaseDates.answers");
+  const requests: string[] = [];
+  const store = releaseAnswerStore({
+    ...storage,
+    getItemAsync: async (key: string) => {
+      if (key === "releaseDates.answers") return null;
+      requests.push(key);
+      return JSON.stringify({ "": found });
+    },
+    getAllKeysAsync: async () => ["releaseDates.answer.song", "releaseDates.answer.other"],
+  });
+  assert.equal(store.peek("song"), undefined);
+  assert.deepEqual(requests, []);
+  const load = store.warm(
+    ["song", "other", ...Array.from({ length: 10000 }, (_, i) => String(i))],
+    () => true,
+  );
+  store.put("song", failed);
+  await load;
+  assert.deepEqual(store.peek("song"), failed);
+  assert.deepEqual(store.peek("other"), found);
+  assert.ok(requests.length <= 2);
 });
 
 test("one answer writes only that answer with 20,000 stored answers", () => {
