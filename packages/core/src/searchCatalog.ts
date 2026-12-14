@@ -235,7 +235,7 @@ export const createSearchCatalog = <S extends string, E extends SearchEntry>(
             else high = mid;
           }
           const to = low;
-          const rankAt = (index: number) => sourceEntries[index >= from ? index + 1 : index]?.order;
+          const rankAt = (slot: number) => sourceEntries[slot >= from ? slot + 1 : slot]?.order;
           const before = rankAt(to - 1);
           const after = rankAt(to);
           const rank =
