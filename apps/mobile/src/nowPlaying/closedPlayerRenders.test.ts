@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { mock, test } from "node:test";
 import { createElement } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 
 import type { PlaybackState } from "../playback/playbackStores.ts";
+import { CLOSED_CATCH_UP_MS } from "./closedFollow.ts";
 import {
   iconStubs,
   loadWithStubs,
@@ -14,11 +15,12 @@ import {
 } from "../perf/renderHarness.ts";
 
 // What a song change renders in the closed Now Playing's player (#1547): zero renders of
-// PlayerView while closed across playback, queue, queueTracks, network signal, star lookup,
-// and adder changes; opening shows the new song immediately without flashing the old cover
-// or animating stale transitions.
+// PlayerView when playback, queue, queueTracks, network signal, star lookup and adder changes
+// happen while closed, then one catch-up render once playback is quiet (#2237); opening shows
+// the new song immediately without flashing the old cover or animating stale transitions.
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+mock.timers.enable({ apis: ["setTimeout"] });
 
 const core = JSON.stringify(import.meta.resolve("@wave/core"));
 const react = JSON.stringify(import.meta.resolve("react"));
@@ -297,14 +299,6 @@ test("closed, song changes across playback, queue, queueTracks, network signal, 
   });
   try {
     s.renders = {};
-    assert.equal(s.playback.listeners.size, 0, "closed, no playback listener");
-    assert.equal(
-      s.queue.listeners.size,
-      0,
-      "closed, no queue listener (including useStreamedCover and usePlayingAdder)",
-    );
-    assert.equal(s.queueTracks.listeners.size, 0, "closed, no queueTracks listener");
-    assert.equal(s.networkSignal.listeners.size, 0, "closed, no networkSignal listener");
     assert.equal(s.starLookup.listeners.size, 0, "closed, no starLookup listener");
     assert.equal(s.favorites.listeners.size, 0, "closed, no favorites listener");
 
@@ -331,6 +325,8 @@ test("closed, song changes across playback, queue, queueTracks, network signal, 
       undefined,
       "closed PlayerView renders zero times on song changes",
     );
+    await act(() => mock.timers.tick(CLOSED_CATCH_UP_MS));
+    assert.equal(s.renders.PlayerView, 1, "then catches up once, out of sight");
   } finally {
     await act(() => renderer?.unmount());
   }

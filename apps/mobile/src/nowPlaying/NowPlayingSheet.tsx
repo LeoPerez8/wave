@@ -269,7 +269,8 @@ export function NowPlayingSheet() {
   const shown = useNowPlayingShown();
   const songSharing = useSongShareShown();
   const lyricSharing = useLyricCardShown();
-  // Keep the sheet mounted while playback exists. Only opening needs the latest song.
+  // Keep the sheet mounted while playback exists. Closed, it catches up with the playing song
+  // once playback is quiet, so an open finds it drawn (`closedFollow.ts`, #2237).
   useEffect(() => playingTrackDetails.start(), []);
   const playing = useSyncExternalStore(
     playbackState.subscribe,
@@ -725,6 +726,8 @@ function PlayerSurface({
       value={sheetOffset}
       boundary={sheetHeight}
       relation="below"
+      // Closed, the sheet sits below the screen: drawn there, the first open has it ready.
+      drawsHidden
     >
       {children}
     </NativeVisibilitySurface>

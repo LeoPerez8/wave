@@ -163,41 +163,42 @@ launch, the share, the import's idle window and typed keys have no touch. A typi
 from the app's mark for the first key instead (its `from` mark), so its latencies start when
 JavaScript saw that key, not when it was pressed.
 
-| Scenario            | Steps (measure)                                                                              | Response mark             | Iterations |
-| ------------------- | -------------------------------------------------------------------------------------------- | ------------------------- | ---------: |
-| `startup`           | cold launch (`cold`)                                                                         | (am start -W)             |          5 |
-| `warm-start`        | Home, then Wave's launcher intent with its process alive (`warm`)                            | (am start -W)             |          5 |
-| `rescan-return`     | 65 s on Home, then Wave again (`return`), then the second of `tabs` tapped (`tab`); by name  | (am start -W), `route`    |          3 |
-| `tab-first`         | after a fresh launch, the first visit to each of `tabs` but Home (`first`)                   | `route`                   |          5 |
-| `tab-switch`        | ten tab taps cycling through `tabs` (`tab`): warm visits                                     | `route`                   |          3 |
-| `rapid-tabs`        | ten tab taps back to back, measured from the last (`burst`)                                  | `tab.settled` (last tab)  |          5 |
-| `push-settings`     | Home's menu › Settings (`push`, from the menu's Settings), Back (`pop`)                      | `route`                   |         10 |
-| `push-library`      | Library › Albums (`push`), Back (`pop`)                                                      | `route`                   |         10 |
-| `push-tracklist`    | Library › Songs, the whole Library as a Track list, to its first rows (`push`), Back (`pop`) | `songs.rows`, `route`     |         10 |
-| `push-artist`       | Library › Artists › the fixture's artist, to its stats block (`push`), Back (`pop`)          | `artist.stats`, `route`   |         10 |
-| `push-playlist`     | Library › Playlists › the named playlist (`push`), Back (`pop`)                              | `route`                   |         10 |
-| `push-empty`        | Settings › Layout, a few rows: the empty-screen control (`push`, `pop`)                      | `route`                   |         10 |
-| `now-playing`       | mini player (`open`), Close Now Playing (`close`)                                            | `nowPlaying.shown/hidden` |         10 |
-| `now-playing-first` | the first mini player tap after a fresh launch (`open`)                                      | `nowPlaying.shown`        |          5 |
-| `queue`             | Queue in Now Playing (`open`), Queue again (`close`)                                         | `visible` queue           |         10 |
-| `queue-first`       | the first Queue tap after a fresh launch, Now Playing already open (`open`)                  | `visible` queue           |          5 |
-| `skip`              | the mini player's Next track (`next`)                                                        | `queue.synced`            |         10 |
-| `skip-library`      | after Library › Songs › Play (the whole Library as the queue), Next track (`next`)           | `queue.synced`            |         10 |
-| `scrub`             | Now Playing's scrubber dragged 240 dp forward (`forward`), then back (`back`)                | (none)                    |         10 |
-| `queue-drag`        | The first Up Next row dragged three rows down by its handle (`down`), then up (`up`)         | (none)                    |         10 |
-| `scroll-playlist`   | on the named playlist, a fling up (`fling-up`) and back down (`fling-down`)                  | -                         |         10 |
-| `search-first-tap`  | the first Search tap after a fresh launch (`first-tap`)                                      | `keyboard.show`           |          5 |
-| `search-typing`     | after a Search tap, types `love` (`type`), from `search.typed`; Clear search after           | `search.results` love     |         10 |
-| `import`            | share the link (`card`), tap Import (`start`), 10 s of the import (`during-import`)          | `import.running`          |          1 |
-| `scroll-home`       | glass: a fling up (`fling-up`) and back down (`fling-down`) on Home                          | -                         |         10 |
-| `scroll-songs`      | glass: the same on Library › Songs, under the mini player                                    | -                         |         10 |
-| `idle-home`         | glass: 5 s of Home untouched (`idle`); any frame is idle rendering                           | -                         |          5 |
-| `scroll-queue`      | glass: the flings on Now Playing's Up Next, settled open over the tabs (#721)                | -                         |         10 |
-| `soak-routes`       | a cycle: Library, Albums and back, Songs and back, the other tabs, Home, Settings and back   | `route`, `songs.rows`     |         20 |
-| `soak-player`       | a cycle: open Now Playing, Queue, Queue again, Close (`open`, `queue-open`, …, `close`)      | as `now-playing`, `queue` |         30 |
-| `screen-off`        | music playing, Now Playing closed: the screen off for 5 minutes (`screen-off`); by name      | -                         |          3 |
-| `screen-off-lyrics` | the same with Now Playing open on lyrics and a 60-minute sleep timer; by name                | -                         |          3 |
-| `reference-taps`    | #1347's baseline: tabs, Settings pages, DJ, Magic Queue, Library, Now Playing; by name       | `route`, `visible`        |          5 |
+| Scenario              | Steps (measure)                                                                              | Response mark             | Iterations |
+| --------------------- | -------------------------------------------------------------------------------------------- | ------------------------- | ---------: |
+| `startup`             | cold launch (`cold`)                                                                         | (am start -W)             |          5 |
+| `warm-start`          | Home, then Wave's launcher intent with its process alive (`warm`)                            | (am start -W)             |          5 |
+| `rescan-return`       | 65 s on Home, then Wave again (`return`), then the second of `tabs` tapped (`tab`); by name  | (am start -W), `route`    |          3 |
+| `tab-first`           | after a fresh launch, the first visit to each of `tabs` but Home (`first`)                   | `route`                   |          5 |
+| `tab-switch`          | ten tab taps cycling through `tabs` (`tab`): warm visits                                     | `route`                   |          3 |
+| `rapid-tabs`          | ten tab taps back to back, measured from the last (`burst`)                                  | `tab.settled` (last tab)  |          5 |
+| `push-settings`       | Home's menu › Settings (`push`, from the menu's Settings), Back (`pop`)                      | `route`                   |         10 |
+| `push-library`        | Library › Albums (`push`), Back (`pop`)                                                      | `route`                   |         10 |
+| `push-tracklist`      | Library › Songs, the whole Library as a Track list, to its first rows (`push`), Back (`pop`) | `songs.rows`, `route`     |         10 |
+| `push-artist`         | Library › Artists › the fixture's artist, to its stats block (`push`), Back (`pop`)          | `artist.stats`, `route`   |         10 |
+| `push-playlist`       | Library › Playlists › the named playlist (`push`), Back (`pop`)                              | `route`                   |         10 |
+| `push-empty`          | Settings › Layout, a few rows: the empty-screen control (`push`, `pop`)                      | `route`                   |         10 |
+| `now-playing`         | mini player (`open`), Close Now Playing (`close`)                                            | `nowPlaying.shown/hidden` |         10 |
+| `now-playing-skipped` | the mini player's Next track unmeasured, then the mini player (`open`), Close (`close`)      | `nowPlaying.shown/hidden` |         10 |
+| `now-playing-first`   | the first mini player tap after a fresh launch (`open`)                                      | `nowPlaying.shown`        |          5 |
+| `queue`               | Queue in Now Playing (`open`), Queue again (`close`)                                         | `visible` queue           |         10 |
+| `queue-first`         | the first Queue tap after a fresh launch, Now Playing already open (`open`)                  | `visible` queue           |          5 |
+| `skip`                | the mini player's Next track (`next`)                                                        | `queue.synced`            |         10 |
+| `skip-library`        | after Library › Songs › Play (the whole Library as the queue), Next track (`next`)           | `queue.synced`            |         10 |
+| `scrub`               | Now Playing's scrubber dragged 240 dp forward (`forward`), then back (`back`)                | (none)                    |         10 |
+| `queue-drag`          | The first Up Next row dragged three rows down by its handle (`down`), then up (`up`)         | (none)                    |         10 |
+| `scroll-playlist`     | on the named playlist, a fling up (`fling-up`) and back down (`fling-down`)                  | -                         |         10 |
+| `search-first-tap`    | the first Search tap after a fresh launch (`first-tap`)                                      | `keyboard.show`           |          5 |
+| `search-typing`       | after a Search tap, types `love` (`type`), from `search.typed`; Clear search after           | `search.results` love     |         10 |
+| `import`              | share the link (`card`), tap Import (`start`), 10 s of the import (`during-import`)          | `import.running`          |          1 |
+| `scroll-home`         | glass: a fling up (`fling-up`) and back down (`fling-down`) on Home                          | -                         |         10 |
+| `scroll-songs`        | glass: the same on Library › Songs, under the mini player                                    | -                         |         10 |
+| `idle-home`           | glass: 5 s of Home untouched (`idle`); any frame is idle rendering                           | -                         |          5 |
+| `scroll-queue`        | glass: the flings on Now Playing's Up Next, settled open over the tabs (#721)                | -                         |         10 |
+| `soak-routes`         | a cycle: Library, Albums and back, Songs and back, the other tabs, Home, Settings and back   | `route`, `songs.rows`     |         20 |
+| `soak-player`         | a cycle: open Now Playing, Queue, Queue again, Close (`open`, `queue-open`, …, `close`)      | as `now-playing`, `queue` |         30 |
+| `screen-off`          | music playing, Now Playing closed: the screen off for 5 minutes (`screen-off`); by name      | -                         |          3 |
+| `screen-off-lyrics`   | the same with Now Playing open on lyrics and a 60-minute sleep timer; by name                | -                         |          3 |
+| `reference-taps`      | #1347's baseline: tabs, Settings pages, DJ, Magic Queue, Library, Now Playing; by name       | `route`, `visible`        |          5 |
 
 `rescan-return` (#315) isn't part of `all` either: each iteration waits past Wave's 60 s rescan
 interval, so ask for it by name. Its return starts the rescan, a sync and any import's next
