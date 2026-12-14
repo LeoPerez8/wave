@@ -207,6 +207,8 @@ const TabFace = memo(function TabFace({
         );
       }}
       onLongPress={openTabBarCard}
+      menuRequestId={name === "index" ? "layout-tab-bar" : undefined}
+      onMenuRequest={openTabBarEditor}
       haptic="selection"
       depth={0.1}
       className="flex-1 items-center justify-center"
