@@ -16,10 +16,33 @@ import { useYtMusicEnabled } from "@/settings/ytMusic";
 import { useLongPressDelayMs } from "@/settings/longPressDelay";
 
 let nextScope = 0;
+const PAGE = 128;
+function useWindow<T>(source: readonly T[], finding: boolean) {
+  const [offset, setOffset] = useState(0);
+  const [filtered, setFiltered] = useState(0);
+  const start = Math.max(0, Math.min(finding ? filtered : offset, source.length - PAGE));
+  const visible = useMemo(() => source.slice(start, start + PAGE), [source, start]);
+  const [previous, setPrevious] = useState({ source, finding, revision: 1 });
+  const changed = previous.source !== source || previous.finding !== finding;
+  const revision = changed ? previous.revision + 1 : previous.revision;
+  if (changed) {
+    setPrevious({ source, finding, revision });
+    if (finding) setFiltered(0);
+  }
+  return {
+    visible,
+    start,
+    total: source.length,
+    revision,
+    request: finding ? setFiltered : setOffset,
+  };
+}
+type WindowProps = Pick<ReturnType<typeof useWindow>, "start" | "total" | "revision" | "request">;
 const describe = (row: PlaylistRow) => playlistFindText(row.name);
 
 type NativeProps = ViewProps & {
   rows: string;
+  onRange: (event: { nativeEvent: { first: number; scope: string } }) => void;
   layout: "list" | "grid";
   onCommand: (event: {
     nativeEvent: { id: number; action: string; scope: string; gesture: number; atMs: number };
@@ -59,24 +82,30 @@ export function PlaylistViewportExperiment({
     () => {},
   );
   const shown = find.shown;
+  const window = useWindow(shown, find.found !== null);
+  const visible = window.visible;
   const onlineCovers = useYtMusicEnabled();
   const rows = useMemo(
     () =>
       JSON.stringify(
-        shown.map(({ id, name, trackCount, thumbPaths }) => ({
+        visible.map(({ id, name, trackCount, thumbPaths }) => ({
           covers: thumbPaths.filter((path) => onlineCovers || !/^https?:/i.test(path)).slice(0, 4),
           id,
           title: name,
           detail: songCount(trackCount, strings),
         })),
       ),
-    [shown, strings, onlineCovers],
+    [visible, strings, onlineCovers],
   );
-  const byId = useMemo(() => new Map(shown.map((playlist) => [playlist.id, playlist])), [shown]);
+  const byId = useMemo(
+    () => new Map(visible.map((playlist) => [playlist.id, playlist])),
+    [visible],
+  );
   return (
     <FindFrame find={find} of="playlists">
       <FindHead find={find} header={header} lead={lead} of="playlists" />
       <Viewport
+        window={window}
         rows={rows}
         layout={layout}
         finding={find.found !== null}
@@ -93,7 +122,7 @@ export function PlaylistViewportExperiment({
             find.found === null
           ) {
             const from = shown.indexOf(playlist);
-            if (from >= 0)
+            if (from >= 0 && (nativeEvent.action === "moveUp" ? from > 0 : from < shown.length - 1))
               moveShownPlaylist(
                 shown.map((row) => row.id),
                 from,
@@ -119,11 +148,13 @@ export function PlaylistDetailViewport({
   reorderable: boolean;
   onAction: (item: PlaylistEntryRow, action: string) => void;
 }) {
-  const byId = useMemo(() => new Map(items.map((item) => [item.itemId, item])), [items]);
+  const window = useWindow(items, finding);
+  const visible = window.visible;
+  const byId = useMemo(() => new Map(visible.map((item) => [item.itemId, item])), [visible]);
   const rows = useMemo(
     () =>
       JSON.stringify(
-        items.flatMap((item) =>
+        visible.flatMap((item) =>
           item.source === "library"
             ? [
                 {
@@ -136,10 +167,11 @@ export function PlaylistDetailViewport({
             : [],
         ),
       ),
-    [items],
+    [visible],
   );
   return (
     <Viewport
+      window={window}
       rows={rows}
       layout="list"
       finding={finding}
@@ -154,12 +186,14 @@ export function PlaylistDetailViewport({
 
 function Viewport({
   rows,
+  window,
   layout,
   finding,
   reorderable,
   dispatch,
 }: {
   rows: string;
+  window: WindowProps;
   layout: "list" | "grid";
   finding: boolean;
   reorderable: boolean;
@@ -169,7 +203,8 @@ function Viewport({
   const holdDelayMs = useLongPressDelayMs();
   const [surface, ink, secondary] = useThemeColor(["surface", "foreground", "secondary"]);
   const account = waveAccountNow();
-  const [scope, setScope] = useState(() => String(++nextScope));
+  const [session, setScope] = useState(() => String(++nextScope));
+  const scope = session + "/" + window.revision;
   const last = useRef(0);
   useEffect(() => {
     const sub = WaveAccount.addListener("onSessionChanged", () => setScope(String(++nextScope)));
@@ -178,7 +213,10 @@ function Viewport({
 
   return (
     <NativeViewport
-      rows={rows}
+      rows={`{"start":${window.start},"total":${window.total},"scope":"${scope}","items":${rows}}`}
+      onRange={({ nativeEvent }) => {
+        if (nativeEvent.scope === scope) window.request(Math.max(0, nativeEvent.first - 32));
+      }}
       layout={layout}
       menu={JSON.stringify({
         scope,

@@ -20,6 +20,22 @@ Repeat with `EXPO_PUBLIC_WAVE_PERF_STALL_MS=250` on both arms and a 110 ms hold 
 
 Use short traced batches to keep the trace buffer from wrapping. Match paired captures with and without tracing separately. Set the perf build's touch stall to 250 ms only for the fault-injection pair. Check that the stall actually spans the input or hold expiry. Do not count injected blocks as ordinary stalls.
 
+## Integration inventory
+
+The normal build removes the preload wait on route pushes, drops speculative playlist preloads, and drives the player and Queue surfaces from UI-thread state. Android handles Back for the exposed player while overlays and selection retain priority. Local Search reuses prepared sources, slices matching and keeps the displayed result frame during refinements. Release-date updates skip identical answers. Measure complete scan and artwork workloads separately.
+
+Use `EXPO_PUBLIC_WAVE_PERF=1` with individual switches set to `1` for paired builds. Enable one change at a time before testing combinations.
+
+| Switch                                      | Candidate                                                                    | Remaining comparison                                            |
+| ------------------------------------------- | ---------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| `EXPO_PUBLIC_WAVE_NATIVE_PLAYLIST`          | Native hold and quick actions                                                | More and confirmations use the existing action sheet            |
+| `EXPO_PUBLIC_WAVE_NATIVE_PLAYLIST_VIEWPORT` | Paged playlist list, grid and detail                                         | Check Find, rapid flings, selection, reordering and restoration |
+| `EXPO_PUBLIC_WAVE_NATIVE_MENUS`             | Native targets on Home tiles and song rows                                   | Check menu coverage, swipe conflicts and accessibility          |
+| `EXPO_PUBLIC_WAVE_NATIVE_TABS`              | Android visibility for attached tabs under `EXPO_PUBLIC_WAVE_TABS=ui-switch` | Check memory pressure, focus and evictions                      |
+| `EXPO_PUBLIC_WAVE_NATIVE_HOME`              | DJ, Upcoming Shows and Magic Queue in the existing vertical scroll           | Check visible work, artwork, selection and scaled text          |
+
+Only mount the selected variant. Retire each old path after parity and device evidence. No comparison switch or passing unit test establishes the speed ratio.
+
 ## Evidence
 
 The runner keeps redacted interaction marks and display timestamps per step. The marks contain gesture kind and sequence, clock origin, dispatch, response, commit, JS frame, draw, content and end in monotonic milliseconds. Library read counters are cumulative since process start. Difference consecutive samples within one process to include short reads. Never subtract across launches.
