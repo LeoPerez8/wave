@@ -8,7 +8,7 @@ export const moodOnline = () =>
 
 // Recheck after every wake: both workers share the same provider.
 let next = 0;
-export const paceMoodRequest = async (): Promise<void> => {
+const paceMoodRequest = async (): Promise<void> => {
   while (Date.now() < next)
     await new Promise<void>((resolve) => setTimeout(resolve, next - Date.now()));
   next = Date.now() + 400;
