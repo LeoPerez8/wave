@@ -14,7 +14,7 @@ pnpm perf interaction-window round1.jsonl 1 hold-playlist idle menu longPressMen
 pnpm perf interactions scripts/perf/interaction-plan.json baseline.json candidate.json
 ```
 
-For the Playlists control set `EXPO_PUBLIC_WAVE_PERF=1`. The candidate adds `EXPO_PUBLIC_WAVE_NATIVE_PLAYLIST=1`. Use separate build identifiers including the variant. The candidate binds the visible row to an Android view. Its non-destructive actions come from the current item plan. More opens the full sheet for actions that need extra facts or confirmation. This is an internal experiment and does not replace release menus.
+For the Playlists control set `EXPO_PUBLIC_WAVE_PERF=1`. The candidate adds `EXPO_PUBLIC_WAVE_NATIVE_PLAYLIST=1`. Use separate build identifiers including the variant. The candidate binds the visible row to an Android view. Its hold opens the Activity's one native menu host (`NativeMenus`, #2251) with Core's whole item plan for the row, published ahead of input. Actions that ask first or need further input hand off to the existing React flows. This is an internal experiment and does not replace release menus.
 
 Repeat with `EXPO_PUBLIC_WAVE_PERF_STALL_MS=250` on both arms and a 110 ms hold delay on the emulator. The root's test stall begins on touch down. Verify the overlap in the trace. Use `select-playlist` for the separate command test. Its `selectionLatencyMs` measures native activation through the selection commit. Verify the displayed check independently. Confirm that the focus announcement matches the visible playlist and that Back clears the selection.
 
@@ -26,13 +26,13 @@ The normal build removes the preload wait on route pushes, drops speculative pla
 
 Use `EXPO_PUBLIC_WAVE_PERF=1` with individual switches set to `1` for paired builds. Enable one change at a time before testing combinations.
 
-| Switch                                      | Candidate                                                                    | Remaining comparison                                            |
-| ------------------------------------------- | ---------------------------------------------------------------------------- | --------------------------------------------------------------- |
-| `EXPO_PUBLIC_WAVE_NATIVE_PLAYLIST`          | Native hold and quick actions                                                | More and confirmations use the existing action sheet            |
-| `EXPO_PUBLIC_WAVE_NATIVE_PLAYLIST_VIEWPORT` | Paged playlist list, grid and detail                                         | Check Find, rapid flings, selection, reordering and restoration |
-| `EXPO_PUBLIC_WAVE_NATIVE_MENUS`             | Native targets on Home tiles and song rows                                   | Check menu coverage, swipe conflicts and accessibility          |
-| `EXPO_PUBLIC_WAVE_NATIVE_TABS`              | Android visibility for attached tabs under `EXPO_PUBLIC_WAVE_TABS=ui-switch` | Check memory pressure, focus and evictions                      |
-| `EXPO_PUBLIC_WAVE_NATIVE_HOME`              | DJ, Upcoming Shows and Magic Queue in the existing vertical scroll           | Check visible work, artwork, selection and scaled text          |
+| Switch                                      | Candidate                                                                                              | Remaining comparison                                            |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------- |
+| `EXPO_PUBLIC_WAVE_NATIVE_PLAYLIST`          | Native hold and the whole Core action plan in the native menu host                                     | Confirmations and further input use the existing React flows    |
+| `EXPO_PUBLIC_WAVE_NATIVE_PLAYLIST_VIEWPORT` | Paged playlist list, grid and detail                                                                   | Check Find, rapid flings, selection, reordering and restoration |
+| `EXPO_PUBLIC_WAVE_NATIVE_MENUS`             | Activity-window native menu host (#2251) on Home tiles, paged song rows, playlists and Library entries | Check menu coverage, swipe conflicts and accessibility          |
+| `EXPO_PUBLIC_WAVE_NATIVE_TABS`              | Android visibility for attached tabs under `EXPO_PUBLIC_WAVE_TABS=ui-switch`                           | Check memory pressure, focus and evictions                      |
+| `EXPO_PUBLIC_WAVE_NATIVE_HOME`              | DJ, Upcoming Shows and Magic Queue in the existing vertical scroll                                     | Check visible work, artwork, selection and scaled text          |
 
 Only mount the selected variant. Retire each old path after parity and device evidence. No comparison switch or passing unit test establishes the speed ratio.
 

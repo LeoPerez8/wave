@@ -3,7 +3,14 @@ import { requireNativeView } from "expo";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { processColor, StyleSheet, View, type ViewProps } from "react-native";
 
-import { itemActions, isDestructiveAction, type ActionItem } from "@wave/core";
+import {
+  acceptsNativeMenuCommand,
+  itemActions,
+  nativeMenuPlan,
+  type ActionItem,
+  type NativeMenuEntry,
+  type NativeMenuPlan,
+} from "@wave/core";
 import { readMenuSound } from "@/library/findLyricsAndGenre";
 import { useDislikedSongs } from "@/library/dislikes";
 import { useCurrentPath } from "@/library/routes";
@@ -15,8 +22,8 @@ import { currentPlaylists, knownPlaylists } from "@/library/playlists";
 import { useLocalisation } from "@/localisation/localisation";
 import { WaveAccount } from "@/native/waveAccount";
 import { perfMark } from "@/perf/perf";
-import { openPlaylistActions } from "@/playback/ActionsMenu";
 import { songMenuActions, useItemActions } from "@/playback/itemActions";
+import { playTarget } from "@/playback/playTarget";
 import { useLongPressDelayMs } from "@/settings/longPressDelay";
 import { waveAccountNow } from "@/sync/waveSignedIn";
 import { useThemeColor } from "@/theme/useThemeColor";
@@ -24,7 +31,15 @@ import { useThemeColor } from "@/theme/useThemeColor";
 interface Props extends ViewProps {
   descriptor: string;
   onCommand: (e: {
-    nativeEvent: { action: string; gesture: number; binding: string; atMs: number };
+    nativeEvent: {
+      action: string;
+      gesture: number;
+      binding: string;
+      atMs: number;
+      /** A menu row's: the plan it was drawn from (Core's `NativeMenuCommand`). */
+      item?: string;
+      revision?: number;
+    };
   }) => void;
   onTiming: (e: {
     nativeEvent: {
@@ -44,7 +59,11 @@ let nextScope = 0;
 let latestMenu = 0;
 const alreadyClosed = () => {};
 
-/** The perf variant overlays a native gesture target on the existing artwork and text. */
+/**
+ * The perf variant overlays a native gesture target on the existing artwork and text. Its hold
+ * opens the Activity's one native menu (#2251) with the playlist's whole plan: Play and Shuffle,
+ * as its sheet's play card and row, then Core's entries and the row's moves.
+ */
 export function PlaylistReferenceView({
   playlist,
   children,
@@ -70,15 +89,21 @@ export function PlaylistReferenceView({
     },
   );
 
+  const play = (shuffle: boolean) => () =>
+    playTarget({ kind: "playlist", items: [playlist] }, shuffle);
   return (
     <NativeActionTarget
       identity={"playlist:" + playlist.id}
       id={playlist.id}
       title={playlist.name}
       description={playlist.name + ", " + detail}
-      entries={[...entries, ...moves]}
+      entries={[
+        { action: "play", onPress: play(false) },
+        { action: "shuffle", onPress: play(true) },
+        ...entries,
+        ...moves,
+      ]}
       onOpen={onOpen}
-      onMore={() => openPlaylistActions(playlist, { onSelect })}
     >
       {children}
     </NativeActionTarget>
@@ -120,7 +145,6 @@ export function NativeSummaryTarget({
   starred: boolean;
   songId: number;
 }) {
-  const { strings } = useLocalisation();
   const disliked = useDislikedSongs().has(String(songId));
   const download = useMissingSongDownloadStatus(facts.missing ? songId : null);
   const plan = itemActions({
@@ -132,11 +156,8 @@ export function NativeSummaryTarget({
     onlineLookups: useLyricsAndGenreLookupsEnabled(),
     ytMusic: useYtMusicEnabled(),
   });
-  const entries = plan.map(({ action }) => ({
-    action,
-    label: strings.itemActions.labels[action],
-    destructive: isDestructiveAction(action),
-  }));
+  // Labelled from Core's catalogue by `nativeMenuPlan`; each runs as planned again at the tap.
+  const entries = plan.map(({ action }) => ({ action }));
   return (
     <NativeActionTarget {...props} songId={songId} identity={"song:" + songId} entries={entries} />
   );
@@ -149,15 +170,9 @@ interface ActionTargetProps {
   onSelect?: (() => void) | undefined;
   title: string;
   description: string;
-  entries: readonly {
-    action: string;
-    label: string;
-    waiting?: boolean | undefined;
-    destructive?: boolean;
-    onPress?: () => void;
-  }[];
+  /** The menu's entries, in order: labelled from Core's catalogue unless they bring a label. */
+  entries: readonly (NativeMenuEntry & { onPress?: (() => void) | undefined })[];
   onOpen: () => void;
-  onMore: () => void;
   children?: ReactNode;
 }
 export function NativeActionTarget(props: ActionTargetProps) {
@@ -165,6 +180,7 @@ export function NativeActionTarget(props: ActionTargetProps) {
 }
 
 function BoundTarget({
+  identity,
   id,
   songId,
   onSelect,
@@ -172,12 +188,17 @@ function BoundTarget({
   description,
   entries,
   onOpen,
-  onMore,
   children,
 }: ActionTargetProps) {
-  const { strings } = useLocalisation();
+  const { language } = useLocalisation();
   const delay = useLongPressDelayMs();
-  const [surface, ink, danger] = useThemeColor(["surface", "foreground", "destructive"]);
+  const [surface, ink, danger, hairline, scrim] = useThemeColor([
+    "surface",
+    "foreground",
+    "destructive",
+    "separator",
+    "scrim",
+  ]);
   const [scope, setScope] = useState(() => String(++nextScope));
   const last = useRef(0);
   const account = waveAccountNow();
@@ -187,23 +208,25 @@ function BoundTarget({
     );
     return () => subscription.remove();
   }, []);
-  const available = entries.filter((entry) => !entry.waiting && entry.label.trim() !== "");
-  const actions = Object.fromEntries(available.map((entry) => [entry.action, entry.label]));
-  actions.more = strings.settings.more;
-  actions.cancel = strings.playlists.cancel;
-  const destructive = available.filter((entry) => entry.destructive).map((entry) => entry.action);
-  // A capability removed and later restored must not revive a queued event.
-  const signature = JSON.stringify([scope, title, actions, destructive]);
-  const [revision, setRevision] = useState({ signature, number: 0 });
-  if (revision.signature !== signature) setRevision({ signature, number: revision.number + 1 });
-  const key = scope + "/" + revision.number;
-  const active = useRef<string | null>(null);
+  // Core's whole plan, published with the row ahead of any hold: the native host draws it on
+  // the UI thread and each tap names its revision. A new account is a new item.
+  const [published, publish] = useState<NativeMenuPlan | undefined>(undefined);
+  const plan = nativeMenuPlan(published, {
+    item: identity + "@" + scope,
+    title,
+    entries,
+    language,
+  });
+  // The plan this target published last: an unchanged plan keeps its revision.
+  if (plan !== published) publish(plan);
+  const key = plan.item + "/" + plan.revision;
+  const active = useRef<NativeMenuPlan | null>(null);
   useLayoutEffect(() => {
-    active.current = key;
+    active.current = plan;
     return () => {
       active.current = null;
     };
-  }, [key, active]);
+  }, [plan]);
   const descriptor = JSON.stringify({
     scope,
     key,
@@ -211,11 +234,14 @@ function BoundTarget({
     title,
     description,
     delay,
-    actions,
-    destructive,
-    danger: processColor(danger),
-    ink: processColor(ink),
-    surface: processColor(surface),
+    plan,
+    theme: {
+      surface: processColor(surface),
+      ink: processColor(ink),
+      danger: processColor(danger),
+      hairline: processColor(hairline),
+      scrim: processColor(scrim),
+    },
   });
   return (
     <View>
@@ -245,16 +271,21 @@ function BoundTarget({
           );
         }}
         onCommand={async ({ nativeEvent: e }) => {
+          const shown = active.current;
+          const open = e.action === "open";
           if (
-            active.current !== key ||
-            e.binding !== key ||
+            shown === null ||
             account !== waveAccountNow() ||
-            (e.action !== "open" &&
-              e.action !== "more" &&
-              !available.some((entry) => entry.action === e.action)) ||
             !Number.isSafeInteger(e.gesture) ||
             e.gesture < latestMenu ||
-            e.gesture <= last.current
+            (open
+              ? e.binding !== shown.item + "/" + shown.revision || e.gesture <= last.current
+              : !acceptsNativeMenuCommand(shown, last.current, {
+                  item: e.item ?? "",
+                  revision: e.revision ?? -1,
+                  action: e.action,
+                  gesture: e.gesture,
+                }))
           )
             return;
           last.current = e.gesture;
@@ -263,7 +294,7 @@ function BoundTarget({
             JSON.stringify({ gesture: e.gesture, atMs: e.atMs }),
           );
           const current = () =>
-            active.current === key &&
+            active.current === shown &&
             last.current === e.gesture &&
             e.gesture >= latestMenu &&
             account === waveAccountNow();
@@ -271,27 +302,25 @@ function BoundTarget({
             const rows = knownPlaylists() ?? (await currentPlaylists().catch(() => []));
             if (!current() || !rows.some((row) => row.id === id)) return;
           }
-          if (songId !== undefined && e.action !== "open") {
+          if (songId !== undefined && !open) {
             const [[song], missingSound] = await Promise.all([
               songsWithIds([songId]).catch(() => []),
               e.action === "fixSong" ? readMenuSound([songId], []) : false,
             ]);
             if (!current() || song?.id !== songId) return;
-            if (e.action !== "more") {
-              songMenuActions(
-                { kind: "track", items: [{ song }] },
-                { finish: alreadyClosed, onSelect },
-                missingSound,
-                current,
-              )
-                .find((entry) => entry.action === e.action)
-                ?.onPress();
-              return;
-            }
+            // Planned again from the state at the tap (#1643): the entry runs as planned now.
+            songMenuActions(
+              { kind: "track", items: [{ song }] },
+              { finish: alreadyClosed, onSelect },
+              missingSound,
+              current,
+            )
+              .find((entry) => entry.action === e.action)
+              ?.onPress();
+            return;
           }
-          if (e.action === "open") onOpen();
-          else if (e.action === "more") onMore();
-          else available.find((entry) => entry.action === e.action)?.onPress?.();
+          if (open) onOpen();
+          else entries.find((entry) => entry.action === e.action)?.onPress?.();
         }}
       />
     </View>
