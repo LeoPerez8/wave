@@ -62,6 +62,7 @@ import expo.modules.wavenative.playlists.PlaylistFiles
 import expo.modules.wavenative.playlists.PlaylistImageStore
 import expo.modules.wavenative.playlists.PlaylistReferenceView
 import expo.modules.wavenative.home.HomeViewportView
+import expo.modules.wavenative.playlists.PlaylistViewportView
 import expo.modules.wavenative.playlists.Square
 import expo.modules.wavenative.scan.KnownFile
 import expo.modules.wavenative.scan.LibraryScanner
@@ -166,6 +167,13 @@ class WaveNativeModule : Module() {
       }
     }
 
+    View(TabSurface::class) {
+      Name("TabSurface")
+      Events("onSurfaceBack")
+      Prop("handlesBack") { view: TabSurface, enabled: Boolean -> view.handleBack(enabled) }
+      Prop("presented") { view: TabSurface, shown: Boolean -> view.present(shown) }
+    }
+
     Function("hasAllFilesAccess") { Environment.isExternalStorageManager() }
 
     View(PlaylistReferenceView::class) {
@@ -178,6 +186,14 @@ class WaveNativeModule : Module() {
       Name("HomeViewportView")
       Events("onAction")
       Prop("snapshot") { view: HomeViewportView, snapshot: String? -> view.setSnapshot(snapshot) }
+    }
+
+    View(PlaylistViewportView::class) {
+      Name("PlaylistViewportView")
+      Events("onCommand", "onTiming")
+      Prop("rows") { view: PlaylistViewportView, json: String? -> view.publishRows(json) }
+      Prop("layout") { view: PlaylistViewportView, layout: String? -> view.setLayout(layout) }
+      Prop("menu") { view: PlaylistViewportView, json: String -> view.bindMenu(json) }
     }
 
     /**

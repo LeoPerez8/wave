@@ -48,7 +48,7 @@ import { TitledSection } from "@/catalog/TitledSection";
 import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 import { RecommendationsFailed } from "@/components/RecommendationsFailed";
-import { openPlaylist, openStatsSeeAll, prefetchPlaylist } from "@/library/routes";
+import { openPlaylist, openStatsSeeAll } from "@/library/routes";
 import { songCount } from "@/library/TrackList";
 import type { PlayableSongRow } from "@wave/client";
 import { Crossfade } from "@/motion/Crossfade";
@@ -682,6 +682,13 @@ function MagicQueueGrid({
 }
 
 /** A Library song as a song card in its grid column; a tap starts the Magic Queue from it. */
+const NativeSongTarget =
+  process.env.EXPO_PUBLIC_WAVE_PERF === "1" && process.env.EXPO_PUBLIC_WAVE_NATIVE_MENUS === "1"
+    ? (
+        require("../library/PlaylistReferenceView") as typeof import("../library/PlaylistReferenceView")
+      ).NativeSongTarget
+    : null;
+
 function LibraryTile({
   song,
   size,
@@ -693,7 +700,7 @@ function LibraryTile({
 }) {
   const { strings } = useLocalisation();
   const item = trackItem(song);
-  return (
+  const card = (
     <SongCard
       title={song.title}
       artist={song.artist}
@@ -711,6 +718,18 @@ function LibraryTile({
               })
       }
     />
+  );
+  if (!NativeSongTarget || selection.selecting) return card;
+  return (
+    <NativeSongTarget
+      song={song}
+      description={card.props.label}
+      onOpen={card.props.onPress}
+      onMore={card.props.onLongPress}
+      onSelect={selection.enabled ? () => selection.start(item) : undefined}
+    >
+      {card}
+    </NativeSongTarget>
   );
 }
 
@@ -879,7 +898,6 @@ function FromYourLibrary({ title, selection }: SectionProps) {
                 onPress={() =>
                   selection.selecting ? selection.toggle(item) : openPlaylist(playlist.id, playlist)
                 }
-                onIntent={() => prefetchPlaylist(playlist.id, playlist)}
                 onLongPress={
                   selection.selecting
                     ? undefined

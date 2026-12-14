@@ -173,9 +173,6 @@ export const replaceWithPlaylist = (id: number): void => {
 /** `openAlbum`'s screen, built while the finger rests on its tile (`prefetchDetail`). */
 export const prefetchAlbum = (id: number, known?: AlbumRow | null, from?: DetailOpening) =>
   prefetchDetail("album", id, known, integratedQuery(from));
-/** `openPlaylist`'s screen, built while the finger rests on its tile (`prefetchDetail`). */
-export const prefetchPlaylist = (id: number, known?: PlaylistRow | null) =>
-  prefetchDetail("playlist", id, known);
 
 /** Whether the album or artist screen was opened integrated (`openAlbum`'s, `openArtist`'s [from]). */
 export const useOpenedIntegrated = (): boolean =>

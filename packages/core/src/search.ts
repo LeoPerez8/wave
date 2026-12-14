@@ -322,11 +322,19 @@ export const searchMatcher = (text: string): ((entry: SearchEntry) => boolean) |
 /** A search index over entries already prepared (`prepareSearchEntry`). */
 export const searchIndexOver = <E extends SearchEntry>(
   indexed: readonly Indexed<E>[],
+): SearchIndex<E> => searchIndexOverParts([indexed]);
+
+/** Searches stable source arrays in order without copying them into one Library-sized array. */
+export const searchIndexOverParts = <E extends SearchEntry>(
+  parts: readonly (readonly Indexed<E>[])[],
 ): SearchIndex<E> => {
   // The matches of recent queries, newest last. Typing onwards narrows the
   // latest; deleting back falls back to an earlier, shorter one.
-  const recent: { readonly text: string; readonly matches: readonly Indexed<E>[] }[] = [];
-  const candidatesFor = (text: string): readonly Indexed<E>[] => {
+  const recent: {
+    readonly text: string;
+    readonly matches: readonly (readonly Indexed<E>[])[];
+  }[] = [];
+  const candidatesFor = (text: string): readonly (readonly Indexed<E>[])[] => {
     let best: (typeof recent)[number] | undefined;
     for (const query of recent)
       if (
@@ -334,7 +342,7 @@ export const searchIndexOver = <E extends SearchEntry>(
         (best === undefined || query.text.length > best.text.length)
       )
         best = query;
-    return best?.matches ?? indexed;
+    return best?.matches ?? parts;
   };
 
   return {
@@ -353,21 +361,23 @@ export const searchIndexOver = <E extends SearchEntry>(
       const candidates = candidatesFor(normalized);
       const matches: Indexed<E>[] = [];
       const byKind = new Map<SearchKind, Ranking<E>>();
-      for (const item of candidates) {
-        const tier = tierOf(item, query);
-        if (tier === null) continue;
-        matches.push(item);
-        if (skip?.(item.entry) === true) continue;
-        let ranking = byKind.get(item.entry.kind);
-        if (ranking === undefined) {
-          ranking = { hits: [], total: 0 };
-          byKind.set(item.entry.kind, ranking);
+      for (const part of candidates) {
+        for (const item of part) {
+          const tier = tierOf(item, query);
+          if (tier === null) continue;
+          matches.push(item);
+          if (skip?.(item.entry) === true) continue;
+          let ranking = byKind.get(item.entry.kind);
+          if (ranking === undefined) {
+            ranking = { hits: [], total: 0 };
+            byKind.set(item.entry.kind, ranking);
+          }
+          addHit(ranking, { item, tier }, limit);
         }
-        addHit(ranking, { item, tier }, limit);
       }
       const same = recent.findIndex((earlier) => earlier.text === normalized);
       if (same >= 0) recent.splice(same, 1);
-      recent.push({ text: normalized, matches });
+      recent.push({ text: normalized, matches: [matches] });
       if (recent.length > RECENT_QUERIES) recent.shift();
 
       // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh array; Hermes lacks toSorted

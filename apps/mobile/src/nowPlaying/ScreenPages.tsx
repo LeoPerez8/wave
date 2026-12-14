@@ -34,6 +34,7 @@ import Animated, {
 import { scheduleOnRN } from "react-native-worklets";
 
 import { CELL, grid } from "@/catalog/grid";
+import { NativeVisibilitySurface } from "@/native/NativeVisibilitySurface";
 import { heldTouchFree } from "@/motion/heldTouchFree";
 import { beginTiming } from "@/lib/timing";
 import { handleSwipeSlop } from "@/motion/handleHold";
@@ -360,21 +361,22 @@ export function ScreenPage({
   const style = useAnimatedStyle(() => ({
     transform: [{ translateX: ((player ? 0 : 1) - position.get()) * width }],
   }));
-  const here = pages.screen === screen || pages.turning;
   return (
     <GestureDetector gesture={pan}>
-      <Animated.View
+      <NativeVisibilitySurface
         style={[player ? PLAYER_PAGE : QUEUE_PAGE, style]}
-        pointerEvents={here ? "auto" : "none"}
-        importantForAccessibility={here ? "auto" : "no-hide-descendants"}
-        accessibilityElementsHidden={!here}
+        pointerEvents="auto"
+        importantForAccessibility="auto"
+        value={position}
+        boundary={player ? 1 : 0}
+        relation={player ? "below" : "above"}
       >
         {rise === undefined ? (
           children
         ) : (
           <RelatedRiseContext.Provider value={rise}>{children}</RelatedRiseContext.Provider>
         )}
-      </Animated.View>
+      </NativeVisibilitySurface>
     </GestureDetector>
   );
 }

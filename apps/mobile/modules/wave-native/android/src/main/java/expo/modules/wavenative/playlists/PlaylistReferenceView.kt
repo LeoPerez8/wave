@@ -2,6 +2,8 @@ package expo.modules.wavenative.playlists
 
 import android.app.Dialog
 import android.content.Context
+import android.graphics.Rect
+import java.lang.ref.WeakReference
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.os.Handler
@@ -34,7 +36,13 @@ class PlaylistReferenceView(context: Context, appContext: AppContext) : ExpoView
   private val slop = ViewConfiguration.get(context).scaledTouchSlop
   private val host = PlaylistReferenceHost(maxRows = 1)
   private var version = 0L
-  private var sequence = 0L
+  var commandSink: ((Map<String, Any>) -> Unit)? = null
+  var timingSink: ((Map<String, Any>) -> Unit)? = null
+  private companion object {
+    var sequence = 0L
+    var showing = WeakReference<Dialog>(null)
+    var recycled = WeakReference<LinearLayout>(null)
+  }
   private var binding: JSONObject? = null
   private var dialog: Dialog? = null
   private var x = 0f
@@ -111,8 +119,9 @@ class PlaylistReferenceView(context: Context, appContext: AppContext) : ExpoView
   private fun send(action: String, gesture: Long) {
     val data = binding ?: return
     val command = host.intent(version, data.getLong("id"), action, gesture.toString()) ?: return
-    onCommand(mapOf("action" to command.action, "gesture" to gesture.toDouble(),
-      "binding" to data.getString("key"), "atMs" to System.nanoTime() / 1e6))
+    val payload = mapOf("action" to command.action, "gesture" to gesture.toDouble(),
+      "binding" to data.getString("key"), "atMs" to System.nanoTime() / 1e6)
+    commandSink?.invoke(payload) ?: onCommand(payload)
   }
 
   private fun showMenu(expiry: Long) {
@@ -121,25 +130,33 @@ class PlaylistReferenceView(context: Context, appContext: AppContext) : ExpoView
     if (activity.isFinishing || activity.isDestroyed || dialog != null) return
     val gesture = ++sequence
     val expected = version
+    val anchor = Rect()
+    if (!getGlobalVisibleRect(anchor) || anchor.isEmpty) return
+    showing.get()?.dismiss()
     val sheet = Dialog(activity)
     sheet.requestWindowFeature(Window.FEATURE_NO_TITLE)
     val density = resources.displayMetrics.density
     val pad = (16 * density).toInt()
     val ink = data.getInt("ink")
-    val list = LinearLayout(activity).apply {
+    val list = recycled.get()?.takeIf { it.context === activity && it.parent == null } ?: LinearLayout(activity).apply {
       orientation = LinearLayout.VERTICAL
       setPadding(pad, pad, pad, pad)
     }
-    val heading = TextView(activity).apply {
+    recycled.clear()
+    val heading = (list.getChildAt(0) as? TextView ?: TextView(activity).also { list.addView(it) }).apply {
       text = data.getString("title")
       textSize = 20f
       setTextColor(ink)
       setPadding(pad, pad, pad, pad)
     }
-    list.addView(heading)
+    var index = 1
+    var interactive = false
     val actions = data.getJSONObject("actions")
     for (key in actions.keys()) {
-      list.addView(Button(activity).apply {
+      val row = list.getChildAt(index++) as? Button ?: Button(activity).also {
+        list.addView(it, LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
+      }
+      row.apply {
         text = actions.getString(key)
         isAllCaps = false
         minHeight = (48 * density).toInt()
@@ -148,13 +165,16 @@ class PlaylistReferenceView(context: Context, appContext: AppContext) : ExpoView
         gravity = Gravity.CENTER_VERTICAL or Gravity.START
         setPadding(pad, 0, pad, 0)
         setOnClickListener {
-          if (dialog === sheet && version == expected && isShown) {
+          if (interactive && dialog === sheet && version == expected && sheet.isShowing &&
+            isShown && getGlobalVisibleRect(Rect()) && hasWindowFocus()) {
+            interactive = false
             sheet.dismiss()
             if (key != "cancel") send(key, gesture)
           }
         }
-      }, LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
+      }
     }
+    if (list.childCount > index) list.removeViews(index, list.childCount - index)
     val scroll = ScrollView(activity).apply { addView(list) }
     sheet.setContentView(scroll)
     sheet.setCanceledOnTouchOutside(true)
@@ -169,10 +189,18 @@ class PlaylistReferenceView(context: Context, appContext: AppContext) : ExpoView
       val event = mutableMapOf<String, Any>("inputMs" to expiry.toDouble(), "readyMs" to ready,
         "gesture" to gesture.toDouble(), "binding" to data.getString("key"))
       if (draw != null) event["drawMs"] = draw
-      onTiming(event)
+      timingSink?.invoke(event) ?: onTiming(event)
     }
     sheet.setOnDismissListener {
+      interactive = false
       if (dialog === sheet) dialog = null
+      if (showing.get() === sheet) {
+        showing.clear()
+        if (version == expected && isShown) requestFocus()
+      }
+      for (i in 1 until list.childCount) list.getChildAt(i).setOnClickListener(null)
+      scroll.removeView(list)
+      recycled = WeakReference(list)
       report(null)
     }
     sheet.window?.apply {
@@ -184,10 +212,12 @@ class PlaylistReferenceView(context: Context, appContext: AppContext) : ExpoView
       })
     }
     dialog = sheet
+    showing = WeakReference(sheet)
     scroll.viewTreeObserver.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
       override fun onPreDraw(): Boolean {
         scroll.viewTreeObserver.removeOnPreDrawListener(this)
-        if (dialog === sheet && version == expected && scroll.isShown && scroll.height > 0) {
+        if (dialog === sheet && version == expected && scroll.isShown && scroll.height > 0 && list.getChildAt(1)?.getGlobalVisibleRect(Rect()) == true) {
+          interactive = true
           ready = System.nanoTime() / 1e6
           heading.post { if (heading.isShown) heading.sendAccessibilityEvent(AccessibilityEvent.TYPE_VIEW_FOCUSED) }
         }
@@ -196,7 +226,14 @@ class PlaylistReferenceView(context: Context, appContext: AppContext) : ExpoView
     })
     // Register on this dialog's window before the first traversal. A dropped callback
     // leaves the attempt unverified instead of assigning a subsequent frame to it.
-    sheet.show()
+    try {
+      sheet.show()
+    } catch (_: android.view.WindowManager.BadTokenException) {
+      dialog = null
+      showing.clear()
+      report(null)
+      return
+    }
     window.setLayout(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
     val metrics = Window.OnFrameMetricsAvailableListener { _, frame, dropped ->
       val start = frame.getMetric(FrameMetrics.INTENDED_VSYNC_TIMESTAMP)
@@ -206,6 +243,6 @@ class PlaylistReferenceView(context: Context, appContext: AppContext) : ExpoView
     }
     runCatching { window.addOnFrameMetricsAvailableListener(metrics, handler) }
       .onSuccess { listener = metrics }
-    handler.postDelayed({ report(null) }, 1000)
+    handler.postDelayed({ if (!interactive && dialog === sheet) sheet.dismiss(); report(null) }, 1000)
   }
 }
