@@ -219,12 +219,19 @@ const readPlaylists = async () => cachedPlaylists ?? (cachedPlaylists = await re
 const patchLimit = 256;
 let localRows: Map<number, LookupInput> | null = null;
 let streamedRows: LookupInput[] | null = null;
-const changedTracks = new Set<number>();
+// A lookup can outlive an edit. Keep answers by recording, but skip writes to changed files.
+let changedDuringJob: Set<number> | null = null;
+let changedTracks: Set<number> | null = null;
+const addChanges = (pending: Set<number> | null, ids?: readonly number[]) => {
+  if (!pending || !ids || ids.length > patchLimit) return null;
+  for (const id of ids) pending.add(id);
+  return pending.size > patchLimit ? null : pending;
+};
 const generalInput = async (active: () => boolean): Promise<Iterable<LookupInput>> => {
   const version = inputVersion;
   let local = localRows;
-  if (!local || changedTracks.size) {
-    const ids = local ? [...changedTracks] : null;
+  if (!local || !changedTracks || changedTracks.size) {
+    const ids = local && changedTracks ? [...changedTracks] : null;
     const tracks = await appRuntime.runPromise(
       // oxlint-disable-next-line react-hooks/rules-of-hooks -- Effect Service.use resolves a service.
       LibraryStore.use((store) => (ids ? store.songsWithIds(ids) : store.listSongs)),
@@ -250,7 +257,7 @@ const generalInput = async (active: () => boolean): Promise<Iterable<LookupInput
       }
     } else local = patch;
     localRows = local;
-    changedTracks.clear();
+    changedTracks = new Set();
   }
   let streamed = streamedRows;
   if (!streamed) {
@@ -347,6 +354,7 @@ const run = async (): Promise<void> => {
     for (const job of jobs) {
       if (!job.selected()) continue;
       try {
+        changedDuringJob = new Set();
         const steps = <A>(work: Generator<void, A>) => releaseSteps(work, job.selected);
         const input = await job.input(job.selected);
         if (!job.selected()) continue;
@@ -364,7 +372,8 @@ const run = async (): Promise<void> => {
           for (const track of tracks instanceof Map ? tracks.values() : [tracks]) {
             await startupTurn(releaseWork);
             if (!job.selected()) return;
-            await keepReleaseDate(track, answer);
+            if (track.trackId !== null && changedDuringJob && !changedDuringJob.has(track.trackId))
+              await keepReleaseDate(track, answer);
           }
         };
         for (const [key, answer] of toKeep) {
@@ -405,6 +414,8 @@ const run = async (): Promise<void> => {
         if (after !== null) next = next === null ? after : Math.min(next, after);
       } catch (error) {
         if (error !== cancelled) throw error;
+      } finally {
+        changedDuringJob = null;
       }
     }
   } catch {
@@ -496,15 +507,9 @@ export const startReleaseDates = (): void => {
       runSoon(change.burst ? BURST_DEBOUNCE_MS : CHANGE_DEBOUNCE_MS);
     } else if (change.kind === "tracks") {
       if (!change.scanned) streamedRows = null;
-      if (localRows) {
-        if (change.ids && change.ids.length <= patchLimit) {
-          for (const id of change.ids) changedTracks.add(id);
-        }
-        if (!change.ids || change.ids.length > patchLimit || changedTracks.size > patchLimit) {
-          localRows = null;
-          changedTracks.clear();
-        }
-      }
+      changedDuringJob = addChanges(changedDuringJob, change.ids);
+      changedTracks = addChanges(changedTracks, change.ids);
+      if (!changedTracks) localRows = null;
       // A scan batch does not link streamed entries. Downloads and reconciliation can.
       if (change.scanned && change.ids) {
         for (const [id, cached] of playlistInputs) {

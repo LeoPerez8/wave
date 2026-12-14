@@ -514,3 +514,43 @@ test("a streamed answer never replaces a file's held date", async () => {
   await h.settle();
   assert.deepEqual(h.savedDates, []);
 });
+
+test("a late answer only dates copies unchanged since the lookup began", async () => {
+  const h = harness();
+  h.songs.push({ ...h.songs[0]!, id: 2 });
+  h.deps.lookUpReleaseDates = async ({ songs, answered }) => {
+    h.songs[0] = { ...h.songs[0]!, title: "Replacement" };
+    h.listeners.library!({ kind: "tracks", scanned: true, ids: [1] });
+    await answered(songs[0]!, { source: "first-release", date: "1998", retryAt: null });
+    return "done";
+  };
+  h.start();
+  await h.settle();
+  assert.deepEqual(h.savedDates, [{ id: 2, date: "1998" }]);
+});
+
+test("an unknown change during a patch discards it and rebuilds on retry", async () => {
+  const h = harness();
+  h.deps.libraryReleaseSong = (song) => {
+    if (song === h.songs[0] && h.songs[0]!.title === "Transient") {
+      h.songs[0] = { ...h.songs[0]!, title: "Current" };
+      h.listeners.library!({ kind: "tracks" });
+    }
+    return song;
+  };
+  h.start();
+  await h.settle();
+  h.songs[0] = { ...h.songs[0]!, title: "Transient" };
+  h.listeners.library!({ kind: "tracks", scanned: true, ids: [1] });
+  h.timers.get(2000)?.();
+  await h.settle();
+  assert.deepEqual(h.patches, [[1]]);
+  assert.equal(
+    h.answers[core.releaseAnswerKey({ title: "Transient", artist: "Artist" })],
+    undefined,
+  );
+  h.timers.get(2000)?.();
+  await h.settle();
+  assert.equal(h.fullReads, 2);
+  assert.ok(h.answers[core.releaseAnswerKey(h.songs[0]!)]);
+});
