@@ -10,7 +10,7 @@ from contextlib import closing
 from pathlib import Path
 
 from desktop_sound_estimates import matching_ids
-from direct_search import collect, normalized_code, page_key
+from direct_search import collect, normalized_code, page_key, search_params
 
 
 def _read(path):
@@ -114,17 +114,25 @@ def _collect(desktop, cache, request):
     checks = cache / "stream-check.jsonl"
     checked = {row["id"]: row["codes"] for row in _read(checks)}
 
+    rejections = cache / "stream-rejections.jsonl"
+    rejected = list(_read(rejections))
+    queries = {row["query"] for row in rejected if "query" in row}
+    batches = {tuple(row["batch"]) for row in rejected if "batch" in row}
+
     def search(title, artist):
+        nonlocal answered
         key = page_key(title, artist)
         if key in saved:
+            answered = True
             return saved[key]
-        params = dict(searchText=title, size=50)
-        if artist:
-            params.update(artist=artist)
-        data, _ = request("track/search", params)
+        if key in queries:
+            return []
+        data, _ = request("track/search", search_params(title, artist))
         if data is None:
-            # Remember rejected queries so a small budget can reach the fallback.
-            data = {"content": []}
+            _append(rejections, query=key)
+            queries.add(key)
+            return []
+        answered = True
         rows = data["content"]
         _append(searches, k=key, rows=rows, total=data.get("totalElements"))
         saved[key] = rows
@@ -133,7 +141,10 @@ def _collect(desktop, cache, request):
     for video, track in songs.items():
         if video in checked:
             continue
+        answered = False
         pages = collect(track, search)
+        if not answered:
+            continue
         rows = [row for page in pages for row in page]
         ids = set(matching_ids(track, rows))
         codes = sorted({normalized_code(row) for row in rows if str(row["id"]) in ids})
@@ -142,12 +153,14 @@ def _collect(desktop, cache, request):
 
     needed = set()
     for video in songs:
-        codes = {code.upper() for code in checked[video]}
+        codes = {code.upper() for code in checked.get(video, [])}
         if len(codes) == 1:
             code = codes.pop()
             if re.fullmatch("[A-Z]{2}[A-Z0-9]{3}[0-9]{7}", code):
                 needed.add(code)
     features = cache / "stream-features.jsonl"
+    checks.touch(exist_ok=True)
+    features.touch(exist_ok=True)
     for path in (
         cache / "feature-pages.jsonl",
         cache / "expanded-features.jsonl",
@@ -157,10 +170,15 @@ def _collect(desktop, cache, request):
             needed.difference_update(code.upper() for code in page["asked"])
 
     def fetch(batch):
-        data, ms = request("audio-features", dict(ids=",".join(batch)))
+        data = None
+        if tuple(batch) not in batches:
+            data, ms = request("audio-features", dict(ids=",".join(batch)))
+            if data is None:
+                _append(rejections, batch=batch)
+                batches.add(tuple(batch))
         if data is None:
             if len(batch) == 1:
-                raise RuntimeError("Feature request rejected")
+                return
             middle = len(batch) // 2
             fetch(batch[:middle])
             fetch(batch[middle:])
@@ -172,7 +190,7 @@ def _collect(desktop, cache, request):
         ]
         _append(features, asked=batch, ms=ms, rows=rows)
 
-    pending = sorted(needed)
+    pending = sorted(code for code in needed if (code,) not in batches)
     for index in range(0, len(pending), 40):
         fetch(pending[index : index + 40])
 
