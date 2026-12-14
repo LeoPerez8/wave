@@ -564,6 +564,11 @@ const MagicQueuePage = memo(function MagicQueuePage({
  * songs, with placeholder tiles while the first mixes build. Each place
  * crossfades its tile when its song changes. Hidden with YT Music off.
  */
+const NativeMagicPage =
+  process.env.EXPO_PUBLIC_WAVE_PERF === "1" && process.env.EXPO_PUBLIC_WAVE_NATIVE_HOME === "1"
+    ? (require("./HomeNativeSection") as typeof import("./HomeNativeSection")).NativeMagicQueuePage
+    : null;
+
 const MagicQueueRow = memo(function MagicQueueRow({
   section,
   selection,
@@ -609,16 +614,24 @@ const MagicQueueRow = memo(function MagicQueueRow({
   const paged = count > 1;
   const refresh = () => section.refresh(index);
   // The page's songs keep their arrays across a swipe, so its memoized grid isn't drawn again.
-  const page = (place: number) => (
-    <MagicQueuePage
-      seeds={shown.kind === "pages" ? shown.pages[place] : undefined}
-      songs={shown.kind === "mixes" ? shown.songs : undefined}
-      skeleton={skeleton}
-      size={size}
-      width={available}
-      selection={selection}
-    />
-  );
+  const page = (place: number) =>
+    NativeMagicPage && !skeleton ? (
+      <NativeMagicPage
+        width={available}
+        selection={selection}
+        seeds={shown.kind === "pages" ? shown.pages[place] : undefined}
+        songs={shown.kind === "mixes" ? shown.songs : undefined}
+      />
+    ) : (
+      <MagicQueuePage
+        seeds={shown.kind === "pages" ? shown.pages[place] : undefined}
+        songs={shown.kind === "mixes" ? shown.songs : undefined}
+        skeleton={skeleton}
+        size={size}
+        width={available}
+        selection={selection}
+      />
+    );
   return (
     <DiscoverRow
       label={strings.discover.rows["magic-queue"]}

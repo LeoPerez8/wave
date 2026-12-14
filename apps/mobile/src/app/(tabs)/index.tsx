@@ -144,10 +144,8 @@ function HomeContent({
           {/* Discover's Artist mixes grow from YouTube Music's chart while the Library is empty. */}
           {homeItems(arrangement, { nothingPlayed, empty }).map((item) =>
             typeof item === "string" ? null : HomeNativeSection &&
-              (item.section === "dj" ||
-                item.section === "upcoming-shows" ||
-                item.section === "magic-queue") ? (
-              <HomeNativeSection key={item.section} id={item.section} selection={selection} />
+              (item.section === "dj" || item.section === "upcoming-shows") ? (
+              <HomeNativeSection key={item.section} id={item.section} />
             ) : (
               <HomeSection key={item.section} id={item.section} home={home} selection={selection} />
             ),
@@ -206,8 +204,8 @@ const HomeNativeSection =
     : null;
 
 function StagedShelf({ id, selection }: { id: HomeSectionId; selection: HomeSelection }) {
-  if (HomeNativeSection && (id === "dj" || id === "upcoming-shows" || id === "magic-queue"))
-    return <HomeNativeSection id={id} selection={selection} />;
+  if (HomeNativeSection && (id === "dj" || id === "upcoming-shows"))
+    return <HomeNativeSection id={id} />;
   let home = NONE;
   switch (id) {
     case "recently-added": {
