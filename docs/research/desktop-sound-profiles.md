@@ -54,8 +54,13 @@ recordings, 36 extra identified copies and two unresolved file copies in one gro
 Counting both unresolved copies as additional gaps gives 0/2,580 complete before
 and after (change 0 percentage points). This is a census of one snapshot. The
 saved-stream category means pathless under #2152, with a video ID on only 47 rows.
-All files had video IDs (2,336 distinct). Without a download journal, import and
-download counts remain unknown.
+All files had video IDs (2,336 distinct). A separate read-only check with the desktop
+download journal reproduced all cohort counts. It identified 2,329 downloaded
+files (2,325 recordings) and 10 imports (9 recordings). There were 2,292
+download-only recordings, 33 with both a download and a saved stream, 9
+import-only and 244 saved-stream-only. One unresolved group spans both file
+origins. Since no recording qualified, all four groups had zero requests and
+zero profile additions. The journal was used only for attribution.
 
 Both origins had zero direct or inherited codes. There were no candidate rows,
 verified stream links or cached DJ video answers. The full due set was empty
