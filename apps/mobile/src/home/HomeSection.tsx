@@ -48,7 +48,7 @@ import { TitledSection } from "@/catalog/TitledSection";
 import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 import { RecommendationsFailed } from "@/components/RecommendationsFailed";
-import { openPlaylist, openStatsSeeAll, prefetchPlaylist } from "@/library/routes";
+import { openPlaylist, openStatsSeeAll } from "@/library/routes";
 import { songCount } from "@/library/TrackList";
 import type { PlayableSongRow } from "@wave/client";
 import { Crossfade } from "@/motion/Crossfade";
@@ -900,7 +900,6 @@ function FromYourLibrary({ title, selection }: SectionProps) {
                 onPress={() =>
                   selection.selecting ? selection.toggle(item) : openPlaylist(playlist.id, playlist)
                 }
-                onIntent={() => prefetchPlaylist(playlist.id, playlist)}
                 onLongPress={
                   selection.selecting
                     ? undefined

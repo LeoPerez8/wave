@@ -31,7 +31,7 @@ import { moveShownPlaylist } from "./playlistOrder";
 import { emptyPlaylistRow } from "./playlists";
 import { newPlaylist } from "./PlaylistSheets";
 import { useSortedPlaylists } from "./playlistSort";
-import { openPlaylist, prefetchPlaylist } from "./routes";
+import { openPlaylist } from "./routes";
 import { songCount } from "./TrackList";
 import { useLocalisation } from "@/localisation/localisation";
 import { useRenderCount, perfMark } from "@/perf/perf";
@@ -76,7 +76,6 @@ const playlistPress = (playlist: PlaylistRow, selection: ListSelection<PlaylistR
     selection,
     () => openPlaylist(playlist.id, playlist),
     (options) => openPlaylistActions(playlist, options),
-    () => prefetchPlaylist(playlist.id, playlist),
   );
 
 /**

@@ -6,7 +6,7 @@ import type { PlaylistRow } from "@wave/client";
 import { loadWithStubs, stubModule } from "../perf/renderHarness.ts";
 const state = { finding: false, moves: [] as number[][] };
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true, viewportTest: state });
-const [{ PlaylistViewportExperiment }] = await loadWithStubs<
+const [{ PlaylistViewportExperiment, PlaylistDetailViewport }] = await loadWithStubs<
   [typeof import("./PlaylistViewportExperiment.tsx")]
 >([import.meta.resolve("./PlaylistViewportExperiment.tsx")], {
   expo: stubModule('export const requireNativeView=()=>"viewport"'),
@@ -74,5 +74,38 @@ test("Find suppresses reorder, rejects deleted targets and moves once in display
   send(4, "open", 3);
   assert.deepEqual(state.moves, [[3, 2, 1, 1, 0]]);
   assert.deepEqual(opened, [3]);
+  await act(async () => tree.unmount());
+});
+test("two copies of a track keep separate item ids for playback and selection", async () => {
+  const calls: number[] = [];
+  let tree!: ReactTestRenderer;
+  const items = [41, 42].map((itemId) => ({
+    itemId,
+    source: "library",
+    track: { id: 7, title: "track", artist: "artist", thumbPath: null },
+  })) as unknown as import("@wave/client").PlaylistEntryRow[];
+  await act(async () => {
+    tree = create(
+      createElement(PlaylistDetailViewport, {
+        items,
+        finding: false,
+        reorderable: true,
+        onAction: (item) => calls.push(item.itemId),
+      }),
+    );
+  });
+  const { rows, menu, onCommand } = tree.root.findByType("viewport" as never).props;
+  assert.deepEqual(
+    JSON.parse(rows).map((r: { id: number }) => r.id),
+    [41, 42],
+  );
+  for (const [gesture, id, action] of [
+    [1, 42, "open"],
+    [2, 41, "select"],
+    [3, 7, "open"],
+  ]) {
+    onCommand({ nativeEvent: { gesture, id, action, scope: JSON.parse(menu).scope } });
+  }
+  assert.deepEqual(calls, [42, 41]);
   await act(async () => tree.unmount());
 });

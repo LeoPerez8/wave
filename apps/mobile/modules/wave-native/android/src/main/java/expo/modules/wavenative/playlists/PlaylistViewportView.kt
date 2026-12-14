@@ -124,7 +124,7 @@ class PlaylistViewportView(context: Context, appContext: AppContext) : ExpoView(
       }
       holder.target.bind(JSONObject(config.toString()).apply {
         val actions = getJSONObject("actions")
-        if (!finding) {
+        if (!finding && config.optBoolean("reorderable")) {
           if (position > 0) actions.put("moveUp",config.getString("moveUp"))
           if (position < itemCount - 1) actions.put("moveDown",config.getString("moveDown"))
         }

@@ -247,6 +247,13 @@ const DraggableEntry = memo(function DraggableEntry({
   );
 });
 
+const PlaylistDetailViewport =
+  process.env.EXPO_PUBLIC_WAVE_PERF === "1" &&
+  process.env.EXPO_PUBLIC_WAVE_NATIVE_PLAYLIST_VIEWPORT === "1"
+    ? (require("./PlaylistViewportExperiment") as typeof import("./PlaylistViewportExperiment"))
+        .PlaylistDetailViewport
+    : null;
+
 type Props = {
   customOrder?: boolean;
   releaseDates?: PlaylistDates | undefined;
@@ -718,6 +725,44 @@ export function PlaylistItems({
     ),
     [find, header, canAddSongs, found, selecting, playlistId, path],
   );
+  const localViewport = useMemo(
+    () =>
+      PlaylistDetailViewport !== null &&
+      read.length > 0 &&
+      read.length <= 10000 &&
+      read.every((item) => item.source === "library" && item.track.path !== null),
+    [read],
+  );
+  if (
+    PlaylistDetailViewport &&
+    localViewport &&
+    !preview &&
+    !selecting &&
+    !recommending &&
+    !releaseDates &&
+    members === NO_MEMBERS
+  ) {
+    return (
+      <FindFrame find={find}>
+        {listHeader}
+        <View style={{ flex: 1, paddingBottom: bottomInset }}>
+          <PlaylistDetailViewport
+            key={playlistId}
+            items={shown}
+            finding={found !== null}
+            reorderable={reorderable}
+            onAction={(entry, action) => {
+              if (action === "open") onPlay(entry);
+              else if (action === "select") selection.start(entry);
+              else if (action === "more") menu(entry, { onSelect: () => selection.start(entry) });
+              else if (reorderable && (action === "moveUp" || action === "moveDown"))
+                onRowAction(entry, action);
+            }}
+          />
+        </View>
+      </FindFrame>
+    );
+  }
   return (
     <FindFrame find={find}>
       <View

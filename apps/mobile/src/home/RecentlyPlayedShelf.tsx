@@ -16,7 +16,7 @@ import { COVER_ROW_TILE, CoverRow } from "@/catalog/CoverRow";
 import { PlaylistCard, SLEEVE_ROOM } from "@/catalog/cards/PlaylistCard";
 import { SongCard } from "@/catalog/cards/SongCard";
 import { LibraryStore } from "@/library/LibraryStore";
-import { openPlaylist, prefetchPlaylist } from "@/library/routes";
+import { openPlaylist } from "@/library/routes";
 import { appRuntime } from "@/library/runtime";
 import { songCount } from "@/library/TrackList";
 import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
@@ -201,7 +201,6 @@ export function RecentlyPlayedShelf({
                 size={COVER_ROW_TILE}
                 checked={checked(item)}
                 onPress={press(item, () => openPlaylist(playlist.id, playlist))}
-                onIntent={() => prefetchPlaylist(playlist.id, playlist)}
                 onLongPress={
                   selecting
                     ? undefined
