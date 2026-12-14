@@ -46,3 +46,12 @@ test("the UI thread is ahead of JS while a tap it showed is unheard", () => {
   assert.equal(ui.shownOnUi("albums"), false);
   ui.heardUiTap();
 });
+
+test("JS catching up to several UI lifts never navigates twice for a late press", () => {
+  assert.equal(ui.firstReportOfTap("index", "ui"), true);
+  assert.equal(ui.firstReportOfTap("library", "ui"), true);
+  assert.equal(ui.firstReportOfTap("index", "ui"), true);
+  assert.equal(ui.firstReportOfTap("index", "press"), false);
+  assert.equal(ui.firstReportOfTap("library", "press"), false);
+  assert.equal(ui.firstReportOfTap("index", "press"), false);
+});

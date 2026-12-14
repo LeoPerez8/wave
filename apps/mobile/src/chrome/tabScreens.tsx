@@ -204,7 +204,27 @@ export function useAttachedOnUi(attached: readonly TabBarTab[]): void {
  * (`display: none`) until JS's commit [focused]s it, and steps aside while the UI thread shows an
  * attached one (`coveredOnUi`). Screen readers follow JS's commit.
  */
-function UiSwitchedTab({
+const NativeSurface =
+  process.env.EXPO_PUBLIC_WAVE_PERF === "1" && process.env.EXPO_PUBLIC_WAVE_NATIVE_TABS === "1"
+    ? (require("./NativeTabSurface") as typeof import("./NativeTabSurface")).NativeTabSurface
+    : null;
+
+function UiSwitchedTab(props: {
+  name: string;
+  focused: boolean;
+  attached: boolean;
+  children: ReactNode;
+}) {
+  if (!NativeSurface) return <ControlTab {...props} />;
+  return (
+    <NativeSurface
+      {...props}
+      style={[styles.laidOut, !props.attached && !props.focused && styles.outOfSight]}
+    />
+  );
+}
+
+function ControlTab({
   name,
   focused,
   attached,

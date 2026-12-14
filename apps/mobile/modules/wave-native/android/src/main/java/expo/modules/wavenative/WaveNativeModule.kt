@@ -166,6 +166,11 @@ class WaveNativeModule : Module() {
       }
     }
 
+    View(TabSurface::class) {
+      Name("TabSurface")
+      Prop("presented") { view: TabSurface, shown: Boolean -> view.present(shown) }
+    }
+
     Function("hasAllFilesAccess") { Environment.isExternalStorageManager() }
 
     View(PlaylistReferenceView::class) {
