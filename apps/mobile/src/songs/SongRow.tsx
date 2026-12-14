@@ -30,6 +30,13 @@ import { useRenderCount } from "@/perf/perf";
 import { useThemeColor } from "@/theme/useThemeColor";
 import type { SongRowPresentation } from "./songListModel";
 
+const NativeActionTarget =
+  process.env.EXPO_PUBLIC_WAVE_PERF === "1" && process.env.EXPO_PUBLIC_WAVE_NATIVE_MENUS === "1"
+    ? (
+        require("../library/PlaylistReferenceView") as typeof import("../library/PlaylistReferenceView")
+      ).NativeActionTarget
+    : null;
+
 export interface SongRowActions {
   readonly onPress: (key: string) => void;
   readonly onLongPress?: ((key: string) => void) | undefined;
@@ -267,12 +274,37 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
       </View>
     </Press>
   );
+  const target =
+    NativeActionTarget &&
+    preparesMenu &&
+    onLongPress &&
+    !props.disabled &&
+    !props.selecting &&
+    !extraActions.length &&
+    swipe &&
+    !swipe.left?.leaves &&
+    !swipe.right?.leaves ? (
+      <NativeActionTarget
+        identity={rowKey}
+        title={props.title}
+        description={props.accessibilityLabel}
+        entries={[swipe.left, swipe.right].flatMap((side) =>
+          side ? [{ action: side.action, label: side.accessibilityLabel, onPress: side.run }] : [],
+        )}
+        onOpen={press}
+        onMore={longPress}
+      >
+        {row}
+      </NativeActionTarget>
+    ) : (
+      row
+    );
   const full =
     props.accessory === undefined ? (
-      row
+      target
     ) : (
       <View className="flex-row items-center">
-        <View className="flex-1">{row}</View>
+        <View className="flex-1">{target}</View>
         {props.accessory}
       </View>
     );
