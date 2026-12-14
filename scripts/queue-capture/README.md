@@ -64,9 +64,14 @@ timings are reported per cohort. It writes only `replay-report.json` next to its
 ## Provisional calibration and listening yield (#2164)
 
 The replay command keeps the original tail-only report and adds two independent audits.
-`calibration.metrics` compares the baseline with seed-aware v1. `calibration.tailOnly`
+`calibration.metrics` compares the baseline with seed-aware v2. `calibration.tailOnly`
 compares the baseline with the #2163 control. Only seed-aware changes can enter the
-private shortlist. Both use a 0.05 score tolerance and a 0.05 improvement threshold.
+private shortlist. Both require a sound improvement above 0.05. The maximum rank gap is 20% of the higher
+score, bounded between 0.05 and 1.5. The radio score starts at 10 / (1 + position / 10).
+A fixed 0.05 gap excluded even consecutive recommendations in all 25 initial radios.
+The 1.5-point ceiling is below the smallest incompatibility penalty of two points.
+The Core selector and the replay audit share this limit. An unrelated missing profile
+does not block a swap elsewhere in the batch.
 The seed-aware order requires at least two continuous dimensions shared by the original
 song, playable predecessor, both candidates and any successor. It only advances a song
 if it is at least as close to the seed and the outside edges improve. Each client freezes
@@ -148,3 +153,27 @@ Yield remains 0 of 100. First play, appends, seams, listening preference and the
 of styles remain unmeasured. Connect qualified resident profiles and repeat development
 before freezing tolerances, feature versions or sampling. Reserve fresh ordinary and
 randomized evaluation sessions for later. No ballot or votes were created.
+
+### Development replay with provisional streaming evidence (#2164)
+
+Run `python -B scripts/research/stream_search.py --online --max-requests 300`
+with online correction enabled, then `node scripts/genre-pilot/measure-profile-reach.ts --radio`
+on the same private pilot workspace. Keep responses and per-song orders local.
+
+The first 25 signed-out radios had zero qualified transitions at selection.
+Retrospective links and observed Library codes covered 24/225 transitions.
+Adding streaming search and provisional profiles brought this to 116/225.
+We tuned the relevance window on these radios, then kept it fixed for
+25 more development radios. The latter had 101/225 measurable transitions.
+
+Across both groups, 161/250 stream slots, 141/200 Library slots and 39/50
+seeds had usable study profiles. Of 72 comparable neighboring pairs, 16
+had sufficient sound evidence. Seed-aware replay changed two queues in
+the first group and one in the second. Across 217 measurable transitions
+the sum of weighted jumps fell from 36.15785 to 35.78840. Tail-only replay
+reached 35.37140 but increased aggregate seed drift from 10.68456 to
+10.69553. Seed-aware replay reduced drift to 10.65413.
+
+These are retrospective proxies using unverified recording matches.
+Missing edges stay in coverage denominators. Neither group qualifies for
+blind voting or production coverage. The experiment stays off by default.

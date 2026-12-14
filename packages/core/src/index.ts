@@ -3502,6 +3502,7 @@ export {
 } from "./magicRadioLearning.ts";
 export {
   magicQueueTransitionOrder,
+  magicTransitionScoresClose,
   magicTransitionDistance,
   MAGIC_QUEUE_TRANSITIONS_EXPERIMENT,
   sharedSoundDimensions,

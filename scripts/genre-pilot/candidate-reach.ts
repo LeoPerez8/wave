@@ -14,19 +14,16 @@ const counts = () => ({
   singleTen: 0,
 });
 /** A hit is a candidate, never a verified profile. Keep conflicting codes visible. */
-export function candidateReach(
+export function candidateGroups(
   copies: LibraryCopy[],
   ids: (string | undefined)[],
   logs: Lookup[],
   retries: { id: string; matched: number; codes: string[] }[],
-  profiles: ReadonlyMap<string, SoundProfile> = new Map(),
 ) {
   const initial = Map.groupBy(logs, (r) => r.id);
   const next = Map.groupBy(retries, (r) => r.id);
-  const all = counts();
-  const sources: Record<string, ReturnType<typeof counts>> = {};
   const { groups, unresolvedCopies } = recordingGroups(copies);
-  for (const { indices, origin } of groups) {
+  const candidates = groups.map(({ indices, origin }) => {
     let before = false,
       after = false,
       retried = false;
@@ -49,6 +46,22 @@ export function candidateReach(
         }
       }
     }
+    return { indices, origin, codes, before, after, retried };
+  });
+  return { candidates, unresolvedCopies };
+}
+
+export function candidateReach(
+  copies: LibraryCopy[],
+  ids: (string | undefined)[],
+  logs: Lookup[],
+  retries: { id: string; matched: number; codes: string[] }[],
+  profiles: ReadonlyMap<string, SoundProfile> = new Map(),
+) {
+  const all = counts();
+  const sources: Record<string, ReturnType<typeof counts>> = {};
+  const { candidates, unresolvedCopies } = candidateGroups(copies, ids, logs, retries);
+  for (const { codes, origin, before, after, retried } of candidates) {
     const found = [...codes].flatMap((c) => profiles.get(c) ?? []);
     const ten = found.some(hasTen);
     const triple = found.some(hasTriple);

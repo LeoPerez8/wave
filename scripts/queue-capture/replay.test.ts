@@ -51,7 +51,7 @@ test("phone database replay reports totals without printing song or session iden
     assert.equal(totals.rejected, 1);
     assert.equal(totals.calibration.shortlisted, 0);
     assert.equal(totals.calibration.changedShare.ordinary, null);
-    assert.equal(totals.calibration.status, "seed-aware-v1-pending-listening");
+    assert.equal(totals.calibration.status, "seed-aware-v2-pending-listening");
     assert.equal(totals.calibration.tailOnly.ordinary.start.batches, 0);
     assert.equal(totals.calibration.clients.mobile.unknown.start.requests.observations, 0);
     assert.equal(

@@ -73,7 +73,7 @@ const clips = new Map(
 const calibration = calibrate(captures, undefined, clips);
 const report = { files, ...queueCaptureReport(captures), calibration };
 const summary = {
-  status: "seed-aware-v1-pending-listening",
+  status: "seed-aware-v2-pending-listening",
   clients: calibration.clients,
   tailOnly: calibration.tailOnly,
   shortlisted: calibration.shortlist.length,

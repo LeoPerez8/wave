@@ -215,3 +215,47 @@ test("a smoother tail must not pull an append away from the original song", () =
     "bridge",
   );
 });
+
+test("radio neighbors use the rank scale and two common fields even with unrelated gaps", () => {
+  const batch = [
+    song("club", 10 / 1.1),
+    song("bridge", 10 / 1.2),
+    song("house", 3),
+    song("unknown", 2),
+  ];
+  const context = {
+    enabled: true,
+    precedingTrackId: "quiet",
+    features: options.features,
+    seedSound: { energy: 0, valence: 0 },
+  };
+  assert.deepEqual(
+    magicQueueTransitionOrder(batch, context).map((s) => s.trackId),
+    ["bridge", "club", "house", "unknown"],
+  );
+  for (const [a, b] of [
+    [9, 7.4],
+    [4, 3.1],
+    [1, 0.79],
+    [0.5, -0.5],
+  ] as const) {
+    const pair = [song("club", a), song("bridge", b)];
+    assert.deepEqual(magicQueueTransitionOrder(pair, context), pair);
+  }
+  assert.deepEqual(magicQueueTransitionOrder(batch, { ...context, scoreTolerance: 0.05 }), batch);
+  assert.deepEqual(
+    magicQueueTransitionOrder(batch, { ...context, seedSound: { energy: 0 } }),
+    batch,
+  );
+});
+
+test("a two-rank gap can qualify when both scores remain close", () => {
+  const batch = [song("club", 10 / 1.2), song("bridge", 10 / 1.4)];
+  const result = magicQueueTransitionOrder(batch, {
+    enabled: true,
+    precedingTrackId: "quiet",
+    features: options.features,
+    seedSound: { energy: 0, valence: 0 },
+  });
+  assert.deepEqual(result, [batch[1], batch[0]]);
+});
