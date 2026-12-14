@@ -14,6 +14,7 @@ import {
   type TabBarTab,
   type TabScreens,
 } from "@wave/core";
+import { NavigationProvider } from "expo-router/build/react-navigation/core/NavigationProvider";
 import type { TabSlot } from "expo-router/ui";
 import {
   memo,
@@ -24,6 +25,7 @@ import {
   useState,
   useSyncExternalStore,
   type ComponentProps,
+  type ComponentType,
   type ReactNode,
 } from "react";
 import { StyleSheet, View } from "react-native";
@@ -394,6 +396,36 @@ const TabContent = memo(
   },
 );
 
+// Resolve on the first Library visit, never on Home's launch.
+function NativeLibrary() {
+  const { LibrarySurface } = require("./LibrarySurface") as typeof import("./LibrarySurface");
+  return <LibrarySurface />;
+}
+
+// Library is a leaf. Provide the router's focus, blur and re-tap events without
+// mounting its SceneView or keeping a descriptor and nested navigator alive.
+type LiveRoute = ComponentProps<typeof NavigationProvider>["route"];
+const isLiveLibrary = (route: TabDescriptor["route"]): route is LiveRoute =>
+  route.name === "library" && route.key !== undefined;
+
+const LibrarySlot = memo(function LibrarySlot({
+  route,
+  navigation,
+  Surface,
+}: Pick<TabDescriptor, "navigation"> & { route: LiveRoute; Surface: ComponentType }) {
+  return (
+    <NavigationProvider route={route} navigation={navigation}>
+      <ScreenKey value={route.key}>
+        <PageGradientScope>
+          <RenderCost name="tab:library">
+            <Surface />
+          </RenderCost>
+        </PageGradientScope>
+      </ScreenKey>
+    </NavigationProvider>
+  );
+});
+
 /**
  * Renders the tab screens for `TabSlot` as expo-router's default does, with [screens]' choices
  * (`TAB_SCREENS`): a tab not [kept] isn't rendered while hidden (a kept one is, even before its
@@ -407,6 +439,7 @@ export const renderTabScreens =
     kept: readonly string[],
     screens: TabScreens = TAB_SCREENS,
     attached: readonly string[] = NONE,
+    library: ComponentType | null = nativeTabs ? NativeLibrary : null,
   ): RenderTab =>
   (descriptor, { isFocused, loaded }) => {
     const name = descriptor.route.name;
@@ -414,13 +447,20 @@ export const renderTabScreens =
     // A kept tab renders hidden even before its first visit: a warmed one (`warmTabScreen`).
     if (!isFocused && (isTab(name) ? !kept.includes(name) : lazy && !loaded)) return null;
     if (screens.uiSwitch) {
-      const content = (
-        <TabContent
-          name={name}
-          descriptor={descriptor}
-          childState={childStateOf(descriptor.route)}
-        />
-      );
+      const content =
+        library && isLiveLibrary(descriptor.route) ? (
+          <LibrarySlot
+            route={descriptor.route}
+            navigation={descriptor.navigation}
+            Surface={library}
+          />
+        ) : (
+          <TabContent
+            name={name}
+            descriptor={descriptor}
+            childState={childStateOf(descriptor.route)}
+          />
+        );
       return (
         <TabShown key={descriptor.route.key} focused={isFocused}>
           <UiSwitchedTab name={name} focused={isFocused} attached={attached.includes(name)}>
