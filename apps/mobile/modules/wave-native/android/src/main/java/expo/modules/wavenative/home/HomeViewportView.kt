@@ -178,7 +178,7 @@ class HomeViewportView(context: Context, appContext: AppContext) : ExpoView(cont
         addView(TextView(context).apply { gravity = Gravity.CENTER; textSize = 18f; tag = "initial" }, android.widget.FrameLayout.LayoutParams(dp(40), dp(40)))
       }
       identity.addView(avatar, LinearLayout.LayoutParams(dp(40), dp(40)))
-      identity.addView(TextView(context).apply { textSize = 16f; setPadding(dp(8), 0, 0, 0); tag = "title" })
+      identity.addView(TextView(context).apply { textSize = 16f; typeface = android.graphics.Typeface.create("sans-serif-medium", 0); setPadding(dp(8), 0, 0, 0); tag = "title" })
       body.addView(identity)
       body.addView(TextView(context).apply { textSize = 13f; tag = "city" })
       body.addView(TextView(context).apply { textSize = 13f; tag = "venue" })
