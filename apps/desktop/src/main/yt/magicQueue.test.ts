@@ -241,6 +241,15 @@ test("captured first batch and append count the seed's transition and the seam o
   assert.equal(ordinary.sessionsWithoutChange, 1);
 });
 
+test("another file for a sampled video cannot enter evaluation", async () => {
+  const { magic } = setup({ captures: [], library: [getLucky, { ...getLucky, id: 2 }] });
+  assert.equal(await magic.startSampled("evaluation", new Set(["1"])), null);
+  assert.equal(
+    await magic.startSampled("evaluation", new Set(["video:" + getLucky.videoId])),
+    null,
+  );
+});
+
 test("a sampled session starts from a random Library song not sampled before, tagged by cohort", async () => {
   const captures: QueueCapture[] = [];
   const { magic, queue } = setup({ captures });

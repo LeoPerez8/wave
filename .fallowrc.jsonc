@@ -28,6 +28,7 @@
     "scripts/genre-pilot/measure-usable-evidence.ts",
     "scripts/genre-pilot/replay.ts",
     "scripts/queue-capture/replay.ts",
+    "apps/desktop/scripts/sampleRadio.ts",
     "scripts/music-folder/organize.ts",
     "scripts/music-folder/replace.ts",
     "scripts/release-lookup/sample.ts",

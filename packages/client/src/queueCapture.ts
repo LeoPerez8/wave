@@ -24,6 +24,13 @@ export interface QueueCaptureCandidate {
 /** Features keyed by dimension (energy, acousticness, valence…); a missing one stays absent or null. */
 export type QueueCaptureFeatures = Readonly<Record<string, number | null>>;
 
+/** Keep the original video identity even when Library files are replaced between runs. */
+export function sampledSeedKeys(row: QueueCapture): string[] {
+  const videos = (row.session as { seedVideoIds?: unknown } | null)?.seedVideoIds;
+  const video = Array.isArray(videos) ? videos[0] : undefined;
+  return typeof video === "string" && video ? [row.seed.id, "video:" + video] : [row.seed.id];
+}
+
 export interface QueueCapture {
   readonly version: 1;
   /** Ordinary use, or a session started from a randomly sampled Library seed with real radio. */
@@ -365,7 +372,7 @@ export const queueCaptureReport = (
   const developmentSeeds = new Set(
     [...bySession.values()]
       .filter((rows) => cohortOf(rows) === "development")
-      .map((rows) => rows[0]!.seed.id),
+      .flatMap((rows) => rows.flatMap(sampledSeedKeys)),
   );
 
   const tallies = { ordinary: emptyTally(), development: emptyTally(), evaluation: emptyTally() };
@@ -376,7 +383,10 @@ export const queueCaptureReport = (
     const ordered = rows.toSorted((a, b) => a.capturedAt - b.capturedAt);
     let cohort: Cohort | "excluded" = cohortOf(ordered);
     const seedId = ordered[0]!.seed.id;
-    if (cohort === "evaluation" && developmentSeeds.has(seedId)) {
+    if (
+      cohort === "evaluation" &&
+      ordered.some((row) => sampledSeedKeys(row).some((key) => developmentSeeds.has(key)))
+    ) {
       cohort = "excluded";
       excludedEvaluationSessions++;
     }

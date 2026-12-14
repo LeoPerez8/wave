@@ -18,6 +18,27 @@ song drawn uniformly among those never sampled before, with real radio. Their ca
 evaluation sessions apart and leaves out an evaluation session whose seed a development session
 used.
 
+### Silent development on Windows (#2164)
+
+Run `node apps/desktop/scripts/sampleRadio.ts --development 25` from the repository root.
+The count is a request budget from 1 to 25. Run one collector at a time. It opens the
+desktop Library read-only, checks the desktop YouTube Music switch and a network interface
+before requesting each radio, and sends only the seed video ID and public client parameters
+to YouTube Music. It requests one signed-out metadata page per seed, waits at least 750 ms
+between requests and stops on the first network or parser failure (12 s timeout). An empty
+or seed-only page cannot qualify a Library fallback. No search or continuation runs.
+
+Desktop's Magic Queue selects the first batch in memory with the stored sliders, file
+metadata and radio songs. The research adapter omits the artist graph, genre hints,
+stream genre lookups and sound profiles. It never launches the player, opens audio,
+restores an account or requests streams. It drops first-play events and elapsed times.
+Only sampled development starts with `settings.silent` go to
+`%APPDATA%/Wave/queue-captures/development.jsonl`. Both desktop samplers skip previously
+captured sampled track IDs and video IDs in either file. Replay excludes evaluation seeds
+sharing either ID with development. Keep both files private and together through
+evaluation. Check alternate uploads of the same recording separately before freezing.
+Replay that file explicitly, alongside `sessions.jsonl` when present.
+
 ## Replay
 
 ```sh
@@ -89,7 +110,7 @@ Neither variant changes playback by default. No styles or listening results are 
   Verify clips with the listening tool only after the seed-aware replay, safety review and
   sample freeze. Never publish the report, map or votes.
 
-### Local inventory, 2026-12-13
+### Before silent sampling, 2026-12-13
 
 No v1 files were present in the default private replay or desktop capture directories.
 The earlier pilot contained 25 reconstructed sessions, 25 first batches and 225 adjacencies.
@@ -102,8 +123,28 @@ tail evidence required here. None can count as a new listening session.
 | Sampled development |              0 |         0 |             0 |
 | Sampled evaluation  |              0 |         0 |             0 |
 
-Yield is 0 of 100 required comparisons. With no eligible observations, changed share,
-coverage, costs, uncertainty and listener preference are unestimated. Collection needs
-opted-in real playback after merge. Collect development first, then fresh ordinary and
-randomized Library-seed sessions until at least 100 independent playable changes survive
-the checks. No tolerances, feature versions, sample or votes have been frozen.
+### Silent development yield, 2026-12-13
+
+From 2,339 Library files, 2,336 distinct valid video IDs were available. Draw uniformly
+without replacement using the first file for each ID. One initial request and 24 more
+returned 25 usable radios. All 25 first batches reproduced, with zero mismatches. These
+are new real-radio captures, independent of the reconstructed pilot above.
+
+| Source             | Sessions | Unchanged | Eligible edges / total | Trials |
+| ------------------ | -------: | --------: | ---------------------: | -----: |
+| Silent development |       25 |        25 |                  0/225 |      0 |
+| Ordinary use       |        0 |         0 |                      — |      0 |
+| Sampled evaluation |        0 |         0 |                      — |      0 |
+
+The desktop database lacked sound feature tables. No provisional lookup entered replay.
+All 874 Library and 226 stream candidate occurrences lacked usable evidence. All 25 seed
+edges and 200 within-batch edges were missing profiles, with zero complete, partial,
+changed or heard edges. Both orders stayed at baseline (zero displacement, 28 artist
+repeats before and after). No comparison measured jumps or seed drift. The observed
+0/25 changed sessions describes this cold setup only. Without qualified inputs, more
+requests cannot estimate the change rate with profiles or test swap safety.
+
+Yield remains 0 of 100. First play, appends, seams, listening preference and the effect
+of styles remain unmeasured. Connect qualified resident profiles and repeat development
+before freezing tolerances, feature versions or sampling. Reserve fresh ordinary and
+randomized evaluation sessions for later. No ballot or votes were created.
