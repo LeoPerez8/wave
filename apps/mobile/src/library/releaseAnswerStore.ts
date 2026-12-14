@@ -16,6 +16,9 @@ const PREFIX = "releaseDates.answer.";
 export const releaseAnswerStore = (storage: AnswerStorage) => {
   // A lookup does not require a snapshot. Cache misses too, until the store changes that key.
   const values = new Map<string, ReleaseAnswer | undefined>();
+  // Once enumerated, absence from the directory proves a miss without one entry per song.
+  // All later writes and removals are authoritative in values.
+  let directory: Set<string> | undefined;
   let migrated = false;
   let loaded = false;
   let current: Record<string, ReleaseAnswer> | undefined;
@@ -37,13 +40,19 @@ export const releaseAnswerStore = (storage: AnswerStorage) => {
   const read = (key: string) => {
     migrate();
     if (!loaded && !values.has(key)) {
+      if (directory && !directory.has(key)) return undefined;
       const raw = storage.getItemSync(PREFIX + key);
+      directory?.delete(key);
       values.set(key, raw === null ? undefined : readReleaseAnswers(raw)[""]);
     }
     return values.get(key);
   };
   // Playlist renders read memory only. A concurrent lookup, write or removal wins over a late read.
-  const warm = async (keys: readonly string[], active: () => boolean) => {
+  const warm = async (
+    keys: readonly string[],
+    active: () => boolean,
+    turn: () => Promise<void> = () => new Promise((resolve) => setTimeout(resolve, 0)),
+  ) => {
     if (loaded || !active() || keys.length === 0) return;
     if (!migrated) {
       const legacy = await storage.getItemAsync(LEGACY);
@@ -51,17 +60,33 @@ export const releaseAnswerStore = (storage: AnswerStorage) => {
       if (legacy !== null) migrate();
       else migrated = true;
     }
-    const pending = keys.filter((key) => !values.has(key));
-    if (!pending.length) return;
-    const stored = pending.length > 64 ? new Set(await storage.getAllKeysAsync()) : null;
-    for (let i = 0; i < pending.length && active() && !loaded; i += 32) {
+    if (!directory && keys.length > 64) {
+      const names = await storage.getAllKeysAsync();
+      const stored = new Set<string>();
+      for (let i = 0; i < names.length; i++) {
+        if (i && i % 512 === 0) await turn();
+        if (!active() || loaded) return;
+        const name = names[i]!;
+        if (name.startsWith(PREFIX)) stored.add(name.slice(PREFIX.length));
+      }
+      directory ??= stored;
+    }
+    for (let i = 0; i < keys.length;) {
+      if (i) await turn();
+      if (!active() || loaded) return;
+      const pending = new Set<string>();
+      const end = Math.min(i + 512, keys.length);
+      while (i < end && pending.size < 32) {
+        const key = keys[i++]!;
+        if (!values.has(key) && (!directory || directory.has(key))) pending.add(key);
+      }
       await Promise.all(
-        pending.slice(i, i + 32).map(async (key) => {
-          if (values.has(key)) return;
-          const name = PREFIX + key;
-          const raw = stored && !stored.has(name) ? null : await storage.getItemAsync(name);
-          if (!values.has(key) && !loaded)
+        [...pending].map(async (key) => {
+          const raw = await storage.getItemAsync(PREFIX + key);
+          if (!values.has(key) && !loaded) {
             values.set(key, raw === null ? undefined : readReleaseAnswers(raw)[""]);
+            directory?.delete(key);
+          }
         }),
       );
     }
@@ -74,6 +99,7 @@ export const releaseAnswerStore = (storage: AnswerStorage) => {
         if (name.startsWith(PREFIX)) read(name.slice(PREFIX.length));
       }
       loaded = true;
+      directory = undefined;
     }
     const snapshot: Record<string, ReleaseAnswer> = {};
     for (const [key, answer] of values) if (answer !== undefined) snapshot[key] = answer;
