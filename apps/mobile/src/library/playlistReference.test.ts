@@ -6,7 +6,7 @@ import type { PlaylistRow } from "@wave/client";
 import { loadWithStubs, stubModule } from "../perf/renderHarness.ts";
 const state = { account: "one", marks: [] as string[] };
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true, playlistReferenceTest: state });
-const [{ PlaylistReferenceView }] = await loadWithStubs<
+const [{ PlaylistReferenceView, NativeActionTarget }] = await loadWithStubs<
   [typeof import("./PlaylistReferenceView.tsx")]
 >([import.meta.resolve("./PlaylistReferenceView.tsx")], {
   expo: stubModule('export const requireNativeView=()=>"native-menu"'),
@@ -63,4 +63,48 @@ test("real row binding dispatches Select once, drops stale commands and records 
   assert.doesNotMatch(state.marks.join(" "), /private/);
   assert.ok(state.marks.some((mark) => mark.includes("longPressMenu")));
   await act(async () => tree.unmount());
+});
+test("a recycled song cannot accept a late action after A to B to A or unmount", async () => {
+  const calls: string[] = [];
+  let tree!: ReactTestRenderer;
+  const card = (identity: string) =>
+    createElement(NativeActionTarget, {
+      identity,
+      title: "same",
+      description: "same",
+      onOpen: () => {},
+      onMore: () => {},
+      entries: [
+        {
+          action: "select",
+          label: "Select",
+          onPress: () => {
+            calls.push(identity);
+          },
+        },
+      ],
+    });
+  await act(async () => {
+    tree = create(card("A"));
+  });
+  const current = () => tree.root.findByType("native-menu" as never).props;
+  const first = current();
+  const command = {
+    nativeEvent: {
+      binding: JSON.parse(first.descriptor).key,
+      gesture: 1,
+      action: "select",
+      atMs: 30,
+    },
+  };
+  await act(async () => tree.update(card("B")));
+  await act(async () => tree.update(card("A")));
+  first.onCommand(command);
+  current().onCommand(command);
+  const latest = current();
+  command.nativeEvent.binding = JSON.parse(latest.descriptor).key;
+  latest.onCommand(command);
+  await act(async () => tree.unmount());
+  latest.onCommand({ nativeEvent: { ...command.nativeEvent, gesture: 2 } });
+  assert.deepEqual(calls, ["A"]);
 });
