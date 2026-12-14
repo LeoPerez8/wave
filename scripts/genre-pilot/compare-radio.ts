@@ -52,6 +52,7 @@ function replay(row: Row, taste: ReadonlyMap<string, number>, personalize: boole
     const preference = c.verifiedVideo ? taste.get(c.verifiedVideo) : undefined;
     return {
       ...c,
+      recordingId: c.verifiedVideo ?? c.recordingId,
       artists: song.artists,
       source: song.source,
       providerPosition,
@@ -108,6 +109,7 @@ function replay(row: Row, taste: ReadonlyMap<string, number>, personalize: boole
       order.every(
         (c) =>
           c.trackId !== row.seed.id &&
+          (!c.recordingId || !session.seedVideoIds.includes(c.recordingId)) &&
           !excluded.has(c.trackId) &&
           !excluded.has("yt:" + c.recordingId),
       ),
@@ -229,6 +231,8 @@ export function compareRadio(
 }
 
 function readTaste(path: string, cutoff: number) {
+  const wal = statSync(path + "-wal", { throwIfNoEntry: false });
+  if (wal?.size) throw Error("Expected a checkpointed Library snapshot");
   if (!(statSync(path).mtimeMs < cutoff)) throw Error("Expected a pre-capture Library snapshot");
   const db = new DatabaseSync(path, { readOnly: true });
   try {
