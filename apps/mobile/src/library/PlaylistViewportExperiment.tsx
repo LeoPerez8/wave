@@ -1,4 +1,4 @@
-import type { PlaylistRow } from "@wave/client";
+import type { PlaylistEntryRow, PlaylistRow } from "@wave/client";
 import { requireNativeView } from "expo";
 import { useMemo, useRef, useState, useEffect } from "react";
 import { processColor, type ViewProps } from "react-native";
@@ -51,15 +51,6 @@ export function PlaylistViewportExperiment({
   onHold: (playlist: PlaylistRow) => void;
 }) {
   const { strings } = useLocalisation();
-  const holdDelayMs = useLongPressDelayMs();
-  const [surface, ink, secondary] = useThemeColor(["surface", "foreground", "secondary"]);
-  const account = waveAccountNow();
-  const [scope, setScope] = useState(() => String(++nextScope));
-  const last = useRef(0);
-  useEffect(() => {
-    const sub = WaveAccount.addListener("onSessionChanged", () => setScope(String(++nextScope)));
-    return () => sub.remove();
-  }, []);
   // Android saves the exact anchor with its pixel offset on entry to Find.
   const find = useFindInList(
     playlists,
@@ -85,47 +76,12 @@ export function PlaylistViewportExperiment({
   return (
     <FindFrame find={find} of="playlists">
       <FindHead find={find} header={header} lead={lead} of="playlists" />
-      <NativeViewport
+      <Viewport
         rows={rows}
         layout={layout}
-        menu={JSON.stringify({
-          scope,
-          delay: holdDelayMs,
-          finding: find.found !== null,
-          moveUp: strings.playlists.moveUp,
-          moveDown: strings.playlists.moveDown,
-          surface: processColor(surface),
-          ink: processColor(ink),
-          secondary: processColor(secondary),
-          actions: {
-            select: strings.itemActions.labels.select,
-            more: strings.settings.more,
-            cancel: strings.playlists.cancel,
-          },
-        })}
-        onTiming={({ nativeEvent: e }) =>
-          perfMark(
-            "interaction",
-            JSON.stringify({
-              kind: "longPressMenu",
-              id: e.gesture,
-              origin: "hold",
-              inputMs: e.inputMs,
-              contentMs: e.readyMs,
-              drawMs: e.drawMs,
-              outcome: e.drawMs === undefined ? "failed" : "settled",
-            }),
-          )
-        }
-        style={{ flex: 1 }}
-        onCommand={({ nativeEvent }) => {
-          if (
-            nativeEvent.scope !== scope ||
-            account !== waveAccountNow() ||
-            nativeEvent.gesture <= last.current
-          )
-            return;
-          last.current = nativeEvent.gesture;
+        finding={find.found !== null}
+        reorderable={find.found === null}
+        dispatch={(nativeEvent) => {
           const playlist = byId.get(nativeEvent.id);
           if (playlist === undefined) return;
           perfMark(
@@ -149,5 +105,122 @@ export function PlaylistViewportExperiment({
         }}
       />
     </FindFrame>
+  );
+}
+
+export function PlaylistDetailViewport({
+  items,
+  finding,
+  reorderable,
+  onAction,
+}: {
+  items: readonly PlaylistEntryRow[];
+  finding: boolean;
+  reorderable: boolean;
+  onAction: (item: PlaylistEntryRow, action: string) => void;
+}) {
+  const byId = useMemo(() => new Map(items.map((item) => [item.itemId, item])), [items]);
+  const rows = useMemo(
+    () =>
+      JSON.stringify(
+        items.flatMap((item) =>
+          item.source === "library"
+            ? [
+                {
+                  id: item.itemId,
+                  title: item.track.title,
+                  detail: item.track.artist,
+                  covers: item.track.thumbPath ? [item.track.thumbPath] : [],
+                },
+              ]
+            : [],
+        ),
+      ),
+    [items],
+  );
+  return (
+    <Viewport
+      rows={rows}
+      layout="list"
+      finding={finding}
+      reorderable={reorderable}
+      dispatch={(event) => {
+        const item = byId.get(event.id);
+        if (item && item.source === "library") onAction(item, event.action);
+      }}
+    />
+  );
+}
+
+function Viewport({
+  rows,
+  layout,
+  finding,
+  reorderable,
+  dispatch,
+}: {
+  rows: string;
+  layout: "list" | "grid";
+  finding: boolean;
+  reorderable: boolean;
+  dispatch: (event: Parameters<NativeProps["onCommand"]>[0]["nativeEvent"]) => void;
+}) {
+  const { strings } = useLocalisation();
+  const holdDelayMs = useLongPressDelayMs();
+  const [surface, ink, secondary] = useThemeColor(["surface", "foreground", "secondary"]);
+  const account = waveAccountNow();
+  const [scope, setScope] = useState(() => String(++nextScope));
+  const last = useRef(0);
+  useEffect(() => {
+    const sub = WaveAccount.addListener("onSessionChanged", () => setScope(String(++nextScope)));
+    return () => sub.remove();
+  }, []);
+
+  return (
+    <NativeViewport
+      rows={rows}
+      layout={layout}
+      menu={JSON.stringify({
+        scope,
+        delay: holdDelayMs,
+        finding,
+        reorderable,
+        moveUp: strings.playlists.moveUp,
+        moveDown: strings.playlists.moveDown,
+        surface: processColor(surface),
+        ink: processColor(ink),
+        secondary: processColor(secondary),
+        actions: {
+          select: strings.itemActions.labels.select,
+          more: strings.settings.more,
+          cancel: strings.playlists.cancel,
+        },
+      })}
+      onTiming={({ nativeEvent: e }) =>
+        perfMark(
+          "interaction",
+          JSON.stringify({
+            kind: "longPressMenu",
+            id: e.gesture,
+            origin: "hold",
+            inputMs: e.inputMs,
+            contentMs: e.readyMs,
+            drawMs: e.drawMs,
+            outcome: e.drawMs === undefined ? "failed" : "settled",
+          }),
+        )
+      }
+      style={{ flex: 1 }}
+      onCommand={({ nativeEvent }) => {
+        if (
+          nativeEvent.scope !== scope ||
+          account !== waveAccountNow() ||
+          nativeEvent.gesture <= last.current
+        )
+          return;
+        last.current = nativeEvent.gesture;
+        dispatch(nativeEvent);
+      }}
+    />
   );
 }
