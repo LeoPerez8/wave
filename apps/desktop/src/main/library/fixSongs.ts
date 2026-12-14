@@ -69,7 +69,7 @@ interface FixableSong extends IndexedTags {
 }
 
 /** What the Library knows about [ids]' tags, in [ids]' order; missing songs have no file to fix. */
-export const fixableSongs = (db: LibraryDatabase, ids: readonly number[]): FixableSong[] => {
+const fixableSongs = (db: LibraryDatabase, ids: readonly number[]): FixableSong[] => {
   const found = new Map<number, FixableSong>();
   for (const part of chunks(ids))
     for (const song of db.all<{
