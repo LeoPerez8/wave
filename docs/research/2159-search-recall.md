@@ -85,10 +85,49 @@ The additional feature pass requested 2,481 distinct codes in 63 successful batc
 after reusing the earlier direct requests. Run step 4 with --signals to include
 expanded-features.jsonl alongside feature-pages.jsonl, using the same format.
 Core validates each dimension and aggregates per code. No dimensions are pooled
-across different codes. All 1,720 single-code groups also had the primary triple.
+across different codes. After uppercasing, 1,722 groups had a single observed code. Of these, 1,720 had both the primary triple and all ten fields. A follow-up request for four normalized codes returned no rows.
 The 448 remaining groups with ten fields had competing codes. Do not add the 203
 direct results to these counts because samples overlap. The code measures potential
 availability only. No profiles have been certified or installed by this study.
+
+## Independent search audit
+
+A second sample used the [MusicBrainz reference pool](2159-code-audit.md).
+Exclude Library recording IDs, Library titles and base titles, earlier Deezer
+title-credit pairs and codes, and invalid metadata. Sort 8,606 remaining
+references by SHA-256 of wave-2159-v1: followed by the recording MBID. Keep the
+first per folded title-credit pair and take 500. The queries, protocol, labels
+and sampling script were hashed before requests. No missing case was replaced.
+This evaluates a separate full-credit search rule on another population.
+It does not estimate the precision of all 2,168 desktop candidates.
+
+500 search attempts included four throttled retries. Of 496 attempted queries,
+13 returned HTTP 400. Two of 483 pages were truncated, leaving 481 complete
+pages including 205 empty. One additional batched feature request checked
+case discrepancies. Elapsed time was 834 seconds. Only title and artist
+were sent in search requests, with the online preference checked each time.
+
+Hide labels and IDs. Require exact title and full credit after folding case and
+whitespace, positive durations within a second, Core version compatibility,
+and a single compatible track ID on the complete first page. Of 163 accepted
+matches, 143 codes agreed literally. Uppercasing recovered nine more (152/163,
+93.3%, descriptive Wilson 95% interval 88.3?96.2%). No marked versions passed
+among 45 complete marked pages. With all occurrences of the reference removed,
+17 of 55 queries with exact title-credit rivals would accept another code.
+Different codes can refer to the same audio. Common upstream sources remain possible.
+
+Run scripts/research/blind_replay.py inside the private 2159-blind directory
+with the frozen queries, truth, Core decisions and numbered provider pages.
+The following stricter tolerances were explored after scoring. They require
+new validation. They cannot authorize automatic matching.
+
+| Maximum duration difference | Normalized agreement | False accepts / 55 |
+| --------------------------- | -------------------: | -----------------: |
+| 1000 ms                     |              152/163 |                 17 |
+| 750 ms                      |              142/151 |                 15 |
+| 500 ms                      |              133/142 |                 15 |
+| 250 ms                      |              116/122 |                  9 |
+| 100 ms                      |               98/103 |                  8 |
 
 ## Reproduction
 

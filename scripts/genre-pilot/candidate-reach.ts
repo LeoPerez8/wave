@@ -46,14 +46,14 @@ export function candidateReach(
       if (first?.length !== 1) continue;
       if (first[0]!.matchedRows > 0) {
         before = true;
-        for (const c of first[0]!.isrcs) codes.add(c);
+        for (const c of first[0]!.isrcs) codes.add(c.toUpperCase());
       } else {
         const retry = next.get(id);
         if (retry?.length !== 1) continue;
         retried = true;
         if (retry[0]!.matched > 0) {
           after = true;
-          for (const c of retry[0]!.codes) codes.add(c);
+          for (const c of retry[0]!.codes) codes.add(c.toUpperCase());
         }
       }
     }

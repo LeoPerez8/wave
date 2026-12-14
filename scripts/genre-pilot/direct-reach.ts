@@ -9,7 +9,11 @@ import { PROFILE_FIELDS } from "./library-baseline.ts";
 type Page = { asked: string[]; rows: { isrc: string; [key: string]: unknown }[] };
 export function pageProfiles(pages: Page[]) {
   return soundProfilesByIsrc(
-    pages.flatMap((page) => page.rows.filter((row) => page.asked.includes(row.isrc))),
+    pages.flatMap((page) =>
+      page.rows.filter(
+        (row) => typeof row.isrc === "string" && page.asked.includes(row.isrc.toUpperCase()),
+      ),
+    ),
   );
 }
 const counts = () => ({ total: 0, linked: 0, complete: 0, allTen: 0 });

@@ -15,7 +15,7 @@ const pages = [
   {
     asked: [code],
     rows: [
-      { isrc: code, energy: 0, valence: 0, acousticness: 0 },
+      { isrc: code.toLowerCase(), energy: 0, valence: 0, acousticness: 0 },
       { isrc: "USAAA2400002", energy: 1, valence: 1, acousticness: 1 },
     ],
   },
@@ -36,7 +36,7 @@ test("counts a recording once, ignores unrequested rows, includes the seed edge 
 });
 test("partial evidence does not complete a profile", () => {
   const report = directReach([copy], [], new Map([[copy.videoId, code]]), [
-    { asked: [code], rows: [{ isrc: code, energy: 1, valence: 0, acousticness: 2 }] },
+    { asked: [code], rows: [{ isrc: code.toLowerCase(), energy: 1, valence: 0, acousticness: 2 }] },
   ]);
   assert.equal(report.library.linked, 1);
   assert.equal(report.library.complete, 0);
