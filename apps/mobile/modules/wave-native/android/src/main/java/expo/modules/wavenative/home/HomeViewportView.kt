@@ -78,7 +78,7 @@ class HomeViewportView(context: Context, appContext: AppContext) : ExpoView(cont
     parsed.sections.forEachIndexed { index, section ->
       val row = sections.getOrPut(section.id) { createSection(section.presentation) }
       val header = row.getChildAt(0) as LinearLayout
-      header.visibility = if (section.title.isBlank()) android.view.View.GONE else android.view.View.VISIBLE
+      header.visibility = if (section.presentation == "song" || section.title.isBlank()) android.view.View.GONE else android.view.View.VISIBLE
       val heading = header.findViewWithTag<TextView>("section-title")
       heading.text = section.title
       heading.visibility = if (section.title.isBlank()) android.view.View.GONE else android.view.View.VISIBLE
@@ -334,7 +334,7 @@ class HomeViewportView(context: Context, appContext: AppContext) : ExpoView(cont
       GridLayout.LayoutParams(GridLayout.spec(GridLayout.UNDEFINED), GridLayout.spec(GridLayout.UNDEFINED)).apply {
         this.width = dp(width)
         height = LayoutParams.WRAP_CONTENT
-        setMargins(dp(4), dp(4), dp(4), dp(4))
+        setMargins(0, 0, 0, dp(8))
       }
     } else {
       LinearLayout.LayoutParams(

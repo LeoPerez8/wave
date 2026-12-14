@@ -25,7 +25,7 @@ const playlistDates = (entries: readonly PlaylistEntryRow[]) => {
   }
   const dates: Record<string, ReleaseAnswer> = {};
   for (const key of songs.keys()) {
-    const answer = releaseAnswers.read(key);
+    const answer = releaseAnswers.peek(key);
     if (answer) dates[key] = answer;
   }
   let shown: PlaylistDates = { dates, typed: typedReleaseDates.get() };
@@ -36,7 +36,7 @@ const playlistDates = (entries: readonly PlaylistEntryRow[]) => {
     for (const key of keys) {
       const group = songs.get(key);
       if (!group) continue;
-      const answer = releaseAnswers.read(key);
+      const answer = releaseAnswers.peek(key);
       if (answer !== shown.dates[key]) {
         changed ??= { ...shown.dates };
         if (answer) changed[key] = answer;
@@ -63,7 +63,20 @@ const playlistDates = (entries: readonly PlaylistEntryRow[]) => {
       const stopTyped = onTypedReleaseDatesChanged(changed);
       // While covered we hear no changes. Compare once when following resumes.
       refresh(songs.keys());
+      let active = true;
+      const needed = Array.from(songs)
+        .filter(([, group]) => group.some((song) => song.original == null))
+        .map(([key]) => key);
+      void releaseAnswers
+        .warm(needed, () => active)
+        .then(() => {
+          if (active) changed(needed);
+        })
+        .catch(() => {
+          /* Retry persisted answers when the screen returns. */
+        });
       return () => {
+        active = false;
         stopAnswers();
         stopTyped();
       };

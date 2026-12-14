@@ -3,6 +3,8 @@ import { readReleaseAnswers, type ReleaseAnswer } from "@wave/core";
 interface AnswerStorage {
   getItemSync(key: string): string | null;
   getAllKeysSync(): string[];
+  getAllKeysAsync(): Promise<string[]>;
+  getItemAsync(key: string): Promise<string | null>;
   setItemSync(key: string, value: string): void;
   removeItemSync(key: string): void;
 }
@@ -40,6 +42,30 @@ export const releaseAnswerStore = (storage: AnswerStorage) => {
     }
     return values.get(key);
   };
+  // Playlist renders read memory only. A concurrent lookup, write or removal wins over a late read.
+  const warm = async (keys: readonly string[], active: () => boolean) => {
+    if (loaded || !active() || keys.length === 0) return;
+    if (!migrated) {
+      const legacy = await storage.getItemAsync(LEGACY);
+      if (!active()) return;
+      if (legacy !== null) migrate();
+      else migrated = true;
+    }
+    const pending = keys.filter((key) => !values.has(key));
+    if (!pending.length) return;
+    const stored = pending.length > 64 ? new Set(await storage.getAllKeysAsync()) : null;
+    for (let i = 0; i < pending.length && active() && !loaded; i += 32) {
+      await Promise.all(
+        pending.slice(i, i + 32).map(async (key) => {
+          if (values.has(key)) return;
+          const name = PREFIX + key;
+          const raw = stored && !stored.has(name) ? null : await storage.getItemAsync(name);
+          if (!values.has(key) && !loaded)
+            values.set(key, raw === null ? undefined : readReleaseAnswers(raw)[""]);
+        }),
+      );
+    }
+  };
   const get = (): Readonly<Record<string, ReleaseAnswer>> => {
     if (current !== undefined) return current;
     migrate();
@@ -55,14 +81,15 @@ export const releaseAnswerStore = (storage: AnswerStorage) => {
     return current;
   };
   const publish = (key: string, answer: ReleaseAnswer | undefined) => {
-    if (answer === undefined) values.delete(key);
-    else values.set(key, answer);
+    values.set(key, answer);
     current = undefined;
     for (const listener of listeners) listener(key);
   };
   return {
     get,
     read,
+    peek: (key: string) => values.get(key),
+    warm,
     put: (key: string, answer: ReleaseAnswer): void => {
       const old = read(key);
       if (
