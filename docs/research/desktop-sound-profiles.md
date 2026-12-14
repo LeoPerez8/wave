@@ -3,8 +3,8 @@
 The desktop host starts one worker per open Library and stops it before closing the
 database. Fix Song and Fix Songs request file paths before filtering for missing tags.
 The tag summary counts only tag work. A stream, Magic Queue seed and incoming radio
-page can request profiles without waiting for them. The worker records candidate
-metadata locally, with no invented seed credits. It refreshes the in-memory feature
+page can request profiles without waiting for them. Playback and Fix Songs never
+insert, refresh or prune recommendation candidates. The worker refreshes the in-memory feature
 snapshot for capture or the disabled ordering experiment. Published queues stay intact.
 
 Desktop uses the [same identity and evidence rules as mobile](mobile-sound-profiles.md).
@@ -13,9 +13,17 @@ evidence or an unambiguous tagged copy. A standalone video ID cannot qualify a s
 The [recording audit](recording-match-audit.md) does not qualify general title searches.
 The legacy mobile DJ search is not extended to new desktop candidates.
 
+Both devices keep verified playback links separately in `sound_streams` (0082).
+An exact video, title, artist credit and positive duration with one distinct file
+ISRC can establish the link. A stream can then reuse or retry that recording after
+the download leaves the Library. A changed edition invalidates the link. A real
+catalog entry uses the catalog's own copy checks. A never-linked stream without
+trusted evidence remains unknown. No new provider search by metadata is enabled.
+
 Requests are at least 400 ms apart. A rejected batch is divided by distinct code until
 the bad query is isolated. Its failure gets the shared retry policy. A 429 or 503
-leaves the page due and saves the provider deadline in desktop settings. The next
+stops even a split page, leaves the entire page due and saves the provider deadline
+in desktop settings. A successful part of an interrupted page can be requested again. The next
 wake after that deadline can retry. Scans, playing streams, explicit demand and a
 ten-minute timer wake the worker. Offline, disabled and interrupted work cannot publish
 late answers. No profiles or retry deadlines sync.

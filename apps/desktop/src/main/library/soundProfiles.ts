@@ -1,7 +1,8 @@
 import { noteSoundRequest } from "@wave/client/db/soundRequests";
 import type { LibraryDatabase } from "@wave/client/db/database";
-import { addCandidates } from "@wave/client/db/candidateCatalog";
 import {
+  RejectedCodes,
+  rememberSoundStreams,
   keepDjLibraryMoodFeatures,
   librarySoundPage,
   pendingDjLibraryMoodSongs,
@@ -39,10 +40,15 @@ export const createSoundWorker = ({ db, enabled, fetch, now = Date.now, changed 
   const ids = new Set<number>();
   let next = 0;
   const lookup = async (page: ReturnType<typeof pendingDjLibraryMoodSongs>): Promise<boolean> => {
-    let rejected = false;
+    let interrupted = false;
     let throttled = false;
     const writes = await librarySoundPage(page, {
-      enabled: active,
+      enabled: () => active() && !throttled,
+      rejected: (error) => {
+        if (error instanceof RejectedCodes) return true;
+        interrupted = true;
+        return false;
+      },
       now,
       pace: async () => {
         await wait(Math.max(0, next - now()));
@@ -66,7 +72,7 @@ export const createSoundWorker = ({ db, enabled, fetch, now = Date.now, changed 
             );
           }
         }
-        rejected = response.status === 400;
+        if (response.status === 400) throw new RejectedCodes();
         if (!response.ok) throw Error("Feature request failed");
         const body = (await response.json()) as { content?: unknown };
         if (!Array.isArray(body.content)) throw Error("Invalid feature response");
@@ -74,19 +80,9 @@ export const createSoundWorker = ({ db, enabled, fetch, now = Date.now, changed 
       },
     });
     if (!writes || !active() || throttled) return false;
-    if (rejected) {
-      const codes = [...new Set(page.map((s) => s.isrc))];
-      if (codes.length > 1) {
-        const left = new Set(codes.slice(0, Math.floor(codes.length / 2)));
-        return (
-          (await lookup(page.filter((s) => left.has(s.isrc)))) &&
-          (await lookup(page.filter((s) => !left.has(s.isrc))))
-        );
-      }
-    }
     keepDjLibraryMoodFeatures(db, writes);
     changed?.();
-    return rejected || !writes.some((write) => write.failed);
+    return !interrupted;
   };
   const drain = async () => {
     for (;;) {
@@ -100,7 +96,7 @@ export const createSoundWorker = ({ db, enabled, fetch, now = Date.now, changed 
         ids.clear();
       }
       if (songs.size) {
-        addCandidates(db, { songs: [...songs.values()], seeds: [] }, now());
+        rememberSoundStreams(db, [...songs.values()]);
         songs.clear();
         changed?.();
       }

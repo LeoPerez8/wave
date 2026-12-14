@@ -80,6 +80,7 @@ import {
   type DjMoodLookupPage,
 } from "@wave/client/db/djMoodFeatures";
 import {
+  rememberSoundStreams,
   pendingDjLibraryMoodSongs,
   missingMenuSound,
   transitionFeatureSteps,
@@ -1532,6 +1533,9 @@ export class LibraryStore extends Context.Service<
       videos: readonly string[],
       playlists: readonly number[],
     ) => Effect.Effect<boolean, LibraryStoreError>;
+    readonly rememberSoundStreams: (
+      songs: CatalogPage["songs"],
+    ) => Effect.Effect<void, LibraryStoreError>;
     readonly pendingDjLibraryMoodSongs: (
       afterTrackId: number,
       now: number,
@@ -3016,6 +3020,8 @@ const make = Effect.gen(function* () {
       ),
     missingMenuSound: (ids, videos, playlists) =>
       attempt("read missing menu sound", (db) => missingMenuSound(db, ids, videos, playlists)),
+    rememberSoundStreams: (songs) =>
+      writeAttempt("remember verified streams", () => rememberSoundStreams(db, songs)),
     pendingDjLibraryMoodSongs: (afterTrackId, now, demand) =>
       attempt("read pending DJ Library mood songs", (db) =>
         pendingDjLibraryMoodSongs(db, afterTrackId, now, undefined, demand),
