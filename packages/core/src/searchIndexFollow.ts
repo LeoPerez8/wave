@@ -4,12 +4,9 @@
  * follows every Library change instead.
  *
  * - First every source is read once, in the order given.
- * - An edit (a change that isn't a burst: a tag edit, a deletion, a playlist
- *   edit, a sync pull) re-reads each source it reaches at once.
- * - A burst (scan batches, downloads landing, an import filling a playlist)
- *   that names its songs patches just those songs into the patchable source
- *   (`patch`); the other sources it reaches, and a burst naming no songs,
- *   re-read at most once per [throttleMs].
+ * - Track changes with known IDs patch just those songs, including removals.
+ *   Other affected sources re-read at once for edits, or at most once per
+ *   [throttleMs] for bursts (scans, downloads and imports).
  * - One job at a time. A change reaching a source while it is read reads it
  *   again after; songs landing while the songs are read are patched in after
  *   that read, and those landing before it starts are left to it.
@@ -56,7 +53,7 @@ interface SourceState {
 
 export const createSearchIndexFollower = <S extends string>(options: {
   readonly sources: Readonly<Record<S, LibraryReads>>;
-  /** The source whose rows a burst naming them patches in (the songs, by Track id). */
+  /** The source whose rows a change naming them patches in (the songs, by Track id). */
   readonly patchable: S;
   readonly throttleMs: number;
 }): SearchIndexFollower<S> => {
@@ -77,7 +74,7 @@ export const createSearchIndexFollower = <S extends string>(options: {
   );
   const state = (name: S): SourceState => states.get(name)!;
   /** Songs to patch in, in the order they landed. */
-  let patchIds: number[] = [];
+  const patchIds = new Set<number>();
   let running: SearchIndexJob<S> | null = null;
 
   const mark = (source: SourceState, stale: Stale): void => {
@@ -86,6 +83,8 @@ export const createSearchIndexFollower = <S extends string>(options: {
 
   const startRead = (name: S): SearchIndexJob<S> => {
     const source = state(name);
+    // This snapshot includes earlier commits. A failed read retries in full.
+    if (name === patchable) patchIds.clear();
     source.reading = source.stale;
     source.stale = Stale.none;
     running = { kind: "read", source: name };
@@ -97,15 +96,10 @@ export const createSearchIndexFollower = <S extends string>(options: {
       for (const name of names) {
         const source = state(name);
         if (!libraryChangeAffects(source.reads, change)) continue;
-        const patch =
-          name === patchable &&
-          change.burst === true &&
-          change.kind === "tracks" &&
-          change.ids !== undefined;
-        if (patch) {
+        if (name === patchable && change.kind === "tracks" && change.ids !== undefined) {
           // Before the first read starts, that read holds them.
           if (!source.read && running?.source !== name) continue;
-          for (const id of change.ids!) if (!patchIds.includes(id)) patchIds.push(id);
+          for (const id of change.ids) patchIds.add(id);
         } else mark(source, change.burst === true ? Stale.burst : Stale.edit);
       }
     },
@@ -119,9 +113,9 @@ export const createSearchIndexFollower = <S extends string>(options: {
         wait = Math.min(wait, source.retryAt - now);
       }
       const songs = state(patchable);
-      if (patchIds.length > 0 && songs.read) {
-        running = { kind: "patch", source: patchable, ids: patchIds };
-        patchIds = [];
+      if (patchIds.size > 0 && songs.read) {
+        running = { kind: "patch", source: patchable, ids: [...patchIds] };
+        patchIds.clear();
         return running;
       }
       for (const name of names) {
@@ -160,6 +154,7 @@ export const createSearchIndexFollower = <S extends string>(options: {
 
 /** What orders a song as the Library's songs list reads them. */
 export interface SongReadKeys {
+  readonly id: number;
   readonly titleSort: string;
   readonly artistSort: string;
   readonly path: string | null;
@@ -175,10 +170,11 @@ const compareBinary = (a: string | null, b: string | null): number => {
 
 /**
  * The order the songs list is read in (the client's `BY_TITLE`: title sort
- * key, artist sort key, path), so songs patched into the index (`patch`) sit
+ * key, artist sort key, path, Track id), so songs patched into the index (`patch`) sit
  * where a whole read would put them and ties rank the same.
  */
 export const compareSongReadOrder = (a: SongReadKeys, b: SongReadKeys): number =>
   compareBinary(a.titleSort, b.titleSort) ||
   compareBinary(a.artistSort, b.artistSort) ||
-  compareBinary(a.path, b.path);
+  compareBinary(a.path, b.path) ||
+  a.id - b.id;

@@ -54,6 +54,11 @@ export interface SearchOptions<E extends SearchEntry = SearchEntry> {
 
 export interface SearchIndex<E extends SearchEntry> {
   readonly search: (query: string, options?: SearchOptions<E>) => SearchResults<E>;
+  /** Drop an unfinished iterator to cancel. Only complete queries populate the prefix cache. */
+  readonly searchSteps: (
+    query: string,
+    options?: SearchOptions<E>,
+  ) => Generator<void, SearchResults<E>>;
 }
 
 const SIMPLE_WORDS = /^[A-Za-z0-9]+(?: [A-Za-z0-9]+)*$/;
@@ -322,11 +327,19 @@ export const searchMatcher = (text: string): ((entry: SearchEntry) => boolean) |
 /** A search index over entries already prepared (`prepareSearchEntry`). */
 export const searchIndexOver = <E extends SearchEntry>(
   indexed: readonly Indexed<E>[],
+): SearchIndex<E> => searchIndexOverParts([indexed]);
+
+/** Searches stable source arrays in order without copying them into one Library-sized array. */
+export const searchIndexOverParts = <E extends SearchEntry>(
+  parts: readonly (readonly Indexed<E>[])[],
 ): SearchIndex<E> => {
   // The matches of recent queries, newest last. Typing onwards narrows the
   // latest; deleting back falls back to an earlier, shorter one.
-  const recent: { readonly text: string; readonly matches: readonly Indexed<E>[] }[] = [];
-  const candidatesFor = (text: string): readonly Indexed<E>[] => {
+  const recent: {
+    readonly text: string;
+    readonly matches: readonly (readonly Indexed<E>[])[];
+  }[] = [];
+  const candidatesFor = (text: string): readonly (readonly Indexed<E>[])[] => {
     let best: (typeof recent)[number] | undefined;
     for (const query of recent)
       if (
@@ -334,26 +347,34 @@ export const searchIndexOver = <E extends SearchEntry>(
         (best === undefined || query.text.length > best.text.length)
       )
         best = query;
-    return best?.matches ?? indexed;
+    return best?.matches ?? parts;
   };
 
-  return {
-    search: (text, options = {}) => {
-      const normalized = normalizeSearchText(text);
-      if (normalized === "") return NOTHING;
-      const words = normalized.split(" ");
-      const query: Query = {
-        text: normalized,
-        compact: words.join(""),
-        wordStarts: words.map((word) => ` ${word}`),
-      };
-      const limit = Math.max(1, options.limit ?? Number.POSITIVE_INFINITY);
-      const { skip } = options;
+  function* searchSteps(
+    text: string,
+    options: SearchOptions<E> = {},
+  ): Generator<void, SearchResults<E>> {
+    const normalized = normalizeSearchText(text);
+    if (normalized === "") return NOTHING;
+    const words = normalized.split(" ");
+    const query: Query = {
+      text: normalized,
+      compact: words.join(""),
+      wordStarts: words.map((word) => ` ${word}`),
+    };
+    const limit = Math.max(1, options.limit ?? Number.POSITIVE_INFINITY);
+    const { skip } = options;
 
-      const candidates = candidatesFor(normalized);
-      const matches: Indexed<E>[] = [];
-      const byKind = new Map<SearchKind, Ranking<E>>();
-      for (const item of candidates) {
+    const candidates = candidatesFor(normalized);
+    const matches: Indexed<E>[] = [];
+    const byKind = new Map<SearchKind, Ranking<E>>();
+    let remaining = 512;
+    for (const part of candidates) {
+      for (const item of part) {
+        if (remaining-- === 0) {
+          yield;
+          remaining = 511;
+        }
         const tier = tierOf(item, query);
         if (tier === null) continue;
         matches.push(item);
@@ -365,21 +386,30 @@ export const searchIndexOver = <E extends SearchEntry>(
         }
         addHit(ranking, { item, tier }, limit);
       }
-      const same = recent.findIndex((earlier) => earlier.text === normalized);
-      if (same >= 0) recent.splice(same, 1);
-      recent.push({ text: normalized, matches });
-      if (recent.length > RECENT_QUERIES) recent.shift();
+    }
+    const same = recent.findIndex((earlier) => earlier.text === normalized);
+    if (same >= 0) recent.splice(same, 1);
+    recent.push({ text: normalized, matches: [matches] });
+    if (recent.length > RECENT_QUERIES) recent.shift();
 
-      // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh array; Hermes lacks toSorted
-      const ranked = [...byKind.values()].sort((a, b) => compareHits(a.hits[0]!, b.hits[0]!));
-      return {
-        top: ranked[0]?.hits[0]?.item.entry ?? null,
-        groups: ranked.map((ranking) => ({
-          kind: ranking.hits[0]!.item.entry.kind,
-          items: ranking.hits.map((hit) => hit.item.entry),
-          total: ranking.total,
-        })),
-      };
+    // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh array; Hermes lacks toSorted
+    const ranked = [...byKind.values()].sort((a, b) => compareHits(a.hits[0]!, b.hits[0]!));
+    return {
+      top: ranked[0]?.hits[0]?.item.entry ?? null,
+      groups: ranked.map((ranking) => ({
+        kind: ranking.hits[0]!.item.entry.kind,
+        items: ranking.hits.map((hit) => hit.item.entry),
+        total: ranking.total,
+      })),
+    };
+  }
+  return {
+    searchSteps,
+    search: (text, options) => {
+      const steps = searchSteps(text, options);
+      let step = steps.next();
+      while (!step.done) step = steps.next();
+      return step.value;
     },
   };
 };

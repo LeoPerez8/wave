@@ -60,6 +60,9 @@ import expo.modules.wavenative.normalize.LibrarySong
 import expo.modules.wavenative.playlists.AndroidPlaylistImages
 import expo.modules.wavenative.playlists.PlaylistFiles
 import expo.modules.wavenative.playlists.PlaylistImageStore
+import expo.modules.wavenative.playlists.PlaylistReferenceView
+import expo.modules.wavenative.home.HomeViewportView
+import expo.modules.wavenative.playlists.PlaylistViewportView
 import expo.modules.wavenative.playlists.Square
 import expo.modules.wavenative.scan.KnownFile
 import expo.modules.wavenative.scan.LibraryScanner
@@ -164,7 +167,42 @@ class WaveNativeModule : Module() {
       }
     }
 
+    View(LibraryViewportView::class) {
+      Name("LibraryViewportView")
+      Events("onAction", "onContentHeight")
+      Prop("snapshot") { view: LibraryViewportView, snapshot: String? -> view.setSnapshot(snapshot) }
+    }
+
+    View(TabSurface::class) {
+      Name("TabSurface")
+      Prop("tabRoute") { view: TabSurface, route: String? -> view.restoreRoute(route) }
+      Events("onSurfaceBack")
+      Prop("surfaceActive") { view: TabSurface, active: Boolean -> view.activate(active) }
+      Prop("handlesBack") { view: TabSurface, enabled: Boolean -> view.handleBack(enabled) }
+      Prop("presented") { view: TabSurface, shown: Boolean -> view.present(shown) }
+    }
+
     Function("hasAllFilesAccess") { Environment.isExternalStorageManager() }
+
+    View(PlaylistReferenceView::class) {
+      Name("PlaylistReferenceView")
+      Events("onCommand", "onTiming")
+      Prop("descriptor") { view: PlaylistReferenceView, json: String? -> view.bind(json) }
+    }
+
+    View(HomeViewportView::class) {
+      Name("HomeViewportView")
+      Events("onAction", "onContentHeight")
+      Prop("snapshot") { view: HomeViewportView, snapshot: String? -> view.setSnapshot(snapshot) }
+    }
+
+    View(PlaylistViewportView::class) {
+      Name("PlaylistViewportView")
+      Events("onCommand", "onTiming", "onRange")
+      Prop("rows") { view: PlaylistViewportView, json: String? -> view.publishRows(json) }
+      Prop("layout") { view: PlaylistViewportView, layout: String? -> view.setLayout(layout) }
+      Prop("menu") { view: PlaylistViewportView, json: String -> view.bindMenu(json) }
+    }
 
     /**
      * Normalize Volume: decodes the Library file at [path] as the player does and measures its
@@ -461,7 +499,7 @@ class WaveNativeModule : Module() {
     }
 
     /** Encodes at most one cached cover. JS calls again only on a free turn; no tag rescan. */
-    AsyncFunction("backfillMediumCover") { mediumCovers.step() }
+    AsyncFunction("backfillMediumCover") { mediumCovers.value.step() }
 
     Function("cancelScan") { scanId: Int -> scans.cancel(scanId) }
 
@@ -694,6 +732,7 @@ class WaveNativeModule : Module() {
     }
 
     OnDestroy {
+      if (mediumCovers.isInitialized()) mediumCovers.value.close()
       preferredLanguages?.close()
       preferredLanguages = null
       SharedTextInbox.onReceived = null
@@ -869,7 +908,7 @@ class WaveNativeModule : Module() {
     }
   }.getOrNull()
 
-  private val mediumCovers by lazy {
+  private val mediumCovers = lazy {
     val processor = AndroidArtworkProcessor()
     MediumCoverBackfill(File(context.filesDir, "artwork")) { original, target ->
       original.length() <= ArtworkStore.MAX_IMAGE_BYTES && processor.medium(original.readBytes(), target)

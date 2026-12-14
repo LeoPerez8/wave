@@ -6,9 +6,17 @@ import type { Device } from "./runner.ts";
 const MAX_OUTPUT = 64 * 1024 * 1024;
 
 /** Runs adb with [args]; resolves stdout, whatever the remote command's exit code. */
-const adb = (args: readonly string[], input?: string): Promise<string> =>
+type AdbCommand = readonly [string, ...string[]];
+const adb = (
+  args: readonly string[],
+  input?: string,
+  command: AdbCommand = ["adb"],
+): Promise<string> =>
   new Promise((resolve, reject) => {
-    const child = spawn("adb", args, { stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
+    const child = spawn(command[0], [...command.slice(1), ...args], {
+      stdio: ["pipe", "pipe", "pipe"],
+      windowsHide: true,
+    });
     let stdout = "";
     let stderr = "";
     child.stdout.setEncoding("utf8").on("data", (chunk: string) => {
@@ -38,19 +46,21 @@ const adb = (args: readonly string[], input?: string): Promise<string> =>
   });
 
 /** Serials of the devices adb sees, with their state ("device", "offline", "unauthorized"). */
-export const listDevices = async (): Promise<{ serial: string; state: string }[]> =>
-  (await adb(["devices"]))
+export const listDevices = async (
+  command?: AdbCommand,
+): Promise<{ serial: string; state: string }[]> =>
+  (await adb(["devices"], undefined, command))
     .split(/\r?\n/)
     .slice(1)
     .map((line) => line.trim().split(/\s+/))
     .filter((parts): parts is [string, string] => parts.length === 2)
     .map(([serial, state]) => ({ serial, state }));
 
-export const adbDevice = (serial: string): Device => ({
+export const adbDevice = (serial: string, executable?: AdbCommand): Device => ({
   serial,
-  shell: (command, input) => adb(["-s", serial, "shell", command], input),
+  shell: (command, input) => adb(["-s", serial, "shell", command], input, executable),
   pull: async (remote, local) => {
-    await adb(["-s", serial, "pull", remote, local]);
+    await adb(["-s", serial, "pull", remote, local], undefined, executable);
   },
   sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
 });

@@ -2,7 +2,11 @@ import type { ReactNode } from "react";
 import type { StyleProp, ViewStyle } from "react-native";
 import { StyleSheet, View, useWindowDimensions } from "react-native";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
-import Animated, { useAnimatedStyle, useReducedMotion } from "react-native-reanimated";
+import Animated, {
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+} from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
 
@@ -34,7 +38,7 @@ export function RelatedPanel({
   const insets = useSafeAreaInsets();
   const previewBarRoom = usePreviewBarRoom();
   const { height } = useWindowDimensions();
-  const { related } = pages;
+  const related = pages.panel.position;
   const style = useAnimatedStyle(() => ({
     transform: [{ translateY: (1 - related.get()) * height }],
   }));
@@ -79,7 +83,13 @@ export function RelatedDragArea({
   const { height } = useWindowDimensions();
   const still = useReducedMotion();
   // A long-pressed finger slides onto its menu's entries; it doesn't drag the panel.
-  const { related, relatedHere, relatedDragBegan, relatedDragEnded } = pages;
+  const {
+    panel: { begin, drag, endDrag },
+    relatedHere,
+    relatedDragBegan,
+    relatedDragEnded,
+  } = pages;
+  const finger = useSharedValue(0);
   const pan = usePanGesture({
     enabled: heldTouchFree,
     // Only a drag down claims the touch; up never does.
@@ -87,20 +97,23 @@ export function RelatedDragArea({
     failOffsetX: [-DRAG_SLOP * 2, DRAG_SLOP * 2],
     onActivate: () => {
       "worklet";
-      scheduleOnRN(relatedDragBegan);
+      finger.set(begin());
+      scheduleOnRN(relatedDragBegan, finger.get());
     },
     onUpdate: (event) => {
       "worklet";
       // Once the screen leaves Related its panel moves on its own.
       if (still || height <= 0 || !relatedHere.get()) return;
-      related.set(Math.min(1, Math.max(0, 1 - event.translationY / height)));
+      drag(finger.get(), 1 - event.translationY / height);
     },
     onDeactivate: (event) => {
       "worklet";
+      endDrag(finger.get());
       // A touch taken away settles back where it started.
       const released = !event.canceled;
       scheduleOnRN(
         relatedDragEnded,
+        finger.get(),
         released ? Math.max(0, event.translationY) : 0,
         released ? event.velocityY : 0,
       );

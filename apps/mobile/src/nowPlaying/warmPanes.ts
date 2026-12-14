@@ -1,10 +1,7 @@
 /**
- * Whether Now Playing's hidden panes (the Queue and Related's panel) stay mounted (#1380).
- *
- * They mount, hidden, once the sheet has settled open, so the first swipe or rise after each open
- * finds them drawn. Closed, they stay a few seconds (a quick reopen finds them still warm), then
- * unmount, so track changes while the sheet is away don't re-render them. A memory warning with
- * the sheet closed unmounts them at once. The next settled open warms them again.
+ * Keep the Queue ready for a swipe once Now Playing settles open (#1380).
+ * A quick reopen reuses it. A memory warning or the timeout after closing
+ * releases it. Related mounts only on request or a drag (#2216).
  */
 
 /** How long the panes outlive a close. */
