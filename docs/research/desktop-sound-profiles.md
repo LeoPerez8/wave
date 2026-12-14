@@ -28,22 +28,70 @@ wake after that deadline can retry. Scans, playing streams, explicit demand and 
 ten-minute timer wake the worker. Offline, disabled and interrupted work cannot publish
 late answers. No profiles or retry deadlines sync.
 
-## Evidence on 2026-12-13
+## Isolated desktop run on 2026-12-13
 
-The read-only pre-run desktop snapshot contained 2,339 files and 245 tracks without
-files. All files had video IDs, with 2,336 distinct values. Fifteen distinct nonempty
-video IDs occurred among tracks without files. Video counts cannot identify duplicate
-recordings. Without the download journal, imports and downloads cannot be separated.
-The snapshot had no ISRC column or sound feature tables. Its companion provisional
-research log contained 685 distinct row IDs in 685 rows. Of these, 333 reported three
-reference fields and one ISRC. Those unaudited results were neither imported nor
-counted as coverage. The log omits prior cached lookups and request timings.
+At 9668206c0, Node SQLite online backup took a consistent snapshot from a read-only
+connection to the current desktop Library. Only the temporary copy went through
+desktop `libraryLayer` and production migrations. SQLite quick_check passed on both
+opens. The original had no feature cache, so earlier provider history is unknown.
+The migrated, empty cache is the measurable baseline.
 
-In the isolated desktop tests, one cold HTTP fixture served the stream and download.
-Restarting the worker required zero more requests. A two-page run requested 45
-distinct codes once each. The first 40 succeeded and the final five became due again
-after six hours following a simulated outage. The shared Client tests exercise the
-same scheduler, evidence writes and reads used by mobile. No live provider or player
-was run. Real coverage changes, recording duplicates, remaining gaps by origin,
-request counts, latency and device-to-device replay remain unmeasured. A paired
-before/after cohort with a download journal and aggregate request timings is needed.
+We ran `createSoundWorker.run()` with the copied online preference (enabled), no
+explicit demand and a counting transport that would refuse any network call.
+We stopped it, closed the database, reopened it and repeated. No app, audio,
+provisional research matches or tag scan participated. The private copy was removed.
+The #2152 reader and strict identity grouping returned the same cohort before
+migration, before work and after each pass.
+
+| Origin                 | Copies | Identified recordings | Eligible | Complete before / after | Still missing | Requests | Provider misses observed |
+| ---------------------- | -----: | --------------------: | -------: | ----------------------: | ------------: | -------: | -----------------------: |
+| File                   |  2,339 |                 2,334 |        0 |                   0 / 0 |         2,334 |        0 |                        0 |
+| Saved stream           |    277 |                   277 |        0 |                   0 / 0 |           277 |        0 |                        0 |
+| Distinct Library total |  2,616 |                 2,578 |        0 |                   0 / 0 |         2,578 |        0 |                        0 |
+
+The rows overlap on 33 recordings. There were 2,301 file-only and 244 stream-only
+recordings, 36 extra identified copies and two unresolved file copies in one group.
+Counting both unresolved copies as additional gaps gives 0/2,580 complete before
+and after (change 0 percentage points). This is a census of one snapshot. The
+saved-stream category means pathless under #2152, with a video ID on only 47 rows.
+All files had video IDs (2,336 distinct). Without a download journal, import and
+download counts remain unknown.
+
+Both origins had zero direct or inherited codes. There were no candidate rows,
+verified stream links or cached DJ video answers. The full due set was empty
+before and after both passes. Zero repeated requests and zero provider misses
+were observed because nothing qualified. Provider availability, miss rate,
+per-origin latency and HTTP latency are unmeasured. Elapsed worker time including
+the initial yield was 4.26 ms cold and 16.17 ms reopened (one observation each,
+excluding migration and measurement queries). These timings describe empty
+passes only. No real cold hit or warm reuse was possible. Reaching the sound
+target still needs a qualified source for recordings without codes.
+
+## Paired worker fixtures
+
+A local Node replay ran desktop `createSoundWorker` and mobile
+`startDjLibraryMoodLookup` against separate migrated test databases per case.
+Both used the desktop sound test's fixture builder, the real Client store functions
+and simulated HTTP. Mobile used a foreground, connected host adapter with immediate
+free turns, fixed demand and no separate legacy DJ search. This checks the Library
+workers only. Native lifecycle delivery, phone data and actual playback remain untested.
+
+Each fixture had 45 distinct tagged files, an exact untagged copy of the first,
+a bare video file, two candidate sightings and a stream matching the first file.
+The last 40 tagged paths and both videos were requested. Ordered request pages,
+file and video feature maps and due counts agreed in all seven cases.
+
+| Response or action during first request | Codes per request | Files / streams with DJ features | Due immediately / after six hours |
+| --------------------------------------- | ----------------- | -------------------------------- | --------------------------------- |
+| Complete answers                        | 40, 5             | 46 / 1                           | 0 / 0                             |
+| Transport failure                       | 40                | 0 / 0                            | 5 / 45                            |
+| Empty successful answers                | 40, 5             | 0 / 0                            | 0 / 0                             |
+| Opt out                                 | 40                | 0 / 0                            | 45 / 45                           |
+| Remove all tags in test data            | 40                | 0 / 0                            | 0 / 0                             |
+| Stop worker                             | 40                | 0 / 0                            | 45 / 45                           |
+| HTTP 429                                | 40                | 0 / 0                            | 45 / 45                           |
+
+Due counts measure scheduler eligibility independent of provider cooldown. All older
+work finished on success, the bare candidate stayed unknown and changing identity
+discarded the late answers. The separate desktop restart test served a download
+and stream from one cold request and issued zero further requests on restart.
