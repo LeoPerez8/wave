@@ -38,6 +38,8 @@ class Search(unittest.TestCase):
         self.assertEqual(result["retrieved"], 1)
         self.assertEqual(result["unique"], 0)
         self.assertEqual(result["ambiguous"], 1)
+        self.assertEqual(result["withRivals"], 1)
+        self.assertEqual(result["falseSingleton"], 1)
 
     def test_empty(self):
         result = measure([(track, code, [[], [], []])])

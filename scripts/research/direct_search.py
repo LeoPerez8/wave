@@ -36,16 +36,38 @@ def measure(cases):
         counts["triedFallback"] += len(pages) > 1
         counts["saturated"] += any(len(p) == 50 for p in pages)
         counts["empty"] += not rows
-        matching = set(matching_ids(track, rows))
-        codes = {r.get("isrc") for r in rows if str(r["id"]) in matching}
-        counts["matched"] += bool(matching)
+
+        def compatible_codes(options):
+            matching = set(matching_ids(track, options))
+            return {r.get("isrc") for r in options if str(r["id"]) in matching}
+
+        def single(codes):
+            return len(codes) == 1 and bool(
+                re.fullmatch("[A-Z]{2}[A-Z0-9]{3}[0-9]{7}", next(iter(codes)) or "")
+            )
+
+        codes = compatible_codes(rows)
+        counts["matched"] += bool(codes)
         counts["retained"] += truth in codes
         counts["ambiguous"] += len(codes) > 1
-        if len(codes) == 1 and re.fullmatch(
-            "[A-Z]{2}[A-Z0-9]{3}[0-9]{7}", next(iter(codes)) or ""
-        ):
+        if single(codes):
             counts["unique"] += 1
             counts["uniqueCorrect"] += truth in codes
+        # Reuse only the alternatives actually returned. Do not run new
+        # searches after removing the target or count this as ordinary precision.
+        rivals = [row for row in rows if row.get("isrc") != truth]
+        if rivals:
+            counts["withRivals"] += 1
+            counts["falseSingleton"] += single(compatible_codes(rivals))
+        if any(row.get("isrc") == truth for row in rows) and not any(
+            row.get("isrc") == truth for row in pages[0]
+        ):
+            hit = next(
+                i
+                for i, page in enumerate(pages)
+                if any(r.get("isrc") == truth for r in page)
+            )
+            counts["leadArtist" if queries(track)[hit][1] else "titleOnly"] += 1
     return counts
 
 

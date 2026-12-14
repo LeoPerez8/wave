@@ -1,4 +1,4 @@
-﻿# Search recall and direct recording links (#2159, #2166)
+# Search recall and direct recording links (#2159, #2166)
 
 ## Scope
 
@@ -38,6 +38,30 @@ A retrospective join on the unchanged desktop snapshot gives 4/225 complete pair
 first batches. This uses the actual silent development file, separate from earlier
 reconstructed radio pages. It assumes unchanged track IDs for local candidates.
 At selection all 225 lacked evidence. No real-use transitions or votes were added.
+
+## Searching without the code
+
+Freeze the query sequence in step 3 below and score the expected ISRC only after
+retrieval. All 204 desktop references remain in the denominator. The initial
+full-credit search returned the reference in 154 cases (75.5%). A second query
+with simplified credits recovered 32, and title alone recovered eight more.
+Overall 194/204 (95.1%) contained the expected code after 253 distinct successful
+queries. Five had no results at all. In 39 cases at least one page filled all 50
+slots, so there may be unobserved alternatives. The prior pilot used default page
+size. Both arms here use the same explicit 50-row limit.
+
+The pilot title, overlapping artist and duration filter retained the expected
+code in 193 cases. It left 23 with conflicting codes. Among 171 searches with
+one compatible code, 170 agreed (99.4%). Removing all occurrences of the reference
+left alternatives for 102 queries. In 23 of those, the same filter would now
+produce a single wrong code. This stress test reuses returned pages and excludes
+queries with no alternatives. It is separate from ordinary accuracy.
+
+This link-selected sample overrepresents downloads with editorial links and
+includes no saved-only songs. The filter allows partial artist overlap, which
+cannot establish complete credit or version compatibility. Neither the selected
+sample nor the artificial negatives establish 95% production precision. Use
+alternative queries for candidate discovery only.
 
 ## Reproduction
 
