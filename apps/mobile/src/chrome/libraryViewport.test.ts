@@ -6,19 +6,59 @@ import { loadWithStubs, nativeStubs, stubModule } from "../perf/renderHarness.ts
 import { pressedRect } from "../motion/pressedRect.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
-const [{ LibraryViewport }] = await loadWithStubs<[typeof import("./LibraryViewport.tsx")]>(
-  [import.meta.resolve("./LibraryViewport.tsx")],
-  {
-    ...nativeStubs(),
-    expo: stubModule('export const requireNativeView = () => "entries"'),
-    "react-native": stubModule("export const processColor = () => 42"),
-    "@/theme/useThemeColor": stubModule("export const useThemeColor = () => ['a','b','c','d']"),
-    "@/settings/longPressDelay": stubModule("export const useLongPressDelayMs = () => 110"),
-    "@/motion/pressedRect": stubModule(
-      `export * from ${JSON.stringify(import.meta.resolve("../motion/pressedRect.ts"))}`,
-    ),
-  },
-);
+const library = { shelf: "recent", count: 3, calls: [] as string[] };
+Object.assign(globalThis, { __librarySurface: library });
+const [{ LibraryViewport }, { LibrarySurface }] = await loadWithStubs<
+  [typeof import("./LibraryViewport.tsx"), typeof import("./LibrarySurface.tsx")]
+>([import.meta.resolve("./LibraryViewport.tsx"), import.meta.resolve("./LibrarySurface.tsx")], {
+  ...nativeStubs(),
+  "@/lib/renderCost": stubModule("export const useRenderCost = () => {}"),
+  "@/lib/screenTiming": stubModule("export const useScreenContent = () => {}"),
+  "expo-router": stubModule(
+    `import {useEffect} from ${JSON.stringify(import.meta.resolve("react"))}; export const useFocusEffect = fn => useEffect(fn,[fn])`,
+  ),
+  "@tabler/icons-react-native/IconStack2": stubModule("export default 'stack'"),
+  "@/lib/timingRouter": stubModule(
+    "export const router = {push: path => globalThis.__librarySurface.calls.push(path)}",
+  ),
+  "@/catalog/Hairline": stubModule("export const Hairline = 'line'"),
+  "@/catalog/sections": stubModule("export const LIBRARY_SECTIONS = [{slug:'playlists'}]"),
+  "@/collaboration/invites": stubModule("export const useInvitesWaiting = () => false"),
+  "@/components/EmptyState": stubModule("export const EmptyState = 'empty'"),
+  "@/components/LargeTitleScreen": stubModule("export const LargeTitleScreen = 'scroll'"),
+  "@/components/ScanProgressBanner": stubModule("export const ScanProgressBanner = 'scan'"),
+  "@/components/TextButton": stubModule("export const TextButton = 'button'"),
+  "@/home/HomeSection": stubModule("export const HomeSection = 'shelf'"),
+  "@/library/folderPhrase": stubModule("export const folderPhrase = () => 'Music'"),
+  "@/library/hooks": stubModule(`
+      export const useHome = () => ({}), useLibraryCounts = () => ({playlists:globalThis.__librarySurface.count}),
+      useScanRoots = () => [], useScanStatus = () => "done", useTrackCount = () => globalThis.__librarySurface.count;`),
+  "@/library/libraryShelf": stubModule(
+    `export const libraryShelfTitleLongPress = {open:()=>globalThis.__librarySurface.calls.push("title")}, useLibraryShelf = () => globalThis.__librarySurface.shelf`,
+  ),
+  "@/library/promptForMusicFolder": stubModule(
+    "export const promptForMusicFolder = () => globalThis.__librarySurface.calls.push('folder')",
+  ),
+  "@/library/RescanRefreshControl": stubModule("export const RescanRefreshControl = 'refresh'"),
+  "@/localisation/localisation": stubModule(
+    `export const useLocalisation = () => ({language:"en",strings:{tabs:{library:"Library",playlists:"Playlists"}, settings:{followedArtists:"Followed"}, library:{noAudioIn:x=>x}}})`,
+  ),
+  "@/perf/perf": stubModule("export const useRenderCount = () => {}"),
+  "@/playback/ActionsMenu": stubModule(
+    "export const openLibrarySectionActions = ({slug}) => globalThis.__librarySurface.calls.push(slug)",
+  ),
+  "@/motion/menuRequest": stubModule("export const openArmedAnchoredMenu = () => {}"),
+  "@/selection/useHomeSelection": stubModule(
+    "export const useHomeSelection = () => ({end:()=>globalThis.__librarySurface.calls.push('end')})",
+  ),
+  expo: stubModule('export const requireNativeView = () => "entries"'),
+  "react-native": stubModule("export const processColor = () => 42"),
+  "@/theme/useThemeColor": stubModule("export const useThemeColor = () => ['a','b','c','d']"),
+  "@/settings/longPressDelay": stubModule("export const useLongPressDelayMs = () => 110"),
+  "@/motion/pressedRect": stubModule(
+    `export * from ${JSON.stringify(import.meta.resolve("../motion/pressedRect.ts"))}`,
+  ),
+});
 
 test("one Library viewport keeps real entries on return and accepts current actions only once", async () => {
   const calls: unknown[] = [];
@@ -62,6 +102,44 @@ test("one Library viewport keeps real entries on return and accepts current acti
     send({ requestId: 4, id: "followed", action: "hold" });
     send({ requestId: 5, id: "followed" });
     assert.deepEqual(calls, [4, rect, "followed"]);
+  } finally {
+    await act(() => tree.unmount());
+  }
+});
+
+test("the live Library shell restores changed entries, empty state and shelf choice after eviction", async () => {
+  let tree!: ReactTestRenderer;
+  const mount = () =>
+    act(() => {
+      tree = create(createElement(LibrarySurface));
+    });
+  const host = (type: string) => tree.root.findByType(type as never).props;
+  await mount();
+  const first = host("entries");
+  const press = { revision: 1, requestId: 1, action: "press", id: "playlists" };
+  assert.equal(host("scroll").refreshControl.type, "refresh");
+  assert.equal(host("shelf").id, "recent");
+  host("scroll").titleLongPress.open();
+  first.onAction({ nativeEvent: press });
+  first.onAction({ nativeEvent: { ...press, requestId: 2, action: "hold" } });
+  await act(() => tree.unmount());
+  library.shelf = "none";
+  library.count = 0;
+  await mount();
+  try {
+    first.onAction({ nativeEvent: { ...press, requestId: 3 } });
+    assert.equal(tree.root.findAllByType("shelf" as never).length, 0);
+    assert.equal(JSON.parse(host("entries").snapshot).rows[0].detail, "0");
+    host("empty").action.props.onPress();
+    host("entries").onAction({ nativeEvent: { ...press, id: "followed" } });
+    assert.deepEqual(library.calls, [
+      "title",
+      "/library/playlists",
+      "playlists",
+      "end",
+      "folder",
+      "/settings/followed-artists",
+    ]);
   } finally {
     await act(() => tree.unmount());
   }
