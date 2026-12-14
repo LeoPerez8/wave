@@ -121,7 +121,7 @@ interface WaitingMenu {
  * How long a settled step's record waits for Android to report its first frame on screen (#1569):
  * the native observer gives up 2 s after the commit, so a step settled after that never waits long.
  */
-export const DRAWN_WAIT_MS = 2000;
+const DRAWN_WAIT_MS = 2000;
 
 /** A touch JS heard this long ago, still held, made nothing that's beginning now. */
 const TOUCH_LIFE_MS = 60_000;

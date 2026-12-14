@@ -6,7 +6,7 @@ import { useThemeColor } from "@/theme/useThemeColor";
 import { WaveAccount } from "@/native/waveAccount";
 import { waveAccountNow } from "@/sync/waveSignedIn";
 import { perfMark } from "@/perf/perf";
-import { playlistFindText, songRowView, ytDownloadStatus } from "@wave/core";
+import { playlistFindText, ytDownloadStatus } from "@wave/core";
 import { FindFrame, FindHead, useFindInList } from "./FindInPlaylist";
 import { moveShownPlaylist } from "./playlistOrder";
 import type { ReactNode } from "react";
@@ -18,6 +18,7 @@ import { unavailableStreamedVideos } from "@/playback/PlayHistory";
 import { online, subscribeConnectivity } from "@/native/waveNative";
 import { useSightedStore } from "@/lib/screenSight";
 import { useSongListDownloads } from "@/ytmusic/YtDownloads";
+import { nativeSongRowPresentation } from "@/songs/songListModel";
 import { songRowState } from "@/songs/songRowState";
 import { useYtMusicEnabled, ytMusicEnabled } from "@/settings/ytMusic";
 import { useLongPressDelayMs } from "@/settings/longPressDelay";
@@ -303,34 +304,13 @@ export function PlaylistDetailViewport({
           String(item.itemId),
           snapshot,
         );
-        const row = songRowView(
+        return nativeSongRowPresentation(
+          item.itemId,
           source,
           item.source === "unsearched" && (!ytMusic || offline)
             ? { ...state, unavailable: true }
             : state,
         );
-        const art = row.artwork;
-        const cover =
-          art.kind === "remote"
-            ? art.url
-            : art.kind === "file"
-              ? (art.files.thumbPath ?? art.files.mediumPath ?? art.files.artworkPath)
-              : null;
-        return {
-          id: item.itemId,
-          title: row.title,
-          detail: row.secondLine,
-          description: row.accessibilityLabel,
-          covers: cover ? [cover] : [],
-          dimmed: row.dimmed,
-          playing: row.playing,
-          starred: row.starred,
-          downloaded: row.badges.downloaded,
-          explicit: row.badges.explicit,
-          trailing: row.trailingText,
-          checkable: item.source !== "unavailable",
-          progress: row.progress,
-        };
       }),
     );
   }, [visible, playing, favorites, pending, downloads, ytMusic, offline, unplayable, language]);

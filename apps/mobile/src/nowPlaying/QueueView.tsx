@@ -636,10 +636,12 @@ const barOffset = (history: number): number => (history === 0 ? 0 : SECTION_HEAD
  * the sheet: the sticky bar draws its slice of the ground.
  */
 export const UpNextList = memo(function UpNextList({
+  active = true,
   bottomInset: paneInset,
   ground,
   paneTop,
 }: {
+  active?: boolean;
   bottomInset: number;
   ground: GroundColors;
   paneTop: number;
@@ -647,7 +649,7 @@ export const UpNextList = memo(function UpNextList({
   const { language, strings } = useLocalisation();
   useRenderCount("UpNextList");
   useRenderCost("UpNextList");
-  usePerfVisible("queue");
+
   const queue = useStoreSelector(queueState, listQueue, sameListQueue);
   const [pending, setPending] = useState<readonly PendingMove[]>([]);
   const shown = useMemo(() => withPendingMoves(queue, pending), [queue, pending]);
@@ -677,9 +679,9 @@ export const UpNextList = memo(function UpNextList({
       }).map((count) => barIndex + 1 + count),
     [entries.length, windowHeight, barIndex],
   );
-  const mounted = useStagedCount(mounts);
+  const mounted = useStagedCount(active || mounts.length === 1 ? mounts : mounts.slice(0, -1));
   const whole = mounted >= barIndex + 1 + entries.length;
-  // The warm Activity gets only the first stage until it becomes visible.
+  // The prepared list stages a viewport while the native surface is off screen.
   // Keep History and the opening rows stable while staging. Build the long
   // tail and its drag keys only once Legend List can actually show them.
   const openingCount = (mounts.at(-2) ?? mounts[0]!) - barIndex - 1;
@@ -885,8 +887,9 @@ export const UpNextList = memo(function UpNextList({
   const [placement] = useState(() => upNextScroll<QueueState["context"]>());
   const reshuffles = useUpNextReshuffles();
   useLayoutEffect(() => {
+    if (!active) placement.hide();
     placement.place(listRef.current, queue.context, start, reshuffles);
-  }, [placement, queue.context, start, reshuffles]);
+  }, [active, placement, queue.context, start, reshuffles]);
   useLayoutEffect(() => placement.hide, [placement]);
 
   // The Back to Current Song pill follows the scroll on the UI thread, and a
@@ -1054,6 +1057,7 @@ export const UpNextList = memo(function UpNextList({
         }
       }}
     >
+      {active && <QueueVisible />}
       <BarGroundContext value={barGround}>
         <AnimatedLegendList
           ref={listRef}
@@ -1118,3 +1122,8 @@ export const UpNextList = memo(function UpNextList({
     </View>
   );
 });
+
+function QueueVisible() {
+  usePerfVisible("queue");
+  return null;
+}

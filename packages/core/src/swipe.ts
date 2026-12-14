@@ -35,6 +35,7 @@ export const resolveSkipSwipe = ({
   velocityX,
   width,
 }: SkipSwipe): SkipDirection | null => {
+  "worklet";
   const distance = Math.abs(translationX);
   const fast = Math.abs(velocityX) >= FLICK_VELOCITY;
   const sameWay = Math.sign(velocityX) === Math.sign(translationX);
@@ -58,6 +59,7 @@ export interface ScreenSwipe extends SkipSwipe {
  * back where it started.
  */
 export const settleScreenSwipe = ({ from, ...swipe }: ScreenSwipe): NowPlayingPage => {
+  "worklet";
   const turn = resolveSkipSwipe(swipe);
   if (from === "player") return turn === "next" ? "queue" : "player";
   return turn === "previous" ? "player" : "queue";

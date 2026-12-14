@@ -196,11 +196,11 @@ export const useKnownRow = <S extends DetailScreen>(
 };
 
 /** Stats, pushed from Home; a Library stack screen so the mini player stays. */
-export const statsHref = "/library/stats" as const;
+const statsHref = "/library/stats" as const;
 export const openStats = (): void => router.push(statsHref);
 
 /** A ranking's See all, for the period selected on Stats (read back with Core's `statsSeeAll`). */
-export const statsSeeAllHref = (ranking: StatsRanking, period: StatsPeriod) =>
+const statsSeeAllHref = (ranking: StatsRanking, period: StatsPeriod) =>
   `/library/stats/${ranking}?period=${period}` as const;
 export const openStatsSeeAll = (ranking: StatsRanking, period: StatsPeriod): void =>
   router.push(statsSeeAllHref(ranking, period));
