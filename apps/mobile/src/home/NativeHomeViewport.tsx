@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { requireNativeView } from "expo";
 import type { NativeSyntheticEvent, ViewProps } from "react-native";
 
@@ -27,13 +27,13 @@ export function HomeViewport({
   snapshot: HomeViewportSnapshot;
   onAction?: (event: HomeViewportNativeAction) => void;
 }) {
+  const lastAction = useRef(0);
   const [height, setHeight] = useState<number>();
   const section = snapshot.sections[0];
   const estimate =
     section?.presentation === "song"
-      ? 76 +
-        Math.ceil(section.cards.length / (section.columns ?? 3)) *
-          ((section.cards[0]?.width ?? 104) + 56)
+      ? Math.ceil(section.cards.length / (section.columns ?? 3)) *
+        ((section.cards[0]?.width ?? 104) + 56)
       : section?.presentation === "dj"
         ? 168
         : 228;
@@ -43,7 +43,15 @@ export function HomeViewport({
       style={[props.style, { height: height ?? estimate }]}
       onContentHeight={(event) => setHeight(event.nativeEvent.height)}
       snapshot={JSON.stringify(snapshot)}
-      onAction={onAction === undefined ? undefined : (event) => onAction(event.nativeEvent)}
+      onAction={({ nativeEvent }) => {
+        if (
+          nativeEvent.revision !== snapshot.revision ||
+          nativeEvent.requestId <= lastAction.current
+        )
+          return;
+        lastAction.current = nativeEvent.requestId;
+        onAction?.(nativeEvent);
+      }}
     />
   );
 }
