@@ -1790,6 +1790,16 @@ UNION ALL SELECT s.video_id,json_extract(p.evidence,'$.energy.value'),
   json_extract(p.evidence,'$.mode.value')
 FROM verified_sound_streams s JOIN sound_profiles p USING(recording);`;
 
+const m0083 = `
+CREATE TABLE release_answers (
+  key text PRIMARY KEY NOT NULL,
+  date text,
+  source text NOT NULL,
+  retry_at integer,
+  version integer
+);
+`;
+
 export default {
   journal: {
     entries: [
@@ -1916,6 +1926,7 @@ export default {
       { idx: 80, when: 1_798_718_400_000, tag: "0080_sound_profiles", breakpoints: true },
       { idx: 81, when: 1_798_804_800_000, tag: "0081_stream_evidence", breakpoints: true },
       { idx: 82, when: 1_798_891_200_000, tag: "0082_sound_streams", breakpoints: true },
+      { idx: 83, when: 1_798_977_600_000, tag: "0083_release_answers", breakpoints: true },
     ],
   },
   migrations: {
@@ -2002,5 +2013,6 @@ export default {
     m0080,
     m0081,
     m0082,
+    m0083,
   },
 };
