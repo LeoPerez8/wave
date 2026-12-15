@@ -34,9 +34,9 @@ export const sqliteDriverLayer = Layer.effect(
       return {
         db: drizzle(syncStatements(client), { schema }),
         exec: (statements: string) => client.execSync(statements),
+        reads,
         ...(reads && typeof requestAnimationFrame === "function"
           ? {
-              reads,
               initializeReleaseAnswers: (db: LibraryDatabase, readConnection: ReadConnection) => {
                 requestAnimationFrame(() =>
                   setTimeout(() => {
