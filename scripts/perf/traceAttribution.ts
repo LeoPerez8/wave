@@ -12,6 +12,8 @@ import { readdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { MeasuredStep, Results } from "./results.ts";
+import { handlerPhases, KIND_OF } from "./armReport.ts";
+import { resolveAttempts, windowFromSteps } from "./interactionRuns.ts";
 
 /** One attempt's window, in ms on CLOCK_MONOTONIC (the runner's `touchAt` clock). */
 export interface AttemptWindow {
@@ -27,6 +29,7 @@ export const CATEGORIES = [
   "uiDrawRecord",
   "uiWaitRenderThread",
   "uiBinderSurfaceFlinger",
+  "uiBinderWindowManager",
   "uiBinderSystemServer",
   "uiBinderOther",
   "uiRunnable",
@@ -44,7 +47,8 @@ export const CATEGORY_LABELS: Readonly<Record<Category, string>> = {
   uiDrawRecord: "UI thread draw recording",
   uiWaitRenderThread: "UI thread waiting on the RenderThread (postAndWait / syncFrameState)",
   uiBinderSurfaceFlinger: "UI thread binder → SurfaceFlinger",
-  uiBinderSystemServer: "UI thread binder → system_server (WindowManager, ActivityManager…)",
+  uiBinderWindowManager: "UI thread binder → named WindowManager or window session",
+  uiBinderSystemServer: "UI thread binder → other or unidentified system_server calls",
   uiBinderOther: "UI thread binder → other processes",
   uiRunnable: "UI thread runnable without a CPU (scheduler delay)",
   renderThread: "RenderThread drawing (DrawFrames)",
@@ -87,7 +91,7 @@ CREATE PERFETTO TABLE clipped AS
     MAX(0, MIN(s.ts + s.dur, w.we) - MAX(s.ts, w.ws)) AS ns
   FROM w JOIN s ON s.ts < w.we AND s.ts + s.dur > w.ws;
 CREATE PERFETTO TABLE binder AS
-  SELECT w.wid, b.server_process,
+  SELECT w.wid, b.server_process, b.aidl_name,
     MAX(0, MIN(b.client_ts + b.client_dur, w.we) - MAX(b.client_ts, w.ws)) AS ns
   FROM w JOIN android_binder_txns b
     ON b.client_ts < w.we AND b.client_ts + b.client_dur > w.ws
@@ -103,6 +107,9 @@ SELECT wid, category, ROUND(SUM(ns) / 1e6, 2) AS ms FROM (
   UNION ALL SELECT wid, 'gc', ns FROM clipped WHERE role = 'gc' AND depth = 0 AND name GLOB '*GC*'
   UNION ALL SELECT wid, CASE
       WHEN server_process GLOB '*surfaceflinger' THEN 'uiBinderSurfaceFlinger'
+      WHEN server_process = 'system_server' AND
+        (aidl_name GLOB '*IWindowSession::*' OR aidl_name GLOB '*IWindowManager::*')
+        THEN 'uiBinderWindowManager'
       WHEN server_process = 'system_server' THEN 'uiBinderSystemServer'
       ELSE 'uiBinderOther' END, ns FROM binder
   UNION ALL SELECT w.wid, CASE WHEN threads.role = 'ui' THEN 'uiRunnable' ELSE 'jsRunning' END,
@@ -291,6 +298,32 @@ export interface TracedStep {
   readonly appStartup?: Readonly<Record<string, unknown>>;
   readonly responseMs: number | null;
 }
+
+/** The proxy intervals and the independently verified content-to-display interval can overlap. */
+export const phaseWindows = (
+  steps: readonly (TracedStep &
+    Pick<MeasuredStep, "inputToJsMs" | "flushComplete" | "interactionMarks" | "displayFrames">)[],
+): AttemptWindow[] => {
+  const windows: AttemptWindow[] = [];
+  for (const [i, step] of steps.entries()) {
+    const action = step.scenario + "/" + step.measure;
+    const add = (phase: string, startMs: number, endMs: number) => {
+      if (endMs > startMs) windows.push({ id: action + "#" + i + "/" + phase, startMs, endMs });
+    };
+    const { input, processing } = handlerPhases(step);
+    if (step.touchAt !== null && input !== null) add("input", step.touchAt, step.touchAt + input);
+    const handler =
+      step.touchAt !== null && input !== null ? step.touchAt + input : step.fromMarkAt;
+    if (handler !== undefined && processing !== null)
+      add("processing", handler, handler + processing);
+    const kind = KIND_OF[action];
+    if (!kind) continue;
+    const attempt = resolveAttempts(windowFromSteps("trace", kind, [step]))[0];
+    if (attempt?.outcome === "presented" && attempt.clock === "native")
+      add("presentation", attempt.readyMs, attempt.presentedMs);
+  }
+  return windows;
+};
 
 /**
  * Each measured step's window: a hold from its delay elapsing to the menu's first frame (the app

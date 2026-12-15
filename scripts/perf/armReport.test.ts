@@ -150,6 +150,28 @@ describe("arms pooled over rounds", () => {
     assert.match(table, /1\/2 \(50\.0%\)/);
   });
 
+  it("excludes gesture delays and backwards processing times and keeps typed mark intervals", () => {
+    const sample = (scenario: string, inputToJsMs: number | null, fromMarkAt?: number) =>
+      armRows(manifest, [
+        run(
+          "main",
+          1,
+          results([
+            {
+              ...step(scenario, "type", 20, { total: 0, deadlineMissed: 0 }),
+              inputToJsMs,
+              fromMarkAt,
+            },
+          ]),
+        ),
+      ])[0]!.phases;
+    assert.equal(sample("hold-song", 1).inputDelay.measured, 0);
+    assert.equal(sample("hold-song", 1).processing.measured, 0);
+    assert.equal(sample("push-library", 23).processing.measured, 0);
+    assert.equal(sample("push-library", -1).inputDelay.measured, 0);
+    assert.equal(sample("search-typing", null, 44).processing.p50Ms, 20);
+  });
+
   it("keeps interrupted iterations and entirely skipped steps in the coverage denominator", () => {
     const interrupted = results([
       step("push-library", "push", 34, { total: 4, deadlineMissed: 1 }),

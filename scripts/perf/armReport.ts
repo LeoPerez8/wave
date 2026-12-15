@@ -82,6 +82,21 @@ export const KIND_OF: Readonly<Record<string, string>> = {
   "hold-song/menu": "longPressMenu",
 };
 
+/** Proxies between the available marks. Touch-down precedes the deliberate long-press delay. */
+export const handlerPhases = (
+  step: Pick<MeasuredStep, "scenario" | "inputToJsMs" | "fromMarkAt" | "responseMs">,
+) => {
+  const { inputToJsMs, responseMs } = step;
+  const input =
+    !step.scenario.startsWith("hold-") && finite(inputToJsMs) && inputToJsMs >= 0
+      ? inputToJsMs
+      : null;
+  const handler = input ?? (finite(step.fromMarkAt) ? 0 : null);
+  const processing =
+    handler !== null && finite(responseMs) && responseMs >= handler ? responseMs - handler : null;
+  return { input, processing };
+};
+
 /** A long-press menu's line in the app log (Core's `longPressMenuLine`). */
 export interface MenuLine {
   readonly at: string;
@@ -315,7 +330,7 @@ export const armRows = (manifest: Manifest, runs: readonly LoadedRun[]): ArmRow[
         finite(record.totalPssKb) ? [record.totalPssKb / 1024] : [],
       ),
     );
-    const both = steps.filter((step) => finite(step.inputToJsMs) && finite(step.responseMs));
+    const handlers = steps.map(handlerPhases);
     rows.push({
       arm: arm!,
       fixture: fixture!,
@@ -340,11 +355,8 @@ export const armRows = (manifest: Manifest, runs: readonly LoadedRun[]): ArmRow[
       source,
       roundP50s,
       phases: {
-        inputDelay: ranks(steps.map((step) => step.inputToJsMs).filter(finite), intended),
-        processing: ranks(
-          both.map((step) => step.responseMs! - step.inputToJsMs!),
-          intended,
-        ),
+        inputDelay: ranks(handlers.map((h) => h.input).filter(finite), intended),
+        processing: ranks(handlers.map((h) => h.processing).filter(finite), intended),
         presentation: sets.presentation ?? null,
       },
       parts: Object.fromEntries(
