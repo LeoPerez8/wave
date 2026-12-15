@@ -1,0 +1,26 @@
+name: Restore launcher resources
+description: Restore Wave's generated launcher and splash resources before Android prebuild.
+outputs:
+  key:
+    description: Exact input key for this build
+    value: ${{ steps.inputs.outputs.key }}
+  hit:
+    description: Whether the resources were restored
+    value: ${{ steps.restore.outputs.cache-hit }}
+  directory:
+    description: Generated resources for Expo's config plugins
+    value: ${{ steps.inputs.outputs.directory }}
+runs:
+  using: composite
+  steps:
+    - id: inputs
+      shell: bash
+      run: |
+        key=$(node --input-type=module -e "import { launcherCacheKey } from './apps/mobile/plugins/launcherCache.ts'; console.log(launcherCacheKey())")
+        echo "key=$key" >> "$GITHUB_OUTPUT"
+        echo "directory=$RUNNER_TEMP/wave-launcher" >> "$GITHUB_OUTPUT"
+    - id: restore
+      uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+      with:
+        path: ${{ steps.inputs.outputs.directory }}
+        key: ${{ steps.inputs.outputs.key }}

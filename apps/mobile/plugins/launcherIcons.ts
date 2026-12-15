@@ -12,8 +12,7 @@ import {
 import type { AndroidConfig } from "expo/config-plugins";
 
 import { launcherAlias } from "../src/settings/launcherAlias.ts";
-
-const LAUNCHER_ICONS = launcherIcons();
+import { cachedLauncherResource } from "./launcherCache.ts";
 
 type Manifest = AndroidConfig.Manifest.AndroidManifest;
 type IntentFilter = AndroidConfig.Manifest.ManifestIntentFilter;
@@ -49,10 +48,8 @@ export const addLauncherAliases = (manifest: Manifest): Manifest => {
   if (main === undefined) throw new Error(`AndroidManifest.xml has no ${MAIN_ACTIVITY}`);
   main["intent-filter"] = (main["intent-filter"] ?? []).filter((f) => !isLauncherFilter(f));
 
-  const ours = new Set(LAUNCHER_ICONS.map((icon) => `.${launcherAlias(icon)}`));
-  application["activity-alias"] = [
-    ...(application["activity-alias"] ?? []).filter((a) => !ours.has(a.$?.["android:name"] ?? "")),
-    ...LAUNCHER_ICONS.map((icon) => ({
+  const aliases = cachedLauncherResource("aliases", () =>
+    launcherIcons().map((icon) => ({
       $: {
         "android:name": `.${launcherAlias(icon)}`,
         "android:targetActivity": MAIN_ACTIVITY,
@@ -64,6 +61,11 @@ export const addLauncherAliases = (manifest: Manifest): Manifest => {
       },
       "intent-filter": [launcherFilter()],
     })),
+  );
+  const ours = new Set(aliases.map((entry) => entry.$["android:name"]));
+  application["activity-alias"] = [
+    ...(application["activity-alias"] ?? []).filter((a) => !ours.has(a.$?.["android:name"] ?? "")),
+    ...aliases,
   ];
   return manifest;
 };
@@ -106,34 +108,35 @@ const waveResource = (wave: "top" | "bottom", ink: string): string =>
  * (black ground, that foreground, and the shared monochrome waves the system
  * tints for themed icons). The drawables grow with the inks, not the pairs.
  */
-export const launcherIconFiles = (): Readonly<Record<string, string>> => {
-  const files: Record<string, string> = {
-    [`drawable/${MONOCHROME}.xml`]: vectorDrawable(
-      wavePath(LAUNCHER_ICON_ART.top, "#ffffff"),
-      wavePath(LAUNCHER_ICON_ART.bottom, "#ffffff"),
-    ),
-  };
-  for (const icon of LAUNCHER_ICONS) {
-    const top = waveResource("top", icon.primary);
-    const bottom = waveResource("bottom", icon.secondary);
-    files[`drawable/${top}.xml`] ??= vectorDrawable(wavePath(LAUNCHER_ICON_ART.top, icon.top));
-    files[`drawable/${bottom}.xml`] ??= vectorDrawable(
-      wavePath(LAUNCHER_ICON_ART.bottom, icon.bottom),
-    );
-    const name = iconResource(icon);
-    files[`drawable/${name}_foreground.xml`] = `${XML_HEADER}
+export const launcherIconFiles = (): Readonly<Record<string, string>> =>
+  cachedLauncherResource("icons", () => {
+    const files: Record<string, string> = {
+      [`drawable/${MONOCHROME}.xml`]: vectorDrawable(
+        wavePath(LAUNCHER_ICON_ART.top, "#ffffff"),
+        wavePath(LAUNCHER_ICON_ART.bottom, "#ffffff"),
+      ),
+    };
+    for (const icon of launcherIcons()) {
+      const top = waveResource("top", icon.primary);
+      const bottom = waveResource("bottom", icon.secondary);
+      files[`drawable/${top}.xml`] ??= vectorDrawable(wavePath(LAUNCHER_ICON_ART.top, icon.top));
+      files[`drawable/${bottom}.xml`] ??= vectorDrawable(
+        wavePath(LAUNCHER_ICON_ART.bottom, icon.bottom),
+      );
+      const name = iconResource(icon);
+      files[`drawable/${name}_foreground.xml`] = `${XML_HEADER}
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
   <item android:drawable="@drawable/${top}" />
   <item android:drawable="@drawable/${bottom}" />
 </layer-list>
 `;
-    files[`mipmap-anydpi-v26/${name}.xml`] = `${XML_HEADER}
+      files[`mipmap-anydpi-v26/${name}.xml`] = `${XML_HEADER}
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
   <background android:drawable="@android:color/black" />
   <foreground android:drawable="@drawable/${name}_foreground" />
   <monochrome android:drawable="@drawable/${MONOCHROME}" />
 </adaptive-icon>
 `;
-  }
-  return files;
-};
+    }
+    return files;
+  });
