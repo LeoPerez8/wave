@@ -76,6 +76,7 @@ describe("local gate reuse", () => {
     for (const name of ["check.sh", "changes.ts", "gate-reuse.ts"]) {
       copyFileSync(new URL(name, import.meta.url), `${dir}/scripts/ci/${name}`);
     }
+    writeFileSync(`${dir}/pnpm`, "#!/bin/sh\nexit 0\n", { mode: 0o755 });
     writeFileSync(
       `${dir}/scripts/ci/step.sh`,
       '#!/bin/sh\necho "step $CI_CHECK_JOB"\n[ "$CI_CHECK_JOB" != "$FAIL_JOB" ]\n',
@@ -91,6 +92,7 @@ describe("local gate reuse", () => {
         env: {
           ...process.env,
           ...gitEnv,
+          PATH: dir + (process.platform === "win32" ? ";" : ":") + process.env.PATH,
           CHECK_OS: "windows",
           GITHUB_ACTIONS: "",
           WAVE_GATE_AGAIN: "",
@@ -116,6 +118,7 @@ describe("local gate reuse", () => {
     for (const name of ["check.sh", "changes.ts", "gate-reuse.ts"])
       copyFileSync(new URL(name, import.meta.url), `${dir}/scripts/ci/${name}`);
     writeFileSync(`${dir}/package.json`, '{"packageManager":"pnpm@10.28.0"}\n');
+    writeFileSync(`${dir}/pnpm`, "#!/bin/sh\nexit 0\n", { mode: 0o755 });
     writeFileSync(
       `${dir}/scripts/ci/step.sh`,
       '#!/bin/sh\nname="$1"; shift\necho "$name" >> "$STEP_CALLS"\n[ "$name" != "$FAIL_STEP" ] || exit 1\n[ "$1" != node ] || exec "$@"\n',
@@ -156,10 +159,12 @@ process.exit(process.env.FAIL_SHARD === shard ? 1 : 0);
         env: {
           ...process.env,
           ...gitEnv,
+          PATH: dir + (process.platform === "win32" ? ";" : ":") + process.env.PATH,
           CHECK_OS: "linux",
           GITHUB_ACTIONS: "",
           RUNNER_TEMP: `${dir}/tmp`,
           WAVE_GATE_PROOFS: proofs,
+          SHARD: "",
           SHARD_CALLS: calls,
           STEP_CALLS: `${dir}/steps`,
           SHARD_TIMINGS: `${dir}/timings`,

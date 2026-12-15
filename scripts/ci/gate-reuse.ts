@@ -166,18 +166,13 @@ const unitProofKey = (
     .digest("hex");
 };
 
-export const readGateUnitProof = (
-  path: string,
-  unit: string,
-  now = Date.now(),
-  context?: ProofContext,
-  outputs: readonly string[] = [],
-): number | undefined => {
+const readProof = (path: string, key: () => string): number | undefined => {
+  const now = Date.now();
   try {
     const proof = JSON.parse(readFileSync(path, "utf8")) as TestShardProof;
     if (
       proof.version === 1 &&
-      proof.key === unitProofKey(unit, context, outputs) &&
+      proof.key === key() &&
       Number.isSafeInteger(proof.checkedAt) &&
       Number.isSafeInteger(proof.expiresAt) &&
       proof.checkedAt <= now &&
@@ -191,63 +186,13 @@ export const readGateUnitProof = (
   return undefined;
 };
 
-export const writeGateUnitProof = (
-  path: string,
-  unit: string,
-  now = Date.now(),
-  context?: ProofContext,
-  outputs: readonly string[] = [],
-): void => {
+const writeProof = (path: string, key: string): void => {
+  const now = Date.now();
   const proof: TestShardProof = {
     version: 1,
-    key: unitProofKey(unit, context, outputs),
+    key,
     checkedAt: now,
     expiresAt: now + proofLifetimeMs,
-  };
-  mkdirSync(dirname(path), { recursive: true });
-  const temporary = `${path}.${process.pid}.${randomUUID()}.tmp`;
-  writeFileSync(temporary, `${JSON.stringify(proof)}\n`, { flag: "wx" });
-  renameSync(temporary, path);
-};
-
-export const readTestShardProof = (
-  path: string,
-  shard: string,
-  margin: number,
-  now = Date.now(),
-  context?: ProofContext,
-): number | undefined => {
-  try {
-    const proof = JSON.parse(readFileSync(path, "utf8")) as TestShardProof;
-    if (
-      proof.version === 1 &&
-      proof.key === shardProofKey(shard, margin, context) &&
-      Number.isSafeInteger(proof.checkedAt) &&
-      Number.isSafeInteger(proof.expiresAt) &&
-      proof.checkedAt <= now &&
-      proof.expiresAt === proof.checkedAt + proofLifetimeMs &&
-      proof.expiresAt > now
-    )
-      return proof.checkedAt;
-  } catch {
-    // Missing or corrupt evidence is a cache miss. The shard will run again.
-  }
-  return undefined;
-};
-
-export const writeTestShardProof = (
-  path: string,
-  shard: string,
-  margin: number,
-  now = Date.now(),
-  lifetimeMs = proofLifetimeMs,
-  context?: ProofContext,
-): void => {
-  const proof: TestShardProof = {
-    version: 1,
-    key: shardProofKey(shard, margin, context),
-    checkedAt: now,
-    expiresAt: now + lifetimeMs,
   };
   mkdirSync(dirname(path), { recursive: true });
   const temporary = `${path}.${process.pid}.${randomUUID()}.tmp`;
@@ -274,7 +219,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       const context = proofContext("tests");
       for (let n = 1; n <= count; n++) {
         const path = `${directory}/${process.env.CHECK_OS}-tests-${n}-of-${count}.json`;
-        const checkedAt = readTestShardProof(path, `${n}/${count}`, margin, Date.now(), context);
+        const checkedAt = readProof(path, () => shardProofKey(`${n}/${count}`, margin, context));
         if (checkedAt !== undefined) console.log(`${n} ${new Date(checkedAt).toISOString()}`);
       }
       process.exit(0);
@@ -286,12 +231,12 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const outputs = process.argv.slice(6);
     if (!action || !path || !unit) process.exit(1);
     if (action === "read") {
-      const checkedAt = readGateUnitProof(path, unit, Date.now(), undefined, outputs);
+      const checkedAt = readProof(path, () => unitProofKey(unit, undefined, outputs));
       if (checkedAt !== undefined) console.log(`reused ${new Date(checkedAt).toISOString()}`);
       process.exit(0);
     }
     if (action === "write") {
-      writeGateUnitProof(path, unit, Date.now(), undefined, outputs);
+      writeProof(path, unitProofKey(unit, undefined, outputs));
       process.exit(0);
     }
     process.exit(1);
@@ -301,12 +246,12 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const margin = Number(marginText);
     if (!action || !path || !shard || !Number.isInteger(margin) || margin < 1) process.exit(1);
     if (action === "read") {
-      const checkedAt = readTestShardProof(path, shard, margin);
+      const checkedAt = readProof(path, () => shardProofKey(shard, margin));
       if (checkedAt !== undefined) console.log(`reused ${new Date(checkedAt).toISOString()}`);
       process.exit(0);
     }
     if (action === "write") {
-      writeTestShardProof(path, shard, margin);
+      writeProof(path, shardProofKey(shard, margin));
       process.exit(0);
     }
     process.exit(1);
