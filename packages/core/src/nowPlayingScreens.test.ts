@@ -6,6 +6,7 @@ import {
   relatedTimingKind,
   nowPlayingPageSwipesEnabled,
   nowPlayingRelatedSwipeEnabled,
+  nowPlayingRelatedMount,
   settleRelatedRise,
   stepNowPlayingScreens,
   type NowPlayingScreens,
@@ -266,6 +267,48 @@ describe("nowPlayingRelatedSwipeEnabled", () => {
   test("only the player takes the drag: not the Queue, nor Related itself", () => {
     assert.equal(nowPlayingRelatedSwipeEnabled({ screens: queue, ...on }), false);
     assert.equal(nowPlayingRelatedSwipeEnabled({ screens: related, ...on }), false);
+  });
+});
+
+describe("nowPlayingRelatedMount", () => {
+  const rest = {
+    screen: "player",
+    moving: false,
+    warm: true,
+    ytMusic: true,
+    playing: true,
+  } as const;
+
+  test("warm, Related's panel waits mounted, so a drag up moves it from its first frame; its songs wait for the drag", () => {
+    assert.deepEqual(nowPlayingRelatedMount(rest), { panel: true, songs: false });
+  });
+
+  test("a drag up mounts its songs", () => {
+    assert.deepEqual(nowPlayingRelatedMount({ ...rest, moving: true }), {
+      panel: true,
+      songs: true,
+    });
+  });
+
+  test("on Related, it stays mounted, warm or not", () => {
+    assert.deepEqual(nowPlayingRelatedMount({ ...rest, screen: "related", warm: false }), {
+      panel: true,
+      songs: true,
+    });
+  });
+
+  test("released with the panes: a memory warning or the time after a close", () => {
+    assert.deepEqual(nowPlayingRelatedMount({ ...rest, warm: false }), {
+      panel: false,
+      songs: false,
+    });
+  });
+
+  test("with YouTube Music off, or nothing playing, nothing of Related stays", () => {
+    const none = { panel: false, songs: false };
+    assert.deepEqual(nowPlayingRelatedMount({ ...rest, ytMusic: false }), none);
+    assert.deepEqual(nowPlayingRelatedMount({ ...rest, ytMusic: false, screen: "related" }), none);
+    assert.deepEqual(nowPlayingRelatedMount({ ...rest, playing: false, moving: true }), none);
   });
 });
 

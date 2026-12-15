@@ -103,6 +103,33 @@ class TabScrollTest {
     assertEquals(260, savedPosition(owner))
   }
 
+  // #2250 with #2237 in TabSurface.present: the saved offset is restored once, the hide captures
+  // while the tab still shows, and showing it again restores nothing over the owner's scroll.
+  @Test fun aTabSurfaceRestoresOnceAndItsNextAppearanceKeepsTheOwnersScroll() {
+    val owner = Owner().also { it.restore(restoredPosition(420)) }
+    val surface = TabSurface(activity, mock(AppContext::class.java))
+    val scroll = ScrollView(activity).apply { addView(View(activity), FrameLayout.LayoutParams(-1, 900)) }
+    surface.addView(scroll, FrameLayout.LayoutParams(-1, 300))
+    surface.setViewTreeSavedStateRegistryOwner(owner)
+    surface.restoreRoute("library")
+    activity.setContentView(surface)
+    surface.measure(View.MeasureSpec.makeMeasureSpec(300, View.MeasureSpec.EXACTLY),
+      View.MeasureSpec.makeMeasureSpec(300, View.MeasureSpec.EXACTLY))
+    surface.layout(0, 0, 300, 300)
+    scroll.layout(0, 0, 300, 300)
+    val content = scroll.getChildAt(0)
+    content.layout(0, 0, 300, 900)
+    surface.present(true)
+    assertEquals(420, scroll.scrollY)
+    scroll.scrollTo(0, 120)
+    surface.present(false)
+    assertEquals(View.INVISIBLE, surface.visibility)
+    assertEquals(120, savedPosition(owner))
+    surface.present(true)
+    content.layout(0, 0, 300, 950)
+    assertEquals(120, scroll.scrollY)
+  }
+
   @Test fun restoresOnceWhenTheResolvedContentCanSatisfyTheSavedOffset() {
     val owner = Owner().also { it.restore(restoredPosition(420)) }
     val (root, scroll, content) = tree(owner)
