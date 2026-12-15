@@ -77,6 +77,8 @@ it("retains viewport publication and native application with the step that saw t
   assert.equal(JSON.parse(marks![0]!.detail).rows, 1000);
   assert.equal(marks![1]!.at - marks![0]!.at, 6);
   assert.equal(steps[1]?.viewportMarks, undefined);
+  assert.ok((steps[0]?.phasesMs?.["playlist.releaseAll"] ?? 0) > 0);
+  assert.equal(steps[1]?.phasesMs, undefined);
 });
 
 describe("runPerf read-only, on a phone that holds a real user's data (#1550)", () => {

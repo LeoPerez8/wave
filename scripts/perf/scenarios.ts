@@ -448,7 +448,10 @@ export const SCENARIOS: readonly Scenario[] = [
       "Open the 1,000-song release-date seed after a fresh launch. Route latency excludes late date updates; inspect the trace too.",
     coldEachIteration: true,
     setup: [{ kind: "tap", target: tab("Playlists") }],
-    steps: () => pushPop({ text: RELEASE_PLAYLIST }),
+    steps: () =>
+      pushPop({ text: RELEASE_PLAYLIST }).map((step) =>
+        step.measure === "push" ? { ...step, phases: ["playlist.releaseAll"] } : step,
+      ),
     iterations: 3,
     warmup: 0,
   },

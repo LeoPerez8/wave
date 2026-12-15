@@ -412,6 +412,7 @@ export class FakeDevice implements Device {
     } else if (label === "Playlists") this.navigate("/library/playlists");
     else if (label === this.playlist && ["/playlists", "/library/playlists"].includes(this.route)) {
       this.navigate("/library/playlist/1");
+      if (this.playlist === "A Date Archive") this.respond("playlist.releaseAll");
       this.respond(
         "playlists.publish",
         JSON.stringify({
