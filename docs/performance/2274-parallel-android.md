@@ -4,7 +4,7 @@
 
 `ci.yml` now starts the unsigned candidate in `android.yml` after the release source, version,
 and change selection are known. That call has only `contents: read` and `actions: read`; it has no
-release Environment and receives no inherited secrets. Native tests start after Checks. The mobile workflow waits for these tests, secret scan, patch notes and the candidate. It joins the first
+release Environment and receives no inherited secrets. Native tests start with Checks and the unsigned candidate once source and change selection are known. The mobile workflow still waits for these tests, secret scan, patch notes and the candidate. It joins the first
 call's Android status, source, build mode, APK and bundle digests, kept base, and update digest
 before the release job can open its Environment. The release job downloads that call's APK and
 checks it against the gate's provenance before signing.
@@ -52,6 +52,12 @@ release's full merge-to-APK result.
   about 8m58s–9m56s for a full build and 2m39s–3m00s for a repack in these samples. Runner CPU
   time and actual wasted compute are unavailable. A future field report must count these failed
   candidates and actual cache conditions.
+
+### Native-test wait replay
+
+For the three repacks above, starting native tests after source and change selection rather than after Checks makes native evidence ready **183s, 188s, and 189s earlier**, respectively, under zero runner queue and fixed observed job durations. The estimates use the three local job snapshots named in the table; they measure the native-evidence leg, not an end-to-end APK or publication saving. Checks and the unsigned candidate continue independently, and release readiness remains the latest required evidence. If later evidence rejects the change, this schedule spends **181s, 186s, and 188s** of native runner time on the rejected source. Those are wall durations, not CPU measurements.
+
+The field run [49656607416](https://github.com/LeoPerez8/wave/actions/runs/49656607416) was attempt 2 after a retry. It completed successfully with native tests from 22:04:16 to 22:06:19 UTC, while Checks completed at 22:00:22 and the Android candidate at 22:14:30. This is a separate field observation under the prior dependency graph, not a controlled measurement of the change.
 
 ## Field result and budget
 
