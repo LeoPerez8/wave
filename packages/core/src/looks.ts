@@ -12,6 +12,7 @@ import { APPEARANCES, readAppearance, storedAppearance } from "./appearance.ts";
 import { readGlassSettings, writeGlassSettings, type GlassSettings } from "./glassSettings.ts";
 import {
   launcherIconById,
+  launcherIconFor,
   type LauncherBehaviour,
   type LauncherIcon,
   type LauncherIconSwitch,
@@ -689,6 +690,15 @@ export const communityLookRow = (look: GalleryLook): LookRow => ({
   published: false,
   updatedAt: 0,
 });
+
+/** Personal Looks restore their saved icon. A gallery author's separate icon choice stays local. */
+export const lookForApply = (look: LookRow): LookRow => {
+  if (communityLookId(look.id) === null) return look;
+  const snapshot = readLookSnapshot(look.snapshot);
+  if (!isRecord(snapshot.theme)) return look;
+  const icon = launcherIconFor(readThemeChoice(JSON.stringify(snapshot.theme))).id;
+  return { ...look, snapshot: writeLookSnapshot({ ...snapshot, icon }) };
+};
 
 const COMMUNITY_PREFIX = "community:";
 

@@ -868,6 +868,7 @@ export {
   LOOK_NAME_MAX,
   checkLookName,
   checkedLook,
+  lookForApply,
   lookIconSwitch,
   lookMatches,
   lookSaveOffer,

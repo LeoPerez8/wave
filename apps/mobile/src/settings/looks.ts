@@ -2,6 +2,7 @@ import {
   checkedLook,
   communityLookId,
   lookChangedNotice,
+  lookForApply,
   lookIconSwitch,
   lookCopy,
   lookPreviewStep,
@@ -54,9 +55,9 @@ import {
 import { useAppearance } from "./appearance";
 import { retakeAppliedGlass, useGlassSettings } from "./glass";
 import { usePageGradient } from "./pageGradient";
-import { getLauncherIcon, LAUNCHER, setLauncherIcon, showLauncherIcon } from "./launcherIcon";
+import { getLauncherIcon, LAUNCHER, setLauncherIcon } from "./launcherIcon";
 import { LOOKS_KEY, lookChanged } from "./lookChanges";
-import { useThemeState, type Confirm } from "./theme";
+import { showThemeIcon, useThemeState, type Confirm } from "./theme";
 
 /** The synced settings a Look holds, by its field. The launcher icon is this phone's own. */
 const KEYS = {
@@ -490,13 +491,14 @@ export const cancelLookPreview = (): void => {
 export const applyLook = async (confirm: Confirm): Promise<void> => {
   const shown = preview.get();
   if (shown === null) return;
-  const snapshot = readLookSnapshot(shown.look.snapshot);
+  const look = lookForApply(shown.look);
+  const snapshot = readLookSnapshot(look.snapshot);
   const answer = await askIcon(snapshot, confirm);
   if (answer === null || preview.get() !== shown) return;
   if (step({ kind: "apply", id: shown.look.id }) === null) return;
   keepSnapshot(snapshot, answer);
   show(null);
-  remember(shown.look);
+  remember(look);
   const community = communityLookId(shown.look.id);
   if (community !== null) for (const listener of communityAppliedListeners) listener(community);
 };
@@ -557,9 +559,7 @@ const askIcon = async (snapshot: LookSnapshot, confirm: Confirm): Promise<IconAn
 
 /** Keeps [snapshot]'s options, switching the launcher icon too when [answer] says so. */
 const keepSnapshot = (snapshot: LookSnapshot, { change, switchIcon }: IconAnswer): void => {
-  if (change !== null && switchIcon) {
-    setLauncherIcon(change.icon);
-    showLauncherIcon(change.icon);
-  }
+  if (change !== null && switchIcon) setLauncherIcon(change.icon);
   keep(lookStoredSettings(snapshot, keptTheme()));
+  if (switchIcon) showThemeIcon(readThemeChoice(keptTheme()));
 };
