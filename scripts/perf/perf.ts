@@ -44,6 +44,7 @@ import { compareRuns, windowFromSteps } from "./interactionRuns.ts";
 import {
   armRows,
   formatArmRows,
+  formatArmPhases,
   menuLines,
   nearestRank,
   type LoadedRun,
@@ -693,6 +694,8 @@ ${describeRun(results)}`);
     const rows = armRows(manifest, runs);
     console.log(`${manifest.device}, ${hz} Hz\n`);
     console.log(formatArmRows(rows, hz));
+    console.log("Where the time went (p50 / p90 ms; frame parts: each attempt's slowest frame):\n");
+    console.log(formatArmPhases(rows));
     if (values.out) writeFileSync(values.out, JSON.stringify({ hz, rows }, null, 2) + "\n");
   },
   attribute: async () => {

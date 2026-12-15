@@ -125,6 +125,8 @@ export interface Ranks {
   readonly p90Ms: number | null;
   readonly p99Ms: number | null;
   readonly worstMs: number | null;
+  /** The fastest measured attempt: with the worst, the range. */
+  readonly bestMs: number | null;
 }
 
 export const ranks = (values: readonly number[], intended: number): Ranks => ({
@@ -135,6 +137,7 @@ export const ranks = (values: readonly number[], intended: number): Ranks => ({
   p90Ms: nearestRank(values, intended, 90),
   p99Ms: nearestRank(values, intended, 99),
   worstMs: nearestRank(values, intended, 100),
+  bestMs: values.length === 0 ? null : Math.min(...values),
 });
 
 /** One action of one arm, pooled over its rounds. */
@@ -405,26 +408,57 @@ export const formatArmRows = (rows: readonly ArmRow[], hz: number): string => {
   for (const [title, own] of sections) {
     out.push(`### ${title}`, "");
     out.push(
-      "| Action | Arm | Source | n | Coverage | p50 | p90 | p99 | Worst | Missed deadlines | JS blocks > 50 ms | Peak PSS | p90 ≤ 2 frames | p99 ≤ 50 ms | < 1% missed |",
-      "| --- | --- | --- | --: | --: | --: | --: | --: | --: | --: | --: | --: | --- | --- | --- |",
+      "| Action | Arm | Source | n | Coverage | p50 | Range | p90 | p99 | Round p50s | Missed deadlines | JS blocks > 50 ms | Peak PSS | p90 ≤ 2 frames | p99 ≤ 50 ms | < 1% missed |",
+      "| --- | --- | --- | --: | --: | --: | --: | --: | --: | --- | --: | --: | --: | --- | --- | --- |",
     );
     for (const row of own) {
       const judged = headline(row);
       const r = judged?.ranks;
       const verdict = contractVerdict(row, hz);
       out.push(
-        `| ${row.action} | ${row.arm} | ${judged?.source ?? "none"} | ${row.response.intended} | ${
-          r === undefined ? "0%" : `${Math.round(r.coverage * 100)}%`
-        } | ${r ? ms(r.p50Ms) : "–"} | ${r ? ms(r.p90Ms) : "–"} | ${r ? ms(r.p99Ms) : "–"} | ${
-          r ? ms(r.worstMs) : "–"
-        } | ${row.missRate === null ? "–" : `${(row.missRate * 100).toFixed(1)}% of ${row.frames}`} | ${
-          row.jsBlocks
-        }${row.longestJsBlockMs === null ? "" : ` (≤ ${row.longestJsBlockMs} ms)`} | ${
-          row.peakPssMb === null ? "–" : `${row.peakPssMb} MB`
-        } | ${mark(verdict.p90)} | ${mark(verdict.p99)} | ${mark(verdict.missRate)} |`,
+        [
+          row.action,
+          row.arm,
+          judged?.source ?? "none",
+          row.response.intended,
+          r === undefined ? "0%" : `${Math.round(r.coverage * 100)}%`,
+          r ? ms(r.p50Ms) : "–",
+          r && r.bestMs !== null ? `${ms(r.bestMs)}–${ms(r.worstMs)}` : "–",
+          r ? ms(r.p90Ms) : "–",
+          r ? ms(r.p99Ms) : "–",
+          row.roundP50s.map(ms).join(", ") || "–",
+          row.missRate === null ? "–" : `${(row.missRate * 100).toFixed(1)}% of ${row.frames}`,
+          `${row.jsBlocks}${row.longestJsBlockMs === null ? "" : ` (≤ ${row.longestJsBlockMs} ms)`}`,
+          row.peakPssMb === null ? "–" : `${row.peakPssMb} MB`,
+          mark(verdict.p90),
+          mark(verdict.p99),
+          mark(verdict.missRate),
+        ]
+          .join(" | ")
+          .replace(/^/, "| ")
+          .concat(" |"),
       );
     }
     out.push("");
   }
+  return out.join("\n");
+};
+
+/** Where each action's time went, per arm: the phase split's and the frame parts' p50 / p90. */
+export const formatArmPhases = (rows: readonly ArmRow[]): string => {
+  const pair = (r: Ranks | null): string =>
+    r === null || r.measured === 0 ? "–" : `${ms(r.p50Ms)} / ${ms(r.p90Ms)}`;
+  const out = [
+    "| Action | Arm | Input delay | Processing | Presentation | Verified presented | UI traversal | UI draw | RenderThread sync | RenderThread issue | GPU |",
+    "| --- | --- | --: | --: | --: | --: | --: | --: | --: | --: | --: |",
+  ];
+  for (const row of rows)
+    out.push(
+      `| ${row.action} | ${row.arm} | ${pair(row.phases.inputDelay)} | ${pair(row.phases.processing)} | ${pair(
+        row.phases.presentation,
+      )} | ${pair(row.presented)} | ${pair(row.parts.traversalMs)} | ${pair(row.parts.drawMs)} | ${pair(
+        row.parts.syncMs,
+      )} | ${pair(row.parts.issueMs)} | ${pair(row.parts.gpuMs)} |`,
+    );
   return out.join("\n");
 };

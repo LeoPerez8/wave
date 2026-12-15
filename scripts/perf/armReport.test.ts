@@ -200,7 +200,7 @@ describe("arms pooled over rounds", () => {
     const table = formatArmRows(rows, 60);
     assert.match(
       table,
-      /\| queue\/open \| main \| response \| 1 \| 100% \| 20 \| 20 \| 20 \| 20 \| 0\.0% of 100 .*\| pass \| pass \| pass \|/,
+      /\| queue\/open \| main \| response \| 1 \| 100% \| 20 \| 20–20 \| 20 \| 20 \| 20 \| 0\.0% of 100 .*\| pass \| pass \| pass \|/,
     );
     assert.match(table, /\| queue\/open \| 1\.70\.0-ti .*\| FAIL \| FAIL \| FAIL \|/);
   });
