@@ -97,6 +97,8 @@ interface Fixture {
   readonly album?: string | null;
   /** The YT Music artist reference-taps opens (`ScenarioConfig.ytArtist`). */
   readonly ytArtist?: string | null;
+  /** The Home card hold-home-card holds (`ScenarioConfig.homeCard`). */
+  readonly homeCard?: string | null;
   readonly settleMs: number;
   readonly windowMs: number;
   readonly launchSettleMs: number;
@@ -451,6 +453,7 @@ const perfOptions = (
       album: values.album ?? fixture.album ?? null,
       ytArtist: values["yt-artist"] ?? fixture.ytArtist ?? null,
       song: values.song ?? (values["dry-run"] ? "Airbag" : null),
+      homeCard: fixture.homeCard ?? null,
     },
     importLink: values["import-link"] ?? fixture.importLink,
     settleMs: fixture.settleMs,
