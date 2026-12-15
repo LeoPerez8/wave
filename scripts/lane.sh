@@ -346,6 +346,7 @@ take() {
   git rev-parse -q --verify "$base^{commit}" >/dev/null || die "$base is not a commit."
   trap unclaim_on_failure EXIT
   load_processes
+  (WAVE_DELIVERY_IDENTITY="$branch" WAVE_DELIVERY_CANDIDATE="$(git rev-parse "$base")" WAVE_DELIVERY_BASE="$base" WAVE_DELIVERY_WORKFLOW=lane-acquisition node scripts/ci/delivery-event.ts queued lane-acquisition "$branch") >/dev/null 2>&1 || true
   taken="$(claim_free_lane "$base")" || exit 1
   if branch_exists "$branch"; then
     git -C "$taken" switch -q "$branch"
@@ -353,7 +354,9 @@ take() {
     git -C "$taken" switch -q --no-track -c "$branch" "$base"
   fi
   record_holder "$taken"
+  (cd "$taken" && WAVE_DELIVERY_IDENTITY="$branch" WAVE_DELIVERY_CANDIDATE="$(git rev-parse HEAD)" WAVE_DELIVERY_BASE="$base" WAVE_DELIVERY_WORKFLOW=lane-acquisition node scripts/ci/delivery-event.ts started lane-acquisition "$branch") >/dev/null 2>&1 || true
   install_if_changed "$taken" --offline
+  (cd "$taken" && WAVE_DELIVERY_IDENTITY="$branch" WAVE_DELIVERY_CANDIDATE="$(git rev-parse HEAD)" WAVE_DELIVERY_BASE="$base" WAVE_DELIVERY_WORKFLOW=lane-acquisition WAVE_DELIVERY_OUTCOME=success node scripts/ci/delivery-event.ts completed lane-acquisition "$branch") >/dev/null 2>&1 || true
   echo "$taken"
 }
 

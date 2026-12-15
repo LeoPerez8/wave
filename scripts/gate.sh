@@ -32,6 +32,10 @@ windows_shown="desktop-app"
 msvc=stable-x86_64-pc-windows-msvc
 
 die() {
+  if [ "${WAVE_GATE_DELIVERY_ACTIVE:-}" = 1 ]; then
+    (cd "$lane" && WAVE_DELIVERY_IDENTITY="$branch" WAVE_DELIVERY_CANDIDATE="$(git -C "$lane" rev-parse HEAD)" WAVE_DELIVERY_WORKFLOW=local-gate WAVE_DELIVERY_OUTCOME=failure node scripts/ci/delivery-event.ts completed local-gate "$branch") >/dev/null 2>&1 || true
+    WAVE_GATE_DELIVERY_ACTIVE=0
+  fi
   echo "gate.sh: $1" >&2
   exit "${2:-1}"
 }
@@ -467,6 +471,9 @@ windows_gate() {
     die "no lane has $branch checked out; run scripts/lane.sh take $branch first" 64
   [ -f "$lane/scripts/ci/check.sh" ] ||
     die "scripts/ci/check.sh is missing in $lane; it comes with #1904, so nothing ran"
+  WAVE_GATE_DELIVERY_ACTIVE=1
+  (cd "$lane" && WAVE_DELIVERY_IDENTITY="$branch" WAVE_DELIVERY_CANDIDATE="$(git -C "$lane" rev-parse HEAD)" WAVE_DELIVERY_WORKFLOW=local-gate node scripts/ci/delivery-event.ts queued local-gate "$branch") >/dev/null 2>&1 || true
+  (cd "$lane" && WAVE_DELIVERY_IDENTITY="$branch" WAVE_DELIVERY_CANDIDATE="$(git -C "$lane" rev-parse HEAD)" WAVE_DELIVERY_COMMIT="$(git -C "$lane" rev-parse HEAD)" WAVE_DELIVERY_BASE="$(git -C "$lane" rev-parse origin/main 2>/dev/null || true)" WAVE_DELIVERY_WORKFLOW=local-gate node scripts/ci/delivery-event.ts started local-gate "$branch") >/dev/null 2>&1 || true
   # WSL checks origin's copy and Windows the lane's, so both must be the same commit.
   git -C "$lane" fetch -q origin "$branch" 2>/dev/null || true
   git -C "$lane" fetch -q origin main 2>/dev/null ||
@@ -566,6 +573,8 @@ windows_gate() {
   done
 
   if [ "$failed" = 0 ]; then echo "gate.sh: $branch passed"; else echo "gate.sh: $branch failed"; fi
+  (cd "$lane" && WAVE_DELIVERY_IDENTITY="$branch" WAVE_DELIVERY_CANDIDATE="$candidate" WAVE_DELIVERY_COMMIT="$candidate" WAVE_DELIVERY_BASE="$(git -C "$lane" rev-parse origin/main 2>/dev/null || true)" WAVE_DELIVERY_WORKFLOW=local-gate WAVE_DELIVERY_OUTCOME="$([ "$failed" = 0 ] && echo success || echo failure)" node scripts/ci/delivery-event.ts completed local-gate "$branch") >/dev/null 2>&1 || true
+  WAVE_GATE_DELIVERY_ACTIVE=0
   exit "$failed"
 }
 

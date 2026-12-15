@@ -1,5 +1,6 @@
 /** Event model and report builder for approved change delivery (#2269). */
 import { appendFile, readFile, writeFile } from "node:fs/promises";
+import { deliveryStorePath, recordDeliveryEvent } from "./delivery-store.ts";
 
 export type DeliveryKind =
   | "authorization"
@@ -25,6 +26,9 @@ export interface DeliveryEvent {
   build?: "full" | "repack";
   signed?: boolean;
   commit?: string;
+  candidate?: string;
+  base?: string;
+  workflow?: string;
   mergeCommit?: string;
   cache?: "warm" | "cold";
   runner?: string;
@@ -65,6 +69,8 @@ export interface DeliveryScopeIntake {
   authorizedAt: string;
   category: DeliveryScopeCategory;
   exclusionReason?: string;
+  /** Required-at-intake ticket set retained for the delivery closure report (#2292). */
+  requiredTickets?: string[];
 }
 
 export interface DeliveryCohortScope {
@@ -456,6 +462,9 @@ export function parseDeliveryEvents(text: string): DeliveryEvent[] {
           : {}),
         ...(parsed.build === "full" || parsed.build === "repack" ? { build: parsed.build } : {}),
         ...(typeof parsed.signed === "boolean" ? { signed: parsed.signed } : {}),
+        ...(typeof parsed.candidate === "string" ? { candidate: parsed.candidate } : {}),
+        ...(typeof parsed.base === "string" ? { base: parsed.base } : {}),
+        ...(typeof parsed.workflow === "string" ? { workflow: parsed.workflow } : {}),
         ...(typeof parsed.mergeCommit === "string" ? { mergeCommit: parsed.mergeCommit } : {}),
         ...(typeof parsed.commit === "string" ? { commit: parsed.commit } : {}),
       };
@@ -491,12 +500,15 @@ export function encodeDeliveryEvent(event: DeliveryEvent): string {
     build,
     signed,
     commit,
+    candidate,
+    base,
+    workflow,
     mergeCommit,
     cache,
     runner,
     load,
   } = event;
-  return `${JSON.stringify({ sample: event.sample, scope, kind, at, source, identity, attempt, outcome, build, signed, commit, mergeCommit, cache, runner, load })}\n`;
+  return `${JSON.stringify({ sample: event.sample, scope, kind, at, source, identity, attempt, outcome, build, signed, commit, candidate, base, workflow, mergeCommit, cache, runner, load })}\n`;
 }
 
 async function main(args: string[]): Promise<void> {
@@ -504,6 +516,52 @@ async function main(args: string[]): Promise<void> {
   if (command === "capture" && first && second) {
     const event = JSON.parse(second) as DeliveryEvent;
     await appendFile(first, encodeDeliveryEvent(event), "utf8");
+    return;
+  }
+  if (command === "record" && first) {
+    const event = JSON.parse(first) as DeliveryEvent;
+    await recordDeliveryEvent(deliveryStorePath(), event);
+    return;
+  }
+  if (command === "intake" && first && second && third) {
+    const [category, ticketList, exclusionReason] = [second, third, fourth];
+    const event: DeliveryEvent = {
+      scope: first,
+      kind: "authorization",
+      at: new Date().toISOString(),
+      source: "authorized intake",
+    };
+    const intake: DeliveryScopeIntake = {
+      scope: first,
+      authorizedAt: event.at,
+      category: category as DeliveryScopeCategory,
+      requiredTickets: ticketList
+        .split(",")
+        .map((item) => item.trim())
+        .filter(Boolean),
+      ...(exclusionReason ? { exclusionReason } : {}),
+    };
+    if (!intake.requiredTickets?.length)
+      throw new Error("intake requires the approved ticket list");
+    const base = deliveryStorePath();
+    const intakePath = base.replace(/events\.jsonl$/, "intakes.jsonl");
+    const { appendFile, mkdir } = await import("node:fs/promises");
+    const { dirname } = await import("node:path");
+    await mkdir(dirname(intakePath), { recursive: true });
+    const previous = await readFile(intakePath, "utf8").catch(() => "");
+    if (
+      previous.split(/\r?\n/).some((line) => {
+        try {
+          return (JSON.parse(line) as DeliveryScopeIntake).scope === intake.scope;
+        } catch {
+          return false;
+        }
+      })
+    )
+      return;
+    parseDeliveryScopeIntakes(JSON.stringify(intake));
+    await recordDeliveryEvent(base, event);
+    await appendFile(intakePath, `${JSON.stringify(intake)}\n`, { encoding: "utf8", mode: 0o600 });
     return;
   }
   if ((command === "report" || command === "report-controlled") && first && second) {
@@ -524,7 +582,7 @@ async function main(args: string[]): Promise<void> {
     return;
   }
   throw new Error(
-    "Usage: node scripts/ci/delivery-report.ts capture <events.jsonl> '<event-json>' | report|report-controlled <scope> <events.jsonl> [report.md] | cohort <intakes.jsonl> <events.jsonl> <evaluated-at-utc> [report.md]",
+    "Usage: node scripts/ci/delivery-report.ts intake <scope> <category> <required-ticket-list> [exclusion-reason] | record '<event-json>' | capture <events.jsonl> '<event-json>' | report|report-controlled <scope> <events.jsonl> [report.md] | cohort <intakes.jsonl> <events.jsonl> <evaluated-at-utc> [report.md]",
   );
 }
 
@@ -540,6 +598,10 @@ export function parseDeliveryScopeIntakes(text: string): DeliveryScopeIntake[] {
         category,
         ...(typeof parsed.exclusionReason === "string"
           ? { exclusionReason: parsed.exclusionReason }
+          : {}),
+        ...(Array.isArray(parsed.requiredTickets) &&
+        parsed.requiredTickets.every((item) => typeof item === "string")
+          ? { requiredTickets: parsed.requiredTickets as string[] }
           : {}),
       };
       if (
@@ -578,6 +640,9 @@ export function formatDeliveryReport(report: DeliveryReport): string {
     const identity = [
       event.identity,
       event.attempt === undefined ? null : `attempt ${event.attempt}`,
+      event.candidate ? `candidate ${event.candidate}` : null,
+      event.base ? `base ${event.base}` : null,
+      event.workflow ? `workflow ${event.workflow}` : null,
       event.commit,
       event.mergeCommit,
     ]
