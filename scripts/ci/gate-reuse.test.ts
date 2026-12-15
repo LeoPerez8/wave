@@ -128,7 +128,7 @@ const shard = process.argv[process.argv.indexOf("--shard") + 1];
 appendFileSync(process.env.SHARD_CALLS!, shard + "\\n");
 const wallStart = process.hrtime.bigint();
 const cpuStart = process.cpuUsage();
-const stopAt = Date.now() + 200;
+const stopAt = Date.now() + (process.env.WAVE_MEASURE_RETRY === "1" ? 200 : 0);
 let work = 0;
 while (Date.now() < stopAt) work++;
 const elapsedMs = Math.round(Number(process.hrtime.bigint() - wallStart) / 1e6);

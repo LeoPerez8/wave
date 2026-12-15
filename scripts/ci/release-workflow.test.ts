@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 
-const FILES = ["ci.yml", "mobile.yml", "desktop.yml"] as const;
+const FILES = ["ci.yml", "android.yml", "mobile.yml", "desktop.yml"] as const;
 type File = (typeof FILES)[number];
 
 const text = Object.fromEntries(
@@ -39,7 +39,10 @@ const job = (name: string, file: File = "ci.yml") => {
   return found;
 };
 const needsOf = (name: string, file: File = "ci.yml") =>
-  (/^ {4}needs: \[(.*)\]$/m.exec(job(name, file))?.[1] ?? "").split(", ").filter(Boolean);
+  (/^ {4}needs:\s*\[([^\]]*)\]$/m.exec(job(name, file))?.[1] ?? "")
+    .split(",")
+    .map((name) => name.trim())
+    .filter(Boolean);
 /** A job's steps, by name (uses: for unnamed ones). */
 const stepsOf = (name: string, file: File = "ci.yml") =>
   job(name, file)
@@ -68,6 +71,7 @@ describe("the split", () => {
         "autofix",
         "autofix-apply",
         "android-build",
+        "native-tests",
         "canvas",
         "desktop",
         "mobile",
@@ -77,10 +81,10 @@ describe("the split", () => {
         "version",
       ].toSorted(),
     );
-    assert.match(job("android-build"), /^ {4}uses: \.\/\.github\/workflows\/mobile\.yml$/m);
+    assert.match(job("android-build"), /^ {4}uses: \.\/\.github\/workflows\/android\.yml$/m);
     assert.match(job("mobile"), /^ {4}uses: \.\/\.github\/workflows\/mobile\.yml$/m);
     assert.match(job("desktop"), /^ {4}uses: \.\/\.github\/workflows\/desktop\.yml$/m);
-    for (const file of ["mobile.yml", "desktop.yml"] as const)
+    for (const file of ["mobile.yml", "android.yml", "desktop.yml"] as const)
       assert.match(text[file], /^on:\n {2}workflow_call:\n/m, file);
   });
 
@@ -88,7 +92,7 @@ describe("the split", () => {
     for (const app of ["mobile", "desktop"]) {
       assert.deepEqual(
         needsOf(app).toSorted(),
-        app === "mobile" ? [...SHARED, "android-build"].toSorted() : SHARED,
+        app === "mobile" ? [...SHARED, "android-build", "native-tests"].toSorted() : SHARED,
         app,
       );
       assert.ok(job(app).includes(`source_sha: ${SOURCE}`), app);
@@ -104,7 +108,7 @@ describe("the split", () => {
 
   it("calls each app's workflow on main and tags only when that app changed since its release", () => {
     assert.match(
-      job("mobile"),
+      job("native-tests"),
       /\(github\.event_name == 'pull_request' && needs\.changes\.outputs\.nativeTests == 'true'\) \|\|\n\s+\(github\.event_name != 'pull_request' && needs\.changes\.outputs\.phoneRelease == 'true'\)/,
     );
     assert.match(
@@ -117,17 +121,29 @@ describe("the split", () => {
 
   it("starts an unsigned phone build from the resolved source before shared checks finish", () => {
     assert.deepEqual(needsOf("android-build").toSorted(), ["changes", "source", "version"]);
-    assert.match(job("android-build"), /phase: build/);
+    assert.doesNotMatch(text["android.yml"], /secrets\.|contents: write|environment:/);
     assert.match(job("android-build"), /source_sha: \$\{\{ needs\.source\.outputs\.sha \}\}/);
     assert.doesNotMatch(job("android-build"), /needs: \[[^\]]*(checks|secret-scan|notes)/);
     assert.match(job("mobile"), /android_result: \$\{\{ needs\.android-build\.result \}\}/);
-    assert.match(job("mobile"), /android_apk_sha256: \$\{\{ needs\.android-build\.outputs\.android_apk_sha256 \}\}/);
-    assert.match(job("android", "mobile.yml"), /inputs\.phase == 'build'/);
-    assert.match(job("release-gate", "mobile.yml"), /inputs\.phase == 'release'/);
-    assert.match(job("release-gate", "mobile.yml"), /own\.android = \{\s*result: env\.ANDROID_RESULT/);
-    assert.match(job("android-build"), /^ {4}permissions:\n {6}contents: read\n {6}actions: read$/m);
+    assert.match(
+      job("mobile"),
+      /android_apk_sha256: \$\{\{ needs\.android-build\.outputs\.android_apk_sha256 \}\}/,
+    );
+    assert.match(job("android", "android.yml"), /github\.event_name != 'pull_request'/);
+    assert.match(job("mobile"), /github\.event_name != 'pull_request'/);
+    assert.match(
+      job("release-gate", "mobile.yml"),
+      /shared\.android = \{\s*result: env\.ANDROID_RESULT/,
+    );
+    assert.match(
+      job("android-build"),
+      /^ {4}permissions:\n {6}contents: read\n {6}actions: read$/m,
+    );
     assert.doesNotMatch(job("android-build"), /secrets: inherit|contents: write|environment:/);
-    assert.match(step("release", "Check the APK against the gate's record", "mobile.yml"), /release-gate\.ts verify/);
+    assert.match(
+      step("release", "Check the APK against the gate's record", "mobile.yml"),
+      /release-gate\.ts verify/,
+    );
     assert.match(step("release", "Sign the APK", "mobile.yml"), /inputs\.android_artifact/);
   });
 
@@ -145,7 +161,7 @@ describe("the split", () => {
       );
       assert.match(job(app), /^ {4}secrets: inherit$/m);
     }
-    for (const file of ["mobile.yml", "desktop.yml"] as const) {
+    for (const file of ["mobile.yml", "android.yml", "desktop.yml"] as const) {
       assert.match(text[file], /^permissions: \{\}$/m, file);
       for (const [name, body] of jobs[file]) {
         assert.match(body, /^ {4}permissions:\n/m, `${file} › ${name} sets no permissions`);
@@ -157,7 +173,7 @@ describe("the split", () => {
   it("gives each workflow the run's channel, which its scripts read from the environment", () => {
     // ci.yml's Patch notes (patch-notes.sh, earlier-notes.sh) and mobile.yml's Android APK
     // (repack.ts plan) read them; a called workflow doesn't get the caller's env.
-    for (const file of ["ci.yml", "mobile.yml"] as const) {
+    for (const file of ["ci.yml", "android.yml", "mobile.yml"] as const) {
       assert.match(
         text[file],
         /^ {2}IS_TI: \$\{\{ github\.ref == 'refs\/heads\/main' \|\| \(startsWith\(github\.ref, 'refs\/tags\/v'\) && endsWith\(github\.ref, '-ti'\)\) \}\}$/m,
@@ -176,6 +192,7 @@ describe("the split", () => {
       "checks",
       "desktop",
       "mobile",
+      "native-tests",
       "secret-scan",
     ]);
   });
@@ -220,8 +237,8 @@ describe("the release source", () => {
       ["secret-scan", "ci.yml", SOURCE],
       ["checks", "ci.yml", SOURCE],
       ["notes", "ci.yml", SOURCE],
-      ["native-tests", "mobile.yml", INPUT_SOURCE],
-      ["android", "mobile.yml", INPUT_SOURCE],
+      ["native-tests", "ci.yml", SOURCE],
+      ["android", "android.yml", INPUT_SOURCE],
     ];
     for (const [name, file, ref] of trusted) {
       if (file === "ci.yml") assert.ok(needsOf(name).includes("source"), `${name} doesn't wait`);
@@ -241,7 +258,7 @@ describe("the release source", () => {
 describe("the phone's release gate", () => {
   it("waits for every prerequisite and runs to refuse even when one failed", () => {
     // The shared jobs reach it through the call's needs, the phone's own through its own.
-    assert.deepEqual(needsOf("release-gate", "mobile.yml").toSorted(), ["native-tests"]);
+    assert.deepEqual(needsOf("release-gate", "mobile.yml"), []);
     assert.deepEqual([...needsOf("mobile"), ...needsOf("release-gate", "mobile.yml")].toSorted(), [
       "android-build",
       "changes",
@@ -259,8 +276,8 @@ describe("the phone's release gate", () => {
     const gate = job("release-gate", "mobile.yml");
     const admit = step("release-gate", "Admit the release", "mobile.yml");
     assert.match(admit, /SHARED: \$\{\{ inputs\.evidence \}\}/);
-    assert.match(admit, /NEEDS: \$\{\{ toJSON\(needs\) \}\}/);
-    assert.match(admit, /\{ \.\.\.shared, \.\.\.own \}/);
+    assert.match(admit, /JSON\.parse\(process\.argv\[2\]\)/);
+    assert.match(admit, /JSON\.stringify\(shared\)/);
     assert.match(gate, /release-gate\.ts admit/);
     assert.doesNotMatch(gate, /environment:|secrets\./);
     assert.match(gate, /^ {6}contents: read$/m);
@@ -313,10 +330,12 @@ describe("the phone's release job", () => {
     assert.ok(
       index("Verify the kept full build") > index("Check the APK against the gate's record"),
     );
-    assert.ok(index("Cache the admitted full APK for repacks") > index("Verify the kept full build"));
+    assert.ok(
+      index("Cache the admitted full APK for repacks") > index("Verify the kept full build"),
+    );
     assert.ok(index("Cache the admitted full APK for repacks") < index("Sign the APK"));
     assert.match(
-      step("android", "Keep main's full APK candidate", "mobile.yml"),
+      step("android", "Keep main's full APK candidate", "android.yml"),
       /kept-candidate-\$\{\{ steps\.key\.outputs\.key \}\}[\s\S]*retention-days: 1/,
     );
     assert.match(
@@ -333,11 +352,11 @@ describe("the phone's release job", () => {
 describe("the Android job's provenance", () => {
   it("repacks only a kept build whose record holds, and records each full build it keeps", () => {
     assert.match(
-      step("android", "Plan the APK build", "mobile.yml"),
+      step("android", "Plan the APK build", "android.yml"),
       /KEPT: \$\{\{ steps\.kept_base\.outputs\.base != '' \}\}/,
     );
     assert.match(
-      step("android", "Keep the full build for repacks", "mobile.yml"),
+      step("android", "Keep the full build for repacks", "android.yml"),
       /kept-build\.ts keep/,
     );
   });
@@ -419,7 +438,7 @@ describe("a promotion", () => {
 
 describe("a tag run", () => {
   it("of any v* tag, pushed or started by hand, goes through the gates and the main Environment", () => {
-    for (const file of ["ci.yml", "mobile.yml"] as const)
+    for (const file of ["ci.yml", "android.yml", "mobile.yml"] as const)
       assert.match(
         text[file],
         /IS_RELEASE: \$\{\{ \(github\.event_name == 'push' \|\| github\.event_name == 'workflow_dispatch'\) && startsWith\(github\.ref, 'refs\/tags\/v'\) \}\}/,
@@ -646,4 +665,25 @@ describe("desktop release publication", () => {
       /group: desktop-release-\$\{\{ endsWith\(inputs\.release_tag, '-ti'\) && 'ti' \|\| 'main' \}\}\n\s+cancel-in-progress: false/,
     );
   });
+});
+
+it("starts native tests after shared checks independently of the unsigned candidate", () => {
+  assert.deepEqual(needsOf("native-tests").toSorted(), ["changes", "checks", "source"]);
+  assert.ok(needsOf("mobile").includes("native-tests"));
+  assert.ok(needsOf("mobile").includes("android-build"));
+});
+
+it("stages a fresh full candidate even after a rejected cache hit and saves at the restore path", () => {
+  assert.doesNotMatch(
+    step("android", "Keep the full build for repacks", "android.yml"),
+    /cache-hit/,
+  );
+  assert.match(
+    job("android", "android.yml"),
+    /KEPT_APK: \$\{\{ github\.workspace \}\}\/\.cache\/kept-apk/,
+  );
+  assert.match(
+    step("release", "Cache the admitted full APK for repacks", "mobile.yml"),
+    /path: \$\{\{ github\.workspace \}\}\/\.cache\/kept-apk/,
+  );
 });

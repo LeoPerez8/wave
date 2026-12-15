@@ -2,10 +2,9 @@
 
 ## Change
 
-`ci.yml` now starts the mobile workflow's unsigned candidate after the release source, version,
+`ci.yml` now starts the unsigned candidate in `android.yml` after the release source, version,
 and change selection are known. That call has only `contents: read` and `actions: read`; it has no
-release Environment and receives no inherited secrets. After shared Checks, secret scan, and patch
-notes finish, the regular mobile call runs native tests and admits the release. It joins the first
+release Environment and receives no inherited secrets. Native tests start after Checks. The mobile workflow waits for these tests, secret scan, patch notes and the candidate. It joins the first
 call's Android status, source, build mode, APK and bundle digests, kept base, and update digest
 before the release job can open its Environment. The release job downloads that call's APK and
 checks it against the gate's provenance before signing.
@@ -28,14 +27,14 @@ were complete, then takes the latest of that candidate completion, Checks, and n
 assumes the candidate starts immediately when eligible and has unchanged duration. It does not
 simulate public upload, contention, or signing, and it did not publish anything.
 
-| Run | APK path | Eligible (UTC) | Observed APK duration | Existing readiness | Simulated readiness | Simulated gain |
-| --- | --- | --- | ---: | --- | --- | ---: |
-| [49084705644](https://github.com/LeoPerez8/wave/actions/runs/49084705644) | Full | 08:00:57 | 9m30s | 08:15:56 | 08:10:40 | 5m16s |
-| [49342396635](https://github.com/LeoPerez8/wave/actions/runs/49342396635) | Full | 17:02:43 | 9m56s | 17:18:45 | 17:12:39 | 6m06s |
-| [49476942182](https://github.com/LeoPerez8/wave/actions/runs/49476942182) | Full | 06:10:49 | 8m58s | 06:25:33 | 06:19:47 | 5m46s |
-| [49139794626](https://github.com/LeoPerez8/wave/actions/runs/49139794626) | Repack | 17:21:11 | 2m39s | 17:29:55 | 17:29:55 | 0m00s |
-| [49333702787](https://github.com/LeoPerez8/wave/actions/runs/49333702787) | Repack | 16:22:22 | 3m00s | 16:31:33 | 16:31:33 | 0m00s |
-| [49430986573](https://github.com/LeoPerez8/wave/actions/runs/49430986573) | Repack | 00:39:45 | 2m55s | 00:47:56 | 00:47:56 | 0m00s |
+| Run                                                                       | APK path | Eligible (UTC) | Observed APK duration | Existing readiness | Simulated readiness | Simulated gain |
+| ------------------------------------------------------------------------- | -------- | -------------- | --------------------: | ------------------ | ------------------- | -------------: |
+| [49084705644](https://github.com/LeoPerez8/wave/actions/runs/49084705644) | Full     | 08:00:57       |                 9m30s | 08:15:56           | 08:10:40            |          5m16s |
+| [49342396635](https://github.com/LeoPerez8/wave/actions/runs/49342396635) | Full     | 17:02:43       |                 9m56s | 17:18:45           | 17:12:39            |          6m06s |
+| [49476942182](https://github.com/LeoPerez8/wave/actions/runs/49476942182) | Full     | 06:10:49       |                 8m58s | 06:25:33           | 06:19:47            |          5m46s |
+| [49139794626](https://github.com/LeoPerez8/wave/actions/runs/49139794626) | Repack   | 17:21:11       |                 2m39s | 17:29:55           | 17:29:55            |          0m00s |
+| [49333702787](https://github.com/LeoPerez8/wave/actions/runs/49333702787) | Repack   | 16:22:22       |                 3m00s | 16:31:33           | 16:31:33            |          0m00s |
+| [49430986573](https://github.com/LeoPerez8/wave/actions/runs/49430986573) | Repack   | 00:39:45       |                 2m55s | 00:47:56           | 00:47:56            |          0m00s |
 
 The three full-build pairs have a median simulated gain of **5m46s** (range 5m16s–6m06s).
 The three repack pairs have a median of **0m00s** (range 0m00s–0m00s): in those runs native

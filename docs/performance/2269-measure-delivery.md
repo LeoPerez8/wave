@@ -70,3 +70,5 @@ separately; never add overlapping elapsed intervals to the critical path.
 Use the same release tag as identity on both release-public and apk-uploaded. Record signed=true only for a verified signed upload and outcome=success on both observations. The first complete pair after the last scope merge ends the clock. Record intermediate releases under separate scopes when a change is still waiting on a future merge. Include cache (cold or warm), runner profile and numeric load when observed.
 
 Use sample "controlled" on every event of a trial and select report-controlled to render it. The report command reads field events only. An omitted sample means field for historical captures.
+
+Record the triggering merge SHA as `mergeCommit` on both release and upload observations when the merge has a `commit`. Keep the versioned build SHA in `commit`. A delayed earlier release cannot complete a later merge.
