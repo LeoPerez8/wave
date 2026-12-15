@@ -183,11 +183,13 @@ node scripts/perf/perf.ts ab --serial emulator-5562 --a <before.apk> --b <after.
 It saves Wave's data once (as root) and turns the network off for the run, then plays the
 rounds: A then B in odd rounds, B then A in even ones, each arm installed (a downgrade too), its
 data put back, compiled with the profile it ships, and its scenarios run. Before each tap it waits
-until Wave's threads run under 30 ms of CPU a second (30 s at most, then flagged `NOT IDLE`), so
-launch and background work stay out. Per interaction (`<scenario>/<measure>`) it reports:
+until Wave's threads run under 150 ms of CPU a second (30 s at most, then flagged `NOT IDLE`), so
+launch work stays out, and takes each thread's idle rate over that last second off its work (a perf
+build idles at about 100 ms a second: its probe, timers). Per interaction (`<scenario>/<measure>`) it reports:
 
-- **work**: CPU time of the UI thread, RenderThread, JS thread and whole process, from just before
-  the tap to the end of the step's window (`/proc/<pid>/task/*/schedstat`, ns-precise);
+- **work**: CPU time of the UI thread, RenderThread, JS threads and whole process, from just before
+  the tap to the end of the step's window, less the idle rate (`/proc/<pid>/task/*/schedstat`,
+  ns-precise; the raw figure is kept as `threadWorkRaw`);
 - **tap to first content**: the interaction mark's content time (a long press from its hold
   delay), else the step's expected mark, else its first frame;
 - **late frames**, as a secondary number.
@@ -206,9 +208,10 @@ result of one finished in the last two hours (`--again` measures anew). Run them
 with a 2-hour limit.
 
 A build, a gate or another emulator working beside a run moves its numbers. `ab` reads the PC's
-CPU over each arm: an arm with more than 1.5 cores of other work (`--busy-cores`; a quiet PC ran 0.9) is flagged BUSY,
-named in the report and left out of the call (`--keep-busy` keeps it). An idle emulator counts
-too, so shut yours down when done, and start an A/B when `adb devices` lists only yours.
+CPU over each arm: an arm with more than 1.5 cores of other work (`--busy-cores`; a quiet PC ran
+0.9) is flagged BUSY, named in the report and left out of the call (`--keep-busy` keeps it). An
+idle emulator counts too, so shut yours down when done, and start an A/B when `adb devices` lists
+only yours.
 
 ## The weak-phone profile (#1559): visual checks only
 

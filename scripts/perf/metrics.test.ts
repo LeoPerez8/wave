@@ -10,6 +10,7 @@ import {
   formatPhases,
   formatSummary,
   formatWakeups,
+  lessIdle,
   threadWork,
   stepMetrics,
   summarize,
@@ -577,5 +578,18 @@ describe("threadWork", () => {
 
   it("is null across a restart, when the pid changed", () => {
     assert.equal(threadWork(read(100, 50, 20), read(108, 55, 34, "99")), null);
+  });
+});
+
+describe("lessIdle", () => {
+  it("takes away what each thread runs idle over the window, so a steady background cancels", () => {
+    const work = { uiMs: 120, renderMs: 30, jsMs: 200, processMs: 400 };
+    const idle = { uiMs: 40, renderMs: 0, jsMs: 60, processMs: 100 };
+    assert.deepEqual(lessIdle(work, idle, 2500), {
+      uiMs: 20,
+      renderMs: 30,
+      jsMs: 50,
+      processMs: 150,
+    });
   });
 });

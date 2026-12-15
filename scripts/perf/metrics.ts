@@ -358,6 +358,21 @@ export const threadWork = (
   };
 };
 
+/**
+ * [work] less what the threads ran idle over [elapsedMs], at the [idle] rates (ms of CPU a
+ * second) read just before the touch: a steady background (a timer, the perf build's own probe)
+ * then counts in neither build's numbers. Not clamped at 0, so the noise averages out.
+ */
+export const lessIdle = (work: ThreadWork, idle: ThreadWork, elapsedMs: number): ThreadWork => {
+  const less = (value: number, rate: number) => round(value - (rate * elapsedMs) / 1000);
+  return {
+    uiMs: less(work.uiMs, idle.uiMs),
+    renderMs: less(work.renderMs, idle.renderMs),
+    jsMs: work.jsMs === null ? null : less(work.jsMs, idle.jsMs ?? 0),
+    processMs: less(work.processMs, idle.processMs),
+  };
+};
+
 /** One measured step, as the results file keeps it. */
 export interface StepRecord extends StepMetrics {
   readonly type: "step";

@@ -38,6 +38,7 @@ import {
   stepMetrics,
   threadWakeups,
   threadWork,
+  lessIdle,
   type StepRecord,
   type ThreadWork,
   type Wakeups,
@@ -162,10 +163,10 @@ const LOGCAT = "logcat -d -v raw -s ReactNativeJS:V";
 const UI_DUMP = "/sdcard/wave-perf-ui.xml";
 const POLL_MS = 500;
 /** Under this much CPU a second, summed over Wave's threads, Wave counts as idle before a touch. */
-export const QUIET_MS_PER_S = 30;
+export const QUIET_MS_PER_S = 150;
 /** How long a touch waits for Wave to go idle before it's played anyway, and flagged. */
 export const QUIET_TIMEOUT_MS = 30_000;
-const QUIET_POLL_MS = 500;
+const QUIET_POLL_MS = 1000;
 
 /** How many times a read-only run plays a step another app keeps getting into. */
 const STEP_ATTEMPTS = 3;
@@ -545,7 +546,8 @@ export const runPerf = async (
     return threadWakeups(before, after, windowMs);
   };
 
-  type Quiet = { reached: boolean; waitedMs: number; msPerS: number };
+  /** How the wait for an idle Wave went, and each thread's idle rate at its end, in ms a second. */
+  type Quiet = { reached: boolean; waitedMs: number; msPerS: number; idle: ThreadWork | null };
 
   /** Waits until Wave's threads together run under [QUIET_MS_PER_S] a second, or gives up. */
   const waitQuiet = async (): Promise<Quiet> => {
@@ -561,13 +563,30 @@ export const runPerf = async (
           ? Infinity
           : (total(read) - total(previous)) / 1e6 / (QUIET_POLL_MS / 1000);
       const waitedMs = polls * QUIET_POLL_MS;
+      const ran = threadWork(previous, read);
+      const scale = 1000 / QUIET_POLL_MS;
+      const idle =
+        ran === null
+          ? null
+          : {
+              uiMs: ran.uiMs * scale,
+              renderMs: ran.renderMs * scale,
+              jsMs: ran.jsMs === null ? null : ran.jsMs * scale,
+              processMs: ran.processMs * scale,
+            };
       if (msPerS < QUIET_MS_PER_S)
-        return { reached: true, waitedMs: polls === 1 ? 0 : waitedMs, msPerS: Math.round(msPerS) };
+        return {
+          reached: true,
+          waitedMs: polls === 1 ? 0 : waitedMs,
+          msPerS: Math.round(msPerS),
+          idle,
+        };
       if (waitedMs >= QUIET_TIMEOUT_MS)
         return {
           reached: false,
           waitedMs,
           msPerS: Number.isFinite(msPerS) ? Math.round(msPerS) : -1,
+          idle,
         };
       previous = read;
     }
@@ -587,6 +606,7 @@ export const runPerf = async (
     let launched: AmStart | null = null;
     let wakeups: Wakeups | null = null;
     let cpuBefore: ReturnType<typeof parseThreadCpu> = null;
+    let cpuBeforeAt = 0;
     let quiet: Quiet | null = null;
     if (step.action.kind === "launch") {
       launched = await launch();
@@ -610,6 +630,7 @@ export const runPerf = async (
       await shell(`dumpsys gfxinfo ${pkg} reset`);
       if (command !== null) {
         cpuBefore = parseThreadCpu(await shell(threadCpuCommand(pkg)));
+        cpuBeforeAt = Date.now();
         await shell(command);
       }
     }
@@ -617,10 +638,16 @@ export const runPerf = async (
     await device.sleep(
       step.action.kind === "screenOff" ? options.windowMs : (step.windowMs ?? options.windowMs),
     );
-    const work: ThreadWork | null =
+    const windowMs = step.windowMs ?? options.windowMs;
+    const rawWork: ThreadWork | null =
       cpuBefore === null
         ? null
         : threadWork(cpuBefore, parseThreadCpu(await shell(threadCpuCommand(pkg))));
+    // Less the idle rate over the time between the readings (the window, by a simulated phone's clock).
+    const work: ThreadWork | null =
+      rawWork === null || quiet?.idle == null
+        ? rawWork
+        : lessIdle(rawWork, quiet.idle, Math.max(windowMs, Date.now() - cpuBeforeAt));
     const gfx = parseGfxinfo(await shell(`dumpsys gfxinfo ${pkg} framestats`));
     // Wait for the flush even when not recording, so this step's marks don't reach the next.
     const perf = perfBuild ? await collect(touches(step.action), flushWait) : null;
@@ -722,6 +749,7 @@ export const runPerf = async (
       ...(wakeups === null ? {} : { wakeups }),
       // CPU time the touch cost the UI, render and JS threads, tap to window end (#2258).
       ...(work === null ? {} : { threadWork: work }),
+      ...(rawWork === null || rawWork === work ? {} : { threadWorkRaw: rawWork }),
       ...(quiet === null ? {} : { quiet }),
       // Hermes's used heap in bytes at the step's flush, when it reports it (#318's growth check).
       ...(typeof meta["js.heapUsed"] === "number" ? { jsHeapUsed: meta["js.heapUsed"] } : {}),
