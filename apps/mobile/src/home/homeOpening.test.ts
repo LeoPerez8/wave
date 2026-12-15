@@ -314,3 +314,18 @@ test("In your orbit holds the height of the tiles it has while they mount", () =
   assert.equal(Math.round(magicQueueGrid(312, 1, 4).height), 301);
   assert.equal(magicQueueGrid(312, 1, 5).height, magicQueueGrid(312, 1, 6).height);
 });
+
+test("Magic Queue tiles fit their row at fractional Android widths", () => {
+  const f = Math.fround;
+  for (const width of [1080 / 2.625 - 48, 360.7272644042969, 312, 410.6666564941406]) {
+    for (const scale of [1, 1.5, 2]) {
+      const { columns, size } = magicQueueGrid(width, scale);
+      assert.equal(columns, scale === 1 ? 3 : scale === 1.5 ? 2 : 1);
+      // Yoga adds each tile and its preceding gap in single precision before wrapping.
+      let used = f(size);
+      for (let i = 1; i < columns; i++) used = f(used + f(f(size) + 8));
+      assert.ok(used <= f(width), `${used} exceeds ${f(width)}`);
+      assert.ok(f(width) - used < 0.01);
+    }
+  }
+});
