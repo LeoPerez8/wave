@@ -56,6 +56,7 @@ import {
   attribute,
   CATEGORIES,
   CATEGORY_LABELS,
+  phaseWindows,
   stepWindows,
   withTraceDisplays,
 } from "./traceAttribution.ts";
@@ -713,19 +714,26 @@ ${describeRun(results)}`);
     const [, file, logFile] = positionals;
     if (!file || !logFile)
       throw new Error("Usage: perf.ts attribute <results.jsonl> <app log> [--out <file>]");
-    const results = read(file);
+    const data = read(file);
+    if (data.traces.length > 1)
+      throw new Error("Attribute one scenario and variant per trace file");
+    const results = withTraceDisplays(data);
     const trace = results.traces[0]?.file;
     if (trace === undefined) throw new Error(`${file} took no trace (run --perfetto)`);
     const since = results.run?.startedAt ?? "";
+    const steps = results.steps.map((step) => ({ ...step, touchAt: step.touchAt ?? null }));
+    const phases = phaseWindows(steps);
     const windows = stepWindows(
-      results.steps.map((step) => ({ ...step, touchAt: step.touchAt ?? null })),
+      steps,
       menuLines(readFileSync(logFile, "utf8"), since),
       results.steps.some((step) => step.scenario.startsWith("hold-")) ? 1 : 0,
       typeof results.run?.runner.windowMs === "number" ? results.run.runner.windowMs : undefined,
     );
-    if (windows.length === 0)
+    if (windows.length === 0 && phases.length === 0)
       throw new Error(`No matched attempt windows in ${file} and ${logFile}`);
-    const byWindow = attribute(trace, fixture.package, windows);
+    const all = attribute(trace, fixture.package, [...windows, ...phases]);
+    const byWindow = new Map(windows.map(({ id }) => [id, all.get(id)!]));
+    const byPhase = Object.fromEntries(phases.map(({ id }) => [id, all.get(id)!]));
     const lines = [`${windows.length} attempts traced in ${trace}`, ""];
     lines.push("| Where the time went | p50 ms | range ms |", "| --- | --: | --: |");
     lines.push(
@@ -747,11 +755,16 @@ ${describeRun(results)}`);
         ).toFixed(0)}–${Math.max(...ms).toFixed(0)} |`,
       );
     }
-    console.log(lines.join("\n"));
+    console.log(windows.length ? lines.join("\n") : "No complete attempt windows");
+    console.log(`${phases.length} phase windows (use --out for individual slices)`);
     if (values.out)
       writeFileSync(
         values.out,
-        JSON.stringify({ trace, windows, byWindow: Object.fromEntries(byWindow) }, null, 2) + "\n",
+        JSON.stringify(
+          { trace, windows, byWindow: Object.fromEntries(byWindow), phases, byPhase },
+          null,
+          2,
+        ) + "\n",
       );
   },
   summary: async () => printSummary(read(positionals[1])),

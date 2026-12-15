@@ -8,6 +8,7 @@ import {
   correlateFrames,
   parseAttribution,
   parseClockOffset,
+  phaseWindows,
   stepWindows,
 } from "./traceAttribution.ts";
 
@@ -49,6 +50,14 @@ describe("attributing an attempt's window from a trace (#2246)", () => {
     assert.match(sql, /WHERE name = 'dev\.leoperez\.wave'/);
   });
 
+  it("attributes only identified WindowManager and session binder calls to window IPC", () => {
+    const sql = attributionSql("dev.leoperez.wave", windows, 0);
+    assert.match(sql, /aidl_name GLOB '\*IWindowSession::\*'/);
+    assert.match(sql, /aidl_name GLOB '\*IWindowManager::\*'/);
+    assert.match(sql, /THEN 'uiBinderWindowManager'/);
+    assert.match(sql, /WHEN server_process = 'system_server' THEN 'uiBinderSystemServer'/);
+  });
+
   it("reads BOOTTIME minus MONOTONIC from the first clock snapshot", () => {
     const csv = [
       '"clock_name","clock_value"',
@@ -79,6 +88,56 @@ describe("attributing an attempt's window from a trace (#2246)", () => {
 });
 
 describe("each step's window", () => {
+  it("keeps the handler and response proxies separate from verified content presentation", () => {
+    const step = {
+      scenario: "push-library",
+      measure: "push",
+      touchAt: 10,
+      inputToJsMs: 6,
+      responseMs: 24,
+      flushComplete: true,
+      interactionMarks: [
+        JSON.stringify({
+          kind: "push",
+          id: 1,
+          origin: "lift",
+          outcome: "settled",
+          inputMs: 11,
+          contentMs: 45,
+          drawMs: 60,
+        }),
+      ],
+      displayFrames: [{ token: "15", atMs: 68, completedMs: 60, deadlineMs: 62 }],
+    };
+    const observed = phaseWindows([step]);
+    assert.deepEqual(observed, [
+      { id: "push-library/push#0/input", startMs: 10, endMs: 16 },
+      { id: "push-library/push#0/processing", startMs: 16, endMs: 34 },
+      { id: "push-library/push#0/presentation", startMs: 45, endMs: 68 },
+    ]);
+    assert.deepEqual(phaseWindows([{ ...step, displayFrames: [] }]), observed.slice(0, 2));
+    assert.deepEqual(phaseWindows([{ ...step, measure: "pop", inputToJsMs: 25 }]), [
+      { id: "push-library/pop#0/input", startMs: 10, endMs: 35 },
+    ]);
+  });
+
+  it("does not label a hold's touch-down as its delayed handler or a typed mark as a key event", () => {
+    assert.deepEqual(
+      phaseWindows([
+        { scenario: "hold-song", measure: "menu", touchAt: 5, inputToJsMs: 4, responseMs: 12 },
+        {
+          scenario: "search-typing",
+          measure: "type",
+          touchAt: null,
+          fromMarkAt: 50,
+          inputToJsMs: null,
+          responseMs: 30,
+        },
+      ]),
+      [{ id: "search-typing/type#1/processing", startMs: 50, endMs: 80 }],
+    );
+  });
+
   it("leaves a trace with no matched attempts empty without running invalid SQL", () => {
     assert.equal(attribute("unused", "dev.leoperez.wave", []).size, 0);
   });
