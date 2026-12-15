@@ -65,7 +65,9 @@ Code through `CLAUDE.md` and Gemini CLI through `.gemini/settings.json`. Skills 
 - Subagents run on Claude Opus or Codex, never Fable.
 - `scripts/merge-ticket.sh` merges a ticket into the integration branch in that branch's lane; an
   agent's part is resolving its conflicts. `scripts/gate.sh <branch>` runs CI's jobs on the branch
-  merged with the newest `origin/main` before it lands. Gates queue one at a time in WSL, so run it
+  merged with the newest `origin/main` before it lands. Immediately before merging, run
+  `node scripts/ci/gate-before-merge.ts <branch>` as described in `docs/agents/local-gate.md`.
+  Gates queue one at a time in WSL, so run it
   in the background with a 2-hour limit (Claude Code: `timeout: 7200000`). If it is stopped, run it again: for
   the same commit it waits for the gate already queued, or rechecks recent job and shard proofs against the current base. A `reuse` line names a passed job with unchanged inputs on that system. Use `--again` to
   run fresh checks. Don't copy its logs or poll WSL.

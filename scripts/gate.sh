@@ -33,13 +33,38 @@ msvc=stable-x86_64-pc-windows-msvc
 
 die() {
   if [ "${WAVE_GATE_DELIVERY_ACTIVE:-}" = 1 ]; then
-    if ! (cd "$lane" && WAVE_DELIVERY_IDENTITY="$branch" WAVE_DELIVERY_CANDIDATE="$(git -C "$lane" rev-parse HEAD)" WAVE_DELIVERY_ATTEMPT="$(date +%s)$$" WAVE_DELIVERY_WORKFLOW=local-gate WAVE_DELIVERY_OUTCOME=failure node scripts/ci/delivery-event.ts completed local-gate); then
+    if ! (cd "$lane" && WAVE_DELIVERY_TICKET="${WAVE_DELIVERY_TICKET:-${ticket:-}}" \
+      WAVE_DELIVERY_IDENTITY="${WAVE_DELIVERY_IDENTITY:-${branch:-local-gate}}" \
+      WAVE_DELIVERY_CANDIDATE="${WAVE_DELIVERY_CANDIDATE:-${candidate:-$(git -C "$lane" rev-parse HEAD)}}" \
+      WAVE_DELIVERY_BASE="${WAVE_DELIVERY_BASE:-${pinned_base:-}}" \
+      WAVE_DELIVERY_ATTEMPT="${WAVE_DELIVERY_ATTEMPT:-${attempt:-1}}" \
+      WAVE_DELIVERY_WORKFLOW=local-gate WAVE_DELIVERY_OUTCOME=failure node scripts/ci/delivery-event.ts completed local-gate); then
       echo "gate.sh: failed to record gate failure event" >&2
     fi
     WAVE_GATE_DELIVERY_ACTIVE=0
   fi
   echo "gate.sh: $1" >&2
   exit "${2:-1}"
+}
+
+finish_gate() {
+  local status="$1" outcome=failure
+  trap - EXIT
+  git -C "$lane" merge --abort >/dev/null 2>&1 || true
+  [ "$status" -eq 0 ] && outcome=success
+  if [ "${WAVE_GATE_DELIVERY_ACTIVE:-}" = 1 ]; then
+    if ! (cd "$lane" && WAVE_DELIVERY_TICKET="${WAVE_DELIVERY_TICKET:-}" \
+      WAVE_DELIVERY_IDENTITY="${WAVE_DELIVERY_IDENTITY:-$branch}" \
+      WAVE_DELIVERY_CANDIDATE="${WAVE_DELIVERY_CANDIDATE:-$(git -C "$lane" rev-parse HEAD)}" \
+      WAVE_DELIVERY_BASE="${WAVE_DELIVERY_BASE:-}" \
+      WAVE_DELIVERY_ATTEMPT="${WAVE_DELIVERY_ATTEMPT:-1}" \
+      WAVE_DELIVERY_WORKFLOW=local-gate WAVE_DELIVERY_OUTCOME="$outcome" \
+      node scripts/ci/delivery-event.ts completed local-gate); then
+      echo "gate.sh: failed to record gate completion event" >&2
+    fi
+  fi
+  WAVE_GATE_DELIVERY_ACTIVE=0
+  exit "$status"
 }
 
 # A path Windows can open: WSL's through \\wsl.localhost, Git Bash's as C:/...
@@ -303,6 +328,7 @@ run_locked() {
   export WAVE_DELIVERY_CANDIDATE="$sha" WAVE_DELIVERY_BASE="$(cat "$run/main")"
   export WAVE_DELIVERY_IDENTITY="$branch" WAVE_DELIVERY_ATTEMPT="${attempt_dir##*/}"
   echo "base $(cat "$run/main")"
+  echo "tree $(git rev-parse HEAD^{tree})"
   echo "gate.sh: $branch merged with origin/main at $(git rev-parse --short HEAD) in WSL" >&2
   if ! pnpm install --frozen-lockfile >"$logs/install.log" 2>&1; then
     printf 'FAIL  %-7s  %s  log: %s\n' linux install "$(display_path "$logs/install.log")"
@@ -538,13 +564,21 @@ windows_gate() {
     [ "$(git -C "$lane" rev-parse HEAD)" = "$(git -C "$lane" rev-parse -q --verify "origin/$branch")" ] ||
     die "$lane must be clean and pushed (HEAD = origin/$branch) so both sides check one commit" 64
 
+  # A forced rerun that fails must not leave an earlier pass available to the pre-merge check.
+  local proof_dir proof_file
+  proof_dir="$(git -C "$lane" rev-parse --path-format=absolute --git-common-dir)/wave-gate-proofs/local-merge"
+  proof_file="$proof_dir/${branch//\//_}.json"
+  rm -f "$proof_file"
+
   out="$(mktemp)"
-  local checked_base
+  local checked_base checked_tree merged_tree
   candidate="$(git -C "$lane" rev-parse HEAD)"
   WAVE_DELIVERY_CANDIDATE="$candidate" WAVE_DELIVERY_BASE="$(git -C "$lane" rev-parse origin/main)" \
     WAVE_DELIVERY_TICKET="$ticket" WAVE_DELIVERY_IDENTITY="$branch" WAVE_DELIVERY_ATTEMPT="$attempt" \
     export WAVE_DELIVERY_CANDIDATE WAVE_DELIVERY_BASE WAVE_DELIVERY_IDENTITY WAVE_DELIVERY_ATTEMPT
   pinned_base="$(git -C "$lane" rev-parse origin/main)"
+  export WAVE_DELIVERY_BASE="$pinned_base" WAVE_DELIVERY_COMMIT="$candidate"
+  trap 'finish_gate "$?"' EXIT
   in_wsl run "$branch" "$candidate" "$again" "$delivery_store" "$pinned_base" "$ticket" >"$out" || linux=$?
   grep -v '^skip ' "$out" || true
   if [ "$linux" -ne 0 ] && [ "$linux" -ne 1 ]; then
@@ -555,6 +589,7 @@ windows_gate() {
     exit 1
   fi
   checked_base="$(sed -n 's/^base //p' "$out")"
+  checked_tree="$(sed -n 's/^tree //p' "$out")"
   failed="$linux"
   skips="$(grep '^skip ' "$out" || true)"
   rm -f "$out"
@@ -564,6 +599,27 @@ windows_gate() {
     [ "$candidate" = "$(git -C "$lane" rev-parse "origin/$branch")" ] &&
     [ "$candidate" = "$(git -C "$lane" rev-parse HEAD)" ] ||
     die "candidate or main changed during Linux checks; gate the current tip" 4
+
+  # Windows runs against the same candidate + pinned main tree that WSL just checked. Keep the
+  # merge uncommitted in the lane and always abort it after the Windows leg.
+  git -C "$lane" merge --no-commit --no-ff origin/main >/dev/null 2>&1 || {
+    local files
+    files="$(git -C "$lane" diff --name-only --diff-filter=U | paste -sd' ' -)"
+    git -C "$lane" merge --abort >/dev/null 2>&1 || true
+    echo "FAIL  merge    $branch conflicts with origin/main in: ${files:-?}"
+    exit 2
+  }
+  merged_tree="$(git -C "$lane" write-tree)"
+  if [ -z "$checked_tree" ] || [ "$merged_tree" != "$checked_tree" ]; then
+    git -C "$lane" merge --abort >/dev/null 2>&1 || true
+    die "Windows merged tree $merged_tree differs from Linux merged tree ${checked_tree:-missing}" 4
+  fi
+  # Install from the merged lockfile before running Windows checks. A lockfile changed on either
+  # side must never leave the Windows leg using dependencies from the unmerged candidate.
+  if ! (cd "$lane" && pnpm install --frozen-lockfile); then
+    echo "FAIL  windows  pnpm install --frozen-lockfile on the merged tree"
+    failed=1
+  fi
 
   # Windows runs CI's Windows legs and each job WSL skipped that it can run (the Android SDK's,
   # which WSL lacks), not what WSL already checked. A job only a release run has the input for
@@ -627,16 +683,25 @@ windows_gate() {
   for job in $by_design; do
     printf 'skip  %-7s  %s  by design: only release runs have what it checks\n' linux "$job"
   done
+
+  git -C "$lane" fetch -q origin main "$branch" &&
+    [ "$checked_base" = "$(git -C "$lane" rev-parse origin/main)" ] &&
+    [ "$candidate" = "$(git -C "$lane" rev-parse "origin/$branch")" ] &&
+    [ "$candidate" = "$(git -C "$lane" rev-parse HEAD)" ] ||
+    die "candidate or main changed during Windows checks; gate the current tip" 4
   for job in $shown; do
     printf "skip  %-7s  %s  by design: it opens windows and plays sound; CI's runner checks it\n" \
       windows "$job"
   done
 
   if [ "$failed" = 0 ]; then echo "gate.sh: $branch passed"; else echo "gate.sh: $branch failed"; fi
-  if [ "$WAVE_GATE_DELIVERY_ACTIVE" = 1 ]; then
-    if ! (cd "$lane" && WAVE_DELIVERY_TICKET="$ticket" WAVE_DELIVERY_IDENTITY="$branch" WAVE_DELIVERY_CANDIDATE="$candidate" WAVE_DELIVERY_COMMIT="$candidate" WAVE_DELIVERY_BASE="$pinned_base" WAVE_DELIVERY_ATTEMPT="$attempt" WAVE_DELIVERY_WORKFLOW=local-gate WAVE_DELIVERY_OUTCOME="$([ "$failed" = 0 ] && echo success || echo failure)" node scripts/ci/delivery-event.ts completed local-gate); then echo "gate.sh: failed to record Windows completion event" >&2; fi
+  if [ "$failed" = 0 ]; then
+    mkdir -p "$proof_dir"
+    node -e 'const [branch,candidate,base,tree,path]=process.argv.slice(1); require("node:fs").writeFileSync(path, JSON.stringify({version:1,branch,candidate,base,tree,passed:true})+"\n")' \
+      "$branch" "$candidate" "$checked_base" "$checked_tree" "$proof_file"
+    echo "gate.sh: local passing proof saved at $proof_file"
   fi
-  WAVE_GATE_DELIVERY_ACTIVE=0
+  # The EXIT trap aborts the staged merge on success, a failed check, or a moved ref.
   exit "$failed"
 }
 

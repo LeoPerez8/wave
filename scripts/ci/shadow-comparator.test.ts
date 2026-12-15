@@ -9,6 +9,10 @@ const passing: ShadowEvidence = {
   observedMainSha: "b".repeat(40),
   windowsObservedHead: "a".repeat(40),
   windowsObservedMainSha: "b".repeat(40),
+  linuxMergedTree: "c".repeat(40),
+  windowsMergedTree: "c".repeat(40),
+  candidateRecheckedSha: "a".repeat(40),
+  mainRecheckedSha: "b".repeat(40),
   conclusion: "success",
   cancelled: false,
   jobs: { source: "success", linux: "success", windows: "success" },
@@ -61,6 +65,7 @@ describe("shadow gate evidence comparison", () => {
         "invalid candidate SHA",
         "candidate head changed",
         "Windows candidate head changed",
+        "candidate changed after platform checks",
         "missing source evidence",
         "missing windows evidence",
       ],
@@ -81,6 +86,7 @@ it("compares the local verdict only for matching inputs", () => {
   const local = {
     candidateSha: passing.candidateSha,
     mainSha: passing.expectedMainSha,
+    mergedTree: passing.linuxMergedTree!,
     exitCode: 0,
   };
   assert.deepEqual(compareShadowEvidence(passing, local), []);
@@ -92,5 +98,25 @@ it("compares the local verdict only for matching inputs", () => {
   ]);
   assert.deepEqual(compareShadowEvidence(passing, { ...local, candidateSha: "d".repeat(40) }), [
     "local candidate differs",
+  ]);
+  assert.deepEqual(compareShadowEvidence(passing, { ...local, mergedTree: "d".repeat(40) }), [
+    "local merged tree differs",
+  ]);
+});
+
+it("rejects a main advance after the Windows run and a candidate update before merge", () => {
+  assert.deepEqual(
+    compareShadowEvidence({
+      ...passing,
+      candidateRecheckedSha: "d".repeat(40),
+      mainRecheckedSha: "e".repeat(40),
+    }),
+    ["candidate changed after platform checks", "main changed after platform checks"],
+  );
+});
+
+it("rejects platform merges that produce different trees", () => {
+  assert.deepEqual(compareShadowEvidence({ ...passing, windowsMergedTree: "d".repeat(40) }), [
+    "merged trees differ",
   ]);
 });
