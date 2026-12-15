@@ -260,13 +260,6 @@ jobs:
           WAVE_LAUNCHER_CACHE: ${{ steps.launcher.outputs.directory }}
         run: scripts/ci/check.sh android-bundle
 
-      - name: Save launcher resources
-        if: github.ref == 'refs/heads/main' && steps.launcher.outputs.hit != 'true'
-        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        with:
-          path: ${{ steps.launcher.outputs.directory }}
-          key: ${{ steps.launcher.outputs.key }}
-
       # Each full build keeps its APK under a key for its native side and Metro's assets
       # (scripts/ci/repack.ts). A push to main or a -ti tag whose key finds one swaps its JS
       # bundle into it instead of running Gradle.
@@ -437,6 +430,13 @@ jobs:
       - name: ccache statistics
         if: always() && env.APK_BUILD == 'full'
         run: scripts/ci/ccache.sh stats
+
+      - name: Save launcher resources
+        if: github.ref == 'refs/heads/main' && steps.launcher.outputs.hit != 'true'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ${{ steps.launcher.outputs.directory }}
+          key: ${{ steps.launcher.outputs.cache-primary-key }}
 
       - name: Save ccache
         if: github.ref == 'refs/heads/main' && env.APK_BUILD == 'full' && steps.ccache.outputs.cache-hit != 'true'

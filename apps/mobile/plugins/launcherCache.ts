@@ -32,7 +32,7 @@ const inputs = [
 export const launcherCacheKey = (read = (path: string) => readFileSync(path, "utf8")): string => {
   const hash = createHash("sha256");
   for (const path of inputs) hash.update(JSON.stringify([path, read(path)]));
-  return "mobile-launcher-" + hash.digest("hex");
+  return hash.digest("hex");
 };
 
 /** CI restores one exact key. Local prebuild and tests need no cache. */

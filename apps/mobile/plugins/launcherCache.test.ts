@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, readdirSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -35,50 +36,35 @@ test("the same palette and artwork reuse the generated resources across builds",
   }
 });
 
-test("prebuild restores icons, alias declarations and splash styles with fresh app metadata", async (t) => {
+// Each Expo invocation loads the plugins in a new process. On a hit the
+// generators must work with read access alone, even for the animated logo.
+test("a fresh prebuild restores the same resources and keeps current app metadata", (t) => {
   const dir = mkdtempSync(join(tmpdir(), "wave-prebuild-"));
-  const previous = process.env.WAVE_LAUNCHER_CACHE;
-  process.env.WAVE_LAUNCHER_CACHE = dir;
-  t.after(() => {
-    if (previous === undefined) delete process.env.WAVE_LAUNCHER_CACHE;
-    else process.env.WAVE_LAUNCHER_CACHE = previous;
-    rmSync(dir, { recursive: true, force: true });
-  });
-  const { launcherIconFiles, addLauncherAliases } = await import("./launcherIcons.ts");
-  const { addLaunchSplashStyles } = await import("./launchSplashResources.ts");
-  const generate = (label: string) => {
-    const manifest = {
-      manifest: {
-        $: { "xmlns:android": "http://schemas.android.com/apk/res/android" },
-        queries: [],
-        application: [
-          {
-            $: {
-              "android:label": label,
-              "android:name": ".MainApplication",
-              "android:icon": "@mipmap/ic_launcher",
-            },
-            activity: [
-              {
-                $: { "android:name": ".MainActivity", "android:launchMode": "singleTask" as const },
-              },
-            ],
-          },
-        ],
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const build = (label: string, flags: string[]) =>
+    execFileSync(
+      process.execPath,
+      [...flags, "--disable-warning=MODULE_TYPELESS_PACKAGE_JSON", "--input-type=module", "-"],
+      {
+        cwd: new URL(".", import.meta.url),
+        windowsHide: true,
+        encoding: "utf8",
+        env: { ...process.env, WAVE_LAUNCHER_CACHE: dir, APP_LABEL: label },
+        input: `
+ import assert from "node:assert/strict";
+ import {createHash} from "node:crypto";
+ import {launcherIconFiles,addLauncherAliases} from "./launcherIcons.ts";
+ import {addLaunchSplashStyles, addLaunchSplashColors} from "./launchSplashResources.ts";
+ import {launchLogoDrawable} from "./launchLogoDrawable.ts";
+ const app = {$:{"android:label":process.env.APP_LABEL},activity:[{$:{"android:name":".MainActivity"}}]};
+ addLauncherAliases({manifest:{application:[app]}});
+ assert.equal(app.$["android:label"],process.env.APP_LABEL);
+ const resources=[app["activity-alias"],launcherIconFiles(),launchLogoDrawable(),
+ addLaunchSplashStyles({resources:{}}),addLaunchSplashColors({resources:{}},"light"),addLaunchSplashColors({resources:{}},"dark")];
+ console.log(createHash("sha256").update(JSON.stringify(resources)).digest("hex"));
+ `,
       },
-    };
-    const app = addLauncherAliases(manifest).manifest.application![0]!;
-    return {
-      label: app.$["android:label"],
-      aliases: app["activity-alias"],
-      icons: launcherIconFiles(),
-      styles: addLaunchSplashStyles({ resources: {} }),
-    };
-  };
-  const cold = generate("first");
-  assert.equal(cold.aliases?.length, 4096);
-  assert.equal(cold.styles.resources.style?.length, 4095);
-  assert.equal(readdirSync(dir).length, 3);
-  const warm = generate("second");
-  assert.deepEqual(warm, { ...cold, label: "second" });
+    );
+  const cold = build("first", []);
+  assert.equal(build("second", ["--permission", "--allow-fs-read=*"]), cold);
 });

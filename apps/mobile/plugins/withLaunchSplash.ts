@@ -16,7 +16,6 @@ import {
   withDangerousMod,
 } from "expo/config-plugins";
 
-import { cachedLauncherResource } from "./launcherCache.ts";
 import { launchLogoAttrs, launchLogoDrawable } from "./launchLogoDrawable.ts";
 import {
   LAUNCH_LOGO_DRAWABLE,
@@ -34,12 +33,7 @@ export const withLaunchSplash: ConfigPlugin = (config) => {
     "android",
     (mod) => {
       const res = join(mod.modRequest.platformProjectRoot, "app", "src", "main", "res");
-      writeResource(
-        res,
-        "drawable",
-        `${LAUNCH_LOGO_DRAWABLE}.xml`,
-        cachedLauncherResource("logo", launchLogoDrawable),
-      );
+      writeResource(res, "drawable", `${LAUNCH_LOGO_DRAWABLE}.xml`, launchLogoDrawable());
       writeResource(res, "values", "launch_logo_attrs.xml", launchLogoAttrs());
       return mod;
     },
