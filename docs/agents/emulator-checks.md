@@ -183,13 +183,17 @@ node scripts/perf/perf.ts ab --serial emulator-5562 --a <before.apk> --b <after.
 It saves Wave's data once (as root) and turns the network off for the run, then plays the
 rounds: A then B in odd rounds, B then A in even ones, each arm installed (a downgrade too), its
 data put back, compiled with the profile it ships, and its scenarios run. Before each tap it waits
-until Wave's threads run under 150 ms of CPU a second (30 s at most, then flagged `NOT IDLE`), so
-launch work stays out, and takes each thread's idle rate over that last second off its work (a perf
-build idles at about 100 ms a second: its probe, timers). Per interaction (`<scenario>/<measure>`) it reports:
+until Wave's threads ran under 150 ms of CPU a second over 3 seconds (30 s at most, then flagged
+`NOT IDLE`), so launch work stays out; a perf build idles at about 100 ms a second. Per interaction (`<scenario>/<measure>`) it reports:
 
-- **work**: CPU time of the UI thread, RenderThread, JS threads and whole process, from just before
-  the tap to the end of the step's window, less the idle rate (`/proc/<pid>/task/*/schedstat`,
-  ns-precise; the raw figure is kept as `threadWorkRaw`);
+- **frame work**, the primary number: the UI thread's and the RenderThread's time on the frames
+  that answered the tap (framestats: HandleInputStart to SyncQueued, SyncStart to
+  FrameCompleted), summed over the response, and the longest frame's. Work off those frames
+  doesn't count, so Wave's idle timers stay out;
+- **CPU**: each thread's CPU time (UI, RenderThread, JS threads, process) from just before the tap
+  to the end of the step's window, less its idle rate (`/proc/<pid>/task/*/schedstat`; the raw
+  figure is kept as `threadWorkRaw`). The JS thread draws no frames, so its CPU is its only work
+  number; idle bursts make it noisier than frame work;
 - **tap to first content**: the interaction mark's content time (a long press from its hold
   delay), else the step's expected mark, else its first frame;
 - **late frames**, as a secondary number.

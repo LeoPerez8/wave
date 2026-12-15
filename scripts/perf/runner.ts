@@ -167,6 +167,8 @@ export const QUIET_MS_PER_S = 150;
 /** How long a touch waits for Wave to go idle before it's played anyway, and flagged. */
 export const QUIET_TIMEOUT_MS = 30_000;
 const QUIET_POLL_MS = 1000;
+/** How many polls the quiet span covers. */
+const QUIET_SPAN_POLLS = 3;
 
 /** How many times a read-only run plays a step another app keeps getting into. */
 const STEP_ATTEMPTS = 3;
@@ -549,38 +551,33 @@ export const runPerf = async (
   /** How the wait for an idle Wave went, and each thread's idle rate at its end, in ms a second. */
   type Quiet = { reached: boolean; waitedMs: number; msPerS: number; idle: ThreadWork | null };
 
-  /** Waits until Wave's threads together run under [QUIET_MS_PER_S] a second, or gives up. */
+  /**
+   * Waits until Wave's threads together ran under [QUIET_MS_PER_S] a second over the last
+   * [QUIET_SPAN_POLLS] seconds, or gives up; that span's rates are the idle rates taken off the
+   * touch's work. A span, not a second: Wave's idle work comes in bursts.
+   */
   const waitQuiet = async (): Promise<Quiet> => {
-    const total = (read: ReturnType<typeof parseThreadCpu>): number =>
-      read === null ? 0 : [...read.threads.values()].reduce((sum, t) => sum + t.cpuNs, 0);
-    let previous = parseThreadCpu(await shell(threadCpuCommand(pkg)));
+    const readings = [parseThreadCpu(await shell(threadCpuCommand(pkg)))];
     // Counted in polls, the device's own sleeps, so a simulated phone waits no real time.
     for (let polls = 1; ; polls += 1) {
       await device.sleep(QUIET_POLL_MS);
-      const read = parseThreadCpu(await shell(threadCpuCommand(pkg)));
-      const msPerS =
-        read === null || previous === null || read.pid !== previous.pid
-          ? Infinity
-          : (total(read) - total(previous)) / 1e6 / (QUIET_POLL_MS / 1000);
-      const waitedMs = polls * QUIET_POLL_MS;
-      const ran = threadWork(previous, read);
-      const scale = 1000 / QUIET_POLL_MS;
+      readings.push(parseThreadCpu(await shell(threadCpuCommand(pkg))));
+      const span = Math.min(polls, QUIET_SPAN_POLLS);
+      const ran = threadWork(readings[readings.length - 1 - span] ?? null, readings.at(-1) ?? null);
+      const perS = 1000 / (span * QUIET_POLL_MS);
       const idle =
         ran === null
           ? null
           : {
-              uiMs: ran.uiMs * scale,
-              renderMs: ran.renderMs * scale,
-              jsMs: ran.jsMs === null ? null : ran.jsMs * scale,
-              processMs: ran.processMs * scale,
+              uiMs: ran.uiMs * perS,
+              renderMs: ran.renderMs * perS,
+              jsMs: ran.jsMs === null ? null : ran.jsMs * perS,
+              processMs: ran.processMs * perS,
             };
-      if (msPerS < QUIET_MS_PER_S)
-        return {
-          reached: true,
-          waitedMs: polls === 1 ? 0 : waitedMs,
-          msPerS: Math.round(msPerS),
-          idle,
-        };
+      const msPerS = idle === null ? Infinity : idle.processMs;
+      const waitedMs = polls * QUIET_POLL_MS;
+      if (span === QUIET_SPAN_POLLS && msPerS < QUIET_MS_PER_S)
+        return { reached: true, waitedMs, msPerS: Math.round(msPerS), idle };
       if (waitedMs >= QUIET_TIMEOUT_MS)
         return {
           reached: false,
@@ -588,7 +585,6 @@ export const runPerf = async (
           msPerS: Number.isFinite(msPerS) ? Math.round(msPerS) : -1,
           idle,
         };
-      previous = read;
     }
   };
 
@@ -762,11 +758,14 @@ export const runPerf = async (
         `${metrics.frames.deadlineMissed}/${metrics.frames.total} frames late` +
         (work === null
           ? ""
-          : `, work UI ${work.uiMs} / render ${work.renderMs} / JS ${work.jsMs ?? "-"} ms`) +
+          : `, CPU UI ${work.uiMs} / render ${work.renderMs} / JS ${work.jsMs ?? "-"} ms`) +
+        (metrics.frameWork === undefined
+          ? ""
+          : `, frame work UI ${metrics.frameWork.uiMs} / render ${metrics.frameWork.renderMs} ms`) +
         (quiet === null
           ? ""
           : quiet.reached
-            ? quiet.waitedMs > 0
+            ? quiet.waitedMs > QUIET_SPAN_POLLS * QUIET_POLL_MS
               ? `, waited ${quiet.waitedMs} ms for idle`
               : ""
             : `, NOT IDLE (${quiet.msPerS} ms CPU/s after ${quiet.waitedMs} ms)`) +

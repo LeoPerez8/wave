@@ -72,6 +72,17 @@ export interface StepMetrics {
    * Results from before frame parts existed don't have it.
    */
   readonly frameParts: Readonly<Record<Part, PartStats>>;
+  /**
+   * The response burst's frame work (#2258): the UI thread's and the RenderThread's time on the
+   * frames that answered the touch, summed, and the longest frame's. Work off those frames (a
+   * timer, a background job) doesn't count. Results from before it existed don't have it.
+   */
+  readonly frameWork?: {
+    readonly frames: number;
+    readonly uiMs: number;
+    readonly renderMs: number;
+    readonly maxFrameMs: number;
+  };
   readonly renders: Readonly<Record<string, number>>;
   readonly longTasks: { readonly count: number; readonly totalMs: number; readonly maxMs: number };
   /**
@@ -86,6 +97,26 @@ export interface StepMetrics {
    */
   readonly renderSpansMs?: Readonly<Record<string, number>>;
 }
+
+/** The burst's frame work: UI and RenderThread time summed, and the longest frame's (both threads). */
+const frameWork = (burst: readonly GfxFrame[]): NonNullable<StepMetrics["frameWork"]> => {
+  let uiMs = 0;
+  let renderMs = 0;
+  let maxFrameMs = 0;
+  for (const frame of burst) {
+    const ui = frame.work?.uiMs ?? 0;
+    const render = frame.work?.renderMs ?? 0;
+    uiMs += ui;
+    renderMs += render;
+    maxFrameMs = Math.max(maxFrameMs, ui + render);
+  }
+  return {
+    frames: burst.length,
+    uiMs: round(uiMs),
+    renderMs: round(renderMs),
+    maxFrameMs: round(maxFrameMs),
+  };
+};
 
 /** The longest span of each component that rendered from [anchorAt] on (`render.span` marks). */
 const renderSpans = (
@@ -247,6 +278,7 @@ export const stepMetrics = (step: {
     finalRoute: routes[routes.length - 1]?.detail ?? null,
     frames: frameStats(step.summary, step.frames),
     frameParts: partStats(step.frames),
+    frameWork: frameWork(burst),
     renders: step.flush?.renders ?? {},
     longTasks: {
       count: longTasks.length,

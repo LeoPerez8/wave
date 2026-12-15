@@ -6,6 +6,9 @@ import type { StepRecord } from "./metrics.ts";
 
 /** What one measured step gives the comparison; a value is null when the step didn't record it. */
 export interface AbSample {
+  readonly frameUiMs: number | null;
+  readonly frameRenderMs: number | null;
+  readonly maxFrameMs: number | null;
   readonly uiMs: number | null;
   readonly renderMs: number | null;
   readonly jsMs: number | null;
@@ -15,10 +18,13 @@ export interface AbSample {
 }
 
 export const AB_METRICS = [
-  ["uiMs", "UI thread work"],
-  ["renderMs", "RenderThread work"],
-  ["jsMs", "JS thread work"],
-  ["processMs", "Process work"],
+  ["frameUiMs", "UI thread frame work"],
+  ["frameRenderMs", "RenderThread frame work"],
+  ["maxFrameMs", "Longest frame's work"],
+  ["jsMs", "JS thread CPU"],
+  ["uiMs", "UI thread CPU"],
+  ["renderMs", "RenderThread CPU"],
+  ["processMs", "Process CPU"],
   ["firstContentMs", "Tap to first content"],
   ["lateFrames", "Late frames"],
 ] as const satisfies readonly (readonly [keyof AbSample, string])[];
@@ -49,6 +55,9 @@ const firstContent = (
 };
 
 export const sampleOf = (step: StepRecord): AbSample => ({
+  frameUiMs: step.frameWork?.uiMs ?? null,
+  frameRenderMs: step.frameWork?.renderMs ?? null,
+  maxFrameMs: step.frameWork?.maxFrameMs ?? null,
   uiMs: step.threadWork?.uiMs ?? null,
   renderMs: step.threadWork?.renderMs ?? null,
   jsMs: step.threadWork?.jsMs ?? null,

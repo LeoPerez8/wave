@@ -16,6 +16,7 @@ const step = (over: Partial<StepRecord> & { interactionMarks?: string[] }): Step
     responseMs: 100,
     firstFrameMs: 40,
     frames: { deadlineMissed: 1 },
+    frameWork: { frames: 10, uiMs: 20, renderMs: 30, maxFrameMs: 9 },
     threadWork: { uiMs: 10, renderMs: 5, jsMs: 3, processMs: 20 },
     ...over,
   }) as unknown as StepRecord;
@@ -91,11 +92,14 @@ describe("compareArms", () => {
     assert.equal(ui?.call, "B slower");
     assert.equal(ui?.deltaMs, 6);
     assert.equal(row?.metrics.find((m) => m.metric === "renderMs")?.call, "no difference");
+    assert.equal(row?.metrics.find((m) => m.metric === "frameUiMs")?.a?.median, 20);
   });
 
   it("leaves out steps from a busy PC unless asked to keep them", () => {
     const b = [...arm(14), ...arm(40, true)];
-    assert.equal(compareArms(arm(8), b)[0]?.metrics[0]?.b?.n, 6);
-    assert.equal(compareArms(arm(8), b, true)[0]?.metrics[0]?.b?.n, 12);
+    const ui = (rows: ReturnType<typeof compareArms>) =>
+      rows[0]?.metrics.find((m) => m.metric === "uiMs")?.b?.n;
+    assert.equal(ui(compareArms(arm(8), b)), 6);
+    assert.equal(ui(compareArms(arm(8), b, true)), 12);
   });
 });

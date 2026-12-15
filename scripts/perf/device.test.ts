@@ -125,7 +125,10 @@ describe("parseGfxinfo", () => {
       deadlineMs: 81_000_116.666666,
       intervalMs: 8.333333,
       parts: { traversalMs: 0.5, drawMs: 1, syncMs: 0.4, issueMs: 1.5, gpuMs: 1 },
+      work: { uiMs: 2.5, renderMs: 2.9 },
     });
+    // The second frame's RenderThread work holds its 16.5 ms of draw commands.
+    assert.deepEqual(frames[1]?.work, { uiMs: 2.5, renderMs: 18.9 });
     assert.equal(frames[2]?.window, "dev.leoperez.wave/PopupWindow:1a2b");
   });
 

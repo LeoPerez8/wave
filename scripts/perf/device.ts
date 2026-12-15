@@ -35,6 +35,12 @@ export interface GfxFrame {
   readonly intervalMs: number | null;
   /** Where the frame's time went; a part is null when Android left its timestamps empty. */
   readonly parts: FrameParts;
+  /**
+   * The frame's work on each thread, in ms (#2258): the UI thread from HandleInputStart to
+   * SyncQueued (input, animation, layout, recording), the RenderThread from SyncStart to
+   * FrameCompleted. Null when Android left a timestamp empty.
+   */
+  readonly work?: { readonly uiMs: number | null; readonly renderMs: number | null };
 }
 
 /**
@@ -85,6 +91,7 @@ const parseFrames = (text: string): GfxFrame[] => {
       "FrameDeadline",
       "FrameInterval",
     ].map(column);
+    const handleInput = column("HandleInputStart");
     const [traversal, draw, queued, sync, issue, swap, gpu] = [
       "PerformTraversalsStart",
       "DrawStart",
@@ -139,6 +146,7 @@ const parseFrames = (text: string): GfxFrame[] => {
           issueMs: span(issue, swap),
           gpuMs: span(swap, gpu),
         },
+        work: { uiMs: span(handleInput, queued), renderMs: span(sync, completed) },
       });
     }
   }
