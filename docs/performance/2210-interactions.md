@@ -32,7 +32,7 @@ Use `EXPO_PUBLIC_WAVE_PERF=1` with individual switches set to `1` for paired bui
 | `EXPO_PUBLIC_WAVE_NATIVE_PLAYLIST_VIEWPORT` | Paged playlist list, grid and detail                                                                   | Check Find, rapid flings, selection, reordering and restoration |
 | `EXPO_PUBLIC_WAVE_NATIVE_MENUS`             | Activity-window native menu host (#2251) on Home tiles, paged song rows, playlists and Library entries | Check menu coverage, swipe conflicts and accessibility          |
 | `EXPO_PUBLIC_WAVE_NATIVE_TABS`              | Android visibility for attached tabs under `EXPO_PUBLIC_WAVE_TABS=ui-switch`                           | Check memory pressure, focus and evictions                      |
-| `EXPO_PUBLIC_WAVE_NATIVE_HOME`              | DJ, Upcoming Shows and Magic Queue in the existing vertical scroll                                     | Check visible work, artwork, selection and scaled text          |
+| `EXPO_PUBLIC_WAVE_NATIVE_HOME`              | Upcoming Shows and Magic Queue in the existing vertical scroll, holds in the native menu host (#2253)  | Check visible work, artwork, selection and scaled text          |
 
 Only mount the selected variant. Retire each old path after parity and device evidence. No comparison switch or passing unit test establishes the speed ratio.
 

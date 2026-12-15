@@ -548,6 +548,14 @@ export interface SongPlanOptions {
   readonly pending?: ReadonlySet<string> | undefined;
   /** The menu starts a Magic Queue of its own (Core's `ownMagicQueue`). */
   readonly ownMagicQueue?: boolean | undefined;
+  /** The stars and dislikes a caller follows; left out, the stores as they are now. */
+  readonly marks?: SongMarks | undefined;
+}
+
+/** The stars and dislikes a song's menu marks, as a caller that follows them holds them. */
+export interface SongMarks {
+  readonly favorites: ReadonlySet<number>;
+  readonly disliked: DislikedSongs;
 }
 
 /**
@@ -569,15 +577,16 @@ export const planSongNow = (
     pending,
     ownMagicQueue,
     missingSound = false,
+    marks,
   }: SongPlanOptions,
 ): readonly ItemActionEntry<ArtistRow>[] => {
   const items = target.kind === "track" ? target.items : [];
   // As `usePlan` marks them.
   const facts = withDislikes(
     target,
-    targetFacts(target, favoriteIdsNow(), find, pending),
+    targetFacts(target, marks?.favorites ?? favoriteIdsNow(), find, pending),
     find,
-    dislikedSongsNow(),
+    marks?.disliked ?? dislikedSongsNow(),
   );
   return itemActions<ArtistRow>({
     kind: "track",
@@ -600,6 +609,38 @@ export const planSongNow = (
     playing,
     ownMagicQueue,
   });
+};
+
+/**
+ * The entries [target]'s song menu would open with now (`songMenuActions`), for a native host's
+ * plan published ahead of the hold (#2253): Core's actions in order, Release Date with the date
+ * the song has. It reads nothing ahead; a chosen entry runs through `songMenuActions` at the tap.
+ * [marks] are the stars and dislikes the caller follows, so its plan changes when they do.
+ */
+export const songMenuEntriesNow = (
+  target: ActionItems,
+  { onSelect, playing, magicQueue }: Omit<ActionOptions, "surface" | "collectionSongs" | "finish">,
+  missingSound: boolean,
+  marks: SongMarks,
+): readonly { readonly action: ItemAction; readonly label?: string }[] => {
+  const known = hasStreamedSongs(target) ? knownLibraryFinder() : null;
+  const find = known ?? noMatch;
+  const [only] = target.kind === "track" ? target.items : [];
+  return planSongNow(target, currentPath(), find, {
+    missingSound,
+    selectable: onSelect !== undefined,
+    playing,
+    ytMusic: ytMusicEnabled(),
+    downloads: true,
+    streamedArtists: true,
+    pending: withoutFileVideosNow(),
+    ownMagicQueue: magicQueue !== undefined,
+    marks,
+  }).map(({ action }) =>
+    action === "releaseDate" && only !== undefined
+      ? { action, label: releaseDateMenuLabel(releaseSongOf(only, find)) }
+      : { action },
+  );
 };
 
 /** Whether [target]'s menu is one song's, worked out once as it opens (`songMenuActions`). */

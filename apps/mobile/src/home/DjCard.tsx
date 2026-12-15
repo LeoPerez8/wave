@@ -38,7 +38,6 @@ import { AccountPhoto } from "@/settings/AccountPhoto";
 import { usePlayedArtist } from "@/stats/PlayedEntityViews";
 import { useThemeColor } from "@/theme/useThemeColor";
 import type { ArtistRow } from "@wave/client";
-import { artworkUri } from "@wave/client/artworkUri";
 
 import type { MixIndexes } from "./mixKnown";
 import { homeRecommendationSnapshot } from "./recommendationSnapshot";
@@ -391,46 +390,6 @@ function useDjPresentation() {
     visibleNames,
     selectionKey,
     setReducedNames,
-  };
-}
-
-/** The live data and actions for Home's native DJ card, derived from DJ's same saved state. */
-export function useDjHomeNativePresentation() {
-  const { strings, jam, look, faces, artists, hasSelection, done, play, accessibilityDetail } =
-    useDjPresentation();
-  const firstJamPerson = jam?.people[0];
-  const personLook = firstJamPerson === undefined ? undefined : look(firstJamPerson);
-  const image =
-    jam !== null
-      ? (personLook?.photo ?? undefined)
-      : (() => {
-          const face = faces[0];
-          const artist =
-            face?.libraryId === null || face === undefined
-              ? undefined
-              : artists.get(face.libraryId);
-          return artist === undefined ? undefined : artworkUri(artist, "medium");
-        })();
-  const failed = done === "failed" || done === "empty";
-  return {
-    title: strings.dj.title,
-    detail: accessibilityDetail,
-    artwork: image ?? null,
-    hasSelection,
-    loading: done === "loading",
-    failed,
-    hint: !hasSelection
-      ? strings.dj.cardAction
-      : done === "empty"
-        ? strings.dj.noSongsFound
-        : done === "failed"
-          ? strings.playbackText.couldntLoadRecommendations
-          : undefined,
-    playLabel: strings.dj.play,
-    loadingLabel: strings.dj.starting,
-    retryLabel: strings.playbackText.tryAgain,
-    onPlay: play,
-    onOpen: openDj,
   };
 }
 
