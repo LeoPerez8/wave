@@ -84,6 +84,20 @@ class TabScrollTest {
     tab.dispose()
   }
 
+  // #2250: Android may kill the backgrounded app while a tab shows. Saving state captures the
+  // shown tab's offset then, with no scroll listener; a hidden tab keeps what its hide captured.
+  @Test fun savingStateCapturesTheShownTabWithoutAHide() {
+    val owner = Owner().also { it.restore(restoredPosition(11)) }
+    val (root, scroll, _) = tree(owner)
+    val tab = TabScroll(root, "library")
+    scroll.scrollTo(0, 240)
+    assertEquals(240, savedPosition(owner))
+    root.visibility = View.INVISIBLE
+    scroll.scrollTo(0, 30)
+    assertEquals(240, savedPosition(owner))
+    tab.dispose()
+  }
+
   @Test fun hidingTheNativeSurfaceCapturesItsResolvedScrollContainer() {
     val owner = Owner().also { it.restore(null) }
     val surface = TabSurface(activity, mock(AppContext::class.java))
