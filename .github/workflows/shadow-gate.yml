@@ -1,0 +1,210 @@
+name: Shadow integration gate
+
+on:
+  push:
+    branches: ["shadow/gate/**"]
+  workflow_dispatch:
+    inputs:
+      candidate_sha:
+        description: Exact candidate commit; empty uses the selected dispatch commit
+        required: false
+        default: ""
+        type: string
+      main_sha:
+        description: Exact origin/main commit; empty pins its current tip when the run starts
+        required: false
+        default: ""
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: shadow-gate-${{ inputs.candidate_sha || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  source:
+    name: Pin candidate and current main
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      head: ${{ steps.pin.outputs.head }}
+      main: ${{ steps.pin.outputs.main }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          ref: ${{ inputs.candidate_sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Pin exact comparison inputs
+        id: pin
+        env:
+          CANDIDATE_SHA: ${{ inputs.candidate_sha || github.sha }}
+          REQUESTED_MAIN_SHA: ${{ inputs.main_sha }}
+        run: |
+          git fetch --no-tags origin main
+          CURRENT_MAIN="$(git rev-parse FETCH_HEAD)"
+          echo "head=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "main=$CURRENT_MAIN" >> "$GITHUB_OUTPUT"
+          test "$(git rev-parse HEAD)" = "$CANDIDATE_SHA"
+          test -z "$REQUESTED_MAIN_SHA" || test "$CURRENT_MAIN" = "$REQUESTED_MAIN_SHA"
+
+  linux:
+    name: Linux full integration checks
+    needs: source
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      observed_head: ${{ steps.source.outputs.head }}
+      observed_main: ${{ steps.source.outputs.main }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          ref: ${{ needs.source.outputs.head }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Merge the selected main base
+        id: source
+        env:
+          CANDIDATE_SHA: ${{ needs.source.outputs.head }}
+          MAIN_SHA: ${{ needs.source.outputs.main }}
+        run: |
+          git fetch --no-tags origin main
+          CURRENT_MAIN="$(git rev-parse FETCH_HEAD)"
+          echo "head=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "main=$CURRENT_MAIN" >> "$GITHUB_OUTPUT"
+          test "$CURRENT_MAIN" = "$MAIN_SHA"
+          test "$(git rev-parse HEAD)" = "$CANDIDATE_SHA"
+          git -c user.name='Wave shadow gate' -c user.email=shadow@wave.invalid merge --no-edit "$MAIN_SHA"
+          echo "Merged tree: $(git rev-parse HEAD)" >> "$GITHUB_STEP_SUMMARY"
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends build-essential pkg-config xvfb dbus playerctl libasound2-dev libdbus-1-dev libfuse2t64
+      - uses: ./.github/actions/pnpm-store
+      - name: Install Playwright browser dependencies
+        run: pnpm --filter @wave/mobile exec playwright install --with-deps chromium
+      - name: Install workspace
+        run: pnpm install --frozen-lockfile
+      - name: check.sh secret-scan
+        run: env -u GITHUB_ACTIONS CHECK_OS=linux bash scripts/ci/check.sh secret-scan --full
+      - name: check.sh static
+        run: env -u GITHUB_ACTIONS CHECK_OS=linux bash scripts/ci/check.sh static --full
+      - name: check.sh tests
+        run: env -u GITHUB_ACTIONS CHECK_OS=linux bash scripts/ci/check.sh tests --full
+      - name: check.sh canvas
+        run: env -u GITHUB_ACTIONS CHECK_OS=linux bash scripts/ci/check.sh canvas --full
+      - name: check.sh react-doctor
+        run: env -u GITHUB_ACTIONS CHECK_OS=linux bash scripts/ci/check.sh react-doctor --full
+      - name: check.sh native-tests
+        run: env -u GITHUB_ACTIONS CHECK_OS=linux bash scripts/ci/check.sh native-tests --full
+      - name: check.sh android-bundle
+        run: env -u GITHUB_ACTIONS CHECK_OS=linux bash scripts/ci/check.sh android-bundle --full
+      - name: check.sh desktop-checks
+        run: env -u GITHUB_ACTIONS CHECK_OS=linux bash scripts/ci/check.sh desktop-checks --full
+      - name: check.sh desktop-build
+        run: env -u GITHUB_ACTIONS CHECK_OS=linux bash scripts/ci/check.sh desktop-build --full
+      - name: check.sh desktop-app
+        run: env -u GITHUB_ACTIONS CHECK_OS=linux bash scripts/ci/check.sh desktop-app --full
+
+  windows:
+    name: Windows-only and shared integration checks
+    needs: source
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    outputs:
+      observed_head: ${{ steps.source.outputs.head }}
+      observed_main: ${{ steps.source.outputs.main }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          ref: ${{ needs.source.outputs.head }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Merge the selected main base
+        id: source
+        env:
+          CANDIDATE_SHA: ${{ needs.source.outputs.head }}
+          MAIN_SHA: ${{ needs.source.outputs.main }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$CANDIDATE_SHA"
+          git fetch --no-tags origin main
+          CURRENT_MAIN="$(git rev-parse FETCH_HEAD)"
+          echo "head=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "main=$CURRENT_MAIN" >> "$GITHUB_OUTPUT"
+          test "$CURRENT_MAIN" = "$MAIN_SHA"
+          test "$(git rev-parse HEAD)" = "$CANDIDATE_SHA"
+          git -c user.name='Wave shadow gate' -c user.email=shadow@wave.invalid merge --no-edit "$MAIN_SHA"
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: ./.github/actions/pnpm-store
+      - name: Install workspace
+        run: pnpm install --frozen-lockfile
+      - name: check.sh desktop-checks
+        run: bash scripts/ci/check.sh desktop-checks --full
+      - name: check.sh desktop-build
+        run: bash scripts/ci/check.sh desktop-build --full
+      - name: check.sh desktop-app
+        run: bash scripts/ci/check.sh desktop-app --full
+
+  compare:
+    name: Compare shadow evidence
+    if: always()
+    needs: [source, linux, windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - name: Record comparator inputs
+        env:
+          CANDIDATE_SHA: ${{ needs.source.outputs.head }}
+          MAIN_SHA: ${{ needs.source.outputs.main }}
+          SOURCE_RESULT: ${{ needs.source.result }}
+          LINUX_RESULT: ${{ needs.linux.result }}
+          LINUX_HEAD: ${{ needs.linux.outputs.observed_head }}
+          LINUX_MAIN: ${{ needs.linux.outputs.observed_main }}
+          WINDOWS_RESULT: ${{ needs.windows.result }}
+          WINDOWS_HEAD: ${{ needs.windows.outputs.observed_head }}
+          WINDOWS_MAIN: ${{ needs.windows.outputs.observed_main }}
+        run: |
+          node --input-type=module -e 'const fs=require("node:fs"); const e={candidateSha:process.env.CANDIDATE_SHA,observedHead:process.env.LINUX_HEAD,expectedMainSha:process.env.MAIN_SHA,observedMainSha:process.env.LINUX_MAIN,windowsObservedHead:process.env.WINDOWS_HEAD,windowsObservedMainSha:process.env.WINDOWS_MAIN,conclusion:process.env.SOURCE_RESULT==="success"&&process.env.LINUX_RESULT==="success"&&process.env.WINDOWS_RESULT==="success"?"success":"failure",cancelled:process.env.SOURCE_RESULT==="cancelled"||process.env.LINUX_RESULT==="cancelled"||process.env.WINDOWS_RESULT==="cancelled",jobs:{source:process.env.SOURCE_RESULT,linux:process.env.LINUX_RESULT,windows:process.env.WINDOWS_RESULT}}; fs.writeFileSync("shadow-evidence.json",JSON.stringify(e,null,2)+"\n")'
+          cat shadow-evidence.json >> "$GITHUB_STEP_SUMMARY"
+      - name: Validate evidence (measurement only)
+        run: node scripts/ci/shadow-comparator.ts shadow-evidence.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: shadow-gate-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          path: shadow-evidence.json
+          if-no-files-found: error
+          retention-days: 30
