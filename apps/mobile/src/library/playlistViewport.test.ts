@@ -16,6 +16,7 @@ const state = {
   ran: [] as string[],
   menus: [] as string[],
   facts: new Map([[2, { graveyard: false, downloadable: true }]]),
+  marks: [] as [string, Record<string, unknown>][],
 };
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true, viewportTest: state });
 const [{ PlaylistViewportExperiment, PlaylistDetailViewport }] = await loadWithStubs<
@@ -32,7 +33,9 @@ const [{ PlaylistViewportExperiment, PlaylistDetailViewport }] = await loadWithS
      WaveNative={publishPlaylistViewport:(source,update)=>{globalThis.viewportTest.published.push(update);return Promise.resolve(true)},releasePlaylistViewport:()=>{}}`,
   ),
   "@/sync/waveSignedIn": stubModule("export const waveAccountNow=()=>null"),
-  "@/perf/perf": stubModule("export const perfMark=()=>{}"),
+  "@/perf/perf": stubModule(
+    "export const PERF_ENABLED=true,perfMark=(name,detail)=>globalThis.viewportTest.marks.push([name,JSON.parse(detail)])",
+  ),
   "@/localisation/localisation": stubModule(
     'export const useLocalisation=()=>({language:"en",strings:{collaborativePage:{libraryDetail:()=>"Shared",changed:"Changed"},settings:{more:"More"},playlists:{moveUp:"Up",moveDown:"Down",cancel:"Cancel"},itemActions:{labels:{select:"Select"}}}})',
   ),
@@ -63,9 +66,19 @@ const [{ PlaylistViewportExperiment, PlaylistDetailViewport }] = await loadWithS
   ),
   "@/playback/hooks": stubModule('export const useCurrentPlayingIds=()=>new Set(["7"])'),
   "@/playback/itemActions": stubModule(
-    `export const planSongNow=()=>[{action:"playNext"},{action:"favorite"}],
-     songMenuActions=()=>[{action:"favorite",onPress:()=>globalThis.viewportTest.ran.push("favorite")}]`,
+    `export const songMenuSubjectNow=(target,here,find,options)=>({kind:"track",surface:"menu",here,
+       selectable:options.selectable,items:target.items.map(item=>({albumId:item.song?.id,artistIds:[item.song?.id],
+       favorite:options.marks.favorites.has(item.song?.id),inPlaylist:true}))}),
+     releaseDateLabelNow=(target)=>target.items[0]?.song?.id===9990?"Released 4 Mar 2021":"Release Date",
+     songMenuActions=()=>[{action:"favorite",onPress:()=>globalThis.viewportTest.ran.push("favorite")},
+       {action:"addToPlaylist",onPress:()=>globalThis.viewportTest.ran.push("addToPlaylist")}]`,
   ),
+  "@/ytmusic/YtSongActions": stubModule(
+    `export const ytSongMenuInputsNow=(song,options)=>({artists:undefined,download:null,inLibrary:false,
+       options:{inPlaylist:options.playlistItem!==undefined,favorite:false,disliked:false,ytMusic:true,selectable:true}}),
+     ytSongMenuChoices=(song,options)=>[{action:"download",onPress:()=>globalThis.viewportTest.ran.push("yt:download:"+options.playlistItem.itemId)}]`,
+  ),
+  "./typedReleaseDates": stubModule("export const typedReleaseDates={useValue:()=>({})}"),
   "@/playback/PlayHistory": stubModule(
     "export const unavailableStreamedVideos={get:()=>new Set()}",
   ),
@@ -233,44 +246,120 @@ test("a long playlist is published whole, and a change sends only its row", asyn
   await act(async () => tree.unmount());
 });
 
-test("rows' menus are planned where the list asks, and a hold before them opens the React menu", async () => {
+const place = (item: PlaylistEntryRow) => ({ playlistId: 1, itemId: item.itemId });
+const targetOf = (item: PlaylistEntryRow) =>
+  item.source === "library"
+    ? { kind: "track" as const, items: [{ song: item.track, playlistItem: place(item) }] }
+    : item.source === "stream"
+      ? { kind: "track" as const, items: [{ ytSong: item.song, playlistItem: place(item) }] }
+      : null;
+
+test("every row's whole menu is planned ahead, a far row's too, each distinct plan once", async () => {
   state.published = [];
   state.ran = [];
+  state.marks = [];
   let tree!: ReactTestRenderer;
   const calls: string[] = [];
-  const items = [41, 42, 43].map((id) => library(id));
+  const items = Array.from({ length: 10_000 }, (_, i) => library(i, i + 1));
+  const detail = (rows: readonly PlaylistEntryRow[]) =>
+    createElement(PlaylistDetailViewport, {
+      items: rows,
+      finding: false,
+      reorderable: true,
+      minHeight: 900,
+      menuTargetOf: targetOf as never,
+      onAction: (item, action) => calls.push(action + item.itemId),
+    });
+  await act(async () => {
+    tree = create(detail(items));
+  });
+  const view = () => tree.root.findByType("viewport" as never).props;
+  const first = lastUpdate();
+  assert.equal(first.mode?.minHeight, 900);
+  // No row waits for its plan, and the songs share two plans: starred (song 7) or not.
+  assert.ok(first.rows!.menus.every((menu) => menu >= 0));
+  assert.equal(first.menus.length, 2);
+  const far = first.rows!.ids.indexOf(9_989);
+  const actions = first.menus[first.rows!.menus[far]!]!.map((row) => row.action);
+  assert.deepEqual(actions.slice(0, 4), ["playNext", "addToQueue", "magicQueue", "addToPlaylist"]);
+  assert.ok(actions.includes("releaseDate") && actions.includes("select"));
+  // The far row's Release Date says its own date; the rest say the catalogue's.
+  assert.equal(first.rows!.releaseLabels[far], "Released 4 Mar 2021");
+  assert.equal(first.rows!.releaseLabels.filter((label) => label !== "").length, 1);
+  // A hold on it never asks JS: its menu row runs straight from the plan the host drew.
+  view().onCommand({
+    nativeEvent: {
+      scope: scope(),
+      gesture: 1,
+      id: 9_989,
+      action: "addToPlaylist",
+      item: `song:9989@${scope()}`,
+      revision: first.revision,
+    },
+  });
+  assert.deepEqual(state.ran, ["addToPlaylist"]);
+  assert.deepEqual(calls, []);
+  // What the publish cost JS is marked, as Home's is.
+  const publish = state.marks.find(([name]) => name === "playlists.publish")![1];
+  assert.equal(publish.rows, 10_000);
+  assert.ok((publish.bytes as number) > 0 && (publish.serializeMs as number) >= 0);
+  view().onTiming({
+    nativeEvent: { publish: 1, decodeMs: 2, diffMs: 3, applyMs: 4, rows: 10_000, gesture: 0 },
+  });
+  assert.deepEqual(state.marks.at(-1), [
+    "playlists.apply",
+    { source: publish.source, revision: 1, rows: 10_000, decodeMs: 2, diffMs: 3, applyMs: 4 },
+  ]);
+  // A star changes one row's plan, and sends that row alone.
+  await act(async () =>
+    tree.update(detail(items.map((item, i) => (i === 5 ? library(5, 7) : item)))),
+  );
+  assert.deepEqual(lastUpdate().rows?.ids, [5]);
+  await act(async () => tree.unmount());
+});
+
+test("a streamed song's native menu is its React menu's, and runs from it", async () => {
+  state.published = [];
+  state.ran = [];
+  state.enabled = true;
+  state.online = true;
+  const song = {
+    videoId: "abc",
+    title: "Stream",
+    artists: ["Singer"],
+    album: null,
+    durationMs: 60000,
+    artworkUrl: null,
+  };
+  const items = [{ itemId: 5, source: "stream", song }] as unknown as PlaylistEntryRow[];
+  let tree!: ReactTestRenderer;
   await act(async () => {
     tree = create(
       createElement(PlaylistDetailViewport, {
         items,
         finding: false,
         reorderable: true,
-        menuTargetOf: () => ({ kind: "track" as const, items: [] }),
-        onAction: (item, action) => calls.push(action + item.itemId),
+        menuTargetOf: targetOf as never,
+        onAction: () => {},
       }),
     );
   });
-  const view = () => tree.root.findByType("viewport" as never).props;
-  assert.ok(lastUpdate().rows!.menus.every((menu) => menu === -1));
-  view().onCommand({ nativeEvent: { scope: scope(), gesture: 1, id: 42, action: "hold" } });
-  assert.deepEqual(calls, ["more42"]);
-  await act(async () => view().onNeedMenus({ nativeEvent: { first: 1, last: 1, scope: scope() } }));
-  assert.equal(lastUpdate().menus.length, 1);
-  assert.deepEqual(
-    lastUpdate().menus[0]!.map((row) => row.action),
-    ["playNext", "favorite"],
-  );
-  view().onCommand({
+  const first = lastUpdate();
+  // Core's `ytSongMenu`: its download entries, Remove from Playlist, and no Delete.
+  const actions = first.menus[first.rows!.menus[0]!]!.map((row) => row.action);
+  assert.ok(actions.includes("download") && actions.includes("removeFromPlaylist"));
+  assert.ok(!actions.includes("delete"));
+  tree.root.findByType("viewport" as never).props.onCommand({
     nativeEvent: {
       scope: scope(),
-      gesture: 2,
-      id: 42,
-      action: "favorite",
-      item: `song:42@${scope()}`,
-      revision: lastUpdate().revision,
+      gesture: 1,
+      id: 5,
+      action: "download",
+      item: `song:5@${scope()}`,
+      revision: first.revision,
     },
   });
-  assert.deepEqual(state.ran, ["favorite"]);
+  assert.deepEqual(state.ran, ["yt:download:5"]);
   await act(async () => tree.unmount());
 });
 

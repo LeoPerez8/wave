@@ -23,7 +23,10 @@ export interface ViewportSwipe {
   readonly accessibilityLabel: string;
 }
 
-/** One row as the list shows it. [menu] is its plan's rows (shared by rows alike), or null. */
+/**
+ * One row as the list shows it. [menu] is its plan's rows (shared by rows alike), or null;
+ * [releaseLabel] its own Release Date entry ("Released 4 Mar 2021"), or "" for the catalogue's.
+ */
 export interface ViewportRow {
   readonly id: number;
   readonly title: string;
@@ -37,6 +40,7 @@ export interface ViewportRow {
   readonly left: ViewportSwipe | null;
   readonly right: ViewportSwipe | null;
   readonly menu: readonly NativeMenuRow[] | null;
+  readonly releaseLabel?: string | undefined;
 }
 
 /** The list's mode: what Find, Select, the layout and the theme change. */
@@ -60,6 +64,8 @@ export interface ViewportMode {
   readonly initialOffset: number;
   /** Offsets (dp) whose crossing the list reports at once. */
   readonly marks: readonly number[];
+  /** The least the list's content is tall (dp), so Find's field can scroll away; 0 for none. */
+  readonly minHeight?: number | undefined;
 }
 
 /** Rows as columns (`PlaylistRowsRecord`). */
@@ -76,6 +82,7 @@ export interface ViewportColumns {
   readonly right: number[];
   readonly menus: number[];
   readonly menuRevisions: number[];
+  readonly releaseLabels: string[];
 }
 
 /** One delta (`PlaylistUpdateRecord`). */
@@ -152,6 +159,7 @@ const sameRow = (a: ViewportRow, b: ViewportRow, key: string, bKey: string): boo
     sameCovers(a.covers, b.covers) &&
     sameSwipe(a.left, b.left) &&
     sameSwipe(a.right, b.right) &&
+    (a.releaseLabel ?? "") === (b.releaseLabel ?? "") &&
     key === bKey);
 
 const sameOrder = (a: readonly number[], b: readonly number[]): boolean =>
@@ -212,7 +220,10 @@ export const nextViewportUpdate = (
     const before = sent.get(row.id);
     if (before !== undefined && sameRow(before.row, row, before.menuKey, key)) continue;
     const keepsPlan =
-      before !== undefined && before.menuKey === key && before.row.title === row.title;
+      before !== undefined &&
+      before.menuKey === key &&
+      before.row.title === row.title &&
+      (before.row.releaseLabel ?? "") === (row.releaseLabel ?? "");
     const next = { row, menuKey: key, menuRevision: keepsPlan ? before.menuRevision : revision };
     sent.set(row.id, next);
     changed.push(next);
@@ -266,6 +277,7 @@ export const nextViewportUpdate = (
           right: [],
           menus: [],
           menuRevisions: [],
+          releaseLabels: [],
         };
   if (columns !== null)
     for (const { row, menuKey: key, menuRevision } of changed) {
@@ -281,6 +293,7 @@ export const nextViewportUpdate = (
       columns.right.push(swipeIndex(row.right));
       columns.menus.push(menuIndex(row.menu, key));
       columns.menuRevisions.push(menuRevision);
+      columns.releaseLabels.push(row.releaseLabel ?? "");
     }
 
   const published: PublishedViewport = {
@@ -304,7 +317,7 @@ export const nextViewportUpdate = (
       rows: columns,
       swipes,
       menus,
-      mode: modeChanged ? { ...mode, scope } : null,
+      mode: modeChanged ? { ...mode, minHeight: mode.minHeight ?? 0, scope } : null,
       checks: checksChanged,
       checked: checksChanged && checks !== null ? [...checks] : null,
       restoreId: previous === undefined && restore ? restore.anchorId : null,
@@ -327,11 +340,16 @@ export const viewportRowPlan = (
   if (position === undefined || sent === undefined || sent.row.menu === null) return undefined;
   const { mode } = published;
   const movable = mode.reorderable && !mode.finding && published.checked === null;
+  const label = sent.row.releaseLabel ?? "";
   return nativeRowMenuPlan({
     item: `${mode.menuPrefix}:${id}@${published.scope}`,
     revision: sent.menuRevision,
     title: sent.row.title,
-    rows: sent.row.menu,
+    // A row's Release Date says its own date, as the native host draws it.
+    rows:
+      label === ""
+        ? sent.row.menu
+        : sent.row.menu.map((row) => (row.action === "releaseDate" ? { ...row, label } : row)),
     moves: {
       up: movable && position > 0 && mode.moveUp !== "" ? mode.moveUp : undefined,
       down:

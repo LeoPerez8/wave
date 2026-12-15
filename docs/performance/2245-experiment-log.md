@@ -116,3 +116,63 @@ newest song (`closedFollow.test.ts`).
 shows, the saved offset is restored once, and the next appearance restores nothing over the
 owner's scroll. `PlayerTargetTest` still keeps the drawn-hidden player `VISIBLE` while it lets taps
 through.
+
+## #2251, #2252: native Playlists review batch A2
+
+Baseline: `feat/2245-native-perf` at `42198e751`. No emulator session ran before merge (the lab
+is taken by #2254's benchmark), so every lab and field column below is **Pending**. What each
+change does is proven by Robolectric and `node:test` tests named in each entry.
+
+### 1. Revision-checked deltas: kept
+
+A delta is diffed from the state the worker applied it to. The host now dispatches it only on
+that exact base. On an older base it takes the newer state whole; a delta no newer than what the
+list shows is dropped. A source attaching a host hands over its state through `show`, which
+takes it whatever the host showed before. Before, attaching went through `apply`, and a host
+that had shown another source at a higher revision dropped the new source's state, so the list
+stayed on the old rows. Tests: `PlaylistViewportSourceTest` (a delta in flight across an attach,
+a host switching sources, rebase and drop).
+
+### 2. Sources go with their React context: kept
+
+Sources were kept in a process-wide map until JS released them, so a JS reload left every open
+list's dataset in memory. They are now kept per React context (`PlaylistViewportSources.of(appContext, key)`):
+the module's `OnDestroy` closes its context's sources, a closed source reaches no list, and a
+context collected without closing takes them with it (weak keys).
+
+### 3. Every row's whole menu ahead of the hold: kept, lab Pending
+
+Before, a playlist's song rows had a native plan only within 60 rows of where the list rested or
+was touched; a hold elsewhere went to JS for the React menu. Now every row is planned when the
+list is published. Core keys a one-song plan by what it turns on (`songMenuKey`,
+`ytSongMenuKey`): an album or artists count only as whether Go to leads anywhere. Each key is
+planned once (`itemActions`, `ytSongMenu`), and rows sharing it share one menu in the update.
+Each row's dated Release Date label travels in its own column (`releaseLabels`), and the host
+puts it into the plan. A 10,000-song test playlist publishes 2 menus. Core tests check that
+equal keys always plan the same actions over every combination of facts tried. Only rows with
+no native menu (unavailable entries) still open the React menu.
+
+**Cost to watch:** the menu memo walks every row when stars, dislikes, downloads or the route
+change, building each row's facts and key, without planning a menu. Lab cost on the weak profile
+with a 10,000-song playlist: **Pending**. Field: **Pending**.
+
+### 4. Parity with the React menus: kept
+
+- A streamed entry's native menu is `openYtSongActions`' plan (Core's `ytSongMenu`, from
+  `ytSongMenuInputsNow`), and a chosen row runs through `ytSongMenuChoices`.
+- Release Date says the song's date, as the React menu does.
+- Find's `minHeight` reaches the native list as a filler cell under the last row, so the field
+  can scroll away over a short result.
+- The Favorites Library entry's native menu has its download entries (Download Favorites, or
+  Cancel and Pause/Resume while on their way). They are planned from the store's
+  `favoritesMenuFacts`, read once per favorites or songs change, never per hold.
+
+### 5. Measured publish cost and an explicit cover key: kept, numbers Pending
+
+`playlists.publish` (JS: rows sent, rows shown, bytes, time to build the delta) and
+`playlists.apply` (native: decode, background diff and UI-thread apply, in ms) are marked as
+Home's `home.publish` and `home.apply` are. Bytes are counted only in perf builds. The cover's
+binding is kept by `PlaylistCoverKey`: URI, decode size, and the artwork revision (the cached
+file's content hash). A Fix Song or tag edit writes a new hash path and rebinds the cover; a
+rename, star, tick or menu change keeps it. Lab publish and apply costs: **Pending**. Field:
+**Pending**.

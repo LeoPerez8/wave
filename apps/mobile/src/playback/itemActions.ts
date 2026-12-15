@@ -13,6 +13,7 @@ import {
   toPlaylistSongs,
   unsearchedSongJob,
   type ActionItem,
+  type ActionSubject,
   type ActionSurface,
   type DislikedSongs,
   type FavoriteSource,
@@ -568,6 +569,18 @@ export const planSongNow = (
   target: ActionItems,
   here: string,
   find: FindInLibrary,
+  options: SongPlanOptions,
+): readonly ItemActionEntry<ArtistRow>[] =>
+  itemActions(songMenuSubjectNow(target, here, find, options));
+
+/**
+ * What `planSongNow` hands Core's `itemActions`: [target]'s facts as the stores hold them now.
+ * A list of thousands of songs keys it (Core's `songMenuKey`) and plans each key once (#2252).
+ */
+export const songMenuSubjectNow = (
+  target: ActionItems,
+  here: string,
+  find: FindInLibrary,
   {
     selectable,
     playing,
@@ -579,7 +592,7 @@ export const planSongNow = (
     missingSound = false,
     marks,
   }: SongPlanOptions,
-): readonly ItemActionEntry<ArtistRow>[] => {
+): ActionSubject<ArtistRow> => {
   const items = target.kind === "track" ? target.items : [];
   // As `usePlan` marks them.
   const facts = withDislikes(
@@ -588,7 +601,7 @@ export const planSongNow = (
     find,
     marks?.disliked ?? dislikedSongsNow(),
   );
-  return itemActions<ArtistRow>({
+  return {
     kind: "track",
     ...(ytMusic === undefined ? {} : { ytMusic }),
     items: downloads
@@ -608,7 +621,16 @@ export const planSongNow = (
       streamedArtists && hasStreamedSongs(target) ? streamedArtistContextNow() : undefined,
     playing,
     ownMagicQueue,
-  });
+  };
+};
+
+/**
+ * Release Date's entry for one song's [target] as its menu says it: with the date the song has
+ * ([find] is the Library as read, for a streamed song it has by now). Null for another target.
+ */
+export const releaseDateLabelNow = (target: ActionItems, find: FindInLibrary): string | null => {
+  const [only] = target.kind === "track" && target.items.length === 1 ? target.items : [];
+  return only === undefined ? null : releaseDateMenuLabel(releaseSongOf(only, find));
 };
 
 /**
