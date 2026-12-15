@@ -18,6 +18,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after } from "node:test";
+import { fixtureShell } from "./test-shell.ts";
 
 export const slash = (path: string) => path.replaceAll("\\", "/");
 export const pathSeparator = process.platform === "win32" ? ";" : ":";
@@ -48,12 +49,16 @@ export const exec = (
   options: { cwd: string; env?: NodeJS.ProcessEnv },
 ): Promise<Result> =>
   new Promise((resolve, reject) => {
-    const child = spawn(command, args, {
-      cwd: options.cwd,
-      env: options.env ?? { ...process.env, ...gitEnv },
-      windowsHide: true,
-      stdio: ["ignore", "pipe", "pipe"],
-    });
+    const child = spawn(
+      command === "bash" ? fixtureShell(options.env ?? process.env) : command,
+      args,
+      {
+        cwd: options.cwd,
+        env: options.env ?? { ...process.env, ...gitEnv },
+        windowsHide: true,
+        stdio: ["ignore", "pipe", "pipe"],
+      },
+    );
     let stdout = "";
     let stderr = "";
     child.stdout.setEncoding("utf8").on("data", (text: string) => (stdout += text));

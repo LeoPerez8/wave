@@ -16,6 +16,7 @@ import {
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { exec, fixture, git, gitEnv, pathSeparator, slash } from "./test-repo.ts";
+import { fixtureShell } from "./test-shell.ts";
 
 const gateScript = slash(fileURLToPath(new URL("../gate.sh", import.meta.url)));
 const hasFlock = spawnSync("flock", ["-V"], { windowsHide: true }).status === 0;
@@ -95,6 +96,8 @@ unset MSYS_NO_PATHCONV
 HOME="$(cygpath -u "${home}" 2>/dev/null || echo "${home}")" WAVE_TEST_OS=linux exec "$@"
 `,
   );
+  for (const tool of ["rustc", "cargo", "pnpm"])
+    script(bin + "/" + tool, "#!/bin/sh\necho fixture-version\n");
   if (!hasFlock) script(`${bin}/flock`, "#!/bin/sh\nexit 0\n");
   script(
     `${tools}/pnpm`,
@@ -155,6 +158,7 @@ const setup = async ({ withCheck = true, cloned = true } = {}) => {
   const env = {
     ...process.env,
     ...gitEnv,
+    SHARD: "",
     PATH: `${dir}/bin${pathSeparator}${process.env.PATH}`,
     WAVE_TEST_CHECKS: `${dir}/checks-calls`,
     WAVE_TEST_LOCK: `${dir}/lock-calls`,
@@ -197,13 +201,30 @@ const setup = async ({ withCheck = true, cloned = true } = {}) => {
 
 describe("gate.sh", { concurrency: true }, () => {
   describe("<branch>", () => {
-    it("reports reused jobs and requires separate Windows evidence after a phone edit", async () => {
+    it("requires fresh evidence after the candidate tree changes", async () => {
       const { main, home, branch, gate } = await setup();
       mkdirSync(`${main}/apps/mobile/src`, { recursive: true });
       const run = readFileSync(new URL("check.sh", import.meta.url), "utf8");
       // Run the real selector on both simulated platforms. The expensive steps are no-ops.
-      script(`${main}/scripts/ci/step.sh`, "#!/bin/sh\nexit 0\n");
+      script(
+        `${main}/scripts/ci/step.sh`,
+        `#!/bin/sh
+case "$1" in
+  "Build the audio addon") mkdir -p apps/desktop/native; : > apps/desktop/native/wave-audio.node; : > apps/desktop/native/wave-media.node ;;
+  "Build the JVM") mkdir -p apps/desktop/jvm/runtime/bin apps/desktop/jvm/runtime/lib; : > apps/desktop/jvm/wave-kotlin.jar; : > apps/desktop/jvm/runtime/bin/java; : > apps/desktop/jvm/runtime/lib/modules ;;
+esac
+exit 0
+`,
+      );
       await branch("fix/1-phone", {
+        ".gitignore": [
+          "node_modules",
+          "/apps/desktop/native/wave-audio.node",
+          "/apps/desktop/native/wave-media.node",
+          "/apps/desktop/jvm/wave-kotlin.jar",
+          "/apps/desktop/jvm/runtime/",
+          "",
+        ].join("\n"),
         "scripts/ci/changes.ts": readFileSync(new URL("changes.ts", import.meta.url), "utf8"),
         "scripts/ci/gate-reuse.ts": readFileSync(new URL("gate-reuse.ts", import.meta.url), "utf8"),
         "scripts/ci/check.sh": `#!/bin/bash
@@ -228,8 +249,10 @@ ${run}`,
       await git(main, "push", "-q", "origin", "fix/1-phone");
       const next = await gate("fix/1-phone");
       assert.equal(next.status, 0, next.stdout + next.stderr);
-      assert.match(next.stdout, /^reuse +linux +desktop-app +passed at /m);
-      assert.match(next.stdout, /^reuse +windows +desktop-build +passed at /m);
+      assert.match(next.stdout, /^pass +linux +desktop-app$/m);
+      assert.match(next.stdout, /^pass +linux +desktop-build$/m);
+      assert.match(next.stdout, /^pass +linux +desktop-checks$/m);
+      assert.match(next.stdout, /^pass +windows +desktop-build$/m);
       assert.match(next.stdout, /^pass +linux +android-bundle$/m);
       assert.match(next.stdout, /^pass +linux +tests$/m);
     });
@@ -238,10 +261,15 @@ ${run}`,
       const { branch, gate, onMain, lines } = await setup();
       await branch("feat/1-x", { "b.txt": "new" });
       assert.equal((await gate("feat/1-x")).status, 0);
+      assert.equal((await gate("feat/1-x")).status, 0);
       await onMain({ "jobs.txt": "static linux fail\n" });
       const changed = await gate("feat/1-x");
       assert.equal(changed.status, 1, changed.stdout + changed.stderr);
-      assert.deepEqual(lines("checks"), ["linux all --full", "linux all --full"]);
+      assert.deepEqual(lines("checks"), [
+        "linux all --full",
+        "linux all --full",
+        "linux all --full",
+      ]);
     });
 
     it("merges the branch with the newest origin/main in the WSL clone, installs, and passes", async () => {
@@ -445,33 +473,35 @@ ${run}`,
     );
 
     it("shows a gated commit's result again without running it, and --again runs it anew", async () => {
-      const { branch, gate, lines } = await setup();
+      const { main, home, branch, gate, lines } = await setup();
       await branch("feat/1-x", { "jobs.txt": "static linux pass\ntests linux fail\n" });
 
       const first = await gate("feat/1-x");
       assert.equal(first.status, 1, first.stdout + first.stderr);
       const again = await gate("feat/1-x");
       assert.equal(again.status, 1, again.stdout + again.stderr);
-      assert.match(
-        again.stderr,
-        /feat\/1-x at \w+ was gated at \d\d:\d\d, merged with origin\/main at \w+/,
-      );
+      assert.match(again.stderr, /retrying failed or incomplete units from the prior attempt/);
       assert.match(again.stdout, /^pass +linux +static$/m);
-      // The log it names is the commit's own, which the next gate doesn't clear.
       const log = again.stdout.match(/^FAIL +linux +tests +log: (\S+)$/m)?.[1];
       assert.ok(log && existsSync(log), again.stdout);
-      assert.deepEqual(lines("checks"), ["linux all --full"]);
+      const sha = await git(main, "rev-parse", "feat/1-x");
+      assert.equal(readdirSync(`${home}/.wave-gate/runs/${sha}/attempts`).length, 2);
+      assert.deepEqual(lines("checks"), ["linux all --full", "linux all --full"]);
 
       const anew = await gate("feat/1-x", "--again");
       assert.equal(anew.status, 1, anew.stdout + anew.stderr);
-      assert.deepEqual(lines("checks"), ["linux all --full", "linux all --full"]);
+      assert.deepEqual(lines("checks"), [
+        "linux all --full",
+        "linux all --full",
+        "linux all --full",
+      ]);
     });
 
     it("waits its turn behind an earlier gate, and runs nothing if the branch moved meanwhile", async () => {
       const { dir, main, home, branch, gate, lines } = await setup();
       await branch("feat/1-x", { "a.txt": "x\n" });
       // An earlier gate's ticket, held by a process that runs until it is killed.
-      const earlier = spawn("bash", ["-c", `echo $$ > "${dir}/earlier"; sleep 60; :`], {
+      const earlier = spawn(fixtureShell(), ["-c", `echo $$ > "${dir}/earlier"; sleep 60; :`], {
         stdio: "ignore",
         windowsHide: true,
       });
