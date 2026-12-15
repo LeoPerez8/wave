@@ -42,6 +42,7 @@ class HomeShelfTest {
   private val host = HomeViewportHost()
   private val actions = mutableListOf<Triple<String, String, NativeMenuCommand?>>()
   private val windows = mutableListOf<Int>()
+  private val timings = mutableListOf<Map<String, Any>>()
 
   @Before fun open() {
     activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
@@ -54,6 +55,10 @@ class HomeShelfTest {
 
       override fun window(first: Int) {
         windows += first
+      }
+
+      override fun timing(event: Map<String, Any>) {
+        timings += event
       }
     })
     val screen = FrameLayout(activity)
@@ -225,6 +230,19 @@ class HomeShelfTest {
     } finally {
       HomeCardView.evict = evict
     }
+  }
+
+  @Test fun aHoldReportsMenuTimingOnlyWhenTheShelfIsTimed() {
+    publish(shows(1, ticket(1), ticket(2)))
+    hold(ticketAt(0)!!)
+    assertTrue(menuHost().isShowing)
+    menuHost().cancel()
+    assertTrue(timings.isEmpty())
+    shelf.timed = true
+    hold(ticketAt(0)!!)
+    menuHost().cancel()
+    assertEquals(listOf("open", "focus", "dismiss"), timings.mapNotNull { it["phase"] })
+    assertTrue(timings.any { "readyMs" in it })
   }
 
   private fun preDrawListeners(): Int {

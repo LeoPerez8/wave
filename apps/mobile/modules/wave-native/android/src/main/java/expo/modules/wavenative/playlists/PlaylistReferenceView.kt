@@ -11,6 +11,7 @@ import android.view.MotionEvent
 import android.view.ViewConfiguration
 import android.widget.Button
 import expo.modules.kotlin.AppContext
+import expo.modules.wavenative.NativeGestures
 import expo.modules.wavenative.menu.NativeMenuCommand
 import expo.modules.wavenative.menu.NativeMenuHost
 import expo.modules.wavenative.menu.NativeMenuPlan
@@ -44,10 +45,6 @@ class PlaylistReferenceView(context: Context, appContext: AppContext) : ExpoView
   private var version = 0L
   var commandSink: ((Map<String, Any>) -> Unit)? = null
   var timingSink: ((Map<String, Any>) -> Unit)? = null
-  companion object {
-    /** The process-wide gesture sequence, shared with the menu host. */
-    fun nextGesture(): Long = NativeMenus.nextGesture()
-  }
   private var binding: JSONObject? = null
   private var plan: NativeMenuPlan? = null
   private var theme = NativeMenuTheme.DEFAULT
@@ -59,7 +56,7 @@ class PlaylistReferenceView(context: Context, appContext: AppContext) : ExpoView
     isClickable = true
     isLongClickable = true
     isFocusable = true
-    setOnClickListener { send("open", nextGesture()) }
+    setOnClickListener { send("open", NativeGestures.next()) }
     setOnLongClickListener { showMenu(SystemClock.uptimeMillis()); true }
   }
 
@@ -81,11 +78,7 @@ class PlaylistReferenceView(context: Context, appContext: AppContext) : ExpoView
     val data = json?.let(::JSONObject)
     val next = data?.let(::planOf)
     // A menu open from this row follows the row's newer plan; any other rebinding closes it.
-    menus()?.let { menus ->
-      val open = menus.showing
-      if (next == null || open == null || open.item != next.item) menus.dismiss(this)
-      else if (next.revision > open.revision) menus.update(next)
-    }
+    menus()?.follow(this, next)
     if (data == null || next == null) return
     theme = data.optJSONObject("theme")?.let(NativeMenuTheme::fromJson) ?: legacyTheme(data)
     if (!data.optBoolean("selecting")) {
@@ -121,8 +114,8 @@ class PlaylistReferenceView(context: Context, appContext: AppContext) : ExpoView
 
   override fun performAccessibilityAction(action: Int, arguments: android.os.Bundle?): Boolean {
     when (action) {
-      android.R.id.button1 -> leftSwipe?.let { send("left:" + it.action, nextGesture()); return true }
-      android.R.id.button2 -> rightSwipe?.let { send("right:" + it.action, nextGesture()); return true }
+      android.R.id.button1 -> leftSwipe?.let { send("left:" + it.action, NativeGestures.next()); return true }
+      android.R.id.button2 -> rightSwipe?.let { send("right:" + it.action, NativeGestures.next()); return true }
     }
     return super.performAccessibilityAction(action, arguments)
   }
@@ -151,7 +144,6 @@ class PlaylistReferenceView(context: Context, appContext: AppContext) : ExpoView
 
   override fun onDetachedFromWindow() {
     clearGesture()
-    menus()?.dismiss(this)
     super.onDetachedFromWindow()
   }
 
@@ -204,7 +196,7 @@ class PlaylistReferenceView(context: Context, appContext: AppContext) : ExpoView
         expire(event.eventTime)
         val tap = hold.release(version)
         clearGesture()
-        if (action != null) send("$side:" + action.action, nextGesture())
+        if (action != null) send("$side:" + action.action, NativeGestures.next())
         else if (tap) performClick()
       }
     }
@@ -238,7 +230,6 @@ class PlaylistReferenceView(context: Context, appContext: AppContext) : ExpoView
     if (!isAttachedToWindow || !hasWindowFocus() || !getLocalVisibleRect(anchor) || anchor.isEmpty) return
     val menus = menus() ?: return
     val key = data.getString("key")
-    val timing = { event: Map<String, Any> -> timingSink?.invoke(event) ?: onTiming(event) }
     menus.show(NativeMenuRequest(
       origin = this,
       plan = shown,
@@ -246,20 +237,16 @@ class PlaylistReferenceView(context: Context, appContext: AppContext) : ExpoView
       current = { plan },
       onAction = { command -> send(command.action, command.gesture, command) },
       onTiming = { event ->
-        when (event) {
-          is NativeMenuTiming.Phase -> if (timingSink == null) onTiming(mapOf("phase" to event.name,
-            "gesture" to event.gesture.toDouble(), "binding" to key, "atMs" to event.atMs))
-          is NativeMenuTiming.Presented -> timing(mutableMapOf<String, Any>("inputMs" to expiry.toDouble(),
-            "readyMs" to event.readyMs, "gesture" to event.gesture.toDouble(), "binding" to key)
-            .apply { event.drawMs?.let { put("drawMs", it) } })
-        }
+        val sink = timingSink
+        // A sink (the Playlists viewport's rows) takes presentations only; JS takes every mark.
+        if (sink == null) onTiming(event.event(expiry.toDouble(), key))
+        else if (event is NativeMenuTiming.Presented) sink(event.event(expiry.toDouble(), key))
       },
     ))
   }
 
   /** The Activity window's one menu host (React Native's views may wrap their Activity's context). */
-  private fun menus(): NativeMenuHost? = NativeMenus.hostOf(this)
-    ?: appContext.currentActivity?.takeUnless { it.isFinishing || it.isDestroyed }?.let(NativeMenus::host)
+  private fun menus(): NativeMenuHost? = NativeMenus.hostOf(this, appContext.currentActivity)
 
   /** Core's plan from the descriptor, or (the Playlists viewport until #2252) one built from its action labels. */
   private fun planOf(data: JSONObject): NativeMenuPlan? {

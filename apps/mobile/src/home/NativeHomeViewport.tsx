@@ -4,7 +4,7 @@ import { processColor, type NativeSyntheticEvent, type ViewProps } from "react-n
 import type { NativeMenuPlan } from "@wave/core";
 
 import { useLocalisation } from "@/localisation/localisation";
-import { perfMark } from "@/perf/perf";
+import { PERF_ENABLED, perfMark } from "@/perf/perf";
 import { useLongPressDelayMs } from "@/settings/longPressDelay";
 import { useThemeColor } from "@/theme/useThemeColor";
 
@@ -32,6 +32,8 @@ interface MenuTiming {
 
 interface NativeProps extends ViewProps {
   snapshot: string;
+  /** Whether the shelf sends its publish and menu timings: only a perf build marks them. */
+  timing: boolean;
   onWindow: (event: NativeSyntheticEvent<{ first: number }>) => void;
   onAction: (event: NativeSyntheticEvent<HomeViewportEvent>) => void;
   onTiming: (event: NativeSyntheticEvent<MenuTiming>) => void;
@@ -185,6 +187,7 @@ export function HomeViewport({
     <NativeHomeViewport
       {...props}
       snapshot={snapshot.text}
+      timing={PERF_ENABLED}
       onWindow={({ nativeEvent }) => onFirst?.(nativeEvent.first)}
       onTiming={({ nativeEvent: e }) => {
         if (e.publish !== undefined) {
