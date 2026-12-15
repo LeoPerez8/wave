@@ -11,7 +11,8 @@ import { en, type Catalogue } from "./catalogueEn.ts";
 import { APPEARANCES, readAppearance, storedAppearance } from "./appearance.ts";
 import { readGlassSettings, writeGlassSettings, type GlassSettings } from "./glassSettings.ts";
 import {
-  LAUNCHER_ICONS,
+  launcherIconById,
+  launcherIconFor,
   type LauncherBehaviour,
   type LauncherIcon,
   type LauncherIconSwitch,
@@ -81,9 +82,6 @@ export const readLookSnapshot = (stored: string): LookSnapshot => readStoredReco
 /** A snapshot as stored in a Look's row. */
 export const writeLookSnapshot = (snapshot: LookSnapshot): string => JSON.stringify(snapshot);
 
-const iconById = (id: unknown): LauncherIcon | undefined =>
-  LAUNCHER_ICONS.find((icon) => icon.id === id);
-
 /**
  * What applying the Look stores for each option it holds, as the settings
  * store it, over this phone's stored theme [currentTheme]: the saved colours
@@ -103,7 +101,7 @@ export const lookStoredSettings = (
   if (gradient !== undefined) stored.pageGradient = storedPageGradient(gradient);
   if (isRecord(snapshot.glass))
     stored.glass = writeGlassSettings(readGlassSettings(JSON.stringify(snapshot.glass)));
-  const icon = iconById(snapshot.icon);
+  const icon = launcherIconById(snapshot.icon);
   if (icon !== undefined) stored.icon = icon.id;
   return stored;
 };
@@ -177,7 +175,7 @@ export const lookIconSwitch = (
   launcher: LauncherBehaviour,
   { settings: { launcherIcon: text } }: Catalogue = en,
 ): LauncherIconSwitch | null => {
-  const icon = iconById(lookStoredSettings(snapshot, null).icon);
+  const icon = launcherIconById(lookStoredSettings(snapshot, null).icon);
   if (icon === undefined || icon.id === from.id) return null;
   return {
     icon,
@@ -692,6 +690,15 @@ export const communityLookRow = (look: GalleryLook): LookRow => ({
   published: false,
   updatedAt: 0,
 });
+
+/** Personal Looks restore their saved icon. A gallery author's separate icon choice stays local. */
+export const lookForApply = (look: LookRow): LookRow => {
+  if (communityLookId(look.id) === null) return look;
+  const snapshot = readLookSnapshot(look.snapshot);
+  if (!isRecord(snapshot.theme)) return look;
+  const icon = launcherIconFor(readThemeChoice(JSON.stringify(snapshot.theme))).id;
+  return { ...look, snapshot: writeLookSnapshot({ ...snapshot, icon }) };
+};
 
 const COMMUNITY_PREFIX = "community:";
 

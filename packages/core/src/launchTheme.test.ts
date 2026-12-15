@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 
 import {
   DEFAULT_THEME_CHOICE,
-  INK_PAIRS,
+  inkPairs,
   launchSplashThemes,
   THEME_SWATCHES,
   contrastRatio,
@@ -16,8 +16,17 @@ import {
 } from "./index.ts";
 import * as core from "./index.ts";
 
+const INK_PAIRS = inkPairs();
+
 /** The splash styles the build ships, built as the build plugin builds them. */
 const LAUNCH_SPLASH_THEMES = launchSplashThemes();
+
+test("mint and pink keep their splash style after the alias reduction (#2267)", () => {
+  const style = LAUNCH_SPLASH_THEMES.find(
+    ({ choice }) => choice.primary === "inkbdf2d5" && choice.secondary === "inkf8c8dc",
+  );
+  assert.equal(style?.name, "Wl.0.0.1q.1r");
+});
 
 /** A choice; a former preset id (#794) reads as Wave reads it now, custom and saved. */
 const choose = (change: Partial<ThemeChoice>): ThemeChoice =>
@@ -216,7 +225,7 @@ describe("launchTheme", () => {
     assert.equal(names.size, INK_PAIRS.length - 1);
     for (const name of names) {
       assert.match(name, /^[A-Za-z][A-Za-z0-9_.]*$/);
-      assert.ok(name.length <= 10, `compact Android style name: ${name}`);
+      assert.ok(name.length <= 12, `compact Android style name: ${name}`);
     }
   });
 
@@ -281,7 +290,7 @@ describe("launchTheme", () => {
   });
 
   test("a custom colour can still match a preset ink", () => {
-    const custom = choose({ light: "sand", primary: "custom", customPrimary: "#0d2350" });
+    const custom = choose({ light: "sand", primary: "custom", customPrimary: "#79aff5" });
     assert.equal(
       launchTheme(custom).splashTheme,
       launchTheme(choose({ light: "sand", primary: "blue" })).splashTheme,

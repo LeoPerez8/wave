@@ -4,8 +4,8 @@ import { test } from "node:test";
 import {
   DEFAULT_THEME_CHOICE,
   INK_PALETTE,
-  INK_PAIRS,
-  LAUNCHER_ICONS,
+  inkPairs,
+  launcherIcons,
   PASTEL_CHROMA_THRESHOLD,
   THEME_SWATCHES,
   chooseCustomInk,
@@ -15,6 +15,9 @@ import {
   contrastRatio,
   readThemeChoice,
 } from "./index.ts";
+
+const LAUNCHER_ICONS = launcherIcons();
+const INK_PAIRS = inkPairs();
 
 /** The orange tones (#1005) as [id, light, dark]; the dark tone sits on the icon. */
 const ORANGE_TONES: readonly (readonly [string, string, string])[] = [
@@ -34,11 +37,15 @@ test("custom cyan and red take the vivid inks their dark theme shows (#654)", ()
   assert.equal(pair.secondary.dark, "#ff1a1d");
 });
 
-test("pastel cyan and mint stay with presets in either wave", () => {
+test("pastel cyan, mint and pink stay light in either wave", () => {
   for (const group of ["primary", "secondary"] as const) {
-    for (const hex of ["#b5ecf5", "#bdf2d5"]) {
+    for (const [hex, expected] of [
+      ["#b5ecf5", "#ffffff"],
+      ["#bdf2d5", "#bdf2d5"],
+      ["#f8c8dc", "#f8c8dc"],
+    ] as const) {
       const pair = inkPairFor(chooseCustomInk(DEFAULT_THEME_CHOICE, group, hex));
-      assert.equal(pair[group].kind, "preset", `${group} ${hex}`);
+      assert.equal(pair[group].dark, expected, `${group} ${hex}`);
     }
   }
 });
@@ -81,7 +88,7 @@ test("the pastel guard ends at dark-ink OKLCH chroma 0.12", () => {
   // These corrected dark inks have chroma 0.11989 and 0.12099, respectively.
   assert.equal(
     inkPairFor(chooseCustomInk(DEFAULT_THEME_CHOICE, "primary", "#47d5e5")).primary.id,
-    "sky",
+    "ink44bbcc",
   );
   assert.equal(
     inkPairFor(chooseCustomInk(DEFAULT_THEME_CHOICE, "primary", "#45d5e6")).primary.id,
@@ -90,10 +97,10 @@ test("the pastel guard ends at dark-ink OKLCH chroma 0.12", () => {
 });
 
 test("matching uses the corrected dark ink rather than the raw pick", () => {
-  // This dark navy displays as #798693 in the app. Its raw pick would match Teal.
+  // This dark navy displays as #798693 in the app. The closest ink to that corrected tone is grey.
   assert.equal(
     inkPairFor(chooseCustomInk(DEFAULT_THEME_CHOICE, "primary", "#001932")).primary.id,
-    "blue",
+    "ink858585",
   );
 });
 
@@ -120,10 +127,15 @@ const FIRST_25 = [
   "white",
 ];
 
-test("the palette supplies 27 inks, the first 25 where they were, and all 729 uniquely named pairs (#1005)", () => {
+test("the palette supplies 63 inks, the first 27 where they were, and all 3969 uniquely named pairs (#1005)", () => {
   assert.deepEqual(
-    INK_PALETTE.map((ink) => ink.id),
+    INK_PALETTE.slice(0, 27).map((ink) => ink.id),
     [...FIRST_25, "vivid39", "vivid49"],
+  );
+  assert.equal(new Set(INK_PALETTE.map((ink) => ink.dark)).size, 63);
+  assert.equal(
+    launcherIconFor(chooseCustomInk(DEFAULT_THEME_CHOICE, "primary", "#aaaaaa")).top,
+    "#aaaaaa",
   );
   assert.deepEqual(INK_PALETTE[24], {
     id: "white",
@@ -131,11 +143,11 @@ test("the palette supplies 27 inks, the first 25 where they were, and all 729 un
     light: "#121b1d",
     dark: "#ffffff",
   });
-  assert.equal(INK_PAIRS.length, 729);
-  assert.equal(new Set(INK_PAIRS.map((pair) => pair.id)).size, 729);
+  assert.equal(INK_PAIRS.length, 3969);
+  assert.equal(new Set(INK_PAIRS.map((pair) => pair.id)).size, 3969);
   for (const primary of INK_PALETTE) {
     for (const secondary of INK_PALETTE) {
-      const pair = INK_PAIRS.find((pair) => pair.id === `${primary.id}_${secondary.id}`);
+      const pair = INK_PAIRS.find((candidate) => candidate.id === `${primary.id}_${secondary.id}`);
       assert.deepEqual(pair, { id: `${primary.id}_${secondary.id}`, primary, secondary });
       assert.match(pair.id, /^[a-z][a-z0-9_]*$/);
     }
@@ -239,8 +251,8 @@ test("colours already near an ink keep it with the oranges", () => {
     ["#9000ff", "vivid299"],
     ["#ff008b", "vivid359"],
     ["#89cff0", "sky"],
-    ["#f8c8dc", "rose"],
-    ["#001932", "blue"],
+    ["#f8c8dc", "inkf8c8dc"],
+    ["#001932", "ink858585"],
   ] as const)
     assert.equal(
       inkPairFor(chooseCustomInk(DEFAULT_THEME_CHOICE, "primary", hex)).primary.id,
@@ -269,7 +281,7 @@ test("launcher icons use the shared palette for both waves", () => {
     top: "#00e5ff",
     bottom: "#ff1a1d",
   });
-  assert.equal(LAUNCHER_ICONS.length, 729);
+  assert.equal(LAUNCHER_ICONS.length, 3969);
   for (const pair of INK_PAIRS) {
     assert.deepEqual(
       LAUNCHER_ICONS.find((icon) => icon.id === pair.id),

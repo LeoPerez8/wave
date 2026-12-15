@@ -309,10 +309,10 @@ declare class WaveNativeModule extends NativeModule<WaveNativeEvents> {
   /** Deletes playlist images and originals Wave saved; other paths are left alone. */
   deletePlaylistImages(paths: readonly string[]): Promise<void>;
   /**
-   * Makes `alias` (one of `aliases`, activity-alias names without the package)
+   * Makes `alias` (an activity-alias name without the package)
    * Wave's launcher icon. It switches once Wave leaves the screen.
    */
-  setLauncherIcon(alias: string, aliases: readonly string[]): Promise<void>;
+  setLauncherIcon(alias: string): Promise<void>;
   /**
    * Shows `alias`'s icon (an activity-alias name without the package) on
    * Wave's task in Recents, from now and whenever Wave's screen starts; null

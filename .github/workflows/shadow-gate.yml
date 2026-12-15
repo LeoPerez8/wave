@@ -1,0 +1,262 @@
+name: Shadow integration gate
+
+on:
+  push:
+    branches: ["shadow/gate/**"]
+  workflow_dispatch:
+    inputs:
+      candidate_sha:
+        description: Exact candidate commit; empty uses the selected dispatch commit
+        required: false
+        default: ""
+        type: string
+      main_sha:
+        description: Exact origin/main commit; empty pins its current tip when the run starts
+        required: false
+        default: ""
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: shadow-gate-${{ inputs.candidate_sha || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  source:
+    name: Pin candidate and current main
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      head: ${{ steps.pin.outputs.head }}
+      main: ${{ steps.pin.outputs.main }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          ref: ${{ inputs.candidate_sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Pin exact comparison inputs
+        id: pin
+        env:
+          CANDIDATE_SHA: ${{ inputs.candidate_sha || github.sha }}
+          REQUESTED_MAIN_SHA: ${{ inputs.main_sha }}
+        run: |
+          git fetch --no-tags origin main
+          CURRENT_MAIN="$(git rev-parse FETCH_HEAD)"
+          echo "head=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "main=$CURRENT_MAIN" >> "$GITHUB_OUTPUT"
+          test "$(git rev-parse HEAD)" = "$CANDIDATE_SHA"
+          test -z "$REQUESTED_MAIN_SHA" || test "$CURRENT_MAIN" = "$REQUESTED_MAIN_SHA"
+
+  linux:
+    name: Linux / ${{ matrix.part }}
+    strategy:
+      fail-fast: false
+      matrix:
+        part:
+          [
+            static,
+            canvas,
+            native-tests,
+            android-bundle,
+            desktop-checks,
+            desktop-build,
+            tests-1,
+            tests-2,
+            tests-3,
+            tests-4,
+            tests-5,
+          ]
+    needs: source
+    # Match desktop CI's Electron-compatible image.
+    runs-on: ${{ startsWith(matrix.part, 'desktop-') && 'ubuntu-22.04' || 'ubuntu-latest' }}
+    permissions:
+      contents: read
+    outputs:
+      observed_head: ${{ steps.source.outputs.head }}
+      observed_main: ${{ steps.source.outputs.main }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          ref: ${{ needs.source.outputs.head }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Merge the selected main base
+        id: source
+        env:
+          CANDIDATE_SHA: ${{ needs.source.outputs.head }}
+          MAIN_SHA: ${{ needs.source.outputs.main }}
+        run: |
+          git fetch --no-tags origin main
+          CURRENT_MAIN="$(git rev-parse FETCH_HEAD)"
+          echo "head=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "main=$CURRENT_MAIN" >> "$GITHUB_OUTPUT"
+          test "$CURRENT_MAIN" = "$MAIN_SHA"
+          test "$(git rev-parse HEAD)" = "$CANDIDATE_SHA"
+          git -c user.name='Wave shadow gate' -c user.email=shadow@wave.invalid merge --no-edit "$MAIN_SHA"
+          echo "Merged tree: $(git rev-parse HEAD^{tree})" >> "$GITHUB_STEP_SUMMARY"
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Install system dependencies
+        if: startsWith(matrix.part, 'desktop-')
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends build-essential pkg-config xvfb dbus playerctl libasound2-dev libdbus-1-dev libfuse2
+      - uses: ./.github/actions/pnpm-store
+      - name: Install workspace
+        run: pnpm install --frozen-lockfile
+      - name: Install Playwright browser dependencies
+        if: matrix.part == 'canvas'
+        run: pnpm --filter @wave/mobile exec playwright install --with-deps --only-shell chromium
+      - name: check.sh secret-scan
+        if: matrix.part == 'static'
+        run: env -u GITHUB_ACTIONS -u GITHUB_EVENT_NAME bash scripts/ci/check.sh secret-scan --full
+      - name: check.sh static
+        if: matrix.part == 'static'
+        run: env -u GITHUB_ACTIONS -u GITHUB_EVENT_NAME bash scripts/ci/check.sh static --full
+      - name: check.sh react-doctor
+        if: matrix.part == 'static'
+        run: env -u GITHUB_ACTIONS -u GITHUB_EVENT_NAME bash scripts/ci/check.sh react-doctor --full
+      - name: check.sh canvas
+        if: matrix.part == 'canvas'
+        run: env -u GITHUB_ACTIONS -u GITHUB_EVENT_NAME bash scripts/ci/check.sh canvas --full
+      - name: check.sh native-tests
+        if: matrix.part == 'native-tests'
+        run: env -u GITHUB_ACTIONS -u GITHUB_EVENT_NAME bash scripts/ci/check.sh native-tests --full
+      - name: check.sh android-bundle
+        if: matrix.part == 'android-bundle'
+        run: env -u GITHUB_ACTIONS -u GITHUB_EVENT_NAME bash scripts/ci/check.sh android-bundle --full
+      - name: check.sh desktop-checks
+        if: matrix.part == 'desktop-checks'
+        run: env -u GITHUB_ACTIONS -u GITHUB_EVENT_NAME bash scripts/ci/check.sh desktop-checks --full
+      - name: check.sh desktop-build
+        if: matrix.part == 'desktop-build'
+        run: env -u GITHUB_ACTIONS -u GITHUB_EVENT_NAME bash scripts/ci/check.sh desktop-build --full
+      - name: check.sh desktop-app
+        if: matrix.part == 'desktop-build'
+        run: env -u GITHUB_ACTIONS -u GITHUB_EVENT_NAME bash scripts/ci/check.sh desktop-app --full
+      - name: check.sh tests
+        if: startsWith(matrix.part, 'tests-')
+        env:
+          PART: ${{ matrix.part }}
+        run: |
+          export SHARD="${PART#tests-}/5"
+          bash scripts/ci/check.sh tests --full
+
+  windows:
+    name: Windows / ${{ matrix.part }}
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [checks, app]
+    needs: source
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    outputs:
+      observed_head: ${{ steps.source.outputs.head }}
+      observed_main: ${{ steps.source.outputs.main }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          ref: ${{ needs.source.outputs.head }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Merge the selected main base
+        id: source
+        env:
+          CANDIDATE_SHA: ${{ needs.source.outputs.head }}
+          MAIN_SHA: ${{ needs.source.outputs.main }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$CANDIDATE_SHA"
+          git fetch --no-tags origin main
+          CURRENT_MAIN="$(git rev-parse FETCH_HEAD)"
+          echo "head=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "main=$CURRENT_MAIN" >> "$GITHUB_OUTPUT"
+          test "$CURRENT_MAIN" = "$MAIN_SHA"
+          test "$(git rev-parse HEAD)" = "$CANDIDATE_SHA"
+          git -c user.name='Wave shadow gate' -c user.email=shadow@wave.invalid merge --no-edit "$MAIN_SHA"
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: ./.github/actions/pnpm-store
+      - name: Install workspace
+        run: pnpm install --frozen-lockfile
+      - name: check.sh desktop-checks
+        if: matrix.part == 'checks'
+        run: bash scripts/ci/check.sh desktop-checks --full
+      - name: check.sh desktop-build
+        if: matrix.part == 'app'
+        run: bash scripts/ci/check.sh desktop-build --full
+      # The Windows runner has its privacy switch for apps' use of the microphone off, so Wave
+      # rightly says Microphone access is off and Recognize's spec can't listen. Turn it on, for
+      # desktop apps too, as on a computer that allows them; Chromium's fake device does the rest.
+      - name: Allow the microphone
+        if: matrix.part == 'app'
+        shell: pwsh
+        run: |
+          $store = 'Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone'
+          foreach ($key in "HKLM:\$store", "HKCU:\$store", "HKCU:\$store\NonPackaged") {
+            New-Item -Path $key -Force | Out-Null
+            Set-ItemProperty -Path $key -Name Value -Value Allow
+          }
+
+      - name: check.sh desktop-app
+        if: matrix.part == 'app'
+        run: bash scripts/ci/check.sh desktop-app --full
+
+  compare:
+    name: Compare shadow evidence
+    if: always()
+    needs: [source, linux, windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - name: Record comparator inputs
+        env:
+          CANDIDATE_SHA: ${{ needs.source.outputs.head }}
+          MAIN_SHA: ${{ needs.source.outputs.main }}
+          SOURCE_RESULT: ${{ needs.source.result }}
+          LINUX_RESULT: ${{ needs.linux.result }}
+          LINUX_HEAD: ${{ needs.linux.outputs.observed_head }}
+          LINUX_MAIN: ${{ needs.linux.outputs.observed_main }}
+          WINDOWS_RESULT: ${{ needs.windows.result }}
+          WINDOWS_HEAD: ${{ needs.windows.outputs.observed_head }}
+          WINDOWS_MAIN: ${{ needs.windows.outputs.observed_main }}
+        run: |
+          node scripts/ci/shadow-comparator.ts --record
+          cat shadow-evidence.json >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: shadow-gate-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          path: shadow-evidence.json
+          if-no-files-found: error
+          retention-days: 30

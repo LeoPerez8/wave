@@ -2,11 +2,13 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { LAUNCHER_ICONS } from "@wave/core";
+import { launcherIcons } from "@wave/core";
 import type { AndroidConfig } from "expo/config-plugins";
 
 import { addLauncherAliases } from "./launcherIcons.ts";
 import { addShareShortcuts, shareShortcutFiles, type ManifestEntry } from "./shareShortcut.ts";
+
+const LAUNCHER_ICONS = launcherIcons();
 
 type Manifest = AndroidConfig.Manifest.AndroidManifest;
 
@@ -54,7 +56,7 @@ describe("addShareShortcuts", () => {
     const manifest = addShareShortcuts(addLauncherAliases(prebuildManifest()));
     const aliases = application(manifest)["activity-alias"] ?? [];
     assert.equal(aliases.length, LAUNCHER_ICONS.length);
-    assert.equal(aliases.length, 729);
+    assert.equal(aliases.length, 3969);
     for (const alias of aliases) {
       assert.deepEqual(shortcutsResources(alias), ["@xml/shortcuts"], alias.$?.["android:name"]);
     }
