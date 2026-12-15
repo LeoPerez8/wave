@@ -64,9 +64,9 @@ const setup = async ({ takeLane = true } = {}) => {
     writeFileSync(`${dir}/pnpm-calls`, "");
     return lines;
   };
-  /** Pushes a ticket branch off main that writes the given files. */
-  const ticket = async (branch: string, files: Record<string, string>) => {
-    await git(main, "switch", "-q", "-c", branch, "origin/main");
+  /** Pushes a ticket branch from the given base that writes the given files. */
+  const ticket = async (branch: string, files: Record<string, string>, base = "origin/main") => {
+    await git(main, "switch", "-q", "-c", branch, base);
     for (const [path, text] of Object.entries(files)) writeFileSync(`${main}/${path}`, text);
     await git(main, "add", ".");
     await git(main, "commit", "-q", "-m", branch);
@@ -116,6 +116,28 @@ describe("merge-ticket.sh", { concurrency: true }, () => {
     await git(main, "fetch", "-q", "origin");
     for (const branch of ["feat/1-a", "feat/2-b"])
       await git(main, "merge-base", "--is-ancestor", `origin/${branch}`, "origin/feat/9-int");
+  });
+
+  it("starts a dependent ticket from the integration tip after its blocker lands", async () => {
+    const { main, lane, ticket, merge } = await setup();
+    await ticket("feat/1-a", { "packages/core/a.ts": "export const a = 2;\n" });
+    assert.equal((await merge("feat/1-a")).status, 0);
+    await git(main, "fetch", "-q", "origin");
+
+    await ticket(
+      "feat/2-b",
+      { "packages/core/b.ts": "export const b = 2;\n" },
+      "origin/feat/9-int",
+    );
+    const dependentBase = await git(main, "rev-parse", "feat/2-b^");
+    assert.equal(dependentBase, await git(main, "rev-parse", "origin/feat/9-int"));
+    assert.equal((await merge("feat/2-b")).status, 0);
+
+    const integrated = await git(lane, "rev-parse", "HEAD");
+    await git(main, "fetch", "-q", "origin");
+    for (const branch of ["feat/1-a", "feat/2-b"])
+      await git(main, "merge-base", "--is-ancestor", `origin/${branch}`, integrated);
+    assert.equal(await git(lane, "show", "--format=%s", "--no-patch", "HEAD"), "Merge feat/2-b");
   });
 
   it("installs in the lane only when the merge changed the lockfile", async () => {
