@@ -247,6 +247,22 @@ Scans (the app log's "Scan done" lines):
 | reference, quiet   | incremental, nothing read | main+viewport |  24 |                0 |   3.3 |  2.7–9.5 |   6.4 | 3.9, 2.9     |         0.0 |
 | reference, quiet   | incremental, nothing read | main+menus    |  23 |                0 |   4.5 | 2.9–28.0 |   8.5 | 3.5, 5.4     |         0.0 |
 
+## What the baseline taught
+
+The reference data includes missing presentations and restarts. A successful process exit alone
+does not establish that Android presented the requested screen. Preserve failed attempts in the
+denominator and check the presented content against the trace before interpreting a gain.
+The switches here compare variants built from 5df930132. They cannot isolate subsequent changes
+to Library, Related, Search or release-date reads.
+
+## KEEP or REVERT
+
+Compare each isolated change with its control on the same fixture and workload for at least three
+paired rounds. Use each control's minimum and maximum round medians as the observed baseline
+range. Report the paired differences and the pooled nearest-rank tails alongside that range.
+Revert a change whose gain stays inside run-to-run variation or that regresses memory, scan speed
+or smoothness. A missing comparison remains pending and blocks promotion.
+
 ## Field
 
 Pending per-device ti logs.
