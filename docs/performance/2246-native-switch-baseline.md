@@ -249,6 +249,14 @@ Scans (the app log's "Scan done" lines):
 
 ## What the baseline taught
 
+The first attempt at round three on 1.70.0-ti ran during high host activity. Android recorded
+an input dispatch ANR at 18:31:43 UTC on 15 December during the Home card hold. The launcher
+replaced Wave and the runner skipped the remaining holds despite returning exit code zero.
+The playlist hold then failed to find the Playlists tab. The harness archived this attempt
+under `discarded/reference-quiet/1.70.0-ti-r3-attempt1` and restarted the entire arm.
+Count this as a failed session even if its replacement succeeds. It cannot establish whether
+the integration build has the same problem.
+
 The reference data includes missing presentations and restarts. A successful process exit alone
 does not establish that Android presented the requested screen. Preserve failed attempts in the
 denominator and check the presented content against the trace before interpreting a gain.
