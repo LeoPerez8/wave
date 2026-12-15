@@ -70,3 +70,17 @@ response and menu log marks. Capture the surface ID even if gfxinfo has no prese
 clock, then join it to the same Activity surface and compositor display token offline.
 A missing or ambiguous match stays unverified. See `2246-native-switch-baseline.md`.
 Field pending.
+
+**#2246, Lab, host contention.** A round-one tabs boot settled at guest load 2.80.
+Round-three Home reached 21.14 during a build and concurrent test jobs. Android showed
+two ANR dialogs and Next track disappeared. A second Home boot settled at 1.17 but still
+showed an ANR before the first tab. A production boot settled at 0.91, then showed an
+ANR after the first tab. Quarantine the affected captures. Reserve build time between
+arms and verify both the guest load and the absence of interruptions during measurement.
+
+**#2246, Lab, attribution.** The Perfetto smoke trace contained 111 main-thread binder
+calls from Wave to `system_server` without AIDL names. Counting them all as WindowManager
+would overstate the evidence. Report named window calls separately and leave the rest
+unidentified. Touch-down to the JS callback and handler to response are proxies. The
+intentional hold interval does not measure thread congestion. For typed input, the first
+app mark starts processing and the key event arrival time is unknown.
