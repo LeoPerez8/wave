@@ -254,7 +254,8 @@ export const withTraceDisplays = (data: Results): Results => {
   const steps = [...data.steps];
   for (const trace of data.traces) {
     const matches = (s: MeasuredStep) =>
-      (s.pendingFrames?.length || (s.singleTap && s.interactionMarks?.length)) &&
+      (s.pendingFrames?.length ||
+        ((s.singleTap || s.completeBurst) && s.interactionMarks?.length)) &&
       s.run === trace.run &&
       trace.name === `${s.run}-${s.scenario}-${s.variant}`;
     if (!steps.some(matches)) continue;
@@ -266,7 +267,8 @@ export const withTraceDisplays = (data: Results): Results => {
         ...(step.displayFrames ?? []),
         ...correlateFrames(step.pendingFrames ?? [], csv, offset),
       ];
-      const nativeLift = step.singleTap ? correlateLift(step.touchAt, csv, offset) : undefined;
+      const nativeLift =
+        step.singleTap || step.completeBurst ? correlateLift(step.touchAt, csv, offset) : undefined;
       steps[i] = {
         ...step,
         displayFrames,

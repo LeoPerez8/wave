@@ -67,6 +67,8 @@ export type MeasuredStep = StepRecord & {
   readonly inputLoads?: readonly string[];
   /** Performed a single tap. A drag can open a panel before the lift. */
   readonly singleTap?: boolean;
+  /** Runner saw every touch of a burst anchored on its last input. */
+  readonly completeBurst?: boolean;
   readonly nativeLift?: { downMs: number; liftMs: number; handlerMs: number };
   /** Both ends of a viewport revision on the JS clock. A missing end remains visible. */
   readonly viewportMarks?: readonly { name: string; at: number; detail: string }[];

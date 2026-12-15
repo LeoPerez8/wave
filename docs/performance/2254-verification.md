@@ -22,8 +22,9 @@ edit the lane during these temporary substitutions.
 
 The lab build temporarily traces ACTION_UP in the generated Activity. The trace gives the
 MotionEvent down time, lift time and Activity dispatch entry. Only a single tap with an exact,
-unique down-time match and dispatch before content can resolve a fallback lift. Swipes, bursts
-and ambiguous matches stay unresolved. This does not relax the separate requirements for an
+unique down-time match and dispatch before content can resolve a fallback lift. A rapid burst
+requires all ten touches and a matching native and app lift timestamp for the last tap.
+Swipes and ambiguous matches stay unresolved. This does not relax the separate requirements for an
 actionable content timestamp, exact draw completion and matching presented surface token.
 
 | Control       | Candidate     | Difference under test                                              |

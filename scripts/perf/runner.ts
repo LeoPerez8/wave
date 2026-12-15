@@ -634,6 +634,12 @@ export const runPerf = async (
       index: position.index,
       ...metrics,
       ...(step.action.kind === "tap" ? { singleTap: true } : {}),
+      ...(step.action.kind === "taps" && step.anchor === "last"
+        ? {
+            completeBurst:
+              perf?.entries.filter((e) => e.kind === "touch").length === step.action.targets.length,
+          }
+        : {}),
       flushComplete: perf?.complete ?? null,
       ...(launched === null
         ? {}

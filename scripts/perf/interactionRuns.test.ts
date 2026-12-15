@@ -123,6 +123,39 @@ test("paired windows require the full plan, matching workloads and three distinc
   );
 });
 
+test("a burst needs every touch and an exact lift for its last tap, even when earlier tabs settled", () => {
+  const burst = {
+    scenario: "rapid-tabs",
+    flushComplete: true,
+    touchAt: 70,
+    completeBurst: true,
+    nativeLift: { downMs: 70, liftMs: 75, handlerMs: 78 },
+    interactionMarks: [10, 75].map((inputMs) =>
+      JSON.stringify({
+        id: inputMs,
+        kind: "tab",
+        inputMs,
+        origin: "lift",
+        outcome: "settled",
+        contentMs: 80,
+        drawMs: 90,
+      }),
+    ),
+    displayFrames: [{ token: "a", atMs: 95, completedMs: 90, deadlineMs: 96 }],
+  };
+  const resolve = (s: typeof burst) => resolveAttempts(windowFromSteps("one", "tab", [s]))[0];
+  assert.equal(resolve(burst)?.outcome, "presented");
+  assert.equal(resolve({ ...burst, completeBurst: false })?.outcome, "missing");
+  assert.equal(
+    resolve({ ...burst, interactionMarks: burst.interactionMarks.slice(0, 1) })?.outcome,
+    "missing",
+  );
+  assert.equal(
+    resolve({ ...burst, nativeLift: { ...burst.nativeLift, downMs: 69 } })?.outcome,
+    "missing",
+  );
+});
+
 test("only a traced lift from the same touch repairs a fallback origin", () => {
   const step = {
     flushComplete: true,

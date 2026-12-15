@@ -180,15 +180,32 @@ export function windowFromSteps(
   action: string,
   steps: readonly (Pick<
     MeasuredStep,
-    "interactionMarks" | "displayFrames" | "flushComplete" | "nativeLift" | "singleTap"
-  > & { touchAt?: number | null })[],
+    | "interactionMarks"
+    | "displayFrames"
+    | "flushComplete"
+    | "nativeLift"
+    | "singleTap"
+    | "completeBurst"
+  > & { touchAt?: number | null; scenario?: string })[],
 ): TraceWindow {
   const frames: TraceWindow["frames"][number][] = [];
   const events: TraceWindow["events"][number][] = [];
   for (const [i, step] of steps.entries()) {
+    const lift = step.nativeLift;
     const marks = (step.interactionMarks ?? [])
       .map((raw) => JSON.parse(raw))
-      .filter((m) => m.kind === action);
+      .filter((m) => m.kind === action)
+      .filter(
+        (m) =>
+          step.scenario !== "rapid-tabs" ||
+          (step.completeBurst &&
+            lift &&
+            step.touchAt === lift.downMs &&
+            lift.downMs <= lift.liftMs &&
+            lift.liftMs <= lift.handlerMs &&
+            m.origin === "lift" &&
+            m.inputMs === lift.liftMs),
+      );
     const displayed = step.displayFrames ?? [];
     for (const f of displayed) {
       if (f.deadlineMs !== null)
@@ -204,7 +221,6 @@ export function windowFromSteps(
       continue;
     }
     const m = marks[0];
-    const lift = step.nativeLift;
     const traced =
       step.singleTap &&
       m.origin === "fallback" &&

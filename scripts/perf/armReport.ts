@@ -53,7 +53,7 @@ export const CONTRACT = {
 export const KIND_OF: Readonly<Record<string, string>> = {
   "tab-first/first": "tab",
   "tab-switch/tab": "tab",
-  "rapid-tabs/tabs": "tab",
+  "rapid-tabs/burst": "tab",
   "push-library/push": "push",
   "push-library/pop": "pop",
   "push-settings/push": "push",
