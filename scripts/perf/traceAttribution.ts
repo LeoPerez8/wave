@@ -168,6 +168,7 @@ export const attribute = (
   pkg: string,
   windows: readonly AttemptWindow[],
 ): Map<string, Record<Category, number>> => {
+  if (windows.length === 0) return new Map();
   const offset = parseClockOffset(
     query(
       trace,
@@ -182,32 +183,47 @@ export interface TracedStep {
   readonly scenario: string;
   readonly measure: string;
   readonly touchAt: number | null;
+  readonly fromMarkAt?: number;
+  readonly appStartup?: Readonly<Record<string, unknown>>;
   readonly responseMs: number | null;
 }
 
 /**
  * Each measured step's window: a hold from its delay elapsing to the menu's first frame (the app
- * log's line, after [warmupHolds] warm-up ones), any other step from the touch to its response.
+ * log's line, after [warmupHolds] warm-up ones), a cold launch to Home content, a fling for the
+ * configured observation period, other steps from their touch or typed mark to the response.
  * A step without both ends has no window.
  */
 export const stepWindows = (
   steps: readonly TracedStep[],
   menus: readonly { delayMs: number; firstFrameMs: number }[],
   warmupHolds: number,
+  observationMs?: number,
 ): AttemptWindow[] => {
   const held = menus.slice(warmupHolds);
   let hold = 0;
   return steps.flatMap((step, i): AttemptWindow[] => {
     const id = `${step.scenario}/${step.measure}#${i}`;
-    if (step.touchAt === null) return [];
+    if (step.scenario === "startup") {
+      const startMs = step.appStartup?.["startup.startTime"];
+      const endMs = step.appStartup?.["startup.contentAt"];
+      return typeof startMs === "number" &&
+        typeof endMs === "number" &&
+        endMs > startMs &&
+        step.appStartup?.["startup.contentCapped"] !== true
+        ? [{ id, startMs, endMs }]
+        : [];
+    }
     if (step.scenario.startsWith("hold-")) {
       const menu = held[hold++];
-      if (menu === undefined) return [];
+      if (menu === undefined || step.touchAt === null) return [];
       const startMs = step.touchAt + menu.delayMs;
       return [{ id, startMs, endMs: startMs + menu.firstFrameMs }];
     }
-    return step.responseMs === null
-      ? []
-      : [{ id, startMs: step.touchAt, endMs: step.touchAt + step.responseMs }];
+    const startMs = step.touchAt ?? step.fromMarkAt;
+    const duration = step.measure.startsWith("fling-") ? observationMs : step.responseMs;
+    return startMs !== undefined && duration != null && duration > 0
+      ? [{ id, startMs, endMs: startMs + duration }]
+      : [];
   });
 };

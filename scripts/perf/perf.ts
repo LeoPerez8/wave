@@ -715,7 +715,10 @@ ${describeRun(results)}`);
       results.steps.map((step) => ({ ...step, touchAt: step.touchAt ?? null })),
       menuLines(readFileSync(logFile, "utf8"), since),
       results.steps.some((step) => step.scenario.startsWith("hold-")) ? 1 : 0,
+      typeof results.run?.runner.windowMs === "number" ? results.run.runner.windowMs : undefined,
     );
+    if (windows.length === 0)
+      throw new Error(`No matched attempt windows in ${file} and ${logFile}`);
     const byWindow = attribute(trace, fixture.package, windows);
     const lines = [`${windows.length} attempts traced in ${trace}`, ""];
     lines.push("| Where the time went | p50 ms | range ms |", "| --- | --: | --: |");

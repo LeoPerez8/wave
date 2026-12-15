@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import {
+  attribute,
   attributionSql,
   CATEGORIES,
   parseAttribution,
@@ -52,6 +53,32 @@ describe("attributing an attempt's window from a trace (#2246)", () => {
 });
 
 describe("each step's window", () => {
+  it("leaves a trace with no matched attempts empty without running invalid SQL", () => {
+    assert.equal(attribute("unused", "dev.leoperez.wave", []).size, 0);
+  });
+
+  it("uses Home startup stamps, the first typed mark and the observed fling window", () => {
+    const noTouch = { touchAt: null, responseMs: null };
+    const steps = [
+      {
+        ...noTouch,
+        scenario: "startup",
+        measure: "cold",
+        appStartup: {
+          "startup.startTime": 100,
+          "startup.contentAt": 900,
+        },
+      },
+      { ...noTouch, scenario: "search-typing", measure: "type", fromMarkAt: 1200, responseMs: 77 },
+      { scenario: "scroll-songs", measure: "fling-up", touchAt: 1400, responseMs: null },
+    ];
+    assert.deepEqual(stepWindows(steps, [], 0, 2500), [
+      { id: "startup/cold#0", startMs: 100, endMs: 900 },
+      { id: "search-typing/type#1", startMs: 1200, endMs: 1277 },
+      { id: "scroll-songs/fling-up#2", startMs: 1400, endMs: 3900 },
+    ]);
+  });
+
   it("runs a hold from its delay elapsing to the menu's frame, after the warm-up's line", () => {
     const steps = [
       { scenario: "hold-home-card", measure: "menu", touchAt: 1000, responseMs: null },
