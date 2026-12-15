@@ -70,7 +70,8 @@ jobs:
             tests-5,
           ]
     needs: source
-    runs-on: ubuntu-latest
+    # Match desktop CI's Electron-compatible image.
+    runs-on: ${{ startsWith(matrix.part, 'desktop-') && 'ubuntu-22.04' || 'ubuntu-latest' }}
     permissions:
       contents: read
     outputs:
@@ -109,7 +110,7 @@ jobs:
         if: startsWith(matrix.part, 'desktop-')
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends build-essential pkg-config xvfb dbus playerctl libasound2-dev libdbus-1-dev libfuse2t64
+          sudo apt-get install -y --no-install-recommends build-essential pkg-config xvfb dbus playerctl libasound2-dev libdbus-1-dev libfuse2
       - uses: ./.github/actions/pnpm-store
       - name: Install workspace
         run: pnpm install --frozen-lockfile
@@ -152,7 +153,11 @@ jobs:
           bash scripts/ci/check.sh tests --full
 
   windows:
-    name: Windows-only and shared integration checks
+    name: Windows / ${{ matrix.part }}
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [checks, app]
     needs: source
     runs-on: windows-latest
     permissions:
@@ -196,10 +201,26 @@ jobs:
       - name: Install workspace
         run: pnpm install --frozen-lockfile
       - name: check.sh desktop-checks
+        if: matrix.part == 'checks'
         run: bash scripts/ci/check.sh desktop-checks --full
       - name: check.sh desktop-build
+        if: matrix.part == 'app'
         run: bash scripts/ci/check.sh desktop-build --full
+      # The Windows runner has its privacy switch for apps' use of the microphone off, so Wave
+      # rightly says Microphone access is off and Recognize's spec can't listen. Turn it on, for
+      # desktop apps too, as on a computer that allows them; Chromium's fake device does the rest.
+      - name: Allow the microphone
+        if: matrix.part == 'app'
+        shell: pwsh
+        run: |
+          $store = 'Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone'
+          foreach ($key in "HKLM:\$store", "HKCU:\$store", "HKCU:\$store\NonPackaged") {
+            New-Item -Path $key -Force | Out-Null
+            Set-ItemProperty -Path $key -Name Value -Value Allow
+          }
+
       - name: check.sh desktop-app
+        if: matrix.part == 'app'
         run: bash scripts/ci/check.sh desktop-app --full
 
   compare:
