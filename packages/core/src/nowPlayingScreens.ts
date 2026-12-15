@@ -81,12 +81,13 @@ export const nowPlayingRelatedSwipeEnabled = ({
 }): boolean => screens.screen === "player" && !screens.editing && ytMusic && playing;
 
 /**
- * What of Related is mounted (#2247). Its panel (the sheet's ground, out of sight below it) waits
- * mounted while the panes are [warm] (the app's `warmPanes`: from the sheet settling open until a
- * memory warning or the time after a close), so a drag up on the player moves it under the
- * finger from the drag's first frame instead of after a React mount. Its [songs] (and the
- * YouTube Music reads they make) mount only with that drag ([moving]) or on Related. Related
- * needs YouTube Music and a song on: without either nothing of it stays.
+ * What of Related is mounted (#2247). Its panel (the sheet's ground, out of sight below it) and
+ * its [contents] (the header and the loading look, laid out) wait mounted while the panes are
+ * [warm] (the app's `warmPanes`: from the sheet settling open until a memory warning or the time
+ * after a close), so a drag up on the player moves them under the finger from the drag's first
+ * frame: nothing waits on a React mount. Its [reads] (the video id and the YouTube Music
+ * Related read) start only with that drag ([moving]) or on Related. Related needs YouTube Music
+ * and a song on: without either nothing of it stays.
  */
 export const nowPlayingRelatedMount = ({
   screen,
@@ -100,10 +101,11 @@ export const nowPlayingRelatedMount = ({
   readonly warm: boolean;
   readonly ytMusic: boolean;
   readonly playing: boolean;
-}): { readonly panel: boolean; readonly songs: boolean } => {
-  if (!ytMusic || !playing) return { panel: false, songs: false };
-  const songs = screen === "related" || moving;
-  return { panel: songs || warm, songs };
+}): { readonly panel: boolean; readonly contents: boolean; readonly reads: boolean } => {
+  if (!ytMusic || !playing) return { panel: false, contents: false, reads: false };
+  const reads = screen === "related" || moving;
+  const mounted = reads || warm;
+  return { panel: mounted, contents: mounted, reads };
 };
 
 /**

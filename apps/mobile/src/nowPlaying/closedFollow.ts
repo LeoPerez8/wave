@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from "react";
 
 type Subscribe = (listener: () => void) => () => void;
 
@@ -34,10 +34,17 @@ export const closedCatchUpWaitsFor = (touching: Finger): (() => void) => {
   return () => {
     if (finger !== touching) return;
     finger = null;
-    stopLift?.();
+    if (stopLift === undefined) return;
+    stopLift();
     stopLift = undefined;
+    // A catch-up held for the lift isn't lost: it waits for quiet again.
+    skipped();
   };
 };
+
+/** `closedCatchUpWaitsFor` [touching] while the calling component is mounted. */
+export const useClosedCatchUpWaitsFor = (touching: Finger): void =>
+  useEffect(() => closedCatchUpWaitsFor(touching), [touching]);
 
 const catchUp = (): void => {
   pending = undefined;

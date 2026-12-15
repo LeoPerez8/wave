@@ -56,7 +56,7 @@ import { useRenderCount } from "@/perf/perf";
 import type { TrackDetails } from "@wave/client";
 import { openPlayingActions } from "@/playback/ActionsMenu";
 import { queueState } from "@/playback/Queue";
-import { closedCatchUpWaitsFor, useFollowWhileShown } from "./closedFollow";
+import { useClosedCatchUpWaitsFor, useFollowWhileShown } from "./closedFollow";
 import { playbackState, type PlaybackState } from "@/playback/Player";
 import { LyricCardLayer } from "@/share/LyricCardLayer";
 import { useLyricCardShown } from "@/share/lyricCard";
@@ -120,10 +120,6 @@ import {
   usePlayingSongTarget,
   usePreparePlayingSong,
 } from "./playingSong";
-
-// The closed player's catch-up waits for the owner's finger, a native scroll's takeover included:
-// it never renders and draws the player under a scroll, a drag or a hold (#2247).
-closedCatchUpWaitsFor(fingerDown);
 
 /** What fills the player's space above the controls. The Queue and Related are screens of their own. */
 type NowPlayingView = "player" | "lyrics";
@@ -267,6 +263,9 @@ export function NowPlayingSheet() {
   const { strings } = useLocalisation();
   useRenderCount("NowPlayingSheet");
   useRenderCost("NowPlayingSheet");
+  // The closed player's catch-up waits for the owner's finger, a native scroll's takeover
+  // included: it never renders and draws the player under a scroll, a drag or a hold (#2247).
+  useClosedCatchUpWaitsFor(fingerDown);
   usePlayheadSource();
   const insets = useSafeAreaInsets();
   // The Look preview bar floats at the bottom: the action row sits above it.
@@ -324,9 +323,10 @@ export function NowPlayingSheet() {
   // the effect that takes the screens back to the player.
   // Settled, Related covers the pages: what is under it rests until it moves.
   const covered = ytMusic && screen === "related" && !pages.relatedMoving;
-  // Related's songs mount with a drag up or on Related, and stay while its panel leaves. Its
-  // panel waits mounted below the sheet while the panes are warm, so the drag moves it from
-  // its first frame instead of after the mount reaches the screen (#2247).
+  // Related's panel and contents wait mounted below the sheet while the panes are warm, so a
+  // drag up moves them, loading look laid out, from its first frame instead of after a mount
+  // reaches the screen (#2247). Its reads start with the drag or on Related, and stay while its
+  // panel leaves.
   const related = nowPlayingRelatedMount({
     screen,
     moving: pages.relatedMoving,
@@ -334,10 +334,10 @@ export function NowPlayingSheet() {
     ytMusic,
     playing: item !== null,
   });
-  const relatedMounted = related.songs;
+  const relatedShowing = related.reads;
   // The page gestures sit under Related's carousel, so they must stand down while it shows.
-  const pageSwipesEnabled = nowPlayingPageSwipesEnabled({ screen, editing }) && !relatedMounted;
-  // A drag up on the player raises Related. It doesn't wait on `relatedMounted`: the drag
+  const pageSwipesEnabled = nowPlayingPageSwipesEnabled({ screen, editing }) && !relatedShowing;
+  // A drag up on the player raises Related. It doesn't wait on `relatedShowing`: the drag
   // itself draws the panel, which turns the page swipes off under the finger.
   const { panel, relatedRiseBegan, relatedRiseEnded } = pages;
   const riseEnabled = nowPlayingRelatedSwipeEnabled({
@@ -349,7 +349,7 @@ export function NowPlayingSheet() {
     () => ({ enabled: riseEnabled, panel, relatedRiseBegan, relatedRiseEnded }),
     [riseEnabled, panel, relatedRiseBegan, relatedRiseEnded],
   );
-  const { videoId, findAgain } = usePlayingVideoId(relatedMounted ? trackId : null, ytSong);
+  const { videoId, findAgain } = usePlayingVideoId(relatedShowing ? trackId : null, ytSong);
   // A settled sheet prepares the Queue behind the native surface.
   // A cold Queue mounts only after a committed request.
   const queueMounted = warm || (shown && (screen === "queue" || page === "queue" || turning));
@@ -519,7 +519,7 @@ export function NowPlayingSheet() {
     screen !== "related" &&
     !turning &&
     !editing &&
-    !relatedMounted &&
+    !relatedShowing &&
     view === "player" &&
     !songSharing &&
     !lyricSharing;
@@ -699,8 +699,14 @@ export function NowPlayingSheet() {
           </View>
           {item !== null && related.panel && (
             <RelatedPanel pages={pages} ground={ground}>
-              {relatedMounted && (
-                <RelatedView item={item} videoId={videoId} findAgain={findAgain} pages={pages} />
+              {related.contents && (
+                <RelatedView
+                  item={item}
+                  // Until the drag, the loading look: nothing is read from YouTube Music.
+                  videoId={relatedShowing ? videoId : undefined}
+                  findAgain={findAgain}
+                  pages={pages}
+                />
               )}
             </RelatedPanel>
           )}
