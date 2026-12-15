@@ -45,6 +45,9 @@ class LibraryViewportView(context: Context, appContext: AppContext) : ExpoView(c
 
   private fun dp(value: Int) = (density * value).roundToInt()
 
+  /** The Activity window's one menu host (React Native's views may wrap their Activity's context). */
+  private fun menus(view: View) = NativeMenus.hostOf(view, appContext.currentActivity)
+
   fun setSnapshot(json: String?) {
     if (json == snapshot) return
     val data = json?.let { JSONObject(it) } ?: return
@@ -132,12 +135,7 @@ class LibraryViewportView(context: Context, appContext: AppContext) : ExpoView(c
       cancel()
       menu = item.optJSONObject("menu")?.let(NativeMenuPlan::fromJson)
       // A menu open from this entry follows its newer plan; another item closes it.
-      NativeMenus.hostOf(this)?.let { menus ->
-        val next = menu
-        val open = menus.showing
-        if (next == null || open?.item != next.item) menus.dismiss(this)
-        else if (next.revision > open.revision) menus.update(next)
-      }
+      menus(this)?.follow(this, menu)
       isLongClickable = item.getBoolean("hold")
       contentDescription = item.getString("description")
       label.text = item.getString("label")
@@ -153,8 +151,8 @@ class LibraryViewportView(context: Context, appContext: AppContext) : ExpoView(c
     private fun showMenu(): Boolean {
       val plan = menu ?: return false
       if (!isShown || !isAttachedToWindow) return false
-      return NativeMenus.show(NativeMenuRequest(this, plan, theme, current = { menu },
-        onAction = { command -> emit("menu", command) }))
+      return menus(this)?.show(NativeMenuRequest(this, plan, theme, current = { menu },
+        onAction = { command -> emit("menu", command) })) ?: false
     }
 
     private fun emit(action: String, command: NativeMenuCommand? = null) {
@@ -186,7 +184,6 @@ class LibraryViewportView(context: Context, appContext: AppContext) : ExpoView(c
 
     override fun onDetachedFromWindow() {
       cancel()
-      NativeMenus.hostOf(this)?.dismiss(this)
       super.onDetachedFromWindow()
     }
 

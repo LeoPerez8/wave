@@ -6,7 +6,7 @@ import { loadWithStubs, stubModule } from "../perf/renderHarness.ts";
 import type { HomeCardMenu, HomeViewportSection } from "./homeViewport.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
-const shelf = { renders: 0, marks: [] as string[], details: [] as string[] };
+const shelf = { renders: 0, marks: [] as string[], details: [] as string[], perf: true };
 Object.assign(globalThis, { __homeShelf: shelf });
 const [{ HomeViewport }] = await loadWithStubs<[typeof import("./NativeHomeViewport.tsx")]>(
   [import.meta.resolve("./NativeHomeViewport.tsx")],
@@ -19,7 +19,7 @@ const [{ HomeViewport }] = await loadWithStubs<[typeof import("./NativeHomeViewp
       "export const useLocalisation = () => ({ language: 'en' })",
     ),
     "@/perf/perf": stubModule(
-      "export const perfMark = (name, detail) => { globalThis.__homeShelf.marks.push(name); globalThis.__homeShelf.details.push(detail) }",
+      "export const PERF_ENABLED = globalThis.__homeShelf.perf; export const perfMark = (name, detail) => { globalThis.__homeShelf.marks.push(name); globalThis.__homeShelf.details.push(detail) }",
     ),
     "@/settings/longPressDelay": stubModule("export const useLongPressDelayMs = () => 300"),
     "@/theme/useThemeColor": stubModule(
@@ -124,6 +124,8 @@ test("an unchanged shelf republishes nothing, a changed one once, without a seco
     send({ ...row, requestId: 5, gesture: 7, menuAction: "deletePlaylist" });
     assert.deepEqual(ran, ["press:show:1", "openTickets"]);
 
+    // Native timing crosses the bridge only in perf builds.
+    assert.equal(native().props.timing, true);
     native().props.onTiming({ nativeEvent: { gesture: 5, phase: "open", atMs: 1 } });
     native().props.onTiming({ nativeEvent: { gesture: 5, inputMs: 1, readyMs: 2, drawMs: 3 } });
     native().props.onTiming({

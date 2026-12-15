@@ -12,6 +12,7 @@ import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.ScrollView
 import androidx.activity.ComponentActivity
+import expo.modules.wavenative.NativeGestures
 import java.time.Duration
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -56,9 +57,10 @@ class NativeMenuHostTest {
   private fun plan(revision: Long = 1, size: Int = 4, item: String = "song:1", waiting: Set<Int> = emptySet()) =
     NativeMenuPlan(item, revision, "Song $item", List(size) { NativeMenuRow("action$it", "Action $it", it == size - 1, it !in waiting) })
 
-  private fun request(plan: NativeMenuPlan, current: () -> NativeMenuPlan? = { plan }, gesture: Long = NativeMenus.nextGesture()) =
+  private fun request(plan: NativeMenuPlan, current: () -> NativeMenuPlan? = { plan }, gesture: Long = NativeGestures.next(),
+    onTiming: ((NativeMenuTiming) -> Unit)? = null) =
     NativeMenuRequest(origin, plan, gesture = gesture, current = current, onAction = { commands += it },
-      onDismiss = { dismissals += it })
+      onTiming = onTiming, onDismiss = { dismissals += it })
 
   private fun host() = NativeMenus.host(activity)
 
@@ -109,7 +111,7 @@ class NativeMenuHostTest {
 
   @Test fun anActionRunsTheRealActionDirectlyWithItsRevision() {
     val host = host()
-    val gesture = NativeMenus.nextGesture()
+    val gesture = NativeGestures.next()
     host.show(request(plan(), gesture = gesture))
     settle()
     assertTrue(host.rowFor("action1")!!.performClick())
@@ -145,7 +147,7 @@ class NativeMenuHostTest {
 
   @Test fun duplicateTapsRunOnceAndAGestureNeverRunsTwice() {
     val host = host()
-    val gesture = NativeMenus.nextGesture()
+    val gesture = NativeGestures.next()
     host.show(request(plan(), gesture = gesture))
     settle()
     val row = host.rowFor("action0")!!
@@ -285,5 +287,105 @@ class NativeMenuHostTest {
     screen.addView(origin)
     (activity as Activity).finish()
     assertFalse(host.show(request(plan())))
+  }
+
+  @Test fun aSlowFirstLayoutNeverDismissesTheMenuWithOrWithoutTiming() {
+    val host = host()
+    for (timed in listOf(true, false)) {
+      val timings = mutableListOf<NativeMenuTiming>()
+      // A weak phone's cold first hold: the window lays nothing out for two seconds.
+      content().visibility = View.GONE
+      assertTrue(host.show(request(plan(), onTiming = if (timed) ({ timings += it }) else null)))
+      shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2))
+      assertTrue(host.isShowing)
+      content().visibility = View.VISIBLE
+      settle()
+      assertTrue(host.isShowing)
+      assertTrue(host.rowFor("action0")!!.isEnabled)
+      host.rowFor("action0")!!.performClick()
+      assertFalse(host.isShowing)
+      if (timed) assertTrue(timings.any { it is NativeMenuTiming.Phase && it.name == "focus" })
+    }
+    assertEquals(2, commands.size)
+  }
+
+  @Test fun aSheetLaidOutWithNoRoomClosesInsteadOfLeavingAVeil() {
+    val host = host()
+    assertTrue(host.show(request(plan())))
+    // Bars and keyboard leave the sheet no height at all.
+    val bars = WindowInsets.Builder()
+      .setInsets(WindowInsets.Type.systemBars(), Insets.of(0, content().height, 0, content().height))
+      .build()
+    host.view.dispatchApplyWindowInsets(bars)
+    settle()
+    assertFalse(host.isShowing)
+    assertEquals(View.GONE, host.view.visibility)
+    assertEquals(listOf(false), dismissals)
+    assertFalse(activity.onBackPressedDispatcher.hasEnabledCallbacks())
+    tapAt(20f, 300f)
+    assertEquals(1, beneathTaps)
+  }
+
+  @Test fun aMenuWhoseOriginLeavesTheWindowCloses() {
+    val host = host()
+    assertTrue(host.show(request(plan())))
+    screen.removeView(origin)
+    assertFalse(host.isShowing)
+    assertEquals(View.GONE, host.view.visibility)
+    assertEquals(listOf(false), dismissals)
+    // Settled too: an origin leaving an actionable menu closes it.
+    screen.addView(origin)
+    assertTrue(host.show(request(plan())))
+    settle()
+    screen.removeView(origin)
+    assertFalse(host.isShowing)
+    // A closed menu stops listening to its origin.
+    screen.addView(origin)
+    screen.removeView(origin)
+    assertEquals(listOf(false, false), dismissals)
+  }
+
+  @Test fun followKeepsTheOriginsMenuOnItsItemsNewestPlan() {
+    val host = host()
+    val other = Button(activity)
+    screen.addView(other)
+    assertFalse(host.follow(origin, plan()))
+    host.show(request(plan(revision = 1)))
+    settle()
+    // Another origin's binding never touches this menu.
+    assertFalse(host.follow(other, null))
+    assertTrue(host.isShowing)
+    assertTrue(host.follow(origin, plan(revision = 2, size = 2)))
+    assertEquals(2L, host.showing?.revision)
+    assertTrue(host.follow(origin, plan(revision = 1)))
+    assertEquals(2L, host.showing?.revision)
+    assertFalse(host.follow(origin, plan(revision = 3, item = "song:2")))
+    assertFalse(host.isShowing)
+    host.show(request(plan(revision = 4)))
+    assertFalse(host.follow(origin, null))
+    assertFalse(host.isShowing)
+  }
+
+  @Test fun aTimingIsOneBridgeEventShapeForEveryCaller() {
+    assertEquals(mapOf("phase" to "open", "gesture" to 7.0, "atMs" to 12.5, "binding" to "song:1"),
+      NativeMenuTiming.Phase(7, "open", 12.5).event(inputMs = 3.0, binding = "song:1"))
+    assertEquals(mapOf("inputMs" to 3.0, "readyMs" to 20.0, "gesture" to 7.0, "drawMs" to 30.0),
+      NativeMenuTiming.Presented(7, 20.0, 30.0).event(inputMs = 3.0))
+    assertEquals(mapOf("inputMs" to 3.0, "readyMs" to 20.0, "gesture" to 7.0),
+      NativeMenuTiming.Presented(7, 20.0, null).event(inputMs = 3.0))
+  }
+
+  @Test fun aViewOutsideAnActivityFindsTheFallbackActivitysHost() {
+    val loose = View(RuntimeEnvironment.getApplication())
+    assertNull(NativeMenus.hostOf(loose))
+    assertSame(host(), NativeMenus.hostOf(loose, activity))
+    assertSame(host(), NativeMenus.hostOf(origin, null))
+    (activity as Activity).finish()
+    assertNull(NativeMenus.hostOf(loose, activity))
+  }
+
+  @Test fun oneGestureSequenceNumbersEveryNativeGesture() {
+    val first = NativeGestures.next()
+    assertEquals(first + 1, NativeGestures.next())
   }
 }
