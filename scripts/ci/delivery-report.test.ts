@@ -174,3 +174,26 @@ test("the checked-in replay measures the complete change through public availabi
   assert.equal(result.delivery?.identity, "v1.74.0-ti");
   assert.match(formatDeliveryReport(result), /0h 16m 17s/);
 });
+
+test("missing or reversed attempt times never turn into measured compute", () => {
+  const events = [
+    event("completed", "2026-01-01T00:00:00Z"),
+    event("started", "2026-01-01T00:01:00Z"),
+  ];
+  const report = buildDeliveryReport("#2261", events);
+  assert.equal(report.attempts[0]?.executionMs, null);
+  assert.equal(report.executionComputeMs, null);
+});
+test("a controlled run cannot complete a field delivery", () => {
+  const observations = [
+    event("authorization", "2026-01-01T00:00:00Z"),
+    event("release-public", "2026-01-01T00:03:00Z", { outcome: "success", sample: "controlled" }),
+    event("apk-uploaded", "2026-01-01T00:04:00Z", {
+      outcome: "success",
+      signed: true,
+      sample: "controlled",
+    }),
+  ];
+  assert.equal(buildDeliveryReport("#2261", observations).deliveredAt, null);
+  assert.equal(buildDeliveryReport("#2261", observations, "controlled").elapsedMs, null);
+});

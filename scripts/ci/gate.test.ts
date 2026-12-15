@@ -16,6 +16,7 @@ import {
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { exec, fixture, git, gitEnv, pathSeparator, slash } from "./test-repo.ts";
+import { fixtureShell } from "./test-shell.ts";
 
 const gateScript = slash(fileURLToPath(new URL("../gate.sh", import.meta.url)));
 const hasFlock = spawnSync("flock", ["-V"], { windowsHide: true }).status === 0;
@@ -488,7 +489,7 @@ ${run}`,
       const { dir, main, home, branch, gate, lines } = await setup();
       await branch("feat/1-x", { "a.txt": "x\n" });
       // An earlier gate's ticket, held by a process that runs until it is killed.
-      const earlier = spawn("bash", ["-c", `echo $$ > "${dir}/earlier"; sleep 60; :`], {
+      const earlier = spawn(fixtureShell(), ["-c", `echo $$ > "${dir}/earlier"; sleep 60; :`], {
         stdio: "ignore",
         windowsHide: true,
       });

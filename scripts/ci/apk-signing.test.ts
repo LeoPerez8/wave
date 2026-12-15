@@ -13,6 +13,7 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
+import { fixtureShell } from "./test-shell.ts";
 
 // unsigned-apk.sh and sign-apk.sh need Android's build tools and a JDK's keytool. CI's runners have both; a
 // machine without them skips these tests.
@@ -154,7 +155,7 @@ const sign = (
     ...secrets,
   };
   for (const name of Object.keys(env)) if (env[name] === undefined) delete env[name];
-  const run = spawnSync("bash", [script, input, output], {
+  const run = spawnSync(fixtureShell(), [script, input, output], {
     env,
     encoding: "utf8",
     windowsHide: true,
@@ -289,7 +290,7 @@ describe("unsigned-apk.sh", { skip }, () => {
       unsignedApk(dir),
     );
     const output = join(dir, "unsigned.apk");
-    const run = spawnSync("bash", [unsign, built, output], {
+    const run = spawnSync(fixtureShell(), [unsign, built, output], {
       env: { ...process.env, ANDROID_HOME: androidHome },
       encoding: "utf8",
       windowsHide: true,
