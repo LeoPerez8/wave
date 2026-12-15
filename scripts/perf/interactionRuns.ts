@@ -119,8 +119,43 @@ export function compareRuns(
       a.report.runs.every((r) =>
         b.report.runs.some((s) => s.run === r.run && s.intended === r.intended),
       );
+    // A contract pass alone can be a tie. Keep the control's observed variation and signed
+    // paired differences available to the independent KEEP / REVERT review.
+    const medians = a.report.runs.flatMap((control) => {
+      const other = b.report.runs.find((r) => r.run === control.run);
+      if (control.p50Ms === null || !other || other.p50Ms === null) return [];
+      return [
+        {
+          run: control.run,
+          controlMs: control.p50Ms,
+          candidateMs: other.p50Ms,
+          deltaMs: other.p50Ms - control.p50Ms,
+        },
+      ];
+    });
+    const values = medians.map((row) => row.controlMs);
+    const pairedMedians =
+      matched &&
+      paired &&
+      a.report.valid &&
+      b.report.valid &&
+      medians.length === a.report.runs.length
+        ? {
+            controlRangeMs: [Math.min(...values), Math.max(...values)],
+            medianDeltaMs: medians.map((row) => row.deltaMs).toSorted((x, y) => x - y)[
+              Math.ceil(medians.length / 2) - 1
+            ]!,
+            paired: medians,
+          }
+        : null;
+    const eligible = Math.min(result.baseline.eligible, result.candidate.eligible);
     return {
       action,
+      pairedMedians,
+      sampleCounts: {
+        ticketMinimum: eligible >= 100,
+        coreMinimum: eligible >= (kind === "warm" ? 1000 : 100),
+      },
       kind,
       ...result,
       before: a.report,
@@ -131,7 +166,7 @@ export function compareRuns(
         a.report.valid &&
         b.report.valid &&
         result.pass &&
-        b.report.late * 100 <= b.report.frames,
+        b.report.late * 100 < b.report.frames,
     };
   });
   return { matched, rows, pass: rows.length > 0 && rows.every((r) => r.pass) };

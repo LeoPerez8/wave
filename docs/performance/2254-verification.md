@@ -105,7 +105,10 @@ A failed job, a queued job and an idle journal do not count as active load.
   Earlier lab JSONL lacks the per-input load samples and fails the workload check as expected.
 
 Before any promotion decision, collect at least three randomized paired rounds, at least 100
-attempts per action, on reference and 10,000-song fixtures. Report round medians and ranges and
+attempts per action, on reference and 10,000-song fixtures. Core's `compareInteractions` also
+requires at least 1,000 eligible attempts per arm for warm actions. The paired report records
+both sample minima separately. It reports candidate minus control for each matched round.
+A contract pass alone cannot decide whether a change beats variation. Report round medians and ranges and
 nearest-rank percentiles. For slow actions separate input delay, processing and presentation
 including layout, RenderThread, GPU and WindowManager work. Report unobserved phases explicitly.
 Require the #2209 coverage, freeze, frame, memory and write-tax checks. Record visual and

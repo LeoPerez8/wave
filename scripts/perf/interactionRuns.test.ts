@@ -59,6 +59,51 @@ test("paired windows require the full plan, matching workloads and three distinc
   const after = { ...before, build: "candidate" };
   const plan = { tab: "warm" } as const;
   assert.equal(compareRuns(plan, before, after).pass, true);
+  const neutral = compareRuns(plan, before, after).rows[0]!;
+  assert.equal(neutral.pairedMedians?.medianDeltaMs, 0);
+  assert.deepEqual(neutral.sampleCounts, { ticketMinimum: true, coreMinimum: true });
+  const varied = {
+    ...before,
+    windows: windows.map((window, index) => ({
+      ...window,
+      frames: window.frames.map((frame) => ({ ...frame, presentedMs: frame.presentedMs + index })),
+    })),
+  };
+  const flipped = { ...after, windows: [...windows].reverse() };
+  const effects = compareRuns(plan, varied, flipped).rows[0]!.pairedMedians;
+  assert.deepEqual(effects?.controlRangeMs, [10, 12]);
+  assert.deepEqual(
+    effects?.paired.map((row) => row.deltaMs),
+    [0, -1, -2],
+  );
+  assert.equal(effects?.medianDeltaMs, -1);
+  assert.equal(
+    compareRuns(plan, before, { ...after, fixture: "different" }).rows[0]!.pairedMedians,
+    null,
+  );
+  const few = {
+    ...before,
+    windows: windows.map((w) => ({
+      ...w,
+      intended: 50,
+      events: w.events.slice(0, 50),
+      frames: w.frames.slice(0, 50),
+    })),
+  };
+  const small = compareRuns(plan, few, { ...few, build: "small" }).rows[0]!;
+  assert.deepEqual(small.sampleCounts, { ticketMinimum: true, coreMinimum: false });
+  assert.equal(small.pass, false);
+  assert.equal(
+    compareRuns(plan, before, {
+      ...after,
+      windows: windows.map((w) => ({
+        ...w,
+        frames: w.frames.map((f, i) => (i < 4 ? { ...f, deadlineMs: 0 } : f)),
+      })),
+    }).pass,
+    false,
+    "exactly 1% late is outside #2254",
+  );
   assert.equal(compareRuns({ ...plan, menu: "warm" }, before, after).pass, false);
   assert.equal(compareRuns(plan, before, { ...after, windows: windows.slice(1) }).pass, false);
   assert.equal(compareRuns(plan, before, { ...after, fixture: "10000" }).pass, false);
