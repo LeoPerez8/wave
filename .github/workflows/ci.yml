@@ -739,7 +739,7 @@ jobs:
     # Start as soon as the source and change selection are known, alongside Checks and Android.
     # The release gate still refuses a release whose native tests didn't run and pass.
     if: >-
-      ${{ !cancelled() &&
+      ${{ success() && needs.source.result == 'success' && needs.changes.result == 'success' &&
       ((github.event_name == 'pull_request' && needs.changes.outputs.nativeTests == 'true') ||
       (github.event_name != 'pull_request' && needs.changes.outputs.phoneRelease == 'true')) }}
     runs-on: ubuntu-latest
