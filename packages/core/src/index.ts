@@ -1036,6 +1036,7 @@ export {
   isDestructiveAction,
   ITEM_ACTION_LABELS,
   itemActions,
+  menuMissingSound,
   playlistCoverActions,
   splitActionBar,
   songMenuKey,
@@ -1047,6 +1048,8 @@ export {
 export type {
   ActionItem,
   ActionSubject,
+  MenuSoundGaps,
+  MenuSoundSong,
   ActionSurface,
   ArtistLink,
   ItemAction,

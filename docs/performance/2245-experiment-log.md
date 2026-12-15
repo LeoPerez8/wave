@@ -289,3 +289,16 @@ which now finish in free turns, complete. Lab: Pending.
 **Measurement (desktop SQL.js, 7 alternating runs):** a 1,000-answer read plus date sort took 72.2 ms median (70.5 to 106.5 ms) for 1,000 indexed per-key selects, and 9.0 ms median (6.6 to 10.4 ms) for the batched SQLite path. This is a directional database comparison, not the weak-emulator playlist-open measurement; the KV baseline and phone lab measurement remain **Pending**. No phone or emulator was used for this review batch.
 
 **Lesson:** the batch cuts local query overhead substantially in this fixture. Keep the change pending the weak-emulator and field measurements; if the full playlist-open comparison does not beat variance, revert and log that result.
+
+## #2252 review D: Fix Song in native playlist menus
+
+The first shared plans omitted missing sound profiles, so a fully tagged song could lose
+Fix Song. A single batched query now uses the same recording and video checks as React.
+The menu planner and tap handler both take its result by song id or video id. Online
+lookups off skips the query. Track changes and new sound matches invalidate the result
+through the shared Library query registry, which groups background writes into bursts.
+An unsearched entry never requests a profile.
+
+The Core and client checks compare the actions and batch results for matched and missing
+profiles. Until the first read finishes, only the other Fix Song criteria are available.
+Weak-emulator cost and first-hold coverage remain **Pending**. Field: **Pending**.

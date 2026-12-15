@@ -10,6 +10,8 @@ import type { ArtistRow, PlaylistEntryRow } from "@wave/client";
 import {
   catalogueOf,
   itemActions,
+  menuMissingSound,
+  type MenuSoundGaps,
   nativeMenuRows,
   songMenuKey,
   ytSongMenu,
@@ -23,9 +25,26 @@ import { releaseDateLabelNow, songMenuSubjectNow, type SongMarks } from "@/playb
 import type { FindInLibrary } from "@/ytmusic/libraryFinder";
 import { ytSongMenuInputsNow } from "@/ytmusic/YtSongActions";
 
+export const rowMissingSound = (
+  item: PlaylistEntryRow,
+  gaps: MenuSoundGaps,
+  onlineLookups: boolean,
+) =>
+  menuMissingSound(
+    item.source === "library"
+      ? { kind: "library", id: item.track.id }
+      : item.source === "stream"
+        ? { kind: "stream", videoId: item.song.videoId }
+        : { kind: "unsearched" },
+    gaps,
+    onlineLookups,
+  );
+
 /** What every row's menu is planned under, as the list follows it. */
 export interface SongRowMenuContext {
   readonly here: string;
+  readonly gaps: MenuSoundGaps;
+  readonly onlineLookups: boolean;
   readonly language: AppLanguage;
   readonly ytMusic: boolean;
   /** Starred YT Music songs waiting for their files. */
@@ -67,12 +86,14 @@ export const songRowMenuPlanner = () => {
   ): readonly NativeMenuRow[] | null => {
     if (target === null || target.kind !== "track") return null;
     const { language } = context;
+    const missingSound = rowMissingSound(item, context.gaps, context.onlineLookups);
     const [only] = target.items;
     if (item.source === "stream" && only !== undefined) {
       const { artists, options, download, inLibrary } = ytSongMenuInputsNow(
         item.song,
         { playlistItem: only.playlistItem, onSelect: select },
         context.find,
+        missingSound,
       );
       return shared(
         `y${language}:${ytSongMenuKey(artists, options, download, inLibrary)}`,
@@ -82,6 +103,7 @@ export const songRowMenuPlanner = () => {
     }
     const subject = songMenuSubjectNow(target, context.here, context.find ?? noMatch, {
       selectable: true,
+      missingSound,
       ytMusic: context.ytMusic,
       downloads: true,
       streamedArtists: true,

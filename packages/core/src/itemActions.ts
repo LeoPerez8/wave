@@ -557,6 +557,36 @@ export const songMenuKey = <A extends LibraryArtistRef>(
   ].join("");
 };
 
+/** What one batched read found lacking sound among a list's songs (#2252). */
+export interface MenuSoundGaps {
+  /** Library songs, by id. */
+  readonly ids: ReadonlySet<number>;
+  /** YT Music songs, by video. */
+  readonly videos: ReadonlySet<string>;
+}
+
+/** A song as its menu looks up its sound: a Library song, a streamed one, or an unsearched entry. */
+export type MenuSoundSong =
+  | { readonly kind: "library"; readonly id: number }
+  | { readonly kind: "stream"; readonly videoId: string }
+  | { readonly kind: "unsearched" };
+
+/**
+ * Whether [song]'s menu opens with its sound missing (`ActionSubject.missingSound`, which offers
+ * Fix Song), as its React menu reads it as it opens: only with Settings' [onlineLookups] on, and
+ * never for an unsearched entry. A native list reads [gaps] once for all its songs, so its menus
+ * are planned with the fact and no hold reads it (#2252).
+ */
+export const menuMissingSound = (
+  song: MenuSoundSong,
+  gaps: MenuSoundGaps,
+  onlineLookups: boolean,
+): boolean =>
+  onlineLookups &&
+  (song.kind === "library"
+    ? gaps.ids.has(song.id)
+    : song.kind === "stream" && gaps.videos.has(song.videoId));
+
 /** One entry of a YT Music song's menu; Go to entries carry where they lead. */
 export type YtSongActionEntry<A> =
   | SongEditEntry

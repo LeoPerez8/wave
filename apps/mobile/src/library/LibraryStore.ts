@@ -83,6 +83,7 @@ import {
   rememberSoundStreams,
   pendingDjLibraryMoodSongs,
   missingMenuSound,
+  menuSoundGaps,
   transitionFeatureSteps,
   keepDjLibraryMoodFeatures,
   djLibraryMoodFeatureRows,
@@ -1542,6 +1543,10 @@ export class LibraryStore extends Context.Service<
       LibraryStoreError
     >;
     /** Trusted Library recordings due for an idle lookup, prioritizing current demand. */
+    readonly menuSoundGaps: (
+      ids: readonly number[],
+      videos: readonly string[],
+    ) => Effect.Effect<ReturnType<typeof menuSoundGaps>, LibraryStoreError>;
     readonly missingMenuSound: (
       ids: readonly number[],
       videos: readonly string[],
@@ -3043,6 +3048,8 @@ const make = Effect.gen(function* () {
         djCatalogMoodFeatureRows,
         djMoodFeaturesSteps,
       ),
+    menuSoundGaps: (ids, videos) =>
+      attempt("read playlist menu sound", (db) => menuSoundGaps(db, ids, videos)),
     missingMenuSound: (ids, videos, playlists) =>
       attempt("read missing menu sound", (db) => missingMenuSound(db, ids, videos, playlists)),
     rememberSoundStreams: (songs) =>

@@ -9,6 +9,7 @@ import {
   type StatsFacts,
   type ListeningSums,
   type MissingTrack,
+  type MenuSoundGaps,
 } from "@wave/core";
 import * as Effect from "effect/Effect";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
@@ -37,6 +38,7 @@ import {
   type FavoriteRow,
   type GenreRow,
   type PlaylistDetail,
+  type PlaylistEntryRow,
   type PlaylistRow,
   type ScanRootSummary,
   type SongRow,
@@ -126,6 +128,30 @@ export const useMissingMenuSound = (ids: number[], videos: string[], playlists: 
       : null;
   }, [key]);
   return useLibraryQuery(query, false);
+};
+
+/** One off-thread read for a native playlist, shared across repeated songs and holds. */
+export const useMenuSoundGaps = (
+  items: readonly PlaylistEntryRow[],
+  enabled: boolean,
+): MenuSoundGaps => {
+  const query = useMemo(() => {
+    if (!enabled) return null;
+    const ids: number[] = [];
+    const videos: string[] = [];
+    for (const item of items) {
+      if (item.source === "library") ids.push(item.track.id);
+      if (item.source === "stream") videos.push(item.song.videoId);
+    }
+    if (!ids.length && !videos.length) return null;
+    return storeQuery(
+      "menuSoundGaps:" + JSON.stringify([ids, videos]),
+      { tracks: true, sound: true },
+      (store) => store.menuSoundGaps(ids, videos),
+    );
+  }, [items, enabled]);
+  const gaps = useLibraryQuery(query, null);
+  return useMemo(() => ({ ids: new Set(gaps?.ids), videos: new Set(gaps?.videos) }), [gaps]);
 };
 
 const listMissingSongs = storeQuery("missingSongs", TRACKS, (store) => store.missingSongs());

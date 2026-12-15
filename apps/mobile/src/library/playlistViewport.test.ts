@@ -67,16 +67,19 @@ const [{ PlaylistViewportExperiment, PlaylistDetailViewport }] = await loadWithS
   "@/playback/hooks": stubModule('export const useCurrentPlayingIds=()=>new Set(["7"])'),
   "@/playback/itemActions": stubModule(
     `export const songMenuSubjectNow=(target,here,find,options)=>({kind:"track",surface:"menu",here,
-       selectable:options.selectable,items:target.items.map(item=>({albumId:item.song?.id,artistIds:[item.song?.id],
+       selectable:options.selectable,onlineLookups:true,missingSound:options.missingSound,items:target.items.map(item=>({albumId:item.song?.id,artistIds:[item.song?.id],
        favorite:options.marks.favorites.has(item.song?.id),inPlaylist:true}))}),
      releaseDateLabelNow=(target)=>target.items[0]?.song?.id===9990?"Released 4 Mar 2021":"Release Date",
-     songMenuActions=()=>[{action:"favorite",onPress:()=>globalThis.viewportTest.ran.push("favorite")},
+     songMenuActions=(target,options,missing)=>[...(missing?[{action:"fixSong",onPress:()=>globalThis.viewportTest.ran.push("fix:"+target.items[0].song.id)}]:[]),{action:"favorite",onPress:()=>globalThis.viewportTest.ran.push("favorite")},
        {action:"addToPlaylist",onPress:()=>globalThis.viewportTest.ran.push("addToPlaylist")}]`,
   ),
   "@/ytmusic/YtSongActions": stubModule(
-    `export const ytSongMenuInputsNow=(song,options)=>({artists:undefined,download:null,inLibrary:false,
-       options:{inPlaylist:options.playlistItem!==undefined,favorite:false,disliked:false,ytMusic:true,selectable:true}}),
-     ytSongMenuChoices=(song,options)=>[{action:"download",onPress:()=>globalThis.viewportTest.ran.push("yt:download:"+options.playlistItem.itemId)}]`,
+    `export const ytSongMenuInputsNow=(song,options,find,missingSound)=>({artists:undefined,download:null,inLibrary:false,
+       options:{missingSound,inPlaylist:options.playlistItem!==undefined,favorite:false,disliked:false,ytMusic:true,selectable:true}}),
+     ytSongMenuChoices=(song,options,missing)=>[...(missing?[{action:"fixSong",onPress:()=>globalThis.viewportTest.ran.push("fix:"+song.videoId)}]:[]),{action:"download",onPress:()=>globalThis.viewportTest.ran.push("yt:download:"+options.playlistItem.itemId)}]`,
+  ),
+  "./hooks": stubModule(
+    'export const useMenuSoundGaps=()=>({ids:new Set([9990]),videos:new Set(["abc"])})',
   ),
   "./typedReleaseDates": stubModule("export const typedReleaseDates={useValue:()=>({})}"),
   "@/playback/PlayHistory": stubModule(
@@ -276,13 +279,15 @@ test("every row's whole menu is planned ahead, a far row's too, each distinct pl
   const view = () => tree.root.findByType("viewport" as never).props;
   const first = lastUpdate();
   assert.equal(first.mode?.minHeight, 900);
-  // No row waits for its plan, and the songs share two plans: starred (song 7) or not.
+  // No row waits for its plan, and the songs share three plans: starred (7), missing sound (9990), or neither.
   assert.ok(first.rows!.menus.every((menu) => menu >= 0));
-  assert.equal(first.menus.length, 2);
+  assert.equal(first.menus.length, 3);
   const far = first.rows!.ids.indexOf(9_989);
   const actions = first.menus[first.rows!.menus[far]!]!.map((row) => row.action);
   assert.deepEqual(actions.slice(0, 4), ["playNext", "addToQueue", "magicQueue", "addToPlaylist"]);
   assert.ok(actions.includes("releaseDate") && actions.includes("select"));
+  assert.ok(actions.includes("fixSong"));
+  assert.ok(!first.menus[first.rows!.menus[0]!]!.some((row) => row.action === "fixSong"));
   // The far row's Release Date says its own date; the rest say the catalogue's.
   assert.equal(first.rows!.releaseLabels[far], "Released 4 Mar 2021");
   assert.equal(first.rows!.releaseLabels.filter((label) => label !== "").length, 1);
@@ -297,7 +302,17 @@ test("every row's whole menu is planned ahead, a far row's too, each distinct pl
       revision: first.revision,
     },
   });
-  assert.deepEqual(state.ran, ["addToPlaylist"]);
+  view().onCommand({
+    nativeEvent: {
+      scope: scope(),
+      gesture: 2,
+      id: 9989,
+      action: "fixSong",
+      item: `song:9989@${scope()}`,
+      revision: first.revision,
+    },
+  });
+  assert.deepEqual(state.ran, ["addToPlaylist", "fix:9990"]);
   assert.deepEqual(calls, []);
   // What the publish cost JS is marked, as Home's is.
   const publish = state.marks.find(([name]) => name === "playlists.publish")![1];
@@ -359,7 +374,18 @@ test("a streamed song's native menu is its React menu's, and runs from it", asyn
       revision: first.revision,
     },
   });
-  assert.deepEqual(state.ran, ["yt:download:5"]);
+  assert.ok(actions.includes("fixSong"));
+  tree.root.findByType("viewport" as never).props.onCommand({
+    nativeEvent: {
+      scope: scope(),
+      gesture: 2,
+      id: 5,
+      action: "fixSong",
+      item: `song:5@${scope()}`,
+      revision: first.revision,
+    },
+  });
+  assert.deepEqual(state.ran, ["yt:download:5", "fix:abc"]);
   await act(async () => tree.unmount());
 });
 
