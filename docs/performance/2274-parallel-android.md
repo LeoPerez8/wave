@@ -4,7 +4,7 @@
 
 `ci.yml` now starts the unsigned candidate in `android.yml` after the release source, version,
 and change selection are known. That call has only `contents: read` and `actions: read`; it has no
-release Environment and receives no inherited secrets. Native tests start after Checks. The mobile workflow waits for these tests, secret scan, patch notes and the candidate. It joins the first
+release Environment and receives no inherited secrets. Native tests start with Checks and the unsigned candidate once source and change selection are known. The mobile workflow still waits for these tests, secret scan, patch notes and the candidate. It joins the first
 call's Android status, source, build mode, APK and bundle digests, kept base, and update digest
 before the release job can open its Environment. The release job downloads that call's APK and
 checks it against the gate's provenance before signing.
@@ -53,13 +53,20 @@ release's full merge-to-APK result.
   time and actual wasted compute are unavailable. A future field report must count these failed
   candidates and actual cache conditions.
 
+### Native-test wait replay
+
+For the three repacks above, starting native tests after source and change selection makes **all required evidence ready 183s, 188s, and 189s earlier**, respectively, under zero runner queue and fixed observed job durations. These are the old native-test end times minus Checks completion at **17:26:52, 16:28:25, and 00:44:47 UTC**; in each replay the simulated APK and native tests finish before Checks, so Checks sets the latest evidence-ready time. The estimates use the three local job snapshots named in the table. They measure required-evidence readiness, not the native job's own finish time, APK delivery, or publication. If later evidence rejects the change, this schedule spends **181s, 186s, and 188s** of native runner time on the rejected source. Those are wall durations, not CPU measurements.
+
+The field run [49656607416](https://github.com/LeoPerez8/wave/actions/runs/49656607416) was attempt 2 after a retry. It completed successfully with native tests from 22:04:16 to 22:06:19 UTC, while Checks completed at 22:00:22 and the Android candidate at 22:14:30. This is a separate field observation under the prior dependency graph, not a controlled measurement of the change.
+
 ## Field result and budget
 
-There is no post-change field delivery yet. The historical field release from merge #2266 at
+The historical field release from merge #2266 at
 06:10:01 UTC to public signed APK at 06:26:18 UTC took **16m17s**, missing the proposed 10-minute
 merge-to-APK budget. Its workflow ended at 06:27:49 UTC. The schedule replay above is simulation
-only and does not erase that miss; measure the new workflow on real releases before deciding
-whether the budget is met.
+only and does not erase the historical miss. Roll back the early candidate start if a real release
+shows a regression in merge-to-APK delivery or release admission reliability against the prior
+workflow.
 
 ## Safeguard coverage
 
