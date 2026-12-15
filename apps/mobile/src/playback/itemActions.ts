@@ -602,6 +602,35 @@ export const planSongNow = (
   });
 };
 
+/**
+ * The entries [target]'s song menu would open with now (`songMenuActions`), for a native host's
+ * plan published ahead of the hold (#2253): Core's actions in order, Release Date with the date
+ * the song has. It reads nothing ahead; a chosen entry runs through `songMenuActions` at the tap.
+ */
+export const songMenuEntriesNow = (
+  target: ActionItems,
+  { onSelect, playing, magicQueue }: Omit<ActionOptions, "surface" | "collectionSongs" | "finish">,
+  missingSound = false,
+): readonly { readonly action: ItemAction; readonly label?: string }[] => {
+  const known = hasStreamedSongs(target) ? knownLibraryFinder() : null;
+  const find = known ?? noMatch;
+  const [only] = target.kind === "track" ? target.items : [];
+  return planSongNow(target, currentPath(), find, {
+    missingSound,
+    selectable: onSelect !== undefined,
+    playing,
+    ytMusic: ytMusicEnabled(),
+    downloads: true,
+    streamedArtists: true,
+    pending: withoutFileVideosNow(),
+    ownMagicQueue: magicQueue !== undefined,
+  }).map(({ action }) =>
+    action === "releaseDate" && only !== undefined
+      ? { action, label: releaseDateMenuLabel(releaseSongOf(only, find)) }
+      : { action },
+  );
+};
+
 /** Whether [target]'s menu is one song's, worked out once as it opens (`songMenuActions`). */
 export const isSongMenu = (target: ActionItems): boolean =>
   target.kind === "track" && target.items.length === 1 && target.readOnAction !== true;
