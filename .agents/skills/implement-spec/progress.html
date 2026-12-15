@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<style>
+  body { margin: 0; color: var(--foreground); font: 14px/1.5 var(--font-sans); overflow-wrap: anywhere }
+  header, summary, .ticket { display: flex; align-items: baseline; gap: 8px }
+  header { flex-wrap: wrap; justify-content: space-between }
+  strong { font-size: 21px }
+  section { display: flex; gap: min(4px, .6vw); margin: 10px 0 }
+  i { flex: 1; height: 9px; background: var(--border); border-radius: 2px }
+  .done { background: var(--success) }
+  .active { background: var(--chart-1) }
+  .blocked { background: var(--warning) }
+  details { border-bottom: 1px solid var(--border); padding: 10px 0 }
+  summary { cursor: pointer; font-weight: 600 }
+  summary::before { content: "▸" }
+  details[open] summary::before { content: "▾" }
+  span { margin-left: auto; white-space: nowrap }
+  .ticket { padding: 4px 0 0 19px }
+  a { color: inherit; text-decoration: none }
+  a:hover { text-decoration: underline }
+  small { color: var(--muted-foreground) }
+</style>
+<body>
+<header><strong></strong><div></div></header>
+<section aria-hidden="true"></section>
+<small></small>
+<main></main>
+<script>
+// Replace this example with the agreed scope. Use null for work without a ticket.
+const compact = false;
+const phases = [
+  { title: "Release 1 · Measurement", open: true, items: [
+    [null, "Define the sample", "done"], [null, "Validate timing", "active"]
+  ] },
+  { title: "Release 2 · Publication", items: [
+    [null, "Check signature", "blocked"], [null, "Measure publication", "pending"]
+  ] }
+];
+const labels = { done: "Done", active: "In progress", blocked: "Blocked", pending: "Pending" };
+const hint = "Select a release to see its tickets";
+const items = phases.flatMap(phase => phase.items);
+const count = (list, state) => list.filter(item => item[2] === state).length;
+const ratio = list => count(list, "done") + " / " + list.length;
+function append(parent, tag, text) {
+  const node = document.createElement(tag);
+  node.textContent = text;
+  parent.append(node);
+  return node;
+}
+document.querySelector("strong").textContent = labels.done + " · " + ratio(items);
+const current = phases.find(phase => phase.open) ?? phases[0];
+document.querySelector("div").textContent = compact ? current.title + " · " + ratio(current.items) : Object.keys(labels)
+  .filter(state => state !== "done" && count(items, state))
+  .map(state => labels[state] + " " + count(items, state)).join(" · ");
+document.querySelector("small").textContent = !compact && phases.length > 1 ? hint : "";
+for (const phase of phases) {
+  const group = append(document.querySelector("main"), "details", "");
+  group.hidden = compact;
+  group.open = phases.length === 1 || Boolean(phase.open);
+  append(append(group, "summary", phase.title), "span", ratio(phase.items));
+  for (const [id, title, state] of phase.items) {
+    append(document.querySelector("section"), "i", "").className = state;
+    if (compact && state !== "active" && state !== "blocked") continue;
+    const row = append(compact ? document.querySelector("main") : group, "div", "");
+    row.className = "ticket";
+    if (id) {
+      const link = append(row, "a", "#" + id + " " + title);
+      link.href = "https://github.com/LeoPerez8/wave/issues/" + id;
+      link.target = "_blank";
+      link.rel = "noopener";
+    } else append(row, "div", title);
+    append(row, "span", labels[state]);
+  }
+}
+</script>
+</body>
+</html>

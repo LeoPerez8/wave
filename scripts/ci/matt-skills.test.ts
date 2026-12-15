@@ -55,6 +55,7 @@ describe("vendoredNames", () => {
     const plugin = JSON.stringify({
       skills: [
         "./skills/engineering/tdd",
+        "./skills/engineering/implement",
         "./skills/engineering/implement-spec",
         "./skills/engineering/code-review",
       ],

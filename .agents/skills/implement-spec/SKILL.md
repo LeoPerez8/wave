@@ -39,14 +39,6 @@ Wait on a subagent or command through its exit, never on a line in its log.
 
 ## Progress report
 
-Post it after step 1, whenever an implementer finishes or a merge lands, and when code review starts, in exactly this shape:
+Use the [shared progress view](progress.md) after step 1, when an implementer finishes, when a merge lands, when review starts and at delivery. Count a ticket as done once merged into its integration branch. Keep the global and current release counts visible through review and landing.
 
-```markdown
-**Progress:** 0 of 10 tickets are done. Running:
-- #356 Shared YouTube Music search allowance and app log
-Next: #358 and #361 after #356, then code review.
-
-### 50% concluído (5/9 issues)
-```
-
-A ticket is done once merged to the integration branch. The percentage weighs tickets by size and difficulty (merged in full, running by the share its lane shows done, blocked as nothing) and holds back about 10% for review and landing, so it reaches 100% only once the PR merges. Report only the number.
+Report the weighted percentage separately. Weight tickets by size and difficulty, credit running work only for verified progress and give blocked work no credit. Reserve about 10% for review and landing. Reach 100% only once all planned PRs merge.
