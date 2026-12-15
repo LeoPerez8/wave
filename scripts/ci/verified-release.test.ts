@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
+import { fixtureShell } from "./test-shell.ts";
 
 const script = fileURLToPath(new URL("./verified-release.sh", import.meta.url));
 const COMMIT = "b".repeat(40);
@@ -62,7 +63,7 @@ esac
   const output = join(dir, "output");
   writeFileSync(output, "");
   const run = (...flags: string[]) => {
-    const result = spawnSync("bash", [script, "v1.3.0-ti", join(dir, "out"), ...flags], {
+    const result = spawnSync(fixtureShell(), [script, "v1.3.0-ti", join(dir, "out"), ...flags], {
       encoding: "utf8",
       env: {
         ...process.env,

@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
+import { fixtureShell } from "./test-shell.ts";
 import { patchNotes, type MergedPr } from "./patch-notes.ts";
 
 const pr = (number: number, fields: Partial<MergedPr> = {}): MergedPr => ({
@@ -338,7 +339,7 @@ describe("patch-notes.sh for the desktop", () => {
     execFileSync("mkdir", ["-p", bin], { windowsHide: true });
     writeFileSync(join(bin, "gh"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
     const [localized, release] = [join(dir, "desktop.json"), join(dir, "desktop.md")];
-    const result = spawnSync("bash", [shell], {
+    const result = spawnSync(fixtureShell(), [shell], {
       cwd: dir,
       encoding: "utf8",
       env: {

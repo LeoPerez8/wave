@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
+import { fixtureShell } from "./test-shell.ts";
 import { changes, previousAppRelease, reachesUsers, releaseChanges } from "./changes.ts";
 
 const script = fileURLToPath(new URL("./changes.ts", import.meta.url));
@@ -464,7 +465,7 @@ describe("changes.sh on a promotion's run", () => {
     writeFileSync(join(bin, "gh"), `#!/bin/sh\n${gh}\n`, { mode: 0o755 });
     const output = join(bin, "output");
     writeFileSync(output, "");
-    const result = spawnSync("bash", [shell], {
+    const result = spawnSync(fixtureShell(), [shell], {
       cwd: dir,
       encoding: "utf8",
       env: {
@@ -566,7 +567,7 @@ describe("changes.sh on main", () => {
     writeFileSync(join(bin, "gh"), `#!/bin/sh\necho '${release}'\n`, { mode: 0o755 });
     const output = join(bin, "output");
     writeFileSync(output, "");
-    const result = spawnSync("bash", [shell], {
+    const result = spawnSync(fixtureShell(), [shell], {
       cwd: dir,
       encoding: "utf8",
       env: {
