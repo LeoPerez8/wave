@@ -286,6 +286,6 @@ which now finish in free turns, complete. Lab: Pending.
 
 **Query audit:** `EXPLAIN QUERY PLAN` in `releaseDates.test.ts` asserts indexed `SEARCH` on the `release_answers` primary key. A 1,000-key read uses two statements of at most 500 bind values each. Reads use the replay connection when provided; no synchronous per-key or whole-table read remains in the answer store.
 
-**Measurement (desktop SQL.js, 7 alternating runs):** a 1,000-answer read plus date sort took 72.2 ms median (70.5�106.5 ms) for 1,000 indexed per-key selects, and 9.0 ms median (6.6�10.4 ms) for the batched SQLite path. This is a directional database comparison, not the weak-emulator playlist-open measurement; the KV baseline and phone lab measurement remain **Pending**. No phone or emulator was used for this review batch.
+**Measurement (desktop SQL.js, 7 alternating runs):** a 1,000-answer read plus date sort took 72.2 ms median (70.5 to 106.5 ms) for 1,000 indexed per-key selects, and 9.0 ms median (6.6 to 10.4 ms) for the batched SQLite path. This is a directional database comparison, not the weak-emulator playlist-open measurement; the KV baseline and phone lab measurement remain **Pending**. No phone or emulator was used for this review batch.
 
 **Lesson:** the batch cuts local query overhead substantially in this fixture. Keep the change pending the weak-emulator and field measurements; if the full playlist-open comparison does not beat variance, revert and log that result.

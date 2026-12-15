@@ -28,18 +28,16 @@ import { typedReleaseDates } from "./typedReleaseDates";
  * deadlines. A YT Music entry's date lives only here until the song is downloaded.
  */
 const answers = releaseAnswerStore(Storage);
-export const initializeReleaseAnswers = async (db: LibraryDatabase, reads?: ReadConnection) =>
+export const initializeReleaseAnswers = async (db: LibraryDatabase, reads: ReadConnection) =>
   answers.attach({
-    read: async (keys) => {
-      if (reads === undefined) return selectReleaseAnswers(db, keys);
-      return (
+    read: async (keys) =>
+      (
         await replayRead(
           reads,
           (reader) => selectReleaseAnswers(reader, keys),
           () => performance.now(),
         )
-      ).value;
-    },
+      ).value,
     migrationComplete: () => releaseAnswerMigrationComplete(db),
     markMigrationComplete: () => markReleaseAnswerMigrationComplete(db),
     save: (key, answer) => saveReleaseAnswer(db, key, answer),
