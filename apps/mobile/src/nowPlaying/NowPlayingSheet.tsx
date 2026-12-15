@@ -46,7 +46,7 @@ import { NativeCover } from "@/glass/waveGlass";
 import { CoveredByNowPlaying } from "@/lib/screenSight";
 import { NativeVisibilitySurface } from "@/native/NativeVisibilitySurface";
 
-import { useOverlayEntries } from "@/overlay/overlay";
+import { useCardsShownWhile } from "@/overlay/overlay";
 import { useIsSelecting } from "@/selection/selection";
 import { useNowPlayingBack } from "./useNowPlayingBack";
 import { endSelectionIn } from "@/selection/selection";
@@ -269,7 +269,8 @@ export function NowPlayingSheet() {
   const shown = useNowPlayingShown();
   const songSharing = useSongShareShown();
   const lyricSharing = useLyricCardShown();
-  // Keep the sheet mounted while playback exists. Only opening needs the latest song.
+  // Keep the sheet mounted while playback exists. Closed, it catches up with the playing song
+  // once playback is quiet, so an open finds it drawn (`closedFollow.ts`, #2237).
   useEffect(() => playingTrackDetails.start(), []);
   const playing = useSyncExternalStore(
     playbackState.subscribe,
@@ -709,7 +710,9 @@ function PlayerSurface({
   handlesBack: boolean;
   children: import("react").ReactNode;
 }) {
-  const cards = useOverlayEntries();
+  // Only a player that handles Back follows the cards: a closed one re-rendered its surface
+  // in every long-press menu's first frame (#2239).
+  const cardsShown = useCardsShownWhile(handlesBack);
   const selecting = useIsSelecting("nowPlaying");
   const { back } = turn;
   const still = useReducedMotion();
@@ -720,11 +723,13 @@ function PlayerSurface({
   return (
     <NativeVisibilitySurface
       style={StyleSheet.absoluteFill}
-      handlesBack={handlesBack && !selecting && cards.length === 0}
+      handlesBack={handlesBack && !selecting && !cardsShown}
       onSurfaceBack={nativeBack}
       value={sheetOffset}
       boundary={sheetHeight}
       relation="below"
+      // Closed, the sheet sits below the screen: drawn there, the first open has it ready.
+      drawsHidden
     >
       {children}
     </NativeVisibilitySurface>

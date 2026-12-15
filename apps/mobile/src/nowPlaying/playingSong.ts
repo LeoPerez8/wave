@@ -141,9 +141,9 @@ export const usePlayingSongAnswer = (target: PlayingSongTarget | null, shown = t
 const subscribeStarAnswer = subscribeAll(nowPlayingSongLookup, followedSongLookup);
 
 /**
- * The answer Now Playing's star draws from. The sheet reads the song only once it has opened,
- * so until then the star takes the answer the notification's star already holds, and shows
- * the song's real star on its first frame. Closed, it subscribes to nothing (#1547).
+ * The answer Now Playing's star draws from. Closed, the sheet reads the song only once playback
+ * is quiet or it opens (`closedFollow.ts`), so until then the star takes the answer the
+ * notification's star already holds, and shows the song's real star on its first frame.
  */
 export const usePlayingStarAnswer = (target: PlayingSongTarget | null, shown = true) =>
   useFollowWhileShown(

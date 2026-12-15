@@ -1376,6 +1376,9 @@ export const MODULE_COLLECTIONS: Record<string, { readonly bound: string }> = {
     bound: "the cards open now whose entrance ended, each removed when its card closes",
   },
   "lib/networkMeter.ts#timingRuns": { bound: "runs being metered now, removed when each ends" },
+  "nowPlaying/closedFollow.ts#behind": {
+    bound: "one listener per mounted closed-player hook, removed on unmount",
+  },
   "motion/menuRequest.ts#armed": {
     bound: "one id per anchored editor declared in code, removed when its screen opens it",
   },

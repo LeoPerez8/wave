@@ -14,7 +14,10 @@ import expo.modules.kotlin.AppContext
 import expo.modules.kotlin.views.ExpoView
 
 /** The same UI-thread update controls drawing, touch and the accessibility tree.
- * INVISIBLE preserves layout and the scroll position of an attached child. */
+ * INVISIBLE preserves layout and the scroll position of an attached child.
+ * A surface that draws while hidden ([drawHidden], the player) stays VISIBLE out of sight
+ * instead, so Android records it before its first presentation (#2237); hidden, it still takes
+ * no touch, no Back and no accessibility focus. */
 class TabSurface(context: Context, appContext: AppContext) : ExpoView(context, appContext), ReactPointerEventsView {
   companion object {
     // ReactActivity handles legacy Back keys before AndroidX's dispatcher.
@@ -23,7 +26,7 @@ class TabSurface(context: Context, appContext: AppContext) : ExpoView(context, a
 
     fun hardwareBack(context: Context): Boolean {
       val surface = owner?.get() ?: return false
-      if (surface.appContext.currentActivity !== context || !surface.isShown || !surface.handlesBack) return false
+      if (surface.appContext.currentActivity !== context || !surface.isShown || !surface.reachable || !surface.handlesBack) return false
       surface.emitBack()
       return true
     }
@@ -36,6 +39,12 @@ class TabSurface(context: Context, appContext: AppContext) : ExpoView(context, a
   private val onSurfaceBack by EventDispatcher()
   private var active = true
   private var handlesBack = false
+  private var presented = false
+  private var drawsHidden = false
+
+  // Presented, as far as touch, Back and focus go. Only a surface drawn while hidden can be
+  // VISIBLE without being presented.
+  private val reachable get() = visibility == View.VISIBLE && (presented || !drawsHidden)
   private var back: OnBackPressedCallback? = null
 
   private var scroll: TabScroll? = null
@@ -78,7 +87,7 @@ class TabSurface(context: Context, appContext: AppContext) : ExpoView(context, a
   }
 
   private fun syncBack() {
-    if (!handlesBack || !isAttachedToWindow || visibility != View.VISIBLE) {
+    if (!handlesBack || !isAttachedToWindow || !reachable) {
       releaseBack()
       return
     }
@@ -94,7 +103,7 @@ class TabSurface(context: Context, appContext: AppContext) : ExpoView(context, a
 
   fun activate(enabled: Boolean) {
     active = enabled
-    syncFocus(visibility == View.VISIBLE)
+    syncFocus(reachable)
   }
 
   private fun syncFocus(shown: Boolean) {
@@ -104,20 +113,28 @@ class TabSurface(context: Context, appContext: AppContext) : ExpoView(context, a
   }
 
   fun present(shown: Boolean) {
-    val next = if (shown) View.VISIBLE else View.INVISIBLE
-    if (visibility == next) return
-    if (!shown) scroll?.capture()
+    val next = if (shown || drawsHidden) View.VISIBLE else View.INVISIBLE
+    if (presented == shown && visibility == next) return
+    val appeared = shown && !presented
+    if (!shown && presented) scroll?.capture()
+    presented = shown
     syncFocus(shown)
     visibility = next
-    if (shown) scroll?.onShown()
+    if (appeared) scroll?.onShown()
     syncBack()
-    if (shown && isAttachedToWindow) sendAccessibilityEvent(AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)
+    if (appeared && isAttachedToWindow) sendAccessibilityEvent(AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)
+  }
+
+  fun drawHidden(enabled: Boolean) {
+    if (drawsHidden == enabled) return
+    drawsHidden = enabled
+    visibility = if (presented || enabled) View.VISIBLE else View.INVISIBLE
   }
 
   // React Native picks the JS target independently of Android's dispatchTouchEvent.
   // Exclude the entire hidden subtree so a closed player cannot win that hit test.
   override val pointerEvents: PointerEvents
-    get() = if (active && visibility == View.VISIBLE) PointerEvents.AUTO else PointerEvents.NONE
+    get() = if (active && reachable) PointerEvents.AUTO else PointerEvents.NONE
 
   override fun dispatchTouchEvent(event: MotionEvent): Boolean {
     if (pointerEvents == PointerEvents.NONE) return false
