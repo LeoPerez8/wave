@@ -20,6 +20,10 @@ import { menuPress as menuRowPress } from "./menuPress";
 import { createTimingSession } from "./timingSession";
 
 const background = new Map<string, () => string | null>();
+let perfPlaying: (() => boolean) | undefined;
+export const registerPerfPlayback = (read: () => boolean): void => {
+  perfPlaying = read;
+};
 const session = createTimingSession({
   ...(PERF_ENABLED ? { attempt: (stamp) => perfMark("interaction", JSON.stringify(stamp)) } : {}),
   now: () => performance.now(),
@@ -27,6 +31,7 @@ const session = createTimingSession({
   write: (line) => appLog("info", "WaveTiming", line),
   context: () => ({
     background: [...background.values()].flatMap((read) => read() ?? []),
+    ...(PERF_ENABLED ? { playing: perfPlaying?.() ?? null } : {}),
     offline: !online(),
   }),
   build: timingBuild,
