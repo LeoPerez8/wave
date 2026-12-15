@@ -57,7 +57,7 @@ report() {
     found=1
     case "$st" in
       passed) printf 'pass  %-7s  %s\n' "$side" "$job" ;;
-      reused) printf 'reuse %-7s  %s  passed at %s\n' "$side" "$job" "${reason:0:9}" ;;
+      reused) printf 'reuse %-7s  %s  passed at %s\n' "$side" "$job" "$reason" ;;
       failed)
         printf 'FAIL  %-7s  %s  log: %s\n' "$side" "$job" "$(display_path "$file")"
         tail -n "$tail_lines" "$file" | sed 's/^/      /'
@@ -211,6 +211,7 @@ in_wsl_run() {
     echo "gate.sh: retrying failed or incomplete units from the prior attempt; its logs are in" \
       "$(display_path "$run/attempts")" >&2
   fi
+  rm -f "$run/status"
   mkdir -p "$run/attempts"
   count="$(find "$run/attempts" -mindepth 1 -maxdepth 1 -type d | wc -l | tr -d ' ')"
   attempt="$(printf '%04d' "$((count + 1))")"

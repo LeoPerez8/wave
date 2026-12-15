@@ -56,9 +56,8 @@ interface ProofContext {
 
 const commandVersion = (command: string, args: readonly string[]): string => {
   const result = spawnSync(command, args, { encoding: "utf8", windowsHide: true });
-  return result.error
-    ? `unavailable:${result.error.code ?? "error"}`
-    : `${result.status ?? "error"}:${result.stdout.trim()}${result.stderr.trim()}`;
+  if (result.error || result.status !== 0) throw new Error("Cannot identify " + command);
+  return result.stdout.trim() + result.stderr.trim();
 };
 
 const proofContext = (unit: string): ProofContext => {
@@ -71,18 +70,21 @@ const proofContext = (unit: string): ProofContext => {
   if (os !== "linux" && os !== "windows") throw new Error("unknown check platform");
   const pnpm = git("show", "HEAD:package.json").match(/"packageManager"\s*:\s*"([^"]+)"/)?.[1];
   if (!tree || !base || !pnpm) throw new Error("gate proof inputs are incomplete");
-  const toolchain: Record<string, string> = {};
+  const toolchain: Record<string, string> = { nodeOptions: process.env.NODE_OPTIONS ?? "" };
   if (unit === "tests") {
     toolchain.bash = commandVersion("bash", ["--version"]);
     toolchain.git = commandVersion("git", ["--version"]);
     toolchain.python = commandVersion("python3", ["--version"]);
   }
   if (unit === "secret-scan") {
+    toolchain.head = git("rev-parse", "HEAD").trim();
     toolchain.bash = commandVersion("bash", ["--version"]);
     toolchain.git = commandVersion("git", ["--version"]);
   }
-  const needsRust = ["desktop-checks", "desktop-build"].includes(unit) || unit.startsWith("group:desktop:");
-  const needsJava = ["native-tests", "desktop-build"].includes(unit) || unit.startsWith("group:desktop:");
+  const needsRust =
+    ["desktop-checks", "desktop-build"].includes(unit) || unit.startsWith("group:desktop:");
+  const needsJava =
+    ["native-tests", "desktop-build"].includes(unit) || unit.startsWith("group:desktop:");
   if (needsRust) {
     toolchain.rustc = commandVersion("rustc", ["--version"]);
     toolchain.cargo = commandVersion("cargo", ["--version"]);
@@ -98,7 +100,7 @@ const proofContext = (unit: string): ProofContext => {
     if (!sdk) throw new Error("Android SDK location is unknown");
     for (const area of ["platforms", "build-tools", "ndk"]) {
       const root = join(sdk, area);
-      const versions = existsSync(root) ? readdirSync(root).sort() : [];
+      const versions = existsSync(root) ? readdirSync(root).toSorted() : [];
       toolchain[`android-${area}`] = versions
         .map((version) => {
           const properties = join(root, version, "source.properties");
@@ -108,7 +110,13 @@ const proofContext = (unit: string): ProofContext => {
     }
   }
   if (unit === "canvas")
-    toolchain.playwright = commandVersion("pnpm", ["--filter", "@wave/mobile", "exec", "playwright", "--version"]);
+    toolchain.playwright = commandVersion("pnpm", [
+      "--filter",
+      "@wave/mobile",
+      "exec",
+      "playwright",
+      "--version",
+    ]);
   return { tree, base, os, node: process.version, pnpm, toolchain };
 };
 
@@ -126,7 +134,8 @@ const outputFingerprint = (paths: readonly string[]): string => {
       entries.push({ path: relative, value: `link:${readlinkSync(path)}` });
     } else if (info.isDirectory()) {
       entries.push({ path: relative, value: "directory" });
-      for (const child of readdirSync(path).sort()) visit(`${path}/${child}`, `${relative}/${child}`);
+      for (const child of readdirSync(path).toSorted())
+        visit(`${path}/${child}`, `${relative}/${child}`);
     } else if (info.isFile()) {
       entries.push({
         path: relative,
@@ -136,7 +145,7 @@ const outputFingerprint = (paths: readonly string[]): string => {
       throw new Error(`unsupported gate output: ${path}`);
     }
   };
-  for (const path of [...paths].sort()) visit(path, path);
+  for (const path of paths.toSorted()) visit(path, path);
   return createHash("sha256").update(JSON.stringify(entries)).digest("hex");
 };
 
@@ -146,12 +155,14 @@ const unitProofKey = (
   outputs: readonly string[] = [],
 ): string => {
   return createHash("sha256")
-    .update(JSON.stringify({
-      ...context,
-      unit,
-      command: `scripts/ci/check.sh ${unit} --full`,
-      outputs: outputFingerprint(outputs),
-    }))
+    .update(
+      JSON.stringify({
+        ...context,
+        unit,
+        command: `scripts/ci/check.sh ${unit} --full`,
+        outputs: outputFingerprint(outputs),
+      }),
+    )
     .digest("hex");
 };
 
@@ -250,7 +261,14 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const [action, directory, countText, marginText, shardList] = process.argv.slice(3);
     const count = Number(countText);
     const margin = Number(marginText);
-    if (!action || !directory || !Number.isInteger(count) || count < 1 || !Number.isInteger(margin) || margin < 1)
+    if (
+      !action ||
+      !directory ||
+      !Number.isInteger(count) ||
+      count < 1 ||
+      !Number.isInteger(margin) ||
+      margin < 1
+    )
       process.exit(1);
     if (action === "read-all") {
       const context = proofContext("tests");

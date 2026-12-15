@@ -213,7 +213,10 @@ process.exit(process.env.FAIL_SHARD === shard ? 1 : 0);
         ),
       ),
     );
-    assert.deepEqual(concurrent.map(({ status }) => status), [0, 0]);
+    assert.deepEqual(
+      concurrent.map(({ status }) => status),
+      [0, 0],
+    );
     assert.match((await readProof("linux-tests-3-of-5.json")).stdout, /^reused /);
 
     const outputProof = `${proofs}/output-dependent.json`;
@@ -221,7 +224,14 @@ process.exit(process.env.FAIL_SHARD === shard ? 1 : 0);
     const outputCommand = (action: string) =>
       exec(
         process.execPath,
-        [`${dir}/scripts/ci/gate-reuse.ts`, "unit", action, outputProof, "fixture-group", "fixture-output.bin"],
+        [
+          `${dir}/scripts/ci/gate-reuse.ts`,
+          "unit",
+          action,
+          outputProof,
+          "fixture-group",
+          "fixture-output.bin",
+        ],
         { cwd: dir, env: { ...process.env, ...gitEnv, CHECK_OS: "linux" } },
       );
     assert.equal((await outputCommand("write")).status, 0);
@@ -233,7 +243,10 @@ process.exit(process.env.FAIL_SHARD === shard ? 1 : 0);
 
     const stepCount = () => readFileSync(`${dir}/steps`, "utf8").trim().split("\n").length;
     const beforeJobSteps = stepCount();
-    const jobFailure = await run({ FAIL_STEP: "Build the audio addon" }, ["desktop-checks", "desktop-build"]);
+    const jobFailure = await run({ FAIL_STEP: "Build the audio addon" }, [
+      "desktop-checks",
+      "desktop-build",
+    ]);
     assert.equal(jobFailure.status, 1, jobFailure.stdout + jobFailure.stderr);
     assert.match(jobFailure.stdout, /check\.sh: desktop-checks passed/);
     assert.match(jobFailure.stdout, /check\.sh: desktop-build failed/);
@@ -255,6 +268,13 @@ process.exit(process.env.FAIL_SHARD === shard ? 1 : 0);
       .slice(beforeFull)
       .reduce((sum, line) => sum + Number(line.split("\t")[2]), 0);
 
+    const forcedFailure = await run({ WAVE_GATE_AGAIN: "--again", FAIL_SHARD: "1/5" });
+    assert.equal(forcedFailure.status, 1);
+    assert.equal(
+      existsSync(proofs + "/linux-tests-1-of-5.json"),
+      false,
+      "a failed forced rerun invalidates the old pass",
+    );
     const oldTreeBase = await git(dir, "rev-parse", "origin/main");
     await git(dir, "switch", "-q", "main");
     writeFileSync(`${dir}/main-only.txt`, "new base\n");

@@ -221,6 +221,7 @@ job_tests() {
         echo "check.sh: tests-$n reused ${cached_shards[$n]}"
         continue
       fi
+      if [ -n "$proof_dir" ]; then rm -f "$proof_dir/$os-tests-$n-of-$count.json" || exit 1; fi
       if (step "Test $n/$count" node scripts/ci/run-tests.ts "${args[@]}" --shard "$n/$count" \
         --time-margin "$margin") ||
         (step "Test $n/$count, again" node scripts/ci/run-tests.ts "${args[@]}" \

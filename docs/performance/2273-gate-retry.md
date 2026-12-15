@@ -19,17 +19,17 @@ participate in release admission.
 
 ## Matched fixture
 
-`scripts/ci/gate-reuse.test.ts` runs five fixed test shards with 25 ms of fixture work per shard.
+`scripts/ci/gate-reuse.test.ts` runs five fixed test shards with 200 ms of fixture work per shard.
 Four pass and one fails on both its first try and the existing immediate retry. On the next gate
 attempt the four passes are reused and only the failed shard runs. The paired `--again` run executes
 all five shards.
 
 On the Windows Git Bash fixture host, one recorded run measured:
 
-| Run | Shards executed | Fixture CPU | Wall time |
-| --- | ---: | ---: | ---: |
-| Retry | 1 | 201 ms | 496 ms |
-| `--again` | 5 | 989 ms | 1,474 ms |
+| Run       | Shards executed | Fixture CPU | Wall time |
+| --------- | --------------: | ----------: | --------: |
+| Retry     |               1 |      201 ms |    496 ms |
+| `--again` |               5 |      989 ms |  1,474 ms |
 
 The retry used 80% less test-fixture CPU and 66% less wall time in that run. The full sequence
 also includes the first attempt's six executions (four successful shards and two attempts at the

@@ -482,7 +482,11 @@ ${run}`,
 
       const anew = await gate("feat/1-x", "--again");
       assert.equal(anew.status, 1, anew.stdout + anew.stderr);
-      assert.deepEqual(lines("checks"), ["linux all --full", "linux all --full", "linux all --full"]);
+      assert.deepEqual(lines("checks"), [
+        "linux all --full",
+        "linux all --full",
+        "linux all --full",
+      ]);
     });
 
     it("waits its turn behind an earlier gate, and runs nothing if the branch moved meanwhile", async () => {
