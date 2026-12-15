@@ -1,18 +1,24 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import {
+  copyFileSync,
   existsSync,
   lstatSync,
+  mkdtempSync,
   mkdirSync,
   readFileSync,
   readdirSync,
   readlinkSync,
   renameSync,
+  rmSync,
   writeFileSync,
 } from "node:fs";
 import { createHash, randomUUID } from "node:crypto";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
+import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { APP_PACKAGE, type AppPackage, versionOnly } from "./changes.ts";
+
+const root = process.cwd();
 
 // Desktop reads the phone icon and PO token page. Only source, tests and the
 // Android module build script are private, not the entire mobile workspace.
@@ -32,6 +38,27 @@ export const unchangedInputs = (
 
 const git = (...args: string[]) =>
   execFileSync("git", args, { encoding: "utf8", windowsHide: true });
+
+const stagedTree = (): string => {
+  const currentIndex = resolve(
+    root,
+    process.env.GIT_INDEX_FILE ?? git("rev-parse", "--git-path", "index").trim(),
+  );
+  if (!existsSync(currentIndex)) throw new Error("gate index is missing");
+  const temp = mkdtempSync(join(tmpdir(), "wave-gate-index-"));
+  const isolatedIndex = join(temp, "index");
+  try {
+    copyFileSync(currentIndex, isolatedIndex);
+    return execFileSync("git", ["write-tree"], {
+      cwd: root,
+      encoding: "utf8",
+      windowsHide: true,
+      env: { ...process.env, GIT_INDEX_FILE: isolatedIndex },
+    }).trim();
+  } finally {
+    rmSync(temp, { recursive: true, force: true });
+  }
+};
 
 const testShardCommand = (shard: string, margin: number) =>
   `node scripts/ci/run-tests.ts --shard ${shard} --time-margin ${margin} --retry-slow-files`;
@@ -61,14 +88,13 @@ const commandVersion = (command: string, args: readonly string[]): string => {
 };
 
 const proofContext = (unit: string): ProofContext => {
-  // Binding the complete tree and base is deliberately conservative. It covers source,
+  // Binding the complete staged tree and base is deliberately conservative. It covers source,
   // workflows, tool pins, test selection, configuration and command dependencies together.
-  const [tree, base] = git("rev-parse", "HEAD^{tree}", "origin/main^{commit}")
-    .trim()
-    .split(/\r?\n/);
+  const tree = stagedTree();
+  const [base] = git("rev-parse", "origin/main^{commit}").trim().split(/\r?\n/);
   const os = process.env.CHECK_OS;
   if (os !== "linux" && os !== "windows") throw new Error("unknown check platform");
-  const pnpm = git("show", "HEAD:package.json").match(/"packageManager"\s*:\s*"([^"]+)"/)?.[1];
+  const pnpm = git("show", ":package.json").match(/"packageManager"\s*:\s*"([^"]+)"/)?.[1];
   if (!tree || !base || !pnpm) throw new Error("gate proof inputs are incomplete");
   const toolchain: Record<string, string> = { nodeOptions: process.env.NODE_OPTIONS ?? "" };
   if (unit === "tests") {

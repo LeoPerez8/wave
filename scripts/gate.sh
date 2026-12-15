@@ -259,6 +259,7 @@ run_locked() {
   mkdir -p "$logs"
   git rev-parse origin/main >"$run/main"
   echo "base $(cat "$run/main")"
+  echo "tree $(git rev-parse HEAD^{tree})"
   echo "gate.sh: $branch merged with origin/main at $(git rev-parse --short HEAD) in WSL" >&2
   if ! pnpm install --frozen-lockfile >"$logs/install.log" 2>&1; then
     printf 'FAIL  %-7s  %s  log: %s\n' linux install "$(display_path "$logs/install.log")"
@@ -476,7 +477,7 @@ windows_gate() {
     die "$lane must be clean and pushed (HEAD = origin/$branch) so both sides check one commit" 64
 
   out="$(mktemp)"
-  local candidate checked_base
+  local candidate checked_base checked_tree merged_tree
   candidate="$(git -C "$lane" rev-parse HEAD)"
   in_wsl run "$branch" "$candidate" "$again" >"$out" || linux=$?
   grep -v '^skip ' "$out" || true
@@ -488,6 +489,7 @@ windows_gate() {
     exit 1
   fi
   checked_base="$(sed -n 's/^base //p' "$out")"
+  checked_tree="$(sed -n 's/^tree //p' "$out")"
   failed="$linux"
   skips="$(grep '^skip ' "$out" || true)"
   rm -f "$out"
@@ -497,6 +499,22 @@ windows_gate() {
     [ "$candidate" = "$(git -C "$lane" rev-parse "origin/$branch")" ] &&
     [ "$candidate" = "$(git -C "$lane" rev-parse HEAD)" ] ||
     die "candidate or main changed during Linux checks; gate the current tip" 4
+
+  # Windows runs against the same candidate + pinned main tree that WSL just checked. Keep the
+  # merge uncommitted in the lane and always abort it after the Windows leg.
+  git -C "$lane" merge --no-commit --no-ff origin/main >/dev/null 2>&1 || {
+    local files
+    files="$(git -C "$lane" diff --name-only --diff-filter=U | paste -sd' ' -)"
+    git -C "$lane" merge --abort >/dev/null 2>&1 || true
+    echo "FAIL  merge    $branch conflicts with origin/main in: ${files:-?}"
+    exit 2
+  }
+  merged_tree="$(git -C "$lane" write-tree)"
+  if [ -z "$checked_tree" ] || [ "$merged_tree" != "$checked_tree" ]; then
+    git -C "$lane" merge --abort >/dev/null 2>&1 || true
+    die "Windows merged tree $merged_tree differs from Linux merged tree ${checked_tree:-missing}" 4
+  fi
+  trap 'git -C "$lane" merge --abort >/dev/null 2>&1 || true' EXIT
 
   # Windows runs CI's Windows legs and each job WSL skipped that it can run (the Android SDK's,
   # which WSL lacks), not what WSL already checked. A job only a release run has the input for
@@ -560,6 +578,15 @@ windows_gate() {
   for job in $by_design; do
     printf 'skip  %-7s  %s  by design: only release runs have what it checks\n' linux "$job"
   done
+
+  git -C "$lane" merge --abort >/dev/null 2>&1 || true
+  trap - EXIT
+
+  git -C "$lane" fetch -q origin main "$branch" &&
+    [ "$checked_base" = "$(git -C "$lane" rev-parse origin/main)" ] &&
+    [ "$candidate" = "$(git -C "$lane" rev-parse "origin/$branch")" ] &&
+    [ "$candidate" = "$(git -C "$lane" rev-parse HEAD)" ] ||
+    die "candidate or main changed during Windows checks; gate the current tip" 4
   for job in $shown; do
     printf "skip  %-7s  %s  by design: it opens windows and plays sound; CI's runner checks it\n" \
       windows "$job"

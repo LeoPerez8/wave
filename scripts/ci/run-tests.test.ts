@@ -9,6 +9,7 @@ import {
   executeTests,
   importSpecifiers,
   isGlobalChange,
+  needsGlobalTestMutex,
   HEAVY_FACTOR,
   isScanner,
   loadSuites,
@@ -352,6 +353,13 @@ describe("the repository's suites", () => {
     for (const suite of suites) assert.ok(suite.tests.length > 0, suite.dir);
     assert.ok(suites.find((s) => s.dir === ".")?.tests.includes("scripts/ci/run-tests.test.ts"));
   });
+});
+
+it("uses the WaveNeon2280Tests mutex for a full run or a global change only", () => {
+  assert.equal(needsGlobalTestMutex(true, []), true);
+  assert.equal(needsGlobalTestMutex(false, ["pnpm-lock.yaml"]), true);
+  assert.equal(needsGlobalTestMutex(false, ["scripts/ci/run-tests.ts"]), true);
+  assert.equal(needsGlobalTestMutex(false, ["packages/core/src/queue.ts"]), false);
 });
 
 it("isolates process-heavy gate fixtures without changing selection or dropping sibling files", () => {

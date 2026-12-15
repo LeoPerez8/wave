@@ -42,6 +42,15 @@ if [ "$1" = --list ]; then
 fi
 echo "$os $*" >> "$WAVE_TEST_CHECKS"
 [ "$os" = linux ] || echo "JAVA_HOME=$JAVA_HOME RUSTUP_TOOLCHAIN=$RUSTUP_TOOLCHAIN" >> "$WAVE_TEST_ENV"
+if [ "$WAVE_TEST_ADVANCE_MAIN_AT" = "$os" ]; then
+  git -C "$WAVE_TEST_MAIN_CHECKOUT" switch --detach origin/main >/dev/null
+  printf '%s\n' "$os" > "$WAVE_TEST_MAIN_CHECKOUT/advanced-$os"
+  git -C "$WAVE_TEST_MAIN_CHECKOUT" add "advanced-$os"
+  git -C "$WAVE_TEST_MAIN_CHECKOUT" commit -q -m "advance main after $os checks"
+  git -C "$WAVE_TEST_MAIN_CHECKOUT" push -q origin HEAD:main
+  git -C "$WAVE_TEST_MAIN_CHECKOUT" fetch -q origin
+  git -C "$WAVE_TEST_MAIN_CHECKOUT" switch - >/dev/null
+fi
 if [ -e slow ] && [ "$os" = linux ]; then echo "start" >> "$WAVE_TEST_LOCK"; sleep 0.2; echo "end" >> "$WAVE_TEST_LOCK"; fi
 # A daemon a job leaves running after the gate exits, as Gradle's and xvfb-run's Xvfb are.
 if [ -e leftover ] && [ "$os" = linux ]; then (sleep 30 >/dev/null 2>&1 </dev/null &); fi
@@ -152,6 +161,8 @@ const setup = async ({ withCheck = true, cloned = true } = {}) => {
   const dir = await fresh();
   const main = `${dir}/main`;
   const home = `${dir}/home`;
+  const advancer = `${dir}/advancer`;
+  await git(dir, "clone", "-q", "--template=", `${dir}/origin.git`, advancer);
   // A branch made after this carries the deletion.
   if (!withCheck) rmSync(`${main}/scripts/ci/check.sh`);
   if (!cloned) rmSync(`${home}/wave-gate`, { recursive: true, force: true });
@@ -163,6 +174,8 @@ const setup = async ({ withCheck = true, cloned = true } = {}) => {
     WAVE_TEST_CHECKS: `${dir}/checks-calls`,
     WAVE_TEST_LOCK: `${dir}/lock-calls`,
     WAVE_TEST_ENV: `${dir}/env-calls`,
+    WAVE_TEST_MAIN_CHECKOUT: slash(advancer),
+    WAVE_TEST_ADVANCE_MAIN_AT: "",
     // Windows' tools for the desktop legs, and what Visual Studio says it has.
     LOCALAPPDATA: `${dir}/local`,
     WAVE_GATE_VSWHERE: `${dir}/bin/vswhere.exe`,
@@ -272,6 +285,28 @@ ${run}`,
       ]);
     });
 
+    it("rejects main advancing after Linux or Windows checks", async () => {
+      for (const stage of ["linux", "windows"]) {
+        const { branch, gateWith, lines } = await setup();
+        await branch(`feat/1-${stage}`, {
+          "b.txt": "new",
+          "jobs.txt": stage === "linux" ? "static linux pass\n" : "desktop-checks windows pass\n",
+        });
+        const result = await gateWith({ WAVE_TEST_ADVANCE_MAIN_AT: stage }, `feat/1-${stage}`);
+        assert.equal(result.status, 4, result.stdout + result.stderr);
+        assert.match(
+          result.stderr,
+          new RegExp(
+            `candidate or main changed during ${stage === "linux" ? "Linux" : "Windows"} checks`,
+          ),
+        );
+        assert.equal(
+          lines("checks").some((line) => line.startsWith("windows ")),
+          stage === "windows",
+        );
+      }
+    });
+
     it("merges the branch with the newest origin/main in the WSL clone, installs, and passes", async () => {
       const { main, home, onMain, branch, gate, lines } = await setup();
       await branch("feat/1-x", { "jobs.txt": "static linux pass\ndesktop-checks both pass\n" });
@@ -279,6 +314,7 @@ ${run}`,
 
       const { status, stdout, stderr } = await gate("feat/1-x");
       assert.equal(status, 0, stdout + stderr);
+      assert.match(stdout, /^tree [a-f\d]{40}$/m);
       assert.match(stdout, /^pass +linux +static$/m);
       assert.match(stdout, /^pass +linux +desktop-checks$/m);
       assert.match(stdout, /^pass +windows +desktop-checks$/m);
@@ -303,6 +339,7 @@ ${run}`,
       assert.deepEqual(lines("wsl"), [
         `MSYS_NO_PATHCONV=1 -d Ubuntu --exec bash -s -- --in-wsl run feat/1-x ${sha} `,
       ]);
+      assert.match(stdout, /^tree [a-f\d]{40}$/m);
     });
 
     it("names each failing job, Linux and Windows, with its log and last lines", async () => {

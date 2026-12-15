@@ -18,7 +18,7 @@
 // Every run times each test file against its ceiling: 5 s, or the time test-ceilings.json gives
 // it (docs/test-ceilings.md). On CI (CI set) or with --shard a file over its ceiling fails the
 // run; a local run prints it as a warning. Shards are balanced by those times.
-import { spawn, execFileSync } from "node:child_process";
+import { spawn, spawnSync, execFileSync } from "node:child_process";
 import { globSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
 import { cpus, tmpdir } from "node:os";
 import { dirname, join, posix, relative, sep } from "node:path";
@@ -88,6 +88,9 @@ export const isGlobalChange = (file: string): boolean =>
   /^(?:pnpm-lock\.yaml|pnpm-workspace\.yaml|\.node-version|\.nvmrc)$/.test(file) ||
   file.startsWith("patches/") ||
   file === "scripts/ci/run-tests.ts";
+
+export const needsGlobalTestMutex = (fullRun: boolean, changed: string[]): boolean =>
+  fullRun || changed.some(isGlobalChange);
 
 const ignoredChange = (file: string): boolean => file.endsWith(".md") || file.startsWith("docs/");
 
@@ -545,6 +548,27 @@ const main = async () => {
     return i >= 0 && next !== undefined && !next.startsWith("--") ? next : undefined;
   };
 
+  const affected = flag("--affected");
+  const changed = affected ? changedSince(value("--affected") ?? "origin/main") : [];
+  if (
+    process.env.WAVE_NEON_2280_TEST_MUTEX !== "held" &&
+    needsGlobalTestMutex(!affected, changed)
+  ) {
+    const mutex = fileURLToPath(new URL("./test-mutex.ts", import.meta.url));
+    const result = spawnSync(
+      process.execPath,
+      [mutex, "WaveNeon2280Tests", "--", process.execPath, ...process.argv.slice(1)],
+      {
+        stdio: "inherit",
+        windowsHide: true,
+        env: { ...process.env, WAVE_NEON_2280_TEST_MUTEX: "held" },
+      },
+    );
+    if (result.error) throw result.error;
+    process.exitCode = result.status ?? 1;
+    return;
+  }
+
   const ceilings = loadCeilings();
   const marginArg = value("--time-margin");
   // A file's time on CI's runners swings past twice its usual one with what shares the shard.
@@ -578,7 +602,7 @@ const main = async () => {
       suites,
       imports: importGraph(tests),
       scanners,
-      changed: changedSince(value("--affected") ?? "origin/main"),
+      changed,
     });
     selected = result.tests;
     console.log(`Affected: ${result.reason}; ${selected.size} of ${tests.length} test files.`);
