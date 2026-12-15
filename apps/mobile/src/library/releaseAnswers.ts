@@ -11,9 +11,9 @@ import { useSyncExternalStore } from "react";
 import {
   deleteReleaseAnswer,
   importReleaseAnswers,
+  releaseAnswerMigrationComplete,
+  markReleaseAnswerMigrationComplete,
   saveReleaseAnswer,
-  selectAllReleaseAnswers,
-  selectReleaseAnswer,
   selectReleaseAnswers,
 } from "@wave/client/db/releaseDates";
 import type { LibraryDatabase } from "@wave/client";
@@ -28,20 +28,18 @@ import { typedReleaseDates } from "./typedReleaseDates";
  * deadlines. A YT Music entry's date lives only here until the song is downloaded.
  */
 const answers = releaseAnswerStore(Storage);
-export const initializeReleaseAnswers = async (db: LibraryDatabase, reads?: ReadConnection) =>
+export const initializeReleaseAnswers = async (db: LibraryDatabase, reads: ReadConnection) =>
   answers.attach({
-    read: async (keys) => {
-      if (reads === undefined) return selectReleaseAnswers(db, keys);
-      return (
+    read: async (keys) =>
+      (
         await replayRead(
           reads,
           (reader) => selectReleaseAnswers(reader, keys),
           () => performance.now(),
         )
-      ).value;
-    },
-    readOne: (key) => selectReleaseAnswer(db, key),
-    readAll: () => selectAllReleaseAnswers(db),
+      ).value,
+    migrationComplete: () => releaseAnswerMigrationComplete(db),
+    markMigrationComplete: () => markReleaseAnswerMigrationComplete(db),
     save: (key, answer) => saveReleaseAnswer(db, key, answer),
     remove: (key) => deleteReleaseAnswer(db, key),
     import: (entries) => importReleaseAnswers(db, entries),

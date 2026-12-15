@@ -26,9 +26,22 @@ import {
   selectUndatedStreamedPlaylistSongs,
   deleteReleaseAnswer,
   importReleaseAnswers,
+  markReleaseAnswerMigrationComplete,
+  releaseAnswerMigrationComplete,
   saveReleaseAnswer,
   selectReleaseAnswers,
 } from "./releaseDates.ts";
+
+test("release-answer migration completion is durable in SQLite", async () => {
+  const db = await openTestDatabase();
+  try {
+    assert.equal(releaseAnswerMigrationComplete(db), false);
+    markReleaseAnswerMigrationComplete(db);
+    assert.equal(releaseAnswerMigrationComplete(db), true);
+  } finally {
+    closeTestDatabase(db);
+  }
+});
 test("persists first-release dates but never replaces an original or typed date", async () => {
   const db = await openTestDatabase();
   const id = addTrack(db, { title: "Song" });
@@ -67,8 +80,14 @@ test("release answers persist, update, clear, and read a playlist's keys in one 
         answers.map(({ key }) => key),
       ),
     );
-    assert.equal(measured.queries.length, 1);
+    assert.equal(measured.queries.length, 2);
     assert.equal(measured.result.length, 1000);
+    assert.ok(
+      measured.queries.every(({ plan }) =>
+        plan.some((line) => /SEARCH .*release_answers.*(PRIMARY KEY|INDEX)/i.test(line)),
+      ),
+      `expected indexed release answer reads: ${measured.queries.map(({ plan }) => plan.join("; ")).join(" | ")}`,
+    );
     const replayed = await replayRead(
       readConnections(async () => asyncReadClient(db)),
       (reader) =>
@@ -78,7 +97,7 @@ test("release answers persist, update, clear, and read a playlist's keys in one 
         ),
       () => performance.now(),
     );
-    assert.equal(replayed.statements, 1);
+    assert.equal(replayed.statements, 2);
     assert.equal(replayed.value.length, 1000);
     assert.deepEqual(measured.result.find(({ key }) => key === "song-0")?.answer, {
       date: "1990",
