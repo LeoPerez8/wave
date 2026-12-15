@@ -183,11 +183,9 @@ same_merge() {
     grep -Fqx -- "$(cat "$run/main")"$'\t'refs/heads/main <<<"$refs"
 }
 
-# Gates [$sha], origin/[$branch]'s commit when the caller checked, unless [$again] is --again and
-# a gate of it is queued, running or finished in the last $reuse_minutes: then shows that one's
-# result. A run dir per commit keeps its logs, what it printed and its exit code.
+# Join an active run. Later calls revalidate each proof, even after a successful Linux leg.
 in_wsl_run() {
-  local branch="$1" sha="$2" again="${3:-}" runs run status attempt attempt_dir count
+  local branch="$1" sha="$2" again="${3:-}" runs run status attempt attempt_dir count joined=false
   wsl_env
   [ -d "$clone/.git" ] || die "no clone at $clone in WSL; run scripts/gate.sh setup first" 3
   runs="$state/runs"
@@ -198,17 +196,18 @@ in_wsl_run() {
   if ! flock -n 8; then
     echo "gate.sh: a gate of $branch at ${sha:0:9} is already queued or running; waiting for its result" >&2
     flock 8
+    joined=true
   fi
   if [ "$again" != --again ] && [ -f "$run/status" ] &&
     [ -n "$(find "$run/status" -mmin -"$reuse_minutes")" ] && same_merge "$run" "$branch" "$sha"; then
     status="$(cat "$run/status")"
-    if [ "$status" = 0 ]; then
+    if $joined && [ "$status" = 0 ]; then
       echo "gate.sh: $branch at ${sha:0:9} was gated at $(date -r "$run/status" +%H:%M)," \
         "merged with origin/main at $(cat "$run/main" 2>/dev/null || echo ?); its result:" >&2
       cat "$run/out"
       exit 0
     fi
-    echo "gate.sh: retrying failed or incomplete units from the prior attempt; its logs are in" \
+    [ "$status" = 0 ] || echo "gate.sh: retrying failed or incomplete units from the prior attempt; its logs are in" \
       "$(display_path "$run/attempts")" >&2
   fi
   rm -f "$run/status"
@@ -259,6 +258,7 @@ run_locked() {
   logs="$attempt_dir/logs"
   mkdir -p "$logs"
   git rev-parse origin/main >"$run/main"
+  echo "base $(cat "$run/main")"
   echo "gate.sh: $branch merged with origin/main at $(git rev-parse --short HEAD) in WSL" >&2
   if ! pnpm install --frozen-lockfile >"$logs/install.log" 2>&1; then
     printf 'FAIL  %-7s  %s  log: %s\n' linux install "$(display_path "$logs/install.log")"
@@ -476,7 +476,9 @@ windows_gate() {
     die "$lane must be clean and pushed (HEAD = origin/$branch) so both sides check one commit" 64
 
   out="$(mktemp)"
-  in_wsl run "$branch" "$(git -C "$lane" rev-parse HEAD)" "$again" >"$out" || linux=$?
+  local candidate checked_base
+  candidate="$(git -C "$lane" rev-parse HEAD)"
+  in_wsl run "$branch" "$candidate" "$again" >"$out" || linux=$?
   grep -v '^skip ' "$out" || true
   if [ "$linux" -ne 0 ] && [ "$linux" -ne 1 ]; then
     rm -f "$out"
@@ -485,9 +487,16 @@ windows_gate() {
     [ "$linux" -eq 3 ] || echo "gate.sh: the WSL side stopped with exit $linux" >&2
     exit 1
   fi
+  checked_base="$(sed -n 's/^base //p' "$out")"
   failed="$linux"
   skips="$(grep '^skip ' "$out" || true)"
   rm -f "$out"
+
+  git -C "$lane" fetch -q origin main "$branch" &&
+    [ "$checked_base" = "$(git -C "$lane" rev-parse origin/main)" ] &&
+    [ "$candidate" = "$(git -C "$lane" rev-parse "origin/$branch")" ] &&
+    [ "$candidate" = "$(git -C "$lane" rev-parse HEAD)" ] ||
+    die "candidate or main changed during Linux checks; gate the current tip" 4
 
   # Windows runs CI's Windows legs and each job WSL skipped that it can run (the Android SDK's,
   # which WSL lacks), not what WSL already checked. A job only a release run has the input for

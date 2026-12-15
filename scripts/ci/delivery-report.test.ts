@@ -145,6 +145,11 @@ test("delivery requires both observations for the same complete release and igno
     outcome: "success",
   });
   for (const input of [
+    [
+      event("merged", "2026-01-01T00:00:30Z", { commit: "final" }),
+      { ...published, mergeCommit: "early" },
+      { ...upload, mergeCommit: "early" },
+    ],
     [published],
     [upload],
     [published, { ...upload, identity: "different" }],

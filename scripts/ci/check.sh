@@ -120,7 +120,8 @@ local_base() {
     echo "<where HEAD left origin/main>"
     return
   fi
-  git fetch --quiet --no-tags origin main 2> /dev/null || true
+  # The gate already fetched the exact base before merging. Keep that ref stable throughout.
+  if [ -z "$gate_proofs" ]; then git fetch --quiet --no-tags origin main 2> /dev/null || true; fi
   local base
   base="$(git merge-base origin/main HEAD 2> /dev/null || git rev-parse HEAD^)"
   [ "$base" != "$(git rev-parse HEAD)" ] || base="$(git rev-parse HEAD^)"
@@ -208,10 +209,12 @@ job_tests() {
     # machine is shared with other work, so its times wobble around a runner's: the ceilings get a
     # wider margin here (×6, not ×4), and a shard that fails runs once more. A real failure fails
     # both times; one that passes the second time is named as load-sensitive in the log.
-    local n count=5 failed=0 margin=6 proof_dir="" saved_shards="" saved_times="$temp/test-shard-proofs"
+    local n count=5 failed=0 margin=6 proof_dir="" saved_times="$temp/test-shard-proofs"
     local -A cached_shards=()
     $gate_cache && proof_dir="$gate_proofs"
-    if [ -n "$proof_dir" ] && [ "$gate_again" != --again ]; then
+    if [ -n "$proof_dir" ] && [ "$gate_again" = --again ]; then
+      rm -f "$proof_dir/$os-tests-"*"-of-$count.json" || exit 1
+    elif [ -n "$proof_dir" ]; then
       node "$here/gate-reuse.ts" test-shards read-all "$proof_dir" "$count" "$margin" \
         >"$saved_times" 2>/dev/null || :
       while read -r n saved; do [ -z "$n" ] || cached_shards[$n]="$saved"; done <"$saved_times"
@@ -227,16 +230,14 @@ job_tests() {
         (step "Test $n/$count, again" node scripts/ci/run-tests.ts "${args[@]}" \
           --shard "$n/$count" --time-margin "$margin"); then
         [ -z "$proof_dir" ] || echo "check.sh: tests-$n passed"
-        saved_shards+="$n "
+        if [ -n "$proof_dir" ]; then
+          node "$here/gate-reuse.ts" test-shard write "$proof_dir/$os-tests-$n-of-$count.json" "$n/$count" "$margin" || true
+        fi
       else
         [ -z "$proof_dir" ] || echo "check.sh: tests-$n failed"
         failed=1
       fi
     done
-    if [ -n "$proof_dir" ] && [ -n "$saved_shards" ]; then
-      node "$here/gate-reuse.ts" test-shards write-passed "$proof_dir" "$count" "$margin" \
-        "$saved_shards" || true
-    fi
     [ "$failed" = 0 ] || exit 1
   else
     step "Test" node scripts/ci/run-tests.ts "${args[@]}"
@@ -377,7 +378,7 @@ gate_group() {
   if [[ "$saved" == reused\ * ]]; then
     for job in $members; do reused[$job]="${saved#reused }"; done
   else
-    rm -f "$file"
+    rm -f "$file" || exit 1
     proofs[$file]="$members"
   fi
 }
@@ -422,7 +423,7 @@ for job in "${selected[@]}"; do
       echo "check.sh: $job reused ${saved#reused }"
       continue
     fi
-    rm -f "$unit_proof"
+    rm -f "$unit_proof" || exit 1
   fi
   echo "== $job"
   start=$SECONDS

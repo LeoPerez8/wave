@@ -258,10 +258,15 @@ ${run}`,
       const { branch, gate, onMain, lines } = await setup();
       await branch("feat/1-x", { "b.txt": "new" });
       assert.equal((await gate("feat/1-x")).status, 0);
+      assert.equal((await gate("feat/1-x")).status, 0);
       await onMain({ "jobs.txt": "static linux fail\n" });
       const changed = await gate("feat/1-x");
       assert.equal(changed.status, 1, changed.stdout + changed.stderr);
-      assert.deepEqual(lines("checks"), ["linux all --full", "linux all --full"]);
+      assert.deepEqual(lines("checks"), [
+        "linux all --full",
+        "linux all --full",
+        "linux all --full",
+      ]);
     });
 
     it("merges the branch with the newest origin/main in the WSL clone, installs, and passes", async () => {

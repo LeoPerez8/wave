@@ -25,6 +25,7 @@ export interface DeliveryEvent {
   build?: "full" | "repack";
   signed?: boolean;
   commit?: string;
+  mergeCommit?: string;
   cache?: "warm" | "cold";
   runner?: string;
   load?: number;
@@ -82,6 +83,8 @@ export function buildDeliveryReport(
     if (
       !release ||
       !upload ||
+      (merge?.commit &&
+        (release.mergeCommit !== merge.commit || upload.mergeCommit !== merge.commit)) ||
       (release.commit && upload.commit && release.commit !== upload.commit)
     )
       continue;
@@ -173,6 +176,7 @@ export function parseDeliveryEvents(text: string): DeliveryEvent[] {
           : {}),
         ...(parsed.build === "full" || parsed.build === "repack" ? { build: parsed.build } : {}),
         ...(typeof parsed.signed === "boolean" ? { signed: parsed.signed } : {}),
+        ...(typeof parsed.mergeCommit === "string" ? { mergeCommit: parsed.mergeCommit } : {}),
         ...(typeof parsed.commit === "string" ? { commit: parsed.commit } : {}),
       };
       if (
@@ -207,11 +211,12 @@ export function encodeDeliveryEvent(event: DeliveryEvent): string {
     build,
     signed,
     commit,
+    mergeCommit,
     cache,
     runner,
     load,
   } = event;
-  return `${JSON.stringify({ sample: event.sample, scope, kind, at, source, identity, attempt, outcome, build, signed, commit, cache, runner, load })}\n`;
+  return `${JSON.stringify({ sample: event.sample, scope, kind, at, source, identity, attempt, outcome, build, signed, commit, mergeCommit, cache, runner, load })}\n`;
 }
 
 async function main(args: string[]): Promise<void> {
@@ -255,6 +260,7 @@ export function formatDeliveryReport(report: DeliveryReport): string {
       event.identity,
       event.attempt === undefined ? null : `attempt ${event.attempt}`,
       event.commit,
+      event.mergeCommit,
     ]
       .filter(Boolean)
       .join(" · ");

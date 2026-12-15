@@ -258,7 +258,7 @@ export const writeTestShardProof = (
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const [group, before, after] = process.argv.slice(2);
   if (group === "test-shards") {
-    const [action, directory, countText, marginText, shardList] = process.argv.slice(3);
+    const [action, directory, countText, marginText] = process.argv.slice(3);
     const count = Number(countText);
     const margin = Number(marginText);
     if (
@@ -276,22 +276,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
         const path = `${directory}/${process.env.CHECK_OS}-tests-${n}-of-${count}.json`;
         const checkedAt = readTestShardProof(path, `${n}/${count}`, margin, Date.now(), context);
         if (checkedAt !== undefined) console.log(`${n} ${new Date(checkedAt).toISOString()}`);
-      }
-      process.exit(0);
-    }
-    if (action === "write-passed" && shardList) {
-      const context = proofContext("tests");
-      for (const value of shardList.split(/\s+/).filter(Boolean)) {
-        const n = Number(value);
-        if (!Number.isInteger(n) || n < 1 || n > count) process.exit(1);
-        writeTestShardProof(
-          `${directory}/${process.env.CHECK_OS}-tests-${n}-of-${count}.json`,
-          `${n}/${count}`,
-          margin,
-          Date.now(),
-          proofLifetimeMs,
-          context,
-        );
       }
       process.exit(0);
     }
