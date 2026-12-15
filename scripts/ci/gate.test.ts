@@ -96,6 +96,8 @@ unset MSYS_NO_PATHCONV
 HOME="$(cygpath -u "${home}" 2>/dev/null || echo "${home}")" WAVE_TEST_OS=linux exec "$@"
 `,
   );
+  for (const tool of ["rustc", "cargo", "pnpm"])
+    script(bin + "/" + tool, "#!/bin/sh\necho fixture-version\n");
   if (!hasFlock) script(`${bin}/flock`, "#!/bin/sh\nexit 0\n");
   script(
     `${tools}/pnpm`,
@@ -156,6 +158,7 @@ const setup = async ({ withCheck = true, cloned = true } = {}) => {
   const env = {
     ...process.env,
     ...gitEnv,
+    SHARD: "",
     PATH: `${dir}/bin${pathSeparator}${process.env.PATH}`,
     WAVE_TEST_CHECKS: `${dir}/checks-calls`,
     WAVE_TEST_LOCK: `${dir}/lock-calls`,
