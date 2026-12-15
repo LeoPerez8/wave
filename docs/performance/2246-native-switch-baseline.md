@@ -2,6 +2,20 @@
 
 ## Lab (incomplete)
 
+**Diagnostic snapshot only.** The original tables below predate the fixture audit and
+must not be used for promotion. Ten `main+tabs` scenarios in round two used Simple effects
+after the app measured 40 slow animation windows during tab switching. The live glass probe
+settings alone did not reveal this. Startup on `main+home` and typing on `main+menus` in
+round two lacked the metadata needed to confirm the Library and effects. Android closed
+the connection during `main+home` Now Playing in round one, after six steps. Repeat those
+captures separately with the prebuilt seed's Full glass setting and count the interruptions.
+
+Coverage in the first table belongs to the named source (response mark, menu log or launch).
+There were **zero verified Android presentations** in this snapshot. Some frames lacked a
+display clock and some stamps used a fallback input or a draw before usable content.
+Perfetto correlation requires the same surface, exact frame token, valid input origin
+and content ready by that frame. A traced run remains separate from an untraced one.
+
 Two rounds of 13 scenarios across six builds (156 scenario runs). The table pools samples by arm and reports nearest-rank percentiles in milliseconds. Round p50s show run-to-run variation. Missing presentations count as infinite latency. The interrupted third round is excluded. The emulator restarted during Now Playing runs. These builds predate the review fixes.
 
 For the Home card menu, main had round medians of 126 and 90 ms versus 168 and 175 ms with the Home switch alone. The menu switch alone varied from 142 to 746 ms. Neither result supports promotion. No KEEP or REVERT decision is established for the integration build.

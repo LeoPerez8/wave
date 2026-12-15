@@ -56,5 +56,17 @@ normalization, accent folding, compact matching and tie-breaking in SQL or Kotli
 would need proving twice. A postings lookup in Core narrows the candidates and Core still decides
 every hit.
 
-**#2246:** filled in by the baseline report below its numbers (`2246-native-switch-baseline.md`
-› What the baseline taught).
+**#2246, Lab, first two quiet rounds.** Six arms ran 13 scenarios each on 3,000 songs.
+Ten runs changed to Simple effects after a slow frame verdict, two lacked fixture metadata
+and one stopped during a frame dump. Retain the diagnostic record and repeat those runs.
+Pin the Full glass choice in paired seeds. Check the actual effects on every launch.
+
+**#2246, Lab, third round.** The 1.70.0-ti Home card hold ended in an Android input ANR.
+The next attempt could not find Next track. The runner returned success despite a skipped
+scenario. Preserve missing steps in the denominator and flag abandoned rounds separately.
+
+**#2246, Lab, clocks.** The first two rounds yielded no verified presentation times despite
+response and menu log marks. Capture the surface ID even if gfxinfo has no presentation
+clock, then join it to the same Activity surface and compositor display token offline.
+A missing or ambiguous match stays unverified. See `2246-native-switch-baseline.md`.
+Field pending.
