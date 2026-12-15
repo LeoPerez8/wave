@@ -314,6 +314,12 @@ describe("parseRefreshRate", () => {
     assert.equal(parseRefreshRate("    mRefreshRate=60.000004\n"), 60);
     assert.equal(parseRefreshRate("nothing here"), null);
   });
+
+  it("reads the display info's render rate where neither is printed (Android 15 emulator, #2246)", () => {
+    const text = `    mBaseDisplayInfo=DisplayInfo{"Built-in Screen", displayId 0, real 1080 x 2400, appVsyncOff 1000000, presDeadline 16666666, mode 1, renderFrameRate 60.000004, defaultModeId 1}
+`;
+    assert.equal(parseRefreshRate(text), 60);
+  });
 });
 
 describe("parseWmSize", () => {

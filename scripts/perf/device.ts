@@ -286,7 +286,8 @@ export const parseCompilation = (
 export const parseRefreshRate = (text: string): number | null => {
   const rate =
     number(text, /mActiveSfDisplayMode=DisplayMode\{[^}]*refreshRate=([\d.]+)/) ??
-    number(text, /mRefreshRate=([\d.]+)/);
+    number(text, /mRefreshRate=([\d.]+)/) ??
+    number(text, /DisplayInfo\{[^}]*renderFrameRate ([\d.]+)/);
   return rate === null ? null : Math.round(rate * 10) / 10;
 };
 

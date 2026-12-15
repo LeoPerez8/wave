@@ -35,6 +35,8 @@ export interface Manifest {
   /** Arms in the order the report lists them; the first is the baseline the deltas count from. */
   readonly arms: readonly string[];
   readonly runs: readonly ArmRun[];
+  /** The display's refresh rate, for runs whose record lacks it (before #2246's fallback). */
+  readonly hz?: number;
 }
 
 /** The #2209 contract (docs/performance/2210-interactions.md, spec #2245). */

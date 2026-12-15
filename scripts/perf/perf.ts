@@ -676,9 +676,10 @@ ${describeRun(results)}`);
       data: readResults(readFileSync(at(run.results), "utf8")),
       logText: run.log === undefined ? "" : readFileSync(at(run.log), "utf8"),
     }));
-    const hz = runs.find((run) => run.data.run?.display.refreshRateHz)?.data.run?.display
-      .refreshRateHz;
-    if (!hz) throw new Error("No run recorded the display's refresh rate");
+    const hz =
+      runs.find((run) => run.data.run?.display.refreshRateHz)?.data.run?.display.refreshRateHz ??
+      manifest.hz;
+    if (!hz) throw new Error("No run recorded the display's refresh rate: give the manifest's hz");
     const rows = armRows(manifest, runs);
     console.log(`${manifest.device}, ${hz} Hz\n`);
     console.log(formatArmRows(rows, hz));
