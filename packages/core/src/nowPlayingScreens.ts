@@ -81,6 +81,32 @@ export const nowPlayingRelatedSwipeEnabled = ({
 }): boolean => screens.screen === "player" && !screens.editing && ytMusic && playing;
 
 /**
+ * What of Related is mounted (#2247). Its panel (the sheet's ground, out of sight below it) waits
+ * mounted while the panes are [warm] (the app's `warmPanes`: from the sheet settling open until a
+ * memory warning or the time after a close), so a drag up on the player moves it under the
+ * finger from the drag's first frame instead of after a React mount. Its [songs] (and the
+ * YouTube Music reads they make) mount only with that drag ([moving]) or on Related. Related
+ * needs YouTube Music and a song on: without either nothing of it stays.
+ */
+export const nowPlayingRelatedMount = ({
+  screen,
+  moving,
+  warm,
+  ytMusic,
+  playing,
+}: {
+  readonly screen: NowPlayingScreen;
+  readonly moving: boolean;
+  readonly warm: boolean;
+  readonly ytMusic: boolean;
+  readonly playing: boolean;
+}): { readonly panel: boolean; readonly songs: boolean } => {
+  if (!ytMusic || !playing) return { panel: false, songs: false };
+  const songs = screen === "related" || moving;
+  return { panel: songs || warm, songs };
+};
+
+/**
  * Where Related's panel settles when an upward drag on the player lets go
  * ([translationY] and [velocityY] in dp and dp/s, positive down; [height] the
  * panel's full travel): by the travel and speed that open the sheet

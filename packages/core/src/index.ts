@@ -1248,6 +1248,7 @@ export {
   relatedTimingKind,
   nowPlayingPageSwipesEnabled,
   nowPlayingRelatedSwipeEnabled,
+  nowPlayingRelatedMount,
   settleRelatedRise,
   stepNowPlayingScreens,
 } from "./nowPlayingScreens.ts";

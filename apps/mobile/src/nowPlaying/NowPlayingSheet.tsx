@@ -9,6 +9,7 @@ import {
   isUnsearchedTrackId,
   nowPlayingPageSwipesEnabled,
   nowPlayingRelatedSwipeEnabled,
+  nowPlayingRelatedMount,
   nowPlayingSlotRunsSongMenu,
   nowPlayingSlotShow,
   nowPlayingSongMenuShow,
@@ -318,8 +319,17 @@ export function NowPlayingSheet() {
   // the effect that takes the screens back to the player.
   // Settled, Related covers the pages: what is under it rests until it moves.
   const covered = ytMusic && screen === "related" && !pages.relatedMoving;
-  // Related stays drawn, with its songs, while its panel leaves.
-  const relatedMounted = ytMusic && (screen === "related" || pages.relatedMoving);
+  // Related's songs mount with a drag up or on Related, and stay while its panel leaves. Its
+  // panel waits mounted below the sheet while the panes are warm, so the drag moves it from
+  // its first frame instead of after the mount reaches the screen (#2247).
+  const related = nowPlayingRelatedMount({
+    screen,
+    moving: pages.relatedMoving,
+    warm,
+    ytMusic,
+    playing: item !== null,
+  });
+  const relatedMounted = related.songs;
   // The page gestures sit under Related's carousel, so they must stand down while it shows.
   const pageSwipesEnabled = nowPlayingPageSwipesEnabled({ screen, editing }) && !relatedMounted;
   // A drag up on the player raises Related. It doesn't wait on `relatedMounted`: the drag
@@ -682,9 +692,11 @@ export function NowPlayingSheet() {
               </ScreenPage>
             </View>
           </View>
-          {item !== null && relatedMounted && (
+          {item !== null && related.panel && (
             <RelatedPanel pages={pages} ground={ground}>
-              <RelatedView item={item} videoId={videoId} findAgain={findAgain} pages={pages} />
+              {relatedMounted && (
+                <RelatedView item={item} videoId={videoId} findAgain={findAgain} pages={pages} />
+              )}
             </RelatedPanel>
           )}
         </View>
