@@ -64,8 +64,22 @@ describe("artist photo lookups", () => {
         key: "radiohead",
         path: "/files/artwork/artists/r.jpg",
         thumbPath: "/files/artwork/artists/r_thumb.jpg",
+        revision: now - 365 * DAY,
       },
     ]);
+  });
+
+  test("a photo saved again at the same path is listed with its new revision", () => {
+    const files = {
+      path: "/files/artwork/artists/r.jpg",
+      thumbPath: "/files/artwork/artists/r_thumb.jpg",
+    };
+    recordArtistPhoto(db, "radiohead", { outcome: "found", checkedAt: now - DAY, ...files });
+    recordArtistPhoto(db, "radiohead", { outcome: "found", checkedAt: now, ...files });
+    assert.deepEqual(
+      selectArtistPhotos(db).map(({ path, revision }) => [path, revision]),
+      [[files.path, now]],
+    );
   });
 
   test("a miss waits for its retry, and a later lookup replaces it", () => {

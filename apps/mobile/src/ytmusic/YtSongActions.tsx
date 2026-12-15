@@ -285,6 +285,17 @@ const ytSongMenuOnce = (
 };
 
 /**
+ * [song]'s menu entries as `openYtSongActions` would open them now, each running as planned at
+ * its tap: a native host's plan is published from them ahead of the hold (#2253), and the
+ * chosen one runs from a fresh call.
+ */
+export const ytSongMenuChoices = (
+  song: NativeYtSong,
+  options: YtSongMenuOptions,
+  missingSound = false,
+): readonly MenuChoice[] => ytSongMenuOnce(song, options, nothing, missingSound).entries;
+
+/**
  * The entry's label in the app's language (the menu is built as it opens); Release Date says
  * the date [song] has.
  */

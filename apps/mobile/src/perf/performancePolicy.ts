@@ -1325,6 +1325,10 @@ export const BACKGROUND_JOBS: Record<string, { readonly turns: string }> = {
  * docs/performance/1358-frozen-tabs-memory.md.
  */
 export const MODULE_COLLECTIONS: Record<string, { readonly bound: string }> = {
+  "home/NativeHomeViewport.tsx#published": {
+    bound:
+      "the last menu plan of at most 1,024 Home cards (PUBLISHED_PLANS), the least recently published dropped first",
+  },
   "dj/soundDemand.ts#paths": {
     bound: "at most 160 Fix Songs paths, cleared on each pass and when online lookups stop",
   },
