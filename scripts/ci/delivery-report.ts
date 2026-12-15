@@ -220,7 +220,7 @@ export function buildDeliveryCohortReport(
     if (!matured || measured.length < COHORT_SIZE) return null;
     const values = measured
       .map((item) =>
-        item.snapshotStatus === "delivered"
+        item.deliveredAt !== null
           ? (item.snapshotElapsedMs ?? Number.POSITIVE_INFINITY)
           : Number.POSITIVE_INFINITY,
       )
@@ -269,7 +269,7 @@ export function formatDeliveryCohortReport(report: Omit<DeliveryCohortReport, "m
     value === null ? "unbounded / unavailable" : formatDuration(value);
   const withinTarget = report.scopes.filter(
     (item) =>
-      item.snapshotStatus === "delivered" &&
+      item.deliveredAt !== null &&
       item.snapshotElapsedMs !== null &&
       item.snapshotElapsedMs <= TARGET_MS,
   ).length;
@@ -316,7 +316,7 @@ export function formatDeliveryCohortReport(report: Omit<DeliveryCohortReport, "m
     ...(report.misses.length
       ? report.misses.map(
           (item) =>
-            `- ${item.scope}: ${item.snapshotStatus === "missed" ? "not delivered by the fixed snapshot; ranked unbounded" : "missed"}`,
+            `- ${item.scope}: ${item.deliveredAt ? "delivered after 20 minutes" : snapshotMatured ? "not delivered by the fixed snapshot; ranked unbounded" : "overdue"}`,
         )
       : ["- None observed at the snapshot."]),
     "",

@@ -63,10 +63,12 @@ test("nearest-rank p75 distinguishes 15 of 20 from 14 of 20 and keeps later comp
     authorizedAt: new Date(start + index * 60_000).toISOString(),
     category: "phone-release" as const,
   }));
-  const deliveryEvents = (fastCount: number) =>
+  const deliveryEvents = (fastCount: number, minutes = 10) =>
     intakes.flatMap((intake, index) => {
       if (index >= fastCount) return [];
-      const deliveredAt = new Date(Date.parse(intake.authorizedAt) + 10 * 60_000).toISOString();
+      const deliveredAt = new Date(
+        Date.parse(intake.authorizedAt) + minutes * 60_000,
+      ).toISOString();
       return [
         event("release-public", deliveredAt, {
           scope: intake.scope,
@@ -81,6 +83,11 @@ test("nearest-rank p75 distinguishes 15 of 20 from 14 of 20 and keeps later comp
         }),
       ];
     });
+  const slow = buildDeliveryCohortReport(intakes, deliveryEvents(20, 25), "2026-01-03T00:00:00Z");
+  assert.equal(slow.percentiles.p75Ms, 25 * 60_000);
+  assert.equal(slow.percentiles.p90Ms, 25 * 60_000);
+  assert.equal(slow.misses.length, 20);
+  assert.doesNotMatch(slow.markdown, /ranked unbounded/);
   const report15 = buildDeliveryCohortReport(intakes, deliveryEvents(15), "2026-01-03T00:00:00Z");
   const snapshot = new Date(Date.parse(intakes[19]!.authorizedAt) + 24 * 60 * 60_000).toISOString();
   const lateAt = new Date(Date.parse(snapshot) + 60_000).toISOString();
