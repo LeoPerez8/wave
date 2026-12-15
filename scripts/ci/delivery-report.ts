@@ -1,0 +1,196 @@
+/** Event model and report builder for approved change delivery (#2269). */
+import { appendFile, readFile, writeFile } from "node:fs/promises";
+
+export type DeliveryKind =
+  | "authorization"
+  | "reviewed"
+  | "queued"
+  | "started"
+  | "completed"
+  | "merged"
+  | "release-public"
+  | "apk-uploaded"
+  | "workflow-ended";
+
+export interface DeliveryEvent {
+  scope: string;
+  kind: DeliveryKind;
+  at: string;
+  source: string;
+  identity?: string;
+  attempt?: number;
+  outcome?: "success" | "failure" | "cancelled" | "unknown";
+  build?: "full" | "repack";
+  signed?: boolean;
+  commit?: string;
+}
+
+export interface DeliveryReport {
+  scope: string;
+  authorizedAt: string | null;
+  deliveredAt: string | null;
+  elapsedMs: number | null;
+  delivery: DeliveryEvent | null;
+  events: DeliveryEvent[];
+  attempts: DeliveryAttempt[];
+  executionComputeMs: number;
+  unknowns: string[];
+}
+
+export interface DeliveryAttempt {
+  identity: string;
+  attempt: number | null;
+  queuedMs: number | null;
+  executionMs: number | null;
+  outcome: DeliveryEvent["outcome"];
+}
+
+const time = (event: DeliveryEvent): number => Date.parse(event.at);
+
+/** Missing events remain visible as unknowns; only public signed-asset events stop the clock. */
+export function buildDeliveryReport(
+  scope: string,
+  input: readonly DeliveryEvent[],
+): DeliveryReport {
+  const events = input.filter((event) => event.scope === scope).slice().sort((a, b) => time(a) - time(b));
+  const authorization = events.find((event) => event.kind === "authorization");
+  const deliveries = events.filter(
+    (event) =>
+      (event.kind === "release-public" || event.kind === "apk-uploaded") &&
+      event.outcome === "success" &&
+      (event.kind !== "apk-uploaded" || event.signed === true),
+  );
+  const delivery = deliveries.sort((a, b) => time(a) - time(b)).at(-1) ?? null;
+  const authorizedAt = authorization?.at ?? null;
+  const deliveredAt = delivery?.at ?? null;
+  const elapsedMs = authorizedAt && deliveredAt ? time(delivery!) - Date.parse(authorizedAt) : null;
+  const attemptKeys = new Set(
+    events
+      .filter((event) => ["queued", "started", "completed"].includes(event.kind))
+      .map((event) => `${event.identity ?? "unknown"}\u0000${event.attempt ?? ""}`),
+  );
+  const attempts = [...attemptKeys].map((key): DeliveryAttempt => {
+    const [identity, attemptText] = key.split("\u0000");
+    const matching = events.filter(
+      (event) =>
+        ["queued", "started", "completed"].includes(event.kind) &&
+        (event.identity ?? "unknown") === identity &&
+        String(event.attempt ?? "") === attemptText,
+    );
+    const queued = matching.find((event) => event.kind === "queued");
+    const started = matching.find((event) => event.kind === "started");
+    const completed = matching.find((event) => event.kind === "completed");
+    const end = completed ? time(completed) : null;
+    const start = started ? time(started) : null;
+    return {
+      identity: identity!,
+      attempt: attemptText ? Number(attemptText) : null,
+      queuedMs: queued && started ? time(started) - time(queued) : null,
+      executionMs: start !== null && end !== null ? end - start : null,
+      outcome: completed?.outcome,
+    };
+  });
+  const executionComputeMs = attempts.reduce((sum, item) => sum + (item.executionMs ?? 0), 0);
+  const unknowns: string[] = [];
+  if (!authorization) unknowns.push("Authorization timestamp is missing.");
+  if (!delivery) unknowns.push("No successful public release or completed APK upload was recorded.");
+  if (!events.some((event) => event.kind === "queued")) unknowns.push("Queue intervals are unknown.");
+  if (!events.some((event) => event.kind === "started")) unknowns.push("Execution intervals are unknown.");
+  if (!events.some((event) => event.kind === "workflow-ended")) unknowns.push("Workflow end is unknown.");
+  return { scope, authorizedAt, deliveredAt, elapsedMs, delivery, events, attempts, executionComputeMs, unknowns };
+}
+
+export function parseDeliveryEvents(text: string): DeliveryEvent[] {
+  return text.split(/\r?\n/).flatMap((line, index) => {
+    if (!line.trim()) return [];
+    try {
+      const parsed = JSON.parse(line) as Record<string, unknown>;
+      const value: DeliveryEvent = {
+        scope: String(parsed.scope ?? ""),
+        kind: parsed.kind as DeliveryKind,
+        at: String(parsed.at ?? ""),
+        source: String(parsed.source ?? ""),
+        ...(typeof parsed.identity === "string" ? { identity: parsed.identity } : {}),
+        ...(typeof parsed.attempt === "number" ? { attempt: parsed.attempt } : {}),
+        ...(typeof parsed.outcome === "string" ? { outcome: parsed.outcome as DeliveryEvent["outcome"] } : {}),
+        ...(parsed.build === "full" || parsed.build === "repack" ? { build: parsed.build } : {}),
+        ...(typeof parsed.signed === "boolean" ? { signed: parsed.signed } : {}),
+        ...(typeof parsed.commit === "string" ? { commit: parsed.commit } : {}),
+      };
+      if (!value.scope || !value.kind || !value.at || !value.source || !Number.isFinite(Date.parse(value.at)))
+        throw new Error("scope, kind, valid at, and source are required");
+      return [value];
+    } catch (error) {
+      throw new Error(`Invalid delivery event on line ${index + 1}: ${String(error)}`);
+    }
+  });
+}
+
+/** Serialize one local event as JSONL. Callers provide a timestamp to keep capture deterministic. */
+export function encodeDeliveryEvent(event: DeliveryEvent): string {
+  if (!event.scope || !event.kind || !Number.isFinite(Date.parse(event.at)) || !event.source)
+    throw new Error("scope, kind, valid at, and source are required");
+  const { scope, kind, at, source, identity, attempt, outcome, build, signed, commit } = event;
+  return `${JSON.stringify({ scope, kind, at, source, identity, attempt, outcome, build, signed, commit })}\n`;
+}
+
+async function main(args: string[]): Promise<void> {
+  const [command, first, second, third] = args;
+  if (command === "capture" && first && second) {
+    const event = JSON.parse(second) as DeliveryEvent;
+    await appendFile(first, encodeDeliveryEvent(event), "utf8");
+    return;
+  }
+  if (command === "report" && first && second) {
+    const events = parseDeliveryEvents(await readFile(second, "utf8"));
+    const markdown = formatDeliveryReport(buildDeliveryReport(first, events));
+    if (third) await writeFile(third, markdown, "utf8");
+    else process.stdout.write(markdown);
+    return;
+  }
+  throw new Error(
+    'Usage: node scripts/ci/delivery-report.ts capture <events.jsonl> \'<event-json>\' | report <scope> <events.jsonl> [report.md]',
+  );
+}
+
+if (process.argv[1]?.replaceAll("\\", "/").endsWith("/scripts/ci/delivery-report.ts")) {
+  main(process.argv.slice(2)).catch((error: unknown) => {
+    process.stderr.write(`${String(error)}\n`);
+    process.exitCode = 1;
+  });
+}
+
+export function formatDeliveryReport(report: DeliveryReport): string {
+  const duration = report.elapsedMs === null ? "unknown" : formatDuration(report.elapsedMs);
+  const rows = report.events.map((event) => {
+    const identity = [event.identity, event.attempt === undefined ? null : `attempt ${event.attempt}`, event.commit]
+      .filter(Boolean).join(" · ");
+    return `| ${event.kind} | ${event.at} | ${event.source} | ${identity || "—"} | ${event.outcome ?? "—"} |`;
+  });
+  const attempts = report.attempts.map((attempt) =>
+    `| ${attempt.identity} | ${attempt.attempt ?? "unknown"} | ${durationOrUnknown(attempt.queuedMs)} | ${durationOrUnknown(attempt.executionMs)} | ${attempt.outcome ?? "unknown"} |`,
+  );
+  return [
+    `# Delivery report: ${report.scope}`, "", `Elapsed from authorization to usable delivery: **${duration}**.`, "",
+    `Authorization: ${report.authorizedAt ?? "unknown"}  `,
+    `Delivery stop: ${report.deliveredAt ?? "unknown"}${report.delivery?.build ? ` (${report.delivery.build})` : ""}`, "",
+    "| Event | UTC | Source | Identity | Outcome |", "|---|---|---|---|---|", ...rows, "",
+    "## Attempts (durations are raw wall time)", "",
+    "| Run | Attempt | Queue | Execution | Outcome |", "|---|---:|---:|---:|---|", ...attempts,
+    ``, `Sum of observed execution durations (compute proxy): **${report.attempts.some((attempt) => attempt.executionMs !== null) ? durationOrUnknown(report.executionComputeMs) : "unknown"}**.`,
+    `Critical path wall time from authorization to delivery: **${duration}**; overlapping execution is counted once in wall time.`, "",
+    "## Unknowns", "", ...(report.unknowns.length ? report.unknowns.map((item) => `- ${item}`) : ["- None"]), "",
+  ].join("\n");
+}
+
+function durationOrUnknown(ms: number | null): string {
+  return ms === null ? "unknown" : formatDuration(ms);
+}
+
+function formatDuration(ms: number): string {
+  const seconds = Math.floor(ms / 1000);
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  return `${hours}h ${minutes}m ${String(seconds % 60).padStart(2, "0")}s`;
+}
+
