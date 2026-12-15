@@ -287,6 +287,14 @@ export const isOverlayOpen = (): boolean => entries.get().some((entry) => !entry
 /** Calls [listener] when a card opens or closes; gives the function that stops it. */
 export const onOverlaysChange = (listener: () => void): (() => void) => entries.subscribe(listener);
 
+/**
+ * Whether any card is on screen (one fading out counts), followed only while [following]: until
+ * then it's false and a card opening renders nothing here. The closed player stays out of a
+ * long-press menu's first frame this way (#2239).
+ */
+export const useCardsShownWhile = (following: boolean): boolean =>
+  useSyncExternalStore(entries.subscribe, () => following && entries.get().length > 0);
+
 // For OverlayHost.
 
 export const useOverlayEntries = (): readonly OverlayEntry[] =>
