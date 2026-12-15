@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { flattenGitHubPages, validatePublicApkEvidence } from "./delivery-github.ts";
+import {
+  flattenGitHubPages,
+  isVerifiedClosingPull,
+  validatePublicApkEvidence,
+} from "./delivery-github.ts";
 
 test("GitHub collection combines every API page, including rerun job pages", () => {
   assert.deepEqual(flattenGitHubPages<{ id: number }>([[{ id: 1 }], [{ id: 2 }]]), [
@@ -62,6 +66,27 @@ test("public APK evidence requires complete provenance, byte identity, size and 
     }),
     false,
   );
+});
+
+test("ticket verification requires a merged closing PR whose merge is in the release source", () => {
+  const evidence = {
+    ticketNumber: 2262,
+    mergedAt: "2026-12-15T05:17:39Z",
+    mergeCommit: "c".repeat(40),
+    closingIssueNumbers: [2262],
+    ancestorStatus: "ahead" as const,
+  };
+  assert.equal(isVerifiedClosingPull(evidence), true);
+  assert.equal(isVerifiedClosingPull({ ...evidence, closingIssueNumbers: [2261] }), false);
+  assert.equal(isVerifiedClosingPull({ ...evidence, mergedAt: null }), false);
+  assert.equal(isVerifiedClosingPull({ ...evidence, mergedAt: "not a timestamp" }), false);
+  assert.equal(isVerifiedClosingPull({ ...evidence, mergeCommit: "short" }), false);
+  assert.equal(isVerifiedClosingPull({ ...evidence, ancestorStatus: "behind" }), false);
+  // The integration branch can carry a parent number that is not an approved deliverable.
+  const branchTicket = "#2261";
+  const approvedTickets = ["#2262", "#2263"];
+  assert.equal(approvedTickets.includes(branchTicket), false);
+  assert.equal(isVerifiedClosingPull(evidence), true);
 });
 
 test("local gate hooks observe queue, job start, successful completion, and reuse without log capture", async () => {

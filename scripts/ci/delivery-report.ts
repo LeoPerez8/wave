@@ -180,14 +180,17 @@ export function buildDeliveryCohortReport(
     };
     const report = buildDeliveryReport(intake.scope, [authorization, ...ownEvents]);
     const snapshotReport = buildDeliveryReport(intake.scope, [authorization, ...snapshotEvents]);
-    if (intake.requiredTickets?.length && snapshotReport.delivery) {
-      const deliveredTickets = [...(snapshotReport.delivery.approvedTickets ?? [])].toSorted();
+    const verifyApprovedSet = (delivery: DeliveryEvent | null) => {
+      if (!intake.requiredTickets?.length || !delivery) return;
+      const deliveredTickets = [...(delivery.approvedTickets ?? [])].toSorted();
       const requiredTickets = [...intake.requiredTickets]
         .map((ticket) => (ticket.startsWith("#") ? ticket : `#${ticket}`))
         .toSorted();
       if (JSON.stringify(deliveredTickets) !== JSON.stringify(requiredTickets))
         throw new Error(`Delivery for ${intake.scope} does not prove every approved intake ticket`);
-    }
+    };
+    verifyApprovedSet(snapshotReport.delivery);
+    verifyApprovedSet(report.delivery);
     const deliveredAt =
       snapshotReport.deliveredAt &&
       snapshotAt &&
@@ -208,11 +211,9 @@ export function buildDeliveryCohortReport(
     const elapsedAtEvaluation = Date.parse(evaluatedAt) - Date.parse(intake.authorizedAt);
     const assessedElapsed = deliveredAt
       ? Date.parse(deliveredAt) - Date.parse(intake.authorizedAt)
-      : matured && report.deliveredAt
-        ? Date.parse(report.deliveredAt) - Date.parse(intake.authorizedAt)
-        : !matured && elapsedAtEvaluation > TARGET_MS
-          ? Date.parse(evaluatedAt) - Date.parse(intake.authorizedAt)
-          : null;
+      : !matured && elapsedAtEvaluation > TARGET_MS
+        ? Date.parse(evaluatedAt) - Date.parse(intake.authorizedAt)
+        : null;
     const snapshotStatus = deliveredAt
       ? assessedElapsed !== null && assessedElapsed > TARGET_MS
         ? "missed"

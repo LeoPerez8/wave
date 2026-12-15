@@ -63,6 +63,49 @@ test("future authorizations do not enroll early and percentiles wait for the fix
   assert.equal(beforeCutoff.percentiles.p75Ms, null);
 });
 
+test("a verified on-time delivery is measured only after the twentieth enrollment", () => {
+  const start = Date.parse("2026-01-01T00:00:00Z");
+  const intakes = Array.from({ length: 20 }, (_, index) => ({
+    scope: `scope-${index + 1}`,
+    authorizedAt: new Date(start + index * 60_000).toISOString(),
+    category: "phone-release" as const,
+    requiredTickets: ["#2261", "#2262"],
+  }));
+  const mergeCommit = "a".repeat(40);
+  const sourceCommit = "b".repeat(40);
+  const delivery = [
+    event("merged", "2026-01-01T00:01:00Z", { scope: "scope-1", commit: mergeCommit }),
+    event("release-public", "2026-01-01T00:10:00Z", {
+      scope: "scope-1",
+      identity: "v1-ti",
+      outcome: "success",
+      commit: sourceCommit,
+      mergeCommit,
+    }),
+    event("apk-uploaded", "2026-01-01T00:11:00Z", {
+      scope: "scope-1",
+      identity: "v1-ti",
+      outcome: "success",
+      signed: true,
+      commit: sourceCommit,
+      mergeCommit,
+      apkSha256: "c".repeat(64),
+      apkSize: 100,
+      signerSha256: "80cee0c33afc558f4b130433c78035bba0f966f1c8f0fce422f587e245fcde65",
+      publicUrl: "https://github.com/LeoPerez8/wave/releases/download/v1-ti/wave.apk",
+      approvedTickets: ["#2262", "#2261"],
+    }),
+  ];
+  const beforeEnrollment20 = buildDeliveryCohortReport(intakes, delivery, "2026-01-01T00:18:59Z");
+  assert.equal(beforeEnrollment20.scopes.length, 19);
+  assert.equal(beforeEnrollment20.scopes[0]?.deliveredAt, null);
+  const frozen = buildDeliveryCohortReport(intakes, delivery, "2026-01-02T00:19:00Z");
+  assert.equal(frozen.scopes.length, 20);
+  assert.equal(frozen.scopes[0]?.deliveredAt, "2026-01-01T00:11:00.000Z");
+  assert.equal(frozen.scopes[0]?.snapshotElapsedMs, 11 * 60_000);
+  assert.equal(frozen.scopes[0]?.snapshotStatus, "delivered");
+});
+
 test("nearest-rank p75 distinguishes 15 of 20 from 14 of 20 and keeps later completions separate", () => {
   const start = Date.parse("2026-01-01T00:00:00Z");
   const intakes = Array.from({ length: 20 }, (_, index) => ({
@@ -124,12 +167,52 @@ test("nearest-rank p75 distinguishes 15 of 20 from 14 of 20 and keeps later comp
   assert.equal(report14.misses.length, 6);
   assert.equal(report14.updates.length, 1);
   assert.equal(report14.scopes[14]?.snapshotStatus, "missed");
-  assert.equal(
-    report14.scopes[14]?.snapshotElapsedMs,
-    Date.parse(lateAt) - Date.parse(intakes[14]!.authorizedAt),
-  );
+  assert.equal(report14.scopes[14]?.snapshotElapsedMs, null);
   assert.equal(report14.scopes[14]?.laterDeliveredAt, lateAt);
   assert.match(report14.markdown, /15 of 20/);
+});
+
+test("later deliveries must still prove the complete approved intake ticket set", () => {
+  const start = Date.parse("2026-01-01T00:00:00Z");
+  const intakes = Array.from({ length: 20 }, (_, index) => ({
+    scope: `scope-${index + 1}`,
+    authorizedAt: new Date(start + index * 60_000).toISOString(),
+    category: "phone-release" as const,
+    requiredTickets: ["#2261", "#2262"],
+  }));
+  const snapshot = new Date(start + 19 * 60_000 + 24 * 60 * 60_000);
+  const late = new Date(snapshot.getTime() + 60_000).toISOString();
+  const events = [
+    event("release-public", late, {
+      scope: "scope-1",
+      identity: "later",
+      outcome: "success",
+      commit: "a".repeat(40),
+      mergeCommit: "b".repeat(40),
+    }),
+    event("apk-uploaded", late, {
+      scope: "scope-1",
+      identity: "later",
+      outcome: "success",
+      signed: true,
+      commit: "a".repeat(40),
+      mergeCommit: "b".repeat(40),
+      apkSha256: "c".repeat(64),
+      apkSize: 100,
+      signerSha256: "80cee0c33afc558f4b130433c78035bba0f966f1c8f0fce422f587e245fcde65",
+      publicUrl: "https://github.com/LeoPerez8/wave/releases/download/v1/wave.apk",
+      approvedTickets: ["#2261"],
+    }),
+  ];
+  assert.throws(
+    () =>
+      buildDeliveryCohortReport(
+        intakes,
+        events,
+        new Date(snapshot.getTime() + 120_000).toISOString(),
+      ),
+    /does not prove every approved intake ticket/,
+  );
 });
 
 test("cancelled and overdue missing deliveries are unbounded at the frozen snapshot", () => {

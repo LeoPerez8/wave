@@ -131,6 +131,23 @@ export function validatePublicApkEvidence(input: {
   );
 }
 
+export function isVerifiedClosingPull(input: {
+  ticketNumber: number;
+  mergedAt: string | null;
+  mergeCommit: string | null;
+  closingIssueNumbers: readonly number[];
+  ancestorStatus: "ahead" | "behind" | "identical" | "diverged";
+}): boolean {
+  return Boolean(
+    input.mergedAt &&
+    Number.isFinite(Date.parse(input.mergedAt)) &&
+    input.mergeCommit &&
+    /^[a-f0-9]{40}$/i.test(input.mergeCommit) &&
+    input.closingIssueNumbers.includes(input.ticketNumber) &&
+    (input.ancestorStatus === "ahead" || input.ancestorStatus === "identical"),
+  );
+}
+
 async function put(
   scope: string,
   kind: DeliveryEvent["kind"],
@@ -159,13 +176,7 @@ export async function collectGitHubDelivery(
 
   const pull = gh<Pull>([`repos/${repo}/pulls/${prNumber}`]);
   const branchTicket = /^(?:feat|fix)\/(\d+)-/.exec(pull.head.ref)?.[1];
-  if (
-    !branchTicket ||
-    !(await activeDeliveryTickets(scope)).some(
-      (ticket) => ticket === `#${branchTicket}` || ticket === branchTicket,
-    )
-  )
-    throw new Error("GitHub pull request branch ticket must be included in the approved intake");
+  if (!branchTicket) throw new Error("GitHub pull request must use a ticket branch");
   if (!pull.merge_commit_sha || !/^[a-f0-9]{40}$/i.test(pull.merge_commit_sha))
     throw new Error("The pull request must have a full merged commit SHA");
   const sourceComparison = gh<{ status: string }>([
@@ -193,8 +204,11 @@ export async function collectGitHubDelivery(
     ...(pull.merged_at ? { outcome: "success" } : {}),
   });
 
+  // The build that counts is the main push produced by the merge. The versioned
+  // release source can be a later commit and identifies the signed APK instead.
+  const pushCommit = pull.merge_commit_sha;
   const runs = ghAll<Run>(
-    `repos/${repo}/actions/runs?head_sha=${encodeURIComponent(commit)}&per_page=100`,
+    `repos/${repo}/actions/runs?head_sha=${encodeURIComponent(pushCommit)}&per_page=100`,
     "workflow_runs",
   );
   for (const run of runs) {
@@ -202,7 +216,7 @@ export async function collectGitHubDelivery(
     await put(scope, "queued", run.created_at, "GitHub Actions workflow", {
       identity: runIdentity,
       attempt: run.run_attempt,
-      commit,
+      commit: pushCommit,
       candidate: commit,
       base: pull.base.sha,
       workflow: run.name,
@@ -210,7 +224,7 @@ export async function collectGitHubDelivery(
     await put(scope, "started", run.run_started_at, "GitHub Actions workflow", {
       identity: runIdentity,
       attempt: run.run_attempt,
-      commit,
+      commit: pushCommit,
       candidate: commit,
       base: pull.base.sha,
       workflow: run.name,
@@ -218,7 +232,7 @@ export async function collectGitHubDelivery(
     await put(scope, "workflow-ended", run.updated_at, "GitHub Actions workflow", {
       identity: runIdentity,
       attempt: run.run_attempt,
-      commit,
+      commit: pushCommit,
       candidate: commit,
       base: pull.base.sha,
       workflow: run.name,
@@ -239,7 +253,7 @@ export async function collectGitHubDelivery(
         await put(scope, "started", job.started_at, "GitHub Actions job", {
           identity,
           attempt,
-          commit,
+          commit: pushCommit,
           candidate: commit,
           base: pull.base.sha,
           workflow: run.name,
@@ -247,7 +261,7 @@ export async function collectGitHubDelivery(
         await put(scope, "completed", job.completed_at, "GitHub Actions job", {
           identity,
           attempt,
-          commit,
+          commit: pushCommit,
           candidate: commit,
           base: pull.base.sha,
           workflow: run.name,
@@ -373,7 +387,7 @@ export async function collectGitHubDelivery(
     });
 }
 
-/** Prove each intake ticket has a merged public PR that is an ancestor of this release source. */
+/** Prove each intake ticket is closed by a merged public PR in this release source. */
 async function verifiedApprovedTickets(
   repo: string,
   tickets: string[],
@@ -395,12 +409,43 @@ async function verifiedApprovedTickets(
     )) {
       const prNumber = ref.source?.issue?.number;
       if (!prNumber) continue;
-      const pr = gh<Pull>([`repos/${repo}/pulls/${prNumber}`]);
-      if (!pr.merged_at || !pr.merge_commit_sha) continue;
-      const merge = pr.merge_commit_sha;
-      if (!/^[a-f0-9]{40}$/i.test(merge)) continue;
+      const owner = repo.split("/")[0];
+      const name = repo.split("/")[1];
+      const result = gh<{
+        data?: {
+          repository?: {
+            pullRequest?: {
+              mergedAt: string | null;
+              mergeCommit?: { oid?: string } | null;
+              closingIssuesReferences?: { nodes?: Array<{ number: number }> };
+            } | null;
+          };
+        };
+      }>([
+        "graphql",
+        "-f",
+        "query=query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){mergedAt mergeCommit{oid} closingIssuesReferences(first:100){nodes{number}}}}}",
+        "-F",
+        `owner=${owner}`,
+        "-F",
+        `name=${name}`,
+        "-F",
+        `number=${prNumber}`,
+      ]);
+      const pr = result.data?.repository?.pullRequest;
+      const merge = pr?.mergeCommit?.oid;
+      if (!pr || !merge) continue;
       const comparison = gh<{ status: string }>([`repos/${repo}/compare/${merge}...${source}`]);
-      if (comparison.status === "ahead" || comparison.status === "identical") {
+      if (
+        isVerifiedClosingPull({
+          ticketNumber: Number(number),
+          mergedAt: pr.mergedAt,
+          mergeCommit: merge,
+          closingIssueNumbers:
+            pr.closingIssuesReferences?.nodes?.map((issue) => issue.number) ?? [],
+          ancestorStatus: comparison.status as "ahead" | "behind" | "identical" | "diverged",
+        })
+      ) {
         included = true;
         break;
       }
