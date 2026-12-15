@@ -3,7 +3,12 @@ import { mock, test } from "node:test";
 import { createElement, memo, useLayoutEffect, useSyncExternalStore } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 
-import { CLOSED_CATCH_UP_MS, closedCatchUpWaitsFor, useFollowWhileShown } from "./closedFollow.ts";
+import {
+  CLOSED_CATCH_UP_MS,
+  closedCatchUpWaitsFor,
+  useClosedCatchUpWaitsFor,
+  useFollowWhileShown,
+} from "./closedFollow.ts";
 
 // Closed, Now Playing doesn't follow a song change as it happens: the change renders neither the
 // sheet nor its player (#1547). Once playback has been quiet for CLOSED_CATCH_UP_MS it catches up
@@ -269,6 +274,36 @@ test("a finger that lifts before the wait ends doesn't hold the catch-up", async
     assert.deepEqual(sheet.playerRenders, ["b"]);
   } finally {
     stop();
+    await sheet.unmount();
+  }
+});
+
+// The sheet holds the catch-up for the finger while it is mounted, not from its module's import:
+// unmounted, the hold is released and nothing listens to the finger any more.
+test("the hold lasts while the component that asks for it is mounted", async () => {
+  const finger = makeFinger();
+  function Holder() {
+    useClosedCatchUpWaitsFor(finger);
+    return null;
+  }
+  let holder: ReactTestRenderer | undefined;
+  await act(() => {
+    holder = create(createElement(Holder));
+  });
+  const sheet = await mount(false);
+  try {
+    await act(() => sheet.song.set("b"));
+    finger.set(true);
+    await act(() => mock.timers.tick(CLOSED_CATCH_UP_MS * 2));
+    assert.deepEqual(sheet.playerRenders, [], "held while a finger is down");
+    assert.equal(finger.listenerCount(), 1);
+    await act(() => holder!.unmount());
+    assert.equal(finger.listenerCount(), 0, "released with the component");
+    await act(() => sheet.song.set("c"));
+    await act(() => mock.timers.tick(CLOSED_CATCH_UP_MS));
+    assert.deepEqual(sheet.playerRenders, ["c"], "no longer held, with the finger still down");
+  } finally {
+    finger.set(false);
     await sheet.unmount();
   }
 });

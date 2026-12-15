@@ -147,7 +147,7 @@ import {
   recommendationEntriesPage,
   recommendationFeedbackPage,
 } from "@wave/client/db/recommendationPages";
-import { catalogPruneDue, djMoodFeaturesSteps } from "@wave/core";
+import { catalogPruneDue, djMoodFeaturesSteps, favoritesDownloadable } from "@wave/core";
 import type {
   FavoriteEntry,
   KeptSongs,
@@ -1290,6 +1290,14 @@ export class LibraryStore extends Context.Service<
      */
     readonly listFavoriteEntries: Effect.Effect<
       readonly FavoriteEntry<FavoriteRow>[],
+      LibraryStoreError
+    >;
+    /**
+     * What the Favorites Library entry's menu opens from (#2251): whether anything starred lacks
+     * its file (Core's `favoritesDownloadable`), read once per change rather than per hold.
+     */
+    readonly favoritesMenuFacts: Effect.Effect<
+      { readonly downloadable: boolean },
       LibraryStoreError
     >;
     /**
@@ -2843,6 +2851,10 @@ const make = Effect.gen(function* () {
     listFavorites: attempt("list favorites", (db) => listFavorites(db)),
 
     listFavoriteEntries: attempt("list favorites", (db) => listFavoriteEntries(db)),
+
+    favoritesMenuFacts: attempt("read the Favorites menu's facts", (db) => ({
+      downloadable: favoritesDownloadable(listFavoriteEntries(db)),
+    })),
 
     addFavoritesWithoutFile: (favorites) =>
       writeAttempt("keep favorites without a file", () =>

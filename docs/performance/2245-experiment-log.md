@@ -117,6 +117,169 @@ shows, the saved offset is restored once, and the next appearance restores nothi
 owner's scroll. `PlayerTargetTest` still keeps the drawn-hidden player `VISIBLE` while it lets taps
 through.
 
+## #2251 and #2253: review batch A1 (native menu host, Home native view)
+
+Baseline: `feat/2245-native-perf` at `42198e751`. No emulator session ran (the lab is taken by a
+weak-emulator benchmark), so Lab and Field are **Pending** for every entry. Counts come from the
+JVM and Node tests named in each entry.
+
+### 1. A slow sheet is never dismissed: kept
+
+**Gap:** with `onTiming` set, the host armed a 1 s timer at `show` that dismissed a sheet not yet
+laid out. On a weak phone a cold first hold could miss it and the menu vanished. Without
+`onTiming` (Library) nothing ended a sheet that never laid out: its veil swallowed touches until
+Back.
+
+**Change:** the timer is gone; presentation no longer depends on telemetry. The host now closes a
+menu when its origin leaves the window, when its own veil leaves the window, and when a finished
+layout pass gave the sheet no height. A slow layout keeps the menu and arms it once laid out.
+`NativeMenuHostTest`: `aSlowFirstLayoutNeverDismissesTheMenuWithOrWithoutTiming`,
+`aSheetLaidOutWithNoRoomClosesInsteadOfLeavingAVeil`, `aMenuWhoseOriginLeavesTheWindowCloses`.
+A presentation with no verified frame is reported at close (`drawMs` absent, marked failed).
+
+**Lesson:** a safety net keyed to telemetry, or to time, punishes the slowest phones most. Key
+cleanup to the events that end a menu's reason to exist.
+
+### 2. One host API for following a row's plan: kept
+
+`NativeMenuHost.follow(origin, plan)` replaces four copies (Home shelf, Playlists viewport,
+Library, Playlists reference row). `NativeMenuTiming.event` builds the bridge event every target
+sent by hand, and `NativeMenus.hostOf(view, fallback)` the Activity fallback React views need.
+Callers' own detach dismissals went with the host's origin watch.
+
+### 3. `NativeGestures.next()`: renamed
+
+The sequence numbers taps, swipes and moves as well as holds, so it left `NativeMenus`.
+`NativeMenus.nextGesture()` stays as a deprecated alias for `PlaylistViewportHost`, which another
+review batch is editing; it moves there when that batch lands.
+
+### 4. Home telemetry only in perf builds: kept
+
+Home sent an `onTiming` bridge event for every applied snapshot in every build, and every hold
+registered a `FrameMetrics` listener. JS now passes `timing={PERF_ENABLED}`; without it the shelf
+sends no publish or menu marks and opens menus without `onTiming`, so the host watches no frames
+(`HomeShelfTest.aHoldReportsMenuTimingOnlyWhenTheShelfIsTimed`, `homeViewportRender.test.ts`).
+The decode-and-apply pipeline moved to `HomeSnapshots`: a snapshot decoded while the view is
+detached waits and is applied on attach (`HomeSnapshotsTest`).
+
+Bridge events per applied snapshot in a production build: 1 → 0 (tests). Lab: Pending. Field:
+Pending.
+
+### 5. Background priority for Home's decoder: kept
+
+Home's decoder ran at default priority, the Playlists worker at background. Both now come from
+`ThreadPriority.worker(name)` (`BackgroundThreads`, daemon, `THREAD_PRIORITY_BACKGROUND`;
+`HomeSnapshotsTest.theSharedWorkerRunsAtBackgroundPriority`). Lab: Pending.
+
+## #2251, #2252: native Playlists review batch A2
+
+Baseline: `feat/2245-native-perf` at `42198e751`. No emulator session ran before merge (the lab
+is taken by #2254's benchmark), so every lab and field column below is **Pending**. What each
+change does is proven by Robolectric and `node:test` tests named in each entry.
+
+### 1. Revision-checked deltas: kept
+
+A delta is diffed from the state the worker applied it to. The host now dispatches it only on
+that exact base. On an older base it takes the newer state whole; a delta no newer than what the
+list shows is dropped. A source attaching a host hands over its state through `show`, which
+takes it whatever the host showed before. Before, attaching went through `apply`, and a host
+that had shown another source at a higher revision dropped the new source's state, so the list
+stayed on the old rows. Tests: `PlaylistViewportSourceTest` (a delta in flight across an attach,
+a host switching sources, rebase and drop).
+
+### 2. Sources go with their React context: kept
+
+Sources were kept in a process-wide map until JS released them, so a JS reload left every open
+list's dataset in memory. They are now kept per React context (`PlaylistViewportSources.of(appContext, key)`):
+the module's `OnDestroy` closes its context's sources, a closed source reaches no list, and a
+context collected without closing takes them with it (weak keys).
+
+### 3. Every row's whole menu ahead of the hold: kept, lab Pending
+
+Before, a playlist's song rows had a native plan only within 60 rows of where the list rested or
+was touched; a hold elsewhere went to JS for the React menu. Now every row is planned when the
+list is published. Core keys a one-song plan by what it turns on (`songMenuKey`,
+`ytSongMenuKey`): an album or artists count only as whether Go to leads anywhere. Each key is
+planned once (`itemActions`, `ytSongMenu`), and rows sharing it share one menu in the update.
+Each row's dated Release Date label travels in its own column (`releaseLabels`), and the host
+puts it into the plan. A 10,000-song test playlist publishes 2 menus. Core tests check that
+equal keys always plan the same actions over every combination of facts tried. Only rows with
+no native menu (unavailable entries) still open the React menu.
+
+**Cost to watch:** the menu memo walks every row when stars, dislikes, downloads or the route
+change, building each row's facts and key, without planning a menu. Lab cost on the weak profile
+with a 10,000-song playlist: **Pending**. Field: **Pending**.
+
+### 4. Parity with the React menus: kept
+
+- A streamed entry's native menu is `openYtSongActions`' plan (Core's `ytSongMenu`, from
+  `ytSongMenuInputsNow`), and a chosen row runs through `ytSongMenuChoices`.
+- Release Date says the song's date, as the React menu does.
+- Find's `minHeight` reaches the native list as a filler cell under the last row, so the field
+  can scroll away over a short result.
+- The Favorites Library entry's native menu has its download entries (Download Favorites, or
+  Cancel and Pause/Resume while on their way). They are planned from the store's
+  `favoritesMenuFacts`, read once per favorites or songs change, never per hold.
+
+### 5. Measured publish cost and an explicit cover key: kept, numbers Pending
+
+`playlists.publish` (JS: rows sent, rows shown, bytes, time to build the delta) and
+`playlists.apply` (native: decode, background diff and UI-thread apply, in ms) are marked as
+Home's `home.publish` and `home.apply` are. Bytes are counted only in perf builds. The cover's
+binding is kept by `PlaylistCoverKey`: URI, decode size, and the artwork revision (the cached
+file's content hash). A Fix Song or tag edit writes a new hash path and rebinds the cover; a
+rename, star, tick or menu change keeps it. Lab publish and apply costs: **Pending**. Field:
+**Pending**.
+
+## #2248: review batch C
+
+**Write tax, measured** (`packages/core/bench/searchWriteTax.ts`, against the catalogue before
+#2248 vendored in `bench/before2248/`; 10,000 songs, 7 runs, median, desktop). Lab: Pending (weak
+emulator, #2254). Field: Pending.
+
+- Tried: measuring before judging. The lookup doubled the full build (36 → 71 ms) and made a
+  200-song scan batch 4× dearer (7.6 → 31.8 ms on a quieter run): any patch of more than one row
+  fell back to preparing the whole source, filing all 10,000 entries in a new lookup.
+- Kept: scan batches of up to 256 rows go in place like a single edit and file only their rows
+  (4.0 ms, under the old 7.5 ms). Downloads were already in place (4.2 → 0.1 ms). The catalogue
+  counts entries filed; `searchWriteTax.test.ts` bounds every incremental change by it and by time
+  against the build.
+- Verdict: kept, no revert. The extra build cost is once per full read, in idle slices; the read
+  win is on every keystroke.
+- Lesson: count the work an incremental path does (entries filed), not only its time. The time
+  looked fine for single edits and hid that batches took the full path.
+
+**Render budget** 16 → 4 ms (`useLocalResults.ts`). Kept: with the lookup a cold keystroke is p50
+0.0 ms, p90 2.9 ms on desktop, so a full frame in the render only ever served broad first letters,
+which now finish in free turns, complete. Lab: Pending.
+
+## #2250: review batch C
+
+- Bug: `TabScroll` captured an offset only on hide, detach or dispose; the saved-state provider
+  returned the stored offsets as they were. If Android killed the backgrounded app while a tab
+  showed, that tab came back at its offset from before its last hide.
+- Kept: each Activity's scope holds its attached tabs weakly, and the provider reads the shown
+  ones' offsets when it saves. Still no scroll listener and no window-wide observer; a hidden tab
+  keeps what its hide captured (`TabScrollTest.savingStateCapturesTheShownTabWithoutAHide`).
+- Lesson: when a write moves from every event to a boundary, process death is a boundary too.
+
+## #2247: review batch C
+
+- **Related's contents** now mount with the panel while warm (`nowPlayingRelatedMount`'s
+  `contents`): the header and the loading look are laid out before the drag. The YouTube Music
+  reads still start with the drag (`reads`), so a warm sheet reads nothing it doesn't show.
+  JS commits between the drag's first frame and contents that follow it: 2 → 0 (the mount, then
+  the layout measure that sized the skeleton rows; `nowPlayingScreens.test.ts`). Frames until the
+  contents follow: Pending (weak-emulator drag-up trace). Memory: one header and a page of
+  skeleton rows while warm, released with the panel (memory warning, YouTube Music off, 4 s after
+  a close); PSS Pending.
+- **Closed catch-up hold**: `closedCatchUpWaitsFor(fingerDown)` ran at `NowPlayingSheet.tsx`'s
+  module scope and its release was never used. The sheet now holds it in an effect
+  (`useClosedCatchUpWaitsFor`), released on unmount; a release while waiting for the lift waits
+  for quiet again instead of dropping the catch-up (`closedFollow.test.ts`).
+- Not changed: `warm(keys, active, _turn?)` is in `library/releaseAnswerStore.ts`, which another
+  lane is rewriting; its unused parameter is left to that lane.
+
 ## #2249 review
 
 **Tried and kept:** SQLite-backed release answers with a durable migration marker, conflict-safe legacy import, bounded batched reads, and an LRU memo capped at 2,000 keys. Cache keys are Core's `releaseAnswerKey`; answers are device-local and therefore survive account and Library changes. `put` updates one key and notifies only when the answer changes; `remove` deletes and invalidates that key. A playlist warm fills only uncached keys, and a write made while its read is in flight wins. The old key-value keys are removed only after database import and readback commit.

@@ -20,9 +20,11 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
+import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.ListUpdateCallback
 import androidx.recyclerview.widget.RecyclerView
+import expo.modules.wavenative.NativeGestures
 import expo.modules.wavenative.artwork.ArtworkUris
 import expo.modules.wavenative.menu.NativeMenuRequest
 import expo.modules.wavenative.menu.NativeMenuTiming
@@ -159,26 +161,57 @@ class PlaylistViewportHost(
 
   // Deltas.
 
-  /** A delta [PlaylistViewportModel] applied, posted to the UI thread in publishing order. */
-  fun apply(applied: PlaylistViewportApplied) {
+  /**
+   * Takes [next] whole (UI thread): the state of the source this list now shows, whatever it
+   * showed before (another source's revisions say nothing about this one's).
+   */
+  fun show(next: PlaylistViewportState) {
+    if (next === state) return
+    take(next, null, true, emptySet(), null, modeDiffers(state, next))
+  }
+
+  /**
+   * A delta [PlaylistViewportModel] applied, posted to the UI thread in publishing order. It is
+   * diffed from the state it was applied to ([PlaylistViewportApplied.from]): on a list showing
+   * that state it is dispatched as diffed; on one showing an older state (it took the source
+   * between two deltas) the newer state is taken whole; one no newer than what the list shows
+   * is dropped. [cost] is what the publish cost before it reached the UI thread.
+   */
+  fun apply(applied: PlaylistViewportApplied, cost: PlaylistPublishCost? = null) {
     val old = state
-    // A late joiner already took a newer state: an older delta has nothing to add.
-    if (applied.state.revision <= old.revision && old !== PlaylistViewportState.EMPTY) return
-    state = applied.state
+    val based = applied.from === old
+    if (!based && applied.state.revision <= old.revision) return
+    val started = System.nanoTime()
+    if (based) take(applied.state, applied.diff, applied.replaced, applied.checkChanged, applied.restore, applied.modeChanged)
+    else take(applied.state, null, true, emptySet(), applied.restore, modeDiffers(old, applied.state))
+    if (cost != null) events.timing(mapOf("publish" to applied.state.revision.toDouble(), "gesture" to 0.0,
+      "decodeMs" to cost.decodeMs, "diffMs" to cost.diffMs, "applyMs" to (System.nanoTime() - started) / 1e6,
+      "rows" to cost.rows.toDouble()))
+  }
+
+  private fun modeDiffers(old: PlaylistViewportState, next: PlaylistViewportState) =
+    old.mode != next.mode || old.selecting != next.selecting
+
+  private fun take(next: PlaylistViewportState, diff: DiffUtil.DiffResult?, whole: Boolean, checkChanged: Set<Long>,
+    anchor: PlaylistAnchor?, modeChanged: Boolean) {
+    val old = state
+    state = next
     when {
-      applied.from !== old || applied.replaced -> {
-        // A new list (or one that joined late): every row shown is a new row.
+      whole -> {
+        // A new list (or one taken whole): every row shown is a new row.
         if (old.rows.isNotEmpty()) adapter.notifyItemRangeRemoved(rowStart, old.rows.size)
         if (state.rows.isNotEmpty()) adapter.notifyItemRangeInserted(rowStart, state.rows.size)
       }
-      applied.diff != null -> applied.diff.dispatchUpdatesTo(offsetBy(rowStart))
+      diff != null -> diff.dispatchUpdatesTo(offsetBy(rowStart))
     }
-    for (id in applied.checkChanged) {
+    for (id in checkChanged) {
       val at = state.positionOf(id)
       if (at >= 0) adapter.notifyItemChanged(rowStart + at, PlaylistRowChange(PlaylistRowChange.CHECK))
     }
-    applied.restore?.let { restore = it }
-    if (applied.modeChanged) modeChanged(old)
+    anchor?.let { restore = it }
+    if (modeChanged) modeChanged(old)
+    // The room under a short list follows its rows.
+    if (filling(old) && filling(state)) adapter.notifyItemChanged(adapter.itemCount - 1)
     followMenu()
     place()
   }
@@ -197,6 +230,9 @@ class PlaylistViewportHost(
     val mode = state.mode
     modeVersion++
     if (manager.spanCount != (if (mode.grid) 2 else 1)) manager.spanCount = if (mode.grid) 2 else 1
+    if (filling(old) != filling(state)) {
+      if (filling(state)) adapter.notifyItemInserted(adapter.itemCount - 1) else adapter.notifyItemRemoved(adapter.itemCount)
+    }
     if (mode.finding && !old.mode.finding) {
       beforeFind = anchorNow()
       top()
@@ -304,14 +340,7 @@ class PlaylistViewportHost(
   private fun followMenu() {
     val origin = menuOrigin ?: return
     val menus = NativeMenus.hostOf(this) ?: return
-    val showing = menus.showing
-    if (showing == null || !menus.isShowing) {
-      menuOrigin = null
-      return
-    }
-    val plan = state.planFor(state.positionOf(menuRow))
-    if (plan == null || plan.item != showing.item) menus.dismiss(origin)
-    else if (plan.revision > showing.revision) menus.update(plan)
+    if (!menus.follow(origin, state.planFor(state.positionOf(menuRow)))) menuOrigin = null
   }
 
   private fun showMenu(holder: RowHolder, expiry: Long): Boolean {
@@ -321,7 +350,7 @@ class PlaylistViewportHost(
     val plan = state.planFor(position)
     if (plan == null) {
       // No plan yet (a fling's far row touched at once): the publisher opens its own menu.
-      send(holder, "hold", NativeMenus.nextGesture())
+      send(holder, "hold", NativeGestures.next())
       return true
     }
     val origin = holder.itemView
@@ -413,7 +442,7 @@ class PlaylistViewportHost(
         val holder = list.getChildViewHolder(child) as? RowHolder ?: return false
         val to = holder.bindingAdapterPosition - rowStart
         if (to == move.from || to < 0 || state.rows.getOrNull(to)?.id != holder.rowId) return false
-        sendFor(move.id, "move", NativeMenus.nextGesture(), mapOf("targetId" to holder.rowId.toDouble(),
+        sendFor(move.id, "move", NativeGestures.next(), mapOf("targetId" to holder.rowId.toDouble(),
           "from" to move.from, "to" to to))
       }
     }
@@ -458,11 +487,11 @@ class PlaylistViewportHost(
     }
     if (bits and PlaylistRowChange.COVER != 0 || holder.grid != grid) {
       val size = if (grid) (list.width / 2).coerceAtLeast(1) else dp(40)
-      if (holder.covers != row.covers || holder.coverSize != size) {
-        if (holder.coverSize != size) holder.cover.layoutParams = LinearLayout.LayoutParams(size, size)
-        covers.bind(holder.cover, coverUri(row.covers), size)
-        holder.covers = row.covers
-        holder.coverSize = size
+      val key = PlaylistCoverKey.of(row.covers, size, context.packageName)
+      if (holder.coverKey != key) {
+        if (holder.coverKey?.size != size) holder.cover.layoutParams = LinearLayout.LayoutParams(size, size)
+        covers.bind(holder.cover, key.uri, size)
+        holder.coverKey = key
       }
     }
     if (holder.grid != grid) {
@@ -507,13 +536,6 @@ class PlaylistViewportHost(
     holder.view.isEnabled = row.enabled(selecting)
   }
 
-  private fun coverUri(paths: List<String>): String? {
-    if (paths.isEmpty()) return null
-    val authority = ArtworkUris.authority(context.packageName)
-    val hash = paths.singleOrNull()?.let(ArtworkUris::hashOf)
-    return if (hash != null) "content://$authority/thumbnail/$hash"
-      else ArtworkUris.forCovers(authority, paths.map { listOf(it) })
-  }
 
   private inner class RowHolder(val view: RowView) : RecyclerView.ViewHolder(view) {
     lateinit var title: TextView
@@ -528,24 +550,55 @@ class PlaylistViewportHost(
     lateinit var reveal: TextView
     var rowId = -1L
     var row: PlaylistViewportRow? = null
-    var covers: List<String>? = null
-    var coverSize = -1
+    /** What the cover shows: unchanged, it is never bound again. */
+    var coverKey: PlaylistCoverKey? = null
     var grid: Boolean? = null
     var modeVersion = -1
   }
 
   private class SlotHolder(val cell: SlotCell) : RecyclerView.ViewHolder(cell)
 
-  private inner class Rows : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
-    override fun getItemCount() = rowStart + state.rows.size + (if (footer != null) 1 else 0)
+  private class FillHolder(cell: View) : RecyclerView.ViewHolder(cell)
 
-    override fun getItemViewType(position: Int) = when {
-      header != null && position == 0 -> HEAD
-      footer != null && position == itemCount - 1 -> FOOT
-      else -> ROW
+  private fun filling(of: PlaylistViewportState) = of.mode.minHeight > 0
+
+  /**
+   * The room under a short list (Find's): as tall as the content above it falls short of the
+   * mode's minimum height, so the head can scroll away however few rows Find shows.
+   */
+  private inner class FillCell(context: Context) : View(context) {
+    init { importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+      var line = 0
+      for (i in 0 until list.childCount) {
+        val child = list.getChildAt(i)
+        if (list.getChildViewHolder(child) is RowHolder) { line = child.height; break }
+      }
+      if (line <= 0) line = dp(72)
+      val lines = (state.rows.size + manager.spanCount - 1) / manager.spanCount
+      val above = (header?.height ?: 0) + lines * line + (footer?.height ?: 0)
+      setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), (state.mode.minHeight - above).coerceAtLeast(0))
+    }
+  }
+
+  private inner class Rows : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+    override fun getItemCount() = rowStart + state.rows.size + (if (footer != null) 1 else 0) + (if (filling(state)) 1 else 0)
+
+    override fun getItemViewType(position: Int): Int {
+      val fill = filling(state)
+      return when {
+        header != null && position == 0 -> HEAD
+        fill && position == itemCount - 1 -> FILL
+        footer != null && position == itemCount - (if (fill) 2 else 1) -> FOOT
+        else -> ROW
+      }
     }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
+      if (viewType == FILL) return FillHolder(FillCell(parent.context)).also {
+        it.itemView.layoutParams = RecyclerView.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
+      }
       if (viewType != ROW) return SlotHolder(SlotCell(parent.context)).also {
         it.cell.layoutParams = RecyclerView.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
         // One cell per slot: React's view is never handed to another one by the pool.
@@ -565,6 +618,10 @@ class PlaylistViewportHost(
         holder.cell.content = if (getItemViewType(position) == HEAD) header else footer
         return
       }
+      if (holder is FillHolder) {
+        holder.itemView.requestLayout()
+        return
+      }
       holder as RowHolder
       val row = state.rows.getOrNull(position - rowStart) ?: return
       var bits = 0
@@ -581,8 +638,8 @@ class PlaylistViewportHost(
     override fun onViewRecycled(holder: RecyclerView.ViewHolder) {
       if (holder is SlotHolder) holder.cell.content = null
       if (holder !is RowHolder) return
-      covers.bind(holder.cover, null, holder.coverSize)
-      holder.covers = null
+      covers.bind(holder.cover, null, holder.coverKey?.size ?: -1)
+      holder.coverKey = null
       holder.view.reset()
       holder.rowId = -1
       holder.row = null
@@ -612,7 +669,7 @@ class PlaylistViewportHost(
       isLongClickable = true
       isFocusable = true
       importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
-      setOnClickListener { send(holder, "open", NativeMenus.nextGesture()) }
+      setOnClickListener { send(holder, "open", NativeGestures.next()) }
       setOnLongClickListener { if (!state.selecting) showMenu(holder, SystemClock.uptimeMillis()) else false }
     }
 
@@ -795,7 +852,7 @@ class PlaylistViewportHost(
           expire(event.eventTime)
           val tap = hold.release(version)
           clearGesture()
-          if (action != null) send(holder, "$side:" + action.action, NativeMenus.nextGesture())
+          if (action != null) send(holder, "$side:" + action.action, NativeGestures.next())
           else if (tap) performClick()
         }
       }
@@ -824,8 +881,8 @@ class PlaylistViewportHost(
 
     override fun performAccessibilityAction(action: Int, arguments: android.os.Bundle?): Boolean {
       if (!state.selecting) when (action) {
-        android.R.id.button1 -> left?.let { send(holder, "left:" + it.action, NativeMenus.nextGesture()); return true }
-        android.R.id.button2 -> right?.let { send(holder, "right:" + it.action, NativeMenus.nextGesture()); return true }
+        android.R.id.button1 -> left?.let { send(holder, "left:" + it.action, NativeGestures.next()); return true }
+        android.R.id.button2 -> right?.let { send(holder, "right:" + it.action, NativeGestures.next()); return true }
       }
       return super.performAccessibilityAction(action, arguments)
     }
@@ -835,5 +892,27 @@ class PlaylistViewportHost(
     const val HEAD = 1
     const val ROW = 2
     const val FOOT = 3
+    const val FILL = 4
+  }
+}
+
+/**
+ * What a row's cover shows, as the key its binding is kept by (#2252): the URI, the size it is
+ * decoded at, and the artwork's revision. Cached artwork files are named by their content's hash
+ * (`ArtworkUris.hashOf`), so an artwork edit (Fix Song, the tag editor) names a new file and a
+ * new revision, and the cover is bound again; anything else about the row keeps the key, and the
+ * cover is never asked for twice. A path that isn't cached artwork is its own revision.
+ */
+data class PlaylistCoverKey(val uri: String?, val size: Int, val revision: List<String>) {
+  companion object {
+    fun of(paths: List<String>, size: Int, packageName: String): PlaylistCoverKey {
+      val revision = paths.map { ArtworkUris.hashOf(it) ?: it }
+      if (paths.isEmpty()) return PlaylistCoverKey(null, size, revision)
+      val authority = ArtworkUris.authority(packageName)
+      val hash = paths.singleOrNull()?.let(ArtworkUris::hashOf)
+      val uri = if (hash != null) "content://$authority/thumbnail/$hash"
+        else ArtworkUris.forCovers(authority, paths.map { listOf(it) })
+      return PlaylistCoverKey(uri, size, revision)
+    }
   }
 }

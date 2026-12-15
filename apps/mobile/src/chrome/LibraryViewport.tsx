@@ -45,6 +45,8 @@ const nativeMenus =
   process.env.EXPO_PUBLIC_WAVE_PERF === "1" && process.env.EXPO_PUBLIC_WAVE_NATIVE_MENUS === "1"
     ? (require("./libraryMenus") as typeof import("./libraryMenus"))
     : null;
+/** The Favorites entry's menu state, followed only where the native menus are on. */
+const useFavoritesMenu = nativeMenus?.useFavoritesMenuState ?? (() => undefined);
 const Entries = requireNativeView<
   ViewProps & {
     snapshot: string;
@@ -72,13 +74,16 @@ export function LibraryViewport({
   ] as const);
   const delay = useLongPressDelayMs();
   const here = useCurrentPath();
+  const favorites = useFavoritesMenu();
   // Each entry's whole menu, published with the column ahead of any hold.
   const [plans, setPlans] = useState<ReadonlyMap<string, NativeMenuPlan>>(NO_PLANS);
   const menus = new Map<string, { plan: NativeMenuPlan; run: (action: string) => void }>();
   const rows = entries.map(({ id, label, count, changed, section, onLongPress }) => {
     const detail = count === undefined ? "" : formatNumber(language, count);
     const menu =
-      nativeMenus && section && onLongPress ? nativeMenus.librarySectionMenu(section, here) : null;
+      nativeMenus && section && onLongPress
+        ? nativeMenus.librarySectionMenu(section, here, favorites)
+        : null;
     const plan = menu
       ? nativeMenuPlan(plans.get(id), {
           item: "library:" + id,

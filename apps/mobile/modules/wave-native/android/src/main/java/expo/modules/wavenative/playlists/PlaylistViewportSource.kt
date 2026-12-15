@@ -2,57 +2,82 @@ package expo.modules.wavenative.playlists
 
 import android.os.Handler
 import android.os.Looper
-import android.os.Process
 import expo.modules.kotlin.records.Field
 import expo.modules.kotlin.records.Record
+import expo.modules.wavenative.download.ThreadPriority
 import expo.modules.wavenative.menu.NativeMenuRow
 import expo.modules.wavenative.menu.NativeMenuTheme
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.Executors
+import java.util.WeakHashMap
 
 /**
  * One list's dataset (#2252), named by the key its JS publisher gave it: deltas are applied and
  * diffed on one background thread in the order published, then posted to the UI thread for the
- * list showing it. It outlives a view (a tab's list recreated keeps its rows) until released.
+ * list showing it. It outlives a view (a tab's list recreated keeps its rows) until released, or
+ * until its React context goes ([PlaylistViewportSources.close]).
  */
 class PlaylistViewportSource internal constructor(private val post: (Runnable) -> Unit, private val run: (Runnable) -> Unit) {
   val model = PlaylistViewportModel()
   private var host: PlaylistViewportHost? = null
+  @Volatile private var closed = false
 
-  /** Applies [update] off the UI thread; the list showing this source gets it diffed. */
-  fun publish(update: PlaylistViewportUpdate) = run(Runnable {
+  /**
+   * Applies [update] off the UI thread; the list showing this source gets it diffed, and reports
+   * what it cost each side: [decodeMs] converting it from JS, the diff, and the UI thread's apply.
+   */
+  fun publish(update: PlaylistViewportUpdate, decodeMs: Double = 0.0) = run(Runnable {
+    if (closed) return@Runnable
+    val started = System.nanoTime()
     val applied = model.apply(update) ?: return@Runnable
-    post(Runnable { host?.apply(applied) })
+    val cost = PlaylistPublishCost(decodeMs, (System.nanoTime() - started) / 1e6, update.upserts.size)
+    post(Runnable { if (!closed) host?.apply(applied, cost) })
   })
 
-  /** Shows this source in [next] (UI thread): it takes the whole current state at once. */
+  /**
+   * Shows this source in [next] (UI thread): it takes the whole current state at once. A delta
+   * still in flight lands on it after, checked against the state it took (`PlaylistViewportHost.apply`).
+   */
   fun attach(next: PlaylistViewportHost) {
+    if (closed) return
     host = next
-    val state = model.current
-    next.apply(PlaylistViewportApplied(PlaylistViewportState.EMPTY, state, null, true, emptySet(), true, null))
+    next.show(model.current)
   }
 
   fun detach(from: PlaylistViewportHost) {
     if (host === from) host = null
   }
+
+  /** Forgotten: nothing it is sent reaches a list any more. */
+  internal fun close() {
+    closed = true
+    host = null
+  }
 }
 
+/** What one publish cost off the UI thread: its conversion, its diff, and the rows it carried. */
+class PlaylistPublishCost(val decodeMs: Double, val diffMs: Double, val rows: Int)
+
+/**
+ * Every list's source, by the React context ([owner]) that published it: a JS reload drops its
+ * context's sources ([close]) though JS never released them, and a context collected without
+ * closing takes them with it.
+ */
 object PlaylistViewportSources {
-  private val sources = ConcurrentHashMap<String, PlaylistViewportSource>()
+  private val owners = WeakHashMap<Any, HashMap<String, PlaylistViewportSource>>()
   private val main = Handler(Looper.getMainLooper())
-  private val worker = Executors.newSingleThreadExecutor { task ->
-    Thread({
-      Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND)
-      task.run()
-    }, "wave-playlist-viewport").apply { isDaemon = true }
+  private val worker = ThreadPriority.worker("wave-playlist-viewport")
+
+  fun of(owner: Any, key: String): PlaylistViewportSource = synchronized(owners) {
+    owners.getOrPut(owner) { HashMap() }.getOrPut(key) {
+      PlaylistViewportSource({ main.post(it) }, { worker.execute(it) })
+    }
   }
 
-  fun of(key: String): PlaylistViewportSource =
-    sources.getOrPut(key) { PlaylistViewportSource({ main.post(it) }, { worker.execute(it) }) }
+  fun release(owner: Any, key: String) = synchronized(owners) { owners[owner]?.remove(key) }?.close()
 
-  fun release(key: String) {
-    sources.remove(key)
-  }
+  /** [owner]'s context is gone: every source it published goes with it. */
+  fun close(owner: Any) = synchronized(owners) { owners.remove(owner) }?.values?.forEach { it.close() }
+
+  fun count(owner: Any): Int = synchronized(owners) { owners[owner]?.size ?: 0 }
 }
 
 /** A row's flags, as the publisher packs them. */
@@ -82,6 +107,8 @@ class PlaylistRowsRecord : Record {
   /** Indices into the update's menus, or -1 while the row has no plan yet. */
   @Field val menus: List<Int> = emptyList()
   @Field val menuRevisions: List<Double> = emptyList()
+  /** Each row's own Release Date entry, or "" for the catalogue's; empty: none has one. */
+  @Field val releaseLabels: List<String> = emptyList()
 }
 
 class PlaylistSwipeRecord : Record {
@@ -117,6 +144,8 @@ class PlaylistModeRecord : Record {
   /** Density-independent pixels. */
   @Field val initialOffset: Double = 0.0
   @Field val marks: List<Double> = emptyList()
+  /** Density-independent pixels; 0 for none. */
+  @Field val minHeight: Double = 0.0
 }
 
 /** One delta from JS (`publishPlaylistViewport`); see [PlaylistViewportUpdate]. */
@@ -144,6 +173,8 @@ class PlaylistUpdateRecord : Record {
       val lists = listOf(columns.titles, columns.details, columns.descriptions, columns.trailings, columns.covers,
         columns.flags, columns.progress, columns.left, columns.right, columns.menus, columns.menuRevisions)
       if (lists.any { it.size != count }) return null
+      val labels = columns.releaseLabels
+      if (labels.isNotEmpty() && labels.size != count) return null
       List(count) { i ->
         val flags = columns.flags[i]
         PlaylistViewportRow(
@@ -164,6 +195,7 @@ class PlaylistUpdateRecord : Record {
           right = swipeTable.getOrNull(columns.right[i]),
           menu = menuTable.getOrNull(columns.menus[i]),
           menuRevision = columns.menuRevisions[i].toLong(),
+          releaseLabel = labels.getOrNull(i) ?: "",
         )
       }
     }
@@ -172,7 +204,8 @@ class PlaylistUpdateRecord : Record {
         query = it.query, reorderable = it.reorderable, delay = it.delay.toLong(), moveUp = it.moveUp,
         moveDown = it.moveDown, ink = it.ink, secondary = it.secondary, highlight = it.highlight, danger = it.danger,
         theme = NativeMenuTheme(it.surface, it.ink, it.danger, it.hairline, it.scrim),
-        initialOffset = (it.initialOffset * density).toInt(), marks = it.marks.map { mark -> (mark * density).toInt() })
+        initialOffset = (it.initialOffset * density).toInt(), marks = it.marks.map { mark -> (mark * density).toInt() },
+        minHeight = (it.minHeight * density).toInt())
     }
     val restore = restoreId?.let { id -> PlaylistAnchor(id.toLong(), (restoreOffset ?: 0.0).toInt()) }
     return PlaylistViewportUpdate(revision.toLong(), order?.let { ids -> LongArray(ids.size) { ids[it].toLong() } },

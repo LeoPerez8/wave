@@ -254,4 +254,62 @@ class PlaylistViewportHostTest {
     publish(update(order = longArrayOf(0, 1, 2, 4)))
     assertFalse(menus.isShowing)
   }
+
+  private fun art(hash: Char) = "/files/artwork/" + hash.toString().repeat(40) + "_thumb.jpg"
+
+  @Test fun theCoverKeyNamesTheArtworkRevisionSoAnEditRebindsItAndOtherChangesKeepIt() {
+    publish(update(longArrayOf(1, 2), listOf(row(1).copy(covers = listOf(art('a'))), row(2).copy(covers = listOf(art('b')))), mode))
+    val key = PlaylistCoverKey.of(listOf(art('a')), 40, "dev.wave")
+    assertEquals(listOf("a".repeat(40)), key.revision)
+    assertEquals("content://dev.wave.artwork/thumbnail/" + "a".repeat(40), key.uri)
+    assertEquals(key, PlaylistCoverKey.of(listOf(art('a')), 40, "dev.wave"))
+    // Same picture at another size, or another picture at the same path's place: another key.
+    assertTrue(key != PlaylistCoverKey.of(listOf(art('a')), 80, "dev.wave"))
+    assertTrue(key != PlaylistCoverKey.of(listOf(art('c')), 40, "dev.wave"))
+    coverBinds.clear()
+    // A rename, a star, a tick and a new menu keep the bound cover.
+    publish(update(upserts = listOf(row(1).copy(covers = listOf(art('a')), title = "Renamed", starred = true, progress = 5,
+      menuRevision = 3))))
+    assertEquals(emptyList<Pair<String?, Int>>(), coverBinds)
+    // Fix Song wrote new artwork: its file is named by the new content's hash.
+    publish(update(upserts = listOf(row(1).copy(covers = listOf(art('c')), title = "Renamed", starred = true, progress = 5,
+      menuRevision = 3))))
+    assertEquals(1, coverBinds.size)
+    assertTrue(coverBinds.single().first!!.endsWith("/thumbnail/" + "c".repeat(40)))
+  }
+
+  @Test fun findsMinimumHeightLetsAShortListScrollItsHeadAway() {
+    host.setSlot(0, head(100))
+    publish(update(longArrayOf(1, 2), listOf(row(1), row(2)), mode))
+    host.scrollToOffset(100, false)
+    settle()
+    assertEquals(0, host.offsetNow())
+    publish(update(mode = mode.copy(minHeight = host.height + 100)))
+    host.scrollToOffset(100, false)
+    settle()
+    assertEquals(100, host.offsetNow())
+    // Leaving Find, the list keeps no room of its own past its last row.
+    host.scrollToOffset(0, false)
+    publish(update(mode = mode))
+    host.scrollToOffset(100, false)
+    settle()
+    assertEquals(0, host.offsetNow())
+  }
+
+  @Test fun aRowsReleaseDateEntrySaysItsDateAndFarRowsHoldTheirWholePlan() {
+    val planned = listOf(NativeMenuRow("playNext", "Play Next", false), NativeMenuRow("releaseDate", "Release Date", false),
+      NativeMenuRow("share", "Share", false))
+    publish(update(LongArray(2_000) { it.toLong() }, List(2_000) { row(it.toLong()).copy(menu = planned,
+      releaseLabel = if (it == 1_900) "Released Mar 4, 2021" else "") }, mode))
+    host.list.scrollToPosition(1_900)
+    settle()
+    touch(rowView(1_900), MotionEvent.ACTION_DOWN, 40f)
+    shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(400))
+    val menus = NativeMenus.host(activity)
+    assertTrue(menus.isShowing)
+    assertEquals(listOf("Play Next", "Released Mar 4, 2021", "Share", "Move Up", "Move Down"),
+      menus.showing!!.rows.map { it.label })
+    assertTrue(commands.none { it["action"] == "hold" })
+    assertEquals("Release Date", host.state.planFor(host.state.positionOf(1_899))!!.rows[1].label)
+  }
 }

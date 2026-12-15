@@ -120,6 +120,17 @@ export const favoritesDownloadButton = (
 ): YtListDownloadButtonState<YtPlaylistDownloadAction> | null =>
   ytPlaylistDownloadButton(view, language);
 
+/**
+ * Whether Favorites has anything to download (Core's `downloadSlot`'s `downloadable`): a starred
+ * Library song without its file, or a favorite without a file that isn't unavailable.
+ */
+export const favoritesDownloadable = (
+  entries: readonly FavoritesDownloadEntry<YtSong>[],
+): boolean =>
+  entries.some((entry) =>
+    entry.source === "library" ? entry.track.path === null : entry.source !== "unavailable",
+  );
+
 /** The Favorites download entries in its Library entry's menu: its entries, none when there are none. */
 export const favoritesMenuDownloads = (
   view: FavoritesDownload,

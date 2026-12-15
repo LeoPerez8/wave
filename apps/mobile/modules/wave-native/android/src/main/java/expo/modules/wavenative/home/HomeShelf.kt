@@ -10,7 +10,6 @@ import androidx.recyclerview.widget.RecyclerView
 import expo.modules.wavenative.menu.NativeMenuCommand
 import expo.modules.wavenative.menu.NativeMenuHost
 import expo.modules.wavenative.menu.NativeMenuRequest
-import expo.modules.wavenative.menu.NativeMenuTiming
 import expo.modules.wavenative.menu.NativeMenus
 
 /**
@@ -37,6 +36,8 @@ internal class HomeShelf(
     private set
   override var longPressDelayMs = 500L
     private set
+  /** Whether holds report their menu's marks to [Listener.timing]: only perf builds watch frames for them. */
+  var timed = false
   private var snapshot: HomeViewportSnapshot? = null
   private val density = resources.displayMetrics.density
   private val tickets = Tickets()
@@ -85,14 +86,7 @@ internal class HomeShelf(
   /** A menu open from this shelf follows its card's newer plan, and closes once the card has none. */
   private fun followMenu() {
     val origin = menuOrigin ?: return
-    val host = menus(origin) ?: return
-    val open = host.showing
-    val plan = menuOf(menuCard)
-    if (open == null) return forgetMenu()
-    if (plan == null || plan.item != open.item) {
-      host.dismiss(origin)
-      forgetMenu()
-    } else if (plan.revision > open.revision) host.update(plan)
+    if (menus(origin)?.follow(origin, menuOf(menuCard)) != true) forgetMenu()
   }
 
   private fun forgetMenu() {
@@ -125,24 +119,13 @@ internal class HomeShelf(
       theme = snapshot?.menuTheme ?: return,
       current = { menuOf(id) },
       onAction = { command -> listener.action(id, "menu", revision, command) },
-      onTiming = { event ->
-        listener.timing(when (event) {
-          is NativeMenuTiming.Phase -> mapOf("phase" to event.name, "gesture" to event.gesture.toDouble(), "atMs" to event.atMs)
-          is NativeMenuTiming.Presented -> mutableMapOf<String, Any>("inputMs" to input, "readyMs" to event.readyMs,
-            "gesture" to event.gesture.toDouble()).apply { event.drawMs?.let { put("drawMs", it) } }
-        })
-      },
+      onTiming = if (timed) ({ event -> listener.timing(event.event(input)) }) else null,
       onDismiss = { if (menuOrigin === card) forgetMenu() },
     ))
     if (opened) {
       menuOrigin = card
       menuCard = id
     }
-  }
-
-  override fun onDetachedFromWindow() {
-    menuOrigin?.let(::closeMenuFrom)
-    super.onDetachedFromWindow()
   }
 
   private fun layoutSongs(section: HomeViewportSection, changed: Set<String>, repaint: Boolean) {

@@ -78,8 +78,25 @@ class TabScrollTest {
     val unrelated = View(activity)
     root.addView(unrelated, FrameLayout.LayoutParams(1, 1))
     unrelated.layout(0, 0, 1, 1)
+    // Hidden, the save itself captures nothing: what it reads is what the layouts wrote.
+    root.visibility = View.INVISIBLE
     assertEquals(11, savedPosition(owner))
+    root.visibility = View.VISIBLE
     tab.capture()
+    assertEquals(240, savedPosition(owner))
+    tab.dispose()
+  }
+
+  // #2250: Android may kill the backgrounded app while a tab shows. Saving state captures the
+  // shown tab's offset then, with no scroll listener; a hidden tab keeps what its hide captured.
+  @Test fun savingStateCapturesTheShownTabWithoutAHide() {
+    val owner = Owner().also { it.restore(restoredPosition(11)) }
+    val (root, scroll, _) = tree(owner)
+    val tab = TabScroll(root, "library")
+    scroll.scrollTo(0, 240)
+    assertEquals(240, savedPosition(owner))
+    root.visibility = View.INVISIBLE
+    scroll.scrollTo(0, 30)
     assertEquals(240, savedPosition(owner))
     tab.dispose()
   }
