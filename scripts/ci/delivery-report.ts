@@ -12,7 +12,9 @@ export type DeliveryKind =
   | "apk-uploaded"
   | "workflow-ended";
 
+type Sample = "field" | "controlled";
 export interface DeliveryEvent {
+  sample?: Sample;
   scope: string;
   kind: DeliveryKind;
   at: string;
@@ -29,6 +31,7 @@ export interface DeliveryEvent {
 }
 
 export interface DeliveryReport {
+  sample: Sample;
   scope: string;
   authorizedAt: string | null;
   deliveredAt: string | null;
@@ -36,7 +39,7 @@ export interface DeliveryReport {
   delivery: DeliveryEvent | null;
   events: DeliveryEvent[];
   attempts: DeliveryAttempt[];
-  executionComputeMs: number;
+  executionComputeMs: number | null;
   unknowns: string[];
 }
 
@@ -54,11 +57,11 @@ const time = (event: DeliveryEvent): number => Date.parse(event.at);
 export function buildDeliveryReport(
   scope: string,
   input: readonly DeliveryEvent[],
+  sample: Sample = "field",
 ): DeliveryReport {
   const events = input
-    .filter((event) => event.scope === scope)
-    .slice()
-    .sort((a, b) => time(a) - time(b));
+    .filter((event) => event.scope === scope && (event.sample ?? "field") === sample)
+    .toSorted((a, b) => time(a) - time(b));
   const authorization = events.find((event) => event.kind === "authorization");
 
   const merge = events.findLast((event) => event.kind === "merged");
@@ -110,12 +113,15 @@ export function buildDeliveryReport(
     return {
       identity: identity!,
       attempt: attemptText ? Number(attemptText) : null,
-      queuedMs: queued && started ? time(started) - time(queued) : null,
-      executionMs: start !== null && end !== null ? end - start : null,
+      queuedMs:
+        queued && started && time(started) >= time(queued) ? time(started) - time(queued) : null,
+      executionMs: start !== null && end !== null && end >= start ? end - start : null,
       outcome: completed?.outcome,
     };
   });
-  const executionComputeMs = attempts.reduce((sum, item) => sum + (item.executionMs ?? 0), 0);
+  const executionComputeMs = attempts.some((a) => a.executionMs !== null)
+    ? attempts.reduce((sum, item) => sum + (item.executionMs ?? 0), 0)
+    : null;
   const unknowns: string[] = [];
   if (!authorization) unknowns.push("Authorization timestamp is missing.");
   if (!delivery)
@@ -128,6 +134,7 @@ export function buildDeliveryReport(
     unknowns.push("Workflow end is unknown.");
   return {
     scope,
+    sample,
     authorizedAt,
     deliveredAt,
     elapsedMs,
@@ -144,7 +151,14 @@ export function parseDeliveryEvents(text: string): DeliveryEvent[] {
     if (!line.trim()) return [];
     try {
       const parsed = JSON.parse(line) as Record<string, unknown>;
+      if (
+        parsed.sample !== undefined &&
+        parsed.sample !== "field" &&
+        parsed.sample !== "controlled"
+      )
+        throw new Error("unknown sample");
       const value: DeliveryEvent = {
+        ...(parsed.sample ? { sample: parsed.sample } : {}),
         scope: String(parsed.scope ?? ""),
         kind: parsed.kind as DeliveryKind,
         at: String(parsed.at ?? ""),
@@ -171,7 +185,9 @@ export function parseDeliveryEvents(text: string): DeliveryEvent[] {
         throw new Error("scope, kind, valid at, and source are required");
       return [value];
     } catch (error) {
-      throw new Error(`Invalid delivery event on line ${index + 1}: ${String(error)}`);
+      throw new Error(`Invalid delivery event on line ${index + 1}: ${String(error)}`, {
+        cause: error,
+      });
     }
   });
 }
@@ -195,7 +211,7 @@ export function encodeDeliveryEvent(event: DeliveryEvent): string {
     runner,
     load,
   } = event;
-  return `${JSON.stringify({ scope, kind, at, source, identity, attempt, outcome, build, signed, commit, cache, runner, load })}\n`;
+  return `${JSON.stringify({ sample: event.sample, scope, kind, at, source, identity, attempt, outcome, build, signed, commit, cache, runner, load })}\n`;
 }
 
 async function main(args: string[]): Promise<void> {
@@ -205,15 +221,17 @@ async function main(args: string[]): Promise<void> {
     await appendFile(first, encodeDeliveryEvent(event), "utf8");
     return;
   }
-  if (command === "report" && first && second) {
+  if ((command === "report" || command === "report-controlled") && first && second) {
     const events = parseDeliveryEvents(await readFile(second, "utf8"));
-    const markdown = formatDeliveryReport(buildDeliveryReport(first, events));
+    const markdown = formatDeliveryReport(
+      buildDeliveryReport(first, events, command === "report" ? "field" : "controlled"),
+    );
     if (third) await writeFile(third, markdown, "utf8");
     else process.stdout.write(markdown);
     return;
   }
   throw new Error(
-    "Usage: node scripts/ci/delivery-report.ts capture <events.jsonl> '<event-json>' | report <scope> <events.jsonl> [report.md]",
+    "Usage: node scripts/ci/delivery-report.ts capture <events.jsonl> '<event-json>' | report|report-controlled <scope> <events.jsonl> [report.md]",
   );
 }
 
@@ -247,7 +265,7 @@ export function formatDeliveryReport(report: DeliveryReport): string {
       `| ${attempt.identity} | ${attempt.attempt ?? "unknown"} | ${durationOrUnknown(attempt.queuedMs)} | ${durationOrUnknown(attempt.executionMs)} | ${attempt.outcome ?? "unknown"} |`,
   );
   return [
-    `# Delivery report: ${report.scope}`,
+    `# Delivery report: ${report.scope} (${report.sample})`,
     "",
     `Elapsed from authorization to usable delivery: **${duration}**.`,
     "",
@@ -267,7 +285,7 @@ export function formatDeliveryReport(report: DeliveryReport): string {
     "|---|---:|---:|---:|---|",
     ...attempts,
     ``,
-    `Sum of observed execution durations (compute proxy): **${report.attempts.some((attempt) => attempt.executionMs !== null) ? durationOrUnknown(report.executionComputeMs) : "unknown"}**.`,
+    `Sum of observed execution durations (compute proxy): **${durationOrUnknown(report.executionComputeMs)}**.`,
     `Critical path wall time from authorization to delivery: **${duration}**; overlapping execution is counted once in wall time.`,
     "",
     "## Unknowns",

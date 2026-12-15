@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
+import { fixtureArguments, fixtureShell } from "./test-shell.ts";
 import { releaseBody } from "./release-notes.ts";
 
 const repoFile = (path: string) => fileURLToPath(new URL(`../../${path}`, import.meta.url));
@@ -62,12 +63,12 @@ ${keepBody(dir)}`,
   const output = join(dir, "output");
   writeFileSync(output, "");
   const { status, stdout } = spawnSync(
-    "bash",
-    [repoFile("scripts/ci/publish-release.sh"), join(dir, "app.apk")],
+    fixtureShell(),
+    fixtureArguments(dir, repoFile("scripts/ci/publish-release.sh"), join(dir, "app.apk")),
     {
       encoding: "utf8",
       env: {
-        PATH: `${dir}:${process.env.PATH}`,
+        PATH: process.env.PATH,
         RUNNER_TEMP: dir,
         RELEASE_TAG: "v1.3.0-ti",
         RELEASE_SHA: SHA,
@@ -309,12 +310,12 @@ fi`,
   const output = join(dir, "output");
   writeFileSync(output, "");
   const { status, stdout } = spawnSync(
-    "bash",
-    [repoFile("scripts/ci/publish-release.sh"), ...files],
+    fixtureShell(),
+    fixtureArguments(dir, repoFile("scripts/ci/publish-release.sh"), ...files),
     {
       encoding: "utf8",
       env: {
-        PATH: `${dir}:${process.env.PATH}`,
+        PATH: process.env.PATH,
         RUNNER_TEMP: dir,
         RELEASE_APP: app,
         RELEASE_TAG: "v1.3.0-ti",

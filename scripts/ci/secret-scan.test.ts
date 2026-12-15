@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
+import { fixtureShell } from "./test-shell.ts";
 
 const script = fileURLToPath(new URL("./secret-scan.sh", import.meta.url));
 
@@ -45,7 +46,7 @@ const scan = (
 ): { status: number | null; stderr: string; output: string } => {
   const output = `${fixture.dir}.output`;
   writeFileSync(output, "");
-  const run = spawnSync("bash", [script], {
+  const run = spawnSync(fixtureShell(), [script], {
     cwd: fixture.dir,
     encoding: "utf8",
     env: {
