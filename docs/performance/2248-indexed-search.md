@@ -116,9 +116,10 @@ Desktop, Node 24, with other lanes loading the CPU, so read the ratios:
   runs, if a batch's median passes 25% of the build's or a single change's 5%.
 
 **Verdict: kept.** The write tax doesn't cancel the read win. The build costs about 35 ms more
-on each full read (a start, or a change missed while stopped), in idle slices; each keystroke saves about a millisecond at the median and a few
-at the p90 (below), on the tap-to-pixel path. Incremental changes now cost the same as before
-#2248 or less. Serialization: none; the lookup is JS objects in Core, with no JS↔native crossing.
+on each full read (a start, or a change missed while stopped), in idle slices; each keystroke
+saves about a millisecond at the median and a few at the p90 (below), on the tap-to-pixel path.
+Incremental changes now cost the same as before #2248 or less. Serialization: none; the lookup is
+JS objects in Core, with no JS↔native crossing.
 
 ## Render budget
 
