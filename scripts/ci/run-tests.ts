@@ -18,7 +18,7 @@
 // Every run times each test file against its ceiling: 5 s, or the time test-ceilings.json gives
 // it (docs/test-ceilings.md). On CI (CI set) or with --shard a file over its ceiling fails the
 // run; a local run prints it as a warning. Shards are balanced by those times.
-import { spawn, spawnSync, execFileSync } from "node:child_process";
+import { spawn, execFileSync } from "node:child_process";
 import { globSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
 import { cpus, tmpdir } from "node:os";
 import { dirname, join, posix, relative, sep } from "node:path";
@@ -545,8 +545,6 @@ const main = async () => {
     return i >= 0 && next !== undefined && !next.startsWith("--") ? next : undefined;
   };
 
-  const affected = flag("--affected");
-  const changed = affected ? changedSince(value("--affected") ?? "origin/main") : [];
   const ceilings = loadCeilings();
   const marginArg = value("--time-margin");
   // A file's time on CI's runners swings past twice its usual one with what shares the shard.
@@ -580,7 +578,7 @@ const main = async () => {
       suites,
       imports: importGraph(tests),
       scanners,
-      changed,
+      changed: changedSince(value("--affected") ?? "origin/main"),
     });
     selected = result.tests;
     console.log(`Affected: ${result.reason}; ${selected.size} of ${tests.length} test files.`);
