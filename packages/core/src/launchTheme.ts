@@ -61,10 +61,14 @@ const catalogId = (catalog: readonly { readonly id: string }[], name: string): s
     catalog.findIndex((entry) => entry.id === name),
   ).toString(36);
 
+// Reserve the removed yellow-green's slot so mint and pink keep their Android style names (#2267).
+const splashInks: { readonly id: string }[] = [...INK_PALETTE];
+splashInks.splice(61, 0, { id: "inkcccc33" });
+
 /** Base-36 catalog positions keep the style names short and unique. */
 // not UI text: an Android style name
 const splashThemeName = (choice: ThemeChoice): string =>
-  `Wl.${catalogId(THEME_SWATCHES.light, choice.light)}.${catalogId(THEME_SWATCHES.dark, choice.dark)}.${catalogId(INK_PALETTE, choice.primary)}.${catalogId(INK_PALETTE, choice.secondary)}`;
+  `Wl.${catalogId(THEME_SWATCHES.light, choice.light)}.${catalogId(THEME_SWATCHES.dark, choice.dark)}.${catalogId(splashInks, choice.primary)}.${catalogId(splashInks, choice.secondary)}`;
 
 const launchColors = (scheme: ThemeColors): LaunchColors => ({
   background: scheme.background,

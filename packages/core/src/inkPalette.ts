@@ -84,7 +84,7 @@ const vividInk = ([hue, hex]: readonly [number, string]): PaletteInk => {
   };
 };
 
-// 35 greedy additions on a 16-level RGB grid, minimising squared inkDistance
+// 34 greedy additions on a 16-level RGB grid, minimising squared inkDistance
 // after correction on black, plus pastel mint and pink. Store both mode tones to avoid startup work.
 // IDs use the icon hex. Keep this order for Android splash style names.
 const EXTRA_INKS: readonly PaletteInk[] = [
@@ -122,13 +122,12 @@ const EXTRA_INKS: readonly PaletteInk[] = [
   { id: "ink8080b5", kind: "soft", light: "#333388", dark: "#8080b5" },
   { id: "ink986ae8", kind: "strong", light: "#6622dd", dark: "#986ae8" },
   { id: "inkee44aa", kind: "strong", light: "#b33380", dark: "#ee44aa" },
-  { id: "inkcccc33", kind: "strong", light: "#6b6b1b", dark: "#cccc33" },
   { id: "inkbdf2d5", kind: "soft", light: "#556d60", dark: "#bdf2d5" },
   { id: "inkf8c8dc", kind: "soft", light: "#765f69", dark: "#f8c8dc" },
 ];
 
 /**
- * All 64 inks; both waves can use either group's former presets, any vivid
+ * All 63 inks; both waves can use either group's former presets, any vivid
  * tone or the Default swatch's white. Splash style names count these places
  * and alias names use these ids, so an ink never moves: the presets left
  * Settings (#794) but keep their places, white came after the first vivid
@@ -148,7 +147,7 @@ const pairOf = (primary: PaletteInk, secondary: PaletteInk): InkPair => ({
   secondary,
 });
 
-/** Only build tools enumerate the 64 × 64 pairs. */
+/** Only build tools enumerate the 63 × 63 pairs. */
 export const inkPairs = (): readonly InkPair[] =>
   INK_PALETTE.flatMap((primary) => INK_PALETTE.map((secondary) => pairOf(primary, secondary)));
 

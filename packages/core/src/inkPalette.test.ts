@@ -127,12 +127,12 @@ const FIRST_25 = [
   "white",
 ];
 
-test("the palette supplies 64 inks, the first 27 where they were, and all 4096 uniquely named pairs (#1005)", () => {
+test("the palette supplies 63 inks, the first 27 where they were, and all 3969 uniquely named pairs (#1005)", () => {
   assert.deepEqual(
     INK_PALETTE.slice(0, 27).map((ink) => ink.id),
     [...FIRST_25, "vivid39", "vivid49"],
   );
-  assert.equal(new Set(INK_PALETTE.map((ink) => ink.dark)).size, 64);
+  assert.equal(new Set(INK_PALETTE.map((ink) => ink.dark)).size, 63);
   assert.equal(
     launcherIconFor(chooseCustomInk(DEFAULT_THEME_CHOICE, "primary", "#aaaaaa")).top,
     "#aaaaaa",
@@ -143,8 +143,8 @@ test("the palette supplies 64 inks, the first 27 where they were, and all 4096 u
     light: "#121b1d",
     dark: "#ffffff",
   });
-  assert.equal(INK_PAIRS.length, 4096);
-  assert.equal(new Set(INK_PAIRS.map((pair) => pair.id)).size, 4096);
+  assert.equal(INK_PAIRS.length, 3969);
+  assert.equal(new Set(INK_PAIRS.map((pair) => pair.id)).size, 3969);
   for (const primary of INK_PALETTE) {
     for (const secondary of INK_PALETTE) {
       const pair = INK_PAIRS.find((candidate) => candidate.id === `${primary.id}_${secondary.id}`);
@@ -281,7 +281,7 @@ test("launcher icons use the shared palette for both waves", () => {
     top: "#00e5ff",
     bottom: "#ff1a1d",
   });
-  assert.equal(LAUNCHER_ICONS.length, 4096);
+  assert.equal(LAUNCHER_ICONS.length, 3969);
   for (const pair of INK_PAIRS) {
     assert.deepEqual(
       LAUNCHER_ICONS.find((icon) => icon.id === pair.id),

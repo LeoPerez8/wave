@@ -140,7 +140,7 @@ describe("launch splash styles", () => {
 
   test("every style of the 27 earlier inks keeps its name (#1005)", () => {
     const names = [...stylesByName.keys()].filter((name) => name.startsWith("Wl."));
-    assert.equal(names.length, 4095);
+    assert.equal(names.length, 3968);
     for (let primary = 0; primary < 27; primary++)
       for (let secondary = 0; secondary < 27; secondary++) {
         const name = `Wl.0.0.${primary.toString(36)}.${secondary.toString(36)}`;
