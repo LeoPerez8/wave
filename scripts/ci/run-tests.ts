@@ -89,9 +89,6 @@ export const isGlobalChange = (file: string): boolean =>
   file.startsWith("patches/") ||
   file === "scripts/ci/run-tests.ts";
 
-export const needsGlobalTestMutex = (fullRun: boolean, changed: string[]): boolean =>
-  fullRun || changed.some(isGlobalChange);
-
 const ignoredChange = (file: string): boolean => file.endsWith(".md") || file.startsWith("docs/");
 
 /** The suite a repository path belongs to: the deepest package folder holding it, else ".". */
@@ -550,25 +547,6 @@ const main = async () => {
 
   const affected = flag("--affected");
   const changed = affected ? changedSince(value("--affected") ?? "origin/main") : [];
-  if (
-    process.env.WAVE_NEON_2280_TEST_MUTEX !== "held" &&
-    needsGlobalTestMutex(!affected, changed)
-  ) {
-    const mutex = fileURLToPath(new URL("./test-mutex.ts", import.meta.url));
-    const result = spawnSync(
-      process.execPath,
-      [mutex, "WaveNeon2280Tests", "--", process.execPath, ...process.argv.slice(1)],
-      {
-        stdio: "inherit",
-        windowsHide: true,
-        env: { ...process.env, WAVE_NEON_2280_TEST_MUTEX: "held" },
-      },
-    );
-    if (result.error) throw result.error;
-    process.exitCode = result.status ?? 1;
-    return;
-  }
-
   const ceilings = loadCeilings();
   const marginArg = value("--time-margin");
   // A file's time on CI's runners swings past twice its usual one with what shares the shard.

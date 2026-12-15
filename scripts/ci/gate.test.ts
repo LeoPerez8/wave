@@ -42,6 +42,7 @@ if [ "$1" = --list ]; then
 fi
 echo "$os $*" >> "$WAVE_TEST_CHECKS"
 [ "$os" = linux ] || echo "JAVA_HOME=$JAVA_HOME RUSTUP_TOOLCHAIN=$RUSTUP_TOOLCHAIN" >> "$WAVE_TEST_ENV"
+if [ "$os" = windows ]; then echo "a=$(cat a.txt) lock=$(tr -d '\r' < pnpm-lock.yaml | tr '\n' '|')" >> "$WAVE_TEST_INPUTS"; fi
 if [ "$WAVE_TEST_ADVANCE_MAIN_AT" = "$os" ]; then
   git -C "$WAVE_TEST_MAIN_CHECKOUT" switch --detach origin/main >/dev/null
   printf '%s\n' "$os" > "$WAVE_TEST_MAIN_CHECKOUT/advanced-$os"
@@ -81,6 +82,7 @@ const logs = [
   "sudo",
   "apt",
   "env",
+  "inputs",
   "rustup",
   "sdkmanager",
 ] as const;
@@ -105,8 +107,16 @@ unset MSYS_NO_PATHCONV
 HOME="$(cygpath -u "${home}" 2>/dev/null || echo "${home}")" WAVE_TEST_OS=linux exec "$@"
 `,
   );
-  for (const tool of ["rustc", "cargo", "pnpm"])
+  for (const tool of ["rustc", "cargo"])
     script(bin + "/" + tool, "#!/bin/sh\necho fixture-version\n");
+  script(
+    `${bin}/pnpm`,
+    `#!/bin/sh
+[ "$1" = --version ] && { echo 10.28.0; exit 0; }
+echo "main $* $(tr -d '\r' < pnpm-lock.yaml | tr '\n' '|')" >> "${dir}/pnpm-calls"
+[ "$WAVE_TEST_PNPM_FAIL" != 1 ]
+`,
+  );
   if (!hasFlock) script(`${bin}/flock`, "#!/bin/sh\nexit 0\n");
   script(
     `${tools}/pnpm`,
@@ -174,6 +184,7 @@ const setup = async ({ withCheck = true, cloned = true } = {}) => {
     WAVE_TEST_CHECKS: `${dir}/checks-calls`,
     WAVE_TEST_LOCK: `${dir}/lock-calls`,
     WAVE_TEST_ENV: `${dir}/env-calls`,
+    WAVE_TEST_INPUTS: `${dir}/inputs-calls`,
     WAVE_TEST_MAIN_CHECKOUT: slash(advancer),
     WAVE_TEST_ADVANCE_MAIN_AT: "",
     // Windows' tools for the desktop legs, and what Visual Studio says it has.
@@ -287,7 +298,7 @@ ${run}`,
 
     it("rejects main advancing after Linux or Windows checks", async () => {
       for (const stage of ["linux", "windows"]) {
-        const { branch, gateWith, lines } = await setup();
+        const { main, branch, gateWith, lines } = await setup();
         await branch(`feat/1-${stage}`, {
           "b.txt": "new",
           "jobs.txt": stage === "linux" ? "static linux pass\n" : "desktop-checks windows pass\n",
@@ -304,13 +315,24 @@ ${run}`,
           lines("checks").some((line) => line.startsWith("windows ")),
           stage === "windows",
         );
+        assert.equal(
+          await git(main, "status", "--porcelain"),
+          "",
+          "EXIT trap aborts any staged merge",
+        );
       }
     });
 
     it("merges the branch with the newest origin/main in the WSL clone, installs, and passes", async () => {
       const { main, home, onMain, branch, gate, lines } = await setup();
-      await branch("feat/1-x", { "jobs.txt": "static linux pass\ndesktop-checks both pass\n" });
-      await onMain({ "a.txt": "b\n" });
+      await branch("feat/1-x", {
+        "jobs.txt": "static linux pass\ndesktop-checks both pass\n",
+        "scripts/ci/gate-before-merge.ts": readFileSync(
+          new URL("gate-before-merge.ts", import.meta.url),
+          "utf8",
+        ),
+      });
+      await onMain({ "a.txt": "b\n", "pnpm-lock.yaml": "lockfileVersion: 2\n" });
 
       const { status, stdout, stderr } = await gate("feat/1-x");
       assert.equal(status, 0, stdout + stderr);
@@ -327,7 +349,25 @@ ${run}`,
         await git(main, "rev-parse", "origin/main"),
       ]);
       assert.equal(readFileSync(`${clone}/a.txt`, "utf8").replace("\r", ""), "b\n");
-      assert.deepEqual(lines("pnpm"), ["wave-gate install --frozen-lockfile"]);
+      assert.deepEqual(
+        lines("pnpm").map((line) => line.replaceAll("\r", "")),
+        [
+          "wave-gate install --frozen-lockfile",
+          "main install --frozen-lockfile lockfileVersion: 2|",
+        ],
+      );
+      assert.deepEqual(
+        lines("inputs").map((line) => line.replaceAll("\r", "")),
+        ["a=b lock=lockfileVersion: 2|"],
+      );
+      assert.ok(existsSync(`${main}/.git/wave-gate-proofs/local-merge/feat_1-x.json`));
+      const beforeMerge = await exec(
+        process.execPath,
+        [`${main}/scripts/ci/gate-before-merge.ts`, "feat/1-x"],
+        { cwd: main, env: { ...process.env, ...gitEnv } },
+      );
+      assert.equal(beforeMerge.status, 0, beforeMerge.stdout + beforeMerge.stderr);
+      assert.match(beforeMerge.stdout, /passed at/);
       assert.deepEqual(lines("checks"), ["linux all --full", "windows desktop-checks --full"]);
       // The JDK and Rust toolchain scripts/gate.sh setup-windows installs.
       assert.deepEqual(
@@ -343,7 +383,7 @@ ${run}`,
     });
 
     it("names each failing job, Linux and Windows, with its log and last lines", async () => {
-      const { branch, gate } = await setup();
+      const { main, branch, gate, lines } = await setup();
       await branch("feat/1-x", {
         "jobs.txt": "static linux pass\ntests linux fail\nsmoke windows fail\n",
       });
@@ -360,6 +400,32 @@ ${run}`,
       assert.match(testsLog, /tests broke here/);
       assert.doesNotMatch(testsLog, /static output line/);
       assert.match(readFileSync(smoke, "utf8"), /smoke broke here/);
+      assert.equal(await git(main, "status", "--porcelain"), "", "EXIT cleanup aborts the merge");
+      assert.ok(lines("pnpm").some((line) => line.startsWith("main install --frozen-lockfile")));
+      assert.equal(
+        existsSync(`${main}/.git/wave-gate-proofs/local-merge/feat_1-x.json`),
+        false,
+        "a failed Windows gate cannot leave a passing proof",
+      );
+    });
+
+    it("removes an earlier passing proof when the same candidate fails a rerun", async () => {
+      const { main, branch, gate, gateWith } = await setup();
+      await branch("feat/1-x", { "jobs.txt": "static linux pass\ndesktop-checks both pass\n" });
+      const proof = `${main}/.git/wave-gate-proofs/local-merge/feat_1-x.json`;
+      const first = await gate("feat/1-x");
+      assert.equal(first.status, 0, first.stdout + first.stderr);
+      assert.ok(existsSync(proof));
+
+      const failed = await gateWith({ WAVE_TEST_PNPM_FAIL: "1" }, "feat/1-x", "--again");
+      assert.equal(failed.status, 1, failed.stdout + failed.stderr);
+      assert.match(failed.stdout, /pnpm install --frozen-lockfile on the merged tree/);
+      assert.equal(existsSync(proof), false, "a failed forced rerun invalidates the earlier proof");
+      assert.equal(
+        await git(main, "status", "--porcelain"),
+        "",
+        "EXIT trap cleans the failed rerun",
+      );
     });
 
     it("runs on Windows only CI's Windows legs and what WSL skipped, not what WSL checked", async () => {

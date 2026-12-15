@@ -2,14 +2,15 @@ import { execFileSync, spawnSync } from "node:child_process";
 import {
   copyFileSync,
   existsSync,
+  linkSync,
   lstatSync,
   mkdtempSync,
   mkdirSync,
   readFileSync,
   readdirSync,
   readlinkSync,
-  renameSync,
   rmSync,
+  unlinkSync,
   writeFileSync,
 } from "node:fs";
 import { createHash, randomUUID } from "node:crypto";
@@ -223,7 +224,30 @@ const writeProof = (path: string, key: string): void => {
   mkdirSync(dirname(path), { recursive: true });
   const temporary = `${path}.${process.pid}.${randomUUID()}.tmp`;
   writeFileSync(temporary, `${JSON.stringify(proof)}\n`, { flag: "wx" });
-  renameSync(temporary, path);
+  try {
+    for (;;) {
+      try {
+        // Linking publishes the complete file atomically and doesn't replace an existing proof
+        // on Windows. Concurrent writers accept the winner when its proof is still valid.
+        linkSync(temporary, path);
+        return;
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+        if (readProof(path, () => key) !== undefined) return;
+        try {
+          unlinkSync(path);
+        } catch (unlinkError) {
+          if ((unlinkError as NodeJS.ErrnoException).code !== "ENOENT") throw unlinkError;
+        }
+      }
+    }
+  } finally {
+    try {
+      unlinkSync(temporary);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    }
+  }
 };
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

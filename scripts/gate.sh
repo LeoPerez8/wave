@@ -476,6 +476,12 @@ windows_gate() {
     [ "$(git -C "$lane" rev-parse HEAD)" = "$(git -C "$lane" rev-parse -q --verify "origin/$branch")" ] ||
     die "$lane must be clean and pushed (HEAD = origin/$branch) so both sides check one commit" 64
 
+  # A forced rerun that fails must not leave an earlier pass available to the pre-merge check.
+  local proof_dir proof_file
+  proof_dir="$(git -C "$lane" rev-parse --path-format=absolute --git-common-dir)/wave-gate-proofs/local-merge"
+  proof_file="$proof_dir/${branch//\//_}.json"
+  rm -f "$proof_file"
+
   out="$(mktemp)"
   local candidate checked_base checked_tree merged_tree
   candidate="$(git -C "$lane" rev-parse HEAD)"
@@ -515,6 +521,13 @@ windows_gate() {
     die "Windows merged tree $merged_tree differs from Linux merged tree ${checked_tree:-missing}" 4
   fi
   trap 'git -C "$lane" merge --abort >/dev/null 2>&1 || true' EXIT
+
+  # Install from the merged lockfile before running Windows checks. A lockfile changed on either
+  # side must never leave the Windows leg using dependencies from the unmerged candidate.
+  if ! (cd "$lane" && pnpm install --frozen-lockfile); then
+    echo "FAIL  windows  pnpm install --frozen-lockfile on the merged tree"
+    failed=1
+  fi
 
   # Windows runs CI's Windows legs and each job WSL skipped that it can run (the Android SDK's,
   # which WSL lacks), not what WSL already checked. A job only a release run has the input for
@@ -579,9 +592,6 @@ windows_gate() {
     printf 'skip  %-7s  %s  by design: only release runs have what it checks\n' linux "$job"
   done
 
-  git -C "$lane" merge --abort >/dev/null 2>&1 || true
-  trap - EXIT
-
   git -C "$lane" fetch -q origin main "$branch" &&
     [ "$checked_base" = "$(git -C "$lane" rev-parse origin/main)" ] &&
     [ "$candidate" = "$(git -C "$lane" rev-parse "origin/$branch")" ] &&
@@ -593,6 +603,13 @@ windows_gate() {
   done
 
   if [ "$failed" = 0 ]; then echo "gate.sh: $branch passed"; else echo "gate.sh: $branch failed"; fi
+  if [ "$failed" = 0 ]; then
+    mkdir -p "$proof_dir"
+    node -e 'const [branch,candidate,base,tree,path]=process.argv.slice(1); require("node:fs").writeFileSync(path, JSON.stringify({version:1,branch,candidate,base,tree,passed:true})+"\n")' \
+      "$branch" "$candidate" "$checked_base" "$checked_tree" "$proof_file"
+    echo "gate.sh: local passing proof saved at $proof_file"
+  fi
+  # The EXIT trap aborts the staged merge on success, a failed check, or a moved ref.
   exit "$failed"
 }
 
