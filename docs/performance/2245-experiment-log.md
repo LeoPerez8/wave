@@ -170,3 +170,52 @@ Pending.
 Home's decoder ran at default priority, the Playlists worker at background. Both now come from
 `ThreadPriority.worker(name)` (`BackgroundThreads`, daemon, `THREAD_PRIORITY_BACKGROUND`;
 `HomeSnapshotsTest.theSharedWorkerRunsAtBackgroundPriority`). Lab: Pending.
+
+## #2248: review batch C
+
+**Write tax, measured** (`packages/core/bench/searchWriteTax.ts`, against the catalogue before
+#2248 vendored in `bench/before2248/`; 10,000 songs, 7 runs, median, desktop). Lab: Pending (weak
+emulator, #2254). Field: Pending.
+
+- Tried: measuring before judging. The lookup doubled the full build (36 → 71 ms) and made a
+  200-song scan batch 4× dearer (7.6 → 31.8 ms on a quieter run): any patch of more than one row
+  fell back to preparing the whole source, filing all 10,000 entries in a new lookup.
+- Kept: scan batches of up to 256 rows go in place like a single edit and file only their rows
+  (4.0 ms, under the old 7.5 ms). Downloads were already in place (4.2 → 0.1 ms). The catalogue
+  counts entries filed; `searchWriteTax.test.ts` bounds every incremental change by it and by time
+  against the build.
+- Verdict: kept, no revert. The extra build cost is once per full read, in idle slices; the read
+  win is on every keystroke.
+- Lesson: count the work an incremental path does (entries filed), not only its time. The time
+  looked fine for single edits and hid that batches took the full path.
+
+**Render budget** 16 → 4 ms (`useLocalResults.ts`). Kept: with the lookup a cold keystroke is p50
+0.0 ms, p90 2.9 ms on desktop, so a full frame in the render only ever served broad first letters,
+which now finish in free turns, complete. Lab: Pending.
+
+## #2250: review batch C
+
+- Bug: `TabScroll` captured an offset only on hide, detach or dispose; the saved-state provider
+  returned the stored offsets as they were. If Android killed the backgrounded app while a tab
+  showed, that tab came back at its offset from before its last hide.
+- Kept: each Activity's scope holds its attached tabs weakly, and the provider reads the shown
+  ones' offsets when it saves. Still no scroll listener and no window-wide observer; a hidden tab
+  keeps what its hide captured (`TabScrollTest.savingStateCapturesTheShownTabWithoutAHide`).
+- Lesson: when a write moves from every event to a boundary, process death is a boundary too.
+
+## #2247: review batch C
+
+- **Related's contents** now mount with the panel while warm (`nowPlayingRelatedMount`'s
+  `contents`): the header and the loading look are laid out before the drag. The YouTube Music
+  reads still start with the drag (`reads`), so a warm sheet reads nothing it doesn't show.
+  JS commits between the drag's first frame and contents that follow it: 2 → 0 (the mount, then
+  the layout measure that sized the skeleton rows; `nowPlayingScreens.test.ts`). Frames until the
+  contents follow: Pending (weak-emulator drag-up trace). Memory: one header and a page of
+  skeleton rows while warm, released with the panel (memory warning, YouTube Music off, 4 s after
+  a close); PSS Pending.
+- **Closed catch-up hold**: `closedCatchUpWaitsFor(fingerDown)` ran at `NowPlayingSheet.tsx`'s
+  module scope and its release was never used. The sheet now holds it in an effect
+  (`useClosedCatchUpWaitsFor`), released on unmount; a release while waiting for the lift waits
+  for quiet again instead of dropping the catch-up (`closedFollow.test.ts`).
+- Not changed: `warm(keys, active, _turn?)` is in `library/releaseAnswerStore.ts`, which another
+  lane is rewriting; its unused parameter is left to that lane.

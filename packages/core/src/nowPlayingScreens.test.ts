@@ -279,33 +279,45 @@ describe("nowPlayingRelatedMount", () => {
     playing: true,
   } as const;
 
-  test("warm, Related's panel waits mounted, so a drag up moves it from its first frame; its songs wait for the drag", () => {
-    assert.deepEqual(nowPlayingRelatedMount(rest), { panel: true, songs: false });
+  test("warm, Related's panel and contents wait mounted, so a drag up shows them from its first frame; its reads wait for the drag", () => {
+    assert.deepEqual(nowPlayingRelatedMount(rest), { panel: true, contents: true, reads: false });
   });
 
-  test("a drag up mounts its songs", () => {
+  test("a drag up starts its reads", () => {
     assert.deepEqual(nowPlayingRelatedMount({ ...rest, moving: true }), {
       panel: true,
-      songs: true,
+      contents: true,
+      reads: true,
     });
   });
 
-  test("on Related, it stays mounted, warm or not", () => {
+  // #2247: what the first drag frame waits on JS to mount. Before, the contents mounted only once
+  // `moving` reached JS, a round-trip after the drag began: the panel rose empty for a frame or more.
+  test("warm, the drag's first frame mounts nothing: no JS round-trip before Related's contents follow", () => {
+    const before = nowPlayingRelatedMount(rest);
+    const during = nowPlayingRelatedMount({ ...rest, moving: true });
+    const mounts = (["panel", "contents"] as const).filter((part) => during[part] && !before[part]);
+    assert.deepEqual(mounts, []);
+  });
+
+  test("on Related, it stays mounted and reading, warm or not", () => {
     assert.deepEqual(nowPlayingRelatedMount({ ...rest, screen: "related", warm: false }), {
       panel: true,
-      songs: true,
+      contents: true,
+      reads: true,
     });
   });
 
   test("released with the panes: a memory warning or the time after a close", () => {
     assert.deepEqual(nowPlayingRelatedMount({ ...rest, warm: false }), {
       panel: false,
-      songs: false,
+      contents: false,
+      reads: false,
     });
   });
 
   test("with YouTube Music off, or nothing playing, nothing of Related stays", () => {
-    const none = { panel: false, songs: false };
+    const none = { panel: false, contents: false, reads: false };
     assert.deepEqual(nowPlayingRelatedMount({ ...rest, ytMusic: false }), none);
     assert.deepEqual(nowPlayingRelatedMount({ ...rest, ytMusic: false, screen: "related" }), none);
     assert.deepEqual(nowPlayingRelatedMount({ ...rest, playing: false, moving: true }), none);
