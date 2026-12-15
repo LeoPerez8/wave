@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import {
+  scheduleTests,
   importSpecifiers,
   isGlobalChange,
   HEAVY_FACTOR,
@@ -350,4 +351,17 @@ describe("the repository's suites", () => {
     for (const suite of suites) assert.ok(suite.tests.length > 0, suite.dir);
     assert.ok(suites.find((s) => s.dir === ".")?.tests.includes("scripts/ci/run-tests.test.ts"));
   });
+});
+
+it("isolates process-heavy gate fixtures without changing selection or dropping sibling files", () => {
+  const suite = { dir: ".", name: "scripts", options: [], tests: [], workspaceDeps: [] };
+  const a = "scripts/ci/gate.test.ts";
+  const b = "scripts/ci/gate-reuse.test.ts";
+  const files = [a, "other.test.ts", b];
+  assert.deepEqual(scheduleTests([{ suite, files }]), [
+    { suite, files: [a], alone: true },
+    { suite, files: [b], alone: true },
+    { suite, files: ["other.test.ts"], alone: false },
+  ]);
+  assert.deepEqual(scheduleTests([{ suite, files: [b] }]), [{ suite, files: [b], alone: true }]);
 });
