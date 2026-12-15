@@ -68,7 +68,10 @@ class PlaylistViewportView(context: Context, appContext: AppContext) : ExpoView(
   }
 
   override fun command(event: Map<String, Any>) = onCommand(event)
-  override fun timing(event: Map<String, Any>) = onTiming(event)
+  var timed = false
+  override fun timing(event: Map<String, Any>) {
+    if (timed) onTiming(event)
+  }
   override fun anchor(anchor: PlaylistAnchor) = onAnchor(mapOf("anchorId" to anchor.id.toDouble(), "offset" to anchor.offset))
   override fun offset(pixels: Int) = onOffset(mapOf("offset" to pixels / resources.displayMetrics.density))
   override fun needMenus(first: Int, last: Int) = onNeedMenus(mapOf("first" to first, "last" to last, "scope" to host.state.mode.scope))

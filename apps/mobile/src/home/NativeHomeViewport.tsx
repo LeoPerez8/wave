@@ -4,7 +4,7 @@ import { processColor, type NativeSyntheticEvent, type ViewProps } from "react-n
 import type { NativeMenuPlan } from "@wave/core";
 
 import { useLocalisation } from "@/localisation/localisation";
-import { PERF_ENABLED, perfMark } from "@/perf/perf";
+import { PERF_ENABLED, PERF_PAYLOAD_BYTES, perfMark } from "@/perf/perf";
 import { useLongPressDelayMs } from "@/settings/longPressDelay";
 import { useThemeColor } from "@/theme/useThemeColor";
 
@@ -106,7 +106,6 @@ export function HomeViewport({
     return next;
   }, [section, menus, language]);
   const signature = useMemo(() => {
-    const started = performance.now();
     const body = homeViewportBody({
       longPressDelayMs,
       colors: {
@@ -131,9 +130,10 @@ export function HomeViewport({
         }),
       },
     });
-    return body === null
-      ? null
-      : { text: JSON.stringify(body), serializeMs: performance.now() - started };
+    if (body === null) return null;
+    const started = PERF_ENABLED ? performance.now() : 0;
+    const text = JSON.stringify(body);
+    return { text, serializeMs: PERF_ENABLED ? performance.now() - started : 0 };
   }, [
     section,
     plans,
@@ -163,14 +163,14 @@ export function HomeViewport({
   }, [text]);
   // What each publish costs the JS side, for #2254's comparison: one mark per new snapshot.
   useLayoutEffect(() => {
-    if (snapshot === null) return;
+    if (!PERF_ENABLED || snapshot === null) return;
     perfMark(
       "home.publish",
       JSON.stringify({
         shelf: section.id,
         revision: snapshot.revision,
         cards: section.cards.length,
-        bytes: snapshot.text.length,
+        bytes: PERF_PAYLOAD_BYTES ? new TextEncoder().encode(snapshot.text).byteLength : undefined,
         serializeMs: snapshot.serializeMs,
       }),
     );

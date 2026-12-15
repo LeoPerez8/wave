@@ -64,6 +64,8 @@ export type MeasuredStep = StepRecord & {
   /** Native activation through the committed selection. */
   readonly selectionLatencyMs?: number;
   readonly interactionMarks?: readonly string[];
+  /** Both ends of a viewport revision on the JS clock. A missing end remains visible. */
+  readonly viewportMarks?: readonly { name: string; at: number; detail: string }[];
   readonly displayFrames?: readonly {
     token: string;
     atMs: number;
@@ -201,6 +203,11 @@ export const comparability = (before: RunRecord, after: RunRecord): string[] => 
     after.runner.playing === true ? "yes" : "no",
   ),
   ...differs("Perf build", before.perfBuild ? "yes" : "no", after.perfBuild ? "yes" : "no"),
+  ...differs(
+    "Payload size audit",
+    before.app?.payloadBytes === true,
+    after.app?.payloadBytes === true,
+  ),
   ...(reactCompilerOf(before) === "on" || reactCompilerOf(after) === "on"
     ? differs("React Compiler", reactCompilerOf(before), reactCompilerOf(after))
     : []),

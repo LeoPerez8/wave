@@ -44,6 +44,23 @@ const options = (name: string, overrides: Partial<RunOptions> = {}): RunOptions 
 const WRITES =
   /am force-stop|am start.*\s-S|^pm |cmd package compile|settings put|install|KEYCODE_SLEEP|logcat -c|run-as|svc /;
 
+it("retains viewport publication and native application with the step that saw them (#2254)", async () => {
+  const { out } = await runPerf(
+    new FakeDevice({ playlist: "A Date Archive" }),
+    options("dated", { scenarios: ["push-release-playlist"], iterations: 1 }),
+  );
+  const { steps, errors } = readResults(readFileSync(out, "utf8"));
+  assert.deepEqual(errors, []);
+  const marks = steps[0]?.viewportMarks;
+  assert.deepEqual(
+    marks?.map((m) => m.name),
+    ["playlists.publish", "playlists.apply"],
+  );
+  assert.equal(JSON.parse(marks![0]!.detail).rows, 1000);
+  assert.equal(marks![1]!.at - marks![0]!.at, 6);
+  assert.equal(steps[1]?.viewportMarks, undefined);
+});
+
 describe("runPerf read-only, on a phone that holds a real user's data (#1550)", () => {
   it("drives a release build without killing Wave, clearing a log or changing a setting", async () => {
     const device = new FakeDevice({ perfBuild: false });

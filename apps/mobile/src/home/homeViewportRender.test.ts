@@ -19,7 +19,7 @@ const [{ HomeViewport }] = await loadWithStubs<[typeof import("./NativeHomeViewp
       "export const useLocalisation = () => ({ language: 'en' })",
     ),
     "@/perf/perf": stubModule(
-      "export const PERF_ENABLED = globalThis.__homeShelf.perf; export const perfMark = (name, detail) => { globalThis.__homeShelf.marks.push(name); globalThis.__homeShelf.details.push(detail) }",
+      "export const PERF_ENABLED = globalThis.__homeShelf.perf, PERF_PAYLOAD_BYTES = true; export const perfMark = (name, detail) => { globalThis.__homeShelf.marks.push(name); globalThis.__homeShelf.details.push(detail) }",
     ),
     "@/settings/longPressDelay": stubModule("export const useLongPressDelayMs = () => 300"),
     "@/theme/useThemeColor": stubModule(
@@ -79,7 +79,7 @@ test("an unchanged shelf republishes nothing, a changed one once, without a seco
     });
   let tree!: ReactTestRenderer;
   await act(() => {
-    tree = create(screen("Artist"));
+    tree = create(screen("Björk 🎶"));
   });
   try {
     const native = () => tree.root.find((node) => typeof node.props.snapshot === "string");
@@ -93,11 +93,11 @@ test("an unchanged shelf republishes nothing, a changed one once, without a seco
     const cost = JSON.parse(shelf.details[0]!);
     assert.deepEqual(
       [cost.shelf, cost.revision, cost.cards, cost.bytes],
-      ["upcoming-shows", 1, 1, first.length],
+      ["upcoming-shows", 1, 1, Buffer.byteLength(first)],
     );
     assert.ok(cost.serializeMs >= 0);
     // A parent render with equal content: the same string, the same revision, one render, no publish.
-    await act(() => tree.update(screen("Artist")));
+    await act(() => tree.update(screen("Björk 🎶")));
     assert.equal(native().props.snapshot, first);
     assert.equal(shelf.renders, 2);
     assert.equal(shelf.marks.length, 1);

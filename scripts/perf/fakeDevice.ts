@@ -408,8 +408,24 @@ export class FakeDevice implements Device {
       this.advance(30);
       this.respond("artist.page", "songs");
     } else if (label === "Playlists") this.navigate("/library/playlists");
-    else if (label === this.playlist && this.route === "/library/playlists") {
+    else if (label === this.playlist && ["/playlists", "/library/playlists"].includes(this.route)) {
       this.navigate("/library/playlist/1");
+      this.respond(
+        "playlists.publish",
+        JSON.stringify({
+          source: "list",
+          revision: 1,
+          rows: 1000,
+          bytes: 64000,
+          deltaMs: 1,
+          dispatchMs: 0.5,
+        }),
+      );
+      this.advance(6);
+      this.respond(
+        "playlists.apply",
+        JSON.stringify({ source: "list", revision: 1, decodeMs: 2, diffMs: 1, applyMs: 1 }),
+      );
     } else if (label === "Back") this.navigate(null);
     else if (label.startsWith("Now playing:")) {
       this.ran(NOW_PLAYING_RULES);

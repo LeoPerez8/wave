@@ -600,6 +600,15 @@ export const runPerf = async (
       perf?.entries.flatMap((entry) =>
         entry.kind === "mark" && entry.name === "interaction" && entry.detail ? [entry.detail] : [],
       ) ?? [];
+    // Keep both ends even when one is missing or a newer revision superseded this one.
+    const viewportMarks =
+      perf?.entries.flatMap((entry) =>
+        entry.kind === "mark" &&
+        entry.detail &&
+        /^(home|playlists)\.(publish|apply)$/.test(entry.name)
+          ? [{ name: entry.name, at: entry.at, detail: entry.detail }]
+          : [],
+      ) ?? [];
     const libraryReads = prefixed("libraryReads.");
     const libraryQueries = prefixed("libraryQueries.");
     const search = prefixed("search.");
@@ -651,6 +660,7 @@ export const runPerf = async (
             ),
           }
         : {}),
+      ...(viewportMarks.length ? { viewportMarks } : {}),
       ...(Object.keys(libraryReads).length > 0 ? { libraryReads } : {}),
       ...(Object.keys(libraryQueries).length > 0 ? { libraryQueries } : {}),
       ...(Object.keys(search).length > 0 ? { search } : {}),

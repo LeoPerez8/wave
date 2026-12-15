@@ -23,6 +23,10 @@ import { reactCompilerOn } from "../../plugins/reactCompiler.ts";
 /** Whether this bundle is a perf build. Inlined by Expo at bundle time. */
 export const PERF_ENABLED = process.env.EXPO_PUBLIC_WAVE_PERF === "1";
 
+/** Dedicated bridge audit only. Encoding a second copy for size would distort latency runs. */
+export const PERF_PAYLOAD_BYTES =
+  PERF_ENABLED && process.env.EXPO_PUBLIC_WAVE_PERF_PAYLOAD_BYTES === "1";
+
 /** The app commit a perf build was made from, when the build said (`EXPO_PUBLIC_WAVE_COMMIT`). */
 const COMMIT = process.env.EXPO_PUBLIC_WAVE_COMMIT ?? null;
 
@@ -136,6 +140,7 @@ const collectMeta = async (): Promise<PerfMeta> => {
     perfBuild: true,
     commit: COMMIT,
     stallMs: STALL_MS,
+    payloadBytes: PERF_PAYLOAD_BYTES,
     reactCompiler: REACT_COMPILER,
     ...startupMeta(),
     ...heapMeta(),
