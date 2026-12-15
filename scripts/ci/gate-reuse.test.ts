@@ -184,7 +184,9 @@ process.exit(process.env.FAIL_SHARD === shard ? 1 : 0);
     const failed = await run({ FAIL_SHARD: "5/5" });
     assert.equal(failed.status, 1, failed.stdout + failed.stderr);
     assert.match(failed.stdout, /check\.sh: tests-5 failed/);
-    assert.equal(readFileSync(calls, "utf8").trim().split("\n").length, 6);
+    const shardCalls = () => readFileSync(calls, "utf8").trim().split("\n");
+    const all = ["1/5", "2/5", "3/5", "4/5", "5/5"];
+    assert.deepEqual(shardCalls(), all, "a functional failure must not trigger a second attempt");
     const timings = () => readFileSync(`${dir}/timings`, "utf8").trim().split("\n");
     const failedCpuMs = timings().reduce((sum, line) => sum + Number(line.split("\t")[2]), 0);
     const retryStart = Date.now();
@@ -195,7 +197,7 @@ process.exit(process.env.FAIL_SHARD === shard ? 1 : 0);
     assert.match(retried.stdout, /check\.sh: tests-1 reused /);
     assert.match(retried.stdout, /check\.sh: tests-4 reused /);
     assert.match(retried.stdout, /check\.sh: tests-5 passed/);
-    assert.equal(readFileSync(calls, "utf8").trim().split("\n").length, 7);
+    assert.deepEqual(shardCalls(), [...all, "5/5"]);
     const retryCpuMs = timings()
       .slice(beforeRetry)
       .reduce((sum, line) => sum + Number(line.split("\t")[2]), 0);
@@ -268,7 +270,7 @@ process.exit(process.env.FAIL_SHARD === shard ? 1 : 0);
     const fullWallMs = Date.now() - fullStart;
     assert.equal(forced.status, 0, forced.stdout + forced.stderr);
     assert.doesNotMatch(forced.stdout, /tests-[1-5] reused/);
-    assert.equal(readFileSync(calls, "utf8").trim().split("\n").length, 12);
+    assert.deepEqual(shardCalls(), [...all, "5/5", ...all]);
     const fullCpuMs = timings()
       .slice(beforeFull)
       .reduce((sum, line) => sum + Number(line.split("\t")[2]), 0);
@@ -290,7 +292,7 @@ process.exit(process.env.FAIL_SHARD === shard ? 1 : 0);
     assert.notEqual(await git(dir, "rev-parse", "origin/main"), oldTreeBase);
     assert.equal((await readProof("linux-tests-1-of-5.json", {}, "1/5")).stdout, "");
     t.diagnostic(
-      `matched fixture: failed attempt ran 6 shards / ${failedCpuMs} ms CPU; retry ran 1 shard in ${retryWallMs} ms / ${retryCpuMs} ms CPU; --again ran 5 shards in ${fullWallMs} ms / ${fullCpuMs} ms CPU`,
+      `matched fixture: failed attempt ran 5 shards / ${failedCpuMs} ms CPU; retry ran 1 shard in ${retryWallMs} ms / ${retryCpuMs} ms CPU; --again ran 5 shards in ${fullWallMs} ms / ${fullCpuMs} ms CPU`,
     );
   });
 });

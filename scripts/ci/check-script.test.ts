@@ -229,11 +229,14 @@ describe("scripts/ci/check.sh", { concurrency: true }, () => {
       ?.split(", ");
     assert.ok(shards, "ci.yml's tests matrix lists its shards");
     assert.deepEqual(
-      [...local.out.matchAll(/^- (Test [^:]+): .*--shard (\S+) --time-margin 6$/gm)].map(
-        (m) => `${m[1]} ${m[2]}`,
-      ),
+      [
+        ...local.out.matchAll(
+          /^- (Test [^:]+): .*--shard (\S+) --time-margin 6 --retry-slow-files$/gm,
+        ),
+      ].map((m) => `${m[1]} ${m[2]}`),
       shards.map((n) => `Test ${n}/${shards.length} ${n}/${shards.length}`),
     );
+    assert.doesNotMatch(shard.out, /--retry-slow-files/);
     assert.match(shard.out, /^- Test: .*--shard 3\/5$/m);
   });
 

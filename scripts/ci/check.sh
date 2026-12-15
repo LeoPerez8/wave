@@ -204,11 +204,8 @@ job_tests() {
   if [ -n "${SHARD:-}" ]; then
     step "Test" node scripts/ci/run-tests.ts "${args[@]}" --shard "$SHARD"
   elif $full && ! $in_ci; then
-    # A full local run (the gate's) runs the shards of ci.yml's tests matrix one after another,
-    # so each file shares its CPUs, and meets its time ceiling, as in CI. Every shard runs. This
-    # machine is shared with other work, so its times wobble around a runner's: the ceilings get a
-    # wider margin here (×6, not ×4), and a shard that fails runs once more. A real failure fails
-    # both times; one that passes the second time is named as load-sensitive in the log.
+    # The local runner retries only files over their duration ceiling, once in isolation.
+    # Its exit status is final for this attempt, including any functional failure.
     local n count=5 failed=0 margin=6 proof_dir="" saved_times="$temp/test-shard-proofs"
     local -A cached_shards=()
     $gate_cache && proof_dir="$gate_proofs"
@@ -226,9 +223,7 @@ job_tests() {
       fi
       if [ -n "$proof_dir" ]; then rm -f "$proof_dir/$os-tests-$n-of-$count.json" || exit 1; fi
       if (step "Test $n/$count" node scripts/ci/run-tests.ts "${args[@]}" --shard "$n/$count" \
-        --time-margin "$margin") ||
-        (step "Test $n/$count, again" node scripts/ci/run-tests.ts "${args[@]}" \
-          --shard "$n/$count" --time-margin "$margin"); then
+        --time-margin "$margin" --retry-slow-files); then
         [ -z "$proof_dir" ] || echo "check.sh: tests-$n passed"
         if [ -n "$proof_dir" ]; then
           node "$here/gate-reuse.ts" test-shard write "$proof_dir/$os-tests-$n-of-$count.json" "$n/$count" "$margin" || true
