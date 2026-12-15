@@ -7,6 +7,8 @@ const passing: ShadowEvidence = {
   observedHead: "a".repeat(40),
   expectedMainSha: "b".repeat(40),
   observedMainSha: "b".repeat(40),
+  windowsObservedHead: "a".repeat(40),
+  windowsObservedMainSha: "b".repeat(40),
   conclusion: "success",
   cancelled: false,
   jobs: { source: "success", linux: "success", windows: "success" },
@@ -58,9 +60,37 @@ describe("shadow gate evidence comparison", () => {
       [
         "invalid candidate SHA",
         "candidate head changed",
+        "Windows candidate head changed",
         "missing source evidence",
         "missing windows evidence",
       ],
     );
   });
+});
+
+it("rejects absent Windows evidence and an empty base even if the overall result is green", () => {
+  const incomplete = { ...passing };
+  delete incomplete.windowsObservedHead;
+  delete incomplete.windowsObservedMainSha;
+  assert.ok(
+    compareShadowEvidence({ ...incomplete, expectedMainSha: "", observedMainSha: "" }).length >= 3,
+  );
+});
+
+it("compares the local verdict only for matching inputs", () => {
+  const local = {
+    candidateSha: passing.candidateSha,
+    mainSha: passing.expectedMainSha,
+    exitCode: 0,
+  };
+  assert.deepEqual(compareShadowEvidence(passing, local), []);
+  assert.deepEqual(compareShadowEvidence(passing, { ...local, exitCode: 1 }), [
+    "local gate failed or incomplete",
+  ]);
+  assert.deepEqual(compareShadowEvidence(passing, { ...local, mainSha: "c".repeat(40) }), [
+    "local base differs",
+  ]);
+  assert.deepEqual(compareShadowEvidence(passing, { ...local, candidateSha: "d".repeat(40) }), [
+    "local candidate differs",
+  ]);
 });
