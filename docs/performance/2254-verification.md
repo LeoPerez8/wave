@@ -1,0 +1,110 @@
+# Isolated Android verification (#2254)
+
+## Lab — preparation, no verdict yet
+
+The weak emulator is the lab. The checks below establish the inputs for paired runs. A clean
+build or a successful simulated run supplies no evidence of a speedup. Keep Android presentation,
+JS commit and route response in distinct columns. Keep tracing, fault injection, payload size
+and ordinary timing in separate datasets.
+
+### Arm manifest
+
+Use a clean lane at the experimental revision. Run `node scripts/perf/isolation.ts tabs` to inspect
+the plan. Append `timing <new-receipt.json> <executable> ...args` to run a synchronous build, for
+example `node scripts/perf/isolation.ts tabs timing ../tabs.json bash ../build-x86.sh`. Choose an
+output directory outside the lane. The build command must use the inherited environment, reset
+Metro's cache, and recreate the release bundle. Use the Windows Android build guide for x86_64.
+Record the signed APK SHA-256 together with the receipt, which identifies the exact revision,
+bundle variables and every changed source hash. The script restores the lane after the command
+returns and reports a conflict instead of overwriting concurrent edits. Never run two builds or
+edit the lane during these temporary substitutions.
+
+| Control       | Candidate     | Difference under test                                              |
+| ------------- | ------------- | ------------------------------------------------------------------ |
+| react         | tabs          | JS vs UI tab switch with the React Library column on both          |
+| tabs          | library       | React vs native Library column                                     |
+| tabs          | menus         | Song and Magic Queue targets that honor the menu switch            |
+| library       | library-menus | Menu targets with the native Library column present                |
+| tabs          | list          | Playlists list viewport and its own scroll retention               |
+| list          | detail        | Detail viewport on eligible ordinary playlists                     |
+| tabs          | shows         | Upcoming Shows shelf only                                          |
+| tabs          | magic         | Magic Queue shelf only                                             |
+| tabs          | home          | Both native shelves within React Home                              |
+| old-threshold | tabs          | Visibility worklets with identical native code                     |
+| old-related   | tabs          | Mount on show vs pre-mounted Related content                       |
+| old-search    | tabs          | Previous search catalog, follower and scheduling vs indexed search |
+| old-dates     | tabs          | Previous KV reads vs SQLite migration and batched reads            |
+
+Every row compares two arms within the same experimental revision. The `react` arm contains
+other new code. Separately run the actual baseline and the combined candidate to measure total
+cost. The native layer is common within each row, so the worklet comparison cannot attribute
+Kotlin accessibility changes. The Home and playlist viewports include their built-in menu plans.
+A menu-switch comparison cannot establish a win on those paths. A release-date sort still takes
+the React detail path. Use both local and eligible mixed playlists in the detail comparison.
+
+Use `stall` for the 250 ms JS stall and `bytes` only for payload audits. Run
+`node scripts/perf/viewportCosts.ts <run.jsonl> ...` on each dataset separately. Home measures
+JSON encoding. The typed playlist stream measures delta creation and synchronous dispatch, with
+an optional JSON size estimate. Ack latency includes scheduling back to JS. Report native
+decode, diff and apply separately. Missing replies and superseded revisions remain visible.
+
+### Workload proof
+
+Use identical restored seed files on both sides. Pin Full glass and verify
+`phoneEffects.effects` on every run. Record supported display modes and actual refresh rate.
+Use `node scripts/perf/verifyLoad.ts <condition> <run.jsonl> ...` for input-bearing scenarios.
+It rejects incomplete runs, missing observations, non-Full effects and different loads. The
+samples are taken when JS handles the touch, typed input or navigation event. A JS stall can
+delay that snapshot, so use the trace to establish work at the native input timestamp.
+
+- `quiet` requires paused playback, no scan and zero active transfers or saves.
+- `playback-with-scan` requires actual playback while scanning. Restore a stale database for
+  every sample batch and use `--playing`. Change the launch settle delay or shorten the batch if
+  the scan finished before the input. A scan completion log alone cannot prove overlap.
+- `playback-with-download` requires playback while a download is transferring or saving. Use
+  `--playing`, a fresh database and the dedicated `download` build mode on both arms. Build
+  this native APK separately and use the same native binary for both JS arms. Never ship it.
+  The fixture starts one synthetic song via the normal download action when startup settles.
+  It supplies local metadata and a controlled stream origin. Range requests, the journal,
+  progress, service and writes use Wave's normal code. This tests transfer load. Remote
+  resolution, provider failures and external network performance remain outside the experiment.
+
+Generate the audio once and record its hash. From the host, use a serial-specific reverse tunnel
+and the loopback-only origin. Remove that tunnel when the load session ends.
+
+```sh
+ffmpeg -nostdin -v error -n -f lavfi -i "anoisesrc=color=pink:sample_rate=44100:amplitude=0.0005:seed=2254" -t 180 -c:a aac -b:a 128k -threads 1 lab.m4a
+adb -s "$serial" reverse tcp:22254 tcp:22254
+node scripts/perf/downloadFixture.ts lab.m4a
+# Once the origin is stopped
+adb -s "$serial" reverse --remove tcp:22254
+```
+
+The origin serves 4 KiB every 125 ms. Use the same bytes and fresh app state for each arm.
+A failed job, a queued job and an idle journal do not count as active load.
+
+### Scenario checks and experiment log
+
+- `push-release-playlist` uses the `releasePlaylist.ts` copy of the reference seed, including
+  the companion ExpoSQLiteStorage. Restore both before each independent migration comparison.
+  The last of 1,000 custom rows should become first. Check that identity on screen. Measure
+  `playlist.releaseAll` at the sorted React commit separately from the route and presentation.
+  Reopening the same database measures a different, migrated condition.
+- `queue-swipe` and `related-drag` check the accessibility tree after each gesture outside the
+  measurement window. A missed second swipe on the simulated device exposed why coordinates
+  from a previous success cannot serve as evidence. Verify which panel appeared on the device.
+- A simulated failed build restored the previous files. A mock old-search command exercised all
+  six substitutions. The local origin passed length, resumed range and invalid range tests.
+  Earlier lab JSONL lacks the per-input load samples and fails the workload check as expected.
+
+Before any promotion decision, collect at least three randomized paired rounds, at least 100
+attempts per action, on reference and 10,000-song fixtures. Report round medians and ranges and
+nearest-rank percentiles. For slow actions separate input delay, processing and presentation
+including layout, RenderThread, GPU and WindowManager work. Report unobserved phases explicitly.
+Require the #2209 coverage, freeze, frame, memory and write-tax checks. Record visual and
+functional QA separately. No slice has earned a KEEP decision from these preparation steps.
+
+## Field — Pending
+
+Collect post-release `ti` logs per physical device, version and workload. No emulator samples
+belong in this section.
