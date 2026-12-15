@@ -1,0 +1,207 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+
+import {
+  armRows,
+  contractVerdict,
+  formatArmRows,
+  headline,
+  menuLines,
+  nearestRank,
+  ranks,
+  type LoadedRun,
+  type Manifest,
+} from "./armReport.ts";
+import type { MeasuredStep, Results } from "./results.ts";
+
+const step = (
+  scenario: string,
+  measure: string,
+  responseMs: number | null,
+  frames: { total: number; deadlineMissed: number },
+): MeasuredStep =>
+  ({
+    type: "step",
+    run: "r",
+    scenario,
+    variant: "idle",
+    measure,
+    iteration: 1,
+    index: 0,
+    responseMs,
+    firstFrameMs: responseMs === null ? null : responseMs - 10,
+    frames,
+  }) as unknown as MeasuredStep;
+
+const results = (steps: MeasuredStep[], pssKb: number[] = []): Results => ({
+  run: null,
+  steps,
+  memory: pssKb.map((totalPssKb) => ({
+    type: "memory",
+    run: "r",
+    scenario: steps[0]?.scenario ?? "",
+    variant: "idle",
+    totalPssKb,
+  })),
+  errors: [],
+  traces: [],
+  end: null,
+});
+
+const run = (
+  arm: string,
+  round: number,
+  data: Results,
+  logText = "",
+  extra: Partial<LoadedRun> = {},
+): LoadedRun => ({
+  arm,
+  round,
+  fixture: "reference",
+  condition: "quiet",
+  scenario: data.steps[0]?.scenario ?? "",
+  results: "x.jsonl",
+  since: "2026-12-14T00:00:00.000Z",
+  data,
+  logText,
+  ...extra,
+});
+
+const manifest: Manifest = { device: "weak", arms: ["1.70.0-ti", "main"], runs: [] };
+
+describe("nearest ranks over intended attempts (#2246)", () => {
+  it("ranks a missing attempt above every measured one, never dropping it", () => {
+    assert.equal(nearestRank([10, 20, 30], 4, 50), 20);
+    assert.equal(nearestRank([10, 20, 30], 4, 90), null);
+    assert.equal(nearestRank([10, 20, 30, 40], 4, 90), 40);
+    assert.equal(nearestRank([], 0, 50), null);
+  });
+
+  it("reports coverage as measured over intended", () => {
+    const r = ranks([5, 1, 3], 4);
+    assert.deepEqual([r.measured, r.coverage, r.p50Ms, r.worstMs], [3, 0.75, 3, null]);
+  });
+});
+
+describe("long-press menus in the app log", () => {
+  const log = [
+    "2026-12-13T23:59:59.000Z I WaveTiming: Long-press menu on /: delay 500 ms, then first frame 40 ms after it (budget 50 ms); meanwhile: none",
+    "2026-12-14T00:00:01.000Z I WaveTiming: Slow long-press menu on /library: delay 500 ms, then first frame 1.2 s after it on screen (JS 90 ms) (budget 50 ms); meanwhile: none",
+    "2026-12-14T00:00:02.000Z I WaveTiming: Slow tab to /library from /: response 80 ms",
+    "2026-12-14T00:00:03.000Z I WaveTiming: Long-press menu on /playlists: delay 400 ms, then first frame 45 ms after it (budget 50 ms); meanwhile: none",
+  ].join("\n");
+
+  it("reads each menu's first frame after its delay, from the window's start", () => {
+    assert.deepEqual(
+      menuLines(log, "2026-12-14T00:00:00.000Z").map((m) => [m.from, m.delayMs, m.firstFrameMs]),
+      [
+        ["/library", 500, 1200],
+        ["/playlists", 400, 45],
+      ],
+    );
+  });
+
+  it("stops at the window's end", () => {
+    assert.equal(menuLines(log, "", "2026-12-14T00:00:02.000Z").length, 2);
+  });
+});
+
+describe("arms pooled over rounds", () => {
+  it("pools every round's attempts into one rank and sums frames, never averaging percentiles", () => {
+    const rows = armRows(manifest, [
+      run(
+        "main",
+        1,
+        results(
+          [
+            step("tab-switch", "tab", 30, { total: 10, deadlineMissed: 1 }),
+            step("tab-switch", "tab", 90, { total: 10, deadlineMissed: 0 }),
+          ],
+          [300_000, 400_000],
+        ),
+      ),
+      run(
+        "main",
+        2,
+        results([
+          step("tab-switch", "tab", 20, { total: 10, deadlineMissed: 0 }),
+          step("tab-switch", "tab", null, { total: 10, deadlineMissed: 3 }),
+        ]),
+      ),
+    ]);
+    assert.equal(rows.length, 1);
+    const row = rows[0]!;
+    assert.equal(row.rounds, 2);
+    assert.deepEqual(
+      [row.response.intended, row.response.measured, row.response.p50Ms, row.response.p90Ms],
+      [4, 3, 30, null],
+    );
+    assert.equal(row.missRate, 4 / 40);
+    assert.equal(row.peakPssMb, Math.round(400_000 / 1024));
+    assert.equal(headline(row)?.source, "response");
+  });
+
+  it("judges a hold on the log's menu frame, skipping the warm-up's hold", () => {
+    const log = [
+      "2026-12-14T00:00:01.000Z I WaveTiming: Long-press menu on /: delay 500 ms, then first frame 999 ms after it (budget 50 ms)",
+      "2026-12-14T00:00:02.000Z I WaveTiming: Long-press menu on /: delay 500 ms, then first frame 30 ms after it (budget 50 ms)",
+      "2026-12-14T00:00:03.000Z I WaveTiming: Long-press menu on /: delay 500 ms, then first frame 40 ms after it (budget 50 ms)",
+    ].join("\n");
+    const [row] = armRows(manifest, [
+      run(
+        "1.70.0-ti",
+        1,
+        results([
+          step("hold-home-card", "menu", null, { total: 5, deadlineMissed: 0 }),
+          step("hold-home-card", "menu", null, { total: 5, deadlineMissed: 0 }),
+        ]),
+        log,
+        { warmupHolds: 1 },
+      ),
+    ]);
+    assert.deepEqual(
+      [headline(row!)?.source, row!.menu?.p50Ms, row!.menu?.worstMs],
+      ["menu", 30, 40],
+    );
+    assert.deepEqual(contractVerdict(row!, 60), {
+      p90: false,
+      p99: true,
+      missRate: true,
+      pss: null,
+    });
+  });
+
+  it("counts JS blocks over 50 ms in the scenario's log window only", () => {
+    const log = [
+      "2026-12-13T23:00:00.000Z W WaveBlocks: JS blocked 400 ms on / by build Home's mixes",
+      "2026-12-14T00:00:05.000Z W WaveBlocks: JS blocked 72 ms on /library by no background work",
+      "2026-12-14T00:00:06.000Z W WaveBlocks: JS blocked 40 ms on /library by no background work",
+    ].join("\n");
+    const [row] = armRows(manifest, [
+      run(
+        "main",
+        1,
+        results([step("push-library", "push", 60, { total: 4, deadlineMissed: 0 })]),
+        log,
+      ),
+    ]);
+    assert.deepEqual([row!.jsBlocks, row!.longestJsBlockMs], [1, 72]);
+  });
+
+  it("lists the arms in the manifest's order and marks the contract per row", () => {
+    const rows = armRows(manifest, [
+      run("main", 1, results([step("queue", "open", 20, { total: 100, deadlineMissed: 0 })])),
+      run("1.70.0-ti", 1, results([step("queue", "open", 80, { total: 100, deadlineMissed: 5 })])),
+    ]);
+    assert.deepEqual(
+      rows.map((row) => row.arm),
+      ["1.70.0-ti", "main"],
+    );
+    const table = formatArmRows(rows, 60);
+    assert.match(
+      table,
+      /\| queue\/open \| main \| response \| 1 \| 100% \| 20 \| 20 \| 20 \| 20 \| 0\.0% of 100 .*\| pass \| pass \| pass \|/,
+    );
+    assert.match(table, /\| queue\/open \| 1\.70\.0-ti .*\| FAIL \| FAIL \| FAIL \|/);
+  });
+});

@@ -738,6 +738,10 @@ export const runPerf = async (
         );
       if (scenario.needsSong === true && !options.config.song?.trim())
         throw new ScenarioError("The fixture has no song (--song).");
+      if (scenario.needsHomeCard === true && !options.config.homeCard?.trim())
+        throw new ScenarioError("The fixture has no Home card (fixture.json or --home-card).");
+      if (scenario.needsLibraryRow === true && !options.config.libraryRow?.trim())
+        throw new ScenarioError("The fixture has no Library item (fixture.json or --library-row).");
       if (scenario.coldEachIteration !== true) await start();
       const iterations = options.iterations ?? scenario.iterations;
       const sampled = memorySampleIterations(scenario.memorySamples, iterations);

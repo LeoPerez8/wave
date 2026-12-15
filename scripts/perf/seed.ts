@@ -3,7 +3,7 @@
 //        [--albums <n>] [--playlists <n>] [--entries <n>] [--videos <n>] [--plays <n>]
 //        [--follows <n>] [--releases <n>] [--queue <n>] [--favorites <n>] [--stale]
 //        [--keep-music] [--no-launch]
-//        [--local <dir>]
+//        [--local <dir>] [--database <wave.db>]
 //
 // Writes tagged MP3s under Music/Wave Seed and a database holding them (through the
 // client's migrations and store), pushes both with `adb root`, and launches Wave on it.
@@ -11,6 +11,10 @@
 // them, and a saved queue of songs that play through waits paused (perf.ts --playing plays it). --stale gives the database other modified times than
 // the files', so the scan at launch reads every file again (the no-duplicates check).
 // --local writes the files and the database to <dir> and touches no device.
+// --database pushes a database an earlier --local seed of the same sizes built, over the seed's
+// files already on the device (checked by count), and touches nothing else in Music: a paired run
+// resets Wave between arms in seconds instead of pushing every file again (#2246). The files'
+// sizes and whole-second modified times are what --local wrote, so the scan finds them unchanged.
 import { execFileSync } from "node:child_process";
 import { mkdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -53,8 +57,14 @@ const { values } = parseArgs({
     "keep-music": { type: "boolean", default: false },
     "no-launch": { type: "boolean", default: false },
     local: { type: "string" },
+    database: { type: "string" },
   },
 });
+const prebuilt = values.database;
+if (prebuilt !== undefined && (values.local !== undefined || values.stale))
+  throw new Error(
+    "--database pushes a database already built: build it with --local (and --stale) first",
+  );
 
 const scale = Number(values.scale ?? 1);
 const sized = (option: string | undefined, reference: number): number => {
@@ -103,14 +113,16 @@ step(
     `${size.knownVideos} known videos, ${size.plays} plays, ${size.follows} followed artists ` +
     `with ${size.releasesPerFollow} releases each, a queue of ${size.queue}`,
 );
-rmSync(local, { recursive: true, force: true });
-for (const song of catalogue.songs) {
-  const file = join(staged, song.file);
-  mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file, mp3File(song));
-  utimesSync(file, FILE_TIME_S, FILE_TIME_S);
+if (prebuilt === undefined) {
+  rmSync(local, { recursive: true, force: true });
+  for (const song of catalogue.songs) {
+    const file = join(staged, song.file);
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, mp3File(song));
+    utimesSync(file, FILE_TIME_S, FILE_TIME_S);
+  }
+  step(`Wrote ${catalogue.songs.length} files to ${staged}`);
 }
-step(`Wrote ${catalogue.songs.length} files to ${staged}`);
 
 const root = `${MUSIC}/${SEED_FOLDER}`;
 /** Each song's size and modified time on the device, read back after the push. */
@@ -140,11 +152,13 @@ if (values.local === undefined) {
   }
   shell(`am force-stop ${PACKAGE}`);
 
-  step(values["keep-music"] ? `Replacing ${root}` : `Emptying ${MUSIC}`);
-  shell(values["keep-music"] ? `rm -rf ${quote(root)}` : `rm -rf ${MUSIC}/* ${MUSIC}/.[!.]*`);
-  shell(`mkdir -p ${MUSIC}`);
-  adb("push", staged, `${MUSIC}/`);
-  step("Pushed the files");
+  if (prebuilt === undefined) {
+    step(values["keep-music"] ? `Replacing ${root}` : `Emptying ${MUSIC}`);
+    shell(values["keep-music"] ? `rm -rf ${quote(root)}` : `rm -rf ${MUSIC}/* ${MUSIC}/.[!.]*`);
+    shell(`mkdir -p ${MUSIC}`);
+    adb("push", staged, `${MUSIC}/`);
+    step("Pushed the files");
+  }
 
   const onDevice = new Map<string, { sizeBytes: number; modifiedAt: number }>();
   for (const line of shell(`find ${quote(root)} -type f -exec stat -c '%s %Y %n' {} +`).split(
@@ -161,18 +175,20 @@ if (values.local === undefined) {
 }
 
 const stale = values.stale;
-const database = await buildReferenceDatabase(catalogue, {
-  root,
-  scanRoot: MUSIC,
-  facts: (song) => {
-    const held = facts(song);
-    return stale ? { ...held, modifiedAt: held.modifiedAt - 60_000 } : held;
-  },
-  now: Date.now(),
-});
-const databaseFile = join(local, "wave.db");
-writeFileSync(databaseFile, database);
-step(`Built the database (${(database.length / 1_048_576).toFixed(1)} MB)`);
+const databaseFile = prebuilt ?? join(local, "wave.db");
+if (prebuilt === undefined) {
+  const database = await buildReferenceDatabase(catalogue, {
+    root,
+    scanRoot: MUSIC,
+    facts: (song) => {
+      const held = facts(song);
+      return stale ? { ...held, modifiedAt: held.modifiedAt - 60_000 } : held;
+    },
+    now: Date.now(),
+  });
+  writeFileSync(databaseFile, database);
+  step(`Built the database (${(database.length / 1_048_576).toFixed(1)} MB)`);
+}
 
 if (values.local === undefined) {
   const owner = shell(`stat -c %u /data/data/${PACKAGE}`).trim();

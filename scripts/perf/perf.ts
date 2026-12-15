@@ -6,7 +6,7 @@
 //        [--artist <name>] [--playlist <name>] [--album <name>] [--yt-artist <name>] [--compile <filter>] [--glass <probe>] [--perfetto] [--meta key=value]...
 //        [--launch-settle <ms>] [--playing] [--out <file>] [--serial <s>] [--dry-run]
 //        (--playing: each scenario starts by playing the saved queue, e.g. the seed's, #1559)
-//        [--read-only] [--locale en|pt-BR] [--song <name>]
+//        [--read-only] [--locale en|pt-BR] [--song <name>] [--home-card <label>] [--library-row <label>]
 //        (--read-only: a phone with a real user's data, e.g. the weak reference phone; no install,
 //        kill, log clear or compile, only scenarios that change nothing; docs/agents/weak-phone.md)
 //        (--launch-settle: how long a launch settles before the steps, the fixture's launchSettleMs
@@ -17,6 +17,8 @@
 //        [--serial <s>] (reference-taps, then fails on a JS block over 50 ms or a tap kind's p90 past its budget)
 //   node scripts/perf/perf.ts interaction-window <results.jsonl> <run> <scenario> <variant> <measure> <kind>
 //   node scripts/perf/perf.ts interactions <plan.json> <baseline.json> <candidate.json>
+//   node scripts/perf/perf.ts arms <manifest.json> [--out <report.json>]
+//        (paired runs pooled per arm against the #2209 contract, #2246: armReport.ts)
 //   node scripts/perf/perf.ts summary <results.jsonl>
 //   node scripts/perf/perf.ts compare <before.jsonl> <after.jsonl>
 //   node scripts/perf/perf.ts profile generate --apk <unminified release APK> [--commit <sha>]
@@ -27,7 +29,7 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
@@ -37,6 +39,7 @@ import {
   readGlassProbe,
 } from "../../packages/core/src/index.ts";
 import { compareRuns, windowFromSteps } from "./interactionRuns.ts";
+import { armRows, formatArmRows, type LoadedRun, type Manifest } from "./armReport.ts";
 import { adbDevice, installApk, listDevices } from "./adb.ts";
 import {
   checkApkProfile,
@@ -86,6 +89,10 @@ interface Fixture {
   readonly album?: string | null;
   /** The YT Music artist reference-taps opens (`ScenarioConfig.ytArtist`). */
   readonly ytArtist?: string | null;
+  /** The Home card hold-home-card holds (`ScenarioConfig.homeCard`). */
+  readonly homeCard?: string | null;
+  /** The Library tab item hold-library-row holds (`ScenarioConfig.libraryRow`). */
+  readonly libraryRow?: string | null;
   readonly settleMs: number;
   readonly windowMs: number;
   readonly launchSettleMs: number;
@@ -124,6 +131,8 @@ const { values, positionals } = parseArgs({
     "read-only": { type: "boolean", default: false },
     locale: { type: "string", default: "en" },
     song: { type: "string" },
+    "home-card": { type: "string" },
+    "library-row": { type: "string" },
     playing: { type: "boolean", default: false },
   },
 });
@@ -536,6 +545,8 @@ const commands: Record<string, () => Promise<void>> = {
         album: values.album ?? fixture.album ?? null,
         ytArtist: values["yt-artist"] ?? fixture.ytArtist ?? null,
         song: values.song ?? (values["dry-run"] ? "Airbag" : null),
+        homeCard: values["home-card"] ?? fixture.homeCard ?? null,
+        libraryRow: values["library-row"] ?? fixture.libraryRow ?? null,
       },
       importLink: values["import-link"] ?? fixture.importLink,
       settleMs: fixture.settleMs,
@@ -654,6 +665,24 @@ ${describeRun(results)}`);
     const report = compareRuns(interactionFile(1), interactionFile(2), interactionFile(3));
     console.log(JSON.stringify(report, null, 2));
     if (!report.pass) process.exitCode = 1;
+  },
+  arms: async () => {
+    const file = positionals[1];
+    if (!file) throw new Error("Usage: perf.ts arms <manifest.json> [--out <report.json>]");
+    const manifest = JSON.parse(readFileSync(file, "utf8")) as Manifest;
+    const at = (path: string): string => resolve(dirname(file), path);
+    const runs: LoadedRun[] = manifest.runs.map((run) => ({
+      ...run,
+      data: readResults(readFileSync(at(run.results), "utf8")),
+      logText: run.log === undefined ? "" : readFileSync(at(run.log), "utf8"),
+    }));
+    const hz = runs.find((run) => run.data.run?.display.refreshRateHz)?.data.run?.display
+      .refreshRateHz;
+    if (!hz) throw new Error("No run recorded the display's refresh rate");
+    const rows = armRows(manifest, runs);
+    console.log(`${manifest.device}, ${hz} Hz\n`);
+    console.log(formatArmRows(rows, hz));
+    if (values.out) writeFileSync(values.out, JSON.stringify({ hz, rows }, null, 2) + "\n");
   },
   summary: async () => printSummary(read(positionals[1])),
 
