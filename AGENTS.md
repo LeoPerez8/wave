@@ -2,7 +2,7 @@
 
 Read `docs/spec.md` first: it holds the product decisions and the glossary. Work is tracked on
 GitHub (`docs/agents/issue-tracker.md`); pick tickets whose blockers are closed. A spec is built
-with the `implement-spec` skill (`.agents/skills/implement-spec/SKILL.md`).
+with the `implement-spec` skill (`.agents/skills/implement-spec/SKILL.md`). Use it also when a request to implement multiple tickets ships them in one release. Keep separate releases independent.
 
 This file is the one set of instructions for every agent harness: Codex reads it as is, Claude
 Code through `CLAUDE.md` and Gemini CLI through `.gemini/settings.json`. Skills live in
