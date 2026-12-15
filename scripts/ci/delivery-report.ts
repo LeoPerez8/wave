@@ -52,6 +52,255 @@ export interface DeliveryAttempt {
   outcome: DeliveryEvent["outcome"];
 }
 
+export type DeliveryScopeCategory =
+  | "phone-release"
+  | "documentation-only"
+  | "infrastructure-only"
+  | "desktop-only"
+  | "promotion"
+  | "controlled-experiment";
+
+export interface DeliveryScopeIntake {
+  scope: string;
+  authorizedAt: string;
+  category: DeliveryScopeCategory;
+  exclusionReason?: string;
+}
+
+export interface DeliveryCohortScope {
+  scope: string;
+  authorizedAt: string;
+  deliveredAt: string | null;
+  snapshotElapsedMs: number | null;
+  snapshotStatus: "delivered" | "missed" | "pending";
+  snapshotOutcome: "success" | "failure" | "cancelled" | "unknown";
+  laterDeliveredAt: string | null;
+  firstPassOutcome: DeliveryEvent["outcome"] | null;
+  attemptCount: number;
+  executionComputeMs: number | null;
+  build: "full" | "repack" | null;
+}
+
+export interface DeliveryCohortReport {
+  scopes: DeliveryCohortScope[];
+  excluded: Array<{ scope: string; authorizedAt: string; reason: string }>;
+  frozenAt: string | null;
+  snapshotAt: string | null;
+  evaluatedAt: string;
+  percentiles: { p50Ms: number | null; p75Ms: number | null; p90Ms: number | null };
+  targetMet: boolean | null;
+  misses: DeliveryCohortScope[];
+  updates: DeliveryCohortScope[];
+  markdown: string;
+}
+
+const COHORT_SIZE = 20;
+const SNAPSHOT_DELAY_MS = 24 * 60 * 60 * 1000;
+const TARGET_MS = 20 * 60 * 1000;
+const P90_LIMIT_MS = 40 * 60 * 1000;
+const EXCLUDED_CATEGORIES = new Set<DeliveryScopeCategory>([
+  "documentation-only",
+  "infrastructure-only",
+  "desktop-only",
+  "promotion",
+  "controlled-experiment",
+]);
+
+/** Freeze the first 20 eligible authorization records and report their shared 24-hour snapshot. */
+export function buildDeliveryCohortReport(
+  intakes: readonly DeliveryScopeIntake[],
+  events: readonly DeliveryEvent[],
+  evaluatedAt: string,
+): DeliveryCohortReport {
+  if (!Number.isFinite(Date.parse(evaluatedAt)))
+    throw new Error("evaluatedAt must be a valid timestamp");
+  const ordered = [...intakes].toSorted(
+    (a, b) => Date.parse(a.authorizedAt) - Date.parse(b.authorizedAt),
+  );
+  const eligible: DeliveryScopeIntake[] = [];
+  const excluded: DeliveryCohortReport["excluded"] = [];
+  const seenScopes = new Set<string>();
+  for (const intake of ordered) {
+    if (!intake.scope || seenScopes.has(intake.scope))
+      throw new Error(`Scope must be non-empty and unique: ${intake.scope}`);
+    seenScopes.add(intake.scope);
+    if (!Number.isFinite(Date.parse(intake.authorizedAt)))
+      throw new Error(`Invalid authorization timestamp for ${intake.scope}`);
+    if (Date.parse(intake.authorizedAt) > Date.parse(evaluatedAt)) continue;
+    if (intake.category === "phone-release") eligible.push(intake);
+    else {
+      if (!EXCLUDED_CATEGORIES.has(intake.category) || !intake.exclusionReason?.trim())
+        throw new Error(
+          `Excluded scope ${intake.scope} requires a valid category and intake reason`,
+        );
+      excluded.push({
+        scope: intake.scope,
+        authorizedAt: intake.authorizedAt,
+        reason: intake.exclusionReason.trim(),
+      });
+    }
+  }
+  const scopes = eligible.slice(0, COHORT_SIZE);
+  const frozenAt = scopes.length === COHORT_SIZE ? scopes[COHORT_SIZE - 1]!.authorizedAt : null;
+  const snapshotAt = frozenAt
+    ? new Date(Date.parse(frozenAt) + SNAPSHOT_DELAY_MS).toISOString()
+    : null;
+  const matured = snapshotAt !== null && Date.parse(evaluatedAt) >= Date.parse(snapshotAt);
+  const measured: DeliveryCohortScope[] = scopes.map((intake) => {
+    const ownEvents = events.filter(
+      (event) => event.scope === intake.scope && (event.sample ?? "field") === "field",
+    );
+    const authorization: DeliveryEvent = {
+      scope: intake.scope,
+      kind: "authorization",
+      at: intake.authorizedAt,
+      source: "cohort intake",
+    };
+    const report = buildDeliveryReport(intake.scope, [authorization, ...ownEvents]);
+    const deliveredAt =
+      report.deliveredAt && snapshotAt && Date.parse(report.deliveredAt) <= Date.parse(snapshotAt)
+        ? report.deliveredAt
+        : null;
+    const lastOutcome = ownEvents.filter((event) => event.kind === "completed").at(-1)?.outcome;
+    const laterDeliveredAt =
+      matured &&
+      !deliveredAt &&
+      report.deliveredAt &&
+      Date.parse(report.deliveredAt) > Date.parse(snapshotAt!)
+        ? report.deliveredAt
+        : null;
+    const snapshotStatus = deliveredAt ? "delivered" : matured ? "missed" : "pending";
+    return {
+      scope: intake.scope,
+      authorizedAt: intake.authorizedAt,
+      deliveredAt,
+      snapshotElapsedMs: deliveredAt
+        ? Date.parse(deliveredAt) - Date.parse(intake.authorizedAt)
+        : null,
+      snapshotStatus,
+      snapshotOutcome: deliveredAt
+        ? "success"
+        : lastOutcome === "cancelled"
+          ? "cancelled"
+          : lastOutcome === "failure"
+            ? "failure"
+            : "unknown",
+      laterDeliveredAt,
+      firstPassOutcome: report.attempts[0]?.outcome ?? null,
+      attemptCount: report.attempts.length,
+      executionComputeMs: report.executionComputeMs,
+      build: report.delivery?.build ?? null,
+    };
+  });
+  const nearestRank = (p: number): number | null => {
+    if (!matured || measured.length < COHORT_SIZE) return null;
+    const values = measured
+      .map((item) => item.snapshotElapsedMs ?? Number.POSITIVE_INFINITY)
+      .toSorted((a, b) => a - b);
+    const value = values[Math.ceil(values.length * p) - 1]!;
+    return Number.isFinite(value) ? value : null;
+  };
+  const percentiles = {
+    p50Ms: nearestRank(0.5),
+    p75Ms: nearestRank(0.75),
+    p90Ms: nearestRank(0.9),
+  };
+  const targetMet =
+    !matured || measured.length < COHORT_SIZE
+      ? null
+      : percentiles.p75Ms !== null && percentiles.p75Ms <= TARGET_MS;
+  const misses = matured ? measured.filter((item) => item.snapshotStatus === "missed") : [];
+  const updates = measured.filter((item) => item.laterDeliveredAt !== null);
+  const markdown = formatDeliveryCohortReport({
+    scopes: measured,
+    excluded,
+    frozenAt,
+    snapshotAt,
+    evaluatedAt,
+    percentiles,
+    targetMet,
+    misses,
+    updates,
+  });
+  return {
+    scopes: measured,
+    excluded,
+    frozenAt,
+    snapshotAt,
+    evaluatedAt,
+    percentiles,
+    targetMet,
+    misses,
+    updates,
+    markdown,
+  };
+}
+
+export function formatDeliveryCohortReport(report: Omit<DeliveryCohortReport, "markdown">): string {
+  const percentile = (value: number | null) =>
+    value === null ? "unbounded / unavailable" : formatDuration(value);
+  const withinTarget = report.scopes.filter(
+    (item) => item.snapshotElapsedMs !== null && item.snapshotElapsedMs <= TARGET_MS,
+  ).length;
+  const firstPassEligible = report.scopes.filter((item) => item.firstPassOutcome !== null);
+  const firstPassSuccesses = firstPassEligible.filter(
+    (item) => item.firstPassOutcome === "success",
+  ).length;
+  const attemptCount = report.scopes.reduce((sum, item) => sum + item.attemptCount, 0);
+  const executionComputeMs = report.scopes.some((item) => item.executionComputeMs !== null)
+    ? report.scopes.reduce((sum, item) => sum + (item.executionComputeMs ?? 0), 0)
+    : null;
+  const fullBuilds = report.scopes.filter((item) => item.build === "full").length;
+  const repacks = report.scopes.filter((item) => item.build === "repack").length;
+  const snapshotMatured =
+    report.snapshotAt !== null && Date.parse(report.evaluatedAt) >= Date.parse(report.snapshotAt);
+  const priorTarget = !snapshotMatured
+    ? "not yet measurable"
+    : report.percentiles.p75Ms !== null && report.percentiles.p75Ms <= 30 * 60 * 1000
+      ? "met"
+      : "missed";
+  const p90Target = !snapshotMatured
+    ? "not yet measurable"
+    : report.percentiles.p90Ms !== null && report.percentiles.p90Ms <= P90_LIMIT_MS
+      ? "met"
+      : "missed";
+  const lines = [
+    "# Twenty-delivery field cohort",
+    "",
+    `Eligible scopes enrolled: **${report.scopes.length}/20**. Excluded at intake: **${report.excluded.length}**.`,
+    `Cohort frozen: **${report.frozenAt ?? "not yet"}**. Primary snapshot: **${report.snapshotAt ?? "not scheduled"}**. Evaluated: **${report.evaluatedAt}**.`,
+    `Nearest-rank results: p50 **${percentile(report.percentiles.p50Ms)}**, p75 **${percentile(report.percentiles.p75Ms)}** (target ≤20m), p90 **${percentile(report.percentiles.p90Ms)}** (limit ≤40m). At least **15 of 20** deliveries must be ≤20m; **${withinTarget} of ${report.scopes.length}** met that limit.`,
+    `Prior 30-minute p75 target: **${priorTarget}**. p90 40-minute limit: **${p90Target}**. First-pass success **${firstPassSuccesses}/${report.scopes.length || "unknown"}**; attempts **${attemptCount}**; summed execution compute **${durationOrUnknown(executionComputeMs)}**; delivered build types **${fullBuilds} full / ${repacks} repack**.`,
+    `p75 target: **${report.targetMet === null ? "not yet measurable" : report.targetMet ? "met" : "missed"}**.`,
+    "",
+    "| Scope | Authorized | Snapshot status | Snapshot elapsed | First pass | Attempts | Compute | Build | Later delivery |",
+    "|---|---|---|---:|---|---:|---:|---|---|",
+    ...report.scopes.map(
+      (item) =>
+        `| ${item.scope} | ${item.authorizedAt} | ${item.snapshotStatus} (${item.snapshotOutcome}) | ${item.snapshotElapsedMs === null ? "unbounded / unavailable" : formatDuration(item.snapshotElapsedMs)} | ${item.firstPassOutcome ?? "unknown"} | ${item.attemptCount} | ${durationOrUnknown(item.executionComputeMs)} | ${item.build ?? "unknown"} | ${item.laterDeliveredAt ?? "—"} |`,
+    ),
+    "",
+    "## Misses",
+    "",
+    ...(report.misses.length
+      ? report.misses.map(
+          (item) =>
+            `- ${item.scope}: ${item.snapshotStatus === "missed" ? "not delivered by the fixed snapshot; ranked unbounded" : "missed"}`,
+        )
+      : ["- None observed at the snapshot."]),
+    "",
+    "## Excluded at intake",
+    "",
+    ...(report.excluded.length
+      ? report.excluded.map((item) => `- ${item.scope} (${item.authorizedAt}): ${item.reason}`)
+      : ["- None."]),
+    "",
+    "Later completions are shown as updates and never replace the fixed snapshot.",
+    "",
+  ];
+  return lines.join("\n");
+}
+
 const time = (event: DeliveryEvent): number => Date.parse(event.at);
 
 /** Missing events remain visible as unknowns; only public signed-asset events stop the clock. */
@@ -220,7 +469,7 @@ export function encodeDeliveryEvent(event: DeliveryEvent): string {
 }
 
 async function main(args: string[]): Promise<void> {
-  const [command, first, second, third] = args;
+  const [command, first, second, third, fourth] = args;
   if (command === "capture" && first && second) {
     const event = JSON.parse(second) as DeliveryEvent;
     await appendFile(first, encodeDeliveryEvent(event), "utf8");
@@ -235,9 +484,48 @@ async function main(args: string[]): Promise<void> {
     else process.stdout.write(markdown);
     return;
   }
+  if (command === "cohort" && first && second && third) {
+    const intakes = parseDeliveryScopeIntakes(await readFile(first, "utf8"));
+    const events = parseDeliveryEvents(await readFile(second, "utf8"));
+    const markdown = buildDeliveryCohortReport(intakes, events, third).markdown;
+    if (fourth) await writeFile(fourth, markdown, "utf8");
+    else process.stdout.write(markdown);
+    return;
+  }
   throw new Error(
-    "Usage: node scripts/ci/delivery-report.ts capture <events.jsonl> '<event-json>' | report|report-controlled <scope> <events.jsonl> [report.md]",
+    "Usage: node scripts/ci/delivery-report.ts capture <events.jsonl> '<event-json>' | report|report-controlled <scope> <events.jsonl> [report.md] | cohort <intakes.jsonl> <events.jsonl> <evaluated-at-utc> [report.md]",
   );
+}
+
+export function parseDeliveryScopeIntakes(text: string): DeliveryScopeIntake[] {
+  return text.split(/\r?\n/).flatMap((line, index) => {
+    if (!line.trim()) return [];
+    try {
+      const parsed = JSON.parse(line) as Record<string, unknown>;
+      const category = parsed.category as DeliveryScopeCategory;
+      const intake: DeliveryScopeIntake = {
+        scope: String(parsed.scope ?? ""),
+        authorizedAt: String(parsed.authorizedAt ?? ""),
+        category,
+        ...(typeof parsed.exclusionReason === "string"
+          ? { exclusionReason: parsed.exclusionReason }
+          : {}),
+      };
+      if (
+        !intake.scope ||
+        !Number.isFinite(Date.parse(intake.authorizedAt)) ||
+        !(category === "phone-release" || EXCLUDED_CATEGORIES.has(category))
+      )
+        throw new Error("scope, valid authorizedAt, and known category are required");
+      if (category !== "phone-release" && !intake.exclusionReason?.trim())
+        throw new Error("an exclusion reason must be recorded at intake");
+      return [intake];
+    } catch (error) {
+      throw new Error(`Invalid delivery intake on line ${index + 1}: ${String(error)}`, {
+        cause: error,
+      });
+    }
+  });
 }
 
 if (process.argv[1]?.replaceAll("\\", "/").endsWith("/scripts/ci/delivery-report.ts")) {
