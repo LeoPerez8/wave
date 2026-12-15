@@ -1,6 +1,7 @@
 /** Collect public GitHub review, merge, job and release timestamps into the private local journal. */
 import { execFileSync } from "node:child_process";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
+import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { recordDeliveryEvent, deliveryStorePath } from "./delivery-store.ts";
@@ -77,14 +78,57 @@ interface Release {
   assets: Array<{
     id: number;
     name: string;
+    size: number;
     created_at: string;
     updated_at: string;
     digest?: string | null;
   }>;
 }
 interface SealedProvenance {
+  schema?: string;
   source?: string;
-  artifact?: { signedSha256?: string };
+  releaseTag?: string;
+  run?: { repository?: string; event?: string; ref?: string };
+  artifact?: { signedSha256?: string; build?: string; updateChannel?: string };
+}
+
+const RELEASE_CERT_SHA256 = "80cee0c33afc558f4b130433c78035bba0f966f1c8f0fce422f587e245fcde65";
+
+export function validatePublicApkEvidence(input: {
+  provenance: SealedProvenance;
+  repository: string;
+  commit: string;
+  tag: string;
+  actualSha256: string;
+  publicDigest: string | null | undefined;
+  actualSize: number;
+  publicSize: number;
+  signerOutput: string;
+}): boolean {
+  const record = input.provenance;
+  const digest = record.artifact?.signedSha256?.toLowerCase();
+  const signer = /V3\.0 Signer: certificate SHA-256 digest: ([a-f0-9]{64})/i.exec(
+    input.signerOutput,
+  )?.[1];
+  return (
+    record.schema === "wave-release-provenance/1" &&
+    record.releaseTag === input.tag &&
+    record.source === input.commit &&
+    record.run?.repository === input.repository &&
+    record.run.event === "push" &&
+    record.run.ref === "refs/heads/main" &&
+    record.artifact?.build === "full" &&
+    record.artifact.updateChannel === "ti" &&
+    /^[a-f0-9]{40}$/i.test(input.commit) &&
+    /^[a-f0-9]{64}$/i.test(digest ?? "") &&
+    digest === input.actualSha256.toLowerCase() &&
+    digest === input.publicDigest?.replace(/^sha256:/, "").toLowerCase() &&
+    input.actualSize > 0 &&
+    input.actualSize === input.publicSize &&
+    /Verified using v3 scheme \(APK Signature Scheme v3\): true/.test(input.signerOutput) &&
+    /Number of signers: 1/.test(input.signerOutput) &&
+    signer?.toLowerCase() === RELEASE_CERT_SHA256
+  );
 }
 
 async function put(
@@ -106,8 +150,10 @@ export async function collectGitHubDelivery(
   tag: string,
 ): Promise<void> {
   const repo = process.env.GITHUB_REPOSITORY;
-  if (!repo || !scope || !Number.isInteger(prNumber) || !commit || !tag)
+  if (!repo || !scope || !Number.isInteger(prNumber) || !/^[a-f0-9]{40}$/i.test(commit) || !tag)
     throw new Error("GITHUB_REPOSITORY and scope, PR number, commit, and release tag are required");
+  if (!/^v\d+\.\d+\.\d+-ti$/.test(tag))
+    throw new Error("Field delivery collection accepts only a full ti release tag");
   if ((await activeDeliveryScope()) !== scope)
     throw new Error("GitHub collection scope must match the approved active intake");
 
@@ -120,6 +166,13 @@ export async function collectGitHubDelivery(
     )
   )
     throw new Error("GitHub pull request branch ticket must be included in the approved intake");
+  if (!pull.merge_commit_sha || !/^[a-f0-9]{40}$/i.test(pull.merge_commit_sha))
+    throw new Error("The pull request must have a full merged commit SHA");
+  const sourceComparison = gh<{ status: string }>([
+    `repos/${repo}/compare/${pull.merge_commit_sha}...${commit}`,
+  ]);
+  if (sourceComparison.status !== "ahead" && sourceComparison.status !== "identical")
+    throw new Error("The release source commit must include the merged pull request");
   const reviews = ghAll<Review>(`repos/${repo}/pulls/${prNumber}/reviews?per_page=100`);
   for (const review of reviews)
     if (review.state === "APPROVED")
@@ -210,27 +263,83 @@ export async function collectGitHubDelivery(
   }
 
   const release = gh<Release>([`repos/${repo}/releases/tags/${encodeURIComponent(tag)}`]);
+  const ref = gh<{ object: { type: string; sha: string } }>([
+    `repos/${repo}/git/ref/tags/${encodeURIComponent(tag)}`,
+  ]);
+  let tagObject = ref.object;
+  for (let depth = 0; tagObject.type === "tag" && depth < 4; depth++) {
+    const annotated = gh<{ object: { type: string; sha: string } }>([
+      `repos/${repo}/git/tags/${tagObject.sha}`,
+    ]);
+    tagObject = annotated.object;
+  }
+  if (tagObject.type !== "commit" || tagObject.sha !== commit)
+    throw new Error("The published tag must resolve to the exact full source commit");
   const version = tag.replace(/^v/, "");
   const apk = release.assets.find((asset) => asset.name === `wave-${version}.apk`);
   const recordName = `wave-${version}.provenance.json`;
   const provenanceAsset = release.assets.find((asset) => asset.name === recordName);
   let signed = false;
-  if (apk && provenanceAsset) {
+  let apkSha256: string | undefined;
+  let apkSize: number | undefined;
+  let signerSha256: string | undefined;
+  let approvedTickets: string[] | undefined;
+  let publicUrl: string | undefined;
+  if (apk && provenanceAsset && release.published_at) {
     const dir = await mkdtemp(join(tmpdir(), "wave-delivery-provenance-"));
     try {
-      execFileSync("gh", ["release", "download", tag, "--pattern", recordName, "--dir", dir], {
-        stdio: "ignore",
-        windowsHide: true,
-      });
-      const record = JSON.parse(await readFile(join(dir, recordName), "utf8")) as SealedProvenance;
-      const expected = record.artifact?.signedSha256;
-      const actual = apk.digest?.replace(/^sha256:/, "");
-      signed = Boolean(
-        record.source === commit &&
-        expected &&
-        /^[a-f0-9]{64}$/i.test(expected) &&
-        actual?.toLowerCase() === expected.toLowerCase(),
+      execFileSync(
+        "gh",
+        ["release", "download", tag, "--pattern", recordName, "--pattern", apk.name, "--dir", dir],
+        {
+          stdio: "ignore",
+          windowsHide: true,
+        },
       );
+      const record = JSON.parse(await readFile(join(dir, recordName), "utf8")) as SealedProvenance;
+      const apkPath = join(dir, apk.name);
+      const bytes = await readFile(apkPath);
+      const actualSha = createHash("sha256").update(bytes).digest("hex");
+      const actualSize = (await stat(apkPath)).size;
+      const signerTool = process.env.WAVE_APKSIGNER ?? "apksigner";
+      const signerOutput =
+        process.platform === "win32" && /\.bat$/i.test(signerTool)
+          ? execFileSync(
+              process.env.ComSpec ?? "cmd.exe",
+              ["/d", "/c", "call", signerTool, "verify", "-v", "--print-certs", apkPath],
+              {
+                encoding: "utf8",
+                stdio: ["ignore", "pipe", "pipe"],
+                windowsHide: true,
+              },
+            )
+          : execFileSync(signerTool, ["verify", "-v", "--print-certs", apkPath], {
+              encoding: "utf8",
+              stdio: ["ignore", "pipe", "pipe"],
+              windowsHide: true,
+            });
+      signed = validatePublicApkEvidence({
+        provenance: record,
+        repository: repo,
+        commit,
+        tag,
+        actualSha256: actualSha,
+        publicDigest: apk.digest,
+        actualSize,
+        publicSize: apk.size,
+        signerOutput,
+      });
+      if (signed) {
+        apkSha256 = actualSha;
+        apkSize = actualSize;
+        signerSha256 = RELEASE_CERT_SHA256;
+        approvedTickets = await verifiedApprovedTickets(
+          repo,
+          await activeDeliveryTickets(scope),
+          commit,
+        );
+        publicUrl = `https://github.com/${repo}/releases/download/${encodeURIComponent(tag)}/${encodeURIComponent(apk.name)}`;
+      }
     } catch {
       signed = false;
     } finally {
@@ -253,12 +362,56 @@ export async function collectGitHubDelivery(
       identity,
       outcome: signed ? "success" : "unknown",
       signed,
+      ...(signed && apkSha256 && apkSize && signerSha256 && approvedTickets && publicUrl
+        ? { apkSha256, apkSize, signerSha256, approvedTickets, publicUrl }
+        : {}),
       commit,
       candidate: commit,
       base: pull.base.sha,
       workflow: `release:${tag}`,
       mergeCommit: pull.merge_commit_sha ?? commit,
     });
+}
+
+/** Prove each intake ticket has a merged public PR that is an ancestor of this release source. */
+async function verifiedApprovedTickets(
+  repo: string,
+  tickets: string[],
+  source: string,
+): Promise<string[]> {
+  const verified: string[] = [];
+  for (const ticket of tickets) {
+    const number = ticket.replace(/^#/, "");
+    if (!/^\d+$/.test(number)) throw new Error(`Invalid approved ticket ${ticket}`);
+    const issue = gh<{ state: string }>([`repos/${repo}/issues/${number}`]);
+    if (issue.state !== "closed") throw new Error(`Approved ticket ${ticket} is not closed`);
+    const refs = ghAll<{
+      event: string;
+      source?: { issue?: { number?: number; pull_request?: unknown } };
+    }>(`repos/${repo}/issues/${number}/timeline?per_page=100`);
+    let included = false;
+    for (const ref of refs.filter(
+      (event) => event.event === "cross-referenced" && event.source?.issue?.pull_request,
+    )) {
+      const prNumber = ref.source?.issue?.number;
+      if (!prNumber) continue;
+      const pr = gh<Pull>([`repos/${repo}/pulls/${prNumber}`]);
+      if (!pr.merged_at || !pr.merge_commit_sha) continue;
+      const merge = pr.merge_commit_sha;
+      if (!/^[a-f0-9]{40}$/i.test(merge)) continue;
+      const comparison = gh<{ status: string }>([`repos/${repo}/compare/${merge}...${source}`]);
+      if (comparison.status === "ahead" || comparison.status === "identical") {
+        included = true;
+        break;
+      }
+    }
+    if (!included)
+      throw new Error(
+        `Approved ticket ${ticket} has no verified closing commit in release source ${source}`,
+      );
+    verified.push(`#${number}`);
+  }
+  return verified;
 }
 
 if (process.argv[1]?.replaceAll("\\", "/").endsWith("/scripts/ci/delivery-github.ts")) {

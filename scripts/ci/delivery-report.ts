@@ -26,6 +26,12 @@ export interface DeliveryEvent {
   outcome?: "success" | "failure" | "cancelled" | "unknown";
   build?: "full" | "repack";
   signed?: boolean;
+  /** Public signed APK evidence emitted by the release verifier. */
+  apkSha256?: string;
+  apkSize?: number;
+  signerSha256?: string;
+  publicUrl?: string;
+  approvedTickets?: string[];
   commit?: string;
   candidate?: string;
   base?: string;
@@ -134,8 +140,11 @@ export function buildDeliveryCohortReport(
     if (!Number.isFinite(Date.parse(intake.authorizedAt)))
       throw new Error(`Invalid authorization timestamp for ${intake.scope}`);
     if (Date.parse(intake.authorizedAt) > Date.parse(evaluatedAt)) continue;
-    if (intake.category === "phone-release") eligible.push(intake);
-    else {
+    if (intake.category === "phone-release") {
+      if (!intake.requiredTickets?.length)
+        throw new Error(`Phone release ${intake.scope} is missing its approved intake ticket set`);
+      eligible.push(intake);
+    } else {
       if (!EXCLUDED_CATEGORIES.has(intake.category) || !intake.exclusionReason?.trim())
         throw new Error(
           `Excluded scope ${intake.scope} requires a valid category and intake reason`,
@@ -171,6 +180,14 @@ export function buildDeliveryCohortReport(
     };
     const report = buildDeliveryReport(intake.scope, [authorization, ...ownEvents]);
     const snapshotReport = buildDeliveryReport(intake.scope, [authorization, ...snapshotEvents]);
+    if (intake.requiredTickets?.length && snapshotReport.delivery) {
+      const deliveredTickets = [...(snapshotReport.delivery.approvedTickets ?? [])].toSorted();
+      const requiredTickets = [...intake.requiredTickets]
+        .map((ticket) => (ticket.startsWith("#") ? ticket : `#${ticket}`))
+        .toSorted();
+      if (JSON.stringify(deliveredTickets) !== JSON.stringify(requiredTickets))
+        throw new Error(`Delivery for ${intake.scope} does not prove every approved intake ticket`);
+    }
     const deliveredAt =
       snapshotReport.deliveredAt &&
       snapshotAt &&
@@ -370,13 +387,33 @@ export function buildDeliveryReport(
     if (
       !release ||
       !upload ||
+      !upload.apkSha256 ||
+      !/^[a-f0-9]{64}$/i.test(upload.apkSha256) ||
+      !Number.isSafeInteger(upload.apkSize) ||
+      (upload.apkSize ?? 0) <= 0 ||
+      upload.signerSha256?.toLowerCase() !==
+        "80cee0c33afc558f4b130433c78035bba0f966f1c8f0fce422f587e245fcde65" ||
+      !upload.publicUrl ||
+      !upload.approvedTickets?.length ||
       (merge?.commit &&
         (release.mergeCommit !== merge.commit || upload.mergeCommit !== merge.commit)) ||
-      (release.commit && upload.commit && release.commit !== upload.commit)
+      !release.commit ||
+      !upload.commit ||
+      release.commit !== upload.commit ||
+      !/^[a-f0-9]{40}$/i.test(release.commit ?? "") ||
+      !/^[a-f0-9]{40}$/i.test(release.mergeCommit ?? "") ||
+      release.mergeCommit !== upload.mergeCommit ||
+      (merge?.commit && release.mergeCommit !== merge.commit)
     )
       continue;
     const build = upload.build ?? release.build;
-    delivery = build ? { ...event, build } : event;
+    const availableAt = Math.max(time(release), time(upload));
+    delivery = {
+      ...upload,
+      at: new Date(availableAt).toISOString(),
+      source: time(release) >= time(upload) ? release.source : upload.source,
+      ...(build ? { build } : {}),
+    };
     break;
   }
   const authorizedAt = authorization?.at ?? null;
@@ -447,6 +484,27 @@ export function parseDeliveryEvents(text: string): DeliveryEvent[] {
         parsed.sample !== "controlled"
       )
         throw new Error("unknown sample");
+      if (
+        typeof parsed.kind !== "string" ||
+        ![
+          "authorization",
+          "reviewed",
+          "queued",
+          "started",
+          "completed",
+          "merged",
+          "release-public",
+          "apk-uploaded",
+          "workflow-ended",
+          "reused",
+        ].includes(parsed.kind)
+      )
+        throw new Error("unknown event kind");
+      if (
+        parsed.outcome !== undefined &&
+        !["success", "failure", "cancelled", "unknown"].includes(String(parsed.outcome))
+      )
+        throw new Error("unknown outcome");
       const value: DeliveryEvent = {
         ...(parsed.sample ? { sample: parsed.sample } : {}),
         scope: String(parsed.scope ?? ""),
@@ -463,6 +521,14 @@ export function parseDeliveryEvents(text: string): DeliveryEvent[] {
           : {}),
         ...(parsed.build === "full" || parsed.build === "repack" ? { build: parsed.build } : {}),
         ...(typeof parsed.signed === "boolean" ? { signed: parsed.signed } : {}),
+        ...(typeof parsed.apkSha256 === "string" ? { apkSha256: parsed.apkSha256 } : {}),
+        ...(typeof parsed.apkSize === "number" ? { apkSize: parsed.apkSize } : {}),
+        ...(typeof parsed.signerSha256 === "string" ? { signerSha256: parsed.signerSha256 } : {}),
+        ...(typeof parsed.publicUrl === "string" ? { publicUrl: parsed.publicUrl } : {}),
+        ...(Array.isArray(parsed.approvedTickets) &&
+        parsed.approvedTickets.every((ticket) => typeof ticket === "string")
+          ? { approvedTickets: parsed.approvedTickets as string[] }
+          : {}),
         ...(typeof parsed.candidate === "string" ? { candidate: parsed.candidate } : {}),
         ...(typeof parsed.base === "string" ? { base: parsed.base } : {}),
         ...(typeof parsed.workflow === "string" ? { workflow: parsed.workflow } : {}),
@@ -500,6 +566,11 @@ export function encodeDeliveryEvent(event: DeliveryEvent): string {
     outcome,
     build,
     signed,
+    apkSha256,
+    apkSize,
+    signerSha256,
+    publicUrl,
+    approvedTickets,
     commit,
     candidate,
     base,
@@ -509,7 +580,7 @@ export function encodeDeliveryEvent(event: DeliveryEvent): string {
     runner,
     load,
   } = event;
-  return `${JSON.stringify({ sample: event.sample, scope, kind, at, source, identity, attempt, outcome, build, signed, commit, candidate, base, workflow, mergeCommit, cache, runner, load })}\n`;
+  return `${JSON.stringify({ sample: event.sample, scope, kind, at, source, identity, attempt, outcome, build, signed, apkSha256, apkSize, signerSha256, publicUrl, approvedTickets, commit, candidate, base, workflow, mergeCommit, cache, runner, load })}\n`;
 }
 
 export async function main(args: string[]): Promise<void> {
@@ -644,6 +715,14 @@ export function parseDeliveryScopeIntakes(text: string): DeliveryScopeIntake[] {
         throw new Error("scope, valid authorizedAt, and known category are required");
       if (category !== "phone-release" && !intake.exclusionReason?.trim())
         throw new Error("an exclusion reason must be recorded at intake");
+      if (category === "phone-release" && !intake.requiredTickets?.length)
+        throw new Error("phone-release intake must preserve the approved ticket list");
+      if (
+        intake.requiredTickets &&
+        new Set(intake.requiredTickets.map((ticket) => ticket.replace(/^#/, ""))).size !==
+          intake.requiredTickets.length
+      )
+        throw new Error("approved ticket list must not contain duplicates");
       return [intake];
     } catch (error) {
       throw new Error(`Invalid delivery intake on line ${index + 1}: ${String(error)}`, {

@@ -48,7 +48,18 @@ GITHUB_REPOSITORY=LeoPerez8/wave node scripts/ci/delivery-github.ts scope-2026-1
 ```
 
 The collector reads all pages of review state and public workflow/release metadata, including job
-attempts and successful jobs, without copying logs. Run it for each merged release. It verifies the public
-APK asset digest against the sealed provenance record before marking the upload signed. A
-controlled trial must use the separate `report-controlled` path and sample type; it is never added
-to the field cohort.
+attempts and successful jobs, without copying logs. Pass the full 40-character APK source commit
+SHA, not an abbreviated hash. It requires the release tag to resolve to that exact commit. It downloads both public release assets into a temporary directory and requires
+the sealed record's repository, full source SHA, tag, full-build status and `ti` channel to match.
+It hashes the downloaded APK, checks the GitHub asset digest and byte length, and runs Android
+`apksigner verify` to require one v3 signer with Wave's pinned release certificate. Set
+`WAVE_APKSIGNER` when `apksigner` is not on `PATH` (on Windows, point it at the Android SDK's
+`build-tools/<version>/apksigner.bat`). The collector also resolves every approved intake ticket
+to a merged PR and checks that its merge SHA is an ancestor of the release source. Missing or
+contradictory observations remain undelivered. Run it for each release candidate; an intermediate
+tag cannot close the scope unless it contains the entire approved set.
+
+For a cohort report, every phone-release intake must preserve `requiredTickets`; the delivered
+evidence must contain exactly that set. Do not edit event rows to repair missing evidence. Rerun
+the collector against the public release instead. A controlled trial must use the separate
+`report-controlled` path and sample type; it is never added to the field cohort.

@@ -22,8 +22,14 @@ test("a frozen cohort includes consecutive eligible scope intakes and reports ex
       scope: `scope-${index + 1}`,
       authorizedAt: new Date(Date.parse("2026-01-01T01:00:00Z") + index * 60_000).toISOString(),
       category: "phone-release" as const,
+      requiredTickets: ["#1"],
     })),
-    { scope: "scope-21", authorizedAt: "2026-01-01T02:00:00Z", category: "phone-release" as const },
+    {
+      scope: "scope-21",
+      authorizedAt: "2026-01-01T02:00:00Z",
+      category: "phone-release" as const,
+      requiredTickets: ["#1"],
+    },
   ];
   const report = buildDeliveryCohortReport(intakes, [], "2026-01-03T00:00:00Z");
   assert.equal(report.scopes.length, 20);
@@ -42,6 +48,7 @@ test("future authorizations do not enroll early and percentiles wait for the fix
     scope: `scope-${index + 1}`,
     authorizedAt: new Date(Date.parse("2026-01-01T00:00:00Z") + index * 60_000).toISOString(),
     category: "phone-release" as const,
+    requiredTickets: ["#1"],
   }));
   const beforeTwentieth = buildDeliveryCohortReport(intakes, [], "2026-01-01T00:18:30Z");
   assert.equal(beforeTwentieth.scopes.length, 19);
@@ -62,6 +69,7 @@ test("nearest-rank p75 distinguishes 15 of 20 from 14 of 20 and keeps later comp
     scope: `scope-${index + 1}`,
     authorizedAt: new Date(start + index * 60_000).toISOString(),
     category: "phone-release" as const,
+    requiredTickets: ["#1"],
   }));
   const deliveryEvents = (fastCount: number, minutes = 10) =>
     intakes.flatMap((intake, index) => {
@@ -130,6 +138,7 @@ test("cancelled and overdue missing deliveries are unbounded at the frozen snaps
     scope: `scope-${index + 1}`,
     authorizedAt: new Date(start + index * 60_000).toISOString(),
     category: "phone-release" as const,
+    requiredTickets: ["#1"],
   }));
   const events = [
     event("completed", "2026-01-01T00:10:00Z", { scope: "scope-1", outcome: "cancelled" }),
@@ -147,6 +156,7 @@ test("live deliveries over 20 minutes and overdue undelivered scopes are visible
     scope: `scope-${index + 1}`,
     authorizedAt: new Date(start + index * 60_000).toISOString(),
     category: "phone-release" as const,
+    requiredTickets: ["#1"],
   }));
   const report = buildDeliveryCohortReport(
     intakes,
@@ -179,6 +189,7 @@ test("cohort report freezes all observations at the evaluated snapshot and ignor
     scope: `scope-${index + 1}`,
     authorizedAt: new Date(start + index * 60_000).toISOString(),
     category: "phone-release" as const,
+    requiredTickets: ["#1"],
   }));
   const snapshot = new Date(start + 19 * 60_000 + 24 * 60 * 60_000).toISOString();
   const cutoff = new Date(Date.parse(snapshot) + 1).toISOString();
@@ -246,9 +257,16 @@ test("cohort report freezes all observations at the evaluated snapshot and ignor
 test("intake parsing requires the eligibility reason to be recorded when excluding a scope", () => {
   assert.deepEqual(
     parseDeliveryScopeIntakes(
-      '{"scope":"#1","authorizedAt":"2026-01-01T00:00:00Z","category":"phone-release"}',
+      '{"scope":"#1","authorizedAt":"2026-01-01T00:00:00Z","category":"phone-release","requiredTickets":["#1"]}',
     ),
-    [{ scope: "#1", authorizedAt: "2026-01-01T00:00:00Z", category: "phone-release" }],
+    [
+      {
+        scope: "#1",
+        authorizedAt: "2026-01-01T00:00:00Z",
+        category: "phone-release",
+        requiredTickets: ["#1"],
+      },
+    ],
   );
   assert.throws(
     () =>
@@ -314,6 +332,21 @@ const event = (
   kind,
   at,
   source: "fixture",
+  ...(kind === "release-public" || kind === "apk-uploaded"
+    ? {
+        commit: "a".repeat(40),
+        mergeCommit: "a".repeat(40),
+        ...(kind === "apk-uploaded"
+          ? {
+              apkSha256: "b".repeat(64),
+              apkSize: 100,
+              signerSha256: "80cee0c33afc558f4b130433c78035bba0f966f1c8f0fce422f587e245fcde65",
+              publicUrl: "https://github.com/LeoPerez8/wave/releases/download/v/test.apk",
+              approvedTickets: ["#1"],
+            }
+          : {}),
+      }
+    : {}),
   ...extra,
 });
 
