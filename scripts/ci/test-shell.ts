@@ -14,10 +14,10 @@ export const fixtureShellPath = (
     env.ProgramFiles && win32.join(env.ProgramFiles, "Git", "bin", "bash.exe"),
     env["ProgramFiles(x86)"] && win32.join(env["ProgramFiles(x86)"], "Git", "bin", "bash.exe"),
     ...(env.PATH ?? "").split(";").flatMap((entry) => {
-      const candidates: string[] = [];
+      const paths: string[] = [];
       let ancestor = win32.resolve(entry);
       for (let depth = 0; depth < 5; depth += 1) {
-        candidates.push(
+        paths.push(
           win32.join(ancestor, "bin", "bash.exe"),
           win32.join(ancestor, "usr", "bin", "bash.exe"),
         );
@@ -25,7 +25,7 @@ export const fixtureShellPath = (
         if (parent === ancestor) break;
         ancestor = parent;
       }
-      return candidates;
+      return paths;
     }),
   ].filter((path): path is string => Boolean(path));
 
@@ -40,3 +40,13 @@ export const fixtureShellPath = (
 
 export const fixtureShell = (env: NodeJS.ProcessEnv = process.env): string =>
   fixtureShellPath(process.platform, env);
+
+// Git for Windows' launcher prepends its own Git even when a fixture supplies a stub.
+// Put the fixture first inside Bash, after startup and drive-letter conversion.
+export const fixtureArguments = (bin: string, ...args: string[]) => [
+  "-c",
+  'set -e; stub=$(cd "$1" && pwd); shift; export PATH="$stub:$PATH"; exec "$BASH" "$@"',
+  "fixture",
+  bin,
+  ...args,
+];

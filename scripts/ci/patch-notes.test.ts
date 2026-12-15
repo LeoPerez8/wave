@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { fixtureShell } from "./test-shell.ts";
+import { fixtureArguments, fixtureShell } from "./test-shell.ts";
 import { patchNotes, type MergedPr } from "./patch-notes.ts";
 
 const pr = (number: number, fields: Partial<MergedPr> = {}): MergedPr => ({
@@ -336,15 +336,14 @@ describe("patch-notes.sh for the desktop", () => {
       if (name === "one") git("tag", "v1.0.0-ti");
     }
     const bin = join(dir, "bin");
-    execFileSync("mkdir", ["-p", bin], { windowsHide: true });
+    mkdirSync(bin);
     writeFileSync(join(bin, "gh"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
     const [localized, release] = [join(dir, "desktop.json"), join(dir, "desktop.md")];
-    const result = spawnSync(fixtureShell(), [shell], {
+    const result = spawnSync(fixtureShell(), fixtureArguments(bin, shell), {
       cwd: dir,
       encoding: "utf8",
       env: {
         ...process.env,
-        PATH: `${bin}:${process.env.PATH}`,
         GITHUB_REPOSITORY: "o/r",
         IS_TI: "true",
         DESKTOP_NOTES_FILE: localized,

@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { fixtureShell } from "./test-shell.ts";
+import { fixtureArguments, fixtureShell } from "./test-shell.ts";
 
 import {
   admitDesktop,
@@ -89,11 +89,10 @@ esac
   chmodSync(join(dir, "gh"), 0o755);
   const output = join(dir, "output");
   writeFileSync(output, "");
-  const result = spawnSync(fixtureShell(), [script, tag, join(dir, "out")], {
+  const result = spawnSync(fixtureShell(), fixtureArguments(dir, script, tag, join(dir, "out")), {
     encoding: "utf8",
     env: {
       ...process.env,
-      PATH: `${dir}:${process.env.PATH}`,
       GITHUB_REPOSITORY: "o/r",
       GITHUB_OUTPUT: output,
     },
