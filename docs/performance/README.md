@@ -204,6 +204,9 @@ JavaScript saw that key, not when it was pressed.
 interval, so ask for it by name. Its return starts the rescan, a sync and any import's next
 answers; the tab tap measures navigation while they run.
 
+`now-playing-return` runs by name. It backgrounds Wave, times the launcher return, then opens and closes
+Now Playing before leaving again. Use `now-playing-first` for the first open after process startup.
+
 The soak scenarios (#318) aren't part of `all` either: they repeat one cycle at length to show
 whether memory keeps growing. Each reads `dumpsys meminfo` six times spread over its cycles (after
 the warm-up, then evenly to the last cycle; `--iterations` stretches or shortens them), and each

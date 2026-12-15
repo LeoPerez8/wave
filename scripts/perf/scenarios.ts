@@ -103,6 +103,10 @@ export interface ScenarioConfig {
   readonly ytArtist?: string | null;
   /** A song on Library › Songs' first screen, by the start of its row's label, that hold-song holds. */
   readonly song?: string | null;
+  /** A card on Home's first screen, by the start of its label, that hold-home-card holds (#2246). */
+  readonly homeCard?: string | null;
+  /** An item on the Library tab's first screen, by the start of its label, that hold-library-row holds. */
+  readonly libraryRow?: string | null;
 }
 
 export interface Scenario {
@@ -126,6 +130,10 @@ export interface Scenario {
   readonly needsPlaylist?: boolean;
   /** Needs the fixture's song (`--song`). */
   readonly needsSong?: boolean;
+  /** Needs the fixture's Home card (`--home-card`). */
+  readonly needsHomeCard?: boolean;
+  /** Needs the fixture's Library item (`--library-row`). */
+  readonly needsLibraryRow?: boolean;
   /** Part of the glass comparison (#316), run with `--scenario glass`, not with `all`. */
   readonly glass?: boolean;
   /** Not part of `all` (it takes minutes): run it by name. */
@@ -526,6 +534,42 @@ export const SCENARIOS: readonly Scenario[] = [
     needsSong: true,
   },
   {
+    name: "hold-home-card",
+    readOnly: true,
+    byName: true,
+    summary:
+      "Home: the fixture's card held until its menu opens, then the back key closes it (#2239, #2246).",
+    setup: [{ kind: "tap", target: tab("Home") }],
+    steps: ({ homeCard }) => [
+      {
+        measure: "menu",
+        action: { kind: "hold", target: { descPrefix: homeCard ?? "" }, durationMs: 800 },
+      },
+    ],
+    teardown: [{ kind: "back" }],
+    iterations: 10,
+    warmup: 1,
+    needsHomeCard: true,
+  },
+  {
+    name: "hold-library-row",
+    readOnly: true,
+    byName: true,
+    summary:
+      "The Library tab: the fixture's item held until its menu opens, then the back key closes it (#2239, #2246).",
+    setup: [{ kind: "tap", target: tab("Library") }],
+    steps: ({ libraryRow }) => [
+      {
+        measure: "menu",
+        action: { kind: "hold", target: { descPrefix: libraryRow ?? "" }, durationMs: 800 },
+      },
+    ],
+    teardown: [{ kind: "back" }],
+    iterations: 10,
+    warmup: 1,
+    needsLibraryRow: true,
+  },
+  {
     name: "push-empty",
     readOnly: true,
     summary:
@@ -652,6 +696,18 @@ export const SCENARIOS: readonly Scenario[] = [
     summary: "Mini player › Now Playing, then its Close button.",
     steps: () => [OPEN_NOW_PLAYING, CLOSE_NOW_PLAYING],
     iterations: 10,
+    warmup: 1,
+  },
+  {
+    name: "now-playing-return",
+    summary: "Background Wave, resume its activity, then open and close Now Playing.",
+    steps: () => [
+      { measure: "return", action: { kind: "resume" } },
+      OPEN_NOW_PLAYING,
+      CLOSE_NOW_PLAYING,
+    ],
+    byName: true,
+    iterations: 5,
     warmup: 1,
   },
   {

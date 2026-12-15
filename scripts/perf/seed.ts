@@ -3,7 +3,7 @@
 //        [--albums <n>] [--playlists <n>] [--entries <n>] [--videos <n>] [--plays <n>]
 //        [--follows <n>] [--releases <n>] [--queue <n>] [--favorites <n>] [--stale]
 //        [--keep-music] [--no-launch]
-//        [--local <dir>]
+//        [--local <dir>] [--database <wave.db> [--settings <ExpoSQLiteStorage>]]
 //
 // Writes tagged MP3s under Music/Wave Seed and a database holding them (through the
 // client's migrations and store), pushes both with `adb root`, and launches Wave on it.
@@ -11,8 +11,13 @@
 // them, and a saved queue of songs that play through waits paused (perf.ts --playing plays it). --stale gives the database other modified times than
 // the files', so the scan at launch reads every file again (the no-duplicates check).
 // --local writes the files and the database to <dir> and touches no device.
+// --database pushes a database an earlier --local seed of the same sizes built, over the seed's
+// files already on the device (checked by count), and touches nothing else in Music: a paired run
+// resets Wave between arms in seconds instead of pushing every file again (#2246). The files'
+// sizes and whole-second modified times are what --local wrote, so the scan finds them unchanged.
+// Paired resets pin Full glass so later launches do not switch to Simple after a weak verdict.
 import { execFileSync } from "node:child_process";
-import { mkdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { parseArgs } from "node:util";
@@ -25,7 +30,7 @@ import {
   type ReferenceSize,
   type SeedSong,
 } from "../../packages/client/src/db/referenceSeed.ts";
-import { mp3File, seedAnsweredTour, seedOwnership } from "./seedFiles.ts";
+import { mp3File, seedAnsweredTour, seedDatabases, seedOwnership } from "./seedFiles.ts";
 
 const PACKAGE = "dev.leoperez.wave";
 const MUSIC = "/storage/emulated/0/Music";
@@ -53,8 +58,20 @@ const { values } = parseArgs({
     "keep-music": { type: "boolean", default: false },
     "no-launch": { type: "boolean", default: false },
     local: { type: "string" },
+    database: { type: "string" },
+    settings: { type: "string" },
   },
 });
+const prebuilt = values.database;
+if (values.settings !== undefined && prebuilt === undefined)
+  throw new Error("--settings needs the matching Library fixture passed with --database");
+if (prebuilt !== undefined)
+  for (const [source] of seedDatabases(DATABASE, prebuilt, values.settings))
+    if (!statSync(source).isFile()) throw new Error(`Expected a fixture file at ${source}`);
+if (prebuilt !== undefined && (values.local !== undefined || values.stale))
+  throw new Error(
+    "--database pushes a database already built: build it with --local (and --stale) first",
+  );
 
 const scale = Number(values.scale ?? 1);
 const sized = (option: string | undefined, reference: number): number => {
@@ -103,14 +120,16 @@ step(
     `${size.knownVideos} known videos, ${size.plays} plays, ${size.follows} followed artists ` +
     `with ${size.releasesPerFollow} releases each, a queue of ${size.queue}`,
 );
-rmSync(local, { recursive: true, force: true });
-for (const song of catalogue.songs) {
-  const file = join(staged, song.file);
-  mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file, mp3File(song));
-  utimesSync(file, FILE_TIME_S, FILE_TIME_S);
+if (prebuilt === undefined) {
+  rmSync(local, { recursive: true, force: true });
+  for (const song of catalogue.songs) {
+    const file = join(staged, song.file);
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, mp3File(song));
+    utimesSync(file, FILE_TIME_S, FILE_TIME_S);
+  }
+  step(`Wrote ${catalogue.songs.length} files to ${staged}`);
 }
-step(`Wrote ${catalogue.songs.length} files to ${staged}`);
 
 const root = `${MUSIC}/${SEED_FOLDER}`;
 /** Each song's size and modified time on the device, read back after the push. */
@@ -140,11 +159,13 @@ if (values.local === undefined) {
   }
   shell(`am force-stop ${PACKAGE}`);
 
-  step(values["keep-music"] ? `Replacing ${root}` : `Emptying ${MUSIC}`);
-  shell(values["keep-music"] ? `rm -rf ${quote(root)}` : `rm -rf ${MUSIC}/* ${MUSIC}/.[!.]*`);
-  shell(`mkdir -p ${MUSIC}`);
-  adb("push", staged, `${MUSIC}/`);
-  step("Pushed the files");
+  if (prebuilt === undefined) {
+    step(values["keep-music"] ? `Replacing ${root}` : `Emptying ${MUSIC}`);
+    shell(values["keep-music"] ? `rm -rf ${quote(root)}` : `rm -rf ${MUSIC}/* ${MUSIC}/.[!.]*`);
+    shell(`mkdir -p ${MUSIC}`);
+    adb("push", staged, `${MUSIC}/`);
+    step("Pushed the files");
+  }
 
   const onDevice = new Map<string, { sizeBytes: number; modifiedAt: number }>();
   for (const line of shell(`find ${quote(root)} -type f -exec stat -c '%s %Y %n' {} +`).split(
@@ -161,18 +182,20 @@ if (values.local === undefined) {
 }
 
 const stale = values.stale;
-const database = await buildReferenceDatabase(catalogue, {
-  root,
-  scanRoot: MUSIC,
-  facts: (song) => {
-    const held = facts(song);
-    return stale ? { ...held, modifiedAt: held.modifiedAt - 60_000 } : held;
-  },
-  now: Date.now(),
-});
-const databaseFile = join(local, "wave.db");
-writeFileSync(databaseFile, database);
-step(`Built the database (${(database.length / 1_048_576).toFixed(1)} MB)`);
+const databaseFile = prebuilt ?? join(local, "wave.db");
+if (prebuilt === undefined) {
+  const database = await buildReferenceDatabase(catalogue, {
+    root,
+    scanRoot: MUSIC,
+    facts: (song) => {
+      const held = facts(song);
+      return stale ? { ...held, modifiedAt: held.modifiedAt - 60_000 } : held;
+    },
+    now: Date.now(),
+  });
+  writeFileSync(databaseFile, database);
+  step(`Built the database (${(database.length / 1_048_576).toFixed(1)} MB)`);
+}
 
 if (values.local === undefined) {
   const owner = shell(`stat -c %u /data/data/${PACKAGE}`).trim();
@@ -180,9 +203,10 @@ if (values.local === undefined) {
   // Nothing of the app's earlier state stays (caches, settings, mixes): only the seed.
   shell(`pm clear ${PACKAGE}`);
   shell(`mkdir -p ${DATABASE}`);
-  adb("push", databaseFile, `${DATABASE}/wave.db`);
+  for (const [source, target] of seedDatabases(DATABASE, databaseFile, values.settings))
+    adb("push", source, target);
   // The welcome tour isn't measured: answered, no card opens over a run's first screen (#1649).
-  shell(seedAnsweredTour({ pkg: PACKAGE }));
+  shell(seedAnsweredTour({ pkg: PACKAGE, fullGlass: prebuilt !== undefined }));
   shell(seedOwnership({ pkg: PACKAGE, owner }));
   shell(`appops set ${PACKAGE} MANAGE_EXTERNAL_STORAGE allow`);
   shell(`pm grant ${PACKAGE} android.permission.POST_NOTIFICATIONS 2>/dev/null; true`);

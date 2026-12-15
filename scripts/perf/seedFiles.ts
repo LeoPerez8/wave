@@ -108,6 +108,17 @@ export const seedOwnership = ({ pkg, owner }: { pkg: string; owner: string }): s
 /** expo-sqlite's key-value store (`expo-sqlite/kv-store`), where Wave keeps its settings. */
 const KEY_VALUE_STORE = "ExpoSQLiteStorage";
 
+/** Database files to push before the tour is answered and both files are assigned to the app. */
+export const seedDatabases = (
+  directory: string,
+  library: string,
+  settings?: string,
+): [string, string][] => {
+  const files: [string, string][] = [[library, `${directory}/wave.db`]];
+  if (settings !== undefined) files.push([settings, `${directory}/${KEY_VALUE_STORE}`]);
+  return files;
+};
+
 /**
  * The welcome tour, answered: the account invitation and each tour card (`firstRun.*`, as
  * `src/sync/signInInvitation.tsx` keeps them). The seed opens Wave with all-files access, which Wave
@@ -124,5 +135,16 @@ export const answeredTourSql =
   ";";
 
 /** The root shell command that writes [answeredTourSql] into [pkg]'s key-value store. */
-export const seedAnsweredTour = ({ pkg }: { pkg: string }): string =>
-  `sqlite3 /data/data/${pkg}/files/SQLite/${KEY_VALUE_STORE} "${answeredTourSql}"`;
+export const seedAnsweredTour = ({
+  pkg,
+  fullGlass,
+}: {
+  pkg: string;
+  fullGlass?: boolean;
+}): string => {
+  // A weak verdict can otherwise change the effects between scenarios on the same install.
+  const effects = fullGlass
+    ? " INSERT OR REPLACE INTO storage (key,value) VALUES ('wave.phoneEffects.fullGlass','on');"
+    : "";
+  return `sqlite3 /data/data/${pkg}/files/SQLite/${KEY_VALUE_STORE} "${answeredTourSql}${effects}"`;
+};

@@ -67,6 +67,13 @@ export type MeasuredStep = StepRecord & {
   readonly inputLoads?: readonly string[];
   /** Both ends of a viewport revision on the JS clock. A missing end remains visible. */
   readonly viewportMarks?: readonly { name: string; at: number; detail: string }[];
+  /** Only for --perfetto. A frame token without a display clock needs the trace's surface match. */
+  readonly pendingFrames?: readonly {
+    token: string;
+    window: string;
+    completedMs: number;
+    deadlineMs: number | null;
+  }[];
   readonly displayFrames?: readonly {
     token: string;
     atMs: number;

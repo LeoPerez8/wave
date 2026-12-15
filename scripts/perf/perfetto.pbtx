@@ -32,6 +32,7 @@ data_sources: {
       atrace_categories: "input"
       atrace_categories: "dalvik"
       atrace_categories: "binder_driver"
+      atrace_categories: "aidl"
       atrace_categories: "hal"
       atrace_categories: "res"
       atrace_categories: "ss"
