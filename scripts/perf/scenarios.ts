@@ -183,6 +183,8 @@ export const localTarget = (target: Target, locale: Locale): Target => {
 
 /** What search-typing types: four keystrokes, each narrowing the last one's results. */
 const SEARCH_TYPED = "love";
+/** Unique to the dated seed, so the ordinary reference playlist cannot stand in for it. */
+export const RELEASE_PLAYLIST = "A Date Archive";
 const route: Expect = { mark: "route" };
 
 /**
@@ -436,6 +438,17 @@ export const SCENARIOS: readonly Scenario[] = [
     iterations: 10,
     warmup: 1,
     needsPlaylist: true,
+  },
+  {
+    name: "push-release-playlist",
+    byName: true,
+    summary:
+      "Open the 1,000-song release-date seed after a fresh launch. Route latency excludes late date updates; inspect the trace too.",
+    coldEachIteration: true,
+    setup: [{ kind: "tap", target: tab("Playlists") }],
+    steps: () => pushPop({ text: RELEASE_PLAYLIST }),
+    iterations: 3,
+    warmup: 0,
   },
   {
     name: "push-appearance",
