@@ -32,14 +32,16 @@ data class HomeViewportSection(val id: String, val presentation: String, val car
 data class HomeViewportTicket(val day: String, val month: String, val weekday: String, val time: String?, val city: String, val venue: String, val cardWidth: Int, val stubWidth: Int)
 
 /**
- * A card. [pressLabel] names its tap for TalkBack. [menu] is Core's whole long-press plan, published
+ * A card. [artworkRevision] keys its cached cover with [artwork]. [pressLabel] names its tap for TalkBack. [menu] is Core's whole long-press plan, published
  * ahead of input so a hold opens the Activity's native menu host without asking JavaScript;
  * [menuLabel] names that hold for TalkBack. No [menu], or [selecting], and the card has no hold.
  */
 data class HomeViewportCard(val id: String, val presentation: String, val title: String, val detail: String,
   val artwork: String?, val accessibilityLabel: String, val pressLabel: String, val menu: NativeMenuPlan? = null,
   val menuLabel: String? = null, val selected: Boolean = false, val selecting: Boolean = false, val width: Int = 104,
-  val ticket: HomeViewportTicket? = null) {
+  val ticket: HomeViewportTicket? = null,
+  /** What the cover's image is besides its URI: a new one drops the cached image even at the same URI. */
+  val artworkRevision: String? = null) {
   val holds: Boolean get() = menu != null && !selecting
 }
 
@@ -72,6 +74,7 @@ class HomeViewportHost(private val maxCards: Int = 240) {
       card.id.isNotBlank() && card.id.length <= 256 && card.title.isNotBlank() && card.title.length <= 512 &&
         card.detail.length <= 2048 && card.accessibilityLabel.isNotBlank() && card.accessibilityLabel.length <= 2048 &&
         card.pressLabel.isNotBlank() && card.pressLabel.length <= 2048 && (card.artwork?.length ?: 0) <= 2048 &&
+        (card.artworkRevision?.length ?: 0) <= 128 &&
         card.presentation == section.presentation &&
         (card.menu == null || (card.menu.valid && card.menu.rows.isNotEmpty() && !card.menuLabel.isNullOrBlank() && card.menuLabel.length <= 2048)) &&
         when (card.presentation) {

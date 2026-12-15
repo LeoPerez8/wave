@@ -33,7 +33,7 @@ internal object HomeViewportJson {
       card.optJSONObject("ticket")?.let { ticket -> HomeViewportTicket(
         ticket.getString("day"), ticket.getString("month"), ticket.getString("weekday"), ticket.text("time"),
         ticket.getString("city"), ticket.getString("venue"), ticket.getInt("cardWidth"), ticket.getInt("stubWidth"),
-      ) })
+      ) }, card.text("artworkRevision"))
   }
 
   private fun JSONObject.text(key: String): String? = if (isNull(key)) null else optString(key).takeUnless { it.isEmpty() }

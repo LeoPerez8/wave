@@ -28,6 +28,7 @@ import { ytSongMenuChoices } from "@/ytmusic/YtSongActions";
 import { HomeViewport } from "./NativeHomeViewport";
 import { showActions, showCardWidth, showStubWidth } from "./UpcomingShows";
 import {
+  artworkRevision,
   showTicketRowHeight,
   showWindow,
   type HomeCardMenu,
@@ -92,6 +93,9 @@ function NativeShowsSection() {
         title: artist.name,
         detail: "",
         artwork: artworkUri({ photo: photos.get(artist.name) ?? null }, "thumbnail") ?? null,
+        ...(photos.has(artist.name)
+          ? { artworkRevision: String(photos.get(artist.name)!.revision) }
+          : {}),
         ticket: {
           day: date.day,
           month: date.month,
@@ -136,6 +140,7 @@ type Entry = {
   title: string;
   detail: string;
   artwork: string | null;
+  revision?: string | undefined;
   accessible: string;
   item: ReturnType<typeof trackItem> | ReturnType<typeof ytTrackItem>;
   press: () => void;
@@ -164,7 +169,7 @@ export const NativeMagicQueuePage = memo(function NativeMagicQueuePage({
 }) {
   const { strings } = useLocalisation();
   const { fontScale } = useWindowDimensions();
-  // The menus plan from the stars and dislikes: followed, so a plan is never stale on screen.
+  // The menus plan from the followed stars and dislikes, so a plan is never stale on screen.
   const favorites = useLiveFavoriteIds();
   const disliked = useDislikedSongs();
   const lookups = useLyricsAndGenreLookupsEnabled();
@@ -177,17 +182,20 @@ export const NativeMagicQueuePage = memo(function NativeMagicQueuePage({
       list.push(entry);
     };
     const size = PixelRatio.getPixelSizeForLayoutSize(magicQueueGrid(width, fontScale).size);
-    const addLibrary = (song: PlayableSongRow) =>
+    const addLibrary = (song: PlayableSongRow) => {
+      const artwork = artworkUri(song, size) ?? null;
       add({
         id: `track:${song.id}`,
         title: song.title,
         detail: song.artist,
-        artwork: artworkUri(song, size) ?? null,
+        artwork,
+        revision: artworkRevision(artwork),
         accessible: strings.discover.startMagicQueue(song.title, song.artist, song.album),
         item: trackItem(song),
         press: () => startMagicQueueFrom(song),
         library: song,
       });
+    };
     const addStream = (song: YtAlbumSong) => {
       const artist = ytSongArtist(song);
       add({
@@ -245,7 +253,7 @@ export const NativeMagicQueuePage = memo(function NativeMagicQueuePage({
         const target = { kind: "track", items: [{ song: library }] } as const;
         nextMenus.set(entry.id, {
           title: library.title,
-          entries: songMenuEntriesNow(target, { onSelect }, missingSound),
+          entries: songMenuEntriesNow(target, { onSelect }, missingSound, { favorites, disliked }),
           run: (action) =>
             songMenuActions(target, { finish: nothing, onSelect }, missingSound)
               .find((one) => one.action === action)
@@ -269,6 +277,7 @@ export const NativeMagicQueuePage = memo(function NativeMagicQueuePage({
         title: entry.title,
         detail: entry.detail,
         artwork: entry.artwork,
+        ...(entry.revision === undefined ? {} : { artworkRevision: entry.revision }),
         width: Math.floor(layout.size),
         selecting,
         selected: selecting && selection.isChecked(entry.item),
@@ -286,7 +295,6 @@ export const NativeMagicQueuePage = memo(function NativeMagicQueuePage({
       columns: layout.columns,
     };
     return { section: page, menus: nextMenus, presses: nextPresses };
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- the plans read the stars and dislikes from their stores: a change of either plans again
   }, [
     entries,
     width,

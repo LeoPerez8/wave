@@ -156,16 +156,23 @@ internal abstract class HomeCardView(context: Context, private val owner: HomeCa
     if (face != null) typeface = face
   }
 
-  /** A cover whose request is resubmitted only when its URI or decoded edge changes. */
-  protected class Cover(context: Context) : SimpleDraweeView(context) {
+  /**
+   * A cover whose request is resubmitted only when its URI, revision or decoded edge changes. A
+   * new revision at the same URI (an artist photo fetched again keeps its path) first drops the
+   * cached image, so the edit shows at once instead of Fresco's copy of the old one.
+   */
+  class Cover(context: Context) : SimpleDraweeView(context) {
     private var uri: String? = null
+    private var revision: String? = null
     private var edge = 0
 
     init { scaleType = ImageView.ScaleType.CENTER_CROP }
 
-    fun load(next: String?, nextEdge: Int) {
-      if (next == uri && nextEdge == edge && (next == null || controller != null)) return
+    fun load(next: String?, nextRevision: String?, nextEdge: Int) {
+      if (next == uri && nextRevision == revision && nextEdge == edge && (next == null || controller != null)) return
+      if (next != null && next == uri && nextRevision != revision) evict(Uri.parse(next))
       uri = next
+      revision = nextRevision
       edge = nextEdge
       controller = next?.let {
         val request = ImageRequestBuilder.newBuilderWithSource(Uri.parse(it))
@@ -176,12 +183,15 @@ internal abstract class HomeCardView(context: Context, private val owner: HomeCa
 
     fun clear() {
       uri = null
+      revision = null
       edge = 0
       controller = null
     }
   }
 
   companion object {
+    /** Drops [Uri]'s images from Fresco's caches; tests watch it. */
+    @JvmStatic var evict: (Uri) -> Unit = { Fresco.getImagePipeline().evictFromCache(it) }
     val LIGHT: Typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
     val MEDIUM: Typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
   }
@@ -196,7 +206,7 @@ internal class TicketCardView(context: Context, owner: HomeCardOwner) : HomeCard
   val time = line(13f, 1, MEDIUM)
   private val perforation = TicketPerforation(context)
   private val avatarGround = GradientDrawable().apply { shape = GradientDrawable.OVAL }
-  private val cover = Cover(context)
+  val cover = Cover(context)
   val initial = line(18f, 1).apply { gravity = Gravity.CENTER }
   val title = line(16f, 2, MEDIUM).apply { setPadding(0, dp(8), 0, 0) }
   val city = line(13f, 2)
@@ -259,7 +269,7 @@ internal class TicketCardView(context: Context, owner: HomeCardOwner) : HomeCard
     initial.text = card.title.take(1).uppercase()
     initial.setTextColor(colors.foreground)
     initial.visibility = if (card.artwork == null) VISIBLE else GONE
-    cover.load(card.artwork, dp(40).coerceAtLeast(1))
+    cover.load(card.artwork, card.artworkRevision, dp(40).coerceAtLeast(1))
     cover.visibility = if (card.artwork == null) GONE else VISIBLE
     city.text = ticket.city
     city.setTextColor(colors.foreground)
@@ -296,7 +306,7 @@ internal class SongCardView(context: Context, owner: HomeCardOwner) : HomeCardVi
     coverGround.setColor(colors.fill)
     if (card.selected) backdrop.setStroke(dp(2), colors.accent) else backdrop.setStroke(0, Color.TRANSPARENT)
     foreground = if (card.selected) backdrop else null
-    cover.load(card.artwork, dp(card.width).coerceAtLeast(1))
+    cover.load(card.artwork, card.artworkRevision, dp(card.width).coerceAtLeast(1))
     title.text = card.title
     title.setTextColor(colors.foreground)
     detail.text = card.detail

@@ -23,7 +23,7 @@ class HomeViewportView(context: Context, appContext: AppContext) : ExpoView(cont
   private val host = HomeViewportHost()
   private val main = Handler(Looper.getMainLooper())
   private val lock = Any()
-  private var pending: Pair<HomeViewportSnapshot, HomeViewportChange>? = null
+  private var pending: Pending? = null
   private var sequence = 0L
   private val shelf = HomeShelf(context, object : HomeShelf.Listener {
     override fun action(cardId: String, action: String, revision: Long, command: NativeMenuCommand?) {
@@ -51,19 +51,29 @@ class HomeViewportView(context: Context, appContext: AppContext) : ExpoView(cont
   fun setSnapshot(json: String?) {
     if (json == null) return
     decoder.execute {
+      val started = System.nanoTime()
       val next = HomeViewportJson.decode(json) ?: return@execute
       val change = host.publish(next) ?: return@execute
+      val decodeMs = (System.nanoTime() - started) / 1e6
       val schedule = synchronized(lock) {
         val waiting = pending
-        pending = next to (waiting?.second?.let { HomeViewportChange(it.section || change.section, it.cardIds + change.cardIds) } ?: change)
+        pending = Pending(next, waiting?.change?.let { HomeViewportChange(it.section || change.section, it.cardIds + change.cardIds) } ?: change,
+          (waiting?.decodeMs ?: 0.0) + decodeMs)
         waiting == null
       }
       if (schedule) main.post {
-        val (snapshot, changes) = synchronized(lock) { pending.also { pending = null } } ?: return@post
-        shelf.publish(snapshot, changes)
+        val applying = synchronized(lock) { pending.also { pending = null } } ?: return@post
+        val applied = System.nanoTime()
+        shelf.publish(applying.snapshot, applying.change)
+        // The publish's cost on each side of the bridge, for #2254: one event per applied snapshot.
+        onTiming(mapOf("publish" to applying.snapshot.revision.toDouble(), "gesture" to 0.0,
+          "decodeMs" to applying.decodeMs, "applyMs" to (System.nanoTime() - applied) / 1e6))
       }
     }
   }
+
+  /** The newest accepted snapshot not yet applied, every card changed since the last applied, and their decode time. */
+  private class Pending(val snapshot: HomeViewportSnapshot, val change: HomeViewportChange, val decodeMs: Double)
 
   private companion object {
     val decoder = Executors.newSingleThreadExecutor { runnable ->

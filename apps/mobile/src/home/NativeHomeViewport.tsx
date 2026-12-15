@@ -18,6 +18,10 @@ import {
 } from "./homeViewport";
 
 interface MenuTiming {
+  /** A publish the shelf applied: its revision, decode-and-diff and apply times. */
+  readonly publish?: number;
+  readonly decodeMs?: number;
+  readonly applyMs?: number;
   readonly gesture: number;
   readonly phase?: "open" | "focus" | "dismiss";
   readonly atMs?: number;
@@ -100,6 +104,7 @@ export function HomeViewport({
     return next;
   }, [section, menus, language]);
   const signature = useMemo(() => {
+    const started = performance.now();
     const body = homeViewportBody({
       longPressDelayMs,
       colors: {
@@ -124,7 +129,9 @@ export function HomeViewport({
         }),
       },
     });
-    return body === null ? null : JSON.stringify(body);
+    return body === null
+      ? null
+      : { text: JSON.stringify(body), serializeMs: performance.now() - started };
   }, [
     section,
     plans,
@@ -140,10 +147,33 @@ export function HomeViewport({
     scrim,
   ]);
   // One revision per changed body; the shelf refuses any snapshot older than the one it has.
-  const snapshot = useMemo(
-    () => (signature === null ? null : { revision: ++revisions, signature }),
-    [signature],
-  );
+  // Keyed on the text alone: an equal body serialized again is the same snapshot.
+  const text = signature?.text ?? null;
+  const snapshot = useMemo(() => {
+    if (text === null) return null;
+    const revision = ++revisions;
+    return {
+      revision,
+      text: `{"revision":${revision},${text.slice(1)}`,
+      serializeMs: signature?.serializeMs ?? 0,
+    };
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- the serialize time is the text's own, read with it
+  }, [text]);
+  // What each publish costs the JS side, for #2254's comparison: one mark per new snapshot.
+  useLayoutEffect(() => {
+    if (snapshot === null) return;
+    perfMark(
+      "home.publish",
+      JSON.stringify({
+        shelf: section.id,
+        revision: snapshot.revision,
+        cards: section.cards.length,
+        bytes: snapshot.text.length,
+        serializeMs: snapshot.serializeMs,
+      }),
+    );
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- one mark per snapshot; the section is the one it was made from
+  }, [snapshot]);
   const lastRequest = useRef(0);
   const lastGesture = useRef(0);
   const current = useRef({ plans, menus, onPress, revision: snapshot?.revision ?? 0 });
@@ -154,9 +184,22 @@ export function HomeViewport({
   return (
     <NativeHomeViewport
       {...props}
-      snapshot={`{"revision":${snapshot.revision},${snapshot.signature.slice(1)}`}
+      snapshot={snapshot.text}
       onWindow={({ nativeEvent }) => onFirst?.(nativeEvent.first)}
       onTiming={({ nativeEvent: e }) => {
+        if (e.publish !== undefined) {
+          // The shelf's side of a publish: decoded and diffed off the UI thread, then applied.
+          perfMark(
+            "home.apply",
+            JSON.stringify({
+              shelf: section.id,
+              revision: e.publish,
+              decodeMs: e.decodeMs,
+              applyMs: e.applyMs,
+            }),
+          );
+          return;
+        }
         if (e.phase) {
           perfMark("menu." + e.phase, JSON.stringify({ gesture: e.gesture, atMs: e.atMs }));
           return;

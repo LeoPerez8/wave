@@ -17,6 +17,11 @@ export interface HomeViewportCard {
   readonly title: string;
   readonly detail: string;
   readonly artwork: string | null;
+  /**
+   * What the cover's image is, besides its URI: the shelf drops its cached image when this
+   * changes, even at the same URI (an artist photo fetched again keeps its path).
+   */
+  readonly artworkRevision?: string;
   readonly accessibilityLabel: string;
   /** What TalkBack says a tap does. */
   readonly pressLabel: string;
@@ -94,6 +99,7 @@ const validCard = (card: HomeViewportCard, section: HomeViewportSection): boolea
     !boundedText(card.accessibilityLabel) ||
     !boundedText(card.pressLabel) ||
     (card.artwork !== null && card.artwork.length > 2_048) ||
+    (card.artworkRevision !== undefined && !boundedText(card.artworkRevision, 128)) ||
     card.presentation !== section.presentation ||
     (card.width !== undefined &&
       (!Number.isFinite(card.width) || card.width < 1 || card.width > 1_500))
@@ -141,6 +147,13 @@ export const homeViewportBody = (body: HomeViewportBody): HomeViewportBody | nul
   if (ids.size !== section.cards.length || new Set(items).size !== items.length) return null;
   return section.cards.every((card) => validCard(card, section)) ? body : null;
 };
+
+/**
+ * A Library cover's revision: its content hash, which Wave's artwork files and URIs are named
+ * by, so a cover edited by Fix Song or the tag editor is a new revision. None for a remote URL.
+ */
+export const artworkRevision = (uri: string | null): string | undefined =>
+  uri?.match(/\/(?:thumbnail\/|medium\/)?([0-9a-f]{40})(?:_(?:thumb|medium))?(?:\.[a-z]+)?$/)?.[1];
 
 /**
  * Each card's plan after [previous] (the plans the shelf published last): an unchanged menu keeps

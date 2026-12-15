@@ -13,6 +13,7 @@ import androidx.activity.ComponentActivity
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.facebook.drawee.backends.pipeline.Fresco
+import com.facebook.drawee.controller.AbstractDraweeController
 import expo.modules.wavenative.menu.NativeMenuCommand
 import expo.modules.wavenative.menu.NativeMenuPlan
 import expo.modules.wavenative.menu.NativeMenuRow
@@ -20,6 +21,7 @@ import expo.modules.wavenative.menu.NativeMenus
 import java.time.Duration
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -199,6 +201,29 @@ class HomeShelfTest {
       val position = carousel().getChildAdapterPosition(view)
       assertEquals(View.VISIBLE, view.visibility)
       assertEquals("show:$position", view.card?.id)
+    }
+  }
+
+  @Test fun aCoverEditedAtTheSameUriDropsItsCachedImageAtOnce() {
+    val evicted = mutableListOf<String>()
+    val evict = HomeCardView.evict
+    HomeCardView.evict = { evicted += it.toString() }
+    try {
+      val photo = "file:///data/files/artwork/artists/a_thumb.jpg"
+      publish(shows(1, ticket(1).copy(artwork = photo, artworkRevision = "100")))
+      val cover = ticketAt(0)!!.cover
+      // Fresco re-initialises the old controller in place, giving it a new id per load.
+      val shown = (cover.controller as AbstractDraweeController<*, *>).id
+      assertTrue(evicted.isEmpty())
+      // Same image, rebound for another reason: nothing is resubmitted or dropped.
+      publish(shows(2, ticket(1).copy(artwork = photo, artworkRevision = "100", title = "Renamed")))
+      assertEquals(shown, (cover.controller as AbstractDraweeController<*, *>).id)
+      // Fetched again at the same path: the cached image goes and the cover loads anew.
+      publish(shows(3, ticket(1).copy(artwork = photo, artworkRevision = "200", title = "Renamed")))
+      assertEquals(listOf(photo), evicted)
+      assertNotEquals(shown, (cover.controller as AbstractDraweeController<*, *>).id)
+    } finally {
+      HomeCardView.evict = evict
     }
   }
 

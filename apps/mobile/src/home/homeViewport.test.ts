@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
+  artworkRevision,
   homeMenuCommand,
   homeMenuPlans,
   homeViewportBody,
@@ -201,4 +202,24 @@ test("the carousel's height grows with the text and never shrinks below the stan
   assert.equal(showTicketRowHeight(1), 200);
   assert.equal(showTicketRowHeight(0.85), 200);
   assert.equal(showTicketRowHeight(1.3), 236);
+});
+
+function revisedShelf(revision: string) {
+  return homeViewportBody(
+    body({
+      id: "upcoming-shows",
+      presentation: "show",
+      cards: [{ ...ticket, artworkRevision: revision }],
+    }),
+  );
+}
+
+test("a cover's revision is its content hash, so an edited cover reloads at once", () => {
+  const hash = "0123456789abcdef0123456789abcdef01234567";
+  assert.equal(artworkRevision(`file:///data/files/artwork/${hash}_thumb.jpg`), hash);
+  assert.equal(artworkRevision(`content://dev.leoperez.wave.artwork/medium/${hash}`), hash);
+  assert.equal(artworkRevision("https://lh3.example.com/cover=w226"), undefined);
+  assert.equal(artworkRevision(null), undefined);
+  assert.notEqual(revisedShelf("1765843200000"), null);
+  assert.equal(revisedShelf("x".repeat(129)), null);
 });

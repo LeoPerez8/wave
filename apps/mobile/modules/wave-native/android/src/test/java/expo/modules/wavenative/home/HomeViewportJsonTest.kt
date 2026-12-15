@@ -16,7 +16,7 @@ class HomeViewportJsonTest {
      "colors":{"background":-16777216,"fill":4280427042,"foreground":-1,"secondary":-5592406,"accent":-26368},
      "menuTheme":{"surface":-1,"ink":-16777216,"danger":-65536,"hairline":520093696,"scrim":-16777216},
      "section":{"id":"magic-queue","presentation":"song","columns":2,"cards":[
-       {"id":"track:7","presentation":"song","title":"Song","detail":"Artist","artwork":null,
+       {"id":"track:7","presentation":"song","title":"Song","detail":"Artist","artwork":null,"artworkRevision":"0123abcd",
         "accessibilityLabel":"Start a Magic Queue from Song","pressLabel":"Start a Magic Queue from Song",
         "menuLabel":"More actions","width":120,"selected":false,"selecting":false,
         "menu":{"item":"track:7","revision":2,"title":"Song","rows":[
@@ -34,6 +34,7 @@ class HomeViewportJsonTest {
     assertEquals(-65536, snapshot.menuTheme.danger)
     val card = snapshot.section.cards.single()
     assertNull(card.artwork)
+    assertEquals("0123abcd", card.artworkRevision)
     assertEquals(2, snapshot.section.columns)
     assertEquals("More actions", card.menuLabel)
     assertEquals(listOf(NativeMenuRow("playNext", "Play Next", false), NativeMenuRow("fixSong", "Fix Song", false, enabled = false)), card.menu?.rows)

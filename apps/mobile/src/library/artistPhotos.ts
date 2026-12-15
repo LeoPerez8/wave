@@ -11,34 +11,32 @@ import { useMemo, useSyncExternalStore } from "react";
 
 import { makeExternalStore } from "@wave/client/externalStore";
 import { findArtistPhoto } from "@wave/client/artworkLookup";
-import { WaveNative, type ArtistPhotoFiles } from "@/native/waveNative";
+import { WaveNative } from "@/native/waveNative";
 import { artistPhotosEnabled, useArtistPhotosEnabled } from "@/settings/artistPhotos";
 
 import type { ArtistPhotoLookup, ArtistPhotoRecord } from "@wave/client/db/artistPhotos";
-import { publishArtistPhotoBatch } from "./artistPhotoBatch";
+import { publishArtistPhotoBatch, type ArtistPhoto } from "./artistPhotoBatch";
 import { LibraryStore } from "./LibraryStore";
 
 /** Downloaded photos by artist key, loaded from the store when lookups start. */
-const photos = makeExternalStore<ReadonlyMap<string, ArtistPhotoFiles>>(new Map());
+const photos = makeExternalStore<ReadonlyMap<string, ArtistPhoto>>(new Map());
 
 /**
  * [name]'s downloaded photo, or null (none yet, no match, or downloads turned
  * off): the artist's album-artwork image shows instead.
  */
-export const useArtistPhoto = (name: string): ArtistPhotoFiles | null => {
+export const useArtistPhoto = (name: string): ArtistPhoto | null => {
   const enabled = useArtistPhotosEnabled();
   const photo = useSyncExternalStore(photos.subscribe, () => photos.get().get(identityKey(name)));
   return enabled ? (photo ?? null) : null;
 };
 
 /** One subscription for a visible group of artists (for example a Home shelf). */
-export const useArtistPhotos = (
-  names: readonly string[],
-): ReadonlyMap<string, ArtistPhotoFiles> => {
+export const useArtistPhotos = (names: readonly string[]): ReadonlyMap<string, ArtistPhoto> => {
   const enabled = useArtistPhotosEnabled();
   const all = useSyncExternalStore(photos.subscribe, photos.get);
   return useMemo(() => {
-    const result = new Map<string, ArtistPhotoFiles>();
+    const result = new Map<string, ArtistPhoto>();
     if (enabled) {
       names.forEach((name) => {
         const photo = all.get(identityKey(name));
@@ -73,7 +71,11 @@ const lookUp = (artist: ArtistPhotoLookup) =>
 /** Reads the cached photos, so artists show them with no request. */
 export const loadArtistPhotos = Effect.gen(function* () {
   const saved = yield* (yield* LibraryStore).listArtistPhotos;
-  photos.set(new Map(saved.map(({ key, path, thumbPath }) => [key, { path, thumbPath }])));
+  photos.set(
+    new Map(
+      saved.map(({ key, path, thumbPath, revision }) => [key, { path, thumbPath, revision }]),
+    ),
+  );
 });
 
 /**
@@ -95,7 +97,12 @@ export const downloadArtistPhotos = Effect.gen(function* () {
         failures = failuresInARow(failures, record.outcome);
         yield* store.recordArtistPhoto(artist.key, record);
         return record.outcome === "found"
-          ? { key: artist.key, path: record.path, thumbPath: record.thumbPath }
+          ? {
+              key: artist.key,
+              path: record.path,
+              thumbPath: record.thumbPath,
+              revision: record.checkedAt,
+            }
           : null;
       }),
     { concurrency: CONCURRENCY },

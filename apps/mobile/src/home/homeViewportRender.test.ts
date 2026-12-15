@@ -6,7 +6,7 @@ import { loadWithStubs, stubModule } from "../perf/renderHarness.ts";
 import type { HomeCardMenu, HomeViewportSection } from "./homeViewport.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
-const shelf = { renders: 0, marks: [] as string[] };
+const shelf = { renders: 0, marks: [] as string[], details: [] as string[] };
 Object.assign(globalThis, { __homeShelf: shelf });
 const [{ HomeViewport }] = await loadWithStubs<[typeof import("./NativeHomeViewport.tsx")]>(
   [import.meta.resolve("./NativeHomeViewport.tsx")],
@@ -19,7 +19,7 @@ const [{ HomeViewport }] = await loadWithStubs<[typeof import("./NativeHomeViewp
       "export const useLocalisation = () => ({ language: 'en' })",
     ),
     "@/perf/perf": stubModule(
-      "export const perfMark = (name) => globalThis.__homeShelf.marks.push(name)",
+      "export const perfMark = (name, detail) => { globalThis.__homeShelf.marks.push(name); globalThis.__homeShelf.details.push(detail) }",
     ),
     "@/settings/longPressDelay": stubModule("export const useLongPressDelayMs = () => 300"),
     "@/theme/useThemeColor": stubModule(
@@ -88,16 +88,27 @@ test("an unchanged shelf republishes nothing, a changed one once, without a seco
     assert.equal(published.revision, 1);
     assert.equal(published.section.cards[0].menu.rows.length, 2);
     assert.equal(shelf.renders, 1);
-    // A parent render with equal content: the same string, the same revision, one render.
+    // Each publish says what it serialized: the whole snapshot, once.
+    assert.deepEqual(shelf.marks, ["home.publish"]);
+    const cost = JSON.parse(shelf.details[0]!);
+    assert.deepEqual(
+      [cost.shelf, cost.revision, cost.cards, cost.bytes],
+      ["upcoming-shows", 1, 1, first.length],
+    );
+    assert.ok(cost.serializeMs >= 0);
+    // A parent render with equal content: the same string, the same revision, one render, no publish.
     await act(() => tree.update(screen("Artist")));
     assert.equal(native().props.snapshot, first);
     assert.equal(shelf.renders, 2);
+    assert.equal(shelf.marks.length, 1);
     await act(() => tree.update(screen("Renamed")));
     const second = JSON.parse(native().props.snapshot as string);
     assert.equal(second.revision, 2);
     // The menu didn't change, so its plan kept its revision.
     assert.equal(second.section.cards[0].menu.revision, 1);
     assert.equal(shelf.renders, 3);
+    assert.deepEqual(shelf.marks, ["home.publish", "home.publish"]);
+    shelf.marks.length = 0;
 
     const send = (event: object) =>
       native().props.onAction({
@@ -115,7 +126,16 @@ test("an unchanged shelf republishes nothing, a changed one once, without a seco
 
     native().props.onTiming({ nativeEvent: { gesture: 5, phase: "open", atMs: 1 } });
     native().props.onTiming({ nativeEvent: { gesture: 5, inputMs: 1, readyMs: 2, drawMs: 3 } });
-    assert.deepEqual(shelf.marks, ["menu.open", "interaction"]);
+    native().props.onTiming({
+      nativeEvent: { gesture: 0, publish: 2, decodeMs: 0.4, applyMs: 0.2 },
+    });
+    assert.deepEqual(shelf.marks, ["menu.open", "interaction", "home.apply"]);
+    assert.deepEqual(JSON.parse(shelf.details.at(-1)!), {
+      shelf: "upcoming-shows",
+      revision: 2,
+      decodeMs: 0.4,
+      applyMs: 0.2,
+    });
   } finally {
     await act(() => tree.unmount());
   }
