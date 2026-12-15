@@ -9,7 +9,7 @@ import { deflateSync } from "node:zlib";
 import {
   DEFAULT_THEME_CHOICE,
   LAUNCHER_ICON_RADIUS,
-  LAUNCHER_ICONS,
+  launcherIconFor,
   LOGO_WAVES,
   launchTheme,
   logoWaveY,
@@ -29,7 +29,7 @@ function rgb(hex: string): Rgb {
 }
 
 // The shipped icon: the default primary and secondary (Core's first launcher icon).
-const SHIPPED_ICON = LAUNCHER_ICONS[0]!;
+const SHIPPED_ICON = launcherIconFor(DEFAULT_THEME_CHOICE);
 const TOP = rgb(SHIPPED_ICON.top);
 const BOTTOM = rgb(SHIPPED_ICON.bottom);
 

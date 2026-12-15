@@ -4,7 +4,7 @@ import { describe, test } from "node:test";
 import {
   DEFAULT_THEME_CHOICE,
   LAUNCHER_ICON_ART,
-  LAUNCHER_ICONS,
+  launcherIcons,
   MANIFEST_LAUNCHER_ICON,
   THEME_SWATCHES,
   chooseCustomInk,
@@ -18,6 +18,8 @@ import {
   resolveThemeChange,
   type ThemeChoice,
 } from "./index.ts";
+
+const LAUNCHER_ICONS = launcherIcons();
 
 const choose = (change: Partial<ThemeChoice>): ThemeChoice => ({
   ...DEFAULT_THEME_CHOICE,
@@ -117,13 +119,13 @@ describe("launcherIconFor", () => {
 
   test("custom primaries and secondaries keep their black-ground icon on every background (#791)", () => {
     const samples = [
-      ["#1177bb", "vivid239"],
-      ["#330099", "vivid269"],
-      ["#001932", "blue"],
+      ["#1177bb", "ink528ba8"],
+      ["#330099", "ink9475c2"],
+      ["#001932", "ink858585"],
       ["#00e9ff", "vivid209"],
       ["#ff0d00", "vivid29"],
       ["#89cff0", "sky"],
-      ["#f8c8dc", "rose"],
+      ["#f8c8dc", "inkf8c8dc"],
     ] as const;
     for (const group of ["primary", "secondary"] as const) {
       for (const [hex, ink] of samples) {
@@ -149,13 +151,13 @@ describe("launcherIconFor", () => {
       for (const secondary of secondaries) {
         const icon = launcherIconFor(former({ primary, secondary }));
         assert.equal(icon.id, `${primary}_${secondary}`);
-        assert.ok(LAUNCHER_ICONS.includes(icon));
+        assert.ok(LAUNCHER_ICONS.some((entry) => entry.id === icon.id));
       }
   });
 
   test("custom colours take palette inks across groups, with the pastel guard", () => {
     assert.equal(customIcon("#00e9ff", "#ff0d00"), "vivid209_vivid29");
-    assert.equal(customIcon("#89cff0", "#f8c8dc"), "sky_rose");
+    assert.equal(customIcon("#89cff0", "#f8c8dc"), "sky_inkf8c8dc");
   });
 
   test("a kept custom colour doesn't change the icon while a preset is chosen", () => {
@@ -297,7 +299,7 @@ describe("LAUNCHER_ICONS", () => {
 describe("MANIFEST_LAUNCHER_ICON", () => {
   test("stays teal over ember, which installs from before white show without Wave switching it", () => {
     assert.equal(MANIFEST_LAUNCHER_ICON.id, "teal_ember");
-    assert.equal(
+    assert.deepEqual(
       MANIFEST_LAUNCHER_ICON,
       launcherIconFor(former({ primary: "teal", secondary: "ember" })),
     );
@@ -331,7 +333,7 @@ describe("launcherIconOnStart", () => {
   test("a fresh install takes the icon its colours give", () => {
     const fresh = { ...update, appliedIcon: null, launchThemeSaved: false };
     assert.equal(launcherIconOnStart({ ...fresh, choice: DEFAULT_THEME_CHOICE }).id, "white_white");
-    assert.equal(launcherIconOnStart(fresh), launcherIconFor(cream));
+    assert.deepEqual(launcherIconOnStart(fresh), launcherIconFor(cream));
   });
 
   test("an unknown stored icon counts as none", () => {

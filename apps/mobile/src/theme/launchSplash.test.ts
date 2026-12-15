@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { DEFAULT_THEME_CHOICE, INK_PAIRS, launchSplashThemes, launchTheme } from "@wave/core";
+import { DEFAULT_THEME_CHOICE, launchSplashThemes, launchTheme } from "@wave/core";
 
 import {
   addLaunchSplashColors,
@@ -138,11 +138,11 @@ describe("launch splash styles", () => {
     assert.equal(style("Wl.0.0.o.o"), undefined);
   });
 
-  test("every style of the 25 earlier inks keeps its name; the oranges add the rest (#1005)", () => {
+  test("every style of the 27 earlier inks keeps its name (#1005)", () => {
     const names = [...stylesByName.keys()].filter((name) => name.startsWith("Wl."));
-    assert.equal(names.length, INK_PAIRS.length - 1);
-    for (let primary = 0; primary < 25; primary++)
-      for (let secondary = 0; secondary < 25; secondary++) {
+    assert.equal(names.length, 4095);
+    for (let primary = 0; primary < 27; primary++)
+      for (let secondary = 0; secondary < 27; secondary++) {
         const name = `Wl.0.0.${primary.toString(36)}.${secondary.toString(36)}`;
         if (name !== "Wl.0.0.o.o") assert.ok(stylesByName.has(name), name);
       }

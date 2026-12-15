@@ -809,7 +809,8 @@ export type {
 export { editThemeChoice, readThemeEdit, themeEditAllowed } from "./themeEdit.ts";
 export type { ThemeEdit } from "./themeEdit.ts";
 export {
-  LAUNCHER_ICONS,
+  launcherIcons,
+  launcherIconById,
   LAUNCHER_ICON_ART,
   LAUNCHER_ICON_RADIUS,
   MANIFEST_LAUNCHER_ICON,
@@ -819,7 +820,7 @@ export {
   isDefaultThemeState,
   resolveThemeChange,
 } from "./launcherIcon.ts";
-export { INK_PALETTE, INK_PAIRS, PASTEL_CHROMA_THRESHOLD, inkPairFor } from "./inkPalette.ts";
+export { INK_PALETTE, inkPairs, PASTEL_CHROMA_THRESHOLD, inkPairFor } from "./inkPalette.ts";
 export type { PaletteInk, InkPair } from "./inkPalette.ts";
 export type {
   LauncherBehaviour,
