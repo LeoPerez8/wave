@@ -116,3 +116,57 @@ newest song (`closedFollow.test.ts`).
 shows, the saved offset is restored once, and the next appearance restores nothing over the
 owner's scroll. `PlayerTargetTest` still keeps the drawn-hidden player `VISIBLE` while it lets taps
 through.
+
+## #2251 and #2253: review batch A1 (native menu host, Home native view)
+
+Baseline: `feat/2245-native-perf` at `42198e751`. No emulator session ran (the lab is taken by a
+weak-emulator benchmark), so Lab and Field are **Pending** for every entry. Counts come from the
+JVM and Node tests named in each entry.
+
+### 1. A slow sheet is never dismissed: kept
+
+**Gap:** with `onTiming` set, the host armed a 1 s timer at `show` that dismissed a sheet not yet
+laid out. On a weak phone a cold first hold could miss it and the menu vanished. Without
+`onTiming` (Library) nothing ended a sheet that never laid out: its veil swallowed touches until
+Back.
+
+**Change:** the timer is gone; presentation no longer depends on telemetry. The host now closes a
+menu when its origin leaves the window, when its own veil leaves the window, and when a finished
+layout pass gave the sheet no height. A slow layout keeps the menu and arms it once laid out.
+`NativeMenuHostTest`: `aSlowFirstLayoutNeverDismissesTheMenuWithOrWithoutTiming`,
+`aSheetLaidOutWithNoRoomClosesInsteadOfLeavingAVeil`, `aMenuWhoseOriginLeavesTheWindowCloses`.
+A presentation with no verified frame is reported at close (`drawMs` absent, marked failed).
+
+**Lesson:** a safety net keyed to telemetry, or to time, punishes the slowest phones most. Key
+cleanup to the events that end a menu's reason to exist.
+
+### 2. One host API for following a row's plan: kept
+
+`NativeMenuHost.follow(origin, plan)` replaces four copies (Home shelf, Playlists viewport,
+Library, Playlists reference row). `NativeMenuTiming.event` builds the bridge event every target
+sent by hand, and `NativeMenus.hostOf(view, fallback)` the Activity fallback React views need.
+Callers' own detach dismissals went with the host's origin watch.
+
+### 3. `NativeGestures.next()`: renamed
+
+The sequence numbers taps, swipes and moves as well as holds, so it left `NativeMenus`.
+`NativeMenus.nextGesture()` stays as a deprecated alias for `PlaylistViewportHost`, which another
+review batch is editing; it moves there when that batch lands.
+
+### 4. Home telemetry only in perf builds: kept
+
+Home sent an `onTiming` bridge event for every applied snapshot in every build, and every hold
+registered a `FrameMetrics` listener. JS now passes `timing={PERF_ENABLED}`; without it the shelf
+sends no publish or menu marks and opens menus without `onTiming`, so the host watches no frames
+(`HomeShelfTest.aHoldReportsMenuTimingOnlyWhenTheShelfIsTimed`, `homeViewportRender.test.ts`).
+The decode-and-apply pipeline moved to `HomeSnapshots`: a snapshot decoded while the view is
+detached waits and is applied on attach (`HomeSnapshotsTest`).
+
+Bridge events per applied snapshot in a production build: 1 → 0 (tests). Lab: Pending. Field:
+Pending.
+
+### 5. Background priority for Home's decoder: kept
+
+Home's decoder ran at default priority, the Playlists worker at background. Both now come from
+`ThreadPriority.worker(name)` (`BackgroundThreads`, daemon, `THREAD_PRIORITY_BACKGROUND`;
+`HomeSnapshotsTest.theSharedWorkerRunsAtBackgroundPriority`). Lab: Pending.

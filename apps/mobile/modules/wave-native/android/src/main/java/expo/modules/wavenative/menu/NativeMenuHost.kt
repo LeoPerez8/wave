@@ -27,6 +27,7 @@ import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import com.facebook.react.common.assets.ReactFontManager
+import expo.modules.wavenative.NativeGestures
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -40,7 +41,7 @@ class NativeMenuRequest(
   val origin: View,
   val plan: NativeMenuPlan,
   val theme: NativeMenuTheme = NativeMenuTheme.DEFAULT,
-  val gesture: Long = NativeMenus.nextGesture(),
+  val gesture: Long = NativeGestures.next(),
   val current: () -> NativeMenuPlan? = { plan },
   val onAction: (NativeMenuCommand) -> Unit,
   val onTiming: ((NativeMenuTiming) -> Unit)? = null,
@@ -54,10 +55,9 @@ class NativeMenuRequest(
  * the Activity's content view, so it lives and dies with the window and never leaks it.
  */
 object NativeMenus {
-  private var sequence = 0L
-
-  /** The process-wide gesture sequence: a newer gesture supersedes every older one in JS. */
-  fun nextGesture(): Long = ++sequence
+  /** Kept for callers not yet moved; every native gesture is numbered by [NativeGestures]. */
+  @Deprecated("Every native gesture is numbered by NativeGestures", ReplaceWith("NativeGestures.next()", "expo.modules.wavenative.NativeGestures"))
+  fun nextGesture(): Long = NativeGestures.next()
 
   /** How the host resolves the app's typeface, once per host (React Native's Inter). */
   var typeface: (Context) -> Typeface = { context ->
@@ -73,7 +73,14 @@ object NativeMenus {
   }
 
   /** The host of the window [view] is in, if it is an Activity's. */
-  fun hostOf(view: View): NativeMenuHost? = activityOf(view.context)?.takeUnless { it.isFinishing || it.isDestroyed }?.let(::host)
+  fun hostOf(view: View): NativeMenuHost? = hostOf(view, null)
+
+  /**
+   * The host of the window [view] is in, else [fallback]'s: React Native's views may wrap a
+   * context that leads to no Activity, so their targets pass the app's current one.
+   */
+  fun hostOf(view: View, fallback: Activity?): NativeMenuHost? =
+    (activityOf(view.context) ?: fallback)?.takeUnless { it.isFinishing || it.isDestroyed }?.let(::host)
 
   /** Opens [request]'s menu in its origin's window. False when it can't open (see [NativeMenuHost.show]). */
   fun show(request: NativeMenuRequest): Boolean = hostOf(request.origin)?.show(request) ?: false
@@ -102,6 +109,12 @@ class NativeMenuHost internal constructor(private val activity: Activity, privat
     override fun onTouchEvent(event: MotionEvent): Boolean {
       if (event.actionMasked == MotionEvent.ACTION_UP && request != null && interactive) cancel()
       return true
+    }
+
+    // The window took the veil away (the Activity's content replaced): no menu outlives it.
+    override fun onDetachedFromWindow() {
+      close(committed = false, restore = false)
+      super.onDetachedFromWindow()
     }
   }
 
@@ -141,9 +154,12 @@ class NativeMenuHost internal constructor(private val activity: Activity, privat
   private var ready = 0.0
   private var reported = true
   private var frames: Window.OnFrameMetricsAvailableListener? = null
-  private val timeout = Runnable {
-    if (request != null && !interactive) dismiss()
-    report(null)
+  /** The menu's origin leaving its window closes the menu: its row is gone. */
+  private val originGone = object : View.OnAttachStateChangeListener {
+    override fun onViewAttachedToWindow(view: View) = Unit
+    override fun onViewDetachedFromWindow(view: View) {
+      if (request?.origin === view) close(committed = false, restore = false)
+    }
   }
   private val back = object : OnBackPressedCallback(false) {
     override fun handleOnBackPressed() = cancel()
@@ -192,6 +208,10 @@ class NativeMenuHost internal constructor(private val activity: Activity, privat
    * Opens [request]'s menu on the UI thread, replacing one already showing (superseded, so its
    * origin gets no focus back). False when it can't: off the UI thread, an invalid or empty
    * plan, a gesture that already ran an action, a detached origin or a finishing Activity.
+   *
+   * However long the sheet takes to lay out, the menu stays and becomes actionable once it has.
+   * It closes on its own only when it has nothing left to stand for: its origin or its veil left
+   * the window, or a finished layout left the sheet no room, so the veil never outlives it.
    */
   fun show(request: NativeMenuRequest): Boolean {
     if (Looper.myLooper() != Looper.getMainLooper()) return false
@@ -199,17 +219,19 @@ class NativeMenuHost internal constructor(private val activity: Activity, privat
     if (!plan.valid || plan.rows.isEmpty() || request.gesture in ran) return false
     if (activity.isFinishing || activity.isDestroyed || !request.origin.isAttachedToWindow) return false
     if (this.request != null) close(committed = false, restore = false)
+    // Moved before the request is set: the veil's own detach closes the menu it holds.
+    if (overlay.parent !== content) {
+      (overlay.parent as? ViewGroup)?.removeView(overlay)
+      content.addView(overlay, LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
+    } else if (content.indexOfChild(overlay) != content.childCount - 1) overlay.bringToFront()
     restoreKeyboard = request.origin.isFocused
     restoreAccessibility = request.origin.isAccessibilityFocused
     applyTheme(request.theme)
     bind(plan)
     this.request = request
     interactive = false
+    request.origin.addOnAttachStateChangeListener(originGone)
     phase("open")
-    if (overlay.parent !== content) {
-      (overlay.parent as? ViewGroup)?.removeView(overlay)
-      content.addView(overlay, LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
-    } else if (content.indexOfChild(overlay) != content.childCount - 1) overlay.bringToFront()
     trap()
     overlay.rootWindowInsets?.let(::pad)
     overlay.visibility = View.VISIBLE
@@ -238,6 +260,21 @@ class NativeMenuHost internal constructor(private val activity: Activity, privat
     bind(next)
     updateRows()
     return true
+  }
+
+  /**
+   * Keeps a menu open from [origin] on its item's plan now, [next]: a newer revision of the same
+   * item is drawn in place, an older one changes nothing, and no plan, another item's or one it
+   * can't draw closes it. A menu from another origin is left alone. True while a menu from
+   * [origin] still shows.
+   */
+  fun follow(origin: View, next: NativeMenuPlan?): Boolean {
+    val current = request ?: return false
+    if (current.origin !== origin) return false
+    val shown = plan ?: return false
+    val keeps = next != null && next.item == shown.item && (next.revision <= shown.revision || update(next))
+    if (!keeps) close(committed = false, restore = false)
+    return keeps
   }
 
   /** The person closed the menu (the veil, Back): focus goes back to the row it came from. */
@@ -327,7 +364,15 @@ class NativeMenuHost internal constructor(private val activity: Activity, privat
       override fun onGlobalLayout() {
         if (this@NativeMenuHost.request !== request) return detach()
         val shown = plan ?: return detach()
-        if (sheet.height <= 0) return
+        if (sheet.height <= 0) {
+          // Laid out, nothing pending, and still no room for the sheet: a veil with nothing on it
+          // would only swallow touches, so the menu closes. Not laid out yet: it keeps waiting.
+          if (overlay.isShown && overlay.isLaidOut && !overlay.isLayoutRequested) {
+            detach()
+            close(committed = false, restore = false)
+          }
+          return
+        }
         detach()
         // Even in a short landscape window at the largest font scale an action is reachable.
         val first = shown.rows.indexOfFirst { it.enabled }.takeIf { it >= 0 }?.let(pool::get)
@@ -377,6 +422,7 @@ class NativeMenuHost internal constructor(private val activity: Activity, privat
     request = null
     plan = null
     interactive = false
+    current.origin.removeOnAttachStateChangeListener(originGone)
     arming?.let { sheet.viewTreeObserver.removeOnGlobalLayoutListener(it) }
     arming = null
     back.remove()
@@ -430,8 +476,11 @@ class NativeMenuHost internal constructor(private val activity: Activity, privat
     r.onTiming?.invoke(NativeMenuTiming.Phase(r.gesture, name, System.nanoTime() / 1e6))
   }
 
+  /**
+   * Perf telemetry only (a request with [NativeMenuRequest.onTiming]): watches frames for the one
+   * that drew the actionable sheet. The listener goes at that frame or when the menu closes.
+   */
   private fun watchFrames(request: NativeMenuRequest) {
-    handler.removeCallbacks(timeout)
     frames?.let { listener -> runCatching { activity.window.removeOnFrameMetricsAvailableListener(listener) } }
     frames = null
     ready = 0.0
@@ -445,13 +494,11 @@ class NativeMenuHost internal constructor(private val activity: Activity, privat
       if (end >= ready) report(end.takeIf { dropped == 0 && elapsed > 0 }, request)
     }
     runCatching { activity.window.addOnFrameMetricsAvailableListener(listener, handler) }.onSuccess { frames = listener }
-    handler.postDelayed(timeout, 1000)
   }
 
   private fun report(draw: Double?, current: NativeMenuRequest? = request) {
     if (reported) return
     reported = true
-    handler.removeCallbacks(timeout)
     frames?.let { listener -> runCatching { activity.window.removeOnFrameMetricsAvailableListener(listener) } }
     frames = null
     val r = current ?: return

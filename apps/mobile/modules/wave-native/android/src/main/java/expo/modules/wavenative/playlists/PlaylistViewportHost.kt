@@ -304,14 +304,7 @@ class PlaylistViewportHost(
   private fun followMenu() {
     val origin = menuOrigin ?: return
     val menus = NativeMenus.hostOf(this) ?: return
-    val showing = menus.showing
-    if (showing == null || !menus.isShowing) {
-      menuOrigin = null
-      return
-    }
-    val plan = state.planFor(state.positionOf(menuRow))
-    if (plan == null || plan.item != showing.item) menus.dismiss(origin)
-    else if (plan.revision > showing.revision) menus.update(plan)
+    if (!menus.follow(origin, state.planFor(state.positionOf(menuRow)))) menuOrigin = null
   }
 
   private fun showMenu(holder: RowHolder, expiry: Long): Boolean {
