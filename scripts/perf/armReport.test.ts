@@ -205,3 +205,21 @@ describe("arms pooled over rounds", () => {
     assert.match(table, /\| queue\/open \| 1\.70\.0-ti .*\| FAIL \| FAIL \| FAIL \|/);
   });
 });
+
+describe("a cold launch", () => {
+  it("is judged from the process start to Home's first content, beside am start", () => {
+    const launch = (total: number, content: number): MeasuredStep =>
+      ({
+        ...step("startup", "cold", null, { total: 3, deadlineMissed: 3 }),
+        launch: { status: "ok", totalTimeMs: total },
+        appStartup: { "startup.startTime": 1000, "startup.contentAt": 1000 + content },
+      }) as unknown as MeasuredStep;
+    const [row] = armRows(manifest, [
+      run("main", 1, results([launch(4800, 6000), launch(5200, 6400), launch(4000, 5000)])),
+    ]);
+    assert.deepEqual(
+      [headline(row!)?.source, row!.homeContent?.p50Ms, row!.launch?.p50Ms],
+      ["homeContent", 6000, 4800],
+    );
+  });
+});

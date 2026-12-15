@@ -19,6 +19,8 @@
 //   node scripts/perf/perf.ts interactions <plan.json> <baseline.json> <candidate.json>
 //   node scripts/perf/perf.ts arms <manifest.json> [--out <report.json>]
 //        (paired runs pooled per arm against the #2209 contract, #2246: armReport.ts)
+//   node scripts/perf/perf.ts attribute <results.jsonl> <app log> [--out <attribution.json>]
+//        (each traced attempt's window split by thread and work from its Perfetto trace, #2246)
 //   node scripts/perf/perf.ts summary <results.jsonl>
 //   node scripts/perf/perf.ts compare <before.jsonl> <after.jsonl>
 //   node scripts/perf/perf.ts profile generate --apk <unminified release APK> [--commit <sha>]
@@ -39,7 +41,15 @@ import {
   readGlassProbe,
 } from "../../packages/core/src/index.ts";
 import { compareRuns, windowFromSteps } from "./interactionRuns.ts";
-import { armRows, formatArmRows, type LoadedRun, type Manifest } from "./armReport.ts";
+import {
+  armRows,
+  formatArmRows,
+  menuLines,
+  nearestRank,
+  type LoadedRun,
+  type Manifest,
+} from "./armReport.ts";
+import { attribute, CATEGORIES, CATEGORY_LABELS, stepWindows } from "./traceAttribution.ts";
 import { adbDevice, installApk, listDevices } from "./adb.ts";
 import {
   checkApkProfile,
@@ -684,6 +694,48 @@ ${describeRun(results)}`);
     console.log(`${manifest.device}, ${hz} Hz\n`);
     console.log(formatArmRows(rows, hz));
     if (values.out) writeFileSync(values.out, JSON.stringify({ hz, rows }, null, 2) + "\n");
+  },
+  attribute: async () => {
+    const [, file, logFile] = positionals;
+    if (!file || !logFile)
+      throw new Error("Usage: perf.ts attribute <results.jsonl> <app log> [--out <file>]");
+    const results = read(file);
+    const trace = results.traces[0]?.file;
+    if (trace === undefined) throw new Error(`${file} took no trace (run --perfetto)`);
+    const since = results.run?.startedAt ?? "";
+    const windows = stepWindows(
+      results.steps.map((step) => ({ ...step, touchAt: step.touchAt ?? null })),
+      menuLines(readFileSync(logFile, "utf8"), since),
+      results.steps.some((step) => step.scenario.startsWith("hold-")) ? 1 : 0,
+    );
+    const byWindow = attribute(trace, fixture.package, windows);
+    const lines = [`${windows.length} attempts traced in ${trace}`, ""];
+    lines.push("| Where the time went | p50 ms | range ms |", "| --- | --: | --: |");
+    lines.push(
+      `| Window (attempt latency) | ${nearestRank(
+        windows.map((w) => w.endMs - w.startMs),
+        windows.length,
+        50,
+      )?.toFixed(
+        0,
+      )} | ${Math.min(...windows.map((w) => w.endMs - w.startMs)).toFixed(0)}–${Math.max(
+        ...windows.map((w) => w.endMs - w.startMs),
+      ).toFixed(0)} |`,
+    );
+    for (const category of CATEGORIES) {
+      const values = [...byWindow.values()].map((row) => row[category]);
+      lines.push(
+        `| ${CATEGORY_LABELS[category]} | ${nearestRank(values, values.length, 50)?.toFixed(0)} | ${Math.min(
+          ...values,
+        ).toFixed(0)}–${Math.max(...values).toFixed(0)} |`,
+      );
+    }
+    console.log(lines.join("\n"));
+    if (values.out)
+      writeFileSync(
+        values.out,
+        JSON.stringify({ trace, windows, byWindow: Object.fromEntries(byWindow) }, null, 2) + "\n",
+      );
   },
   summary: async () => printSummary(read(positionals[1])),
 

@@ -1,0 +1,81 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+
+import {
+  attributionSql,
+  CATEGORIES,
+  parseAttribution,
+  parseClockOffset,
+  stepWindows,
+} from "./traceAttribution.ts";
+
+const windows = [
+  { id: "hold#1", startMs: 2_470_641, endMs: 2_471_541 },
+  { id: "hold#2", startMs: 2_572_000, endMs: 2_572_540 },
+];
+
+describe("attributing an attempt's window from a trace (#2246)", () => {
+  it("puts each window on the trace's clock, BOOTTIME, from the runner's MONOTONIC ms", () => {
+    const sql = attributionSql("dev.leoperez.wave", windows, -28_300);
+    assert.match(sql, /\(0, 2470640971700, 2471540971700\)/);
+    assert.match(sql, /\(1, 2571999971700, 2572539971700\)/);
+    assert.match(sql, /WHERE name = 'dev\.leoperez\.wave'/);
+  });
+
+  it("reads BOOTTIME minus MONOTONIC from the first clock snapshot", () => {
+    const csv = [
+      '"clock_name","clock_value"',
+      '"BOOTTIME",2426170635000',
+      '"REALTIME",1797295198317774500',
+      '"MONOTONIC",2426170663300',
+    ].join("\n");
+    assert.equal(parseClockOffset(csv), -28_300);
+    assert.throws(() => parseClockOffset('"REALTIME",1'), /no clock snapshot/);
+  });
+
+  it("gives every window every category, zero where the trace showed nothing", () => {
+    const csv = [
+      '"wid","category","ms"',
+      '0,"uiBinderSystemServer",873.23',
+      '0,"uiRunnable",725.61',
+      '1,"renderThread",539.85',
+      '1,"notACategory",5',
+      '7,"gc",1',
+    ].join("\n");
+    const result = parseAttribution(csv, windows);
+    assert.deepEqual([...result.keys()], ["hold#1", "hold#2"]);
+    assert.equal(result.get("hold#1")?.uiBinderSystemServer, 873.23);
+    assert.equal(result.get("hold#1")?.renderThread, 0);
+    assert.equal(result.get("hold#2")?.renderThread, 539.85);
+    assert.deepEqual(Object.keys(result.get("hold#2")!), [...CATEGORIES]);
+  });
+});
+
+describe("each step's window", () => {
+  it("runs a hold from its delay elapsing to the menu's frame, after the warm-up's line", () => {
+    const steps = [
+      { scenario: "hold-home-card", measure: "menu", touchAt: 1000, responseMs: null },
+      { scenario: "hold-home-card", measure: "menu", touchAt: 9000, responseMs: null },
+    ];
+    const menus = [
+      { delayMs: 500, firstFrameMs: 999 },
+      { delayMs: 500, firstFrameMs: 300 },
+      { delayMs: 400, firstFrameMs: 40 },
+    ];
+    assert.deepEqual(stepWindows(steps, menus, 1), [
+      { id: "hold-home-card/menu#0", startMs: 1500, endMs: 1800 },
+      { id: "hold-home-card/menu#1", startMs: 9400, endMs: 9440 },
+    ]);
+  });
+
+  it("runs a tap from the touch to its response, and skips a step missing either", () => {
+    const steps = [
+      { scenario: "push-library", measure: "push", touchAt: 50, responseMs: 120 },
+      { scenario: "push-library", measure: "pop", touchAt: null, responseMs: 80 },
+      { scenario: "push-library", measure: "push", touchAt: 900, responseMs: null },
+    ];
+    assert.deepEqual(stepWindows(steps, [], 0), [
+      { id: "push-library/push#0", startMs: 50, endMs: 170 },
+    ]);
+  });
+});

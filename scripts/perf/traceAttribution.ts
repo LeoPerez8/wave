@@ -1,0 +1,213 @@
+// Where an interaction's time went, read from a Perfetto trace the runner took (`run --perfetto`,
+// #2246). Each attempt is a window on the trace's clock: from the input (or a hold's delay
+// elapsing) to the frame it was judged on. Within it, this sums what the app's threads did: the
+// UI thread's frames and their measure/layout and draw recording, its waits on the RenderThread,
+// its binder calls (SurfaceFlinger, system_server's WindowManager and others), time it sat ready
+// to run without a CPU, the RenderThread's drawing, the JS thread's running time, and GC. Anything
+// the trace shows no slice for (JS↔Kotlin serialization has none) stays out of it: name it an
+// assumption, never a measurement.
+//   node scripts/perf/perf.ts attribute <results.jsonl> <app log> [--out <attribution.json>]
+import { execFileSync } from "node:child_process";
+import { readdirSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+
+/** One attempt's window, in ms on CLOCK_MONOTONIC (the runner's `touchAt` clock). */
+export interface AttemptWindow {
+  readonly id: string;
+  readonly startMs: number;
+  readonly endMs: number;
+}
+
+/** The categories a window's time is split into, in report order. */
+export const CATEGORIES = [
+  "uiFrames",
+  "uiMeasureLayout",
+  "uiDrawRecord",
+  "uiWaitRenderThread",
+  "uiBinderSurfaceFlinger",
+  "uiBinderSystemServer",
+  "uiBinderOther",
+  "uiRunnable",
+  "renderThread",
+  "jsRunning",
+  "jsMonitorContention",
+  "gc",
+] as const;
+export type Category = (typeof CATEGORIES)[number];
+
+/** What each category means, for the report. */
+export const CATEGORY_LABELS: Readonly<Record<Category, string>> = {
+  uiFrames: "UI thread Choreographer frames (input, animation, traversal)",
+  uiMeasureLayout: "UI thread measure + layout",
+  uiDrawRecord: "UI thread draw recording",
+  uiWaitRenderThread: "UI thread waiting on the RenderThread (postAndWait / syncFrameState)",
+  uiBinderSurfaceFlinger: "UI thread binder → SurfaceFlinger",
+  uiBinderSystemServer: "UI thread binder → system_server (WindowManager, ActivityManager…)",
+  uiBinderOther: "UI thread binder → other processes",
+  uiRunnable: "UI thread runnable without a CPU (scheduler delay)",
+  renderThread: "RenderThread drawing (DrawFrames)",
+  jsRunning: "JS thread running",
+  jsMonitorContention: "JS thread blocked on a Java monitor",
+  gc: "GC on the heap daemon (concurrent)",
+};
+
+/** The query for [windows]: one row per window and category with its clipped milliseconds. */
+export const attributionSql = (
+  pkg: string,
+  windows: readonly AttemptWindow[],
+  bootMinusMonoNs: number,
+): string => {
+  const values = windows
+    .map(
+      (w, i) =>
+        `(${i}, ${Math.round(w.startMs * 1e6 + bootMinusMonoNs)}, ${Math.round(w.endMs * 1e6 + bootMinusMonoNs)})`,
+    )
+    .join(",\n    ");
+  const quoted = pkg.replaceAll("'", "''");
+  return `INCLUDE PERFETTO MODULE android.binder;
+CREATE PERFETTO TABLE w AS SELECT column1 AS wid, column2 AS ws, column3 AS we FROM (VALUES
+    ${values});
+CREATE PERFETTO TABLE app AS SELECT upid FROM process WHERE name = '${quoted}';
+CREATE PERFETTO TABLE threads AS
+  SELECT utid, CASE
+    WHEN thread.tid = process.pid THEN 'ui'
+    WHEN thread.name = 'RenderThread' THEN 'render'
+    WHEN thread.name GLOB 'mqt_*js' THEN 'js'
+    WHEN thread.name = 'HeapTaskDaemon' THEN 'gc'
+    ELSE 'other' END AS role
+  FROM thread JOIN process USING (upid) WHERE upid IN (SELECT upid FROM app);
+CREATE PERFETTO TABLE s AS
+  SELECT slice.id, slice.ts, slice.dur, slice.name, slice.depth, threads.role
+  FROM slice JOIN thread_track ON slice.track_id = thread_track.id JOIN threads USING (utid)
+  WHERE threads.role != 'other';
+CREATE PERFETTO TABLE clipped AS
+  SELECT w.wid, s.id, s.name, s.depth, s.role,
+    MAX(0, MIN(s.ts + s.dur, w.we) - MAX(s.ts, w.ws)) AS ns
+  FROM w JOIN s ON s.ts < w.we AND s.ts + s.dur > w.ws;
+CREATE PERFETTO TABLE binder AS
+  SELECT w.wid, b.server_process,
+    MAX(0, MIN(b.client_ts + b.client_dur, w.we) - MAX(b.client_ts, w.ws)) AS ns
+  FROM w JOIN android_binder_txns b
+    ON b.client_ts < w.we AND b.client_ts + b.client_dur > w.ws
+  WHERE b.client_upid IN (SELECT upid FROM app)
+    AND b.client_utid IN (SELECT utid FROM threads WHERE role = 'ui');
+SELECT wid, category, ROUND(SUM(ns) / 1e6, 2) AS ms FROM (
+  SELECT wid, 'uiFrames' AS category, ns FROM clipped WHERE role = 'ui' AND depth = 0 AND name GLOB 'Choreographer#doFrame*'
+  UNION ALL SELECT wid, 'uiMeasureLayout', ns FROM clipped WHERE role = 'ui' AND name IN ('measure', 'layout')
+  UNION ALL SELECT wid, 'uiDrawRecord', ns FROM clipped WHERE role = 'ui' AND (name = 'draw' OR name GLOB 'Record View#draw*')
+  UNION ALL SELECT wid, 'uiWaitRenderThread', ns FROM clipped WHERE role = 'ui' AND name IN ('postAndWait', 'syncFrameState')
+  UNION ALL SELECT wid, 'renderThread', ns FROM clipped WHERE role = 'render' AND depth = 0 AND name GLOB 'DrawFrame*'
+  UNION ALL SELECT wid, 'jsMonitorContention', ns FROM clipped WHERE role = 'js' AND name GLOB '*monitor contention*'
+  UNION ALL SELECT wid, 'gc', ns FROM clipped WHERE role = 'gc' AND depth = 0 AND name GLOB '*GC*'
+  UNION ALL SELECT wid, CASE
+      WHEN server_process GLOB '*surfaceflinger' THEN 'uiBinderSurfaceFlinger'
+      WHEN server_process = 'system_server' THEN 'uiBinderSystemServer'
+      ELSE 'uiBinderOther' END, ns FROM binder
+  UNION ALL SELECT w.wid, CASE WHEN threads.role = 'ui' THEN 'uiRunnable' ELSE 'jsRunning' END,
+      MAX(0, MIN(ts.ts + ts.dur, w.we) - MAX(ts.ts, w.ws))
+    FROM w JOIN thread_state ts ON ts.ts < w.we AND ts.ts + ts.dur > w.ws
+    JOIN threads USING (utid)
+    WHERE (threads.role = 'ui' AND ts.state IN ('R', 'R+'))
+       OR (threads.role = 'js' AND ts.state = 'Running')
+) GROUP BY wid, category ORDER BY wid, category;`;
+};
+
+/** trace_processor_shell's CSV for `attributionSql`: milliseconds per window and category. */
+export const parseAttribution = (
+  csv: string,
+  windows: readonly AttemptWindow[],
+): Map<string, Record<Category, number>> => {
+  const out = new Map<string, Record<Category, number>>();
+  for (const w of windows)
+    out.set(w.id, Object.fromEntries(CATEGORIES.map((c) => [c, 0])) as Record<Category, number>);
+  for (const line of csv.split(/\r?\n/)) {
+    const match = /^(\d+),"([A-Za-z]+)",([\d.]+)$/.exec(line.trim());
+    if (match === null) continue;
+    const window = windows[Number(match[1])];
+    const category = match[2] as Category;
+    if (window === undefined || !CATEGORIES.includes(category)) continue;
+    out.get(window.id)![category] = Number(match[3]);
+  }
+  return out;
+};
+
+/** BOOTTIME minus MONOTONIC in ns, from the trace's first clock snapshot's CSV. */
+export const parseClockOffset = (csv: string): number => {
+  const clocks = new Map<string, number>();
+  for (const line of csv.split(/\r?\n/)) {
+    const match = /^"([A-Z_]+)",(-?\d+)$/.exec(line.trim());
+    if (match !== null) clocks.set(match[1]!, Number(match[2]));
+  }
+  const boot = clocks.get("BOOTTIME");
+  const mono = clocks.get("MONOTONIC");
+  if (boot === undefined || mono === undefined) throw new Error("The trace has no clock snapshot");
+  return boot - mono;
+};
+
+/** The trace processor Perfetto's Python package downloaded, unless TRACE_PROCESSOR names one. */
+export const traceProcessor = (): string => {
+  if (process.env.TRACE_PROCESSOR) return process.env.TRACE_PROCESSOR;
+  const dir = join(homedir(), ".local", "share", "perfetto", "prebuilts");
+  const found = readdirSync(dir).find((name) => name.startsWith("trace_processor_shell"));
+  if (found === undefined) throw new Error(`No trace_processor_shell in ${dir}`);
+  return join(dir, found);
+};
+
+const query = (trace: string, sql: string): string =>
+  execFileSync(traceProcessor(), ["-Q", sql, trace], {
+    encoding: "utf8",
+    windowsHide: true,
+    maxBuffer: 64 * 1024 * 1024,
+    stdio: ["ignore", "pipe", "ignore"],
+  });
+
+/** Each window's milliseconds per category, from [trace]. */
+export const attribute = (
+  trace: string,
+  pkg: string,
+  windows: readonly AttemptWindow[],
+): Map<string, Record<Category, number>> => {
+  const offset = parseClockOffset(
+    query(
+      trace,
+      "SELECT clock_name, clock_value FROM clock_snapshot WHERE snapshot_id = (SELECT MIN(snapshot_id) FROM clock_snapshot)",
+    ),
+  );
+  return parseAttribution(query(trace, attributionSql(pkg, windows, offset)), windows);
+};
+
+/** A step as the runner recorded it: the touch on CLOCK_MONOTONIC and its latencies. */
+export interface TracedStep {
+  readonly scenario: string;
+  readonly measure: string;
+  readonly touchAt: number | null;
+  readonly responseMs: number | null;
+}
+
+/**
+ * Each measured step's window: a hold from its delay elapsing to the menu's first frame (the app
+ * log's line, after [warmupHolds] warm-up ones), any other step from the touch to its response.
+ * A step without both ends has no window.
+ */
+export const stepWindows = (
+  steps: readonly TracedStep[],
+  menus: readonly { delayMs: number; firstFrameMs: number }[],
+  warmupHolds: number,
+): AttemptWindow[] => {
+  const held = menus.slice(warmupHolds);
+  let hold = 0;
+  return steps.flatMap((step, i): AttemptWindow[] => {
+    const id = `${step.scenario}/${step.measure}#${i}`;
+    if (step.touchAt === null) return [];
+    if (step.scenario.startsWith("hold-")) {
+      const menu = held[hold++];
+      if (menu === undefined) return [];
+      const startMs = step.touchAt + menu.delayMs;
+      return [{ id, startMs, endMs: startMs + menu.firstFrameMs }];
+    }
+    return step.responseMs === null
+      ? []
+      : [{ id, startMs: step.touchAt, endMs: step.touchAt + step.responseMs }];
+  });
+};

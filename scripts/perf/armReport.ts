@@ -158,8 +158,10 @@ export interface ArmRow {
   readonly menu: Ranks | null;
   /** `am start -W` total time, for a launch. */
   readonly launch: Ranks | null;
+  /** A cold launch: the process start to Home's first content (`startup.contentAt`). */
+  readonly homeContent: Ranks | null;
   /** Which of the above every arm is compared on (`SOURCES`); null when none was measured. */
-  readonly source: "menu" | "launch" | "response" | null;
+  readonly source: Source | null;
   /** That latency's p50 within each round, in round order: the run-to-run spread. */
   readonly roundP50s: readonly (number | null)[];
   /**
@@ -259,6 +261,7 @@ export const armRows = (manifest: Manifest, runs: readonly LoadedRun[]): ArmRow[
       presented: sets.presented ?? null,
       menu: sets.menu ?? null,
       launch: sets.launch ?? null,
+      homeContent: sets.homeContent ?? null,
       source,
       roundP50s,
       phases: {
@@ -299,11 +302,12 @@ export const armRows = (manifest: Manifest, runs: readonly LoadedRun[]): ArmRow[
 
 /**
  * The latency every arm of an action is compared on, the first an arm measured: the app log's
- * menu frame for a hold, `am start -W` for a launch, else the runner's response. Each exists in
+ * menu frame for a hold, the process start to Home's first content (`startup.contentAt`) for a
+ * cold launch, else `am start -W`, else the runner's response. Each exists in
  * every perf build back to 1.70.0, so arms compare like for like; the verified presentation
  * (interaction marks, newer builds only) is reported beside it, never in its place.
  */
-const SOURCES = ["menu", "launch", "response"] as const;
+const SOURCES = ["menu", "homeContent", "launch", "response"] as const;
 type Source = (typeof SOURCES)[number];
 
 /** Each latency source's ranks over [parts]' steps, the intended attempts. */
@@ -345,7 +349,17 @@ const latencies = (
   const launches = steps.flatMap((step) =>
     step.launch === undefined ? [] : [step.launch.totalTimeMs ?? null],
   );
-  if (launches.length > 0) out.launch = ranks(launches.filter(finite), launches.length);
+  if (launches.length > 0) {
+    out.launch = ranks(launches.filter(finite), launches.length);
+    out.homeContent = ranks(
+      steps.flatMap((step) => {
+        const at = step.appStartup?.["startup.contentAt"];
+        const start = step.appStartup?.["startup.startTime"];
+        return step.launch !== undefined && finite(at) && finite(start) ? [at - start] : [];
+      }),
+      launches.length,
+    );
+  }
   return out;
 };
 
