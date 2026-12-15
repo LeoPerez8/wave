@@ -29,6 +29,23 @@ describe("scenarios on a phone set to Brazilian Portuguese (#1550)", () => {
   });
 });
 
+describe("opening cached release dates (#2254)", () => {
+  it("opens the dated fixture in a fresh process each time, without a cache-warming visit", () => {
+    const scenario = findScenario("push-release-playlist");
+    assert.equal(scenario?.byName, true);
+    assert.equal(scenario.coldEachIteration, true);
+    assert.equal(scenario.warmup, 0);
+    assert.deepEqual(scenario.setup, [{ kind: "tap", target: { desc: "Playlists" } }]);
+    assert.deepEqual(
+      scenario.steps(config).map(({ action }) => action),
+      [
+        { kind: "tap", target: { text: "A Date Archive" } },
+        { kind: "tap", target: { desc: "Back" } },
+      ],
+    );
+  });
+});
+
 describe("Settings behind Home's menu (#1696)", () => {
   const HOME_MENU = { kind: "tap", target: { desc: "Home options" } };
   const SETTINGS = { kind: "tap", target: { desc: "Settings" } };
