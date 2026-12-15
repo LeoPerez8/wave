@@ -279,3 +279,16 @@ which now finish in free turns, complete. Lab: Pending.
   for quiet again instead of dropping the catch-up (`closedFollow.test.ts`).
 - Not changed: `warm(keys, active, _turn?)` is in `library/releaseAnswerStore.ts`, which another
   lane is rewriting; its unused parameter is left to that lane.
+
+## #2252 review D: Fix Song in native playlist menus
+
+The first shared plans omitted missing sound profiles, so a fully tagged song could lose
+Fix Song. A single batched query now uses the same recording and video checks as React.
+The menu planner and tap handler both take its result by song id or video id. Online
+lookups off skips the query. Track changes and new sound matches invalidate the result
+through the shared Library query registry, which groups background writes into bursts.
+An unsearched entry never requests a profile.
+
+The Core and client checks compare the actions and batch results for matched and missing
+profiles. Until the first read finishes, only the other Fix Song criteria are available.
+Weak-emulator cost and first-hold coverage remain **Pending**. Field: **Pending**.

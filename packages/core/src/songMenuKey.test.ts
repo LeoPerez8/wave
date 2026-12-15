@@ -4,6 +4,7 @@ import { test } from "node:test";
 import {
   favoritesDownloadable,
   itemActions,
+  menuMissingSound,
   songMenuKey,
   ytSongMenu,
   ytSongMenuKey,
@@ -73,6 +74,7 @@ test("one song's menu key plans alike wherever it repeats, and a playlist's song
     item: items,
     here: ["/library/playlist/4", "/library/album/9", "/library/artist/3"],
     onlineLookups: [false, true],
+    missingSound: [false, true],
     ytMusic: [false, true],
     selectable: [false, true],
   }).map(({ item, ...rest }): ActionSubject => ({
@@ -144,6 +146,58 @@ test("a streamed song's menu key plans alike wherever it repeats", () => {
         .join(","),
   );
   assert.ok(planned.size < cases.length / 4, `${planned.size} keys`);
+});
+
+test("a list's song menus offer Fix Song for missing sound as the React menu reads it", () => {
+  // One batched read for the whole list: what lacks sound, by Library song and by video.
+  const gaps = { ids: new Set([1]), videos: new Set(["lacking"]) };
+  const library = (id: number) => ({ kind: "library", id }) as const;
+  const stream = (videoId: string) => ({ kind: "stream", videoId }) as const;
+  // The React menu reads it only with lookups on, never for an unsearched entry.
+  assert.equal(menuMissingSound(library(1), gaps, true), true);
+  assert.equal(menuMissingSound(library(2), gaps, true), false);
+  assert.equal(menuMissingSound(library(1), gaps, false), false);
+  assert.equal(menuMissingSound(stream("lacking"), gaps, true), true);
+  assert.equal(menuMissingSound(stream("heard"), gaps, true), false);
+  assert.equal(menuMissingSound(stream("lacking"), gaps, false), false);
+  assert.equal(menuMissingSound({ kind: "unsearched" }, gaps, true), false);
+  // A Library file with all its tags: the plan its key shares has Fix Song only lacking sound.
+  const song = (id: number): ActionSubject => ({
+    kind: "track",
+    items: [{ albumId: 4, artistIds: [3], inPlaylist: true }],
+    surface: "menu",
+    selectable: true,
+    onlineLookups: true,
+    missingSound: menuMissingSound(library(id), gaps, true),
+    here: "/library/playlist/4",
+  });
+  const files =
+    "playNext,addToQueue,magicQueue,addToPlaylist,favorite,dislike,removeFromPlaylist,goToAlbum,goToArtist";
+  assert.equal(actions(song(1)), `${files},fixSong,releaseDate,share,select,delete`);
+  assert.equal(actions(song(2)), `${files},releaseDate,share,select,delete`);
+  assert.notEqual(songMenuKey(song(1)), songMenuKey(song(2)));
+  // A streamed entry's, from `ytSongMenu`, likewise.
+  const streamed = (videoId: string) =>
+    ytSongMenu(
+      undefined,
+      {
+        inPlaylist: true,
+        selectable: true,
+        missingSound: menuMissingSound(stream(videoId), gaps, true),
+      },
+      null,
+      false,
+    )
+      .map((entry) => entry.action)
+      .join(",");
+  assert.equal(
+    streamed("lacking"),
+    "playNext,addToQueue,addToPlaylist,removeFromPlaylist,fixSong,releaseDate,share,select,download",
+  );
+  assert.equal(
+    streamed("heard"),
+    "playNext,addToQueue,addToPlaylist,removeFromPlaylist,releaseDate,share,select,download",
+  );
 });
 
 test("Favorites has something to download while a favorite lacks its file", () => {

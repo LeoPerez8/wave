@@ -229,6 +229,7 @@ export const ytSongMenuInputsNow = (
   song: NativeYtSong,
   { playlistItem, onSelect }: YtSongMenuOptions,
   find: FindInLibrary | null,
+  missingSound: boolean,
 ): {
   readonly artists: StreamedArtistLink<ArtistRow> | undefined;
   readonly options: YtSongActionOptions;
@@ -237,6 +238,7 @@ export const ytSongMenuInputsNow = (
 } => {
   const artists = streamedArtistLink(song.artists ?? [], streamedArtistContextNow());
   const plan: YtSongPlan = {
+    missingSound,
     playlistItem,
     selectable: onSelect !== undefined,
     ytMusic: ytMusicEnabled(),

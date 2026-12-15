@@ -62,7 +62,8 @@ import {
   type PlaylistMenuContext,
 } from "./playlistRowMenus";
 import { usePlaylistsMenuFacts } from "./playlistsMenuFacts";
-import { songRowMenuPlanner, songRowReleaseLabel } from "./playlistSongMenus";
+import { useMenuSoundGaps } from "./hooks";
+import { rowMissingSound, songRowMenuPlanner, songRowReleaseLabel } from "./playlistSongMenus";
 import { songCount } from "./TrackList";
 import { typedReleaseDates } from "./typedReleaseDates";
 import {
@@ -596,12 +597,16 @@ export function PlaylistDetailViewport({
   const typed = typedReleaseDates.useValue();
   const find = knownLibraryFinder();
   const [planner] = useState(songRowMenuPlanner);
+  const onlineLookups = useLyricsAndGenreLookupsEnabled();
+  const gaps = useMenuSoundGaps(items, onlineLookups);
   // Every row's menu, planned ahead of any hold: each distinct plan once (Core's keys).
   const menus = useMemo(() => {
     const planned = new Map<number, readonly NativeMenuRow[] | null>();
     if (selecting) return planned;
     const context = {
       here,
+      gaps,
+      onlineLookups,
       language,
       ytMusic,
       pending,
@@ -616,6 +621,8 @@ export function PlaylistDetailViewport({
     items,
     selecting,
     here,
+    gaps,
+    onlineLookups,
     language,
     ytMusic,
     pending,
@@ -818,10 +825,15 @@ export function PlaylistDetailViewport({
           // Planned again from the state at the tap (#1643): the entry runs as planned now, by
           // the menu its React row opens (a streamed song's is `openYtSongActions`').
           const [only] = target.kind === "track" ? target.items : [];
+          const missingSound = rowMissingSound(item, gaps, onlineLookups);
           const entries =
             item.source === "stream"
-              ? ytSongMenuChoices(item.song, { playlistItem: only?.playlistItem, onSelect })
-              : songMenuActions(target, { finish: () => {}, onSelect });
+              ? ytSongMenuChoices(
+                  item.song,
+                  { playlistItem: only?.playlistItem, onSelect },
+                  missingSound,
+                )
+              : songMenuActions(target, { finish: () => {}, onSelect }, missingSound);
           entries.find((entry) => entry.action === event.action)?.onPress();
           return;
         }
