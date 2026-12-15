@@ -1,7 +1,8 @@
 name: Mobile
 
-# The phone's half of CI, called by ci.yml once its shared jobs have run: the native unit tests,
-# the Android APK, the phone's release gate and the release job (docs/spec.md, Build and CI).
+# The phone's half of CI: ci.yml calls this once for an early unsigned APK candidate and again
+# after its shared jobs for native tests, release admission and publication
+# (docs/spec.md, Build and CI).
 # A desktop failure never reaches it, and nothing here waits for the desktop.
 on:
   workflow_call:
@@ -39,6 +40,76 @@ on:
         type: string
         required: false
         default: ""
+      phase:
+        description: Build the unsigned candidate early, or admit and publish it after shared checks.
+        type: string
+        required: false
+        default: release
+      android_result:
+        type: string
+        required: false
+        default: ""
+      android_artifact:
+        type: string
+        required: false
+        default: ""
+      android_apk:
+        type: string
+        required: false
+        default: ""
+      android_update_channel:
+        type: string
+        required: false
+        default: ""
+      android_runtime_version:
+        type: string
+        required: false
+        default: ""
+      android_source:
+        type: string
+        required: false
+        default: ""
+      android_build:
+        type: string
+        required: false
+        default: ""
+      android_apk_sha256:
+        type: string
+        required: false
+        default: ""
+      android_bundle_sha256:
+        type: string
+        required: false
+        default: ""
+      android_base:
+        type: string
+        required: false
+        default: ""
+      android_update_sha256:
+        type: string
+        required: false
+        default: ""
+    outputs:
+      android_artifact:
+        value: ${{ jobs.android.outputs.artifact }}
+      android_apk:
+        value: ${{ jobs.android.outputs.apk }}
+      android_update_channel:
+        value: ${{ jobs.android.outputs.update_channel }}
+      android_runtime_version:
+        value: ${{ jobs.android.outputs.runtime_version }}
+      android_source:
+        value: ${{ jobs.android.outputs.source }}
+      android_build:
+        value: ${{ jobs.android.outputs.build }}
+      android_apk_sha256:
+        value: ${{ jobs.android.outputs.apk_sha256 }}
+      android_bundle_sha256:
+        value: ${{ jobs.android.outputs.bundle_sha256 }}
+      android_base:
+        value: ${{ jobs.android.outputs.base }}
+      android_update_sha256:
+        value: ${{ jobs.android.outputs.update_sha256 }}
 
 # Each job asks for what it needs, within what the caller's job grants.
 permissions: {}
@@ -171,10 +242,8 @@ jobs:
     # Only a release needs the patch notes, so elsewhere a failed notes job doesn't stop the
     # APK. A job-level `if` can't read `env`, so the release test is the tag half of IS_RELEASE.
     if: >-
-      ${{ !cancelled() && github.event_name != 'pull_request' &&
-      fromJSON(inputs.evidence).checks.result == 'success' &&
-      (fromJSON(inputs.evidence).notes.result == 'success' ||
-      !startsWith(github.ref, 'refs/tags/v')) }}
+      ${{ !cancelled() && inputs.phase == 'build' &&
+      github.event_name != 'pull_request' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -467,21 +536,15 @@ jobs:
           node scripts/ci/kept-build.ts keep "$KEPT_APK" "$NATIVE_KEY" "$HEAD_SHA" "$GITHUB_RUN_ID"
           test "$(ls -A "$KEPT_APK" | sort | tr '\n' ' ')" = "app-release.apk kept-build.json "
 
-      - name: Save the kept APK
-        if: github.ref == 'refs/heads/main' && env.APK_BUILD == 'full' && steps.kept.outputs.cache-hit != 'true'
-        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        with:
-          path: ${{ env.KEPT_APK }}
-          key: ${{ steps.key.outputs.key }}
-
-      - name: Keep main's full APK for when the cache misses
+      # The candidate isn't reusable until a later release job admits its provenance.
+      - name: Keep main's full APK candidate
         if: github.ref == 'refs/heads/main' && env.APK_BUILD == 'full'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: kept-${{ steps.key.outputs.key }}
+          name: kept-candidate-${{ steps.key.outputs.key }}
           path: ${{ env.KEPT_APK }}
           include-hidden-files: true
-          retention-days: 30
+          retention-days: 1
 
       - name: Collect APK
         id: apk
@@ -539,15 +602,16 @@ jobs:
   # job, and with it the signing key and the publishing secrets, opens only when Secret scan,
   # Checks, the native tests, the patch notes and the APK all succeeded on the run's release
   # source. The shared jobs' evidence comes from ci.yml (inputs.evidence), this workflow's own from
-  # its needs. The desktop's jobs are in neither, so they can't refuse the phone's release.
+  # its needs plus the first call's candidate outputs. The desktop's jobs are in neither, so they
+  # can't refuse the phone's release.
   # It runs when one of them failed too, to say what refused the release; a cancelled run stops
   # here. Its provenance record is what the release job checks the APK and the update against.
   # It holds no secret and opens no Environment, so a healthy ti release still needs no approval.
   release-gate:
     name: Release gate
-    needs: [native-tests, android]
+    needs: [native-tests]
     if: >-
-      ${{ !cancelled() && (inputs.release_tag != '' ||
+      ${{ !cancelled() && inputs.phase == 'release' && (inputs.release_tag != '' ||
       startsWith(github.ref, 'refs/tags/v') ||
       (github.event_name == 'push' && github.ref == 'refs/heads/main')) }}
     runs-on: ubuntu-latest
@@ -589,10 +653,41 @@ jobs:
         env:
           SHARED: ${{ inputs.evidence }}
           NEEDS: ${{ toJSON(needs) }}
+          ANDROID_RESULT: ${{ inputs.android_result }}
+          ANDROID_ARTIFACT: ${{ inputs.android_artifact }}
+          ANDROID_APK: ${{ inputs.android_apk }}
+          ANDROID_UPDATE_CHANNEL: ${{ inputs.android_update_channel }}
+          ANDROID_RUNTIME_VERSION: ${{ inputs.android_runtime_version }}
+          ANDROID_SOURCE: ${{ inputs.android_source }}
+          ANDROID_BUILD: ${{ inputs.android_build }}
+          ANDROID_APK_SHA256: ${{ inputs.android_apk_sha256 }}
+          ANDROID_BUNDLE_SHA256: ${{ inputs.android_bundle_sha256 }}
+          ANDROID_BASE: ${{ inputs.android_base }}
+          ANDROID_UPDATE_SHA256: ${{ inputs.android_update_sha256 }}
         run: |
-          # The shared jobs and this workflow's own, as one set of prerequisites.
-          node -e 'const [shared, own] = process.argv.slice(1).map((json) => JSON.parse(json)); console.log(JSON.stringify({ ...shared, ...own }))' \
-            "$SHARED" "$NEEDS" > "$RUNNER_TEMP/needs.json"
+          # Merge the first call's unsigned-build evidence into the later release gate.
+          node - "$SHARED" "$NEEDS" > "$RUNNER_TEMP/needs.json" <<'NODE'
+          const [sharedJson, needsJson] = process.argv.slice(2);
+          const shared = JSON.parse(sharedJson);
+          const own = JSON.parse(needsJson);
+          const env = process.env;
+          own.android = {
+            result: env.ANDROID_RESULT,
+            outputs: {
+              artifact: env.ANDROID_ARTIFACT,
+              apk: env.ANDROID_APK,
+              update_channel: env.ANDROID_UPDATE_CHANNEL,
+              runtime_version: env.ANDROID_RUNTIME_VERSION,
+              source: env.ANDROID_SOURCE,
+              build: env.ANDROID_BUILD,
+              apk_sha256: env.ANDROID_APK_SHA256,
+              bundle_sha256: env.ANDROID_BUNDLE_SHA256,
+              base: env.ANDROID_BASE,
+              update_sha256: env.ANDROID_UPDATE_SHA256,
+            },
+          };
+          console.log(JSON.stringify({ ...shared, ...own }));
+          NODE
           promoted="${PROMOTED_TAG:-${GITHUB_REF_NAME}-ti}"
           node scripts/ci/release-gate.ts admit "$RUNNER_TEMP/needs.json" "$RUNNER_TEMP/promoted/wave-${promoted#v}.provenance.json" "$promoted" > "$RUNNER_TEMP/provenance.json"
           cat "$RUNNER_TEMP/provenance.json"
@@ -615,9 +710,9 @@ jobs:
   # whichever app gets there first creates it (scripts/ci/publish-release.sh).
   release:
     name: Publish versioned release
-    needs: [release-gate, android]
+    needs: [release-gate]
     if: >-
-      ${{ !cancelled() && needs.release-gate.result == 'success' &&
+      ${{ !cancelled() && inputs.phase == 'release' && needs.release-gate.result == 'success' &&
       (inputs.release_tag != '' ||
       (github.event_name == 'push' && github.ref == 'refs/heads/main')) }}
     # The release secrets, the APK's release key among them, live only in the release
@@ -662,14 +757,58 @@ jobs:
 
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          name: ${{ needs.android.outputs.artifact }}
+          name: ${{ inputs.android_artifact }}
           path: ${{ runner.temp }}/unsigned
 
       # Nothing is signed but the unsigned APK the gate admitted for the release source.
       - name: Check the APK against the gate's record
         env:
-          UNSIGNED: ${{ needs.android.outputs.artifact }}
+          UNSIGNED: ${{ inputs.android_artifact }}
         run: node scripts/ci/release-gate.ts verify "$RUNNER_TEMP/provenance/provenance.json" "$RUNNER_TEMP/unsigned/$UNSIGNED"
+
+      # A full build becomes reusable only after release admission and APK digest verification.
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        if: inputs.android_build == 'full' && github.ref == 'refs/heads/main'
+        with:
+          name: kept-candidate-${{ inputs.android_runtime_version }}
+          path: ${{ runner.temp }}/kept-candidate
+
+      - name: Verify the kept full build
+        if: inputs.android_build == 'full' && github.ref == 'refs/heads/main'
+        env:
+          SOURCE_SHA: ${{ inputs.source_sha }}
+          RUNTIME_VERSION: ${{ inputs.android_runtime_version }}
+        run: |
+          node - "$RUNNER_TEMP/kept-candidate" "$RUNNER_TEMP/provenance/provenance.json" "$SOURCE_SHA" "$GITHUB_RUN_ID" "$RUNTIME_VERSION" <<'NODE'
+          const { createHash } = require('node:crypto');
+          const { readFileSync } = require('node:fs');
+          const { join } = require('node:path');
+          const [directory, provenanceFile, source, runId, key] = process.argv.slice(2);
+          const kept = JSON.parse(readFileSync(join(directory, 'kept-build.json'), 'utf8'));
+          const provenance = JSON.parse(readFileSync(provenanceFile, 'utf8'));
+          const apk = readFileSync(join(directory, 'app-release.apk'));
+          const digest = createHash('sha256').update(apk).digest('hex');
+          if (kept.source !== source || kept.run !== Number(runId) || kept.key !== key ||
+              kept.unsignedSha256 !== digest || kept.unsignedSha256 !== provenance.artifact.unsignedSha256) {
+            throw new Error('The kept APK does not match this admitted full build.');
+          }
+          NODE
+
+      - name: Cache the admitted full APK for repacks
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        if: inputs.android_build == 'full' && github.ref == 'refs/heads/main'
+        with:
+          path: ${{ runner.temp }}/kept-candidate
+          key: ${{ inputs.android_runtime_version }}
+
+      - name: Keep the admitted full APK for cache misses
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: inputs.android_build == 'full' && github.ref == 'refs/heads/main'
+        with:
+          name: kept-${{ inputs.android_runtime_version }}
+          path: ${{ runner.temp }}/kept-candidate
+          include-hidden-files: true
+          retention-days: 30
 
       # Every APK a phone installs carries the release key and its rotation proof from the old
       # key, full builds and repacks alike, on both channels (docs/spec.md, APK signing).
@@ -678,14 +817,14 @@ jobs:
           WAVE_RELEASE_KEYSTORE: ${{ secrets.WAVE_RELEASE_KEYSTORE }}
           WAVE_RELEASE_KEYSTORE_PASSWORD: ${{ secrets.WAVE_RELEASE_KEYSTORE_PASSWORD }}
           WAVE_SIGNING_LINEAGE: ${{ secrets.WAVE_SIGNING_LINEAGE }}
-          UNSIGNED: ${{ needs.android.outputs.artifact }}
-          APK_NAME: ${{ needs.android.outputs.apk }}
+          UNSIGNED: ${{ inputs.android_artifact }}
+          APK_NAME: ${{ inputs.android_apk }}
         run: scripts/ci/sign-apk.sh "$RUNNER_TEMP/unsigned/$UNSIGNED" "$RUNNER_TEMP/release/$APK_NAME"
 
       # The record, with the signed APK's digest, goes with the release and stays with the run.
       - name: Seal the provenance record
         env:
-          APK_NAME: ${{ needs.android.outputs.apk }}
+          APK_NAME: ${{ inputs.android_apk }}
         run: |
           node scripts/ci/release-gate.ts seal "$RUNNER_TEMP/provenance/provenance.json"             "$RUNNER_TEMP/release/$APK_NAME" > "$RUNNER_TEMP/provenance/sealed.json"
           cat "$RUNNER_TEMP/provenance/sealed.json"
@@ -721,8 +860,8 @@ jobs:
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: ${{ needs.android.outputs.apk }}
-          path: ${{ runner.temp }}/release/${{ needs.android.outputs.apk }}
+          name: ${{ inputs.android_apk }}
+          path: ${{ runner.temp }}/release/${{ inputs.android_apk }}
           retention-days: 14
 
       # A rolling prerelease per channel gives a stable link that installs straight from the
@@ -734,7 +873,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           HEAD_SHA: ${{ needs.release-gate.outputs.sha }}
-          APK_NAME: ${{ needs.android.outputs.apk }}
+          APK_NAME: ${{ inputs.android_apk }}
         run: |
           tag="ti-latest"; asset="wave-ti.apk"
           cp "$RUNNER_TEMP/release/$APK_NAME" "$RUNNER_TEMP/$asset"
@@ -751,7 +890,7 @@ jobs:
           RELEASE_TAG: ${{ inputs.release_tag }}
           RELEASE_SHA: ${{ needs.release-gate.outputs.sha }}
           PATCH_NOTES: ${{ inputs.notes }}
-          APK_NAME: ${{ needs.android.outputs.apk }}
+          APK_NAME: ${{ inputs.android_apk }}
           PROVENANCE_FILE: ${{ runner.temp }}/provenance/sealed.json
         run: |
           if [ -n "$PATCH_NOTES" ]; then
@@ -766,7 +905,7 @@ jobs:
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
-          APK_NAME: ${{ needs.android.outputs.apk }}
+          APK_NAME: ${{ inputs.android_apk }}
         run: |
           cp "$RUNNER_TEMP/release/$APK_NAME" "$RUNNER_TEMP/wave-latest.apk"
           gh release upload latest "$RUNNER_TEMP/wave-latest.apk" --clobber
@@ -781,7 +920,7 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          WAVE_UPDATE_CHANNEL: ${{ needs.android.outputs.update_channel }}
+          WAVE_UPDATE_CHANNEL: ${{ inputs.android_update_channel }}
           WAVE_RELEASE_TAG: ${{ inputs.release_tag }}
           WAVE_RELEASE_NOTES: ${{ inputs.localized_notes }}
           WAVE_EARLIER_NOTES: ${{ inputs.earlier_notes }}
@@ -795,11 +934,11 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           UPDATES_SIGNING_KEY: ${{ secrets.UPDATES_SIGNING_KEY }}
-          WAVE_UPDATE_CHANNEL: ${{ needs.android.outputs.update_channel }}
-          WAVE_RUNTIME_VERSION: ${{ needs.android.outputs.runtime_version }}
+          WAVE_UPDATE_CHANNEL: ${{ inputs.android_update_channel }}
+          WAVE_RUNTIME_VERSION: ${{ inputs.android_runtime_version }}
           WAVE_RELEASE_TAG: ${{ inputs.release_tag }}
           WAVE_APK_URL: ${{ steps.published.outputs.url }}
-          APK_NAME: ${{ needs.android.outputs.apk }}
+          APK_NAME: ${{ inputs.android_apk }}
         run: WAVE_APK_PATH="$RUNNER_TEMP/release/$APK_NAME" node apps/updates/scripts/publish-apk.ts
 
       - name: Fetch the over-the-air update
@@ -824,6 +963,6 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           UPDATES_SIGNING_KEY: ${{ secrets.UPDATES_SIGNING_KEY }}
-          WAVE_UPDATE_CHANNEL: ${{ needs.android.outputs.update_channel }}
-          WAVE_RUNTIME_VERSION: ${{ needs.android.outputs.runtime_version }}
+          WAVE_UPDATE_CHANNEL: ${{ inputs.android_update_channel }}
+          WAVE_RUNTIME_VERSION: ${{ inputs.android_runtime_version }}
         run: node apps/updates/scripts/publish.ts "$RUNNER_TEMP/update"
