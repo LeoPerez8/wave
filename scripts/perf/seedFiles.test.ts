@@ -4,6 +4,7 @@ import { describe, it } from "node:test";
 
 import { referenceCatalogue } from "../../packages/client/src/db/referenceSeed.ts";
 import { FIRST_RUN_TOUR_CARDS } from "../../packages/core/src/firstRun.ts";
+import { readFullGlassChoice } from "../../packages/core/src/phoneEffects.ts";
 import {
   answeredTourSql,
   mp3File,
@@ -132,6 +133,22 @@ describe("seedOwnership", () => {
 // A seeded phone opens with all-files access, so Wave takes it for an updated one and owes it the
 // song-links card: restored on every lane run, it opened over Home before the first tap (#1649).
 describe("seedAnsweredTour", () => {
+  it("pins Full glass across restarts only for a controlled paired seed", () => {
+    for (const fullGlass of [true, false]) {
+      const db = new DatabaseSync(":memory:");
+      try {
+        const command = seedAnsweredTour({ pkg: "dev.leoperez.wave", fullGlass });
+        db.exec(command.slice(command.indexOf('"') + 1, -1));
+        const stored = db
+          .prepare("SELECT value FROM storage WHERE key='wave.phoneEffects.fullGlass'")
+          .get();
+        assert.equal(readFullGlassChoice(stored ? String(stored.value) : null), fullGlass);
+      } finally {
+        db.close();
+      }
+    }
+  });
+
   const stored = (): Map<string, string> => {
     const db = new DatabaseSync(":memory:");
     db.exec(answeredTourSql);

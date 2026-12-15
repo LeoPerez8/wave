@@ -15,6 +15,7 @@
 // files already on the device (checked by count), and touches nothing else in Music: a paired run
 // resets Wave between arms in seconds instead of pushing every file again (#2246). The files'
 // sizes and whole-second modified times are what --local wrote, so the scan finds them unchanged.
+// Paired resets pin Full glass so later launches do not switch to Simple after a weak verdict.
 import { execFileSync } from "node:child_process";
 import { mkdirSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -205,7 +206,7 @@ if (values.local === undefined) {
   for (const [source, target] of seedDatabases(DATABASE, databaseFile, values.settings))
     adb("push", source, target);
   // The welcome tour isn't measured: answered, no card opens over a run's first screen (#1649).
-  shell(seedAnsweredTour({ pkg: PACKAGE }));
+  shell(seedAnsweredTour({ pkg: PACKAGE, fullGlass: prebuilt !== undefined }));
   shell(seedOwnership({ pkg: PACKAGE, owner }));
   shell(`appops set ${PACKAGE} MANAGE_EXTERNAL_STORAGE allow`);
   shell(`pm grant ${PACKAGE} android.permission.POST_NOTIFICATIONS 2>/dev/null; true`);

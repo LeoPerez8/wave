@@ -135,5 +135,16 @@ export const answeredTourSql =
   ";";
 
 /** The root shell command that writes [answeredTourSql] into [pkg]'s key-value store. */
-export const seedAnsweredTour = ({ pkg }: { pkg: string }): string =>
-  `sqlite3 /data/data/${pkg}/files/SQLite/${KEY_VALUE_STORE} "${answeredTourSql}"`;
+export const seedAnsweredTour = ({
+  pkg,
+  fullGlass,
+}: {
+  pkg: string;
+  fullGlass?: boolean;
+}): string => {
+  // A weak verdict can otherwise change the effects between scenarios on the same install.
+  const effects = fullGlass
+    ? " INSERT OR REPLACE INTO storage (key,value) VALUES ('wave.phoneEffects.fullGlass','on');"
+    : "";
+  return `sqlite3 /data/data/${pkg}/files/SQLite/${KEY_VALUE_STORE} "${answeredTourSql}${effects}"`;
+};
