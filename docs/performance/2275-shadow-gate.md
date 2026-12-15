@@ -20,7 +20,7 @@ The comparator records cancellation, job failures and absent evidence as disagre
 The candidate is merged with the pinned current main SHA, and both runners verify the candidate
 HEAD and main SHA. Linux invokes the complete check matrix, including the full test shards,
 canvas smoke, native tests, Android bundle, desktop checks/build/app checks, static checks and
-secret scan. Windows runs desktop checks/build/app checks, matching the CI Windows legs. The local Windows leg omits smoke and performance to keep the desktop silent. Hosted test shards use CI ceilings and no local retry. The local gate uses its documented larger margin and retry. Android APK validation is reserved for a release because
+secret scan. Windows runs desktop checks/build/app checks, matching the CI Windows legs. The local Windows leg omits smoke and performance to keep the desktop silent. Hosted test shards use CI ceilings and no local retry. The local gate uses its documented larger margin and retry. It checks the same merged tree on WSL and Windows and prints that tree SHA for paired evidence. Android APK validation is reserved for a release because
 it requires the release APK. Signing, release provenance admission, update signing and publication
 are also reserved for release and are intentionally excluded. Runner images, queues, caches, CPU
 contention and installed toolchain versions differ from the owner's Windows plus WSL machines; the
@@ -28,7 +28,7 @@ check scripts are shared, the machines are not equivalent.
 
 ## Measurements
 
-For each pair, save the local gate candidateSha, mainSha and exitCode as JSON. Run `node scripts/ci/shadow-comparator.ts shadow-evidence.json local.json` against the downloaded artifact. The workflow alone reports paired=false. A missing artifact counts as missing evidence. Before measuring any pairs, no latency result is available.
+For each pair, save the local gate candidateSha, mainSha, mergedTree (the printed `tree <sha>`) and exitCode as JSON. Run `node scripts/ci/shadow-comparator.ts shadow-evidence.json local.json` against the downloaded artifact. The workflow alone reports paired=false. A missing artifact counts as missing evidence. Before measuring any pairs, no latency result is available.
 Therefore queue time, wall time, total compute, hosted-runner cost, local contention and field
 impact are unknown, and the seven-minute integration budget is unmeasured. Capture at least three
 matched local/shadow pairs on identical candidate and main SHAs. For each, record queue and start

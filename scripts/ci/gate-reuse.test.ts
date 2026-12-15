@@ -226,6 +226,16 @@ process.exit(process.env.FAIL_SHARD === shard ? 1 : 0);
     );
     assert.match((await readProof("linux-tests-3-of-5.json")).stdout, /^reused /);
 
+    writeFileSync(`${dir}/staged-merge-input.txt`, "merged base content\n");
+    await git(dir, "add", "staged-merge-input.txt");
+    assert.equal(
+      (await readProof("linux-tests-3-of-5.json")).stdout,
+      "",
+      "reuse must reject a different staged merged tree",
+    );
+    await git(dir, "reset", "-q", "HEAD", "--", "staged-merge-input.txt");
+    rmSync(`${dir}/staged-merge-input.txt`);
+
     const outputProof = `${proofs}/output-dependent.json`;
     writeFileSync(`${dir}/fixture-output.bin`, "first output");
     const outputCommand = (action: string) =>
