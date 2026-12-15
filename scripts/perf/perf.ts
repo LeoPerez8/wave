@@ -723,11 +723,11 @@ ${describeRun(results)}`);
       ).toFixed(0)} |`,
     );
     for (const category of CATEGORIES) {
-      const values = [...byWindow.values()].map((row) => row[category]);
+      const ms = [...byWindow.values()].map((row) => row[category]);
       lines.push(
-        `| ${CATEGORY_LABELS[category]} | ${nearestRank(values, values.length, 50)?.toFixed(0)} | ${Math.min(
-          ...values,
-        ).toFixed(0)}–${Math.max(...values).toFixed(0)} |`,
+        `| ${CATEGORY_LABELS[category]} | ${nearestRank(ms, ms.length, 50)?.toFixed(0)} | ${Math.min(
+          ...ms,
+        ).toFixed(0)}–${Math.max(...ms).toFixed(0)} |`,
       );
     }
     console.log(lines.join("\n"));
