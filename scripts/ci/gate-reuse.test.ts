@@ -174,7 +174,7 @@ process.exit(process.env.FAIL_SHARD === shard ? 1 : 0);
     const readProof = (name: string, extra: Record<string, string> = {}, shard = "3/5") =>
       exec(
         process.execPath,
-        [`${dir}/scripts/ci/gate-reuse.ts`, "test-shard", "read", `${proofs}/${name}`, shard, "6"],
+        [`${dir}/scripts/ci/gate-reuse.ts`, "test-shard", "read", `${proofs}/${name}`, shard],
         {
           cwd: dir,
           env: { ...process.env, ...gitEnv, CHECK_OS: "linux", ...extra },
@@ -215,7 +215,7 @@ process.exit(process.env.FAIL_SHARD === shard ? 1 : 0);
       [1, 2].map(() =>
         exec(
           process.execPath,
-          [`${dir}/scripts/ci/gate-reuse.ts`, "test-shard", "write", expiredPath, "3/5", "6"],
+          [`${dir}/scripts/ci/gate-reuse.ts`, "test-shard", "write", expiredPath, "3/5"],
           { cwd: dir, env: { ...process.env, ...gitEnv, CHECK_OS: "linux" } },
         ),
       ),

@@ -33,8 +33,7 @@ export const unchangedInputs = (
 const git = (...args: string[]) =>
   execFileSync("git", args, { encoding: "utf8", windowsHide: true });
 
-const testShardCommand = (shard: string, margin: number) =>
-  `node scripts/ci/run-tests.ts --shard ${shard} --time-margin ${margin} --retry-slow-files`;
+const testShardCommand = (shard: string) => `node scripts/ci/run-tests.ts --shard ${shard}`;
 
 interface TestShardProof {
   readonly version: 1;
@@ -120,9 +119,9 @@ const proofContext = (unit: string): ProofContext => {
   return { tree, base, os, node: process.version, pnpm, toolchain };
 };
 
-const shardProofKey = (shard: string, margin: number, context = proofContext("tests")): string => {
+const shardProofKey = (shard: string, context = proofContext("tests")): string => {
   return createHash("sha256")
-    .update(JSON.stringify({ ...context, shard, margin, command: testShardCommand(shard, margin) }))
+    .update(JSON.stringify({ ...context, shard, command: testShardCommand(shard) }))
     .digest("hex");
 };
 
@@ -203,23 +202,14 @@ const writeProof = (path: string, key: string): void => {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const [group, before, after] = process.argv.slice(2);
   if (group === "test-shards") {
-    const [action, directory, countText, marginText] = process.argv.slice(3);
+    const [action, directory, countText] = process.argv.slice(3);
     const count = Number(countText);
-    const margin = Number(marginText);
-    if (
-      !action ||
-      !directory ||
-      !Number.isInteger(count) ||
-      count < 1 ||
-      !Number.isInteger(margin) ||
-      margin < 1
-    )
-      process.exit(1);
+    if (!action || !directory || !Number.isInteger(count) || count < 1) process.exit(1);
     if (action === "read-all") {
       const context = proofContext("tests");
       for (let n = 1; n <= count; n++) {
         const path = `${directory}/${process.env.CHECK_OS}-tests-${n}-of-${count}.json`;
-        const checkedAt = readProof(path, () => shardProofKey(`${n}/${count}`, margin, context));
+        const checkedAt = readProof(path, () => shardProofKey(`${n}/${count}`, context));
         if (checkedAt !== undefined) console.log(`${n} ${new Date(checkedAt).toISOString()}`);
       }
       process.exit(0);
@@ -229,10 +219,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if (group === "unit" || group === "test-shard") {
     const [action, path, unit, ...args] = process.argv.slice(3);
     if (!action || !path || !unit) process.exit(1);
-    const margin = Number(args[0]);
-    if (group === "test-shard" && (!Number.isInteger(margin) || margin < 1)) process.exit(1);
     const key = () =>
-      group === "unit" ? unitProofKey(unit, undefined, args) : shardProofKey(unit, margin);
+      group === "unit" ? unitProofKey(unit, undefined, args) : shardProofKey(unit);
     if (action === "read") {
       const checkedAt = readProof(path, key);
       if (checkedAt !== undefined) console.log("reused " + new Date(checkedAt).toISOString());
