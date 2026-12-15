@@ -11,6 +11,7 @@ import { execFileSync } from "node:child_process";
 import { readdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import type { MeasuredStep, Results } from "./results.ts";
 
 /** One attempt's window, in ms on CLOCK_MONOTONIC (the runner's `touchAt` clock). */
 export interface AttemptWindow {
@@ -162,6 +163,86 @@ const query = (trace: string, sql: string): string =>
     stdio: ["ignore", "pipe", "ignore"],
   });
 
+const clockOffset = (trace: string) =>
+  parseClockOffset(
+    query(
+      trace,
+      "SELECT clock_name, clock_value FROM clock_snapshot WHERE snapshot_id = (SELECT MIN(snapshot_id) FROM clock_snapshot)",
+    ),
+  );
+
+/** The compositor's finish timestamp for each app surface it actually presented. Neither
+ * the app's buffer completion nor a different buffer displayed nearby is a substitute. */
+const displaysSql = (pkg: string) => `
+SELECT app.surface_frame_token AS token, app.layer_name AS layer, sf.ts + sf.dur AS display_ns
+FROM actual_frame_timeline_slice app
+JOIN process p ON p.upid=app.upid
+JOIN actual_frame_timeline_slice sf ON sf.display_frame_token=app.display_frame_token
+JOIN process compositor ON compositor.upid=sf.upid
+WHERE p.name='${pkg.replaceAll("'", "''")}' AND compositor.name='/system/bin/surfaceflinger'
+  AND app.surface_frame_token>0 AND sf.surface_frame_token IS NULL
+  AND app.dur>0 AND sf.dur>0
+  AND app.present_type IN ('On-time Present','Early Present','Late Present')
+  AND sf.present_type IN ('On-time Present','Early Present','Late Present')`;
+
+/** Reject repeated tokens on either side of a surface join. A timestamp alone does not prove
+ * the frame had usable content. The interaction ledger separately checks readiness and input. */
+export const correlateFrames = (
+  pending: NonNullable<MeasuredStep["pendingFrames"]>,
+  csv: string,
+  bootMinusMonoNs: number,
+): NonNullable<MeasuredStep["displayFrames"]> => {
+  const byToken = new Map<string, { layer: string; atMs: number } | null>();
+  for (const line of csv.split(/\r?\n/)) {
+    const match = /^(\d+),"([^"]+)",(\d+)$/.exec(line.trim());
+    if (!match) continue;
+    const token = match[1]!;
+    const layer = match[2]!.replace(/^TX - /, "").replace(/#\d+$/, "");
+    byToken.set(
+      token,
+      byToken.has(token) ? null : { layer, atMs: (Number(match[3]) - bootMinusMonoNs) / 1e6 },
+    );
+  }
+  const counts = new Map<string, number>();
+  for (const f of pending) counts.set(f.token, (counts.get(f.token) ?? 0) + 1);
+  return pending.flatMap(({ token, window, completedMs, deadlineMs }) => {
+    const match = byToken.get(token);
+    if (
+      !match ||
+      counts.get(token) !== 1 ||
+      match.atMs < completedMs ||
+      match.layer !== window.replace(/\/android\.view\.ViewRootImpl@[^/]+$/, "")
+    )
+      return [];
+    return [{ token, completedMs, deadlineMs, atMs: match.atMs }];
+  });
+};
+
+/** Resolve only steps with a corresponding trace from the same run, scenario and variant. */
+export const withTraceDisplays = (data: Results): Results => {
+  const pkg = data.run?.apk.package;
+  if (!pkg) return data;
+  const steps = [...data.steps];
+  for (const trace of data.traces) {
+    const matches = (s: MeasuredStep) =>
+      s.pendingFrames?.length &&
+      s.run === trace.run &&
+      trace.name === `${s.run}-${s.scenario}-${s.variant}`;
+    if (!steps.some(matches)) continue;
+    const offset = clockOffset(trace.file);
+    const csv = query(trace.file, displaysSql(pkg));
+    for (const [i, step] of steps.entries()) {
+      if (!matches(step)) continue;
+      const displayFrames = [
+        ...(step.displayFrames ?? []),
+        ...correlateFrames(step.pendingFrames!, csv, offset),
+      ];
+      steps[i] = { ...step, displayFrames, pendingFrames: [] };
+    }
+  }
+  return { ...data, steps };
+};
+
 /** Each window's milliseconds per category, from [trace]. */
 export const attribute = (
   trace: string,
@@ -169,12 +250,7 @@ export const attribute = (
   windows: readonly AttemptWindow[],
 ): Map<string, Record<Category, number>> => {
   if (windows.length === 0) return new Map();
-  const offset = parseClockOffset(
-    query(
-      trace,
-      "SELECT clock_name, clock_value FROM clock_snapshot WHERE snapshot_id = (SELECT MIN(snapshot_id) FROM clock_snapshot)",
-    ),
-  );
+  const offset = clockOffset(trace);
   return parseAttribution(query(trace, attributionSql(pkg, windows, offset)), windows);
 };
 

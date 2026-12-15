@@ -648,6 +648,22 @@ export const runPerf = async (
       ...(interactionMarks.length
         ? {
             interactionMarks,
+            ...(options.perfetto === null
+              ? {}
+              : {
+                  pendingFrames: gfx.frames.flatMap((f) =>
+                    f.vsyncId && !f.presentation
+                      ? [
+                          {
+                            token: f.vsyncId,
+                            window: f.window,
+                            completedMs: f.completedMs,
+                            deadlineMs: f.deadlineMs,
+                          },
+                        ]
+                      : [],
+                  ),
+                }),
             displayFrames: gfx.frames.flatMap((f) =>
               f.presentation
                 ? [{ ...f.presentation, completedMs: f.completedMs, deadlineMs: f.deadlineMs }]

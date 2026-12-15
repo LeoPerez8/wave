@@ -28,6 +28,8 @@ export interface GfxFrame {
   readonly inputEventId: number;
   readonly intendedVsyncMs: number;
   readonly completedMs: number;
+  /** Android's surface frame identifier, including when DisplayPresentTime is zero. */
+  readonly vsyncId?: string;
   /** Optional display timestamp. Never substitute GPU completion for presentation. */
   readonly presentation?: { readonly token: string; readonly atMs: number };
   /** When the frame was due; null before Android 12. */
@@ -122,6 +124,9 @@ const parseFrames = (text: string): GfxFrame[] => {
         inputEventId: at(input) ?? 0,
         intendedVsyncMs: intendedNs / NS_PER_MS,
         completedMs: completedNs / NS_PER_MS,
+        ...(token !== null && token > 0 && Number.isSafeInteger(token)
+          ? { vsyncId: String(token) }
+          : {}),
         ...(token !== null &&
         token > 0 &&
         Number.isSafeInteger(token) &&

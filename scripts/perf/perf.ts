@@ -52,7 +52,13 @@ import {
   type LoadedRun,
   type Manifest,
 } from "./armReport.ts";
-import { attribute, CATEGORIES, CATEGORY_LABELS, stepWindows } from "./traceAttribution.ts";
+import {
+  attribute,
+  CATEGORIES,
+  CATEGORY_LABELS,
+  stepWindows,
+  withTraceDisplays,
+} from "./traceAttribution.ts";
 import { adbDevice, installApk, listDevices } from "./adb.ts";
 import {
   checkApkProfile,
@@ -663,7 +669,7 @@ ${describeRun(results)}`);
 
   "interaction-window": async () => {
     const [, file, round, scenario, variant, measure, kind] = positionals;
-    const results = read(file);
+    const results = withTraceDisplays(read(file));
     if (!round || !scenario || !variant || !measure || !kind)
       throw new Error("Expected file, round, scenario, variant, measure and action kind");
     if (!results.run?.perfBuild || results.run.dryRun || !results.end || results.errors.length)
@@ -686,7 +692,7 @@ ${describeRun(results)}`);
     const at = (path: string): string => resolve(dirname(file), path);
     const runs: LoadedRun[] = manifest.runs.map((run) => ({
       ...run,
-      data: readResults(readFileSync(at(run.results), "utf8")),
+      data: withTraceDisplays(readResults(readFileSync(at(run.results), "utf8"))),
       logText: run.log === undefined ? "" : readFileSync(at(run.log), "utf8"),
     }));
     const hz =

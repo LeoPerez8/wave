@@ -64,6 +64,13 @@ export type MeasuredStep = StepRecord & {
   /** Native activation through the committed selection. */
   readonly selectionLatencyMs?: number;
   readonly interactionMarks?: readonly string[];
+  /** Only for --perfetto. A frame token without a display clock needs the trace's surface match. */
+  readonly pendingFrames?: readonly {
+    token: string;
+    window: string;
+    completedMs: number;
+    deadlineMs: number | null;
+  }[];
   readonly displayFrames?: readonly {
     token: string;
     atMs: number;

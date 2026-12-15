@@ -5,6 +5,7 @@ import {
   attribute,
   attributionSql,
   CATEGORIES,
+  correlateFrames,
   parseAttribution,
   parseClockOffset,
   stepWindows,
@@ -14,6 +15,31 @@ const windows = [
   { id: "hold#1", startMs: 2_470_641, endMs: 2_471_541 },
   { id: "hold#2", startMs: 2_572_000, endMs: 2_572_540 },
 ];
+
+describe("SurfaceFlinger presentation clocks (#2246)", () => {
+  const frame = {
+    token: "123",
+    window: "dev.leoperez.wave/dev.leoperez.wave.MainActivity/android.view.ViewRootImpl@abc",
+    completedMs: 55,
+    deadlineMs: 50,
+  };
+  const presented = '123,"TX - dev.leoperez.wave/dev.leoperez.wave.MainActivity#45",60000000';
+  it("joins only the Activity's exact surface frame token, adjusting BOOTTIME to MONOTONIC", () => {
+    const rows = correlateFrames([frame], presented, 1_000_000);
+    assert.deepEqual(rows, [{ token: "123", completedMs: 55, deadlineMs: 50, atMs: 59 }]);
+  });
+  it("rejects ambiguous frames, other windows, missing tokens and displays before completion", () => {
+    for (const csv of [
+      presented + "\n" + presented,
+      presented.replace("MainActivity", "Popup"),
+      presented.replace("123", "124"),
+      presented.replace("60000000", "54000000"),
+    ]) {
+      assert.deepEqual(correlateFrames([frame], csv, 0), []);
+    }
+    assert.deepEqual(correlateFrames([frame, frame], presented, 0), []);
+  });
+});
 
 describe("attributing an attempt's window from a trace (#2246)", () => {
   it("puts each window on the trace's clock, BOOTTIME, from the runner's MONOTONIC ms", () => {

@@ -121,6 +121,7 @@ describe("parseGfxinfo", () => {
       inputEventId: 77,
       intendedVsyncMs: 81_000_100,
       completedMs: 81_000_106,
+      vsyncId: "9001",
       deadlineMs: 81_000_116.666666,
       intervalMs: 8.333333,
       parts: { traversalMs: 0.5, drawMs: 1, syncMs: 0.4, issueMs: 1.5, gpuMs: 1 },
