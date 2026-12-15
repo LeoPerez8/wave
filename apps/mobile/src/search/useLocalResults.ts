@@ -3,8 +3,13 @@ import type { SearchIndex, SearchResults } from "@wave/core";
 import { whenFree } from "@/lib/backgroundWork";
 import type { SearchHit } from "./searchIndex";
 
-/** How long a keystroke's own render may search before the rest goes to free turns. */
-const RENDER_BUDGET_MS = 16;
+/**
+ * How long a keystroke's own render may search before the rest goes to free turns. With the
+ * lookup (#2248) most keystrokes finish well inside it; a broad first letter that doesn't shows
+ * complete a frame or two later instead of holding the keystroke's frame
+ * (docs/performance/2248-indexed-search.md › Render budget).
+ */
+const RENDER_BUDGET_MS = 4;
 /** How long each free turn after that may search. */
 const SLICE_MS = 6;
 
