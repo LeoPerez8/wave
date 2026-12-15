@@ -45,6 +45,8 @@ import {
   armRows,
   formatArmRows,
   formatArmPhases,
+  armScans,
+  formatArmScans,
   menuLines,
   nearestRank,
   type LoadedRun,
@@ -696,7 +698,10 @@ ${describeRun(results)}`);
     console.log(formatArmRows(rows, hz));
     console.log("Where the time went (p50 / p90 ms; frame parts: each attempt's slowest frame):\n");
     console.log(formatArmPhases(rows));
-    if (values.out) writeFileSync(values.out, JSON.stringify({ hz, rows }, null, 2) + "\n");
+    const scans = armScans(manifest, runs);
+    if (scans.length > 0)
+      console.log(`\nScans (the app log's "Scan done" lines):\n\n${formatArmScans(scans)}`);
+    if (values.out) writeFileSync(values.out, JSON.stringify({ hz, rows, scans }, null, 2) + "\n");
   },
   attribute: async () => {
     const [, file, logFile] = positionals;

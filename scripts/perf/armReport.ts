@@ -78,14 +78,20 @@ export interface MenuLine {
   readonly at: string;
   readonly from: string;
   readonly delayMs: number;
+  /** From the delay elapsing to the menu's first frame on screen (native side when it answered). */
   readonly firstFrameMs: number;
+  /** From the delay elapsing to JS's first frame with the menu; unset in lines without it. */
+  readonly jsFirstFrameMs?: number;
+  /** The background work the line says ran meanwhile ("none", "scan"…). */
+  readonly meanwhile?: string;
 }
 
 const ENTRY = /^(\d{4}-\d\d-\d\dT[\d:.]+Z) [A-Z] ([^:]+): (.*)$/;
 const DURATION = String.raw`(\d+(?:\.\d+)?) (ms|s)`;
 const MENU = new RegExp(
-  String.raw`^(?:Slow )?[Ll]ong-press menu on (.+?): delay ${DURATION}, then first frame ${DURATION} after it`,
+  String.raw`^(?:Slow )?[Ll]ong-press menu on (.+?): delay ${DURATION}, then first frame ${DURATION} after it(?: on screen \(JS ${DURATION}\))?`,
 );
+const MEANWHILE = /meanwhile: ([^;]+)/;
 const toMs = (value: string, unit: string): number =>
   unit === "s" ? Math.round(Number(value) * 1000) : Number(value);
 
@@ -96,12 +102,15 @@ export const menuLines = (text: string, since = "", until = "￿"): MenuLine[] =
     if (entry === null || entry[1]! < since || entry[1]! >= until) return [];
     const menu = MENU.exec(entry[3]!);
     if (menu === null) return [];
+    const meanwhile = MEANWHILE.exec(entry[3]!)?.[1];
     return [
       {
         at: entry[1]!,
         from: menu[1]!,
         delayMs: toMs(menu[2]!, menu[3]!),
         firstFrameMs: toMs(menu[4]!, menu[5]!),
+        ...(menu[6] === undefined ? {} : { jsFirstFrameMs: toMs(menu[6], menu[7]!) }),
+        ...(meanwhile === undefined ? {} : { meanwhile }),
       },
     ];
   });
@@ -157,8 +166,10 @@ export interface ArmRow {
    * (interaction marks, builds that stamp them); null when no step carried marks.
    */
   readonly presented: Ranks | null;
-  /** Long presses: the app log's first frame after the hold delay; null for other actions. */
+  /** Long presses: the app log's first frame on screen after the hold delay; null for other actions. */
   readonly menu: Ranks | null;
+  /** Long presses: the hold delay to JS's first frame with the menu (the line's "JS" time). */
+  readonly menuJs: Ranks | null;
   /** `am start -W` total time, for a launch. */
   readonly launch: Ranks | null;
   /** A cold launch: the process start to Home's first content (`startup.contentAt`). */
@@ -263,6 +274,7 @@ export const armRows = (manifest: Manifest, runs: readonly LoadedRun[]): ArmRow[
       firstFrame: sets.firstFrame!,
       presented: sets.presented ?? null,
       menu: sets.menu ?? null,
+      menuJs: sets.menuJs ?? null,
       launch: sets.launch ?? null,
       homeContent: sets.homeContent ?? null,
       source,
@@ -317,11 +329,13 @@ type Source = (typeof SOURCES)[number];
 const latencies = (
   action: string,
   parts: readonly { run: LoadedRun; steps: MeasuredStep[] }[],
-): Partial<Record<Source | "firstFrame" | "presented" | "presentation", Ranks>> => {
+): Partial<Record<Source | "firstFrame" | "presented" | "presentation" | "menuJs", Ranks>> => {
   const steps = parts.flatMap((part) => part.steps);
   const intended = steps.length;
   const kind = KIND_OF[action];
-  const out: Partial<Record<Source | "firstFrame" | "presented" | "presentation", Ranks>> = {
+  const out: Partial<
+    Record<Source | "firstFrame" | "presented" | "presentation" | "menuJs", Ranks>
+  > = {
     response: ranks(steps.map((step) => step.responseMs).filter(finite), intended),
     firstFrame: ranks(steps.map((step) => step.firstFrameMs).filter(finite), intended),
   };
@@ -339,16 +353,18 @@ const latencies = (
     out.presented = ranks(times, intended);
     out.presentation = ranks(presentation, intended);
   }
-  if (kind === "longPressMenu")
+  if (kind === "longPressMenu") {
+    const lines = parts.flatMap(({ run, steps: own }) =>
+      menuLines(run.logText, run.since ?? "")
+        .slice(run.warmupHolds ?? 0)
+        .slice(0, own.length),
+    );
     out.menu = ranks(
-      parts.flatMap(({ run, steps: own }) =>
-        menuLines(run.logText, run.since ?? "")
-          .slice(run.warmupHolds ?? 0)
-          .slice(0, own.length)
-          .map((line) => line.firstFrameMs),
-      ),
+      lines.map((line) => line.firstFrameMs),
       intended,
     );
+    out.menuJs = ranks(lines.map((line) => line.jsFirstFrameMs).filter(finite), intended);
+  }
   const launches = steps.flatMap((step) =>
     step.launch === undefined ? [] : [step.launch.totalTimeMs ?? null],
   );
@@ -449,16 +465,125 @@ export const formatArmPhases = (rows: readonly ArmRow[]): string => {
   const pair = (r: Ranks | null): string =>
     r === null || r.measured === 0 ? "–" : `${ms(r.p50Ms)} / ${ms(r.p90Ms)}`;
   const out = [
-    "| Action | Arm | Input delay | Processing | Presentation | Verified presented | UI traversal | UI draw | RenderThread sync | RenderThread issue | GPU |",
-    "| --- | --- | --: | --: | --: | --: | --: | --: | --: | --: | --: |",
+    "| Action | Arm | Input delay | Processing | Presentation | Verified presented | Menu JS frame | Menu on screen | UI traversal | UI draw | RenderThread sync | RenderThread issue | GPU |",
+    "| --- | --- | --: | --: | --: | --: | --: | --: | --: | --: | --: | --: | --: |",
   ];
   for (const row of rows)
     out.push(
       `| ${row.action} | ${row.arm} | ${pair(row.phases.inputDelay)} | ${pair(row.phases.processing)} | ${pair(
         row.phases.presentation,
-      )} | ${pair(row.presented)} | ${pair(row.parts.traversalMs)} | ${pair(row.parts.drawMs)} | ${pair(
+      )} | ${pair(row.presented)} | ${pair(row.menuJs)} | ${pair(row.menu)} | ${pair(row.parts.traversalMs)} | ${pair(row.parts.drawMs)} | ${pair(
         row.parts.syncMs,
       )} | ${pair(row.parts.issueMs)} | ${pair(row.parts.gpuMs)} |`,
+    );
+  return out.join("\n");
+};
+
+/** A scan's end in the app log (Core's `scanTimingsLogLine`). */
+export interface ScanLine {
+  readonly at: string;
+  readonly kind: string;
+  readonly found: number;
+  readonly read: number;
+  readonly saved: number;
+  /** The scan's start to its end. */
+  readonly ms: number;
+  /** Of that, the saves and the Library changes: the rest is reading, reconciling and waiting. */
+  readonly savingMs: number;
+  readonly announcingMs: number;
+}
+
+const SCAN =
+  /^Scan done \(([^)]+)\): (\d+) found, (\d+) read, (\d+) saved in \d+ batches, (\d+(?:\.\d+)?) s; saves (\d+(?:\.\d+)?) s .*?Library changes (\d+(?:\.\d+)?) s/;
+
+/** The scans the log ended from [since] up to [until] (exclusive), in order. */
+export const scanLines = (text: string, since = "", until = "￿"): ScanLine[] =>
+  text.split(/\r?\n/).flatMap((raw) => {
+    const entry = ENTRY.exec(raw);
+    if (entry === null || entry[1]! < since || entry[1]! >= until) return [];
+    const scan = SCAN.exec(entry[3]!);
+    if (scan === null) return [];
+    return [
+      {
+        at: entry[1]!,
+        kind: scan[1]!,
+        found: Number(scan[2]),
+        read: Number(scan[3]),
+        saved: Number(scan[4]),
+        ms: toMs(scan[5]!, "s"),
+        savingMs: toMs(scan[6]!, "s"),
+        announcingMs: toMs(scan[7]!, "s"),
+      },
+    ];
+  });
+
+/** One arm's scans in one fixture and condition: a scan that read files apart from a no-op one. */
+export interface ScanRow {
+  readonly arm: string;
+  readonly fixture: string;
+  readonly condition: string;
+  /** `<kind>, read files` or `<kind>, nothing read`. */
+  readonly scan: string;
+  readonly files: number;
+  readonly duration: Ranks;
+  readonly saving: Ranks;
+  readonly roundP50s: readonly (number | null)[];
+}
+
+/** Every arm's scans over its runs' log windows, in the manifest's arm order. */
+export const armScans = (manifest: Manifest, runs: readonly LoadedRun[]): ScanRow[] => {
+  const groups = new Map<string, { round: number; line: ScanLine }[]>();
+  for (const run of runs)
+    for (const line of scanLines(run.logText, run.since ?? "")) {
+      const scan = `${line.kind}, ${line.read > 0 ? "read files" : "nothing read"}`;
+      const key = JSON.stringify([run.fixture, run.condition, scan, run.arm]);
+      groups.set(key, [...(groups.get(key) ?? []), { round: run.round, line }]);
+    }
+  const rows = [...groups].map(([key, scans]): ScanRow => {
+    const [fixture, condition, scan, arm] = JSON.parse(key) as string[];
+    const rounds = [...new Set(scans.map((s) => s.round))].toSorted((a, b) => a - b);
+    const durations = (list: typeof scans) => list.map((s) => s.line.ms);
+    return {
+      arm: arm!,
+      fixture: fixture!,
+      condition: condition!,
+      scan: scan!,
+      files: Math.max(...scans.map((s) => s.line.read)),
+      duration: ranks(durations(scans), scans.length),
+      saving: ranks(
+        scans.map((s) => s.line.savingMs),
+        scans.length,
+      ),
+      roundP50s: rounds.map((round) => {
+        const own = durations(scans.filter((s) => s.round === round));
+        return nearestRank(own, own.length, 50);
+      }),
+    };
+  });
+  const order = new Map(manifest.arms.map((arm, i) => [arm, i]));
+  return rows.toSorted(
+    (a, b) =>
+      a.fixture.localeCompare(b.fixture) ||
+      a.condition.localeCompare(b.condition) ||
+      a.scan.localeCompare(b.scan) ||
+      (order.get(a.arm) ?? 99) - (order.get(b.arm) ?? 99),
+  );
+};
+
+/** The scans' duration per arm: n, p50, range, p90 and each round's p50, with the saves' p50. */
+export const formatArmScans = (rows: readonly ScanRow[]): string => {
+  const out = [
+    "| Fixture, condition | Scan | Arm | n | Files read (max) | p50 s | Range s | p90 s | Round p50s s | Saves p50 s |",
+    "| --- | --- | --- | --: | --: | --: | --: | --: | --- | --: |",
+  ];
+  const s = (value: number | null): string => (value === null ? "∞" : (value / 1000).toFixed(1));
+  for (const row of rows)
+    out.push(
+      `| ${row.fixture}, ${row.condition} | ${row.scan} | ${row.arm} | ${row.duration.measured} | ${row.files} | ${s(
+        row.duration.p50Ms,
+      )} | ${s(row.duration.bestMs)}–${s(row.duration.worstMs)} | ${s(row.duration.p90Ms)} | ${row.roundP50s
+        .map(s)
+        .join(", ")} | ${s(row.saving.p50Ms)} |`,
     );
   return out.join("\n");
 };

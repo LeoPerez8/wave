@@ -3,12 +3,14 @@ import { describe, it } from "node:test";
 
 import {
   armRows,
+  armScans,
   contractVerdict,
   formatArmRows,
   headline,
   menuLines,
   nearestRank,
   ranks,
+  scanLines,
   type LoadedRun,
   type Manifest,
 } from "./armReport.ts";
@@ -220,6 +222,81 @@ describe("a cold launch", () => {
     assert.deepEqual(
       [headline(row!)?.source, row!.homeContent?.p50Ms, row!.launch?.p50Ms],
       ["homeContent", 6000, 4800],
+    );
+  });
+});
+
+describe("menu lines' JS frame and background work", () => {
+  it("reads the JS first frame and what ran meanwhile, and leaves them out when a line lacks them", () => {
+    const text = [
+      "2026-12-15T01:34:04.724Z I WaveTiming: Slow long-press menu on /: delay 500 ms, then first frame 330 ms after it on screen (JS 399 ms) (budget 100 ms); meanwhile: scan; offline; longest JS block 180 ms",
+      "2026-12-15T01:34:11.807Z I WaveTiming: Long-press menu on /library: delay 500 ms, then first frame 1.2 s after it (budget 100 ms)",
+    ].join("\n");
+    const [first, second] = menuLines(text);
+    assert.equal(first?.jsFirstFrameMs, 399);
+    assert.equal(first?.meanwhile, "scan");
+    assert.equal(second?.firstFrameMs, 1200);
+    assert.equal(second?.jsFirstFrameMs, undefined);
+    assert.equal(second?.meanwhile, undefined);
+  });
+});
+
+describe("scans per arm", () => {
+  const line = (at: string, read: number, seconds: string) =>
+    `${at} I WaveScan: Scan done (incremental): 3000 found, ${read} read, ${read} saved in 1 batches, ${seconds} s; saves 0.4 s (longest 90 ms, slice now 2), Library changes 0.1 s (longest 10 ms), waiting 1.0 s`;
+
+  it("parses a scan's files and times", () => {
+    const [scan] = scanLines(line("2026-12-15T01:00:00.000Z", 120, "12.5"));
+    assert.deepEqual(scan, {
+      at: "2026-12-15T01:00:00.000Z",
+      kind: "incremental",
+      found: 3000,
+      read: 120,
+      saved: 120,
+      ms: 12500,
+      savingMs: 400,
+      announcingMs: 100,
+    });
+  });
+
+  it("keeps scans that read files apart from no-op ones, each with its rounds' p50", () => {
+    const manifest: Manifest = { device: "d", arms: ["a", "b"], runs: [] };
+    const empty = results([]);
+    const rows = armScans(manifest, [
+      run("b", 1, empty, line("2026-12-15T01:00:00.000Z", 0, "3.0"), {
+        since: "2026-12-15T00:00:00.000Z",
+      }),
+      run("a", 1, empty, line("2026-12-15T01:00:00.000Z", 50, "8.0"), {
+        since: "2026-12-15T00:00:00.000Z",
+      }),
+      run(
+        "a",
+        2,
+        empty,
+        [
+          line("2026-12-15T01:00:00.000Z", 50, "6.0"),
+          line("2026-12-15T02:00:00.000Z", 0, "2.0"),
+        ].join("\n"),
+        { since: "2026-12-15T00:00:00.000Z" },
+      ),
+      // A scan before the run's window belongs to the run before it.
+      run("a", 2, empty, line("2026-12-14T23:00:00.000Z", 50, "99.0"), {
+        since: "2026-12-15T00:00:00.000Z",
+      }),
+    ]);
+    assert.deepEqual(
+      rows.map((row) => [
+        row.scan,
+        row.arm,
+        row.duration.measured,
+        row.duration.p50Ms,
+        row.roundP50s,
+      ]),
+      [
+        ["incremental, nothing read", "a", 1, 2000, [2000]],
+        ["incremental, nothing read", "b", 1, 3000, [3000]],
+        ["incremental, read files", "a", 2, 6000, [8000, 6000]],
+      ],
     );
   });
 });
