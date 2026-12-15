@@ -15,10 +15,9 @@
 # usage, or no lane has the branch. WAVE_GATE_DISTRO names the WSL distro (default Ubuntu). Run
 # from Git Bash.
 # One gate runs at a time in WSL, in the order they arrived; a waiting one says how many are ahead
-# (#2007). Each commit keeps its WSL logs and result: running the gate again for a commit whose
-# gate is queued or running waits for that one, and for one gated in the last two hours shows its
-# result if main has not moved. A "reuse" line identifies a recent pass on unchanged inputs
-# for that system. --again runs every job anew, ignoring both kinds of reuse.
+# (#2007). Each commit keeps its WSL attempts and logs: a recent pass is shown again, while a
+# failure starts a new attempt that reuses only valid passes. A "reuse" line names the unit and
+# time of its proof. --again runs every job and shard anew.
 set -euo pipefail
 
 distro="${WAVE_GATE_DISTRO:-Ubuntu}"
@@ -58,7 +57,7 @@ report() {
     found=1
     case "$st" in
       passed) printf 'pass  %-7s  %s\n' "$side" "$job" ;;
-      reused) printf 'reuse %-7s  %s  passed at %s\n' "$side" "$job" "${reason:0:9}" ;;
+      reused) printf 'reuse %-7s  %s  passed at %s\n' "$side" "$job" "$reason" ;;
       failed)
         printf 'FAIL  %-7s  %s  log: %s\n' "$side" "$job" "$(display_path "$file")"
         tail -n "$tail_lines" "$file" | sed 's/^/      /'
@@ -188,7 +187,7 @@ same_merge() {
 # a gate of it is queued, running or finished in the last $reuse_minutes: then shows that one's
 # result. A run dir per commit keeps its logs, what it printed and its exit code.
 in_wsl_run() {
-  local branch="$1" sha="$2" again="${3:-}" runs run status
+  local branch="$1" sha="$2" again="${3:-}" runs run status attempt attempt_dir count
   wsl_env
   [ -d "$clone/.git" ] || die "no clone at $clone in WSL; run scripts/gate.sh setup first" 3
   runs="$state/runs"
@@ -202,28 +201,38 @@ in_wsl_run() {
   fi
   if [ "$again" != --again ] && [ -f "$run/status" ] &&
     [ -n "$(find "$run/status" -mmin -"$reuse_minutes")" ] && same_merge "$run" "$branch" "$sha"; then
-    echo "gate.sh: $branch at ${sha:0:9} was gated at $(date -r "$run/status" +%H:%M)," \
-      "merged with origin/main at $(cat "$run/main" 2>/dev/null || echo ?); its result:" >&2
-    cat "$run/out"
-    exit "$(cat "$run/status")"
+    status="$(cat "$run/status")"
+    if [ "$status" = 0 ]; then
+      echo "gate.sh: $branch at ${sha:0:9} was gated at $(date -r "$run/status" +%H:%M)," \
+        "merged with origin/main at $(cat "$run/main" 2>/dev/null || echo ?); its result:" >&2
+      cat "$run/out"
+      exit 0
+    fi
+    echo "gate.sh: retrying failed or incomplete units from the prior attempt; its logs are in" \
+      "$(display_path "$run/attempts")" >&2
   fi
-  rm -rf "$run"
-  mkdir -p "$run"
+  rm -f "$run/status"
+  mkdir -p "$run/attempts"
+  count="$(find "$run/attempts" -mindepth 1 -maxdepth 1 -type d | wc -l | tr -d ' ')"
+  attempt="$(printf '%04d' "$((count + 1))")"
+  attempt_dir="$run/attempts/$attempt"
+  mkdir -p "$attempt_dir"
   set +e
-  locked "$branch" run_locked "$branch" "$sha" "$run" "$again" | tee "$run/out.part"
+  locked "$branch" run_locked "$branch" "$sha" "$run" "$attempt_dir" "$again" | tee "$attempt_dir/out.part"
   status="${PIPESTATUS[0]}"
   set -e
   # A pass or a failed job stands for the commit; a conflict or a moved branch depends on the
   # moment, so a rerun checks again.
   if [ "$status" = 0 ] || [ "$status" = 1 ]; then
-    mv "$run/out.part" "$run/out"
+    mv "$attempt_dir/out.part" "$attempt_dir/out"
+    cp "$attempt_dir/out" "$run/out"
     echo "$status" >"$run/status"
   fi
   exit "$status"
 }
 
 run_locked() {
-  local branch="$1" sha="$2" run="$3" again="$4" logs status now
+  local branch="$1" sha="$2" run="$3" attempt_dir="$4" again="$5" logs status now
   cd "$clone"
   git fetch -q --prune origin
   now="$(git rev-parse -q --verify "origin/$branch^{commit}" || true)"
@@ -247,7 +256,7 @@ run_locked() {
   [ "$(pnpm --version 2>/dev/null)" = "$(pnpm_pin)" ] ||
     die "pnpm in WSL isn't $(pnpm_pin); run scripts/gate.sh setup" 3
 
-  logs="$run/logs"
+  logs="$attempt_dir/logs"
   mkdir -p "$logs"
   git rev-parse origin/main >"$run/main"
   echo "gate.sh: $branch merged with origin/main at $(git rev-parse --short HEAD) in WSL" >&2
@@ -460,6 +469,8 @@ windows_gate() {
     die "scripts/ci/check.sh is missing in $lane; it comes with #1904, so nothing ran"
   # WSL checks origin's copy and Windows the lane's, so both must be the same commit.
   git -C "$lane" fetch -q origin "$branch" 2>/dev/null || true
+  git -C "$lane" fetch -q origin main 2>/dev/null ||
+    die "couldn't update origin/main in $lane; no Windows checks ran" 4
   [ -z "$(git -C "$lane" status --porcelain --untracked-files=no)" ] &&
     [ "$(git -C "$lane" rev-parse HEAD)" = "$(git -C "$lane" rev-parse -q --verify "origin/$branch")" ] ||
     die "$lane must be clean and pushed (HEAD = origin/$branch) so both sides check one commit" 64
@@ -476,9 +487,6 @@ windows_gate() {
   fi
   failed="$linux"
   skips="$(grep '^skip ' "$out" || true)"
-  # The Windows lane alone can't see a change on main while the gate waited.
-  # Require evidence from the merged tree as well as Windows' own successful jobs.
-  if ! grep -q '^reuse linux *desktop-checks ' "$out"; then again=--again; fi
   rm -f "$out"
 
   # Windows runs CI's Windows legs and each job WSL skipped that it can run (the Android SDK's,
