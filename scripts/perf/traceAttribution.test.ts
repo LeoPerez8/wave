@@ -6,6 +6,7 @@ import {
   attributionSql,
   CATEGORIES,
   correlateFrames,
+  correlateLift,
   parseAttribution,
   parseClockOffset,
   stepWindows,
@@ -15,6 +16,15 @@ const windows = [
   { id: "hold#1", startMs: 2_470_641, endMs: 2_471_541 },
   { id: "hold#2", startMs: 2_572_000, endMs: 2_572_540 },
 ];
+
+it("pairs only a single native lift with the exact Android down event, rejecting stale or duplicated markers", () => {
+  const line = '-1,"WaveLift:100:107",111000000';
+  assert.deepEqual(correlateLift(100, line, 1000000), { downMs: 100, liftMs: 107, handlerMs: 110 });
+  assert.equal(correlateLift(101, line, 0), undefined);
+  assert.equal(correlateLift(100, line + "\n" + line, 0), undefined);
+  assert.equal(correlateLift(100, line.replace(":107", ":99"), 0), undefined);
+  assert.equal(correlateLift(100, line.replace(":107", ":113"), 0), undefined);
+});
 
 describe("SurfaceFlinger presentation clocks (#2246)", () => {
   const frame = {

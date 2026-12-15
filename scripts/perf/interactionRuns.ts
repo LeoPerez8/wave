@@ -143,7 +143,10 @@ export function compareRuns(
 export function windowFromSteps(
   run: string,
   action: string,
-  steps: readonly Pick<MeasuredStep, "interactionMarks" | "displayFrames" | "flushComplete">[],
+  steps: readonly (Pick<
+    MeasuredStep,
+    "interactionMarks" | "displayFrames" | "flushComplete" | "nativeLift" | "singleTap"
+  > & { touchAt?: number | null })[],
 ): TraceWindow {
   const frames: TraceWindow["frames"][number][] = [];
   const events: TraceWindow["events"][number][] = [];
@@ -166,7 +169,18 @@ export function windowFromSteps(
       continue;
     }
     const m = marks[0];
-    const base = { id: i + ":" + m.id, inputMs: m.inputMs };
+    const lift = step.nativeLift;
+    const traced =
+      step.singleTap &&
+      m.origin === "fallback" &&
+      lift &&
+      lift.downMs === step.touchAt &&
+      lift.downMs <= lift.liftMs &&
+      lift.liftMs <= lift.handlerMs &&
+      lift.handlerMs <= m.contentMs
+        ? lift
+        : undefined;
+    const base = { id: i + ":" + m.id, inputMs: traced?.liftMs ?? m.inputMs };
     if (m.outcome !== "settled") {
       events.push({
         ...base,
@@ -179,7 +193,7 @@ export function windowFromSteps(
       });
       continue;
     }
-    if (!Number.isFinite(m.contentMs) || !["hold", "lift"].includes(m.origin)) {
+    if (!Number.isFinite(m.contentMs) || (!traced && !["hold", "lift"].includes(m.origin))) {
       events.push(base);
       continue;
     }

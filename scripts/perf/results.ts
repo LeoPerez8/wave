@@ -65,6 +65,9 @@ export type MeasuredStep = StepRecord & {
   readonly selectionLatencyMs?: number;
   readonly interactionMarks?: readonly string[];
   readonly inputLoads?: readonly string[];
+  /** Performed a single tap. A drag can open a panel before the lift. */
+  readonly singleTap?: boolean;
+  readonly nativeLift?: { downMs: number; liftMs: number; handlerMs: number };
   /** Both ends of a viewport revision on the JS clock. A missing end remains visible. */
   readonly viewportMarks?: readonly { name: string; at: number; detail: string }[];
   /** Only for --perfetto. A frame token without a display clock needs the trace's surface match. */

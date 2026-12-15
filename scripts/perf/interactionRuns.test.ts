@@ -78,6 +78,40 @@ test("paired windows require the full plan, matching workloads and three distinc
   );
 });
 
+test("only a traced lift from the same touch repairs a fallback origin", () => {
+  const step = {
+    flushComplete: true,
+    touchAt: 5,
+    singleTap: true,
+    interactionMarks: [
+      JSON.stringify({
+        kind: "queue",
+        id: 2,
+        origin: "fallback",
+        outcome: "settled",
+        inputMs: 12,
+        contentMs: 20,
+        drawMs: 22,
+      }),
+    ],
+    displayFrames: [{ token: "f", atMs: 30, completedMs: 22, deadlineMs: 25 }],
+  };
+  const lift = { downMs: 5, liftMs: 8, handlerMs: 9 };
+  const check = (input?: typeof lift) =>
+    resolveAttempts(windowFromSteps("one", "queue", [{ ...step, nativeLift: input }]))[0];
+  assert.equal(check()?.outcome, "missing");
+  assert.equal(check({ ...lift, downMs: 2 })?.outcome, "missing");
+  assert.equal(check({ ...lift, liftMs: 23, handlerMs: 25 })?.outcome, "missing");
+  assert.deepEqual(check(lift), {
+    id: "0:2",
+    inputMs: 8,
+    readyMs: 20,
+    outcome: "presented",
+    clock: "native",
+    presentedMs: 30,
+  });
+});
+
 test("a late content callback cannot take credit for an earlier draw", () => {
   const frames = [{ token: "f", atMs: 30, completedMs: 22, deadlineMs: 25 }];
   const stamp = {

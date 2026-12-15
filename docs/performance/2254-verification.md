@@ -11,13 +11,20 @@ and ordinary timing in separate datasets.
 
 Use a clean lane at the experimental revision. Run `node scripts/perf/isolation.ts tabs` to inspect
 the plan. Append `timing <new-receipt.json> <executable> ...args` to run a synchronous build, for
-example `node scripts/perf/isolation.ts tabs timing ../tabs.json bash ../build-x86.sh`. Choose an
+example `node scripts/perf/isolation.ts tabs timing ../tabs.json bash scripts/perf/lab-x86.sh ../tabs.apk`
+from Git Bash. Choose an
 output directory outside the lane. The build command must use the inherited environment, reset
 Metro's cache, and recreate the release bundle. Use the Windows Android build guide for x86_64.
 Record the signed APK SHA-256 together with the receipt, which identifies the exact revision,
 bundle variables and every changed source hash. The script restores the lane after the command
 returns and reports a conflict instead of overwriting concurrent edits. Never run two builds or
 edit the lane during these temporary substitutions.
+
+The lab build temporarily traces ACTION_UP in the generated Activity. The trace gives the
+MotionEvent down time, lift time and Activity dispatch entry. Only a single tap with an exact,
+unique down-time match and dispatch before content can resolve a fallback lift. Swipes, bursts
+and ambiguous matches stay unresolved. This does not relax the separate requirements for an
+actionable content timestamp, exact draw completion and matching presented surface token.
 
 | Control       | Candidate     | Difference under test                                              |
 | ------------- | ------------- | ------------------------------------------------------------------ |

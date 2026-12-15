@@ -633,6 +633,7 @@ export const runPerf = async (
       iteration: position.iteration,
       index: position.index,
       ...metrics,
+      ...(step.action.kind === "tap" ? { singleTap: true } : {}),
       flushComplete: perf?.complete ?? null,
       ...(launched === null
         ? {}
