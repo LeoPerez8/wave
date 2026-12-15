@@ -95,7 +95,7 @@ export const hostLoad = (
 };
 
 /** Above this many cores of other work, a round counts as run on a busy PC. */
-export const BUSY_CORES = 1;
+export const BUSY_CORES = 1.5;
 
 export const formatLoad = (load: HostLoad): string =>
   `${load.cores} cores of other work` +

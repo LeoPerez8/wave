@@ -206,7 +206,7 @@ result of one finished in the last two hours (`--again` measures anew). Run them
 with a 2-hour limit.
 
 A build, a gate or another emulator working beside a run moves its numbers. `ab` reads the PC's
-CPU over each arm: an arm with more than a core of other work (`--busy-cores`) is flagged BUSY,
+CPU over each arm: an arm with more than 1.5 cores of other work (`--busy-cores`; a quiet PC ran 0.9) is flagged BUSY,
 named in the report and left out of the call (`--keep-busy` keeps it). An idle emulator counts
 too, so shut yours down when done, and start an A/B when `adb devices` lists only yours.
 
