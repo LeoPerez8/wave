@@ -24,6 +24,7 @@ import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.ListUpdateCallback
 import androidx.recyclerview.widget.RecyclerView
+import expo.modules.wavenative.NativeGestures
 import expo.modules.wavenative.artwork.ArtworkUris
 import expo.modules.wavenative.menu.NativeMenuRequest
 import expo.modules.wavenative.menu.NativeMenuTiming
@@ -339,14 +340,7 @@ class PlaylistViewportHost(
   private fun followMenu() {
     val origin = menuOrigin ?: return
     val menus = NativeMenus.hostOf(this) ?: return
-    val showing = menus.showing
-    if (showing == null || !menus.isShowing) {
-      menuOrigin = null
-      return
-    }
-    val plan = state.planFor(state.positionOf(menuRow))
-    if (plan == null || plan.item != showing.item) menus.dismiss(origin)
-    else if (plan.revision > showing.revision) menus.update(plan)
+    if (!menus.follow(origin, state.planFor(state.positionOf(menuRow)))) menuOrigin = null
   }
 
   private fun showMenu(holder: RowHolder, expiry: Long): Boolean {
@@ -356,7 +350,7 @@ class PlaylistViewportHost(
     val plan = state.planFor(position)
     if (plan == null) {
       // No plan yet (a fling's far row touched at once): the publisher opens its own menu.
-      send(holder, "hold", NativeMenus.nextGesture())
+      send(holder, "hold", NativeGestures.next())
       return true
     }
     val origin = holder.itemView
@@ -448,7 +442,7 @@ class PlaylistViewportHost(
         val holder = list.getChildViewHolder(child) as? RowHolder ?: return false
         val to = holder.bindingAdapterPosition - rowStart
         if (to == move.from || to < 0 || state.rows.getOrNull(to)?.id != holder.rowId) return false
-        sendFor(move.id, "move", NativeMenus.nextGesture(), mapOf("targetId" to holder.rowId.toDouble(),
+        sendFor(move.id, "move", NativeGestures.next(), mapOf("targetId" to holder.rowId.toDouble(),
           "from" to move.from, "to" to to))
       }
     }
@@ -675,7 +669,7 @@ class PlaylistViewportHost(
       isLongClickable = true
       isFocusable = true
       importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
-      setOnClickListener { send(holder, "open", NativeMenus.nextGesture()) }
+      setOnClickListener { send(holder, "open", NativeGestures.next()) }
       setOnLongClickListener { if (!state.selecting) showMenu(holder, SystemClock.uptimeMillis()) else false }
     }
 
@@ -858,7 +852,7 @@ class PlaylistViewportHost(
           expire(event.eventTime)
           val tap = hold.release(version)
           clearGesture()
-          if (action != null) send(holder, "$side:" + action.action, NativeMenus.nextGesture())
+          if (action != null) send(holder, "$side:" + action.action, NativeGestures.next())
           else if (tap) performClick()
         }
       }
@@ -887,8 +881,8 @@ class PlaylistViewportHost(
 
     override fun performAccessibilityAction(action: Int, arguments: android.os.Bundle?): Boolean {
       if (!state.selecting) when (action) {
-        android.R.id.button1 -> left?.let { send(holder, "left:" + it.action, NativeMenus.nextGesture()); return true }
-        android.R.id.button2 -> right?.let { send(holder, "right:" + it.action, NativeMenus.nextGesture()); return true }
+        android.R.id.button1 -> left?.let { send(holder, "left:" + it.action, NativeGestures.next()); return true }
+        android.R.id.button2 -> right?.let { send(holder, "right:" + it.action, NativeGestures.next()); return true }
       }
       return super.performAccessibilityAction(action, arguments)
     }

@@ -2,13 +2,12 @@ package expo.modules.wavenative.playlists
 
 import android.os.Handler
 import android.os.Looper
-import android.os.Process
 import expo.modules.kotlin.records.Field
 import expo.modules.kotlin.records.Record
+import expo.modules.wavenative.download.ThreadPriority
 import expo.modules.wavenative.menu.NativeMenuRow
 import expo.modules.wavenative.menu.NativeMenuTheme
 import java.util.WeakHashMap
-import java.util.concurrent.Executors
 
 /**
  * One list's dataset (#2252), named by the key its JS publisher gave it: deltas are applied and
@@ -65,12 +64,7 @@ class PlaylistPublishCost(val decodeMs: Double, val diffMs: Double, val rows: In
 object PlaylistViewportSources {
   private val owners = WeakHashMap<Any, HashMap<String, PlaylistViewportSource>>()
   private val main = Handler(Looper.getMainLooper())
-  private val worker = Executors.newSingleThreadExecutor { task ->
-    Thread({
-      Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND)
-      task.run()
-    }, "wave-playlist-viewport").apply { isDaemon = true }
-  }
+  private val worker = ThreadPriority.worker("wave-playlist-viewport")
 
   fun of(owner: Any, key: String): PlaylistViewportSource = synchronized(owners) {
     owners.getOrPut(owner) { HashMap() }.getOrPut(key) {

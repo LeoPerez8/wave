@@ -72,6 +72,21 @@ data class NativeMenuTheme(
 /** Timing of one presentation, for the perf runner's long-press marks. */
 sealed class NativeMenuTiming {
   abstract val gesture: Long
+
+  /**
+   * The bridge event every native menu target sends for this mark: a phase's name and time, or the
+   * presentation from the hold's [inputMs] to the frame that drew it; [binding] names the row.
+   */
+  fun event(inputMs: Double, binding: String? = null): Map<String, Any> {
+    val event = when (this) {
+      is Phase -> mutableMapOf<String, Any>("phase" to name, "gesture" to gesture.toDouble(), "atMs" to atMs)
+      is Presented -> mutableMapOf<String, Any>("inputMs" to inputMs, "readyMs" to readyMs, "gesture" to gesture.toDouble())
+        .apply { drawMs?.let { put("drawMs", it) } }
+    }
+    binding?.let { event["binding"] = it }
+    return event
+  }
+
   /** `open`, `focus` (the first action took focus) or `dismiss`, at [atMs] (monotonic ms). */
   data class Phase(override val gesture: Long, val name: String, val atMs: Double) : NativeMenuTiming()
   /** The sheet was actionable at [readyMs]; [drawMs] is the frame that showed it, or null unverified. */

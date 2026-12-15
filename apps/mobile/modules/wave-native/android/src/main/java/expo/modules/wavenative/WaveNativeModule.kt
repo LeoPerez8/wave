@@ -197,6 +197,7 @@ class WaveNativeModule : Module() {
       Name("HomeViewportView")
       Events("onAction", "onWindow", "onTiming")
       Prop("snapshot") { view: HomeViewportView, snapshot: String? -> view.setSnapshot(snapshot) }
+      Prop("timing") { view: HomeViewportView, on: Boolean -> view.timing = on }
     }
 
     View(PlaylistViewportView::class) {
