@@ -594,6 +594,14 @@ describe("runPerf on the simulated phone", () => {
     assert.equal(device.playing, true);
   });
 
+  it("never reads an earlier screen's dump when uiautomator fails to write a new one (#2246)", async () => {
+    const device = new FakeDevice();
+    await runPerf(device, options("stale-dump", { scenarios: ["queue"] }));
+    const dumps = device.commands.filter((command) => command.includes("uiautomator dump"));
+    assert.ok(dumps.length > 0);
+    for (const dump of dumps) assert.match(dump, /^rm -f (\S+); uiautomator dump \1 /);
+  });
+
   it("plays the saved queue before each scenario's steps with --playing, Now Playing closed again (#1559)", async () => {
     const device = new FakeDevice();
     const { out } = await runPerf(

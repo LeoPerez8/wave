@@ -440,8 +440,8 @@ export class FakeDevice implements Device {
       this.render(this.clock, 40);
       this.advance(16);
       this.respond("nowPlaying.hidden");
-    } else if (label === "Queue") {
-      this.queue = !this.queue;
+    } else if (label === "Queue" || label === "Show player") {
+      this.queue = label === "Queue";
       this.render(this.clock, 24);
       this.recorder?.render("UpNextList");
       this.advance(90);
@@ -553,7 +553,10 @@ export class FakeDevice implements Device {
         ...(this.queue
           ? [{ desc: "Remove Airbag from Up Next", bounds: [1128, 828, 1272, 972] } as Node]
           : [{ desc: "Playback position", bounds: [96, 2200, 1344, 2296] } as Node]),
-        { desc: "Queue", bounds: [1100, 2800, 1240, 2940] },
+        // The player's edge handle opens the Queue; the Queue's header goes back to the player.
+        this.queue
+          ? { desc: "Show player", bounds: [96, 300, 1000, 450] }
+          : { desc: "Queue", bounds: [1100, 2800, 1240, 2940] },
       ];
     const route = this.route;
     if (route.startsWith("/settings") || route.startsWith("/library/"))
@@ -819,7 +822,10 @@ export class FakeDevice implements Device {
     ],
     [/^logcat -c$/, () => ((this.logcat = []), "")],
     [/^logcat -d -v raw -s ReactNativeJS:V$/, () => this.logcat.join("\n")],
-    [/^uiautomator dump \S+ >\/dev\/null 2>&1; cat \S+$/, () => this.uiDump()],
+    [
+      /^rm -f \S+; uiautomator dump \S+ >\/dev\/null 2>&1; cat \S+ 2>\/dev\/null \|\| true$/,
+      () => this.uiDump(),
+    ],
     [/^dumpsys gfxinfo \S+ reset$/, () => ((this.frames = []), (this.framesSinceReset = 0), "")],
     [/^dumpsys gfxinfo \S+ framestats$/, () => this.gfxinfo()],
     [

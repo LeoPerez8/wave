@@ -311,7 +311,9 @@ export const runPerf = async (
     const known = targets.get(key);
     if (known !== undefined) return known;
     for (let attempt = 0; attempt < 3; attempt++) {
-      const xml = await shell(`uiautomator dump ${UI_DUMP} >/dev/null 2>&1; cat ${UI_DUMP}`);
+      const xml = await shell(
+        `rm -f ${UI_DUMP}; uiautomator dump ${UI_DUMP} >/dev/null 2>&1; cat ${UI_DUMP} 2>/dev/null || true`,
+      );
       const found = findNode(xml, target);
       if (found !== null) {
         targets.set(key, found);
@@ -330,7 +332,9 @@ export const runPerf = async (
   const backToHome = async (): Promise<void> => {
     const home = localTarget({ desc: options.config.tabs[0] ?? "Home" }, options.locale ?? "en");
     for (let attempt = 0; attempt < 4; attempt++) {
-      const xml = await shell(`uiautomator dump ${UI_DUMP} >/dev/null 2>&1; cat ${UI_DUMP}`);
+      const xml = await shell(
+        `rm -f ${UI_DUMP}; uiautomator dump ${UI_DUMP} >/dev/null 2>&1; cat ${UI_DUMP} 2>/dev/null || true`,
+      );
       const found = findNode(xml, home);
       if (found !== null) {
         await shell(tapCommand(found));
