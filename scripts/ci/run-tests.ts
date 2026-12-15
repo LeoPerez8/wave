@@ -472,6 +472,20 @@ const run = (suite: Suite, files: string[], timesOut: string): Promise<number> =
     child.on("close", (code) => resolve(code ?? 1));
   });
 
+// Each gate fixture starts dozens of child processes. Running it alongside all packages
+// measures runner contention. Keep its shard, reporter, exit status and ceiling intact.
+export const scheduleTests = (selected: { suite: Suite; files: string[] }[]) => {
+  const isolated = new Set(["scripts/ci/gate.test.ts", "scripts/ci/gate-reuse.test.ts"]);
+  return selected.flatMap(({ suite, files }) => {
+    const shared = files.filter((file) => !isolated.has(file));
+    const tasks = files
+      .filter((file) => isolated.has(file))
+      .map((file) => ({ suite, files: [file], alone: true }));
+    if (shared.length) tasks.push({ suite, files: shared, alone: false });
+    return tasks;
+  });
+};
+
 const main = async () => {
   const args = process.argv.slice(2);
   const flag = (name: string) => args.includes(name);
@@ -527,9 +541,11 @@ const main = async () => {
     console.log(`Shard ${shard}: ${selected.size} test files.`);
   }
 
-  const plan = suites
-    .map((suite) => ({ suite, files: suite.tests.filter((t) => selected.has(t)) }))
-    .filter((p) => p.files.length > 0);
+  const plan = scheduleTests(
+    suites
+      .map((suite) => ({ suite, files: suite.tests.filter((t) => selected.has(t)) }))
+      .filter((p) => p.files.length > 0),
+  );
   for (const { suite, files } of plan) console.log(`  ${suite.dir}: ${files.length}`);
   if (flag("--list")) {
     for (const { files } of plan) for (const file of files) console.log(file);
@@ -539,9 +555,13 @@ const main = async () => {
   console.log(`Running on ${cpus().length} CPUs.`);
   const timesDir = mkdtempSync(join(tmpdir(), "wave-test-times-"));
   const outs = plan.map((_, i) => join(timesDir, `${i}.jsonl`));
-  const codes = await Promise.all(
-    plan.map(({ suite, files }, i) => run(suite, files, outs[i] ?? "")),
-  );
+  const codes: number[] = [];
+  const execute = async (i: number) => {
+    const task = plan[i]!;
+    codes[i] = await run(task.suite, task.files, outs[i]!);
+  };
+  for (const [i, task] of plan.entries()) if (task.alone) await execute(i);
+  await Promise.all(plan.map((task, i) => (task.alone ? undefined : execute(i))));
   const times = outs.flatMap(readTimes);
   rmSync(timesDir, { recursive: true, force: true });
 

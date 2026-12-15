@@ -226,35 +226,19 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     }
     process.exit(1);
   }
-  if (group === "unit") {
-    const [action, path, unit] = [before, after, process.argv[5]];
-    const outputs = process.argv.slice(6);
+  if (group === "unit" || group === "test-shard") {
+    const [action, path, unit, ...args] = process.argv.slice(3);
     if (!action || !path || !unit) process.exit(1);
+    const margin = Number(args[0]);
+    if (group === "test-shard" && (!Number.isInteger(margin) || margin < 1)) process.exit(1);
+    const key = () =>
+      group === "unit" ? unitProofKey(unit, undefined, args) : shardProofKey(unit, margin);
     if (action === "read") {
-      const checkedAt = readProof(path, () => unitProofKey(unit, undefined, outputs));
-      if (checkedAt !== undefined) console.log(`reused ${new Date(checkedAt).toISOString()}`);
-      process.exit(0);
-    }
-    if (action === "write") {
-      writeProof(path, unitProofKey(unit, undefined, outputs));
-      process.exit(0);
-    }
-    process.exit(1);
-  }
-  if (group === "test-shard") {
-    const [action, path, shard, marginText] = [before, after, ...process.argv.slice(5)];
-    const margin = Number(marginText);
-    if (!action || !path || !shard || !Number.isInteger(margin) || margin < 1) process.exit(1);
-    if (action === "read") {
-      const checkedAt = readProof(path, () => shardProofKey(shard, margin));
-      if (checkedAt !== undefined) console.log(`reused ${new Date(checkedAt).toISOString()}`);
-      process.exit(0);
-    }
-    if (action === "write") {
-      writeProof(path, shardProofKey(shard, margin));
-      process.exit(0);
-    }
-    process.exit(1);
+      const checkedAt = readProof(path, key);
+      if (checkedAt !== undefined) console.log("reused " + new Date(checkedAt).toISOString());
+    } else if (action === "write") writeProof(path, key());
+    else process.exit(1);
+    process.exit(0);
   }
   if ((group !== "desktop" && group !== "phone") || !before || !after) process.exit(1);
   // Include both sides of a rename. A missing object, oversized diff or any other
