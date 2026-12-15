@@ -26,8 +26,12 @@ follow these rules inside it:
   Nothing runs in an `OnPreDrawListener`.
 - Card binding uses typed fields made with the card. It sets integer colours (`processColor`
   in JavaScript, never `Color.parseColor`) and mutates the card's own `GradientDrawable`s and
-  its one `AccessibilityDelegate`. A cover's Fresco request is sent again only when its URI or
-  size changes.
+  its one `AccessibilityDelegate`. A cover's Fresco request is sent again only when its URI,
+  its artwork revision or its size changes.
+- A card carries its cover's revision: a Library cover's content hash (`artwork/<sha1>`), or an
+  artist photo's fetch time, since a photo fetched again keeps its path. A new revision at the
+  same URI drops Fresco's cached image (`evictFromCache`) before the cover loads again, so a
+  cover edited through Fix Song or the tag editor shows at once.
 - The carousel gets every ticket up to the 240-card bound, so a fling can't outrun the
   published window. Past the bound, a 240-card window keeps a third of itself behind the first
   ticket in sight. An update rebinds only the positions whose card changed, in place and with no
@@ -59,6 +63,27 @@ do. A newer plan redraws an open menu in place. A card that leaves, or whose pla
 it. A selecting card has no hold. Native Home shelves always use the native host: there is no
 JavaScript `longPress` path left to fall back to.
 
+## Publish cost
+
+A shelf publishes only when its serialised snapshot changes: an unchanged render keeps the same
+string and sends nothing. Each publish leaves two marks under `EXPO_PUBLIC_WAVE_PERF=1`:
+
+- `home.publish` (JavaScript): `bytes` sent and `serializeMs` spent serialising it.
+- `home.apply` (native): `decodeMs` on the decode thread (parse and diff, summed over any
+  snapshot it replaced before the UI thread got to it) and `applyMs` on the UI thread.
+
+## Sub-changes to measure
+
+#2254 measures each against the React baseline and reverts any that is neutral:
+
+1. Native shelves as leaves of the React column (Upcoming Shows carousel, Magic Queue pages),
+   with JavaScript-computed heights and no height callback. DJ back to React.
+2. Long-press through the native menu host with plans published ahead of the hold.
+3. Allocation-free binding: typed fields, integer colours, one set of drawables and one
+   delegate per card, rebinding only changed positions, nothing in pre-draw.
+4. Artist photos read in one batched lookup per window.
+5. Cover revisions (above): correctness, not speed; it costs a string per card.
+
 ## Measurement plan
 
 Use the weak emulator profile (`docs/agents/emulator-checks.md`) with paired, randomized runs
@@ -74,4 +99,8 @@ the 1.70.0-ti build is the readiness reference.
   on both arms: the native host's `menu.open` and `interaction` marks show the sheet within two
   display frames of hold expiry, during the stall.
 - Upcoming Shows with 30 followed artists loading photos: at most one shelf publish per window.
+- `home.publish` bytes and `serializeMs`, and `home.apply` `decodeMs` and `applyMs`, per shelf:
+  their sum is the bridge's cost, to set against the React shelf's render time.
+- Keep or revert: if three or more paired runs don't beat the React baseline, the native Home
+  viewport goes.
 - Peak PSS under 500 MB across the run.
