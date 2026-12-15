@@ -148,8 +148,14 @@ export function buildDeliveryCohortReport(
   const matured = snapshotAt !== null && Date.parse(evaluatedAt) >= Date.parse(snapshotAt);
   const measured: DeliveryCohortScope[] = scopes.map((intake) => {
     const ownEvents = events.filter(
-      (event) => event.scope === intake.scope && (event.sample ?? "field") === "field",
+      (event) =>
+        event.scope === intake.scope &&
+        (event.sample ?? "field") === "field" &&
+        Date.parse(event.at) <= Date.parse(evaluatedAt),
     );
+    const snapshotEvents = snapshotAt
+      ? ownEvents.filter((event) => Date.parse(event.at) <= Date.parse(snapshotAt))
+      : ownEvents;
     const authorization: DeliveryEvent = {
       scope: intake.scope,
       kind: "authorization",
@@ -157,11 +163,17 @@ export function buildDeliveryCohortReport(
       source: "cohort intake",
     };
     const report = buildDeliveryReport(intake.scope, [authorization, ...ownEvents]);
+    const snapshotReport = buildDeliveryReport(intake.scope, [authorization, ...snapshotEvents]);
     const deliveredAt =
-      report.deliveredAt && snapshotAt && Date.parse(report.deliveredAt) <= Date.parse(snapshotAt)
-        ? report.deliveredAt
+      snapshotReport.deliveredAt &&
+      snapshotAt &&
+      Date.parse(snapshotReport.deliveredAt) <= Date.parse(snapshotAt)
+        ? snapshotReport.deliveredAt
         : null;
-    const lastOutcome = ownEvents.filter((event) => event.kind === "completed").at(-1)?.outcome;
+    const lastOutcome = (matured ? snapshotEvents : ownEvents)
+      .toSorted((a, b) => Date.parse(a.at) - Date.parse(b.at))
+      .filter((event) => event.kind === "completed")
+      .at(-1)?.outcome;
     const laterDeliveredAt =
       matured &&
       !deliveredAt &&
@@ -169,14 +181,26 @@ export function buildDeliveryCohortReport(
       Date.parse(report.deliveredAt) > Date.parse(snapshotAt!)
         ? report.deliveredAt
         : null;
-    const snapshotStatus = deliveredAt ? "delivered" : matured ? "missed" : "pending";
+    const elapsedAtEvaluation = Date.parse(evaluatedAt) - Date.parse(intake.authorizedAt);
+    const assessedElapsed = deliveredAt
+      ? Date.parse(deliveredAt) - Date.parse(intake.authorizedAt)
+      : matured && report.deliveredAt
+        ? Date.parse(report.deliveredAt) - Date.parse(intake.authorizedAt)
+        : !matured && elapsedAtEvaluation > TARGET_MS
+          ? Date.parse(evaluatedAt) - Date.parse(intake.authorizedAt)
+          : null;
+    const snapshotStatus = deliveredAt
+      ? assessedElapsed !== null && assessedElapsed > TARGET_MS
+        ? "missed"
+        : "delivered"
+      : matured || elapsedAtEvaluation > TARGET_MS
+        ? "missed"
+        : "pending";
     return {
       scope: intake.scope,
       authorizedAt: intake.authorizedAt,
       deliveredAt,
-      snapshotElapsedMs: deliveredAt
-        ? Date.parse(deliveredAt) - Date.parse(intake.authorizedAt)
-        : null,
+      snapshotElapsedMs: assessedElapsed,
       snapshotStatus,
       snapshotOutcome: deliveredAt
         ? "success"
@@ -186,16 +210,20 @@ export function buildDeliveryCohortReport(
             ? "failure"
             : "unknown",
       laterDeliveredAt,
-      firstPassOutcome: report.attempts[0]?.outcome ?? null,
-      attemptCount: report.attempts.length,
-      executionComputeMs: report.executionComputeMs,
-      build: report.delivery?.build ?? null,
+      firstPassOutcome: snapshotReport.attempts[0]?.outcome ?? null,
+      attemptCount: snapshotReport.attempts.length,
+      executionComputeMs: snapshotReport.executionComputeMs,
+      build: snapshotReport.delivery?.build ?? null,
     };
   });
   const nearestRank = (p: number): number | null => {
     if (!matured || measured.length < COHORT_SIZE) return null;
     const values = measured
-      .map((item) => item.snapshotElapsedMs ?? Number.POSITIVE_INFINITY)
+      .map((item) =>
+        item.snapshotStatus === "delivered"
+          ? (item.snapshotElapsedMs ?? Number.POSITIVE_INFINITY)
+          : Number.POSITIVE_INFINITY,
+      )
       .toSorted((a, b) => a - b);
     const value = values[Math.ceil(values.length * p) - 1]!;
     return Number.isFinite(value) ? value : null;
@@ -209,7 +237,7 @@ export function buildDeliveryCohortReport(
     !matured || measured.length < COHORT_SIZE
       ? null
       : percentiles.p75Ms !== null && percentiles.p75Ms <= TARGET_MS;
-  const misses = matured ? measured.filter((item) => item.snapshotStatus === "missed") : [];
+  const misses = measured.filter((item) => item.snapshotStatus === "missed");
   const updates = measured.filter((item) => item.laterDeliveredAt !== null);
   const markdown = formatDeliveryCohortReport({
     scopes: measured,
@@ -240,7 +268,10 @@ export function formatDeliveryCohortReport(report: Omit<DeliveryCohortReport, "m
   const percentile = (value: number | null) =>
     value === null ? "unbounded / unavailable" : formatDuration(value);
   const withinTarget = report.scopes.filter(
-    (item) => item.snapshotElapsedMs !== null && item.snapshotElapsedMs <= TARGET_MS,
+    (item) =>
+      item.snapshotStatus === "delivered" &&
+      item.snapshotElapsedMs !== null &&
+      item.snapshotElapsedMs <= TARGET_MS,
   ).length;
   const firstPassEligible = report.scopes.filter((item) => item.firstPassOutcome !== null);
   const firstPassSuccesses = firstPassEligible.filter(

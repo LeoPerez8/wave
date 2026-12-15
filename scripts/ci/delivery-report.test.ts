@@ -52,7 +52,8 @@ test("future authorizations do not enroll early and percentiles wait for the fix
   assert.equal(beforeCutoff.scopes.length, 20);
   assert.equal(beforeCutoff.frozenAt, "2026-01-01T00:19:00.000Z");
   assert.equal(beforeCutoff.targetMet, null);
-  assert.equal(beforeCutoff.misses.length, 0);
+  assert.equal(beforeCutoff.misses.length, 20);
+  assert.equal(beforeCutoff.percentiles.p75Ms, null);
 });
 
 test("nearest-rank p75 distinguishes 15 of 20 from 14 of 20 and keeps later completions separate", () => {
@@ -108,6 +109,10 @@ test("nearest-rank p75 distinguishes 15 of 20 from 14 of 20 and keeps later comp
   assert.equal(report14.misses.length, 6);
   assert.equal(report14.updates.length, 1);
   assert.equal(report14.scopes[14]?.snapshotStatus, "missed");
+  assert.equal(
+    report14.scopes[14]?.snapshotElapsedMs,
+    Date.parse(lateAt) - Date.parse(intakes[14]!.authorizedAt),
+  );
   assert.equal(report14.scopes[14]?.laterDeliveredAt, lateAt);
   assert.match(report14.markdown, /15 of 20/);
 });
@@ -127,6 +132,108 @@ test("cancelled and overdue missing deliveries are unbounded at the frozen snaps
   assert.equal(report.scopes[0]?.snapshotOutcome, "cancelled");
   assert.equal(report.percentiles.p75Ms, null);
   assert.ok(report.scopes.every((scope) => scope.snapshotElapsedMs === null));
+});
+
+test("live deliveries over 20 minutes and overdue undelivered scopes are visible without changing the cohort cutoff", () => {
+  const start = Date.parse("2026-01-01T00:00:00Z");
+  const intakes = Array.from({ length: 20 }, (_, index) => ({
+    scope: `scope-${index + 1}`,
+    authorizedAt: new Date(start + index * 60_000).toISOString(),
+    category: "phone-release" as const,
+  }));
+  const report = buildDeliveryCohortReport(
+    intakes,
+    [
+      event("release-public", "2026-01-01T00:25:00Z", {
+        scope: "scope-1",
+        identity: "v1",
+        outcome: "success",
+      }),
+      event("apk-uploaded", "2026-01-01T00:25:00Z", {
+        scope: "scope-1",
+        identity: "v1",
+        outcome: "success",
+        signed: true,
+      }),
+    ],
+    "2026-01-01T00:41:00Z",
+  );
+  assert.equal(report.scopes[0]?.snapshotStatus, "missed");
+  assert.equal(report.scopes[0]?.snapshotElapsedMs, 25 * 60_000);
+  assert.ok(report.misses.some((scope) => scope.scope === "scope-1"));
+  assert.ok(report.misses.some((scope) => scope.scope === "scope-2"));
+  assert.equal(report.scopes[1]?.snapshotElapsedMs, 40 * 60_000);
+  assert.equal(report.percentiles.p75Ms, null);
+});
+
+test("cohort report freezes all observations at the evaluated snapshot and ignores future events", () => {
+  const start = Date.parse("2026-01-01T00:00:00Z");
+  const intakes = Array.from({ length: 20 }, (_, index) => ({
+    scope: `scope-${index + 1}`,
+    authorizedAt: new Date(start + index * 60_000).toISOString(),
+    category: "phone-release" as const,
+  }));
+  const snapshot = new Date(start + 19 * 60_000 + 24 * 60 * 60_000).toISOString();
+  const cutoff = new Date(Date.parse(snapshot) + 1).toISOString();
+  const events = [
+    event("queued", "2026-01-01T00:01:00Z", { scope: "scope-1", identity: "run", attempt: 1 }),
+    event("started", "2026-01-01T00:02:00Z", { scope: "scope-1", identity: "run", attempt: 1 }),
+    event("completed", "2026-01-01T00:03:00Z", {
+      scope: "scope-1",
+      identity: "run",
+      attempt: 1,
+      outcome: "failure",
+    }),
+    event("completed", "2026-01-01T00:05:00Z", {
+      scope: "scope-3",
+      identity: "run",
+      attempt: 2,
+      outcome: "cancelled",
+    }),
+    event("completed", "2026-01-01T00:04:00Z", {
+      scope: "scope-3",
+      identity: "run",
+      attempt: 1,
+      outcome: "failure",
+    }),
+    event("release-public", "2026-01-01T00:10:00Z", {
+      scope: "scope-1",
+      identity: "v1",
+      outcome: "success",
+      build: "full",
+    }),
+    event("apk-uploaded", "2026-01-01T00:10:00Z", {
+      scope: "scope-1",
+      identity: "v1",
+      outcome: "success",
+      signed: true,
+      build: "full",
+    }),
+    event("completed", cutoff, {
+      scope: "scope-1",
+      identity: "later",
+      attempt: 2,
+      outcome: "success",
+    }),
+    event("release-public", cutoff, { scope: "scope-2", identity: "v2", outcome: "success" }),
+    event("apk-uploaded", cutoff, {
+      scope: "scope-2",
+      identity: "v2",
+      outcome: "success",
+      signed: true,
+      build: "repack",
+    }),
+  ];
+  const report = buildDeliveryCohortReport(intakes, events, snapshot);
+  assert.equal(report.scopes[0]?.snapshotStatus, "delivered");
+  assert.equal(report.scopes[0]?.attemptCount, 1);
+  assert.equal(report.scopes[0]?.snapshotOutcome, "success");
+  assert.equal(report.scopes[0]?.executionComputeMs, 60_000);
+  assert.equal(report.scopes[0]?.build, "full");
+  assert.equal(report.scopes[1]?.snapshotStatus, "missed");
+  assert.equal(report.scopes[1]?.laterDeliveredAt, null);
+  assert.equal(report.scopes[2]?.snapshotOutcome, "cancelled");
+  assert.ok(report.misses.every((scope) => scope.scope !== "scope-1"));
 });
 
 test("intake parsing requires the eligibility reason to be recorded when excluding a scope", () => {
