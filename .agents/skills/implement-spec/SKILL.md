@@ -39,6 +39,6 @@ Wait on a subagent or command through its exit, never on a line in its log.
 
 ## Progress report
 
-Use the [shared progress view](progress.md) after step 1, when an implementer finishes, when a merge lands, when review starts and at delivery. Count a ticket as done once merged into its integration branch. Keep the global and current release counts visible through review and landing.
+Use the [shared progress generator](progress.md) after step 1, when an implementer finishes, when a merge lands, at review and main status changes. Count a ticket as done once merged into its integration branch. Keep the global and current release counts visible through review and landing.
 
 Report the weighted percentage separately. Weight tickets by size and difficulty, credit running work only for verified progress and give blocked work no credit. Reserve about 10% for review and landing. Reach 100% only once all planned PRs merge.
