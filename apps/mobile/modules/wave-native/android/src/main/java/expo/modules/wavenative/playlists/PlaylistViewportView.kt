@@ -34,7 +34,7 @@ class PlaylistViewportView(context: Context, appContext: AppContext) : ExpoView(
 
   fun setSource(key: String?) {
     source?.detach(host)
-    source = key?.let(PlaylistViewportSources::of)?.also { it.attach(host) }
+    source = key?.let { PlaylistViewportSources.of(appContext, it) }?.also { it.attach(host) }
   }
 
   // React's children: the head, then the foot.

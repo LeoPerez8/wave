@@ -224,13 +224,14 @@ class WaveNativeModule : Module() {
      * as typed columns, its order, mode and checks. The list showing [source] gets it diffed.
      */
     AsyncFunction("publishPlaylistViewport") { source: String, update: PlaylistUpdateRecord ->
+      val started = System.nanoTime()
       val decoded = update.decode(context.resources.displayMetrics.density) ?: return@AsyncFunction false
-      PlaylistViewportSources.of(source).publish(decoded)
+      PlaylistViewportSources.of(appContext, source).publish(decoded, (System.nanoTime() - started) / 1e6)
       true
     }
 
-    /** Forgets a list's dataset once its screen is gone. */
-    Function("releasePlaylistViewport") { source: String -> PlaylistViewportSources.release(source) }
+    /** Forgets a list's dataset once its screen is gone; a JS reload forgets them all (OnDestroy). */
+    Function("releasePlaylistViewport") { source: String -> PlaylistViewportSources.release(appContext, source) }
 
     /**
      * Normalize Volume: decodes the Library file at [path] as the player does and measures its
@@ -760,6 +761,8 @@ class WaveNativeModule : Module() {
     }
 
     OnDestroy {
+      // Its native Playlists lists' datasets go with this React context (#2252).
+      PlaylistViewportSources.close(appContext)
       if (mediumCovers.isInitialized()) mediumCovers.value.close()
       preferredLanguages?.close()
       preferredLanguages = null
