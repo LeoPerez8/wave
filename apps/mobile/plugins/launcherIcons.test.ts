@@ -86,12 +86,14 @@ describe("addLauncherAliases", () => {
     }
   });
 
-  test("one alias per pair of the 64 inks, each with its own name", () => {
+  test("one alias per pair of the 63 inks, each with its own name", () => {
     const names = (application(addLauncherAliases(prebuildManifest()))["activity-alias"] ?? []).map(
       (alias) => alias.$?.["android:name"],
     );
-    assert.equal(names.length, 4096);
-    assert.equal(new Set(names).size, 4096);
+    // Android Element.initializeCounter limits activity-alias children of application (#2267).
+    assert.ok(names.length <= 4_000, `Android rejects ${names.length} activity aliases`);
+    assert.equal(names.length, 3969);
+    assert.equal(new Set(names).size, 3969);
     assert.ok(names.includes(".LauncherIcon_vivid209_vivid29"));
     assert.ok(names.includes(".LauncherIcon_vivid39_white"));
   });
@@ -200,8 +202,8 @@ describe("launcherIconFiles", () => {
 
   test("the wave drawables grow with the inks, not the pairs", () => {
     const vectors = Object.entries(files).filter(([, xml]) => xml.includes("<vector"));
-    // A top and a bottom wave per ink of the 64, plus the monochrome waves.
-    assert.equal(vectors.length, 64 * 2 + 1);
+    // A top and a bottom wave per ink of the 63, plus the monochrome waves.
+    assert.equal(vectors.length, 63 * 2 + 1);
     for (const [path, xml] of vectors) assert.match(xml, /android:viewportWidth="108"/, path);
   });
 

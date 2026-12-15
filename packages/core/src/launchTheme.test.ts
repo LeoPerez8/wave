@@ -21,6 +21,13 @@ const INK_PAIRS = inkPairs();
 /** The splash styles the build ships, built as the build plugin builds them. */
 const LAUNCH_SPLASH_THEMES = launchSplashThemes();
 
+test("mint and pink keep their splash style after the alias reduction (#2267)", () => {
+  const style = LAUNCH_SPLASH_THEMES.find(
+    ({ choice }) => choice.primary === "inkbdf2d5" && choice.secondary === "inkf8c8dc",
+  );
+  assert.equal(style?.name, "Wl.0.0.1q.1r");
+});
+
 /** A choice; a former preset id (#794) reads as Wave reads it now, custom and saved. */
 const choose = (change: Partial<ThemeChoice>): ThemeChoice =>
   readThemeChoice(JSON.stringify({ ...DEFAULT_THEME_CHOICE, ...change }));
