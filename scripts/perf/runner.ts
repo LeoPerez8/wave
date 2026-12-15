@@ -108,6 +108,12 @@ export interface RunOptions {
   /** Records a Perfetto trace of each scenario into this folder. */
   readonly perfetto: { readonly dir: string; readonly config: string } | null;
   /**
+   * Before each touch, waits until Wave's process is idle (under [QUIET_MS_PER_S] of CPU a second,
+   * at most [QUIET_TIMEOUT_MS]), so launch and background work don't count as the touch's work
+   * (`perf.ts ab`, #2258).
+   */
+  readonly quietBeforeTouch?: boolean;
+  /**
    * The phone holds a real user's data (the weak reference phone, #1550): Wave is never
    * killed or restarted, the phone's log is never cleared, nothing is installed or
    * compiled, and only scenarios marked `readOnly` run. A launch brings the running
@@ -155,6 +161,12 @@ const quote = (value: string): string => `'${value.replace(/'/g, `'\\''`)}'`;
 const LOGCAT = "logcat -d -v raw -s ReactNativeJS:V";
 const UI_DUMP = "/sdcard/wave-perf-ui.xml";
 const POLL_MS = 500;
+/** Under this much CPU a second, summed over Wave's threads, Wave counts as idle before a touch. */
+export const QUIET_MS_PER_S = 30;
+/** How long a touch waits for Wave to go idle before it's played anyway, and flagged. */
+export const QUIET_TIMEOUT_MS = 30_000;
+const QUIET_POLL_MS = 500;
+
 /** How many times a read-only run plays a step another app keeps getting into. */
 const STEP_ATTEMPTS = 3;
 
@@ -533,6 +545,34 @@ export const runPerf = async (
     return threadWakeups(before, after, windowMs);
   };
 
+  type Quiet = { reached: boolean; waitedMs: number; msPerS: number };
+
+  /** Waits until Wave's threads together run under [QUIET_MS_PER_S] a second, or gives up. */
+  const waitQuiet = async (): Promise<Quiet> => {
+    const total = (read: ReturnType<typeof parseThreadCpu>): number =>
+      read === null ? 0 : [...read.threads.values()].reduce((sum, t) => sum + t.cpuNs, 0);
+    let previous = parseThreadCpu(await shell(threadCpuCommand(pkg)));
+    // Counted in polls, the device's own sleeps, so a simulated phone waits no real time.
+    for (let polls = 1; ; polls += 1) {
+      await device.sleep(QUIET_POLL_MS);
+      const read = parseThreadCpu(await shell(threadCpuCommand(pkg)));
+      const msPerS =
+        read === null || previous === null || read.pid !== previous.pid
+          ? Infinity
+          : (total(read) - total(previous)) / 1e6 / (QUIET_POLL_MS / 1000);
+      const waitedMs = polls * QUIET_POLL_MS;
+      if (msPerS < QUIET_MS_PER_S)
+        return { reached: true, waitedMs: polls === 1 ? 0 : waitedMs, msPerS: Math.round(msPerS) };
+      if (waitedMs >= QUIET_TIMEOUT_MS)
+        return {
+          reached: false,
+          waitedMs,
+          msPerS: Number.isFinite(msPerS) ? Math.round(msPerS) : -1,
+        };
+      previous = read;
+    }
+  };
+
   const measure = async (
     scenario: Scenario,
     variant: Variant,
@@ -547,6 +587,7 @@ export const runPerf = async (
     let launched: AmStart | null = null;
     let wakeups: Wakeups | null = null;
     let cpuBefore: ReturnType<typeof parseThreadCpu> = null;
+    let quiet: Quiet | null = null;
     if (step.action.kind === "launch") {
       launched = await launch();
     } else if (step.action.kind === "resume") {
@@ -564,6 +605,7 @@ export const runPerf = async (
       wakeups = await screenOff(step.windowMs ?? options.windowMs);
     } else {
       await device.sleep(options.settleMs);
+      if (command !== null && options.quietBeforeTouch === true) quiet = await waitQuiet();
       await clearLog();
       await shell(`dumpsys gfxinfo ${pkg} reset`);
       if (command !== null) {
@@ -680,6 +722,7 @@ export const runPerf = async (
       ...(wakeups === null ? {} : { wakeups }),
       // CPU time the touch cost the UI, render and JS threads, tap to window end (#2258).
       ...(work === null ? {} : { threadWork: work }),
+      ...(quiet === null ? {} : { quiet }),
       // Hermes's used heap in bytes at the step's flush, when it reports it (#318's growth check).
       ...(typeof meta["js.heapUsed"] === "number" ? { jsHeapUsed: meta["js.heapUsed"] } : {}),
     };
@@ -692,6 +735,13 @@ export const runPerf = async (
         (work === null
           ? ""
           : `, work UI ${work.uiMs} / render ${work.renderMs} / JS ${work.jsMs ?? "-"} ms`) +
+        (quiet === null
+          ? ""
+          : quiet.reached
+            ? quiet.waitedMs > 0
+              ? `, waited ${quiet.waitedMs} ms for idle`
+              : ""
+            : `, NOT IDLE (${quiet.msPerS} ms CPU/s after ${quiet.waitedMs} ms)`) +
         (launched === null ? "" : `, launch ${ms(launched.totalTimeMs)}`) +
         (wakeups === null
           ? ""

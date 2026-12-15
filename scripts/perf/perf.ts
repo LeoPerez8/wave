@@ -475,6 +475,9 @@ const perfOptions = (
   };
 };
 
+const NETWORK_OFF = "svc wifi disable; svc data disable";
+const NETWORK_ON = "svc wifi enable; svc data enable";
+
 /** Each step of the arms' results files, with whether its arm ran on a busy PC. */
 const armSteps = (runs: readonly { arm: Arm; out: string; busy: boolean }[], arm: Arm): ArmStep[] =>
   runs
@@ -642,6 +645,9 @@ const commands: Record<string, () => Promise<{ out: string; report: string } | v
       if (port === undefined)
         fail(`${device.serial} isn't an emulator: ab puts Wave's data back as root.`);
       await snapshotData(device, fixture.package);
+      // Offline for the run: a network lookup (release dates, sync) lands in one arm and not the
+      // other, and its work counts as the tap's.
+      await device.shell(NETWORK_OFF);
     }
     console.log(
       `A/B on ${device.serial}: A ${labels.a}, B ${labels.b}; ${rounds} rounds of ${scenarios.join(", ")}`,
@@ -661,6 +667,7 @@ const commands: Record<string, () => Promise<{ out: string; report: string } | v
             scenarios,
             apkFile: apks[arm],
             out,
+            quietBeforeTouch: true,
             // What a phone runs: the APK compiled with the profile it ships.
             compile: values.compile ?? (dry ? null : "baseline"),
           }),
@@ -680,6 +687,8 @@ const commands: Record<string, () => Promise<{ out: string; report: string } | v
       outFor: (arm, round) => join(dir, `${arm}-r${round}.jsonl`),
       log: (line) => console.log(line),
       ...(busyCores === undefined ? {} : { busyCores }),
+    }).finally(async () => {
+      if (!dry) await device.shell(NETWORK_ON);
     });
     const rows = compareArms(armSteps(runs, "A"), armSteps(runs, "B"), values["keep-busy"]);
     const busy = runs.filter((run) => run.busy);

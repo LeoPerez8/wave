@@ -162,16 +162,28 @@ Boot the fast profile as your own instance (host GPU, 4 cores on the PC's last 4
 node scripts/perf/emulator.ts --port 5562
 ```
 
-Install either build, seed (above), then:
+Tap to first content needs perf builds of both sides. Make each in about 2 minutes from a
+checkout of its commit, onto a kept x86_64 APK of the same native code (`scripts/emulator-apk.sh`
+builds one):
+
+```sh
+scripts/perf/perf-apk.sh <kept.apk> <perf.apk>
+```
+
+Install B, seed (above), then open each build once and answer what it asks on first launch (a
+dialog left open swallows the run's taps). `ab` saves the data as it finds it, so both builds'
+answers are in it. Then:
 
 ```sh
 node scripts/perf/perf.ts ab --serial emulator-5562 --a <before.apk> --b <after.apk> \
   --a-label 1.70.0 --b-label main --scenario tab-switch,hold-playlist --rounds 6
 ```
 
-It saves Wave's data once (as root), then plays the rounds: A then B in odd rounds, B then A in
-even ones, each arm installed (a downgrade too), its data put back, compiled with the profile it
-ships, and its scenarios run. Per interaction (`<scenario>/<measure>`) it reports:
+It saves Wave's data once (as root) and turns the network off for the run, then plays the
+rounds: A then B in odd rounds, B then A in even ones, each arm installed (a downgrade too), its
+data put back, compiled with the profile it ships, and its scenarios run. Before each tap it waits
+until Wave's threads run under 30 ms of CPU a second (30 s at most, then flagged `NOT IDLE`), so
+launch and background work stay out. Per interaction (`<scenario>/<measure>`) it reports:
 
 - **work**: CPU time of the UI thread, RenderThread, JS thread and whole process, from just before
   the tap to the end of the step's window (`/proc/<pid>/task/*/schedstat`, ns-precise);
