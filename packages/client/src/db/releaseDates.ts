@@ -46,11 +46,24 @@ export const importReleaseAnswers = (
 /** One indexed query for every answer needed by a playlist. */
 export const selectReleaseAnswers = (db: LibraryDatabase, keys: readonly string[]) => {
   if (keys.length === 0) return [];
-  return releaseAnswerSelection(db)
-    .where(inArray(releaseAnswerRows.key, keys))
-    .all()
-    .map(toStoredReleaseAnswer);
+  const answers: StoredReleaseAnswer[] = [];
+  // SQLite builds differ on the host parameter limit; keep every statement comfortably below it.
+  for (let offset = 0; offset < keys.length; offset += 500) {
+    answers.push(
+      ...releaseAnswerSelection(db)
+        .where(inArray(releaseAnswerRows.key, keys.slice(offset, offset + 500)))
+        .all()
+        .map(toStoredReleaseAnswer),
+    );
+  }
+  return answers;
 };
+
+const MIGRATION_MARKER = "\0release-answer-migration-v1";
+export const releaseAnswerMigrationComplete = (db: LibraryDatabase): boolean =>
+  selectReleaseAnswer(db, MIGRATION_MARKER) !== undefined;
+export const markReleaseAnswerMigrationComplete = (db: LibraryDatabase): void =>
+  saveReleaseAnswer(db, MIGRATION_MARKER, { date: null, source: "unknown", retryAt: null });
 
 const releaseAnswerSelection = (db: LibraryDatabase) =>
   db
@@ -89,7 +102,10 @@ export const selectReleaseAnswer = (
 };
 
 export const selectAllReleaseAnswers = (db: LibraryDatabase): StoredReleaseAnswer[] =>
-  releaseAnswerSelection(db).all().map(toStoredReleaseAnswer);
+  releaseAnswerSelection(db)
+    .all()
+    .filter(({ key }) => key !== MIGRATION_MARKER)
+    .map(toStoredReleaseAnswer);
 
 /** Removes a lookup answer after Clear. */
 export const deleteReleaseAnswer = (db: LibraryDatabase, key: string): void => {

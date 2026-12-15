@@ -11,9 +11,9 @@ import { useSyncExternalStore } from "react";
 import {
   deleteReleaseAnswer,
   importReleaseAnswers,
+  releaseAnswerMigrationComplete,
+  markReleaseAnswerMigrationComplete,
   saveReleaseAnswer,
-  selectAllReleaseAnswers,
-  selectReleaseAnswer,
   selectReleaseAnswers,
 } from "@wave/client/db/releaseDates";
 import type { LibraryDatabase } from "@wave/client";
@@ -40,8 +40,8 @@ export const initializeReleaseAnswers = async (db: LibraryDatabase, reads?: Read
         )
       ).value;
     },
-    readOne: (key) => selectReleaseAnswer(db, key),
-    readAll: () => selectAllReleaseAnswers(db),
+    migrationComplete: () => releaseAnswerMigrationComplete(db),
+    markMigrationComplete: () => markReleaseAnswerMigrationComplete(db),
     save: (key, answer) => saveReleaseAnswer(db, key, answer),
     remove: (key) => deleteReleaseAnswer(db, key),
     import: (entries) => importReleaseAnswers(db, entries),

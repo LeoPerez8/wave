@@ -36,6 +36,7 @@ const database = (initial: readonly StoredAnswer[] = []) => {
   const imported: StoredAnswer[][] = [];
   const reads: string[][] = [];
   const writes: string[] = [];
+  let migrated = false;
   const backend: ReleaseAnswerBackend = {
     read: async (keys) => {
       reads.push([...keys]);
@@ -44,8 +45,10 @@ const database = (initial: readonly StoredAnswer[] = []) => {
         return answer === undefined ? [] : [{ key, answer }];
       });
     },
-    readOne: (key) => rows.get(key),
-    readAll: () => [...rows].map(([key, answer]) => ({ key, answer })),
+    migrationComplete: () => migrated,
+    markMigrationComplete: () => {
+      migrated = true;
+    },
     save: (key, answer) => {
       writes.push(key);
       rows.set(key, answer);
@@ -115,10 +118,69 @@ test("playlist warming makes one batched read and never replaces a newer write",
   assert.deepEqual(store.peek("song"), { ...found, date: "1990" });
 });
 
+test("a write during the batched read wins over the older database value", async () => {
+  const store = releaseAnswerStore(phone());
+  const db = database([{ key: "song", answer: found }]);
+  let finish!: (value: readonly StoredAnswer[]) => void;
+  const delayed: ReleaseAnswerBackend = {
+    ...db.backend,
+    read: () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+  };
+  await store.attach(delayed);
+  const warming = store.warm(["song"], () => true);
+  await Promise.resolve();
+  store.put("song", { ...found, date: "1999" });
+  finish([{ key: "song", answer: found }]);
+  await warming;
+  assert.deepEqual(store.peek("song"), { ...found, date: "1999" });
+});
+
+test("completed migration skips all later key-directory scans", async () => {
+  const storage = phone();
+  let scans = 0;
+  const original = storage.getAllKeysAsync;
+  storage.getAllKeysAsync = async () => {
+    scans++;
+    return original();
+  };
+  const db = database();
+  await releaseAnswerStore(storage).attach(db.backend);
+  await releaseAnswerStore(storage).attach(db.backend);
+  assert.equal(scans, 1);
+});
+
+test("calls before attach return unknown or queue a write without throwing", async () => {
+  const store = releaseAnswerStore(phone());
+  assert.equal(store.read("song"), undefined);
+  store.put("song", found);
+  assert.deepEqual(store.get(), { song: found });
+  const db = database();
+  await store.attach(db.backend);
+  assert.deepEqual(db.rows.get("song"), found);
+});
+
+test("the in-memory memo evicts old answers after a large playlist warm", async () => {
+  const store = releaseAnswerStore(phone());
+  const db = database(
+    Array.from({ length: 2_001 }, (_, index) => ({ key: `song-${index}`, answer: found })),
+  );
+  await store.attach(db.backend);
+  await store.warm(
+    Array.from({ length: 2_001 }, (_, index) => `song-${index}`),
+    () => true,
+  );
+  assert.equal(store.peek("song-0"), undefined);
+  assert.deepEqual(store.peek("song-2000"), found);
+});
+
 test("unchanged answers do no database write or subscriber notification", async () => {
   const store = releaseAnswerStore(phone());
   const db = database([{ key: "song", answer: found }]);
   await store.attach(db.backend);
+  await store.warm(["song"], () => true);
   const snapshot = store.get();
   let changes = 0;
   store.subscribe(() => changes++);

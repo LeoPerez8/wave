@@ -1935,13 +1935,16 @@ const make = Effect.gen(function* () {
   const db = yield* ClientDatabase;
   // Library reads leave the JS thread on the read connections (#1348).
   const { reads } = yield* SqliteDriver;
-  // Node-backed desktop benches can provide replay reads too, but have no Expo KV store.
-  const nodeRuntime = typeof process !== "undefined" && typeof process.versions?.node === "string";
-  if (reads !== undefined && !nodeRuntime)
-    yield* Effect.tryPromise({
-      try: async () => (await import("./releaseAnswers.ts")).initializeReleaseAnswers(db, reads),
-      catch: (cause) => new LibraryStoreError({ operation: "migrate release answers", cause }),
-    });
+  // Release-answer migration is cache upkeep. Keep it off Library construction so a KV or
+  // SQLite migration failure cannot prevent the Library from starting; a failure retries next launch.
+  if (reads !== undefined)
+    requestAnimationFrame(() =>
+      setTimeout(() => {
+        void import("./releaseAnswers.ts")
+          .then(({ initializeReleaseAnswers }) => initializeReleaseAnswers(db, reads))
+          .catch((cause) => console.warn("[wave] Couldn't migrate release-date answers", cause));
+      }, 0),
+    );
   // Callers asking for the same read at once share one replay (#1452).
   const replays = reads === undefined ? undefined : sharedReplays(reads, now);
 
