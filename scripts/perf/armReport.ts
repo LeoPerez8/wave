@@ -9,6 +9,7 @@ import { FRAME_PARTS } from "./device.ts";
 import { checkLog } from "./emulatorCheck.ts";
 import { resolveAttempts, windowFromSteps } from "./interactionRuns.ts";
 import type { Results, MeasuredStep } from "./results.ts";
+import { findScenario } from "./scenarios.ts";
 
 type FramePart = (typeof FRAME_PARTS)[number];
 
@@ -64,7 +65,10 @@ export const KIND_OF: Readonly<Record<string, string>> = {
   "now-playing/open": "nowPlayingOpen",
   "now-playing/close": "nowPlayingClose",
   "now-playing-first/open": "nowPlayingOpen",
+  "now-playing-return/open": "nowPlayingOpen",
+  "now-playing-return/close": "nowPlayingClose",
   "now-playing-skipped/open": "nowPlayingOpen",
+  "now-playing-skipped/close": "nowPlayingClose",
   "queue/open": "queue",
   "queue-first/open": "queue",
   "hold-home-card/menu": "longPressMenu",
@@ -220,18 +224,57 @@ const blocksOf = (run: LoadedRun) =>
         (block) => block.durationMs > JS_BLOCK_MS,
       );
 
+interface ActionRun {
+  readonly run: LoadedRun;
+  readonly steps: MeasuredStep[];
+  readonly intended: number;
+}
+
+/** A runner can skip a whole scenario or abandon it halfway through an iteration. Recover the
+ * single-scenario plan from its header so these missing steps cannot improve the percentiles. */
+const plannedSteps = (run: LoadedRun): Map<string, number> => {
+  const counts = new Map<string, number>();
+  const runner = run.data.run?.runner;
+  const scenario = findScenario(run.scenario);
+  if (
+    !scenario ||
+    !runner ||
+    !Array.isArray(runner.scenarios) ||
+    runner.scenarios.length !== 1 ||
+    runner.scenarios[0] !== run.scenario ||
+    !Array.isArray(runner.tabs) ||
+    runner.tabs.length < 2
+  )
+    return counts;
+  const iterations =
+    typeof runner.iterations === "number" ? runner.iterations : scenario.iterations;
+  const variants = Array.isArray(runner.variants) ? runner.variants.length : 1;
+  for (const step of scenario.steps({
+    tabs: runner.tabs,
+    artist: typeof runner.artist === "string" ? runner.artist : null,
+    playlist: typeof runner.playlist === "string" ? runner.playlist : null,
+  })) {
+    const action = `${scenario.name}/${step.measure}`;
+    counts.set(action, (counts.get(action) ?? 0) + iterations * variants);
+  }
+  return counts;
+};
+
 /** Every arm's rows, keyed by fixture, condition and action, in the manifest's arm order. */
 export const armRows = (manifest: Manifest, runs: readonly LoadedRun[]): ArmRow[] => {
-  const groups = new Map<string, { run: LoadedRun; steps: MeasuredStep[] }[]>();
+  const groups = new Map<string, ActionRun[]>();
   for (const run of runs) {
     const measures = new Map<string, MeasuredStep[]>();
+    const plan = plannedSteps(run);
+    for (const action of plan.keys()) measures.set(action, []);
     for (const step of run.data.steps) {
       const action = `${step.scenario}/${step.measure}`;
       measures.set(action, [...(measures.get(action) ?? []), step]);
     }
     for (const [action, steps] of measures) {
       const key = JSON.stringify([run.fixture, run.condition, action, run.arm]);
-      groups.set(key, [...(groups.get(key) ?? []), { run, steps }]);
+      const intended = Math.max(steps.length, plan.get(action) ?? 0);
+      groups.set(key, [...(groups.get(key) ?? []), { run, steps, intended }]);
     }
   }
   const rows: ArmRow[] = [];
@@ -253,7 +296,7 @@ export const armRows = (manifest: Manifest, runs: readonly LoadedRun[]): ArmRow[
                 parts.filter((part) => part.run.round === round),
               )[source]?.p50Ms ?? null,
           );
-    const intended = steps.length;
+    const intended = sets.response!.intended;
     const frames = steps.reduce((sum, step) => sum + step.frames.total, 0);
     const late = steps.reduce((sum, step) => sum + step.frames.deadlineMissed, 0);
     const scenarioRuns = [...new Set(parts.map((part) => part.run))];
@@ -328,10 +371,10 @@ type Source = (typeof SOURCES)[number];
 /** Each latency source's ranks over [parts]' steps, the intended attempts. */
 const latencies = (
   action: string,
-  parts: readonly { run: LoadedRun; steps: MeasuredStep[] }[],
+  parts: readonly ActionRun[],
 ): Partial<Record<Source | "firstFrame" | "presented" | "presentation" | "menuJs", Ranks>> => {
   const steps = parts.flatMap((part) => part.steps);
-  const intended = steps.length;
+  const intended = parts.reduce((total, part) => total + part.intended, 0);
   const kind = KIND_OF[action];
   const out: Partial<
     Record<Source | "firstFrame" | "presented" | "presentation" | "menuJs", Ranks>
@@ -369,14 +412,16 @@ const latencies = (
     step.launch === undefined ? [] : [step.launch.totalTimeMs ?? null],
   );
   if (launches.length > 0) {
-    out.launch = ranks(launches.filter(finite), launches.length);
+    out.launch = ranks(launches.filter(finite), intended);
+  }
+  if (action === "startup/cold") {
     out.homeContent = ranks(
       steps.flatMap((step) => {
         const at = step.appStartup?.["startup.contentAt"];
         const start = step.appStartup?.["startup.startTime"];
         return step.launch !== undefined && finite(at) && finite(start) ? [at - start] : [];
       }),
-      launches.length,
+      intended,
     );
   }
   return out;
@@ -462,17 +507,19 @@ export const formatArmRows = (rows: readonly ArmRow[], hz: number): string => {
 
 /** Where each action's time went, per arm: the phase split's and the frame parts' p50 / p90. */
 export const formatArmPhases = (rows: readonly ArmRow[]): string => {
+  const verified = (r: Ranks | null): string =>
+    r === null ? "–" : `${r.measured}/${r.intended} (${(r.coverage * 100).toFixed(1)}%)`;
   const pair = (r: Ranks | null): string =>
     r === null || r.measured === 0 ? "–" : `${ms(r.p50Ms)} / ${ms(r.p90Ms)}`;
   const out = [
-    "| Action | Arm | Input delay | Processing | Presentation | Verified presented | Menu JS frame | Menu on screen | UI traversal | UI draw | RenderThread sync | RenderThread issue | GPU |",
-    "| --- | --- | --: | --: | --: | --: | --: | --: | --: | --: | --: | --: | --: |",
+    "| Action | Arm | Input delay | Processing | Presentation | Verified presented | Verified coverage | Menu JS frame | Menu on screen | UI traversal | UI draw | RenderThread sync | RenderThread issue | GPU |",
+    "| --- | --- | --: | --: | --: | --: | --: | --: | --: | --: | --: | --: | --: | --: |",
   ];
   for (const row of rows)
     out.push(
       `| ${row.action} | ${row.arm} | ${pair(row.phases.inputDelay)} | ${pair(row.phases.processing)} | ${pair(
         row.phases.presentation,
-      )} | ${pair(row.presented)} | ${pair(row.menuJs)} | ${pair(row.menu)} | ${pair(row.parts.traversalMs)} | ${pair(row.parts.drawMs)} | ${pair(
+      )} | ${pair(row.presented)} | ${verified(row.presented)} | ${pair(row.menuJs)} | ${pair(row.menu)} | ${pair(row.parts.traversalMs)} | ${pair(row.parts.drawMs)} | ${pair(
         row.parts.syncMs,
       )} | ${pair(row.parts.issueMs)} | ${pair(row.parts.gpuMs)} |`,
     );

@@ -293,6 +293,20 @@ describe("runPerf on the simulated phone", () => {
     assert.equal(launch?.launch?.totalTimeMs, 742);
   });
 
+  it("opens Now Playing once per warm return and closes it before leaving again", async () => {
+    const { out } = await runPerf(
+      new FakeDevice(),
+      options("player-return", { scenarios: ["now-playing-return"] }),
+    );
+    const { steps, errors } = readResults(readFileSync(out, "utf8"));
+    assert.deepEqual(errors, []);
+    assert.deepEqual(
+      steps.map((s) => s.launch?.launchState ?? s.measure),
+      ["HOT", "open", "close", "HOT", "open", "close"],
+    );
+    assert.ok(steps.filter((s) => s.measure === "open").every((s) => (s.responseMs ?? 0) > 0));
+  });
+
   it("times warm launches back from the home screen, the process still alive", async () => {
     const { out } = await runPerf(new FakeDevice(), options("warm", { scenarios: ["warm-start"] }));
     const { steps, errors } = readResults(readFileSync(out, "utf8"));

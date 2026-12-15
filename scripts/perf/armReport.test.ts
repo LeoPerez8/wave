@@ -5,6 +5,7 @@ import {
   armRows,
   armScans,
   contractVerdict,
+  formatArmPhases,
   formatArmRows,
   headline,
   menuLines,
@@ -109,6 +110,60 @@ describe("long-press menus in the app log", () => {
 });
 
 describe("arms pooled over rounds", () => {
+  it("shows Android presentation coverage separately from response mark coverage", () => {
+    const [row] = armRows(manifest, [
+      run("main", 1, results([step("queue", "open", 20, { total: 1, deadlineMissed: 0 })])),
+    ]);
+    const table = formatArmPhases([{ ...row!, presented: ranks([45], 2) }]);
+    assert.match(table, /Verified coverage/);
+    assert.match(table, /1\/2 \(50\.0%\)/);
+  });
+
+  it("keeps interrupted iterations and entirely skipped steps in the coverage denominator", () => {
+    const interrupted = results([
+      step("push-library", "push", 34, { total: 4, deadlineMissed: 1 }),
+    ]);
+    const rows = armRows(manifest, [
+      run("main", 1, {
+        ...interrupted,
+        run: {
+          runner: {
+            iterations: 4,
+            scenarios: ["push-library"],
+            variants: ["idle"],
+            tabs: ["Home", "Library", "Playlists"],
+          },
+        } as unknown as Results["run"],
+      }),
+    ]);
+    assert.deepEqual(
+      rows.map((r) => [r.action, r.response.intended, r.response.measured, r.response.p50Ms]),
+      [
+        ["push-library/pop", 4, 0, null],
+        ["push-library/push", 4, 1, null],
+      ],
+    );
+  });
+
+  it("counts all ten planned tab taps for each interrupted iteration", () => {
+    const interrupted = results([step("tab-switch", "tab", 10, { total: 4, deadlineMissed: 0 })]);
+    const [row] = armRows(manifest, [
+      run("main", 1, {
+        ...interrupted,
+        run: {
+          runner: {
+            iterations: 2,
+            scenarios: ["tab-switch"],
+            variants: ["idle"],
+            tabs: ["Home", "Library", "Playlists"],
+          },
+        } as unknown as Results["run"],
+      }),
+    ]);
+    assert.equal(row!.response.intended, 20);
+    assert.equal(row!.phases.inputDelay.intended, 20);
+  });
+
   it("pools every round's attempts into one rank and sums frames, never averaging percentiles", () => {
     const rows = armRows(manifest, [
       run(

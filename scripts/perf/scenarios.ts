@@ -681,6 +681,18 @@ export const SCENARIOS: readonly Scenario[] = [
     warmup: 1,
   },
   {
+    name: "now-playing-return",
+    summary: "Background Wave, resume its activity, then open and close Now Playing.",
+    steps: () => [
+      { measure: "return", action: { kind: "resume" } },
+      OPEN_NOW_PLAYING,
+      CLOSE_NOW_PLAYING,
+    ],
+    byName: true,
+    iterations: 5,
+    warmup: 1,
+  },
+  {
     name: "now-playing-skipped",
     summary:
       "The mini player's Next track (unmeasured), then Mini player › Now Playing and its Close button: an open after the song changed behind the closed sheet (#2237).",
