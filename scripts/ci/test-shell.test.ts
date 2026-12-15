@@ -28,7 +28,10 @@ describe("the shell for CI fixtures", () => {
   });
 
   it("uses bash from PATH unchanged on Linux", () => {
-    assert.equal(fixtureShellPath("linux", { PATH: "/usr/bin" }, () => false), "bash");
+    assert.equal(
+      fixtureShellPath("linux", { PATH: "/usr/bin" }, () => false),
+      "bash",
+    );
   });
 
   it("runs fixture commands from workspace paths with spaces and preserves their exit status", async () => {
