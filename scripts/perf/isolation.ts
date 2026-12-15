@@ -178,6 +178,35 @@ function main() {
   if (!receipt || !command)
     throw new Error("Expected both a new receipt path and a bundler command");
   if (existsSync(receipt)) throw new Error("Use a new receipt path");
+  if (args[0] === "scripts/perf/lab-repack.sh") {
+    const [, baseFile, baseApk] = args;
+    if (!baseFile || !baseApk) throw new Error("Expected a native build receipt and APK");
+    const base = JSON.parse(readFileSync(baseFile, "utf8"));
+    if (
+      base.args?.[0] !== "scripts/perf/lab-x86.sh" ||
+      base.args[1] !== baseApk ||
+      !/^[a-f0-9]{40}$/.test(base.commit)
+    )
+      throw new Error("Expected the original native build's APK path");
+    checkNativeBase(
+      base,
+      plan.commit,
+      arm,
+      () =>
+        git(
+          "diff",
+          "--name-only",
+          base.commit,
+          plan.commit,
+          "--",
+          "apps",
+          "packages",
+          "pnpm-lock.yaml",
+          "scripts/perf/labActivity.ts",
+          "scripts/perf/fixtureStreams.kt.txt",
+        ) === "",
+    );
+  }
   const lock = git("rev-parse", "--git-path", "perf-arm.lock");
   const fd = openSync(lock, "wx");
   try {
@@ -201,3 +230,14 @@ function main() {
   }
 }
 if (process.argv[1] === fileURLToPath(import.meta.url)) main();
+
+export function checkNativeBase(
+  base: { commit: string; mode: string },
+  revision: string,
+  arm: { mode: string },
+  sameCode = () => false,
+) {
+  if (base.commit !== revision && !sameCode()) throw new Error("Mismatched application revision");
+  if ((base.mode === "download") !== (arm.mode === "download"))
+    throw new Error("Different native download source");
+}

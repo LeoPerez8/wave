@@ -3,7 +3,19 @@ import { test } from "node:test";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { isolatedArm, withReplacements } from "./isolation.ts";
+import { isolatedArm, withReplacements, checkNativeBase } from "./isolation.ts";
+
+test("a JS-only re-bundle rejects a different native download source or application revision", () => {
+  const load = isolatedArm("combined", "download");
+  const plain = isolatedArm("combined", "timing");
+  const base = { ...load, commit: "head" };
+  assert.doesNotThrow(() => checkNativeBase(base, "head", isolatedArm("old-dates", "download")));
+  assert.throws(() => checkNativeBase(base, "head", plain), /native/);
+  assert.throws(() => checkNativeBase(base, "other", load), /revision/);
+  assert.doesNotThrow(() =>
+    checkNativeBase({ ...plain, commit: "head" }, "head", isolatedArm("library", "stall")),
+  );
+});
 
 test("Library changes only the column, and the two shelves can be switched separately", () => {
   const tabs = isolatedArm("tabs");

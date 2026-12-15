@@ -20,6 +20,14 @@ bundle variables and every changed source hash. The script restores the lane aft
 returns and reports a conflict instead of overwriting concurrent edits. Never run two builds or
 edit the lane during these temporary substitutions.
 
+To reuse a native APK while varying JS, use the same Git Bash command with
+`scripts/perf/lab-repack.sh <native-receipt.json> <native.apk> <new.apk>` in place of
+`scripts/perf/lab-x86.sh <native.apk>`. Supply the same APK path as the original build.
+The runner checks for changes to application code, dependencies and native instrumentation
+between revisions and rejects mixing a normal APK with a controlled download build. The script
+rebuilds only Hermes, aligns and signs the APK, verifies its signature and prints both hashes.
+Repack the control as well as the candidate to use the same packaging procedure.
+
 The lab build temporarily traces ACTION_UP in the generated Activity. The trace gives the
 MotionEvent down time, lift time and Activity dispatch entry. Only a single tap with an exact,
 unique down-time match and dispatch before content can resolve a fallback lift. A rapid burst
