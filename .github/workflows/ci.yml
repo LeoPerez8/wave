@@ -730,14 +730,31 @@ jobs:
           [ "$(git rev-parse HEAD)" = "$SOURCE_SHA" ] || { echo "::error::Checks checked out another commit"; ok=false; }
           $ok
 
-  # The phone's jobs (mobile.yml): Native unit tests, Android APK, the phone's release gate and
-  # its release. A PR calls it when its native tests apply; main and tags call it when the phone
-  # changed since its own previous release (changes.phoneRelease, scripts/ci/changes.ts). It runs
-  # when a shared job failed too, so its gate can say what refused the release. Nothing of the
-  # desktop's reaches it. Its jobs show as "Mobile / <job>".
+  # Start the unsigned Android candidate as soon as the release source is known. It has no
+  # signing or publishing permissions; release admission still happens in the later mobile call.
+  android-build:
+    name: Android candidate
+    needs: [version, source, changes]
+    if: >-
+      ${{ !cancelled() && github.event_name != 'pull_request' &&
+      needs.source.result == 'success' && needs.changes.outputs.phoneRelease == 'true' }}
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/mobile.yml
+    with:
+      phase: build
+      source_sha: ${{ needs.source.outputs.sha }}
+      release_tag: ${{ needs.version.outputs.tag || (startsWith(github.ref, 'refs/tags/v') && github.ref_name) || '' }}
+      promoted_from: ${{ inputs.promoted_from }}
+      evidence: ${{ toJSON(needs) }}
+
+  # The phone's jobs (mobile.yml): native tests, release admission and publication. Its final
+  # call waits for shared checks and consumes the candidate built above. A PR calls it when
+  # native tests apply; main and tags call it when the phone changed since its release.
   mobile:
     name: Mobile
-    needs: [source, changes, secret-scan, checks, notes]
+    needs: [source, changes, secret-scan, checks, notes, android-build]
     if: >-
       ${{ !cancelled() && needs.source.result == 'success' &&
       ((github.event_name == 'pull_request' && needs.changes.outputs.nativeTests == 'true') ||
@@ -760,6 +777,18 @@ jobs:
       notes: ${{ needs.notes.outputs.notes }}
       localized_notes: ${{ needs.notes.outputs.localized }}
       earlier_notes: ${{ needs.notes.outputs.earlier }}
+      phase: release
+      android_result: ${{ needs.android-build.result }}
+      android_artifact: ${{ needs.android-build.outputs.android_artifact }}
+      android_apk: ${{ needs.android-build.outputs.android_apk }}
+      android_update_channel: ${{ needs.android-build.outputs.android_update_channel }}
+      android_runtime_version: ${{ needs.android-build.outputs.android_runtime_version }}
+      android_source: ${{ needs.android-build.outputs.android_source }}
+      android_build: ${{ needs.android-build.outputs.android_build }}
+      android_apk_sha256: ${{ needs.android-build.outputs.android_apk_sha256 }}
+      android_bundle_sha256: ${{ needs.android-build.outputs.android_bundle_sha256 }}
+      android_base: ${{ needs.android-build.outputs.android_base }}
+      android_update_sha256: ${{ needs.android-build.outputs.android_update_sha256 }}
 
   # The desktop's jobs (desktop.yml): Desktop checks, Desktop and, on a release, Desktop package,
   # each for Linux and Windows, the desktop's release gate, Sign the Windows release and the desktop's release. A PR calls it when the desktop's
@@ -796,7 +825,7 @@ jobs:
   report:
     name: Report
     # Checks waits for Static checks, Tests and Canvas, so their reports are in by then.
-    needs: [changes, secret-scan, autofix, autofix-apply, checks, mobile, desktop]
+    needs: [changes, secret-scan, autofix, autofix-apply, checks, android-build, mobile, desktop]
     if: ${{ !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
     runs-on: ubuntu-latest
     permissions:

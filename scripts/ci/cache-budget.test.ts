@@ -241,7 +241,7 @@ describe("the workflows' caches", () => {
       const key = /\n\s*key: (.*)/.exec(step)?.[1] ?? "";
       assert.match(
         key,
-        /^(?:(?:mobile|desktop|shared)-|\$\{\{ steps\.(?:key\.outputs\.key|\w+\.outputs\.cache-primary-key) \}\}$)/,
+        /^(?:(?:mobile|desktop|shared)-|\$\{\{ (?:inputs\.android_runtime_version|steps\.(?:key\.outputs\.key|\w+\.outputs\.cache-primary-key)) \}\}$)/,
         label(file, step),
       );
       for (const restore of restoreKeys(step))

@@ -1,5 +1,6 @@
-// How CI wires the release gates (docs/release-provenance.md). ci.yml runs the shared jobs and
-// calls mobile.yml and desktop.yml, each with its own gate and release. What the phone's gate
+// How CI wires the release gates (docs/release-provenance.md). ci.yml runs shared jobs, starts
+// the phone's unsigned candidate early, then calls mobile.yml and desktop.yml after their gates.
+// What the phone's gate
 // decides is tested in release-gate.test.ts; this checks that the workflows give each gate its
 // evidence, that neither app's jobs reach the other's gate, and that nothing reaches a release
 // job's secrets around its gate.
@@ -66,6 +67,7 @@ describe("the split", () => {
         ...SHARED,
         "autofix",
         "autofix-apply",
+        "android-build",
         "canvas",
         "desktop",
         "mobile",
@@ -75,6 +77,7 @@ describe("the split", () => {
         "version",
       ].toSorted(),
     );
+    assert.match(job("android-build"), /^ {4}uses: \.\/\.github\/workflows\/mobile\.yml$/m);
     assert.match(job("mobile"), /^ {4}uses: \.\/\.github\/workflows\/mobile\.yml$/m);
     assert.match(job("desktop"), /^ {4}uses: \.\/\.github\/workflows\/desktop\.yml$/m);
     for (const file of ["mobile.yml", "desktop.yml"] as const)
@@ -83,7 +86,11 @@ describe("the split", () => {
 
   it("hands each app's workflow the shared jobs alone, never the other app's", () => {
     for (const app of ["mobile", "desktop"]) {
-      assert.deepEqual(needsOf(app).toSorted(), SHARED, app);
+      assert.deepEqual(
+        needsOf(app).toSorted(),
+        app === "mobile" ? [...SHARED, "android-build"].toSorted() : SHARED,
+        app,
+      );
       assert.ok(job(app).includes(`source_sha: ${SOURCE}`), app);
       assert.match(job(app), /release_tag: \$\{\{ needs\.checks\.outputs\.release_tag \}\}/);
       assert.match(job(app), /evidence: \$\{\{ toJSON\(needs\) \}\}/);
@@ -106,6 +113,22 @@ describe("the split", () => {
     );
     for (const output of ["phoneRelease", "desktopRelease"])
       assert.ok(job("changes").includes(`${output}: \${{ steps.rule.outputs.${output} }}`));
+  });
+
+  it("starts an unsigned phone build from the resolved source before shared checks finish", () => {
+    assert.deepEqual(needsOf("android-build").toSorted(), ["changes", "source", "version"]);
+    assert.match(job("android-build"), /phase: build/);
+    assert.match(job("android-build"), /source_sha: \$\{\{ needs\.source\.outputs\.sha \}\}/);
+    assert.doesNotMatch(job("android-build"), /needs: \[[^\]]*(checks|secret-scan|notes)/);
+    assert.match(job("mobile"), /android_result: \$\{\{ needs\.android-build\.result \}\}/);
+    assert.match(job("mobile"), /android_apk_sha256: \$\{\{ needs\.android-build\.outputs\.android_apk_sha256 \}\}/);
+    assert.match(job("android", "mobile.yml"), /inputs\.phase == 'build'/);
+    assert.match(job("release-gate", "mobile.yml"), /inputs\.phase == 'release'/);
+    assert.match(job("release-gate", "mobile.yml"), /own\.android = \{\s*result: env\.ANDROID_RESULT/);
+    assert.match(job("android-build"), /^ {4}permissions:\n {6}contents: read\n {6}actions: read$/m);
+    assert.doesNotMatch(job("android-build"), /secrets: inherit|contents: write|environment:/);
+    assert.match(step("release", "Check the APK against the gate's record", "mobile.yml"), /release-gate\.ts verify/);
+    assert.match(step("release", "Sign the APK", "mobile.yml"), /inputs\.android_artifact/);
   });
 
   it("decides each app's release on the release source, not on the pushed commit", () => {
@@ -146,6 +169,7 @@ describe("the split", () => {
 
   it("posts the reports of both apps' jobs", () => {
     assert.deepEqual(needsOf("report").toSorted(), [
+      "android-build",
       "autofix",
       "autofix-apply",
       "changes",
@@ -217,9 +241,9 @@ describe("the release source", () => {
 describe("the phone's release gate", () => {
   it("waits for every prerequisite and runs to refuse even when one failed", () => {
     // The shared jobs reach it through the call's needs, the phone's own through its own.
-    assert.deepEqual(needsOf("release-gate", "mobile.yml").toSorted(), ["android", "native-tests"]);
+    assert.deepEqual(needsOf("release-gate", "mobile.yml").toSorted(), ["native-tests"]);
     assert.deepEqual([...needsOf("mobile"), ...needsOf("release-gate", "mobile.yml")].toSorted(), [
-      "android",
+      "android-build",
       "changes",
       "checks",
       "native-tests",
@@ -274,11 +298,34 @@ describe("the phone's release job", () => {
 
   it("publishes the APK alone, whatever the desktop did", () => {
     const release = job("release", "mobile.yml");
-    assert.deepEqual(needsOf("release", "mobile.yml"), ["release-gate", "android"]);
+    assert.deepEqual(needsOf("release", "mobile.yml"), ["release-gate"]);
     assert.doesNotMatch(release, /desktop-release\.ts|RELEASE_APP|concurrency:/);
     assert.match(
       step("release", "Publish the release", "mobile.yml"),
       /scripts\/ci\/publish-release\.sh "\$RUNNER_TEMP\/release\/\$APK_NAME"\n/,
+    );
+  });
+
+  it("makes a full Android candidate reusable only after release admission verifies its exact bytes", () => {
+    const steps = stepsOf("release", "mobile.yml");
+    const index = (name: string) => steps.findIndex((step) => step.name === name);
+    assert.ok(index("Check the APK against the gate's record") >= 0);
+    assert.ok(
+      index("Verify the kept full build") > index("Check the APK against the gate's record"),
+    );
+    assert.ok(index("Cache the admitted full APK for repacks") > index("Verify the kept full build"));
+    assert.ok(index("Cache the admitted full APK for repacks") < index("Sign the APK"));
+    assert.match(
+      step("android", "Keep main's full APK candidate", "mobile.yml"),
+      /kept-candidate-\$\{\{ steps\.key\.outputs\.key \}\}[\s\S]*retention-days: 1/,
+    );
+    assert.match(
+      step("release", "Cache the admitted full APK for repacks", "mobile.yml"),
+      /key: \$\{\{ inputs\.android_runtime_version \}\}/,
+    );
+    assert.match(
+      step("release", "Keep the admitted full APK for cache misses", "mobile.yml"),
+      /name: kept-\$\{\{ inputs\.android_runtime_version \}\}/,
     );
   });
 });
