@@ -34,7 +34,7 @@ const git = (...args: string[]) =>
   execFileSync("git", args, { encoding: "utf8", windowsHide: true });
 
 const testShardCommand = (shard: string, margin: number) =>
-  `node scripts/ci/run-tests.ts --shard ${shard} --time-margin ${margin}`;
+  `node scripts/ci/run-tests.ts --shard ${shard} --time-margin ${margin} --retry-slow-files`;
 
 interface TestShardProof {
   readonly version: 1;
