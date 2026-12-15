@@ -481,6 +481,61 @@ const tunedCommunityLook = async () => {
   };
 };
 
+const contrastingLook = async () => {
+  const { communityLookRow } = await import("@wave/core");
+  const gallery = await tunedCommunityLook();
+  const theme = chooseCustomInk(
+    chooseCustomInk(DEFAULT_THEME_CHOICE, "primary", "#000000"),
+    "secondary",
+    "#004bc0",
+  );
+  return communityLookRow({
+    ...gallery,
+    snapshot: JSON.stringify({ theme, icon: "vivid89_teal" }),
+  });
+};
+
+test("community icon follows the Look's colours even when the phone already shows the author's icon", async () => {
+  const row = await contrastingLook();
+  const { looks, device, Storage } = await loadLooks({ "settings.launcherIcon": "vivid89_teal" });
+  await looks.applyLookFromMenu(row, "Ana", async () => "action");
+  assert.equal(device.alias, "LauncherIcon_ink858585_ink4488ee");
+  assert.equal(Storage.getItemSync("settings.launcherIcon"), "ink858585_ink4488ee");
+  assert.equal(checkedLookId(looks), row.id);
+});
+
+test("accepting a community icon from preview updates the next cold start", async () => {
+  const row = await contrastingLook();
+  const { looks, device, Storage } = await loadLooks({ "settings.launcherIcon": "teal_ember" });
+  looks.previewLook(row);
+  await looks.applyLook(async () => "action");
+  const again = await loadLooks({
+    "settings.theme": Storage.getItemSync("settings.theme")!,
+    "settings.launcherIcon": Storage.getItemSync("settings.launcherIcon")!,
+  });
+  assert.equal(device.alias, "LauncherIcon_ink858585_ink4488ee");
+  assert.deepEqual(device.launch, again.device.launch);
+});
+
+test("declining the community icon keeps this phone's icon and applies the colours", async () => {
+  const row = await contrastingLook();
+  const { looks, device, Storage } = await loadLooks({ "settings.launcherIcon": "teal_ember" });
+  looks.previewLook(row);
+  await looks.applyLook(async () => "alternative");
+  assert.equal(device.alias, "LauncherIcon_teal_ember");
+  assert.equal(Storage.getItemSync("settings.launcherIcon"), "teal_ember");
+  assert.equal(readThemeChoice(Storage.getItemSync("settings.theme")).customSecondary, "#004bc0");
+});
+
+test("a matching community icon skips the prompt and a personal Look restores its saved icon", async () => {
+  const row = await contrastingLook();
+  const { looks, device } = await loadLooks({ "settings.launcherIcon": "ink858585_ink4488ee" });
+  await looks.applyLookFromMenu(row, "Ana", unexpected);
+  assert.equal(device.alias, "LauncherIcon_ink858585_ink4488ee");
+  await looks.applyLookFromMenu({ ...row, id: "mine" }, null, async () => "action");
+  assert.equal(device.alias, "LauncherIcon_vivid89_teal");
+});
+
 test("an applied community Look carries the check while the Appearance matches it, and Save offers only a new Look", async () => {
   const gallery = await tunedCommunityLook();
   const { looks, settings } = await loadLooks();

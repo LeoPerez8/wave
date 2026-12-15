@@ -13,6 +13,7 @@
 // runs whenever its package, or a workspace package it depends on, changed. A change to a
 // package.json, the lockfile, a tsconfig, a patch or this script runs everything.
 //   --time-margin 1.5         multiply every time ceiling (default 4)
+//   --retry-slow-files       local gate only, recheck each slow file once on its own
 //   --times                   print every test file's time
 // Every run times each test file against its ceiling: 5 s, or the time test-ceilings.json gives
 // it (docs/test-ceilings.md). On CI (CI set) or with --shard a file over its ceiling fails the
@@ -472,6 +473,69 @@ const run = (suite: Suite, files: string[], timesOut: string): Promise<number> =
     child.on("close", (code) => resolve(code ?? 1));
   });
 
+// Each gate fixture starts dozens of child processes. Running it alongside all packages
+// measures runner contention. Keep its shard, reporter, exit status and ceiling intact.
+export const scheduleTests = (selected: { suite: Suite; files: string[] }[]) => {
+  const isolated = new Set(["scripts/ci/gate.test.ts", "scripts/ci/gate-reuse.test.ts"]);
+  return selected.flatMap(({ suite, files }) => {
+    const shared = files.filter((file) => !isolated.has(file));
+    const tasks = files
+      .filter((file) => isolated.has(file))
+      .map((file) => ({ suite, files: [file], alone: true }));
+    if (shared.length) tasks.push({ suite, files: shared, alone: false });
+    return tasks;
+  });
+};
+
+type TestExecution = { code: number; times: { file: string; ms: number }[] };
+type Execute = (suite: Suite, files: string[]) => Promise<TestExecution>;
+
+const completeTimes = (files: string[], { times }: TestExecution) => {
+  const pending = new Set(files);
+  return (
+    times.every(({ file, ms }) => Number.isFinite(ms) && ms >= 0 && pending.delete(file)) &&
+    pending.size === 0
+  );
+};
+
+export const executeTests = async (
+  plan: ReturnType<typeof scheduleTests>,
+  policy: { ceilings: Ceilings; margin: number; retrySlowFiles: boolean },
+  execute: Execute,
+) => {
+  const results: TestExecution[] = [];
+  const start = async (i: number) => {
+    const task = plan[i]!;
+    results[i] = await execute(task.suite, task.files);
+  };
+  for (const [i, task] of plan.entries()) if (task.alone) await start(i);
+  await Promise.all(plan.map((task, i) => (task.alone ? undefined : start(i))));
+  const times = results.flatMap((result) => result.times);
+  const failedSuites = plan.filter((_, i) => results[i]?.code !== 0).map((p) => p.suite.dir);
+  const missing = policy.retrySlowFiles
+    ? plan
+        .filter((task, i) => !completeTimes(task.files, results[i]!))
+        .map((task) => task.suite.dir)
+    : [];
+  const over = timeViolations(times, policy.ceilings, policy.margin);
+  const retries: { file: string; ms: number | undefined; passed: boolean }[] = [];
+  if (policy.retrySlowFiles && failedSuites.length === 0 && missing.length === 0) {
+    for (const { file, ceilingMs } of over) {
+      const task = plan.find((t) => t.files.includes(file))!;
+      const result = await execute(task.suite, [file]);
+      const ms = result.times[0]?.ms;
+      retries.push({
+        file,
+        ms,
+        passed:
+          result.code === 0 && completeTimes([file], result) && ms !== undefined && ms <= ceilingMs,
+      });
+    }
+  }
+  const failed = missing.length > 0 || failedSuites.length > 0 || retries.some((r) => !r.passed);
+  return { times, over, failedSuites, retries, failed, missing };
+};
+
 const main = async () => {
   const args = process.argv.slice(2);
   const flag = (name: string) => args.includes(name);
@@ -527,9 +591,11 @@ const main = async () => {
     console.log(`Shard ${shard}: ${selected.size} test files.`);
   }
 
-  const plan = suites
-    .map((suite) => ({ suite, files: suite.tests.filter((t) => selected.has(t)) }))
-    .filter((p) => p.files.length > 0);
+  const plan = scheduleTests(
+    suites
+      .map((suite) => ({ suite, files: suite.tests.filter((t) => selected.has(t)) }))
+      .filter((p) => p.files.length > 0),
+  );
   for (const { suite, files } of plan) console.log(`  ${suite.dir}: ${files.length}`);
   if (flag("--list")) {
     for (const { files } of plan) for (const file of files) console.log(file);
@@ -538,12 +604,18 @@ const main = async () => {
   if (plan.length === 0) return;
   console.log(`Running on ${cpus().length} CPUs.`);
   const timesDir = mkdtempSync(join(tmpdir(), "wave-test-times-"));
-  const outs = plan.map((_, i) => join(timesDir, `${i}.jsonl`));
-  const codes = await Promise.all(
-    plan.map(({ suite, files }, i) => run(suite, files, outs[i] ?? "")),
-  );
-  const times = outs.flatMap(readTimes);
-  rmSync(timesDir, { recursive: true, force: true });
+  const retrySlowFiles =
+    flag("--retry-slow-files") && shard !== undefined && process.env.GITHUB_ACTIONS !== "true";
+  let attempt = 0;
+  const { times, over, failedSuites, retries, failed, missing } = await executeTests(
+    plan,
+    { ceilings, margin, retrySlowFiles },
+    async (suite, files) => {
+      const path = join(timesDir, String(attempt++) + ".jsonl");
+      const code = await run(suite, files, path);
+      return { code, times: readTimes(path) };
+    },
+  ).finally(() => rmSync(timesDir, { recursive: true, force: true }));
 
   console.log("\nSlowest test files:");
   for (const { file, ms } of times.toSorted((a, b) => b.ms - a.ms).slice(0, 15))
@@ -552,9 +624,9 @@ const main = async () => {
     console.log("\nEvery test file's time:");
     for (const { file, ms } of times.toSorted(byPath)) console.log(`time ${ms.toFixed(0)} ${file}`);
   }
-  const failed = plan.filter((_, i) => codes[i] !== 0).map((p) => p.suite.dir);
-  if (failed.length > 0) console.error(`Failed: ${failed.join(", ")}`);
-  const over = timeViolations(times, ceilings, margin);
+  if (failedSuites.length) console.error("Failed: " + failedSuites.join(", "));
+  if (missing.length)
+    console.error("Missing or invalid file timing evidence: " + missing.join(", "));
   const overFails = timesFail({ ci: process.env.CI, shard });
   if (over.length > 0) {
     console.error(
@@ -563,7 +635,19 @@ const main = async () => {
     for (const { file, ms, ceilingMs } of over)
       console.error(`  ${file}: took ${seconds(ms)}, ceiling ${seconds(ceilingMs)}`);
   }
-  if (failed.length > 0 || (overFails && over.length > 0)) process.exitCode = 1;
+  for (const { file, ms, passed } of retries) {
+    const outcome = passed ? "transient slowdown, passed in isolation" : "failed in isolation";
+    console.error(
+      "  " +
+        file +
+        ": " +
+        outcome +
+        " (" +
+        (ms === undefined ? "missing timing" : seconds(ms)) +
+        ")",
+    );
+  }
+  if (failed || (overFails && over.length > retries.length)) process.exitCode = 1;
 };
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) await main();

@@ -3,7 +3,7 @@ import { test } from "node:test";
 import {
   APPEARANCES,
   DEFAULT_THEME_CHOICE,
-  LAUNCHER_ICONS,
+  launcherIcons,
   catalogueOf,
   confirmSignOutEverywhere,
   confirmWaveAccountDeletion,
@@ -26,6 +26,8 @@ import {
   type SongTagOutcome,
   type TagWriteReport,
 } from "./index.ts";
+
+const LAUNCHER_ICONS = launcherIcons();
 
 const pt = catalogueOf("pt-BR");
 const en = catalogueOf("en");

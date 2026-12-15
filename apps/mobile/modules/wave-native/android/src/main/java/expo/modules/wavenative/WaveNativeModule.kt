@@ -589,11 +589,11 @@ class WaveNativeModule : Module() {
     AsyncFunction("clearArtistPhotos") { artistPhotos().clear() }
 
     /**
-     * Makes [alias] (one of [aliases], activity-alias names without the package)
+     * Makes [alias] (an activity-alias name without the package)
      * Wave's launcher icon once Wave leaves the screen; see [LauncherIconSwitcher].
      */
-    AsyncFunction("setLauncherIcon") { alias: String, aliases: List<String> ->
-      launcherIcons().request(alias, aliases)
+    AsyncFunction("setLauncherIcon") { alias: String ->
+      launcherIcons().request(alias)
     }.runOnQueue(Queues.MAIN)
 
     /**

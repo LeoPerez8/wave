@@ -17,7 +17,7 @@ import {
 export interface PaletteInk {
   /** Stable Android resource/alias name component, e.g. `teal` or `vivid209`. */
   readonly id: string;
-  readonly kind: "preset" | "vivid";
+  readonly kind: "preset" | "vivid" | "soft" | "strong";
   readonly light: string;
   /** The icon's ink on black, also available to the splash. */
   readonly dark: string;
@@ -57,9 +57,7 @@ const VIVID_SOURCES = [
 
 /**
  * The same for hues 39° and 49°, between red and amber (#1005): without them a
- * strong orange such as `#ff5500` took red. Only two, since every ink pair
- * ships a splash style per background pair, and Android's generated style
- * class holds about 32,700 styles: 29 inks at most.
+ * strong orange such as #ff5500 took red.
  */
 const ORANGE_SOURCES = [
   [39, "#ff5600"],
@@ -86,8 +84,50 @@ const vividInk = ([hue, hex]: readonly [number, string]): PaletteInk => {
   };
 };
 
+// 34 greedy additions on a 16-level RGB grid, minimising squared inkDistance
+// after correction on black, plus pastel mint and pink. Store both mode tones to avoid startup work.
+// IDs use the icon hex. Keep this order for Android splash style names.
+const EXTRA_INKS: readonly PaletteInk[] = [
+  { id: "ink858585", kind: "soft", light: "#222222", dark: "#858585" },
+  { id: "ink44aa44", kind: "strong", light: "#307730", dark: "#44aa44" },
+  { id: "inkb16ca7", kind: "soft", light: "#770066", dark: "#b16ca7" },
+  { id: "ink6680cc", kind: "soft", light: "#3355bb", dark: "#6680cc" },
+  { id: "inkcccccc", kind: "soft", light: "#666666", dark: "#cccccc" },
+  { id: "inkc66a75", kind: "soft", light: "#aa2233", dark: "#c66a75" },
+  { id: "ink999944", kind: "soft", light: "#6b6b30", dark: "#999944" },
+  { id: "ink9475c2", kind: "soft", light: "#7759a4", dark: "#9475c2" },
+  { id: "ink44dd44", kind: "strong", light: "#247424", dark: "#44dd44" },
+  { id: "inkda46b5", kind: "strong", light: "#c70095", dark: "#da46b5" },
+  { id: "ink599164", kind: "soft", light: "#005511", dark: "#599164" },
+  { id: "inkbb7744", kind: "soft", light: "#915c35", dark: "#bb7744" },
+  { id: "inkc152da", kind: "strong", light: "#aa11cc", dark: "#c152da" },
+  { id: "ink88ddaa", kind: "soft", light: "#446f55", dark: "#88ddaa" },
+  { id: "ink528ba8", kind: "soft", light: "#2f6e8e", dark: "#528ba8" },
+  { id: "ink77ff44", kind: "strong", light: "#36731f", dark: "#77ff44" },
+  { id: "ink77eeee", kind: "soft", light: "#397171", dark: "#77eeee" },
+  { id: "ink4488ee", kind: "strong", light: "#3569b8", dark: "#4488ee" },
+  { id: "inkee4466", kind: "strong", light: "#be3652", dark: "#ee4466" },
+  { id: "inkbd6a8b", kind: "soft", light: "#96526d", dark: "#bd6a8b" },
+  { id: "inkddffbb", kind: "soft", light: "#5e6c4f", dark: "#ddffbb" },
+  { id: "inkaaaaaa", kind: "soft", light: "#666666", dark: "#aaaaaa" },
+  { id: "ink44cc88", kind: "strong", light: "#27754e", dark: "#44cc88" },
+  { id: "ink707aeb", kind: "strong", light: "#1122dd", dark: "#707aeb" },
+  { id: "inkaa8844", kind: "soft", light: "#806633", dark: "#aa8844" },
+  { id: "ink6b9046", kind: "soft", light: "#336600", dark: "#6b9046" },
+  { id: "ink469090", kind: "soft", light: "#006666", dark: "#469090" },
+  { id: "ink99bb33", kind: "strong", light: "#5c701f", dark: "#99bb33" },
+  { id: "inkc16b52", kind: "soft", light: "#aa3311", dark: "#c16b52" },
+  { id: "ink44bbcc", kind: "soft", light: "#29707a", dark: "#44bbcc" },
+  { id: "ink55ffaa", kind: "strong", light: "#26734c", dark: "#55ffaa" },
+  { id: "ink8080b5", kind: "soft", light: "#333388", dark: "#8080b5" },
+  { id: "ink986ae8", kind: "strong", light: "#6622dd", dark: "#986ae8" },
+  { id: "inkee44aa", kind: "strong", light: "#b33380", dark: "#ee44aa" },
+  { id: "inkbdf2d5", kind: "soft", light: "#556d60", dark: "#bdf2d5" },
+  { id: "inkf8c8dc", kind: "soft", light: "#765f69", dark: "#f8c8dc" },
+];
+
 /**
- * All 27 inks; both waves can use either group's former presets, any vivid
+ * All 63 inks; both waves can use either group's former presets, any vivid
  * tone or the Default swatch's white. Splash style names count these places
  * and alias names use these ids, so an ink never moves: the presets left
  * Settings (#794) but keep their places, white came after the first vivid
@@ -98,18 +138,29 @@ export const INK_PALETTE: readonly PaletteInk[] = [
   ...VIVID_SOURCES.map(vividInk),
   presetInk(whiteSwatch),
   ...ORANGE_SOURCES.map(vividInk),
+  ...EXTRA_INKS,
 ];
 
-/** Both waves choose independently: 27 × 27 stable pairs. */
-export const INK_PAIRS: readonly InkPair[] = INK_PALETTE.flatMap((primary) =>
-  INK_PALETTE.map((secondary) => ({
-    id: `${primary.id}_${secondary.id}`,
-    primary,
-    secondary,
-  })),
-);
+const pairOf = (primary: PaletteInk, secondary: PaletteInk): InkPair => ({
+  id: `${primary.id}_${secondary.id}`,
+  primary,
+  secondary,
+});
 
-/** Below the soft presets' roughly 0.12 chroma, a custom ink must stay a preset. */
+/** Only build tools enumerate the 63 × 63 pairs. */
+export const inkPairs = (): readonly InkPair[] =>
+  INK_PALETTE.flatMap((primary) => INK_PALETTE.map((secondary) => pairOf(primary, secondary)));
+
+export const inkPairById = (id: unknown): InkPair | undefined => {
+  if (typeof id !== "string") return undefined;
+  const parts = id.split("_");
+  if (parts.length !== 2) return undefined;
+  const primary = INK_PALETTE.find((ink) => ink.id === parts[0]);
+  const secondary = INK_PALETTE.find((ink) => ink.id === parts[1]);
+  return primary && secondary ? pairOf(primary, secondary) : undefined;
+};
+
+/** Below the soft presets' roughly 0.12 chroma, only presets and soft additions qualify. */
 export const PASTEL_CHROMA_THRESHOLD = 0.12;
 
 /**
@@ -145,7 +196,9 @@ export const inkPairFor = (choice: ThemeChoice): InkPair => {
     const tone = toOklch(hex);
     if (tone.l >= NEAR_WHITE.lightness && tone.c <= NEAR_WHITE.chroma) return white;
     const candidates = INK_PALETTE.filter(
-      (ink) => ink.id !== WHITE_INK && (tone.c >= PASTEL_CHROMA_THRESHOLD || ink.kind === "preset"),
+      (ink) =>
+        ink.id !== WHITE_INK &&
+        (tone.c >= PASTEL_CHROMA_THRESHOLD || ink.kind === "preset" || ink.kind === "soft"),
     );
     return candidates.reduce((best, ink) =>
       inkDistance(hex, ink.dark) < inkDistance(hex, best.dark) ? ink : best,
@@ -153,5 +206,5 @@ export const inkPairFor = (choice: ThemeChoice): InkPair => {
   };
   const primary = pick("primary");
   const secondary = pick("secondary");
-  return INK_PAIRS.find((pair) => pair.primary === primary && pair.secondary === secondary)!;
+  return pairOf(primary, secondary);
 };

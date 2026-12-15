@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import {
-  LAUNCHER_ICONS,
+  launcherIcons,
   checkLookName,
   chooseCustomInk,
   pageTopCustomColour,
@@ -55,6 +55,8 @@ import {
   type StoredAppearance,
 } from "./index.ts";
 import { ptBR as pt } from "./cataloguePtBr.ts";
+
+const LAUNCHER_ICONS = launcherIcons();
 
 const tuned = chooseCustomInk(
   chooseThemeSwatch(DEFAULT_THEME_CHOICE, "dark", "slate"),
