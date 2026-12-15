@@ -41,3 +41,18 @@ The comparator fixtures exercise passing evidence and deliberately mismatched ca
 failed jobs, cancellation and missing evidence. They establish comparator behavior only; they do
 not establish check parity or performance. A practical rollback is to disable this workflow; no
 policy switch exists to roll back because the mandatory local gate remains authoritative.
+
+## Diagnostic run before pairing
+
+[Run 49576243788](https://github.com/LeoPerez8/wave/actions/runs/49576243788)
+tested 9fdd9cf04 on 15 December 2026. From creation to the first job took 3 seconds.
+The run ended after 14m08s and consumed 53m25s of summed job wall time. This is a
+runner-time proxy, not a billing figure. Windows ran checks and build sequentially
+and took 13m37s. The Linux native job alone took 7m32s. This failed pilot has no
+matching local run and cannot establish parity or the seven-minute target.
+
+It caught an unformatted fixture and unnamed dynamic check steps. Desktop smoke failed
+on Linux relaunch and Windows microphone recognition. The follow-up uses the desktop
+workflow's Linux image and Windows test permissions, splits Windows checks from the
+build, formats the fixture and names each check explicitly. Keep this failed run
+separate from trials of the revised workflow.
