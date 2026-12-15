@@ -45,6 +45,7 @@ import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 import { NativeCover } from "@/glass/waveGlass";
 import { CoveredByNowPlaying } from "@/lib/screenSight";
+import { fingerDown } from "@/lib/backgroundWork";
 import { NativeVisibilitySurface } from "@/native/NativeVisibilitySurface";
 
 import { useCardsShownWhile } from "@/overlay/overlay";
@@ -55,7 +56,7 @@ import { useRenderCount } from "@/perf/perf";
 import type { TrackDetails } from "@wave/client";
 import { openPlayingActions } from "@/playback/ActionsMenu";
 import { queueState } from "@/playback/Queue";
-import { useFollowWhileShown } from "./closedFollow";
+import { closedCatchUpWaitsFor, useFollowWhileShown } from "./closedFollow";
 import { playbackState, type PlaybackState } from "@/playback/Player";
 import { LyricCardLayer } from "@/share/LyricCardLayer";
 import { useLyricCardShown } from "@/share/lyricCard";
@@ -119,6 +120,10 @@ import {
   usePlayingSongTarget,
   usePreparePlayingSong,
 } from "./playingSong";
+
+// The closed player's catch-up waits for the owner's finger, a native scroll's takeover included:
+// it never renders and draws the player under a scroll, a drag or a hold (#2247).
+closedCatchUpWaitsFor(fingerDown);
 
 /** What fills the player's space above the controls. The Queue and Related are screens of their own. */
 type NowPlayingView = "player" | "lyrics";

@@ -3,7 +3,7 @@ import { mock, test } from "node:test";
 import { createElement, memo, useLayoutEffect, useSyncExternalStore } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 
-import { CLOSED_CATCH_UP_MS, useFollowWhileShown } from "./closedFollow.ts";
+import { CLOSED_CATCH_UP_MS, closedCatchUpWaitsFor, useFollowWhileShown } from "./closedFollow.ts";
 
 // Closed, Now Playing doesn't follow a song change as it happens: the change renders neither the
 // sheet nor its player (#1547). Once playback has been quiet for CLOSED_CATCH_UP_MS it catches up
@@ -194,5 +194,81 @@ test("closed, a key change reads the store once (playback start/stop), and song 
     assert.deepEqual(sheetRenders, ["a", null]);
   } finally {
     await act(() => renderer!.unmount());
+  }
+});
+
+// #2247: the catch-up draws the whole player out of sight, so it never lands under a finger
+// that scrolls a list, drags or holds: it waits for the lift, then for quiet again.
+const makeFinger = () => {
+  let down = false;
+  const listeners = new Set<() => void>();
+  return {
+    isDown: () => down,
+    subscribe: (listener: () => void) => {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
+    set: (next: boolean) => {
+      down = next;
+      for (const listener of listeners) listener();
+    },
+    listenerCount: () => listeners.size,
+  };
+};
+
+test("with a finger down, the catch-up waits for the lift and for quiet after it", async () => {
+  const finger = makeFinger();
+  const stop = closedCatchUpWaitsFor(finger);
+  const sheet = await mount(false);
+  try {
+    await act(() => sheet.song.set("b"));
+    finger.set(true);
+    await act(() => mock.timers.tick(CLOSED_CATCH_UP_MS * 10));
+    assert.deepEqual(sheet.playerRenders, [], "nothing while the finger scrolls");
+    await act(() => finger.set(false));
+    await act(() => mock.timers.tick(CLOSED_CATCH_UP_MS - 1));
+    assert.deepEqual(sheet.playerRenders, [], "a fling's motion settles first");
+    await act(() => mock.timers.tick(1));
+    assert.deepEqual(sheet.playerRenders, ["b"]);
+    assert.equal(finger.listenerCount(), 0, "it stops listening to the finger once caught up");
+  } finally {
+    stop();
+    await sheet.unmount();
+  }
+});
+
+test("a song change while waiting for the lift catches up once, on the newest song", async () => {
+  const finger = makeFinger();
+  const stop = closedCatchUpWaitsFor(finger);
+  const sheet = await mount(false);
+  try {
+    await act(() => sheet.song.set("b"));
+    finger.set(true);
+    await act(() => mock.timers.tick(CLOSED_CATCH_UP_MS));
+    await act(() => sheet.song.set("c"));
+    await act(() => mock.timers.tick(CLOSED_CATCH_UP_MS));
+    await act(() => finger.set(false));
+    await act(() => mock.timers.tick(CLOSED_CATCH_UP_MS));
+    assert.deepEqual(sheet.playerRenders, ["c"]);
+    assert.equal(finger.listenerCount(), 0);
+  } finally {
+    stop();
+    await sheet.unmount();
+  }
+});
+
+test("a finger that lifts before the wait ends doesn't hold the catch-up", async () => {
+  const finger = makeFinger();
+  const stop = closedCatchUpWaitsFor(finger);
+  const sheet = await mount(false);
+  try {
+    await act(() => sheet.song.set("b"));
+    finger.set(true);
+    finger.set(false);
+    await act(() => mock.timers.tick(CLOSED_CATCH_UP_MS));
+    assert.deepEqual(sheet.playerRenders, ["b"]);
+  } finally {
+    stop();
+    await sheet.unmount();
   }
 });
