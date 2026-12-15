@@ -548,3 +548,64 @@ test("after many edits in place, a patch prepares the source afresh and still fi
       query,
     );
 });
+
+// #2248's write tax: a scan batch of retitled, new and deleted songs goes in place, as a single
+// edit does, instead of filing every entry of the source again.
+test("a scan batch goes in place: only its rows are prepared and filed, earlier indexes keep theirs", () => {
+  const catalog = createSearchCatalog<"songs", Hit>(["songs"]);
+  const rows = Array.from({ length: 1000 }, (_, id) =>
+    missing(id, `Song ${String(id).padStart(4, "0")}`),
+  );
+  catalog.update("songs", rows, songOf, (row) => row.id);
+  finish(catalog);
+  const before = catalog.index()!;
+  const { prepared, filed } = catalog.stats();
+  const retitled = [missing(10, "Zebra"), missing(500, "Aardvark"), missing(501, "Song 0001b")];
+  const landed = [missing(5000, "Song 0700 live"), missing(5001, "Song 0700 live")];
+  catalog.patch(
+    "songs",
+    [...retitled, ...landed],
+    compareSongReadOrder,
+    [10, 500, 501, 900, 5000, 5001],
+  );
+  assert.equal(catalog.work(250), false);
+  assert.equal(catalog.stats().prepared - prepared, 5);
+  assert.equal(catalog.stats().filed - filed, 5);
+  const changed = new Set([10, 500, 501, 900]);
+  // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh array
+  const expected = [...rows.filter((row) => !changed.has(row.id)), ...retitled, ...landed].sort(
+    compareSongReadOrder,
+  );
+  assert.deepEqual(catalog.rows("songs"), expected);
+  const whole = createSearchIndex(expected.map(songOf));
+  for (const query of ["zebra", "aardvark", "song 0001", "song 07", "live", "s", "song 09"])
+    for (const limit of [3, undefined])
+      assert.deepEqual(
+        catalog.index()!.search(query, { limit }),
+        whole.search(query, { limit }),
+        query,
+      );
+  assert.equal(before.search("zebra").top, null);
+  assert.equal(before.search("song 0900").top?.name, "Song 0900");
+});
+
+test("batches packed into one gap until its ranks run out still find what a full read finds", () => {
+  const catalog = createSearchCatalog<"songs", Hit>(["songs"]);
+  let rows = [missing(0, "A"), missing(1, "C")];
+  catalog.update("songs", rows, songOf, (row) => row.id);
+  finish(catalog);
+  let id = 2;
+  for (let batch = 0; batch < 80; batch++) {
+    const added = Array.from({ length: 3 }, () =>
+      missing(id, `B ${String(id++).padStart(4, "0")}`),
+    );
+    catalog.patch("songs", added, compareSongReadOrder);
+    finish(catalog, 250);
+    // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh array
+    rows = [...rows, ...added].sort(compareSongReadOrder);
+  }
+  assert.deepEqual(catalog.rows("songs"), rows);
+  const whole = createSearchIndex(rows.map(songOf));
+  for (const query of ["b", "b 01", "a", "c"])
+    assert.deepEqual(catalog.index()!.search(query), whole.search(query), query);
+});
