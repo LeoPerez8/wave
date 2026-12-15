@@ -40,7 +40,7 @@ const phases = [
 const labels = { done: "Done", active: "In progress", blocked: "Blocked", pending: "Pending" };
 const hint = "Select a release to see its tickets";
 const items = phases.flatMap(phase => phase.items);
-const count = (list, state) => list.filter(item => item[2] === state).length;
+const count = (list, state) => list.filter(([, , status]) => status === state).length;
 const ratio = list => count(list, "done") + " / " + list.length;
 function append(parent, tag, text) {
   const node = document.createElement(tag);
