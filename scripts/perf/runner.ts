@@ -305,11 +305,11 @@ export const runPerf = async (
       );
   };
 
-  const resolve = async (asked: Target): Promise<{ x: number; y: number }> => {
+  const resolve = async (asked: Target, refresh = false): Promise<{ x: number; y: number }> => {
     const target = localTarget(asked, options.locale ?? "en");
     const key = JSON.stringify(target);
     const known = targets.get(key);
-    if (known !== undefined) return known;
+    if (!refresh && known !== undefined) return known;
     for (let attempt = 0; attempt < 3; attempt++) {
       const xml = await shell(
         `rm -f ${UI_DUMP}; uiautomator dump ${UI_DUMP} >/dev/null 2>&1; cat ${UI_DUMP} 2>/dev/null || true`,
@@ -573,6 +573,7 @@ export const runPerf = async (
       log(`  ${tag} ${step.measure}: another app came in front during the step; playing it again`);
       return false;
     }
+    if (step.verify) await resolve(step.verify, true);
     if (!recorded) return true;
     const metrics = stepMetrics({
       frames: gfx.frames,

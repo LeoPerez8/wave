@@ -44,6 +44,24 @@ const options = (name: string, overrides: Partial<RunOptions> = {}): RunOptions 
 const WRITES =
   /am force-stop|am start.*\s-S|^pm |cmd package compile|settings put|install|KEYCODE_SLEEP|logcat -c|run-as|svc /;
 
+it("rejects a drag that fails to open its panel after a successful warm-up (#2254)", async () => {
+  for (const scenario of ["related-drag", "queue-swipe"]) {
+    let swipes = 0;
+    class DroppedSwipe extends FakeDevice {
+      override async shell(command: string, input?: string) {
+        if (command.startsWith("input swipe") && ++swipes === 2) return "";
+        return super.shell(command, input);
+      }
+    }
+    const opts = options(scenario, { scenarios: [scenario] });
+    await runPerf(new DroppedSwipe(), opts);
+    const { errors, steps } = readResults(readFileSync(opts.out, "utf8"));
+    assert.match(errors[0]?.message ?? "", /Show player/);
+    assert.equal(swipes, 2);
+    assert.deepEqual(steps, []);
+  }
+});
+
 it("retains viewport publication and native application with the step that saw them (#2254)", async () => {
   const { out } = await runPerf(
     new FakeDevice({ playlist: "A Date Archive" }),
