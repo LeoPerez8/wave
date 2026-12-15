@@ -110,6 +110,37 @@ describe("long-press menus in the app log", () => {
 });
 
 describe("arms pooled over rounds", () => {
+  it("splits the same verified tap into dispatch, content and presented intervals without filling a missing phase", () => {
+    const measured = {
+      ...step("push-release-playlist", "push", 120, { total: 1, deadlineMissed: 0 }),
+      touchAt: 10,
+      singleTap: true,
+      flushComplete: true,
+      phasesMs: { "playlist.releaseAll": 180 },
+      nativeLift: { downMs: 10, liftMs: 15, handlerMs: 18 },
+      interactionMarks: [
+        JSON.stringify({
+          id: 2,
+          kind: "push",
+          origin: "lift",
+          outcome: "settled",
+          inputMs: 15,
+          contentMs: 40,
+          drawMs: 45,
+        }),
+      ],
+      displayFrames: [{ token: "a", completedMs: 45, atMs: 50, deadlineMs: 49 }],
+    };
+    const [row] = armRows(manifest, [
+      run("main", 1, results([measured, { ...measured, displayFrames: [], phasesMs: {} }])),
+    ]);
+    assert.equal(row?.verifiedTap?.inputDelay.p50Ms, 3);
+    assert.equal(row?.verifiedTap?.processing.p50Ms, 22);
+    assert.equal(row?.verifiedTap?.presentation.p50Ms, 10);
+    assert.equal(row?.verifiedTap?.processing.coverage, 0.5);
+    assert.equal(row?.releaseCommit?.p50Ms, 180);
+    assert.equal(row?.releaseCommit?.coverage, 0.5);
+  });
   it("shows Android presentation coverage separately from response mark coverage", () => {
     const [row] = armRows(manifest, [
       run("main", 1, results([step("queue", "open", 20, { total: 1, deadlineMissed: 0 })])),
