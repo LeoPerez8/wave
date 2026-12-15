@@ -64,6 +64,7 @@ export type MeasuredStep = StepRecord & {
   /** Native activation through the committed selection. */
   readonly selectionLatencyMs?: number;
   readonly interactionMarks?: readonly string[];
+  readonly inputLoads?: readonly string[];
   /** Both ends of a viewport revision on the JS clock. A missing end remains visible. */
   readonly viewportMarks?: readonly { name: string; at: number; detail: string }[];
   readonly displayFrames?: readonly {

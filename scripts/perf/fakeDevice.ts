@@ -487,6 +487,10 @@ export class FakeDevice implements Device {
       this.searchQuery += key;
       this.advance(8);
       this.respond("search.typed", this.searchQuery);
+      this.respond(
+        "input.load",
+        JSON.stringify({ playing: this.playing, scan: false, downloads: 0 }),
+      );
       this.render(this.clock, 4);
       this.advance(40);
       this.respond("search.results", this.searchQuery);
@@ -524,6 +528,10 @@ export class FakeDevice implements Device {
     if (this.route === "/playlists" && durationMs === 800) this.playlistMenu = true;
     this.ran(SCROLL_RULES);
     this.recorder?.touch(this.clock - 4);
+    this.respond(
+      "input.load",
+      JSON.stringify({ playing: this.playing, scan: false, downloads: 0 }),
+    );
     this.render(this.clock + 8, durationMs < FLING_MS ? 180 : Math.round(durationMs / INTERVAL));
     this.recorder?.render("js:drag.end");
     this.advance(durationMs);

@@ -605,6 +605,10 @@ export const runPerf = async (
       perf?.entries.flatMap((entry) =>
         entry.kind === "mark" && entry.name === "interaction" && entry.detail ? [entry.detail] : [],
       ) ?? [];
+    const inputLoads =
+      perf?.entries.flatMap((entry) =>
+        entry.kind === "mark" && entry.name === "input.load" && entry.detail ? [entry.detail] : [],
+      ) ?? [];
     // Keep both ends even when one is missing or a newer revision superseded this one.
     const viewportMarks =
       perf?.entries.flatMap((entry) =>
@@ -666,6 +670,7 @@ export const runPerf = async (
           }
         : {}),
       ...(viewportMarks.length ? { viewportMarks } : {}),
+      ...(inputLoads.length ? { inputLoads } : {}),
       ...(Object.keys(libraryReads).length > 0 ? { libraryReads } : {}),
       ...(Object.keys(libraryQueries).length > 0 ? { libraryQueries } : {}),
       ...(Object.keys(search).length > 0 ? { search } : {}),

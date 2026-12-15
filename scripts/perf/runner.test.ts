@@ -62,6 +62,22 @@ it("rejects a drag that fails to open its panel after a successful warm-up (#225
   }
 });
 
+it("keeps workload observations for typing and scrolling without timing-session stamps", async () => {
+  const { out } = await runPerf(
+    new FakeDevice(),
+    options("loaded", {
+      scenarios: ["search-typing", "scroll-songs"],
+      iterations: 1,
+    }),
+  );
+  const { steps, errors } = readResults(readFileSync(out, "utf8"));
+  assert.deepEqual(errors, []);
+  assert.deepEqual(
+    steps.map((step) => step.inputLoads?.length),
+    [4, 1, 1],
+  );
+});
+
 it("retains viewport publication and native application with the step that saw them (#2254)", async () => {
   const { out } = await runPerf(
     new FakeDevice({ playlist: "A Date Archive" }),

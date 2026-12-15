@@ -40,9 +40,20 @@ const metaSources = new Map<string, { source: MetaSource; once: boolean }>();
 
 const noop = (): void => {};
 
+// Flings and typed queries don't begin a navigation timing session.
+let inputLoad: (() => string) | undefined;
+export const registerInputLoad = (read: () => string): void => {
+  inputLoad = read;
+};
+
 /** A timing mark named [name] (dot-separated, `area.event`), with an optional [detail]. */
 export const perfMark: (name: string, detail?: string) => void =
-  recorder === null ? noop : (name, detail) => recorder.mark(name, detail);
+  recorder === null
+    ? noop
+    : (name, detail) => {
+        recorder.mark(name, detail);
+        if (name === "search.typed" && inputLoad) recorder.mark("input.load", inputLoad());
+      };
 
 /** Counts a render of [component]. Call it unconditionally, at the top of the component. */
 export const useRenderCount: (component: string) => void =
@@ -89,6 +100,7 @@ export const perfTouch: (event: GestureResponderEvent) => void =
     ? noop
     : (event) => {
         recorder.touch(event.nativeEvent.timestamp);
+        if (inputLoad) recorder.mark("input.load", inputLoad());
         if (STALL_MS > 0) stall();
       };
 

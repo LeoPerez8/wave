@@ -47,6 +47,11 @@ export interface InteractionStamp {
   readonly drawMs: number | null;
   readonly endMs: number | null;
 }
+export const observedLoad = (background: readonly string[], playing?: boolean | null) => ({
+  playing: playing ?? null,
+  scan: background.includes("scan"),
+  downloads: Number(background.find((value) => /^\d+ downloads$/.test(value))?.split(" ")[0] ?? 0),
+});
 interface Ports {
   readonly attempt?: (stamp: InteractionStamp) => void;
   readonly now: () => number;
@@ -383,18 +388,7 @@ export const createTimingSession = (ports: Ports) => {
       content: null,
       end: null,
       background: new Set(current.background),
-      ...(ports.attempt
-        ? {
-            load: {
-              playing: current.playing ?? null,
-              scan: current.background.includes("scan"),
-              downloads: Number(
-                current.background.find((value) => /^\d+ downloads$/.test(value))?.split(" ")[0] ??
-                  0,
-              ),
-            },
-          }
-        : {}),
+      ...(ports.attempt ? { load: observedLoad(current.background, current.playing) } : {}),
       offline: current.offline,
       block: 0,
       reads: [],
