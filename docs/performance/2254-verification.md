@@ -127,6 +127,28 @@ including layout, RenderThread, GPU and WindowManager work. Report unobserved ph
 Require the #2209 coverage, freeze, frame, memory and write-tax checks. Record visual and
 functional QA separately. No slice has earned a KEEP decision from these preparation steps.
 
+### QA evidence
+
+After restoring the disposable English reference seed with `--qa-tabs`, launch on Home.
+Run `node scripts/perf/qaTabs.ts <serial> <new-directory>`. It captures screenshots and
+accessibility trees for five tab switches, a burst ending in Search, and the return to Home.
+The selected-state checks do not establish spoken TalkBack behavior. Test that separately.
+
+On Home with the default list layout, run
+`node scripts/perf/qaMenus.ts <serial> <new-directory> "Breathing Again 10"`.
+It exercises Back, outside cancellation and an action on Home, Library, Playlists and Songs.
+Check the screenshots, accessibility trees and window dumps. Every open menu must leave only
+the Activity's base window visible for Wave. The action opens the playlist picker, or selection
+on Playlists, and Back returns to the original item. These scripts are QA only. Do not combine
+their capture overhead with timing results.
+
+### Build record
+
+The controlled-origin x86_64 APK at `02000ced9` built successfully. Gradle recorded 21 min 7 s.
+APK SHA-256 `785cea1e201d69fd891b85b81d69d65c770fcfeaafa7798a50f27bf993248a04`.
+Generated M4A SHA-256 `b8782e4ce059e5af7929902ac38e4c96e896d2944c8bb5e31bf4585b75a41d76`.
+This records build provenance only.
+
 ## Field — Pending
 
 Collect post-release `ti` logs per physical device, version and workload. No emulator samples

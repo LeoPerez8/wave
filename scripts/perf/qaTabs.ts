@@ -1,6 +1,6 @@
 // After seed.ts --qa-tabs and launch, on a disposable emulator with Wave in English.
 // node scripts/perf/qaTabs.ts <emulator serial> <new evidence directory>
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { adbDevice } from "./adb.ts";
@@ -30,25 +30,34 @@ export function tabPositions(xml: string, expected: Tab) {
   return positions;
 }
 
-async function main() {
-  const [, , serial, out] = process.argv;
+export async function qaEvidence(serial: string | undefined, out: string | undefined) {
   if (!serial || !out) throw new Error("Expected emulator serial and new evidence directory");
   const device = adbDevice(serial);
   if ((await device.shell("getprop ro.kernel.qemu")).trim() !== "1")
     throw new Error("Only a disposable emulator");
   mkdirSync(out);
-  const remote = "/data/local/tmp/wave-tabs-" + process.pid;
-  const inspect = async (label: string, expected: Tab) => {
+  const remote = "/data/local/tmp/wave-qa-" + process.pid;
+  const capture = async (label: string) => {
     await device.sleep(1200);
     const xml = await device.shell(
       `rm -f ${remote}.xml; uiautomator dump ${remote}.xml >/dev/null && cat ${remote}.xml`,
     );
     writeFileSync(join(out, label + ".xml"), xml);
     await device.shell(`rm -f ${remote}.png; screencap -p ${remote}.png`);
-    await device.pull(remote + ".png", join(out, label + ".png"));
+    const png = join(out, label + ".png");
+    await device.pull(remote + ".png", png);
+    if (readFileSync(png).subarray(0, 8).toString("hex") !== "89504e470d0a1a0a")
+      throw new Error("Missing screenshot for " + label);
     if (!xml.includes('package="dev.leoperez.wave"')) throw new Error("Wave is not visible");
-    return tabPositions(xml, expected);
+    return xml;
   };
+  return { device, capture, cleanup: () => device.shell(`rm -f ${remote}.png ${remote}.xml`) };
+}
+
+async function main() {
+  const { device, capture, cleanup } = await qaEvidence(process.argv[2], process.argv[3]);
+  const inspect = async (label: string, expected: Tab) =>
+    tabPositions(await capture(label), expected);
   try {
     let positions = await inspect("00-home", "Home");
     const tap = (tab: Tab) => `input tap ${positions[tab].x} ${positions[tab].y}`;
@@ -80,7 +89,7 @@ async function main() {
     await device.shell(tap("Home"));
     await inspect("07-return", "Home");
   } finally {
-    await device.shell(`rm -f ${remote}.png ${remote}.xml`);
+    await cleanup();
   }
 }
 if (process.argv[1] === fileURLToPath(import.meta.url)) await main();

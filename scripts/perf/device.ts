@@ -386,6 +386,7 @@ export const findNode = (xml: string, target: Target): { x: number; y: number } 
       number,
       number,
     ];
+    if (right <= left || bottom <= top) continue;
     return { x: Math.round((left + right) / 2), y: Math.round((top + bottom) / 2) };
   }
   return null;
