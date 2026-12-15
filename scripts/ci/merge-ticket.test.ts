@@ -18,7 +18,10 @@ const envFor = (dir: string) => ({
   WAVE_LANES: "2",
 });
 const bash = (dir: string, script: string, ...args: string[]) =>
-  exec("bash", [`${scripts}/${script}`, ...args], { cwd: `${dir}/main`, env: envFor(dir) });
+  exec("bash", [`${scripts}/${script}`, ...args], {
+    cwd: `${dir}/main`,
+    env: envFor(dir),
+  });
 
 /** The origin, the main checkout cloned from it and the pnpm stub. */
 const bare = fixture("wave-merge-", async (dir) => {
@@ -64,9 +67,9 @@ const setup = async ({ takeLane = true } = {}) => {
     writeFileSync(`${dir}/pnpm-calls`, "");
     return lines;
   };
-  /** Pushes a ticket branch off main that writes the given files. */
-  const ticket = async (branch: string, files: Record<string, string>) => {
-    await git(main, "switch", "-q", "-c", branch, "origin/main");
+  /** Pushes a ticket branch from the given base that writes the given files. */
+  const ticket = async (branch: string, files: Record<string, string>, base = "origin/main") => {
+    await git(main, "switch", "-q", "-c", branch, base);
     for (const [path, text] of Object.entries(files)) writeFileSync(`${main}/${path}`, text);
     await git(main, "add", ".");
     await git(main, "commit", "-q", "-m", branch);
@@ -190,6 +193,35 @@ describe("merge-ticket.sh", { concurrency: true }, () => {
     await git(main, "fetch", "-q", "origin");
     for (const branch of ["feat/1-a", "feat/2-b"])
       await git(main, "merge-base", "--is-ancestor", `origin/${branch}`, "origin/feat/9-int");
+  });
+
+  it("starts a dependent ticket from the integration tip after its blocker lands", async () => {
+    const { main, lane, ticket, merge, record } = await setup();
+    assert.equal((await record("start", "coordinator")).status, 0);
+    assert.equal((await record("assign", "feat/1-a", "first")).status, 0);
+    await ticket("feat/1-a", { "packages/core/a.ts": "export const a = 2;\n" });
+    const first = await git(main, "rev-parse", "feat/1-a");
+    assert.equal((await record("report", "feat/1-a", "first", first)).status, 0);
+    assert.equal((await merge("feat/1-a", true)).status, 0);
+    await git(main, "fetch", "-q", "origin");
+
+    assert.equal((await record("assign", "feat/2-b", "second")).status, 0);
+    await ticket(
+      "feat/2-b",
+      { "packages/core/b.ts": "export const b = 2;\n" },
+      "origin/feat/9-int",
+    );
+    const dependentBase = await git(main, "rev-parse", "feat/2-b^");
+    assert.equal(dependentBase, await git(main, "rev-parse", "origin/feat/9-int"));
+    const second = await git(main, "rev-parse", "feat/2-b");
+    assert.equal((await record("report", "feat/2-b", "second", second)).status, 0);
+    assert.equal((await merge("feat/2-b", true)).status, 0);
+
+    const integrated = await git(lane, "rev-parse", "HEAD");
+    await git(main, "fetch", "-q", "origin");
+    for (const branch of ["feat/1-a", "feat/2-b"])
+      await git(main, "merge-base", "--is-ancestor", `origin/${branch}`, integrated);
+    assert.equal(await git(lane, "show", "--format=%s", "--no-patch", "HEAD"), "Merge feat/2-b");
   });
 
   it("installs in the lane only when the merge changed the lockfile", async () => {
