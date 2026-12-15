@@ -48,6 +48,12 @@ Code through `CLAUDE.md` and Gemini CLI through `.gemini/settings.json`. Skills 
 
 ## Agent runs
 
+- In `implement-spec`, the coordinator plans, reviews, integrates and delivers. Before ticket work
+  starts or resumes, including after a provider change, check live jobs and record a named
+  subagent for each implementation, measurement, QA run and fix with `scripts/spec-owner.sh`.
+  Preserve running jobs, lanes and partial results. Reassign interrupted work in place. A missing
+  worker, a quota limit or a handoff never transfers the work to the coordinator. Only an explicit
+  user instruction can assign it directly. See the skill for the handoff and merge checks.
 - Work in a lane: `scripts/lane.sh take <branch> [<base>]` prints a permanent worktree under
   `C:/w` with its own install, and `scripts/lane.sh release <lane>` frees it once the branch has
   merged. With 8 lanes taken, `take` opens a 9th and more (12 at most) only while the machine has
