@@ -64,6 +64,57 @@ JSON encoding. The typed playlist stream measures delta creation and synchronous
 an optional JSON size estimate. Ack latency includes scheduling back to JS. Report native
 decode, diff and apply separately. Missing replies and superseded revisions remain visible.
 
+### Query and cache audit
+
+The #2248 keystroke looks up a prepared JS catalog on both arms. There is no SQL statement
+to explain for this lookup. The postings and the catalog updates stay on JS, so the proposed
+off-JS search requirement remains open. Measure indexing work during full scan, incremental
+rescan and a tag edit, and verify removals and renamed songs against the reference results.
+The [desktop catalog measurements](2248-indexed-search.md) cannot establish Android scan cost.
+
+For #2249, the previous cold warm-up at `5df930132` enumerates the Expo KV directory for
+more than 64 keys and loads each matching value, up to 32 per turn. SQLite on the host
+reported these `EXPLAIN QUERY PLAN` steps for a directory enumeration, a representative
+point read and the current 1,000-key read, respectively.
+
+- `SCAN storage USING COVERING INDEX sqlite_autoindex_storage_1`
+- `SEARCH storage USING INDEX sqlite_autoindex_storage_1 (key=?)`
+- Twice, `SEARCH release_answers USING INDEX sqlite_autoindex_release_answers_1 (key=?)`
+
+Reproduce with `node --input-type=module` from `packages/client`, passing this on stdin.
+This uses the Expo SQLite Storage schema and statements and the app's current query builder
+on an empty migrated sql.js database. A query plan gives no end-to-end latency evidence.
+
+```js
+import { sql } from "drizzle-orm";
+import { openTestDatabase, traceQueries, closeTestDatabase } from "./src/db/testDatabase.ts";
+import { selectReleaseAnswers } from "./src/db/releaseDates.ts";
+const db = await openTestDatabase();
+db.run(sql`CREATE TABLE storage (key TEXT PRIMARY KEY NOT NULL, value TEXT)`);
+const keys = Array.from({ length: 1000 }, (_, i) => String(i));
+const { queries } = traceQueries(db, () => {
+  db.all(sql`SELECT key FROM storage`);
+  db.all(sql`SELECT value FROM storage WHERE key = ${"releaseDates.answer.0"}`);
+  selectReleaseAnswers(db, keys);
+});
+console.log(queries.map(({ plan }) => plan));
+closeTestDatabase(db);
+```
+
+Core keys release answers by normalized title and artist. A change to either can select a
+different key. Account and Library changes keep these device-local answers. The 2,000-entry
+memo holds misses too. Puts replace the key, Clear removes the durable value and memoizes
+the miss, and an in-flight read skips keys updated while it was pending. Measure legacy
+migration separately from opening a playlist after migration.
+
+For #2252, playlist cover keys include size and the artwork hash extracted from each path,
+falling back to the path. For #2253, Home uses URI, artwork revision and edge size. Artist
+photo revisions can change while the URI stays fixed and trigger Fresco eviction. Same-path
+replacement without a revision is unproven. Check visible and recycled rows immediately after
+Fix Song and tag edits. Home's native shelves cover Magic Queue and Upcoming Shows. The
+vertical scroll and DJ remain React. Release-sorted detail also stays React, so a date-sort
+run cannot prove the native playlist detail path.
+
 ### Workload proof
 
 Use identical restored seed files on both sides. Pin Full glass and verify
@@ -147,7 +198,19 @@ their capture overhead with timing results.
 The controlled-origin x86_64 APK at `02000ced9` built successfully. Gradle recorded 21 min 7 s.
 APK SHA-256 `785cea1e201d69fd891b85b81d69d65c770fcfeaafa7798a50f27bf993248a04`.
 Generated M4A SHA-256 `b8782e4ce059e5af7929902ac38e4c96e896d2944c8bb5e31bf4585b75a41d76`.
-This records build provenance only.
+The ordinary timing APK at `0722f09f1` built successfully. Gradle recorded 13 min 33 s.
+APK SHA-256 `33a4059909a598b58c31a8a3eb7eb1c11bdbb94bae81a4a313ea263da2ec9d8c`.
+Both APKs predate `fb8ad5113`, which changed native code and launch resources. Rebuild both
+from the updated revision before collecting paired evidence.
+
+### Presentation coverage check
+
+The first quiet reference round on main (`reference-quiet/main/r1`) contained 56 settled
+interaction marks and three superseded marks. Seventeen settled marks had fallback input
+origins. In 21 settled marks the recorded draw preceded content readiness, including six of
+eight Now Playing opens. These groups can overlap. An exact native lift can resolve the
+input origin for a tap, but the earlier draw still cannot verify actionable presentation.
+Keep these failures visible in coverage even when a later frame appears in Perfetto.
 
 ## Field — Pending
 
