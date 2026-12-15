@@ -1,17 +1,19 @@
 /**
  * Wave's launcher icons on Android: one activity alias of MainActivity per
- * pair of palette inks (Core's `LAUNCHER_ICONS`, 27 × 27), each with an
+ * pair of palette inks (Core's `launcherIcons`, 64 by 64), each with an
  * adaptive icon of vector waves on black. `withLauncherIcons.ts` applies these at prebuild.
  */
 import {
   LAUNCHER_ICON_ART,
-  LAUNCHER_ICONS,
+  launcherIcons,
   MANIFEST_LAUNCHER_ICON,
   type LauncherIcon,
 } from "@wave/core";
 import type { AndroidConfig } from "expo/config-plugins";
 
 import { launcherAlias } from "../src/settings/launcherAlias.ts";
+
+const LAUNCHER_ICONS = launcherIcons();
 
 type Manifest = AndroidConfig.Manifest.AndroidManifest;
 type IntentFilter = AndroidConfig.Manifest.ManifestIntentFilter;
@@ -54,7 +56,8 @@ export const addLauncherAliases = (manifest: Manifest): Manifest => {
       $: {
         "android:name": `.${launcherAlias(icon)}`,
         "android:targetActivity": MAIN_ACTIVITY,
-        "android:enabled": icon === MANIFEST_LAUNCHER_ICON ? ("true" as const) : ("false" as const),
+        "android:enabled":
+          icon.id === MANIFEST_LAUNCHER_ICON.id ? ("true" as const) : ("false" as const),
         "android:exported": "true" as const,
         "android:icon": `@mipmap/${iconResource(icon)}`,
         "android:roundIcon": `@mipmap/${iconResource(icon)}`,
