@@ -1,7 +1,8 @@
 name: Mobile
 
 # The phone's half of CI: ci.yml calls this once for an early unsigned APK candidate and again
-# after its shared jobs for native tests, release admission and publication (docs/spec.md, Build and CI).
+# after its shared jobs for native tests, release admission and publication
+# (docs/spec.md, Build and CI).
 # A desktop failure never reaches it, and nothing here waits for the desktop.
 on:
   workflow_call:
@@ -535,21 +536,15 @@ jobs:
           node scripts/ci/kept-build.ts keep "$KEPT_APK" "$NATIVE_KEY" "$HEAD_SHA" "$GITHUB_RUN_ID"
           test "$(ls -A "$KEPT_APK" | sort | tr '\n' ' ')" = "app-release.apk kept-build.json "
 
-      - name: Save the kept APK
-        if: github.ref == 'refs/heads/main' && env.APK_BUILD == 'full' && steps.kept.outputs.cache-hit != 'true'
-        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        with:
-          path: ${{ env.KEPT_APK }}
-          key: ${{ steps.key.outputs.key }}
-
-      - name: Keep main's full APK for when the cache misses
+      # The candidate isn't reusable until a later release job admits its provenance.
+      - name: Keep main's full APK candidate
         if: github.ref == 'refs/heads/main' && env.APK_BUILD == 'full'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: kept-${{ steps.key.outputs.key }}
+          name: kept-candidate-${{ steps.key.outputs.key }}
           path: ${{ env.KEPT_APK }}
           include-hidden-files: true
-          retention-days: 30
+          retention-days: 1
 
       - name: Collect APK
         id: apk
@@ -607,7 +602,8 @@ jobs:
   # job, and with it the signing key and the publishing secrets, opens only when Secret scan,
   # Checks, the native tests, the patch notes and the APK all succeeded on the run's release
   # source. The shared jobs' evidence comes from ci.yml (inputs.evidence), this workflow's own from
-  # its needs. The desktop's jobs are in neither, so they can't refuse the phone's release.
+  # its needs plus the first call's candidate outputs. The desktop's jobs are in neither, so they
+  # can't refuse the phone's release.
   # It runs when one of them failed too, to say what refused the release; a cancelled run stops
   # here. Its provenance record is what the release job checks the APK and the update against.
   # It holds no secret and opens no Environment, so a healthy ti release still needs no approval.
@@ -670,8 +666,28 @@ jobs:
           ANDROID_UPDATE_SHA256: ${{ inputs.android_update_sha256 }}
         run: |
           # Merge the first call's unsigned-build evidence into the later release gate.
-          node -e 'const [shared, own] = process.argv.slice(1).map((json) => JSON.parse(json)); const env = process.env; own.android = { result: env.ANDROID_RESULT, outputs: { artifact: env.ANDROID_ARTIFACT, apk: env.ANDROID_APK, update_channel: env.ANDROID_UPDATE_CHANNEL, runtime_version: env.ANDROID_RUNTIME_VERSION, source: env.ANDROID_SOURCE, build: env.ANDROID_BUILD, apk_sha256: env.ANDROID_APK_SHA256, bundle_sha256: env.ANDROID_BUNDLE_SHA256, base: env.ANDROID_BASE, update_sha256: env.ANDROID_UPDATE_SHA256 } }; console.log(JSON.stringify({ ...shared, ...own }))' \
-            "$SHARED" "$NEEDS" > "$RUNNER_TEMP/needs.json"
+          node - "$SHARED" "$NEEDS" > "$RUNNER_TEMP/needs.json" <<'NODE'
+          const [sharedJson, needsJson] = process.argv.slice(2);
+          const shared = JSON.parse(sharedJson);
+          const own = JSON.parse(needsJson);
+          const env = process.env;
+          own.android = {
+            result: env.ANDROID_RESULT,
+            outputs: {
+              artifact: env.ANDROID_ARTIFACT,
+              apk: env.ANDROID_APK,
+              update_channel: env.ANDROID_UPDATE_CHANNEL,
+              runtime_version: env.ANDROID_RUNTIME_VERSION,
+              source: env.ANDROID_SOURCE,
+              build: env.ANDROID_BUILD,
+              apk_sha256: env.ANDROID_APK_SHA256,
+              bundle_sha256: env.ANDROID_BUNDLE_SHA256,
+              base: env.ANDROID_BASE,
+              update_sha256: env.ANDROID_UPDATE_SHA256,
+            },
+          };
+          console.log(JSON.stringify({ ...shared, ...own }));
+          NODE
           promoted="${PROMOTED_TAG:-${GITHUB_REF_NAME}-ti}"
           node scripts/ci/release-gate.ts admit "$RUNNER_TEMP/needs.json" "$RUNNER_TEMP/promoted/wave-${promoted#v}.provenance.json" "$promoted" > "$RUNNER_TEMP/provenance.json"
           cat "$RUNNER_TEMP/provenance.json"
@@ -749,6 +765,50 @@ jobs:
         env:
           UNSIGNED: ${{ inputs.android_artifact }}
         run: node scripts/ci/release-gate.ts verify "$RUNNER_TEMP/provenance/provenance.json" "$RUNNER_TEMP/unsigned/$UNSIGNED"
+
+      # A full build becomes reusable only after release admission and APK digest verification.
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        if: inputs.android_build == 'full' && github.ref == 'refs/heads/main'
+        with:
+          name: kept-candidate-${{ inputs.android_runtime_version }}
+          path: ${{ runner.temp }}/kept-candidate
+
+      - name: Verify the kept full build
+        if: inputs.android_build == 'full' && github.ref == 'refs/heads/main'
+        env:
+          SOURCE_SHA: ${{ inputs.source_sha }}
+          RUNTIME_VERSION: ${{ inputs.android_runtime_version }}
+        run: |
+          node - "$RUNNER_TEMP/kept-candidate" "$RUNNER_TEMP/provenance/provenance.json" "$SOURCE_SHA" "$GITHUB_RUN_ID" "$RUNTIME_VERSION" <<'NODE'
+          const { createHash } = require('node:crypto');
+          const { readFileSync } = require('node:fs');
+          const { join } = require('node:path');
+          const [directory, provenanceFile, source, runId, key] = process.argv.slice(2);
+          const kept = JSON.parse(readFileSync(join(directory, 'kept-build.json'), 'utf8'));
+          const provenance = JSON.parse(readFileSync(provenanceFile, 'utf8'));
+          const apk = readFileSync(join(directory, 'app-release.apk'));
+          const digest = createHash('sha256').update(apk).digest('hex');
+          if (kept.source !== source || kept.run !== Number(runId) || kept.key !== key ||
+              kept.unsignedSha256 !== digest || kept.unsignedSha256 !== provenance.artifact.unsignedSha256) {
+            throw new Error('The kept APK does not match this admitted full build.');
+          }
+          NODE
+
+      - name: Cache the admitted full APK for repacks
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        if: inputs.android_build == 'full' && github.ref == 'refs/heads/main'
+        with:
+          path: ${{ runner.temp }}/kept-candidate
+          key: ${{ inputs.android_runtime_version }}
+
+      - name: Keep the admitted full APK for cache misses
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: inputs.android_build == 'full' && github.ref == 'refs/heads/main'
+        with:
+          name: kept-${{ inputs.android_runtime_version }}
+          path: ${{ runner.temp }}/kept-candidate
+          include-hidden-files: true
+          retention-days: 30
 
       # Every APK a phone installs carries the release key and its rotation proof from the old
       # key, full builds and repacks alike, on both channels (docs/spec.md, APK signing).

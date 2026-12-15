@@ -124,7 +124,7 @@ describe("the split", () => {
     assert.match(job("mobile"), /android_apk_sha256: \$\{\{ needs\.android-build\.outputs\.android_apk_sha256 \}\}/);
     assert.match(job("android", "mobile.yml"), /inputs\.phase == 'build'/);
     assert.match(job("release-gate", "mobile.yml"), /inputs\.phase == 'release'/);
-    assert.match(job("release-gate", "mobile.yml"), /own\.android = \{ result: env\.ANDROID_RESULT/);
+    assert.match(job("release-gate", "mobile.yml"), /own\.android = \{\s*result: env\.ANDROID_RESULT/);
     assert.match(job("android-build"), /^ {4}permissions:\n {6}contents: read\n {6}actions: read$/m);
     assert.doesNotMatch(job("android-build"), /secrets: inherit|contents: write|environment:/);
     assert.match(step("release", "Check the APK against the gate's record", "mobile.yml"), /release-gate\.ts verify/);
@@ -303,6 +303,29 @@ describe("the phone's release job", () => {
     assert.match(
       step("release", "Publish the release", "mobile.yml"),
       /scripts\/ci\/publish-release\.sh "\$RUNNER_TEMP\/release\/\$APK_NAME"\n/,
+    );
+  });
+
+  it("makes a full Android candidate reusable only after release admission verifies its exact bytes", () => {
+    const steps = stepsOf("release", "mobile.yml");
+    const index = (name: string) => steps.findIndex((step) => step.name === name);
+    assert.ok(index("Check the APK against the gate's record") >= 0);
+    assert.ok(
+      index("Verify the kept full build") > index("Check the APK against the gate's record"),
+    );
+    assert.ok(index("Cache the admitted full APK for repacks") > index("Verify the kept full build"));
+    assert.ok(index("Cache the admitted full APK for repacks") < index("Sign the APK"));
+    assert.match(
+      step("android", "Keep main's full APK candidate", "mobile.yml"),
+      /kept-candidate-\$\{\{ steps\.key\.outputs\.key \}\}[\s\S]*retention-days: 1/,
+    );
+    assert.match(
+      step("release", "Cache the admitted full APK for repacks", "mobile.yml"),
+      /key: \$\{\{ inputs\.android_runtime_version \}\}/,
+    );
+    assert.match(
+      step("release", "Keep the admitted full APK for cache misses", "mobile.yml"),
+      /name: kept-\$\{\{ inputs\.android_runtime_version \}\}/,
     );
   });
 });

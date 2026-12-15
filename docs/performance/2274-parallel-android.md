@@ -14,7 +14,9 @@ The Canvas, tests, native tests, APK checks, and final artifact all refer to the
 `source_sha`. The Android candidate remains unsigned. A missing or unsuccessful candidate is
 presented to release admission as failed/missing evidence. The independent desktop workflow,
 release selection, versioning, notes, promotion, and tag handling remain outside the mobile build
-call.
+call. A new full APK is first kept as a one-day candidate artifact; its persistent cache entry and
+30-day fallback artifact are created only by the admitted release job after it verifies that the
+candidate matches the checked APK digest, source, run, and native key.
 
 ## Matched schedule replay (simulation)
 
@@ -42,13 +44,13 @@ release's full merge-to-APK result.
 
 ### Queue, cache, and failure costs
 
-- In the old graph, Android started 5m29s–6m06s after source plus Changes were ready. That is
+- In the old graph, Android started 5m04s–6m06s after source plus Changes were ready. That is
   dependency waiting, not measured runner queue. Queue time for the new job is unknown.
 - The job steps identify full builds versus kept-APK repacks. Gradle, ccache, Metro, and launcher
   cache hit states are not included in the job snapshots, so their warmth is unknown. The model
   holds observed duration constant and gives no cold-cache claim.
 - If later shared evidence fails, the unsigned candidate's observed wall time is wasted work:
-  about 9m30s–9m56s for a full build and 2m39s–3m00s for a repack in these samples. Runner CPU
+  about 8m58s–9m56s for a full build and 2m39s–3m00s for a repack in these samples. Runner CPU
   time and actual wasted compute are unavailable. A future field report must count these failed
   candidates and actual cache conditions.
 
