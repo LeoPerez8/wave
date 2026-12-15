@@ -574,6 +574,28 @@ export const runPerf = async (
       return false;
     }
     if (step.verify) await resolve(step.verify, true);
+    let skipToOpen;
+    if (scenario.name === "now-playing-immediate" && step.measure === "open") {
+      const events = perf?.entries.filter((e) => e.kind === "touch") ?? [];
+      const skip = events[0]?.eventAt;
+      const open = events[1]?.eventAt;
+      const sync = perf?.entries.filter((e) => e.kind === "mark" && e.name === "queue.synced");
+      const changed = sync?.[0];
+      if (
+        !perf?.complete ||
+        events.length !== 2 ||
+        skip === undefined ||
+        open === undefined ||
+        open - skip >= 400 ||
+        sync?.length !== 1 ||
+        changed?.kind !== "mark" ||
+        changed.at <= skip ||
+        changed.at > open
+      ) {
+        throw new ScenarioError("Expected one queue sync between Next and Open within 400 ms.");
+      }
+      skipToOpen = { tapsMs: open - skip, syncedMs: open - changed.at };
+    }
     if (!recorded) return true;
     const metrics = stepMetrics({
       frames: gfx.frames,
@@ -633,6 +655,7 @@ export const runPerf = async (
       iteration: position.iteration,
       index: position.index,
       ...metrics,
+      ...(skipToOpen ? { skipToOpen } : {}),
       ...(step.action.kind === "tap" ? { singleTap: true } : {}),
       ...(step.action.kind === "taps" && step.anchor === "last"
         ? {

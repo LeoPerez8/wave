@@ -71,6 +71,8 @@ export const KIND_OF: Readonly<Record<string, string>> = {
   "now-playing-return/close": "nowPlayingClose",
   "now-playing-skipped/open": "nowPlayingOpen",
   "now-playing-skipped/close": "nowPlayingClose",
+  "now-playing-immediate/open": "nowPlayingOpen",
+  "now-playing-immediate/close": "nowPlayingClose",
   "queue/open": "queue",
   "queue-first/open": "queue",
   "queue-swipe/open": "queue",

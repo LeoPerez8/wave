@@ -69,6 +69,8 @@ export type MeasuredStep = StepRecord & {
   readonly singleTap?: boolean;
   /** Runner saw every touch of a burst anchored on its last input. */
   readonly completeBurst?: boolean;
+  /** Gap between Next and Open, and queue sync to Open (ms). */
+  readonly skipToOpen?: { tapsMs: number; syncedMs: number };
   readonly nativeLift?: { downMs: number; liftMs: number; handlerMs: number };
   /** Both ends of a viewport revision on the JS clock. A missing end remains visible. */
   readonly viewportMarks?: readonly { name: string; at: number; detail: string }[];

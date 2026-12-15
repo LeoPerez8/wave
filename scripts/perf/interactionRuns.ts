@@ -222,7 +222,7 @@ export function windowFromSteps(
     }
     const m = marks[0];
     const traced =
-      step.singleTap &&
+      (step.singleTap || (step.scenario === "now-playing-immediate" && step.completeBurst)) &&
       m.origin === "fallback" &&
       lift &&
       lift.downMs === step.touchAt &&

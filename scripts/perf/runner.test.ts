@@ -78,6 +78,43 @@ it("keeps workload observations for typing and scrolling without timing-session 
   );
 });
 
+it("opens just after a skip with no idle catch-up wait and records the measured gap", async () => {
+  const device = new FakeDevice();
+  const { out } = await runPerf(
+    device,
+    options("immediate", { scenarios: ["now-playing-immediate"], iterations: 1 }),
+  );
+  const { steps, errors } = readResults(readFileSync(out, "utf8"));
+  assert.deepEqual(errors, []);
+  assert.ok(device.commands.some((c) => /^input tap \d+ \d+; input tap /.test(c)));
+  const gap = steps[0]?.skipToOpen;
+  assert.ok(gap && gap.tapsMs > 0 && gap.tapsMs < 400);
+  assert.ok(gap.syncedMs >= 0 && gap.syncedMs < gap.tapsMs);
+  assert.equal(steps[0]?.measure, "open");
+  assert.equal(steps[1]?.skipToOpen, undefined);
+});
+
+it("does not count a late post-skip tap as an immediate opening", async () => {
+  class Late extends FakeDevice {
+    override async shell(command: string, input?: string) {
+      if (command.startsWith("input tap ") && command.includes("; input tap ")) {
+        const [next, open] = command.split("; ");
+        await super.shell(next!);
+        await this.sleep(500);
+        return super.shell(open!);
+      }
+      return super.shell(command, input);
+    }
+  }
+  const { out } = await runPerf(
+    new Late(),
+    options("too-late", { scenarios: ["now-playing-immediate"], iterations: 1 }),
+  );
+  const { steps, errors } = readResults(readFileSync(out, "utf8"));
+  assert.deepEqual(steps, []);
+  assert.match(errors[0]?.message ?? "", /400 ms/);
+});
+
 it("retains viewport publication and native application with the step that saw them (#2254)", async () => {
   const { out } = await runPerf(
     new FakeDevice({ playlist: "A Date Archive" }),

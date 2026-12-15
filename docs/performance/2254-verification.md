@@ -109,6 +109,10 @@ A failed job, a queued job and an idle journal do not count as active load.
 - `queue-swipe` and `related-drag` check the accessibility tree after each gesture outside the
   measurement window. A missed second swipe on the simulated device exposed why coordinates
   from a previous success cannot serve as evidence. Verify which panel appeared on the device.
+- `now-playing-skipped` waits for the unmeasured skip to flush, allowing the closed player
+  to catch up. `now-playing-immediate` sends Next and Open together and measures the second
+  tap. Require exactly two touches less than 400 ms apart and a completed queue sync between
+  them, so a late opening or a skip that did not take effect cannot count as the immediate case.
 - A simulated failed build restored the previous files. A mock old-search command exercised all
   six substitutions. The local origin passed length, resumed range and invalid range tests.
   Earlier lab JSONL lacks the per-input load samples and fails the workload check as expected.

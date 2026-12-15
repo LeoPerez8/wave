@@ -711,6 +711,22 @@ export const SCENARIOS: readonly Scenario[] = [
     warmup: 1,
   },
   {
+    name: "now-playing-immediate",
+    byName: true,
+    summary: "Next track and open as one burst, before the closed player's 400 ms idle catch-up.",
+    steps: () => [
+      {
+        ...OPEN_NOW_PLAYING,
+        action: { kind: "taps", targets: [{ desc: "Next track" }, { descPrefix: "Now playing:" }] },
+        anchor: "last",
+        verify: { desc: "Close Now Playing" },
+      },
+      CLOSE_NOW_PLAYING,
+    ],
+    iterations: 10,
+    warmup: 1,
+  },
+  {
     name: "now-playing-skipped",
     summary:
       "The mini player's Next track (unmeasured), then Mini player › Now Playing and its Close button: an open after the song changed behind the closed sheet (#2237).",
