@@ -1,0 +1,172 @@
+// Run in a clean, exclusively held lane, at the measured experimental revision.
+// node scripts/perf/isolation.ts <arm> [timing|stall|bytes] [out.json executable ...args]
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { closeSync, existsSync, openSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+const baseline = "5df9301322df4819805af1a37fcf30ad919f8b70";
+const mobile = "apps/mobile/src/";
+const tabs = mobile + "chrome/tabScreens.tsx";
+const sourcesBefore = {
+  "old-search": ["search/searchIndex.ts", "search/useLocalResults.ts", "library/libraryChanges.ts"]
+    .map((p) => mobile + p)
+    .concat(["packages/core/src/search.ts", "packages/core/src/searchCatalog.ts"]),
+  "old-dates": [
+    "library/releaseAnswerStore.ts",
+    "library/releaseAnswers.ts",
+    "library/sqliteDriver.ts",
+  ].map((p) => mobile + p),
+  "old-threshold": [mobile + "native/NativeVisibilitySurface.tsx"],
+};
+const arms = [
+  "react",
+  "tabs",
+  "library",
+  "library-menus",
+  "menus",
+  "list",
+  "detail",
+  "shows",
+  "magic",
+  "home",
+  "old-related",
+  ...Object.keys(sourcesBefore),
+  "combined",
+];
+type Change = { path: string; before: string; after: string };
+type Source = { path: string; from?: string; replace?: readonly [string, string] };
+
+/** A single integration revision, varying only the factor under test. */
+export function isolatedArm(name: string, mode = "timing") {
+  if (!arms.includes(name)) throw new Error("Unknown arm. Choose " + arms.join(", "));
+  if (!["timing", "stall", "bytes"].includes(mode))
+    throw new Error("Expected timing, stall or bytes");
+  const sources: Source[] = [];
+  const active = (...names: string[]) => name === "combined" || names.includes(name);
+  if (!active("library", "library-menus"))
+    sources.push({
+      path: tabs,
+      replace: [
+        "library: ComponentType | null = nativeTabs ? NativeLibrary : null,",
+        "library: ComponentType | null = null,",
+      ],
+    });
+  if (name === "old-related")
+    sources.push({
+      path: mobile + "nowPlaying/NowPlayingSheet.tsx",
+      replace: ["item !== null && related.panel && (", "item !== null && relatedShowing && ("],
+    });
+  if (name === "list")
+    sources.push({
+      path: mobile + "library/PlaylistItems.tsx",
+      replace: ['process.env.EXPO_PUBLIC_WAVE_NATIVE_PLAYLIST_VIEWPORT === "1"', "false"],
+    });
+  if (name === "magic" || name === "shows")
+    sources.push({
+      path: mobile + (name === "magic" ? "app/(tabs)/index.tsx" : "home/HomeSection.tsx"),
+      replace: ['process.env.EXPO_PUBLIC_WAVE_NATIVE_HOME === "1"', "false"],
+    });
+  if (Object.hasOwn(sourcesBefore, name))
+    for (const path of sourcesBefore[name as keyof typeof sourcesBefore])
+      sources.push({ path, from: baseline });
+  return {
+    name,
+    mode,
+    sources,
+    env: {
+      EXPO_PUBLIC_WAVE_PERF: "1",
+      EXPO_PUBLIC_WAVE_PERF_STALL_MS: mode === "stall" ? "250" : "0",
+      EXPO_PUBLIC_WAVE_PERF_PAYLOAD_BYTES: mode === "bytes" ? "1" : "0",
+      EXPO_PUBLIC_WAVE_TABS: name === "react" ? "js-switch" : "ui-switch",
+      EXPO_PUBLIC_WAVE_NATIVE_HOME: active("magic", "shows", "home") ? "1" : "0",
+      EXPO_PUBLIC_WAVE_NATIVE_PLAYLIST_VIEWPORT: active("list", "detail") ? "1" : "0",
+      EXPO_PUBLIC_WAVE_NATIVE_PLAYLIST: "0",
+      EXPO_PUBLIC_WAVE_NATIVE_MENUS: active("menus", "library-menus") ? "1" : "0",
+    },
+  };
+}
+
+const git = (...args: string[]) =>
+  execFileSync("git", args, { encoding: "utf8", windowsHide: true }).trimEnd();
+const sha = (s: string) => createHash("sha256").update(s).digest("hex");
+function materialize({ path, replace, from }: Source): Change {
+  const before = readFileSync(path, "utf8");
+  let after;
+  if (from)
+    after = execFileSync("git", ["show", from + ":" + path], {
+      encoding: "utf8",
+      windowsHide: true,
+    });
+  else if (replace && before.split(replace[0]).length === 2) after = before.replace(...replace);
+  else throw new Error("Expected one substitution in " + path);
+  if (before.replaceAll("\r\n", "\n") === after.replaceAll("\r\n", "\n"))
+    throw new Error("No change in " + path);
+  return { path, before, after };
+}
+
+export function withReplacements(changes: Change[], run: () => void) {
+  const applied: Change[] = [];
+  try {
+    for (const change of changes) {
+      if (readFileSync(change.path, "utf8") !== change.before)
+        throw new Error("Source changed: " + change.path);
+      writeFileSync(change.path, change.after);
+      applied.push(change);
+    }
+    run();
+  } finally {
+    const conflicts: string[] = [];
+    for (const { path, before, after } of applied.reverse()) {
+      try {
+        if (readFileSync(path, "utf8") === after) writeFileSync(path, before);
+        else conflicts.push(path);
+      } catch {
+        conflicts.push(path);
+      }
+    }
+    if (conflicts.length)
+      throw new Error("Source changed during build, inspect " + conflicts.join(", "));
+  }
+}
+
+function main() {
+  const [, , name = "", mode = "timing", receipt, command, ...args] = process.argv;
+  const arm = isolatedArm(name, mode);
+  const changes = arm.sources.map(materialize);
+  const plan = {
+    ...arm,
+    commit: git("rev-parse", "HEAD"),
+    sources: changes.map(({ path, before, after }) => ({
+      path,
+      before: sha(before),
+      after: sha(after),
+    })),
+  };
+  if (!receipt && !command) return console.log(JSON.stringify(plan, null, 2));
+  if (!receipt || !command)
+    throw new Error("Expected both a new receipt path and a bundler command");
+  if (existsSync(receipt)) throw new Error("Use a new receipt path");
+  const lock = git("rev-parse", "--git-path", "perf-arm.lock");
+  const fd = openSync(lock, "wx");
+  try {
+    if (git("status", "--porcelain")) throw new Error("Use a clean lane");
+    const env = Object.fromEntries(
+      Object.entries(process.env).filter(([key]) => !key.startsWith("EXPO_PUBLIC_WAVE_")),
+    );
+    withReplacements(changes, () =>
+      execFileSync(command, args, {
+        env: { ...env, ...arm.env, EXPO_PUBLIC_WAVE_COMMIT: plan.commit },
+        windowsHide: true,
+        stdio: "inherit",
+      }),
+    );
+    writeFileSync(receipt, JSON.stringify({ ...plan, command, args }, null, 2) + "\n", {
+      flag: "wx",
+    });
+  } finally {
+    closeSync(fd);
+    unlinkSync(lock);
+  }
+}
+if (process.argv[1] === fileURLToPath(import.meta.url)) main();
