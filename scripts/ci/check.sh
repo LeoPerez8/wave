@@ -15,6 +15,17 @@ set -uo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
 cd "$here/../.."
+delivery_event() {
+  WAVE_DELIVERY_IDENTITY="$CHECK_OS:$job:${WAVE_DELIVERY_CANDIDATE:-unknown}" \
+    WAVE_DELIVERY_CANDIDATE="${WAVE_DELIVERY_CANDIDATE:-}" \
+    WAVE_DELIVERY_BASE="${WAVE_DELIVERY_BASE:-}" \
+    WAVE_DELIVERY_ATTEMPT="${WAVE_DELIVERY_ATTEMPT:-1}" \
+    WAVE_DELIVERY_WORKFLOW="local-gate:$CHECK_OS" \
+    node "$here/delivery-event.ts" "$1" "$2" "${WAVE_DELIVERY_SCOPE:-}" || {
+      echo "check.sh: failed to record $1 for $job" >&2
+    }
+    return 0
+}
 # No check plays on a speaker (#1927): the desktop audio engine keeps time without an output
 # device, as on CI's runners, which have none, and the app mutes Chromium.
 export WAVE_SILENT_AUDIO=1
@@ -405,6 +416,7 @@ for job in "${selected[@]}"; do
   fi
   if [ -n "${reused[$job]:-}" ]; then
     echo "check.sh: $job reused ${reused[$job]}"
+    delivery_event reused "local gate reused $CHECK_OS $job"
     continue
   fi
   unit_proof=""
@@ -416,11 +428,13 @@ for job in "${selected[@]}"; do
     fi
     if [[ "$saved" == reused\ * ]]; then
       echo "check.sh: $job reused ${saved#reused }"
+      delivery_event reused "local gate reused $CHECK_OS $job"
       continue
     fi
     rm -f "$unit_proof" || exit 1
   fi
   echo "== $job"
+  delivery_event started "local gate $CHECK_OS $job"
   start=$SECONDS
   (
     export CI_CHECK_JOB="$job"
@@ -428,12 +442,14 @@ for job in "${selected[@]}"; do
   ) 2>&1 | tee "$logs/$job.log"
   if [ "${PIPESTATUS[0]}" -eq 0 ]; then
     echo "check.sh: $job passed"
+    WAVE_DELIVERY_OUTCOME=success delivery_event completed "local gate $CHECK_OS $job"
     passed+="$job "
     if [ -n "$unit_proof" ]; then
       node "$here/gate-reuse.ts" unit write "$unit_proof" "$job" || true
     fi
   else
     echo "check.sh: $job failed"
+    WAVE_DELIVERY_OUTCOME=failure delivery_event completed "local gate $CHECK_OS $job"
     echo "$job took $((SECONDS - start)) s; its log: $logs/$job.log" >&2
     failed=1
   fi

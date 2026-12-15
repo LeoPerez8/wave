@@ -32,8 +32,39 @@ windows_shown="desktop-app"
 msvc=stable-x86_64-pc-windows-msvc
 
 die() {
+  if [ "${WAVE_GATE_DELIVERY_ACTIVE:-}" = 1 ]; then
+    if ! (cd "$lane" && WAVE_DELIVERY_TICKET="${WAVE_DELIVERY_TICKET:-${ticket:-}}" \
+      WAVE_DELIVERY_IDENTITY="${WAVE_DELIVERY_IDENTITY:-${branch:-local-gate}}" \
+      WAVE_DELIVERY_CANDIDATE="${WAVE_DELIVERY_CANDIDATE:-${candidate:-$(git -C "$lane" rev-parse HEAD)}}" \
+      WAVE_DELIVERY_BASE="${WAVE_DELIVERY_BASE:-${pinned_base:-}}" \
+      WAVE_DELIVERY_ATTEMPT="${WAVE_DELIVERY_ATTEMPT:-${attempt:-1}}" \
+      WAVE_DELIVERY_WORKFLOW=local-gate WAVE_DELIVERY_OUTCOME=failure node scripts/ci/delivery-event.ts completed local-gate); then
+      echo "gate.sh: failed to record gate failure event" >&2
+    fi
+    WAVE_GATE_DELIVERY_ACTIVE=0
+  fi
   echo "gate.sh: $1" >&2
   exit "${2:-1}"
+}
+
+finish_gate() {
+  local status="$1" outcome=failure
+  trap - EXIT
+  git -C "$lane" merge --abort >/dev/null 2>&1 || true
+  [ "$status" -eq 0 ] && outcome=success
+  if [ "${WAVE_GATE_DELIVERY_ACTIVE:-}" = 1 ]; then
+    if ! (cd "$lane" && WAVE_DELIVERY_TICKET="${WAVE_DELIVERY_TICKET:-}" \
+      WAVE_DELIVERY_IDENTITY="${WAVE_DELIVERY_IDENTITY:-$branch}" \
+      WAVE_DELIVERY_CANDIDATE="${WAVE_DELIVERY_CANDIDATE:-$(git -C "$lane" rev-parse HEAD)}" \
+      WAVE_DELIVERY_BASE="${WAVE_DELIVERY_BASE:-}" \
+      WAVE_DELIVERY_ATTEMPT="${WAVE_DELIVERY_ATTEMPT:-1}" \
+      WAVE_DELIVERY_WORKFLOW=local-gate WAVE_DELIVERY_OUTCOME="$outcome" \
+      node scripts/ci/delivery-event.ts completed local-gate); then
+      echo "gate.sh: failed to record gate completion event" >&2
+    fi
+  fi
+  WAVE_GATE_DELIVERY_ACTIVE=0
+  exit "$status"
 }
 
 # A path Windows can open: WSL's through \\wsl.localhost, Git Bash's as C:/...
@@ -125,6 +156,12 @@ wait_turn() {
   ticket="$queue/$(date +%s%N).$BASHPID"
   : >"$ticket"
   trap 'rm -f "$ticket"' EXIT
+  if [ "${WAVE_GATE_DELIVERY_ACTIVE:-}" = 1 ]; then
+    if ! WAVE_DELIVERY_IDENTITY="local-gate:$WAVE_DELIVERY_CANDIDATE" WAVE_DELIVERY_WORKFLOW=local-gate:WSL \
+      node "$clone/scripts/ci/delivery-event.ts" queued local-gate-queue; then
+      echo "gate.sh: failed to record WSL queue event" >&2
+    fi
+  fi
   while :; do
     ahead=0
     for t in "$queue"/*; do
@@ -137,6 +174,12 @@ wait_turn() {
     done
     if [ "$ahead" = 0 ] && flock -n 9; then
       rm -f "$ticket"
+      if [ "${WAVE_GATE_DELIVERY_ACTIVE:-}" = 1 ]; then
+        if ! WAVE_DELIVERY_IDENTITY="local-gate:$WAVE_DELIVERY_CANDIDATE" WAVE_DELIVERY_WORKFLOW=local-gate:WSL \
+          node "$clone/scripts/ci/delivery-event.ts" started local-gate-queue; then
+          echo "gate.sh: failed to record WSL start event" >&2
+        fi
+      fi
       return 0
     fi
     running="$(cat "$state/running" 2>/dev/null || true)"
@@ -185,18 +228,39 @@ same_merge() {
 
 # Join an active run. Later calls revalidate each proof, even after a successful Linux leg.
 in_wsl_run() {
-  local branch="$1" sha="$2" again="${3:-}" runs run status attempt attempt_dir count joined=false
+  local branch="$1" sha="$2" again="${3:-}" store_win="${4:-}" base="${5:-}" ticket="${6:-}" runs run status attempt attempt_dir count joined=false
   wsl_env
+  export WAVE_GATE_DELIVERY_ACTIVE=0 WAVE_DELIVERY_CANDIDATE="$sha"
+  if [ -n "$store_win" ]; then
+    export WAVE_DELIVERY_STORE="$(wslpath -u "$store_win")" WAVE_GATE_DELIVERY_ACTIVE=1
+  fi
+  export WAVE_DELIVERY_TICKET="$ticket"
+  [ -n "$base" ] || base="$(git -C "$clone" rev-parse origin/main 2>/dev/null || true)"
+  export WAVE_DELIVERY_BASE="$base"
   [ -d "$clone/.git" ] || die "no clone at $clone in WSL; run scripts/gate.sh setup first" 3
   runs="$state/runs"
   mkdir -p "$runs"
   find "$runs" -mindepth 1 -maxdepth 1 -mmin +1440 -exec rm -rf {} + 2>/dev/null || true
   run="$runs/$sha"
+  mkdir -p "$run/attempts"
+  count="$(find "$run/attempts" -mindepth 1 -maxdepth 1 -type d | wc -l | tr -d ' ')"
+  attempt="$(printf '%04d' "$((count + 1))")"
+  export WAVE_DELIVERY_ATTEMPT="$((count + 1))" WAVE_DELIVERY_IDENTITY="local-gate:$sha"
   exec 8>"$run.lock"
   if ! flock -n 8; then
     echo "gate.sh: a gate of $branch at ${sha:0:9} is already queued or running; waiting for its result" >&2
+    if [ "$WAVE_GATE_DELIVERY_ACTIVE" = 1 ]; then
+      if ! WAVE_DELIVERY_WORKFLOW=local-gate:WSL node "$clone/scripts/ci/delivery-event.ts" queued local-gate-join; then
+        echo "gate.sh: failed to record joined gate queue event" >&2
+      fi
+    fi
     flock 8
     joined=true
+    if [ "$WAVE_GATE_DELIVERY_ACTIVE" = 1 ]; then
+      if ! WAVE_DELIVERY_WORKFLOW=local-gate:WSL node "$clone/scripts/ci/delivery-event.ts" started local-gate-join; then
+        echo "gate.sh: failed to record joined gate start event" >&2
+      fi
+    fi
   fi
   if [ "$again" != --again ] && [ -f "$run/status" ] &&
     [ -n "$(find "$run/status" -mmin -"$reuse_minutes")" ] && same_merge "$run" "$branch" "$sha"; then
@@ -204,6 +268,12 @@ in_wsl_run() {
     if $joined && [ "$status" = 0 ]; then
       echo "gate.sh: $branch at ${sha:0:9} was gated at $(date -r "$run/status" +%H:%M)," \
         "merged with origin/main at $(cat "$run/main" 2>/dev/null || echo ?); its result:" >&2
+      if [ "$WAVE_GATE_DELIVERY_ACTIVE" = 1 ]; then
+        if ! WAVE_DELIVERY_WORKFLOW=local-gate:WSL WAVE_DELIVERY_OUTCOME=success \
+          node "$clone/scripts/ci/delivery-event.ts" reused local-gate-result; then
+          echo "gate.sh: failed to record gate reuse event" >&2
+        fi
+      fi
       cat "$run/out"
       exit 0
     fi
@@ -211,9 +281,6 @@ in_wsl_run() {
       "$(display_path "$run/attempts")" >&2
   fi
   rm -f "$run/status"
-  mkdir -p "$run/attempts"
-  count="$(find "$run/attempts" -mindepth 1 -maxdepth 1 -type d | wc -l | tr -d ' ')"
-  attempt="$(printf '%04d' "$((count + 1))")"
   attempt_dir="$run/attempts/$attempt"
   mkdir -p "$attempt_dir"
   set +e
@@ -258,6 +325,8 @@ run_locked() {
   logs="$attempt_dir/logs"
   mkdir -p "$logs"
   git rev-parse origin/main >"$run/main"
+  export WAVE_DELIVERY_CANDIDATE="$sha" WAVE_DELIVERY_BASE="$(cat "$run/main")"
+  export WAVE_DELIVERY_IDENTITY="$branch" WAVE_DELIVERY_ATTEMPT="${attempt_dir##*/}"
   echo "base $(cat "$run/main")"
   echo "tree $(git rev-parse HEAD^{tree})"
   echo "gate.sh: $branch merged with origin/main at $(git rev-parse --short HEAD) in WSL" >&2
@@ -461,13 +530,32 @@ windows_setup_tools() {
 }
 
 windows_gate() {
-  local branch="$1" again="$2" lane linux=0 status=0 out logs skips job reason
+  local branch="$1" again="$2" lane linux=0 status=0 out logs skips job reason attempt candidate pinned_base ticket
   lane="$(git worktree list --porcelain | awk -v ref="branch refs/heads/$branch" \
     '/^worktree /{path=substr($0, 10)} $0==ref{print path}')"
   [ -n "$lane" ] ||
     die "no lane has $branch checked out; run scripts/lane.sh take $branch first" 64
   [ -f "$lane/scripts/ci/check.sh" ] ||
     die "scripts/ci/check.sh is missing in $lane; it comes with #1904, so nothing ran"
+  local delivery_store="" store_check
+  store_check="${WAVE_DELIVERY_STORE:-${LOCALAPPDATA:-$HOME/AppData/Local}/Wave/delivery-events.jsonl}"
+  if [ -n "${WAVE_DELIVERY_SCOPE:-}" ] ||
+    [ -f "${store_check%delivery-events.jsonl}active-scope.json" ] ||
+    { command -v cygpath >/dev/null && [ -f "$(cygpath -u "${store_check%delivery-events.jsonl}active-scope.json")" ]; }; then
+    delivery_store="$(cygpath -w "$store_check" 2>/dev/null || echo "$store_check")"
+    WAVE_GATE_DELIVERY_ACTIVE=1
+  else
+    WAVE_GATE_DELIVERY_ACTIVE=0
+  fi
+  attempt="$(date +%s)$$"
+  ticket="$(sed -nE 's#^(feat|fix)/([0-9]+)-.*#\2#p' <<<"$branch")"
+  export WAVE_DELIVERY_TICKET="$ticket"
+  candidate="$(git -C "$lane" rev-parse HEAD)"
+  pinned_base="$(git -C "$lane" rev-parse origin/main 2>/dev/null || true)"
+  if [ "$WAVE_GATE_DELIVERY_ACTIVE" = 1 ]; then
+    if ! (cd "$lane" && WAVE_DELIVERY_TICKET="$ticket" WAVE_DELIVERY_IDENTITY="$branch" WAVE_DELIVERY_CANDIDATE="$candidate" WAVE_DELIVERY_BASE="$pinned_base" WAVE_DELIVERY_ATTEMPT="$attempt" WAVE_DELIVERY_WORKFLOW=local-gate node scripts/ci/delivery-event.ts queued local-gate); then echo "gate.sh: failed to record Windows queue event" >&2; fi
+    if ! (cd "$lane" && WAVE_DELIVERY_TICKET="$ticket" WAVE_DELIVERY_IDENTITY="$branch" WAVE_DELIVERY_CANDIDATE="$candidate" WAVE_DELIVERY_COMMIT="$candidate" WAVE_DELIVERY_BASE="$pinned_base" WAVE_DELIVERY_ATTEMPT="$attempt" WAVE_DELIVERY_WORKFLOW=local-gate node scripts/ci/delivery-event.ts started local-gate); then echo "gate.sh: failed to record Windows start event" >&2; fi
+  fi
   # WSL checks origin's copy and Windows the lane's, so both must be the same commit.
   git -C "$lane" fetch -q origin "$branch" 2>/dev/null || true
   git -C "$lane" fetch -q origin main 2>/dev/null ||
@@ -483,9 +571,15 @@ windows_gate() {
   rm -f "$proof_file"
 
   out="$(mktemp)"
-  local candidate checked_base checked_tree merged_tree
+  local checked_base checked_tree merged_tree
   candidate="$(git -C "$lane" rev-parse HEAD)"
-  in_wsl run "$branch" "$candidate" "$again" >"$out" || linux=$?
+  WAVE_DELIVERY_CANDIDATE="$candidate" WAVE_DELIVERY_BASE="$(git -C "$lane" rev-parse origin/main)" \
+    WAVE_DELIVERY_TICKET="$ticket" WAVE_DELIVERY_IDENTITY="$branch" WAVE_DELIVERY_ATTEMPT="$attempt" \
+    export WAVE_DELIVERY_CANDIDATE WAVE_DELIVERY_BASE WAVE_DELIVERY_IDENTITY WAVE_DELIVERY_ATTEMPT
+  pinned_base="$(git -C "$lane" rev-parse origin/main)"
+  export WAVE_DELIVERY_BASE="$pinned_base" WAVE_DELIVERY_COMMIT="$candidate"
+  trap 'finish_gate "$?"' EXIT
+  in_wsl run "$branch" "$candidate" "$again" "$delivery_store" "$pinned_base" "$ticket" >"$out" || linux=$?
   grep -v '^skip ' "$out" || true
   if [ "$linux" -ne 0 ] && [ "$linux" -ne 1 ]; then
     rm -f "$out"
@@ -520,8 +614,6 @@ windows_gate() {
     git -C "$lane" merge --abort >/dev/null 2>&1 || true
     die "Windows merged tree $merged_tree differs from Linux merged tree ${checked_tree:-missing}" 4
   fi
-  trap 'git -C "$lane" merge --abort >/dev/null 2>&1 || true' EXIT
-
   # Install from the merged lockfile before running Windows checks. A lockfile changed on either
   # side must never leave the Windows leg using dependencies from the unmerged candidate.
   if ! (cd "$lane" && pnpm install --frozen-lockfile); then
@@ -617,7 +709,7 @@ main() {
   case "${1:-}" in
     --in-wsl)
       case "${2:-}" in
-        run) in_wsl_run "$3" "$4" "${5:-}" ;;
+        run) in_wsl_run "$3" "$4" "${5:-}" "${6:-}" "${7:-}" "${8:-}" ;;
         setup) in_wsl_setup "$3" ;;
         *) die "unknown WSL step ${2:-}" 64 ;;
       esac

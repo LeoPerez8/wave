@@ -59,6 +59,8 @@ git rev-parse -q --verify "$source^{commit}" >/dev/null || {
 }
 
 before="$(git rev-parse HEAD)"
+delivery_ticket="$(sed -nE 's#^(feat|fix)/([0-9]+)-.*#\2#p' <<<"$ticket")"
+WAVE_DELIVERY_TICKET="$delivery_ticket" WAVE_DELIVERY_IDENTITY="$integration" WAVE_DELIVERY_COMMIT="$before" WAVE_DELIVERY_CANDIDATE="$(git rev-parse "$source")" WAVE_DELIVERY_BASE="$before" WAVE_DELIVERY_WORKFLOW=merge-ticket node "$here/ci/delivery-event.ts" started merge-ticket
 if ! git merge -q --no-ff --no-verify -m "$message" "$source"; then
   echo "Conflict merging $ticket into $integration:" >&2
   git diff --name-only --diff-filter=U >&2
@@ -79,4 +81,5 @@ else
 fi
 
 git push -q origin "HEAD:refs/heads/$integration"
+WAVE_DELIVERY_TICKET="$delivery_ticket" WAVE_DELIVERY_IDENTITY="$integration" WAVE_DELIVERY_COMMIT="$(git rev-parse HEAD)" WAVE_DELIVERY_CANDIDATE="$(git rev-parse "$source")" WAVE_DELIVERY_BASE="$before" WAVE_DELIVERY_WORKFLOW=merge-ticket WAVE_DELIVERY_MERGE_COMMIT="$(git rev-parse HEAD)" WAVE_DELIVERY_OUTCOME=success node "$here/ci/delivery-event.ts" merged merge-ticket
 echo "$integration is at $(git rev-parse HEAD)"

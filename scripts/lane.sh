@@ -25,6 +25,7 @@
 # WAVE_LANE_PROCESSES and WAVE_LANE_SELF for the process table and the calling process
 # (T3CODE_CLI_PATH, set by T3 Code, is the CLI that answers whether a thread is open).
 set -euo pipefail
+here="$(cd "$(dirname "$0")" && pwd)"
 
 lane_root="${WAVE_LANE_ROOT:-C:/w}"
 # The lanes always there, and the most there can be. The environment can only lower them.
@@ -339,13 +340,16 @@ unclaim_on_failure() {
 }
 
 take() {
-  local branch="$1" base="${2:-origin/main}" holder
+  local branch="$1" base="${2:-origin/main}" holder delivery_ticket base_sha
+  delivery_ticket="$(sed -nE 's#^(feat|fix)/([0-9]+)-.*#\2#p' <<<"$branch")"
   holder="$(checked_out_in "$branch")"
   [ -z "$holder" ] || die "$branch is already checked out in $holder."
   git fetch -q origin
   git rev-parse -q --verify "$base^{commit}" >/dev/null || die "$base is not a commit."
+  base_sha="$(git rev-parse "$base")"
   trap unclaim_on_failure EXIT
   load_processes
+  (WAVE_DELIVERY_TICKET="$delivery_ticket" WAVE_DELIVERY_IDENTITY="$branch" WAVE_DELIVERY_CANDIDATE="$base_sha" WAVE_DELIVERY_BASE="$base_sha" WAVE_DELIVERY_WORKFLOW=lane-acquisition node "$here/ci/delivery-event.ts" queued lane-acquisition)
   taken="$(claim_free_lane "$base")" || exit 1
   if branch_exists "$branch"; then
     git -C "$taken" switch -q "$branch"
@@ -353,7 +357,9 @@ take() {
     git -C "$taken" switch -q --no-track -c "$branch" "$base"
   fi
   record_holder "$taken"
+  (cd "$taken" && WAVE_DELIVERY_TICKET="$delivery_ticket" WAVE_DELIVERY_IDENTITY="$branch" WAVE_DELIVERY_CANDIDATE="$(git rev-parse HEAD)" WAVE_DELIVERY_BASE="$base_sha" WAVE_DELIVERY_WORKFLOW=lane-acquisition node "$here/ci/delivery-event.ts" started lane-acquisition)
   install_if_changed "$taken" --offline
+  (cd "$taken" && WAVE_DELIVERY_TICKET="$delivery_ticket" WAVE_DELIVERY_IDENTITY="$branch" WAVE_DELIVERY_CANDIDATE="$(git rev-parse HEAD)" WAVE_DELIVERY_BASE="$base_sha" WAVE_DELIVERY_WORKFLOW=lane-acquisition WAVE_DELIVERY_OUTCOME=success node "$here/ci/delivery-event.ts" completed lane-acquisition)
   echo "$taken"
 }
 
