@@ -18,13 +18,13 @@ Code through `CLAUDE.md` and Gemini CLI through `.gemini/settings.json`. Skills 
 - `main` is the only working branch. Branch from the newest `origin/main` as
   `feat/<issue>-<slug>` (`fix/<issue>-<slug>` for a bug fix) and land through a PR. Its title is
   the patch-note line, one line a user understands; its body has the same line as `pt-BR: …` and
-  a `Closes #<issue>` line per ticket. Merge it without waiting for checks (only for CI's lockfile
-  autofix when a `package.json` changed). The push run on `main` is the build that counts, and
+  a `Closes #<issue>` line per ticket. Follow the merge rule below. When a `package.json` changes,
+  first pull CI's lockfile autofix before merging. The push run on `main` is the build that counts, and
   the chat that merged fixes it when it fails.
 - A spec for a request with UI attaches canvas screenshots of the proposed screens
   (`docs/canvas.md`), built on a branch in a lane, and the owner approves them with the spec.
-  Review compares the result with them. Before merge, a change is checked by its tests and the
-  gate; the owner tests it on the phone from the `ti` release.
+  Review compares the result with them. Apply the merge rule below. The owner tests on the phone
+  from the `ti` release.
 - CI versions, tags and signs every release (`docs/spec.md` › Build and CI, › APK signing).
   Nobody bumps a version by hand except a major one, the `main` channel gets a version only when
   the owner says so (`gh workflow run promote.yml`), and nothing is published around CI's
@@ -69,6 +69,14 @@ Code through `CLAUDE.md` and Gemini CLI through `.gemini/settings.json`. Skills 
 - Diagnosing a bug on a phone: its app log via `scripts/fetch-logs.sh <email>`. Building the app
   locally: `docs/agents/android-build-windows.md`.
 - Subagents run on Claude Opus or Codex, never Fable.
+- **Merge rule (#2310).** For a small phone UI fix confined to regular `.ts` or `.tsx` files
+  under `apps/mobile/src/`, run the affected tests and mobile typecheck once on the reviewed
+  candidate. Open the PR without the WSL gate. Require the existing PR CI to pass on the
+  exact head before merging. Missing, cancelled or failing checks block the merge. If the
+  head changes, validate it again. If main advances, refresh and retest for conflicts or
+  changes to the app or its inputs. Use the full gate if impact is uncertain.
+  For everything else, pass the full local gate before opening the PR, then merge without
+  waiting for PR checks except the lockfile autofix above. Keep release checks unchanged.
 - `scripts/merge-ticket.sh` merges a ticket into the integration branch in that branch's lane; an
   agent's part is resolving its conflicts. `scripts/gate.sh <branch>` runs CI's jobs on the branch
   merged with the newest `origin/main` before it lands. Gates queue one at a time in WSL, so run it
