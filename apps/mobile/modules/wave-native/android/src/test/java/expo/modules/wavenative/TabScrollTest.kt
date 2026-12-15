@@ -78,7 +78,10 @@ class TabScrollTest {
     val unrelated = View(activity)
     root.addView(unrelated, FrameLayout.LayoutParams(1, 1))
     unrelated.layout(0, 0, 1, 1)
+    // Hidden, the save itself captures nothing: what it reads is what the layouts wrote.
+    root.visibility = View.INVISIBLE
     assertEquals(11, savedPosition(owner))
+    root.visibility = View.VISIBLE
     tab.capture()
     assertEquals(240, savedPosition(owner))
     tab.dispose()
