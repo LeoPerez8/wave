@@ -9,6 +9,7 @@ import {
   mp3File,
   mp3DurationMs,
   seedAnsweredTour,
+  seedDatabases,
   seedOwnership,
 } from "./seedFiles.ts";
 
@@ -92,6 +93,18 @@ describe("mp3DurationMs", () => {
   it("is the length the seeded database gives each song", () => {
     for (const each of referenceCatalogue().songs.slice(0, 200))
       assert.equal(mp3DurationMs(each.frames), each.durationMs, each.file);
+  });
+});
+
+describe("seedDatabases", () => {
+  it("pairs the selected database with its own Expo settings before answering the tour", () => {
+    const folder = "/data/data/dev.leoperez.wave/files/SQLite";
+    const library = ["ref/wave.db", folder + "/wave.db"];
+    assert.deepEqual(seedDatabases(folder, "ref/wave.db"), [library]);
+    assert.deepEqual(seedDatabases(folder, "ref/wave.db", "fixture-settings.db"), [
+      library,
+      ["fixture-settings.db", folder + "/ExpoSQLiteStorage"],
+    ]);
   });
 });
 

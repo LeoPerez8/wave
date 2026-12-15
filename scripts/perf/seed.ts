@@ -3,7 +3,7 @@
 //        [--albums <n>] [--playlists <n>] [--entries <n>] [--videos <n>] [--plays <n>]
 //        [--follows <n>] [--releases <n>] [--queue <n>] [--favorites <n>] [--stale]
 //        [--keep-music] [--no-launch]
-//        [--local <dir>] [--database <wave.db>]
+//        [--local <dir>] [--database <wave.db> [--settings <ExpoSQLiteStorage>]]
 //
 // Writes tagged MP3s under Music/Wave Seed and a database holding them (through the
 // client's migrations and store), pushes both with `adb root`, and launches Wave on it.
@@ -16,7 +16,7 @@
 // resets Wave between arms in seconds instead of pushing every file again (#2246). The files'
 // sizes and whole-second modified times are what --local wrote, so the scan finds them unchanged.
 import { execFileSync } from "node:child_process";
-import { mkdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { parseArgs } from "node:util";
@@ -29,7 +29,7 @@ import {
   type ReferenceSize,
   type SeedSong,
 } from "../../packages/client/src/db/referenceSeed.ts";
-import { mp3File, seedAnsweredTour, seedOwnership } from "./seedFiles.ts";
+import { mp3File, seedAnsweredTour, seedDatabases, seedOwnership } from "./seedFiles.ts";
 
 const PACKAGE = "dev.leoperez.wave";
 const MUSIC = "/storage/emulated/0/Music";
@@ -58,9 +58,15 @@ const { values } = parseArgs({
     "no-launch": { type: "boolean", default: false },
     local: { type: "string" },
     database: { type: "string" },
+    settings: { type: "string" },
   },
 });
 const prebuilt = values.database;
+if (values.settings !== undefined && prebuilt === undefined)
+  throw new Error("--settings needs the matching Library fixture passed with --database");
+if (prebuilt !== undefined)
+  for (const [source] of seedDatabases(DATABASE, prebuilt, values.settings))
+    if (!statSync(source).isFile()) throw new Error(`Expected a fixture file at ${source}`);
 if (prebuilt !== undefined && (values.local !== undefined || values.stale))
   throw new Error(
     "--database pushes a database already built: build it with --local (and --stale) first",
@@ -196,7 +202,8 @@ if (values.local === undefined) {
   // Nothing of the app's earlier state stays (caches, settings, mixes): only the seed.
   shell(`pm clear ${PACKAGE}`);
   shell(`mkdir -p ${DATABASE}`);
-  adb("push", databaseFile, `${DATABASE}/wave.db`);
+  for (const [source, target] of seedDatabases(DATABASE, databaseFile, values.settings))
+    adb("push", source, target);
   // The welcome tour isn't measured: answered, no card opens over a run's first screen (#1649).
   shell(seedAnsweredTour({ pkg: PACKAGE }));
   shell(seedOwnership({ pkg: PACKAGE, owner }));
