@@ -1417,6 +1417,13 @@ export const MODULE_COLLECTIONS: Record<string, { readonly bound: string }> = {
     bound: "one timestamp per playlist opened this run, at most the Library's playlists",
   },
   "library/collaborativePlaylists.tsx#EMPTY": { bound: "an empty map that is never written" },
+  "library/PlaylistViewportExperiment.tsx#NO_FACTS": {
+    bound: "an empty map that is never written",
+  },
+  "library/PlaylistViewportExperiment.tsx#anchors": {
+    bound: "at most 64 playlists' resting rows, the oldest dropped first",
+  },
+  "ytmusic/listDownloadProgress.ts#NO_LINES": { bound: "an empty map that is never written" },
   "library/collaborativePlaylists.tsx#shownMembers": {
     bound: "one per collaborative playlist here; pruned on each read",
   },

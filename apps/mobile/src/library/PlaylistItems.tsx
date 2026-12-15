@@ -35,6 +35,7 @@ import {
   useRef,
   useState,
   type ReactElement,
+  type RefObject,
 } from "react";
 import { View, type AccessibilityActionInfo } from "react-native";
 
@@ -48,7 +49,11 @@ import Animated, {
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 
-import { CompactTitleHead, useCompactTitleList } from "@/components/CompactTitle";
+import {
+  CompactTitleHead,
+  useCompactTitleList,
+  type ScrollableList,
+} from "@/components/CompactTitle";
 import { router } from "@/lib/timingRouter";
 import { FLOATING_PILL_ROOM } from "@/components/FloatingPill";
 import { afterPaint } from "@/lib/afterPaint";
@@ -247,6 +252,7 @@ const DraggableEntry = memo(function DraggableEntry({
   );
 });
 
+type ViewportHandle = import("./PlaylistViewportExperiment").ViewportHandle;
 const PlaylistDetailViewport =
   process.env.EXPO_PUBLIC_WAVE_PERF === "1" &&
   process.env.EXPO_PUBLIC_WAVE_NATIVE_PLAYLIST_VIEWPORT === "1"
@@ -380,6 +386,14 @@ export function PlaylistItems({
     }),
     [placeOf],
   );
+  // What a native row's menu acts on (#2252): its song in its place; an unavailable entry has none.
+  const menuTargetOf = useCallback(
+    (item: PlaylistEntryRow): ActionItems | null => {
+      const target = tracksOf([item]);
+      return target.items.length === 0 ? null : target;
+    },
+    [tracksOf],
+  );
   const selectable = useMemo(() => order.filter(checkable), [order]);
   const listSelection = useListSelection({
     items: selectable,
@@ -435,20 +449,30 @@ export function PlaylistItems({
     onDrop: (_key, from, to) => void reorder(from, to),
   });
   const pill = useGoToSuggestionsPill(scrollRef);
-  const outerOffset = useRef<number | null>(null);
-  const searching = found !== null;
-  useLayoutEffect(() => {
-    if (!nativeRows) return;
-    if (searching && outerOffset.current === null) {
-      outerOffset.current = scroll.get();
-      scrollRef.current?.scrollTo({ y: 0, animated: false });
-    } else if (!searching && outerOffset.current !== null) {
-      scrollRef.current?.scrollTo({ y: outerOffset.current, animated: false });
-      outerOffset.current = null;
-    }
-  }, [nativeRows, searching, scroll, scrollRef]);
+  // The native list (#2252) keeps Find's place itself; the title's Go Up scrolls it as it would
+  // Legend List.
+  const viewport = useRef<ViewportHandle>(null);
+  const nativeList = useMemo(
+    () => ({
+      getState: () => ({ scroll: viewport.current?.offset() ?? 0, scrollLength: viewportHeight }),
+      scrollToOffset: ({ offset, animated }: { offset: number; animated?: boolean }) =>
+        viewport.current?.scrollToOffset(offset, animated === true),
+    }),
+    [viewportHeight],
+  );
+  const titleList = useMemo(
+    (): RefObject<ScrollableList | null> => ({
+      current: nativeRows
+        ? nativeList
+        : {
+            getState: () => list.current?.getState() ?? { scroll: 0, scrollLength: 0 },
+            scrollToOffset: (params) => list.current?.scrollToOffset(params),
+          },
+    }),
+    [nativeRows, nativeList],
+  );
   // The title's scroll is a tap's: it doesn't keep the pill.
-  useCompactTitleList({ list, find, scroll, onGoUp: pill.tapped });
+  useCompactTitleList({ list: titleList, find, scroll, onGoUp: pill.tapped });
 
   // Recommendations hold their screen position only while some of them are in sight: an Add
   // grows the list above them without pushing them down, and someone reading the rows above
@@ -507,8 +531,7 @@ export function PlaylistItems({
     () => ({ drag, recommendations: recommendationSelection }),
     [drag, recommendationSelection],
   );
-  const bodyHeight = Math.min(viewportHeight, shown.length * ROW);
-  const suggestionsTop = lead + (nativeRows ? bodyHeight : shown.length * ROW);
+  const suggestionsTop = lead + shown.length * ROW;
   useLayoutEffect(() => {
     // Before the head's height is known the section's place would read too high, as in sight.
     recommendationsTop.set(recommending && lead > 0 ? suggestionsTop : Number.POSITIVE_INFINITY);
@@ -746,53 +769,84 @@ export function PlaylistItems({
     [find, header, canAddSongs, found, selecting, playlistId, path],
   );
   if (PlaylistDetailViewport && nativeRows) {
+    // One native list (#2252): the head, the rows and Recommendations scroll as one, with no
+    // scroll view around it. Its offset reaches the title and the pill only when it crosses the
+    // head's or the suggestions' marks, or settles.
+    const step = 8;
+    const marks = [
+      ...Array.from({ length: Math.ceil(lead / step) + 1 }, (_, at) => at * step),
+      ...(recommending
+        ? Array.from(
+            { length: Math.ceil(viewportHeight / (step * 3)) + 1 },
+            (_, at) => Math.max(0, suggestionsTop - viewportHeight) + at * step * 3,
+          )
+        : []),
+    ];
     return (
       <FindFrame find={find}>
-        <Animated.ScrollView
-          ref={scrollRef}
-          nestedScrollEnabled
-          keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="on-drag"
+        <View
+          className="flex-1"
           onLayout={(event) => {
             const measured = event.nativeEvent.layout.height;
             setViewportHeight(measured);
             height.set(measured);
           }}
-          contentContainerStyle={{ paddingHorizontal: grid.margin, paddingBottom: bottomInset }}
-          contentOffset={{ x: 0, y: find.initialOffset }}
-          scrollEventThrottle={16}
         >
-          {listHeader}
-          <View style={{ height: bodyHeight }}>
-            <PlaylistDetailViewport
-              entryOf={shownEntry}
-              onSongSwipe={swipe}
-              onSongRemove={onSongRemove}
-              query={find.query}
-              selection={listSelection}
-              onMove={reorder}
-              key={playlistId}
-              items={shown}
-              finding={found !== null}
-              reorderable={reorderable}
-              onAction={(entry, action) => {
-                if (action === "open") onPlay(entry);
-                else if (action === "select") selection.start(entry);
-                else if (action === "more") menu(entry, { onSelect: () => selection.start(entry) });
-                else if (reorderable && (action === "moveUp" || action === "moveDown"))
-                  onRowAction(entry, action);
+          <PlaylistDetailViewport
+            handle={viewport}
+            restoreKey={"playlist:" + playlistId}
+            initialOffset={find.initialOffset}
+            marks={marks}
+            onOffset={(offset) => scroll.set(offset)}
+            head={<View style={{ paddingHorizontal: grid.margin }}>{listHeader}</View>}
+            foot={
+              <View
+                style={{
+                  paddingHorizontal: grid.margin,
+                  paddingBottom: bottomInset + (recommending ? FLOATING_PILL_ROOM : 0),
+                }}
+              >
+                {recommending && (
+                  <PlaylistRecommendations
+                    playlistId={playlistId}
+                    items={read}
+                    visit={suggestions}
+                    selection={recommendationSelection}
+                  />
+                )}
+              </View>
+            }
+            entryOf={shownEntry}
+            menuTargetOf={menuTargetOf}
+            onSongSwipe={swipe}
+            onSongRemove={onSongRemove}
+            query={find.query}
+            selection={listSelection}
+            onMove={reorder}
+            key={playlistId}
+            items={shown}
+            finding={found !== null}
+            reorderable={reorderable}
+            onAction={(entry, action) => {
+              if (action === "open") onPlay(entry);
+              else if (action === "select") selection.start(entry);
+              else if (action === "more") menu(entry, { onSelect: () => selection.start(entry) });
+              else if (reorderable && (action === "moveUp" || action === "moveDown"))
+                onRowAction(entry, action);
+            }}
+          />
+          {recommending && (
+            <GoToSuggestions
+              visit={suggestions}
+              wanted={pillWanted}
+              bottom={bottomInset}
+              onPress={() => {
+                pill.tapped();
+                void viewport.current?.scrollToFoot(!reduceMotion);
               }}
             />
-          </View>
-          {recommending && (
-            <PlaylistRecommendations
-              playlistId={playlistId}
-              items={read}
-              visit={suggestions}
-              selection={recommendationSelection}
-            />
           )}
-        </Animated.ScrollView>
+        </View>
       </FindFrame>
     );
   }

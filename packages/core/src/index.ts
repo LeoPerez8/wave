@@ -3002,7 +3002,7 @@ export type {
   PlayingSongCardVersion,
 } from "./playingSongCard.ts";
 export { collectionFixable, isCollectionKind } from "./itemActions.ts";
-export { downloadSlot, settleSlot } from "./collectionMenu.ts";
+export { downloadSlot, orderMenuEntries, settleSlot } from "./collectionMenu.ts";
 export type { DownloadSlotAction, DownloadSlotFacts, SlotRow } from "./collectionMenu.ts";
 export type { CollectionKind } from "./itemActions.ts";
 export { mixSectionOfId, mixSeedArtists } from "./discoverMixes.ts";
@@ -4536,7 +4536,13 @@ export {
   type MagicReserveSong,
   type MagicReserveSound,
 } from "./magicReserve.ts";
-export { acceptsNativeMenuCommand, NATIVE_MENU_ROWS, nativeMenuPlan } from "./nativeMenuPlan.ts";
+export {
+  acceptsNativeMenuCommand,
+  NATIVE_MENU_ROWS,
+  nativeMenuPlan,
+  nativeMenuRows,
+  nativeRowMenuPlan,
+} from "./nativeMenuPlan.ts";
 export type {
   NativeMenuCommand,
   NativeMenuEntry,

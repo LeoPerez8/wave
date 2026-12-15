@@ -182,3 +182,33 @@ test("a paused playlist's or album's line says Paused, and only its own (#1475)"
   for (const stop of stops) stop();
   assert.equal(paused.listenerCount(), 0);
 });
+
+test("a whole list follows every line at once and hears only when a line changed (#2252)", async () => {
+  const journal = makeExternalStore<readonly YtDownloadJournalJob[]>([job("a")]);
+  const progress = createListDownloadProgressStore({
+    journal,
+    subscribeMembership: () => () => {},
+    read: async () =>
+      new Map([
+        ["playlist:1", [{ kind: "song", videoId: "a" }]],
+        ["playlist:2", [{ kind: "song", videoId: "b" }]],
+      ]),
+  });
+  let heard = 0;
+  const stop = progress.subscribeAll(() => heard++);
+  await flush();
+  assert.equal(progress.lines().get("playlist:1")?.en, "Downloading · 0 of 1");
+  assert.equal(progress.lines().has("playlist:2"), false);
+  const before = heard;
+  const same = progress.lines();
+  journal.set([job("a", { phase: "transferring", received: 10 })]);
+  await flush();
+  assert.equal(heard, before);
+  assert.equal(progress.lines(), same);
+  journal.set([job("a", { phase: "cancelled" })]);
+  await flush();
+  assert.equal(heard, before + 1);
+  assert.equal(progress.lines().size, 0);
+  stop();
+  assert.equal(journal.listenerCount(), 0);
+});

@@ -23,7 +23,7 @@ export function NativeTabSurface({ name, ...props }: ViewProps & { name: string 
   const animatedProps = useAnimatedProps(() => ({
     presented: shownOnUi(name),
   }));
-  // The paged playlist viewport already restores by row id, including after eviction.
+  // The native playlist viewport restores its own place by row id, including after eviction.
   const savesOffset =
     name === "index" ||
     name === "library" ||

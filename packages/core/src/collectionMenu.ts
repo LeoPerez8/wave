@@ -55,3 +55,24 @@ export const settleSlot = <A, E>(
     return entry === undefined ? { kind: "waiting", action } : { kind: "settled", entry };
   });
 };
+
+/**
+ * A collection menu's entries in the order its sheet lists them: [actions] (Core's
+ * `itemActions`), its [downloads] right after Add to Playlist (none without it), then [extras]
+ * (a playlist's Graveyard), and Select last. The React menu and the native host's plan (#2252)
+ * list them alike.
+ */
+export const orderMenuEntries = <E extends { readonly action: string }>(
+  actions: readonly E[],
+  downloads: readonly E[],
+  extras: readonly E[],
+): E[] => {
+  const withDownloads = actions.flatMap((entry) =>
+    entry.action === "addToPlaylist" ? [entry, ...downloads] : [entry],
+  );
+  return [
+    ...withDownloads.filter((entry) => entry.action !== "select"),
+    ...extras,
+    ...withDownloads.filter((entry) => entry.action === "select"),
+  ];
+};
