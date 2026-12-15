@@ -21,15 +21,16 @@ import {
 } from "@wave/core";
 
 import { useCollaborations } from "@/collaboration/collaborativePlaylists";
+import { useDislikedSongs } from "@/library/dislikes";
 import { useFavoriteIds, useFavoriteWithoutFileVideos } from "@/library/favorites";
 import { useCurrentPath } from "@/library/routes";
 import { useLocalisation } from "@/localisation/localisation";
 import { WaveAccount } from "@/native/waveAccount";
 import { WaveNative, online, subscribeConnectivity } from "@/native/waveNative";
 import { useSightedStore } from "@/lib/screenSight";
-import { perfMark } from "@/perf/perf";
+import { PERF_ENABLED, perfMark } from "@/perf/perf";
 import { useCurrentPlayingIds } from "@/playback/hooks";
-import { planSongNow, songMenuActions } from "@/playback/itemActions";
+import { songMenuActions } from "@/playback/itemActions";
 import { unavailableStreamedVideos } from "@/playback/PlayHistory";
 import type { ActionItems } from "@/playback/actionTargets";
 import type { ListSelection } from "@/selection/useListSelection";
@@ -50,6 +51,7 @@ import {
 } from "@/ytmusic/YtDownloads";
 import { knownLibraryFinder } from "@/ytmusic/libraryFinder";
 import { useListDownloadLines } from "@/ytmusic/listDownloadProgress";
+import { ytSongMenuChoices } from "@/ytmusic/YtSongActions";
 
 import { FindFrame, FindHead, useFindInList } from "./FindInPlaylist";
 import { moveShownPlaylist } from "./playlistOrder";
@@ -60,7 +62,9 @@ import {
   type PlaylistMenuContext,
 } from "./playlistRowMenus";
 import { usePlaylistsMenuFacts } from "./playlistsMenuFacts";
+import { songRowMenuPlanner, songRowReleaseLabel } from "./playlistSongMenus";
 import { songCount } from "./TrackList";
+import { typedReleaseDates } from "./typedReleaseDates";
 import {
   ROW_FLAGS,
   nextViewportUpdate,
@@ -92,6 +96,12 @@ type NativeProps = ViewProps & {
   onCommand: (event: { nativeEvent: Command }) => void;
   onTiming: (event: {
     nativeEvent: {
+      /** A publish applied (#2252): its revision, and what it cost each side of the bridge. */
+      publish?: number;
+      decodeMs?: number;
+      diffMs?: number;
+      applyMs?: number;
+      rows?: number;
       phase?: string;
       atMs?: number;
       gesture: number;
@@ -206,6 +216,7 @@ function Viewport({
   }, []);
   useLayoutEffect(() => {
     const first = published.current === undefined;
+    const started = performance.now();
     const { update, published: next } = nextViewportUpdate(published.current, {
       session,
       rows,
@@ -214,7 +225,23 @@ function Viewport({
       restore: first && !mode.finding ? anchors.get(restoreKey) : null,
     });
     published.current = next;
-    if (update !== null) void WaveNative.publishPlaylistViewport(source, update);
+    if (update === null) return;
+    const deltaMs = performance.now() - started;
+    void WaveNative.publishPlaylistViewport(source, update);
+    // What each publish costs the JS side, for #2254's comparison (as Home's `home.publish`):
+    // its size is worked out only in perf builds.
+    if (PERF_ENABLED)
+      perfMark(
+        "playlists.publish",
+        JSON.stringify({
+          source,
+          revision: update.revision,
+          rows: update.rows?.ids.length ?? 0,
+          shown: next.order.length,
+          bytes: JSON.stringify(update).length,
+          serializeMs: deltaMs,
+        }),
+      );
   }, [source, session, rows, mode, checked, restoreKey]);
   useEffect(() => () => WaveNative.releasePlaylistViewport(source), [source]);
   useImperativeHandle(
@@ -267,6 +294,21 @@ function Viewport({
           latest.current.onNeedMenus?.(nativeEvent.first, nativeEvent.last);
       }}
       onTiming={({ nativeEvent: e }) => {
+        if (e.publish !== undefined) {
+          // The list's side of a publish: converted and diffed off the UI thread, then applied.
+          perfMark(
+            "playlists.apply",
+            JSON.stringify({
+              source,
+              revision: e.publish,
+              rows: e.rows,
+              decodeMs: e.decodeMs,
+              diffMs: e.diffMs,
+              applyMs: e.applyMs,
+            }),
+          );
+          return;
+        }
         if (e.phase !== undefined) {
           perfMark("menu." + e.phase, JSON.stringify({ gesture: e.gesture, atMs: e.atMs }));
           return;
@@ -486,14 +528,12 @@ function applyDrop<T>(
     move(from, to);
 }
 
-/** How many rows around those asking get their menus planned at once. */
-const MENU_REACH = 60;
-
 /**
  * A playlist's songs as one native list (#2252): its head (title, Find, Add Songs) first, its
- * rows, and Recommendations last, all in one vertical RecyclerView. Each row's menu is planned
- * from what is in memory (Core's `itemActions`) for the rows the list shows or is touched on,
- * ahead of the hold; a hold before its plan arrives opens the React menu instead.
+ * rows, and Recommendations last, all in one vertical RecyclerView. Every row's menu is planned
+ * ahead of any hold from what is in memory, as its React menu would open (`songRowMenuPlanner`:
+ * each distinct plan once), so a hold on any row opens the native host with no JS between; only
+ * a row with no native menu (an unavailable entry) opens the React menu.
  */
 export function PlaylistDetailViewport({
   items,
@@ -511,6 +551,7 @@ export function PlaylistDetailViewport({
   foot,
   restoreKey,
   initialOffset = 0,
+  minHeight,
   marks,
   onOffset,
   handle,
@@ -531,6 +572,8 @@ export function PlaylistDetailViewport({
   foot?: ReactNode;
   restoreKey?: string;
   initialOffset?: number;
+  /** Find's least content height (dp), so its field can scroll away; none when pinned. */
+  minHeight?: number | undefined;
   marks?: readonly number[];
   onOffset?: (offset: number) => void;
   handle?: Ref<ViewportHandle>;
@@ -549,9 +592,52 @@ export function PlaylistDetailViewport({
   const here = useCurrentPath();
   const { directionsOf, settings } = useRowDirections(ytMusic);
   const selecting = !!selection?.selecting;
-  const [menuRows] = useState(menuRowsCache);
-  // The rows whose menus are planned: those shown or touched, and their neighbours.
-  const [planned, setPlanned] = useState<{ first: number; last: number } | null>(null);
+  const disliked = useDislikedSongs();
+  const typed = typedReleaseDates.useValue();
+  const find = knownLibraryFinder();
+  const [planner] = useState(songRowMenuPlanner);
+  // Every row's menu, planned ahead of any hold: each distinct plan once (Core's keys).
+  const menus = useMemo(() => {
+    const planned = new Map<number, readonly NativeMenuRow[] | null>();
+    if (selecting) return planned;
+    const context = {
+      here,
+      language,
+      ytMusic,
+      pending,
+      marks: { favorites, disliked },
+      find,
+    };
+    for (const item of items)
+      planned.set(item.itemId, planner(item, menuTargetOf?.(item) ?? null, context));
+    return planned;
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- downloads: a missing or streamed song's download entries follow it
+  }, [
+    items,
+    selecting,
+    here,
+    language,
+    ytMusic,
+    pending,
+    favorites,
+    disliked,
+    find,
+    downloads,
+    menuTargetOf,
+    planner,
+  ]);
+  // Each row's own Release Date label, apart: it follows the dates, not the stars or downloads.
+  const releaseLabels = useMemo(
+    () =>
+      new Map(
+        items.map((item) => [
+          item.itemId,
+          songRowReleaseLabel(menuTargetOf?.(item) ?? null, find, language),
+        ]),
+      ),
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- typed: the dates the owner typed
+    [items, menuTargetOf, find, language, typed],
+  );
   const page = useMemo(() => {
     const swipes = new Map<number, Map<string, RowMenuAction>>();
     const describeSwipe = (action: RowMenuAction | null) =>
@@ -566,8 +652,7 @@ export function PlaylistDetailViewport({
       unplayable,
       language,
     };
-    const find = knownLibraryFinder() ?? (() => null);
-    const rows = items.map((item, index): ViewportRow => {
+    const rows = items.map((item): ViewportRow => {
       const source =
         item.source === "library"
           ? { kind: "library" as const, song: item.track }
@@ -591,22 +676,7 @@ export function PlaylistDetailViewport({
         source,
         unreachable ? { ...state, unavailable: true } : state,
       );
-      const target =
-        planned !== null && index >= planned.first && index <= planned.last && !selecting
-          ? (menuTargetOf?.(item) ?? null)
-          : null;
-      let menu: readonly NativeMenuRow[] | null = null;
-      if (target !== null)
-        menu = menuRows(
-          planSongNow(target, here, find, {
-            selectable: true,
-            ytMusic,
-            downloads: true,
-            streamedArtists: true,
-            pending,
-          }).map(({ action }) => ({ action })),
-          language,
-        );
+      const menu = menus.get(item.itemId) ?? null;
       const row: ViewportRow = {
         id: item.itemId,
         title: shown.title,
@@ -628,6 +698,10 @@ export function PlaylistDetailViewport({
         left: null,
         right: null,
         menu,
+        releaseLabel:
+          menu?.some((entry) => entry.action === "releaseDate") === true
+            ? (releaseLabels.get(item.itemId) ?? "")
+            : "",
       };
       if (!onSongSwipe || selecting || shown.disabled || state.unavailable || unreachable)
         return row;
@@ -659,10 +733,8 @@ export function PlaylistDetailViewport({
     entryOf,
     onSongSwipe,
     selecting,
-    planned,
-    menuTargetOf,
-    here,
-    menuRows,
+    menus,
+    releaseLabels,
   ]);
   const base = useModeBase();
   const mode = useMemo(
@@ -675,8 +747,9 @@ export function PlaylistDetailViewport({
       reorderable: reorderable && !finding,
       initialOffset,
       marks: marks ?? [],
+      minHeight: minHeight ?? 0,
     }),
-    [base, finding, query, reorderable, initialOffset, marks],
+    [base, finding, query, reorderable, initialOffset, marks, minHeight],
   );
   const checked = useMemo(
     () =>
@@ -694,13 +767,6 @@ export function PlaylistDetailViewport({
       foot={foot}
       handle={handle}
       onOffset={onOffset}
-      onNeedMenus={(first, last) =>
-        setPlanned((current) =>
-          current !== null && first >= current.first && last <= current.last
-            ? current
-            : { first: Math.max(0, first - MENU_REACH), last: last + MENU_REACH },
-        )
-      }
       dispatch={(event) => {
         if (event.action === "move") {
           if (onMove && reorderable && !finding && !selection?.selecting)
@@ -742,16 +808,21 @@ export function PlaylistDetailViewport({
             (item.source === "stream" && unavailableStreamedVideos.get().has(item.song.videoId)))
         )
           return;
-        // A hold before its plan came opens the React menu.
+        // A row with no native menu (an unavailable entry) opens the React one.
         if (event.action === "hold") return onAction(item, "more");
         if (event.item !== undefined && event.action !== "moveUp" && event.action !== "moveDown") {
           const target = menuTargetOf?.(item) ?? null;
           if (target === null) return;
           if (event.action === "select") return onAction(item, "select");
-          // Planned again from the state at the tap (#1643): the entry runs as planned now.
-          songMenuActions(target, { finish: () => {}, onSelect: () => onAction(item, "select") })
-            .find((entry) => entry.action === event.action)
-            ?.onPress();
+          const onSelect = () => onAction(item, "select");
+          // Planned again from the state at the tap (#1643): the entry runs as planned now, by
+          // the menu its React row opens (a streamed song's is `openYtSongActions`').
+          const [only] = target.kind === "track" ? target.items : [];
+          const entries =
+            item.source === "stream"
+              ? ytSongMenuChoices(item.song, { playlistItem: only?.playlistItem, onSelect })
+              : songMenuActions(target, { finish: () => {}, onSelect });
+          entries.find((entry) => entry.action === event.action)?.onPress();
           return;
         }
         onAction(item, event.action);

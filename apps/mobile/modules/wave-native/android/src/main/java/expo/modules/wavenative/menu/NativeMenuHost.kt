@@ -55,10 +55,6 @@ class NativeMenuRequest(
  * the Activity's content view, so it lives and dies with the window and never leaks it.
  */
 object NativeMenus {
-  /** Kept for callers not yet moved; every native gesture is numbered by [NativeGestures]. */
-  @Deprecated("Every native gesture is numbered by NativeGestures", ReplaceWith("NativeGestures.next()", "expo.modules.wavenative.NativeGestures"))
-  fun nextGesture(): Long = NativeGestures.next()
-
   /** How the host resolves the app's typeface, once per host (React Native's Inter). */
   var typeface: (Context) -> Typeface = { context ->
     runCatching { ReactFontManager.getInstance().getTypeface("Inter", Typeface.NORMAL, context.assets) }

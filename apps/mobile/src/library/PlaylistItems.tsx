@@ -796,6 +796,7 @@ export function PlaylistItems({
             handle={viewport}
             restoreKey={"playlist:" + playlistId}
             initialOffset={find.initialOffset}
+            minHeight={find.minHeight}
             marks={marks}
             onOffset={(offset) => scroll.set(offset)}
             head={<View style={{ paddingHorizontal: grid.margin }}>{listHeader}</View>}

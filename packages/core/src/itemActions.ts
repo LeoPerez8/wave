@@ -516,6 +516,47 @@ export const itemActions = <A extends LibraryArtistRef = LibraryArtistRef>(
   return entries;
 };
 
+/**
+ * A key two one-song menus share only when `itemActions` plans the same entries for both, in
+ * the same order: a list of thousands of songs plans each key once and every row with it shares
+ * that plan (#2252). It names what the plan turns on, not the song: an album or artists count
+ * only as whether Go to leads anywhere from [ActionSubject.here]. Null for any other subject (a
+ * selection, several items, another kind), which is planned on its own.
+ */
+export const songMenuKey = <A extends LibraryArtistRef>(
+  subject: ActionSubject<A>,
+): string | null => {
+  const { kind, items, here } = subject;
+  const [only] = items;
+  const surface = subject.surface ?? "menu";
+  if (kind !== "track" || items.length !== 1 || only === undefined || surface !== "menu")
+    return null;
+  const streamed = only.streamed === true;
+  const goToArtist = streamed
+    ? streamedGoToArtist(items, subject) !== undefined
+    : artistLink(sharedArtists(items), here) !== undefined;
+  return [
+    subject.ytMusic === undefined ? "u" : +subject.ytMusic,
+    +(subject.selectable === true),
+    +(subject.onlineLookups === true),
+    +(subject.missingSound === true),
+    +(subject.playing === true),
+    +(subject.ownMagicQueue === true),
+    +!!only.favorite,
+    +!!only.disliked,
+    +!!only.inPlaylist,
+    +(only.upNext === true),
+    only.missing === true
+      ? `m${ytDownloadActions(only.download ?? null, { inLibrary: false }).join("+")}`
+      : "f",
+    +streamed,
+    +(only.unsearched === true),
+    +fixableSong(only),
+    +(only.albumId !== undefined && !isDetailPath(here, "album", only.albumId)),
+    +goToArtist,
+  ].join("");
+};
+
 /** One entry of a YT Music song's menu; Go to entries carry where they lead. */
 export type YtSongActionEntry<A> =
   | SongEditEntry
@@ -665,6 +706,42 @@ export const ytSongMenu = <A>(
   ...ytSongActions(artists, options),
   ...ytDownloadActions(download, { inLibrary }).map((action) => ({ action })),
 ];
+
+/**
+ * A key two YT Music songs' menus share only when `ytSongMenu` plans the same entries for both,
+ * in the same order (#2252): what the plan turns on, not the song (an album only as whether Go
+ * to Album shows, its artists only as whether Go to Artist does).
+ */
+export const ytSongMenuKey = <A>(
+  artists: StreamedArtistLink<A> | undefined,
+  {
+    inPlaylist = false,
+    favorite,
+    disliked,
+    album,
+    ytAlbumHere,
+    ytMusic = false,
+    selectable = false,
+    playing = false,
+    surface = "phone",
+    missingSound = false,
+  }: YtSongActionOptions,
+  download: YtDownloadStatus | null,
+  inLibrary: boolean,
+): string =>
+  [
+    +(artists !== undefined && artists.kind !== "here"),
+    +inPlaylist,
+    favorite === undefined ? "u" : +favorite,
+    disliked === undefined ? "u" : +disliked,
+    +(ytMusic && album !== undefined && album !== null && album !== "" && album !== ytAlbumHere),
+    +ytMusic,
+    +selectable,
+    +playing,
+    surface === "phone" ? "p" : "d",
+    +missingSound,
+    ytDownloadActions(download, { inLibrary }).join("+"),
+  ].join("");
 
 /** One of the entries a YT Music album's menu plans itself (`ytAlbumMenu`). */
 export type YtAlbumActionEntry<A> =

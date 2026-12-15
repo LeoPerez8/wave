@@ -1038,9 +1038,11 @@ export {
   itemActions,
   playlistCoverActions,
   splitActionBar,
+  songMenuKey,
   ytAlbumMenu,
   ytSongActions,
   ytSongMenu,
+  ytSongMenuKey,
 } from "./itemActions.ts";
 export type {
   ActionItem,
@@ -1786,6 +1788,7 @@ export type {
 export {
   FAVORITES_ORIGIN,
   favoritesDownload,
+  favoritesDownloadable,
   favoritesDownloadButton,
   favoritesMenuDownloads,
 } from "./favoritesDownload.ts";
