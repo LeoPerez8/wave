@@ -27,9 +27,11 @@ for free turns, about 20 of them on a 10,000-song Library, so complete results a
   such edits, the next patch prepares the source afresh and drops them.
 - Ranking no longer makes an object per match: a match is compared with the last kept one first
   (`addHit`).
-- `useLocalResults` searches in the keystroke's render for up to 16 ms instead of one step, so
+- `useLocalResults` searches in the keystroke's render for up to 4 ms instead of one step, so
   the whole ranking normally shows with the keystroke. Anything left goes on in 6 ms free turns,
-  and a partial ranking still never shows.
+  and a partial ranking still never shows (Render budget, below).
+- A scan batch of up to 256 rows goes in place like a single edit: its rows leave and come back
+  ranked between their kept neighbours, and only they are prepared and filed (Write tax, below).
 - Stopping the index (`startSearchIndex`'s stop) keeps what was built out of sight. Started again
   with the Library's version unchanged (`libraryChangeVersion`, moved by every published change),
   the warm index shows at once and nothing is read again. A change missed while stopped still
@@ -78,6 +80,60 @@ half of the Library) reports one more row: cold keystrokes p50 5.0 ms → 0.1 ms
 
 Memory: the lookup adds about 1.8 MB of heap for the 10,000-song Library above (catalog heap 6.1 MB
 → 7.9 MB, `--expose-gc`, after GC).
+
+## Write tax
+
+The lookup is paid for on every Library change. `node bench/searchWriteTax.ts 10000 7` times each
+change on the bench's 10,000-song Library (11,900 entries) against the catalogue before #2248,
+vendored as `packages/core/bench/before2248/` from `origin/main` at `527751cc3`. Each run builds a
+fresh catalogue in the app's 250-entry steps, then patches in a scan batch of 200 retitled songs,
+a tag edit (one song's artist and album), a download landing and a deletion, each prepared to the
+end. Seven counted runs after one warm-up of each, alternating; median (range), nearest rank.
+Desktop, Node 24, with other lanes loading the CPU, so read the ratios:
+
+| Change                 |           Before #2248 |                   #2248 | Entries filed |
+| ---------------------- | ---------------------: | ----------------------: | ------------: |
+| Full build (full scan) | 36.0 ms (28.7–53.6 ms) | 70.6 ms (55.0–106.1 ms) |        11,900 |
+| Scan batch, 200 songs  |    7.5 ms (5.7–9.8 ms) |     4.0 ms (2.7–8.7 ms) |           200 |
+| Tag edit, one song     |    0.1 ms (0.0–0.2 ms) |     0.1 ms (0.0–0.1 ms) |             1 |
+| Download landing       |    4.2 ms (2.4–6.3 ms) |    0.1 ms (0.1–10.1 ms) |             1 |
+| Deletion               |    0.0 ms (0.0–0.1 ms) |     0.0 ms (0.0–0.0 ms) |             0 |
+| 39 cold keystrokes     | 47.6 ms (38.7–58.9 ms) |   18.1 ms (9.9–56.9 ms) |               |
+
+- **Full build: about 2× the old one.** Filing every entry under its words' first letters costs
+  about as much again as preparing it. A full read runs in 6 ms idle slices, once per start, and
+  a restart with the Library unchanged reuses the warm index, so this lands off the keystroke
+  path. On the weak emulator a 10,000-song build is several times slower: Pending (#2254).
+- **Scan batch: was 4× the old one, now cheaper.** The first measurement (quieter machine) gave
+  7.6 ms → 31.8 ms: a batch of more than one row fell back to preparing the whole source again,
+  which reused the prepared entries but filed all 10,000 of them in a new lookup. A batch now goes
+  in place (`placeRows` in `searchCatalog.ts`) and files only its own rows. The old catalogue
+  walked the whole source too, so the batch is now cheaper than before #2248.
+- **Tag edit, download, deletion: one entry each.** A download used to prepare the whole source
+  again (the old 4.2 ms); it now goes in place.
+- Bounds: `packages/core/bench/searchWriteTax.test.ts` fails if a change files more than its own
+  rows (a batch of 200 at most 200, one edit or download at most 1, a deletion none) or, over five
+  runs, if a batch's median passes 25% of the build's or a single change's 5%.
+
+**Verdict: kept.** The write tax doesn't cancel the read win. The build costs about 35 ms more
+on each full read (a start, or a change missed while stopped), in idle slices; each keystroke saves about a millisecond at the median and a few
+at the p90 (below), on the tap-to-pixel path. Incremental changes now cost the same as before
+#2248 or less. Serialization: none; the lookup is JS objects in Core, with no JS↔native crossing.
+
+## Render budget
+
+A keystroke's cost with the lookup (`node bench/searchCatalog.ts 10000`, cold: no earlier query
+narrows it, 39 queries of first letters and words typed letter by letter, limit 50, the same
+loaded desktop): p50 0.0 ms, p90 2.9 ms, longest 4.7 ms. The whole scan: p50 1.5 ms, p90 5.1 ms,
+longest 7.9 ms.
+
+`useLocalResults` used to search in the keystroke's own render for up to 16 ms: a broad first
+letter could hold the frame that echoes the typed letter for a whole frame. With the lookup, the
+median keystroke needs well under a millisecond and the p90 about 3 ms on desktop, so the render
+now searches for at most 4 ms. On Hermes, several times slower, typed refinements still finish in
+the render; a broad first letter goes on in 6 ms free turns and shows complete a frame or two
+later, never as a partial ranking. `useLocalResults.test.ts` checks the bound. Lab: the weak
+emulator's keystroke-to-results p90 and the share finishing in the render are Pending (#2254).
 
 ## What's left
 
