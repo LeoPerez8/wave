@@ -1,5 +1,5 @@
 // Run in a clean, exclusively held lane, at the measured experimental revision.
-// node scripts/perf/isolation.ts <arm> [timing|stall|bytes] [out.json executable ...args]
+// node scripts/perf/isolation.ts <arm> [timing|stall|bytes|download] [out.json executable ...args]
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { closeSync, existsSync, openSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
@@ -40,9 +40,40 @@ type Source = { path: string; from?: string; replace?: readonly [string, string]
 /** A single integration revision, varying only the factor under test. */
 export function isolatedArm(name: string, mode = "timing") {
   if (!arms.includes(name)) throw new Error("Unknown arm. Choose " + arms.join(", "));
-  if (!["timing", "stall", "bytes"].includes(mode))
-    throw new Error("Expected timing, stall or bytes");
+  if (!["timing", "stall", "bytes", "download"].includes(mode))
+    throw new Error("Expected timing, stall, bytes or download");
   const sources: Source[] = [];
+  if (mode === "download")
+    sources.push(
+      {
+        path: "apps/mobile/modules/wave-native/android/src/main/java/expo/modules/wavenative/download/AndroidDownloads.kt",
+        replace: [
+          "private val ytAudio by lazy { YtAudioDownload(ytStreams) }",
+          readFileSync(new URL("fixtureStreams.kt.txt", import.meta.url), "utf8").trim(),
+        ],
+      },
+      {
+        path: mobile + "ytmusic/YtDownloads.ts",
+        replace: [
+          "const saved = yield* optional(store.savedLyrics(song.videoId));",
+          `if (song.videoId === "WaveLab2254") return { ...ytDownloadTags(song, null, null, null), releaseDate: null };
+    const saved = yield* optional(store.savedLyrics(song.videoId));`,
+        ],
+      },
+      {
+        path: mobile + "services.ts",
+        replace: [
+          'afterFirstSettled("downloads", () => startDownloads(true));',
+          `afterFirstSettled("downloads", () => {
+      startDownloads(true);
+      (require("@/ytmusic/YtDownloads") as typeof import("@/ytmusic/YtDownloads")).downloadYtSong({
+        videoId: "WaveLab2254", title:"Transfer 2254", artists:["Lab"], album:null, albumId:null,
+        durationMs:180000, artworkUrl:null, explicit:false, videoType:"MUSIC_VIDEO_TYPE_ATV"
+      });
+    });`,
+        ],
+      },
+    );
   const active = (...names: string[]) => name === "combined" || names.includes(name);
   if (!active("library", "library-menus"))
     sources.push({
