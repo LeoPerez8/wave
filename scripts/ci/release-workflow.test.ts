@@ -667,8 +667,12 @@ describe("desktop release publication", () => {
   });
 });
 
-it("starts native tests after shared checks independently of the unsigned candidate", () => {
-  assert.deepEqual(needsOf("native-tests").toSorted(), ["changes", "checks", "source"]);
+it("starts native tests with shared checks and the unsigned candidate", () => {
+  assert.deepEqual(needsOf("native-tests").toSorted(), ["changes", "source"]);
+  assert.match(
+    job("native-tests"),
+    /success\(\) && needs\.source\.result == 'success' && needs\.changes\.result == 'success'/,
+  );
   assert.ok(needsOf("mobile").includes("native-tests"));
   assert.ok(needsOf("mobile").includes("android-build"));
 });

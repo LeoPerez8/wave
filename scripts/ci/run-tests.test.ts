@@ -337,7 +337,7 @@ describe("test execution", () => {
         code: 0,
         times: files.map((file) => ({
           file,
-          ms: file === "slow.ts" ? 14001 : file === "packages/core/other.ts" ? 10001 : 1,
+          ms: file === "slow.ts" ? 30000 : file === "packages/core/other.ts" ? 10001 : 1,
         })),
       };
     });
@@ -349,7 +349,7 @@ describe("test execution", () => {
     assert.equal(result.failed, false);
     assert.deepEqual(
       result.times.map((v) => v.ms),
-      [1, 1, 14001, 10001],
+      [1, 1, 30000, 10001],
     );
     assert.deepEqual(result.missing, []);
   });
