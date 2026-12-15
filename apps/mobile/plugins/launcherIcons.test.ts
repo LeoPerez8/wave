@@ -96,14 +96,14 @@ describe("addLauncherAliases", () => {
     assert.ok(names.includes(".LauncherIcon_vivid39_white"));
   });
 
-  test("every alias of the 25 inks before the oranges keeps its name, so nobody's icon goes missing (#1005)", () => {
+  test("every alias of the 27 earlier inks keeps its name, so nobody's icon goes missing (#1005)", () => {
     const names = new Set(
       (application(addLauncherAliases(prebuildManifest()))["activity-alias"] ?? []).map(
         (alias) => alias.$?.["android:name"],
       ),
     );
-    for (const primary of [...EARLIER_INKS, "white"])
-      for (const secondary of [...EARLIER_INKS, "white"])
+    for (const primary of [...EARLIER_INKS, "white", "vivid39", "vivid49"])
+      for (const secondary of [...EARLIER_INKS, "white", "vivid39", "vivid49"])
         assert.ok(names.has(`.LauncherIcon_${primary}_${secondary}`), `${primary}_${secondary}`);
   });
 

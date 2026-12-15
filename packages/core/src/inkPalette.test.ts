@@ -147,7 +147,7 @@ test("the palette supplies 64 inks, the first 27 where they were, and all 4096 u
   assert.equal(new Set(INK_PAIRS.map((pair) => pair.id)).size, 4096);
   for (const primary of INK_PALETTE) {
     for (const secondary of INK_PALETTE) {
-      const pair = INK_PAIRS.find((pair) => pair.id === `${primary.id}_${secondary.id}`);
+      const pair = INK_PAIRS.find((candidate) => candidate.id === `${primary.id}_${secondary.id}`);
       assert.deepEqual(pair, { id: `${primary.id}_${secondary.id}`, primary, secondary });
       assert.match(pair.id, /^[a-z][a-z0-9_]*$/);
     }

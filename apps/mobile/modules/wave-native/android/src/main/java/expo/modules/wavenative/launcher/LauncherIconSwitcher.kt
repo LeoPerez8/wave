@@ -66,14 +66,14 @@ class LauncherIconSwitcher(
       appliedAlias = LauncherIconRecord.reconciled(preferences, installedAt)
       restored = true
     }
-    if (target == appliedAlias || !target.startsWith("LauncherIcon_")) return
+    if (target == appliedAlias || !target.startsWith(ALIAS_PREFIX)) return
     // Only enabled entries can need disabling. Query them once instead of reading
     // every disabled alias individually or moving the full palette across the bridge.
     val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(context.packageName)
     @Suppress("DEPRECATION")
     val enabled = packageManager.queryIntentActivities(intent, 0)
       .map { it.activityInfo.name.removePrefix("${context.packageName}.") }
-      .filter { it.startsWith("LauncherIcon_") }
+      .filter { it.startsWith(ALIAS_PREFIX) }
     val aliases = (enabled + target).distinct()
     val changes = LauncherAliases.plan(target, aliases, appliedAlias) { isEnabled(component(it)) }
     // Clear the durable marker before changing PackageManager, so an interrupted switch retries.
@@ -123,6 +123,8 @@ class LauncherIconSwitcher(
   override fun onActivityDestroyed(activity: Activity) = Unit
 
   companion object {
+    private const val ALIAS_PREFIX = "LauncherIcon_"
+
     /**
      * The activity that [launchComponent] opens: MainActivity behind a launcher
      * alias. Notifications point at it, so they keep opening Wave after the
