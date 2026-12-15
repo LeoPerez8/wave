@@ -17,14 +17,14 @@ merged at 05:17:39 UTC. The public `v1.73.0-ti` release at 05:35:13 UTC is an in
 delivery and does not stop this scope's clock. Workflow 49476942182 completed at 06:27:49 UTC,
 **1m 31s after** the APK was downloadable; workflow completion is not the delivery stop.
 
-| Evidence | UTC | Identity / result |
-|---|---|---|
-| Authorization | 02:35:17 | #2268 / #2261 scope approval |
-| #2264 merge | 05:17:39 | PR #2264 |
-| Intermediate public APK | 05:35:13 | `v1.73.0-ti`; rejected as stop because #2263 was absent |
-| #2266 merge | 06:10:01 | PR #2266, tip `853997614ad43ea378b493476f44d5a00552dbe8` |
-| Final APK public | 06:26:18 | `v1.74.0-ti`, 79,910,888 bytes, SHA above |
-| Final workflow ended | 06:27:49 | run [49476942182](https://github.com/LeoPerez8/wave/actions/runs/49476942182); excluded from stop |
+| Evidence                | UTC      | Identity / result                                                                                 |
+| ----------------------- | -------- | ------------------------------------------------------------------------------------------------- |
+| Authorization           | 02:35:17 | #2268 / #2261 scope approval                                                                      |
+| #2264 merge             | 05:17:39 | PR #2264                                                                                          |
+| Intermediate public APK | 05:35:13 | `v1.73.0-ti`; rejected as stop because #2263 was absent                                           |
+| #2266 merge             | 06:10:01 | PR #2266, tip `853997614ad43ea378b493476f44d5a00552dbe8`                                          |
+| Final APK public        | 06:26:18 | `v1.74.0-ti`, 79,910,888 bytes, SHA above                                                         |
+| Final workflow ended    | 06:27:49 | run [49476942182](https://github.com/LeoPerez8/wave/actions/runs/49476942182); excluded from stop |
 
 Seven local gates ran, two on superseded work. Across the two pull requests, reviewed commits to
 merges took 200m22s. These are elapsed wall-clock facts from the parent issue and GitHub records;
@@ -66,3 +66,5 @@ scope, use the later of the successful public release and completed signed APK u
 workflow end is recorded separately. Compute elapsed durations from UTC instants so midnight
 crossings work. When work overlaps, retain each interval and report wall time and summed compute
 separately; never add overlapping elapsed intervals to the critical path.
+
+Use the same release tag as identity on both release-public and apk-uploaded. Record signed=true only for a verified signed upload and outcome=success on both observations. The first complete pair after the last scope merge ends the clock. Record intermediate releases under separate scopes when a change is still waiting on a future merge. Include cache (cold or warm), runner profile and numeric load when observed.

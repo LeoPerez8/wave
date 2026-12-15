@@ -23,6 +23,9 @@ export interface DeliveryEvent {
   build?: "full" | "repack";
   signed?: boolean;
   commit?: string;
+  cache?: "warm" | "cold";
+  runner?: string;
+  load?: number;
 }
 
 export interface DeliveryReport {
@@ -52,15 +55,37 @@ export function buildDeliveryReport(
   scope: string,
   input: readonly DeliveryEvent[],
 ): DeliveryReport {
-  const events = input.filter((event) => event.scope === scope).slice().sort((a, b) => time(a) - time(b));
+  const events = input
+    .filter((event) => event.scope === scope)
+    .slice()
+    .sort((a, b) => time(a) - time(b));
   const authorization = events.find((event) => event.kind === "authorization");
-  const deliveries = events.filter(
-    (event) =>
-      (event.kind === "release-public" || event.kind === "apk-uploaded") &&
-      event.outcome === "success" &&
-      (event.kind !== "apk-uploaded" || event.signed === true),
+
+  const merge = events.findLast((event) => event.kind === "merged");
+  const earliest = Math.max(
+    authorization ? time(authorization) : -Infinity,
+    merge ? time(merge) : -Infinity,
   );
-  const delivery = deliveries.sort((a, b) => time(a) - time(b)).at(-1) ?? null;
+  const releases = new Map<string, DeliveryEvent>();
+  const uploads = new Map<string, DeliveryEvent>();
+  let delivery: DeliveryEvent | null = null;
+  for (const event of events) {
+    if (!event.identity || time(event) < earliest || event.outcome !== "success") continue;
+    if (event.kind === "release-public") releases.set(event.identity, event);
+    else if (event.kind === "apk-uploaded" && event.signed) uploads.set(event.identity, event);
+    else continue;
+    const release = releases.get(event.identity);
+    const upload = uploads.get(event.identity);
+    if (
+      !release ||
+      !upload ||
+      (release.commit && upload.commit && release.commit !== upload.commit)
+    )
+      continue;
+    const build = upload.build ?? release.build;
+    delivery = build ? { ...event, build } : event;
+    break;
+  }
   const authorizedAt = authorization?.at ?? null;
   const deliveredAt = delivery?.at ?? null;
   const elapsedMs = authorizedAt && deliveredAt ? time(delivery!) - Date.parse(authorizedAt) : null;
@@ -93,11 +118,25 @@ export function buildDeliveryReport(
   const executionComputeMs = attempts.reduce((sum, item) => sum + (item.executionMs ?? 0), 0);
   const unknowns: string[] = [];
   if (!authorization) unknowns.push("Authorization timestamp is missing.");
-  if (!delivery) unknowns.push("No successful public release or completed APK upload was recorded.");
-  if (!events.some((event) => event.kind === "queued")) unknowns.push("Queue intervals are unknown.");
-  if (!events.some((event) => event.kind === "started")) unknowns.push("Execution intervals are unknown.");
-  if (!events.some((event) => event.kind === "workflow-ended")) unknowns.push("Workflow end is unknown.");
-  return { scope, authorizedAt, deliveredAt, elapsedMs, delivery, events, attempts, executionComputeMs, unknowns };
+  if (!delivery)
+    unknowns.push("No successful public release with a matching signed APK upload was recorded.");
+  if (!events.some((event) => event.kind === "queued"))
+    unknowns.push("Queue intervals are unknown.");
+  if (!events.some((event) => event.kind === "started"))
+    unknowns.push("Execution intervals are unknown.");
+  if (!events.some((event) => event.kind === "workflow-ended"))
+    unknowns.push("Workflow end is unknown.");
+  return {
+    scope,
+    authorizedAt,
+    deliveredAt,
+    elapsedMs,
+    delivery,
+    events,
+    attempts,
+    executionComputeMs,
+    unknowns,
+  };
 }
 
 export function parseDeliveryEvents(text: string): DeliveryEvent[] {
@@ -110,14 +149,25 @@ export function parseDeliveryEvents(text: string): DeliveryEvent[] {
         kind: parsed.kind as DeliveryKind,
         at: String(parsed.at ?? ""),
         source: String(parsed.source ?? ""),
+        ...(parsed.cache === "warm" || parsed.cache === "cold" ? { cache: parsed.cache } : {}),
+        ...(typeof parsed.runner === "string" ? { runner: parsed.runner } : {}),
+        ...(typeof parsed.load === "number" ? { load: parsed.load } : {}),
         ...(typeof parsed.identity === "string" ? { identity: parsed.identity } : {}),
         ...(typeof parsed.attempt === "number" ? { attempt: parsed.attempt } : {}),
-        ...(typeof parsed.outcome === "string" ? { outcome: parsed.outcome as DeliveryEvent["outcome"] } : {}),
+        ...(typeof parsed.outcome === "string"
+          ? { outcome: parsed.outcome as NonNullable<DeliveryEvent["outcome"]> }
+          : {}),
         ...(parsed.build === "full" || parsed.build === "repack" ? { build: parsed.build } : {}),
         ...(typeof parsed.signed === "boolean" ? { signed: parsed.signed } : {}),
         ...(typeof parsed.commit === "string" ? { commit: parsed.commit } : {}),
       };
-      if (!value.scope || !value.kind || !value.at || !value.source || !Number.isFinite(Date.parse(value.at)))
+      if (
+        !value.scope ||
+        !value.kind ||
+        !value.at ||
+        !value.source ||
+        !Number.isFinite(Date.parse(value.at))
+      )
         throw new Error("scope, kind, valid at, and source are required");
       return [value];
     } catch (error) {
@@ -130,8 +180,22 @@ export function parseDeliveryEvents(text: string): DeliveryEvent[] {
 export function encodeDeliveryEvent(event: DeliveryEvent): string {
   if (!event.scope || !event.kind || !Number.isFinite(Date.parse(event.at)) || !event.source)
     throw new Error("scope, kind, valid at, and source are required");
-  const { scope, kind, at, source, identity, attempt, outcome, build, signed, commit } = event;
-  return `${JSON.stringify({ scope, kind, at, source, identity, attempt, outcome, build, signed, commit })}\n`;
+  const {
+    scope,
+    kind,
+    at,
+    source,
+    identity,
+    attempt,
+    outcome,
+    build,
+    signed,
+    commit,
+    cache,
+    runner,
+    load,
+  } = event;
+  return `${JSON.stringify({ scope, kind, at, source, identity, attempt, outcome, build, signed, commit, cache, runner, load })}\n`;
 }
 
 async function main(args: string[]): Promise<void> {
@@ -149,7 +213,7 @@ async function main(args: string[]): Promise<void> {
     return;
   }
   throw new Error(
-    'Usage: node scripts/ci/delivery-report.ts capture <events.jsonl> \'<event-json>\' | report <scope> <events.jsonl> [report.md]',
+    "Usage: node scripts/ci/delivery-report.ts capture <events.jsonl> '<event-json>' | report <scope> <events.jsonl> [report.md]",
   );
 }
 
@@ -162,24 +226,54 @@ if (process.argv[1]?.replaceAll("\\", "/").endsWith("/scripts/ci/delivery-report
 
 export function formatDeliveryReport(report: DeliveryReport): string {
   const duration = report.elapsedMs === null ? "unknown" : formatDuration(report.elapsedMs);
-  const rows = report.events.map((event) => {
-    const identity = [event.identity, event.attempt === undefined ? null : `attempt ${event.attempt}`, event.commit]
-      .filter(Boolean).join(" · ");
-    return `| ${event.kind} | ${event.at} | ${event.source} | ${identity || "—"} | ${event.outcome ?? "—"} |`;
+  const merge = report.events.findLast((event) => event.kind === "merged");
+  const brasilia = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "America/Sao_Paulo",
+    dateStyle: "short",
+    timeStyle: "medium",
   });
-  const attempts = report.attempts.map((attempt) =>
-    `| ${attempt.identity} | ${attempt.attempt ?? "unknown"} | ${durationOrUnknown(attempt.queuedMs)} | ${durationOrUnknown(attempt.executionMs)} | ${attempt.outcome ?? "unknown"} |`,
+  const rows = report.events.map((event) => {
+    const identity = [
+      event.identity,
+      event.attempt === undefined ? null : `attempt ${event.attempt}`,
+      event.commit,
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    return `| ${event.kind} | ${new Date(event.at).toISOString()} | ${brasilia.format(time(event))} | ${event.build ?? "unknown"} / ${event.cache ?? "unknown"} | ${event.runner ?? "unknown"} / ${event.load ?? "unknown"} | ${event.source} | ${identity || "—"} | ${event.outcome ?? "—"} |`;
+  });
+  const attempts = report.attempts.map(
+    (attempt) =>
+      `| ${attempt.identity} | ${attempt.attempt ?? "unknown"} | ${durationOrUnknown(attempt.queuedMs)} | ${durationOrUnknown(attempt.executionMs)} | ${attempt.outcome ?? "unknown"} |`,
   );
   return [
-    `# Delivery report: ${report.scope}`, "", `Elapsed from authorization to usable delivery: **${duration}**.`, "",
+    `# Delivery report: ${report.scope}`,
+    "",
+    `Elapsed from authorization to usable delivery: **${duration}**.`,
+    "",
     `Authorization: ${report.authorizedAt ?? "unknown"}  `,
-    `Delivery stop: ${report.deliveredAt ?? "unknown"}${report.delivery?.build ? ` (${report.delivery.build})` : ""}`, "",
-    "| Event | UTC | Source | Identity | Outcome |", "|---|---|---|---|---|", ...rows, "",
-    "## Attempts (durations are raw wall time)", "",
-    "| Run | Attempt | Queue | Execution | Outcome |", "|---|---:|---:|---:|---|", ...attempts,
-    ``, `Sum of observed execution durations (compute proxy): **${report.attempts.some((attempt) => attempt.executionMs !== null) ? durationOrUnknown(report.executionComputeMs) : "unknown"}**.`,
-    `Critical path wall time from authorization to delivery: **${duration}**; overlapping execution is counted once in wall time.`, "",
-    "## Unknowns", "", ...(report.unknowns.length ? report.unknowns.map((item) => `- ${item}`) : ["- None"]), "",
+    `Delivery stop: ${report.deliveredAt ?? "unknown"}${report.delivery?.build ? ` (${report.delivery.build})` : ""}`,
+    "",
+    "Final merge to public APK: " +
+      durationOrUnknown(report.delivery && merge ? time(report.delivery) - time(merge) : null),
+    "",
+    "| Event | UTC | Brasilia | Build / cache | Runner / load | Source | Identity | Outcome |",
+    "|---|---|---|---|---|---|---|---|",
+    ...rows,
+    "",
+    "## Attempts (durations are raw wall time)",
+    "",
+    "| Run | Attempt | Queue | Execution | Outcome |",
+    "|---|---:|---:|---:|---|",
+    ...attempts,
+    ``,
+    `Sum of observed execution durations (compute proxy): **${report.attempts.some((attempt) => attempt.executionMs !== null) ? durationOrUnknown(report.executionComputeMs) : "unknown"}**.`,
+    `Critical path wall time from authorization to delivery: **${duration}**; overlapping execution is counted once in wall time.`,
+    "",
+    "## Unknowns",
+    "",
+    ...(report.unknowns.length ? report.unknowns.map((item) => `- ${item}`) : ["- None"]),
+    "",
   ].join("\n");
 }
 
@@ -193,4 +287,3 @@ function formatDuration(ms: number): string {
   const minutes = Math.floor((seconds % 3600) / 60);
   return `${hours}h ${minutes}m ${String(seconds % 60).padStart(2, "0")}s`;
 }
-
