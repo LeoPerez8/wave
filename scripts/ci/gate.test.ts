@@ -300,8 +300,9 @@ ${run}`,
       );
       // The commit the lane checked, so WSL gates that one even if the branch moves meanwhile.
       const sha = await git(main, "rev-parse", "feat/1-x");
+      const base = await git(main, "rev-parse", "origin/main");
       assert.deepEqual(lines("wsl"), [
-        `MSYS_NO_PATHCONV=1 -d Ubuntu --exec bash -s -- --in-wsl run feat/1-x ${sha} `,
+        `MSYS_NO_PATHCONV=1 -d Ubuntu --exec bash -s -- --in-wsl run feat/1-x ${sha}   ${base} 1`,
       ]);
     });
 

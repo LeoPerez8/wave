@@ -4,6 +4,7 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { recordDeliveryEvent, deliveryStorePath } from "./delivery-store.ts";
+import { activeDeliveryScope, activeDeliveryTickets } from "./delivery-event.ts";
 import type { DeliveryEvent } from "./delivery-report.ts";
 
 function gh<T>(args: string[]): T {
@@ -16,6 +17,29 @@ function gh<T>(args: string[]): T {
   ) as T;
 }
 
+export function flattenGitHubPages<T>(pages: readonly unknown[], key?: string): T[] {
+  return pages.flatMap((page) => {
+    const value = key ? (page as Record<string, unknown>)[key] : page;
+    if (!Array.isArray(value)) throw new Error("Unexpected paginated GitHub response");
+    return value as T[];
+  });
+}
+
+function ghAll<T>(endpoint: string, key?: string): T[] {
+  const pages = JSON.parse(
+    execFileSync("gh", ["api", "--paginate", "--slurp", endpoint], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "inherit"],
+      windowsHide: true,
+    }),
+  ) as unknown[];
+  try {
+    return flattenGitHubPages<T>(pages, key);
+  } catch (error) {
+    throw new Error(`Unexpected paginated GitHub response for ${endpoint}`, { cause: error });
+  }
+}
+
 interface Review {
   state: string;
   submitted_at: string | null;
@@ -25,6 +49,7 @@ interface Pull {
   merged_at: string | null;
   merge_commit_sha: string | null;
   base: { sha: string };
+  head: { ref: string };
 }
 interface Run {
   id: number;
@@ -35,9 +60,6 @@ interface Run {
   updated_at: string;
   head_sha: string;
   conclusion: string | null;
-}
-interface Runs {
-  workflow_runs: Run[];
 }
 interface Job {
   id: number;
@@ -86,9 +108,19 @@ export async function collectGitHubDelivery(
   const repo = process.env.GITHUB_REPOSITORY;
   if (!repo || !scope || !Number.isInteger(prNumber) || !commit || !tag)
     throw new Error("GITHUB_REPOSITORY and scope, PR number, commit, and release tag are required");
+  if ((await activeDeliveryScope()) !== scope)
+    throw new Error("GitHub collection scope must match the approved active intake");
 
   const pull = gh<Pull>([`repos/${repo}/pulls/${prNumber}`]);
-  const reviews = gh<Review[]>([`repos/${repo}/pulls/${prNumber}/reviews?per_page=100`]);
+  const branchTicket = /^(?:feat|fix)\/(\d+)-/.exec(pull.head.ref)?.[1];
+  if (
+    !branchTicket ||
+    !(await activeDeliveryTickets(scope)).some(
+      (ticket) => ticket === `#${branchTicket}` || ticket === branchTicket,
+    )
+  )
+    throw new Error("GitHub pull request branch ticket must be included in the approved intake");
+  const reviews = ghAll<Review>(`repos/${repo}/pulls/${prNumber}/reviews?per_page=100`);
   for (const review of reviews)
     if (review.state === "APPROVED")
       await put(scope, "reviewed", review.submitted_at, "GitHub pull request review", {
@@ -108,10 +140,11 @@ export async function collectGitHubDelivery(
     ...(pull.merged_at ? { outcome: "success" } : {}),
   });
 
-  const runs = gh<Runs>([
+  const runs = ghAll<Run>(
     `repos/${repo}/actions/runs?head_sha=${encodeURIComponent(commit)}&per_page=100`,
-  ]);
-  for (const run of runs.workflow_runs) {
+    "workflow_runs",
+  );
+  for (const run of runs) {
     const runIdentity = `${run.id}/${run.run_attempt}`;
     await put(scope, "queued", run.created_at, "GitHub Actions workflow", {
       identity: runIdentity,
@@ -143,31 +176,36 @@ export async function collectGitHubDelivery(
             ? "cancelled"
             : "failure",
     });
-    const jobs = gh<Jobs>([`repos/${repo}/actions/runs/${run.id}/jobs?per_page=100`]);
-    for (const job of jobs.jobs) {
-      const identity = `${run.id}/${run.run_attempt}/${job.id}/${job.name}`;
-      await put(scope, "started", job.started_at, "GitHub Actions job", {
-        identity,
-        attempt: run.run_attempt,
-        commit,
-        candidate: commit,
-        base: pull.base.sha,
-        workflow: run.name,
-      });
-      await put(scope, "completed", job.completed_at, "GitHub Actions job", {
-        identity,
-        attempt: run.run_attempt,
-        commit,
-        candidate: commit,
-        base: pull.base.sha,
-        workflow: run.name,
-        outcome:
-          job.conclusion === "success"
-            ? "success"
-            : job.conclusion === "cancelled"
-              ? "cancelled"
-              : "failure",
-      });
+    for (let attempt = 1; attempt <= run.run_attempt; attempt++) {
+      const jobs = ghAll<Job>(
+        `repos/${repo}/actions/runs/${run.id}/attempts/${attempt}/jobs?per_page=100`,
+        "jobs",
+      );
+      for (const job of jobs) {
+        const identity = `${run.id}/${attempt}/${job.id}/${job.name}`;
+        await put(scope, "started", job.started_at, "GitHub Actions job", {
+          identity,
+          attempt,
+          commit,
+          candidate: commit,
+          base: pull.base.sha,
+          workflow: run.name,
+        });
+        await put(scope, "completed", job.completed_at, "GitHub Actions job", {
+          identity,
+          attempt,
+          commit,
+          candidate: commit,
+          base: pull.base.sha,
+          workflow: run.name,
+          outcome:
+            job.conclusion === "success"
+              ? "success"
+              : job.conclusion === "cancelled"
+                ? "cancelled"
+                : "failure",
+        });
+      }
     }
   }
 

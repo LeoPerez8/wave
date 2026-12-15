@@ -7,15 +7,30 @@ inherits the current user's Local AppData ACL. The journal stores timestamps, ti
 commit and workflow identifiers, outcomes and durations. It never stores review bodies, commit
 messages, chat text, source diffs, credentials or tokens.
 
-Record an authorization only after the owner approves it. Include every required ticket so a later
-release can be checked for completeness:
+At the moment the owner authorizes the work, record intake with the original approval timestamp
+(UTC), not the time an agent starts recording. Intake binds the field scope in the private local
+state directory; `delivery-event.ts` reads that binding in later shells, including WSL. An excluded
+scope is recorded with its reason and does not authorize field events.
 
 ```sh
-node scripts/ci/delivery-report.ts intake scope-2026-12-15 phone-release "#2291,#2292,#2293"
+node scripts/ci/delivery-report.ts intake scope-2026-12-15 phone-release "#2291,#2292,#2293" "" 2026-12-15T14:03:00Z
 ```
 
-For the work that follows, set `WAVE_DELIVERY_SCOPE=scope-2026-12-15` in the shell that runs
-the lane, gate and merge commands. This binds their events to the authorized intake.
+Use the same scope for lane acquisition, implementation, local review, gate and merge. Record
+implementation and review boundaries explicitly; local review must be recorded before opening a
+PR. Do not include review text or logs:
+
+```sh
+node scripts/ci/delivery-event.ts started implementation
+node scripts/ci/delivery-event.ts completed implementation
+node scripts/ci/delivery-event.ts started local-review
+node scripts/ci/delivery-event.ts completed local-review
+```
+
+Gate and lane commands record their own lifecycle. A journal write failure is reported on stderr;
+the gate still reports its actual check result. Events without an approved active intake or an
+authorized ticket are ignored, so an arbitrary branch cannot create a field record.
+`active-scope.json` persists the binding across shells and midnight.
 
 Excluded intakes also need their reason:
 
@@ -32,7 +47,8 @@ published (with `gh` authenticated to the repository):
 GITHUB_REPOSITORY=LeoPerez8/wave node scripts/ci/delivery-github.ts scope-2026-12-15 2291 <source-commit> v1.74.3-ti
 ```
 
-The collector reads review state and public workflow/release metadata only. It verifies the public
+The collector reads all pages of review state and public workflow/release metadata, including job
+attempts and successful jobs, without copying logs. Run it for each merged release. It verifies the public
 APK asset digest against the sealed provenance record before marking the upload signed. A
 controlled trial must use the separate `report-controlled` path and sample type; it is never added
 to the field cohort.

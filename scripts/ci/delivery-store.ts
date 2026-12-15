@@ -14,7 +14,7 @@ const key = (event: DeliveryEvent): string =>
   [
     event.scope,
     event.kind,
-    event.at,
+    event.attempt === undefined ? event.at : "",
     event.source,
     event.identity ?? "",
     event.attempt ?? "",

@@ -11,7 +11,8 @@ export type DeliveryKind =
   | "merged"
   | "release-public"
   | "apk-uploaded"
-  | "workflow-ended";
+  | "workflow-ended"
+  | "reused";
 
 type Sample = "field" | "controlled";
 export interface DeliveryEvent {
@@ -511,8 +512,8 @@ export function encodeDeliveryEvent(event: DeliveryEvent): string {
   return `${JSON.stringify({ sample: event.sample, scope, kind, at, source, identity, attempt, outcome, build, signed, commit, candidate, base, workflow, mergeCommit, cache, runner, load })}\n`;
 }
 
-async function main(args: string[]): Promise<void> {
-  const [command, first, second, third, fourth] = args;
+export async function main(args: string[]): Promise<void> {
+  const [command, first, second, third, fourth, fifth] = args;
   if (command === "capture" && first && second) {
     const event = JSON.parse(second) as DeliveryEvent;
     await appendFile(first, encodeDeliveryEvent(event), "utf8");
@@ -528,7 +529,7 @@ async function main(args: string[]): Promise<void> {
     const event: DeliveryEvent = {
       scope: first,
       kind: "authorization",
-      at: new Date().toISOString(),
+      at: fifth ?? new Date().toISOString(),
       source: "authorized intake",
     };
     const intake: DeliveryScopeIntake = {
@@ -541,27 +542,58 @@ async function main(args: string[]): Promise<void> {
         .filter(Boolean),
       ...(exclusionReason ? { exclusionReason } : {}),
     };
+    if (!Number.isFinite(Date.parse(event.at))) throw new Error("intake timestamp must be valid");
     if (!intake.requiredTickets?.length)
       throw new Error("intake requires the approved ticket list");
     const base = deliveryStorePath();
     const intakePath = base.replace(/events\.jsonl$/, "intakes.jsonl");
+    const scopePath = base.replace(/events\.jsonl$/, "active-scope.json");
     const { appendFile, mkdir } = await import("node:fs/promises");
     const { dirname } = await import("node:path");
     await mkdir(dirname(intakePath), { recursive: true });
     const previous = await readFile(intakePath, "utf8").catch(() => "");
-    if (
-      previous.split(/\r?\n/).some((line) => {
-        try {
-          return (JSON.parse(line) as DeliveryScopeIntake).scope === intake.scope;
-        } catch {
-          return false;
-        }
-      })
-    )
+    const prior = previous.split(/\r?\n/).flatMap((line) => {
+      try {
+        const value = JSON.parse(line) as DeliveryScopeIntake;
+        return value.scope === intake.scope ? [value] : [];
+      } catch {
+        return [];
+      }
+    })[0];
+    if (prior) {
+      if (prior.category === "phone-release")
+        await writeFile(
+          scopePath,
+          `${JSON.stringify({ scope: prior.scope, authorizedAt: prior.authorizedAt, requiredTickets: prior.requiredTickets })}\n`,
+          { encoding: "utf8", mode: 0o600 },
+        );
+      else
+        await (
+          await import("node:fs/promises")
+        )
+          .unlink(scopePath)
+          .catch((error: NodeJS.ErrnoException) => {
+            if (error.code !== "ENOENT") throw error;
+          });
       return;
+    }
     parseDeliveryScopeIntakes(JSON.stringify(intake));
     await recordDeliveryEvent(base, event);
     await appendFile(intakePath, `${JSON.stringify(intake)}\n`, { encoding: "utf8", mode: 0o600 });
+    if (intake.category === "phone-release")
+      await writeFile(
+        scopePath,
+        `${JSON.stringify({ scope: intake.scope, authorizedAt: event.at, requiredTickets: intake.requiredTickets })}\n`,
+        { encoding: "utf8", mode: 0o600 },
+      );
+    else
+      await (
+        await import("node:fs/promises")
+      )
+        .unlink(scopePath)
+        .catch((error: NodeJS.ErrnoException) => {
+          if (error.code !== "ENOENT") throw error;
+        });
     return;
   }
   if ((command === "report" || command === "report-controlled") && first && second) {
@@ -582,7 +614,7 @@ async function main(args: string[]): Promise<void> {
     return;
   }
   throw new Error(
-    "Usage: node scripts/ci/delivery-report.ts intake <scope> <category> <required-ticket-list> [exclusion-reason] | record '<event-json>' | capture <events.jsonl> '<event-json>' | report|report-controlled <scope> <events.jsonl> [report.md] | cohort <intakes.jsonl> <events.jsonl> <evaluated-at-utc> [report.md]",
+    "Usage: node scripts/ci/delivery-report.ts intake <scope> <category> <required-ticket-list> [exclusion-reason] [authorized-at-utc] | record '<event-json>' | capture <events.jsonl> '<event-json>' | report|report-controlled <scope> <events.jsonl> [report.md] | cohort <intakes.jsonl> <events.jsonl> <evaluated-at-utc> [report.md]",
   );
 }
 

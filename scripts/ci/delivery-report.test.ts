@@ -259,6 +259,51 @@ test("intake parsing requires the eligibility reason to be recorded when excludi
   );
 });
 
+test("intake preserves the owner-provided authorization timestamp and binds it for later shells", async () => {
+  const { main } = await import("./delivery-report.ts");
+  const { mkdtemp, readFile, rm, unlink } = await import("node:fs/promises");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const dir = await mkdtemp(join(tmpdir(), "wave-intake-"));
+  const previous = process.env.WAVE_DELIVERY_STORE;
+  process.env.WAVE_DELIVERY_STORE = join(dir, "events.jsonl");
+  try {
+    await main([
+      "intake",
+      "scope-original-time",
+      "phone-release",
+      "#2291",
+      "",
+      "2026-12-14T23:59:58Z",
+    ]);
+    assert.match(await readFile(join(dir, "active-scope.json"), "utf8"), /2026-12-14T23:59:58Z/);
+    assert.match(await readFile(join(dir, "events.jsonl"), "utf8"), /2026-12-14T23:59:58Z/);
+    await unlink(join(dir, "active-scope.json"));
+    await main([
+      "intake",
+      "scope-original-time",
+      "phone-release",
+      "#2291",
+      "",
+      "2026-12-14T23:59:58Z",
+    ]);
+    assert.match(await readFile(join(dir, "active-scope.json"), "utf8"), /2026-12-14T23:59:58Z/);
+    await main([
+      "intake",
+      "excluded-docs",
+      "documentation-only",
+      "#2291",
+      "No phone release",
+      "2026-12-15T00:01:00Z",
+    ]);
+    await assert.rejects(readFile(join(dir, "active-scope.json")), { code: "ENOENT" });
+  } finally {
+    if (previous === undefined) delete process.env.WAVE_DELIVERY_STORE;
+    else process.env.WAVE_DELIVERY_STORE = previous;
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
 const event = (
   kind: DeliveryEvent["kind"],
   at: string,
