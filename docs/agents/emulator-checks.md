@@ -188,8 +188,9 @@ until Wave's threads ran under 150 ms of CPU a second over 3 seconds (30 s at mo
 
 - **frame work**, the primary number: the UI thread's and the RenderThread's time on the frames
   that answered the tap (framestats: HandleInputStart to SyncQueued, SyncStart to
-  FrameCompleted), summed over the response, and the longest frame's. Work off those frames
-  doesn't count, so Wave's idle timers stay out;
+  FrameCompleted), summed over the response, and the longest frame's. These are the threads'
+  time on each frame, waits for a buffer or the GPU included, so frame work runs above the CPU
+  numbers. Work off those frames doesn't count, so Wave's idle timers stay out;
 - **CPU**: each thread's CPU time (UI, RenderThread, JS threads, process) from just before the tap
   to the end of the step's window, less its idle rate (`/proc/<pid>/task/*/schedstat`; the raw
   figure is kept as `threadWorkRaw`). The JS thread draws no frames, so its CPU is its only work
