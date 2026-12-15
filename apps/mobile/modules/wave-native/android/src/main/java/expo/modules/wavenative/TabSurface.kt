@@ -9,7 +9,6 @@ import com.facebook.react.uimanager.PointerEvents
 import com.facebook.react.uimanager.ReactPointerEventsView
 import expo.modules.kotlin.viewevent.EventDispatcher
 import android.view.View
-import android.view.accessibility.AccessibilityEvent
 import expo.modules.kotlin.AppContext
 import expo.modules.kotlin.views.ExpoView
 
@@ -122,7 +121,8 @@ class TabSurface(context: Context, appContext: AppContext) : ExpoView(context, a
     visibility = next
     if (appeared) scroll?.onShown()
     syncBack()
-    if (appeared && isAttachedToWindow) sendAccessibilityEvent(AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)
+    // Android reports the new accessibility (and a tab's visibility) as a window-content change
+    // itself: an explicit event here only doubled each open, close and page turn (#2247).
   }
 
   fun drawHidden(enabled: Boolean) {

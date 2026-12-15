@@ -3,33 +3,16 @@ import { test } from "node:test";
 import { createElement } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 
-import { countingReanimated, loadWithStubs, stubModule } from "../perf/renderHarness.ts";
+import { uiFrame } from "../perf/renderHarness.ts";
+import { loadSurface } from "./nativeVisibilitySurfaceHarness.ts";
 
 // #2237: the closed player stays drawn out of sight, so its first open doesn't record and upload
 // the whole player between the tap and its frame. Hidden, it still takes no touch.
-const loadNative = async (attributes: Record<string, boolean>) => {
-  Object.assign(globalThis, {
-    IS_REACT_ACT_ENVIRONMENT: true,
-    expo: {
-      getViewConfig: () => ({ validAttributes: attributes, directEventTypes: {} }),
-    },
-  });
-  return loadWithStubs<
-    [typeof import("./NativeVisibilitySurface.tsx"), typeof import("react-native-reanimated")]
-  >([import.meta.resolve("./NativeVisibilitySurface.tsx"), countingReanimated], {
-    "react-native": stubModule('export const Platform = { OS: "android" };'),
-    expo: stubModule('export const requireNativeView = () => "WaveTabSurface";'),
-    "react-native-reanimated": stubModule(
-      `export { default, createAnimatedComponent, useAnimatedStyle, useAnimatedStyle as useAnimatedProps } from ${JSON.stringify(countingReanimated)};`,
-    ),
-  });
-};
-
 const renderHidden = async (
   attributes: Record<string, boolean>,
   drawsHidden: boolean | undefined,
 ) => {
-  const [{ NativeVisibilitySurface }, { makeMutable }] = await loadNative(attributes);
+  const [{ NativeVisibilitySurface }, { makeMutable }] = await loadSurface(attributes);
   const value = makeMutable(1);
   let tree!: ReactTestRenderer;
   await act(() => {
@@ -42,6 +25,7 @@ const renderHidden = async (
       }),
     );
   });
+  uiFrame();
   const surface = tree.root.findByType("WaveTabSurface" as never);
   const { props } = surface;
   return { props, unmount: () => act(() => tree.unmount()) };
