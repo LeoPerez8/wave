@@ -51,6 +51,13 @@ const makePage = (pageIndex: number, prefix = "p"): readonly MagicQueueSeed<Play
   );
 
 interface Harness {
+  community?: {
+    read: (target: unknown) => unknown[];
+    save: (name: string, songs: unknown[]) => { name: string };
+    download: (action: string, songs: unknown[], inLibrary: unknown, origin: unknown) => void;
+    toast: (message: string) => void;
+  };
+  sheet?: { sheet: boolean; render: (close: () => void) => React.ReactElement };
   width: number;
   fontScale: number;
   artistMixes: DiscoverMixesSection;
@@ -127,9 +134,13 @@ const [{ HomeDiscoverRowsProvider, HomeSection }] = await loadWithStubs<
   "@/localisation/localisation": stubModule(`
     const localisation = {
       strings: {
+        library: { noSongs: "No songs" },
+        downloads: { downloaded: "Downloaded" },
+        playbackText: { communityPlaylists: "Community playlists" },
         home: { seeAll: "See all", sections: { "magic-queue": "Magic Queue", "artist-mixes": "Artist mixes" } },
         discover: {
           rows: { "magic-queue": "Magic Queue", "artist-mixes": "Artist mixes" },
+          saved: name => "Saved " + name,
           otherSongs: "Other songs",
           refreshShort: "Refresh",
           findingSongs: "Finding songs",
@@ -188,13 +199,38 @@ const [{ HomeDiscoverRowsProvider, HomeSection }] = await loadWithStubs<
   "@/ytmusic/routes": noop("openDiscoverMix", "openYtPlaylist"),
   "@/ytmusic/YtSongActions": noop("openYtSongActions"),
   "@/playback/mixedItems": stubModule(`
+    export const mixedTarget = items => ({ kind: "mixed", items });
     export const discoverMixItem = (m) => ({ kind: "mix", id: m.id });
     export const playlistItem = (p) => ({ kind: "playlist", id: p.id });
     export const trackItem = (s) => ({ kind: "track", id: s.id });
     export const ytTrackItem = (s) => ({ kind: "yt", id: s.videoId });
   `),
   "@/overlay/MenuChoices": host("MenuChoices"),
-  "@/overlay/overlay": noop("openOverlay"),
+  "@/overlay/CardHeading": stubModule(`
+    import { createElement } from ${reactModule};
+    export const CardHeading = ({ children }) => children;
+    export const CardHeadingLines = props => createElement("CardHeadingLines", props);
+  `),
+  "@/catalog/Artwork": host("Artwork"),
+  "@/motion/pressedRect": noop("pressedRect"),
+  "@/overlay/alert": noop("showError"),
+  "@/overlay/toast": stubModule(
+    `export const showToast = text => ${shared}.community.toast(text);`,
+  ),
+  "expo-router": noop("usePathname"),
+  "@/library/importPlaylists": stubModule(
+    `export const saveImportedPlaylist = (...args) => ${shared}.community.save(...args);`,
+  ),
+  "@/playback/actionTargets": stubModule(
+    `export const targetEntries = async target => ${shared}.community.read(target);`,
+  ),
+  "@/playback/itemActions": stubModule(`export const itemActionPress = () => () => () => {};`),
+  "@/ytmusic/YtDownloads": stubModule(
+    `export const runYtDownloadAction = (...args) => ${shared}.community.download(...args);`,
+  ),
+  "@/overlay/overlay": stubModule(
+    `export const followUp = work => work(); export const openOverlay = request => { ${shared}.sheet = request; };`,
+  ),
   "@/selection/useHomeSelection": stubModule(`
     import { useLayoutEffect } from ${reactModule};
     export const useHomeTiles = (selection, items) => {
@@ -222,7 +258,9 @@ const [{ HomeDiscoverRowsProvider, HomeSection }] = await loadWithStubs<
       magicQueue: ${shared}.magicQueue,
     });
   `),
-  "./communityPlaylists": stubModule(`export const useCommunityPlaylists = () => [];`),
+  "./communityPlaylists": stubModule(
+    `export const useCommunityPlaylists = () => [{ playlistId: "VL1", title: "Hits", author: "Owner", artworkUrl: null }];`,
+  ),
   "./fromYourLibrary": stubModule(`
     import { useReducer } from ${reactModule};
     const playlists = [{ id: 1, name: "Mix", trackCount: 2, thumbPaths: [] }];
@@ -424,5 +462,96 @@ test("a playlist shelf with the same songs does not register its selection tiles
     assert.equal(harness.homeTilesCalls, 1);
   } finally {
     act(() => renderer?.unmount());
+  }
+});
+
+const actionOf = (entry: { action: string }) => entry.action;
+
+test("holding a Home community playlist opens its own sheet with three immediate and three extra actions", async () => {
+  const calls: unknown[] = [];
+  const song = streamSong("online", "Streamed song");
+  let tracks: unknown[] = [
+    { source: "library", track: librarySong(3, "Here") },
+    { source: "stream", song },
+  ];
+  harness.community = {
+    read: (target) => {
+      calls.push(target);
+      return tracks;
+    },
+    save: (name, songs) => {
+      calls.push([name, songs]);
+      return { name };
+    },
+    download: (action, songs, _, origin) => calls.push([action, songs, origin]),
+    toast: (message) => calls.push(message),
+  };
+  let shelf!: ReactTestRenderer;
+  let menu!: ReactTestRenderer;
+  const selection = {
+    enabled: true,
+    selecting: false,
+    start: () => {},
+  } as unknown as import("../selection/useHomeSelection.ts").HomeSelection;
+  act(() => {
+    shelf = create(createElement(HomeSection, { id: "community-playlists", home, selection }));
+  });
+  try {
+    shelf.root.findByType("PlaylistCard" as never).props.onLongPress();
+    assert.equal(harness.sheet?.sheet, true);
+    act(() => {
+      menu = create(harness.sheet!.render(() => {}));
+    });
+    const head = menu.root.findByType("CardHeadingLines" as never).props;
+    assert.equal(head.title, "Hits");
+    assert.equal(head.subtitle, "Owner");
+    const { entries, more } = menu.root.findByType("MenuChoices" as never).props;
+    assert.deepEqual(entries.map(actionOf), ["playNext", "addToQueue", "addToPlaylist"]);
+    assert.deepEqual(more.map(actionOf), ["saveAsPlaylist", "download", "select"]);
+    assert.deepEqual(calls, [], "opening the menu does not fetch tracks");
+    const target = {
+      kind: "mixed",
+      items: [
+        {
+          kind: "ytPlaylist",
+          item: { playlistId: "VL1", title: "Hits", author: "Owner", artworkUrl: null },
+        },
+      ],
+    };
+    await act(async () => {
+      more[0].onPress();
+    });
+    assert.deepEqual(calls.splice(0), [
+      target,
+      [
+        "Hits",
+        [
+          { source: "library", trackId: 3 },
+          { source: "stream", song },
+        ],
+      ],
+      "Saved Hits",
+    ]);
+    await act(async () => {
+      more[1].onPress();
+    });
+    assert.deepEqual(calls.splice(0), [
+      target,
+      ["downloadPlaylist", [song], { kind: "playlist", id: "VL1", name: "Hits" }],
+    ]);
+    tracks = [];
+    await act(async () => {
+      more[0].onPress();
+    });
+    assert.deepEqual(
+      calls,
+      [target, "No songs"],
+      "an empty read cannot replace an existing playlist",
+    );
+  } finally {
+    act(() => {
+      shelf.unmount();
+      menu?.unmount();
+    });
   }
 });

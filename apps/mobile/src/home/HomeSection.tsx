@@ -57,15 +57,7 @@ import { useYtMusicEnabled } from "@/settings/ytMusic";
 import type { Ranked } from "@/stats/Stats";
 import { openDiscoverMix, openYtPlaylist } from "@/ytmusic/routes";
 import { openYtSongActions } from "@/ytmusic/YtSongActions";
-import {
-  discoverMixItem,
-  playlistItem,
-  trackItem,
-  ytTrackItem,
-  type MixedItem,
-} from "@/playback/mixedItems";
-import { MenuChoices } from "@/overlay/MenuChoices";
-import { openOverlay } from "@/overlay/overlay";
+import { discoverMixItem, playlistItem, trackItem, ytTrackItem } from "@/playback/mixedItems";
 import { type HomeSelection, useHomeTiles } from "@/selection/useHomeSelection";
 
 import {
@@ -85,6 +77,7 @@ import {
   type MagicQueueSection,
 } from "./magicQueueSection";
 import { useHomeDiscoverRows } from "./homeDiscoverRows";
+import { openCommunityPlaylistActions } from "./CommunityPlaylistActions";
 import { useCommunityPlaylists } from "./communityPlaylists";
 import { useFromYourLibrary } from "./fromYourLibrary";
 import { CarouselPageDots, MagicQueueCarousel } from "./MagicQueueCarousel";
@@ -931,31 +924,6 @@ function FromYourLibrary({ title, selection }: SectionProps) {
 /** A community playlist YouTube Music lists no cover for. */
 const NO_COVERS: readonly string[] = [];
 
-const openHomePlaylistSelectMenu = (
-  title: string,
-  selectLabel: string,
-  onSelect: () => void,
-): void => {
-  openOverlay({
-    label: title,
-    render: (close) => (
-      <MenuChoices
-        cards={[]}
-        entries={[
-          {
-            action: "select",
-            label: selectLabel,
-            onPress: () => {
-              close();
-              onSelect();
-            },
-          },
-        ]}
-      />
-    ),
-  });
-};
-
 /**
  * Community playlists: the playlists of the shelves YouTube Music shows on
  * the connected account's home, as playlist cards in one row (Core's
@@ -964,12 +932,11 @@ const openHomePlaylistSelectMenu = (
  * kept list shows at once, so there is no skeleton.
  */
 function CommunityPlaylists({ title, selection }: SectionProps) {
-  const { strings } = useLocalisation();
   const playlists = useCommunityPlaylists();
   const items = useMemo(
     () =>
-      playlists.map((playlist): MixedItem => ({
-        kind: "ytPlaylist",
+      playlists.map((playlist) => ({
+        kind: "ytPlaylist" as const,
         item: {
           playlistId: playlist.playlistId,
           title: playlist.title,
@@ -1009,10 +976,9 @@ function CommunityPlaylists({ title, selection }: SectionProps) {
                 selection.selecting
                   ? undefined
                   : menuLongPress(() =>
-                      openHomePlaylistSelectMenu(
-                        playlist.title,
-                        strings.itemActions.labels.select,
-                        () => selection.start(item),
+                      openCommunityPlaylistActions(
+                        item,
+                        selection.enabled ? () => selection.start(item) : undefined,
                       ),
                     )
               }
