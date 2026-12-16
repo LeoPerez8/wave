@@ -362,12 +362,21 @@ describe("test execution", () => {
     assert.equal(result.failed, true);
     assert.deepEqual(result.failedSuites, ["."]);
   });
-  it("fails when selected files have missing timing evidence", async () => {
-    const result = await executeTests(plan, async (_, files) => ({
-      code: 0,
-      times: files.filter((file) => file !== "quick.ts").map((file) => ({ file, ms: 1 })),
-    }));
-    assert.equal(result.failed, true);
-    assert.deepEqual(result.missing, ["."]);
-  });
+
+  const quick = { file: "quick.ts", ms: 1 };
+  for (const [reason, records] of Object.entries({
+    missing: [],
+    duplicate: [quick, quick],
+    mismatched: [{ file: "unexpected.ts", ms: 1 }],
+    negative: [{ file: "quick.ts", ms: -1 }],
+  })) {
+    it(`fails when selected files have ${reason} timing evidence`, async () => {
+      const result = await executeTests(plan, async (_, files) => ({
+        code: 0,
+        times: files.flatMap((file) => (file === "quick.ts" ? records : [{ file, ms: 1 }])),
+      }));
+      assert.equal(result.failed, true);
+      assert.deepEqual(result.missing, ["."]);
+    });
+  }
 });

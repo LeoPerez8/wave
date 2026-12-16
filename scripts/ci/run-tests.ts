@@ -490,7 +490,6 @@ const main = async () => {
     return i >= 0 && next !== undefined && !next.startsWith("--") ? next : undefined;
   };
 
-  const weights = loadFileWeights();
   let suites = loadSuites();
   const only = value("--packages");
   if (only !== undefined) {
@@ -526,6 +525,7 @@ const main = async () => {
   }
   const shard = value("--shard");
   if (shard !== undefined) {
+    const weights = loadFileWeights();
     const [index, count] = shard.split("/").map(Number);
     const files = [...selected].map((f) => weightOf(f, readFileSync(abs(f), "utf8"), weights));
     selected = shardFiles(files, index ?? 0, count ?? 0);
