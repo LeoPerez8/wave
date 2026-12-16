@@ -372,6 +372,9 @@ The same Checks job also runs:
 1. **Web export.** `expo export --platform web` proves the web build still compiles.
 2. **Smoke test.** It serves the export, reads the compiled scenario registry and opens every
    scenario at the default variants on an empty migrated database with a headless browser.
+   Up to four isolated contexts run at once. After the opener reports ready, the smoke test
+   watches for late exceptions for one real second while other contexts make progress. It then
+   waits for fonts to settle and two animation frames so delayed layout errors surface.
    Boot errors, uncaught errors and caught React render errors fail the check and name the scenario in the
    sticky Checks comment.
 

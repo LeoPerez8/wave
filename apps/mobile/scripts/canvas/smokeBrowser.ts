@@ -7,7 +7,10 @@ export const smokeScenarios = async (
   baseURL: string,
   scenarios: readonly CanvasScenarioEntry[],
 ): Promise<void> => {
-  for (const scenario of scenarios) {
+  // Each worker takes the next scenario only after its previous context closes.
+  const queue = scenarios.values();
+  let stopped = false;
+  const check = async (scenario: CanvasScenarioEntry) => {
     console.log(`Canvas scenario: ${scenario.name} (${scenario.route})`);
     const context = await browser.newContext({ viewport: canvasDevice("s24plus") });
     context.setDefaultTimeout(30000);
@@ -30,8 +33,16 @@ export const smokeScenarios = async (
           document.documentElement.dataset.canvasReady === "true" ||
           document.querySelector("[data-canvas-error]"),
       );
-      // Scenario openers can schedule React work after their promise resolves.
+      // Keep observing real late exceptions while other contexts boot. Then wait
+      // for pending font loads and the paint following their layout callbacks.
       await page.waitForTimeout(1000);
+      await page.waitForFunction(async () => {
+        await document.fonts.ready;
+        await new Promise<void>((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+        );
+        return document.fonts.status === "loaded";
+      });
       const frameError = await page.locator("[data-canvas-error]").allTextContents();
       errors.push(...frameError);
       if (errors.length) throw new Error(errors.join("\n"));
@@ -42,5 +53,19 @@ export const smokeScenarios = async (
     } finally {
       await context.close();
     }
-  }
+  };
+
+  const run = async () => {
+    for (const scenario of queue) {
+      if (stopped) return;
+      try {
+        await check(scenario);
+      } catch (error) {
+        stopped = true;
+        throw error;
+      }
+    }
+  };
+  const results = await Promise.allSettled(Array.from({ length: 4 }, run));
+  for (const result of results) if (result.status === "rejected") throw result.reason;
 };
