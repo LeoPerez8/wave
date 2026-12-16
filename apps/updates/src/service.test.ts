@@ -15,10 +15,18 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { digestOf } from "../../../scripts/ci/release-gate.ts";
-import { type StoredUpdate, UPDATES_ORIGIN, latestKey, updateKey } from "./layout.ts";
+import { versionOrder } from "@wave/core";
+import { type StoredUpdate, UPDATES_ORIGIN, latestKey, releaseOrder, updateKey } from "./layout.ts";
 import { promoteUpdate } from "./promote.ts";
-import { publishEarlierNotes, publishLatestApk, publishNotes, publishUpdate } from "./publish.ts";
-import { createUpdateService } from "./service.ts";
+import {
+  publishEarlierNotes,
+  publishLatestApk,
+  publishNotes,
+  publishNotesAnswer,
+  publishUpdate,
+  rebuildNotesHistory,
+} from "./publish.ts";
+import { type UpdateStorage, createUpdateService } from "./service.ts";
 import { memoryStorage } from "./testing.ts";
 
 const ORIGIN = "https://updates.test";
@@ -370,22 +378,34 @@ describe("GET /v1/notes", () => {
     "pt-BR": { new: [`${word} em português`], fixes: [] },
   });
 
-  const release = (
-    storage: ReturnType<typeof memoryStorage>,
-    version: string,
-    channel: "ti" | "main" = "ti",
-    now?: Date,
-  ) =>
+  /** The bucket as CI keeps it: each channel's notes history, with no release yet. */
+  const bucket = async ({
+    clock = () => new Date(),
+    listPageSize,
+  }: { clock?: () => Date; listPageSize?: number } = {}) => {
+    const storage = memoryStorage({
+      clock,
+      ...(listPageSize === undefined ? {} : { listPageSize }),
+    });
+    for (const channel of ["ti", "main"] as const) {
+      await storage.put(`notes/${channel}.json`, "[]", "application/json");
+      await publishNotesAnswer({ channel, ...storage });
+    }
+    return { ...storage, clock };
+  };
+  type Bucket = Awaited<ReturnType<typeof bucket>>;
+
+  const release = (storage: Bucket, version: string, channel: "ti" | "main" = "ti", now?: Date) =>
     publishNotes({
       channel,
       version,
       notes: notes(version),
       put: storage.put,
       read: storage.read,
-      ...(now === undefined ? {} : { now: () => now }),
+      now: () => now ?? storage.clock(),
     });
 
-  const askForNotes = (storage: ReturnType<typeof memoryStorage>, query: string) =>
+  const askForNotes = (storage: UpdateStorage, query: string) =>
     createUpdateService(storage).fetch(new Request(`${ORIGIN}/v1/notes?${query}`));
 
   const versions = async (response: Response) =>
@@ -394,7 +414,7 @@ describe("GET /v1/notes", () => {
     );
 
   it("answers each release's notes per language, newest first", async () => {
-    const storage = memoryStorage({ clock: () => new Date("2026-11-01T09:30:00.000Z") });
+    const storage = await bucket({ clock: () => new Date("2026-11-01T09:30:00.000Z") });
     await release(storage, "1.2.3-ti");
     await release(storage, "1.2.4-ti");
 
@@ -412,7 +432,7 @@ describe("GET /v1/notes", () => {
 
   it("dates each release by when its notes were written", async () => {
     let now = new Date("2026-11-01T09:30:00.000Z");
-    const storage = memoryStorage({ clock: () => now });
+    const storage = await bucket({ clock: () => now });
     await release(storage, "1.2.3-ti");
     now = new Date("2026-11-04T18:05:00.000Z");
     await release(storage, "1.2.4-ti");
@@ -431,7 +451,7 @@ describe("GET /v1/notes", () => {
   });
 
   it("leaves out the version the phone had and keeps the one it's on", async () => {
-    const storage = memoryStorage();
+    const storage = await bucket();
     for (const version of ["1.2.3-ti", "1.2.4-ti", "1.2.5-ti", "1.2.6-ti"])
       await release(storage, version);
     const answer = await askForNotes(storage, "channel=ti&from=1.2.3-ti&to=1.2.5-ti");
@@ -439,14 +459,14 @@ describe("GET /v1/notes", () => {
   });
 
   it("orders versions by number, not as text", async () => {
-    const storage = memoryStorage();
+    const storage = await bucket();
     for (const version of ["1.9.0-ti", "1.10.0-ti", "1.2.0-ti"]) await release(storage, version);
     const answer = await askForNotes(storage, "channel=ti&from=1.1.0-ti&to=1.10.0-ti");
     assert.deepEqual(await versions(answer), ["1.10.0-ti", "1.9.0-ti", "1.2.0-ti"]);
   });
 
   it("answers the channel's whole history with no `from`", async () => {
-    const storage = memoryStorage();
+    const storage = await bucket();
     for (const version of ["0.47.0-ti", "0.48.0-ti", "0.49.0-ti"]) await release(storage, version);
     await release(storage, "0.48.0", "main");
     assert.deepEqual(await versions(await askForNotes(storage, "channel=ti")), [
@@ -461,10 +481,8 @@ describe("GET /v1/notes", () => {
   });
 
   it("adds the versions that never published, each under its own version and date", async () => {
-    const storage = memoryStorage({ clock: () => new Date("2026-11-21T12:00:00.000Z") });
+    const storage = await bucket({ clock: () => new Date("2026-11-21T12:00:00.000Z") });
     await release(storage, "0.72.0-ti");
-    // The service builds the history from the notes files, dated by their upload.
-    await askForNotes(storage, "channel=ti");
     const published = await publishEarlierNotes({
       channel: "ti",
       releases: [
@@ -493,7 +511,7 @@ describe("GET /v1/notes", () => {
   });
 
   it("counts both channels' versions on one sequence, keeping each channel's notes apart", async () => {
-    const storage = memoryStorage();
+    const storage = await bucket();
     await release(storage, "1.2.3-ti");
     await release(storage, "1.2.4", "main");
     await release(storage, "1.2.5-ti");
@@ -504,44 +522,38 @@ describe("GET /v1/notes", () => {
   });
 
   /** The storage, counting what the service asks of it. */
-  const counted = (storage: ReturnType<typeof memoryStorage>) => {
-    const asked = { gets: 0, lists: 0 };
+  const counted = (storage: UpdateStorage) => {
+    const asked = { gets: 0 };
     const service = createUpdateService({
-      ...storage,
-      get: (key) => {
+      get: (key, options) => {
         asked.gets += 1;
-        return storage.get(key);
-      },
-      list: (options) => {
-        asked.lists += 1;
-        return storage.list(options);
+        return storage.get(key, options);
       },
     });
     const ask = async (query: string) => {
       asked.gets = 0;
-      asked.lists = 0;
       return service.fetch(new Request(`${ORIGIN}/v1/notes?${query}`));
     };
     return { ask, asked };
   };
 
-  it("answers from one stored history once it has built it, however many releases", async () => {
-    const storage = memoryStorage();
+  it("answers each ask in one read, however many releases", async () => {
+    const storage = await bucket();
     for (let patch = 0; patch < 30; patch += 1) await release(storage, `0.47.${patch}-ti`);
     const { ask, asked } = counted(storage);
 
     assert.equal((await versions(await ask("channel=ti"))).length, 30);
     const again = await ask("channel=ti");
     assert.equal((await versions(again)).length, 30);
-    assert.deepEqual(asked, { gets: 1, lists: 0 });
+    assert.deepEqual(asked, { gets: 1 });
     assert.deepEqual(await versions(await ask("channel=ti&from=0.47.27-ti&to=0.47.28-ti")), [
       "0.47.28-ti",
     ]);
-    assert.deepEqual(asked, { gets: 1, lists: 0 });
+    assert.deepEqual(asked, { gets: 1 });
   });
 
   it("keeps the stored history up to date as notes are published, dates and all", async () => {
-    const storage = memoryStorage({ clock: () => new Date("2026-11-01T09:30:00.000Z") });
+    const storage = await bucket({ clock: () => new Date("2026-11-01T09:30:00.000Z") });
     await release(storage, "0.47.0-ti");
     const { ask, asked } = counted(storage);
     await ask("channel=ti");
@@ -560,25 +572,12 @@ describe("GET /v1/notes", () => {
         { version: "0.47.0-ti", date: "2026-11-05T07:00:00.000Z" },
       ],
     );
-    assert.deepEqual(asked, { gets: 1, lists: 0 });
+    assert.deepEqual(asked, { gets: 1 });
     assert.deepEqual(await versions(await ask("channel=main")), ["0.48.0"]);
   });
 
-  it("builds the history again from the notes files when the stored one can't be read", async () => {
-    const storage = memoryStorage();
-    await release(storage, "0.47.0-ti");
-    await release(storage, "0.48.0-ti");
-    await askForNotes(storage, "channel=ti");
-    await storage.put("notes/ti.json", new TextEncoder().encode("not json"), "application/json");
-
-    assert.deepEqual(await versions(await askForNotes(storage, "channel=ti")), [
-      "0.48.0-ti",
-      "0.47.0-ti",
-    ]);
-  });
-
   it("answers the whole history counted from 0.0.0, as Version History asks", async () => {
-    const storage = memoryStorage();
+    const storage = await bucket();
     for (const version of ["0.47.0-ti", "0.48.0-ti"]) await release(storage, version);
     assert.deepEqual(await versions(await askForNotes(storage, "channel=ti&from=0.0.0")), [
       "0.48.0-ti",
@@ -587,17 +586,50 @@ describe("GET /v1/notes", () => {
   });
 
   it("answers no releases when none falls between the versions", async () => {
-    const answer = await askForNotes(memoryStorage(), "channel=ti&from=1.2.3-ti");
+    const answer = await askForNotes(await bucket(), "channel=ti&from=1.2.3-ti");
     assert.equal(answer.status, 200);
     assert.deepEqual(await answer.json(), { releases: [] });
   });
 
-  it("finds releases past a page of the storage's listing", async () => {
-    const storage = memoryStorage({ listPageSize: 2 });
-    for (const version of ["1.2.3", "1.2.4", "1.2.5", "1.2.6", "1.2.7"])
-      await release(storage, version, "main");
-    const answer = await askForNotes(storage, "channel=main&from=1.2.3");
-    assert.deepEqual(await versions(answer), ["1.2.7", "1.2.6", "1.2.5", "1.2.4"]);
+  it("builds the history and its answer again from the notes files, dated by their upload", async () => {
+    let now = new Date("2026-11-01T09:30:00.000Z");
+    const storage = await bucket({ clock: () => now, listPageSize: 2 });
+    for (const version of ["1.2.3", "1.2.4", "1.2.5"]) await release(storage, version, "main");
+    now = new Date("2026-11-04T18:05:00.000Z");
+    await release(storage, "1.2.6", "main");
+    await storage.put("notes/main.json", "not json", "application/json");
+    await storage.remove("notes/main.answer.json");
+    /** Every key under the prefix, page by page, as the script lists R2. */
+    const list = async (prefix: string) => {
+      const listed: { key: string; uploaded: Date }[] = [];
+      let cursor: string | undefined;
+      do {
+        const page = await storage.list(cursor === undefined ? { prefix } : { prefix, cursor });
+        listed.push(...page.objects);
+        cursor = page.truncated ? page.cursor : undefined;
+      } while (cursor !== undefined);
+      return listed;
+    };
+
+    assert.equal(await rebuildNotesHistory({ channel: "main", ...storage, list }), 4);
+
+    const answer = (await (await askForNotes(storage, "channel=main&from=1.2.3")).json()) as {
+      releases: { version: string; date: string }[];
+    };
+    assert.deepEqual(
+      answer.releases.map(({ version, date }) => ({ version, date })),
+      [
+        { version: "1.2.6", date: "2026-11-04T18:05:00.000Z" },
+        { version: "1.2.5", date: "2026-11-01T09:30:00.000Z" },
+        { version: "1.2.4", date: "2026-11-01T09:30:00.000Z" },
+      ],
+    );
+  });
+
+  it("counts versions as @wave/core does", () => {
+    const versions = ["0.0.0", "1.2.3", "1.2.3-ti", "10.99.99-ti", "1.100.0", "1.2", "v1.2.3", ""];
+    for (const version of versions)
+      assert.equal(releaseOrder(version), versionOrder(version), version);
   });
 
   for (const query of [
@@ -607,9 +639,94 @@ describe("GET /v1/notes", () => {
     "channel=ti&from=1.2.3&to=1.2",
   ]) {
     it(`refuses ${query}`, async () => {
-      assert.equal((await askForNotes(memoryStorage(), query)).status, 400);
+      assert.equal((await askForNotes(await bucket(), query)).status, 400);
     });
   }
+});
+
+describe("GET /v1/notes, however long the history", () => {
+  const notes = (word: string) => ({
+    en: { new: [`${word} in English`], fixes: [] },
+    "pt-BR": { new: [`${word} em português`], fixes: [] },
+  });
+
+  /** The version of the [index]th release: 1.0.0-ti, 1.1.0-ti, … 1.99.0-ti, 2.0.0-ti, … */
+  const versionAt = (index: number) => `${1 + Math.floor(index / 100)}.${index % 100}.0-ti`;
+
+  /** A channel with [count] releases, the last published as CI publishes it. */
+  const releases = async (count: number) => {
+    const storage = memoryStorage();
+    const date = "2026-11-01T09:30:00.000Z";
+    const history = Array.from({ length: count - 1 }, (_, index) => ({
+      version: versionAt(index),
+      date,
+      notes: notes(versionAt(index)),
+    }));
+    await storage.put("notes/ti.json", JSON.stringify(history), "application/json");
+    const version = versionAt(count - 1);
+    await publishNotes({ channel: "ti", version, notes: notes(version), ...storage });
+    return storage;
+  };
+
+  /** The service over [storage], recording each read: its key and how many bytes it asked for. */
+  const watched = (storage: ReturnType<typeof memoryStorage>) => {
+    const reads: { key: string; length?: number }[] = [];
+    const service = createUpdateService({
+      get: (key, options) => {
+        reads.push(options ? { key, length: options.range.length } : { key });
+        return storage.get(key, options);
+      },
+    });
+    const ask = (query: string) => service.fetch(new Request(`${ORIGIN}/v1/notes?${query}`));
+    return { ask, reads };
+  };
+
+  const versions = async (response: Response) =>
+    ((await response.json()) as { releases: { version: string }[] }).releases.map(
+      (it) => it.version,
+    );
+
+  it("sends Version History the stored answer as it is, without reading the history", async () => {
+    const storage = await releases(3);
+    const { ask, reads } = watched(storage);
+
+    const response = await ask("channel=ti&from=0.0.0");
+
+    assert.equal(response.status, 200);
+    assert.equal(await response.text(), await storage.read("notes/ti.answer.json"));
+    assert.deepEqual(reads, [{ key: "notes/ti.answer.json" }]);
+  });
+
+  it("answers What's New from the answer's first 32 KiB, however long the history", async () => {
+    const storage = await releases(2000);
+    assert.ok((await storage.read("notes/ti.answer.json"))!.length > 8 * 32 * 1024);
+    const { ask, reads } = watched(storage);
+
+    const answer = await ask(`channel=ti&from=${versionAt(1996)}&to=${versionAt(1998)}`);
+
+    assert.deepEqual(await versions(answer), ["20.98.0-ti", "20.97.0-ti"]);
+    assert.deepEqual(reads, [{ key: "notes/ti.answer.json", length: 32 * 1024 }]);
+  });
+
+  it("answers the newest releases the window holds when the phone was further behind", async () => {
+    const storage = await releases(2000);
+    const { ask } = watched(storage);
+
+    const answer = await versions(await ask(`channel=ti&from=1.0.0-ti&to=${versionAt(1999)}`));
+
+    assert.equal(answer[0], "20.99.0-ti");
+    assert.ok(answer.length > 100 && answer.length < 1999, `${answer.length} releases`);
+    assert.deepEqual(
+      answer,
+      answer.toSorted((a, b) => b.localeCompare(a, "en", { numeric: true })),
+    );
+  });
+
+  it("says the notes aren't there yet until publishing has stored the answer", async () => {
+    const { ask } = watched(memoryStorage());
+    assert.equal((await ask("channel=ti&from=0.0.0")).status, 503);
+    assert.equal((await ask("channel=ti&from=1.0.0-ti&to=1.1.0-ti")).status, 503);
+  });
 });
 
 describe("the service", () => {
@@ -617,6 +734,7 @@ describe("the service", () => {
   const publishedBucket = async () => {
     const storage = memoryStorage();
     await publish(storage);
+    await storage.put("notes/ti.json", "[]", "application/json");
     const notes = {
       en: { new: ["Something"], fixes: [] },
       "pt-BR": { new: ["Algo"], fixes: [] },
@@ -640,6 +758,7 @@ describe("the service", () => {
     const paths = [
       "/v1/manifest",
       "/v1/notes?channel=ti",
+      "/v1/notes?channel=ti&from=1.2.2-ti&to=1.2.3-ti",
       "/v1/apk?channel=ti",
       asset,
       `/v1/assets/${"c".repeat(64)}`,
@@ -663,25 +782,21 @@ describe("the service", () => {
     assert.deepEqual(await contents(), before);
   });
 
-  it("writes nothing on a read but the notes history it rebuilds from the stored notes", async () => {
+  it("writes nothing on a read, even with the notes history gone", async () => {
     const { storage, contents, paths } = await publishedBucket();
     const service = createUpdateService(storage);
     await storage.remove("notes/ti.json");
     const before = await contents();
     for (const path of paths) await service.fetch(new Request(`${ORIGIN}${path}`));
-    const after = await contents();
-    const changed = [...after.keys()].filter((key) => after.get(key) !== before.get(key));
-    assert.deepEqual(changed, ["notes/ti.json"]);
-    assert.deepEqual(
-      [...before.keys()].filter((key) => !after.has(key)),
-      [],
-    );
+    assert.deepEqual(await contents(), before);
   });
 });
 
 describe("publishNotes", () => {
   it("publishes nothing for a release with no notes to list", async () => {
     const storage = memoryStorage();
+    await storage.put("notes/ti.json", "[]", "application/json");
+    await publishNotesAnswer({ channel: "ti", ...storage });
     await publishNotes({
       channel: "ti",
       version: "1.2.3-ti",
@@ -693,6 +808,19 @@ describe("publishNotes", () => {
       new Request(`${ORIGIN}/v1/notes?channel=ti&from=1.0.0`),
     );
     assert.deepEqual(await answer.json(), { releases: [] });
+    assert.deepEqual(JSON.parse((await storage.read("notes/ti.json"))!), []);
+  });
+
+  it("writes neither the history nor its answer while there's no history", async () => {
+    const storage = memoryStorage();
+    const notes = { en: { new: ["Something"], fixes: [] }, "pt-BR": { new: ["Algo"], fixes: [] } };
+    assert.equal(
+      await publishNotes({ channel: "ti", version: "1.2.3-ti", notes, ...storage }),
+      true,
+    );
+    assert.equal(await storage.read("notes/ti.json"), null);
+    assert.equal(await storage.read("notes/ti.answer.json"), null);
+    assert.equal(await publishNotesAnswer({ channel: "ti", ...storage }), false);
   });
 });
 

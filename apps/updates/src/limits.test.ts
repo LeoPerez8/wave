@@ -3,7 +3,7 @@ import { generateKeyPairSync } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import { importUpdatePassSigningKey, issueUpdatePass, UPDATE_PASS_HEADER } from "@wave/core";
-import { assetKey, latestApkKey, latestKey, notesHistoryKey, updateKey } from "./layout.ts";
+import { assetKey, latestApkKey, latestKey, notesAnswerKey, updateKey } from "./layout.ts";
 import {
   type CountedRoute,
   DAILY_LIMITS,
@@ -30,7 +30,7 @@ const bucket = async () => {
     JSON.stringify({ id: "u1", signed: { manifest: "{}", signature: 'sig="a"' } }),
     json,
   );
-  await storage.put(notesHistoryKey("ti"), "[]", json);
+  await storage.put(notesAnswerKey("ti"), '{"releases":[\n\n]}\n', json);
   await storage.put(latestApkKey("ti"), JSON.stringify({ metadata: "{}", signature: "s" }), json);
   await storage.put(assetKey(ASSET), "bytes", "image/png");
   for (let index = 0; index <= DAILY_LIMITS.assets; index += 1) {

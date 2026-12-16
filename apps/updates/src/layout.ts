@@ -6,6 +6,7 @@
  *   updates/<channel>/<runtime>/latest.json     { updateId }: what that channel's phones get
  *   notes/<channel>/<version>.json              a release's notes (ReleaseNotes)
  *   notes/<channel>.json                        NotesHistory: all of the channel's notes at once
+ *   notes/<channel>.answer.json                 that history as GET /v1/notes answers it
  *   updates/<channel>/history.json              HistoryEntry[], newest first: what R2 still keeps
  *   apks/<channel>/latest.json                  SignedApk: the channel's newest APK
  *
@@ -84,11 +85,47 @@ export interface NotedRelease {
   readonly notes: ReleaseNotes;
 }
 
-/**
- * In no particular order: the service sorts what it answers. The scripts that write it run with no
- * install, so they can't count versions (`@wave/core`).
- */
+/** In no particular order: `notesAnswer` sorts it once, when notes are published. */
 export type NotesHistory = readonly NotedRelease[];
+
+/**
+ * The channel's `GET /v1/notes` answer for its whole history, which publishing notes writes beside
+ * the history. The Worker sends it as it is, or reads its first `NOTES_WINDOW` bytes, so what an ask
+ * costs doesn't grow with the history (README.md, Notes).
+ */
+export const notesAnswerKey = (channel: Channel): string => `notes/${channel}.answer.json`;
+
+/**
+ * How many bytes of the answer the Worker reads for an ask that isn't the whole history: What's
+ * New's few newest releases, and about 90 at today's length. A release older isn't in such an
+ * answer. Its size bounds what an ask costs (#2335), so it doesn't grow with the history.
+ */
+export const NOTES_WINDOW = 32 * 1024;
+
+/**
+ * A version's place on the sequence both channels share: `@wave/core`'s `versionOrder`, here as
+ * the scripts that publish notes run with no install (the tests check the two agree). Null for
+ * anything that isn't a release's version.
+ */
+export const releaseOrder = (version: string): number | null => {
+  const match = /^(\d+)\.(\d{1,2})\.(\d{1,2})(?:-ti)?$/.exec(version);
+  return match ? Number(match[1]) * 10000 + Number(match[2]) * 100 + Number(match[3]) : null;
+};
+
+/**
+ * The answer for [history]: its releases newest first, one per line, each line a release's JSON
+ * starting with its version. A reader of the first bytes knows each complete line by its newline
+ * and its version without parsing it. A version that isn't a release's is left out, as the
+ * service never answered one.
+ */
+export const notesAnswer = (history: NotesHistory): string => {
+  const lines = history
+    .map(({ version, date, notes }) => ({ order: releaseOrder(version), version, date, notes }))
+    .filter((release) => release.order !== null)
+    .toSorted((a, b) => (b.order ?? 0) - (a.order ?? 0))
+    .map(({ version, date, notes }) => JSON.stringify({ version, date, notes }));
+  return `{"releases":[\n${lines.join(",\n")}\n]}\n`;
+};
 
 /** [history] with [release] in it, in place of any earlier notes of its version. */
 export const withRelease = (history: NotesHistory, release: NotedRelease): NotesHistory => [

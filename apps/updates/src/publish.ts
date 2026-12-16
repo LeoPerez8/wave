@@ -15,9 +15,13 @@ import {
   type StoredAsset,
   assetKey,
   latestApkKey,
+  notesAnswer,
+  notesAnswerKey,
   notesHistoryKey,
   notesKey,
+  notesPrefix,
   withRelease,
+  type NotedRelease,
   type NotesHistory,
 } from "./layout.ts";
 import { type UpdateBucket, releaseUpdate } from "./release.ts";
@@ -58,10 +62,23 @@ export interface PublishOptions extends UpdateBucket {
   readonly newId?: () => string;
 }
 
+const utf8 = (text: string) => new TextEncoder().encode(text);
+
+/** Stores [history] as the channel's notes history, then the answer the service sends from it. */
+const storeNotesHistory = async (
+  put: PublishOptions["put"],
+  channel: Channel,
+  history: NotesHistory,
+) => {
+  await put(notesHistoryKey(channel), utf8(JSON.stringify(history)), "application/json");
+  await put(notesAnswerKey(channel), utf8(notesAnswer(history)), "application/json");
+};
+
 /**
  * Publishes a release's notes, unless the release lists no PR, and adds them to the channel's
- * notes history. Answers whether it did. With no history yet it writes none: one with this
- * release alone would hide the others, so the service builds it from every notes file instead.
+ * notes history and the answer the service sends from it. Answers whether it did. With no history
+ * yet it writes neither: one with this release alone would hide the others, so
+ * `scripts/notes-answer.ts` builds it from every notes file instead (`rebuildNotesHistory`).
  */
 export const publishNotes = async ({
   channel,
@@ -79,8 +96,7 @@ export const publishNotes = async ({
   readonly now?: () => Date;
 }): Promise<boolean> => {
   if (notes.en.new.length === 0 && notes.en.fixes.length === 0) return false;
-  const encode = (value: unknown) => new TextEncoder().encode(JSON.stringify(value));
-  await put(notesKey(channel, version), encode(notes), "application/json");
+  await put(notesKey(channel, version), utf8(JSON.stringify(notes)), "application/json");
   const stored = await read(notesHistoryKey(channel));
   if (stored === null) return true;
   const history = withRelease(JSON.parse(stored) as NotesHistory, {
@@ -88,8 +104,63 @@ export const publishNotes = async ({
     date: now().toISOString(),
     notes,
   });
-  await put(notesHistoryKey(channel), encode(history), "application/json");
+  await storeNotesHistory(put, channel, history);
   return true;
+};
+
+/** The answer the service sends from the channel's history, written again. False with no history. */
+export const publishNotesAnswer = async ({
+  channel,
+  put,
+  read,
+}: {
+  readonly channel: Channel;
+  readonly put: PublishOptions["put"];
+  readonly read: PublishOptions["read"];
+}): Promise<boolean> => {
+  const stored = await read(notesHistoryKey(channel));
+  if (stored === null) return false;
+  const answer = notesAnswer(JSON.parse(stored) as NotesHistory);
+  await put(notesAnswerKey(channel), utf8(answer), "application/json");
+  return true;
+};
+
+/** A notes file in the bucket, and when it was written. */
+export interface ListedNotes {
+  readonly key: string;
+  readonly uploaded: Date;
+}
+
+/**
+ * The channel's notes history built again from its notes files, each dated by its upload, and
+ * stored with its answer. A read per release, so a script does it, never the service. Answers how
+ * many releases it holds.
+ */
+export const rebuildNotesHistory = async ({
+  channel,
+  list,
+  put,
+  read,
+}: {
+  readonly channel: Channel;
+  /** Every key under the prefix, past any page of the listing. */
+  readonly list: (prefix: string) => Promise<readonly ListedNotes[]>;
+  readonly put: PublishOptions["put"];
+  readonly read: PublishOptions["read"];
+}): Promise<number> => {
+  const prefix = notesPrefix(channel);
+  const history: NotedRelease[] = [];
+  for (const { key, uploaded } of await list(prefix)) {
+    const notes = await read(key);
+    if (notes === null) continue;
+    history.push({
+      version: key.slice(prefix.length, -".json".length),
+      date: uploaded.toISOString(),
+      notes: JSON.parse(notes) as ReleaseNotes,
+    });
+  }
+  await storeNotesHistory(put, channel, history);
+  return history.length;
 };
 
 /** A version whose run tagged it but never published it, with the notes its run built. */
