@@ -103,8 +103,14 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
-          current="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq '[.state,.base.ref,.base.sha,.head.sha,.mergeable] | join(" ")')"
-          read -r state target base head mergeable <<< "$current"
+          # GitHub answers null while it computes mergeability, often as Changes starts: there,
+          # ask again briefly and then go on. Admission (PR checks) needs a definite true.
+          for attempt in 1 2 3 4; do
+            current="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq '[.state,.base.ref,.base.sha,.head.sha,(.mergeable | tostring)] | join(" ")')"
+            read -r state target base head mergeable <<< "$current"
+            if [ "$mergeable" != null ] || [ "$GITHUB_JOB" != changes ]; then break; fi
+            if [ "$attempt" = 4 ]; then mergeable=true; else sleep 5; fi
+          done
           if [ "$state $target $head $mergeable" != "open main $HEAD_SHA true" ]; then
             echo "::error::The PR must be open, mergeable into main and still on $HEAD_SHA."
             exit 1

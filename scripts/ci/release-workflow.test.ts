@@ -251,6 +251,7 @@ describe("PR admission", () => {
       [
         "-ec",
         'gh() { if [[ $2 == */compare/* ]]; then echo "$DOCS"; else echo "$CURRENT"; fi; }\n' +
+          "sleep() { :; }\n" +
           body,
       ],
       {
@@ -272,6 +273,7 @@ describe("PR admission", () => {
   it("stops a stale integration before fan-out and checks again after the jobs finish", () => {
     const live = (current: string, docs = "false") =>
       run("changes", "Check the live PR", {
+        GITHUB_JOB: "changes",
         BASE_SHA: "base",
         HEAD_SHA: "head",
         CURRENT: current,
@@ -288,6 +290,15 @@ describe("PR admission", () => {
       "",
     ])
       assert.notEqual(live(current).status, 0, current);
+    // GitHub's null while it computes mergeability doesn't block the early check, only admission.
+    assert.equal(live("open main base head null").status, 0);
+    const admission = run("changes", "Check the live PR", {
+      GITHUB_JOB: "pr-checks",
+      BASE_SHA: "base",
+      HEAD_SHA: "head",
+      CURRENT: "open main base head null",
+    });
+    assert.notEqual(admission.status, 0);
     assert.match(job("changes"), /&live-pr[\s\S]+Check the live PR/);
     assert.match(job("pr-checks"), /- \*live-pr/);
   });

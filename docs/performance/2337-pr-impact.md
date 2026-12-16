@@ -1,4 +1,4 @@
-﻿# Mixed phone PRs (#2337)
+# Mixed phone PRs (#2337)
 
 At 1684caef3 I replayed the first-parent diffs of the five merges with
 `git diff --name-only --no-renames` and the PR selector. Counts use the

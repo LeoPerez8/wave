@@ -1,6 +1,9 @@
 import type { Browser } from "playwright";
 import { canvasDevice, type CanvasScenarioEntry } from "@wave/core";
 
+/** How many isolated contexts open scenarios at once (`docs/canvas.md` › Smoke test). */
+const CONTEXTS_AT_ONCE = 4;
+
 /** Each navigation gets a fresh browser context and the canvas's freshly migrated Library. */
 export const smokeScenarios = async (
   browser: Browser,
@@ -68,6 +71,6 @@ export const smokeScenarios = async (
       }
     }
   };
-  const results = await Promise.allSettled(Array.from({ length: 4 }, run));
+  const results = await Promise.allSettled(Array.from({ length: CONTEXTS_AT_ONCE }, run));
   for (const result of results) if (result.status === "rejected") throw result.reason;
 };
