@@ -203,11 +203,12 @@ export function showActions(
   const goToArtist = () => {
     void openFollowedArtist(artist).catch(() => {});
   };
+  // The long-press menu's entries, in order: the React overlay and the native host's plan.
+  const entries: readonly MenuChoice[] = [
+    { action: "goToArtist", label: copy.goToArtist, onPress: goToArtist },
+    { action: "openTickets", label: copy.openTickets, onPress: openTickets },
+  ];
   const menu = () => {
-    const entries: MenuChoice[] = [
-      { action: "goToArtist", label: copy.goToArtist, onPress: goToArtist },
-      { action: "openTickets", label: copy.openTickets, onPress: openTickets },
-    ];
     openOverlay({
       label: artist.name,
       anchor: pressedRect(),
@@ -225,7 +226,7 @@ export function showActions(
       ),
     });
   };
-  return { openTickets, menu };
+  return { openTickets, entries, menu };
 }
 
 export const showStubWidth = (fontScale: number) => STUB * Math.min(Math.max(1, fontScale), 1.5);

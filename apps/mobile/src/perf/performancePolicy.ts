@@ -1325,6 +1325,10 @@ export const BACKGROUND_JOBS: Record<string, { readonly turns: string }> = {
  * docs/performance/1358-frozen-tabs-memory.md.
  */
 export const MODULE_COLLECTIONS: Record<string, { readonly bound: string }> = {
+  "home/NativeHomeViewport.tsx#published": {
+    bound:
+      "the last menu plan of at most 1,024 Home cards (PUBLISHED_PLANS), the least recently published dropped first",
+  },
   "dj/soundDemand.ts#paths": {
     bound: "at most 160 Fix Songs paths, cleared on each pass and when online lookups stop",
   },
@@ -1376,6 +1380,9 @@ export const MODULE_COLLECTIONS: Record<string, { readonly bound: string }> = {
     bound: "the cards open now whose entrance ended, each removed when its card closes",
   },
   "lib/networkMeter.ts#timingRuns": { bound: "runs being metered now, removed when each ends" },
+  "nowPlaying/closedFollow.ts#behind": {
+    bound: "one listener per mounted closed-player hook, removed on unmount",
+  },
   "motion/menuRequest.ts#armed": {
     bound: "one id per anchored editor declared in code, removed when its screen opens it",
   },
@@ -1413,6 +1420,13 @@ export const MODULE_COLLECTIONS: Record<string, { readonly bound: string }> = {
     bound: "one timestamp per playlist opened this run, at most the Library's playlists",
   },
   "library/collaborativePlaylists.tsx#EMPTY": { bound: "an empty map that is never written" },
+  "library/PlaylistViewportExperiment.tsx#NO_FACTS": {
+    bound: "an empty map that is never written",
+  },
+  "library/PlaylistViewportExperiment.tsx#anchors": {
+    bound: "at most 64 playlists' resting rows, the oldest dropped first",
+  },
+  "ytmusic/listDownloadProgress.ts#NO_LINES": { bound: "an empty map that is never written" },
   "library/collaborativePlaylists.tsx#shownMembers": {
     bound: "one per collaborative playlist here; pruned on each read",
   },

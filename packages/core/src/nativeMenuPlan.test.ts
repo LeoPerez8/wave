@@ -6,6 +6,8 @@ import {
   catalogueOf,
   NATIVE_MENU_ROWS,
   nativeMenuPlan,
+  nativeMenuRows,
+  nativeRowMenuPlan,
   type NativeMenuPlan,
 } from "./index.ts";
 
@@ -125,5 +127,100 @@ describe("acceptsNativeMenuCommand", () => {
     assert.equal(acceptsNativeMenuCommand(plan, 0, { ...command, action: "fixSongs" }), false);
     assert.equal(acceptsNativeMenuCommand(undefined, 0, command), false);
     assert.equal(acceptsNativeMenuCommand(plan, 0, { ...command, gesture: 1.5 }), false);
+  });
+});
+
+describe("a native list's row plans (#2252)", () => {
+  const template = nativeMenuRows(
+    [{ action: "play" }, { action: "addToPlaylist" }, { action: "deletePlaylist" }],
+    "en",
+  );
+
+  test("a template is the rows a plan of its entries holds, labelled once for every row", () => {
+    assert.deepEqual(template, [
+      { action: "play", label: "Play", destructive: false, enabled: true },
+      { action: "addToPlaylist", label: "Add to Playlist", destructive: false, enabled: true },
+      { action: "deletePlaylist", label: "Delete Playlist", destructive: true, enabled: true },
+    ]);
+  });
+
+  test("a row's plan is its list's template under the row's identity, then its moves", () => {
+    const plan = nativeRowMenuPlan({
+      item: "playlist:7@1.2",
+      revision: 4,
+      title: "Road trip",
+      rows: template,
+      moves: { up: "Move Up", down: "Move Down" },
+    });
+    assert.equal(plan.item, "playlist:7@1.2");
+    assert.equal(plan.revision, 4);
+    assert.equal(plan.title, "Road trip");
+    assert.deepEqual(
+      plan.rows.map((row) => [row.action, row.label, row.destructive, row.enabled]),
+      [
+        ["play", "Play", false, true],
+        ["addToPlaylist", "Add to Playlist", false, true],
+        ["deletePlaylist", "Delete Playlist", true, true],
+        ["moveUp", "Move Up", false, true],
+        ["moveDown", "Move Down", false, true],
+      ],
+    );
+  });
+
+  test("the first row has no Move Up and the last no Move Down", () => {
+    const first = nativeRowMenuPlan({
+      item: "a",
+      revision: 1,
+      title: "A",
+      rows: template,
+      moves: { down: "Move Down" },
+    });
+    assert.deepEqual(
+      first.rows.map((row) => row.action),
+      ["play", "addToPlaylist", "deletePlaylist", "moveDown"],
+    );
+  });
+
+  test("moves never push the plan past the host's rows", () => {
+    const full = nativeMenuRows(
+      Array.from({ length: NATIVE_MENU_ROWS }, (_, at) => ({ action: "x" + at, label: "X" })),
+      "en",
+    );
+    const plan = nativeRowMenuPlan({
+      item: "a",
+      revision: 1,
+      title: "A",
+      rows: full,
+      moves: { up: "Move Up", down: "Move Down" },
+    });
+    assert.equal(plan.rows.length, NATIVE_MENU_ROWS);
+  });
+
+  test("a command on a row's plan is checked as any plan's", () => {
+    const plan = nativeRowMenuPlan({
+      item: "song:3@1.1",
+      revision: 2,
+      title: "Song",
+      rows: template,
+      moves: {},
+    });
+    assert.equal(
+      acceptsNativeMenuCommand(plan, 0, {
+        item: "song:3@1.1",
+        revision: 2,
+        action: "play",
+        gesture: 1,
+      }),
+      true,
+    );
+    assert.equal(
+      acceptsNativeMenuCommand(plan, 0, {
+        item: "song:3@1.1",
+        revision: 2,
+        action: "moveUp",
+        gesture: 1,
+      }),
+      false,
+    );
   });
 });

@@ -2,7 +2,7 @@
 
 Read `docs/spec.md` first: it holds the product decisions and the glossary. Work is tracked on
 GitHub (`docs/agents/issue-tracker.md`); pick tickets whose blockers are closed. A spec is built
-with the `implement-spec` skill (`.agents/skills/implement-spec/SKILL.md`).
+with the `implement-spec` skill (`.agents/skills/implement-spec/SKILL.md`). Use it also when a request to implement multiple tickets ships them in one release. Keep separate releases independent.
 
 This file is the one set of instructions for every agent harness: Codex reads it as is, Claude
 Code through `CLAUDE.md` and Gemini CLI through `.gemini/settings.json`. Skills live in
@@ -48,6 +48,12 @@ Code through `CLAUDE.md` and Gemini CLI through `.gemini/settings.json`. Skills 
 
 ## Agent runs
 
+- In `implement-spec`, the coordinator plans, reviews, integrates and delivers. Before ticket work
+  starts or resumes, including after a provider change, check live jobs and record a named
+  subagent for each implementation, measurement, QA run and fix with `scripts/spec-owner.sh`.
+  Preserve running jobs, lanes and partial results. Reassign interrupted work in place. A missing
+  worker, a quota limit or a handoff never transfers the work to the coordinator. Only an explicit
+  user instruction can assign it directly. See the skill for the handoff and merge checks.
 - Work in a lane: `scripts/lane.sh take <branch> [<base>]` prints a permanent worktree under
   `C:/w` with its own install, and `scripts/lane.sh release <lane>` frees it once the branch has
   merged. With 8 lanes taken, `take` opens a 9th and more (12 at most) only while the machine has
@@ -67,8 +73,7 @@ Code through `CLAUDE.md` and Gemini CLI through `.gemini/settings.json`. Skills 
   agent's part is resolving its conflicts. `scripts/gate.sh <branch>` runs CI's jobs on the branch
   merged with the newest `origin/main` before it lands. Gates queue one at a time in WSL, so run it
   in the background with a 2-hour limit (Claude Code: `timeout: 7200000`). If it is stopped, run it again: for
-  the same commit it waits for the gate already queued, or shows its recent result if main hasn't
-  moved. A `reuse` line names a passed job with unchanged inputs on that system. Use `--again` to
+  the same commit it waits for the gate already queued, or rechecks recent job and shard proofs against the current base. A `reuse` line names a passed job with unchanged inputs on that system. Use `--again` to
   run fresh checks. Don't copy its logs or poll WSL.
 - Every process an agent starts is hidden and silent.
 - Plan and engineer with Matt Pocock's skills (grill, spec, tickets, TDD), vendored in

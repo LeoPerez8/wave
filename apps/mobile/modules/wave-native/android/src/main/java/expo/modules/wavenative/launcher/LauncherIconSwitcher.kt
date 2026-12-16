@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.Application
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
 import android.os.PowerManager
@@ -28,7 +29,7 @@ class LauncherIconSwitcher(
 ) : Application.ActivityLifecycleCallbacks {
   private val packageManager: PackageManager = context.packageManager
 
-  private val pending = AtomicReference<Pair<String, List<String>>?>(null)
+  private val pending = AtomicReference<String?>(null)
   private val worker = Executors.newSingleThreadExecutor()
 
   // Read on the worker, once per process. An app update invalidates the saved reconciliation:
@@ -41,9 +42,9 @@ class LauncherIconSwitcher(
   private var appliedAlias: String? = null
   private var restored = false
 
-  /** Makes [alias] (of [aliases], simple names) the launcher icon once Wave leaves the screen. */
-  fun request(alias: String, aliases: List<String>) {
-    pending.set(alias to aliases)
+  /** Makes [alias] (simple name) the launcher icon once Wave leaves the screen. */
+  fun request(alias: String) {
+    pending.set(alias)
   }
 
   /** Queues reconciliation off the activity thread; requests are applied in stop order. */
@@ -51,7 +52,7 @@ class LauncherIconSwitcher(
     val request = pending.getAndSet(null) ?: return
     worker.execute {
       try {
-        apply(request.first, request.second)
+        apply(request)
       } catch (error: Exception) {
         // The next theme request reconciles a partial switch, including after a restart.
         appliedAlias = null
@@ -60,12 +61,20 @@ class LauncherIconSwitcher(
     }
   }
 
-  private fun apply(target: String, aliases: List<String>) {
+  private fun apply(target: String) {
     if (!restored) {
       appliedAlias = LauncherIconRecord.reconciled(preferences, installedAt)
       restored = true
     }
-    if (target == appliedAlias || target !in aliases) return
+    if (target == appliedAlias || !target.startsWith(ALIAS_PREFIX)) return
+    // Only enabled entries can need disabling. Query them once instead of reading
+    // every disabled alias individually or moving the full palette across the bridge.
+    val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(context.packageName)
+    @Suppress("DEPRECATION")
+    val enabled = packageManager.queryIntentActivities(intent, 0)
+      .map { it.activityInfo.name.removePrefix("${context.packageName}.") }
+      .filter { it.startsWith(ALIAS_PREFIX) }
+    val aliases = (enabled + target).distinct()
     val changes = LauncherAliases.plan(target, aliases, appliedAlias) { isEnabled(component(it)) }
     // Clear the durable marker before changing PackageManager, so an interrupted switch retries.
     check(LauncherIconRecord.clear(preferences))
@@ -114,6 +123,8 @@ class LauncherIconSwitcher(
   override fun onActivityDestroyed(activity: Activity) = Unit
 
   companion object {
+    private const val ALIAS_PREFIX = "LauncherIcon_"
+
     /**
      * The activity that [launchComponent] opens: MainActivity behind a launcher
      * alias. Notifications point at it, so they keep opening Wave after the

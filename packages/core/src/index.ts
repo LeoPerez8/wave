@@ -809,7 +809,8 @@ export type {
 export { editThemeChoice, readThemeEdit, themeEditAllowed } from "./themeEdit.ts";
 export type { ThemeEdit } from "./themeEdit.ts";
 export {
-  LAUNCHER_ICONS,
+  launcherIcons,
+  launcherIconById,
   LAUNCHER_ICON_ART,
   LAUNCHER_ICON_RADIUS,
   MANIFEST_LAUNCHER_ICON,
@@ -819,7 +820,7 @@ export {
   isDefaultThemeState,
   resolveThemeChange,
 } from "./launcherIcon.ts";
-export { INK_PALETTE, INK_PAIRS, PASTEL_CHROMA_THRESHOLD, inkPairFor } from "./inkPalette.ts";
+export { INK_PALETTE, inkPairs, PASTEL_CHROMA_THRESHOLD, inkPairFor } from "./inkPalette.ts";
 export type { PaletteInk, InkPair } from "./inkPalette.ts";
 export type {
   LauncherBehaviour,
@@ -867,6 +868,7 @@ export {
   LOOK_NAME_MAX,
   checkLookName,
   checkedLook,
+  lookForApply,
   lookIconSwitch,
   lookMatches,
   lookSaveOffer,
@@ -1036,15 +1038,20 @@ export {
   isDestructiveAction,
   ITEM_ACTION_LABELS,
   itemActions,
+  menuMissingSound,
   playlistCoverActions,
   splitActionBar,
+  songMenuKey,
   ytAlbumMenu,
   ytSongActions,
   ytSongMenu,
+  ytSongMenuKey,
 } from "./itemActions.ts";
 export type {
   ActionItem,
   ActionSubject,
+  MenuSoundGaps,
+  MenuSoundSong,
   ActionSurface,
   ArtistLink,
   ItemAction,
@@ -1248,6 +1255,7 @@ export {
   relatedTimingKind,
   nowPlayingPageSwipesEnabled,
   nowPlayingRelatedSwipeEnabled,
+  nowPlayingRelatedMount,
   settleRelatedRise,
   stepNowPlayingScreens,
 } from "./nowPlayingScreens.ts";
@@ -1785,6 +1793,7 @@ export type {
 export {
   FAVORITES_ORIGIN,
   favoritesDownload,
+  favoritesDownloadable,
   favoritesDownloadButton,
   favoritesMenuDownloads,
 } from "./favoritesDownload.ts";
@@ -3002,7 +3011,7 @@ export type {
   PlayingSongCardVersion,
 } from "./playingSongCard.ts";
 export { collectionFixable, isCollectionKind } from "./itemActions.ts";
-export { downloadSlot, settleSlot } from "./collectionMenu.ts";
+export { downloadSlot, orderMenuEntries, settleSlot } from "./collectionMenu.ts";
 export type { DownloadSlotAction, DownloadSlotFacts, SlotRow } from "./collectionMenu.ts";
 export type { CollectionKind } from "./itemActions.ts";
 export { mixSectionOfId, mixSeedArtists } from "./discoverMixes.ts";
@@ -4536,7 +4545,13 @@ export {
   type MagicReserveSong,
   type MagicReserveSound,
 } from "./magicReserve.ts";
-export { acceptsNativeMenuCommand, NATIVE_MENU_ROWS, nativeMenuPlan } from "./nativeMenuPlan.ts";
+export {
+  acceptsNativeMenuCommand,
+  NATIVE_MENU_ROWS,
+  nativeMenuPlan,
+  nativeMenuRows,
+  nativeRowMenuPlan,
+} from "./nativeMenuPlan.ts";
 export type {
   NativeMenuCommand,
   NativeMenuEntry,

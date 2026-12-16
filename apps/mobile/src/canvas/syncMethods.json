@@ -27,6 +27,7 @@
   "WaveNative.postInviteNotification",
   "WaveNative.postShowNotification",
   "WaveNative.preferredLanguages",
+  "WaveNative.releasePlaylistViewport",
   "WaveNative.showCountries",
   "WaveNative.showNotificationsEnabled",
   "WaveNative.songLinkHandling",

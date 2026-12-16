@@ -116,3 +116,21 @@ test("past the render's budget, the rest goes on in free turns and only the comp
     index.search("s", { limit: 30, skip }),
   );
 });
+
+// AGENTS.md: work in the keystroke's render is on the tap-to-pixel path. With the lookup most
+// keystrokes finish in well under a millisecond (docs/performance/2248-indexed-search.md), so the
+// render searches for 4 ms at most; a broad query that needs more shows a frame or two later,
+// complete, instead of holding the keystroke's frame for up to 16 ms.
+test("a keystroke's render searches for at most 4 ms", () => {
+  const index = libraryIndex();
+  let steps = 0;
+  const all = index.searchSteps("s", { limit: 30 });
+  while (!all.next().done) steps++;
+  assert.ok(steps > 6, `"s" takes ${steps} steps`);
+  // Each look at the clock is a millisecond later.
+  let clock = 0;
+  const { render, turns } = harness(() => (clock += 1));
+  assert.equal(render(index as never, "s", NO_DOWNLOADS, 30), null);
+  assert.ok(clock <= 6, `the render read the clock up to ${clock} ms`);
+  assert.ok(turns.length > 0);
+});

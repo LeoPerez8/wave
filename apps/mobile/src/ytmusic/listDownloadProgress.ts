@@ -34,3 +34,12 @@ export const useListDownloadProgress = (kind: "playlist" | "album", id: number):
   const get = useCallback(() => progress.get(key, language), [key, language]);
   return useSightedStore(subscribe, get);
 };
+
+const NO_LINES: ReturnType<typeof progress.lines> = new Map();
+
+/**
+ * Every playlist's and album's line at once, by key (`playlist:12`), for a list showing many
+ * (the native Playlists list, #2252): one subscription, heard only when a line changed.
+ */
+export const useListDownloadLines = (): ReturnType<typeof progress.lines> =>
+  useSightedStore(progress.subscribeAll, progress.lines) ?? NO_LINES;

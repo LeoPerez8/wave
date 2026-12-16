@@ -1,5 +1,9 @@
-import { SqliteDriver, DatabaseError } from "@wave/client";
-import { READ_CONNECTION_SETTINGS, readConnections } from "@wave/client/db/offThreadReads";
+import { SqliteDriver, DatabaseError, type LibraryDatabase } from "@wave/client";
+import {
+  READ_CONNECTION_SETTINGS,
+  readConnections,
+  type ReadConnection,
+} from "@wave/client/db/offThreadReads";
 import * as schema from "@wave/client/db/schema";
 import { drizzle } from "drizzle-orm/expo-sqlite";
 import * as Effect from "effect/Effect";
@@ -19,18 +23,35 @@ export const sqliteDriverLayer = Layer.effect(
   Effect.try({
     try: () => {
       const client = openDatabaseSync("wave.db");
+      const reads =
+        typeof openDatabaseAsync === "function"
+          ? readConnections(async () => {
+              const reader = await openDatabaseAsync("wave.db", { useNewConnection: true });
+              await reader.execAsync(READ_CONNECTION_SETTINGS);
+              return reader;
+            })
+          : undefined;
       return {
         db: drizzle(syncStatements(client), { schema }),
         exec: (statements: string) => client.execSync(statements),
-        // Desktop benches load this file with no asynchronous connection: their reads stay here.
-        reads:
-          typeof openDatabaseAsync === "function"
-            ? readConnections(async () => {
-                const reader = await openDatabaseAsync("wave.db", { useNewConnection: true });
-                await reader.execAsync(READ_CONNECTION_SETTINGS);
-                return reader;
-              })
-            : undefined,
+        reads,
+        ...(reads && typeof requestAnimationFrame === "function"
+          ? {
+              initializeReleaseAnswers: (db: LibraryDatabase, readConnection: ReadConnection) => {
+                requestAnimationFrame(() =>
+                  setTimeout(() => {
+                    void import("./releaseAnswers.ts")
+                      .then(({ initializeReleaseAnswers }) =>
+                        initializeReleaseAnswers(db, readConnection),
+                      )
+                      .catch((cause) =>
+                        console.warn("[wave] Couldn't migrate release-date answers", cause),
+                      );
+                  }, 0),
+                );
+              },
+            }
+          : {}),
       };
     },
     catch: (cause) => new DatabaseError({ cause }),

@@ -11,6 +11,8 @@ import type {
 } from "@wave/core";
 import { NativeModule, requireNativeModule } from "expo";
 
+import type { ViewportUpdate } from "@/library/viewportDelta";
+
 import type { AudioMeasurement, LibraryMeasurement } from "./audioMeasurement";
 import { connectivityStore, type Connectivity } from "./connectivityStore";
 
@@ -142,6 +144,13 @@ type WaveNativeEvents = {
 };
 
 declare class WaveNativeModule extends NativeModule<WaveNativeEvents> {
+  /**
+   * A native Playlists list's delta (#2252), converted and applied off the UI thread to the
+   * dataset [source] names; false when it was refused (malformed).
+   */
+  publishPlaylistViewport(source: string, update: ViewportUpdate): Promise<boolean>;
+  /** Forgets a native Playlists list's dataset once its screen is gone. */
+  releasePlaylistViewport(source: string): void;
   /**
    * Normalize Volume: decodes the Library file at [path] as the player would
    * and measures its integrated loudness (ITU-R BS.1770) and sample peak, one
@@ -300,10 +309,10 @@ declare class WaveNativeModule extends NativeModule<WaveNativeEvents> {
   /** Deletes playlist images and originals Wave saved; other paths are left alone. */
   deletePlaylistImages(paths: readonly string[]): Promise<void>;
   /**
-   * Makes `alias` (one of `aliases`, activity-alias names without the package)
+   * Makes `alias` (an activity-alias name without the package)
    * Wave's launcher icon. It switches once Wave leaves the screen.
    */
-  setLauncherIcon(alias: string, aliases: readonly string[]): Promise<void>;
+  setLauncherIcon(alias: string): Promise<void>;
   /**
    * Shows `alias`'s icon (an activity-alias name without the package) on
    * Wave's task in Recents, from now and whenever Wave's screen starts; null

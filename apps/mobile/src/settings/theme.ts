@@ -86,6 +86,11 @@ const apply = (choice: ThemeChoice): void => {
     previewed === null ? theme : themeFor(chooseCustomInk(choice, previewed.group, previewed.hex)),
   );
   colourNotification(theme, getAppearance());
+  showThemeIcon(choice);
+};
+
+/** A Look can switch the icon while keeping the colours already shown in its preview. */
+export const showThemeIcon = (choice: ThemeChoice): void => {
   const icon = getLauncherIcon(choice);
   showLauncherIcon(icon);
   WaveNative.setLaunchTheme(launchTheme(choice, icon)).catch((error: unknown) =>

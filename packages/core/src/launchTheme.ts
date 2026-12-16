@@ -6,7 +6,14 @@
 
 import type { ThemeColors } from "./theme.ts";
 import { launcherIconFor, type LauncherIcon } from "./launcherIcon.ts";
-import { INK_PALETTE, INK_PAIRS, inkPairFor, type InkPair, type PaletteInk } from "./inkPalette.ts";
+import {
+  INK_PALETTE,
+  inkPairs,
+  inkPairById,
+  inkPairFor,
+  type InkPair,
+  type PaletteInk,
+} from "./inkPalette.ts";
 import {
   CUSTOM_INK,
   DEFAULT_THEME_CHOICE,
@@ -54,10 +61,14 @@ const catalogId = (catalog: readonly { readonly id: string }[], name: string): s
     catalog.findIndex((entry) => entry.id === name),
   ).toString(36);
 
+// Reserve the removed yellow-green's slot so mint and pink keep their Android style names (#2267).
+const splashInks: { readonly id: string }[] = [...INK_PALETTE];
+splashInks.splice(61, 0, { id: "inkcccc33" });
+
 /** Base-36 catalog positions keep the style names short and unique. */
 // not UI text: an Android style name
 const splashThemeName = (choice: ThemeChoice): string =>
-  `Wl.${catalogId(THEME_SWATCHES.light, choice.light)}.${catalogId(THEME_SWATCHES.dark, choice.dark)}.${catalogId(INK_PALETTE, choice.primary)}.${catalogId(INK_PALETTE, choice.secondary)}`;
+  `Wl.${catalogId(THEME_SWATCHES.light, choice.light)}.${catalogId(THEME_SWATCHES.dark, choice.dark)}.${catalogId(splashInks, choice.primary)}.${catalogId(splashInks, choice.secondary)}`;
 
 const launchColors = (scheme: ThemeColors): LaunchColors => ({
   background: scheme.background,
@@ -134,7 +145,7 @@ export const launchTheme = (
   choice: ThemeChoice,
   icon: LauncherIcon = launcherIconFor(choice),
 ): LaunchTheme => {
-  const pair = INK_PAIRS.find((candidate) => candidate.id === icon.id)!;
+  const pair = inkPairById(icon.id)!;
   // Android draws the splash before Wave runs, so a custom background opens on
   // the default one; the app shows the custom colour once it loads. The splash
   // never uses the backgrounds' kept colours, so they're left out too.
@@ -165,7 +176,7 @@ export const launchTheme = (
  * style without it.
  */
 export const launchSplashThemes = (): LaunchSplashTheme[] =>
-  INK_PAIRS.flatMap((pair) => {
+  inkPairs().flatMap((pair) => {
     const theme = paletteSplashThemeFor(DEFAULT_THEME_CHOICE, pair);
     return theme === null ? [] : [theme];
   });

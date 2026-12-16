@@ -186,37 +186,71 @@ interface YtSongPlan {
  */
 const ytSongPlanNow = (
   song: NativeYtSong,
-  {
-    playlistItem,
-    selectable,
-    playing,
-    ytMusic,
-    artists,
-    downloads,
-    missingSound = false,
-  }: YtSongPlan,
+  plan: YtSongPlan,
   find: FindInLibrary,
   at: string,
   inLibrary: boolean,
 ): Entry[] => {
   const entries = menuEntries(
-    artists,
-    {
-      missingSound: missingSound && lyricsAndGenreLookupsEnabled(),
-      inPlaylist: playlistItem !== undefined,
-      favorite: ytSongStarredNow(song.videoId, find(song)),
-      disliked: ytSongDislikedNow(song.videoId, find(song)),
-      album: song.albumId,
-      // Go to Album leaves out the YT Music album page you're on.
-      ytAlbumHere: ytAlbumPageHere(at),
-      ytMusic,
-      selectable,
-      playing,
-    },
+    plan.artists,
+    ytSongOptionsNow(song, plan, find, at),
     ytDownloadStatusNow(song.videoId),
     inLibrary,
   );
-  return downloads ? entries : entries.filter(({ kind }) => kind !== "download");
+  return plan.downloads ? entries : entries.filter(({ kind }) => kind !== "download");
+};
+
+/** [song]'s menu options from the stores as they are now (`ytSongPlanNow`). */
+const ytSongOptionsNow = (
+  song: NativeYtSong,
+  { playlistItem, selectable, playing, ytMusic, missingSound = false }: YtSongPlan,
+  find: FindInLibrary,
+  at: string,
+): YtSongActionOptions => ({
+  missingSound: missingSound && lyricsAndGenreLookupsEnabled(),
+  inPlaylist: playlistItem !== undefined,
+  favorite: ytSongStarredNow(song.videoId, find(song)),
+  disliked: ytSongDislikedNow(song.videoId, find(song)),
+  album: song.albumId,
+  // Go to Album leaves out the YT Music album page you're on.
+  ytAlbumHere: ytAlbumPageHere(at),
+  ytMusic,
+  selectable,
+  playing,
+});
+
+/**
+ * What [song]'s menu would open with now, as Core's `ytSongMenu` takes it: `openYtSongActions`'s
+ * plan, for a list of thousands of rows that keys it (Core's `ytSongMenuKey`) and plans each key
+ * once (#2252). [find] is the Library as read so far (null before its first read: the song then
+ * counts as the Library's, as the menu opens it).
+ */
+export const ytSongMenuInputsNow = (
+  song: NativeYtSong,
+  { playlistItem, onSelect }: YtSongMenuOptions,
+  find: FindInLibrary | null,
+  missingSound: boolean,
+): {
+  readonly artists: StreamedArtistLink<ArtistRow> | undefined;
+  readonly options: YtSongActionOptions;
+  readonly download: YtDownloadStatus | null;
+  readonly inLibrary: boolean;
+} => {
+  const artists = streamedArtistLink(song.artists ?? [], streamedArtistContextNow());
+  const plan: YtSongPlan = {
+    missingSound,
+    playlistItem,
+    selectable: onSelect !== undefined,
+    ytMusic: ytMusicEnabled(),
+    artists,
+    downloads: true,
+  };
+  return {
+    artists,
+    options: ytSongOptionsNow(song, plan, find ?? (() => null), currentPath()),
+    download: ytDownloadStatusNow(song.videoId),
+    inLibrary: find === null || find(song) !== null,
+  };
 };
 
 /** A YT Music song's menu, planned once as it opens: its entries in order, and their taps. */
@@ -283,6 +317,17 @@ const ytSongMenuOnce = (
     ytMusic,
   };
 };
+
+/**
+ * [song]'s menu entries as `openYtSongActions` would open them now, each running as planned at
+ * its tap: a native host's plan is published from them ahead of the hold (#2253), and the
+ * chosen one runs from a fresh call.
+ */
+export const ytSongMenuChoices = (
+  song: NativeYtSong,
+  options: YtSongMenuOptions,
+  missingSound = false,
+): readonly MenuChoice[] => ytSongMenuOnce(song, options, nothing, missingSound).entries;
 
 /**
  * The entry's label in the app's language (the menu is built as it opens); Release Date says

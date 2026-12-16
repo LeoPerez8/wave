@@ -12,6 +12,7 @@ import {
   launchTheme,
   type LaunchTheme,
 } from "@wave/core";
+import { cachedLauncherResource } from "./launcherCache.ts";
 
 /** An Android resources file as Expo's config plugins parse it (xml2js). */
 export interface ResourcesXml {
@@ -62,33 +63,41 @@ const splashPalette = (themes: readonly SplashTones[]) => {
   return [...colors.values()];
 };
 
-const SPLASH_THEMES = launchSplashThemes();
-const SPLASH_COLORS = splashPalette([launchTheme(DEFAULT_THEME_CHOICE), ...SPLASH_THEMES]);
-const COLOR_NAMES = new Map(
-  SPLASH_COLORS.map(({ name, light, dark }) => [`${light}/${dark}`, name]),
-);
-
-/** Looks up names without changing the palette, regardless of which resource mod runs first. */
-const colorNames = (theme: SplashTones) => {
-  const name = (key: (typeof COLOR_KEYS)[number]): string =>
-    COLOR_NAMES.get(`${theme.light[key]}/${theme.dark[key]}`)!;
-  return { background: name("background"), primary: name("primary"), secondary: name("secondary") };
-};
-
-const SHIPPED_COLORS = colorNames(launchTheme(DEFAULT_THEME_CHOICE));
-
 const value = (name: string, text: string): ResourceValue => ({ $: { name }, _: text });
 
-const splashStyles: readonly ResourceStyle[] = SPLASH_THEMES.map((theme) => {
-  const names = colorNames(theme);
-  return {
-    $: { name: theme.name, parent: SHIPPED_SPLASH },
-    item: [
-      value("windowSplashScreenBackground", `@color/${names.background}`),
-      value(LAUNCH_LOGO_ATTRS.primary, `@color/${names.primary}`),
-      value(LAUNCH_LOGO_ATTRS.secondary, `@color/${names.secondary}`),
-    ],
+const splash = cachedLauncherResource("splash", () => {
+  const SPLASH_THEMES = launchSplashThemes();
+  const SPLASH_COLORS = splashPalette([launchTheme(DEFAULT_THEME_CHOICE), ...SPLASH_THEMES]);
+  const COLOR_NAMES = new Map(
+    SPLASH_COLORS.map(({ name, light, dark }) => [`${light}/${dark}`, name]),
+  );
+
+  /** Looks up names without changing the palette, regardless of which resource mod runs first. */
+  const colorNames = (theme: SplashTones) => {
+    const name = (key: (typeof COLOR_KEYS)[number]): string =>
+      COLOR_NAMES.get(`${theme.light[key]}/${theme.dark[key]}`)!;
+    return {
+      background: name("background"),
+      primary: name("primary"),
+      secondary: name("secondary"),
+    };
   };
+
+  const SHIPPED_COLORS = colorNames(launchTheme(DEFAULT_THEME_CHOICE));
+
+  const splashStyles: readonly ResourceStyle[] = SPLASH_THEMES.map((theme) => {
+    const names = colorNames(theme);
+    return {
+      $: { name: theme.name, parent: SHIPPED_SPLASH },
+      item: [
+        value("windowSplashScreenBackground", `@color/${names.background}`),
+        value(LAUNCH_LOGO_ATTRS.primary, `@color/${names.primary}`),
+        value(LAUNCH_LOGO_ATTRS.secondary, `@color/${names.secondary}`),
+      ],
+    };
+  });
+
+  return { splashStyles, SPLASH_COLORS, SHIPPED_COLORS };
 });
 
 /** Replaces the entries named like `added`, keeping everything else in place. */
@@ -109,8 +118,8 @@ const withMovingLogo = (style: ResourceStyle): ResourceStyle =>
         item: merge(style.item, [
           value("windowSplashScreenAnimatedIcon", `@drawable/${LAUNCH_LOGO_DRAWABLE}`),
           value("windowSplashScreenAnimationDuration", String(LAUNCH_LOGO.android12MotionMs)),
-          value(LAUNCH_LOGO_ATTRS.primary, `@color/${SHIPPED_COLORS.primary}`),
-          value(LAUNCH_LOGO_ATTRS.secondary, `@color/${SHIPPED_COLORS.secondary}`),
+          value(LAUNCH_LOGO_ATTRS.primary, `@color/${splash.SHIPPED_COLORS.primary}`),
+          value(LAUNCH_LOGO_ATTRS.secondary, `@color/${splash.SHIPPED_COLORS.secondary}`),
         ]),
       };
 
@@ -123,7 +132,7 @@ export const addLaunchSplashStyles = (styles: ResourcesXml): ResourcesXml => ({
   ...styles,
   resources: {
     ...styles.resources,
-    style: merge(styles.resources.style?.map(withMovingLogo), splashStyles),
+    style: merge(styles.resources.style?.map(withMovingLogo), splash.splashStyles),
   },
 });
 
@@ -138,7 +147,7 @@ export const addLaunchSplashColors = (
       ...colors.resources,
       color: merge(
         colors.resources.color,
-        SPLASH_COLORS.map((color) => value(color.name, color[scheme])),
+        splash.SPLASH_COLORS.map((color) => value(color.name, color[scheme])),
       ),
     },
   };

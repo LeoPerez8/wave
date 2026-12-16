@@ -2,12 +2,18 @@
 # Merges a ticket branch into an integration branch inside the lane that has the integration
 # branch checked out, typechecks the packages the merge touched and pushes, so a clean merge
 # needs no agent. Merges into one lane wait for each other.
-#   scripts/merge-ticket.sh <ticket-branch> <integration-branch> "<merge message>"
+#   scripts/merge-ticket.sh [--non-spec] <ticket-branch> <integration-branch> "<merge message>"
 # The ticket is its local branch, or origin's copy when that one is newer or the only one.
 # Exit codes: 0 pushed; 2 conflict, merge aborted, so an agent merges by hand; 1 install or
 # typecheck failed, or the push lost a race; 64 usage, or the integration lane isn't ready.
 # On 1 and 2 the lane is back where it was and nothing was pushed.
 set -euo pipefail
+
+mode=check
+if [ "${1:-}" = --non-spec ]; then
+  mode=non-spec
+  shift
+fi
 
 if [ "$#" -ne 3 ]; then
   sed -n 5p "$0" >&2
@@ -53,13 +59,15 @@ if git rev-parse -q --verify "refs/remotes/origin/$ticket" >/dev/null &&
     git merge-base --is-ancestor "$source" "origin/$ticket"; }; then
   source="origin/$ticket"
 fi
-git rev-parse -q --verify "$source^{commit}" >/dev/null || {
+commit="$(git rev-parse -q --verify "$source^{commit}")" || {
   echo "$ticket is neither a local branch nor on origin." >&2
   exit 64
 }
 
+# Pin the exact commit checked here even if the ticket moves during the merge.
+bash "$here/spec-owner.sh" "$mode" "$integration" "$ticket" "$commit"
 before="$(git rev-parse HEAD)"
-if ! git merge -q --no-ff --no-verify -m "$message" "$source"; then
+if ! git merge -q --no-ff --no-verify -m "$message" "$commit"; then
   echo "Conflict merging $ticket into $integration:" >&2
   git diff --name-only --diff-filter=U >&2
   git merge --abort 2>/dev/null || git reset -q --hard "$before"
@@ -75,7 +83,17 @@ if git diff --name-only --no-renames "$before" HEAD | node "$here/ci/changes.ts"
   grep -qx "allPackages=true"; then
   pnpm -s typecheck
 else
-  pnpm -s --filter "...[$before]" --changed-files-ignore-pattern "**/*.md" run typecheck
+  # Each touched workspace package by its folder: pnpm's `...[<commit>]` finds no package in a
+  # lane, since it looks for the repository's root as a `.git` folder and a worktree's `.git`
+  # is a file, so it typechecked nothing and passed.
+  filters=()
+  for package in $(git diff --name-only --no-renames "$before" HEAD -- 'apps/*' 'packages/*' |
+    grep -v '\.md$' | cut -d/ -f1-2 | sort -u); do
+    [ -f "$package/package.json" ] && filters+=(--filter "...{./$package}")
+  done
+  if [ "${#filters[@]}" -gt 0 ]; then
+    pnpm -s "${filters[@]}" run typecheck
+  fi
 fi
 
 git push -q origin "HEAD:refs/heads/$integration"

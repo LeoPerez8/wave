@@ -516,6 +516,77 @@ export const itemActions = <A extends LibraryArtistRef = LibraryArtistRef>(
   return entries;
 };
 
+/**
+ * A key two one-song menus share only when `itemActions` plans the same entries for both, in
+ * the same order: a list of thousands of songs plans each key once and every row with it shares
+ * that plan (#2252). It names what the plan turns on, not the song: an album or artists count
+ * only as whether Go to leads anywhere from [ActionSubject.here]. Null for any other subject (a
+ * selection, several items, another kind), which is planned on its own.
+ */
+export const songMenuKey = <A extends LibraryArtistRef>(
+  subject: ActionSubject<A>,
+): string | null => {
+  const { kind, items, here } = subject;
+  const [only] = items;
+  const surface = subject.surface ?? "menu";
+  if (kind !== "track" || items.length !== 1 || only === undefined || surface !== "menu")
+    return null;
+  const streamed = only.streamed === true;
+  const goToArtist = streamed
+    ? streamedGoToArtist(items, subject) !== undefined
+    : artistLink(sharedArtists(items), here) !== undefined;
+  return [
+    subject.ytMusic === undefined ? "u" : +subject.ytMusic,
+    +(subject.selectable === true),
+    +(subject.onlineLookups === true),
+    +(subject.missingSound === true),
+    +(subject.playing === true),
+    +(subject.ownMagicQueue === true),
+    +!!only.favorite,
+    +!!only.disliked,
+    +!!only.inPlaylist,
+    +(only.upNext === true),
+    only.missing === true
+      ? `m${ytDownloadActions(only.download ?? null, { inLibrary: false }).join("+")}`
+      : "f",
+    +streamed,
+    +(only.unsearched === true),
+    +fixableSong(only),
+    +(only.albumId !== undefined && !isDetailPath(here, "album", only.albumId)),
+    +goToArtist,
+  ].join("");
+};
+
+/** What one batched read found lacking sound among a list's songs (#2252). */
+export interface MenuSoundGaps {
+  /** Library songs, by id. */
+  readonly ids: ReadonlySet<number>;
+  /** YT Music songs, by video. */
+  readonly videos: ReadonlySet<string>;
+}
+
+/** A song as its menu looks up its sound: a Library song, a streamed one, or an unsearched entry. */
+export type MenuSoundSong =
+  | { readonly kind: "library"; readonly id: number }
+  | { readonly kind: "stream"; readonly videoId: string }
+  | { readonly kind: "unsearched" };
+
+/**
+ * Whether [song]'s menu opens with its sound missing (`ActionSubject.missingSound`, which offers
+ * Fix Song), as its React menu reads it as it opens: only with Settings' [onlineLookups] on, and
+ * never for an unsearched entry. A native list reads [gaps] once for all its songs, so its menus
+ * are planned with the fact and no hold reads it (#2252).
+ */
+export const menuMissingSound = (
+  song: MenuSoundSong,
+  gaps: MenuSoundGaps,
+  onlineLookups: boolean,
+): boolean =>
+  onlineLookups &&
+  (song.kind === "library"
+    ? gaps.ids.has(song.id)
+    : song.kind === "stream" && gaps.videos.has(song.videoId));
+
 /** One entry of a YT Music song's menu; Go to entries carry where they lead. */
 export type YtSongActionEntry<A> =
   | SongEditEntry
@@ -665,6 +736,42 @@ export const ytSongMenu = <A>(
   ...ytSongActions(artists, options),
   ...ytDownloadActions(download, { inLibrary }).map((action) => ({ action })),
 ];
+
+/**
+ * A key two YT Music songs' menus share only when `ytSongMenu` plans the same entries for both,
+ * in the same order (#2252): what the plan turns on, not the song (an album only as whether Go
+ * to Album shows, its artists only as whether Go to Artist does).
+ */
+export const ytSongMenuKey = <A>(
+  artists: StreamedArtistLink<A> | undefined,
+  {
+    inPlaylist = false,
+    favorite,
+    disliked,
+    album,
+    ytAlbumHere,
+    ytMusic = false,
+    selectable = false,
+    playing = false,
+    surface = "phone",
+    missingSound = false,
+  }: YtSongActionOptions,
+  download: YtDownloadStatus | null,
+  inLibrary: boolean,
+): string =>
+  [
+    +(artists !== undefined && artists.kind !== "here"),
+    +inPlaylist,
+    favorite === undefined ? "u" : +favorite,
+    disliked === undefined ? "u" : +disliked,
+    +(ytMusic && album !== undefined && album !== null && album !== "" && album !== ytAlbumHere),
+    +ytMusic,
+    +selectable,
+    +playing,
+    surface === "phone" ? "p" : "d",
+    +missingSound,
+    ytDownloadActions(download, { inLibrary }).join("+"),
+  ].join("");
 
 /** One of the entries a YT Music album's menu plans itself (`ytAlbumMenu`). */
 export type YtAlbumActionEntry<A> =

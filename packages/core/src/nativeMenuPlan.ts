@@ -76,6 +76,35 @@ const sameRows = (a: readonly NativeMenuRow[], b: readonly NativeMenuRow[]): boo
   );
 
 /**
+ * The rows [entries] stand for, labelled from [language]'s catalogue: entries without a label,
+ * repeated actions and rows past `NATIVE_MENU_ROWS` are left out. A native list publishes each
+ * distinct menu of its rows once, as these rows, and every row names the one it shows (#2252).
+ */
+export const nativeMenuRows = (
+  entries: readonly NativeMenuEntry[],
+  language: AppLanguage,
+): readonly NativeMenuRow[] => {
+  const seen = new Set<string>();
+  const rows: NativeMenuRow[] = [];
+  for (const entry of entries) {
+    if (rows.length === NATIVE_MENU_ROWS) break;
+    const label = (entry.label ?? catalogueLabel(language, entry.action))?.trim();
+    if (label === undefined || label === "" || entry.action === "" || seen.has(entry.action))
+      continue;
+    seen.add(entry.action);
+    rows.push({
+      action: entry.action,
+      label,
+      destructive: isItemAction(language, entry.action)
+        ? isDestructiveAction(entry.action)
+        : entry.destructive === true,
+      enabled: entry.waiting !== true,
+    });
+  }
+  return rows;
+};
+
+/**
  * [item]'s plan from [entries], published after [previous] (the plan this target published
  * last): [previous] itself while nothing changed, so its revision holds, else the next revision.
  * Entries without a label, repeated actions and rows past `NATIVE_MENU_ROWS` are left out.
@@ -94,23 +123,7 @@ export const nativeMenuPlan = (
     readonly language: AppLanguage;
   },
 ): NativeMenuPlan => {
-  const seen = new Set<string>();
-  const rows: NativeMenuRow[] = [];
-  for (const entry of entries) {
-    if (rows.length === NATIVE_MENU_ROWS) break;
-    const label = (entry.label ?? catalogueLabel(language, entry.action))?.trim();
-    if (label === undefined || label === "" || entry.action === "" || seen.has(entry.action))
-      continue;
-    seen.add(entry.action);
-    rows.push({
-      action: entry.action,
-      label,
-      destructive: isItemAction(language, entry.action)
-        ? isDestructiveAction(entry.action)
-        : entry.destructive === true,
-      enabled: entry.waiting !== true,
-    });
-  }
+  const rows = nativeMenuRows(entries, language);
   if (
     previous !== undefined &&
     previous.item === item &&
@@ -120,6 +133,43 @@ export const nativeMenuPlan = (
     return previous;
   return { item, revision: (previous?.revision ?? 0) + 1, title, rows };
 };
+
+/**
+ * One row's plan in a native list (#2252): its list's shared [rows] (`nativeMenuRows`) under the
+ * row's own [item] and [title], then Move Up and Move Down where [moves] labels them (the list
+ * is arranged by hand and the row isn't first, or last), within `NATIVE_MENU_ROWS`. The list
+ * and the native host build it alike, so it isn't sent per row: [revision] is the row's, grown by
+ * its list whenever the row's title or rows change, and [item] names the order its moves hold in.
+ */
+export const nativeRowMenuPlan = ({
+  item,
+  revision,
+  title,
+  rows,
+  moves,
+}: {
+  readonly item: string;
+  readonly revision: number;
+  readonly title: string;
+  readonly rows: readonly NativeMenuRow[];
+  readonly moves: { readonly up?: string | undefined; readonly down?: string | undefined };
+}): NativeMenuPlan => {
+  const moveRows: NativeMenuRow[] = [];
+  if (moves.up !== undefined) moveRows.push(moveRow("moveUp", moves.up));
+  if (moves.down !== undefined) moveRows.push(moveRow("moveDown", moves.down));
+  const all = [
+    ...rows,
+    ...moveRows.filter((move) => !rows.some((row) => row.action === move.action)),
+  ];
+  return { item, revision, title, rows: all.slice(0, NATIVE_MENU_ROWS) };
+};
+
+const moveRow = (action: string, label: string): NativeMenuRow => ({
+  action,
+  label,
+  destructive: false,
+  enabled: true,
+});
 
 /**
  * Whether [command] may run against [plan], the target's current plan, after the gesture

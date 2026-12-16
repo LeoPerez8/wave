@@ -9,6 +9,7 @@ import {
   isUnsearchedTrackId,
   nowPlayingPageSwipesEnabled,
   nowPlayingRelatedSwipeEnabled,
+  nowPlayingRelatedMount,
   nowPlayingSlotRunsSongMenu,
   nowPlayingSlotShow,
   nowPlayingSongMenuShow,
@@ -44,9 +45,10 @@ import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 import { NativeCover } from "@/glass/waveGlass";
 import { CoveredByNowPlaying } from "@/lib/screenSight";
+import { fingerDown } from "@/lib/backgroundWork";
 import { NativeVisibilitySurface } from "@/native/NativeVisibilitySurface";
 
-import { useOverlayEntries } from "@/overlay/overlay";
+import { useCardsShownWhile } from "@/overlay/overlay";
 import { useIsSelecting } from "@/selection/selection";
 import { useNowPlayingBack } from "./useNowPlayingBack";
 import { endSelectionIn } from "@/selection/selection";
@@ -54,7 +56,7 @@ import { useRenderCount } from "@/perf/perf";
 import type { TrackDetails } from "@wave/client";
 import { openPlayingActions } from "@/playback/ActionsMenu";
 import { queueState } from "@/playback/Queue";
-import { useFollowWhileShown } from "./closedFollow";
+import { useClosedCatchUpWaitsFor, useFollowWhileShown } from "./closedFollow";
 import { playbackState, type PlaybackState } from "@/playback/Player";
 import { LyricCardLayer } from "@/share/LyricCardLayer";
 import { useLyricCardShown } from "@/share/lyricCard";
@@ -261,6 +263,9 @@ export function NowPlayingSheet() {
   const { strings } = useLocalisation();
   useRenderCount("NowPlayingSheet");
   useRenderCost("NowPlayingSheet");
+  // The closed player's catch-up waits for the owner's finger, a native scroll's takeover
+  // included: it never renders and draws the player under a scroll, a drag or a hold (#2247).
+  useClosedCatchUpWaitsFor(fingerDown);
   usePlayheadSource();
   const insets = useSafeAreaInsets();
   // The Look preview bar floats at the bottom: the action row sits above it.
@@ -269,7 +274,8 @@ export function NowPlayingSheet() {
   const shown = useNowPlayingShown();
   const songSharing = useSongShareShown();
   const lyricSharing = useLyricCardShown();
-  // Keep the sheet mounted while playback exists. Only opening needs the latest song.
+  // Keep the sheet mounted while playback exists. Closed, it catches up with the playing song
+  // once playback is quiet, so an open finds it drawn (`closedFollow.ts`, #2237).
   useEffect(() => playingTrackDetails.start(), []);
   const playing = useSyncExternalStore(
     playbackState.subscribe,
@@ -317,11 +323,21 @@ export function NowPlayingSheet() {
   // the effect that takes the screens back to the player.
   // Settled, Related covers the pages: what is under it rests until it moves.
   const covered = ytMusic && screen === "related" && !pages.relatedMoving;
-  // Related stays drawn, with its songs, while its panel leaves.
-  const relatedMounted = ytMusic && (screen === "related" || pages.relatedMoving);
+  // Related's panel and contents wait mounted below the sheet while the panes are warm, so a
+  // drag up moves them, loading look laid out, from its first frame instead of after a mount
+  // reaches the screen (#2247). Its reads start with the drag or on Related, and stay while its
+  // panel leaves.
+  const related = nowPlayingRelatedMount({
+    screen,
+    moving: pages.relatedMoving,
+    warm,
+    ytMusic,
+    playing: item !== null,
+  });
+  const relatedShowing = related.reads;
   // The page gestures sit under Related's carousel, so they must stand down while it shows.
-  const pageSwipesEnabled = nowPlayingPageSwipesEnabled({ screen, editing }) && !relatedMounted;
-  // A drag up on the player raises Related. It doesn't wait on `relatedMounted`: the drag
+  const pageSwipesEnabled = nowPlayingPageSwipesEnabled({ screen, editing }) && !relatedShowing;
+  // A drag up on the player raises Related. It doesn't wait on `relatedShowing`: the drag
   // itself draws the panel, which turns the page swipes off under the finger.
   const { panel, relatedRiseBegan, relatedRiseEnded } = pages;
   const riseEnabled = nowPlayingRelatedSwipeEnabled({
@@ -333,7 +349,7 @@ export function NowPlayingSheet() {
     () => ({ enabled: riseEnabled, panel, relatedRiseBegan, relatedRiseEnded }),
     [riseEnabled, panel, relatedRiseBegan, relatedRiseEnded],
   );
-  const { videoId, findAgain } = usePlayingVideoId(relatedMounted ? trackId : null, ytSong);
+  const { videoId, findAgain } = usePlayingVideoId(relatedShowing ? trackId : null, ytSong);
   // A settled sheet prepares the Queue behind the native surface.
   // A cold Queue mounts only after a committed request.
   const queueMounted = warm || (shown && (screen === "queue" || page === "queue" || turning));
@@ -503,7 +519,7 @@ export function NowPlayingSheet() {
     screen !== "related" &&
     !turning &&
     !editing &&
-    !relatedMounted &&
+    !relatedShowing &&
     view === "player" &&
     !songSharing &&
     !lyricSharing;
@@ -681,9 +697,17 @@ export function NowPlayingSheet() {
               </ScreenPage>
             </View>
           </View>
-          {item !== null && relatedMounted && (
+          {item !== null && related.panel && (
             <RelatedPanel pages={pages} ground={ground}>
-              <RelatedView item={item} videoId={videoId} findAgain={findAgain} pages={pages} />
+              {related.contents && (
+                <RelatedView
+                  item={item}
+                  // Until the drag, the loading look: nothing is read from YouTube Music.
+                  videoId={relatedShowing ? videoId : undefined}
+                  findAgain={findAgain}
+                  pages={pages}
+                />
+              )}
             </RelatedPanel>
           )}
         </View>
@@ -709,7 +733,9 @@ function PlayerSurface({
   handlesBack: boolean;
   children: import("react").ReactNode;
 }) {
-  const cards = useOverlayEntries();
+  // Only a player that handles Back follows the cards: a closed one re-rendered its surface
+  // in every long-press menu's first frame (#2239).
+  const cardsShown = useCardsShownWhile(handlesBack);
   const selecting = useIsSelecting("nowPlaying");
   const { back } = turn;
   const still = useReducedMotion();
@@ -720,11 +746,13 @@ function PlayerSurface({
   return (
     <NativeVisibilitySurface
       style={StyleSheet.absoluteFill}
-      handlesBack={handlesBack && !selecting && cards.length === 0}
+      handlesBack={handlesBack && !selecting && !cardsShown}
       onSurfaceBack={nativeBack}
       value={sheetOffset}
       boundary={sheetHeight}
       relation="below"
+      // Closed, the sheet sits below the screen: drawn there, the first open has it ready.
+      drawsHidden
     >
       {children}
     </NativeVisibilitySurface>

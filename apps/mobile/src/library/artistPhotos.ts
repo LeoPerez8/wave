@@ -6,29 +6,45 @@
  * this file fetches and saves.
  */
 import { artistPhotosUnreachable, failuresInARow, identityKey } from "@wave/core";
-import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
-import { useSyncExternalStore } from "react";
+import { useMemo, useSyncExternalStore } from "react";
 
 import { makeExternalStore } from "@wave/client/externalStore";
 import { findArtistPhoto } from "@wave/client/artworkLookup";
-import { WaveNative, type ArtistPhotoFiles } from "@/native/waveNative";
+import { WaveNative } from "@/native/waveNative";
 import { artistPhotosEnabled, useArtistPhotosEnabled } from "@/settings/artistPhotos";
 
 import type { ArtistPhotoLookup, ArtistPhotoRecord } from "@wave/client/db/artistPhotos";
+import { publishArtistPhotoBatch, type ArtistPhoto } from "./artistPhotoBatch";
 import { LibraryStore } from "./LibraryStore";
 
 /** Downloaded photos by artist key, loaded from the store when lookups start. */
-const photos = makeExternalStore<ReadonlyMap<string, ArtistPhotoFiles>>(new Map());
+const photos = makeExternalStore<ReadonlyMap<string, ArtistPhoto>>(new Map());
 
 /**
  * [name]'s downloaded photo, or null (none yet, no match, or downloads turned
  * off): the artist's album-artwork image shows instead.
  */
-export const useArtistPhoto = (name: string): ArtistPhotoFiles | null => {
+export const useArtistPhoto = (name: string): ArtistPhoto | null => {
   const enabled = useArtistPhotosEnabled();
   const photo = useSyncExternalStore(photos.subscribe, () => photos.get().get(identityKey(name)));
   return enabled ? (photo ?? null) : null;
+};
+
+/** One subscription for a visible group of artists (for example a Home shelf). */
+export const useArtistPhotos = (names: readonly string[]): ReadonlyMap<string, ArtistPhoto> => {
+  const enabled = useArtistPhotosEnabled();
+  const all = useSyncExternalStore(photos.subscribe, photos.get);
+  return useMemo(() => {
+    const result = new Map<string, ArtistPhoto>();
+    if (enabled) {
+      names.forEach((name) => {
+        const photo = all.get(identityKey(name));
+        if (photo) result.set(name, photo);
+      });
+    }
+    return result;
+  }, [all, enabled, names]);
 };
 
 /** How many artist photos are downloaded. */
@@ -39,9 +55,6 @@ export const useArtistPhotoCount = (): number =>
 const CONCURRENCY = 3;
 /** A lookup (search and both downloads) that takes longer than this has failed. */
 const LOOKUP_TIMEOUT = "30 seconds";
-// oxlint-disable-next-line typescript/no-empty-object-type -- Effect TaggedError uses {} for a tag-only error with no fields.
-class Offline extends Data.TaggedError("Offline")<{}> {}
-
 /** Searches [artist], picks the confident match and saves its photo. */
 const lookUp = (artist: ArtistPhotoLookup) =>
   Effect.tryPromise(async (signal): Promise<ArtistPhotoRecord> => {
@@ -58,7 +71,11 @@ const lookUp = (artist: ArtistPhotoLookup) =>
 /** Reads the cached photos, so artists show them with no request. */
 export const loadArtistPhotos = Effect.gen(function* () {
   const saved = yield* (yield* LibraryStore).listArtistPhotos;
-  photos.set(new Map(saved.map(({ key, path, thumbPath }) => [key, { path, thumbPath }])));
+  photos.set(
+    new Map(
+      saved.map(({ key, path, thumbPath, revision }) => [key, { path, thumbPath, revision }]),
+    ),
+  );
 });
 
 /**
@@ -71,22 +88,28 @@ export const downloadArtistPhotos = Effect.gen(function* () {
   yield* loadArtistPhotos;
   const due = yield* store.artistPhotoLookups;
   let failures = 0;
-  yield* Effect.forEach(
+  const found = yield* Effect.forEach(
     due,
     (artist) =>
       Effect.gen(function* () {
-        if (artistPhotosUnreachable(failures)) return yield* new Offline();
+        if (artistPhotosUnreachable(failures)) return null;
         const record = yield* lookUp(artist);
         failures = failuresInARow(failures, record.outcome);
         yield* store.recordArtistPhoto(artist.key, record);
-        if (record.outcome === "found") {
-          const { path, thumbPath } = record;
-          photos.update((current) => new Map(current).set(artist.key, { path, thumbPath }));
-        }
+        return record.outcome === "found"
+          ? {
+              key: artist.key,
+              path: record.path,
+              thumbPath: record.thumbPath,
+              revision: record.checkedAt,
+            }
+          : null;
       }),
-    { concurrency: CONCURRENCY, discard: true },
+    { concurrency: CONCURRENCY },
   );
-}).pipe(Effect.catchTag("Offline", () => Effect.void));
+  const updates = found.filter((photo): photo is NonNullable<typeof photo> => photo !== null);
+  publishArtistPhotoBatch(updates, photos.update);
+});
 
 /** Deletes every downloaded photo and forgets every lookup; artists show album artwork again. */
 export const clearArtistPhotos = Effect.gen(function* () {

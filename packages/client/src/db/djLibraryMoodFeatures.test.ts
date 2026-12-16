@@ -10,6 +10,7 @@ import { addCandidates } from "./candidateCatalog.ts";
 import { creditSplits } from "./credits.ts";
 import {
   DJ_LIBRARY_MOOD_MISS_TTL_MS,
+  menuSoundGaps,
   missingMenuSound,
   librarySoundPage,
   djLibraryMoodFeatureRows,
@@ -61,6 +62,36 @@ test("Fix Song asks for missing profiles independently of tags and stops after a
   keepDjLibraryMoodFeatures(db, [{ trackId, isrc: "USRC17607839", features: loud, checkedAt: 10 }]);
   assert.equal(missingMenuSound(db, [trackId], []), false);
   assert.equal(missingMenuSound(db, [], ["saved"]), true);
+});
+
+test("one read says which of a list's songs lack sound, as each song's menu would", async () => {
+  const db = await openTestDatabase();
+  save(db, [scanned("Lacking", "USRC17607839"), scanned("Heard", "GBAYE0601498")]);
+  const lacking = idOf(db, "Lacking");
+  const heard = idOf(db, "Heard");
+  keepDjLibraryMoodFeatures(db, [
+    { trackId: heard, isrc: "GBAYE0601498", features: loud, checkedAt: 10 },
+  ]);
+  const heardVideo = {
+    videoId: "v1",
+    title: "Heard",
+    artists: ["Artist"],
+    album: null,
+    albumId: null,
+    durationMs: 1,
+    artworkUrl: null,
+    explicit: false,
+  };
+  addCandidates(db, { songs: [heardVideo], seeds: ["Artist"] }, 10);
+  keepDjMoodFeatures(db, [{ videoId: "v1", isrc: null, features: loud, checkedAt: 10 }]);
+  const gaps = menuSoundGaps(db, [lacking, heard, 999], ["v1", "v2", ""]);
+  assert.deepEqual(gaps, { ids: [lacking], videos: ["v2"] });
+  // Each agrees with the one-song read its React menu makes as it opens.
+  for (const id of [lacking, heard])
+    assert.equal(missingMenuSound(db, [id], []), gaps.ids.includes(id));
+  for (const video of ["v1", "v2"])
+    assert.equal(missingMenuSound(db, [], [video]), gaps.videos.includes(video));
+  assert.deepEqual(menuSoundGaps(db, [], []), { ids: [], videos: [] });
 });
 
 test("a tag qualifies a song while an unlinked file stays unknown", async () => {

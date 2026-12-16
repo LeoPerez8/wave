@@ -83,6 +83,7 @@ import {
   rememberSoundStreams,
   pendingDjLibraryMoodSongs,
   missingMenuSound,
+  menuSoundGaps,
   transitionFeatureSteps,
   keepDjLibraryMoodFeatures,
   djLibraryMoodFeatureRows,
@@ -147,7 +148,7 @@ import {
   recommendationEntriesPage,
   recommendationFeedbackPage,
 } from "@wave/client/db/recommendationPages";
-import { catalogPruneDue, djMoodFeaturesSteps } from "@wave/core";
+import { catalogPruneDue, djMoodFeaturesSteps, favoritesDownloadable } from "@wave/core";
 import type {
   FavoriteEntry,
   KeptSongs,
@@ -417,6 +418,7 @@ import {
   selectPlaylistEntries,
   selectPlaylistGraveyard,
   selectPlaylistMenuFacts,
+  selectPlaylistsMenuFacts,
   type OpenedPlaylist,
   markPlaylistsLinked,
   selectPlaylistEntriesRevision,
@@ -1143,6 +1145,11 @@ export class LibraryStore extends Context.Service<
       { readonly graveyard: boolean; readonly downloadable: boolean },
       LibraryStoreError
     >;
+    /** Every playlist's menu facts (#2252): only playlists with a Graveyard or a download. */
+    readonly playlistsMenuFacts: Effect.Effect<
+      ReadonlyMap<number, { readonly graveyard: boolean; readonly downloadable: boolean }>,
+      LibraryStoreError
+    >;
     readonly getPlaylist: (
       id: number,
       scope?: TrackScope,
@@ -1284,6 +1291,14 @@ export class LibraryStore extends Context.Service<
      */
     readonly listFavoriteEntries: Effect.Effect<
       readonly FavoriteEntry<FavoriteRow>[],
+      LibraryStoreError
+    >;
+    /**
+     * What the Favorites Library entry's menu opens from (#2251): whether anything starred lacks
+     * its file (Core's `favoritesDownloadable`), read once per change rather than per hold.
+     */
+    readonly favoritesMenuFacts: Effect.Effect<
+      { readonly downloadable: boolean },
       LibraryStoreError
     >;
     /**
@@ -1528,6 +1543,10 @@ export class LibraryStore extends Context.Service<
       LibraryStoreError
     >;
     /** Trusted Library recordings due for an idle lookup, prioritizing current demand. */
+    readonly menuSoundGaps: (
+      ids: readonly number[],
+      videos: readonly string[],
+    ) => Effect.Effect<ReturnType<typeof menuSoundGaps>, LibraryStoreError>;
     readonly missingMenuSound: (
       ids: readonly number[],
       videos: readonly string[],
@@ -1928,14 +1947,10 @@ const now = () => performance.now();
 const make = Effect.gen(function* () {
   const db = yield* ClientDatabase;
   // Library reads leave the JS thread on the read connections (#1348).
-  const { reads } = yield* SqliteDriver;
-  // Node-backed desktop benches can provide replay reads too, but have no Expo KV store.
-  const nodeRuntime = typeof process !== "undefined" && typeof process.versions?.node === "string";
-  if (reads !== undefined && !nodeRuntime)
-    yield* Effect.tryPromise({
-      try: async () => (await import("./releaseAnswers.ts")).initializeReleaseAnswers(db, reads),
-      catch: (cause) => new LibraryStoreError({ operation: "migrate release answers", cause }),
-    });
+  const { reads, initializeReleaseAnswers } = yield* SqliteDriver;
+  // Release-answer migration is cache upkeep. Keep it off Library construction so a KV or
+  // SQLite migration failure cannot prevent the Library from starting; a failure retries next launch.
+  if (reads !== undefined) initializeReleaseAnswers?.(db, reads);
   // Callers asking for the same read at once share one replay (#1452).
   const replays = reads === undefined ? undefined : sharedReplays(reads, now);
 
@@ -2704,6 +2719,10 @@ const make = Effect.gen(function* () {
     playlistMenuFacts: (id) =>
       attempt("read the playlist menu's facts", (db) => selectPlaylistMenuFacts(db, id)),
 
+    playlistsMenuFacts: attempt("read the playlists' menu facts", (db) =>
+      selectPlaylistsMenuFacts(db),
+    ),
+
     // Its entries are worked out in steps, then its summary read (#1452): a playlist of
     // thousands never holds the JS thread for all of them at once.
     getPlaylist: (id, scope) =>
@@ -2830,6 +2849,10 @@ const make = Effect.gen(function* () {
     listFavorites: attempt("list favorites", (db) => listFavorites(db)),
 
     listFavoriteEntries: attempt("list favorites", (db) => listFavoriteEntries(db)),
+
+    favoritesMenuFacts: attempt("read the Favorites menu's facts", (db) => ({
+      downloadable: favoritesDownloadable(listFavoriteEntries(db)),
+    })),
 
     addFavoritesWithoutFile: (favorites) =>
       writeAttempt("keep favorites without a file", () =>
@@ -3025,6 +3048,8 @@ const make = Effect.gen(function* () {
         djCatalogMoodFeatureRows,
         djMoodFeaturesSteps,
       ),
+    menuSoundGaps: (ids, videos) =>
+      attempt("read playlist menu sound", (db) => menuSoundGaps(db, ids, videos)),
     missingMenuSound: (ids, videos, playlists) =>
       attempt("read missing menu sound", (db) => missingMenuSound(db, ids, videos, playlists)),
     rememberSoundStreams: (songs) =>

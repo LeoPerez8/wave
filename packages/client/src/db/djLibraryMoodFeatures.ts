@@ -35,6 +35,23 @@ export const rememberSoundStreams = (db: LibraryDatabase, songs: readonly Catalo
   });
 };
 
+/** The Library songs of [ids] that lack sound, by the trusted recording views. */
+const librarySoundGaps = (ids: readonly number[]) => sql`SELECT i.id AS id
+  FROM library_sound_identity i LEFT JOIN sound_profiles p USING(recording)
+  WHERE i.id IN (SELECT value FROM json_each(${JSON.stringify(ids)}))
+    AND i.path IS NOT NULL AND (i.code IS NOT NULL OR i.video_id <> '')
+    AND NOT EXISTS(SELECT 1 FROM library_video_sound v WHERE v.id=i.id)
+    AND (json_extract(p.evidence,'$.energy.value') IS NULL
+      OR json_extract(p.evidence,'$.acousticness.value') IS NULL
+      OR json_extract(p.evidence,'$.valence.value') IS NULL)`;
+
+/** Whether the video in column [video] lacks sound, by the verified video views. */
+const videoLacksSound = (video: string) => sql`${sql.raw(video)} <> ''
+  AND NOT EXISTS(SELECT 1 FROM dj_mood_features f WHERE f.video_id=${sql.raw(video)}
+    AND f.energy IS NOT NULL AND f.valence IS NOT NULL AND f.acousticness IS NOT NULL)
+  AND NOT EXISTS(SELECT 1 FROM stream_library_sound s WHERE s.video_id=${sql.raw(video)}
+    AND s.energy IS NOT NULL AND s.valence IS NOT NULL AND s.acousticness IS NOT NULL)`;
+
 // Uses the same recording and verified video views as the background workers.
 export const missingMenuSound = (
   db: LibraryDatabase,
@@ -48,19 +65,30 @@ export const missingMenuSound = (
       WHERE playlist_id IN (SELECT value FROM json_each(${JSON.stringify(playlists)}))
         AND deleted=0 AND json_valid(yt_song)
   )
-  SELECT 1 FROM library_sound_identity i LEFT JOIN sound_profiles p USING(recording)
-    WHERE i.id IN (SELECT value FROM json_each(${JSON.stringify(ids)}))
-      AND i.path IS NOT NULL AND (i.code IS NOT NULL OR i.video_id <> '')
-      AND NOT EXISTS(SELECT 1 FROM library_video_sound v WHERE v.id=i.id)
-      AND (json_extract(p.evidence,'$.energy.value') IS NULL
-        OR json_extract(p.evidence,'$.acousticness.value') IS NULL
-        OR json_extract(p.evidence,'$.valence.value') IS NULL)
-  UNION ALL SELECT 1 FROM videos WHERE video <> ''
-    AND NOT EXISTS(SELECT 1 FROM dj_mood_features f WHERE f.video_id=video
-      AND f.energy IS NOT NULL AND f.valence IS NOT NULL AND f.acousticness IS NOT NULL)
-    AND NOT EXISTS(SELECT 1 FROM stream_library_sound s WHERE s.video_id=video
-      AND s.energy IS NOT NULL AND s.valence IS NOT NULL AND s.acousticness IS NOT NULL)
+  SELECT 1 FROM (${librarySoundGaps(ids)})
+  UNION ALL SELECT 1 FROM videos WHERE ${videoLacksSound("video")}
   LIMIT 1`).length > 0;
+
+/**
+ * Which of a list's songs lack sound, in one read (#2252): the Library songs of [ids] and the
+ * videos of [videos] that `missingMenuSound` would find lacking one at a time, so a native list
+ * plans every song's Fix Song with no read at the hold.
+ */
+export const menuSoundGaps = (
+  db: LibraryDatabase,
+  ids: readonly number[],
+  videos: readonly string[],
+): { readonly ids: number[]; readonly videos: string[] } => {
+  if (ids.length === 0 && videos.length === 0) return { ids: [], videos: [] };
+  const rows = db.all<{ id: number | null; video: string | null }>(sql`
+    SELECT id, NULL AS video FROM (${librarySoundGaps(ids)})
+    UNION SELECT NULL, value FROM json_each(${JSON.stringify(videos)})
+      WHERE ${videoLacksSound("value")}`);
+  return {
+    ids: rows.flatMap((row) => (row.id === null ? [] : [row.id])),
+    videos: rows.flatMap((row) => (row.video === null ? [] : [row.video])),
+  };
+};
 
 export const DJ_LIBRARY_MOOD_MISS_TTL_MS = DJ_MOOD_MISS_TTL_MS;
 export const DJ_LIBRARY_MOOD_PAGE_SIZE = 40;
