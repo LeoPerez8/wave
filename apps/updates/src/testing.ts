@@ -59,6 +59,7 @@ export const memoryStorage = ({
         size: object.data.length,
         body: new Blob([new Uint8Array(data)]).stream(),
         text: async () => new TextDecoder().decode(data),
+        arrayBuffer: async () => new Uint8Array(data).buffer,
         httpMetadata: { contentType },
       };
     },
