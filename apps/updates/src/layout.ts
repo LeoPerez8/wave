@@ -14,6 +14,8 @@
  * after everything that update needs (release.ts).
  */
 
+import { compareDesktopVersions } from "./desktopProtocol.ts";
+
 /** The Worker's address, which a signed manifest's asset URLs name. app.config.ts asks it too. */
 export const UPDATES_ORIGIN = "https://wave-updates.leonardolp2424.workers.dev";
 
@@ -108,15 +110,8 @@ export const NOTES_WINDOW = 64 * 1024;
  */
 export const RELEASE_LINE_MAX = NOTES_WINDOW / 2;
 
-/**
- * A version's place on the sequence both channels share: `@wave/core`'s `versionOrder`, here as
- * the scripts that publish notes run with no install (the tests check the two agree). Null for
- * anything that isn't a release's version.
- */
-export const releaseOrder = (version: string): number | null => {
-  const match = /^(\d+)\.(\d{1,2})\.(\d{1,2})(?:-ti)?$/.exec(version);
-  return match ? Number(match[1]) * 10000 + Number(match[2]) * 100 + Number(match[3]) : null;
-};
+/** A release's version, on either channel: what the notes history is keyed by. */
+const RELEASE_VERSION = /^\d+\.\d+\.\d+(?:-ti)?$/;
 
 /**
  * The answer for [history]: its releases newest first, one per line, each line a release's JSON
@@ -125,11 +120,12 @@ export const releaseOrder = (version: string): number | null => {
  * service never answered one.
  */
 export const notesAnswer = (history: NotesHistory): string => {
+  // The scripts that publish notes run with no install, so they count versions with the
+  // comparison the desktop releases share rather than `@wave/core`'s.
   const lines = history
-    .map((release) => ({ order: releaseOrder(release.version), release }))
-    .filter(({ order }) => order !== null)
-    .toSorted((a, b) => (b.order ?? 0) - (a.order ?? 0))
-    .map(({ release }) => releaseLine(release));
+    .filter(({ version }) => RELEASE_VERSION.test(version))
+    .toSorted((a, b) => compareDesktopVersions(b.version, a.version))
+    .map(releaseLine);
   return `{"releases":[\n${lines.join(",\n")}\n]}\n`;
 };
 

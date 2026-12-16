@@ -1,22 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { WAVE_UPDATES_ORIGIN, versionOrder } from "@wave/core";
-import {
-  NOTES_WINDOW,
-  RELEASE_LINE_MAX,
-  UPDATES_ORIGIN,
-  notesAnswer,
-  releaseOrder,
-} from "./layout.ts";
+import { WAVE_UPDATES_ORIGIN } from "@wave/core";
+import { NOTES_WINDOW, RELEASE_LINE_MAX, UPDATES_ORIGIN, notesAnswer } from "./layout.ts";
 
 it("keeps the publish scripts' Worker origin aligned with Core", () => {
   assert.equal(UPDATES_ORIGIN, WAVE_UPDATES_ORIGIN);
-});
-
-it("counts versions as @wave/core does", () => {
-  const versions = ["0.0.0", "1.2.3", "1.2.3-ti", "10.99.99-ti", "1.100.0", "1.2", "v1.2.3", ""];
-  for (const version of versions)
-    assert.equal(releaseOrder(version), versionOrder(version), version);
 });
 
 describe("notesAnswer", () => {
