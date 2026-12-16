@@ -1,5 +1,8 @@
 # Retry failed local gate work (#2273)
 
+> Historical experiment. #2313 removed per-file duration ceilings and the slow-file retry.
+> #2320 retired the local gate and its proof cache. Current merge instructions are in AGENTS.md.
+
 ## Change
 
 The local gate starts a new attempt after a recent failed attempt instead of printing that failure

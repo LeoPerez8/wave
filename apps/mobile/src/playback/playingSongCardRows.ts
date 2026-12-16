@@ -7,6 +7,7 @@ import {
 } from "@wave/core";
 
 import type { MenuChoice } from "@/overlay/MenuChoices";
+import type { MenuSheet } from "@/overlay/menuSheet";
 import type { ActionEntry } from "./itemActions";
 
 export interface PlayingSongCardRowsOptions {
@@ -30,6 +31,8 @@ export interface PlayingSongCardRowsOptions {
   readonly leading?: readonly MenuChoice[] | undefined;
 }
 
+const COMPACT_ROWS = 5;
+
 /** Maps Core's visible playing-card plan to the app's menu rows and slot-equivalent actions. */
 export const playingSongCardRows = ({
   actions,
@@ -44,7 +47,7 @@ export const playingSongCardRows = ({
   cycleRepeat,
   download,
   leading = [],
-}: PlayingSongCardRowsOptions): readonly MenuChoice[] => {
+}: PlayingSongCardRowsOptions): Pick<MenuSheet, "entries" | "more"> => {
   const available = [
     ...actions.map(({ action }) => (action === "removeDislike" ? "dislike" : action)),
     "lyrics",
@@ -74,5 +77,6 @@ export const playingSongCardRows = ({
           },
         ];
   });
-  return [...leading, ...rows];
+  const ordered = [...leading, ...rows];
+  return { entries: ordered.slice(0, COMPACT_ROWS), more: ordered.slice(COMPACT_ROWS) };
 };

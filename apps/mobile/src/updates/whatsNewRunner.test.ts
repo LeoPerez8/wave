@@ -32,6 +32,7 @@ const launch = ({
     visible: true,
     nowPlayingShown: false,
     cardOpen: false,
+    wanted: true,
   };
   let now = 1_000_000_000;
   let finished = 0;
@@ -95,6 +96,19 @@ describe("What's New", () => {
     assert.deepEqual(app.asked, []);
     assert.equal(app.cards.length, 0);
     assert.equal(app.finishedCount(), 1);
+  });
+
+  it("turned off, remembers the new version without asking for its notes", async () => {
+    const seen = { value: "0.46.2" };
+    const app = launch({ seen });
+    app.surroundings.wanted = false;
+    app.runner.reconsider();
+    await settle();
+    assert.equal(seen.value, "0.47.0");
+    assert.deepEqual(app.asked, []);
+    assert.equal(app.cards.length, 0);
+    assert.equal(app.finishedCount(), 1);
+    assert.equal(app.releasedCount(), 1);
   });
 
   it("asks for what came after the seen version and opens one card", async () => {

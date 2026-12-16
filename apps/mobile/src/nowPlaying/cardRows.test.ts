@@ -61,6 +61,7 @@ const [
   ],
   {
     ...nativeStubs(),
+    "react-native-gesture-handler": stubModule('export const ScrollView = "gesture-scroll";'),
     "react-native": stubModule(`
     export const Text = "text", View = "view", Pressable = "pressable", ScrollView = "scroll-view";
     export const TextInput = "text-input";

@@ -2,6 +2,7 @@
 // native modules' JVM tests.
 // The CI workflow runs it (changes.sh) and turns jobs off by it:
 //   <paths, one per line> | node scripts/ci/changes.ts   # a PR's files, or one app's since its release
+//     [--pr]                                            # expand uncertain PR checks
 //     [--app-package <before> <after>]                   # the phone's package.json then and now
 //     [--merged <git log file>]                          # each change merged since that release
 //   node scripts/ci/changes.ts --all                      # every area changed
@@ -60,20 +61,62 @@ const DESKTOP_ONLY = ["apps/desktop/", "packages/kotlin-shared/stdio/"];
 // all of them. Otherwise it checks only the packages a PR changed and their dependents.
 const ALL_PACKAGES_AREAS: readonly Area[] = ["workspace", "ci", "tsconfig", "perf"];
 
-// The native modules' JVM tests can only change result when one of these does.
+// Direct native inputs. PRs also compile generated code and widen uncertain changes below.
 const NATIVE_TEST_AREAS: readonly Area[] = ["native", "workspace", "ci"];
 
-// The desktop's own checks on Windows and Linux (the Desktop job) can only change result
-// when one of these does.
+// Direct inputs for desktop checks on Windows and Linux.
 const DESKTOP_CHECK_AREAS: readonly Area[] = ["desktop", "workspace", "ci", "tsconfig"];
 
 export type Changes = Record<
-  Area | "allPackages" | "nativeTests" | "desktopChecks" | "canvasChecks",
+  Area | "allPackages" | "nativeTests" | "desktopChecks" | "phoneInputs",
   boolean
 >;
 
 const covers = (entry: string, path: string) =>
   entry.endsWith("/") ? path.startsWith(entry) : path === entry;
+
+// A phone feature can include Core helpers or catalogue strings. The affected
+// runner still follows Core through its dependents, and both builds stay selected.
+// Widen changes to the public entry, configuration and unknown or mixed inputs.
+const phoneSource = (path: string) =>
+  !path.endsWith(".d.ts") &&
+  path !== "packages/core/src/index.ts" &&
+  (/^apps\/mobile\/src\/.+\.tsx?$/.test(path) ||
+    /^packages\/core\/src\/(catalogue\/)?[^/]+\.ts$/.test(path));
+
+const prChecks = (paths: readonly string[]): Changes => {
+  const touched = changes(paths);
+  const inputs = paths.filter((path) => !path.endsWith(".md") && !path.startsWith("docs/"));
+  // Core's .test.ts files run in the affected Node suite. Neither Expo prebuild
+  // nor the desktop build consumes them. Keep their package in the actual diff.
+  const runtime = inputs.filter((path) => !/^packages\/core\/src\/.+\.test\.ts$/.test(path));
+  const roots = new Set(inputs.map((path) => path.split("/", 2).join("/")));
+  if (
+    (roots.size > 1 && !inputs.every(phoneSource)) ||
+    touched.allPackages ||
+    inputs.some((path) => {
+      // Expo discovers new modules and reads assets outside src. A launcher alias
+      // is also an Android manifest input even though Settings imports it as JS.
+      if (path.startsWith("apps/mobile/") && !AREAS.native.some((entry) => covers(entry, path))) {
+        return (
+          !path.startsWith("apps/mobile/src/") ||
+          path === "apps/mobile/src/settings/launcherAlias.ts"
+        );
+      }
+      return !Object.values(AREAS)
+        .flat()
+        .some((entry) => covers(entry, path));
+    })
+  )
+    return decide(() => true);
+  // Prebuild generates Kotlin and launcher resources from Core's public exports.
+  const build = changes(runtime);
+  return {
+    ...touched,
+    desktopChecks: build.desktopChecks,
+    nativeTests: build.nativeTests || build.core,
+  };
+};
 
 const decide = (touched: (area: Area) => boolean, themeChanged = false): Changes => {
   const areas = Object.fromEntries(
@@ -84,7 +127,7 @@ const decide = (touched: (area: Area) => boolean, themeChanged = false): Changes
     allPackages: ALL_PACKAGES_AREAS.some((area) => areas[area]),
     nativeTests: NATIVE_TEST_AREAS.some((area) => areas[area]),
     desktopChecks: DESKTOP_CHECK_AREAS.some((area) => areas[area]),
-    canvasChecks:
+    phoneInputs:
       areas.app || areas.core || ALL_PACKAGES_AREAS.some((area) => areas[area]) || themeChanged,
   };
 };
@@ -298,7 +341,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const merged = log === undefined ? undefined : mergedChanges(readFileSync(log, "utf8"));
     const result = all
       ? { ...decide(() => true), phoneRelease: true, desktopRelease: true }
-      : { ...changes(paths), ...releaseChanges(paths, appPackage, merged) };
+      : {
+          ...(args.includes("--pr") ? prChecks(paths) : changes(paths)),
+          ...releaseChanges(paths, appPackage, merged),
+        };
     for (const [name, value] of Object.entries(result)) console.log(`${name}=${value}`);
   }
 }

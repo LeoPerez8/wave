@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { fixtureArguments, fixtureShell } from "./test-shell.ts";
+import { importSpecifiers } from "./run-tests.ts";
 import { changes, previousAppRelease, reachesUsers, releaseChanges } from "./changes.ts";
 
 const script = fileURLToPath(new URL("./changes.ts", import.meta.url));
@@ -17,6 +18,102 @@ const run = (args: string[], stdin: string) =>
   });
 
 describe("changes", () => {
+  it("narrows ordinary phone and Core sources while keeping shared consumers", () => {
+    const phone = "apps/mobile/src/library/ArtistTabsList.tsx";
+    const result = run(
+      ["--pr"],
+      [
+        phone,
+        "packages/core/src/artistTabs.ts",
+        "packages/core/src/artistTabs.test.ts",
+        "packages/core/src/catalogue/libraryEn.ts",
+      ].join("\n"),
+    );
+    assert.match(result, /^allPackages=false$/m);
+    for (const check of ["desktopChecks", "nativeTests", "phoneInputs"])
+      assert.match(result, new RegExp(`^${check}=true$`, "m"));
+  });
+  it("keeps Core tests in a phone PR without treating them as runtime inputs", () => {
+    const path = "packages/core/src/artistTabs.test.ts";
+    const result = run(["--pr"], "apps/mobile/src/library/ArtistTabsList.tsx\n" + path);
+    assert.match(result, /^core=true$/m);
+    assert.match(result, /^allPackages=false$/m);
+    assert.match(result, /^desktopChecks=false$/m);
+    assert.match(result, /^nativeTests=false$/m);
+    assert.match(result, /^phoneInputs=true$/m);
+    assert.match(run([], path), /^desktopChecks=true$/m);
+  });
+
+  it("keeps mixed configuration, barrel and native changes on the full matrix", () => {
+    for (const extra of [
+      "packages/core/src/index.ts",
+      "packages/core/tsconfig.json",
+      "packages/core/src/ambient.d.ts",
+      "apps/mobile/plugins/nativeText.ts",
+      "apps/mobile/src/settings/launcherAlias.ts",
+      "packages/core/src/new/input.ts",
+    ]) {
+      const result = run(
+        ["--pr"],
+        ["apps/mobile/src/view.tsx", "packages/core/src/artistTabs.test.ts", extra].join("\n"),
+      );
+      assert.match(result, /^allPackages=true$/m, extra);
+    }
+    // --no-renames supplies both paths, including a removed runtime helper.
+    const result = run(
+      ["--pr"],
+      "apps/mobile/src/view.tsx\npackages/core/src/testSyncClock.ts\npackages/core/src/testSyncClock.test.ts",
+    );
+    assert.match(result, /^desktopChecks=true$/m);
+    assert.match(result, /^nativeTests=true$/m);
+  });
+
+  it("keeps test modules out of runtime imports and re-exports", () => {
+    const root = fileURLToPath(new URL("../../", import.meta.url));
+    const sources = execFileSync(
+      "git",
+      [
+        "ls-files",
+        "-z",
+        "--",
+        "apps/mobile",
+        "apps/desktop",
+        "packages/core",
+        "packages/client",
+        "packages/theme",
+      ],
+      { cwd: root, encoding: "utf8", windowsHide: true },
+    ).split("\0");
+    for (const file of sources) {
+      if (!/\.[cm]?[jt]sx?$/.test(file) || /\.test\.[cm]?[jt]sx?$/.test(file)) continue;
+      const source = readFileSync(join(root, file), "utf8");
+      if (!source.includes(".test")) continue;
+      const imports = importSpecifiers(source);
+      for (const specifier of imports)
+        assert.doesNotMatch(specifier, /\.test(?:\.[cm]?[jt]sx?)?(?:[?#]|$)/, file);
+    }
+  });
+  it("expands broad and uncertain PR inputs without changing release decisions", () => {
+    for (const path of [
+      ".node-version",
+      "patches/metro.patch",
+      "packages/new/index.ts",
+      "scripts/perf/runner.ts",
+      "apps/mobile/modules/another/android/src/main/java/New.kt",
+      "apps/mobile/assets/icon.png",
+      "apps/mobile/src/settings/launcherAlias.ts",
+      "apps/mobile/src/view.tsx\napps/desktop/src/main.ts",
+    ]) {
+      const result = run(["--pr"], path);
+      for (const check of ["allPackages", "nativeTests", "desktopChecks", "phoneInputs"])
+        assert.match(result, new RegExp(`^${check}=true$`, "m"), path);
+    }
+    assert.match(run(["--pr"], "apps/mobile/src/view.tsx"), /^nativeTests=false$/m);
+    assert.match(run(["--pr"], "packages/core/src/catalogue/nativeEn.ts"), /^nativeTests=true$/m);
+    assert.match(run([], "packages/core/src/catalogue/nativeEn.ts"), /^nativeTests=false$/m);
+    assert.match(run(["--pr"], "apps/desktop/src/main.ts"), /^phoneInputs=false$/m);
+    assert.match(run([], ".node-version"), /^phoneRelease=false$/m);
+  });
   it("runs canvas checks for phone inputs and skips desktop-only, Worker-only and docs changes", () => {
     for (const path of [
       "apps/mobile/src/app/_layout.tsx",
@@ -27,7 +124,7 @@ describe("changes", () => {
       "tsconfig.base.json",
       ".github/workflows/ci.yml",
     ])
-      assert.equal(changes([path]).canvasChecks, true, path);
+      assert.equal(changes([path]).phoneInputs, true, path);
     for (const path of [
       "apps/desktop/src/main/index.ts",
       "packages/kotlin-shared/stdio/build.gradle.kts",
@@ -36,7 +133,7 @@ describe("changes", () => {
       "docs/canvas.md",
       "packages/theme/README.md",
     ])
-      assert.equal(changes([path]).canvasChecks, false, path);
+      assert.equal(changes([path]).phoneInputs, false, path);
   });
   it("releases phone changes to the shared client and checks its dependents", () => {
     const paths = ["packages/client/src/db/tracks.ts"];
@@ -191,7 +288,7 @@ describe("changes", () => {
       allPackages: true,
       nativeTests: true,
       desktopChecks: true,
-      canvasChecks: true,
+      phoneInputs: true,
     });
     assert.deepEqual(changes(["apps/mobile/app.config.ts", ".github/workflows/ci.yml"]), {
       app: true,
@@ -207,7 +304,7 @@ describe("changes", () => {
       allPackages: true,
       nativeTests: true,
       desktopChecks: true,
-      canvasChecks: true,
+      phoneInputs: true,
     });
   });
 });
@@ -385,7 +482,7 @@ describe("changes.ts as a command", () => {
   it("prints one GitHub output line per area for the paths on stdin", () => {
     assert.equal(
       run([], "docs/spec.md\npackages/core/src/queue.ts\n"),
-      "app=false\ncore=true\nsync=false\nupdates=false\nworkspace=false\nci=false\nperf=false\ntsconfig=false\nnative=false\ndesktop=true\nallPackages=false\nnativeTests=false\ndesktopChecks=true\ncanvasChecks=true\nphoneRelease=true\ndesktopRelease=true\n",
+      "app=false\ncore=true\nsync=false\nupdates=false\nworkspace=false\nci=false\nperf=false\ntsconfig=false\nnative=false\ndesktop=true\nallPackages=false\nnativeTests=false\ndesktopChecks=true\nphoneInputs=true\nphoneRelease=true\ndesktopRelease=true\n",
     );
   });
 
@@ -435,9 +532,63 @@ describe("changes.ts as a command", () => {
   it("counts every area as changed with --all, as on pushes to main", () => {
     assert.equal(
       run(["--all"], ""),
-      "app=true\ncore=true\nsync=true\nupdates=true\nworkspace=true\nci=true\nperf=true\ntsconfig=true\nnative=true\ndesktop=true\nallPackages=true\nnativeTests=true\ndesktopChecks=true\ncanvasChecks=true\nphoneRelease=true\ndesktopRelease=true\n",
+      "app=true\ncore=true\nsync=true\nupdates=true\nworkspace=true\nci=true\nperf=true\ntsconfig=true\nnative=true\ndesktop=true\nallPackages=true\nnativeTests=true\ndesktopChecks=true\nphoneInputs=true\nphoneRelease=true\ndesktopRelease=true\n",
     );
   });
+});
+
+it("selects both sides of a move on the event merge and rejects stale or inverted parents", () => {
+  const dir = mkdtempSync(join(tmpdir(), "wave-pr-"));
+  const git = (...args: string[]) =>
+    execFileSync(
+      "git",
+      ["-C", dir, "-c", "user.name=ci", "-c", "user.email=ci@localhost", ...args],
+      { encoding: "utf8", windowsHide: true },
+    ).trim();
+  git("init", "-q");
+  const commit = (path: string) => {
+    mkdirSync(join(dir, path), { recursive: true });
+    writeFileSync(join(dir, path, "screen.ts"), "x");
+    git("add", ".");
+    git("commit", "-qm", path);
+    return git("rev-parse", "HEAD");
+  };
+  const base = commit("apps/mobile/src");
+  git("rm", "-q", "apps/mobile/src/screen.ts");
+  const head = commit("apps/desktop/src");
+  const source = git("commit-tree", "HEAD^{tree}", "-p", base, "-p", head, "-m", "merge");
+  git("reset", "--quiet", source);
+  const output = join(dir, "output");
+  const select = (baseSha: string, headSha: string, sha: string, target = "main") =>
+    spawnSync(fixtureShell(), [fileURLToPath(new URL("./changes.sh", import.meta.url))], {
+      cwd: dir,
+      encoding: "utf8",
+      windowsHide: true,
+      env: {
+        ...process.env,
+        PR_NUMBER: "42",
+        GITHUB_BASE_REF: target,
+        GITHUB_OUTPUT: output,
+        GITHUB_SHA: sha,
+        BASE_SHA: baseSha,
+        HEAD_SHA: headSha,
+        GH_TOKEN: "",
+        GITHUB_REPOSITORY: "",
+      },
+    });
+  const result = select(base, head, source);
+  assert.equal(result.status, 0, result.stderr);
+  const decisions = readFileSync(output, "utf8");
+  assert.match(decisions, /^phoneInputs=true$/m);
+  assert.match(decisions, /^desktopChecks=true$/m);
+  assert.match(decisions, /^allPackages=true$/m);
+  for (const stale of [
+    select(base, head, head),
+    select(base, head, source, "another-branch"),
+    select(head, base, source),
+    select(base, source, source),
+  ])
+    assert.notEqual(stale.status, 0);
 });
 
 describe("changes.sh on a promotion's run", () => {

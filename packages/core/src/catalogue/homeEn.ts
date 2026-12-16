@@ -6,6 +6,8 @@ import { plural } from "../plural.ts";
 export const homeEn = {
   /** Home's large title, after the two waves: Wave's name, the same in every language. */
   title: "Wave",
+  saveToLibrary: "Save to Library",
+  savePlaylistFailed: "Couldn't save the playlist",
   /** Each section's title, in sentence case as Home heads it (the followed artists' sections and Community playlists have their own). */
   sections: {
     dj: "DJ",

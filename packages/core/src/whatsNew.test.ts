@@ -6,6 +6,8 @@ import {
   mergeReleaseNotes,
   nextWhatsNewStep,
   readPublishedNotes,
+  readShowWhatsNew,
+  storedShowWhatsNew,
   whatsNewNotesUrl,
   type PublishedRelease,
   type WhatsNewState,
@@ -161,6 +163,7 @@ describe("nextWhatsNewStep", () => {
     showing: false,
     now: 1_000_000_000,
     lastFailureAt: null,
+    wanted: true,
   };
 
   it("remembers the version of a fresh install and shows nothing", () => {
@@ -214,10 +217,28 @@ describe("nextWhatsNewStep", () => {
     assert.equal(nextWhatsNewStep({ ...ready, cardOpen: true }), "wait");
   });
 
+  it("remembers a new version unseen when What's New is turned off", () => {
+    const off = { ...state, wanted: false };
+    assert.equal(nextWhatsNewStep(off), "remember");
+    assert.equal(nextWhatsNewStep({ ...off, notesReady: true }), "remember");
+    assert.equal(nextWhatsNewStep({ ...off, visible: false }), "remember");
+    assert.equal(nextWhatsNewStep({ ...off, seenVersion: "0.47.0" }), "finished");
+    assert.equal(nextWhatsNewStep({ ...off, runningVersion: "0.46.0" }), "finished");
+  });
+
   it("takes the card away when Now Playing comes up, and leaves it otherwise", () => {
     const showing = { ...state, notesReady: true, showing: true, cardOpen: true };
     assert.equal(nextWhatsNewStep(showing), "wait");
     assert.equal(nextWhatsNewStep({ ...showing, visible: false }), "wait");
     assert.equal(nextWhatsNewStep({ ...showing, nowPlayingShown: true }), "hide");
+  });
+});
+
+describe("Show What's New", () => {
+  it("is on unless turned off", () => {
+    assert.equal(readShowWhatsNew(null), true);
+    assert.equal(readShowWhatsNew("garbage"), true);
+    assert.equal(readShowWhatsNew(storedShowWhatsNew(false)), false);
+    assert.equal(readShowWhatsNew(storedShowWhatsNew(true)), true);
   });
 });

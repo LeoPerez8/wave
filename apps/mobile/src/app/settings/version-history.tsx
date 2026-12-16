@@ -22,6 +22,7 @@ import {
 import { setSendLogs, useSendLogs } from "@/settings/sendLogs";
 import { useUpdateUnderWay } from "@/updates/appUpdates";
 import { RUNNING_VERSION } from "@/updates/runningVersion";
+import { setShowWhatsNew, useShowWhatsNew } from "@/updates/showWhatsNew";
 import { UpdateCheckRefreshControl } from "@/updates/UpdateCheckRefreshControl";
 import { VersionHistoryStrip } from "@/updates/VersionHistoryStrip";
 import {
@@ -106,6 +107,24 @@ const stallJsThread = (): void => {
   }, 0);
 };
 
+/** The Updates section: Show What's New and its note (docs/spec.md, What's New). */
+function UpdatesSection() {
+  const { strings } = useLocalisation();
+  const on = useShowWhatsNew();
+  return (
+    <View>
+      <SettingsSectionHeading>{strings.versionHistory.updatesHead}</SettingsSectionHeading>
+      <SettingsSwitch
+        label={strings.versionHistory.showWhatsNew}
+        value={on}
+        onValueChange={setShowWhatsNew}
+      />
+      <Hairline />
+      <SettingsNote>{strings.versionHistory.showWhatsNewNote}</SettingsNote>
+    </View>
+  );
+}
+
 /**
  * The Logs section: Send logs to Leo and its note (docs/spec.md, App log, Uploads), then Save Logs
  * and Export Logs side by side, for a phone that isn't signed in or is offline.
@@ -166,8 +185,8 @@ function DiagnosticsSection() {
 }
 
 /**
- * Settings › Version History, which the About Wave row opens: the Logs section (Send logs to Leo,
- * Save Logs and Export Logs), then the channel's releases newest first, as Core's
+ * Settings › Version History, which the About Wave row opens: the Updates section (Show What's
+ * New), the Logs section (Send logs to Leo, Save Logs and Export Logs), then the channel's releases newest first, as Core's
  * `versionHistoryEntries` lays them out. It opens with the last list read,
  * kept on the phone, and reads the history again; that list stays while it
  * does and when the read fails, so "Couldn't load" shows only with nothing kept. The read
@@ -200,6 +219,7 @@ export default function VersionHistoryScreen() {
   return (
     <SettingsPageScreen page="versionHistory" refreshControl={<UpdateCheckRefreshControl />}>
       {stripShown && <VersionHistoryStrip />}
+      <UpdatesSection />
       <LogsSection />
       {failed ? (
         <View style={{ paddingTop: CELL * 3 }}>

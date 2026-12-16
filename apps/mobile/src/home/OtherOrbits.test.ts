@@ -5,7 +5,7 @@ import { act, create } from "react-test-renderer";
 
 import type { OrbitSong, ServedOrbit } from "@wave/core";
 
-import { iconStubs, loadWithStubs, nativeStubs, stubModule } from "../perf/renderHarness.ts";
+import { loadWithStubs, nativeStubs, stubModule } from "../perf/renderHarness.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -109,7 +109,6 @@ const [{ OtherOrbitsSection }] = await loadWithStubs<[typeof import("./OtherOrbi
     ),
     "@/components/WaveMark": host("WaveMark"),
     "@/theme/useThemeColor": stubModule(`export const useThemeColor = (name) => "colour:" + name;`),
-    ...iconStubs({ IconPlayerPlay: "IconPlayerPlay" }),
     "@/catalog/CoverRow": stubModule(
       `import { createElement } from ${reactModule};
        export const COVER_ROW_TILE = 120;
@@ -332,6 +331,21 @@ const lineButton = (renderer: ReturnType<typeof create>) =>
   renderer.root
     .findAllByType("Press" as never)
     .find((press) => /listen/.test(String(press.props.accessibilityLabel)));
+
+test("the photo and name play the whole orbit without a separate Play button", async () => {
+  const renderer = await renderWithLine(null);
+  const presses = renderer.root.findAllByType("Press" as never);
+  const photo = presses.find((press) => press.findAllByType("AccountPhoto" as never).length);
+  const name = presses.find((press) => press.props.accessibilityLabel === "Play Eva");
+  act(() => photo!.props.onPress());
+  act(() => name!.props.onPress());
+  assert.deepEqual(harness.queues, [
+    ["eva", "all"],
+    ["eva", "all"],
+  ]);
+  assert.equal(renderer.root.findAllByType("IconButton" as never).length, 0);
+  await act(async () => renderer.unmount());
+});
 
 test("a person listening has the line under their name, and a tap plays that song", async () => {
   Object.assign(harness, { played: [], songMenus: [] });

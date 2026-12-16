@@ -79,7 +79,7 @@ jobs:
         shell: bash
     env:
       DESKTOP_RELEASE: ${{ fromJSON(inputs.evidence).checks.result == 'success' && inputs.release_tag != '' && (endsWith(inputs.release_tag, '-ti') || vars.RELEASE_DESKTOP_MAIN == 'on') }}
-      HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      HEAD_SHA: ${{ inputs.source_sha }}
       # CI builds each crate once: incremental state would only grow the cached target folder.
       CARGO_INCREMENTAL: 0
       # cargo test's builds keep line numbers for a panic's backtrace and nothing more.

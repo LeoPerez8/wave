@@ -1,5 +1,8 @@
 # Gate timing under local load (#2272)
 
+> Historical measurements: #2313 later removed per-file duration ceilings and their timing-only
+> failures. Explicit performance assertions and job timeouts remain enforced.
+
 ## Result
 
 No runner change is justified by this experiment. Three matched trials per variant passed all

@@ -53,7 +53,7 @@ test("every initial canvas state opens by name on a real route", () => {
   }
 });
 
-test("a plain song's menu sheet has a scenario after More, on Songs (#2001)", () => {
+test("a plain song's menu sheet has an expanded scenario, on Songs (#2001)", () => {
   const scenario = canvasScenario("song-card-more");
   assert.equal(scenario?.route, "/library/songs");
   assert.equal(scenario?.target, "plain-song");
@@ -70,6 +70,9 @@ test("the main screens and every Settings route have named scenarios", () => {
     home: "/",
     "home-title-hint": "/",
     "now-playing": "/",
+    "mini-player-menu": "/",
+    "now-playing-menu": "/",
+    "now-playing-menu-expanded": "/",
     "now-playing-lyrics": "/",
     "up-next": "/",
     library: "/library",

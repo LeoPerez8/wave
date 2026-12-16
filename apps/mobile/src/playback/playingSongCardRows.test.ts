@@ -43,8 +43,13 @@ const rowOptions = (overrides: Partial<Parameters<typeof playingSongCardRows>[0]
   ...overrides,
 });
 
+const allRows = (options: Parameters<typeof playingSongCardRows>[0]) => {
+  const { entries, more } = playingSongCardRows(options);
+  return [...entries, ...more];
+};
+
 test("the playing card renders rows in Core order, excluding never entries", () => {
-  const result = playingSongCardRows({
+  const result = allRows({
     ...rowOptions(),
     actions: actions([
       "sleepTimer",
@@ -80,7 +85,7 @@ test("the playing card renders rows in Core order, excluding never entries", () 
 });
 
 test("a streamed playing card shows Lyrics and state labels; Download follows the slot state", () => {
-  const available = playingSongCardRows(rowOptions());
+  const available = allRows(rowOptions());
   assert.deepEqual(
     available.map(({ action, label }) => [action, label]),
     [
@@ -99,7 +104,7 @@ test("a streamed playing card shows Lyrics and state labels; Download follows th
   );
 
   for (const downloadKind of ["waiting", "progress", "downloaded"] as const) {
-    const unavailable = playingSongCardRows(rowOptions({ downloadKind }));
+    const unavailable = allRows(rowOptions({ downloadKind }));
     assert.deepEqual(
       unavailable.map(({ action, label }) => [action, label]),
       [
@@ -121,7 +126,10 @@ test("a streamed playing card shows Lyrics and state labels; Download follows th
 test("a slot-held action disappears from the card while its source action stays available", () => {
   const available = ["magicQueue", "goToArtist", "goToAlbum", "delete", "editSong"];
   const slots = ["magicQueue", "goToArtist", "goToAlbum", "delete", null, null, null] as const;
-  const result = playingSongCardRows(rowOptions({ actions: actions(available), slots }));
+  const { entries: result, more } = playingSongCardRows(
+    rowOptions({ actions: actions(available), slots }),
+  );
+  assert.deepEqual(more, []);
   assert.deepEqual(
     result.map(({ action, label }) => [action, label]),
     [
@@ -139,9 +147,7 @@ test("a slot-held action disappears from the card while its source action stays 
 test("the full card keeps the actions the slots hold", () => {
   const available = ["magicQueue", "goToArtist", "goToAlbum", "delete", "editSong"];
   const slots = ["magicQueue", "goToArtist", "goToAlbum", "delete", "lyrics", null, null] as const;
-  const result = playingSongCardRows(
-    rowOptions({ actions: actions(available), card: "full", slots }),
-  );
+  const result = allRows(rowOptions({ actions: actions(available), card: "full", slots }));
   assert.deepEqual(
     result.map(({ action }) => action),
     [
@@ -160,7 +166,7 @@ test("the full card keeps the actions the slots hold", () => {
 
 test("Lyrics, Shuffle, Repeat and Download rows call the matching slot handlers", () => {
   const ran: string[] = [];
-  const result = playingSongCardRows(
+  const result = allRows(
     rowOptions({
       repeat: "all",
       labels: { ...labels, repeat: `Repeat \u00b7 All` },
@@ -177,9 +183,41 @@ test("Lyrics, Shuffle, Repeat and Download rows call the matching slot handlers"
 
 test("a queue-wide entry (a Jam's Save as Playlist) leads the card, the rest in Core order", () => {
   const options = rowOptions();
-  const plain = playingSongCardRows(options);
+  const plain = allRows(options);
   const save = { action: "saveAsPlaylist" as const, label: "Save as Playlist", onPress: () => {} };
-  const result = playingSongCardRows({ ...options, leading: [save] });
+  const { entries, more } = playingSongCardRows({ ...options, leading: [save] });
+  assert.equal(entries.length, 5);
+  const result = [...entries, ...more];
   assert.deepEqual(result[0], save);
   assert.deepEqual(result.slice(1), plain);
+});
+
+test("the mini player and Now Playing ellipsis open with five actions and keep the rest in order", () => {
+  const ran: string[] = [];
+  const { entries, more } = playingSongCardRows(
+    rowOptions({
+      card: "full",
+      slots: ["lyrics", "addToPlaylist", "download", "shuffle", "repeat", null, null],
+      actions: actions([
+        "addToPlaylist",
+        "magicQueue",
+        "goToArtist",
+        "share",
+        "editSong",
+        "delete",
+      ]),
+      download: () => ran.push("download"),
+    }),
+  );
+  assert.deepEqual(
+    entries.map(({ action }) => action),
+    ["addToPlaylist", "lyrics", "magicQueue", "shuffle", "repeat"],
+  );
+  assert.deepEqual(
+    more.map(({ action }) => action),
+    ["download", "goToArtist", "share", "editSong", "delete"],
+  );
+  more[0]!.onPress();
+  assert.deepEqual(ran, ["download"]);
+  assert.equal(more.at(-1)?.destructive, true);
 });

@@ -14,16 +14,17 @@ owner approved for #1122.
   account is a sign-in to the sync service and has no relation to the repository.
 - Giving another account write access widens the trust set. The owner decides it on purpose,
   and this file and the next evidence record (`docs/verification/1131.md`) change with it.
-- Maintainers work as `AGENTS.md` describes: they push to `main` or merge their own PRs without
-  waiting for checks, and they can change workflows. The release bot's version commit and tag
-  on `main` keep working as they do today.
+- Maintainers follow the merge rule in `AGENTS.md`, including on their own PRs. Require
+  successful `PR checks` and all applicable checks on the reviewed integration. Verify the
+  head and base again before merging. Maintainers have permission to change workflows.
+  The release bot still pushes its version commit and tag on `main`.
 - `main` has no branch protection or ruleset, on purpose. The version commit is pushed with the
   workflow's `GITHUB_TOKEN`, and nobody has shown a ruleset bypass that token can use. Adding a
   rule would need a new privileged credential, which #1122 rules out.
 
-So the process below binds outside contributions. It doesn't stop a maintainer, and nothing in
-this repository claims to protect against a maintainer's account or machine being compromised
-(`docs/spec.md` › Security, Threat model).
+These are working rules. GitHub permissions still allow maintainers to bypass them.
+The trust model assumes their accounts and machines are secure (see the threat model in
+`docs/spec.md`).
 
 ## Outside contributions
 
@@ -32,8 +33,8 @@ and nothing in a PR reaches a signing key or a publishing secret.
 
 A maintainer merges an outside PR only when:
 
-1. The PR's applicable checks passed on its current head commit. A check the change rule skips
-   (`scripts/ci/changes.ts`) counts as not applicable, not as passed.
+1. The same merge rule passed for the PR's current head integrated with main. Only checks
+   excluded by the change rule (`scripts/ci/changes.ts`) are inapplicable.
 2. A maintainer read the current head commit and accepted it. Approving an earlier commit
    doesn't carry over: each new commit from the contributor needs another review before the
    merge.

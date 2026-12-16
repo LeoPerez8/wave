@@ -38,14 +38,61 @@ describe("artistTabItems", () => {
     assert.deepEqual(view.play, ["t1", "t2", "t3"]);
   });
 
+  test("Home grows by five without narrowing playback or Find", () => {
+    const songs = Array.from({ length: 13 }, (_, i) => String(i));
+    for (const [pageCount, count] of [
+      [1, 5],
+      [2, 10],
+      [3, 13],
+    ] as const) {
+      const view = artistTabItems(
+        page({ songs, pageCount, libraryAlbums: true, about: { description: "Bio" } }),
+      );
+      assert.equal(view.items[0]?.type, "librarySummary");
+      assert.equal(view.items.at(-1)?.type, "about");
+      assert.deepEqual(
+        view.items.filter((i) => i.type === "song").map((i) => i.index),
+        Array.from({ length: count }, (_, i) => i),
+      );
+      assert.equal(
+        view.items.some((i) => i.type === "showMore"),
+        count < songs.length,
+      );
+      assert.equal(view.play, songs);
+    }
+    assert.deepEqual(artistTabItems(page({ songs, found: [12] })).items, [
+      { type: "find" },
+      { type: "song", song: "12", index: 12 },
+    ]);
+  });
+
+  test("the songs screen opens the full order and Find keeps playback indices", () => {
+    const songs = Array.from({ length: 12 }, (_, n) => String(n));
+    const input = page({
+      songs,
+      songsOnly: true,
+      libraryAlbums: true,
+      about: { description: "Bio" },
+    });
+    const view = artistTabItems(input);
+    assert.deepEqual(view.tabs, []);
+    assert.deepEqual(view.items, [
+      { type: "find" },
+      ...songs.map((song, index) => ({ type: "song", song, index })),
+    ]);
+    const found = artistTabItems({ ...input, found: [11] });
+    assert.deepEqual(found.items, [{ type: "find" }, { type: "song", song: "11", index: 11 }]);
+    assert.equal(found.play, songs);
+  });
+
   describe("which tabs show", () => {
-    test("the first tab reads Popular while YouTube Music's list is known", () => {
-      assert.deepEqual(artistTabItems(page()).tabs, [{ tab: "popular", label: "popular" }]);
+    test("the first tab reads Home while YouTube Music's list is known", () => {
+      assert.deepEqual(artistTabItems(page()).tabs, [{ tab: "popular", label: "artistHome" }]);
     });
 
-    test("with no Popular list the first tab reads Songs and holds the songs", () => {
+    test("with no Popular list the first tab reads Home and holds the songs", () => {
       const view = artistTabItems(page({ popularKnown: false }));
-      assert.deepEqual(view.tabs, [{ tab: "popular", label: "songs" }]);
+      assert.deepEqual(view.tabs, [{ tab: "popular", label: "artistHome" }]);
       assert.deepEqual(
         view.items.filter((item) => item.type === "song").map((item) => item.song),
         ["t1", "t2", "t3"],
@@ -70,25 +117,31 @@ describe("artistTabItems", () => {
     test("In Library shows while the filter offers it and the songs have settled", () => {
       const inLibrary = { offered: true, rows: ["t1", "t3"] };
       assert.deepEqual(artistTabItems(page({ inLibrary })).tabs, [
-        { tab: "popular", label: "popular" },
+        { tab: "popular", label: "artistHome" },
         { tab: "inLibrary", label: "inLibrary" },
       ]);
       assert.deepEqual(tabsOf({ inLibrary, stats: true }), ["popular", "inLibrary", "about"]);
     });
 
-    test("In Library is left out while YouTube Music's songs are asked", () => {
+    test("In Library opens the local rows while YouTube Music is loading", () => {
       const inLibrary = { offered: true, rows: ["t1"] };
       // Discography shows its skeleton tiles meanwhile.
-      assert.deepEqual(tabsOf({ inLibrary, settled: false }), ["popular", "discography"]);
+      assert.deepEqual(tabsOf({ inLibrary, settled: false }), [
+        "popular",
+        "discography",
+        "inLibrary",
+      ]);
+      const view = artistTabItems(page({ inLibrary, settled: false, chosen: "inLibrary" }));
+      assert.deepEqual(view.play, ["t1"]);
     });
 
-    test("In Library is left out when the filter would drop nothing", () => {
+    test("In Library is left out when there are no library items", () => {
       assert.deepEqual(tabsOf({}), ["popular"]);
     });
 
-    test("with no Popular list In Library is left out: Songs already holds the Library's", () => {
+    test("Home keeps In Library available offline", () => {
       const inLibrary = { offered: true, rows: ["t1"] };
-      assert.deepEqual(tabsOf({ inLibrary, popularKnown: false }), ["popular"]);
+      assert.deepEqual(tabsOf({ inLibrary, popularKnown: false }), ["popular", "inLibrary"]);
     });
 
     test("a tab chosen that isn't offered falls back to the first", () => {
@@ -143,8 +196,10 @@ describe("artistTabItems", () => {
       ]);
     });
 
-    test("chosen once its songs leave the mix, it falls back to Popular and its songs", () => {
-      const view = artistTabItems(inLibraryPage({ inLibrary: { offered: false, rows: [] } }));
+    test("when the last library song and album leave, the tab falls back to Home", () => {
+      const view = artistTabItems(
+        inLibraryPage({ libraryAlbums: false, inLibrary: { offered: false, rows: [] } }),
+      );
       assert.equal(view.tab, "popular");
       assert.deepEqual(view.play, ["t1", "t2", "t3"]);
     });
@@ -250,7 +305,7 @@ describe("artistTabItems", () => {
       assert.deepEqual(
         view.tabs.map(({ tab, label }) => [tab, label]),
         [
-          ["popular", "popular"],
+          ["popular", "artistHome"],
           ["discography", "discography"],
         ],
       );
@@ -384,7 +439,7 @@ describe("artistTabItems", () => {
       const view = artistTabItems(
         page({ songs: [], popularKnown: false, inLibrary: { offered: false, rows: [] } }),
       );
-      assert.deepEqual(view.tabs, [{ tab: "popular", label: "songs" }]);
+      assert.deepEqual(view.tabs, [{ tab: "popular", label: "artistHome" }]);
       assert.deepEqual(view.items, []);
       assert.deepEqual(view.play, []);
     });

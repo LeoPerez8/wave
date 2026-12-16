@@ -2,8 +2,8 @@
  * Why a Playwright run of the desktop app here would show its windows or play its sound on the
  * owner's PC, or null when it wouldn't (#1927). Electron has no headless mode: on Windows its
  * windows open on the desktop, and under WSL, WSLg carries them and the app's sound to the owner's
- * screen and speakers. CI's own runners, and WSL under xvfb-run with no sound server (as
- * scripts/gate.sh runs it), show nothing. `WAVE_SHOW_WINDOWS=1` is the owner asking to see them.
+ * screen and speakers. CI runners and WSL under xvfb-run with no sound server show nothing.
+ * `WAVE_SHOW_WINDOWS=1` is the owner asking to see them.
  */
 export const shownOnDesktop = (
   env: Readonly<Record<string, string | undefined>>,
@@ -13,7 +13,7 @@ export const shownOnDesktop = (
   if (platform === "win32")
     return (
       "Electron would open its windows on this PC's desktop. Run the desktop e2e in WSL under " +
-      "xvfb-run (scripts/gate.sh does), or let CI's Windows runner check it"
+      "xvfb-run with WSLg and its sound server off, or let CI's Windows runner check it"
     );
   if (platform !== "linux" || env["WSL_DISTRO_NAME"] === undefined) return null;
   if (env["WAYLAND_DISPLAY"] !== undefined || env["DISPLAY"] === ":0")
