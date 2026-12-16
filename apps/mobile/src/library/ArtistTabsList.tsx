@@ -3,7 +3,7 @@ import {
   artistTabsMinHeight,
   chooseArtistTab,
   discoverTrackId,
-  inLibraryFilter,
+  artistLibraryRows,
   type ArtistReleaseKind,
   type ArtistTab,
   type ArtistTabItem,
@@ -28,6 +28,8 @@ import {
 } from "react";
 import { useWindowDimensions, View } from "react-native";
 
+import { TextButton } from "@/components/TextButton";
+import { Text } from "@/components/Text";
 import { TitleHead, titleHeadHeight } from "@/catalog/TitleHead";
 import { COVER_ROW_TILE, CoverRow } from "@/catalog/CoverRow";
 import { CELL, grid } from "@/catalog/grid";
@@ -123,14 +125,17 @@ export const artistCountLine = (
     .join(" · ");
 
 /**
- * The In Library tab over an artist page's [songs] (Core's `inLibraryFilter`, on): a favorite
+ * The Library subset of the artist page, including pages with only local songs: a favorite
  * without a file counts, so a song starred, unstarred or downloaded joins or leaves the tab.
  */
 export function useArtistInLibrary<S extends ArtistPageSong>(
   songs: readonly S[],
 ): ArtistTabsKnown<S>["inLibrary"] {
   const favoriteVideos = useFavoriteWithoutFileVideos();
-  return useMemo(() => inLibraryFilter(songs, favoriteVideos, true), [songs, favoriteVideos]);
+  return useMemo(() => {
+    const rows = artistLibraryRows(songs, favoriteVideos);
+    return { offered: rows.length > 0, rows };
+  }, [songs, favoriteVideos]);
 }
 
 type Similar = SimilarArtistLink<ArtistRow>;
@@ -141,7 +146,7 @@ type Item<S extends ArtistPageSong> = ArtistTabItem<S, Similar, YtArtistAbout, A
 /** What the page knows for Core's `artistTabItems`; the tab, its kind pill and Find are the list's. */
 export type ArtistTabsKnown<S extends ArtistPageSong> = Omit<
   ArtistTabsInput<S, Similar, YtArtistAbout, AlbumCell>,
-  "chosen" | "found" | "releaseKind" | "shows"
+  "pageCount" | "chosen" | "found" | "releaseKind" | "shows"
 >;
 
 /** Space under In Library's Your albums row, before the next heading. */
@@ -176,6 +181,10 @@ const selectableItems = <S extends ArtistPageSong>(
 ): MixedItem[] =>
   items.flatMap((item) => {
     switch (item.type) {
+      case "releaseShelf": {
+        const seen = new Set(albums.map(cellKey));
+        return item.covers.filter((cell) => !seen.has(cellKey(cell))).map(cellItem);
+      }
       case "covers":
         return item.covers.map(cellItem);
       case "albums":
@@ -231,7 +240,7 @@ function ReleaseCell({
 /**
  * An artist page's list under its head (docs/spec.md › Artist page), the Library's and YouTube
  * Music's alike: [head], then the tab bar, then the open tab's items as Core's `artistTabItems`
- * lays them out over what the page knows ([known]). The list owns the visit's tab (Popular as it
+ * lays them out over what the page knows ([known]). The list owns the visit's tab (Home as it
  * opens), Discography's kind pill, Find in artist over the open tab's songs, and the selection
  * over the open tab's items, which a tab change ends. Scrolled past, the tabs pin under Back,
  * and a sideways swipe across the content changes tabs (`ArtistTabSwipe`). Its screen is a
@@ -285,10 +294,11 @@ export function ArtistTabsList<S extends ArtistPageSong>({
   const shelfHeight = shelfRowHeight(fontScale);
   const similarRow = similarArtistsRowHeight(fontScale);
   const bottomInset = useChromeInset();
-  // Each opening starts on Popular; the tab holds while the page stays on the stack.
+  // Each opening starts on Home; the tab holds while the page stays on the stack.
   const [chosenTab, setTab] = useState<ArtistTab>("popular");
   // Discography opens on All, and keeps the kind chosen for the visit.
   const [releaseKind, setReleaseKind] = useState<ArtistReleaseKind>("all");
+  const [pageCount, setPageCount] = useState(1);
   const tabInput = useMemo(
     () => ({ ...known, chosen: chosenTab, releaseKind, shows: shows.length > 0 }),
     [known, chosenTab, releaseKind, shows.length],
@@ -301,7 +311,10 @@ export function ArtistTabsList<S extends ArtistPageSong>({
   const { scroll, listProps } = useListScroll(findInArtist.initialOffset);
   // The head stays while Find narrows: the list opens at its top, and the name is the title.
   useCompactTitleList({ list, find: null, scroll });
-  const view = useMemo(() => artistTabItems({ ...tabInput, found }), [tabInput, found]);
+  const view = useMemo(
+    () => artistTabItems({ ...tabInput, found, pageCount }),
+    [tabInput, found, pageCount],
+  );
   const { items, tab, play } = view;
   // Songs key by id, a real duplicate by its occurrence, never by place.
   const songKeys = useMemo(() => occurrenceKeys(play, discoverTrackId), [play]);
@@ -363,17 +376,53 @@ export function ArtistTabsList<S extends ArtistPageSong>({
   const renderSlot = useCallback(
     ({ item }: { item: Item<S> }) => {
       switch (item.type) {
+        case "librarySummary":
+          return (
+            <View style={{ paddingVertical: CELL }}>
+              <TextButton
+                label={strings.library.inLibrary}
+                onPress={() => changeTab("inLibrary")}
+                disabled={!known.settled}
+                style={{ alignSelf: "flex-start" }}
+              >
+                <Text variant="title3" weight={500}>
+                  {strings.library.inLibrary}
+                </Text>
+              </TextButton>
+              <Text variant="footnote" tone="secondary">
+                {artistCountLine(
+                  { albums: yourAlbums.length, songs: known.inLibrary.rows.length },
+                  strings,
+                )}
+              </Text>
+            </View>
+          );
+        case "showMore":
+          return (
+            <TextButton
+              variant="pill"
+              label={strings.library.showMore}
+              onPress={() => setPageCount((n) => n + 1)}
+            />
+          );
         case "find":
           return (
-            <View
-              className="flex-row items-center"
-              style={{ paddingTop: CELL * 2, paddingBottom: CELL, gap: CELL }}
-            >
-              <View className="flex-1">
-                <FindField find={findInArtist} of="artist" />
+            <>
+              {tab === "popular" && (
+                <Text variant="title3" weight={500} accessibilityRole="header" className="mt-3">
+                  {known.popularKnown ? strings.library.popular : strings.library.songs}
+                </Text>
+              )}
+              <View
+                className="flex-row items-center"
+                style={{ paddingTop: CELL * 2, paddingBottom: CELL, gap: CELL }}
+              >
+                <View className="flex-1">
+                  <FindField find={findInArtist} of="artist" />
+                </View>
+                {sortable && <SongSortButton kind="artist" />}
               </View>
-              {sortable && <SongSortButton kind="artist" />}
-            </View>
+            </>
           );
         case "noMatch":
           return <NoMatch of="artist" />;
@@ -382,7 +431,7 @@ export function ArtistTabsList<S extends ArtistPageSong>({
             <TrackSkeletons leading={rankedPopular && tab === "popular" ? "rankedCard" : "card"} />
           );
         case "about":
-          return <ArtistAbout about={item.about} heading={false} />;
+          return <ArtistAbout about={item.about} heading={tab === "popular"} />;
         case "awards":
           return <ArtistAwards awards={item.awards} />;
         case "shows":
@@ -397,22 +446,36 @@ export function ArtistTabsList<S extends ArtistPageSong>({
               label={strings.library.countedHeading(strings.library[item.label], item.count)}
             />
           );
+        case "releaseShelf":
         case "albums":
           return (
-            <View style={{ height: shelfHeight }}>
-              <CoverRow staged>
-                {yourAlbums.map((cell) => (
-                  <ReleaseCell
-                    key={cellKey(cell)}
-                    cell={cell}
-                    size={COVER_ROW_TILE}
-                    selection={albumSelection}
-                    releases={releaseSelection}
-                    integrated={integrated}
-                  />
-                ))}
-              </CoverRow>
-            </View>
+            <>
+              {item.type === "releaseShelf" && (
+                <TextButton
+                  label={strings.library.discography}
+                  onPress={() => changeTab("discography")}
+                  style={{ alignSelf: "flex-start", marginTop: CELL * 2 }}
+                >
+                  <Text variant="title3" weight={500}>
+                    {strings.library.discography}
+                  </Text>
+                </TextButton>
+              )}
+              <View style={{ height: shelfHeight }}>
+                <CoverRow staged>
+                  {(item.type === "albums" ? yourAlbums : item.covers).map((cell) => (
+                    <ReleaseCell
+                      key={cellKey(cell)}
+                      cell={cell}
+                      size={COVER_ROW_TILE}
+                      selection={albumSelection}
+                      releases={releaseSelection}
+                      integrated={integrated}
+                    />
+                  ))}
+                </CoverRow>
+              </View>
+            </>
           );
         case "similar":
           return (
@@ -445,6 +508,8 @@ export function ArtistTabsList<S extends ArtistPageSong>({
     },
     [
       findInArtist,
+      known,
+      changeTab,
       sortable,
       rankedPopular,
       tab,

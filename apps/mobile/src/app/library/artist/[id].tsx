@@ -10,15 +10,12 @@ import {
 } from "@wave/core";
 import { useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useMemo } from "react";
-import { View } from "react-native";
 
-import { CELL } from "@/catalog/grid";
 import { perfMark } from "@/perf/perf";
 import { mixedTarget } from "@/playback/mixedItems";
 import { useArtistShows } from "@/library/ArtistShows";
 import { ArtistHero, FollowPill } from "@/library/ArtistTabs";
 import {
-  artistCountLine,
   ArtistTabsList,
   libraryCell,
   useArtistInLibrary,
@@ -31,7 +28,7 @@ import { useArtist } from "@/library/hooks";
 import type { ArtistDetail, ArtistRow, SongRow } from "@wave/client";
 import { parseId, useKnownRow, useOpenedIntegrated } from "@/library/routes";
 import { useSongSort } from "@/library/songSort";
-import { ListIntro } from "@/library/TrackList";
+import { playPage } from "@/playback/actions";
 import { useLocalisation } from "@/localisation/localisation";
 import type { SongListEntry } from "@/songs/songListSources";
 import { mixedSongEntry } from "@/songs/mixedSongs";
@@ -201,28 +198,15 @@ function ArtistContent({ shown, openedIntegrated }: { shown: Shown; openedIntegr
     [loaded, detail.artist.id, detail.songs],
   );
 
-  // With Online and an answer found, the counts take in what YouTube Music adds to the page.
-  const local = {
-    albums: detail.artist.albumCount,
-    songs: loaded ? songs.length : detail.artist.trackCount,
-  };
-  const counts = loaded ? yt.counts(local) : local;
-  const line = artistCountLine(counts, strings);
-
-  // The hero, then the count line with Follow, Play and Shuffle (the open tab's list).
   const head = (play: readonly PageSong[]) => (
-    <>
-      <ArtistHero artist={detail.artist} />
-      <View style={{ paddingTop: CELL * 2 }}>
-        <ListIntro
-          line={line}
-          songs={loaded ? songs : undefined}
-          mixed={loaded ? play : undefined}
-          context={context}
-          sortControl={<FollowPill artist={detail.artist} />}
-        />
-      </View>
-    </>
+    <ArtistHero
+      artist={detail.artist}
+      onPlay={
+        loaded && play.length
+          ? (shuffle) => void playPage(play, undefined, context, { shuffle })
+          : null
+      }
+    />
   );
 
   return (
@@ -282,6 +266,7 @@ export default function ArtistScreen() {
       detail={shown}
       noun="artist"
       compactTitle={({ artist }) => artist.name}
+      actions={({ artist }) => <FollowPill artist={artist} />}
       overlayHeader
       cover={({ artist }) => artist.artworkPath}
     >
