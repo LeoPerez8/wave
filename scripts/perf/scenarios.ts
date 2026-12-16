@@ -101,6 +101,10 @@ export interface ScenarioConfig {
   readonly ytArtist?: string | null;
   /** A song on Library › Songs' first screen, by the start of its row's label, that hold-song holds. */
   readonly song?: string | null;
+  /** A card on Home's first screen, by the start of its label, that hold-home-card holds (#2246). */
+  readonly homeCard?: string | null;
+  /** An item on the Library tab's first screen, by the start of its label, that hold-library-row holds. */
+  readonly libraryRow?: string | null;
 }
 
 export interface Scenario {
@@ -124,6 +128,10 @@ export interface Scenario {
   readonly needsPlaylist?: boolean;
   /** Needs the fixture's song (`--song`). */
   readonly needsSong?: boolean;
+  /** Needs the fixture's Home card (`--home-card`). */
+  readonly needsHomeCard?: boolean;
+  /** Needs the fixture's Library item (`--library-row`). */
+  readonly needsLibraryRow?: boolean;
   /** Part of the glass comparison (#316), run with `--scenario glass`, not with `all`. */
   readonly glass?: boolean;
   /** Not part of `all` (it takes minutes): run it by name. */
@@ -183,6 +191,8 @@ export const localTarget = (target: Target, locale: Locale): Target => {
 
 /** What search-typing types: four keystrokes, each narrowing the last one's results. */
 const SEARCH_TYPED = "love";
+/** Unique to the dated seed, so the ordinary reference playlist cannot stand in for it. */
+export const RELEASE_PLAYLIST = "A Date Archive";
 const route: Expect = { mark: "route" };
 
 /**
@@ -438,6 +448,17 @@ export const SCENARIOS: readonly Scenario[] = [
     needsPlaylist: true,
   },
   {
+    name: "push-release-playlist",
+    byName: true,
+    summary:
+      "Open the 1,000-song release-date seed after a fresh launch. Route latency excludes late date updates; inspect the trace too.",
+    coldEachIteration: true,
+    setup: [{ kind: "tap", target: tab("Playlists") }],
+    steps: () => pushPop({ text: RELEASE_PLAYLIST }),
+    iterations: 3,
+    warmup: 0,
+  },
+  {
     name: "push-appearance",
     readOnly: true,
     byName: true,
@@ -506,6 +527,42 @@ export const SCENARIOS: readonly Scenario[] = [
     iterations: 10,
     warmup: 1,
     needsSong: true,
+  },
+  {
+    name: "hold-home-card",
+    readOnly: true,
+    byName: true,
+    summary:
+      "Home: the fixture's card held until its menu opens, then the back key closes it (#2239, #2246).",
+    setup: [{ kind: "tap", target: tab("Home") }],
+    steps: ({ homeCard }) => [
+      {
+        measure: "menu",
+        action: { kind: "hold", target: { descPrefix: homeCard ?? "" }, durationMs: 800 },
+      },
+    ],
+    teardown: [{ kind: "back" }],
+    iterations: 10,
+    warmup: 1,
+    needsHomeCard: true,
+  },
+  {
+    name: "hold-library-row",
+    readOnly: true,
+    byName: true,
+    summary:
+      "The Library tab: the fixture's item held until its menu opens, then the back key closes it (#2239, #2246).",
+    setup: [{ kind: "tap", target: tab("Library") }],
+    steps: ({ libraryRow }) => [
+      {
+        measure: "menu",
+        action: { kind: "hold", target: { descPrefix: libraryRow ?? "" }, durationMs: 800 },
+      },
+    ],
+    teardown: [{ kind: "back" }],
+    iterations: 10,
+    warmup: 1,
+    needsLibraryRow: true,
   },
   {
     name: "push-empty",
@@ -608,14 +665,14 @@ export const SCENARIOS: readonly Scenario[] = [
         action: { kind: "tap", target: { desc: "Queue" } },
         expect: QUEUE_VISIBLE,
       },
-      { measure: "queue-close", action: { kind: "tap", target: { desc: "Queue" } } },
+      { measure: "queue-close", action: { kind: "tap", target: { desc: "Show player" } } },
       // The Queue is one swipe to the player's right: a finger moving left over the artwork.
       {
         measure: "queue-swipe",
         action: drag({ desc: "Close Now Playing" }, { x: 120, y: 320 }, { x: -200, y: 320 }, 150),
         expect: QUEUE_VISIBLE,
       },
-      { measure: "queue-close", action: { kind: "tap", target: { desc: "Queue" } } },
+      { measure: "queue-close", action: { kind: "tap", target: { desc: "Show player" } } },
       { measure: "related-open", action: { kind: "tap", target: { desc: "Related" } } },
       { measure: "related-close", action: { kind: "tap", target: { desc: "Show player" } } },
       named("now-playing", CLOSE_NOW_PLAYING),
@@ -634,6 +691,18 @@ export const SCENARIOS: readonly Scenario[] = [
     summary: "Mini player › Now Playing, then its Close button.",
     steps: () => [OPEN_NOW_PLAYING, CLOSE_NOW_PLAYING],
     iterations: 10,
+    warmup: 1,
+  },
+  {
+    name: "now-playing-return",
+    summary: "Background Wave, resume its activity, then open and close Now Playing.",
+    steps: () => [
+      { measure: "return", action: { kind: "resume" } },
+      OPEN_NOW_PLAYING,
+      CLOSE_NOW_PLAYING,
+    ],
+    byName: true,
+    iterations: 5,
     warmup: 1,
   },
   {
@@ -665,7 +734,8 @@ export const SCENARIOS: readonly Scenario[] = [
         action: { kind: "tap", target: { desc: "Queue" } },
         expect: { mark: "visible", detail: "queue" },
       },
-      { measure: "close", action: { kind: "tap", target: { desc: "Queue" } } },
+      // The Queue has no Queue button of its own: its header's Show player goes back (#2246).
+      { measure: "close", action: { kind: "tap", target: { desc: "Show player" } } },
     ],
     iterations: 10,
     warmup: 1,
@@ -849,7 +919,7 @@ export const SCENARIOS: readonly Scenario[] = [
         action: { kind: "tap", target: { desc: "Queue" } },
         expect: { mark: "visible", detail: "queue" },
       },
-      { measure: "queue-close", action: { kind: "tap", target: { desc: "Queue" } } },
+      { measure: "queue-close", action: { kind: "tap", target: { desc: "Show player" } } },
       CLOSE_NOW_PLAYING,
     ],
     iterations: 30,

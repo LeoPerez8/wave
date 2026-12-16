@@ -293,6 +293,20 @@ describe("runPerf on the simulated phone", () => {
     assert.equal(launch?.launch?.totalTimeMs, 742);
   });
 
+  it("opens Now Playing once per warm return and closes it before leaving again", async () => {
+    const { out } = await runPerf(
+      new FakeDevice(),
+      options("player-return", { scenarios: ["now-playing-return"] }),
+    );
+    const { steps, errors } = readResults(readFileSync(out, "utf8"));
+    assert.deepEqual(errors, []);
+    assert.deepEqual(
+      steps.map((s) => s.launch?.launchState ?? s.measure),
+      ["HOT", "open", "close", "HOT", "open", "close"],
+    );
+    assert.ok(steps.filter((s) => s.measure === "open").every((s) => (s.responseMs ?? 0) > 0));
+  });
+
   it("times warm launches back from the home screen, the process still alive", async () => {
     const { out } = await runPerf(new FakeDevice(), options("warm", { scenarios: ["warm-start"] }));
     const { steps, errors } = readResults(readFileSync(out, "utf8"));
@@ -575,6 +589,14 @@ describe("runPerf on the simulated phone", () => {
     assert.ok(taps.includes("input tap 240 550"));
     assert.ok(taps.includes("input tap 720 2570"));
     assert.equal(device.playing, true);
+  });
+
+  it("never reads an earlier screen's dump when uiautomator fails to write a new one (#2246)", async () => {
+    const device = new FakeDevice();
+    await runPerf(device, options("stale-dump", { scenarios: ["queue"] }));
+    const dumps = device.commands.filter((command) => command.includes("uiautomator dump"));
+    assert.ok(dumps.length > 0);
+    for (const dump of dumps) assert.match(dump, /^rm -f (\S+); uiautomator dump \1 /);
   });
 
   it("plays the saved queue before each scenario's steps with --playing, Now Playing closed again (#1559)", async () => {

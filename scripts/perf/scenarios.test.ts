@@ -29,6 +29,23 @@ describe("scenarios on a phone set to Brazilian Portuguese (#1550)", () => {
   });
 });
 
+describe("opening cached release dates (#2254)", () => {
+  it("opens the dated fixture in a fresh process each time, without a cache-warming visit", () => {
+    const scenario = findScenario("push-release-playlist");
+    assert.equal(scenario?.byName, true);
+    assert.equal(scenario.coldEachIteration, true);
+    assert.equal(scenario.warmup, 0);
+    assert.deepEqual(scenario.setup, [{ kind: "tap", target: { desc: "Playlists" } }]);
+    assert.deepEqual(
+      scenario.steps(config).map(({ action }) => action),
+      [
+        { kind: "tap", target: { text: "A Date Archive" } },
+        { kind: "tap", target: { desc: "Back" } },
+      ],
+    );
+  });
+});
+
 describe("Settings behind Home's menu (#1696)", () => {
   const HOME_MENU = { kind: "tap", target: { desc: "Home options" } };
   const SETTINGS = { kind: "tap", target: { desc: "Settings" } };
@@ -110,4 +127,42 @@ it("measures the result of Select separately from opening the native menu", () =
   );
   assert.deepEqual(localTarget({ text: "Select" }, "pt-BR"), { text: "Selecionar" });
   assert.deepEqual(scenario?.teardown, [{ kind: "back" }]);
+});
+
+describe("the native-switch baseline's holds and song change (#2246)", () => {
+  const fixture: ScenarioConfig = {
+    ...config,
+    homeCard: "Lights Silver (Single)",
+    libraryRow: "Restless Tides, album by",
+  };
+
+  it("holds the fixture's Home card and Library item past the hold delay, then backs out", () => {
+    for (const [name, tab, label] of [
+      ["hold-home-card", "Home", "Lights Silver (Single)"],
+      ["hold-library-row", "Library", "Restless Tides, album by"],
+    ] as const) {
+      const scenario = findScenario(name);
+      assert.deepEqual(scenario?.setup, [{ kind: "tap", target: { desc: tab } }]);
+      assert.deepEqual(scenario?.steps(fixture), [
+        {
+          measure: "menu",
+          action: { kind: "hold", target: { descPrefix: label }, durationMs: 800 },
+        },
+      ]);
+      assert.deepEqual(scenario?.teardown, [{ kind: "back" }]);
+    }
+    assert.equal(findScenario("hold-home-card")?.needsHomeCard, true);
+    assert.equal(findScenario("hold-library-row")?.needsLibraryRow, true);
+  });
+
+  it("changes the song, unmeasured, just before each measured Now Playing open", () => {
+    const steps = findScenario("now-playing-skipped")?.steps(fixture) ?? [];
+    assert.deepEqual(
+      steps.map((step) => [step.measure, step.before, step.expect]),
+      [
+        ["open", [{ kind: "tap", target: { desc: "Next track" } }], { mark: "nowPlaying.shown" }],
+        ["close", undefined, { mark: "nowPlaying.hidden" }],
+      ],
+    );
+  });
 });
