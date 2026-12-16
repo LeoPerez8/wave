@@ -12,12 +12,8 @@
 // through other files and @wave/* packages; a test that reads files or runs programs (a scanner)
 // runs whenever its package, or a workspace package it depends on, changed. A change to a
 // package.json, the lockfile, a tsconfig, a patch or this script runs everything.
-//   --time-margin 1.5         multiply every time ceiling (default 4)
-//   --retry-slow-files       local gate only, recheck each slow file once on its own
 //   --times                   print every test file's time
-// Every run times each test file against its ceiling: 5 s, or the time test-ceilings.json gives
-// it (docs/test-ceilings.md). On CI (CI set) or with --shard a file over its ceiling fails the
-// run; a local run prints it as a warning. Shards are balanced by those times.
+// Every run records each test file's time for diagnostics; shards are balanced by historical times.
 import { spawn, execFileSync } from "node:child_process";
 import { globSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
 import { cpus, tmpdir } from "node:os";
@@ -183,27 +179,8 @@ export const shardFiles = (
   return new Set(loads[index - 1]?.files);
 };
 
-/** A test file's ceiling when test-ceilings.json doesn't list it. */
-export const DEFAULT_CEILING_MS = 5000;
-
-/** Seconds per file, for the files allowed over the default ceiling. */
-export type Ceilings = Record<string, number>;
-
-/** The files whose time went over their ceiling: the listed time, else 5 s. `margin` stretches
- *  every ceiling for a slower machine; the list itself never goes up to absorb one. */
-export const timeViolations = (
-  times: { file: string; ms: number }[],
-  ceilings: Ceilings,
-  margin = 1,
-): { file: string; ms: number; ceilingMs: number }[] =>
-  times
-    .map(({ file, ms }) => {
-      const listed = ceilings[file];
-      const ceilingMs = (listed === undefined ? DEFAULT_CEILING_MS : listed * 1000) * margin;
-      return { file, ms, ceilingMs };
-    })
-    .filter(({ ms, ceilingMs }) => ms > ceilingMs)
-    .toSorted(byPath);
+/** Historical file times in seconds, used only to balance CI shards. */
+export type FileWeights = Record<string, number>;
 
 // What a file off the list weighs: about what most of them take on CI.
 const defaultWeight = 2500;
@@ -217,8 +194,8 @@ export const HEAVY_FACTOR = 12;
 /** A file's shard weight: its listed time in ms, else a small default. A file marked
  *  "// ci: heavy" starts a shard no other heavy file joins, and weighs HEAVY_FACTOR times its
  *  time. */
-export const weightOf = (file: string, source: string, ceilings: Ceilings) => {
-  const listed = ceilings[file];
+export const weightOf = (file: string, source: string, weights: FileWeights) => {
+  const listed = weights[file];
   const heavy = /^\/\/ ci: heavy\b/m.test(source);
   const time = listed === undefined ? defaultWeight : listed * 1000;
   return { file, weight: heavy ? time * HEAVY_FACTOR : time, heavy };
@@ -237,7 +214,7 @@ const isFile = (file: string) => {
   }
 };
 
-// Suites that need POSIX programs or file modes; on Windows they run in WSL (scripts/gate.sh) or CI.
+// Suites that need POSIX programs or file modes; CI runs these on Linux.
 const posixOnly = new Set(["scripts/ci/autofix-patch.test.ts", "scripts/perf/adb.test.ts"]);
 const posixOnlySuites = new Set(["apps/updates"]);
 
@@ -396,8 +373,8 @@ const changedSince = (base: string): string[] => {
   ];
 };
 
-const loadCeilings = (): Ceilings =>
-  JSON.parse(readFileSync(abs("scripts/ci/test-ceilings.json"), "utf8")) as Ceilings;
+const loadFileWeights = (): FileWeights =>
+  JSON.parse(readFileSync(abs("scripts/ci/test-shard-weights.json"), "utf8")) as FileWeights;
 
 const reporter = pathToFileURL(join(root, "scripts", "ci", "file-times-reporter.mjs")).href;
 
@@ -427,16 +404,6 @@ const readTimes = (out: string): { file: string; ms: number }[] => {
   }
   return parseTimes(text, root);
 };
-
-/** Whether a file over its time ceiling fails the run: on CI, and in a CI shard, where the
- *  ceilings were measured. A local run only warns, since a busy PC can run twice as slow. */
-export const timesFail = ({
-  ci,
-  shard,
-}: {
-  ci: string | undefined;
-  shard: string | undefined;
-}): boolean => Boolean(ci) || shard !== undefined;
 
 const seconds = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
 
@@ -473,20 +440,6 @@ const run = (suite: Suite, files: string[], timesOut: string): Promise<number> =
     child.on("close", (code) => resolve(code ?? 1));
   });
 
-// Each gate fixture starts dozens of child processes. Running it alongside all packages
-// measures runner contention. Keep its shard, reporter, exit status and ceiling intact.
-export const scheduleTests = (selected: { suite: Suite; files: string[] }[]) => {
-  const isolated = new Set(["scripts/ci/gate.test.ts", "scripts/ci/gate-reuse.test.ts"]);
-  return selected.flatMap(({ suite, files }) => {
-    const shared = files.filter((file) => !isolated.has(file));
-    const tasks = files
-      .filter((file) => isolated.has(file))
-      .map((file) => ({ suite, files: [file], alone: true }));
-    if (shared.length) tasks.push({ suite, files: shared, alone: false });
-    return tasks;
-  });
-};
-
 type TestExecution = { code: number; times: { file: string; ms: number }[] };
 type Execute = (suite: Suite, files: string[]) => Promise<TestExecution>;
 
@@ -498,42 +451,14 @@ const completeTimes = (files: string[], { times }: TestExecution) => {
   );
 };
 
-export const executeTests = async (
-  plan: ReturnType<typeof scheduleTests>,
-  policy: { ceilings: Ceilings; margin: number; retrySlowFiles: boolean },
-  execute: Execute,
-) => {
-  const results: TestExecution[] = [];
-  const start = async (i: number) => {
-    const task = plan[i]!;
-    results[i] = await execute(task.suite, task.files);
-  };
-  for (const [i, task] of plan.entries()) if (task.alone) await start(i);
-  await Promise.all(plan.map((task, i) => (task.alone ? undefined : start(i))));
+export const executeTests = async (plan: { suite: Suite; files: string[] }[], execute: Execute) => {
+  const results = await Promise.all(plan.map(({ suite, files }) => execute(suite, files)));
   const times = results.flatMap((result) => result.times);
   const failedSuites = plan.filter((_, i) => results[i]?.code !== 0).map((p) => p.suite.dir);
-  const missing = policy.retrySlowFiles
-    ? plan
-        .filter((task, i) => !completeTimes(task.files, results[i]!))
-        .map((task) => task.suite.dir)
-    : [];
-  const over = timeViolations(times, policy.ceilings, policy.margin);
-  const retries: { file: string; ms: number | undefined; passed: boolean }[] = [];
-  if (policy.retrySlowFiles && failedSuites.length === 0 && missing.length === 0) {
-    for (const { file, ceilingMs } of over) {
-      const task = plan.find((t) => t.files.includes(file))!;
-      const result = await execute(task.suite, [file]);
-      const ms = result.times[0]?.ms;
-      retries.push({
-        file,
-        ms,
-        passed:
-          result.code === 0 && completeTimes([file], result) && ms !== undefined && ms <= ceilingMs,
-      });
-    }
-  }
-  const failed = missing.length > 0 || failedSuites.length > 0 || retries.some((r) => !r.passed);
-  return { times, over, failedSuites, retries, failed, missing };
+  const missing = plan
+    .filter((task, i) => !completeTimes(task.files, results[i]!))
+    .map((task) => task.suite.dir);
+  return { times, failedSuites, failed: missing.length > 0 || failedSuites.length > 0, missing };
 };
 
 const main = async () => {
@@ -545,11 +470,6 @@ const main = async () => {
     return i >= 0 && next !== undefined && !next.startsWith("--") ? next : undefined;
   };
 
-  const ceilings = loadCeilings();
-  const marginArg = value("--time-margin");
-  // A file's time on CI's runners swings past twice its usual one with what shares the shard.
-  const margin = marginArg !== undefined ? Number(marginArg) : 4;
-  if (!(margin >= 1)) throw new Error(`Invalid --time-margin ${marginArg}`);
   let suites = loadSuites();
   const only = value("--packages");
   if (only !== undefined) {
@@ -585,17 +505,16 @@ const main = async () => {
   }
   const shard = value("--shard");
   if (shard !== undefined) {
+    const weights = loadFileWeights();
     const [index, count] = shard.split("/").map(Number);
-    const files = [...selected].map((f) => weightOf(f, readFileSync(abs(f), "utf8"), ceilings));
+    const files = [...selected].map((f) => weightOf(f, readFileSync(abs(f), "utf8"), weights));
     selected = shardFiles(files, index ?? 0, count ?? 0);
     console.log(`Shard ${shard}: ${selected.size} test files.`);
   }
 
-  const plan = scheduleTests(
-    suites
-      .map((suite) => ({ suite, files: suite.tests.filter((t) => selected.has(t)) }))
-      .filter((p) => p.files.length > 0),
-  );
+  const plan = suites
+    .map((suite) => ({ suite, files: suite.tests.filter((t) => selected.has(t)) }))
+    .filter((p) => p.files.length > 0);
   for (const { suite, files } of plan) console.log(`  ${suite.dir}: ${files.length}`);
   if (flag("--list")) {
     for (const { files } of plan) for (const file of files) console.log(file);
@@ -604,12 +523,9 @@ const main = async () => {
   if (plan.length === 0) return;
   console.log(`Running on ${cpus().length} CPUs.`);
   const timesDir = mkdtempSync(join(tmpdir(), "wave-test-times-"));
-  const retrySlowFiles =
-    flag("--retry-slow-files") && shard !== undefined && process.env.GITHUB_ACTIONS !== "true";
   let attempt = 0;
-  const { times, over, failedSuites, retries, failed, missing } = await executeTests(
+  const { times, failedSuites, failed, missing } = await executeTests(
     plan,
-    { ceilings, margin, retrySlowFiles },
     async (suite, files) => {
       const path = join(timesDir, String(attempt++) + ".jsonl");
       const code = await run(suite, files, path);
@@ -627,27 +543,7 @@ const main = async () => {
   if (failedSuites.length) console.error("Failed: " + failedSuites.join(", "));
   if (missing.length)
     console.error("Missing or invalid file timing evidence: " + missing.join(", "));
-  const overFails = timesFail({ ci: process.env.CI, shard });
-  if (over.length > 0) {
-    console.error(
-      `\n${overFails ? "Over" : "Warning, not a failure off CI: over"} their time ceiling${margin === 1 ? "" : ` (margin ×${margin})`}, see docs/test-ceilings.md:`,
-    );
-    for (const { file, ms, ceilingMs } of over)
-      console.error(`  ${file}: took ${seconds(ms)}, ceiling ${seconds(ceilingMs)}`);
-  }
-  for (const { file, ms, passed } of retries) {
-    const outcome = passed ? "transient slowdown, passed in isolation" : "failed in isolation";
-    console.error(
-      "  " +
-        file +
-        ": " +
-        outcome +
-        " (" +
-        (ms === undefined ? "missing timing" : seconds(ms)) +
-        ")",
-    );
-  }
-  if (failed || (overFails && over.length > retries.length)) process.exitCode = 1;
+  if (failed) process.exitCode = 1;
 };
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) await main();

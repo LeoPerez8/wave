@@ -6,7 +6,8 @@ import {
   type ArtistTab,
   type ArtistTabEntry,
 } from "@wave/core";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { PlayShuffle } from "@/catalog/PlayShuffle";
+import { useState, type ReactNode } from "react";
 import { ScrollView, useWindowDimensions, View, type LayoutChangeEvent } from "react-native";
 import Animated, {
   useAnimatedReaction,
@@ -36,43 +37,41 @@ import type { FollowTarget } from "@wave/client/db/follows";
 
 import { useFollowAction } from "./FollowButton";
 
-/** The tab bar's height: a 48dp touch target per tab, its underline inside it. */
+/** The tab bar's height: a 48dp touch target per tab. */
 const TAB_HEIGHT = CELL * 6;
 
 /** The hero photo's height as a share of the screen's width: the tabs stay on the first screen. */
-const HERO_SHARE = 0.84;
+const HERO_SHARE = 0.92;
 
 /** The scrim's share of the hero, from its foot: the name sits on it. */
-const SCRIM_SHARE = 0.55;
+const SCRIM_SHARE = 0.72;
 
-/** The underline under the tab on: 3dp, the accent's only mark on the bar. */
-const UNDERLINE = 3;
-
-/** The underline sliding to the tab chosen; with reduce motion it jumps (it isn't drawn). */
-const UNDERLINE_SLIDE = { duration: MOTION_MS.tabSwitch };
-
-/**
- * The artist page's head photo, square and edge to edge under Back, cropped to its middle, with
- * the artist's name over its foot on a scrim, in the index role at 300 (DESIGN.md › The Light
- * Title Rule). The name is the compact title's mark, so it moves beside Back once the photo has
- * scrolled away. With no photo the square monogram stands in. A YouTube Music artist's page
- * passes their image online (`imageUrl`); while it's read ([loading]) a still square stands for
- * an image not known yet, and a still line for a name not known yet (an empty one).
- */
+/** The photo fades into the page behind the title and playback controls. */
 export function ArtistHero({
   artist,
   loading = false,
+  onPlay,
 }: {
   artist: ArtistImageSource;
   loading?: boolean;
+  onPlay: ((shuffle: boolean) => void) | null;
 }) {
   const { width } = useWindowDimensions();
-  const scrim = useThemeColor("scrim");
+  const background = useThemeColor("background");
   const height = Math.round(width * HERO_SHARE);
   const unknownImage =
     loading && artist.thumbPath === null && artist.artworkPath === null && artist.imageUrl == null;
   return (
-    <View style={{ marginHorizontal: -grid.margin, height, overflow: "hidden" }}>
+    <View
+      style={{
+        marginHorizontal: -grid.margin,
+        minHeight: height,
+        overflow: "hidden",
+        justifyContent: "flex-end",
+        paddingTop: CELL * 12,
+        paddingBottom: CELL,
+      }}
+    >
       <View style={{ position: "absolute", top: -(width - height) / 2, left: 0 }}>
         {unknownImage ? (
           <HiddenSkeletonBox width={width} height={width} />
@@ -87,22 +86,21 @@ export function ArtistHero({
           left: 0,
           right: 0,
           bottom: 0,
-          height: height * SCRIM_SHARE,
+          top: height * (1 - SCRIM_SHARE),
           backgroundImage: [
             {
               type: "linear-gradient",
               direction: "to bottom",
               colorStops: [
-                { color: `${scrim}00`, positions: ["0%"] },
-                { color: `${scrim}B3`, positions: ["100%"] },
+                { color: `${background}00`, positions: ["0%"] },
+                { color: `${background}B3`, positions: ["55%"] },
+                { color: background, positions: ["100%"] },
               ],
             },
           ],
         }}
       />
-      <View
-        style={{ position: "absolute", left: grid.margin, right: grid.margin, bottom: CELL * 2 }}
-      >
+      <View style={{ paddingHorizontal: grid.margin, alignItems: "center", gap: CELL }}>
         {artist.name === "" ? (
           // The index role's line (global.css), its bar on the scrim where the name will be.
           loading && (
@@ -113,9 +111,9 @@ export function ArtistHero({
         ) : (
           <CompactTitleMark>
             <Text
-              variant="index"
+              variant="largeTitle"
               weight={300}
-              tone="onRecap"
+              className="text-center"
               accessibilityRole="header"
               numberOfLines={2}
             >
@@ -123,16 +121,15 @@ export function ArtistHero({
             </Text>
           </CompactTitleMark>
         )}
+        {onPlay !== null && (
+          <PlayShuffle pills onPlay={() => onPlay(false)} onShuffle={() => onPlay(true)} />
+        )}
       </View>
     </View>
   );
 }
 
-/**
- * Follow at the end of the artist's count line, as a labelled pill the height of Search's filter
- * pills: "Follow", or "Following" once followed. It opens the follow levels card
- * (`useFollowAction`).
- */
+/** Follow and Following open the existing notification levels. */
 export function FollowPill({ artist }: { artist: FollowTarget }) {
   const follow = useFollowAction(artist);
   return (
@@ -148,26 +145,7 @@ export function FollowPill({ artist }: { artist: FollowTarget }) {
   );
 }
 
-/** A tab's place along the bar, in the bar's content. */
-interface TabPlace {
-  readonly x: number;
-  readonly width: number;
-}
-
-/** The underline's slide from the tab that was on to the one on now. */
-interface UnderlineSlide {
-  readonly from: TabPlace;
-  readonly to: TabPlace;
-}
-
-/**
- * The tabs under the head: text tabs in subheadline 500, the one on in ink with the accent's
- * underline, the others in the secondary tone, a hairline closing the bar. They scroll sideways
- * when they don't fit (a large font, a long translation); TalkBack reads each as a tab with its
- * selected state. Which tabs show and their labels are Core's (`artistTabItems`). Changing tabs
- * slides the underline to the new one; with reduce motion it jumps. The first frame draws the
- * underline still, under the tab on, with no animation.
- */
+/** The same scrollable pills appear in the page and its pinned header. */
 export function ArtistTabBar({
   tabs,
   current,
@@ -180,30 +158,18 @@ export function ArtistTabBar({
   onLayout?: (event: LayoutChangeEvent) => void;
 }) {
   const { strings } = useLocalisation();
-  const reduceMotion = useReducedMotion();
-  const places = useRef(new Map<ArtistTab, TabPlace>());
-  const [slide, setSlide] = useState<UnderlineSlide | null>(null);
-  const was = useRef(current);
-  useLayoutEffect(() => {
-    const from = places.current.get(was.current);
-    const to = places.current.get(current);
-    if (was.current === current) return;
-    was.current = current;
-    setSlide(reduceMotion || from === undefined || to === undefined ? null : { from, to });
-  }, [current, reduceMotion]);
-  const done = useCallback(() => setSlide(null), []);
   return (
-    <View
-      className="border-b border-separator"
-      style={{ marginHorizontal: -grid.margin }}
-      onLayout={onLayout}
-    >
+    <View className="justify-center" style={{ marginHorizontal: -grid.margin }} onLayout={onLayout}>
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
         accessibilityRole="tablist"
         accessibilityLabel={strings.library.artistTabs}
-        contentContainerStyle={{ paddingHorizontal: grid.margin - CELL }}
+        contentContainerStyle={{
+          paddingHorizontal: grid.margin - CELL,
+          flexGrow: 1,
+          justifyContent: "space-between",
+        }}
       >
         {tabs.map(({ tab, label }) => {
           const on = tab === current;
@@ -216,61 +182,21 @@ export function ArtistTabBar({
               accessibilityRole="tab"
               accessibilityState={{ selected: on }}
               onPress={() => onChange(tab)}
-              onLayout={(event) => {
-                const { x, width } = event.nativeEvent.layout;
-                places.current.set(tab, { x, width });
-              }}
-              style={{ height: TAB_HEIGHT, paddingHorizontal: CELL }}
+              style={{ height: TAB_HEIGHT }}
             >
-              <Text variant="subheadline" weight={500} tone={on ? "foreground" : "secondary"}>
+              <Text
+                variant="footnote"
+                weight={500}
+                className={on ? "bg-fill rounded-full px-2 py-2" : "px-2 py-2"}
+                tone={on ? "foreground" : "secondary"}
+              >
                 {name}
               </Text>
-              {on && slide === null && <View className="bg-accent" style={UNDERLINE_STYLE} />}
             </TextButton>
           );
         })}
-        {slide !== null && <SlidingUnderline slide={slide} onDone={done} />}
       </ScrollView>
     </View>
-  );
-}
-
-/** The underline's shape, under a tab inside its side padding. */
-const UNDERLINE_STYLE = {
-  position: "absolute",
-  left: CELL,
-  right: CELL,
-  bottom: 0,
-  height: UNDERLINE,
-  borderTopLeftRadius: UNDERLINE,
-  borderTopRightRadius: UNDERLINE,
-} as const;
-
-/**
- * The underline on its way from one tab to the next ([slide]); [onDone] once it's there, when
- * the tab on draws its own again. Mounted only for the move.
- */
-function SlidingUnderline({ slide, onDone }: { slide: UnderlineSlide; onDone: () => void }) {
-  const left = useSharedValue(slide.from.x);
-  const width = useSharedValue(slide.from.width);
-  useEffect(() => {
-    width.set(withTiming(slide.to.width, UNDERLINE_SLIDE));
-    left.set(
-      withTiming(slide.to.x, UNDERLINE_SLIDE, (finished) => {
-        if (finished) scheduleOnRN(onDone);
-      }),
-    );
-  }, [slide, left, width, onDone]);
-  const place = useAnimatedStyle(() => ({
-    left: left.get() + CELL,
-    width: Math.max(0, width.get() - CELL * 2),
-  }));
-  return (
-    <Animated.View
-      pointerEvents="none"
-      className="bg-accent"
-      style={[UNDERLINE_STYLE, { right: undefined }, place]}
-    />
   );
 }
 

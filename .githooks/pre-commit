@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Enable once per clone: git config core.hooksPath .githooks
 # Checks only the staged files' formatting, which takes a second or two. The repo-wide checks
-# run in scripts/gate.sh before an integration branch lands.
+# run in PR CI before the merge.
 root="$(git rev-parse --show-toplevel)"
 prettier="$root/node_modules/.bin/prettier"
 [ -x "$prettier" ] || exit 0

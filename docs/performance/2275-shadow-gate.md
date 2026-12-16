@@ -1,5 +1,8 @@
 # Shadow integration gate (#2275)
 
+> This experiment records the earlier local policy. After #2320 use archived local results
+> for matched comparisons. Shadow runs remain diagnostic only. AGENTS.md governs merging.
+
 ## Experiment boundary
 
 `.github/workflows/shadow-gate.yml` is manually dispatched with the candidate commit and optional
@@ -39,8 +42,8 @@ replays separate from field deliveries.
 
 The comparator fixtures exercise passing evidence and deliberately mismatched candidate/base,
 failed jobs, cancellation and missing evidence. They establish comparator behavior only; they do
-not establish check parity or performance. A practical rollback is to disable this workflow; no
-policy switch exists to roll back because the mandatory local gate remains authoritative.
+not establish check parity or performance. A practical rollback is to disable this workflow; the
+experiment never changes merge policy.
 
 ## Diagnostic run before pairing
 

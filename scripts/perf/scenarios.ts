@@ -103,7 +103,10 @@ export interface ScenarioConfig {
   readonly ytArtist?: string | null;
   /** A song on Library › Songs' first screen, by the start of its row's label, that hold-song holds. */
   readonly song?: string | null;
-  /** A card on Home's first screen, by the start of its label, that hold-home-card holds (#2246). */
+  /**
+   * A card on Home's first screen, by the start of its label (its title), that hold-home-card
+   * holds (#2239, #2246, #2258).
+   */
   readonly homeCard?: string | null;
   /** An item on the Library tab's first screen, by the start of its label, that hold-library-row holds. */
   readonly libraryRow?: string | null;
@@ -538,7 +541,7 @@ export const SCENARIOS: readonly Scenario[] = [
     readOnly: true,
     byName: true,
     summary:
-      "Home: the fixture's card held until its menu opens, then the back key closes it (#2239, #2246).",
+      "Home: the fixture's card (a followed artist's release on the seed) held until its menu opens, then the back key closes it (#2239, #2246).",
     setup: [{ kind: "tap", target: tab("Home") }],
     steps: ({ homeCard }) => [
       {

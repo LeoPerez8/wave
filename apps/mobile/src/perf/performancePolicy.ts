@@ -1130,7 +1130,7 @@ export const OWN_PRESS: Record<string, Exception> = {
   },
   "home/OtherOrbits.tsx#OrbitCarousel": {
     reason:
-      "The head of a person's Other orbits carousel: the photo and the name, each a target that starts their whole orbit; Play stays a shared icon button beside it.",
+      "The head of a person's Other orbits carousel: tapping the photo or name starts their whole orbit.",
   },
   "home/OtherOrbits.tsx#ListeningLineRow": {
     reason:

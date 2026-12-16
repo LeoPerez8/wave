@@ -16,9 +16,13 @@ The `source` job in `.github/workflows/ci.yml` picks one commit per run, after C
 
 | Run                    | Release source                                    |
 | ---------------------- | ------------------------------------------------- |
-| PR, autofix committed  | the autofix commit (`autofix-apply.outputs.sha`)  |
+| PR                     | the event's merge of base and head (`github.sha`) |
 | push to `main`, bumped | the version bump (`version.outputs.sha`)          |
-| anything else          | the PR head, or the event's commit (`github.sha`) |
+| anything else          | the event's commit (`github.sha`)                 |
+
+If autofix pushes a commit, source selection stops the old run. Review the new head and
+reopen the same PR if the push did not start a run. The new event's merge must have the
+event base and head as its parents. A PR never supplies release artifacts.
 
 On `main` the bump can sit on a newer tip than the pushed commit, so the pushed SHA is never the
 release source when the Version job made a bump. Secret scan, Checks and Patch notes check out
@@ -30,7 +34,7 @@ tags) reach the gate.
 
 What Secret scan covers (`scripts/ci/secret-scan.sh` with `SOURCE_SHA`):
 
-- a PR: `<base>..<source>`, the autofix commit included;
+- a PR: `<base>..<source>`, including any autofix already on that head;
 - a push or tag: from the channel's previous release tag to the source
   (`scripts/ci/previous-tag.sh`; a stable tag looks back to the previous stable one, past the ti
   ones), so the bump and any push that never got its own run are scanned;

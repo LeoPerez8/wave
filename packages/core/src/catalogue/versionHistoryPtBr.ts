@@ -5,6 +5,10 @@ export const versionHistoryPtBr: typeof versionHistoryEn = {
   empty: "Ainda não há versões para mostrar.",
   failed: "Não foi possível carregar o histórico de versões.",
   tryAgain: "Tentar novamente",
+  updatesHead: "Atualizações",
+  showWhatsNew: "Mostrar novidades",
+  showWhatsNewNote:
+    "Depois de uma atualização, um cartão mostra o que mudou. Com isso desligado, as notas de cada versão continuam aqui.",
   logsHead: "Logs",
   sendLogs: "Enviar logs para o Leo",
   sendLogsNote:

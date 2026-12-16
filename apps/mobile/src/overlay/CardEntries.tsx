@@ -2,6 +2,7 @@ import { cardListOverflows } from "@wave/core";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ScrollView, View, type ScrollViewInstance } from "react-native";
 
+import { ScrollView as GestureScrollView, type PanGesture } from "react-native-gesture-handler";
 import type { Measurable } from "@/motion/measureRect";
 
 import { useOverlayFlow } from "./flow";
@@ -11,6 +12,9 @@ type Props = {
   children: ReactNode;
   /** Ref for the list's viewport, e.g. slide to choose's `trackList`. */
   listRef?: ((node: Measurable | null) => void) | undefined;
+  /** A sheet gets first refusal at the top, and yields to the list on upward scroll. */
+  sheetPan?: PanGesture | undefined;
+  onAtTopChange?: ((atTop: boolean) => void) | undefined;
   /** Reports real overflow after layout, including font-size and window changes. */
   onOverflowChange?: ((overflows: boolean) => void) | undefined;
 };
@@ -23,7 +27,13 @@ type Props = {
  * to the first entry. Entries that fit sit in a plain view: a menu that fits
  * builds no scroll view (#1642).
  */
-export function CardEntries({ children, listRef, onOverflowChange }: Props) {
+export function CardEntries({
+  children,
+  listRef,
+  onOverflowChange,
+  onAtTopChange,
+  sheetPan,
+}: Props) {
   const up = useOverlayFlow() === "up";
   const scroll = useRef<ScrollViewInstance>(null);
   const size = useRef({ content: 0, viewport: 0 });
@@ -41,6 +51,7 @@ export function CardEntries({ children, listRef, onOverflowChange }: Props) {
   }, [up, scrolls]);
 
   // Reversed on screen only: the views (and so screen readers) keep the logical order.
+  const List = sheetPan ? GestureScrollView : ScrollView;
   const order = up ? { flexDirection: "column-reverse" as const } : undefined;
   return (
     <View
@@ -52,8 +63,15 @@ export function CardEntries({ children, listRef, onOverflowChange }: Props) {
       }
     >
       {scrolls ? (
-        <ScrollView
+        <List
+          {...(sheetPan && { requireToFail: sheetPan, disallowInterruption: false })}
           ref={scroll}
+          onScroll={
+            onAtTopChange
+              ? (event) => onAtTopChange(event.nativeEvent.contentOffset.y <= 0)
+              : undefined
+          }
+          scrollEventThrottle={16}
           bounces={false}
           overScrollMode="never"
           keyboardShouldPersistTaps="handled"
@@ -62,7 +80,7 @@ export function CardEntries({ children, listRef, onOverflowChange }: Props) {
           onContentSizeChange={(_, height) => measure("content", height)}
         >
           {children}
-        </ScrollView>
+        </List>
       ) : (
         // Its full height, however little room the card leaves: what it overflows by shows.
         <View

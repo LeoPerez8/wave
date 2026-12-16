@@ -24,39 +24,49 @@ export const memoryStorage = ({
       uploaded: clock(),
     });
   };
+  /** A page of the keys under [prefix], as R2's binding lists them, each with its upload time. */
+  const list = async ({
+    prefix,
+    cursor,
+  }: {
+    prefix: string;
+    cursor?: string;
+  }): Promise<
+    { objects: { key: string; uploaded: Date }[] } & (
+      { truncated: true; cursor: string } | { truncated: false }
+    )
+  > => {
+    const keys = [...objects.keys()].filter((key) => key.startsWith(prefix)).toSorted();
+    const start = Number(cursor ?? 0);
+    const end = start + listPageSize;
+    const page = keys
+      .slice(start, end)
+      .map((key) => ({ key, uploaded: objects.get(key)?.uploaded ?? new Date(0) }));
+    return end < keys.length
+      ? { objects: page, truncated: true, cursor: String(end) }
+      : { objects: page, truncated: false };
+  };
   const storage: UpdateStorage = {
-    put,
-    list: async ({ prefix, cursor }) => {
-      const keys = [...objects.keys()].filter((key) => key.startsWith(prefix)).toSorted();
-      const start = Number(cursor ?? 0);
-      const end = start + listPageSize;
-      const page = keys
-        .slice(start, end)
-        .map((key) => ({ key, uploaded: objects.get(key)?.uploaded ?? new Date(0) }));
-      return end < keys.length
-        ? { objects: page, truncated: true, cursor: String(end) }
-        : { objects: page, truncated: false };
-    },
     get: async (key, options) => {
       const object = objects.get(key);
       if (!object) return null;
-      const { data, contentType } = object;
+      const { contentType } = object;
+      // As R2 does, a range past the end gives the bytes up to it.
+      const data = options
+        ? object.data.slice(options.range.offset, options.range.offset + options.range.length)
+        : object.data;
       return {
-        size: data.length,
-        body: new Blob([
-          new Uint8Array(
-            options
-              ? data.slice(options.range.offset, options.range.offset + options.range.length)
-              : data,
-          ),
-        ]).stream(),
+        size: object.data.length,
+        body: new Blob([new Uint8Array(data)]).stream(),
         text: async () => new TextDecoder().decode(data),
+        arrayBuffer: async () => new Uint8Array(data).buffer,
         httpMetadata: { contentType },
       };
     },
   };
   return {
     ...storage,
+    list,
     put,
     read: async (key: string) => {
       const object = objects.get(key);

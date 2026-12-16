@@ -236,7 +236,10 @@ export const magicQueueGrid = (available: number, fontScale: number, count = 9) 
       Math.floor((available + CELL) / (CELL * 7)),
     ),
   );
-  const size = Math.max(CELL * 6, (available - CELL * (columns - 1)) / columns);
+  // Yoga sums widths in float32. Round down to a binary fraction of a dp so
+  // three tiles and their gaps cannot exceed the row by a rounding error.
+  const tile = (available - CELL * (columns - 1)) / columns;
+  const size = Math.max(CELL * 6, Math.floor(tile * 1024) / 1024);
   const rows = Math.ceil(count / columns);
   return {
     available,

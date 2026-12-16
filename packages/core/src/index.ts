@@ -437,10 +437,13 @@ export type {
   UpdateStep,
 } from "./updatePolicy.ts";
 export {
+  SHOW_WHATS_NEW_SETTING,
   WHATS_NEW_RETRY_MS,
   mergeReleaseNotes,
   nextWhatsNewStep,
   readPublishedNotes,
+  readShowWhatsNew,
+  storedShowWhatsNew,
   whatsNewNotesUrl,
 } from "./whatsNew.ts";
 export type { MergedReleaseNotes, PublishedRelease, WhatsNewState } from "./whatsNew.ts";
@@ -1357,7 +1360,7 @@ export { ytPopularReadDue } from "./ytPopularRead.ts";
 export type { YtPopularReadContext } from "./ytPopularRead.ts";
 export { rankPopular } from "./popularSongs.ts";
 export { artistSongOrder } from "./artistSongOrder.ts";
-export { inLibraryFilter, ytArtistPageRanks } from "./artistSongOrder.ts";
+export { artistLibraryRows, inLibraryFilter, ytArtistPageRanks } from "./artistSongOrder.ts";
 export type { InLibraryFilter, RankedArtistSong } from "./artistSongOrder.ts";
 export { ytArtistOpening, ytArtistOpeningState } from "./ytArtistOpening.ts";
 export { ARTIST_PAGE_SONGS, artistPageItems } from "./artistPage.ts";

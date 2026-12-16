@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<style>
+  body { margin: 0; font: 13px/1.5 var(--font-sans); font-variant-numeric: tabular-nums; overflow-wrap: anywhere }
+  summary { cursor: pointer; display: block }
+  summary::-webkit-details-marker { display: none }
+  .track { display: grid; grid-template-columns: 1fr auto auto; gap: 10px }
+  .track span { min-width: 54px; text-align: center }
+  .bar, .bar div { display: flex; gap: 2px; min-width: 0 }
+  .bar { gap: 6px }
+  .bar, .track span i { margin-bottom: 5px }
+  i { display: block; flex: 1; height: 8px; border-radius: 2px; background: color-mix(in srgb,var(--foreground) 18%,transparent) }
+  .done { background: var(--success) }
+  .active { background: var(--chart-1) }
+  .blocked { background: var(--warning) }
+  details details { border-top: 1px solid var(--border) }
+  details details:first-of-type { margin-top: 9px }
+  details details summary, p, p span { display: flex; align-items: center; gap: 6px }
+  details details summary { padding: 6px 0; font-weight: 600 }
+  details details summary::before { content: "▸" }
+  details details[open] summary::before { content: "▾" }
+  summary > b, p span { margin-left: auto }
+  p { margin: 0; padding: 3px 0 3px 18px }
+  p:last-child { padding-bottom: 9px }
+  p span { white-space: nowrap; font-size: 12px }
+  p i { flex: none; width: 8px; border-radius: 50% }
+  a { color: inherit; text-underline-offset: 3px }
+  @media(max-width: 460px) {
+    .track { gap: 7px; font-size: 12px }
+    .track span { min-width: 36px }
+    .bar { gap: 4px }
+    .bar div { gap: 1px }
+  }
+</style>
+<body>
+<!--report-->
+</body>
+</html>

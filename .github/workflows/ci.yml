@@ -66,6 +66,8 @@ jobs:
       contents: read
       pull-requests: read
     outputs:
+      allPackages: ${{ steps.rule.outputs.allPackages }}
+      affectedBase: ${{ steps.rule.outputs.allPackages == 'false' && github.event.pull_request.base.sha || '' }}
       app: ${{ steps.rule.outputs.app }}
       core: ${{ steps.rule.outputs.core }}
       workspace: ${{ steps.rule.outputs.workspace }}
@@ -73,7 +75,7 @@ jobs:
       native: ${{ steps.rule.outputs.native }}
       nativeTests: ${{ steps.rule.outputs.nativeTests }}
       desktopChecks: ${{ steps.rule.outputs.desktopChecks }}
-      canvasChecks: ${{ steps.rule.outputs.canvasChecks }}
+      phoneInputs: ${{ steps.rule.outputs.phoneInputs }}
       phoneRelease: ${{ steps.rule.outputs.phoneRelease }}
       desktopRelease: ${{ steps.rule.outputs.desktopRelease }}
       # The desktop's previous release on main and tags, which its patch notes count from.
@@ -92,10 +94,44 @@ jobs:
           # Only node runs here; without this, setup-node looks for pnpm to cache.
           package-manager-cache: false
 
+      # Skip costly fan-out when the integration is already obsolete. Repeat at admission.
+      - &live-pr
+        name: Check the live PR
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          # GitHub answers null while it computes mergeability, often as Changes starts: there,
+          # ask again briefly and then go on. Admission (PR checks) needs a definite true.
+          for attempt in 1 2 3 4; do
+            current="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq '[.state,.base.ref,.base.sha,.head.sha,(.mergeable | tostring)] | join(" ")')"
+            read -r state target base head mergeable <<< "$current"
+            if [ "$mergeable" != null ] || [ "$GITHUB_JOB" != changes ]; then break; fi
+            if [ "$attempt" = 4 ]; then mergeable=true; else sleep 5; fi
+          done
+          if [ "$state $target $head $mergeable" != "open main $HEAD_SHA true" ]; then
+            echo "::error::The PR must be open, mergeable into main and still on $HEAD_SHA."
+            exit 1
+          fi
+          if [ "$base" != "$BASE_SHA" ]; then
+            # Allow only a complete forward comparison of documentation changes.
+            safe="$(gh api "repos/$GITHUB_REPOSITORY/compare/$BASE_SHA...$base" --jq '
+              .status == "ahead" and (.files | length > 0 and length < 300) and
+              all(.files[] | .filename, (.previous_filename // empty); startswith("docs/") or endswith(".md"))')"
+            if [ "$safe" != true ]; then
+              echo "::error::Refresh the PR against $base and check again."
+              exit 1
+            fi
+          fi
+
       - name: Apply the change rule
         id: rule
         env:
           GH_TOKEN: ${{ github.token }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           PROMOTED_APP: ${{ inputs.app }}
         run: scripts/ci/changes.sh
 
@@ -106,7 +142,7 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           scripts/ci/report.sh skipped "Native unit tests" \
-            "Nothing they test or compile changed (wave-native, wave-glass, the shared Kotlin, the app config, config plugins, the lockfile or CI), so they didn't run."
+            "The change did not reach native code, prebuild inputs (including Core), or the full PR matrix."
 
       - name: Report the skipped desktop checks
         if: steps.rule.outputs.desktopChecks == 'false' && env.IS_SAME_REPO_PR == 'true'
@@ -128,7 +164,7 @@ jobs:
           retention-days: 1
 
   # Fails when the release source carries a secret (scripts/ci/secret-scan.sh, with
-  # .gitleaks.toml): a PR's commits up to its autofix commit, or every commit the source adds
+  # .gitleaks.toml): a PR's commits through its tested merge, or every commit the source adds
   # since its channel's previous release, version bump included. Its outputs are evidence for
   # the release gate. It runs the PR's scripts, so its token is read-only: its comment goes in a
   # ci-report-* artifact for the Report job to post.
@@ -325,6 +361,8 @@ jobs:
         id: fix
         if: env.IS_SAME_REPO_PR == 'true'
         continue-on-error: true
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: scripts/ci/step.sh "Autofix lockfile and formatting" scripts/ci/autofix.sh "$RUNNER_TEMP/autofix/autofix.patch"
 
       - name: Keep the patch
@@ -444,7 +482,7 @@ jobs:
           retention-days: 1
 
   # The release source (docs/release-provenance.md): the one commit the rest of the run scans,
-  # checks and builds, and that a release signs and publishes. The autofix commit on a PR, the
+  # checks and builds, and that a release signs and publishes. The event merge on a PR, the
   # version bump on main (which may sit on a newer tip than the pushed commit), a promotion's ti
   # release (promoted_from, which may be older or newer than the tag's commit when the apps come
   # from different releases), or else the event's commit. It runs no code from the repo, and its
@@ -461,10 +499,15 @@ jobs:
       - name: Pick the release source
         id: pick
         env:
-          SOURCE_SHA: ${{ needs.autofix-apply.outputs.sha || needs.version.outputs.sha || github.event.pull_request.head.sha || github.sha }}
+          SOURCE_SHA: ${{ needs.version.outputs.sha || github.sha }}
+          AUTOFIX_SHA: ${{ needs.autofix-apply.outputs.sha }}
           PROMOTED_FROM: ${{ inputs.promoted_from }}
           GH_TOKEN: ${{ github.token }}
         run: |
+          if [ -n "$AUTOFIX_SHA" ]; then
+            echo "::error::Autofix pushed $AUTOFIX_SHA. Pull and review it. Reopen the PR if no new run starts."
+            exit 1
+          fi
           # Check release tag and each app's gate check this ti release against the tag.
           if [ -n "$PROMOTED_FROM" ]; then
             if [ "$GITHUB_EVENT_NAME" != workflow_dispatch ] || [[ "$GITHUB_REF" != refs/tags/v* ]] || [[ "$GITHUB_REF" == *-ti ]]; then
@@ -533,7 +576,7 @@ jobs:
       - name: check.sh static
         env:
           PROMOTED_FROM: ${{ inputs.promoted_from }}
-          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          BASE_REF: ${{ needs.changes.outputs.affectedBase }}
           FALLOW_BASE: ${{ github.event.pull_request.base.sha || (github.ref == 'refs/heads/main' && github.event.before) || '' }}
         run: scripts/ci/check.sh static
 
@@ -605,7 +648,7 @@ jobs:
 
       - name: check.sh tests
         env:
-          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          BASE_REF: ${{ needs.changes.outputs.affectedBase }}
           SHARD: ${{ matrix.shard }}/5
         run: scripts/ci/check.sh tests
 
@@ -629,7 +672,7 @@ jobs:
   canvas:
     name: Canvas
     needs: [version, source, changes]
-    if: needs.changes.outputs.canvasChecks == 'true'
+    if: needs.changes.outputs.phoneInputs == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -681,6 +724,58 @@ jobs:
           if-no-files-found: ignore
           retention-days: 1
 
+  # PRs exercise Metro and Hermes on the phone inputs, without building or keeping an APK.
+  android-bundle:
+    name: Android bundle
+    needs: [source, changes]
+    if: github.event_name == 'pull_request' && needs.changes.outputs.phoneInputs == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          ref: ${{ needs.source.outputs.sha }}
+          persist-credentials: false
+
+      - name: Check the checked-out source
+        env:
+          SOURCE_SHA: ${{ needs.source.outputs.sha }}
+        run: test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+
+      - uses: ./.github/actions/pnpm-store
+
+      - name: Install
+        run: scripts/ci/step.sh "Install" pnpm install --frozen-lockfile
+
+      - name: check.sh android-bundle
+        run: scripts/ci/check.sh android-bundle
+
+      - name: Report
+        if: always() && env.IS_SAME_REPO_PR == 'true' && job.status != 'cancelled'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ needs.source.outputs.sha }}
+        run: scripts/ci/report.sh "${{ job.status }}" "Android bundle"
+
+      - name: Keep the report
+        if: always() && env.IS_SAME_REPO_PR == 'true' && job.status != 'cancelled'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ci-report-android-bundle
+          path: ${{ runner.temp }}/ci-report
+          if-no-files-found: ignore
+          retention-days: 1
+
   # The gates' one piece of evidence for the checks above: it succeeds only when Static checks,
   # every Tests shard and, where it applies, Canvas passed on the release source, which each of
   # them checked out.
@@ -718,7 +813,7 @@ jobs:
           STATIC_SOURCE: ${{ needs.static.outputs.source }}
           TESTS_RESULT: ${{ needs.tests.result }}
           CANVAS_RESULT: ${{ needs.canvas.result }}
-          CANVAS_CHECKS: ${{ needs.changes.outputs.canvasChecks }}
+          CANVAS_CHECKS: ${{ needs.changes.outputs.phoneInputs }}
         run: |
           canvas_wanted=success
           [ "$CANVAS_CHECKS" = true ] || canvas_wanted=skipped
@@ -735,11 +830,11 @@ jobs:
   # instead of before it.
   native-tests:
     name: Native unit tests
-    needs: [source, changes, checks]
-    # Only PRs can skip: on main and release tags every area counts as changed, and the release
-    # gate refuses a release whose native tests didn't run and pass. They wait for Checks to pass.
+    needs: [source, changes]
+    # Start as soon as the source and change selection are known, alongside Checks and Android.
+    # The release gate still refuses a release whose native tests didn't run and pass.
     if: >-
-      ${{ needs.checks.result == 'success' &&
+      ${{ success() && needs.source.result == 'success' && needs.changes.result == 'success' &&
       ((github.event_name == 'pull_request' && needs.changes.outputs.nativeTests == 'true') ||
       (github.event_name != 'pull_request' && needs.changes.outputs.phoneRelease == 'true')) }}
     runs-on: ubuntu-latest
@@ -886,8 +981,8 @@ jobs:
       android_update_sha256: ${{ needs.android-build.outputs.android_update_sha256 }}
 
   # The desktop's jobs (desktop.yml): Desktop checks, Desktop and, on a release, Desktop package,
-  # each for Linux and Windows, the desktop's release gate, Sign the Windows release and the desktop's release. A PR calls it when the desktop's
-  # checks apply; main and tags call it when the desktop changed since its own previous release
+  # each for Linux and Windows, the desktop's release gate, Sign the Windows release and the desktop's release. Main and tags call it when the
+  # desktop changed since its own previous release
   # (changes.desktopRelease). Nothing of the phone's reaches it. Its jobs show as
   # "Desktop / <job>".
   desktop:
@@ -895,8 +990,7 @@ jobs:
     needs: [source, changes, secret-scan, checks, notes]
     if: >-
       ${{ !cancelled() && needs.source.result == 'success' &&
-      ((github.event_name == 'pull_request' && needs.changes.outputs.desktopChecks == 'true') ||
-      (github.event_name != 'pull_request' && needs.changes.outputs.desktopRelease == 'true')) }}
+      github.event_name != 'pull_request' && needs.changes.outputs.desktopRelease == 'true' }}
     permissions:
       contents: write
       actions: read
@@ -915,23 +1009,76 @@ jobs:
       notes: ${{ needs.notes.outputs.desktop }}
       desktop_notes: ${{ needs.notes.outputs.desktop_localized }}
 
+  # On PRs no release evidence is needed. Start the two desktop platforms beside Checks.
+  pr-desktop:
+    name: Desktop PR
+    needs: [source, changes]
+    if: github.event_name == 'pull_request' && needs.changes.outputs.desktopChecks == 'true'
+    # Match the reusable workflow's ceiling. Only its read-only matrix runs on PRs.
+    permissions:
+      contents: write
+      actions: read
+    uses: ./.github/workflows/desktop.yml
+    with:
+      source_sha: ${{ needs.source.outputs.sha }}
+      evidence: "{}"
+
+  react-doctor:
+    name: Diagnostics
+    needs: [source]
+    if: github.event_name == 'pull_request'
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/react-doctor.yml
+    with:
+      source_sha: ${{ needs.source.outputs.sha }}
+
+  pr-checks:
+    name: PR checks
+    needs:
+      [source, changes, secret-scan, checks, native-tests, android-bundle, pr-desktop, react-doctor]
+    if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - *live-pr
+      - name: Verify the reviewed integration
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          node <<'NODE'
+          const { RESULTS, GITHUB_SHA } = process.env;
+          const needs = JSON.parse(RESULTS);
+          const selection = needs.changes.outputs;
+          const requireResult = (job, wanted) => {
+            const result = needs[job]?.result;
+            if (wanted === "true" && result === "success" || wanted === "false" && result === "skipped") return;
+            console.error(`::error::${job} required=${wanted} result=${result}`);
+            process.exitCode = 1;
+          };
+          for (const job of ["source", "changes", "checks", "secret-scan", "react-doctor"]) requireResult(job, "true");
+          if (!["true", "false"].includes(selection.allPackages)) throw Error("Missing package selection");
+          const sources = ["source", "checks", "secret-scan"];
+          if (selection.nativeTests === "true") sources.push("native-tests");
+          for (const job of sources) {
+            if (needs[job]?.outputs?.[job === "source" ? "sha" : "source"] !== GITHUB_SHA) {
+              console.error(`::error::${job} did not validate ${GITHUB_SHA}`);
+              process.exitCode = 1;
+            }
+          }
+          requireResult("native-tests", selection.nativeTests);
+          requireResult("android-bundle", selection.phoneInputs);
+          requireResult("pr-desktop", selection.desktopChecks);
+          NODE
+
   # Posts the comments the jobs above left in their ci-report-* artifacts. Those jobs run the
   # PR's code with read-only tokens; this one runs none of it, using the base branch's scripts.
   report:
     name: Report
-    # Checks waits for Static checks, Tests and Canvas, so their reports are in by then.
-    needs:
-      [
-        changes,
-        secret-scan,
-        autofix,
-        autofix-apply,
-        checks,
-        android-build,
-        native-tests,
-        mobile,
-        desktop,
-      ]
+    needs: [autofix, autofix-apply, pr-checks]
     if: ${{ !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
     runs-on: ubuntu-latest
     permissions:

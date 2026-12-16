@@ -2,7 +2,13 @@
 // sum up per scenario (summarize), and how two runs compare (compareSummaries).
 // docs/performance/README.md defines each metric.
 import type { PerfEntry, PerfFlush } from "../../packages/core/src/index.ts";
-import { FRAME_PARTS, type GfxFrame, type GfxSummary, type ThreadSwitches } from "./device.ts";
+import {
+  FRAME_PARTS,
+  type GfxFrame,
+  type GfxSummary,
+  type ThreadCpu,
+  type ThreadSwitches,
+} from "./device.ts";
 
 type Part = (typeof FRAME_PARTS)[number];
 
@@ -68,6 +74,17 @@ export interface StepMetrics {
    * Results from before frame parts existed don't have it.
    */
   readonly frameParts: Readonly<Record<Part, PartStats>>;
+  /**
+   * The response burst's frame work (#2258): the UI thread's and the RenderThread's time on the
+   * frames that answered the touch, summed, and the longest frame's. Work off those frames (a
+   * timer, a background job) doesn't count. Results from before it existed don't have it.
+   */
+  readonly frameWork?: {
+    readonly frames: number;
+    readonly uiMs: number;
+    readonly renderMs: number;
+    readonly maxFrameMs: number;
+  };
   readonly renders: Readonly<Record<string, number>>;
   readonly longTasks: { readonly count: number; readonly totalMs: number; readonly maxMs: number };
   /**
@@ -82,6 +99,26 @@ export interface StepMetrics {
    */
   readonly renderSpansMs?: Readonly<Record<string, number>>;
 }
+
+/** The burst's frame work: UI and RenderThread time summed, and the longest frame's (both threads). */
+const frameWork = (burst: readonly GfxFrame[]): NonNullable<StepMetrics["frameWork"]> => {
+  let uiMs = 0;
+  let renderMs = 0;
+  let maxFrameMs = 0;
+  for (const frame of burst) {
+    const ui = frame.work?.uiMs ?? 0;
+    const render = frame.work?.renderMs ?? 0;
+    uiMs += ui;
+    renderMs += render;
+    maxFrameMs = Math.max(maxFrameMs, ui + render);
+  }
+  return {
+    frames: burst.length,
+    uiMs: round(uiMs),
+    renderMs: round(renderMs),
+    maxFrameMs: round(maxFrameMs),
+  };
+};
 
 /** The longest span of each component that rendered from [anchorAt] on (`render.span` marks). */
 const renderSpans = (
@@ -244,6 +281,7 @@ export const stepMetrics = (step: {
     finalRoute: routes[routes.length - 1]?.detail ?? null,
     frames: frameStats(step.summary, step.frames),
     frameParts: partStats(step.frames),
+    frameWork: frameWork(burst),
     renders: step.flush?.renders ?? {},
     longTasks: {
       count: longTasks.length,
@@ -312,6 +350,85 @@ export const threadWakeups = (
   };
 };
 
+/**
+ * The CPU time an interaction cost the app's threads, from just before the tap to the end of
+ * its window, after the screen settled (#2258). Work, not waiting: a frame that grows from 8 to
+ * 14 ms shows here long before it misses its deadline.
+ */
+export interface ThreadWork {
+  /** The main thread: input, layout, view drawing. */
+  readonly uiMs: number;
+  /** Android's RenderThread, which turns the drawing into GPU work. */
+  readonly renderMs: number;
+  /** React Native's JavaScript thread; null when the process has none. */
+  readonly jsMs: number | null;
+  /** Every thread of the process, the three above included. */
+  readonly processMs: number;
+}
+
+/**
+ * The CPU time between two readings of the app's threads; null when they come from different
+ * processes (the app restarted) or a reading is missing. A thread born in between counts all its
+ * time; one that ended in between is lost.
+ */
+export const threadWork = (
+  before: ThreadCpu | null,
+  after: ThreadCpu | null,
+): ThreadWork | null => {
+  if (before === null || after === null || before.pid !== after.pid) return null;
+  const ran = [...after.threads].map(([tid, { name, cpuNs }]) => ({
+    tid,
+    name,
+    ms: Math.max(0, cpuNs - (before.threads.get(tid)?.cpuNs ?? 0)) / 1_000_000,
+  }));
+  const of = (pick: (thread: (typeof ran)[number]) => boolean): number | null => {
+    const picked = ran.filter(pick);
+    return picked.length === 0 ? null : round(picked.reduce((sum, t) => sum + t.ms, 0));
+  };
+  return {
+    uiMs: of((t) => t.tid === after.pid) ?? 0,
+    renderMs: of((t) => t.name === "RenderThread") ?? 0,
+    jsMs: of((t) => (JS_THREADS as readonly string[]).includes(t.name)),
+    processMs: of(() => true) ?? 0,
+  };
+};
+
+/** The device's time between two readings, by its uptime; null when either lacks one. */
+export const elapsedMs = (before: ThreadCpu | null, after: ThreadCpu | null): number | null =>
+  before?.uptimeMs == null || after?.uptimeMs == null ? null : after.uptimeMs - before.uptimeMs;
+
+/** How a touch's wait for an idle Wave went, and each thread's rate at its end, in ms a second. */
+export interface Quiet {
+  readonly reached: boolean;
+  readonly waitedMs: number;
+  readonly msPerS: number;
+  readonly idle: ThreadWork | null;
+}
+
+/**
+ * [work] less what the threads ran idle over [elapsedMs], at the idle rates (ms of CPU a second)
+ * read just before the touch: a steady background (a timer, the perf build's own probe) then
+ * counts in neither build's numbers. Only once Wave went idle: a busy Wave's rate isn't an idle
+ * one, and taking it off gave negative work (#2258). Floored at 0, which keeps every median and
+ * rank above it as it was.
+ */
+export const lessIdle = (
+  work: ThreadWork,
+  quiet: Pick<Quiet, "reached" | "idle">,
+  elapsedMs: number,
+): ThreadWork => {
+  const { idle } = quiet;
+  if (!quiet.reached || idle === null) return work;
+  const less = (value: number, rate: number) =>
+    Math.max(0, round(value - (rate * elapsedMs) / 1000));
+  return {
+    uiMs: less(work.uiMs, idle.uiMs),
+    renderMs: less(work.renderMs, idle.renderMs),
+    jsMs: work.jsMs === null ? null : less(work.jsMs, idle.jsMs ?? 0),
+    processMs: less(work.processMs, idle.processMs),
+  };
+};
+
 /** One measured step, as the results file keeps it. */
 export interface StepRecord extends StepMetrics {
   readonly type: "step";
@@ -324,6 +441,10 @@ export interface StepRecord extends StepMetrics {
   readonly index: number;
   /** A screen-off window's wake-ups (`screenOff` steps only). */
   readonly wakeups?: Wakeups | null;
+  /** The CPU time the step's touch cost each thread, tap to window end (touch steps only, #2258). */
+  readonly threadWork?: ThreadWork | null;
+  /** The wait for an idle Wave before the touch (`ab` only). */
+  readonly quiet?: Quiet;
 }
 
 export interface Distribution {

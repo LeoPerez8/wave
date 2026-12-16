@@ -99,14 +99,18 @@ export type InLibraryFilter<R> = {
  * song and a row the filter would drop; then, with [on], the Library's rows,
  * ranks kept with their gaps. Otherwise [rows] come back unchanged.
  */
+export const artistLibraryRows = <R extends MixedSong<YtSong, unknown>>(
+  rows: readonly R[],
+  favoritesWithoutFile: ReadonlySet<string>,
+): readonly R[] =>
+  rows.filter((row) => row.source === "library" || favoritesWithoutFile.has(row.song.videoId));
+
 export const inLibraryFilter = <R extends MixedSong<YtSong, unknown>>(
   rows: readonly R[],
   favoritesWithoutFile: ReadonlySet<string>,
   on: boolean,
 ): InLibraryFilter<R> => {
-  const kept = rows.filter(
-    (row) => row.source === "library" || favoritesWithoutFile.has(row.song.videoId),
-  );
+  const kept = artistLibraryRows(rows, favoritesWithoutFile);
   const offered = kept.length > 0 && kept.length < rows.length;
   return { offered, rows: offered && on ? kept : rows };
 };

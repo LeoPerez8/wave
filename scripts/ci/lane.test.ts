@@ -367,6 +367,18 @@ describe("lane.sh", { concurrency: true }, () => {
       assert.match((await run("list")).stdout, / empty /);
     });
 
+    it("gives a branch back to whoever takes it from its lane once that lane's holder is gone", async () => {
+      const { root, run, runAs, machine } = await setup({ lanes: 2, ceiling: 2 });
+      await runAs("chat 1", "take", "feat/1-a");
+      writeFileSync(`${root}/lane-1/work.txt`, "unpushed\n");
+      machine.processes = AGENT_GONE;
+      const { status, stdout, stderr } = await runAs("chat 2", "take", "feat/1-a");
+      assert.equal(status, 0, stderr);
+      assert.equal(stdout, `${root}/lane-1\n`);
+      assert.equal(readFileSync(`${root}/lane-1/work.txt`, "utf8"), "unpushed\n");
+      assert.equal((await run("list")).stdout, "lane-1  feat/1-a  active  chat 2\nlane-2  free\n");
+    });
+
     it("never reuses a lane whose holder is alive", async () => {
       const { run } = await setup({ lanes: 1, ceiling: 1 });
       await run("take", "feat/1-a");

@@ -2,7 +2,7 @@ import { menuLayout, type CollectionSubject, type MenuSubject } from "@wave/core
 
 import type { MenuCardChoice, MenuChoice } from "./MenuChoices";
 
-/** What `MenuChoices` draws: the cards row, the list, and what waits behind More. */
+/** What `MenuChoices` draws: the cards row, the list, and what appears on expansion. */
 export interface MenuSheet {
   readonly cards: readonly MenuCardChoice[];
   readonly entries: readonly MenuChoice[];

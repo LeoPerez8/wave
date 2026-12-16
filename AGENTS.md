@@ -18,13 +18,13 @@ Code through `CLAUDE.md` and Gemini CLI through `.gemini/settings.json`. Skills 
 - `main` is the only working branch. Branch from the newest `origin/main` as
   `feat/<issue>-<slug>` (`fix/<issue>-<slug>` for a bug fix) and land through a PR. Its title is
   the patch-note line, one line a user understands; its body has the same line as `pt-BR: …` and
-  a `Closes #<issue>` line per ticket. Merge it without waiting for checks (only for CI's lockfile
-  autofix when a `package.json` changed). The push run on `main` is the build that counts, and
+  a `Closes #<issue>` line per ticket. Follow the merge rule below. When a `package.json` changes,
+  first pull CI's lockfile autofix before merging. The push run on `main` is the build that counts, and
   the chat that merged fixes it when it fails.
 - A spec for a request with UI attaches canvas screenshots of the proposed screens
   (`docs/canvas.md`), built on a branch in a lane, and the owner approves them with the spec.
-  Review compares the result with them. Before merge, a change is checked by its tests and the
-  gate; the owner tests it on the phone from the `ti` release.
+  Review compares the result with them. Apply the merge rule below. The owner tests on the phone
+  from the `ti` release.
 - CI versions, tags and signs every release (`docs/spec.md` › Build and CI, › APK signing).
   Nobody bumps a version by hand except a major one, the `main` channel gets a version only when
   the owner says so (`gh workflow run promote.yml`), and nothing is published around CI's
@@ -43,8 +43,10 @@ Code through `CLAUDE.md` and Gemini CLI through `.gemini/settings.json`. Skills 
   `apps/mobile/global.css`), and `useThemeColor` for native props that can't take a class.
 - Speed work makes the computation itself cheaper; a cache, another thread or a gate counts only
   when it lowers the total work or takes it off the tap-to-pixel path. Navigation shows the new
-  screen within 50 ms of the finger's lift (#1599). Measuring it is a ticket of its own, on the
-  weak emulator profile against `main` (`docs/agents/emulator-checks.md`).
+  screen within 50 ms of the finger's lift (#1599). Measuring it is a ticket of its own: an A/B
+  against `main` on the fast emulator profile (`perf.ts ab`, `docs/agents/emulator-checks.md`),
+  reported as % change with spread and significance, then field logs after the `ti` release. The
+  weak profile is optional, for seeing jank or blank screens.
 
 ## Agent runs
 
@@ -69,12 +71,24 @@ Code through `CLAUDE.md` and Gemini CLI through `.gemini/settings.json`. Skills 
 - Diagnosing a bug on a phone: its app log via `scripts/fetch-logs.sh <email>`. Building the app
   locally: `docs/agents/android-build-windows.md`.
 - Subagents run on Claude Opus or Codex, never Fable.
-- `scripts/merge-ticket.sh` merges a ticket into the integration branch in that branch's lane; an
-  agent's part is resolving its conflicts. `scripts/gate.sh <branch>` runs CI's jobs on the branch
-  merged with the newest `origin/main` before it lands. Gates queue one at a time in WSL, so run it
-  in the background with a 2-hour limit (Claude Code: `timeout: 7200000`). If it is stopped, run it again: for
-  the same commit it waits for the gate already queued, or rechecks recent job and shard proofs against the current base. A `reuse` line names a passed job with unchanged inputs on that system. Use `--again` to
-  run fresh checks. Don't copy its logs or poll WSL.
+- **Merge rule (#2316).** After review and the lane checks above, open the PR. For a small
+  phone UI fix under `apps/mobile/src/`, affected tests and mobile typecheck once on that
+  candidate still suffice locally. CI selects work on the merge of the pinned base and head.
+  Broad or uncertain impact requires full PR checks.
+  - Require a successful `PR checks` and all applicable jobs on that integration. Missing,
+    cancelled, stale, failing or unexpectedly skipped checks block merging. Collect independent
+    failures and fix them together. Use Actions' **Re-run failed jobs** only for a transient
+    failure on unchanged inputs.
+  - Every new commit needs review, lane checks and fresh PR CI. Pull any lockfile or formatting
+    autofix. If the bot push starts no new run, close and reopen the PR to check the new head.
+  - Immediately before merging, verify the open PR is mergeable, its head matches the reviewed
+    SHA and its base matches the tested main. A branch behind main that passed on that base
+    merges as it is. Only a fully verified forward change confined to `docs/` or Markdown may
+    advance without retesting. For conflicts, other changes or doubt, refresh against main and
+    validate again. Merge with a merge commit pinned to the reviewed head. The push to main
+    validates and releases independently.
+- `scripts/merge-ticket.sh` merges a ticket into the integration branch in that branch's lane.
+  An agent resolves its conflicts.
 - Every process an agent starts is hidden and silent.
 - Plan and engineer with Matt Pocock's skills (grill, spec, tickets, TDD), vendored in
   `.agents/skills` (`pnpm mattpocock:update` refreshes them); critique UI against the spec's Apple
@@ -82,6 +96,6 @@ Code through `CLAUDE.md` and Gemini CLI through `.gemini/settings.json`. Skills 
   account; `pnpm impeccable:update` refreshes it and Claude Code's subagents for it, without its
   edit hooks).
 - Never hand-edit `pnpm-lock.yaml`: change `package.json` and push, and CI commits the lockfile
-  and `pnpm fmt` back to the PR's branch.
+  and formatting back to the PR's branch.
 - CI reports each job as a sticky PR comment (`<!-- wave-ci:… -->`) with the failing step's log
   tail: `gh api repos/LeoPerez8/wave/issues/<pr>/comments`.

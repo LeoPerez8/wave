@@ -37,6 +37,12 @@ export interface GfxFrame {
   readonly intervalMs: number | null;
   /** Where the frame's time went; a part is null when Android left its timestamps empty. */
   readonly parts: FrameParts;
+  /**
+   * The frame's work on each thread, in ms (#2258): the UI thread from HandleInputStart to
+   * SyncQueued (input, animation, layout, recording), the RenderThread from SyncStart to
+   * FrameCompleted. Null when Android left a timestamp empty.
+   */
+  readonly work?: { readonly uiMs: number | null; readonly renderMs: number | null };
 }
 
 /**
@@ -87,6 +93,7 @@ const parseFrames = (text: string): GfxFrame[] => {
       "FrameDeadline",
       "FrameInterval",
     ].map(column);
+    const handleInput = column("HandleInputStart");
     const [traversal, draw, queued, sync, issue, swap, gpu] = [
       "PerformTraversalsStart",
       "DrawStart",
@@ -107,6 +114,10 @@ const parseFrames = (text: string): GfxFrame[] => {
       const intendedNs = at(intended);
       const completedNs = at(completed);
       if (intendedNs === null || completedNs === null || completedNs === 0) continue;
+      // A frame still on the GPU when dumpsys ran keeps the completion its FrameInfo slot held
+      // from an earlier frame, seconds before this one began (#2258): it hasn't completed yet.
+      const swapNs = at(swap);
+      if (completedNs < Math.max(intendedNs, swapNs ?? 0)) continue;
       const token = at(tokenColumn);
       const display = at(presentColumn);
       const deadlineNs = at(deadline);
@@ -144,6 +155,7 @@ const parseFrames = (text: string): GfxFrame[] => {
           issueMs: span(issue, swap),
           gpuMs: span(swap, gpu),
         },
+        work: { uiMs: span(handleInput, queued), renderMs: span(sync, completed) },
       });
     }
   }
@@ -342,6 +354,43 @@ export const parseThreadSwitches = (text: string): ReadonlyMap<string, ThreadSwi
 /** Prints each thread of [pkg]'s process as `parseThreadSwitches` reads it. */
 export const threadSwitchesCommand = (pkg: string): string =>
   `p=$(pidof ${pkg}) && for t in /proc/$p/task/*; do echo "\${t##*/} $(awk '/^voluntary_ctxt_switches/ {print $2}' $t/status) $(cat $t/comm)"; done`;
+
+/** The app's threads' CPU time so far, from `threadCpuCommand` (#2258). */
+export interface ThreadCpu {
+  /** The process id: its main (UI) thread has this id. */
+  readonly pid: string;
+  /** The device's uptime when read, in ms: the clock to take rates by. Null when not printed. */
+  readonly uptimeMs: number | null;
+  /** Each thread by id: its name (`comm`) and the time it ran on a CPU, in ns. */
+  readonly threads: ReadonlyMap<string, { readonly name: string; readonly cpuNs: number }>;
+}
+
+/**
+ * Prints the app's pid, the device's uptime (`up <s>`), then each thread as
+ * `<tid> <ns on CPU> <comm>`: the first field of `/proc/<pid>/task/<tid>/schedstat`, the
+ * scheduler's own count in ns, so a frame's few milliseconds of work show (utime and stime count
+ * in 10 ms ticks). The loop reads with the shell's `read`, starting no process per thread: with a
+ * `cut` and a `cat` each, Wave's 72 threads took 9.4 s to read on the fast emulator (#2258).
+ */
+export const threadCpuCommand = (pkg: string): string =>
+  `p=$(pidof ${pkg}) && echo "pid $p" && read up rest < /proc/uptime && echo "up $up" && ` +
+  `cd /proc/$p/task && for t in *; do read ns rest < $t/schedstat && read c < $t/comm && echo "$t $ns $c"; done`;
+
+/** `threadCpuCommand`'s output; null when the app wasn't running or the kernel keeps no schedstat. */
+export const parseThreadCpu = (text: string): ThreadCpu | null => {
+  const pid = /^pid (\d+)\s*$/m.exec(text)?.[1];
+  if (pid === undefined) return null;
+  const up = /^up (\d+(?:\.\d+)?)\s*$/m.exec(text)?.[1];
+  const threads = new Map<string, { name: string; cpuNs: number }>();
+  for (const line of text.split("\n")) {
+    const match = /^(\d+) (\d+) (.+)$/.exec(line.trim());
+    if (match !== null)
+      threads.set(match[1] ?? "", { name: match[3] ?? "", cpuNs: Number(match[2]) });
+  }
+  return threads.size === 0
+    ? null
+    : { pid, uptimeMs: up === undefined ? null : Math.round(Number(up) * 1000), threads };
+};
 
 /** What the runner taps, found in a `uiautomator dump`. */
 export type Target =

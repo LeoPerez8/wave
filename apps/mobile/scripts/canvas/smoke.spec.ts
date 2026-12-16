@@ -105,3 +105,43 @@ test("a render error caught by React's boundary fails even without a window exce
     );
   }
 });
+
+test("late layout failures from real network work fail the isolated scenario", async () => {
+  const server = createServer((req, res) => {
+    if (req.url === "/font") {
+      setTimeout(() => res.end("invalid font"), 1300);
+      return;
+    }
+    res.setHeader("Content-Type", "text/html");
+    res.end(`<script>
+      if (localStorage.getItem('seen')) throw Error("Shared Library");
+      localStorage.setItem('seen', 'true');
+      if (location.pathname === '/library/songs') {
+        setTimeout(() => document.documentElement.dataset.canvasReady = "true", 800);
+      } else {
+        addEventListener("load", () => setTimeout(() => {
+          const font = new FontFace("TestFont", "url(/font)");
+          document.fonts.add(font);
+          font.load().catch(() => requestAnimationFrame(() => {
+            throw Error("Delayed layout failed")
+          }));
+        }, 0));
+        document.documentElement.dataset.canvasReady = "true";
+      }
+    </script>`);
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const address = server.address() as { port: number };
+  try {
+    await assert.rejects(
+      smokeScenarios(browser, `http://127.0.0.1:${address.port}`, [
+        { name: "one", route: "/library/songs", shows: "Songs" },
+        { name: "two", route: "/search", shows: "Search" },
+      ]),
+      /two[\s\S]*Delayed layout failed/,
+    );
+    assert.equal(browser.contexts().length, 0);
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});

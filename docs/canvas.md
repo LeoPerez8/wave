@@ -200,7 +200,7 @@ The registry today:
 | ---------------------------- | -------------------- | -------------------- | ------------------------------------------------------------------------------ |
 | `song-card-open`             | `/library/songs`     | `plain-song`         | A plain song's menu sheet, its row highlighted                                 |
 | `song-card-open-long-title`  | `/library/songs`     | `longest-title-song` | The longest-titled song's menu sheet, the title cut in its heading             |
-| `song-card-more`             | `/library/songs`     | `plain-song`         | A plain song's menu sheet after More, its rare entries open in place           |
+| `song-card-more`             | `/library/songs`     | `plain-song`         | A plain song's menu sheet expanded by tapping its chevron                      |
 | `album-card-open`            | `/library/albums`    | `album`              | An album's menu sheet, its tile highlighted                                    |
 | `sort-card-open`             | `/library/songs`     | none                 | Songs' Sort card under its button, the current sort checked                    |
 | `import-playlists-card-open` | `/library/playlists` | none                 | Import Playlists' source card under its button                                 |
@@ -219,6 +219,7 @@ registry. Open them with `?state=<name>`:
 | ----------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- | ---------------------------------------------------------------------- |
 | `home`, `home-title-hint`                                                                                                                             | `/`                                                             | Home; the title's waves held mid-hint                                  |
 | `now-playing`, `now-playing-lyrics`, `up-next`                                                                                                        | `/`                                                             | The saved queue's player, lyrics and Up Next                           |
+| `mini-player-menu`, `now-playing-menu`, `now-playing-menu-expanded`                                                                                   | `/`                                                             | Playing song sheets, compact and expanded                              |
 | `library`                                                                                                                                             | `/library`                                                      | Library                                                                |
 | `library-songs`, `library-albums`, `library-artists`, `library-genres`, `library-favorites`                                                           | `/library/<section>`                                            | Each Library list                                                      |
 | `library-albums-favorites`, `library-artists-favorites`                                                                                               | `/library/albums`, `/library/artists`                           | Albums and Artists with the Favorites pill on                          |
@@ -371,6 +372,9 @@ The same Checks job also runs:
 1. **Web export.** `expo export --platform web` proves the web build still compiles.
 2. **Smoke test.** It serves the export, reads the compiled scenario registry and opens every
    scenario at the default variants on an empty migrated database with a headless browser.
+   Up to four isolated contexts run at once. After the opener reports ready, the smoke test
+   watches for late exceptions for one real second while waiting for fonts and two animation
+   frames. It checks for pending font loads again before closing each context.
    Boot errors, uncaught errors and caught React render errors fail the check and name the scenario in the
    sticky Checks comment.
 

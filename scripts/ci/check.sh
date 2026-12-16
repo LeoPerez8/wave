@@ -3,7 +3,7 @@
 # run a job through this script, so a local run checks what CI checks (docs/spec.md, Build and CI).
 #   scripts/ci/check.sh <job>... | all  [--full] [--dry-run]
 #   scripts/ci/check.sh --list    each job, the systems it runs on, and whether it needs the SDK
-# A run narrows as a PR run does: in CI against BASE_REF (set on PRs), locally against
+# A run narrows as a PR run does: in CI against BASE_REF (a pinned base SHA), locally against
 # origin/main. --full turns that off and checks what a push to main checks. `all` runs every job
 # this system can and names the ones it skips. A job stops at its first failed step, as in CI, so
 # the report names that step; the next job still runs, and the exit is 1 when any failed.
@@ -120,8 +120,8 @@ local_base() {
     echo "<where HEAD left origin/main>"
     return
   fi
-  # The gate already fetched the exact base before merging. Keep that ref stable throughout.
-  if [ -z "$gate_proofs" ]; then git fetch --quiet --no-tags origin main 2> /dev/null || true; fi
+  # A full run keeps the caller's fetched base stable across jobs.
+  $full || git fetch --quiet --no-tags origin main 2> /dev/null || true
   local base
   base="$(git merge-base origin/main HEAD 2> /dev/null || git rev-parse HEAD^)"
   [ "$base" != "$(git rev-parse HEAD)" ] || base="$(git rev-parse HEAD^)"
@@ -196,40 +196,20 @@ job_static() {
 job_tests() {
   local args=()
   if [ -n "$base_ref" ]; then
-    if ! $dry_run && ! git fetch --quiet --no-tags origin "+refs/heads/$base_ref:refs/remotes/origin/$base_ref" && $in_ci; then
-      exit 1
+    if $in_ci; then
+      args+=(--affected "$base_ref")
+    else
+      $dry_run || git fetch --quiet --no-tags origin "+refs/heads/$base_ref:refs/remotes/origin/$base_ref" || true
+      args+=(--affected "origin/$base_ref")
     fi
-    args+=(--affected "origin/$base_ref")
   fi
   if [ -n "${SHARD:-}" ]; then
     step "Test" node scripts/ci/run-tests.ts "${args[@]}" --shard "$SHARD"
   elif $full && ! $in_ci; then
-    # The local runner retries only files over their duration ceiling, once in isolation.
-    # Its exit status is final for this attempt, including any functional failure.
-    local n count=5 failed=0 margin=6 proof_dir="" saved_times="$temp/test-shard-proofs"
-    local -A cached_shards=()
-    $gate_cache && proof_dir="$gate_proofs"
-    if [ -n "$proof_dir" ] && [ "$gate_again" = --again ]; then
-      rm -f "$proof_dir/$os-tests-"*"-of-$count.json" || exit 1
-    elif [ -n "$proof_dir" ]; then
-      node "$here/gate-reuse.ts" test-shards read-all "$proof_dir" "$count" "$margin" \
-        >"$saved_times" 2>/dev/null || :
-      while read -r n saved; do [ -z "$n" ] || cached_shards[$n]="$saved"; done <"$saved_times"
-    fi
+    local n count=5 failed=0
     for ((n = 1; n <= count; n++)); do
-      if [ -n "${cached_shards[$n]:-}" ]; then
-        echo "check.sh: tests-$n reused ${cached_shards[$n]}"
-        continue
-      fi
-      if [ -n "$proof_dir" ]; then rm -f "$proof_dir/$os-tests-$n-of-$count.json" || exit 1; fi
-      if (step "Test $n/$count" node scripts/ci/run-tests.ts "${args[@]}" --shard "$n/$count" \
-        --time-margin "$margin" --retry-slow-files); then
-        [ -z "$proof_dir" ] || echo "check.sh: tests-$n passed"
-        if [ -n "$proof_dir" ]; then
-          node "$here/gate-reuse.ts" test-shard write "$proof_dir/$os-tests-$n-of-$count.json" "$n/$count" "$margin" || true
-        fi
-      else
-        [ -z "$proof_dir" ] || echo "check.sh: tests-$n failed"
+      if ! (step "Test $n/$count" node scripts/ci/run-tests.ts --shard "$n/$count"); then
+        echo "check.sh: tests-$n failed"
         failed=1
       fi
     done
@@ -327,8 +307,6 @@ job_desktop_app() {
   step "Performance" "${display[@]}" pnpm --filter @wave/desktop test:perf
 }
 
-# Each job ends with one line the gate (scripts/gate.sh) splits the log at:
-# "check.sh: <job> passed", "check.sh: <job> failed" or "check.sh: <job> skipped (<reason>)".
 selected=()
 if [ "${jobs[*]}" = all ]; then
   selected=("${job_names[@]}")
@@ -344,56 +322,12 @@ else
   selected=("${jobs[@]}")
 fi
 
-# The local gate alone supplies proofs. Desktop's build and smoke stay coupled because smoke uses
-# the build outputs; the proof includes a digest of those outputs. Other successful jobs stand on
-# their own, and test shards keep separate proofs.
-declare -A reused proofs paired
-passed=" "
-gate_head=""
-gate_proofs="${WAVE_GATE_PROOFS:-}"
-gate_again="${WAVE_GATE_AGAIN:-}"
-gate_cache=false
-gate_group() {
-  local group="$1" members="$2" job saved file unit
-  local outputs=()
-  for job in $members; do
-    [[ " ${selected[*]} " == *" $job "* ]] || return 0
-  done
-  for job in $members; do paired[$job]=1; done
-  file="$gate_proofs/$os-group-$group.json"
-  unit="group:$group:$members"
-  if [ "$group" = desktop ]; then
-    outputs=(apps/desktop/native/wave-audio.node apps/desktop/native/wave-media.node \
-      apps/desktop/jvm/wave-kotlin.jar apps/desktop/jvm/runtime)
-  fi
-  saved=""
-  if [ "$gate_again" != --again ]; then
-    saved="$(node "$here/gate-reuse.ts" unit read "$file" "$unit" "${outputs[@]}" 2>/dev/null || true)"
-  fi
-  if [[ "$saved" == reused\ * ]]; then
-    for job in $members; do reused[$job]="${saved#reused }"; done
-  else
-    rm -f "$file" || exit 1
-    proofs[$file]="$members"
-  fi
-}
-
-if $full && ! $dry_run && ! $in_ci && [ -n "$gate_proofs" ] &&
-  gate_head="$(git rev-parse --verify HEAD)" &&
-  git rev-parse --verify --quiet 'origin/main^{commit}' > /dev/null &&
-  mkdir -p "$gate_proofs"; then
-  gate_cache=true
-  if [ "$os" = linux ]; then gate_group desktop "desktop-build desktop-app"; fi
-fi
-unset WAVE_GATE_PROOFS WAVE_GATE_AGAIN
-
 logs="$temp/check-logs"
 mkdir -p "$logs"
 failed=0
 for job in "${selected[@]}"; do
   if [ "${jobs[*]}" = all ]; then
     why="$(system_lacks "$job")"
-    # The gate (scripts/gate.sh) counts this reason as skipped by design.
     if [ -z "$why" ] && [ "$job" = android-apk ] && [ -z "${BUILT_APK:-}" ]; then
       why="only release runs build the APK it checks, in BUILT_APK"
     fi
@@ -403,23 +337,6 @@ for job in "${selected[@]}"; do
       continue
     fi
   fi
-  if [ -n "${reused[$job]:-}" ]; then
-    echo "check.sh: $job reused ${reused[$job]}"
-    continue
-  fi
-  unit_proof=""
-  if $gate_cache && [ "$job" != tests ] && [ -z "${paired[$job]:-}" ]; then
-    unit_proof="$gate_proofs/$os-unit-$job.json"
-    saved=""
-    if [ "$gate_again" != --again ]; then
-      saved="$(node "$here/gate-reuse.ts" unit read "$unit_proof" "$job" 2>/dev/null || true)"
-    fi
-    if [[ "$saved" == reused\ * ]]; then
-      echo "check.sh: $job reused ${saved#reused }"
-      continue
-    fi
-    rm -f "$unit_proof" || exit 1
-  fi
   echo "== $job"
   start=$SECONDS
   (
@@ -428,24 +345,10 @@ for job in "${selected[@]}"; do
   ) 2>&1 | tee "$logs/$job.log"
   if [ "${PIPESTATUS[0]}" -eq 0 ]; then
     echo "check.sh: $job passed"
-    passed+="$job "
-    if [ -n "$unit_proof" ]; then
-      node "$here/gate-reuse.ts" unit write "$unit_proof" "$job" || true
-    fi
   else
     echo "check.sh: $job failed"
     echo "$job took $((SECONDS - start)) s; its log: $logs/$job.log" >&2
     failed=1
   fi
-done
-for file in "${!proofs[@]}"; do
-  for job in ${proofs[$file]}; do
-    [[ "$passed" == *" $job "* ]] || continue 2
-  done
-  # Desktop smoke consumes these exact build outputs. The proof binds their complete contents.
-  outputs=(apps/desktop/native/wave-audio.node apps/desktop/native/wave-media.node \
-    apps/desktop/jvm/wave-kotlin.jar apps/desktop/jvm/runtime)
-  unit="group:desktop:${proofs[$file]}"
-  node "$here/gate-reuse.ts" unit write "$file" "$unit" "${outputs[@]}" 2>/dev/null || true
 done
 exit "$failed"

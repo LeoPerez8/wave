@@ -114,6 +114,9 @@ export function LibraryViewport({
       ? { surface: processColor(surface), danger: processColor(danger), scrim: processColor(scrim) }
       : {}),
   };
+  // The plans this column published last: an unchanged menu keeps its plan and revision.
+  if (menus.size !== plans.size || [...menus].some(([id, { plan }]) => plans.get(id) !== plan))
+    setPlans(new Map([...menus].map(([id, { plan }]) => [id, plan])));
   const snapshot = JSON.stringify(content);
   const [height, setHeight] = useState(grid.row * rows.length);
   const currentEntries = useRef(entries);
@@ -121,17 +124,14 @@ export function LibraryViewport({
   const currentRevision = useRef(1);
   const lastRequest = useRef(0);
   const lastMenu = useRef(0);
+  // The menus the committed column drew, for a native menu row tapped after a re-render.
   const shownMenus = useRef(menus);
   useLayoutEffect(() => {
     shownMenus.current = menus;
-  }, [menus]);
+  });
   useLayoutEffect(() => {
     currentEntries.current = entries;
   }, [entries]);
-  useLayoutEffect(() => {
-    if (menus.size !== plans.size || [...menus].some(([id, { plan }]) => plans.get(id) !== plan))
-      setPlans(new Map([...menus].map(([id, { plan }]) => [id, plan])));
-  }, [menus, plans]);
   useLayoutEffect(() => {
     if (currentSnapshot.current !== snapshot) currentRevision.current++;
     currentSnapshot.current = snapshot;

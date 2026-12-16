@@ -618,11 +618,11 @@ export function PlaylistDetailViewport({
       pending,
       marks: { favorites, disliked },
       find,
+      downloads,
     };
     for (const item of items)
       planned.set(item.itemId, planner(item, menuTargetOf?.(item) ?? null, context));
     return planned;
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- downloads: a missing or streamed song's download entries follow it
   }, [
     items,
     selecting,
@@ -645,10 +645,9 @@ export function PlaylistDetailViewport({
       new Map(
         items.map((item) => [
           item.itemId,
-          songRowReleaseLabel(menuTargetOf?.(item) ?? null, find, language),
+          songRowReleaseLabel(menuTargetOf?.(item) ?? null, find, language, typed),
         ]),
       ),
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- typed: the dates the owner typed
     [items, menuTargetOf, find, language, typed],
   );
   const page = useMemo(() => {

@@ -5,8 +5,10 @@
 // evidence, that neither app's jobs reach the other's gate, and that nothing reaches a release
 // job's secrets around its gate.
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
+import { fixtureShell } from "./test-shell.ts";
 
 const FILES = ["ci.yml", "android.yml", "mobile.yml", "desktop.yml"] as const;
 type File = (typeof FILES)[number];
@@ -71,6 +73,10 @@ describe("the split", () => {
         "autofix",
         "autofix-apply",
         "android-build",
+        "android-bundle",
+        "pr-desktop",
+        "pr-checks",
+        "react-doctor",
         "native-tests",
         "canvas",
         "desktop",
@@ -113,7 +119,11 @@ describe("the split", () => {
     );
     assert.match(
       job("desktop"),
-      /\(github\.event_name == 'pull_request' && needs\.changes\.outputs\.desktopChecks == 'true'\) \|\|\n\s+\(github\.event_name != 'pull_request' && needs\.changes\.outputs\.desktopRelease == 'true'\)/,
+      /github\.event_name != 'pull_request' && needs\.changes\.outputs\.desktopRelease == 'true'/,
+    );
+    assert.match(
+      job("pr-desktop"),
+      /github\.event_name == 'pull_request' && needs\.changes\.outputs\.desktopChecks == 'true'/,
     );
     for (const output of ["phoneRelease", "desktopRelease"])
       assert.ok(job("changes").includes(`${output}: \${{ steps.rule.outputs.${output} }}`));
@@ -184,17 +194,29 @@ describe("the split", () => {
   });
 
   it("posts the reports of both apps' jobs", () => {
-    assert.deepEqual(needsOf("report").toSorted(), [
-      "android-build",
-      "autofix",
-      "autofix-apply",
-      "changes",
-      "checks",
-      "desktop",
-      "mobile",
-      "native-tests",
-      "secret-scan",
-    ]);
+    assert.deepEqual(needsOf("report").toSorted(), ["autofix", "autofix-apply", "pr-checks"]);
+  });
+
+  it("starts PR checks in parallel on the same merge with no release authority", () => {
+    for (const name of ["pr-desktop", "android-bundle", "react-doctor"]) {
+      assert.ok(needsOf(name).includes("source"));
+      assert.ok(!needsOf(name).includes("checks"));
+      assert.match(job(name), /github\.event_name == 'pull_request'/);
+      assert.ok(job(name).includes(SOURCE));
+      assert.doesNotMatch(job(name), /secrets:|environment:|release_tag:/);
+      assert.doesNotMatch(
+        name === "pr-desktop" ? job("desktop", "desktop.yml") : job(name),
+        /: write/,
+      );
+    }
+    assert.match(job("android-bundle"), /needs\.changes\.outputs\.phoneInputs == 'true'/);
+    assert.match(job("android-bundle"), /run: scripts\/ci\/check.sh android-bundle/);
+    assert.match(
+      job("changes"),
+      /affectedBase: .*steps\.rule\.outputs\.allPackages == 'false' && github\.event\.pull_request\.base\.sha/,
+    );
+    for (const name of ["static", "tests"])
+      assert.match(job(name), /BASE_REF: .*needs\.changes\.outputs\.affectedBase/);
   });
 
   it("makes Checks pass only when every job it stands for passed on the release source", () => {
@@ -219,6 +241,120 @@ describe("the split", () => {
   });
 });
 
+describe("PR admission", () => {
+  const run = (job: string, name: string, env: Record<string, string>) => {
+    const body = step(job, name)
+      .split("run: |\n")[1]!
+      .replace(/^ {10}/gm, "");
+    return spawnSync(
+      fixtureShell(),
+      [
+        "-ec",
+        'gh() { if [[ $2 == */compare/* ]]; then echo "$DOCS"; else echo "$CURRENT"; fi; }\n' +
+          "sleep() { :; }\n" +
+          body,
+      ],
+      {
+        env: { ...process.env, ...env },
+        encoding: "utf8",
+        windowsHide: true,
+      },
+    );
+  };
+  it("requires a new event after autofix", () => {
+    const result = run("source", "Pick the release source", {
+      SOURCE_SHA: "a".repeat(40),
+      AUTOFIX_SHA: "b".repeat(40),
+      PROMOTED_FROM: "",
+    });
+    assert.equal(result.status, 1);
+    assert.match(result.stdout, /Reopen/);
+  });
+  it("stops a stale integration before fan-out and checks again after the jobs finish", () => {
+    const live = (current: string, docs = "false") =>
+      run("changes", "Check the live PR", {
+        GITHUB_JOB: "changes",
+        BASE_SHA: "base",
+        HEAD_SHA: "head",
+        CURRENT: current,
+        DOCS: docs,
+      });
+    assert.equal(live("open main base head true").status, 0);
+    assert.equal(live("open main new head true", "true").status, 0);
+    for (const current of [
+      "open other base head true",
+      "open main base head false",
+      "open main base other true",
+      "open main new head true",
+      "closed main base head true",
+      "",
+    ])
+      assert.notEqual(live(current).status, 0, current);
+    // GitHub's null while it computes mergeability doesn't block the early check, only admission.
+    assert.equal(live("open main base head null").status, 0);
+    const admission = run("changes", "Check the live PR", {
+      GITHUB_JOB: "pr-checks",
+      BASE_SHA: "base",
+      HEAD_SHA: "head",
+      CURRENT: "open main base head null",
+    });
+    assert.notEqual(admission.status, 0);
+    assert.match(job("changes"), /&live-pr[\s\S]+Check the live PR/);
+    assert.match(job("pr-checks"), /- \*live-pr/);
+  });
+  it("rejects failed, missing and cancelled work", () => {
+    const passed = { result: "success" };
+    const skipped = { result: "skipped" };
+    const outputs = {
+      nativeTests: "false",
+      desktopChecks: "false",
+      phoneInputs: "true",
+      allPackages: "false",
+    };
+    const needs = {
+      source: { ...passed, outputs: { sha: "merge" } },
+      changes: { ...passed, outputs },
+      checks: { ...passed, outputs: { source: "merge" } },
+      "secret-scan": { ...passed, outputs: { source: "merge" } },
+      "react-doctor": passed,
+      "native-tests": skipped,
+      "android-bundle": passed,
+      "pr-desktop": skipped,
+    };
+    const check = (overrides = {}) =>
+      run("pr-checks", "Verify the reviewed integration", {
+        GITHUB_SHA: "merge",
+        RESULTS: JSON.stringify({ ...needs, ...overrides }),
+      });
+    const allowed = check();
+    assert.equal(allowed.status, 0, allowed.stderr);
+    const broad = {
+      changes: {
+        ...passed,
+        outputs: { ...outputs, nativeTests: "true", desktopChecks: "true", allPackages: "true" },
+      },
+      "native-tests": { ...passed, outputs: { source: "merge" } },
+      "pr-desktop": passed,
+    };
+    assert.equal(check(broad).status, 0);
+    assert.notEqual(
+      check({ ...broad, "native-tests": { ...passed, outputs: { source: "stale" } } }).status,
+      0,
+    );
+    for (const example of [
+      { checks: { ...passed, outputs: { source: "old" } } },
+      { "react-doctor": undefined },
+      { "secret-scan": { result: "failure" } },
+      { "android-bundle": skipped },
+      { "android-bundle": { result: "cancelled" } },
+      { changes: { ...passed, outputs: { ...outputs, nativeTests: "true" } } },
+      { changes: { ...passed, outputs: { ...outputs, desktopChecks: "true" } } },
+      { changes: { ...passed, outputs: { ...outputs, phoneInputs: undefined } } },
+    ])
+      assert.notEqual(check(example).status, 0, JSON.stringify(example));
+  });
+});
+
 describe("the release source", () => {
   it("is chosen once, after the version bump and the autofix commit, with a read-only token", () => {
     assert.deepEqual(needsOf("source"), ["version", "autofix-apply"]);
@@ -226,8 +362,9 @@ describe("the release source", () => {
     assert.match(job("source"), /^ {4}permissions:\n {6}contents: read\n {4}outputs:/m);
     assert.match(
       job("source"),
-      /needs\.autofix-apply\.outputs\.sha \|\| needs\.version\.outputs\.sha \|\| github\.event\.pull_request\.head\.sha \|\| github\.sha/,
+      /SOURCE_SHA: \$\{\{ needs\.version\.outputs\.sha \|\| github\.sha \}\}/,
     );
+    assert.match(job("source"), /AUTOFIX_SHA: \$\{\{ needs\.autofix-apply\.outputs\.sha \}\}/);
     assert.match(job("source"), /if \[ -n "\$PROMOTED_FROM" \]; then/);
     assert.match(job("source"), /\[ "\$GITHUB_EVENT_NAME" != workflow_dispatch \]/);
   });
@@ -667,8 +804,12 @@ describe("desktop release publication", () => {
   });
 });
 
-it("starts native tests after shared checks independently of the unsigned candidate", () => {
-  assert.deepEqual(needsOf("native-tests").toSorted(), ["changes", "checks", "source"]);
+it("starts native tests with shared checks and the unsigned candidate", () => {
+  assert.deepEqual(needsOf("native-tests").toSorted(), ["changes", "source"]);
+  assert.match(
+    job("native-tests"),
+    /success\(\) && needs\.source\.result == 'success' && needs\.changes\.result == 'success'/,
+  );
   assert.ok(needsOf("mobile").includes("native-tests"));
   assert.ok(needsOf("mobile").includes("android-build"));
 });

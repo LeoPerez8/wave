@@ -17,6 +17,7 @@ type IconProps = { size?: number; color?: string; strokeWidth?: number };
 
 /** The space between Play and Shuffle. */
 const GAP = CELL * 4;
+const PILL_PADDING = CELL * 1.5;
 
 /** How far a 48dp icon target reaches past a line of text above and below, so the line keeps its height. */
 const TARGET_OVERHANG = -CELL * 1.5;
@@ -35,11 +36,12 @@ function ActionFace({ icon: Icon, label }: { icon: ComponentType<IconProps>; lab
 }
 
 /** One of a list's actions under its head: a teal line icon and its label, no container. */
-export function ListAction({
+function ListAction({
   icon,
   label,
   onPress,
   onLongPress,
+  pill,
   accessibilityLabel = label,
   accessibilityHint,
 }: {
@@ -47,11 +49,21 @@ export function ListAction({
   label: string;
   onPress: () => void;
   onLongPress?: () => void;
+  pill?: "play" | "shuffle" | undefined;
   accessibilityLabel?: string;
   accessibilityHint?: string;
 }) {
+  const [foreground, background] = useThemeColor(["foreground", "background"]);
   return (
     <IconButton
+      className={
+        pill === "play"
+          ? "rounded-full bg-foreground"
+          : pill === "shuffle"
+            ? "rounded-full bg-fill"
+            : ""
+      }
+      ink={pill === "play" ? background : pill === "shuffle" ? foreground : undefined}
       icon={icon}
       label={accessibilityLabel}
       caption={label}
@@ -68,6 +80,7 @@ export function ListAction({
         minHeight: 48,
         gap: CELL,
         flexShrink: 1,
+        paddingHorizontal: pill ? PILL_PADDING : 0,
         justifyContent: "flex-start",
       }}
       captionProps={{
@@ -132,6 +145,7 @@ export function LineWithActions({
 type Props = {
   onPlay: () => void;
   onShuffle: () => void;
+  pills?: boolean;
 };
 
 type Measured = Omit<PlayShuffleRoom, "gap">;
@@ -144,7 +158,7 @@ const NOTHING_MEASURED: Measured = { line: undefined, play: undefined, shuffle: 
  * name when it fits beside Play and plain Shuffle when it doesn't (Core's
  * `shuffleLabelForm`); either way the full name is what's heard.
  */
-export function PlayShuffle({ onPlay, onShuffle }: Props) {
+export function PlayShuffle({ onPlay, onShuffle, pills = false }: Props) {
   const { strings } = useLocalisation();
   const shuffle = useShuffleControl();
   const plain = strings.playbackText.shuffle;
@@ -154,18 +168,31 @@ export function PlayShuffle({ onPlay, onShuffle }: Props) {
     const width = widthOf(event);
     setMeasured((current) => (current[key] === width ? current : { ...current, [key]: width }));
   };
-  const form = shuffle.label === plain ? "named" : shuffleLabelForm({ ...measured, gap: GAP });
+  const form =
+    shuffle.label === plain
+      ? "named"
+      : shuffleLabelForm({ ...measured, gap: pills ? CELL + 4 * PILL_PADDING : GAP });
 
   return (
     <View
       className="flex-row items-center"
-      style={{ columnGap: GAP, minHeight: 48 }}
+      style={{
+        columnGap: pills ? CELL : GAP,
+        minHeight: 48,
+        ...(pills ? ({ alignSelf: "stretch", justifyContent: "center" } as const) : {}),
+      }}
       onLayout={measure("line")}
     >
-      <ListAction icon={IconPlayerPlay} label={strings.library.play} onPress={onPlay} />
+      <ListAction
+        pill={pills ? "play" : undefined}
+        icon={IconPlayerPlay}
+        label={strings.library.play}
+        onPress={onPlay}
+      />
       {form !== null && (
         <ListAction
           {...shuffle}
+          pill={pills ? "shuffle" : undefined}
           label={form === "named" ? shuffle.label : plain}
           accessibilityLabel={shuffle.label}
           onPress={onShuffle}
