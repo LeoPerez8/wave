@@ -385,6 +385,11 @@ export const settingsEn = {
     "Wave accounts aren't set up on this build, so there's nothing to sign in to.",
   touch: "Touch",
   longpressDelay: "Long-press delay",
+  /** Whether Now Playing's cover takes a tap, a double-tap and a hold. */
+  coverGestures: "Cover gestures",
+  /** The note under Cover gestures. */
+  coverGesturesNote:
+    "Tap the cover to play or pause, double-tap to favorite, hold for the song's menu.",
   androidsRemoveAnimationsIsOnSoThe:
     "Android's Remove animations is on, so the sample doesn't fill.",
   showsTheBounceWhenSwipedItPlays: "Shows the bounce when swiped. It plays nothing.",

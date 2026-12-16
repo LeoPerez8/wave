@@ -24,7 +24,7 @@ import {
   streamedSongCover,
 } from "@wave/core";
 import { Image } from "expo-image";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { View } from "react-native";
 import Animated, {
   ReduceMotion,
@@ -51,11 +51,13 @@ import { Press } from "@/motion/Press";
 import { IconButton } from "@/components/IconButton";
 import { useRenderCount } from "@/perf/perf";
 import { useFollowWhileShown } from "./closedFollow";
+import { CoverPress } from "./CoverPress";
 import { networkSignalState } from "@/playback/networkSignal";
 import { playbackState, type PlaybackState } from "@/playback/Player";
 import { playerTrouble } from "@/playback/playbackStores";
 import { queueState } from "@/playback/Queue";
 import { queueTracks, type QueueTrack } from "@/playback/queueTracks";
+import { useCoverGestures } from "@/settings/coverGestures";
 import { useYtMusicEnabled } from "@/settings/ytMusic";
 import { useThemeColor } from "@/theme/useThemeColor";
 import { useStreamedArtistLink } from "@/ytmusic/streamedArtist";
@@ -113,12 +115,43 @@ type ArtworkProps = {
 };
 
 /**
- * Album art at the largest square the space allows, the same size playing or
- * paused. It's only a picture: a tap does nothing, and a drag down closes Now
- * Playing through the sheet.
+ * The cover with Cover gestures on (`CoverPress`): the star it adds to is Now Playing's own.
+ */
+function GestureCover({
+  size,
+  shown,
+  heldUp,
+  children,
+}: {
+  size: number;
+  shown: boolean;
+  heldUp: boolean;
+  children: ReactNode;
+}) {
+  const { favorite, disabled, star } = useNowPlayingStar();
+  return (
+    <CoverPress
+      size={size}
+      shown={shown}
+      heldUp={heldUp}
+      starred={favorite}
+      canStar={!disabled}
+      addFavorite={() => star(true)}
+    >
+      {children}
+    </CoverPress>
+  );
+}
+
+/**
+ * Album art at the largest square the space allows. With Cover gestures off
+ * it's only a picture, the same size playing or paused: a tap does nothing,
+ * and a drag down closes Now Playing through the sheet. With it on, a tap,
+ * a double-tap and a hold act on the song (`GestureCover`).
  */
 function NowPlayingArtwork({ uri, signal, streamed, shown }: ArtworkProps) {
   const { strings } = useLocalisation();
+  const gestures = useCoverGestures();
   const [box, setBox] = useState(lastBox);
   const reduceMotion = useReducedMotion();
   const [fill, tertiary] = useThemeColor(["fill", "tertiary"]);
@@ -148,6 +181,52 @@ function NowPlayingArtwork({ uri, signal, streamed, shown }: ArtworkProps) {
   });
   const size = Math.max(0, Math.min(box.width, box.height));
 
+  const cover = (
+    <Animated.View
+      // With the gestures on, the press around it is what screen readers read.
+      accessible={!gestures}
+      accessibilityRole="image"
+      accessibilityLabel={strings.playbackText.cover}
+      style={[
+        {
+          width: size,
+          height: size,
+          backgroundColor: fill,
+          // A large cover's corner.
+          borderRadius: largeCoverRadius(size),
+          overflow: "hidden",
+        },
+        style,
+      ]}
+    >
+      {streamed !== null && streamed.thumb !== null ? (
+        <Image
+          key={`thumb-${streamed.key}`}
+          source={{ uri: streamed.thumb }}
+          style={{ position: "absolute", width: size, height: size }}
+          contentFit="cover"
+          accessibilityIgnoresInvertColors
+        />
+      ) : uri === null || streamed !== null ? (
+        <View className="absolute inset-0 items-center justify-center">
+          <IconMusic size={size / 4} color={tertiary} strokeWidth={1.25} />
+        </View>
+      ) : null}
+      {uri === null ? null : (
+        <Image
+          // A new song's full-size cover starts over from its own thumbnail.
+          key={streamed?.key}
+          source={{ uri }}
+          style={{ width: size, height: size }}
+          contentFit="cover"
+          transition={catchUp ? 0 : 240}
+          recyclingKey={uri}
+          accessibilityIgnoresInvertColors
+        />
+      )}
+    </Animated.View>
+  );
+
   return (
     <View
       // The cover sits on the title block: spare height goes above it, not between the two.
@@ -160,48 +239,13 @@ function NowPlayingArtwork({ uri, signal, streamed, shown }: ArtworkProps) {
         setBox(lastBox);
       }}
     >
-      <Animated.View
-        accessible
-        accessibilityRole="image"
-        accessibilityLabel={strings.playbackText.cover}
-        style={[
-          {
-            width: size,
-            height: size,
-            backgroundColor: fill,
-            // A large cover's corner.
-            borderRadius: largeCoverRadius(size),
-            overflow: "hidden",
-          },
-          style,
-        ]}
-      >
-        {streamed !== null && streamed.thumb !== null ? (
-          <Image
-            key={`thumb-${streamed.key}`}
-            source={{ uri: streamed.thumb }}
-            style={{ position: "absolute", width: size, height: size }}
-            contentFit="cover"
-            accessibilityIgnoresInvertColors
-          />
-        ) : uri === null || streamed !== null ? (
-          <View className="absolute inset-0 items-center justify-center">
-            <IconMusic size={size / 4} color={tertiary} strokeWidth={1.25} />
-          </View>
-        ) : null}
-        {uri === null ? null : (
-          <Image
-            // A new song's full-size cover starts over from its own thumbnail.
-            key={streamed?.key}
-            source={{ uri }}
-            style={{ width: size, height: size }}
-            contentFit="cover"
-            transition={catchUp ? 0 : 240}
-            recyclingKey={uri}
-            accessibilityIgnoresInvertColors
-          />
-        )}
-      </Animated.View>
+      {gestures ? (
+        <GestureCover size={size} shown={shown} heldUp={networkSignalHoldsUp(signal)}>
+          {cover}
+        </GestureCover>
+      ) : (
+        cover
+      )}
     </View>
   );
 }
@@ -278,7 +322,8 @@ const starPop = createStarPop();
 /**
  * The star shows the song's stars as this phone holds them, on its first frame
  * too (Core's `playingStarSubject`); an early toggle acquires the actual saved
- * state. A star that fills from a tap on the empty star asks for the star's pop.
+ * state. A star that fills here (a tap on the empty star, or the cover's
+ * double-tap adding the song) asks for the star's pop.
  */
 const useVisibleTrackId = (shown: boolean) =>
   useFollowWhileShown(
@@ -291,7 +336,7 @@ function useNowPlayingStar(): {
   song: string | null;
   favorite: boolean;
   disabled: boolean;
-  star: () => void;
+  star: (addOnly?: boolean) => void;
 } {
   const shown = useNowPlayingShown();
   const trackId = useVisibleTrackId(shown);
@@ -299,10 +344,10 @@ function useNowPlayingStar(): {
   const target = usePlayingSongTarget(trackId, ytSong);
   const subject = playingStarSubject(trackId, usePlayingStarAnswer(target, shown));
   const favorite = useScopedSongStarred(subject.track, subject.video, subject.saved, shown);
-  const star = (): void => {
+  const star = (addOnly = false): void => {
     if (target === null) return;
-    if (!favorite) starPop.ask(target.trackId);
-    void nowPlayingSongActions.star(target).catch(songActionFailed);
+    if (addOnly || !favorite) starPop.ask(target.trackId);
+    void nowPlayingSongActions.star(target, addOnly).catch(songActionFailed);
   };
   return { song: target?.trackId ?? null, favorite, disabled: target === null, star };
 }
