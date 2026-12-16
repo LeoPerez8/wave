@@ -272,7 +272,7 @@ To size a section head, ask what the reader reads first on that screen:
 Every section head, title or label, follows five points (#1956):
 
 1. **Spacing.** A head sits 40dp under the section before it and close to its own group: 8dp for a label, 12dp for a title. The first section on a page or card keeps a smaller lead under the page's head (24dp). In a list slot the label head is `SectionHead`, 64dp tall (40 + the 16dp line + 8), and the title head is `TitleHead` (40 + Title 3's 26dp line + 12 at normal font size); both heights live in `src/catalog/sectionHead.ts`.
-2. **TalkBack.** A head is a heading (`header`), so heading navigation jumps section to section. A head never sits inside a button: where a section is tappable (Genius About, the sign-in section), the head stands above the tappable part.
+2. **TalkBack.** A head is a heading (`header`), so heading navigation jumps section to section. On artist Home, a linked heading owns the press, the header role and the hint describing its destination (#2333). A head never sits inside a button: where a section is tappable (Genius About, the sign-in section), the head stands above the tappable part.
 3. **Action tone.** A text action beside a head (Clear, Refresh, See all, Save, Retry) is in graphite, so the head leads. It shares the head's bottom edge and gets its 48dp touch area from hit slop, so the head row doesn't grow.
 4. **Fit.** A head fits one line at 384dp in English and Brazilian Portuguese; a catalogue string is shortened rather than truncated. A head that carries data (a country name) may wrap where it isn't in a fixed list slot.
 5. **No repeat.** A head doesn't repeat the name of its first row; the card or page title above it doesn't repeat it either.

@@ -101,6 +101,8 @@ export const libraryPtBr: typeof libraryEn = {
   yourAlbums: "Seus álbuns",
   yourSongs: "Suas músicas",
   about: "Sobre",
+  artistSongsHint: "Abre a lista completa de músicas",
+  artistSectionHint: "Abre esta aba",
   artistHome: "Início",
   artistTabs: "Seções do artista",
   discography: "Discografia",

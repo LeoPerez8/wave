@@ -115,6 +115,8 @@ export const libraryEn = {
   yourSongs: "Your songs",
   about: "About",
   /** The artist page's tab bar, as TalkBack names it. */
+  artistSongsHint: "Opens the full song list",
+  artistSectionHint: "Opens this tab",
   artistHome: "Home",
   artistTabs: "Artist sections",
   /** The artist page's tab of releases, and its pill for every kind of them. */
