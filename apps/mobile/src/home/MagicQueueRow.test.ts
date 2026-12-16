@@ -180,7 +180,7 @@ const [{ HomeDiscoverRowsProvider, HomeSection }] = await loadWithStubs<
   "@/components/Text": host("Text"),
   "@/components/TextButton": host("TextButton"),
   "@/components/RecommendationsFailed": host("RecommendationsFailed"),
-  "@/library/routes": noop("openPlaylist", "openStatsSeeAll", "prefetchPlaylist"),
+  "@/library/routes": noop("currentPath", "openPlaylist", "openStatsSeeAll", "prefetchPlaylist"),
   "@/library/TrackList": stubModule(`export const songCount = () => "";`),
   "@/motion/Crossfade": stubModule(`export const Crossfade = ({ children }) => children;`),
   "@/motion/HeldScrollLock": stubModule(`
@@ -217,7 +217,6 @@ const [{ HomeDiscoverRowsProvider, HomeSection }] = await loadWithStubs<
   "@/overlay/toast": stubModule(
     `export const showToast = text => ${shared}.community.toast(text);`,
   ),
-  "expo-router": noop("usePathname"),
   "@/library/importPlaylists": stubModule(
     `export const saveImportedPlaylist = (...args) => ${shared}.community.save(...args);`,
   ),

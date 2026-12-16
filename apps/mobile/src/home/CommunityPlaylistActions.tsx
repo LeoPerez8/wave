@@ -1,9 +1,9 @@
 import { RADIUS, toPlaylistSongs } from "@wave/core";
-import { usePathname } from "expo-router";
 
 import { Artwork } from "@/catalog/Artwork";
 import { CELL } from "@/catalog/grid";
 import { saveImportedPlaylist } from "@/library/importPlaylists";
+import { currentPath } from "@/library/routes";
 import { useLocalisation } from "@/localisation/localisation";
 import { pressedRect } from "@/motion/pressedRect";
 import { showError } from "@/overlay/alert";
@@ -45,7 +45,7 @@ function CommunityPlaylistActions({
     target,
     surface: "menu",
     finish: close,
-    here: usePathname(),
+    here: currentPath(),
     // Mixed targets already match files against the current Library after reading every page.
     find: () => null,
     onSelect,
