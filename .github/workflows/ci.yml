@@ -67,6 +67,7 @@ jobs:
       pull-requests: read
     outputs:
       allPackages: ${{ steps.rule.outputs.allPackages }}
+      affectedBase: ${{ steps.rule.outputs.allPackages == 'false' && github.event.pull_request.base.sha || '' }}
       app: ${{ steps.rule.outputs.app }}
       core: ${{ steps.rule.outputs.core }}
       workspace: ${{ steps.rule.outputs.workspace }}
@@ -74,7 +75,7 @@ jobs:
       native: ${{ steps.rule.outputs.native }}
       nativeTests: ${{ steps.rule.outputs.nativeTests }}
       desktopChecks: ${{ steps.rule.outputs.desktopChecks }}
-      canvasChecks: ${{ steps.rule.outputs.canvasChecks }}
+      phoneInputs: ${{ steps.rule.outputs.phoneInputs }}
       phoneRelease: ${{ steps.rule.outputs.phoneRelease }}
       desktopRelease: ${{ steps.rule.outputs.desktopRelease }}
       # The desktop's previous release on main and tags, which its patch notes count from.
@@ -109,7 +110,7 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           scripts/ci/report.sh skipped "Native unit tests" \
-            "Nothing they test or compile changed (wave-native, wave-glass, the shared Kotlin, the app config, config plugins, the lockfile or CI), so they didn't run."
+            "The change did not reach native code, prebuild inputs (including Core), or the full PR matrix."
 
       - name: Report the skipped desktop checks
         if: steps.rule.outputs.desktopChecks == 'false' && env.IS_SAME_REPO_PR == 'true'
@@ -541,7 +542,7 @@ jobs:
       - name: check.sh static
         env:
           PROMOTED_FROM: ${{ inputs.promoted_from }}
-          BASE_REF: ${{ needs.changes.outputs.allPackages == 'false' && github.event.pull_request.base.sha || '' }}
+          BASE_REF: ${{ needs.changes.outputs.affectedBase }}
           FALLOW_BASE: ${{ github.event.pull_request.base.sha || (github.ref == 'refs/heads/main' && github.event.before) || '' }}
         run: scripts/ci/check.sh static
 
@@ -613,7 +614,7 @@ jobs:
 
       - name: check.sh tests
         env:
-          BASE_REF: ${{ needs.changes.outputs.allPackages == 'false' && github.event.pull_request.base.sha || '' }}
+          BASE_REF: ${{ needs.changes.outputs.affectedBase }}
           SHARD: ${{ matrix.shard }}/5
         run: scripts/ci/check.sh tests
 
@@ -637,7 +638,7 @@ jobs:
   canvas:
     name: Canvas
     needs: [version, source, changes]
-    if: needs.changes.outputs.canvasChecks == 'true'
+    if: needs.changes.outputs.phoneInputs == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -693,7 +694,7 @@ jobs:
   android-bundle:
     name: Android bundle
     needs: [source, changes]
-    if: github.event_name == 'pull_request' && needs.changes.outputs.canvasChecks == 'true'
+    if: github.event_name == 'pull_request' && needs.changes.outputs.phoneInputs == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -778,7 +779,7 @@ jobs:
           STATIC_SOURCE: ${{ needs.static.outputs.source }}
           TESTS_RESULT: ${{ needs.tests.result }}
           CANVAS_RESULT: ${{ needs.canvas.result }}
-          CANVAS_CHECKS: ${{ needs.changes.outputs.canvasChecks }}
+          CANVAS_CHECKS: ${{ needs.changes.outputs.phoneInputs }}
         run: |
           canvas_wanted=success
           [ "$CANVAS_CHECKS" = true ] || canvas_wanted=skipped
@@ -1016,10 +1017,10 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           RESULTS: ${{ toJSON(needs) }}
         run: |
-          current="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq '[.state,.base.sha,.head.sha,.mergeable] | join(" ")')"
-          read -r state base head mergeable <<< "$current"
-          if [ "$state $head $mergeable" != "open $HEAD_SHA true" ]; then
-            echo "::error::The PR must be open, mergeable and still on $HEAD_SHA."
+          current="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq '[.state,.base.ref,.base.sha,.head.sha,.mergeable] | join(" ")')"
+          read -r state target base head mergeable <<< "$current"
+          if [ "$state $target $head $mergeable" != "open main $HEAD_SHA true" ]; then
+            echo "::error::The PR must be open, mergeable into main and still on $HEAD_SHA."
             exit 1
           fi
           if [ "$base" != "$BASE_SHA" ]; then
@@ -1053,7 +1054,7 @@ jobs:
             }
           }
           requireResult("native-tests", selection.nativeTests);
-          requireResult("android-bundle", selection.canvasChecks);
+          requireResult("android-bundle", selection.phoneInputs);
           requireResult("pr-desktop", selection.desktopChecks);
           NODE
 

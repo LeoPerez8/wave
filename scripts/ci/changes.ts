@@ -61,15 +61,14 @@ const DESKTOP_ONLY = ["apps/desktop/", "packages/kotlin-shared/stdio/"];
 // all of them. Otherwise it checks only the packages a PR changed and their dependents.
 const ALL_PACKAGES_AREAS: readonly Area[] = ["workspace", "ci", "tsconfig", "perf"];
 
-// The native modules' JVM tests can only change result when one of these does.
+// Direct native inputs. PRs also compile generated code and widen uncertain changes below.
 const NATIVE_TEST_AREAS: readonly Area[] = ["native", "workspace", "ci"];
 
-// The desktop's own checks on Windows and Linux (the Desktop job) can only change result
-// when one of these does.
+// Direct inputs for desktop checks on Windows and Linux.
 const DESKTOP_CHECK_AREAS: readonly Area[] = ["desktop", "workspace", "ci", "tsconfig"];
 
 export type Changes = Record<
-  Area | "allPackages" | "nativeTests" | "desktopChecks" | "canvasChecks",
+  Area | "allPackages" | "nativeTests" | "desktopChecks" | "phoneInputs",
   boolean
 >;
 
@@ -78,12 +77,13 @@ const covers = (entry: string, path: string) =>
 
 // Limit narrowing to a known package. Unclassified inputs (including patches and new
 // packages), workspace-wide changes and multiple packages need the full PR matrix.
-const fullPr = (paths: readonly string[]) => {
+const prChecks = (paths: readonly string[]): Changes => {
+  const touched = changes(paths);
   const inputs = paths.filter((path) => !path.endsWith(".md") && !path.startsWith("docs/"));
   const roots = new Set(inputs.map((path) => path.split("/", 2).join("/")));
-  return (
+  if (
     roots.size > 1 ||
-    changes(inputs).allPackages ||
+    touched.allPackages ||
     inputs.some((path) => {
       // Expo discovers new modules and reads assets outside src. A launcher alias
       // is also an Android manifest input even though Settings imports it as JS.
@@ -97,7 +97,10 @@ const fullPr = (paths: readonly string[]) => {
         .flat()
         .some((entry) => covers(entry, path));
     })
-  );
+  )
+    return decide(() => true);
+  // Prebuild generates Kotlin and launcher resources from Core's public exports.
+  return { ...touched, nativeTests: touched.nativeTests || touched.core };
 };
 
 const decide = (touched: (area: Area) => boolean, themeChanged = false): Changes => {
@@ -109,7 +112,7 @@ const decide = (touched: (area: Area) => boolean, themeChanged = false): Changes
     allPackages: ALL_PACKAGES_AREAS.some((area) => areas[area]),
     nativeTests: NATIVE_TEST_AREAS.some((area) => areas[area]),
     desktopChecks: DESKTOP_CHECK_AREAS.some((area) => areas[area]),
-    canvasChecks:
+    phoneInputs:
       areas.app || areas.core || ALL_PACKAGES_AREAS.some((area) => areas[area]) || themeChanged,
   };
 };
@@ -321,13 +324,12 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const log = mergedAt === -1 ? undefined : args[mergedAt + 1];
     if (mergedAt !== -1 && log === undefined) throw new Error("Expected --merged <git log file>");
     const merged = log === undefined ? undefined : mergedChanges(readFileSync(log, "utf8"));
-    const pr = args.includes("--pr");
-    const result =
-      all || (pr && fullPr(paths))
-        ? { ...decide(() => true), phoneRelease: true, desktopRelease: true }
-        : { ...changes(paths), ...releaseChanges(paths, appPackage, merged) };
-    // Prebuild generates Kotlin and launcher resources from Core's public exports.
-    if (pr && result.core) result.nativeTests = true;
+    const result = all
+      ? { ...decide(() => true), phoneRelease: true, desktopRelease: true }
+      : {
+          ...(args.includes("--pr") ? prChecks(paths) : changes(paths)),
+          ...releaseChanges(paths, appPackage, merged),
+        };
     for (const [name, value] of Object.entries(result)) console.log(`${name}=${value}`);
   }
 }

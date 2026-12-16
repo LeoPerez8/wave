@@ -18,6 +18,10 @@ out="${GITHUB_OUTPUT:-/dev/stdout}"
 here="$(dirname "$0")"
 
 if [ -n "${PR_NUMBER:-}" ]; then
+  if [ "${GITHUB_BASE_REF:-}" != main ]; then
+    echo "::error::Only a PR targeting main can validate integration."
+    exit 1
+  fi
   # A live PR file list can already belong to another revision. Use both sides of
   # renames on the exact merge tested by every job, with no API file count limit.
   if [ "$(git show -s --format='%H %P' HEAD)" != "${GITHUB_SHA:?} ${BASE_SHA:?} ${HEAD_SHA:?}" ]; then
