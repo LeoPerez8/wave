@@ -12,7 +12,6 @@ import android.graphics.drawable.AdaptiveIconDrawable
 import android.graphics.drawable.Drawable
 import android.os.SystemClock
 import android.util.Log
-import java.lang.ref.WeakReference
 import java.util.concurrent.Executors
 import kotlin.math.max
 
@@ -35,9 +34,6 @@ class TaskIcon(private val context: Context) {
 
   @Volatile private var request: Request? = null
 
-  /** The activity and alias last handed to Android, so a resume that changes nothing does nothing. */
-  private var shown: Pair<WeakReference<Activity>, String?>? = null
-
   /** The last bitmap drawn, by alias; read and written on [worker]. */
   private var drawn: Pair<String, Bitmap>? = null
 
@@ -56,8 +52,6 @@ class TaskIcon(private val context: Context) {
       if (alias != null && bitmap == null) return@execute
       activity.runOnUiThread {
         if (request !== asked || activity.isDestroyed) return@runOnUiThread
-        val last = shown
-        if (last != null && last.first.get() === activity && last.second == alias) return@runOnUiThread
         @Suppress("DEPRECATION")
         activity.setTaskDescription(
           if (bitmap == null) {
@@ -66,7 +60,6 @@ class TaskIcon(private val context: Context) {
             ActivityManager.TaskDescription(null, bitmap, ICON_GROUND)
           },
         )
-        shown = WeakReference(activity) to alias
       }
     }
   }

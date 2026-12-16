@@ -568,7 +568,7 @@ class WaveNativeModule : Module() {
 
     /**
      * Shows [alias]'s icon (null: the manifest's) on Wave's task in Recents, now
-     * and whenever Wave's screen starts; see [TaskIcon].
+     * and whenever Wave returns to the foreground; see [TaskIcon].
      */
     AsyncFunction("setRecentsIcon") { alias: String? ->
       taskIcon.show(alias, appContext.currentActivity)
@@ -727,7 +727,7 @@ class WaveNativeModule : Module() {
       preferredLanguages?.refresh()
       appContext.currentActivity?.let {
         LaunchThemeStore.applySplash(it, LaunchThemeStore.load(context))
-        // A new activity (a restart, a configuration change) starts without it.
+        // Recents can lose the icon even when the same activity resumes (#2349).
         taskIcon.applyTo(it)
       }
     }
