@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { fixtureArguments, fixtureShell } from "./test-shell.ts";
+import { importSpecifiers } from "./run-tests.ts";
 import { changes, previousAppRelease, reachesUsers, releaseChanges } from "./changes.ts";
 
 const script = fileURLToPath(new URL("./changes.ts", import.meta.url));
@@ -17,6 +18,81 @@ const run = (args: string[], stdin: string) =>
   });
 
 describe("changes", () => {
+  it("narrows ordinary phone and Core sources while keeping shared consumers", () => {
+    const phone = "apps/mobile/src/library/ArtistTabsList.tsx";
+    const result = run(
+      ["--pr"],
+      [
+        phone,
+        "packages/core/src/artistTabs.ts",
+        "packages/core/src/artistTabs.test.ts",
+        "packages/core/src/catalogue/libraryEn.ts",
+      ].join("\n"),
+    );
+    assert.match(result, /^allPackages=false$/m);
+    for (const check of ["desktopChecks", "nativeTests", "phoneInputs"])
+      assert.match(result, new RegExp(`^${check}=true$`, "m"));
+  });
+  it("keeps Core tests in a phone PR without treating them as runtime inputs", () => {
+    const path = "packages/core/src/artistTabs.test.ts";
+    const result = run(["--pr"], "apps/mobile/src/library/ArtistTabsList.tsx\n" + path);
+    assert.match(result, /^core=true$/m);
+    assert.match(result, /^allPackages=false$/m);
+    assert.match(result, /^desktopChecks=false$/m);
+    assert.match(result, /^nativeTests=false$/m);
+    assert.match(result, /^phoneInputs=true$/m);
+    assert.match(run([], path), /^desktopChecks=true$/m);
+  });
+
+  it("keeps mixed configuration, barrel and native changes on the full matrix", () => {
+    for (const extra of [
+      "packages/core/src/index.ts",
+      "packages/core/tsconfig.json",
+      "packages/core/src/ambient.d.ts",
+      "apps/mobile/plugins/nativeText.ts",
+      "apps/mobile/src/settings/launcherAlias.ts",
+      "packages/core/src/new/input.ts",
+    ]) {
+      const result = run(
+        ["--pr"],
+        ["apps/mobile/src/view.tsx", "packages/core/src/artistTabs.test.ts", extra].join("\n"),
+      );
+      assert.match(result, /^allPackages=true$/m, extra);
+    }
+    // --no-renames supplies both paths, including a removed runtime helper.
+    const result = run(
+      ["--pr"],
+      "apps/mobile/src/view.tsx\npackages/core/src/testSyncClock.ts\npackages/core/src/testSyncClock.test.ts",
+    );
+    assert.match(result, /^desktopChecks=true$/m);
+    assert.match(result, /^nativeTests=true$/m);
+  });
+
+  it("keeps test modules out of runtime imports and re-exports", () => {
+    const root = fileURLToPath(new URL("../../", import.meta.url));
+    const sources = execFileSync(
+      "git",
+      [
+        "ls-files",
+        "-z",
+        "--",
+        "apps/mobile",
+        "apps/desktop",
+        "packages/core",
+        "packages/client",
+        "packages/theme",
+      ],
+      { cwd: root, encoding: "utf8", windowsHide: true },
+    ).split("\0");
+    for (const file of sources) {
+      if (!/\.[cm]?[jt]sx?$/.test(file) || /\.test\.[cm]?[jt]sx?$/.test(file)) continue;
+      const source = readFileSync(join(root, file), "utf8");
+      if (!source.includes(".test")) continue;
+      const imports = importSpecifiers(source);
+      for (const specifier of imports)
+        assert.doesNotMatch(specifier, /\.test(?:\.[cm]?[jt]sx?)?(?:[?#]|$)/, file);
+    }
+  });
   it("expands broad and uncertain PR inputs without changing release decisions", () => {
     for (const path of [
       ".node-version",
