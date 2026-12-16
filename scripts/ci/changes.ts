@@ -84,12 +84,19 @@ const fullPr = (paths: readonly string[]) => {
   return (
     roots.size > 1 ||
     changes(inputs).allPackages ||
-    inputs.some(
-      (path) =>
-        !Object.values(AREAS)
-          .flat()
-          .some((entry) => covers(entry, path)),
-    )
+    inputs.some((path) => {
+      // Expo discovers new modules and reads assets outside src. A launcher alias
+      // is also an Android manifest input even though Settings imports it as JS.
+      if (path.startsWith("apps/mobile/") && !AREAS.native.some((entry) => covers(entry, path))) {
+        return (
+          !path.startsWith("apps/mobile/src/") ||
+          path === "apps/mobile/src/settings/launcherAlias.ts"
+        );
+      }
+      return !Object.values(AREAS)
+        .flat()
+        .some((entry) => covers(entry, path));
+    })
   );
 };
 
@@ -314,10 +321,13 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const log = mergedAt === -1 ? undefined : args[mergedAt + 1];
     if (mergedAt !== -1 && log === undefined) throw new Error("Expected --merged <git log file>");
     const merged = log === undefined ? undefined : mergedChanges(readFileSync(log, "utf8"));
+    const pr = args.includes("--pr");
     const result =
-      all || (args.includes("--pr") && fullPr(paths))
+      all || (pr && fullPr(paths))
         ? { ...decide(() => true), phoneRelease: true, desktopRelease: true }
         : { ...changes(paths), ...releaseChanges(paths, appPackage, merged) };
+    // Prebuild generates Kotlin and launcher resources from Core's public exports.
+    if (pr && result.core) result.nativeTests = true;
     for (const [name, value] of Object.entries(result)) console.log(`${name}=${value}`);
   }
 }
