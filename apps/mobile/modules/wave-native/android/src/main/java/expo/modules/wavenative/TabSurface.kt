@@ -41,6 +41,12 @@ class TabSurface(context: Context, appContext: AppContext) : ExpoView(context, a
   private var presented = false
   private var drawsHidden = false
 
+  // What Fabric last asked for. Its layout pass sets VISIBLE on every insert and every
+  // display none→flex, after the props of the same commit: a tab mounted already hidden, or one
+  // whose layout changes after it hid, would draw over the tab in front and take its touches
+  // (#2346). Fabric may still hide a surface, never show one that is not presented.
+  private var requested = View.VISIBLE
+
   // Presented, as far as touch, Back and focus go. Only a surface drawn while hidden can be
   // VISIBLE without being presented.
   private val reachable get() = visibility == View.VISIBLE && (presented || !drawsHidden)
@@ -57,7 +63,8 @@ class TabSurface(context: Context, appContext: AppContext) : ExpoView(context, a
   init {
     // The scrubber draws half a thumb beyond each end of its inset touch area.
     clipChildren = false
-    present(false)
+    syncFocus(false)
+    showAsPresented()
   }
 
   // Fabric positions the overlapping pages and their insets. ExpoView inherits
@@ -111,15 +118,29 @@ class TabSurface(context: Context, appContext: AppContext) : ExpoView(context, a
     importantForAccessibility = if (reachable) IMPORTANT_FOR_ACCESSIBILITY_AUTO else IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
   }
 
+  override fun setVisibility(visibility: Int) {
+    requested = visibility
+    showAsPresented()
+  }
+
+  private fun showAsPresented() {
+    val next = when {
+      requested != View.VISIBLE -> requested
+      presented || drawsHidden -> View.VISIBLE
+      else -> View.INVISIBLE
+    }
+    if (visibility == next) return
+    super.setVisibility(next)
+    syncBack()
+  }
+
   fun present(shown: Boolean) {
-    val next = if (shown || drawsHidden) View.VISIBLE else View.INVISIBLE
-    if (presented == shown && visibility == next) return
-    val appeared = shown && !presented
-    if (!shown && presented) scroll?.capture()
+    if (presented == shown) return
+    if (!shown) scroll?.capture()
     presented = shown
     syncFocus(shown)
-    visibility = next
-    if (appeared) scroll?.onShown()
+    showAsPresented()
+    if (shown) scroll?.onShown()
     syncBack()
     // Android reports the new accessibility (and a tab's visibility) as a window-content change
     // itself: an explicit event here only doubled each open, close and page turn (#2247).
@@ -128,7 +149,7 @@ class TabSurface(context: Context, appContext: AppContext) : ExpoView(context, a
   fun drawHidden(enabled: Boolean) {
     if (drawsHidden == enabled) return
     drawsHidden = enabled
-    visibility = if (presented || enabled) View.VISIBLE else View.INVISIBLE
+    showAsPresented()
   }
 
   // React Native picks the JS target independently of Android's dispatchTouchEvent.
