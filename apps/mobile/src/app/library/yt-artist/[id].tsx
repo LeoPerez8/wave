@@ -15,17 +15,13 @@ import { View } from "react-native";
 
 import { Text } from "@/components/Text";
 
-import { CatalogLine } from "@/catalog/CatalogLine";
 import { CELL } from "@/catalog/grid";
-import { LineWithActions, PlayShuffle } from "@/catalog/PlayShuffle";
-import { HiddenSkeletonLine, PlayShuffleSkeleton } from "@/catalog/Skeletons";
 import { CompactTitleFrame } from "@/components/CompactTitle";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { TextButton } from "@/components/TextButton";
 import { useArtistShows } from "@/library/ArtistShows";
 import { ArtistHero, FollowPill } from "@/library/ArtistTabs";
 import {
-  artistCountLine,
   ArtistTabsList,
   libraryCell,
   useArtistInLibrary,
@@ -92,43 +88,9 @@ function QuietLine({
   );
 }
 
-/**
- * Under the hero: the count line with Follow at its end, then Play and Shuffle. While the page
- * loads ([line] null) a still line and Play and Shuffle's skeleton stand in; with no songs to
- * play there is no Play and Shuffle.
- */
-function YtArtistIntro({
-  line,
-  follow,
-  onPlay,
-}: {
-  line: string | null;
-  follow: { readonly name: string; readonly ytBrowseId: string | null } | null;
-  onPlay: ((shuffle: boolean) => void) | null;
-}) {
-  return (
-    <View style={{ gap: CELL, paddingTop: CELL * 2, paddingBottom: CELL }}>
-      <LineWithActions actions={follow === null ? null : <FollowPill artist={follow} />}>
-        {line === null ? (
-          <View style={{ width: "50%" }}>
-            <HiddenSkeletonLine lineHeight={18} width="100%" />
-          </View>
-        ) : (
-          <CatalogLine>{line}</CatalogLine>
-        )}
-      </LineWithActions>
-      {line === null ? (
-        <PlayShuffleSkeleton />
-      ) : onPlay !== null ? (
-        <PlayShuffle onPlay={() => onPlay(false)} onShuffle={() => onPlay(true)} />
-      ) : null}
-    </View>
-  );
-}
-
 /** The page under Back: the hero and its intro over the tabs (`ArtistTabsList`). */
 function YtArtistTabs({
-  page: { view, similar, retry, browseId, name, contextId, savedKey, read },
+  page: { view, similar, retry, name, contextId, savedKey, read },
   cover,
 }: {
   page: ReturnType<typeof useYtArtistPage>;
@@ -188,14 +150,6 @@ function YtArtistTabs({
       }),
     [],
   );
-  const releaseCount = releases.albums.length + releases.singles.length;
-  const line =
-    view === null || loading
-      ? null
-      : view.note === null
-        ? artistCountLine({ albums: releaseCount, songs: songs.length }, strings)
-        : "";
-  const follow = name === null ? null : { name, ytBrowseId: browseId };
   // The page's own image once it's read, else the cover the tapped tile drew.
   const imageUrl = view?.artworkUrl ?? cover;
   const head = (play: readonly Song[]) => (
@@ -203,10 +157,6 @@ function YtArtistTabs({
       <ArtistHero
         artist={{ name: name ?? "", thumbPath: null, artworkPath: null, imageUrl }}
         loading={loading}
-      />
-      <YtArtistIntro
-        line={line}
-        follow={follow}
         onPlay={
           play.length === 0
             ? null
@@ -247,15 +197,15 @@ function YtArtistTabs({
  * by their browse id (`/library/yt-artist/<UC…>?name=<name>`) or, from a streamed song, by
  * their name (`/library/yt-artist/by-name?name=<name>`, found with an Artists search; "Not found
  * online." when nobody matches). The Library artist page's head and tabs (`ArtistTabsList`):
- * their image edge to edge with their name over its foot, the count line with Follow, Play and
- * Shuffle, then **Popular**, every song of theirs in YouTube Music's order and ranked so, their
+ * their image edge to edge with their name over its foot, Follow beside Back, Play and
+ * Shuffle, then **Home**, revealing five songs at a time in YouTube Music's order and ranked so, their
  * songs playlist read whole (the Library's play its files, the rest stream); **Discography**,
  * their Albums and Singles & EPs (a release the Library has opens the Library album); **In
  * Library**, while some of their songs are the Library's; and **About**, their description and
  * counts, Awards (looked up on Wikidata and kept with the page), Shows and Fans might also like (one the Library has opens the Library's page), with no
  * Stats. It's read as it opens and saved for a week; offline or failing, a quiet line with Try
  * Again under Popular, with the Fans might also like and the About of a page seen before; with YT
- * Music off, it says so. Its Songs screen's route opens it too, on Popular.
+ * Music off, it says so. Its Songs screen's route opens it too, on Home.
  */
 export default function YtArtistScreen() {
   useScreenContent(true);
@@ -269,7 +219,14 @@ export default function YtArtistScreen() {
     <CompactTitleFrame title={page.name ?? undefined}>
       <View className="flex-1 bg-background">
         <PageTopGradient />
-        <ScreenHeader overlay />
+        <ScreenHeader
+          overlay
+          actions={
+            page.name === null ? null : (
+              <FollowPill artist={{ name: page.name, ytBrowseId: page.browseId }} />
+            )
+          }
+        />
         <YtArtistTabs page={page} cover={cover} />
       </View>
     </CompactTitleFrame>

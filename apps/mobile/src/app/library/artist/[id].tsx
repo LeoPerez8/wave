@@ -10,15 +10,12 @@ import {
 } from "@wave/core";
 import { useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useMemo } from "react";
-import { View } from "react-native";
 
-import { CELL } from "@/catalog/grid";
 import { perfMark } from "@/perf/perf";
 import { mixedTarget } from "@/playback/mixedItems";
 import { useArtistShows } from "@/library/ArtistShows";
 import { ArtistHero, FollowPill } from "@/library/ArtistTabs";
 import {
-  artistCountLine,
   ArtistTabsList,
   libraryCell,
   useArtistInLibrary,
@@ -31,7 +28,7 @@ import { useArtist } from "@/library/hooks";
 import type { ArtistDetail, ArtistRow, SongRow } from "@wave/client";
 import { parseId, useKnownRow, useOpenedIntegrated } from "@/library/routes";
 import { useSongSort } from "@/library/songSort";
-import { ListIntro } from "@/library/TrackList";
+import { playPage } from "@/playback/actions";
 import { useLocalisation } from "@/localisation/localisation";
 import type { SongListEntry } from "@/songs/songListSources";
 import { mixedSongEntry } from "@/songs/mixedSongs";
@@ -201,28 +198,15 @@ function ArtistContent({ shown, openedIntegrated }: { shown: Shown; openedIntegr
     [loaded, detail.artist.id, detail.songs],
   );
 
-  // With Online and an answer found, the counts take in what YouTube Music adds to the page.
-  const local = {
-    albums: detail.artist.albumCount,
-    songs: loaded ? songs.length : detail.artist.trackCount,
-  };
-  const counts = loaded ? yt.counts(local) : local;
-  const line = artistCountLine(counts, strings);
-
-  // The hero, then the count line with Follow, Play and Shuffle (the open tab's list).
   const head = (play: readonly PageSong[]) => (
-    <>
-      <ArtistHero artist={detail.artist} />
-      <View style={{ paddingTop: CELL * 2 }}>
-        <ListIntro
-          line={line}
-          songs={loaded ? songs : undefined}
-          mixed={loaded ? play : undefined}
-          context={context}
-          sortControl={<FollowPill artist={detail.artist} />}
-        />
-      </View>
-    </>
+    <ArtistHero
+      artist={detail.artist}
+      onPlay={
+        loaded && play.length
+          ? (shuffle) => void playPage(play, undefined, context, { shuffle })
+          : null
+      }
+    />
   );
 
   return (
@@ -246,10 +230,12 @@ function ArtistContent({ shown, openedIntegrated }: { shown: Shown; openedIntegr
   );
 }
 
+const followAction = ({ artist }: Shown) => <FollowPill artist={artist} />;
+
 /**
  * An artist (docs/spec.md › Artist page): their photo edge to edge with their name over its
- * foot, the count line with Follow, Play and Shuffle, then the tabs (Core's `artistTabItems`).
- * **Popular** (Songs with no Popular list) lists every song of the artist in the sort chosen for
+ * foot, Follow beside Back, then Play and Shuffle, then the tabs (Core's `artistTabItems`).
+ * **Home** previews the library, releases and bio, revealing songs five at a time in the sort chosen for
  * artists, with Find in artist and the sort on one row at its top; **Discography** their
  * releases newest first, two covers to a row under pills for their kinds; **In Library**, while
  * the list mixes the Library's songs with streams, holds Your albums, then Your songs (Core's
@@ -259,7 +245,7 @@ function ArtistContent({ shown, openedIntegrated }: { shown: Shown; openedIntegr
  * has of theirs that the Library lacks join the albums and songs by themselves, and Play,
  * Shuffle and taps play the mixed list; otherwise the page shows the Library alone. Opened from
  * a list that knows the artist, the head is there on the first frame and the rest follows once
- * read. The artist's Songs screen route opens this page too, on Popular. Scrolled past, the tabs
+ * read. The artist's Songs screen route opens this page too, on Home. Scrolled past, the tabs
  * pin under Back, and a sideways swipe across the content changes tabs (`ArtistTabSwipe`).
  */
 export default function ArtistScreen() {
@@ -282,6 +268,7 @@ export default function ArtistScreen() {
       detail={shown}
       noun="artist"
       compactTitle={({ artist }) => artist.name}
+      actions={followAction}
       overlayHeader
       cover={({ artist }) => artist.artworkPath}
     >
