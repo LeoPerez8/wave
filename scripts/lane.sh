@@ -18,7 +18,8 @@
 # holds work (changed files, or commits on no remote). Empty: no work, and the holder is gone or
 # the branch's commits are all on origin/main. With no lane free, take reuses an empty one before
 # it opens one past the base; it never touches an active or parked lane. A lane taken before
-# holders were recorded counts as empty only once git hasn't written to it for 24 hours.
+# holders were recorded counts as empty only once git hasn't written to it for 24 hours. take on
+# a branch already in a lane nobody holds any more gives that lane back as it is.
 # WAVE_LANE_ROOT (default C:/w) says where the lanes live, and WAVE_LANE_OWNER who takes one
 # (default: the time it was taken). For tests only: WAVE_LANES and WAVE_LANE_CEILING can lower the
 # 8 and the 12, never raise them, WAVE_LANE_READINGS stands in for the machine's readings, and
@@ -338,10 +339,25 @@ unclaim_on_failure() {
   rm -f "$(holder_file "$taken")" "$(owner_file "$taken")"
 }
 
+# Gives [branch] back from [lane], its work untouched, once nobody holds that lane any more.
+# Any other worktree, or a lane still active, keeps it.
+reclaim() {
+  local branch="$1" lane="$2"
+  load_processes
+  [[ "${lane%/}" == "$lane_root"/lane-* ]] && [ -e "$(owner_file "$lane")" ] &&
+    [ "$(lane_state "$lane")" != active ] || die "$branch is already checked out in $lane."
+  echo "$owner" >"$(owner_file "$lane")"
+  record_holder "$lane"
+  echo "$lane"
+}
+
 take() {
   local branch="$1" base="${2:-origin/main}" holder
   holder="$(checked_out_in "$branch")"
-  [ -z "$holder" ] || die "$branch is already checked out in $holder."
+  if [ -n "$holder" ]; then
+    reclaim "$branch" "$holder"
+    return
+  fi
   git fetch -q origin
   git rev-parse -q --verify "$base^{commit}" >/dev/null || die "$base is not a commit."
   trap unclaim_on_failure EXIT
