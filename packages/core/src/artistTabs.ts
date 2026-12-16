@@ -270,7 +270,7 @@ const discographyItems = <S, R, A, C extends ArtistRelease>({
 /**
  * The artist page's tabs over what the page knows ([input]): Home with Library, songs, releases and
  * biography previews, Discography while releases are available or loading, In Library
- * once the songs settle and there are library items, and About when it has
+ * as soon as there are library items, and About when it has
  * anything in it. Also the tab shown, falling back to the first; its items; and what Play and
  * Shuffle play: In Library's songs there, Popular's everywhere else. [input]'s `found` is Find's
  * answer over the songs the tab plays.
@@ -298,17 +298,14 @@ export const artistTabItems = <
   const tabs: ArtistTabEntry[] = [
     TAB_ENTRIES.artistHome,
     ...(discography.length > 0 ? [TAB_ENTRIES.discography] : []),
-    ...((input.inLibrary.offered || input.libraryAlbums) && input.settled
-      ? [TAB_ENTRIES.inLibrary]
-      : []),
+    ...(input.inLibrary.offered || input.libraryAlbums ? [TAB_ENTRIES.inLibrary] : []),
     ...(about.length > 0 ? [TAB_ENTRIES.about] : []),
   ];
   const tab = tabs.some((entry) => entry.tab === input.chosen) ? input.chosen : tabs[0]!.tab;
   if (tab === "inLibrary") {
     const { rows } = input.inLibrary;
     const { found } = input;
-    // A query narrows the songs under the field: Your albums and the count step aside. The tab
-    // shows only once the songs have settled.
+    // A query narrows the songs under the field: Your albums and the count step aside. Local rows are available while online songs load.
     const items: ArtistTabItem<S, R, A, C>[] = [
       ...(found === null && input.libraryAlbums
         ? [{ type: "section" as const, label: HEADING.yourAlbums }, { type: "albums" as const }]

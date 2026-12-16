@@ -392,13 +392,18 @@ export function ArtistTabsList<S extends ArtistPageSong>({
           <TextButton
             label={label}
             accessibilityLabel={label}
-            disabled={destination === "inLibrary" && !known.settled}
+            accessibilityRole="header"
+            accessibilityHint={
+              destination === "popular"
+                ? strings.library.artistSongsHint
+                : strings.library.artistSectionHint
+            }
             onPress={destination === "popular" ? openArtistSongs : () => changeTab(destination)}
             tone="secondary"
           >
             {(color) => (
               <View className="flex-row items-center gap-1">
-                <Text variant="title3" weight={500} accessibilityRole="header">
+                <Text variant="title3" weight={500}>
                   {label}
                 </Text>
                 <IconChevronRight

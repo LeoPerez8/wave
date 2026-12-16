@@ -123,10 +123,16 @@ describe("artistTabItems", () => {
       assert.deepEqual(tabsOf({ inLibrary, stats: true }), ["popular", "inLibrary", "about"]);
     });
 
-    test("In Library is left out while YouTube Music's songs are asked", () => {
+    test("In Library opens the local rows while YouTube Music is loading", () => {
       const inLibrary = { offered: true, rows: ["t1"] };
       // Discography shows its skeleton tiles meanwhile.
-      assert.deepEqual(tabsOf({ inLibrary, settled: false }), ["popular", "discography"]);
+      assert.deepEqual(tabsOf({ inLibrary, settled: false }), [
+        "popular",
+        "discography",
+        "inLibrary",
+      ]);
+      const view = artistTabItems(page({ inLibrary, settled: false, chosen: "inLibrary" }));
+      assert.deepEqual(view.play, ["t1"]);
     });
 
     test("In Library is left out when there are no library items", () => {
