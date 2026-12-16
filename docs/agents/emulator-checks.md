@@ -44,8 +44,10 @@ the base first.
 
 ## Device
 
-Use `wave-run-903` on host `local`, through the T3 device tools: `device_list`, `device_open`, then
-the `agent-device` command it returns. Use `adb` only for installs, logs and pushing files.
+For a ticket's manual checks, use `wave-run-903` on host `local`, through the T3 device tools:
+`device_list`, `device_open`, then the `agent-device` command it returns. Use `adb` only for
+installs, logs and pushing files. `device_list` showed one emulator while two ran (14 December),
+so the perf runner never goes through the device tools: it drives its instance by serial over adb.
 
 ### Player touch regression (#2228)
 
@@ -121,8 +123,9 @@ silent audio (about 1 MB each, the others about 1 KB), so a song can keep playin
 run, and Wave opens on it paused, its mini player showing.
 
 `--scale 0.1` shrinks every default for a quick seed. Every name is generated, the same every run:
-the first artist on Artists is `Amber Ainsley` and the first playlist on Playlists is `Archive`
-(the biggest), which `scripts/perf/fixture.json` names for `perf.ts`. `--stale` gives the database
+the first artist on Artists is `Amber Ainsley`, the first playlist on Playlists is `Archive`
+(the biggest) and Home's first followed-artist card is `Lights Silver (Single)`, which
+`scripts/perf/fixture.json` names for `perf.ts`. `--stale` gives the database
 other modified times than the files', so the scan at launch reads all 3,000 files again. Library
 holds 3,000 songs, 900 artists and 1,500 albums throughout, with no duplicates, but that scan is
 slow: on `wave-marquee` it saved about 50 files a minute, so it takes about an hour. Measure
@@ -138,28 +141,108 @@ when a measurement must not include it.
 taps Play and closes the sheet before each scenario's steps, so they run with a song playing. The
 soaks, which play themselves, and the scenarios that launch in their steps are left as they are.
 The run's `runner.playing` records it, and `compare` warns when two runs differ in it. The
-instance needs audio for that: boot it with `weakEmulator.ts` (below), which keeps the guest's
+instance needs audio for that: boot it with `emulator.ts` (below), which keeps the guest's
 audio and mutes the PC's side itself. Boot any other instance with `-no-window -no-audio`.
 
 A read-only instance writes nothing back, so seed it again after each boot. The seed doesn't cover
 artwork (no file has a cover) or lyrics.
 
-## The weak-phone profile (#1559)
+## Timing a change: A/B on the fast profile (#2258)
 
-The AVDs' defaults draw like a strong phone. The weak reference phone (Xiaomi 25118PC98G, Android
-15, "Phone effects: simple") is slower. Boot this profile, meant to stand in for it, when a
-ticket measures for the weak phone, as your own read-only instance beside any other session's,
-on a port none of them uses (5560 below):
+The fast profile is the ruler for whether a change made an interaction faster or slower: an A/B
+of two builds on it, reported as % change with its spread and significance, measured as work,
+not as dropped frames. A late frame shows only once work crosses the
+16 ms budget; a steady 8 → 14 ms rise in a frame's work is already a regression and janks a
+slower phone (a Galaxy A55). On the weak profile the long-press menu (#2239) measured a 1.2 s
+median with 0.6–1.9 s spread and ANRs ate samples, while the phones' logs showed 43 → 98 ms:
+noise there swamps the signal.
+
+Boot the fast profile as your own instance (host GPU, 4 cores on the PC's last 4 physical cores,
+6 GB, animations at scale 1, screen kept on; `--no-audio`, since `ab` plays no song):
 
 ```sh
-node scripts/perf/weakEmulator.ts --avd wave-marquee --port 5560
+node scripts/perf/emulator.ts --port 5562 --no-audio
+```
+
+Tap to first content needs perf builds of both sides. Make each in about 2 minutes from a
+checkout of its commit, onto a kept x86_64 APK of the same native code (`scripts/emulator-apk.sh`
+builds one):
+
+```sh
+scripts/perf/perf-apk.sh <kept.apk> <perf.apk>
+```
+
+Install B, seed (above), then open each build once and answer what it asks on first launch (a
+dialog left open swallows the run's taps). Turn Normalize Volume off (Settings › Playback): it
+measures the queue's songs on battery too, which on the seed's silent files kept a core busy for
+over 10 minutes, and each arm's restore starts it over. `ab` saves the data as it finds it, so
+both builds' answers and that switch are in it. Then:
+
+```sh
+node scripts/perf/perf.ts ab --serial emulator-5562 --a <before.apk> --b <after.apk> \
+  --a-label 1.70.0 --b-label main --scenario tab-switch,hold-playlist --rounds 6
+```
+
+It saves Wave's data once (as root) and turns the network off and the charger off for the run
+(the emulator always reports one, so charging-only jobs ran in every arm), then plays the
+rounds: A then B in odd rounds, B then A in even ones, each arm installed (a downgrade too), its
+data put back, compiled with the profile it ships, and its scenarios run. Before each tap it waits
+until Wave's threads ran under 150 ms of CPU a second over 3 seconds (30 s at most, then flagged
+`NOT IDLE`), so launch work stays out; a perf build idles at about 100 ms a second. A `NOT IDLE`
+step is left out of the comparison, and the report counts them per arm: a Wave that never idles
+(Normalize Volume left on, playback running) has nothing to compare. Per interaction (`<scenario>/<measure>`) it reports:
+
+- **frame work**, the primary number: the UI thread's and the RenderThread's time on the frames
+  that answered the tap (framestats: HandleInputStart to SyncQueued, SyncStart to
+  FrameCompleted), summed over the response, and the longest frame's. These are the threads'
+  time on each frame, waits for a buffer or the GPU included, so frame work runs above the CPU
+  numbers. Work off those frames doesn't count, so Wave's idle timers stay out;
+- **CPU**: each thread's CPU time (UI, RenderThread, JS threads, process) from just before the tap
+  to the end of the step's window, less its idle rate, never under 0
+  (`/proc/<pid>/task/*/schedstat`; the raw figure is kept as `threadWorkRaw`). The JS thread draws no frames, so its CPU is its only work
+  number; idle bursts make it noisier than frame work;
+- **tap to first content**: the interaction mark's content time (a long press from its hold
+  delay), else the step's expected mark, else its first frame;
+- **late frames**, as a secondary number.
+
+Each as median (middle half, samples), the change as % of A's median (ms beside it), the
+Mann-Whitney p and a call: `B slower` or
+`B faster` when p < 0.05 and the change is at least 1 ms and 5% of A's, else `no difference`, or
+`too few` under five samples a side. The table goes to `report.md` in the run's folder; put it in
+the PR. Label it an emulator result, with the profile line `emulator.ts` printed. Field logs after
+the `ti` release stay the final word.
+
+### One measurement at a time
+
+`perf.ts run`, `ab` and `emulator-check` queue on the PC (`scripts/perf/measureQueue.ts`), as gates
+do: a second one waits its turn, and the same command again waits for the one queued or shows the
+result of one finished in the last two hours (`--again` measures anew). Run them in the background
+with a 2-hour limit.
+
+A build, a gate or another emulator working beside a run moves its numbers. `ab` reads the PC's
+CPU over each arm: an arm with more than 1.5 cores of other work (`--busy-cores`; a quiet PC ran
+0.9) is flagged BUSY, named in the report and left out of the call (`--keep-busy` keeps it). An
+idle emulator counts too, so shut yours down when done, and start an A/B when `adb devices` lists
+only yours.
+
+## The weak-phone profile (#1559): visual checks only
+
+The weak profile is optional, for seeing whether a screen janks or blanks on a slow phone; its
+timings are too noisy for an A/B (above). The AVDs' defaults draw like a strong phone. The weak
+reference phone (Xiaomi 25118PC98G, Android 15, "Phone effects: simple") is slower. Boot this
+profile, meant to stand in for it, as your own read-only instance beside any other session's, on
+a port none of them uses (5560 below):
+
+```sh
+node scripts/perf/emulator.ts --profile weak --avd wave-marquee --port 5560
 ```
 
 It boots the AVD read-only with no window but with audio, gives the guest `-cores 2`, 4 GB and
 `-gpu swiftshader_indirect` (drawn on the CPU), and pins the emulator's process to 2 of the PC's
 logical CPUs, one per physical core, leaving the first core free (Windows process affinity on its
 `qemu-system` process). Once booted it mutes that process in the Windows volume mixer
-(`scripts/perf/mute-emulators.ps1`, run hidden), so the guest plays and the PC stays quiet. It
+(`scripts/perf/mute-emulators.ps1`, run hidden), so the guest plays and the PC stays quiet (the
+fast profile does the same). It
 tries for 2 minutes and exits 1, naming the `emu kill` to run, when the mute didn't take. `--cores`, `--host-cpus`, `--gpu` and `--memory` change one value for a
 calibration. It prints the line to label results with, such as
 `wave-marquee, weak profile: 2 cores on 2 host CPUs, GPU swiftshader_indirect, 4096 MB`.
@@ -242,7 +325,7 @@ Each agent boots its own emulator instance and measures only on it; never share 
 session. A second session's install on the same instance replaced the build being measured and
 lost a run's results (#1570). Boot a read-only instance of the AVD on a port no other session
 uses (`emulator -avd <name> -read-only -no-window -no-audio -port <port>`, serial
-`emulator-<port>`; for the weak profile, `weakEmulator.ts --port <port>`). It shares the AVD's
+`emulator-<port>`; for a profile, `emulator.ts [--profile weak] --port <port>`). It shares the AVD's
 installed Wave and Library and writes nothing back. Shut it down when done.
 
 ## Limits

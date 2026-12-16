@@ -5,7 +5,7 @@ description: Implement an approved spec and its tickets on one integration branc
 
 The tickets are a task graph: those whose blockers are closed form the frontier. Briefs point at the spec, tickets and commits instead of restating them. Notes, briefs and reports go in your scratchpad, outside the repo. Put these two rules in every brief:
 
-- The repo's scripts start hidden and silent, and `scripts/ci/silent-processes.ts` keeps them so. A command you type yourself is yours to keep that way: no browser, player or file opener, and an emulator only through `weakEmulator.ts` or with `-no-window -no-audio`.
+- The repo's scripts start hidden and silent, and `scripts/ci/silent-processes.ts` keeps them so. A command you type yourself is yours to keep that way: no browser, player or file opener, and an emulator only through `scripts/perf/emulator.ts` or with `-no-window -no-audio`.
 - No emulator session before merge. Tests prove behaviour; UI is judged against the canvas screenshots approved with the spec.
 
 ## Ownership at startup and handoff
