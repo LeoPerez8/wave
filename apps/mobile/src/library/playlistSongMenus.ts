@@ -18,6 +18,7 @@ import {
   ytSongMenuKey,
   type AppLanguage,
   type NativeMenuRow,
+  type YtDownloads,
 } from "@wave/core";
 
 import type { ActionItems } from "@/playback/actionTargets";
@@ -52,6 +53,8 @@ export interface SongRowMenuContext {
   readonly marks: SongMarks;
   /** The Library as read so far; null before its first read. */
   readonly find: FindInLibrary | null;
+  /** The download jobs the list follows: a row's download entries are planned from them. */
+  readonly downloads: YtDownloads;
 }
 
 const noMatch: FindInLibrary = () => null;
@@ -94,6 +97,7 @@ export const songRowMenuPlanner = () => {
         { playlistItem: only.playlistItem, onSelect: select },
         context.find,
         missingSound,
+        context.downloads,
       );
       return shared(
         `y${language}:${ytSongMenuKey(artists, options, download, inLibrary)}`,
@@ -106,6 +110,7 @@ export const songRowMenuPlanner = () => {
       missingSound,
       ytMusic: context.ytMusic,
       downloads: true,
+      downloadJobs: context.downloads,
       streamedArtists: true,
       pending: context.pending,
       marks: context.marks,
@@ -123,14 +128,16 @@ export const songRowMenuPlanner = () => {
 
 /**
  * [target]'s song's Release Date entry as its menu says it ("Released 4 Mar 2021"), or "" when
- * it says it as the catalogue does (no date known) or [target] is no one song.
+ * it says it as the catalogue does (no date known) or [target] is no one song. [typed] are the
+ * dates the owner typed, as the list follows them.
  */
 export const songRowReleaseLabel = (
   target: ActionItems | null,
   find: FindInLibrary | null,
   language: AppLanguage,
+  typed: Readonly<Record<string, string>>,
 ): string => {
-  const label = target === null ? null : releaseDateLabelNow(target, find ?? noMatch);
+  const label = target === null ? null : releaseDateLabelNow(target, find ?? noMatch, typed);
   return label === null || label === catalogueOf(language).itemActions.labels.releaseDate
     ? ""
     : label;

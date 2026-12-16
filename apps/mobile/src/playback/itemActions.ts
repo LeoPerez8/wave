@@ -20,6 +20,7 @@ import {
   type ItemAction,
   type ItemActionEntry,
   type MagicSeed,
+  type YtDownloads,
   albumDownloadOrigin,
   collectionFixable,
 } from "@wave/core";
@@ -543,6 +544,8 @@ export interface SongPlanOptions {
   readonly ytMusic?: boolean | undefined;
   /** A missing song's download is read: a swipe reads it only when it can run Download. */
   readonly downloads: boolean;
+  /** The download jobs a caller follows; left out, the stored ones as they are now. */
+  readonly downloadJobs?: YtDownloads | undefined;
   /** Streamed songs' artists are read: a swipe reads them only when it can run Go to Artist. */
   readonly streamedArtists: boolean;
   /** Starred YT Music songs waiting for their files; left out, none. */
@@ -586,6 +589,7 @@ export const songMenuSubjectNow = (
     playing,
     ytMusic,
     downloads,
+    downloadJobs,
     streamedArtists,
     pending,
     ownMagicQueue,
@@ -608,7 +612,7 @@ export const songMenuSubjectNow = (
       ? facts.map((fact, index): ActionItem => {
           const item = items[index];
           return fact.missing === true && item !== undefined && isLibraryTrack(item)
-            ? { ...fact, download: missingSongDownloadStatusNow(item.song.id) }
+            ? { ...fact, download: missingSongDownloadStatusNow(item.song.id, downloadJobs) }
             : fact;
         })
       : facts,
@@ -628,9 +632,15 @@ export const songMenuSubjectNow = (
  * Release Date's entry for one song's [target] as its menu says it: with the date the song has
  * ([find] is the Library as read, for a streamed song it has by now). Null for another target.
  */
-export const releaseDateLabelNow = (target: ActionItems, find: FindInLibrary): string | null => {
+export const releaseDateLabelNow = (
+  target: ActionItems,
+  find: FindInLibrary,
+  typed?: Readonly<Record<string, string>>,
+): string | null => {
   const [only] = target.kind === "track" && target.items.length === 1 ? target.items : [];
-  return only === undefined ? null : releaseDateMenuLabel(releaseSongOf(only, find));
+  return only === undefined
+    ? null
+    : releaseDateMenuLabel(releaseSongOf(only, find), undefined, typed);
 };
 
 /**
