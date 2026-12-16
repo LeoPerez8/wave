@@ -173,15 +173,18 @@ scripts/perf/perf-apk.sh <kept.apk> <perf.apk>
 ```
 
 Install B, seed (above), then open each build once and answer what it asks on first launch (a
-dialog left open swallows the run's taps). `ab` saves the data as it finds it, so both builds'
-answers are in it. Then:
+dialog left open swallows the run's taps). Turn Normalize Volume off (Settings › Playback): it
+measures the queue's songs on battery too, which on the seed's silent files kept a core busy for
+over 10 minutes, and each arm's restore starts it over. `ab` saves the data as it finds it, so
+both builds' answers and that switch are in it. Then:
 
 ```sh
 node scripts/perf/perf.ts ab --serial emulator-5562 --a <before.apk> --b <after.apk> \
   --a-label 1.70.0 --b-label main --scenario tab-switch,hold-playlist --rounds 6
 ```
 
-It saves Wave's data once (as root) and turns the network off for the run, then plays the
+It saves Wave's data once (as root) and turns the network off and the charger off for the run
+(the emulator always reports one, so charging-only jobs ran in every arm), then plays the
 rounds: A then B in odd rounds, B then A in even ones, each arm installed (a downgrade too), its
 data put back, compiled with the profile it ships, and its scenarios run. Before each tap it waits
 until Wave's threads ran under 150 ms of CPU a second over 3 seconds (30 s at most, then flagged
