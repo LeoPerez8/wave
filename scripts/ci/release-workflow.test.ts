@@ -209,13 +209,14 @@ describe("the split", () => {
         /: write/,
       );
     }
-    assert.match(job("android-bundle"), /needs\.changes\.outputs\.canvasChecks == 'true'/);
+    assert.match(job("android-bundle"), /needs\.changes\.outputs\.phoneInputs == 'true'/);
     assert.match(job("android-bundle"), /run: scripts\/ci\/check.sh android-bundle/);
+    assert.match(
+      job("changes"),
+      /affectedBase: .*steps\.rule\.outputs\.allPackages == 'false' && github\.event\.pull_request\.base\.sha/,
+    );
     for (const name of ["static", "tests"])
-      assert.match(
-        job(name),
-        /needs\.changes\.outputs\.allPackages == 'false' && github\.event\.pull_request\.base\.sha/,
-      );
+      assert.match(job(name), /BASE_REF: .*needs\.changes\.outputs\.affectedBase/);
   });
 
   it("makes Checks pass only when every job it stands for passed on the release source", () => {
@@ -274,7 +275,7 @@ describe("PR admission", () => {
     const outputs = {
       nativeTests: "false",
       desktopChecks: "false",
-      canvasChecks: "true",
+      phoneInputs: "true",
       allPackages: "false",
     };
     const needs = {
@@ -287,7 +288,7 @@ describe("PR admission", () => {
       "android-bundle": passed,
       "pr-desktop": skipped,
     };
-    const check = (overrides = {}, current = "open base head true", docs = "false") =>
+    const check = (overrides = {}, current = "open main base head true", docs = "false") =>
       run("pr-checks", "Verify the reviewed integration", {
         GITHUB_SHA: "merge",
         BASE_SHA: "base",
@@ -298,7 +299,8 @@ describe("PR admission", () => {
       });
     const allowed = check();
     assert.equal(allowed.status, 0, allowed.stderr);
-    assert.equal(check({}, "open new head true", "true").status, 0);
+    assert.equal(check({}, "open main new head true", "true").status, 0);
+    assert.notEqual(check({}, "open other base head true", "true").status, 0);
     const broad = {
       changes: {
         ...passed,
@@ -312,7 +314,12 @@ describe("PR admission", () => {
       check({ ...broad, "native-tests": { ...passed, outputs: { source: "stale" } } }).status,
       0,
     );
-    for (const state of ["open base head false", "open base other true", "open new head true", ""])
+    for (const state of [
+      "open main base head false",
+      "open main base other true",
+      "open main new head true",
+      "",
+    ])
       assert.notEqual(check({}, state).status, 0, state);
     for (const example of [
       { checks: { ...passed, outputs: { source: "old" } } },
@@ -322,7 +329,7 @@ describe("PR admission", () => {
       { "android-bundle": { result: "cancelled" } },
       { changes: { ...passed, outputs: { ...outputs, nativeTests: "true" } } },
       { changes: { ...passed, outputs: { ...outputs, desktopChecks: "true" } } },
-      { changes: { ...passed, outputs: { ...outputs, canvasChecks: undefined } } },
+      { changes: { ...passed, outputs: { ...outputs, phoneInputs: undefined } } },
     ])
       assert.notEqual(check(example).status, 0, JSON.stringify(example));
   });
