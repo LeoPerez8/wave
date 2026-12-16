@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # The fast repo-wide checks, about 5 s. Tests near a change can't catch what these catch.
-# The gate (scripts/gate.sh) runs it before an integration branch lands. The slow
-# guard, performanceGuards.test.ts (about 150 s), stays in the full suite.
+# The slow guard, performanceGuards.test.ts (about 150 s), stays in the full suite.
 set -euo pipefail
 
 cd "$(git rev-parse --show-toplevel)"

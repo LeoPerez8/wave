@@ -458,7 +458,7 @@ Dragging it by hand and unplugging a monitor remain owner checks.
 Electron has no headless mode. On Windows its windows open on the owner's desktop, and WSLg would
 carry them and the app's sound to the owner's screen and speakers, so the Playwright config refuses
 both (`scripts/shownRun.ts`; `WAVE_SHOW_WINDOWS=1` is for the owner). Run the e2e in WSL under
-`xvfb-run`, with WSLg's display and sound server off, as `scripts/gate.sh` does. Windows'
+`xvfb-run`, with WSLg's display and sound server off. Windows'
 `node_modules` can't run in WSL. Clone into WSL's own disk and install there (worktree branches
 are in the main checkout's refs, so commit first):
 

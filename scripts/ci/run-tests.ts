@@ -214,7 +214,7 @@ const isFile = (file: string) => {
   }
 };
 
-// Suites that need POSIX programs or file modes; on Windows they run in WSL (scripts/gate.sh) or CI.
+// Suites that need POSIX programs or file modes; CI runs these on Linux.
 const posixOnly = new Set(["scripts/ci/autofix-patch.test.ts", "scripts/perf/adb.test.ts"]);
 const posixOnlySuites = new Set(["apps/updates"]);
 
@@ -440,20 +440,6 @@ const run = (suite: Suite, files: string[], timesOut: string): Promise<number> =
     child.on("close", (code) => resolve(code ?? 1));
   });
 
-// Each gate fixture starts dozens of child processes. Running it alongside all packages
-// measures runner contention. Keep its shard, reporter and exit status intact.
-export const scheduleTests = (selected: { suite: Suite; files: string[] }[]) => {
-  const isolated = new Set(["scripts/ci/gate.test.ts", "scripts/ci/gate-reuse.test.ts"]);
-  return selected.flatMap(({ suite, files }) => {
-    const shared = files.filter((file) => !isolated.has(file));
-    const tasks = files
-      .filter((file) => isolated.has(file))
-      .map((file) => ({ suite, files: [file], alone: true }));
-    if (shared.length) tasks.push({ suite, files: shared, alone: false });
-    return tasks;
-  });
-};
-
 type TestExecution = { code: number; times: { file: string; ms: number }[] };
 type Execute = (suite: Suite, files: string[]) => Promise<TestExecution>;
 
@@ -465,14 +451,8 @@ const completeTimes = (files: string[], { times }: TestExecution) => {
   );
 };
 
-export const executeTests = async (plan: ReturnType<typeof scheduleTests>, execute: Execute) => {
-  const results: TestExecution[] = [];
-  const start = async (i: number) => {
-    const task = plan[i]!;
-    results[i] = await execute(task.suite, task.files);
-  };
-  for (const [i, task] of plan.entries()) if (task.alone) await start(i);
-  await Promise.all(plan.map((task, i) => (task.alone ? undefined : start(i))));
+export const executeTests = async (plan: { suite: Suite; files: string[] }[], execute: Execute) => {
+  const results = await Promise.all(plan.map(({ suite, files }) => execute(suite, files)));
   const times = results.flatMap((result) => result.times);
   const failedSuites = plan.filter((_, i) => results[i]?.code !== 0).map((p) => p.suite.dir);
   const missing = plan
@@ -532,11 +512,9 @@ const main = async () => {
     console.log(`Shard ${shard}: ${selected.size} test files.`);
   }
 
-  const plan = scheduleTests(
-    suites
-      .map((suite) => ({ suite, files: suite.tests.filter((t) => selected.has(t)) }))
-      .filter((p) => p.files.length > 0),
-  );
+  const plan = suites
+    .map((suite) => ({ suite, files: suite.tests.filter((t) => selected.has(t)) }))
+    .filter((p) => p.files.length > 0);
   for (const { suite, files } of plan) console.log(`  ${suite.dir}: ${files.length}`);
   if (flag("--list")) {
     for (const { files } of plan) for (const file of files) console.log(file);

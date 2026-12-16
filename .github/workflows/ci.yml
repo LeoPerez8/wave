@@ -131,7 +131,7 @@ jobs:
           retention-days: 1
 
   # Fails when the release source carries a secret (scripts/ci/secret-scan.sh, with
-  # .gitleaks.toml): a PR's commits up to its autofix commit, or every commit the source adds
+  # .gitleaks.toml): a PR's commits through its tested merge, or every commit the source adds
   # since its channel's previous release, version bump included. Its outputs are evidence for
   # the release gate. It runs the PR's scripts, so its token is read-only: its comment goes in a
   # ci-report-* artifact for the Report job to post.
