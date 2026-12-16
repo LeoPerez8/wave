@@ -30,6 +30,9 @@ virtual timers alone does not flush real network work. A test with a font
 response delayed by 1.3 s passed unnoticed under the original one-second
 wait. The runner now waits for font readiness and a subsequent paint in
 addition to observing late exceptions for the original real second. A
-per-page timeout remains. This cannot detect arbitrary errors scheduled
+per-page timeout remains. The trials waited for layout after the observation
+window. The final runner overlaps both, rechecking pending fonts at the end.
+The second is a safety floor for timers that can throw after a successful
+paint. Font readiness alone cannot detect those failures. This cannot detect arbitrary errors scheduled
 after the observation and rendering checks finish. The regression also
 checks that sibling contexts close before the failure is returned.

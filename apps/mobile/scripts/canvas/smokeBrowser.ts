@@ -33,16 +33,18 @@ export const smokeScenarios = async (
           document.documentElement.dataset.canvasReady === "true" ||
           document.querySelector("[data-canvas-error]"),
       );
-      // Keep observing real late exceptions while other contexts boot. Then wait
-      // for pending font loads and the paint following their layout callbacks.
-      await page.waitForTimeout(1000);
-      await page.waitForFunction(async () => {
-        await document.fonts.ready;
-        await new Promise<void>((resolve) =>
-          requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
-        );
-        return document.fonts.status === "loaded";
-      });
+      // Paint readiness cannot rule out a delayed exception from an opener.
+      // Observe both in parallel and catch fonts that started during the window.
+      const waitForLayout = () =>
+        page.waitForFunction(async () => {
+          await document.fonts.ready;
+          await new Promise<void>((resolve) =>
+            requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+          );
+          return document.fonts.status === "loaded";
+        });
+      await Promise.all([waitForLayout(), page.waitForTimeout(1000)]);
+      if (await page.evaluate(() => document.fonts.status === "loading")) await waitForLayout();
       const frameError = await page.locator("[data-canvas-error]").allTextContents();
       errors.push(...frameError);
       if (errors.length) throw new Error(errors.join("\n"));
