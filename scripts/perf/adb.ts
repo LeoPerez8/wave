@@ -65,7 +65,19 @@ export const adbDevice = (serial: string, executable?: AdbCommand): Device => ({
   sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
 });
 
-export const installApk = async (serial: string, apk: string): Promise<void> => {
-  const output = await adb(["-s", serial, "install", "-r", apk]);
+/** Installs [apk] over the one there; [downgrade] lets an older build replace a newer one. */
+export const installApk = async (
+  serial: string,
+  apk: string,
+  options: { readonly downgrade?: boolean } = {},
+): Promise<void> => {
+  const output = await adb([
+    "-s",
+    serial,
+    "install",
+    "-r",
+    ...(options.downgrade === true ? ["-d"] : []),
+    apk,
+  ]);
   if (!output.includes("Success")) throw new Error(`Couldn't install ${apk}: ${output.trim()}`);
 };

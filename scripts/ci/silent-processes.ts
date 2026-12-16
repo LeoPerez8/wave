@@ -72,7 +72,7 @@ const shellFindings = (text: string): { index: number; message: string }[] => {
 
 /**
  * An emulator booted with `-avd` must have no window, and either no audio or the mixer mute
- * (scripts/perf/mute-emulators.ps1) that weakEmulator.ts runs.
+ * (scripts/perf/mute-emulators.ps1) that emulator.ts runs.
  */
 const emulatorFindings = (source: string): { index: number; message: string }[] => {
   const boot = /(?:["'`]|\s)-avd\b/.exec(source);

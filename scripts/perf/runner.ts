@@ -25,14 +25,26 @@ import {
   parsePackage,
   parseRefreshRate,
   parseThermalStatus,
+  parseThreadCpu,
   parseThreadSwitches,
   parseWmSize,
+  threadCpuCommand,
   threadSwitchesCommand,
   type AmStart,
   type Target,
 } from "./device.ts";
 import { compileWithBaseline, readProfileState } from "./profileDevice.ts";
-import { stepMetrics, threadWakeups, type StepRecord, type Wakeups } from "./metrics.ts";
+import {
+  stepMetrics,
+  threadWakeups,
+  threadWork,
+  lessIdle,
+  elapsedMs,
+  type Quiet,
+  type StepRecord,
+  type ThreadWork,
+  type Wakeups,
+} from "./metrics.ts";
 import {
   findScenario,
   localTarget,
@@ -99,6 +111,12 @@ export interface RunOptions {
   /** Records a Perfetto trace of each scenario into this folder. */
   readonly perfetto: { readonly dir: string; readonly config: string } | null;
   /**
+   * Before each touch, waits until Wave's process is idle (under [QUIET_MS_PER_S] of CPU a second,
+   * at most [QUIET_TIMEOUT_MS]), so launch and background work don't count as the touch's work
+   * (`perf.ts ab`, #2258).
+   */
+  readonly quietBeforeTouch?: boolean;
+  /**
    * The phone holds a real user's data (the weak reference phone, #1550): Wave is never
    * killed or restarted, the phone's log is never cleared, nothing is installed or
    * compiled, and only scenarios marked `readOnly` run. A launch brings the running
@@ -146,6 +164,14 @@ const quote = (value: string): string => `'${value.replace(/'/g, `'\\''`)}'`;
 const LOGCAT = "logcat -d -v raw -s ReactNativeJS:V";
 const UI_DUMP = "/sdcard/wave-perf-ui.xml";
 const POLL_MS = 500;
+/** Under this much CPU a second, summed over Wave's threads, Wave counts as idle before a touch. */
+const QUIET_MS_PER_S = 150;
+/** How long a touch waits for Wave to go idle before it's played anyway, and flagged. */
+const QUIET_TIMEOUT_MS = 30_000;
+const QUIET_POLL_MS = 1000;
+/** How many polls the quiet span covers. */
+const QUIET_SPAN_POLLS = 3;
+
 /** How many times a read-only run plays a step another app keeps getting into. */
 const STEP_ATTEMPTS = 3;
 
@@ -528,6 +554,47 @@ export const runPerf = async (
     return threadWakeups(before, after, windowMs);
   };
 
+  /**
+   * Waits until Wave's threads together ran under [QUIET_MS_PER_S] a second over the last
+   * [QUIET_SPAN_POLLS] polls, or gives up after [QUIET_TIMEOUT_MS]; that span's rates are the idle
+   * rates taken off the touch's work. A span, not a second: Wave's idle work comes in bursts.
+   * Rates and the limit go by the device's uptime, since a reading takes adb its own time; a
+   * reading without it (a simulated phone) counts each poll as [QUIET_POLL_MS].
+   */
+  const waitQuiet = async (): Promise<Quiet> => {
+    const readings = [parseThreadCpu(await shell(threadCpuCommand(pkg)))];
+    // Counted in polls, the device's own sleeps, so a simulated phone waits no real time.
+    for (let polls = 1; ; polls += 1) {
+      await device.sleep(QUIET_POLL_MS);
+      readings.push(parseThreadCpu(await shell(threadCpuCommand(pkg))));
+      const span = Math.min(polls, QUIET_SPAN_POLLS);
+      const from = readings[readings.length - 1 - span] ?? null;
+      const to = readings.at(-1) ?? null;
+      const ran = threadWork(from, to);
+      const perS = 1000 / Math.max(1, elapsedMs(from, to) ?? span * QUIET_POLL_MS);
+      const idle =
+        ran === null
+          ? null
+          : {
+              uiMs: ran.uiMs * perS,
+              renderMs: ran.renderMs * perS,
+              jsMs: ran.jsMs === null ? null : ran.jsMs * perS,
+              processMs: ran.processMs * perS,
+            };
+      const msPerS = idle === null ? Infinity : idle.processMs;
+      const waitedMs = elapsedMs(readings[0] ?? null, to) ?? polls * QUIET_POLL_MS;
+      if (span === QUIET_SPAN_POLLS && msPerS < QUIET_MS_PER_S)
+        return { reached: true, waitedMs, msPerS: Math.round(msPerS), idle };
+      if (waitedMs >= QUIET_TIMEOUT_MS)
+        return {
+          reached: false,
+          waitedMs,
+          msPerS: Number.isFinite(msPerS) ? Math.round(msPerS) : -1,
+          idle,
+        };
+    }
+  };
+
   const measure = async (
     scenario: Scenario,
     variant: Variant,
@@ -541,6 +608,9 @@ export const runPerf = async (
     const command = await prepare(step.action);
     let launched: AmStart | null = null;
     let wakeups: Wakeups | null = null;
+    let cpuBefore: ReturnType<typeof parseThreadCpu> = null;
+    let cpuBeforeAt = 0;
+    let quiet: Quiet | null = null;
     if (step.action.kind === "launch") {
       launched = await launch();
     } else if (step.action.kind === "resume") {
@@ -558,14 +628,32 @@ export const runPerf = async (
       wakeups = await screenOff(step.windowMs ?? options.windowMs);
     } else {
       await device.sleep(options.settleMs);
+      if (command !== null && options.quietBeforeTouch === true) quiet = await waitQuiet();
       await clearLog();
       await shell(`dumpsys gfxinfo ${pkg} reset`);
-      if (command !== null) await shell(command);
+      if (command !== null) {
+        cpuBefore = parseThreadCpu(await shell(threadCpuCommand(pkg)));
+        cpuBeforeAt = Date.now();
+        await shell(command);
+      }
     }
     // A screen-off step's window was the screen off; what follows is the return.
     await device.sleep(
       step.action.kind === "screenOff" ? options.windowMs : (step.windowMs ?? options.windowMs),
     );
+    const windowMs = step.windowMs ?? options.windowMs;
+    const cpuAfter = cpuBefore === null ? null : parseThreadCpu(await shell(threadCpuCommand(pkg)));
+    const rawWork: ThreadWork | null = threadWork(cpuBefore, cpuAfter);
+    // Less the idle rate over the time between the readings: by the device's uptime, else by the
+    // PC's clock (the window, by a simulated phone's clock).
+    const work: ThreadWork | null =
+      rawWork === null || quiet === null
+        ? rawWork
+        : lessIdle(
+            rawWork,
+            quiet,
+            elapsedMs(cpuBefore, cpuAfter) ?? Math.max(windowMs, Date.now() - cpuBeforeAt),
+          );
     const gfx = parseGfxinfo(await shell(`dumpsys gfxinfo ${pkg} framestats`));
     // Wait for the flush even when not recording, so this step's marks don't reach the next.
     const perf = perfBuild ? await collect(touches(step.action), flushWait) : null;
@@ -681,6 +769,10 @@ export const runPerf = async (
       ...(Object.keys(listeners).length > 0 ? { listeners } : {}),
       // The screen-off window's wake-ups per minute, the JS thread's and the process's (#712).
       ...(wakeups === null ? {} : { wakeups }),
+      // CPU time the touch cost the UI, render and JS threads, tap to window end (#2258).
+      ...(work === null ? {} : { threadWork: work }),
+      ...(rawWork === null || rawWork === work ? {} : { threadWorkRaw: rawWork }),
+      ...(quiet === null ? {} : { quiet }),
       // Hermes's used heap in bytes at the step's flush, when it reports it (#318's growth check).
       ...(typeof meta["js.heapUsed"] === "number" ? { jsHeapUsed: meta["js.heapUsed"] } : {}),
     };
@@ -690,6 +782,19 @@ export const runPerf = async (
         metrics.firstFrameMs,
       )}, settle ${ms(metrics.settleMs)}, burst ${ms(metrics.burstMs)}, ` +
         `${metrics.frames.deadlineMissed}/${metrics.frames.total} frames late` +
+        (work === null
+          ? ""
+          : `, CPU UI ${work.uiMs} / render ${work.renderMs} / JS ${work.jsMs ?? "-"} ms`) +
+        (metrics.frameWork === undefined
+          ? ""
+          : `, frame work UI ${metrics.frameWork.uiMs} / render ${metrics.frameWork.renderMs} ms`) +
+        (quiet === null
+          ? ""
+          : quiet.reached
+            ? quiet.waitedMs > QUIET_SPAN_POLLS * QUIET_POLL_MS
+              ? `, waited ${quiet.waitedMs} ms for idle`
+              : ""
+            : `, NOT IDLE (${quiet.msPerS} ms CPU/s after ${quiet.waitedMs} ms)`) +
         (launched === null ? "" : `, launch ${ms(launched.totalTimeMs)}`) +
         (wakeups === null
           ? ""
@@ -759,9 +864,13 @@ export const runPerf = async (
       if (scenario.needsSong === true && !options.config.song?.trim())
         throw new ScenarioError("The fixture has no song (--song).");
       if (scenario.needsHomeCard === true && !options.config.homeCard?.trim())
-        throw new ScenarioError("The fixture has no Home card (fixture.json or --home-card).");
+        throw new ScenarioError(
+          "The fixture has no Home card (scripts/perf/fixture.json or --home-card).",
+        );
       if (scenario.needsLibraryRow === true && !options.config.libraryRow?.trim())
-        throw new ScenarioError("The fixture has no Library item (fixture.json or --library-row).");
+        throw new ScenarioError(
+          "The fixture has no Library item (scripts/perf/fixture.json or --library-row).",
+        );
       if (scenario.coldEachIteration !== true) await start();
       const iterations = options.iterations ?? scenario.iterations;
       const sampled = memorySampleIterations(scenario.memorySamples, iterations);

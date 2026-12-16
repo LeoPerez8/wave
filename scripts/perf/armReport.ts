@@ -31,7 +31,7 @@ export interface ArmRun {
 }
 
 export interface Manifest {
-  /** The device label `weakEmulator.ts` printed. */
+  /** The device label `emulator.ts` printed. */
   readonly device: string;
   /** Arms in the order the report lists them; the first is the baseline the deltas count from. */
   readonly arms: readonly string[];

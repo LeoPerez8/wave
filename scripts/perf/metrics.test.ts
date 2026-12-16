@@ -10,6 +10,9 @@ import {
   formatPhases,
   formatSummary,
   formatWakeups,
+  lessIdle,
+  threadWork,
+  elapsedMs,
   stepMetrics,
   summarize,
   threadWakeups,
@@ -553,5 +556,73 @@ describe("summarize, screen-off wake-ups", () => {
     const rows = compareSummaries(summarize([off(120, 400)]), summarize([off(2, 30)]));
     const js = rows.find((row) => row.metric === "JS wake-ups/min median");
     assert.equal(js?.change, -118);
+  });
+});
+
+describe("threadWork", () => {
+  const read = (ui: number, render: number, js: number, pid = "10") => ({
+    pid,
+    uptimeMs: null,
+    threads: new Map([
+      [pid, { name: "dev.leoperez.wa", cpuNs: ui * 1e6 }],
+      ["11", { name: "RenderThread", cpuNs: render * 1e6 }],
+      ["12", { name: "mqt_v_js", cpuNs: js * 1e6 }],
+    ]),
+  });
+
+  it("gives each thread's CPU time between the readings, in ms", () => {
+    assert.deepEqual(threadWork(read(100, 50, 20), read(108, 55, 34)), {
+      uiMs: 8,
+      renderMs: 5,
+      jsMs: 14,
+      processMs: 27,
+    });
+  });
+
+  it("is null across a restart, when the pid changed", () => {
+    assert.equal(threadWork(read(100, 50, 20), read(108, 55, 34, "99")), null);
+  });
+});
+
+describe("elapsedMs", () => {
+  const at = (uptimeMs: number | null) => ({ pid: "10", uptimeMs, threads: new Map() });
+
+  it("is the device's time between two readings, however long adb took to fetch them", () => {
+    assert.equal(elapsedMs(at(1_000_000), at(1_009_400)), 9_400);
+  });
+
+  it("is null when a reading has no uptime", () => {
+    assert.equal(elapsedMs(at(null), at(1_009_400)), null);
+    assert.equal(elapsedMs(null, at(1_009_400)), null);
+  });
+});
+
+describe("lessIdle", () => {
+  it("takes away what each thread runs idle over the window, so a steady background cancels", () => {
+    const work = { uiMs: 120, renderMs: 30, jsMs: 200, processMs: 400 };
+    const idle = { uiMs: 40, renderMs: 0, jsMs: 60, processMs: 100 };
+    assert.deepEqual(lessIdle(work, { reached: true, idle }, 2500), {
+      uiMs: 20,
+      renderMs: 30,
+      jsMs: 50,
+      processMs: 150,
+    });
+  });
+
+  it("keeps the raw work when Wave never went idle, its busy rate no idle rate (#2258)", () => {
+    const work = { uiMs: 120, renderMs: 30, jsMs: 200, processMs: 400 };
+    const busy = { uiMs: 300, renderMs: 10, jsMs: 400, processMs: 800 };
+    assert.deepEqual(lessIdle(work, { reached: false, idle: busy }, 2500), work);
+  });
+
+  it("never gives a thread less than no work", () => {
+    const work = { uiMs: 10, renderMs: 0, jsMs: 5, processMs: 400 };
+    const idle = { uiMs: 40, renderMs: 0, jsMs: 60, processMs: 100 };
+    assert.deepEqual(lessIdle(work, { reached: true, idle }, 2500), {
+      uiMs: 0,
+      renderMs: 0,
+      jsMs: 0,
+      processMs: 150,
+    });
   });
 });
