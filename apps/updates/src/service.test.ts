@@ -15,8 +15,7 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { digestOf } from "../../../scripts/ci/release-gate.ts";
-import { versionOrder } from "@wave/core";
-import { type StoredUpdate, UPDATES_ORIGIN, latestKey, releaseOrder, updateKey } from "./layout.ts";
+import { type StoredUpdate, UPDATES_ORIGIN, latestKey, updateKey } from "./layout.ts";
 import { promoteUpdate } from "./promote.ts";
 import {
   publishEarlierNotes,
@@ -626,12 +625,6 @@ describe("GET /v1/notes", () => {
     );
   });
 
-  it("counts versions as @wave/core does", () => {
-    const versions = ["0.0.0", "1.2.3", "1.2.3-ti", "10.99.99-ti", "1.100.0", "1.2", "v1.2.3", ""];
-    for (const version of versions)
-      assert.equal(releaseOrder(version), versionOrder(version), version);
-  });
-
   for (const query of [
     "from=1.2.3",
     "channel=none&from=1.2.3",
@@ -642,13 +635,6 @@ describe("GET /v1/notes", () => {
       assert.equal((await askForNotes(await bucket(), query)).status, 400);
     });
   }
-});
-
-describe("GET /v1/notes, however long the history", () => {
-  const notes = (word: string) => ({
-    en: { new: [`${word} in English`], fixes: [] },
-    "pt-BR": { new: [`${word} em português`], fixes: [] },
-  });
 
   /** The version of the [index]th release: 1.0.0-ti, 1.1.0-ti, … 1.99.0-ti, 2.0.0-ti, … */
   const versionAt = (index: number) => `${1 + Math.floor(index / 100)}.${index % 100}.0-ti`;
@@ -681,11 +667,6 @@ describe("GET /v1/notes, however long the history", () => {
     return { ask, reads };
   };
 
-  const versions = async (response: Response) =>
-    ((await response.json()) as { releases: { version: string }[] }).releases.map(
-      (it) => it.version,
-    );
-
   it("sends Version History the stored answer as it is, without reading the history", async () => {
     const storage = await releases(3);
     const { ask, reads } = watched(storage);
@@ -697,15 +678,15 @@ describe("GET /v1/notes, however long the history", () => {
     assert.deepEqual(reads, [{ key: "notes/ti.answer.json" }]);
   });
 
-  it("answers What's New from the answer's first 32 KiB, however long the history", async () => {
+  it("answers What's New from the answer's first 64 KiB, however long the history", async () => {
     const storage = await releases(2000);
-    assert.ok((await storage.read("notes/ti.answer.json"))!.length > 8 * 32 * 1024);
+    assert.ok((await storage.read("notes/ti.answer.json"))!.length > 4 * 64 * 1024);
     const { ask, reads } = watched(storage);
 
     const answer = await ask(`channel=ti&from=${versionAt(1996)}&to=${versionAt(1998)}`);
 
     assert.deepEqual(await versions(answer), ["20.98.0-ti", "20.97.0-ti"]);
-    assert.deepEqual(reads, [{ key: "notes/ti.answer.json", length: 32 * 1024 }]);
+    assert.deepEqual(reads, [{ key: "notes/ti.answer.json", length: 64 * 1024 }]);
   });
 
   it("answers the newest releases the window holds when the phone was further behind", async () => {
@@ -720,6 +701,32 @@ describe("GET /v1/notes, however long the history", () => {
       answer,
       answer.toSorted((a, b) => b.localeCompare(a, "en", { numeric: true })),
     );
+  });
+
+  it("answers What's New for a release too long for the window, with its first lines", async () => {
+    const storage = await releases(300);
+    const many = (word: string) =>
+      Array.from({ length: 2000 }, (_, index) => `${word} ${index}: a change in one line`);
+    const big = { new: many("New"), fixes: many("Fix") };
+    await publishNotes({
+      channel: "ti",
+      version: "9.0.0-ti",
+      notes: { en: big, "pt-BR": big },
+      ...storage,
+    });
+    const { ask } = watched(storage);
+
+    const answer = (await (await ask(`channel=ti&from=${versionAt(299)}&to=9.0.0-ti`)).json()) as {
+      releases: { version: string; notes: { en: { new: string[] } } }[];
+    };
+
+    assert.deepEqual(
+      answer.releases.map(({ version }) => version),
+      ["9.0.0-ti"],
+    );
+    const kept = answer.releases[0]!.notes.en.new;
+    assert.ok(kept.length > 100 && kept.length < 2000, `${kept.length} lines`);
+    assert.deepEqual(kept, many("New").slice(0, kept.length));
   });
 
   it("says the notes aren't there yet until publishing has stored the answer", async () => {

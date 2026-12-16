@@ -97,10 +97,16 @@ export const notesAnswerKey = (channel: Channel): string => `notes/${channel}.an
 
 /**
  * How many bytes of the answer the Worker reads for an ask that isn't the whole history: What's
- * New's few newest releases, and about 90 at today's length. A release older isn't in such an
- * answer. Its size bounds what an ask costs (#2335), so it doesn't grow with the history.
+ * New's newest releases, about 180 at today's length. An older release isn't in such an answer.
+ * Its size bounds what an ask costs (#2335), so it doesn't grow with the history.
  */
-export const NOTES_WINDOW = 32 * 1024;
+export const NOTES_WINDOW = 64 * 1024;
+
+/**
+ * The most bytes a release takes in the answer: half the window, so the newest release, which What's
+ * New asks for, is always whole in it. A release past it keeps its first lines of each section.
+ */
+export const RELEASE_LINE_MAX = NOTES_WINDOW / 2;
 
 /**
  * A version's place on the sequence both channels share: `@wave/core`'s `versionOrder`, here as
@@ -120,11 +126,41 @@ export const releaseOrder = (version: string): number | null => {
  */
 export const notesAnswer = (history: NotesHistory): string => {
   const lines = history
-    .map(({ version, date, notes }) => ({ order: releaseOrder(version), version, date, notes }))
-    .filter((release) => release.order !== null)
+    .map((release) => ({ order: releaseOrder(release.version), release }))
+    .filter(({ order }) => order !== null)
     .toSorted((a, b) => (b.order ?? 0) - (a.order ?? 0))
-    .map(({ version, date, notes }) => JSON.stringify({ version, date, notes }));
+    .map(({ release }) => releaseLine(release));
   return `{"releases":[\n${lines.join(",\n")}\n]}\n`;
+};
+
+const fitsTheWindow = (line: string) => new TextEncoder().encode(line).length <= RELEASE_LINE_MAX;
+
+/** [release]'s line in the answer: within `RELEASE_LINE_MAX` bytes, keeping the most lines it can. */
+const releaseLine = ({ version, date, notes }: NotedRelease): string => {
+  const lineWith = (kept: number) => {
+    const cut = ({ new: added, fixes }: NoteSections) => ({
+      new: added.slice(0, kept),
+      fixes: fixes.slice(0, kept),
+    });
+    return JSON.stringify({
+      version,
+      date,
+      notes: { en: cut(notes.en), "pt-BR": cut(notes["pt-BR"]) },
+    });
+  };
+  const all = Math.max(
+    ...Object.values(notes).flatMap(({ new: added, fixes }) => [added.length, fixes.length]),
+  );
+  if (fitsTheWindow(lineWith(all))) return lineWith(all);
+  // The most lines a section keeps, found by halving: a line grows with each line kept.
+  let low = 0;
+  let high = all;
+  while (low < high) {
+    const middle = Math.ceil((low + high) / 2);
+    if (fitsTheWindow(lineWith(middle))) low = middle;
+    else high = middle - 1;
+  }
+  return lineWith(low);
 };
 
 /** [history] with [release] in it, in place of any earlier notes of its version. */

@@ -1,6 +1,8 @@
 // Measures `GET /v1/notes` against a history of N releases (#2335): the first ask in a fresh
 // process, with the platform warmed but the service's code cold, as a new isolate meets it, then
 // the median of the next 30. Each ask runs in a process of its own, 7 times, and prints the median.
+// Each ask comes from its own address with no update pass, past the pass keys and the address
+// limit, as the costliest public request does.
 //
 //   node scripts/notes-cpu.ts [releases]     from apps/updates; default 224, ti's count in Dec 2026
 //
@@ -18,20 +20,27 @@ const line = (index: number, word: string) =>
   `${word} ${index}: a change people notice, said in one plain line`;
 const versionAt = (index: number) => `${1 + Math.floor(index / 100)}.${index % 100}.0-ti`;
 
-const ASKS = {
-  "Version History": "/v1/notes?channel=ti&from=0.0.0",
-  "What's New, one release": "",
-  "What's New, the whole window": "",
+/** Each ask's path: Version History's, then What's New's for one release and for every one. */
+const pathOf = (name: string): string => {
+  const newest = versionAt(releases - 1);
+  if (name === "Version History") return "/v1/notes?channel=ti&from=0.0.0";
+  const from = name === "What's New, one release" ? versionAt(releases - 2) : "0.0.1";
+  return `/v1/notes?channel=ti&from=${from}&to=${newest}`;
 };
+const ASKS = ["Version History", "What's New, one release", "What's New, the whole window"];
 
 if (ask === undefined) {
-  for (const name of Object.keys(ASKS)) {
+  for (const name of ASKS) {
     const runs = Array.from({ length: 7 }, () =>
       JSON.parse(
-        execFileSync(process.execPath, [fileURLToPath(import.meta.url), releasesArg, name], {
-          encoding: "utf8",
-          windowsHide: true,
-        }),
+        execFileSync(
+          process.execPath,
+          ["--expose-gc", fileURLToPath(import.meta.url), releasesArg, name],
+          {
+            encoding: "utf8",
+            windowsHide: true,
+          },
+        ),
       ),
     );
     const median = (key: "cold" | "warm") =>
@@ -49,7 +58,7 @@ if (ask === undefined) {
   const { memoryStorage } = await import("../src/testing.ts");
   const { notesAnswerKey } = await import("../src/layout.ts");
 
-  const history = Array.from({ length: releases }, (_, index) => ({
+  const history: unknown[] = Array.from({ length: releases }, (_, index) => ({
     version: versionAt(index),
     date: "2026-11-01T09:30:00.000Z",
     notes: {
@@ -62,26 +71,41 @@ if (ask === undefined) {
   await publishNotesAnswer({ channel: "ti", ...storage });
   const whole = (await storage.get(notesAnswerKey("ti")))!;
   const answer = new Blob([await whole.text()]);
-  const service = createUpdateService({
-    // As R2 does, a whole object comes as a stream, with no copy made in JS.
-    get: async (key, options) =>
-      options ? storage.get(key, options) : { ...whole, body: answer.stream() },
-  });
+  const keys = await crypto.subtle.generateKey("Ed25519", true, ["sign", "verify"]);
+  const publicKey = await crypto.subtle.exportKey("spki", keys.publicKey);
+  const service = createUpdateService(
+    {
+      // As R2 does, a whole object comes as a stream, with no copy made in JS.
+      get: async (key, options) =>
+        options ? storage.get(key, options) : { ...whole, body: answer.stream() },
+    },
+    {
+      // The counts live in a Durable Object, another isolate, which a stub's call reaches.
+      counter: { count: async () => true },
+      updatePassPublicKeys: Buffer.from(publicKey).toString("base64"),
+    },
+  );
 
-  const newest = versionAt(releases - 1);
-  const path =
-    ask === "Version History"
-      ? ASKS["Version History"]
-      : `/v1/notes?channel=ti&from=${ask === "What's New, one release" ? versionAt(releases - 2) : "0.0.1"}&to=${newest}`;
+  const path = pathOf(ask);
+  let asks = 0;
   const run = async () => {
+    asks += 1;
+    const headers = { "cf-connecting-ip": `203.0.113.${asks}` };
     const started = performance.now();
-    const response = await service.fetch(new Request(`https://w${path}`));
+    const response = await service.fetch(new Request(`https://w${path}`, { headers }));
     const took = performance.now() - started;
     await response.text();
     return took;
   };
 
-  // The platform as workerd has it, native: requests, streams, JSON, on paths not the service's.
+  // The platform as workerd has it, native: requests, streams, JSON, crypto, on paths not the
+  // service's.
+  const other = await crypto.subtle.generateKey("Ed25519", true, ["sign", "verify"]);
+  const signed = await crypto.subtle.sign("Ed25519", other.privateKey, new Uint8Array(8));
+  await crypto.subtle.verify("Ed25519", other.publicKey, signed, new Uint8Array(8));
+  await crypto.subtle.digest("SHA-256", new Uint8Array(8));
+  const exported = await crypto.subtle.exportKey("spki", other.publicKey);
+  await crypto.subtle.importKey("spki", exported, "Ed25519", false, ["verify"]);
   for (let index = 0; index < 3; index += 1) {
     const request = new Request("https://w/x?a=1", { headers: { a: "b" } });
     new URL(request.url).searchParams.get("a");
@@ -90,6 +114,9 @@ if (ask === undefined) {
     JSON.parse(JSON.stringify({ a: [{ b: "c" }] }));
     "a\nb".split("\n");
   }
+  // An isolate holds no history: let it go before the timing starts.
+  history.length = 0;
+  (globalThis as { gc?: () => void }).gc?.();
   const cold = await run();
   const warm: number[] = [];
   for (let index = 0; index < 30; index += 1) warm.push(await run());

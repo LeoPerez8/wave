@@ -6,7 +6,12 @@
  */
 
 import { desktopRouteOf, serveDesktop } from "./desktopRoute.ts";
-import { UPDATE_PASS_HEADER, importUpdatePassPublicKeys, updatePassIsValid } from "@wave/core";
+import {
+  UPDATE_PASS_HEADER,
+  importUpdatePassPublicKeys,
+  updatePassIsValid,
+  versionOrder,
+} from "@wave/core";
 
 import {
   type Channel,
@@ -19,7 +24,6 @@ import {
   latestKey,
   NOTES_WINDOW,
   notesAnswerKey,
-  releaseOrder,
   updateKey,
 } from "./layout.ts";
 import {
@@ -141,24 +145,24 @@ const notesRoute = async (url: URL, storage: UpdateStorage): Promise<Response> =
   if (!isChannel(channel)) return refuse("Unknown channel");
   // No `from` asks for the channel's whole history, and so does 0.0.0, as Version History asks.
   const fromParam = url.searchParams.get("from");
-  const from = fromParam === null ? 0 : releaseOrder(fromParam);
+  const from = fromParam === null ? 0 : versionOrder(fromParam);
   if (from === null) return refuse("Not a version to count from");
   const toParam = url.searchParams.get("to");
-  const to = toParam === null ? Number.POSITIVE_INFINITY : releaseOrder(toParam);
+  const to = toParam === null ? Number.POSITIVE_INFINITY : versionOrder(toParam);
   if (to === null) return refuse("Not a version to count up to");
 
   const key = notesAnswerKey(channel);
-  const whole = from === 0 && toParam === null;
+  const asksWholeHistory = from === 0 && toParam === null;
   const stored = await storage.get(
     key,
-    whole ? undefined : { range: { offset: 0, length: NOTES_WINDOW } },
+    asksWholeHistory ? undefined : { range: { offset: 0, length: NOTES_WINDOW } },
   );
   if (!stored) {
     // Publishing notes writes it; until then, an ask is a failed fetch the app tries again.
     console.error(`update service: ${key} is missing (apps/updates/README.md, Notes)`);
     return new Response("No notes yet", { status: 503, headers: NOTES_HEADERS });
   }
-  if (whole) return new Response(stored.body, { headers: NOTES_HEADERS });
+  if (asksWholeHistory) return new Response(stored.body, { headers: NOTES_HEADERS });
 
   const lines = (await stored.text()).split("\n");
   // What follows the last newline is a release the window cut, or nothing.
@@ -167,7 +171,7 @@ const notesRoute = async (url: URL, storage: UpdateStorage): Promise<Response> =
   for (const line of lines) {
     const version = RELEASE_LINE.exec(line)?.[1];
     if (version === undefined) continue;
-    const order = releaseOrder(version) ?? 0;
+    const order = versionOrder(version) ?? 0;
     // Newest first, so every line after this one is older still.
     if (order <= from) break;
     if (order <= to) picked.push(line.endsWith(",") ? line.slice(0, -1) : line);

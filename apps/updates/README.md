@@ -48,7 +48,8 @@ caching. When a pass grants access or enforcement is active, asset responses use
 ### `GET /v1/notes?channel=<ti|main>[&from=<version>][&to=<version>]`
 
 The notes of a channel's releases after `from` and up to `to` (the newest with no `to`), newest
-first. With no `from` it's the channel's whole history. Settings › Version History asks for that
+first. With no `from` they're counted from the first release, so with no `to` either it's the
+channel's whole history. Settings › Version History asks for that
 with `from=0.0.0`, which counts from before every release, so a Worker deployed before the history
 existed (one that refuses an ask with no `from`) answers it too, without dates. Versions count on
 the sequence both channels share, so `from` may be the other channel's. `400` for any other
@@ -61,11 +62,14 @@ Every ask is answered from the channel's notes answer, `notes/<channel>.answer.j
 read and with no JSON parsed, so what an ask costs doesn't grow with the history. The answer is the
 whole history as this route sends it, newest first, one release per line. Version History's ask
 (`from=0.0.0`, or no `from`, and no `to`) gets it as it is, streamed from R2. Any other ask reads
-only its first 32 KiB (`NOTES_WINDOW` in `src/layout.ts`) and picks the releases in range by the
-version that starts each line: What's New's newest few, and about 90 releases at today's length. A
-release older than that window isn't in such an answer, so a phone far behind gets the newest
-releases' notes, not all of them. Without the answer the route answers `503`, which the app treats
-as a failed fetch, and logs it.
+only its first 64 KiB (`NOTES_WINDOW` in `src/layout.ts`) and picks the releases in range by the
+version that starts each line: What's New's newest few, and about 180 releases at today's length.
+A release older than that window isn't in such an answer: a phone further behind gets only the
+newest releases' notes, and one running a version that old gets none. A release takes at most
+32 KiB of the answer (`RELEASE_LINE_MAX`), so the newest one is always whole in the window; one
+longer than that, hundreds of PRs, keeps only the first lines of each section in the answer, so
+in Version History too, while the history keeps them all. Without the answer the route answers
+`503`, which the app treats as a failed fetch, and logs it.
 
 `publish-notes.ts` keeps both files: it adds each release to the history, `notes/<channel>.json`,
 dated at publish time, then writes the answer from it. With `WAVE_EARLIER_NOTES` it first adds the

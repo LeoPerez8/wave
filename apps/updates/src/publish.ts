@@ -62,11 +62,14 @@ export interface PublishOptions extends UpdateBucket {
   readonly newId?: () => string;
 }
 
+/** What the notes are read from and written to: R2 through wrangler, memory in the tests. */
+type NotesBucket = Pick<PublishOptions, "put" | "read">;
+
 const utf8 = (text: string) => new TextEncoder().encode(text);
 
 /** Stores [history] as the channel's notes history, then the answer the service sends from it. */
 const storeNotesHistory = async (
-  put: PublishOptions["put"],
+  put: NotesBucket["put"],
   channel: Channel,
   history: NotesHistory,
 ) => {
@@ -87,12 +90,10 @@ export const publishNotes = async ({
   put,
   read,
   now = () => new Date(),
-}: {
+}: NotesBucket & {
   readonly channel: Channel;
   readonly version: string;
   readonly notes: ReleaseNotes;
-  readonly put: PublishOptions["put"];
-  readonly read: PublishOptions["read"];
   readonly now?: () => Date;
 }): Promise<boolean> => {
   if (notes.en.new.length === 0 && notes.en.fixes.length === 0) return false;
@@ -113,10 +114,8 @@ export const publishNotesAnswer = async ({
   channel,
   put,
   read,
-}: {
+}: NotesBucket & {
   readonly channel: Channel;
-  readonly put: PublishOptions["put"];
-  readonly read: PublishOptions["read"];
 }): Promise<boolean> => {
   const stored = await read(notesHistoryKey(channel));
   if (stored === null) return false;
@@ -141,12 +140,10 @@ export const rebuildNotesHistory = async ({
   list,
   put,
   read,
-}: {
+}: NotesBucket & {
   readonly channel: Channel;
   /** Every key under the prefix, past any page of the listing. */
   readonly list: (prefix: string) => Promise<readonly ListedNotes[]>;
-  readonly put: PublishOptions["put"];
-  readonly read: PublishOptions["read"];
 }): Promise<number> => {
   const prefix = notesPrefix(channel);
   const history: NotedRelease[] = [];
@@ -181,11 +178,9 @@ export const publishEarlierNotes = async ({
   releases,
   put,
   read,
-}: {
+}: NotesBucket & {
   readonly channel: Channel;
   readonly releases: readonly EarlierRelease[];
-  readonly put: PublishOptions["put"];
-  readonly read: PublishOptions["read"];
 }): Promise<string[]> => {
   const published: string[] = [];
   for (const { version, date, notes } of releases) {
