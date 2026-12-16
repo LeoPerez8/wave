@@ -9,6 +9,7 @@ import { openOverlay } from "@/overlay/overlay";
 import { pressedRect } from "@/motion/pressedRect";
 import { formatDate } from "@wave/core";
 import { useChromeInset } from "@/chrome/chrome";
+import { grid } from "@/catalog/grid";
 import { useLocalSearchParams } from "expo-router";
 import { cloneElement, useCallback, type ReactElement } from "react";
 import { View } from "react-native";
@@ -112,7 +113,7 @@ export default function GraveyardScreen() {
         keyExtractor={key}
         song={song}
         context={context}
-        contentContainerStyle={{ paddingBottom: bottom }}
+        contentContainerStyle={{ paddingHorizontal: grid.margin, paddingBottom: bottom }}
         onPlay={(entry) => {
           if (entry.source === "unavailable") explainUnavailable(entry.song);
           else playPlaylistEntries(items, items.indexOf(entry), context);
