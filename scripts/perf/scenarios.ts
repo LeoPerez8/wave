@@ -101,6 +101,8 @@ export interface ScenarioConfig {
   readonly ytArtist?: string | null;
   /** A song on Library › Songs' first screen, by the start of its row's label, that hold-song holds. */
   readonly song?: string | null;
+  /** A card on Home's first screen, by its title, that hold-home-card holds (#2239, #2258). */
+  readonly homeCard?: string | null;
 }
 
 export interface Scenario {
@@ -124,6 +126,8 @@ export interface Scenario {
   readonly needsPlaylist?: boolean;
   /** Needs the fixture's song (`--song`). */
   readonly needsSong?: boolean;
+  /** Skipped when the fixture names no Home card. */
+  readonly needsHomeCard?: boolean;
   /** Part of the glass comparison (#316), run with `--scenario glass`, not with `all`. */
   readonly glass?: boolean;
   /** Not part of `all` (it takes minutes): run it by name. */
@@ -506,6 +510,24 @@ export const SCENARIOS: readonly Scenario[] = [
     iterations: 10,
     warmup: 1,
     needsSong: true,
+  },
+  {
+    name: "hold-home-card",
+    readOnly: true,
+    byName: true,
+    summary:
+      "Hold the fixture's Home card (a followed artist's release on the seed) and dismiss its menu with Back (#2239).",
+    setup: [{ kind: "tap", target: tab("Home") }],
+    steps: ({ homeCard }) => [
+      {
+        measure: "menu",
+        action: { kind: "hold", target: { text: homeCard ?? "" }, durationMs: 800 },
+      },
+    ],
+    teardown: [{ kind: "back" }],
+    iterations: 10,
+    warmup: 1,
+    needsHomeCard: true,
   },
   {
     name: "push-empty",

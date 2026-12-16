@@ -10,6 +10,8 @@ import {
   parseGfxinfo,
   parseMeminfo,
   parsePackage,
+  parseThreadCpu,
+  threadCpuCommand,
   parseRefreshRate,
   parseThermalStatus,
   parseThreadSwitches,
@@ -124,7 +126,10 @@ describe("parseGfxinfo", () => {
       deadlineMs: 81_000_116.666666,
       intervalMs: 8.333333,
       parts: { traversalMs: 0.5, drawMs: 1, syncMs: 0.4, issueMs: 1.5, gpuMs: 1 },
+      work: { uiMs: 2.5, renderMs: 2.9 },
     });
+    // The second frame's RenderThread work holds its 16.5 ms of draw commands.
+    assert.deepEqual(frames[1]?.work, { uiMs: 2.5, renderMs: 18.9 });
     assert.equal(frames[2]?.window, "dev.leoperez.wave/PopupWindow:1a2b");
   });
 
@@ -157,6 +162,29 @@ ${row}
       issueMs: null,
       gpuMs: null,
     });
+  });
+
+  // The emulator's framestats (#2258): the last frame was still on the GPU when dumpsys ran, so
+  // its FrameCompleted and GpuCompleted held the slot's earlier frame, 78 s before. A settle and
+  // a burst measured to it came out at -39 s.
+  it("leaves out a frame still on the GPU, its completion a stale slot's", () => {
+    const header =
+      "Flags,IntendedVsync,HandleInputStart,SyncQueued,SyncStart,SwapBuffers,FrameCompleted,GpuCompleted,";
+    const done =
+      "0,100000000000,100004000000,100005000000,100005500000,100006000000,100034000000,100034000000,";
+    const pending =
+      "0,100016000000,100022000000,100024000000,100024500000,100025000000,21445000000,21445000000,";
+    const { frames } = parseGfxinfo(`	main (visibility=0)
+---PROFILEDATA---
+${header}
+${done}
+${pending}
+---PROFILEDATA---
+`);
+    assert.deepEqual(
+      frames.map((frame) => [frame.intendedVsyncMs, frame.completedMs]),
+      [[100000, 100034]],
+    );
   });
 
   it("finds nothing in an app that hasn't drawn", () => {
@@ -409,4 +437,35 @@ it("keeps a reported presentation separate from frame completion and rejects mis
   );
   assert.deepEqual(frames[0]?.presentation, { token: "9001", atMs: 81000115 });
   assert.equal(frames[1]?.presentation, undefined);
+});
+
+describe("threadCpuCommand", () => {
+  // Two processes per thread took 9.4 s for Wave's 72 threads on the fast emulator (#2258):
+  // the readings smeared across that time and the idle wait ran ten times its limit.
+  it("reads every thread with the shell's own builtins, starting no process per thread", () => {
+    const loop = threadCpuCommand("dev.leoperez.wave").split(" do ")[1] ?? "";
+    assert.doesNotMatch(loop, /\$\(/);
+    assert.match(threadCpuCommand("dev.leoperez.wave"), /\/proc\/uptime/);
+  });
+});
+
+describe("parseThreadCpu", () => {
+  it("reads the pid and each thread's ns on CPU", () => {
+    const read = parseThreadCpu(
+      "pid 4242\n4242 18000000 dev.leoperez.wa\n4310 9000000 RenderThread\n",
+    );
+    assert.equal(read?.pid, "4242");
+    assert.deepEqual(read?.threads.get("4310"), { name: "RenderThread", cpuNs: 9_000_000 });
+    assert.equal(read?.uptimeMs, null);
+  });
+
+  it("reads the device's uptime at the reading, in ms", () => {
+    const read = parseThreadCpu("pid 4242\nup 1234.56\n4242 18000000 dev.leoperez.wa\n");
+    assert.equal(read?.uptimeMs, 1_234_560);
+    assert.equal(read?.threads.size, 1);
+  });
+
+  it("is null when the app isn't running", () => {
+    assert.equal(parseThreadCpu(""), null);
+  });
 });

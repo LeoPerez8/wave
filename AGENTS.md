@@ -43,8 +43,10 @@ Code through `CLAUDE.md` and Gemini CLI through `.gemini/settings.json`. Skills 
   `apps/mobile/global.css`), and `useThemeColor` for native props that can't take a class.
 - Speed work makes the computation itself cheaper; a cache, another thread or a gate counts only
   when it lowers the total work or takes it off the tap-to-pixel path. Navigation shows the new
-  screen within 50 ms of the finger's lift (#1599). Measuring it is a ticket of its own, on the
-  weak emulator profile against `main` (`docs/agents/emulator-checks.md`).
+  screen within 50 ms of the finger's lift (#1599). Measuring it is a ticket of its own: an A/B
+  against `main` on the fast emulator profile (`perf.ts ab`, `docs/agents/emulator-checks.md`),
+  reported as % change with spread and significance, then field logs after the `ti` release. The
+  weak profile is optional, for seeing jank or blank screens.
 
 ## Agent runs
 

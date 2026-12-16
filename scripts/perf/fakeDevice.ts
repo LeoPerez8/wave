@@ -704,6 +704,14 @@ export class FakeDevice implements Device {
           : "",
     ],
     [
+      /^p=\$\(pidof \S+\) && echo "pid \$p" && read up rest < \/proc\/uptime/,
+      // CPU time that grows with the frames drawn, as a touch's work would.
+      () =>
+        this.running
+          ? `pid 4242\nup ${(this.clock / 1000).toFixed(2)}\n4242 ${this.frames.length * 4_000_000} dev.leoperez.wave\n4300 ${this.jsSwitches * 2_000_000} mqt_v_js\n4310 ${this.frames.length * 3_000_000} RenderThread\n`
+          : "",
+    ],
+    [
       /^cmd package compile -m (\S+) -f \S+$/,
       (match) => {
         this.compilation = { status: match[1] ?? "?", reason: "cmdline" };

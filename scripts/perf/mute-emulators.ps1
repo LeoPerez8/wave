@@ -1,5 +1,5 @@
 # Mutes every Android emulator's audio session in the Windows volume mixer, without touching the
-# guest, which keeps its audio device (#1927). weakEmulator.ts runs it hidden after boot and reads
+# guest, which keeps its audio device (#1927). emulator.ts runs it hidden after boot and reads
 # its lines: one "muted: <process> (<pid>)" per session, or "no emulator audio session found".
 # Windows keeps the mute per executable, so later emulators start muted too.
 #   powershell -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File scripts/perf/mute-emulators.ps1 [-Unmute]
