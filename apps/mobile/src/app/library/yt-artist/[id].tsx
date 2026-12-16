@@ -197,15 +197,15 @@ function YtArtistTabs({
  * by their browse id (`/library/yt-artist/<UC…>?name=<name>`) or, from a streamed song, by
  * their name (`/library/yt-artist/by-name?name=<name>`, found with an Artists search; "Not found
  * online." when nobody matches). The Library artist page's head and tabs (`ArtistTabsList`):
- * their image edge to edge with their name over its foot, the count line with Follow, Play and
- * Shuffle, then **Popular**, every song of theirs in YouTube Music's order and ranked so, their
+ * their image edge to edge with their name over its foot, Follow beside Back, Play and
+ * Shuffle, then **Home**, revealing five songs at a time in YouTube Music's order and ranked so, their
  * songs playlist read whole (the Library's play its files, the rest stream); **Discography**,
  * their Albums and Singles & EPs (a release the Library has opens the Library album); **In
  * Library**, while some of their songs are the Library's; and **About**, their description and
  * counts, Awards (looked up on Wikidata and kept with the page), Shows and Fans might also like (one the Library has opens the Library's page), with no
  * Stats. It's read as it opens and saved for a week; offline or failing, a quiet line with Try
  * Again under Popular, with the Fans might also like and the About of a page seen before; with YT
- * Music off, it says so. Its Songs screen's route opens it too, on Popular.
+ * Music off, it says so. Its Songs screen's route opens it too, on Home.
  */
 export default function YtArtistScreen() {
   useScreenContent(true);

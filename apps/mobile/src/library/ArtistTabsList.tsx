@@ -28,6 +28,8 @@ import {
 } from "react";
 import { useWindowDimensions, View } from "react-native";
 
+import IconChevronRight from "@tabler/icons-react-native/IconChevronRight";
+import { IconButton } from "@/components/IconButton";
 import { TextButton } from "@/components/TextButton";
 import { Text } from "@/components/Text";
 import { TitleHead, titleHeadHeight } from "@/catalog/TitleHead";
@@ -375,20 +377,25 @@ export function ArtistTabsList<S extends ArtistPageSong>({
   );
   const renderSlot = useCallback(
     ({ item }: { item: Item<S> }) => {
+      const link = (destination: "inLibrary" | "discography" | "about") => (
+        <View className="flex-row items-center">
+          <Text variant="title3" weight={500} accessibilityRole="header">
+            {strings.library[destination]}
+          </Text>
+          <IconButton
+            icon={IconChevronRight}
+            label={strings.library[destination]}
+            tone="secondary"
+            onPress={() => changeTab(destination)}
+            disabled={destination === "inLibrary" && !known.settled}
+          />
+        </View>
+      );
       switch (item.type) {
         case "librarySummary":
           return (
             <View style={{ paddingVertical: CELL }}>
-              <TextButton
-                label={strings.library.inLibrary}
-                onPress={() => changeTab("inLibrary")}
-                disabled={!known.settled}
-                style={{ alignSelf: "flex-start" }}
-              >
-                <Text variant="title3" weight={500}>
-                  {strings.library.inLibrary}
-                </Text>
-              </TextButton>
+              {link("inLibrary")}
               <Text variant="footnote" tone="secondary">
                 {artistCountLine(
                   { albums: yourAlbums.length, songs: known.inLibrary.rows.length },
@@ -431,7 +438,12 @@ export function ArtistTabsList<S extends ArtistPageSong>({
             <TrackSkeletons leading={rankedPopular && tab === "popular" ? "rankedCard" : "card"} />
           );
         case "about":
-          return <ArtistAbout about={item.about} heading={tab === "popular"} />;
+          return (
+            <>
+              {tab === "popular" && link("about")}
+              <ArtistAbout about={item.about} heading={false} />
+            </>
+          );
         case "awards":
           return <ArtistAwards awards={item.awards} />;
         case "shows":
@@ -450,17 +462,7 @@ export function ArtistTabsList<S extends ArtistPageSong>({
         case "albums":
           return (
             <>
-              {item.type === "releaseShelf" && (
-                <TextButton
-                  label={strings.library.discography}
-                  onPress={() => changeTab("discography")}
-                  style={{ alignSelf: "flex-start", marginTop: CELL * 2 }}
-                >
-                  <Text variant="title3" weight={500}>
-                    {strings.library.discography}
-                  </Text>
-                </TextButton>
-              )}
+              {item.type === "releaseShelf" && <View className="mt-4">{link("discography")}</View>}
               <View style={{ height: shelfHeight }}>
                 <CoverRow staged>
                   {(item.type === "albums" ? yourAlbums : item.covers).map((cell) => (

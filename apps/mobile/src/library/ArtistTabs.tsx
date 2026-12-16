@@ -6,8 +6,7 @@ import {
   type ArtistTab,
   type ArtistTabEntry,
 } from "@wave/core";
-import IconPlayerPlay from "@tabler/icons-react-native/IconPlayerPlay";
-import { useShuffleControl } from "@/nowPlaying/ShuffleMenu";
+import { PlayShuffle } from "@/catalog/PlayShuffle";
 import { useState, type ReactNode } from "react";
 import { ScrollView, useWindowDimensions, View, type LayoutChangeEvent } from "react-native";
 import Animated, {
@@ -38,7 +37,7 @@ import type { FollowTarget } from "@wave/client/db/follows";
 
 import { useFollowAction } from "./FollowButton";
 
-/** The tab bar's height: a 48dp touch target per tab, its underline inside it. */
+/** The tab bar's height: a 48dp touch target per tab. */
 const TAB_HEIGHT = CELL * 6;
 
 /** The hero photo's height as a share of the screen's width: the tabs stay on the first screen. */
@@ -58,10 +57,7 @@ export function ArtistHero({
   onPlay: ((shuffle: boolean) => void) | null;
 }) {
   const { width } = useWindowDimensions();
-  const [background, ink] = useThemeColor(["background", "foreground"]);
-  const { strings } = useLocalisation();
-  const shuffle = useShuffleControl();
-  const ShuffleIcon = shuffle.icon;
+  const background = useThemeColor("background");
   const height = Math.round(width * HERO_SHARE);
   const unknownImage =
     loading && artist.thumbPath === null && artist.artworkPath === null && artist.imageUrl == null;
@@ -126,40 +122,7 @@ export function ArtistHero({
           </CompactTitleMark>
         )}
         {onPlay !== null && (
-          <View className="flex-row justify-center" style={{ gap: CELL }}>
-            <TextButton
-              label={strings.library.play}
-              variant="pill"
-              onPress={() => onPlay(false)}
-              style={{ backgroundColor: ink, paddingHorizontal: CELL * 2, flexShrink: 1 }}
-            >
-              <View className="flex-row items-center" style={{ gap: CELL / 2 }}>
-                <IconPlayerPlay size={18} color={background} fill={background} />
-                <Text
-                  variant="subheadline"
-                  weight={500}
-                  style={{ color: background, flexShrink: 1 }}
-                >
-                  {strings.library.play}
-                </Text>
-              </View>
-            </TextButton>
-            <TextButton
-              label={shuffle.label}
-              variant="pill"
-              onPress={() => onPlay(true)}
-              onLongPress={shuffle.onLongPress}
-              accessibilityHint={shuffle.accessibilityHint}
-              style={{ paddingHorizontal: CELL * 2, flexShrink: 1 }}
-            >
-              <View className="flex-row items-center" style={{ gap: CELL / 2 }}>
-                <ShuffleIcon size={18} color={ink} />
-                <Text variant="subheadline" weight={500} style={{ flexShrink: 1 }}>
-                  {strings.playbackText.shuffle}
-                </Text>
-              </View>
-            </TextButton>
-          </View>
+          <PlayShuffle pills onPlay={() => onPlay(false)} onShuffle={() => onPlay(true)} />
         )}
       </View>
     </View>
@@ -202,7 +165,11 @@ export function ArtistTabBar({
         showsHorizontalScrollIndicator={false}
         accessibilityRole="tablist"
         accessibilityLabel={strings.library.artistTabs}
-        contentContainerStyle={{ paddingHorizontal: grid.margin - CELL }}
+        contentContainerStyle={{
+          paddingHorizontal: grid.margin - CELL,
+          flexGrow: 1,
+          justifyContent: "space-between",
+        }}
       >
         {tabs.map(({ tab, label }) => {
           const on = tab === current;
@@ -215,12 +182,12 @@ export function ArtistTabBar({
               accessibilityRole="tab"
               accessibilityState={{ selected: on }}
               onPress={() => onChange(tab)}
-              style={{ height: TAB_HEIGHT, paddingHorizontal: CELL }}
+              style={{ height: TAB_HEIGHT }}
             >
               <Text
                 variant="footnote"
                 weight={500}
-                className={on ? "bg-fill rounded-full px-2 py-2" : ""}
+                className={on ? "bg-fill rounded-full px-2 py-2" : "px-2 py-2"}
                 tone={on ? "foreground" : "secondary"}
               >
                 {name}

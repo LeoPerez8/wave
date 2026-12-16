@@ -110,7 +110,7 @@ describe("artistTabItems", () => {
       assert.deepEqual(tabsOf({ inLibrary, settled: false }), ["popular", "discography"]);
     });
 
-    test("In Library is left out when the filter would drop nothing", () => {
+    test("In Library is left out when there are no library items", () => {
       assert.deepEqual(tabsOf({}), ["popular"]);
     });
 
@@ -171,8 +171,10 @@ describe("artistTabItems", () => {
       ]);
     });
 
-    test("chosen once its songs leave the mix, it falls back to Popular and its songs", () => {
-      const view = artistTabItems(inLibraryPage({ inLibrary: { offered: false, rows: [] } }));
+    test("when the last library song and album leave, the tab falls back to Home", () => {
+      const view = artistTabItems(
+        inLibraryPage({ libraryAlbums: false, inLibrary: { offered: false, rows: [] } }),
+      );
       assert.equal(view.tab, "popular");
       assert.deepEqual(view.play, ["t1", "t2", "t3"]);
     });

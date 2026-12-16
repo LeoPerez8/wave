@@ -230,10 +230,12 @@ function ArtistContent({ shown, openedIntegrated }: { shown: Shown; openedIntegr
   );
 }
 
+const followAction = ({ artist }: Shown) => <FollowPill artist={artist} />;
+
 /**
  * An artist (docs/spec.md › Artist page): their photo edge to edge with their name over its
- * foot, the count line with Follow, Play and Shuffle, then the tabs (Core's `artistTabItems`).
- * **Popular** (Songs with no Popular list) lists every song of the artist in the sort chosen for
+ * foot, Follow beside Back, then Play and Shuffle, then the tabs (Core's `artistTabItems`).
+ * **Home** previews the library, releases and bio, revealing songs five at a time in the sort chosen for
  * artists, with Find in artist and the sort on one row at its top; **Discography** their
  * releases newest first, two covers to a row under pills for their kinds; **In Library**, while
  * the list mixes the Library's songs with streams, holds Your albums, then Your songs (Core's
@@ -243,7 +245,7 @@ function ArtistContent({ shown, openedIntegrated }: { shown: Shown; openedIntegr
  * has of theirs that the Library lacks join the albums and songs by themselves, and Play,
  * Shuffle and taps play the mixed list; otherwise the page shows the Library alone. Opened from
  * a list that knows the artist, the head is there on the first frame and the rest follows once
- * read. The artist's Songs screen route opens this page too, on Popular. Scrolled past, the tabs
+ * read. The artist's Songs screen route opens this page too, on Home. Scrolled past, the tabs
  * pin under Back, and a sideways swipe across the content changes tabs (`ArtistTabSwipe`).
  */
 export default function ArtistScreen() {
@@ -266,7 +268,7 @@ export default function ArtistScreen() {
       detail={shown}
       noun="artist"
       compactTitle={({ artist }) => artist.name}
-      actions={({ artist }) => <FollowPill artist={artist} />}
+      actions={followAction}
       overlayHeader
       cover={({ artist }) => artist.artworkPath}
     >
