@@ -17,6 +17,15 @@
  */
 import * as before from "./before2248/searchCatalog.ts";
 import { createSearchCatalog, type SearchEntry } from "../src/index.ts";
+import {
+  compareRows,
+  entryOf,
+  KEYSTROKES,
+  type Row,
+  searchLibrary,
+  type Source,
+  SOURCES,
+} from "./searchLibrary.ts";
 
 /** What a Library change cost: ms, entries prepared, and entries filed in the lookup (#2248 only). */
 export interface WriteCost {
@@ -36,8 +45,8 @@ export interface WriteTaxRun {
 }
 
 export type Catalogs = "before" | "after";
-export type WriteTaxWork = Exclude<keyof WriteTaxRun, "keystrokes">;
-export const WRITE_TAX_WORK: readonly WriteTaxWork[] = [
+type WriteTaxWork = Exclude<keyof WriteTaxRun, "keystrokes">;
+const WRITE_TAX_WORK: readonly WriteTaxWork[] = [
   "build",
   "batch",
   "tagEdit",
@@ -48,64 +57,15 @@ export const WRITE_TAX_WORK: readonly WriteTaxWork[] = [
 const STEP_ENTRIES = 250;
 const BATCH = 200;
 
-interface Row {
-  readonly id: number;
-  readonly name: string;
-  readonly also?: readonly string[];
-}
-
-const syllables = ["la", "lo", "ve", "ri", "ka", "mo", "ne", "sa", "ti", "be", "yo", "cé"];
-
-/** A synthetic Library of [songs] songs, the same for the same [songs]. */
-export const writeTaxLibrary = (songs: number) => {
-  let seed = 7;
-  const pick = (): string => {
-    seed = (seed * 16_807) % 2_147_483_647;
-    return syllables[seed % syllables.length]!;
-  };
-  const name = (words: number): string =>
-    Array.from({ length: words }, () => pick() + pick()).join(" ");
-  const rows = (count: number, words: number, also = 0): Row[] =>
-    Array.from({ length: count }, (_, id) => ({
-      id,
-      name: name(words),
-      ...(also === 0 ? {} : { also: Array.from({ length: also }, () => name(2)) }),
-    }));
-  const library = {
-    artists: rows(Math.ceil(songs / 25), 2),
-    albums: rows(Math.ceil(songs / 10), 3, 1),
-    songs: rows(songs, 3, 2),
-    playlists: rows(200, 2),
-    genres: rows(300, 1),
-  };
-  // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh array
-  library.songs.sort(compareRows);
+/** A synthetic Library of [songs] songs, and a scan batch's titles, the same for the same [songs]. */
+const writeTaxLibrary = (songs: number) => {
+  const { library, name } = searchLibrary(songs);
   // A scan batch's titles, drawn once so both catalogs patch the same rows.
   const renamed = Array.from({ length: BATCH }, () => name(3));
   return { library, renamed };
 };
 
-type Source = keyof ReturnType<typeof writeTaxLibrary>["library"];
-const SOURCES: readonly Source[] = ["artists", "albums", "songs", "playlists", "genres"];
-const KIND: Record<Source, SearchEntry["kind"]> = {
-  artists: "artist",
-  albums: "album",
-  songs: "song",
-  playlists: "playlist",
-  genres: "genre",
-};
-const entryOf =
-  (source: Source) =>
-  (row: Row): SearchEntry => ({ kind: KIND[source], name: row.name, also: row.also });
 const keyOf = (row: Row): number => row.id;
-const compareRows = (a: Row, b: Row): number => a.name.localeCompare(b.name) || a.id - b.id;
-
-const KEYSTROKES = [
-  ..."abcdefghijklmnopqrstuvwxyz",
-  ...["love", "night", "beyonce"].flatMap((word) =>
-    Array.from({ length: word.length - 1 }, (_, end) => word.slice(0, end + 2)),
-  ),
-];
 
 /** One run on [catalogs]: a fresh build, then each incremental change on it. */
 export const writeTaxRun = (catalogs: Catalogs, songs: number): WriteTaxRun => {

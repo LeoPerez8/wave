@@ -154,7 +154,7 @@ export const parseClockOffset = (csv: string): number => {
 };
 
 /** The trace processor Perfetto's Python package downloaded, unless TRACE_PROCESSOR names one. */
-export const traceProcessor = (): string => {
+const traceProcessor = (): string => {
   if (process.env.TRACE_PROCESSOR) return process.env.TRACE_PROCESSOR;
   const dir = join(homedir(), ".local", "share", "perfetto", "prebuilts");
   const found = readdirSync(dir).find((name) => name.startsWith("trace_processor_shell"));

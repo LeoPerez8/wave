@@ -4,6 +4,7 @@ import { processColor, type NativeSyntheticEvent, type ViewProps } from "react-n
 import type { NativeMenuPlan } from "@wave/core";
 
 import { useLocalisation } from "@/localisation/localisation";
+import { markLongPressMenu } from "@/perf/longPressMenuTiming";
 import { PERF_ENABLED, perfMark } from "@/perf/perf";
 import { useLongPressDelayMs } from "@/settings/longPressDelay";
 import { useThemeColor } from "@/theme/useThemeColor";
@@ -203,22 +204,7 @@ export function HomeViewport({
           );
           return;
         }
-        if (e.phase) {
-          perfMark("menu." + e.phase, JSON.stringify({ gesture: e.gesture, atMs: e.atMs }));
-          return;
-        }
-        perfMark(
-          "interaction",
-          JSON.stringify({
-            id: e.gesture,
-            kind: "longPressMenu",
-            origin: "hold",
-            outcome: e.drawMs === undefined ? "failed" : "settled",
-            inputMs: e.inputMs,
-            contentMs: e.readyMs,
-            drawMs: e.drawMs,
-          }),
-        );
+        markLongPressMenu(e);
       }}
       onAction={({ nativeEvent: event }) => {
         if (event.requestId <= lastRequest.current) return;

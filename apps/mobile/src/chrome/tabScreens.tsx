@@ -44,6 +44,7 @@ import { useThemeColor } from "@/theme/useThemeColor";
 
 import { childStateOf, HeldRootState, sameOptions } from "./navigationState";
 import { sameRouteParams } from "./routeParams";
+import { tabModeFor, usesNativeTabHost } from "./tabMode";
 import { attachedOnUi } from "./uiTabSwitch";
 
 /**
@@ -63,10 +64,6 @@ import { attachedOnUi } from "./uiTabSwitch";
  * controlled comparisons. Other platforms keep Core's default tab mode.
  */
 const TAB_PLATFORM = Platform.OS;
-export const tabModeFor = (platform: string, configured: string | undefined) =>
-  configured ?? (platform === "android" ? "ui-switch" : undefined);
-export const usesNativeTabHost = (platform: string, uiSwitch: boolean) =>
-  platform === "android" && uiSwitch;
 
 export const TAB_SCREENS = tabScreensOf(
   tabModeFor(TAB_PLATFORM, process.env.EXPO_PUBLIC_WAVE_TABS),

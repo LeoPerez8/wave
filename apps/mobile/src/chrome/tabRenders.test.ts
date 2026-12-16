@@ -11,6 +11,8 @@ import { useScreenKey } from "../lib/screenKey.ts";
 
 import { loadWithStubs, nativeStubs, stubModule } from "../perf/renderHarness.ts";
 
+import { tabModeFor, usesNativeTabHost } from "./tabMode.ts";
+
 // A tab switch hands every kept tab to the tab renderer again: expo-router's `TabSlot` renders
 // on each navigation and calls each tab's `descriptor.render()`, which returns new elements,
 // and in a bundle that freezes hidden tabs, react-native-screens lets the tab being left render
@@ -32,7 +34,7 @@ const harness = {
 };
 Object.assign(globalThis, { __tabRendersTest: harness });
 
-const [{ renderTabScreens, tabModeFor, usesNativeTabHost }, ui] = await loadWithStubs<
+const [{ renderTabScreens }, ui] = await loadWithStubs<
   [typeof import("./tabScreens.tsx"), typeof import("./uiTabSwitch.ts")]
 >([import.meta.resolve("./tabScreens.tsx"), import.meta.resolve("./uiTabSwitch.ts")], {
   ...nativeStubs(),
