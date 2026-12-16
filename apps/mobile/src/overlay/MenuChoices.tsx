@@ -4,7 +4,7 @@ import { useContext, useLayoutEffect, useState, type ReactNode, type ContextType
 import { View } from "react-native";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 import Animated, { useAnimatedStyle } from "react-native-reanimated";
-import { SheetExpansionContext, SheetDragContext } from "./sheetDrag";
+import { SheetExpansionContext, SheetDragContext, type SheetDrag } from "./sheetDrag";
 
 import { CELL, grid } from "@/catalog/grid";
 import { useLocalisation } from "@/localisation/localisation";
@@ -127,12 +127,13 @@ export function MenuChoices({
   }, [expandable, register]);
   const [atTop, setAtTop] = useState(true);
   const drag = useContext(SheetDragContext);
-  const pan = usePanGesture({
-    ...drag,
+  // The Worklets transform cannot compile object spreads inside gesture configs.
+  const panConfig: SheetDrag = Object.assign({}, drag, {
     enabled: atTop && !!drag,
     // Release an upward drag to the native scroll view once the sheet is open.
     failOffsetY: [expandable && !sheet.expanded ? -1_000_000 : -CELL, 1_000_000],
-  });
+  } satisfies SheetDrag);
+  const pan = usePanGesture(panConfig);
   const showsMore = !sheet && !expanded && more.length > 0;
   const entries = expanded || expandable ? [...common, ...more] : common;
   const rows = entries.length + (showsMore ? 1 : 0);
