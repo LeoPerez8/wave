@@ -16,6 +16,7 @@ import { useNetworkSignal } from "@/playback/networkSignal";
 import { playDownloadedSongs, usePlayDownloadedSongs } from "@/playback/playDownloadedSongs";
 import { playbackState } from "@/playback/Player";
 import { holdPlayingActionsWithoutSlots } from "@/playback/holdPlayingActions";
+import { useCoverGestures } from "@/settings/coverGestures";
 
 import { HoldSkipLabel, restartSong, useHoldSkip } from "./HoldSkip";
 
@@ -76,7 +77,8 @@ function TransportSlot({ children }: { children: ReactNode }) {
  * the slot's button, or null while it's empty). Previous restarts the track
  * after its first three seconds (Core's queue engine decides), like Apple
  * Music. Held (story 38d), play/pause opens the playing song's menu, as the
- * header's ⋮ does (#1627), and Previous / Next jump 5 seconds back / forward
+ * header's ⋮ does (#1627), unless Cover gestures gave that hold to the cover
+ * (#2347): then a hold is a tap. Previous / Next jump 5 seconds back / forward
  * while the finger stays down, with the total over the button. Screen
  * readers get Restart on play/pause and the jumps as actions. In edit mode
  * ([editing]) the three dim and take no touches, and screen readers skip them.
@@ -103,6 +105,9 @@ export function Transport({
   const ask = signal === "back" && !playing;
   const back = useHoldSkip("back");
   const forward = useHoldSkip("forward");
+  // With Cover gestures on, the cover opens the menu: play/pause has no long press, so a
+  // hold plays or pauses on lift.
+  const coverHolds = useCoverGestures();
   return (
     <View style={BAND_REACH}>
       <View className="flex-row items-center justify-between">
@@ -139,7 +144,7 @@ export function Transport({
             icon={playing ? IconPlayerPauseFilled : IconPlayerPlayFilled}
             label={playing ? strings.playbackText.pause : strings.playbackText.play}
             onPress={togglePlayPause}
-            onLongPress={holdPlayingActionsWithoutSlots}
+            onLongPress={coverHolds ? undefined : holdPlayingActionsWithoutSlots}
             accessibilityActions={[{ name: "restart", label: strings.playbackText.restartTheSong }]}
             onAccessibilityAction={restartSong}
             iconSize={CELL * 6}

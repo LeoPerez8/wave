@@ -3298,6 +3298,15 @@ export type { DiscoverMixesBuild } from "./discoverMixes.ts";
 export { discoverMixesRerun, rerankedDiscoverMixes } from "./mixRerank.ts";
 export type { DiscoverMixesRerun } from "./mixRerank.ts";
 export { isSliderStep, sliderStep, sliderStepLabel } from "./mixSliders.ts";
+export {
+  COVER_GESTURES_SETTING,
+  DOUBLE_TAP_MS,
+  coverDoubleTap,
+  createCoverTaps,
+  readCoverGestures,
+  writeCoverGestures,
+} from "./coverGestures.ts";
+export type { CoverDoubleTap, CoverTaps } from "./coverGestures.ts";
 export { createStarPop } from "./starPop.ts";
 export type { StarPop } from "./starPop.ts";
 export { playingStarSubject } from "./playingStar.ts";

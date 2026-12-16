@@ -170,6 +170,8 @@ const [{ PlayerView }] = await loadWithStubs<[typeof import("./PlayerView.tsx")]
       `export const openAlbum = () => {}; export const useCurrentPath = () => "/";`,
     ),
     "@/overlay/alert": stubModule(`export const showError = () => {};`),
+    "@/settings/coverGestures": stubModule(`export const useCoverGestures = () => false;`),
+    "./CoverPress": stubModule(`export const CoverPress = ({ children }) => children;`),
     "@/settings/ytMusic": stubModule(`export const useYtMusicEnabled = () => true;`),
     "@/theme/useThemeColor": stubModule(
       `export const useThemeColor = (names) => Array.isArray(names) ? names.map(() => "#ffffff") : "#ffffff";`,
