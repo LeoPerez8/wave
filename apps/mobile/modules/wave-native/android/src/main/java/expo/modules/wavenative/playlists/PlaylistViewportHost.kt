@@ -64,7 +64,7 @@ class PlaylistViewportHost(
   private val covers: PlaylistCovers,
   private val events: PlaylistViewportEvents,
 ) : FrameLayout(context) {
-  val list = RecyclerView(context)
+  val list: RecyclerView = LeavingList(context)
   private val manager = GridLayoutManager(context, 1)
   private val density = resources.displayMetrics.density
   private val adapter = Rows()
@@ -106,6 +106,33 @@ class PlaylistViewportHost(
   }
 
   private fun dp(value: Int) = (value * density).toInt()
+
+  /**
+   * The list, held still while the screen it sits in leaves. react-native-screens marks every
+   * view of a leaving screen as transitioning (`startViewTransition`, recursively) so the exit
+   * animation keeps drawing what React unmounts. A transitioning child keeps its parent when it
+   * is detached, so the first layout under the animation (React removing the head or foot)
+   * handed attached rows to the pool, and RecyclerView threw "Scrapped or attached views may not
+   * be recycled". The rows are the list's own, never React's: it marks none of them and stops
+   * laying out instead, which keeps the rows on screen until the transition ends or is cancelled.
+   */
+  private class LeavingList(context: Context) : RecyclerView(context) {
+    private var leaving = false
+
+    override fun startViewTransition(view: View) {
+      if (view.parent !== this || leaving) return
+      leaving = true
+      suppressLayout(true)
+    }
+
+    override fun endViewTransition(view: View) {
+      super.endViewTransition(view)
+      if (!leaving) return
+      leaving = false
+      suppressLayout(false)
+      requestLayout()
+    }
+  }
 
   // Slots: the React head and foot, laid out by React, carried by one cell each.
 

@@ -121,6 +121,47 @@ class PlaylistViewportHostTest {
     assertEquals(1, scrollers(host))
   }
 
+  /** What react-native-screens' `Screen.startRemovalTransition` does to a leaving screen's views. */
+  private fun startScreenRemoval(parent: ViewGroup) {
+    for (i in 0 until parent.childCount) {
+      val child = parent.getChildAt(i)
+      parent.startViewTransition(child)
+      if (child is ViewGroup) startScreenRemoval(child)
+    }
+  }
+
+  /** And `Screen.endRemovalTransition`, when the exit animation ends or the removal is cancelled. */
+  private fun endScreenRemoval(parent: ViewGroup) {
+    for (i in 0 until parent.childCount) {
+      val child = parent.getChildAt(i)
+      parent.endViewTransition(child)
+      if (child is ViewGroup) endScreenRemoval(child)
+    }
+  }
+
+  @Test fun aLeavingScreenKeepsItsRowsAndReactRemovingTheHeadRecyclesNoAttachedRow() {
+    host.setSlot(0, head(300))
+    host.setSlot(1, head(60))
+    rows(40)
+    val shown = (0 until host.list.childCount).map(host.list::getChildAt)
+    val screen = host.parent as ViewGroup
+    startScreenRemoval(screen)
+    // React unmounts the leaving screen: its head and foot go while the exit animation runs.
+    host.setSlot(0, null)
+    host.setSlot(1, null)
+    host.list.requestLayout()
+    settle()
+    // The leaving screen shows what it had, and no row was detached under the transition.
+    assertEquals(shown, (0 until host.list.childCount).map(host.list::getChildAt))
+    // A cancelled removal (or a list kept past it) lays out again, with every row recyclable.
+    endScreenRemoval(screen)
+    settle()
+    assertEquals(PlaylistViewportHost.ROW, host.list.getChildViewHolder(host.list.getChildAt(0)).itemViewType)
+    host.list.scrollToPosition(39)
+    settle()
+    assertEquals("Song 39", (rowView(39) as ViewGroup).findTitle())
+  }
+
   @Test fun aDownloadTickBindsOnlyTheRowsProgress() {
     rows(20)
     binds.clear()
