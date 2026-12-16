@@ -1,9 +1,8 @@
 /**
  * The update service's routes, over `UpdateStorage`, which R2 implements in production
- * (worker.ts) and memory in the tests. They answer GET only. The one write is the notes
- * history a read rebuilds from the stored notes; the binding itself can write and delete, so
- * that limit is this code's, not R2's. A verified update pass skips the address limits
- * (limits.ts). See README.md.
+ * (worker.ts) and memory in the tests. They answer GET only and write nothing: `UpdateStorage`
+ * can only read, though the binding itself can write and delete. A verified update pass skips the
+ * address limits (limits.ts). See README.md.
  */
 
 import { desktopRouteOf, serveDesktop } from "./desktopRoute.ts";
@@ -17,16 +16,14 @@ import {
 import {
   type Channel,
   type LatestUpdate,
-  type NotesHistory,
-  type ReleaseNotes,
   type SignedManifest,
   type StoredUpdate,
   assetKey,
   isChannel,
   latestApkKey,
   latestKey,
-  notesHistoryKey,
-  notesPrefix,
+  NOTES_WINDOW,
+  notesAnswerKey,
   updateKey,
 } from "./layout.ts";
 import {
@@ -51,18 +48,6 @@ export interface UpdateStorage {
     text(): Promise<string>;
     readonly httpMetadata?: { readonly contentType?: string };
   } | null>;
-  list(options: { prefix: string; cursor?: string }): Promise<
-    {
-      /** `uploaded` is when the object was written, which R2's listing carries. */
-      readonly objects: readonly { readonly key: string; readonly uploaded: Date }[];
-    } & ({ readonly truncated: true; readonly cursor: string } | { readonly truncated: false })
-  >;
-  /** Only the notes history is written here, when it's absent (`notesHistory`). */
-  put(
-    key: string,
-    value: string,
-    options: { readonly httpMetadata: { readonly contentType: string } },
-  ): Promise<unknown>;
 }
 
 // The headers every answer to expo-updates' check carries; max-age=0 so a phone always asks.
@@ -144,77 +129,54 @@ const assetRoute = async (
   });
 };
 
-/** Each release with notes on the channel, and when its notes file was written. */
-const publishedVersions = async (
-  storage: UpdateStorage,
-  prefix: string,
-): Promise<{ version: string; uploaded: Date }[]> => {
-  const versions: { version: string; uploaded: Date }[] = [];
-  let cursor: string | undefined;
-  do {
-    const page = await storage.list(cursor === undefined ? { prefix } : { prefix, cursor });
-    for (const { key, uploaded } of page.objects)
-      versions.push({ version: key.slice(prefix.length, -".json".length), uploaded });
-    cursor = page.truncated ? page.cursor : undefined;
-  } while (cursor !== undefined);
-  return versions;
-};
+const NOTES_HEADERS = { "content-type": "application/json", "cache-control": "private, max-age=0" };
 
-/** The channel's notes history built from each notes file: a read per release, so done once. */
-const builtNotesHistory = async (
-  storage: UpdateStorage,
-  channel: Channel,
-): Promise<NotesHistory> => {
-  const prefix = notesPrefix(channel);
-  const releases = await Promise.all(
-    (await publishedVersions(storage, prefix)).map(async ({ version, uploaded }) => {
-      const object = await storage.get(`${prefix}${version}.json`);
-      if (!object) return [];
-      const notes = JSON.parse(await object.text()) as ReleaseNotes;
-      return [{ version, date: uploaded.toISOString(), notes }];
-    }),
-  );
-  return releases.flat();
-};
+/** A complete line of the stored answer: one release's JSON, its version first. */
+const RELEASE_LINE = /^\{"version":"([^"]*)"/;
 
 /**
- * The channel's notes history: the stored one, which publishing notes keeps current, in one read.
- * When it's absent or unreadable it's built from the notes files and stored for the next ask.
+ * The notes of the channel's releases after `from` and up to `to`, newest first, from the answer
+ * publishing notes stored (layout.ts, `notesAnswer`). The whole history is that answer sent as it
+ * is. Any other ask reads only its first `NOTES_WINDOW` bytes and picks complete lines by their
+ * version, parsing none, so no ask costs more however long the history grows.
  */
-const notesHistory = async (storage: UpdateStorage, channel: Channel): Promise<NotesHistory> => {
-  const key = notesHistoryKey(channel);
-  const stored = await storage.get(key);
-  if (stored) {
-    try {
-      return JSON.parse(await stored.text()) as NotesHistory;
-    } catch {
-      console.error(`update service: ${key} can't be read, so it's built again`);
-    }
-  }
-  const history = await builtNotesHistory(storage, channel);
-  await storage.put(key, JSON.stringify(history), {
-    httpMetadata: { contentType: "application/json" },
-  });
-  return history;
-};
-
 const notesRoute = async (url: URL, storage: UpdateStorage): Promise<Response> => {
   const channel = url.searchParams.get("channel") ?? "";
   if (!isChannel(channel)) return refuse("Unknown channel");
-  // No `from` asks for the channel's whole history.
+  // No `from` asks for the channel's whole history, and so does 0.0.0, as Version History asks.
   const fromParam = url.searchParams.get("from");
-  const from = fromParam === null ? Number.NEGATIVE_INFINITY : versionOrder(fromParam);
+  const from = fromParam === null ? 0 : versionOrder(fromParam);
   if (from === null) return refuse("Not a version to count from");
   const toParam = url.searchParams.get("to");
   const to = toParam === null ? Number.POSITIVE_INFINITY : versionOrder(toParam);
   if (to === null) return refuse("Not a version to count up to");
 
-  const releases = (await notesHistory(storage, channel))
-    .map((release) => ({ release, order: versionOrder(release.version) ?? -1 }))
-    .filter(({ order }) => order >= 0 && order > from && order <= to)
-    .toSorted((a, b) => b.order - a.order)
-    .map(({ release: { version, date, notes } }) => ({ version, date, notes }));
-  return Response.json({ releases }, { headers: { "cache-control": "private, max-age=0" } });
+  const key = notesAnswerKey(channel);
+  const asksWholeHistory = from === 0 && toParam === null;
+  const stored = await storage.get(
+    key,
+    asksWholeHistory ? undefined : { range: { offset: 0, length: NOTES_WINDOW } },
+  );
+  if (!stored) {
+    // Publishing notes writes it; until then, an ask is a failed fetch the app tries again.
+    console.error(`update service: ${key} is missing (apps/updates/README.md, Notes)`);
+    return new Response("No notes yet", { status: 503, headers: NOTES_HEADERS });
+  }
+  if (asksWholeHistory) return new Response(stored.body, { headers: NOTES_HEADERS });
+
+  const lines = (await stored.text()).split("\n");
+  // What follows the last newline is a release the window cut, or nothing.
+  lines.pop();
+  const picked: string[] = [];
+  for (const line of lines) {
+    const version = RELEASE_LINE.exec(line)?.[1];
+    if (version === undefined) continue;
+    const order = versionOrder(version) ?? 0;
+    // Newest first, so every line after this one is older still.
+    if (order <= from) break;
+    if (order <= to) picked.push(line.endsWith(",") ? line.slice(0, -1) : line);
+  }
+  return new Response(`{"releases":[${picked.join(",")}]}`, { headers: NOTES_HEADERS });
 };
 
 const apkRoute = async (url: URL, storage: UpdateStorage): Promise<Response> => {

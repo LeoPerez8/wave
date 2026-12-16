@@ -51,3 +51,42 @@ export const wranglerBucket = (): DesktopBucket => {
     },
   };
 };
+
+/** An object in the bucket, as Cloudflare's API lists it. */
+export interface ListedObject {
+  readonly key: string;
+  readonly size: number;
+  readonly uploaded: Date;
+}
+
+/**
+ * Every object under [prefix], through Cloudflare's API, as wrangler can't list a bucket. Null
+ * without CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID.
+ */
+export const listBucket = async (prefix: string): Promise<ListedObject[] | null> => {
+  const token = process.env["CLOUDFLARE_API_TOKEN"];
+  const account = process.env["CLOUDFLARE_ACCOUNT_ID"];
+  if (!token || !account) return null;
+  const listed: ListedObject[] = [];
+  let cursor = "";
+  for (;;) {
+    const url = new URL(
+      `https://api.cloudflare.com/client/v4/accounts/${account}/r2/buckets/${BUCKET}/objects`,
+    );
+    url.searchParams.set("prefix", prefix);
+    url.searchParams.set("per_page", "1000");
+    if (cursor) url.searchParams.set("cursor", cursor);
+    const page = (await (
+      await fetch(url, { headers: { authorization: `Bearer ${token}` } })
+    ).json()) as {
+      success: boolean;
+      result: { key: string; size: number; last_modified: string }[];
+      result_info?: { cursor?: string; is_truncated?: boolean };
+    };
+    if (!page.success) throw new Error("Couldn't list the bucket");
+    for (const { key, size, last_modified } of page.result)
+      listed.push({ key, size, uploaded: new Date(last_modified) });
+    if (!page.result_info?.is_truncated || !page.result_info.cursor) return listed;
+    cursor = page.result_info.cursor;
+  }
+};

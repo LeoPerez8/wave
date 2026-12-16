@@ -17,6 +17,9 @@
     "apps/updates/scripts/publish.ts",
     // The one-off desktop cleanup runs by path (apps/updates/README.md, What R2 holds).
     "apps/updates/scripts/desktop-retention.ts",
+    // The notes answer's backfill and its CPU bench run by path (apps/updates/README.md, Notes).
+    "apps/updates/scripts/notes-answer.ts",
+    "apps/updates/scripts/notes-cpu.ts",
     "scripts/ci/previous-tag.ts",
     "scripts/ci/merged-prs.ts",
     "scripts/genre-pilot/audit-profile-coverage.ts",
