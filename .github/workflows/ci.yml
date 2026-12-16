@@ -355,6 +355,8 @@ jobs:
         id: fix
         if: env.IS_SAME_REPO_PR == 'true'
         continue-on-error: true
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: scripts/ci/step.sh "Autofix lockfile and formatting" scripts/ci/autofix.sh "$RUNNER_TEMP/autofix/autofix.patch"
 
       - name: Keep the patch
