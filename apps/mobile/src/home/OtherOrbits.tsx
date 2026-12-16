@@ -1,6 +1,5 @@
 import {
   HOME_TITLE_FLOW,
-  ICON,
   RADIUS,
   editOtherOrbitsChoice,
   fullRadius,
@@ -10,7 +9,6 @@ import {
   type OtherOrbitsEditEntry,
   type ServedOrbit,
 } from "@wave/core";
-import IconPlayerPlay from "@tabler/icons-react-native/IconPlayerPlay";
 import { memo, useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useWindowDimensions, View } from "react-native";
 import {
@@ -27,7 +25,6 @@ import { SongCard } from "@/catalog/cards/SongCard";
 import { CELL } from "@/catalog/grid";
 import { TitledSection } from "@/catalog/TitledSection";
 import { ArrangementEditor } from "@/components/ArrangementEditor";
-import { IconButton } from "@/components/IconButton";
 import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 import { WaveMark, type WaveFlow } from "@/components/WaveMark";
@@ -212,8 +209,8 @@ function useOrbitTiles(orbit: ServedOrbit, selection: HomeSelection) {
 }
 
 /**
- * One person's carousel: their photo, name (with their Listening now line
- * under it) and ▷ over the 9 songs of their orbit. A tap on a song starts a
+ * One person's carousel: their photo and name (with their Listening now line
+ * under it) over the 9 songs of their orbit. A tap on a song starts a
  * Magic Queue from it; a long press opens its menu, whose Magic Queue starts
  * the same one, and which offers Select. While Home selects, a tap checks the song.
  */
@@ -233,39 +230,29 @@ const OrbitCarousel = memo(
     const text = strings.home.otherOrbits;
     return (
       <View style={{ gap: CELL * 1.5 }}>
-        <View className="flex-row items-center" style={{ gap: CELL }}>
-          {/* The photo and the name each play the orbit; the line under the name is its own button. */}
-          <View className="shrink flex-row items-center" style={{ gap: CELL * 1.5 }}>
+        {/* The photo and the name each play the orbit; the line under the name is its own button. */}
+        <View className="flex-row items-center" style={{ gap: CELL * 1.5 }}>
+          <Press
+            accessible={false}
+            importantForAccessibility="no-hide-descendants"
+            onPress={() => startOrbitQueue(orbit, "all")}
+            depth={0.02}
+          >
+            <AccountPhoto name={orbit.name} photoUrl={orbit.photo} size={HEAD_PHOTO} />
+          </Press>
+          <View className="shrink">
             <Press
-              accessible={false}
-              importantForAccessibility="no-hide-descendants"
+              accessibilityRole="button"
+              accessibilityLabel={text.play(orbit.name)}
               onPress={() => startOrbitQueue(orbit, "all")}
               depth={0.02}
             >
-              <AccountPhoto name={orbit.name} photoUrl={orbit.photo} size={HEAD_PHOTO} />
+              <Text variant="body" weight={600} numberOfLines={1}>
+                {orbit.name}
+              </Text>
             </Press>
-            <View className="shrink">
-              <Press
-                accessibilityRole="button"
-                accessibilityLabel={text.play(orbit.name)}
-                onPress={() => startOrbitQueue(orbit, "all")}
-                depth={0.02}
-              >
-                <Text variant="body" weight={600} numberOfLines={1}>
-                  {orbit.name}
-                </Text>
-              </Press>
-              {line === null ? null : <ListeningLineRow orbit={orbit} line={line} />}
-            </View>
+            {line === null ? null : <ListeningLineRow orbit={orbit} line={line} />}
           </View>
-          <IconButton
-            icon={IconPlayerPlay}
-            label={text.play(orbit.name)}
-            size={CELL * 2}
-            iconSize={ICON.small.size}
-            hitSlop={CELL * 2}
-            onPress={() => startOrbitQueue(orbit, "all")}
-          />
         </View>
         <OrbitSongs orbit={orbit} covers={covers} selection={selection} />
       </View>
