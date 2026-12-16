@@ -86,7 +86,7 @@ export interface HomeCardMenu {
   readonly run: (action: string) => void;
 }
 
-export const MAX_HOME_CARDS = 240;
+const MAX_HOME_CARDS = 240;
 const MAX_CARD_TEXT = 2_048;
 const boundedText = (value: string, max = MAX_CARD_TEXT): boolean =>
   value.length > 0 && value.length <= max;

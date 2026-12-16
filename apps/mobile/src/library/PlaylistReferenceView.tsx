@@ -21,6 +21,7 @@ import { songsWithIds } from "@/library/sectionSongs";
 import { currentPlaylists, knownPlaylists } from "@/library/playlists";
 import { useLocalisation } from "@/localisation/localisation";
 import { WaveAccount } from "@/native/waveAccount";
+import { markLongPressMenu } from "@/perf/longPressMenuTiming";
 import { perfMark } from "@/perf/perf";
 import { songMenuActions, useItemActions } from "@/playback/itemActions";
 import { playTarget } from "@/playback/playTarget";
@@ -252,23 +253,8 @@ function BoundTarget({
         descriptor={descriptor}
         style={StyleSheet.absoluteFill}
         onTiming={({ nativeEvent: e }) => {
-          if (e.phase) {
-            if (e.phase === "open") latestMenu = Math.max(latestMenu, e.gesture);
-            perfMark("menu." + e.phase, JSON.stringify({ gesture: e.gesture, atMs: e.atMs }));
-            return;
-          }
-          perfMark(
-            "interaction",
-            JSON.stringify({
-              id: e.gesture,
-              kind: "longPressMenu",
-              origin: "hold",
-              outcome: e.drawMs === undefined ? "failed" : "settled",
-              inputMs: e.inputMs,
-              contentMs: e.readyMs,
-              drawMs: e.drawMs,
-            }),
-          );
+          if (e.phase === "open") latestMenu = Math.max(latestMenu, e.gesture);
+          markLongPressMenu(e);
         }}
         onCommand={async ({ nativeEvent: e }) => {
           const shown = active.current;
