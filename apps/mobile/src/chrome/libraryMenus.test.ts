@@ -97,7 +97,7 @@ test("Favorites' menu has its Download, or Cancel and Pause while its songs are 
   assert.deepEqual(
     rows(librarySectionMenu(favorites, "/library", { ...idle, onItsWay: true, paused: true }))
       .map(([action]) => action)
-      .filter((action) => /Downloads$/.test(action!)),
+      .filter((action) => action!.endsWith("Downloads")),
     ["resumeDownloads"],
   );
   // Nothing to download, or facts not read yet: no download entries.

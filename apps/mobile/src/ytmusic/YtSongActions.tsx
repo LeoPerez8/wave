@@ -8,6 +8,7 @@ import {
   ytSongCredit,
   ytSongMenu,
   type YtDownloadStatus,
+  type YtDownloads,
   type SwipeSettings,
   type FavoriteSource,
   type PlaylistPlace,
@@ -230,6 +231,7 @@ export const ytSongMenuInputsNow = (
   { playlistItem, onSelect }: YtSongMenuOptions,
   find: FindInLibrary | null,
   missingSound: boolean,
+  jobs?: YtDownloads,
 ): {
   readonly artists: StreamedArtistLink<ArtistRow> | undefined;
   readonly options: YtSongActionOptions;
@@ -248,7 +250,7 @@ export const ytSongMenuInputsNow = (
   return {
     artists,
     options: ytSongOptionsNow(song, plan, find ?? (() => null), currentPath()),
-    download: ytDownloadStatusNow(song.videoId),
+    download: ytDownloadStatusNow(song.videoId, jobs),
     inLibrary: find === null || find(song) !== null,
   };
 };
