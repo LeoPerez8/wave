@@ -126,6 +126,8 @@ export interface WhatsNewState {
   readonly now: number;
   /** When the last fetch failed, in this launch; null when none has. */
   readonly lastFailureAt: number | null;
+  /** Show What's New (Settings › Version History) is on. */
+  readonly wanted: boolean;
 }
 
 /**
@@ -140,6 +142,14 @@ const retryIsDue = ({ now, lastFailureAt }: WhatsNewState): boolean =>
   now < lastFailureAt ||
   now - lastFailureAt >= WHATS_NEW_RETRY_MS;
 
+/** The synced key of Show What's New (Settings › Version History). */
+export const SHOW_WHATS_NEW_SETTING = "settings.showWhatsNew";
+
+/** Show What's New: on unless turned off. */
+export const readShowWhatsNew = (stored: string | null): boolean => stored !== "off";
+
+export const storedShowWhatsNew = (on: boolean): string => (on ? "on" : "off");
+
 /**
  * What to do now about the card. Seen moves only when the card is dismissed (or there's nothing to
  * say), so a JS reload neither loses the card nor brings back a dismissed one, and a version older
@@ -151,6 +161,8 @@ export const nextWhatsNewStep = (state: WhatsNewState): WhatsNewStep => {
   const seen = state.seenVersion === null ? null : versionOrder(state.seenVersion);
   if (seen === null) return "remember";
   if (running <= seen) return "finished";
+  // Off, a new version counts as seen at once, so turning it back on brings up no old notes.
+  if (!state.wanted) return "remember";
   if (state.showing) return state.nowPlayingShown ? "hide" : "wait";
   if (state.fetching || !state.visible) return "wait";
   if (!state.notesReady) return retryIsDue(state) ? "fetch" : "wait";

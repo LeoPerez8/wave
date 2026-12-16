@@ -5,6 +5,13 @@ export const versionHistoryEn = {
   empty: "No versions to show yet.",
   failed: "Couldn't load the version history.",
   tryAgain: "Try Again",
+  /** The heading of the section that holds Show What's New, at the top of the page. */
+  updatesHead: "Updates",
+  /** Whether an update opens the What's New card. */
+  showWhatsNew: "Show What's New",
+  /** The note under Show What's New. */
+  showWhatsNewNote:
+    "After an update, a card says what changed. With this off, every version's notes are still here.",
   /** The heading of the section that holds Send logs to Leo, at the top of the page. */
   logsHead: "Logs",
   sendLogs: "Send logs to Leo",
