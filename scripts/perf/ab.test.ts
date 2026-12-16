@@ -6,6 +6,7 @@ import {
   compareArms,
   formatComparisonTable,
   mannWhitney,
+  notIdleSteps,
   sampleOf,
   spread,
   type ArmStep,
@@ -110,6 +111,30 @@ describe("compareArms", () => {
       rows[0]?.metrics.find((m) => m.metric === "uiMs")?.b?.n;
     assert.equal(ui(compareArms(arm(8), b)), 6);
     assert.equal(ui(compareArms(arm(8), b, true)), 12);
+  });
+
+  it("leaves out a step whose touch came before Wave went idle, busy or not", () => {
+    const notIdle = (s: ArmStep): ArmStep => ({
+      ...s,
+      step: { ...s.step, quiet: { reached: false, waitedMs: 30000, msPerS: 800, idle: null } },
+    });
+    const b = [...arm(14), ...arm(40).map(notIdle)];
+    const rows = compareArms(arm(8), b, true);
+    assert.equal(rows[0]?.metrics.find((m) => m.metric === "uiMs")?.b?.n, 6);
+    assert.equal(rows[0]?.metrics.find((m) => m.metric === "frameUiMs")?.b?.n, 6);
+  });
+});
+
+describe("notIdleSteps", () => {
+  it("counts each arm's steps played on a Wave that never went idle", () => {
+    const quiet = (reached: boolean): ArmStep => ({
+      step: step({ quiet: { reached, waitedMs: 3000, msPerS: reached ? 80 : 800, idle: null } }),
+      busy: false,
+    });
+    assert.deepEqual(notIdleSteps([quiet(true), quiet(false), quiet(false)]), {
+      notIdle: 2,
+      of: 3,
+    });
   });
 });
 

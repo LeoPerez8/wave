@@ -394,13 +394,30 @@ export const threadWork = (
 export const elapsedMs = (before: ThreadCpu | null, after: ThreadCpu | null): number | null =>
   before?.uptimeMs == null || after?.uptimeMs == null ? null : after.uptimeMs - before.uptimeMs;
 
+/** How a touch's wait for an idle Wave went, and each thread's rate at its end, in ms a second. */
+export interface Quiet {
+  readonly reached: boolean;
+  readonly waitedMs: number;
+  readonly msPerS: number;
+  readonly idle: ThreadWork | null;
+}
+
 /**
- * [work] less what the threads ran idle over [elapsedMs], at the [idle] rates (ms of CPU a
- * second) read just before the touch: a steady background (a timer, the perf build's own probe)
- * then counts in neither build's numbers. Not clamped at 0, so the noise averages out.
+ * [work] less what the threads ran idle over [elapsedMs], at the idle rates (ms of CPU a second)
+ * read just before the touch: a steady background (a timer, the perf build's own probe) then
+ * counts in neither build's numbers. Only once Wave went idle: a busy Wave's rate isn't an idle
+ * one, and taking it off gave negative work (#2258). Floored at 0, which keeps every median and
+ * rank above it as it was.
  */
-export const lessIdle = (work: ThreadWork, idle: ThreadWork, elapsedMs: number): ThreadWork => {
-  const less = (value: number, rate: number) => round(value - (rate * elapsedMs) / 1000);
+export const lessIdle = (
+  work: ThreadWork,
+  quiet: Pick<Quiet, "reached" | "idle">,
+  elapsedMs: number,
+): ThreadWork => {
+  const { idle } = quiet;
+  if (!quiet.reached || idle === null) return work;
+  const less = (value: number, rate: number) =>
+    Math.max(0, round(value - (rate * elapsedMs) / 1000));
   return {
     uiMs: less(work.uiMs, idle.uiMs),
     renderMs: less(work.renderMs, idle.renderMs),
@@ -423,6 +440,8 @@ export interface StepRecord extends StepMetrics {
   readonly wakeups?: Wakeups | null;
   /** The CPU time the step's touch cost each thread, tap to window end (touch steps only, #2258). */
   readonly threadWork?: ThreadWork | null;
+  /** The wait for an idle Wave before the touch (`ab` only). */
+  readonly quiet?: Quiet;
 }
 
 export interface Distribution {

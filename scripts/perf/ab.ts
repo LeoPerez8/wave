@@ -189,8 +189,20 @@ export interface ArmStep {
 }
 
 /**
+ * Whether a step's touch came on a Wave that never went idle: its work then holds whatever kept
+ * Wave busy (Normalize Volume's loudness meter, #2258), on either build, so it can't be compared.
+ */
+const notIdle = (step: StepRecord): boolean => step.quiet?.reached === false;
+
+/** How many of [steps] were played on a Wave that never went idle. */
+export const notIdleSteps = (steps: readonly ArmStep[]): { notIdle: number; of: number } => ({
+  notIdle: steps.filter((s) => notIdle(s.step)).length,
+  of: steps.length,
+});
+
+/**
  * Compares arm [a]'s steps with arm [b]'s, interaction by interaction. A step from a busy round
- * is left out unless [keepBusy].
+ * is left out unless [keepBusy]; a step played before Wave went idle always is.
  */
 export const compareArms = (
   a: readonly ArmStep[],
@@ -198,7 +210,8 @@ export const compareArms = (
   keepBusy = false,
 ): InteractionRow[] => {
   const keyOf = (step: StepRecord): string => `${step.scenario}/${step.measure}`;
-  const kept = (steps: readonly ArmStep[]) => steps.filter((s) => keepBusy || !s.busy);
+  const kept = (steps: readonly ArmStep[]) =>
+    steps.filter((s) => (keepBusy || !s.busy) && !notIdle(s.step));
   const keys = [...new Set([...a, ...b].map((s) => keyOf(s.step)))];
   return keys.map((interaction) => {
     const samples = (steps: readonly ArmStep[]) =>

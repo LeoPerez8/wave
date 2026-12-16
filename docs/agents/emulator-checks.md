@@ -188,7 +188,9 @@ It saves Wave's data once (as root) and turns the network off and the charger of
 rounds: A then B in odd rounds, B then A in even ones, each arm installed (a downgrade too), its
 data put back, compiled with the profile it ships, and its scenarios run. Before each tap it waits
 until Wave's threads ran under 150 ms of CPU a second over 3 seconds (30 s at most, then flagged
-`NOT IDLE`), so launch work stays out; a perf build idles at about 100 ms a second. Per interaction (`<scenario>/<measure>`) it reports:
+`NOT IDLE`), so launch work stays out; a perf build idles at about 100 ms a second. A `NOT IDLE`
+step is left out of the comparison, and the report counts them per arm: a Wave that never idles
+(Normalize Volume left on, playback running) has nothing to compare. Per interaction (`<scenario>/<measure>`) it reports:
 
 - **frame work**, the primary number: the UI thread's and the RenderThread's time on the frames
   that answered the tap (framestats: HandleInputStart to SyncQueued, SyncStart to
@@ -196,8 +198,8 @@ until Wave's threads ran under 150 ms of CPU a second over 3 seconds (30 s at mo
   time on each frame, waits for a buffer or the GPU included, so frame work runs above the CPU
   numbers. Work off those frames doesn't count, so Wave's idle timers stay out;
 - **CPU**: each thread's CPU time (UI, RenderThread, JS threads, process) from just before the tap
-  to the end of the step's window, less its idle rate (`/proc/<pid>/task/*/schedstat`; the raw
-  figure is kept as `threadWorkRaw`). The JS thread draws no frames, so its CPU is its only work
+  to the end of the step's window, less its idle rate, never under 0
+  (`/proc/<pid>/task/*/schedstat`; the raw figure is kept as `threadWorkRaw`). The JS thread draws no frames, so its CPU is its only work
   number; idle bursts make it noisier than frame work;
 - **tap to first content**: the interaction mark's content time (a long press from its hold
   delay), else the step's expected mark, else its first frame;

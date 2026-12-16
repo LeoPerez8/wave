@@ -164,6 +164,29 @@ ${row}
     });
   });
 
+  // The emulator's framestats (#2258): the last frame was still on the GPU when dumpsys ran, so
+  // its FrameCompleted and GpuCompleted held the slot's earlier frame, 78 s before. A settle and
+  // a burst measured to it came out at -39 s.
+  it("leaves out a frame still on the GPU, its completion a stale slot's", () => {
+    const header =
+      "Flags,IntendedVsync,HandleInputStart,SyncQueued,SyncStart,SwapBuffers,FrameCompleted,GpuCompleted,";
+    const done =
+      "0,100000000000,100004000000,100005000000,100005500000,100006000000,100034000000,100034000000,";
+    const pending =
+      "0,100016000000,100022000000,100024000000,100024500000,100025000000,21445000000,21445000000,";
+    const { frames } = parseGfxinfo(`	main (visibility=0)
+---PROFILEDATA---
+${header}
+${done}
+${pending}
+---PROFILEDATA---
+`);
+    assert.deepEqual(
+      frames.map((frame) => [frame.intendedVsyncMs, frame.completedMs]),
+      [[100000, 100034]],
+    );
+  });
+
   it("finds nothing in an app that hasn't drawn", () => {
     const parsed = parseGfxinfo("No process found for: dev.leoperez.wave\n");
     assert.equal(parsed.summary.totalFrames, null);

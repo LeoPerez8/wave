@@ -112,6 +112,10 @@ const parseFrames = (text: string): GfxFrame[] => {
       const intendedNs = at(intended);
       const completedNs = at(completed);
       if (intendedNs === null || completedNs === null || completedNs === 0) continue;
+      // A frame still on the GPU when dumpsys ran keeps the completion its FrameInfo slot held
+      // from an earlier frame, seconds before this one began (#2258): it hasn't completed yet.
+      const swapNs = at(swap);
+      if (completedNs < Math.max(intendedNs, swapNs ?? 0)) continue;
       const token = at(tokenColumn);
       const display = at(presentColumn);
       const deadlineNs = at(deadline);

@@ -44,7 +44,7 @@ import {
   readGlassProbe,
 } from "../../packages/core/src/index.ts";
 import { compareRuns, windowFromSteps } from "./interactionRuns.ts";
-import { compareArms, formatComparisonTable, type ArmStep } from "./ab.ts";
+import { compareArms, formatComparisonTable, notIdleSteps, type ArmStep } from "./ab.ts";
 import { restoreData, runRounds, snapshotData, type Arm } from "./abRun.ts";
 import { emulatorPid, hostLoad, readProcessTimes } from "./hostLoad.ts";
 import { measurementKey, queued } from "./measureQueue.ts";
@@ -704,8 +704,10 @@ const commands: Record<string, () => Promise<{ out: string; report: string } | v
             ),
           );
     });
-    const rows = compareArms(armSteps(runs, "A"), armSteps(runs, "B"), values["keep-busy"]);
+    const steps = { A: armSteps(runs, "A"), B: armSteps(runs, "B") };
+    const rows = compareArms(steps.A, steps.B, values["keep-busy"]);
     const busy = runs.filter((run) => run.busy);
+    const idle = { A: notIdleSteps(steps.A), B: notIdleSteps(steps.B) };
     const report = [
       `A/B on ${device.serial}${dry ? " (DRY RUN: simulated numbers)" : ""}: ${rounds} rounds, alternating`,
       `A: ${labels.a} (sha256 ${apks.A.sha256.slice(0, 12)})`,
@@ -715,11 +717,16 @@ const commands: Record<string, () => Promise<{ out: string; report: string } | v
         : `PC load: ${busy.length} of ${runs.length} arms ran beside other work and are ${
             values["keep-busy"] ? "kept (--keep-busy)" : "left out"
           }: ${busy.map((run) => `${run.arm}-r${run.round}`).join(", ")}.`,
+      idle.A.notIdle + idle.B.notIdle === 0
+        ? "Idle: Wave went idle before every touch."
+        : `Idle: Wave never went idle before ${idle.A.notIdle} of A's ${idle.A.of} steps and ` +
+          `${idle.B.notIdle} of B's ${idle.B.of}, left out. Something kept it busy: turn ` +
+          "Normalize Volume off in the saved data (Settings › Playback) and stop playback.",
       "",
       "Work is CPU time from the tap to the end of the step's window; cells are median (middle half, samples).",
       "",
       rows.every((row) => row.metrics.every((m) => m.a === null && m.b === null))
-        ? "No step was left to compare: every arm ran on a busy PC or measured nothing. Free the PC (or --keep-busy) and run again with --again."
+        ? "No step was left to compare: every arm ran on a busy PC, Wave never went idle, or nothing was measured. Free the PC (or --keep-busy), let Wave idle and run again with --again."
         : formatComparisonTable(rows, labels),
     ].join("\n");
     writeFileSync(join(dir, "report.md"), `${report}\n`);

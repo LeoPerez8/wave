@@ -600,10 +600,27 @@ describe("lessIdle", () => {
   it("takes away what each thread runs idle over the window, so a steady background cancels", () => {
     const work = { uiMs: 120, renderMs: 30, jsMs: 200, processMs: 400 };
     const idle = { uiMs: 40, renderMs: 0, jsMs: 60, processMs: 100 };
-    assert.deepEqual(lessIdle(work, idle, 2500), {
+    assert.deepEqual(lessIdle(work, { reached: true, idle }, 2500), {
       uiMs: 20,
       renderMs: 30,
       jsMs: 50,
+      processMs: 150,
+    });
+  });
+
+  it("keeps the raw work when Wave never went idle, its busy rate no idle rate (#2258)", () => {
+    const work = { uiMs: 120, renderMs: 30, jsMs: 200, processMs: 400 };
+    const busy = { uiMs: 300, renderMs: 10, jsMs: 400, processMs: 800 };
+    assert.deepEqual(lessIdle(work, { reached: false, idle: busy }, 2500), work);
+  });
+
+  it("never gives a thread less than no work", () => {
+    const work = { uiMs: 10, renderMs: 0, jsMs: 5, processMs: 400 };
+    const idle = { uiMs: 40, renderMs: 0, jsMs: 60, processMs: 100 };
+    assert.deepEqual(lessIdle(work, { reached: true, idle }, 2500), {
+      uiMs: 0,
+      renderMs: 0,
+      jsMs: 0,
       processMs: 150,
     });
   });

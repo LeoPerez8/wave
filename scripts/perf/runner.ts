@@ -40,6 +40,7 @@ import {
   threadWork,
   lessIdle,
   elapsedMs,
+  type Quiet,
   type StepRecord,
   type ThreadWork,
   type Wakeups,
@@ -549,9 +550,6 @@ export const runPerf = async (
     return threadWakeups(before, after, windowMs);
   };
 
-  /** How the wait for an idle Wave went, and each thread's idle rate at its end, in ms a second. */
-  type Quiet = { reached: boolean; waitedMs: number; msPerS: number; idle: ThreadWork | null };
-
   /**
    * Waits until Wave's threads together ran under [QUIET_MS_PER_S] a second over the last
    * [QUIET_SPAN_POLLS] polls, or gives up after [QUIET_TIMEOUT_MS]; that span's rates are the idle
@@ -645,11 +643,11 @@ export const runPerf = async (
     // Less the idle rate over the time between the readings: by the device's uptime, else by the
     // PC's clock (the window, by a simulated phone's clock).
     const work: ThreadWork | null =
-      rawWork === null || quiet?.idle == null
+      rawWork === null || quiet === null
         ? rawWork
         : lessIdle(
             rawWork,
-            quiet.idle,
+            quiet,
             elapsedMs(cpuBefore, cpuAfter) ?? Math.max(windowMs, Date.now() - cpuBeforeAt),
           );
     const gfx = parseGfxinfo(await shell(`dumpsys gfxinfo ${pkg} framestats`));
