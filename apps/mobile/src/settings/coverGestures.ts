@@ -1,4 +1,4 @@
-import { COVER_GESTURES_SETTING, readCoverGestures, storedCoverGestures } from "@wave/core";
+import { COVER_GESTURES_SETTING, readCoverGestures, writeCoverGestures } from "@wave/core";
 
 import { persistedSetting } from "@/lib/persistedSetting";
 
@@ -11,7 +11,7 @@ const coverGestures = persistedSetting<boolean>({
   key: COVER_GESTURES_SETTING,
   synced: true,
   read: readCoverGestures,
-  write: storedCoverGestures,
+  write: writeCoverGestures,
 });
 
 export const setCoverGestures = coverGestures.set;

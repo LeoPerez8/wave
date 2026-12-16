@@ -3304,7 +3304,7 @@ export {
   coverDoubleTap,
   createCoverTaps,
   readCoverGestures,
-  storedCoverGestures,
+  writeCoverGestures,
 } from "./coverGestures.ts";
 export type { CoverDoubleTap, CoverTaps } from "./coverGestures.ts";
 export { createStarPop } from "./starPop.ts";

@@ -6,7 +6,7 @@ import {
   coverDoubleTap,
   createCoverTaps,
   readCoverGestures,
-  storedCoverGestures,
+  writeCoverGestures,
 } from "./index.ts";
 
 /** Cover taps on a virtual clock, recording what each gesture turned out to be and when. */
@@ -133,7 +133,8 @@ describe("Cover gestures setting", () => {
   test("is off unless turned on", () => {
     assert.equal(readCoverGestures(null), false);
     assert.equal(readCoverGestures("garbage"), false);
-    assert.equal(readCoverGestures(storedCoverGestures(true)), true);
-    assert.equal(readCoverGestures(storedCoverGestures(false)), false);
+    assert.equal(readCoverGestures(writeCoverGestures(true)), true);
+    assert.equal(writeCoverGestures(false), null);
+    assert.equal(readCoverGestures(writeCoverGestures(false)), false);
   });
 });

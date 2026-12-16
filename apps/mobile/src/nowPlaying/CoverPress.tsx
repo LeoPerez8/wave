@@ -83,7 +83,8 @@ export function CoverPress({
   const fullSize = playing || heldUp;
   const coverScale = useSharedValue(fullSize ? 1 : PAUSED_SCALE);
   // Whether the cover has been in sight since it last came back: a play or pause while the
-  // player was hidden doesn't spring once it shows again.
+  // player was hidden doesn't spring once it shows again. Hidden behind the Queue or Lyrics
+  // (`Activity`), the cover's effects are torn down, so it reads as out of sight.
   const inSight = useRef(false);
   useLayoutEffect(
     () => () => {

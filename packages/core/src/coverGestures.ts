@@ -10,7 +10,8 @@ export const COVER_GESTURES_SETTING = "settings.coverGestures";
 /** Cover gestures: off unless turned on. */
 export const readCoverGestures = (stored: string | null): boolean => stored === "on";
 
-export const storedCoverGestures = (on: boolean): string => (on ? "on" : "off");
+/** Null at the default (off), so the default syncs as nothing stored. */
+export const writeCoverGestures = (on: boolean): string | null => (on ? "on" : null);
 
 /**
  * How long after a tap a second one still makes a double-tap, in

@@ -105,7 +105,8 @@ export function Transport({
   const ask = signal === "back" && !playing;
   const back = useHoldSkip("back");
   const forward = useHoldSkip("forward");
-  // With Cover gestures on, the cover opens the menu: play/pause has no long press, so a hold plays or pauses on lift.
+  // With Cover gestures on, the cover opens the menu: play/pause has no long press, so a
+  // hold plays or pauses on lift.
   const coverHolds = useCoverGestures();
   return (
     <View style={BAND_REACH}>
