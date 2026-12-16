@@ -1,5 +1,9 @@
 # Retry failed local gate work (#2273)
 
+> Historical behavior: #2313 removed per-file duration ceilings, margin options and the
+> slow-file retry. Shard reuse and retries after failed gate attempts remain; the measurements
+> below describe the earlier implementation.
+
 ## Change
 
 The local gate starts a new attempt after a recent failed attempt instead of printing that failure

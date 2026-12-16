@@ -14,10 +14,8 @@ import {
   loadSuites,
   parseTestCommand,
   parseTimes,
-  timesFail,
   selectAffected,
   shardFiles,
-  timeViolations,
   weightOf,
   type Suite,
 } from "./run-tests.ts";
@@ -222,54 +220,6 @@ describe("CI shards", () => {
   });
 });
 
-describe("a test file's time", () => {
-  const ceilings = { "slow.test.ts": 40 };
-
-  it("fails a file off the list that takes over 5 s", () => {
-    assert.deepEqual(timeViolations([{ file: "new.test.ts", ms: 5200 }], ceilings), [
-      { file: "new.test.ts", ms: 5200, ceilingMs: 5000 },
-    ]);
-    assert.deepEqual(timeViolations([{ file: "new.test.ts", ms: 4900 }], ceilings), []);
-  });
-
-  it("passes a listed file under its listed time", () => {
-    assert.deepEqual(timeViolations([{ file: "slow.test.ts", ms: 39_000 }], ceilings), []);
-  });
-
-  it("fails a listed file over its listed time", () => {
-    assert.deepEqual(timeViolations([{ file: "slow.test.ts", ms: 41_000 }], ceilings), [
-      { file: "slow.test.ts", ms: 41_000, ceilingMs: 40_000 },
-    ]);
-  });
-
-  it("stretches every ceiling by an explicit margin, leaving the list as it is", () => {
-    const times = [
-      { file: "new.test.ts", ms: 9000 },
-      { file: "slow.test.ts", ms: 70_000 },
-    ];
-    assert.deepEqual(timeViolations(times, ceilings, 2), []);
-    assert.deepEqual(timeViolations(times, ceilings, 1.5), [
-      { file: "new.test.ts", ms: 9000, ceilingMs: 7500 },
-      { file: "slow.test.ts", ms: 70_000, ceilingMs: 60_000 },
-    ]);
-  });
-});
-
-describe("when a time ceiling fails the run", () => {
-  it("fails a run on CI, where the ceilings were measured", () => {
-    assert.equal(timesFail({ ci: "true", shard: undefined }), true);
-  });
-
-  it("fails a CI shard, wherever it runs", () => {
-    assert.equal(timesFail({ ci: undefined, shard: "2/5" }), true);
-  });
-
-  it("only warns on a local run: a busy PC is no CI runner", () => {
-    assert.equal(timesFail({ ci: undefined, shard: undefined }), false);
-    assert.equal(timesFail({ ci: "", shard: undefined }), false);
-  });
-});
-
 describe("reading the file times", () => {
   const root = join(tmpdir(), "repo");
 
@@ -324,10 +274,10 @@ describe("the file times reporter", () => {
 });
 
 describe("a file's shard weight", () => {
-  it("is its listed time when it's on the list, else a small default", () => {
-    const ceilings = { "slow.test.ts": 40 };
-    assert.equal(weightOf("slow.test.ts", "", ceilings).weight, 40_000);
-    const other = weightOf("quick.test.ts", "x".repeat(100_000), ceilings).weight;
+  it("is its historical time when listed, else a small default", () => {
+    const weights = { "slow.test.ts": 40 };
+    assert.equal(weightOf("slow.test.ts", "", weights).weight, 40_000);
+    const other = weightOf("quick.test.ts", "x".repeat(100_000), weights).weight;
     assert.ok(other > 0 && other < 5000, String(other));
   });
 
@@ -337,9 +287,9 @@ describe("a file's shard weight", () => {
   });
 
   it("weighs a heavy file several times its time, since it keeps the runner busy", () => {
-    const ceilings = { "a.test.ts": 10 };
-    assert.equal(weightOf("a.test.ts", "// ci: heavy\n", ceilings).weight, 10_000 * HEAVY_FACTOR);
-    assert.equal(weightOf("a.test.ts", "const x = 1;", ceilings).weight, 10_000);
+    const weights = { "a.test.ts": 10 };
+    assert.equal(weightOf("a.test.ts", "// ci: heavy\n", weights).weight, 10_000 * HEAVY_FACTOR);
+    assert.equal(weightOf("a.test.ts", "const x = 1;", weights).weight, 10_000);
   });
 });
 
@@ -367,7 +317,7 @@ it("isolates process-heavy gate fixtures without changing selection or dropping 
   assert.deepEqual(scheduleTests([{ suite, files: [b] }]), [{ suite, files: [b], alone: true }]);
 });
 
-describe("local gate file retries", () => {
+describe("test execution", () => {
   const suite = (dir: string, files: string[]) => ({
     dir,
     name: dir,
@@ -378,31 +328,16 @@ describe("local gate file retries", () => {
   const scripts = suite(".", ["scripts/ci/gate.test.ts", "quick.ts", "slow.ts"]);
   const core = suite("packages/core", ["packages/core/other.ts"]);
   const plan = scheduleTests([scripts, core].map((suite) => ({ suite, files: suite.tests })));
-  const policy = { ceilings: { "slow.ts": 7 }, margin: 2, retrySlowFiles: true };
-  it("runs selected fixtures first, then retries only slow files once in isolation in their own packages", async () => {
+  it("passes slow successful files and retains their timing diagnostics", async () => {
     const calls: string[] = [];
-    let active = 0;
-    const result = await executeTests(plan, policy, async (suite, files) => {
+    const result = await executeTests(plan, async (suite, files) => {
       calls.push(suite.dir + " " + files.join(" "));
-      const retry = calls.length > 3;
-      if (retry) assert.equal(active, 0);
-      active++;
       await Promise.resolve();
-      active--;
       return {
         code: 0,
         times: files.map((file) => ({
           file,
-          ms:
-            file === "slow.ts"
-              ? retry
-                ? 14000
-                : 14001
-              : file === "packages/core/other.ts"
-                ? retry
-                  ? 9999
-                  : 10001
-                : 1,
+          ms: file === "slow.ts" ? 30000 : file === "packages/core/other.ts" ? 10001 : 1,
         })),
       };
     });
@@ -410,63 +345,38 @@ describe("local gate file retries", () => {
       ". scripts/ci/gate.test.ts",
       ". quick.ts slow.ts",
       "packages/core packages/core/other.ts",
-      "packages/core packages/core/other.ts",
-      ". slow.ts",
     ]);
     assert.equal(result.failed, false);
     assert.deepEqual(
-      result.over.map((v) => v.ms),
-      [10001, 14001],
+      result.times.map((v) => v.ms),
+      [1, 1, 30000, 10001],
     );
-    assert.deepEqual(
-      result.retries.map((r) => r.ms),
-      [9999, 14000],
-    );
+    assert.deepEqual(result.missing, []);
   });
 
-  const initial = (files: string[]) =>
-    files.map((file) => ({ file, ms: file === "slow.ts" ? 14001 : 1 }));
-  it("keeps an isolated failure even if every sibling passes and another file is slow", async () => {
-    const result = await executeTests(plan, policy, async (_, files) => ({
+  it("fails a real test failure regardless of elapsed time", async () => {
+    const result = await executeTests(plan, async (_, files) => ({
       code: files.includes("scripts/ci/gate.test.ts") ? 1 : 0,
-      times: initial(files),
+      times: files.map((file) => ({ file, ms: file === "slow.ts" ? 14001 : 1 })),
     }));
     assert.equal(result.failed, true);
     assert.deepEqual(result.failedSuites, ["."]);
-    assert.deepEqual(result.retries, []);
   });
-  it("preserves ordinary and hosted executions without retry", async () => {
-    const result = await executeTests(
-      plan,
-      { ...policy, retrySlowFiles: false },
-      async (_, files) => ({ code: 0, times: initial(files) }),
-    );
-    assert.deepEqual(result.retries, []);
-    assert.equal(result.over.length, 1);
-  });
-  it("rejects another overrun, a failed test, or missing, mismatched and invalid evidence", async () => {
-    const row = { file: "slow.ts", ms: 1 };
-    for (const retry of [
-      { code: 0, times: initial(["slow.ts"]) },
-      { code: 1, times: [row] },
-      { code: 0, times: [] },
-      { code: 0, times: [{ ...row, file: "quick.ts" }] },
-      { code: 0, times: [row, row] },
-      { code: 0, times: [{ ...row, ms: -1 }] },
-    ]) {
-      const result = await executeTests(plan, policy, async (_, files) =>
-        files.length === 1 && files[0] === "slow.ts" ? retry : { code: 0, times: initial(files) },
-      );
-      assert.equal(result.failed, true, JSON.stringify(retry));
-      assert.equal(result.retries.length, 1);
-    }
-  });
-  it("refuses incomplete local timing evidence before retrying", async () => {
-    const result = await executeTests(plan, policy, async (_, files) => ({
-      code: 0,
-      times: initial(files).filter((t) => t.file !== "quick.ts"),
-    }));
-    assert.equal(result.failed, true);
-    assert.deepEqual(result.retries, []);
-  });
+
+  const quick = { file: "quick.ts", ms: 1 };
+  for (const [reason, records] of Object.entries({
+    missing: [],
+    duplicate: [quick, quick],
+    mismatched: [{ file: "unexpected.ts", ms: 1 }],
+    negative: [{ file: "quick.ts", ms: -1 }],
+  })) {
+    it(`fails when selected files have ${reason} timing evidence`, async () => {
+      const result = await executeTests(plan, async (_, files) => ({
+        code: 0,
+        times: files.flatMap((file) => (file === "quick.ts" ? records : [{ file, ms: 1 }])),
+      }));
+      assert.equal(result.failed, true);
+      assert.deepEqual(result.missing, ["."]);
+    });
+  }
 });

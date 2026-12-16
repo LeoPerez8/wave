@@ -204,15 +204,13 @@ job_tests() {
   if [ -n "${SHARD:-}" ]; then
     step "Test" node scripts/ci/run-tests.ts "${args[@]}" --shard "$SHARD"
   elif $full && ! $in_ci; then
-    # The local runner retries only files over their duration ceiling, once in isolation.
-    # Its exit status is final for this attempt, including any functional failure.
-    local n count=5 failed=0 margin=6 proof_dir="" saved_times="$temp/test-shard-proofs"
+    local n count=5 failed=0 proof_dir="" saved_times="$temp/test-shard-proofs"
     local -A cached_shards=()
     $gate_cache && proof_dir="$gate_proofs"
     if [ -n "$proof_dir" ] && [ "$gate_again" = --again ]; then
       rm -f "$proof_dir/$os-tests-"*"-of-$count.json" || exit 1
     elif [ -n "$proof_dir" ]; then
-      node "$here/gate-reuse.ts" test-shards read-all "$proof_dir" "$count" "$margin" \
+      node "$here/gate-reuse.ts" test-shards read-all "$proof_dir" "$count" \
         >"$saved_times" 2>/dev/null || :
       while read -r n saved; do [ -z "$n" ] || cached_shards[$n]="$saved"; done <"$saved_times"
     fi
@@ -222,11 +220,10 @@ job_tests() {
         continue
       fi
       if [ -n "$proof_dir" ]; then rm -f "$proof_dir/$os-tests-$n-of-$count.json" || exit 1; fi
-      if (step "Test $n/$count" node scripts/ci/run-tests.ts "${args[@]}" --shard "$n/$count" \
-        --time-margin "$margin" --retry-slow-files); then
+      if (step "Test $n/$count" node scripts/ci/run-tests.ts "${args[@]}" --shard "$n/$count"); then
         [ -z "$proof_dir" ] || echo "check.sh: tests-$n passed"
         if [ -n "$proof_dir" ]; then
-          node "$here/gate-reuse.ts" test-shard write "$proof_dir/$os-tests-$n-of-$count.json" "$n/$count" "$margin" || true
+          node "$here/gate-reuse.ts" test-shard write "$proof_dir/$os-tests-$n-of-$count.json" "$n/$count" || true
         fi
       else
         [ -z "$proof_dir" ] || echo "check.sh: tests-$n failed"
