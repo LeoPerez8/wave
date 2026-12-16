@@ -389,3 +389,35 @@ would overstate the evidence. Report named window calls separately and leave the
 unidentified. Touch-down to the JS callback and handler to response are proxies. The
 intentional hold interval does not measure thread congestion. For typed input, the first
 app mark starts processing and the key event arrival time is unknown.
+
+**#2246, Lab, round three finished.** The make-up pass on 16 December filled the missing
+round-three scenarios for 1.70.0-ti (7), `main+home` (11), `main+menus` (13) and
+`main+viewport` (13), each on one fresh boot with the qemu pin checked at 0x14. None of the four
+had a bad boot. Each arm now has 13 runs in all three rounds (234 runs). Fourteen stay
+quarantined: the ten Simple-effects `main+tabs` runs of round two, three without effects or
+library metadata (round-two `main+home` startup and `main+menus` typing, round-three 1.70.0-ti
+typing) and the round-one `main+home` Now Playing run that stopped after six steps. Three
+round-three runs measured nothing and stay in the denominator: `main` scroll-songs and
+`main+home` tab-first lost the Library tab, and 1.70.0-ti now-playing-skipped lost Next track.
+Round medians moved by more than the gap between arms for most actions, so only `main+tabs`
+separates from `main` (see the baseline report).
+
+**#2246, Lab, why the harness lost the tabs.** Every freeze stack in the app logs shows Wave's
+main thread waiting on the RenderThread (`DrawFrameTask::drawFrame` under
+`HardwareRenderer.syncAndDrawFrame`) for 3–8 s. The 1.70.0-ti Home-card ANR has the same stack
+(input dispatch waited 5.8 s). Some freezes sit in `handleDumpGfxInfo`, the harness's own
+`dumpsys gfxinfo`, which also waits on the RenderThread: 109 stack dumps in `main+tabs` logs,
+32 in `main`, none in `main+menus` or `main+viewport`. With SwiftShader on two pinned CPUs, a
+missing tab or mini player after such a freeze is a stalled draw, not a crash. The kept runs
+have no ANR record and no crash; their 28 "closed by Android" records are the harness's force
+stops (`killedByAm`).
+
+**#2246, Lab, the boot script's exit code.** `weakEmulator.ts` exited 1 on every boot of these
+runs because the mixer mute found no qemu audio session. Nothing played in the quiet runs, so
+no session ever opened. The orchestrator ignored the exit code. It now logs the reason and tries
+the mute again before each scenario.
+
+**#2246, Lab, 10,000 songs.** `main` against `main+all` (every native switch on), three paired
+rounds, 36 runs, all valid, no bad boot or ANR dialog. Typing (1,175 against 1,146 ms) and
+pops stay inside the round spread. Native menus on the Songs list and the tracklist push logged
+no menu or response mark, so those cells have no latency.
