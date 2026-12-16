@@ -12,31 +12,49 @@ patch="${1:?Usage: scripts/ci/autofix.sh <patch file>}"
 
 pnpm install --no-frozen-lockfile
 
-# Changes to source files alone cannot change how other files are formatted.
-# Compare to the pinned base, including deleted formatter inputs. Static checks
+# Formats only what the PR changed, unless the change can reformat other files. Static checks
 # still run the full format check on the integrated tree.
 format() {
-  local file
-  local -a files=()
-  if [ -z "${BASE_SHA:-}" ] ||
-    ! (git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null || git fetch -q --no-tags --depth=1 origin "$BASE_SHA") ||
-    ! git diff --no-renames --name-only -z "$BASE_SHA" HEAD > "$patch.paths"; then
+  local fmt base file
+  local -a cmd files=()
+  # The same command as `pnpm fmt`, on the changed files instead of `.`.
+  fmt="$(node -p 'require("./package.json").scripts?.fmt ?? ""')"
+  if [[ "$fmt" != *" ." ]] || [ -z "${BASE_SHA:-}" ] || ! base="$(merge_base)" ||
+    ! git diff --no-renames --name-only -z "$base" HEAD > "$patch.paths"; then
     pnpm fmt
     return
   fi
+  read -ra cmd <<< "${fmt% .}"
   while IFS= read -r -d '' file; do
     case "$file" in
-      *prettier*.ts) pnpm fmt; return ;;
-      *.ts | *.tsx | *.md) ;;
-      *) pnpm fmt; return ;;
+      # Formatter inputs: its version, config, plugins and ignore lists.
+      package.json | */package.json | pnpm-lock.yaml | *prettier* | .editorconfig | \
+        */.editorconfig | .gitignore | */.gitignore) pnpm fmt; return ;;
     esac
     if [ -f "$file" ]; then files+=("./$file"); fi
   done < "$patch.paths"
-  if [ "${#files[@]}" -gt 100 ]; then
+  # Past this many files, formatting them one by one saves little over the whole repo.
+  local -r most_files=100
+  if [ "${#files[@]}" -gt "$most_files" ]; then
     pnpm fmt
   elif [ "${#files[@]}" -gt 0 ]; then
-    pnpm exec prettier --write "${files[@]}"
+    # `.` skips files prettier can't parse; --ignore-unknown does the same for named files.
+    pnpm exec "${cmd[@]}" --ignore-unknown "${files[@]}"
   fi
+}
+
+# Where the PR branched from its base, so the base's own later changes stay out of the list.
+# The checkout is shallow: deepen both histories a little at a time until they meet.
+merge_base() {
+  local -r head="$(git rev-parse HEAD)" step=100
+  git cat-file -e "$BASE_SHA^{commit}" 2> /dev/null ||
+    git fetch -q --no-tags --depth="$step" origin "$BASE_SHA" || return 1
+  for _ in 1 2 3 4 5 6 7 8 9 10; do
+    if git merge-base "$BASE_SHA" HEAD 2> /dev/null; then return 0; fi
+    [ "$(git rev-parse --is-shallow-repository)" = true ] || return 1
+    git fetch -q --no-tags --deepen="$step" origin "$BASE_SHA" "$head" || return 1
+  done
+  return 1
 }
 
 mkdir -p "$(dirname "$patch")"
