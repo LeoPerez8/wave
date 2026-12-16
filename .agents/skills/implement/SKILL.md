@@ -11,7 +11,7 @@ Use the [shared progress generator](../implement-spec/progress.md) when the scop
 
 Call the Skill tool with "tdd" where possible, at pre-agreed seams.
 
-Run typechecking regularly, single test files regularly, and the full test suite once at the end.
+Run focused tests while developing. Before reporting, run `pnpm test:affected` and the typecheck of each package touched. Follow the merge rule in `AGENTS.md` for delivery. A ticket under a spec coordinator joins the integration PR.
 
 Once done, commit your work to the current branch.
 

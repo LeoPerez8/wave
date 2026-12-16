@@ -5,7 +5,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import {
-  scheduleTests,
   executeTests,
   importSpecifiers,
   isGlobalChange,
@@ -304,19 +303,6 @@ describe("the repository's suites", () => {
   });
 });
 
-it("isolates process-heavy gate fixtures without changing selection or dropping sibling files", () => {
-  const suite = { dir: ".", name: "scripts", options: [], tests: [], workspaceDeps: [] };
-  const a = "scripts/ci/gate.test.ts";
-  const b = "scripts/ci/gate-reuse.test.ts";
-  const files = [a, "other.test.ts", b];
-  assert.deepEqual(scheduleTests([{ suite, files }]), [
-    { suite, files: [a], alone: true },
-    { suite, files: [b], alone: true },
-    { suite, files: ["other.test.ts"], alone: false },
-  ]);
-  assert.deepEqual(scheduleTests([{ suite, files: [b] }]), [{ suite, files: [b], alone: true }]);
-});
-
 describe("test execution", () => {
   const suite = (dir: string, files: string[]) => ({
     dir,
@@ -325,9 +311,9 @@ describe("test execution", () => {
     tests: files,
     workspaceDeps: [],
   });
-  const scripts = suite(".", ["scripts/ci/gate.test.ts", "quick.ts", "slow.ts"]);
+  const scripts = suite(".", ["quick.ts", "slow.ts"]);
   const core = suite("packages/core", ["packages/core/other.ts"]);
-  const plan = scheduleTests([scripts, core].map((suite) => ({ suite, files: suite.tests })));
+  const plan = [scripts, core].map((suite) => ({ suite, files: suite.tests }));
   it("passes slow successful files and retains their timing diagnostics", async () => {
     const calls: string[] = [];
     const result = await executeTests(plan, async (suite, files) => {
@@ -341,22 +327,18 @@ describe("test execution", () => {
         })),
       };
     });
-    assert.deepEqual(calls, [
-      ". scripts/ci/gate.test.ts",
-      ". quick.ts slow.ts",
-      "packages/core packages/core/other.ts",
-    ]);
+    assert.deepEqual(calls, [". quick.ts slow.ts", "packages/core packages/core/other.ts"]);
     assert.equal(result.failed, false);
     assert.deepEqual(
       result.times.map((v) => v.ms),
-      [1, 1, 30000, 10001],
+      [1, 30000, 10001],
     );
     assert.deepEqual(result.missing, []);
   });
 
   it("fails a real test failure regardless of elapsed time", async () => {
     const result = await executeTests(plan, async (_, files) => ({
-      code: files.includes("scripts/ci/gate.test.ts") ? 1 : 0,
+      code: files.includes("quick.ts") ? 1 : 0,
       times: files.map((file) => ({ file, ms: file === "slow.ts" ? 14001 : 1 })),
     }));
     assert.equal(result.failed, true);

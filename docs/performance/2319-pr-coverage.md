@@ -87,3 +87,12 @@ pause merges, restore the pre-transition rule and tooling from the first
 parent of the transition merge, recheck against current main and investigate
 the smallest reproducer before switching back. Shadow results alone cannot
 authorize a merge.
+
+## Maintenance cost at retirement (#2320)
+
+Against a9a16e8d6, `git diff --numstat` across #2316 shows 231 lines added and
+1,066 removed in automation (835 fewer). Tests and fixtures (`*.test.ts` and
+`test-repo.ts`) add 218 and remove 958 (740 fewer), including removal of the
+two WSL-only suites. Markdown, including the skills and these reports, adds
+258 and removes 49 (209 more). These are source line counts, including
+comments and blanks. They measure maintenance surface, not time saved.
