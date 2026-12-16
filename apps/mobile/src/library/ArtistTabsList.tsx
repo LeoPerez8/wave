@@ -115,7 +115,7 @@ export type ArtistPageSong = MixedSong<NativeYtSong, SongRow>;
  * An artist page's count line under its hero: "10 albums · 85 songs", the albums left out when
  * there are none.
  */
-export const artistCountLine = (
+const artistCountLine = (
   counts: { readonly albums: number; readonly songs: number },
   strings: Catalogue,
 ): string =>

@@ -36,7 +36,7 @@ function ActionFace({ icon: Icon, label }: { icon: ComponentType<IconProps>; lab
 }
 
 /** One of a list's actions under its head: a teal line icon and its label, no container. */
-export function ListAction({
+function ListAction({
   icon,
   label,
   onPress,
