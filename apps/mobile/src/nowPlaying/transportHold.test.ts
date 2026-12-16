@@ -16,13 +16,15 @@ const core = JSON.stringify(import.meta.resolve("@wave/core"));
 interface Scope {
   /** Each button's props, by icon. */
   buttons: Record<string, Record<string, unknown>>;
+  /** Cover gestures (Settings › Touch and motion), which takes play/pause's hold. */
+  coverGestures: boolean;
   calls: string[];
   holdPlayingActionsWithoutSlots?: () => void;
 }
 const SCOPE_KEY = "__waveTransportHold";
 const scope = (): Scope => {
   const global = globalThis as unknown as Record<string, Scope | undefined>;
-  return (global[SCOPE_KEY] ??= { buttons: {}, calls: [] });
+  return (global[SCOPE_KEY] ??= { buttons: {}, calls: [], coverGestures: false });
 };
 scope();
 const shared = `globalThis.${SCOPE_KEY}`;
@@ -69,6 +71,9 @@ const [{ Transport }] = await loadWithStubs<[typeof import("./Transport.tsx")]>(
       export const holdPlayingActionsWithoutSlots = () => { ${shared}.calls.push("menu"); };
       ${shared}.holdPlayingActionsWithoutSlots = holdPlayingActionsWithoutSlots;
     `),
+    "@/settings/coverGestures": stubModule(`
+      export const useCoverGestures = () => ${shared}.coverGestures;
+    `),
     "./HoldSkip": stubModule(`
       export const HoldSkipLabel = () => null;
       export const restartSong = () => { ${shared}.calls.push("restart"); };
@@ -102,6 +107,23 @@ test("holding Play/Pause opens the playing song's menu and doesn't restart it (#
     });
     assert.deepEqual(scope().calls, ["restart"]);
   } finally {
+    await act(() => renderer?.unmount());
+  }
+});
+
+test("with Cover gestures on, Play/Pause has no hold: the cover opens the menu (#2347)", async () => {
+  scope().coverGestures = true;
+  let renderer: ReturnType<typeof create> | undefined;
+  await act(() => {
+    renderer = create(createElement(Transport, { left: null, right: null, editing: false }));
+  });
+  try {
+    const play = scope().buttons.pause!;
+    assert.equal(play.onLongPress, undefined, "a hold is a tap: it plays or pauses on lift");
+    const actions = play.accessibilityActions as { name: string; label: string }[];
+    assert.deepEqual(actions, [{ name: "restart", label: "Restart" }]);
+  } finally {
+    scope().coverGestures = false;
     await act(() => renderer?.unmount());
   }
 });
