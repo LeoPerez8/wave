@@ -5,4 +5,4 @@
   a `local.properties` with forward slashes (`sdk.dir=…`, `cmake.dir=C:/tools/cmake-3.22.1`: its
   Ninja handles pnpm's long paths) and `./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a`.
 - After a `packages/core` change, delete `android/app/build/generated/assets/react` to rebundle.
-- Twelve `wave-native` JVM tests fail only on Windows (path separators); CI runs them.
+- About twenty `wave-native` JVM tests fail only on Windows (path separators, file replacement); CI runs them.
