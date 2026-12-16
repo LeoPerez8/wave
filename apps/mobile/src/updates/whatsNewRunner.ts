@@ -12,6 +12,8 @@ export interface WhatsNewSurroundings {
   readonly visible: boolean;
   readonly nowPlayingShown: boolean;
   readonly cardOpen: boolean;
+  /** Show What's New (Settings › Version History) is on. */
+  readonly wanted: boolean;
 }
 
 export interface WhatsNewRunnerOptions {
