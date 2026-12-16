@@ -61,7 +61,7 @@ export const FAST_PROFILE: EmulatorProfile = {
   memoryMb: 6144,
 };
 
-export const PROFILES = { fast: FAST_PROFILE, weak: WEAK_PROFILE } as const;
+const PROFILES = { fast: FAST_PROFILE, weak: WEAK_PROFILE } as const;
 
 const MIN_HOST_CPUS = 2;
 

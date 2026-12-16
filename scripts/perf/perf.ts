@@ -736,38 +736,17 @@ const commands: Record<string, () => Promise<{ out: string; report: string } | v
       package: fixture.package,
       noiseMs,
       runScenario: async () => {
-        await runPerf(device, {
-          package: fixture.package,
-          label: values.label === "run" ? "emulator-check" : values.label,
-          scenarios: ["reference-taps"],
-          variants: ["idle"],
-          ...(values.iterations === undefined ? {} : { iterations: Number(values.iterations) }),
-          config: {
-            tabs: fixture.tabs,
-            artist: artist(),
-            playlist: playlist(),
-            album: values.album ?? fixture.album ?? null,
-            ytArtist: values["yt-artist"] ?? fixture.ytArtist ?? null,
-          },
-          importLink: null,
-          settleMs: fixture.settleMs,
-          windowMs: fixture.windowMs,
-          launchSettleMs: fixture.launchSettleMs,
-          memoryIdleMs: fixture.memoryIdleMs,
-          flushTimeoutMs: fixture.flushTimeoutMs,
-          playing: values.playing,
-          commit: values.commit ?? null,
-          runnerCommit: gitCommit(),
-          apkFile: null,
-          manual: {},
-          compile: null,
-          glass: null,
-          perfetto: null,
-          out,
-          dryRun: false,
-          log: (line) => console.log(line),
-          now: () => new Date(),
-        });
+        await runPerf(
+          device,
+          perfOptions({
+            label: values.label === "run" ? "emulator-check" : values.label,
+            scenarios: ["reference-taps"],
+            importLink: null,
+            apkFile: null,
+            out,
+            dryRun: false,
+          }),
+        );
       },
     });
     const results = read(out);

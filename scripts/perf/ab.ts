@@ -17,7 +17,7 @@ export interface AbSample {
   readonly lateFrames: number | null;
 }
 
-export const AB_METRICS = [
+const AB_METRICS = [
   ["frameUiMs", "UI thread frame work"],
   ["frameRenderMs", "RenderThread frame work"],
   ["maxFrameMs", "Longest frame's work"],
@@ -149,9 +149,9 @@ export const mannWhitney = (a: readonly number[], b: readonly number[]): number 
 export type Call = "B slower" | "B faster" | "no difference" | "too few";
 
 /** Fewer samples a side than this and no call is made. */
-export const MIN_SAMPLES = 5;
+const MIN_SAMPLES = 5;
 /** The p-value under which a difference counts. */
-export const ALPHA = 0.05;
+const ALPHA = 0.05;
 
 /**
  * The call on one metric: a difference counts when the test finds it (p under [ALPHA]) and it is

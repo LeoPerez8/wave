@@ -163,9 +163,9 @@ const LOGCAT = "logcat -d -v raw -s ReactNativeJS:V";
 const UI_DUMP = "/sdcard/wave-perf-ui.xml";
 const POLL_MS = 500;
 /** Under this much CPU a second, summed over Wave's threads, Wave counts as idle before a touch. */
-export const QUIET_MS_PER_S = 150;
+const QUIET_MS_PER_S = 150;
 /** How long a touch waits for Wave to go idle before it's played anyway, and flagged. */
-export const QUIET_TIMEOUT_MS = 30_000;
+const QUIET_TIMEOUT_MS = 30_000;
 const QUIET_POLL_MS = 1000;
 /** How many polls the quiet span covers. */
 const QUIET_SPAN_POLLS = 3;
