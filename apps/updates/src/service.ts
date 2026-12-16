@@ -46,6 +46,7 @@ export interface UpdateStorage {
     readonly size?: number;
     readonly body: ReadableStream;
     text(): Promise<string>;
+    arrayBuffer(): Promise<ArrayBuffer>;
     readonly httpMetadata?: { readonly contentType?: string };
   } | null>;
 }
@@ -131,8 +132,25 @@ const assetRoute = async (
 
 const NOTES_HEADERS = { "content-type": "application/json", "cache-control": "private, max-age=0" };
 
-/** A complete line of the stored answer: one release's JSON, its version first. */
-const RELEASE_LINE = /^\{"version":"([^"]*)"/;
+/** How a release line of the stored answer starts: its version first. */
+const RELEASE_START = new TextEncoder().encode('{"version":"');
+const RELEASES_OPEN = new TextEncoder().encode('{"releases":[');
+const RELEASES_CLOSE = new TextEncoder().encode("]}");
+const NEWLINE = 0x0a;
+const QUOTE = 0x22;
+const COMMA = 0x2c;
+
+/** The version a release line of the answer starts with, or null for any other line. */
+const releaseVersion = (bytes: Uint8Array, lineStart: number, lineEnd: number): string | null => {
+  const versionStart = lineStart + RELEASE_START.length;
+  if (versionStart > lineEnd) return null;
+  for (let index = 0; index < RELEASE_START.length; index += 1) {
+    if (bytes[lineStart + index] !== RELEASE_START[index]) return null;
+  }
+  const versionEnd = bytes.indexOf(QUOTE, versionStart);
+  if (versionEnd === -1 || versionEnd > lineEnd) return null;
+  return String.fromCharCode(...bytes.subarray(versionStart, versionEnd));
+};
 
 /**
  * The notes of the channel's releases after `from` and up to `to`, newest first, from the answer
@@ -164,19 +182,29 @@ const notesRoute = async (url: URL, storage: UpdateStorage): Promise<Response> =
   }
   if (asksWholeHistory) return new Response(stored.body, { headers: NOTES_HEADERS });
 
-  const lines = (await stored.text()).split("\n");
+  // Bytes, never text: the window is sliced as it came, with no decoding and no copy per line.
+  const head = new Uint8Array(await stored.arrayBuffer());
+  let start = -1;
+  let end = -1;
   // What follows the last newline is a release the window cut, or nothing.
-  lines.pop();
-  const picked: string[] = [];
-  for (const line of lines) {
-    const version = RELEASE_LINE.exec(line)?.[1];
-    if (version === undefined) continue;
+  for (
+    let lineStart = 0, lineEnd = head.indexOf(NEWLINE);
+    lineEnd !== -1;
+    lineStart = lineEnd + 1, lineEnd = head.indexOf(NEWLINE, lineStart)
+  ) {
+    const version = releaseVersion(head, lineStart, lineEnd);
+    if (version === null) continue;
     const order = versionOrder(version) ?? 0;
-    // Newest first, so every line after this one is older still.
+    // Newest first, so every line after this one is older still, and the picked lines are one run.
     if (order <= from) break;
-    if (order <= to) picked.push(line.endsWith(",") ? line.slice(0, -1) : line);
+    if (order > to) continue;
+    if (start === -1) start = lineStart;
+    end = head[lineEnd - 1] === COMMA ? lineEnd - 1 : lineEnd;
   }
-  return new Response(`{"releases":[${picked.join(",")}]}`, { headers: NOTES_HEADERS });
+  const releases = start === -1 ? [] : [head.subarray(start, end)];
+  return new Response(new Blob([RELEASES_OPEN, ...releases, RELEASES_CLOSE]), {
+    headers: NOTES_HEADERS,
+  });
 };
 
 const apkRoute = async (url: URL, storage: UpdateStorage): Promise<Response> => {
