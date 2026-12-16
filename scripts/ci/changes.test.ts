@@ -17,6 +17,22 @@ const run = (args: string[], stdin: string) =>
   });
 
 describe("changes", () => {
+  it("expands broad and uncertain PR inputs without changing release decisions", () => {
+    for (const path of [
+      ".node-version",
+      "patches/metro.patch",
+      "packages/new/index.ts",
+      "scripts/perf/runner.ts",
+      "apps/mobile/src/view.tsx\napps/desktop/src/main.ts",
+    ]) {
+      const result = run(["--pr"], path);
+      for (const check of ["allPackages", "nativeTests", "desktopChecks", "canvasChecks"])
+        assert.match(result, new RegExp(`^${check}=true$`, "m"), path);
+    }
+    assert.match(run(["--pr"], "apps/mobile/src/view.tsx"), /^nativeTests=false$/m);
+    assert.match(run(["--pr"], "apps/desktop/src/main.ts"), /^canvasChecks=false$/m);
+    assert.match(run([], ".node-version"), /^phoneRelease=false$/m);
+  });
   it("runs canvas checks for phone inputs and skips desktop-only, Worker-only and docs changes", () => {
     for (const path of [
       "apps/mobile/src/app/_layout.tsx",
@@ -438,6 +454,58 @@ describe("changes.ts as a command", () => {
       "app=true\ncore=true\nsync=true\nupdates=true\nworkspace=true\nci=true\nperf=true\ntsconfig=true\nnative=true\ndesktop=true\nallPackages=true\nnativeTests=true\ndesktopChecks=true\ncanvasChecks=true\nphoneRelease=true\ndesktopRelease=true\n",
     );
   });
+});
+
+it("selects both sides of a move on the event merge and rejects stale or inverted parents", () => {
+  const dir = mkdtempSync(join(tmpdir(), "wave-pr-"));
+  const git = (...args: string[]) =>
+    execFileSync(
+      "git",
+      ["-C", dir, "-c", "user.name=ci", "-c", "user.email=ci@localhost", ...args],
+      { encoding: "utf8", windowsHide: true },
+    ).trim();
+  git("init", "-q");
+  const commit = (path: string) => {
+    mkdirSync(join(dir, path), { recursive: true });
+    writeFileSync(join(dir, path, "screen.ts"), "x");
+    git("add", ".");
+    git("commit", "-qm", path);
+    return git("rev-parse", "HEAD");
+  };
+  const base = commit("apps/mobile/src");
+  git("rm", "-q", "apps/mobile/src/screen.ts");
+  const head = commit("apps/desktop/src");
+  const source = git("commit-tree", "HEAD^{tree}", "-p", base, "-p", head, "-m", "merge");
+  git("reset", "--quiet", source);
+  const output = join(dir, "output");
+  const select = (baseSha: string, headSha: string, sha: string) =>
+    spawnSync(fixtureShell(), [fileURLToPath(new URL("./changes.sh", import.meta.url))], {
+      cwd: dir,
+      encoding: "utf8",
+      windowsHide: true,
+      env: {
+        ...process.env,
+        PR_NUMBER: "42",
+        GITHUB_OUTPUT: output,
+        GITHUB_SHA: sha,
+        BASE_SHA: baseSha,
+        HEAD_SHA: headSha,
+        GH_TOKEN: "",
+        GITHUB_REPOSITORY: "",
+      },
+    });
+  const result = select(base, head, source);
+  assert.equal(result.status, 0, result.stderr);
+  const decisions = readFileSync(output, "utf8");
+  assert.match(decisions, /^canvasChecks=true$/m);
+  assert.match(decisions, /^desktopChecks=true$/m);
+  assert.match(decisions, /^allPackages=true$/m);
+  for (const stale of [
+    select(base, head, head),
+    select(head, base, source),
+    select(base, source, source),
+  ])
+    assert.notEqual(stale.status, 0);
 });
 
 describe("changes.sh on a promotion's run", () => {
