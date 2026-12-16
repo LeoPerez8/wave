@@ -67,7 +67,7 @@ import {
 } from "./overlay";
 import { CardHeadingContext } from "./CardHeading";
 import { OverlayFlowContext } from "./flow";
-import { SheetDragContext, type SheetDrag } from "./sheetDrag";
+import { SheetExpansionContext, SheetDragContext, type SheetDrag } from "./sheetDrag";
 import { useKeyboardHeight } from "./keyboard";
 import { useOverlayCardFrame } from "./useOverlayCardFrame";
 import { ToastHost } from "./ToastHost";
@@ -529,7 +529,31 @@ function OverlayCard({
 
   // The sheet's height on screen, which its entrance rises by and a drag is measured against.
   const sheetHeight = Math.max(1, Math.min(cardHeight ?? 0, frame.maxHeight));
+  const [expandableId, setExpandableId] = useState<number | null>(null);
+  const [expandedId, setExpandedId] = useState<number | null>(null);
+  const expandable = expandableId === entry.id;
+  const expanded = expandable && expandedId === entry.id;
+  const reveal = useSharedValue(0);
+  const travel = useSharedValue(grid.row);
+  const register = useCallback(
+    (available: boolean) => {
+      setExpandableId(available ? entry.id : null);
+      if (!available) {
+        setExpandedId(null);
+        reveal.set(0);
+      }
+    },
+    [entry.id, reveal],
+  );
+  const settle = (open: boolean) => {
+    setExpandedId(open ? entry.id : null);
+    reveal.set(withTiming(open ? 1 : 0, { duration: MOTION_MS.tap, easing: EASE }));
+  };
   const endDrag = (translationY: number, velocityY: number, canceled: boolean): void => {
+    if (expandable && !expanded) {
+      // A short pull or an upward fling reveals the remaining rows.
+      settle(!canceled && velocityY < 600 && (translationY <= -CELL * 5 || velocityY <= -600));
+    }
     if (canceled || !sheetSwipeCloses({ translationY, velocityY, height: sheetHeight })) {
       dragged.set(withTiming(0, { duration: MOTION_MS.tap, easing: EASE }));
       return;
@@ -541,12 +565,14 @@ function OverlayCard({
   // it, as a gesture is attached to one detector only, and both move the one sheet.
   const dragConfig: SheetDrag = {
     enabled: sheet && !idle,
-    // Down only, and sideways is no drag.
-    activeOffsetY: [-1_000_000, DRAG_SLOP],
+    activeOffsetY: [expandable && !expanded ? -DRAG_SLOP : -1_000_000, DRAG_SLOP],
     failOffsetX: [-DRAG_SLOP, DRAG_SLOP],
     onUpdate: (event) => {
       "worklet";
       dragged.set(Math.max(0, event.translationY));
+      if (expandable && !expanded) {
+        reveal.set(Math.min(1, Math.max(0, -event.translationY / travel.get())));
+      }
     },
     onDeactivate: (event) => {
       "worklet";
@@ -655,7 +681,7 @@ function OverlayCard({
         : { opacity: progress.get() },
   );
   // A sheet's inner padding: room for its grabber on top, the gesture bar's inset at its foot.
-  const paddingTop = sheet ? SHEET_GRAB : OVERLAY_PADDING.vertical;
+  const paddingTop = sheet ? (expandable ? CELL * 5 : SHEET_GRAB) : OVERLAY_PADDING.vertical;
   const paddingBottom = OVERLAY_PADDING.vertical + (frame.paddingBottom ?? 0);
 
   return (
@@ -741,7 +767,7 @@ function OverlayCard({
             {
               position: "absolute",
               left: frame.left,
-              // A sheet is placed by its foot, so content that grows (More) grows it upward.
+              // A sheet is placed by its foot, so content that grows grows it upward.
               ...(frame.bottom === undefined ? { top: frame.top } : { bottom: frame.bottom }),
               width: frame.width,
               // The first, hidden layout is unbounded so the card shows its full height.
@@ -774,22 +800,39 @@ function OverlayCard({
             <Glass backdropId={BACKDROP.root} cornerRadius={RADIUS.overlay} />
           )}
           {sheet && (
-            // Screen readers skip it: Back and the veil close the sheet.
             <GestureDetector gesture={grab}>
-              <View
-                className="items-center justify-center"
-                style={{ position: "absolute", left: 0, right: 0, top: 0, height: SHEET_GRAB }}
-                accessibilityElementsHidden
-                importantForAccessibility="no-hide-descendants"
-              >
+              {expandable ? (
+                <Pressable
+                  testID="menu-expansion"
+                  accessibilityRole="button"
+                  accessibilityLabel={
+                    expanded ? strings.itemActions.collapseMenu : strings.itemActions.expandMenu
+                  }
+                  accessibilityState={{ expanded }}
+                  onPress={() => settle(!expanded)}
+                  hitSlop={CELL / 2}
+                  className="flex-row items-center justify-center"
+                  style={{ position: "absolute", left: 0, right: 0, top: 0, height: paddingTop }}
+                >
+                  <ChevronArm reveal={reveal} side={-1} />
+                  <ChevronArm reveal={reveal} side={1} />
+                </Pressable>
+              ) : (
                 <View
-                  className="bg-tertiary"
-                  style={{
-                    ...GRABBER,
-                    borderRadius: fullRadius(GRABBER.width, GRABBER.height),
-                  }}
-                />
-              </View>
+                  className="items-center justify-center"
+                  style={{ position: "absolute", left: 0, right: 0, top: 0, height: SHEET_GRAB }}
+                  accessibilityElementsHidden
+                  importantForAccessibility="no-hide-descendants"
+                >
+                  <View
+                    className="bg-tertiary"
+                    style={{
+                      ...GRABBER,
+                      borderRadius: fullRadius(GRABBER.width, GRABBER.height),
+                    }}
+                  />
+                </View>
+              )}
             </GestureDetector>
           )}
           {entry.hosted && (
@@ -805,13 +848,17 @@ function OverlayCard({
             <OverlayFlowContext value={frame.flow}>
               <CardHeadingContext value={showsHeading}>
                 <SheetDragContext value={sheet ? dragConfig : null}>
-                  <OverlayId value={entry.id}>
-                    <OverlayContentHeight
-                      value={Math.max(0, frame.maxHeight - paddingTop - paddingBottom)}
-                    >
-                      {contentIn ? content : null}
-                    </OverlayContentHeight>
-                  </OverlayId>
+                  <SheetExpansionContext
+                    value={sheet ? { register, expanded, reveal, travel } : null}
+                  >
+                    <OverlayId value={entry.id}>
+                      <OverlayContentHeight
+                        value={Math.max(0, frame.maxHeight - paddingTop - paddingBottom)}
+                      >
+                        {contentIn ? content : null}
+                      </OverlayContentHeight>
+                    </OverlayId>
+                  </SheetExpansionContext>
                 </SheetDragContext>
               </CardHeadingContext>
             </OverlayFlowContext>
@@ -831,3 +878,26 @@ const frameOf = (rect: OverlayRect) =>
     width: rect.right - rect.left,
     height: rect.bottom - rect.top,
   }) as const;
+
+/** The two halves meet in the middle and turn with the pull. */
+function ChevronArm({
+  reveal,
+  side,
+}: {
+  reveal: import("react-native-reanimated").SharedValue<number>;
+  side: -1 | 1;
+}) {
+  const angle = useAnimatedStyle(() => ({
+    transform: [{ rotate: `${side * (1 - 2 * reveal.get()) * 20}deg` }],
+  }));
+  return (
+    <Animated.View
+      pointerEvents="none"
+      className="bg-secondary"
+      style={[
+        { width: CELL * 2.5, height: CELL / 2, borderRadius: CELL, marginHorizontal: -1 },
+        angle,
+      ]}
+    />
+  );
+}
