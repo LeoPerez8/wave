@@ -13,6 +13,7 @@ const [{ CardEntries }, { OverlayFlowContext }] = await loadWithStubs<
   [typeof import("./CardEntries.tsx"), typeof import("./flow.ts")]
 >([import.meta.resolve("./CardEntries.tsx"), import.meta.resolve("./flow.ts")], {
   ...nativeStubs(),
+  "react-native-gesture-handler": stubModule('export const ScrollView = "gesture-scroll";'),
   "react-native": stubModule(`
     export const View = "view", ScrollView = "scroll-view", Text = "text";
   `),

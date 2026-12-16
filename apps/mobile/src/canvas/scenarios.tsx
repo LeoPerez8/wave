@@ -80,18 +80,17 @@ export const CANVAS_SCENARIOS: readonly CanvasScenario[] = [
   },
   {
     name: "song-card-more",
-    shows:
-      "A plain song's menu sheet after More: its rare entries open in place, the sheet taller.",
+    shows: "A plain song's menu sheet with its secondary actions expanded.",
     route: "/library/songs",
     target: "plain-song",
     open: async (song) => {
       await openSong(song);
-      const more = currentLocalisation().strings.library.more;
-      // The sheet's More: the overlay is drawn after the screen under it.
+      const expand = currentLocalisation().strings.itemActions.expandMenu;
+      // The sheet's handle: the overlay is drawn after the screen under it.
       const row = await waitFor(() =>
         [...buttons()]
           .reverse()
-          .find((element) => element.getAttribute("aria-label") === more && visible(element)),
+          .find((element) => element.getAttribute("aria-label") === expand && visible(element)),
       );
       row.click();
     },

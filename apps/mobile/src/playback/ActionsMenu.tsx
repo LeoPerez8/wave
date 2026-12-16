@@ -692,7 +692,7 @@ function SongActionsMenu({
   });
   if (playing) {
     const state = queueState.get();
-    const entries = playingSongCardRows({
+    const sheet = playingSongCardRows({
       actions,
       card: playingCard,
       slots: savedNowPlayingButtons(),
@@ -730,7 +730,7 @@ function SongActionsMenu({
         },
       })),
     });
-    return <MenuCard heading={targetHeading(target, undefined)} cards={[]} entries={entries} />;
+    return <MenuCard heading={targetHeading(target, undefined)} cards={[]} {...sheet} />;
   }
   return (
     <ItemMenuCard

@@ -60,6 +60,7 @@ const [
   heldTouch,
   { CardHeadingContext, CardHeading },
   { useOverlayFlow },
+  { MenuChoices },
 ] = await loadWithStubs<
   [
     typeof import("./OverlayHost.tsx"),
@@ -69,6 +70,7 @@ const [
     typeof import("../motion/heldTouch.ts"),
     typeof import("./CardHeading.tsx"),
     typeof import("./flow.ts"),
+    typeof import("./MenuChoices.tsx"),
   ]
 >(
   [
@@ -79,11 +81,12 @@ const [
     import.meta.resolve("../motion/heldTouch.ts"),
     import.meta.resolve("./CardHeading.tsx"),
     import.meta.resolve("./flow.ts"),
+    import.meta.resolve("./MenuChoices.tsx"),
   ],
   {
     ...stubs,
     "react-native": stubModule(`
-      export const View = "view", Pressable = "pressable", Text = "text";
+      export const ScrollView = "scroll-view", View = "view", Pressable = "pressable", Text = "text";
       export const StyleSheet = { hairlineWidth: 1, absoluteFill: { position: "absolute", left: 0, top: 0, right: 0, bottom: 0 }, create: styles => styles };
       const probe = () => globalThis.__overlayHostTest;
       export const AccessibilityInfo = { sendAccessibilityEvent() { probe().focused++; } };
@@ -101,6 +104,7 @@ const [
     // detectors at once throws (\`useDetectorAttachmentGuard\`).
     "react-native-gesture-handler": stubModule(`
       import { useLayoutEffect, useState } from ${JSON.stringify(import.meta.resolve("react"))};
+      export const ScrollView = "gesture-scroll";
       export const GestureDetector = ({ gesture, children }) => {
         useLayoutEffect(() => {
           const attached = globalThis.__overlayHostTest.attached;
@@ -131,7 +135,7 @@ const [
       export const Path = "path";
     `),
     "@/localisation/localisation": stubModule(
-      `export const useLocalisation = () => ({ strings: { settings: { close: "Close" } } });`,
+      `export const useLocalisation = () => ({ strings: { settings: { close: "Close" }, library: { more: "More" }, itemActions: { expandMenu: "Expand menu", collapseMenu: "Collapse menu" } } });`,
     ),
     "@/glass/Glass": stubModule(`export const Glass = "glass";`),
     "@/lib/screenReader": stubModule(
@@ -153,6 +157,12 @@ const [
       export const BACKDROP = { root: "backdrop" };
       export const useFloatingChromeHeight = () => 0;
     `),
+    "@/nowPlaying/ShuffleMenu": stubModule("export const useShuffleControl = () => ({})"),
+    "@/nowPlaying/SleepTimer": stubModule('export const useSleepTimerEntryLabel = () => ""'),
+    "@/playback/actionIcons": stubModule("export const ACTION_ICONS = {}"),
+    "@/components/IconButton": stubModule('export const IconButton = "icon-button"'),
+    "@tabler/icons-react-native/IconDots": stubModule('export default "dots"'),
+    "./MenuRow": stubModule('export const MenuRow = "menu-row"'),
     "./ToastHost": stubModule(`export const ToastHost = () => null;`),
   },
 );
@@ -986,4 +996,89 @@ test("an anchored menu takes over the preview without showing a second sheet", a
   assert.equal(veilOpacity(host), 1);
   assert.equal(flatStyle(idleLayer).display, "none");
   assert.deepEqual(shown, []);
+});
+
+const menu = () =>
+  createElement(MenuChoices, {
+    cards: [],
+    entries: [{ action: "goToAlbum", label: "Album", onPress: () => {} }],
+    more: [{ action: "delete", label: "Delete", onPress: () => {} }],
+  });
+
+test("pulling up reveals the sheet's extra actions, then one downward fling closes it", async () => {
+  const host = await mount();
+  await openSheetFrom(ROW, menu);
+  const handle = () =>
+    host.root.findByProps({ accessibilityRole: "button", accessibilityLabel: "Expand menu" });
+  assert.equal(handle().props.accessibilityState.expanded, false);
+  // The top edge clips hit slop, so the whole touch target belongs inside the sheet.
+  assert.equal(flatStyle(handle()).height, 48);
+  const labels = host.root
+    .findAll((node) => (node.type as unknown) === "menu-row")
+    .map((row) => row.props.label);
+  assert.deepEqual(labels, ["Album", "Delete"]);
+  const swipe = (translationY: number, velocityY = 0, canceled = false) =>
+    act(() => sheetDrag().onDeactivate({ translationY, velocityY, canceled }));
+  await swipe(-80, 0, true);
+  assert.equal(handle().props.accessibilityState.expanded, false);
+  await swipe(-80);
+  assert.equal(
+    host.root.findByProps({ accessibilityLabel: "Collapse menu" }).props.accessibilityState
+      .expanded,
+    true,
+  );
+  await swipe(20, 1200);
+  assert.equal(overlay.isOverlayOpen(), false);
+});
+
+test("the preview can't be pressed or read until expanded, and a tap outside dismisses either size", async () => {
+  const host = await mount();
+  await openSheetFrom(ROW, menu);
+  const toggle = () =>
+    act(() => host.root.findByProps({ testID: "menu-expansion" }).props.onPress());
+  const hidden = () => {
+    for (let node = host.root.findByProps({ label: "Delete" }).parent; node; node = node.parent) {
+      if (
+        node.props.pointerEvents === "none" &&
+        node.props.importantForAccessibility === "no-hide-descendants"
+      )
+        return true;
+    }
+    return false;
+  };
+  assert.equal(hidden(), true);
+  await toggle();
+  assert.equal(hidden(), false);
+  await toggle();
+  assert.equal(hidden(), true);
+  await toggle();
+  await act(() => host.root.findByProps({ accessibilityLabel: "Close" }).props.onPress());
+  assert.equal(overlay.isOverlayOpen(), false);
+});
+
+test("a long expanded list scrolls up and back to the top before a downward pull can close it", async () => {
+  const host = await mount();
+  await openSheetFrom(ROW, menu);
+  await act(() => host.root.findByProps({ testID: "menu-expansion" }).props.onPress());
+  const viewport = host.root
+    .findAll(
+      (node) =>
+        (node.type as unknown) === "view" &&
+        node.props.collapsable === false &&
+        !!node.props.onLayout,
+    )
+    .at(-1)!;
+  const layout = (node: ReactTestInstance, height: number) =>
+    act(() => node.props.onLayout({ nativeEvent: { layout: { height } } }));
+  await layout(viewport, 300);
+  await layout(viewport.children[0] as ReactTestInstance, 600);
+  const scroll = () => host.root.findByType("gesture-scroll" as never);
+  const scrollTo = (y: number) =>
+    act(() => scroll().props.onScroll({ nativeEvent: { contentOffset: { y } } }));
+  assert.equal(scroll().props.requireToFail.config.enabled, true);
+  assert.equal(scroll().props.requireToFail.config.failOffsetY[0], -8);
+  await scrollTo(80);
+  assert.equal(scroll().props.requireToFail.config.enabled, false);
+  await scrollTo(0);
+  assert.equal(scroll().props.requireToFail.config.enabled, true);
 });
