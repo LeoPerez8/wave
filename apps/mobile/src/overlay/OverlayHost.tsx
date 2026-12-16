@@ -681,7 +681,7 @@ function OverlayCard({
         : { opacity: progress.get() },
   );
   // A sheet's inner padding: room for its grabber on top, the gesture bar's inset at its foot.
-  const paddingTop = sheet ? (expandable ? CELL * 5 : SHEET_GRAB) : OVERLAY_PADDING.vertical;
+  const paddingTop = sheet ? (expandable ? CELL * 6 : SHEET_GRAB) : OVERLAY_PADDING.vertical;
   const paddingBottom = OVERLAY_PADDING.vertical + (frame.paddingBottom ?? 0);
 
   return (
@@ -810,7 +810,6 @@ function OverlayCard({
                   }
                   accessibilityState={{ expanded }}
                   onPress={() => settle(!expanded)}
-                  hitSlop={CELL / 2}
                   className="flex-row items-center justify-center"
                   style={{ position: "absolute", left: 0, right: 0, top: 0, height: paddingTop }}
                 >
