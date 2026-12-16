@@ -69,16 +69,38 @@ unchanged. Replaying selection on the corrected trees `ec5e87f4a` and
   cancellation and failure. A complete documentation-only advance can pass.
   Confirm head and base again immediately before merging.
 
-## Cost and rollback
+## Cost replay and rollback
 
-[The baseline](2317-validation-baseline.md) found 148m22s of accumulated local
-attempts for #2306 and at least 128m04s for #2261. The small fix already
-qualifies under #2312. It gains a bundle check here. A broad change keeps
-every test and can retire the duplicate local queue, leaving one set of
-parallel PR jobs. These local trials isolate detection, with no hosted queue
-or approval-to-APK interval. They cannot price the new critical path or
-predict field savings. Keep #2276 open for actual attempts, failures, queue
-and signed public delivery times.
+I replayed the [historical deliveries](2317-validation-baseline.md) at
+371b4d221. For each merge I piped the names from its first-parent diff
+(`git diff --name-only --no-renames`) to `node scripts/ci/changes.ts --pr`.
+The after column applies the new rule to the same scope. Only the retired
+WSL stages have a known cost of zero. The hosted times are historical log
+windows, excluding the initial runner queue.
+
+| Scope and stage              | Observed before                                                                                                                     | After under #2316                                                                                           |
+| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| #2306 WSL                    | 3 attempts, 2 failed. Queue and setup 72m44s, install and checks 75m38s, total 148m22s                                              | 0 attempts, 0m00s in both stages. Already optional under #2312                                              |
+| #2306 PR                     | 1 green head, 8m21s                                                                                                                 | a0af3f2ce selects affected tests, Canvas and the new bundle. No native or desktop jobs. Duration unknown    |
+| #2306 approval to public APK | Unknown start. Merge to APK 22m44s, including a release retry                                                                       | Unknown. The release retry would still be separate                                                          |
+| #2261 WSL                    | 7 attempts, 4 retained with 1 failure. Queue and setup at least 23m10s, install and checks at least 104m54s, total at least 128m04s | 0 attempts, 0m00s in both stages                                                                            |
+| #2261 PRs                    | 2 green heads, 17m55s and 16m20s (34m15s combined)                                                                                  | c21102917 and 43069ec47 each select the full matrix. Their combined scope also selects it. Duration unknown |
+| #2261 approval to public APK | 231m01s, including 16m17s from final merge to APK                                                                                   | Unknown. The complete signed release still ends the clock                                                   |
+
+Both paths keep affected tests and touched-package typechecks in the lane.
+Their elapsed time is unknown in both samples. Each reviewed integration
+needs a green PR run. The combined launcher scope would need one such run
+if it passed first time on a stable base. Actual hosted attempts, retries,
+queue and cumulative validation after rollout remain unknown. The earlier
+reports checked branch heads. A later #2309 tooling change would require
+a refresh if #2306 were still open. The second launcher head must include
+the mobile version change in its tested base.
+
+The WSL totals measure stages removed from the process. In #2306, 18m15s ran after merge.
+In #2261 the four surviving attempts cover 105m05s of distinct wall time.
+Hosted checks overlapped local work, and #2312 already removed the phone
+fix's local requirement. Subtracting those totals from delivery time would
+overstate savings. Keep #2276 open for actual field costs and outcomes.
 
 The transition still requires the old full gate and a green hosted PR on
 the final integration. Stop if the hosted run disagrees, omits required work
@@ -90,7 +112,7 @@ authorize a merge.
 
 ## Maintenance cost at retirement (#2320)
 
-Against a9a16e8d6, `git diff --numstat` across #2316 shows 231 lines added and
+Before review edits, `git diff --numstat a9a16e8d6 371b4d221` shows 231 lines added and
 1,066 removed in automation (835 fewer). Tests and fixtures (`*.test.ts` and
 `test-repo.ts`) add 218 and remove 958 (740 fewer), including removal of the
 two WSL-only suites. Markdown, including the skills and these reports, adds
