@@ -10,7 +10,7 @@ import Animated, {
   useEvent,
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
-import { shownOnUi } from "./uiTabSwitch";
+import { shownOnUi, tabSelection } from "./uiTabSwitch";
 
 const Surface = createAnimatedComponent(
   requireNativeView<ViewProps & { presented?: boolean; tabRoute?: string }>(
@@ -21,7 +21,7 @@ const Surface = createAnimatedComponent(
 
 export function NativeTabSurface({ name, ...props }: ViewProps & { name: string }) {
   const animatedProps = useAnimatedProps(() => ({
-    presented: shownOnUi(name),
+    presented: shownOnUi(name, tabSelection),
   }));
   // The native playlist viewport restores its own place by row id, including after eviction.
   const savesOffset =
@@ -61,7 +61,7 @@ export function NativeTabTarget({
     true,
   );
   const state = useAnimatedProps(() => ({
-    accessibilityState: { selected: shownOnUi(name) },
+    accessibilityState: { selected: shownOnUi(name, tabSelection) },
   }));
   return (
     <Animated.View

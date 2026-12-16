@@ -48,8 +48,8 @@ import {
   firstReportOfTap,
   followUiTabSwitch,
   heardUiTap,
-  seenTab,
   shownOnUi,
+  tabSelection,
   seeTabOnUi,
   uiSwitching,
   uiSwitchingNow,
@@ -244,12 +244,12 @@ const TabFace = memo(function TabFace({
 
 /** A tab's accent and graphite faces, stacked; the one drawn follows the tab the UI thread shows. */
 function BothFaces({ name, lit, dim }: { name: string; lit: ReactNode; dim: ReactNode }) {
-  const selected = () => {
+  const selected = (selection: typeof tabSelection) => {
     "worklet";
-    return NATIVE ? shownOnUi(name) : seenTab.get() === name;
+    return NATIVE ? shownOnUi(name, selection) : selection.seenTab.get() === name;
   };
-  const litStyle = useAnimatedStyle(() => ({ opacity: selected() ? 1 : 0 }));
-  const dimStyle = useAnimatedStyle(() => ({ opacity: selected() ? 0 : 1 }));
+  const litStyle = useAnimatedStyle(() => ({ opacity: selected(tabSelection) ? 1 : 0 }));
+  const dimStyle = useAnimatedStyle(() => ({ opacity: selected(tabSelection) ? 0 : 1 }));
   return (
     <>
       <Animated.View style={[faces.face, litStyle]}>{lit}</Animated.View>
