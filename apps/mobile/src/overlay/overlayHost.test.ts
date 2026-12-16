@@ -1011,6 +1011,8 @@ test("pulling up reveals the sheet's extra actions, then one downward fling clos
   const handle = () =>
     host.root.findByProps({ accessibilityRole: "button", accessibilityLabel: "Expand menu" });
   assert.equal(handle().props.accessibilityState.expanded, false);
+  // The top edge clips hit slop, so the whole touch target belongs inside the sheet.
+  assert.equal(flatStyle(handle()).height, 48);
   const labels = host.root
     .findAll((node) => (node.type as unknown) === "menu-row")
     .map((row) => row.props.label);

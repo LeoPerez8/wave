@@ -7,6 +7,7 @@ import type { DiscoverMixesSection, MagicQueueSeed, YtAlbumSong } from "@wave/co
 import type { PlayableSongRow } from "@wave/client";
 
 import { loadWithStubs, nativeStubs, stubModule } from "../perf/renderHarness.ts";
+import { itemActionStubs } from "../perf/itemActionStubs.ts";
 import type { MagicQueueSection } from "./magicQueueSection.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -56,6 +57,8 @@ interface Harness {
     save: (name: string, songs: unknown[]) => { name: string };
     download: (action: string, songs: unknown[], inLibrary: unknown, origin: unknown) => void;
     toast: (message: string) => void;
+    queue: (songs: unknown[], where: string) => void;
+    picker: (request: { songs: () => Promise<unknown[]> }) => void;
   };
   sheet?: { sheet: boolean; render: (close: () => void) => React.ReactElement };
   width: number;
@@ -99,6 +102,17 @@ const host = (name: string) =>
 
 const noop = (...names: string[]) =>
   stubModule(names.map((name) => `export const ${name} = () => null;`).join("\n"));
+
+// Load the real menu dispatcher before Home, with only its service boundaries stubbed.
+await loadWithStubs(
+  [import.meta.resolve("../playback/itemActions.ts")],
+  itemActionStubs({
+    targetEntries: `async target => ${shared}.community.read(target)`,
+    ytMusicEnabled: "() => true",
+    queueDiscoverSongs: `(songs, where) => ${shared}.community.queue(songs, where)`,
+    openAddToPlaylist: `request => ${shared}.community.picker(request)`,
+  }),
+);
 
 const [{ HomeDiscoverRowsProvider, HomeSection }] = await loadWithStubs<
   [typeof import("./HomeSection.tsx")]
@@ -223,7 +237,6 @@ const [{ HomeDiscoverRowsProvider, HomeSection }] = await loadWithStubs<
   "@/playback/actionTargets": stubModule(
     `export const targetEntries = async target => ${shared}.community.read(target);`,
   ),
-  "@/playback/itemActions": stubModule(`export const itemActionPress = () => () => () => {};`),
   "@/ytmusic/YtDownloads": stubModule(
     `export const runYtDownloadAction = (...args) => ${shared}.community.download(...args);`,
   ),
@@ -473,7 +486,12 @@ test("holding a Home community playlist opens its own sheet with three immediate
     { source: "library", track: librarySong(3, "Here") },
     { source: "stream", song },
   ];
+  let picker: { songs: () => Promise<unknown[]> } | undefined;
   harness.community = {
+    queue: (songs, where) => calls.push([where, songs]),
+    picker: (request) => {
+      picker = request;
+    },
     read: (target) => {
       calls.push(target);
       return tracks;
@@ -490,7 +508,7 @@ test("holding a Home community playlist opens its own sheet with three immediate
   const selection = {
     enabled: true,
     selecting: false,
-    start: () => {},
+    start: (item: unknown) => calls.push(["select", item]),
   } as unknown as import("../selection/useHomeSelection.ts").HomeSelection;
   act(() => {
     shelf = create(createElement(HomeSection, { id: "community-playlists", home, selection }));
@@ -517,6 +535,21 @@ test("holding a Home community playlist opens its own sheet with three immediate
         },
       ],
     };
+    for (const [index, where] of ["playNext", "addToQueue"].entries()) {
+      await act(async () => {
+        entries[index].onPress();
+      });
+      assert.deepEqual(calls.splice(0), [target, [where, tracks]]);
+    }
+    entries[2].onPress();
+    assert.ok(picker);
+    assert.deepEqual(await picker.songs(), [
+      { source: "library", trackId: 3 },
+      { source: "stream", song },
+    ]);
+    assert.deepEqual(calls.splice(0), [target]);
+    more[2].onPress();
+    assert.deepEqual(calls.splice(0), [["select", target.items[0]]]);
     await act(async () => {
       more[0].onPress();
     });
