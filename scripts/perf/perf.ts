@@ -478,8 +478,11 @@ const perfOptions = (
   };
 };
 
-const NETWORK_OFF = "svc wifi disable; svc data disable";
-const NETWORK_ON = "svc wifi enable; svc data enable";
+// Offline and off the charger for an A/B's run. The emulator always reports a charger, so a job
+// that waits for one (Normalize Volume's Library measurement decodes every song, about a core)
+// ran through every arm, started over by each restore, and Wave never went idle.
+const ISOLATE = "svc wifi disable; svc data disable; dumpsys battery unplug";
+const RECONNECT = "svc wifi enable; svc data enable; dumpsys battery reset";
 
 /** Each step of the arms' results files, with whether its arm ran on a busy PC. */
 const armSteps = (runs: readonly { arm: Arm; out: string; busy: boolean }[], arm: Arm): ArmStep[] =>
@@ -650,7 +653,7 @@ const commands: Record<string, () => Promise<{ out: string; report: string } | v
       await snapshotData(device, fixture.package);
       // Offline for the run: a network lookup (release dates, sync) lands in one arm and not the
       // other, and its work counts as the tap's.
-      await device.shell(NETWORK_OFF);
+      await device.shell(ISOLATE);
     }
     console.log(
       `A/B on ${device.serial}: A ${labels.a}, B ${labels.b}; ${rounds} rounds of ${scenarios.join(", ")}`,
@@ -694,9 +697,11 @@ const commands: Record<string, () => Promise<{ out: string; report: string } | v
       // A failure here (the device gone) must not hide the error that ended the run.
       if (!dry)
         await device
-          .shell(NETWORK_ON)
+          .shell(RECONNECT)
           .catch((error: unknown) =>
-            console.error(`Couldn't turn ${device.serial}'s network back on: ${String(error)}`),
+            console.error(
+              `Couldn't put ${device.serial}'s network and charger back: ${String(error)}`,
+            ),
           );
     });
     const rows = compareArms(armSteps(runs, "A"), armSteps(runs, "B"), values["keep-busy"]);
