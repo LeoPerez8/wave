@@ -1,6 +1,6 @@
 import {
   DEFAULT_THEME_CHOICE,
-  LAUNCHER_ICONS,
+  launcherIconById,
   launcherIconFor,
   launcherIconOnStart,
   type LauncherBehaviour,
@@ -11,7 +11,7 @@ import {
 import { WaveNative } from "@/native/waveNative";
 import { persistedSetting } from "@/lib/persistedSetting";
 
-import { launcherAlias } from "./launcherAlias";
+import { launcherAlias, LAUNCHER_PREFIX } from "./launcherAlias";
 
 /**
  * What the owner's launcher (One UI on the Galaxy S24+) does when Wave switches
@@ -21,15 +21,13 @@ import { launcherAlias } from "./launcherAlias";
  */
 export const LAUNCHER: LauncherBehaviour = { dropsHomeScreenIcon: true };
 
-const ALIASES = LAUNCHER_ICONS.map(launcherAlias);
-
 /** The white default, whose waves Recents already shows: the manifest's own icon. */
 const DEFAULT_ICON = launcherIconFor(DEFAULT_THEME_CHOICE);
 
 // This phone's icon is separate from the synced theme choice.
 const storedIcon = persistedSetting<LauncherIcon | null>({
   key: "settings.launcherIcon",
-  read: (stored) => LAUNCHER_ICONS.find((icon) => icon.id === stored) ?? null,
+  read: (stored) => launcherIconById(stored) ?? null,
   write: (icon) => icon?.id ?? null,
 });
 
@@ -44,7 +42,9 @@ export const getLauncherIcon = (choice: ThemeChoice): LauncherIcon => {
   const applied = WaveNative.appliedLauncherAlias();
   const icon = launcherIconOnStart({
     storedIcon: null,
-    appliedIcon: LAUNCHER_ICONS.find((each) => launcherAlias(each) === applied)?.id ?? null,
+    appliedIcon: applied?.startsWith(LAUNCHER_PREFIX)
+      ? applied.slice(LAUNCHER_PREFIX.length)
+      : null,
     launchThemeSaved: WaveNative.hasLaunchTheme(),
     choice,
   });
@@ -66,7 +66,7 @@ export const useStoredLauncherIcon = storedIcon.useValue;
  * it already shows; Recents takes it at once.
  */
 export const showLauncherIcon = (icon: LauncherIcon): void => {
-  WaveNative.setLauncherIcon(launcherAlias(icon), ALIASES).catch((error: unknown) =>
+  WaveNative.setLauncherIcon(launcherAlias(icon)).catch((error: unknown) =>
     console.warn("[wave] Couldn't switch the launcher icon", error),
   );
   // Recents shows the manifest's icon unless Wave gives its task another (#1006).

@@ -61,6 +61,8 @@ export const itemActionsPtBr: typeof itemActionsEn = {
     favorite: "Favoritar",
     unfavorite: "Desfavoritar",
   },
+  expandMenu: "Expandir menu",
+  collapseMenu: "Recolher menu",
   moreHint: "Mostra mais ações",
   remove: "Remover",
   releaseDateIs: (date) => `Data de lançamento · ${date}`,

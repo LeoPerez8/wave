@@ -174,6 +174,18 @@ export const replaceWithPlaylist = (id: number): void => {
 export const prefetchAlbum = (id: number, known?: AlbumRow | null, from?: DetailOpening) =>
   prefetchDetail("album", id, known, integratedQuery(from));
 
+/** Push the current artist's Songs child on the same stack, preserving the lookup mode. */
+export const openArtistSongs = (): void => {
+  const { pathname, params } = currentRoute.get();
+  const query: string[] = [];
+  for (const key of ["integrated", "name", "offline"]) {
+    const value = params[key];
+    if (typeof value === "string") query.push(`${key}=${encodeURIComponent(value)}`);
+  }
+  const search = query.join("&");
+  router.push(`${pathname}/songs${search ? "?" + search : ""}` as Href);
+};
+
 /** Whether the album or artist screen was opened integrated (`openAlbum`'s, `openArtist`'s [from]). */
 export const useOpenedIntegrated = (): boolean =>
   useLocalSearchParams<{ integrated?: string }>().integrated === "1";

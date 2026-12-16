@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { itemActionStubs } from "../perf/itemActionStubs.ts";
 import { test } from "node:test";
 import type { SongRow } from "@wave/client";
 
@@ -16,24 +16,7 @@ const events: string[] = [];
 const scope = { shown: true, event: (name: string) => events.push(name) };
 Object.assign(globalThis, { __menuLinks: scope });
 
-// Every module itemActions imports is a stub of no-ops, except Core, React, Effect and the
-// pieces under test; the names come from its own import lines so the stubs follow the file.
-const source = readFileSync(new URL("./itemActions.ts", import.meta.url), "utf8");
-const real = new Set(["@wave/core", "react", "effect/Effect", "./goToArtistPress"]);
-const stubs: Record<string, string> = {};
-for (const [, names, from] of source.matchAll(
-  /^import\s+(?!type\s)\{([^}]*)\}\s+from\s+"([^"]+)";/gms,
-)) {
-  if (real.has(from!)) continue;
-  const exported = names!
-    .split(",")
-    .map((name) => name.trim())
-    .filter((name) => name !== "" && !name.startsWith("type "));
-  stubs[from!] = stubModule(exported.map((name) => `export const ${name} = () => {};`).join("\n"));
-}
-stubs["expo-haptics"] = stubModule(
-  `export const impactAsync = () => {}; export const ImpactFeedbackStyle = {};`,
-);
+const stubs = itemActionStubs();
 stubs["@/library/ArtistChoice"] = stubModule(`
   export const followArtistLink = () => globalThis.__menuLinks.event("artist page");
   export const followStreamedArtistLink = () => globalThis.__menuLinks.event("artist page");

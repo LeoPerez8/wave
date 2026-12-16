@@ -809,7 +809,8 @@ export type {
 export { editThemeChoice, readThemeEdit, themeEditAllowed } from "./themeEdit.ts";
 export type { ThemeEdit } from "./themeEdit.ts";
 export {
-  LAUNCHER_ICONS,
+  launcherIcons,
+  launcherIconById,
   LAUNCHER_ICON_ART,
   LAUNCHER_ICON_RADIUS,
   MANIFEST_LAUNCHER_ICON,
@@ -819,7 +820,7 @@ export {
   isDefaultThemeState,
   resolveThemeChange,
 } from "./launcherIcon.ts";
-export { INK_PALETTE, INK_PAIRS, PASTEL_CHROMA_THRESHOLD, inkPairFor } from "./inkPalette.ts";
+export { INK_PALETTE, inkPairs, PASTEL_CHROMA_THRESHOLD, inkPairFor } from "./inkPalette.ts";
 export type { PaletteInk, InkPair } from "./inkPalette.ts";
 export type {
   LauncherBehaviour,
@@ -867,6 +868,7 @@ export {
   LOOK_NAME_MAX,
   checkLookName,
   checkedLook,
+  lookForApply,
   lookIconSwitch,
   lookMatches,
   lookSaveOffer,
@@ -1349,7 +1351,7 @@ export { ytPopularReadDue } from "./ytPopularRead.ts";
 export type { YtPopularReadContext } from "./ytPopularRead.ts";
 export { rankPopular } from "./popularSongs.ts";
 export { artistSongOrder } from "./artistSongOrder.ts";
-export { inLibraryFilter, ytArtistPageRanks } from "./artistSongOrder.ts";
+export { artistLibraryRows, inLibraryFilter, ytArtistPageRanks } from "./artistSongOrder.ts";
 export type { InLibraryFilter, RankedArtistSong } from "./artistSongOrder.ts";
 export { ytArtistOpening, ytArtistOpeningState } from "./ytArtistOpening.ts";
 export { ARTIST_PAGE_SONGS, artistPageItems } from "./artistPage.ts";

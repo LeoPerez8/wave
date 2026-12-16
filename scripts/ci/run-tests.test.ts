@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import {
+  executeTests,
   importSpecifiers,
   isGlobalChange,
   HEAVY_FACTOR,
@@ -12,10 +13,8 @@ import {
   loadSuites,
   parseTestCommand,
   parseTimes,
-  timesFail,
   selectAffected,
   shardFiles,
-  timeViolations,
   weightOf,
   type Suite,
 } from "./run-tests.ts";
@@ -220,54 +219,6 @@ describe("CI shards", () => {
   });
 });
 
-describe("a test file's time", () => {
-  const ceilings = { "slow.test.ts": 40 };
-
-  it("fails a file off the list that takes over 5 s", () => {
-    assert.deepEqual(timeViolations([{ file: "new.test.ts", ms: 5200 }], ceilings), [
-      { file: "new.test.ts", ms: 5200, ceilingMs: 5000 },
-    ]);
-    assert.deepEqual(timeViolations([{ file: "new.test.ts", ms: 4900 }], ceilings), []);
-  });
-
-  it("passes a listed file under its listed time", () => {
-    assert.deepEqual(timeViolations([{ file: "slow.test.ts", ms: 39_000 }], ceilings), []);
-  });
-
-  it("fails a listed file over its listed time", () => {
-    assert.deepEqual(timeViolations([{ file: "slow.test.ts", ms: 41_000 }], ceilings), [
-      { file: "slow.test.ts", ms: 41_000, ceilingMs: 40_000 },
-    ]);
-  });
-
-  it("stretches every ceiling by an explicit margin, leaving the list as it is", () => {
-    const times = [
-      { file: "new.test.ts", ms: 9000 },
-      { file: "slow.test.ts", ms: 70_000 },
-    ];
-    assert.deepEqual(timeViolations(times, ceilings, 2), []);
-    assert.deepEqual(timeViolations(times, ceilings, 1.5), [
-      { file: "new.test.ts", ms: 9000, ceilingMs: 7500 },
-      { file: "slow.test.ts", ms: 70_000, ceilingMs: 60_000 },
-    ]);
-  });
-});
-
-describe("when a time ceiling fails the run", () => {
-  it("fails a run on CI, where the ceilings were measured", () => {
-    assert.equal(timesFail({ ci: "true", shard: undefined }), true);
-  });
-
-  it("fails a CI shard, wherever it runs", () => {
-    assert.equal(timesFail({ ci: undefined, shard: "2/5" }), true);
-  });
-
-  it("only warns on a local run: a busy PC is no CI runner", () => {
-    assert.equal(timesFail({ ci: undefined, shard: undefined }), false);
-    assert.equal(timesFail({ ci: "", shard: undefined }), false);
-  });
-});
-
 describe("reading the file times", () => {
   const root = join(tmpdir(), "repo");
 
@@ -322,10 +273,10 @@ describe("the file times reporter", () => {
 });
 
 describe("a file's shard weight", () => {
-  it("is its listed time when it's on the list, else a small default", () => {
-    const ceilings = { "slow.test.ts": 40 };
-    assert.equal(weightOf("slow.test.ts", "", ceilings).weight, 40_000);
-    const other = weightOf("quick.test.ts", "x".repeat(100_000), ceilings).weight;
+  it("is its historical time when listed, else a small default", () => {
+    const weights = { "slow.test.ts": 40 };
+    assert.equal(weightOf("slow.test.ts", "", weights).weight, 40_000);
+    const other = weightOf("quick.test.ts", "x".repeat(100_000), weights).weight;
     assert.ok(other > 0 && other < 5000, String(other));
   });
 
@@ -335,9 +286,9 @@ describe("a file's shard weight", () => {
   });
 
   it("weighs a heavy file several times its time, since it keeps the runner busy", () => {
-    const ceilings = { "a.test.ts": 10 };
-    assert.equal(weightOf("a.test.ts", "// ci: heavy\n", ceilings).weight, 10_000 * HEAVY_FACTOR);
-    assert.equal(weightOf("a.test.ts", "const x = 1;", ceilings).weight, 10_000);
+    const weights = { "a.test.ts": 10 };
+    assert.equal(weightOf("a.test.ts", "// ci: heavy\n", weights).weight, 10_000 * HEAVY_FACTOR);
+    assert.equal(weightOf("a.test.ts", "const x = 1;", weights).weight, 10_000);
   });
 });
 
@@ -350,4 +301,64 @@ describe("the repository's suites", () => {
     for (const suite of suites) assert.ok(suite.tests.length > 0, suite.dir);
     assert.ok(suites.find((s) => s.dir === ".")?.tests.includes("scripts/ci/run-tests.test.ts"));
   });
+});
+
+describe("test execution", () => {
+  const suite = (dir: string, files: string[]) => ({
+    dir,
+    name: dir,
+    options: [],
+    tests: files,
+    workspaceDeps: [],
+  });
+  const scripts = suite(".", ["quick.ts", "slow.ts"]);
+  const core = suite("packages/core", ["packages/core/other.ts"]);
+  const plan = [scripts, core].map((suite) => ({ suite, files: suite.tests }));
+  it("passes slow successful files and retains their timing diagnostics", async () => {
+    const calls: string[] = [];
+    const result = await executeTests(plan, async (suite, files) => {
+      calls.push(suite.dir + " " + files.join(" "));
+      await Promise.resolve();
+      return {
+        code: 0,
+        times: files.map((file) => ({
+          file,
+          ms: file === "slow.ts" ? 30000 : file === "packages/core/other.ts" ? 10001 : 1,
+        })),
+      };
+    });
+    assert.deepEqual(calls, [". quick.ts slow.ts", "packages/core packages/core/other.ts"]);
+    assert.equal(result.failed, false);
+    assert.deepEqual(
+      result.times.map((v) => v.ms),
+      [1, 30000, 10001],
+    );
+    assert.deepEqual(result.missing, []);
+  });
+
+  it("fails a real test failure regardless of elapsed time", async () => {
+    const result = await executeTests(plan, async (_, files) => ({
+      code: files.includes("quick.ts") ? 1 : 0,
+      times: files.map((file) => ({ file, ms: file === "slow.ts" ? 14001 : 1 })),
+    }));
+    assert.equal(result.failed, true);
+    assert.deepEqual(result.failedSuites, ["."]);
+  });
+
+  const quick = { file: "quick.ts", ms: 1 };
+  for (const [reason, records] of Object.entries({
+    missing: [],
+    duplicate: [quick, quick],
+    mismatched: [{ file: "unexpected.ts", ms: 1 }],
+    negative: [{ file: "quick.ts", ms: -1 }],
+  })) {
+    it(`fails when selected files have ${reason} timing evidence`, async () => {
+      const result = await executeTests(plan, async (_, files) => ({
+        code: 0,
+        times: files.flatMap((file) => (file === "quick.ts" ? records : [{ file, ms: 1 }])),
+      }));
+      assert.equal(result.failed, true);
+      assert.deepEqual(result.missing, ["."]);
+    });
+  }
 });

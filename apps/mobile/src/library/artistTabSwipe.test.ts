@@ -39,7 +39,7 @@ type Pan = {
 const pan = () => (globalThis as unknown as { waveTabPan: Pan }).waveTabPan;
 
 const TABS = [
-  { tab: "popular", label: "popular" },
+  { tab: "popular", label: "artistHome" },
   { tab: "discography", label: "discography" },
   { tab: "about", label: "about" },
 ] as const;

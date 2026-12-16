@@ -2,10 +2,12 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { LAUNCHER_ICON_ART, LAUNCHER_ICONS } from "@wave/core";
+import { LAUNCHER_ICON_ART, launcherIcons } from "@wave/core";
 import type { AndroidConfig } from "expo/config-plugins";
 
 import { addLauncherAliases, launcherIconFiles } from "./launcherIcons.ts";
+
+const LAUNCHER_ICONS = launcherIcons();
 
 type Manifest = AndroidConfig.Manifest.AndroidManifest;
 
@@ -84,24 +86,26 @@ describe("addLauncherAliases", () => {
     }
   });
 
-  test("one alias per pair of the 27 inks, each with its own name", () => {
+  test("one alias per pair of the 63 inks, each with its own name", () => {
     const names = (application(addLauncherAliases(prebuildManifest()))["activity-alias"] ?? []).map(
       (alias) => alias.$?.["android:name"],
     );
-    assert.equal(names.length, 729);
-    assert.equal(new Set(names).size, 729);
+    // Android Element.initializeCounter limits activity-alias children of application (#2267).
+    assert.ok(names.length <= 4_000, `Android rejects ${names.length} activity aliases`);
+    assert.equal(names.length, 3969);
+    assert.equal(new Set(names).size, 3969);
     assert.ok(names.includes(".LauncherIcon_vivid209_vivid29"));
     assert.ok(names.includes(".LauncherIcon_vivid39_white"));
   });
 
-  test("every alias of the 25 inks before the oranges keeps its name, so nobody's icon goes missing (#1005)", () => {
+  test("every alias of the 27 earlier inks keeps its name, so nobody's icon goes missing (#1005)", () => {
     const names = new Set(
       (application(addLauncherAliases(prebuildManifest()))["activity-alias"] ?? []).map(
         (alias) => alias.$?.["android:name"],
       ),
     );
-    for (const primary of [...EARLIER_INKS, "white"])
-      for (const secondary of [...EARLIER_INKS, "white"])
+    for (const primary of [...EARLIER_INKS, "white", "vivid39", "vivid49"])
+      for (const secondary of [...EARLIER_INKS, "white", "vivid39", "vivid49"])
         assert.ok(names.has(`.LauncherIcon_${primary}_${secondary}`), `${primary}_${secondary}`);
   });
 
@@ -198,8 +202,8 @@ describe("launcherIconFiles", () => {
 
   test("the wave drawables grow with the inks, not the pairs", () => {
     const vectors = Object.entries(files).filter(([, xml]) => xml.includes("<vector"));
-    // A top and a bottom wave per ink of the 27, plus the monochrome waves.
-    assert.equal(vectors.length, 27 * 2 + 1);
+    // A top and a bottom wave per ink of the 63, plus the monochrome waves.
+    assert.equal(vectors.length, 63 * 2 + 1);
     for (const [path, xml] of vectors) assert.match(xml, /android:viewportWidth="108"/, path);
   });
 

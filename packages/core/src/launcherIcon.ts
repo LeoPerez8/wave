@@ -8,7 +8,7 @@
 import { en, type Catalogue } from "./catalogueEn.ts";
 import type { AlertChoice, AlertSpec } from "./alert.ts";
 import { LOGO_WAVES, logoIconPaths, logoWaveY } from "./logo.ts";
-import { INK_PAIRS, inkPairFor } from "./inkPalette.ts";
+import { inkPairs, inkPairById, inkPairFor, type InkPair } from "./inkPalette.ts";
 import { DEFAULT_THEME_CHOICE, isDefaultThemeChoice, type ThemeChoice } from "./themeChoice.ts";
 
 /** One launcher icon: a primary × secondary pair and the colours its waves take on black. */
@@ -25,17 +25,22 @@ export interface LauncherIcon {
 
 const shippedPair = inkPairFor(DEFAULT_THEME_CHOICE);
 
-/** Every palette pair, the shipped icon first. */
-export const LAUNCHER_ICONS: readonly LauncherIcon[] = [
-  shippedPair,
-  ...INK_PAIRS.filter((pair) => pair.id !== shippedPair.id),
-].map(({ id, primary, secondary }) => ({
+const iconForPair = ({ id, primary, secondary }: InkPair): LauncherIcon => ({
   id,
   primary: primary.id,
   secondary: secondary.id,
   top: primary.dark,
   bottom: secondary.dark,
-}));
+});
+
+export const launcherIconById = (id: unknown): LauncherIcon | undefined => {
+  const pair = inkPairById(id);
+  return pair && iconForPair(pair);
+};
+
+/** Every palette pair for Android prebuild, the shipped icon first. */
+export const launcherIcons = (): readonly LauncherIcon[] =>
+  [shippedPair, ...inkPairs().filter((pair) => pair.id !== shippedPair.id)].map(iconForPair);
 
 /**
  * The icon the manifest turns on, for good: teal over ember, the shipped icon
@@ -46,9 +51,7 @@ export const LAUNCHER_ICONS: readonly LauncherIcon[] = [
  * A fresh install starts on it and switches to its own icon (white) the
  * first time Wave leaves the screen.
  */
-export const MANIFEST_LAUNCHER_ICON: LauncherIcon = LAUNCHER_ICONS.find(
-  (icon) => icon.id === "teal_ember",
-)!;
+export const MANIFEST_LAUNCHER_ICON: LauncherIcon = launcherIconById("teal_ember")!;
 
 /** Furthest any stroke edge of the logo reaches from its centre, in the logo's units. */
 const LOGO_EXTENT = (() => {
@@ -93,8 +96,7 @@ export const LAUNCHER_ICON_ART: {
  * take their shared palette match, with the pastel guard.
  */
 export const launcherIconFor = (choice: ThemeChoice): LauncherIcon => {
-  const { id } = inkPairFor(choice);
-  return LAUNCHER_ICONS.find((icon) => icon.id === id)!;
+  return iconForPair(inkPairFor(choice));
 };
 
 /** What this phone holds when Wave starts, for `launcherIconOnStart`. */
@@ -112,9 +114,6 @@ export interface StartingIconState {
   readonly choice: ThemeChoice;
 }
 
-const iconById = (id: string | null): LauncherIcon | undefined =>
-  LAUNCHER_ICONS.find((icon) => icon.id === id);
-
 /**
  * This phone's icon when Wave starts: the stored one; on the update that
  * brought the stored icon, the one the phone shows (the alias the earlier
@@ -128,8 +127,10 @@ export const launcherIconOnStart = ({
   launchThemeSaved,
   choice,
 }: StartingIconState): LauncherIcon =>
-  iconById(storedIcon) ??
-  (launchThemeSaved ? (iconById(appliedIcon) ?? MANIFEST_LAUNCHER_ICON) : launcherIconFor(choice));
+  launcherIconById(storedIcon) ??
+  (launchThemeSaved
+    ? (launcherIconById(appliedIcon) ?? MANIFEST_LAUNCHER_ICON)
+    : launcherIconFor(choice));
 
 /** What the launcher does when Wave switches icons. */
 export interface LauncherBehaviour {

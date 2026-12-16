@@ -57,7 +57,7 @@ source_sha="${SOURCE_SHA:-}"
 if [ -z "$range" ] && [ -n "$source_sha" ]; then
   # The run's release source (docs/release-provenance.md): the checkout must be that commit,
   # and the scan covers everything it adds since the channel's previous release, so the
-  # version bump and autofix commits CI made count, as do pushes that never got a run.
+  # version bump counts, as do pushes that never got a run.
   if [ "$(git rev-parse HEAD)" != "$source_sha" ]; then
     echo "The checkout is $(git rev-parse HEAD), not the release source $source_sha." >&2
     exit 1

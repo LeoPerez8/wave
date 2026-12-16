@@ -2,7 +2,7 @@
 
 Read `docs/spec.md` first: it holds the product decisions and the glossary. Work is tracked on
 GitHub (`docs/agents/issue-tracker.md`); pick tickets whose blockers are closed. A spec is built
-with the `implement-spec` skill (`.agents/skills/implement-spec/SKILL.md`).
+with the `implement-spec` skill (`.agents/skills/implement-spec/SKILL.md`). Use it also when a request to implement multiple tickets ships them in one release. Keep separate releases independent.
 
 This file is the one set of instructions for every agent harness: Codex reads it as is, Claude
 Code through `CLAUDE.md` and Gemini CLI through `.gemini/settings.json`. Skills live in
@@ -18,13 +18,13 @@ Code through `CLAUDE.md` and Gemini CLI through `.gemini/settings.json`. Skills 
 - `main` is the only working branch. Branch from the newest `origin/main` as
   `feat/<issue>-<slug>` (`fix/<issue>-<slug>` for a bug fix) and land through a PR. Its title is
   the patch-note line, one line a user understands; its body has the same line as `pt-BR: …` and
-  a `Closes #<issue>` line per ticket. Merge it without waiting for checks (only for CI's lockfile
-  autofix when a `package.json` changed). The push run on `main` is the build that counts, and
+  a `Closes #<issue>` line per ticket. Follow the merge rule below. When a `package.json` changes,
+  first pull CI's lockfile autofix before merging. The push run on `main` is the build that counts, and
   the chat that merged fixes it when it fails.
 - A spec for a request with UI attaches canvas screenshots of the proposed screens
   (`docs/canvas.md`), built on a branch in a lane, and the owner approves them with the spec.
-  Review compares the result with them. Before merge, a change is checked by its tests and the
-  gate; the owner tests it on the phone from the `ti` release.
+  Review compares the result with them. Apply the merge rule below. The owner tests on the phone
+  from the `ti` release.
 - CI versions, tags and signs every release (`docs/spec.md` › Build and CI, › APK signing).
   Nobody bumps a version by hand except a major one, the `main` channel gets a version only when
   the owner says so (`gh workflow run promote.yml`), and nothing is published around CI's
@@ -49,6 +49,12 @@ Code through `CLAUDE.md` and Gemini CLI through `.gemini/settings.json`. Skills 
 
 ## Agent runs
 
+- In `implement-spec`, the coordinator plans, reviews, integrates and delivers. Before ticket work
+  starts or resumes, including after a provider change, check live jobs and record a named
+  subagent for each implementation, measurement, QA run and fix with `scripts/spec-owner.sh`.
+  Preserve running jobs, lanes and partial results. Reassign interrupted work in place. A missing
+  worker, a quota limit or a handoff never transfers the work to the coordinator. Only an explicit
+  user instruction can assign it directly. See the skill for the handoff and merge checks.
 - Work in a lane: `scripts/lane.sh take <branch> [<base>]` prints a permanent worktree under
   `C:/w` with its own install, and `scripts/lane.sh release <lane>` frees it once the branch has
   merged. With 8 lanes taken, `take` opens a 9th and more (12 at most) only while the machine has
@@ -64,13 +70,23 @@ Code through `CLAUDE.md` and Gemini CLI through `.gemini/settings.json`. Skills 
 - Diagnosing a bug on a phone: its app log via `scripts/fetch-logs.sh <email>`. Building the app
   locally: `docs/agents/android-build-windows.md`.
 - Subagents run on Claude Opus or Codex, never Fable.
-- `scripts/merge-ticket.sh` merges a ticket into the integration branch in that branch's lane; an
-  agent's part is resolving its conflicts. `scripts/gate.sh <branch>` runs CI's jobs on the branch
-  merged with the newest `origin/main` before it lands. Gates queue one at a time in WSL, so run it
-  in the background with a 2-hour limit (Claude Code: `timeout: 7200000`). If it is stopped, run it again: for
-  the same commit it waits for the gate already queued, or shows its recent result if main hasn't
-  moved. A `reuse` line names a passed job with unchanged inputs on that system. Use `--again` to
-  run fresh checks. Don't copy its logs or poll WSL.
+- **Merge rule (#2316).** After review and the lane checks above, open the PR. For a small
+  phone UI fix under `apps/mobile/src/`, affected tests and mobile typecheck once on that
+  candidate still suffice locally. CI selects work on the merge of the pinned base and head.
+  Broad or uncertain impact requires full PR checks.
+  - Require a successful `PR checks` and all applicable jobs on that integration. Missing,
+    cancelled, stale, failing or unexpectedly skipped checks block merging. Collect independent
+    failures and fix them together. Use Actions' **Re-run failed jobs** only for a transient
+    failure on unchanged inputs.
+  - Every new commit needs review, lane checks and fresh PR CI. Pull any lockfile or formatting
+    autofix. If the bot push starts no new run, close and reopen the PR to check the new head.
+  - Immediately before merging, verify the open PR is mergeable, its head matches the reviewed
+    SHA and its base matches the tested main. Only a fully verified forward change confined to
+    `docs/` or Markdown may advance without retesting. For conflicts, other changes or doubt,
+    refresh against main and validate again. Merge with a merge commit pinned to the reviewed
+    head. The push to main validates and releases independently.
+- `scripts/merge-ticket.sh` merges a ticket into the integration branch in that branch's lane.
+  An agent resolves its conflicts.
 - Every process an agent starts is hidden and silent.
 - Plan and engineer with Matt Pocock's skills (grill, spec, tickets, TDD), vendored in
   `.agents/skills` (`pnpm mattpocock:update` refreshes them); critique UI against the spec's Apple
