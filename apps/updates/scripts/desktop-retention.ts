@@ -9,37 +9,15 @@
 // CLOUDFLARE_ACCOUNT_ID it also lists the bucket, for the blockmaps' sizes and the keys that are
 // already gone. Deleting can't be undone: read the dry run first.
 import { desktopFilesPastRetention } from "../src/desktopRetention.ts";
-import { wranglerBucket } from "./bucket.ts";
+import { listBucket, wranglerBucket } from "./bucket.ts";
 
 const [option] = process.argv.slice(2);
 if (option !== undefined && option !== "--delete")
   throw new Error("usage: desktop-retention.ts [--delete]");
 
 const listed = async (): Promise<Map<string, number> | null> => {
-  const token = process.env["CLOUDFLARE_API_TOKEN"];
-  const account = process.env["CLOUDFLARE_ACCOUNT_ID"];
-  if (!token || !account) return null;
-  const sizes = new Map<string, number>();
-  let cursor = "";
-  for (;;) {
-    const url = new URL(
-      `https://api.cloudflare.com/client/v4/accounts/${account}/r2/buckets/wave-updates/objects`,
-    );
-    url.searchParams.set("prefix", "desktop/");
-    url.searchParams.set("per_page", "1000");
-    if (cursor) url.searchParams.set("cursor", cursor);
-    const page = (await (
-      await fetch(url, { headers: { authorization: `Bearer ${token}` } })
-    ).json()) as {
-      success: boolean;
-      result: { key: string; size: number }[];
-      result_info?: { cursor?: string; is_truncated?: boolean };
-    };
-    if (!page.success) throw new Error("Couldn't list the bucket");
-    for (const { key, size } of page.result) sizes.set(key, size);
-    if (!page.result_info?.is_truncated || !page.result_info.cursor) return sizes;
-    cursor = page.result_info.cursor;
-  }
+  const objects = await listBucket("desktop/");
+  return objects && new Map(objects.map(({ key, size }) => [key, size]));
 };
 
 const bucket = wranglerBucket();
