@@ -1,4 +1,4 @@
-// One perf measurement at a time on the PC (#2258), as scripts/gate.sh queues gates: a second
+// One perf measurement at a time on the PC (#2258): a second
 // measurement waits its turn, since two at once (or one beside a build or a gate) move each
 // other's numbers. Running the same measurement again waits for the one already queued, or shows
 // the result of one finished in the last two hours, instead of measuring again; --again measures

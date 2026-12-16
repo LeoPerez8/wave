@@ -149,8 +149,9 @@ artwork (no file has a cover) or lyrics.
 
 ## Timing a change: A/B on the fast profile (#2258)
 
-Whether a change made an interaction faster or slower is an A/B of two builds on the fast
-profile, measured as work, not as dropped frames. A late frame shows only once work crosses the
+The fast profile is the ruler for whether a change made an interaction faster or slower: an A/B
+of two builds on it, reported as % change with its spread and significance, measured as work,
+not as dropped frames. A late frame shows only once work crosses the
 16 ms budget; a steady 8 → 14 ms rise in a frame's work is already a regression and janks a
 slower phone (a Galaxy A55). On the weak profile the long-press menu (#2239) measured a 1.2 s
 median with 0.6–1.9 s spread and ANRs ate samples, while the phones' logs showed 43 → 98 ms:
@@ -199,7 +200,8 @@ until Wave's threads ran under 150 ms of CPU a second over 3 seconds (30 s at mo
   delay), else the step's expected mark, else its first frame;
 - **late frames**, as a secondary number.
 
-Each as median (middle half, samples), B − A, the Mann-Whitney p and a call: `B slower` or
+Each as median (middle half, samples), the change as % of A's median (ms beside it), the
+Mann-Whitney p and a call: `B slower` or
 `B faster` when p < 0.05 and the change is at least 1 ms and 5% of A's, else `no difference`, or
 `too few` under five samples a side. The table goes to `report.md` in the run's folder; put it in
 the PR. Label it an emulator result, with the profile line `emulator.ts` printed. Field logs after

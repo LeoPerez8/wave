@@ -170,6 +170,8 @@ export interface MetricRow {
   readonly a: Spread | null;
   readonly b: Spread | null;
   readonly deltaMs: number | null;
+  /** B − A as a percentage of A's median, to one decimal; null when A's median is 0. */
+  readonly deltaPercent: number | null;
   readonly p: number | null;
   readonly call: Call;
 }
@@ -221,6 +223,11 @@ export const compareArms = (
           b: spreadB,
           deltaMs:
             spreadA === null || spreadB === null ? null : round(spreadB.median - spreadA.median),
+          deltaPercent:
+            spreadA === null || spreadB === null || spreadA.median === 0
+              ? null
+              : Math.round(((spreadB.median - spreadA.median) / Math.abs(spreadA.median)) * 1000) /
+                10,
           p: p === null ? null : Math.round(p * 1000) / 1000,
           call: callOf(spreadA, spreadB, p ?? 1),
         };
@@ -232,23 +239,36 @@ export const compareArms = (
 const cell = (s: Spread | null): string =>
   s === null ? "-" : `${s.median} (${s.p25}–${s.p75}, n ${s.n})`;
 
-/** The comparison as a Markdown table: median (middle half, samples) per arm, the change and the call. */
+const signed = (value: number): string => `${value > 0 ? "+" : ""}${value}`;
+
+/** B − A as the percentage of A's median, whole above 10%, with the absolute change beside it. */
+const change = (m: MetricRow): string => {
+  if (m.deltaMs === null) return "-";
+  const absolute = `${signed(m.deltaMs)}${m.metric === "lateFrames" ? "" : " ms"}`;
+  if (m.deltaPercent === null) return absolute;
+  const percent = Math.abs(m.deltaPercent) >= 10 ? Math.round(m.deltaPercent) : m.deltaPercent;
+  return `${signed(percent)}% (${absolute})`;
+};
+
+/**
+ * The comparison as a Markdown table: median (middle half, samples) per arm, the change as a
+ * percentage of A's median, the Mann-Whitney p and the call.
+ */
 export const formatComparisonTable = (
   rows: readonly InteractionRow[],
   labels: { readonly a: string; readonly b: string },
 ): string => {
   const lines = [
-    `| Interaction | Metric | A: ${labels.a} | B: ${labels.b} | B − A | p | Call |`,
+    `| Interaction | Metric | A: ${labels.a} | B: ${labels.b} | Change | p | Call |`,
     "| --- | --- | ---: | ---: | ---: | ---: | --- |",
   ];
   for (const row of rows)
     for (const m of row.metrics) {
       if (m.a === null && m.b === null) continue;
       const name = AB_METRICS.find(([key]) => key === m.metric)?.[1] ?? m.metric;
-      const unit = m.metric === "lateFrames" ? "" : " ms";
       lines.push(
         `| ${row.interaction} | ${name}${m.metric === "lateFrames" ? " (secondary)" : ""} | ${cell(m.a)} | ${cell(m.b)} | ` +
-          `${m.deltaMs === null ? "-" : `${m.deltaMs > 0 ? "+" : ""}${m.deltaMs}${unit}`} | ${m.p ?? "-"} | ${m.call} |`,
+          `${change(m)} | ${m.p ?? "-"} | ${m.call} |`,
       );
     }
   return lines.join("\n");
