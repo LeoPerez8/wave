@@ -28,11 +28,18 @@ export const uiSwitching = makeMutable(false);
 /** Taps the bar's worklet showed, counted on the UI thread. */
 const uiTaps = makeMutable(0);
 
+// Capture this plain object in each mapper. Reanimated subscribes to its shared values,
+// but cannot discover inputs inside a nested worklet like shownOnUi.
+export const tabSelection = { seenTab, committedTab, attachedOnUi, uiSwitching };
+
 /** The tab [name]'s view shows: the seen one when it's attached, else the committed one. */
-export const shownOnUi = (name: string): boolean => {
+export const shownOnUi = (name: string, selection: typeof tabSelection): boolean => {
   "worklet";
-  const seen = seenTab.get();
-  const tab = uiSwitching.get() && attachedOnUi.get().includes(seen) ? seen : committedTab.get();
+  const seen = selection.seenTab.get();
+  const tab =
+    selection.uiSwitching.get() && selection.attachedOnUi.get().includes(seen)
+      ? seen
+      : selection.committedTab.get();
   return tab === name;
 };
 
