@@ -26,6 +26,7 @@ import { CardEntries } from "@/overlay/CardEntries";
 import { isOverlayOpen, onOverlaysChange, openOverlay } from "@/overlay/overlay";
 
 import { RUNNING_VERSION } from "./runningVersion";
+import { showWhatsNewOn } from "./showWhatsNew";
 import { fetchUpdateService } from "./updatePass";
 import { createWhatsNewRunner } from "./whatsNewRunner";
 import { settleWhatsNew } from "./whatsNewPending";
@@ -138,6 +139,7 @@ export const startWhatsNew = (): void => {
       visible: AppState.currentState === "active",
       nowPlayingShown: isNowPlayingShown(),
       cardOpen: isOverlayOpen(),
+      wanted: showWhatsNewOn(),
     }),
     show: (releases, dismissed, seeAll) => {
       const handle = openOverlay({

@@ -437,10 +437,13 @@ export type {
   UpdateStep,
 } from "./updatePolicy.ts";
 export {
+  SHOW_WHATS_NEW_SETTING,
   WHATS_NEW_RETRY_MS,
   mergeReleaseNotes,
   nextWhatsNewStep,
   readPublishedNotes,
+  readShowWhatsNew,
+  storedShowWhatsNew,
   whatsNewNotesUrl,
 } from "./whatsNew.ts";
 export type { MergedReleaseNotes, PublishedRelease, WhatsNewState } from "./whatsNew.ts";
