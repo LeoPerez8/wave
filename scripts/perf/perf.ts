@@ -691,7 +691,13 @@ const commands: Record<string, () => Promise<{ out: string; report: string } | v
       log: (line) => console.log(line),
       ...(busyCores === undefined ? {} : { busyCores }),
     }).finally(async () => {
-      if (!dry) await device.shell(NETWORK_ON);
+      // A failure here (the device gone) must not hide the error that ended the run.
+      if (!dry)
+        await device
+          .shell(NETWORK_ON)
+          .catch((error: unknown) =>
+            console.error(`Couldn't turn ${device.serial}'s network back on: ${String(error)}`),
+          );
     });
     const rows = compareArms(armSteps(runs, "A"), armSteps(runs, "B"), values["keep-busy"]);
     const busy = runs.filter((run) => run.busy);
