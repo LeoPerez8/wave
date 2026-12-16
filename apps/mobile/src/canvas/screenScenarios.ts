@@ -407,6 +407,13 @@ const playingCardJam = async (): Promise<void> => {
   openPlayingActions("full");
 };
 
+const nowPlayingMenu = async (): Promise<void> => {
+  await releaseNoticeSaid();
+  await nowPlaying();
+  const { currentLocalisation } = await import("@/localisation/localisation");
+  await press(currentLocalisation().strings.playbackText.songMenu);
+};
+
 export const SCREEN_SCENARIOS: readonly CanvasScenario[] = [
   {
     ...screen("dj-jam", "/dj", "DJ in Jam: You, Marina and Caio picked from the public profiles."),
@@ -527,6 +534,39 @@ export const SCREEN_SCENARIOS: readonly CanvasScenario[] = [
     ...screen("now-playing", "/", "Now Playing on the saved queue's current song."),
     target: "playing-song",
     open: nowPlaying,
+  },
+  {
+    ...screen(
+      "mini-player-menu",
+      "/",
+      "The compact playing song menu over Home from the mini player.",
+    ),
+    target: "playing-song",
+    open: async () => {
+      await releaseNoticeSaid();
+      const { holdPlayingActions } = await import("@/playback/holdPlayingActions");
+      holdPlayingActions();
+    },
+  },
+  {
+    ...screen("now-playing-menu", "/", "The compact playing song menu from Now Playing's header."),
+    target: "playing-song",
+    open: nowPlayingMenu,
+  },
+  {
+    ...screen(
+      "now-playing-menu-expanded",
+      "/",
+      "Now Playing's menu with the remaining actions revealed.",
+    ),
+    target: "playing-song",
+    open: async () => {
+      await nowPlayingMenu();
+      const handle = await waitFor(() =>
+        document.querySelector<HTMLElement>('[data-testid="menu-expansion"]'),
+      );
+      handle.click();
+    },
   },
   {
     ...screen(
