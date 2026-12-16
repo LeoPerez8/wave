@@ -23,6 +23,9 @@ describe("changes", () => {
       "patches/metro.patch",
       "packages/new/index.ts",
       "scripts/perf/runner.ts",
+      "apps/mobile/modules/another/android/src/main/java/New.kt",
+      "apps/mobile/assets/icon.png",
+      "apps/mobile/src/settings/launcherAlias.ts",
       "apps/mobile/src/view.tsx\napps/desktop/src/main.ts",
     ]) {
       const result = run(["--pr"], path);
@@ -30,6 +33,8 @@ describe("changes", () => {
         assert.match(result, new RegExp(`^${check}=true$`, "m"), path);
     }
     assert.match(run(["--pr"], "apps/mobile/src/view.tsx"), /^nativeTests=false$/m);
+    assert.match(run(["--pr"], "packages/core/src/catalogue/nativeEn.ts"), /^nativeTests=true$/m);
+    assert.match(run([], "packages/core/src/catalogue/nativeEn.ts"), /^nativeTests=false$/m);
     assert.match(run(["--pr"], "apps/desktop/src/main.ts"), /^canvasChecks=false$/m);
     assert.match(run([], ".node-version"), /^phoneRelease=false$/m);
   });
