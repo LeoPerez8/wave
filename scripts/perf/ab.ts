@@ -14,6 +14,10 @@ export interface AbSample {
   readonly jsMs: number | null;
   readonly processMs: number | null;
   readonly firstContentMs: number | null;
+  /** The first content without the interaction mark: the expected mark's, else the first frame. */
+  readonly unmarkedContentMs: number | null;
+  /** Whether [firstContentMs] came from the interaction mark. */
+  readonly contentMarked: boolean;
   readonly lateFrames: number | null;
 }
 
@@ -31,11 +35,11 @@ const AB_METRICS = [
 
 export type AbMetric = (typeof AB_METRICS)[number][0];
 
-/**
- * A step's first content: the interaction mark's content time when the build marks one (a
- * long press counts from its hold delay), else the step's expected mark, else its first frame.
- */
-const firstContent = (
+/** First content's name when an arm marks none and both arms go by the first frame. */
+const UNMARKED_CONTENT = "Tap to first frame (an arm marks no content)";
+
+/** A step's first content by its settled interaction mark (a long press counts from its hold). */
+const markedContent = (
   step: StepRecord & { interactionMarks?: readonly string[] },
 ): number | null => {
   const marks = (step.interactionMarks ?? []).flatMap((raw) => {
@@ -50,8 +54,7 @@ const firstContent = (
       return [];
     }
   });
-  if (marks.length === 1) return Math.round((marks[0] as number) * 100) / 100;
-  return step.responseMs ?? step.firstFrameMs;
+  return marks.length === 1 ? Math.round((marks[0] as number) * 100) / 100 : null;
 };
 
 export const sampleOf = (step: StepRecord): AbSample => ({
@@ -62,7 +65,9 @@ export const sampleOf = (step: StepRecord): AbSample => ({
   renderMs: step.threadWork?.renderMs ?? null,
   jsMs: step.threadWork?.jsMs ?? null,
   processMs: step.threadWork?.processMs ?? null,
-  firstContentMs: firstContent(step),
+  firstContentMs: markedContent(step) ?? step.responseMs ?? step.firstFrameMs,
+  unmarkedContentMs: step.responseMs ?? step.firstFrameMs,
+  contentMarked: markedContent(step) !== null,
   lateFrames: step.frames.deadlineMissed,
 });
 
@@ -167,6 +172,8 @@ export const callOf = (a: Spread | null, b: Spread | null, p: number): Call => {
 
 export interface MetricRow {
   readonly metric: AbMetric;
+  /** First content only: false when an arm marks none, so both went by the first frame. */
+  readonly marked?: boolean;
   readonly a: Spread | null;
   readonly b: Spread | null;
   readonly deltaMs: number | null;
@@ -201,6 +208,24 @@ export const notIdleSteps = (steps: readonly ArmStep[]): { notIdle: number; of: 
 });
 
 /**
+ * The report's line on the steps left out for a busy Wave. An arm's first touch can come while
+ * its launch work still runs; past half of an arm's steps, something keeps Wave busy.
+ */
+export const idleLine = (
+  a: { notIdle: number; of: number },
+  b: { notIdle: number; of: number },
+): string => {
+  if (a.notIdle + b.notIdle === 0) return "Idle: Wave went idle before every touch.";
+  const counts =
+    `Idle: Wave never went idle before ${a.notIdle} of A's ${a.of} steps and ` +
+    `${b.notIdle} of B's ${b.of}, left out.`;
+  return [a, b].some((arm) => arm.notIdle * 2 > arm.of)
+    ? `${counts} Something kept it busy: turn Normalize Volume off in the saved data ` +
+        "(Settings › Playback) and stop playback."
+    : counts;
+};
+
+/**
  * Compares arm [a]'s steps with arm [b]'s, interaction by interaction. A step from a busy round
  * is left out unless [keepBusy]; a step played before Wave went idle always is.
  */
@@ -220,11 +245,15 @@ export const compareArms = (
         .map((s) => sampleOf(s.step));
     const sa = samples(a);
     const sb = samples(b);
+    // A build that marks no interaction has only its first frame: the other arm's mark, later on
+    // the same frames, would read as a slowdown (#2258).
+    const marked = [...sa, ...sb].every((s) => s.contentMarked);
     return {
       interaction,
       metrics: AB_METRICS.map(([metric]) => {
+        const key = metric === "firstContentMs" && !marked ? "unmarkedContentMs" : metric;
         const values = (list: readonly AbSample[]) =>
-          list.map((s) => s[metric]).filter((v): v is number => v !== null);
+          list.map((s) => s[key]).filter((v): v is number => v !== null);
         const va = values(sa);
         const vb = values(sb);
         const spreadA = spread(va);
@@ -232,6 +261,7 @@ export const compareArms = (
         const p = va.length > 0 && vb.length > 0 ? mannWhitney(va, vb) : null;
         return {
           metric,
+          ...(metric === "firstContentMs" ? { marked } : {}),
           a: spreadA,
           b: spreadB,
           deltaMs:
@@ -278,7 +308,10 @@ export const formatComparisonTable = (
   for (const row of rows)
     for (const m of row.metrics) {
       if (m.a === null && m.b === null) continue;
-      const name = AB_METRICS.find(([key]) => key === m.metric)?.[1] ?? m.metric;
+      const name =
+        m.marked === false
+          ? UNMARKED_CONTENT
+          : (AB_METRICS.find(([key]) => key === m.metric)?.[1] ?? m.metric);
       lines.push(
         `| ${row.interaction} | ${name}${m.metric === "lateFrames" ? " (secondary)" : ""} | ${cell(m.a)} | ${cell(m.b)} | ` +
           `${change(m)} | ${m.p ?? "-"} | ${m.call} |`,

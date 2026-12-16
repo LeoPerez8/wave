@@ -5,6 +5,7 @@ import {
   callOf,
   compareArms,
   formatComparisonTable,
+  idleLine,
   mannWhitney,
   notIdleSteps,
   sampleOf,
@@ -122,6 +123,54 @@ describe("compareArms", () => {
     const rows = compareArms(arm(8), b, true);
     assert.equal(rows[0]?.metrics.find((m) => m.metric === "uiMs")?.b?.n, 6);
     assert.equal(rows[0]?.metrics.find((m) => m.metric === "frameUiMs")?.b?.n, 6);
+  });
+});
+
+describe("compareArms on first content", () => {
+  // 1.70.0 marks no interaction, main does (#2258): its first content was its first frame, main's
+  // the mark's content, 30 ms later on the same frames.
+  it("compares both arms by the first frame when one has no content mark", () => {
+    const mark = JSON.stringify({ outcome: "settled", inputMs: 1000, contentMs: 1098 });
+    const arm = (marks: string[] | undefined): ArmStep[] =>
+      Array.from({ length: 6 }, (_, i) => ({
+        step: step({ responseMs: null, firstFrameMs: 40 + i, interactionMarks: marks }),
+        busy: false,
+      }));
+    const rows = compareArms(arm(undefined), arm([mark]));
+    const content = rows[0]?.metrics.find((m) => m.metric === "firstContentMs");
+    assert.equal(content?.b?.median, 42.5);
+    assert.equal(content?.call, "no difference");
+    assert.match(
+      formatComparisonTable(rows, { a: "1.70.0", b: "main" }),
+      /\| tab-switch\/tab \| Tap to first frame \(an arm marks no content\) \|/,
+    );
+  });
+
+  it("keeps the mark when both arms have it", () => {
+    const mark = JSON.stringify({ outcome: "settled", inputMs: 1000, contentMs: 1098 });
+    const arm = Array.from({ length: 6 }, () => ({
+      step: step({ interactionMarks: [mark] }),
+      busy: false,
+    }));
+    const content = compareArms(arm, arm)[0]?.metrics.find((m) => m.metric === "firstContentMs");
+    assert.equal(content?.a?.median, 98);
+  });
+});
+
+describe("idleLine", () => {
+  it("counts the steps left out, and names what keeps Wave busy only when most were", () => {
+    assert.equal(
+      idleLine({ notIdle: 0, of: 60 }, { notIdle: 0, of: 60 }),
+      "Idle: Wave went idle before every touch.",
+    );
+    assert.equal(
+      idleLine({ notIdle: 6, of: 60 }, { notIdle: 2, of: 60 }),
+      "Idle: Wave never went idle before 6 of A's 60 steps and 2 of B's 60, left out.",
+    );
+    assert.match(
+      idleLine({ notIdle: 40, of: 60 }, { notIdle: 2, of: 60 }),
+      /left out\. Something kept it busy: turn Normalize Volume off/,
+    );
   });
 });
 

@@ -44,7 +44,7 @@ import {
   readGlassProbe,
 } from "../../packages/core/src/index.ts";
 import { compareRuns, windowFromSteps } from "./interactionRuns.ts";
-import { compareArms, formatComparisonTable, notIdleSteps, type ArmStep } from "./ab.ts";
+import { compareArms, formatComparisonTable, idleLine, notIdleSteps, type ArmStep } from "./ab.ts";
 import { restoreData, runRounds, snapshotData, type Arm } from "./abRun.ts";
 import { emulatorPid, hostLoad, readProcessTimes } from "./hostLoad.ts";
 import { measurementKey, queued } from "./measureQueue.ts";
@@ -707,7 +707,6 @@ const commands: Record<string, () => Promise<{ out: string; report: string } | v
     const steps = { A: armSteps(runs, "A"), B: armSteps(runs, "B") };
     const rows = compareArms(steps.A, steps.B, values["keep-busy"]);
     const busy = runs.filter((run) => run.busy);
-    const idle = { A: notIdleSteps(steps.A), B: notIdleSteps(steps.B) };
     const report = [
       `A/B on ${device.serial}${dry ? " (DRY RUN: simulated numbers)" : ""}: ${rounds} rounds, alternating`,
       `A: ${labels.a} (sha256 ${apks.A.sha256.slice(0, 12)})`,
@@ -717,11 +716,7 @@ const commands: Record<string, () => Promise<{ out: string; report: string } | v
         : `PC load: ${busy.length} of ${runs.length} arms ran beside other work and are ${
             values["keep-busy"] ? "kept (--keep-busy)" : "left out"
           }: ${busy.map((run) => `${run.arm}-r${run.round}`).join(", ")}.`,
-      idle.A.notIdle + idle.B.notIdle === 0
-        ? "Idle: Wave went idle before every touch."
-        : `Idle: Wave never went idle before ${idle.A.notIdle} of A's ${idle.A.of} steps and ` +
-          `${idle.B.notIdle} of B's ${idle.B.of}, left out. Something kept it busy: turn ` +
-          "Normalize Volume off in the saved data (Settings › Playback) and stop playback.",
+      idleLine(notIdleSteps(steps.A), notIdleSteps(steps.B)),
       "",
       "Work is CPU time from the tap to the end of the step's window; cells are median (middle half, samples).",
       "",
