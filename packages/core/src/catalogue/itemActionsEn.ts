@@ -75,6 +75,8 @@ export const itemActionsEn = {
     unfavorite: "Unfavorite",
   } satisfies Record<MenuCard, string>,
   /** A menu's More row, read by screen readers after its label: it shows the menu's other entries. */
+  expandMenu: "Expand menu",
+  collapseMenu: "Collapse menu",
   moreHint: "Shows more actions",
   /** Settings › Swipe actions' name for a row's way out (Remove from Playlist, Delete…). */
   remove: "Remove",
