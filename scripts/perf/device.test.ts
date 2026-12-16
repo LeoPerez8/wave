@@ -11,6 +11,7 @@ import {
   parseMeminfo,
   parsePackage,
   parseThreadCpu,
+  threadCpuCommand,
   parseRefreshRate,
   parseThermalStatus,
   parseThreadSwitches,
@@ -415,6 +416,16 @@ it("keeps a reported presentation separate from frame completion and rejects mis
   assert.equal(frames[1]?.presentation, undefined);
 });
 
+describe("threadCpuCommand", () => {
+  // Two processes per thread took 9.4 s for Wave's 72 threads on the fast emulator (#2258):
+  // the readings smeared across that time and the idle wait ran ten times its limit.
+  it("reads every thread with the shell's own builtins, starting no process per thread", () => {
+    const loop = threadCpuCommand("dev.leoperez.wave").split(" do ")[1] ?? "";
+    assert.doesNotMatch(loop, /\$\(/);
+    assert.match(threadCpuCommand("dev.leoperez.wave"), /\/proc\/uptime/);
+  });
+});
+
 describe("parseThreadCpu", () => {
   it("reads the pid and each thread's ns on CPU", () => {
     const read = parseThreadCpu(
@@ -422,6 +433,13 @@ describe("parseThreadCpu", () => {
     );
     assert.equal(read?.pid, "4242");
     assert.deepEqual(read?.threads.get("4310"), { name: "RenderThread", cpuNs: 9_000_000 });
+    assert.equal(read?.uptimeMs, null);
+  });
+
+  it("reads the device's uptime at the reading, in ms", () => {
+    const read = parseThreadCpu("pid 4242\nup 1234.56\n4242 18000000 dev.leoperez.wa\n");
+    assert.equal(read?.uptimeMs, 1_234_560);
+    assert.equal(read?.threads.size, 1);
   });
 
   it("is null when the app isn't running", () => {

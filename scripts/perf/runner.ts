@@ -39,6 +39,7 @@ import {
   threadWakeups,
   threadWork,
   lessIdle,
+  elapsedMs,
   type StepRecord,
   type ThreadWork,
   type Wakeups,
@@ -553,8 +554,10 @@ export const runPerf = async (
 
   /**
    * Waits until Wave's threads together ran under [QUIET_MS_PER_S] a second over the last
-   * [QUIET_SPAN_POLLS] seconds, or gives up; that span's rates are the idle rates taken off the
-   * touch's work. A span, not a second: Wave's idle work comes in bursts.
+   * [QUIET_SPAN_POLLS] polls, or gives up after [QUIET_TIMEOUT_MS]; that span's rates are the idle
+   * rates taken off the touch's work. A span, not a second: Wave's idle work comes in bursts.
+   * Rates and the limit go by the device's uptime, since a reading takes adb its own time; a
+   * reading without it (a simulated phone) counts each poll as [QUIET_POLL_MS].
    */
   const waitQuiet = async (): Promise<Quiet> => {
     const readings = [parseThreadCpu(await shell(threadCpuCommand(pkg)))];
@@ -563,8 +566,10 @@ export const runPerf = async (
       await device.sleep(QUIET_POLL_MS);
       readings.push(parseThreadCpu(await shell(threadCpuCommand(pkg))));
       const span = Math.min(polls, QUIET_SPAN_POLLS);
-      const ran = threadWork(readings[readings.length - 1 - span] ?? null, readings.at(-1) ?? null);
-      const perS = 1000 / (span * QUIET_POLL_MS);
+      const from = readings[readings.length - 1 - span] ?? null;
+      const to = readings.at(-1) ?? null;
+      const ran = threadWork(from, to);
+      const perS = 1000 / Math.max(1, elapsedMs(from, to) ?? span * QUIET_POLL_MS);
       const idle =
         ran === null
           ? null
@@ -575,7 +580,7 @@ export const runPerf = async (
               processMs: ran.processMs * perS,
             };
       const msPerS = idle === null ? Infinity : idle.processMs;
-      const waitedMs = polls * QUIET_POLL_MS;
+      const waitedMs = elapsedMs(readings[0] ?? null, to) ?? polls * QUIET_POLL_MS;
       if (span === QUIET_SPAN_POLLS && msPerS < QUIET_MS_PER_S)
         return { reached: true, waitedMs, msPerS: Math.round(msPerS), idle };
       if (waitedMs >= QUIET_TIMEOUT_MS)
@@ -635,15 +640,18 @@ export const runPerf = async (
       step.action.kind === "screenOff" ? options.windowMs : (step.windowMs ?? options.windowMs),
     );
     const windowMs = step.windowMs ?? options.windowMs;
-    const rawWork: ThreadWork | null =
-      cpuBefore === null
-        ? null
-        : threadWork(cpuBefore, parseThreadCpu(await shell(threadCpuCommand(pkg))));
-    // Less the idle rate over the time between the readings (the window, by a simulated phone's clock).
+    const cpuAfter = cpuBefore === null ? null : parseThreadCpu(await shell(threadCpuCommand(pkg)));
+    const rawWork: ThreadWork | null = threadWork(cpuBefore, cpuAfter);
+    // Less the idle rate over the time between the readings: by the device's uptime, else by the
+    // PC's clock (the window, by a simulated phone's clock).
     const work: ThreadWork | null =
       rawWork === null || quiet?.idle == null
         ? rawWork
-        : lessIdle(rawWork, quiet.idle, Math.max(windowMs, Date.now() - cpuBeforeAt));
+        : lessIdle(
+            rawWork,
+            quiet.idle,
+            elapsedMs(cpuBefore, cpuAfter) ?? Math.max(windowMs, Date.now() - cpuBeforeAt),
+          );
     const gfx = parseGfxinfo(await shell(`dumpsys gfxinfo ${pkg} framestats`));
     // Wait for the flush even when not recording, so this step's marks don't reach the next.
     const perf = perfBuild ? await collect(touches(step.action), flushWait) : null;

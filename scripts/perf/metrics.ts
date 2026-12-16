@@ -390,6 +390,10 @@ export const threadWork = (
   };
 };
 
+/** The device's time between two readings, by its uptime; null when either lacks one. */
+export const elapsedMs = (before: ThreadCpu | null, after: ThreadCpu | null): number | null =>
+  before?.uptimeMs == null || after?.uptimeMs == null ? null : after.uptimeMs - before.uptimeMs;
+
 /**
  * [work] less what the threads ran idle over [elapsedMs], at the [idle] rates (ms of CPU a
  * second) read just before the touch: a steady background (a timer, the perf build's own probe)

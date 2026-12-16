@@ -12,6 +12,7 @@ import {
   formatWakeups,
   lessIdle,
   threadWork,
+  elapsedMs,
   stepMetrics,
   summarize,
   threadWakeups,
@@ -560,6 +561,7 @@ describe("summarize, screen-off wake-ups", () => {
 describe("threadWork", () => {
   const read = (ui: number, render: number, js: number, pid = "10") => ({
     pid,
+    uptimeMs: null,
     threads: new Map([
       [pid, { name: "dev.leoperez.wa", cpuNs: ui * 1e6 }],
       ["11", { name: "RenderThread", cpuNs: render * 1e6 }],
@@ -578,6 +580,19 @@ describe("threadWork", () => {
 
   it("is null across a restart, when the pid changed", () => {
     assert.equal(threadWork(read(100, 50, 20), read(108, 55, 34, "99")), null);
+  });
+});
+
+describe("elapsedMs", () => {
+  const at = (uptimeMs: number | null) => ({ pid: "10", uptimeMs, threads: new Map() });
+
+  it("is the device's time between two readings, however long adb took to fetch them", () => {
+    assert.equal(elapsedMs(at(1_000_000), at(1_009_400)), 9_400);
+  });
+
+  it("is null when a reading has no uptime", () => {
+    assert.equal(elapsedMs(at(null), at(1_009_400)), null);
+    assert.equal(elapsedMs(null, at(1_009_400)), null);
   });
 });
 

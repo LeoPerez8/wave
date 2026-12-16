@@ -349,29 +349,37 @@ export const threadSwitchesCommand = (pkg: string): string =>
 export interface ThreadCpu {
   /** The process id: its main (UI) thread has this id. */
   readonly pid: string;
+  /** The device's uptime when read, in ms: the clock to take rates by. Null when not printed. */
+  readonly uptimeMs: number | null;
   /** Each thread by id: its name (`comm`) and the time it ran on a CPU, in ns. */
   readonly threads: ReadonlyMap<string, { readonly name: string; readonly cpuNs: number }>;
 }
 
 /**
- * Prints the app's pid, then each thread as `<tid> <ns on CPU> <comm>`: the first field of
- * `/proc/<pid>/task/<tid>/schedstat`, the scheduler's own count in ns, so a frame's few
- * milliseconds of work show (utime and stime count in 10 ms ticks).
+ * Prints the app's pid, the device's uptime (`up <s>`), then each thread as
+ * `<tid> <ns on CPU> <comm>`: the first field of `/proc/<pid>/task/<tid>/schedstat`, the
+ * scheduler's own count in ns, so a frame's few milliseconds of work show (utime and stime count
+ * in 10 ms ticks). The loop reads with the shell's `read`, starting no process per thread: with a
+ * `cut` and a `cat` each, Wave's 72 threads took 9.4 s to read on the fast emulator (#2258).
  */
 export const threadCpuCommand = (pkg: string): string =>
-  `p=$(pidof ${pkg}) && echo "pid $p" && for t in /proc/$p/task/*; do echo "\${t##*/} $(cut -d' ' -f1 $t/schedstat) $(cat $t/comm)"; done`;
+  `p=$(pidof ${pkg}) && echo "pid $p" && read up rest < /proc/uptime && echo "up $up" && ` +
+  `cd /proc/$p/task && for t in *; do read ns rest < $t/schedstat && read c < $t/comm && echo "$t $ns $c"; done`;
 
 /** `threadCpuCommand`'s output; null when the app wasn't running or the kernel keeps no schedstat. */
 export const parseThreadCpu = (text: string): ThreadCpu | null => {
   const pid = /^pid (\d+)\s*$/m.exec(text)?.[1];
   if (pid === undefined) return null;
+  const up = /^up (\d+(?:\.\d+)?)\s*$/m.exec(text)?.[1];
   const threads = new Map<string, { name: string; cpuNs: number }>();
   for (const line of text.split("\n")) {
     const match = /^(\d+) (\d+) (.+)$/.exec(line.trim());
     if (match !== null)
       threads.set(match[1] ?? "", { name: match[3] ?? "", cpuNs: Number(match[2]) });
   }
-  return threads.size === 0 ? null : { pid, threads };
+  return threads.size === 0
+    ? null
+    : { pid, uptimeMs: up === undefined ? null : Math.round(Number(up) * 1000), threads };
 };
 
 /** What the runner taps, found in a `uiautomator dump`. */
