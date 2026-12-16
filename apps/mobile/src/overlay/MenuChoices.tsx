@@ -1,7 +1,10 @@
 import IconDots from "@tabler/icons-react-native/IconDots";
 import { entryDivider, isPlayCard, type MenuCard, RADIUS, ICON } from "@wave/core";
-import { useState } from "react";
+import { useContext, useLayoutEffect, useState, type ReactNode, type ContextType } from "react";
 import { View } from "react-native";
+import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
+import Animated, { useAnimatedStyle } from "react-native-reanimated";
+import { SheetExpansionContext, SheetDragContext } from "./sheetDrag";
 
 import { CELL, grid } from "@/catalog/grid";
 import { useLocalisation } from "@/localisation/localisation";
@@ -94,9 +97,7 @@ function MenuCardButton({
  * What a long-press menu offers under its heading: its [cards] in one row of
  * equal-width cards, then its [entries] as list rows (Shuffle drawn as the
  * shuffle kind chosen names it, Sleep Timer with the time a running timer has
- * left), then More, which swaps itself for the [more] entries in place; they
- * stay until the menu closes, and the sheet grows with them (`menuSheet` lays
- * a menu out so). A menu's sheet runs them top to bottom; a floating card
+ * left), then the [more] entries revealed by pulling the sheet up. A menu's sheet runs them top to bottom; a floating card
  * opened above its button runs them up from its bottom edge, nearest the
  * finger. A long press opens the menu and lifting the finger leaves it open
  * to tap. [accessibilityHint] follows every choice's label for screen
@@ -116,11 +117,62 @@ export function MenuChoices({
   const flow = useOverlayFlow();
   const { strings } = useLocalisation();
   const [expanded, setExpanded] = useState(false);
-  const showsMore = !expanded && more.length > 0;
-  const entries = expanded ? [...common, ...more] : common;
+  const sheet = useContext(SheetExpansionContext);
+  const register = sheet?.register;
+  const expandable = sheet !== null && more.length > 0;
+  useLayoutEffect(() => {
+    if (!register || !expandable) return;
+    register(true);
+    return () => register(false);
+  }, [expandable, register]);
+  const [atTop, setAtTop] = useState(true);
+  const drag = useContext(SheetDragContext);
+  const pan = usePanGesture({
+    ...drag,
+    enabled: atTop && !!drag,
+    // Release an upward drag to the native scroll view once the sheet is open.
+    failOffsetY: [expandable && !sheet.expanded ? -1_000_000 : -CELL, 1_000_000],
+  });
+  const showsMore = !sheet && !expanded && more.length > 0;
+  const entries = expanded || expandable ? [...common, ...more] : common;
   const rows = entries.length + (showsMore ? 1 : 0);
 
-  return (
+  const items = entries.map((entry, index) => (
+    <View
+      // A waiting row may stand for the entry the row above settled to.
+      key={entry.waiting === true ? `${entry.action}:waiting` : entry.action}
+      style={entry.waiting === true ? { opacity: WAITING_OPACITY } : undefined}
+      pointerEvents={entry.waiting === true ? "none" : "auto"}
+    >
+      {entry.action === "sleepTimer" ? (
+        <SleepTimerRow
+          action={entry.action}
+          onPress={entry.onPress}
+          divider={entryDivider(index, rows, flow)}
+          accessibilityHint={accessibilityHint}
+        />
+      ) : entry.action === "shuffle" ? (
+        <ShuffleRow
+          action={entry.action}
+          label={entry.label.includes(" · ") ? entry.label : undefined}
+          onPress={entry.onPress}
+          divider={entryDivider(index, rows, flow)}
+          accessibilityHint={accessibilityHint}
+        />
+      ) : (
+        <MenuRow
+          action={entry.action}
+          label={entry.label}
+          onPress={entry.onPress}
+          divider={entryDivider(index, rows, flow)}
+          destructive={entry.destructive === true}
+          detail={entry.detail}
+          accessibilityHint={accessibilityHint}
+        />
+      )}
+    </View>
+  ));
+  const choices = (
     <View
       // Reversed on screen only: the views (and so screen readers) keep cards, then entries.
       style={{ flexShrink: 1, flexDirection: flow === "up" ? "column-reverse" : "column" }}
@@ -138,42 +190,15 @@ export function MenuChoices({
           ))}
         </View>
       )}
-      <CardEntries>
-        {entries.map((entry, index) => (
-          <View
-            // A waiting row may stand for the entry the row above settled to.
-            key={entry.waiting === true ? `${entry.action}:waiting` : entry.action}
-            style={entry.waiting === true ? { opacity: WAITING_OPACITY } : undefined}
-            pointerEvents={entry.waiting === true ? "none" : "auto"}
-          >
-            {entry.action === "sleepTimer" ? (
-              <SleepTimerRow
-                action={entry.action}
-                onPress={entry.onPress}
-                divider={entryDivider(index, rows, flow)}
-                accessibilityHint={accessibilityHint}
-              />
-            ) : entry.action === "shuffle" ? (
-              <ShuffleRow
-                action={entry.action}
-                label={entry.label.includes(" · ") ? entry.label : undefined}
-                onPress={entry.onPress}
-                divider={entryDivider(index, rows, flow)}
-                accessibilityHint={accessibilityHint}
-              />
-            ) : (
-              <MenuRow
-                action={entry.action}
-                label={entry.label}
-                onPress={entry.onPress}
-                divider={entryDivider(index, rows, flow)}
-                destructive={entry.destructive === true}
-                detail={entry.detail}
-                accessibilityHint={accessibilityHint}
-              />
-            )}
-          </View>
-        ))}
+      <CardEntries sheetPan={sheet ? pan : undefined} onAtTopChange={sheet ? setAtTop : undefined}>
+        {expandable ? (
+          <>
+            {items.slice(0, common.length)}
+            <ExtraRows sheet={sheet}>{items.slice(common.length)}</ExtraRows>
+          </>
+        ) : (
+          items
+        )}
         {showsMore && (
           <MenuRow
             key="more"
@@ -186,6 +211,39 @@ export function MenuChoices({
         )}
       </CardEntries>
     </View>
+  );
+  return sheet ? <GestureDetector gesture={pan}>{choices}</GestureDetector> : choices;
+}
+
+const PEEK = CELL * 4;
+
+/** Clip the first extra row until expanded. Its full list measures itself even with large text. */
+function ExtraRows({
+  sheet,
+  children,
+}: {
+  sheet: NonNullable<ContextType<typeof SheetExpansionContext>>;
+  children: ReactNode;
+}) {
+  const { expanded, reveal, travel } = sheet;
+  const style = useAnimatedStyle(() => ({
+    height: PEEK + reveal.get() * travel.get(),
+    opacity: 0.32 + 0.68 * Math.min(1, reveal.get() * 3),
+  }));
+  return (
+    <Animated.View
+      style={[{ overflow: "hidden" }, style]}
+      pointerEvents={expanded ? "auto" : "none"}
+      accessibilityElementsHidden={!expanded}
+      importantForAccessibility={expanded ? "auto" : "no-hide-descendants"}
+    >
+      <View
+        style={{ flexShrink: 0 }}
+        onLayout={(event) => travel.set(Math.max(1, event.nativeEvent.layout.height - PEEK))}
+      >
+        {children}
+      </View>
+    </Animated.View>
   );
 }
 

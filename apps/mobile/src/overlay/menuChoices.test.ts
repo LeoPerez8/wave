@@ -17,6 +17,9 @@ const [{ MenuChoices }] = await loadWithStubs<[typeof import("./MenuChoices.tsx"
   [import.meta.resolve("./MenuChoices.tsx")],
   {
     ...nativeStubs(),
+    "react-native-gesture-handler": stubModule(
+      'export const ScrollView = "gesture-scroll", GestureDetector = "detector", usePanGesture = value => value;',
+    ),
     "react-native": stubModule(
       `export const View = "view", ScrollView = "scroll-view", Text = "text";`,
     ),
@@ -134,7 +137,7 @@ test("a waiting card is drawn faded, and a finger on it chooses nothing, as a wa
   ]);
 });
 
-test("More is the list's last row, and swaps itself for the rare entries in place", async () => {
+test("On a floating card, More is the list's last row, and swaps itself for the rare entries in place", async () => {
   let host: ReturnType<typeof create> | undefined;
   await act(() => {
     host = create(
