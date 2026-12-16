@@ -66,6 +66,25 @@ describe("artistTabItems", () => {
     ]);
   });
 
+  test("the songs screen opens the full order and Find keeps playback indices", () => {
+    const songs = Array.from({ length: 12 }, (_, n) => String(n));
+    const input = page({
+      songs,
+      songsOnly: true,
+      libraryAlbums: true,
+      about: { description: "Bio" },
+    });
+    const view = artistTabItems(input);
+    assert.deepEqual(view.tabs, []);
+    assert.deepEqual(view.items, [
+      { type: "find" },
+      ...songs.map((song, index) => ({ type: "song", song, index })),
+    ]);
+    const found = artistTabItems({ ...input, found: [11] });
+    assert.deepEqual(found.items, [{ type: "find" }, { type: "song", song: "11", index: 11 }]);
+    assert.equal(found.play, songs);
+  });
+
   describe("which tabs show", () => {
     test("the first tab reads Home while YouTube Music's list is known", () => {
       assert.deepEqual(artistTabItems(page()).tabs, [{ tab: "popular", label: "artistHome" }]);

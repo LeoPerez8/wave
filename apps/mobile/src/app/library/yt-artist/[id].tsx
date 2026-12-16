@@ -92,7 +92,9 @@ function QuietLine({
 function YtArtistTabs({
   page: { view, similar, retry, name, contextId, savedKey, read },
   cover,
+  songsOnly,
 }: {
+  songsOnly: boolean;
   page: ReturnType<typeof useYtArtistPage>;
   cover: string | null;
 }) {
@@ -168,7 +170,7 @@ function YtArtistTabs({
   return (
     <ArtistTabsList
       known={known}
-      head={head}
+      head={songsOnly ? null : head}
       context={context}
       entry={entry}
       yourAlbums={yourAlbums}
@@ -205,9 +207,9 @@ function YtArtistTabs({
  * counts, Awards (looked up on Wikidata and kept with the page), Shows and Fans might also like (one the Library has opens the Library's page), with no
  * Stats. It's read as it opens and saved for a week; offline or failing, a quiet line with Try
  * Again under Popular, with the Fans might also like and the About of a page seen before; with YT
- * Music off, it says so. Its Songs screen's route opens it too, on Home.
+ * Music off, it says so. The Songs child shares the page reader and shows every song.
  */
-export default function YtArtistScreen() {
+export default function YtArtistScreen({ songsOnly = false }: { songsOnly?: boolean } = {}) {
   useScreenContent(true);
   const params = useLocalSearchParams<{ id: string; name?: string; offline?: string }>();
   const browseId = params.id === YT_ARTIST_BY_NAME ? null : (params.id ?? "");
@@ -220,14 +222,15 @@ export default function YtArtistScreen() {
       <View className="flex-1 bg-background">
         <PageTopGradient />
         <ScreenHeader
-          overlay
+          overlay={!songsOnly}
+          title={songsOnly ? (page.name ?? knownName ?? "") : undefined}
           actions={
-            page.name === null ? null : (
+            songsOnly || page.name === null ? null : (
               <FollowPill artist={{ name: page.name, ytBrowseId: page.browseId }} />
             )
           }
         />
-        <YtArtistTabs page={page} cover={cover} />
+        <YtArtistTabs songsOnly={songsOnly} page={page} cover={cover} />
       </View>
     </CompactTitleFrame>
   );

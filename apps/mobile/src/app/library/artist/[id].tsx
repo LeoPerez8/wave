@@ -70,7 +70,15 @@ const unread = (artist: ArtistRow): ArtistDetail => ({
   songs: [],
 });
 
-function ArtistContent({ shown, openedIntegrated }: { shown: Shown; openedIntegrated: boolean }) {
+function ArtistContent({
+  shown,
+  openedIntegrated,
+  songsOnly,
+}: {
+  shown: Shown;
+  openedIntegrated: boolean;
+  songsOnly: boolean;
+}) {
   const { strings, language } = useLocalisation();
   const loaded = shown.detail !== undefined;
   const detail = useMemo(() => shown.detail ?? unread(shown.artist), [shown.detail, shown.artist]);
@@ -212,7 +220,7 @@ function ArtistContent({ shown, openedIntegrated }: { shown: Shown; openedIntegr
   return (
     <ArtistTabsList
       known={known}
-      head={head}
+      head={songsOnly ? null : head}
       context={context}
       entry={entry}
       yourAlbums={yourAlbums}
@@ -245,10 +253,10 @@ const followAction = ({ artist }: Shown) => <FollowPill artist={artist} />;
  * has of theirs that the Library lacks join the albums and songs by themselves, and Play,
  * Shuffle and taps play the mixed list; otherwise the page shows the Library alone. Opened from
  * a list that knows the artist, the head is there on the first frame and the rest follows once
- * read. The artist's Songs screen route opens this page too, on Home. Scrolled past, the tabs
+ * read. The Songs child shares this reader and lists every song. Scrolled past, the tabs
  * pin under Back, and a sideways swipe across the content changes tabs (`ArtistTabSwipe`).
  */
-export default function ArtistScreen() {
+export default function ArtistScreen({ songsOnly = false }: { songsOnly?: boolean } = {}) {
   const { id } = useLocalSearchParams<{ id: string }>();
   const artistId = parseId(id);
   const detail = useArtist(artistId);
@@ -268,11 +276,14 @@ export default function ArtistScreen() {
       detail={shown}
       noun="artist"
       compactTitle={({ artist }) => artist.name}
-      actions={followAction}
-      overlayHeader
+      {...(songsOnly
+        ? { title: ({ artist }: Shown) => artist.name }
+        : { actions: followAction, overlayHeader: true })}
       cover={({ artist }) => artist.artworkPath}
     >
-      {(artist) => <ArtistContent shown={artist} openedIntegrated={openedIntegrated} />}
+      {(artist) => (
+        <ArtistContent songsOnly={songsOnly} shown={artist} openedIntegrated={openedIntegrated} />
+      )}
     </DetailFrame>
   );
 }

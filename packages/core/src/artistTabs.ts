@@ -133,6 +133,8 @@ export interface ArtistTabsInput<
   readonly chosen: ArtistTab;
   /** Number of five-song batches revealed on Home during this visit. */
   readonly pageCount?: number;
+  /** The separate list opened by the Home song heading has no tabs or preview limit. */
+  readonly songsOnly?: boolean;
   /** The artist's songs in the page's order (`artistSongOrder`'s). */
   readonly songs: readonly S[];
   /** Whether YouTube Music's Popular list is known: the song heading reads Popular, else Songs. */
@@ -282,6 +284,13 @@ export const artistTabItems = <
   input: ArtistTabsInput<S, R, A, C>,
 ): ArtistTabsView<S, R, A, C> => {
   const { songs } = input;
+  if (input.songsOnly)
+    return {
+      tabs: [],
+      tab: "popular",
+      play: songs,
+      items: songItems<S, R, A, C>({ songs, found: input.found, settled: input.settled }),
+    };
   const about = aboutItems<S, R, A, C>(input);
   const discography = discographyItems<S, R, A, C>(
     input.chosen === "discography" ? input : { ...input, releaseKind: "all" },
