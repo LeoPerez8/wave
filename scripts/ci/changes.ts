@@ -75,14 +75,24 @@ export type Changes = Record<
 const covers = (entry: string, path: string) =>
   entry.endsWith("/") ? path.startsWith(entry) : path === entry;
 
-// Limit narrowing to a known package. Unclassified inputs (including patches and new
-// packages), workspace-wide changes and multiple packages need the full PR matrix.
+// A phone feature can include Core helpers or catalogue strings. The affected
+// runner still follows Core through its dependents, and both builds stay selected.
+// Widen changes to the public entry, configuration and unknown or mixed inputs.
+const phoneSource = (path: string) =>
+  !path.endsWith(".d.ts") &&
+  path !== "packages/core/src/index.ts" &&
+  (/^apps\/mobile\/src\/.+\.tsx?$/.test(path) ||
+    /^packages\/core\/src\/(catalogue\/)?[^/]+\.ts$/.test(path));
+
 const prChecks = (paths: readonly string[]): Changes => {
   const touched = changes(paths);
   const inputs = paths.filter((path) => !path.endsWith(".md") && !path.startsWith("docs/"));
+  // Core's .test.ts files run in the affected Node suite. Neither Expo prebuild
+  // nor the desktop build consumes them. Keep their package in the actual diff.
+  const runtime = inputs.filter((path) => !/^packages\/core\/src\/.+\.test\.ts$/.test(path));
   const roots = new Set(inputs.map((path) => path.split("/", 2).join("/")));
   if (
-    roots.size > 1 ||
+    (roots.size > 1 && !inputs.every(phoneSource)) ||
     touched.allPackages ||
     inputs.some((path) => {
       // Expo discovers new modules and reads assets outside src. A launcher alias
@@ -100,7 +110,12 @@ const prChecks = (paths: readonly string[]): Changes => {
   )
     return decide(() => true);
   // Prebuild generates Kotlin and launcher resources from Core's public exports.
-  return { ...touched, nativeTests: touched.nativeTests || touched.core };
+  const build = changes(runtime);
+  return {
+    ...touched,
+    desktopChecks: build.desktopChecks,
+    nativeTests: build.nativeTests || build.core,
+  };
 };
 
 const decide = (touched: (area: Area) => boolean, themeChanged = false): Changes => {

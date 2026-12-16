@@ -82,10 +82,11 @@ Code through `CLAUDE.md` and Gemini CLI through `.gemini/settings.json`. Skills 
   - Every new commit needs review, lane checks and fresh PR CI. Pull any lockfile or formatting
     autofix. If the bot push starts no new run, close and reopen the PR to check the new head.
   - Immediately before merging, verify the open PR is mergeable, its head matches the reviewed
-    SHA and its base matches the tested main. Only a fully verified forward change confined to
-    `docs/` or Markdown may advance without retesting. For conflicts, other changes or doubt,
-    refresh against main and validate again. Merge with a merge commit pinned to the reviewed
-    head. The push to main validates and releases independently.
+    SHA and its base matches the tested main. A branch behind main that passed on that base
+    merges as it is. Only a fully verified forward change confined to `docs/` or Markdown may
+    advance without retesting. For conflicts, other changes or doubt, refresh against main and
+    validate again. Merge with a merge commit pinned to the reviewed head. The push to main
+    validates and releases independently.
 - `scripts/merge-ticket.sh` merges a ticket into the integration branch in that branch's lane.
   An agent resolves its conflicts.
 - Every process an agent starts is hidden and silent.
@@ -95,6 +96,6 @@ Code through `CLAUDE.md` and Gemini CLI through `.gemini/settings.json`. Skills 
   account; `pnpm impeccable:update` refreshes it and Claude Code's subagents for it, without its
   edit hooks).
 - Never hand-edit `pnpm-lock.yaml`: change `package.json` and push, and CI commits the lockfile
-  and `pnpm fmt` back to the PR's branch.
+  and formatting back to the PR's branch.
 - CI reports each job as a sticky PR comment (`<!-- wave-ci:… -->`) with the failing step's log
   tail: `gh api repos/LeoPerez8/wave/issues/<pr>/comments`.

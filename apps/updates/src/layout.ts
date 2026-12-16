@@ -6,12 +6,15 @@
  *   updates/<channel>/<runtime>/latest.json     { updateId }: what that channel's phones get
  *   notes/<channel>/<version>.json              a release's notes (ReleaseNotes)
  *   notes/<channel>.json                        NotesHistory: all of the channel's notes at once
+ *   notes/<channel>.answer.json                 that history as GET /v1/notes answers it
  *   updates/<channel>/history.json              HistoryEntry[], newest first: what R2 still keeps
  *   apks/<channel>/latest.json                  SignedApk: the channel's newest APK
  *
  * Moving `latest.json` is the only step that changes what phones receive, so a publish writes it
  * after everything that update needs (release.ts).
  */
+
+import { compareDesktopVersions } from "./desktopProtocol.ts";
 
 /** The Worker's address, which a signed manifest's asset URLs name. app.config.ts asks it too. */
 export const UPDATES_ORIGIN = "https://wave-updates.leonardolp2424.workers.dev";
@@ -84,11 +87,77 @@ export interface NotedRelease {
   readonly notes: ReleaseNotes;
 }
 
-/**
- * In no particular order: the service sorts what it answers. The scripts that write it run with no
- * install, so they can't count versions (`@wave/core`).
- */
+/** In no particular order: `notesAnswer` sorts it once, when notes are published. */
 export type NotesHistory = readonly NotedRelease[];
+
+/**
+ * The channel's `GET /v1/notes` answer for its whole history, which publishing notes writes beside
+ * the history. The Worker sends it as it is, or reads its first `NOTES_WINDOW` bytes, so what an ask
+ * costs doesn't grow with the history (README.md, Notes).
+ */
+export const notesAnswerKey = (channel: Channel): string => `notes/${channel}.answer.json`;
+
+/**
+ * How many bytes of the answer the Worker reads for an ask that isn't the whole history: What's
+ * New's newest releases, about 180 at today's length. An older release isn't in such an answer.
+ * Its size bounds what an ask costs (#2335), so it doesn't grow with the history.
+ */
+export const NOTES_WINDOW = 64 * 1024;
+
+/**
+ * The most bytes a release takes in the answer: half the window, so the newest release, which What's
+ * New asks for, is always whole in it. A release past it keeps its first lines of each section.
+ */
+export const RELEASE_LINE_MAX = NOTES_WINDOW / 2;
+
+/** A release's version, on either channel: what the notes history is keyed by. */
+const RELEASE_VERSION = /^\d+\.\d+\.\d+(?:-ti)?$/;
+
+/**
+ * The answer for [history]: its releases newest first, one per line, each line a release's JSON
+ * starting with its version. A reader of the first bytes knows each complete line by its newline
+ * and its version without parsing it. A version that isn't a release's is left out, as the
+ * service never answered one.
+ */
+export const notesAnswer = (history: NotesHistory): string => {
+  // The scripts that publish notes run with no install, so they count versions with the
+  // comparison the desktop releases share rather than `@wave/core`'s.
+  const lines = history
+    .filter(({ version }) => RELEASE_VERSION.test(version))
+    .toSorted((a, b) => compareDesktopVersions(b.version, a.version))
+    .map(releaseLine);
+  return `{"releases":[\n${lines.join(",\n")}\n]}\n`;
+};
+
+const fitsTheWindow = (line: string) => new TextEncoder().encode(line).length <= RELEASE_LINE_MAX;
+
+/** [release]'s line in the answer: within `RELEASE_LINE_MAX` bytes, keeping the most lines it can. */
+const releaseLine = ({ version, date, notes }: NotedRelease): string => {
+  const lineWith = (kept: number) => {
+    const cut = ({ new: added, fixes }: NoteSections) => ({
+      new: added.slice(0, kept),
+      fixes: fixes.slice(0, kept),
+    });
+    return JSON.stringify({
+      version,
+      date,
+      notes: { en: cut(notes.en), "pt-BR": cut(notes["pt-BR"]) },
+    });
+  };
+  const all = Math.max(
+    ...Object.values(notes).flatMap(({ new: added, fixes }) => [added.length, fixes.length]),
+  );
+  if (fitsTheWindow(lineWith(all))) return lineWith(all);
+  // The most lines a section keeps, found by halving: a line grows with each line kept.
+  let low = 0;
+  let high = all;
+  while (low < high) {
+    const middle = Math.ceil((low + high) / 2);
+    if (fitsTheWindow(lineWith(middle))) low = middle;
+    else high = middle - 1;
+  }
+  return lineWith(low);
+};
 
 /** [history] with [release] in it, in place of any earlier notes of its version. */
 export const withRelease = (history: NotesHistory, release: NotedRelease): NotesHistory => [

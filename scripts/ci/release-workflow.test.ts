@@ -251,6 +251,7 @@ describe("PR admission", () => {
       [
         "-ec",
         'gh() { if [[ $2 == */compare/* ]]; then echo "$DOCS"; else echo "$CURRENT"; fi; }\n' +
+          "sleep() { :; }\n" +
           body,
       ],
       {
@@ -269,7 +270,39 @@ describe("PR admission", () => {
     assert.equal(result.status, 1);
     assert.match(result.stdout, /Reopen/);
   });
-  it("rejects conflicts, stale heads, failed, missing and cancelled work", () => {
+  it("stops a stale integration before fan-out and checks again after the jobs finish", () => {
+    const live = (current: string, docs = "false") =>
+      run("changes", "Check the live PR", {
+        GITHUB_JOB: "changes",
+        BASE_SHA: "base",
+        HEAD_SHA: "head",
+        CURRENT: current,
+        DOCS: docs,
+      });
+    assert.equal(live("open main base head true").status, 0);
+    assert.equal(live("open main new head true", "true").status, 0);
+    for (const current of [
+      "open other base head true",
+      "open main base head false",
+      "open main base other true",
+      "open main new head true",
+      "closed main base head true",
+      "",
+    ])
+      assert.notEqual(live(current).status, 0, current);
+    // GitHub's null while it computes mergeability doesn't block the early check, only admission.
+    assert.equal(live("open main base head null").status, 0);
+    const admission = run("changes", "Check the live PR", {
+      GITHUB_JOB: "pr-checks",
+      BASE_SHA: "base",
+      HEAD_SHA: "head",
+      CURRENT: "open main base head null",
+    });
+    assert.notEqual(admission.status, 0);
+    assert.match(job("changes"), /&live-pr[\s\S]+Check the live PR/);
+    assert.match(job("pr-checks"), /- \*live-pr/);
+  });
+  it("rejects failed, missing and cancelled work", () => {
     const passed = { result: "success" };
     const skipped = { result: "skipped" };
     const outputs = {
@@ -288,19 +321,13 @@ describe("PR admission", () => {
       "android-bundle": passed,
       "pr-desktop": skipped,
     };
-    const check = (overrides = {}, current = "open main base head true", docs = "false") =>
+    const check = (overrides = {}) =>
       run("pr-checks", "Verify the reviewed integration", {
         GITHUB_SHA: "merge",
-        BASE_SHA: "base",
-        HEAD_SHA: "head",
-        CURRENT: current,
-        DOCS: docs,
         RESULTS: JSON.stringify({ ...needs, ...overrides }),
       });
     const allowed = check();
     assert.equal(allowed.status, 0, allowed.stderr);
-    assert.equal(check({}, "open main new head true", "true").status, 0);
-    assert.notEqual(check({}, "open other base head true", "true").status, 0);
     const broad = {
       changes: {
         ...passed,
@@ -314,13 +341,6 @@ describe("PR admission", () => {
       check({ ...broad, "native-tests": { ...passed, outputs: { source: "stale" } } }).status,
       0,
     );
-    for (const state of [
-      "open main base head false",
-      "open main base other true",
-      "open main new head true",
-      "",
-    ])
-      assert.notEqual(check({}, state).status, 0, state);
     for (const example of [
       { checks: { ...passed, outputs: { source: "old" } } },
       { "react-doctor": undefined },
