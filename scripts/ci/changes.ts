@@ -2,6 +2,7 @@
 // native modules' JVM tests.
 // The CI workflow runs it (changes.sh) and turns jobs off by it:
 //   <paths, one per line> | node scripts/ci/changes.ts   # a PR's files, or one app's since its release
+//     [--pr]                                            # expand uncertain PR checks
 //     [--app-package <before> <after>]                   # the phone's package.json then and now
 //     [--merged <git log file>]                          # each change merged since that release
 //   node scripts/ci/changes.ts --all                      # every area changed
@@ -74,6 +75,23 @@ export type Changes = Record<
 
 const covers = (entry: string, path: string) =>
   entry.endsWith("/") ? path.startsWith(entry) : path === entry;
+
+// Limit narrowing to a known package. Unclassified inputs (including patches and new
+// packages), workspace-wide changes and multiple packages need the full PR matrix.
+const fullPr = (paths: readonly string[]) => {
+  const inputs = paths.filter((path) => !path.endsWith(".md") && !path.startsWith("docs/"));
+  const roots = new Set(inputs.map((path) => path.split("/", 2).join("/")));
+  return (
+    roots.size > 1 ||
+    changes(inputs).allPackages ||
+    inputs.some(
+      (path) =>
+        !Object.values(AREAS)
+          .flat()
+          .some((entry) => covers(entry, path)),
+    )
+  );
+};
 
 const decide = (touched: (area: Area) => boolean, themeChanged = false): Changes => {
   const areas = Object.fromEntries(
@@ -296,9 +314,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const log = mergedAt === -1 ? undefined : args[mergedAt + 1];
     if (mergedAt !== -1 && log === undefined) throw new Error("Expected --merged <git log file>");
     const merged = log === undefined ? undefined : mergedChanges(readFileSync(log, "utf8"));
-    const result = all
-      ? { ...decide(() => true), phoneRelease: true, desktopRelease: true }
-      : { ...changes(paths), ...releaseChanges(paths, appPackage, merged) };
+    const result =
+      all || (args.includes("--pr") && fullPr(paths))
+        ? { ...decide(() => true), phoneRelease: true, desktopRelease: true }
+        : { ...changes(paths), ...releaseChanges(paths, appPackage, merged) };
     for (const [name, value] of Object.entries(result)) console.log(`${name}=${value}`);
   }
 }

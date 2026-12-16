@@ -1,8 +1,11 @@
 name: React Doctor
 
 on:
-  pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
+  workflow_call:
+    inputs:
+      source_sha:
+        type: string
+        required: true
   push:
     branches: [main]
 
@@ -28,7 +31,7 @@ jobs:
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          ref: ${{ inputs.source_sha || github.sha }}
           fetch-depth: 0
           persist-credentials: false
 
@@ -65,7 +68,7 @@ jobs:
         if: always() && env.IS_SAME_REPO_PR == 'true' && job.status != 'cancelled'
         env:
           GH_TOKEN: ${{ github.token }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          HEAD_SHA: ${{ inputs.source_sha || github.sha }}
         run: |
           diagnostics="$(cat .cache/react-doctor/full.json.md .cache/react-doctor/baseline.json.md 2>/dev/null || true)"
           scripts/ci/report.sh "${{ job.status }}" "React Doctor" "$diagnostics"
@@ -78,38 +81,3 @@ jobs:
           path: ${{ runner.temp }}/ci-report
           if-no-files-found: ignore
           retention-days: 1
-
-  # Posts the comment the job above left in its ci-report-* artifact. That job runs the PR's
-  # code with a read-only token; this one runs none of it, using the base branch's scripts.
-  report:
-    name: Report
-    needs: [react-doctor]
-    if: ${{ !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      pull-requests: write
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
-        with:
-          ref: ${{ github.event.pull_request.base.sha }}
-          sparse-checkout: scripts/ci
-          persist-credentials: false
-
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        continue-on-error: true
-        with:
-          pattern: ci-report-*
-          merge-multiple: true
-          path: ${{ runner.temp }}/ci-report
-
-      - name: Post the comment
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          # A base from before the split has no poster.
-          if [ ! -f scripts/ci/post-reports.sh ]; then
-            echo "::warning::The base branch can't post this comment yet."
-            exit 0
-          fi
-          scripts/ci/post-reports.sh "$RUNNER_TEMP/ci-report"

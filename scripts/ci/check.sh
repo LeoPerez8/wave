@@ -3,7 +3,7 @@
 # run a job through this script, so a local run checks what CI checks (docs/spec.md, Build and CI).
 #   scripts/ci/check.sh <job>... | all  [--full] [--dry-run]
 #   scripts/ci/check.sh --list    each job, the systems it runs on, and whether it needs the SDK
-# A run narrows as a PR run does: in CI against BASE_REF (set on PRs), locally against
+# A run narrows as a PR run does: in CI against BASE_REF (a pinned base SHA), locally against
 # origin/main. --full turns that off and checks what a push to main checks. `all` runs every job
 # this system can and names the ones it skips. A job stops at its first failed step, as in CI, so
 # the report names that step; the next job still runs, and the exit is 1 when any failed.
@@ -196,10 +196,12 @@ job_static() {
 job_tests() {
   local args=()
   if [ -n "$base_ref" ]; then
-    if ! $dry_run && ! git fetch --quiet --no-tags origin "+refs/heads/$base_ref:refs/remotes/origin/$base_ref" && $in_ci; then
-      exit 1
+    if $in_ci; then
+      args+=(--affected "$base_ref")
+    else
+      $dry_run || git fetch --quiet --no-tags origin "+refs/heads/$base_ref:refs/remotes/origin/$base_ref" || true
+      args+=(--affected "origin/$base_ref")
     fi
-    args+=(--affected "origin/$base_ref")
   fi
   if [ -n "${SHARD:-}" ]; then
     step "Test" node scripts/ci/run-tests.ts "${args[@]}" --shard "$SHARD"

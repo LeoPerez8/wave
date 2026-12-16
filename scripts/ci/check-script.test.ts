@@ -242,7 +242,11 @@ describe("scripts/ci/check.sh", { concurrency: true }, () => {
   });
 
   it("narrows to what a PR changed unless --full", async () => {
-    const pr = { GITHUB_ACTIONS: "true", GITHUB_EVENT_NAME: "pull_request", BASE_REF: "main" };
+    const pr = {
+      GITHUB_ACTIONS: "true",
+      GITHUB_EVENT_NAME: "pull_request",
+      BASE_REF: "a".repeat(40),
+    };
     const [
       prStatic,
       prTests,
@@ -266,7 +270,7 @@ describe("scripts/ci/check.sh", { concurrency: true }, () => {
       stepsOf("react-doctor", ["--full"], pr),
     ]);
     assert.equal(prStatic[0], "Pick the packages to check");
-    assert.match(prTests.out, /run-tests\.ts --affected origin\/main/);
+    assert.match(prTests.out, /run-tests\.ts --affected a{40}/);
     assert.ok(prDoctor.includes("React Doctor regressions"));
     assert.ok(prNative.includes("Compile the app's native code"));
 
