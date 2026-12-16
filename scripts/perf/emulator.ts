@@ -5,7 +5,7 @@
 //     25118PC98G), for visual "does it jank or blank" checks only.
 //   node scripts/perf/emulator.ts [--profile fast|weak] [--avd wave-marquee] [--port 5560]
 //        [--cores <n>] [--host-cpus <n, at least 2>] [--gpu swiftshader_indirect|host|...]
-//        [--memory <MB>]
+//        [--memory <MB>] [--no-audio]
 //
 // The guest gets --cores virtual CPUs, and the whole emulator runs on --host-cpus of the PC's
 // logical CPUs, one per physical core, through Windows' process affinity: the weak profile from
@@ -15,7 +15,8 @@
 //
 // The guest keeps its audio device, so a run can keep a song playing; once booted, this mutes the
 // instance's qemu process in the Windows mixer (mute-emulators.ps1) so the PC plays nothing. It
-// exits 1 when the mute didn't take.
+// exits 1 when the mute didn't take. --no-audio boots without an audio device and mutes nothing,
+// for runs that play no song (`perf.ts ab`).
 import { execFileSync, spawn } from "node:child_process";
 import { cpus } from "node:os";
 import { join } from "node:path";
@@ -106,8 +107,13 @@ export const muteStep = (pid: number, attempt: number, tries: number, run: MuteR
   };
 };
 
-/** The emulator's arguments for [avd] on [port] under [profile]. */
-export const emulatorArgs = (avd: string, port: number, profile: EmulatorProfile): string[] => [
+/** The emulator's arguments for [avd] on [port] under [profile], with an audio device unless not [audio]. */
+export const emulatorArgs = (
+  avd: string,
+  port: number,
+  profile: EmulatorProfile,
+  { audio = true }: { readonly audio?: boolean } = {},
+): string[] => [
   "-avd",
   avd,
   "-read-only",
@@ -122,6 +128,7 @@ export const emulatorArgs = (avd: string, port: number, profile: EmulatorProfile
   String(profile.memoryMb),
   "-gpu",
   profile.gpu,
+  ...(audio ? [] : ["-no-audio"]),
 ];
 
 /**
@@ -206,6 +213,7 @@ const main = async (): Promise<void> => {
       "host-cpus": { type: "string" },
       gpu: { type: "string" },
       memory: { type: "string" },
+      "no-audio": { type: "boolean", default: false },
     },
   });
   const profile = parseProfile(values);
@@ -226,7 +234,8 @@ const main = async (): Promise<void> => {
       encoding: "utf8",
       windowsHide: true,
     }).trim();
-  powershell(hiddenStartCommand(emulator, emulatorArgs(values.avd, port, profile)));
+  const audio = !values["no-audio"];
+  powershell(hiddenStartCommand(emulator, emulatorArgs(values.avd, port, profile, { audio })));
   console.log(`Booting ${describeProfile(values.avd, profile)} as ${serial}`);
   const adb = (...args: string[]): string => {
     try {
@@ -274,7 +283,7 @@ const main = async (): Promise<void> => {
   adb("shell", "svc", "power", "stayon", "true");
 
   const script = fileURLToPath(new URL("mute-emulators.ps1", import.meta.url));
-  for (let attempt = 1; ; attempt += 1) {
+  for (let attempt = 1; audio; attempt += 1) {
     const step = muteStep(pinned, attempt, MUTE_TRIES, await runMute(script));
     if (step.kind === "retry") {
       await sleep(MUTE_INTERVAL_MS);

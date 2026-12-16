@@ -30,6 +30,12 @@ describe("emulatorArgs", () => {
   it("keeps audio, unlike T3's -no-audio boots", () => {
     assert.ok(!emulatorArgs("wave-marquee", 5560, WEAK_PROFILE).includes("-no-audio"));
   });
+
+  it("drops the audio device when asked, for runs that play nothing", () => {
+    assert.ok(
+      emulatorArgs("wave-marquee", 5560, WEAK_PROFILE, { audio: false }).includes("-no-audio"),
+    );
+  });
 });
 
 describe("muteCommand", () => {

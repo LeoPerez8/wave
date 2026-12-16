@@ -158,10 +158,10 @@ median with 0.6–1.9 s spread and ANRs ate samples, while the phones' logs show
 noise there swamps the signal.
 
 Boot the fast profile as your own instance (host GPU, 4 cores on the PC's last 4 physical cores,
-6 GB, animations at scale 1, screen kept on):
+6 GB, animations at scale 1, screen kept on; `--no-audio`, since `ab` plays no song):
 
 ```sh
-node scripts/perf/emulator.ts --port 5562
+node scripts/perf/emulator.ts --port 5562 --no-audio
 ```
 
 Tap to first content needs perf builds of both sides. Make each in about 2 minutes from a
