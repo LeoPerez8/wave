@@ -94,6 +94,32 @@ jobs:
           # Only node runs here; without this, setup-node looks for pnpm to cache.
           package-manager-cache: false
 
+      # Skip costly fan-out when the integration is already obsolete. Repeat at admission.
+      - &live-pr
+        name: Check the live PR
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          current="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq '[.state,.base.ref,.base.sha,.head.sha,.mergeable] | join(" ")')"
+          read -r state target base head mergeable <<< "$current"
+          if [ "$state $target $head $mergeable" != "open main $HEAD_SHA true" ]; then
+            echo "::error::The PR must be open, mergeable into main and still on $HEAD_SHA."
+            exit 1
+          fi
+          if [ "$base" != "$BASE_SHA" ]; then
+            # Allow only a complete forward comparison of documentation changes.
+            safe="$(gh api "repos/$GITHUB_REPOSITORY/compare/$BASE_SHA...$base" --jq '
+              .status == "ahead" and (.files | length > 0 and length < 300) and
+              all(.files[] | .filename, (.previous_filename // empty); startswith("docs/") or endswith(".md"))')"
+            if [ "$safe" != true ]; then
+              echo "::error::Refresh the PR against $base and check again."
+              exit 1
+            fi
+          fi
+
       - name: Apply the change rule
         id: rule
         env:
@@ -1010,29 +1036,11 @@ jobs:
       contents: read
       pull-requests: read
     steps:
+      - *live-pr
       - name: Verify the reviewed integration
         env:
-          GH_TOKEN: ${{ github.token }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           RESULTS: ${{ toJSON(needs) }}
         run: |
-          current="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq '[.state,.base.ref,.base.sha,.head.sha,.mergeable] | join(" ")')"
-          read -r state target base head mergeable <<< "$current"
-          if [ "$state $target $head $mergeable" != "open main $HEAD_SHA true" ]; then
-            echo "::error::The PR must be open, mergeable into main and still on $HEAD_SHA."
-            exit 1
-          fi
-          if [ "$base" != "$BASE_SHA" ]; then
-            # Allow only a complete forward comparison of documentation changes.
-            safe="$(gh api "repos/$GITHUB_REPOSITORY/compare/$BASE_SHA...$base" --jq '
-              .status == "ahead" and (.files | length > 0 and length < 300) and
-              all(.files[] | .filename, (.previous_filename // empty); startswith("docs/") or endswith(".md"))')"
-            if [ "$safe" != true ]; then
-              echo "::error::Refresh the PR against $base and check again."
-              exit 1
-            fi
-          fi
           node <<'NODE'
           const { RESULTS, GITHUB_SHA } = process.env;
           const needs = JSON.parse(RESULTS);
