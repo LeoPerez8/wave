@@ -80,7 +80,9 @@ Code through `CLAUDE.md` and Gemini CLI through `.gemini/settings.json`. Skills 
   - Every new commit needs review, lane checks and fresh PR CI. Pull any lockfile or formatting
     autofix. If the bot push starts no new run, close and reopen the PR to check the new head.
   - Immediately before merging, verify the open PR is mergeable, its head matches the reviewed
-    SHA and its base matches the tested main. Only a fully verified forward change confined to
+    SHA and its base matches the tested main. Compare the live base with the event base in
+    the successful Changes job. A branch behind main already tested on that base needs no
+    extra merge from main. Only a fully verified forward change confined to
     `docs/` or Markdown may advance without retesting. For conflicts, other changes or doubt,
     refresh against main and validate again. Merge with a merge commit pinned to the reviewed
     head. The push to main validates and releases independently.
