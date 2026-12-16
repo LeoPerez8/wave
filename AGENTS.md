@@ -69,20 +69,23 @@ Code through `CLAUDE.md` and Gemini CLI through `.gemini/settings.json`. Skills 
 - Diagnosing a bug on a phone: its app log via `scripts/fetch-logs.sh <email>`. Building the app
   locally: `docs/agents/android-build-windows.md`.
 - Subagents run on Claude Opus or Codex, never Fable.
-- **Merge rule (#2310).** For a small phone UI fix confined to regular `.ts` or `.tsx` files
-  under `apps/mobile/src/`, run the affected tests and mobile typecheck once on the reviewed
-  candidate. Open the PR without the WSL gate. Require the existing PR CI to pass on the
-  exact head before merging. Missing, cancelled or failing checks block the merge. If the
-  head changes, validate it again. If main advances, refresh and retest for conflicts or
-  changes to the app or its inputs. Use the full gate if impact is uncertain.
-  For everything else, pass the full local gate before opening the PR, then merge without
-  waiting for PR checks except the lockfile autofix above. Keep release checks unchanged.
-- `scripts/merge-ticket.sh` merges a ticket into the integration branch in that branch's lane; an
-  agent's part is resolving its conflicts. `scripts/gate.sh <branch>` runs CI's jobs on the branch
-  merged with the newest `origin/main` before it lands. Gates queue one at a time in WSL, so run it
-  in the background with a 2-hour limit (Claude Code: `timeout: 7200000`). If it is stopped, run it again: for
-  the same commit it waits for the gate already queued, or rechecks recent job and shard proofs against the current base. A `reuse` line names a passed job with unchanged inputs on that system. Use `--again` to
-  run fresh checks. Don't copy its logs or poll WSL.
+- **Merge rule (#2316).** After review and the lane checks above, open the PR. For a small
+  phone UI fix under `apps/mobile/src/`, affected tests and mobile typecheck once on that
+  candidate still suffice locally. CI selects work on the merge of the pinned base and head.
+  Broad or uncertain impact requires full PR checks.
+  - Require a successful `PR checks` and all applicable jobs on that integration. Missing,
+    cancelled, stale, failing or unexpectedly skipped checks block merging. Collect independent
+    failures and fix them together. Use Actions' **Re-run failed jobs** only for a transient
+    failure on unchanged inputs.
+  - Every new commit needs review, lane checks and fresh PR CI. Pull any lockfile or formatting
+    autofix. If the bot push starts no new run, close and reopen the PR to check the new head.
+  - Immediately before merging, verify the open PR is mergeable, its head matches the reviewed
+    SHA and its base matches the tested main. Only a fully verified forward change confined to
+    `docs/` or Markdown may advance without retesting. For conflicts, other changes or doubt,
+    refresh against main and validate again. Merge with a merge commit pinned to the reviewed
+    head. The push to main validates and releases independently.
+- `scripts/merge-ticket.sh` merges a ticket into the integration branch in that branch's lane.
+  An agent resolves its conflicts.
 - Every process an agent starts is hidden and silent.
 - Plan and engineer with Matt Pocock's skills (grill, spec, tickets, TDD), vendored in
   `.agents/skills` (`pnpm mattpocock:update` refreshes them); critique UI against the spec's Apple

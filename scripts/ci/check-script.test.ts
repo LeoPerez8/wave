@@ -236,13 +236,27 @@ describe("scripts/ci/check.sh", { concurrency: true }, () => {
     assert.match(shard.out, /^- Test: .*--shard 3\/5$/m);
   });
 
+  it("reports a failed full-run shard and still runs the remaining shards", async () => {
+    const result = await runCheck(["tests", "--full", "--dry-run"], {
+      CHECK_DRY_RUN_FAIL: "Test 2/5",
+    });
+    assert.equal(result.status, 1, result.out);
+    assert.match(result.out, /^check\.sh: tests-2 failed$/m);
+    assert.match(result.out, /^- Test 5\/5: .*--shard 5\/5$/m);
+    assert.match(result.out, /^check\.sh: tests failed$/m);
+  });
+
   it("checks a release tag only on a release run", async () => {
     const staticSteps = await stepsOf("static", ["--full"], { IS_RELEASE: "true" });
     assert.equal(staticSteps[0], "Check release tag");
   });
 
   it("narrows to what a PR changed unless --full", async () => {
-    const pr = { GITHUB_ACTIONS: "true", GITHUB_EVENT_NAME: "pull_request", BASE_REF: "main" };
+    const pr = {
+      GITHUB_ACTIONS: "true",
+      GITHUB_EVENT_NAME: "pull_request",
+      BASE_REF: "a".repeat(40),
+    };
     const [
       prStatic,
       prTests,
@@ -266,7 +280,7 @@ describe("scripts/ci/check.sh", { concurrency: true }, () => {
       stepsOf("react-doctor", ["--full"], pr),
     ]);
     assert.equal(prStatic[0], "Pick the packages to check");
-    assert.match(prTests.out, /run-tests\.ts --affected origin\/main/);
+    assert.match(prTests.out, /run-tests\.ts --affected a{40}/);
     assert.ok(prDoctor.includes("React Doctor regressions"));
     assert.ok(prNative.includes("Compile the app's native code"));
 
@@ -304,7 +318,6 @@ describe("scripts/ci/check.sh", { concurrency: true }, () => {
       "desktop-build",
       "desktop-app",
     ]);
-    // One line ends each job, which the gate (scripts/gate.sh) splits the log at.
     const ends = [...windows.out.matchAll(/^check\.sh: ([a-z0-9-]+) (.*)$/gm)].map(
       (match) => `${match[1]} ${match[2]}`,
     );
@@ -324,22 +337,8 @@ describe("scripts/ci/check.sh", { concurrency: true }, () => {
 
     assert.equal(noSdk.status, 0, noSdk.out);
     assert.match(noSdk.out, /^check\.sh: native-tests skipped \(needs the Android SDK\)$/m);
-    // The gate counts a job only release runs can check as skipped by design.
     assert.match(noSdk.out, /^check\.sh: android-apk skipped \(only release runs build the APK/m);
     assert.match(noSdk.out, /^== android-bundle$/m);
-  });
-
-  it("names the jobs CI runs on Windows to the gate, which runs those in the lane", () => {
-    const onWindows = new Set(
-      workflowJobs
-        .filter(({ block }) => /windows-latest/.test(block))
-        .flatMap(({ block }) =>
-          [...block.matchAll(/scripts\/ci\/check\.sh (\S+)/g)].map((m) => m[1]),
-        ),
-    );
-    const gate = readFileSync(join(root, "scripts/gate.sh"), "utf8");
-    const legs = /^windows_legs="([^"]*)"$/m.exec(gate)?.[1]?.split(" ");
-    assert.deepEqual(legs?.toSorted(), [...onWindows].toSorted());
   });
 
   it("refuses a job it doesn't know or one this system can't run", async () => {
