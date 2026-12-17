@@ -95,6 +95,8 @@ Code through `CLAUDE.md` and Gemini CLI through `.gemini/settings.json`. Skills 
   Music direction with the `impeccable` skill (`.agents/skills/impeccable`, in the repo for every
   account; `pnpm impeccable:update` refreshes it and Claude Code's subagents for it, without its
   edit hooks).
+- Before proposing design ideas, read `docs/design-ideas.md`: don't repeat a rejected idea, build
+  on the accepted ones' patterns, and add each new round there with the owner's verdicts.
 - Never hand-edit `pnpm-lock.yaml`: change `package.json` and push, and CI commits the lockfile
   and formatting back to the PR's branch.
 - CI reports each job as a sticky PR comment (`<!-- wave-ci:… -->`) with the failing step's log
