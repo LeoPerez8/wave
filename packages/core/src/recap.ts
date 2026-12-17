@@ -7,11 +7,18 @@ import { en, type Catalogue } from "./catalogueEn.ts";
  */
 import { songFamilies, type GenreFamily } from "./genreMixes.ts";
 import {
+  lyricCardColours,
   lyricCardFileName,
   LYRIC_CARD_FALLBACK,
   type LyricStoryBackground,
 } from "./lyricsShare.ts";
+import { contrastRatio, type ArtworkPalette } from "./palette.ts";
+import { RECAP_COLOURS, RECAP_INK } from "./theme.ts";
 import { rankEntityPlays, type EntityPlayTotals, type StatsWindow } from "./stats.ts";
+
+/** Compact only display labels on the poster. Keep the original title for speech. */
+export const recapSongTitle = (title: string): string =>
+  title.replace(/\s+\((?:unplugged|feat\.?\s+[^()]+)\)$/i, "").trimEnd() || title;
 
 /** A calendar month, local time; `month` is 1 (January) to 12. */
 export interface RecapMonth {
@@ -48,8 +55,13 @@ export const RECAP_MONTH_MINIMUM_MS = 3 * HOUR_MS;
 /** The counted listening a year needs for a Recap. */
 export const RECAP_YEAR_MINIMUM_MS = 20 * HOUR_MS;
 
-/** The month (1-12) a year's Recap is out in, covering the year so far. */
+/** The month (1-12) and day a year's Recap is out on, covering the year so far. */
 const YEAR_RECAP_OUT_MONTH = 12;
+const YEAR_RECAP_OUT_DAY = 18;
+
+/** When `year`'s Recap is out, local time: 18 December. */
+const yearOut = (year: number): number =>
+  new Date(year, YEAR_RECAP_OUT_MONTH - 1, YEAR_RECAP_OUT_DAY).getTime();
 
 /** The local month `time` falls in. */
 const monthOf = (time: number): RecapMonth => {
@@ -69,12 +81,61 @@ const periodEnd = (period: RecapPeriod): number =>
 
 /**
  * When `period`'s Recap is out: a month's once it has ended, a year's on
- * 1 December (it then covers the year so far, and is final from 1 January).
+ * 18 December (it then covers the year so far, and is final from 1 January).
  */
-const periodOut = (period: RecapPeriod): number =>
-  period.kind === "month"
-    ? periodEnd(period)
-    : new Date(period.year, YEAR_RECAP_OUT_MONTH - 1, 1).getTime();
+export const periodOut = (period: RecapPeriod): number =>
+  period.kind === "month" ? periodEnd(period) : yearOut(period.year);
+
+/**
+ * The start of the stretch of time `time` falls in, local time, over which the
+ * Recaps out can't change: a month's first instant, or 18 December. A cache of
+ * `availableRecaps` holds while this stays the same.
+ */
+export const recapCalendarStep = (time: number): number => {
+  const date = new Date(time);
+  const out = yearOut(date.getFullYear());
+  return time >= out ? out : new Date(date.getFullYear(), date.getMonth(), 1).getTime();
+};
+
+/** The next instant after `time` at which the Recaps out can change: a month's start, or 18 December. */
+export const nextRecapCalendarStep = (time: number): number => {
+  const date = new Date(time);
+  const out = yearOut(date.getFullYear());
+  const nextMonth = new Date(date.getFullYear(), date.getMonth() + 1, 1).getTime();
+  return time < out && out < nextMonth ? out : nextMonth;
+};
+
+/** [ink] laid at [opacity] over [ground], as the `opacity-80` lines draw it. */
+const inkOver = (ink: string, opacity: number, ground: string): string =>
+  `#${[1, 3, 5]
+    .map((at) => {
+      const channel = (hex: string) => Number.parseInt(hex.slice(at, at + 2), 16);
+      return Math.round(channel(ink) * opacity + channel(ground) * (1 - opacity))
+        .toString(16)
+        .padStart(2, "0");
+    })
+    .join("")}`;
+
+/** Whether the Recap's white ink, its quieter 80% lines too, reads as text on [colour]. */
+const recapInkReads = (colour: string): boolean =>
+  contrastRatio(inkOver(RECAP_INK, 0.8, colour), colour) >= 4.5;
+
+/**
+ * The summary card's colour, from its top song's cover [palette], as the
+ * lyrics card takes a cover's (`lyricCardColours`): its first colour, darkened
+ * just enough for the Recap's white ink to read on it, its quieter lines
+ * too. No cover's colours (a streamed song, a song with no cover) leaves the
+ * card indigo, as the other slides' colours are fixed.
+ */
+export const recapSummaryColour = (palette: ArtworkPalette | null): string => {
+  if (palette === null) return RECAP_COLOURS.indigo;
+  const colour = lyricCardColours(palette)[0] ?? RECAP_COLOURS.indigo;
+  for (let step = 0; step <= 20; step++) {
+    const toned = inkOver("#000000", step / 20, colour);
+    if (recapInkReads(toned)) return toned;
+  }
+  return "#000000";
+};
 
 /** `period`'s id, as routes carry it: "2026-09" for September 2026, "2026" for the year. */
 export const recapId = (period: RecapPeriod): string =>
@@ -333,7 +394,7 @@ const newestFirst = (a: RecapPeriod, b: RecapPeriod): number =>
  * Every period with a Recap at `now`, newest first with each year above its
  * months: each month that has ended and holds at least
  * `RECAP_MONTH_MINIMUM_MS` of counted listening, and each year from
- * 1 December that holds at least `RECAP_YEAR_MINIMUM_MS`.
+ * 18 December that holds at least `RECAP_YEAR_MINIMUM_MS`.
  */
 export const availableRecaps = (
   listening: readonly CountedListening[],
@@ -508,9 +569,9 @@ export const withRecapOpened = (opened: readonly string[], id: string): readonly
 /**
  * The Recap Home's card announces, or null: among `available` (as
  * `availableRecaps` lists them), those out most recently, the first not yet
- * opened (`opened` holds `recapId`s). On 1 December that's the year, then
- * November once the year is opened; an older Recap left unopened isn't
- * announced once a newer one is out.
+ * opened (`opened` holds `recapId`s). From 1 December that's November, and
+ * from 18 December the year; an older Recap left unopened isn't announced
+ * once a newer one is out.
  */
 export const recapToAnnounce = (
   available: readonly RecapPeriod[],

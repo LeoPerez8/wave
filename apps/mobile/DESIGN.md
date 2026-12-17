@@ -202,7 +202,7 @@ A cool, low-chroma tonal ramp carrying two small, saturated voices: teal and emb
 
 ### Recap
 
-- **Recap colours** (`recap-*`): a Recap's own fields, the stories' slides (one colour per slide kind), its 9:16 share image, Stats' Recap tiles (purple for a year, indigo for a month) and Home's Recap card. Eight fixed colours (Core's `RECAP_COLOURS`), the same in both schemes, as a story keeps its colour whatever the theme; the grey one, a ramp step (`tone-7`), is the viewer's while a Recap loads. Their ink is white (`on-recap`, Core's `RECAP_INK`), deep enough to read as text, the quieter lines laid at 80% too (Core's tests check both).
+- **Recap colours** (`recap-*`): Stats tiles and Home's ready card use purple for a year and indigo for a month with white ink. The viewer and shared 9:16 posters pair the dark grainy artwork with Core's `RECAP_POSTER_INKS` (peach for summary, lilac for artist and mint for album), independent of the app theme.
 
 The full ramp lives in `packages/theme/colours.css`, imported by `global.css`, as `tone-0` (lightest, `#eff4f6`) to `tone-11` (darkest, `#0a1113`); each semantic token is a step on it, in both themes. Light mode uses `tone-0` to `tone-10` (its ink is `tone-10`); `tone-11` is used by dark mode only. On the black dark ground, grouped areas sit on `tone-11`, cards and fills on `tone-10` and hairlines on `tone-9`, so each stands off the ground and light mode never changes when dark mode gets darker. The ground dark mode shipped with before, Night Slate (`tone-11`, with grouped areas sharing it), is kept in Core as `NIGHT_SLATE` and offered as the Slate swatch. Core's `packages/core/src/theme.ts` holds the same values (`DEFAULT_THEME`, `TONES`) and checks WCAG AA for every pair the app draws (`themeContrastIssues`); an app test fails if the shared CSS or the launch splash drift from it. `surface` is the tint laid over the glass of the floating chrome (at about 72%); `scrim` is the veil behind dialog and menu cards, laid at a quarter strength: the ink in light mode, the ground in dark. `grouped` separates grouped content from the ground; `on-accent` supplies readable ink on an accent fill, including a selected segment. Both are active semantic tokens.
 
@@ -391,17 +391,16 @@ the theme ground. This is separate from Now Playing's longer artwork gradient.
 
 ## Recap experience voice
 
-Recap is a full-screen listening story. Its slides can use bold Inter and the fixed
-`recap-*` fields with `on-recap` ink, shared by its entry tiles, ready card and 9:16 share
-images. Use one fixed `recap` radius (16dp), not a new radius per slide. These colours
-express the story, not active, playing or favorite states; the regular app keeps its own
-hierarchy. Copy talks directly about what the owner listened to, with concrete songs,
-artists, time and periods, without invented awards or promotional claims.
+Recap is a full-screen collection of three manually paged music posters. Keep the 9:16
+composition identical in the viewer and export. Anchor the artwork in a grainy iridescent
+field above a dark, quiet reading area. Use one pastel ink per poster, bold Inter for the
+main figures and titles, lighter labels and ranks, and the Wave mark and period at the foot.
+A hint of the neighbouring posters, dots and arrows show where to go. Nothing advances on a
+timer. Keep playback and sharing as specified in the Recap section of the product spec.
 
-A monthly entry tile separates month and year into two localized lines, for example
-September / 2026 or Setembro / 2026, without a dangling connector. Catalogue formatting
-owns their capitalization and order. Keep story timing, queue borrowing, silent failures
-and sharing as specified in the Recap section of the product spec.
+Entry tiles and the ready card retain the fixed `recap-*` fields, `on-recap` ink and
+16dp `recap` corner. A monthly tile separates month and year into two localized lines.
+Use concrete songs, artists, time and periods, without invented awards or promotional claims.
 
 ## Settings organization
 
@@ -522,7 +521,7 @@ Small tracked caps (Catalog) in graphite by default, with teal and ember tones a
 
 - **Presentation:** a full-screen sheet over the tabs (`src/nowPlaying/NowPlayingSheet.tsx`, mounted once over the app and kept out of sight below the screen while closed, so a tap only starts its spring and the first frame already has the track's colours and artwork; motion in `src/nowPlaying/sheet.ts`, lifecycle in Core's `stepNowPlayingSheet`). It follows the finger up out of the mini player and down to dismiss, and springs (no wobble) to wherever it settles: a quarter of the screen or a flick commits, a flick back cancels (Core's `settleSheet`). The chevron and system Back slide it away too. Lists inside it (Up Next) keep their own scrolling; everything else drags the sheet.
 - **Ground:** an artwork gradient distinct from the optional page-top gradient. The artwork's main colour at the top, lightly toned and still vivid behind the cover, through its second colour around the title, eased into the theme's own ground three quarters down, where the progress bar and controls sit (Core's `groundGradient` with `NOW_PLAYING_FADE`). From the title down it is toned toward the ground until ink, graphite and teal all keep 4.5:1; under Lyrics and the Queue, all the way down. Artwork without a palette leaves the plain ground. On a track change it crossfades over 700 ms. Everything set on it uses the app palette, never the artwork's.
-- **Player view:** the artwork as the largest square the space allows (still a photograph: square proportions, proportional rounded corners, unframed), the same size playing or paused, and only a picture (#1769) unless Cover gestures is on (#2347). Then it steps back to 84% on a soft spring while paused; a tap plays or pauses (no haptic: the step back is the feedback), a double-tap favorites the song and pops a filled Secondary star, 28% of the cover's side, at its centre (a quick spring in, then a 220 ms fade after 700 ms; under reduce motion it just shows and goes) with a light `impact`, and a hold opens the song's menu (`src/nowPlaying/CoverPress.tsx`). Under it the title (Title 3 500, ink) with the favorite star in its own 48dp cell aligned to the title line, then the artist and the album (Body graphite), each opening its screen (a song credited to several artists opens the Artist Choice).
+- **Player view:** the artwork as the largest square the space allows (still a photograph: square proportions, proportional rounded corners, unframed), the same size playing or paused, and only a picture (#1769) unless Cover gestures is on (#2347). Then it steps back to 92% on a soft spring while paused; a tap plays or pauses (no haptic: the step back is the feedback), a double-tap favorites the song and pops a filled Secondary star, 28% of the cover's side, at its centre (a quick spring in, then a 220 ms fade after 700 ms; under reduce motion it just shows and goes) with a light `impact`, and a hold opens the song's menu (`src/nowPlaying/CoverPress.tsx`). Under it the title (Title 3 500, ink) with the favorite star in its own 48dp cell aligned to the title line, then the artist and the album (Body graphite), each opening its screen (a song credited to several artists opens the Artist Choice).
 - **Scrubber:** a 2dp rule: the elapsed part is a still teal wave, the playing-song underline's shape scaled up (Core's `elapsedWavePath`), that meets the flat pewter remaining line at the playhead, where a 12dp teal dot sits (none while the length is unknown). Flat at 0:00, all wave at the end; the dot is drawn whole at both ends. Touching anywhere scrubs (wave and line thicken together to 4dp, the dot grows to 16dp, and the join follows the finger), and the track seeks when the finger lifts, with a light `impact`. Elapsed and remaining (`-m:ss`) in tabular Footnote graphite below.
 - **Transport:** previous, play/pause and next as filled glyphs in ink (32 / 48 / 32dp), each in a target a cell and a half larger on every side, with `impact` haptics. Previous restarts the track after its first three seconds.
 - **Title and scrubber:** keep the title/artist/album block close to the scrubber, including at 1.3 font scale on short screens. Avoid a flexible blank gap between them. The star aligns with the title, not the three-line block.

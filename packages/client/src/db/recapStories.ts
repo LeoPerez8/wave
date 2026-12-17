@@ -21,7 +21,10 @@ import type { YtAlbumSong } from "@wave/core";
 export type LoadedRecapSlide =
   | Exclude<RecapSlide, { kind: "topSongs" | "topArtists" | "topAlbum" | "discovered" | "summary" }>
   | { readonly kind: "topSongs"; readonly songs: readonly Ranked<StatsSong>[] }
-  | { readonly kind: "topArtists"; readonly artists: readonly Ranked<PlayedArtist>[] }
+  | {
+      readonly kind: "topArtists";
+      readonly artists: readonly (Ranked<PlayedArtist> & { readonly listenedMs: number })[];
+    }
   | { readonly kind: "topAlbum"; readonly album: Ranked<PlayedAlbum> }
   | {
       readonly kind: "discovered";
@@ -67,10 +70,12 @@ interface RecapRows {
 const withItems = <A>(
   ranking: readonly EntityPlayTotals[],
   rows: ReadonlyMap<number | string, A>,
-): Ranked<A>[] =>
+): (Ranked<A> & { readonly listenedMs: number })[] =>
   ranking.flatMap((entry) => {
     const item = rows.get(entry.id);
-    return item === undefined ? [] : [{ item, countedPlays: entry.countedPlays }];
+    return item === undefined
+      ? []
+      : [{ item, countedPlays: entry.countedPlays, listenedMs: entry.listenedMs }];
   });
 
 /** A Recap's song ranking as Stats ranks songs: a Library song by its id, a streamed one by its video id. */

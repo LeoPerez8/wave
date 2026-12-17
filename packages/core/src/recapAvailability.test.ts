@@ -19,25 +19,27 @@ test("incremental availability preserves local thresholds, December/January orde
     { startedAt: at(2026, 11, 30, 23, 45), listenedMs: 1 },
     { startedAt: at(2026, 12, 2), listenedMs: 14 * hour },
   ];
-  for (const now of [at(2026, 10, 1), at(2026, 11, 30, 23, 59), at(2026, 12, 1), at(2027, 1, 1)]) {
+  const times = [at(2026, 10, 1), at(2026, 11, 30, 23, 59), at(2026, 12, 1), at(2026, 12, 18)];
+  for (const now of [...times, at(2027, 1, 1)]) {
     const build = createRecapAvailability();
     for (const entry of listening) build.add(entry);
     const steps = build.finish(now);
     let next = steps.next();
     while (!next.done) next = steps.next();
     assert.deepEqual(next.value, availableRecaps(listening, now));
+    const november = { kind: "month", year: 2026, month: 11 } as const;
     if (now === at(2026, 12, 1)) {
+      assert.deepEqual(next.value, [november, { kind: "month", year: 2026, month: 9 }]);
+      assert.deepEqual(recapToAnnounce(next.value, []), november);
+    }
+    if (now === at(2026, 12, 18)) {
       assert.deepEqual(next.value, [
         { kind: "year", year: 2026 },
-        { kind: "month", year: 2026, month: 11 },
+        november,
         { kind: "month", year: 2026, month: 9 },
       ]);
-      assert.deepEqual(recapToAnnounce(next.value, ["2026"]), {
-        kind: "month",
-        year: 2026,
-        month: 11,
-      });
-      assert.equal(recapToAnnounce(next.value, ["2026", "2026-11"]), null);
+      assert.deepEqual(recapToAnnounce(next.value, []), { kind: "year", year: 2026 });
+      assert.equal(recapToAnnounce(next.value, ["2026"]), null);
     }
   }
 });

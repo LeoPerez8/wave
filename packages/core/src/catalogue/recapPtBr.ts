@@ -52,6 +52,17 @@ export const recapPtBr: typeof recapEn = {
     month: "Sua Retrospectiva está pronta",
     year: "Seu ano na música está pronto",
   },
+  posterTitles: ["Seu ano na música", "Seu artista do ano", "Seu álbum do ano"],
+  monthlyPosterTitles: ["Seu mês na música", "Seu artista do mês", "Seu álbum do mês"],
+  sharePoster: "Compartilhar",
+  posterArtist: "Seu artista mais ouvido",
+  posterPlays: "Reproduções",
+  posterDiscoveries: "Novos artistas",
+  posterHour: "Horário favorito",
+  posterTime: (minutes: number) =>
+    minutes < 60
+      ? `Você ouviu por ${minutes} min.`
+      : `Você ouviu por ${Math.floor(minutes / 60)} h e ${minutes % 60} min.`,
   tapToWatch: "Toque para assistir",
   listenedIn: (period: RecapPeriod) => `Em ${inSentence(period)}, você ouviu por`,
   minutes: (count: number) =>
