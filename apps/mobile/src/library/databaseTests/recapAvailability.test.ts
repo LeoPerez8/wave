@@ -205,7 +205,7 @@ test("shared availability and announcements follow actual threshold, opened, Dec
     const november = { kind: "month", year: 2026, month: 11 } as const;
     assert.deepEqual(replay.get(), [november, { kind: "month", year: 2026, month: 9 }]);
     assert.deepEqual(announcementOnOpening(replay.get(), []), november);
-    replay.at(at(12, 16));
+    replay.at(at(12, 18));
     await replay.drain();
     assert.deepEqual(replay.get(), [
       { kind: "year", year: 2026 },

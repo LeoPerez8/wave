@@ -19,7 +19,7 @@ test("incremental availability preserves local thresholds, December/January orde
     { startedAt: at(2026, 11, 30, 23, 45), listenedMs: 1 },
     { startedAt: at(2026, 12, 2), listenedMs: 14 * hour },
   ];
-  const times = [at(2026, 10, 1), at(2026, 11, 30, 23, 59), at(2026, 12, 1), at(2026, 12, 16)];
+  const times = [at(2026, 10, 1), at(2026, 11, 30, 23, 59), at(2026, 12, 1), at(2026, 12, 18)];
   for (const now of [...times, at(2027, 1, 1)]) {
     const build = createRecapAvailability();
     for (const entry of listening) build.add(entry);
@@ -32,7 +32,7 @@ test("incremental availability preserves local thresholds, December/January orde
       assert.deepEqual(next.value, [november, { kind: "month", year: 2026, month: 9 }]);
       assert.deepEqual(recapToAnnounce(next.value, []), november);
     }
-    if (now === at(2026, 12, 16)) {
+    if (now === at(2026, 12, 18)) {
       assert.deepEqual(next.value, [
         { kind: "year", year: 2026 },
         november,
