@@ -4,7 +4,7 @@ import IconShare3 from "@tabler/icons-react-native/IconShare3";
 import IconVolume from "@tabler/icons-react-native/IconVolume";
 import IconVolumeOff from "@tabler/icons-react-native/IconVolumeOff";
 import IconX from "@tabler/icons-react-native/IconX";
-import { TONES, recapTitle } from "@wave/core";
+import { ICON, TONES, recapTitle } from "@wave/core";
 import { StatusBar } from "expo-status-bar";
 import { useCallback, useRef, useState } from "react";
 import { ActivityIndicator, ScrollView, Text, View, type ScrollViewInstance } from "react-native";
@@ -73,7 +73,7 @@ export function RecapStories({
         style={{ paddingTop: insets.top, paddingBottom: insets.bottom + CELL }}
       >
         <View className="flex-row items-center" style={{ paddingHorizontal: CELL }}>
-          <IconButton label={copy.close} icon={IconX} ink={ink} size={48} onPress={onClose} />
+          <IconButton label={copy.close} icon={IconX} ink={ink} onPress={onClose} />
           <View className="flex-1 flex-row items-center justify-center" style={{ gap: CELL }}>
             {music.song !== null && (
               <View className="flex-row items-center" style={{ gap: 2 }}>
@@ -110,7 +110,7 @@ export function RecapStories({
               icon={music.muted ? IconVolumeOff : IconVolume}
               accessibilityHint={music.muted ? copy.unmuteMusicHint : copy.muteMusicHint}
               accessibilityState={{ selected: music.muted }}
-              size={48}
+
               ink={ink}
               onPress={music.toggleMute}
             />
@@ -176,7 +176,7 @@ export function RecapStories({
                 pages.map((poster, page) => (
                   <IconButton
                     key={poster}
-                    size={40}
+
                     label={copy.slidePosition(recap.period, page + 1, pages.length)}
                     accessibilityState={{ selected: page === index }}
                     onPress={() => go(page)}
@@ -194,7 +194,7 @@ export function RecapStories({
             >
               <IconButton
                 className="rounded-full bg-on-recap/10"
-                size={48}
+
                 icon={IconChevronLeft}
                 label={copy.previousSlide}
                 ink={ink}
@@ -208,7 +208,11 @@ export function RecapStories({
                 accessibilityLabel={copy.shareSlide}
                 onPress={() => setSharing(true)}
               >
-                <IconShare3 size={20} color={backdrop} />
+                <IconShare3
+                  size={ICON.small.size}
+                  strokeWidth={ICON.small.stroke}
+                  color={backdrop}
+                />
                 <Text
                   numberOfLines={1}
                   adjustsFontSizeToFit
@@ -220,7 +224,7 @@ export function RecapStories({
               </TextButton>
               <IconButton
                 className="rounded-full bg-on-recap/10"
-                size={48}
+
                 icon={IconChevronRight}
                 label={copy.nextSlide}
                 ink={ink}
