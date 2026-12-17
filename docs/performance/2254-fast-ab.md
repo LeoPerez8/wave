@@ -5,7 +5,53 @@ interaction as a % change, with spread and significance (`perf.ts ab`, #2258). E
 weak-profile numbers (`2246-native-switch-baseline.md`) are diagnostics only. Field logs after the
 `ti` release are the final word.
 
-## Release gate on 16 December 2026
+## Tab check on `07f4f5ba5`, 17 December 2026: pass
+
+B is `07f4f5ba5c143e874312bac4916ed1aad5b4d37f`, the second stuck-tab fix: the worklets get
+`tabSelection` explicitly. Its perf APK has SHA-256 prefix `38acb5492fe77727` and its kept APK
+`4ce73efc2f435e2e`, both built by `build-r9.sh`. Wave logged
+`attach,keep-layout,ui-switch,retain=5`. Only `emulator-5562` (fast profile) was connected.
+
+**Home appeared in 20 of 20 valid Library → Home pairs.** r8's script and method were used
+unchanged apart from paths, at 40–250 ms with the library change before attempt 11.
+
+- Raw, 19 of 20 passed.
+- Attempt 14 (180 ms) showed Library selected and on screen. Page and selection agreed, so this
+  is a lost tap, not the stuck tab.
+  - The tap came during the incremental scan for the added MP3
+    (`3003 found, 1 read, 1 saved, 68.7 s`).
+  - Wave logged `Tab to /library missed 3 frames (longest gap 2.4 s; JS)` and `2.5 s; UI`,
+    with no `Tab to /` after it.
+  - A repeat at 180 ms passed. That follows r8's rule for attempts disturbed by the scan.
+- **Finding:** during an incremental scan, a tab switch on B can stall JS and UI for about
+  2.5 s, enough to drop a tap that follows it.
+
+Functional checks on the same install, all passed:
+
+- **Own page.** Each tab's accessibility tree held only its own content, for Home, Library,
+  Playlists and Search.
+- **Touches.** Each tab's own touches worked:
+  - Home: Pick artists opens DJ.
+  - Library: Songs pushes.
+  - Playlists: Archive opens under the tab bar.
+  - Search: typing lists results.
+- **Scroll.** Library and Home kept their scroll across a tab round trip and a push and Back.
+- **Back.**
+  - Back on Home root left Playlists' pushed Archive in place, and showed the exit toast.
+  - Back in Playlists popped only Archive.
+  - Back on Search's root went to Home.
+- **TalkBack.** With TalkBack bound, the tree it receives on Home had no Library node, and the
+  tree on Library had no Home node. Spoken output was not recorded.
+- **Player.** Now Playing opens from the mini player. Back closes it, and so does its close
+  button.
+- **Crashes.** Wave kept one pid throughout. The crash buffer only held `uiautomator dump`
+  colliding with agent-device's UiAutomation session.
+
+Evidence is in `C:/w/apk-2254/ab/fix-07f4f5ba5-r10/`: `results.txt`, numbered PNG, tree and
+tap files, `wave.log`, and `func/` for the functional steps. The functional steps use
+`func/lib.ps1`.
+
+## Release gate on 16 December 2026 (`02a93a12a`, superseded)
 
 The fast emulator ran the perf APK for B `02a93a12a10aca98102f16e3f890ed58b6db1155` over
 its matching kept APK (SHA-256 prefixes `c8443b15064d6dc2` and `c25451ed27f1d3ac` respectively).
