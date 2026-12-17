@@ -147,6 +147,7 @@ export const emptyPlaylistRow = (id: number, name: string): PlaylistRow => ({
   trackCount: 0,
   durationMs: 0,
   unavailableCount: 0,
+  unknownLengthCount: 0,
   thumbPaths: [],
   artworkPaths: [],
   hasImage: false,

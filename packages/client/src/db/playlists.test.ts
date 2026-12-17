@@ -561,6 +561,7 @@ describe("selectPlaylistTotals", () => {
       trackCount: 6,
       durationMs: 4 * 180_000 + 60_000,
       unavailableCount: 0,
+      unknownLengthCount: 1,
     });
     assert.equal(totals.get(empty), undefined);
   });
@@ -589,7 +590,12 @@ describe("unavailable entries", () => {
   test("count in the playlist's songs and length, and are counted apart as unavailable", () => {
     appendPlaylistSongs(db, playlistId, [unavailable("Within", { durationMs: 60_000 })], 0);
     appendPlaylistSongs(db, playlistId, [stream(yt("a", { durationMs: 30_000 }))], 0);
-    const totals = { trackCount: 6, durationMs: 4 * 180_000 + 90_000, unavailableCount: 1 };
+    const totals = {
+      trackCount: 6,
+      durationMs: 4 * 180_000 + 90_000,
+      unavailableCount: 1,
+      unknownLengthCount: 0,
+    };
     assert.deepEqual(selectPlaylistTotals(db).get(playlistId), totals);
     const page = selectPlaylist(db, playlistId)?.playlist;
     assert.deepEqual(
@@ -711,7 +717,12 @@ describe("unsearched entries", () => {
       [unsearched("Lucky", { durationMs: 60_000 }), unavailable("Within")],
       0,
     );
-    const totals = { trackCount: 6, durationMs: 5 * 180_000 + 60_000, unavailableCount: 1 };
+    const totals = {
+      trackCount: 6,
+      durationMs: 5 * 180_000 + 60_000,
+      unavailableCount: 1,
+      unknownLengthCount: 0,
+    };
     assert.deepEqual(selectPlaylistTotals(db).get(playlistId), totals);
     const page = selectPlaylist(db, playlistId)?.playlist;
     assert.deepEqual([page?.trackCount, page?.unavailableCount], [6, 1]);
