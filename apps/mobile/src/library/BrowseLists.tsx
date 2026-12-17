@@ -4,6 +4,9 @@ import { useScreenContent } from "@/lib/screenTiming";
 import { useLocalisation } from "@/localisation/localisation";
 import { heldAnimatedListScroll } from "@/motion/HeldScrollLock";
 import { libraryQueryHasContent } from "./sharedQueries";
+import { LineWithActions, ONE_LINE_ACTION_ROOM } from "@/catalog/PlayShuffle";
+import { useGenreSort } from "./genreSort";
+import { GenreSortButton } from "./SongSortButton";
 import { LibraryReadFeedback } from "./LibraryReadFeedback";
 import type { LegendListRef } from "@legendapp/list/react-native";
 import { useScrollToTop } from "expo-router";
@@ -14,8 +17,10 @@ import {
   genreFindText,
   favoriteOwners,
   genreBarShare,
+  genreSortHasSpine,
   largestGenre,
   narrowToFavorites,
+  sortGenres,
   type FindableListKind,
   type PlaylistFindText,
 } from "@wave/core";
@@ -60,20 +65,30 @@ import { SpineHead, SpineRow } from "./SpineHead";
 import { useSpine, type Spine } from "./useSpine";
 
 /** A list's count line, with its count column's head at the end when it has one ([column]). */
-function ListHead({ line, column }: { line: string; column?: string | undefined }) {
+function ListHead({
+  line,
+  column,
+  sortControl,
+}: {
+  line: string;
+  column?: string | undefined;
+  sortControl?: ReactNode;
+}) {
   return (
     <View style={{ paddingBottom: CELL }}>
       <ScanProgressBanner />
-      {column === undefined ? (
-        <CatalogLine>{line}</CatalogLine>
-      ) : (
-        <View className="flex-row justify-between" style={{ gap: CELL * 1.5 }}>
-          <View className="flex-1">
-            <CatalogLine>{line}</CatalogLine>
+      <LineWithActions actions={sortControl}>
+        {column === undefined ? (
+          <CatalogLine>{line}</CatalogLine>
+        ) : (
+          <View className="flex-row justify-between" style={{ gap: CELL * 1.5 }}>
+            <View className="flex-1">
+              <CatalogLine>{line}</CatalogLine>
+            </View>
+            <CatalogLine>{column}</CatalogLine>
           </View>
-          <CatalogLine>{column}</CatalogLine>
-        </View>
-      )}
+        )}
+      </LineWithActions>
     </View>
   );
 }
@@ -122,15 +137,17 @@ const pillAside = (favorites: FavoritesNarrowing | undefined): ReactNode =>
 function CountHead({
   line,
   column,
+  sortControl,
   shown,
   favorites,
 }: {
   line: string;
   column?: string | undefined;
+  sortControl?: ReactNode;
   shown: number;
   favorites: FavoritesNarrowing | undefined;
 }) {
-  const count = <ListHead line={line} column={column} />;
+  const count = <ListHead line={line} column={column} sortControl={sortControl} />;
   if (favorites === undefined || favorites.owners === null || shown > 0) return count;
   return (
     <>
@@ -200,8 +217,11 @@ type NameListProps<A> = {
   keyOf: (item: A) => string;
   /** What the selection bar acts on: the checked items, in list order. */
   target: (selected: readonly A[]) => ActionItems;
-  /** A row; [selection] tells it whether the list is selecting and what's checked. */
-  renderRow: (item: A, selection: ListSelection<A>) => ReactElement;
+  /**
+   * A row; [selection] tells it whether the list is selecting and what's checked, and
+   * [rowInset] how far in from the page margin the row ends beside the A–Z spine.
+   */
+  renderRow: (item: A, selection: ListSelection<A>, rowInset: number) => ReactElement;
   /**
    * Find in Artists or Genres ([of]): what finds each item ([by]). Its field
    * waits above the head until the list is pulled down, and narrows the list
@@ -214,9 +234,14 @@ type NameListProps<A> = {
   rowHeight?: number;
   /** The head of the rows' count column, at the end of the count line (Genres' "Songs"). */
   column?: string;
+  /** A sort button at the end of the count line, after [column] (Genres', #2388). */
+  sortControl?: ReactNode;
+  /** Whether the list's order is by name, so it has an A–Z spine. */
+  alphabetical?: boolean;
 };
 
 const unfindable = (): null => null;
+const NO_SORT_KEYS: readonly string[] = [];
 
 /** A virtualised, selectable list of names (artists, genres) with the A–Z spine. */
 function NameList<A>({
@@ -231,12 +256,17 @@ function NameList<A>({
   favorites,
   rowHeight = grid.row,
   column,
+  sortControl,
+  alphabetical = true,
 }: NameListProps<A>) {
   const { strings } = useLocalisation();
   const list = useRef<LegendListRef>(null);
   useScrollToTop(list);
   const bottomInset = useChromeInset();
-  const sortKeys = useMemo(() => items.map(sortKey), [items, sortKey]);
+  const sortKeys = useMemo(
+    () => (alphabetical ? items.map(sortKey) : NO_SORT_KEYS),
+    [items, sortKey, alphabetical],
+  );
   const spine = useSpine(sortKeys, list);
   const selection = useListSelection({ items, keyOf, target });
   const findable = findIn !== undefined;
@@ -244,7 +274,9 @@ function NameList<A>({
   const { legendProps } = useListScroll(find.initialOffset, true);
   const inset = find.found === null ? spine.rowInset : 0;
   const renderItem = useCallback(
-    ({ item }: { item: A }) => <SpineRow inset={inset}>{renderRow(item, selection)}</SpineRow>,
+    ({ item }: { item: A }) => (
+      <SpineRow inset={inset}>{renderRow(item, selection, inset)}</SpineRow>
+    ),
     [renderRow, selection, inset],
   );
 
@@ -253,6 +285,7 @@ function NameList<A>({
     <CountHead
       line={strings.library.kindCounts[noun](items.length)}
       column={column}
+      sortControl={sortControl}
       shown={items.length}
       favorites={favorites}
     />
@@ -369,17 +402,22 @@ const genresOf = (genres: readonly GenreRow[]): ActionItems => ({ kind: "genre",
  */
 export function GenresList({ empty }: { empty: string }) {
   const { strings } = useLocalisation();
-  const genres = useGenres();
-  const largest = useMemo(() => largestGenre(genres), [genres]);
+  const all = useGenres();
+  const sort = useGenreSort();
+  const genres = useMemo(() => sortGenres(all, sort), [all, sort]);
+  const largest = useMemo(() => largestGenre(all), [all]);
   const { fontScale } = useWindowDimensions();
   const rowHeight = genreRowHeight(fontScale);
   const renderGenre = useCallback(
-    (genre: GenreRow, selection: ListSelection<GenreRow>) => (
+    (genre: GenreRow, selection: ListSelection<GenreRow>, rowInset: number) => (
       <GenreBarRow
         name={genre.name}
         trackCount={genre.trackCount}
         share={genreBarShare(genre.trackCount, largest)}
         height={rowHeight}
+        // The count sits under the column head, which ends before the sort button; the row
+        // itself may already end that far in beside the spine.
+        countInset={ONE_LINE_ACTION_ROOM - rowInset}
         {...selectableRow(
           genre,
           selection,
@@ -405,6 +443,8 @@ export function GenresList({ empty }: { empty: string }) {
       findIn={findGenres}
       rowHeight={rowHeight}
       column={strings.library.genreSongsColumn}
+      sortControl={<GenreSortButton />}
+      alphabetical={genreSortHasSpine(sort)}
     />
   );
 }

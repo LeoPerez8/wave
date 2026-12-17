@@ -192,6 +192,14 @@ export type {
   LibraryDetails,
 } from "./libraryDetails.ts";
 export {
+  GENRE_SORTS,
+  genreSortHasSpine,
+  readGenreSort,
+  sortGenres,
+  writeGenreSort,
+} from "./genreSort.ts";
+export type { GenreSort, SortableGenre } from "./genreSort.ts";
+export {
   spineEntries,
   spineLayout,
   spinePlacement,

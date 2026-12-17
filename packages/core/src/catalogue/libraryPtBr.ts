@@ -212,6 +212,8 @@ export const libraryPtBr: typeof libraryEn = {
     starred: "Data em que favoritou",
     popular: "Populares",
     releaseDate: "Data de lançamento",
+    name: "Nome",
+    songCount: "Mais músicas",
   },
   sortDirections: {
     aToZ: "A a Z",
