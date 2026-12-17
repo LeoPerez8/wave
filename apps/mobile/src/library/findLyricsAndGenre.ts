@@ -31,6 +31,7 @@ import { persistedSetting } from "@/lib/persistedSetting";
 import { appLog } from "@/log/appLog";
 import { WaveLibraryLookup } from "@/native/waveLibraryLookup";
 import { showToast } from "@/overlay/toast";
+import { router } from "@/lib/timingRouter";
 
 import { LibraryStore } from "./LibraryStore";
 
@@ -70,7 +71,9 @@ export type FixSongsRunState =
   | { readonly status: "idle" }
   | { readonly status: "running"; readonly done: number; readonly total: number };
 
-const runState = makeExternalStore<FixSongsRunState>({ status: "idle" });
+/** The run's progress as Settings and Library health show it. */
+export const fixSongsRun = makeExternalStore<FixSongsRunState>({ status: "idle" });
+const runState = fixSongsRun;
 
 /** The Fix Songs run's progress; re-renders as songs are done. */
 export const useFixSongsRun = (): FixSongsRunState =>
@@ -290,7 +293,11 @@ const showUnseenFixSongsSummary = async (): Promise<void> => {
   if (summary === null || showingSummary || AppState.currentState !== "active") return;
   showingSummary = true;
   try {
-    await showToast(summary.toast);
+    // See opens Library health, where what wasn't found is counted and can be left as is.
+    await showToast(summary.toast, {
+      label: currentLocalisation().strings.libraryHealth.actions.see,
+      run: () => router.push("/settings/library-health"),
+    });
   } finally {
     showingSummary = false;
   }

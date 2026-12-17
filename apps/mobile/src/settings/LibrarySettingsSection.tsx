@@ -73,6 +73,16 @@ export function LibrarySettingsSection() {
       <SettingsNote>{strings.settings.theFoldersOnYourPhoneThatWave}</SettingsNote>
       <SkipVoiceNotes />
       <View style={{ marginTop: SECTION_GAP }}>
+        <Hairline />
+        <SettingsPageRow
+          title={strings.libraryHealth.title}
+          summary={
+            scanning ? strings.libraryHealth.waitingForScan : strings.libraryHealth.summary(94, 784)
+          }
+          onPress={() => router.push("/settings/library-health")}
+        />
+      </View>
+      <View style={{ marginTop: SECTION_GAP }}>
         <SettingsActionRow
           label={scanning ? strings.settings.scanning : strings.settings.rescanLibrary}
           disabled={scanning}
