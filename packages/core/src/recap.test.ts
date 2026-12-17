@@ -16,6 +16,7 @@ import {
   recapCardFileName,
   recapStoryBackground,
   recapBarFill,
+  recapSummaryColour,
   recapCalendarStep,
   nextRecapCalendarStep,
   recapForward,
@@ -593,6 +594,24 @@ describe("recap viewer", () => {
       [0, 1, 2].map((bar) => recapBarFill(bar, 1, 0.25)),
       [1, 0.25, 0],
     );
+  });
+});
+
+describe("recapSummaryColour", () => {
+  test("takes the cover's first colour when the white ink reads on it", () => {
+    assert.equal(recapSummaryColour({ dominant: "#1c3a5e", vibrant: "#e04a2a" }), "#1c3a5e");
+  });
+
+  test("darkens a light cover colour just enough for the ink, its 80% lines too", () => {
+    const colour = recapSummaryColour({ dominant: "#e8c27a" });
+    assert.notEqual(colour, "#e8c27a");
+    const [r, g, b] = [1, 3, 5].map((at) => Number.parseInt(colour.slice(at, at + 2), 16));
+    assert.ok(r! > g! && g! > b!, `${colour} keeps the cover's hue`);
+    assert.equal(recapSummaryColour({ dominant: colour }), colour);
+  });
+
+  test("is indigo without a cover's colours", () => {
+    assert.equal(recapSummaryColour(null), "#3f43b8");
   });
 });
 

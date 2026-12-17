@@ -176,6 +176,17 @@ const loadCoverPalette = (path: string): void => {
     .then(keep, () => keep(null));
 };
 
+/** A cover's colours by its artwork path: undefined while they load, null for no path or none kept. */
+export const useCoverPalette = (path: string | null): ArtworkPalette | null | undefined => {
+  useEffect(() => {
+    if (path !== null) loadCoverPalette(path);
+  }, [path]);
+  const known = useSyncExternalStore(subscribeCovers, () =>
+    path === null ? null : coverPalettes.get(path),
+  );
+  return known;
+};
+
 /**
  * Where a page's colours come from: omitted for a page without a cover of its own (it takes
  * the playing song's); "loading" while its cover isn't known yet; its cover's artwork path,

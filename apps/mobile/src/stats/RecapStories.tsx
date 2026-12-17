@@ -15,6 +15,7 @@ import {
   recapAutoForward,
   recapBarFill,
   recapForward,
+  recapSummaryColour,
   recapTitle,
   type Catalogue,
   type GenreFamily,
@@ -25,7 +26,7 @@ import {
 } from "@wave/core";
 import { StatusBar } from "expo-status-bar";
 import { useCallback, useEffect, useRef, useState, type Key, type ReactNode } from "react";
-import { Text, View } from "react-native";
+import { Text, useWindowDimensions, View } from "react-native";
 import {
   GestureDetector,
   useLongPressGesture,
@@ -55,6 +56,7 @@ import { CELL, grid } from "@/catalog/grid";
 import { IconButton } from "@/components/IconButton";
 import type { PlayedAlbum, PlayedArtist } from "@wave/client/db/playedEntities";
 import { useYtMusicEnabled } from "@/settings/ytMusic";
+import { useCoverPalette } from "@/pageGradient/PageGradient";
 import { useInCapture } from "@/share/imageCapture";
 import { useThemeColor } from "@/theme/useThemeColor";
 
@@ -153,6 +155,13 @@ const songShown = (song: StatsSong, ytMusic: boolean) =>
         artist: ytSongArtist(song.song),
         artworkUri: ytMusic ? (song.song.artworkUrl ?? undefined) : undefined,
       };
+
+/** The artwork path of the summary card's top song, whose colour it takes; null for none or a streamed song. */
+const summaryCoverPath = (recap: LoadedRecap | null | undefined): string | null => {
+  const summary = recap?.slides.at(-1);
+  const top = summary?.kind === "summary" ? summary.songs[0]?.item : undefined;
+  return top?.source === "library" ? top.track.artworkPath : null;
+};
 
 /** An album's cover as a Recap shows it: an online album's is a placeholder while YT Music is off. */
 const albumArtworkUri = (album: PlayedAlbum, ytMusic: boolean): string | undefined =>
@@ -470,7 +479,7 @@ function SummaryColumn({ heading, names }: { heading: string; names: readonly st
           // A name can repeat (two songs with one title); the rank can't.
           key={index}
           numberOfLines={1}
-          className="font-sans text-subheadline font-semibold text-on-recap"
+          className="font-sans text-subheadline font-bold text-on-recap"
         >
           <Text style={{ fontVariant: ["tabular-nums"] }}>{index + 1} </Text>
           {name}
@@ -490,8 +499,13 @@ function SummaryFigure({ label, value }: { label: string; value: string }) {
       <Text
         adjustsFontSizeToFit
         numberOfLines={1}
-        className="font-sans text-title1 font-bold text-on-recap"
-        style={{ fontVariant: ["tabular-nums"] }}
+        className="font-sans font-extrabold text-on-recap"
+        style={{
+          fontSize: CELL * 5,
+          lineHeight: CELL * 5.5,
+          letterSpacing: -1,
+          fontVariant: ["tabular-nums"],
+        }}
       >
         {value}
       </Text>
@@ -499,7 +513,11 @@ function SummaryFigure({ label, value }: { label: string; value: string }) {
   );
 }
 
-/** The summary card, the last slide: top artists and songs, minutes and top genre, as Wrapped's. */
+/**
+ * The summary card, the last slide, as a Wrapped poster: the top song's cover,
+ * then top artists and songs, minutes and top genre, on the cover's colour
+ * (`recapSummaryColour`, which the viewer lays under it).
+ */
 function SummarySlide({
   minutes,
   songs,
@@ -513,18 +531,27 @@ function SummarySlide({
 }) {
   const { language, strings } = useLocalisation();
   const ytMusic = useYtMusicEnabled();
-  const top = artists[0];
+  const top = songs[0];
+  // Larger text needs the room: the cover gives it up first.
+  const { fontScale } = useWindowDimensions();
+  const cover = fontScale > 1.15 ? CELL * 24 : CELL * 36;
   return (
     <View className="flex-1 justify-center" style={{ gap: CELL * 4 }}>
       {top !== undefined && (
         <Rise step={0}>
           <View className="items-center">
-            <ArtistImage
-              artist={artistShown(top.item, ytMusic)}
-              size={CELL * 20}
-              large
-              shareScale
-            />
+            <View
+              style={{
+                borderRadius: RADIUS.recap,
+                boxShadow: "0 24px 48px rgba(0, 0, 0, 0.55)",
+              }}
+            >
+              <Artwork
+                uri={songShown(top.item, ytMusic).artworkUri}
+                size={cover}
+                radius={RADIUS.recap}
+              />
+            </View>
           </View>
         </Rise>
       )}
@@ -657,7 +684,13 @@ export function RecapStories({
   const recapMusic = useRecapMusic(recap, index, paused);
   const slide = recap?.slides[index];
   // While the Recap loads (or when there's none), the viewer sits on grey.
-  const backdrop = useThemeColor(`recap-${slide === undefined ? "grey" : BACKDROP[slide.kind]}`);
+  const slideColour = useThemeColor(`recap-${slide === undefined ? "grey" : BACKDROP[slide.kind]}`);
+  // The summary card sits on its top song's cover colour, read as the Recap opens.
+  const summaryPalette = useCoverPalette(summaryCoverPath(recap));
+  const backdrop =
+    slide?.kind === "summary" && summaryPalette !== undefined
+      ? recapSummaryColour(summaryPalette)
+      : slideColour;
   const ink = useThemeColor("on-recap");
   const closeShare = useCallback(() => setSharing(false), []);
 

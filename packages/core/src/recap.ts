@@ -7,10 +7,13 @@ import { en, type Catalogue } from "./catalogueEn.ts";
  */
 import { songFamilies, type GenreFamily } from "./genreMixes.ts";
 import {
+  lyricCardColours,
   lyricCardFileName,
   LYRIC_CARD_FALLBACK,
   type LyricStoryBackground,
 } from "./lyricsShare.ts";
+import { contrastRatio, type ArtworkPalette } from "./palette.ts";
+import { RECAP_COLOURS, RECAP_INK } from "./theme.ts";
 import { rankEntityPlays, type EntityPlayTotals, type StatsWindow } from "./stats.ts";
 
 /** A calendar month, local time; `month` is 1 (January) to 12. */
@@ -96,6 +99,38 @@ export const nextRecapCalendarStep = (time: number): number => {
   const out = yearOut(date.getFullYear());
   const nextMonth = new Date(date.getFullYear(), date.getMonth() + 1, 1).getTime();
   return time < out && out < nextMonth ? out : nextMonth;
+};
+
+/** [ink] laid at [opacity] over [ground], as the `opacity-80` lines draw it. */
+const inkOver = (ink: string, opacity: number, ground: string): string =>
+  `#${[1, 3, 5]
+    .map((at) => {
+      const channel = (hex: string) => Number.parseInt(hex.slice(at, at + 2), 16);
+      return Math.round(channel(ink) * opacity + channel(ground) * (1 - opacity))
+        .toString(16)
+        .padStart(2, "0");
+    })
+    .join("")}`;
+
+/** Whether the Recap's white ink, its quieter 80% lines too, reads as text on [colour]. */
+const recapInkReads = (colour: string): boolean =>
+  contrastRatio(inkOver(RECAP_INK, 0.8, colour), colour) >= 4.5;
+
+/**
+ * The summary card's colour, from its top song's cover [palette], as the
+ * lyrics card takes a cover's (`lyricCardColours`): its first colour, darkened
+ * just enough for the Recap's white ink to read on it, its quieter lines
+ * too. No cover's colours (a streamed song, a song with no cover) leaves the
+ * card indigo, as the other slides' colours are fixed.
+ */
+export const recapSummaryColour = (palette: ArtworkPalette | null): string => {
+  if (palette === null) return RECAP_COLOURS.indigo;
+  const colour = lyricCardColours(palette)[0] ?? RECAP_COLOURS.indigo;
+  for (let step = 0; step <= 20; step++) {
+    const toned = inkOver("#000000", step / 20, colour);
+    if (recapInkReads(toned)) return toned;
+  }
+  return "#000000";
 };
 
 /** `period`'s id, as routes carry it: "2026-09" for September 2026, "2026" for the year. */

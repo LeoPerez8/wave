@@ -543,6 +543,7 @@ export {
   recapHourLabel,
   recapId,
   recapSlides,
+  recapSummaryColour,
   recapStoryBackground,
   recapTileLines,
   recapTitle,
