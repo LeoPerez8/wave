@@ -76,6 +76,8 @@ export const libraryPtBr: typeof libraryEn = {
       one: `${n(count)} música`,
       other: `${n(count)} músicas`,
     }),
+  figure: (count: number): string => n(count),
+  genreSongsColumn: "Músicas",
   albumCount: (count: number): string =>
     plural("pt-BR", count, {
       zero: `${n(count)} álbuns`,

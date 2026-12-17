@@ -88,9 +88,15 @@ const FILE_MARK = 18;
 const STATE_MARK = 14;
 
 const NO_ACTIONS: readonly AccessibilityActionInfo[] = [];
-/** The trailing column: the length's width, or a ranking's plays in a wider one. */
-const TRAILING = { width: CELL * 5, textAlign: "right" } as const;
-const WIDE_TRAILING = { minWidth: CELL * 9, textAlign: "right" } as const;
+/**
+ * The trailing column: the length's width; a ranking's compact plays ("5×") from that width,
+ * growing for a long count or a large font instead of clipping; or a wider label.
+ */
+const TRAILING = {
+  length: { width: CELL * 5, textAlign: "right" },
+  count: { minWidth: CELL * 5, textAlign: "right" },
+  wide: { minWidth: CELL * 9, textAlign: "right" },
+} as const;
 /** Search's lead song's cover (#2372): 72dp. */
 const LEAD_COVER = CELL * 9;
 
@@ -281,7 +287,7 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
               tone="secondary"
               tabular
               numberOfLines={1}
-              style={props.wideTrailing ? WIDE_TRAILING : TRAILING}
+              style={TRAILING[props.trailingWidth]}
             >
               {props.trailingText}
             </Text>

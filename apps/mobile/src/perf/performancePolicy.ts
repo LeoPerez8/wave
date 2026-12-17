@@ -1111,6 +1111,10 @@ export const OWN_PRESS: Record<string, Exception> = {
     reason:
       "The shared artist, genre, album and search row with selection and its long-press menu.",
   },
+  "catalog/GenreBarRow.tsx#GenreBarRow": {
+    reason:
+      "Library › Genres' row (name, count and size bar), with selection and its long-press menu.",
+  },
   "catalog/PlaylistEntry.tsx#PlaylistEntry": {
     reason: "A playlist row, with selection and its long-press menu.",
   },

@@ -168,7 +168,14 @@ export {
   playerRepeatMode,
 } from "./playerWindow.ts";
 export type { PlayerList, QueueList, SyncStep } from "./playerSync.ts";
-export { alphabetIndex, artistAlbums, indexLetter } from "./browse.ts";
+export {
+  GENRE_BAR_FLOOR,
+  alphabetIndex,
+  artistAlbums,
+  genreBarShare,
+  indexLetter,
+  largestGenre,
+} from "./browse.ts";
 export type { ArtistAlbum, IndexEntry } from "./browse.ts";
 export { createLibraryDetails } from "./libraryDetails.ts";
 export { createRecentKeeps } from "./recentKeeps.ts";

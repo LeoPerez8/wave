@@ -10,7 +10,6 @@ import IconChartBar from "@tabler/icons-react-native/IconChartBar";
 import {
   statsPeriods,
   discoverTrackId,
-  type Catalogue,
   type QueueContext,
   type RowMenuAction,
   type StatsPeriod,
@@ -79,16 +78,13 @@ export function PeriodTabs({
 
 /**
  * A ranked song: numbered by rank (the top one in ember), its counted plays in
- * the length's cell. A streamed song is a plain streamed row, dimmed with its
- * tap doing nothing while it can't play.
+ * the length's cell, compact ("5×") and spoken in full. A streamed song is a plain
+ * streamed row, dimmed with its tap doing nothing while it can't play.
  */
-const rankedSongEntry = (entry: Ranked<StatsSong>, rank: number, strings: Catalogue) =>
+const rankedSongEntry = (entry: Ranked<StatsSong>, rank: number) =>
   mixedSongEntry(
     entry.item,
-    {
-      leading: { kind: "rank", number: rank },
-      trailingLabel: strings.stats.plays(entry.countedPlays),
-    },
+    { leading: { kind: "rank", number: rank }, rankedPlays: entry.countedPlays },
     true,
   );
 
@@ -106,11 +102,10 @@ const useRankedSongRows = (ranking: readonly Ranked<StatsSong>[], context: Queue
     keyOf: rankedSongKey,
     target: rankedSongsTarget,
   });
-  const { strings } = useLocalisation();
   const places = usePositions(ranking);
   const song = useCallback(
-    (entry: Ranked<StatsSong>) => rankedSongEntry(entry, (places.get(entry) ?? 0) + 1, strings),
-    [places, strings],
+    (entry: Ranked<StatsSong>) => rankedSongEntry(entry, (places.get(entry) ?? 0) + 1),
+    [places],
   );
   return {
     data: ranking,
