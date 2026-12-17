@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { crossfadeGround, sameGround } from "./index.ts";
+import { crossfadeGround, plainGround, sameGround } from "./index.ts";
 
 /** A ground of [colours] spread evenly from top to foot. */
 const ground = (...colours: string[]) =>
-  colours.map((color, i) => ({ color, at: i / (colours.length - 1) }));
+  plainGround(colours.map((color, i) => ({ color, at: i / (colours.length - 1) })));
 
 const red = ground("#ff0000", "#800000", "#000000");
 const blue = ground("#0000ff", "#000080", "#000000");
