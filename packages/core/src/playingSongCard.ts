@@ -47,6 +47,7 @@ const ORDER: readonly PlayingSongCardAction[] = [
 const NEVER: ReadonlySet<string> = new Set([
   "related",
   "sleepTimer",
+  "partyRequests",
   "queue",
   "favorite",
   "unfavorite",

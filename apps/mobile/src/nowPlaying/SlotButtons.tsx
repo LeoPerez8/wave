@@ -1,3 +1,4 @@
+import IconQrcode from "@tabler/icons-react-native/IconQrcode";
 import { useLocalisation } from "@/localisation/localisation";
 import IconListNumbers from "@tabler/icons-react-native/IconListNumbers";
 import IconPlus from "@tabler/icons-react-native/IconPlus";
@@ -197,6 +198,7 @@ export function SlotButton({
       );
     case "queue":
       return <QueueSlot context={context} change={change} label={strings.playbackText.queue} />;
+    case "partyRequests": return <ViewToggle icon={IconQrcode} label={strings.party.title} on={false} onPress={()=>window.location.assign("/party.html?state=start")} change={change}/>;
     case "sleepTimer":
       return <SleepTimerButton change={change} />;
     case "addToPlaylist":

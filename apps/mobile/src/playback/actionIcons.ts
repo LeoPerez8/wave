@@ -1,3 +1,4 @@
+import IconQrcode from "@tabler/icons-react-native/IconQrcode";
 import IconArrowForwardUp from "@tabler/icons-react-native/IconArrowForwardUp";
 import IconArrowsShuffle from "@tabler/icons-react-native/IconArrowsShuffle";
 import IconCalendarEvent from "@tabler/icons-react-native/IconCalendarEvent";
@@ -160,6 +161,7 @@ export const ACTION_ICONS: { readonly [A in MenuAction]: ActionIcon } = {
   retryDownload: IconRefresh,
   downloadMissingSongs: IconDownload,
   retryFailed: IconRefresh,
+  partyRequests: IconQrcode,
   sleepTimer: IconZzz,
   related: IconCirclesRelation,
   downloadAlbum: IconDownload,

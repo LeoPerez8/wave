@@ -12,6 +12,7 @@ export type NowPlayingAction =
   | "lyrics"
   | "queue"
   | "sleepTimer"
+  | "partyRequests"
   | "addToPlaylist"
   | "download"
   | "shuffle"
@@ -59,6 +60,7 @@ export const NOW_PLAYING_ACTIONS: readonly NowPlayingAction[] = [
   "lyrics",
   "queue",
   "sleepTimer",
+  "partyRequests",
   "addToPlaylist",
   "download",
   "shuffle",

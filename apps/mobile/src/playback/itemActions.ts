@@ -1131,6 +1131,7 @@ export const itemActionPress = ({
           });
         });
       // The playing song's card: the timer menu, as the Sleep timer slot's button opens it.
+      case "partyRequests": return () => { if (typeof window !== "undefined") window.location.assign("/party.html?state=start"); };
       case "sleepTimer":
         return run(openSleepTimer);
       // The playing song's card: Now Playing on the Related view, as its slot shows it.

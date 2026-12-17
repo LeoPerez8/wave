@@ -1,3 +1,4 @@
+import IconQrcode from "@tabler/icons-react-native/IconQrcode";
 import IconCircleMinus from "@tabler/icons-react-native/IconCircleMinus";
 import IconDownload from "@tabler/icons-react-native/IconDownload";
 import IconListNumbers from "@tabler/icons-react-native/IconListNumbers";
@@ -18,6 +19,7 @@ import { ACTION_ICONS, type ActionIcon } from "@/playback/actionIcons";
 export const SLOT_ICONS: Readonly<Record<Exclude<NowPlayingAction, "shuffle">, ActionIcon>> = {
   lyrics: IconQuote,
   queue: IconListNumbers,
+  partyRequests: IconQrcode,
   sleepTimer: IconZzz,
   addToPlaylist: IconPlaylistAdd,
   download: IconDownload,

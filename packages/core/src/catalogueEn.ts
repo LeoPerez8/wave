@@ -9,6 +9,7 @@ import { homeEn } from "./catalogue/homeEn.ts";
 import { arrangementEn } from "./catalogue/arrangementEn.ts";
 import { discoverEn } from "./catalogue/discoverEn.ts";
 import { djEn } from "./catalogue/djEn.ts";
+import { partyEn } from "./catalogue/partyEn.ts";
 import { statsEn } from "./catalogue/statsEn.ts";
 import { recapEn } from "./catalogue/recapEn.ts";
 import { listeningHistoryEn } from "./catalogue/listeningHistoryEn.ts";
@@ -200,6 +201,7 @@ export const en = {
   arrangement: arrangementEn,
   discover: discoverEn,
   dj: djEn,
+  party: partyEn,
   stats: statsEn,
   recap: recapEn,
   listeningHistory: listeningHistoryEn,

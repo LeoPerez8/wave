@@ -126,6 +126,7 @@ type Entry =
         | "releaseDate"
         | "share"
         | "select"
+        | "partyRequests"
         | "sleepTimer"
         | "related";
     }
@@ -448,6 +449,7 @@ const run = (
       onSelect?.();
       return;
     // The playing song's card: the timer menu, as the Sleep timer slot's button opens it.
+    case "partyRequests": if(typeof window !== "undefined") window.location.assign("/party.html?state=start"); return;
     case "sleepTimer":
       openSleepTimer();
       return;

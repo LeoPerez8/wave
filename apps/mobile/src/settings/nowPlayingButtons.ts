@@ -58,6 +58,7 @@ const ACTION_LABELS: Readonly<Record<NowPlayingAction, string>> = {
   get queue() {
     return currentLocalisation().strings.playbackText.queue;
   },
+  get partyRequests() { return currentLocalisation().strings.party.title; },
   get sleepTimer() {
     return currentLocalisation().strings.playbackText.sleepTimer;
   },
