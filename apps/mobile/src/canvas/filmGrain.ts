@@ -20,8 +20,8 @@ const TILE = 384;
 const hashGrain = Number(/grain=([\d.]+)/.exec(location.hash)?.[1] ?? NaN);
 const STRENGTH = {
   amplitude: 30,
-  clump: 0.5,
-  blur: 0.7,
+  clump: 0.2,
+  blur: 0.35,
   maxAlpha: Number.isFinite(hashGrain) ? hashGrain : 0.06,
 };
 
