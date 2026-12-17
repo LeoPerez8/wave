@@ -8,7 +8,7 @@ import {
   songRowPresentation,
   type SongRowPresentation,
 } from "./songListModel.ts";
-import { librarySongEntry, songsListEntry, summarySongEntry } from "./songListSources.ts";
+import { librarySongEntry, SINGLE_KIND_SONG_CARD, songsListEntry } from "./songListSources.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 const sources: SongListRowSource[] = [1, 2, 3].map((id) => ({
@@ -228,24 +228,26 @@ test("a matched playlist Library row passes the Track's cached thumbnail into it
 });
 
 test("a song card's row leads with its rounded cover and no play disc, and keeps its kind line", () => {
-  const entry = summarySongEntry(1, {
-    id: 1,
-    title: "Song 1",
-    artist: "Artist",
-    durationMs: 180000,
-    explicit: "clean",
-    hasFile: true,
-    albumId: 1,
-    artistId: 1,
-    fixable: false,
-    thumbPath: null,
-  });
-  const row = songRowPresentation(entry.source, entry.state);
+  const row = songRowPresentation(
+    {
+      kind: "librarySummary",
+      song: {
+        id: 1,
+        title: "Song 1",
+        artist: "Artist",
+        durationMs: 180000,
+        explicit: "clean",
+        hasFile: true,
+        thumbPath: null,
+      },
+    },
+    { leading: { kind: "cover" }, kindLine: true },
+  );
   assert.equal(row.leading, "cover");
   assert.equal(row.secondLine, "Song · Artist");
 });
 
-test("Library › Songs shows the credit first; a genre's songs keep the kind line", () => {
+test("Library › Songs, a genre's songs and Favorites show the credit first, the kind still spoken", () => {
   const summary = {
     id: 1,
     title: "The Abyss",
@@ -263,12 +265,25 @@ test("Library › Songs shows the credit first; a genre's songs keep the kind li
   assert.equal(row.leading, "cover");
   assert.equal(row.secondLine, "Three Days Grace");
   assert.equal(row.accessibilityLabel, "The Abyss, Song · Three Days Grace, downloaded");
-  const genre = summarySongEntry(1, summary);
-  assert.equal(
-    songRowPresentation(genre.source, genre.state).secondLine,
-    "Song · Three Days Grace",
-  );
   assert.equal(songsListEntry(2, undefined).source.kind, "loading");
+  const favorite = songRowPresentation(
+    {
+      kind: "ytMusic",
+      song: {
+        videoId: "v",
+        title: "The Abyss",
+        artists: ["Three Days Grace"],
+        album: null,
+        durationMs: null,
+        artworkUrl: null,
+        explicit: false,
+      },
+    },
+    SINGLE_KIND_SONG_CARD,
+  );
+  assert.equal(favorite.leading, "cover");
+  assert.equal(favorite.secondLine, "Three Days Grace");
+  assert.equal(favorite.accessibilityLabel, "The Abyss, Song · Three Days Grace");
 });
 
 test("an album's track credited as the album is a one-line row from its entry alone", () => {

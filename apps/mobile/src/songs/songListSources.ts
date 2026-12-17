@@ -25,18 +25,25 @@ export const librarySongEntry = (song: SongRow, state?: SongRowState): SongListE
   },
 });
 
-const summaryEntry = (
-  id: number,
-  song: SongSummary | undefined,
-  kindLine: NonNullable<SongRowState["kindLine"]>,
-): SongListEntry =>
+/**
+ * A row of a list that holds songs alone (Library › Songs, a genre's songs, Favorites): the song
+ * card's cover, with the credit alone on its second line and the kind still spoken (the
+ * exception in Kind cards).
+ */
+export const SINGLE_KIND_SONG_CARD = {
+  leading: { kind: "cover" },
+  kindLine: "spoken",
+} as const satisfies SongRowState;
+
+/** A Library › Songs or genre row, read from the songs' summaries. */
+export const songsListEntry = (id: number, song: SongSummary | undefined): SongListEntry =>
   song === undefined
     ? {
         source: { kind: "loading", key: String(id) },
       }
     : {
         source: { kind: "librarySummary", song },
-        state: { leading: { kind: "cover" }, kindLine },
+        state: SINGLE_KIND_SONG_CARD,
         facts: {
           missing: !song.hasFile,
           albumId: song.albumId,
@@ -44,14 +51,3 @@ const summaryEntry = (
           fixable: song.fixable,
         },
       };
-
-/** A genre's song: the song card's row, "Song · <artist>". */
-export const summarySongEntry = (id: number, song: SongSummary | undefined): SongListEntry =>
-  summaryEntry(id, song, true);
-
-/**
- * A Library › Songs row: the song card's row with the credit alone on its second line, the kind
- * still spoken (the exception in Kind cards).
- */
-export const songsListEntry = (id: number, song: SongSummary | undefined): SongListEntry =>
-  summaryEntry(id, song, "spoken");

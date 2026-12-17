@@ -447,6 +447,25 @@ test("a Songs row without its file keeps the download and file-not-found lines",
   assert.equal(gone.secondLine, "File not found");
 });
 
+test("Favorites' streamed, unsearched and unavailable rows also show the credit alone and speak the kind", () => {
+  for (const kind of ["ytMusic", "unsearched"] as const) {
+    const view = songRowView({ kind, song: ytSong }, { kindLine: "spoken" });
+    assert.equal(view.secondLine, "Daft Punk & Guest · Discovery");
+    assert.match(view.accessibilityLabel, /^One More Time, Song · Daft Punk & Guest · Discovery/);
+    const queued = songRowView(
+      { kind, song: ytSong },
+      { kindLine: "spoken", download: { kind: "queued" } },
+    );
+    assert.equal(queued.secondLine, "Waiting to download");
+  }
+  const gone = songRowView(
+    { kind: "unavailable", song: { ...ytSong, reason: "notFound" } },
+    { kindLine: "spoken" },
+  );
+  assert.equal(gone.secondLine, "Not found online");
+  assert.equal(gone.accessibilityLabel, "One More Time, Song · Not found online, unavailable");
+});
+
 const albumTrack = { ...librarySong, artist: "Supercombo", title: "Matagal" };
 const onAlbum = (credit: string, compilation = false) =>
   ({ leading: { kind: "trackNumber", number: 1 }, album: { credit, compilation } }) as const;

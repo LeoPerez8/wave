@@ -130,8 +130,8 @@ export interface SongRowState {
   readonly trailingLabel?: string | undefined;
   /**
    * Whether the second line starts with the row's kind ("Song · <artist>"). `spoken` keeps the
-   * kind in TalkBack's label but shows the credit alone: Library › Songs, the one list of a
-   * single kind that drops it (see Kind cards).
+   * kind in TalkBack's label but shows the credit alone: the lists that hold songs alone
+   * (Library › Songs, a genre's songs, Favorites; see Kind cards).
    */
   readonly kindLine?: boolean | "spoken";
   readonly download?: YtDownloadStatus | null | undefined;
