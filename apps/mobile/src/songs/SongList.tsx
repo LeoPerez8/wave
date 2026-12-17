@@ -170,7 +170,12 @@ export function SongList<T>({
         }}
       />
       {spine?.show && (
-        <AlphabetSpine entries={spine.entries} onJump={spine.onJump} topRow={spine.topRow} />
+        <AlphabetSpine
+          entries={spine.entries}
+          onJump={spine.onJump}
+          topRow={spine.topRow}
+          clearTop={spine.headHeight}
+        />
       )}
       {lifted != null && (
         <Animated.View

@@ -281,9 +281,7 @@ export function useFindInLegendList<T>(
  * reading what it finds by ([allRead] false: a YT Music playlist's pages,
  * the Library's songs) doesn't say so yet. A [lead] sits under the field (first, when
  * it's pinned), whatever the query (Playlists' import line). An [aside] sits
- * beside the field on its row (Albums' and Artists' Favorites pill). The whole
- * top reaches past the list's right padding ([inset], widened by an A–Z spine)
- * to the page margin, so showing the spine or not moves only the rows (#2384).
+ * beside the field on its row (Albums' and Artists' Favorites pill).
  */
 export function FindHead({
   find,
@@ -292,7 +290,6 @@ export function FindHead({
   of = "playlist",
   lead = null,
   aside,
-  inset = grid.margin,
 }: {
   find: FindInList;
   header: ReactNode;
@@ -300,24 +297,15 @@ export function FindHead({
   of?: FindableListKind;
   lead?: ReactNode;
   aside?: ReactNode;
-  inset?: number;
 }) {
   const head = findInPlaylistHead(find.found, allRead);
   return (
-    <SpineOutdent inset={inset}>
+    <>
       {!find.pinned && <FindField find={find} of={of} aside={aside} />}
       {lead}
       {head === "header" ? header : head === "noMatch" ? <NoMatch of={of} /> : null}
-    </SpineOutdent>
+    </>
   );
-}
-
-/**
- * A list's top laid over its right padding ([inset]: the page margin, or wider beside an A–Z
- * spine) out to the page margin, so it keeps its width whether the spine shows (#2384).
- */
-export function SpineOutdent({ inset, children }: { inset: number; children: ReactNode }) {
-  return <View style={{ marginRight: grid.margin - inset }}>{children}</View>;
 }
 
 /**

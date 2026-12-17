@@ -30,6 +30,7 @@ import {
   largeTitleLine,
   TITLE_CONTROL,
   TITLE_CONTROL_OUTDENT,
+  TITLE_LEADING_OUTDENT,
   titleLineControls,
 } from "./titleMenu";
 
@@ -130,14 +131,11 @@ function WavesTitle({
   );
 }
 
-/** A leading control's glyph sits on the page margin: its touch target reaches this far past it. */
-const LEADING_OUTDENT = 12;
-
 /**
  * A tab screen's quiet large title, with at most one trailing control on its
  * line. Given [titleLongPress], a long press on the title opens the screen's
  * options next to it, and a ⋯ before [action] opens them too. With [waves], Wave's two waves lead the title.
- * A [leading] 48dp control (Back, `LargeTitleBack`) goes before the title, its glyph on the
+ * A [leading] 48dp control (`BackButton`) goes before the title, its glyph on the
  * page margin, overhanging the line evenly instead of growing it: the same screen pushed from
  * elsewhere (a Library section opened from Library) keeps its tab's layout (#2384).
  */
@@ -170,7 +168,7 @@ export function LargeTitle({
         {leading != null && (
           <View
             style={{
-              marginLeft: -LEADING_OUTDENT,
+              marginLeft: -TITLE_LEADING_OUTDENT,
               marginVertical: -Math.max(0, TITLE_CONTROL - lineHeight) / 2,
             }}
           >

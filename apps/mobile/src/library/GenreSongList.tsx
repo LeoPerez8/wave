@@ -40,7 +40,7 @@ import { songIdKey, useRowsNearScreen } from "./pagedSongRows";
 import { appRuntime } from "./runtime";
 import { genreOpeningQuery } from "./genreOpening";
 import { keepRecentlyOpened, useLibraryQuery } from "./sharedQueries";
-import { SpineOutdent } from "./FindInPlaylist";
+import { SpineHead } from "./SpineHead";
 import { ListIntroLayout, songCount } from "./TrackList";
 import { useLocalisation } from "@/localisation/localisation";
 import { useSpineEntries } from "./useSpine";
@@ -303,13 +303,13 @@ export function GenreSongList({
           paddingBottom: bottomInset,
         }}
         ListHeaderComponent={
-          <SpineOutdent inset={spine.paddingRight}>
+          <SpineHead spine={spine}>
             <ListIntroLayout
               line={songCount(opening?.genre.trackCount ?? genre.trackCount, strings)}
               onPlay={() => play(undefined)}
               onShuffle={() => play(undefined, { shuffle: true })}
             />
-          </SpineOutdent>
+          </SpineHead>
         }
       />
     </View>

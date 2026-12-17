@@ -1,6 +1,3 @@
-import { useLocalisation } from "@/localisation/localisation";
-import IconArrowLeft from "@tabler/icons-react-native/IconArrowLeft";
-import { router } from "@/lib/timingRouter";
 import { headerTitleScale } from "@wave/core";
 import type { ReactNode } from "react";
 import { View } from "react-native";
@@ -12,17 +9,17 @@ import { usePageScroll, usePageScrollStart } from "@/pageGradient/pageScroll";
 import { usePageGradient } from "@/settings/pageGradient";
 
 import { CompactTitle, CompactTitleGround } from "./CompactTitle";
-import { IconButton } from "./IconButton";
+import { BackButton } from "./BackButton";
 import { Text } from "./Text";
 import { COMPACT_TITLE_SCALE, headerTitleStyle } from "./textVariants";
 import { TitleMenuButton, TitlePress, type TitleLongPress } from "./TitleLongPress";
-import { TITLE_CONTROL_OUTDENT } from "./titleMenu";
+import { TITLE_CONTROL, TITLE_CONTROL_OUTDENT, TITLE_LEADING_OUTDENT } from "./titleMenu";
 
 /** The room over Back's row under the status bar, in dp. */
 const HEADER_TOP = 4;
 
 /** Back's row: one icon button's touch target. */
-const BACK_ROW = 48;
+const BACK_ROW = TITLE_CONTROL;
 
 /**
  * The height of a header laid over its page (`overlay`), so what the
@@ -105,7 +102,6 @@ export function ScreenHeader({
    */
   overlay?: boolean;
 }) {
-  const { strings } = useLocalisation();
   const insets = useSafeAreaInsets();
   const gradient = usePageGradient();
   const clear = overlay || gradient !== "off";
@@ -121,15 +117,13 @@ export function ScreenHeader({
       <View
         className="flex-row items-center"
         // Back's glyph and the last control's sit on the page's margins.
-        style={{ paddingLeft: grid.margin - 12, paddingRight: grid.margin - TITLE_CONTROL_OUTDENT }}
+        style={{
+          paddingLeft: grid.margin - TITLE_LEADING_OUTDENT,
+          paddingRight: grid.margin - TITLE_CONTROL_OUTDENT,
+        }}
       >
         <View className={overlay ? "rounded-full bg-background/70" : undefined}>
-          <IconButton
-            icon={IconArrowLeft}
-            size={BACK_ROW}
-            label={strings.settings.back}
-            onPress={() => router.back()}
-          />
+          <BackButton />
         </View>
         {title === undefined ? (
           <View className="flex-1 flex-row items-center">

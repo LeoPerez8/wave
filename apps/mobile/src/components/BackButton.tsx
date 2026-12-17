@@ -6,8 +6,8 @@ import { useLocalisation } from "@/localisation/localisation";
 import { IconButton } from "./IconButton";
 import { TITLE_CONTROL } from "./titleMenu";
 
-/** Back as a large title's `leading` control: a screen pushed from elsewhere than its tab. */
-export function LargeTitleBack() {
+/** Back: a pushed screen's header (`ScreenHeader`), or a large title's `leading` control. */
+export function BackButton() {
   const { strings } = useLocalisation();
   return (
     <IconButton

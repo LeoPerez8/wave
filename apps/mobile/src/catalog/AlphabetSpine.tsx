@@ -1,4 +1,4 @@
-import { spineLayout, spineStep, type IndexEntry, MOTION_MS } from "@wave/core";
+import { spinePlacement, spineStep, type IndexEntry, MOTION_MS } from "@wave/core";
 import * as Haptics from "expo-haptics";
 import { memo, useCallback, useMemo, useState } from "react";
 import { AccessibilityInfo, StyleSheet, useWindowDimensions, View } from "react-native";
@@ -44,6 +44,12 @@ type Props = {
   onJump: (entry: IndexEntry) => void;
   /** The row at the top of the list on screen, where screen-reader steps start from. */
   topRow: () => number;
+  /**
+   * The list head's height (`SpineHead`), which spans the page and holds controls up to its
+   * margin: a spine centred in the list that would reach into it starts under it instead, and
+   * thins its letters to fit (#2384).
+   */
+  clearTop?: number | undefined;
 };
 
 /** What the spine shows: the letter last chosen, and whether a finger still holds it. */
@@ -55,7 +61,7 @@ type Chosen = { readonly letter: string | null; readonly held: boolean };
  * finger, jumps the list there with a haptic tick per letter, and leaves the
  * list in view underneath.
  */
-export function AlphabetSpine({ entries, onJump, topRow }: Props) {
+export function AlphabetSpine({ entries, onJump, topRow, clearTop = 0 }: Props) {
   const { strings } = useLocalisation();
   const reduceMotion = useReducedMotion();
   const chromeInset = useChromeInset();
@@ -64,14 +70,16 @@ export function AlphabetSpine({ entries, onJump, topRow }: Props) {
   const [chosen, setChosen] = useState<Chosen>({ letter: null, held: false });
   const heldLetter = useSharedValue<string | null>(null);
 
-  const layout = useMemo(
+  const { layout, top } = useMemo(
     () =>
-      spineLayout(entries, {
-        space: space - CELL * 2,
+      spinePlacement(entries, {
+        space,
+        padding: CELL * 2,
+        clearTop,
         slotHeight: grid.spineSlot,
         labelHeight: LABEL_HEIGHT * Math.min(fontScale, MAX_FONT_SCALE),
       }),
-    [entries, space, fontScale],
+    [entries, space, fontScale, clearTop],
   );
   // The plate follows the finger without crossing to JavaScript.
   const fingerY = useSharedValue(0);
@@ -149,7 +157,7 @@ export function AlphabetSpine({ entries, onJump, topRow }: Props) {
     <View
       pointerEvents="box-none"
       className="absolute justify-center"
-      style={{ top: 0, bottom: chromeInset, right: grid.spineInset, left: 0 }}
+      style={{ top: 0, bottom: chromeInset, right: grid.spineInset, left: 0, paddingTop: top }}
       onLayout={(event) => setSpace(event.nativeEvent.layout.height)}
     >
       <View pointerEvents="box-none" style={{ height: railHeight }}>

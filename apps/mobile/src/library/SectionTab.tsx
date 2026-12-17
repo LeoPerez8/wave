@@ -6,7 +6,7 @@ import { useCallback } from "react";
 import { View } from "react-native";
 
 import { findSection } from "@/catalog/sections";
-import { LargeTitleBack } from "@/components/LargeTitleBack";
+import { BackButton } from "@/components/BackButton";
 import { LargeTitle, useLargeTitleTop } from "@/components/LargeTitleScreen";
 import { useLocalisation } from "@/localisation/localisation";
 
@@ -56,7 +56,7 @@ export function SectionTabScreen({
     <View className="flex-1 bg-background" style={{ paddingTop: top }}>
       <PageTopGradient />
       <LargeTitle
-        leading={back ? <LargeTitleBack /> : undefined}
+        leading={back ? <BackButton /> : undefined}
         title={section === undefined ? strings.tabs.library : strings.tabs[section.slug]}
         titleLongPress={sectionTitleLongPress(section)}
       />

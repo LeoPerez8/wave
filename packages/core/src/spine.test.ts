@@ -6,6 +6,7 @@ import {
   sortKey,
   spineEntries,
   spineLayout,
+  spinePlacement,
   spineSection,
   spineSlotAt,
   spineStep,
@@ -96,6 +97,33 @@ describe("spineLayout", () => {
     const drawn = layout.slots.filter((slot) => slot.label).map((slot) => slot.letter);
     // Three 6dp places make room for one 14dp letter.
     assert.equal(drawn.join(""), "ADGJMPSVY");
+  });
+});
+
+describe("spinePlacement", () => {
+  const entries = entriesOf(["ABBA", "Coldplay", "Muse", "2Pac"]);
+  // 27 places of 16dp, 16dp of padding: a 448dp rail.
+  const placed = (space: number, clearTop: number) =>
+    spinePlacement(entries, { space, padding: 16, clearTop, slotHeight: 16, labelHeight: 14 });
+
+  test("a spine centred in the list clear of its head stays centred, every place at full size", () => {
+    // Centred in 1000dp, the rail starts 276dp down: under a 200dp head.
+    const { layout, top } = placed(1000, 200);
+    assert.equal(top, 0);
+    assert.equal(layout.slotHeight, 16);
+  });
+
+  test("a spine that would reach into the list's head starts under it, thinned to fit what's left", () => {
+    // Centred in 600dp it would start 76dp down, inside a 200dp head.
+    const { layout, top } = placed(600, 200);
+    assert.equal(top, 200);
+    assert.equal(layout.height + 16 <= 600 - 200, true);
+    assert.equal(layout.slotHeight, (600 - 200 - 16) / 27);
+  });
+
+  test("a head just as tall as the gap above the centred spine leaves it centred", () => {
+    assert.deepEqual(placed(1000, 276).top, 0);
+    assert.deepEqual(placed(1000, 277).top, 277);
   });
 });
 

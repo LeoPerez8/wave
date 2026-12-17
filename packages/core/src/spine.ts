@@ -87,6 +87,40 @@ export const spineLayout = (
   return { slots, slotHeight: height, height: height * count };
 };
 
+/** What the spine has around it on screen, in dp. */
+export interface SpineRoom {
+  /** The list's height: the spine is centred in it. */
+  readonly space: number;
+  /** The rail's own padding, top and bottom together. */
+  readonly padding: number;
+  /**
+   * The list head's height (find, count line, sort, Play/Shuffle), which spans the page up to
+   * its margin, under the spine's touch strip.
+   */
+  readonly clearTop: number;
+  readonly slotHeight: number;
+  readonly labelHeight: number;
+}
+
+/**
+ * Where the spine goes in a list ([room]): centred in it, unless centred it would reach into
+ * the list's head, whose controls (the sort button) its touch strip would then take. Then it
+ * starts `top` dp down, under the head, and its places thin to fit what's left (#2384).
+ */
+export const spinePlacement = (
+  entries: readonly IndexEntry[],
+  { space, padding, clearTop, slotHeight, labelHeight }: SpineRoom,
+): { readonly layout: SpineLayout; readonly top: number } => {
+  const centred = spineLayout(entries, { space: space - padding, slotHeight, labelHeight });
+  if ((space - centred.height - padding) / 2 >= clearTop) return { layout: centred, top: 0 };
+  const below = spineLayout(entries, {
+    space: space - clearTop - padding,
+    slotHeight,
+    labelHeight,
+  });
+  return { layout: below, top: clearTop };
+};
+
 /**
  * The place a finger `y` dp below the spine's top is on. A finger above or
  * below the spine stays on its first or last place.

@@ -41,6 +41,9 @@ export const TITLE_CONTROL = 48;
  */
 export const TITLE_CONTROL_OUTDENT = (TITLE_CONTROL - 24) / 2 + 3;
 
+/** How far a title line's first control (Back) reaches into the page margin, so its glyph starts on it. */
+export const TITLE_LEADING_OUTDENT = (TITLE_CONTROL - 24) / 2;
+
 /**
  * How a large title's line places its controls on a title [lineHeight] tall: centred on the line,
  * which they overhang evenly instead of making taller, under the room the taller target used to

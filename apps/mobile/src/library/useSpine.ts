@@ -1,6 +1,7 @@
 import type { LegendListRef } from "@legendapp/list/react-native";
 import { spineEntries, type IndexEntry } from "@wave/core";
-import { useCallback, useMemo, type RefObject } from "react";
+import { useCallback, useMemo, useState, type RefObject } from "react";
+import type { LayoutChangeEvent } from "react-native";
 
 import { grid } from "@/catalog/grid";
 
@@ -17,6 +18,9 @@ export interface Spine {
   readonly topRow: () => number;
   /** The list's right padding: clear of the spine's touch target when it shows, the margin otherwise. */
   readonly paddingRight: number;
+  /** The list head's height as laid out (`SpineHead`): the spine keeps below it. */
+  readonly headHeight: number;
+  readonly onHeadLayout: (event: LayoutChangeEvent) => void;
 }
 
 /**
@@ -53,6 +57,11 @@ export const useSpineEntries = (
     [list],
   );
   const topRow = useCallback(() => list.current?.getState().start ?? 0, [list]);
+  const [headHeight, setHeadHeight] = useState(0);
+  const onHeadLayout = useCallback(
+    (event: LayoutChangeEvent) => setHeadHeight(event.nativeEvent.layout.height),
+    [],
+  );
   const show = entries.length > 0;
   return {
     show,
@@ -60,5 +69,7 @@ export const useSpineEntries = (
     onJump,
     topRow,
     paddingRight: show ? grid.spineHit + grid.spineInset : grid.margin,
+    headHeight,
+    onHeadLayout,
   };
 };

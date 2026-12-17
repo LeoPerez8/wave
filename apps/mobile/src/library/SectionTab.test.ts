@@ -90,15 +90,14 @@ const screen = (slug: string, back: boolean): ReactTestRendererJSON => {
   return json;
 };
 
-/** [node] with every subtree holding Back taken out. */
+/** [node] with Back and the view that places it before the title taken out. */
 const withoutBack = (node: Node): Node | null => {
   if (typeof node === "string") return node;
-  if (node.type === "iconButton") return null;
+  const only = node.children?.length === 1 ? node.children[0] : undefined;
+  if (node.type === "view" && typeof only === "object" && only.type === "iconButton") return null;
   const children = (node.children ?? [])
     .map(withoutBack)
     .filter((child): child is Node => child !== null);
-  // Back's wrapper, once Back is out of it.
-  if (node.children?.length === 1 && children.length === 0 && node.type === "view") return null;
   return { ...node, children: children.length === 0 ? null : children };
 };
 

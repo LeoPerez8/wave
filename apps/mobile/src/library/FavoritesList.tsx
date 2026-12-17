@@ -38,6 +38,7 @@ import { listDownloadAction, useFavoritesDownloadButton } from "@/ytmusic/YtSong
 import { unstarFavoritesWithoutFile } from "./favorites";
 import { FavoritesExportLine } from "./FavoritesExportLine";
 import { entryText, FindFrame, FindHead, useFindInLegendList } from "./FindInPlaylist";
+import { SpineHead } from "./SpineHead";
 import { useFavoriteEntries } from "./hooks";
 import { LibraryReadFeedback } from "./LibraryReadFeedback";
 import { SongSortButton } from "./SongSortButton";
@@ -289,7 +290,11 @@ function FavoriteRows({
           minHeight: find.minHeight,
         }}
         initialScrollOffset={find.initialScrollOffset}
-        ListHeaderComponent={<FindHead find={find} header={header} inset={spine.paddingRight} />}
+        ListHeaderComponent={
+          <SpineHead spine={spine}>
+            <FindHead find={find} header={header} />
+          </SpineHead>
+        }
       />
     </FindFrame>
   );

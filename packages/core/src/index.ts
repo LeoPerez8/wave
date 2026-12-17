@@ -191,8 +191,15 @@ export type {
   LibraryDetailRows,
   LibraryDetails,
 } from "./libraryDetails.ts";
-export { spineEntries, spineLayout, spineSection, spineSlotAt, spineStep } from "./spine.ts";
-export type { SpineLayout, SpineSlot, SpineSpace } from "./spine.ts";
+export {
+  spineEntries,
+  spineLayout,
+  spinePlacement,
+  spineSection,
+  spineSlotAt,
+  spineStep,
+} from "./spine.ts";
+export type { SpineLayout, SpineRoom, SpineSlot, SpineSpace } from "./spine.ts";
 export {
   SCAN_SAVE_SLICE,
   SCAN_SLICE_BUDGET_MS,

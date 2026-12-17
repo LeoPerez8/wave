@@ -36,6 +36,7 @@ import { SongSortButton } from "./SongSortButton";
 import { libraryQueryState } from "./sharedQueries";
 import { useSongSort } from "./songSort";
 import { ListIntroLayout, songCount } from "./TrackList";
+import { SpineHead } from "./SpineHead";
 import { useSpineEntries } from "./useSpine";
 
 /** Tapping a song plays the whole Songs list from it. */
@@ -246,18 +247,12 @@ function PagedSongList({
         }}
         initialScrollOffset={find.initialScrollOffset}
         ListHeaderComponent={
-          <View>
-            <FindHead
-              find={find}
-              header={header}
-              of="songs"
-              allRead={findTexts !== null}
-              inset={spine.paddingRight}
-            />
+          <SpineHead spine={spine}>
+            <FindHead find={find} header={header} of="songs" allRead={findTexts !== null} />
             {found !== null && findTexts === null && (
               <LibraryReadNote queryKey="songFindTexts" list="songMatches" />
             )}
-          </View>
+          </SpineHead>
         }
       />
     </FindFrame>
