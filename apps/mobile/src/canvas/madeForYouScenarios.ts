@@ -124,22 +124,18 @@ const keepLists = async ({
 };
 
 /**
- * Scrolls Home's list until [title]'s section sits near the frame's top. Home doesn't scroll on
- * its own here: its scrolling element takes the offset, never the frame around it.
+ * Puts Made for you first on Home, as Edit Home would: the web build doesn't bound Home's list, so
+ * it can't scroll down to the section without moving the tab bar with it.
  */
-const scrollToSection = async (title: string): Promise<void> => {
-  const heading = await waitFor(() =>
-    [...document.querySelectorAll<HTMLElement>('[role="heading"]')].find(
-      (node) => node.textContent === title,
-    ),
-  );
-  // Home's list is the tallest element that scrolls (docs/canvas.md › Running it).
-  const list = [...document.querySelectorAll<HTMLElement>("div")]
-    .filter((node) => node.scrollHeight > node.clientHeight + 1 && node.contains(heading))
-    .sort((a, b) => b.scrollHeight - a.scrollHeight)[0];
-  if (list !== undefined)
-    list.scrollTop += heading.getBoundingClientRect().top - list.getBoundingClientRect().top - 120;
-  await pause(300);
+const madeForYouFirst = async (): Promise<void> => {
+  const { currentHomeArrangement, setHomeArrangement } =
+    await import("@/home/homeArrangementSetting");
+  const arrangement = currentHomeArrangement();
+  setHomeArrangement({
+    ...arrangement,
+    sections: ["made-for-you", ...arrangement.sections.filter((id) => id !== "made-for-you")],
+  });
+  await pause(1000);
 };
 
 /** Presses the element labelled [label] on screen. */
@@ -187,7 +183,7 @@ export const MADE_FOR_YOU_SCENARIOS: readonly UntargetedScenario[] = [
     "Home's Made for you with YT Music: Throwbacks' steps, the two online lists and the local ones.",
     async () => {
       await keepLists();
-      await scrollToSection((await strings()).home.sections["made-for-you"]);
+      await madeForYouFirst();
     },
   ),
   scenario(
@@ -197,7 +193,7 @@ export const MADE_FOR_YOU_SCENARIOS: readonly UntargetedScenario[] = [
     async () => {
       const { setYtMusicEnabled } = await import("@/settings/ytMusic");
       setYtMusicEnabled(false);
-      await scrollToSection((await strings()).home.sections["made-for-you"]);
+      await madeForYouFirst();
     },
   ),
   scenario(
@@ -206,9 +202,7 @@ export const MADE_FOR_YOU_SCENARIOS: readonly UntargetedScenario[] = [
     "A smart playlist's menu from a long press on its Home card: Play Next, Add to Queue, Show in Playlists.",
     async () => {
       await keepLists();
-      await scrollToSection((await strings()).home.sections["made-for-you"]);
-      // Home settles after the scroll; a card opened during it closes with the scroll.
-      await pause(1500);
+      await madeForYouFirst();
       await openMenuOf("never-played");
     },
   ),
