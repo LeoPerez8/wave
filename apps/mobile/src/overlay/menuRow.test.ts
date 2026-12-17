@@ -22,6 +22,8 @@ const [{ MenuRow }] = await loadWithStubs<[typeof import("./MenuRow.tsx")]>(
   {
     ...nativeStubs(),
     ...iconStubs({ IconCheck: "IconCheck" }),
+    "@/catalog/ArtistImage": stubModule(`export const ArtistImage = "ArtistImage";`),
+    "@/catalog/Mosaic": stubModule(`export const Mosaic = "Mosaic";`),
     "@/motion/entry": stubModule(`export const ENTRY = { riseMs: 180, fadeMs: 100 };`),
     "@/theme/useThemeColor": stubModule(`export const useThemeColor = () => "#ffffff";`),
     "@/playback/actionIcons": stubModule(`
@@ -100,4 +102,44 @@ test("a card choice has a check and a caption that TalkBack reads even while hid
   } finally {
     await act(() => renderer?.unmount());
   }
+});
+
+test("Go to Album names its album under the label, with its cover in the icon's place (#2377)", async () => {
+  let renderer: ReturnType<typeof create> | undefined;
+  await act(() => {
+    renderer = create(
+      createElement(MenuRow, {
+        action: "goToAlbum",
+        label: "Go to Album",
+        onPress: () => undefined,
+        destination: { line: "ÉTER", thumb: { kind: "cover", image: "cover.jpg" } },
+      }),
+    );
+  });
+  const press = renderer!.root.findByType("pressable" as never);
+  assert.equal(press.props.accessibilityLabel, "Go to Album, ÉTER");
+  assert.equal(renderer!.root.findAllByType("Mosaic" as never).length, 1);
+  assert.equal(renderer!.root.findAllByType("ActionIcon" as never).length, 0);
+  await act(() => renderer!.unmount());
+});
+
+test("Go to Artist without a portrait in memory keeps its icon (#2377)", async () => {
+  let renderer: ReturnType<typeof create> | undefined;
+  await act(() => {
+    renderer = create(
+      createElement(MenuRow, {
+        action: "goToArtist",
+        label: "Go to Artist",
+        onPress: () => undefined,
+        destination: { line: "Scalene, Fresno", thumb: null },
+      }),
+    );
+  });
+  assert.equal(
+    renderer!.root.findByType("pressable" as never).props.accessibilityLabel,
+    "Go to Artist, Scalene, Fresno",
+  );
+  assert.equal(renderer!.root.findAllByType("ActionIcon" as never).length, 1);
+  assert.equal(renderer!.root.findAllByType("ArtistImage" as never).length, 0);
+  await act(() => renderer!.unmount());
 });
