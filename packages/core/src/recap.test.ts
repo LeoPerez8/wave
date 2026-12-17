@@ -17,6 +17,7 @@ import {
   recapStoryBackground,
   recapBarFill,
   recapSummaryColour,
+  recapSongTitle,
   recapCalendarStep,
   nextRecapCalendarStep,
   recapForward,
@@ -656,4 +657,11 @@ describe("sharing a Recap slide", () => {
     assert.deepEqual(recapStoryBackground("#3F43B8"), { top: "#3f43b8", bottom: "#3f43b8" });
     assert.deepEqual(recapStoryBackground("invalid"), { top: "#1c2628", bottom: "#1c2628" });
   });
+});
+
+test("poster song labels omit trailing credits and unplugged tags, retaining meaningful parentheses", () => {
+  assert.equal(recapSongTitle("Never Know (Unplugged)"), "Never Know");
+  assert.equal(recapSongTitle("King For A Day (feat. Kellin Quinn)"), "King For A Day");
+  assert.equal(recapSongTitle("One (More)"), "One (More)");
+  assert.equal(recapSongTitle("(Unplugged)"), "(Unplugged)");
 });

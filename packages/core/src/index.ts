@@ -543,6 +543,7 @@ export {
   recapHourLabel,
   recapId,
   recapSlides,
+  recapSongTitle,
   recapSummaryColour,
   recapStoryBackground,
   recapTileLines,
@@ -740,6 +741,7 @@ export {
   TONES,
   themeContrastIssues,
   RECAP_COLOURS,
+  RECAP_POSTER_INKS,
   RECAP_INK,
   SWITCH_COLOURS,
 } from "./theme.ts";
