@@ -16,6 +16,9 @@ import {
   recapCardFileName,
   recapStoryBackground,
   recapBarFill,
+  recapSummaryColour,
+  recapCalendarStep,
+  nextRecapCalendarStep,
   recapForward,
   recapHourLabel,
   recapId,
@@ -112,10 +115,19 @@ const available = (now: number, ...plays: CountedListening[]) => availableRecaps
 describe("yearly Recaps", () => {
   const year2026 = { kind: "year", year: 2026 } as const;
 
-  test("a year with 20 hours of counted plays is out on 1 December", () => {
+  test("a year with 20 hours of counted plays is out on 16 December", () => {
     const plays = [listened(at(2026, 3, 10), 10 * HOUR), listened(at(2026, 11, 2), 10 * HOUR)];
-    assert.deepEqual(years(availableRecaps(plays, at(2026, 11, 30, 23, 59))), []);
-    assert.deepEqual(years(availableRecaps(plays, at(2026, 12, 1, 0, 0))), [year2026]);
+    assert.deepEqual(years(availableRecaps(plays, at(2026, 12, 15, 23, 59))), []);
+    assert.deepEqual(years(availableRecaps(plays, at(2026, 12, 16, 0, 0))), [year2026]);
+  });
+
+  test("the Recaps out change only as a month starts and on 16 December", () => {
+    assert.equal(recapCalendarStep(at(2026, 9, 20)), at(2026, 9, 1, 0, 0));
+    assert.equal(nextRecapCalendarStep(at(2026, 9, 20)), at(2026, 10, 1, 0, 0));
+    assert.equal(recapCalendarStep(at(2026, 12, 15, 23, 59)), at(2026, 12, 1, 0, 0));
+    assert.equal(nextRecapCalendarStep(at(2026, 12, 15, 23, 59)), at(2026, 12, 16, 0, 0));
+    assert.equal(recapCalendarStep(at(2026, 12, 16, 0, 0)), at(2026, 12, 16, 0, 0));
+    assert.equal(nextRecapCalendarStep(at(2026, 12, 20)), at(2027, 1, 1, 0, 0));
   });
 
   test("a year under 20 hours of counted plays has no Recap, even once it's over", () => {
@@ -136,7 +148,7 @@ describe("yearly Recaps", () => {
       listened(at(2026, 8, 5), 18 * HOUR),
       listened(at(2026, 11, 5), 3 * HOUR),
     ];
-    assert.deepEqual(availableRecaps(plays, at(2026, 12, 1)), [
+    assert.deepEqual(availableRecaps(plays, at(2026, 12, 16)), [
       year2026,
       { kind: "month", year: 2026, month: 11 },
       { kind: "month", year: 2026, month: 8 },
@@ -205,19 +217,13 @@ describe("recapToAnnounce", () => {
     assert.equal(recapToAnnounce(recaps, ["2026-09"]), null);
   });
 
-  test("on 1 December the year and November are both new: the year first, then November", () => {
-    const recaps = available(
-      at(2026, 12, 1),
-      listened(at(2026, 6, 5), 17 * HOUR),
-      listened(at(2026, 11, 5), 3 * HOUR),
-    );
+  test("November is new from 1 December, and the year takes its place on 16 December", () => {
+    const plays = [listened(at(2026, 6, 5), 17 * HOUR), listened(at(2026, 11, 5), 3 * HOUR)];
+    const november = { kind: "month", year: 2026, month: 11 } as const;
+    assert.deepEqual(recapToAnnounce(available(at(2026, 12, 1), ...plays), []), november);
+    const recaps = available(at(2026, 12, 16), ...plays);
     assert.deepEqual(recapToAnnounce(recaps, []), { kind: "year", year: 2026 });
-    assert.deepEqual(recapToAnnounce(recaps, ["2026"]), {
-      kind: "month",
-      year: 2026,
-      month: 11,
-    });
-    assert.equal(recapToAnnounce(recaps, ["2026", "2026-11"]), null);
+    assert.equal(recapToAnnounce(recaps, ["2026"]), null);
   });
 
   test("nothing to announce without a Recap", () => {
@@ -588,6 +594,24 @@ describe("recap viewer", () => {
       [0, 1, 2].map((bar) => recapBarFill(bar, 1, 0.25)),
       [1, 0.25, 0],
     );
+  });
+});
+
+describe("recapSummaryColour", () => {
+  test("takes the cover's first colour when the white ink reads on it", () => {
+    assert.equal(recapSummaryColour({ dominant: "#1c3a5e", vibrant: "#e04a2a" }), "#1c3a5e");
+  });
+
+  test("darkens a light cover colour just enough for the ink, its 80% lines too", () => {
+    const colour = recapSummaryColour({ dominant: "#e8c27a" });
+    assert.notEqual(colour, "#e8c27a");
+    const [r, g, b] = [1, 3, 5].map((at) => Number.parseInt(colour.slice(at, at + 2), 16));
+    assert.ok(r! > g! && g! > b!, `${colour} keeps the cover's hue`);
+    assert.equal(recapSummaryColour({ dominant: colour }), colour);
+  });
+
+  test("is indigo without a cover's colours", () => {
+    assert.equal(recapSummaryColour(null), "#3f43b8");
   });
 });
 
