@@ -5,29 +5,22 @@ const count = (n: number): string => formatNumber("en", n);
 const songs = (n: number): string =>
   `${count(n)} ${plural("en", n, { one: "song", other: "songs" })}`;
 
-/** Library health (Settings › Library): its row, page, lists and Leave as is. */
+/**
+ * Library health (Settings › Library): its row, page, lists and Leave as is. The Fix Songs run,
+ * its notification and its toast keep Fix Songs' own text (`fixSongs`).
+ */
 export const libraryHealthEn = {
   title: "Library Health",
-  progress: "Fixing songs · 342 of 784",
-  result: "712 fixed · 72 not found · 0 failed",
-  trash: (n: number) =>
-    n === 1
-      ? "Allow Wave to move 1 file to the trash?"
-      : `Allow Wave to move ${n} files to the trash?`,
-  merge: "Plays, favorites and playlists go to the copies you keep.",
-  allow: "Allow",
-  deny: "Deny",
-  keep: "Keep selected copies",
-  menu: "More options",
   /** Settings › Library's row, under the title. */
   summary: (percent: number, toSee: number) => `${percent}% in order · ${songs(toSee)} to check`,
   allInOrder: "All in order",
   waitingForScan: "Waiting for the scan",
   /** The page's line under its title. */
   header: (total: number, percent: number) => `${songs(total)} · ${percent}% in order`,
-  headerCounting: (total: number) => `${songs(total)} · Counting…`,
-  headerAllInOrder: (total: number) => `${songs(total)} · all in order`,
+  headerCounting: (total: number | null) =>
+    total === null ? "Counting…" : `${songs(total)} · Counting…`,
   offline: "Offline. Fix comes back when the phone is online.",
+  /** Each count's row, and its list's title. */
   problems: {
     cover: "No Cover",
     genre: "No Genre",
@@ -35,6 +28,7 @@ export const libraryHealthEn = {
     place: "No Year or Track Number",
     duplicates: "Duplicates",
   },
+  /** What a row says under its name: where the fix comes from, or how it went. */
   sources: {
     deezer: "Look up on Deezer",
     lrclib: "Look up on LRCLIB",
@@ -58,10 +52,12 @@ export const libraryHealthEn = {
   turnOn: "Turn On",
   allInOrderLine:
     "Every song has a cover, a genre, lyrics, a year and a track number, and none has two files.",
+  /** The songs left as they are, at the end of the page and as a list. */
   left: "Left as Is",
   leftCount: (n: number) => songs(n),
   undo: "Undo",
-  /** A problem's list. */
+  undoFor: (title: string) => `Undo Leave as Is for “${title}”`,
+  /** A problem's list: the line under its title. */
   listLine: {
     cover: (n: number, albums: number) =>
       `${songs(n)} on ${count(albums)} ${plural("en", albums, { one: "album", other: "albums" })}`,
@@ -71,18 +67,27 @@ export const libraryHealthEn = {
       `${count(n)} ${plural("en", n, { one: "song", other: "songs" })} with more than one file`,
   },
   fixCount: (n: number) => `Fix ${count(n)}`,
-  albumSongs: (n: number) => songs(n),
+  /** An album in No Cover: its artist and how many of its songs have no cover. */
+  albumLine: (artist: string, n: number) => `${artist} · ${songs(n)}`,
   /** The song menu's entries in a problem's list. */
   leaveAsIs: "Leave as Is",
   leaveAlbumAsIs: "Leave Album as Is",
-  leaveAlbumDetail: (n: number) => songs(n),
   /** Duplicates. */
+  mergeNote:
+    "The copy that stays takes the others' plays, favorite and playlists. The rest go to the trash.",
   keepBestInAll: "Keep the Best in All",
+  keepChosen: "Keep These Copies",
   stays: "Stays",
   goes: "Goes",
-  plays: (n: number) => (n === 0 ? "no plays" : `${count(n)}×`),
+  /** A copy's first line: format, bitrate when known, size. */
+  copyLine: (format: string, kbps: number | null, size: string) =>
+    [format, kbps === null ? null : `${count(kbps)} kbps`, size].filter(Boolean).join(" · "),
+  plays: (n: number) =>
+    n === 0 ? "No plays" : `${count(n)} ${plural("en", n, { one: "play", other: "plays" })}`,
   favorite: "favorite",
   inPlaylist: (name: string) => `in ${name}`,
+  /** A Goes label's screen-reader hint. */
+  keepThisInstead: "Keeps this copy instead",
   resolved: (n: number, size: string) =>
     `${count(n)} ${plural("en", n, { one: "duplicate", other: "duplicates" })} resolved · ${size} freed`,
   nothingDeleted: "No file was deleted",

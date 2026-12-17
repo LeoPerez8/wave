@@ -27,6 +27,7 @@ import { router } from "expo-router";
 import { grid } from "@/catalog/grid";
 import { COLLABORATION_SCENARIOS } from "./collaborationScenarios";
 import { SCREEN_SCENARIOS } from "./screenScenarios";
+import { LIBRARY_HEALTH_SCENARIOS } from "./libraryHealthScenarios";
 import { waitForControl } from "./waitFor";
 
 /** The Library row each target rule picks; a rule without its row type fails to compile. */
@@ -64,6 +65,7 @@ export type CanvasScenario = UntargetedScenario | TargetedScenarios[CanvasTarget
 export const CANVAS_SCENARIOS: readonly CanvasScenario[] = [
   ...SCREEN_SCENARIOS,
   ...COLLABORATION_SCENARIOS,
+  ...LIBRARY_HEALTH_SCENARIOS,
   {
     name: "song-card-open",
     shows: "A plain song's menu sheet, its measured row highlighted in Songs.",

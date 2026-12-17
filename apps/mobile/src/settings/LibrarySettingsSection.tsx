@@ -1,11 +1,13 @@
 import { useLocalisation } from "@/localisation/localisation";
 import { router } from "@/lib/timingRouter";
-import { useState } from "react";
+import { healthSummary } from "@wave/core";
+import { useEffect, useState } from "react";
 import { View } from "react-native";
 
 import { Hairline } from "@/catalog/Hairline";
 import { SettingsSwitch } from "@/components/SettingsSwitch";
 import { useScanRoots, useScanStatus } from "@/library/hooks";
+import { ensureLibraryHealth, useHealthCount } from "@/library/libraryHealth";
 import { importBlackPlayerStats } from "@/library/importBlackPlayerStats";
 import { setSkipVoiceNotes, startRescan } from "@/library/runtime";
 import { useSkipVoiceNotes } from "@/settings/skipVoiceNotes";
@@ -33,6 +35,23 @@ function BlackPlayerImport() {
         note={strings.settings.addsThePlaysInBlackPlayersTrackStats}
       />
     </>
+  );
+}
+
+/** Library Health, with its live summary: the share in order and how many songs to see. */
+function LibraryHealthRow({ scanning }: { scanning: boolean }) {
+  const { strings } = useLocalisation();
+  const count = useHealthCount();
+  useEffect(() => void ensureLibraryHealth(), []);
+  return (
+    <View style={{ marginTop: SECTION_GAP }}>
+      <Hairline />
+      <SettingsPageRow
+        title={strings.libraryHealth.title}
+        summary={healthSummary(count.status === "ready" ? count.health : null, scanning, strings)}
+        onPress={() => router.push("/settings/library-health")}
+      />
+    </View>
   );
 }
 
@@ -72,16 +91,7 @@ export function LibrarySettingsSection() {
       />
       <SettingsNote>{strings.settings.theFoldersOnYourPhoneThatWave}</SettingsNote>
       <SkipVoiceNotes />
-      <View style={{ marginTop: SECTION_GAP }}>
-        <Hairline />
-        <SettingsPageRow
-          title={strings.libraryHealth.title}
-          summary={
-            scanning ? strings.libraryHealth.waitingForScan : strings.libraryHealth.summary(94, 784)
-          }
-          onPress={() => router.push("/settings/library-health")}
-        />
-      </View>
+      <LibraryHealthRow scanning={scanning} />
       <View style={{ marginTop: SECTION_GAP }}>
         <SettingsActionRow
           label={scanning ? strings.settings.scanning : strings.settings.rescanLibrary}

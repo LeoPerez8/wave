@@ -3,7 +3,9 @@ import { describe, it } from "node:test";
 
 import {
   bestCopy,
+  copyFormat,
   coverAlbums,
+  freedBytes,
   healthCount,
   healthFixIds,
   healthLeftCount,
@@ -12,7 +14,6 @@ import {
   healthSummary,
   libraryHealth,
   liveHealthMarks,
-
   type DuplicateCopy,
   type HealthContext,
   type HealthSong,
@@ -80,7 +81,10 @@ describe("libraryHealth", () => {
 
   it("takes a song left as is out of that problem's count only", () => {
     const instrumental = song(2, { hasLyrics: false, genre: null });
-    const health = libraryHealth([song(1), instrumental], new Set([healthMark("lyrics", instrumental)]));
+    const health = libraryHealth(
+      [song(1), instrumental],
+      new Set([healthMark("lyrics", instrumental)]),
+    );
     assert.deepEqual(health.counts.lyrics.ids, []);
     assert.deepEqual(health.counts.lyrics.left, [2]);
     assert.deepEqual(health.counts.genre.ids, [2]);
@@ -156,17 +160,36 @@ describe("bestCopy", () => {
   it("keeps the copy chosen by a tap", () => {
     assert.equal(bestCopy([copy(1, { path: "/m/1.flac" }), copy(2)], 2).keep.id, 2);
   });
+
+  it("names a copy's format and frees the size of every copy that goes", () => {
+    assert.equal(copyFormat(copy(1, { path: "/m/a song.flac" })), "FLAC");
+    assert.equal(copyFormat(copy(1, { path: "/m/no extension" })), "");
+    const choice = bestCopy([
+      copy(1, { path: "/m/1.flac", sizeBytes: 30 }),
+      copy(2, { sizeBytes: 8 }),
+      copy(3, { sizeBytes: 5 }),
+    ]);
+    assert.equal(freedBytes([choice, choice]), 26);
+  });
 });
 
 describe("healthRow", () => {
   it("offers Fix online, See for duplicates and nothing at zero", () => {
-    assert.deepEqual(healthRow("lyrics", 3, QUIET), { source: "lrclib", action: "fix", disabled: false });
+    assert.deepEqual(healthRow("lyrics", 3, QUIET), {
+      source: "lrclib",
+      action: "fix",
+      disabled: false,
+    });
     assert.deepEqual(healthRow("duplicates", 2, { ...QUIET, online: false }), {
       source: "bestCopy",
       action: "see",
       disabled: false,
     });
-    assert.deepEqual(healthRow("cover", 0, QUIET), { source: "none", action: null, disabled: false });
+    assert.deepEqual(healthRow("cover", 0, QUIET), {
+      source: "none",
+      action: null,
+      disabled: false,
+    });
   });
 
   it("dims Fix offline, drops it with lookups off and shows a run's progress", () => {

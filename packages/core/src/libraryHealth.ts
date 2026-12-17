@@ -237,6 +237,14 @@ const LOSSLESS = /\.(?:flac|wav|aiff?|ape|wv|alac)$/i;
 /** Whether [copy]'s file loses nothing. */
 export const isLossless = (copy: Pick<DuplicateCopy, "path">): boolean => LOSSLESS.test(copy.path);
 
+/** A copy's format as its row says it: the file's extension in capitals ("FLAC", "M4A"). */
+export const copyFormat = (copy: Pick<DuplicateCopy, "path">): string =>
+  /\.([a-z0-9]+)$/i.exec(copy.path)?.[1]?.toUpperCase() ?? "";
+
+/** The bytes resolving [choices] frees: the size of every copy that goes. */
+export const freedBytes = (choices: readonly DuplicateChoice[]): number =>
+  choices.reduce((sum, choice) => sum + choice.drop.reduce((s, d) => s + d.copy.sizeBytes, 0), 0);
+
 /** Lower is better: lossless, then bitrate, plays, a star, then the oldest. */
 const rank = (copy: DuplicateCopy): readonly number[] => [
   isLossless(copy) ? 0 : 1,
@@ -299,14 +307,7 @@ export const bestCopy = <C extends DuplicateCopy>(
 
 /** What a problem's row says under its name. */
 export type HealthSource =
-  | "deezer"
-  | "lrclib"
-  | "bestCopy"
-  | "none"
-  | "notFound"
-  | "fixing"
-  | "queued"
-  | "stopped";
+  "deezer" | "lrclib" | "bestCopy" | "none" | "notFound" | "fixing" | "queued" | "stopped";
 
 /** What a problem's row button does. */
 export type HealthAction = "fix" | "see" | "retry";
@@ -356,8 +357,10 @@ export const healthRow = (
   if (context.run?.queued.includes(problem) === true)
     return { source: "queued", action: null, disabled: false };
   if (!context.lookupsOn) return { source: ONLINE_SOURCE[problem], action: null, disabled: false };
-  if (context.stopped === problem) return { source: "stopped", action: "retry", disabled: !context.online };
-  if (context.lookedUp.includes(problem)) return { source: "notFound", action: "see", disabled: false };
+  if (context.stopped === problem)
+    return { source: "stopped", action: "retry", disabled: !context.online };
+  if (context.lookedUp.includes(problem))
+    return { source: "notFound", action: "see", disabled: false };
   return { source: ONLINE_SOURCE[problem], action: "fix", disabled: !context.online };
 };
 

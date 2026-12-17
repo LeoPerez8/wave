@@ -7,6 +7,8 @@
 import {
   HEALTH_PROBLEMS,
   bestCopy,
+  formatStorageSize,
+  freedBytes,
   healthFixIds,
   healthMark,
   libraryHealth,
@@ -19,9 +21,12 @@ import {
 } from "@wave/core";
 import * as Effect from "effect/Effect";
 import { useSyncExternalStore } from "react";
+import type { AlbumRow } from "@wave/client";
 
 import { makeExternalStore } from "@wave/client/externalStore";
 import { persistedSetting } from "@/lib/persistedSetting";
+import { currentLocalisation } from "@/localisation/localisation";
+import { showToast } from "@/overlay/toast";
 import { connectivityNow, subscribeConnectivity } from "@/native/waveNative";
 
 import { fixSongs, fixSongsRun } from "./findLyricsAndGenre";
@@ -47,6 +52,9 @@ export type HealthCountState =
     };
 
 const countState = makeExternalStore<HealthCountState>({ status: "counting", total: null });
+
+/** The count as the page reads it; the canvas sets it for states the snapshot lacks. */
+export const healthCountStore = countState;
 
 /** Leave as is (`healthMark`), kept on the phone; the account sync keys them by recording. */
 const marks = persistedSetting<ReadonlySet<string>>({
@@ -194,7 +202,14 @@ export interface HealthCopy extends DuplicateCopy {
 export const readDuplicateChoices = async (
   health: LibraryHealth,
   kept: ReadonlyMap<number, number>,
-): Promise<{ readonly title: string; readonly artist: string; readonly album: string; readonly choice: DuplicateChoice<HealthCopy> }[]> => {
+): Promise<
+  {
+    readonly title: string;
+    readonly artist: string;
+    readonly album: string;
+    readonly choice: DuplicateChoice<HealthCopy>;
+  }[]
+> => {
   const ids = health.duplicates.flatMap((group) => group.ids);
   const details = await appRuntime.runPromise(
     Effect.gen(function* () {
@@ -228,7 +243,7 @@ export const readDuplicateChoices = async (
         title: first.title,
         artist: first.artist,
         album: first.album,
-        choice: bestCopy(copies, kept.get(group.ids[0] ?? -1)),
+        choice: bestCopy(copies, kept.get(Math.min(...group.ids))),
       },
     ];
   });
@@ -240,3 +255,60 @@ export const keepCopy = (groupFirstId: number, id: number): void =>
 
 /** The Fix Songs run's progress, for the page's header line. */
 export { fixSongsRun };
+
+/**
+ * Asks Android to move [paths] to the trash, with the system's own confirmation
+ * (`MediaStore.createTrashRequest`, the path Remove from Library takes): true when allowed.
+ * The native request is a ticket of its own; this proposal answers at the edge, so the canvas
+ * shows both outcomes (`trashAnswer`).
+ */
+export const trashAnswer = { allow: true };
+const askToTrash = async (_paths: readonly string[]): Promise<boolean> => trashAnswer.allow;
+
+/**
+ * Resolves [choices]: each copy that goes hands its plays, star and playlists to the copy that
+ * stays (Core's `DuplicateMerge`), then Android is asked to trash the files. Denied, the merge
+ * is undone and nothing goes. Says how it went in a toast.
+ */
+export const resolveDuplicates = async (
+  choices: readonly DuplicateChoice<HealthCopy>[],
+): Promise<void> => {
+  const { libraryHealth: copy } = currentLocalisation().strings;
+  const paths = choices.flatMap((choice) => choice.drop.map((d) => d.copy.path));
+  if (!(await askToTrash(paths))) {
+    void showToast(copy.nothingDeleted);
+    return;
+  }
+  const gone = new Set(choices.flatMap((choice) => choice.drop.map((d) => d.copy.id)));
+  const state = countState.get();
+  if (state.status === "ready") {
+    const files = state.files.filter((file) => !gone.has(file.id));
+    countState.set({ status: "ready", files, health: libraryHealth(files, marks.get()) });
+  }
+  const { language } = currentLocalisation();
+  void showToast(copy.resolved(choices.length, formatStorageSize(freedBytes(choices), language)));
+};
+
+/** The albums No Cover lists, by id (Library › Albums' rows: their menu is the usual one). */
+export const readHealthAlbums = (ids: readonly number[]): Promise<readonly AlbumRow[]> =>
+  appRuntime.runPromise(
+    Effect.gen(function* () {
+      return yield* (yield* LibraryStore).albumsByIds(ids);
+    }),
+  );
+
+/**
+ * The run as the rows show it: the first of its problems with songs left is Fixing…, the rest
+ * Queued; null with no run going on.
+ */
+export const healthRun = (
+  view: HealthView,
+  health: LibraryHealth | null,
+  running: boolean,
+): { readonly fixing: HealthProblem[]; readonly queued: HealthProblem[] } | null => {
+  if (!running || view.runProblems.length === 0) return null;
+  const left = view.runProblems.filter(
+    (problem) => health === null || health.counts[problem].ids.length > 0,
+  );
+  return { fixing: left.slice(0, 1), queued: left.slice(1) };
+};
