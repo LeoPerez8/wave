@@ -1,4 +1,10 @@
-import { recapSong, recapSongPlayable, settleUnsearched, ytTrackId } from "@wave/core";
+import {
+  recapSong,
+  recapSongPlayable,
+  settleUnsearched,
+  ytSongArtist,
+  ytTrackId,
+} from "@wave/core";
 import * as Effect from "effect/Effect";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
@@ -45,18 +51,16 @@ const changePlayerMute = (muted: boolean): MusicEffect =>
     yield* (yield* Player).setMuted(muted);
   });
 
-/**
- * A Recap's music while its stories show (Core's `recapSong`): with nothing
- * playing as they open, the song slide `index` features, else the Recap's #1,
- * plays in place of the queue; holding a slide (`paused`) pauses it. Leaving
- * gives the queue back as it was, paused where it was. With something
- * playing, it's left alone.
- */
+/** All three posters share the top song. Sharing pauses it and closing restores the queue. */
 export function useRecapMusic(
   recap: LoadedRecap | null | undefined,
-  index: number,
   paused: boolean,
-): { readonly canMute: boolean; readonly muted: boolean; readonly toggleMute: () => void } {
+): {
+  readonly song: { title: string; artist: string } | null;
+  readonly canMute: boolean;
+  readonly muted: boolean;
+  readonly toggleMute: () => void;
+} {
   const [playingBefore] = useState(() => playbackState.get().playWhenReady);
   const canControlMusic = useRef(!playingBefore);
   const muted = mutedSetting.useValue();
@@ -92,11 +96,11 @@ export function useRecapMusic(
 
   const featuredMissing = useMemo(() => {
     if (recap === undefined || recap === null) return null;
-    const song = recapSong(recap.slides, index, { playingBefore });
+    const song = recapSong(recap.slides, 0, { playingBefore });
     return song?.item.source === "library" && !songHasFile(song.item.track)
       ? song.item.track
       : null;
-  }, [recap, index, playingBefore]);
+  }, [recap, playingBefore]);
   const [searched, setSearched] = useState<RecapMusicSearchResult | null>(null);
 
   // Search after the slide has rendered. The result is cached even if its slide has passed;
@@ -114,9 +118,7 @@ export function useRecapMusic(
 
   const row = useMemo<RecapMusicSong | null>(() => {
     const song =
-      recap === undefined || recap === null
-        ? null
-        : recapSong(recap.slides, index, { playingBefore });
+      recap === undefined || recap === null ? null : recapSong(recap.slides, 0, { playingBefore });
     if (song === null) return null;
     if (song.item.source === "library") {
       if (!songHasFile(song.item.track)) {
@@ -147,9 +149,9 @@ export function useRecapMusic(
     )
       return null;
     return song.item;
-  }, [recap, index, isOnline, playingBefore, searched, ytMusicOn]);
+  }, [recap, isOnline, playingBefore, searched, ytMusicOn]);
 
-  // Whether the stories are held (or Share is open) as each step runs.
+  // Whether Share is open as each step runs.
   const held = useRef(paused);
 
   // The saved mute preference is applied only while this Recap holds the queue loan.
@@ -161,7 +163,7 @@ export function useRecapMusic(
     );
   }, [muted]);
 
-  // A new slide's song takes over; the same song goes on playing.
+  // A late match can start playing once the library recording is resolved.
   const played = useRef<string | null>(null);
   useEffect(() => {
     if (row === null) {
@@ -185,7 +187,7 @@ export function useRecapMusic(
     );
   }, [row]);
 
-  // Holding a slide pauses the music, letting go resumes it.
+  // The share preview pauses the music until it closes.
   useEffect(() => {
     if (held.current === paused) return;
     held.current = paused;
@@ -206,6 +208,12 @@ export function useRecapMusic(
   );
 
   return {
+    song:
+      row === null
+        ? null
+        : row.source === "library"
+          ? { title: row.track.title, artist: row.track.artist }
+          : { title: row.song.title, artist: ytSongArtist(row.song) },
     canMute: !playingBefore,
     muted,
     toggleMute: () => mutedSetting.set(!mutedSetting.get()),
