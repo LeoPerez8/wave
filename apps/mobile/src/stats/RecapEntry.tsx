@@ -1,0 +1,228 @@
+import {
+  RADIUS,
+  RECAP_FIELD_GROUND,
+  recapEntryField,
+  recapId,
+  recapTileLines,
+  recapTitle,
+  type RecapPeriod,
+} from "@wave/core";
+import { useState } from "react";
+import { Image, ScrollView, Text, useWindowDimensions, View } from "react-native";
+
+import { CELL, grid } from "@/catalog/grid";
+import { openRecap } from "@/library/routes";
+import { useLocalisation } from "@/localisation/localisation";
+import { Press } from "@/motion/Press";
+
+import { recapCardHeight } from "./recapAnnouncement";
+import { useRecapFieldUri, useRecapTint } from "./recapFields";
+
+/** A month's square tile; a year's spans two of them and the gap between. */
+const TILE = CELL * 18;
+const TILE_GAP = CELL * 1.5;
+
+/** How a box crops its field: the field's width over the box's, and where its band sits. */
+interface Crop {
+  readonly zoom: number;
+  readonly x: number;
+  readonly y: number;
+}
+
+const SQUARE_CROP: Crop = { zoom: 2.4, x: 0.35, y: 0.12 };
+const WIDE_CROP: Crop = { zoom: 1.5, x: 0.2, y: 0.18 };
+const BANNER_CROP: Crop = { zoom: 1.25, x: 0.3, y: 0.1 };
+
+/**
+ * A Recap's field (its posters' ground, turned to the theme) cropped to a
+ * `width` × `height` box around its iridescent band, darkened at the foot
+ * where the ink sits.
+ */
+function FieldCrop({
+  kind,
+  width,
+  height,
+  crop,
+}: {
+  kind: RecapPeriod["kind"];
+  width: number;
+  height: number;
+  crop: Crop;
+}) {
+  const uri = useRecapFieldUri(useRecapTint(recapEntryField(kind)));
+  const fieldWidth = width * crop.zoom;
+  const fieldHeight = (fieldWidth * 16) / 9;
+  return (
+    <View
+      pointerEvents="none"
+      style={{ position: "absolute", inset: 0, backgroundColor: RECAP_FIELD_GROUND }}
+    >
+      {uri !== undefined && width > 0 && (
+        <Image
+          source={{ uri }}
+          accessible={false}
+          resizeMode="stretch"
+          style={{
+            position: "absolute",
+            width: fieldWidth,
+            height: fieldHeight,
+            left: -(fieldWidth - width) * crop.x,
+            top: -(fieldHeight - height) * crop.y,
+          }}
+        />
+      )}
+      <View
+        style={{
+          position: "absolute",
+          inset: 0,
+          backgroundImage: [
+            {
+              type: "linear-gradient",
+              direction: "to top",
+              colorStops: [
+                { color: `${RECAP_FIELD_GROUND}D1`, positions: ["0%"] },
+                { color: `${RECAP_FIELD_GROUND}00`, positions: ["62%"] },
+              ],
+            },
+          ],
+        }}
+      />
+    </View>
+  );
+}
+
+/**
+ * Home's card for a new Recap (Core's `recapToAnnounce`), shown until it's
+ * opened: a banner on the Recap's field with the month (or year) large, in the
+ * field's pastel ink. Tapping it plays its stories.
+ */
+export function RecapCard({ period }: { period: RecapPeriod }) {
+  const { strings } = useLocalisation();
+  const { fontScale } = useWindowDimensions();
+  const { ink } = useRecapTint(recapEntryField(period.kind));
+  const [size, setSize] = useState({ width: 0, height: 0 });
+  const ready = strings.recap.ready[period.kind];
+  const [headline, ...rest] = recapTileLines(period, strings);
+  return (
+    <Press
+      accessibilityRole="button"
+      accessibilityLabel={`${ready}: ${recapTitle(period, strings)}`}
+      onPress={() => openRecap(period)}
+      haptic="selection"
+      onLayout={({ nativeEvent }) =>
+        setSize({ width: nativeEvent.layout.width, height: nativeEvent.layout.height })
+      }
+      style={{
+        borderRadius: RADIUS.recap,
+        overflow: "hidden",
+        justifyContent: "flex-end",
+        padding: CELL * 2,
+        minHeight: recapCardHeight(fontScale),
+      }}
+    >
+      <FieldCrop kind={period.kind} width={size.width} height={size.height} crop={BANNER_CROP} />
+      <Text
+        className="font-sans text-footnote font-medium text-on-recap"
+        style={{ color: ink, opacity: 0.86 }}
+      >
+        {ready}
+      </Text>
+      <Text
+        numberOfLines={1}
+        adjustsFontSizeToFit
+        minimumFontScale={0.6}
+        className="font-sans text-index font-bold text-on-recap"
+        style={{ color: ink, letterSpacing: -1, marginTop: CELL / 2 }}
+      >
+        {headline}
+      </Text>
+      <View
+        style={{
+          flexDirection: "row",
+          alignItems: "flex-end",
+          justifyContent: "space-between",
+          gap: CELL * 2,
+        }}
+      >
+        <Text
+          className="font-sans text-title3 font-bold text-on-recap"
+          style={{ color: ink, opacity: 0.86 }}
+        >
+          {rest.join(" ")}
+        </Text>
+        <Text
+          className="font-sans text-footnote font-medium text-on-recap shrink"
+          style={{ color: ink, opacity: 0.86, textAlign: "right" }}
+        >
+          {strings.recap.tapToWatch}
+        </Text>
+      </View>
+    </Press>
+  );
+}
+
+/**
+ * Stats' Recaps row: a tile for every Recap, newest first (each year ahead of
+ * its months), scrolling sideways to the screen's edges. Each tile crops its
+ * field: a year's spans two columns, a month's is square. Tapping one plays its
+ * stories.
+ */
+export function RecapsRow({ recaps }: { recaps: readonly RecapPeriod[] }) {
+  const { fontScale } = useWindowDimensions();
+  // Keep full month names readable as system type grows, on the catalog's cell grid.
+  const side = Math.ceil((TILE * Math.max(1, fontScale)) / CELL) * CELL;
+  return (
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      style={{ marginHorizontal: -grid.margin }}
+      contentContainerStyle={{ paddingHorizontal: grid.margin, gap: TILE_GAP }}
+    >
+      {recaps.map((period) => (
+        <RecapTile key={recapId(period)} period={period} side={side} />
+      ))}
+    </ScrollView>
+  );
+}
+
+function RecapTile({ period, side }: { period: RecapPeriod; side: number }) {
+  const { strings } = useLocalisation();
+  const { ink } = useRecapTint(recapEntryField(period.kind));
+  const year = period.kind === "year";
+  const width = year ? side * 2 + TILE_GAP : side;
+  return (
+    <Press
+      accessibilityRole="button"
+      accessibilityLabel={strings.recap.tileLabel(period)}
+      onPress={() => openRecap(period)}
+      haptic="selection"
+      style={{
+        borderRadius: RADIUS.recap,
+        overflow: "hidden",
+        justifyContent: "flex-end",
+        width,
+        minHeight: side,
+        padding: CELL * 1.5,
+      }}
+    >
+      <FieldCrop
+        kind={period.kind}
+        width={width}
+        height={side}
+        crop={year ? WIDE_CROP : SQUARE_CROP}
+      />
+      <Text
+        className="font-sans text-footnote font-medium text-on-recap"
+        style={{ color: ink, opacity: 0.86 }}
+      >
+        {strings.recap.kinds[period.kind]}
+      </Text>
+      <Text
+        className="font-sans text-title3 font-bold text-on-recap"
+        style={{ color: ink, marginTop: 2 }}
+      >
+        {recapTileLines(period, strings).join("\n")}
+      </Text>
+    </Press>
+  );
+}

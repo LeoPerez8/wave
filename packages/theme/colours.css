@@ -19,10 +19,10 @@
  *
  * Settings rows lead with plain glyphs in the secondary text tone.
  *
- * The `recap-*` colours are a Recap's own: its slides, its share image,
- * Stats' Recap tiles and Home's Recap card (Core's RECAP_COLOURS), the same
- * in both schemes, under white ink (`on-recap`, Core's RECAP_INK) that reads
- * as text, its quieter lines at 80% too.
+ * The `recap-*` colours are the desktop Recap's slides, tiles and card
+ * (Core's RECAP_COLOURS), the same in both schemes, under white ink
+ * (`on-recap`, Core's RECAP_INK) that reads as text, its quieter lines at 80%
+ * too. The phone's Recap takes the theme's hues instead (Core's recapTint).
  */
 @layer theme {
   :root {

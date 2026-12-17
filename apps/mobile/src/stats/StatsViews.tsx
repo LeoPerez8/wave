@@ -10,25 +10,18 @@ import IconChartBar from "@tabler/icons-react-native/IconChartBar";
 import {
   statsPeriods,
   discoverTrackId,
-  RADIUS,
-  recapId,
-  recapTileLines,
-  recapTitle,
   type Catalogue,
   type QueueContext,
-  type RecapPeriod,
   type RowMenuAction,
   type StatsPeriod,
 } from "@wave/core";
 import { useCallback, useMemo, type ReactElement } from "react";
-import { ScrollView, Text, useWindowDimensions, View } from "react-native";
+import { View } from "react-native";
 
 import { CELL, grid } from "@/catalog/grid";
 import { useChromeInset } from "@/chrome/chrome";
 import { EmptyState } from "@/components/EmptyState";
 import { SegmentedControl } from "@/components/SegmentedControl";
-import { openRecap } from "@/library/routes";
-import { Press } from "@/motion/Press";
 import { openOnlineAlbumActions } from "./onlineAlbumActions";
 import { playPlaylist } from "@/playback/actions";
 import { openAlbumActions, openArtistActions, type MenuOptions } from "@/playback/ActionsMenu";
@@ -37,7 +30,6 @@ import { mixedSongEntry, openMixedSongActions, runMixedSongSwipe } from "@/songs
 import { SongList, SongPreview } from "@/songs/SongList";
 
 import type { Ranked, StatsSong } from "./Stats";
-import { recapCardHeight } from "./recapAnnouncement";
 import {
   rankedAlbumKey,
   rankedAlbumsTarget,
@@ -389,98 +381,7 @@ export function RankedSongList({
   );
 }
 
-/** A Recap's tile on Stats' Recaps row. */
-const RECAP_TILE = { width: CELL * 17, height: CELL * 21 } as const;
-
-/**
- * A Recap's tile and Home's card stand a year's apart from the months' by
- * their label and "ready" line (the catalogue's `recap.kinds`, `recap.ready`)
- * and their colour: purple for a year, indigo for a month.
- */
-const RECAP_COLOUR: { readonly [K in RecapPeriod["kind"]]: string } = {
-  month: "bg-recap-indigo",
-  year: "bg-recap-purple",
-};
-
-/**
- * Home's card for a new Recap (Core's `recapToAnnounce`), shown until it's
- * opened. Tapping it plays its stories.
- */
-export function RecapCard({ period }: { period: RecapPeriod }) {
-  const { strings } = useLocalisation();
-  const { fontScale } = useWindowDimensions();
-  const ready = strings.recap.ready[period.kind];
-  const colour = RECAP_COLOUR[period.kind];
-  return (
-    <Press
-      accessibilityRole="button"
-      accessibilityLabel={`${ready}: ${recapTitle(period, strings)}`}
-      onPress={() => openRecap(period)}
-      haptic="selection"
-      className={colour}
-      style={{
-        borderRadius: RADIUS.recap,
-        padding: CELL * 2,
-        gap: CELL / 2,
-        minHeight: recapCardHeight(fontScale),
-      }}
-    >
-      <Text className="font-sans text-footnote font-semibold text-on-recap opacity-80">
-        {ready}
-      </Text>
-      <Text numberOfLines={1} className="font-sans text-title2 font-bold text-on-recap">
-        {recapTitle(period, strings)}
-      </Text>
-      <Text className="font-sans text-subheadline text-on-recap opacity-80">
-        {strings.recap.tapToWatch}
-      </Text>
-    </Press>
-  );
-}
-
-/**
- * Stats' Recaps row: a tile for every Recap, newest first (each year ahead
- * of its months), scrolling sideways to the screen's edges. Tapping one
- * plays its stories.
- */
-export function RecapsRow({ recaps }: { recaps: readonly RecapPeriod[] }) {
-  const { strings } = useLocalisation();
-  const { fontScale } = useWindowDimensions();
-  // Keep full month names readable as system type grows, on the catalog's cell grid.
-  const tileWidth = Math.ceil((RECAP_TILE.width * Math.max(1, fontScale)) / CELL) * CELL;
-  return (
-    <ScrollView
-      horizontal
-      showsHorizontalScrollIndicator={false}
-      style={{ marginHorizontal: -grid.margin }}
-      contentContainerStyle={{ paddingHorizontal: grid.margin, gap: CELL * 1.5 }}
-    >
-      {recaps.map((period) => (
-        <Press
-          key={recapId(period)}
-          accessibilityRole="button"
-          accessibilityLabel={strings.recap.tileLabel(period)}
-          onPress={() => openRecap(period)}
-          haptic="selection"
-          className={`justify-end ${RECAP_COLOUR[period.kind]}`}
-          style={{
-            borderRadius: RADIUS.recap,
-            width: tileWidth,
-            minHeight: RECAP_TILE.height,
-            padding: CELL * 1.5,
-          }}
-        >
-          <Text className="font-sans text-footnote font-semibold text-on-recap opacity-80">
-            {strings.recap.kinds[period.kind]}
-          </Text>
-          <Text className="font-sans text-title3 font-bold text-on-recap">
-            {recapTileLines(period, strings).join("\n")}
-          </Text>
-        </Press>
-      ))}
-    </ScrollView>
-  );
-}
+export { RecapCard, RecapsRow } from "./RecapEntry";
 
 /** A ranking's empty state: nothing was played enough to count in `period`. */
 export function NothingPlayed({ period }: { period: StatsPeriod }) {

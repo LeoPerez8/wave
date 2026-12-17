@@ -741,13 +741,21 @@ export {
   TONES,
   themeContrastIssues,
   RECAP_COLOURS,
-  RECAP_POSTER_INKS,
   RECAP_INK,
   SWITCH_COLOURS,
 } from "./theme.ts";
 export { createThemeColourBook, THEME_COLOUR_NAMES } from "./themeColourBook.ts";
 export type { ThemeColourBook } from "./themeColourBook.ts";
 export { hexToHsv, hsvToHex, parseColourText, parseHexColour, withOpacity } from "./colour.ts";
+export {
+  RECAP_FIELD_GROUND,
+  RECAP_FIELD_HUES,
+  hueRotateMatrix,
+  recapEntryField,
+  recapPosterField,
+  recapTint,
+} from "./recapTint.ts";
+export type { RecapField, RecapThemeInks, RecapTint } from "./recapTint.ts";
 export type { Hsv } from "./colour.ts";
 export { sha256Hex } from "./sha256.ts";
 export {

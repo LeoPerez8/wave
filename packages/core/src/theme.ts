@@ -119,8 +119,8 @@ export type RecapColour =
   "red" | "orange" | "green" | "blue" | "indigo" | "purple" | "pink" | "grey";
 
 /**
- * The colours a Recap's slides, its share image, Stats' Recap tiles and
- * Home's Recap card sit on; the shared colours.css declares them as
+ * The colours the desktop Recap's slides, share image, Stats tiles and Home
+ * card sit on (the phone's take the theme's hues, `recapTint`); the shared colours.css declares them as
  * `--color-recap-<name>`, the same in both schemes (a story keeps its colour
  * whatever the theme). They are a Recap's own and deep enough that the
  * white ink (`on-recap`, `RECAP_INK`) reads as text, its quieter lines at
@@ -136,9 +136,6 @@ export const RECAP_COLOURS: Readonly<Record<RecapColour, string>> = {
   pink: "#a8285e",
   grey: TONES[7],
 };
-
-/** Summary, artist and album ink on the fixed dark poster backgrounds. */
-export const RECAP_POSTER_INKS = ["#ffad99", "#c5b5ff", "#a6e6d8"] as const;
 
 /** The ink on every Recap colour. */
 export const RECAP_INK = "#ffffff";

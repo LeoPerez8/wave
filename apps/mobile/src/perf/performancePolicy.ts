@@ -1165,8 +1165,8 @@ export const OWN_PRESS: Record<string, Exception> = {
   "components/SettingsSwitch.tsx#SettingsSwitch": {
     reason: "A Settings switch row: the whole row toggles it and reads as one switch (#1681).",
   },
-  "stats/StatsViews.tsx#RecapCard": { reason: "A Recap's card on Stats opens that Recap." },
-  "stats/StatsViews.tsx#RecapsRow": { reason: "The row of Recap cards on Stats, each a target." },
+  "stats/RecapEntry.tsx#RecapCard": { reason: "Home's Recap banner opens that Recap." },
+  "stats/RecapEntry.tsx#RecapTile": { reason: "A Recap's tile on Stats opens that Recap." },
   "chrome/TabBar.tsx#TabFace": {
     reason: "A tab bar control: selected state and the long press that edits the tab bar.",
   },
@@ -1329,6 +1329,12 @@ export const BACKGROUND_JOBS: Record<string, { readonly turns: string }> = {
  * docs/performance/1358-frozen-tabs-memory.md.
  */
 export const MODULE_COLLECTIONS: Record<string, { readonly bound: string }> = {
+  "stats/recapFields.ts#drawn": {
+    bound: "at most 6 turned Recap fields (three fields under two themes), oldest dropped first",
+  },
+  "stats/recapFields.ts#drawing": {
+    bound: "at most the three Recap fields being drawn, each removed once it settles",
+  },
   "dj/soundDemand.ts#paths": {
     bound: "at most 160 Fix Songs paths, cleared on each pass and when online lookups stop",
   },
