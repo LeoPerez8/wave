@@ -25,6 +25,7 @@ import { View } from "react-native";
 
 import { CatalogLine } from "@/catalog/CatalogLine";
 import { CELL, grid } from "@/catalog/grid";
+import { SECTION_HEAD } from "@/catalog/sectionHead";
 import { useChromeInset } from "@/chrome/chrome";
 import { EmptyState } from "@/components/EmptyState";
 import { useLocalisation, currentLocalisation } from "@/localisation/localisation";
@@ -72,8 +73,12 @@ type Item = Entry | GroupHead;
 
 const isHead = (item: Item): item is GroupHead => "head" in item;
 
-/** A group head's height: 24dp under the list's intro for the first, 40dp under a group after. */
-const groupHeadHeight = (first: boolean): number => (first ? CELL * 6 : CELL * 8);
+/**
+ * A group head's height: a label head (`SECTION_HEAD`), with the first section's 24dp lead under
+ * the list's head instead of 40dp.
+ */
+const groupHeadHeight = (first: boolean): number =>
+  first ? SECTION_HEAD - CELL * 2 : SECTION_HEAD;
 
 const itemKey = (item: Item): string =>
   isHead(item) ? `group:${item.head.kind}` : favoriteEntryKey(item);
@@ -214,7 +219,10 @@ export function FavoritesList({ empty }: { empty: string }) {
   const sort = useSongSort("favorites");
   const byLastPlayed = sort.key === "lastPlayed";
   const history = useFavoritePlays(byLastPlayed);
-  const {starred, plays, latest} = useMemo(() => favoritePreview(favorites, history), [favorites, history]);
+  const { starred, plays, latest } = useMemo(
+    () => favoritePreview(favorites, history),
+    [favorites, history],
+  );
   const orderPlays = useOrderPlays(plays, sort);
   const entries = useMemo(
     () =>
@@ -355,21 +363,22 @@ function FavoriteRows({
   const onSongSwipe = useCallback((item: Item, action: RowMenuAction) => {
     if (!isHead(item)) swipeFavorite(item, action);
   }, []);
-  // Under Last played a song's line ends on when it last played ("Daft Punk · 1 year ago"),
-  // from the latest plays: a song that just played says so where it stands.
+  // Under Last played a played song's line ends on when it last played ("Daft Punk · 1 year
+  // ago"), from the latest plays: a song that just played says so where it stands.
   const decorateRow = useMemo(() => {
     if (lastPlayed === null) return undefined;
     const now = Date.now();
     return (row: ReactElement, item: Item) => {
       if (isHead(item)) return row;
+      // A song under Never played's head keeps its line: the head says it already.
       const at = favoriteLastPlayed(item, lastPlayed.plays);
-      const when =
-        at === undefined
-          ? strings.library.lastPlayedGroups.neverPlayed
-          : playedAgo(at, now, strings);
-      const line = (row as ReactElement<{ secondLine: string }>).props.secondLine;
-      return cloneElement(row as ReactElement<{ secondLine: string }>, {
-        secondLine: line === "" ? when : `${line} · ${when}`,
+      if (at === undefined) return row;
+      const when = playedAgo(at, now, strings);
+      type Decorated = ReactElement<{ accessibilityLabel: string; secondLineEnd?: string }>;
+      const label = (row as Decorated).props.accessibilityLabel;
+      return cloneElement(row as Decorated, {
+        secondLineEnd: when,
+        accessibilityLabel: `${label}, ${when}`,
       });
     };
   }, [lastPlayed, strings]);

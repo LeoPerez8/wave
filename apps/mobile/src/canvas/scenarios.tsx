@@ -27,7 +27,7 @@ import { openSearch } from "@/search/queryRequest";
 import { router } from "expo-router";
 import { grid } from "@/catalog/grid";
 import { COLLABORATION_SCENARIOS } from "./collaborationScenarios";
-import { SCREEN_SCENARIOS } from "./screenScenarios";
+import { releaseNoticeSaid, SCREEN_SCENARIOS } from "./screenScenarios";
 import { waitForControl } from "./waitFor";
 
 /** The Library row each target rule picks; a rule without its row type fails to compile. */
@@ -60,6 +60,10 @@ type TargetedScenarios = {
 };
 
 export type CanvasScenario = UntargetedScenario | TargetedScenarios[CanvasTargetRule];
+
+/** Favorites' Last played, oldest first and newest first. */
+const OLDEST_PLAYED: SongSort = { key: "lastPlayed", descending: false };
+const NEWEST_PLAYED: SongSort = { key: "lastPlayed", descending: true };
 
 /** Every scenario uses the real route and the same openers as its controls. */
 export const CANVAS_SCENARIOS: readonly CanvasScenario[] = [
@@ -128,7 +132,10 @@ export const CANVAS_SCENARIOS: readonly CanvasScenario[] = [
     shows: "Favorites' Sort card under its button: Last played after Date starred, Oldest leading.",
     route: "/library/favorites",
     target: null,
-    open: () => openFavoritesSortCard(),
+    open: async () => {
+      await releaseNoticeSaid();
+      await openFavoritesSortCard();
+    },
   },
   {
     name: "favorites-sort-card-last-played",
@@ -136,63 +143,39 @@ export const CANVAS_SCENARIOS: readonly CanvasScenario[] = [
     route: "/library/favorites",
     target: null,
     open: async () => {
+      await releaseNoticeSaid();
       setSongSort("favorites", OLDEST_PLAYED);
       await openFavoritesSortCard();
     },
   },
-  {
-    name: "favorites-last-played-oldest",
-    shows: "Favorites by Last played, oldest first: Never played's head and its songs on top.",
-    route: "/library/favorites",
-    target: null,
-    open: async () => setSongSort("favorites", OLDEST_PLAYED),
-  },
-  {
-    name: "favorites-last-played-newest",
-    shows: "Most recent first.",
-    route: "/library/favorites",
-    target: null,
-    open: async () => {setSongSort("favorites", {key:"lastPlayed",descending:true});},
-  },
-  {
-    name: "favorites-last-played-just-now",
-    shows: "A new play updates the line in place.",
-    route: "/library/favorites",
-    target: null,
-    open: async () => {setSongSort("favorites", OLDEST_PLAYED);},
-  },
-  {
-    name: "favorites-last-played-files",
-    shows: "Favorites without files, matched by video and recording.",
-    route: "/library/favorites",
-    target: null,
-    open: async () => {setSongSort("favorites", OLDEST_PLAYED);},
-  },
-  {
-    name: "favorites-last-played-never",
-    shows: "No listening history.",
-    route: "/library/favorites",
-    target: null,
-    open: async () => {setSongSort("favorites", OLDEST_PLAYED);},
-  },
-  {
-    name: "favorites-last-played-search",
-    shows: "Search within Favorites.",
-    route: "/library/favorites",
-    target: null,
-    open: async () => {setSongSort("favorites", OLDEST_PLAYED);
-      const input = await waitFor(()=>document.querySelector("input") ?? undefined);
-      input.focus();
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value")?.set?.call(input,"Muse");
-      input.dispatchEvent(new Event("input",{bubbles:true}));},
-  },
-  {
-    name: "favorites-last-played-imported",
-    shows: "Estimated last plays from BlackPlayer.",
-    route: "/library/favorites",
-    target: null,
-    open: async () => {setSongSort("favorites", OLDEST_PLAYED);},
-  },
+  lastPlayedScenario(
+    "oldest",
+    "Favorites by Last played, oldest first: Never played's head and its songs on top.",
+  ),
+  lastPlayedScenario(
+    "newest",
+    "Favorites by Last played, newest first: Played first, Never played at the end.",
+    NEWEST_PLAYED,
+  ),
+  lastPlayedScenario(
+    "just-now",
+    "Oldest first while open: the oldest song just played keeps its place, its line says just now.",
+  ),
+  lastPlayedScenario(
+    "files",
+    "Oldest first with favorites without a file: one by its video, one by its recording key.",
+  ),
+  lastPlayedScenario("never", "Oldest first with no counted play: one Never played group."),
+  lastPlayedScenario(
+    "search",
+    "Oldest first, searching Favorites: groups kept, a group with no match left out.",
+    OLDEST_PLAYED,
+    () => findInFavorites("Muse"),
+  ),
+  lastPlayedScenario(
+    "imported",
+    "Oldest first with BlackPlayer's imported plays: estimated dates years back.",
+  ),
   {
     name: "discover-card-open",
     shows: "Adjust recommendations' card from Home's title: its sliders, then Mood with none on.",
@@ -291,8 +274,45 @@ const visible = (element: HTMLElement): boolean => {
   return rect.width > 0 && rect.height > 0 && rect.bottom > 0 && rect.top < innerHeight;
 };
 const buttons = () => [...document.querySelectorAll<HTMLElement>('[role="button"]')];
-/** Favorites' Last played, oldest first. */
-const OLDEST_PLAYED: SongSort = { key: "lastPlayed", descending: false };
+
+/**
+ * Favorites under Last played, `favorites-last-played-<history>`: [history] names the listening
+ * history `favoritePreview.web.ts` gives the snapshot's favorites.
+ */
+function lastPlayedScenario(
+  history: string,
+  shows: string,
+  sort: SongSort = OLDEST_PLAYED,
+  then?: () => Promise<void>,
+): CanvasScenario {
+  return {
+    name: `favorites-last-played-${history}`,
+    shows,
+    route: "/library/favorites",
+    target: null,
+    open: async () => {
+      await releaseNoticeSaid();
+      setSongSort("favorites", sort);
+      await then?.();
+    },
+  };
+}
+
+/**
+ * Types [query] in Favorites' search field, as the keyboard would, once Last played's groups are
+ * up: the list mounts again when its plays arrive, which would clear an earlier query.
+ */
+const findInFavorites = async (query: string): Promise<void> => {
+  const heads = currentLocalisation().strings.library.lastPlayedGroups;
+  const head = heads.played("").trim();
+  await waitFor(() =>
+    document.body.innerText.toUpperCase().includes(head.toUpperCase()) ? true : null,
+  );
+  const input = await waitFor(() => document.querySelector("input") ?? undefined);
+  input.focus();
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(input, query);
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+};
 
 /** Favorites' Sort card under its button, as a tap opens it. */
 const openFavoritesSortCard = async (): Promise<void> => {

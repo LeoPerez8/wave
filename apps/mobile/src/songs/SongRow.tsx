@@ -66,6 +66,11 @@ export interface SongRowActions {
    * grip, Up Next's remove and grip). Keep the node stable, or the row renders again.
    */
   readonly accessory?: ReactNode;
+  /**
+   * A short fact after the second line ("1 year ago" under Favorites' Last played), never cut
+   * off: a long credit shortens before it.
+   */
+  readonly secondLineEnd?: string | undefined;
   /** How much of the row's end its drag handle takes, in dp: no swipe begins there. */
   readonly handleWidth?: number | undefined;
   /** In a collaborative playlist, the initial of who added the song, at the row's end. */
@@ -241,11 +246,24 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
             {props.secondLine !== "" || !props.oneLine ? (
               <View className="flex-row items-center" style={{ gap: CELL / 2 }}>
                 {props.downloadedMark === "secondLine" && (
-                  <IconCircleArrowDownFilled size={STATE_MARK} color={glyph(accent)} />
+                  // In a View, which never shrinks: a credit beside an end fills the line.
+                  <View>
+                    <IconCircleArrowDownFilled size={STATE_MARK} color={glyph(accent)} />
+                  </View>
                 )}
-                <Text variant="body" tone="secondary" numberOfLines={1} className="flex-1">
+                <Text
+                  variant="body"
+                  tone="secondary"
+                  numberOfLines={1}
+                  className={props.secondLineEnd === undefined ? "flex-1" : "shrink"}
+                >
                   {props.secondLine}
                 </Text>
+                {props.secondLineEnd !== undefined && (
+                  <Text variant="body" tone="secondary" numberOfLines={1} style={{ flexShrink: 0 }}>
+                    {props.secondLine === "" ? props.secondLineEnd : `· ${props.secondLineEnd}`}
+                  </Text>
+                )}
               </View>
             ) : null}
             {props.progress !== null && (

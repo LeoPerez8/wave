@@ -34,7 +34,6 @@ export const libraryPtBr: typeof libraryEn = {
   lastPlayedGroups: {
     never: (count: string) => `Nunca tocadas · ${count}`,
     played: (count: string) => `Já tocadas · ${count}`,
-    neverPlayed: "nunca tocada",
   },
   loadingList: {
     songs: "Carregando músicas",

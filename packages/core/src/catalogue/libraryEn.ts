@@ -47,11 +47,10 @@ export const libraryEn = {
   songsAppearAsFound: "Songs appear here as Wave finds them.",
   noSongsIn: (folders: string): string => `Wave didn't find any songs in ${folders}.`,
   noFavorites: "No favorites yet",
-  /** Favorites under Last played: the group heads, and a never-played song's second line. */
+  /** Favorites under Last played: its group heads. */
   lastPlayedGroups: {
     never: (count: string) => `Never played · ${count}`,
     played: (count: string) => `Played · ${count}`,
-    neverPlayed: "never played",
   },
   loadingList: {
     songs: "Loading songs",
