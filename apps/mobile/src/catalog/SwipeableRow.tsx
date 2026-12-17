@@ -390,6 +390,9 @@ export function SwipeableRow({
         width.set(measured);
       }}
       onTouchStart={active && !uncovering ? () => setUncovering(true) : undefined}
+      // Its own native view always: once the touch listener above goes, Fabric would flatten it
+      // mid-touch, reparenting the gesture detector, which cancels the swipe into a tap (#2346).
+      collapsable={false}
     >
       {uncovering || clear ? (
         <Edges swipe={swipe} clear={clear} offsetX={offsetX} width={width} />
