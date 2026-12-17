@@ -1,5 +1,6 @@
 import { canvasDevice, type CanvasParams } from "@wave/core";
 import { Appearance, Dimensions } from "react-native";
+import { seedFilmGrainTheme, startFilmGrain } from "./filmGrain";
 import { Storage } from "./kvStore";
 
 /** Apply the URL before the router or any screen is imported. */
@@ -41,4 +42,8 @@ export const applyCanvasVariants = (params: CanvasParams): void => {
     #root::after { bottom: 0; height: ${device.insets.bottom}px; }
   `;
   document.head.append(style);
+
+  // Mock: film grain on Teal + Gold over Graphite (canvas only).
+  seedFilmGrainTheme();
+  startFilmGrain();
 };
