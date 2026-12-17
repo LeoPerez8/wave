@@ -21,6 +21,8 @@ export const grid = {
   gutter: CELL * 2,
   /** Height of a track or entry row. */
   row: CELL * 7,
+  /** Height of a one-line track row: an album's track credited as the album (Core's `oneLine`). */
+  lineRow: CELL * 6,
   /** Width of a numbered row's leading cell (track number, missing). */
   stateCell: CELL * 4,
   /** Width of a ranking's number before its cover (the artist page's Popular): two digits. */

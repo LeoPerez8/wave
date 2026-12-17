@@ -410,3 +410,78 @@ test("Library rows read in Portuguese: unavailable entries, song cards and loadi
     "Carregando música",
   );
 });
+
+const albumTrack = { ...librarySong, artist: "Supercombo", title: "Matagal" };
+const onAlbum = (credit: string, compilation = false) =>
+  ({ leading: { kind: "trackNumber", number: 1 }, album: { credit, compilation } }) as const;
+
+test("an album's track credited exactly as the album shows on one line, its credit still heard", () => {
+  const view = songRowView({ kind: "library", song: albumTrack }, onAlbum("Supercombo"));
+  assert.equal(view.oneLine, true);
+  assert.equal(view.secondLine, "");
+  assert.equal(view.accessibilityLabel, "Matagal, Supercombo, downloaded");
+});
+
+test("a track with features, another order or another credit keeps its two lines", () => {
+  for (const [artist, album] of [
+    ["Supercombo feat. Lucas Silveira", "Supercombo"],
+    ["Supercombo (feat. Lucas Silveira)", "Supercombo"],
+    ["Fresno & Supercombo", "Supercombo & Fresno"],
+    ["Fresno", "Supercombo"],
+    ["supercombo", "Supercombo"],
+  ] as const) {
+    const view = songRowView({ kind: "library", song: { ...albumTrack, artist } }, onAlbum(album));
+    assert.equal(view.oneLine, false, artist);
+    assert.equal(view.secondLine, artist);
+  }
+});
+
+test("a compilation's tracks keep two lines even when credited as the album", () => {
+  const view = songRowView(
+    { kind: "library", song: { ...albumTrack, artist: "Various Artists" } },
+    onAlbum("Various Artists", true),
+  );
+  assert.equal(view.oneLine, false);
+  assert.equal(view.secondLine, "Various Artists");
+});
+
+test("rows off an album's page keep two lines", () => {
+  const view = songRowView({ kind: "library", song: albumTrack });
+  assert.equal(view.oneLine, false);
+  assert.equal(view.secondLine, "Supercombo");
+});
+
+test("an album's streamed song credited as the album shows on one line", () => {
+  const song = {
+    videoId: "abc",
+    title: "Menino",
+    artists: ["Supercombo"],
+    album: "Amianto",
+    durationMs: 160000,
+    artworkUrl: null,
+    explicit: false,
+  };
+  assert.equal(songRowView({ kind: "ytMusic", song }, onAlbum("Supercombo")).oneLine, true);
+  assert.equal(
+    songRowView(
+      { kind: "ytMusic", song: { ...song, artists: ["Supercombo", "Fresno"] } },
+      onAlbum("Supercombo"),
+    ).oneLine,
+    false,
+  );
+});
+
+test("a one-line track keeps its height and shows a download or a missing file under its title", () => {
+  const downloading = songRowView(
+    { kind: "missing", song: albumTrack },
+    { ...onAlbum("Supercombo"), download: { kind: "downloading", received: 25, total: 100 } },
+  );
+  assert.equal(downloading.oneLine, true);
+  assert.equal(downloading.secondLine, "Downloading · 25%");
+  const gone = songRowView(
+    { kind: "library", song: albumTrack },
+    { ...onAlbum("Supercombo"), fileNotFound: true },
+  );
+  assert.equal(gone.oneLine, true);
+  assert.equal(gone.secondLine, "File not found");
+});
