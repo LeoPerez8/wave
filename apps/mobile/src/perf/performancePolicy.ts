@@ -1247,7 +1247,7 @@ export const OWN_PRESS: Record<string, Exception> = {
   },
   "songs/SongList.tsx#DiscHead": {
     reason:
-      "A multi-disc album's disc head: its catalog line is a heading whose long press opens the disc's menu, as its ⋯ IconButton does (#2393).",
+      "A multi-disc album's disc head: its body-size title is a heading whose long press opens the disc's menu, as its ⋯ IconButton does (#2393).",
   },
   "share/ShareDestinations.tsx#ShareDestinations": {
     reason:
