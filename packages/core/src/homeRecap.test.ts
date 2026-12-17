@@ -24,10 +24,10 @@ test("a discovered Recap survives a restart and is announced on opening unless a
   );
 });
 
-test("a cached year from an earlier release waits for local midnight on December 18", () => {
+test("a cached year from an earlier release waits for local midnight on December 17", () => {
   const year = { kind: "year", year: 2026 } as const;
   const stored = storedKnownRecaps([year, september]);
-  const release = new Date(2026, 11, 18).getTime();
+  const release = new Date(2026, 11, 17).getTime();
   assert.deepEqual(parseKnownRecaps(stored, release - 1), [september]);
   assert.deepEqual(parseKnownRecaps(stored, release), [year, september]);
 });

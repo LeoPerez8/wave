@@ -24,12 +24,12 @@ import { GenrePodium } from "@/stats/GenrePodium";
 import {
   NothingPlayed,
   PeriodTabs,
-  RecapsRow,
   RankedAlbums,
   RankedArtists,
   RankedSongs,
   statsSongsContext,
 } from "@/stats/StatsViews";
+import { RecapsRow } from "@/stats/RecapEntry";
 import { PageTopGradient } from "@/pageGradient/PageGradient";
 
 /**

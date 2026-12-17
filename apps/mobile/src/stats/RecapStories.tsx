@@ -4,7 +4,7 @@ import IconShare3 from "@tabler/icons-react-native/IconShare3";
 import IconVolume from "@tabler/icons-react-native/IconVolume";
 import IconVolumeOff from "@tabler/icons-react-native/IconVolumeOff";
 import IconX from "@tabler/icons-react-native/IconX";
-import { ICON, TONES, RECAP_POSTER_INKS, recapTitle } from "@wave/core";
+import { ICON, TONES, recapPosterField, recapTitle } from "@wave/core";
 import { StatusBar } from "expo-status-bar";
 import { useRef, useState } from "react";
 import { ActivityIndicator, ScrollView, Text, View, type ScrollViewInstance } from "react-native";
@@ -21,6 +21,7 @@ import { useThemeColor } from "@/theme/useThemeColor";
 import { posterPages, posterRail, sharedPageIndex } from "./posterRail";
 import { useRecapMusic } from "./recapMusic";
 import { RecapPoster } from "./RecapPoster";
+import { useRecapTint } from "./recapFields";
 import { RecapSharePreview } from "./RecapShare";
 import type { LoadedRecap } from "./Stats";
 
@@ -53,7 +54,7 @@ export function RecapStories({
   const backdrop = TONES[11];
   const pages = posterPages(recap?.slides.map((slide) => slide.kind) ?? []);
   const selected = pages[index] ?? 0;
-  const tint = RECAP_POSTER_INKS[selected] ?? RECAP_POSTER_INKS[0];
+  const tint = useRecapTint(recapPosterField(selected)).ink;
   const titles = recap?.period.kind === "month" ? copy.monthlyPosterTitles : copy.posterTitles;
   const rail = posterRail(area.width, area.height, pages.length);
   const returnIndex = sharedPageIndex(pages, sharedPoster ?? 0);

@@ -393,13 +393,17 @@ the theme ground. This is separate from Now Playing's longer artwork gradient.
 
 Recap is a full-screen collection of three manually paged music posters. Keep the 9:16
 composition identical in the viewer and export. Anchor the artwork in a grainy iridescent
-field above a dark, quiet reading area. Use one pastel ink per poster, bold Inter for the
+field above a dark, quiet reading area. Use one pastel ink per poster, from its field's theme hue, bold Inter for the
 main figures and titles, lighter labels and ranks, and the Wave mark and period at the foot.
 A hint of the neighbouring posters, dots and arrows show where to go. Nothing advances on a
 timer. Keep playback and sharing as specified in the Recap section of the product spec.
 
-Entry tiles and the ready card retain the fixed `recap-*` fields, `on-recap` ink and
-16dp `recap` corner. A monthly tile separates month and year into two localized lines.
+The fields follow the theme (#2361): Core's `recapTint` turns each field's hue to the primary
+(summary, album, a month's entry) or the secondary (artist, a year's entry), with a pastel ink of
+that hue; a white or grey theme ink gives Wave's teal or ember. Entry tiles and the ready card are
+crops of the same fields with a dark scrim at the foot and the 16dp `recap` corner: a month's
+tile is square, a year's spans two, and the ready card is a banner with the month large. A
+monthly tile separates month and year into two localized lines.
 Use concrete songs, artists, time and periods, without invented awards or promotional claims.
 
 ## Settings organization

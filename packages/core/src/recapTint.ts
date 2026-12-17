@@ -1,0 +1,142 @@
+/**
+ * A Recap's colours follow the theme (#2361). Its posters, Stats' Recap tiles
+ * and Home's Recap card sit on grainy iridescent fields (`recap-*.jpg` in the
+ * app), each drawn once with its hue turned to the theme's: the summary and
+ * album fields to the primary (accent), the artist field to the secondary
+ * (highlight). The ink is a pastel of that hue.
+ */
+
+import { hexToHsv, hsvToHex, toOklch } from "./colour.ts";
+import { DEFAULT_THEME } from "./theme.ts";
+
+/** The three poster fields, in the posters' order. */
+export type RecapField = "summary" | "artist" | "album";
+
+const POSTER_FIELDS: readonly RecapField[] = ["summary", "artist", "album"];
+
+/** Each field image's band colour: the mean of its saturated pixels, as drawn in its JPG. */
+export const RECAP_FIELD_COLOURS: Readonly<Record<RecapField, string>> = {
+  summary: "#b96b71",
+  artist: "#9376a4",
+  album: "#598299",
+};
+
+/** The fields' dark reading area, under the iridescent band, where the ink sits. */
+export const RECAP_FIELD_GROUND = "#181619";
+
+/** A field turned to a theme hue, with the ink that goes on it. */
+export interface RecapTint {
+  readonly field: RecapField;
+  /** The theme hue the field takes, in degrees. */
+  readonly hue: number;
+  /** The whole degrees to turn the field's hue by, -179 to 180. */
+  readonly rotation: number;
+  /** A pastel of `hue`, for text and the Wave mark. */
+  readonly ink: string;
+}
+
+/** The theme's primary and secondary as they draw: the accent and highlight tokens. */
+export interface RecapThemeInks {
+  readonly accent: string;
+  readonly highlight: string;
+}
+
+/** Below this OKLCH chroma an ink reads as white or grey: it has no hue to give. */
+const GREY = 0.03;
+
+const hueOf = (colour: string, fallback: string): number =>
+  hexToHsv(toOklch(colour).c < GREY ? fallback : colour).h;
+
+/** The pastel ink of a hue: light enough to read on the fields' dark ground. */
+const pastel = (hue: number): string => hsvToHex({ h: hue, s: 0.36, v: 1 });
+
+/**
+ * A field's colours under the theme: summary and album take the accent, the
+ * artist field the highlight. A white or grey ink (the default theme) falls
+ * back to Wave's teal or ember.
+ */
+export const recapTint = (field: RecapField, theme: RecapThemeInks): RecapTint => {
+  const hue =
+    field === "artist"
+      ? hueOf(theme.highlight, DEFAULT_THEME.dark.highlight)
+      : hueOf(theme.accent, DEFAULT_THEME.dark.accent);
+  return { field, hue, rotation: turnTo(RECAP_FIELD_COLOURS[field], hue), ink: pastel(hue) };
+};
+
+const hueGap = (a: number, b: number): number => Math.abs(((a - b + 540) % 360) - 180);
+
+/** `colour` through a colour matrix (`hueRotateMatrix`'s layout), clamped to sRGB. */
+export const applyColourMatrix = (colour: string, matrix: readonly number[]): string => {
+  const [r, g, b] = [1, 3, 5].map((i) => Number.parseInt(colour.slice(i, i + 2), 16) / 255) as [
+    number,
+    number,
+    number,
+  ];
+  const channel = (row: number) =>
+    Math.min(1, Math.max(0, matrix[row]! * r + matrix[row + 1]! * g + matrix[row + 2]! * b));
+  return `#${[0, 5, 10]
+    .map((row) =>
+      Math.round(channel(row) * 255)
+        .toString(16)
+        .padStart(2, "0"),
+    )
+    .join("")}`;
+};
+
+/**
+ * The whole degrees (-179 to 180) that turn `colour` to `hue`. The matrix keeps
+ * luminance, so its turn isn't the hue difference: the turn is the one that
+ * lands the field's band colour nearest `hue`.
+ */
+const turnTo = (colour: string, hue: number): number => {
+  let best = 0;
+  let bestGap = Number.POSITIVE_INFINITY;
+  for (let turn = -179; turn <= 180; turn += 1) {
+    const gap = hueGap(hexToHsv(applyColourMatrix(colour, hueRotateMatrix(turn))).h, hue);
+    if (gap < bestGap) {
+      best = turn;
+      bestGap = gap;
+    }
+  }
+  return best;
+};
+
+/** The field of the poster at `index` (summary, artist, album). */
+export const recapPosterField = (index: number): RecapField =>
+  POSTER_FIELDS[index] ?? POSTER_FIELDS[0]!;
+
+/** The field a Recap's tile and Home card show: a month's summary, a year's artist field. */
+export const recapEntryField = (kind: "month" | "year"): RecapField =>
+  kind === "year" ? "artist" : "summary";
+
+/**
+ * A hue rotation as a 4×5 colour matrix, row-major (Skia's `ColorFilter.MakeMatrix`,
+ * the same as SVG's `feColorMatrix type="hueRotate"`). Greys stay grey.
+ */
+export const hueRotateMatrix = (degrees: number): number[] => {
+  const a = (degrees * Math.PI) / 180;
+  const c = Math.cos(a);
+  const s = Math.sin(a);
+  return [
+    0.213 + c * 0.787 - s * 0.213,
+    0.715 - c * 0.715 - s * 0.715,
+    0.072 - c * 0.072 + s * 0.928,
+    0,
+    0,
+    0.213 - c * 0.213 + s * 0.143,
+    0.715 + c * 0.285 + s * 0.14,
+    0.072 - c * 0.072 - s * 0.283,
+    0,
+    0,
+    0.213 - c * 0.213 - s * 0.787,
+    0.715 - c * 0.715 + s * 0.715,
+    0.072 + c * 0.928 + s * 0.072,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+  ];
+};
