@@ -21,6 +21,10 @@ export const grid = {
   gutter: CELL * 2,
   /** Height of a track or entry row. */
   row: CELL * 7,
+  /** Height of one of the Library tab's entry rows (Playlists … Followed artists), denser (#2367). */
+  libraryEntry: CELL * 6,
+  /** Height of a one-line track row: an album's track credited as the album (Core's `oneLine`). */
+  lineRow: CELL * 6,
   /** Width of a numbered row's leading cell (track number, missing). */
   stateCell: CELL * 4,
   /** Width of a ranking's number before its cover (the artist page's Popular): two digits. */
@@ -43,4 +47,19 @@ export const grid = {
 } as const;
 
 /** The width a layout pass gave a view. */
+/** Body text's line height at font scale 1: a song row's title and its second line. */
+const BODY_LINE = 22;
+/** A download's progress bar under a row's second line. */
+const PROGRESS_BAR = 2;
+
+/**
+ * A song row's height at [fontScale]: a one-line row (Core's `oneLine`) is `grid.lineRow` while
+ * its title, a download's or a missing file's line and the progress bar fit in it, and two-line
+ * height once larger text no longer does, so nothing under the title clips.
+ */
+export const songRowHeight = (oneLine: boolean, fontScale: number): number =>
+  oneLine && BODY_LINE * 2 * Math.max(1, fontScale) + PROGRESS_BAR <= grid.lineRow
+    ? grid.lineRow
+    : grid.row;
+
 export const widthOf = (event: LayoutChangeEvent): number => event.nativeEvent.layout.width;

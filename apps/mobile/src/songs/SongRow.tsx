@@ -14,12 +14,17 @@ import {
 } from "@wave/core";
 import * as Haptics from "expo-haptics";
 import { memo, useCallback, useMemo, type ReactNode } from "react";
-import { View, type AccessibilityActionEvent, type AccessibilityActionInfo } from "react-native";
+import {
+  useWindowDimensions,
+  View,
+  type AccessibilityActionEvent,
+  type AccessibilityActionInfo,
+} from "react-native";
 
 import { Artwork } from "@/catalog/Artwork";
 import { Text } from "@/components/Text";
 import { ExplicitBadge } from "@/catalog/ExplicitBadge";
-import { CELL, grid } from "@/catalog/grid";
+import { CELL, grid, songRowHeight } from "@/catalog/grid";
 import { MEMBER_CIRCLE_ROW, MemberCircle } from "@/catalog/MemberCircle";
 import { useLocalisation } from "@/localisation/localisation";
 import { RankNumber } from "@/catalog/RankNumber";
@@ -94,6 +99,7 @@ const WIDE_TRAILING = { minWidth: CELL * 9, textAlign: "right" } as const;
 /** One memoized song leaf. Its list owns all changing stores and menu planning. */
 export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRowActions) {
   useRenderCount("SongRow");
+  const { fontScale } = useWindowDimensions();
   const [highlight, tertiary, accent, disabledGlyph] = useThemeColor([
     "highlight",
     "tertiary",
@@ -171,7 +177,10 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
       {...actions}
       depth={0.015}
     >
-      <View className="flex-row items-center" style={{ height: grid.row, gap: CELL * 1.5 }}>
+      <View
+        className="flex-row items-center"
+        style={{ height: songRowHeight(props.oneLine, fontScale), gap: CELL * 1.5 }}
+      >
         {props.selecting && (
           <View className="items-center" style={{ width: grid.stateCell }}>
             {props.checked ? (
@@ -199,7 +208,7 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
             <Artwork uri={props.artworkUri} size={CELL * 5} radius={RADIUS.row} />
           )
         ) : !props.fileNotFound && props.number !== undefined ? (
-          <RankNumber rank={props.number} top={props.top} />
+          <RankNumber rank={props.number} top={props.top} small={props.leading === "trackNumber"} />
         ) : (
           <View className="items-center" style={{ width: grid.stateCell }}>
             {props.fileNotFound && fileIcon}
@@ -227,17 +236,31 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
               {props.playing && <WavyUnderline />}
             </View>
             {props.explicit && <ExplicitBadge />}
-          </View>
-          <View className="flex-row items-center" style={{ gap: CELL / 2 }}>
-            {props.downloaded && (
+            {/* A one-line row with no second line keeps its downloaded mark beside the title. */}
+            {props.downloadedMark === "title" && (
               <IconCircleArrowDownFilled size={STATE_MARK} color={glyph(accent)} />
             )}
-            <Text variant="body" tone="secondary" numberOfLines={1} className="flex-1">
-              {props.secondLine}
-            </Text>
           </View>
+          {/* A one-line row's second line shows only a download or a missing file. */}
+          {props.secondLine !== "" || !props.oneLine ? (
+            <View className="flex-row items-center" style={{ gap: CELL / 2 }}>
+              {props.downloadedMark === "secondLine" && (
+                <IconCircleArrowDownFilled size={STATE_MARK} color={glyph(accent)} />
+              )}
+              <Text variant="body" tone="secondary" numberOfLines={1} className="flex-1">
+                {props.secondLine}
+              </Text>
+            </View>
+          ) : null}
           {props.progress !== null && (
-            <View className="bg-separator" style={{ height: 2, marginTop: CELL / 2 }}>
+            <View
+              className="bg-separator"
+              // Two lines and the bar fit a one-line row's 48dp without the gap.
+              style={{
+                height: 2,
+                marginTop: songRowHeight(props.oneLine, fontScale) === grid.lineRow ? 0 : CELL / 2,
+              }}
+            >
               <View
                 className="bg-accent"
                 style={{ height: 2, width: `${Math.round(props.progress * 100)}%` }}

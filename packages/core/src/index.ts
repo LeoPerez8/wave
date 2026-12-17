@@ -113,6 +113,7 @@ export type {
   SongRowFiles,
   SongRowLibrarySong,
   SongRowArtwork,
+  AlbumCredit,
 } from "./songRowView.ts";
 export { shuffleLabelForm } from "./listActions.ts";
 export type { PlayShuffleRoom, ShuffleLabelForm } from "./listActions.ts";
@@ -235,12 +236,16 @@ export { elapsedWavePath } from "./elapsedWave.ts";
 export type { ElapsedWave } from "./elapsedWave.ts";
 export {
   contrastRatio,
+  cornerGround,
   crossfadeGround,
+  groundColourAt,
   groundGradient,
+  groundTops,
   lyricsDimOpacity,
   NOW_PLAYING_FADE,
   PAGE_TOP_FADE,
   paletteGradient,
+  plainGround,
   sameGround,
   topButtonInk,
 } from "./palette.ts";
@@ -248,6 +253,8 @@ export type {
   ArtworkPalette,
   Gradient,
   GradientTheme,
+  Ground,
+  GroundCorner,
   GroundFade,
   GroundGradient,
   GroundLayers,

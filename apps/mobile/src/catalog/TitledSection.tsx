@@ -16,6 +16,7 @@ export function TitledSection({
   selecting = false,
   status,
   first = false,
+  top,
   label = false,
   children,
 }: {
@@ -32,6 +33,8 @@ export function TitledSection({
   status?: string | undefined;
   /** The first section sits closer to the large title. */
   first?: boolean;
+  /** Space above the section in place of the usual (the Library's compact shelf's). */
+  top?: number | undefined;
   /**
    * A label (the catalog line, 8dp over its group) instead of a title, for a section on a
    * screen the owner opens to find a row: a playlist's Recommended songs (#1956).
@@ -42,7 +45,7 @@ export function TitledSection({
   const { fontScale } = useWindowDimensions();
   const actionLineHeight = (label ? CELL * 2 : 26) * Math.max(1, fontScale);
   return (
-    <View style={{ marginTop: first ? CELL : CELL * 5, gap: label ? CELL : CELL * 1.5 }}>
+    <View style={{ marginTop: top ?? (first ? CELL : CELL * 5), gap: label ? CELL : CELL * 1.5 }}>
       {/* A button beside the title centres on its line, so a ▷ taller than the line doesn't rise above it. */}
       <View className="flex-row items-center justify-between" style={{ minHeight: CELL * 2 }}>
         <View className="flex-1 flex-row items-end" style={{ gap: CELL }}>

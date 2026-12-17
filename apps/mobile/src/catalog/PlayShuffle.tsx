@@ -126,16 +126,35 @@ export function HeadActionButton({ action }: { action: HeadAction }) {
 export function LineWithActions({
   children,
   actions,
+  centred = false,
 }: {
   children: ReactNode;
   /** Head actions, the sort button, a playlist's ⋯: left out or null when there are none. */
   actions?: ReactNode;
+  /**
+   * The line is centred on the screen (an album's back cover): an empty cell as wide as the
+   * actions mirrors them at the start, so the text stays on the screen's centre.
+   */
+  centred?: boolean;
 }) {
+  const [actionsWidth, setActionsWidth] = useState(0);
   if (actions == null || actions === false) return <>{children}</>;
   return (
     <View className="flex-row items-center" style={{ columnGap: CELL }}>
+      {centred && <View style={{ width: Math.max(0, actionsWidth - CELL * 1.5) }} />}
       <View className="flex-1">{children}</View>
-      <View className="flex-row items-center -mr-3" style={{ marginVertical: TARGET_OVERHANG }}>
+      <View
+        className="flex-row items-center -mr-3"
+        style={{ marginVertical: TARGET_OVERHANG }}
+        onLayout={
+          centred
+            ? (event) => {
+                const width = widthOf(event);
+                setActionsWidth((current) => (current === width ? current : width));
+              }
+            : undefined
+        }
+      >
         {actions}
       </View>
     </View>
@@ -146,6 +165,8 @@ type Props = {
   onPlay: () => void;
   onShuffle: () => void;
   pills?: boolean;
+  /** The pair centred on its line (an album's back cover) rather than at its start. */
+  centred?: boolean;
 };
 
 type Measured = Omit<PlayShuffleRoom, "gap">;
@@ -158,7 +179,7 @@ const NOTHING_MEASURED: Measured = { line: undefined, play: undefined, shuffle: 
  * name when it fits beside Play and plain Shuffle when it doesn't (Core's
  * `shuffleLabelForm`); either way the full name is what's heard.
  */
-export function PlayShuffle({ onPlay, onShuffle, pills = false }: Props) {
+export function PlayShuffle({ onPlay, onShuffle, pills = false, centred = false }: Props) {
   const { strings } = useLocalisation();
   const shuffle = useShuffleControl();
   const plain = strings.playbackText.shuffle;
@@ -179,7 +200,7 @@ export function PlayShuffle({ onPlay, onShuffle, pills = false }: Props) {
       style={{
         columnGap: pills ? CELL : GAP,
         minHeight: 48,
-        ...(pills ? ({ alignSelf: "stretch", justifyContent: "center" } as const) : {}),
+        ...(pills || centred ? ({ alignSelf: "stretch", justifyContent: "center" } as const) : {}),
       }}
       onLayout={measure("line")}
     >

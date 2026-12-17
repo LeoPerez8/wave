@@ -105,6 +105,7 @@ export function LibraryViewport({
   });
   const content = {
     rows,
+    row: grid.libraryEntry,
     delay,
     ink: processColor(ink),
     secondary: processColor(secondary),
@@ -118,7 +119,7 @@ export function LibraryViewport({
   if (menus.size !== plans.size || [...menus].some(([id, { plan }]) => plans.get(id) !== plan))
     setPlans(new Map([...menus].map(([id, { plan }]) => [id, plan])));
   const snapshot = JSON.stringify(content);
-  const [height, setHeight] = useState(grid.row * rows.length);
+  const [height, setHeight] = useState(grid.libraryEntry * rows.length);
   const currentEntries = useRef(entries);
   const currentSnapshot = useRef(snapshot);
   const currentRevision = useRef(1);

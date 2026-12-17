@@ -5,7 +5,7 @@ import { PlayedAlbumCard, PlayedArtistCard } from "@/stats/PlayedEntityViews";
 import { discoverTrackId, homeCardsShown, type QueueContext } from "@wave/core";
 import { useCallback, useMemo } from "react";
 
-import { COVER_ROW_TILE, CoverRow } from "@/catalog/CoverRow";
+import { COMPACT_SHELF, COVER_ROW_TILE, CoverRow } from "@/catalog/CoverRow";
 import type { HomeFavoriteRow, MostPlayedRow } from "@wave/client/db/playHistory";
 import { playPlaylist } from "@/playback/actions";
 import { openAlbumActions, openArtistActions } from "@/playback/ActionsMenu";
@@ -40,17 +40,22 @@ import { menuLongPress } from "@/motion/menuLongPress";
  * A row of album cards that scrolls sideways, edge to edge. `detail` follows
  * an album's artist on its caption (its play count on Most played albums).
  * An album holding one song (a Library one, or a YT Music one once its count is read)
- * shows as that song (`AlbumSongCard`), in its place.
+ * shows as that song (`AlbumSongCard`), in its place. `compact` draws the
+ * Library's denser shelf (`COMPACT_SHELF`).
  */
 export function AlbumShelf<A extends PlayedAlbum>({
   albums,
   detail,
   selection,
+  compact = false,
 }: {
   albums: readonly A[];
   detail?: (album: A) => string;
   selection?: HomeSelection;
+  compact?: boolean;
 }) {
+  const size = compact ? COMPACT_SHELF.tile : COVER_ROW_TILE;
+  const captionTop = compact ? COMPACT_SHELF.captionTop : undefined;
   const activeSelection = selection?.enabled ? selection : undefined;
   const counts = usePlayedAlbumSongCounts(albums);
   const shown = useMemo(
@@ -70,7 +75,7 @@ export function AlbumShelf<A extends PlayedAlbum>({
   );
   useHomeTiles(activeSelection, items);
   return (
-    <CoverRow recycled>
+    <CoverRow recycled {...(compact ? { tile: COMPACT_SHELF.tile, gap: COMPACT_SHELF.gap } : {})}>
       {shown.map((entry, place) => {
         const album = entry.card;
         if (entry.kind === "song")
@@ -79,6 +84,8 @@ export function AlbumShelf<A extends PlayedAlbum>({
               key={album.id}
               song={entry.song}
               detail={detail?.(album)}
+              size={size}
+              captionTop={captionTop}
               selection={activeSelection}
             />
           );
@@ -87,7 +94,8 @@ export function AlbumShelf<A extends PlayedAlbum>({
             key={album.id}
             album={album}
             detail={detail?.(album)}
-            size={COVER_ROW_TILE}
+            size={size}
+            captionTop={captionTop}
             selecting={activeSelection?.selecting ?? false}
             checked={
               activeSelection?.selecting ? activeSelection.isChecked(items[place]!) : undefined

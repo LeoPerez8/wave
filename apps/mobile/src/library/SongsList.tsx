@@ -8,7 +8,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } 
 import { View } from "react-native";
 
 import { SongList } from "@/songs/SongList";
-import { summarySongEntry } from "@/songs/songListSources";
+import { songsListEntry } from "@/songs/songListSources";
 import { openTrackActionsById } from "@/playback/ActionsMenu";
 import { runSummarySwipe } from "@/playback/rowSwipe";
 import { grid } from "@/catalog/grid";
@@ -204,7 +204,7 @@ function PagedSongList({
     return () => cancelAnimationFrame(frame);
   }, [ready]);
 
-  const source = useCallback((id: number) => summarySongEntry(id, pages.rowOf(id)), [pages]);
+  const source = useCallback((id: number) => songsListEntry(id, pages.rowOf(id)), [pages]);
 
   const header: ReactElement = (
     <View>

@@ -13,6 +13,7 @@ import {
   nowPlayingSlotRunsSongMenu,
   nowPlayingSlotShow,
   nowPlayingSongMenuShow,
+  groundTops,
   topButtonInk,
   type NowPlayingSlotSong,
 } from "@wave/core";
@@ -74,7 +75,7 @@ import { DismissArea } from "./DismissArea";
 import {
   useDownloadedFile,
   type LibraryFile,
-  useNowPlayingGradient,
+  useNowPlayingGround,
   useNowPlayingPalette,
   usePlayingYtSong,
   playingTrackDetails,
@@ -310,14 +311,14 @@ export function NowPlayingSheet() {
   const { move } = pages.turn;
   const { screen, editing, page, turning, send } = pages;
   // Lyrics and the Queue set text all down the ground; the player only from its title.
-  const gradient = useNowPlayingGradient(palette, view === "lyrics" || screen !== "player");
-  const ground = useBackgroundColors(gradient, shown);
+  const nowPlayingGround = useNowPlayingGround(palette, view === "lyrics" || screen !== "player");
+  const ground = useBackgroundColors(nowPlayingGround, shown);
   // The top buttons sit on the artwork's colour as it is: the text ink, or the ground's where
-  // that reads better (a light cover in dark mode), never the primary colour (#1770). While
-  // the ground crossfades they read on both the colour fading out and the one fading in.
+  // that reads better (a light cover in dark mode), never the primary colour (#1770). They
+  // read over both corners, and while the ground crossfades on the colours fading out and in.
   const [textInk, groundInk] = useThemeColor(["foreground", "background"]);
   const { base, incoming } = ground.layers;
-  const tops = [base[0]?.color, incoming?.[0]?.color].filter((top) => top !== undefined);
+  const tops = [...groundTops(base), ...(incoming === null ? [] : groundTops(incoming))];
   const topInk = topButtonInk(tops, [textInk, groundInk]);
   // Related needs YouTube Music: turned off, it goes in this render, ahead of
   // the effect that takes the screens back to the player.
@@ -640,7 +641,7 @@ export function NowPlayingSheet() {
                             nonDTrackId={nonDTrackId}
                             item={item}
                             palette={palette}
-                            gradient={gradient}
+                            gradient={nowPlayingGround.stops}
                             onShowPlayer={showPlayer}
                           />
                         </Activity>

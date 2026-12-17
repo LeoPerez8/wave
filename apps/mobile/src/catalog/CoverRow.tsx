@@ -11,6 +11,18 @@ import { CELL, grid } from "./grid";
 /** Covers on a row leave the next one peeking in at the right edge, so the row reads as scrollable. */
 export const COVER_ROW_TILE = CELL * 19;
 
+/**
+ * The Library's Recently added shelf (#2367): 104 dp covers 12 dp apart, each
+ * caption 8 dp under its cover, the section 32 dp under the entries, so three
+ * whole covers with their captions sit above the mini player on the S24+.
+ */
+export const COMPACT_SHELF = {
+  tile: CELL * 13,
+  gap: CELL * 1.5,
+  captionTop: CELL,
+  top: CELL * 4,
+} as const;
+
 const keyOf = (tile: ReactElement) => String(tile.key);
 
 /**
@@ -24,6 +36,7 @@ const renderTile = ({ item }: { item: ReactElement }) =>
  * A row that scrolls sideways, edge to edge, inside a screen that keeps the
  * side margin: Home's shelves and an artist page's album
  * shelves. Its tiles sit a gutter apart, the first one on the margin.
+ * `gap` sets the space between tiles (the compact shelf's, `COMPACT_SHELF`).
  * `staged` mounts only the tiles on screen in its first frame and the rest in
  * the frames after (#1355), for rows of `COVER_ROW_TILE` tiles unless `tile`
  * gives their width.
@@ -39,15 +52,18 @@ export function CoverRow({
   staged = false,
   recycled = false,
   tile = COVER_ROW_TILE,
+  gap = grid.gutter,
 }: {
   children: ReactNode;
   staged?: boolean;
   recycled?: boolean;
   tile?: number;
+  /** Space between tiles: a gutter unless given (the compact shelf's). */
+  gap?: number;
 }) {
   const { width } = useWindowDimensions();
   const style = { marginHorizontal: -grid.margin };
-  const contentContainerStyle = { paddingHorizontal: grid.margin, gap: grid.gutter };
+  const contentContainerStyle = { paddingHorizontal: grid.margin, gap };
   if (recycled) {
     const tiles = Children.toArray(children).filter(isValidElement);
     return (
@@ -74,7 +90,7 @@ export function CoverRow({
       contentContainerStyle={contentContainerStyle}
     >
       {staged ? (
-        <StagedSections name="CoverRow" estimate={tile} gap={grid.gutter} viewport={width}>
+        <StagedSections name="CoverRow" estimate={tile} gap={gap} viewport={width}>
           {children}
         </StagedSections>
       ) : (

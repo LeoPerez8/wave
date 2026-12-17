@@ -26,7 +26,11 @@ import type { ActionItems, TrackItem } from "@/playback/actionTargets";
 import { runTrackSwipe } from "@/playback/rowSwipe";
 import { useListSelection } from "@/selection/useListSelection";
 import { SongList, type SongListSelection } from "@/songs/SongList";
-import { librarySongEntry, type SongListEntry } from "@/songs/songListSources";
+import {
+  librarySongEntry,
+  SINGLE_KIND_SONG_CARD,
+  type SongListEntry,
+} from "@/songs/songListSources";
 import { DownloadProgressLine } from "@/ytmusic/DownloadGroupControls";
 import { openYtSongActions, runYtSongSwipe } from "@/ytmusic/YtSongActions";
 import { listDownloadAction, useFavoritesDownloadButton } from "@/ytmusic/YtSongList";
@@ -50,9 +54,6 @@ type Entry = FavoriteEntry<FavoriteRow>;
 const NO_KEYS: readonly string[] = [];
 const NO_ENTRIES: readonly Entry[] = [];
 
-/** Rows are song cards: a 4dp cover with no play disc, and "Song · " before each artist. */
-const CARD = { leading: { kind: "cover" }, kindLine: true } as const;
-
 /**
  * A favorite's row: a Library song as the Library shows it (missing songs
  * dimmed, as ever), one without a file as a playlist's YT Music entry
@@ -62,13 +63,17 @@ const CARD = { leading: { kind: "cover" }, kindLine: true } as const;
 const favoriteRow = (entry: Entry): SongListEntry => {
   switch (entry.source) {
     case "library":
-      return librarySongEntry(entry.track, CARD);
+      return librarySongEntry(entry.track, SINGLE_KIND_SONG_CARD);
     case "stream":
-      return { source: { kind: "ytMusic", song: entry.song }, state: CARD, gated: true };
+      return {
+        source: { kind: "ytMusic", song: entry.song },
+        state: SINGLE_KIND_SONG_CARD,
+        gated: true,
+      };
     case "unsearched":
       return {
         source: { kind: "unsearched", song: entry.song },
-        state: CARD,
+        state: SINGLE_KIND_SONG_CARD,
         facts: {
           streamed: true,
           unsearched: true,
@@ -77,7 +82,7 @@ const favoriteRow = (entry: Entry): SongListEntry => {
         },
       };
     case "unavailable":
-      return { source: { kind: "unavailable", song: entry.song }, state: CARD };
+      return { source: { kind: "unavailable", song: entry.song }, state: SINGLE_KIND_SONG_CARD };
   }
 };
 

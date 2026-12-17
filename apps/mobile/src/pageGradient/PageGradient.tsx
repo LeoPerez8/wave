@@ -3,6 +3,7 @@ import {
   pageGradientPalette,
   pageTopCustomColour,
   parseTrackId,
+  plainGround,
   type ArtworkPalette,
   type PageCover,
 } from "@wave/core";
@@ -257,7 +258,7 @@ function PageTopGradientLayer({
   const pageCover = usePageCover(cover);
   const playing = usePlayingPalette();
   const palette = pageGradientPalette(pageCover, playing, primary);
-  const colors = useBackgroundColors(useThemedGround(palette, PAGE_TOP_FADE), true);
+  const colors = useBackgroundColors(plainGround(useThemedGround(palette, PAGE_TOP_FADE)), true);
   const moves = !inScroll && scroll !== null;
   const style = useAnimatedStyle(() => ({
     transform: [{ translateY: moves && scroll !== null ? -Math.max(0, scroll.get()) : 0 }],

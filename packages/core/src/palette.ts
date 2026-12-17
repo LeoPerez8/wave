@@ -347,28 +347,243 @@ export const topButtonInk = (
 };
 
 /**
- * The Now Playing ground as drawn: an opaque [base] gradient and, while the
+ * A soft patch of colour in one of the ground's corners: an ellipse centred at
+ * ([x], [y]) with radii [radiusX] and [radiusY], all as fractions of the
+ * ground's width (x) and height (y). [color] (`#rrggbb`) lies over the ground
+ * at each [opacity] stop's alpha, from the centre (0) to the ellipse's edge (1),
+ * and not at all past the last stop.
+ */
+export interface GroundCorner {
+  readonly color: string;
+  readonly x: number;
+  readonly y: number;
+  readonly radiusX: number;
+  readonly radiusY: number;
+  readonly opacity: readonly { readonly at: number; readonly alpha: number }[];
+}
+
+/**
+ * A ground as drawn: a top-to-bottom gradient and, over it in order, any
+ * corners (Now Playing's open view has two; every other ground none).
+ */
+export interface Ground {
+  readonly stops: GroundGradient;
+  readonly corners: readonly GroundCorner[];
+}
+
+/** A ground of [stops] alone, with no corners. */
+export const plainGround = (stops: GroundGradient): Ground => ({ stops, corners: [] });
+
+/** How far out from its centre [corner] is at ([x], [y]): 0 at the centre, 1 on its edge. */
+const cornerDistance = (corner: GroundCorner, x: number, y: number): number =>
+  Math.hypot((x - corner.x) / corner.radiusX, (y - corner.y) / corner.radiusY);
+
+/** [corner]'s alpha [distance] out from its centre, between the stops either side. */
+const cornerAlpha = (corner: GroundCorner, distance: number): number => {
+  const { opacity } = corner;
+  const after = opacity.findIndex((stop) => stop.at >= distance);
+  if (after === -1) return opacity.length === 0 ? 0 : opacity[opacity.length - 1]!.alpha;
+  if (after === 0) return opacity[0]!.alpha;
+  const before = opacity[after - 1]!;
+  const next = opacity[after]!;
+  const span = next.at - before.at;
+  return span === 0
+    ? next.alpha
+    : before.alpha + ((next.alpha - before.alpha) * (distance - before.at)) / span;
+};
+
+/**
+ * The colour [ground] draws at ([x], [y]), as fractions of its width and
+ * height: its gradient there with each corner laid over it in order.
+ */
+export const groundColourAt = (ground: Ground, x: number, y: number): string =>
+  ground.corners.reduce(
+    (colour, corner) =>
+      mix(colour, corner.color, cornerAlpha(corner, cornerDistance(corner, x, y))),
+    colourAt(ground.stops, y),
+  );
+
+/** Where the top buttons sit, across the top of the ground: the Close chevron at the left, More or Done at the right. */
+const TOP_ROW: readonly (readonly [x: number, y: number])[] = [0, 0.1, 0.5, 0.9, 1].flatMap((x) =>
+  [0, 0.08].map((y) => [x, y] as const),
+);
+
+/**
+ * The colours under Now Playing's top buttons on [ground] (`topButtonInk`'s
+ * tops): along the top row, over each corner too.
+ */
+export const groundTops = (ground: Ground): string[] =>
+  ground.corners.length === 0
+    ? ground.stops.length === 0
+      ? []
+      : [ground.stops[0]!.color]
+    : TOP_ROW.map(([x, y]) => groundColourAt(ground, x, y));
+
+/**
+ * The corners of Now Playing's open view, from the approved mock: the main
+ * colour's ellipse centred near the top-left, the second's near the top-right,
+ * each easing out about two thirds of the way down, before the controls.
+ */
+const CORNER_SHAPES = [
+  { x: 0.03, y: 0.19, radiusX: 0.9, radiusY: 0.56 },
+  { x: 0.98, y: 0.22, radiusX: 0.95, radiusY: 0.54 },
+] as const;
+
+/** How far out a corner's colour reaches, as a fraction of its radii. */
+const CORNER_REACH = 0.8;
+
+/** How a corner fades from its centre out (eased, by tenths): strong behind the cover, gone by [CORNER_REACH]. */
+const CORNER_OPACITY = Array.from({ length: 9 }, (_, i) => {
+  const at = (i / 8) * CORNER_REACH;
+  return { at, alpha: 1 - smoothstep(at / CORNER_REACH) };
+});
+
+/**
+ * The ground under the corners: the main colour, toned and taken most of the
+ * way into the theme's ground, fading into it where the controls sit.
+ */
+const CORNER_BASE: GroundFade = {
+  ...NOW_PLAYING_FADE,
+  soft: { dark: 0.65, light: 0.6 },
+  second: null,
+};
+
+/** Every colour keeps its contrast need on [ground] from [from] down, across its width. */
+const groundLegibleBelow = (
+  ground: Ground,
+  needs: readonly { readonly colour: string; readonly ratio: number }[],
+  from: number,
+): boolean => {
+  const reach = Math.max(
+    from,
+    ...ground.corners.map((corner) => corner.y + corner.radiusY * (corner.opacity.at(-1)?.at ?? 0)),
+  );
+  for (let y = from; y <= reach + 0.005; y += 0.01) {
+    for (let x = 0; x <= 1.0001; x += 0.05) {
+      const colour = groundColourAt(ground, Math.min(1, x), y);
+      if (!needs.every(({ colour: ink, ratio }) => contrastRatio(ink, colour) >= ratio))
+        return false;
+    }
+  }
+  return true;
+};
+
+/**
+ * Now Playing's open view: the artwork's main colour in the top-left corner
+ * and its second in the top-right, over a dim fade of the main colour, both
+ * easing into the ground before the credits and gone where the controls sit.
+ * From the title down (`NOW_PLAYING_FADE.legibleFrom`) every ink and the
+ * primary colour keep 4.5:1 across the whole width: where needed the corners
+ * ease out sooner, the least way that keeps them, most toward the title and
+ * not at all at their centres, so the top stays as vivid as it is. A palette
+ * of one colour keeps the vertical fade (`groundGradient` with
+ * `NOW_PLAYING_FADE`), with no corners; no palette, the plain ground.
+ */
+export const cornerGround = (palette: ArtworkPalette | null, theme: GradientTheme): Ground => {
+  const fade = NOW_PLAYING_FADE;
+  const main = palette === null ? undefined : pick(palette, MAIN);
+  const second =
+    palette === null || main === undefined ? undefined : pick(palette, SECOND[theme.scheme], main);
+  if (palette === null || main === undefined || second === undefined || fade.second === null) {
+    return plainGround(groundGradient(palette, theme, fade));
+  }
+  const stops = groundGradient(palette, theme, CORNER_BASE);
+  const colours = [
+    toward(main, theme.scheme, fade.tone),
+    toward(second, theme.scheme, fade.second.tone),
+  ];
+  const needs = contrastNeeds(theme, fade);
+  const corners = (amount: number): GroundCorner[] =>
+    CORNER_SHAPES.map((shape, i) => {
+      // Where the title line crosses the ellipse: the corner may show only inside it.
+      const edge = Math.max(0.01, (fade.legibleFrom - shape.y) / shape.radiusY);
+      return {
+        ...shape,
+        color: colours[i]!,
+        opacity: CORNER_OPACITY.map(({ at, alpha }) => ({
+          at,
+          alpha: alpha * (1 - amount * smoothstep(Math.min(1, at / edge))),
+        })),
+      };
+    });
+  for (let step = 0; step <= TONE_STEPS; step++) {
+    const ground = { stops, corners: corners(step / TONE_STEPS) };
+    if (groundLegibleBelow(ground, needs, fade.legibleFrom)) return ground;
+  }
+  return plainGround(stops);
+};
+
+/**
+ * The Now Playing ground as drawn: an opaque [base] ground and, while the
  * colours change, the [incoming] one fading in over it (null once nothing is
  * fading). Two plain layers, so the fade costs an opacity, not a redraw.
  */
 export interface GroundLayers {
-  readonly base: GroundGradient;
-  readonly incoming: GroundGradient | null;
+  readonly base: Ground;
+  readonly incoming: Ground | null;
 }
 
 /** The stops of [a] and [b] together, each place once, top to bottom. */
-const sharedStops = (a: GroundGradient, b: GroundGradient): number[] =>
-  [...new Set([...a, ...b].map((stop) => stop.at))].sort((x, y) => x - y);
+const sharedStops = (
+  a: readonly { readonly at: number }[],
+  b: readonly { readonly at: number }[],
+): number[] => [...new Set([...a, ...b].map((stop) => stop.at))].sort((x, y) => x - y);
+
+/** [corner] at [weight] of its opacity. */
+const fadedCorner = (corner: GroundCorner, weight: number): GroundCorner => ({
+  ...corner,
+  opacity: corner.opacity.map(({ at, alpha }) => ({ at, alpha: alpha * weight })),
+});
+
+/**
+ * The corners of [from] and [to] blended [amount] of the way: a corner both
+ * have (in the same place) mixes its colour and opacity, at every stop either
+ * has; one only a side has fades with that side's share.
+ */
+const blendCorners = (
+  from: readonly GroundCorner[],
+  to: readonly GroundCorner[],
+  amount: number,
+): GroundCorner[] => {
+  const blended: GroundCorner[] = [];
+  for (let i = 0; i < Math.max(from.length, to.length); i++) {
+    const a = from[i];
+    const b = to[i];
+    if (a === undefined) blended.push(fadedCorner(b!, amount));
+    else if (b === undefined) blended.push(fadedCorner(a, 1 - amount));
+    else if (a.x !== b.x || a.y !== b.y || a.radiusX !== b.radiusX || a.radiusY !== b.radiusY) {
+      blended.push(fadedCorner(a, 1 - amount), fadedCorner(b, amount));
+    } else {
+      const places = sharedStops(a.opacity, b.opacity);
+      const alphaA = places.map((at) => cornerAlpha(a, at));
+      const alphaB = places.map((at) => cornerAlpha(b, at));
+      // Each colour weighs as much as it shows, so a fading corner doesn't tint the other.
+      const weightA = (1 - amount) * Math.max(...alphaA, 0);
+      const weightB = amount * Math.max(...alphaB, 0);
+      const share = weightA + weightB === 0 ? amount : weightB / (weightA + weightB);
+      blended.push({
+        ...b,
+        color: mix(a.color, b.color, share),
+        opacity: places.map((at, j) => ({
+          at,
+          alpha: alphaA[j]! + (alphaB[j]! - alphaA[j]!) * amount,
+        })),
+      });
+    }
+  }
+  return blended;
+};
 
 /**
  * The ground's layers once its colours change to [target], with the incoming
  * layer at opacity [progress] (0 to 1). The fade starts from what is on
  * screen, mid-fade too: the two layers blended where they are, at every stop
- * either has. [instant] (out of sight, reduced motion) shows [target] at once.
+ * either has, their corners too. [instant] (out of sight, reduced motion)
+ * shows [target] at once.
  */
 export const crossfadeGround = (
   shown: GroundLayers,
-  target: GroundGradient,
+  target: Ground,
   progress: number,
   instant: boolean,
 ): GroundLayers => {
@@ -376,21 +591,40 @@ export const crossfadeGround = (
   const { base, incoming } = shown;
   if (incoming === null) return { base, incoming: target };
   const amount = Math.min(1, Math.max(0, progress));
+  if (amount === 0) return { base, incoming: target };
+  if (amount === 1) return { base: incoming, incoming: target };
   return {
-    base: sharedStops(base, incoming).map((at) => ({
-      color: mix(colourAt(base, at), colourAt(incoming, at), amount),
-      at,
-    })),
+    base: {
+      stops: sharedStops(base.stops, incoming.stops).map((at) => ({
+        color: mix(colourAt(base.stops, at), colourAt(incoming.stops, at), amount),
+        at,
+      })),
+      corners: blendCorners(base.corners, incoming.corners, amount),
+    },
     incoming: target,
   };
 };
 
-/** Whether two grounds draw the same: the same colours at the same stops. */
-export const sameGround = (a: GroundGradient, b: GroundGradient): boolean =>
+const sameStops = (a: GroundGradient, b: GroundGradient): boolean =>
   a.length === b.length &&
   a.every(
     (stop, i) => stop.at === b[i]!.at && stop.color.toLowerCase() === b[i]!.color.toLowerCase(),
   );
+
+const sameCorner = (a: GroundCorner, b: GroundCorner): boolean =>
+  a.color.toLowerCase() === b.color.toLowerCase() &&
+  a.x === b.x &&
+  a.y === b.y &&
+  a.radiusX === b.radiusX &&
+  a.radiusY === b.radiusY &&
+  a.opacity.length === b.opacity.length &&
+  a.opacity.every((stop, i) => stop.at === b.opacity[i]!.at && stop.alpha === b.opacity[i]!.alpha);
+
+/** Whether two grounds draw the same: the same colours at the same stops, and the same corners. */
+export const sameGround = (a: Ground, b: Ground): boolean =>
+  sameStops(a.stops, b.stops) &&
+  a.corners.length === b.corners.length &&
+  a.corners.every((corner, i) => sameCorner(corner, b.corners[i]!));
 
 /**
  * Faintest 8-bit ink alpha that keeps synced lyrics at 3:1 on every stop.
