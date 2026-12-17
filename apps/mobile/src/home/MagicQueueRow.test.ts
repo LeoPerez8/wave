@@ -172,7 +172,7 @@ const [{ HomeDiscoverRowsProvider, HomeSection }] = await loadWithStubs<
   "@/lib/timingRouter": stubModule(`export const router = { push: () => {} };`),
   "@wave/client/artworkUri": stubModule(`export const artworkUri = () => undefined;`),
   "@/catalog/CoverRow": stubModule(
-    `export const COVER_ROW_TILE = 120; export const CoverRow = ({ children }) => children;`,
+    `export const COVER_ROW_TILE = 120, COMPACT_SHELF = {}; export const CoverRow = ({ children }) => children;`,
   ),
   "@/catalog/cards/PlaylistCard": host("PlaylistCard"),
   "@/catalog/CrossfadeCoverRow": host("CrossfadeCoverRow"),

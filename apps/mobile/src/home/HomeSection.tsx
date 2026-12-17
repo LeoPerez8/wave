@@ -37,7 +37,7 @@ import {
 import { AccessibilityInfo, View, useWindowDimensions } from "react-native";
 
 import { artworkUri } from "@wave/client/artworkUri";
-import { COVER_ROW_TILE, CoverRow } from "@/catalog/CoverRow";
+import { COMPACT_SHELF, COVER_ROW_TILE, CoverRow } from "@/catalog/CoverRow";
 import { PlaylistCard } from "@/catalog/cards/PlaylistCard";
 import { CrossfadeCoverRow } from "@/catalog/CrossfadeCoverRow";
 import { SongCard } from "@/catalog/cards/SongCard";
@@ -118,6 +118,8 @@ type SectionProps = {
   title: string;
   /** One checked set shared by every Home section. */
   selection: HomeSelection;
+  /** The Library's denser shelf (#2367): only Recently added draws it. */
+  compact?: boolean;
 };
 
 function MostPlayedAlbums({ title, selection }: SectionProps) {
@@ -1020,11 +1022,15 @@ const SECTIONS: Record<HomeSectionId, ComponentType<SectionProps>> = {
   "community-playlists": CommunityPlaylists,
   "new-releases": NewReleases,
   "upcoming-shows": UpcomingShows,
-  "recently-added": ({ home, title, selection }) =>
+  "recently-added": ({ home, title, selection, compact }) =>
     home.recentlyAdded !== undefined &&
     home.recentlyAdded.length > 0 && (
-      <TitledSection title={title} selecting={selection.selecting}>
-        <AlbumShelf albums={home.recentlyAdded} selection={selection} />
+      <TitledSection
+        title={title}
+        selecting={selection.selecting}
+        top={compact ? COMPACT_SHELF.top : undefined}
+      >
+        <AlbumShelf albums={home.recentlyAdded} selection={selection} compact={compact} />
       </TitledSection>
     ),
   "recently-played": ({ home, title, selection }) =>
@@ -1070,29 +1076,37 @@ const INERT_HOME_SELECTION: HomeSelection = {
  * [home] is `useHome`'s answer. Memoized: a Home render (its arrangement, the
  * window, the opening state) leaves a section whose props kept their identity alone,
  * and a new [home] redraws only the sections whose slice of it changed (`sameHomeSection`).
+ * [compact] is the Library's denser shelf; Home leaves it off.
  */
 function HomeSectionShown({
   id,
   home,
   selection = INERT_HOME_SELECTION,
+  compact = false,
 }: {
   id: HomeSectionId;
   home: HomeContent;
   selection?: HomeSelection;
+  compact?: boolean;
 }) {
   const { strings } = useLocalisation();
   const hasFollowProvider = useHomeFollowPresence();
   if (!hasFollowProvider && (id === "new-releases" || id === "upcoming-shows"))
     return (
       <HomeFollowProvider>
-        <HomeSection id={id} home={home} selection={selection} />
+        <HomeSection id={id} home={home} selection={selection} compact={compact} />
       </HomeFollowProvider>
     );
   if (homeSectionWaiting(id, home)) return <HomeSectionSpace id={id} />;
   const Section = SECTIONS[id];
   return (
     <RenderCost name={`HomeSection(${id})`}>
-      <Section home={home} title={homeSectionTitle(id, strings)} selection={selection} />
+      <Section
+        home={home}
+        title={homeSectionTitle(id, strings)}
+        selection={selection}
+        compact={compact}
+      />
     </RenderCost>
   );
 }
@@ -1103,5 +1117,6 @@ export const HomeSection = memo(
   (before, after) =>
     before.id === after.id &&
     before.selection === after.selection &&
+    before.compact === after.compact &&
     sameHomeSection(after.id, before.home, after.home),
 );
