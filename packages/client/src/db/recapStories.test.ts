@@ -94,6 +94,10 @@ test("a Recap's stories carry their songs, artists and album in Core's order, th
   );
   const summary = recap.slides.at(-1)!;
   assert.ok(summary.kind === "summary");
+  assert.equal(
+    recap.slides.find((s) => s.kind === "topArtists")?.artists[0]?.listenedMs,
+    18 * MINUTE,
+  );
   assert.equal(summary.minutes, 24);
   assert.equal(summary.genre?.name, "Folk");
 });
