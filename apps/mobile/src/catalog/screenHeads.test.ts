@@ -21,7 +21,7 @@ test("every label head on these screens is a heading to TalkBack", () => {
   assert.match(read("app/settings/history.tsx"), /<CatalogLine header>\{item\.title\}/);
   assert.match(read("dj/DjSelection.tsx"), /<CatalogLine header>\{strings\.dj\.selection/);
   assert.match(read("dj/DjSearch.tsx"), /<CatalogLine header>\{strings\.playbackText\.artists\}/);
-  assert.match(read("songs/SongList.tsx"), /accessibilityRole=\{shown\.accessibilityRole\}/);
+  assert.match(read("songs/SongList.tsx"), /accessibilityRole="header"/);
 });
 
 test("Clear beside Recent searches and beside Your selection is in the secondary tone", () => {

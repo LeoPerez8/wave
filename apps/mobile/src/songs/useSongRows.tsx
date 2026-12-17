@@ -337,5 +337,5 @@ export function useSongRows<T>({
     },
     [items, data, shownOf],
   );
-  return { render, still, model, state };
+  return { render, still, model, state, menu };
 }

@@ -206,6 +206,15 @@ test("headers, loading rows and unavailable rows stay in separate recycle pools"
   assert.equal(disc.recycleType, "discHeader");
   assert.equal(disc.accessibilityLabel, "Disc 2");
   assert.equal(disc.accessibilityRole, "header");
+  const timed = songRowView({
+    kind: "discHeader",
+    key: "disc:2",
+    label: "Disc 2 · 46 min",
+    spokenLabel: "Disc 2, 46 minutes",
+  });
+  assert.equal(timed.title, "Disc 2 · 46 min");
+  assert.equal(timed.accessibilityLabel, "Disc 2, 46 minutes");
+  assert.equal(timed.accessibilityRole, "header");
   assert.equal(loading.recycleType, "loadingRow");
   assert.equal(loading.accessibilityLabel, "Loading song");
   assert.equal(loading.disabled, true);
