@@ -128,6 +128,11 @@ export interface SongRowState {
   readonly leading?: SongRowLeading;
   readonly countedPlays?: number | undefined;
   readonly trailingLabel?: string | undefined;
+  /**
+   * A Stats ranking's counted plays: shown compact ("5×") in the trailing cell, since the
+   * ranking's title gives the unit, and spoken in full ("5 plays").
+   */
+  readonly rankedPlays?: number | undefined;
   readonly kindLine?: boolean;
   readonly download?: YtDownloadStatus | null | undefined;
   readonly fileNotFound?: boolean;
@@ -346,8 +351,10 @@ export const songRowView = (source: SongListRowSource, state: SongRowState = {})
       : state.kindLine
         ? text.songRow(baseCredit)
         : baseCredit;
+  const stats = catalogueOf(language).stats;
   const trailingText =
     state.trailingLabel ??
+    (state.rankedPlays === undefined ? undefined : stats.compactPlays(state.rankedPlays)) ??
     trackRowTrailing({ durationMs: row.durationMs, countedPlays: state.countedPlays }, language);
   const disabled =
     row.disabled || state.disabled === true || fileNotFound || selection === "disabled";
@@ -392,6 +399,7 @@ export const songRowView = (source: SongListRowSource, state: SongRowState = {})
           ...(state.trailingLabel === undefined ? [] : [state.trailingLabel]),
           ...(row.explicit ? [text.row.explicit] : []),
           ...(state.countedPlays === undefined ? [] : [trailingText]),
+          ...(state.rankedPlays === undefined ? [] : [stats.plays(state.rankedPlays)]),
           ...(downloaded ? [text.row.downloaded] : []),
           ...(row.missing ? [downloadLine ?? text.row.notDownloaded] : []),
           ...(unavailable ? [text.row.unavailable] : []),
