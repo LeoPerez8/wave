@@ -9,7 +9,16 @@ import { catalogueOf, type AppLanguage } from "./localisation.ts";
 
 /** What a Sort menu can order by: a song list's criteria and a playlist's own. */
 export type SortMenuKey =
-  "title" | "artist" | "album" | "added" | "starred" | "popular" | "custom" | "releaseDate";
+  | "title"
+  | "artist"
+  | "album"
+  | "added"
+  | "starred"
+  | "popular"
+  | "custom"
+  | "releaseDate"
+  | "name"
+  | "songCount";
 
 /** A sort the menu offers: a criterion, and which way. */
 export interface MenuSort {
@@ -32,6 +41,9 @@ const DIRECTIONS: Record<SortMenuKey, readonly [Direction, Direction] | null> = 
   releaseDate: BY_DATE,
   popular: null,
   custom: null,
+  // Genres (#2388): by name, A to Z, or most songs first.
+  name: ALPHABETICAL,
+  songCount: null,
 };
 
 const directionOf = (sort: MenuSort): Direction | null =>

@@ -211,6 +211,8 @@ export const libraryEn = {
     starred: "Date starred",
     popular: "Popular",
     releaseDate: "Release date",
+    name: "Name",
+    songCount: "Most songs",
   },
   sortDirections: {
     aToZ: "A to Z",

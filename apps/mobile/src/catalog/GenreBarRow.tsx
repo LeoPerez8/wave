@@ -30,6 +30,8 @@ type Props = SelectableRowProps & {
   /** The bar's length as a share of the row (Core's `genreBarShare`). */
   share: number;
   height: number;
+  /** How far in from the row's end the count sits, under a column head set before a sort button. */
+  countInset?: number;
 };
 
 /**
@@ -43,6 +45,7 @@ export function GenreBarRow({
   trackCount,
   share,
   height,
+  countInset = 0,
   checked,
   onPress,
   onLongPress,
@@ -72,7 +75,13 @@ export function GenreBarRow({
             <Text variant="body" weight={500} numberOfLines={1} className="flex-1">
               {name}
             </Text>
-            <Text variant="body" tone="secondary" tabular numberOfLines={1}>
+            <Text
+              variant="body"
+              tone="secondary"
+              tabular
+              numberOfLines={1}
+              style={countInset === 0 ? undefined : { marginRight: countInset }}
+            >
               {strings.library.figure(trackCount)}
             </Text>
           </View>

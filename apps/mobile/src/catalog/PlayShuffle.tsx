@@ -10,6 +10,8 @@ import { IconButton } from "@/components/IconButton";
 import { useShuffleControl } from "@/nowPlaying/ShuffleMenu";
 import { useThemeColor } from "@/theme/useThemeColor";
 
+import { TITLE_CONTROL } from "@/components/titleMenu";
+
 import { CELL, widthOf } from "./grid";
 import { useLocalisation } from "@/localisation/localisation";
 
@@ -21,6 +23,16 @@ const PILL_PADDING = CELL * 1.5;
 
 /** How far a 48dp icon target reaches past a line of text above and below, so the line keeps its height. */
 const TARGET_OVERHANG = -CELL * 1.5;
+
+/** How far a line's actions reach into the page margin, so the last glyph ends on it. */
+const ACTIONS_OUTDENT = CELL * 1.5;
+
+/**
+ * How far in from the line's end one 48dp action ([LineWithActions], a sort button) leaves its
+ * text: what a column under the line (Genres' song counts, #2388) steps in by to stay under a
+ * column head set before the action.
+ */
+export const ONE_LINE_ACTION_ROOM = TITLE_CONTROL - ACTIONS_OUTDENT + CELL;
 
 /** A list action's face: its teal line icon and its label. */
 function ActionFace({ icon: Icon, label }: { icon: ComponentType<IconProps>; label: string }) {
@@ -144,8 +156,8 @@ export function LineWithActions({
       {centred && <View style={{ width: Math.max(0, actionsWidth - CELL * 1.5) }} />}
       <View className="flex-1">{children}</View>
       <View
-        className="flex-row items-center -mr-3"
-        style={{ marginVertical: TARGET_OVERHANG }}
+        className="flex-row items-center"
+        style={{ marginVertical: TARGET_OVERHANG, marginRight: -ACTIONS_OUTDENT }}
         onLayout={
           centred
             ? (event) => {
