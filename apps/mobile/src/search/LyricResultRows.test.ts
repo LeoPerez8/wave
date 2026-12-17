@@ -19,6 +19,7 @@ const stubs: Record<string, string> = {
   "react-native": stubModule(`
     export const Text = "span", View = "div", Pressable = "button";
     export const ActivityIndicator = "spinner";
+    export const useWindowDimensions = () => ({ width: 384, height: 832, fontScale: 1 });
   `),
   // The rows set their text through the real Text, which draws an animated text only on request.
   "react-native-reanimated": stubModule("export const createAnimatedComponent = (c) => c;"),

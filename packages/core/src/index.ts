@@ -299,6 +299,7 @@ export {
   createSearchIndex,
   findLyricMatch,
   lyricJumpStart,
+  lyricSnippetStart,
   LYRIC_JUMP_LEAD_MS,
   normalizeSearchText,
   rememberSearch,

@@ -92,6 +92,25 @@ export const LYRIC_JUMP_LEAD_MS = 2000;
 export const lyricJumpStart = (timeMs: number): number => Math.max(0, timeMs - LYRIC_JUMP_LEAD_MS);
 
 /**
+ * Where a found line's snippet starts so its matched words fit in [budget] characters, a leading
+ * "… " counted: 0 when the match already ends inside the budget, else the earliest word start
+ * that leaves room for the match, so as much lead-in as fits stays. Never past the match.
+ */
+export const lyricSnippetStart = (
+  line: string,
+  ranges: LyricSearchMatch["ranges"],
+  budget: number,
+): number => {
+  const first = ranges[0];
+  const last = ranges.at(-1);
+  if (first === undefined || last === undefined || last.end <= budget) return 0;
+  const earliest = last.end - budget + 2;
+  for (let index = Math.max(1, earliest); index < first.start; index++)
+    if (/\s/.test(line[index - 1] ?? "") && !/\s/.test(line[index] ?? "")) return index;
+  return first.start;
+};
+
+/**
  * A lyric line's words as the lyrics index splits them (`normalizeSearchText`),
  * each with its range in the line. Combining marks stay inside a word, so text
  * written with decomposed accents (`n`, `a`, U+0303, `o` for `não`) reads as one word.

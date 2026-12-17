@@ -99,6 +99,15 @@ const seedLyricTimes = async (reread: "all" | "allButOne" | "none"): Promise<str
         .where(eq(lyricsSearchIndex.trackId, row.trackId))
         .run();
     }
+  if (reread === "none") {
+    // Saved YT Music lyrics wait for the same re-read: their index loses its times too.
+    const { savedLyricsSearchIndex } = await import("@wave/client/db/schema");
+    for (const row of db.select().from(savedLyricsSearchIndex).all())
+      db.update(savedLyricsSearchIndex)
+        .set({ lyrics: row.lyrics.replace(/^(\[\d+:\d+(?:\.\d+)?\])+/gm, "") })
+        .where(eq(savedLyricsSearchIndex.videoId, row.videoId))
+        .run();
+  }
   const { notifyLyricsSearchIndexChanged } = await import("@/library/lyricsSearchVersion");
   notifyLyricsSearchIndexChanged();
   return query;
@@ -106,19 +115,49 @@ const seedLyricTimes = async (reread: "all" | "allButOne" | "none"): Promise<str
 
 const buttons = () => [...document.querySelectorAll<HTMLElement>('[role="button"]')];
 
+/** Turns Search's Lyrics pill on. */
+const lyricsPill = async (): Promise<void> => {
+  const { currentLocalisation } = await import("@/localisation/localisation");
+  const lyrics = currentLocalisation().strings.playbackText.lyricsSearchSection;
+  const pill = await waitFor(() => buttons().find((node) => node.textContent?.trim() === lyrics));
+  pill.click();
+};
+
+interface SongListProps {
+  readonly data: readonly unknown[];
+  readonly song: (item: unknown) => unknown;
+  readonly selection: { readonly start: (item: unknown) => void };
+}
+
+type Fiber = { readonly memoizedProps?: Partial<SongListProps>; readonly return: Fiber | null };
+
+/** The props of Search's song list, found above a rendered result in React's tree. */
+const songListProps = (): SongListProps | null => {
+  for (const candidate of document.querySelectorAll("[aria-label]")) {
+    const fields = candidate as unknown as Record<string, Fiber | undefined>;
+    const key = Object.keys(fields).find((name) => name.startsWith("__reactFiber$"));
+    let fiber = key === undefined ? null : (fields[key] ?? null);
+    while (fiber !== null) {
+      const props = fiber.memoizedProps;
+      // Its songs arrive after the list itself: wait for one.
+      if (
+        props?.selection !== undefined &&
+        props.song !== undefined &&
+        props.data?.some((item) => Boolean(props.song?.(item)))
+      )
+        return props as SongListProps;
+      fiber = fiber.return;
+    }
+  }
+  return null;
+};
+
 /** Searches [query] with the Lyrics pill on, and waits for a lyric result to show. */
 const searchLyrics = async (query: string): Promise<void> => {
   const { openSearch } = await import("@/search/queryRequest");
-  const { currentLocalisation } = await import("@/localisation/localisation");
   openSearch(query);
   (await waitFor(() => document.querySelector<HTMLInputElement>("input"))).blur();
-  const lyrics = currentLocalisation().strings.playbackText.lyricsSearchSection;
-  const pill = await waitFor(() =>
-    [...document.querySelectorAll<HTMLElement>('[role="button"], [role="switch"], [role="checkbox"]')].find(
-      (node) => node.textContent?.trim() === lyrics,
-    ),
-  );
-  pill.click();
+  await lyricsPill();
   await waitFor(() => buttons().find((node) => node.getAttribute("aria-label")?.includes(". ")));
 };
 
@@ -150,16 +189,32 @@ export const LYRIC_TIME_SCENARIOS: readonly CanvasScenario[] = [
     route: "/search",
     target: null,
     open: async () => {
+      const query = await seedLyricTimes("allButOne");
+      const { openSearch } = await import("@/search/queryRequest");
+      openSearch(query);
+      (await waitFor(() => document.querySelector<HTMLInputElement>("input"))).blur();
+      // Selection starts as a song result's Select starts it: through the song list's own
+      // selection, on its first song. The browser can't hold a long press on a row.
+      const list = await waitFor(songListProps);
+      const first = list.data.find((item) => Boolean(list.song(item)));
+      if (first === undefined) throw new Error("Lyric time scenario: no song result to select");
+      list.selection.start(first);
+      await lyricsPill();
+      await timeShown();
+    },
+  },
+  {
+    name: "search-lyrics-time-tapped",
+    shows: "After a tap on a result's time: Search stays, the mini player has the song.",
+    route: "/search",
+    target: null,
+    open: async () => {
       await searchLyrics(await seedLyricTimes("allButOne"));
-      const time = await timeShown();
-      // Selection starts as the menu's Select starts it, on the first lyric result's song.
-      const { currentLocalisation } = await import("@/localisation/localisation");
-      const row = await waitFor(() =>
-        buttons().find((node) => node.getAttribute("aria-label")?.includes(". ")),
-      );
-      row.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
-      void time;
-      void currentLocalisation;
+      const { queueState } = await import("@/playback/Queue");
+      const { currentEntry } = await import("@wave/core");
+      const before = currentEntry(queueState.get())?.trackId;
+      (await timeShown()).click();
+      await waitFor(() => currentEntry(queueState.get())?.trackId !== before || null);
     },
   },
 ];

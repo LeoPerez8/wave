@@ -1,8 +1,8 @@
 import IconPlayerPlayFilled from "@tabler/icons-react-native/IconPlayerPlayFilled";
-import { formatDuration, ICON, RADIUS } from "@wave/core";
+import { formatDuration, ICON, lyricSnippetStart, RADIUS } from "@wave/core";
 import type { GeniusLyricsHit } from "@wave/core";
 import { joinArtists } from "@wave/core";
-import { ActivityIndicator, Pressable, View } from "react-native";
+import { ActivityIndicator, Pressable, useWindowDimensions, View } from "react-native";
 
 import { Artwork } from "@/catalog/Artwork";
 import { artworkUri } from "@wave/client/artworkUri";
@@ -21,6 +21,20 @@ const ignore = (): void => undefined;
 
 /** A lyric result row's height: a song row with its matched line under it. */
 export const LYRIC_ROW_HEIGHT = grid.row + CELL * 2;
+
+/** Footnote text's size, and an Inter character's average width in it, at font scale 1. */
+const FOOTNOTE_SIZE = 13;
+const CHARACTER_WIDTH = 0.52;
+
+/**
+ * How many characters of the found line fit beside the artwork (and the time, when there is one)
+ * in a window [width] wide: the page's margins, the artwork and its gap, and the time's button
+ * come off, and one character is spared for the ellipsis's own width.
+ */
+const snippetBudget = (width: number, fontScale: number, timed: boolean): number => {
+  const text = width - CELL * 6 - CELL * 6.5 - (timed ? CELL * 5 + CELL * 1.75 * fontScale : 0);
+  return Math.floor(text / (FOOTNOTE_SIZE * fontScale * CHARACTER_WIDTH)) - 1;
+};
 
 /** A Library or saved streamed song whose lyrics hold the query, its matched words marked. */
 export function LyricResultRow({
@@ -47,10 +61,14 @@ export function LyricResultRow({
   const artwork =
     hit.source === "library" ? artworkUri(hit.song) : (hit.song.artworkUrl ?? undefined);
   const parts: { text: string; highlighted: boolean }[] = [];
-  // Leave room for the match even when a long lead-in would push it past the ellipsis.
-  // TalkBack still reads the complete line.
-  const first = hit.ranges[0]?.start ?? 0;
-  let cursor = first > 12 ? hit.line.lastIndexOf(" ", first - 1) + 1 : 0;
+  // A long lead-in would push the match past the line's end: the line then starts as late as it
+  // must for the match to fit, after "… ". TalkBack still reads the complete line.
+  const { width, fontScale } = useWindowDimensions();
+  let cursor = lyricSnippetStart(
+    hit.line,
+    hit.ranges,
+    snippetBudget(width, fontScale, hit.timeMs !== null),
+  );
   if (cursor > 0) parts.push({ text: "… ", highlighted: false });
   for (const range of hit.ranges) {
     if (range.start > cursor)

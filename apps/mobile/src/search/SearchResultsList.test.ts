@@ -39,6 +39,7 @@ const [{ SearchResultsList }] = await loadWithStubs<[typeof import("./SearchResu
     "./LyricResultRows": stubModule(
       "export const GeniusLyricResultRow = null, LyricResultRow = null, LYRIC_ROW_HEIGHT = 80;",
     ),
+    "./playFromLyricLine": stubModule("export const playFromLyricLine = null;"),
     "./resultTap": stubModule(
       "export const songOf = null, ytAlbumHead = null, tapResultRow = (_, actions) => actions.onOpen();",
     ),
