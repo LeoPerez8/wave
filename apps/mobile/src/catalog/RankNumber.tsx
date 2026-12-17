@@ -13,14 +13,22 @@ export function RankNumber({
   rank,
   top,
   width = grid.stateCell,
+  small = false,
 }: {
   rank: number | undefined;
   top: boolean;
   width?: number;
+  /** An album's track number, set smaller than its title. */
+  small?: boolean;
 }) {
   return (
     <View className="items-center" style={{ width }}>
-      <Text variant="body" weight={top ? 500 : 400} tone={top ? "highlight" : "secondary"} tabular>
+      <Text
+        variant={small ? "footnote" : "body"}
+        weight={top ? 500 : 400}
+        tone={top ? "highlight" : "secondary"}
+        tabular
+      >
         {rank}
       </Text>
     </View>

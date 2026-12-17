@@ -146,9 +146,10 @@ export function SongList<T>({
         estimatedItemSize={grid.row}
         getItemType={(item) => {
           const entry = song(item);
-          return entry === null
-            ? `slot:${slotType?.(item) ?? "custom"}`
-            : model.identity(entry.source).recycleType;
+          if (entry === null) return `slot:${slotType?.(item) ?? "custom"}`;
+          // A one-line row recycles only into another, so a recycled row keeps its height.
+          const { recycleType, oneLine } = model.identity(entry.source, entry.state);
+          return oneLine ? `${recycleType}:oneLine` : recycleType;
         }}
         getFixedItemSize={(item, index) => {
           const entry = song(item);
@@ -158,7 +159,9 @@ export function SongList<T>({
               : slotSize(item)
             : entry.source.kind === "discHeader"
               ? discHeadHeight(index)
-              : grid.row;
+              : model.identity(entry.source, entry.state).oneLine
+                ? grid.lineRow
+                : grid.row;
         }}
       />
       {spine?.show && (

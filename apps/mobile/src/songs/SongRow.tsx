@@ -171,7 +171,10 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
       {...actions}
       depth={0.015}
     >
-      <View className="flex-row items-center" style={{ height: grid.row, gap: CELL * 1.5 }}>
+      <View
+        className="flex-row items-center"
+        style={{ height: props.oneLine ? grid.lineRow : grid.row, gap: CELL * 1.5 }}
+      >
         {props.selecting && (
           <View className="items-center" style={{ width: grid.stateCell }}>
             {props.checked ? (
@@ -199,7 +202,7 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
             <Artwork uri={props.artworkUri} size={CELL * 5} radius={RADIUS.row} />
           )
         ) : !props.fileNotFound && props.number !== undefined ? (
-          <RankNumber rank={props.number} top={props.top} />
+          <RankNumber rank={props.number} top={props.top} small={props.leading === "trackNumber"} />
         ) : (
           <View className="items-center" style={{ width: grid.stateCell }}>
             {props.fileNotFound && fileIcon}
@@ -228,16 +231,23 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
             </View>
             {props.explicit && <ExplicitBadge />}
           </View>
-          <View className="flex-row items-center" style={{ gap: CELL / 2 }}>
-            {props.downloaded && (
-              <IconCircleArrowDownFilled size={STATE_MARK} color={glyph(accent)} />
-            )}
-            <Text variant="body" tone="secondary" numberOfLines={1} className="flex-1">
-              {props.secondLine}
-            </Text>
-          </View>
+          {/* A one-line row's second line shows only a download or a missing file. */}
+          {props.secondLine !== "" || !props.oneLine ? (
+            <View className="flex-row items-center" style={{ gap: CELL / 2 }}>
+              {props.downloaded && (
+                <IconCircleArrowDownFilled size={STATE_MARK} color={glyph(accent)} />
+              )}
+              <Text variant="body" tone="secondary" numberOfLines={1} className="flex-1">
+                {props.secondLine}
+              </Text>
+            </View>
+          ) : null}
           {props.progress !== null && (
-            <View className="bg-separator" style={{ height: 2, marginTop: CELL / 2 }}>
+            <View
+              className="bg-separator"
+              // Two lines and the bar fit a one-line row's 48dp without the gap.
+              style={{ height: 2, marginTop: props.oneLine ? 0 : CELL / 2 }}
+            >
               <View
                 className="bg-accent"
                 style={{ height: 2, width: `${Math.round(props.progress * 100)}%` }}

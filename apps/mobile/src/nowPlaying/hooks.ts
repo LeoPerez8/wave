@@ -1,8 +1,12 @@
 import {
+  cornerGround,
   currentEntry,
   groundGradient,
   NOW_PLAYING_FADE,
+  plainGround,
   type ArtworkPalette,
+  type GradientTheme,
+  type Ground,
   type GroundFade,
   type GroundGradient,
   type QueueEntry,
@@ -134,6 +138,29 @@ const isHex = (colour: string): boolean => /^#[0-9a-f]{6}$/i.test(colour);
 const TEXT_EVERYWHERE = { ...NOW_PLAYING_FADE, legibleFrom: 0 };
 
 /**
+ * The theme's colours a ground is toned for: Wave's ink and graphite at
+ * 4.5:1 and the primary colour at its fade's own contrast. Null while the
+ * theme's colours aren't plain hex, with the ground to lie plain.
+ */
+const useGroundTheme = (): { readonly theme: GradientTheme | null; readonly ground: string } => {
+  const scheme = useColorScheme() === "dark" ? "dark" : "light";
+  const ground = useThemeColor("background");
+  const foreground = useThemeColor("foreground");
+  const secondary = useThemeColor("secondary");
+  const accent = useThemeColor("accent");
+  return useMemo(() => {
+    const ink = [foreground, secondary];
+    const ready = isHex(ground) && isHex(accent) && ink.every(isHex);
+    return { theme: ready ? { scheme, ground, ink, primary: accent } : null, ground };
+  }, [scheme, ground, foreground, secondary, accent]);
+};
+
+const plainStops = (ground: string): GroundGradient => [
+  { color: ground, at: 0 },
+  { color: ground, at: 1 },
+];
+
+/**
  * The ground for [palette] along [fade] (Core's `groundGradient`), toned so
  * Wave's ink and graphite keep 4.5:1, and the primary colour [fade]'s own
  * contrast, where [fade] keeps text. The
@@ -143,39 +170,34 @@ export const useThemedGround = (
   palette: ArtworkPalette | null,
   fade: GroundFade,
 ): GroundGradient => {
-  const scheme = useColorScheme() === "dark" ? "dark" : "light";
-  const ground = useThemeColor("background");
-  const foreground = useThemeColor("foreground");
-  const secondary = useThemeColor("secondary");
-  const accent = useThemeColor("accent");
-  return useMemo(() => {
-    const ink = [foreground, secondary];
-    if (!isHex(ground) || !isHex(accent) || !ink.every(isHex)) {
-      return [
-        { color: ground, at: 0 },
-        { color: ground, at: 1 },
-      ];
-    }
-    return groundGradient(palette, { scheme, ground, ink, primary: accent }, fade);
-  }, [palette, fade, scheme, ground, foreground, secondary, accent]);
+  const { theme, ground } = useGroundTheme();
+  return useMemo(
+    () => (theme === null ? plainStops(ground) : groundGradient(palette, theme, fade)),
+    [palette, fade, theme, ground],
+  );
 };
 
 /**
- * The ground for the playing artwork: its main colour at the top, through its
- * second, into the theme's ground (`useThemedGround`). On the player text is
- * kept readable from the title down; [textEverywhere] (Lyrics, the Queue)
- * keeps the whole height readable. With Colour at the Top of Pages off it's
+ * The ground for the playing artwork. On the player, its main colour in the
+ * top-left corner and its second in the top-right (Core's `cornerGround`), text
+ * kept readable from the title down. [textEverywhere] (Lyrics, the Queue)
+ * keeps today's vertical fade, main colour through second into the theme's
+ * ground, readable all the way down. With Colour at the Top of Pages off it's
  * the plain ground, as on every other page.
  */
-export const useNowPlayingGradient = (
+export const useNowPlayingGround = (
   palette: ArtworkPalette | null,
   textEverywhere: boolean,
-): GroundGradient => {
+): Ground => {
   const tinted = usePageGradient() !== "off";
-  return useThemedGround(
-    tinted ? palette : null,
-    textEverywhere ? TEXT_EVERYWHERE : NOW_PLAYING_FADE,
-  );
+  const { theme, ground } = useGroundTheme();
+  const shown = tinted ? palette : null;
+  return useMemo(() => {
+    if (theme === null) return plainGround(plainStops(ground));
+    return textEverywhere
+      ? plainGround(groundGradient(shown, theme, TEXT_EVERYWHERE))
+      : cornerGround(shown, theme);
+  }, [shown, textEverywhere, theme, ground]);
 };
 
 /**

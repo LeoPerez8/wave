@@ -47,6 +47,7 @@ export const songRowPresentation = (
     recycleType: view.recycleType,
     title: view.title,
     secondLine: view.secondLine,
+    oneLine: view.oneLine,
     trailingText: view.trailingText,
     explicit: view.badges.explicit,
     downloaded: view.badges.downloaded,
@@ -125,9 +126,13 @@ export const createSongListModel = (limit = 256) => {
     { source: SongListRowSource; state: SongRowState; shown: SongRowPresentation }
   >();
   return {
-    identity(source: SongListRowSource) {
-      const { key, recycleType } = songRowView(source);
-      return { key, recycleType };
+    /**
+     * The row's key, recycle type and height in lines, from what its entry states (an album's
+     * credit); the stores a row follows never change its height.
+     */
+    identity(source: SongListRowSource, state?: SongRowState) {
+      const { key, recycleType, oneLine } = songRowView(source, state);
+      return { key, recycleType, oneLine };
     },
     /** [key] is the list's key for the row; the presentation's `rowKey` is it. */
     row(source: SongListRowSource, state: SongRowState = {}, key?: string): SongRowPresentation {

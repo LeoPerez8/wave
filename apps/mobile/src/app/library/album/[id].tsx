@@ -16,7 +16,7 @@ import {
 } from "@wave/core";
 import { useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useMemo } from "react";
-import { useWindowDimensions, View } from "react-native";
+import { View } from "react-native";
 
 import { Text } from "@/components/Text";
 
@@ -143,6 +143,9 @@ const mixedSongs = (entries: readonly Entry[]): MixedSong<YtSong, SongRow>[] =>
       : { source: "stream", song: entry.song },
   );
 
+/** The album's cover on its page, centred: a back cover, leaving room for the tracks below. */
+const BACK_COVER = CELL * 29;
+
 function AlbumHead({
   shown,
   mixed,
@@ -157,7 +160,6 @@ function AlbumHead({
   /** How many songs the page lists: with YouTube Music's joined in, the whole tracklist. */
   songs: number;
 }) {
-  const { width } = useWindowDimensions();
   const { strings } = useLocalisation();
   const { album, genre, tracks } = shown;
   const context = useMemo(() => ({ kind: "album", id: String(album.id) }) as const, [album.id]);
@@ -192,15 +194,19 @@ function AlbumHead({
     .join(" · ");
   const downloadAction = listDownloadAction(download.button);
   return (
+    // A back cover: the cover, then the album's title, artist, furniture and Play / Shuffle,
+    // all centred under it.
     <View style={{ gap: CELL * 2, paddingBottom: CELL }}>
-      <Artwork
-        uri={artworkUri(album, "original")}
-        size={width - grid.margin * 2}
-        radius={largeCoverRadius(width - grid.margin * 2)}
-      />
-      <View style={{ gap: CELL / 2 }}>
+      <View className="items-center">
+        <Artwork
+          uri={artworkUri(album, "original")}
+          size={BACK_COVER}
+          radius={largeCoverRadius(BACK_COVER)}
+        />
+      </View>
+      <View className="items-center" style={{ gap: CELL / 2 }}>
         <CompactTitleMark>
-          <Text variant="title1" accessibilityRole="header">
+          <Text variant="title1" accessibilityRole="header" className="text-center">
             {album.title}
           </Text>
         </CompactTitleMark>
@@ -209,21 +215,26 @@ function AlbumHead({
           accessibilityLabel={strings.library.goTo(album.albumArtist)}
           onPress={() => artistTo !== undefined && followArtistLink(artistTo, artist)}
           haptic="selection"
-          className="self-start justify-center"
+          className="justify-center"
           hitSlop={{ top: CELL * 2, bottom: CELL * 2 }}
         >
-          <Text variant="body" weight={500} tone="accent">
+          <Text variant="body" weight={500} tone="accent" className="text-center">
             {album.albumArtist}
           </Text>
         </Press>
-        <LineWithActions actions={downloadAction && <HeadActionButton action={downloadAction} />}>
-          <Text variant="catalog" tone="secondary" tabular>
-            {furniture}
-          </Text>
-        </LineWithActions>
+        <View className="self-stretch">
+          <LineWithActions
+            centred
+            actions={downloadAction && <HeadActionButton action={downloadAction} />}
+          >
+            <Text variant="catalog" tone="secondary" tabular className="text-center">
+              {furniture}
+            </Text>
+          </LineWithActions>
+        </View>
         <DownloadProgressLine download={download} />
       </View>
-      <PlayShuffle onPlay={() => play(false)} onShuffle={() => play(true)} />
+      <PlayShuffle centred onPlay={() => play(false)} onShuffle={() => play(true)} />
     </View>
   );
 }
@@ -286,6 +297,10 @@ function AlbumTracks({ shown, openedIntegrated }: { shown: Shown; openedIntegrat
     [shown.album.id],
   );
 
+  const albumCredit = useMemo(
+    () => ({ credit: shown.album.albumArtist, compilation: shown.album.compilation }),
+    [shown.album.albumArtist, shown.album.compilation],
+  );
   const source = useCallback(
     (item: Item): SongListEntry => {
       if (item.type === "disc")
@@ -296,15 +311,18 @@ function AlbumTracks({ shown, openedIntegrated }: { shown: Shown; openedIntegrat
             label: strings.library.disc(item.disc),
           },
         };
+      // A track credited exactly as the album shows on one line (Core's `oneLine`).
       if (item.type === "track")
         return librarySongEntry(item.track, {
           leading: { kind: "trackNumber", number: item.track.trackNumber ?? undefined },
+          album: albumCredit,
         });
       return mixedSongEntry(item.entry, {
         leading: { kind: "trackNumber", number: item.entry.number ?? undefined },
+        album: albumCredit,
       });
     },
-    [strings],
+    [strings, albumCredit],
   );
   const rowSelection = useMemo(
     () =>
@@ -362,8 +380,9 @@ function AlbumTracks({ shown, openedIntegrated }: { shown: Shown; openedIntegrat
 }
 
 /**
- * An album: large cover, title, album artist, furniture, Play / Shuffle,
- * tracks by disc and number. Opened from a list that knows the album, the
+ * An album as a back cover: its cover centred, title, album artist,
+ * furniture and Play / Shuffle centred under it, tracks by disc and number
+ * (a track credited as the album on one line). Opened from a list that knows the album, the
  * header is there on the first frame and the tracks follow once read. While
  * YT Music is on and it may go online (`useYtOnlineAllowed`), the album's
  * songs on YouTube Music that the Library lacks join the tracks by
