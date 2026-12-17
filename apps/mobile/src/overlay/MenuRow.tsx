@@ -1,10 +1,10 @@
 import IconCheck from "@tabler/icons-react-native/IconCheck";
-import { ICON, RADIUS, type GoToDestination } from "@wave/core";
+import { ICON, RADIUS } from "@wave/core";
 import * as Haptics from "expo-haptics";
 import type { ReactNode } from "react";
 import { Pressable, View } from "react-native";
 
-import { ArtistImage, type ArtistImageSource } from "@/catalog/ArtistImage";
+import { ArtistImage } from "@/catalog/ArtistImage";
 import { EntryLine } from "@/catalog/EntryLine";
 import { CELL, grid } from "@/catalog/grid";
 import { Hairline } from "@/catalog/Hairline";
@@ -12,12 +12,7 @@ import { Mosaic } from "@/catalog/Mosaic";
 import { Text } from "@/components/Text";
 import { useThemeColor } from "@/theme/useThemeColor";
 import { ACTION_ICONS, type ActionIcon, type MenuAction } from "@/playback/actionIcons";
-
-/** A Go to entry's thumbnail: an album's cover file, or the artist `ArtistImage` draws. */
-export type MenuThumbImage = string | ArtistImageSource;
-
-/** Where a song menu's Go to entry leads: its second line and thumbnail (Core's `goToDestination`). */
-export type MenuDestination = GoToDestination<MenuThumbImage>;
+import type { MenuDestination } from "@/playback/menuDestinations";
 
 /** A destination's thumbnail: as tall as a song row's cover. */
 const THUMB = CELL * 5;

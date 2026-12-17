@@ -42,7 +42,7 @@ import { pressedMenuAllowed, pressedRect } from "@/motion/pressedRect";
 import type { NativeYtSong } from "@/native/waveYtMusic";
 import { CardHeading, CardHeadingLines } from "@/overlay/CardHeading";
 import { MenuChoices, type MenuChoice } from "@/overlay/MenuChoices";
-import { menuDestination, ytSongOf } from "@/playback/menuDestinations";
+import { ytSongDestination } from "@/playback/menuDestinations";
 import { menuSheet } from "@/overlay/menuSheet";
 import { followUp, openOverlay } from "@/overlay/overlay";
 import { entriesOnce } from "@/playback/menuOnce";
@@ -314,7 +314,7 @@ const ytSongMenuOnce = (
   return {
     entries: planned.map((entry): MenuChoice => {
       // Go to Album and Go to Artist say where they lead (#2377).
-      const destination = menuDestination(entry, ytSongOf(song));
+      const destination = ytSongDestination(entry, song);
       return {
         action: entry.action,
         label: label(entry, song, openFind),

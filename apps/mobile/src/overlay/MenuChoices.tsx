@@ -15,7 +15,9 @@ import { ACTION_ICONS, type MenuAction } from "@/playback/actionIcons";
 
 import { CardEntries } from "./CardEntries";
 import { useOverlayFlow } from "./flow";
-import { MenuRow, type MenuDestination, type MenuRowProps } from "./MenuRow";
+import type { MenuDestination } from "@/playback/menuDestinations";
+
+import { MenuRow, type MenuRowProps } from "./MenuRow";
 
 /** One row of a menu's list. */
 export interface MenuChoice {

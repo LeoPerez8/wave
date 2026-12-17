@@ -353,12 +353,8 @@ export const songRowView = (source: SongListRowSource, state: SongRowState = {})
     source.kind === "ytMusic" && state.leading?.kind === "trackNumber"
       ? ytSongArtist(source.song)
       : row.credit;
-  const credit =
-    remoteSong && downloadLine !== null
-      ? downloadLine
-      : state.kindLine
-        ? text.songRow(baseCredit)
-        : baseCredit;
+  const kindCredit = state.kindLine ? text.songRow(baseCredit) : baseCredit;
+  const credit = remoteSong && downloadLine !== null ? downloadLine : kindCredit;
   const stats = catalogueOf(language).stats;
   const trailingText =
     state.trailingLabel ??
@@ -381,13 +377,7 @@ export const songRowView = (source: SongListRowSource, state: SongRowState = {})
     key: source.key ?? (source.occurrence ? `${row.key}:occurrence:${source.occurrence}` : row.key),
     recycleType: row.recycleType,
     title: row.title,
-    secondLine: lead
-      ? state.kindLine
-        ? text.songRow(baseCredit)
-        : baseCredit
-      : fileNotFound
-        ? text.row.fileNotFound
-        : (downloadLine ?? credit),
+    secondLine: lead ? kindCredit : fileNotFound ? text.row.fileNotFound : (downloadLine ?? credit),
     trailingText,
     badges: { explicit: row.explicit, downloaded },
     artwork:

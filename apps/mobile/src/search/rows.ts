@@ -665,28 +665,20 @@ export const resultRows = (
       ? []
       : [...songGroup.items.map((hit) => hitRow(hit, false)), ...ytRows("song")];
   const songTotal = (songGroup?.total ?? 0) + parts.placed.length;
-  const lead =
-    topResult === null
-      ? null
-      : searchLeadSong(
-          {
-            filtered: false,
-            top: songIdentity(topResult),
-            songs: songRows.flatMap((row) => songIdentity(row) ?? []),
-            songTotal,
-          },
-          heldLead,
-        );
   // Songs goes while the lead is its only song; songs that came later show in it.
-  const songsInLead =
-    lead !== null &&
-    songTotal === 1 &&
-    songRows.length === 1 &&
-    songRows.every((row) => songIdentity(row) === lead);
+  const lead = searchLeadSong(
+    {
+      filtered: false,
+      top: topResult === null ? null : songIdentity(topResult),
+      songs: songRows.flatMap((row) => songIdentity(row) ?? []),
+      songTotal,
+    },
+    heldLead,
+  );
   if (topResult !== null)
     rows.push(
       { type: "heading", key: "heading:top", label: catalogueOf(language).playbackText.topResult },
-      lead === null || (topResult.type !== "hit" && topResult.type !== "ytSong")
+      lead.song === null || (topResult.type !== "hit" && topResult.type !== "ytSong")
         ? topResult
         : { ...topResult, lead: true },
     );
@@ -712,7 +704,7 @@ export const resultRows = (
     ),
   ];
   const groups = searchKindOrder(query, candidates).flatMap((kind) =>
-    found.filter((group) => group.kind === kind && !(songsInLead && kind === "song")),
+    found.filter((group) => group.kind === kind && !(lead.foldsSongs && kind === "song")),
   );
   for (const group of groups) {
     const extra = ytRows(group.kind);
