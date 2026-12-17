@@ -246,7 +246,7 @@ function NameList<A>({
     />
   );
   return (
-    <FindFrame find={find} of={findIn?.of} inset={spine.paddingRight} aside={pillAside(favorites)}>
+    <FindFrame find={find} of={findIn?.of} aside={pillAside(favorites)}>
       <AnimatedLegendList
         {...legendProps}
         keyboardShouldPersistTaps="handled"
@@ -456,7 +456,7 @@ export function AlbumsList({ empty }: { empty: string }) {
     />
   );
   return (
-    <FindFrame find={find} of="albums" inset={spine.paddingRight} aside={pillAside(favorites)}>
+    <FindFrame find={find} of="albums" aside={pillAside(favorites)}>
       <AnimatedLegendList
         {...legendProps}
         keyboardShouldPersistTaps="handled"

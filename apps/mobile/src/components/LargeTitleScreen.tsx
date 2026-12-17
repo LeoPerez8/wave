@@ -130,10 +130,16 @@ function WavesTitle({
   );
 }
 
+/** A leading control's glyph sits on the page margin: its touch target reaches this far past it. */
+const LEADING_OUTDENT = 12;
+
 /**
  * A tab screen's quiet large title, with at most one trailing control on its
  * line. Given [titleLongPress], a long press on the title opens the screen's
  * options next to it, and a ⋯ before [action] opens them too. With [waves], Wave's two waves lead the title.
+ * A [leading] 48dp control (Back, `LargeTitleBack`) goes before the title, its glyph on the
+ * page margin, overhanging the line evenly instead of growing it: the same screen pushed from
+ * elsewhere (a Library section opened from Library) keeps its tab's layout (#2384).
  */
 export function LargeTitle({
   title,
@@ -141,35 +147,50 @@ export function LargeTitle({
   wavesFlow,
   action,
   titleLongPress,
+  leading,
 }: {
   title: string;
   waves?: boolean | undefined;
   wavesFlow?: WaveFlow | undefined;
   action?: ReactNode;
   titleLongPress?: TitleLongPress | undefined;
+  leading?: ReactNode;
 }) {
   const window = useWindowDimensions();
   const controls = titleLineControls({ titleLongPress, action });
   // The line's height follows the font scale, so the controls stay level with a larger title.
-  const line = largeTitleLine({ controls, lineHeight: LARGE_TITLE.lineHeight * window.fontScale });
+  const lineHeight = LARGE_TITLE.lineHeight * window.fontScale;
+  const line = largeTitleLine({ controls, lineHeight });
   return (
     <View
       className="flex-row items-center justify-between pb-4"
       style={{ paddingHorizontal: grid.margin, paddingTop: line.paddingTop }}
     >
-      <TitlePress titleLongPress={titleLongPress}>
-        {waves ? (
-          <WavesTitle
-            title={title}
-            room={window.width - 2 * grid.margin - controls * TITLE_CONTROL}
-            flow={wavesFlow}
-          />
-        ) : (
-          <Text accessibilityRole="header" variant="largeTitle">
-            {title}
-          </Text>
+      <View className="flex-shrink flex-row items-center">
+        {leading != null && (
+          <View
+            style={{
+              marginLeft: -LEADING_OUTDENT,
+              marginVertical: -Math.max(0, TITLE_CONTROL - lineHeight) / 2,
+            }}
+          >
+            {leading}
+          </View>
         )}
-      </TitlePress>
+        <TitlePress titleLongPress={titleLongPress}>
+          {waves ? (
+            <WavesTitle
+              title={title}
+              room={window.width - 2 * grid.margin - controls * TITLE_CONTROL}
+              flow={wavesFlow}
+            />
+          ) : (
+            <Text accessibilityRole="header" variant="largeTitle">
+              {title}
+            </Text>
+          )}
+        </TitlePress>
+      </View>
       {controls > 0 && (
         <View
           className="flex-row items-center"

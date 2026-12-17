@@ -281,9 +281,9 @@ export function useFindInLegendList<T>(
  * reading what it finds by ([allRead] false: a YT Music playlist's pages,
  * the Library's songs) doesn't say so yet. A [lead] sits under the field (first, when
  * it's pinned), whatever the query (Playlists' import line). An [aside] sits
- * beside the field on its row (Albums' and Artists' Favorites pill), which
- * then reaches past the list's right padding ([inset], widened by an A–Z
- * spine) to the page margin.
+ * beside the field on its row (Albums' and Artists' Favorites pill). The whole
+ * top reaches past the list's right padding ([inset], widened by an A–Z spine)
+ * to the page margin, so showing the spine or not moves only the rows (#2384).
  */
 export function FindHead({
   find,
@@ -304,48 +304,43 @@ export function FindHead({
 }) {
   const head = findInPlaylistHead(find.found, allRead);
   return (
-    <>
-      {!find.pinned && (
-        <View style={aside === undefined ? undefined : { marginRight: grid.margin - inset }}>
-          <FindField find={find} of={of} aside={aside} />
-        </View>
-      )}
+    <SpineOutdent inset={inset}>
+      {!find.pinned && <FindField find={find} of={of} aside={aside} />}
       {lead}
       {head === "header" ? header : head === "noMatch" ? <NoMatch of={of} /> : null}
-    </>
+    </SpineOutdent>
   );
+}
+
+/**
+ * A list's top laid over its right padding ([inset]: the page margin, or wider beside an A–Z
+ * spine) out to the page margin, so it keeps its width whether the spine shows (#2384).
+ */
+export function SpineOutdent({ inset, children }: { inset: number; children: ReactNode }) {
+  return <View style={{ marginRight: grid.margin - inset }}>{children}</View>;
 }
 
 /**
  * A findable list's frame, filling its parent: with Keep Find Field Visible
  * on, the field ([of]) pinned above [children] (the list and what's drawn
- * over it), so the list scrolls under it; else [children] alone. [inset] is
- * the list's right padding, which an A–Z spine widens; the field stops there,
- * unless an [aside] sits beside it (as `FindHead`'s), when the row spans to
- * the page margin.
+ * over it), so the list scrolls under it; else [children] alone. The pinned
+ * field spans to the page margin whether an A–Z spine shows or not.
  */
 export function FindFrame({
   find,
   of = "playlist",
-  inset = grid.margin,
   aside,
   children,
 }: {
   find: FindInList;
   of?: FindableListKind | undefined;
-  inset?: number;
   aside?: ReactNode;
   children: ReactNode;
 }) {
   return (
     <View className="flex-1">
       {find.pinned && (
-        <View
-          style={{
-            paddingLeft: grid.margin,
-            paddingRight: aside === undefined ? inset : grid.margin,
-          }}
-        >
+        <View style={{ paddingHorizontal: grid.margin }}>
           <FindField find={find} of={of} aside={aside} />
         </View>
       )}

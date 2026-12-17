@@ -179,7 +179,7 @@ const swipeFavorite = (entry: Entry, shown: RowMenuAction): void => {
  * first until then). Tap plays the list from the song, long-press opens its
  * menu, whose Select starts selection mode.
  */
-export function FavoritesList({ empty, pushed = false }: { pushed?: boolean; empty: string }) {
+export function FavoritesList({ empty }: { empty: string }) {
   const { strings } = useLocalisation();
   const starred = useFavoriteEntries();
   const sort = useSongSort("favorites");
@@ -212,7 +212,7 @@ export function FavoritesList({ empty, pushed = false }: { pushed?: boolean; emp
             line={songCount(entries.length, strings)}
             onPlay={() => playFavorites(entries, undefined)}
             onShuffle={() => playFavorites(entries, undefined, true)}
-            sortControl={pushed ? undefined : <SongSortButton kind="favorites" />}
+            sortControl={<SongSortButton kind="favorites" />}
             last={listDownloadAction(download.button)}
             status={<DownloadProgressLine download={download} />}
           />
@@ -265,7 +265,7 @@ function FavoriteRows({
   );
 
   return (
-    <FindFrame find={find} inset={spine.paddingRight}>
+    <FindFrame find={find}>
       <SongList
         {...listProps}
         keyboardShouldPersistTaps="handled"
@@ -289,7 +289,7 @@ function FavoriteRows({
           minHeight: find.minHeight,
         }}
         initialScrollOffset={find.initialScrollOffset}
-        ListHeaderComponent={<FindHead find={find} header={header} />}
+        ListHeaderComponent={<FindHead find={find} header={header} inset={spine.paddingRight} />}
       />
     </FindFrame>
   );
