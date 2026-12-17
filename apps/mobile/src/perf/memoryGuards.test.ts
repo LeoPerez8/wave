@@ -84,7 +84,7 @@ test("the UI thread's tab switch keeps at most Home and two other tabs attached 
   for (const effects of ["simple", "full"] as const)
     assert.equal(parseTabScreens(undefined, effects).uiSwitch, false);
   const tabs = sources["chrome/tabScreens.tsx"]!;
-  assert.match(tabs, /platform === "android" \? "ui-switch"/);
+  assert.match(sources["chrome/tabMode.ts"]!, /platform === "android" \? "ui-switch"/);
   assert.match(tabs, /NativeSurface\s*\n\s*name=\{props\.name\}/);
   assert.doesNotMatch(tabs, /ControlTab|EXPO_PUBLIC_WAVE_PERF === "1"/);
   assert.match(tabs, /outOfSight: \{ display: "none" \}/);

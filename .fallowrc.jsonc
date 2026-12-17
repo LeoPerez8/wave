@@ -50,6 +50,8 @@
     "apps/mobile/moduleInitTiming.js",
     "packages/core/bench/creditPasses.ts",
     "packages/core/bench/mixPools.ts",
+    // #2249's release-answer read bench runs by path (docs/performance/2245-experiment-log.md).
+    "packages/client/bench/releaseAnswers.ts",
     "scripts/**/*.test.ts",
     // electron-vite builds the desktop from these: main, the audio process, the preload and the window.
     "apps/desktop/src/main/index.ts",
@@ -93,6 +95,9 @@
     "apps/mobile/expo-env.d.ts",
     "apps/mobile/uniwind-types.d.ts",
   ],
+  // A frozen copy of Search before #2248, kept as searchWriteTax.ts's baseline
+  // (docs/performance/2248-indexed-search.md): it keeps the API it had, used or not.
+  "ignoreFindings": ["packages/core/bench/before2248/**"],
   "ignoreDependencies": [
     // app.config.ts embeds these font assets at native prebuild time.
     "@expo-google-fonts/inter",
@@ -125,7 +130,9 @@
     "ignoreSymlinks": true,
     // Each English catalogue file and its pt-BR twin share their shape on purpose
     // (the pt-BR type is the English one), so their parallel entries aren't clones.
-    "ignore": ["packages/core/src/catalogue/**"],
+    // bench/before2248 is a frozen copy of src/search.ts and src/searchCatalog.ts
+    // before #2248, kept as a baseline, so it clones them on purpose.
+    "ignore": ["packages/core/src/catalogue/**", "packages/core/bench/before2248/**"],
     // Zero disables the gate. This positive floor gates any new clone group.
     "threshold": 0.0001,
   },

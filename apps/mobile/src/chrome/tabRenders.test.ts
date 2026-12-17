@@ -11,6 +11,8 @@ import { useScreenKey } from "../lib/screenKey.ts";
 
 import { loadWithStubs, nativeStubs, stubModule } from "../perf/renderHarness.ts";
 
+import { tabModeFor, usesNativeTabHost } from "./tabMode.ts";
+
 // A tab switch hands every kept tab to the tab renderer again: expo-router's `TabSlot` renders
 // on each navigation and calls each tab's `descriptor.render()`, which returns new elements,
 // and in a bundle that freezes hidden tabs, react-native-screens lets the tab being left render
@@ -32,7 +34,7 @@ const harness = {
 };
 Object.assign(globalThis, { __tabRendersTest: harness });
 
-const [{ renderTabScreens, tabModeFor, usesNativeTabHost }, ui] = await loadWithStubs<
+const [{ renderTabScreens }, ui] = await loadWithStubs<
   [typeof import("./tabScreens.tsx"), typeof import("./uiTabSwitch.ts")]
 >([import.meta.resolve("./tabScreens.tsx"), import.meta.resolve("./uiTabSwitch.ts")], {
   ...nativeStubs(),
@@ -642,21 +644,21 @@ test("under ui-switch an attached tab shows as the UI thread says, before any co
     assert.equal(looks.albums!.display, "none");
     // The bar's worklet: Library shows at once, while JS's commit still shows Home.
     assert.equal(ui.seeTabOnUi("library"), true);
-    assert.equal(ui.shownOnUi("library"), true);
-    assert.equal(ui.shownOnUi("index"), false);
+    assert.equal(ui.shownOnUi("library", ui.tabSelection), true);
+    assert.equal(ui.shownOnUi("index", ui.tabSelection), false);
     assert.deepEqual(await rendersDuring(() => tabs.show("library")), []);
     ui.committedTab.set("library");
     // A tab not attached isn't switched by the UI thread: what JS commits shows.
     assert.equal(ui.seeTabOnUi("albums"), false);
-    assert.equal(ui.shownOnUi("library"), true);
+    assert.equal(ui.shownOnUi("library", ui.tabSelection), true);
     await tabs.show("albums");
     ui.committedTab.set("albums");
     looks = tabs.looks();
     assert.equal(looks.albums!.display, undefined);
     // Back to an attached tab from the bar: the tab JS shows steps aside before its commit.
     ui.seeTabOnUi("index");
-    assert.equal(ui.shownOnUi("index"), true);
-    assert.equal(ui.shownOnUi("albums"), false);
+    assert.equal(ui.shownOnUi("index", ui.tabSelection), true);
+    assert.equal(ui.shownOnUi("albums", ui.tabSelection), false);
   } finally {
     await tabs.close();
   }
@@ -669,8 +671,8 @@ test("under ui-switch with a screen reader on, attached tabs show as JS commits 
   const tabs = await mount(UI_SWITCH, ["index", "library"]);
   try {
     ui.seenTab.set("library");
-    assert.equal(ui.shownOnUi("index"), true);
-    assert.equal(ui.shownOnUi("library"), false);
+    assert.equal(ui.shownOnUi("index", ui.tabSelection), true);
+    assert.equal(ui.shownOnUi("library", ui.tabSelection), false);
   } finally {
     await tabs.close();
     ui.uiSwitching.set(true);

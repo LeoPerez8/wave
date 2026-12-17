@@ -41,7 +41,7 @@ export interface Manifest {
 }
 
 /** The #2209 contract (docs/performance/2210-interactions.md, spec #2245). */
-export const CONTRACT = {
+const CONTRACT = {
   /** Warm presentation p90 within two display frames. */
   p90Frames: 2,
   p99Ms: 50,
@@ -287,6 +287,24 @@ const plannedSteps = (run: LoadedRun): Map<string, number> => {
 };
 
 /** Every arm's rows, keyed by fixture, condition and action, in the manifest's arm order. */
+/** [rows] by fixture, condition and [what] (an action or a scan), then in the manifest's arm order. */
+const inReportOrder = <
+  Row extends { readonly fixture: string; readonly condition: string; readonly arm: string },
+>(
+  rows: readonly Row[],
+  manifest: Manifest,
+  what: (row: Row) => string,
+): Row[] => {
+  const order = new Map(manifest.arms.map((arm, i) => [arm, i]));
+  return rows.toSorted(
+    (a, b) =>
+      a.fixture.localeCompare(b.fixture) ||
+      a.condition.localeCompare(b.condition) ||
+      what(a).localeCompare(what(b)) ||
+      (order.get(a.arm) ?? 99) - (order.get(b.arm) ?? 99),
+  );
+};
+
 export const armRows = (manifest: Manifest, runs: readonly LoadedRun[]): ArmRow[] => {
   const groups = new Map<string, ActionRun[]>();
   for (const run of runs) {
@@ -379,14 +397,7 @@ export const armRows = (manifest: Manifest, runs: readonly LoadedRun[]): ArmRow[
       errors: scenarioRuns.flatMap((run) => run.data.errors.map((error) => error.message)),
     });
   }
-  const order = new Map(manifest.arms.map((arm, i) => [arm, i]));
-  return rows.toSorted(
-    (a, b) =>
-      a.fixture.localeCompare(b.fixture) ||
-      a.condition.localeCompare(b.condition) ||
-      a.action.localeCompare(b.action) ||
-      (order.get(a.arm) ?? 99) - (order.get(b.arm) ?? 99),
-  );
+  return inReportOrder(rows, manifest, (row) => row.action);
 };
 
 /**
@@ -699,14 +710,7 @@ export const armScans = (manifest: Manifest, runs: readonly LoadedRun[]): ScanRo
       }),
     };
   });
-  const order = new Map(manifest.arms.map((arm, i) => [arm, i]));
-  return rows.toSorted(
-    (a, b) =>
-      a.fixture.localeCompare(b.fixture) ||
-      a.condition.localeCompare(b.condition) ||
-      a.scan.localeCompare(b.scan) ||
-      (order.get(a.arm) ?? 99) - (order.get(b.arm) ?? 99),
-  );
+  return inReportOrder(rows, manifest, (row) => row.scan);
 };
 
 /** The scans' duration per arm: n, p50, range, p90 and each round's p50, with the saves' p50. */

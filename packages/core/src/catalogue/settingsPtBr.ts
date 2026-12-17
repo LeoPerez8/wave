@@ -365,6 +365,9 @@ export const settingsPtBr: typeof settingsEn = {
   waveAccountsArentSetUpOnThis: "As Contas Wave não estão configuradas nesta versão.",
   touch: "Toque",
   longpressDelay: "Duração do toque longo",
+  coverGestures: "Gestos na capa",
+  coverGesturesNote:
+    "Toque na capa para tocar ou pausar, toque duas vezes para favoritar e segure para ver o menu da música.",
   androidsRemoveAnimationsIsOnSoThe:
     "Remover animações está ativado no Android, então a amostra não preenche.",
   showsTheBounceWhenSwipedItPlays: "Mostra a elasticidade ao deslizar. Não reproduz nada.",
