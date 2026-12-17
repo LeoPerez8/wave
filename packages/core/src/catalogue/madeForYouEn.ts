@@ -1,14 +1,13 @@
 /** Made for you: the smart playlists Wave builds on the phone (phase 1, no editor). */
 export const madeForYouEn = {
   /** What one is, said where a list names kinds. */
-  preview:{"playlists":"Playlists","play":"Play","shuffle":"Shuffle","next":"Play Next","queue":"Add to Queue","edit":"Edit Home","list":"List","name":"Name","offline":"No connection","back":"Back","home":"Home","done":"Done","grid":"Grid","recent":"Recently added"},
   kind: "Smart playlist",
   /** The mark before a smart playlist's line and count. */
   mark: "✦",
   names: {
-    /** "Throwbacks · 1 year ago": one playlist per step back. */
+    /** "Throwbacks · 1 year ago": one playlist per step back; the step never breaks across lines. */
     throwback: (unit: "month" | "year", count: number) =>
-      `Throwbacks · ${count} ${unit}${count === 1 ? "" : "s"} ago`,
+      `Throwbacks · ${count}\u00a0${unit}${count === 1 ? "" : "s"}\u00a0ago`,
     releasesForYou: "New releases for you",
     globalTop: "Global top",
     forgottenFavorites: "Forgotten favorites",
@@ -41,8 +40,12 @@ export const madeForYouEn = {
     globalTop: "Getting the chart…",
   },
   /** On the count line offline, when some songs only stream. */
-  offlineCount: (count: number) =>
-    `No connection: only the ${count} in your Library play`,
+  offlineCount: (count: number) => `No connection: only the ${count} in your Library play`,
+  /** A smart playlist that no longer exists (a Throwbacks step that left), opened from an old link. */
+  gone: {
+    title: "This playlist isn't here today",
+    message: "Smart playlists change with your listening. Find today's on Home.",
+  },
   showInPlaylists: "Show in Playlists",
   card: {
     title: "Smart playlists",

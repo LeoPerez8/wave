@@ -1,12 +1,11 @@
 import type { madeForYouEn } from "./madeForYouEn.ts";
 
 export const madeForYouPtBr: typeof madeForYouEn = {
-  preview:{"playlists":"Playlists","play":"Tocar","shuffle":"Aleatório","next":"Tocar a seguir","queue":"Adicionar à fila","edit":"Editar Início","list":"Lista","name":"Nome","offline":"Sem conexão","back":"Voltar","home":"Início","done":"OK","grid":"Grade","recent":"Adicionadas recentemente"},
   kind: "Playlist inteligente",
   mark: "✦",
   names: {
     throwback: (unit, count) =>
-      `Lembranças · há ${count} ${unit === "month" ? (count === 1 ? "mês" : "meses") : count === 1 ? "ano" : "anos"}`,
+      `Lembranças · há\u00a0${count}\u00a0${unit === "month" ? (count === 1 ? "mês" : "meses") : count === 1 ? "ano" : "anos"}`,
     releasesForYou: "Lançamentos pra você",
     globalTop: "Top global",
     forgottenFavorites: "Favoritas esquecidas",
@@ -35,6 +34,10 @@ export const madeForYouPtBr: typeof madeForYouEn = {
     globalTop: "Buscando a parada…",
   },
   offlineCount: (count) => `Sem conexão: tocam só as ${count} da Biblioteca`,
+  gone: {
+    title: "Esta playlist não está aqui hoje",
+    message: "As playlists inteligentes mudam com o que você ouve. Veja as de hoje no Início.",
+  },
   showInPlaylists: "Mostrar em Playlists",
   card: {
     title: "Playlists inteligentes",

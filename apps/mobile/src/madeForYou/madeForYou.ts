@@ -11,7 +11,7 @@ import {
   type MadeForYouTrack,
 } from "@wave/core";
 import * as Effect from "effect/Effect";
-import { useMemo, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useSyncExternalStore } from "react";
 
 import { useLastDefined, useLocalDay } from "@/home/useLocalDay";
 import { useDislikedSongs } from "@/library/dislikes";
@@ -103,7 +103,7 @@ export const useMadeForYou = (): readonly SmartPlaylist[] | undefined => {
   const ytMusic = useYtMusicEnabled();
   const disliked = useDislikedSongs();
   const shown = smartPlaylistsShown.useValue();
-  return useMemo(() => {
+  const playlists = useMemo(() => {
     if (read === undefined) return undefined;
     return madeForYouPlaylists(
       {
@@ -124,7 +124,16 @@ export const useMadeForYou = (): readonly SmartPlaylist[] | undefined => {
       { songKey, recordingKey, shown },
     );
   }, [read, lists, ytMusic, disliked, shown]);
+  useEffect(() => {
+    if (playlists !== undefined) latest = playlists;
+  }, [playlists]);
+  return playlists;
 };
+
+let latest: readonly SmartPlaylist[] | undefined;
+
+/** The smart playlists as a screen last worked them out (the canvas's scenarios read them). */
+export const currentMadeForYou = (): readonly SmartPlaylist[] | undefined => latest;
 
 /** One smart playlist by [id], or null when it doesn't exist now; undefined while read. */
 export const useSmartPlaylist = (id: string): SmartPlaylist | null | undefined => {
@@ -153,6 +162,7 @@ export const smartMosaic = (songs: readonly SmartEntry[]): readonly string[] => 
 /** Total length of [songs], in ms. */
 export const smartDuration = (songs: readonly SmartEntry[]): number =>
   songs.reduce(
-    (sum, song) => sum + (song.source === "library" ? song.track.durationMs : song.song.durationMs ?? 0),
+    (sum, song) =>
+      sum + (song.source === "library" ? song.track.durationMs : (song.song.durationMs ?? 0)),
     0,
   );

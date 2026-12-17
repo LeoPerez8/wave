@@ -26,6 +26,7 @@ import { openSearch } from "@/search/queryRequest";
 import { router } from "expo-router";
 import { grid } from "@/catalog/grid";
 import { COLLABORATION_SCENARIOS } from "./collaborationScenarios";
+import { MADE_FOR_YOU_SCENARIOS } from "./madeForYouScenarios";
 import { SCREEN_SCENARIOS } from "./screenScenarios";
 import { waitForControl } from "./waitFor";
 
@@ -64,6 +65,7 @@ export type CanvasScenario = UntargetedScenario | TargetedScenarios[CanvasTarget
 export const CANVAS_SCENARIOS: readonly CanvasScenario[] = [
   ...SCREEN_SCENARIOS,
   ...COLLABORATION_SCENARIOS,
+  ...MADE_FOR_YOU_SCENARIOS,
   {
     name: "song-card-open",
     shows: "A plain song's menu sheet, its measured row highlighted in Songs.",

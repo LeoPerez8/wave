@@ -26,7 +26,9 @@ interface Song {
 
 const song = (id: number, addedAt = NOW - 400 * DAY): Song => ({ id, addedAt });
 
-const inputs = (over: Partial<MadeForYouInputs<Song, string>> = {}): MadeForYouInputs<Song, string> => ({
+const inputs = (
+  over: Partial<MadeForYouInputs<Song, string>> = {},
+): MadeForYouInputs<Song, string> => ({
   now: NOW,
   songs: [],
   lastCountedAt: new Map(),
@@ -62,7 +64,13 @@ test("a week is seven local days around today minus the step, clamped to the mon
 
 test("steps run while the week ends after the oldest counted play", () => {
   const steps = throwbackWindows(NOW, NOW - 2.5 * 365 * DAY).map((window) => window.id);
-  assert.deepEqual(steps, ["throwback-1m", "throwback-3m", "throwback-6m", "throwback-1y", "throwback-2y"]);
+  assert.deepEqual(steps, [
+    "throwback-1m",
+    "throwback-3m",
+    "throwback-6m",
+    "throwback-1y",
+    "throwback-2y",
+  ]);
   assert.deepEqual(throwbackWindows(NOW, null), []);
 });
 
@@ -85,14 +93,19 @@ test("a Throwbacks step reaches Home with 5 songs, ordered by plays that week", 
   const year = all.find((playlist) => playlist.id === "throwback-1y");
   assert.equal(year?.songs[0]?.plays, 3);
   assert.equal(ids(year?.songs ?? [])[0], 1);
-  assert.equal(madeForYouHomeCards(all).some((playlist) => playlist.id === "throwback-1y"), true);
+  assert.equal(
+    madeForYouHomeCards(all).some((playlist) => playlist.id === "throwback-1y"),
+    true,
+  );
   // Month steps don't count BlackPlayer's estimated dates.
   const month = throwbackWindow(NOW, { unit: "month", count: 1 });
   const monthOnly = madeForYouPlaylists(
     inputs({
       songs,
       oldestPlayAt: NOW - 3 * 365 * DAY,
-      throwbackPlays: new Map([[month.id, plays.map((play) => ({ ...play, at: month.start + DAY }))]]),
+      throwbackPlays: new Map([
+        [month.id, plays.map((play) => ({ ...play, at: month.start + DAY }))],
+      ]),
     }),
     { ...ways, shown: ["throwback-1m"] },
   );
@@ -120,9 +133,14 @@ test("Never played draws the same 50 all day and leaves out the disliked", () =>
   const songs = Array.from({ length: 80 }, (_, index) => song(index + 1));
   const draw = (now: number) =>
     ids(
-      madeForYouPlaylists(inputs({ now, songs, disliked: (entry) => entry.source === "library" && entry.track.id === 7 }), ways).find(
-        (playlist) => playlist.id === "never-played",
-      )!.songs,
+      madeForYouPlaylists(
+        inputs({
+          now,
+          songs,
+          disliked: (entry) => entry.source === "library" && entry.track.id === 7,
+        }),
+        ways,
+      ).find((playlist) => playlist.id === "never-played")!.songs,
     );
   assert.equal(draw(NOW).length, 50);
   assert.deepEqual(draw(NOW), draw(NOW + 3600_000));
@@ -132,14 +150,17 @@ test("Never played draws the same 50 all day and leaves out the disliked", () =>
 
 test("Global top leaves with YT Music off, and New releases waits for its first answer", () => {
   const off = madeForYouPlaylists(inputs({ ytMusic: false, releases: null }), ways);
-  assert.equal(off.some((playlist) => playlist.id === "global-top"), false);
+  assert.equal(
+    off.some((playlist) => playlist.id === "global-top"),
+    false,
+  );
   assert.equal(off.find((playlist) => playlist.id === "releases-for-you")?.status, "loading");
   assert.equal(madeForYouHomeCards(off).length, 0);
 });
 
 test("names, lines and empty sentences read in both languages", () => {
-  assert.equal(madeForYouName("throwback-1y", ptBr), "Lembranças · há 1 ano");
-  assert.equal(madeForYouName("throwback-3m", en), "Throwbacks · 3 months ago");
+  assert.equal(madeForYouName("throwback-1y", ptBr), "Lembranças · há\u00a01\u00a0ano");
+  assert.equal(madeForYouName("throwback-3m", en), "Throwbacks · 3\u00a0months\u00a0ago");
   const week = throwbackWindow(NOW, { unit: "year", count: 1 });
   assert.equal(
     madeForYouSummary({ id: week.id, window: week }, NOW, ptBr, "pt-BR"),
