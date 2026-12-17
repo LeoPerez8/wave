@@ -43,8 +43,16 @@ export function RecapPoster({
   const songs =
     summary?.songs.map(({ item }) =>
       item.source === "library"
-        ? { title: item.track.title, cover: artworkUri(item.track, "original") }
-        : { title: item.song.title, cover: yt ? (item.song.artworkUrl ?? undefined) : undefined },
+        ? {
+            title: item.track.title,
+            byArtist: item.track.artist === artist?.item.name,
+            cover: artworkUri(item.track, "original"),
+          }
+        : {
+            title: item.song.title,
+            byArtist: item.song.artists.includes(artist?.item.name ?? ""),
+            cover: yt ? (item.song.artworkUrl ?? undefined) : undefined,
+          },
     ) ?? [];
   const albumCover =
     album === undefined
@@ -116,16 +124,25 @@ export function RecapPoster({
     <View
       style={{
         ...box(x - size / 2, y - size / 2, size, size),
-        transform: [{ rotate: angle + "deg" }],
+        transform: [{ rotate: `${angle}deg` as const }],
       }}
     >
       <Artwork uri={uri} size={size * scale} radius={RADIUS.none} />
     </View>
   );
   const artists = summary?.artists.map(({ item }) => item.name) ?? [];
+  // Only use artwork credited to this artist. A sparse ranking leaves
+  // the artist portrait on its own, with no unrelated covers behind it.
   const sideCovers = [
-    ...new Set(songs.map((s) => s.cover).filter((uri) => uri !== undefined)),
-  ].slice(1, 3);
+    ...new Set(
+      [
+        ...songs.filter((song) => song.byArtist).map((song) => song.cover),
+        album?.item.albumArtist === artist?.item.name ? albumCover : undefined,
+      ].filter((uri) => uri !== undefined),
+    ),
+  ]
+    .filter((uri) => uri !== artworkUri(artist?.item.artworkPath ?? undefined, "original"))
+    .slice(0, 2);
   return (
     <View style={{ width, height: 640 * scale, overflow: "hidden" }}>
       <Image
@@ -149,7 +166,14 @@ export function RecapPoster({
             />
           </View>
           {line(copy.posterArtist, 23, 298, 314, 13, 1, true)}
-          {line(artist.item.name, 21, 315, 318, artist.item.name.length > 13 ? 32 : 53, 2)}
+          {line(
+            artist.item.name,
+            21,
+            315,
+            318,
+            artist.item.name.length > 13 ? 32 : 53,
+            artist.item.name.length > 13 ? 2 : 1,
+          )}
           {line(copy.posterTime(Math.floor(artist.listenedMs / 60000)), 23, 401, 314, 16, 2, true)}
           {stat(copy.posterPlays, number(artist.countedPlays), 23)}
           {stat(copy.posterDiscoveries, number(discoveries?.count ?? 0), 184)}
