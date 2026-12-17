@@ -1,4 +1,4 @@
-import { formatNumber, fullRadius } from "@wave/core";
+import { formatNumber, fullRadius, selectionHeading } from "@wave/core";
 import { useLocalisation } from "@/localisation/localisation";
 import IconDots from "@tabler/icons-react-native/IconDots";
 import { actionBarLabel, entryDivider, splitActionBar } from "@wave/core";
@@ -30,6 +30,7 @@ import {
   useSelectedTarget,
   useSelectionSummary,
 } from "./selection";
+import { useSelectionLength } from "./useSelectionLength";
 
 /**
  * Buttons the bar has room for, More included. Primary actions and Delete may
@@ -183,24 +184,27 @@ export function SelectionHeaderRow({ style }: { style?: StyleProp<ViewStyle> }) 
   const { language, strings } = useLocalisation();
   const summary = useSelectionSummary();
   const target = useSelectedTarget();
+  const length = useSelectionLength(target);
   if (summary === null) return null;
+  const count =
+    target === null || target.kind === "track" || target.kind === "mixed"
+      ? strings.settings.selected(formatNumber(language, summary.count), summary.count)
+      : strings.library.kindCounts[target.kind](target.items.length);
+  const heading = selectionHeading(count, length, strings.library);
   return (
     <View
-      className="flex-row items-center"
-      style={[{ minHeight: 48, paddingHorizontal: grid.margin, gap: grid.margin }, style]}
+      className="flex-row flex-wrap items-center"
+      style={[{ minHeight: 48, paddingHorizontal: grid.margin, columnGap: grid.margin }, style]}
     >
       <Text
         accessibilityRole="header"
         accessibilityLiveRegion="polite"
-        numberOfLines={1}
+        accessibilityLabel={heading.label}
         variant="title3"
         weight={500}
-        className="flex-1"
+        style={{ flexGrow: 1, flexBasis: 145 }}
       >
-        {/* Songs (and albums with songs) say "12 selected"; other kinds name themselves ("3 albums"). */}
-        {target === null || target.kind === "track" || target.kind === "mixed"
-          ? strings.settings.selected(formatNumber(language, summary.count), summary.count)
-          : strings.library.kindCounts[target.kind](target.items.length)}
+        {heading.text}
       </Text>
       {summary.selectAll && (
         <TextButton

@@ -69,6 +69,24 @@ export type {
 } from "./countedPlays.ts";
 export { formatDuration, formatRemaining, listDuration } from "./time.ts";
 export type { ListDurationText } from "./time.ts";
+export {
+  createLibraryLengths,
+  listLength,
+  NO_LENGTH,
+  selectionHeading,
+  songLength,
+  sumLengths,
+  UNKNOWN_LENGTH,
+} from "./selectionLength.ts";
+export type {
+  LengthAlbum,
+  LengthRows,
+  LengthSong,
+  LibraryLengths,
+  SelectionHeading,
+  SelectionLength,
+  SelectionLengthText,
+} from "./selectionLength.ts";
 export { recommendationDeadline, recommendationFrameBudget } from "./recommendationWork.ts";
 export {
   canvasDevice,
