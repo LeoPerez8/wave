@@ -36,6 +36,13 @@ export function RecapStories({
   const copy = strings.recap;
   const insets = useSafeAreaInsets();
   const [index, setIndex] = useState(0);
+  // React owns the selected page, never the per-frame scroll position.
+  const centredPage = useRef(0);
+  const selectPage = (page: number) => {
+    if (centredPage.current === page) return;
+    centredPage.current = page;
+    setIndex(page);
+  };
   const [area, setArea] = useState({ width: 0, height: 0 });
   const [sharedPoster, setSharedPoster] = useState<number | null>(null);
   const sharing = sharedPoster !== null;
@@ -51,6 +58,7 @@ export function RecapStories({
   const rail = posterRail(area.width, area.height, pages.length);
   const returnIndex = sharedPageIndex(pages, sharedPoster ?? 0);
   const closeShare = useCallback(() => {
+    centredPage.current = returnIndex;
     setIndex(returnIndex);
     scroll.current?.scrollTo({ x: returnIndex * rail.interval, animated: false });
     setSharedPoster(null);
@@ -58,6 +66,29 @@ export function RecapStories({
   const go = (page: number) => {
     if (page < 0 || page >= pages.length) return;
     scroll.current?.scrollTo({ x: page * rail.interval, animated: !still });
+  };
+  // One fixed slot each for the summary, artist and album. Sparse periods omit missing pages.
+  const posterAt = (page: number) => {
+    const poster = pages[page];
+    if (!recap || poster === undefined) return null;
+    return (
+      <View
+        key={poster}
+        importantForAccessibility={index === page ? "auto" : "no-hide-descendants"}
+        style={{ opacity: index === page ? 1 : 0.48 }}
+      >
+        <RecapPoster recap={recap} index={poster} width={rail.width} />
+        {index !== page && (
+          <TextButton
+            className="absolute inset-0"
+            label={copy.slidePosition(recap.period, page + 1, pages.length)}
+            onPress={() => go(page)}
+          >
+            <View />
+          </TextButton>
+        )}
+      </View>
+    );
   };
   return (
     <View className="flex-1" style={{ backgroundColor: backdrop }}>
@@ -155,7 +186,7 @@ export function RecapStories({
                   decelerationRate="fast"
                   scrollEventThrottle={16}
                   onScroll={(e) => {
-                    if (!sharing) setIndex(rail.indexAt(e.nativeEvent.contentOffset.x));
+                    if (!sharing) selectPage(rail.indexAt(e.nativeEvent.contentOffset.x));
                   }}
                   onContentSizeChange={() =>
                     scroll.current?.scrollTo({ x: index * rail.interval, animated: false })
@@ -167,24 +198,9 @@ export function RecapStories({
                     alignItems: "center",
                   }}
                 >
-                  {pages.map((poster, page) => (
-                    <View
-                      key={poster}
-                      importantForAccessibility={index === page ? "auto" : "no-hide-descendants"}
-                      style={{ opacity: index === page ? 1 : 0.48 }}
-                    >
-                      <RecapPoster recap={recap} index={poster} width={rail.width} />
-                      {index !== page && (
-                        <TextButton
-                          className="absolute inset-0"
-                          label={copy.slidePosition(recap.period, page + 1, pages.length)}
-                          onPress={() => go(page)}
-                        >
-                          <View />
-                        </TextButton>
-                      )}
-                    </View>
-                  ))}
+                  {posterAt(0)}
+                  {posterAt(1)}
+                  {posterAt(2)}
                 </ScrollView>
               )}
             </View>
