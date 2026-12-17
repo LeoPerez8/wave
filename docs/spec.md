@@ -367,6 +367,15 @@ In Now Playing's player view, a title, artist or album too long for its line scr
 - **Motion settings.** Every time follows Android's animator duration scale, read at each start: twice as fast at 0.5×. With Remove animations or reduce motion on, the lines hold still and end in an ellipsis (Core's `marqueeStill`).
 - **Taps and screen readers.** No new gesture: the artist and album open their screens as before, also while moving. Screen readers read each line's full text once, the title still as a header.
 
+### A title's version in sight
+
+In every song row (Library lists, album and playlist pages, Search results with Lyrics results, the Queue), a title too long for its line keeps its version note in sight and ellipsises before it: "Oceano (Ao Vivo no Rio… – Acústico)" (#2392). Now Playing keeps its own long-names rule above.
+
+- **Which notes.** The last bracketed or dashed note naming a version Core knows (Core's `keptVersionNote`): live / ao vivo / en vivo, acoustic / acústico, remix, cover, instrumental, karaoke, slowed, sped up, reverb, nightcore, 8D. Remaster, Deluxe and years aren't versions, a lyric video isn't kept, and version words in the main title ("Live and Let Die") aren't a note: those titles end in an ellipsis as before.
+- **How much.** A note that leads with its version stays whole from its bracket or dash, with any notes after it ("Song (Live) [2011 Remaster]"). A version later in a note stays from its word, with a year naming it ("… Deluxe Edition 2023 Remix"). Only a note wider than the whole line (a long one at a large font) ellipsises at its own end, so nothing clips.
+- **Looks.** A title that fits is drawn as before. The row lays the title's start and the note side by side, split once per title; nothing is measured per frame.
+- **Screen readers** read the whole title, as the row's label.
+
 ### Playlist recommendations
 
 **Recommendation failures (#613).** A failed read leaves the recommendation loading state and shows a quiet "Couldn't load recommendations." line with **Try Again** (for a fresh playlist suggestion, only once no radio has answered; see "A fresh suggestion"); saved mixes and remaining playlist offers stay usable. Try Again asks afresh without replaying a saved Add or Dismiss. Search and radio reads have an 8-second network deadline. Background Library, catalog, graph and taste derivation has no request deadline and never holds a recommendation open.

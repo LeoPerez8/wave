@@ -20,6 +20,7 @@ import {
   View,
   type AccessibilityActionEvent,
   type AccessibilityActionInfo,
+  type TextStyle,
 } from "react-native";
 
 import { Artwork } from "@/catalog/Artwork";
@@ -35,6 +36,7 @@ import { Press } from "@/motion/Press";
 import { useRenderCount } from "@/perf/perf";
 import { useThemeColor } from "@/theme/useThemeColor";
 import type { SongRowPresentation } from "./songListModel";
+import { VersionTitle } from "./VersionTitle";
 
 const nativeMenus =
   process.env.EXPO_PUBLIC_WAVE_PERF === "1" && process.env.EXPO_PUBLIC_WAVE_NATIVE_MENUS === "1"
@@ -339,7 +341,16 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
 });
 
 /** The playing row's title: ember, easing to the secondary colour while the network holds it up. */
-function PlayingTitle({ title, lead = false }: { title: string; lead?: boolean }) {
+function PlayingTitle({
+  title,
+  lead = false,
+  style,
+}: {
+  title: string;
+  lead?: boolean;
+  style?: TextStyle | undefined;
+}) {
+  const colour = usePlayingTitleStyle();
   return (
     <Text
       animated
@@ -347,7 +358,7 @@ function PlayingTitle({ title, lead = false }: { title: string; lead?: boolean }
       weight={500}
       tone="none"
       numberOfLines={lead ? 3 : 1}
-      style={usePlayingTitleStyle()}
+      style={style === undefined ? colour : [colour, style]}
     >
       {title}
     </Text>
@@ -372,23 +383,35 @@ function SongTitle({
   SongRowPresentation,
   "title" | "playing" | "explicit" | "fileNotFound" | "fadedCover" | "dimmed"
 > & { lead?: boolean; mark?: ReactNode }) {
+  const tone = fileNotFound || fadedCover || dimmed ? "secondary" : "foreground";
   return (
     <View
       className={lead ? "flex-row items-start" : "flex-row items-center"}
       style={{ gap: CELL / 2 }}
     >
       <View style={{ flexShrink: 1 }}>
-        {playing ? (
-          <PlayingTitle title={title} lead={lead} />
+        {lead ? (
+          playing ? (
+            <PlayingTitle title={title} lead />
+          ) : (
+            <Text variant="title3" weight={500} tone={tone} numberOfLines={3}>
+              {title}
+            </Text>
+          )
         ) : (
-          <Text
-            variant={lead ? "title3" : "body"}
-            weight={500}
-            tone={fileNotFound || fadedCover || dimmed ? "secondary" : "foreground"}
-            numberOfLines={lead ? 3 : 1}
-          >
-            {title}
-          </Text>
+          // One line keeps a version note in sight; the lead's three lines show it whole.
+          <VersionTitle
+            title={title}
+            line={(text, style) =>
+              playing ? (
+                <PlayingTitle title={text} style={style} />
+              ) : (
+                <Text variant="body" weight={500} tone={tone} numberOfLines={1} style={style}>
+                  {text}
+                </Text>
+              )
+            }
+          />
         )}
         {playing && <WavyUnderline />}
       </View>
