@@ -6,6 +6,10 @@ export function posterPages(kinds: readonly string[]) {
   return pages;
 }
 
+/** Return to the shared poster, or to the summary if it has disappeared. */
+export const sharedPageIndex = (pages: readonly number[], poster: number): number =>
+  Math.max(0, pages.indexOf(poster));
+
 /** Snap the three 9:16 Recap posters at the viewport centre, leaving a glimpse of neighbours. */
 export function posterRail(viewport: number, height: number, count = 3) {
   const width = Math.floor(Math.min(viewport * 0.8, (height * 9) / 16));

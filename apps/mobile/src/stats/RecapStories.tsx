@@ -18,7 +18,7 @@ import { TextButton } from "@/components/TextButton";
 import { useLocalisation } from "@/localisation/localisation";
 import { useThemeColor } from "@/theme/useThemeColor";
 
-import { posterPages, posterRail } from "./posterRail";
+import { posterPages, posterRail, sharedPageIndex } from "./posterRail";
 import { useRecapMusic } from "./recapMusic";
 import { RecapPoster } from "./RecapPoster";
 import { RecapSharePreview } from "./RecapShare";
@@ -39,7 +39,6 @@ export function RecapStories({
   const [area, setArea] = useState({ width: 0, height: 0 });
   const [sharedPoster, setSharedPoster] = useState<number | null>(null);
   const sharing = sharedPoster !== null;
-  const closeShare = useCallback(() => setSharedPoster(null), []);
   const music = useRecapMusic(recap, sharing);
   const scroll = useRef<ScrollViewInstance>(null);
   const still = useReducedMotion();
@@ -50,6 +49,12 @@ export function RecapStories({
   const tint = RECAP_POSTER_INKS[selected] ?? RECAP_POSTER_INKS[0];
   const titles = recap?.period.kind === "month" ? copy.monthlyPosterTitles : copy.posterTitles;
   const rail = posterRail(area.width, area.height, pages.length);
+  const returnIndex = sharedPageIndex(pages, sharedPoster ?? 0);
+  const closeShare = useCallback(() => {
+    setIndex(returnIndex);
+    scroll.current?.scrollTo({ x: returnIndex * rail.interval, animated: false });
+    setSharedPoster(null);
+  }, [returnIndex, rail.interval]);
   const go = (page: number) => {
     if (page < 0 || page >= pages.length) return;
     scroll.current?.scrollTo({ x: page * rail.interval, animated: !still });
@@ -149,7 +154,9 @@ export function RecapStories({
                   disableIntervalMomentum
                   decelerationRate="fast"
                   scrollEventThrottle={16}
-                  onScroll={(e) => setIndex(rail.indexAt(e.nativeEvent.contentOffset.x))}
+                  onScroll={(e) => {
+                    if (!sharing) setIndex(rail.indexAt(e.nativeEvent.contentOffset.x));
+                  }}
                   onContentSizeChange={() =>
                     scroll.current?.scrollTo({ x: index * rail.interval, animated: false })
                   }
@@ -214,7 +221,11 @@ export function RecapStories({
                 style={{ paddingHorizontal: grid.margin, gap: CELL }}
                 label={copy.sharePoster}
                 accessibilityLabel={copy.shareSlide}
-                onPress={() => setSharedPoster(selected)}
+                onPress={() => {
+                  // Stop any swipe still in flight behind the preview.
+                  scroll.current?.scrollTo({ x: index * rail.interval, animated: false });
+                  setSharedPoster(selected);
+                }}
               >
                 <IconShare3
                   size={ICON.small.size}
