@@ -238,3 +238,12 @@ test("a song card's row leads with its rounded cover and no play disc, and keeps
   assert.equal(row.leading, "cover");
   assert.equal(row.secondLine, "Song · Artist");
 });
+
+test("a ranking's compact plays get the count cell, which grows instead of clipping", () => {
+  const source = sources[0]!;
+  assert.equal(songRowPresentation(source).trailingWidth, "length");
+  const ranked = songRowPresentation(source, { rankedPlays: 1234 });
+  assert.equal(ranked.trailingWidth, "count");
+  assert.equal(ranked.trailingText, "1,234×");
+  assert.equal(songRowPresentation(source, { trailingLabel: "9:41 AM" }).trailingWidth, "wide");
+});
