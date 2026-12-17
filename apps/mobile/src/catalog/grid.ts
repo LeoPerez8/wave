@@ -48,7 +48,7 @@ export const grid = {
 
 /** The width a layout pass gave a view. */
 /** Body text's line height at font scale 1: a song row's title and its second line. */
-const BODY_LINE = 22;
+export const BODY_LINE = 22;
 /** A download's progress bar under a row's second line. */
 const PROGRESS_BAR = 2;
 
