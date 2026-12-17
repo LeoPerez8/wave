@@ -8,7 +8,7 @@ import {
   songRowPresentation,
   type SongRowPresentation,
 } from "./songListModel.ts";
-import { librarySongEntry, summarySongEntry } from "./songListSources.ts";
+import { librarySongEntry, songsListEntry, summarySongEntry } from "./songListSources.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 const sources: SongListRowSource[] = [1, 2, 3].map((id) => ({
@@ -99,11 +99,7 @@ test("paging keeps the song key as a loading slot becomes a song; shape determin
       explicit: false,
     },
   };
-  assert.deepEqual(model.identity(source), {
-    key: "yt:v",
-    recycleType: "ytSong",
-    oneLine: false,
-  });
+  assert.deepEqual(model.identity(source), { key: "yt:v", recycleType: "ytSong", oneLine: false });
   assert.equal(model.identity({ ...source, occurrence: 1 }).key, "yt:v:occurrence:1");
   assert.equal(model.identity({ ...source, key: "persisted-entry" }).key, "persisted-entry");
 });
@@ -247,6 +243,32 @@ test("a song card's row leads with its rounded cover and no play disc, and keeps
   const row = songRowPresentation(entry.source, entry.state);
   assert.equal(row.leading, "cover");
   assert.equal(row.secondLine, "Song · Artist");
+});
+
+test("Library › Songs shows the credit first; a genre's songs keep the kind line", () => {
+  const summary = {
+    id: 1,
+    title: "The Abyss",
+    artist: "Three Days Grace",
+    durationMs: 249000,
+    explicit: "clean",
+    hasFile: true,
+    albumId: 1,
+    artistId: 1,
+    fixable: false,
+    thumbPath: null,
+  } as const;
+  const songs = songsListEntry(1, summary);
+  const row = songRowPresentation(songs.source, songs.state);
+  assert.equal(row.leading, "cover");
+  assert.equal(row.secondLine, "Three Days Grace");
+  assert.equal(row.accessibilityLabel, "The Abyss, Song · Three Days Grace, downloaded");
+  const genre = summarySongEntry(1, summary);
+  assert.equal(
+    songRowPresentation(genre.source, genre.state).secondLine,
+    "Song · Three Days Grace",
+  );
+  assert.equal(songsListEntry(2, undefined).source.kind, "loading");
 });
 
 test("an album's track credited as the album is a one-line row from its entry alone", () => {

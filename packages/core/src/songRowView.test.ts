@@ -411,6 +411,42 @@ test("Library rows read in Portuguese: unavailable entries, song cards and loadi
   );
 });
 
+test("Library › Songs shows the credit alone while TalkBack still says the kind and the whole credit", () => {
+  const collaboration = { ...librarySong, artist: "Zedd, Bahari", explicit: "explicit" as const };
+  const songs = songRowView({ kind: "library", song: collaboration }, { kindLine: "spoken" });
+  assert.equal(songs.secondLine, "Zedd, Bahari");
+  assert.deepEqual(songs.badges, { explicit: true, downloaded: true });
+  assert.equal(
+    songs.accessibilityLabel,
+    "One More Time, Song · Zedd, Bahari, explicit, downloaded",
+  );
+  const portuguese = songRowView(
+    { kind: "library", song: collaboration },
+    { kindLine: "spoken", language: "pt-BR" },
+  );
+  assert.equal(portuguese.secondLine, "Zedd, Bahari");
+  assert.match(portuguese.accessibilityLabel, /^One More Time, Música · Zedd, Bahari, /);
+  const searched = songRowView({ kind: "library", song: collaboration }, { kindLine: true });
+  assert.equal(searched.secondLine, "Song · Zedd, Bahari");
+  assert.equal(searched.accessibilityLabel, songs.accessibilityLabel);
+});
+
+test("a Songs row without its file keeps the download and file-not-found lines", () => {
+  const missing = { ...librarySong, path: null };
+  const queued = songRowView(
+    { kind: "library", song: missing },
+    { kindLine: "spoken", download: { kind: "queued" } },
+  );
+  assert.equal(queued.secondLine, "Waiting to download");
+  assert.equal(queued.dimmed, true);
+  assert.equal(queued.accessibilityLabel, "One More Time, Song · Daft Punk, Waiting to download");
+  const gone = songRowView(
+    { kind: "library", song: librarySong },
+    { kindLine: "spoken", fileNotFound: true },
+  );
+  assert.equal(gone.secondLine, "File not found");
+});
+
 const albumTrack = { ...librarySong, artist: "Supercombo", title: "Matagal" };
 const onAlbum = (credit: string, compilation = false) =>
   ({ leading: { kind: "trackNumber", number: 1 }, album: { credit, compilation } }) as const;

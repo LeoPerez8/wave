@@ -128,7 +128,12 @@ export interface SongRowState {
   readonly leading?: SongRowLeading;
   readonly countedPlays?: number | undefined;
   readonly trailingLabel?: string | undefined;
-  readonly kindLine?: boolean;
+  /**
+   * Whether the second line starts with the row's kind ("Song · <artist>"). `spoken` keeps the
+   * kind in TalkBack's label but shows the credit alone: Library › Songs, the one list of a
+   * single kind that drops it (see Kind cards).
+   */
+  readonly kindLine?: boolean | "spoken";
   readonly download?: YtDownloadStatus | null | undefined;
   readonly fileNotFound?: boolean;
   readonly unavailable?: boolean;
@@ -372,21 +377,22 @@ export const songRowView = (source: SongListRowSource, state: SongRowState = {})
       : state.kindLine
         ? text.songRow(baseCredit)
         : baseCredit;
+  const shownCredit =
+    state.kindLine === "spoken" && !(remoteSong && downloadLine !== null) ? baseCredit : credit;
   const trailingText =
     state.trailingLabel ??
     trackRowTrailing({ durationMs: row.durationMs, countedPlays: state.countedPlays }, language);
   const disabled =
     row.disabled || state.disabled === true || fileNotFound || selection === "disabled";
   const oneLine =
-    !queue &&
-    !row.unavailable &&
-    state.kindLine !== true &&
-    creditIsAlbums(baseCredit, state.album);
+    !queue && !row.unavailable && !state.kindLine && creditIsAlbums(baseCredit, state.album);
   return {
     key: source.key ?? (source.occurrence ? `${row.key}:occurrence:${source.occurrence}` : row.key),
     recycleType: row.recycleType,
     title: row.title,
-    secondLine: fileNotFound ? text.row.fileNotFound : (downloadLine ?? (oneLine ? "" : credit)),
+    secondLine: fileNotFound
+      ? text.row.fileNotFound
+      : (downloadLine ?? (oneLine ? "" : shownCredit)),
     oneLine,
     trailingText,
     badges: { explicit: row.explicit, downloaded },
