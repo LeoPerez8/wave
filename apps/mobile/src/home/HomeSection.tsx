@@ -1,3 +1,6 @@
+import { madeForYouHomeCards, madeForYouName } from "@wave/core";
+
+import {useMadeForYou, smartMosaic} from "@/madeForYou/madeForYou";
 import { RenderCost } from "@/lib/renderCost";
 import { HomeFollowProvider, useHomeFollowPresence } from "./useHomeFollow";
 import { useLocalisation } from "@/localisation/localisation";
@@ -1016,6 +1019,19 @@ const SECTIONS: Record<HomeSectionId, ComponentType<SectionProps>> = {
   "magic-queue": MagicQueueHomeSection,
   "artist-mixes": ArtistMixesHomeSection,
   "in-your-orbit": InYourOrbit,
+  "made-for-you": function MadeForYou({title,selection}) {
+    const lists=useMadeForYou()
+    const {strings}=useLocalisation()
+    if(!lists)return <HomeSectionSpace id="made-for-you"/>
+    const cards=madeForYouHomeCards(lists)
+    if(!cards.length)return null
+    return <TitledSection title={title} selecting={selection.selecting}><CoverRow recycled>
+      {cards.map(list=>{
+        const open=(menu:boolean)=>router.push({pathname:"/dev/smart",params:{list:list.id,menu:menu?"yes":"no"}})
+        return <PlaylistCard key={list.id} name={madeForYouName(list.id,strings)} detail={songCount(list.songs.length,strings)} paths={smartMosaic(list.songs)} size={COVER_ROW_TILE} onPress={()=>open(false)} onLongPress={()=>open(true)}/>
+      })}
+    </CoverRow></TitledSection>
+  },
   "other-orbits": OtherOrbitsSection,
   "from-your-library": FromYourLibrary,
   "community-playlists": CommunityPlaylists,
