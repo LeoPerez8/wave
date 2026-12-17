@@ -4,7 +4,8 @@ import {
   genreFamilyName,
   recapTitle,
   recapSongTitle,
-  RECAP_POSTER_INKS,
+  recapPosterField,
+  RECAP_FIELD_GROUND,
   RADIUS,
 } from "@wave/core";
 import { artworkUri } from "@wave/client/artworkUri";
@@ -16,14 +17,7 @@ import { useLocalisation } from "@/localisation/localisation";
 import { useYtMusicEnabled } from "@/settings/ytMusic";
 import { useCapturedImage } from "@/share/imageCapture";
 import type { LoadedRecap } from "./Stats";
-
-// Rasterized from the approved poster's grain and interference pattern once,
-// so paging and software capture don't have to run the pixel shader.
-const fields = [
-  require("./recap-summary.jpg") as number,
-  require("./recap-artist.jpg") as number,
-  require("./recap-album.jpg") as number,
-] as const;
+import { useRecapFieldImage, useRecapTint } from "./recapFields";
 
 function posterContent(recap: LoadedRecap, yt: boolean) {
   const summary = recap.slides.find((s) => s.kind === "summary");
@@ -250,23 +244,38 @@ export function RecapPoster({
   const copy = strings.recap;
   const yt = useYtMusicEnabled();
   const scale = width / 360;
-  const ink = RECAP_POSTER_INKS[index] ?? RECAP_POSTER_INKS[0];
-  const field = fields[index] ?? fields[0];
-  const loaded = useCapturedImage(String(field));
+  const tint = useRecapTint(recapPosterField(index));
+  const { ink } = tint;
+  const image = useRecapFieldImage(tint);
+  const field = image.state === "drawn" ? image.uri : undefined;
+  // Registers the field by its hue while it's drawing or drawn, so a capture waits for it to
+  // load; a field that failed to draw lets the capture go on its dark ground.
+  const loaded = useCapturedImage(
+    image.state === "failed" ? null : `recap:${tint.field}:${tint.rotation}`,
+  );
   const content = posterContent(recap, yt);
   const { artist, album, habits, albumCover } = content;
   const number = (value: number) => formatNumber(language, value);
   const layout = posterLayout(scale, ink, number);
   const { box, line, stat, cover } = layout;
   return (
-    <View style={{ width, height: 640 * scale, overflow: "hidden" }}>
-      <Image
-        source={field}
-        style={box(0, 0, 360, 640)}
-        resizeMode="stretch"
-        onLoadEnd={loaded}
-        accessible={false}
-      />
+    <View
+      style={{
+        width,
+        height: 640 * scale,
+        overflow: "hidden",
+        backgroundColor: RECAP_FIELD_GROUND,
+      }}
+    >
+      {field !== undefined && (
+        <Image
+          source={{ uri: field }}
+          style={box(0, 0, 360, 640)}
+          resizeMode="stretch"
+          onLoadEnd={loaded}
+          accessible={false}
+        />
+      )}
       {index === 1 && artist ? (
         <ArtistPoster artist={artist} content={content} layout={layout} scale={scale} yt={yt} />
       ) : index === 2 && album ? (
