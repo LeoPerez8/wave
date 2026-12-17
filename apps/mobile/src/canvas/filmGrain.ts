@@ -16,13 +16,13 @@ const TEAL_GOLD_GRAPHITE = JSON.stringify({
 });
 
 const TILE = 384;
-/** `#grain=0.45` in the URL sets the strongest speck's opacity (0 turns it off). */
+/** `#grain=0.3` in the URL sets the strongest speck's opacity (0 turns it off). */
 const hashGrain = Number(/grain=([\d.]+)/.exec(location.hash)?.[1] ?? NaN);
 const STRENGTH = {
   amplitude: 30,
   clump: 0.5,
   blur: 0.7,
-  maxAlpha: Number.isFinite(hashGrain) ? hashGrain : 0.42,
+  maxAlpha: Number.isFinite(hashGrain) ? hashGrain : 0.2,
 };
 
 const random = (seed: number) => {
