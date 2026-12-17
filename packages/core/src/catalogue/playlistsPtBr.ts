@@ -46,8 +46,6 @@ export const playlistsPtBr: typeof playlistsEn = {
   releaseProgress: (done: number, total: number): string =>
     `Buscando datas de lançamento: ${n(done)} de ${n(total)}`,
   releaseOffline: "Busca de datas pausada: sem conexão ou serviço indisponível",
-  releaseOldest: "Data de lançamento · mais antigas primeiro",
-  releaseNewest: "Data de lançamento · mais recentes primeiro",
   releaseDate: (year, month, day) =>
     month === null
       ? String(year)

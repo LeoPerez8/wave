@@ -206,12 +206,19 @@ export const libraryPtBr: typeof libraryEn = {
     added: "Data de adição",
     starred: "Data em que favoritou",
     popular: "Populares",
+    releaseDate: "Data de lançamento",
   },
   sortDirections: {
     aToZ: "A a Z",
     zToA: "Z a A",
     oldestFirst: "mais antigas primeiro",
     newestFirst: "mais recentes primeiro",
+  },
+  sortPills: {
+    aToZ: "A a Z",
+    zToA: "Z a A",
+    oldestFirst: "Antigas",
+    newestFirst: "Recentes",
   },
   sortLabel: (name: string, direction: string): string => `${name}, ${direction}`,
   find: {

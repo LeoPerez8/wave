@@ -3875,6 +3875,8 @@ export {
   playlistSongSortLabelFor,
 } from "./playlistSongSort.ts";
 export type { PlaylistSongSort, PlaylistSortableSong } from "./playlistSongSort.ts";
+export { sortLabelFor, sortMenuFor } from "./sortMenu.ts";
+export type { MenuSort, SortMenuChoice, SortMenuKey, SortMenuRow } from "./sortMenu.ts";
 export { playlistStatusDetailsOffered, playlistStatusLine } from "./playlistStatusLine.ts";
 export type {
   PlaylistStatusDetailsCandidates,
