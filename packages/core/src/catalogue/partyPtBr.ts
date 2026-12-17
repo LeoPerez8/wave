@@ -17,13 +17,15 @@ export const partyPtBr: typeof partyEn = {
   missed: "Não entrou",
   limit: "Você tem 3 pedidos aguardando. Espere uma resposta para pedir outra música.",
   offline: "Sem conexão com a festa",
-  retry: "Confira o Wi-Fi ou peça ao dono para ligar o roteador do celular. Nova tentativa em 10 s.",
+  retry:
+    "Confira o Wi-Fi ou peça ao dono para ligar o roteador do celular. Nova tentativa em 10 s.",
   closed: "A festa acabou",
   invalid: "Este link não vale mais",
   scan: "Leia o QR da festa atual.",
   empty: "Nenhuma música encontrada",
   quota: "Busca no YouTube Music indisponível. Tente mais tarde ou use a Biblioteca.",
-  notification: "Marina pediu Bad Romance",
+  /** The request's own notification, with Decline and Approve. */
+  notification: (name: string, title: string) => `${name} pediu ${title}`,
   intro: "Escolha uma música para tocar na festa.",
   back: "Voltar",
   addVote: "Também quero ouvir",
@@ -39,7 +41,7 @@ export const partyPtBr: typeof partyEn = {
   noWifi:
     "Conecte o celular a um Wi-Fi ou ligue o roteador dele. Os convidados precisam estar na mesma rede.",
   approveEach: "Aprovar cada pedido",
-  approveEachOn: "Você aprova cada um na Fila",
+  approveEachOn: "Você aprova cada um na fila",
   approveEachOff: "Os pedidos entram direto no A seguir",
   perGuest: "Pedidos por convidado",
   perGuestLine: "Aguardando ao mesmo tempo",
@@ -53,6 +55,8 @@ export const partyPtBr: typeof partyEn = {
   qrLabel: (address: string) => `QR de ${address}`,
   onWifi: (network: string | null) => (network === null ? "Wi-Fi" : `Wi-Fi ${network}`),
   onHotspot: "Roteador deste celular",
+  /** Under the QR code: the network, then the address a guest can type. */
+  qrPlace: (network: string, address: string) => `${network} · ${address}`,
   end: "Encerrar",
   endTitle: "Encerrar a festa?",
   endMessage: (waiting: number, approved: number) => {
@@ -71,6 +75,9 @@ export const partyPtBr: typeof partyEn = {
   waitingHead: (waiting: number) => `Pedidos · ${waiting} aguardando`,
   requestedBy: (name: string) => `pedida por ${name}`,
   requestedByMore: (name: string, more: number) => `por ${name} +${more}`,
+  /** A waiting request's line in the Queue: who asked (and how many joined), then the credit. */
+  requestLine: (guest: string, more: number, credit: string) =>
+    `${more === 0 ? guest : `${guest} +${more}`} · ${credit}`,
   playedAgo: (minutes: number) => `tocou há ${minutes} min`,
   ytMusic: "YouTube Music",
   decline: "Recusar",

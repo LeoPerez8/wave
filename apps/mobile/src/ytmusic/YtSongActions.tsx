@@ -53,6 +53,7 @@ import type { RowSwipeOptions } from "@/playback/rowSwipe";
 import { showError } from "@/overlay/alert";
 import { openRelated } from "@/nowPlaying/openRelated";
 import { openSleepTimer } from "@/nowPlaying/SleepTimer";
+import { openParty } from "@/party/openParty";
 import { closeNowPlayingForLink, isNowPlayingShown } from "@/nowPlaying/sheet";
 import { swipeSettingsNow } from "@/settings/swipeActions";
 import { ytMusicEnabled } from "@/settings/ytMusic";
@@ -449,7 +450,9 @@ const run = (
       onSelect?.();
       return;
     // The playing song's card: the timer menu, as the Sleep timer slot's button opens it.
-    case "partyRequests": if(typeof window !== "undefined") window.location.assign("/party.html?state=start"); return;
+    case "partyRequests":
+      openParty();
+      return;
     case "sleepTimer":
       openSleepTimer();
       return;

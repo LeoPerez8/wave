@@ -1,4 +1,3 @@
-import IconQrcode from "@tabler/icons-react-native/IconQrcode";
 import IconCircleMinus from "@tabler/icons-react-native/IconCircleMinus";
 import IconDownload from "@tabler/icons-react-native/IconDownload";
 import IconListNumbers from "@tabler/icons-react-native/IconListNumbers";
@@ -7,6 +6,7 @@ import IconQuote from "@tabler/icons-react-native/IconQuote";
 import IconRepeat from "@tabler/icons-react-native/IconRepeat";
 import IconShare3 from "@tabler/icons-react-native/IconShare3";
 import IconZzz from "@tabler/icons-react-native/IconZzz";
+import IconQrcode from "@tabler/icons-react-native/IconQrcode";
 import type { NowPlayingAction } from "@wave/core";
 
 import { ACTION_ICONS, type ActionIcon } from "@/playback/actionIcons";

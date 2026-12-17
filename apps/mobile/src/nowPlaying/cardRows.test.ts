@@ -79,6 +79,7 @@ const [
       IconRepeat: "RepeatIcon",
       IconZzz: "ZzzIcon",
       IconZzzOff: "ZzzOffIcon",
+      IconQrcode: "QrIcon",
       IconClockHour4: "ClockIcon",
       IconClockEdit: "ClockEditIcon",
       IconMusic: "TrackIcon",
@@ -151,18 +152,19 @@ test("Change button uses menu rows and keeps occupied-slot captions, swaps and N
     openChangeSlotMenu(0);
     card = await drawOverlay();
     const choices = rows(card);
-    assert.equal(choices.length, 14);
+    assert.equal(choices.length, 15);
     assert.equal(choices[0]!.props.accessibilityLabel, "None");
     assert.equal(choices[1]!.props.accessibilityLabel, "Lyrics");
     assert.equal(choices[1]!.props.accessibilityState.selected, true);
-    assert.equal(choices[4]!.props.accessibilityLabel, "Add to Playlist, In the footer");
-    assert.equal(choices[4]!.props.accessibilityHint, undefined);
+    assert.equal(choices[5]!.props.accessibilityLabel, "Add to Playlist, In the footer");
+    assert.equal(choices[5]!.props.accessibilityHint, undefined);
     // Each choice wears the glyph its slot shows in edit mode; Shuffle, the chosen kind's.
     assert.deepEqual(rowIcons(card), [
       "NoneIcon",
       "LyricsIcon",
       "QueueIcon",
       "ZzzIcon",
+      "QrIcon",
       "AddToPlaylistIcon",
       "DownloadIcon",
       "ShuffleIcon",
@@ -177,7 +179,7 @@ test("Change button uses menu rows and keeps occupied-slot captions, swaps and N
     for (const text of card.root.findAllByType("text" as never)) {
       assert.match(text.props.className, /text-(body|footnote)/);
     }
-    await act(() => choices[4]!.props.onPress());
+    await act(() => choices[5]!.props.onPress());
     assert.deepEqual(savedNowPlayingButtons().slice(0, 2), ["addToPlaylist", "lyrics"]);
     await act(() => card!.unmount());
     openChangeSlotMenu(0);

@@ -1,4 +1,3 @@
-import IconQrcode from "@tabler/icons-react-native/IconQrcode";
 import IconArrowForwardUp from "@tabler/icons-react-native/IconArrowForwardUp";
 import IconArrowsShuffle from "@tabler/icons-react-native/IconArrowsShuffle";
 import IconCalendarEvent from "@tabler/icons-react-native/IconCalendarEvent";
@@ -44,6 +43,7 @@ import IconWorldOff from "@tabler/icons-react-native/IconWorldOff";
 import IconWorldUpload from "@tabler/icons-react-native/IconWorldUpload";
 import IconX from "@tabler/icons-react-native/IconX";
 import IconZzz from "@tabler/icons-react-native/IconZzz";
+import IconQrcode from "@tabler/icons-react-native/IconQrcode";
 import type {
   DiscoverMixAction,
   ItemAction,

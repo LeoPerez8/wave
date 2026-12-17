@@ -256,6 +256,21 @@ own database, its songs spread over four placeholder members (their initials sho
 | `up-next-adders`                                      | The Queue playing it: who added the header's song and each Up Next song        |
 | `now-playing-adder`                                   | Now Playing on its song: who added it, at the artist line's end under the star |
 
+Party Requests entries (#48, a design proposal) are defined in `src/canvas/partyScenarios.ts` and
+included in that same registry. The canvas has no local server and no guests: each fills the
+party's store (`src/party/party.ts`) with requests for Library songs, one shown as a YT Music stream,
+and the network the start card reads (`src/party/partyServer.ts`). The guest's page is a static
+preview, `http://localhost:8099/guest.html?state=<join|results|yt|mine|limit|offline|invalid|closed|quota|search>`,
+built by `node scripts/canvas/party.mjs` from the same catalogue.
+
+| Scenario                                                    | What it shows                                                                    |
+| ----------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| `party-menu`, `party-slot`                                  | The playing song's card with Party Requests, and its Now Playing slot            |
+| `party-start`, `party-start-hotspot`, `party-start-no-wifi` | The start card on Wi-Fi, on the phone's hotspot, and off a network (Start off)   |
+| `party-qr`, `party-pill`                                    | The QR code on the cover; the cover back with the pill counting waiting requests |
+| `party-queue`                                               | Requests over Up Next with ✕ and ✓; approved songs show their guest              |
+| `party-end`, `party-ended`                                  | End's confirmation, and the toast that sums up the night                         |
+
 Settings page names follow their route slugs: `library`, `appearance`, `layout`, `swipe-actions`,
 `playback`, `history`, `followed-artists`, `disliked-songs`, `lyrics-and-tags`, `downloads`,
 `accounts`, `developer` and `version-history`. Data targets use Core's `canvasTarget`; an absent

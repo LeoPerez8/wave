@@ -22,7 +22,8 @@ export const partyEn = {
   scan: "Scan the current party’s QR code.",
   empty: "No matching songs",
   quota: "YouTube Music search unavailable. Try later or use the Library.",
-  notification: "Marina requested Bad Romance",
+  /** The request's own notification, with Decline and Approve. */
+  notification: (name: string, title: string) => `${name} requested ${title}`,
   intro: "Choose a song for the party.",
   back: "Back",
   addVote: "Add my vote",
@@ -55,6 +56,8 @@ export const partyEn = {
   qrLabel: (address: string) => `QR code for ${address}`,
   onWifi: (network: string | null) => (network === null ? "Wi-Fi" : `Wi-Fi ${network}`),
   onHotspot: "This phone's hotspot",
+  /** Under the QR code: the network, then the address a guest can type. */
+  qrPlace: (network: string, address: string) => `${network} · ${address}`,
   end: "End",
   endTitle: "End the party?",
   endMessage: (waiting: number, approved: number) => {
@@ -75,6 +78,9 @@ export const partyEn = {
   requestedBy: (name: string) => `requested by ${name}`,
   /** Asked by more than one guest: the first, and how many joined. */
   requestedByMore: (name: string, more: number) => `by ${name} +${more}`,
+  /** A waiting request's line in the Queue: who asked (and how many joined), then the credit. */
+  requestLine: (guest: string, more: number, credit: string) =>
+    `${more === 0 ? guest : `${guest} +${more}`} · ${credit}`,
   playedAgo: (minutes: number) => `played ${minutes} min ago`,
   ytMusic: "YouTube Music",
   decline: "Decline",

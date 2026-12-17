@@ -30,7 +30,7 @@ const waitFor = <T>(read: () => T | null | undefined): Promise<T> =>
   waitForControl(read, "Canvas screen");
 
 /** Press a rendered slot (a button, or a toggle such as Lyrics) so its component-local state opens. */
-const press = async (label: string): Promise<void> => {
+export const press = async (label: string): Promise<void> => {
   const element = await waitFor(() =>
     [...document.querySelectorAll<HTMLElement>('[role="button"], [role="switch"]')].find((node) => {
       const rect = node.getBoundingClientRect();
@@ -46,7 +46,7 @@ const press = async (label: string): Promise<void> => {
   element.click();
 };
 
-const nowPlaying = async (): Promise<void> => {
+export const nowPlaying = async (): Promise<void> => {
   const { openNowPlaying } = await import("@/nowPlaying/sheet");
   openNowPlaying();
 };
@@ -68,7 +68,7 @@ const alertOk = async (): Promise<() => HTMLElement | undefined> => {
  * read, it never shows; read already (the Library's own lookup may have asked for it as the app
  * opened), it shows or is showing, and its OK is pressed and the card waited out.
  */
-const releaseNoticeSaid = async (): Promise<void> => {
+export const releaseNoticeSaid = async (): Promise<void> => {
   const { Storage } = await import("./kvStore");
   const { ensureReleaseNotice } = await import("@/library/releaseDates");
   Storage.setItemSync("releaseDates.notice", "true");
@@ -407,7 +407,7 @@ const playingCardJam = async (): Promise<void> => {
   openPlayingActions("full");
 };
 
-const nowPlayingMenu = async (): Promise<void> => {
+export const nowPlayingMenu = async (): Promise<void> => {
   await releaseNoticeSaid();
   await nowPlaying();
   const { currentLocalisation } = await import("@/localisation/localisation");
