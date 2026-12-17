@@ -1,6 +1,7 @@
 import type { LegendListRef } from "@legendapp/list/react-native";
 import { spineEntries, type IndexEntry } from "@wave/core";
-import { useCallback, useMemo, type RefObject } from "react";
+import { useCallback, useMemo, useState, type RefObject } from "react";
+import type { LayoutChangeEvent } from "react-native";
 
 import { grid } from "@/catalog/grid";
 
@@ -15,8 +16,16 @@ export interface Spine {
   readonly onJump: (entry: IndexEntry) => void;
   /** The row at the top of the list on screen. */
   readonly topRow: () => number;
-  /** The list's right padding: clear of the spine's touch target when it shows, the margin otherwise. */
+  /** Where the list's rows end on the right: clear of the spine's touch target when it shows, the margin otherwise. */
   readonly paddingRight: number;
+  /**
+   * How much further in than the page margin a row ends while the spine shows: the list itself
+   * spans to the margin, so its head does too (#2384), and each row steps in by this.
+   */
+  readonly rowInset: number;
+  /** The list head's height as laid out (`SpineHead`): the spine keeps below it. */
+  readonly headHeight: number;
+  readonly onHeadLayout: (event: LayoutChangeEvent) => void;
 }
 
 /**
@@ -53,6 +62,11 @@ export const useSpineEntries = (
     [list],
   );
   const topRow = useCallback(() => list.current?.getState().start ?? 0, [list]);
+  const [headHeight, setHeadHeight] = useState(0);
+  const onHeadLayout = useCallback(
+    (event: LayoutChangeEvent) => setHeadHeight(event.nativeEvent.layout.height),
+    [],
+  );
   const show = entries.length > 0;
   return {
     show,
@@ -60,5 +74,8 @@ export const useSpineEntries = (
     onJump,
     topRow,
     paddingRight: show ? grid.spineHit + grid.spineInset : grid.margin,
+    rowInset: show ? grid.spineHit + grid.spineInset - grid.margin : 0,
+    headHeight,
+    onHeadLayout,
   };
 };

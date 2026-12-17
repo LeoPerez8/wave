@@ -56,7 +56,8 @@ import {
 } from "./hooks";
 import type { AlbumRow, ArtistRow, GenreRow } from "@wave/client";
 import { openArtist, openGenre } from "./routes";
-import { useSpine } from "./useSpine";
+import { SpineHead, SpineRow } from "./SpineHead";
+import { useSpine, type Spine } from "./useSpine";
 
 /** A list's count line, with its count column's head at the end when it has one ([column]). */
 function ListHead({ line, column }: { line: string; column?: string | undefined }) {
@@ -143,22 +144,32 @@ function CountHead({
   );
 }
 
-/** A list's head: [head] under the Find field ([of]) with the pill beside it, or alone. */
+/**
+ * A list's head: [head] under the Find field ([of]) with the pill beside it, or alone, at full
+ * width beside the [spine] (`SpineHead`).
+ */
 function ListTop({
   find,
   of,
-  inset,
+  spine,
   favorites,
   head,
 }: {
   find: FindInList;
   of: FindableListKind | undefined;
-  inset: number;
+  spine: Spine;
   favorites: FavoritesNarrowing | undefined;
   head: ReactElement;
 }) {
-  if (of === undefined) return head;
-  return <FindHead find={find} header={head} of={of} aside={pillAside(favorites)} inset={inset} />;
+  return (
+    <SpineHead spine={spine}>
+      {of === undefined ? (
+        head
+      ) : (
+        <FindHead find={find} header={head} of={of} aside={pillAside(favorites)} />
+      )}
+    </SpineHead>
+  );
 }
 
 /** Shown while a list has nothing: the scan may still be finding it. */
@@ -231,9 +242,10 @@ function NameList<A>({
   const findable = findIn !== undefined;
   const find = useFindInLegendList(list, items, findIn?.by ?? unfindable, findable);
   const { legendProps } = useListScroll(find.initialOffset, true);
+  const inset = find.found === null ? spine.rowInset : 0;
   const renderItem = useCallback(
-    ({ item }: { item: A }) => renderRow(item, selection),
-    [renderRow, selection],
+    ({ item }: { item: A }) => <SpineRow inset={inset}>{renderRow(item, selection)}</SpineRow>,
+    [renderRow, selection, inset],
   );
 
   if ((favorites?.unfilteredCount ?? items.length) === 0) return <NothingYet message={empty} />;
@@ -246,7 +258,7 @@ function NameList<A>({
     />
   );
   return (
-    <FindFrame find={find} of={findIn?.of} inset={spine.paddingRight} aside={pillAside(favorites)}>
+    <FindFrame find={find} of={findIn?.of} aside={pillAside(favorites)}>
       <AnimatedLegendList
         {...legendProps}
         keyboardShouldPersistTaps="handled"
@@ -263,23 +275,22 @@ function NameList<A>({
         recycleItems
         contentContainerStyle={{
           paddingLeft: grid.margin,
-          paddingRight: spine.paddingRight,
+          paddingRight: grid.margin,
           paddingBottom: bottomInset,
           minHeight: findable ? find.minHeight : undefined,
         }}
         initialScrollOffset={findable ? find.initialScrollOffset : undefined}
         ListHeaderComponent={
-          <ListTop
-            find={find}
-            of={findIn?.of}
-            inset={spine.paddingRight}
-            favorites={favorites}
-            head={head}
-          />
+          <ListTop find={find} of={findIn?.of} spine={spine} favorites={favorites} head={head} />
         }
       />
       {spine.show && find.found === null && (
-        <AlphabetSpine entries={spine.entries} onJump={spine.onJump} topRow={spine.topRow} />
+        <AlphabetSpine
+          entries={spine.entries}
+          onJump={spine.onJump}
+          topRow={spine.topRow}
+          headHeight={spine.headHeight}
+        />
       )}
     </FindFrame>
   );
@@ -456,7 +467,7 @@ export function AlbumsList({ empty }: { empty: string }) {
     />
   );
   return (
-    <FindFrame find={find} of="albums" inset={spine.paddingRight} aside={pillAside(favorites)}>
+    <FindFrame find={find} of="albums" aside={pillAside(favorites)}>
       <AnimatedLegendList
         {...legendProps}
         keyboardShouldPersistTaps="handled"
@@ -473,23 +484,22 @@ export function AlbumsList({ empty }: { empty: string }) {
         recycleItems
         contentContainerStyle={{
           paddingLeft: grid.margin,
-          paddingRight: spine.paddingRight,
+          paddingRight: grid.margin,
           paddingBottom: bottomInset,
           minHeight: find.minHeight,
         }}
         initialScrollOffset={find.initialScrollOffset}
         ListHeaderComponent={
-          <ListTop
-            find={find}
-            of="albums"
-            inset={spine.paddingRight}
-            favorites={favorites}
-            head={head}
-          />
+          <ListTop find={find} of="albums" spine={spine} favorites={favorites} head={head} />
         }
       />
       {spine.show && find.found === null && (
-        <AlphabetSpine entries={spine.entries} onJump={spine.onJump} topRow={spine.topRow} />
+        <AlphabetSpine
+          entries={spine.entries}
+          onJump={spine.onJump}
+          topRow={spine.topRow}
+          headHeight={spine.headHeight}
+        />
       )}
     </FindFrame>
   );

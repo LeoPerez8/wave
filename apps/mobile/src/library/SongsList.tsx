@@ -36,6 +36,7 @@ import { SongSortButton } from "./SongSortButton";
 import { libraryQueryState } from "./sharedQueries";
 import { useSongSort } from "./songSort";
 import { ListIntroLayout, songCount } from "./TrackList";
+import { SpineHead } from "./SpineHead";
 import { useSpineEntries } from "./useSpine";
 
 /** Tapping a song plays the whole Songs list from it. */
@@ -48,7 +49,7 @@ const SONGS_CONTEXT = { kind: "songs", id: null } as const;
  * read. Play, Shuffle, taps and selections act on the whole list, reading
  * the rows they need when they run.
  */
-export function SongsList({ pushed = false }: { pushed?: boolean }) {
+export function SongsList() {
   useRenderCount("SongsList");
   const sort = librarySongSort(useSongSort("songs"));
   const read = useSongOrder(sort);
@@ -94,7 +95,6 @@ export function SongsList({ pushed = false }: { pushed?: boolean }) {
   const queryKey = songOrderQueryKey(sort);
   return (
     <PagedSongList
-      pushed={pushed}
       order={order}
       orderError={read === null && libraryQueryState(queryKey) === "error" ? queryKey : undefined}
     />
@@ -110,11 +110,9 @@ const NO_ROWS: ReadonlyMap<number, SongRow> = new Map();
  * the songs found, in the order's order, and hides the spine.
  */
 function PagedSongList({
-  pushed,
   order,
   orderError,
 }: {
-  pushed: boolean;
   order: SongOrder;
   orderError: string | undefined;
 }) {
@@ -216,13 +214,13 @@ function PagedSongList({
         onShuffle={() =>
           void playTrackIds(order.ids, missing, undefined, SONGS_CONTEXT, { shuffle: true })
         }
-        sortControl={pushed ? undefined : <SongSortButton kind="songs" />}
+        sortControl={<SongSortButton kind="songs" />}
       />
     </View>
   );
 
   return (
-    <FindFrame find={find} of="songs" inset={spine.paddingRight}>
+    <FindFrame find={find} of="songs">
       <SongList
         {...listProps}
         keyboardShouldPersistTaps="handled"
@@ -242,19 +240,19 @@ function PagedSongList({
         onViewableItemsChanged={onViewableItemsChanged}
         contentContainerStyle={{
           paddingLeft: grid.margin,
-          paddingRight: spine.paddingRight,
+          paddingRight: grid.margin,
           // Lets the last row scroll out from under the floating mini player (or selection bar).
           paddingBottom: bottomInset,
           minHeight: find.minHeight,
         }}
         initialScrollOffset={find.initialScrollOffset}
         ListHeaderComponent={
-          <View>
+          <SpineHead spine={spine}>
             <FindHead find={find} header={header} of="songs" allRead={findTexts !== null} />
             {found !== null && findTexts === null && (
               <LibraryReadNote queryKey="songFindTexts" list="songMatches" />
             )}
-          </View>
+          </SpineHead>
         }
       />
     </FindFrame>

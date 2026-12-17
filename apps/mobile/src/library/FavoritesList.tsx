@@ -38,6 +38,7 @@ import { listDownloadAction, useFavoritesDownloadButton } from "@/ytmusic/YtSong
 import { unstarFavoritesWithoutFile } from "./favorites";
 import { FavoritesExportLine } from "./FavoritesExportLine";
 import { entryText, FindFrame, FindHead, useFindInLegendList } from "./FindInPlaylist";
+import { SpineHead } from "./SpineHead";
 import { useFavoriteEntries } from "./hooks";
 import { LibraryReadFeedback } from "./LibraryReadFeedback";
 import { SongSortButton } from "./SongSortButton";
@@ -179,7 +180,7 @@ const swipeFavorite = (entry: Entry, shown: RowMenuAction): void => {
  * first until then). Tap plays the list from the song, long-press opens its
  * menu, whose Select starts selection mode.
  */
-export function FavoritesList({ empty, pushed = false }: { pushed?: boolean; empty: string }) {
+export function FavoritesList({ empty }: { empty: string }) {
   const { strings } = useLocalisation();
   const starred = useFavoriteEntries();
   const sort = useSongSort("favorites");
@@ -212,7 +213,7 @@ export function FavoritesList({ empty, pushed = false }: { pushed?: boolean; emp
             line={songCount(entries.length, strings)}
             onPlay={() => playFavorites(entries, undefined)}
             onShuffle={() => playFavorites(entries, undefined, true)}
-            sortControl={pushed ? undefined : <SongSortButton kind="favorites" />}
+            sortControl={<SongSortButton kind="favorites" />}
             last={listDownloadAction(download.button)}
             status={<DownloadProgressLine download={download} />}
           />
@@ -265,7 +266,7 @@ function FavoriteRows({
   );
 
   return (
-    <FindFrame find={find} inset={spine.paddingRight}>
+    <FindFrame find={find}>
       <SongList
         {...listProps}
         keyboardShouldPersistTaps="handled"
@@ -283,13 +284,17 @@ function FavoriteRows({
         spine={found === null ? spine : undefined}
         contentContainerStyle={{
           paddingLeft: grid.margin,
-          paddingRight: spine.paddingRight,
+          paddingRight: grid.margin,
           // Lets the last row scroll out from under the floating mini player (or selection bar).
           paddingBottom: bottomInset,
           minHeight: find.minHeight,
         }}
         initialScrollOffset={find.initialScrollOffset}
-        ListHeaderComponent={<FindHead find={find} header={header} />}
+        ListHeaderComponent={
+          <SpineHead spine={spine}>
+            <FindHead find={find} header={header} />
+          </SpineHead>
+        }
       />
     </FindFrame>
   );

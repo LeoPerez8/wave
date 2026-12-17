@@ -13,6 +13,7 @@ import Animated from "react-native-reanimated";
 import { AlphabetSpine } from "@/catalog/AlphabetSpine";
 import { CatalogLine } from "@/catalog/CatalogLine";
 import { CELL, grid, songRowHeight } from "@/catalog/grid";
+import { SpineRow } from "@/library/SpineHead";
 import type { Spine } from "@/library/useSpine";
 import { heldAnimatedListScroll, heldListScroll } from "@/motion/HeldScrollLock";
 import { useRenderCount } from "@/perf/perf";
@@ -110,7 +111,8 @@ export function SongList<T>({
     decorateRow,
   });
   const { render, still, model } = rows;
-  const row = useCallback(
+  const inset = spine?.show ? spine.rowInset : 0;
+  const placed = useCallback(
     (props: LegendListRenderItemProps<T>) => {
       const { item, index } = props;
       const entry = song(item);
@@ -131,6 +133,10 @@ export function SongList<T>({
       return render(item, index);
     },
     [song, renderSlot, model, keyExtractor, render],
+  );
+  const row = useCallback(
+    (props: LegendListRenderItemProps<T>) => <SpineRow inset={inset}>{placed(props)}</SpineRow>,
+    [placed, inset],
   );
   const state = useMemo(() => ({ rows: rows.state, extraData }), [rows.state, extraData]);
   // Same props: the Reanimated list only drives its scroll view from the UI thread.
@@ -170,7 +176,12 @@ export function SongList<T>({
         }}
       />
       {spine?.show && (
-        <AlphabetSpine entries={spine.entries} onJump={spine.onJump} topRow={spine.topRow} />
+        <AlphabetSpine
+          entries={spine.entries}
+          onJump={spine.onJump}
+          topRow={spine.topRow}
+          headHeight={spine.headHeight}
+        />
       )}
       {lifted != null && (
         <Animated.View

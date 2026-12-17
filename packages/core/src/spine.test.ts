@@ -6,6 +6,7 @@ import {
   sortKey,
   spineEntries,
   spineLayout,
+  spinePlacement,
   spineSection,
   spineSlotAt,
   spineStep,
@@ -96,6 +97,29 @@ describe("spineLayout", () => {
     const drawn = layout.slots.filter((slot) => slot.label).map((slot) => slot.letter);
     // Three 6dp places make room for one 14dp letter.
     assert.equal(drawn.join(""), "ADGJMPSVY");
+  });
+});
+
+describe("spinePlacement", () => {
+  const entries = entriesOf(["ABBA", "Coldplay", "Muse", "2Pac"]);
+  const placed = (space: number, head: number) =>
+    spinePlacement(entries, { space, padding: 16, head, slotHeight: 16, labelHeight: 14 });
+
+  test("the spine starts right under the list's head, so it never covers the sort button", () => {
+    assert.equal(placed(1000, 200).top, 200);
+  });
+
+  test("it sits at the same height whatever the chrome under the list", () => {
+    // A tab's list ends over the tab bar; Library's runs further down.
+    const tab = placed(700, 200);
+    const pushed = placed(780, 200);
+    assert.equal(tab.top, pushed.top);
+    assert.deepEqual(tab.layout, pushed.layout, "every place at full size in both");
+  });
+
+  test("with too little room under the head, its places thin to fit", () => {
+    const { layout } = placed(600, 200);
+    assert.equal(layout.slotHeight, (600 - 200 - 16) / 27);
   });
 });
 

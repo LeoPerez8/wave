@@ -1,12 +1,12 @@
 import { useStackScreenOptions } from "@/chrome/tabScreens";
 import { timingStackListeners } from "@/lib/timing";
 import { pageScreenLayout } from "@/pageGradient/PageGradient";
-import type { LibrarySectionSlug } from "@wave/core";
 import { Stack, useFocusEffect } from "expo-router";
 import { useCallback } from "react";
 import { View } from "react-native";
 
 import { findSection } from "@/catalog/sections";
+import { BackButton } from "@/components/BackButton";
 import { LargeTitle, useLargeTitleTop } from "@/components/LargeTitleScreen";
 import { useLocalisation } from "@/localisation/localisation";
 
@@ -32,11 +32,18 @@ export function SectionTabStack() {
 }
 
 /**
- * A section tab's first screen: the Library section [slug] as a tab of its
- * own. What it opens stays inside the tab (Core's `detailPath`), and the tab
- * keeps your place while you're on another one.
+ * A Library section's screen: as a tab of its own (a section tab's first screen), or with
+ * [back] when Library opens it. The two differ by Back alone (#2384). As a tab, what it opens
+ * stays inside the tab (Core's `detailPath`), and the tab keeps your place while you're on
+ * another one. A [slug] that names no section shows Library's title over "nothing here".
  */
-export function SectionTabScreen({ slug }: { slug: LibrarySectionSlug }) {
+export function SectionTabScreen({
+  slug,
+  back = false,
+}: {
+  slug: string | undefined;
+  back?: boolean;
+}) {
   useFocusEffect(
     useCallback(() => {
       if (slug === "playlists") openArmedAnchoredMenu("layout-playlists");
@@ -44,11 +51,15 @@ export function SectionTabScreen({ slug }: { slug: LibrarySectionSlug }) {
   );
   const top = useLargeTitleTop();
   const { strings } = useLocalisation();
-  const section = findSection(slug);
+  const section = findSection(slug ?? "");
   return (
     <View className="flex-1 bg-background" style={{ paddingTop: top }}>
       <PageTopGradient />
-      <LargeTitle title={strings.tabs[slug]} titleLongPress={sectionTitleLongPress(section)} />
+      <LargeTitle
+        leading={back ? <BackButton /> : undefined}
+        title={section === undefined ? strings.tabs.library : strings.tabs[section.slug]}
+        titleLongPress={sectionTitleLongPress(section)}
+      />
       <SectionList section={section} />
     </View>
   );

@@ -40,6 +40,7 @@ import { songIdKey, useRowsNearScreen } from "./pagedSongRows";
 import { appRuntime } from "./runtime";
 import { genreOpeningQuery } from "./genreOpening";
 import { keepRecentlyOpened, useLibraryQuery } from "./sharedQueries";
+import { SpineHead } from "./SpineHead";
 import { ListIntroLayout, songCount } from "./TrackList";
 import { useLocalisation } from "@/localisation/localisation";
 import { useSpineEntries } from "./useSpine";
@@ -297,16 +298,18 @@ export function GenreSongList({
         onViewableItemsChanged={onViewableItemsChanged}
         contentContainerStyle={{
           paddingLeft: grid.margin,
-          paddingRight: spine.paddingRight,
+          paddingRight: grid.margin,
           // Lets the last row scroll out from under the floating mini player (or selection bar).
           paddingBottom: bottomInset,
         }}
         ListHeaderComponent={
-          <ListIntroLayout
-            line={songCount(opening?.genre.trackCount ?? genre.trackCount, strings)}
-            onPlay={() => play(undefined)}
-            onShuffle={() => play(undefined, { shuffle: true })}
-          />
+          <SpineHead spine={spine}>
+            <ListIntroLayout
+              line={songCount(opening?.genre.trackCount ?? genre.trackCount, strings)}
+              onPlay={() => play(undefined)}
+              onShuffle={() => play(undefined, { shuffle: true })}
+            />
+          </SpineHead>
         }
       />
     </View>
