@@ -381,8 +381,6 @@ export function RankedSongList({
   );
 }
 
-export { RecapCard, RecapsRow } from "./RecapEntry";
-
 /** A ranking's empty state: nothing was played enough to count in `period`. */
 export function NothingPlayed({ period }: { period: StatsPeriod }) {
   const { strings } = useLocalisation();

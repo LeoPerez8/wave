@@ -749,7 +749,8 @@ export type { ThemeColourBook } from "./themeColourBook.ts";
 export { hexToHsv, hsvToHex, parseColourText, parseHexColour, withOpacity } from "./colour.ts";
 export {
   RECAP_FIELD_GROUND,
-  RECAP_FIELD_HUES,
+  RECAP_FIELD_COLOURS,
+  applyColourMatrix,
   hueRotateMatrix,
   recapEntryField,
   recapPosterField,

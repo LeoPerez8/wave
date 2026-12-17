@@ -17,7 +17,7 @@ import { useLocalisation } from "@/localisation/localisation";
 import { useYtMusicEnabled } from "@/settings/ytMusic";
 import { useCapturedImage } from "@/share/imageCapture";
 import type { LoadedRecap } from "./Stats";
-import { useRecapFieldUri, useRecapTint } from "./recapFields";
+import { useRecapFieldImage, useRecapTint } from "./recapFields";
 
 function posterContent(recap: LoadedRecap, yt: boolean) {
   const summary = recap.slides.find((s) => s.kind === "summary");
@@ -246,9 +246,13 @@ export function RecapPoster({
   const scale = width / 360;
   const tint = useRecapTint(recapPosterField(index));
   const { ink } = tint;
-  const field = useRecapFieldUri(tint);
-  // Registers the field by its hue at once, so a capture waits for it to be drawn and load.
-  const loaded = useCapturedImage(`recap:${tint.field}:${tint.rotation}`);
+  const image = useRecapFieldImage(tint);
+  const field = image.state === "drawn" ? image.uri : undefined;
+  // Registers the field by its hue while it's drawing or drawn, so a capture waits for it to
+  // load; a field that failed to draw lets the capture go on its dark ground.
+  const loaded = useCapturedImage(
+    image.state === "failed" ? null : `recap:${tint.field}:${tint.rotation}`,
+  );
   const content = posterContent(recap, yt);
   const { artist, album, habits, albumCover } = content;
   const number = (value: number) => formatNumber(language, value);

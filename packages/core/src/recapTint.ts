@@ -14,11 +14,11 @@ export type RecapField = "summary" | "artist" | "album";
 
 const POSTER_FIELDS: readonly RecapField[] = ["summary", "artist", "album"];
 
-/** Each field image's own dominant hue, in degrees, as drawn in its JPG. */
-export const RECAP_FIELD_HUES: Readonly<Record<RecapField, number>> = {
-  summary: 352,
-  artist: 268,
-  album: 194,
+/** Each field image's band colour: the mean of its saturated pixels, as drawn in its JPG. */
+export const RECAP_FIELD_COLOURS: Readonly<Record<RecapField, string>> = {
+  summary: "#b96b71",
+  artist: "#9376a4",
+  album: "#598299",
 };
 
 /** The fields' dark reading area, under the iridescent band, where the ink sits. */
@@ -60,8 +60,45 @@ export const recapTint = (field: RecapField, theme: RecapThemeInks): RecapTint =
     field === "artist"
       ? hueOf(theme.highlight, DEFAULT_THEME.dark.highlight)
       : hueOf(theme.accent, DEFAULT_THEME.dark.accent);
-  const rotation = Math.round(((((hue - RECAP_FIELD_HUES[field]) % 360) + 540) % 360) - 180);
-  return { field, hue, rotation: rotation === -180 ? 180 : rotation, ink: pastel(hue) };
+  return { field, hue, rotation: turnTo(RECAP_FIELD_COLOURS[field], hue), ink: pastel(hue) };
+};
+
+const hueGap = (a: number, b: number): number => Math.abs(((a - b + 540) % 360) - 180);
+
+/** `colour` through a colour matrix (`hueRotateMatrix`'s layout), clamped to sRGB. */
+export const applyColourMatrix = (colour: string, matrix: readonly number[]): string => {
+  const [r, g, b] = [1, 3, 5].map((i) => Number.parseInt(colour.slice(i, i + 2), 16) / 255) as [
+    number,
+    number,
+    number,
+  ];
+  const channel = (row: number) =>
+    Math.min(1, Math.max(0, matrix[row]! * r + matrix[row + 1]! * g + matrix[row + 2]! * b));
+  return `#${[0, 5, 10]
+    .map((row) =>
+      Math.round(channel(row) * 255)
+        .toString(16)
+        .padStart(2, "0"),
+    )
+    .join("")}`;
+};
+
+/**
+ * The whole degrees (-179 to 180) that turn `colour` to `hue`. The matrix keeps
+ * luminance, so its turn isn't the hue difference: the turn is the one that
+ * lands the field's band colour nearest `hue`.
+ */
+const turnTo = (colour: string, hue: number): number => {
+  let best = 0;
+  let bestGap = Number.POSITIVE_INFINITY;
+  for (let turn = -179; turn <= 180; turn += 1) {
+    const gap = hueGap(hexToHsv(applyColourMatrix(colour, hueRotateMatrix(turn))).h, hue);
+    if (gap < bestGap) {
+      best = turn;
+      bestGap = gap;
+    }
+  }
+  return best;
 };
 
 /** The field of the poster at `index` (summary, artist, album). */

@@ -36,21 +36,28 @@ const draw = async ({
   if (source === undefined) throw new Error(`The ${field} field has no asset`);
   const image = Skia.Image.MakeImageFromEncoded(await Skia.Data.fromURI(source.uri));
   if (image === null) throw new Error(`The ${field} field didn't decode`);
-  const width = image.width();
-  const height = image.height();
-  const surface = Skia.Surface.Make(width, height);
-  if (surface === null) throw new Error("No surface for the Recap field");
-  const paint = Skia.Paint();
-  paint.setColorFilter(Skia.ColorFilter.MakeMatrix(hueRotateMatrix(rotation)));
-  surface.getCanvas().drawImage(image, 0, 0, paint);
-  surface.flush();
-  const turned = surface.makeImageSnapshot();
   try {
-    return `data:image/jpeg;base64,${turned.encodeToBase64(ImageFormat.JPEG, 92)}`;
+    const surface = Skia.Surface.Make(image.width(), image.height());
+    if (surface === null) throw new Error("No surface for the Recap field");
+    const filter = Skia.ColorFilter.MakeMatrix(hueRotateMatrix(rotation));
+    const paint = Skia.Paint();
+    try {
+      paint.setColorFilter(filter);
+      surface.getCanvas().drawImage(image, 0, 0, paint);
+      surface.flush();
+      const turned = surface.makeImageSnapshot();
+      try {
+        return `data:image/jpeg;base64,${turned.encodeToBase64(ImageFormat.JPEG, 92)}`;
+      } finally {
+        turned.dispose();
+      }
+    } finally {
+      paint.dispose();
+      filter.dispose();
+      surface.dispose();
+    }
   } finally {
-    turned.dispose();
     image.dispose();
-    surface.dispose();
   }
 };
 
@@ -81,26 +88,49 @@ export function useRecapTint(field: RecapField): RecapTint {
   return useMemo(() => recapTint(field, { accent, highlight }), [field, accent, highlight]);
 }
 
+/** A field being drawn, drawn (its URI) or failed: the dark ground stays then. */
+export type RecapFieldImage =
+  | { readonly state: "drawing" }
+  | { readonly state: "drawn"; readonly uri: string }
+  | { readonly state: "failed" };
+
+const DRAWING: RecapFieldImage = { state: "drawing" };
+
 /**
- * The field image turned to `tint`, once drawn: undefined until then (the
- * first time a hue shows in a run), when the field's dark ground stands in.
- * A field that fails to draw stays on that ground.
+ * The field image turned to `tint`: drawing the first time a hue shows in a
+ * run, when the field's dark ground stands in, then drawn; failed stays on
+ * that ground.
  */
-export function useRecapFieldUri(tint: RecapTint): string | undefined {
+export function useRecapFieldImage(tint: RecapTint): RecapFieldImage {
   const key = keyOf(tint);
-  const [arrived, setArrived] = useState<{ key: string; uri: string } | null>(null);
-  const uri = drawn.get(key) ?? (arrived?.key === key ? arrived.uri : undefined);
+  const [settled, setSettled] = useState<{ key: string; image: RecapFieldImage } | null>(null);
+  const cached = drawn.get(key);
+  const image: RecapFieldImage =
+    settled?.key === key
+      ? settled.image
+      : cached !== undefined
+        ? { state: "drawn", uri: cached }
+        : DRAWING;
   const { field, rotation } = tint;
   useEffect(() => {
-    if (drawn.has(key)) return;
     let live = true;
+    // Resolves at once from the cache too, so the URI stays held if the cache later drops it.
     fieldUri({ field, rotation }).then(
-      (next) => live && setArrived({ key, uri: next }),
-      (error: unknown) => appLog("warn", "recap", `Recap field not drawn: ${String(error)}`),
+      (uri) => live && setSettled({ key, image: { state: "drawn", uri } }),
+      (error: unknown) => {
+        appLog("warn", "recap", `Recap field not drawn: ${String(error)}`);
+        if (live) setSettled({ key, image: { state: "failed" } });
+      },
     );
     return () => {
       live = false;
     };
   }, [key, field, rotation]);
-  return uri;
+  return image;
+}
+
+/** The field's URI once drawn (`useRecapFieldImage`), else undefined. */
+export function useRecapFieldUri(tint: RecapTint): string | undefined {
+  const image = useRecapFieldImage(tint);
+  return image.state === "drawn" ? image.uri : undefined;
 }

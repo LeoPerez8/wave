@@ -35,7 +35,7 @@ import { useHomeWorkSight } from "@/home/useHomeWorkSight";
 import { type HomeSelection, useHomeSelection } from "@/selection/useHomeSelection";
 import { useRenderCount } from "@/perf/perf";
 import { useRecapToAnnounce } from "@/stats/hooks";
-import { RecapCard } from "@/stats/StatsViews";
+import { RecapCard } from "@/stats/RecapEntry";
 import { openArmedAnchoredMenu } from "@/motion/menuRequest";
 import { router } from "@/lib/timingRouter";
 

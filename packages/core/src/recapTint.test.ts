@@ -4,7 +4,8 @@ import { describe, test } from "node:test";
 import {
   DEFAULT_THEME,
   RECAP_FIELD_GROUND,
-  RECAP_FIELD_HUES,
+  RECAP_FIELD_COLOURS,
+  applyColourMatrix,
   contrastRatio,
   hexToHsv,
   hsvToHex,
@@ -28,14 +29,22 @@ describe("recapTint", () => {
     assert.ok(hueGap(recapTint("artist", theme).hue, hexToHsv("#e8c454").h) < 1);
   });
 
-  test("rotation turns the field's own hue into the theme's, the short way round", () => {
-    const tint = recapTint("summary", { accent: "#7aaef5", highlight: "#e8c454" });
-    assert.equal(
-      tint.rotation,
-      Math.round(((tint.hue - RECAP_FIELD_HUES.summary + 540) % 360) - 180),
-    );
-    assert.ok(tint.rotation > -180 && tint.rotation <= 180);
-    assert.equal(Number.isInteger(tint.rotation), true);
+  test("the turn lands each field's band colour on the theme's hue", () => {
+    for (const theme of [
+      { accent: "#59c0ad", highlight: "#ec9d53" },
+      { accent: "#7aaef5", highlight: "#e8c454" },
+      { accent: "#f08cb0", highlight: "#b5e36b" },
+    ]) {
+      for (const field of ["summary", "artist", "album"] as const) {
+        const tint = recapTint(field, theme);
+        const turned = applyColourMatrix(
+          RECAP_FIELD_COLOURS[field],
+          hueRotateMatrix(tint.rotation),
+        );
+        assert.ok(hueGap(hexToHsv(turned).h, tint.hue) < 3, `${field} → ${tint.hue}: ${turned}`);
+        assert.ok(tint.rotation > -180 && tint.rotation <= 180 && Number.isInteger(tint.rotation));
+      }
+    }
   });
 
   test("a white or grey ink has no hue, so the default theme falls back to teal and ember", () => {

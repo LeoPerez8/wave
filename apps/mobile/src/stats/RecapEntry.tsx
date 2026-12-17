@@ -6,6 +6,7 @@ import {
   recapTileLines,
   recapTitle,
   type RecapPeriod,
+  withOpacity,
 } from "@wave/core";
 import { useState } from "react";
 import { Image, ScrollView, Text, useWindowDimensions, View } from "react-native";
@@ -21,6 +22,10 @@ import { useRecapFieldUri, useRecapTint } from "./recapFields";
 /** A month's square tile; a year's spans two of them and the gap between. */
 const TILE = CELL * 18;
 const TILE_GAP = CELL * 1.5;
+/** The ink's quieter lines (kind, ready line, year, Tap to watch), as the posters' secondary lines. */
+const QUIET = 0.86;
+/** The scrim's darkness at the foot, fading out by 62% of the height. */
+const SCRIM = 0.82;
 
 /** How a box crops its field: the field's width over the box's, and where its band sits. */
 interface Crop {
@@ -80,8 +85,8 @@ function FieldCrop({
               type: "linear-gradient",
               direction: "to top",
               colorStops: [
-                { color: `${RECAP_FIELD_GROUND}D1`, positions: ["0%"] },
-                { color: `${RECAP_FIELD_GROUND}00`, positions: ["62%"] },
+                { color: withOpacity(RECAP_FIELD_GROUND, SCRIM), positions: ["0%"] },
+                { color: withOpacity(RECAP_FIELD_GROUND, 0), positions: ["62%"] },
               ],
             },
           ],
@@ -123,7 +128,7 @@ export function RecapCard({ period }: { period: RecapPeriod }) {
       <FieldCrop kind={period.kind} width={size.width} height={size.height} crop={BANNER_CROP} />
       <Text
         className="font-sans text-footnote font-medium text-on-recap"
-        style={{ color: ink, opacity: 0.86 }}
+        style={{ color: ink, opacity: QUIET }}
       >
         {ready}
       </Text>
@@ -146,13 +151,13 @@ export function RecapCard({ period }: { period: RecapPeriod }) {
       >
         <Text
           className="font-sans text-title3 font-bold text-on-recap"
-          style={{ color: ink, opacity: 0.86 }}
+          style={{ color: ink, opacity: QUIET }}
         >
           {rest.join(" ")}
         </Text>
         <Text
           className="font-sans text-footnote font-medium text-on-recap shrink"
-          style={{ color: ink, opacity: 0.86, textAlign: "right" }}
+          style={{ color: ink, opacity: QUIET, textAlign: "right" }}
         >
           {strings.recap.tapToWatch}
         </Text>
@@ -213,7 +218,7 @@ function RecapTile({ period, side }: { period: RecapPeriod; side: number }) {
       />
       <Text
         className="font-sans text-footnote font-medium text-on-recap"
-        style={{ color: ink, opacity: 0.86 }}
+        style={{ color: ink, opacity: QUIET }}
       >
         {strings.recap.kinds[period.kind]}
       </Text>
