@@ -1454,6 +1454,8 @@ export interface PlaylistTotals {
   readonly durationMs: number;
   /** Its unavailable entries, counted in [trackCount] too. */
   readonly unavailableCount: number;
+  /** Its entries of unknown length (adding nothing to [durationMs]): a selection says "at least". */
+  readonly unknownLengthCount: number;
 }
 
 /**
@@ -1531,8 +1533,8 @@ const READABLE_PLAYLIST_ENTRY = sql`NOT pi.deleted
 /**
  * Each playlist's song count and length (only [playlists]' when given: one id
  * or several), YT Music, unsearched and unavailable entries included (one of
- * unknown length adds nothing to it), and how many are unavailable (an
- * unsearched one isn't). An entry whose stored song can't be read is left
+ * unknown length adds nothing to it, and is counted), and how many are
+ * unavailable (an unsearched one isn't). An entry whose stored song can't be read is left
  * out, as the playlist's list leaves it out (`selectPlaylistEntries`, with
  * Core's `readPlaylistEntrySong`; SQLite makes the same checks here,
  * `READABLE_YT_SONG`, `READABLE_UNSEARCHED_SONG`, `READABLE_UNAVAILABLE_SONG`).
@@ -1549,7 +1551,12 @@ export const selectPlaylistTotals = (
         WHEN json_valid(pi.yt_song) THEN json_extract(pi.yt_song, '$.durationMs')
       END), 0) AS durationMs,
       coalesce(sum(CASE WHEN pi.track_id IS NULL THEN ${READABLE_UNAVAILABLE_SONG} ELSE 0 END), 0)
-        AS unavailableCount
+        AS unavailableCount,
+      coalesce(sum(CASE
+        WHEN pi.track_id IS NOT NULL THEN t.duration_ms IS NULL OR t.duration_ms <= 0
+        WHEN json_valid(pi.yt_song) THEN coalesce(json_extract(pi.yt_song, '$.durationMs') <= 0, 1)
+        ELSE 1
+      END), 0) AS unknownLengthCount
     FROM playlist_items pi
     LEFT JOIN tracks t ON t.id = pi.track_id
     WHERE ${READABLE_PLAYLIST_ENTRY} AND ${entriesOf(playlists)}
@@ -1558,7 +1565,12 @@ export const selectPlaylistTotals = (
 };
 
 const NO_COVERS = { thumbPaths: [], artworkPaths: [] } as const;
-const NO_SONGS = { trackCount: 0, durationMs: 0, unavailableCount: 0 } as const;
+const NO_SONGS = {
+  trackCount: 0,
+  durationMs: 0,
+  unavailableCount: 0,
+  unknownLengthCount: 0,
+} as const;
 
 /** A playlist's artwork, totals and newest entry date, shared by lists, cards and its page. */
 interface PlaylistSummary {
@@ -1685,12 +1697,15 @@ export const playlistEntryDurationMs = (
 function* entriesTotalsSteps(entries: readonly PlaylistEntry[]): Generator<void, PlaylistTotals> {
   let durationMs = 0;
   let unavailableCount = 0;
+  let unknownLengthCount = 0;
   for (const entry of entries) {
     yield;
-    durationMs += playlistEntryDurationMs(entry);
+    const entryMs = playlistEntryDurationMs(entry);
+    durationMs += entryMs;
+    if (!(entryMs > 0)) unknownLengthCount += 1;
     if (entry.source === "unavailable") unavailableCount += 1;
   }
-  return { trackCount: entries.length, durationMs, unavailableCount };
+  return { trackCount: entries.length, durationMs, unavailableCount, unknownLengthCount };
 }
 
 /** Playlists the owner has: not deleted (tombstones). */
@@ -1952,7 +1967,8 @@ const playlistDetail = (
   const counted = totals === undefined ? undefined : new Map([[id, totals]]);
   const summary = playlistSummaries(db, [id], counted).get(id);
   const covers = summary?.covers ?? NO_COVERS;
-  const { trackCount, durationMs, unavailableCount } = summary?.totals ?? NO_SONGS;
+  const { trackCount, durationMs, unavailableCount, unknownLengthCount } =
+    summary?.totals ?? NO_SONGS;
   return {
     playlist: {
       ...playlist,
@@ -1961,6 +1977,7 @@ const playlistDetail = (
       trackCount,
       durationMs,
       unavailableCount,
+      unknownLengthCount,
       ...playlistArt({ imagePath, imageThumbPath }, covers),
     },
     items,

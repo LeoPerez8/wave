@@ -93,6 +93,22 @@ export const libraryPtBr: typeof libraryEn = {
     ].join(", "),
   hours: (hours: number, minutes: number): string =>
     minutes === 0 ? `${n(hours)} h` : `${n(hours)} h ${n(minutes)} min`,
+  atLeast: (length: string): string => `pelo menos ${length}`,
+  lengthLabel: (hours: number, minutes: number): string =>
+    [
+      ...(hours === 0
+        ? []
+        : [plural("pt-BR", hours, { one: `${n(hours)} hora`, other: `${n(hours)} horas` })]),
+      ...(minutes === 0 && hours > 0
+        ? []
+        : [
+            plural("pt-BR", minutes, {
+              one: `${n(minutes)} minuto`,
+              other: `${n(minutes)} minutos`,
+            }),
+          ]),
+    ].join(" e "),
+  atLeastLabel: (length: string): string => `pelo menos ${length}`,
   disc: (disc: number): string => `Disco ${n(disc)}`,
   goTo: (name: string): string => `Ir para ${name}`,
   goToArtist: "Ir para o artista",

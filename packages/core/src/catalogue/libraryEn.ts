@@ -106,6 +106,19 @@ export const libraryEn = {
   /** A list an hour or longer ("36 h 43 min"); Core's `listDuration` picks it. */
   hours: (hours: number, minutes: number): string =>
     minutes === 0 ? `${n(hours)} h` : `${n(hours)} h ${n(minutes)} min`,
+  /** A selection's length when a song's is unknown ("at least 31 min"); Core's `selectionHeading`. */
+  atLeast: (length: string): string => `at least ${length}`,
+  /** A selection's length as TalkBack reads it ("2 hours 14 minutes"). */
+  lengthLabel: (hours: number, minutes: number): string =>
+    [
+      ...(hours === 0
+        ? []
+        : [plural("en", hours, { one: `${n(hours)} hour`, other: `${n(hours)} hours` })]),
+      ...(minutes === 0 && hours > 0
+        ? []
+        : [plural("en", minutes, { one: `${n(minutes)} minute`, other: `${n(minutes)} minutes` })]),
+    ].join(" "),
+  atLeastLabel: (length: string): string => `at least ${length}`,
   disc: (disc: number): string => `Disc ${n(disc)}`,
   goTo: (name: string): string => `Go to ${name}`,
   goToArtist: "Go to Artist",
