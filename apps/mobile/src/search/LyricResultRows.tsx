@@ -1,4 +1,5 @@
-import { RADIUS } from "@wave/core";
+import IconPlayerPlayFilled from "@tabler/icons-react-native/IconPlayerPlayFilled";
+import { formatDuration, ICON, RADIUS } from "@wave/core";
 import type { GeniusLyricsHit } from "@wave/core";
 import { joinArtists } from "@wave/core";
 import { ActivityIndicator, Pressable, View } from "react-native";
@@ -7,6 +8,7 @@ import { Artwork } from "@/catalog/Artwork";
 import { artworkUri } from "@wave/client/artworkUri";
 import { CELL, grid } from "@/catalog/grid";
 import { Text } from "@/components/Text";
+import { TextButton } from "@/components/TextButton";
 import { useLocalisation } from "@/localisation/localisation";
 import { openMixedSongActions } from "@/songs/mixedSongs";
 import { useThemeColor } from "@/theme/useThemeColor";
@@ -25,12 +27,15 @@ export function LyricResultRow({
   hit,
   selecting,
   onPress,
+  onPlayFrom,
 }: {
   hit: LocalLyricsHit;
   /** Song results are being selected: this row takes no taps meanwhile. */
   selecting: boolean;
   /** The row's tap (`tapResultRow`): it plays the song. */
   onPress: () => void;
+  /** The time's tap: it plays the song from just before the found line (`playFromLyricLine`). */
+  onPlayFrom: (timeMs: number) => void;
 }) {
   // What its long press opens the menu of; the tap plays the same song (`lyricSong`).
   const song =
@@ -42,7 +47,11 @@ export function LyricResultRow({
   const artwork =
     hit.source === "library" ? artworkUri(hit.song) : (hit.song.artworkUrl ?? undefined);
   const parts: { text: string; highlighted: boolean }[] = [];
-  let cursor = 0;
+  // Leave room for the match even when a long lead-in would push it past the ellipsis.
+  // TalkBack still reads the complete line.
+  const first = hit.ranges[0]?.start ?? 0;
+  let cursor = first > 12 ? hit.line.lastIndexOf(" ", first - 1) + 1 : 0;
+  if (cursor > 0) parts.push({ text: "… ", highlighted: false });
   for (const range of hit.ranges) {
     if (range.start > cursor)
       parts.push({ text: hit.line.slice(cursor, range.start), highlighted: false });
@@ -51,31 +60,77 @@ export function LyricResultRow({
   }
   if (cursor < hit.line.length) parts.push({ text: hit.line.slice(cursor), highlighted: false });
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`${title}, ${artist}. ${hit.line}`}
-      className="flex-row items-center"
-      style={{ height: LYRIC_ROW_HEIGHT, gap: CELL * 1.5 }}
-      onPress={selecting ? ignore : onPress}
-      onLongPress={selecting ? ignore : () => openMixedSongActions(song)}
+    // The time is a button of its own beside the row, so TalkBack reaches both.
+    <View className="flex-row items-center" style={{ height: LYRIC_ROW_HEIGHT }}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${title}, ${artist}. ${hit.line}`}
+        className="flex-1 flex-row items-center"
+        style={{ height: LYRIC_ROW_HEIGHT, gap: CELL * 1.5 }}
+        onPress={selecting ? ignore : onPress}
+        onLongPress={selecting ? ignore : () => openMixedSongActions(song)}
+      >
+        <Artwork uri={artwork} size={CELL * 5} radius={RADIUS.row} />
+        <View className="flex-1">
+          <Text numberOfLines={1} variant="body" weight={500}>
+            {title}
+          </Text>
+          <Text numberOfLines={1} variant="footnote" tone="secondary">
+            {artist}
+          </Text>
+          <Text numberOfLines={1} variant="footnote" tone="secondary">
+            {parts.map((part, index) => (
+              <Text key={index} variant="footnote" tone={part.highlighted ? "accent" : "secondary"}>
+                {part.text}
+              </Text>
+            ))}
+          </Text>
+        </View>
+      </Pressable>
+      {hit.timeMs !== null && (
+        <LyricTime timeMs={hit.timeMs} selecting={selecting} onPress={onPlayFrom} />
+      )}
+    </View>
+  );
+}
+
+/**
+ * When the found line is sung, at the row's end: an accent button with a small play glyph, no
+ * container, 48dp to touch. While songs are being selected it does nothing and reads graphite.
+ */
+function LyricTime({
+  timeMs,
+  selecting,
+  onPress,
+}: {
+  timeMs: number;
+  selecting: boolean;
+  onPress: (timeMs: number) => void;
+}) {
+  const { strings } = useLocalisation();
+  const time = formatDuration(timeMs);
+  return (
+    <TextButton
+      label={strings.playbackText.playFromLyricTime(time)}
+      accessibilityLabel={strings.playbackText.playFromLyricTime(time)}
+      disabled={selecting}
+      onPress={() => onPress(timeMs)}
+      style={{
+        height: LYRIC_ROW_HEIGHT,
+        paddingLeft: CELL,
+        paddingRight: CELL,
+        marginRight: -CELL,
+      }}
     >
-      <Artwork uri={artwork} size={CELL * 5} radius={RADIUS.row} />
-      <View className="flex-1">
-        <Text numberOfLines={1} variant="body" weight={500}>
-          {title}
-        </Text>
-        <Text numberOfLines={1} variant="footnote" tone="secondary">
-          {artist}
-        </Text>
-        <Text numberOfLines={1} variant="footnote" tone="secondary">
-          {parts.map((part, index) => (
-            <Text key={index} variant="footnote" tone={part.highlighted ? "accent" : "secondary"}>
-              {part.text}
-            </Text>
-          ))}
-        </Text>
-      </View>
-    </Pressable>
+      {(color) => (
+        <View className="flex-row items-center" style={{ gap: CELL * 0.5 }}>
+          <IconPlayerPlayFilled size={ICON.caption.size} color={color} />
+          <Text variant="footnote" weight={500} tabular tone="none" style={{ color }}>
+            {time}
+          </Text>
+        </View>
+      )}
+    </TextButton>
   );
 }
 

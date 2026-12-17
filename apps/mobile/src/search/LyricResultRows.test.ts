@@ -27,11 +27,25 @@ const stubs: Record<string, string> = {
   "@/catalog/grid": stubModule("export const CELL = 8; export const grid = { row: 64 };"),
   "@/localisation/localisation": stubModule(`
     export const useLocalisation = () => ({
-      strings: { playbackText: { geniusLyricsResult: (title, artist) => title + ", " + artist } },
+      strings: {
+        playbackText: {
+          geniusLyricsResult: (title, artist) => title + ", " + artist,
+          playFromLyricTime: (time) => "Play from " + time,
+        },
+      },
     });
   `),
   "@/theme/useThemeColor": stubModule('export const useThemeColor = () => "#ffffff";'),
   "@/songs/mixedSongs": stubModule(record("openMixedSongActions")),
+  // The time's button records the props it was drawn with and draws its content.
+  "@/components/TextButton": stubModule(`
+    import { calls } from ${JSON.stringify(calls)};
+    export const TextButton = (props) => {
+      calls.push(["TextButton", props]);
+      return props.children("#ffffff");
+    };
+  `),
+  "@tabler/icons-react-native/IconPlayerPlayFilled": stubModule('export default "icon";'),
   "./GeniusHitActions": stubModule(record("openGeniusHitActions")),
 };
 const expoRequire = createRequire(createRequire(import.meta.url).resolve("expo/package.json"));
@@ -86,6 +100,7 @@ const lyric = {
   source: "library" as const,
   song: { id: 5, title: "Teardrop", artist: "Massive Attack" },
   line: "Love, love is a verb",
+  timeMs: null,
   ranges: [{ start: 0, end: 4 }],
 } as unknown as Parameters<typeof rows.LyricResultRow>[0]["hit"];
 const genius = {
@@ -115,7 +130,12 @@ test("while selecting, a lyric row and a Genius row take no tap or long press", 
   const tapped: unknown[] = [];
   const onPress = () => void tapped.push("tap");
   for (const element of [
-    createElement(rows.LyricResultRow, { hit: lyric, selecting: true, onPress }),
+    createElement(rows.LyricResultRow, {
+      hit: lyric,
+      selecting: true,
+      onPress,
+      onPlayFrom: () => undefined,
+    }),
     createElement(rows.GeniusLyricResultRow, {
       hit: genius,
       selecting: true,
@@ -143,6 +163,7 @@ test("out of selection, a row runs its tap and its long press opens its menu", a
       hit: lyric,
       selecting: false,
       onPress: () => void tapped.push("lyric"),
+      onPlayFrom: () => undefined,
     }),
   );
   await act(() => {
@@ -186,4 +207,50 @@ test("a Genius row being looked up shows it is busy until it resolves", async ()
   assert.notEqual(idle.row.props.accessibilityState?.busy, true);
   assert.equal(idle.renderer.root.findAllByType("spinner" as never).length, 0);
   await act(() => idle.renderer.unmount());
+});
+
+/** The props the last drawn time button got, if one was drawn since [from]. */
+const timeButton = (from: number) =>
+  pressed
+    .slice(from)
+    .filter((call) => call[0] === "TextButton")
+    .at(-1)?.[1] as
+    { accessibilityLabel: string; disabled: boolean; onPress: () => void } | undefined;
+
+test("a synced result's time plays from its line, and does nothing while selecting", async () => {
+  const played: number[] = [];
+  const timed = { ...lyric, timeMs: 102_150 };
+  for (const selecting of [false, true]) {
+    const from = pressed.length;
+    await act(() => {
+      create(
+        createElement(rows.LyricResultRow, {
+          hit: timed,
+          selecting,
+          onPress: () => undefined,
+          onPlayFrom: (timeMs: number) => void played.push(timeMs),
+        }),
+      );
+    });
+    const time = timeButton(from);
+    assert.equal(time?.accessibilityLabel, "Play from 1:42");
+    assert.equal(time?.disabled, selecting);
+    if (!selecting) await act(() => time?.onPress());
+  }
+  assert.deepEqual(played, [102_150]);
+});
+
+test("lyrics without times show no time", async () => {
+  const from = pressed.length;
+  await act(() => {
+    create(
+      createElement(rows.LyricResultRow, {
+        hit: { ...lyric, timeMs: null },
+        selecting: false,
+        onPress: () => undefined,
+        onPlayFrom: () => undefined,
+      }),
+    );
+  });
+  assert.equal(timeButton(from), undefined);
 });

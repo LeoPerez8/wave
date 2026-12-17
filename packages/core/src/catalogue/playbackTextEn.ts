@@ -171,6 +171,8 @@ export const playbackTextEn = {
   lyricsSearchSection: "Lyrics",
   /** A Genius result in Search's Lyrics section, for screen readers. */
   geniusLyricsResult: (title: string, artist: string) => `${title}, ${artist}, on Genius`,
+  /** A lyric result's time button: it plays the song from just before the found line. */
+  playFromLyricTime: (time: string) => `Play from ${time}`,
   /** A Genius result's long-press menu entry: opens the song's page on genius.com. */
   openInGenius: "Open in Genius",
   searchMusic: "Search music",

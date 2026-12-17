@@ -79,7 +79,17 @@ export interface LyricSearchMatch {
   readonly line: string;
   /** UTF-16 ranges in `line`, suitable for rendering highlighted text. */
   readonly ranges: readonly { readonly start: number; readonly end: number }[];
+  /** The line's place among the lyrics' lines. */
+  readonly lineIndex: number;
+  /** When the line is sung, from synced lyrics; null when the lyrics carry no times. */
+  readonly timeMs: number | null;
 }
+
+/** How long before a found line playback starts, so the line is heard from its first word. */
+export const LYRIC_JUMP_LEAD_MS = 2000;
+
+/** Where playing from a found line at [timeMs] starts: 2 s before it, never before 0:00. */
+export const lyricJumpStart = (timeMs: number): number => Math.max(0, timeMs - LYRIC_JUMP_LEAD_MS);
 
 /**
  * A lyric line's words as the lyrics index splits them (`normalizeSearchText`),
@@ -101,13 +111,13 @@ export const findLyricMatch = (lyricsText: string, query: string): LyricSearchMa
   const words = normalizeSearchText(query).split(" ").filter(Boolean);
   if (words.length === 0) return null;
   const lyrics = parseLyrics(lyricsText);
-  const lines =
+  const lines: readonly { readonly text: string; readonly timeMs: number | null }[] =
     lyrics.kind === "synced"
-      ? lyrics.lines.map((line) => line.text)
+      ? lyrics.lines
       : lyrics.kind === "unsynced"
-        ? lyrics.lines
+        ? lyrics.lines.map((text) => ({ text, timeMs: null }))
         : [];
-  for (const line of lines) {
+  for (const [lineIndex, { text: line, timeMs }] of lines.entries()) {
     const tokens = lyricWords(line);
     for (let start = 0; start <= tokens.length - words.length; start++) {
       if (words.every((word, offset) => tokens[start + offset]?.word === word)) {
@@ -117,7 +127,7 @@ export const findLyricMatch = (lyricsText: string, query: string): LyricSearchMa
           if (ranges.at(-1)?.start !== token.start)
             ranges.push({ start: token.start, end: token.end });
         }
-        return { line, ranges };
+        return { line, ranges, lineIndex, timeMs };
       }
     }
   }

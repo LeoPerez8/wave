@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { findLyricMatch } from "./index.ts";
+import { findLyricMatch, lyricJumpStart } from "./index.ts";
 
 describe("findLyricMatch", () => {
   test("matches ordered contiguous words across punctuation, case and accents", () => {
@@ -11,6 +11,8 @@ describe("findLyricMatch", () => {
         { start: 0, end: 4 },
         { start: 5, end: 9 },
       ],
+      lineIndex: 0,
+      timeMs: 1000,
     });
   });
 
@@ -26,6 +28,8 @@ describe("findLyricMatch", () => {
         { start: 0, end: 5 },
         { start: 6, end: 10 },
       ],
+      lineIndex: 0,
+      timeMs: null,
     });
   });
 });
@@ -39,6 +43,8 @@ describe("findLyricMatch with decomposed accents", () => {
         { start: 0, end: 4 },
         { start: 5, end: 8 },
       ],
+      lineIndex: 0,
+      timeMs: null,
     });
   });
 
@@ -50,6 +56,34 @@ describe("findLyricMatch with decomposed accents", () => {
         { start: 5, end: 6 },
         { start: 7, end: 10 },
       ],
+      lineIndex: 0,
+      timeMs: null,
     });
+  });
+});
+
+describe("the found line's time", () => {
+  const lrc = [
+    "[00:12.40]Oh, a tarde cai",
+    "[01:42.15]Que amar é um deserto",
+    "[02:30.00]Que amar é um deserto",
+  ].join("\n");
+
+  test("synced lyrics give the time of the first line that matches", () => {
+    const match = findLyricMatch(lrc, "amar é um deserto");
+    assert.equal(match?.lineIndex, 1);
+    assert.equal(match?.timeMs, 102_150);
+  });
+
+  test("plain lyrics find the line without a time", () => {
+    const match = findLyricMatch("Oh, a tarde cai\nQue amar é um deserto", "amar e um deserto");
+    assert.equal(match?.lineIndex, 1);
+    assert.equal(match?.timeMs, null);
+  });
+
+  test("playing from a line starts 2 s before it, never before 0:00", () => {
+    assert.equal(lyricJumpStart(102_150), 100_150);
+    assert.equal(lyricJumpStart(1_000), 0);
+    assert.equal(lyricJumpStart(2_000), 0);
   });
 });

@@ -86,6 +86,7 @@ export const playbackTextPtBr: typeof playbackTextEn = {
   lyrics: "Letra",
   lyricsSearchSection: "Letras",
   geniusLyricsResult: (title: string, artist: string) => `${title}, ${artist}, no Genius`,
+  playFromLyricTime: (time: string) => `Tocar a partir de ${time}`,
   openInGenius: "Abrir no Genius",
   more: "Mais",
   moreSongsArriveAsTheMagicQueueLearns:

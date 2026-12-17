@@ -298,6 +298,8 @@ export {
   RECENT_SEARCHES,
   createSearchIndex,
   findLyricMatch,
+  lyricJumpStart,
+  LYRIC_JUMP_LEAD_MS,
   normalizeSearchText,
   rememberSearch,
   prepareSearchEntry,
