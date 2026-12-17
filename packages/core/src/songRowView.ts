@@ -114,9 +114,11 @@ export type SongRowArtwork =
  * the artist page, Add to Playlist): its cover at 4dp with no play disc, which only a song tile
  * draws. `artwork` is the plain cover. `rankedCover` is a ranking that shows covers (the artist
  * page's Popular): the rank in its own cell, left empty for a song without one, then the cover.
+ * `lead` is Search's lone song shown once as its Top Result (Core's `searchLeadSong`, #2372): a
+ * large cover, the title on up to three lines, the credit, then the `leadLine`.
  */
 export type SongRowLeading =
-  | { readonly kind: "artwork" | "cover" }
+  | { readonly kind: "artwork" | "cover" | "lead" }
   | { readonly kind: "trackNumber"; readonly number?: number | undefined }
   | { readonly kind: "rank"; readonly number: number }
   | { readonly kind: "rankedCover"; readonly number?: number | undefined };
@@ -155,6 +157,11 @@ export interface SongRowView {
   readonly dimmed: boolean;
   readonly disabled: boolean;
   readonly downloadLine: string | null;
+  /**
+   * Search's lead song's third line (`lead`): whether it's on the phone (or its download's
+   * stage), then its length. Null for every other row.
+   */
+  readonly leadLine: string | null;
   readonly progress: number | null;
   readonly fileNotFound: boolean;
   readonly fileNotFoundIcon: "leading" | "trailing" | null;
@@ -315,6 +322,7 @@ export const songRowView = (source: SongListRowSource, state: SongRowState = {})
       dimmed: false,
       disabled: true,
       downloadLine: null,
+      leadLine: null,
       progress: null,
       fileNotFound: false,
       fileNotFoundIcon: null,
@@ -358,11 +366,28 @@ export const songRowView = (source: SongListRowSource, state: SongRowState = {})
     trackRowTrailing({ durationMs: row.durationMs, countedPlays: state.countedPlays }, language);
   const disabled =
     row.disabled || state.disabled === true || fileNotFound || selection === "disabled";
+  // The lead keeps its credit on the second line and says its availability on the third.
+  const lead = leading.kind === "lead";
+  const availability =
+    downloadLine ??
+    (unavailable
+      ? text.row.unavailableLine
+      : fileNotFound
+        ? text.row.fileNotFound
+        : downloaded
+          ? text.row.downloadedLine
+          : text.row.notDownloadedLine);
   return {
     key: source.key ?? (source.occurrence ? `${row.key}:occurrence:${source.occurrence}` : row.key),
     recycleType: row.recycleType,
     title: row.title,
-    secondLine: fileNotFound ? text.row.fileNotFound : (downloadLine ?? credit),
+    secondLine: lead
+      ? state.kindLine
+        ? text.songRow(baseCredit)
+        : baseCredit
+      : fileNotFound
+        ? text.row.fileNotFound
+        : (downloadLine ?? credit),
     trailingText,
     badges: { explicit: row.explicit, downloaded },
     artwork:
@@ -372,6 +397,11 @@ export const songRowView = (source: SongListRowSource, state: SongRowState = {})
     dimmed: row.missing || unavailable || (queue && source.history === true),
     disabled,
     downloadLine,
+    leadLine: lead
+      ? trailingText === ""
+        ? availability
+        : `${availability} · ${trailingText}`
+      : null,
     progress: ytDownloadProgress(download),
     fileNotFound,
     fileNotFoundIcon: !fileNotFound

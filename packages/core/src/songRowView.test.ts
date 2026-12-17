@@ -411,6 +411,34 @@ test("Library rows read in Portuguese: unavailable entries, song cards and loadi
   );
 });
 
+test("Search's lead song keeps its credit and says under it whether it's downloaded, then its length", () => {
+  const lead = { leading: { kind: "lead" }, kindLine: true } as const;
+  const saved = songRowView({ kind: "library", song: librarySong }, lead);
+  assert.equal(saved.secondLine, "Song · Daft Punk");
+  assert.equal(saved.leadLine, "Downloaded · 5:20");
+  const missing = songRowView(
+    { kind: "library", song: { ...librarySong, path: null } },
+    { ...lead, language: "pt-BR" },
+  );
+  assert.equal(missing.secondLine, "Música · Daft Punk");
+  assert.equal(missing.leadLine, "Não baixada · 5:20");
+  assert.equal(missing.dimmed, true);
+  const fetching = songRowView(
+    { kind: "ytMusic", song: { ...ytSong, durationMs: 320000 } },
+    { ...lead, download: { kind: "downloading", received: 25, total: 100 } },
+  );
+  assert.equal(fetching.secondLine, "Song · Daft Punk & Guest · Discovery");
+  assert.equal(fetching.leadLine, "Downloading · 25% · 5:20");
+  assert.equal(
+    songRowView({ kind: "library", song: librarySong }, { ...lead, fileNotFound: true }).leadLine,
+    "File not found · 5:20",
+  );
+});
+
+test("only Search's lead song has a lead line", () => {
+  assert.equal(songRowView({ kind: "library", song: librarySong }).leadLine, null);
+});
+
 test("a ranking's counted plays show compact and speak in full", () => {
   const source = { kind: "library", song: librarySong } as const;
   const ranked = songRowView(source, { leading: { kind: "rank", number: 1 }, rankedPlays: 5 });
