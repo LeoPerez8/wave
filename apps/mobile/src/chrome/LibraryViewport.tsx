@@ -57,6 +57,7 @@ export function LibraryViewport({
   });
   const content = {
     rows,
+    row: grid.libraryEntry,
     delay,
     ink: processColor(ink),
     secondary: processColor(secondary),
@@ -67,7 +68,7 @@ export function LibraryViewport({
   const [published, publish] = useState({ data, revision: 1 });
   const revision = published.data === data ? published.revision : published.revision + 1;
   if (published.data !== data) publish({ data, revision });
-  const [height, setHeight] = useState(grid.row * rows.length);
+  const [height, setHeight] = useState(grid.libraryEntry * rows.length);
   const current = useRef(0);
   const last = useRef(0);
   useLayoutEffect(() => {

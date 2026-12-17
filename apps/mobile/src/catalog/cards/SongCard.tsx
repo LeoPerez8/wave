@@ -64,6 +64,8 @@ type Props = {
   artworkUri?: string | undefined;
   /** The tile's width, a grid's column; the 104dp shelf tile by default. The disc and inset scale with it. */
   size?: number | undefined;
+  /** Space between the cover and the caption: 12dp unless given (the Library's compact shelf). */
+  captionTop?: number | undefined;
   /** Read out instead of "<title>, song by <artist>" (a tile whose tap does something more particular). */
   label?: string | undefined;
   /** Its song can't play now (a streamed one with YT Music off): dimmed, read as disabled. */
@@ -80,6 +82,7 @@ export function SongCard({
   artist,
   artworkUri,
   size = TILE.size,
+  captionTop = CELL * 1.5,
   label,
   unavailable,
   onPress,
@@ -105,7 +108,7 @@ export function SongCard({
         radius={RADIUS.tile}
       />
       {checked !== undefined && <TileCheck checked={checked} />}
-      <View style={{ paddingTop: CELL * 1.5 }}>
+      <View style={{ paddingTop: captionTop }}>
         <CardTitle>{title}</CardTitle>
         <CardDetail size="footnote">{artist}</CardDetail>
       </View>

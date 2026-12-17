@@ -86,6 +86,9 @@ test("one Library viewport keeps real entries on return and accepts current acti
     const before = JSON.parse(host.props.snapshot);
     assert.equal(before.rows[0].description, "Playlists, 3, Invite");
     assert.equal(before.rows[1].hold, false);
+    // 48 dp entry rows (#2367), drawn natively; the column holds that room until native measures.
+    assert.equal(before.row, 48);
+    assert.deepEqual(host.props.style, { height: 96 });
     await act(() => tree.update(screen(3)));
     assert.equal(JSON.parse(host.props.snapshot).revision, before.revision);
     const old = host.props.onAction;
@@ -119,6 +122,7 @@ test("the live Library shell restores changed entries, empty state and shelf cho
   const press = { revision: 1, requestId: 1, action: "press", id: "playlists" };
   assert.equal(host("scroll").refreshControl.type, "refresh");
   assert.equal(host("shelf").id, "recent");
+  assert.equal(host("shelf").compact, true);
   host("scroll").titleLongPress.open();
   first.onAction({ nativeEvent: press });
   first.onAction({ nativeEvent: { ...press, requestId: 2, action: "hold" } });

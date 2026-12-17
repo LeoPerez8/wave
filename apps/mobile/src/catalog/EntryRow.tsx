@@ -78,7 +78,7 @@ export function EntryRow({
       highlighted={highlighted}
     >
       {/* At least a row tall, taller where large text or a wrapping label needs it. */}
-      <View className="flex-row items-center" style={{ minHeight: grid.row }}>
+      <View className="flex-row items-center" style={{ minHeight: grid.libraryEntry }}>
         <View className="flex-1" style={{ paddingVertical: CELL / 2 }}>
           <Text variant="title3" tone={destructive ? "destructive" : "foreground"}>
             {label}
