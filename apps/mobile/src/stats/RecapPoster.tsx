@@ -25,26 +25,9 @@ const fields = [
   require("./recap-album.jpg") as number,
 ] as const;
 
-/** The preview and the shared print share a single 360 x 640 artboard. */
-export function RecapPoster({
-  recap,
-  index,
-  width,
-}: {
-  recap: LoadedRecap;
-  index: number;
-  width: number;
-}) {
-  const { strings, language } = useLocalisation();
-  const copy = strings.recap;
-  const yt = useYtMusicEnabled();
-  const scale = width / 360;
-  const ink = RECAP_POSTER_INKS[index] ?? RECAP_POSTER_INKS[0];
-  const field = fields[index] ?? fields[0];
-  const loaded = useCapturedImage(String(field));
+function posterContent(recap: LoadedRecap, yt: boolean) {
   const summary = recap.slides.find((s) => s.kind === "summary");
   const artist = recap.slides.find((s) => s.kind === "topArtists")?.artists[0];
-  const photo = useArtistPhoto(index === 1 ? (artist?.item.name ?? "") : "");
   const album = recap.slides.find((s) => s.kind === "topAlbum")?.album;
   const discoveries = recap.slides.find((s) => s.kind === "discovered");
   const habits = recap.slides.find((s) => s.kind === "habits");
@@ -52,11 +35,13 @@ export function RecapPoster({
     summary?.songs.map(({ item }) =>
       item.source === "library"
         ? {
+            id: item.track.id,
             title: item.track.title,
             byArtist: item.track.artist === artist?.item.name,
             cover: artworkUri(item.track, "original"),
           }
         : {
+            id: item.song.videoId,
             title: item.song.title,
             byArtist: item.song.artists.includes(artist?.item.name ?? ""),
             cover: yt ? (item.song.artworkUrl ?? undefined) : undefined,
@@ -70,7 +55,12 @@ export function RecapPoster({
           ? (album.item.artworkUrl ?? undefined)
           : undefined
         : artworkUri(album.item, "original");
-  const number = (value: number) => formatNumber(language, value);
+  const artists = summary?.artists.map(({ item }) => ({ id: item.id, title: item.name })) ?? [];
+  return { summary, artist, album, discoveries, habits, songs, albumCover, artists };
+}
+
+/** Fixed artboard geometry shared by all poster designs. */
+function posterLayout(scale: number, ink: string, number: (value: number) => string) {
   const box = (x: number, y: number, w: number, h: number) => ({
     position: "absolute" as const,
     left: x * scale,
@@ -118,17 +108,23 @@ export function RecapPoster({
       {line(value, 0, 19, 150, 34, value.length > 9 ? 2 : 1)}
     </View>
   );
-  const ranks = (heading: string, names: string[], x: number, w: number, compact = false) =>
+  const ranks = (
+    heading: string,
+    names: readonly { id: string | number; title: string }[],
+    x: number,
+    w: number,
+    compact = false,
+  ) =>
     names.length > 0 && (
       <View style={box(x, 298, w, 157)}>
         {line(heading, 0, 0, w, 12.5, 1, true)}
-        {names.map((name, i) => {
+        {names.map(({ id, title: name }, i) => {
           const label = compact ? recapSongTitle(name) : name;
           // Web ignores adjustsFontSizeToFit. Reserve extra width for uppercase letters.
           const units = label.length * 0.55 + (label.match(/[A-Z]/g)?.length ?? 0) * 0.15;
           const size = Math.min(15, Math.max(11.5, (w - 17) / Math.max(1, units)));
           return (
-            <View key={i} style={box(0, 25 + 24 * i, w, 24)}>
+            <View key={id} style={box(0, 25 + 24 * i, w, 24)}>
               {line(number(i + 1), 0, 1, 14, 13, 1, true)}
               {line(label, 16, (15 - size) / 2, w - 16, size, 1, false, false, name)}
             </View>
@@ -146,22 +142,122 @@ export function RecapPoster({
       <Artwork uri={uri} size={size * scale} radius={RADIUS.none} />
     </View>
   );
-  const artists = summary?.artists.map(({ item }) => item.name) ?? [];
+  return { box, line, stat, ranks, cover };
+}
+
+function ArtistPoster({
+  artist,
+  content,
+  layout,
+  scale,
+  yt,
+}: {
+  artist: NonNullable<ReturnType<typeof posterContent>["artist"]>;
+  content: ReturnType<typeof posterContent>;
+  layout: ReturnType<typeof posterLayout>;
+  scale: number;
+  yt: boolean;
+}) {
+  const { strings, language } = useLocalisation();
+  const copy = strings.recap;
+  const number = (value: number) => formatNumber(language, value);
+  const { box, line, stat, cover } = layout;
+  const { songs, album, albumCover, discoveries } = content;
+  const photo = useArtistPhoto(artist.item.name);
   // Only use artwork credited to this artist. A sparse ranking leaves
   // the artist portrait on its own, with no unrelated covers behind it.
   const sideCovers = [
     ...new Set(
       [
         ...songs.filter((song) => song.byArtist).map((song) => song.cover),
-        album?.item.albumArtist === artist?.item.name ? albumCover : undefined,
+        album?.item.albumArtist === artist.item.name ? albumCover : undefined,
       ].filter((uri) => uri !== undefined),
     ),
   ]
     .filter(
       (uri) =>
-        photo !== null || uri !== artworkUri(artist?.item.artworkPath ?? undefined, "original"),
+        photo !== null || uri !== artworkUri(artist.item.artworkPath ?? undefined, "original"),
     )
     .slice(0, 2);
+  return (
+    <>
+      {sideCovers[0] && cover(sideCovers[0], 147, 94, 150, -14)}
+      {sideCovers[1] && cover(sideCovers[1], 145, 265, 142, 14)}
+      <View style={{ ...box(94, 78, 172, 172), transform: [{ rotate: "-3deg" }] }}>
+        <ArtistImage
+          artist={"online" in artist.item ? { ...artist.item, placeholder: !yt } : artist.item}
+          size={172 * scale}
+          large
+          shareScale
+          square
+        />
+      </View>
+      {line(copy.posterArtist, 23, 298, 314, 13, 1, true)}
+      {line(
+        artist.item.name,
+        21,
+        315,
+        318,
+        artist.item.name.length > 13 ? 32 : 53,
+        artist.item.name.length > 13 ? 2 : 1,
+      )}
+      {line(copy.posterTime(Math.floor(artist.listenedMs / 60000)), 23, 401, 314, 16, 2, true)}
+      {stat(copy.posterPlays, number(artist.countedPlays), 23)}
+      {stat(copy.posterDiscoveries, number(discoveries?.count ?? 0), 184)}
+    </>
+  );
+}
+
+function SummaryPoster({
+  content,
+  layout,
+}: {
+  content: ReturnType<typeof posterContent>;
+  layout: ReturnType<typeof posterLayout>;
+}) {
+  const { strings, language } = useLocalisation();
+  const copy = strings.recap;
+  const { songs, artists, summary, albumCover } = content;
+  const { cover, ranks, stat } = layout;
+  return (
+    <>
+      {cover(songs[0]?.cover ?? albumCover, 224, 180, 151)}
+      {ranks(copy.summaryTopArtists, artists, 23, songs.length ? 150 : 314)}
+      {ranks(
+        copy.summaryTopSongs,
+        songs,
+        artists.length ? 184 : 23,
+        artists.length ? 153 : 314,
+        true,
+      )}
+      {stat(copy.minutesListened, formatNumber(language, summary?.minutes ?? 0), 23)}
+      {summary?.genre && stat(copy.topGenre, genreFamilyName(summary.genre.name, strings), 184)}
+    </>
+  );
+}
+
+/** The preview and the shared print share a single 360 x 640 artboard. */
+export function RecapPoster({
+  recap,
+  index,
+  width,
+}: {
+  recap: LoadedRecap;
+  index: number;
+  width: number;
+}) {
+  const { strings, language } = useLocalisation();
+  const copy = strings.recap;
+  const yt = useYtMusicEnabled();
+  const scale = width / 360;
+  const ink = RECAP_POSTER_INKS[index] ?? RECAP_POSTER_INKS[0];
+  const field = fields[index] ?? fields[0];
+  const loaded = useCapturedImage(String(field));
+  const content = posterContent(recap, yt);
+  const { artist, album, habits, albumCover } = content;
+  const number = (value: number) => formatNumber(language, value);
+  const layout = posterLayout(scale, ink, number);
+  const { box, line, stat, cover } = layout;
   return (
     <View style={{ width, height: 640 * scale, overflow: "hidden" }}>
       <Image
@@ -172,31 +268,7 @@ export function RecapPoster({
         accessible={false}
       />
       {index === 1 && artist ? (
-        <>
-          {sideCovers[0] && cover(sideCovers[0], 147, 94, 150, -14)}
-          {sideCovers[1] && cover(sideCovers[1], 145, 265, 142, 14)}
-          <View style={{ ...box(94, 78, 172, 172), transform: [{ rotate: "-3deg" }] }}>
-            <ArtistImage
-              artist={"online" in artist.item ? { ...artist.item, placeholder: !yt } : artist.item}
-              size={172 * scale}
-              large
-              shareScale
-              square
-            />
-          </View>
-          {line(copy.posterArtist, 23, 298, 314, 13, 1, true)}
-          {line(
-            artist.item.name,
-            21,
-            315,
-            318,
-            artist.item.name.length > 13 ? 32 : 53,
-            artist.item.name.length > 13 ? 2 : 1,
-          )}
-          {line(copy.posterTime(Math.floor(artist.listenedMs / 60000)), 23, 401, 314, 16, 2, true)}
-          {stat(copy.posterPlays, number(artist.countedPlays), 23)}
-          {stat(copy.posterDiscoveries, number(discoveries?.count ?? 0), 184)}
-        </>
+        <ArtistPoster artist={artist} content={content} layout={layout} scale={scale} yt={yt} />
       ) : index === 2 && album ? (
         <>
           {cover(albumCover, 238, 180, 153)}
@@ -207,19 +279,7 @@ export function RecapPoster({
           {habits && stat(copy.posterHour, copy.hour(habits.peakHour), 184)}
         </>
       ) : (
-        <>
-          {cover(songs[0]?.cover ?? albumCover, 224, 180, 151)}
-          {ranks(copy.summaryTopArtists, artists, 23, songs.length ? 150 : 314)}
-          {ranks(
-            copy.summaryTopSongs,
-            songs.map((s) => s.title),
-            artists.length ? 184 : 23,
-            artists.length ? 153 : 314,
-            true,
-          )}
-          {stat(copy.minutesListened, number(summary?.minutes ?? 0), 23)}
-          {summary?.genre && stat(copy.topGenre, genreFamilyName(summary.genre.name, strings), 184)}
-        </>
+        <SummaryPoster content={content} layout={layout} />
       )}
       <View style={box(23, 585, 28, 28)}>
         <WaveMark size={28 * scale} colour={ink} />
