@@ -46,12 +46,16 @@ export const sumLengths = (lengths: Iterable<SelectionLength>): SelectionLength 
 
 /** The words a selection's length is shown and read in: Core's catalogue `library`. */
 export interface SelectionLengthText extends ListDurationText {
-  /** "at least 31 min". */
+  /** "at least 31 min", "at least 31 minutes". */
   readonly atLeast: (length: string) => string;
-  /** A length as TalkBack reads it: "31 minutes", "2 hours 14 minutes". */
-  readonly lengthLabel: (hours: number, minutes: number) => string;
-  /** "at least 31 minutes". */
-  readonly atLeastLabel: (length: string) => string;
+  /** A length as TalkBack says it, below an hour: "31 minutes". */
+  readonly minutesSpoken: (count: number) => string;
+  /** From an hour up: "2 hours 14 minutes". */
+  readonly hoursSpoken: (hours: number, minutes: number) => string;
+  /** The count with the length: "8 selected · 31 min". */
+  readonly countLength: (count: string, length: string) => string;
+  /** As TalkBack reads it: "8 selected, 31 minutes". */
+  readonly countLengthSpoken: (count: string, length: string) => string;
 }
 
 /** Selection mode's heading, shown ("8 selected · 31 min") and read ("8 selected, 31 minutes"). */
@@ -62,8 +66,8 @@ export interface SelectionHeading {
 
 /**
  * The heading for [count] (the catalogue's "8 selected", "3 albums") with
- * [length]: rounded to the minute as a list's length is (`listDuration`); the
- * count alone when no length is known.
+ * [length]: rounded to the minute as a list's length is (`listDuration`), shown
+ * and spoken; the count alone when no length is known.
  */
 export const selectionHeading = (
   count: string,
@@ -71,12 +75,12 @@ export const selectionHeading = (
   text: SelectionLengthText,
 ): SelectionHeading => {
   const shown = listDuration(length.ms, text);
-  if (shown === null) return { text: count, label: count };
-  const minutes = Math.max(1, Math.round(length.ms / 60_000));
-  const spoken = text.lengthLabel(Math.floor(minutes / 60), minutes % 60);
+  const spoken = listDuration(length.ms, { minutes: text.minutesSpoken, hours: text.hoursSpoken });
+  if (shown === null || spoken === null) return { text: count, label: count };
+  const floor = (words: string) => (length.partial ? text.atLeast(words) : words);
   return {
-    text: `${count} · ${length.partial ? text.atLeast(shown) : shown}`,
-    label: `${count}, ${length.partial ? text.atLeastLabel(spoken) : spoken}`,
+    text: text.countLength(count, floor(shown)),
+    label: text.countLengthSpoken(count, floor(spoken)),
   };
 };
 

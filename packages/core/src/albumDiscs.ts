@@ -1,3 +1,4 @@
+import { songLength, sumLengths } from "./selectionLength.ts";
 import { listDuration, type ListDurationText } from "./time.ts";
 
 /** A "Disc n" head an album's tracklist shows before the row at [at]. */
@@ -63,10 +64,8 @@ export const discHeadText = (
   songs: readonly { readonly durationMs: number }[],
   words: DiscHeadWords,
 ): DiscHeadText => {
-  const ms = songs.reduce(
-    (sum, song) => sum + (Number.isFinite(song.durationMs) ? song.durationMs : 0),
-    0,
-  );
+  // Known lengths only, as a selection sums them; the head shows no "at least".
+  const { ms } = sumLengths(songs.map((song) => songLength(song.durationMs)));
   const length = listDuration(ms, words);
   const spoken = listDuration(ms, { minutes: words.minutesSpoken, hours: words.hoursSpoken });
   return {

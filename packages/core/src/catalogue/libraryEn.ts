@@ -108,17 +108,10 @@ export const libraryEn = {
     minutes === 0 ? `${n(hours)} h` : `${n(hours)} h ${n(minutes)} min`,
   /** A selection's length when a song's is unknown ("at least 31 min"); Core's `selectionHeading`. */
   atLeast: (length: string): string => `at least ${length}`,
-  /** A selection's length as TalkBack reads it ("2 hours 14 minutes"). */
-  lengthLabel: (hours: number, minutes: number): string =>
-    [
-      ...(hours === 0
-        ? []
-        : [plural("en", hours, { one: `${n(hours)} hour`, other: `${n(hours)} hours` })]),
-      ...(minutes === 0 && hours > 0
-        ? []
-        : [plural("en", minutes, { one: `${n(minutes)} minute`, other: `${n(minutes)} minutes` })]),
-    ].join(" "),
-  atLeastLabel: (length: string): string => `at least ${length}`,
+  /** Selection mode's heading (Core's `selectionHeading`): "8 selected · 31 min". */
+  countLength: (count: string, length: string): string => `${count} · ${length}`,
+  /** The heading as TalkBack reads it: "8 selected, 31 minutes". */
+  countLengthSpoken: (count: string, length: string): string => `${count}, ${length}`,
   disc: (disc: number): string => `Disc ${n(disc)}`,
   /** A multi-disc album's disc head (Core's `discHeadText`): "Disc 2 · 46 min". */
   discLength: (disc: number, length: string): string => `Disc ${n(disc)} · ${length}`,
