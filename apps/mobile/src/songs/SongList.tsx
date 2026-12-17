@@ -21,6 +21,7 @@ import { listMounts } from "@wave/core";
 
 import { useSongRows, type SongRowsOptions } from "./useSongRows";
 import { useStagedRows } from "./stagedRows";
+import type { SongListEntry } from "./songListSources";
 
 export type { SongListSelection } from "./useSongRows";
 
@@ -62,6 +63,9 @@ export type SongListProps<T> = Omit<
  * the first disc's sits 24dp under the album's head.
  */
 const discHeadHeight = (index: number): number => (index === 0 ? CELL * 6 : CELL * 8);
+
+/** Search's lead song (#2372): its title wraps to three lines, so the row sizes itself. */
+const isLead = (entry: SongListEntry): boolean => entry.state?.leading?.kind === "lead";
 
 /** The list owns subscriptions. Recycled leaves receive primitive display props and stable actions. */
 export function SongList<T>({
@@ -147,6 +151,7 @@ export function SongList<T>({
         getItemType={(item) => {
           const entry = song(item);
           if (entry === null) return `slot:${slotType?.(item) ?? "custom"}`;
+          if (isLead(entry)) return "leadSong";
           // A one-line row recycles only into another, so a recycled row keeps its height.
           const { recycleType, oneLine } = model.identity(entry.source, entry.state);
           return oneLine ? `${recycleType}:oneLine` : recycleType;
@@ -159,7 +164,9 @@ export function SongList<T>({
               : slotSize(item)
             : entry.source.kind === "discHeader"
               ? discHeadHeight(index)
-              : songRowHeight(model.identity(entry.source, entry.state).oneLine, fontScale);
+              : isLead(entry)
+                ? undefined
+                : songRowHeight(model.identity(entry.source, entry.state).oneLine, fontScale);
         }}
       />
       {spine?.show && (

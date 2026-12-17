@@ -92,6 +92,10 @@ export const libraryEn = {
   albumCount: (count: number): string =>
     plural("en", count, { one: `${n(count)} album`, other: `${n(count)} albums` }),
   minutes: (count: number): string => `${n(count)} min`,
+  /** A bare count under a column that names its unit (Genres' "Songs"). */
+  figure: (count: number): string => n(count),
+  /** The head of Library › Genres' count column. */
+  genreSongsColumn: "Songs",
   /** An album tile's TalkBack line: "1975, 9 songs, 41 minutes" (the year only when known). */
   albumTileLabel: (year: number | undefined, songs: number, minutes: number): string =>
     [
@@ -163,6 +167,10 @@ export const libraryEn = {
     explicit: "explicit",
     downloaded: "downloaded",
     notDownloaded: "not downloaded",
+    /** Search's lead song: whether it's on the phone, before its length. */
+    downloadedLine: "Downloaded",
+    notDownloadedLine: "Not downloaded",
+    unavailableLine: "Unavailable",
     unavailable: "unavailable",
     nowPlaying: "now playing",
   },
@@ -202,12 +210,20 @@ export const libraryEn = {
     added: "Date added",
     starred: "Date starred",
     popular: "Popular",
+    releaseDate: "Release date",
   },
   sortDirections: {
     aToZ: "A to Z",
     zToA: "Z to A",
     oldestFirst: "oldest first",
     newestFirst: "newest first",
+  },
+  /** A Sort menu row's direction pills: short, as the row names the criterion. */
+  sortPills: {
+    aToZ: "A to Z",
+    zToA: "Z to A",
+    oldestFirst: "Oldest",
+    newestFirst: "Newest",
   },
   sortLabel: (name: string, direction: string): string => `${name}, ${direction}`,
   /** Find's field, and what it says when nothing matches. */

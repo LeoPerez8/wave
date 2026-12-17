@@ -193,6 +193,13 @@ describe("Portuguese counts at zero", () => {
     assert.equal(library.kindCounts.artist(1), "1 artista");
   });
 
+  test("Genres' count column reads its unit once, and each count as a figure", () => {
+    assert.equal(library.genreSongsColumn, "Músicas");
+    assert.equal(library.figure(1234), "1.234");
+    assert.equal(catalogueOf("en").library.genreSongsColumn, "Songs");
+    assert.equal(catalogueOf("en").library.figure(1234), "1,234");
+  });
+
   test("an import cut to nothing doesn't say the first song came", () => {
     assert.equal(imports.onlyFirst(0, "Spotify"), "Nenhuma música veio do Spotify");
     assert.equal(imports.onlyFirst(1, "Spotify"), "Só a primeira música veio do Spotify");

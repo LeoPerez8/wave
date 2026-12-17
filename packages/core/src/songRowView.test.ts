@@ -411,6 +411,52 @@ test("Library rows read in Portuguese: unavailable entries, song cards and loadi
   );
 });
 
+test("Search's lead song keeps its credit and says under it whether it's downloaded, then its length", () => {
+  const lead = { leading: { kind: "lead" }, kindLine: true } as const;
+  const saved = songRowView({ kind: "library", song: librarySong }, lead);
+  assert.equal(saved.secondLine, "Song · Daft Punk");
+  assert.equal(saved.leadLine, "Downloaded · 5:20");
+  const missing = songRowView(
+    { kind: "library", song: { ...librarySong, path: null } },
+    { ...lead, language: "pt-BR" },
+  );
+  assert.equal(missing.secondLine, "Música · Daft Punk");
+  assert.equal(missing.leadLine, "Não baixada · 5:20");
+  assert.equal(missing.dimmed, true);
+  const fetching = songRowView(
+    { kind: "ytMusic", song: { ...ytSong, durationMs: 320000 } },
+    { ...lead, download: { kind: "downloading", received: 25, total: 100 } },
+  );
+  assert.equal(fetching.secondLine, "Song · Daft Punk & Guest · Discovery");
+  assert.equal(fetching.leadLine, "Downloading · 25% · 5:20");
+  assert.equal(
+    songRowView({ kind: "library", song: librarySong }, { ...lead, fileNotFound: true }).leadLine,
+    "File not found · 5:20",
+  );
+});
+
+test("only Search's lead song has a lead line", () => {
+  assert.equal(songRowView({ kind: "library", song: librarySong }).leadLine, null);
+});
+
+test("a ranking's counted plays show compact and speak in full", () => {
+  const source = { kind: "library", song: librarySong } as const;
+  const ranked = songRowView(source, { leading: { kind: "rank", number: 1 }, rankedPlays: 5 });
+  assert.equal(ranked.trailingText, "5×");
+  assert.equal(ranked.accessibilityLabel, "One More Time, Daft Punk, 5 plays, downloaded");
+  assert.equal(
+    songRowView(source, { rankedPlays: 1 }).accessibilityLabel.includes("1 play,"),
+    true,
+  );
+  assert.equal(songRowView(source, { rankedPlays: 1234 }).trailingText, "1,234×");
+  const portuguese = songRowView(source, { rankedPlays: 1234, language: "pt-BR" });
+  assert.equal(portuguese.trailingText, "1.234×");
+  assert.equal(
+    portuguese.accessibilityLabel,
+    "One More Time, Daft Punk, 1.234 reproduções, baixada",
+  );
+});
+
 test("Library › Songs shows the credit alone while TalkBack still says the kind and the whole credit", () => {
   const collaboration = { ...librarySong, artist: "Zedd, Bahari", explicit: "explicit" as const };
   const songs = songRowView({ kind: "library", song: collaboration }, { kindLine: "spoken" });

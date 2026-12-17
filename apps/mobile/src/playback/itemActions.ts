@@ -121,6 +121,7 @@ import {
 } from "./actionTargets";
 import { addToQueue, playNext, queueDiscoverSongs, removeQueueEntries } from "./actions";
 import { entriesOnce } from "./menuOnce";
+import { trackDestination, type MenuDestination } from "./menuDestinations";
 import { goToArtistPress } from "./goToArtistPress";
 import { startMagicQueue } from "./MagicQueue";
 import { runMagicQueueStart } from "./magicQueueStart";
@@ -144,6 +145,8 @@ export interface ActionEntry {
    * drawn faded, and a tap does nothing.
    */
   readonly waiting?: boolean | undefined;
+  /** One song's Go to Album or Go to Artist: where it leads (`trackDestination`, #2377). */
+  readonly destination?: MenuDestination | undefined;
 }
 
 export interface ActionOptions {
@@ -445,13 +448,18 @@ const playlistCollaborationFacts = (
 const actionEntries = <A extends { readonly id: number; readonly name: string }>(
   planned: readonly ItemActionEntry<A>[],
   press: (entry: ItemActionEntry<A>) => () => void,
-): ActionEntry[] =>
-  planned.map((entry) => ({
-    action: entry.action,
-    label: currentLocalisation().strings.itemActions.labels[entry.action],
-    onPress: press(entry),
-    destructive: isDestructiveAction(entry.action),
-  }));
+): ActionEntry[] => planned.map((entry) => actionEntry(entry, press(entry)));
+
+/** One planned entry as shown: labelled, in the destructive colour if it deletes. */
+const actionEntry = <A extends { readonly id: number; readonly name: string }>(
+  entry: ItemActionEntry<A>,
+  onPress: () => void,
+): ActionEntry => ({
+  action: entry.action,
+  label: currentLocalisation().strings.itemActions.labels[entry.action],
+  onPress,
+  destructive: isDestructiveAction(entry.action),
+});
 
 /**
  * The entries to show for [target] (Core decides which), each wired to what it
@@ -740,12 +748,16 @@ export const songMenuActions = (
   });
   const presses = new Map(once.map(({ entry, press }) => [entry, press]));
   const [only] = target.kind === "track" ? target.items : [];
-  return actionEntries(planned, (entry) => presses.get(entry) ?? nothing).map((entry) =>
+  return planned.map((plannedEntry) => {
+    const entry = actionEntry(plannedEntry, presses.get(plannedEntry) ?? nothing);
     // Release Date says the date the song has.
-    entry.action === "releaseDate" && only !== undefined
-      ? { ...entry, label: releaseDateMenuLabel(releaseSongOf(only, openFind)) }
-      : entry,
-  );
+    if (entry.action === "releaseDate" && only !== undefined)
+      return { ...entry, label: releaseDateMenuLabel(releaseSongOf(only, openFind)) };
+    // Go to Album and Go to Artist say where they lead (#2377).
+    const destination =
+      target.items.length !== 1 ? undefined : trackDestination(plannedEntry, only);
+    return destination === undefined ? entry : { ...entry, destination };
+  });
 };
 
 /** A song's menu item as Release date takes it (a YT Music song the Library has by now too). */

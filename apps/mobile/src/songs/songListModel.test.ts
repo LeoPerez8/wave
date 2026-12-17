@@ -303,3 +303,12 @@ test("an album's track credited as the album is a one-line row from its entry al
   assert.equal(shown.oneLine, true);
   assert.equal(shown.secondLine, "");
 });
+
+test("a ranking's compact plays get the count cell, which grows instead of clipping", () => {
+  const source = sources[0]!;
+  assert.equal(songRowPresentation(source).trailingWidth, "length");
+  const ranked = songRowPresentation(source, { rankedPlays: 1234 });
+  assert.equal(ranked.trailingWidth, "count");
+  assert.equal(ranked.trailingText, "1,234×");
+  assert.equal(songRowPresentation(source, { trailingLabel: "9:41 AM" }).trailingWidth, "wide");
+});

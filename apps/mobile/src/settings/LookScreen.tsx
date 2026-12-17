@@ -1,10 +1,15 @@
+import IconPlayerPlayFilled from "@tabler/icons-react-native/IconPlayerPlayFilled";
+import IconPlayerTrackNextFilled from "@tabler/icons-react-native/IconPlayerTrackNextFilled";
 import IconPlus from "@tabler/icons-react-native/IconPlus";
+import IconStarFilled from "@tabler/icons-react-native/IconStarFilled";
 import IconWorld from "@tabler/icons-react-native/IconWorld";
 import {
   ICON,
+  LOOK_SAMPLE_COVER,
+  type LookSample,
   RADIUS,
-  glassLayers,
-  glassTintAlpha,
+  fullRadius,
+  lookSample,
   lookStoredSettings,
   pageTopCustomColour,
   readAppearance,
@@ -14,50 +19,131 @@ import {
   readThemeChoice,
   themeFor,
 } from "@wave/core";
-import { useId } from "react";
-import { Platform, StyleSheet, useColorScheme, View } from "react-native";
-import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
+import { memo } from "react";
+import { StyleSheet, useColorScheme, View } from "react-native";
+import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop } from "react-native-svg";
 
 import { CELL } from "@/catalog/grid";
-import { glassProbe } from "@/glass/glassProbe";
-import { usePhoneEffects } from "@/glass/phoneEffects";
-import { NativeGlassView } from "@/glass/waveGlass";
+import { Text } from "@/components/Text";
+import { useLocalisation } from "@/localisation/localisation";
 import { useThemeColor } from "@/theme/useThemeColor";
 
 /** A card's mini screen at its full size, in dp. */
 export const LOOK_SCREEN = { width: CELL * 14, height: CELL * 20 } as const;
 
-/** The phone width the mini screen stands for, so the Look's blur shrinks with it. */
-const PHONE_WIDTH = 384;
+/** How far the sample's progress has played: a fixed share, the same on every card. */
+const PLAYED = "39%";
 
-/** RenderEffect blur arrived in Android 12 (API 31); below it the bar is its tint and rim alone. */
-const CAN_BLUR = Platform.OS !== "android" || Number(Platform.Version) >= 31;
+/** The sample cover's side on the full-size card, in dp. */
+const COVER = CELL * 8.5;
 
-/** What a Look's mini screen draws, from its snapshot alone: its mode's colours (else the scheme shown), Colour at the Top and glass. */
+/** What a Look's sample draws, from its snapshot alone: its mode's colours (else the scheme shown), Colour at the Top and glass. */
 const lookPicture = (snapshot: string, shown: "light" | "dark") => {
   // Saved colours are left out of the picture, so whose they are doesn't matter.
   const stored = lookStoredSettings(readLookSnapshot(snapshot), null);
   const appearance = stored.appearance === undefined ? "system" : readAppearance(stored.appearance);
   const scheme = appearance === "system" ? shown : appearance;
   const choice = readThemeChoice(stored.theme ?? null);
-  return {
+  return lookSample({
     colours: themeFor(choice)[scheme],
     gradient: readPageGradient(stored.pageGradient ?? null),
     topColour: pageTopCustomColour(choice, scheme),
     glass: readGlassSettings(stored.glass ?? null),
-  };
+  });
 };
 
-/** [hex] at [alpha] (two hex digits); a colour that isn't `#rrggbb` stays as it is. */
-const withAlpha = (hex: string, alpha: string): string =>
-  /^#[0-9a-f]{6}$/i.test(hex) ? `${hex}${alpha}` : hex;
+/** The fixed sample cover (Core's `LOOK_SAMPLE_COVER`), one static drawing, the same on every card. */
+const SampleCover = memo(function SampleCover({ size }: { size: number }) {
+  const { stops, sun, hill } = LOOK_SAMPLE_COVER;
+  return (
+    <Svg width={size} height={size} viewBox="0 0 100 100">
+      <Defs>
+        <LinearGradient id="cover" x1="0" y1="0" x2="1" y2="1">
+          {stops.map((colour, index) => (
+            <Stop key={colour} offset={index / (stops.length - 1)} stopColor={colour} />
+          ))}
+        </LinearGradient>
+      </Defs>
+      <Rect width="100" height="100" fill="url(#cover)" />
+      <Circle cx="56" cy="60" r="22" fill={sun} opacity={0.8} />
+      <Path d="M0 74 Q22 58 42 70 T80 66 T100 62 V100 H0 Z" fill={hill} />
+    </Svg>
+  );
+});
+
+/** The controls' pill height on the full-size card, in dp. */
+const PILL = CELL * 3.25;
 
 /**
- * A Look's mini screen, drawn from its snapshot alone: its ground with Colour at the Top over it,
- * a card in its surface, ink and secondary, and at the bottom a glass bar in its Blur, Tint and
- * Rim, holding its primary and highlight. Behind the bar, a small cover in its primary and three
- * text lines in its ink and secondary show past the bar's ends, so the glass reads. It draws no
- * other colour. Your Looks, Community Looks and the preview use it (#1836).
+ * The sample song at the card's full size: the cover, the title in the Look's ink with the star
+ * in its secondary, the progress and the controls in its primary on its pill.
+ */
+function SampleSong({ sample, title }: { sample: LookSample; title: string }) {
+  const glyph = { size: ICON.caption.size, strokeWidth: ICON.caption.stroke };
+  return (
+    <View style={{ position: "absolute", top: CELL * 2.5, left: CELL * 1.5, right: CELL * 1.5 }}>
+      <View className="self-center overflow-hidden" style={{ borderRadius: RADIUS.row }}>
+        <SampleCover size={COVER} />
+      </View>
+      <View className="flex-row items-center" style={{ marginTop: CELL, gap: CELL / 2 }}>
+        {/* An illustration at a fixed size: the card's name and lines below scale instead. */}
+        <Text
+          variant="caption"
+          weight={600}
+          tone="none"
+          numberOfLines={1}
+          allowFontScaling={false}
+          className="flex-1"
+          style={{ color: sample.title }}
+        >
+          {title}
+        </Text>
+        <IconStarFilled {...glyph} color={sample.star} />
+      </View>
+      <View
+        className="overflow-hidden rounded-full"
+        style={{ marginTop: CELL * 0.625, height: 3, backgroundColor: sample.panel }}
+      >
+        <View style={{ width: PLAYED, height: "100%", backgroundColor: sample.controls }} />
+      </View>
+      <View
+        className="flex-row items-center justify-evenly"
+        style={{
+          marginTop: CELL,
+          height: PILL,
+          borderRadius: fullRadius(PILL),
+          backgroundColor: sample.panel,
+        }}
+      >
+        {sample.rim > 0 ? (
+          <View
+            pointerEvents="none"
+            style={[
+              StyleSheet.absoluteFill,
+              {
+                borderRadius: fullRadius(PILL),
+                borderWidth: 1,
+                borderColor: sample.title,
+                opacity: sample.rim,
+              },
+            ]}
+          />
+        ) : null}
+        <IconPlus {...glyph} color={sample.controls} />
+        <IconPlayerPlayFilled {...glyph} color={sample.controls} />
+        <IconPlayerTrackNextFilled {...glyph} color={sample.controls} />
+      </View>
+    </View>
+  );
+}
+
+/**
+ * A Look's card picture (#2376): one fixed sample song, with the fixed sample cover, drawn in the
+ * Look from its snapshot alone. Its ground with Colour at the Top over it; under the cover the
+ * sample title in its ink and the star in its secondary; the progress and the controls in its
+ * primary, on a pill of its surface at its glass tint with its Rim as a hairline. One static
+ * drawing: no player, no live glass. Your Looks, Community Looks, their menus, the Save and
+ * Publish sheets and the preview bar use it.
  *
  * [width] scales it (the full card by default); [ring] outlines it (the Look previewed);
  * [badge] puts the published globe in its top corner; [plus] marks the Current card.
@@ -76,22 +162,11 @@ export function LookScreen({
   plus?: boolean;
 }) {
   const shown = useColorScheme() === "dark" ? "dark" : "light";
-  const { colours, gradient, glass, topColour } = lookPicture(snapshot, shown);
+  const { strings } = useLocalisation();
+  const sample = lookPicture(snapshot, shown);
   const [accent, onAccent] = useThemeColor(["accent", "on-accent"]);
-  const layers = glassLayers(glass, glassProbe(), usePhoneEffects());
-  const backdrop = `look-screen-${useId()}`;
   const k = width / LOOK_SCREEN.width;
   const height = LOOK_SCREEN.height * k;
-  const blur = Math.round(layers.blur * (LOOK_SCREEN.width / PHONE_WIDTH) * k);
-  // Cover colours come from the song playing: drawn as the primary into the highlight.
-  const top =
-    gradient === "off"
-      ? null
-      : gradient === "cover"
-        ? colours.highlight
-        : (topColour ?? colours.accent);
-  const bar = { left: 10 * k, right: 34 * k, bottom: 10 * k, height: 34 * k };
-  const tint = withAlpha(colours.surface, glassTintAlpha(glass.tint));
   return (
     <View
       className={`overflow-hidden ${ring ? "border-2 border-foreground" : plus ? "border border-dashed border-tertiary" : "border border-separator"}`}
@@ -99,148 +174,45 @@ export function LookScreen({
         width,
         height,
         borderRadius: RADIUS.choice * k,
-        backgroundColor: colours.background,
+        backgroundColor: sample.ground,
       }}
       importantForAccessibility="no-hide-descendants"
     >
-      {top !== null ? (
+      {sample.top !== null ? (
         <Svg width={width} height={height * 0.45} style={{ position: "absolute", top: 0, left: 0 }}>
           <Defs>
             <LinearGradient id="top" x1="0" y1="0" x2="0" y2="1">
-              <Stop offset="0" stopColor={top} stopOpacity={0.7} />
-              <Stop offset="1" stopColor={top} stopOpacity={0} />
+              <Stop offset="0" stopColor={sample.top} stopOpacity={0.7} />
+              <Stop offset="1" stopColor={sample.top} stopOpacity={0} />
             </LinearGradient>
           </Defs>
           <Rect width="100%" height="100%" fill="url(#top)" />
         </Svg>
       ) : null}
+      {/* Drawn at the card's full size and scaled as one, so the sample keeps its proportions. */}
       <View
-        nativeID={backdrop}
-        collapsable={false}
         pointerEvents="none"
-        style={StyleSheet.absoluteFill}
-      >
-        <View
-          style={{
-            position: "absolute",
-            top: 34 * k,
-            left: 10 * k,
-            right: 10 * k,
-            height: 44 * k,
-            borderRadius: RADIUS.tile * k,
-            backgroundColor: colours.surface,
-            padding: CELL * k,
-            gap: 5 * k,
-          }}
-        >
-          <View
-            className="rounded-full"
-            style={{ height: CELL * k, width: "70%", backgroundColor: colours.foreground }}
-          />
-          <View
-            className="rounded-full"
-            style={{ height: CELL * k, width: "45%", backgroundColor: colours.secondary }}
-          />
-        </View>
-        {/* What the glass bar lies over: a cover on the left, text lines past its right end. */}
-        <View
-          className="flex-row items-center"
-          style={{
-            position: "absolute",
-            left: 5 * k,
-            right: 7 * k,
-            bottom: 6 * k,
-            height: 44 * k,
-            gap: 7 * k,
-          }}
-        >
-          <View
-            style={{
-              width: 30 * k,
-              height: 30 * k,
-              borderRadius: RADIUS.tile * k,
-              backgroundColor: withAlpha(colours.accent, "99"),
-            }}
-          />
-          <View className="flex-1" style={{ gap: 6 * k }}>
-            {[
-              { width: "90%", colour: withAlpha(colours.foreground, "80") },
-              { width: "60%", colour: colours.secondary },
-              { width: "75%", colour: withAlpha(colours.foreground, "80") },
-            ].map(({ width: lineWidth, colour }) => (
-              <View
-                key={lineWidth}
-                className="rounded-full"
-                style={{ height: 5 * k, width: lineWidth as `${number}%`, backgroundColor: colour }}
-              />
-            ))}
-          </View>
-        </View>
-      </View>
-      <View
-        className="flex-row items-center"
         style={{
           position: "absolute",
-          ...bar,
-          borderRadius: bar.height / 2,
-          paddingHorizontal: CELL * k,
-          gap: 6 * k,
+          top: 0,
+          left: 0,
+          width: LOOK_SCREEN.width,
+          height: LOOK_SCREEN.height,
+          transform: [{ scale: k }],
+          transformOrigin: "top left",
         }}
       >
-        {CAN_BLUR && !layers.opaque ? (
-          <NativeGlassView
-            pointerEvents="none"
-            style={StyleSheet.absoluteFill}
-            backdropNativeId={layers.backdrop ? backdrop : null}
-            coalesce={layers.coalesce}
-            blurRadius={blur}
-            refraction={0}
-            cornerRadius={bar.height / 2}
-            tintColor={tint}
-            rim={0}
-          />
-        ) : (
-          <View
-            pointerEvents="none"
-            style={[
-              StyleSheet.absoluteFill,
-              { borderRadius: bar.height / 2, backgroundColor: tint },
-            ]}
-          />
-        )}
-        {glass.rim > 0 ? (
-          // The rim as a hairline in the Look's ink, stronger as Rim goes up.
-          <View
-            pointerEvents="none"
-            style={[
-              StyleSheet.absoluteFill,
-              {
-                borderRadius: bar.height / 2,
-                borderWidth: 1,
-                borderColor: colours.foreground,
-                opacity: Math.min(1, glass.rim / 200) * 0.6,
-              },
-            ]}
-          />
-        ) : null}
-        <View
-          className="rounded-full"
-          style={{ width: 17 * k, height: 17 * k, backgroundColor: colours.accent }}
-        />
-        <View
-          className="rounded-full"
-          style={{ width: 17 * k, height: 17 * k, backgroundColor: colours.highlight }}
-        />
+        <SampleSong sample={sample} title={strings.looks.sampleTitle} />
       </View>
       {badge ? (
         <View
           className="items-center justify-center rounded-full"
           style={{
             position: "absolute",
-            top: 8 * k,
-            right: 8 * k,
-            width: 22 * k,
-            height: 22 * k,
+            top: 4 * k,
+            right: 4 * k,
+            width: 18 * k,
+            height: 18 * k,
             backgroundColor: "rgba(0,0,0,0.45)",
           }}
         >

@@ -5,7 +5,8 @@
  * date starred, an artist's Popular: YouTube Music's order of their songs).
  */
 
-import { catalogueOf, type AppLanguage } from "./localisation.ts";
+import type { AppLanguage } from "./localisation.ts";
+import { sortLabelFor } from "./sortMenu.ts";
 import { readStoredRecord } from "./storedJson.ts";
 import { compareAlbumTracks, compareByTitle, compareStrings } from "./library.ts";
 
@@ -61,11 +62,7 @@ const byText =
   (a, b) =>
     compareStrings(key(a), key(b));
 
-type Direction = "aToZ" | "zToA" | "oldestFirst" | "newestFirst";
-
 interface Order {
-  /** How each direction reads: [ascending, descending]; none for a sort offered one way. */
-  readonly directions: readonly [Direction, Direction] | null;
   /** The part descending reverses. */
   readonly primary: Compare;
   /** What orders songs the primary key can't tell apart; never reversed. */
@@ -74,44 +71,36 @@ interface Order {
   readonly spineKey?: (song: SortableSong) => string;
 }
 
-const ALPHABETICAL = ["aToZ", "zToA"] as const;
-
 /** Where an unranked song sorts under Popular: after every ranked one. */
 const UNRANKED = Number.MAX_SAFE_INTEGER;
 
 const ORDERS: Record<SongSortKey, Order> = {
   title: {
-    directions: ALPHABETICAL,
     primary: byText((song) => song.titleSort),
     // compareByTitle re-checks the title, which is equal here, then goes by artist.
     ties: compareByTitle,
     spineKey: (song) => song.titleSort,
   },
   artist: {
-    directions: ALPHABETICAL,
     primary: byText((song) => song.artistSort),
     ties: (a, b) => compareStrings(a.albumSort, b.albumSort) || byAlbumTracks(a, b),
     spineKey: (song) => song.artistSort,
   },
   album: {
-    directions: ALPHABETICAL,
     primary: byText((song) => song.albumSort),
     ties: byAlbumTracks,
     spineKey: (song) => song.albumSort,
   },
   added: {
-    directions: ["oldestFirst", "newestFirst"],
     primary: (a, b) => a.addedAt - b.addedAt,
     ties: compareByTitle,
   },
   starred: {
-    directions: ["oldestFirst", "newestFirst"],
     primary: (a, b) => (a.starredAt ?? 0) - (b.starredAt ?? 0),
     ties: compareByTitle,
   },
   popular: {
     // Offered one way only: its label reads the name alone (`songSortLabel`).
-    directions: null,
     primary: (a, b) => (a.popularRank ?? UNRANKED) - (b.popularRank ?? UNRANKED),
     // Songs the list doesn't hold come after the ranked ones, in song name order.
     ties: compareByTitle,
@@ -165,16 +154,7 @@ export const defaultSongSort = (kind: SongListKind): SongSort =>
   OWN_ORDER[kind]?.[0] ?? DEFAULT_SONG_SORT;
 
 /** How a sort reads in [language]'s control and to screen readers, e.g. "Artist, Z to A". */
-export const songSortLabelFor =
-  (language: AppLanguage) =>
-  (sort: SongSort): string => {
-    const text = catalogueOf(language).library;
-    const { directions } = ORDERS[sort.key];
-    const name = text.songSorts[sort.key];
-    return directions === null
-      ? name
-      : text.sortLabel(name, text.sortDirections[directions[sort.descending ? 1 : 0]]);
-  };
+export const songSortLabelFor: (language: AppLanguage) => (sort: SongSort) => string = sortLabelFor;
 
 /** How a sort reads in English. */
 export const songSortLabel = songSortLabelFor("en");

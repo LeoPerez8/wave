@@ -5,8 +5,9 @@
  */
 
 import { compareStrings, sortKey } from "./library.ts";
-import { catalogueOf, type AppLanguage } from "./localisation.ts";
-import { SONG_SORTS, songSortLabelFor } from "./songSort.ts";
+import type { AppLanguage } from "./localisation.ts";
+import { SONG_SORTS } from "./songSort.ts";
+import { sortLabelFor } from "./sortMenu.ts";
 import type { ReleaseDate } from "./releaseDate.ts";
 import { readSyncedBucket } from "./syncedBuckets.ts";
 
@@ -31,18 +32,9 @@ export const PLAYLIST_SONG_SORTS: readonly PlaylistSongSort[] = [
 export const playlistReorders = (sort: PlaylistSongSort): boolean => sort.key === "custom";
 
 /** How a playlist's sort reads in [language]'s control and to screen readers. */
-export const playlistSongSortLabelFor =
-  (language: AppLanguage) =>
-  (sort: PlaylistSongSort): string => {
-    const text = catalogueOf(language).playlists;
-    return sort.key === "custom"
-      ? text.sorts.custom
-      : sort.key === "releaseDate"
-        ? sort.descending
-          ? text.releaseNewest
-          : text.releaseOldest
-        : songSortLabelFor(language)({ ...sort, key: sort.key });
-  };
+export const playlistSongSortLabelFor: (
+  language: AppLanguage,
+) => (sort: PlaylistSongSort) => string = sortLabelFor;
 
 const SORTED_KEYS = ["title", "artist", "album", "added", "releaseDate"] as const;
 

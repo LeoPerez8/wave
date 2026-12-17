@@ -169,7 +169,14 @@ export {
   playerRepeatMode,
 } from "./playerWindow.ts";
 export type { PlayerList, QueueList, SyncStep } from "./playerSync.ts";
-export { alphabetIndex, artistAlbums, indexLetter } from "./browse.ts";
+export {
+  GENRE_BAR_FLOOR,
+  alphabetIndex,
+  artistAlbums,
+  genreBarShare,
+  indexLetter,
+  largestGenre,
+} from "./browse.ts";
 export type { ArtistAlbum, IndexEntry } from "./browse.ts";
 export { createLibraryDetails } from "./libraryDetails.ts";
 export { createRecentKeeps } from "./recentKeeps.ts";
@@ -663,6 +670,8 @@ export {
 } from "./tabBar.ts";
 export type { TabBar, TabBarEdit, TabBarTab } from "./tabBar.ts";
 export { searchKeyRow } from "./searchKey.ts";
+export { searchLeadSong } from "./searchLeadSong.ts";
+export type { SearchLead, SearchLeadInput } from "./searchLeadSong.ts";
 export type { SearchKeyInput, SearchKeyRowKind } from "./searchKey.ts";
 export { acceptedLanguages, catalogueOf, resolveAppLanguage } from "./localisation.ts";
 export type { AppLanguage, Catalogue, CatalogueVariants, Device } from "./localisation.ts";
@@ -951,6 +960,8 @@ export type {
   YourLooksRow,
 } from "./looks.ts";
 export { lookPreviewBar, lookPreviewStep } from "./lookPreview.ts";
+export { LOOK_SAMPLE_COVER, lookSample } from "./lookSample.ts";
+export type { LookSample } from "./lookSample.ts";
 export type {
   LookPreview,
   LookPreviewBar,
@@ -2770,6 +2781,8 @@ export {
 export type { AlbumCredits, FavoriteCredits, FavoriteOwners } from "./favoritesFilter.ts";
 export { applyJournalChanges } from "./journalChanges.ts";
 export type { JournalChanges } from "./journalChanges.ts";
+export { goToDestination } from "./goToDestination.ts";
+export type { GoToDestination, GoToEntry, GoToLookups, GoToSong } from "./goToDestination.ts";
 export { MENU_CARD_LABELS, PLAY_ACTION_LABELS, isPlayCard, menuLayout } from "./menuLayout.ts";
 export type {
   CollectionSubject,
@@ -3882,6 +3895,8 @@ export {
   playlistSongSortLabelFor,
 } from "./playlistSongSort.ts";
 export type { PlaylistSongSort, PlaylistSortableSong } from "./playlistSongSort.ts";
+export { sortLabelFor, sortMenuFor } from "./sortMenu.ts";
+export type { MenuSort, SortMenuChoice, SortMenuKey, SortMenuRow } from "./sortMenu.ts";
 export { playlistStatusDetailsOffered, playlistStatusLine } from "./playlistStatusLine.ts";
 export type {
   PlaylistStatusDetailsCandidates,

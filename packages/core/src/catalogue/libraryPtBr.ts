@@ -76,6 +76,8 @@ export const libraryPtBr: typeof libraryEn = {
       one: `${n(count)} música`,
       other: `${n(count)} músicas`,
     }),
+  figure: (count: number): string => n(count),
+  genreSongsColumn: "Músicas",
   albumCount: (count: number): string =>
     plural("pt-BR", count, {
       zero: `${n(count)} álbuns`,
@@ -142,6 +144,9 @@ export const libraryPtBr: typeof libraryEn = {
     explicit: "explícita",
     downloaded: "baixada",
     notDownloaded: "não baixada",
+    downloadedLine: "Baixada",
+    notDownloadedLine: "Não baixada",
+    unavailableLine: "Indisponível",
     unavailable: "indisponível",
     nowPlaying: "tocando agora",
   },
@@ -206,12 +211,19 @@ export const libraryPtBr: typeof libraryEn = {
     added: "Data de adição",
     starred: "Data em que favoritou",
     popular: "Populares",
+    releaseDate: "Data de lançamento",
   },
   sortDirections: {
     aToZ: "A a Z",
     zToA: "Z a A",
     oldestFirst: "mais antigas primeiro",
     newestFirst: "mais recentes primeiro",
+  },
+  sortPills: {
+    aToZ: "A a Z",
+    zToA: "Z a A",
+    oldestFirst: "Antigas",
+    newestFirst: "Recentes",
   },
   sortLabel: (name: string, direction: string): string => `${name}, ${direction}`,
   find: {

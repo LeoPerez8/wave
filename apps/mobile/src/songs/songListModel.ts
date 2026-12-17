@@ -65,6 +65,8 @@ export const songRowPresentation = (
     trailing: !queueRow,
     disabled: view.disabled,
     progress: view.progress,
+    /** Search's lead song's availability and length, under its credit (`lead`). */
+    leadLine: view.leadLine,
     fileNotFound: view.fileNotFound,
     fileNotFoundIcon: view.fileNotFoundIcon,
     playing: view.playing,
@@ -74,7 +76,13 @@ export const songRowPresentation = (
     leading: view.leading.kind,
     number: "number" in view.leading ? view.leading.number : undefined,
     top: (view.leading.kind === "rank" || view.leading.kind === "rankedCover") && view.leading.top,
-    wideTrailing: state.trailingLabel !== undefined || state.countedPlays !== undefined,
+    /** The trailing cell: a length, a ranking's compact plays ("5×"), or a wider label. */
+    trailingWidth:
+      state.trailingLabel !== undefined || state.countedPlays !== undefined
+        ? ("wide" as const)
+        : state.rankedPlays !== undefined
+          ? ("count" as const)
+          : ("length" as const),
     accessibilityRole: view.accessibilityRole,
     accessibilityLabel: view.accessibilityLabel,
   };

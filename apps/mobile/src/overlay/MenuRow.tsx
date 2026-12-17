@@ -1,15 +1,21 @@
 import IconCheck from "@tabler/icons-react-native/IconCheck";
-import { ICON } from "@wave/core";
+import { ICON, RADIUS } from "@wave/core";
 import * as Haptics from "expo-haptics";
 import type { ReactNode } from "react";
 import { Pressable, View } from "react-native";
 
+import { ArtistImage } from "@/catalog/ArtistImage";
 import { EntryLine } from "@/catalog/EntryLine";
 import { CELL, grid } from "@/catalog/grid";
 import { Hairline } from "@/catalog/Hairline";
+import { Mosaic } from "@/catalog/Mosaic";
 import { Text } from "@/components/Text";
 import { useThemeColor } from "@/theme/useThemeColor";
 import { ACTION_ICONS, type ActionIcon, type MenuAction } from "@/playback/actionIcons";
+import type { MenuDestination } from "@/playback/menuDestinations";
+
+/** A destination's thumbnail: as tall as a song row's cover. */
+const THUMB = CELL * 5;
 
 /** How far a touched row dims: as far as a `Press` does. */
 const PRESSED_OPACITY = 0.65;
@@ -41,6 +47,12 @@ export type MenuRowProps = {
   lineShown?: boolean;
   /** How screen readers get [line]: as the hint (what a choice does), or with the label (where a choice already sits). */
   lineRead?: "hint" | "label";
+  /**
+   * Where a song's Go to Album or Go to Artist leads (#2377): the label steps back to a
+   * secondary first line over the destination, and its cover or portrait takes the icon's
+   * place when memory has one. Screen readers read it after the label.
+   */
+  destination?: MenuDestination | undefined;
   /**
    * Sits on the row's right edge, outside the row's own press, with its own touch and label
    * (the tab card's update check on Version History, #1801).
@@ -86,12 +98,16 @@ export function MenuRow({
   line,
   lineShown = true,
   lineRead = "hint",
+  destination,
   trailing,
 }: MenuRowProps) {
   const Icon = icon ?? ACTION_ICONS[action!];
   const [tone, accent] = useThemeColor([destructive ? "destructive" : "foreground", "accent"]);
   const lineInLabel = lineRead === "label" && line !== undefined;
-  const spoken = detail === undefined ? label : `${label}, ${detail}`;
+  const where = destination?.line ?? null;
+  const thumb = destination?.thumb ?? null;
+  const named = where === null ? label : `${label}, ${where}`;
+  const spoken = detail === undefined ? named : `${named}, ${detail}`;
   const row = (
     <Pressable
       accessibilityRole="button"
@@ -109,12 +125,32 @@ export function MenuRow({
         opacity: pressed || highlighted ? PRESSED_OPACITY : 1,
       })}
     >
-      <View className="flex-row items-center" style={{ minHeight: grid.row, gap: CELL * 1.5 }}>
-        <Icon size={ICON.menu.size} color={tone} strokeWidth={ICON.menu.stroke} />
+      <View
+        className="flex-row items-center"
+        style={{ minHeight: where === null ? grid.row : grid.row + CELL, gap: CELL * 1.5 }}
+      >
+        {thumb === null ? (
+          <Icon size={ICON.menu.size} color={tone} strokeWidth={ICON.menu.stroke} />
+        ) : typeof thumb.image === "string" ? (
+          <Mosaic paths={[thumb.image]} size={THUMB} radius={RADIUS.badge} />
+        ) : (
+          <ArtistImage artist={thumb.image} size={THUMB} />
+        )}
         <View className="flex-1" style={{ paddingVertical: CELL / 2 }}>
-          <Text variant="body" tone={destructive ? "destructive" : "foreground"}>
-            {label}
-          </Text>
+          {where === null ? (
+            <Text variant="body" tone={destructive ? "destructive" : "foreground"}>
+              {label}
+            </Text>
+          ) : (
+            <>
+              <Text variant="body" tone="secondary">
+                {label}
+              </Text>
+              <Text variant="body" weight={500} tone="foreground" numberOfLines={2}>
+                {where}
+              </Text>
+            </>
+          )}
           {line !== undefined && <EntryLine text={line} shown={lineShown} size="footnote" />}
         </View>
         {detail !== undefined && (

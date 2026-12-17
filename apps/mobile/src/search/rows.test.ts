@@ -17,6 +17,7 @@ import type { SearchHit } from "./searchIndex.ts";
 import {
   namedSongOnTop,
   namesTopSong,
+  leadSongOf,
   lyricsSkipIds,
   resultRows,
   searchFilterCounts,
@@ -514,9 +515,11 @@ describe("Search groups", () => {
   const headings = (rows: ReturnType<typeof resultRows>): string[] =>
     rows.flatMap((row) => (row.type === "heading" ? [row.key] : []));
 
+  // Two originals: a lone song on top would show once, as the top result (#2372).
   const songs = [
     ytSong("a", "Faixa Amarela", "Zeca Pagodinho"),
     ytSong("b", "Faixa Amarela (Ao Vivo)", "Zeca Pagodinho"),
+    ytSong("c", "Faixa Amarela", "Beth Carvalho"),
   ];
   const artists = [ytArtist("Zeca Pagodinho"), ytArtist("Grupo Revelação")];
 
@@ -543,8 +546,9 @@ describe("Search groups", () => {
       also: [song.artist, song.album],
       song: song as SongRow,
     };
+    const other: SearchHit = { ...hit, song: { ...song, id: 2 } as SongRow };
     const rows = resultRows(
-      { top: hit, groups: [{ kind: "song", items: [hit], total: 1 }] },
+      { top: hit, groups: [{ kind: "song", items: [hit, other], total: 2 }] },
       new Set(),
       online([], artists),
       noPlaced,
@@ -827,13 +831,14 @@ describe("the song a query names is the top result (#1813)", () => {
       groups: [{ kind: "artist", items: [lovers], total: 1 }],
     };
     const blind = streamed("blind", "Love Is Blind", "Eve");
-    const yt = ytView([blind]);
+    const kiss = streamed("kiss", "Love Is Blind", "Kiss");
+    const yt = ytView([blind, kiss]);
     assert.equal(namesTopSong(library, yt, "love is blind"), true);
     const rows = resultRows(
       library,
       new Set(),
       yt,
-      placedOf([blind]),
+      placedOf([blind, kiss]),
       null,
       "en",
       lyricHits(1),
@@ -1155,5 +1160,121 @@ describe("Search's search key (#1953)", () => {
       ...ytFooterRows(loading, "en"),
     ];
     assert.equal(keyRow(rows), null);
+  });
+});
+
+describe("a lone song that is the top result shows once (#2372)", () => {
+  const librarySong = (id: number, title: string): SearchHit => {
+    const song = { id, title, artist: "Mick Gordon", album: "Doom Eternal OST" } as SongRow;
+    return { kind: "song", name: title, also: ["Mick Gordon", "Doom Eternal OST"], song };
+  };
+  const streamed = (videoId: string, title: string): NativeYtSong => ({
+    videoId,
+    title,
+    artists: ["Mick Gordon"],
+    album: null,
+    albumId: null,
+    durationMs: 412_000,
+    artworkUrl: null,
+    explicit: false,
+  });
+  const placedOf = (songs: NativeYtSong[]): PlacedYtSongs => ({
+    songs: songs.map((song) => ({ source: "stream" as const, song })),
+    rowOf: new Map(songs.map((song, at) => [song.videoId, at])),
+  });
+  const ytView = (songs: NativeYtSong[], loading = false): YtSectionView<NativeYtSong> => ({
+    songs,
+    artists: [],
+    albums: [],
+    playlists: [],
+    top: songs[0] === undefined ? null : { kind: "song", song: songs[0] },
+    namedInLibrary: null,
+    note: null,
+    loading,
+    integrated: true,
+  });
+  const keys = (rows: ReturnType<typeof resultRows>): string[] => rows.map((row) => row.key);
+  const query = "the only thing they fear is you";
+  const doom = librarySong(1, "The Only Thing They Fear Is You (Mick Gordon) [Doom Eternal Theme]");
+  const lone: SearchResults<SearchHit> = {
+    top: doom,
+    groups: [{ kind: "song", items: [doom], total: 1 }],
+  };
+  const rows = (
+    results: SearchResults<SearchHit>,
+    yt: YtSectionView<NativeYtSong> | null = null,
+    placed: PlacedYtSongs = noPlaced,
+    sections: Parameters<typeof resultRows>[11] = [],
+    held: string | null = null,
+  ) =>
+    resultRows(
+      results,
+      new Set(),
+      yt,
+      placed,
+      null,
+      "en",
+      [],
+      false,
+      query,
+      [],
+      null,
+      sections,
+      undefined,
+      held,
+    );
+
+  test("the song equal to the top result shows once, as its lead, and Songs goes", () => {
+    const shown = rows(lone);
+    assert.deepEqual(keys(shown), ["heading:top", "top:song:1"]);
+    const top = shown[1];
+    assert.ok(top?.type === "hit" && top.lead === true);
+    assert.equal(leadSongOf(shown), "library:1");
+  });
+
+  test("a lone song that isn't the top result keeps Songs", () => {
+    const other = librarySong(2, "BFG Division");
+    const shown = rows({ top: doom, groups: [{ kind: "song", items: [other], total: 1 }] });
+    assert.deepEqual(keys(shown), ["heading:top", "top:song:1", "heading:song", "song:2"]);
+    assert.equal(leadSongOf(shown), null);
+  });
+
+  test("several songs keep Songs as today", () => {
+    const other = librarySong(2, "The Only Thing They Fear Is You (Live)");
+    const shown = rows({ top: doom, groups: [{ kind: "song", items: [doom, other], total: 2 }] });
+    assert.deepEqual(keys(shown), [
+      "heading:top",
+      "top:song:1",
+      "heading:song",
+      "song:1",
+      "song:2",
+    ]);
+    assert.equal(leadSongOf(shown), null);
+  });
+
+  test("filtered searches keep the full list", () => {
+    const shown = rows(lone, null, noPlaced, ["songs"]);
+    assert.deepEqual(keys(shown), ["heading:song", "song:1"]);
+    assert.equal(leadSongOf(shown), null);
+  });
+
+  test("YT Music's lone song on top shows once too", () => {
+    const theme = streamed("doom", "The Only Thing They Fear Is You");
+    const shown = rows(empty, ytView([theme]), placedOf([theme]));
+    assert.deepEqual(keys(shown), ["heading:top", "top:yt:doom"]);
+    assert.equal(leadSongOf(shown), "yt:doom");
+  });
+
+  test("songs found online later keep the lead in place and show in Songs under it", () => {
+    const loading = rows(lone, ytView([], true));
+    const held = leadSongOf(loading);
+    assert.equal(held, "library:1");
+    const late = streamed("live", "The Only Thing They Fear Is You (Mick Gordon)");
+    const arrived = rows(lone, ytView([late]), placedOf([late]), [], held);
+    assert.deepEqual(keys(arrived).slice(0, 2), ["heading:top", "top:song:1"]);
+    const top = arrived[1];
+    assert.ok(top?.type === "hit" && top.lead === true);
+    assert.ok(keys(arrived).includes("heading:song"));
+    assert.ok(keys(arrived).includes("song:1"));
   });
 });
