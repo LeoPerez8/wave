@@ -61,6 +61,8 @@ export const looksEn = {
   /** The first card of Your Looks when the Appearance matches none of them. */
   current: "Current",
   notSaved: "Not saved",
+  /** The fixed sample song every Look's card draws (#2376), short enough for its line. */
+  sampleTitle: "Sunrise",
   /** The Current card, as TalkBack reads it. */
   currentLook: "Current Appearance, not saved",
   deleted: (name: string) => `${name} deleted`,

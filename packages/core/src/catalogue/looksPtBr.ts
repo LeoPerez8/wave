@@ -51,6 +51,7 @@ export const looksPtBr: typeof looksEn = {
   publishedState: "Publicado",
   current: "Atual",
   notSaved: "Não salvo",
+  sampleTitle: "Amanhecer",
   currentLook: "Aparência atual, não salva",
   deleted: (name: string) => `${name} apagado`,
   publish: "Publicar",
