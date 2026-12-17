@@ -224,7 +224,7 @@ test("playing, stars, selection, leading cells and trailing overrides preserve t
   assert.equal(view.playing, true);
   assert.equal(view.starred, true);
   assert.equal(view.secondLine, "Song · Daft Punk");
-  assert.equal(view.trailingText, "12 plays");
+  assert.equal(view.trailingText, "12×");
   assert.deepEqual(view.leading, { kind: "rank", number: 1, top: true });
   assert.equal(view.leading.kind === "rank" && view.leading.top, true);
   assert.equal(
@@ -268,10 +268,10 @@ test("playing, stars, selection, leading cells and trailing overrides preserve t
   });
   const override = songRowView(source, { trailingLabel: "9:41 AM", countedPlays: 1 });
   assert.equal(override.trailingText, "9:41 AM");
-  // TrackRow speaks the override both as the time and as the replaced plays cell.
+  // The override replaces the plays cell, so TalkBack says the time and not the plays.
   assert.equal(
     override.accessibilityLabel,
-    "One More Time, Daft Punk, 9:41 AM, explicit, 9:41 AM, downloaded",
+    "One More Time, Daft Punk, 9:41 AM, explicit, downloaded",
   );
 });
 
@@ -439,17 +439,17 @@ test("only Search's lead song has a lead line", () => {
   assert.equal(songRowView({ kind: "library", song: librarySong }).leadLine, null);
 });
 
-test("a ranking's counted plays show compact and speak in full", () => {
+test("a ranking by plays shows its counted plays compact and speaks them in full", () => {
   const source = { kind: "library", song: librarySong } as const;
-  const ranked = songRowView(source, { leading: { kind: "rank", number: 1 }, rankedPlays: 5 });
+  const ranked = songRowView(source, { leading: { kind: "rank", number: 1 }, countedPlays: 5 });
   assert.equal(ranked.trailingText, "5×");
   assert.equal(ranked.accessibilityLabel, "One More Time, Daft Punk, 5 plays, downloaded");
   assert.equal(
-    songRowView(source, { rankedPlays: 1 }).accessibilityLabel.includes("1 play,"),
+    songRowView(source, { countedPlays: 1 }).accessibilityLabel.includes("1 play,"),
     true,
   );
-  assert.equal(songRowView(source, { rankedPlays: 1234 }).trailingText, "1,234×");
-  const portuguese = songRowView(source, { rankedPlays: 1234, language: "pt-BR" });
+  assert.equal(songRowView(source, { countedPlays: 1234 }).trailingText, "1,234×");
+  const portuguese = songRowView(source, { countedPlays: 1234, language: "pt-BR" });
   assert.equal(portuguese.trailingText, "1.234×");
   assert.equal(
     portuguese.accessibilityLabel,

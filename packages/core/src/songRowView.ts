@@ -128,13 +128,13 @@ export interface SongRowState {
   readonly starred?: boolean;
   readonly selection?: "off" | "checked" | "unchecked" | "disabled";
   readonly leading?: SongRowLeading;
+  /**
+   * A ranking by plays' counted plays (Home's Most played, Stats, an artist's Most played): shown
+   * compact ("5×") in the trailing cell, since the list's title gives the unit, and spoken in full
+   * ("5 plays").
+   */
   readonly countedPlays?: number | undefined;
   readonly trailingLabel?: string | undefined;
-  /**
-   * A Stats ranking's counted plays: shown compact ("5×") in the trailing cell, since the
-   * ranking's title gives the unit, and spoken in full ("5 plays").
-   */
-  readonly rankedPlays?: number | undefined;
   /**
    * Whether the second line starts with the row's kind ("Song · <artist>"). `spoken` keeps the
    * kind in TalkBack's label but shows the credit alone: the lists that hold songs alone
@@ -399,7 +399,6 @@ export const songRowView = (source: SongListRowSource, state: SongRowState = {})
   const stats = catalogueOf(language).stats;
   const trailingText =
     state.trailingLabel ??
-    (state.rankedPlays === undefined ? undefined : stats.compactPlays(state.rankedPlays)) ??
     trackRowTrailing({ durationMs: row.durationMs, countedPlays: state.countedPlays }, language);
   const disabled =
     row.disabled || state.disabled === true || fileNotFound || selection === "disabled";
@@ -468,8 +467,10 @@ export const songRowView = (source: SongListRowSource, state: SongRowState = {})
           credit,
           ...(state.trailingLabel === undefined ? [] : [state.trailingLabel]),
           ...(row.explicit ? [text.row.explicit] : []),
-          ...(state.countedPlays === undefined ? [] : [trailingText]),
-          ...(state.rankedPlays === undefined ? [] : [stats.plays(state.rankedPlays)]),
+          // The plays the cell shows compact, said in full; a trailing label replaces them.
+          ...(state.countedPlays === undefined || state.trailingLabel !== undefined
+            ? []
+            : [stats.plays(state.countedPlays)]),
           ...(downloaded ? [text.row.downloaded] : []),
           ...(row.missing ? [downloadLine ?? text.row.notDownloaded] : []),
           ...(unavailable ? [text.row.unavailable] : []),

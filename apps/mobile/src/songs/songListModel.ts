@@ -76,11 +76,11 @@ export const songRowPresentation = (
     leading: view.leading.kind,
     number: "number" in view.leading ? view.leading.number : undefined,
     top: (view.leading.kind === "rank" || view.leading.kind === "rankedCover") && view.leading.top,
-    /** The trailing cell: a length, a ranking's compact plays ("5×"), or a wider label. */
+    /** The trailing cell: a length, a ranking by plays' compact plays ("5×"), or a wider label. */
     trailingWidth:
-      state.trailingLabel !== undefined || state.countedPlays !== undefined
+      state.trailingLabel !== undefined
         ? ("wide" as const)
-        : state.rankedPlays !== undefined
+        : state.countedPlays !== undefined
           ? ("count" as const)
           : ("length" as const),
     accessibilityRole: view.accessibilityRole,

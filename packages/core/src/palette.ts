@@ -448,6 +448,35 @@ const CORNER_BASE: GroundFade = {
   second: null,
 };
 
+/**
+ * The contrast a corner's colour, toned, needs on the theme's ground to show as a colour of its
+ * own. Android's dark swatches can sit almost on black: a cover's shadows (the dark vibrant
+ * #401818 of System Of A Down's Toxicity, toned to #331313, 1.24:1) would leave the top-right
+ * corner black. Light mode's pale swatches are its design (the mock's #8fd0cf, 1.32:1 on Fog).
+ */
+const CORNER_SEEN: SchemeAmount = { dark: 1.5, light: 1.2 };
+
+/**
+ * The second corner's colour: the first swatch in [theme]'s order, other than [main], that shows
+ * on the ground once toned (`CORNER_SEEN`); when none does, the first as before.
+ */
+const cornerSecond = (
+  palette: ArtworkPalette,
+  theme: GradientTheme,
+  main: string,
+  tone: SchemeAmount,
+): string | undefined => {
+  const order = SECOND[theme.scheme];
+  const seen = order.find((swatch) => {
+    const colour = pick(palette, [swatch], main);
+    return (
+      colour !== undefined &&
+      contrastRatio(toward(colour, theme.scheme, tone), theme.ground) >= CORNER_SEEN[theme.scheme]
+    );
+  });
+  return pick(palette, seen === undefined ? order : [seen], main);
+};
+
 /** Every colour keeps its contrast need on [ground] from [from] down, across its width. */
 const groundLegibleBelow = (
   ground: Ground,
@@ -470,7 +499,8 @@ const groundLegibleBelow = (
 
 /**
  * Now Playing's open view: the artwork's main colour in the top-left corner
- * and its second in the top-right, over a dim fade of the main colour, both
+ * and its second in the top-right (the first in the scheme's order that shows
+ * on the ground, `cornerSecond`), over a dim fade of the main colour, both
  * easing into the ground before the credits and gone where the controls sit.
  * From the title down (`NOW_PLAYING_FADE.legibleFrom`) every ink and the
  * primary colour keep 4.5:1 across the whole width: where needed the corners
@@ -483,7 +513,9 @@ export const cornerGround = (palette: ArtworkPalette | null, theme: GradientThem
   const fade = NOW_PLAYING_FADE;
   const main = palette === null ? undefined : pick(palette, MAIN);
   const second =
-    palette === null || main === undefined ? undefined : pick(palette, SECOND[theme.scheme], main);
+    palette === null || main === undefined || fade.second === null
+      ? undefined
+      : cornerSecond(palette, theme, main, fade.second.tone);
   if (palette === null || main === undefined || second === undefined || fade.second === null) {
     return plainGround(groundGradient(palette, theme, fade));
   }

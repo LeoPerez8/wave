@@ -84,7 +84,7 @@ export function PeriodTabs({
 const rankedSongEntry = (entry: Ranked<StatsSong>, rank: number) =>
   mixedSongEntry(
     entry.item,
-    { leading: { kind: "rank", number: rank }, rankedPlays: entry.countedPlays },
+    { leading: { kind: "rank", number: rank }, countedPlays: entry.countedPlays },
     true,
   );
 
