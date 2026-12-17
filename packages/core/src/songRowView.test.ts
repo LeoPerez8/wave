@@ -410,3 +410,21 @@ test("Library rows read in Portuguese: unavailable entries, song cards and loadi
     "Carregando música",
   );
 });
+
+test("a ranking's counted plays show compact and speak in full", () => {
+  const source = { kind: "library", song: librarySong } as const;
+  const ranked = songRowView(source, { leading: { kind: "rank", number: 1 }, rankedPlays: 5 });
+  assert.equal(ranked.trailingText, "5×");
+  assert.equal(ranked.accessibilityLabel, "One More Time, Daft Punk, 5 plays, downloaded");
+  assert.equal(
+    songRowView(source, { rankedPlays: 1 }).accessibilityLabel.includes("1 play,"),
+    true,
+  );
+  assert.equal(songRowView(source, { rankedPlays: 1234 }).trailingText, "1,234×");
+  const portuguese = songRowView(source, { rankedPlays: 1234, language: "pt-BR" });
+  assert.equal(portuguese.trailingText, "1.234×");
+  assert.equal(
+    portuguese.accessibilityLabel,
+    "One More Time, Daft Punk, 1.234 reproduções, baixada",
+  );
+});

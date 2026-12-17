@@ -1,7 +1,15 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { alphabetIndex, artistAlbums, indexLetter, sortKey } from "./index.ts";
+import {
+  GENRE_BAR_FLOOR,
+  alphabetIndex,
+  artistAlbums,
+  genreBarShare,
+  indexLetter,
+  largestGenre,
+  sortKey,
+} from "./index.ts";
 
 describe("indexLetter", () => {
   test("files a name under the first letter of its sort key, ignoring articles and accents", () => {
@@ -83,5 +91,39 @@ describe("artistAlbums", () => {
       "Anthology",
       "The Remixes",
     ]);
+  });
+});
+
+describe("genre bars", () => {
+  const genres = [602, 2, 1, 30, 83].map((trackCount) => ({ trackCount }));
+
+  test("the scale is the largest genre's song count", () => {
+    assert.equal(largestGenre(genres), 602);
+    assert.equal(largestGenre([]), 0);
+  });
+
+  test("a bar is the genre's size relative to the largest", () => {
+    assert.equal(genreBarShare(602, 602), 1);
+    assert.equal(genreBarShare(301, 602), 0.5);
+    assert.equal(genreBarShare(83, 602), 83 / 602);
+  });
+
+  test("a tiny genre still shows a minimum mark", () => {
+    assert.equal(genreBarShare(1, 602), GENRE_BAR_FLOOR);
+    assert.ok(GENRE_BAR_FLOOR > 1 / 602);
+    assert.ok(GENRE_BAR_FLOOR < 30 / 602);
+  });
+
+  test("an empty genre or an empty scale draws nothing, and nothing overflows", () => {
+    assert.equal(genreBarShare(0, 602), 0);
+    assert.equal(genreBarShare(5, 0), 0);
+    assert.equal(genreBarShare(900, 602), 1);
+  });
+
+  test("the scale holds while a filter narrows the list", () => {
+    const largest = largestGenre(genres);
+    const shown = genres.filter((genre) => genre.trackCount < 100);
+    assert.equal(genreBarShare(83, largest), 83 / 602);
+    assert.notEqual(genreBarShare(83, largestGenre(shown)), genreBarShare(83, largest));
   });
 });

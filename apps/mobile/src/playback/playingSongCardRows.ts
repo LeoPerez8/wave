@@ -74,6 +74,7 @@ export const playingSongCardRows = ({
             label: entry.label,
             onPress: entry.onPress,
             destructive: entry.destructive,
+            destination: entry.destination,
           },
         ];
   });
