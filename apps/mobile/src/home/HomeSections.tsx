@@ -1,5 +1,4 @@
 import { usePositions } from "@/lib/usePositions";
-import { useLocalisation } from "@/localisation/localisation";
 import type { PlayedAlbum, PlayedArtist } from "@wave/client/db/playedEntities";
 import { PlayedAlbumCard, PlayedArtistCard } from "@/stats/PlayedEntityViews";
 import { discoverTrackId, homeCardsShown, type QueueContext } from "@wave/core";
@@ -148,7 +147,7 @@ const mixedRowProps = <R extends HomeFavoriteRow>(
 /**
  * Song rows of Library songs and streamed ones (a plain streamed row, dimmed
  * with its tap doing nothing while it can't play), like a Library list's: Most
- * played, each with its counted plays ([plays]) in place of its length, and
+ * played, each with its counted plays ([plays], compact: "5×") in place of its length, and
  * Favorites, with its favorites without a file. Tapping one plays the list
  * from it.
  */
@@ -163,7 +162,6 @@ export function MixedSongRows<R extends HomeFavoriteRow>({
   plays?: (row: R) => number;
   selection?: HomeSelection;
 }) {
-  const { strings } = useLocalisation();
   const places = usePositions(rows);
   const items = useMemo(() => rows.map(mixedRowItem), [rows]);
   useHomeTiles(selection?.enabled ? selection : undefined, items);
@@ -171,12 +169,10 @@ export function MixedSongRows<R extends HomeFavoriteRow>({
     (row: R) =>
       mixedSongEntry(
         row,
-        plays === undefined
-          ? SONG_CARD
-          : { ...SONG_CARD, trailingLabel: strings.stats.plays(plays(row)) },
+        plays === undefined ? SONG_CARD : { ...SONG_CARD, countedPlays: plays(row) },
         true,
       ),
-    [strings, plays],
+    [plays],
   );
   const songProps = mixedRowProps(rows, context, places, entry);
   return (

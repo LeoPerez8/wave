@@ -33,6 +33,19 @@ const light = {
 const fromZero = { vibrant: "#c06a95", darkVibrant: "#2d6a70", lightVibrant: "#8fd0cf" };
 const secondOf = { dark: "#2d6a70", light: "#8fd0cf" } as const;
 
+// System Of A Down's Toxicity as Android's Palette reads it: a cream sky and letters, the red
+// "TOXICITY", the beige-brown hills (most of their browns fall in Palette's skin-tone filter), and
+// the shadows' near-black maroon as the dark vibrant swatch.
+const toxicity = {
+  dominant: "#e8e8d0",
+  vibrant: "#b82030",
+  darkVibrant: "#401818",
+  lightVibrant: "#e0e0b8",
+  muted: "#b0a070",
+  darkMuted: "#786840",
+  lightMuted: "#e8e8d0",
+};
+
 const channels = (hex: string) =>
   [0, 1, 2].map((i) => Number.parseInt(hex.slice(1 + i * 2, 3 + i * 2), 16));
 const distance = (a: string, b: string) => {
@@ -84,6 +97,8 @@ describe("cornerGround: Now Playing's open view", () => {
       { vibrant: "#1f5fa8", lightVibrant: "#49b6c9", darkVibrant: "#0c2340" },
       { vibrant: "#8fbf6a", darkVibrant: "#2e5e3a", lightMuted: "#e8e2c8" },
       { vibrant: "#ffd400", darkVibrant: "#f6f6f6" },
+      toxicity,
+      { dominant: "#8a6a3a", lightMuted: "#c9b48a", muted: "#a09aa8", vibrant: "#c8202a" },
     ];
     for (const theme of [dark, light]) {
       for (const palette of palettes) {
@@ -99,6 +114,25 @@ describe("cornerGround: Now Playing's open view", () => {
         }
       }
     }
+  });
+
+  test("a second colour too dark to show on the ground gives way to the next that shows", () => {
+    // Toxicity in dark mode: its dark vibrant swatch would leave the top-right corner black.
+    const ground = cornerGround(toxicity, dark);
+    assert.equal(ground.corners.length, 2);
+    const left = groundColourAt(ground, 0, 0.05);
+    const right = groundColourAt(ground, 1, 0.05);
+    // Both top corners show a colour of their own, the red on the left and the hills' olive on the right.
+    for (const corner of [left, right]) {
+      assert.ok(contrastRatio(corner, dark.ground) >= 1.5, `${corner} shows on black`);
+    }
+    assert.ok(distance(left, "#b82030") < distance(left, "#786840"), `left ${left}`);
+    assert.ok(distance(right, "#786840") < distance(right, "#b82030"), `right ${right}`);
+    // A deep second colour that shows keeps its place (the mock's teal).
+    assert.ok(distance(groundColourAt(cornerGround(fromZero, dark), 1, 0.05), "#2d6a70") < 80);
+    // In light mode the pale second colours stay, as in the mock.
+    const pale = groundColourAt(cornerGround(fromZero, light), 1, 0.05);
+    assert.ok(distance(pale, "#8fd0cf") < distance(pale, "#c06a95"), `light right ${pale}`);
   });
 
   test("the top buttons' ink reads over each corner", () => {
