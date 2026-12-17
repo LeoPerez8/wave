@@ -28,7 +28,8 @@ type Props = {
    * The right cell (Add to Playlist's mark): a quiet check when the tap adds
    * nothing new, or what it adds ("+5"). Absent, the row has no right cell.
    */
-  trailing?: { readonly kind: "check" } | { readonly kind: "adds"; readonly text: string } | undefined;
+  trailing?:
+    { readonly kind: "check" } | { readonly kind: "adds"; readonly text: string } | undefined;
   /** What screen readers read after the name, when it says more than [detail] ("adds 5"). */
   spokenDetail?: string | undefined;
   /** Actions for screen readers beyond a tap and a long press (Move up, Move down). */
@@ -75,9 +76,9 @@ export function PlaylistEntry({
           </Text>
         </View>
         {trailing !== undefined && (
-          <View className="items-end justify-center" style={{ minWidth: CELL * 5 }}>
+          <View className="items-end justify-center" style={{ paddingLeft: CELL }}>
             {trailing.kind === "check" ? (
-              <IconCheck size={ICON.button.size} color={secondary} strokeWidth={ICON.button.stroke} />
+              <IconCheck size={ICON.small.size} color={secondary} strokeWidth={ICON.small.stroke} />
             ) : (
               <Text variant="body" tone="secondary" tabular numberOfLines={1}>
                 {trailing.text}
