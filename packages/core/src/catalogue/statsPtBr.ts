@@ -48,6 +48,7 @@ export const statsPtBr: typeof statsEn = {
   },
   countedHint: "As músicas que você ouve por mais de 15 segundos são contadas aqui.",
   plays,
+  compactPlays: (count: number) => `${formatNumber("pt-BR", count)}×`,
   facts: {
     timeListened: "Tempo de audição",
     plays: "Reproduções",
