@@ -133,6 +133,23 @@ describe("seedOwnership", () => {
 // A seeded phone opens with all-files access, so Wave takes it for an updated one and owes it the
 // song-links card: restored on every lane run, it opened over Home before the first tap (#1649).
 describe("seedAnsweredTour", () => {
+  it("offers a separate QA profile including Artists without changing the paired baseline", () => {
+    const db = new DatabaseSync(":memory:");
+    try {
+      const setting = () =>
+        db.prepare("SELECT value FROM storage WHERE key='settings.tabBar'").get()?.value;
+      const seed = (qaTabs: boolean) => {
+        const command = seedAnsweredTour({ pkg: "dev.leoperez.wave", qaTabs });
+        db.exec(command.slice(command.indexOf('"') + 1, -1));
+      };
+      seed(false);
+      assert.equal(setting(), undefined);
+      seed(true);
+      assert.equal(setting(), "index,library,playlists,artists,search");
+    } finally {
+      db.close();
+    }
+  });
   it("pins Full glass across restarts only for a controlled paired seed", () => {
     for (const fullGlass of [true, false]) {
       const db = new DatabaseSync(":memory:");

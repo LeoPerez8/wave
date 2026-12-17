@@ -18,7 +18,7 @@ import {
   playlistStatusDetailsOffered,
 } from "@wave/core";
 import { useLocalSearchParams } from "expo-router";
-import { useEffect, useMemo } from "react";
+import { useEffect, useLayoutEffect, useMemo } from "react";
 import { useWindowDimensions, View } from "react-native";
 
 import { Text } from "@/components/Text";
@@ -29,7 +29,7 @@ import { Mosaic } from "@/catalog/Mosaic";
 import { LineWithActions, PlayShuffle } from "@/catalog/PlayShuffle";
 import { CompactTitleMark } from "@/components/CompactTitle";
 import { IconButton } from "@/components/IconButton";
-import { useRenderCount } from "@/perf/perf";
+import { PERF_ENABLED, perfMark, useRenderCount } from "@/perf/perf";
 import { openPlaylistActions } from "@/playback/ActionsMenu";
 import { useScreenSettled } from "@/lib/screenTiming";
 import { playlistOpened } from "@/library/backgroundFill";
@@ -312,6 +312,17 @@ export default function PlaylistScreen() {
     [rawDetail, sort, releaseDates],
   );
   useScreenContent(detail !== undefined);
+  useLayoutEffect(() => {
+    // The benchmark has one distinct cached answer per row. This marks the sorted React
+    // commit, which can come well after the route and still precedes Android presentation.
+    if (
+      PERF_ENABLED &&
+      releaseDates &&
+      detail?.items.length &&
+      Object.keys(releaseDates.dates).length === detail.items.length
+    )
+      perfMark("playlist.releaseAll");
+  }, [releaseDates, detail]);
   const known = useKnownRow("playlist", playlistId);
   const settled = useScreenSettled();
   // The background fill goes on with the playlist opened last, after its content settles.

@@ -190,7 +190,29 @@ WHERE p.name='${pkg.replaceAll("'", "''")}' AND compositor.name='/system/bin/sur
   AND app.surface_frame_token>0 AND sf.surface_frame_token IS NULL
   AND app.dur>0 AND sf.dur>0
   AND app.present_type IN ('On-time Present','Early Present','Late Present')
-  AND sf.present_type IN ('On-time Present','Early Present','Late Present')`;
+  AND sf.present_type IN ('On-time Present','Early Present','Late Present')
+UNION ALL
+SELECT -1, s.name, s.ts
+FROM slice s JOIN thread_track tr ON tr.id=s.track_id
+JOIN thread t ON t.utid=tr.utid JOIN process p ON p.upid=t.upid
+WHERE p.name='${pkg.replaceAll("'", "''")}' AND t.tid=p.pid AND s.name GLOB 'WaveLift:*'`;
+
+/** MotionEvent times use MONOTONIC. Only the trace slice timestamp needs clock conversion. */
+export function correlateLift(
+  downMs: number | null,
+  csv: string,
+  offsetNs: number,
+): MeasuredStep["nativeLift"] {
+  if (downMs === null) return;
+  const rows = csv.split(/\r?\n/).flatMap((line) => {
+    const match = /^-1,"WaveLift:(\d+):(\d+)",(\d+)$/.exec(line.trim());
+    if (!match || Number(match[1]) !== downMs) return [];
+    return [{ downMs, liftMs: Number(match[2]), handlerMs: (Number(match[3]) - offsetNs) / 1e6 }];
+  });
+  const found = rows[0];
+  if (rows.length === 1 && found && downMs <= found.liftMs && found.liftMs <= found.handlerMs)
+    return found;
+}
 
 /** Reject repeated tokens on either side of a surface join. A timestamp alone does not prove
  * the frame had usable content. The interaction ledger separately checks readiness and input. */
@@ -232,7 +254,8 @@ export const withTraceDisplays = (data: Results): Results => {
   const steps = [...data.steps];
   for (const trace of data.traces) {
     const matches = (s: MeasuredStep) =>
-      s.pendingFrames?.length &&
+      (s.pendingFrames?.length ||
+        ((s.singleTap || s.completeBurst) && s.interactionMarks?.length)) &&
       s.run === trace.run &&
       trace.name === `${s.run}-${s.scenario}-${s.variant}`;
     if (!steps.some(matches)) continue;
@@ -242,9 +265,16 @@ export const withTraceDisplays = (data: Results): Results => {
       if (!matches(step)) continue;
       const displayFrames = [
         ...(step.displayFrames ?? []),
-        ...correlateFrames(step.pendingFrames!, csv, offset),
+        ...correlateFrames(step.pendingFrames ?? [], csv, offset),
       ];
-      steps[i] = { ...step, displayFrames, pendingFrames: [] };
+      const nativeLift =
+        step.singleTap || step.completeBurst ? correlateLift(step.touchAt, csv, offset) : undefined;
+      steps[i] = {
+        ...step,
+        displayFrames,
+        pendingFrames: [],
+        ...(nativeLift ? { nativeLift } : {}),
+      };
     }
   }
   return { ...data, steps };

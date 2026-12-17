@@ -110,6 +110,7 @@ export class FakeDevice implements Device {
   private visited = new Set<string>(["Home"]);
   private nowPlaying = false;
   private queue = false;
+  private related = false;
   private keyboard = false;
   /** What is typed in Search's field. */
   private searchQuery = "";
@@ -285,6 +286,7 @@ export class FakeDevice implements Device {
     this.visited = new Set(["Home"]);
     this.nowPlaying =
       this.queue =
+      this.related =
       this.keyboard =
       this.importCard =
       this.sleepMenu =
@@ -408,8 +410,25 @@ export class FakeDevice implements Device {
       this.advance(30);
       this.respond("artist.page", "songs");
     } else if (label === "Playlists") this.navigate("/library/playlists");
-    else if (label === this.playlist && this.route === "/library/playlists") {
+    else if (label === this.playlist && ["/playlists", "/library/playlists"].includes(this.route)) {
       this.navigate("/library/playlist/1");
+      if (this.playlist === "A Date Archive") this.respond("playlist.releaseAll");
+      this.respond(
+        "playlists.publish",
+        JSON.stringify({
+          source: "list",
+          revision: 1,
+          rows: 1000,
+          bytes: 64000,
+          deltaMs: 1,
+          dispatchMs: 0.5,
+        }),
+      );
+      this.advance(6);
+      this.respond(
+        "playlists.apply",
+        JSON.stringify({ source: "list", revision: 1, decodeMs: 2, diffMs: 1, applyMs: 1 }),
+      );
     } else if (label === "Back") this.navigate(null);
     else if (label.startsWith("Now playing:")) {
       this.ran(NOW_PLAYING_RULES);
@@ -426,6 +445,7 @@ export class FakeDevice implements Device {
       this.respond("nowPlaying.hidden");
     } else if (label === "Queue" || label === "Show player") {
       this.queue = label === "Queue";
+      this.related = false;
       this.render(this.clock, 24);
       this.recorder?.render("UpNextList");
       this.advance(90);
@@ -467,6 +487,10 @@ export class FakeDevice implements Device {
       this.searchQuery += key;
       this.advance(8);
       this.respond("search.typed", this.searchQuery);
+      this.respond(
+        "input.load",
+        JSON.stringify({ playing: this.playing, scan: false, downloads: 0 }),
+      );
       this.render(this.clock, 4);
       this.advance(40);
       this.respond("search.results", this.searchQuery);
@@ -500,13 +524,23 @@ export class FakeDevice implements Device {
    * A finger dragged for [durationMs]: the app draws a frame per refresh while it moves. A
    * quick one is a fling: the list scrolls on for about 1.5 s, more frames than gfxinfo keeps.
    */
-  private swipe(durationMs: number): void {
+  private swipe(x: number, y: number, endX: number, endY: number, durationMs: number): void {
     if (this.route === "/playlists" && durationMs === 800) this.playlistMenu = true;
     this.ran(SCROLL_RULES);
     this.recorder?.touch(this.clock - 4);
+    this.respond(
+      "input.load",
+      JSON.stringify({ playing: this.playing, scan: false, downloads: 0 }),
+    );
     this.render(this.clock + 8, durationMs < FLING_MS ? 180 : Math.round(durationMs / INTERVAL));
     this.recorder?.render("js:drag.end");
     this.advance(durationMs);
+    if (this.nowPlaying && !this.queue && !this.related) {
+      if (endX < x && endY === y) {
+        this.queue = true;
+        this.respond("visible", "queue");
+      } else if (endY < y && endX === x) this.related = true;
+    }
   }
 
   private back(): void {
@@ -538,7 +572,7 @@ export class FakeDevice implements Device {
           ? [{ desc: "Remove Airbag from Up Next", bounds: [1128, 828, 1272, 972] } as Node]
           : [{ desc: "Playback position", bounds: [96, 2200, 1344, 2296] } as Node]),
         // The player's edge handle opens the Queue; the Queue's header goes back to the player.
-        this.queue
+        this.queue || this.related
           ? { desc: "Show player", bounds: [96, 300, 1000, 450] }
           : { desc: "Queue", bounds: [1100, 2800, 1240, 2940] },
       ];
@@ -833,7 +867,19 @@ export class FakeDevice implements Device {
     ],
     [/^input keyevent 4$/, () => (this.back(), "")],
     [/^input text '([^']*)'$/, (match) => (this.type(match[1] ?? ""), "")],
-    [/^input swipe -?\d+ -?\d+ -?\d+ -?\d+ (\d+)$/, (match) => (this.swipe(Number(match[1])), "")],
+    [
+      /^input swipe (-?\d+) (-?\d+) (-?\d+) (-?\d+) (\d+)$/,
+      (match) => {
+        this.swipe(
+          Number(match[1]),
+          Number(match[2]),
+          Number(match[3]),
+          Number(match[4]),
+          Number(match[5]),
+        );
+        return "";
+      },
+    ],
     [/^wm density$/, () => "Physical density: 480\n"],
     [
       /^dumpsys meminfo \S+$/,

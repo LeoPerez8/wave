@@ -53,7 +53,7 @@ const CONTRACT = {
 export const KIND_OF: Readonly<Record<string, string>> = {
   "tab-first/first": "tab",
   "tab-switch/tab": "tab",
-  "rapid-tabs/tabs": "tab",
+  "rapid-tabs/burst": "tab",
   "push-library/push": "push",
   "push-library/pop": "pop",
   "push-settings/push": "push",
@@ -62,6 +62,8 @@ export const KIND_OF: Readonly<Record<string, string>> = {
   "push-tracklist/pop": "pop",
   "push-playlist/push": "push",
   "push-playlist/pop": "pop",
+  "push-release-playlist/push": "push",
+  "push-release-playlist/pop": "pop",
   "now-playing/open": "nowPlayingOpen",
   "now-playing/close": "nowPlayingClose",
   "now-playing-first/open": "nowPlayingOpen",
@@ -69,8 +71,13 @@ export const KIND_OF: Readonly<Record<string, string>> = {
   "now-playing-return/close": "nowPlayingClose",
   "now-playing-skipped/open": "nowPlayingOpen",
   "now-playing-skipped/close": "nowPlayingClose",
+  "now-playing-immediate/open": "nowPlayingOpen",
+  "now-playing-immediate/close": "nowPlayingClose",
   "queue/open": "queue",
   "queue-first/open": "queue",
+  "queue-swipe/open": "queue",
+  "related-drag/open": "relatedOpen",
+  "related-drag/close": "relatedClose",
   "hold-home-card/menu": "longPressMenu",
   "hold-library-row/menu": "longPressMenu",
   "hold-playlist/menu": "longPressMenu",
@@ -185,6 +192,10 @@ export interface ArmRow {
    * (interaction marks, builds that stamp them); null when no step carried marks.
    */
   readonly presented: Ranks | null;
+  /** One contiguous interval split at Activity dispatch and actionable content, for exact taps only. */
+  readonly verifiedTap: { inputDelay: Ranks; processing: Ranks; presentation: Ranks } | null;
+  /** React commit of all cached answers in the 1,000-row dated seed. */
+  readonly releaseCommit: Ranks | null;
   /** Long presses: the app log's first frame on screen after the hold delay; null for other actions. */
   readonly menu: Ranks | null;
   /** Long presses: the hold delay to JS's first frame with the menu (the line's "JS" time). */
@@ -349,6 +360,14 @@ export const armRows = (manifest: Manifest, runs: readonly LoadedRun[]): ArmRow[
       response: sets.response!,
       firstFrame: sets.firstFrame!,
       presented: sets.presented ?? null,
+      verifiedTap: verifiedTapPhases(action!, steps, intended),
+      releaseCommit:
+        action === "push-release-playlist/push"
+          ? ranks(
+              steps.map((step) => step.phasesMs?.["playlist.releaseAll"]).filter(finite),
+              intended,
+            )
+          : null,
       menu: sets.menu ?? null,
       menuJs: sets.menuJs ?? null,
       launch: sets.launch ?? null,
@@ -450,6 +469,51 @@ const latencies = (
   return out;
 };
 
+function verifiedTapPhases(action: string, steps: MeasuredStep[], intended: number) {
+  const kind = KIND_OF[action];
+  if (!kind || !steps.some((step) => step.singleTap)) return null;
+  const attempts = resolveAttempts(windowFromSteps("tap", kind, steps));
+  const values = attempts.flatMap((attempt, index) => {
+    const step = steps[index]!;
+    const lift = step.nativeLift;
+    if (
+      attempt.outcome !== "presented" ||
+      attempt.clock !== "native" ||
+      !step.singleTap ||
+      !lift ||
+      lift.downMs !== step.touchAt ||
+      lift.liftMs !== attempt.inputMs ||
+      !(
+        lift.liftMs <= lift.handlerMs &&
+        lift.handlerMs <= attempt.readyMs &&
+        attempt.readyMs <= attempt.presentedMs
+      )
+    )
+      return [];
+    return [
+      {
+        input: lift.handlerMs - lift.liftMs,
+        processing: attempt.readyMs - lift.handlerMs,
+        presentation: attempt.presentedMs - attempt.readyMs,
+      },
+    ];
+  });
+  return {
+    inputDelay: ranks(
+      values.map((v) => v.input),
+      intended,
+    ),
+    processing: ranks(
+      values.map((v) => v.processing),
+      intended,
+    ),
+    presentation: ranks(
+      values.map((v) => v.presentation),
+      intended,
+    ),
+  };
+}
+
 /** The latency a row is judged and compared on (`SOURCES`). */
 export const headline = (row: ArmRow): { source: string; ranks: Ranks } | null => {
   if (row.source === null) return null;
@@ -546,6 +610,22 @@ export const formatArmPhases = (rows: readonly ArmRow[]): string => {
         row.parts.syncMs,
       )} | ${pair(row.parts.issueMs)} | ${pair(row.parts.gpuMs)} |`,
     );
+  const taps = rows.filter((row) => row.verifiedTap || row.releaseCommit);
+  if (taps.length) {
+    out.push(
+      "",
+      "Exact taps, p50 / p90 ms. The dated commit is a separate JS phase from touch down.",
+      "",
+      "| Fixture | Load | Action | Arm | Lift to Activity | Activity to content | Content to display | Exact taps | Dated commit | Dated coverage |",
+      "| --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |",
+    );
+    for (const row of taps) {
+      const tap = row.verifiedTap;
+      out.push(
+        `| ${row.fixture} | ${row.condition} | ${row.action} | ${row.arm} | ${pair(tap?.inputDelay ?? null)} | ${pair(tap?.processing ?? null)} | ${pair(tap?.presentation ?? null)} | ${verified(tap?.presentation ?? null)} | ${pair(row.releaseCommit)} | ${verified(row.releaseCommit)} |`,
+      );
+    }
+  }
   return out.join("\n");
 };
 

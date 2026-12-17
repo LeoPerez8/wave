@@ -138,13 +138,18 @@ export const answeredTourSql =
 export const seedAnsweredTour = ({
   pkg,
   fullGlass,
+  qaTabs,
 }: {
   pkg: string;
   fullGlass?: boolean;
+  qaTabs?: boolean;
 }): string => {
   // A weak verdict can otherwise change the effects between scenarios on the same install.
   const effects = fullGlass
     ? " INSERT OR REPLACE INTO storage (key,value) VALUES ('wave.phoneEffects.fullGlass','on');"
     : "";
-  return `sqlite3 /data/data/${pkg}/files/SQLite/${KEY_VALUE_STORE} "${answeredTourSql}${effects}"`;
+  const tabs = qaTabs
+    ? " INSERT OR REPLACE INTO storage (key,value) VALUES ('settings.tabBar','index,library,playlists,artists,search');"
+    : "";
+  return `sqlite3 /data/data/${pkg}/files/SQLite/${KEY_VALUE_STORE} "${answeredTourSql}${effects}${tabs}"`;
 };

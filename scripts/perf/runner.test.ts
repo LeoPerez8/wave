@@ -44,6 +44,96 @@ const options = (name: string, overrides: Partial<RunOptions> = {}): RunOptions 
 const WRITES =
   /am force-stop|am start.*\s-S|^pm |cmd package compile|settings put|install|KEYCODE_SLEEP|logcat -c|run-as|svc /;
 
+it("rejects a drag that fails to open its panel after a successful warm-up (#2254)", async () => {
+  for (const scenario of ["related-drag", "queue-swipe"]) {
+    let swipes = 0;
+    class DroppedSwipe extends FakeDevice {
+      override async shell(command: string, input?: string) {
+        if (command.startsWith("input swipe") && ++swipes === 2) return "";
+        return super.shell(command, input);
+      }
+    }
+    const opts = options(scenario, { scenarios: [scenario] });
+    await runPerf(new DroppedSwipe(), opts);
+    const { errors, steps } = readResults(readFileSync(opts.out, "utf8"));
+    assert.match(errors[0]?.message ?? "", /Show player/);
+    assert.equal(swipes, 2);
+    assert.deepEqual(steps, []);
+  }
+});
+
+it("keeps workload observations for typing and scrolling without timing-session stamps", async () => {
+  const { out } = await runPerf(
+    new FakeDevice(),
+    options("loaded", {
+      scenarios: ["search-typing", "scroll-songs"],
+      iterations: 1,
+    }),
+  );
+  const { steps, errors } = readResults(readFileSync(out, "utf8"));
+  assert.deepEqual(errors, []);
+  assert.deepEqual(
+    steps.map((step) => step.inputLoads?.length),
+    [4, 1, 1],
+  );
+});
+
+it("opens just after a skip with no idle catch-up wait and records the measured gap", async () => {
+  const device = new FakeDevice();
+  const { out } = await runPerf(
+    device,
+    options("immediate", { scenarios: ["now-playing-immediate"], iterations: 1 }),
+  );
+  const { steps, errors } = readResults(readFileSync(out, "utf8"));
+  assert.deepEqual(errors, []);
+  assert.ok(device.commands.some((c) => /^input tap \d+ \d+; input tap /.test(c)));
+  const gap = steps[0]?.skipToOpen;
+  assert.ok(gap && gap.tapsMs > 0 && gap.tapsMs < 400);
+  assert.ok(gap.syncedMs >= 0 && gap.syncedMs < gap.tapsMs);
+  assert.equal(steps[0]?.measure, "open");
+  assert.equal(steps[1]?.skipToOpen, undefined);
+});
+
+it("does not count a late post-skip tap as an immediate opening", async () => {
+  class Late extends FakeDevice {
+    override async shell(command: string, input?: string) {
+      if (command.startsWith("input tap ") && command.includes("; input tap ")) {
+        const [next, open] = command.split("; ");
+        await super.shell(next!);
+        await this.sleep(500);
+        return super.shell(open!);
+      }
+      return super.shell(command, input);
+    }
+  }
+  const { out } = await runPerf(
+    new Late(),
+    options("too-late", { scenarios: ["now-playing-immediate"], iterations: 1 }),
+  );
+  const { steps, errors } = readResults(readFileSync(out, "utf8"));
+  assert.deepEqual(steps, []);
+  assert.match(errors[0]?.message ?? "", /400 ms/);
+});
+
+it("retains viewport publication and native application with the step that saw them (#2254)", async () => {
+  const { out } = await runPerf(
+    new FakeDevice({ playlist: "A Date Archive" }),
+    options("dated", { scenarios: ["push-release-playlist"], iterations: 1 }),
+  );
+  const { steps, errors } = readResults(readFileSync(out, "utf8"));
+  assert.deepEqual(errors, []);
+  const marks = steps[0]?.viewportMarks;
+  assert.deepEqual(
+    marks?.map((m) => m.name),
+    ["playlists.publish", "playlists.apply"],
+  );
+  assert.equal(JSON.parse(marks![0]!.detail).rows, 1000);
+  assert.equal(marks![1]!.at - marks![0]!.at, 6);
+  assert.equal(steps[1]?.viewportMarks, undefined);
+  assert.ok((steps[0]?.phasesMs?.["playlist.releaseAll"] ?? 0) > 0);
+  assert.equal(steps[1]?.phasesMs, undefined);
+});
+
 describe("runPerf read-only, on a phone that holds a real user's data (#1550)", () => {
   it("drives a release build without killing Wave, clearing a log or changing a setting", async () => {
     const device = new FakeDevice({ perfBuild: false });

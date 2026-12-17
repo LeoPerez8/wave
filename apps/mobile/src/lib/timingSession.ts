@@ -28,6 +28,12 @@ export interface TimingTransition {
   readonly phase: "start" | "settled" | "cancelled";
 }
 export interface InteractionStamp {
+  /** Existing state at JS handler entry. A missing probe supplies no playback evidence. */
+  readonly load?: {
+    readonly playing: boolean | null;
+    readonly scan: boolean;
+    readonly downloads: number;
+  };
   readonly id: number;
   readonly kind: TimingKind;
   readonly outcome: "superseded" | "cancelled" | "dismissed" | "settled";
@@ -41,12 +47,21 @@ export interface InteractionStamp {
   readonly drawMs: number | null;
   readonly endMs: number | null;
 }
+export const observedLoad = (background: readonly string[], playing?: boolean | null) => ({
+  playing: playing ?? null,
+  scan: background.includes("scan"),
+  downloads: Number(background.find((value) => /^\d+ downloads$/.test(value))?.split(" ")[0] ?? 0),
+});
 interface Ports {
   readonly attempt?: (stamp: InteractionStamp) => void;
   readonly now: () => number;
   readonly wallNow: () => number;
   readonly write: (line: string) => void;
-  readonly context: () => { readonly background: readonly string[]; readonly offline: boolean };
+  readonly context: () => {
+    readonly background: readonly string[];
+    readonly offline: boolean;
+    readonly playing?: boolean | null;
+  };
   readonly build: () => { readonly version: string; readonly commit: string };
   /** Runs [run] [ms] from now: a slow tap's line waits for its window's JS blocks (#1446). */
   readonly later: (ms: number, run: () => void) => void;
@@ -97,6 +112,7 @@ interface Pending {
   content: number | null;
   end: number | null;
   background: Set<string>;
+  load?: InteractionStamp["load"];
   offline: boolean;
   block: number;
   reads: { operation: string; durationMs: number }[];
@@ -194,6 +210,7 @@ export const createTimingSession = (ports: Ports) => {
   const stamp = (p: Pending | null, outcome: InteractionStamp["outcome"]) => {
     if (!p?.tap || !ports.attempt) return;
     ports.attempt({
+      ...(p.load ? { load: p.load } : {}),
       id: p.id,
       kind: p.kind,
       outcome,
@@ -371,6 +388,7 @@ export const createTimingSession = (ports: Ports) => {
       content: null,
       end: null,
       background: new Set(current.background),
+      ...(ports.attempt ? { load: observedLoad(current.background, current.playing) } : {}),
       offline: current.offline,
       block: 0,
       reads: [],

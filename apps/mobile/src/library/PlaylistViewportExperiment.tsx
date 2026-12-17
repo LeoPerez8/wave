@@ -28,7 +28,7 @@ import { useLocalisation } from "@/localisation/localisation";
 import { WaveAccount } from "@/native/waveAccount";
 import { WaveNative, online, subscribeConnectivity } from "@/native/waveNative";
 import { useSightedStore } from "@/lib/screenSight";
-import { PERF_ENABLED, perfMark } from "@/perf/perf";
+import { PERF_ENABLED, PERF_PAYLOAD_BYTES, perfMark } from "@/perf/perf";
 import { useCurrentPlayingIds } from "@/playback/hooks";
 import { songMenuActions } from "@/playback/itemActions";
 import { unavailableStreamedVideos } from "@/playback/PlayHistory";
@@ -94,6 +94,7 @@ interface Command {
 
 type NativeProps = ViewProps & {
   source: string;
+  timing: boolean;
   onCommand: (event: { nativeEvent: Command }) => void;
   onTiming: (event: {
     nativeEvent: {
@@ -217,7 +218,7 @@ function Viewport({
   }, []);
   useLayoutEffect(() => {
     const first = published.current === undefined;
-    const started = performance.now();
+    const started = PERF_ENABLED ? performance.now() : 0;
     const { update, published: next } = nextViewportUpdate(published.current, {
       session,
       rows,
@@ -227,11 +228,10 @@ function Viewport({
     });
     published.current = next;
     if (update === null) return;
-    const deltaMs = performance.now() - started;
+    const dispatched = PERF_ENABLED ? performance.now() : 0;
     void WaveNative.publishPlaylistViewport(source, update);
-    // What each publish costs the JS side, for #2254's comparison (as Home's `home.publish`):
-    // its size is worked out only in perf builds.
-    if (PERF_ENABLED)
+    if (PERF_ENABLED) {
+      const dispatchMs = performance.now() - dispatched;
       perfMark(
         "playlists.publish",
         JSON.stringify({
@@ -239,10 +239,15 @@ function Viewport({
           revision: update.revision,
           rows: update.rows?.ids.length ?? 0,
           shown: next.order.length,
-          bytes: JSON.stringify(update).length,
-          serializeMs: deltaMs,
+          // The typed columns don't travel as JSON. Measure its equivalent only in a size audit.
+          jsonBytes: PERF_PAYLOAD_BYTES
+            ? new TextEncoder().encode(JSON.stringify(update)).byteLength
+            : undefined,
+          deltaMs: dispatched - started,
+          dispatchMs,
         }),
       );
+    }
   }, [source, session, rows, mode, checked, restoreKey]);
   useEffect(() => () => WaveNative.releasePlaylistViewport(source), [source]);
   useImperativeHandle(
@@ -258,6 +263,7 @@ function Viewport({
   return (
     <NativeViewport
       ref={native}
+      timing={PERF_ENABLED}
       source={source}
       style={{ flex: 1 }}
       onCommand={({ nativeEvent: event }) => {

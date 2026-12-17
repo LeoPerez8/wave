@@ -3,7 +3,7 @@
 //        [--albums <n>] [--playlists <n>] [--entries <n>] [--videos <n>] [--plays <n>]
 //        [--follows <n>] [--releases <n>] [--queue <n>] [--favorites <n>] [--stale]
 //        [--keep-music] [--no-launch]
-//        [--local <dir>] [--database <wave.db> [--settings <ExpoSQLiteStorage>]]
+//        [--local <dir>] [--database <wave.db> [--settings <ExpoSQLiteStorage>]] [--qa-tabs]
 //
 // Writes tagged MP3s under Music/Wave Seed and a database holding them (through the
 // client's migrations and store), pushes both with `adb root`, and launches Wave on it.
@@ -60,6 +60,7 @@ const { values } = parseArgs({
     local: { type: "string" },
     database: { type: "string" },
     settings: { type: "string" },
+    "qa-tabs": { type: "boolean", default: false },
   },
 });
 const prebuilt = values.database;
@@ -206,7 +207,13 @@ if (values.local === undefined) {
   for (const [source, target] of seedDatabases(DATABASE, databaseFile, values.settings))
     adb("push", source, target);
   // The welcome tour isn't measured: answered, no card opens over a run's first screen (#1649).
-  shell(seedAnsweredTour({ pkg: PACKAGE, fullGlass: prebuilt !== undefined }));
+  shell(
+    seedAnsweredTour({
+      pkg: PACKAGE,
+      fullGlass: prebuilt !== undefined,
+      qaTabs: values["qa-tabs"],
+    }),
+  );
   shell(seedOwnership({ pkg: PACKAGE, owner }));
   shell(`appops set ${PACKAGE} MANAGE_EXTERNAL_STORAGE allow`);
   shell(`pm grant ${PACKAGE} android.permission.POST_NOTIFICATIONS 2>/dev/null; true`);

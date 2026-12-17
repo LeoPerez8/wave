@@ -71,6 +71,8 @@ export interface Step {
   readonly action: Action;
   /** The mark that means the step's response is on screen. */
   readonly expect?: Expect;
+  /** Require fresh accessibility evidence after the measurement window, even on warm-ups. */
+  readonly verify?: Target;
   /** Which touch latencies count from; "last" for a burst of taps. */
   readonly anchor?: "first" | "last";
   /** For an action with no touch (typing): the mark latencies count from, its first occurrence. */
@@ -457,7 +459,10 @@ export const SCENARIOS: readonly Scenario[] = [
       "Open the 1,000-song release-date seed after a fresh launch. Route latency excludes late date updates; inspect the trace too.",
     coldEachIteration: true,
     setup: [{ kind: "tap", target: tab("Playlists") }],
-    steps: () => pushPop({ text: RELEASE_PLAYLIST }),
+    steps: () =>
+      pushPop({ text: RELEASE_PLAYLIST }).map((step) =>
+        step.measure === "push" ? { ...step, phases: ["playlist.releaseAll"] } : step,
+      ),
     iterations: 3,
     warmup: 0,
   },
@@ -709,6 +714,22 @@ export const SCENARIOS: readonly Scenario[] = [
     warmup: 1,
   },
   {
+    name: "now-playing-immediate",
+    byName: true,
+    summary: "Next track and open as one burst, before the closed player's 400 ms idle catch-up.",
+    steps: () => [
+      {
+        ...OPEN_NOW_PLAYING,
+        action: { kind: "taps", targets: [{ desc: "Next track" }, { descPrefix: "Now playing:" }] },
+        anchor: "last",
+        verify: { desc: "Close Now Playing" },
+      },
+      CLOSE_NOW_PLAYING,
+    ],
+    iterations: 10,
+    warmup: 1,
+  },
+  {
     name: "now-playing-skipped",
     summary:
       "The mini player's Next track (unmeasured), then Mini player › Now Playing and its Close button: an open after the song changed behind the closed sheet (#2237).",
@@ -739,6 +760,48 @@ export const SCENARIOS: readonly Scenario[] = [
       },
       // The Queue has no Queue button of its own: its header's Show player goes back (#2246).
       { measure: "close", action: { kind: "tap", target: { desc: "Show player" } } },
+    ],
+    iterations: 10,
+    warmup: 1,
+  },
+  {
+    name: "queue-swipe",
+    byName: true,
+    summary: "Swipe left over the artwork into the Queue, then return to the player.",
+    setup: [{ kind: "tap", target: { descPrefix: "Now playing:" } }],
+    steps: () => [
+      {
+        measure: "open",
+        action: drag({ desc: "Close Now Playing" }, { x: 120, y: 320 }, { x: -200, y: 320 }, 150),
+        expect: QUEUE_VISIBLE,
+        verify: { desc: "Show player" },
+      },
+      {
+        measure: "close",
+        action: { kind: "tap", target: { desc: "Show player" } },
+        verify: { desc: "Queue" },
+      },
+    ],
+    iterations: 10,
+    warmup: 1,
+  },
+  {
+    name: "related-drag",
+    byName: true,
+    summary:
+      "Drag up over the artwork into Related with YouTube Music enabled, then return to the player.",
+    setup: [{ kind: "tap", target: { descPrefix: "Now playing:" } }],
+    steps: () => [
+      {
+        measure: "open",
+        action: drag({ desc: "Close Now Playing" }, { x: 0, y: 370 }, { x: 0, y: 50 }, 280),
+        verify: { desc: "Show player" },
+      },
+      {
+        measure: "close",
+        action: { kind: "tap", target: { desc: "Show player" } },
+        verify: { desc: "Queue" },
+      },
     ],
     iterations: 10,
     warmup: 1,

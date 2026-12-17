@@ -1,0 +1,33 @@
+private val ytAudio by lazy {
+    // Local Lab origin. Keep the range downloader, journal, service, writes and progress real.
+    YtAudioDownload(object : expo.modules.wavenative.yt.YtAudioStreams {
+      private fun range(first: Long, last: Long): java.io.InputStream {
+        val socket = java.net.Socket()
+        try {
+          socket.connect(java.net.InetSocketAddress("127.0.0.1", 22254), 5000)
+          socket.soTimeout = 20000
+          java.io.DataOutputStream(socket.getOutputStream()).apply {
+            writeLong(first)
+            writeLong(last)
+            flush()
+          }
+          return socket.getInputStream()
+        } catch (error: Exception) {
+          socket.close()
+          throw error
+        }
+      }
+      override fun resolve(videoId: String): expo.modules.wavenative.yt.YtStream {
+        check(videoId == "WaveLab2254")
+        val length = java.io.DataInputStream(range(-1, -1)).use { it.readLong() }
+        return expo.modules.wavenative.yt.YtStream(
+          "local", emptyMap(), "audio/mp4", 140, 128000, length, Long.MAX_VALUE,
+          expo.modules.wavenative.yt.YtStreamSource(videoId, "local", "MUSIC_VIDEO_TYPE_ATV", 180000L)
+        )
+      }
+      override fun reject(videoId: String) = Unit
+      override fun open(stream: expo.modules.wavenative.yt.YtStream, start: Long, end: Long) =
+        expo.modules.wavenative.yt.YtRange(206, range(start, end))
+      override fun headLength(stream: expo.modules.wavenative.yt.YtStream) = stream.contentLength
+    })
+  }

@@ -5,6 +5,7 @@ import { useAnimatedReaction } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 
 import { LibraryStore } from "@/library/LibraryStore";
+import { registerPerfPlayback } from "@/lib/timing";
 
 import { libraryReadTotals } from "@/log/slowLibraryReads";
 import { appRuntime } from "@/library/runtime";
@@ -145,6 +146,7 @@ export function PerfProbe() {
       async () => ({ ...(await appRuntime.runPromise(measureLibrary)) }),
       true,
     );
+    registerPerfPlayback(() => playbackState.get().isPlaying);
     registerPerfMeta("listeners", listenerCounts);
     registerPerfMeta("libraryReads", libraryReadTotals);
     const show = Keyboard.addListener("keyboardDidShow", () => perfMark("keyboard.show"));

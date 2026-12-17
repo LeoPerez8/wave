@@ -50,6 +50,11 @@ const RUN: RunRecord = {
 };
 
 describe("comparability", () => {
+  it("warns before comparing a byte-counting audit to a latency run", () => {
+    assert.deepEqual(comparability(RUN, { ...RUN, app: { payloadBytes: true } }), [
+      "Payload size audit: false, then true.",
+    ]);
+  });
   it("has nothing to say about two runs on the same phone, set up the same way", () => {
     assert.deepEqual(comparability(RUN, { ...RUN, apk: { ...RUN.apk, commit: "abc1234" } }), []);
   });

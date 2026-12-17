@@ -119,8 +119,43 @@ export function compareRuns(
       a.report.runs.every((r) =>
         b.report.runs.some((s) => s.run === r.run && s.intended === r.intended),
       );
+    // A contract pass alone can be a tie. Keep the control's observed variation and signed
+    // paired differences available to the independent KEEP / REVERT review.
+    const medians = a.report.runs.flatMap((control) => {
+      const other = b.report.runs.find((r) => r.run === control.run);
+      if (control.p50Ms === null || !other || other.p50Ms === null) return [];
+      return [
+        {
+          run: control.run,
+          controlMs: control.p50Ms,
+          candidateMs: other.p50Ms,
+          deltaMs: other.p50Ms - control.p50Ms,
+        },
+      ];
+    });
+    const values = medians.map((row) => row.controlMs);
+    const pairedMedians =
+      matched &&
+      paired &&
+      a.report.valid &&
+      b.report.valid &&
+      medians.length === a.report.runs.length
+        ? {
+            controlRangeMs: [Math.min(...values), Math.max(...values)],
+            medianDeltaMs: medians.map((row) => row.deltaMs).toSorted((x, y) => x - y)[
+              Math.ceil(medians.length / 2) - 1
+            ]!,
+            paired: medians,
+          }
+        : null;
+    const eligible = Math.min(result.baseline.eligible, result.candidate.eligible);
     return {
       action,
+      pairedMedians,
+      sampleCounts: {
+        ticketMinimum: eligible >= 100,
+        coreMinimum: eligible >= (kind === "warm" ? 1000 : 100),
+      },
       kind,
       ...result,
       before: a.report,
@@ -131,7 +166,7 @@ export function compareRuns(
         a.report.valid &&
         b.report.valid &&
         result.pass &&
-        b.report.late * 100 <= b.report.frames,
+        b.report.late * 100 < b.report.frames,
     };
   });
   return { matched, rows, pass: rows.length > 0 && rows.every((r) => r.pass) };
@@ -143,14 +178,34 @@ export function compareRuns(
 export function windowFromSteps(
   run: string,
   action: string,
-  steps: readonly Pick<MeasuredStep, "interactionMarks" | "displayFrames" | "flushComplete">[],
+  steps: readonly (Pick<
+    MeasuredStep,
+    | "interactionMarks"
+    | "displayFrames"
+    | "flushComplete"
+    | "nativeLift"
+    | "singleTap"
+    | "completeBurst"
+  > & { touchAt?: number | null; scenario?: string })[],
 ): TraceWindow {
   const frames: TraceWindow["frames"][number][] = [];
   const events: TraceWindow["events"][number][] = [];
   for (const [i, step] of steps.entries()) {
+    const lift = step.nativeLift;
     const marks = (step.interactionMarks ?? [])
       .map((raw) => JSON.parse(raw))
-      .filter((m) => m.kind === action);
+      .filter((m) => m.kind === action)
+      .filter(
+        (m) =>
+          step.scenario !== "rapid-tabs" ||
+          (step.completeBurst &&
+            lift &&
+            step.touchAt === lift.downMs &&
+            lift.downMs <= lift.liftMs &&
+            lift.liftMs <= lift.handlerMs &&
+            m.origin === "lift" &&
+            m.inputMs === lift.liftMs),
+      );
     const displayed = step.displayFrames ?? [];
     for (const f of displayed) {
       if (f.deadlineMs !== null)
@@ -166,7 +221,17 @@ export function windowFromSteps(
       continue;
     }
     const m = marks[0];
-    const base = { id: i + ":" + m.id, inputMs: m.inputMs };
+    const traced =
+      (step.singleTap || (step.scenario === "now-playing-immediate" && step.completeBurst)) &&
+      m.origin === "fallback" &&
+      lift &&
+      lift.downMs === step.touchAt &&
+      lift.downMs <= lift.liftMs &&
+      lift.liftMs <= lift.handlerMs &&
+      lift.handlerMs <= m.contentMs
+        ? lift
+        : undefined;
+    const base = { id: i + ":" + m.id, inputMs: traced?.liftMs ?? m.inputMs };
     if (m.outcome !== "settled") {
       events.push({
         ...base,
@@ -179,7 +244,7 @@ export function windowFromSteps(
       });
       continue;
     }
-    if (!Number.isFinite(m.contentMs) || !["hold", "lift"].includes(m.origin)) {
+    if (!Number.isFinite(m.contentMs) || (!traced && !["hold", "lift"].includes(m.origin))) {
       events.push(base);
       continue;
     }

@@ -34,7 +34,7 @@ const [{ PlaylistViewportExperiment, PlaylistDetailViewport }] = await loadWithS
   ),
   "@/sync/waveSignedIn": stubModule("export const waveAccountNow=()=>null"),
   "@/perf/perf": stubModule(
-    "export const PERF_ENABLED=true,perfMark=(name,detail)=>globalThis.viewportTest.marks.push([name,JSON.parse(detail)])",
+    "export const PERF_ENABLED=true,PERF_PAYLOAD_BYTES=true,perfMark=(name,detail)=>globalThis.viewportTest.marks.push([name,JSON.parse(detail)])",
   ),
   "@/localisation/localisation": stubModule(
     'export const useLocalisation=()=>({language:"en",strings:{collaborativePage:{libraryDetail:()=>"Shared",changed:"Changed"},settings:{more:"More"},playlists:{moveUp:"Up",moveDown:"Down",cancel:"Cancel"},itemActions:{labels:{select:"Select"}}}})',
@@ -317,7 +317,10 @@ test("every row's whole menu is planned ahead, a far row's too, each distinct pl
   // What the publish cost JS is marked, as Home's is.
   const publish = state.marks.find(([name]) => name === "playlists.publish")![1];
   assert.equal(publish.rows, 10_000);
-  assert.ok((publish.bytes as number) > 0 && (publish.serializeMs as number) >= 0);
+  assert.equal(publish.jsonBytes, Buffer.byteLength(JSON.stringify(first)));
+  assert.ok((publish.deltaMs as number) >= 0);
+  assert.ok((publish.dispatchMs as number) >= 0);
+  assert.equal(view().timing, true);
   view().onTiming({
     nativeEvent: { publish: 1, decodeMs: 2, diffMs: 3, applyMs: 4, rows: 10_000, gesture: 0 },
   });
