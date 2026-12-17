@@ -24,6 +24,14 @@ test("a discovered Recap survives a restart and is announced on opening unless a
   );
 });
 
+test("a cached year from an earlier release waits for local midnight on December 18", () => {
+  const year = { kind: "year", year: 2026 } as const;
+  const stored = storedKnownRecaps([year, september]);
+  const release = new Date(2026, 11, 18).getTime();
+  assert.deepEqual(parseKnownRecaps(stored, release - 1), [september]);
+  assert.deepEqual(parseKnownRecaps(stored, release), [year, september]);
+});
+
 test("stored availability preserves yearly and monthly Recaps and distinguishes empty from unknown", () => {
   const periods: readonly RecapPeriod[] = [{ kind: "year", year: 2026 }, september];
   assert.deepEqual(parseKnownRecaps(storedKnownRecaps(periods)), periods);

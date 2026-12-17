@@ -202,7 +202,7 @@ A cool, low-chroma tonal ramp carrying two small, saturated voices: teal and emb
 
 ### Recap
 
-- **Recap colours** (`recap-*`): a Recap's own fields, the stories' slides (one colour per slide kind), its 9:16 share image, Stats' Recap tiles (purple for a year, indigo for a month) and Home's Recap card. Eight fixed colours (Core's `RECAP_COLOURS`), the same in both schemes, as a story keeps its colour whatever the theme; the grey one, a ramp step (`tone-7`), is the viewer's while a Recap loads. Their ink is white (`on-recap`, Core's `RECAP_INK`), deep enough to read as text, the quieter lines laid at 80% too (Core's tests check both).
+- **Recap colours** (`recap-*`): Stats tiles and Home's ready card use purple for a year and indigo for a month with white ink. The viewer and shared 9:16 posters pair the dark grainy artwork with Core's `RECAP_POSTER_INKS` (peach for summary, lilac for artist and mint for album), independent of the app theme.
 
 The full ramp lives in `packages/theme/colours.css`, imported by `global.css`, as `tone-0` (lightest, `#eff4f6`) to `tone-11` (darkest, `#0a1113`); each semantic token is a step on it, in both themes. Light mode uses `tone-0` to `tone-10` (its ink is `tone-10`); `tone-11` is used by dark mode only. On the black dark ground, grouped areas sit on `tone-11`, cards and fills on `tone-10` and hairlines on `tone-9`, so each stands off the ground and light mode never changes when dark mode gets darker. The ground dark mode shipped with before, Night Slate (`tone-11`, with grouped areas sharing it), is kept in Core as `NIGHT_SLATE` and offered as the Slate swatch. Core's `packages/core/src/theme.ts` holds the same values (`DEFAULT_THEME`, `TONES`) and checks WCAG AA for every pair the app draws (`themeContrastIssues`); an app test fails if the shared CSS or the launch splash drift from it. `surface` is the tint laid over the glass of the floating chrome (at about 72%); `scrim` is the veil behind dialog and menu cards, laid at a quarter strength: the ink in light mode, the ground in dark. `grouped` separates grouped content from the ground; `on-accent` supplies readable ink on an accent fill, including a selected segment. Both are active semantic tokens.
 
@@ -391,17 +391,16 @@ the theme ground. This is separate from Now Playing's longer artwork gradient.
 
 ## Recap experience voice
 
-Recap is a full-screen listening story. Its slides can use bold Inter and the fixed
-`recap-*` fields with `on-recap` ink, shared by its entry tiles, ready card and 9:16 share
-images. Use one fixed `recap` radius (16dp), not a new radius per slide. These colours
-express the story, not active, playing or favorite states; the regular app keeps its own
-hierarchy. Copy talks directly about what the owner listened to, with concrete songs,
-artists, time and periods, without invented awards or promotional claims.
+Recap is a full-screen collection of three manually paged music posters. Keep the 9:16
+composition identical in the viewer and export. Anchor the artwork in a grainy iridescent
+field above a dark, quiet reading area. Use one pastel ink per poster, bold Inter for the
+main figures and titles, lighter labels and ranks, and the Wave mark and period at the foot.
+A hint of the neighbouring posters, dots and arrows show where to go. Nothing advances on a
+timer. Keep playback and sharing as specified in the Recap section of the product spec.
 
-A monthly entry tile separates month and year into two localized lines, for example
-September / 2026 or Setembro / 2026, without a dangling connector. Catalogue formatting
-owns their capitalization and order. Keep story timing, queue borrowing, silent failures
-and sharing as specified in the Recap section of the product spec.
+Entry tiles and the ready card retain the fixed `recap-*` fields, `on-recap` ink and
+16dp `recap` corner. A monthly tile separates month and year into two localized lines.
+Use concrete songs, artists, time and periods, without invented awards or promotional claims.
 
 ## Settings organization
 
