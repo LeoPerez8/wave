@@ -5,6 +5,7 @@ import {
   summedListeningTotals,
   type CollectionKind,
   type FavoriteEntry,
+  type FavoritePlays,
   type LibraryReads,
   type StatsFacts,
   type ListeningSums,
@@ -512,6 +513,21 @@ export const useFavoriteEntries = (
     active ? favoriteEntriesQuery : null,
     undefined,
   );
+
+/**
+ * When each favorite last played, for Favorites' Last played: re-read after each play (its
+ * group by runs only while that sort is chosen). The store keeps the result, so opening
+ * Favorites again reads nothing.
+ */
+const favoritePlaysQuery = storeQuery(
+  "favoritePlays",
+  { plays: true, tracks: true },
+  (store) => store.favoritePlays,
+);
+
+/** Favorites' plays (`favoritePlaysQuery`); undefined while loading or while not [active]. */
+export const useFavoritePlays = (active: boolean): FavoritePlays | undefined =>
+  useLibraryQuery<FavoritePlays | undefined>(active ? favoritePlaysQuery : null, undefined);
 
 // Home's sections by what they read, so a play doesn't re-read Recently Added
 // or Favorites, and a star doesn't re-read what plays change.

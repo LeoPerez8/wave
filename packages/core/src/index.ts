@@ -1032,7 +1032,7 @@ export type {
   ListeningTotals,
   SongListening,
 } from "./listening.ts";
-export { ARTIST_MOST_PLAYED, artistStats } from "./artistStats.ts";
+export { ARTIST_MOST_PLAYED, artistStats, playedAgo } from "./artistStats.ts";
 export type { ArtistStats, ArtistStatsInput } from "./artistStats.ts";
 export {
   DEFAULT_SONG_SORT,
@@ -2783,10 +2783,20 @@ export type {
 export {
   favoriteEntries,
   favoriteEntryKey,
+  favoriteLastPlayed,
+  favoritePlayKey,
   favoriteSpineKeys,
+  lastPlayedGroups,
   sortFavoriteEntries,
 } from "./favoritesList.ts";
-export type { FavoriteEntry, FavoriteWithoutFileEntry, StarredSong } from "./favoritesList.ts";
+export type {
+  FavoriteEntry,
+  FavoritePlays,
+  FavoriteWithoutFileEntry,
+  LastPlayedGroup,
+  LastPlayedOf,
+  StarredSong,
+} from "./favoritesList.ts";
 export {
   favoriteOwners,
   narrowToFavorites,

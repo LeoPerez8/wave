@@ -9,6 +9,7 @@ import {
   type CanvasScenarioEntry,
   type CanvasTargetRule,
   type DjMood,
+  type SongSort,
 } from "@wave/core";
 import type { AlbumRow, ArtistRow, PlaylistRow, SongRow } from "@wave/client";
 import { readLibrary as read } from "./libraryRead";
@@ -123,6 +124,76 @@ export const CANVAS_SCENARIOS: readonly CanvasScenario[] = [
     },
   },
   {
+    name: "favorites-sort-card-open",
+    shows: "Favorites' Sort card under its button: Last played after Date starred, Oldest leading.",
+    route: "/library/favorites",
+    target: null,
+    open: () => openFavoritesSortCard(),
+  },
+  {
+    name: "favorites-sort-card-last-played",
+    shows: "Favorites' Sort card with Last played, Oldest checked.",
+    route: "/library/favorites",
+    target: null,
+    open: async () => {
+      setSongSort("favorites", OLDEST_PLAYED);
+      await openFavoritesSortCard();
+    },
+  },
+  {
+    name: "favorites-last-played-oldest",
+    shows: "Favorites by Last played, oldest first: Never played's head and its songs on top.",
+    route: "/library/favorites",
+    target: null,
+    open: async () => setSongSort("favorites", OLDEST_PLAYED),
+  },
+  {
+    name: "favorites-last-played-newest",
+    shows: "Most recent first.",
+    route: "/library/favorites",
+    target: null,
+    open: async () => {setSongSort("favorites", {key:"lastPlayed",descending:true});},
+  },
+  {
+    name: "favorites-last-played-just-now",
+    shows: "A new play updates the line in place.",
+    route: "/library/favorites",
+    target: null,
+    open: async () => {setSongSort("favorites", OLDEST_PLAYED);},
+  },
+  {
+    name: "favorites-last-played-files",
+    shows: "Favorites without files, matched by video and recording.",
+    route: "/library/favorites",
+    target: null,
+    open: async () => {setSongSort("favorites", OLDEST_PLAYED);},
+  },
+  {
+    name: "favorites-last-played-never",
+    shows: "No listening history.",
+    route: "/library/favorites",
+    target: null,
+    open: async () => {setSongSort("favorites", OLDEST_PLAYED);},
+  },
+  {
+    name: "favorites-last-played-search",
+    shows: "Search within Favorites.",
+    route: "/library/favorites",
+    target: null,
+    open: async () => {setSongSort("favorites", OLDEST_PLAYED);
+      const input = await waitFor(()=>document.querySelector("input") ?? undefined);
+      input.focus();
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value")?.set?.call(input,"Muse");
+      input.dispatchEvent(new Event("input",{bubbles:true}));},
+  },
+  {
+    name: "favorites-last-played-imported",
+    shows: "Estimated last plays from BlackPlayer.",
+    route: "/library/favorites",
+    target: null,
+    open: async () => {setSongSort("favorites", OLDEST_PLAYED);},
+  },
+  {
     name: "discover-card-open",
     shows: "Adjust recommendations' card from Home's title: its sliders, then Mood with none on.",
     route: "/",
@@ -220,6 +291,21 @@ const visible = (element: HTMLElement): boolean => {
   return rect.width > 0 && rect.height > 0 && rect.bottom > 0 && rect.top < innerHeight;
 };
 const buttons = () => [...document.querySelectorAll<HTMLElement>('[role="button"]')];
+/** Favorites' Last played, oldest first. */
+const OLDEST_PLAYED: SongSort = { key: "lastPlayed", descending: false };
+
+/** Favorites' Sort card under its button, as a tap opens it. */
+const openFavoritesSortCard = async (): Promise<void> => {
+  if ((await read((store) => store.listFavoriteEntries)).length === 0) return;
+  const { language, strings } = currentLocalisation();
+  const sort = settingSongSortNow("favorites");
+  const label = strings.library.sortButton(songSortLabelFor(language)(sort));
+  const element = await waitFor(() => button(label));
+  await anchored(element, () =>
+    openSortMenu(songSortsFor("favorites"), sort, (chosen) => setSongSort("favorites", chosen)),
+  );
+};
+
 /** Discover's card from Home's title, as its tap opens it, with Magic Queue's [moods] on. */
 const openDiscoverCard = async (moods: readonly DjMood[]): Promise<void> => {
   magicQueueMoods.set(moods);
