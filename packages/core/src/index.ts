@@ -953,6 +953,8 @@ export type {
   YourLooksRow,
 } from "./looks.ts";
 export { lookPreviewBar, lookPreviewStep } from "./lookPreview.ts";
+export { LOOK_SAMPLE_COVER, lookSample } from "./lookSample.ts";
+export type { LookSample } from "./lookSample.ts";
 export type {
   LookPreview,
   LookPreviewBar,
