@@ -53,9 +53,9 @@ export const RECAP_YEAR_MINIMUM_MS = 20 * HOUR_MS;
 
 /** The month (1-12) and day a year's Recap is out on, covering the year so far. */
 const YEAR_RECAP_OUT_MONTH = 12;
-const YEAR_RECAP_OUT_DAY = 16;
+const YEAR_RECAP_OUT_DAY = 18;
 
-/** When `year`'s Recap is out, local time: 16 December. */
+/** When `year`'s Recap is out, local time: 18 December. */
 const yearOut = (year: number): number =>
   new Date(year, YEAR_RECAP_OUT_MONTH - 1, YEAR_RECAP_OUT_DAY).getTime();
 
@@ -77,14 +77,14 @@ const periodEnd = (period: RecapPeriod): number =>
 
 /**
  * When `period`'s Recap is out: a month's once it has ended, a year's on
- * 16 December (it then covers the year so far, and is final from 1 January).
+ * 18 December (it then covers the year so far, and is final from 1 January).
  */
-const periodOut = (period: RecapPeriod): number =>
+export const periodOut = (period: RecapPeriod): number =>
   period.kind === "month" ? periodEnd(period) : yearOut(period.year);
 
 /**
  * The start of the stretch of time `time` falls in, local time, over which the
- * Recaps out can't change: a month's first instant, or 16 December. A cache of
+ * Recaps out can't change: a month's first instant, or 18 December. A cache of
  * `availableRecaps` holds while this stays the same.
  */
 export const recapCalendarStep = (time: number): number => {
@@ -93,7 +93,7 @@ export const recapCalendarStep = (time: number): number => {
   return time >= out ? out : new Date(date.getFullYear(), date.getMonth(), 1).getTime();
 };
 
-/** The next instant after `time` at which the Recaps out can change: a month's start, or 16 December. */
+/** The next instant after `time` at which the Recaps out can change: a month's start, or 18 December. */
 export const nextRecapCalendarStep = (time: number): number => {
   const date = new Date(time);
   const out = yearOut(date.getFullYear());
@@ -390,7 +390,7 @@ const newestFirst = (a: RecapPeriod, b: RecapPeriod): number =>
  * Every period with a Recap at `now`, newest first with each year above its
  * months: each month that has ended and holds at least
  * `RECAP_MONTH_MINIMUM_MS` of counted listening, and each year from
- * 16 December that holds at least `RECAP_YEAR_MINIMUM_MS`.
+ * 18 December that holds at least `RECAP_YEAR_MINIMUM_MS`.
  */
 export const availableRecaps = (
   listening: readonly CountedListening[],
@@ -566,7 +566,7 @@ export const withRecapOpened = (opened: readonly string[], id: string): readonly
  * The Recap Home's card announces, or null: among `available` (as
  * `availableRecaps` lists them), those out most recently, the first not yet
  * opened (`opened` holds `recapId`s). From 1 December that's November, and
- * from 16 December the year; an older Recap left unopened isn't announced
+ * from 18 December the year; an older Recap left unopened isn't announced
  * once a newer one is out.
  */
 export const recapToAnnounce = (
