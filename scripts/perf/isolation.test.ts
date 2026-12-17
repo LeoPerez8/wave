@@ -58,7 +58,20 @@ test("a failed bundle restores originals byte for byte and preserves concurrent 
       /changed/,
     );
     assert.equal(readFileSync(path, "utf8"), "edited");
-    assert.throws(() => withReplacements([replacement], () => assert.fail()), /changed/);
+    writeFileSync(path, "orig\r\n");
+    const failure = new Error("bundle failed");
+    assert.throws(
+      () =>
+        withReplacements([replacement], () => {
+          writeFileSync(path, "edited again");
+          throw failure;
+        }),
+      (error: unknown) =>
+        error instanceof AggregateError &&
+        error.errors[0] === failure &&
+        /changed during build, inspect .*source/.test(error.message),
+    );
+    assert.equal(readFileSync(path, "utf8"), "edited again");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
