@@ -32,7 +32,7 @@ import { useFollowWhileShown } from "./closedFollow";
 const STAR_SCALE = 0.28;
 
 /** How far the cover steps back while paused. */
-const PAUSED_SCALE = 0.84;
+const PAUSED_SCALE = 0.92;
 
 type Props = {
   /** The cover's side, in dp. */
@@ -175,6 +175,8 @@ export function CoverPress({
     <Press
       // The step back while paused is the feedback: the cover doesn't sink or dim on a press.
       motion="none"
+      // Its hold opens the song's sheet over a plain veil: the cover isn't lifted out of it.
+      menuHighlight={false}
       accessibilityRole="button"
       accessibilityLabel={strings.playbackText.cover}
       accessibilityHint={
