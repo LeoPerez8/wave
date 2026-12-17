@@ -6,10 +6,11 @@ import {
   songLength,
   sumLengths,
   UNKNOWN_LENGTH,
+  type ItemKind,
   type SelectionLength,
 } from "@wave/core";
 import { libraryRows, subscribeLibraryRows, type LibraryRows } from "@/library/libraryRows";
-import type { ActionItems, MixedItem, TrackItem } from "@/playback/actionTargets";
+import type { ActionItems, ItemOf, TrackItem } from "@/playback/actionTargets";
 import type { PlaylistRow } from "@wave/client";
 
 const track = (item: TrackItem) =>
@@ -55,36 +56,31 @@ export function useSelectionLength(target: ActionItems | null): SelectionLength 
     return () => clearTimeout(timer);
   }, [needsIndex, rows]);
   const index = rows && ready === rows ? indices.get(rows) : undefined;
-  const album = ({ id }: { id: number }) => index?.album(id) ?? UNKNOWN_LENGTH;
-  const artist = ({ id }: { id: number }) => index?.artist(id) ?? UNKNOWN_LENGTH;
-  const mixed = (entry: MixedItem) => {
-    switch (entry.kind) {
-      case "track":
-        return track(entry.item);
-      case "album":
-        return album(entry.item);
-      case "artist":
-        return artist(entry.item);
-      case "playlist":
-        return playlist(entry.item);
-      default:
-        return UNKNOWN_LENGTH;
-    }
+  // One length per item kind; a mixed selection's entries go through the same map.
+  const lengths: { readonly [K in ItemKind]: (item: ItemOf[K]) => SelectionLength } = {
+    track,
+    playlist,
+    album: ({ id }) => index?.album(id) ?? UNKNOWN_LENGTH,
+    artist: ({ id }) => index?.artist(id) ?? UNKNOWN_LENGTH,
+    genre: ({ name }) => index?.genre(name) ?? UNKNOWN_LENGTH,
+    section: () => NO_LENGTH,
+    mixed: (entry) => {
+      switch (entry.kind) {
+        case "track":
+        case "album":
+        case "artist":
+        case "playlist":
+          return lengthOf(entry.kind, entry.item);
+        default:
+          return UNKNOWN_LENGTH;
+      }
+    },
   };
-  switch (target?.kind) {
-    case "track":
-      return sumLengths(target.items.map(track));
-    case "playlist":
-      return sumLengths(target.items.map(playlist));
-    case "album":
-      return sumLengths(target.items.map(album));
-    case "artist":
-      return sumLengths(target.items.map(artist));
-    case "genre":
-      return sumLengths(target.items.map(({ name }) => index?.genre(name) ?? UNKNOWN_LENGTH));
-    case "mixed":
-      return sumLengths(target.items.map(mixed));
-    default:
-      return NO_LENGTH;
-  }
+  const lengthOf = <K extends ItemKind>(kind: K, item: ItemOf[K]): SelectionLength =>
+    lengths[kind](item);
+  const sumOf = <K extends ItemKind>(items: {
+    readonly kind: K;
+    readonly items: readonly ItemOf[K][];
+  }) => sumLengths(items.items.map((item) => lengthOf(items.kind, item)));
+  return target ? sumOf(target) : NO_LENGTH;
 }
