@@ -1,7 +1,8 @@
 import {
   crossfadeGround,
   sameGround,
-  type GroundGradient,
+  type Ground,
+  type GroundCorner,
   type GroundLayers,
   MOTION_MS,
 } from "@wave/core";
@@ -32,12 +33,12 @@ export interface GroundColors {
   readonly layers: GroundLayers;
   readonly fade: SharedValue<number>;
   /** The colours the ground settles on. */
-  readonly target: GroundGradient;
+  readonly target: Ground;
   /** Counts the changes: the incoming layer mounts anew with each, at its new fade's 0. */
   readonly change: number;
 }
 
-const settled = (gradient: GroundGradient, change: number): GroundColors => ({
+const settled = (gradient: Ground, change: number): GroundColors => ({
   layers: { base: gradient, incoming: null },
   fade: makeMutable(1),
   target: gradient,
@@ -56,14 +57,15 @@ const fadeProgress = (fade: SharedValue<number>): number => {
 
 /**
  * The Now Playing ground's colours: a top-to-bottom gradient from the
- * artwork's palette into the theme's ground, its stops already toned for
- * legibility by Core's `groundGradient`. On a track change they crossfade from wherever they are
+ * artwork's palette into the theme's ground, with the player's two corners
+ * over it, already toned for legibility by Core (`groundGradient`,
+ * `cornerGround`). On a track change they crossfade from wherever they are
  * to the new colours, even mid-fade (Core's `crossfadeGround`); out of sight
  * (`animate` off) they change straight away, so the sheet opens on the right
  * colours. A phone drawing the simple effects (`@/glass/phoneEffects`) always
  * changes them straight away; Full glass (#1538) brings the crossfade back at once.
  */
-export function useBackgroundColors(gradient: GroundGradient, animate: boolean): GroundColors {
+export function useBackgroundColors(gradient: Ground, animate: boolean): GroundColors {
   const reduceMotion = useReducedMotion();
   const effects = usePhoneEffects();
   const [ground, setGround] = useState(() => settled(gradient, 0));
@@ -95,13 +97,38 @@ export function useBackgroundColors(gradient: GroundGradient, animate: boolean):
   return ground;
 }
 
-/** One layer's gradient, top to bottom, each colour at its stop. */
-const gradientStyle = (gradient: GroundGradient) => ({
+const percent = (fraction: number): string => `${fraction * 100}%`;
+
+/** An 8-bit alpha as two hex digits, for `#rrggbbaa`. */
+const alphaHex = (alpha: number): string =>
+  Math.round(Math.min(1, Math.max(0, alpha)) * 255)
+    .toString(16)
+    .padStart(2, "0");
+
+/** One corner's ellipse: its colour at each stop's opacity, clear past the last. */
+const cornerImage = (corner: GroundCorner) => ({
+  type: "radial-gradient" as const,
+  shape: "ellipse" as const,
+  size: { x: percent(corner.radiusX), y: percent(corner.radiusY) },
+  position: { top: percent(corner.y), left: percent(corner.x) },
+  colorStops: corner.opacity.map(({ at, alpha }) => ({
+    color: `${corner.color}${alphaHex(alpha)}`,
+    positions: [percent(at)],
+  })),
+});
+
+/**
+ * One layer's ground as a single view's background: its corners over its
+ * top-to-bottom gradient (the first image draws on top, so the corners go in
+ * reverse, the last over the others as Core lays them).
+ */
+const gradientStyle = (ground: Ground) => ({
   backgroundImage: [
+    ...[...ground.corners].reverse().map(cornerImage),
     {
       type: "linear-gradient" as const,
       direction: "to bottom",
-      colorStops: gradient.map(({ color, at }) => ({ color, positions: [`${at * 100}%`] })),
+      colorStops: ground.stops.map(({ color, at }) => ({ color, positions: [percent(at)] })),
     },
   ],
 });
@@ -111,7 +138,7 @@ function IncomingLayer({
   fade,
   height,
 }: {
-  gradient: GroundGradient;
+  gradient: Ground;
   fade: SharedValue<number>;
   height: number;
 }) {
@@ -121,8 +148,8 @@ function IncomingLayer({
 
 /**
  * The Now Playing ground, drawn window-tall from its colours
- * (`useBackgroundColors`): the base gradient with the incoming one fading in
- * over it, as plain views. The Queue's sticky bar draws its slice of it too.
+ * (`useBackgroundColors`): the base ground with the incoming one fading in
+ * over it, as two plain views, each its gradient and corners in one background. The Queue's sticky bar draws its slice of it too.
  */
 export function Background({ colors }: { colors: GroundColors }) {
   const { height } = useWindowDimensions();

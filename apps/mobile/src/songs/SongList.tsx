@@ -12,7 +12,7 @@ import Animated from "react-native-reanimated";
 
 import { AlphabetSpine } from "@/catalog/AlphabetSpine";
 import { CatalogLine } from "@/catalog/CatalogLine";
-import { CELL, grid } from "@/catalog/grid";
+import { CELL, grid, songRowHeight } from "@/catalog/grid";
 import type { Spine } from "@/library/useSpine";
 import { heldAnimatedListScroll, heldListScroll } from "@/motion/HeldScrollLock";
 import { useRenderCount } from "@/perf/perf";
@@ -93,7 +93,7 @@ export function SongList<T>({
   ...list
 }: SongListProps<T>) {
   useRenderCount("SongList");
-  const { height: windowHeight } = useWindowDimensions();
+  const { height: windowHeight, fontScale } = useWindowDimensions();
   const given = useStagedRows(data, stagedRows, windowHeight);
   const rows = useSongRows({
     data,
@@ -150,11 +150,11 @@ export function SongList<T>({
         estimatedItemSize={grid.row}
         getItemType={(item) => {
           const entry = song(item);
-          return entry === null
-            ? `slot:${slotType?.(item) ?? "custom"}`
-            : isLead(entry)
-              ? "leadSong"
-              : model.identity(entry.source).recycleType;
+          if (entry === null) return `slot:${slotType?.(item) ?? "custom"}`;
+          if (isLead(entry)) return "leadSong";
+          // A one-line row recycles only into another, so a recycled row keeps its height.
+          const { recycleType, oneLine } = model.identity(entry.source, entry.state);
+          return oneLine ? `${recycleType}:oneLine` : recycleType;
         }}
         getFixedItemSize={(item, index) => {
           const entry = song(item);
@@ -166,7 +166,7 @@ export function SongList<T>({
               ? discHeadHeight(index)
               : isLead(entry)
                 ? undefined
-                : grid.row;
+                : songRowHeight(model.identity(entry.source, entry.state).oneLine, fontScale);
         }}
       />
       {spine?.show && (

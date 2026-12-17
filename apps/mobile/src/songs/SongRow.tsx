@@ -15,12 +15,17 @@ import {
 } from "@wave/core";
 import * as Haptics from "expo-haptics";
 import { memo, useCallback, useMemo, type ReactNode } from "react";
-import { View, type AccessibilityActionEvent, type AccessibilityActionInfo } from "react-native";
+import {
+  useWindowDimensions,
+  View,
+  type AccessibilityActionEvent,
+  type AccessibilityActionInfo,
+} from "react-native";
 
 import { Artwork } from "@/catalog/Artwork";
 import { Text } from "@/components/Text";
 import { ExplicitBadge } from "@/catalog/ExplicitBadge";
-import { CELL, grid } from "@/catalog/grid";
+import { CELL, grid, songRowHeight } from "@/catalog/grid";
 import { MEMBER_CIRCLE_ROW, MemberCircle } from "@/catalog/MemberCircle";
 import { useLocalisation } from "@/localisation/localisation";
 import { RankNumber } from "@/catalog/RankNumber";
@@ -103,6 +108,7 @@ const LEAD_COVER = CELL * 9;
 /** One memoized song leaf. Its list owns all changing stores and menu planning. */
 export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRowActions) {
   useRenderCount("SongRow");
+  const { fontScale } = useWindowDimensions();
   const [highlight, tertiary, accent, disabledGlyph] = useThemeColor([
     "highlight",
     "tertiary",
@@ -160,6 +166,7 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
         <Artwork uri={undefined} size={CELL * 5} radius={RADIUS.row} />
       </View>
     );
+  const rowHeight = songRowHeight(props.oneLine, fontScale);
   const fileIcon = (
     <IconFileOff size={FILE_MARK} color={tertiary} strokeWidth={ICON.button.stroke} />
   );
@@ -174,7 +181,7 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
   );
   const content =
     props.leading === "lead" ? (
-      <LeadSong {...props} check={check} star={glyph(highlight)} downloadedMark={glyph(accent)} />
+      <LeadSong {...props} check={check} star={glyph(highlight)} downloadedColor={glyph(accent)} />
     ) : null;
   const row = (
     <Press
@@ -194,7 +201,7 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
       depth={0.015}
     >
       {content ?? (
-        <View className="flex-row items-center" style={{ height: grid.row, gap: CELL * 1.5 }}>
+        <View className="flex-row items-center" style={{ height: rowHeight, gap: CELL * 1.5 }}>
           {check}
           {props.leading === "rankedCover" && (
             <RankNumber rank={props.number} top={props.top} width={grid.rankCell} />
@@ -210,23 +217,41 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
               <Artwork uri={props.artworkUri} size={CELL * 5} radius={RADIUS.row} />
             )
           ) : !props.fileNotFound && props.number !== undefined ? (
-            <RankNumber rank={props.number} top={props.top} />
+            <RankNumber
+              rank={props.number}
+              top={props.top}
+              small={props.leading === "trackNumber"}
+            />
           ) : (
             <View className="items-center" style={{ width: grid.stateCell }}>
               {props.fileNotFound && fileIcon}
             </View>
           )}
           <View className="flex-1">
-            <SongTitle {...props} />
-            <View className="flex-row items-center" style={{ gap: CELL / 2 }}>
-              {props.downloaded && (
-                <IconCircleArrowDownFilled size={STATE_MARK} color={glyph(accent)} />
-              )}
-              <Text variant="body" tone="secondary" numberOfLines={1} className="flex-1">
-                {props.secondLine}
-              </Text>
-            </View>
-            {props.progress !== null && <ProgressBar progress={props.progress} />}
+            <SongTitle
+              {...props}
+              // A one-line row with no second line keeps its downloaded mark beside the title.
+              mark={
+                props.downloadedMark === "title" && (
+                  <IconCircleArrowDownFilled size={STATE_MARK} color={glyph(accent)} />
+                )
+              }
+            />
+            {/* A one-line row's second line shows only a download or a missing file. */}
+            {props.secondLine !== "" || !props.oneLine ? (
+              <View className="flex-row items-center" style={{ gap: CELL / 2 }}>
+                {props.downloadedMark === "secondLine" && (
+                  <IconCircleArrowDownFilled size={STATE_MARK} color={glyph(accent)} />
+                )}
+                <Text variant="body" tone="secondary" numberOfLines={1} className="flex-1">
+                  {props.secondLine}
+                </Text>
+              </View>
+            ) : null}
+            {props.progress !== null && (
+              // Two lines and the bar fit a one-line row's 48dp without the gap.
+              <ProgressBar progress={props.progress} flush={rowHeight === grid.lineRow} />
+            )}
           </View>
           {props.fileNotFoundIcon === "trailing" && (
             <View className="items-center" style={{ width: CELL * 3 }}>
@@ -342,10 +367,11 @@ function SongTitle({
   fadedCover,
   dimmed,
   lead = false,
+  mark,
 }: Pick<
   SongRowPresentation,
   "title" | "playing" | "explicit" | "fileNotFound" | "fadedCover" | "dimmed"
-> & { lead?: boolean }) {
+> & { lead?: boolean; mark?: ReactNode }) {
   return (
     <View
       className={lead ? "flex-row items-start" : "flex-row items-center"}
@@ -367,14 +393,15 @@ function SongTitle({
         {playing && <WavyUnderline />}
       </View>
       {explicit && <ExplicitBadge />}
+      {mark}
     </View>
   );
 }
 
 /** How far the song has downloaded: an accent bar on the separator, under the row's text. */
-function ProgressBar({ progress }: { progress: number }) {
+function ProgressBar({ progress, flush = false }: { progress: number; flush?: boolean }) {
   return (
-    <View className="bg-separator" style={{ height: 2, marginTop: CELL / 2 }}>
+    <View className="bg-separator" style={{ height: 2, marginTop: flush ? 0 : CELL / 2 }}>
       <View className="bg-accent" style={{ height: 2, width: `${Math.round(progress * 100)}%` }} />
     </View>
   );
@@ -389,13 +416,13 @@ function ProgressBar({ progress }: { progress: number }) {
 function LeadSong({
   check,
   star,
-  downloadedMark,
+  downloadedColor,
   ...props
 }: SongRowPresentation & {
   check: ReactNode;
   /** The star's and the downloaded mark's colours, the disabled tone on an unavailable row. */
   star: string;
-  downloadedMark: string;
+  downloadedColor: string;
 }) {
   const secondary = useThemeColor("secondary");
   const cover =
@@ -423,7 +450,7 @@ function LeadSong({
         </Text>
         <View className="flex-row items-center" style={{ gap: CELL / 2 }}>
           {props.downloaded && (
-            <IconCircleArrowDownFilled size={STATE_MARK} color={downloadedMark} />
+            <IconCircleArrowDownFilled size={STATE_MARK} color={downloadedColor} />
           )}
           <Text variant="footnote" tone="secondary" tabular style={{ flexShrink: 1 }}>
             {props.leadLine}

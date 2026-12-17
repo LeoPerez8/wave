@@ -3,7 +3,8 @@ import { readReleaseAnswers, type ReleaseAnswer } from "@wave/core";
 export interface AnswerStorage {
   getAllKeysAsync(): Promise<string[]>;
   getItemAsync(key: string): Promise<string | null>;
-  removeItemSync(key: string): void;
+  /** Deletes [keys] in one transaction: one write, not one per key. */
+  removeAllSync(keys: string[]): void;
 }
 
 export type { StoredReleaseAnswer as StoredAnswer } from "@wave/client/db/releaseDates";
@@ -97,7 +98,9 @@ export const releaseAnswerStore = (storage: AnswerStorage) => {
         // If readback fails, leave the marker unset and old keys untouched; next launch retries.
         db.markMigrationComplete();
         for (const { key, answer } of persisted) remember(key, answer);
-        for (const name of legacyNames) storage.removeItemSync(name);
+        // One transaction: a delete per key, each its own SQLite write, held the JS thread 12 s
+        // on a phone's first start with its old keys (#2381).
+        storage.removeAllSync(legacyNames);
       }
       for (const [key, answer] of values) {
         if (key === MIGRATION_MARKER) continue;

@@ -203,6 +203,7 @@ export function PlayedAlbumCard({
   album,
   detail,
   size,
+  captionTop,
   selecting = false,
   checked,
   onPress,
@@ -211,6 +212,8 @@ export function PlayedAlbumCard({
   album: PlayedAlbum;
   detail?: string | undefined;
   size: number;
+  /** Space between the cover and the caption: the card's own unless given. */
+  captionTop?: number | undefined;
   selecting?: boolean;
   checked?: boolean | undefined;
   onPress?: (() => void) | undefined;
@@ -228,6 +231,7 @@ export function PlayedAlbumCard({
         artist={[album.albumArtist, detail].filter(Boolean).join(" · ")}
         artworkUri={row.artworkUri}
         size={size}
+        captionTop={captionTop}
         onPress={selecting ? (onPress ?? (() => undefined)) : (onPress ?? row.open)}
         onLongPress={selecting ? undefined : (onLongPress ?? row.menu)}
         onIntent={selecting || onPress !== undefined ? undefined : row.intent}

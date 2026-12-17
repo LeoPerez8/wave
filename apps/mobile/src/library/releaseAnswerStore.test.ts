@@ -24,9 +24,11 @@ const phone = (
     removed,
     getAllKeysAsync: async () => [...data.keys()],
     getItemAsync: async (key: string) => data.get(key) ?? null,
-    removeItemSync: (key: string) => {
-      removed.push(key);
-      data.delete(key);
+    removeAllSync: (keys: string[]) => {
+      for (const key of keys) {
+        removed.push(key);
+        data.delete(key);
+      }
     },
   };
 };
@@ -84,6 +86,28 @@ test("startup copies aggregate and per-key answers into SQLite before deleting o
     "releaseDates.answers",
   ]);
   assert.deepEqual(store.read("overlap"), found);
+});
+
+test("startup removes thousands of old keys in one transaction, never a write per key", async () => {
+  // A synchronous delete per key held the JS thread 12 s on the first start of 1.85.0 (#2381).
+  const perKey: Record<string, ReleaseAnswer> = {};
+  for (let index = 0; index < 3000; index++) perKey[`song-${index}`] = found;
+  const storage = phone({}, perKey);
+  const batches: number[] = [];
+  const batched = {
+    getAllKeysAsync: storage.getAllKeysAsync,
+    getItemAsync: storage.getItemAsync,
+    removeAllSync: (keys: string[]) => {
+      batches.push(keys.length);
+      storage.removeAllSync(keys);
+    },
+    removeItemSync: () => assert.fail("a synchronous write per key"),
+  };
+  const db = database();
+  await releaseAnswerStore(batched).attach(db.backend);
+  assert.deepEqual(batches, [3000]);
+  assert.equal(storage.data.size, 0);
+  assert.equal(db.rows.size, 3000);
 });
 
 test("an interrupted cleanup reruns safely after the SQLite transaction committed", async () => {

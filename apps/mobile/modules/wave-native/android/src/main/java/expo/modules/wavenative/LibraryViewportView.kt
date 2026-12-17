@@ -90,6 +90,7 @@ class LibraryViewportView(context: Context, appContext: AppContext) : ExpoView(c
     private val dot = View(context)
     private val dotDrawable = GradientDrawable().apply { shape = GradientDrawable.OVAL }
     private val line = View(context)
+    private val body = LinearLayout(context)
     private var xDown = 0f
     private var yDown = 0f
     /** Core's plan for this entry's menu, published with the column (#2251); null opens it in JS. */
@@ -111,9 +112,8 @@ class LibraryViewportView(context: Context, appContext: AppContext) : ExpoView(c
       orientation = VERTICAL
       importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
       isFocusable = true
-      val body = LinearLayout(context).apply {
+      body.apply {
         gravity = Gravity.CENTER_VERTICAL
-        minimumHeight = dp(56) - 1
         setPadding(0, dp(4), 0, dp(4))
         addView(label, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
         addView(dot, LayoutParams(dp(8), dp(8)).apply { rightMargin = dp(8) })
@@ -133,6 +133,8 @@ class LibraryViewportView(context: Context, appContext: AppContext) : ExpoView(c
 
     fun bind(item: JSONObject, data: JSONObject) {
       cancel()
+      // The row's height comes from JS (`grid.libraryEntry`); larger text grows it.
+      body.minimumHeight = dp(data.getInt("row")) - 1
       menu = item.optJSONObject("menu")?.let(NativeMenuPlan::fromJson)
       // A menu open from this entry follows its newer plan; another item closes it.
       menus(this)?.follow(this, menu)

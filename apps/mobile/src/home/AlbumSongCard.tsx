@@ -98,6 +98,10 @@ interface AlbumSongCardProps {
   song: HomeSong;
   /** Follows the artist (Most played albums' plays). */
   detail?: string | undefined;
+  /** The cover's width: the shelf's tile (`COVER_ROW_TILE` unless given). */
+  size?: number | undefined;
+  /** Space between the cover and its caption: the card's own unless given. */
+  captionTop?: number | undefined;
   selection?: HomeSelection | undefined;
 }
 
@@ -118,7 +122,10 @@ function StreamedAlbumSongCard(props: AlbumSongCardProps) {
 }
 
 /** The card itself: no hooks, so a Library song's renders in [AlbumSongCard]'s place. */
-const albumSongTile = ({ song, detail, selection }: AlbumSongCardProps, ytMusic: boolean) => {
+const albumSongTile = (
+  { song, detail, size = COVER_ROW_TILE, captionTop, selection }: AlbumSongCardProps,
+  ytMusic: boolean,
+) => {
   const active = selection?.enabled ? selection : undefined;
   const selecting = active?.selecting ?? false;
   const item = homeSongItem(song);
@@ -136,7 +143,8 @@ const albumSongTile = ({ song, detail, selection }: AlbumSongCardProps, ytMusic:
             : undefined
           : artworkUri(song, "medium")
       }
-      size={COVER_ROW_TILE}
+      size={size}
+      captionTop={captionTop}
       unavailable={!ytMusic}
       checked={selecting ? active!.isChecked(item) : undefined}
       onPress={() => {

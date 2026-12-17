@@ -35,11 +35,16 @@ export function AlbumCard({
   line,
   artworkUri,
   size,
+  captionTop = CAPTION_TOP,
   onPress,
   onLongPress,
   onIntent,
   checked,
-}: Props & { size: number }) {
+}: Props & {
+  size: number;
+  /** Space between the cover and the caption: `CAPTION_TOP` unless given (the Library's compact shelf). */
+  captionTop?: number | undefined;
+}) {
   const { strings } = useLocalisation();
   return (
     <CardTile
@@ -54,7 +59,7 @@ export function AlbumCard({
         <Artwork uri={artworkUri} size={size} radius={RADIUS.tile} />
         {checked !== undefined && <TileCheck checked={checked} />}
       </View>
-      <View style={{ paddingTop: CAPTION_TOP }}>
+      <View style={{ paddingTop: captionTop }}>
         <CardTitle>{title}</CardTitle>
         <CardDetail size="footnote">{line ?? artist}</CardDetail>
       </View>
