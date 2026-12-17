@@ -29,6 +29,8 @@ interface Sources {
  */
 export const createListDownloadProgressStore = (sources: Sources) => {
   const listeners = new Map<DownloadListKey, Set<() => void>>();
+  /** Whole lists (#2252): they hear any line's change, and read them all at once. */
+  const everyLine = new Set<() => void>();
   let lines = new Map<DownloadListKey, { en: string | null; "pt-BR": string | null }>();
   let members: DownloadListMembers = new Map();
   let index = indexListDownloads([]);
@@ -51,7 +53,16 @@ export const createListDownloadProgressStore = (sources: Sources) => {
         if (en !== null) next.set(key, { en, "pt-BR": index.line(entries, "pt-BR", paused) });
       }
     const before = lines;
+    const same =
+      before.size === next.size &&
+      [...next].every(
+        ([key, line]) =>
+          before.get(key)?.en === line.en && before.get(key)?.["pt-BR"] === line["pt-BR"],
+      );
+    // An unchanged answer keeps the map, so a whole list reading it sees nothing new.
+    if (same) return;
     lines = next;
+    for (const listener of everyLine) listener();
     for (const [key, subscribers] of listeners) {
       if (
         before.get(key)?.en === next.get(key)?.en &&
@@ -63,7 +74,7 @@ export const createListDownloadProgressStore = (sources: Sources) => {
   };
 
   const update = (): void => {
-    if (listeners.size === 0) return;
+    if (listeners.size === 0 && everyLine.size === 0) return;
     const next = indexListDownloads(sources.journal.get(), index);
     if (next === index && scope === loadedScope && revision === loadedRevision) return;
     index = next;
@@ -104,6 +115,30 @@ export const createListDownloadProgressStore = (sources: Sources) => {
     });
   };
 
+  const start = (): void => {
+    if (stops.length !== 0) return;
+    stops = [
+      sources.journal.subscribe(schedule),
+      sources.subscribeMembership(() => {
+        revision++;
+        schedule();
+      }),
+      ...(sources.paused === undefined ? [] : [sources.paused.subscribe(publish)]),
+    ];
+    schedule();
+  };
+  const stopWhenUnheard = (): void => {
+    if (listeners.size !== 0 || everyLine.size !== 0) return;
+    for (const stop of stops) stop();
+    stops = [];
+    generation++;
+    reading = false;
+    members = new Map();
+    lines = new Map();
+    loadedScope = "";
+    loadedRevision = -1;
+  };
+
   return {
     get: (key: DownloadListKey, language: AppLanguage): string | null =>
       lines.get(key)?.[language] ?? null,
@@ -111,29 +146,25 @@ export const createListDownloadProgressStore = (sources: Sources) => {
       const subscribers = listeners.get(key) ?? new Set<() => void>();
       subscribers.add(listener);
       listeners.set(key, subscribers);
-      if (stops.length === 0) {
-        stops = [
-          sources.journal.subscribe(schedule),
-          sources.subscribeMembership(() => {
-            revision++;
-            schedule();
-          }),
-          ...(sources.paused === undefined ? [] : [sources.paused.subscribe(publish)]),
-        ];
-        schedule();
-      }
+      start();
       return () => {
         subscribers.delete(listener);
         if (subscribers.size === 0) listeners.delete(key);
-        if (listeners.size !== 0) return;
-        for (const stop of stops) stop();
-        stops = [];
-        generation++;
-        reading = false;
-        members = new Map();
-        lines = new Map();
-        loadedScope = "";
-        loadedRevision = -1;
+        stopWhenUnheard();
+      };
+    },
+    /** Every list's line, by key, for a whole list of them (only lists with a line). */
+    lines: (): ReadonlyMap<
+      DownloadListKey,
+      { readonly en: string | null; readonly "pt-BR": string | null }
+    > => lines,
+    /** Hears any line change, for a list that shows many (#2252). */
+    subscribeAll: (listener: () => void): (() => void) => {
+      everyLine.add(listener);
+      start();
+      return () => {
+        everyLine.delete(listener);
+        stopWhenUnheard();
       };
     },
   };

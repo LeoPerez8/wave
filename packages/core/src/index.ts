@@ -1062,15 +1062,20 @@ export {
   isDestructiveAction,
   ITEM_ACTION_LABELS,
   itemActions,
+  menuMissingSound,
   playlistCoverActions,
   splitActionBar,
+  songMenuKey,
   ytAlbumMenu,
   ytSongActions,
   ytSongMenu,
+  ytSongMenuKey,
 } from "./itemActions.ts";
 export type {
   ActionItem,
   ActionSubject,
+  MenuSoundGaps,
+  MenuSoundSong,
   ActionSurface,
   ArtistLink,
   ItemAction,
@@ -1274,6 +1279,7 @@ export {
   relatedTimingKind,
   nowPlayingPageSwipesEnabled,
   nowPlayingRelatedSwipeEnabled,
+  nowPlayingRelatedMount,
   settleRelatedRise,
   stepNowPlayingScreens,
 } from "./nowPlayingScreens.ts";
@@ -1811,6 +1817,7 @@ export type {
 export {
   FAVORITES_ORIGIN,
   favoritesDownload,
+  favoritesDownloadable,
   favoritesDownloadButton,
   favoritesMenuDownloads,
 } from "./favoritesDownload.ts";
@@ -3028,7 +3035,7 @@ export type {
   PlayingSongCardVersion,
 } from "./playingSongCard.ts";
 export { collectionFixable, isCollectionKind } from "./itemActions.ts";
-export { downloadSlot, settleSlot } from "./collectionMenu.ts";
+export { downloadSlot, orderMenuEntries, settleSlot } from "./collectionMenu.ts";
 export type { DownloadSlotAction, DownloadSlotFacts, SlotRow } from "./collectionMenu.ts";
 export type { CollectionKind } from "./itemActions.ts";
 export { mixSectionOfId, mixSeedArtists } from "./discoverMixes.ts";
@@ -4571,3 +4578,16 @@ export {
   type MagicReserveSong,
   type MagicReserveSound,
 } from "./magicReserve.ts";
+export {
+  acceptsNativeMenuCommand,
+  NATIVE_MENU_ROWS,
+  nativeMenuPlan,
+  nativeMenuRows,
+  nativeRowMenuPlan,
+} from "./nativeMenuPlan.ts";
+export type {
+  NativeMenuCommand,
+  NativeMenuEntry,
+  NativeMenuPlan,
+  NativeMenuRow,
+} from "./nativeMenuPlan.ts";

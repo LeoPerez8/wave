@@ -102,6 +102,31 @@ test(`mounting ${ROWS} swipeable rows draws only a static backdrop until one is 
   }
 });
 
+// Fabric flattens a View that holds no listener and nothing native of its own into its parent.
+// The row's View loses its touch listener at the touch that uncovers it, and flattening it then
+// would move the gesture detector to another parent mid-touch: Gesture Handler cancels the swipe
+// and the row's press takes the touch as a tap (#2346).
+test("a row keeps its own native view across the touch that uncovers it", async () => {
+  let renderer: ReactTestRenderer | undefined;
+  await act(() => {
+    renderer = create(
+      createElement(
+        SwipeableRow,
+        { swipe } as unknown as RowProps,
+        createElement("text", null, "x"),
+      ),
+    );
+  });
+  try {
+    assert.equal(rowViews(renderer!)[0]!.props.collapsable, false, "before the touch");
+    await act(() => rowViews(renderer!)[0]!.props.onTouchStart?.({ nativeEvent: {} }));
+    assert.equal(rowViews(renderer!)[0]!.props.onTouchStart, undefined, "the touch uncovered it");
+    assert.equal(rowViews(renderer!)[0]!.props.collapsable, false, "after the touch");
+  } finally {
+    await act(() => renderer?.unmount());
+  }
+});
+
 test("a demo swipe draws what it uncovers", async () => {
   let renderer: ReactTestRenderer | undefined;
   const row = (demo: number) =>

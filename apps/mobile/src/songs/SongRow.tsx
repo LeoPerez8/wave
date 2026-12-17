@@ -311,6 +311,8 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
     !extraActions.length
       ? nativeMenus
       : null;
+  // Only a row whose whole Core plan is published ahead of the hold opens the native menu
+  // (#2251): a paged Songs or Genre row's. Others keep the React menu, never a partial sheet.
   const target =
     menu && props.summaryMenu ? (
       <menu.NativeSummaryTarget
@@ -320,24 +322,10 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
         title={props.title}
         description={props.accessibilityLabel}
         onOpen={press}
-        onMore={longPress}
         onSelect={props.summaryMenu.select ? () => props.summaryMenu?.select?.(rowKey) : undefined}
       >
         {row}
       </menu.NativeSummaryTarget>
-    ) : menu && swipe && !swipe.left?.leaves && !swipe.right?.leaves ? (
-      <menu.NativeActionTarget
-        identity={rowKey}
-        title={props.title}
-        description={props.accessibilityLabel}
-        entries={[swipe.left, swipe.right].flatMap((side) =>
-          side ? [{ action: side.action, label: side.accessibilityLabel, onPress: side.run }] : [],
-        )}
-        onOpen={press}
-        onMore={longPress}
-      >
-        {row}
-      </menu.NativeActionTarget>
     ) : (
       row
     );

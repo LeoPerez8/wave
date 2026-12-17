@@ -419,7 +419,7 @@ export const WHOLE_LIBRARY: Record<string, WholeLibraryException> = {
     howOften:
       "Each source once per session, then once per edit that reaches it; a scan batch or download patches its songs by id, and the other sources follow bursts at most once per 1.5 s throttle. Never per Search open, focus or keystroke.",
     reason:
-      "Search's index is kept in memory for the session (#1354): Core's createSearchIndexFollower decides each read, reads run off the JS thread (#1348), and preparing only re-prepares rows whose text changed, in background slices.",
+      "Search's index is kept in memory for the session (#1354), and a restart with the Library unchanged keeps it (#2248): Core's createSearchIndexFollower decides each read, reads run off the JS thread (#1348), preparing only re-prepares rows whose text changed, in background slices, and a keystroke looks the query up by its first letters instead of scanning the Library.",
     capabilities: ["library/hooks.ts#artists", "library/hooks.ts#songs"],
   },
   "ytmusic/albumSection.ts#useYtAlbumSection": {
@@ -1329,6 +1329,10 @@ export const BACKGROUND_JOBS: Record<string, { readonly turns: string }> = {
  * docs/performance/1358-frozen-tabs-memory.md.
  */
 export const MODULE_COLLECTIONS: Record<string, { readonly bound: string }> = {
+  "home/NativeHomeViewport.tsx#published": {
+    bound:
+      "the last menu plan of at most 1,024 Home cards (PUBLISHED_PLANS), the least recently published dropped first",
+  },
   "stats/recapFields.ts#drawn": {
     bound: "at most 6 turned Recap fields (three fields under two themes), oldest dropped first",
   },
@@ -1426,6 +1430,13 @@ export const MODULE_COLLECTIONS: Record<string, { readonly bound: string }> = {
     bound: "one timestamp per playlist opened this run, at most the Library's playlists",
   },
   "library/collaborativePlaylists.tsx#EMPTY": { bound: "an empty map that is never written" },
+  "library/PlaylistViewportExperiment.tsx#NO_FACTS": {
+    bound: "an empty map that is never written",
+  },
+  "library/PlaylistViewportExperiment.tsx#anchors": {
+    bound: "at most 64 playlists' resting rows, the oldest dropped first",
+  },
+  "ytmusic/listDownloadProgress.ts#NO_LINES": { bound: "an empty map that is never written" },
   "library/collaborativePlaylists.tsx#shownMembers": {
     bound: "one per collaborative playlist here; pruned on each read",
   },

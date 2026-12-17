@@ -7,6 +7,7 @@ import { queueTracks, queuedYtSong } from "@/playback/queueTracks";
 import { queueState } from "@/playback/Queue";
 import { soundDemand } from "./soundDemand";
 import { requestDjMoodFill } from "./djMoodLookup";
+import { publishLibraryChange } from "@/library/libraryChanges";
 import { LibraryStore } from "@/library/LibraryStore";
 import { appRuntime } from "@/library/runtime";
 import { moodOnline, moodRequest } from "./moodRequest";
@@ -84,7 +85,9 @@ export const startDjLibraryMoodLookup = (): (() => void) => {
         if (!writes || !enabled()) break;
         await appRuntime.runPromise(store.keepDjLibraryMoodFeatures(writes));
         checked += writes.length;
-        matched += writes.filter(({ features }) => features !== null).length;
+        const matches = writes.filter(({ features }) => features !== null).length;
+        if (matches) publishLibraryChange({ kind: "sound", burst: true });
+        matched += matches;
         if (dirty || interrupted) break;
       }
       if (checked > 0)

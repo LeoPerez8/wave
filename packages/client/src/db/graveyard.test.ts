@@ -12,6 +12,7 @@ import {
   selectPlaylistGraveyard,
   selectPlaylistHasGraveyard,
   selectPlaylistMenuFacts,
+  selectPlaylistsMenuFacts,
   settleUnsearchedEntries,
 } from "./playlists.ts";
 import { applyPulledPage, selectUnpushed } from "./syncRows.ts";
@@ -330,4 +331,30 @@ test("a large Graveyard lookup keeps its SQLite bind count fixed", async () => {
     queries.every((query) => (query.sql.match(/\?/g) ?? []).length < 20),
     "large title and row sets are passed as JSON instead of individual bind variables",
   );
+});
+
+test("every playlist's menu facts are read at once, naming only playlists with one (#2252)", async () => {
+  const db = await openTestDatabase();
+  const trackId = addTrack(db, { title: "Airbag", artist: "Radiohead" });
+  const library = createPlaylist(db, "Mine", [{ source: "library", trackId }], 100).playlistId;
+  const lost = createPlaylist(db, "Lost", [listed("A")], 100).playlistId;
+  const imported = createPlaylist(
+    db,
+    "Imported",
+    [{ source: "library", trackId }, unsearched("Lucky")],
+    100,
+  ).playlistId;
+  const trimmed = createPlaylist(
+    db,
+    "Trimmed",
+    [unsearched("One"), unsearched("Two")],
+    100,
+  ).playlistId;
+  removePlaylistItems(db, trimmed, [selectPlaylistEntries(db, trimmed)[0]!.itemId], 200);
+  const facts = selectPlaylistsMenuFacts(db);
+  assert.equal(facts.has(library), false);
+  assert.equal(facts.has(lost), false);
+  assert.deepEqual(facts.get(imported), { graveyard: false, downloadable: true });
+  assert.deepEqual(facts.get(trimmed), selectPlaylistMenuFacts(db, trimmed));
+  assert.deepEqual(facts.get(trimmed), { graveyard: true, downloadable: true });
 });

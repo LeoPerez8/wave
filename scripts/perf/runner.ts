@@ -331,13 +331,15 @@ export const runPerf = async (
       );
   };
 
-  const resolve = async (asked: Target): Promise<{ x: number; y: number }> => {
+  const resolve = async (asked: Target, refresh = false): Promise<{ x: number; y: number }> => {
     const target = localTarget(asked, options.locale ?? "en");
     const key = JSON.stringify(target);
     const known = targets.get(key);
-    if (known !== undefined) return known;
+    if (!refresh && known !== undefined) return known;
     for (let attempt = 0; attempt < 3; attempt++) {
-      const xml = await shell(`uiautomator dump ${UI_DUMP} >/dev/null 2>&1; cat ${UI_DUMP}`);
+      const xml = await shell(
+        `rm -f ${UI_DUMP}; uiautomator dump ${UI_DUMP} >/dev/null 2>&1; cat ${UI_DUMP} 2>/dev/null || true`,
+      );
       const found = findNode(xml, target);
       if (found !== null) {
         targets.set(key, found);
@@ -356,7 +358,9 @@ export const runPerf = async (
   const backToHome = async (): Promise<void> => {
     const home = localTarget({ desc: options.config.tabs[0] ?? "Home" }, options.locale ?? "en");
     for (let attempt = 0; attempt < 4; attempt++) {
-      const xml = await shell(`uiautomator dump ${UI_DUMP} >/dev/null 2>&1; cat ${UI_DUMP}`);
+      const xml = await shell(
+        `rm -f ${UI_DUMP}; uiautomator dump ${UI_DUMP} >/dev/null 2>&1; cat ${UI_DUMP} 2>/dev/null || true`,
+      );
       const found = findNode(xml, home);
       if (found !== null) {
         await shell(tapCommand(found));
@@ -657,6 +661,29 @@ export const runPerf = async (
       log(`  ${tag} ${step.measure}: another app came in front during the step; playing it again`);
       return false;
     }
+    if (step.verify) await resolve(step.verify, true);
+    let skipToOpen;
+    if (scenario.name === "now-playing-immediate" && step.measure === "open") {
+      const events = perf?.entries.filter((e) => e.kind === "touch") ?? [];
+      const skip = events[0]?.eventAt;
+      const open = events[1]?.eventAt;
+      const sync = perf?.entries.filter((e) => e.kind === "mark" && e.name === "queue.synced");
+      const changed = sync?.[0];
+      if (
+        !perf?.complete ||
+        events.length !== 2 ||
+        skip === undefined ||
+        open === undefined ||
+        open - skip >= 400 ||
+        sync?.length !== 1 ||
+        changed?.kind !== "mark" ||
+        changed.at <= skip ||
+        changed.at > open
+      ) {
+        throw new ScenarioError("Expected one queue sync between Next and Open within 400 ms.");
+      }
+      skipToOpen = { tapsMs: open - skip, syncedMs: open - changed.at };
+    }
     if (!recorded) return true;
     const metrics = stepMetrics({
       frames: gfx.frames,
@@ -688,6 +715,19 @@ export const runPerf = async (
       perf?.entries.flatMap((entry) =>
         entry.kind === "mark" && entry.name === "interaction" && entry.detail ? [entry.detail] : [],
       ) ?? [];
+    const inputLoads =
+      perf?.entries.flatMap((entry) =>
+        entry.kind === "mark" && entry.name === "input.load" && entry.detail ? [entry.detail] : [],
+      ) ?? [];
+    // Keep both ends even when one is missing or a newer revision superseded this one.
+    const viewportMarks =
+      perf?.entries.flatMap((entry) =>
+        entry.kind === "mark" &&
+        entry.detail &&
+        /^(home|playlists)\.(publish|apply)$/.test(entry.name)
+          ? [{ name: entry.name, at: entry.at, detail: entry.detail }]
+          : [],
+      ) ?? [];
     const libraryReads = prefixed("libraryReads.");
     const libraryQueries = prefixed("libraryQueries.");
     const search = prefixed("search.");
@@ -703,6 +743,14 @@ export const runPerf = async (
       iteration: position.iteration,
       index: position.index,
       ...metrics,
+      ...(skipToOpen ? { skipToOpen } : {}),
+      ...(step.action.kind === "tap" ? { singleTap: true } : {}),
+      ...(step.action.kind === "taps" && step.anchor === "last"
+        ? {
+            completeBurst:
+              perf?.entries.filter((e) => e.kind === "touch").length === step.action.targets.length,
+          }
+        : {}),
       flushComplete: perf?.complete ?? null,
       ...(launched === null
         ? {}
@@ -732,6 +780,22 @@ export const runPerf = async (
       ...(interactionMarks.length
         ? {
             interactionMarks,
+            ...(options.perfetto === null
+              ? {}
+              : {
+                  pendingFrames: gfx.frames.flatMap((f) =>
+                    f.vsyncId && !f.presentation
+                      ? [
+                          {
+                            token: f.vsyncId,
+                            window: f.window,
+                            completedMs: f.completedMs,
+                            deadlineMs: f.deadlineMs,
+                          },
+                        ]
+                      : [],
+                  ),
+                }),
             displayFrames: gfx.frames.flatMap((f) =>
               f.presentation
                 ? [{ ...f.presentation, completedMs: f.completedMs, deadlineMs: f.deadlineMs }]
@@ -739,6 +803,8 @@ export const runPerf = async (
             ),
           }
         : {}),
+      ...(viewportMarks.length ? { viewportMarks } : {}),
+      ...(inputLoads.length ? { inputLoads } : {}),
       ...(Object.keys(libraryReads).length > 0 ? { libraryReads } : {}),
       ...(Object.keys(libraryQueries).length > 0 ? { libraryQueries } : {}),
       ...(Object.keys(search).length > 0 ? { search } : {}),
@@ -842,9 +908,15 @@ export const runPerf = async (
           "The fixture has no playlist (scripts/perf/fixture.json or --playlist).",
         );
       if (scenario.needsSong === true && !options.config.song?.trim())
-        throw new ScenarioError("The fixture has no song (--song).");
+        throw new ScenarioError("The fixture has no song (scripts/perf/fixture.json or --song).");
       if (scenario.needsHomeCard === true && !options.config.homeCard?.trim())
-        throw new ScenarioError("The fixture has no Home card (scripts/perf/fixture.json).");
+        throw new ScenarioError(
+          "The fixture has no Home card (scripts/perf/fixture.json or --home-card).",
+        );
+      if (scenario.needsLibraryRow === true && !options.config.libraryRow?.trim())
+        throw new ScenarioError(
+          "The fixture has no Library item (scripts/perf/fixture.json or --library-row).",
+        );
       if (scenario.coldEachIteration !== true) await start();
       const iterations = options.iterations ?? scenario.iterations;
       const sampled = memorySampleIterations(scenario.memorySamples, iterations);

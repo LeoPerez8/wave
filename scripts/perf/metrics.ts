@@ -49,6 +49,8 @@ export interface FrameStats {
 export interface StepMetrics {
   /** The touch's native timestamp (ms, CLOCK_MONOTONIC); null without a perf build. */
   readonly touchAt: number | null;
+  /** A non-touch measurement's anchor on the same clock, e.g. the first search.typed mark. */
+  readonly fromMarkAt?: number;
   /** From the touch to JavaScript's touch handler. */
   readonly inputToJsMs: number | null;
   /** From the touch to the first frame that finished rendering after it: the first visible response. */
@@ -265,6 +267,7 @@ export const stepMetrics = (step: {
   );
   return {
     touchAt: touch?.eventAt ?? null,
+    ...(fromMark === undefined ? {} : { fromMarkAt: fromMark.at }),
     inputToJsMs: touch === undefined ? null : round(touch.at - touch.eventAt),
     firstFrameMs: framesCovered ? sinceTouch(first?.completedMs ?? null, anchorAt) : null,
     responseMs: sinceTouch(expected?.at ?? null, anchorAt),

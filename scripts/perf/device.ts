@@ -28,6 +28,8 @@ export interface GfxFrame {
   readonly inputEventId: number;
   readonly intendedVsyncMs: number;
   readonly completedMs: number;
+  /** Android's surface frame identifier, including when DisplayPresentTime is zero. */
+  readonly vsyncId?: string;
   /** Optional display timestamp. Never substitute GPU completion for presentation. */
   readonly presentation?: { readonly token: string; readonly atMs: number };
   /** When the frame was due; null before Android 12. */
@@ -133,6 +135,9 @@ const parseFrames = (text: string): GfxFrame[] => {
         inputEventId: at(input) ?? 0,
         intendedVsyncMs: intendedNs / NS_PER_MS,
         completedMs: completedNs / NS_PER_MS,
+        ...(token !== null && token > 0 && Number.isSafeInteger(token)
+          ? { vsyncId: String(token) }
+          : {}),
         ...(token !== null &&
         token > 0 &&
         Number.isSafeInteger(token) &&
@@ -298,7 +303,8 @@ export const parseCompilation = (
 export const parseRefreshRate = (text: string): number | null => {
   const rate =
     number(text, /mActiveSfDisplayMode=DisplayMode\{[^}]*refreshRate=([\d.]+)/) ??
-    number(text, /mRefreshRate=([\d.]+)/);
+    number(text, /mRefreshRate=([\d.]+)/) ??
+    number(text, /DisplayInfo\{[^}]*renderFrameRate ([\d.]+)/);
   return rate === null ? null : Math.round(rate * 10) / 10;
 };
 
@@ -429,6 +435,7 @@ export const findNode = (xml: string, target: Target): { x: number; y: number } 
       number,
       number,
     ];
+    if (right <= left || bottom <= top) continue;
     return { x: Math.round((left + right) / 2), y: Math.round((top + bottom) / 2) };
   }
   return null;

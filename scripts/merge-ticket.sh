@@ -83,7 +83,17 @@ if git diff --name-only --no-renames "$before" HEAD | node "$here/ci/changes.ts"
   grep -qx "allPackages=true"; then
   pnpm -s typecheck
 else
-  pnpm -s --filter "...[$before]" --changed-files-ignore-pattern "**/*.md" run typecheck
+  # Each touched workspace package by its folder: pnpm's `...[<commit>]` finds no package in a
+  # lane, since it looks for the repository's root as a `.git` folder and a worktree's `.git`
+  # is a file, so it typechecked nothing and passed.
+  filters=()
+  for package in $(git diff --name-only --no-renames "$before" HEAD -- 'apps/*' 'packages/*' |
+    grep -v '\.md$' | cut -d/ -f1-2 | sort -u); do
+    [ -f "$package/package.json" ] && filters+=(--filter "...{./$package}")
+  done
+  if [ "${#filters[@]}" -gt 0 ]; then
+    pnpm -s "${filters[@]}" run typecheck
+  fi
 fi
 
 git push -q origin "HEAD:refs/heads/$integration"

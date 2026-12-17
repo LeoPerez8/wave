@@ -1,185 +1,225 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { ReleaseAnswer } from "@wave/core";
-import { releaseAnswerStore } from "./releaseAnswerStore.ts";
+import {
+  releaseAnswerStore,
+  type ReleaseAnswerBackend,
+  type StoredAnswer,
+} from "./releaseAnswerStore.ts";
 
 const found: ReleaseAnswer = { date: "1985-06", source: "first-release", retryAt: null };
 const failed: ReleaseAnswer = { date: null, source: "failed", retryAt: 123456789 };
-const phone = (legacy: Record<string, ReleaseAnswer> = {}) => {
-  const data = new Map([["releaseDates.answers", JSON.stringify(legacy)]]);
-  const writes: string[] = [];
+
+const phone = (
+  legacy: Record<string, ReleaseAnswer> = {},
+  perKey: Record<string, ReleaseAnswer> = {},
+) => {
+  const data = new Map<string, string>();
+  if (Object.keys(legacy).length) data.set("releaseDates.answers", JSON.stringify(legacy));
+  for (const [key, answer] of Object.entries(perKey))
+    data.set(`releaseDates.answer.${key}`, JSON.stringify({ "": answer }));
+  const removed: string[] = [];
   return {
     data,
-    writes,
-    getItemSync: (key: string) => data.get(key) ?? null,
-    getAllKeysSync: () => [...data.keys()],
+    removed,
     getAllKeysAsync: async () => [...data.keys()],
     getItemAsync: async (key: string) => data.get(key) ?? null,
-    setItemSync: (key: string, value: string) => {
-      writes.push(value);
-      data.set(key, value);
-    },
     removeItemSync: (key: string) => {
+      removed.push(key);
       data.delete(key);
     },
   };
 };
 
-test("a keyed lookup or change never enumerates unrelated answers", () => {
-  const storage = phone();
-  storage.data.delete("releaseDates.answers");
-  storage.data.set("releaseDates.answer.song", JSON.stringify({ "": found }));
-  storage.getAllKeysSync = () => {
-    throw Error("unexpected full read");
-  };
-  const store = releaseAnswerStore(storage);
-  assert.deepEqual(store.read("song"), found);
-  store.put("other", failed);
-  assert.deepEqual(store.read("other"), failed);
-  store.remove("song");
-  assert.equal(store.read("song"), undefined);
-  assert.deepEqual(releaseAnswerStore(storage).read("other"), failed);
-});
-
-test("cold playlist reads are asynchronous, bounded and cannot overwrite newer answers", async () => {
-  const storage = phone();
-  storage.data.delete("releaseDates.answers");
-  const requests: string[] = [];
-  const store = releaseAnswerStore({
-    ...storage,
-    getItemAsync: async (key: string) => {
-      if (key === "releaseDates.answers") return null;
-      requests.push(key);
-      return JSON.stringify({ "": found });
+const database = (initial: readonly StoredAnswer[] = []) => {
+  const rows = new Map(initial.map(({ key, answer }) => [key, answer]));
+  const imported: StoredAnswer[][] = [];
+  const reads: string[][] = [];
+  const writes: string[] = [];
+  let migrated = false;
+  const backend: ReleaseAnswerBackend = {
+    read: async (keys) => {
+      reads.push([...keys]);
+      return keys.flatMap((key) => {
+        const answer = rows.get(key);
+        return answer === undefined ? [] : [{ key, answer }];
+      });
     },
-    getAllKeysAsync: async () => ["releaseDates.answer.song", "releaseDates.answer.other"],
-  });
-  assert.equal(store.peek("song"), undefined);
-  assert.deepEqual(requests, []);
-  const load = store.warm(
-    ["song", "other", ...Array.from({ length: 10000 }, (_, i) => String(i))],
-    () => true,
-    async () => {},
-  );
-  store.put("song", failed);
-  await load;
-  assert.deepEqual(store.peek("song"), failed);
-  assert.deepEqual(store.peek("other"), found);
-  assert.ok(requests.length <= 2);
-});
-
-test("one answer writes only that answer with 20,000 stored answers", () => {
-  const storage = phone(
-    Object.fromEntries(Array.from({ length: 20_000 }, (_, i) => [`song${i}`, found])),
-  );
-  const store = releaseAnswerStore(storage);
-  assert.equal(Object.keys(store.get()).length, 20_000);
-  storage.writes.length = 0;
-  store.put("new song", failed);
-  assert.equal(storage.writes.length, 1);
-  assert.ok(storage.writes[0]!.length < 150);
-  assert.deepEqual(releaseAnswerStore(storage).get()["new song"], failed);
-});
-
-test("migration keeps dates and retry deadlines; removal survives restart", () => {
-  const storage = phone({ found, failed });
-  const store = releaseAnswerStore(storage);
-  assert.deepEqual(store.get(), { found, failed });
-  assert.equal(storage.data.has("releaseDates.answers"), false);
-  store.remove("found");
-  store.put("download", found);
-  assert.deepEqual(releaseAnswerStore(storage).get(), { failed, download: found });
-});
-
-test("failed writes leave memory and subscribers unchanged", () => {
-  const storage = phone();
-  const store = releaseAnswerStore(storage);
-  store.get();
-  let changes = 0;
-  store.subscribe(() => changes++);
-  storage.setItemSync = () => {
-    throw new Error("disk full");
+    migrationComplete: () => migrated,
+    markMigrationComplete: () => {
+      migrated = true;
+    },
+    save: (key, answer) => {
+      writes.push(key);
+      rows.set(key, answer);
+    },
+    remove: (key) => {
+      writes.push(`-${key}`);
+      rows.delete(key);
+    },
+    import: (entries) => {
+      imported.push([...entries]);
+      for (const { key, answer } of entries) if (!rows.has(key)) rows.set(key, answer);
+    },
   };
-  assert.throws(() => store.put("song", found), /disk full/);
-  assert.deepEqual(store.get(), {});
-  assert.equal(changes, 0);
+  return { backend, rows, imported, reads, writes };
+};
+
+test("startup copies aggregate and per-key answers into SQLite before deleting old keys", async () => {
+  const storage = phone({ aggregate: found, overlap: failed }, { overlap: found, keyed: failed });
+  const db = database();
+  const store = releaseAnswerStore(storage);
+  await store.attach(db.backend);
+  assert.deepEqual(
+    db.rows,
+    new Map([
+      ["aggregate", found],
+      ["overlap", found],
+      ["keyed", failed],
+    ]),
+  );
+  assert.deepEqual(storage.removed.sort(), [
+    "releaseDates.answer.keyed",
+    "releaseDates.answer.overlap",
+    "releaseDates.answers",
+  ]);
+  assert.deepEqual(store.read("overlap"), found);
 });
 
-test("migration resumes after a storage failure without dropping old answers", () => {
-  const storage = phone({ found, failed });
-  const write = storage.setItemSync;
-  let writes = 0;
-  storage.setItemSync = (key, value) => {
-    if (++writes === 2) throw new Error("interrupted");
-    write(key, value);
+test("an interrupted cleanup reruns safely after the SQLite transaction committed", async () => {
+  const storage = phone({ one: found, two: failed });
+  const firstDb = database();
+  const interrupted: ReleaseAnswerBackend = {
+    ...firstDb.backend,
+    read: async () => {
+      throw new Error("process stopped after commit");
+    },
   };
-  assert.throws(() => releaseAnswerStore(storage).get(), /interrupted/);
+  await assert.rejects(releaseAnswerStore(storage).attach(interrupted), /process stopped/);
   assert.equal(storage.data.has("releaseDates.answers"), true);
-  storage.setItemSync = write;
-  assert.deepEqual(releaseAnswerStore(storage).get(), { found, failed });
-  assert.equal(storage.data.has("releaseDates.answers"), false);
+  const restarted = releaseAnswerStore(storage);
+  await restarted.attach(firstDb.backend);
+  assert.deepEqual(restarted.get(), { one: found, two: failed });
+  assert.equal(storage.data.size, 0);
+  assert.equal(firstDb.imported.length, 2);
 });
 
-test("readers receive a new snapshot and can unsubscribe", () => {
-  const store = releaseAnswerStore(phone());
-  const before = store.get();
-  let changes = 0;
-  const unsubscribe = store.subscribe(() => changes++);
-  store.put("song", found);
-  assert.deepEqual(before, {});
-  assert.deepEqual(store.get(), { song: found });
-  assert.equal(changes, 1);
-  unsubscribe();
-  store.remove("song");
-  assert.equal(changes, 1);
-});
-
-test("an unchanged answer preserves its snapshot and does no storage or publication work", () => {
-  const storage = phone({ song: found });
+test("playlist warming makes one batched read and never replaces a newer write", async () => {
+  const storage = phone();
+  const db = database([
+    { key: "song", answer: found },
+    { key: "other", answer: failed },
+  ]);
   const store = releaseAnswerStore(storage);
+  await store.attach(db.backend);
+  await store.warm(["song", "other", "song"], () => true);
+  assert.deepEqual(db.reads, [["song", "other"]]);
+  store.put("song", { ...found, date: "1990" });
+  assert.deepEqual(store.peek("song"), { ...found, date: "1990" });
+});
+
+test("a write during the batched read wins over the older database value", async () => {
+  const store = releaseAnswerStore(phone());
+  const db = database([{ key: "song", answer: found }]);
+  let finish!: (value: readonly StoredAnswer[]) => void;
+  const delayed: ReleaseAnswerBackend = {
+    ...db.backend,
+    read: () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+  };
+  await store.attach(delayed);
+  const warming = store.warm(["song"], () => true);
+  await Promise.resolve();
+  store.put("song", { ...found, date: "1999" });
+  finish([{ key: "song", answer: found }]);
+  await warming;
+  assert.deepEqual(store.peek("song"), { ...found, date: "1999" });
+});
+
+test("completed migration skips all later key-directory scans", async () => {
+  const storage = phone();
+  let scans = 0;
+  const original = storage.getAllKeysAsync;
+  storage.getAllKeysAsync = async () => {
+    scans++;
+    return original();
+  };
+  const db = database();
+  await releaseAnswerStore(storage).attach(db.backend);
+  await releaseAnswerStore(storage).attach(db.backend);
+  assert.equal(scans, 1);
+});
+
+test("calls before attach return unknown or queue a write without throwing", async () => {
+  const store = releaseAnswerStore(phone());
+  assert.equal(store.read("song"), undefined);
+  store.put("song", found);
+  assert.deepEqual(store.get(), { song: found });
+  const db = database();
+  await store.attach(db.backend);
+  assert.deepEqual(db.rows.get("song"), found);
+});
+
+test("the in-memory memo evicts old answers after a large playlist warm", async () => {
+  const store = releaseAnswerStore(phone());
+  const db = database(
+    Array.from({ length: 2_001 }, (_, index) => ({ key: `song-${index}`, answer: found })),
+  );
+  await store.attach(db.backend);
+  await store.warm(
+    Array.from({ length: 2_001 }, (_, index) => `song-${index}`),
+    () => true,
+  );
+  assert.equal(store.peek("song-0"), undefined);
+  assert.deepEqual(store.peek("song-2000"), found);
+});
+
+test("unchanged answers do no database write or subscriber notification", async () => {
+  const store = releaseAnswerStore(phone());
+  const db = database([{ key: "song", answer: found }]);
+  await store.attach(db.backend);
+  await store.warm(["song"], () => true);
   const snapshot = store.get();
   let changes = 0;
   store.subscribe(() => changes++);
-  storage.writes.length = 0;
   store.put("song", { ...found });
   assert.equal(store.get(), snapshot);
+  assert.deepEqual(db.writes, []);
   assert.equal(changes, 0);
-  assert.equal(storage.writes.length, 0);
   store.put("song", { ...found, version: 4 });
+  assert.deepEqual(db.writes, ["song"]);
   assert.equal(changes, 1);
 });
 
-test("sparse lookups yield between misses and reuse the answer directory for later edits", async () => {
-  const storage = phone();
-  storage.data.delete("releaseDates.answers");
-  let directories = 0;
-  let turns = 0;
-  const store = releaseAnswerStore({
-    ...storage,
-    getAllKeysAsync: async () => {
-      directories++;
-      return [];
-    },
-    getItemSync: () => {
-      throw Error("unexpected sync miss");
+test("clear and update change the snapshot and notify subscribers", async () => {
+  const store = releaseAnswerStore(phone());
+  const db = database();
+  await store.attach(db.backend);
+  let changed = "";
+  store.subscribe((key) => (changed = key));
+  store.put("song", found);
+  assert.deepEqual(store.get(), { song: found });
+  assert.equal(changed, "song");
+  store.remove("song");
+  assert.deepEqual(store.get(), {});
+  assert.equal(changed, "song");
+  assert.deepEqual(db.writes, ["song", "-song"]);
+});
+
+test("failed durable writes leave the cache and subscribers unchanged", async () => {
+  const store = releaseAnswerStore(phone());
+  const db = database();
+  await store.attach({
+    ...db.backend,
+    save: () => {
+      throw new Error("disk full");
     },
   });
-  const keys = Array.from({ length: 10000 }, (_, i) => String(i));
-  await store.warm(
-    keys,
-    () => turns < 2,
-    async () => {
-      turns++;
-    },
-  );
-  assert.equal(turns, 2);
-  await store.warm(
-    ["new"],
-    () => true,
-    async () => {},
-  );
-  assert.equal(store.read("another"), undefined);
-  assert.equal(directories, 1);
-  store.put("another", found);
-  assert.deepEqual(store.read("another"), found);
+  let changes = 0;
+  store.subscribe(() => changes++);
+  assert.throws(() => store.put("song", found), /disk full/);
+  assert.deepEqual(store.get(), {});
+  assert.equal(changes, 0);
 });

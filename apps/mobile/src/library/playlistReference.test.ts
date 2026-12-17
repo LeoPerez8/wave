@@ -20,7 +20,7 @@ const [{ PlaylistReferenceView, NativeActionTarget, NativeSongTarget, NativeSumm
         'export const View="view",processColor=()=>123,StyleSheet={absoluteFill:{}}',
       ),
       "@/localisation/localisation": stubModule(
-        'export const useLocalisation=()=>({strings:{itemActions:{labels:new Proxy({},{get:(_,key)=>key})},settings:{more:"Mais"},playlists:{cancel:"Cancelar"}}})',
+        'export const useLocalisation=()=>({language:"en",strings:{}})',
       ),
       "@/library/findLyricsAndGenre": stubModule("export const readMenuSound=async()=>false"),
       "@/library/dislikes": stubModule("export const useDislikedSongs=()=>new Set()"),
@@ -42,7 +42,9 @@ const [{ PlaylistReferenceView, NativeActionTarget, NativeSongTarget, NativeSumm
       "@/perf/perf": stubModule(
         "export const perfMark=(name,detail)=>globalThis.playlistReferenceTest.marks.push(name+detail)",
       ),
-      "@/playback/ActionsMenu": stubModule("export const openPlaylistActions=()=>{}"),
+      "@/playback/playTarget": stubModule(
+        "export const playTarget=(_,shuffle)=>globalThis.playlistReferenceTest.marks.push(shuffle?'shuffle':'play')",
+      ),
       "@/playback/itemActions": stubModule(
         'export const songMenuActions=(_,opts)=>[{action:"select",onPress:opts.onSelect}], useItemActions=(_,opts)=>[{action:"select",label:"Selecionar",onPress:opts.onSelect},{action:"fixSongs",waiting:true},{action:"deletePlaylist",label:"Excluir",destructive:true,onPress:()=>{}}]',
       ),
@@ -69,17 +71,23 @@ test("real row binding dispatches Select once, drops stale commands and records 
     );
   });
   const props = tree.root.findByType("native-menu" as never).props;
-  const { key, actions, delay } = JSON.parse(props.descriptor);
-  assert.deepEqual(actions, {
-    select: "Selecionar",
-    deletePlaylist: "Excluir",
-    more: "Mais",
-    cancel: "Cancelar",
-  });
+  const { key, plan, delay } = JSON.parse(props.descriptor);
+  // The whole plan, with no More or Cancel stub: Play and Shuffle, then Core's entries.
+  assert.deepEqual(plan.rows, [
+    { action: "play", label: "Play", destructive: false, enabled: true },
+    { action: "shuffle", label: "Shuffle", destructive: false, enabled: true },
+    { action: "select", label: "Selecionar", destructive: false, enabled: true },
+    { action: "fixSongs", label: "Fix Songs", destructive: false, enabled: false },
+    { action: "deletePlaylist", label: "Excluir", destructive: true, enabled: true },
+  ]);
+  assert.equal(key, plan.item + "/" + plan.revision);
   assert.equal(delay, 110);
-  const command = (gesture: number, binding = key) =>
-    props.onCommand({ nativeEvent: { binding, gesture, action: "select", atMs: 135 } });
+  const command = (gesture: number, item = plan.item, action = "select") =>
+    props.onCommand({
+      nativeEvent: { binding: key, item, revision: plan.revision, gesture, action, atMs: 135 },
+    });
   command(1, "old");
+  command(1, plan.item, "fixSongs");
   command(1);
   command(1);
   state.playlists = [];
@@ -93,8 +101,17 @@ test("real row binding dispatches Select once, drops stale commands and records 
   });
   assert.doesNotMatch(state.marks.join(" "), /private/);
   assert.ok(state.marks.some((mark) => mark.includes("longPressMenu")));
+  state.account = "one";
+  await command(5, plan.item, "shuffle");
+  assert.ok(state.marks.includes("shuffle"));
   await act(async () => tree.unmount());
 });
+/** Where a native menu command says it was drawn from: the descriptor's plan. */
+const drawn = (props: { [name: string]: unknown }) => {
+  const { key, plan } = JSON.parse(String(props.descriptor));
+  return { binding: key, item: plan.item, revision: plan.revision };
+};
+
 test("a recycled song cannot accept a late action after A to B to A or unmount", async () => {
   const calls: string[] = [];
   let tree!: ReactTestRenderer;
@@ -104,7 +121,6 @@ test("a recycled song cannot accept a late action after A to B to A or unmount",
       title: "same",
       description: "same",
       onOpen: () => {},
-      onMore: () => {},
       entries: [
         {
           action: "select",
@@ -120,20 +136,13 @@ test("a recycled song cannot accept a late action after A to B to A or unmount",
   });
   const current = () => tree.root.findByType("native-menu" as never).props;
   const first = current();
-  const command = {
-    nativeEvent: {
-      binding: JSON.parse(first.descriptor).key,
-      gesture: 1,
-      action: "select",
-      atMs: 30,
-    },
-  };
+  const command = { nativeEvent: { ...drawn(first), gesture: 1, action: "select", atMs: 30 } };
   await act(async () => tree.update(card("B")));
   await act(async () => tree.update(card("A")));
   first.onCommand(command);
   current().onCommand(command);
   const latest = current();
-  command.nativeEvent.binding = JSON.parse(latest.descriptor).key;
+  Object.assign(command.nativeEvent, drawn(latest));
   latest.onCommand(command);
   await act(async () => tree.unmount());
   latest.onCommand({ nativeEvent: { ...command.nativeEvent, gesture: 2 } });
@@ -149,7 +158,6 @@ test("restoring a removed action does not revive the previous binding", async ()
       title: "A",
       description: "A",
       onOpen() {},
-      onMore() {},
       entries: [
         {
           action: "favorite",
@@ -165,10 +173,20 @@ test("restoring a removed action does not revive the previous binding", async ()
     tree = create(card(false));
   });
   const current = () => tree.root.findByType("native-menu" as never).props;
-  const binding = JSON.parse(current().descriptor).key;
+  const { key: binding, plan } = JSON.parse(current().descriptor);
   await act(async () => tree.update(card(true)));
+  assert.equal(JSON.parse(current().descriptor).plan.rows[0].enabled, false);
   await act(async () => tree.update(card(false)));
-  current().onCommand({ nativeEvent: { binding, gesture: 3, action: "favorite" } });
+  assert.equal(JSON.parse(current().descriptor).plan.revision, plan.revision + 2);
+  current().onCommand({
+    nativeEvent: {
+      binding,
+      item: plan.item,
+      revision: plan.revision,
+      gesture: 3,
+      action: "favorite",
+    },
+  });
   assert.equal(count, 0);
   await act(async () => tree.unmount());
 });
@@ -182,7 +200,6 @@ test("a song action waits for the live row and drops deleted and superseded repl
         song: { id: 7, title: "A" } as import("@wave/client").SongRow,
         description: "A",
         onOpen() {},
-        onMore() {},
         onSelect() {
           calls.push(7);
         },
@@ -190,9 +207,11 @@ test("a song action waits for the live row and drops deleted and superseded repl
     );
   });
   const props = tree.root.findByType("native-menu" as never).props;
-  const binding = JSON.parse(props.descriptor).key;
+  const { key: binding, plan } = JSON.parse(props.descriptor);
   const select = (gesture: number) =>
-    props.onCommand({ nativeEvent: { binding, gesture, action: "select" } });
+    props.onCommand({
+      nativeEvent: { binding, item: plan.item, revision: plan.revision, gesture, action: "select" },
+    });
   await select(1);
   assert.deepEqual(calls, []);
   const pending = Promise.withResolvers<{ id: number }[]>();
@@ -221,7 +240,6 @@ test("paged songs publish Core actions before a read and a newly opened menu sup
         starred: false,
         facts: { albumId: 1, artistIds: [2] },
         onOpen() {},
-        onMore() {},
         onSelect() {
           selected = true;
         },
@@ -229,13 +247,29 @@ test("paged songs publish Core actions before a read and a newly opened menu sup
     );
   });
   const props = tree.root.findByType("native-menu" as never).props;
-  const { key: binding, actions, destructive, id } = JSON.parse(props.descriptor);
+  const { key: binding, plan, id } = JSON.parse(props.descriptor);
   assert.equal(id, 9);
-  assert.equal(actions.playNext, "playNext");
-  assert.equal(actions.select, "select");
-  assert.equal(actions.favorite, "favorite");
-  assert.ok(destructive.includes("delete"));
-  const reply = props.onCommand({ nativeEvent: { binding, gesture: 10, action: "select" } });
+  // Core's whole song plan, labelled from its catalogue, published before any hold.
+  const rows = new Map<string, { label: string; destructive: boolean }>(
+    plan.rows.map((row: { action: string; label: string; destructive: boolean }) => [
+      row.action,
+      row,
+    ]),
+  );
+  assert.equal(rows.get("playNext")?.label, "Play Next");
+  assert.equal(rows.get("favorite")?.label, "Favorite");
+  assert.ok(rows.has("select"));
+  assert.equal(rows.get("delete")?.destructive, true);
+  assert.ok(!rows.has("more") && !rows.has("cancel"));
+  const reply = props.onCommand({
+    nativeEvent: {
+      binding,
+      item: plan.item,
+      revision: plan.revision,
+      gesture: 10,
+      action: "select",
+    },
+  });
   props.onTiming({ nativeEvent: { binding, gesture: 11, phase: "open", atMs: 50 } });
   pending.resolve([{ id: 9 }]);
   await reply;

@@ -144,13 +144,19 @@ export function useCompactTitleTopList() {
  * title's tap to the list's opening place. [find] is the list's Find in
  * Playlist, null when it has no field. [onGoUp] hears the tap before the list moves.
  */
+/** What the compact title scrolls: Legend List, or a native list that answers the same (#2252). */
+export interface ScrollableList {
+  getState(): { readonly scroll: number; readonly scrollLength: number };
+  scrollToOffset(params: { offset: number; animated?: boolean }): unknown;
+}
+
 export function useCompactTitleList({
   list,
   find,
   scroll,
   onGoUp,
 }: {
-  list: RefObject<LegendListRef | null>;
+  list: RefObject<ScrollableList | null>;
   find: { readonly found: unknown; readonly openingOffset: number } | null;
   scroll: SharedValue<number>;
   onGoUp?: () => void;

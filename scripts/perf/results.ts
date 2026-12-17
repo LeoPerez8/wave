@@ -64,6 +64,23 @@ export type MeasuredStep = StepRecord & {
   /** Native activation through the committed selection. */
   readonly selectionLatencyMs?: number;
   readonly interactionMarks?: readonly string[];
+  readonly inputLoads?: readonly string[];
+  /** Performed a single tap. A drag can open a panel before the lift. */
+  readonly singleTap?: boolean;
+  /** Runner saw every touch of a burst anchored on its last input. */
+  readonly completeBurst?: boolean;
+  /** Gap between Next and Open, and queue sync to Open (ms). */
+  readonly skipToOpen?: { tapsMs: number; syncedMs: number };
+  readonly nativeLift?: { downMs: number; liftMs: number; handlerMs: number };
+  /** Both ends of a viewport revision on the JS clock. A missing end remains visible. */
+  readonly viewportMarks?: readonly { name: string; at: number; detail: string }[];
+  /** Only for --perfetto. A frame token without a display clock needs the trace's surface match. */
+  readonly pendingFrames?: readonly {
+    token: string;
+    window: string;
+    completedMs: number;
+    deadlineMs: number | null;
+  }[];
   readonly displayFrames?: readonly {
     token: string;
     atMs: number;
@@ -201,6 +218,11 @@ export const comparability = (before: RunRecord, after: RunRecord): string[] => 
     after.runner.playing === true ? "yes" : "no",
   ),
   ...differs("Perf build", before.perfBuild ? "yes" : "no", after.perfBuild ? "yes" : "no"),
+  ...differs(
+    "Payload size audit",
+    before.app?.payloadBytes === true,
+    after.app?.payloadBytes === true,
+  ),
   ...(reactCompilerOf(before) === "on" || reactCompilerOf(after) === "on"
     ? differs("React Compiler", reactCompilerOf(before), reactCompilerOf(after))
     : []),

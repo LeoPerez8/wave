@@ -63,6 +63,8 @@ import expo.modules.wavenative.playlists.PlaylistImageStore
 import expo.modules.wavenative.playlists.PlaylistReferenceView
 import expo.modules.wavenative.home.HomeViewportView
 import expo.modules.wavenative.playlists.PlaylistViewportView
+import expo.modules.wavenative.playlists.PlaylistViewportSources
+import expo.modules.wavenative.playlists.PlaylistUpdateRecord
 import expo.modules.wavenative.playlists.Square
 import expo.modules.wavenative.scan.KnownFile
 import expo.modules.wavenative.scan.LibraryScanner
@@ -193,17 +195,45 @@ class WaveNativeModule : Module() {
 
     View(HomeViewportView::class) {
       Name("HomeViewportView")
-      Events("onAction", "onContentHeight")
+      Events("onAction", "onWindow", "onTiming")
       Prop("snapshot") { view: HomeViewportView, snapshot: String? -> view.setSnapshot(snapshot) }
+      Prop("timing") { view: HomeViewportView, on: Boolean -> view.timing = on }
     }
 
     View(PlaylistViewportView::class) {
       Name("PlaylistViewportView")
-      Events("onCommand", "onTiming", "onRange")
-      Prop("rows") { view: PlaylistViewportView, json: String? -> view.publishRows(json) }
-      Prop("layout") { view: PlaylistViewportView, layout: String? -> view.setLayout(layout) }
-      Prop("menu") { view: PlaylistViewportView, json: String -> view.bindMenu(json) }
+      Prop("timing") { view: PlaylistViewportView, enabled: Boolean -> view.timed = enabled }
+      Events("onCommand", "onTiming", "onAnchor", "onOffset", "onNeedMenus")
+      Prop("source") { view: PlaylistViewportView, key: String? -> view.setSource(key) }
+      // React's children are the list's head and foot, carried as cells of its one RecyclerView.
+      GroupView<PlaylistViewportView> {
+        AddChildView { parent, child: android.view.View, index -> parent.addSlot(child, index) }
+        GetChildCount { parent -> parent.slotCount() }
+        GetChildViewAt { parent, index -> parent.slotAt(index) }
+        RemoveChildView { parent, child: android.view.View -> parent.removeSlot(child) }
+        RemoveChildViewAt { parent, index -> parent.removeSlotAt(index) }
+      }
+      AsyncFunction("scrollToOffset") { view: PlaylistViewportView, offset: Double, animated: Boolean ->
+        view.host.scrollToOffset((offset * view.resources.displayMetrics.density).toInt(), animated)
+      }.runOnQueue(Queues.MAIN)
+      AsyncFunction("scrollToFoot") { view: PlaylistViewportView, animated: Boolean ->
+        view.host.scrollToFoot(animated)
+      }.runOnQueue(Queues.MAIN)
     }
+
+    /**
+     * A native Playlists list's delta (#2252), converted and applied off the UI thread: its rows
+     * as typed columns, its order, mode and checks. The list showing [source] gets it diffed.
+     */
+    AsyncFunction("publishPlaylistViewport") { source: String, update: PlaylistUpdateRecord ->
+      val started = System.nanoTime()
+      val decoded = update.decode(context.resources.displayMetrics.density) ?: return@AsyncFunction false
+      PlaylistViewportSources.of(appContext, source).publish(decoded, (System.nanoTime() - started) / 1e6)
+      true
+    }
+
+    /** Forgets a list's dataset once its screen is gone; a JS reload forgets them all (OnDestroy). */
+    Function("releasePlaylistViewport") { source: String -> PlaylistViewportSources.release(appContext, source) }
 
     /**
      * Normalize Volume: decodes the Library file at [path] as the player does and measures its
@@ -733,6 +763,8 @@ class WaveNativeModule : Module() {
     }
 
     OnDestroy {
+      // Its native Playlists lists' datasets go with this React context (#2252).
+      PlaylistViewportSources.close(appContext)
       if (mediumCovers.isInitialized()) mediumCovers.value.close()
       preferredLanguages?.close()
       preferredLanguages = null

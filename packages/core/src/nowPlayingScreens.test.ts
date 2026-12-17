@@ -6,6 +6,7 @@ import {
   relatedTimingKind,
   nowPlayingPageSwipesEnabled,
   nowPlayingRelatedSwipeEnabled,
+  nowPlayingRelatedMount,
   settleRelatedRise,
   stepNowPlayingScreens,
   type NowPlayingScreens,
@@ -266,6 +267,60 @@ describe("nowPlayingRelatedSwipeEnabled", () => {
   test("only the player takes the drag: not the Queue, nor Related itself", () => {
     assert.equal(nowPlayingRelatedSwipeEnabled({ screens: queue, ...on }), false);
     assert.equal(nowPlayingRelatedSwipeEnabled({ screens: related, ...on }), false);
+  });
+});
+
+describe("nowPlayingRelatedMount", () => {
+  const rest = {
+    screen: "player",
+    moving: false,
+    warm: true,
+    ytMusic: true,
+    playing: true,
+  } as const;
+
+  test("warm, Related's panel and contents wait mounted, so a drag up shows them from its first frame; its reads wait for the drag", () => {
+    assert.deepEqual(nowPlayingRelatedMount(rest), { panel: true, contents: true, reads: false });
+  });
+
+  test("a drag up starts its reads", () => {
+    assert.deepEqual(nowPlayingRelatedMount({ ...rest, moving: true }), {
+      panel: true,
+      contents: true,
+      reads: true,
+    });
+  });
+
+  // #2247: what the first drag frame waits on JS to mount. Before, the contents mounted only once
+  // `moving` reached JS, a round-trip after the drag began: the panel rose empty for a frame or more.
+  test("warm, the drag's first frame mounts nothing: no JS round-trip before Related's contents follow", () => {
+    const before = nowPlayingRelatedMount(rest);
+    const during = nowPlayingRelatedMount({ ...rest, moving: true });
+    const mounts = (["panel", "contents"] as const).filter((part) => during[part] && !before[part]);
+    assert.deepEqual(mounts, []);
+  });
+
+  test("on Related, it stays mounted and reading, warm or not", () => {
+    assert.deepEqual(nowPlayingRelatedMount({ ...rest, screen: "related", warm: false }), {
+      panel: true,
+      contents: true,
+      reads: true,
+    });
+  });
+
+  test("released with the panes: a memory warning or the time after a close", () => {
+    assert.deepEqual(nowPlayingRelatedMount({ ...rest, warm: false }), {
+      panel: false,
+      contents: false,
+      reads: false,
+    });
+  });
+
+  test("with YouTube Music off, or nothing playing, nothing of Related stays", () => {
+    const none = { panel: false, contents: false, reads: false };
+    assert.deepEqual(nowPlayingRelatedMount({ ...rest, ytMusic: false }), none);
+    assert.deepEqual(nowPlayingRelatedMount({ ...rest, ytMusic: false, screen: "related" }), none);
+    assert.deepEqual(nowPlayingRelatedMount({ ...rest, playing: false, moving: true }), none);
   });
 });
 

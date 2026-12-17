@@ -123,6 +123,7 @@ describe("parseGfxinfo", () => {
       inputEventId: 77,
       intendedVsyncMs: 81_000_100,
       completedMs: 81_000_106,
+      vsyncId: "9001",
       deadlineMs: 81_000_116.666666,
       intervalMs: 8.333333,
       parts: { traversalMs: 0.5, drawMs: 1, syncMs: 0.4, issueMs: 1.5, gpuMs: 1 },
@@ -341,6 +342,12 @@ describe("parseRefreshRate", () => {
   it("falls back to the logical display's rate", () => {
     assert.equal(parseRefreshRate("    mRefreshRate=60.000004\n"), 60);
     assert.equal(parseRefreshRate("nothing here"), null);
+  });
+
+  it("reads the display info's render rate where neither is printed (Android 15 emulator, #2246)", () => {
+    const text = `    mBaseDisplayInfo=DisplayInfo{"Built-in Screen", displayId 0, real 1080 x 2400, appVsyncOff 1000000, presDeadline 16666666, mode 1, renderFrameRate 60.000004, defaultModeId 1}
+`;
+    assert.equal(parseRefreshRate(text), 60);
   });
 });
 
