@@ -22,7 +22,7 @@ const STRENGTH = {
   amplitude: 30,
   clump: 0.5,
   blur: 0.7,
-  maxAlpha: Number.isFinite(hashGrain) ? hashGrain : 0.2,
+  maxAlpha: Number.isFinite(hashGrain) ? hashGrain : 0.06,
 };
 
 const random = (seed: number) => {
