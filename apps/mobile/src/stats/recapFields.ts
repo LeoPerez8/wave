@@ -1,7 +1,6 @@
-import { ImageFormat, Skia } from "@shopify/react-native-skia";
+import { ImageFormat, loadData, Skia } from "@shopify/react-native-skia";
 import { hueRotateMatrix, recapTint, type RecapField, type RecapTint } from "@wave/core";
 import { useEffect, useMemo, useState } from "react";
-import { Image } from "react-native";
 
 import { appLog } from "@/log/appLog";
 import { useThemeColor } from "@/theme/useThemeColor";
@@ -32,9 +31,8 @@ const draw = async ({
   field,
   rotation,
 }: Pick<RecapTint, "field" | "rotation">): Promise<string> => {
-  const source = Image.resolveAssetSource(SOURCES[field]);
-  if (source === undefined) throw new Error(`The ${field} field has no asset`);
-  const image = Skia.Image.MakeImageFromEncoded(await Skia.Data.fromURI(source.uri));
+  // Skia resolves the bundled asset on the phone and on the canvas alike.
+  const image = await loadData(SOURCES[field], (data) => Skia.Image.MakeImageFromEncoded(data));
   if (image === null) throw new Error(`The ${field} field didn't decode`);
   try {
     const surface = Skia.Surface.Make(image.width(), image.height());
