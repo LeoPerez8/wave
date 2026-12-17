@@ -9,7 +9,7 @@ import { TileCheck } from "../CheckCell";
 import { CELL } from "../grid";
 import { useLocalisation } from "@/localisation/localisation";
 
-import { CardDetail, CardTile, CardTitle } from "./CardParts";
+import { CAPTION_TOP, CardDetail, CardTile, CardTitle } from "./CardParts";
 
 /**
  * A song tile's cover with a play disc (song rows have none) on its bottom-right corner: the disc is
@@ -64,7 +64,7 @@ type Props = {
   artworkUri?: string | undefined;
   /** The tile's width, a grid's column; the 104dp shelf tile by default. The disc and inset scale with it. */
   size?: number | undefined;
-  /** Space between the cover and the caption: 12dp unless given (the Library's compact shelf). */
+  /** Space between the cover and the caption: `CAPTION_TOP` unless given (the Library's compact shelf). */
   captionTop?: number | undefined;
   /** Read out instead of "<title>, song by <artist>" (a tile whose tap does something more particular). */
   label?: string | undefined;
@@ -82,7 +82,7 @@ export function SongCard({
   artist,
   artworkUri,
   size = TILE.size,
-  captionTop = CELL * 1.5,
+  captionTop = CAPTION_TOP,
   label,
   unavailable,
   onPress,

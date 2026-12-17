@@ -51,6 +51,7 @@ export const songRowPresentation = (
     trailingText: view.trailingText,
     explicit: view.badges.explicit,
     downloaded: view.badges.downloaded,
+    downloadedMark: view.downloadedMark,
     artworkUri:
       view.artwork.kind === "file"
         ? artworkUri(view.artwork.files, "thumbnail")

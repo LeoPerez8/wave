@@ -155,10 +155,22 @@ const useGroundTheme = (): { readonly theme: GradientTheme | null; readonly grou
   }, [scheme, ground, foreground, secondary, accent]);
 };
 
-const plainStops = (ground: string): GroundGradient => [
-  { color: ground, at: 0 },
-  { color: ground, at: 1 },
-];
+/**
+ * [palette]'s ground along [fade] for [theme] (Core's `groundGradient`), or [ground] plain while
+ * the theme's colours aren't plain hex.
+ */
+const themedStops = (
+  palette: ArtworkPalette | null,
+  theme: GradientTheme | null,
+  ground: string,
+  fade: GroundFade,
+): GroundGradient =>
+  theme === null
+    ? [
+        { color: ground, at: 0 },
+        { color: ground, at: 1 },
+      ]
+    : groundGradient(palette, theme, fade);
 
 /**
  * The ground for [palette] along [fade] (Core's `groundGradient`), toned so
@@ -171,10 +183,7 @@ export const useThemedGround = (
   fade: GroundFade,
 ): GroundGradient => {
   const { theme, ground } = useGroundTheme();
-  return useMemo(
-    () => (theme === null ? plainStops(ground) : groundGradient(palette, theme, fade)),
-    [palette, fade, theme, ground],
-  );
+  return useMemo(() => themedStops(palette, theme, ground, fade), [palette, fade, theme, ground]);
 };
 
 /**
@@ -192,12 +201,13 @@ export const useNowPlayingGround = (
   const tinted = usePageGradient() !== "off";
   const { theme, ground } = useGroundTheme();
   const shown = tinted ? palette : null;
-  return useMemo(() => {
-    if (theme === null) return plainGround(plainStops(ground));
-    return textEverywhere
-      ? plainGround(groundGradient(shown, theme, TEXT_EVERYWHERE))
-      : cornerGround(shown, theme);
-  }, [shown, textEverywhere, theme, ground]);
+  return useMemo(
+    () =>
+      textEverywhere || theme === null
+        ? plainGround(themedStops(shown, theme, ground, TEXT_EVERYWHERE))
+        : cornerGround(shown, theme),
+    [shown, textEverywhere, theme, ground],
+  );
 };
 
 /**

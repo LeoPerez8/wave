@@ -170,10 +170,16 @@ export interface SongRowView {
   /** Empty on a `oneLine` row with nothing but the album's credit to say. */
   readonly secondLine: string;
   /**
-   * The row is one line tall (an album's track credited as the album, `SongRowState.album`). It
-   * follows the credit alone, so a download or a missing file still shows its line under the title.
+   * The row is one line tall (an album's track credited as the album, `SongRowState.album`, that
+   * isn't unavailable). It follows the credit alone, so a download or a missing file still shows
+   * its line under the title.
    */
   readonly oneLine: boolean;
+  /**
+   * Where a downloaded song's mark sits: on its second line, or beside its title when a one-line
+   * row has no second line; null when it isn't downloaded.
+   */
+  readonly downloadedMark: "title" | "secondLine" | null;
   readonly trailingText: string;
   readonly badges: { readonly explicit: boolean; readonly downloaded: boolean };
   readonly artwork: SongRowArtwork;
@@ -335,6 +341,7 @@ export const songRowView = (source: SongListRowSource, state: SongRowState = {})
       title,
       secondLine: "",
       oneLine: false,
+      downloadedMark: null,
       trailingText: "",
       badges: { explicit: false, downloaded: false },
       artwork: { kind: "placeholder" },
@@ -385,15 +392,17 @@ export const songRowView = (source: SongListRowSource, state: SongRowState = {})
   const disabled =
     row.disabled || state.disabled === true || fileNotFound || selection === "disabled";
   const oneLine =
-    !queue && !row.unavailable && !state.kindLine && creditIsAlbums(baseCredit, state.album);
+    !queue && !unavailable && !state.kindLine && creditIsAlbums(baseCredit, state.album);
+  const secondLine = fileNotFound
+    ? text.row.fileNotFound
+    : (downloadLine ?? (oneLine ? "" : shownCredit));
   return {
     key: source.key ?? (source.occurrence ? `${row.key}:occurrence:${source.occurrence}` : row.key),
     recycleType: row.recycleType,
     title: row.title,
-    secondLine: fileNotFound
-      ? text.row.fileNotFound
-      : (downloadLine ?? (oneLine ? "" : shownCredit)),
+    secondLine,
     oneLine,
+    downloadedMark: !downloaded ? null : secondLine === "" ? "title" : "secondLine",
     trailingText,
     badges: { explicit: row.explicit, downloaded },
     artwork:

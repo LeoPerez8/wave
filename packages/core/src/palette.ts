@@ -524,8 +524,10 @@ export interface GroundLayers {
 }
 
 /** The stops of [a] and [b] together, each place once, top to bottom. */
-const sharedStops = (a: GroundGradient, b: GroundGradient): number[] =>
-  [...new Set([...a, ...b].map((stop) => stop.at))].sort((x, y) => x - y);
+const sharedStops = (
+  a: readonly { readonly at: number }[],
+  b: readonly { readonly at: number }[],
+): number[] => [...new Set([...a, ...b].map((stop) => stop.at))].sort((x, y) => x - y);
 
 /** [corner] at [weight] of its opacity. */
 const fadedCorner = (corner: GroundCorner, weight: number): GroundCorner => ({
@@ -552,9 +554,7 @@ const blendCorners = (
     else if (a.x !== b.x || a.y !== b.y || a.radiusX !== b.radiusX || a.radiusY !== b.radiusY) {
       blended.push(fadedCorner(a, 1 - amount), fadedCorner(b, amount));
     } else {
-      const places = [...new Set([...a.opacity, ...b.opacity].map((stop) => stop.at))].sort(
-        (x, y) => x - y,
-      );
+      const places = sharedStops(a.opacity, b.opacity);
       const alphaA = places.map((at) => cornerAlpha(a, at));
       const alphaB = places.map((at) => cornerAlpha(b, at));
       // Each colour weighs as much as it shows, so a fading corner doesn't tint the other.

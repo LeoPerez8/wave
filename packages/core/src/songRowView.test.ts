@@ -540,3 +540,25 @@ test("a one-line track keeps its height and shows a download or a missing file u
   assert.equal(gone.oneLine, true);
   assert.equal(gone.secondLine, "File not found");
 });
+
+test("an album's track that can't play now keeps its credit on a second line", () => {
+  const view = songRowView(
+    { kind: "library", song: albumTrack },
+    { ...onAlbum("Supercombo"), unavailable: true },
+  );
+  assert.equal(view.oneLine, false);
+  assert.equal(view.secondLine, "Supercombo");
+});
+
+test("a one-line track's downloaded mark sits beside its title, a two-line row's on its second line", () => {
+  const one = songRowView({ kind: "library", song: albumTrack }, onAlbum("Supercombo"));
+  assert.equal(one.badges.downloaded, true);
+  assert.equal(one.downloadedMark, "title");
+  const two = songRowView({ kind: "library", song: albumTrack });
+  assert.equal(two.downloadedMark, "secondLine");
+  const gone = songRowView(
+    { kind: "library", song: albumTrack },
+    { ...onAlbum("Supercombo"), fileNotFound: true },
+  );
+  assert.equal(gone.downloadedMark, null);
+});
