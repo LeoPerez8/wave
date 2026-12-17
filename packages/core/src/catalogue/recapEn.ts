@@ -54,6 +54,21 @@ export const recapEn = {
     month: "Your Recap is ready",
     year: "Your year in music is ready",
   } satisfies Record<RecapPeriod["kind"], string>,
+  posterTitles: ["Your year in music", "Your artist of the year", "Your album of the year"],
+  monthlyPosterTitles: [
+    "Your month in music",
+    "Your artist of the month",
+    "Your album of the month",
+  ],
+  sharePoster: "Share",
+  posterArtist: "Your top artist",
+  posterPlays: "Plays",
+  posterDiscoveries: "New artists",
+  posterHour: "Peak listening hour",
+  posterTime: (minutes: number) =>
+    minutes < 60
+      ? `You listened for ${minutes} min.`
+      : `You listened for ${Math.floor(minutes / 60)} h ${minutes % 60} min.`,
   tapToWatch: "Tap to watch",
   listenedIn: (period: RecapPeriod) => `In ${title(period)} you listened for`,
   minutes: (count: number) => plural("en", count, { one: "minute", other: "minutes" }),
