@@ -63,6 +63,8 @@ export const songRowPresentation = (
     trailing: !queueRow,
     disabled: view.disabled,
     progress: view.progress,
+    /** Search's lead song's availability and length, under its credit (`lead`). */
+    leadLine: view.leadLine,
     fileNotFound: view.fileNotFound,
     fileNotFoundIcon: view.fileNotFoundIcon,
     playing: view.playing,

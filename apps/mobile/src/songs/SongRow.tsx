@@ -2,6 +2,7 @@ import { RADIUS } from "@wave/core";
 import IconCircle from "@tabler/icons-react-native/IconCircle";
 import IconCircleArrowDownFilled from "@tabler/icons-react-native/IconCircleArrowDownFilled";
 import IconCircleCheckFilled from "@tabler/icons-react-native/IconCircleCheckFilled";
+import IconCloudDownload from "@tabler/icons-react-native/IconCloudDownload";
 import IconFileOff from "@tabler/icons-react-native/IconFileOff";
 import IconStarFilled from "@tabler/icons-react-native/IconStarFilled";
 import {
@@ -90,6 +91,8 @@ const NO_ACTIONS: readonly AccessibilityActionInfo[] = [];
 /** The trailing column: the length's width, or a ranking's plays in a wider one. */
 const TRAILING = { width: CELL * 5, textAlign: "right" } as const;
 const WIDE_TRAILING = { minWidth: CELL * 9, textAlign: "right" } as const;
+/** Search's lead song's cover (#2372): 72dp. */
+const LEAD_COVER = CELL * 9;
 
 /** One memoized song leaf. Its list owns all changing stores and menu planning. */
 export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRowActions) {
@@ -154,6 +157,19 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
   const fileIcon = (
     <IconFileOff size={FILE_MARK} color={tertiary} strokeWidth={ICON.button.stroke} />
   );
+  const check = props.selecting && (
+    <View className="items-center" style={{ width: grid.stateCell }}>
+      {props.checked ? (
+        <IconCircleCheckFilled size={ICON.button.size} color={accent} />
+      ) : (
+        <IconCircle size={ICON.button.size} color={tertiary} strokeWidth={ICON.button.stroke} />
+      )}
+    </View>
+  );
+  const content =
+    props.leading === "lead" ? (
+      <LeadSong {...props} check={check} star={glyph(highlight)} downloadedMark={glyph(accent)} />
+    ) : null;
   const row = (
     <Press
       accessibilityRole={props.accessibilityRole}
@@ -171,112 +187,107 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
       {...actions}
       depth={0.015}
     >
-      <View className="flex-row items-center" style={{ height: grid.row, gap: CELL * 1.5 }}>
-        {props.selecting && (
-          <View className="items-center" style={{ width: grid.stateCell }}>
-            {props.checked ? (
-              <IconCircleCheckFilled size={ICON.button.size} color={accent} />
+      {content ?? (
+        <View className="flex-row items-center" style={{ height: grid.row, gap: CELL * 1.5 }}>
+          {check}
+          {props.leading === "rankedCover" && (
+            <RankNumber rank={props.number} top={props.top} width={grid.rankCell} />
+          )}
+          {props.leading === "artwork" ||
+          props.leading === "cover" ||
+          props.leading === "rankedCover" ? (
+            props.fadedCover || props.dimmed ? (
+              <View style={{ opacity: DISABLED_COVER_OPACITY }}>
+                <Artwork uri={props.artworkUri} size={CELL * 5} radius={RADIUS.row} />
+              </View>
             ) : (
-              <IconCircle
-                size={ICON.button.size}
-                color={tertiary}
-                strokeWidth={ICON.button.stroke}
-              />
-            )}
-          </View>
-        )}
-        {props.leading === "rankedCover" && (
-          <RankNumber rank={props.number} top={props.top} width={grid.rankCell} />
-        )}
-        {props.leading === "artwork" ||
-        props.leading === "cover" ||
-        props.leading === "rankedCover" ? (
-          props.fadedCover || props.dimmed ? (
-            <View style={{ opacity: DISABLED_COVER_OPACITY }}>
               <Artwork uri={props.artworkUri} size={CELL * 5} radius={RADIUS.row} />
-            </View>
+            )
+          ) : !props.fileNotFound && props.number !== undefined ? (
+            <RankNumber rank={props.number} top={props.top} />
           ) : (
-            <Artwork uri={props.artworkUri} size={CELL * 5} radius={RADIUS.row} />
-          )
-        ) : !props.fileNotFound && props.number !== undefined ? (
-          <RankNumber rank={props.number} top={props.top} />
-        ) : (
-          <View className="items-center" style={{ width: grid.stateCell }}>
-            {props.fileNotFound && fileIcon}
-          </View>
-        )}
-        <View className="flex-1">
-          <View className="flex-row items-center" style={{ gap: CELL / 2 }}>
-            <View style={{ flexShrink: 1 }}>
-              {props.playing ? (
-                <PlayingTitle title={props.title} />
-              ) : (
-                <Text
-                  variant="body"
-                  weight={500}
-                  tone={
-                    props.fileNotFound || props.fadedCover || props.dimmed
-                      ? "secondary"
-                      : "foreground"
-                  }
-                  numberOfLines={1}
-                >
-                  {props.title}
-                </Text>
-              )}
-              {props.playing && <WavyUnderline />}
-            </View>
-            {props.explicit && <ExplicitBadge />}
-          </View>
-          <View className="flex-row items-center" style={{ gap: CELL / 2 }}>
-            {props.downloaded && (
-              <IconCircleArrowDownFilled size={STATE_MARK} color={glyph(accent)} />
-            )}
-            <Text variant="body" tone="secondary" numberOfLines={1} className="flex-1">
-              {props.secondLine}
-            </Text>
-          </View>
-          {props.progress !== null && (
-            <View className="bg-separator" style={{ height: 2, marginTop: CELL / 2 }}>
-              <View
-                className="bg-accent"
-                style={{ height: 2, width: `${Math.round(props.progress * 100)}%` }}
-              />
+            <View className="items-center" style={{ width: grid.stateCell }}>
+              {props.fileNotFound && fileIcon}
             </View>
           )}
+          <View className="flex-1">
+            <View className="flex-row items-center" style={{ gap: CELL / 2 }}>
+              <View style={{ flexShrink: 1 }}>
+                {props.playing ? (
+                  <PlayingTitle title={props.title} />
+                ) : (
+                  <Text
+                    variant="body"
+                    weight={500}
+                    tone={
+                      props.fileNotFound || props.fadedCover || props.dimmed
+                        ? "secondary"
+                        : "foreground"
+                    }
+                    numberOfLines={1}
+                  >
+                    {props.title}
+                  </Text>
+                )}
+                {props.playing && <WavyUnderline />}
+              </View>
+              {props.explicit && <ExplicitBadge />}
+            </View>
+            <View className="flex-row items-center" style={{ gap: CELL / 2 }}>
+              {props.downloaded && (
+                <IconCircleArrowDownFilled size={STATE_MARK} color={glyph(accent)} />
+              )}
+              <Text variant="body" tone="secondary" numberOfLines={1} className="flex-1">
+                {props.secondLine}
+              </Text>
+            </View>
+            {props.progress !== null && (
+              <View className="bg-separator" style={{ height: 2, marginTop: CELL / 2 }}>
+                <View
+                  className="bg-accent"
+                  style={{ height: 2, width: `${Math.round(props.progress * 100)}%` }}
+                />
+              </View>
+            )}
+          </View>
+          {props.fileNotFoundIcon === "trailing" && (
+            <View className="items-center" style={{ width: CELL * 3 }}>
+              {fileIcon}
+            </View>
+          )}
+          {props.trailing && (
+            <View className="items-center" style={{ width: CELL * 3 }}>
+              {props.starred && <IconStarFilled size={STATE_MARK} color={glyph(highlight)} />}
+            </View>
+          )}
+          {props.addedByInitial !== undefined ? (
+            <View className="flex-row items-center">
+              <MemberCircle initial={props.addedByInitial} photoUrl={props.addedByPhotoUrl} />
+              {props.addedByMore?.map((person, at) => (
+                <MemberCircle
+                  key={at}
+                  initial={person.initial}
+                  photoUrl={person.photoUrl}
+                  stacked
+                />
+              ))}
+            </View>
+          ) : (
+            props.reservesAddedBy === true && <View style={{ width: MEMBER_CIRCLE_ROW }} />
+          )}
+          {props.trailing && (
+            <Text
+              variant="footnote"
+              tone="secondary"
+              tabular
+              numberOfLines={1}
+              style={props.wideTrailing ? WIDE_TRAILING : TRAILING}
+            >
+              {props.trailingText}
+            </Text>
+          )}
         </View>
-        {props.fileNotFoundIcon === "trailing" && (
-          <View className="items-center" style={{ width: CELL * 3 }}>
-            {fileIcon}
-          </View>
-        )}
-        {props.trailing && (
-          <View className="items-center" style={{ width: CELL * 3 }}>
-            {props.starred && <IconStarFilled size={STATE_MARK} color={glyph(highlight)} />}
-          </View>
-        )}
-        {props.addedByInitial !== undefined ? (
-          <View className="flex-row items-center">
-            <MemberCircle initial={props.addedByInitial} photoUrl={props.addedByPhotoUrl} />
-            {props.addedByMore?.map((person, at) => (
-              <MemberCircle key={at} initial={person.initial} photoUrl={person.photoUrl} stacked />
-            ))}
-          </View>
-        ) : (
-          props.reservesAddedBy === true && <View style={{ width: MEMBER_CIRCLE_ROW }} />
-        )}
-        {props.trailing && (
-          <Text
-            variant="footnote"
-            tone="secondary"
-            tabular
-            numberOfLines={1}
-            style={props.wideTrailing ? WIDE_TRAILING : TRAILING}
-          >
-            {props.trailingText}
-          </Text>
-        )}
-      </View>
+      )}
     </Press>
   );
   const menu =
@@ -325,17 +336,98 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
 });
 
 /** The playing row's title: ember, easing to the secondary colour while the network holds it up. */
-function PlayingTitle({ title }: { title: string }) {
+function PlayingTitle({ title, lead = false }: { title: string; lead?: boolean }) {
   return (
     <Text
       animated
-      variant="body"
+      variant={lead ? "title3" : "body"}
       weight={500}
       tone="none"
-      numberOfLines={1}
+      numberOfLines={lead ? 3 : 1}
       style={usePlayingTitleStyle()}
     >
       {title}
     </Text>
+  );
+}
+
+/**
+ * Search's lone song shown once as its top result (Core's `searchLeadSong`, #2372): a 72dp
+ * cover (a cloud where a song not on the phone has none), its title on up to three lines, the
+ * credit, then whether it's downloaded and its length. Sizes itself: text wraps at large font
+ * scales rather than clipping.
+ */
+function LeadSong({
+  check,
+  star,
+  downloadedMark,
+  ...props
+}: SongRowPresentation & {
+  check: ReactNode;
+  /** The star's and the downloaded mark's colours, the disabled tone on an unavailable row. */
+  star: string;
+  downloadedMark: string;
+}) {
+  const secondary = useThemeColor("secondary");
+  const faded = props.fileNotFound || props.fadedCover || props.dimmed;
+  const cover =
+    props.artworkUri === undefined && !props.downloaded ? (
+      <View
+        className="items-center justify-center bg-fill"
+        style={{ width: LEAD_COVER, height: LEAD_COVER, borderRadius: RADIUS.tile }}
+      >
+        <IconCloudDownload size={CELL * 3.75} color={secondary} strokeWidth={ICON.button.stroke} />
+      </View>
+    ) : (
+      <Artwork uri={props.artworkUri} size={LEAD_COVER} radius={RADIUS.tile} />
+    );
+  return (
+    <View
+      className="flex-row items-start"
+      style={{ gap: CELL * 2, paddingTop: CELL, paddingBottom: CELL * 2 }}
+    >
+      {check}
+      {props.dimmed ? <View style={{ opacity: DISABLED_COVER_OPACITY }}>{cover}</View> : cover}
+      <View className="flex-1">
+        <View className="flex-row items-start" style={{ gap: CELL / 2 }}>
+          <View style={{ flexShrink: 1 }}>
+            {props.playing ? (
+              <PlayingTitle title={props.title} lead />
+            ) : (
+              <Text
+                variant="title3"
+                weight={500}
+                tone={faded ? "secondary" : "foreground"}
+                numberOfLines={3}
+              >
+                {props.title}
+              </Text>
+            )}
+            {props.playing && <WavyUnderline />}
+          </View>
+          {props.explicit && <ExplicitBadge />}
+        </View>
+        <Text variant="body" tone="secondary" style={{ marginVertical: CELL }}>
+          {props.secondLine}
+        </Text>
+        <View className="flex-row items-center" style={{ gap: CELL / 2 }}>
+          {props.downloaded && (
+            <IconCircleArrowDownFilled size={STATE_MARK} color={downloadedMark} />
+          )}
+          <Text variant="footnote" tone="secondary" tabular style={{ flexShrink: 1 }}>
+            {props.leadLine}
+          </Text>
+          {props.starred && <IconStarFilled size={STATE_MARK} color={star} />}
+        </View>
+        {props.progress !== null && (
+          <View className="bg-separator" style={{ height: 2, marginTop: CELL / 2 }}>
+            <View
+              className="bg-accent"
+              style={{ height: 2, width: `${Math.round(props.progress * 100)}%` }}
+            />
+          </View>
+        )}
+      </View>
+    </View>
   );
 }

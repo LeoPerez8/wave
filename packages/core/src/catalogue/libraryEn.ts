@@ -163,6 +163,10 @@ export const libraryEn = {
     explicit: "explicit",
     downloaded: "downloaded",
     notDownloaded: "not downloaded",
+    /** Search's lead song: whether it's on the phone, before its length. */
+    downloadedLine: "Downloaded",
+    notDownloadedLine: "Not downloaded",
+    unavailableLine: "Unavailable",
     unavailable: "unavailable",
     nowPlaying: "now playing",
   },

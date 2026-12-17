@@ -76,10 +76,14 @@ const itemSize = (row: ResultRow): number | undefined =>
 
 /** A song result as a song card's row: its 4dp cover, "Song · " before its artist. */
 const SONG_CARD = { leading: { kind: "cover" }, kindLine: true } as const;
+/** The lone song shown once as the top result (#2372): a large cover, its title on three lines. */
+const LEAD_CARD = { leading: { kind: "lead" }, kindLine: true } as const;
 
 const songEntry = (row: ResultRow): SongListEntry | null => {
   const song = songOf(row);
-  return song === null ? null : mixedSongEntry(song, SONG_CARD);
+  if (song === null) return null;
+  const lead = (row.type === "hit" || row.type === "ytSong") && row.lead === true;
+  return mixedSongEntry(song, lead ? LEAD_CARD : SONG_CARD);
 };
 
 const songItem = (row: ResultRow): TrackItem | null => {
