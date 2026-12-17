@@ -30,7 +30,10 @@ type Props = SelectableRowProps & {
   /** The bar's length as a share of the row (Core's `genreBarShare`). */
   share: number;
   height: number;
-  /** How far in from the row's end the count sits, under a column head set before a sort button. */
+  /**
+   * How far in from the row's end the count sits, under a column head set before a sort button;
+   * below 0 it reaches past a row that ends beside the A–Z spine.
+   */
   countInset?: number;
 };
 

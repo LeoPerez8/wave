@@ -217,8 +217,11 @@ type NameListProps<A> = {
   keyOf: (item: A) => string;
   /** What the selection bar acts on: the checked items, in list order. */
   target: (selected: readonly A[]) => ActionItems;
-  /** A row; [selection] tells it whether the list is selecting and what's checked. */
-  renderRow: (item: A, selection: ListSelection<A>) => ReactElement;
+  /**
+   * A row; [selection] tells it whether the list is selecting and what's checked, and
+   * [rowInset] how far in from the page margin the row ends beside the A–Z spine.
+   */
+  renderRow: (item: A, selection: ListSelection<A>, rowInset: number) => ReactElement;
   /**
    * Find in Artists or Genres ([of]): what finds each item ([by]). Its field
    * waits above the head until the list is pulled down, and narrows the list
@@ -271,7 +274,9 @@ function NameList<A>({
   const { legendProps } = useListScroll(find.initialOffset, true);
   const inset = find.found === null ? spine.rowInset : 0;
   const renderItem = useCallback(
-    ({ item }: { item: A }) => <SpineRow inset={inset}>{renderRow(item, selection)}</SpineRow>,
+    ({ item }: { item: A }) => (
+      <SpineRow inset={inset}>{renderRow(item, selection, inset)}</SpineRow>
+    ),
     [renderRow, selection, inset],
   );
 
@@ -404,13 +409,15 @@ export function GenresList({ empty }: { empty: string }) {
   const { fontScale } = useWindowDimensions();
   const rowHeight = genreRowHeight(fontScale);
   const renderGenre = useCallback(
-    (genre: GenreRow, selection: ListSelection<GenreRow>) => (
+    (genre: GenreRow, selection: ListSelection<GenreRow>, rowInset: number) => (
       <GenreBarRow
         name={genre.name}
         trackCount={genre.trackCount}
         share={genreBarShare(genre.trackCount, largest)}
         height={rowHeight}
-        countInset={ONE_LINE_ACTION_ROOM}
+        // The count sits under the column head, which ends before the sort button; the row
+        // itself may already end that far in beside the spine.
+        countInset={ONE_LINE_ACTION_ROOM - rowInset}
         {...selectableRow(
           genre,
           selection,

@@ -13,7 +13,7 @@ export interface SortableGenre {
   readonly trackCount: number;
 }
 
-/** A Genres order: a criterion, offered one way. */
+/** A Genres order: a criterion, and which way (Most songs is song count, descending). */
 export interface GenreSort {
   readonly key: "name" | "songCount";
   readonly descending: boolean;
@@ -29,9 +29,13 @@ const DEFAULT_GENRE_SORT = GENRE_SORTS[0]!;
 
 /** A fresh copy of [genres] in [sort]'s order. */
 export const sortGenres = <G extends SortableGenre>(genres: readonly G[], sort: GenreSort): G[] => {
+  const direction = sort.descending ? -1 : 1;
   const byName = (a: G, b: G) => compareStrings(a.sort, b.sort);
+  // Descending reverses the criterion only: ties keep name order.
   const compare =
-    sort.key === "name" ? byName : (a: G, b: G) => b.trackCount - a.trackCount || byName(a, b);
+    sort.key === "name"
+      ? (a: G, b: G) => direction * byName(a, b)
+      : (a: G, b: G) => direction * (a.trackCount - b.trackCount) || byName(a, b);
   // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh copy; Hermes lacks toSorted
   return [...genres].sort(compare);
 };
