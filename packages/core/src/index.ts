@@ -235,12 +235,16 @@ export { elapsedWavePath } from "./elapsedWave.ts";
 export type { ElapsedWave } from "./elapsedWave.ts";
 export {
   contrastRatio,
+  cornerGround,
   crossfadeGround,
+  groundColourAt,
   groundGradient,
+  groundTops,
   lyricsDimOpacity,
   NOW_PLAYING_FADE,
   PAGE_TOP_FADE,
   paletteGradient,
+  plainGround,
   sameGround,
   topButtonInk,
 } from "./palette.ts";
@@ -248,6 +252,8 @@ export type {
   ArtworkPalette,
   Gradient,
   GradientTheme,
+  Ground,
+  GroundCorner,
   GroundFade,
   GroundGradient,
   GroundLayers,
