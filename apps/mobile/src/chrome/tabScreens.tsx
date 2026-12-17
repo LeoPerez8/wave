@@ -60,8 +60,8 @@ import { attachedOnUi } from "./uiTabSwitch";
  * - Verdict simple: frozen (#1557: on the Xiaomi, an unfrozen Home's return took one UI frame of
  *   about 430 to 530 ms, frozen 150 to 180 ms). A new verdict changes this from the next start.
  *
- * Android defaults to `ui-switch`; `EXPO_PUBLIC_WAVE_TABS` can still select another layout for
- * controlled comparisons. Other platforms keep Core's default tab mode.
+ * Every platform keeps Core's default tab mode; `EXPO_PUBLIC_WAVE_TABS` opts a bundle into
+ * another layout, such as `ui-switch`, for controlled comparisons (#2346).
  */
 const TAB_PLATFORM = Platform.OS;
 

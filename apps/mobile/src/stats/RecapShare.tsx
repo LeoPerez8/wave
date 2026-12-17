@@ -2,80 +2,21 @@ import { useLocalisation } from "@/localisation/localisation";
 import { RADIUS, recapCardFileName, recapStoryBackground } from "@wave/core";
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { PixelRatio, Text, View } from "react-native";
+import { PixelRatio, View } from "react-native";
 
-import { CELL, grid } from "@/catalog/grid";
+import { CELL } from "@/catalog/grid";
 import { addScreenBackHandler } from "@/overlay/back";
 import { ImageCaptureContext, type ImageCapture } from "@/share/imageCapture";
-import { WaveMark } from "@/components/WaveMark";
 import { ShareDestinations } from "@/share/ShareDestinations";
 import { SharePreviewFrame } from "@/share/SharePreviewFrame";
 import type { ImageSource } from "@/share/shareImage";
 import { useImageShare } from "@/share/useImageShare";
-import { useThemeColor } from "@/theme/useThemeColor";
 
 const LOG_TAG = "RecapShare";
 
 /** The exported image's size in pixels: a Story's, 9:16. */
 const EXPORT_WIDTH_PX = 1080;
 const EXPORT_ASPECT = 16 / 9;
-
-/**
- * A slide as a 9:16 image: the slide on its colour, the Recap's title at the
- * top and Wave's mark at the bottom. `children` is the slide, drawn still
- * (no entrances) with images the snapshot can draw.
- */
-function RecapImage({
-  title,
-  colour,
-  width,
-  imageRef,
-  onLayout,
-  children,
-}: {
-  title: string;
-  colour: string;
-  width: number;
-  imageRef: ImageSource;
-  onLayout: () => void;
-  children: ReactNode;
-}) {
-  const { strings } = useLocalisation();
-  const unit = width / 100;
-  const ink = useThemeColor("on-recap");
-  return (
-    <View
-      ref={imageRef}
-      collapsable={false}
-      onLayout={onLayout}
-      style={{
-        width,
-        height: width * EXPORT_ASPECT,
-        backgroundColor: colour,
-        paddingHorizontal: grid.margin,
-        paddingTop: CELL * 4,
-        paddingBottom: CELL * 3,
-      }}
-    >
-      <Text numberOfLines={1} className="font-sans text-subheadline font-semibold text-on-recap">
-        {title} · {strings.recap.recap}
-      </Text>
-      <View className="flex-1" style={{ paddingVertical: CELL * 2 }}>
-        {children}
-      </View>
-      <View className="flex-row items-center" style={{ gap: unit * 1.5 }}>
-        <WaveMark size={unit * 6} colour={ink} />
-        <Text
-          allowFontScaling={false}
-          className="font-sans font-semibold text-on-recap"
-          style={{ fontSize: unit * 3.6 }}
-        >
-          Wave
-        </Text>
-      </View>
-    </View>
-  );
-}
 
 /**
  * Sharing a Recap slide: a preview of the slide as a 9:16 image over the
@@ -86,7 +27,7 @@ export function RecapSharePreview({
   title,
   colour,
   onClose,
-  children,
+  renderPoster,
 }: {
   /** The Recap's title: "September 2026". */
   title: string;
@@ -94,7 +35,7 @@ export function RecapSharePreview({
   colour: string;
   onClose: () => void;
   /** The slide to share. */
-  children: ReactNode;
+  renderPoster: (width: number) => ReactNode;
 }) {
   const { strings } = useLocalisation();
   const image: ImageSource = useRef(null);
@@ -154,15 +95,14 @@ export function RecapSharePreview({
               }}
             >
               <ImageCaptureContext.Provider value={capture}>
-                <RecapImage
-                  title={title}
-                  colour={colour}
-                  width={exportWidth}
-                  imageRef={image}
+                <View
+                  ref={image}
+                  collapsable={false}
                   onLayout={() => setLaidOut(true)}
+                  style={{ width: exportWidth, height: exportWidth * EXPORT_ASPECT }}
                 >
-                  {children}
-                </RecapImage>
+                  {renderPoster(exportWidth)}
+                </View>
               </ImageCaptureContext.Provider>
             </View>
           </View>

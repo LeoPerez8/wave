@@ -202,18 +202,18 @@ test("shared availability and announcements follow actual threshold, opened, Dec
     );
     replay.at(at(12));
     await replay.drain();
+    const november = { kind: "month", year: 2026, month: 11 } as const;
+    assert.deepEqual(replay.get(), [november, { kind: "month", year: 2026, month: 9 }]);
+    assert.deepEqual(announcementOnOpening(replay.get(), []), november);
+    replay.at(at(12, 18));
+    await replay.drain();
     assert.deepEqual(replay.get(), [
       { kind: "year", year: 2026 },
-      { kind: "month", year: 2026, month: 11 },
+      november,
       { kind: "month", year: 2026, month: 9 },
     ]);
     assert.deepEqual(announcementOnOpening(replay.get(), []), { kind: "year", year: 2026 });
-    assert.deepEqual(announcementOnOpening(replay.get(), ["2026"]), {
-      kind: "month",
-      year: 2026,
-      month: 11,
-    });
-    assert.equal(announcementOnOpening(replay.get(), ["2026", "2026-11"]), null);
+    assert.equal(announcementOnOpening(replay.get(), ["2026"]), null);
     Effect.runSync(
       replay.store.recordPlay({ ...history, startedAt: at(12, 31, 23, 45), listenedMs: 3 * hour }),
     );

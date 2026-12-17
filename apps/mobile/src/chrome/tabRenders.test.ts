@@ -84,8 +84,11 @@ const [{ renderTabScreens }, ui] = await loadWithStubs<
   ),
 });
 
-test("Android defaults to the native ui-switch tab host without perf gates", () => {
-  assert.equal(tabModeFor("android", undefined), "ui-switch");
+test("Android keeps Core's default tab mode unless a bundle opts into ui-switch (#2346)", () => {
+  // The fast-profile A/B (docs/performance/2254-fast-ab.md) found ui-switch slower than main.
+  assert.equal(tabModeFor("android", undefined), undefined);
+  assert.equal(tabModeFor("ios", undefined), undefined);
+  assert.equal(tabModeFor("android", "ui-switch"), "ui-switch");
   assert.equal(usesNativeTabHost("android", true), true);
   assert.equal(usesNativeTabHost("ios", true), false);
 });

@@ -1,7 +1,10 @@
-import { parseRecapId, recapId, recapToAnnounce, type RecapPeriod } from "./recap.ts";
+import { parseRecapId, periodOut, recapId, recapToAnnounce, type RecapPeriod } from "./recap.ts";
 
 /** The last discovered periods, available before a new session's history read. */
-export const parseKnownRecaps = (stored: string | null): readonly RecapPeriod[] | undefined => {
+export const parseKnownRecaps = (
+  stored: string | null,
+  now?: number,
+): readonly RecapPeriod[] | undefined => {
   if (stored === null) return undefined;
   try {
     const ids: unknown = JSON.parse(stored);
@@ -11,7 +14,8 @@ export const parseKnownRecaps = (stored: string | null): readonly RecapPeriod[] 
       if (typeof id !== "string") return undefined;
       const period = parseRecapId(id);
       if (period === null) return undefined;
-      periods.push(period);
+      // A previous version may have announced a year before the current release date.
+      if (now === undefined || periodOut(period) <= now) periods.push(period);
     }
     return periods;
   } catch {
