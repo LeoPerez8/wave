@@ -55,6 +55,8 @@ export const statsEn = {
   } satisfies Record<StatsPeriod, string>,
   countedHint: "Songs you listen to for more than 15 seconds are counted here.",
   plays,
+  /** A ranking's counted plays in its compact cell: "5×". `plays` is what TalkBack says. */
+  compactPlays: (count: number) => `${formatNumber("en", count)}×`,
   /** Home's Stats facts, listening first and then the library. */
   facts: {
     timeListened: "Time listened",

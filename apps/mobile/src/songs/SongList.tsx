@@ -21,6 +21,7 @@ import { listMounts } from "@wave/core";
 
 import { useSongRows, type SongRowsOptions } from "./useSongRows";
 import { useStagedRows } from "./stagedRows";
+import type { SongListEntry } from "./songListSources";
 
 export type { SongListSelection } from "./useSongRows";
 
@@ -62,6 +63,9 @@ export type SongListProps<T> = Omit<
  * the first disc's sits 24dp under the album's head.
  */
 const discHeadHeight = (index: number): number => (index === 0 ? CELL * 6 : CELL * 8);
+
+/** Search's lead song (#2372): its title wraps to three lines, so the row sizes itself. */
+const isLead = (entry: SongListEntry): boolean => entry.state?.leading?.kind === "lead";
 
 /** The list owns subscriptions. Recycled leaves receive primitive display props and stable actions. */
 export function SongList<T>({
@@ -148,7 +152,9 @@ export function SongList<T>({
           const entry = song(item);
           return entry === null
             ? `slot:${slotType?.(item) ?? "custom"}`
-            : model.identity(entry.source).recycleType;
+            : isLead(entry)
+              ? "leadSong"
+              : model.identity(entry.source).recycleType;
         }}
         getFixedItemSize={(item, index) => {
           const entry = song(item);
@@ -158,7 +164,9 @@ export function SongList<T>({
               : slotSize(item)
             : entry.source.kind === "discHeader"
               ? discHeadHeight(index)
-              : grid.row;
+              : isLead(entry)
+                ? undefined
+                : grid.row;
         }}
       />
       {spine?.show && (

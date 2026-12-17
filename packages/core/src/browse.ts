@@ -1,6 +1,7 @@
 /**
  * Browsing rules for the Library's lists and detail screens: the letter a row
- * is filed under on the A–Z spine, and which of an artist's albums are their own.
+ * is filed under on the A–Z spine, how long a genre's bar is, and which of an
+ * artist's albums are their own.
  */
 
 import { compareStrings } from "./library.ts";
@@ -32,6 +33,30 @@ export const alphabetIndex = (sortKeys: readonly string[]): readonly IndexEntry[
   });
   return entries;
 };
+
+/**
+ * The shortest bar Library › Genres draws for a genre with any song, as a
+ * share of the largest genre's: a genre of one song in a Library of hundreds
+ * still shows a mark.
+ */
+export const GENRE_BAR_FLOOR = 0.02;
+
+/**
+ * The scale of Library › Genres' bars: the largest genre's song count, read
+ * from every genre in the Library so it holds while Find narrows the list.
+ */
+export const largestGenre = (genres: readonly { readonly trackCount: number }[]): number =>
+  genres.reduce((largest, genre) => Math.max(largest, genre.trackCount), 0);
+
+/**
+ * A genre's bar as a share (0–1) of the row's width: its song count over the
+ * [largest] genre's, at least `GENRE_BAR_FLOOR` when it has a song, and none
+ * when it has none.
+ */
+export const genreBarShare = (trackCount: number, largest: number): number =>
+  trackCount <= 0 || largest <= 0
+    ? 0
+    : Math.min(1, Math.max(GENRE_BAR_FLOOR, trackCount / largest));
 
 /** What `artistAlbums` needs to know about an album. */
 export interface ArtistAlbum {

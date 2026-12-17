@@ -49,6 +49,7 @@ import {
   type TrackItem,
 } from "@/playback/actionTargets";
 import {
+  leadSongOf,
   lyricsSkipIds,
   namedSongOnTop,
   namesTopSong,
@@ -367,6 +368,9 @@ const SearchContent = memo(function SearchContent({
     () => (filterCounts === null ? NO_FILTERS : searchFilterSections(filters, filterCounts)),
     [filterCounts, filters],
   );
+  // The lone song shown once as the top result, held for its query so songs found later
+  // don't reshape the row under the finger (Core's `searchLeadSong`, #2372).
+  const [heldLead] = useState(() => ({ query: "", lead: null as string | null }));
   const rows = useMemo(() => {
     if (results === null || parts === null) return [];
     const ytFound =
@@ -391,6 +395,7 @@ const SearchContent = memo(function SearchContent({
         onlineLyricsStatus,
         sections,
         parts,
+        heldLead.query === query ? heldLead.lead : null,
       );
     // With nothing found, the library's line stays and Lyrics says why it has nothing online.
     const ours =
@@ -413,7 +418,16 @@ const SearchContent = memo(function SearchContent({
     ytBlock,
     sections,
     parts,
+    heldLead,
   ]);
+  useLayoutEffect(() => {
+    const lead = leadSongOf(rows);
+    // Kept once shown for the query; a new query starts over.
+    if (heldLead.query !== query || lead !== null) {
+      heldLead.query = query;
+      heldLead.lead = lead;
+    }
+  }, [rows, query, heldLead]);
 
   // Song results can be selected. The selection lives here, not in the list,
   // so a new query (or none matching) keeps it: checked songs that drop out of

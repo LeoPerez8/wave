@@ -13,6 +13,8 @@ import {
   artistFindText,
   genreFindText,
   favoriteOwners,
+  genreBarShare,
+  largestGenre,
   narrowToFavorites,
   type FindableListKind,
   type PlaylistFindText,
@@ -23,8 +25,8 @@ import { useWindowDimensions, View } from "react-native";
 import { AlphabetSpine } from "@/catalog/AlphabetSpine";
 import { ArtistCardRow } from "@/catalog/cards/ArtistCard";
 import { CatalogLine } from "@/catalog/CatalogLine";
+import { GenreBarRow, genreRowHeight } from "@/catalog/GenreBarRow";
 import { CELL, grid } from "@/catalog/grid";
-import { NameRow } from "@/catalog/NameRow";
 import { useChromeInset } from "@/chrome/chrome";
 import { EmptyState } from "@/components/EmptyState";
 import { FilterPill } from "@/components/FilterPill";
@@ -32,7 +34,7 @@ import { Text } from "@/components/Text";
 import { ScanProgressBanner } from "@/components/ScanProgressBanner";
 import { openArtistActions, openGenreActions } from "@/playback/ActionsMenu";
 import type { ActionItems } from "@/playback/actionTargets";
-import { selectableRow, type SelectableRowProps } from "@/selection/selectableRow";
+import { selectableRow } from "@/selection/selectableRow";
 import { useListSelection, type ListSelection } from "@/selection/useListSelection";
 
 import {
@@ -56,11 +58,21 @@ import type { AlbumRow, ArtistRow, GenreRow } from "@wave/client";
 import { openArtist, openGenre } from "./routes";
 import { useSpine } from "./useSpine";
 
-function ListHead({ line }: { line: string }) {
+/** A list's count line, with its count column's head at the end when it has one ([column]). */
+function ListHead({ line, column }: { line: string; column?: string | undefined }) {
   return (
     <View style={{ paddingBottom: CELL }}>
       <ScanProgressBanner />
-      <CatalogLine>{line}</CatalogLine>
+      {column === undefined ? (
+        <CatalogLine>{line}</CatalogLine>
+      ) : (
+        <View className="flex-row justify-between" style={{ gap: CELL * 1.5 }}>
+          <View className="flex-1">
+            <CatalogLine>{line}</CatalogLine>
+          </View>
+          <CatalogLine>{column}</CatalogLine>
+        </View>
+      )}
     </View>
   );
 }
@@ -108,14 +120,16 @@ const pillAside = (favorites: FavoritesNarrowing | undefined): ReactNode =>
 /** The count line, then [favorites.empty] under it when the pill leaves nothing. */
 function CountHead({
   line,
+  column,
   shown,
   favorites,
 }: {
   line: string;
+  column?: string | undefined;
   shown: number;
   favorites: FavoritesNarrowing | undefined;
 }) {
-  const count = <ListHead line={line} />;
+  const count = <ListHead line={line} column={column} />;
   if (favorites === undefined || favorites.owners === null || shown > 0) return count;
   return (
     <>
@@ -185,6 +199,10 @@ type NameListProps<A> = {
   findIn?: { readonly of: FindableListKind; readonly by: (item: A) => PlaylistFindText | null };
   /** The Favorites pill beside the Find field; [items] are what it leaves. */
   favorites?: FavoritesNarrowing;
+  /** Every row's height; a track row's 56dp unless the rows say otherwise. */
+  rowHeight?: number;
+  /** The head of the rows' count column, at the end of the count line (Genres' "Songs"). */
+  column?: string;
 };
 
 const unfindable = (): null => null;
@@ -200,6 +218,8 @@ function NameList<A>({
   renderRow,
   findIn,
   favorites,
+  rowHeight = grid.row,
+  column,
 }: NameListProps<A>) {
   const { strings } = useLocalisation();
   const list = useRef<LegendListRef>(null);
@@ -220,6 +240,7 @@ function NameList<A>({
   const head = (
     <CountHead
       line={strings.library.kindCounts[noun](items.length)}
+      column={column}
       shown={items.length}
       favorites={favorites}
     />
@@ -237,8 +258,8 @@ function NameList<A>({
         keyExtractor={keyOf}
         renderItem={renderItem}
         extraData={selection}
-        estimatedItemSize={grid.row}
-        getFixedItemSize={() => grid.row}
+        estimatedItemSize={rowHeight}
+        getFixedItemSize={() => rowHeight}
         recycleItems
         contentContainerStyle={{
           paddingLeft: grid.margin,
@@ -328,28 +349,36 @@ const findGenres = {
   by: (genre: GenreRow): PlaylistFindText => genreFindText(genre.name),
 } as const;
 const genresOf = (genres: readonly GenreRow[]): ActionItems => ({ kind: "genre", items: genres });
-/** A genre's row, its song count in the language Wave reads in. */
-function GenreNameRow({ genre, ...press }: { genre: GenreRow } & SelectableRowProps) {
-  const { strings } = useLocalisation();
-  return (
-    <NameRow name={genre.name} detail={strings.library.songCount(genre.trackCount)} {...press} />
-  );
-}
 
-const renderGenre = (genre: GenreRow, selection: ListSelection<GenreRow>) => (
-  <GenreNameRow
-    genre={genre}
-    {...selectableRow(
-      genre,
-      selection,
-      () => openGenre(genre.id, genre),
-      (options) => openGenreActions(genre, options),
-    )}
-  />
-);
-
+/**
+ * Library › Genres: each genre with its song count under a "Songs" column and
+ * a bar as long as it is relative to the Library's largest genre. The scale is
+ * read from every genre once per Library change, so Find narrowing the list
+ * keeps it.
+ */
 export function GenresList({ empty }: { empty: string }) {
+  const { strings } = useLocalisation();
   const genres = useGenres();
+  const largest = useMemo(() => largestGenre(genres), [genres]);
+  const { fontScale } = useWindowDimensions();
+  const rowHeight = genreRowHeight(fontScale);
+  const renderGenre = useCallback(
+    (genre: GenreRow, selection: ListSelection<GenreRow>) => (
+      <GenreBarRow
+        name={genre.name}
+        trackCount={genre.trackCount}
+        share={genreBarShare(genre.trackCount, largest)}
+        height={rowHeight}
+        {...selectableRow(
+          genre,
+          selection,
+          () => openGenre(genre.id, genre),
+          (options) => openGenreActions(genre, options),
+        )}
+      />
+    ),
+    [largest, rowHeight],
+  );
   useScreenContent(libraryQueryHasContent("genres"));
   if (!libraryQueryHasContent("genres"))
     return <LibraryReadFeedback queryKey="genres" list="genres" shape="genres" scan />;
@@ -363,6 +392,8 @@ export function GenresList({ empty }: { empty: string }) {
       target={genresOf}
       renderRow={renderGenre}
       findIn={findGenres}
+      rowHeight={rowHeight}
+      column={strings.library.genreSongsColumn}
     />
   );
 }
