@@ -123,6 +123,7 @@ const morning = {
   trackCount: 1,
   durationMs: 100,
   unavailableCount: 0,
+  unknownLengthCount: 0,
   thumbPaths: [],
   artworkPaths: [],
   hasImage: false,

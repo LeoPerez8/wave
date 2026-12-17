@@ -120,6 +120,7 @@ const playlist = (id: number): PlaylistRow => ({
   trackCount: 3,
   durationMs: 0,
   unavailableCount: 0,
+  unknownLengthCount: 0,
   artworkPaths: [],
   hasImage: false,
   thumbPaths: ["https://example.com/private", "/local"],

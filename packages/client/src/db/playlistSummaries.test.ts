@@ -292,6 +292,7 @@ describe("Library › Playlists while one playlist fills", () => {
       trackCount: 3,
       durationMs: 400_000,
       unavailableCount: 0,
+      unknownLengthCount: 1,
     });
   });
 
@@ -517,6 +518,7 @@ describe("selectPlaylistTotals", () => {
       trackCount: 4,
       durationMs: 2_002.5,
       unavailableCount: 0,
+      unknownLengthCount: 1,
     });
   });
 });
