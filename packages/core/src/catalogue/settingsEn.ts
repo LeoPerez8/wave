@@ -530,6 +530,26 @@ export const settingsEn = {
   removeDislikeOf: (title: string) => `Remove dislike, ${title}`,
   settings: "Settings",
   crossfade: "Crossfade",
+  /** Playback's switch that joins songs on the beat and keeps albums gapless. */
+  smartCrossfade: "Smart Crossfade",
+  smartCrossfadeLine: "Consecutive tracks on the same disc play without gaps. Other songs join on the beat.",
+  /** The beats slider's label, with Smart Crossfade on. */
+  nextSongEnters: "Next Song Enters",
+  /** The beats slider's value: where the next song's first beat lands. */
+  beatOffsetValue: (beats: number) =>
+    beats === 0
+      ? "On the beat"
+      : `${Math.abs(beats)} ${plural("en", Math.abs(beats), { one: "beat", other: "beats" })} ${beats < 0 ? "early" : "late"}`,
+  /** The picture's two lanes under the beats slider. */
+  beatLanePlaying: "Playing",
+  beatLaneNext: "Next",
+  smartCrossfadeNote: (beats: number) =>
+    (beats < 0
+      ? "The songs overlap as one fades into the next. "
+      : beats > 0
+        ? "A pause separates the songs. "
+        : "The next song starts on the next beat of the current song. ") +
+    "If the beat is unclear or tempos differ too much, each beat counts as half a second. Skipping changes songs immediately.",
   asASongEndsOnItsOwn:
     "As a song ends on its own, the next one fades in over it for this long. Skipping or picking a song switches at once. Off plays songs back to back, without a gap.",
   dontPlayExplicit: "Don't play explicit",

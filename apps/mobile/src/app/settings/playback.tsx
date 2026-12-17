@@ -12,6 +12,14 @@ import { setContinueQueue, useContinueQueue } from "@/settings/continueQueue";
 import { CROSSFADE, setCrossfadeSeconds, useCrossfadeSeconds } from "@/settings/crossfade";
 import { setDontPlayExplicit, useDontPlayExplicit } from "@/settings/dontPlayExplicit";
 import { setNormalizeVolume, useNormalizeVolume } from "@/settings/normalizeVolume";
+import { BeatJoinPicture } from "@/settings/BeatJoinPicture";
+import {
+  BEAT_OFFSET,
+  setBeatOffset,
+  setSmartCrossfade,
+  useBeatOffset,
+  useSmartCrossfade,
+} from "@/settings/smartCrossfade";
 import {
   SettingsPageRow,
   SettingsPageScreen,
@@ -31,6 +39,8 @@ export default function PlaybackSettingsScreen() {
   const { strings } = useLocalisation();
   useScreenContent(true);
   const seconds = useCrossfadeSeconds();
+  const smart = useSmartCrossfade();
+  const beats = useBeatOffset();
   const skipExplicit = useDontPlayExplicit();
   const normalize = useNormalizeVolume();
   const continueQueue = useContinueQueue();
@@ -40,15 +50,37 @@ export default function PlaybackSettingsScreen() {
     <SettingsPageScreen page="playback">
       <View>
         <SettingsSectionHeading>{strings.settings.playbackTransitionsHead}</SettingsSectionHeading>
-        <SettingsSlider
-          label={strings.settings.crossfade}
-          value={seconds}
-          range={CROSSFADE}
-          format={(value) => (value === 0 ? strings.settings.off : `${value} s`)}
-          onChange={setCrossfadeSeconds}
+        <SettingsSwitch
+          label={strings.settings.smartCrossfade}
+          line={strings.settings.smartCrossfadeLine}
+          value={smart}
+          onValueChange={setSmartCrossfade}
         />
         <Hairline />
-        <SettingsNote>{strings.settings.asASongEndsOnItsOwn}</SettingsNote>
+        {smart ? (
+          <>
+            <SettingsSlider
+              label={strings.settings.nextSongEnters}
+              value={beats}
+              range={BEAT_OFFSET}
+              format={strings.settings.beatOffsetValue}
+              onChange={setBeatOffset}
+            />
+            <BeatJoinPicture offset={beats} />
+          </>
+        ) : (
+          <SettingsSlider
+            label={strings.settings.crossfade}
+            value={seconds}
+            range={CROSSFADE}
+            format={(value) => (value === 0 ? strings.settings.off : `${value} s`)}
+            onChange={setCrossfadeSeconds}
+          />
+        )}
+        <Hairline />
+        <SettingsNote>
+          {smart ? strings.settings.smartCrossfadeNote(beats) : strings.settings.asASongEndsOnItsOwn}
+        </SettingsNote>
       </View>
       <View>
         <SettingsSectionHeading>{strings.settings.playbackSongFiltersHead}</SettingsSectionHeading>
