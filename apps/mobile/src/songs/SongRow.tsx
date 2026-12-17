@@ -217,28 +217,7 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
             </View>
           )}
           <View className="flex-1">
-            <View className="flex-row items-center" style={{ gap: CELL / 2 }}>
-              <View style={{ flexShrink: 1 }}>
-                {props.playing ? (
-                  <PlayingTitle title={props.title} />
-                ) : (
-                  <Text
-                    variant="body"
-                    weight={500}
-                    tone={
-                      props.fileNotFound || props.fadedCover || props.dimmed
-                        ? "secondary"
-                        : "foreground"
-                    }
-                    numberOfLines={1}
-                  >
-                    {props.title}
-                  </Text>
-                )}
-                {props.playing && <WavyUnderline />}
-              </View>
-              {props.explicit && <ExplicitBadge />}
-            </View>
+            <SongTitle {...props} />
             <View className="flex-row items-center" style={{ gap: CELL / 2 }}>
               {props.downloaded && (
                 <IconCircleArrowDownFilled size={STATE_MARK} color={glyph(accent)} />
@@ -247,14 +226,7 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
                 {props.secondLine}
               </Text>
             </View>
-            {props.progress !== null && (
-              <View className="bg-separator" style={{ height: 2, marginTop: CELL / 2 }}>
-                <View
-                  className="bg-accent"
-                  style={{ height: 2, width: `${Math.round(props.progress * 100)}%` }}
-                />
-              </View>
-            )}
+            {props.progress !== null && <ProgressBar progress={props.progress} />}
           </View>
           {props.fileNotFoundIcon === "trailing" && (
             <View className="items-center" style={{ width: CELL * 3 }}>
@@ -358,6 +330,57 @@ function PlayingTitle({ title, lead = false }: { title: string; lead?: boolean }
 }
 
 /**
+ * A song row's title and explicit badge: ember and underlined while playing, else in the
+ * secondary tone when the row is faded (its file is gone, its cover faded or the row dimmed).
+ * The lead's title is larger and wraps to three lines.
+ */
+function SongTitle({
+  title,
+  playing,
+  explicit,
+  fileNotFound,
+  fadedCover,
+  dimmed,
+  lead = false,
+}: Pick<
+  SongRowPresentation,
+  "title" | "playing" | "explicit" | "fileNotFound" | "fadedCover" | "dimmed"
+> & { lead?: boolean }) {
+  return (
+    <View
+      className={lead ? "flex-row items-start" : "flex-row items-center"}
+      style={{ gap: CELL / 2 }}
+    >
+      <View style={{ flexShrink: 1 }}>
+        {playing ? (
+          <PlayingTitle title={title} lead={lead} />
+        ) : (
+          <Text
+            variant={lead ? "title3" : "body"}
+            weight={500}
+            tone={fileNotFound || fadedCover || dimmed ? "secondary" : "foreground"}
+            numberOfLines={lead ? 3 : 1}
+          >
+            {title}
+          </Text>
+        )}
+        {playing && <WavyUnderline />}
+      </View>
+      {explicit && <ExplicitBadge />}
+    </View>
+  );
+}
+
+/** How far the song has downloaded: an accent bar on the separator, under the row's text. */
+function ProgressBar({ progress }: { progress: number }) {
+  return (
+    <View className="bg-separator" style={{ height: 2, marginTop: CELL / 2 }}>
+      <View className="bg-accent" style={{ height: 2, width: `${Math.round(progress * 100)}%` }} />
+    </View>
+  );
+}
+
+/**
  * Search's lone song shown once as its top result (Core's `searchLeadSong`, #2372): a 72dp
  * cover (a cloud where a song not on the phone has none), its title on up to three lines, the
  * credit, then whether it's downloaded and its length. Sizes itself: text wraps at large font
@@ -375,7 +398,6 @@ function LeadSong({
   downloadedMark: string;
 }) {
   const secondary = useThemeColor("secondary");
-  const faded = props.fileNotFound || props.fadedCover || props.dimmed;
   const cover =
     props.artworkUri === undefined && !props.downloaded ? (
       <View
@@ -395,24 +417,7 @@ function LeadSong({
       {check}
       {props.dimmed ? <View style={{ opacity: DISABLED_COVER_OPACITY }}>{cover}</View> : cover}
       <View className="flex-1">
-        <View className="flex-row items-start" style={{ gap: CELL / 2 }}>
-          <View style={{ flexShrink: 1 }}>
-            {props.playing ? (
-              <PlayingTitle title={props.title} lead />
-            ) : (
-              <Text
-                variant="title3"
-                weight={500}
-                tone={faded ? "secondary" : "foreground"}
-                numberOfLines={3}
-              >
-                {props.title}
-              </Text>
-            )}
-            {props.playing && <WavyUnderline />}
-          </View>
-          {props.explicit && <ExplicitBadge />}
-        </View>
+        <SongTitle {...props} lead />
         <Text variant="body" tone="secondary" style={{ marginVertical: CELL }}>
           {props.secondLine}
         </Text>
@@ -425,14 +430,7 @@ function LeadSong({
           </Text>
           {props.starred && <IconStarFilled size={STATE_MARK} color={star} />}
         </View>
-        {props.progress !== null && (
-          <View className="bg-separator" style={{ height: 2, marginTop: CELL / 2 }}>
-            <View
-              className="bg-accent"
-              style={{ height: 2, width: `${Math.round(props.progress * 100)}%` }}
-            />
-          </View>
-        )}
+        {props.progress !== null && <ProgressBar progress={props.progress} />}
       </View>
     </View>
   );

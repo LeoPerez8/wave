@@ -10,7 +10,7 @@ import { CheckCell } from "./CheckCell";
 import { CELL, grid } from "./grid";
 
 /** global.css's body line, which `grid.row` holds at font scale 1. */
-const BODY_LINE = 22;
+const BODY_LINE = titleLineHeight(1);
 /** The bar's thickness, and its space from the name above and the row's foot below. */
 const BAR = 1;
 const BAR_TOP = CELL * 1.25;

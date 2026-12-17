@@ -121,8 +121,7 @@ import {
 } from "./actionTargets";
 import { addToQueue, playNext, queueDiscoverSongs, removeQueueEntries } from "./actions";
 import { entriesOnce } from "./menuOnce";
-import { menuDestination } from "./menuDestinations";
-import type { MenuDestination } from "@/overlay/MenuRow";
+import { trackDestination, type MenuDestination } from "./menuDestinations";
 import { goToArtistPress } from "./goToArtistPress";
 import { startMagicQueue } from "./MagicQueue";
 import { runMagicQueueStart } from "./magicQueueStart";
@@ -146,7 +145,7 @@ export interface ActionEntry {
    * drawn faded, and a tap does nothing.
    */
   readonly waiting?: boolean | undefined;
-  /** One song's Go to Album or Go to Artist: where it leads (`menuDestination`, #2377). */
+  /** One song's Go to Album or Go to Artist: where it leads (`trackDestination`, #2377). */
   readonly destination?: MenuDestination | undefined;
 }
 
@@ -449,13 +448,18 @@ const playlistCollaborationFacts = (
 const actionEntries = <A extends { readonly id: number; readonly name: string }>(
   planned: readonly ItemActionEntry<A>[],
   press: (entry: ItemActionEntry<A>) => () => void,
-): ActionEntry[] =>
-  planned.map((entry) => ({
-    action: entry.action,
-    label: currentLocalisation().strings.itemActions.labels[entry.action],
-    onPress: press(entry),
-    destructive: isDestructiveAction(entry.action),
-  }));
+): ActionEntry[] => planned.map((entry) => actionEntry(entry, press(entry)));
+
+/** One planned entry as shown: labelled, in the destructive colour if it deletes. */
+const actionEntry = <A extends { readonly id: number; readonly name: string }>(
+  entry: ItemActionEntry<A>,
+  onPress: () => void,
+): ActionEntry => ({
+  action: entry.action,
+  label: currentLocalisation().strings.itemActions.labels[entry.action],
+  onPress,
+  destructive: isDestructiveAction(entry.action),
+});
 
 /**
  * The entries to show for [target] (Core decides which), each wired to what it
@@ -744,16 +748,14 @@ export const songMenuActions = (
   });
   const presses = new Map(once.map(({ entry, press }) => [entry, press]));
   const [only] = target.kind === "track" ? target.items : [];
-  return actionEntries(planned, (entry) => presses.get(entry) ?? nothing).map((entry, index) => {
+  return planned.map((plannedEntry) => {
+    const entry = actionEntry(plannedEntry, presses.get(plannedEntry) ?? nothing);
     // Release Date says the date the song has.
     if (entry.action === "releaseDate" && only !== undefined)
       return { ...entry, label: releaseDateMenuLabel(releaseSongOf(only, openFind)) };
     // Go to Album and Go to Artist say where they lead (#2377).
-    const plannedEntry = planned[index];
     const destination =
-      plannedEntry === undefined || target.items.length !== 1
-        ? undefined
-        : menuDestination(plannedEntry, only);
+      target.items.length !== 1 ? undefined : trackDestination(plannedEntry, only);
     return destination === undefined ? entry : { ...entry, destination };
   });
 };

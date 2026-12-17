@@ -34,23 +34,19 @@ export interface GoToDestination<I> {
   readonly thumb: { readonly kind: "cover" | "portrait"; readonly image: I } | null;
 }
 
+/** Where Go to Artist leads for a streamed song, its artists matched to the Library's. */
+type StreamedLibraryArtistLink = StreamedArtistLink<{ readonly id: number; readonly name: string }>;
+
+/** Where Go to Artist leads, for a Library song or a streamed one. */
+type AnyArtistLink = ArtistLink | StreamedLibraryArtistLink;
+
 /** A menu entry, as the song menus (`itemActions`, `ytSongMenu`) plan them. */
 export type GoToEntry =
   | { readonly action: string }
   | { readonly action: "goToAlbum"; readonly albumId: number }
   | { readonly action: "goToAlbum"; readonly album: string }
-  | {
-      readonly action: "goToArtist";
-      readonly artists:
-        ArtistLink | StreamedArtistLink<{ readonly id: number; readonly name: string }>;
-    }
-  | {
-      readonly action: "goToArtist";
-      readonly streamedArtists: StreamedArtistLink<{ readonly id: number; readonly name: string }>;
-    };
-
-type AnyArtistLink =
-  ArtistLink | StreamedArtistLink<{ readonly id: number; readonly name: string }>;
+  | { readonly action: "goToArtist"; readonly artists: AnyArtistLink }
+  | { readonly action: "goToArtist"; readonly streamedArtists: StreamedLibraryArtistLink };
 
 const named = (text: string | null | undefined): string | null => {
   const trimmed = text?.trim() ?? "";
