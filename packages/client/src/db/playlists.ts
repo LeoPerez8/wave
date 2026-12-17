@@ -2191,6 +2191,36 @@ export const selectPlaylistMenuFacts = (
   };
 };
 
+/**
+ * Every playlist's menu facts at once (#2252), for a list that publishes each playlist's whole
+ * menu ahead of a hold: one grouped read for what each could download, and the Graveyard check
+ * only for playlists with a removed entry. Playlists with neither fact are left out.
+ */
+export const selectPlaylistsMenuFacts = (
+  db: LibraryDatabase,
+): ReadonlyMap<number, { readonly graveyard: boolean; readonly downloadable: boolean }> => {
+  const { playlistItems } = schema;
+  const downloadable = db
+    .selectDistinct({ playlistId: playlistItems.playlistId })
+    .from(playlistItems)
+    .where(and(live, isNotNull(playlistItems.ytSong), sql`NOT ${storedUnavailable}`))
+    .all()
+    .map((row) => row.playlistId);
+  const removed = db
+    .selectDistinct({ playlistId: playlistItems.playlistId })
+    .from(playlistItems)
+    .where(and(eq(playlistItems.deleted, true), isNotNull(playlistItems.removedAt)))
+    .all()
+    .map((row) => row.playlistId);
+  const facts = new Map<number, { readonly graveyard: boolean; readonly downloadable: boolean }>();
+  for (const id of downloadable) facts.set(id, { graveyard: false, downloadable: true });
+  for (const id of removed) {
+    if (!selectPlaylistHasGraveyard(db, id)) continue;
+    facts.set(id, { graveyard: true, downloadable: facts.get(id)?.downloadable ?? false });
+  }
+  return facts;
+};
+
 /** Brings back a visible Graveyard song using the order retained by its tombstone. */
 export const restoreGraveyardItem = (
   db: LibraryDatabase,

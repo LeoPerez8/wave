@@ -146,6 +146,7 @@ describe("stepMetrics", () => {
       from: { mark: "search.typed" },
     });
     assert.equal(metrics.touchAt, null);
+    assert.equal(metrics.fromMarkAt, 1_000);
     assert.equal(metrics.inputToJsMs, null);
     assert.equal(metrics.responseMs, 120);
     assert.equal(metrics.firstFrameMs, 10);

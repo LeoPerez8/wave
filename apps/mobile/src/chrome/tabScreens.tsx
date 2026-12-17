@@ -29,8 +29,7 @@ import {
   type ComponentType,
   type ReactNode,
 } from "react";
-import { StyleSheet, View } from "react-native";
-import Animated, { useAnimatedStyle } from "react-native-reanimated";
+import { Platform, StyleSheet, View } from "react-native";
 import { Screen } from "react-native-screens";
 
 import { measuredVerdict, usePhoneEffects } from "@/glass/phoneEffects";
@@ -45,7 +44,8 @@ import { useThemeColor } from "@/theme/useThemeColor";
 
 import { childStateOf, HeldRootState, sameOptions } from "./navigationState";
 import { sameRouteParams } from "./routeParams";
-import { attachedOnUi, coveredOnUi, shownOnUi } from "./uiTabSwitch";
+import { tabModeFor, usesNativeTabHost } from "./tabMode";
+import { attachedOnUi } from "./uiTabSwitch";
 
 /**
  * How hidden tabs are kept (#304), fixed for the session by the phone's measured frame-time verdict
@@ -60,23 +60,19 @@ import { attachedOnUi, coveredOnUi, shownOnUi } from "./uiTabSwitch";
  * - Verdict simple: frozen (#1557: on the Xiaomi, an unfrozen Home's return took one UI frame of
  *   about 430 to 530 ms, frozen 150 to 180 ms). A new verdict changes this from the next start.
  *
- * A bundle built with `EXPO_PUBLIC_WAVE_TABS` (e.g. `keep-layout`, `attach`, `freeze`, `overlay`,
- * `home-overlay`, `retain=3`) picks another way, for the comparisons in
- * docs/performance/1535-tabs-mode.md and 1557-weak-hidden-tabs.md; installed releases always keep
- * the default (#1893). `perf/memoryGuards.test.ts` keeps both defaults.
+ * Every platform keeps Core's default tab mode; `EXPO_PUBLIC_WAVE_TABS` opts a bundle into
+ * another layout, such as `ui-switch`, for controlled comparisons (#2346).
  */
+const TAB_PLATFORM = Platform.OS;
+
 export const TAB_SCREENS = tabScreensOf(
-  process.env.EXPO_PUBLIC_WAVE_TABS,
+  tabModeFor(TAB_PLATFORM, process.env.EXPO_PUBLIC_WAVE_TABS),
   tabScreensEffects(measuredVerdict()),
 );
 
-export const nativeTabs =
-  TAB_SCREENS.uiSwitch &&
-  process.env.EXPO_PUBLIC_WAVE_PERF === "1" &&
-  process.env.EXPO_PUBLIC_WAVE_NATIVE_TABS === "1" &&
-  (require("react-native") as typeof import("react-native")).Platform.OS === "android"
-    ? (require("./NativeTabSurface") as typeof import("./NativeTabSurface"))
-    : null;
+export const nativeTabs = usesNativeTabHost(TAB_PLATFORM, TAB_SCREENS.uiSwitch)
+  ? (require("./NativeTabSurface") as typeof import("./NativeTabSurface"))
+  : null;
 
 let logged = false;
 
@@ -231,11 +227,10 @@ export function useAttachedOnUi(attached: readonly TabBarTab[]): void {
 }
 
 /**
- * A kept tab under `ui-switch` (#1601), in the window. An [attached] one is laid out, and its
- * opacity and touches follow the tab the UI thread shows (`shownOnUi`), so a tap on the bar shows
- * it in the next frame with no commit. One kept but not attached is out of sight
- * (`display: none`) until JS's commit [focused]s it, and steps aside while the UI thread shows an
- * attached one (`coveredOnUi`). Screen readers follow JS's commit.
+ * A kept tab under `ui-switch` (#1601), in the window. An [attached] one is laid out and the
+ * native surface follows the tab the UI thread shows, so a tap on the bar shows it in the next
+ * frame with no commit. One kept but not attached is out of sight (`display: none`) until JS's
+ * commit [focused]s it. Screen readers follow JS's commit.
  */
 const NativeSurface = nativeTabs?.NativeTabSurface;
 
@@ -245,7 +240,15 @@ function UiSwitchedTab(props: {
   attached: boolean;
   children: ReactNode;
 }) {
-  if (!NativeSurface) return <ControlTab {...props} />;
+  if (!NativeSurface)
+    return (
+      <View
+        collapsable={false}
+        style={[styles.laidOut, !props.attached && !props.focused && styles.outOfSight]}
+      >
+        {props.children}
+      </View>
+    );
   return (
     <NativeSurface
       name={props.name}
@@ -253,42 +256,6 @@ function UiSwitchedTab(props: {
     >
       {props.children}
     </NativeSurface>
-  );
-}
-
-function ControlTab({
-  name,
-  focused,
-  attached,
-  children,
-}: {
-  name: string;
-  focused: boolean;
-  attached: boolean;
-  children: ReactNode;
-}) {
-  // No z-order from the UI thread: Fabric reorders siblings by removing and adding them again,
-  // the re-attach this avoids. A tab not shown draws nothing (opacity 0) and takes no touch.
-  const seen = useAnimatedStyle(() => {
-    const shows = attached ? shownOnUi(name) : !coveredOnUi(name);
-    const front = attached ? shows : focused && shows;
-    return {
-      opacity: shows ? 1 : 0,
-      pointerEvents: shows ? ("auto" as const) : ("none" as const),
-      // Android otherwise draws a later attached sibling over the tab this value shows. Elevation
-      // changes drawing order without Fabric removing and reattaching the tab views.
-      elevation: front ? 1 : 0,
-    };
-  });
-  return (
-    <Animated.View
-      collapsable={false}
-      style={[styles.laidOut, !attached && !focused && styles.outOfSight, seen]}
-      importantForAccessibility={focused ? "auto" : "no-hide-descendants"}
-      accessibilityElementsHidden={!focused}
-    >
-      {children}
-    </Animated.View>
   );
 }
 

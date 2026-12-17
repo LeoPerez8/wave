@@ -44,8 +44,8 @@ test("the UI thread is ahead of JS while a tap it showed is unheard", () => {
   assert.equal(ui.seeTabOnUi("albums"), false);
   ui.committedTab.set("library");
   ui.uiSwitching.set(true);
-  assert.equal(ui.shownOnUi("library"), true);
-  assert.equal(ui.shownOnUi("albums"), false);
+  assert.equal(ui.shownOnUi("library", ui.tabSelection), true);
+  assert.equal(ui.shownOnUi("albums", ui.tabSelection), false);
   ui.heardUiTap();
 });
 
@@ -64,9 +64,9 @@ test("native activations reconcile only the last lift, without turning a reversa
   ui.seenTab.set("index");
   ui.attachedOnUi.set(["index", "library"]);
   const first = ui.activateTab("library");
-  assert.equal(ui.shownOnUi("library"), true);
+  assert.equal(ui.shownOnUi("library", ui.tabSelection), true);
   const last = ui.activateTab("index");
-  assert.equal(ui.shownOnUi("index"), true);
+  assert.equal(ui.shownOnUi("index", ui.tabSelection), true);
   assert.equal(ui.acceptActivation(first), false);
   assert.equal(ui.acceptActivation(last), false);
   assert.equal(ui.uiTapsAhead(), false);
@@ -98,13 +98,13 @@ test("a deep link interrupts a native switch and cancels its delayed reversal", 
     host.tap("index", trigger, ui.activateTab("index"));
     host.shown("artists");
     assert.deepEqual(routes, ["library"]);
-    assert.equal(ui.shownOnUi("artists"), true);
+    assert.equal(ui.shownOnUi("artists", ui.tabSelection), true);
     const late = ui.activateTab("library");
     host.shown(null);
     host.tap("library", trigger, late);
     host.shown("playlists");
     assert.deepEqual(routes, ["library"]);
-    assert.equal(ui.shownOnUi("playlists"), true);
+    assert.equal(ui.shownOnUi("playlists", ui.tabSelection), true);
     host.tap("playlists", trigger, ui.activateTab("playlists"));
     assert.deepEqual(routes, ["library", "top"]);
   } finally {

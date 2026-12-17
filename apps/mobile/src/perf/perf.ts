@@ -23,6 +23,10 @@ import { reactCompilerOn } from "../../plugins/reactCompiler.ts";
 /** Whether this bundle is a perf build. Inlined by Expo at bundle time. */
 export const PERF_ENABLED = process.env.EXPO_PUBLIC_WAVE_PERF === "1";
 
+/** Dedicated bridge audit only. Encoding a second copy for size would distort latency runs. */
+export const PERF_PAYLOAD_BYTES =
+  PERF_ENABLED && process.env.EXPO_PUBLIC_WAVE_PERF_PAYLOAD_BYTES === "1";
+
 /** The app commit a perf build was made from, when the build said (`EXPO_PUBLIC_WAVE_COMMIT`). */
 const COMMIT = process.env.EXPO_PUBLIC_WAVE_COMMIT ?? null;
 
@@ -36,9 +40,20 @@ const metaSources = new Map<string, { source: MetaSource; once: boolean }>();
 
 const noop = (): void => {};
 
+// Flings and typed queries don't begin a navigation timing session.
+let inputLoad: (() => string) | undefined;
+export const registerInputLoad = (read: () => string): void => {
+  inputLoad = read;
+};
+
 /** A timing mark named [name] (dot-separated, `area.event`), with an optional [detail]. */
 export const perfMark: (name: string, detail?: string) => void =
-  recorder === null ? noop : (name, detail) => recorder.mark(name, detail);
+  recorder === null
+    ? noop
+    : (name, detail) => {
+        recorder.mark(name, detail);
+        if (name === "search.typed" && inputLoad) recorder.mark("input.load", inputLoad());
+      };
 
 /** Counts a render of [component]. Call it unconditionally, at the top of the component. */
 export const useRenderCount: (component: string) => void =
@@ -85,6 +100,7 @@ export const perfTouch: (event: GestureResponderEvent) => void =
     ? noop
     : (event) => {
         recorder.touch(event.nativeEvent.timestamp);
+        if (inputLoad) recorder.mark("input.load", inputLoad());
         if (STALL_MS > 0) stall();
       };
 
@@ -136,6 +152,7 @@ const collectMeta = async (): Promise<PerfMeta> => {
     perfBuild: true,
     commit: COMMIT,
     stallMs: STALL_MS,
+    payloadBytes: PERF_PAYLOAD_BYTES,
     reactCompiler: REACT_COMPILER,
     ...startupMeta(),
     ...heapMeta(),

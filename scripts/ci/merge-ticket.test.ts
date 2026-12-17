@@ -44,6 +44,7 @@ exit 0
   writeFileSync(`${main}/pnpm-lock.yaml`, "lockfileVersion: 1\n");
   writeFileSync(`${main}/.gitignore`, "node_modules\n");
   writeFileSync(`${main}/packages/core/a.ts`, "export const a = 1;\n");
+  writeFileSync(`${main}/packages/core/package.json`, "{}\n");
   await git(main, "add", ".");
   await git(main, "commit", "-q", "-m", "first");
   await git(main, "push", "-q", "origin", "main");
@@ -161,7 +162,6 @@ describe("merge-ticket.sh", { concurrency: true }, () => {
   it("merges in the integration lane, typechecks the touched packages and pushes, with no worktree", async () => {
     const { main, lane, ticket, merge, pnpmCalls, worktrees } = await setup();
     await ticket("feat/1-a", { "packages/core/a.ts": "export const a = 2;\n" });
-    const before = await git(lane, "rev-parse", "HEAD");
     const count = await worktrees();
 
     const { status, stderr } = await merge("feat/1-a");
@@ -173,10 +173,15 @@ describe("merge-ticket.sh", { concurrency: true }, () => {
     );
     assert.equal((await git(lane, "log", "-1", "--format=%s %P")).split(" ").length, 4);
     assert.equal(await git(lane, "log", "-1", "--format=%s"), "Merge feat/1-a");
-    assert.deepEqual(pnpmCalls(), [
-      `lane-1 -s --filter ...[${before}] --changed-files-ignore-pattern **/*.md run typecheck`,
-    ]);
+    assert.deepEqual(pnpmCalls(), ["lane-1 -s --filter ...{./packages/core} run typecheck"]);
     assert.equal(await worktrees(), count);
+  });
+
+  it("typechecks nothing when the merge touched only notes outside the packages", async () => {
+    const { ticket, merge, pnpmCalls } = await setup();
+    await ticket("feat/1-a", { "packages/core/notes.md": "# Notes\n" });
+    assert.equal((await merge("feat/1-a")).status, 0);
+    assert.deepEqual(pnpmCalls(), []);
   });
 
   it("lands two merges started together, one after the other", async () => {

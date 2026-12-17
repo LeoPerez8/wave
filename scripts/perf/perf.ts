@@ -6,7 +6,7 @@
 //        [--artist <name>] [--playlist <name>] [--album <name>] [--yt-artist <name>] [--compile <filter>] [--glass <probe>] [--perfetto] [--meta key=value]...
 //        [--launch-settle <ms>] [--playing] [--out <file>] [--serial <s>] [--dry-run]
 //        (--playing: each scenario starts by playing the saved queue, e.g. the seed's, #1559)
-//        [--read-only] [--locale en|pt-BR] [--song <name>]
+//        [--read-only] [--locale en|pt-BR] [--song <name>] [--home-card <label>] [--library-row <label>]
 //        (--read-only: a phone with a real user's data, e.g. the weak reference phone; no install,
 //        kill, log clear or compile, only scenarios that change nothing; docs/agents/weak-phone.md)
 //        (--launch-settle: how long a launch settles before the steps, the fixture's launchSettleMs
@@ -24,6 +24,10 @@
 //        [--serial <s>] (reference-taps, then fails on a JS block over 50 ms or a tap kind's p90 past its budget)
 //   node scripts/perf/perf.ts interaction-window <results.jsonl> <run> <scenario> <variant> <measure> <kind>
 //   node scripts/perf/perf.ts interactions <plan.json> <baseline.json> <candidate.json>
+//   node scripts/perf/perf.ts arms <manifest.json> [--out <report.json>]
+//        (paired runs pooled per arm against the #2209 contract, #2246: armReport.ts)
+//   node scripts/perf/perf.ts attribute <results.jsonl> <app log> [--out <attribution.json>]
+//        (each traced attempt's window split by thread and work from its Perfetto trace, #2246)
 //   node scripts/perf/perf.ts summary <results.jsonl>
 //   node scripts/perf/perf.ts compare <before.jsonl> <after.jsonl>
 //   node scripts/perf/perf.ts profile generate --apk <unminified release APK> [--commit <sha>]
@@ -34,7 +38,7 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
@@ -44,6 +48,25 @@ import {
   readGlassProbe,
 } from "../../packages/core/src/index.ts";
 import { compareRuns, windowFromSteps } from "./interactionRuns.ts";
+import {
+  armRows,
+  formatArmRows,
+  formatArmPhases,
+  armScans,
+  formatArmScans,
+  menuLines,
+  nearestRank,
+  type LoadedRun,
+  type Manifest,
+} from "./armReport.ts";
+import {
+  attribute,
+  CATEGORIES,
+  CATEGORY_LABELS,
+  phaseWindows,
+  stepWindows,
+  withTraceDisplays,
+} from "./traceAttribution.ts";
 import { compareArms, formatComparisonTable, idleLine, notIdleSteps, type ArmStep } from "./ab.ts";
 import { restoreData, runRounds, snapshotData, type Arm } from "./abRun.ts";
 import { emulatorPid, hostLoad, readProcessTimes } from "./hostLoad.ts";
@@ -97,8 +120,12 @@ interface Fixture {
   readonly album?: string | null;
   /** The YT Music artist reference-taps opens (`ScenarioConfig.ytArtist`). */
   readonly ytArtist?: string | null;
+  /** The song hold-song holds on Library › Songs (`ScenarioConfig.song`). */
+  readonly song?: string | null;
   /** The Home card hold-home-card holds (`ScenarioConfig.homeCard`). */
   readonly homeCard?: string | null;
+  /** The Library tab item hold-library-row holds (`ScenarioConfig.libraryRow`). */
+  readonly libraryRow?: string | null;
   readonly settleMs: number;
   readonly windowMs: number;
   readonly launchSettleMs: number;
@@ -137,6 +164,8 @@ const { values, positionals } = parseArgs({
     "read-only": { type: "boolean", default: false },
     locale: { type: "string", default: "en" },
     song: { type: "string" },
+    "home-card": { type: "string" },
+    "library-row": { type: "string" },
     playing: { type: "boolean", default: false },
     a: { type: "string" },
     b: { type: "string" },
@@ -452,8 +481,9 @@ const perfOptions = (
       playlist: playlist(),
       album: values.album ?? fixture.album ?? null,
       ytArtist: values["yt-artist"] ?? fixture.ytArtist ?? null,
-      song: values.song ?? (values["dry-run"] ? "Airbag" : null),
-      homeCard: fixture.homeCard ?? null,
+      song: values.song ?? (values["dry-run"] ? "Airbag" : (fixture.song ?? null)),
+      homeCard: values["home-card"] ?? fixture.homeCard ?? null,
+      libraryRow: values["library-row"] ?? fixture.libraryRow ?? null,
     },
     importLink: values["import-link"] ?? fixture.importLink,
     settleMs: fixture.settleMs,
@@ -780,7 +810,7 @@ ${describeRun(results)}`);
 
   "interaction-window": async () => {
     const [, file, round, scenario, variant, measure, kind] = positionals;
-    const results = read(file);
+    const results = withTraceDisplays(read(file));
     if (!round || !scenario || !variant || !measure || !kind)
       throw new Error("Expected file, round, scenario, variant, measure and action kind");
     if (!results.run?.perfBuild || results.run.dryRun || !results.end || results.errors.length)
@@ -795,6 +825,87 @@ ${describeRun(results)}`);
     const report = compareRuns(interactionFile(1), interactionFile(2), interactionFile(3));
     console.log(JSON.stringify(report, null, 2));
     if (!report.pass) process.exitCode = 1;
+  },
+  arms: async () => {
+    const file = positionals[1];
+    if (!file) throw new Error("Usage: perf.ts arms <manifest.json> [--out <report.json>]");
+    const manifest = JSON.parse(readFileSync(file, "utf8")) as Manifest;
+    const at = (path: string): string => resolve(dirname(file), path);
+    const runs: LoadedRun[] = manifest.runs.map((run) => ({
+      ...run,
+      data: withTraceDisplays(readResults(readFileSync(at(run.results), "utf8"))),
+      logText: run.log === undefined ? "" : readFileSync(at(run.log), "utf8"),
+    }));
+    const hz =
+      runs.find((run) => run.data.run?.display.refreshRateHz)?.data.run?.display.refreshRateHz ??
+      manifest.hz;
+    if (!hz) throw new Error("No run recorded the display's refresh rate: give the manifest's hz");
+    const rows = armRows(manifest, runs);
+    console.log(`${manifest.device}, ${hz} Hz\n`);
+    console.log(formatArmRows(rows, hz));
+    console.log("Where the time went (p50 / p90 ms; frame parts: each attempt's slowest frame):\n");
+    console.log(formatArmPhases(rows));
+    const scans = armScans(manifest, runs);
+    if (scans.length > 0)
+      console.log(`\nScans (the app log's "Scan done" lines):\n\n${formatArmScans(scans)}`);
+    if (values.out) writeFileSync(values.out, JSON.stringify({ hz, rows, scans }, null, 2) + "\n");
+  },
+  attribute: async () => {
+    const [, file, logFile] = positionals;
+    if (!file || !logFile)
+      throw new Error("Usage: perf.ts attribute <results.jsonl> <app log> [--out <file>]");
+    const data = read(file);
+    if (data.traces.length > 1)
+      throw new Error("Attribute one scenario and variant per trace file");
+    const results = withTraceDisplays(data);
+    const trace = results.traces[0]?.file;
+    if (trace === undefined) throw new Error(`${file} took no trace (run --perfetto)`);
+    const since = results.run?.startedAt ?? "";
+    const steps = results.steps.map((step) => ({ ...step, touchAt: step.touchAt ?? null }));
+    const phases = phaseWindows(steps);
+    const windows = stepWindows(
+      steps,
+      menuLines(readFileSync(logFile, "utf8"), since),
+      results.steps.some((step) => step.scenario.startsWith("hold-")) ? 1 : 0,
+      typeof results.run?.runner.windowMs === "number" ? results.run.runner.windowMs : undefined,
+    );
+    if (windows.length === 0 && phases.length === 0)
+      throw new Error(`No matched attempt windows in ${file} and ${logFile}`);
+    const all = attribute(trace, fixture.package, [...windows, ...phases]);
+    const byWindow = new Map(windows.map(({ id }) => [id, all.get(id)!]));
+    const byPhase = Object.fromEntries(phases.map(({ id }) => [id, all.get(id)!]));
+    const lines = [`${windows.length} attempts traced in ${trace}`, ""];
+    lines.push("| Where the time went | p50 ms | range ms |", "| --- | --: | --: |");
+    lines.push(
+      `| Window (attempt latency) | ${nearestRank(
+        windows.map((w) => w.endMs - w.startMs),
+        windows.length,
+        50,
+      )?.toFixed(
+        0,
+      )} | ${Math.min(...windows.map((w) => w.endMs - w.startMs)).toFixed(0)}–${Math.max(
+        ...windows.map((w) => w.endMs - w.startMs),
+      ).toFixed(0)} |`,
+    );
+    for (const category of CATEGORIES) {
+      const ms = [...byWindow.values()].map((row) => row[category]);
+      lines.push(
+        `| ${CATEGORY_LABELS[category]} | ${nearestRank(ms, ms.length, 50)?.toFixed(0)} | ${Math.min(
+          ...ms,
+        ).toFixed(0)}–${Math.max(...ms).toFixed(0)} |`,
+      );
+    }
+    console.log(windows.length ? lines.join("\n") : "No complete attempt windows");
+    console.log(`${phases.length} phase windows (use --out for individual slices)`);
+    if (values.out)
+      writeFileSync(
+        values.out,
+        JSON.stringify(
+          { trace, windows, byWindow: Object.fromEntries(byWindow), phases, byPhase },
+          null,
+          2,
+        ) + "\n",
+      );
   },
   summary: async () => printSummary(read(positionals[1])),
 

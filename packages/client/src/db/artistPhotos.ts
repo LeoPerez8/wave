@@ -20,6 +20,11 @@ export interface ArtistPhotoRow {
   readonly key: string;
   readonly path: string;
   readonly thumbPath: string;
+  /**
+   * When the photo was saved: a photo fetched again keeps its paths (they're named by the
+   * artist), so views key their cached image on this too.
+   */
+  readonly revision: number;
 }
 
 /** A lookup's outcome to record; a found photo comes with its files. */
@@ -79,11 +84,12 @@ export const selectArtistPhotos = (db: LibraryDatabase): ArtistPhotoRow[] => {
       key: artistPhotos.artistKey,
       path: artistPhotos.path,
       thumbPath: artistPhotos.thumbPath,
+      revision: artistPhotos.checkedAt,
     })
     .from(artistPhotos)
     .all()
-    .flatMap(({ key, path, thumbPath }) =>
-      path === null || thumbPath === null ? [] : [{ key, path, thumbPath }],
+    .flatMap(({ key, path, thumbPath, revision }) =>
+      path === null || thumbPath === null ? [] : [{ key, path, thumbPath, revision }],
     );
 };
 

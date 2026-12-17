@@ -40,8 +40,9 @@ const FIELD = textStyle("title3").className;
 export const releaseDateMenuLabel = (
   song: ReleaseDateSong,
   { language, strings }: Localisation = currentLocalisation(),
+  typed?: Readonly<Record<string, string>>,
 ): string => {
-  const date = releaseSongDate(song);
+  const date = releaseSongDate(song, undefined, typed);
   return date === null
     ? strings.itemActions.labels.releaseDate
     : strings.itemActions.releaseDateIs(formatReleaseDate(date, language));

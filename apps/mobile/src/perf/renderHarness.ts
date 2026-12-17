@@ -7,6 +7,7 @@
  */
 import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
 
 import { appSrc, iconStubs, registerStubHooks, stubModule } from "./reactCompilerBuilds.ts";
 
@@ -19,6 +20,7 @@ const babel = presetRequire("@babel/core") as {
 };
 
 const react = JSON.stringify(import.meta.resolve("react"));
+const workletsPlugin = createRequire(import.meta.url).resolve("react-native-worklets/plugin");
 
 /** What the counting Reanimated stub has made since the last `resetAnimationCounts`. */
 export interface AnimationCounts {
@@ -100,8 +102,131 @@ export const countingReanimated = stubModule(`
   export default { View, createAnimatedComponent };
 `);
 
+/** What the mapping Reanimated stub has done since the last `resetMappers`. */
+export interface MapperCounts {
+  /** Mappers started: each a hop to the UI thread, on a mount or a re-render that changed a closure. */
+  starts: number;
+  /** Mapper runs on the UI thread, each an updater or a reaction. */
+  runs: number;
+  /** Props or styles sent to a view: what Reanimated's diff let through. */
+  pushes: number;
+}
+
+const MAPPERS_KEY = "__waveMappers";
+
+const mapperModel = (): MapperCounts & { readonly frame: () => void } => {
+  const scope = globalThis as unknown as Record<string, MapperCounts & { frame: () => void }>;
+  return (scope[MAPPERS_KEY] ??= { starts: 0, runs: 0, pushes: 0, frame: () => {} });
+};
+
+export const mapperCounts = (): MapperCounts => {
+  const { starts, runs, pushes } = mapperModel();
+  return { starts, runs, pushes };
+};
+
+export const resetMappers = (): void => {
+  const model = mapperModel();
+  model.starts = 0;
+  model.runs = 0;
+  model.pushes = 0;
+};
+
+/** One UI frame: each mapper whose inputs changed runs once, in start order, as Reanimated's do. */
+export const uiFrame = (): void => mapperModel().frame();
+
+/**
+ * Reanimated's mappers as a phone runs them (#2247), for modules loaded with `worklets: true`:
+ * a mapper subscribes to the shared values in its worklet's `__closure` (Reanimated's
+ * `extractInputs`: arrays, plain objects, shared values; never a worklet it calls), restarts when
+ * a re-render changes that closure, runs on a frame after an input changed, and sends only what
+ * differs from what it sent last (`styleUpdater`'s shallow diff).
+ */
+export const mappingReanimated = stubModule(`
+  import { useEffect, useState, createElement } from ${react};
+  const model = (globalThis.${MAPPERS_KEY} ??= { starts: 0, runs: 0, pushes: 0 });
+  model.live ??= new Set();
+  model.frame = () => {
+    for (const mapper of [...model.live]) {
+      if (!mapper.dirty) continue;
+      mapper.dirty = false;
+      model.runs++;
+      mapper.run();
+    }
+  };
+  let ids = 0;
+  export const makeMutable = initial => {
+    let value = initial;
+    const listeners = new Map();
+    const set = next => { value = next; for (const listener of [...listeners.values()]) listener(); };
+    return {
+      _isReanimatedSharedValue: true,
+      get: () => value, set,
+      get value() { return value; }, set value(next) { set(next); },
+      addListener: (id, listener) => listeners.set(id, listener),
+      removeListener: id => listeners.delete(id),
+    };
+  };
+  const extract = (inputs, found) => {
+    if (Array.isArray(inputs)) for (const input of inputs) { if (input) extract(input, found); }
+    else if (inputs?._isReanimatedSharedValue === true) found.push(inputs);
+    else if (inputs && Object.getPrototypeOf(inputs) === Object.prototype)
+      for (const input of Object.values(inputs)) { if (input) extract(input, found); }
+    return found;
+  };
+  const start = (run, closure) => {
+    const mapper = { id: ++ids, dirty: true, run };
+    const inputs = extract(closure ?? [], []);
+    for (const input of inputs) input.addListener(mapper.id, () => { mapper.dirty = true; });
+    model.starts++;
+    model.live.add(mapper);
+    return () => {
+      model.live.delete(mapper);
+      for (const input of inputs) input.removeListener(mapper.id);
+    };
+  };
+  const restartsOn = worklet => [...(worklet.__closure ?? []), worklet.__workletHash];
+  const same = (a, b) => {
+    const keys = Object.keys(a);
+    return keys.length === Object.keys(b).length && keys.every(key => Object.is(a[key], b[key]));
+  };
+  export const useSharedValue = initial => useState(() => makeMutable(initial))[0];
+  export const useAnimatedStyle = updater => {
+    const [box] = useState(() => {
+      const box = { sent: updater() };
+      box.view = new Proxy({}, {
+        get: (_, key) => box.sent[key],
+        ownKeys: () => Reflect.ownKeys(box.sent),
+        getOwnPropertyDescriptor: (_, key) => ({ value: box.sent[key], enumerable: true, configurable: true }),
+      });
+      return box;
+    });
+    useEffect(() => start(() => {
+      const next = updater();
+      if (!same(box.sent, next)) model.pushes++;
+      box.sent = next;
+    }, updater.__closure), restartsOn(updater));
+    return box.view;
+  };
+  export const useAnimatedProps = useAnimatedStyle;
+  export const useAnimatedReaction = (prepare, react) => {
+    useEffect(() => {
+      let previous = null;
+      return start(() => {
+        const input = prepare();
+        react(input, previous);
+        previous = input;
+      }, prepare.__closure);
+    }, [...restartsOn(prepare), react.__workletHash]);
+  };
+  export const createAnimatedComponent = component => component;
+  const View = props => createElement("view", props);
+  export default { View, createAnimatedComponent };
+`);
+
 /** The native modules every primitive reaches, as plain host components and no-ops. */
-export const nativeStubs = (): Record<string, string> => ({
+export const nativeStubs = (
+  platform: "android" | "ios" | "web" = "web",
+): Record<string, string> => ({
   "react-native": stubModule(`
     export const Text = "text", View = "view", Pressable = "pressable";
     export const ActivityIndicator = "activityIndicator";
@@ -113,6 +238,7 @@ export const nativeStubs = (): Record<string, string> => ({
       addEventListener: () => ({ remove() {} }),
       isScreenReaderEnabled: async () => false,
     };
+    export const Platform = { OS: ${JSON.stringify(platform)} };
   `),
   "react-native-reanimated": countingReanimated,
   "@/native/waveAppLog": stubModule(`export const WaveAppLog = {};`),
@@ -149,6 +275,7 @@ export const nativeStubs = (): Record<string, string> => ({
 export const loadWithStubs = async <M extends readonly unknown[]>(
   urls: { readonly [K in keyof M]: string },
   stubs: Readonly<Record<string, string>>,
+  options: { readonly worklets?: boolean } = {},
 ): Promise<M> => {
   const hooks = registerStubHooks(stubs, "", {
     resolve: (specifier, context, nextResolve) => {
@@ -168,7 +295,7 @@ export const loadWithStubs = async <M extends readonly unknown[]>(
         return {
           format: "module",
           source: babel.transformSync(readFileSync(new URL(url), "utf8"), {
-            filename: new URL(url).pathname,
+            filename: fileURLToPath(url),
             babelrc: false,
             configFile: false,
             plugins: [
@@ -177,6 +304,9 @@ export const loadWithStubs = async <M extends readonly unknown[]>(
                 presetRequire.resolve("@babel/plugin-transform-react-jsx"),
                 { runtime: "automatic" },
               ],
+              // As Metro builds it: each worklet carries its closure (`__closure`), what
+              // Reanimated subscribes a mapper to (`mappingReanimated`).
+              ...(options.worklets ? [[workletsPlugin, {}]] : []),
             ],
           }).code,
           shortCircuit: true,

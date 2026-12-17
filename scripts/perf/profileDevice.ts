@@ -158,7 +158,7 @@ const journey = (tabs: readonly string[]): readonly JourneyStep[] => [
   { tap: { descPrefix: "Now playing:" } },
   { tap: { desc: "Queue" } },
   { swipe: "up" },
-  { tap: { desc: "Queue" } },
+  { tap: { desc: "Show player" } },
   { tap: { desc: "Close Now Playing" } },
   { tap: { desc: tabs[0] ?? "Home" } },
   // Settings is in Home's menu, behind its ⋯ (#1696).
@@ -221,7 +221,9 @@ export const generateProfiles = async (
   const find = async (target: Target): Promise<{ x: number; y: number } | null> => {
     for (let attempt = 0; attempt < 2; attempt++) {
       const found = findNode(
-        await shell(`uiautomator dump ${UI_DUMP} >/dev/null 2>&1; cat ${UI_DUMP}`),
+        await shell(
+          `rm -f ${UI_DUMP}; uiautomator dump ${UI_DUMP} >/dev/null 2>&1; cat ${UI_DUMP} 2>/dev/null || true`,
+        ),
         target,
       );
       if (found !== null) return found;

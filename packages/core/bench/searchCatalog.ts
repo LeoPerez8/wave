@@ -14,51 +14,20 @@
  * Hermes is several times slower.
  */
 import { createSearchCatalog, createSearchIndex, type SearchEntry } from "../src/index.ts";
+import {
+  compareRows,
+  entryOf,
+  KEYSTROKES,
+  type Row,
+  searchLibrary,
+  type Source,
+  SOURCES,
+} from "./searchLibrary.ts";
 
 const SONGS = Number(process.argv[2] ?? 50_000);
 const STEP_ENTRIES = 250;
 
-const syllables = ["la", "lo", "ve", "ri", "ka", "mo", "ne", "sa", "ti", "be", "yo", "cé"];
-let seed = 7;
-const pick = (): string => {
-  seed = (seed * 16_807) % 2_147_483_647;
-  return syllables[seed % syllables.length]!;
-};
-const name = (words: number): string =>
-  Array.from({ length: words }, () => pick() + pick()).join(" ");
-
-interface Row {
-  readonly id: number;
-  readonly name: string;
-  readonly also?: readonly string[];
-}
-const rows = (count: number, words: number, also = 0): Row[] =>
-  Array.from({ length: count }, (_, id) => ({
-    id,
-    name: name(words),
-    ...(also === 0 ? {} : { also: Array.from({ length: also }, () => name(2)) }),
-  }));
-
-const library = {
-  artists: rows(Math.ceil(SONGS / 25), 2),
-  albums: rows(Math.ceil(SONGS / 10), 3, 1),
-  songs: rows(SONGS, 3, 2),
-  playlists: rows(200, 2),
-  genres: rows(300, 1),
-};
-library.songs.sort((a, b) => a.name.localeCompare(b.name) || a.id - b.id);
-type Source = keyof typeof library;
-const SOURCES: readonly Source[] = ["artists", "albums", "songs", "playlists", "genres"];
-const KIND: Record<Source, SearchEntry["kind"]> = {
-  artists: "artist",
-  albums: "album",
-  songs: "song",
-  playlists: "playlist",
-  genres: "genre",
-};
-const entryOf =
-  (source: Source) =>
-  (row: Row): SearchEntry => ({ kind: KIND[source], name: row.name, also: row.also });
+const { library } = searchLibrary(SONGS);
 
 const time = (run: () => void): number => {
   const started = performance.now();
@@ -116,7 +85,7 @@ const unchanged = time(() => {
 const songStarted = performance.now();
 const songPrepared = catalog.stats().prepared;
 const changedSong = { ...library.songs[0]!, name: "Zzz changed song" };
-catalog.patch("songs", [changedSong], (a, b) => a.name.localeCompare(b.name) || a.id - b.id);
+catalog.patch("songs", [changedSong], compareRows);
 const songTimes = drain();
 const songChange = {
   elapsed: performance.now() - songStarted,
@@ -132,7 +101,7 @@ library.songs = catalog.rows("songs") as Row[];
 const credited = { ...library.songs[0]!, also: ["Updated artist", "Updated album"] };
 const creditStarted = performance.now();
 const creditPrepared = catalog.stats().prepared;
-catalog.patch("songs", [credited], (a, b) => a.name.localeCompare(b.name) || a.id - b.id);
+catalog.patch("songs", [credited], compareRows);
 const creditSteps = drain();
 const creditChange = {
   elapsed: performance.now() - creditStarted,
@@ -146,6 +115,23 @@ const typing = time(() => {
   for (const query of ["l", "lo", "lov", "love", "love s", "love sa"])
     index.search(query, { limit: 200 });
 });
+
+// A keystroke cold (no earlier query narrows it): every first letter and each step of typing a
+// word, against Core's reference search over every entry (#2248).
+const reference = createSearchIndex(everything());
+const keystrokes = (search: (query: string) => void): string => {
+  const times = KEYSTROKES.map((query) => time(() => search(query)));
+  // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh array
+  times.sort((a, b) => a - b);
+  const at = (share: number) =>
+    times[Math.min(times.length - 1, Math.floor(times.length * share))]!;
+  return `p50 ${ms(at(0.5))}, p90 ${ms(at(0.9))}, longest ${ms(times.at(-1)!)}`;
+};
+const linearKeystrokes = keystrokes((query) => {
+  createSearchIndex([]);
+  reference.search(query, { limit: 50 });
+});
+const indexedKeystrokes = keystrokes((query) => catalog.index()!.search(query, { limit: 50 }));
 
 console.log(
   `Search index, ${SONGS} songs, ${catalog.stats().entries} entries (desktop, Node ${process.version})`,
@@ -167,3 +153,6 @@ console.log(
   `| One song credit edit, read order unchanged | n/a | ${ms(creditChange.elapsed)}, ${creditChange.prepared} rows prepared, longest ${ms(creditChange.longest)} |`,
 );
 console.log(`| Typing "love sa" (6 searches, 200 a kind) | same | ${ms(typing)} |`);
+console.log(
+  `| A cold keystroke, 50 a kind (${KEYSTROKES.length} queries) | ${linearKeystrokes} (whole scan) | ${indexedKeystrokes} (#2248 lookup) |`,
+);

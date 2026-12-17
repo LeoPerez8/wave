@@ -4,6 +4,7 @@ import type { DjMoodLookupSong } from "@wave/client/db/djMoodFeatures";
 import { AppState } from "react-native";
 
 import { freeTurnAlone, inSlice } from "@/lib/backgroundWork";
+import { publishLibraryChange } from "@/library/libraryChanges";
 import { LibraryStore } from "@/library/LibraryStore";
 import { appRuntime } from "@/library/runtime";
 import { moodOnline, moodRequest } from "./moodRequest";
@@ -138,7 +139,9 @@ export const startDjMoodLookup = (): (() => void) => {
               ),
           });
           totalChecked += saved;
-          totalMatched += writes.slice(0, saved).filter(({ features }) => features !== null).length;
+          const matches = writes.slice(0, saved).filter(({ features }) => features !== null).length;
+          if (matches) publishLibraryChange({ kind: "sound", burst: true });
+          totalMatched += matches;
           if (saved < writes.length) break;
         }
       }

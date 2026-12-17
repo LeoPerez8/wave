@@ -302,6 +302,30 @@ test("a measured response survives cancellation even when the screen never finis
   assert.match(lines[0]!, /slow 1/);
 });
 
+test("perf stamps take the workload when JS starts the interaction, excluding later work", () => {
+  let background = ["scan", "2 downloads", "private"];
+  const { session, attempts } = setup(() => ({
+    background,
+    offline: false,
+    playing: background.length > 0,
+  }));
+  session.begin("push", "/private");
+  background = [];
+  session.backgroundChanged();
+  session.begin("push", "/second");
+  background = ["scan"];
+  session.backgroundChanged();
+  session.begin("push", "/third");
+  assert.deepEqual(
+    attempts.map((stamp) => stamp.load),
+    [
+      { playing: true, scan: true, downloads: 2 },
+      { playing: false, scan: false, downloads: 0 },
+    ],
+  );
+  assert.doesNotMatch(JSON.stringify(attempts), /private/);
+});
+
 test("work that started and ended within the tap window and offline state are retained", () => {
   let background = ["scan"];
   let offline = false;

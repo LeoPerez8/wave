@@ -12,21 +12,28 @@ import { setLongPressTiming } from "@/motion/longPressTiming";
 import { onSlowLibraryRead } from "@/log/slowLibraryReads";
 import { WaveAppLog } from "@/native/waveAppLog";
 import { online } from "@/native/waveNative";
-import { PERF_ENABLED, perfMark } from "@/perf/perf";
+import { PERF_ENABLED, perfMark, registerInputLoad } from "@/perf/perf";
 
 import { createTransitionFrames } from "./transitionFrames";
 import { createLinkTapMonitor } from "./linkTapMonitor";
 import { menuPress as menuRowPress } from "./menuPress";
-import { createTimingSession } from "./timingSession";
+import { createTimingSession, observedLoad } from "./timingSession";
 
 const background = new Map<string, () => string | null>();
+const activeWork = () => [...background.values()].flatMap((read) => read() ?? []);
+let perfPlaying: (() => boolean) | undefined;
+export const registerPerfPlayback = (read: () => boolean): void => {
+  perfPlaying = read;
+  registerInputLoad(() => JSON.stringify(observedLoad(activeWork(), read())));
+};
 const session = createTimingSession({
   ...(PERF_ENABLED ? { attempt: (stamp) => perfMark("interaction", JSON.stringify(stamp)) } : {}),
   now: () => performance.now(),
   wallNow: Date.now,
   write: (line) => appLog("info", "WaveTiming", line),
   context: () => ({
-    background: [...background.values()].flatMap((read) => read() ?? []),
+    background: activeWork(),
+    ...(PERF_ENABLED ? { playing: perfPlaying?.() ?? null } : {}),
     offline: !online(),
   }),
   build: timingBuild,

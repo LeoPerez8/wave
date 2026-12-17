@@ -9,6 +9,8 @@
 export type LibraryDataKind =
   /** Tracks, and what's derived from them: albums, artists, genres, counts, missing songs. */
   | "tracks"
+  /** Sound profiles shared by Library recordings and streamed videos. */
+  | "sound"
   /** Music folders and excluded folders. */
   | "folders"
   /** Stars. */

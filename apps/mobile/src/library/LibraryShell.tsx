@@ -54,6 +54,7 @@ export function useLibraryEntries() {
       ...LIBRARY_SECTIONS.map((section) => ({
         id: section.slug,
         label: strings.tabs[section.slug],
+        section,
         count: counts?.[section.slug],
         onPress: () => router.push(`/library/${section.slug}`),
         onLongPress: () => openLibrarySectionActions(section),

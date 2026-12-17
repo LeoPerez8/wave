@@ -7,8 +7,9 @@ they catch up once, after playback has been quiet for 400 ms
 (`CLOSED_CATCH_UP_MS`), or in an open's first commit when the open comes
 sooner. Reading them only on opening put the new song's render and drawing
 between the tap and the open's frames, and the sheet rose on the old song
-(#2237). Changing the song while the sheet is visible still updates it
-immediately. The first and last items mount and remove the player as before.
+(#2237). With a finger down (a scroll, a drag, a hold) the catch-up waits for
+the lift and 400 ms more (#2247). Changing the song while the sheet is visible
+still updates it immediately. The first and last items mount and remove the player as before.
 
 The foreground queue listener warms track details separately. A cold read
 can finish after opening. Until it does, the player uses the current item's

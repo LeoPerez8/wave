@@ -20,6 +20,8 @@ export class SqliteDriver extends Context.Service<
     readonly db: LibraryDatabase;
     readonly exec: (statements: string) => void;
     readonly reads?: ReadConnection;
+    /** Platform-owned release-answer migration, when that platform has the legacy answer store. */
+    readonly initializeReleaseAnswers?: (db: LibraryDatabase, reads: ReadConnection) => void;
   }
 >()("@wave/client/SqliteDriver") {}
 

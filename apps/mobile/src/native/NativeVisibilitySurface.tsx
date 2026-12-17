@@ -4,9 +4,11 @@ import type { SharedValue } from "react-native-reanimated";
 import Animated, {
   createAnimatedComponent,
   useAnimatedProps,
+  useAnimatedReaction,
   useAnimatedStyle,
+  useSharedValue,
 } from "react-native-reanimated";
-import type { ComponentProps } from "react";
+import { useState, type ComponentProps } from "react";
 import type { NowPlayingPage } from "@wave/core";
 
 type Props = ViewProps & {
@@ -31,6 +33,11 @@ const Surface = native
   ? createAnimatedComponent(requireNativeView<Props>("WaveNative", "TabSurface"))
   : null;
 
+/** Where the surface stands: out of sight, in sight but not the page touches go to, or active. */
+const HIDDEN = 0;
+const SHOWN = 1;
+const ACTIVE = 2;
+
 /**
  * Older binaries retain the same page tree, using RN visibility and JS Back.
  *
@@ -38,6 +45,11 @@ const Surface = native
  * does below the screen) and only stops taking touches, Back and focus. The player's first open
  * then finds it drawn instead of recording and uploading all of it on the tap (#2237). Binaries
  * without it hide it as any other surface.
+ *
+ * Threshold-only (#2247): one reaction reads [value] each frame and writes where the surface
+ * stands only when that changes, as [value] crosses [boundary] or [target] turns. The props and
+ * the style read that alone, so they run and reach the view only on a crossing, on the UI thread
+ * in that frame, never on a spring's other frames and never waiting on a React render.
  */
 export function NativeVisibilitySurface({
   value,
@@ -58,34 +70,50 @@ export function NativeVisibilitySurface({
   readonly target?: SharedValue<NowPlayingPage>;
   readonly page?: NowPlayingPage;
 }) {
-  // Without these, `visible` is new on every render and Reanimated restarts both mappers,
-  // pushing their props on the UI thread in that render's frame (#2239).
-  const deps = [value, boundary, relation, target, page];
-  const visible = () => {
+  // The shared values sit in this worklet's own closure: Reanimated subscribes a mapper only to
+  // the shared values its closure holds, not to those of a worklet it calls.
+  const standing = () => {
     "worklet";
     const edge = typeof boundary === "number" ? boundary : boundary.get();
-    return relation === "below" ? value.get() < edge : value.get() > edge;
+    const shown = relation === "below" ? value.get() < edge : value.get() > edge;
+    if (!shown) return HIDDEN;
+    return !target || target.get() === page ? ACTIVE : SHOWN;
   };
+  // Where it stands at mount, read once, as the first commit draws it.
+  const [mounted] = useState(standing);
+  const stands = useSharedValue(mounted);
+  // No dependency list: Reanimated restarts a mapper when its closure changes, and these hold
+  // only shared values and constants, so a re-render restarts nothing (#2239).
+  useAnimatedReaction(standing, (next) => {
+    "worklet";
+    if (next !== stands.get()) stands.set(next);
+  });
   const animatedProps = useAnimatedProps(() => {
-    const shown = visible();
-    const active = shown && (!target || target.get() === page);
+    const now = stands.get();
     return {
-      ...(native ? { presented: shown } : {}),
-      ...(canFocus ? { surfaceActive: active } : {}),
-      importantForAccessibility: active ? ("auto" as const) : ("no-hide-descendants" as const),
+      ...(native ? { presented: now !== HIDDEN } : {}),
+      // The native surface sets its own accessibility as it presents (TabSurface.syncFocus).
+      ...(canFocus
+        ? { surfaceActive: now === ACTIVE }
+        : {
+            importantForAccessibility:
+              now === ACTIVE ? ("auto" as const) : ("no-hide-descendants" as const),
+          }),
     };
-  }, deps);
+  });
   const drawn = drawsHidden && canDrawHidden;
   const interaction = useAnimatedStyle(() => {
-    const shown = visible();
+    const now = stands.get();
     return {
-      opacity: shown || drawn ? 1 : 0,
-      pointerEvents:
-        shown && (!target || target.get() === page) ? ("auto" as const) : ("none" as const),
+      opacity: now !== HIDDEN || drawn ? 1 : 0,
+      pointerEvents: now === ACTIVE ? ("auto" as const) : ("none" as const),
     };
-  }, [...deps, drawn]);
-  if (!Surface)
-    return <Animated.View {...props} style={[style, interaction]} animatedProps={animatedProps} />;
+  });
+  if (!Surface) {
+    // Without the native surface it sends only importantForAccessibility.
+    const viewProps = animatedProps as ComponentProps<typeof Animated.View>["animatedProps"];
+    return <Animated.View {...props} style={[style, interaction]} animatedProps={viewProps} />;
+  }
   const back = canHandleBack && onSurfaceBack ? { handlesBack, onSurfaceBack } : {};
   return (
     <Surface
