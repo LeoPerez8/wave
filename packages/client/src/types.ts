@@ -241,6 +241,8 @@ export interface PlaylistRow {
   readonly durationMs: number;
   /** Its unavailable entries (songs an import couldn't find), counted in [trackCount] too. */
   readonly unavailableCount: number;
+  /** Its entries of unknown length, adding nothing to [durationMs]: a selection says "at least". */
+  readonly unknownLengthCount: number;
   /**
    * Thumbnails of its artwork (Core's `playlistArtwork`): its own image alone,
    * else its mosaic (none, one or four covers). Every place that shows a

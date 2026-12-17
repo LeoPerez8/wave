@@ -3,10 +3,13 @@ import { useScreenContent } from "@/lib/screenTiming";
 
 import {
   albumDiscHeads,
+  albumDiscSongs,
+  discHeadText,
   artistLink,
   ytAlbumSongCount,
   ytTrackId,
   type Catalogue,
+  type DiscHeadText,
   type MixedSong,
   type YtAlbumEntry,
   type YtLibraryAlbumNote,
@@ -37,6 +40,7 @@ import { playPage, playSongs } from "@/playback/actions";
 
 import { followArtistLink } from "@/library/ArtistChoice";
 import { DetailFrame } from "@/library/DetailFrame";
+import { openDiscActions } from "@/library/DiscActions";
 
 import { useAlbum, useLinkRows } from "@/library/hooks";
 import type { AlbumRow, AlbumTrackRow, SongRow } from "@wave/client";
@@ -301,16 +305,34 @@ function AlbumTracks({ shown, openedIntegrated }: { shown: Shown; openedIntegrat
     () => ({ credit: shown.album.albumArtist, compilation: shown.album.compilation }),
     [shown.album.albumArtist, shown.album.compilation],
   );
+  // Each disc head's Library songs and its words (Core's `albumDiscSongs`, `discHeadText`).
+  const discs = useMemo(() => {
+    const heads = new Map<
+      number,
+      { readonly songs: readonly AlbumTrackRow[]; readonly text: DiscHeadText }
+    >();
+    for (const item of items) {
+      if (item.type !== "disc") continue;
+      const songs = albumDiscSongs(tracks, item.disc);
+      heads.set(item.disc, { songs, text: discHeadText(item.disc, songs, strings.library) });
+    }
+    return heads;
+  }, [items, tracks, strings]);
   const source = useCallback(
     (item: Item): SongListEntry => {
-      if (item.type === "disc")
+      if (item.type === "disc") {
+        const head = discs.get(item.disc);
         return {
           source: {
             kind: "discHeader",
             key: itemKey(item),
-            label: strings.library.disc(item.disc),
+            label: head?.text.line ?? strings.library.disc(item.disc),
+            spokenLabel: head?.text.spoken,
+            menuLabel:
+              head === undefined || head.songs.length === 0 ? undefined : head.text.options,
           },
         };
+      }
       // A track credited exactly as the album shows on one line (Core's `oneLine`).
       if (item.type === "track")
         return librarySongEntry(item.track, {
@@ -322,7 +344,7 @@ function AlbumTracks({ shown, openedIntegrated }: { shown: Shown; openedIntegrat
         album: albumCredit,
       });
     },
-    [strings, albumCredit],
+    [discs, strings, albumCredit],
   );
   const rowSelection = useMemo(
     () =>
@@ -349,6 +371,10 @@ function AlbumTracks({ shown, openedIntegrated }: { shown: Shown; openedIntegrat
         else if (item.type === "entry" && mixed !== null) void playPage(mixed, item.index, context);
       }}
       onMenu={(item, options) => {
+        if (item.type === "disc") {
+          openDiscActions(shown.album, item.disc, discs.get(item.disc)?.songs ?? []);
+          return;
+        }
         const song = listedOf(item);
         if (song !== null) openMixedSongActions(song, options);
       }}

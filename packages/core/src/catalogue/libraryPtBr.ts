@@ -93,7 +93,28 @@ export const libraryPtBr: typeof libraryEn = {
     ].join(", "),
   hours: (hours: number, minutes: number): string =>
     minutes === 0 ? `${n(hours)} h` : `${n(hours)} h ${n(minutes)} min`,
+  atLeast: (length: string): string => `pelo menos ${length}`,
+  countLength: (count: string, length: string): string => `${count} · ${length}`,
+  countLengthSpoken: (count: string, length: string): string => `${count}, ${length}`,
   disc: (disc: number): string => `Disco ${n(disc)}`,
+  discLength: (disc: number, length: string): string => `Disco ${n(disc)} · ${length}`,
+  discLengthSpoken: (disc: number, length: string): string => `Disco ${n(disc)}, ${length}`,
+  discOptions: (disc: number): string => `Opções do disco ${n(disc)}`,
+  discOfAlbum: (disc: number, album: string): string => `Disco ${n(disc)} de ${album}`,
+  minutesSpoken: (count: number): string =>
+    plural("pt-BR", count, { one: `${n(count)} minuto`, other: `${n(count)} minutos` }),
+  hoursSpoken: (hours: number, minutes: number): string =>
+    [
+      plural("pt-BR", hours, { one: `${n(hours)} hora`, other: `${n(hours)} horas` }),
+      ...(minutes === 0
+        ? []
+        : [
+            plural("pt-BR", minutes, {
+              one: `${n(minutes)} minuto`,
+              other: `${n(minutes)} minutos`,
+            }),
+          ]),
+    ].join(" e "),
   goTo: (name: string): string => `Ir para ${name}`,
   goToArtist: "Ir para o artista",
   albums: "Álbuns",

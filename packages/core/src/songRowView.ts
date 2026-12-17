@@ -87,7 +87,15 @@ export type SongRowSource = (
 /** Non-song slots whose trees must never recycle into a song row. */
 export type SongListRowSource =
   | SongRowSource
-  | { readonly kind: "discHeader"; readonly key: string; readonly label: string }
+  | {
+      readonly kind: "discHeader";
+      readonly key: string;
+      readonly label: string;
+      /** What TalkBack reads for the head, when it differs from [label] ("Disc 2, 46 minutes"). */
+      readonly spokenLabel?: string | undefined;
+      /** The head's ⋯ button, which opens the disc's menu ("Disc 2 options"); none without it. */
+      readonly menuLabel?: string | undefined;
+    }
   | { readonly kind: "loading"; readonly key: string };
 
 export type SongRowRecycleType =
@@ -370,7 +378,8 @@ export const songRowView = (source: SongListRowSource, state: SongRowState = {})
       leading,
       accessibilityState: { disabled: true, selected: false },
       accessibilityRole: source.kind === "discHeader" ? "header" : "text",
-      accessibilityLabel: source.kind === "discHeader" ? title : text.row.loadingSong,
+      accessibilityLabel:
+        source.kind === "discHeader" ? (source.spokenLabel ?? title) : text.row.loadingSong,
     };
   }
   const row = contentOf(source, language);

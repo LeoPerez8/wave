@@ -1245,6 +1245,10 @@ export const OWN_PRESS: Record<string, Exception> = {
   "share/LyricCardPreview.tsx#FittedCard": {
     reason: "The lyrics card preview itself: a tap changes its colour.",
   },
+  "songs/SongList.tsx#DiscHead": {
+    reason:
+      "A multi-disc album's disc head: its body-size title is a heading whose long press opens the disc's menu, as its ⋯ IconButton does (#2393).",
+  },
   "share/ShareDestinations.tsx#ShareDestinations": {
     reason:
       "A share destination: a filled circle with its icon or a spinner, and its label and note below.",

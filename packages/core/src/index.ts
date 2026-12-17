@@ -69,6 +69,24 @@ export type {
 } from "./countedPlays.ts";
 export { formatDuration, formatRemaining, listDuration } from "./time.ts";
 export type { ListDurationText } from "./time.ts";
+export {
+  createLibraryLengths,
+  listLength,
+  NO_LENGTH,
+  selectionHeading,
+  songLength,
+  sumLengths,
+  UNKNOWN_LENGTH,
+} from "./selectionLength.ts";
+export type {
+  LengthAlbum,
+  LengthRows,
+  LengthSong,
+  LibraryLengths,
+  SelectionHeading,
+  SelectionLength,
+  SelectionLengthText,
+} from "./selectionLength.ts";
 export { recommendationDeadline, recommendationFrameBudget } from "./recommendationWork.ts";
 export {
   canvasDevice,
@@ -3526,7 +3544,14 @@ export { libraryMixProfilesSteps } from "./genreAffinity.ts";
 export { rankPlaysSteps } from "./stats.ts";
 
 export * from "./ytAlbumOpening.ts";
-export { albumDiscHeads, type DiscHead } from "./albumDiscs.ts";
+export {
+  albumDiscHeads,
+  albumDiscSongs,
+  discHeadText,
+  type DiscHead,
+  type DiscHeadText,
+  type DiscHeadWords,
+} from "./albumDiscs.ts";
 export { ytArtistPageOpening } from "./ytArtistPageOpening.ts";
 
 export { reconcileScanSteps } from "./scanReconcile.ts";
@@ -3706,8 +3731,14 @@ export {
   toggleSearchFilter,
 } from "./searchFilters.ts";
 export type { SearchFilter, SearchFilterCounts, SearchSongParts } from "./searchFilters.ts";
-export { askedVersions, isAskedVersion, isOriginalTrack, songVersionsOf } from "./songVersion.ts";
-export type { SongVersion, VersionedSong } from "./songVersion.ts";
+export {
+  askedVersions,
+  isAskedVersion,
+  isOriginalTrack,
+  keptVersionNote,
+  songVersionsOf,
+} from "./songVersion.ts";
+export type { KeptVersionNote, SongVersion, VersionedSong } from "./songVersion.ts";
 export { GENIUS_LOADING_NOTE_DELAY_MS, geniusLoadingNote } from "./geniusLoading.ts";
 export type { GeniusInsightState } from "./geniusLoading.ts";
 export {

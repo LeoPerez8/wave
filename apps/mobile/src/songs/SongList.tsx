@@ -1,3 +1,4 @@
+import IconDots from "@tabler/icons-react-native/IconDots";
 import {
   LegendList,
   type LegendListRef,
@@ -11,8 +12,10 @@ import { useWindowDimensions, View } from "react-native";
 import Animated from "react-native-reanimated";
 
 import { AlphabetSpine } from "@/catalog/AlphabetSpine";
-import { CatalogLine } from "@/catalog/CatalogLine";
-import { CELL, grid, songRowHeight } from "@/catalog/grid";
+import { IconButton } from "@/components/IconButton";
+import { Text } from "@/components/Text";
+import { Press } from "@/motion/Press";
+import { BODY_LINE, CELL, grid, songRowHeight } from "@/catalog/grid";
 import { SpineRow } from "@/library/SpineHead";
 import type { Spine } from "@/library/useSpine";
 import { heldAnimatedListScroll, heldListScroll } from "@/motion/HeldScrollLock";
@@ -59,11 +62,78 @@ export type SongListProps<T> = Omit<
     readonly stagedRows?: boolean;
   };
 
+/** A disc head's ⋯ button: a 48dp touch target, and the least height of the head's line. */
+const DISC_MENU = CELL * 6;
+
 /**
- * A disc's label head: its 16dp catalog line 8dp over its tracks, 40dp under the disc before;
- * the first disc's sits 24dp under the album's head.
+ * A disc's head at [fontScale]: its title line (the ⋯ button's 48dp, taller once larger text
+ * needs it, so the title never clips) 16dp under the disc before; the first disc's sits right
+ * under the album's head.
  */
-const discHeadHeight = (index: number): number => (index === 0 ? CELL * 6 : CELL * 8);
+const discHeadHeight = (index: number, fontScale: number): number =>
+  (index === 0 ? 0 : CELL * 2) +
+  Math.max(DISC_MENU, Math.ceil(BODY_LINE * Math.max(1, fontScale)) + CELL);
+
+/**
+ * A disc's head (`discHeadHeight`): "Disc 2 · 46 min" in the body size, primary and medium, read
+ * as a heading. With a [menuLabel], a ⋯ button beside it, and a long press on the line, open the
+ * disc's menu (#2393).
+ */
+function DiscHead({
+  height,
+  title,
+  spoken,
+  menuLabel,
+  onMenu,
+}: {
+  height: number;
+  title: string;
+  spoken: string;
+  menuLabel: string | undefined;
+  onMenu: () => void;
+}) {
+  const line = (
+    <Text variant="body" weight={500} numberOfLines={1}>
+      {title}
+    </Text>
+  );
+  if (menuLabel === undefined)
+    return (
+      <View className="justify-end" style={{ height }}>
+        <View
+          className="justify-center"
+          style={{ minHeight: DISC_MENU }}
+          accessibilityRole="header"
+          accessibilityLabel={spoken}
+        >
+          {line}
+        </View>
+      </View>
+    );
+  return (
+    <View className="flex-row items-end" style={{ height }}>
+      <Press
+        className="flex-1 justify-center"
+        style={{ minHeight: DISC_MENU }}
+        accessibilityRole="header"
+        accessibilityLabel={spoken}
+        onLongPress={onMenu}
+        motion="none"
+      >
+        {line}
+      </Press>
+      <IconButton
+        icon={IconDots}
+        label={menuLabel}
+        tone="secondary"
+        size={DISC_MENU}
+        opensMenu
+        onPress={onMenu}
+        onLongPress={onMenu}
+      />
+    </View>
+  );
+}
 
 /** Search's lead song (#2372): its title wraps to three lines, so the row sizes itself. */
 const isLead = (entry: SongListEntry): boolean => entry.state?.leading?.kind === "lead";
@@ -110,7 +180,7 @@ export function SongList<T>({
     onRowAction,
     decorateRow,
   });
-  const { render, still, model } = rows;
+  const { render, still, model, menu } = rows;
   const inset = spine?.show ? spine.rowInset : 0;
   const placed = useCallback(
     (props: LegendListRenderItemProps<T>) => {
@@ -118,21 +188,22 @@ export function SongList<T>({
       const entry = song(item);
       if (entry === null) return renderSlot?.(props) ?? null;
       if (entry.source.kind === "discHeader") {
-        const shown = model.row(entry.source, {}, keyExtractor(item, index));
+        const key = keyExtractor(item, index);
+        const shown = model.row(entry.source, {}, key);
+        const { menuLabel } = entry.source;
         return (
-          <View
-            className="justify-end"
-            style={{ height: discHeadHeight(index), paddingBottom: CELL }}
-            accessibilityRole={shown.accessibilityRole}
-            accessibilityLabel={shown.accessibilityLabel}
-          >
-            <CatalogLine>{shown.title}</CatalogLine>
-          </View>
+          <DiscHead
+            height={discHeadHeight(index, fontScale)}
+            title={shown.title}
+            spoken={shown.accessibilityLabel}
+            menuLabel={menuLabel}
+            onMenu={() => menu(key)}
+          />
         );
       }
       return render(item, index);
     },
-    [song, renderSlot, model, keyExtractor, render],
+    [song, renderSlot, model, keyExtractor, render, menu, fontScale],
   );
   const row = useCallback(
     (props: LegendListRenderItemProps<T>) => <SpineRow inset={inset}>{placed(props)}</SpineRow>,
@@ -169,7 +240,7 @@ export function SongList<T>({
               ? grid.row
               : slotSize(item)
             : entry.source.kind === "discHeader"
-              ? discHeadHeight(index)
+              ? discHeadHeight(index, fontScale)
               : isLead(entry)
                 ? undefined
                 : songRowHeight(model.identity(entry.source, entry.state).oneLine, fontScale);
