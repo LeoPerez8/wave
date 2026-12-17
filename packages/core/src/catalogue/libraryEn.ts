@@ -195,6 +195,19 @@ export const libraryEn = {
     item: (count: number): string =>
       plural("en", count, { one: `${n(count)} item`, other: `${n(count)} items` }),
   },
+  /** Select to Here: a long press while selecting checks the rows up to it (its card's line). */
+  selectToHere: {
+    action: "Select to Here",
+    /** The range's two ends and its count ("27 songs"). */
+    fromTo: (from: string, to: string, count: string): string => `From ${from} to ${to} · ${count}`,
+    /** With a search on, only the rows it shows count. */
+    inSearch: (count: string): string => `${count} in this search`,
+    skipped: (count: number): string => `${n(count)} unavailable left out`,
+    nothingNew: (_kind: "feminine" | "masculine"): string =>
+      "Everything between them is already selected",
+    noAnchor: (kind: "track" | "album" | "artist" | "playlist" | "genre"): string =>
+      `No selected ${kind === "track" ? "song" : kind} shows in this search`,
+  },
   selectAll: "Select All",
   done: "Done",
   selectionActions: "Selection actions",

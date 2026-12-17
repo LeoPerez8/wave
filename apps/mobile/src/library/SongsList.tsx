@@ -1,3 +1,4 @@
+import { useRangeOptions, useRangePreview } from "./rangePreview";
 import { useListScroll } from "@/lib/useListScroll";
 import { useScreenContent } from "@/lib/screenTiming";
 import { type LegendListRef } from "@legendapp/list/react-native";
@@ -169,7 +170,15 @@ function PagedSongList({
     },
     [full],
   );
-  const listSelection = useListSelection({ items: order.ids, keyOf: songIdKey, target });
+  const rangeOptions = useRangeOptions(shownIds, found !== null);
+  const listSelection = useListSelection({
+    items: order.ids,
+    keyOf: songIdKey,
+    target,
+    // Select to Here follows the rows Find in Songs shows.
+    ...rangeOptions,
+  });
+  useRangePreview(listSelection, shownIds, full.has(shownIds[0]!) && full.has(shownIds[5]!));
   const { selection } = listSelection;
   const { nearScreen, onViewableItemsChanged } = useRowsNearScreen(
     shownIds,

@@ -1,9 +1,11 @@
-import { RADIUS } from "@wave/core";
+import IconCheck from "@tabler/icons-react-native/IconCheck";
+import { ICON, RADIUS } from "@wave/core";
 import { View, type PressableProps } from "react-native";
 
 import { Text } from "@/components/Text";
 
 import { Press } from "@/motion/Press";
+import { useThemeColor } from "@/theme/useThemeColor";
 
 import { CheckCell } from "./CheckCell";
 import { CELL, grid } from "./grid";
@@ -22,6 +24,13 @@ type Props = {
    * cell. Undefined outside selection mode.
    */
   checked?: boolean | undefined;
+  /**
+   * The right cell (Add to Playlist's mark): a quiet check when the tap adds
+   * nothing new, or what it adds ("+5"). Absent, the row has no right cell.
+   */
+  trailing?: { readonly kind: "check" } | { readonly kind: "adds"; readonly text: string } | undefined;
+  /** What screen readers read after the name, when it says more than [detail] ("adds 5"). */
+  spokenDetail?: string | undefined;
   /** Actions for screen readers beyond a tap and a long press (Move up, Move down). */
   accessibilityActions?: PressableProps["accessibilityActions"];
   onAccessibilityAction?: PressableProps["onAccessibilityAction"];
@@ -35,14 +44,17 @@ export function PlaylistEntry({
   onPress,
   onLongPress,
   checked,
+  trailing,
+  spokenDetail,
   accessibilityActions,
   onAccessibilityAction,
 }: Props) {
   const selecting = checked !== undefined;
+  const [secondary] = useThemeColor(["secondary"]);
   return (
     <Press
       accessibilityRole={selecting ? "checkbox" : "button"}
-      accessibilityLabel={`${name}, ${detail}`}
+      accessibilityLabel={`${name}, ${spokenDetail ?? detail}`}
       accessibilityState={selecting ? { checked } : undefined}
       onPress={onPress}
       onLongPress={onLongPress}
@@ -62,6 +74,17 @@ export function PlaylistEntry({
             {detail}
           </Text>
         </View>
+        {trailing !== undefined && (
+          <View className="items-end justify-center" style={{ minWidth: CELL * 5 }}>
+            {trailing.kind === "check" ? (
+              <IconCheck size={ICON.button.size} color={secondary} strokeWidth={ICON.button.stroke} />
+            ) : (
+              <Text variant="body" tone="secondary" tabular numberOfLines={1}>
+                {trailing.text}
+              </Text>
+            )}
+          </View>
+        )}
       </View>
     </Press>
   );

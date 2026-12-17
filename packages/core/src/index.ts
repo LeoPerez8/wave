@@ -1067,16 +1067,24 @@ export type {
 export {
   allSelected,
   clearSelection,
+  extendSelection,
   isSelected,
   NO_SELECTION,
   selectAll,
   selectedCount,
   selectedInOrder,
   selectionOf,
+  selectionRange,
   toggleSelected,
   withSelectedKept,
 } from "./selection.ts";
-export type { Selection } from "./selection.ts";
+export type { Selection, SelectionRange, SelectionRangeKind } from "./selection.ts";
+export { selectionRangeLine } from "./selectionRangeLine.ts";
+export {
+  playlistPresence,
+  playlistPresenceLine,
+  type PlaylistPresence,
+} from "./playlistPresence.ts";
 export { shownTiles, type ShownTiles } from "./shownTiles.ts";
 export { groupSongs } from "./groupSongs.ts";
 export { selectionEntries, type MatchedTrack } from "./selectionEntries.ts";

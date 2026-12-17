@@ -106,6 +106,16 @@ export const playlistsEn = {
   couldntRestore: "Couldn't restore the songs",
   /** "2,451 songs · 3 unavailable" under a playlist's name. */
   songs,
+  /** Add to Playlist's mark: how many of the songs a playlist already has (Core's `playlistPresenceLine`). */
+  presence: {
+    alreadyHere: "Already here",
+    allAlreadyHere: "All already here",
+    someAlreadyHere: (present: number, total: number): string =>
+      `${n(present)} of ${n(total)} already here`,
+    /** The row's right: what a tap adds. */
+    adds: (count: number): string => `+${n(count)}`,
+    addsSpoken: (count: number): string => `adds ${n(count)}`,
+  },
   unavailable: (count: number): string => `${n(count)} unavailable`,
   /** What adding songs to a playlist says. */
   noSongsToAdd: "No songs to add",

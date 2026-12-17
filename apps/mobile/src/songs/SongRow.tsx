@@ -195,7 +195,7 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
       }
       disabled={props.disabled}
       onPress={press}
-      onLongPress={onLongPress === undefined || props.selecting ? undefined : longPress}
+      onLongPress={onLongPress === undefined ? undefined : longPress}
       preparesMenu={preparesMenu}
       {...actions}
       depth={0.015}

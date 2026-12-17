@@ -197,10 +197,12 @@ export function SelectionHeaderRow({ style }: { style?: StyleProp<ViewStyle> }) 
         weight={500}
         className="flex-1"
       >
-        {/* Songs (and albums with songs) say "12 selected"; other kinds name themselves ("3 albums"). */}
-        {target === null || target.kind === "track" || target.kind === "mixed"
-          ? strings.settings.selected(formatNumber(language, summary.count), summary.count)
-          : strings.library.kindCounts[target.kind](target.items.length)}
+        {/* Songs say "12 selected" ("12 selecionadas"), albums with songs too; other kinds name themselves ("3 albums"). */}
+        {target === null || target.kind === "track"
+          ? strings.library.selected(summary.count)
+          : target.kind === "mixed"
+            ? strings.settings.selected(formatNumber(language, summary.count), summary.count)
+            : strings.library.kindCounts[target.kind](target.items.length)}
       </Text>
       {summary.selectAll && (
         <TextButton

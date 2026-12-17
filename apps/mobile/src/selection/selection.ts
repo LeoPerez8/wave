@@ -1,12 +1,15 @@
 import {
   allSelected,
+  extendSelection,
   NO_SELECTION,
   selectAll,
   selectedCount,
   selectedInOrder,
   selectionOf,
+  selectionRange,
   toggleSelected,
   type Selection,
+  type SelectionRange,
 } from "@wave/core";
 import { useMemo, useSyncExternalStore } from "react";
 
@@ -31,6 +34,19 @@ export interface SelectionSource<T> {
   readonly target: (selected: readonly T[]) => ActionItems | null;
   /** False for a selection with no Select All (Home's, spread over its sections). */
   readonly selectAll?: boolean | undefined;
+  /**
+   * Select to Here (a long press while selecting): the rows as the list shows them now, after
+   * its search, those it can't check included ([items] when absent). Undefined turns it off
+   * (Home and Search, whose lists cross sections).
+   */
+  readonly range?:
+    | {
+        readonly shown: () => readonly T[];
+        readonly canSelect: (item: T) => boolean;
+        /** A search narrows the list: the card counts "in this search". */
+        readonly searching: boolean;
+      }
+    | undefined;
 }
 
 /**
@@ -96,6 +112,42 @@ export const toggleInSelection = (key: string): void => {
   if (current.owner === null) return;
   const selection = toggleSelected(current.selection, key);
   state.set(selectedCount(selection) === 0 ? IDLE : { ...current, selection });
+};
+
+/** What Select to Here would do from [key] in the selecting list, or null when it's off there. */
+export const selectionRangeTo = (
+  key: string,
+): { readonly range: SelectionRange<string>; readonly searching: boolean } | null => {
+  const { owner, source, selection } = state.get();
+  if (owner === null || source === null || source.range === undefined) return null;
+  const { shown, canSelect, searching } = source.range;
+  return {
+    range: selectionRange(selection, shown(), source.keyOf, key, canSelect),
+    searching,
+  };
+};
+
+/** The selecting list's item with [key], as the list shows it now. */
+export const selectionItem = (key: string): unknown => {
+  const { source } = state.get();
+  if (source === null) return undefined;
+  const items = source.range?.shown() ?? source.items();
+  return items.find((item) => source.keyOf(item) === key);
+};
+
+/** What the actions would act on for [items] of the selecting list (a card's heading). */
+export const selectionTargetOf = (items: readonly unknown[]): ActionItems | null => {
+  const { source } = state.get();
+  return source === null ? null : source.target(items);
+};
+
+/** Checks the rows from the last checked one to [key] (Select to Here), unchecking nothing. */
+export const selectRangeTo = (key: string): boolean => {
+  const planned = selectionRangeTo(key);
+  if (planned === null || !planned.range.ok) return false;
+  const { keys } = planned.range;
+  state.update((current) => ({ ...current, selection: extendSelection(current.selection, keys) }));
+  return true;
 };
 
 /** Checks every item of the selecting list. */

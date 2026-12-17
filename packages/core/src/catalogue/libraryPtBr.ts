@@ -197,6 +197,29 @@ export const libraryPtBr: typeof libraryEn = {
         other: `${n(count)} itens`,
       }),
   },
+  selectToHere: {
+    action: "Selecionar até aqui",
+    fromTo: (from, to, count) => `De ${from} até ${to} · ${count}`,
+    inSearch: (count) => `${count} desta busca`,
+    skipped: (count) =>
+      plural("pt-BR", count, {
+        zero: `${n(count)} indisponíveis ficam de fora`,
+        one: `${n(count)} indisponível fica de fora`,
+        other: `${n(count)} indisponíveis ficam de fora`,
+      }),
+    nothingNew: (kind) =>
+      kind === "feminine"
+        ? "Todas entre elas já estão selecionadas"
+        : "Todos entre eles já estão selecionados",
+    noAnchor: (kind) =>
+      ({
+        track: "Nenhuma música selecionada aparece nesta busca",
+        album: "Nenhum álbum selecionado aparece nesta busca",
+        artist: "Nenhum artista selecionado aparece nesta busca",
+        playlist: "Nenhuma playlist selecionada aparece nesta busca",
+        genre: "Nenhum gênero selecionado aparece nesta busca",
+      })[kind],
+  },
   selectAll: "Selecionar tudo",
   done: "OK",
   selectionActions: "Ações da seleção",

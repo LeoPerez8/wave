@@ -30,7 +30,7 @@ import { SongRow } from "./SongRow";
 import { createSongListModel, type SongRowPresentation } from "./songListModel";
 import type { SongListEntry } from "./songListSources";
 import { songRowState, type SongListSnapshot } from "./songRowState";
-import { useLocalisation } from "@/localisation/localisation";
+import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
 
 export interface SongListSelection<T> {
   readonly selecting: boolean;
@@ -39,6 +39,12 @@ export interface SongListSelection<T> {
   readonly start: (item: T) => void;
   /** Rows that can't be checked (a playlist's unavailable entry) do nothing while selecting. */
   readonly checkable?: ((item: T) => boolean) | undefined;
+  /** A long press while selecting: Select to Here's card. */
+  readonly rangeTo?: ((item: T) => void) | undefined;
+  /** TalkBack's Select to Here, run at once. */
+  readonly rangeNow?: ((item: T) => void) | undefined;
+  /** The list offers Select to Here: its rows add the TalkBack action while selecting. */
+  readonly ranges?: boolean | undefined;
 }
 
 /** What a list of songs, or a capped preview of them, tells its rows. */
@@ -67,6 +73,9 @@ const nativeMenus =
 const NO_SWIPE: RowSwipeActions = { right: null, left: null };
 const ignore = (): void => undefined;
 const NO_ACTIONS: readonly AccessibilityActionInfo[] = [];
+/** TalkBack's Select to Here on a row while selecting. */
+const SELECT_TO_HERE = "selectToHere";
+const selectToHereLabel = (): string => currentLocalisation().strings.library.selectToHere.action;
 /** Rows kept in the element cache: about four screens. */
 const ELEMENTS = 256;
 
@@ -183,7 +192,11 @@ export function useSongRows<T>({
   const menu = useCallback((key: string) => {
     const current = latest.current;
     const item = current.items.get(key);
-    if (item === undefined || current.selection?.selecting) return;
+    if (item === undefined) return;
+    if (current.selection?.selecting) {
+      current.selection.rangeTo?.(item);
+      return;
+    }
     current.onMenu(
       item,
       current.selection === undefined ? {} : { onSelect: () => current.selection?.start(item) },
@@ -205,7 +218,9 @@ export function useSongRows<T>({
   const extra = useCallback((key: string, name: string) => {
     const current = latest.current;
     const item = current.items.get(key);
-    if (item !== undefined) current.onRowAction?.(item, name);
+    if (item === undefined) return;
+    if (name === SELECT_TO_HERE) current.selection?.rangeNow?.(item);
+    else current.onRowAction?.(item, name);
   }, []);
 
   /** What [item]'s row shows, or null for a non-song slot. */
@@ -240,7 +255,11 @@ export function useSongRows<T>({
         onSongSwipe === undefined || selection?.selecting || shown.disabled
           ? NO_SWIPE
           : directionsOf(entry, state.starred === true, state);
-      const listed = rowActions?.(item, index) ?? NO_ACTIONS;
+      const own = rowActions?.(item, index) ?? NO_ACTIONS;
+      const listed =
+        selection?.selecting && selection.ranges === true
+          ? [...own, { name: SELECT_TO_HERE, label: selectToHereLabel() }]
+          : own;
       const names = listed.map((action) => `${action.name}:${action.label ?? ""}`).join("|");
       const extras = names === "" ? NO_ACTIONS : (interned.get(names) ?? listed);
       if (names !== "" && !interned.has(names)) interned.set(names, listed);

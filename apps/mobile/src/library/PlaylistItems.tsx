@@ -395,11 +395,6 @@ export function PlaylistItems({
     [tracksOf],
   );
   const selectable = useMemo(() => order.filter(checkable), [order]);
-  const listSelection = useListSelection({
-    items: selectable,
-    keyOf: entryKey,
-    target: tracksOf,
-  });
   const list = useRef<LegendListRef>(null);
   const nativeRows =
     PlaylistDetailViewport !== null &&
@@ -411,6 +406,15 @@ export function PlaylistItems({
   const [viewportHeight, setViewportHeight] = useState(0);
   // The rows shown: the whole playlist, or the songs the query finds, in playlist order.
   const { found, shown } = find;
+  const listSelection = useListSelection({
+    items: selectable,
+    keyOf: entryKey,
+    target: tracksOf,
+    // Select to Here: the rows Find in Playlist shows, unavailable entries counted and left out.
+    shown,
+    checkable,
+    searching: found !== null,
+  });
   const reorderable = found === null && customOrder && !preview;
   const selecting = listSelection.selecting;
   const orderRef = useRef(order);
@@ -612,6 +616,15 @@ export function PlaylistItems({
         const entry = entryOf(item);
         return entry !== null && checkable(entry);
       },
+      rangeTo: (item) => {
+        const entry = entryOf(item);
+        if (entry !== null) listSelection.rangeTo(entry);
+      },
+      rangeNow: (item) => {
+        const entry = entryOf(item);
+        if (entry !== null) listSelection.rangeNow(entry);
+      },
+      ranges: listSelection.ranges,
     }),
     [selecting, listSelection],
   );
