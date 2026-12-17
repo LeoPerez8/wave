@@ -137,6 +137,9 @@ export const RECAP_COLOURS: Readonly<Record<RecapColour, string>> = {
   grey: TONES[7],
 };
 
+/** Summary, artist and album ink on the fixed dark poster backgrounds. */
+export const RECAP_POSTER_INKS = ["#ffad99", "#c5b5ff", "#a6e6d8"] as const;
+
 /** The ink on every Recap colour. */
 export const RECAP_INK = "#ffffff";
 

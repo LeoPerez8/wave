@@ -1,6 +1,14 @@
 import { Image, Text, View } from "react-native";
-import { formatNumber, genreFamilyName, recapTitle, RADIUS } from "@wave/core";
+import {
+  formatNumber,
+  genreFamilyName,
+  recapTitle,
+  recapSongTitle,
+  RECAP_POSTER_INKS,
+  RADIUS,
+} from "@wave/core";
 import { artworkUri } from "@wave/client/artworkUri";
+import { useArtistPhoto } from "@/library/artistPhotos";
 import { ArtistImage } from "@/catalog/ArtistImage";
 import { Artwork } from "@/catalog/Artwork";
 import { WaveMark } from "@/components/WaveMark";
@@ -9,7 +17,6 @@ import { useYtMusicEnabled } from "@/settings/ytMusic";
 import { useCapturedImage } from "@/share/imageCapture";
 import type { LoadedRecap } from "./Stats";
 
-export const POSTER_INKS = ["#ffad99", "#c5b5ff", "#a6e6d8"] as const;
 // Rasterized from the approved poster's grain and interference pattern once,
 // so paging and software capture don't have to run the pixel shader.
 const fields = [
@@ -32,11 +39,12 @@ export function RecapPoster({
   const copy = strings.recap;
   const yt = useYtMusicEnabled();
   const scale = width / 360;
-  const ink = POSTER_INKS[index] ?? POSTER_INKS[0];
+  const ink = RECAP_POSTER_INKS[index] ?? RECAP_POSTER_INKS[0];
   const field = fields[index] ?? fields[0];
   const loaded = useCapturedImage(String(field));
   const summary = recap.slides.find((s) => s.kind === "summary");
   const artist = recap.slides.find((s) => s.kind === "topArtists")?.artists[0];
+  const photo = useArtistPhoto(index === 1 ? (artist?.item.name ?? "") : "");
   const album = recap.slides.find((s) => s.kind === "topAlbum")?.album;
   const discoveries = recap.slides.find((s) => s.kind === "discovered");
   const habits = recap.slides.find((s) => s.kind === "habits");
@@ -79,8 +87,10 @@ export function RecapPoster({
     lines = 1,
     secondary = false,
     right = false,
+    spoken?: string,
   ) => (
     <Text
+      accessibilityLabel={spoken}
       allowFontScaling={false}
       adjustsFontSizeToFit
       minimumFontScale={0.76}
@@ -108,16 +118,22 @@ export function RecapPoster({
       {line(value, 0, 19, 150, 34, value.length > 9 ? 2 : 1)}
     </View>
   );
-  const ranks = (heading: string, names: string[], x: number, w: number) =>
+  const ranks = (heading: string, names: string[], x: number, w: number, compact = false) =>
     names.length > 0 && (
       <View style={box(x, 298, w, 157)}>
         {line(heading, 0, 0, w, 12.5, 1, true)}
-        {names.map((name, i) => (
-          <View key={i} style={box(0, 25 + 24 * i, w, 24)}>
-            {line(number(i + 1), 0, 1, 14, 13, 1, true)}
-            {line(name, 16, 0, w - 16, 15)}
-          </View>
-        ))}
+        {names.map((name, i) => {
+          const label = compact ? recapSongTitle(name) : name;
+          // Web ignores adjustsFontSizeToFit. Reserve extra width for uppercase letters.
+          const units = label.length * 0.55 + (label.match(/[A-Z]/g)?.length ?? 0) * 0.15;
+          const size = Math.min(15, Math.max(11.5, (w - 17) / Math.max(1, units)));
+          return (
+            <View key={i} style={box(0, 25 + 24 * i, w, 24)}>
+              {line(number(i + 1), 0, 1, 14, 13, 1, true)}
+              {line(label, 16, (15 - size) / 2, w - 16, size, 1, false, false, name)}
+            </View>
+          );
+        })}
       </View>
     );
   const cover = (uri: string | undefined, size: number, x: number, y: number, angle = 0) => (
@@ -141,7 +157,10 @@ export function RecapPoster({
       ].filter((uri) => uri !== undefined),
     ),
   ]
-    .filter((uri) => uri !== artworkUri(artist?.item.artworkPath ?? undefined, "original"))
+    .filter(
+      (uri) =>
+        photo !== null || uri !== artworkUri(artist?.item.artworkPath ?? undefined, "original"),
+    )
     .slice(0, 2);
   return (
     <View style={{ width, height: 640 * scale, overflow: "hidden" }}>
@@ -196,6 +215,7 @@ export function RecapPoster({
             songs.map((s) => s.title),
             artists.length ? 184 : 23,
             artists.length ? 153 : 314,
+            true,
           )}
           {stat(copy.minutesListened, number(summary?.minutes ?? 0), 23)}
           {summary?.genre && stat(copy.topGenre, genreFamilyName(summary.genre.name, strings), 184)}
@@ -204,7 +224,7 @@ export function RecapPoster({
       <View style={box(23, 585, 28, 28)}>
         <WaveMark size={28 * scale} colour={ink} />
       </View>
-      {line("Wave", 58, 588, 66, 18)}
+      {line(strings.home.title, 58, 588, 66, 18)}
       {line(recapTitle(recap.period, strings), 125, 588, 211, 18, 1, false, true)}
     </View>
   );

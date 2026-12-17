@@ -4,7 +4,7 @@ import IconShare3 from "@tabler/icons-react-native/IconShare3";
 import IconVolume from "@tabler/icons-react-native/IconVolume";
 import IconVolumeOff from "@tabler/icons-react-native/IconVolumeOff";
 import IconX from "@tabler/icons-react-native/IconX";
-import { ICON, TONES, recapTitle } from "@wave/core";
+import { ICON, TONES, RECAP_POSTER_INKS, recapTitle } from "@wave/core";
 import { StatusBar } from "expo-status-bar";
 import { useCallback, useRef, useState } from "react";
 import { ActivityIndicator, ScrollView, Text, View, type ScrollViewInstance } from "react-native";
@@ -20,7 +20,7 @@ import { useThemeColor } from "@/theme/useThemeColor";
 
 import { posterPages, posterRail } from "./posterRail";
 import { useRecapMusic } from "./recapMusic";
-import { POSTER_INKS, RecapPoster } from "./RecapPoster";
+import { RecapPoster } from "./RecapPoster";
 import { RecapSharePreview } from "./RecapShare";
 import type { LoadedRecap } from "./Stats";
 
@@ -37,8 +37,9 @@ export function RecapStories({
   const insets = useSafeAreaInsets();
   const [index, setIndex] = useState(0);
   const [area, setArea] = useState({ width: 0, height: 0 });
-  const [sharing, setSharing] = useState(false);
-  const closeShare = useCallback(() => setSharing(false), []);
+  const [sharedPoster, setSharedPoster] = useState<number | null>(null);
+  const sharing = sharedPoster !== null;
+  const closeShare = useCallback(() => setSharedPoster(null), []);
   const music = useRecapMusic(recap, sharing);
   const scroll = useRef<ScrollViewInstance>(null);
   const still = useReducedMotion();
@@ -46,7 +47,7 @@ export function RecapStories({
   const backdrop = TONES[11];
   const pages = posterPages(recap?.slides.map((slide) => slide.kind) ?? []);
   const selected = pages[index] ?? 0;
-  const tint = POSTER_INKS[selected] ?? POSTER_INKS[0];
+  const tint = RECAP_POSTER_INKS[selected] ?? RECAP_POSTER_INKS[0];
   const titles = recap?.period.kind === "month" ? copy.monthlyPosterTitles : copy.posterTitles;
   const rail = posterRail(area.width, area.height, pages.length);
   const go = (page: number) => {
@@ -166,6 +167,15 @@ export function RecapStories({
                       style={{ opacity: index === page ? 1 : 0.48 }}
                     >
                       <RecapPoster recap={recap} index={poster} width={rail.width} />
+                      {index !== page && (
+                        <TextButton
+                          className="absolute inset-0"
+                          label={copy.slidePosition(recap.period, page + 1, pages.length)}
+                          onPress={() => go(page)}
+                        >
+                          <View />
+                        </TextButton>
+                      )}
                     </View>
                   ))}
                 </ScrollView>
@@ -176,7 +186,6 @@ export function RecapStories({
                 pages.map((poster, page) => (
                   <IconButton
                     key={poster}
-
                     label={copy.slidePosition(recap.period, page + 1, pages.length)}
                     accessibilityState={{ selected: page === index }}
                     onPress={() => go(page)}
@@ -194,7 +203,6 @@ export function RecapStories({
             >
               <IconButton
                 className="rounded-full bg-on-recap/10"
-
                 icon={IconChevronLeft}
                 label={copy.previousSlide}
                 ink={ink}
@@ -206,7 +214,7 @@ export function RecapStories({
                 style={{ paddingHorizontal: grid.margin, gap: CELL }}
                 label={copy.sharePoster}
                 accessibilityLabel={copy.shareSlide}
-                onPress={() => setSharing(true)}
+                onPress={() => setSharedPoster(selected)}
               >
                 <IconShare3
                   size={ICON.small.size}
@@ -224,7 +232,6 @@ export function RecapStories({
               </TextButton>
               <IconButton
                 className="rounded-full bg-on-recap/10"
-
                 icon={IconChevronRight}
                 label={copy.nextSlide}
                 ink={ink}
@@ -252,7 +259,7 @@ export function RecapStories({
           title={recapTitle(recap.period, strings)}
           colour={backdrop}
           onClose={closeShare}
-          renderPoster={(width) => <RecapPoster recap={recap} index={selected} width={width} />}
+          renderPoster={(width) => <RecapPoster recap={recap} index={sharedPoster} width={width} />}
         />
       )}
     </View>

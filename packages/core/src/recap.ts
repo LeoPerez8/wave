@@ -16,6 +16,10 @@ import { contrastRatio, type ArtworkPalette } from "./palette.ts";
 import { RECAP_COLOURS, RECAP_INK } from "./theme.ts";
 import { rankEntityPlays, type EntityPlayTotals, type StatsWindow } from "./stats.ts";
 
+/** Compact only display labels on the poster. Keep the original title for speech. */
+export const recapSongTitle = (title: string): string =>
+  title.replace(/\s+\((?:unplugged|feat\.?\s+[^()]+)\)$/i, "").trimEnd() || title;
+
 /** A calendar month, local time; `month` is 1 (January) to 12. */
 export interface RecapMonth {
   readonly kind: "month";
