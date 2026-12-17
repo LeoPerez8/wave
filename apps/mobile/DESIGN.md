@@ -391,17 +391,16 @@ the theme ground. This is separate from Now Playing's longer artwork gradient.
 
 ## Recap experience voice
 
-Recap is a full-screen listening story. Its slides can use bold Inter and the fixed
-`recap-*` fields with `on-recap` ink, shared by its entry tiles, ready card and 9:16 share
-images. Use one fixed `recap` radius (16dp), not a new radius per slide. These colours
-express the story, not active, playing or favorite states; the regular app keeps its own
-hierarchy. Copy talks directly about what the owner listened to, with concrete songs,
-artists, time and periods, without invented awards or promotional claims.
+Recap is a full-screen collection of three manually paged music posters. Keep the 9:16
+composition identical in the viewer and export. Anchor the artwork in a grainy iridescent
+field above a dark, quiet reading area. Use one pastel ink per poster, bold Inter for the
+main figures and titles, lighter labels and ranks, and the Wave mark and period at the foot.
+A hint of the neighbouring posters, dots and arrows show where to go. Nothing advances on a
+timer. Keep playback and sharing as specified in the Recap section of the product spec.
 
-A monthly entry tile separates month and year into two localized lines, for example
-September / 2026 or Setembro / 2026, without a dangling connector. Catalogue formatting
-owns their capitalization and order. Keep story timing, queue borrowing, silent failures
-and sharing as specified in the Recap section of the product spec.
+Entry tiles and the ready card retain the fixed `recap-*` fields, `on-recap` ink and
+16dp `recap` corner. A monthly tile separates month and year into two localized lines.
+Use concrete songs, artists, time and periods, without invented awards or promotional claims.
 
 ## Settings organization
 
