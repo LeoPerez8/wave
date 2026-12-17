@@ -6,7 +6,7 @@ import IconVolumeOff from "@tabler/icons-react-native/IconVolumeOff";
 import IconX from "@tabler/icons-react-native/IconX";
 import { ICON, TONES, RECAP_POSTER_INKS, recapTitle } from "@wave/core";
 import { StatusBar } from "expo-status-bar";
-import { useCallback, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { ActivityIndicator, ScrollView, Text, View, type ScrollViewInstance } from "react-native";
 import { useReducedMotion } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -57,12 +57,12 @@ export function RecapStories({
   const titles = recap?.period.kind === "month" ? copy.monthlyPosterTitles : copy.posterTitles;
   const rail = posterRail(area.width, area.height, pages.length);
   const returnIndex = sharedPageIndex(pages, sharedPoster ?? 0);
-  const closeShare = useCallback(() => {
+  const closeShare = () => {
     centredPage.current = returnIndex;
     setIndex(returnIndex);
     scroll.current?.scrollTo({ x: returnIndex * rail.interval, animated: false });
     setSharedPoster(null);
-  }, [returnIndex, rail.interval]);
+  };
   const go = (page: number) => {
     if (page < 0 || page >= pages.length) return;
     scroll.current?.scrollTo({ x: page * rail.interval, animated: !still });
