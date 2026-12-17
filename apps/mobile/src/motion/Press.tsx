@@ -91,6 +91,11 @@ type Props = Omit<PressableProps, "children" | "style"> & {
    */
   highlightAs?: { readonly view: RefObject<Measurable | null>; readonly radius: number };
   /**
+   * False: a card it opens leaves it under the veil, with no highlight of its own (Now
+   * Playing's cover, whose hold opens the song's sheet).
+   */
+  menuHighlight?: boolean;
+  /**
    * Its long press only opens a card (#1611): once the finger rests, `Press` runs [onLongPress]
    * early, its card prepared hidden, and the UI thread shows it at the delay. `Press` gives the
    * long press's haptic itself, at the delay. An [onLongPress] marked by `menuLongPress` does
@@ -208,6 +213,7 @@ export function Press({
   onMenuRequest,
   highlighted = false,
   highlightAs,
+  menuHighlight = true,
   preparesMenu: preparesMenuProp = false,
   onTouchStart,
   onTouchMove,
@@ -275,16 +281,18 @@ export function Press({
   // the shadow tree in this call, no native round trip (#1651). It is measured sunk by its press
   // feedback, so the rect is grown back to its resting size.
   const place = (): PressedPlace =>
-    measurePressed(view.current, {
-      scale:
-        reduceMotion || motionRef.current === null
-          ? 1
-          : 1 - Math.max(motionRef.current.pressed.get(), motionRef.current.lit.get()) * depth,
-      highlight:
-        highlightAs === undefined
-          ? undefined
-          : { view: highlightAs.view.current, radius: highlightAs.radius },
-    });
+    !menuHighlight
+      ? { rect: undefined, radius: undefined }
+      : measurePressed(view.current, {
+          scale:
+            reduceMotion || motionRef.current === null
+              ? 1
+              : 1 - Math.max(motionRef.current.pressed.get(), motionRef.current.lit.get()) * depth,
+          highlight:
+            highlightAs === undefined
+              ? undefined
+              : { view: highlightAs.view.current, radius: highlightAs.radius },
+        });
 
   // Runs a handler that may open a menu at once, with where this sits as the pressed rect.
   // Returns whether it opened one.
