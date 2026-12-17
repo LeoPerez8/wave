@@ -1,5 +1,4 @@
 import {
-  entryDivider,
   PLAYLIST_SONG_SORTS,
   playlistSongSortLabelFor,
   sortPlaylistSongs,
@@ -8,16 +7,12 @@ import {
 } from "@wave/core";
 import IconArrowsSort from "@tabler/icons-react-native/IconArrowsSort";
 import { IconButton } from "@/components/IconButton";
-import { CardChoiceRow } from "@/catalog/CardChoiceRow";
-import { CardEntries } from "@/overlay/CardEntries";
-import { openOverlay } from "@/overlay/overlay";
-import { useOverlayFlow } from "@/overlay/flow";
 import { showToast } from "@/overlay/toast";
-import { pressedRect } from "@/motion/pressedRect";
 import { useLocalisation } from "@/localisation/localisation";
 import type { PlaylistEntryRow } from "@wave/client";
 import { playlistSongSetting, usePlaylistSongSort } from "./playlistSongSetting";
 import { ensureReleaseNotice } from "./releaseDates";
+import { openSortMenu } from "./SortMenu";
 import { entryReleaseSong, releaseSongDate } from "./releaseSong";
 
 /**
@@ -45,67 +40,21 @@ export const orderPlaylistEntries = (
     sort,
   ).map(({ entry }) => entry);
 
-function PlaylistSortChoices({
-  choices,
-  current,
-  label,
-  close,
-  choose,
-}: {
-  choices: typeof PLAYLIST_SONG_SORTS;
-  current: PlaylistSongSort;
-  label: (sort: PlaylistSongSort) => string;
-  close: () => void;
-  choose: (sort: PlaylistSongSort) => Promise<void>;
-}) {
-  const flow = useOverlayFlow();
-  return (
-    <CardEntries>
-      {choices.map((sort, index) => (
-        <CardChoiceRow
-          divider={entryDivider(index, choices.length, flow)}
-          key={label(sort)}
-          label={label(sort)}
-          selected={sort.key === current.key && sort.descending === current.descending}
-          onPress={async () => {
-            close();
-            await choose(sort);
-          }}
-        />
-      ))}
-    </CardEntries>
-  );
-}
-
 export function PlaylistSongSortButton({ id }: { id: string }) {
   const setting = playlistSongSetting(id);
   const current = usePlaylistSongSort(id);
   const { strings, language } = useLocalisation();
-  const choices = PLAYLIST_SONG_SORTS;
   const label = playlistSongSortLabelFor(language);
+  const choose = async (sort: PlaylistSongSort) => {
+    if (sort.key === "releaseDate") await ensureReleaseNotice();
+    if (!setting.set(sort)) void showToast(strings.playlists.sortsFull);
+  };
   return (
     <IconButton
       icon={IconArrowsSort}
       label={strings.library.sortButton(label(current))}
       opensMenu
-      onPress={() =>
-        openOverlay({
-          label: strings.library.sortBy,
-          anchor: pressedRect(),
-          render: (close) => (
-            <PlaylistSortChoices
-              choices={choices}
-              current={current}
-              label={label}
-              close={close}
-              choose={async (sort) => {
-                if (sort.key === "releaseDate") await ensureReleaseNotice();
-                if (!setting.set(sort)) void showToast(strings.playlists.sortsFull);
-              }}
-            />
-          ),
-        })
-      }
+      onPress={() => openSortMenu(PLAYLIST_SONG_SORTS, current, (sort) => void choose(sort))}
     />
   );
 }

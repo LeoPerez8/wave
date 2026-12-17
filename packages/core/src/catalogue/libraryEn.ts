@@ -210,12 +210,20 @@ export const libraryEn = {
     added: "Date added",
     starred: "Date starred",
     popular: "Popular",
+    releaseDate: "Release date",
   },
   sortDirections: {
     aToZ: "A to Z",
     zToA: "Z to A",
     oldestFirst: "oldest first",
     newestFirst: "newest first",
+  },
+  /** A Sort menu row's direction pills: short, as the row names the criterion. */
+  sortPills: {
+    aToZ: "A to Z",
+    zToA: "Z to A",
+    oldestFirst: "Oldest",
+    newestFirst: "Newest",
   },
   sortLabel: (name: string, direction: string): string => `${name}, ${direction}`,
   /** Find's field, and what it says when nothing matches. */

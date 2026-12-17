@@ -14,7 +14,7 @@ import type { AlbumRow, ArtistRow, PlaylistRow, SongRow } from "@wave/client";
 import { readLibrary as read } from "./libraryRead";
 import { openAlbumActions, openTrackActions } from "@/playback/ActionsMenu";
 import { queueState } from "@/playback/Queue";
-import { openSortMenu } from "@/library/SongSortButton";
+import { openSortMenu } from "@/library/SortMenu";
 import { setSongSort, settingSongSortNow } from "@/library/songSort";
 import { openPlaylistImport } from "@/library/importPlaylistLink";
 import { newPlaylist } from "@/library/PlaylistSheets";

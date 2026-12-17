@@ -38,8 +38,6 @@ export const playlistsEn = {
   releaseProgress: (done: number, total: number): string =>
     `Finding release dates: ${n(done)} of ${n(total)}`,
   releaseOffline: "Release date lookup paused: offline or service unavailable",
-  releaseOldest: "Release date · Oldest first",
-  releaseNewest: "Release date · Newest first",
   /** A release date as precise as it's known (Core's `formatReleaseDate`): 1985, June 1985, June 21, 1985. */
   releaseDate: (year: number, month: number | null, day: number | null): string =>
     month === null

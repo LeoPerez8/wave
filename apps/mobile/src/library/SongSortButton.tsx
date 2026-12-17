@@ -1,82 +1,11 @@
 import IconArrowsSort from "@tabler/icons-react-native/IconArrowsSort";
-import {
-  entryDivider,
-  sameSongSort,
-  songSortLabelFor,
-  songSortsFor,
-  type SongListKind,
-  type SongSort,
-} from "@wave/core";
+import { songSortLabelFor, songSortsFor, type SongListKind, type SongSort } from "@wave/core";
 
-import { CardChoiceRow } from "@/catalog/CardChoiceRow";
-import { CatalogLine } from "@/catalog/CatalogLine";
 import { IconButton } from "@/components/IconButton";
-import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
-import { pressedRect } from "@/motion/pressedRect";
-import { CardEntries } from "@/overlay/CardEntries";
-import { useOverlayFlow } from "@/overlay/flow";
-import { openOverlay } from "@/overlay/overlay";
+import { useLocalisation } from "@/localisation/localisation";
 
+import { openSortMenu } from "./SortMenu";
 import { setSongSort, useSongSort } from "./songSort";
-
-/** The sort card: the [sorts] on offer, [current] checked. */
-function SortMenu({
-  sorts,
-  current,
-  choose,
-}: {
-  sorts: readonly SongSort[];
-  current: SongSort;
-  choose: (sort: SongSort) => void;
-}) {
-  const flow = useOverlayFlow();
-  const { language, strings } = useLocalisation();
-  const label = songSortLabelFor(language);
-  return (
-    <>
-      <CatalogLine header className="mb-2">
-        {strings.library.sortBy}
-      </CatalogLine>
-      <CardEntries>
-        {sorts.map((sort, index) => (
-          <CardChoiceRow
-            key={label(sort)}
-            label={label(sort)}
-            selected={sameSongSort(sort, current)}
-            divider={entryDivider(index, sorts.length, flow)}
-            onPress={() => choose(sort)}
-          />
-        ))}
-      </CardEntries>
-    </>
-  );
-}
-
-/**
- * Opens the sort card next to the button whose press calls it: the [sorts] on
- * offer, [current] checked. Choosing one closes the card and hands it to
- * [choose].
- */
-export const openSortMenu = (
-  sorts: readonly SongSort[],
-  current: SongSort,
-  choose: (sort: SongSort) => void,
-): void => {
-  openOverlay({
-    label: currentLocalisation().strings.library.sortBy,
-    anchor: pressedRect(),
-    render: (close) => (
-      <SortMenu
-        sorts={sorts}
-        current={current}
-        choose={(sort) => {
-          choose(sort);
-          close();
-        }}
-      />
-    ),
-  });
-};
 
 /** The sort glyph, its label telling screen readers [sort]; its press opens a card. */
 function SortButton({ sort, onPress }: { sort: SongSort; onPress: () => void }) {
