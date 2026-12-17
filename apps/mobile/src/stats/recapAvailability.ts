@@ -1,3 +1,4 @@
+import { nextRecapCalendarStep, recapCalendarStep } from "@wave/core";
 import type { RecapPeriod } from "@wave/core";
 
 export interface RecapHistoryVersion {
@@ -53,7 +54,7 @@ export const shareRecapAvailability = (options: {
     wall = at;
     mono = tick;
     const date = new Date(at);
-    return `${options.version.get()}/${date.getFullYear()}/${date.getMonth()}/${date.getTimezoneOffset()}/${zone()}/${clockVersion}`;
+    return `${options.version.get()}/${recapCalendarStep(at)}/${date.getTimezoneOffset()}/${zone()}/${clockVersion}`;
   };
   wanted = key();
   const same = (next: readonly RecapPeriod[]) =>
@@ -78,8 +79,7 @@ export const shareRecapAvailability = (options: {
     wanted = key();
     if (running !== undefined && running.key !== wanted) running.abort.abort();
     if (cancelClock === undefined) {
-      const date = new Date(now());
-      const boundary = new Date(date.getFullYear(), date.getMonth() + 1, 1).getTime();
+      const boundary = nextRecapCalendarStep(now());
       cancelClock = options.schedule(Math.max(1, Math.min(30_000, boundary - now())), () => {
         cancelClock = undefined;
         failedFor = undefined;
