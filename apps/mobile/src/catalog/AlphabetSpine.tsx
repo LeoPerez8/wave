@@ -46,10 +46,9 @@ type Props = {
   topRow: () => number;
   /**
    * The list head's height (`SpineHead`), which spans the page and holds controls up to its
-   * margin: a spine centred in the list that would reach into it starts under it instead, and
-   * thins its letters to fit (#2384).
+   * margin: the spine starts right under it (Core's `spinePlacement`, #2384).
    */
-  clearTop?: number | undefined;
+  headHeight?: number | undefined;
 };
 
 /** What the spine shows: the letter last chosen, and whether a finger still holds it. */
@@ -61,7 +60,7 @@ type Chosen = { readonly letter: string | null; readonly held: boolean };
  * finger, jumps the list there with a haptic tick per letter, and leaves the
  * list in view underneath.
  */
-export function AlphabetSpine({ entries, onJump, topRow, clearTop = 0 }: Props) {
+export function AlphabetSpine({ entries, onJump, topRow, headHeight = 0 }: Props) {
   const { strings } = useLocalisation();
   const reduceMotion = useReducedMotion();
   const chromeInset = useChromeInset();
@@ -75,11 +74,11 @@ export function AlphabetSpine({ entries, onJump, topRow, clearTop = 0 }: Props) 
       spinePlacement(entries, {
         space,
         padding: CELL * 2,
-        clearTop,
+        head: headHeight,
         slotHeight: grid.spineSlot,
         labelHeight: LABEL_HEIGHT * Math.min(fontScale, MAX_FONT_SCALE),
       }),
-    [entries, space, fontScale, clearTop],
+    [entries, space, fontScale, headHeight],
   );
   // The plate follows the finger without crossing to JavaScript.
   const fingerY = useSharedValue(0);
@@ -156,7 +155,7 @@ export function AlphabetSpine({ entries, onJump, topRow, clearTop = 0 }: Props) 
   return (
     <View
       pointerEvents="box-none"
-      className="absolute justify-center"
+      className="absolute"
       style={{ top: 0, bottom: chromeInset, right: grid.spineInset, left: 0, paddingTop: top }}
       onLayout={(event) => setSpace(event.nativeEvent.layout.height)}
     >

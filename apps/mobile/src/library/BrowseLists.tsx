@@ -56,7 +56,7 @@ import {
 } from "./hooks";
 import type { AlbumRow, ArtistRow, GenreRow } from "@wave/client";
 import { openArtist, openGenre } from "./routes";
-import { SpineHead } from "./SpineHead";
+import { SpineHead, SpineRow } from "./SpineHead";
 import { useSpine, type Spine } from "./useSpine";
 
 /** A list's count line, with its count column's head at the end when it has one ([column]). */
@@ -242,9 +242,10 @@ function NameList<A>({
   const findable = findIn !== undefined;
   const find = useFindInLegendList(list, items, findIn?.by ?? unfindable, findable);
   const { legendProps } = useListScroll(find.initialOffset, true);
+  const inset = find.found === null ? spine.rowInset : 0;
   const renderItem = useCallback(
-    ({ item }: { item: A }) => renderRow(item, selection),
-    [renderRow, selection],
+    ({ item }: { item: A }) => <SpineRow inset={inset}>{renderRow(item, selection)}</SpineRow>,
+    [renderRow, selection, inset],
   );
 
   if ((favorites?.unfilteredCount ?? items.length) === 0) return <NothingYet message={empty} />;
@@ -274,7 +275,7 @@ function NameList<A>({
         recycleItems
         contentContainerStyle={{
           paddingLeft: grid.margin,
-          paddingRight: spine.paddingRight,
+          paddingRight: grid.margin,
           paddingBottom: bottomInset,
           minHeight: findable ? find.minHeight : undefined,
         }}
@@ -288,7 +289,7 @@ function NameList<A>({
           entries={spine.entries}
           onJump={spine.onJump}
           topRow={spine.topRow}
-          clearTop={spine.headHeight}
+          headHeight={spine.headHeight}
         />
       )}
     </FindFrame>
@@ -483,7 +484,7 @@ export function AlbumsList({ empty }: { empty: string }) {
         recycleItems
         contentContainerStyle={{
           paddingLeft: grid.margin,
-          paddingRight: spine.paddingRight,
+          paddingRight: grid.margin,
           paddingBottom: bottomInset,
           minHeight: find.minHeight,
         }}
@@ -497,7 +498,7 @@ export function AlbumsList({ empty }: { empty: string }) {
           entries={spine.entries}
           onJump={spine.onJump}
           topRow={spine.topRow}
-          clearTop={spine.headHeight}
+          headHeight={spine.headHeight}
         />
       )}
     </FindFrame>

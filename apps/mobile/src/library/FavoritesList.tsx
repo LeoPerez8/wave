@@ -284,7 +284,7 @@ function FavoriteRows({
         spine={found === null ? spine : undefined}
         contentContainerStyle={{
           paddingLeft: grid.margin,
-          paddingRight: spine.paddingRight,
+          paddingRight: grid.margin,
           // Lets the last row scroll out from under the floating mini player (or selection bar).
           paddingBottom: bottomInset,
           minHeight: find.minHeight,

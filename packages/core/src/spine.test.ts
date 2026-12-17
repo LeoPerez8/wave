@@ -102,28 +102,24 @@ describe("spineLayout", () => {
 
 describe("spinePlacement", () => {
   const entries = entriesOf(["ABBA", "Coldplay", "Muse", "2Pac"]);
-  // 27 places of 16dp, 16dp of padding: a 448dp rail.
-  const placed = (space: number, clearTop: number) =>
-    spinePlacement(entries, { space, padding: 16, clearTop, slotHeight: 16, labelHeight: 14 });
+  const placed = (space: number, head: number) =>
+    spinePlacement(entries, { space, padding: 16, head, slotHeight: 16, labelHeight: 14 });
 
-  test("a spine centred in the list clear of its head stays centred, every place at full size", () => {
-    // Centred in 1000dp, the rail starts 276dp down: under a 200dp head.
-    const { layout, top } = placed(1000, 200);
-    assert.equal(top, 0);
-    assert.equal(layout.slotHeight, 16);
+  test("the spine starts right under the list's head, so it never covers the sort button", () => {
+    assert.equal(placed(1000, 200).top, 200);
   });
 
-  test("a spine that would reach into the list's head starts under it, thinned to fit what's left", () => {
-    // Centred in 600dp it would start 76dp down, inside a 200dp head.
-    const { layout, top } = placed(600, 200);
-    assert.equal(top, 200);
-    assert.equal(layout.height + 16 <= 600 - 200, true);
+  test("it sits at the same height whatever the chrome under the list", () => {
+    // A tab's list ends over the tab bar; Library's runs further down.
+    const tab = placed(700, 200);
+    const pushed = placed(780, 200);
+    assert.equal(tab.top, pushed.top);
+    assert.deepEqual(tab.layout, pushed.layout, "every place at full size in both");
+  });
+
+  test("with too little room under the head, its places thin to fit", () => {
+    const { layout } = placed(600, 200);
     assert.equal(layout.slotHeight, (600 - 200 - 16) / 27);
-  });
-
-  test("a head just as tall as the gap above the centred spine leaves it centred", () => {
-    assert.deepEqual(placed(1000, 276).top, 0);
-    assert.deepEqual(placed(1000, 277).top, 277);
   });
 });
 

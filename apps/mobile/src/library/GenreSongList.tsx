@@ -298,7 +298,7 @@ export function GenreSongList({
         onViewableItemsChanged={onViewableItemsChanged}
         contentContainerStyle={{
           paddingLeft: grid.margin,
-          paddingRight: spine.paddingRight,
+          paddingRight: grid.margin,
           // Lets the last row scroll out from under the floating mini player (or selection bar).
           paddingBottom: bottomInset,
         }}
