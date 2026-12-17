@@ -138,6 +138,8 @@ function materialize({ path, replace, from }: Source): Change {
 
 export function withReplacements(changes: Change[], run: () => void) {
   const applied: Change[] = [];
+  const conflicts: string[] = [];
+  let failure: { error: unknown } | undefined;
   try {
     for (const change of changes) {
       if (readFileSync(change.path, "utf8") !== change.before)
@@ -146,9 +148,10 @@ export function withReplacements(changes: Change[], run: () => void) {
       applied.push(change);
     }
     run();
+  } catch (error) {
+    failure = { error };
   } finally {
-    const conflicts: string[] = [];
-    for (const { path, before, after } of applied.reverse()) {
+    for (const { path, before, after } of applied.toReversed()) {
       try {
         if (readFileSync(path, "utf8") === after) writeFileSync(path, before);
         else conflicts.push(path);
@@ -156,9 +159,11 @@ export function withReplacements(changes: Change[], run: () => void) {
         conflicts.push(path);
       }
     }
-    if (conflicts.length)
-      throw new Error("Source changed during build, inspect " + conflicts.join(", "));
   }
+  const message = "Source changed during build, inspect " + conflicts.join(", ");
+  if (failure && conflicts.length) throw new AggregateError([failure.error], message);
+  if (failure) throw failure.error;
+  if (conflicts.length) throw new Error(message);
 }
 
 function main() {
