@@ -208,6 +208,34 @@ function ArtistPoster({
   );
 }
 
+function SummaryPoster({
+  content,
+  layout,
+}: {
+  content: ReturnType<typeof posterContent>;
+  layout: ReturnType<typeof posterLayout>;
+}) {
+  const { strings, language } = useLocalisation();
+  const copy = strings.recap;
+  const { songs, artists, summary, albumCover } = content;
+  const { cover, ranks, stat } = layout;
+  return (
+    <>
+      {cover(songs[0]?.cover ?? albumCover, 224, 180, 151)}
+      {ranks(copy.summaryTopArtists, artists, 23, songs.length ? 150 : 314)}
+      {ranks(
+        copy.summaryTopSongs,
+        songs,
+        artists.length ? 184 : 23,
+        artists.length ? 153 : 314,
+        true,
+      )}
+      {stat(copy.minutesListened, formatNumber(language, summary?.minutes ?? 0), 23)}
+      {summary?.genre && stat(copy.topGenre, genreFamilyName(summary.genre.name, strings), 184)}
+    </>
+  );
+}
+
 /** The preview and the shared print share a single 360 x 640 artboard. */
 export function RecapPoster({
   recap,
@@ -226,10 +254,10 @@ export function RecapPoster({
   const field = fields[index] ?? fields[0];
   const loaded = useCapturedImage(String(field));
   const content = posterContent(recap, yt);
-  const { summary, artist, album, habits, songs, albumCover, artists } = content;
+  const { artist, album, habits, albumCover } = content;
   const number = (value: number) => formatNumber(language, value);
   const layout = posterLayout(scale, ink, number);
-  const { box, line, stat, ranks, cover } = layout;
+  const { box, line, stat, cover } = layout;
   return (
     <View style={{ width, height: 640 * scale, overflow: "hidden" }}>
       <Image
@@ -251,19 +279,7 @@ export function RecapPoster({
           {habits && stat(copy.posterHour, copy.hour(habits.peakHour), 184)}
         </>
       ) : (
-        <>
-          {cover(songs[0]?.cover ?? albumCover, 224, 180, 151)}
-          {ranks(copy.summaryTopArtists, artists, 23, songs.length ? 150 : 314)}
-          {ranks(
-            copy.summaryTopSongs,
-            songs,
-            artists.length ? 184 : 23,
-            artists.length ? 153 : 314,
-            true,
-          )}
-          {stat(copy.minutesListened, number(summary?.minutes ?? 0), 23)}
-          {summary?.genre && stat(copy.topGenre, genreFamilyName(summary.genre.name, strings), 184)}
-        </>
+        <SummaryPoster content={content} layout={layout} />
       )}
       <View style={box(23, 585, 28, 28)}>
         <WaveMark size={28 * scale} colour={ink} />
