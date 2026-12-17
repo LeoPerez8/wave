@@ -113,6 +113,7 @@ export type {
   SongRowFiles,
   SongRowLibrarySong,
   SongRowArtwork,
+  AlbumCredit,
 } from "./songRowView.ts";
 export { shuffleLabelForm } from "./listActions.ts";
 export type { PlayShuffleRoom, ShuffleLabelForm } from "./listActions.ts";

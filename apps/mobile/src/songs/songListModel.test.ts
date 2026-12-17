@@ -75,11 +75,17 @@ test("paging keeps the song key as a loading slot becomes a song; shape determin
   assert.deepEqual(model.identity({ kind: "loading", key: "1" }), {
     key: "1",
     recycleType: "loadingRow",
+    oneLine: false,
   });
-  assert.deepEqual(model.identity(sources[0]!), { key: "1", recycleType: "librarySong" });
+  assert.deepEqual(model.identity(sources[0]!), {
+    key: "1",
+    recycleType: "librarySong",
+    oneLine: false,
+  });
   assert.deepEqual(model.identity({ kind: "discHeader", key: "disc-2", label: "Disc 2" }), {
     key: "disc-2",
     recycleType: "discHeader",
+    oneLine: false,
   });
   const source = {
     kind: "ytMusic" as const,
@@ -93,7 +99,7 @@ test("paging keeps the song key as a loading slot becomes a song; shape determin
       explicit: false,
     },
   };
-  assert.deepEqual(model.identity(source), { key: "yt:v", recycleType: "ytSong" });
+  assert.deepEqual(model.identity(source), { key: "yt:v", recycleType: "ytSong", oneLine: false });
   assert.equal(model.identity({ ...source, occurrence: 1 }).key, "yt:v:occurrence:1");
   assert.equal(model.identity({ ...source, key: "persisted-entry" }).key, "persisted-entry");
 });
@@ -263,4 +269,22 @@ test("Library › Songs shows the credit first; a genre's songs keep the kind li
     "Song · Three Days Grace",
   );
   assert.equal(songsListEntry(2, undefined).source.kind, "loading");
+});
+
+test("an album's track credited as the album is a one-line row from its entry alone", () => {
+  const model = createSongListModel();
+  const album = { credit: "Artist", compilation: false };
+  const [first] = sources;
+  const entry = { source: first!, state: { album } };
+  assert.equal(model.identity(entry.source, entry.state).oneLine, true);
+  assert.equal(model.identity(entry.source).oneLine, false);
+  // A download in progress keeps the height its entry gave it.
+  const downloading = model.row(entry.source, {
+    album,
+    download: { kind: "queued" },
+  });
+  assert.equal(downloading.oneLine, true);
+  const shown = model.row(entry.source, { album });
+  assert.equal(shown.oneLine, true);
+  assert.equal(shown.secondLine, "");
 });

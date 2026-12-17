@@ -142,13 +142,38 @@ export interface SongRowState {
   readonly remoteArtwork?: boolean;
   /** The language the row reads in; English unless given. */
   readonly language?: AppLanguage | undefined;
+  /**
+   * On an album's page, the album's credit: a track credited exactly as it (`oneLine`) shows
+   * number, title and length on one line.
+   */
+  readonly album?: AlbumCredit | undefined;
 }
+
+/** The credit of the album a row is listed on, as written, and whether it's a compilation. */
+export interface AlbumCredit {
+  readonly credit: string;
+  readonly compilation: boolean;
+}
+
+/**
+ * Whether a track credited [credit] on [album] leaves its credit out (the album page's back
+ * cover): only when it is the album's credit exactly, the same names in the same order with the
+ * same features, and never on a compilation, whose tracks each name their artist.
+ */
+const creditIsAlbums = (credit: string, album: AlbumCredit | undefined): boolean =>
+  album !== undefined && !album.compilation && credit === album.credit;
 
 export interface SongRowView {
   readonly key: string;
   readonly recycleType: SongRowRecycleType;
   readonly title: string;
+  /** Empty on a `oneLine` row with nothing but the album's credit to say. */
   readonly secondLine: string;
+  /**
+   * The row is one line tall (an album's track credited as the album, `SongRowState.album`). It
+   * follows the credit alone, so a download or a missing file still shows its line under the title.
+   */
+  readonly oneLine: boolean;
   readonly trailingText: string;
   readonly badges: { readonly explicit: boolean; readonly downloaded: boolean };
   readonly artwork: SongRowArtwork;
@@ -309,6 +334,7 @@ export const songRowView = (source: SongListRowSource, state: SongRowState = {})
       recycleType: source.kind === "discHeader" ? "discHeader" : "loadingRow",
       title,
       secondLine: "",
+      oneLine: false,
       trailingText: "",
       badges: { explicit: false, downloaded: false },
       artwork: { kind: "placeholder" },
@@ -358,11 +384,16 @@ export const songRowView = (source: SongListRowSource, state: SongRowState = {})
     trackRowTrailing({ durationMs: row.durationMs, countedPlays: state.countedPlays }, language);
   const disabled =
     row.disabled || state.disabled === true || fileNotFound || selection === "disabled";
+  const oneLine =
+    !queue && !row.unavailable && !state.kindLine && creditIsAlbums(baseCredit, state.album);
   return {
     key: source.key ?? (source.occurrence ? `${row.key}:occurrence:${source.occurrence}` : row.key),
     recycleType: row.recycleType,
     title: row.title,
-    secondLine: fileNotFound ? text.row.fileNotFound : (downloadLine ?? shownCredit),
+    secondLine: fileNotFound
+      ? text.row.fileNotFound
+      : (downloadLine ?? (oneLine ? "" : shownCredit)),
+    oneLine,
     trailingText,
     badges: { explicit: row.explicit, downloaded },
     artwork:
