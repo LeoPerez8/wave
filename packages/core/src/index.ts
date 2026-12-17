@@ -2770,6 +2770,8 @@ export {
 export type { AlbumCredits, FavoriteCredits, FavoriteOwners } from "./favoritesFilter.ts";
 export { applyJournalChanges } from "./journalChanges.ts";
 export type { JournalChanges } from "./journalChanges.ts";
+export { goToDestination } from "./goToDestination.ts";
+export type { GoToDestination, GoToEntry, GoToLookups, GoToSong } from "./goToDestination.ts";
 export { MENU_CARD_LABELS, PLAY_ACTION_LABELS, isPlayCard, menuLayout } from "./menuLayout.ts";
 export type {
   CollectionSubject,

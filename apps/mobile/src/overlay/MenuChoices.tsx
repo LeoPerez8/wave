@@ -15,7 +15,7 @@ import { ACTION_ICONS, type MenuAction } from "@/playback/actionIcons";
 
 import { CardEntries } from "./CardEntries";
 import { useOverlayFlow } from "./flow";
-import { MenuRow, type MenuRowProps } from "./MenuRow";
+import { MenuRow, type MenuDestination, type MenuRowProps } from "./MenuRow";
 
 /** One row of a menu's list. */
 export interface MenuChoice {
@@ -32,6 +32,8 @@ export interface MenuChoice {
    * its place, faded, and a finger on it chooses nothing.
    */
   readonly waiting?: boolean | undefined;
+  /** A song's Go to Album or Go to Artist: where it leads, under its label (#2377). */
+  readonly destination?: MenuDestination | undefined;
 }
 
 const NO_MORE: readonly MenuChoice[] = [];
@@ -168,6 +170,7 @@ export function MenuChoices({
           divider={entryDivider(index, rows, flow)}
           destructive={entry.destructive === true}
           detail={entry.detail}
+          destination={entry.destination}
           accessibilityHint={accessibilityHint}
         />
       )}
