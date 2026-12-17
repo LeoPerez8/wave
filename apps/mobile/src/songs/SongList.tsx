@@ -1,3 +1,4 @@
+import IconDots from "@tabler/icons-react-native/IconDots";
 import {
   LegendList,
   type LegendListRef,
@@ -12,6 +13,8 @@ import Animated from "react-native-reanimated";
 
 import { AlphabetSpine } from "@/catalog/AlphabetSpine";
 import { CatalogLine } from "@/catalog/CatalogLine";
+import { IconButton } from "@/components/IconButton";
+import { Press } from "@/motion/Press";
 import { CELL, grid, songRowHeight } from "@/catalog/grid";
 import { SpineRow } from "@/library/SpineHead";
 import type { Spine } from "@/library/useSpine";
@@ -65,6 +68,62 @@ export type SongListProps<T> = Omit<
  */
 const discHeadHeight = (index: number): number => (index === 0 ? CELL * 6 : CELL * 8);
 
+/** A disc head's ⋯ button: a touch target as tall as the first head's line and its gap. */
+const DISC_MENU = CELL * 6;
+
+/**
+ * A disc's head (`discHeadHeight`): its catalog line, read as a heading. With a [menuLabel], a
+ * ⋯ button beside it, and a long press on the line, open the disc's menu (#2393).
+ */
+function DiscHead({
+  height,
+  title,
+  spoken,
+  menuLabel,
+  onMenu,
+}: {
+  height: number;
+  title: string;
+  spoken: string;
+  menuLabel: string | undefined;
+  onMenu: () => void;
+}) {
+  if (menuLabel === undefined)
+    return (
+      <View
+        className="justify-end"
+        style={{ height, paddingBottom: CELL }}
+        accessibilityRole="header"
+        accessibilityLabel={spoken}
+      >
+        <CatalogLine>{title}</CatalogLine>
+      </View>
+    );
+  return (
+    <View className="flex-row items-end" style={{ height }}>
+      <Press
+        className="flex-1 justify-center"
+        style={{ height: DISC_MENU }}
+        accessibilityRole="header"
+        accessibilityLabel={spoken}
+        onLongPress={onMenu}
+        motion="none"
+      >
+        <CatalogLine>{title}</CatalogLine>
+      </Press>
+      <IconButton
+        icon={IconDots}
+        label={menuLabel}
+        tone="secondary"
+        size={DISC_MENU}
+        opensMenu
+        onPress={onMenu}
+        onLongPress={onMenu}
+      />
+    </View>
+  );
+}
+
 /** Search's lead song (#2372): its title wraps to three lines, so the row sizes itself. */
 const isLead = (entry: SongListEntry): boolean => entry.state?.leading?.kind === "lead";
 
@@ -110,7 +169,7 @@ export function SongList<T>({
     onRowAction,
     decorateRow,
   });
-  const { render, still, model } = rows;
+  const { render, still, model, menu } = rows;
   const inset = spine?.show ? spine.rowInset : 0;
   const placed = useCallback(
     (props: LegendListRenderItemProps<T>) => {
@@ -118,21 +177,22 @@ export function SongList<T>({
       const entry = song(item);
       if (entry === null) return renderSlot?.(props) ?? null;
       if (entry.source.kind === "discHeader") {
-        const shown = model.row(entry.source, {}, keyExtractor(item, index));
+        const key = keyExtractor(item, index);
+        const shown = model.row(entry.source, {}, key);
+        const { menuLabel } = entry.source;
         return (
-          <View
-            className="justify-end"
-            style={{ height: discHeadHeight(index), paddingBottom: CELL }}
-            accessibilityRole={shown.accessibilityRole}
-            accessibilityLabel={shown.accessibilityLabel}
-          >
-            <CatalogLine>{shown.title}</CatalogLine>
-          </View>
+          <DiscHead
+            height={discHeadHeight(index)}
+            title={shown.title}
+            spoken={shown.accessibilityLabel}
+            menuLabel={menuLabel}
+            onMenu={() => menu(key)}
+          />
         );
       }
       return render(item, index);
     },
-    [song, renderSlot, model, keyExtractor, render],
+    [song, renderSlot, model, keyExtractor, render, menu],
   );
   const row = useCallback(
     (props: LegendListRenderItemProps<T>) => <SpineRow inset={inset}>{placed(props)}</SpineRow>,
