@@ -1,7 +1,7 @@
 import { RADIUS } from "@wave/core";
 import type { GeniusLyricsHit } from "@wave/core";
 import { joinArtists } from "@wave/core";
-import { ActivityIndicator, Pressable, View } from "react-native";
+import { ActivityIndicator, Pressable, View, type TextStyle } from "react-native";
 
 import { Artwork } from "@/catalog/Artwork";
 import { artworkUri } from "@wave/client/artworkUri";
@@ -9,6 +9,7 @@ import { CELL, grid } from "@/catalog/grid";
 import { Text } from "@/components/Text";
 import { useLocalisation } from "@/localisation/localisation";
 import { openMixedSongActions } from "@/songs/mixedSongs";
+import { VersionTitle } from "@/songs/VersionTitle";
 import { useThemeColor } from "@/theme/useThemeColor";
 
 import { openGeniusHitActions } from "./GeniusHitActions";
@@ -16,6 +17,13 @@ import type { LocalLyricsHit } from "./lyricsSearch";
 
 /** Rows stay in place while song results are selected, as Search's other non-song results do. */
 const ignore = (): void => undefined;
+
+/** One line of a lyric result's title, in a song row's type. */
+const titleLine = (text: string, style?: TextStyle) => (
+  <Text numberOfLines={1} variant="body" weight={500} style={style}>
+    {text}
+  </Text>
+);
 
 /** A lyric result row's height: a song row with its matched line under it. */
 export const LYRIC_ROW_HEIGHT = grid.row + CELL * 2;
@@ -61,9 +69,7 @@ export function LyricResultRow({
     >
       <Artwork uri={artwork} size={CELL * 5} radius={RADIUS.row} />
       <View className="flex-1">
-        <Text numberOfLines={1} variant="body" weight={500}>
-          {title}
-        </Text>
+        <VersionTitle title={title} line={titleLine} />
         <Text numberOfLines={1} variant="footnote" tone="secondary">
           {artist}
         </Text>
@@ -108,9 +114,7 @@ export function GeniusLyricResultRow({
     >
       <Artwork uri={hit.artworkUrl ?? undefined} size={CELL * 5} radius={RADIUS.row} />
       <View className="flex-1">
-        <Text numberOfLines={1} variant="body" weight={500}>
-          {hit.title}
-        </Text>
+        <VersionTitle title={hit.title} line={titleLine} />
         <Text numberOfLines={1} variant="footnote" tone="secondary">
           {hit.artist}
         </Text>

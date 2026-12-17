@@ -250,3 +250,83 @@ export const isAskedVersion = (query: string, song: VersionedSong): boolean => {
   const marked = songVersionsOf(song);
   return asked.size === 0 ? marked.length === 0 : [...asked].every((v) => marked.includes(v));
 };
+
+/** A title split so its version note stays in sight: [head] truncates, [keptNote] doesn't. */
+export interface KeptVersionNote {
+  /** The title before the note, ending in no space: what truncates when the title doesn't fit. */
+  readonly head: string;
+  /** The rest of the title from the note's opening, with the space before it (" (Live)"). */
+  readonly keptNote: string;
+}
+
+/**
+ * The phrases a row keeps in sight (#2392): every version's words but a lyric video's, and an
+ * acoustic one, which isn't a cover or remix to Search but is a version to a listener.
+ */
+const KEPT_PHRASES: readonly (readonly string[])[] = [
+  ...VERSIONS.filter(({ version }) => version !== "lyricVideo").flatMap(
+    ({ anywhere, trailing, notes }) => [...anywhere, ...trailing, ...notes],
+  ),
+  "acoustic",
+  "acustico",
+  "acustica",
+].map((phrase) => phrase.split(" "));
+
+/** Where a note opens: a bracket, or a dash or bar between spaces (" - ", " – ", " | "). */
+const NOTE_OPENING = /[([]|\s[-–—|]\s/g;
+const WORD = /[\p{L}\p{N}\p{M}]+/gu;
+const YEAR = /^(?:19|20)\d\d$/;
+
+/** [index] moved back over the spaces before it in [title]. */
+const backOverSpaces = (title: string, index: number): number => {
+  let at = index;
+  while (at > 0 && /\s/.test(title[at - 1]!)) at--;
+  return at;
+};
+
+/**
+ * Where [title]'s note segment from [start] to [end] would keep its version from: the segment's
+ * opening when its version leads it, maybe after filler words ("(Versão Acústica)"); else the
+ * version's first word, with a year naming it ("2023 Remix"); null when it names no version.
+ */
+const keptStartOf = (title: string, start: number, end: number): number | null => {
+  const words = [...title.slice(start, end).matchAll(WORD)].map((match) => ({
+    word: normalizeSearchText(match[0]),
+    at: start + match.index,
+  }));
+  const found = words.findIndex((_, index) =>
+    KEPT_PHRASES.some((phrase) =>
+      phrase.every((word, offset) => words[index + offset]?.word === word),
+    ),
+  );
+  if (found === -1) return null;
+  let first = found;
+  while (first > 0 && FILLER.has(words[first - 1]!.word)) first--;
+  if (first === 0) return start;
+  if (YEAR.test(words[first - 1]!.word)) first--;
+  return words[first]!.at;
+};
+
+/**
+ * [title] split where a song row keeps its version in sight (#2392): its last bracketed or
+ * dashed note naming a version Core recognises (live, acoustic, remix, cover, slowed…) and
+ * whatever follows it stay whole, the rest ellipsises ("Oceano (Ao Vivo no Rio… – Acústico)").
+ * Null when no note names one: remaster, deluxe and years aren't versions, nor words in the main
+ * title ("Live and Let Die"), and a title that is all note has no head to truncate.
+ */
+export const keptVersionNote = (title: string): KeptVersionNote | null => {
+  if (!/[([\u2013\u2014|-]/.test(title)) return null;
+  const openings = [...title.matchAll(NOTE_OPENING)].map((match) => match.index);
+  for (let at = openings.length - 1; at >= 0; at--) {
+    const opening = openings[at]!;
+    const close = title[opening] === "(" ? ")" : title[opening] === "[" ? "]" : null;
+    const end = close === null ? title.length : title.indexOf(close, opening);
+    if (end < 0) continue;
+    const kept = keptStartOf(title, opening, Math.min(end, openings[at + 1] ?? title.length));
+    if (kept === null) continue;
+    const cut = backOverSpaces(title, kept);
+    if (title.slice(0, cut).trim() === "") return null;
+    return { head: title.slice(0, cut), keptNote: title.slice(cut) };
+  }
+  return null;
+};
