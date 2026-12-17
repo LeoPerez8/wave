@@ -637,13 +637,17 @@ function ProgressBar({
   index: number;
   progress: SharedValue<number>;
 }) {
-  const filling = useAnimatedStyle(() => ({ width: `${progress.get() * 100}%` }));
+  // Every bar keeps this one animated style: swapped for a static one as the stories move on,
+  // the view would keep the last animated width, and a skipped slide's bar would stay part full.
+  const showing = bar === index;
+  const settled = recapBarFill(bar, index, 0);
+  const fill = useAnimatedStyle(
+    () => ({ width: `${(showing ? progress.get() : settled) * 100}%` }),
+    [showing, settled],
+  );
   return (
     <View className="flex-1 overflow-hidden rounded-full bg-on-recap/30" style={{ height: 3 }}>
-      <Animated.View
-        className="h-full rounded-full bg-on-recap"
-        style={bar === index ? filling : { width: `${recapBarFill(bar, index, 0) * 100}%` }}
-      />
+      <Animated.View className="h-full rounded-full bg-on-recap" style={fill} />
     </View>
   );
 }
