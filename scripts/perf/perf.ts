@@ -120,6 +120,8 @@ interface Fixture {
   readonly album?: string | null;
   /** The YT Music artist reference-taps opens (`ScenarioConfig.ytArtist`). */
   readonly ytArtist?: string | null;
+  /** The song hold-song holds on Library › Songs (`ScenarioConfig.song`). */
+  readonly song?: string | null;
   /** The Home card hold-home-card holds (`ScenarioConfig.homeCard`). */
   readonly homeCard?: string | null;
   /** The Library tab item hold-library-row holds (`ScenarioConfig.libraryRow`). */
@@ -479,7 +481,7 @@ const perfOptions = (
       playlist: playlist(),
       album: values.album ?? fixture.album ?? null,
       ytArtist: values["yt-artist"] ?? fixture.ytArtist ?? null,
-      song: values.song ?? (values["dry-run"] ? "Airbag" : null),
+      song: values.song ?? (values["dry-run"] ? "Airbag" : (fixture.song ?? null)),
       homeCard: values["home-card"] ?? fixture.homeCard ?? null,
       libraryRow: values["library-row"] ?? fixture.libraryRow ?? null,
     },

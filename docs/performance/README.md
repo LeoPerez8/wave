@@ -81,7 +81,7 @@ node scripts/perf/perf.ts run --dry-run             # the whole pipeline on a si
 - `--locale pt-BR`: finds the targets by Core's Brazilian Portuguese labels (`Início`, `Ajustes`,
   `Voltar`…) on a phone set to Portuguese.
 - `--song <name>`: the song `hold-song` holds, by the start of its row's label, on Library ›
-  Songs' first screen.
+  Songs' first screen. Without it, `fixture.json`'s `song`.
 - `--dry-run`: uses the simulated phone in `scripts/perf/fakeDevice.ts`.
 
 `perf-results/` is ignored by git. To keep a run, copy its `.jsonl` to `docs/performance/results/`
@@ -136,6 +136,8 @@ version, package and signature as the release it's built from, so it installs ov
   `Archive`, the seed's first and biggest playlist. On a phone, pass `--playlist`. A missing or
   blank name records a scenario error and allows the other scenarios to continue. Keep its
   contents, layout and sort order comparable; the name alone does not establish equal workloads.
+- `song`: the song `hold-song` holds, by the start of its row's label on Library › Songs:
+  `Breathing Again`, the seed's first song. On a phone, pass `--song`.
 - `settleMs`, `windowMs`, `launchSettleMs`, `memoryIdleMs`, `flushTimeoutMs`: timing (below).
 
 The phone, for runs that compare:

@@ -908,7 +908,7 @@ export const runPerf = async (
           "The fixture has no playlist (scripts/perf/fixture.json or --playlist).",
         );
       if (scenario.needsSong === true && !options.config.song?.trim())
-        throw new ScenarioError("The fixture has no song (--song).");
+        throw new ScenarioError("The fixture has no song (scripts/perf/fixture.json or --song).");
       if (scenario.needsHomeCard === true && !options.config.homeCard?.trim())
         throw new ScenarioError(
           "The fixture has no Home card (scripts/perf/fixture.json or --home-card).",

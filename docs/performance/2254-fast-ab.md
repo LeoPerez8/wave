@@ -5,6 +5,101 @@ interaction as a % change, with spread and significance (`perf.ts ab`, #2258). E
 weak-profile numbers (`2246-native-switch-baseline.md`) are diagnostics only. Field logs after the
 `ti` release are the final word.
 
+## A/B on `07f4f5ba5`, 17 December 2026
+
+A is `main` `c53cf0140`, B the integration `07f4f5ba5` (arms in the table under "Earlier arms
+and device"). Fast profile, `emulator-5562` alone, the reference fixture restored from
+`wave-ref-pristine.tar` before each group, 6 ABBA rounds, `--launch-settle 15000`. Hidden tabs:
+A logs `detach,display-none,thaw,retain=5` (no phone-effects verdict measured into this data
+yet), B `attach,keep-layout,ui-switch,retain=5`. The host was quiet for every counted round.
+Three earlier starts were thrown away and kept under `C:/w/apk-2254/ab/` with an `-aborted`
+suffix: a probe MP3 set off a rescan, games used the host's CPU, and a game used its GPU
+(`hostLoad.ts` doesn't see GPU use). A fourth start was lost to an emulator restart.
+
+Cells are median (middle half, n); a call needs p < 0.05, at least 1 ms and at least 5%.
+Work is CPU time in ms from the tap to the end of the step's window.
+
+| Interaction                | Metric                    |        A: main | B: integration |        Change |           p | Call     |
+| -------------------------- | ------------------------- | -------------: | -------------: | ------------: | ----------: | -------- |
+| push-playlist push         | Tap to first frame (ms)   |           48.8 |  87.9 (84–103) |          +80% |           0 | B slower |
+| push-playlist push         | UI thread frame work      |           27.2 |           59.8 |         +120% |           0 | B slower |
+| push-playlist push         | RenderThread frame work   |          257.3 |          589.4 |         +129% |           0 | B slower |
+| push-playlist pop          | Tap to first frame (ms)   |           42.9 |           42.6 |         −0.7% |        0.79 | no diff. |
+| push-playlist pop          | UI / RenderThread work    |     10.1 / 147 |     29 / 451.2 | +187% / +207% |           0 | B slower |
+| scroll-playlist fling-up   | UI thread frame work      |          142.5 |           75.6 |          −47% |           0 | B faster |
+| scroll-playlist fling-up   | RenderThread frame work   |         1421.5 |         1318.4 |         −7.3% |        0.12 | no diff. |
+| scroll-playlist fling-up   | Process CPU               |          965.9 |          399.5 |          −59% |           0 | B faster |
+| scroll-playlist fling-down | UI thread frame work      |          146.6 |           67.8 |          −54% |           0 | B faster |
+| scroll-playlist fling-down | RenderThread frame work   |         1663.9 |         1346.8 |          −19% |           0 | B faster |
+| hold-home-card menu        | Tap to first frame (ms)   |           82.4 |           67.9 |          −18% |        0.18 | no diff. |
+| hold-home-card menu        | JS thread CPU             |              0 |           60.6 |      +60.6 ms |       0.005 | B slower |
+| scroll-home fling-up       | UI / RenderThread work    | 116.1 / 1811.1 | 110.8 / 1770.5 | −4.6% / −2.2% | 0.86 / 0.98 | no diff. |
+| scroll-home fling-up       | Process CPU               |         1117.9 |          999.6 |          −11% |       0.049 | B faster |
+| scroll-home fling-down     | UI / RenderThread work    | 118.4 / 1800.1 | 114.4 / 1890.9 |   −3.4% / +5% | 0.38 / 0.63 | no diff. |
+| hold-library-row menu      | Tap to first content (ms) |           74.4 |           68.2 |         −8.3% |        0.14 | no diff. |
+| hold-library-row menu      | UI / RenderThread work    |   73.4 / 152.8 |   45.9 / 105.5 |   −37% / −31% | 0.26 / 0.19 | no diff. |
+| tab-switch (n 119 / 120)   | Tap to first frame (ms)   |           63.4 |  80.9 (70–111) |          +28% |           0 | B slower |
+| tab-switch                 | UI thread frame work      |             50 |           63.1 |          +26% |           0 | B slower |
+| tab-switch                 | JS thread CPU             |           46.2 |          116.6 |         +152% |           0 | B slower |
+| tab-switch                 | RenderThread CPU          |          405.2 |          251.1 |          −38% |           0 | B faster |
+| tab-switch                 | Late frames               |             11 |              8 |          −27% |       0.017 | B faster |
+| rapid-tabs burst           | UI thread frame work      |          153.3 |            242 |          +58% |       0.014 | B slower |
+| rapid-tabs burst           | JS thread CPU             |          405.5 |         1059.6 |         +161% |       0.001 | B slower |
+| rapid-tabs burst           | Process CPU               |         1733.1 |         2976.8 |          +72% |           0 | B slower |
+| rapid-tabs burst           | Longest frame's work      |          119.1 |           72.4 |          −39% |       0.001 | B faster |
+| rapid-tabs burst           | Late frames               |             22 |           32.5 |          +48% |       0.008 | B slower |
+
+By tab-switch target (medians, A / B): returning to Home takes 128.1 / 96.1 ms to the first frame
+but settles at 449.8 / 1,059.7 ms, with 64.6 / 423.2 ms of UI frame work and 91.1 / 756.2 ms of JS.
+Library (79.7 / 103.5 ms) and Playlists (82.8 / 127.8 ms) reach their first frame later on B.
+
+Not measured or not usable:
+
+- **tab-first:** 1 valid step in A, 0 in B. After every cold launch both arms stay busy past the
+  30 s idle wait (165–232 ms CPU/s, almost all JS: the release date lookup, Home mix inputs and
+  the DJ opening, per `backgroundWork`). Needs a longer idle wait after a cold launch, or a
+  fixture with its release dates already looked up.
+- **hold-playlist and hold-song:** the runner's Back teardown doesn't work on B (below), so B's
+  steps don't measure an opened menu. hold-playlist reads "B slower" (JS 298 → 1,640 ms, never
+  idle afterwards) because later holds land on the menu that stayed open (by hand, such a touch
+  hit Shuffle and queued the playlist); hold-song
+  reads "B faster, −99%" because B's holds mostly drew no menu. hold-home-card and
+  hold-library-row used the same teardown, so treat their "no difference" with care.
+- hold-song first ran with no song (12 runs skipped: nothing passed `--song`).
+  `scripts/perf/fixture.json` now names it, and it was rerun on its own.
+
+### B's native menus, checked by hand
+
+Evidence is in `C:/w/apk-2254/ab/menu-check-r10/`: numbered screenshots plus Wave's log lines in
+the r10 report.
+
+- **Back doesn't close the native playlist menu.** It moves the screen under the veil
+  (Playlists → Home) and the menu stays. The next touch at the Archive row's height lands on
+  the menu's Shuffle and queues all 3,858 songs (`playlist.command`, `queue.synced replace
+3858`). On A, Back closes the JS sheet and Playlists stays.
+- **Back on the native song menu also pops Songs**, so one press goes back two steps.
+- **The first hold on a newly opened Songs screen draws no menu** (no `menu.open`, 3 times out of
+  3). The second hold opens it, 25 ms from input to draw.
+- B's Playlists tab draws no row artwork. Its "60 PLAYLISTS" header is clipped at the left edge
+  and "New Playlist" is cut off on the right. Its menus are a plain list, without A's header,
+  action buttons and row highlight.
+- Emulator stalls: `system_server` watchdog entries at 07:56Z (during an install between rounds)
+  and 11:14Z (tabs-first-rapid A round 6). A system ANR dialog appeared once during the manual
+  check. Wave did not crash.
+
+### Switch recommendations
+
+All of B's switches change together, so a switch is credited only where its surface is the only
+native one in play.
+
+| Switch                            | Default     | Measured reason                                                                                                                                                                                                              |
+| --------------------------------- | ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `EXPO_PUBLIC_WAVE_TABS=ui-switch` | off         | Tab switch +28% to the first frame and Home's settle 0.45 → 1.06 s. rapid-tabs process CPU +72%. Its gains, RenderThread CPU −38% and a shorter longest frame, don't offset that. The tab check passes.                      |
+| `NATIVE_HOME=1`                   | off         | scroll-home and hold-home-card show no difference in frame work or first frame, and hold-home-card has +61 ms of JS. Nothing measured pays for it.                                                                           |
+| `NATIVE_PLAYLIST_VIEWPORT=1`      | off for now | Scrolling is B's clear win: UI frame work −47% / −54%, process CPU −59% / −60%. Opening a playlist from the tab goes to 87.9 ms (+80%, past the 50 ms target), and the tab's layout regresses. Fix both, then measure again. |
+| `NATIVE_MENUS=1`                  | off         | The Back key bugs and the missed first hold above. Where the menu did open there is no measured gain (hold-library-row and hold-home-card: no difference).                                                                   |
+| `NATIVE_PLAYLIST=0`               | leave as is | Same in both arms, so no data.                                                                                                                                                                                               |
+
 ## Tab check on `07f4f5ba5`, 17 December 2026: pass
 
 B is `07f4f5ba5c143e874312bac4916ed1aad5b4d37f`, the second stuck-tab fix: the worklets get
@@ -99,12 +194,15 @@ these samples with a new B would break the alternating comparison.
 
 ## Earlier arms and device
 
-| Arm              | Commit      | Kept APK (sha256)                                 | Perf APK (sha256)                                 |
-| ---------------- | ----------- | ------------------------------------------------- | ------------------------------------------------- |
-| A, `main`        | `56de18062` | `kept-main-56de18062.apk` (`49fb2e20bd07`)        | `perf-main-56de18062.apk` (`691ba67ef55d`)        |
-| B, `integration` | `af9386709` | `kept-integration-af9386709.apk` (`4eed7b3f70ce`) | `perf-integration-af9386709.apk` (`0a4a0c49cb76`) |
+| Arm                       | Commit      | Kept APK (sha256)                                 | Perf APK (sha256)                                 |
+| ------------------------- | ----------- | ------------------------------------------------- | ------------------------------------------------- |
+| A, `main`                 | `56de18062` | `kept-main-56de18062.apk` (`49fb2e20bd07`)        | `perf-main-56de18062.apk` (`691ba67ef55d`)        |
+| B, `integration`          | `af9386709` | `kept-integration-af9386709.apk` (`4eed7b3f70ce`) | `perf-integration-af9386709.apk` (`0a4a0c49cb76`) |
+| A, `main` (17 Dec)        | `c53cf0140` | `kept-main-c53cf0140.apk` (`1ea565136faf`)        | `perf-main-c53cf0140.apk` (`221c939e543b`)        |
+| B, `integration` (17 Dec) | `07f4f5ba5` | `kept-integration-07f4f5ba5.apk` (`4ce73efc2f43`) | `perf-integration-07f4f5ba5.apk` (`38acb5492fe7`) |
 
-- Both are full Gradle builds (`build-ab-af9386709.sh`, x86_64 release), then `perf-apk.sh`.
+- All are full Gradle builds (`build-ab-af9386709.sh`, and `build-r9.sh` for the 17 December
+  pair; x86_64 release), then `perf-apk.sh`.
 - B's bundle sets `EXPO_PUBLIC_WAVE_TABS=ui-switch`, `NATIVE_HOME=1`,
   `NATIVE_PLAYLIST_VIEWPORT=1`, `NATIVE_PLAYLIST=0` and `NATIVE_MENUS=1`.
 - Device line: `wave-marquee, fast profile: 4 cores on 4 host CPUs, GPU host, 6144 MB`
@@ -190,8 +288,9 @@ Evidence:
   median over the middle half, % change B vs A, Mann-Whitney p, and a call. A call needs
   p < 0.05, at least 1 ms and at least 5%.
 - Hidden tabs differ by arm:
-  - A, as `main` ships it, logs `detach,display-none,freeze,retain=5`. That is the default
+  - A, as `main` ships it, logged `detach,display-none,freeze,retain=5`. That is the default
     for the `simple` phone-effects verdict that A measured into this data (39 of 40 slow).
+    On `c53cf0140` (17 December) A logs `detach,display-none,thaw,retain=5`.
   - B logs `attach,keep-layout,ui-switch,retain=5`, from its bundle.
   - Owner glass is pinned Full in both arms.
 
@@ -199,21 +298,26 @@ Evidence:
 
 The coordinator split the plan:
 
-| Group            | Scenarios                                                                          | Status                          |
-| ---------------- | ---------------------------------------------------------------------------------- | ------------------------------- |
-| playlists        | `push-playlist`, `scroll-playlist`, `hold-playlist`                                | incomplete on `af9386709`       |
-| home-menus       | `hold-home-card`, `scroll-home`, `hold-library-row`, `hold-song`                   | blocked                         |
-| tabs-switch      | `tab-switch`                                                                       | blocked by the failed tab check |
-| tabs-first-rapid | `tab-first`, `rapid-tabs`                                                          | blocked by the failed tab check |
-| player           | `now-playing`, `now-playing-skipped`, `queue`, `related-drag`                      | follow-up, after this release   |
-| lists            | `push-library`, `scroll-songs`, `search-typing`                                    | follow-up, after this release   |
-| stress (10k)     | `push-tracklist`, `scroll-songs`, `search-typing`, `hold-song`, `hold-library-row` | follow-up, after this release   |
+| Group            | Scenarios                                                                          | Status                                       |
+| ---------------- | ---------------------------------------------------------------------------------- | -------------------------------------------- |
+| playlists        | `push-playlist`, `scroll-playlist`, `hold-playlist`                                | run on `07f4f5ba5`; hold-playlist not usable |
+| home-menus       | `hold-home-card`, `scroll-home`, `hold-library-row`, `hold-song`                   | run on `07f4f5ba5`; hold-song not usable     |
+| tabs-switch      | `tab-switch`                                                                       | run on `07f4f5ba5`                           |
+| tabs-first-rapid | `tab-first`, `rapid-tabs`                                                          | run on `07f4f5ba5`; tab-first not measured   |
+| player           | `now-playing`, `now-playing-skipped`, `queue`, `related-drag`                      | follow-up, after this release                |
+| lists            | `push-library`, `scroll-songs`, `search-typing`                                    | follow-up, after this release                |
+| stress (10k)     | `push-tracklist`, `scroll-songs`, `search-typing`, `hold-song`, `hold-library-row` | follow-up, after this release                |
 
 The first tabs-switch attempt is left out. In round 1, a second emulator on the host made arm A
 BUSY (2.22 cores of other work), and the run was stopped. Its partial data is kept as
 `fast-ref-tabs-switch.busy-aborted/`.
 
 ### Follow-up commands
+
+The first four groups ran on `07f4f5ba5` (top of this page). Before rerunning hold-playlist or
+hold-song on a build with `NATIVE_MENUS=1`, fix its Back so one press closes the menu and nothing
+else; tab-first needs a longer idle wait than the runner gives it. hold-song now takes its song
+from `fixture.json` (`Breathing Again`); pass `--song` for another fixture.
 
 After a corrected B passes the functional check, use the fast profile with only one
 emulator and one run at a time. From the lane root in Git Bash, set `A` and `B` to the

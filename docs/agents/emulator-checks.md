@@ -124,8 +124,8 @@ run, and Wave opens on it paused, its mini player showing.
 
 `--scale 0.1` shrinks every default for a quick seed. Every name is generated, the same every run:
 the first artist on Artists is `Amber Ainsley`, the first playlist on Playlists is `Archive`
-(the biggest) and Home's first followed-artist card is `Lights Silver (Single)`, which
-`scripts/perf/fixture.json` names for `perf.ts`. `--stale` gives the database
+(the biggest), the first song on Songs is `Breathing Again` and Home's first followed-artist card
+is `Lights Silver (Single)`, which `scripts/perf/fixture.json` names for `perf.ts`. `--stale` gives the database
 other modified times than the files', so the scan at launch reads all 3,000 files again. Library
 holds 3,000 songs, 900 artists and 1,500 albums throughout, with no duplicates, but that scan is
 slow: on `wave-marquee` it saved about 50 files a minute, so it takes about an hour. Measure
