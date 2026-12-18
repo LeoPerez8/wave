@@ -127,6 +127,12 @@ export const WHOLE_LIBRARY: Record<string, WholeLibraryException> = {
       "The browser canvas's Sort scenario checks whether Songs has its Sort button; src/canvas never reaches an Android bundle.",
     capabilities: ["library/LibraryStore.ts#listSongs"],
   },
+  "canvas/selectionScenarios.ts#DRAG_SELECT_PAGE_SCENARIOS": {
+    howOften: "Once per canvas page load of ?state=drag-playlist; never on the phone.",
+    reason:
+      "The browser canvas builds the drag-select sample playlist from the Library's first songs; src/canvas never reaches an Android bundle.",
+    capabilities: ["library/LibraryStore.ts#listSongs"],
+  },
   "canvas/selectionScenarios.ts#PLAYLIST_PRESENCE_SCENARIOS": {
     howOften: "Once per canvas page load of a ?state=playlist-* scenario; never on the phone.",
     reason:

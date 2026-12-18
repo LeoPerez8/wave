@@ -27,7 +27,11 @@ import { router } from "expo-router";
 import { grid } from "@/catalog/grid";
 import { COLLABORATION_SCENARIOS } from "./collaborationScenarios";
 import { SCREEN_SCENARIOS } from "./screenScenarios";
-import { DRAG_SELECT_SCENARIOS, PLAYLIST_PRESENCE_SCENARIOS } from "./selectionScenarios";
+import {
+  DRAG_SELECT_PAGE_SCENARIOS,
+  DRAG_SELECT_SCENARIOS,
+  PLAYLIST_PRESENCE_SCENARIOS,
+} from "./selectionScenarios";
 import { waitForControl } from "./waitFor";
 
 /** The Library row each target rule picks; a rule without its row type fails to compile. */
@@ -65,6 +69,7 @@ export type CanvasScenario = UntargetedScenario | TargetedScenarios[CanvasTarget
 export const CANVAS_SCENARIOS: readonly CanvasScenario[] = [
   ...PLAYLIST_PRESENCE_SCENARIOS,
   ...DRAG_SELECT_SCENARIOS,
+  ...DRAG_SELECT_PAGE_SCENARIOS,
   ...SCREEN_SCENARIOS,
   ...COLLABORATION_SCENARIOS,
   {

@@ -67,6 +67,9 @@ import {
   type TrackItem,
 } from "@/playback/actionTargets";
 
+import { useDragSelectPreview } from "@/library/dragSelectPreview";
+import { dragRowsThrough } from "@/selection/dragRows";
+import { useDragSelect } from "@/selection/useDragSelect";
 import { useListSelection } from "@/selection/useListSelection";
 import { albumJoinedItems } from "@/ytmusic/albumOpening";
 import { useYtAlbumSection } from "@/ytmusic/albumSection";
@@ -117,6 +120,15 @@ const listedOf = (item: Item): ListedSong | null =>
       ? { source: "library", track: item.track }
       : item.entry;
 const NO_SONGS: readonly NativeYtSong[] = [];
+
+/** What a row checks while selecting: its song; a disc head checks nothing. */
+const selectedOf = (item: Item): TrackItem | null => {
+  const song = listedOf(item);
+  return song === null ? null : listedTrackItem(song);
+};
+
+/** Drag-select's rows: keyed by the song each selects, the disc heads passed over. */
+const DRAG_ROWS = dragRowsThrough(selectedOf, trackItemKey);
 
 const itemKey = (item: Item): string => {
   switch (item.type) {
@@ -346,14 +358,23 @@ function AlbumTracks({ shown, openedIntegrated }: { shown: Shown; openedIntegrat
     },
     [discs, strings, albumCredit],
   );
-  const rowSelection = useMemo(
-    () =>
-      songSelection(listSelection, (item: Item) => {
-        const song = listedOf(item);
-        return song === null ? null : listedTrackItem(song);
-      }),
-    [listSelection],
-  );
+  const rowSelection = useMemo(() => songSelection(listSelection, selectedOf), [listSelection]);
+  // Drag-select (A3): no spine here, so only the edges scroll while selecting; a drag passes
+  // over the disc heads, which are never checked.
+  const dragSelect = useDragSelect({
+    list,
+    data: items,
+    ...DRAG_ROWS,
+    selection: listSelection,
+    covered: { top: 0, bottom: bottomInset },
+  });
+  useDragSelectPreview({
+    rows: items,
+    keyOf: DRAG_ROWS.keyOf,
+    start: rowSelection.start,
+    selection: listSelection,
+    ready: shown.tracks !== undefined && items.length > 0,
+  });
 
   return (
     <SongList
@@ -366,6 +387,7 @@ function AlbumTracks({ shown, openedIntegrated }: { shown: Shown; openedIntegrat
       song={source}
       context={context}
       selection={rowSelection}
+      dragSelect={dragSelect}
       onPlay={(item) => {
         if (item.type === "track") playSongs(tracks, item.index, context);
         else if (item.type === "entry" && mixed !== null) void playPage(mixed, item.index, context);
