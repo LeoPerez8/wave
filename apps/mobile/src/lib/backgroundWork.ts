@@ -100,10 +100,12 @@ export const renderRan = (
   renderMs?: number,
   commitMs?: number,
   cause?: string,
+  /** What a navigation's line counts, when not [durationMs]: a route's own time (#2399). */
+  timedMs?: number,
 ): void => {
   blocks.renderRan(name, startedAt, durationMs);
   // A navigation's line names every slow render in its window, not only a block's (#1569).
-  timingRender(name, startedAt, durationMs, renderMs, commitMs, cause);
+  timingRender(name, startedAt, timedMs ?? durationMs, renderMs, commitMs, cause);
 };
 
 /**
