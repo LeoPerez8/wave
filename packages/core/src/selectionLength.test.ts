@@ -53,15 +53,16 @@ describe("selectionHeading", () => {
     assert.deepEqual(heading, { text: "8 selected · 31 min", label: "8 selected, 31 minutes" });
   });
 
-  test("a narrow heading never parts a number from its unit, nor starts a line with the dot", () => {
+  test("a narrow heading wraps before the dot and never parts a length from its unit", () => {
     const length = sumLengths([songLength(102 * MIN), songLength(null)]);
     const { text } = headingOf("27 selecionadas", length, pt);
-    assert.equal(text, "27\u00a0selecionadas\u00a0· pelo menos 1\u00a0h 42\u00a0min");
+    assert.equal(text, "27 selecionadas \u00b7\u00a0pelo menos 1\u00a0h 42\u00a0min");
     assert.equal(
       headingOf("8 selected", songLength(4 * MIN), en).text,
-      "8\u00a0selected\u00a0· 4\u00a0min",
+      "8 selected \u00b7\u00a04\u00a0min",
     );
-    assert.equal(headingOf("2 selected", NO_LENGTH, en).text, "2\u00a0selected");
+    // The count may wrap at its space: a long count breaks between number and word, not mid-word.
+    assert.equal(headingOf("1.234 selecionadas", NO_LENGTH, pt).text, "1.234 selecionadas");
   });
 
   test("reads hours from an hour up", () => {
