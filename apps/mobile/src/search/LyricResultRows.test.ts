@@ -19,7 +19,8 @@ const stubs: Record<string, string> = {
   "react-native": stubModule(`
     export const Text = "span", View = "div", Pressable = "button";
     export const ActivityIndicator = "spinner";
-    export const useWindowDimensions = () => ({ width: 384, height: 832, fontScale: 1 });
+    export const useWindowDimensions = () =>
+      globalThis.lyricRowWindow ?? { width: 384, height: 832, fontScale: 1 };
   `),
   // The rows set their text through the real Text, which draws an animated text only on request.
   "react-native-reanimated": stubModule("export const createAnimatedComponent = (c) => c;"),
@@ -36,7 +37,8 @@ const stubs: Record<string, string> = {
       },
     });
   `),
-  "@/theme/useThemeColor": stubModule('export const useThemeColor = () => "#ffffff";'),
+  // A themed colour comes back as its token's name, so a test sees which tone was drawn.
+  "@/theme/useThemeColor": stubModule("export const useThemeColor = (token) => token;"),
   "@/songs/mixedSongs": stubModule(record("openMixedSongActions")),
   // The time's button records the props it was drawn with and draws its content.
   "@/components/TextButton": stubModule(`
@@ -254,4 +256,78 @@ test("lyrics without times show no time", async () => {
     );
   });
   assert.equal(timeButton(from), undefined);
+});
+
+test("a Library song without a file here shows no time: its row tap downloads it", async () => {
+  const from = pressed.length;
+  await act(() => {
+    create(
+      createElement(rows.LyricResultRow, {
+        hit: { ...lyric, song: { ...lyric.song, path: null }, timeMs: 102_150 } as typeof lyric,
+        selecting: false,
+        onPress: () => undefined,
+        onPlayFrom: () => undefined,
+      }),
+    );
+  });
+  assert.equal(timeButton(from), undefined);
+});
+
+/** The found line as [hit]'s row shows it, in a window at [fontScale]. */
+const snippetOf = async (hit: typeof lyric, fontScale: number): Promise<string> => {
+  Object.assign(globalThis, { lyricRowWindow: { width: 384, height: 832, fontScale } });
+  let renderer: ReactTestRenderer | undefined;
+  await act(() => {
+    renderer = create(
+      createElement(rows.LyricResultRow, {
+        hit,
+        selecting: false,
+        onPress: () => undefined,
+        onPlayFrom: () => undefined,
+      }),
+    );
+  });
+  Object.assign(globalThis, { lyricRowWindow: undefined });
+  const marked = renderer!.root.find((node) => node.props.tone === "accent");
+  const line = marked.parent!;
+  const text = line
+    .findAll((node) => node.type === "span" && typeof node.props.children === "string")
+    .map((node) => node.props.children as string)
+    .join("");
+  await act(() => renderer!.unmount());
+  return text;
+};
+
+test("at a large font scale the time's own width comes off the line, so the match stays", async () => {
+  const line = "I'd sacrifice it all to guide you, never have to battle alone";
+  const hit = { ...lyric, line, ranges: [{ start: 35, end: 40 }], timeMs: 102_150 } as typeof lyric;
+  const lead = (snippet: string) => snippet.slice(0, snippet.indexOf("never"));
+  for (const scale of [1.3, 2]) {
+    const short = await snippetOf(hit, scale);
+    const long = await snippetOf({ ...hit, timeMs: 3_723_000 } as typeof lyric, scale);
+    assert.ok(short.startsWith("… ") && short.includes("never"), short);
+    // "1:02:03" is wider than "1:42": less of the lead-in fits before the match.
+    assert.ok(lead(long).length < lead(short).length, `${long} | ${short}`);
+  }
+});
+
+test("a disabled time's glyph takes the disabled tone's glyph colour, quieter than its words", async () => {
+  const glyphs: Record<string, unknown> = {};
+  for (const selecting of [false, true]) {
+    let renderer: ReactTestRenderer | undefined;
+    await act(() => {
+      renderer = create(
+        createElement(rows.LyricResultRow, {
+          hit: { ...lyric, timeMs: 102_150 },
+          selecting,
+          onPress: () => undefined,
+          onPlayFrom: () => undefined,
+        }),
+      );
+    });
+    glyphs[String(selecting)] = renderer!.root.findByType("icon" as never).props.color;
+    await act(() => renderer!.unmount());
+  }
+  // The stubbed button hands its content "#ffffff", its enabled or disabled words' ink.
+  assert.deepEqual(glyphs, { false: "#ffffff", true: "tertiary" });
 });

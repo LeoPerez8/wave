@@ -4,6 +4,8 @@ import { describe, test } from "node:test";
 import {
   findLyricMatch,
   lyricJumpStart,
+  lyricLineTap,
+  lyricResultTime,
   lyricSearchWordsText,
   lyricSnippetStart,
   lyricsIndexText,
@@ -102,6 +104,50 @@ describe("the found line's time", () => {
     assert.equal(lyricJumpStart(102_150), 100_150);
     assert.equal(lyricJumpStart(1_000), 0);
     assert.equal(lyricJumpStart(2_000), 0);
+  });
+});
+
+describe("a lyric result's time", () => {
+  test("shows when the found line has a time and the song can play here", () => {
+    assert.equal(lyricResultTime({ timeMs: 102_150, playable: true }), 102_150);
+    assert.equal(lyricResultTime({ timeMs: 0, playable: true }), 0);
+  });
+
+  test("hides for a line without a time", () => {
+    assert.equal(lyricResultTime({ timeMs: null, playable: true }), null);
+  });
+
+  test("hides for a Library song without a file here: its row tap downloads it", () => {
+    assert.equal(lyricResultTime({ timeMs: 102_150, playable: false }), null);
+  });
+});
+
+describe("tapping a lyric result's time", () => {
+  test("another song plays from 2 s before the line", () => {
+    assert.deepEqual(lyricLineTap(102_150, { current: false, playing: true }), {
+      kind: "play",
+      startPositionMs: 100_150,
+    });
+    assert.deepEqual(lyricLineTap(1_000, { current: false, playing: false }), {
+      kind: "play",
+      startPositionMs: 0,
+    });
+  });
+
+  test("the current song, playing, only seeks: the queue stays", () => {
+    assert.deepEqual(lyricLineTap(102_150, { current: true, playing: true }), {
+      kind: "seek",
+      positionMs: 100_150,
+      play: false,
+    });
+  });
+
+  test("the current song, paused, seeks and plays", () => {
+    assert.deepEqual(lyricLineTap(102_150, { current: true, playing: false }), {
+      kind: "seek",
+      positionMs: 100_150,
+      play: true,
+    });
   });
 });
 
