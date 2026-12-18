@@ -6,12 +6,14 @@
  */
 import {
   favoriteEntries,
+  favoritePlayKey,
   favoriteWithoutFileVideo,
   ytTrackId,
   type FavoriteEntry,
+  type FavoritePlays,
   type FavoriteWithoutFile,
 } from "@wave/core";
-import { eq } from "drizzle-orm";
+import { and, eq, isNotNull, sql } from "drizzle-orm";
 
 import type { LibraryDatabase } from "./database.ts";
 import { selectFavoritesWithoutFile } from "./favoritesWithoutFile.ts";
@@ -65,4 +67,56 @@ export const listFavoriteEntries = (db: LibraryDatabase): FavoriteEntry<Favorite
       return !held.has(favorite.id) && (videoId === null || !held.has(ytTrackId(videoId)));
     }),
   );
+};
+
+/** The latest of [at] and what [map] holds for [key]. */
+const keepLatest = <K>(map: Map<K, number>, key: K, at: number): void => {
+  const held = map.get(key);
+  if (held === undefined || at > held) map.set(key, at);
+};
+
+/**
+ * When each song's latest counted play started, for Favorites' Last played (Core's
+ * `FavoritePlays`): by track (a downloaded song's streamed plays included), by video, and by
+ * recording key without its disc and track number. BlackPlayer's imported plays count, with their
+ * estimated dates. Read only while Favorites is sorted by it.
+ */
+export const selectFavoritePlays = (db: LibraryDatabase): FavoritePlays => {
+  const { playEvents, tracks } = schema;
+  const latestStart = sql<number>`max(${playEvents.startedAt})`;
+  const counted = eq(playEvents.counted, true);
+  const byTrack = new Map<number, number>();
+  for (const { id, at } of db
+    .select({ id: playEvents.trackId, at: latestStart })
+    .from(playEvents)
+    .where(and(counted, isNotNull(playEvents.trackId)))
+    .groupBy(playEvents.trackId)
+    .all())
+    if (id !== null) byTrack.set(id, at);
+  const byVideo = new Map<string, number>();
+  for (const { id, at } of db
+    .select({ id: playEvents.videoId, at: latestStart })
+    .from(playEvents)
+    .where(and(counted, isNotNull(playEvents.videoId)))
+    .groupBy(playEvents.videoId)
+    .all())
+    if (id !== null) byVideo.set(id, at);
+  // A song downloaded from YT Music keeps the plays from when it streamed.
+  for (const { id, videoId } of db
+    .select({ id: tracks.id, videoId: tracks.videoId })
+    .from(tracks)
+    .where(isNotNull(tracks.videoId))
+    .all()) {
+    const at = videoId === null ? undefined : byVideo.get(videoId);
+    if (at !== undefined) keepLatest(byTrack, id, at);
+  }
+  const byRecording = new Map<string, number>();
+  for (const { key, at } of db
+    .select({ key: playEvents.recordingKey, at: latestStart })
+    .from(playEvents)
+    .where(and(counted, isNotNull(playEvents.recordingKey)))
+    .groupBy(playEvents.recordingKey)
+    .all())
+    if (key !== null) keepLatest(byRecording, favoritePlayKey(key), at);
+  return { byTrack, byVideo, byRecording };
 };

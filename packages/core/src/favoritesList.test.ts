@@ -4,11 +4,16 @@ import { describe, test } from "node:test";
 import {
   favoriteEntries,
   favoriteEntryKey,
+  favoriteLastPlayed,
+  favoritePlayKey,
   favoriteSpineKeys,
+  lastPlayedGroups,
+  recordingKey,
   readPlaylistEntrySong,
   sortFavoriteEntries,
   writePlaylistEntrySong,
   ytFavoriteWithoutFile,
+  type FavoritePlays,
   type FavoriteWithoutFile,
   type StarredSong,
   type YtSong,
@@ -150,6 +155,89 @@ describe("The Favorites list's A–Z spine", () => {
     assert.equal(
       favoriteSpineKeys(favoriteEntries([], []), { key: "starred", descending: true }),
       undefined,
+    );
+  });
+});
+
+describe("Favorites by Last played", () => {
+  const plays = (
+    byTrack: Record<number, number>,
+    byVideo: Record<string, number> = {},
+    byRecording: Record<string, number> = {},
+  ): FavoritePlays => ({
+    byTrack: new Map(Object.entries(byTrack).map(([id, at]) => [Number(id), at])),
+    byVideo: new Map(Object.entries(byVideo)),
+    byRecording: new Map(Object.entries(byRecording)),
+  });
+  // Starred newest first: Veridis (40), Fresh (30), Digital (20), Aerodynamic (10), Touch (5).
+  const entries = favoriteEntries(
+    [
+      track(1, "Veridis Quo", 40),
+      track(2, "Digital Love", 20),
+      track(3, "Aerodynamic", 10),
+      track(4, "Something About Us", 3),
+    ],
+    [withoutFile(ytSong("v-fresh", "Fresh"), 30), withoutFile(ytSong("v-touch", "Touch"), 5)],
+  );
+  const played = plays({ 1: 500, 3: 100 }, { "v-touch": 300 });
+  const lastPlayedOf = (entry: (typeof entries)[number]) => favoriteLastPlayed(entry, played);
+
+  test("oldest first puts the never played first, newest star first, then the oldest play", () => {
+    const sort = { key: "lastPlayed", descending: false } as const;
+    const sorted = sortFavoriteEntries(entries, sort, lastPlayedOf);
+    assert.deepEqual(titles(sorted), [
+      "Fresh",
+      "Digital Love",
+      "Something About Us",
+      "Aerodynamic",
+      "Touch",
+      "Veridis Quo",
+    ]);
+    assert.deepEqual(lastPlayedGroups(sorted, sort, lastPlayedOf), [
+      { kind: "never", count: 3, from: 0 },
+      { kind: "played", count: 3, from: 3 },
+    ]);
+  });
+
+  test("newest first puts the latest play first and the never played last, newest star first", () => {
+    const sort = { key: "lastPlayed", descending: true } as const;
+    const sorted = sortFavoriteEntries(entries, sort, lastPlayedOf);
+    assert.deepEqual(titles(sorted), [
+      "Veridis Quo",
+      "Touch",
+      "Aerodynamic",
+      "Fresh",
+      "Digital Love",
+      "Something About Us",
+    ]);
+    assert.deepEqual(lastPlayedGroups(sorted, sort, lastPlayedOf), [
+      { kind: "played", count: 3, from: 0 },
+      { kind: "never", count: 3, from: 3 },
+    ]);
+  });
+
+  test("a group with no favorite is left out, and other sorts have no groups", () => {
+    const none = () => undefined;
+    const sort = { key: "lastPlayed", descending: false } as const;
+    assert.deepEqual(lastPlayedGroups(sortFavoriteEntries(entries, sort, none), sort, none), [
+      { kind: "never", count: 6, from: 0 },
+    ]);
+    assert.deepEqual(lastPlayedGroups(entries, { key: "starred", descending: true }, none), []);
+  });
+
+  test("a favorite without a file finds the plays from when its file was in the Library", () => {
+    const [fresh] = favoriteEntries([], [withoutFile(ytSong("v-x", "Fresh"), 1)]);
+    assert.ok(fresh !== undefined);
+    const key = recordingKey({
+      title: "Fresh",
+      album: "Random Access Memories",
+      albumArtist: "Daft Punk",
+      discNumber: 1,
+      trackNumber: 7,
+    });
+    assert.equal(
+      favoriteLastPlayed(fresh, plays({}, { "v-x": 50 }, { [favoritePlayKey(key)]: 90 })),
+      90,
     );
   });
 });

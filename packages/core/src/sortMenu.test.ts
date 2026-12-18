@@ -70,8 +70,9 @@ test("a list's own orders lead: Favorites' date starred, an artist's Popular", (
     key: "starred",
     descending: true,
   });
-  assert.deepEqual(read(favorites).slice(0, 2), [
+  assert.deepEqual(read(favorites).slice(0, 3), [
     "Date starred: Newest*, Oldest",
+    "Last played: Oldest, Newest",
     "Song name: A to Z, Z to A",
   ]);
   const artist = sortMenuFor("en")(songSortsFor("artist"), { key: "popular", descending: false });

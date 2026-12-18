@@ -15,6 +15,7 @@ export type SortMenuKey =
   | "added"
   | "starred"
   | "popular"
+  | "lastPlayed"
   | "custom"
   | "releaseDate"
   | "name"
@@ -38,6 +39,8 @@ const DIRECTIONS: Record<SortMenuKey, readonly [Direction, Direction] | null> = 
   album: ALPHABETICAL,
   added: BY_DATE,
   starred: BY_DATE,
+  // Favorites (A17): oldest play first leads, the favorites you stopped playing.
+  lastPlayed: BY_DATE,
   releaseDate: BY_DATE,
   popular: null,
   custom: null,
