@@ -18,7 +18,7 @@ import {
   selectPlaylistEntries,
 } from "./playlists.ts";
 import { readConnections, replayRead, yieldReplaysWith } from "./offThreadReads.ts";
-import { tracks } from "./schema.ts";
+import { releaseAnswers as releaseAnswerRows, tracks } from "./schema.ts";
 import { trackQuery } from "./tracks.ts";
 import {
   saveReleaseDate,
@@ -167,6 +167,25 @@ test("a first start after an update moves thousands of legacy answers in one sta
       ).length,
       5000,
     );
+  } finally {
+    closeTestDatabase(db);
+  }
+});
+
+test("an imported answer keeps every column of the schema's release answers", async () => {
+  // The import writes its rows in one SQL statement; a column added to the schema and missed
+  // there would come back empty here.
+  const db = await openTestDatabase();
+  try {
+    importReleaseAnswers(db, [
+      {
+        key: "song",
+        answer: { date: "1985-06-02", source: "first-release", retryAt: 1234, version: 3 },
+      },
+    ]);
+    assert.deepEqual(db.select().from(releaseAnswerRows).all(), [
+      { key: "song", date: "1985-06-02", source: "first-release", retryAt: 1234, version: 3 },
+    ]);
   } finally {
     closeTestDatabase(db);
   }

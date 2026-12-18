@@ -118,7 +118,7 @@ test("a first start after an update moves thousands of old keys a page and a sta
   let turns = 0;
   await releaseAnswerStore(storage).attach({
     ...db.backend,
-    turn: async () => {
+    freeTurn: async () => {
       turns++;
     },
   });
