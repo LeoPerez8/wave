@@ -219,12 +219,25 @@ const videoTitle = (title: string): string =>
     )
     .trim() || title;
 
-/** Songs query for the missing audio track of a displayed official video, if one is needed. */
+/** The extra Songs search `ytSearchVideoAudioTrack` asks for, and what its answer makes of the songs. */
+export interface YtVideoAudioTrackSearch<S extends YtSong> {
+  /** The Songs query: the video's title without its video notes, then its artist. */
+  readonly query: string;
+  /** [songs] with the audio track found in [results] first, or [songs] as they came when none is. */
+  readonly resolve: (results: readonly S[]) => readonly S[];
+}
+
+/**
+ * The Songs search Search asks before the answer shows when the first official video it would
+ * show among [songs] (`withVideos`, any query) credits an artist and no song shown is its audio
+ * track (`musicVideoAudioTrack`), else null (#1915). The track the search finds goes first among
+ * the songs, so the video is left out as when Songs' own answer has the track.
+ */
 export const ytSearchVideoAudioTrack = <S extends YtSong>(
   query: string,
   songs: readonly S[],
   videos: readonly S[] | undefined,
-) => {
+): YtVideoAudioTrackSearch<S> | null => {
   if (videos === undefined) return null;
   const merged = withVideos(query, songs, videos);
   const video = merged.find(

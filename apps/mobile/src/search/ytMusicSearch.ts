@@ -98,11 +98,11 @@ const searchAll = (
           const songs =
             lookup === null
               ? initial
-              : yield* inTurn(query, ytMusic.searchSongs(lookup.query), canSend).pipe(
-                  Effect.map((page) => {
-                    logSongs(lookup.query, page.songs);
-                    return lookup.resolve(page.songs);
-                  }),
+              : // The official video's audio track Songs left out (#1915), in its turn in the
+                // allowance; a failed search leaves the video in place.
+                yield* inTurn(query, ytMusic.searchSongs(lookup.query), canSend).pipe(
+                  Effect.tap((page) => Effect.sync(() => logSongs(lookup.query, page.songs))),
+                  Effect.map((page) => lookup.resolve(page.songs)),
                   Effect.orElseSucceed(() => initial),
                 );
           // A song the Songs answer lacks may be on the single named after it (#1955): its page
@@ -195,18 +195,19 @@ const searchContext = (query: string): YtSearchLogContext => {
   };
 };
 
-const line = (...args: Parameters<typeof ytSearchLogLine>) =>
+const logSearchLine = (...args: Parameters<typeof ytSearchLogLine>) =>
   appLog("info", "WaveYtMusic", ytSearchLogLine(...args));
 
-/** Log each raw Songs reply before a second request can change the displayed order. */
+/** Logs each Songs reply under the query it was asked for, before #1915's lookup reorders it. */
 const logSongs = (query: string, songs: readonly NativeYtSong[]) =>
-  line("songs", searchContext(query), songs.map(ytSongLogItem));
+  logSearchLine("songs", searchContext(query), songs.map(ytSongLogItem));
 
 /**
  * Writes what YT Music answered [query] to the app log, one line per search [kind] asked
- * (Core's `ytSearchLogLine`, #1914): the country YouTube was told, as the native client reads
- * it from the phone's language (`gl`, "US" for a language with no country), and that it went
- * signed out. Kept answers aren't logged again.
+ * besides Songs, which `logSongs` writes as each reply comes (Core's `ytSearchLogLine`, #1914):
+ * the country YouTube was told, as the native client reads it from the phone's language (`gl`,
+ * "US" for a language with no country), and that it went signed out. Kept answers aren't
+ * logged again.
  */
 const logYtSearch = (
   query: string,
@@ -216,10 +217,12 @@ const logYtSearch = (
 ): void => {
   if (kind === "songs") return;
   const context = searchContext(query);
-  if (answer.videos !== undefined) line("videos", context, answer.videos.map(ytSongLogItem));
-  line("artists", context, answer.artists.map(ytArtistLogItem));
-  if (!artistsOnly) line("albums", context, answer.albums.map(ytAlbumLogItem));
-  if (kind === "all") line("communityPlaylists", context, answer.playlists.map(ytPlaylistLogItem));
+  if (answer.videos !== undefined)
+    logSearchLine("videos", context, answer.videos.map(ytSongLogItem));
+  logSearchLine("artists", context, answer.artists.map(ytArtistLogItem));
+  if (!artistsOnly) logSearchLine("albums", context, answer.albums.map(ytAlbumLogItem));
+  if (kind === "all")
+    logSearchLine("communityPlaylists", context, answer.playlists.map(ytPlaylistLogItem));
 };
 
 /**
