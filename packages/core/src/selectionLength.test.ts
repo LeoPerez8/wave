@@ -6,7 +6,7 @@ import {
   createLibraryLengths,
   listLength,
   NO_LENGTH,
-  selectionHeading,
+  selectionHeading as headingOf,
   songLength,
   sumLengths,
   UNKNOWN_LENGTH,
@@ -41,9 +41,27 @@ describe("selection length", () => {
 });
 
 describe("selectionHeading", () => {
+  // Spaces inside the count and inside the length don't break (see the test below); read plainly here.
+  const plain = (heading: { text: string; label: string }) => ({
+    ...heading,
+    text: heading.text.replaceAll("\u00a0", " "),
+  });
+  const selectionHeading = (...args: Parameters<typeof headingOf>) => plain(headingOf(...args));
+
   test("adds the length to the count, shown and read", () => {
     const heading = selectionHeading("8 selected", songLength(31 * MIN), en);
     assert.deepEqual(heading, { text: "8 selected · 31 min", label: "8 selected, 31 minutes" });
+  });
+
+  test("a narrow heading never parts a number from its unit, nor starts a line with the dot", () => {
+    const length = sumLengths([songLength(102 * MIN), songLength(null)]);
+    const { text } = headingOf("27 selecionadas", length, pt);
+    assert.equal(text, "27\u00a0selecionadas\u00a0· pelo menos 1\u00a0h 42\u00a0min");
+    assert.equal(
+      headingOf("8 selected", songLength(4 * MIN), en).text,
+      "8\u00a0selected\u00a0· 4\u00a0min",
+    );
+    assert.equal(headingOf("2 selected", NO_LENGTH, en).text, "2\u00a0selected");
   });
 
   test("reads hours from an hour up", () => {

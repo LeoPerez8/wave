@@ -179,6 +179,8 @@ function PagedSongList({
     keyOf: songIdKey,
     selection: listSelection,
     covered: { top: 0, bottom: bottomInset },
+    // Selecting never pulls Find in Songs into view: the edge stops where the field hides.
+    scrollFloor: found === null && !find.pinned ? find.openingOffset : 0,
   });
   useDragSelectPreview(listSelection, shownIds, shownIds.length > 0);
   const { nearScreen, onViewableItemsChanged } = useRowsNearScreen(

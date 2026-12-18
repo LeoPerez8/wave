@@ -76,13 +76,20 @@ export const selectionHeading = (
 ): SelectionHeading => {
   const shown = listDuration(length.ms, text);
   const spoken = listDuration(length.ms, { minutes: text.minutesSpoken, hours: text.hoursSpoken });
-  if (shown === null || spoken === null) return { text: count, label: count };
+  if (shown === null || spoken === null) return { text: unbroken(count), label: count };
   const floor = (words: string) => (length.partial ? text.atLeast(words) : words);
   return {
-    text: text.countLength(count, floor(shown)),
+    text: unbroken(text.countLength(count, floor(shown))),
     label: text.countLengthSpoken(count, floor(spoken)),
   };
 };
+
+/**
+ * A heading too long for its line (pt-BR at large text) wraps where it reads well: a number
+ * keeps its unit ("4 min", "27 selecionadas") and the dot stays at the end of the count's line.
+ */
+const unbroken = (heading: string): string =>
+  heading.replace(/(\d) /g, "$1\u00a0").replaceAll(" · ", "\u00a0· ");
 
 /** What the lengths need to know about a song (the client's `SongRow`). */
 export interface LengthSong {

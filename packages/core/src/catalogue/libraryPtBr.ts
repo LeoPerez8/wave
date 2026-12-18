@@ -219,6 +219,7 @@ export const libraryPtBr: typeof libraryEn = {
       }),
   },
   selectAll: "Selecionar tudo",
+  selectAllShort: "Tudo",
   done: "OK",
   selectionActions: "Ações da seleção",
   more: "Mais",

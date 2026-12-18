@@ -176,8 +176,9 @@ export function SelectionBar({ backdropId, bottom }: { backdropId: string; botto
 }
 
 /**
- * The selection's heading row: the count ("12 selected", "3 albums"), Select
- * All (unless the list has none, as Home) and Done. Placed by its caller ([style]): the screens' header
+ * The selection's heading row: the count ("12 selected", "3 albums"), All
+ * ("Tudo", short so the count fits at large text; TalkBack hears "Select All"; unless the list
+ * has none, as Home) and Done. Placed by its caller ([style]): the screens' header
  * (`SelectionHeader`) or Now Playing's (`NowPlayingSelectionChrome`).
  */
 export function SelectionHeaderRow({ style }: { style?: StyleProp<ViewStyle> }) {
@@ -211,7 +212,8 @@ export function SelectionHeaderRow({ style }: { style?: StyleProp<ViewStyle> }) 
       </Text>
       {summary.selectAll && (
         <TextButton
-          label={strings.settings.selectAll}
+          label={strings.library.selectAllShort}
+          accessibilityLabel={strings.library.selectAll}
           disabled={summary.all}
           onPress={selectAllInList}
         />

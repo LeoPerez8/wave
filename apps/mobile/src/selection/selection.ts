@@ -90,10 +90,24 @@ export const endSelectionIn = (place: SelectionPlace): void => {
   if (current.owner !== null && current.place === place) endSelection();
 };
 
+/**
+ * The list whose drag-select's finger (`useDragSelect`) is down or last lifted: until a touch
+ * begins on it again, a tap on its rows is that finger lifting, not a tap, and toggles nothing.
+ */
+let dragFinger: object | null = null;
+/** A drag-select started on the selecting list: its finger's lift taps nothing. */
+export const dragSelectBegan = (): void => {
+  dragFinger = state.get().owner;
+};
+/** A finger came down on a selecting list: its tap is a tap again. */
+export const touchBegan = (): void => {
+  dragFinger = null;
+};
+
 /** Checks or unchecks [key]; unchecking the last item leaves selection mode. */
 export const toggleInSelection = (key: string): void => {
   const current = state.get();
-  if (current.owner === null) return;
+  if (current.owner === null || current.owner === dragFinger) return;
   const selection = toggleSelected(current.selection, key);
   state.set(selectedCount(selection) === 0 ? IDLE : { ...current, selection });
 };

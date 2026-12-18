@@ -221,6 +221,8 @@ export const libraryEn = {
       plural("en", count, { one: `${n(count)} item`, other: `${n(count)} items` }),
   },
   selectAll: "Select All",
+  /** Selection mode's header button checking every row, short so the count beside it fits. */
+  selectAllShort: "All",
   done: "Done",
   selectionActions: "Selection actions",
   more: "More",
