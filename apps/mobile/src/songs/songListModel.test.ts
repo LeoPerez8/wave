@@ -291,8 +291,8 @@ test("an album's track credited as the album is a one-line row from its entry al
   const album = { credit: "Artist", compilation: false };
   const [first] = sources;
   const entry = { source: first!, state: { album } };
-  assert.equal(model.identity(entry.source, entry.state).oneLine, true);
-  assert.equal(model.identity(entry.source).oneLine, false);
+  assert.equal(model.shape(entry.source, entry.state).oneLine, true);
+  assert.equal(model.shape(entry.source).oneLine, false);
   // A download in progress keeps the height its entry gave it.
   const downloading = model.row(entry.source, {
     album,

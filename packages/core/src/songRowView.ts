@@ -342,6 +342,75 @@ const contentOf = (source: SongRowSource, language: AppLanguage = "en"): RowCont
 export const songRowTrackId = (source: SongListRowSource): string | null =>
   source.kind === "discHeader" || source.kind === "loading" ? null : contentOf(source).trackId;
 
+/** What a list needs of a row before drawing it: its recycle pool and its height in lines. */
+export interface SongRowShape {
+  readonly recycleType: SongRowRecycleType;
+  readonly oneLine: boolean;
+}
+
+const recycleTypeOf = (source: SongRowSource): SongRowRecycleType => {
+  switch (source.kind) {
+    case "library":
+    case "librarySummary":
+    case "missing":
+      return "librarySong";
+    case "ytMusic":
+    case "unsearched":
+      return "ytSong";
+    case "unavailable":
+      return "unavailableEntry";
+    case "queue":
+      return source.history ? "queueHistory" : "queueSong";
+    case "history":
+      return source.trackId === undefined ? "ytSong" : "librarySong";
+  }
+};
+
+const SHAPES: Record<SongRowRecycleType, { readonly [line in "one" | "two"]: SongRowShape }> =
+  Object.fromEntries(
+    (
+      [
+        "librarySong",
+        "ytSong",
+        "queueSong",
+        "queueHistory",
+        "unavailableEntry",
+        "discHeader",
+        "loadingRow",
+      ] as const
+    ).map((recycleType) => [
+      recycleType,
+      { one: { recycleType, oneLine: true }, two: { recycleType, oneLine: false } },
+    ]),
+  ) as never;
+
+/**
+ * [source]'s `recycleType` and `oneLine` as `songRowView` gives them, without its text (#2399):
+ * a list sizes and pools every row of a playlist of thousands before it draws any, and the
+ * whole view's credit, length and spoken label cost that many times over. Shared objects.
+ */
+export const songRowShape = (source: SongListRowSource, state: SongRowState = {}): SongRowShape => {
+  if (source.kind === "discHeader") return SHAPES.discHeader.two;
+  if (source.kind === "loading") return SHAPES.loadingRow.two;
+  const shapes = SHAPES[recycleTypeOf(source)];
+  // Only an album page's rows can be one line; every other row needs no credit at all.
+  if (
+    state.album === undefined ||
+    state.leading?.kind === "lead" ||
+    source.kind === "queue" ||
+    state.kindLine ||
+    state.unavailable === true
+  )
+    return shapes.two;
+  const row = contentOf(source, state.language ?? "en");
+  if (row.unavailable) return shapes.two;
+  const baseCredit =
+    source.kind === "ytMusic" && state.leading?.kind === "trackNumber"
+      ? ytSongArtist(source.song)
+      : row.credit;
+  return creditIsAlbums(baseCredit, state.album) ? shapes.one : shapes.two;
+};
+
 /** Computes display values only: no stores, callbacks, queries or native dependencies. */
 export const songRowView = (source: SongListRowSource, state: SongRowState = {}): SongRowView => {
   const language = state.language ?? "en";

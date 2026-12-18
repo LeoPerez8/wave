@@ -10,7 +10,7 @@ import {
   type RowMenuAction,
 } from "@wave/core";
 import type { FavoriteRow } from "@wave/client";
-import { useScrollToTop } from "expo-router";
+import { useTabScrollToTop } from "@/lib/useTabScrollToTop";
 import { useCallback, useMemo, useRef, type ReactElement } from "react";
 import { View } from "react-native";
 
@@ -234,7 +234,7 @@ function FavoriteRows({
   header: ReactElement;
 }) {
   const list = useRef<LegendListRef>(null);
-  useScrollToTop(list);
+  useTabScrollToTop(list);
   const bottomInset = useChromeInset();
   const selectable = useMemo(() => entries.filter(checkable), [entries]);
   const listSelection = useListSelection({
