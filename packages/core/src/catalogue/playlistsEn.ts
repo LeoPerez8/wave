@@ -114,7 +114,9 @@ export const playlistsEn = {
       `${n(present)} of ${n(total)} already here`,
     /** The row's right: what a tap adds. */
     adds: (count: number): string => `+${n(count)}`,
-    addsSpoken: (count: number): string => `adds ${n(count)}`,
+    /** As TalkBack reads a row holding some: "3 of 8 already here, adds 5". */
+    someAlreadyHereSpoken: (present: number, total: number): string =>
+      `${n(present)} of ${n(total)} already here, adds ${n(total - present)}`,
   },
   unavailable: (count: number): string => `${n(count)} unavailable`,
   /** What adding songs to a playlist says. */

@@ -28,20 +28,26 @@ export const playlistPresence = <Id>(
   return result;
 };
 
+/** A playlist row's right cell in Add to Playlist: a check when the tap adds nothing, else "+N". */
+export type PlaylistMarkCell =
+  { readonly kind: "check" } | { readonly kind: "adds"; readonly text: string };
+
+/** A playlist row's mark in Add to Playlist: its second line, its right cell, what TalkBack reads. */
+export interface PlaylistMark {
+  readonly line: string;
+  readonly trailing: PlaylistMarkCell;
+  /** Read after the playlist's name. */
+  readonly spoken: string;
+}
+
 /**
- * A playlist row's mark in Add to Playlist: its second line, what its right
- * cell shows (a check when the tap adds nothing, else "+N"), and what
- * TalkBack reads after the name. Null when the playlist holds none of them:
- * the row keeps its song count.
+ * [presence]'s mark on its playlist's row. Null when the playlist holds none
+ * of the songs: the row keeps its song count.
  */
 export const playlistPresenceLine = (
   presence: PlaylistPresence | undefined,
   language: AppLanguage = "en",
-): {
-  readonly line: string;
-  readonly trailing: { readonly kind: "check" } | { readonly kind: "adds"; readonly text: string };
-  readonly spoken: string;
-} | null => {
+): PlaylistMark | null => {
   if (presence === undefined || presence.present === 0) return null;
   const text = catalogueOf(language).playlists.presence;
   const { present, total } = presence;
@@ -50,10 +56,9 @@ export const playlistPresenceLine = (
     return { line, trailing: { kind: "check" }, spoken: line };
   }
   const line = text.someAlreadyHere(present, total);
-  const adds = total - present;
   return {
     line,
-    trailing: { kind: "adds", text: text.adds(adds) },
-    spoken: `${line}, ${text.addsSpoken(adds)}`,
+    trailing: { kind: "adds", text: text.adds(total - present) },
+    spoken: text.someAlreadyHereSpoken(present, total),
   };
 };

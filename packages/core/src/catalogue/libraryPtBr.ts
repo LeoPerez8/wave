@@ -94,7 +94,7 @@ export const libraryPtBr: typeof libraryEn = {
   hours: (hours: number, minutes: number): string =>
     minutes === 0 ? `${n(hours)} h` : `${n(hours)} h ${n(minutes)} min`,
   atLeast: (length: string): string => `pelo menos ${length}`,
-  countLength: (count: string, length: string): string => `${count} · ${length}`,
+  countLength: (count: string, length: string): string => `${count} ·\u00a0${length}`,
   countLengthSpoken: (count: string, length: string): string => `${count}, ${length}`,
   disc: (disc: number): string => `Disco ${n(disc)}`,
   discLength: (disc: number, length: string): string => `Disco ${n(disc)} · ${length}`,

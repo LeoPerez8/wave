@@ -109,7 +109,7 @@ export const libraryEn = {
   /** A selection's length when a song's is unknown ("at least 31 min"); Core's `selectionHeading`. */
   atLeast: (length: string): string => `at least ${length}`,
   /** Selection mode's heading (Core's `selectionHeading`): "8 selected · 31 min". */
-  countLength: (count: string, length: string): string => `${count} · ${length}`,
+  countLength: (count: string, length: string): string => `${count} ·\u00a0${length}`,
   /** The heading as TalkBack reads it: "8 selected, 31 minutes". */
   countLengthSpoken: (count: string, length: string): string => `${count}, ${length}`,
   disc: (disc: number): string => `Disc ${n(disc)}`,
