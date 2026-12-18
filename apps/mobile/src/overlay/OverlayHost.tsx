@@ -362,10 +362,12 @@ function OverlayCard({
     if (measured && !hidden) timingMenuShown(originKey);
   }, [measured, hidden, originKey]);
 
-  // Fade in once the card knows its size (so it appears where it settles), out when closing.
+  // Fade in once the card knows its size (so it appears where it settles), out when closing. A
+  // card prepared during a hold comes in on the UI thread with its veil, whenever JS opens it:
+  // JS only takes it out, or it would come in a second time (#2396).
   const progress = useEnterAndLeave({
     id: entry.id,
-    ready: measured && !hidden,
+    ready: measured && !hidden && (entry.hold === undefined || entry.closing),
     leaving: entry.closing,
     remove: removeOverlay,
     entered,
@@ -374,7 +376,7 @@ function OverlayCard({
   // A prepared card (#1611): at the delay, counted from the finger down on the frame clock, the
   // UI thread fades the veil in, and the card too once it is laid out where it settles.
   const veilShown = useSharedValue(0);
-  // Set as the veil's fade starts: `veilShown` reads 0 until its animation's first step.
+  // The frame the veil's fade started in, 0 before: `veilShown` reads 0 until its first step.
   const veilStarted = useSharedValue(0);
   const placed = useSharedValue(0);
   // The card's height as last read, for its entrance on the UI thread: a sheet rises by it.
@@ -482,11 +484,26 @@ function OverlayCard({
         if (at >= due) {
           const veil = veilStarted.get() === 0;
           if (veil) {
-            veilStarted.set(1);
+            veilStarted.set(at);
             veilShown.set(withTiming(1, { duration: MOTION_MS.tap, easing: EASE }));
           }
           const card = placed.get() === 1;
-          if (card) progress.set(withTiming(1, { duration: MOTION_MS.tap, easing: EASE }));
+          if (card) {
+            // One entrance, the veil's (#2396): a card laid out after the veil began joins it
+            // where it has got to and ends with it, or shows at once once it has come in.
+            const left = Math.max(0, veilStarted.get() + MOTION_MS.tap - at);
+            if (left === 0) {
+              progress.set(1);
+              scheduleOnRN(entered);
+            } else {
+              progress.set(veilShown.get());
+              progress.set(
+                withTiming(1, { duration: left, easing: EASE }, (finished) => {
+                  if (finished === true) scheduleOnRN(entered);
+                }),
+              );
+            }
+          }
           if (veil || card) scheduleOnRN(shown, at, card);
           if (card) return;
         }
@@ -495,16 +512,16 @@ function OverlayCard({
       requestAnimationFrame(tick);
     });
     return () => armed.set(0);
-  }, [entry.id, hold, armed, veilShown, veilStarted, placed, progress]);
+  }, [entry.id, hold, armed, veilShown, veilStarted, placed, progress, entered]);
   useLayoutEffect(() => {
     if (cardHeight === null) return;
     shownHeight.set(cardHeight);
     placed.set(1);
   }, [cardHeight, placed, shownHeight]);
-  // Opened by JS: its own entrance takes over from the UI thread's.
+  // Opened by JS: its own entrance takes over from the UI thread's, unless the UI thread has it.
   useLayoutEffect(() => {
-    if (!hidden) armed.set(0);
-  }, [hidden, armed]);
+    if (!hidden && hold === undefined) armed.set(0);
+  }, [hidden, hold, armed]);
   // Closing, the veil goes with the card's progress again.
   useLayoutEffect(() => {
     if (!entry.closing) return;

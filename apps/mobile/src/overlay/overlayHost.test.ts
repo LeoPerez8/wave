@@ -706,6 +706,8 @@ test("a song sheet waiting for layout keeps Favorite out of reach until it can s
   assert.equal(flatStyle(card).opacity, 0);
   measuredCardHeight = 300;
   await act(() => frameAt(1120));
+  // Laid out in that frame, it comes in with the UI thread's next, as its veil did (#2396).
+  frameAt(1137);
   assert.equal(flatStyle(card).opacity, 1);
   assert.equal(flatStyle(card).pointerEvents, "auto");
   assert.equal(layerOf(host).props.importantForAccessibility, "auto");
@@ -965,6 +967,59 @@ test("a sheet prepared during the hold shows in a UI frame before JS renders it 
   const host = await mount();
   const { seen } = await prepareSheetAndFrameBetweenRenders(host);
   assert.deepEqual(seen, { shown: [[1116, true]], opacity: 1, transform: [{ translateY: 0 }] });
+});
+
+/** Timed animations Reanimated has started, the stub's count: each one is an entrance's run. */
+const timedAnimations = (): number =>
+  (globalThis as unknown as { __waveTimedAnimations?: number }).__waveTimedAnimations ?? 0;
+
+test("a prepared sheet comes in once: JS opening it after the UI thread showed it starts no entrance of its own (#2396)", async () => {
+  frames = [];
+  const host = await mount();
+  const { state } = await prepareSheetAndFrameBetweenRenders(host);
+  const shownAt = timedAnimations();
+  state.hidden = false;
+  await act(() => void overlay.revealPreparedFrom(7));
+  frameAt(1133);
+  assert.equal(timedAnimations(), shownAt);
+  assert.equal(flatStyle(cardOf(host)).opacity, 1);
+});
+
+/** How long the last timed animation Reanimated started runs, in ms. */
+const lastDuration = (): number | undefined =>
+  (
+    globalThis as unknown as { __waveTimedDurations?: (number | undefined)[] }
+  ).__waveTimedDurations?.at(-1);
+
+test("a sheet placed after its veil began joins the veil's entrance and ends with it (#2396)", async () => {
+  frames = [];
+  // Taller than the window: the sheet is placed only once JS renders it again, after the delay.
+  veilHeight = 960;
+  const host = await mount();
+  const { state } = await prepareSheetAndFrameBetweenRenders(host);
+  assert.deepEqual(state.shown, [[1116, false]]);
+  // 64 ms into the veil's 140 ms fade: the card rises for the 76 ms the veil has left.
+  const before = timedAnimations();
+  frameAt(1180);
+  assert.equal(timedAnimations(), before + 1);
+  assert.equal(lastDuration(), 76);
+  assert.equal(flatStyle(cardOf(host)).opacity, 1);
+  state.hidden = false;
+  await act(() => void overlay.revealPreparedFrom(7));
+  assert.equal(timedAnimations(), before + 1);
+});
+
+test("a sheet placed after its veil came in shows at once, with no entrance of its own (#2396)", async () => {
+  frames = [];
+  veilHeight = 960;
+  const host = await mount();
+  await prepareSheetAndFrameBetweenRenders(host);
+  const before = timedAnimations();
+  frameAt(1300);
+  assert.equal(timedAnimations(), before);
+  const style = flatStyle(cardOf(host));
+  assert.equal(style.opacity, 1);
+  assert.deepEqual(style.transform, [{ translateY: 0 }]);
 });
 
 test("a sheet laid out against a window its veil outgrows waits for the render that moves its foot", async () => {
