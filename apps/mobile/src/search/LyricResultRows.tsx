@@ -1,11 +1,17 @@
 import { RADIUS } from "@wave/core";
 import type { GeniusLyricsHit } from "@wave/core";
 import { joinArtists } from "@wave/core";
-import { ActivityIndicator, Pressable, View, type TextStyle } from "react-native";
+import {
+  ActivityIndicator,
+  Pressable,
+  useWindowDimensions,
+  View,
+  type TextStyle,
+} from "react-native";
 
 import { Artwork } from "@/catalog/Artwork";
 import { artworkUri } from "@wave/client/artworkUri";
-import { CELL, grid } from "@/catalog/grid";
+import { CELL, lyricRowHeight } from "@/catalog/grid";
 import { Text } from "@/components/Text";
 import { useLocalisation } from "@/localisation/localisation";
 import { openMixedSongActions } from "@/songs/mixedSongs";
@@ -24,9 +30,6 @@ const titleLine = (text: string, style?: TextStyle) => (
     {text}
   </Text>
 );
-
-/** A lyric result row's height: a song row with its matched line under it. */
-export const LYRIC_ROW_HEIGHT = grid.row + CELL * 2;
 
 /** A Library or saved streamed song whose lyrics hold the query, its matched words marked. */
 export function LyricResultRow({
@@ -58,12 +61,13 @@ export function LyricResultRow({
     cursor = range.end;
   }
   if (cursor < hit.line.length) parts.push({ text: hit.line.slice(cursor), highlighted: false });
+  const { fontScale } = useWindowDimensions();
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={`${title}, ${artist}. ${hit.line}`}
       className="flex-row items-center"
-      style={{ height: LYRIC_ROW_HEIGHT, gap: CELL * 1.5 }}
+      style={{ height: lyricRowHeight(fontScale), gap: CELL * 1.5 }}
       onPress={selecting ? ignore : onPress}
       onLongPress={selecting ? ignore : () => openMixedSongActions(song)}
     >
@@ -102,13 +106,14 @@ export function GeniusLyricResultRow({
 }) {
   const { strings } = useLocalisation();
   const tertiary = useThemeColor("tertiary");
+  const { fontScale } = useWindowDimensions();
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={strings.playbackText.geniusLyricsResult(hit.title, hit.artist)}
       className="flex-row items-center"
       accessibilityState={{ busy: pending }}
-      style={{ height: LYRIC_ROW_HEIGHT, gap: CELL * 1.5 }}
+      style={{ height: lyricRowHeight(fontScale), gap: CELL * 1.5 }}
       onPress={selecting ? ignore : onPress}
       onLongPress={selecting ? ignore : () => openGeniusHitActions(hit)}
     >
