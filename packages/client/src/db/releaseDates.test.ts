@@ -18,7 +18,7 @@ import {
   selectPlaylistEntries,
 } from "./playlists.ts";
 import { readConnections, replayRead, yieldReplaysWith } from "./offThreadReads.ts";
-import { tracks } from "./schema.ts";
+import { releaseAnswers as releaseAnswerRows, tracks } from "./schema.ts";
 import { trackQuery } from "./tracks.ts";
 import {
   saveReleaseDate,
@@ -136,6 +136,56 @@ test("legacy imports are idempotent and never replace an already saved answer", 
         { key: "song", answer: { date: "1990", source: "year", retryAt: null } },
       ],
     );
+  } finally {
+    closeTestDatabase(db);
+  }
+});
+
+test("a first start after an update moves thousands of legacy answers in one statement (#2397)", async () => {
+  const db = await openTestDatabase();
+  try {
+    const answers = Array.from({ length: 5000 }, (_, i) => ({
+      key: `song-${i}`,
+      answer:
+        i % 3 === 0
+          ? { date: "1985-06", source: "first-release" as const, retryAt: null, version: 2 }
+          : { date: null, source: "failed" as const, retryAt: 1_000 + i },
+    }));
+    const measured = traceQueries(db, () => importReleaseAnswers(db, answers));
+    assert.equal(measured.queries.length, 1);
+    assert.deepEqual(selectReleaseAnswers(db, ["song-0", "song-1"]), [
+      {
+        key: "song-0",
+        answer: { date: "1985-06", source: "first-release", retryAt: null, version: 2 },
+      },
+      { key: "song-1", answer: { date: null, source: "failed", retryAt: 1001 } },
+    ]);
+    assert.equal(
+      selectReleaseAnswers(
+        db,
+        answers.map(({ key }) => key),
+      ).length,
+      5000,
+    );
+  } finally {
+    closeTestDatabase(db);
+  }
+});
+
+test("an imported answer keeps every column of the schema's release answers", async () => {
+  // The import writes its rows in one SQL statement; a column added to the schema and missed
+  // there would come back empty here.
+  const db = await openTestDatabase();
+  try {
+    importReleaseAnswers(db, [
+      {
+        key: "song",
+        answer: { date: "1985-06-02", source: "first-release", retryAt: 1234, version: 3 },
+      },
+    ]);
+    assert.deepEqual(db.select().from(releaseAnswerRows).all(), [
+      { key: "song", date: "1985-06-02", source: "first-release", retryAt: 1234, version: 3 },
+    ]);
   } finally {
     closeTestDatabase(db);
   }
