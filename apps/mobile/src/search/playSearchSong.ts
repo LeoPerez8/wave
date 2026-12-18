@@ -22,26 +22,31 @@ const SEARCH_CONTEXT: QueueContext = { kind: "search", id: null };
 /** A tap's session keeps to the song's genres and is named Related, not Magic Queue. */
 const SEARCH_TAP = { faithful: true, plainPlay: true };
 
-/** Plays what tapping [song] in Search plays (Core's `searchSongTap`). */
-export const playSearchSong = async (song: ResultSong): Promise<void> => {
+/**
+ * Plays what tapping [song] in Search plays (Core's `searchSongTap`), from
+ * [startPositionMs] into the song when given (a lyric line found): the player
+ * loads it there, so nothing of its start is heard.
+ */
+export const playSearchSong = async (song: ResultSong, startPositionMs?: number): Promise<void> => {
   // A streamed song the Library has as a file starts from the file; unread, from the stream.
   const find = song.source === "stream" ? await currentLibraryFinder().catch(() => null) : null;
   const found = song.source === "stream" && find !== null ? find(song.song) : null;
   const tap = searchSongTap(song, { ytMusic: ytMusicEnabled(), found });
+  const start = startPositionMs === undefined ? SEARCH_TAP : { ...SEARCH_TAP, startPositionMs };
   switch (tap.play) {
     case "download":
       downloadMissingSongs([tap.track.id]);
       return;
     case "alone":
-      await playSongs([tap.track], 0, SEARCH_CONTEXT);
+      await playSongs([tap.track], 0, SEARCH_CONTEXT, { startPositionMs });
       return;
     case "magicQueue":
       runSongPlay(
         tap.from === "library"
           ? tap.song === undefined
-            ? startMagicQueue(tap.seed, [tap.track], [], undefined, SEARCH_TAP)
-            : startStreamedMagicQueue(tap.song, SEARCH_TAP, tap.track)
-          : startStreamedMagicQueue(tap.song, SEARCH_TAP),
+            ? startMagicQueue(tap.seed, [tap.track], [], undefined, start)
+            : startStreamedMagicQueue(tap.song, start, tap.track)
+          : startStreamedMagicQueue(tap.song, start),
       );
       return;
     case "nothing":
