@@ -118,7 +118,7 @@ export { trackRowTrailing } from "./trackRowTrailing.ts";
 export type { TrackRowTrailingInput } from "./trackRowTrailing.ts";
 export { trackRowDownloaded } from "./trackRowDownloaded.ts";
 export type { TrackRowDownloadedInput } from "./trackRowDownloaded.ts";
-export { songRowTrackId, songRowView } from "./songRowView.ts";
+export { songRowShape, songRowTrackId, songRowView } from "./songRowView.ts";
 export { songRowSwipeDirections } from "./songRowSwipeDirections.ts";
 export type { SongRowSwipeFacts } from "./songRowSwipeDirections.ts";
 export type {
@@ -128,6 +128,7 @@ export type {
   SongListRowSource,
   SongRowRecycleType,
   SongRowView,
+  SongRowShape,
   SongRowFiles,
   SongRowLibrarySong,
   SongRowArtwork,

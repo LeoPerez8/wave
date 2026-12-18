@@ -66,11 +66,54 @@ export function useSplitRenderCost(name: string, enabled = true): ReactElement |
   return enabled ? <RenderEnd atRef={endedAt} /> : null;
 }
 
+/** A `RenderCost` whose subtree is rendering, and the time the ones inside it rendered. */
+interface OpenSpan {
+  readonly startedAt: number;
+  nestedMs: number;
+}
+
+/**
+ * The `RenderCost`s rendering now, outermost first (#2399): a push renders the tabs' route, the
+ * tab's and the pushed page's, one inside the other, and each span held the ones inside it. A
+ * commit empties it, so a render React threw away leaves nothing behind for long.
+ */
+const openSpans: OpenSpan[] = [];
+
+const openSpan = (): OpenSpan => {
+  const span = { startedAt: performance.now(), nestedMs: 0 };
+  openSpans.push(span);
+  return span;
+};
+
+/** [span]'s subtree rendered until [at]: the span around it held that time too. */
+const closeSpan = (span: OpenSpan, at: number): void => {
+  const index = openSpans.lastIndexOf(span);
+  if (index < 0) return;
+  openSpans.length = index;
+  const around = openSpans.at(-1);
+  if (around !== undefined) around.nestedMs += at - span.startedAt;
+};
+
 /** `useOwnRenderCost`'s last child: its render says the subtree before it has rendered. */
-function RenderEnd({ atRef }: { atRef: RefObject<number | null> }): null {
+function RenderEnd({
+  atRef,
+  span,
+  spanRef,
+}: {
+  atRef: RefObject<number | null>;
+  span?: OpenSpan;
+  /** Where the commit reads [span] from: the `RenderCost` that opened it. */
+  spanRef?: RefObject<OpenSpan | null>;
+}): null {
   "use no memo";
+  const at = performance.now();
   // oxlint-disable-next-line react/purity, react/refs -- the subtree's end is what this measures.
-  atRef.current = performance.now();
+  atRef.current = at;
+  if (span !== undefined) {
+    closeSpan(span, at);
+    // oxlint-disable-next-line react/refs -- the span its commit reads the nested time from.
+    if (spanRef !== undefined) spanRef.current = span;
+  }
   return null;
 }
 
@@ -86,6 +129,7 @@ function useCommitSpans(
   endRef: RefObject<number | null> | null,
   cause: string | undefined,
   includeCommit: boolean,
+  spanRef: RefObject<OpenSpan | null> | null = null,
 ): void {
   "use no memo";
   const startedAt = useRef<number | null>(null);
@@ -105,10 +149,22 @@ function useCommitSpans(
     if (endRef !== null) endRef.current = null;
     if (from !== null && from >= previous) {
       const hasRenderEnd = endedAt !== null && endedAt >= from;
-      const renderMs = hasRenderEnd ? endedAt - from : undefined;
+      // A navigation's line counts a route's own render, not the routes rendered inside it.
+      const nestedMs = spanRef?.current?.nestedMs ?? 0;
+      const renderMs = hasRenderEnd ? Math.max(0, endedAt - from - nestedMs) : undefined;
       const commitMs = hasRenderEnd && includeCommit ? now - endedAt : undefined;
       const to = hasRenderEnd && !includeCommit ? endedAt : now;
-      renderRan(name, from, to - from, includeCommit ? renderMs : undefined, commitMs, cause);
+      renderRan(
+        name,
+        from,
+        to - from,
+        includeCommit ? renderMs : undefined,
+        commitMs,
+        cause,
+        includeCommit && renderMs !== undefined && commitMs !== undefined
+          ? renderMs + commitMs
+          : undefined,
+      );
       if (PERF_ENABLED) perfMark("render.span", `${name} ${round(to - from)}`);
     } else if (from === null && shownFrom !== null) {
       shownAgain(name, shownFrom, now - shownFrom);
@@ -175,12 +231,17 @@ export function RenderCost({
   "use no memo";
   const showStartRef = useRef<number | null>(null);
   const endRef = useRef<number | null>(null);
-  useCommitSpans(name, showStartRef, endRef, cause, true);
+  const spanRef = useRef<OpenSpan | null>(null);
+  useCommitSpans(name, showStartRef, endRef, cause, true, spanRef);
+  const span = openSpan();
+  useLayoutEffect(() => {
+    openSpans.length = 0;
+  });
   return (
     <PerfProfiler id={name}>
       <ShowStart atRef={showStartRef} />
       {children}
-      <RenderEnd atRef={endRef} />
+      <RenderEnd atRef={endRef} span={span} spanRef={spanRef} />
     </PerfProfiler>
   );
 }

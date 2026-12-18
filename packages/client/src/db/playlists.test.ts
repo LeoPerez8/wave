@@ -12,6 +12,7 @@ import {
   RECENT_WINDOW_DAYS,
   readPullPage,
   tryAgainSearches,
+  writePlaylistYtSong,
   type PlayContext,
   type PlayEvent,
   type PlaylistSong,
@@ -1584,7 +1585,30 @@ describe("opening a playlist off the JS thread (#1452)", () => {
     assert.equal(await opened(playlistId), null);
   });
 
-  test("reads each kind of row once however many entries, and works them out an entry per step", () => {
+  test("opening it again decodes only the stored songs that changed since (#2399)", async () => {
+    appendPlaylistSongs(
+      db,
+      playlistId,
+      ["a", "b", "c"].map((id) => stream(yt(id))),
+      0,
+    );
+    await opened(playlistId);
+    resetPlaylistWork();
+    assert.deepEqual(await opened(playlistId), selectPlaylist(db, playlistId));
+    resetPlaylistWork();
+    await opened(playlistId);
+    assert.equal(playlistWork().decoded.get(playlistId), undefined);
+    db.run(
+      sql`UPDATE playlist_items SET yt_song = ${writePlaylistYtSong(yt("b", { title: "Bee" }))}, changed_at = 5
+          WHERE yt_song LIKE '%"videoId":"b"%'`,
+    );
+    const again = await opened(playlistId);
+    assert.equal(playlistWork().decoded.get(playlistId), 1);
+    assert.deepEqual(again, selectPlaylist(db, playlistId));
+    assert.ok(again?.items.some((item) => item.source === "stream" && item.song.title === "Bee"));
+  });
+
+  test("reads each kind of row once however many entries, and works them out a few dozen rows a step", () => {
     const statements = () =>
       traceQueries(db, () => readPlaylistOpening(db, playlistId)).queries.length;
     const few = statements();
@@ -1603,8 +1627,9 @@ describe("opening a playlist off the JS thread (#1452)", () => {
       count++;
       step = steps.next();
     }
-    // A step per stored song, per Library track, per entry and per entry counted.
-    assert.equal(count, 400 + 4 + 404 * 2);
+    // Never the whole playlist in one step, nor a step per row: a step's own cost outweighed a
+    // row's (#2399), as it did a sort's comparison (#1579).
+    assert.ok(count >= 404 / 64 && count <= (400 + 4 + 404 * 2) / 16, `${count} steps`);
     assert.equal(step.value?.items.length, 404);
   });
 });

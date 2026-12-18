@@ -341,8 +341,10 @@ export const createUpdateService = (
       const desktop = desktopRouteOf(pathname);
       const route = desktop?.kind ?? routeOf(pathname);
       if (route === null) return notFound();
-      const keys = await (verificationKeys ??= loadKeys());
       const pass = request.headers.get(UPDATE_PASS_HEADER);
+      // The keys matter only to check a pass, or to refuse a request without one.
+      const keys =
+        pass !== null || requireUpdatePass ? await (verificationKeys ??= loadKeys()) : [];
       const valid =
         keys.length > 0 && pass !== null && (await updatePassIsValid(keys, pass, now()));
       const guarded = requireUpdatePass && keys.length > 0;

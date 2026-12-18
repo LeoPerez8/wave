@@ -29,7 +29,7 @@ export interface TappedTrigger {
   readonly activated?: (() => void) | undefined;
   /**
    * The trigger's own press (`triggerProps.onPress`): emits `tabPress`, which
-   * scrolls the tab's list to the top (`useScrollToTop`) and pops its stack
+   * scrolls the tab's list to the top (`useTabScrollToTop`) and pops its stack
    * to its root.
    */
   readonly press: () => void;
