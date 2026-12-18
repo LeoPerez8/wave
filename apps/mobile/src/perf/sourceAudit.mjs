@@ -56,6 +56,9 @@ const add = (map, owner, value) => {
   map.set(owner, values);
 };
 
+/** The suffix of a declaration's injected callbacks' owner (`injectedOf`). */
+const INJECTED = "(injected)";
+
 /** The outermost named declaration around [node], as owners are named. */
 const declarationOf = (node) => {
   let owner = "<module>";
@@ -213,6 +216,43 @@ const collect = (built, options) => {
   const pathOf = (node) => namesOf(node.getSourceFile()).path;
   const moduleOf = (node) => namesOf(node.getSourceFile()).module;
   const ownerOf = (node) => `${pathOf(node)}#${declarationOf(node)}`;
+  /**
+   * The callbacks a declaration hands a factory in an object (`const lookups = queueOf({ read:
+   * () => … })`) as an owner of their own: what they reach, the object built can run.
+   */
+  const injectedOf = (node) => {
+    for (let current = node; current && !ts.isSourceFile(current); current = current.parent) {
+      const callback =
+        ts.isMethodDeclaration(current) ||
+        ((ts.isArrowFunction(current) || ts.isFunctionExpression(current)) &&
+          ts.isPropertyAssignment(current.parent) &&
+          current.parent.initializer === current);
+      const literal = ts.isMethodDeclaration(current) ? current.parent : current.parent?.parent;
+      const call = literal?.parent;
+      if (
+        callback &&
+        ts.isObjectLiteralExpression(literal) &&
+        ts.isCallExpression(call) &&
+        call.arguments.includes(literal) &&
+        ts.isVariableDeclaration(call.parent) &&
+        call.parent.initializer === call
+      ) {
+        const owner = ownerOf(call.parent);
+        return owner === ownerOf(node) ? `${owner}${INJECTED}` : null;
+      }
+    }
+    return null;
+  };
+  /**
+   * Adds [value] under [node]'s owner, and under its injected callbacks' when inside one; their
+   * own declaration (a callback's parameter, say) isn't a way back to the whole of it.
+   */
+  const addAt = (map, node, value) => {
+    const owner = ownerOf(node);
+    add(map, owner, value);
+    const injected = injectedOf(node);
+    if (injected !== null && value !== owner) add(map, injected, value);
+  };
   const edges = new Map();
   const library = new Map();
   const asks = new Map();
@@ -257,14 +297,14 @@ const collect = (built, options) => {
         absolute.has(declaration.getSourceFile().fileName),
       )
     )
-      add(asks, owner, "global#fetch");
+      addAt(asks, node, "global#fetch");
     for (const declaration of symbol?.declarations ?? []) {
       const identity = `${moduleOf(declaration)}#${symbol.getName()}`;
       if (libSeeds.has(identity)) {
         library.set(`${owner}:${identity}`, { owner, capability: identity, via: [owner] });
         add(edges, owner, identity);
       }
-      if (netSeeds.has(identity)) add(asks, owner, identity);
+      if (netSeeds.has(identity)) addAt(asks, node, identity);
       // A service's class/type is a token, not execution of its implementation.
       if (
         absolute.has(declaration.getSourceFile().fileName) &&
@@ -273,7 +313,7 @@ const collect = (built, options) => {
         !ts.isPropertySignature(declaration) &&
         !ts.isMethodSignature(declaration)
       )
-        add(edges, owner, ownerOf(declaration));
+        addAt(edges, node, ownerOf(declaration));
     }
   };
   const relevantNames = new Set([...libSeeds, ...netSeeds].map((key) => key.split("#")[1]));
@@ -319,7 +359,7 @@ const collect = (built, options) => {
           .getSymbolAtLocation(node.expression)
           ?.declarations?.some((declaration) => absolute.has(declaration.getSourceFile().fileName))
       )
-        add(asks, ownerOf(node), "global#fetch");
+        addAt(asks, node, "global#fetch");
       if (ts.isPropertyAccessExpression(node)) {
         if (relevantNames.has(node.name.text))
           recordUse(node, checker.getSymbolAtLocation(node.name));
@@ -332,6 +372,20 @@ const collect = (built, options) => {
           : type.getProperties();
         for (const symbol of symbols) recordUse(node, symbol);
         visit(key);
+      }
+      // An object a factory built from callbacks (`const lookups = queueOf({ read })`) can run
+      // them: its methods reach them only through an interface's member, which names no
+      // implementation, so a call on it follows what those callbacks reach.
+      if (ts.isIdentifier(node.expression)) {
+        let receiver = checker.getSymbolAtLocation(node.expression);
+        if (receiver?.flags && receiver.flags & ts.SymbolFlags.Alias)
+          receiver = checker.getAliasedSymbol(receiver);
+        for (const declaration of receiver?.declarations ?? [])
+          if (
+            ts.isVariableDeclaration(declaration) &&
+            absolute.has(declaration.getSourceFile().fileName)
+          )
+            add(edges, ownerOf(node), `${ownerOf(declaration)}${INJECTED}`);
       }
       // The member's symbol identifies execution, not the receiver's bootstrap.
       if (
@@ -366,7 +420,7 @@ const collect = (built, options) => {
             .getSymbolAtLocation(node)
             ?.declarations?.some((d) => absolute.has(d.getSourceFile().fileName))
         )
-          add(asks, ownerOf(node), "global#fetch");
+          addAt(asks, node, "global#fetch");
         recordUse(
           node,
           ts.isShorthandPropertyAssignment(parent)

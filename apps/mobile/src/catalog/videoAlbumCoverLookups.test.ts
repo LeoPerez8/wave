@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import type { VideoAlbumCovers } from "@wave/core";
 
-import { videoAlbumCoverLookups } from "./videoAlbumCoverLookups.ts";
+import { VIDEO_ALBUM_COVERS_WAITING, videoAlbumCoverLookups } from "./videoAlbumCoverLookups.ts";
 
 const setup = (albums: Record<string, string | null>, covers: Record<string, string | null>) => {
   let kept: VideoAlbumCovers = new Map();
@@ -26,7 +26,10 @@ const setup = (albums: Record<string, string | null>, covers: Record<string, str
       return covers[albumId] ?? null;
     },
   });
-  return { lookups, state, reads, kept: () => kept };
+  const forget = (videoId: string) => {
+    kept = new Map([...kept].filter(([id]) => id !== videoId));
+  };
+  return { lookups, state, reads, kept: () => kept, forget };
 };
 
 test("a video's album cover is looked up once and kept", async () => {
@@ -72,10 +75,32 @@ test("a lookup that fails keeps nothing", async () => {
   assert.equal(kept().has("v4"), false);
 });
 
-test("lookups run one at a time, in the order asked", async () => {
+test("lookups run one at a time, the newest asked first: the covers on screen now", async () => {
   const { lookups, reads } = setup({ a: "A", b: "B" }, { A: "a", B: "b" });
   lookups.ask("a");
   lookups.ask("b");
   await lookups.idle();
-  assert.deepEqual(reads, ["watch a", "album A", "watch b", "album B"]);
+  assert.deepEqual(reads, ["watch b", "album B", "watch a", "album A"]);
+});
+
+test("only the newest asks wait; one given up is looked up when it's asked again", async () => {
+  const { lookups, reads, kept } = setup({}, {});
+  const asked = Array.from({ length: VIDEO_ALBUM_COVERS_WAITING + 1 }, (_, at) => `v${at}`);
+  for (const videoId of asked) lookups.ask(videoId);
+  await lookups.idle();
+  assert.equal(reads.length, VIDEO_ALBUM_COVERS_WAITING);
+  assert.equal(kept().has("v0"), false, "the oldest, scrolled past, was given up");
+  lookups.ask("v0");
+  await lookups.idle();
+  assert.equal(kept().has("v0"), true);
+});
+
+test("a cover the phone no longer keeps is looked up again", async () => {
+  const { lookups, reads, forget } = setup({ v5: "MPREb_5" }, { MPREb_5: "square" });
+  lookups.ask("v5");
+  await lookups.idle();
+  forget("v5");
+  lookups.ask("v5");
+  await lookups.idle();
+  assert.deepEqual(reads, ["watch v5", "album MPREb_5", "watch v5", "album MPREb_5"]);
 });

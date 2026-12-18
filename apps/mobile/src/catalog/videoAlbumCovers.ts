@@ -32,7 +32,10 @@ const covers = persistedSetting<VideoAlbumCovers>({
   key: "covers.videoAlbums",
   read: readVideoAlbumCovers,
   write: storedVideoAlbumCovers,
+  // Up to 2,000 covers: written off the turn that found one, and covers found in a row once.
   asyncWrite: true,
+  persistDelayMs: 2000,
+  persistMaxDelayMs: 10_000,
 });
 
 /** Resolves once the screen on show has settled. */
@@ -63,12 +66,11 @@ const lookups = videoAlbumCoverLookups({
 const noSubscription = () => () => {};
 
 /**
- * The square album cover of the video whose thumbnail [uri] is: the cover,
- * null when its video has none, undefined until found or for any other
- * cover. Asks for it once when unknown; re-renders only when its own changes.
+ * The square album cover of video [videoId]: the cover, null when the video
+ * has none, undefined until found or with no video. Asks for it once when
+ * unknown; re-renders only when its own changes.
  */
-export const useVideoAlbumCover = (uri: string | undefined): string | null | undefined => {
-  const videoId = coverVideoId(uri);
+export const useVideoAlbumCoverOf = (videoId: string | null): string | null | undefined => {
   const subscribe = videoId === null ? noSubscription : covers.subscribe;
   const getSnapshot = useCallback(
     () => (videoId === null ? undefined : covers.get().get(videoId)),
@@ -80,3 +82,7 @@ export const useVideoAlbumCover = (uri: string | undefined): string | null | und
   }, [videoId, cover]);
   return cover;
 };
+
+/** The square album cover of the video whose thumbnail [uri] is (`useVideoAlbumCoverOf`). */
+export const useVideoAlbumCover = (uri: string | undefined): string | null | undefined =>
+  useVideoAlbumCoverOf(coverVideoId(uri));

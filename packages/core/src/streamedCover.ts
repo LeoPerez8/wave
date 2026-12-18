@@ -15,10 +15,11 @@ const VIDEO_THUMBNAIL = /^https?:\/\/i\d*\.ytimg\.com\/vi(?:_webp)?\/([\w-]+)\/(
  * A video's 16:9 thumbnails from the largest down. YouTube's 4:3 ones
  * (`hqdefault`, `sddefault`, `default`) carry black letterbox bars above and
  * below the picture, so a square cover cut from them shows the bars; a 16:9
- * one cut to its centre square shows none. maxres and hq720 (1280 px wide)
- * aren't always there, mq (320 px, a 180 px square) is.
+ * one cut to its centre square shows none. hq720 and maxres (1280 px wide, a
+ * 720 px square) aren't always there, hq720 more often, so it's asked first;
+ * mq (320 px, a 180 px square) always is.
  */
-const VIDEO_THUMBNAILS = ["maxresdefault", "hq720", "mqdefault"] as const;
+const VIDEO_THUMBNAILS = ["hq720", "maxresdefault", "mqdefault"] as const;
 
 /** The 16:9 thumbnail every video has. */
 const SMALL_VIDEO_THUMBNAIL = "mqdefault";

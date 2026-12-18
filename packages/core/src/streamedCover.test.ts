@@ -31,14 +31,14 @@ describe("a streamed song's cover for playback", () => {
     const thumbnail =
       "https://i.ytimg.com/vi/0fllyJTBsRU/hqdefault.jpg?sqp=-oaymwEWCJADEOEBIAQqCggAEOADGC0guwJIWg&rs=AMzJL3n9";
     assert.deepEqual(streamedCoverUrls(thumbnail), [
-      "https://i.ytimg.com/vi/0fllyJTBsRU/maxresdefault.jpg",
       "https://i.ytimg.com/vi/0fllyJTBsRU/hq720.jpg",
+      "https://i.ytimg.com/vi/0fllyJTBsRU/maxresdefault.jpg",
       "https://i.ytimg.com/vi/0fllyJTBsRU/mqdefault.jpg",
     ]);
     assert.equal(streamedCoverUrl(thumbnail), "https://i.ytimg.com/vi/0fllyJTBsRU/mqdefault.jpg");
     assert.deepEqual(streamedCoverUrls("https://i.ytimg.com/vi_webp/a-b_c/hq720.webp"), [
-      "https://i.ytimg.com/vi/a-b_c/maxresdefault.jpg",
       "https://i.ytimg.com/vi/a-b_c/hq720.jpg",
+      "https://i.ytimg.com/vi/a-b_c/maxresdefault.jpg",
       "https://i.ytimg.com/vi/a-b_c/mqdefault.jpg",
     ]);
   });
@@ -131,13 +131,14 @@ describe("a stored cover at the size on screen", () => {
   });
 
   test("a video thumbnail is asked for at its 16:9 sizes, which carry no letterbox bars, down to the one every video has", () => {
+    // hq720 and maxres both crop to a 720 px square; hq720 is the one more videos have.
     const thumbnail = "https://i.ytimg.com/vi/a-b_c/hqdefault.jpg?sqp=abc&rs=def";
     const large = "https://i.ytimg.com/vi/a-b_c/maxresdefault.jpg";
     const wide = "https://i.ytimg.com/vi/a-b_c/hq720.jpg";
     const small = "https://i.ytimg.com/vi/a-b_c/mqdefault.jpg";
-    assert.deepEqual(sizedCoverUrls(thumbnail, 1080), [large, wide, small]);
-    assert.deepEqual(sizedCoverUrls(thumbnail, 360), [large, wide, small]);
-    assert.deepEqual(sizedCoverUrls(thumbnail, 181), [large, wide, small]);
+    assert.deepEqual(sizedCoverUrls(thumbnail, 1080), [wide, large, small]);
+    assert.deepEqual(sizedCoverUrls(thumbnail, 360), [wide, large, small]);
+    assert.deepEqual(sizedCoverUrls(thumbnail, 181), [wide, large, small]);
   });
 
   test("a list row takes the video's small thumbnail without letterbox bars", () => {
