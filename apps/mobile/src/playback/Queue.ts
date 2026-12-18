@@ -437,8 +437,12 @@ export const layer = Layer.effect(
         yield* player.applySync(steps.map(toNative), items, cause);
         native = applyPlayerSync(native, steps);
         // The player loaded the song at its start position: the queue no longer holds it pending.
-        const applied = startApplied(state, native);
-        if (applied !== state && queueState.get() === state) queueState.set(applied);
+        // Cleared on the queue as it is now, so a later sync never seeks back to it.
+        const now = queueState.get();
+        if (state.pendingStart !== undefined && now.pendingStart === state.pendingStart) {
+          const applied = startApplied(now, native);
+          if (applied !== now) queueState.set(applied);
+        }
         if (items.length > 0) gains.retain(native.keys);
         // The `skip` perf scenario's response: what the plan did, on how long a queue.
         perfMark(

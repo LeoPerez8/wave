@@ -1242,13 +1242,17 @@ const startingAt = (
   passOver: PassOver,
   done: QueueResult,
 ): QueueResult => {
+  if (done.state === state) return done;
+  // Another play's start never carries over, even onto the entry it keeps playing.
+  const { pendingStart: _earlier, ...played } = done.state;
+  const without = { ...done, state: played };
   const positionMs = command.startPositionMs;
-  if (positionMs === undefined || !(positionMs > 0) || done.state === state) return done;
+  if (positionMs === undefined || !(positionMs > 0)) return without;
   const tapped = command.trackIds[command.startIndex ?? 0];
-  if (tapped !== undefined && passOver(tapped)) return done;
-  const current = currentEntry(done.state);
-  if (current === null) return done;
-  return { ...done, state: { ...done.state, pendingStart: { key: current.key, positionMs } } };
+  if (tapped !== undefined && passOver(tapped)) return without;
+  const current = currentEntry(played);
+  if (current === null) return without;
+  return { ...done, state: { ...played, pendingStart: { key: current.key, positionMs } } };
 };
 
 /** A play's result, filling Up Next again when it changed the queue (`upNextCleared`). */

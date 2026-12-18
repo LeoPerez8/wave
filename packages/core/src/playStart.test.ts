@@ -141,6 +141,19 @@ describe("a play that starts its song at a position", () => {
     assert.equal(replayed.pendingStart, undefined);
   });
 
+  test("another play keeping the song doesn't carry the position either", () => {
+    const state = playAt(EMPTY_QUEUE, ["7", "8"], 0, 100_000);
+    // A Magic Queue from the song playing keeps its entry and replaces Up Next.
+    const kept = reduceQueue(state, {
+      type: "play",
+      trackIds: ["7", "9"],
+      startIndex: 0,
+      context,
+      keepCurrentAndReplaceUpNext: { trackId: "7" },
+    }).state;
+    assert.equal(kept.pendingStart, undefined);
+  });
+
   test("a play without a position starts the song at its start", () => {
     const state = playAt(EMPTY_QUEUE, ["7"], 0);
     assert.equal(state.pendingStart, undefined);
