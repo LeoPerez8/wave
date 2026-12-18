@@ -176,8 +176,9 @@ export function SelectionBar({ backdropId, bottom }: { backdropId: string; botto
 }
 
 /**
- * The selection's heading row: the count ("12 selected", "3 albums"), Select
- * All (unless the list has none, as Home) and Done. Placed by its caller ([style]): the screens' header
+ * The selection's heading row: the count ("12 selected", "3 albums"), All
+ * ("Tudo", short so the count fits at large text; TalkBack hears "Select All"; unless the list
+ * has none, as Home) and Done. Placed by its caller ([style]): the screens' header
  * (`SelectionHeader`) or Now Playing's (`NowPlayingSelectionChrome`).
  */
 export function SelectionHeaderRow({ style }: { style?: StyleProp<ViewStyle> }) {
@@ -195,9 +196,14 @@ export function SelectionHeaderRow({ style }: { style?: StyleProp<ViewStyle> }) 
         : strings.library.kindCounts[target.kind](target.items.length);
   const heading = selectionHeading(count, length, strings.library);
   return (
+    // One line: the heading takes what All and Done leave and wraps under itself (the length
+    // drops below the count), so Done never leaves the row at large text.
     <View
-      className="flex-row flex-wrap items-center"
-      style={[{ minHeight: 48, paddingHorizontal: grid.margin, columnGap: grid.margin }, style]}
+      className="flex-row items-center"
+      style={[
+        { minHeight: 48, paddingHorizontal: grid.margin, columnGap: grid.margin / 1.5 },
+        style,
+      ]}
     >
       <Text
         accessibilityRole="header"
@@ -205,18 +211,21 @@ export function SelectionHeaderRow({ style }: { style?: StyleProp<ViewStyle> }) 
         accessibilityLabel={heading.label}
         variant="title3"
         weight={500}
-        style={{ flexGrow: 1, flexBasis: 145 }}
+        style={{ flex: 1, minWidth: 0 }}
       >
         {heading.text}
       </Text>
-      {summary.selectAll && (
-        <TextButton
-          label={strings.settings.selectAll}
-          disabled={summary.all}
-          onPress={selectAllInList}
-        />
-      )}
-      <TextButton label={strings.settings.done} onPress={endSelection} />
+      <View className="flex-row items-center" style={{ columnGap: grid.margin / 3 }}>
+        {summary.selectAll && (
+          <TextButton
+            label={strings.library.selectAllShort}
+            accessibilityLabel={strings.library.selectAll}
+            disabled={summary.all}
+            onPress={selectAllInList}
+          />
+        )}
+        <TextButton label={strings.settings.done} onPress={endSelection} />
+      </View>
     </View>
   );
 }

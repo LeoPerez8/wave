@@ -65,10 +65,16 @@ describe("drag-select", () => {
     assert.deepEqual(step.changed, ["e", "d"]);
   });
 
-  test("reports only rows whose check flips: one haptic per row changed", () => {
+  test("reports only rows whose check flips, and keeps the same drag when none does", () => {
     const step = move(begin(["d", "e"], 2), 6);
     assert.deepEqual(step.changed, ["f", "g"]);
     assert.deepEqual(dragSelectTo(step.drag, 6).changed, []);
+    // Over rows already checked: nothing flips, and the selection isn't copied.
+    const start = begin(["d", "e"], 2);
+    const over = dragSelectTo(start.drag, 4);
+    assert.deepEqual(over.changed, []);
+    assert.equal(over.drag.to, 4);
+    assert.equal(over.drag.selection, start.drag.selection);
   });
 
   test("passes over rows the list can't check", () => {
@@ -96,12 +102,16 @@ describe("drag-select", () => {
 });
 
 describe("edge auto-scroll", () => {
-  const edges = { height: 600, zone: 80, maxSpeed: 2400 };
+  // A 600 dp list of 56 dp rows: each edge zone is one row high.
+  const edges = { height: 600, row: 56 };
+  const fullSpeed = 56 * 16;
 
-  test("stands still outside the zones", () => {
+  test("stands still outside the zones, which are one row high", () => {
     assert.equal(edgeScrollSpeed(300, 5000, edges), 0);
-    assert.equal(edgeScrollSpeed(80, 5000, edges), 0);
-    assert.equal(edgeScrollSpeed(520, 5000, edges), 0);
+    assert.equal(edgeScrollSpeed(56, 5000, edges), 0);
+    assert.equal(edgeScrollSpeed(544, 5000, edges), 0);
+    assert.notEqual(edgeScrollSpeed(55, 5000, edges), 0);
+    assert.notEqual(edgeScrollSpeed(545, 5000, edges), 0);
   });
 
   test("scrolls up near the top and down near the bottom", () => {
@@ -109,26 +119,34 @@ describe("edge auto-scroll", () => {
     assert.ok(edgeScrollSpeed(580, 5000, edges) > 0);
   });
 
-  test("runs faster the closer to the edge", () => {
-    const outer = edgeScrollSpeed(540, 5000, edges);
+  test("runs faster the deeper the finger is in the zone, up to 16 rows a second", () => {
+    const outer = edgeScrollSpeed(550, 5000, edges);
     const inner = edgeScrollSpeed(590, 5000, edges);
     assert.ok(inner > outer * 2);
-    assert.equal(edgeScrollSpeed(600, 5000, edges), 2400);
+    assert.equal(edgeScrollSpeed(600, 5000, edges), fullSpeed);
   });
 
   test("a finger past the edge (over the selection bar) runs at the edge's speed", () => {
-    assert.equal(edgeScrollSpeed(700, 5000, edges), 2400);
-    assert.equal(edgeScrollSpeed(-40, 5000, edges), -2400);
+    assert.equal(edgeScrollSpeed(700, 5000, edges), fullSpeed);
+    assert.equal(edgeScrollSpeed(-40, 5000, edges), -fullSpeed);
   });
 
-  test("speeds up the longer the finger is held in the zone", () => {
-    const entering = edgeScrollSpeed(600, 0, edges);
+  test("starts at 35% and reaches full speed after 1.2 s held in the zone", () => {
+    assert.equal(edgeScrollSpeed(600, 0, edges), fullSpeed * 0.35);
     const held = edgeScrollSpeed(600, 600, edges);
-    assert.ok(entering > 0 && entering < held && held < 2400);
-    assert.equal(edgeScrollSpeed(600, 1200, edges), 2400);
+    assert.ok(held > fullSpeed * 0.35 && held < fullSpeed);
+    assert.equal(edgeScrollSpeed(600, 1200, edges), fullSpeed);
+    assert.equal(edgeScrollSpeed(600, 9000, edges), fullSpeed);
   });
 
   test("a short list's zones never meet", () => {
     assert.equal(edgeScrollSpeed(100, 5000, { ...edges, height: 200 }), 0);
+    assert.ok(edgeScrollSpeed(10, 5000, { ...edges, height: 100 }) < 0);
+    assert.equal(edgeScrollSpeed(50, 5000, { ...edges, height: 100 }), 0);
+  });
+
+  test("an empty or unmeasured list never scrolls", () => {
+    assert.equal(edgeScrollSpeed(0, 5000, { height: 0, row: 56 }), 0);
+    assert.equal(edgeScrollSpeed(0, 5000, { height: 600, row: 0 }), 0);
   });
 });

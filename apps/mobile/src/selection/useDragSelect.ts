@@ -12,17 +12,11 @@ import { usePanGesture } from "react-native-gesture-handler";
 
 import { grid } from "@/catalog/grid";
 
-import { currentSelection } from "./selection";
+import { currentSelection, dragSelectBegan, touchBegan } from "./selection";
 import type { ListSelection } from "./useListSelection";
 
 /** How far the finger travels before a press on a row becomes a drag-select (a tap stays a tap). */
 const DRAG_SLOP = 8;
-/** Each edge zone: the larger of a row and 12.5% of the list (androidx selection's ratio). */
-const zoneOf = (height: number): number => Math.max(grid.row, height * 0.125);
-/** Auto-scroll at the very edge once ramped up, in dp per second: about 16 rows a second. */
-const MAX_SPEED = grid.row * 16;
-/** Haptics no closer than this, so a fast auto-scroll ticks instead of buzzing. */
-const HAPTIC_GAP_MS = 28;
 
 export interface DragSelectOptions<T> {
   readonly list: RefObject<LegendListRef | null>;
@@ -38,6 +32,12 @@ export interface DragSelectOptions<T> {
    * bottom): the auto-scroll zones start inside them.
    */
   readonly covered: { readonly top: number; readonly bottom: number };
+  /**
+   * The least scroll offset the edge auto-scroll goes up to: a list whose find field waits above
+   * its head (pull down to find) passes its height, so selecting never pulls the field into view.
+   * A list scrolled above it already stays where it is.
+   */
+  readonly scrollFloor?: number | undefined;
 }
 
 /**
@@ -45,11 +45,18 @@ export interface DragSelectOptions<T> {
  * rows checks (or, starting on a checked row, unchecks) every row between where it started and
  * where it is; moving back returns rows to how they were. Held near the top or bottom edge, the
  * list scrolls by itself, faster the closer to the edge and the longer it's held, and the rows
- * passing under the finger keep changing. A light haptic plays per row changed.
+ * passing under the finger keep changing. One light haptic plays as the drag starts, none per row.
  *
  * The list itself doesn't scroll by touch while selecting (`scrollEnabled` false): only through
- * the A–Z spine and this auto-scroll. Core decides which rows change (`dragSelectTo`) and how
- * fast the edge scrolls (`edgeScrollSpeed`); this owns the gesture.
+ * the A–Z spine and this auto-scroll (with a search active, no spine: the edges only), and a pull
+ * down never reveals a find field ([scrollFloor]). The row under the finger keeps no press: the
+ * gesture cancels its touch as it starts (`cancelsJSResponder`), and a tap that still arrives from
+ * the drag's finger is dropped (`dragSelectBegan`). Unchecking every row ends selection mode only
+ * when the finger lifts.
+ *
+ * Core decides which rows change (`dragSelectTo`) and how fast the edge scrolls
+ * (`edgeScrollSpeed`); this owns the gesture. Any list of rows can use it: it needs the list's
+ * ref, its rows in order, their keys and the list's `useListSelection`.
  */
 export function useDragSelect<T>({
   list,
@@ -58,14 +65,15 @@ export function useDragSelect<T>({
   canCheck,
   selection,
   covered,
+  scrollFloor = 0,
 }: DragSelectOptions<T>) {
-  const latest = useRef({ data, keyOf, canCheck, selection, covered });
+  const latest = useRef({ data, keyOf, canCheck, selection, covered, scrollFloor });
   useLayoutEffect(() => {
-    latest.current = { data, keyOf, canCheck, selection, covered };
+    latest.current = { data, keyOf, canCheck, selection, covered, scrollFloor };
   });
   const drag = useRef<DragSelect<string> | null>(null);
   const header = useRef(0);
-  const finger = useRef({ y: 0, height: 0, zoneSince: -1, frame: 0, lastTick: 0, haptic: 0 });
+  const finger = useRef({ y: 0, height: 0, zoneSince: -1, frame: 0, lastTick: 0, floor: 0 });
 
   /** The row under [y] (the finger's place in the list's frame), clamped to the list. */
   const rowAt = useCallback(
@@ -87,14 +95,6 @@ export function useDragSelect<T>({
     [list],
   );
 
-  const tick = useCallback((changed: number) => {
-    if (changed === 0) return;
-    const now = performance.now();
-    if (now - finger.current.haptic < HAPTIC_GAP_MS) return;
-    finger.current.haptic = now;
-    void Haptics.selectionAsync();
-  }, []);
-
   const moveTo = useCallback(
     (y: number) => {
       const current = drag.current;
@@ -103,9 +103,8 @@ export function useDragSelect<T>({
       if (step.changed.length === 0) return;
       drag.current = step.drag;
       latest.current.selection.set(step.drag.selection);
-      tick(step.changed.length);
     },
-    [rowAt, tick],
+    [rowAt],
   );
 
   // The edge auto-scroll: one frame callback while a drag-select runs.
@@ -115,20 +114,17 @@ export function useDragSelect<T>({
       const state = list.current?.getState();
       const f = finger.current;
       const { top, bottom } = latest.current.covered;
-      const visible = f.height - top - bottom;
+      const edges = { height: f.height - top - bottom, row: grid.row };
       const y = f.y - top;
-      const zone = zoneOf(visible);
-      const inZone = y < zone || y > visible - zone;
+      const inZone = edgeScrollSpeed(y, 0, edges) !== 0;
       if (!inZone) f.zoneSince = -1;
       else if (f.zoneSince < 0) f.zoneSince = time;
-      const speed = inZone
-        ? edgeScrollSpeed(y, time - f.zoneSince, { height: visible, zone, maxSpeed: MAX_SPEED })
-        : 0;
+      const speed = inZone ? edgeScrollSpeed(y, time - f.zoneSince, edges) : 0;
       const seconds = f.lastTick === 0 ? 0 : Math.min(0.05, (time - f.lastTick) / 1000);
       f.lastTick = time;
       if (state !== undefined && speed !== 0 && seconds > 0) {
         const max = Math.max(0, state.contentLength - state.scrollLength);
-        const next = Math.min(max, Math.max(0, state.scroll + speed * seconds));
+        const next = Math.min(max, Math.max(f.floor, state.scroll + speed * seconds));
         if (next !== state.scroll) {
           list.current?.scrollToOffset({ offset: next, animated: false });
           moveTo(f.y);
@@ -143,7 +139,8 @@ export function useDragSelect<T>({
     cancelAnimationFrame(finger.current.frame);
     const current = drag.current;
     drag.current = null;
-    if (current !== null) latest.current.selection.set(endDragSelect(current), true);
+    if (current === null) return;
+    latest.current.selection.set(endDragSelect(current), true);
   }, []);
   useEffect(() => finish, [finish]);
 
@@ -161,13 +158,16 @@ export function useDragSelect<T>({
       );
       if (step === null) return;
       drag.current = step.drag;
+      dragSelectBegan();
       latest.current.selection.set(step.drag.selection);
-      tick(step.changed.length);
-      finger.current = { ...finger.current, y, zoneSince: -1, lastTick: 0 };
+      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      const scroll = list.current?.getState().scroll ?? 0;
+      const floor = Math.min(scroll, latest.current.scrollFloor);
+      finger.current = { ...finger.current, y, zoneSince: -1, lastTick: 0, floor };
       moveTo(y);
       scrollFrames();
     },
-    [rowAt, tick, moveTo, scrollFrames],
+    [list, rowAt, moveTo, scrollFrames],
   );
 
   const gesture = usePanGesture(
@@ -176,6 +176,9 @@ export function useDragSelect<T>({
         enabled: selection.selecting,
         runOnJS: true,
         minDistance: DRAG_SLOP,
+        // The row under the finger loses its press (no highlight, no tap on lift) as the drag starts.
+        cancelsJSResponder: true,
+        onBegin: () => touchBegan(),
         onActivate: (event: { y: number; translationY: number }) =>
           begin(event.y - event.translationY, event.y),
         onUpdate: (event: { y: number }) => {

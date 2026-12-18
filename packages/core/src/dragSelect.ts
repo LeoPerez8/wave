@@ -30,7 +30,7 @@ export interface DragSelect<K> {
   readonly selection: Selection<K>;
 }
 
-/** One step of a drag: the drag after it, and the keys whose check flipped (a haptic each). */
+/** One step of a drag: the drag after it, and the keys whose check flipped. */
 export interface DragStep<K> {
   readonly drag: DragSelect<K>;
   readonly changed: readonly K[];
@@ -64,8 +64,8 @@ export const startDragSelect = <K>(
 /**
  * The finger is over row [to] now (clamped to the list): rows newly inside
  * the range take the drag's state, rows that left it return to theirs before
- * the drag. Only rows whose check actually flips are reported, so a haptic
- * plays once per row changed.
+ * the drag. Only rows whose check actually flips are reported; a step that
+ * flips none keeps the same selection, uncopied.
  */
 export const dragSelectTo = <K>(drag: DragSelect<K>, to: number): DragStep<K> => {
   const last = drag.order.length - 1;
@@ -96,23 +96,12 @@ const moveRange = <K>(
   now: { readonly low: number; readonly high: number },
   up = false,
 ): DragStep<K> => {
-  const keys = new Set(drag.selection.keys);
-  const changed: K[] = [];
-  const apply = (index: number): void => {
-    if (!drag.checkable[index]) return;
-    const key = drag.order[index]!;
-    const checked = index >= now.low && index <= now.high ? drag.checks : drag.before.keys.has(key);
-    if (keys.has(key) === checked) return;
-    if (checked) keys.add(key);
-    else keys.delete(key);
-    changed.push(key);
-  };
   const inside = (index: number, within: typeof now | null): boolean =>
     within !== null && index >= within.low && index <= within.high;
   const lowest = Math.min(was?.low ?? now.low, now.low);
   const highest = Math.max(was?.high ?? now.high, now.high);
   // Both spans hold the start row, so they differ only at their ends: walk those, in the
-  // finger's direction, so haptics follow it.
+  // finger's direction.
   const changes: number[] = [];
   for (let index = lowest; index <= highest; index += 1) {
     if (inside(index, was) === inside(index, now)) {
@@ -124,43 +113,59 @@ const moveRange = <K>(
     changes.push(index);
   }
   if (up) changes.reverse();
-  for (const index of changes) apply(index);
-  if (changed.length === 0) return { drag, changed };
+  const before = drag.selection.keys;
+  // The selection is copied (thousands of keys) only once a row actually flips.
+  let keys: Set<K> | null = null;
+  const changed: K[] = [];
+  for (const index of changes) {
+    if (!drag.checkable[index]) continue;
+    const key = drag.order[index]!;
+    const checked = inside(index, now) ? drag.checks : drag.before.keys.has(key);
+    if ((keys ?? before).has(key) === checked) continue;
+    keys ??= new Set(before);
+    if (checked) keys.add(key);
+    else keys.delete(key);
+    changed.push(key);
+  }
+  if (keys === null) return { drag, changed };
   return { drag: { ...drag, selection: { keys } }, changed };
 };
+
+/** Edge auto-scroll's feel (a gallery's drag-select): each zone is one row high. */
+const EDGE_ROWS_PER_SECOND = 16;
+/** Entering a zone scrolls at this share of its speed, reaching all of it over [EDGE_RAMP_MS]. */
+const EDGE_RAMP_FROM = 0.35;
+const EDGE_RAMP_MS = 1200;
+
+/** The list a drag-select's edge auto-scroll runs in. */
+export interface EdgeScroll {
+  /** The list's visible height: from under the selection header to above the selection bar. */
+  readonly height: number;
+  /** A row's height: each edge zone is one row high, and full speed is 16 rows a second. */
+  readonly row: number;
+}
 
 /**
  * Edge auto-scroll while a drag-select's finger is held near the list's top
  * or bottom edge: pixels per second, negative upwards, 0 outside the zones.
- * Faster the deeper the finger is in the zone (quadratic, so the zone's outer
- * part creeps and its edge runs), and faster still the longer it stays
- * (a ramp to full speed over [rampMs]), as a gallery's drag-select does.
+ * Each zone is one row high (a third of a list too short for that). Faster
+ * the deeper the finger is in the zone (quadratic, so the zone's outer part
+ * creeps and its edge runs), and faster the longer it stays: 35% of the
+ * speed on entering, all of it after 1.2 s, at most 16 rows a second.
  * [y] is the finger's position in the list's own coordinates; a finger past
  * the edge (over the selection bar) counts as fully deep.
  */
-export interface EdgeScroll {
-  /** The list's visible height. */
-  readonly height: number;
-  /** Each zone's height (top and bottom). */
-  readonly zone: number;
-  /** The speed at the very edge, after the ramp (px/s). */
-  readonly maxSpeed: number;
-  /** The speed when the finger has just entered the zone, before the ramp (fraction of full). */
-  readonly rampFrom?: number;
-  /** How long the finger must stay in a zone to reach full speed (ms). */
-  readonly rampMs?: number;
-}
-
 export const edgeScrollSpeed = (y: number, heldMs: number, edges: EdgeScroll): number => {
-  const { height, zone, maxSpeed, rampFrom = 0.35, rampMs = 1200 } = edges;
-  if (zone <= 0 || height <= 0) return 0;
-  const size = Math.min(zone, height / 3);
+  const { height, row } = edges;
+  if (!(row > 0) || !(height > 0)) return 0;
+  const size = Math.min(row, height / 3);
   const topDepth = (size - y) / size;
   const bottomDepth = (y - (height - size)) / size;
   const depth = Math.max(topDepth, bottomDepth);
-  if (depth <= 0) return 0;
+  if (!(depth > 0)) return 0;
   const deep = Math.min(1, depth);
-  const ramp = rampFrom + (1 - rampFrom) * Math.min(1, Math.max(0, heldMs) / rampMs);
-  const speed = maxSpeed * deep * deep * ramp;
+  const ramp =
+    EDGE_RAMP_FROM + (1 - EDGE_RAMP_FROM) * Math.min(1, Math.max(0, heldMs) / EDGE_RAMP_MS);
+  const speed = row * EDGE_ROWS_PER_SECOND * deep * deep * ramp;
   return topDepth > 0 ? -speed : speed;
 };

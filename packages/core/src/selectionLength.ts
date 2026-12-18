@@ -79,10 +79,18 @@ export const selectionHeading = (
   if (shown === null || spoken === null) return { text: count, label: count };
   const floor = (words: string) => (length.partial ? text.atLeast(words) : words);
   return {
-    text: text.countLength(count, floor(shown)),
+    text: text.countLength(count, floor(unbroken(shown))).replace(" · ", " ·\u00a0"),
     label: text.countLengthSpoken(count, floor(spoken)),
   };
 };
+
+/**
+ * A heading too long for its line (pt-BR at large text, beside All and Done) wraps where it
+ * reads well: before the dot, so the count keeps its line, and never between a number and its
+ * unit in the length ("1 h", "42 min"). The count itself may wrap at its space rather than break
+ * a word.
+ */
+const unbroken = (length: string): string => length.replace(/(\d) /g, "$1\u00a0");
 
 /** What the lengths need to know about a song (the client's `SongRow`). */
 export interface LengthSong {
