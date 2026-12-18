@@ -255,6 +255,12 @@ type EntryItem = Awaited<ReturnType<ReturnType<typeof entryItems>["all"]>>[numbe
  */
 const ROWS_PER_STEP = 32;
 
+/** Says, row by row, when a step of `ROWS_PER_STEP` rows is done: `if (stepDone()) yield;`. */
+const rowSteps = (): (() => boolean) => {
+  let rows = 0;
+  return () => ++rows % ROWS_PER_STEP === 0;
+};
+
 /**
  * [items] as a playlist lists them, `ROWS_PER_STEP` entries a step: a streamed one with its stored song
  * ([songOf]), a Library one with its track in [tracks]. An entry whose song can't be read, or
@@ -266,9 +272,9 @@ function* entriesSteps(
   tracks: ReadonlyMap<number, PlaylistTrack>,
 ): Generator<void, PlaylistEntry[]> {
   const entries: PlaylistEntry[] = [];
-  let rows = 0;
+  const stepDone = rowSteps();
   for (const item of items) {
-    if (++rows % ROWS_PER_STEP === 0) yield;
+    if (stepDone()) yield;
     // Only a collaborative playlist's entries carry who added them.
     const adder = item.addedBy === null ? {} : { addedBy: item.addedBy };
     if (item.streamed) {
@@ -1706,9 +1712,9 @@ function* entriesTotalsSteps(entries: readonly PlaylistEntry[]): Generator<void,
   let durationMs = 0;
   let unavailableCount = 0;
   let unknownLengthCount = 0;
-  let rows = 0;
+  const stepDone = rowSteps();
   for (const entry of entries) {
-    if (++rows % ROWS_PER_STEP === 0) yield;
+    if (stepDone()) yield;
     const entryMs = playlistEntryDurationMs(entry);
     durationMs += entryMs;
     if (!(entryMs > 0)) unknownLengthCount += 1;
@@ -1953,9 +1959,9 @@ export function* playlistOpeningSteps(
   const before = openedSongs.get(row.id);
   const decoded = new Map<number, { readonly stored: string; readonly song: StoredSong | null }>();
   let fresh = 0;
-  let rows = 0;
+  const stepDone = rowSteps();
   for (const { id, stored } of opening.songs) {
-    if (++rows % ROWS_PER_STEP === 0) yield;
+    if (stepDone()) yield;
     const known = before?.get(id);
     if (known !== undefined && known.stored === stored) decoded.set(id, known);
     else {
@@ -1969,7 +1975,7 @@ export function* playlistOpeningSteps(
   if (openedSongs.size > OPENED_KEPT) openedSongs.delete(openedSongs.keys().next().value!);
   const tracks = new Map<number, PlaylistTrack>();
   for (const { itemId, ...track } of opening.tracks) {
-    if (++rows % ROWS_PER_STEP === 0) yield;
+    if (stepDone()) yield;
     tracks.set(itemId, track);
   }
   const items = yield* entriesSteps(opening.items, (id) => decoded.get(id)?.song ?? null, tracks);

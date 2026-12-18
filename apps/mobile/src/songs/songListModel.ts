@@ -136,16 +136,9 @@ export const createSongListModel = (limit = 256) => {
   >();
   return {
     /**
-     * The row's key, recycle type and height in lines, from what its entry states (an album's
-     * credit); the stores a row follows never change its height.
-     */
-    identity(source: SongListRowSource, state?: SongRowState) {
-      const { key, recycleType, oneLine } = songRowView(source, state);
-      return { key, recycleType, oneLine };
-    },
-    /**
-     * The row's recycle type and height in lines alone (Core's `songRowShape`), for the list to
-     * pool and size every row before it draws any (#2399): no key, no text.
+     * The row's recycle type and height in lines alone (Core's `songRowShape`), from what its
+     * entry states (an album's credit), for the list to pool and size every row before it draws
+     * any (#2399): no key, no text. The stores a row follows never change its height.
      */
     shape: songRowShape,
     /** [key] is the list's key for the row; the presentation's `rowKey` is it. */

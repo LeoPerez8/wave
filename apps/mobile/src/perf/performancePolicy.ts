@@ -1008,8 +1008,7 @@ export const SONG_ROW_VIEW_SITES: Record<string, Exception> = {
     reason: "The model's memoized presentation of one row: Core's view of its source and state.",
   },
   "songs/songListModel.ts#createSongListModel": {
-    reason:
-      "The model's identity() and row cache key: a source's key and recycle type, without a presentation.",
+    reason: "The model's row cache key: a source's key, without a presentation.",
   },
 };
 /** Per-screen song rows #715 and #716 replaced. None may be declared again. */
