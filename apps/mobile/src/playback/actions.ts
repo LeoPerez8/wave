@@ -447,6 +447,15 @@ export const togglePlayPause = (): Promise<void> =>
     }),
   );
 
+/** Plays the current song where it is, when paused (a lyric line's time tapped). */
+export const resumePlayback = (): Promise<void> =>
+  run(
+    Effect.gen(function* () {
+      const player = yield* Player;
+      yield* player.play;
+    }),
+  );
+
 export const skipToNext = (): Promise<void> => dispatch({ type: "next" });
 
 /** Restarts the track after 3 seconds, otherwise goes to the previous one. */
