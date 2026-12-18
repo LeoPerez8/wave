@@ -8,10 +8,13 @@ import {
 } from "@wave/core";
 import * as Haptics from "expo-haptics";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type RefObject } from "react";
+import { AccessibilityInfo } from "react-native";
 import { usePanGesture } from "react-native-gesture-handler";
 
 import { grid } from "@/catalog/grid";
+import { useLocalisation } from "@/localisation/localisation";
 
+import { selectToHereIn } from "./selectToHere";
 import { currentSelection, dragSelectBegan, touchBegan } from "./selection";
 import type { ListSelection } from "./useListSelection";
 
@@ -57,6 +60,11 @@ export interface DragSelectOptions<T> {
  * Core decides which rows change (`dragSelectTo`) and how fast the edge scrolls
  * (`edgeScrollSpeed`); this owns the gesture. Any list of rows can use it: it needs the list's
  * ref, its rows in order, their keys and the list's `useListSelection`.
+ *
+ * TalkBack gets the same range without dragging (decision 8): a list given this hook offers
+ * "Select to here" on each song row while selecting (`SongList`), which runs [selectTo]: it
+ * checks from the last checked row to that row in the rows' order now (an active search limits
+ * it), only adding, and TalkBack says the new count ("27 selecionadas").
  */
 export function useDragSelect<T>({
   list,
@@ -71,6 +79,7 @@ export function useDragSelect<T>({
   useLayoutEffect(() => {
     latest.current = { data, keyOf, canCheck, selection, covered, scrollFloor };
   });
+  const { strings } = useLocalisation();
   const drag = useRef<DragSelect<string> | null>(null);
   const header = useRef(0);
   const finger = useRef({ y: 0, height: 0, zoneSince: -1, frame: 0, lastTick: 0, floor: 0 });
@@ -201,5 +210,23 @@ export function useDragSelect<T>({
     header.current = event.nativeEvent.layout.height;
   }, []);
 
-  return { gesture, onLayout, onHeaderLayout, scrollEnabled: !selection.selecting };
+  /** "Select to here" on [item]'s row (TalkBack): checks from the last checked row to it. */
+  const selectTo = useCallback(
+    (item: T) => {
+      const { data: rows, keyOf: key, canCheck: can, selection: list } = latest.current;
+      if (!list.selecting) return;
+      const count = selectToHereIn({ rows, keyOf: key, canCheck: can, item, set: list.set });
+      AccessibilityInfo.announceForAccessibility(strings.library.selected(count));
+    },
+    [strings],
+  );
+
+  return {
+    gesture,
+    onLayout,
+    onHeaderLayout,
+    scrollEnabled: !selection.selecting,
+    selectTo,
+    selectToLabel: strings.library.selectToHere,
+  };
 }

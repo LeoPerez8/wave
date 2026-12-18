@@ -204,6 +204,8 @@ export const libraryEn = {
   compactTitleHint: "Goes back to the top",
   /** Selection mode's header and bar. */
   selected: (count: number): string => `${n(count)} selected`,
+  /** A song row's TalkBack action while selecting: checks from the last checked row to it. */
+  selectToHere: "Select to here",
   /** Counts of a kind ("3 albums"): list heads, and selection mode when it isn't songs. */
   kindCounts: {
     album: (count: number): string =>

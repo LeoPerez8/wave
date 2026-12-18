@@ -180,6 +180,7 @@ export const libraryPtBr: typeof libraryEn = {
       one: `${n(count)} selecionada`,
       other: `${n(count)} selecionadas`,
     }),
+  selectToHere: "Selecionar até aqui",
   kindCounts: {
     album: (count: number): string =>
       plural("pt-BR", count, {

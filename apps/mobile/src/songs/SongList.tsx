@@ -21,6 +21,7 @@ import { SpineRow } from "@/library/SpineHead";
 import type { Spine } from "@/library/useSpine";
 import { heldAnimatedListScroll, heldListScroll } from "@/motion/HeldScrollLock";
 import { useRenderCount } from "@/perf/perf";
+import { SELECT_TO_HERE, withSelectToHere } from "@/selection/selectToHere";
 import type { useDragSelect } from "@/selection/useDragSelect";
 import { useStagedCount } from "@/lib/stagedCount";
 import { listMounts } from "@wave/core";
@@ -64,9 +65,10 @@ export type SongListProps<T> = Omit<
     readonly stagedRows?: boolean;
     /**
      * Drag-select while selecting (`useDragSelect`): a drag over the rows checks them, and the
-     * list scrolls only through the spine and the edge auto-scroll.
+     * list scrolls only through the spine and the edge auto-scroll. Each song row it can check
+     * also offers TalkBack's "Select to here" then.
      */
-    readonly dragSelect?: ReturnType<typeof useDragSelect> | undefined;
+    readonly dragSelect?: ReturnType<typeof useDragSelect<T>> | undefined;
   };
 
 /** A disc head's ⋯ button: a 48dp touch target, and the least height of the head's line. */
@@ -175,6 +177,32 @@ export function SongList<T>({
   useRenderCount("SongList");
   const { height: windowHeight, fontScale } = useWindowDimensions();
   const given = useStagedRows(data, stagedRows, windowHeight);
+  // TalkBack's drag-select: "Select to here" on each row the list can check, while selecting.
+  const selectToLabel =
+    dragSelect !== undefined && selection?.selecting === true
+      ? dragSelect.selectToLabel
+      : undefined;
+  const checkable = selection?.checkable;
+  const listedActions = useMemo(
+    () =>
+      selectToLabel === undefined
+        ? rowActions
+        : (item: T, index: number) =>
+            withSelectToHere(
+              rowActions?.(item, index) ?? [],
+              checkable?.(item) === false ? undefined : selectToLabel,
+            ),
+    [rowActions, selectToLabel, checkable],
+  );
+  const selectTo = dragSelect?.selectTo;
+  const onListedAction = useMemo(
+    () =>
+      selectTo === undefined
+        ? onRowAction
+        : (item: T, name: string) =>
+            name === SELECT_TO_HERE ? selectTo(item) : onRowAction?.(item, name),
+    [onRowAction, selectTo],
+  );
   const rows = useSongRows({
     data,
     keyExtractor,
@@ -185,8 +213,8 @@ export function SongList<T>({
     onSongSwipe,
     onSongRemove,
     selection,
-    rowActions,
-    onRowAction,
+    rowActions: listedActions,
+    onRowAction: onListedAction,
     decorateRow,
   });
   const { render, still, model, menu } = rows;
