@@ -14,7 +14,13 @@ import { removeSongs } from "./missingSongs.ts";
 import { listFavorites, setFavorites } from "./playHistory.ts";
 import { saveBatch } from "./save.ts";
 import * as schema from "./schema.ts";
-import { addTrack, openTestDatabase, star, type TestDatabase } from "./testDatabase.ts";
+import {
+  addTrack,
+  openTestDatabase,
+  star,
+  traceQueries,
+  type TestDatabase,
+} from "./testDatabase.ts";
 
 let db: TestDatabase;
 
@@ -198,6 +204,18 @@ describe("the Favorites count", () => {
       100,
     );
     assert.equal(favoritesCount(), 1);
+  });
+
+  test("finds the starred Library songs from the stars, not by walking the Library's songs", () => {
+    // The Library opens on this count: a large Library with a few stars reads the stars.
+    addFavoritesWithoutFile(db, [ytFavoriteWithoutFile(ytSong("crush", "Instant Crush"))], 100);
+    const { queries } = traceQueries(db, () => libraryCounts(db));
+    const plan = queries.flatMap((query) => query.plan).join("\n");
+    assert.doesNotMatch(
+      plan,
+      /tracks USING (COVERING )?INDEX \w+ \((video_id|recording_key)>\?\)/,
+      plan,
+    );
   });
 
   test("unstarring takes it out of the count", () => {

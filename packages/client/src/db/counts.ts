@@ -14,14 +14,16 @@ import type { LibraryDatabase } from "./database.ts";
  * (`listFavoriteEntries`), counted in SQL: of those streaming one video only
  * the first starred, and none whose song a starred Library song already is
  * (its `yt:<videoId>` or its recording key). A favorite's video is its
- * streamed song's, else the one its `yt:` id names.
+ * streamed song's, else the one its `yt:` id names. The held keys are read
+ * from the stars (`CROSS JOIN` keeps them outer), never by walking every
+ * Library song with a video or recording key.
  */
 const FAVORITES_WITHOUT_FILE_LISTED = sql`
   WITH held(key) AS (
-    SELECT 'yt:' || tracks.video_id FROM favorites JOIN tracks ON tracks.id = favorites.track_id
+    SELECT 'yt:' || tracks.video_id FROM favorites CROSS JOIN tracks ON tracks.id = favorites.track_id
       WHERE NOT favorites.deleted AND tracks.video_id IS NOT NULL
     UNION
-    SELECT tracks.recording_key FROM favorites JOIN tracks ON tracks.id = favorites.track_id
+    SELECT tracks.recording_key FROM favorites CROSS JOIN tracks ON tracks.id = favorites.track_id
       WHERE NOT favorites.deleted AND tracks.recording_key IS NOT NULL),
   kept AS (
     SELECT favorite_id AS id, added_at, coalesce(
