@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  parseMagicSession,
   completeMagicRadioBatch,
   djArtistTile,
   magicBatchRadios,
@@ -113,4 +114,50 @@ test("completing a batch records queue ids and video aliases, preserves learning
   const empty = completeMagicRadioBatch(session, [candidate("used")], []);
   assert.deepEqual(empty.trackIds, []);
   assert.equal(empty.session, session);
+});
+
+test("a session remembers versions across batches and restarts, but allows covers and fresh sessions", () => {
+  const first = completeMagicRadioBatch(started(), [candidate("Ride", "stream", "Pilots")], []);
+  const versions = [
+    "Live",
+    "Remix",
+    "Acoustic",
+    "Sped Up",
+    "Slowed",
+    "Lyric Video",
+    "Lyrics Video",
+  ].map((note) => candidate("Ride - " + note, "stream", "Guest & Pilots"));
+  const cover = candidate("Ride (Live)", "stream", "Other");
+  const restored = parseMagicSession(JSON.parse(JSON.stringify(first.session)))!;
+  assert.deepEqual(completeMagicRadioBatch(restored, [...versions, cover], []).trackIds, [
+    cover.trackId,
+  ]);
+  assert.deepEqual(completeMagicRadioBatch(started(), versions.slice(0, 1), []).trackIds, [
+    "yt:Ride - Live",
+  ]);
+});
+
+test("the original wins across ranked pools, and a Library song protects the next batch", () => {
+  const live = candidate("Ride (Live)", "stream", "Pilots");
+  const original = { ...candidate("Ride", "library", "Pilots"), song: null, title: "Ride" };
+  const batch = completeMagicRadioBatch(started(), [live], [original]);
+  assert.deepEqual(batch.trackIds, ["Ride"]);
+  assert.deepEqual(completeMagicRadioBatch(batch.session, [live], []).trackIds, []);
+});
+
+test("the seed is protected even when the video id changes", () => {
+  assert.deepEqual(
+    completeMagicRadioBatch(started(), [candidate("Seed - Demo", "stream", "Seed")], []).trackIds,
+    [],
+  );
+});
+
+test("a fallback cannot add a second version of a primary pick", () => {
+  const live = candidate("Ride (Live)", "stream", "Pilots");
+  const original = candidate("Ride", "stream", "Pilots");
+  const batch = completeMagicRadioBatch(started(), [live], [], () => ({
+    seed: [original],
+    liked: [],
+  }));
+  assert.equal(batch.trackIds.length, 1);
 });

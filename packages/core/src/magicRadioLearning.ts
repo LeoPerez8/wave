@@ -8,13 +8,14 @@ import { djRoundGivenBack, type DjTurn } from "./djRounds.ts";
 import { jamSharedBatchSteps, jamSongMembers, type JamMemberTaste } from "./jamBatch.ts";
 import {
   magicArtistKey,
+  magicSongKeys,
   magicSessionIsJam,
   type MagicArtistKey,
   type MagicSession,
   type MagicSongRadioSeed,
 } from "./magicQueue.ts";
 import type { YtAlbumSong } from "./ytDiscover.ts";
-import { recordingMatches, recordingMatchTitle, ytTrackId } from "./ytMusic.ts";
+import { hasVersionNote, recordingMatches, recordingMatchTitle, ytTrackId } from "./ytMusic.ts";
 
 /** Automatic continuations stay with files offline or without YT Music consent. */
 export const availableMagicSongs = (
@@ -58,35 +59,24 @@ export function* magicRadioExclusionsSteps(
   session: MagicSession,
   songs: Iterable<YtAlbumSong>,
 ): Generator<void, ReadonlySet<string>> {
+  const exclude = yield* excludedIds(session);
+  const keys = yield* sessionKeys(session);
+  for (const song of songs) {
+    if (magicSongKeys(song).some((key) => keys.has(key))) exclude.add(ytTrackId(song.videoId));
+    yield;
+  }
+  return exclude;
+}
+
+function* excludedIds(session: MagicSession) {
   const exclude = new Set<string>();
   for (const id of session.used) {
     exclude.add(id);
     yield;
   }
   for (const id of session.seedVideoIds) exclude.add(ytTrackId(id));
-  const recordings = new Map<string, MagicSongRadioSeed[]>();
   for (const radio of session.likedRadios ?? []) {
     if (radio.videoId !== undefined) exclude.add(ytTrackId(radio.videoId));
-    const key = recordingMatchTitle(radio.title);
-    const bucket = recordings.get(key) ?? [];
-    bucket.push(radio);
-    recordings.set(key, bucket);
-  }
-  for (const song of songs) {
-    if (
-      (recordings.get(recordingMatchTitle(song.title)) ?? []).some((radio) =>
-        recordingMatches(
-          {
-            title: radio.title,
-            artist: radio.artists.join(", "),
-            durationMs: radio.durationMs ?? 0,
-          },
-          song,
-        ),
-      )
-    )
-      exclude.add(ytTrackId(song.videoId));
-    yield;
   }
   return exclude;
 }
@@ -133,24 +123,60 @@ export function* magicLearnedExtrasSteps<S extends Pick<RankedRadioSong, "trackI
   });
 }
 
-/**
- * Whether a batch of [session] may take a song of [candidates]: one it hasn't played or
- * learned from. A step per candidate.
- */
-export function* magicRadioEligibleSteps<S extends Pick<RankedRadioSong, "trackId" | "song">>(
+function* sessionKeys(session: MagicSession) {
+  const keys = new Set<string>();
+  for (const key of session.usedSongs ?? []) {
+    keys.add(key);
+    yield;
+  }
+  const held = new Set<string>();
+  if (session.seedSongs)
+    for (const id of session.used) {
+      held.add(id);
+      yield;
+    }
+  for (const song of session.seedSongs ?? []) {
+    if (held.has(song.id.replace(/^song:/, "")))
+      for (const key of magicSongKeys(song)) keys.add(key);
+    yield;
+  }
+  for (const radio of [session.radioSeed, ...(session.likedRadios ?? [])]) {
+    if (radio && radio.kind !== "artist") for (const key of magicSongKeys(radio)) keys.add(key);
+    yield;
+  }
+  return keys;
+}
+
+/** Choose originals before versions, retaining the ranking within each group. */
+export function* magicRadioEligibleSteps<S extends RankedRadioSong>(
   session: MagicSession,
   candidates: Iterable<S>,
 ): Generator<void, (song: S) => boolean> {
-  const songs: YtAlbumSong[] = [];
+  const used = yield* sessionKeys(session);
+  const exclude = yield* excludedIds(session);
+  const chosen = new Set<S>();
+  const versions: S[] = [];
+  const take = (candidate: S) => {
+    const keys = magicSongKeys(candidate.song ?? candidate);
+    if (keys.some((key) => used.has(key))) return;
+    for (const key of keys) used.add(key);
+    chosen.add(candidate);
+  };
   for (const candidate of candidates) {
-    const song = candidate.song;
-    if (song !== null) songs.push(song);
+    yield;
+    if (
+      exclude.has(candidate.trackId) ||
+      (candidate.song && exclude.has(ytTrackId(candidate.song.videoId)))
+    )
+      continue;
+    if (hasVersionNote(candidate.song?.title ?? candidate.title ?? "")) versions.push(candidate);
+    else take(candidate);
+  }
+  for (const candidate of versions) {
+    take(candidate);
     yield;
   }
-  const exclude = yield* magicRadioExclusionsSteps(session, songs);
-  return (song) =>
-    !exclude.has(song.trackId) &&
-    (song.song === null || !exclude.has(ytTrackId(song.song.videoId)));
+  return (song) => chosen.has(song);
 }
 
 /** About a third from liked radios, filling shortages from the other pool. */
@@ -376,9 +402,7 @@ export function* completeMagicRadioBatchSteps(
       );
     });
   const isFill = (song: RankedRadioSong) =>
-    eligible(song) &&
-    !selected.some((chosen) => chosen.trackId === song.trackId) &&
-    isNewRecording(song);
+    !selected.some((chosen) => chosen.trackId === song.trackId) && isNewRecording(song);
   let remaining = batchSize(session) - selected.length;
   // A Jam's shares took part of the batch: what fills the rest makes up New music's share.
   const fillShare = () =>
@@ -397,14 +421,26 @@ export function* completeMagicRadioBatchSteps(
   }
   const primaryCount = selected.length;
   const fills = remaining > 0 ? fallback?.() : undefined;
-  if (fills !== undefined && remaining > 0)
+  if (fills !== undefined && remaining > 0) {
+    const eligibleFill = yield* magicRadioEligibleSteps(
+      {
+        ...session,
+        usedSongs: [
+          ...(session.usedSongs ?? []),
+          ...selected.flatMap((s) => magicSongKeys(s.song ?? s)),
+        ],
+      },
+      both(fills.seed, fills.liked),
+    );
+    const allowed = (song: RankedRadioSong) => eligibleFill(song) && isFill(song);
     selected.push(
       ...(yield* magicRadioBatchSteps(
-        yield* filterSteps(fills.seed, isFill),
-        yield* filterSteps(fills.liked, isFill),
+        yield* filterSteps(fills.seed, allowed),
+        yield* filterSteps(fills.liked, allowed),
         { size: remaining, newMusicShare: fillShare() },
       )),
     );
+  }
   if (selected.length === 0)
     return {
       session: round === undefined ? session : { ...session, djRound: round },
@@ -450,6 +486,10 @@ export function* completeMagicRadioBatchSteps(
       ...(tastes === null ? {} : { jamAttribution: attribution }),
       ...(round === undefined ? {} : { djRound: round }),
       used: [...used],
+      usedSongs: [
+        ...(session.usedSongs ?? []),
+        ...selected.flatMap((candidate) => magicSongKeys(candidate.song ?? candidate)),
+      ],
       batches: session.batches + 1,
     },
   };
