@@ -420,6 +420,9 @@ function FavoriteRows({
         data={rows}
         keyExtractor={itemKey}
         song={songRow}
+        // A row's "ago" changes with the plays, not with anything SongList follows: it re-renders
+        // its rows when the labels do, so a song that just played says "just now" in its place.
+        extraData={songRow}
         context={FAVORITES_CONTEXT}
         selection={selection}
         onPlay={onPlay}
