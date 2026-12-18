@@ -1,7 +1,7 @@
 import { armMenuPreview } from "../motion/menuPreview.ts";
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
-import { Profiler, createElement, useContext } from "react";
+import { Profiler, StrictMode, createElement, useContext } from "react";
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from "react-test-renderer";
 
 import {
@@ -1007,6 +1007,39 @@ test("a sheet placed after its veil began joins the veil's entrance and ends wit
   state.hidden = false;
   await act(() => void overlay.revealPreparedFrom(7));
   assert.equal(timedAnimations(), before + 1);
+});
+
+test("a prepared card whose effects React runs again still comes in at the delay (#2396)", async () => {
+  frames = [];
+  // StrictMode runs a card's effects twice as it mounts: its UI-thread entrance is stopped and
+  // started again. Under an open dialog, the sheet mounts a card of its own.
+  await act(() => {
+    renderer = create(
+      createElement(StrictMode, null, createElement(OverlayHost, null, createElement("view"))),
+      { createNodeMock },
+    );
+  });
+  const host = renderer!;
+  await act(() => {
+    overlay.openOverlay({ label: "Dialog", render: () => createElement("text", null, "x") });
+  });
+  const { state, hold } = holding();
+  await act(() => {
+    runPressedAt(
+      ROW,
+      () =>
+        overlay.openOverlay({
+          label: "Song",
+          anchor: ROW,
+          sheet: true,
+          render: () => createElement(Content),
+        }),
+      { key: 7, hold },
+    );
+  });
+  frameAt(1116);
+  assert.deepEqual(state.shown, [[1116, true]]);
+  assert.equal(flatStyle(cardOf(host)).opacity, 1);
 });
 
 test("a sheet placed after its veil came in shows at once, with no entrance of its own (#2396)", async () => {
