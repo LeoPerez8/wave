@@ -445,7 +445,6 @@ export const readMixInputsAfter = (
         ? kept.videos
         : yield* runSteps(
             mixKnownVideosSteps({
-              streamed: [],
               streamedPlays: streamedTotals.streamedPlays,
               playlisted: rows.playlistedEntries,
             }),

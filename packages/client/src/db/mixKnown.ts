@@ -1,3 +1,9 @@
+/**
+ * What Home's mixes read of the songs the owner knows beyond the Library and
+ * the play history (Core's `mixKnownSongs`): the playlists' entries other
+ * than Library songs, and the videos known now. Kept free of Expo for the
+ * store tests.
+ */
 import { finishSteps, readPlaylistEntrySong, type MixPlaylistEntry } from "@wave/core";
 import { sql } from "drizzle-orm";
 

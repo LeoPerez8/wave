@@ -161,7 +161,6 @@ test("daily mix reads preserve complete Library order/credits/genres and all-tim
     const known = mixKnownSongs({
       library: expected.songs,
       playedRecordingKeys: runTestSync(store.playedRecordingKeys),
-      streamed: [],
       playlisted: runTestSync(store.playlistedSongs),
     });
     assert.deepEqual(traced.result.known.nonD, known.nonD);

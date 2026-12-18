@@ -1,4 +1,3 @@
-import { recoverStreams } from "./db/streamedCounter.ts";
 import { sql } from "drizzle-orm";
 import * as Context from "effect/Context";
 import * as Data from "effect/Data";
@@ -37,7 +36,8 @@ export class DatabaseError extends Data.TaggedError("DatabaseError")<{
 /**
  * Drizzle's SQLite migration protocol, using only its public database operations.
  * The journal timestamps, empty hashes and table match the shipped Expo migrator,
- * so an existing wave.db keeps its migration history when changing drivers.
+ * so an existing wave.db keeps its migration history when changing drivers. A migration's
+ * `before` step (`migrations.ts`) runs just ahead of its statements, in the same transaction.
  */
 export const migrateDatabase = (db: LibraryDatabase, bundle = migrations): void => {
   const pending = bundle.journal.entries.map((entry) => {
@@ -58,7 +58,7 @@ export const migrateDatabase = (db: LibraryDatabase, bundle = migrations): void 
   db.transaction((tx) => {
     for (const migration of pending) {
       if (applied !== null && applied >= migration.when) continue;
-      if (migration.tag === "0084_stream_history") recoverStreams(tx);
+      bundle.before[migration.tag]?.(tx);
       for (const statement of migration.statements) tx.run(sql.raw(statement));
       tx.run(
         sql`INSERT INTO __drizzle_migrations (hash, created_at) VALUES ('', ${migration.when})`,

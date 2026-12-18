@@ -139,7 +139,6 @@ export const bench: FastAgainBench = {
             const known = core.mixKnownSongs({
               library: songs,
               playedRecordingKeys,
-              streamed: [],
               streamedPlays: totals.flatMap(
                 ({ song, trackId, recordingKey, plays, firstPlayedAt }) =>
                   song === null

@@ -26,7 +26,7 @@ const librarySong = (id: number, title: string, artist: string) => ({
   durationMs: 200_000,
 });
 
-const none = { library: [], playedRecordingKeys: [], streamed: [], playlisted: [] };
+const none = { library: [], playedRecordingKeys: [], playlisted: [] };
 
 describe("A song the owner knows", () => {
   test("is one the Library has", () => {
@@ -59,7 +59,14 @@ describe("A song the owner knows", () => {
   test("is one the owner streamed, by its video or as the same recording", () => {
     const known = mixKnownSongs({
       ...none,
-      streamed: [{ song: yt("s", "Angel", ["Massive Attack"]), plays: 1, firstPlayedAt: 5 }],
+      streamedPlays: [
+        {
+          song: yt("s", "Angel", ["Massive Attack"]),
+          recordingKey: null,
+          plays: 1,
+          firstPlayedAt: 5,
+        },
+      ],
     });
     assert.equal(known.known(yt("s", "Angel (Official Audio)", ["Someone"])), true);
     assert.equal(known.known(yt("other", "Angel", ["Massive Attack"])), true);
@@ -147,10 +154,25 @@ describe("The non-D songs the owner knows", () => {
     const known = mixKnownSongs({
       ...none,
       library: [librarySong(1, "Teardrop", "Massive Attack")],
-      streamed: [
-        { song: yt("once", "Angel", ["Massive Attack"]), plays: 1, firstPlayedAt: 50 },
-        { song: yt("often", "Karmacoma", ["Massive Attack"]), plays: 6, firstPlayedAt: 10 },
-        { song: yt("owned", "Teardrop", ["Massive Attack"]), plays: 9, firstPlayedAt: 10 },
+      streamedPlays: [
+        {
+          song: yt("once", "Angel", ["Massive Attack"]),
+          recordingKey: null,
+          plays: 1,
+          firstPlayedAt: 50,
+        },
+        {
+          song: yt("often", "Karmacoma", ["Massive Attack"]),
+          recordingKey: null,
+          plays: 6,
+          firstPlayedAt: 10,
+        },
+        {
+          song: yt("owned", "Teardrop", ["Massive Attack"]),
+          recordingKey: null,
+          plays: 9,
+          firstPlayedAt: 10,
+        },
       ],
       playlisted: [
         entry(yt("old", "Protection", ["Massive Attack"]), 20),
@@ -164,16 +186,21 @@ describe("The non-D songs the owner knows", () => {
     );
   });
 
-  test("include the songs streamed since plays are recorded, their plays added to the old counts", () => {
+  test("include the songs streamed, a video's plays under each recording key added up", () => {
     const known = mixKnownSongs({
       ...none,
-      streamed: [{ song: yt("before", "Angel", ["Massive Attack"]), plays: 2, firstPlayedAt: 10 }],
       streamedPlays: [
         {
           song: yt("before", "Angel", ["Massive Attack"]),
           recordingKey: null,
           plays: 2,
           firstPlayedAt: 40,
+        },
+        {
+          song: yt("before", "Angel", ["Massive Attack"]),
+          recordingKey: "mezzanine\u001fmassive attack\u001fangel",
+          plays: 2,
+          firstPlayedAt: 10,
         },
         {
           song: yt("since", "Karmacoma", ["Massive Attack"]),

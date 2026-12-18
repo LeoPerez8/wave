@@ -1,4 +1,3 @@
-import { importStream } from "./streamedCounter.ts";
 /// <reference types="node" />
 import assert from "node:assert/strict";
 import { beforeEach, describe, test } from "node:test";
@@ -10,6 +9,7 @@ import { selectKnownAmong, selectKnownVideos, selectPlaylistedSongs } from "./mi
 import { recordPlay } from "./playHistory.ts";
 import { createPlaylist, deletePlaylist, removePlaylistItems } from "./playlists.ts";
 import * as schema from "./schema.ts";
+import { importStream } from "./streamedCounter.ts";
 import { addTrack, openTestDatabase, traceQueries, type TestDatabase } from "./testDatabase.ts";
 
 let db: TestDatabase;

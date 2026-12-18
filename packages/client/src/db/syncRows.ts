@@ -1,4 +1,3 @@
-import { STREAM_IMPORT_PREFIX } from "./streamedCounter.ts";
 /**
  * The Library store's side of syncing with the Wave account (docs/spec.md,
  * "Wave account and sync"): which account the Library is joined with, the
@@ -77,6 +76,7 @@ import { leavingSong, leavingSongColumns, stayingTracks } from "./leavingSong.ts
 import { settleFavoritesWithoutFile } from "./favoritesWithoutFile.ts";
 import { storedMatchTitle } from "./playlistMatchTitles.ts";
 import * as schema from "./schema.ts";
+import { STREAM_IMPORT_PREFIX } from "./streamedCounter.ts";
 import { selectPhoneId, selectTrackIdentities, stamped } from "./sync.ts";
 import { hasFile, trackQuery } from "./tracks.ts";
 
