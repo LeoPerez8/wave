@@ -13,7 +13,7 @@ import { Mosaic } from "./Mosaic";
 
 type Props = {
   name: string;
-  /** The quiet second line: the song count. */
+  /** The quiet second line: the song count, or Add to Playlist's mark. */
   detail: string;
   /** Mosaic thumbnails (none, one or four). */
   paths: readonly string[];
@@ -66,11 +66,13 @@ export function PlaylistEntry({
     >
       <View
         className="flex-row items-center"
-        // A mark's line ("3 of 8 already here") wraps at large text rather than lose its end.
+        // A mark's line ("3 of 8 already here") wraps at large text rather than lose its end. No
+        // padding of its own: until it wraps, a marked row is as tall as the count's row it
+        // replaces, so the marks arriving don't move the card.
         style={
           trailing === undefined
             ? { height: grid.row, gap: CELL * 1.5 }
-            : { minHeight: grid.row, gap: CELL * 1.5, paddingVertical: CELL / 2 }
+            : { minHeight: grid.row, gap: CELL * 1.5 }
         }
       >
         {selecting && <CheckCell checked={checked} />}

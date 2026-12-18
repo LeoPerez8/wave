@@ -44,6 +44,17 @@ describe("Already in the playlist", () => {
       playlistPresenceLine({ present: 1, total: 8 }, "pt-BR")?.line,
       "1 de 8 já está aqui",
     );
+    assert.deepEqual(playlistPresenceLine({ present: 8, total: 8 }, "pt-BR"), {
+      line: "Todas já estão aqui",
+      trailing: { kind: "check" },
+      spoken: "Todas já estão aqui",
+    });
+    assert.deepEqual(playlistPresenceLine({ present: 1, total: 8 }, "en"), {
+      line: "1 of 8 already here",
+      trailing: { kind: "adds", text: "+7" },
+      spoken: "1 of 8 already here, adds 7",
+    });
     assert.equal(playlistPresenceLine(undefined, "en"), null);
+    assert.equal(playlistPresenceLine({ present: 0, total: 8 }, "en"), null);
   });
 });
