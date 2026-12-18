@@ -2802,6 +2802,7 @@ export {
   favoriteEntries,
   favoriteEntryKey,
   favoriteLastPlayed,
+  favoriteLastPlayedLabel,
   favoritePlayKey,
   favoriteSpineKeys,
   lastPlayedGroups,

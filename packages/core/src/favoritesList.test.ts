@@ -2,9 +2,11 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import {
+  catalogueOf,
   favoriteEntries,
   favoriteEntryKey,
   favoriteLastPlayed,
+  favoriteLastPlayedLabel,
   favoritePlayKey,
   favoriteSpineKeys,
   lastPlayedGroups,
@@ -216,6 +218,38 @@ describe("Favorites by Last played", () => {
     ]);
   });
 
+  test("played on the same date, the newest star leads, then the song name, either way", () => {
+    const tied = favoriteEntries(
+      [track(1, "Veridis Quo", 10), track(2, "Aerodynamic", 30), track(3, "Digital Love", 30)],
+      [],
+    );
+    const same = plays({ 1: 500, 2: 500, 3: 500 });
+    const of = (entry: (typeof tied)[number]) => favoriteLastPlayed(entry, same);
+    for (const descending of [false, true])
+      assert.deepEqual(titles(sortFavoriteEntries(tied, { key: "lastPlayed", descending }, of)), [
+        "Aerodynamic",
+        "Digital Love",
+        "Veridis Quo",
+      ]);
+  });
+
+  test("a played row says how long ago it played; a never played one keeps its length", () => {
+    const DAY = 86_400_000;
+    const now = 1_000 * DAY;
+    const label = (index: number, language: "en" | "pt-BR") => {
+      const entry = entries[index];
+      assert.ok(entry !== undefined);
+      const history = plays({ 1: now - 190 * DAY, 3: now - DAY }, { "v-touch": now - 5_000 });
+      return favoriteLastPlayedLabel(entry, history, now, catalogueOf(language));
+    };
+    // Veridis Quo, Fresh (never played), Digital Love, Aerodynamic, Touch, Something About Us.
+    assert.equal(label(0, "en"), "6 months ago");
+    assert.equal(label(0, "pt-BR"), "há 6 meses");
+    assert.equal(label(1, "en"), undefined);
+    assert.equal(label(3, "en"), "yesterday");
+    assert.equal(label(4, "pt-BR"), "agora mesmo");
+  });
+
   test("a group with no favorite is left out, and other sorts have no groups", () => {
     const none = () => undefined;
     const sort = { key: "lastPlayed", descending: false } as const;
@@ -238,6 +272,22 @@ describe("Favorites by Last played", () => {
     assert.equal(
       favoriteLastPlayed(fresh, plays({}, { "v-x": 50 }, { [favoritePlayKey(key)]: 90 })),
       90,
+    );
+  });
+
+  test("a favorite without a file takes no play of another song on its album", () => {
+    const [fresh] = favoriteEntries([], [withoutFile(ytSong("v-x", "Fresh"), 1)]);
+    assert.ok(fresh !== undefined);
+    const within = recordingKey({
+      title: "Within",
+      album: "Random Access Memories",
+      albumArtist: "Daft Punk",
+      discNumber: 1,
+      trackNumber: 3,
+    });
+    assert.equal(
+      favoriteLastPlayed(fresh, plays({}, {}, { [favoritePlayKey(within)]: 90 })),
+      undefined,
     );
   });
 });

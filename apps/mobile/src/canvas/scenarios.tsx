@@ -27,6 +27,7 @@ import { openSearch } from "@/search/queryRequest";
 import { router } from "expo-router";
 import { grid } from "@/catalog/grid";
 import { COLLABORATION_SCENARIOS } from "./collaborationScenarios";
+import type { LastPlayedHistory } from "./lastPlayedFixture";
 import { releaseNoticeSaid, SCREEN_SCENARIOS } from "./screenScenarios";
 import { waitForControl } from "./waitFor";
 
@@ -150,31 +151,47 @@ export const CANVAS_SCENARIOS: readonly CanvasScenario[] = [
   },
   lastPlayedScenario(
     "oldest",
-    "Favorites by Last played, oldest first: Never played's head and its songs on top.",
+    "Favorites by Last played, oldest first: Never played's head and its songs on top, each played song's date on the right.",
+    "played",
   ),
   lastPlayedScenario(
     "newest",
     "Favorites by Last played, newest first: Played first, Never played at the end.",
+    "played",
     NEWEST_PLAYED,
   ),
   lastPlayedScenario(
     "just-now",
-    "Oldest first while open: the oldest song just played keeps its place, its line says just now.",
+    "Oldest first while open: the oldest song just played keeps its place, its date says just now.",
+    "played",
+    OLDEST_PLAYED,
+    async () => {
+      await playedHeadShown();
+      const { playOldestNow } = await import("./lastPlayedFixture");
+      await playOldestNow();
+    },
   ),
   lastPlayedScenario(
     "files",
     "Oldest first with favorites without a file: one by its video, one by its recording key.",
+    "files",
   ),
-  lastPlayedScenario("never", "Oldest first with no counted play: one Never played group."),
+  lastPlayedScenario(
+    "never",
+    "Oldest first with no counted play: one Never played group.",
+    "never",
+  ),
   lastPlayedScenario(
     "search",
     "Oldest first, searching Favorites: groups kept, a group with no match left out.",
+    "played",
     OLDEST_PLAYED,
     () => findInFavorites("Muse"),
   ),
   lastPlayedScenario(
     "imported",
     "Oldest first with BlackPlayer's imported plays: estimated dates years back.",
+    "imported",
   ),
   {
     name: "discover-card-open",
@@ -276,38 +293,45 @@ const visible = (element: HTMLElement): boolean => {
 const buttons = () => [...document.querySelectorAll<HTMLElement>('[role="button"]')];
 
 /**
- * Favorites under Last played, `favorites-last-played-<history>`: [history] names the listening
- * history `favoritePreview.web.ts` gives the snapshot's favorites.
+ * Favorites under Last played, `favorites-last-played-<name>`, over [history], the listening
+ * history `lastPlayedFixture` gives the snapshot's favorites.
  */
 function lastPlayedScenario(
-  history: string,
+  name: string,
   shows: string,
+  history: LastPlayedHistory,
   sort: SongSort = OLDEST_PLAYED,
   then?: () => Promise<void>,
 ): CanvasScenario {
   return {
-    name: `favorites-last-played-${history}`,
+    name: `favorites-last-played-${name}`,
     shows,
     route: "/library/favorites",
     target: null,
     open: async () => {
       await releaseNoticeSaid();
+      const { lastPlayedFixture } = await import("./lastPlayedFixture");
+      await lastPlayedFixture(history);
       setSongSort("favorites", sort);
       await then?.();
     },
   };
 }
 
+/** Once Last played's Played head shows: its plays are read and the list is up. */
+const playedHeadShown = async (): Promise<void> => {
+  const head = currentLocalisation().strings.library.lastPlayedGroups.played("").trim();
+  await waitFor(() =>
+    document.body.innerText.toUpperCase().includes(head.toUpperCase()) ? true : null,
+  );
+};
+
 /**
  * Types [query] in Favorites' search field, as the keyboard would, once Last played's groups are
  * up: the list mounts again when its plays arrive, which would clear an earlier query.
  */
 const findInFavorites = async (query: string): Promise<void> => {
-  const heads = currentLocalisation().strings.library.lastPlayedGroups;
-  const head = heads.played("").trim();
-  await waitFor(() =>
-    document.body.innerText.toUpperCase().includes(head.toUpperCase()) ? true : null,
-  );
+  await playedHeadShown();
   const input = await waitFor(() => document.querySelector("input") ?? undefined);
   input.focus();
   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(input, query);

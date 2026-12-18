@@ -7,6 +7,8 @@
  * has its menu as one.
  */
 
+import { playedAgo } from "./artistStats.ts";
+import type { Catalogue } from "./catalogueEn.ts";
 import type { FavoriteWithoutFile } from "./favoritesWithoutFile.ts";
 import { sortKey } from "./library.ts";
 import type { StoredPlaylistSong } from "./playlistEntries.ts";
@@ -136,12 +138,18 @@ export interface FavoritePlays {
 const RECORDING_SEPARATOR = "\u001f";
 
 /**
+ * The parts of a recording key (`recordingKey`) before its disc and track number: the album's
+ * two (`albumKey`: title, album artist) and the song's title.
+ */
+const SONG_PARTS = 3;
+
+/**
  * A recording key (`recordingKey`) without its disc and track number: a favorite without a file
  * knows its album and title but not where on the album it is. Looser than the key, which only
  * Last played's order uses, never Stats.
  */
 export const favoritePlayKey = (key: string): string =>
-  key.split(RECORDING_SEPARATOR).slice(0, 2).join(RECORDING_SEPARATOR);
+  key.split(RECORDING_SEPARATOR).slice(0, SONG_PARTS).join(RECORDING_SEPARATOR);
 
 const latest = (...plays: readonly (number | undefined)[]): number | undefined => {
   let last: number | undefined;
@@ -171,6 +179,21 @@ export const favoriteLastPlayed = <L extends StarredSong>(
     entry.source === "stream" ? plays.byVideo.get(entry.song.videoId) : undefined,
     plays.byRecording.get(favoritePlayKey(key)),
   );
+};
+
+/**
+ * What [entry]'s row shows on the right under Last played, in the length's place: how long ago it
+ * last played ("6 months ago", "just now", "yesterday"; Stats' `playedAgo`). Undefined when it
+ * never played: the row keeps its length, and its group's head says it never played.
+ */
+export const favoriteLastPlayedLabel = <L extends StarredSong>(
+  entry: FavoriteEntry<L>,
+  plays: FavoritePlays,
+  now: number,
+  strings: Catalogue,
+): string | undefined => {
+  const at = favoriteLastPlayed(entry, plays);
+  return at === undefined ? undefined : playedAgo(at, now, strings);
 };
 
 /** A run of Last played's list: the favorites never played, or those played. */
