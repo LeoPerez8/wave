@@ -238,7 +238,6 @@ const localArtwork = ({ thumbPath, mediumPath, artworkPath }: SongRowFiles): Son
 interface RowContent {
   readonly key: string;
   readonly trackId: string;
-  readonly recycleType: SongRowRecycleType;
   readonly title: string;
   readonly credit: string;
   readonly durationMs: number | null;
@@ -263,7 +262,6 @@ const contentOf = (source: SongRowSource, language: AppLanguage = "en"): RowCont
       return {
         key: String(song.id),
         trackId: String(song.id),
-        recycleType: "librarySong",
         title: song.title,
         credit: song.artist,
         durationMs: song.durationMs,
@@ -287,7 +285,6 @@ const contentOf = (source: SongRowSource, language: AppLanguage = "en"): RowCont
       return {
         key,
         trackId: key,
-        recycleType: source.kind === "unavailable" ? "unavailableEntry" : "ytSong",
         title: song.title,
         credit:
           source.kind === "unavailable"
@@ -307,7 +304,6 @@ const contentOf = (source: SongRowSource, language: AppLanguage = "en"): RowCont
       return {
         key: source.entry.key,
         trackId: source.track === undefined ? "" : source.entry.trackId,
-        recycleType: source.history ? "queueHistory" : "queueSong",
         title: source.track?.title ?? " ",
         credit: source.track?.artist ?? " ",
         durationMs: null,
@@ -321,7 +317,6 @@ const contentOf = (source: SongRowSource, language: AppLanguage = "en"): RowCont
       return {
         key: `play:${source.id}`,
         trackId: source.trackId ?? `history:${source.id}`,
-        recycleType: source.trackId === undefined ? "ytSong" : "librarySong",
         title: source.title,
         credit: source.artist,
         durationMs: source.durationMs,
@@ -341,6 +336,67 @@ const contentOf = (source: SongRowSource, language: AppLanguage = "en"): RowCont
  */
 export const songRowTrackId = (source: SongListRowSource): string | null =>
   source.kind === "discHeader" || source.kind === "loading" ? null : contentOf(source).trackId;
+
+/** What a list needs of a row before drawing it: its recycle pool and its height in lines. */
+export interface SongRowShape {
+  readonly recycleType: SongRowRecycleType;
+  readonly oneLine: boolean;
+}
+
+const recycleTypeOf = (source: SongRowSource): SongRowRecycleType => {
+  switch (source.kind) {
+    case "library":
+    case "librarySummary":
+    case "missing":
+      return "librarySong";
+    case "ytMusic":
+    case "unsearched":
+      return "ytSong";
+    case "unavailable":
+      return "unavailableEntry";
+    case "queue":
+      return source.history ? "queueHistory" : "queueSong";
+    case "history":
+      return source.trackId === undefined ? "ytSong" : "librarySong";
+  }
+};
+
+/** The credit a row's one-line test weighs: a streamed track numbered on its album page names its artists alone. */
+const baseCreditOf = (source: SongRowSource, state: SongRowState, row: RowContent): string =>
+  source.kind === "ytMusic" && state.leading?.kind === "trackNumber"
+    ? ytSongArtist(source.song)
+    : row.credit;
+
+/**
+ * Whether [source]'s row is one line (`SongRowView.oneLine`). Only an album page's rows can be,
+ * so [row] (its text) is worked out only for them.
+ */
+const oneLineOf = (source: SongRowSource, state: SongRowState, row: () => RowContent): boolean => {
+  if (
+    state.album === undefined ||
+    state.leading?.kind === "lead" ||
+    source.kind === "queue" ||
+    state.kindLine ||
+    state.unavailable === true
+  )
+    return false;
+  const content = row();
+  return !content.unavailable && creditIsAlbums(baseCreditOf(source, state, content), state.album);
+};
+
+/**
+ * [source]'s `recycleType` and `oneLine`, which `songRowView` gives too, without its text (#2399):
+ * a list sizes and pools every row of a playlist of thousands before it draws any, and the
+ * whole view's credit, length and spoken label cost that many times over.
+ */
+export const songRowShape = (source: SongListRowSource, state: SongRowState = {}): SongRowShape => {
+  if (source.kind === "discHeader") return { recycleType: "discHeader", oneLine: false };
+  if (source.kind === "loading") return { recycleType: "loadingRow", oneLine: false };
+  return {
+    recycleType: recycleTypeOf(source),
+    oneLine: oneLineOf(source, state, () => contentOf(source, state.language ?? "en")),
+  };
+};
 
 /** Computes display values only: no stores, callbacks, queries or native dependencies. */
 export const songRowView = (source: SongListRowSource, state: SongRowState = {}): SongRowView => {
@@ -396,10 +452,7 @@ export const songRowView = (source: SongListRowSource, state: SongRowState = {})
   const remoteSong = source.kind === "ytMusic" || source.kind === "unsearched";
   const download = row.missing || remoteSong ? (state.download ?? null) : null;
   const downloadLine = ytDownloadLine(download, catalogueOf(language));
-  const baseCredit =
-    source.kind === "ytMusic" && state.leading?.kind === "trackNumber"
-      ? ytSongArtist(source.song)
-      : row.credit;
+  const baseCredit = baseCreditOf(source, state, row);
   const kindCredit = state.kindLine ? text.songRow(baseCredit) : baseCredit;
   const shownKindCredit = state.kindLine === "spoken" ? baseCredit : kindCredit;
   const remoteDownload = remoteSong && downloadLine !== null;
@@ -422,8 +475,7 @@ export const songRowView = (source: SongListRowSource, state: SongRowState = {})
         : downloaded
           ? text.row.downloadedLine
           : text.row.notDownloadedLine);
-  const oneLine =
-    !lead && !queue && !unavailable && !state.kindLine && creditIsAlbums(baseCredit, state.album);
+  const oneLine = oneLineOf(source, state, () => row);
   const secondLine = lead
     ? shownKindCredit
     : fileNotFound
@@ -431,7 +483,7 @@ export const songRowView = (source: SongListRowSource, state: SongRowState = {})
       : (downloadLine ?? (oneLine ? "" : shownCredit));
   return {
     key: source.key ?? (source.occurrence ? `${row.key}:occurrence:${source.occurrence}` : row.key),
-    recycleType: row.recycleType,
+    recycleType: recycleTypeOf(source),
     title: row.title,
     secondLine,
     oneLine,

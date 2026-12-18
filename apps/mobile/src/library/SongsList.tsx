@@ -3,7 +3,7 @@ import { useScreenContent } from "@/lib/screenTiming";
 import { type LegendListRef } from "@legendapp/list/react-native";
 import IconMusic from "@tabler/icons-react-native/IconMusic";
 import { hasFindQuery, librarySongSort } from "@wave/core";
-import { useScrollToTop } from "expo-router";
+import { useTabScrollToTop } from "@/lib/useTabScrollToTop";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import { View } from "react-native";
 
@@ -119,7 +119,7 @@ function PagedSongList({
   const { strings } = useLocalisation();
   useRenderCount("PagedSongList");
   const list = useRef<LegendListRef>(null);
-  useScrollToTop(list);
+  useTabScrollToTop(list);
   const bottomInset = useChromeInset();
   // Find in Songs: what finds each song is read once a query is first typed.
   const [findWanted, setFindWanted] = useState(false);

@@ -2,7 +2,7 @@ import { useListScroll } from "@/lib/useListScroll";
 import { type LegendListRef } from "@legendapp/list/react-native";
 import type { IndexEntry, LibrarySongSort } from "@wave/core";
 import * as Effect from "effect/Effect";
-import { useScrollToTop } from "expo-router";
+import { useTabScrollToTop } from "@/lib/useTabScrollToTop";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { View } from "react-native";
 
@@ -142,7 +142,7 @@ export function GenreSongList({
   const { strings } = useLocalisation();
   useRenderCount("GenreSongList");
   const list = useRef<LegendListRef>(null);
-  useScrollToTop(list);
+  useTabScrollToTop(list);
   const bottomInset = useChromeInset();
   const context = useMemo(() => ({ kind: "genre", id: String(genre.id) }) as const, [genre.id]);
 

@@ -9,7 +9,7 @@ import { useGenreSort } from "./genreSort";
 import { GenreSortButton } from "./SongSortButton";
 import { LibraryReadFeedback } from "./LibraryReadFeedback";
 import type { LegendListRef } from "@legendapp/list/react-native";
-import { useScrollToTop } from "expo-router";
+import { useTabScrollToTop } from "@/lib/useTabScrollToTop";
 import IconStack2 from "@tabler/icons-react-native/IconStack2";
 import {
   albumFindText,
@@ -261,7 +261,7 @@ function NameList<A>({
 }: NameListProps<A>) {
   const { strings } = useLocalisation();
   const list = useRef<LegendListRef>(null);
-  useScrollToTop(list);
+  useTabScrollToTop(list);
   const bottomInset = useChromeInset();
   const sortKeys = useMemo(
     () => (alphabetical ? items.map(sortKey) : NO_SORT_KEYS),
@@ -477,7 +477,7 @@ export function AlbumsList({ empty }: { empty: string }) {
   const albums = useMemo(() => narrowToFavorites(all, favorites.owners), [all, favorites.owners]);
   useScreenContent(libraryQueryHasContent("albums"));
   const list = useRef<LegendListRef>(null);
-  useScrollToTop(list);
+  useTabScrollToTop(list);
   const bottomInset = useChromeInset();
   const sortKeys = useMemo(() => albums.map((album) => album.titleSort), [albums]);
   const spine = useSpine(sortKeys, list, pairRow);
