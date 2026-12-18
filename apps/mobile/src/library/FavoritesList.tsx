@@ -316,13 +316,15 @@ const useLabelledRows = (view: LastPlayedView | null): ((item: Item) => SongList
   const { strings } = useLocalisation();
   return useMemo(() => {
     if (view === null) return shownRow;
-    const now = Date.now();
+    // Read once the list asks for its first row, so every row of these plays counts from it.
+    let now: number | undefined;
     const labelled = new WeakMap<Entry, SongListEntry>();
     return (item: Item) => {
       const shown = shownRow(item);
       if (shown === null || isHead(item)) return shown;
       let row = labelled.get(item);
       if (row === undefined) {
+        now ??= Date.now();
         const trailingLabel = favoriteLastPlayedLabel(item, view.plays, now, strings);
         row =
           trailingLabel === undefined

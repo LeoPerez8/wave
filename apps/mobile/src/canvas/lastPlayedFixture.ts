@@ -45,17 +45,32 @@ const starredSongs = async (): Promise<FavoriteRow[]> =>
     entry.source === "library" ? [entry.track] : [],
   );
 
+/** The [nth] song of the snapshot nobody starred, by id: a targeted read, not the whole Library. */
+const unstarredSong = (
+  nth: number,
+): { readonly id: number; readonly title: string; readonly durationMs: number } | undefined => {
+  const found = canvasDatabase().row(
+    `SELECT id, title, duration_ms AS durationMs FROM tracks
+     WHERE id NOT IN (SELECT track_id FROM favorites WHERE deleted = 0)
+     ORDER BY id LIMIT 1 OFFSET ?`,
+    [nth],
+  );
+  return found === undefined
+    ? undefined
+    : { id: Number(found.id), title: String(found.title), durationMs: Number(found.durationMs) };
+};
+
 /**
  * A song of the snapshot nobody starred, played [days] ago and starred as a favorite without a
  * file: streamed under a made-up video when [byVideo], else played from its file, which then left
  * the Library (its star kept under its recording key). No song is invented: the titles are the
  * snapshot's.
  */
-const withoutFile = async (
+const withoutFile = (
   song: { readonly id: number; readonly title: string; readonly durationMs: number },
   days: number,
   byVideo: boolean,
-): Promise<NewFavoriteWithoutFile> => {
+): NewFavoriteWithoutFile => {
   const { db, row } = canvasDatabase();
   const credit = row(
     `SELECT al.title AS album, ar.name AS albumArtist, t.recording_key AS recordingKey
@@ -106,14 +121,10 @@ export const lastPlayedFixture = async (history: LastPlayedHistory): Promise<voi
       })),
     );
   if (history === "files") {
-    const starred = new Set(played.map((song) => song.id));
-    const others = (await read((store) => store.listSongs)).filter((song) => !starred.has(song.id));
-    const [viaVideo, viaKey] = [others[0], others[Math.floor(others.length / 2)]];
+    const [viaVideo, viaKey] = [unstarredSong(0), unstarredSong(1)];
     const left = [
-      ...(viaVideo === undefined ? [] : [await withoutFile(viaVideo, 620, true)]),
-      ...(viaKey === undefined || viaKey === viaVideo
-        ? []
-        : [await withoutFile(viaKey, 510, false)]),
+      ...(viaVideo === undefined ? [] : [withoutFile(viaVideo, 620, true)]),
+      ...(viaKey === undefined ? [] : [withoutFile(viaKey, 510, false)]),
     ];
     await setFavoritesWithoutFile(left, true);
   }
