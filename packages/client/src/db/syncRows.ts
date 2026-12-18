@@ -1,3 +1,4 @@
+import { STREAM_IMPORT_PREFIX } from "./streamedCounter.ts";
 /**
  * The Library store's side of syncing with the Wave account (docs/spec.md,
  * "Wave account and sync"): which account the Library is joined with, the
@@ -754,7 +755,7 @@ export function* selectUnpushedSteps(
       contextId: row.contextId,
       contextPlaylistId: row.contextPlaylistId,
       source: row.source,
-      importedFrom: row.importedFrom,
+      importedFrom: row.importedFrom === "streamed-counter" ? null : row.importedFrom,
       snapshot: wireSnapshot(
         row.snapshot ?? {
           title: row.currentTitle ?? UNKNOWN_SONG_TITLE,
@@ -2354,7 +2355,10 @@ const applyPlay = (
       contextType: row.contextType,
       contextId: row.contextType === "playlist" ? playlistContext(tx, row) : row.contextId,
       source: row.source,
-      importedFrom: row.importedFrom,
+      importedFrom:
+        row.videoId != null && row.id.startsWith(STREAM_IMPORT_PREFIX)
+          ? "streamed-counter"
+          : row.importedFrom,
       ongoing: false,
       pushed: true,
     })

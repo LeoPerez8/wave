@@ -40,7 +40,6 @@ import {
   type PlayedArtistKey,
   type PlayedSeedArtist,
   type PlayTotals,
-  type StreamedSong,
   type YtAlbumSong,
 } from "@wave/core";
 import * as Effect from "effect/Effect";
@@ -63,7 +62,6 @@ export type MixInputReads = Pick<
   | "mixCredits"
   | "mixStreamedPlays"
   | "mixCreditNames"
-  | "mixStreamed"
   | "mixPlaylistedRowsOf"
   | "mixPlayTotalsOf"
   | "mixPlayedRecordingKeysOf"
@@ -81,7 +79,6 @@ export interface KeptMixInputRead {
   readonly songTotals: readonly MixPlayTotal[];
   readonly credits: readonly CreditRow[];
   readonly streamedPlays: readonly MixStreamedPlays[];
-  readonly streamed: readonly StreamedSong[];
   readonly playlisted: readonly MixPlaylistedRow[];
   // Made of them, only again when their rows are read again.
   readonly byId: ReadonlyMap<number, MixSong>;
@@ -155,7 +152,6 @@ const readRows = (
       tracks,
       plays,
       playlists,
-      streamed: streamedStale,
       streamedPlays: streamedPlaysStale,
     } = kept === null ? MIX_INPUTS_STALE : stale;
     let songs: readonly MixSong[] = kept?.songs ?? [];
@@ -214,11 +210,6 @@ const readRows = (
       yield* between;
       streamedPlays = yield* store.mixStreamedPlays;
     }
-    let streamed: readonly StreamedSong[] = kept?.streamed ?? [];
-    if (streamedStale) {
-      yield* between;
-      streamed = yield* store.mixStreamed;
-    }
     let playlisted: readonly MixPlaylistedRow[] = kept?.playlisted ?? [];
     let playlistedEntries = kept?.playlistedEntries ?? [];
     if (playlists === true || (playlists !== false && playlists.length > 0)) {
@@ -249,7 +240,6 @@ const readRows = (
         songTotals,
         credits,
         streamedPlays,
-        streamed,
         playlisted,
         playlistedEntries,
       },
@@ -455,7 +445,7 @@ export const readMixInputsAfter = (
         ? kept.videos
         : yield* runSteps(
             mixKnownVideosSteps({
-              streamed: rows.streamed,
+              streamed: [],
               streamedPlays: streamedTotals.streamedPlays,
               playlisted: rows.playlistedEntries,
             }),

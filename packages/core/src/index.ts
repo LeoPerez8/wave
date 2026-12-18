@@ -4653,3 +4653,4 @@ export type {
   NativeMenuPlan,
   NativeMenuRow,
 } from "./nativeMenuPlan.ts";
+export { recoveredStreamDates } from "./streamedCounter.ts";

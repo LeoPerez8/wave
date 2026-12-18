@@ -797,9 +797,9 @@ export const playEvents = sqliteTable(
     albumId: integer("album_id"),
     /**
      * Where an imported play came from (`blackplayer`: BlackPlayer's track
-     * stats, `db/blackPlayer.ts`); null for Wave's own plays.
+     * stats, `db/blackPlayer.ts`; `streamed-counter`: recovered local plays); null for Wave's own plays.
      */
-    importedFrom: text("imported_from", { enum: ["blackplayer"] }),
+    importedFrom: text("imported_from", { enum: ["blackplayer", "streamed-counter"] }),
     /**
      * The song's recording key (Core's `recordingKey`), written when the play
      * is recorded, so the play keeps its song once the file is gone. Null for
@@ -1171,21 +1171,6 @@ export const lyricsSearchWords = sqliteTable(
     index("lyrics_search_word_idx").on(t.word, t.trackId, t.position),
   ],
 );
-
-/**
- * YT Music songs the owner streamed (`writePlaylistYtSong`'s JSON, by video):
- * how many times and when first and last. Streamed plays aren't play history
- * (Stats stays about the Library); Home's mixes read this to keep songs the
- * owner knows out of their new songs and to stream them in their familiar
- * share (Core's `mixKnownSongs`). This phone only, never synced.
- */
-export const streamedSongs = sqliteTable("streamed_songs", {
-  videoId: text("video_id").primaryKey(),
-  song: text("song").notNull(),
-  plays: integer("plays").notNull(),
-  firstPlayedAt: integer("first_played_at").notNull(),
-  lastPlayedAt: integer("last_played_at").notNull(),
-});
 
 /**
  * The candidate catalog (docs/spec.md, "Candidate catalog"): the YT Music

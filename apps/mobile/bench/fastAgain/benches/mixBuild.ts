@@ -133,13 +133,19 @@ export const bench: FastAgainBench = {
             yield* between;
             const playedRecordingKeys = yield* reads.playedRecordingKeys;
             yield* between;
-            const streamed = yield* reads.streamedSongs,
+            const totals = yield* reads.mixStreamedPlays,
               playlisted = yield* reads.playlistedSongs;
             yield* between;
             const known = core.mixKnownSongs({
               library: songs,
               playedRecordingKeys,
-              streamed,
+              streamed: [],
+              streamedPlays: totals.flatMap(
+                ({ song, trackId, recordingKey, plays, firstPlayedAt }) =>
+                  song === null
+                    ? []
+                    : [{ song, recordingKey, plays, firstPlayedAt, inLibrary: trackId !== null }],
+              ),
               playlisted,
             });
             yield* between;

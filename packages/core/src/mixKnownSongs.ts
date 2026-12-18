@@ -15,11 +15,7 @@ import type { PlaylistSong } from "./playlistEntries.ts";
 import type { YtAlbumSong } from "./ytDiscover.ts";
 import { libraryFinderSteps, type LibrarySongKey, type YtSong } from "./ytMusic.ts";
 
-/**
- * A YT Music song the owner streamed before streamed plays were recorded: the
- * old per-video counter (`streamed_songs`). That history isn't imported, so
- * it only says the song is known.
- */
+/** A streamed song for a caller with per-video totals only. */
 export interface StreamedSong {
   readonly song: YtAlbumSong;
   /** How many times it was streamed. */
@@ -57,9 +53,9 @@ export interface MixKnownSources<L extends LibrarySongKey> {
   readonly library: readonly L[];
   /** The recording key (Core's `recordingKey`) of every song ever played. */
   readonly playedRecordingKeys: readonly string[];
-  /** The old per-video counter, from before streamed plays were recorded. */
+  /** Per-video totals for callers without detailed play history. */
   readonly streamed: readonly StreamedSong[];
-  /** The songs streamed since, from the play history: one per video and recording key. */
+  /** The songs streamed, from the play history: one per video and recording key. */
   readonly streamedPlays?: readonly StreamedPlays[];
   /** The playlists' entries other than Library songs (those are the Library's). */
   readonly playlisted: readonly MixPlaylistEntry[];

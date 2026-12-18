@@ -1,3 +1,4 @@
+import { recoverStreams } from "./db/streamedCounter.ts";
 import { sql } from "drizzle-orm";
 import * as Context from "effect/Context";
 import * as Data from "effect/Data";
@@ -43,7 +44,7 @@ export const migrateDatabase = (db: LibraryDatabase, bundle = migrations): void 
     const text =
       bundle.migrations[`m${String(entry.idx).padStart(4, "0")}` as keyof typeof bundle.migrations];
     if (text === undefined) throw new Error(`Missing migration: ${entry.tag}`);
-    return { when: entry.when, statements: text.split("--> statement-breakpoint") };
+    return { tag: entry.tag, when: entry.when, statements: text.split("--> statement-breakpoint") };
   });
   db.run(sql`CREATE TABLE IF NOT EXISTS __drizzle_migrations (
     id SERIAL PRIMARY KEY, hash text NOT NULL, created_at numeric)`);
@@ -57,6 +58,7 @@ export const migrateDatabase = (db: LibraryDatabase, bundle = migrations): void 
   db.transaction((tx) => {
     for (const migration of pending) {
       if (applied !== null && applied >= migration.when) continue;
+      if (migration.tag === "0084_stream_history") recoverStreams(tx);
       for (const statement of migration.statements) tx.run(sql.raw(statement));
       tx.run(
         sql`INSERT INTO __drizzle_migrations (hash, created_at) VALUES ('', ${migration.when})`,

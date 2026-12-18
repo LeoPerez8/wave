@@ -1800,6 +1800,8 @@ CREATE TABLE release_answers (
 );
 `;
 
+const m0084 = "DROP TABLE streamed_songs;";
+
 export default {
   journal: {
     entries: [
@@ -1927,6 +1929,7 @@ export default {
       { idx: 81, when: 1_798_804_800_000, tag: "0081_stream_evidence", breakpoints: true },
       { idx: 82, when: 1_798_891_200_000, tag: "0082_sound_streams", breakpoints: true },
       { idx: 83, when: 1_798_977_600_000, tag: "0083_release_answers", breakpoints: true },
+      { idx: 84, when: 1_799_064_000_000, tag: "0084_stream_history", breakpoints: true },
     ],
   },
   migrations: {
@@ -2014,5 +2017,6 @@ export default {
     m0081,
     m0082,
     m0083,
+    m0084,
   },
 };
