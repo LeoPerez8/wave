@@ -3,7 +3,7 @@ import { makeExternalStore } from "@wave/client/externalStore";
 import { useCallback, useEffect, useRef, type ComponentRef } from "react";
 import type { View } from "react-native";
 
-import { measureRectNow } from "@/motion/measureRect";
+import { measureRect } from "@/motion/measureRect";
 
 /**
  * Where selection mode's header and bar sit in the window now (Core's `SelectionChromeEdges`),
@@ -21,13 +21,15 @@ export const selectionChromeEdges = makeExternalStore<SelectionChromeEdges>({});
 export function useSelectionChromeEdge(edge: keyof SelectionChromeEdges) {
   const ref = useRef<ComponentRef<typeof View>>(null);
   const placed = useRef<number | undefined>(undefined);
+  // Measured after layout: the web canvas answers `measureInWindow` a moment later.
   const onLayout = useCallback(() => {
-    const rect = measureRectNow(ref.current);
-    const at = rect === undefined ? undefined : edge === "headerBottom" ? rect.bottom : rect.top;
-    placed.current = at;
-    if (selectionChromeEdges.get()[edge] !== at) {
-      selectionChromeEdges.set({ ...selectionChromeEdges.get(), [edge]: at });
-    }
+    void measureRect(ref.current).then((rect) => {
+      const at = rect === undefined ? undefined : edge === "headerBottom" ? rect.bottom : rect.top;
+      placed.current = at;
+      if (selectionChromeEdges.get()[edge] !== at) {
+        selectionChromeEdges.set({ ...selectionChromeEdges.get(), [edge]: at });
+      }
+    });
   }, [edge]);
   useEffect(
     () => () => {

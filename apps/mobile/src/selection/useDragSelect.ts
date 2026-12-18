@@ -22,7 +22,7 @@ import { usePanGesture } from "react-native-gesture-handler";
 
 import { grid } from "@/catalog/grid";
 import { useLocalisation } from "@/localisation/localisation";
-import { measureRectNow } from "@/motion/measureRect";
+import { measureRect, measureRectNow } from "@/motion/measureRect";
 
 import { keyedRows } from "./dragRows";
 import { selectToHereIn } from "./selectToHere";
@@ -98,6 +98,8 @@ export function useDragSelect<T>({
   const header = useRef(0);
   /** The view around the list (`SongList`'s gesture frame): its place in the window. */
   const frameRef = useRef<ComponentRef<typeof View>>(null);
+  /** Its place as last laid out, for when it can't be read at once (the web canvas). */
+  const framePlace = useRef<{ top: number; bottom: number } | undefined>(undefined);
   const finger = useRef({
     y: 0,
     height: 0,
@@ -191,7 +193,7 @@ export function useDragSelect<T>({
       const floor = Math.min(scroll, latest.current.scrollFloor);
       // The edge zones start under the selection header and above the selection bar, where
       // they cover the list (spec #2404, decision 5).
-      const rect = measureRectNow(frameRef.current);
+      const rect = measureRectNow(frameRef.current) ?? framePlace.current;
       const covered =
         rect === undefined ? { top: 0, bottom: 0 } : coveredEdges(rect, selectionChromeEdges.get());
       finger.current = { ...finger.current, y, covered, zoneSince: -1, lastTick: 0, floor };
@@ -222,9 +224,12 @@ export function useDragSelect<T>({
     ),
   );
 
-  /** The list's frame height, from its `onLayout`. */
+  /** The list's frame height and place in the window, from its `onLayout`. */
   const onLayout = useCallback((event: { nativeEvent: { layout: { height: number } } }) => {
     finger.current.height = event.nativeEvent.layout.height;
+    void measureRect(frameRef.current).then((rect) => {
+      framePlace.current = rect;
+    });
   }, []);
 
   /** The list header's height, from its `onLayout`: rows start under it. */
