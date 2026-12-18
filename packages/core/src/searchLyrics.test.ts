@@ -3,6 +3,7 @@ import { describe, test } from "node:test";
 
 import {
   findLyricMatch,
+  isSongTrack,
   lyricJumpStart,
   lyricLineTap,
   lyricResultTime,
@@ -148,6 +149,17 @@ describe("tapping a lyric result's time", () => {
       positionMs: 100_150,
       play: true,
     });
+  });
+
+  test("the current song is matched by either of its ids, as a row's tap may play either", () => {
+    // A streamed hit the Library has as a file: the file plays, under the Library's id.
+    assert.equal(isSongTrack("5", { libraryId: 5, videoId: "u7K72X4eo_s" }), true);
+    // A Library hit playing from its stream: the queue holds the YT Music id.
+    assert.equal(isSongTrack("yt:u7K72X4eo_s", { libraryId: 5, videoId: "u7K72X4eo_s" }), true);
+    assert.equal(isSongTrack("yt:u7K72X4eo_s", { libraryId: 5, videoId: null }), false);
+    assert.equal(isSongTrack("5", { libraryId: null, videoId: "u7K72X4eo_s" }), false);
+    assert.equal(isSongTrack("9", { libraryId: 5, videoId: "u7K72X4eo_s" }), false);
+    assert.equal(isSongTrack(null, { libraryId: 5, videoId: "u7K72X4eo_s" }), false);
   });
 });
 

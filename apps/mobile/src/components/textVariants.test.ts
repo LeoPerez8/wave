@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 
 import {
+  FOOTNOTE_SIZE,
   headerTitleStyle,
   COMPACT_TITLE_SCALE,
   TEXT_VARIANTS,
@@ -112,6 +113,10 @@ describe("text variants", () => {
       assert.equal(size, spec.fontSize, `${token}'s size`);
       assert.equal(line, spec.lineHeight, `${token}'s line height`);
     }
+  });
+
+  test("Footnote's size measured ahead of layout is global.css's", () => {
+    assert.ok(css.includes(`--text-footnote: ${FOOTNOTE_SIZE}px;`));
   });
 });
 

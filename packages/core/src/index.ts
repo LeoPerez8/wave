@@ -1477,6 +1477,7 @@ export type { SimilarArtistLink } from "./similarArtistLinks.ts";
 export type { SheetEvent, SheetPhase, SheetSpring, SheetStep } from "./sheetLifecycle.ts";
 export {
   artistSeparator,
+  isSongTrack,
   joinArtists,
   libraryFinder,
   libraryFinderSteps,
