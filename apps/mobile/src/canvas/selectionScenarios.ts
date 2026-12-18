@@ -1,6 +1,7 @@
 import { currentLocalisation } from "@/localisation/localisation";
 
 import { readLibrary as read } from "./libraryRead";
+import { releaseNoticeSaid } from "./releaseNoticeSaid";
 import type { UntargetedScenario } from "./scenarios";
 import { waitForControl } from "./waitFor";
 
@@ -74,7 +75,7 @@ export const DRAG_SELECT_SCENARIOS: readonly UntargetedScenario[] = Object.entri
  * Drag-select (A3) on an album's and a playlist's page: the page opens selecting with one song
  * checked (`library/dragSelectPreview.web.ts`), ready for the pointer's drag. `drag-album` opens
  * an album of two discs or more (the one whose first disc is shortest, so the drag can cross the
- * second disc's head on screen), its 2nd track checked; `drag-playlist` a new 20-song playlist of
+ * second disc's head on screen), its 2nd track checked, the release dates' notice already said; `drag-playlist` a new 20-song playlist of
  * the Library's first songs, its 2nd entry checked.
  */
 export const DRAG_SELECT_PAGE_SCENARIOS: readonly UntargetedScenario[] = [
@@ -99,6 +100,8 @@ export const DRAG_SELECT_PAGE_SCENARIOS: readonly UntargetedScenario[] = [
       }
       const album = albums.find((row) => row.id === (chosen?.id ?? albums[0]?.id));
       if (album === undefined) return;
+      // An album's page asks for its release dates, whose one-time notice would cover it.
+      await releaseNoticeSaid();
       openAlbum(album.id, album);
       const select = await waitForControl(() => window.waveCanvasSelect, "drag-album");
       // Row 0 is the first disc's head: row 2 is its 2nd track.

@@ -1,5 +1,5 @@
 import IconCheck from "@tabler/icons-react-native/IconCheck";
-import { ICON, RADIUS } from "@wave/core";
+import { ICON, RADIUS, type PlaylistMarkCell } from "@wave/core";
 import { View, type PressableProps } from "react-native";
 
 import { Text } from "@/components/Text";
@@ -28,8 +28,7 @@ type Props = {
    * The right cell (Add to Playlist's mark): a quiet check when the tap adds
    * nothing new, or what it adds ("+5"). Absent, the row has no right cell.
    */
-  trailing?:
-    { readonly kind: "check" } | { readonly kind: "adds"; readonly text: string } | undefined;
+  trailing?: PlaylistMarkCell | undefined;
   /** What screen readers read after the name, when it says more than [detail] ("adds 5"). */
   spokenDetail?: string | undefined;
   /** Actions for screen readers beyond a tap and a long press (Move up, Move down). */

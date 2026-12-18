@@ -1,5 +1,6 @@
 import type { LegendListRef } from "@legendapp/list/react-native";
 import {
+  coveredEdges,
   dragSelectTo,
   edgeScrollSpeed,
   endDragSelect,
@@ -7,15 +8,26 @@ import {
   type DragSelect,
 } from "@wave/core";
 import * as Haptics from "expo-haptics";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type RefObject } from "react";
-import { AccessibilityInfo } from "react-native";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  type ComponentRef,
+  type RefObject,
+} from "react";
+import { AccessibilityInfo, type View } from "react-native";
 import { usePanGesture } from "react-native-gesture-handler";
 
 import { grid } from "@/catalog/grid";
 import { useLocalisation } from "@/localisation/localisation";
+import { measureRect, measureRectNow } from "@/motion/measureRect";
 
+import { keyedRows } from "./dragRows";
 import { selectToHereIn } from "./selectToHere";
 import { currentSelection, dragSelectBegan, touchBegan } from "./selection";
+import { selectionChromeEdges } from "./selectionChromeEdges";
 import type { ListSelection } from "./useListSelection";
 
 /** How far the finger travels before a press on a row becomes a drag-select (a tap stays a tap). */
@@ -35,11 +47,6 @@ export interface DragSelectOptions<T> {
    */
   readonly selection: Pick<ListSelection<unknown>, "selecting" | "set">;
   /**
-   * What covers the list's edges (the selection header over its top, the selection bar over its
-   * bottom): the auto-scroll zones start inside them.
-   */
-  readonly covered: { readonly top: number; readonly bottom: number };
-  /**
    * The least scroll offset the edge auto-scroll goes up to: a list whose find field waits above
    * its head (pull down to find) passes its height, so selecting never pulls the field into view.
    * A list scrolled above it already stays where it is.
@@ -53,6 +60,10 @@ export interface DragSelectOptions<T> {
  * where it is; moving back returns rows to how they were. Held near the top or bottom edge, the
  * list scrolls by itself, faster the closer to the edge and the longer it's held, and the rows
  * passing under the finger keep changing. One light haptic plays as the drag starts, none per row.
+ * Each edge zone is one row high and starts where the list shows: under the selection header and
+ * above the selection bar where they float over it (`selectionChromeEdges`, measured as the drag
+ * starts, so a heading wrapped at large text moves the top zone down). The list's frame is the
+ * view given [frameRef].
  *
  * The list itself doesn't scroll by touch while selecting (`scrollEnabled` false): only through
  * the A–Z spine and this auto-scroll (with a search active, no spine: the edges only), and a pull
@@ -76,17 +87,28 @@ export function useDragSelect<T>({
   keyOf,
   canCheck,
   selection,
-  covered,
   scrollFloor = 0,
 }: DragSelectOptions<T>) {
-  const latest = useRef({ data, keyOf, canCheck, selection, covered, scrollFloor });
+  const latest = useRef({ data, keyOf, canCheck, selection, scrollFloor });
   useLayoutEffect(() => {
-    latest.current = { data, keyOf, canCheck, selection, covered, scrollFloor };
+    latest.current = { data, keyOf, canCheck, selection, scrollFloor };
   });
   const { strings } = useLocalisation();
   const drag = useRef<DragSelect<string> | null>(null);
   const header = useRef(0);
-  const finger = useRef({ y: 0, height: 0, zoneSince: -1, frame: 0, lastTick: 0, floor: 0 });
+  /** The view around the list (`SongList`'s gesture frame): its place in the window. */
+  const frameRef = useRef<ComponentRef<typeof View>>(null);
+  /** Its place as last laid out, for when it can't be read at once (the web canvas). */
+  const framePlace = useRef<{ top: number; bottom: number } | undefined>(undefined);
+  const finger = useRef({
+    y: 0,
+    height: 0,
+    covered: { top: 0, bottom: 0 },
+    zoneSince: -1,
+    frame: 0,
+    lastTick: 0,
+    floor: 0,
+  });
 
   /** The row under [y] (the finger's place in the list's frame), clamped to the list. */
   const rowAt = useCallback(
@@ -126,7 +148,7 @@ export function useDragSelect<T>({
       if (drag.current === null) return;
       const state = list.current?.getState();
       const f = finger.current;
-      const { top, bottom } = latest.current.covered;
+      const { top, bottom } = f.covered;
       const edges = { height: f.height - top - bottom, row: grid.row };
       const y = f.y - top;
       const inZone = edgeScrollSpeed(y, 0, edges) !== 0;
@@ -160,15 +182,8 @@ export function useDragSelect<T>({
   const begin = useCallback(
     (startY: number, y: number) => {
       const { data: rows, keyOf: key, canCheck: can } = latest.current;
-      const from = rowAt(startY);
-      const order = rows.map(key);
-      const items = new Map(rows.map((item) => [key(item), item]));
-      const step = startDragSelect(
-        currentSelection(),
-        order,
-        from,
-        can === undefined ? undefined : (k: string) => can(items.get(k)!),
-      );
+      const { order, canCheck: canCheckKey } = keyedRows(rows, key, can);
+      const step = startDragSelect(currentSelection(), order, rowAt(startY), canCheckKey);
       if (step === null) return;
       drag.current = step.drag;
       dragSelectBegan();
@@ -176,7 +191,12 @@ export function useDragSelect<T>({
       void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
       const scroll = list.current?.getState().scroll ?? 0;
       const floor = Math.min(scroll, latest.current.scrollFloor);
-      finger.current = { ...finger.current, y, zoneSince: -1, lastTick: 0, floor };
+      // The edge zones start under the selection header and above the selection bar, where
+      // they cover the list (spec #2404, decision 5).
+      const rect = measureRectNow(frameRef.current) ?? framePlace.current;
+      const covered =
+        rect === undefined ? { top: 0, bottom: 0 } : coveredEdges(rect, selectionChromeEdges.get());
+      finger.current = { ...finger.current, y, covered, zoneSince: -1, lastTick: 0, floor };
       moveTo(y);
       scrollFrames();
     },
@@ -204,9 +224,12 @@ export function useDragSelect<T>({
     ),
   );
 
-  /** The list's frame height, from its `onLayout`. */
+  /** The list's frame height and place in the window, from its `onLayout`. */
   const onLayout = useCallback((event: { nativeEvent: { layout: { height: number } } }) => {
     finger.current.height = event.nativeEvent.layout.height;
+    void measureRect(frameRef.current).then((rect) => {
+      framePlace.current = rect;
+    });
   }, []);
 
   /** The list header's height, from its `onLayout`: rows start under it. */
@@ -227,6 +250,7 @@ export function useDragSelect<T>({
 
   return {
     gesture,
+    frameRef,
     onLayout,
     onHeaderLayout,
     scrollEnabled: !selection.selecting,

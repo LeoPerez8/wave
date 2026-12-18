@@ -1,6 +1,7 @@
 import { selectToHere, type Selection } from "@wave/core";
 import type { AccessibilityActionInfo } from "react-native";
 
+import { keyedRows } from "./dragRows";
 import { currentSelection } from "./selection";
 
 /** A song row's TalkBack action while its list selects (decision 8). */
@@ -35,14 +36,8 @@ export function selectToHereIn<T>({
   readonly item: T;
   readonly set: (selection: Selection<string>) => void;
 }): number {
-  const order = rows.map(keyOf);
-  const items = canCheck === undefined ? null : new Map(rows.map((row) => [keyOf(row), row]));
-  const step = selectToHere(
-    currentSelection(),
-    order,
-    order.indexOf(keyOf(item)),
-    items === null || canCheck === undefined ? undefined : (key) => canCheck(items.get(key)!),
-  );
+  const { order, canCheck: canCheckKey } = keyedRows(rows, keyOf, canCheck);
+  const step = selectToHere(currentSelection(), order, order.indexOf(keyOf(item)), canCheckKey);
   if (step.changed.length > 0) set(step.selection);
   return step.selection.keys.size;
 }

@@ -310,7 +310,12 @@ export function SongList<T>({
         listView
       ) : (
         <GestureDetector gesture={dragSelect.gesture}>
-          <View className="flex-1" collapsable={false} onLayout={dragSelect.onLayout}>
+          <View
+            ref={dragSelect.frameRef}
+            className="flex-1"
+            collapsable={false}
+            onLayout={dragSelect.onLayout}
+          >
             {listView}
           </View>
         </GestureDetector>

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import {
+  coveredEdges,
   dragSelectTo,
   edgeScrollSpeed,
   endDragSelect,
@@ -227,5 +228,38 @@ describe("select to here (TalkBack's drag-select)", () => {
     const step = selectToHere(before, rows, 99);
     assert.deepEqual(step.changed, []);
     assert.equal(step.selection, before);
+  });
+});
+
+describe("the edges selection mode's chrome covers", () => {
+  // A list from 0 to 800 dp in the window.
+  const list = { top: 0, bottom: 800 };
+
+  test("the header over the list's top and the bar over its foot cover their overlap", () => {
+    // The header ends at 104 dp (status bar, a two-line heading at large text); the bar's top
+    // edge is 700 dp down.
+    assert.deepEqual(coveredEdges(list, { headerBottom: 104, barTop: 700 }), {
+      top: 104,
+      bottom: 100,
+    });
+  });
+
+  test("a list starting under the header, or ending above the bar, is not covered there", () => {
+    assert.deepEqual(coveredEdges({ top: 150, bottom: 650 }, { headerBottom: 104, barTop: 700 }), {
+      top: 0,
+      bottom: 0,
+    });
+    assert.deepEqual(coveredEdges({ top: 60, bottom: 720 }, { headerBottom: 104, barTop: 700 }), {
+      top: 44,
+      bottom: 20,
+    });
+  });
+
+  test("chrome not drawn (yet) covers nothing, and never more than the list", () => {
+    assert.deepEqual(coveredEdges(list, {}), { top: 0, bottom: 0 });
+    assert.deepEqual(coveredEdges(list, { headerBottom: 900, barTop: -10 }), {
+      top: 800,
+      bottom: 800,
+    });
   });
 });
