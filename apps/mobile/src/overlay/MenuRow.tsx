@@ -1,5 +1,5 @@
 import IconCheck from "@tabler/icons-react-native/IconCheck";
-import { ICON, RADIUS, disabledTone } from "@wave/core";
+import { ICON, RADIUS } from "@wave/core";
 import * as Haptics from "expo-haptics";
 import type { ReactNode } from "react";
 import { Pressable, View } from "react-native";
@@ -27,11 +27,6 @@ export type MenuRowProps = {
   divider?: boolean;
   /** Deletes something for good: the icon and label in the destructive colour. */
   destructive?: boolean;
-  /**
-   * Can't run now: drawn in the disabled tone, a touch does nothing, and screen readers hear it
-   * dimmed. Its [line] says why (Select to Here's "Everything between them is already selected").
-   */
-  disabled?: boolean;
   /** A short word on the row's right, in Footnote graphite, read after the label. */
   detail?: string | undefined;
   /** What screen readers add after the label (a sample menu's "only closes the menu"). */
@@ -96,7 +91,6 @@ export function MenuRow({
   onPress,
   divider = true,
   destructive = false,
-  disabled = false,
   detail,
   accessibilityHint,
   highlighted = false,
@@ -108,10 +102,7 @@ export function MenuRow({
   trailing,
 }: MenuRowProps) {
   const Icon = icon ?? ACTION_ICONS[action!];
-  const [tone, accent] = useThemeColor([
-    disabled ? disabledTone("glyph") : destructive ? "destructive" : "foreground",
-    "accent",
-  ]);
+  const [tone, accent] = useThemeColor([destructive ? "destructive" : "foreground", "accent"]);
   const lineInLabel = lineRead === "label" && line !== undefined;
   const where = destination?.line ?? null;
   const thumb = destination?.thumb ?? null;
@@ -122,10 +113,7 @@ export function MenuRow({
       accessibilityRole="button"
       accessibilityLabel={lineInLabel ? `${spoken}, ${line}` : spoken}
       accessibilityHint={lineInLabel ? accessibilityHint : (accessibilityHint ?? line)}
-      accessibilityState={
-        selected === undefined ? (disabled ? { disabled } : undefined) : { selected, disabled }
-      }
-      disabled={disabled}
+      accessibilityState={selected === undefined ? undefined : { selected }}
       onPress={() => {
         void Haptics.selectionAsync();
         onPress();
@@ -150,10 +138,7 @@ export function MenuRow({
         )}
         <View className="flex-1" style={{ paddingVertical: CELL / 2 }}>
           {where === null ? (
-            <Text
-              variant="body"
-              tone={disabled ? disabledTone("text") : destructive ? "destructive" : "foreground"}
-            >
+            <Text variant="body" tone={destructive ? "destructive" : "foreground"}>
               {label}
             </Text>
           ) : (

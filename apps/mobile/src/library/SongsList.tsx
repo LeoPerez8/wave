@@ -1,4 +1,3 @@
-import { useRangeOptions, useRangePreview } from "./rangePreview";
 import { useListScroll } from "@/lib/useListScroll";
 import { useScreenContent } from "@/lib/screenTiming";
 import { type LegendListRef } from "@legendapp/list/react-native";
@@ -22,6 +21,8 @@ import { perfMark, useRenderCount } from "@/perf/perf";
 import { playTrackIds } from "@/playback/actions";
 import type { ActionItems } from "@/playback/actionTargets";
 
+import { useDragSelectPreview } from "./dragSelectPreview.ts";
+import { useDragSelect } from "@/selection/useDragSelect";
 import { useListSelection } from "@/selection/useListSelection";
 
 import { FindFrame, FindHead, useFindInLegendList } from "./FindInPlaylist";
@@ -170,16 +171,16 @@ function PagedSongList({
     },
     [full],
   );
-  const rangeOptions = useRangeOptions(shownIds, found !== null);
-  const listSelection = useListSelection({
-    items: order.ids,
-    keyOf: songIdKey,
-    target,
-    // Select to Here follows the rows Find in Songs shows.
-    ...rangeOptions,
-  });
-  useRangePreview(listSelection, shownIds, full.has(shownIds[0]!) && full.has(shownIds[5]!));
+  const listSelection = useListSelection({ items: order.ids, keyOf: songIdKey, target });
   const { selection } = listSelection;
+  const dragSelect = useDragSelect({
+    list,
+    data: shownIds,
+    keyOf: songIdKey,
+    selection: listSelection,
+    covered: { top: 0, bottom: bottomInset },
+  });
+  useDragSelectPreview(listSelection, shownIds, shownIds.length > 0);
   const { nearScreen, onViewableItemsChanged } = useRowsNearScreen(
     shownIds,
     pages,
@@ -242,6 +243,7 @@ function PagedSongList({
         extraData={version}
         context={SONGS_CONTEXT}
         selection={listSelection}
+        dragSelect={dragSelect}
         onPlay={(id) => void playTrackIds(order.ids, missing, order.ids.indexOf(id), SONGS_CONTEXT)}
         onMenu={(id, options) => openTrackActionsById(id, options)}
         onSongSwipe={(id, shown) => runSummarySwipe(id, shown)}

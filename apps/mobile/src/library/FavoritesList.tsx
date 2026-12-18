@@ -237,18 +237,15 @@ function FavoriteRows({
   useScrollToTop(list);
   const bottomInset = useChromeInset();
   const selectable = useMemo(() => entries.filter(checkable), [entries]);
-  const spine = useSpine(spineKeys, list);
-  const find = useFindInLegendList(list, entries, entryText, true);
-  const { listProps } = useListScroll(find.initialOffset, true);
-  const { found, shown } = find;
   const listSelection = useListSelection({
     items: selectable,
     keyOf: favoriteEntryKey,
     target: tracksOf,
-    shown,
-    checkable,
-    searching: found !== null,
   });
+  const spine = useSpine(spineKeys, list);
+  const find = useFindInLegendList(list, entries, entryText, true);
+  const { listProps } = useListScroll(find.initialOffset, true);
+  const { found, shown } = find;
   const places = useMemo(() => new Map(entries.map((entry, index) => [entry, index])), [entries]);
   const selection = useMemo(
     (): SongListSelection<Entry> => ({

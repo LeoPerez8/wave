@@ -64,14 +64,27 @@ export function PlaylistEntry({
       haptic="selection"
       depth={0.015}
     >
-      <View className="flex-row items-center" style={{ height: grid.row, gap: CELL * 1.5 }}>
+      <View
+        className="flex-row items-center"
+        // A mark's line ("3 of 8 already here") wraps at large text rather than lose its end.
+        style={
+          trailing === undefined
+            ? { height: grid.row, gap: CELL * 1.5 }
+            : { minHeight: grid.row, gap: CELL * 1.5, paddingVertical: CELL / 2 }
+        }
+      >
         {selecting && <CheckCell checked={checked} />}
         <Mosaic paths={paths} size={CELL * 5} radius={RADIUS.badge} />
         <View className="flex-1">
           <Text variant="body" weight={500} numberOfLines={1}>
             {name}
           </Text>
-          <Text variant="body" tone="secondary" tabular numberOfLines={1}>
+          <Text
+            variant="body"
+            tone="secondary"
+            tabular
+            numberOfLines={trailing === undefined ? 1 : 2}
+          >
             {detail}
           </Text>
         </View>

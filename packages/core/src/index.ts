@@ -1067,19 +1067,25 @@ export type {
 export {
   allSelected,
   clearSelection,
-  extendSelection,
   isSelected,
   NO_SELECTION,
   selectAll,
   selectedCount,
   selectedInOrder,
   selectionOf,
-  selectionRange,
   toggleSelected,
   withSelectedKept,
 } from "./selection.ts";
-export type { Selection, SelectionRange, SelectionRangeKind } from "./selection.ts";
-export { selectionRangeLine } from "./selectionRangeLine.ts";
+export type { Selection } from "./selection.ts";
+export {
+  dragSelectTo,
+  edgeScrollSpeed,
+  endDragSelect,
+  startDragSelect,
+  type DragSelect,
+  type DragStep,
+  type EdgeScroll,
+} from "./dragSelect.ts";
 export {
   playlistPresence,
   playlistPresenceLine,

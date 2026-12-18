@@ -60,7 +60,8 @@ const stubs: Record<string, string> = {
     export const playlistNames = async () => [];
     export const addToPlaylist = () => {}, adjustPlaylistImage = () => {},
       createPlaylist = () => {}, currentPlaylists = () => {}, deletePlaylist = () => {},
-      pickPlaylistImage = () => {}, removePlaylistImage = () => {}, renamePlaylist = () => {};
+      pickPlaylistImage = () => {}, removePlaylistImage = () => {}, renamePlaylist = () => {},
+      playlistPresence = async () => new Map();
   `),
   "./ytLibraryImport": stubModule("export const forgetDeletedYtLibraryPlaylists = () => {};"),
 };

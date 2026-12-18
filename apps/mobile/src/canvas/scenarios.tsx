@@ -27,6 +27,7 @@ import { router } from "expo-router";
 import { grid } from "@/catalog/grid";
 import { COLLABORATION_SCENARIOS } from "./collaborationScenarios";
 import { SCREEN_SCENARIOS } from "./screenScenarios";
+import { DRAG_SELECT_SCENARIOS, PLAYLIST_PRESENCE_SCENARIOS } from "./selectionScenarios";
 import { waitForControl } from "./waitFor";
 
 /** The Library row each target rule picks; a rule without its row type fails to compile. */
@@ -62,22 +63,8 @@ export type CanvasScenario = UntargetedScenario | TargetedScenarios[CanvasTarget
 
 /** Every scenario uses the real route and the same openers as its controls. */
 export const CANVAS_SCENARIOS: readonly CanvasScenario[] = [
-  ...["playlist-loading", "playlist-one", "playlist-eight", "playlist-long", "range-start", "range-forward", "range-back", "range-done", "range-full", "range-search", "range-hidden", "range-skipped"].map((name): UntargetedScenario => ({
-    name, route: "/library/songs", target: null, shows: "Song selection and playlist membership (" + name + ").",
-    open: async () => {
-      if (!name.startsWith("playlist-")) return;
-      const { createPlaylist } = await import("@/library/playlists");
-      const { openAddToPlaylist } = await import("@/library/PlaylistSheets");
-      const rows = await read((store) => store.listSongs);
-      const first = name === "playlist-long" ? rows.reduce((a,b) => a.title.length > b.title.length ? a : b) : rows[0]!;
-      const songs = [first, ...rows.filter(row => row.id !== first.id).slice(0,7)].map(row => ({source: "library" as const, trackId: row.id}));
-      await createPlaylist("Domingo de manhã", []);
-      await createPlaylist("Na estrada", songs);
-      await createPlaylist("Acústicos", songs.slice(0,3));
-      const batch = name === "playlist-eight";
-      openAddToPlaylist({ title: batch ? currentLocalisation().strings.playlists.songs(songs.length) : first.title, songs: async () => name === "playlist-loading" ? new Promise<never>(() => {}) : batch ? songs : songs.slice(0,1) });
-    }
-  })),
+  ...PLAYLIST_PRESENCE_SCENARIOS,
+  ...DRAG_SELECT_SCENARIOS,
   ...SCREEN_SCENARIOS,
   ...COLLABORATION_SCENARIOS,
   {

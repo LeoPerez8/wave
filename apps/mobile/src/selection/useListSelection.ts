@@ -7,6 +7,7 @@ import type { ActionItems } from "@/playback/actionTargets";
 import {
   currentSelection,
   endSelectionOf,
+  setSelectionOf,
   startSelection,
   toggleInSelection,
   updateSelectionSource,
@@ -14,9 +15,6 @@ import {
   type SelectionPlace,
   type SelectionSource,
 } from "./selection";
-import { openSelectToHere, selectToHereNow } from "./selectToHere";
-
-const always = (): boolean => true;
 
 export interface ListSelection<T> {
   /** This list is in selection mode: rows show check cells and taps toggle. */
@@ -30,15 +28,8 @@ export interface ListSelection<T> {
   readonly toggle: (item: T) => void;
   /** Ends this list's selection if it owns the global selection. */
   readonly end: () => void;
-  /**
-   * While selecting, a long press on [item]: Select to Here's card (from the last checked row
-   * to it). Does nothing where the list has it off.
-   */
-  readonly rangeTo: (item: T) => void;
-  /** TalkBack's Select to Here: checks the range at once and announces the new count. */
-  readonly rangeNow: (item: T) => void;
-  /** Whether the list offers Select to Here (its rows add the TalkBack action). */
-  readonly ranges: boolean;
+  /** A drag-select's step: the checked keys now; [ending] when the finger lifts. */
+  readonly set: (selection: Selection<string>, ending?: boolean) => void;
 }
 
 /**
@@ -61,10 +52,6 @@ export function useListSelection<T>({
   lookup,
   place = "screen",
   selectAll = true,
-  shown,
-  checkable,
-  searching = false,
-  range = true,
 }: {
   items: readonly T[] | (() => readonly T[]);
   keyOf: (item: T) => string;
@@ -73,16 +60,6 @@ export function useListSelection<T>({
   place?: SelectionPlace | undefined;
   /** False hides Select All (Home, whose selection spans its sections). */
   selectAll?: boolean | undefined;
-  /**
-   * The rows as the list shows them, after its search and with those it can't check
-   * ([checkable] false), for Select to Here; [items] when absent.
-   */
-  shown?: readonly T[] | undefined;
-  checkable?: ((item: T) => boolean) | undefined;
-  /** A search narrows [shown]. */
-  searching?: boolean | undefined;
-  /** False leaves Select to Here out (Home and Search, whose rows cross sections). */
-  range?: boolean | undefined;
 }): ListSelection<T> {
   // A stable identity for this list, which no other list can share.
   const [owner] = useState(() => ({}));
@@ -100,16 +77,8 @@ export function useListSelection<T>({
       keyOf,
       target,
       selectAll,
-      range: range
-        ? {
-            shown: () =>
-              shown ?? (typeof items === "function" ? items() : items),
-            canSelect: checkable ?? always,
-            searching,
-          }
-        : undefined,
     }),
-    [items, keyOf, target, lookup, selectAll, range, shown, checkable, searching],
+    [items, keyOf, target, lookup, selectAll],
   );
 
   useEffect(() => () => endSelectionOf(owner), [owner]);
@@ -131,8 +100,10 @@ export function useListSelection<T>({
   );
   const toggle = useCallback((item: T) => toggleInSelection(keyOf(item)), [keyOf]);
   const end = useCallback(() => endSelectionOf(owner), [owner]);
-  const rangeTo = useCallback((item: T) => openSelectToHere(keyOf(item)), [keyOf]);
-  const rangeNow = useCallback((item: T) => selectToHereNow(keyOf(item)), [keyOf]);
+  const set = useCallback(
+    (next: Selection<string>, ending?: boolean) => setSelectionOf(owner, next, ending),
+    [owner],
+  );
   const isChecked = useCallback(
     (item: T) => selection !== null && isSelected(selection, keyOf(item)),
     [selection, keyOf],
@@ -140,17 +111,7 @@ export function useListSelection<T>({
 
   // One object per change, so rows can depend on it (`selectableRow`).
   return useMemo(
-    () => ({
-      selecting,
-      selection,
-      isChecked,
-      start,
-      toggle,
-      end,
-      rangeTo,
-      rangeNow,
-      ranges: range,
-    }),
-    [selecting, selection, isChecked, start, toggle, end, rangeTo, rangeNow, range],
+    () => ({ selecting, selection, isChecked, start, toggle, end, set }),
+    [selecting, selection, isChecked, start, toggle, end, set],
   );
 }

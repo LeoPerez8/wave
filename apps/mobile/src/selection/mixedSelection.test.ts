@@ -38,9 +38,7 @@ test("release tiles and song rows share marks, and selecting taps check instead 
       else checked.add(key);
     },
     end: () => undefined,
-    rangeTo: () => undefined,
-    rangeNow: () => undefined,
-    ranges: true,
+    set: () => undefined,
   };
   const open = () => assert.fail("selecting must not open or load the item");
   const row = () => selectableRow(release, ytAlbumSelectionOf(page), open, open);

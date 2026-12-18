@@ -40,9 +40,6 @@ export function useHomeSelection() {
     target,
     lookup: tiles.lookup,
     selectAll: false,
-
-    // Select to Here would cross sections; off for now.
-    range: false,
   });
 
   // One object per selection change, as `useListSelection` gives, so memoized sections keep it.
