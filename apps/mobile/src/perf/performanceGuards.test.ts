@@ -403,6 +403,16 @@ test("an album's, an artist's and a playlist's song lists stage their rows (#153
     assert.match(sources[file] ?? "", /<SongList[^>]*\n\s+stagedRows\n/, file);
 });
 
+test("no list follows its navigator's state to scroll to the top on a re-tap (#2399)", () => {
+  // expo-router's `useScrollToTop` reads the stack's state as it renders: each push onto the
+  // stack rendered the list under the new screen again. `useTabScrollToTop` reads it on the tap.
+  const followers = Object.entries(sources)
+    .filter(([, text]) => /\buseScrollToTop\b[^;]*from "expo-router"/s.test(text))
+    .map(([path]) => path);
+  assert.deepEqual(followers, []);
+  assert.ok(Object.values(sources).some((text) => /\buseTabScrollToTop\(/.test(text)));
+});
+
 test("artwork URIs come from the one helper (#726)", () => {
   assert.deepEqual(shared.fileUriCallers, listed(ARTWORK_URI_BUILDERS));
   assert.deepEqual(

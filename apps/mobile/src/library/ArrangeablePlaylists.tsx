@@ -1,7 +1,7 @@
 import { usePageListOffset } from "@/lib/useListScroll";
 import IconGripVertical from "@tabler/icons-react-native/IconGripVertical";
 import { ICON, playlistFindText, type PlaylistFindText, type PlaylistLayout } from "@wave/core";
-import { useScrollToTop } from "expo-router";
+import { useTabScrollToTop } from "@/lib/useTabScrollToTop";
 import {
   memo,
   useLayoutEffect,
@@ -10,9 +10,8 @@ import {
   useState,
   type ReactElement,
   type ReactNode,
-  type RefObject,
 } from "react";
-import { useWindowDimensions, View, type ScrollViewInstance } from "react-native";
+import { useWindowDimensions, View } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
 import Animated from "react-native-reanimated";
 
@@ -266,7 +265,7 @@ export const ArrangeablePlaylists = memo(function ArrangeablePlaylists({
   usePageListOffset(listDrag.drag.scroll, find.initialOffset, true);
   const { scrollRef } = listDrag;
   // The tab bar's second tap scrolls it to the top, as the other lists.
-  useScrollToTop(scrollRef as unknown as RefObject<ScrollViewInstance>);
+  useTabScrollToTop(scrollRef);
 
   const renderCell = (index: number) => {
     const playlist = shown[index];

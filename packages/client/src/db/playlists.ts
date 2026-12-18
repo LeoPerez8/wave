@@ -249,7 +249,14 @@ const entryItems = (db: LibraryDatabase, playlistId: number, scope: TrackScope) 
 type EntryItem = Awaited<ReturnType<ReturnType<typeof entryItems>["all"]>>[number];
 
 /**
- * [items] as a playlist lists them, an entry per step: a streamed one with its stored song
+ * Rows a step of the opening's working out takes: a row's work is a map lookup and an object,
+ * less than a step's own cost (a generator's resume and a clock read), as with a sort's
+ * comparisons (#1579). A few dozen still hold the thread well under a frame.
+ */
+const ROWS_PER_STEP = 32;
+
+/**
+ * [items] as a playlist lists them, `ROWS_PER_STEP` entries a step: a streamed one with its stored song
  * ([songOf]), a Library one with its track in [tracks]. An entry whose song can't be read, or
  * whose track isn't in the scope read, is left out.
  */
@@ -259,8 +266,9 @@ function* entriesSteps(
   tracks: ReadonlyMap<number, PlaylistTrack>,
 ): Generator<void, PlaylistEntry[]> {
   const entries: PlaylistEntry[] = [];
+  let rows = 0;
   for (const item of items) {
-    yield;
+    if (++rows % ROWS_PER_STEP === 0) yield;
     // Only a collaborative playlist's entries carry who added them.
     const adder = item.addedBy === null ? {} : { addedBy: item.addedBy };
     if (item.streamed) {
@@ -1698,8 +1706,9 @@ function* entriesTotalsSteps(entries: readonly PlaylistEntry[]): Generator<void,
   let durationMs = 0;
   let unavailableCount = 0;
   let unknownLengthCount = 0;
+  let rows = 0;
   for (const entry of entries) {
-    yield;
+    if (++rows % ROWS_PER_STEP === 0) yield;
     const entryMs = playlistEntryDurationMs(entry);
     durationMs += entryMs;
     if (!(entryMs > 0)) unknownLengthCount += 1;
@@ -1898,17 +1907,28 @@ export const readPlaylistOpening = (
     scope,
     row,
     items: entryItems(db, id, scope).all(),
+    // As stored: the steps decode only what changed since this playlist was last opened.
     songs: db
-      .select({
-        id: playlistItems.id,
-        song: sql`${playlistItems.ytSong}`.mapWith(readStoredSong),
-      })
+      .select({ id: playlistItems.id, stored: sql<string>`${playlistItems.ytSong}` })
       .from(playlistItems)
       .where(and(eq(playlistItems.playlistId, id), live, isNotNull(playlistItems.ytSong)))
       .all(),
     tracks: playlistTracks(db, id, undefined, scope),
   };
 };
+
+/**
+ * The stored songs of the playlists opened last, by entry, with the text each was decoded from
+ * (#2399): opening one again, as its screen does after the finger's rest built it or as its
+ * songs change, decodes only the entries whose stored song isn't the one decoded before. Compared
+ * by text, so it holds whatever wrote it, and on any database.
+ */
+const openedSongs = new Map<
+  number,
+  Map<number, { readonly stored: string; readonly song: StoredSong | null }>
+>();
+/** Playlists whose stored songs are kept: the one shown and the one before it. */
+const OPENED_KEPT = 2;
 
 /** What `readPlaylistOpening` read. */
 export type PlaylistOpening = ReturnType<typeof readPlaylistOpening>;
@@ -1922,25 +1942,37 @@ export interface OpenedPlaylist {
 
 /**
  * [opening]'s entries as `selectPlaylist` lists them, and their totals in the Library's scope,
- * worked out a row per step (#1452). [opening] is left as it was.
+ * worked out `ROWS_PER_STEP` rows a step (#1452), decoding only the stored songs that changed
+ * since it was last opened (`openedSongs`). [opening] is left as it was.
  */
 export function* playlistOpeningSteps(
   opening: PlaylistOpening,
 ): Generator<void, OpenedPlaylist | null> {
   if (opening === null) return null;
   const { scope, row } = opening;
-  countDecoded(row.id, opening.songs.length);
-  const songs = new Map<number, StoredSong | null>();
-  for (const { id, song } of opening.songs) {
-    yield;
-    songs.set(id, song);
+  const before = openedSongs.get(row.id);
+  const decoded = new Map<number, { readonly stored: string; readonly song: StoredSong | null }>();
+  let fresh = 0;
+  let rows = 0;
+  for (const { id, stored } of opening.songs) {
+    if (++rows % ROWS_PER_STEP === 0) yield;
+    const known = before?.get(id);
+    if (known !== undefined && known.stored === stored) decoded.set(id, known);
+    else {
+      fresh++;
+      decoded.set(id, { stored, song: readStoredSong(stored) });
+    }
   }
+  countDecoded(row.id, fresh);
+  openedSongs.delete(row.id);
+  openedSongs.set(row.id, decoded);
+  if (openedSongs.size > OPENED_KEPT) openedSongs.delete(openedSongs.keys().next().value!);
   const tracks = new Map<number, PlaylistTrack>();
   for (const { itemId, ...track } of opening.tracks) {
-    yield;
+    if (++rows % ROWS_PER_STEP === 0) yield;
     tracks.set(itemId, track);
   }
-  const items = yield* entriesSteps(opening.items, (id) => songs.get(id) ?? null, tracks);
+  const items = yield* entriesSteps(opening.items, (id) => decoded.get(id)?.song ?? null, tracks);
   return {
     row,
     items,

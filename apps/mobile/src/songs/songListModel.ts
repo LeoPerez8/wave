@@ -1,5 +1,5 @@
 import { artworkUri } from "@wave/client/artworkUri";
-import { songRowView, type SongListRowSource, type SongRowState } from "@wave/core";
+import { songRowShape, songRowView, type SongListRowSource, type SongRowState } from "@wave/core";
 
 /** Android resolves raw cover paths itself when binding a recycled row. */
 export function nativeSongRowPresentation(
@@ -143,6 +143,11 @@ export const createSongListModel = (limit = 256) => {
       const { key, recycleType, oneLine } = songRowView(source, state);
       return { key, recycleType, oneLine };
     },
+    /**
+     * The row's recycle type and height in lines alone (Core's `songRowShape`), for the list to
+     * pool and size every row before it draws any (#2399): no key, no text.
+     */
+    shape: songRowShape,
     /** [key] is the list's key for the row; the presentation's `rowKey` is it. */
     row(source: SongListRowSource, state: SongRowState = {}, key?: string): SongRowPresentation {
       const cacheKey = key ?? songRowView(source).key;
