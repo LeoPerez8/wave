@@ -26,12 +26,13 @@ import { LEGACY_ANSWER_PREFIX, LEGACY_ANSWERS, releaseAnswerStore } from "./rele
 
 import { typedReleaseDates } from "./typedReleaseDates";
 
+/** The old key-value rows of answers: the aggregate and the per-key ones. */
+const LEGACY_ROWS = "key = ? OR key GLOB ?";
+const LEGACY_PARAMS = [LEGACY_ANSWERS, `${LEGACY_ANSWER_PREFIX}*`];
 /**
  * The lookup's answers, by song (Core's `releaseAnswerKey`): provenance and durable retry
  * deadlines. A YT Music entry's date lives only here until the song is downloaded.
  */
-const LEGACY_ROWS = "key = ? OR key GLOB ?";
-const LEGACY_PARAMS = [LEGACY_ANSWERS, `${LEGACY_ANSWER_PREFIX}*`];
 const answers = releaseAnswerStore({
   readLegacyAsync: async (after, limit) => {
     // Through Storage first, which makes its table on a phone that never wrote a setting.
@@ -82,7 +83,7 @@ export const initializeReleaseAnswers = async (db: LibraryDatabase, reads: ReadC
       save: (key, answer) => saveReleaseAnswer(db, key, answer),
       remove: (key) => deleteReleaseAnswer(db, key),
       import: (entries) => importReleaseAnswers(db, entries),
-      turn: () => freeTurn("Release answers' start"),
+      freeTurn: () => freeTurn("Release answers' start"),
     }),
   );
 export const releaseAnswers = {

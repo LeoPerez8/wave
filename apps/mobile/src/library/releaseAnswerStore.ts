@@ -32,7 +32,7 @@ export interface ReleaseAnswerBackend {
   readonly remove: (key: string) => void;
   readonly import: (answers: readonly StoredAnswer[]) => void;
   /** Resolves on a free turn, between the old answers' chunks; none: at once. */
-  readonly turn?: () => Promise<void>;
+  readonly freeTurn?: () => Promise<void>;
 }
 
 /** Old answers read and parsed, or imported, in one turn. */
@@ -85,7 +85,6 @@ export const releaseAnswerStore = (storage: AnswerStorage) => {
         }
         return;
       }
-      const turn = database.turn ?? (() => Promise.resolve());
       const imported = new Map<string, ReleaseAnswer>();
       let aggregate: string | null = null;
       let found = false;
@@ -103,7 +102,7 @@ export const releaseAnswerStore = (storage: AnswerStorage) => {
         }
         if (page.length < MOVE_CHUNK) break;
         after = page[page.length - 1]![0];
-        await turn();
+        await database.freeTurn?.();
       }
       if (!found) {
         db.markMigrationComplete();
@@ -118,7 +117,7 @@ export const releaseAnswerStore = (storage: AnswerStorage) => {
         // any start.
         const entries = [...imported].map(([key, answer]) => ({ key, answer }));
         for (let from = 0; from < entries.length; from += MOVE_CHUNK) {
-          await turn();
+          await database.freeTurn?.();
           database.import(entries.slice(from, from + MOVE_CHUNK));
         }
         await storage.removeLegacyAsync();
