@@ -113,3 +113,19 @@ export const sortMenuFor =
     }
     return [...rows].map(([key, choices]) => ({ key, name: nameOf(language, key), choices }));
   };
+
+/** How a Sort card lays out its rows that carry pills: all inline, all stacked, or not yet known. */
+export type SortMenuLayout = "inline" | "stacked" | "pending";
+
+/**
+ * How a Sort card lays out its rows with pills (#2402), from how many lines each row's name takes
+ * beside its pills (undefined until measured): every row inline while every name fits on one
+ * line, else every row with its pills under its name, so no row splits apart from the others.
+ * One name that doesn't fit decides it at once; otherwise the card waits for every name.
+ */
+export const sortMenuLayout = (nameLines: readonly (number | undefined)[]): SortMenuLayout =>
+  nameLines.some((lines) => lines !== undefined && lines > 1)
+    ? "stacked"
+    : nameLines.includes(undefined)
+      ? "pending"
+      : "inline";

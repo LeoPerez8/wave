@@ -7,6 +7,7 @@ import {
   songSortLabelFor,
   songSortsFor,
   sortMenuFor,
+  sortMenuLayout,
   type SortMenuRow,
 } from "./index.ts";
 
@@ -114,4 +115,16 @@ test("release date reads like every other sort", () => {
     playlistSongSortLabelFor("pt-BR")({ key: "releaseDate", descending: false }),
     "Data de lançamento, mais antigas primeiro",
   );
+});
+
+test("a card keeps its rows inline only while every name fits on one line beside its pills", () => {
+  assert.equal(sortMenuLayout([1, 1, 1, 1]), "inline");
+  assert.equal(sortMenuLayout([1, 2, 1]), "stacked");
+  assert.equal(sortMenuLayout([1, 1, 3]), "stacked");
+  assert.equal(sortMenuLayout([]), "inline");
+});
+
+test("a card waits for every row's name before it picks, unless one already doesn't fit", () => {
+  assert.equal(sortMenuLayout([1, undefined, 1]), "pending");
+  assert.equal(sortMenuLayout([undefined, 2]), "stacked");
 });
