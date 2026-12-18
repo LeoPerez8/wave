@@ -33,16 +33,17 @@ import { typedReleaseDates } from "./typedReleaseDates";
 const LEGACY_ROWS = "key = ? OR key GLOB ?";
 const LEGACY_PARAMS = [LEGACY_ANSWERS, `${LEGACY_ANSWER_PREFIX}*`];
 const answers = releaseAnswerStore({
-  readLegacyAsync: async () => {
+  readLegacyAsync: async (after, limit) => {
     // Through Storage first, which makes its table on a phone that never wrote a setting.
-    await Storage.getItemAsync(LEGACY_ANSWERS);
+    if (after === null) await Storage.getItemAsync(LEGACY_ANSWERS);
     // Storage's own connection (expo-sqlite shares one per file, counting its users), read off
-    // the JS thread in one query: a `getItemAsync` per old key was thousands of calls (#2397).
+    // the JS thread a page a query, by the primary key: a `getItemAsync` per old key was
+    // thousands of calls (#2397).
     const kv = await openDatabaseAsync("ExpoSQLiteStorage");
     try {
       const rows = await kv.getAllAsync<{ key: string; value: string | null }>(
-        `SELECT key, value FROM storage WHERE ${LEGACY_ROWS}`,
-        LEGACY_PARAMS,
+        `SELECT key, value FROM storage WHERE (${LEGACY_ROWS}) AND key > ? ORDER BY key LIMIT ?`,
+        [...LEGACY_PARAMS, after ?? "", limit],
       );
       return rows.map(({ key, value }) => [key, value] as const);
     } finally {

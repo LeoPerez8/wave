@@ -23,15 +23,22 @@ const phone = (
   const legacyName = (name: string) =>
     name === "releaseDates.answers" || name.startsWith("releaseDates.answer.");
   let reads = 0;
+  let largest = 0;
   let removals = 0;
   return {
     data,
     removed,
     reads: () => reads,
+    largest: () => largest,
     removals: () => removals,
-    readLegacyAsync: async () => {
+    readLegacyAsync: async (after: string | null, limit: number) => {
       reads++;
-      return [...data].filter(([name]) => legacyName(name));
+      const page = [...data]
+        .filter(([name]) => legacyName(name) && (after === null || name > after))
+        .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+        .slice(0, limit);
+      largest = Math.max(largest, page.length);
+      return page;
     },
     removeLegacyAsync: async () => {
       removals++;
@@ -101,7 +108,7 @@ test("startup copies aggregate and per-key answers into SQLite before deleting o
   assert.deepEqual(store.read("overlap"), found);
 });
 
-test("a first start after an update moves thousands of old keys in one read, a statement per chunk and one delete", async () => {
+test("a first start after an update moves thousands of old keys a page and a statement per chunk, and one delete", async () => {
   // A delete per key held the JS thread 12 s on the first start of 1.85.0 (#2381); a read per
   // key, a statement per answer and a read back of all of them froze 1.88.0's for 5.3 s (#2397).
   const perKey: Record<string, ReleaseAnswer> = {};
@@ -115,14 +122,16 @@ test("a first start after an update moves thousands of old keys in one read, a s
       turns++;
     },
   });
-  assert.equal(storage.reads(), 1);
+  // A page of old rows a turn, never all of them in one task: 20,001 rows, then the empty end.
+  assert.equal(storage.reads(), 11);
+  assert.equal(storage.largest(), MOVE_CHUNK);
   // A statement per chunk of answers, each on its own free turn.
   assert.deepEqual(
     db.imported.map((chunk) => chunk.length),
     [...Array.from({ length: 10 }, () => MOVE_CHUNK), 1],
   );
-  // A free turn between the 10 chunks parsed, and before each of the 11 imported.
-  assert.equal(turns, 9 + 11);
+  // A free turn after each of the 10 full pages read, and before each of the 11 imports.
+  assert.equal(turns, 10 + 11);
   assert.equal(storage.removals(), 1);
   assert.deepEqual(db.reads, []);
   assert.equal(storage.data.size, 0);
