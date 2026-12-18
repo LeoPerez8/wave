@@ -1,11 +1,19 @@
 import { readReleaseAnswers, type ReleaseAnswer } from "@wave/core";
 
+/**
+ * The answers' old key-value storage, read and cleared whole: a call or a statement per old key
+ * held a weak phone's JS thread for seconds on the first start after an update (#2381, #2397).
+ */
 export interface AnswerStorage {
-  getAllKeysAsync(): Promise<string[]>;
-  getItemAsync(key: string): Promise<string | null>;
-  /** Deletes [keys] in one transaction: one write, not one per key. */
-  removeAllSync(keys: string[]): void;
+  /** Every old answer row, the aggregate and the per-key ones, as [name, value], in one read. */
+  readLegacyAsync(): Promise<readonly (readonly [name: string, value: string | null])[]>;
+  /** Deletes every old answer row in one statement, off the JS thread. */
+  removeLegacyAsync(): Promise<void>;
 }
+
+/** The old aggregate answers' key, and the prefix of the per-key ones. */
+export const LEGACY_ANSWERS = "releaseDates.answers";
+export const LEGACY_ANSWER_PREFIX = "releaseDates.answer.";
 
 export type { StoredReleaseAnswer as StoredAnswer } from "@wave/client/db/releaseDates";
 import type { StoredReleaseAnswer as StoredAnswer } from "@wave/client/db/releaseDates";
@@ -17,10 +25,13 @@ export interface ReleaseAnswerBackend {
   readonly save: (key: string, answer: ReleaseAnswer) => void;
   readonly remove: (key: string) => void;
   readonly import: (answers: readonly StoredAnswer[]) => void;
+  /** Resolves on a free turn, between the old answers' chunks; none: at once. */
+  readonly turn?: () => Promise<void>;
 }
 
-const LEGACY = "releaseDates.answers";
-const PREFIX = "releaseDates.answer.";
+/** Old answers parsed, or imported, in one turn. */
+export const MOVE_CHUNK = 2_000;
+
 const MIGRATION_MARKER = "\0release-answer-migration-v1";
 const MAX_MEMO = 2_000;
 const same = (a: ReleaseAnswer | undefined, b: ReleaseAnswer) =>
@@ -68,39 +79,38 @@ export const releaseAnswerStore = (storage: AnswerStorage) => {
         }
         return;
       }
-      const names = await storage.getAllKeysAsync();
-      const legacyNames = names.filter((name) => name === LEGACY || name.startsWith(PREFIX));
-      if (legacyNames.length === 0) {
+      const legacy = await storage.readLegacyAsync();
+      if (legacy.length === 0) {
         db.markMigrationComplete();
       } else {
+        const turn = database.turn ?? (() => Promise.resolve());
         const imported = new Map<string, ReleaseAnswer>();
-        const aggregate = await storage.getItemAsync(LEGACY);
-        if (aggregate !== null) {
-          for (const [key, answer] of Object.entries(readReleaseAnswers(aggregate)))
+        // The aggregate first: a per-key answer is newer and replaces it.
+        for (const [name, raw] of legacy) {
+          if (name !== LEGACY_ANSWERS || raw === null) continue;
+          for (const [key, answer] of Object.entries(readReleaseAnswers(raw)))
             imported.set(key, answer);
         }
-        const perKeyNames = legacyNames.filter((name) => name.startsWith(PREFIX));
-        const rawEntries = await Promise.all(
-          perKeyNames.map(async (name) => [name, await storage.getItemAsync(name)] as const),
-        );
-        for (const [name, raw] of rawEntries) {
-          if (raw === null) continue;
-          const key = name.slice(PREFIX.length);
-          const answer = readReleaseAnswers(raw)[""];
-          if (answer !== undefined) imported.set(key, answer);
+        const perKey = legacy.filter(([name]) => name.startsWith(LEGACY_ANSWER_PREFIX));
+        for (let from = 0; from < perKey.length; from += MOVE_CHUNK) {
+          if (from > 0) await turn();
+          for (const [name, raw] of perKey.slice(from, from + MOVE_CHUNK)) {
+            if (raw === null) continue;
+            const answer = readReleaseAnswers(raw)[""];
+            if (answer !== undefined) imported.set(name.slice(LEGACY_ANSWER_PREFIX.length), answer);
+          }
         }
-
+        // A statement a chunk, which commit before any old row is removed, and the marker only
+        // after they are: import is conflict-safe, so a restart in between repeats without
+        // overwriting newer rows. Nothing is read back: answers load on demand (`warm`), as on
+        // any start.
         const entries = [...imported].map(([key, answer]) => ({ key, answer }));
-        // The transaction commits before any old key is removed. Import is conflict-safe, so a
-        // restart after commit but during cleanup repeats without overwriting newer SQLite rows.
-        database.import(entries);
-        const persisted = entries.length ? await database.read(entries.map(({ key }) => key)) : [];
-        // If readback fails, leave the marker unset and old keys untouched; next launch retries.
+        for (let from = 0; from < entries.length; from += MOVE_CHUNK) {
+          await turn();
+          database.import(entries.slice(from, from + MOVE_CHUNK));
+        }
+        await storage.removeLegacyAsync();
         db.markMigrationComplete();
-        for (const { key, answer } of persisted) remember(key, answer);
-        // One transaction: a delete per key, each its own SQLite write, held the JS thread 12 s
-        // on a phone's first start with its old keys (#2381).
-        storage.removeAllSync(legacyNames);
       }
       for (const [key, answer] of values) {
         if (key === MIGRATION_MARKER) continue;

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { ReleaseAnswer } from "@wave/core";
 import {
+  MOVE_CHUNK,
   releaseAnswerStore,
   type ReleaseAnswerBackend,
   type StoredAnswer,
@@ -19,15 +20,24 @@ const phone = (
   for (const [key, answer] of Object.entries(perKey))
     data.set(`releaseDates.answer.${key}`, JSON.stringify({ "": answer }));
   const removed: string[] = [];
+  const legacyName = (name: string) =>
+    name === "releaseDates.answers" || name.startsWith("releaseDates.answer.");
+  let reads = 0;
+  let removals = 0;
   return {
     data,
     removed,
-    getAllKeysAsync: async () => [...data.keys()],
-    getItemAsync: async (key: string) => data.get(key) ?? null,
-    removeAllSync: (keys: string[]) => {
-      for (const key of keys) {
-        removed.push(key);
-        data.delete(key);
+    reads: () => reads,
+    removals: () => removals,
+    readLegacyAsync: async () => {
+      reads++;
+      return [...data].filter(([name]) => legacyName(name));
+    },
+    removeLegacyAsync: async () => {
+      removals++;
+      for (const name of [...data.keys()].filter(legacyName)) {
+        removed.push(name);
+        data.delete(name);
       }
     },
   };
@@ -85,44 +95,53 @@ test("startup copies aggregate and per-key answers into SQLite before deleting o
     "releaseDates.answer.overlap",
     "releaseDates.answers",
   ]);
+  // Nothing read back: answers load on demand, as on any later start.
+  assert.deepEqual(db.reads, []);
+  await store.warm(["overlap"], () => true);
   assert.deepEqual(store.read("overlap"), found);
 });
 
-test("startup removes thousands of old keys in one transaction, never a write per key", async () => {
-  // A synchronous delete per key held the JS thread 12 s on the first start of 1.85.0 (#2381).
+test("a first start after an update moves thousands of old keys in one read, a statement per chunk and one delete", async () => {
+  // A delete per key held the JS thread 12 s on the first start of 1.85.0 (#2381); a read per
+  // key, a statement per answer and a read back of all of them froze 1.88.0's for 5.3 s (#2397).
   const perKey: Record<string, ReleaseAnswer> = {};
-  for (let index = 0; index < 3000; index++) perKey[`song-${index}`] = found;
-  const storage = phone({}, perKey);
-  const batches: number[] = [];
-  const batched = {
-    getAllKeysAsync: storage.getAllKeysAsync,
-    getItemAsync: storage.getItemAsync,
-    removeAllSync: (keys: string[]) => {
-      batches.push(keys.length);
-      storage.removeAllSync(keys);
-    },
-    removeItemSync: () => assert.fail("a synchronous write per key"),
-  };
+  for (let index = 0; index < 20_000; index++) perKey[`song-${index}`] = found;
+  const storage = phone({ older: failed }, perKey);
   const db = database();
-  await releaseAnswerStore(batched).attach(db.backend);
-  assert.deepEqual(batches, [3000]);
+  let turns = 0;
+  await releaseAnswerStore(storage).attach({
+    ...db.backend,
+    turn: async () => {
+      turns++;
+    },
+  });
+  assert.equal(storage.reads(), 1);
+  // A statement per chunk of answers, each on its own free turn.
+  assert.deepEqual(
+    db.imported.map((chunk) => chunk.length),
+    [...Array.from({ length: 10 }, () => MOVE_CHUNK), 1],
+  );
+  // A free turn between the 10 chunks parsed, and before each of the 11 imported.
+  assert.equal(turns, 9 + 11);
+  assert.equal(storage.removals(), 1);
+  assert.deepEqual(db.reads, []);
   assert.equal(storage.data.size, 0);
-  assert.equal(db.rows.size, 3000);
+  assert.equal(db.rows.size, 20_001);
 });
 
-test("an interrupted cleanup reruns safely after the SQLite transaction committed", async () => {
+test("an interrupted cleanup reruns safely after the SQLite import committed", async () => {
   const storage = phone({ one: found, two: failed });
   const firstDb = database();
-  const interrupted: ReleaseAnswerBackend = {
-    ...firstDb.backend,
-    read: async () => {
-      throw new Error("process stopped after commit");
-    },
+  const remove = storage.removeLegacyAsync;
+  storage.removeLegacyAsync = async () => {
+    throw new Error("process stopped after commit");
   };
-  await assert.rejects(releaseAnswerStore(storage).attach(interrupted), /process stopped/);
+  await assert.rejects(releaseAnswerStore(storage).attach(firstDb.backend), /process stopped/);
   assert.equal(storage.data.has("releaseDates.answers"), true);
+  storage.removeLegacyAsync = remove;
   const restarted = releaseAnswerStore(storage);
   await restarted.attach(firstDb.backend);
+  await restarted.warm(["one", "two"], () => true);
   assert.deepEqual(restarted.get(), { one: found, two: failed });
   assert.equal(storage.data.size, 0);
   assert.equal(firstDb.imported.length, 2);
@@ -162,18 +181,12 @@ test("a write during the batched read wins over the older database value", async
   assert.deepEqual(store.peek("song"), { ...found, date: "1999" });
 });
 
-test("completed migration skips all later key-directory scans", async () => {
+test("completed migration skips all later reads of the old storage", async () => {
   const storage = phone();
-  let scans = 0;
-  const original = storage.getAllKeysAsync;
-  storage.getAllKeysAsync = async () => {
-    scans++;
-    return original();
-  };
   const db = database();
   await releaseAnswerStore(storage).attach(db.backend);
   await releaseAnswerStore(storage).attach(db.backend);
-  assert.equal(scans, 1);
+  assert.equal(storage.reads(), 1);
 });
 
 test("calls before attach return unknown or queue a write without throwing", async () => {
