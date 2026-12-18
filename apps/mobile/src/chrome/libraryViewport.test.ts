@@ -32,7 +32,7 @@ const [{ LibraryViewport }, { LibrarySurface }] = await loadWithStubs<
   "@/library/folderPhrase": stubModule("export const folderPhrase = () => 'Music'"),
   "@/library/hooks": stubModule(`
       export const useHome = () => ({}), useLibraryCounts = () => ({playlists:globalThis.__librarySurface.count}),
-      useScanRoots = () => [], useScanStatus = () => "done", useTrackCount = () => globalThis.__librarySurface.count;`),
+      useScanRoots = () => [], useScanStatus = () => "done", useNothingToShow = () => globalThis.__librarySurface.count === 0;`),
   "@/library/libraryShelf": stubModule(
     `export const libraryShelfTitleLongPress = {open:()=>globalThis.__librarySurface.calls.push("title")}, useLibraryShelf = () => globalThis.__librarySurface.shelf`,
   ),

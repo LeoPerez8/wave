@@ -6,7 +6,7 @@ import IconMusic from "@tabler/icons-react-native/IconMusic";
 import IconSettings from "@tabler/icons-react-native/IconSettings";
 import { homeItems, type HomeSectionId, type RecapPeriod } from "@wave/core";
 import { Link, useFocusEffect } from "expo-router";
-import { createContext, memo, use, useCallback, useState } from "react";
+import { createContext, memo, use, useCallback, useState, type ReactNode } from "react";
 import { Pressable, View, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -29,6 +29,7 @@ import {
 } from "@/home/homeOpening";
 import { useHomeContentDrawn } from "@/home/homeContentDrawn";
 import { useYtMusicEnabled } from "@/settings/ytMusic";
+import { useNothingToShow } from "@/library/hooks";
 import { startSavingHomeSnapshot } from "@/home/homeSnapshot";
 import { useHomeWorkSight } from "@/home/useHomeWorkSight";
 
@@ -63,6 +64,16 @@ function HomeLine({ children, top }: { children: string; top: number }) {
       {children}
     </Text>
   );
+}
+
+/**
+ * Home's empty state ([nothing]) when there is nothing to show (#2452): no
+ * song, playlist, play, favourite or followed artist, with YT Music off.
+ * Someone who only streams gets Home's sections ([children]). Its own
+ * component, so the counts it follows re-render only it.
+ */
+function HomeOpening({ nothing, children }: { nothing: ReactNode; children: ReactNode }) {
+  return useNothingToShow() ? nothing : children;
 }
 
 /** From Home's first render on, the app leaving saves what Home shows for the next cold start. */
@@ -128,62 +139,66 @@ function HomeContent({
   const selection = useHomeSelection();
   const endSelection = selection.end;
   useFocusEffect(useCallback(() => () => endSelection(), [endSelection]));
-  const { empty, nothingPlayed, ready } = homeOpeningState(home);
+  const { nothingPlayed, ready } = homeOpeningState(home);
   useScreenContent(ready);
   useHomeContentDrawn(ready, onDrawn);
   const arrangement = useHomeArrangement();
   return (
     <HomeDiscoverRowsProvider home={home}>
-      {empty && (
-        <>
-          <EmptyState
-            icon={IconMusic}
-            title={strings.home.emptyTitle}
-            message={strings.home.emptyMessage}
-          />
-          {/* Discover's Artist mixes grow from YouTube Music's chart while the Library is empty. */}
-          {homeItems(arrangement, { nothingPlayed, empty }).map((item) =>
-            typeof item === "string" ? null : HomeNativeSection &&
-              item.section === "upcoming-shows" ? (
-              <HomeNativeSection key={item.section} id={item.section} />
-            ) : (
-              <HomeSection key={item.section} id={item.section} home={home} selection={selection} />
-            ),
-          )}
-        </>
-      )}
-      {!empty && (
-        <>
-          <HomeRecap period={newRecap} />
-          {/* Sections with nothing to show draw nothing, so whichever shows first is pulled up. */}
-          <View style={newRecap === null ? FIRST_SECTION : undefined}>
-            <Added.Provider value={home.recentlyAdded}>
-              <Recent.Provider value={home.recentlyPlayed}>
-                <Most.Provider value={home.mostPlayed}>
-                  <Favorites.Provider value={home.favorites}>
-                    <HomeRows
-                      arrangement={arrangement}
-                      nothingPlayed={nothingPlayed}
-                      drawn={drawn}
-                      selection={selection}
-                    />
-                  </Favorites.Provider>
-                </Most.Provider>
-              </Recent.Provider>
-            </Added.Provider>
-          </View>
-          {/* Temporary entry to the glass spike (#4), kept until its numbers confirm the technique. */}
-          {__DEV__ && (
-            <Link href="/dev/glass" asChild>
-              <Pressable className="mt-12 self-center py-2">
-                <Text variant="footnote" tone="secondary">
-                  {DEV_GLASS_LABEL}
-                </Text>
-              </Pressable>
-            </Link>
-          )}
-        </>
-      )}
+      <HomeOpening
+        nothing={
+          <>
+            <EmptyState
+              icon={IconMusic}
+              title={strings.home.emptyTitle}
+              message={strings.home.emptyMessage}
+            />
+            {/* Discover's Artist mixes grow from YouTube Music's chart while the Library is empty. */}
+            {homeItems(arrangement, { nothingPlayed, empty: true }).map((item) =>
+              typeof item === "string" ? null : HomeNativeSection &&
+                item.section === "upcoming-shows" ? (
+                <HomeNativeSection key={item.section} id={item.section} />
+              ) : (
+                <HomeSection
+                  key={item.section}
+                  id={item.section}
+                  home={home}
+                  selection={selection}
+                />
+              ),
+            )}
+          </>
+        }
+      >
+        <HomeRecap period={newRecap} />
+        {/* Sections with nothing to show draw nothing, so whichever shows first is pulled up. */}
+        <View style={newRecap === null ? FIRST_SECTION : undefined}>
+          <Added.Provider value={home.recentlyAdded}>
+            <Recent.Provider value={home.recentlyPlayed}>
+              <Most.Provider value={home.mostPlayed}>
+                <Favorites.Provider value={home.favorites}>
+                  <HomeRows
+                    arrangement={arrangement}
+                    nothingPlayed={nothingPlayed}
+                    drawn={drawn}
+                    selection={selection}
+                  />
+                </Favorites.Provider>
+              </Most.Provider>
+            </Recent.Provider>
+          </Added.Provider>
+        </View>
+        {/* Temporary entry to the glass spike (#4), kept until its numbers confirm the technique. */}
+        {__DEV__ && (
+          <Link href="/dev/glass" asChild>
+            <Pressable className="mt-12 self-center py-2">
+              <Text variant="footnote" tone="secondary">
+                {DEV_GLASS_LABEL}
+              </Text>
+            </Pressable>
+          </Link>
+        )}
+      </HomeOpening>
     </HomeDiscoverRowsProvider>
   );
 }

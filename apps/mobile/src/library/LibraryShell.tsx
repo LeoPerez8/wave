@@ -3,7 +3,7 @@ import { useScreenContent } from "@/lib/screenTiming";
 import { useFocusEffect } from "expo-router";
 import { useCallback, type ReactNode } from "react";
 import IconStack2 from "@tabler/icons-react-native/IconStack2";
-import type { HomeSectionId } from "@wave/core";
+import { shownLibrarySections, type HomeSectionId } from "@wave/core";
 import { router } from "@/lib/timingRouter";
 
 import { Hairline } from "@/catalog/Hairline";
@@ -18,9 +18,9 @@ import { folderPhrase } from "@/library/folderPhrase";
 import {
   useHome,
   useLibraryCounts,
+  useNothingToShow,
   useScanRoots,
   useScanStatus,
-  useTrackCount,
 } from "@/library/hooks";
 import { libraryShelfTitleLongPress, useLibraryShelf } from "@/library/libraryShelf";
 import { promptForMusicFolder } from "@/library/promptForMusicFolder";
@@ -50,10 +50,12 @@ export function useLibraryEntries() {
   const { strings, language } = useLocalisation();
   const counts = useLibraryCounts();
   const invitesWaiting = useInvitesWaiting();
+  // Entries counting 0 stay hidden until they hold something; Playlists always shows (#2452).
+  const shown = shownLibrarySections(counts);
   return {
     language,
     entries: [
-      ...LIBRARY_SECTIONS.map((section) => ({
+      ...LIBRARY_SECTIONS.filter((section) => shown.includes(section.slug)).map((section) => ({
         id: section.slug,
         label: strings.tabs[section.slug],
         section,
@@ -77,9 +79,10 @@ export function useLibraryEntries() {
 function ScanState() {
   const { strings } = useLocalisation();
   const scanStatus = useScanStatus();
-  const trackCount = useTrackCount();
+  const nothing = useNothingToShow();
   const roots = useScanRoots();
-  const empty = scanStatus === "done" && trackCount === 0;
+  // Someone who only streams has playlists, plays or YT Music: no "No music found" for them.
+  const empty = scanStatus === "done" && nothing;
   return (
     <>
       <ScanProgressBanner />

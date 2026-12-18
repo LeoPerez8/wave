@@ -1,6 +1,7 @@
 import { useLocalisation } from "@/localisation/localisation";
 import {
   longListBurstPace,
+  nothingToShow,
   statsFacts,
   summedListeningTotals,
   type CollectionKind,
@@ -44,6 +45,8 @@ import {
   type SongRow,
 } from "@wave/client";
 import { knownPlaylists, listPlaylistsRemembered } from "./playlists";
+import { useFollowCountRead } from "./follows";
+import { useYtMusicEnabled } from "@/settings/ytMusic";
 import { appRuntime } from "./runtime";
 import {
   albumRowInMemory,
@@ -258,10 +261,6 @@ export const readCollectionSongs = (
 ): Promise<readonly SongRow[]> => appRuntime.runPromise(collectionSongsQuery(kind, id).read);
 
 const listSongs = storeQuery("songs", TRACKS, (store) => store.listSongs);
-const countTracks = storeQuery("trackCount", TRACKS, (store) => store.countTracks);
-
-/** Number of tracks in the library, or null before the first count arrives. */
-export const useTrackCount = (): number | null => useLibraryQuery<number | null>(countTracks, null);
 
 /** What the Library entries count: songs, playlists and Favorites. */
 const COUNTED: LibraryReads = { tracks: true, playlists: true, favorites: true };
@@ -593,6 +592,26 @@ export const useStatsFacts = (): StatsFacts | undefined => {
   );
 };
 
+/**
+ * Whether Home and the Library have nothing to show, so they show their empty
+ * state (Core's `nothingToShow`): no song, playlist, play (streamed included),
+ * favourite or followed artist, with YT Music off. False until each read answers.
+ */
+export const useNothingToShow = (): boolean => {
+  const counts = useLibraryCounts();
+  const sums = useLibraryQuery<ListeningSums | undefined>(readListeningSums, undefined);
+  const followedArtists = useFollowCountRead();
+  const ytMusic = useYtMusicEnabled();
+  return nothingToShow({
+    songs: counts?.songs,
+    playlists: counts?.playlists,
+    favorites: counts?.favorites,
+    followedArtists,
+    played: sums === undefined ? undefined : sums.lastPlayedAt !== null,
+    ytMusic,
+  });
+};
+
 export const usePlaylistGraveyard = (id: number) => {
   const query = useMemo(
     () =>
@@ -625,7 +644,6 @@ export const readyLibraryQueries: readonly LibraryQuery<unknown>[] = [
   listMissingSongs,
   listRoots,
   listExcludedFolders,
-  countTracks,
   // The Library's shelf shows Home's sections from Home's reads (#1353 keeps Home's own).
   readHomeAdded,
   readHomePlays,
