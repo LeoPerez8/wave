@@ -366,7 +366,6 @@ function AlbumTracks({ shown, openedIntegrated }: { shown: Shown; openedIntegrat
     data: items,
     ...DRAG_ROWS,
     selection: listSelection,
-    covered: { top: 0, bottom: bottomInset },
   });
   useDragSelectPreview({
     rows: items,

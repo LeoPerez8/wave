@@ -385,7 +385,6 @@ export function ArtistTabsList<S extends ArtistPageSong>({
     data: items,
     ...dragRowsThrough(selectedSong<S>, mixedItemKey),
     selection: page,
-    covered: { top: 0, bottom: bottomInset },
     // Selecting never pulls Find in artist into view.
     scrollFloor: found === null && !findInArtist.pinned ? findInArtist.openingOffset : 0,
   });
