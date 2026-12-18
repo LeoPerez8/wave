@@ -247,6 +247,7 @@ import {
   type LibrarySongSort,
   type PlaylistPlays,
   type PlaylistSong,
+  type PlaylistPresence,
   type MissingTrack,
   type FavoriteWithoutFile,
   type NewFavoriteWithoutFile,
@@ -401,6 +402,7 @@ import {
 } from "@wave/client/db/playlistImages";
 import {
   addToPlaylist,
+  selectPlaylistPresence,
   createPlaylist,
   deletePlaylist,
   movePlaylistItem,
@@ -1184,6 +1186,10 @@ export class LibraryStore extends Context.Service<
     ) => Effect.Effect<readonly string[], LibraryStoreError>;
     /** Deleted playlists' image files, returned once to delete. */
     readonly takeDeletedPlaylistImages: Effect.Effect<readonly string[], LibraryStoreError>;
+    /** How many of [songs] each playlist already holds (Core's `playlistPresence`). */
+    readonly playlistPresence: (
+      songs: readonly PlaylistSong[],
+    ) => Effect.Effect<ReadonlyMap<number, PlaylistPresence>, LibraryStoreError>;
     /** Appends the songs the playlist doesn't have yet (Core's `planPlaylistSongs`). */
     readonly addToPlaylist: (
       id: number,
@@ -2760,6 +2766,9 @@ const make = Effect.gen(function* () {
     takeDeletedPlaylistImages: writeAttempt("tidy deleted playlists' images", () =>
       takeDeletedPlaylistImages(db),
     ),
+
+    playlistPresence: (songs) =>
+      attempt("check the playlists for the songs", (db) => selectPlaylistPresence(db, songs)),
 
     addToPlaylist: (id, songs) =>
       writeAttempt("add to the playlist", () => addToPlaylist(db, id, songs, Date.now())),

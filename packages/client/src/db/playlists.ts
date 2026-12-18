@@ -16,6 +16,8 @@ import {
   placeEntries,
   planPlaylistSongs,
   playlistArtwork,
+  playlistPresence,
+  playlistSongKey,
   playlistEntryLinkSteps,
   playlistMosaic,
   readPlaylistEntrySong,
@@ -32,6 +34,7 @@ import {
   type PlaylistEntryLinks,
   type PlaylistItem,
   type PlaylistPlays,
+  type PlaylistPresence,
   type GraveyardItem,
   type PlaylistSong,
   type StoredPlaylistSong,
@@ -2323,3 +2326,23 @@ export const forgetGraveyardItems = (
     for (let i = 0; i < ids.length; i += INSERT_CHUNK)
       forget(and(removed, inArray(playlistItems.id, ids.slice(i, i + INSERT_CHUNK))));
   });
+
+/**
+ * Add to Playlist's check before the tap (Core's `playlistPresence`): how many of [songs] each
+ * live playlist already holds, by the same rule adding skips by (`heldAmong`, `playlistSongKey`).
+ * Playlists holding none are left out.
+ */
+export const selectPlaylistPresence = (
+  db: LibraryDatabase,
+  songs: readonly PlaylistSong[],
+): Map<number, PlaylistPresence> => {
+  if (songs.length === 0) return new Map();
+  const { playlists } = schema;
+  const ids = db.select({ id: playlists.id }).from(playlists).where(livePlaylist).all();
+  const held = new Map<number, string[]>();
+  for (const { id } of ids) {
+    const keys = heldAmong(db, id, songs).map(playlistSongKey);
+    if (keys.length > 0) held.set(id, keys);
+  }
+  return playlistPresence(songs.map(playlistSongKey), held);
+};

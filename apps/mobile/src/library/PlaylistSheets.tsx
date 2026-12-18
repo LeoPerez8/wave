@@ -7,11 +7,13 @@ import {
   keepAddToPlaylistOrder,
   nextPlaylistName,
   playlistPickerSubjectScrolls,
+  playlistPresenceLine,
   type Catalogue,
+  type PlaylistPresence,
   type PlaylistNameCheck,
   type PlaylistSong,
 } from "@wave/core";
-import { Fragment, useContext, useState } from "react";
+import { Fragment, useContext, useEffect, useState } from "react";
 import { StyleSheet, TextInput, View, useWindowDimensions } from "react-native";
 
 import { Text } from "@/components/Text";
@@ -43,6 +45,7 @@ import {
   knownPlaylists,
   pickPlaylistImage,
   playlistNames,
+  playlistPresence,
   removePlaylistImage,
   renamePlaylist,
 } from "./playlists";
@@ -218,7 +221,8 @@ function AddCard({ subject, close }: { subject: AddSubject; close: () => void })
     setChoices({ source: allPlaylists, rows: keepAddToPlaylistOrder(allPlaylists, choices.rows) });
   }
   const search = usePlaylistPickerSearch(choices.rows);
-  const { strings } = useLocalisation();
+  const { language, strings } = useLocalisation();
+  const presence = useSubjectPresence(subject, allPlaylists);
   const maxHeight = useContext(OverlayContentHeight);
   const { fontScale } = useWindowDimensions();
   const [headingHeight, setHeadingHeight] = useState(0);
@@ -293,7 +297,10 @@ function AddCard({ subject, close }: { subject: AddSubject; close: () => void })
             {(index > 0 || search.showNewPlaylist) && <Hairline />}
             <PlaylistEntry
               name={playlist.name}
-              detail={strings.playlists.songs(playlist.trackCount)}
+              {...presenceProps(
+                playlistPresenceLine(presence.get(playlist.id), language),
+                strings.playlists.songs(playlist.trackCount),
+              )}
               paths={playlist.thumbPaths}
               onPress={() => {
                 close();
@@ -306,6 +313,46 @@ function AddCard({ subject, close }: { subject: AddSubject; close: () => void })
     </>
   );
 }
+
+const NO_PRESENCE: ReadonlyMap<number, PlaylistPresence> = new Map();
+
+/**
+ * How many of [subject]'s songs each playlist already holds, checked after the card opens (it
+ * never waits for it, #1599) and again when the playlists change while it shows (an add from
+ * another phone). Empty until the first answer: the rows show their song counts.
+ */
+const useSubjectPresence = (
+  subject: AddSubject,
+  playlists: unknown,
+): ReadonlyMap<number, PlaylistPresence> => {
+  const [presence, setPresence] = useState(NO_PRESENCE);
+  useEffect(() => {
+    let live = true;
+    void subject
+      .songs()
+      .then((songs) => playlistPresence(songs))
+      .then(
+        (next) => {
+          if (live) setPresence(next);
+        },
+        // The marks are a hint: without them the rows keep their counts.
+        () => {},
+      );
+    return () => {
+      live = false;
+    };
+  }, [subject, playlists]);
+  return presence;
+};
+
+/** A playlist row's second line and right cell: its mark, or its song count when it holds none. */
+const presenceProps = (
+  mark: ReturnType<typeof playlistPresenceLine>,
+  count: string,
+): { detail: string; trailing?: NonNullable<typeof mark>["trailing"]; spokenDetail?: string } =>
+  mark === null
+    ? { detail: count }
+    : { detail: mark.line, trailing: mark.trailing, spokenDetail: mark.spoken };
 
 // ---------------------------------------------------------------------------
 // Flows

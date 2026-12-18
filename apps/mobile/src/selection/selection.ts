@@ -98,6 +98,20 @@ export const toggleInSelection = (key: string): void => {
   state.set(selectedCount(selection) === 0 ? IDLE : { ...current, selection });
 };
 
+/**
+ * A drag-select's step (Core's `dragSelectTo`): [owner]'s list shows [selection] now. An empty
+ * one keeps selection mode until the finger lifts ([ending]), as a last uncheck by tap ends it.
+ */
+export const setSelectionOf = (
+  owner: object,
+  selection: Selection<string>,
+  ending = false,
+): void => {
+  const current = state.get();
+  if (current.owner !== owner) return;
+  state.set(ending && selectedCount(selection) === 0 ? IDLE : { ...current, selection });
+};
+
 /** Checks every item of the selecting list. */
 export const selectAllInList = (): void => {
   const { owner, source } = state.get();

@@ -112,6 +112,18 @@ export const playlistsPtBr: typeof playlistsEn = {
   undo: "Desfazer",
   couldntRestore: "Não foi possível restaurar as músicas",
   songs,
+  presence: {
+    alreadyHere: "Já está aqui",
+    allAlreadyHere: "Todas já estão aqui",
+    someAlreadyHere: (present, total) =>
+      plural("pt-BR", present, {
+        zero: `${n(present)} de ${n(total)} já estão aqui`,
+        one: `${n(present)} de ${n(total)} já está aqui`,
+        other: `${n(present)} de ${n(total)} já estão aqui`,
+      }),
+    adds: (count) => `+${n(count)}`,
+    addsSpoken: (count) => `adiciona ${n(count)}`,
+  },
   unavailable: (count: number): string =>
     plural("pt-BR", count, {
       one: `${n(count)} indisponível`,

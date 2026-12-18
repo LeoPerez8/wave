@@ -6,9 +6,10 @@ import {
   type LegendListRenderItemProps,
 } from "@legendapp/list/react-native";
 import { AnimatedLegendList } from "@legendapp/list/reanimated";
-import { Fragment, useCallback, useMemo } from "react";
-import type { ComponentProps, ReactNode, Ref } from "react";
+import { Fragment, createElement, isValidElement, useCallback, useMemo } from "react";
+import type { ComponentProps, ComponentType, ReactNode, Ref } from "react";
 import { useWindowDimensions, View } from "react-native";
+import { GestureDetector } from "react-native-gesture-handler";
 import Animated from "react-native-reanimated";
 
 import { AlphabetSpine } from "@/catalog/AlphabetSpine";
@@ -20,6 +21,7 @@ import { SpineRow } from "@/library/SpineHead";
 import type { Spine } from "@/library/useSpine";
 import { heldAnimatedListScroll, heldListScroll } from "@/motion/HeldScrollLock";
 import { useRenderCount } from "@/perf/perf";
+import type { useDragSelect } from "@/selection/useDragSelect";
 import { useStagedCount } from "@/lib/stagedCount";
 import { listMounts } from "@wave/core";
 
@@ -60,6 +62,11 @@ export type SongListProps<T> = Omit<
      * starts sooner. The footer waits for the last row.
      */
     readonly stagedRows?: boolean;
+    /**
+     * Drag-select while selecting (`useDragSelect`): a drag over the rows checks them, and the
+     * list scrolls only through the spine and the edge auto-scroll.
+     */
+    readonly dragSelect?: ReturnType<typeof useDragSelect> | undefined;
   };
 
 /** A disc head's ⋯ button: a 48dp touch target, and the least height of the head's line. */
@@ -160,6 +167,8 @@ export function SongList<T>({
   lifted,
   extraData,
   stagedRows = false,
+  dragSelect,
+  ListHeaderComponent,
   ListFooterComponent,
   ...list
 }: SongListProps<T>) {
@@ -212,40 +221,66 @@ export function SongList<T>({
   const state = useMemo(() => ({ rows: rows.state, extraData }), [rows.state, extraData]);
   // Same props: the Reanimated list only drives its scroll view from the UI thread.
   const List = (animated ? AnimatedLegendList : LegendList) as typeof LegendList;
+  const listView = (
+    <List
+      // It stops scrolling while a long-pressed finger is held, in its scroll view (#1560).
+      renderScrollComponent={animated ? heldAnimatedListScroll : heldListScroll}
+      {...list}
+      scrollEnabled={dragSelect === undefined ? list.scrollEnabled : dragSelect.scrollEnabled}
+      data={given}
+      ListHeaderComponent={
+        dragSelect === undefined || ListHeaderComponent == null ? (
+          ListHeaderComponent
+        ) : (
+          // Drag-select finds the row under the finger below the header.
+          <View onLayout={dragSelect.onHeaderLayout}>
+            {isValidElement(ListHeaderComponent) ? (
+              ListHeaderComponent
+            ) : (
+              <HeaderOf component={ListHeaderComponent} />
+            )}
+          </View>
+        )
+      }
+      ListFooterComponent={given === data ? ListFooterComponent : null}
+      keyExtractor={keyExtractor}
+      renderItem={row}
+      extraData={state}
+      recycleItems
+      estimatedItemSize={grid.row}
+      getItemType={(item) => {
+        const entry = song(item);
+        if (entry === null) return `slot:${slotType?.(item) ?? "custom"}`;
+        if (isLead(entry)) return "leadSong";
+        // A one-line row recycles only into another, so a recycled row keeps its height.
+        const { recycleType, oneLine } = model.identity(entry.source, entry.state);
+        return oneLine ? `${recycleType}:oneLine` : recycleType;
+      }}
+      getFixedItemSize={(item, index) => {
+        const entry = song(item);
+        return entry === null
+          ? slotSize === undefined
+            ? grid.row
+            : slotSize(item)
+          : entry.source.kind === "discHeader"
+            ? discHeadHeight(index, fontScale)
+            : isLead(entry)
+              ? undefined
+              : songRowHeight(model.identity(entry.source, entry.state).oneLine, fontScale);
+      }}
+    />
+  );
   return (
     <>
-      <List
-        // It stops scrolling while a long-pressed finger is held, in its scroll view (#1560).
-        renderScrollComponent={animated ? heldAnimatedListScroll : heldListScroll}
-        {...list}
-        data={given}
-        ListFooterComponent={given === data ? ListFooterComponent : null}
-        keyExtractor={keyExtractor}
-        renderItem={row}
-        extraData={state}
-        recycleItems
-        estimatedItemSize={grid.row}
-        getItemType={(item) => {
-          const entry = song(item);
-          if (entry === null) return `slot:${slotType?.(item) ?? "custom"}`;
-          if (isLead(entry)) return "leadSong";
-          // A one-line row recycles only into another, so a recycled row keeps its height.
-          const { recycleType, oneLine } = model.identity(entry.source, entry.state);
-          return oneLine ? `${recycleType}:oneLine` : recycleType;
-        }}
-        getFixedItemSize={(item, index) => {
-          const entry = song(item);
-          return entry === null
-            ? slotSize === undefined
-              ? grid.row
-              : slotSize(item)
-            : entry.source.kind === "discHeader"
-              ? discHeadHeight(index, fontScale)
-              : isLead(entry)
-                ? undefined
-                : songRowHeight(model.identity(entry.source, entry.state).oneLine, fontScale);
-        }}
-      />
+      {dragSelect === undefined ? (
+        listView
+      ) : (
+        <GestureDetector gesture={dragSelect.gesture}>
+          <View className="flex-1" collapsable={false} onLayout={dragSelect.onLayout}>
+            {listView}
+          </View>
+        </GestureDetector>
+      )}
       {spine?.show && (
         <AlphabetSpine
           entries={spine.entries}
@@ -267,6 +302,11 @@ export function SongList<T>({
       )}
     </>
   );
+}
+
+/** A list header given as a component rather than an element. */
+function HeaderOf({ component }: { component: ComponentType }) {
+  return createElement(component);
 }
 
 /** How many of a song preview's rows mount in one frame: a row of Home's Favorites takes about 15 ms on the emulator. */

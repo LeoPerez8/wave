@@ -186,10 +186,13 @@ export function SelectionHeaderRow({ style }: { style?: StyleProp<ViewStyle> }) 
   const target = useSelectedTarget();
   const length = useSelectionLength(target);
   if (summary === null) return null;
+  // Songs say "12 selected" ("12 selecionadas"), albums with songs too; other kinds name themselves ("3 albums").
   const count =
-    target === null || target.kind === "track" || target.kind === "mixed"
-      ? strings.settings.selected(formatNumber(language, summary.count), summary.count)
-      : strings.library.kindCounts[target.kind](target.items.length);
+    target === null || target.kind === "track"
+      ? strings.library.selected(summary.count)
+      : target.kind === "mixed"
+        ? strings.settings.selected(formatNumber(language, summary.count), summary.count)
+        : strings.library.kindCounts[target.kind](target.items.length);
   const heading = selectionHeading(count, length, strings.library);
   return (
     <View
