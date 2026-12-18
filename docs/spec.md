@@ -922,8 +922,21 @@ asks for the physical pixels it shows, a mosaic's cover for half the side. The s
 never changes; Core's `sizedCoverUrls(url, pixels)` works out the sharper ones from it, best
 first, ending with the stored one. YouTube Music's image server takes the size in the address,
 up to the 1200 px downloads embed, and asks nothing when the stored cover is already as large.
-A video thumbnail goes from the smallest of maxres (720 px cropped), sd (480) and hq (360) that
-covers the size down to hq, and a cover up to 180 px (a list row) keeps its stored thumbnail.
+A video thumbnail is drawn only from its 16:9 sizes, cut to their centre square: YouTube's 4:3
+ones (hq, sd) carry black letterbox bars above and below (#2451). Over 180 px it goes from maxres
+down to hq720 (both 720 px cropped) and mq (180), and a cover up to 180 px (a list row) takes mq,
+which every video has; a stored 4:3 thumbnail shows as mq underneath (Core's `barlessCover`), and
+a song known only by its video stores mq (`videoCoverUrl`). Playback caches the same addresses
+(`streamedCoverUrls`).
+
+**A video's album cover (#2451).** Wherever a cover is a video's thumbnail, it shows the square
+cover of the album YT Music files the video under once that is known (Core's
+`streamedCoverShown`). The cover views ask for it the first time they draw such a thumbnail:
+the watch page, then the album page, one video at a time on free turns, so no screen's opening
+waits on it. The phone keeps what it found by video id (`catalog/videoAlbumCovers.ts`, not
+synced, the 2,000 newest), a video without an album too, so each video is looked up once; a
+lookup that fails (offline, YT Music off) is asked again on a later launch. Until then, and for
+a video without an album, the thumbnail's centre square shows.
 Spotify's 300 px album cover goes to its 640 px one when the size is over 300 px; other Spotify
 images and other hosts stay as they are. The stored cover shows underneath until a sharper one
 loads, and stays when none does, so a sharp cover needs the network or the ordinary image cache

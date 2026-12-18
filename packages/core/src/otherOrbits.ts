@@ -222,8 +222,9 @@ export interface OrbitCoverFound {
 
 /**
  * An orbit song card's cover: the owner's own ([found].library), else its
- * YouTube thumbnail, else the shared artwork lookup's ([found].lookedUp);
- * none while there's none of these.
+ * YouTube thumbnail (which the cover view shows as its album's square cover
+ * once found, else without bars: `streamedCoverShown`), else the shared
+ * artwork lookup's ([found].lookedUp); none while there's none of these.
  */
 export const orbitSongCover = (song: OrbitSong, found: OrbitCoverFound): string | undefined =>
   found.library ?? (song.videoId === null ? found.lookedUp : videoCoverUrl(song.videoId));

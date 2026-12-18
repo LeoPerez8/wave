@@ -2715,12 +2715,21 @@ export type {
 export { discoverMixesSection, savedDiscoverMix } from "./discoverMixesSection.ts";
 export type { DiscoverMixesSection } from "./discoverMixesSection.ts";
 export {
+  VIDEO_ALBUM_COVERS_KEPT,
+  barlessCover,
+  coverVideoId,
   hasArtworkUrl,
+  keepVideoAlbumCover,
+  readVideoAlbumCovers,
   sizedCoverUrls,
+  storedVideoAlbumCovers,
+  streamedCoverShown,
   streamedCoverUrl,
   streamedCoverUrls,
   streamedSongCover,
+  videoCoverUrl,
 } from "./streamedCover.ts";
+export type { VideoAlbumCovers } from "./streamedCover.ts";
 export { advisoryTag, explicitFromAdvisory, isExplicit, showsExplicitBadge } from "./explicit.ts";
 export type { ExplicitFlag } from "./explicit.ts";
 export {
