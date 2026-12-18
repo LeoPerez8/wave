@@ -1,7 +1,14 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { findLyricMatch, lyricJumpStart, lyricSnippetStart } from "./index.ts";
+import {
+  findLyricMatch,
+  lyricJumpStart,
+  lyricSearchWordsText,
+  lyricSnippetStart,
+  lyricsIndexText,
+  parseLyrics,
+} from "./index.ts";
 
 describe("findLyricMatch", () => {
   test("matches ordered contiguous words across punctuation, case and accents", () => {
@@ -81,6 +88,16 @@ describe("the found line's time", () => {
     assert.equal(match?.timeMs, null);
   });
 
+  test("a found line without a time gives null, and one sung at 0:00 gives 0", () => {
+    assert.equal(findLyricMatch("Untimed line\nAnother", "untimed line")?.timeMs, null);
+    assert.equal(findLyricMatch("[00:00.00]From the top", "from the top")?.timeMs, 0);
+  });
+
+  test("a repeated refrain gives the time it is first sung", () => {
+    const refrain = "[00:30.00]Hold on\n[01:10.50]Hold on\n[00:50.00]Something else";
+    assert.equal(findLyricMatch(refrain, "hold on")?.timeMs, 30_000);
+  });
+
   test("playing from a line starts 2 s before it, never before 0:00", () => {
     assert.equal(lyricJumpStart(102_150), 100_150);
     assert.equal(lyricJumpStart(1_000), 0);
@@ -112,5 +129,31 @@ describe("the found line's snippet", () => {
 
   test("no match starts at the line's start", () => {
     assert.equal(lyricSnippetStart(line, [], 10), 0);
+  });
+});
+
+describe("the lyrics index text", () => {
+  test("synced lyrics are kept as LRC that reads back with the same lines and times", () => {
+    const read = parseLyrics(
+      "[ar:Someone]\n[offset:+500]\n[00:12.40]Oh, a <00:12.90>tarde cai\n[01:42.15][02:30.00]Que amar é um deserto\n[01:42.15]e o resto",
+    );
+    const text = lyricsIndexText(read);
+    assert.ok(text !== null);
+    const lines = (lyrics: ReturnType<typeof parseLyrics>) =>
+      lyrics.kind === "synced" ? lyrics.lines.map(({ timeMs, text }) => ({ timeMs, text })) : [];
+    assert.deepEqual(lines(parseLyrics(text)), lines(read));
+    assert.equal(lines(read).length, 3);
+    assert.equal(findLyricMatch(text, "e o resto")?.timeMs, 101_650);
+  });
+
+  test("plain lyrics are kept as their lines, and no lyrics as nothing", () => {
+    assert.equal(lyricsIndexText(parseLyrics("One\n\nTwo")), "One\n\nTwo");
+    assert.equal(lyricsIndexText(parseLyrics("  ")), null);
+  });
+
+  test("the words the index holds are the lines without times", () => {
+    const synced = lyricsIndexText(parseLyrics("[00:01.00]Hold on\n[00:02.00]to me"))!;
+    assert.equal(lyricSearchWordsText(synced), "Hold on\nto me");
+    assert.equal(lyricSearchWordsText("Hold on\nto me"), "Hold on\nto me");
   });
 });

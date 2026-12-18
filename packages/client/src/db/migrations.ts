@@ -1800,6 +1800,12 @@ CREATE TABLE release_answers (
 );
 `;
 
+// The lyrics indexes keep synced lyrics as LRC, so a Lyrics result knows when its line is sung.
+// Rows written before stay searchable at version 0 until the background fill reads them again.
+const m0084 = `ALTER TABLE lyrics_search_index ADD COLUMN version integer NOT NULL DEFAULT 0;
+--> statement-breakpoint
+ALTER TABLE saved_lyrics_search_index ADD COLUMN version integer NOT NULL DEFAULT 0;`;
+
 export default {
   journal: {
     entries: [
@@ -1927,6 +1933,7 @@ export default {
       { idx: 81, when: 1_798_804_800_000, tag: "0081_stream_evidence", breakpoints: true },
       { idx: 82, when: 1_798_891_200_000, tag: "0082_sound_streams", breakpoints: true },
       { idx: 83, when: 1_798_977_600_000, tag: "0083_release_answers", breakpoints: true },
+      { idx: 84, when: 1_799_064_000_000, tag: "0084_lyrics_index_times", breakpoints: true },
     ],
   },
   migrations: {
@@ -2014,5 +2021,6 @@ export default {
     m0081,
     m0082,
     m0083,
+    m0084,
   },
 };

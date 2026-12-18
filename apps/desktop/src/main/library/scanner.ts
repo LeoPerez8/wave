@@ -7,11 +7,11 @@ import {
   isrcFromTag,
   gainTags,
   isVoiceNoteOrRecording,
+  lyricsIndexText,
   normalizeTrack,
   pickLyrics,
   scanPath,
   scanPathKey,
-  type Lyrics,
   type ScanFolder,
 } from "@wave/core";
 import type { LibraryDatabase } from "@wave/client/db/database";
@@ -49,14 +49,6 @@ export interface ScannerOptions {
   readonly quietMs?: number;
   readonly retryMs?: number;
 }
-
-/** The words Search finds a song by: its lyrics' lines, without times. */
-const plainText = (lyrics: Lyrics): string | null =>
-  lyrics.kind === "synced"
-    ? lyrics.lines.map((line) => line.text).join("\n")
-    : lyrics.kind === "unsynced"
-      ? lyrics.lines.join("\n")
-      : null;
 
 /**
  * [audio]'s sidecar `.lrc` text: `Song.lrc` beside `Song.mp3`, or `Song.mp3.lrc`, names matching
@@ -343,7 +335,7 @@ export const createScanner = ({
       }
       const tags = await readTags(file.path);
       if (rereadTags) upgraded.add(key);
-      const lyrics = plainText(
+      const lyrics = lyricsIndexText(
         pickLyrics({
           embedded: tags.lyrics ?? null,
           sidecar: await readSidecar(file.path, sidecars),
@@ -475,7 +467,7 @@ export const createScanner = ({
       const file = scanPath(await realpath(path).catch(() => path), platform);
       const info = await stat(file);
       const tags = await readTags(file);
-      const lyrics = plainText(
+      const lyrics = lyricsIndexText(
         pickLyrics({ embedded: tags.lyrics ?? null, sidecar: await readSidecar(file, new Map()) }),
       );
       const track = await trackOf(

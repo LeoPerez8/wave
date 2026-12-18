@@ -158,6 +158,45 @@ describe("local lyrics search index", () => {
     assert.equal(selectLyricsCandidates(db, "keep this phrase")[0]?.trackId, id);
   });
 
+  test("synced lyrics are kept as LRC and found by their words alone, as plain lyrics are", () => {
+    const synced = saveTrack("Synced");
+    const plain = saveTrack("Plain");
+    const lrc = "[00:12.400]Oh, a tarde cai\n[01:42.150]Que amar é um deserto";
+    keepLyricsSearchText(db, synced, lrc);
+    keepLyricsSearchText(db, plain, "Oh, a tarde cai\nQue amar é um deserto");
+    const words = (id: number) =>
+      db
+        .all<{ word: string }>(
+          sql`SELECT word FROM lyrics_search_words WHERE track_id = ${id} ORDER BY position`,
+        )
+        .map(({ word }) => word);
+
+    assert.equal(selectLyricsSearchText(db, synced), lrc);
+    assert.deepEqual(words(synced), words(plain));
+    assert.deepEqual(
+      selectLyricsCandidates(db, "amar e um deserto").map(({ trackId }) => trackId),
+      [synced, plain],
+    );
+    assert.deepEqual(selectLyricsCandidates(db, "01 42"), []);
+  });
+
+  test("rows written before lyrics kept their times stay found and are read once more", () => {
+    const old = saveTrack("Old");
+    keepLyricsSearchText(db, old, "Oh, a tarde cai");
+    db.run(sql`UPDATE lyrics_search_index SET version = 0`);
+
+    assert.deepEqual(selectLyricsCandidates(db, "tarde cai"), [
+      { trackId: old, lyrics: "Oh, a tarde cai" },
+    ]);
+    assert.deepEqual(selectLyricsIndexPage(db, 0, 20), [
+      { id: old, path: "/Music/Old.mp3", hasLyrics: true },
+    ]);
+    // Re-read as the same plain lyrics: the row is current now and leaves the pages.
+    keepLyricsSearchText(db, old, "Oh, a tarde cai");
+    assert.deepEqual(selectLyricsIndexPage(db, 0, 20), []);
+    assert.equal(selectLyricsCandidates(db, "tarde cai")[0]?.trackId, old);
+  });
+
   test("a Library song that lost its file is found by the stale-index sweep", () => {
     const id = saveTrack("Missing file");
     keepLyricsSearchText(db, id, "old local lyric");

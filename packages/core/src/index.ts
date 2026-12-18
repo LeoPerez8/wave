@@ -409,7 +409,13 @@ export type {
 } from "./playlists.ts";
 export { resolveRowSwipe, rowSwipeArmed } from "./rowGestures.ts";
 export type { RowSwipeSide, RowSwipeSides } from "./rowGestures.ts";
-export { currentLyricIndex, parseLyrics, pickLyrics } from "./lyrics.ts";
+export {
+  currentLyricIndex,
+  lyricSearchWordsText,
+  lyricsIndexText,
+  parseLyrics,
+  pickLyrics,
+} from "./lyrics.ts";
 export type { LyricLine, LyricWord, Lyrics, LyricsSources } from "./lyrics.ts";
 export { currentLyricWordIndex, karaokeLyricLines } from "./karaoke.ts";
 export type { KaraokeLyricLine } from "./karaoke.ts";

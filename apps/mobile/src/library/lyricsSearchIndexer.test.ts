@@ -2,8 +2,8 @@
 import assert from "node:assert/strict";
 import { beforeEach, describe, test } from "node:test";
 
-import { normalizeTrack, type Lyrics } from "@wave/core";
-import { desc, eq } from "drizzle-orm";
+import { findLyricMatch, normalizeTrack, type Lyrics } from "@wave/core";
+import { desc, eq, sql } from "drizzle-orm";
 import * as Effect from "effect/Effect";
 
 import { creditSplits } from "@wave/client/db/credits";
@@ -15,7 +15,12 @@ import {
   selectLyricsIndexTarget,
   selectStaleLyricsIndexPage,
 } from "@wave/client/db/lyricsSearchIndex";
-import { indexSavedLyrics, selectSavedLyricsSearchIndexPage } from "@wave/client/db/savedLyrics";
+import {
+  indexSavedLyrics,
+  keepSavedLyrics,
+  selectSavedLyricsCandidates,
+  selectSavedLyricsSearchIndexPage,
+} from "@wave/client/db/savedLyrics";
 import { saveBatch } from "@wave/client/db/save";
 import * as schema from "@wave/client/db/schema";
 import { openTestDatabase, type TestDatabase } from "@wave/client/testing";
@@ -97,6 +102,55 @@ describe("lyrics Search indexer", () => {
     assert.equal(selectLyricsSearchText(db, id), "keep the phrase");
     assert.equal(selectLyricsCandidates(db, "the phrase").length, 1);
   });
+  test("synced lyrics are indexed with their times, so a found line knows when it is sung", async () => {
+    const id = saveTrack("Synced");
+    lyricsOnDisk.set("/Music/Synced.mp3", {
+      kind: "synced",
+      lines: [
+        { timeMs: 12_400, text: "Oh, a tarde cai" },
+        { timeMs: 102_150, text: "Que amar é um deserto" },
+      ],
+    });
+
+    await indexer().fill();
+
+    const [candidate] = selectLyricsCandidates(db, "amar e um deserto");
+    assert.equal(candidate?.trackId, id);
+    assert.equal(findLyricMatch(candidate!.lyrics, "amar e um deserto")?.timeMs, 102_150);
+  });
+
+  test("songs indexed before lyrics kept their times are read once more, found all along", async () => {
+    const id = saveTrack("Old");
+    keepLyricsSearchText(db, id, "Oh, a tarde cai");
+    keepSavedLyrics(db, "saved-video", {
+      kind: "found",
+      lyrics: { synced: true, text: "[00:05.00]Saved refrain" },
+    });
+    db.run(sql`UPDATE lyrics_search_index SET version = 0`);
+    db.run(sql`UPDATE saved_lyrics_search_index SET version = 0`);
+    lyricsOnDisk.set("/Music/Old.mp3", {
+      kind: "synced",
+      lines: [{ timeMs: 12_400, text: "Oh, a tarde cai" }],
+    });
+    const turns: string[] = [];
+    const found: number[] = [];
+    const run = indexer(async (name) => {
+      turns.push(name);
+      found.push(selectLyricsCandidates(db, "tarde cai").length);
+    });
+
+    await run.fill();
+    await run.fill();
+
+    assert.deepEqual(reads, ["/Music/Old.mp3"]);
+    assert.ok(found.every((count) => count === 1));
+    assert.ok(turns.includes("lyrics search index: songs"));
+    assert.ok(turns.includes("lyrics search index: saved lyrics"));
+    const [candidate] = selectLyricsCandidates(db, "tarde cai");
+    assert.equal(findLyricMatch(candidate!.lyrics, "tarde cai")?.timeMs, 12_400);
+    assert.equal(selectSavedLyricsCandidates(db, "saved refrain")[0]?.videoId, "saved-video");
+  });
+
   test("a file whose lyrics read as empty is read once, not on every Library change", async () => {
     saveTrack("Blank");
     const run = indexer();

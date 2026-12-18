@@ -1099,6 +1099,8 @@ export const savedLyricsSearchIndex = sqliteTable("saved_lyrics_search_index", {
     .primaryKey()
     .references(() => savedLyrics.videoId, { onDelete: "cascade" }),
   lyrics: text("lyrics").notNull(),
+  /** `LYRICS_INDEX_VERSION` when written; older rows are read again in the background. */
+  version: integer("version").notNull().default(0),
 });
 
 export const savedLyricsSearchWords = sqliteTable(
@@ -1154,6 +1156,8 @@ export const lyricsSearchIndex = sqliteTable("lyrics_search_index", {
     .primaryKey()
     .references(() => tracks.id, { onDelete: "cascade" }),
   lyrics: text("lyrics").notNull(),
+  /** `LYRICS_INDEX_VERSION` when written; older rows are read again in the background. */
+  version: integer("version").notNull().default(0),
 });
 
 /** Word positions are indexed for contiguous lyric phrase candidate lookup. */

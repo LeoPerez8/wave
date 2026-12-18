@@ -5,10 +5,11 @@
  * the store tests.
  */
 import type { SavedLyrics } from "@wave/core";
-import { and, asc, eq, gt, isNotNull, isNull, sql, inArray } from "drizzle-orm";
+import { and, asc, eq, gt, isNotNull, isNull, lt, or, sql, inArray } from "drizzle-orm";
 
 import type { LibraryDatabase } from "./database.ts";
 import {
+  LYRICS_INDEX_VERSION,
   keepLyricsWords,
   selectLyricsWordCandidates,
   type LyricsWordIndex,
@@ -70,7 +71,11 @@ export const forgetSavedLyrics = (db: LibraryDatabase, videoIds: readonly string
   }
 };
 
-/** A bounded page of existing found lyrics whose Search index has not been built yet. */
+/**
+ * A bounded page of found lyrics whose Search index has not been built yet, or
+ * was built before its current version (`LYRICS_INDEX_VERSION`). Read from the
+ * database alone: the saved text is already LRC when synced.
+ */
 export const selectSavedLyricsSearchIndexPage = (
   db: LibraryDatabase,
   afterVideoId: string,
@@ -87,7 +92,7 @@ export const selectSavedLyricsSearchIndexPage = (
         gt(saved.videoId, afterVideoId),
         isNotNull(saved.lyrics),
         sql`trim(${saved.lyrics}) <> ''`,
-        isNull(index.videoId),
+        or(isNull(index.videoId), lt(index.version, LYRICS_INDEX_VERSION)),
       ),
     )
     .orderBy(asc(saved.videoId))
@@ -96,7 +101,7 @@ export const selectSavedLyricsSearchIndexPage = (
     .filter((row): row is SavedLyricsCandidate => row.lyrics !== null);
 };
 
-/** Indexes found lyrics that predate the saved-lyrics Search index migration. */
+/** Indexes found lyrics the saved-lyrics Search index lacks or holds at an older version. */
 export const indexSavedLyrics = (db: LibraryDatabase, candidate: SavedLyricsCandidate): void =>
   keepLyricsWords(db, SAVED_LYRICS, candidate.videoId, candidate.lyrics);
 
