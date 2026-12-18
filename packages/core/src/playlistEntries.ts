@@ -501,10 +501,11 @@ export type StoredPlaylistSong =
 
 /** The song stored as [stored] (`writePlaylistEntrySong`), or null when nothing readable is. */
 export const readPlaylistEntrySong = (stored: string): StoredPlaylistSong | null => {
-  const song = readPlaylistYtSong(stored);
-  if (song !== null) return { source: "stream", song };
+  // Parsed once: an imported playlist's thousands of unsearched entries were parsed twice (#2399).
   const value = parseStoredObject(stored);
   if (value === null) return null;
+  const song = readPlaylistYtSongValue(value);
+  if (song !== null) return { source: "stream", song };
   if (value["unsearched"] === true) {
     const listed = readListedSong(value);
     return listed === null ? null : { source: "unsearched", song: listed };

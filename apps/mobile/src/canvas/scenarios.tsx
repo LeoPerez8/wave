@@ -9,6 +9,7 @@ import {
   type CanvasScenarioEntry,
   type CanvasTargetRule,
   type DjMood,
+  type SongSort,
 } from "@wave/core";
 import type { AlbumRow, ArtistRow, PlaylistRow, SongRow } from "@wave/client";
 import { readLibrary as read } from "./libraryRead";
@@ -26,7 +27,8 @@ import { openSearch } from "@/search/queryRequest";
 import { router } from "expo-router";
 import { grid } from "@/catalog/grid";
 import { COLLABORATION_SCENARIOS } from "./collaborationScenarios";
-import { SCREEN_SCENARIOS } from "./screenScenarios";
+import type { LastPlayedHistory } from "./lastPlayedFixture";
+import { releaseNoticeSaid, SCREEN_SCENARIOS } from "./screenScenarios";
 import { waitForControl } from "./waitFor";
 
 /** The Library row each target rule picks; a rule without its row type fails to compile. */
@@ -59,6 +61,10 @@ type TargetedScenarios = {
 };
 
 export type CanvasScenario = UntargetedScenario | TargetedScenarios[CanvasTargetRule];
+
+/** Favorites' Last played, oldest first and newest first. */
+const OLDEST_PLAYED: SongSort = { key: "lastPlayed", descending: false };
+const NEWEST_PLAYED: SongSort = { key: "lastPlayed", descending: true };
 
 /** Every scenario uses the real route and the same openers as its controls. */
 export const CANVAS_SCENARIOS: readonly CanvasScenario[] = [
@@ -122,6 +128,71 @@ export const CANVAS_SCENARIOS: readonly CanvasScenario[] = [
       );
     },
   },
+  {
+    name: "favorites-sort-card-open",
+    shows: "Favorites' Sort card under its button: Last played after Date starred, Oldest leading.",
+    route: "/library/favorites",
+    target: null,
+    open: async () => {
+      await releaseNoticeSaid();
+      await openFavoritesSortCard();
+    },
+  },
+  {
+    name: "favorites-sort-card-last-played",
+    shows: "Favorites' Sort card with Last played, Oldest checked.",
+    route: "/library/favorites",
+    target: null,
+    open: async () => {
+      await releaseNoticeSaid();
+      setSongSort("favorites", OLDEST_PLAYED);
+      await openFavoritesSortCard();
+    },
+  },
+  lastPlayedScenario(
+    "oldest",
+    "Favorites by Last played, oldest first: Never played's head and its songs on top, each played song's date on the right.",
+    "played",
+  ),
+  lastPlayedScenario(
+    "newest",
+    "Favorites by Last played, newest first: Played first, Never played at the end.",
+    "played",
+    NEWEST_PLAYED,
+  ),
+  lastPlayedScenario(
+    "just-now",
+    "Oldest first while open: the oldest song just played keeps its place, its date says just now.",
+    "played",
+    OLDEST_PLAYED,
+    async () => {
+      await playedHeadShown();
+      const { playOldestNow } = await import("./lastPlayedFixture");
+      await playOldestNow();
+    },
+  ),
+  lastPlayedScenario(
+    "files",
+    "Oldest first with favorites without a file: one by its video, one by its recording key.",
+    "files",
+  ),
+  lastPlayedScenario(
+    "never",
+    "Oldest first with no counted play: one Never played group.",
+    "never",
+  ),
+  lastPlayedScenario(
+    "search",
+    "Oldest first, searching Favorites: groups kept, a group with no match left out.",
+    "played",
+    OLDEST_PLAYED,
+    () => findInFavorites("Muse"),
+  ),
+  lastPlayedScenario(
+    "imported",
+    "Oldest first with BlackPlayer's imported plays: estimated dates years back.",
+    "imported",
+  ),
   {
     name: "discover-card-open",
     shows: "Adjust recommendations' card from Home's title: its sliders, then Mood with none on.",
@@ -220,6 +291,65 @@ const visible = (element: HTMLElement): boolean => {
   return rect.width > 0 && rect.height > 0 && rect.bottom > 0 && rect.top < innerHeight;
 };
 const buttons = () => [...document.querySelectorAll<HTMLElement>('[role="button"]')];
+
+/**
+ * Favorites under Last played, `favorites-last-played-<name>`, over [history], the listening
+ * history `lastPlayedFixture` gives the snapshot's favorites.
+ */
+function lastPlayedScenario(
+  name: string,
+  shows: string,
+  history: LastPlayedHistory,
+  sort: SongSort = OLDEST_PLAYED,
+  then?: () => Promise<void>,
+): CanvasScenario {
+  return {
+    name: `favorites-last-played-${name}`,
+    shows,
+    route: "/library/favorites",
+    target: null,
+    open: async () => {
+      await releaseNoticeSaid();
+      const { lastPlayedFixture } = await import("./lastPlayedFixture");
+      await lastPlayedFixture(history);
+      setSongSort("favorites", sort);
+      await then?.();
+    },
+  };
+}
+
+/** Once Last played's Played head shows: its plays are read and the list is up. */
+const playedHeadShown = async (): Promise<void> => {
+  const head = currentLocalisation().strings.library.lastPlayedGroups.played("").trim();
+  await waitFor(() =>
+    document.body.innerText.toUpperCase().includes(head.toUpperCase()) ? true : null,
+  );
+};
+
+/**
+ * Types [query] in Favorites' search field, as the keyboard would, once Last played's groups are
+ * up: the list mounts again when its plays arrive, which would clear an earlier query.
+ */
+const findInFavorites = async (query: string): Promise<void> => {
+  await playedHeadShown();
+  const input = await waitFor(() => document.querySelector("input") ?? undefined);
+  input.focus();
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(input, query);
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+};
+
+/** Favorites' Sort card under its button, as a tap opens it. */
+const openFavoritesSortCard = async (): Promise<void> => {
+  if ((await read((store) => store.listFavoriteEntries)).length === 0) return;
+  const { language, strings } = currentLocalisation();
+  const sort = settingSongSortNow("favorites");
+  const label = strings.library.sortButton(songSortLabelFor(language)(sort));
+  const element = await waitFor(() => button(label));
+  await anchored(element, () =>
+    openSortMenu(songSortsFor("favorites"), sort, (chosen) => setSongSort("favorites", chosen)),
+  );
+};
+
 /** Discover's card from Home's title, as its tap opens it, with Magic Queue's [moods] on. */
 const openDiscoverCard = async (moods: readonly DjMood[]): Promise<void> => {
   magicQueueMoods.set(moods);

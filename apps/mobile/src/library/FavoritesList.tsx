@@ -4,17 +4,27 @@ import { type LegendListRef } from "@legendapp/list/react-native";
 import IconStar from "@tabler/icons-react-native/IconStar";
 import {
   favoriteEntryKey,
+  favoriteLastPlayed,
+  favoriteLastPlayedLabel,
   favoriteSpineKeys,
+  formatNumber,
+  lastPlayedGroups,
+  sameSongSort,
   sortFavoriteEntries,
   type FavoriteEntry,
+  type FavoritePlays,
+  type LastPlayedGroup,
   type RowMenuAction,
+  type SongSort,
 } from "@wave/core";
 import type { FavoriteRow } from "@wave/client";
-import { useScrollToTop } from "expo-router";
-import { useCallback, useMemo, useRef, type ReactElement } from "react";
+import { useTabScrollToTop } from "@/lib/useTabScrollToTop";
+import { useCallback, useMemo, useRef, useState, type ReactElement } from "react";
 import { View } from "react-native";
 
-import { grid } from "@/catalog/grid";
+import { CatalogLine } from "@/catalog/CatalogLine";
+import { CELL, grid } from "@/catalog/grid";
+import { SECTION_HEAD } from "@/catalog/sectionHead";
 import { useChromeInset } from "@/chrome/chrome";
 import { EmptyState } from "@/components/EmptyState";
 import { useLocalisation, currentLocalisation } from "@/localisation/localisation";
@@ -39,7 +49,7 @@ import { unstarFavoritesWithoutFile } from "./favorites";
 import { FavoritesExportLine } from "./FavoritesExportLine";
 import { entryText, FindFrame, FindHead, useFindInLegendList } from "./FindInPlaylist";
 import { SpineHead } from "./SpineHead";
-import { useFavoriteEntries } from "./hooks";
+import { useFavoriteEntries, useFavoritePlays } from "./hooks";
 import { LibraryReadFeedback } from "./LibraryReadFeedback";
 import { SongSortButton } from "./SongSortButton";
 import { useSongSort } from "./songSort";
@@ -51,6 +61,26 @@ import { useSpine } from "./useSpine";
 const FAVORITES_CONTEXT = { kind: "favorites", id: null } as const;
 
 type Entry = FavoriteEntry<FavoriteRow>;
+
+/** A Last played group's head (`lastPlayedGroups`), a row of its own in the list. */
+interface GroupHead {
+  readonly head: LastPlayedGroup;
+}
+
+/** A row of the list: a favorite, or under Last played a group's head. */
+type Item = Entry | GroupHead;
+
+const isHead = (item: Item): item is GroupHead => "head" in item;
+
+/**
+ * A group head's height: a label head (`SECTION_HEAD`), with the first section's 24dp lead under
+ * the list's head instead of 40dp.
+ */
+const groupHeadHeight = (first: boolean): number =>
+  first ? SECTION_HEAD - CELL * 2 : SECTION_HEAD;
+
+const itemKey = (item: Item): string =>
+  isHead(item) ? `group:${item.head.kind}` : favoriteEntryKey(item);
 
 const NO_KEYS: readonly string[] = [];
 const NO_ENTRIES: readonly Entry[] = [];
@@ -90,7 +120,9 @@ const favoriteRow = (entry: Entry): SongListEntry => {
 const shownRows = new WeakMap<Entry, SongListEntry>();
 
 /** [favoriteRow], kept per entry as read: the list asks for rows on every layout. */
-const shownRow = (entry: Entry): SongListEntry => {
+const shownRow = (item: Item): SongListEntry | null => {
+  if (isHead(item)) return null;
+  const entry = item;
   let shown = shownRows.get(entry);
   if (shown === undefined) {
     shown = favoriteRow(entry);
@@ -184,9 +216,22 @@ export function FavoritesList({ empty }: { empty: string }) {
   const { strings } = useLocalisation();
   const starred = useFavoriteEntries();
   const sort = useSongSort("favorites");
+  const byLastPlayed = sort.key === "lastPlayed";
+  const plays = useFavoritePlays(byLastPlayed);
+  const orderPlays = useOrderPlays(plays, sort);
   const entries = useMemo(
-    () => (starred === undefined ? undefined : sortFavoriteEntries(starred, sort)),
-    [starred, sort],
+    () =>
+      starred === undefined || (byLastPlayed && orderPlays === undefined)
+        ? undefined
+        : sortFavoriteEntries(starred, sort, lastPlayedFrom(orderPlays)),
+    [starred, sort, byLastPlayed, orderPlays],
+  );
+  const lastPlayed = useMemo(
+    (): LastPlayedView | null =>
+      byLastPlayed && orderPlays !== undefined
+        ? { sort, order: orderPlays, plays: plays ?? orderPlays }
+        : null,
+    [byLastPlayed, sort, orderPlays, plays],
   );
   // Download (Core's `favoritesDownload`): every favorite without a file and every starred
   // missing song, under the Favorites group; there only while some favorite has no file.
@@ -205,6 +250,7 @@ export function FavoritesList({ empty }: { empty: string }) {
   return (
     <FavoriteRows
       entries={entries}
+      lastPlayed={lastPlayed}
       spineKeys={favoriteSpineKeys(entries, sort) ?? NO_KEYS}
       header={
         <>
@@ -223,18 +269,89 @@ export function FavoritesList({ empty }: { empty: string }) {
   );
 }
 
+/** [plays] read for each favorite (Core's `favoriteLastPlayed`); none when there are none. */
+const lastPlayedFrom =
+  (plays: FavoritePlays | undefined) =>
+  (entry: Entry): number | undefined =>
+    plays === undefined ? undefined : favoriteLastPlayed(entry, plays);
+
+/**
+ * The plays the list's order comes from: those read when the sort was chosen or the screen
+ * opened, kept while it stays open, so a song that just played keeps its place (its line says
+ * "just now"); it moves when Favorites opens again.
+ */
+const useOrderPlays = (
+  plays: FavoritePlays | undefined,
+  sort: SongSort,
+): FavoritePlays | undefined => {
+  const [kept, setKept] = useState<{ sort: SongSort; plays: FavoritePlays } | null>(null);
+  const current = kept !== null && sameSongSort(kept.sort, sort);
+  if (plays !== undefined && !current) setKept({ sort, plays });
+  return current ? kept.plays : plays;
+};
+
+/** Last played's list: its sort, the plays it was ordered by, and the latest ones for the lines. */
+interface LastPlayedView {
+  readonly sort: SongSort;
+  readonly order: FavoritePlays;
+  readonly plays: FavoritePlays;
+}
+
+/** [shown] (found or all, in order) with Last played's group heads between its runs. */
+const withGroupHeads = (shown: readonly Entry[], view: LastPlayedView | null): readonly Item[] => {
+  if (view === null) return shown;
+  const groups = lastPlayedGroups(shown, view.sort, lastPlayedFrom(view.order));
+  return groups.flatMap(({ kind, count, from }): Item[] => [
+    { head: { kind, count, from } },
+    ...shown.slice(from, from + count),
+  ]);
+};
+
+/**
+ * The rows' songs ([shownRow]). Under Last played a played song's row says how long ago it last
+ * played on the right, in its length's place (Core's `favoriteLastPlayedLabel`), from the latest
+ * plays: a song that just played says "just now" where it stands. TalkBack reads it in the row.
+ */
+const useLabelledRows = (view: LastPlayedView | null): ((item: Item) => SongListEntry | null) => {
+  const { strings } = useLocalisation();
+  return useMemo(() => {
+    if (view === null) return shownRow;
+    // Read once the list asks for its first row, so every row of these plays counts from it.
+    let now: number | undefined;
+    const labelled = new WeakMap<Entry, SongListEntry>();
+    return (item: Item) => {
+      const shown = shownRow(item);
+      if (shown === null || isHead(item)) return shown;
+      let row = labelled.get(item);
+      if (row === undefined) {
+        now ??= Date.now();
+        const trailingLabel = favoriteLastPlayedLabel(item, view.plays, now, strings);
+        row =
+          trailingLabel === undefined
+            ? shown
+            : { ...shown, state: { ...shown.state, trailingLabel } };
+        labelled.set(item, row);
+      }
+      return row;
+    };
+  }, [view, strings]);
+};
+
 /** The favorites' rows, with Find in Playlist above the head and the A–Z spine for name sorts. */
 function FavoriteRows({
   entries,
+  lastPlayed,
   spineKeys,
   header,
 }: {
   entries: readonly Entry[];
+  lastPlayed: LastPlayedView | null;
   spineKeys: readonly string[];
   header: ReactElement;
 }) {
+  const { strings, language } = useLocalisation();
   const list = useRef<LegendListRef>(null);
-  useScrollToTop(list);
+  useTabScrollToTop(list);
   const bottomInset = useChromeInset();
   const selectable = useMemo(() => entries.filter(checkable), [entries]);
   const listSelection = useListSelection({
@@ -247,22 +364,49 @@ function FavoriteRows({
   const { listProps } = useListScroll(find.initialOffset, true);
   const { found, shown } = find;
   const places = useMemo(() => new Map(entries.map((entry, index) => [entry, index])), [entries]);
+  const rows = useMemo(() => withGroupHeads(shown, lastPlayed), [shown, lastPlayed]);
   const selection = useMemo(
-    (): SongListSelection<Entry> => ({
-      ...listSelection,
-      toggle: (entry) => {
-        if (checkable(entry)) listSelection.toggle(entry);
+    (): SongListSelection<Item> => ({
+      selecting: listSelection.selecting,
+      isChecked: (item) => !isHead(item) && listSelection.isChecked(item),
+      toggle: (item) => {
+        if (!isHead(item) && checkable(item)) listSelection.toggle(item);
       },
-      start: (entry) => {
-        if (checkable(entry)) listSelection.start(entry);
+      start: (item) => {
+        if (!isHead(item) && checkable(item)) listSelection.start(item);
       },
-      checkable,
+      checkable: (item) => !isHead(item) && checkable(item),
     }),
     [listSelection],
   );
   const onPlay = useCallback(
-    (entry: Entry) => playFavorites(entries, places.get(entry)),
+    (item: Item) => {
+      if (!isHead(item)) playFavorites(entries, places.get(item));
+    },
     [entries, places],
+  );
+  const onMenu = useCallback((item: Item, options: MenuOptions) => {
+    if (!isHead(item)) openFavoriteActions(item, options);
+  }, []);
+  const onSongSwipe = useCallback((item: Item, action: RowMenuAction) => {
+    if (!isHead(item)) swipeFavorite(item, action);
+  }, []);
+  const songRow = useLabelledRows(lastPlayed);
+  const renderSlot = useCallback(
+    ({ item, index }: { item: Item; index: number }) => {
+      if (!isHead(item)) return null;
+      const { kind, count } = item.head;
+      const label = strings.library.lastPlayedGroups[kind](formatNumber(language, count));
+      return (
+        <View
+          className="justify-end"
+          style={{ height: groupHeadHeight(index === 0), paddingBottom: CELL }}
+        >
+          <CatalogLine header>{label}</CatalogLine>
+        </View>
+      );
+    },
+    [strings, language],
   );
 
   return (
@@ -273,14 +417,22 @@ function FavoriteRows({
         keyboardDismissMode="on-drag"
         ref={list}
         className="flex-1"
-        data={shown}
-        keyExtractor={favoriteEntryKey}
-        song={shownRow}
+        data={rows}
+        keyExtractor={itemKey}
+        song={songRow}
+        // A row's "ago" changes with the plays, not with anything SongList follows: it re-renders
+        // its rows when the labels do, so a song that just played says "just now" in its place.
+        extraData={songRow}
         context={FAVORITES_CONTEXT}
         selection={selection}
         onPlay={onPlay}
-        onMenu={openFavoriteActions}
-        onSongSwipe={swipeFavorite}
+        onMenu={onMenu}
+        onSongSwipe={onSongSwipe}
+        renderSlot={renderSlot}
+        slotType={() => "lastPlayedGroup"}
+        slotSize={(item) =>
+          isHead(item) && item.head.from === 0 ? groupHeadHeight(true) : groupHeadHeight(false)
+        }
         spine={found === null ? spine : undefined}
         contentContainerStyle={{
           paddingLeft: grid.margin,

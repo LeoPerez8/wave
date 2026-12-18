@@ -5,7 +5,7 @@ import {
   type TitleLine,
   type TitleMarkLayout,
 } from "@wave/core";
-import { useScrollToTop } from "expo-router";
+import { useTabScrollToTop } from "@/lib/useTabScrollToTop";
 import { useRef, useState, type ReactElement, type ReactNode } from "react";
 import {
   type ScrollViewInstance,
@@ -223,7 +223,7 @@ export function LargeTitleScreen({
   const top = useLargeTitleTop();
   const bottom = useChromeInset();
   const scroll = useRef<ScrollViewInstance>(null);
-  useScrollToTop(scroll);
+  useTabScrollToTop(scroll);
   return (
     <HeldScrollView
       ref={scroll}
