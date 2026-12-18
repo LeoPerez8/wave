@@ -95,12 +95,25 @@ const closeSpan = (span: OpenSpan, at: number): void => {
 };
 
 /** `useOwnRenderCost`'s last child: its render says the subtree before it has rendered. */
-function RenderEnd({ atRef, span }: { atRef: RefObject<number | null>; span?: OpenSpan }): null {
+function RenderEnd({
+  atRef,
+  span,
+  spanRef,
+}: {
+  atRef: RefObject<number | null>;
+  span?: OpenSpan;
+  /** Where the commit reads [span] from: the `RenderCost` that opened it. */
+  spanRef?: RefObject<OpenSpan | null>;
+}): null {
   "use no memo";
   const at = performance.now();
   // oxlint-disable-next-line react/purity, react/refs -- the subtree's end is what this measures.
   atRef.current = at;
-  if (span !== undefined) closeSpan(span, at);
+  if (span !== undefined) {
+    closeSpan(span, at);
+    // oxlint-disable-next-line react/refs -- the span its commit reads the nested time from.
+    if (spanRef !== undefined) spanRef.current = span;
+  }
   return null;
 }
 
@@ -221,8 +234,6 @@ export function RenderCost({
   const spanRef = useRef<OpenSpan | null>(null);
   useCommitSpans(name, showStartRef, endRef, cause, true, spanRef);
   const span = openSpan();
-  // oxlint-disable-next-line react/refs -- the span this render opened, read by its commit.
-  spanRef.current = span;
   useLayoutEffect(() => {
     openSpans.length = 0;
   });
@@ -230,7 +241,7 @@ export function RenderCost({
     <PerfProfiler id={name}>
       <ShowStart atRef={showStartRef} />
       {children}
-      <RenderEnd atRef={endRef} span={span} />
+      <RenderEnd atRef={endRef} span={span} spanRef={spanRef} />
     </PerfProfiler>
   );
 }
