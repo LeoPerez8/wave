@@ -214,6 +214,11 @@ Mann-Whitney p and a call: `B slower` or
 the PR. Label it an emulator result, with the profile line `emulator.ts` printed. Field logs after
 the `ti` release stay the final word.
 
+To time taps while background work runs, such as a one-time re-read after an update (#2417),
+pass `--during-work`: a touch then doesn't wait for an idle Wave, nothing is left out as
+`NOT IDLE`, and CPU includes the background work. Save data that starts that work on B's launch
+(the pre-update data), so each arm's restore starts it over.
+
 ### One measurement at a time
 
 `perf.ts run`, `ab` and `emulator-check` queue on the PC (`scripts/perf/measureQueue.ts`), as gates
