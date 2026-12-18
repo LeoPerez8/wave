@@ -13,7 +13,7 @@ import {
   type PlaylistNameCheck,
   type PlaylistSong,
 } from "@wave/core";
-import { Fragment, useContext, useEffect, useState } from "react";
+import { Fragment, useContext, useEffect, useRef, useState } from "react";
 import { StyleSheet, TextInput, View, useWindowDimensions } from "react-native";
 
 import { Text } from "@/components/Text";
@@ -326,11 +326,15 @@ const useSubjectPresence = (
   playlists: unknown,
 ): ReadonlyMap<number, PlaylistPresence> => {
   const [presence, setPresence] = useState(NO_PRESENCE);
+  // The subject's songs are read once (an artist's 2,000 songs); a playlist change only checks again.
+  const songs = useRef<{ subject: AddSubject; read: Promise<readonly PlaylistSong[]> } | null>(
+    null,
+  );
   useEffect(() => {
     let live = true;
-    void subject
-      .songs()
-      .then((songs) => playlistPresence(songs))
+    if (songs.current?.subject !== subject) songs.current = { subject, read: subject.songs() };
+    void songs.current.read
+      .then((rows) => playlistPresence(rows))
       .then(
         (next) => {
           if (live) setPresence(next);

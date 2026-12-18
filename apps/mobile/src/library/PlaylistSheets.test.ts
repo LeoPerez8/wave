@@ -25,6 +25,17 @@ const overlay = stubModule(`
   export const followUp = run => run();
   export const presentOverlay = () => Promise.resolve(null);
 `);
+const playlistsStub = stubModule(`
+    export const knownPlaylists = () => [];
+    export const playlistNames = async () => [];
+    export const addToPlaylist = () => {}, adjustPlaylistImage = () => {},
+      createPlaylist = () => {}, currentPlaylists = () => {}, deletePlaylist = () => {},
+      pickPlaylistImage = () => {}, removePlaylistImage = () => {}, renamePlaylist = () => {};
+    export let presenceCalls = 0;
+    export let answerPresence = async () => new Map();
+    export const setPresence = answer => { answerPresence = answer; };
+    export const playlistPresence = songs => { presenceCalls += 1; return answerPresence(songs); };
+  `);
 const stubs: Record<string, string> = {
   "react-native": stubModule(`
     export const Text = "text", TextInput = "input", View = "view";
@@ -55,14 +66,7 @@ const stubs: Record<string, string> = {
   "./hooks": rows,
   "./playlistImports": stubModule("export const cancelPlaylistImport = () => {};"),
   "./PhotoCropperHost": stubModule("export const framePhoto = () => {};"),
-  "./playlists": stubModule(`
-    export const knownPlaylists = () => [];
-    export const playlistNames = async () => [];
-    export const addToPlaylist = () => {}, adjustPlaylistImage = () => {},
-      createPlaylist = () => {}, currentPlaylists = () => {}, deletePlaylist = () => {},
-      pickPlaylistImage = () => {}, removePlaylistImage = () => {}, renamePlaylist = () => {},
-      playlistPresence = async () => new Map();
-  `),
+  "./playlists": playlistsStub,
   "./ytLibraryImport": stubModule("export const forgetDeletedYtLibraryPlaylists = () => {};"),
 };
 const expoRequire = createRequire(createRequire(import.meta.url).resolve("expo/package.json"));
@@ -100,6 +104,10 @@ const hooks = registerHooks({
 let sheets: typeof import("./PlaylistSheets.tsx");
 let picker: typeof import("./PlaylistPickerSearch.tsx");
 let source: { setRows: (rows: readonly PlaylistRow[]) => void };
+let presenceStub: {
+  presenceCalls: number;
+  setPresence: (answer: (songs: readonly unknown[]) => Promise<Map<number, unknown>>) => void;
+};
 let host: {
   opened: { render: (close: () => void) => ReactElement; anchor?: unknown };
   OverlayContentHeight: Context<number>;
@@ -108,6 +116,7 @@ try {
   sheets = await import("./PlaylistSheets.tsx");
   picker = await import("./PlaylistPickerSearch.tsx");
   source = await import(rows);
+  presenceStub = await import(playlistsStub);
   host = await import(overlay);
 } finally {
   hooks.deregister();
@@ -306,5 +315,73 @@ test("the rendered card keeps ranks through live edits and search, prepending ne
     assert.deepEqual(names(), ["Morning coffee"]);
   } finally {
     act(() => renderer!.unmount());
+  }
+});
+
+test("the card opens with counts, then marks what each playlist holds, again when playlists change", async () => {
+  const drive = { ...morning, id: 2, name: "Na estrada", lastEntryAddedAt: 20, trackCount: 8 };
+  source.setRows([morning, drive]);
+  let reads = 0;
+  const songs = Array.from({ length: 8 }, (_, i) => ({ source: "library" as const, trackId: i }));
+  let answer = (_: Map<number, unknown>) => {};
+  presenceStub.setPresence(
+    () =>
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+  );
+  sheets.openAddToPlaylist({
+    title: "8 songs",
+    songs: async () => {
+      reads += 1;
+      return songs;
+    },
+  });
+  let renderer: ReactTestRenderer;
+  act(() => {
+    renderer = create(renderCard());
+  });
+  const rowsShown = () =>
+    renderer!.root.findAllByType("article").map((row) => ({
+      name: row.props.name,
+      detail: row.props.detail,
+      trailing: row.props.trailing,
+      spoken: row.props.spokenDetail,
+    }));
+  try {
+    // Open at once, the counts showing while the check runs.
+    assert.deepEqual(
+      rowsShown().map((row) => row.detail),
+      ["8 songs", "1 song"],
+    );
+    await act(async () => {}); // the songs read, the check asked
+    const calls = presenceStub.presenceCalls;
+    await act(async () => {
+      answer(new Map([[2, { present: 3, total: 8 }]]));
+    });
+    assert.deepEqual(rowsShown()[0], {
+      name: "Na estrada",
+      detail: "3 of 8 already here",
+      trailing: { kind: "adds", text: "+5" },
+      spoken: "3 of 8 already here, adds 5",
+    });
+    assert.equal(rowsShown()[1]?.detail, "1 song");
+    // Another phone adds the rest: checked again, the songs not read again.
+    presenceStub.setPresence(async () => new Map([[2, { present: 8, total: 8 }]]));
+    source.setRows([morning, { ...drive, trackCount: 13 }]);
+    await act(async () => {
+      renderer!.update(renderCard());
+    });
+    assert.equal(presenceStub.presenceCalls, calls + 1);
+    assert.equal(reads, 1);
+    assert.deepEqual(rowsShown()[0], {
+      name: "Na estrada",
+      detail: "All already here",
+      trailing: { kind: "check" },
+      spoken: "All already here",
+    });
+  } finally {
+    act(() => renderer!.unmount());
+    presenceStub.setPresence(async () => new Map());
   }
 });
