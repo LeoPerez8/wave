@@ -55,7 +55,9 @@ import {
   type MixedItem,
 } from "@/playback/mixedItems";
 import { albumSelectionOf, ytAlbumSelectionOf } from "@/selection/mixedSelection";
+import { dragRowsThrough } from "@/selection/dragRows";
 import { selectableRow } from "@/selection/selectableRow";
+import { useDragSelect } from "@/selection/useDragSelect";
 import { useListSelection, type ListSelection } from "@/selection/useListSelection";
 import { mixedPageSongHandlers, songSelection } from "@/songs/mixedSongs";
 import { occurrenceKeys } from "@/songs/songRowState";
@@ -376,6 +378,17 @@ export function ArtistTabsList<S extends ArtistPageSong>({
   const releaseSelection = useMemo(() => ytAlbumSelectionOf(page), [page]);
   const rowSelection = useMemo(() => songSelection(page, selectedSong<S>), [page]);
   const { selecting } = page;
+  // Drag-select (A3) on the artist's Songs page, a song list with no spine: only the edges
+  // scroll while selecting. The tabbed page keeps its scroll, for its covers and shelves.
+  const dragSelect = useDragSelect({
+    list,
+    data: items,
+    ...dragRowsThrough(selectedSong<S>, mixedItemKey),
+    selection: page,
+    covered: { top: 0, bottom: bottomInset },
+    // Selecting never pulls Find in artist into view.
+    scrollFloor: found === null && !findInArtist.pinned ? findInArtist.openingOffset : 0,
+  });
 
   const source = useCallback(
     (item: Item<S>): SongListEntry | null => (item.type === "song" ? entry(item.song) : null),
@@ -621,6 +634,7 @@ export function ArtistTabsList<S extends ArtistPageSong>({
             stats,
           }}
           selection={rowSelection}
+          dragSelect={songsOnly ? dragSelect : undefined}
           onPlay={(item) => {
             if (item.type === "song") void playPage(play, item.index, context);
           }}

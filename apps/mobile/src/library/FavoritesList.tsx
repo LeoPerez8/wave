@@ -24,6 +24,7 @@ import { playPlaylist } from "@/playback/actions";
 import { openTrackActions, openUnsearchedActions, type MenuOptions } from "@/playback/ActionsMenu";
 import type { ActionItems, TrackItem } from "@/playback/actionTargets";
 import { runTrackSwipe } from "@/playback/rowSwipe";
+import { useDragSelect } from "@/selection/useDragSelect";
 import { useListSelection } from "@/selection/useListSelection";
 import { SongList, type SongListSelection } from "@/songs/SongList";
 import {
@@ -246,6 +247,17 @@ function FavoriteRows({
   const find = useFindInLegendList(list, entries, entryText, true);
   const { listProps } = useListScroll(find.initialOffset, true);
   const { found, shown } = find;
+  // Drag-select (A3), as in Songs: the spine and the edges scroll while selecting.
+  const dragSelect = useDragSelect({
+    list,
+    data: shown,
+    keyOf: favoriteEntryKey,
+    canCheck: checkable,
+    selection: listSelection,
+    covered: { top: 0, bottom: bottomInset },
+    // Selecting never pulls Find in Playlist into view: the edge stops where the field hides.
+    scrollFloor: found === null && !find.pinned ? find.openingOffset : 0,
+  });
   const places = useMemo(() => new Map(entries.map((entry, index) => [entry, index])), [entries]);
   const selection = useMemo(
     (): SongListSelection<Entry> => ({
@@ -278,6 +290,7 @@ function FavoriteRows({
         song={shownRow}
         context={FAVORITES_CONTEXT}
         selection={selection}
+        dragSelect={dragSelect}
         onPlay={onPlay}
         onMenu={openFavoriteActions}
         onSongSwipe={swipeFavorite}

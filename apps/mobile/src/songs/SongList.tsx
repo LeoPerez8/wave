@@ -254,7 +254,13 @@ export function SongList<T>({
       // It stops scrolling while a long-pressed finger is held, in its scroll view (#1560).
       renderScrollComponent={animated ? heldAnimatedListScroll : heldListScroll}
       {...list}
-      scrollEnabled={dragSelect === undefined ? list.scrollEnabled : dragSelect.scrollEnabled}
+      // Selecting, the list scrolls only by the spine and the edges; otherwise as the page says
+      // (a playlist stops it while a row is dragged by its grip).
+      scrollEnabled={
+        dragSelect === undefined || list.scrollEnabled === false
+          ? list.scrollEnabled
+          : dragSelect.scrollEnabled
+      }
       data={given}
       ListHeaderComponent={
         dragSelect === undefined || ListHeaderComponent == null ? (
