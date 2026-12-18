@@ -35,4 +35,46 @@ describe("the warm-up at an isolate's start", () => {
     assert.equal(sent, 0);
     assert.deepEqual(logged, []);
   });
+
+  test("under the runtime's start-up rules, only the answers' bodies are refused: no timer and no fetch", async () => {
+    // Cloudflare refuses I/O, timers and a `Response` with a body in a Worker's global scope.
+    // A route reaches its answer before the refusal, so its own code still compiles; a timer
+    // or a fetch would stop it halfway.
+    const real = {
+      Response: globalThis.Response,
+      setTimeout: globalThis.setTimeout,
+      timeout: AbortSignal.timeout,
+    };
+    const refused: string[] = [];
+    const refuse = (what: string) => {
+      refused.push(what);
+      throw new Error(`Disallowed operation called within global scope: ${what}`);
+    };
+    class StartupResponse extends real.Response {
+      constructor(body?: BodyInit | null, init?: ResponseInit) {
+        if (body !== null && body !== undefined) refuse("body");
+        super(body, init);
+      }
+      static override json(): Response {
+        return refuse("body") as never;
+      }
+    }
+    globalThis.Response = StartupResponse as typeof Response;
+    globalThis.setTimeout = (() => refuse("timer")) as unknown as typeof setTimeout;
+    AbortSignal.timeout = () => refuse("timer") as never;
+    globalThis.fetch = (() => refuse("fetch")) as unknown as typeof fetch;
+    console.error = () => undefined;
+    try {
+      await warmUp();
+    } finally {
+      globalThis.Response = real.Response;
+      globalThis.setTimeout = real.setTimeout;
+      AbortSignal.timeout = real.timeout;
+    }
+    assert.ok(refused.length > 0);
+    assert.deepEqual(
+      refused.filter((what) => what !== "body"),
+      [],
+    );
+  });
 });

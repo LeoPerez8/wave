@@ -15,6 +15,7 @@ import { SYNC_PUSH_BATCH } from "@wave/core";
 import { SYNC_TABLES } from "./tables.ts";
 import { type SyncService, createSyncService, serviceMemory } from "./service.ts";
 import { tursoDatabase } from "./turso.ts";
+import type { Upstream } from "./proxy.ts";
 
 type Cell =
   | { readonly type: "integer"; readonly value: string }
@@ -205,7 +206,33 @@ const orbit = () => ({
   disliked: [],
 });
 
-/** The requests a phone's sync sends, in its order. */
+/** A provider's answer: JSON, as askUpstream reads it (`status`, `headers` and `text()`). */
+const PROVIDER_ANSWER = '{"_embedded":{"attractions":[]},"page":{"totalElements":0}}';
+
+/**
+ * Ticketmaster and Genius as the warm-up sees them: every other ask finds the answer in the
+ * cache, and the rest go to a provider that answers at once, so both of a provider route's ways
+ * run. The runtime refuses a `Response` with a body at start-up, so these are plain objects.
+ */
+const cannedUpstream = (): Upstream => {
+  let asked = 0;
+  const answer = { text: () => Promise.resolve(PROVIDER_ANSWER) };
+  return {
+    fetch: () =>
+      Promise.resolve({
+        status: 200,
+        headers: new Headers({ "content-type": "application/json;charset=utf-8" }),
+        text: answer.text,
+      } as unknown as Response),
+    cache: {
+      match: () =>
+        Promise.resolve((asked++ % 2 === 1 ? answer : undefined) as Response | undefined),
+      put: () => Promise.resolve(),
+    },
+  };
+};
+
+/** The requests a phone sends, in its sync's order, then Home's show check and the Lyrics view's. */
 const requests = (): Request[] => [
   request("GET", "/v1/pull?since=0"),
   request("GET", "/v1/collaboration/pull?playlist=warm-up"),
@@ -221,6 +248,7 @@ const requests = (): Request[] => [
     durationMs: 1,
   }),
   request("GET", "/v1/soulseek"),
+  request("GET", "/v1/listening"),
   // A gzip of nothing: the app log's upload, to a bucket that keeps nothing.
   request(
     "POST",
@@ -229,6 +257,9 @@ const requests = (): Request[] => [
     "application/gzip",
   ),
   ...pushes().map((body) => request("POST", "/v1/push", body)),
+  request("GET", "/v1/ticketmaster/attractions?keyword=warm-up"),
+  request("GET", "/v1/ticketmaster/events?attractionId=warm-up&countryCode=BR"),
+  request("GET", "/v1/genius/search?q=warm-up"),
 ];
 
 /**
@@ -251,6 +282,11 @@ export const warmUp = async (): Promise<number[]> => {
       list: () => Promise.resolve({ objects: [], truncated: false }),
       delete: () => Promise.resolve(),
     },
+    upstream: cannedUpstream(),
+    ticketmaster: { token: "warm-up", limiter: allow },
+    genius: { token: "warm-up", limiter: allow },
+    // A provider's turn comes at once: the runtime refuses timers at start-up.
+    wait: () => Promise.resolve(),
   });
   const statuses: number[] = [];
   // Three times over: V8 compiles a function again, faster, after its first few runs.

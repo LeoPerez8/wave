@@ -15,8 +15,12 @@ export interface ProxyCache {
   readonly put: (key: string, response: Response) => Promise<void>;
 }
 
-/** How the proxy reaches the providers and the cache: the Worker's `fetch` and `caches.default`. */
+/**
+ * How the proxy reaches the providers and the cache: the Worker's `fetch` with a time limit
+ * (`timedFetch`) and `caches.default`.
+ */
 export interface Upstream {
+  /** Asks a provider; a request that takes too long rejects. */
   readonly fetch: (url: string, init: RequestInit) => Promise<Response>;
   readonly cache: ProxyCache | null;
 }
@@ -46,6 +50,14 @@ const PROXY_USER_AGENT = "Wave (https://github.com/LeoPerez8/wave)";
 
 /** A provider request that takes longer than this has failed. */
 const UPSTREAM_TIMEOUT_MS = 10_000;
+
+/**
+ * The runtime's `fetch`, failing a request after `UPSTREAM_TIMEOUT_MS`. The timer lives here,
+ * not in `askUpstream`, so the start-up warm-up (warmup.ts), where the runtime refuses timers,
+ * runs all of `askUpstream` against a stand-in.
+ */
+export const timedFetch = (url: string, init: RequestInit): Promise<Response> =>
+  fetch(url, { ...init, signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS) });
 
 /**
  * Where [request]'s answer is cached: a URL on the service's own [origin]
@@ -103,7 +115,6 @@ export const askUpstream = async (
     response = await upstream.fetch(request.url, {
       headers: { "user-agent": PROXY_USER_AGENT, ...request.headers },
       redirect: "manual",
-      signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
     });
   } catch {
     return { ok: false, status: null };
