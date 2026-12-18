@@ -4,7 +4,7 @@
  */
 
 import { googleKeys } from "./google.ts";
-import type { Upstream } from "./proxy.ts";
+import { type Upstream, timedFetch } from "./proxy.ts";
 import {
   type LogBucket,
   type ProviderAccess,
@@ -76,7 +76,7 @@ const cloudflareCache = (): Cache =>
 
 /** The providers' requests go out with the Worker's `fetch`, their answers into Cloudflare's cache. */
 const upstream: Upstream = {
-  fetch: (url, init) => fetch(url, init),
+  fetch: timedFetch,
   cache: {
     match: (key) => cloudflareCache().match(key),
     put: (key, response) => cloudflareCache().put(key, response),
