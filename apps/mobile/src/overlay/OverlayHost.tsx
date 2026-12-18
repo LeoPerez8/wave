@@ -37,6 +37,7 @@ import Animated, {
   useAnimatedStyle,
   useSharedValue,
   withTiming,
+  type SharedValue,
 } from "react-native-reanimated";
 import { scheduleOnRN, scheduleOnUI } from "react-native-worklets";
 import { useSafeAreaFrame, useSafeAreaInsets } from "react-native-safe-area-context";
@@ -128,6 +129,8 @@ const IDLE_MENU: OverlayEntry = {
   hosted: true,
 };
 let nextPreview = 0;
+/** Tells each start of a prepared card's UI-thread entrance apart (`OverlayCard`'s `armed`). */
+let nextEntrance = 0;
 const MENU_SLOTS = Array.from({ length: 5 }, (_, index) => (
   <View key={index} testID="menu-row-slot" style={{ height: grid.row, justifyContent: "center" }}>
     <View
@@ -381,20 +384,16 @@ function OverlayCard({
   const placed = useSharedValue(0);
   // The card's height as last read, for its entrance on the UI thread: a sheet rises by it.
   const shownHeight = useSharedValue(0);
-  const armed = useSharedValue(entry.id);
+  // The running start of the UI thread's entrance, 0 for none: a stopped start never shows.
+  const armed = useSharedValue(0);
   const hold = entry.hold;
   // A reused shell never inherits a drag, a completed timer or a visible card.
   const dragged = useSharedValue(0);
   useLayoutEffect(() => {
     if (!entry.hosted) return;
-    dragged.set(0);
-    progress.set(0);
-    placed.set(0);
-    shownHeight.set(0);
-    armed.set(entry.id);
-    veilShown.set(0);
-    veilStarted.set(0);
+    setToZero(dragged, progress, placed, shownHeight, armed, veilShown, veilStarted);
   }, [
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- each menu the shell takes on starts from zero
     entry.id,
     entry.hosted,
     dragged,
@@ -443,8 +442,9 @@ function OverlayCard({
     // A sheet stands on its foot, bounded from its first layout: laid out against the veil it
     // has, it is where it settles once read, so the UI thread may show it now. Waiting for the
     // render that records its height left a weak phone's card behind its veil (#2396).
-    const final = sheet && measuredVeil !== null && sameSize(laidOutArea.current, measuredVeil);
-    if (measureCard() && final) placed.set(1);
+    const laidOutWhereItSettles =
+      sheet && measuredVeil !== null && sameSize(laidOutArea.current, measuredVeil);
+    if (measureCard() && laidOutWhereItSettles) placed.set(1);
   }, [opening, drawnHeading, contentIn, placeVeil, sheet, idle, measureCard, placed]);
   useLayoutEffect(() => {
     if (settledHeading === null || settledHeading === drawnHeading || !contentIn) return;
@@ -473,14 +473,17 @@ function OverlayCard({
   }, [sheet, hidden, measured, entry, measureCard]);
 
   useLayoutEffect(() => {
-    if (hold === undefined) return undefined;
-    const id = entry.id;
+    if (hold === undefined || entry.closing) return undefined;
+    const run = ++nextEntrance;
     const due = hold.touchAt + hold.delayMs;
     const { shown } = hold;
     scheduleOnUI(() => {
       "worklet";
+      // Each start arms itself: run again (its cleanup disarmed it), this effect still brings the
+      // card in, as only this loop does for a prepared card, and a stopped start stays stopped.
+      armed.set(run);
       const tick = (at: number): void => {
-        if (armed.get() !== id) return;
+        if (armed.get() !== run) return;
         if (at >= due) {
           const veil = veilStarted.get() === 0;
           if (veil) {
@@ -512,16 +515,12 @@ function OverlayCard({
       requestAnimationFrame(tick);
     });
     return () => armed.set(0);
-  }, [entry.id, hold, armed, veilShown, veilStarted, placed, progress, entered]);
+  }, [entry.closing, hold, armed, veilShown, veilStarted, placed, progress, entered]);
   useLayoutEffect(() => {
     if (cardHeight === null) return;
     shownHeight.set(cardHeight);
     placed.set(1);
   }, [cardHeight, placed, shownHeight]);
-  // Opened by JS: its own entrance takes over from the UI thread's, unless the UI thread has it.
-  useLayoutEffect(() => {
-    if (!hidden && hold === undefined) armed.set(0);
-  }, [hidden, hold, armed]);
   // Closing, the veil goes with the card's progress again.
   useLayoutEffect(() => {
     if (!entry.closing) return;
@@ -712,6 +711,7 @@ function OverlayCard({
   const veilStyle = useAnimatedStyle(() => ({
     opacity: idle ? (preview.get() ? 1 : 0) : Math.max(progress.get(), veilShown.get()),
   }));
+  // A number of its own, for the card's worklet to capture.
   const sheetMaxHeight = frame.maxHeight;
   // A floating card fades in at its final size, with no zoom under its glass (#1647). A sheet
   // slides up from the bottom edge as it enters and down as it leaves, a drag adding to it.
@@ -921,6 +921,11 @@ function OverlayCard({
     </PerfProfiler>
   );
 }
+
+/** Sets each of [values] to 0. */
+const setToZero = (...values: readonly SharedValue<number>[]): void => {
+  for (const value of values) value.set(0);
+};
 
 /** Absolute position and size of a window rect. */
 const frameOf = (rect: OverlayRect) =>
