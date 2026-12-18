@@ -63,7 +63,9 @@ describe("the warm-up at an isolate's start", () => {
     globalThis.setTimeout = (() => refuse("timer")) as unknown as typeof setTimeout;
     AbortSignal.timeout = () => refuse("timer") as never;
     globalThis.fetch = (() => refuse("fetch")) as unknown as typeof fetch;
-    console.error = () => undefined;
+    const logged: unknown[] = [];
+    console.error = (...line: unknown[]) => logged.push(line);
+    console.warn = (...line: unknown[]) => logged.push(line);
     try {
       await warmUp();
     } finally {
@@ -76,5 +78,6 @@ describe("the warm-up at an isolate's start", () => {
       refused.filter((what) => what !== "body"),
       [],
     );
+    assert.deepEqual(logged, []);
   });
 });

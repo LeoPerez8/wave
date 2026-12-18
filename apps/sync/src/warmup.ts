@@ -275,6 +275,8 @@ export const warmUp = async (): Promise<number[]> => {
     googleClientId: "warm-up",
     memory: serviceMemory(),
     log: () => undefined,
+    // Each route's answer is refused at start-up (see the top), which is no failure to report.
+    logError: () => undefined,
     // 32 zero bytes, in base64: a key that holds no account, so the Soulseek route runs.
     soulseekKeys: { SOULSEEK_KEY: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=" },
     logBucket: {
