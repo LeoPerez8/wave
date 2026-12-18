@@ -266,7 +266,7 @@ function FavoriteRows({
   );
 
   return (
-    <FindFrame find={find}>
+    <FindFrame find={find} of="favorites">
       <SongList
         {...listProps}
         keyboardShouldPersistTaps="handled"
@@ -292,7 +292,7 @@ function FavoriteRows({
         initialScrollOffset={find.initialScrollOffset}
         ListHeaderComponent={
           <SpineHead spine={spine}>
-            <FindHead find={find} header={header} />
+            <FindHead find={find} header={header} of="favorites" />
           </SpineHead>
         }
       />
