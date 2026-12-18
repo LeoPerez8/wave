@@ -381,6 +381,20 @@ export const parseTrackId = (id: string): TrackRef | null => {
   return /^\d+$/.test(id) ? { kind: "library", id: Number(id) } : null;
 };
 
+/**
+ * Whether the queue's [trackId] plays the song known by Library id [libraryId] or YT Music
+ * video [videoId]: one song plays under either (a stream the Library has as a file plays the
+ * file; a Library song may play from its stream), so either id is that song.
+ */
+export const isSongTrack = (
+  trackId: string | null,
+  { libraryId, videoId }: { readonly libraryId: number | null; readonly videoId: string | null },
+): boolean => {
+  const ref = trackId === null ? null : parseTrackId(trackId);
+  if (ref === null) return false;
+  return ref.kind === "library" ? ref.id === libraryId : ref.videoId === videoId;
+};
+
 /** Incremental index construction for a background import; matching semantics stay identical. */
 export function* libraryImportFinderSteps<L extends LibrarySongKey>(
   library: readonly L[],
