@@ -32,6 +32,8 @@ interface Probe {
   attached: Set<object>;
   /** The safe area frame's height, which the insets are measured in. */
   insetFrameHeight: number;
+  /** Runs after the cards' layout effects in a commit that rendered the host, before JS renders again. */
+  afterCards?: (() => void) | undefined;
 }
 const probe = (): Probe =>
   (globalThis as unknown as { __overlayHostTest: Probe }).__overlayHostTest;
@@ -163,7 +165,14 @@ const [
     "@/components/IconButton": stubModule('export const IconButton = "icon-button"'),
     "@tabler/icons-react-native/IconDots": stubModule('export default "dots"'),
     "./MenuRow": stubModule('export const MenuRow = "menu-row"'),
-    "./ToastHost": stubModule(`export const ToastHost = () => null;`),
+    // Drawn after the cards, so its layout effect runs once theirs have, in the same commit.
+    "./ToastHost": stubModule(`
+      import { useLayoutEffect } from ${JSON.stringify(import.meta.resolve("react"))};
+      export const ToastHost = () => {
+        useLayoutEffect(() => globalThis.__overlayHostTest.afterCards?.());
+        return null;
+      };
+    `),
   },
 );
 
@@ -915,6 +924,63 @@ test("a sheet prepared during the hold lays out unseen below the edge, and slide
   const after = flatStyle(cardOf(host));
   assert.equal(after.opacity, 1);
   assert.deepEqual(after.transform, [{ translateY: 0 }]);
+});
+
+/**
+ * Prepares a sheet on the row known as 7 and plays the UI thread's frame at the delay right after
+ * the commit that laid it out, while JS has yet to render the card again with its height (a weak
+ * phone's busy JS thread, #2396). Gives what that frame showed, and the hold's state.
+ */
+const prepareSheetAndFrameBetweenRenders = async (host: ReactTestRenderer) => {
+  const { state, hold } = holding();
+  let seen: { shown: [number, boolean][]; opacity: unknown; transform: unknown } | undefined;
+  probe().afterCards = () => {
+    if (seen !== undefined || overlay.hostCards().prepared === null) return;
+    frameAt(1116);
+    const style = flatStyle(cardOf(host));
+    seen = { shown: [...state.shown], opacity: style.opacity, transform: style.transform };
+  };
+  try {
+    await act(() => {
+      runPressedAt(
+        ROW,
+        () =>
+          overlay.openOverlay({
+            label: "Song",
+            anchor: ROW,
+            sheet: true,
+            render: () => createElement(Content),
+          }),
+        { key: 7, hold },
+      );
+    });
+  } finally {
+    probe().afterCards = undefined;
+  }
+  return { seen, state };
+};
+
+test("a sheet prepared during the hold shows in a UI frame before JS renders it again (#2396)", async () => {
+  frames = [];
+  const host = await mount();
+  const { seen } = await prepareSheetAndFrameBetweenRenders(host);
+  assert.deepEqual(seen, { shown: [[1116, true]], opacity: 1, transform: [{ translateY: 0 }] });
+});
+
+test("a sheet laid out against a window its veil outgrows waits for the render that moves its foot", async () => {
+  frames = [];
+  veilHeight = 960;
+  const host = await mount();
+  const { seen, state } = await prepareSheetAndFrameBetweenRenders(host);
+  assert.deepEqual(seen?.shown, [[1116, false]]);
+  assert.equal(seen?.opacity, 0);
+  // Placed once JS has rendered it against the veil.
+  frameAt(1133);
+  assert.deepEqual(state.shown, [
+    [1116, false],
+    [1133, true],
+  ]);
+  assert.equal(flatStyle(cardOf(host)).opacity, 1);
 });
 
 test("the idle shell highlights the measured row at the native deadline without a JS render", async () => {
