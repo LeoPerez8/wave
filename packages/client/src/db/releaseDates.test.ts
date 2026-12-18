@@ -141,6 +141,37 @@ test("legacy imports are idempotent and never replace an already saved answer", 
   }
 });
 
+test("a first start after an update moves thousands of legacy answers in one statement (#2397)", async () => {
+  const db = await openTestDatabase();
+  try {
+    const answers = Array.from({ length: 5000 }, (_, i) => ({
+      key: `song-${i}`,
+      answer:
+        i % 3 === 0
+          ? { date: "1985-06", source: "first-release" as const, retryAt: null, version: 2 }
+          : { date: null, source: "failed" as const, retryAt: 1_000 + i },
+    }));
+    const measured = traceQueries(db, () => importReleaseAnswers(db, answers));
+    assert.equal(measured.queries.length, 1);
+    assert.deepEqual(selectReleaseAnswers(db, ["song-0", "song-1"]), [
+      {
+        key: "song-0",
+        answer: { date: "1985-06", source: "first-release", retryAt: null, version: 2 },
+      },
+      { key: "song-1", answer: { date: null, source: "failed", retryAt: 1001 } },
+    ]);
+    assert.equal(
+      selectReleaseAnswers(
+        db,
+        answers.map(({ key }) => key),
+      ).length,
+      5000,
+    );
+  } finally {
+    closeTestDatabase(db);
+  }
+});
+
 test("a typed date replaces the song's date, and clearing it leaves none for the lookup", async () => {
   const db = await openTestDatabase();
   const id = addTrack(db, { title: "Song", album: "Album" });

@@ -28,19 +28,30 @@ export const saveReleaseAnswer = (
     .run();
 };
 
-/** Persists imported legacy answers without replacing an answer already written after startup. */
+/**
+ * Persists imported legacy answers without replacing an answer already written after startup, in
+ * one statement whatever their number: a first start after an update moves thousands, and a
+ * statement built per answer held a weak phone's JS thread for seconds (#2397).
+ */
 export const importReleaseAnswers = (
   db: LibraryDatabase,
   answers: readonly StoredReleaseAnswer[],
 ): void => {
-  db.transaction((tx) => {
-    for (const { key, answer } of answers) {
-      tx.insert(releaseAnswerRows)
-        .values({ key, ...answer })
-        .onConflictDoNothing()
-        .run();
-    }
-  });
+  if (answers.length === 0) return;
+  const rows = JSON.stringify(
+    answers.map(({ key, answer }) => [
+      key,
+      answer.date,
+      answer.source,
+      answer.retryAt,
+      answer.version ?? null,
+    ]),
+  );
+  db.run(sql`INSERT INTO release_answers (key, date, source, retry_at, version)
+    SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]'), json_extract(value, '$[2]'),
+      json_extract(value, '$[3]'), json_extract(value, '$[4]')
+    FROM json_each(${rows})
+    WHERE true ON CONFLICT (key) DO NOTHING`);
 };
 
 /** One indexed query for every answer needed by a playlist. */
