@@ -29,7 +29,11 @@ export interface DragSelectOptions<T> {
   readonly keyOf: (item: T) => string;
   /** False for rows that can't be checked (an unavailable entry); passed over. */
   readonly canCheck?: ((item: T) => boolean) | undefined;
-  readonly selection: ListSelection<T>;
+  /**
+   * The list's `useListSelection`, whose keys [keyOf] gives: a list whose rows map to the items
+   * it selects (an album's tracks under their disc heads) passes the items' selection.
+   */
+  readonly selection: Pick<ListSelection<unknown>, "selecting" | "set">;
   /**
    * What covers the list's edges (the selection header over its top, the selection bar over its
    * bottom): the auto-scroll zones start inside them.
