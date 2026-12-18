@@ -21,7 +21,7 @@ import { artistPhotoName, namesAnArtist } from "./artistPhoto.ts";
 import { createSearchIndex, normalizeSearchText, type SearchEntry } from "./search.ts";
 import { songVersionsOf } from "./songVersion.ts";
 import { MUSIC_VIDEO_NOTE, musicVideoAudioTrack } from "./spotifyImport.ts";
-import { songSearchQuery } from "./ytMusic.ts";
+import { recordingMatchTitle, songSearchQuery } from "./ytMusic.ts";
 import { queryNamesTitle, splitCoversAndRemixes, topNamedSong } from "./titleArtistQuery.ts";
 import {
   ytArtistMergedSongCount,
@@ -228,14 +228,11 @@ export const ytSearchVideoAudioTrack = <S extends YtSong>(
   if (videos === undefined) return null;
   const merged = withVideos(query, songs, videos);
   const video = merged.find(
-    (song) =>
-      song.videoType === "MUSIC_VIDEO_TYPE_OMV" &&
-      creditsAnArtist(song) &&
-      queryNamesTitle(query, song),
+    (song) => song.videoType === "MUSIC_VIDEO_TYPE_OMV" && creditsAnArtist(song),
   );
   if (!video || musicVideoAudioTrack(video, merged)) return null;
   return {
-    query: songSearchQuery({ ...video, title: videoTitle(video.title) }),
+    query: songSearchQuery({ ...video, title: recordingMatchTitle(videoTitle(video.title)) }),
     resolve: (results: readonly S[]): readonly S[] => {
       const track = musicVideoAudioTrack(video, results);
       return track === null

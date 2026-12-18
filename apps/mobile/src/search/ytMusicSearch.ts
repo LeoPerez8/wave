@@ -75,7 +75,9 @@ const searchAll = (
             {
               songs: songless
                 ? Effect.succeed({ songs: [] as NativeYtSong[] })
-                : inTurn(query, ytMusic.searchSongs(query), canSend),
+                : inTurn(query, ytMusic.searchSongs(query), canSend).pipe(
+                    Effect.tap((page) => Effect.sync(() => logSongs(query, page.songs))),
+                  ),
               artists: inTurn(query, ytMusic.searchArtists(query), canSend),
               albums: artistsOnly
                 ? Effect.succeed([] as readonly YtArtistAlbum[])
@@ -97,7 +99,10 @@ const searchAll = (
             lookup === null
               ? initial
               : yield* inTurn(query, ytMusic.searchSongs(lookup.query), canSend).pipe(
-                  Effect.map((page) => lookup.resolve(page.songs)),
+                  Effect.map((page) => {
+                    logSongs(lookup.query, page.songs);
+                    return lookup.resolve(page.songs);
+                  }),
                   Effect.orElseSucceed(() => initial),
                 );
           // A song the Songs answer lacks may be on the single named after it (#1955): its page
@@ -139,6 +144,7 @@ const searchSongsOnly = (query: string, step: (event: YtSectionStep) => void) =>
   askYtMusic((ytMusic) =>
     inTurn(query, ytMusic.searchSongs(query)).pipe(
       Effect.map((found) => {
+        logSongs(query, found.songs);
         step({
           type: "found",
           query,
@@ -179,6 +185,23 @@ type YtSearch = (
   artistsOnly: boolean,
 ) => ReturnType<typeof searchSongsOnly>;
 
+const searchContext = (query: string): YtSearchLogContext => {
+  const language = phoneLanguages()[0];
+  return {
+    query,
+    region: language === undefined ? null : (localeRegion(language) ?? "US"),
+    // Searches go out signed out whatever the account (`YtClient.searched`, #2005).
+    signedIn: false,
+  };
+};
+
+const line = (...args: Parameters<typeof ytSearchLogLine>) =>
+  appLog("info", "WaveYtMusic", ytSearchLogLine(...args));
+
+/** Log each raw Songs reply before a second request can change the displayed order. */
+const logSongs = (query: string, songs: readonly NativeYtSong[]) =>
+  line("songs", searchContext(query), songs.map(ytSongLogItem));
+
 /**
  * Writes what YT Music answered [query] to the app log, one line per search [kind] asked
  * (Core's `ytSearchLogLine`, #1914): the country YouTube was told, as the native client reads
@@ -191,17 +214,8 @@ const logYtSearch = (
   artistsOnly: boolean,
   answer: KeptYtSearch,
 ): void => {
-  const language = phoneLanguages()[0];
-  const context: YtSearchLogContext = {
-    query,
-    region: language === undefined ? null : (localeRegion(language) ?? "US"),
-    // Searches go out signed out whatever the account (`YtClient.searched`, #2005).
-    signedIn: false,
-  };
-  const line = (...args: Parameters<typeof ytSearchLogLine>) =>
-    appLog("info", "WaveYtMusic", ytSearchLogLine(...args));
-  if (kind !== "artistsAlbums") line("songs", context, answer.songs.map(ytSongLogItem));
   if (kind === "songs") return;
+  const context = searchContext(query);
   if (answer.videos !== undefined) line("videos", context, answer.videos.map(ytSongLogItem));
   line("artists", context, answer.artists.map(ytArtistLogItem));
   if (!artistsOnly) line("albums", context, answer.albums.map(ytAlbumLogItem));

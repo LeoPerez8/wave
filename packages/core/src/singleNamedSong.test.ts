@@ -216,7 +216,7 @@ test("without the single's page, or with none of its tracks named, the answer is
 
 test("only a missing official recording calls for a Songs search by clean title and artist", () => {
   const videos = [song("clip", "Skyfall (Official Lyric Video)", "Adele", "MUSIC_VIDEO_TYPE_OMV")];
-  assert.equal(ytSearchVideoAudioTrack("skyfall", [], videos)?.query, "Skyfall Adele");
+  assert.equal(ytSearchVideoAudioTrack("skyfall", [], videos)?.query, "skyfall Adele");
   assert.equal(
     ytSearchVideoAudioTrack("skyfall", [song("audio", "Skyfall", "Adele")], videos),
     null,
@@ -232,7 +232,7 @@ test("the album track replaces the music video at the top only when the recordin
   ];
   const lookup = ytSearchVideoAudioTrack(query, OTHER_SONGS, videos);
   assert.ok(lookup);
-  assert.equal(lookup.query, "Dr. Sabe Tudo " + artist);
+  assert.equal(lookup.query, "dr sabe tudo " + artist);
   const other = song("other", "Dr. Sabe Tudo", "Another artist");
   const audio = song("audio", "Dr. Sabe Tudo", artist);
   const view = shown(lookup.resolve([other, audio]), [], undefined, videos, query);
@@ -241,4 +241,17 @@ test("the album track replaces the music video at the top only when the recordin
   assert.ok(!view?.songs.some((item) => item.videoId === "clip"));
   const fallback = shown(lookup.resolve([other]), [], undefined, videos, query);
   assert.equal(fallback?.songs[0]?.videoId, "clip");
+});
+
+test("a partial query also recovers the recording of a displayed music video", () => {
+  const videos = [song("clip", "Skyfall (Official Lyric Video)", "Adele", "MUSIC_VIDEO_TYPE_OMV")];
+  const lookup = ytSearchVideoAudioTrack("skyf", [], videos);
+  assert.ok(lookup);
+  assert.equal(lookup.query, "skyfall Adele");
+  const audio = song("audio", "Skyfall", "Adele");
+  const view = shown(lookup.resolve([audio]), [], undefined, videos, "skyf");
+  assert.deepEqual(
+    view?.songs.map((item) => item.videoId),
+    ["audio"],
+  );
 });
