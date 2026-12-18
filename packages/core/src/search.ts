@@ -92,6 +92,41 @@ export const LYRIC_JUMP_LEAD_MS = 2000;
 export const lyricJumpStart = (timeMs: number): number => Math.max(0, timeMs - LYRIC_JUMP_LEAD_MS);
 
 /**
+ * The time a lyric result shows beside its found line: the line's [timeMs] when the song can
+ * play here, null otherwise (no time on the line, or a Library song without a file, whose row
+ * tap downloads it; the time shows once it can play).
+ */
+export const lyricResultTime = ({
+  timeMs,
+  playable,
+}: {
+  readonly timeMs: number | null;
+  readonly playable: boolean;
+}): number | null => (playable ? timeMs : null);
+
+/** What tapping a lyric result's time does (`lyricLineTap`). */
+export type LyricLineTap =
+  /** The song is already the current one: it only seeks, the queue stays; [play] when paused. */
+  | { readonly kind: "seek"; readonly positionMs: number; readonly play: boolean }
+  /** It plays as a tap on its row plays it (`searchSongTap`), loaded at [startPositionMs]. */
+  | { readonly kind: "play"; readonly startPositionMs: number };
+
+/**
+ * Tapping the time of a line sung at [timeMs]: the song plays from 2 s before the line
+ * (`lyricJumpStart`). When it is the [current] song it only seeks there, and a paused one
+ * plays, since the button promises the line is heard.
+ */
+export const lyricLineTap = (
+  timeMs: number,
+  { current, playing }: { readonly current: boolean; readonly playing: boolean },
+): LyricLineTap => {
+  const start = lyricJumpStart(timeMs);
+  return current
+    ? { kind: "seek", positionMs: start, play: !playing }
+    : { kind: "play", startPositionMs: start };
+};
+
+/**
  * Where a found line's snippet starts so its matched words fit in [budget] characters, a leading
  * "… " counted: 0 when the match already ends inside the budget, else the earliest word start
  * that leaves room for the match, so as much lead-in as fits stays. Never past the match.

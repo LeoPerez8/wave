@@ -318,6 +318,8 @@ export {
   createSearchIndex,
   findLyricMatch,
   lyricJumpStart,
+  lyricLineTap,
+  lyricResultTime,
   lyricSnippetStart,
   LYRIC_JUMP_LEAD_MS,
   normalizeSearchText,
@@ -327,6 +329,7 @@ export {
   searchKindOrder,
 } from "./search.ts";
 export type {
+  LyricLineTap,
   LyricSearchMatch,
   SearchEntry,
   SearchGroup,

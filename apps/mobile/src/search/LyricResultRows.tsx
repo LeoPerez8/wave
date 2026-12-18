@@ -1,5 +1,12 @@
 import IconPlayerPlayFilled from "@tabler/icons-react-native/IconPlayerPlayFilled";
-import { formatDuration, ICON, lyricSnippetStart, RADIUS } from "@wave/core";
+import {
+  disabledTone,
+  formatDuration,
+  ICON,
+  lyricResultTime,
+  lyricSnippetStart,
+  RADIUS,
+} from "@wave/core";
 import type { GeniusLyricsHit } from "@wave/core";
 import { joinArtists } from "@wave/core";
 import {
@@ -39,14 +46,27 @@ export const LYRIC_ROW_HEIGHT = grid.row + CELL * 2;
 /** Footnote text's size, and an Inter character's average width in it, at font scale 1. */
 const FOOTNOTE_SIZE = 13;
 const CHARACTER_WIDTH = 0.52;
+/** An Inter tabular figure's width in em, a little over, the colon counted as one. */
+const FIGURE_WIDTH = 0.64;
 
 /**
- * How many characters of the found line fit beside the artwork (and the time, when there is one)
- * in a window [width] wide: the page's margins, the artwork and its gap, and the time's button
- * come off, and one character is spared for the ellipsis's own width.
+ * The width the time's button takes off the row for [time] at [fontScale]: its leading padding,
+ * the play glyph and its gap, and the figures, which grow with the font scale (its trailing
+ * padding hangs into the page's margin). Never under the 48dp target less that margin.
  */
-const snippetBudget = (width: number, fontScale: number, timed: boolean): number => {
-  const text = width - CELL * 6 - CELL * 6.5 - (timed ? CELL * 5 + CELL * 1.75 * fontScale : 0);
+const timeWidth = (time: string, fontScale: number): number =>
+  Math.max(
+    CELL * 5,
+    CELL + ICON.caption.size + CELL * 0.5 + time.length * FOOTNOTE_SIZE * fontScale * FIGURE_WIDTH,
+  );
+
+/**
+ * How many characters of the found line fit beside the artwork (and the [time], when there is
+ * one) in a window [width] wide: the page's margins, the artwork and its gap, and the time's
+ * button come off, and one character is spared for the ellipsis's own width.
+ */
+const snippetBudget = (width: number, fontScale: number, time: string | null): number => {
+  const text = width - CELL * 6 - CELL * 6.5 - (time === null ? 0 : timeWidth(time, fontScale));
   return Math.floor(text / (FOOTNOTE_SIZE * fontScale * CHARACTER_WIDTH)) - 1;
 };
 
@@ -74,6 +94,11 @@ export function LyricResultRow({
   const artist = hit.source === "library" ? hit.song.artist : joinArtists(hit.song.artists);
   const artwork =
     hit.source === "library" ? artworkUri(hit.song) : (hit.song.artworkUrl ?? undefined);
+  // The found line's time; none for a Library song without a file here (its tap downloads it).
+  const timeMs = lyricResultTime({
+    timeMs: hit.timeMs,
+    playable: hit.source === "stream" || hit.song.path !== null,
+  });
   const parts: { text: string; highlighted: boolean }[] = [];
   // A long lead-in would push the match past the line's end: the line then starts as late as it
   // must for the match to fit, after "… ". TalkBack still reads the complete line.
@@ -81,7 +106,7 @@ export function LyricResultRow({
   let cursor = lyricSnippetStart(
     hit.line,
     hit.ranges,
-    snippetBudget(width, fontScale, hit.timeMs !== null),
+    snippetBudget(width, fontScale, timeMs === null ? null : formatDuration(timeMs)),
   );
   if (cursor > 0) parts.push({ text: "… ", highlighted: false });
   for (const range of hit.ranges) {
@@ -117,16 +142,15 @@ export function LyricResultRow({
           </Text>
         </View>
       </Pressable>
-      {hit.timeMs !== null && (
-        <LyricTime timeMs={hit.timeMs} selecting={selecting} onPress={onPlayFrom} />
-      )}
+      {timeMs !== null && <LyricTime timeMs={timeMs} selecting={selecting} onPress={onPlayFrom} />}
     </View>
   );
 }
 
 /**
  * When the found line is sung, at the row's end: an accent button with a small play glyph, no
- * container, 48dp to touch. While songs are being selected it does nothing and reads graphite.
+ * container, 48dp to touch. While songs are being selected it does nothing and takes the
+ * disabled tone: graphite words, a lighter glyph, so it reads apart from the accent in light.
  */
 function LyricTime({
   timeMs,
@@ -138,6 +162,7 @@ function LyricTime({
   onPress: (timeMs: number) => void;
 }) {
   const { strings } = useLocalisation();
+  const disabledGlyph = useThemeColor(disabledTone("glyph"));
   const time = formatDuration(timeMs);
   return (
     <TextButton
@@ -154,7 +179,10 @@ function LyricTime({
     >
       {(color) => (
         <View className="flex-row items-center" style={{ gap: CELL * 0.5 }}>
-          <IconPlayerPlayFilled size={ICON.caption.size} color={color} />
+          <IconPlayerPlayFilled
+            size={ICON.caption.size}
+            color={selecting ? disabledGlyph : color}
+          />
           <Text variant="footnote" weight={500} tabular tone="none" style={{ color }}>
             {time}
           </Text>
