@@ -104,17 +104,24 @@ export interface MagicSong {
   readonly hint?: string | null;
 }
 
-/** Two versions overlap on any one of these keys, regardless of duration. */
+/**
+ * Two versions overlap on any one of these keys, regardless of duration. Each
+ * credit counts whole as well as split, so a Library artist key ("ac dc")
+ * meets the same artist credited on YouTube Music ("AC/DC").
+ */
 export const magicSongKeys = (song: {
   readonly title?: string;
   readonly artists: readonly string[];
 }): string[] => {
   const title = song.title && songTitle(song.title);
-  return title
-    ? song.artists
-        .flatMap(artistNames)
-        .map((artist) => JSON.stringify([title, magicArtistKey(artist)]))
-    : [];
+  if (!title) return [];
+  const artists = new Set<string>();
+  for (const credit of song.artists) {
+    const names = artistNames(credit);
+    // An unknown or empty credit names nobody, whole or split.
+    for (const name of names.length ? [credit, ...names] : []) artists.add(magicArtistKey(name));
+  }
+  return [...artists].map((artist) => JSON.stringify([title, artist]));
 };
 
 /** A Library song as `magicLibrarySongs` reads it. */
@@ -1017,7 +1024,7 @@ export const magicSignal = (
     radioSignals: [...(learning.radioSignals ?? []), { kind, song }],
   };
   const used = session.used.includes(song.trackId) ? session.used : [...session.used, song.trackId];
-  const keys = magicSongKeys(radio ?? song);
+  const keys = magicSongKeys(radio !== undefined && radio.kind !== "artist" ? radio : song);
   return {
     ...session,
     used,

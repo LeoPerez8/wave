@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   parseMagicSession,
+  magicSignal,
   completeMagicRadioBatch,
   djArtistTile,
   magicBatchRadios,
@@ -159,5 +160,56 @@ test("a fallback cannot add a second version of a primary pick", () => {
     seed: [original],
     liked: [],
   }));
-  assert.equal(batch.trackIds.length, 1);
+  assert.deepEqual(batch.trackIds, [live.trackId]);
+});
+
+test("within one ranked pool the original wins over a longer version ranked above it", () => {
+  const live = candidate("Ride (Live)", "stream", "Pilots");
+  const longLive = { ...live, song: { ...live.song!, durationMs: 420000 } };
+  const original = candidate("Ride", "stream", "Pilots");
+  assert.deepEqual(completeMagicRadioBatch(started(), [longLive, original], []).trackIds, [
+    original.trackId,
+  ]);
+});
+
+test("a Library seed's artist matches the same artist credited on YouTube Music", () => {
+  for (const artist of ["AC/DC", "Florence + The Machine", "Tyler, The Creator"]) {
+    const session = startMagicQueue(
+      { kind: "track", id: "seed", title: "Ride" },
+      [
+        {
+          trackId: "seed",
+          title: "Ride",
+          artists: [magicArtistKey(artist)],
+          genre: null,
+          style: null,
+        },
+      ],
+      { id: "session", random: () => 0, ytShare: 0.6 },
+    )!.session;
+    const live = candidate("Ride (Live)", "stream", artist);
+    assert.deepEqual(completeMagicRadioBatch(session, [live], []).trackIds, [], artist);
+  }
+});
+
+test("a played song's artist radio doesn't stand for the song", () => {
+  const played = magicSignal(started(), {
+    kind: "favorite",
+    song: {
+      trackId: "yt:x",
+      title: "Ride",
+      artists: [magicArtistKey("Pilots")],
+      genre: null,
+      style: null,
+    },
+    radio: {
+      id: "artist:pilots",
+      title: "Pilots",
+      artists: ["Pilots"],
+      durationMs: null,
+      kind: "artist",
+    },
+  });
+  const named = candidate("Pilots", "stream", "Pilots");
+  assert.deepEqual(completeMagicRadioBatch(played, [named], []).trackIds, [named.trackId]);
 });
