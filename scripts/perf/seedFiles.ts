@@ -70,6 +70,85 @@ const id3 = (tags: SeedFileTags): number[] => {
   return [...latin1("ID3"), 3, 0, 0, ...syncsafe, ...frames];
 };
 
+/** Lines of synced lyrics each seeded song gets (`seed.ts --lyrics`): a full song's, about 2 KB. */
+const LRC_LINES = 48;
+const LRC_WORDS = [
+  "love",
+  "night",
+  "light",
+  "heart",
+  "fire",
+  "dream",
+  "rain",
+  "home",
+  "road",
+  "time",
+  "falling",
+  "running",
+  "golden",
+  "silver",
+  "river",
+  "ocean",
+  "summer",
+  "winter",
+  "away",
+  "again",
+  "never",
+  "always",
+  "baby",
+  "wild",
+  "slow",
+  "burning",
+  "shadow",
+  "morning",
+  "dance",
+  "sky",
+  "hold",
+  "close",
+  "far",
+  "alone",
+  "together",
+  "forever",
+  "tonight",
+  "waiting",
+  "calling",
+  "song",
+];
+
+/** The sidecar `.lrc` beside a seed file: the lyrics reader's name for it. */
+export const lrcPath = (file: string): string => file.replace(/\.mp3$/, ".lrc");
+
+const lrcStamp = (timeMs: number): string => {
+  const minutes = Math.floor(timeMs / 60_000);
+  const seconds = (timeMs % 60_000) / 1000;
+  return `[${String(minutes).padStart(2, "0")}:${seconds.toFixed(2).padStart(5, "0")}]`;
+};
+
+/**
+ * Synced lyrics for [song], the same every run: [LRC_LINES] lines of four to eight words, spread
+ * from 10 s to 10 s before its end, so the lyrics Search index has a real song's worth to read.
+ */
+export const lrcFile = (song: { readonly file: string; readonly durationMs: number }): string => {
+  let state = 1;
+  for (const char of song.file) state = (Math.imul(state, 31) + char.charCodeAt(0)) >>> 0 || 1;
+  // xorshift32: words that vary from line to line.
+  const next = (): number => {
+    state ^= state << 13;
+    state ^= state >>> 17;
+    state ^= state << 5;
+    state >>>= 0;
+    return state;
+  };
+  const stepMs = Math.floor((song.durationMs - 20_000) / LRC_LINES);
+  return Array.from({ length: LRC_LINES }, (_, line) => {
+    const words = Array.from(
+      { length: 4 + (next() % 5) },
+      () => LRC_WORDS[next() % LRC_WORDS.length]!,
+    );
+    return `${lrcStamp(10_000 + line * stepMs)}${words.join(" ")}`;
+  }).join("\n");
+};
+
 /** The bytes of an MP3 holding [tags], [tags.frames] frames long. */
 export const mp3File = (tags: SeedFileTags): Uint8Array => {
   const tag = id3(tags);

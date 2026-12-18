@@ -145,7 +145,9 @@ instance needs audio for that: boot it with `emulator.ts` (below), which keeps t
 audio and mutes the PC's side itself. Boot any other instance with `-no-window -no-audio`.
 
 A read-only instance writes nothing back, so seed it again after each boot. The seed doesn't cover
-artwork (no file has a cover) or lyrics.
+artwork (no file has a cover). `--lyrics` gives every song a sidecar `.lrc` of synced lyrics
+(48 lines, about 2 KB) that the lyrics Search index hasn't read yet, so its background fill
+reads the whole Library after launch (#2417).
 
 ## Timing a change: A/B on the fast profile (#2258)
 
