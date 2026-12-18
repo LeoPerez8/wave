@@ -108,8 +108,13 @@ export const createPlayer = (emit: Emit) => {
       list = applyPlayerSync(before, plan);
       const kept = new Set(list.keys);
       for (const key of items.keys()) if (!kept.has(key)) items.delete(key);
+      // A play's start position (Core's pending start) goes with the step that loads its item.
+      const startAt = steps.flatMap((step) =>
+        step.positionMs === undefined ? [] : [step.positionMs],
+      );
+      if (before.currentKey !== list.currentKey || startAt.length > 0)
+        positionMs = startAt.at(-1) ?? 0;
       if (before.currentKey !== list.currentKey) {
-        positionMs = 0;
         emit("onItemTransition", { itemId: list.currentKey, reason: "playlist" });
       }
       emit("onPlaybackState", getState());

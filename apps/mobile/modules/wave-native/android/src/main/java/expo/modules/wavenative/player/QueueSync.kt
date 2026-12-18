@@ -8,20 +8,36 @@ package expo.modules.wavenative.player
 sealed interface SyncStep {
   data object Clear : SyncStep
 
-  data class Replace(val keys: List<String>, val index: Int) : SyncStep
+  /**
+   * Loads [keys], starting the item at [index] [positionMs] into it: a play's start position
+   * (Core's pending start), so nothing of the song's start plays first.
+   */
+  data class Replace(val keys: List<String>, val index: Int, val positionMs: Long = 0) : SyncStep
 
-  /** Moves to the loaded item [key]; [index] is where JS last saw it, checked before use. */
-  data class Seek(val key: String, val index: Int) : SyncStep
+  /**
+   * Moves to the loaded item [key]; [index] is where JS last saw it, checked before use. With
+   * [positionMs] (a play's start position) it moves there even when [key] is playing already;
+   * without, it starts the item at its start and leaves a playing [key] alone.
+   */
+  data class Seek(val key: String, val index: Int, val positionMs: Long? = null) : SyncStep
 
   data class Edit(val at: Int, val removeCount: Int, val insertKeys: List<String>) : SyncStep
 
   companion object {
     /** Reads a step as JS sends it (a flat record with a `type`). */
-    fun of(type: String, at: Int, removeCount: Int, keys: List<String>, index: Int, key: String): SyncStep =
+    fun of(
+      type: String,
+      at: Int,
+      removeCount: Int,
+      keys: List<String>,
+      index: Int,
+      key: String,
+      positionMs: Long? = null,
+    ): SyncStep =
       when (type) {
         "clear" -> Clear
-        "replace" -> Replace(keys, index)
-        "seek" -> Seek(key, index)
+        "replace" -> Replace(keys, index, positionMs ?: 0)
+        "seek" -> Seek(key, index, positionMs)
         "edit" -> Edit(at, removeCount, keys)
         else -> throw IllegalArgumentException("Unknown sync step '$type'")
       }
@@ -42,9 +58,11 @@ interface PlaylistEditor<T> {
 
   fun clear()
 
-  fun replace(items: List<T>, index: Int)
+  /** Loads [items], the one at [index] starting [positionMs] into it. */
+  fun replace(items: List<T>, index: Int, positionMs: Long)
 
-  fun seek(index: Int)
+  /** Moves to the item at [index], [positionMs] into it. */
+  fun seek(index: Int, positionMs: Long)
 
   fun remove(from: Int, toExclusive: Int)
 
@@ -95,13 +113,13 @@ object QueueSync {
         SyncStep.Clear -> editor.clear()
         is SyncStep.Replace -> {
           require(step.index in step.keys.indices) { "Start index ${step.index} out of range" }
-          editor.replace(items(step.keys), step.index)
+          editor.replace(items(step.keys), step.index, step.positionMs)
         }
         is SyncStep.Seek -> {
-          if (editor.currentKey == step.key) continue
+          if (step.positionMs == null && editor.currentKey == step.key) continue
           val index = indexOf(editor, step.key, step.index)
           require(index >= 0) { "Key ${step.key} isn't loaded" }
-          editor.seek(index)
+          editor.seek(index, step.positionMs ?: 0)
         }
         is SyncStep.Edit -> {
           val size = editor.size
