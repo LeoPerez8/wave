@@ -25,6 +25,7 @@ import {
 } from "@/playback/ActionsMenu";
 
 import { GeniusLyricResultRow, LYRIC_ROW_HEIGHT, LyricResultRow } from "./LyricResultRows";
+import { playFromLyricLine } from "./playFromLyricLine";
 import { songOf, tapResultRow, ytAlbumHead } from "./resultTap";
 import type { ResultRow } from "./rows";
 import type { SearchHit } from "./searchIndex";
@@ -201,7 +202,17 @@ const ResultSlot = memo(
           </View>
         );
       case "lyric":
-        return <LyricResultRow hit={item.hit} selecting={selecting} onPress={tap} />;
+        return (
+          <LyricResultRow
+            hit={item.hit}
+            selecting={selecting}
+            onPress={tap}
+            onPlayFrom={(timeMs) => {
+              onOpen();
+              void playFromLyricLine(item.hit, timeMs);
+            }}
+          />
+        );
       case "geniusLyric":
         return (
           <GeniusLyricResultRow

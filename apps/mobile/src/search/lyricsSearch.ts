@@ -20,12 +20,16 @@ export type LocalLyricsHit =
       readonly song: SongRow;
       readonly line: string;
       readonly ranges: Ranges;
+      /** When the line is sung; null for lyrics without times (or not re-read yet). */
+      readonly timeMs: number | null;
     }
   | {
       readonly source: "stream";
       readonly song: NativeYtSong;
       readonly line: string;
       readonly ranges: Ranges;
+      /** When the line is sung; null for lyrics without times (or not re-read yet). */
+      readonly timeMs: number | null;
     };
 
 /** One read's matches, before they meet the Library's rows and what Songs already shows. */
@@ -34,6 +38,7 @@ type LyricsAnswer = {
     readonly trackId: number;
     readonly line: string;
     readonly ranges: Ranges;
+    readonly timeMs: number | null;
   }[];
   readonly stream: readonly Extract<LocalLyricsHit, { source: "stream" }>[];
 };
@@ -60,14 +65,27 @@ const readLyrics = (query: string): Promise<LyricsAnswer> =>
       const library: LyricsAnswer["library"][number][] = [];
       for (const candidate of candidates) {
         const match = findLyricMatch(candidate.lyrics, query);
-        if (match !== null) library.push({ trackId: candidate.trackId, ...match });
+        if (match !== null)
+          library.push({
+            trackId: candidate.trackId,
+            line: match.line,
+            ranges: match.ranges,
+            timeMs: match.timeMs,
+          });
       }
       const stream: LyricsAnswer["stream"][number][] = [];
       for (const candidate of saved) {
         const song = streamed.get(candidate.videoId);
         if (song === undefined || libraryCopies.has(candidate.videoId)) continue;
         const match = findLyricMatch(candidate.lyrics, query);
-        if (match !== null) stream.push({ source: "stream", song, ...match });
+        if (match !== null)
+          stream.push({
+            source: "stream",
+            song,
+            line: match.line,
+            ranges: match.ranges,
+            timeMs: match.timeMs,
+          });
       }
       return { library, stream };
     }),
@@ -121,7 +139,13 @@ export const useLocalLyricsSearch = (
       if (skipIds.has(hit.trackId)) continue;
       const song = songsById().get(hit.trackId);
       if (song !== undefined)
-        found.push({ source: "library", song, line: hit.line, ranges: hit.ranges });
+        found.push({
+          source: "library",
+          song,
+          line: hit.line,
+          ranges: hit.ranges,
+          timeMs: hit.timeMs,
+        });
     }
     found.push(...answer.stream);
     return found;
