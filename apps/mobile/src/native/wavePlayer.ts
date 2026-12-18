@@ -106,6 +106,8 @@ export interface NativeSyncStep {
   readonly keys?: readonly string[];
   readonly index?: number;
   readonly key?: string;
+  /** Where a `replace` or `seek` starts its item (a play's start position); absent: at its start. */
+  readonly positionMs?: number;
 }
 
 export interface NativeItemIds {

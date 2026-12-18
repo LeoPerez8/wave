@@ -53,15 +53,15 @@ class QueueSyncTest {
       current = -1
     }
 
-    override fun replace(items: List<String>, index: Int) {
-      ops += "replace"
+    override fun replace(items: List<String>, index: Int, positionMs: Long) {
+      ops += if (positionMs == 0L) "replace" else "replace at $positionMs"
       this.items.clear()
       this.items += items
       current = index
     }
 
-    override fun seek(index: Int) {
-      ops += "seek $index"
+    override fun seek(index: Int, positionMs: Long) {
+      ops += if (positionMs == 0L) "seek $index" else "seek $index at $positionMs"
       current = index
     }
 
@@ -174,6 +174,27 @@ class QueueSyncTest {
   }
 
   @Test
+  fun replacesStartingThePlayingItemAtItsPosition() {
+    val playlist = FakePlaylist(listOf("1"), current = 0)
+    QueueSync.apply(
+      listOf(SyncStep.Replace(listOf("4", "5"), index = 0, positionMs = 100_000)),
+      playlist,
+      incoming("4", "5"),
+    )
+    assertEquals(listOf("replace at 100000"), playlist.ops)
+    assertEquals("4", playlist.currentKey)
+  }
+
+  @Test
+  fun seeksToThePositionEvenOnThePlayingItem() {
+    val playlist = FakePlaylist(listOf("1", "2", "3"), current = 0)
+    QueueSync.apply(listOf(SyncStep.Seek("1", 0, positionMs = 100_000)), playlist, incoming())
+    QueueSync.apply(listOf(SyncStep.Seek("3", 2, positionMs = 5_000)), playlist, incoming())
+    assertEquals(listOf("seek 0 at 100000", "seek 2 at 5000"), playlist.ops)
+    assertEquals("3", playlist.currentKey)
+  }
+
+  @Test
   fun rejectsStepsThatDoNotFitThePlayer() {
     val playlist = FakePlaylist(listOf("1", "2"), current = 0)
     assertThrows(IllegalArgumentException::class.java) {
@@ -196,6 +217,14 @@ class QueueSyncTest {
       SyncStep.of("replace", 0, 0, listOf("1", "2"), 1, ""),
     )
     assertEquals(SyncStep.Seek("2", 1), SyncStep.of("seek", 0, 0, emptyList(), 1, "2"))
+    assertEquals(
+      SyncStep.Replace(listOf("1"), 0, positionMs = 100_000),
+      SyncStep.of("replace", 0, 0, listOf("1"), 0, "", positionMs = 100_000),
+    )
+    assertEquals(
+      SyncStep.Seek("2", 1, positionMs = 100_000),
+      SyncStep.of("seek", 0, 0, emptyList(), 1, "2", positionMs = 100_000),
+    )
     assertEquals(SyncStep.Edit(3, 1, listOf("9")), SyncStep.of("edit", 3, 1, listOf("9"), 0, ""))
     assertThrows(IllegalArgumentException::class.java) {
       SyncStep.of("shuffle", 0, 0, emptyList(), 0, "")

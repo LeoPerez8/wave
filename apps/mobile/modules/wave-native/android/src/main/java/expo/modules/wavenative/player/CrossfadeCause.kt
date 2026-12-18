@@ -59,10 +59,18 @@ class CrossfadeCauses {
    * The app's sync, which [apply] makes on the player: [id] (Core's
    * `SongChangeCause`, or null) names the song change it makes. A sync that
    * leaves the player on its song ([currentKey] the same before and after)
-   * names nothing, so its note can't be pinned on a later move or seek. The
-   * player may move before [apply] returns; that move takes the note.
+   * names nothing, so its note can't be pinned on a later move or seek,
+   * unless it [seeksPlaying] (a play's start position on the song playing):
+   * that seek takes the note. The player may move before [apply] returns;
+   * that move takes the note.
    */
-  fun <T> sync(id: String?, nowMs: Long, currentKey: () -> String?, apply: () -> T): T {
+  fun <T> sync(
+    id: String?,
+    nowMs: Long,
+    currentKey: () -> String?,
+    seeksPlaying: Boolean = false,
+    apply: () -> T,
+  ): T {
     if (id == null) return apply()
     val before = currentKey()
     val cause = CrossfadeCause.fromApp(id)
@@ -70,7 +78,7 @@ class CrossfadeCauses {
     try {
       return apply()
     } finally {
-      if (currentKey() == before && noted === cause) noted = null
+      if (!seeksPlaying && currentKey() == before && noted === cause) noted = null
     }
   }
 

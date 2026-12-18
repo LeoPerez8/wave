@@ -7,6 +7,8 @@
  * removed, so it keeps playing and the next item stays gapless.
  */
 
+import type { PendingStart, QueueState } from "./queue.ts";
+
 /** What the native player holds: entry keys in order and the key it is playing. */
 export interface PlayerList {
   readonly keys: readonly string[];
@@ -22,13 +24,27 @@ export interface QueueList {
 export type SyncStep =
   /** Empty the player. */
   | { readonly type: "clear" }
-  /** Load a new list and start at `index` (the playing item changes). */
-  | { readonly type: "replace"; readonly keys: readonly string[]; readonly index: number }
+  /**
+   * Load a new list and start at `index` (the playing item changes), at
+   * `positionMs` into it when the queue has a start pending for it, else at its start.
+   */
+  | {
+      readonly type: "replace";
+      readonly keys: readonly string[];
+      readonly index: number;
+      readonly positionMs?: number;
+    }
   /**
    * Move to the already-loaded item with this key. `index` is where the player
    * holds it, so the player can go straight there; it checks the key first.
+   * At `positionMs` into it when the queue has a start pending for it.
    */
-  | { readonly type: "seek"; readonly key: string; readonly index: number }
+  | {
+      readonly type: "seek";
+      readonly key: string;
+      readonly index: number;
+      readonly positionMs?: number;
+    }
   /** Remove `removeCount` items at `at`, then insert `insertKeys` there. */
   | {
       readonly type: "edit";
@@ -58,16 +74,23 @@ const diff = (from: readonly string[], to: readonly string[], offset: number): S
 /**
  * The steps that make the player hold the queue. Edits after the playing item
  * come before edits ahead of it, so each step's indices are valid when applied
- * in order.
+ * in order. [start], the queue's pending start (`QueueState.pendingStart`),
+ * goes with the step that loads the playing item, when it is that item's.
  */
-export const planPlayerSync = (player: PlayerList, queue: QueueList): SyncStep[] => {
+export const planPlayerSync = (
+  player: PlayerList,
+  queue: QueueList,
+  start: PendingStart | null = null,
+): SyncStep[] => {
   const currentKey = queue.keys[queue.index];
   if (currentKey === undefined) return player.keys.length > 0 ? [{ type: "clear" }] : [];
+  const at = start !== null && start.key === currentKey ? { positionMs: start.positionMs } : {};
   const anchor = player.keys.indexOf(currentKey);
-  if (anchor < 0) return [{ type: "replace", keys: [...queue.keys], index: queue.index }];
+  if (anchor < 0) return [{ type: "replace", keys: [...queue.keys], index: queue.index, ...at }];
   const steps: SyncStep[] = [];
-  if (player.currentKey !== currentKey)
-    steps.push({ type: "seek", key: currentKey, index: anchor });
+  // A start pending for the item it holds moves the player there, even onto the item it's on.
+  if (player.currentKey !== currentKey || "positionMs" in at)
+    steps.push({ type: "seek", key: currentKey, index: anchor, ...at });
   const after = diff(player.keys.slice(anchor + 1), queue.keys.slice(queue.index + 1), anchor + 1);
   if (after !== null) steps.push(after);
   const before = diff(player.keys.slice(0, anchor), queue.keys.slice(0, queue.index), 0);
@@ -108,3 +131,15 @@ export const applyPlayerSync = (player: PlayerList, steps: readonly SyncStep[]):
       }
     }
   }, player);
+
+/**
+ * [state] once the player holds [player]: a pending start whose entry the
+ * player is on was applied with the step that loaded it, so it goes. Unchanged
+ * (the same state) while the player isn't on that entry yet.
+ */
+export const startApplied = (state: QueueState, player: PlayerList): QueueState => {
+  if (state.pendingStart === undefined || state.pendingStart.key !== player.currentKey)
+    return state;
+  const { pendingStart: _applied, ...rest } = state;
+  return rest;
+};

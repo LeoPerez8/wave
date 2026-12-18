@@ -164,6 +164,7 @@ export {
 } from "./queue.ts";
 export type {
   PendingMove,
+  PendingStart,
   UpNextMove,
   UpNextPlace,
   QueueCommand,
@@ -179,7 +180,7 @@ export type {
   ShuffleSong,
 } from "./queue.ts";
 export { queuePlaylistPlace, queuePlaylistPlaces } from "./queuePlaylistPlace.ts";
-export { applyPlayerSync, keysToLoad, planPlayerSync } from "./playerSync.ts";
+export { applyPlayerSync, keysToLoad, planPlayerSync, startApplied } from "./playerSync.ts";
 export {
   keptQueue,
   playerListEntries,
