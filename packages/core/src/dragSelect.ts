@@ -79,6 +79,48 @@ export const dragSelectTo = <K>(drag: DragSelect<K>, to: number): DragStep<K> =>
   );
 };
 
+/** What a "Select to here" leaves: the selection now, and the keys it checked. */
+export interface SelectToHere<K> {
+  readonly selection: Selection<K>;
+  readonly changed: readonly K[];
+}
+
+/**
+ * TalkBack's drag-select (decision 8): while selecting, a row's "Select to here" checks every row
+ * from the last checked row to row [to] of [order] (the keys as the list shows them, after its
+ * sort and its search), as a drag from that row would. It only adds: rows already checked stay
+ * so. The last checked row is the one checked most recently that [order] still shows; with none
+ * shown, only row [to] is checked. Rows that can't be checked are passed over, and on such a row
+ * (or one out of [order]) nothing changes.
+ */
+export const selectToHere = <K>(
+  selection: Selection<K>,
+  order: readonly K[],
+  to: number,
+  canCheck: (key: K) => boolean = () => true,
+): SelectToHere<K> => {
+  const target = order[to];
+  if (target === undefined || !canCheck(target)) return { selection, changed: [] };
+  const at = new Map(order.map((key, index) => [key, index]));
+  let from = to;
+  // A selection remembers the order its keys were checked in: the last one shown anchors.
+  for (const key of selection.keys) {
+    const index = at.get(key);
+    if (index !== undefined) from = index;
+  }
+  const drag: DragSelect<K> = {
+    order,
+    checkable: order.map(canCheck),
+    before: selection,
+    checks: true,
+    from,
+    to: from,
+    selection,
+  };
+  const step = from === to ? moveRange(drag, null, { low: to, high: to }) : dragSelectTo(drag, to);
+  return { selection: step.drag.selection, changed: step.changed };
+};
+
 /** The selection a finished drag leaves; empty means selection mode ends (as a last uncheck does). */
 export const endDragSelect = <K>(drag: DragSelect<K>): Selection<K> => drag.selection;
 

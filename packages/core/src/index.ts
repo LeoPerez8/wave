@@ -1099,10 +1099,12 @@ export {
   dragSelectTo,
   edgeScrollSpeed,
   endDragSelect,
+  selectToHere,
   startDragSelect,
   type DragSelect,
   type DragStep,
   type EdgeScroll,
+  type SelectToHere,
 } from "./dragSelect.ts";
 export {
   playlistPresence,

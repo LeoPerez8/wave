@@ -6,6 +6,7 @@ import {
   edgeScrollSpeed,
   endDragSelect,
   selectionOf,
+  selectToHere,
   startDragSelect,
   type DragSelect,
   type DragStep,
@@ -148,5 +149,83 @@ describe("edge auto-scroll", () => {
   test("an empty or unmeasured list never scrolls", () => {
     assert.equal(edgeScrollSpeed(0, 5000, { height: 0, row: 56 }), 0);
     assert.equal(edgeScrollSpeed(0, 5000, { height: 600, row: 0 }), 0);
+  });
+});
+
+describe("select to here (TalkBack's drag-select)", () => {
+  const to = (
+    selected: string[],
+    target: string,
+    order = rows,
+    canCheck?: (key: string) => boolean,
+  ) => selectToHere(selectionOf(selected), order, order.indexOf(target), canCheck);
+
+  test("checks every row from the last checked row down to this one", () => {
+    const step = to(["b"], "e");
+    assert.deepEqual(step.changed, ["c", "d", "e"]);
+    assert.deepEqual([...step.selection.keys], ["b", "c", "d", "e"]);
+  });
+
+  test("works upwards too, from the last checked row to this one", () => {
+    const step = to(["g"], "d");
+    assert.deepEqual(step.changed, ["f", "e", "d"]);
+    assert.deepEqual([...step.selection.keys].sort(), ["d", "e", "f", "g"]);
+  });
+
+  test("anchors on the row checked last, not the nearest one", () => {
+    const step = to(["a", "f"], "c");
+    assert.deepEqual(step.changed, ["e", "d", "c"]);
+    assert.ok(!step.selection.keys.has("b"));
+  });
+
+  test("only adds: checked rows in the range stay checked, none outside it changes", () => {
+    const step = to(["h", "c", "a"], "e");
+    assert.deepEqual(step.changed, ["b", "d", "e"]);
+    assert.deepEqual(
+      rows.filter((key) => step.selection.keys.has(key)),
+      ["a", "b", "c", "d", "e", "h"],
+    );
+  });
+
+  test("the range follows the visible order: a search's rows only", () => {
+    const shown = ["b", "d", "f", "h"];
+    const step = to(["b"], "f", shown);
+    assert.deepEqual(step.changed, ["d", "f"]);
+    assert.ok(!step.selection.keys.has("c") && !step.selection.keys.has("e"));
+  });
+
+  test("a last checked row the search hides gives way to the latest one it shows", () => {
+    const shown = ["b", "d", "f", "h"];
+    const step = to(["d", "c"], "h", shown);
+    assert.deepEqual(step.changed, ["f", "h"]);
+  });
+
+  test("with no checked row shown, it checks only this one", () => {
+    const step = to(["a"], "f", ["d", "e", "f"]);
+    assert.deepEqual(step.changed, ["f"]);
+    assert.deepEqual([...step.selection.keys], ["a", "f"]);
+  });
+
+  test("passes over rows that can't be checked, and does nothing on one", () => {
+    const canCheck = (key: string) => key !== "d";
+    const step = to(["b"], "f", rows, canCheck);
+    assert.deepEqual(step.changed, ["c", "e", "f"]);
+    const none = to(["b"], "d", rows, canCheck);
+    assert.deepEqual(none.changed, []);
+    assert.deepEqual([...none.selection.keys], ["b"]);
+  });
+
+  test("a range already checked keeps the same selection", () => {
+    const before = selectionOf(["a", "b", "c"]);
+    const step = selectToHere(before, rows, 1);
+    assert.deepEqual(step.changed, []);
+    assert.equal(step.selection, before);
+  });
+
+  test("a row out of the list does nothing", () => {
+    const before = selectionOf(["a"]);
+    const step = selectToHere(before, rows, 99);
+    assert.deepEqual(step.changed, []);
+    assert.equal(step.selection, before);
   });
 });
