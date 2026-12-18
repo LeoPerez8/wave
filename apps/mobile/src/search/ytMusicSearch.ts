@@ -8,6 +8,7 @@ import {
   ytPlaylistLogItem,
   ytSearchLogLine,
   ytSearchSingleToRead,
+  ytSearchVideoAudioTrack,
   ytSongLogItem,
   type YtSearchLogContext,
   type YtCommunityPlaylist,
@@ -90,7 +91,15 @@ const searchAll = (
             { concurrency: "unbounded" },
           );
           const { videos } = found;
-          const songs = found.songs.songs;
+          const initial = found.songs.songs;
+          const lookup = ytSearchVideoAudioTrack(query, initial, videos);
+          const songs =
+            lookup === null
+              ? initial
+              : yield* inTurn(query, ytMusic.searchSongs(lookup.query), canSend).pipe(
+                  Effect.map((page) => lookup.resolve(page.songs)),
+                  Effect.orElseSucceed(() => initial),
+                );
           // A song the Songs answer lacks may be on the single named after it (#1955): its page
           // is read before the answer shows, and a failed read leaves the answer as it is.
           const release = ytSearchSingleToRead(query, { songs, videos, albums: found.albums });

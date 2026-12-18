@@ -20,7 +20,8 @@ import { titleName } from "./lyricsAndGenre.ts";
 import { artistPhotoName, namesAnArtist } from "./artistPhoto.ts";
 import { createSearchIndex, normalizeSearchText, type SearchEntry } from "./search.ts";
 import { songVersionsOf } from "./songVersion.ts";
-import { MUSIC_VIDEO_NOTE } from "./spotifyImport.ts";
+import { MUSIC_VIDEO_NOTE, musicVideoAudioTrack } from "./spotifyImport.ts";
+import { songSearchQuery } from "./ytMusic.ts";
 import { queryNamesTitle, splitCoversAndRemixes, topNamedSong } from "./titleArtistQuery.ts";
 import {
   ytArtistMergedSongCount,
@@ -217,6 +218,32 @@ const videoTitle = (title: string): string =>
       MUSIC_VIDEO_NOTE.test(inside.trim()) ? "" : note,
     )
     .trim() || title;
+
+/** Songs query for the missing audio track of a displayed official video, if one is needed. */
+export const ytSearchVideoAudioTrack = <S extends YtSong>(
+  query: string,
+  songs: readonly S[],
+  videos: readonly S[] | undefined,
+) => {
+  if (videos === undefined) return null;
+  const merged = withVideos(query, songs, videos);
+  const video = merged.find(
+    (song) =>
+      song.videoType === "MUSIC_VIDEO_TYPE_OMV" &&
+      creditsAnArtist(song) &&
+      queryNamesTitle(query, song),
+  );
+  if (!video || musicVideoAudioTrack(video, merged)) return null;
+  return {
+    query: songSearchQuery({ ...video, title: videoTitle(video.title) }),
+    resolve: (results: readonly S[]): readonly S[] => {
+      const track = musicVideoAudioTrack(video, results);
+      return track === null
+        ? songs
+        : [track, ...songs.filter((song) => song.videoId !== video.videoId)];
+    },
+  };
+};
 
 /** A song's title as songs that are the same song share it, without its notes. */
 const baseTitle = (song: YtSong): string => normalizeSearchText(titleName(song.title));

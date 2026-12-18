@@ -1638,6 +1638,7 @@ export {
   ytSearchAsksVideos,
   ytSearchQuery,
   ytSearchSingleToRead,
+  ytSearchVideoAudioTrack,
   ytSectionToggle,
   ytSectionView,
   ytSearchArtistReads,
