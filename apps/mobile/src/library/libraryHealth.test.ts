@@ -121,10 +121,8 @@ const load = async (files: HealthFile[]) => {
       else run();
       return () => {};
     };
-    export const persistedSetting = ({ read }) => {
-      let value = read(null);
-      return { get: () => value, set: (next) => { value = next; } };
-    };
+    let marks = new Set();
+    export const healthMarks = { get: () => marks, set: (next) => { marks = next; } };
     export const appLog = () => {};
     export const currentLocalisation = () => ({ strings: {}, language: "en" });
     export const showToast = async (text) => { edges.toasts.push(text); };
@@ -312,4 +310,38 @@ test("a group the Library changed since the page read it isn't trashed, and the 
   assert.deepEqual(edges.left, []);
   assert.equal(edges.reads.all, 2);
   assert.deepEqual(edges.toasts, ["No file was deleted"]);
+});
+
+test("Leave as Is takes a song out of its problem from memory, and Undo brings it back", async () => {
+  const { edges, health } = await load([
+    file(1, { hasLyrics: false, albumId: 4 }),
+    file(2, { hasLyrics: false, albumId: 4, genre: null }),
+    file(3),
+  ]);
+  health.followLibraryHealth();
+  await settle();
+  const reads = JSON.stringify(edges.reads);
+  health.leaveAsIs("lyrics", [2]);
+  let state = ready(health);
+  assert.deepEqual(state.health.counts.lyrics, { ids: [1], left: [2] });
+  assert.deepEqual(state.health.counts.genre.ids, [2]);
+  health.undoLeaveAsIs(2);
+  state = ready(health);
+  assert.deepEqual(state.health.counts.lyrics, { ids: [1, 2], left: [] });
+  // Marking and undoing read nothing: the rows were read with the count.
+  assert.equal(JSON.stringify(edges.reads), reads);
+});
+
+test("a mark whose problem is gone goes at the next count", async () => {
+  const { edges, health } = await load([file(1, { hasLyrics: false })]);
+  health.followLibraryHealth();
+  await settle();
+  health.leaveAsIs("lyrics", [1]);
+  assert.deepEqual(ready(health).health.counts.lyrics, { ids: [], left: [1] });
+  // The song got lyrics another way, then lost them: it counts again.
+  edges.files = [file(1)];
+  await health.countLibraryHealth();
+  edges.files = [file(1, { hasLyrics: false })];
+  await health.countLibraryHealth();
+  assert.deepEqual(ready(health).health.counts.lyrics, { ids: [1], left: [] });
 });

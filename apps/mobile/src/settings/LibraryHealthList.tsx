@@ -1,6 +1,8 @@
 import {
   ONLINE_PROBLEMS,
   coverAlbums,
+  healthLeaveChoices,
+  healthLeftSongs,
   healthRow,
   type HealthProblem,
   type LibraryHealth,
@@ -20,15 +22,17 @@ import { useScreenContent } from "@/lib/screenTiming";
 import {
   ensureLibraryHealth,
   fixFromHealth,
-  healthFiles,
+  healthCountStore,
   leaveAsIs,
-  leftAsIs,
   undoLeaveAsIs,
   useHealthCount,
   type HealthFile,
 } from "@/library/libraryHealth";
-import { useLocalisation } from "@/localisation/localisation";
+import { openAlbum, prefetchAlbum } from "@/library/routes";
+import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
 import { type MenuOptions, openAlbumActions, openTrackActions } from "@/playback/ActionsMenu";
+import { playSongs } from "@/playback/actions";
+import { showError } from "@/overlay/alert";
 import { SongPreview } from "@/songs/SongList";
 import { librarySongEntry, type SongListEntry } from "@/songs/songListSources";
 
@@ -36,9 +40,10 @@ import { useHealthContext } from "./LibraryHealthPage";
 import { SECTION_GAP, SettingsEditorScreen } from "./SettingsPage";
 
 /**
- * One problem's list: No Cover lists albums (a cover is an album's), the others songs, each
- * with its usual menu plus Leave as Is. On top, Fix and the count. Left as Is lists the songs
- * set aside, each with Undo.
+ * One problem's list: No Cover lists albums (a cover is an album's; a tap opens it), the others
+ * songs (a tap plays the list from it). A long press opens the usual menu, which ends with Leave
+ * as Is. On top, Fix and the count. Left as Is lists the songs set aside, each with Undo. Every
+ * row comes from the count in memory: nothing is read as a list opens (#1599).
  */
 export function LibraryHealthList({
   list,
@@ -131,6 +136,7 @@ function CoverList({ health }: { health: LibraryHealth }) {
       : null;
   const songsOf = new Map(albums.map((album) => [album.albumId, album.songs]));
   const ids = health.counts.cover.ids;
+  const albumOf = useMemo(() => new Map(files.map((file) => [file.id, file.albumId])), [files]);
   return (
     <>
       <ListHead
@@ -140,18 +146,17 @@ function CoverList({ health }: { health: LibraryHealth }) {
         line={h.listLine.cover(ids.length, albums.length)}
       />
       {rows?.map((album: AlbumRow) => {
-        const open = () =>
+        // Long press: the album's menu, ending with Leave as Is for its songs without a cover.
+        const menu = () =>
           openAlbumActions(album, {
-            extraEntries: [
+            lastEntries: [
               {
                 action: "leaveAsIs",
                 label: h.leaveAsIs,
                 onPress: () =>
                   leaveAsIs(
                     "cover",
-                    healthFiles(ids)
-                      .filter((file) => file.albumId === album.id)
-                      .map((file) => file.id),
+                    ids.filter((id) => albumOf.get(id) === album.id),
                   ),
               },
             ],
@@ -164,8 +169,10 @@ function CoverList({ health }: { health: LibraryHealth }) {
               artist={album.albumArtist}
               line={h.albumLine(album.albumArtist, songsOf.get(album.id) ?? 0)}
               artworkUri={artworkUri(album, "thumbnail")}
-              onPress={open}
-              onLongPress={open}
+              // A tap opens the album, as an album row does everywhere else.
+              onPress={() => openAlbum(album.id, album)}
+              onLongPress={menu}
+              onIntent={() => prefetchAlbum(album.id, album)}
             />
           </View>
         );
@@ -191,28 +198,16 @@ function SongList({
     () => (count.status === "ready" ? rowsOf(ids, count.rows.songs) : null),
     [count, ids],
   );
-  const files = useMemo(() => new Map(healthFiles(ids).map((file) => [file.id, file])), [ids]);
-  const albumOf = (id: number) => files.get(id)?.albumId;
-  const open = (song: LibrarySong, options?: MenuOptions) => {
-    const album = albumOf(song.id);
-    const sameAlbum = ids.filter((id) => album !== undefined && albumOf(id) === album);
-    openTrackActions(song, {
-      ...options,
-      extraEntries: [
-        { action: "leaveAsIs", label: h.leaveAsIs, onPress: () => leaveAsIs(problem, [song.id]) },
-        ...(sameAlbum.length > 1
-          ? [
-              {
-                action: "leaveAsIs" as const,
-                label: h.leaveAlbumAsIs,
-                detail: h.leftCount(sameAlbum.length),
-                onPress: () => leaveAsIs(problem, sameAlbum),
-              },
-            ]
-          : []),
-      ],
-    });
+  const context = useMemo((): QueueContext => ({ kind: HEALTH_CONTEXT, id: problem }), [problem]);
+  // A tap plays the list from the song, as any song list does.
+  const play = (song: LibrarySong) => {
+    const songs = rows ?? NO_SONGS;
+    playSongs(songs, Math.max(0, songs.indexOf(song)), context).catch((error: unknown) =>
+      showError(strings.playbackText.couldntPlayTheSong, error),
+    );
   };
+  const menu = (song: LibrarySong, options?: MenuOptions) =>
+    openHealthSongMenu(problem, song, options);
   return (
     <>
       <ListHead problem={problem} health={health} ids={ids} line={h.listLine.songs(ids.length)} />
@@ -220,35 +215,71 @@ function SongList({
         data={rows ?? NO_SONGS}
         keyExtractor={songKey}
         song={songEntry}
-        context={HEALTH_CONTEXT}
-        // A song here is a fix to make, not one to hear: a tap opens what can be done with it.
-        onPlay={(song) => open(song)}
-        onMenu={open}
+        context={context}
+        onPlay={play}
+        onMenu={menu}
       />
     </>
   );
 }
 
+/**
+ * A song's long-press menu in [problem]'s list: its usual entries, ending with Leave as Is, and
+ * Leave Album as Is when another song of its album has the same problem. From the count in
+ * memory.
+ */
+export const openHealthSongMenu = (
+  problem: "genre" | "lyrics" | "place",
+  song: LibrarySong,
+  options?: MenuOptions,
+): void => {
+  const state = healthCountStore.get();
+  if (state.status !== "ready") return;
+  const h = currentLocalisation().strings.libraryHealth;
+  const choices = healthLeaveChoices(state.health, state.files, problem, song.id);
+  const album = choices.album;
+  openTrackActions(song, {
+    ...options,
+    lastEntries: [
+      { action: "leaveAsIs", label: h.leaveAsIs, onPress: () => leaveAsIs(problem, choices.song) },
+      ...(album === null
+        ? []
+        : [
+            {
+              action: "leaveAsIs" as const,
+              label: h.leaveAlbumAsIs,
+              detail: h.leftCount(album.length),
+              onPress: () => leaveAsIs(problem, album),
+            },
+          ]),
+    ],
+  });
+};
+
 const NO_SONGS: readonly LibrarySong[] = [];
-const HEALTH_CONTEXT: QueueContext = { kind: "search", id: null };
+/** What a list's songs play from: Library Health's list of that problem. */
+const HEALTH_CONTEXT = "libraryHealth";
 const songKey = (song: LibrarySong): string => String(song.id);
 const songEntry = (song: LibrarySong): SongListEntry =>
   librarySongEntry(song, { leading: { kind: "cover" } });
 
-/** Left as Is: the songs set aside, the problems each was left for, and Undo. */
+/** Left as Is: the songs set aside, the problems each was left for first, and Undo. */
 function LeftList({ health }: { health: LibraryHealth }) {
   const { strings } = useLocalisation();
   const h = strings.libraryHealth;
-  const left = useMemo(() => leftAsIs(health), [health]);
-  const files = new Map(
-    healthFiles([...left.keys()]).map((file): [number, HealthFile] => [file.id, file]),
+  const count = useHealthCount();
+  const left = useMemo(() => healthLeftSongs(health), [health]);
+  const all = count.status === "ready" ? count.files : NO_FILES;
+  const files = useMemo(
+    () => new Map(all.map((file): [number, HealthFile] => [file.id, file])),
+    [all],
   );
   return (
     <>
       <Text variant="body" tone="secondary" style={{ paddingBottom: CELL }}>
-        {h.leftCount(left.size)}
+        {h.leftCount(left.length)}
       </Text>
-      {[...left].map(([id, problems]) => {
+      {left.map(({ id, problems }) => {
         const file = files.get(id);
         if (file === undefined) return null;
         return (
@@ -260,7 +291,7 @@ function LeftList({ health }: { health: LibraryHealth }) {
                   {file.title}
                 </Text>
                 <Text numberOfLines={1} variant="body" tone="secondary">
-                  {[...problems.map((problem) => h.problems[problem]), file.artist].join(" · ")}
+                  {h.leftLine(problems, file.artist)}
                 </Text>
               </View>
               <TextButton

@@ -46,6 +46,24 @@ export interface HealthSong extends IndexedTags {
 export const healthMark = (problem: HealthProblem, song: HealthSong): string =>
   `${problem}\u001f${song.recordingKey ?? song.path}`;
 
+/** [marks] with [problem] left as is for each of [songs]' recordings. */
+export const markHealth = (
+  marks: ReadonlySet<string>,
+  problem: HealthProblem,
+  songs: readonly HealthSong[],
+): Set<string> => {
+  const next = new Set(marks);
+  for (const song of songs) next.add(healthMark(problem, song));
+  return next;
+};
+
+/** Undo: [marks] without any problem [song]'s recording was left as is for. */
+export const unmarkHealth = (marks: ReadonlySet<string>, song: HealthSong): Set<string> => {
+  const next = new Set(marks);
+  for (const problem of HEALTH_PROBLEMS) next.delete(healthMark(problem, song));
+  return next;
+};
+
 /** One problem's count: the songs it holds (by id), and those left as they are. */
 export interface HealthCount {
   readonly ids: readonly number[];
@@ -175,6 +193,50 @@ export const healthLeftCount = (health: LibraryHealth): number => {
   const ids = new Set<number>();
   for (const problem of HEALTH_PROBLEMS) for (const id of health.counts[problem].left) ids.add(id);
   return ids.size;
+};
+
+/** What a song's menu in a problem's list leaves as is: the song, and its album's songs. */
+export interface HealthLeaveChoices {
+  readonly song: readonly number[];
+  /** The album's songs [problem] counts, when another than this one is among them; else null. */
+  readonly album: readonly number[] | null;
+}
+
+/**
+ * Leave as Is for song [id] in [problem]'s list, and Leave Album as Is when another song of
+ * its album is counted for the same problem (one already left as is isn't).
+ */
+export const healthLeaveChoices = (
+  health: LibraryHealth,
+  songs: readonly HealthSong[],
+  problem: HealthProblem,
+  id: number,
+): HealthLeaveChoices => {
+  const albumOf = new Map(songs.map((song) => [song.id, song.albumId]));
+  const album = albumOf.get(id);
+  const same =
+    album === undefined
+      ? []
+      : health.counts[problem].ids.filter((other) => albumOf.get(other) === album);
+  return { song: [id], album: same.length > 1 ? same : null };
+};
+
+/** A song left as is, with the problems it was left for, in the page's order. */
+export interface HealthLeftSong {
+  readonly id: number;
+  readonly problems: readonly HealthProblem[];
+}
+
+/** The songs left as they are (Left as Is' list), each once, in the order they were counted. */
+export const healthLeftSongs = (health: LibraryHealth): HealthLeftSong[] => {
+  const left = new Map<number, HealthProblem[]>();
+  for (const problem of HEALTH_PROBLEMS)
+    for (const id of health.counts[problem].left) {
+      const problems = left.get(id);
+      if (problems === undefined) left.set(id, [problem]);
+      else problems.push(problem);
+    }
+  return [...left].map(([id, problems]) => ({ id, problems }));
 };
 
 /** An album missing its cover, with how many of its songs are counted. */

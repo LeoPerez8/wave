@@ -12,6 +12,10 @@ import {
   healthFixIds,
   healthLeftCount,
   healthMark,
+  healthLeaveChoices,
+  healthLeftSongs,
+  markHealth,
+  unmarkHealth,
   healthAfterChange,
   healthBarPercent,
   healthContext,
@@ -144,6 +148,81 @@ describe("libraryHealth", () => {
     assert.deepEqual([...liveHealthMarks([now], marks)], []);
     const still = song(1, { hasLyrics: false });
     assert.deepEqual([...liveHealthMarks([still], marks)], [healthMark("lyrics", still)]);
+  });
+});
+
+describe("Leave as Is", () => {
+  it("marks one problem of one recording: out of that count and the share, the file untouched", () => {
+    const songs = [song(1), song(2, { hasLyrics: false, genre: null })];
+    const before = libraryHealth(songs);
+    const marks = markHealth(new Set(), "lyrics", [songs[1]!]);
+    const after = libraryHealth(songs, marks);
+    assert.deepEqual(after.counts.lyrics, { ids: [], left: [2] });
+    assert.deepEqual(after.counts.genre.ids, [2]);
+    assert.equal(before.inOrder, 1);
+    assert.equal(after.inOrder, 1);
+    const instrumental = libraryHealth([song(1), song(2, { hasLyrics: false })], marks);
+    assert.equal(instrumental.percent, 100);
+  });
+
+  it("holds by recording, so another file of it (another phone's) is left as is too", () => {
+    const here = song(2, { hasLyrics: false });
+    const there = song(9, {
+      hasLyrics: false,
+      path: "/other/2.mp3",
+      recordingKey: here.recordingKey,
+    });
+    const marks = markHealth(new Set(), "lyrics", [here]);
+    assert.deepEqual(libraryHealth([there], marks).counts.lyrics.left, [9]);
+  });
+
+  it("offers the album when another song of that album has the same problem", () => {
+    const songs = [
+      song(1, { hasLyrics: false, albumId: 4 }),
+      song(2, { hasLyrics: false, albumId: 4 }),
+      song(3, { hasLyrics: false, albumId: 5 }),
+      song(4, { albumId: 5, genre: null }),
+    ];
+    const health = libraryHealth(songs);
+    assert.deepEqual(healthLeaveChoices(health, songs, "lyrics", 1), { song: [1], album: [1, 2] });
+    assert.deepEqual(healthLeaveChoices(health, songs, "lyrics", 3), { song: [3], album: null });
+    // A song already left as is on the album doesn't count as another.
+    const left = libraryHealth(songs, markHealth(new Set(), "lyrics", [songs[1]!]));
+    assert.deepEqual(healthLeaveChoices(left, songs, "lyrics", 1), { song: [1], album: null });
+  });
+
+  it("lists the songs left as they are, each with its problems in the page's order", () => {
+    const songs = [
+      song(1, { hasLyrics: false, thumbPath: null }),
+      song(2, { year: null }),
+      song(3),
+    ];
+    let marks = markHealth(new Set(), "lyrics", [songs[0]!]);
+    marks = markHealth(marks, "cover", [songs[0]!]);
+    marks = markHealth(marks, "place", [songs[1]!]);
+    assert.deepEqual(healthLeftSongs(libraryHealth(songs, marks)), [
+      { id: 1, problems: ["cover", "lyrics"] },
+      { id: 2, problems: ["place"] },
+    ]);
+  });
+
+  it("undoes every problem a song was left as is for, and only that song's", () => {
+    const songs = [song(1, { hasLyrics: false, thumbPath: null }), song(2, { hasLyrics: false })];
+    let marks = markHealth(new Set(), "lyrics", songs);
+    marks = markHealth(marks, "cover", [songs[0]!]);
+    const undone = unmarkHealth(marks, songs[0]!);
+    assert.deepEqual([...undone], [healthMark("lyrics", songs[1]!)]);
+    assert.equal(marks.size, 3);
+  });
+
+  it("says the problem first, then the artist, in both languages", () => {
+    assert.equal(en.libraryHealth.leftLine(["lyrics"], "Muse"), "No Lyrics · Muse");
+    assert.equal(
+      ptBR.libraryHealth.leftLine(["cover", "lyrics"], "Muse"),
+      "Sem capa · Sem letra · Muse",
+    );
+    assert.equal(ptBR.libraryHealth.undoFor("Hysteria"), "Desfazer Deixar como está de “Hysteria”");
+    assert.equal(en.libraryHealth.undoFor("Hysteria"), "Undo Leave as Is for “Hysteria”");
   });
 });
 
