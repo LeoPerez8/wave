@@ -66,8 +66,8 @@ const coverOf = async (artworkUrl: string | null): Promise<unknown> => {
 };
 
 test("a streamed seed stored without a cover shows its video's thumbnail", async () => {
-  assert.equal(await coverOf(null), "https://i.ytimg.com/vi/brainStew1/hqdefault.jpg");
-  assert.equal(await coverOf(""), "https://i.ytimg.com/vi/brainStew1/hqdefault.jpg");
+  assert.equal(await coverOf(null), "https://i.ytimg.com/vi/brainStew1/mqdefault.jpg");
+  assert.equal(await coverOf(""), "https://i.ytimg.com/vi/brainStew1/mqdefault.jpg");
 });
 
 test("a streamed seed with a cover shows that cover", async () => {

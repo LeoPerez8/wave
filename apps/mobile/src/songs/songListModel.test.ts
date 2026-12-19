@@ -72,21 +72,14 @@ test("equivalent row inputs reuse their presentation, including unchanged downlo
 
 test("paging keeps the song key as a loading slot becomes a song; shape determines recycling", () => {
   const model = createSongListModel();
-  assert.deepEqual(model.identity({ kind: "loading", key: "1" }), {
-    key: "1",
-    recycleType: "loadingRow",
-    oneLine: false,
-  });
-  assert.deepEqual(model.identity(sources[0]!), {
-    key: "1",
-    recycleType: "librarySong",
-    oneLine: false,
-  });
-  assert.deepEqual(model.identity({ kind: "discHeader", key: "disc-2", label: "Disc 2" }), {
-    key: "disc-2",
-    recycleType: "discHeader",
-    oneLine: false,
-  });
+  const loading = { kind: "loading", key: "1" } as const;
+  assert.deepEqual(model.shape(loading), { recycleType: "loadingRow", oneLine: false });
+  assert.equal(model.row(loading).rowKey, "1");
+  assert.deepEqual(model.shape(sources[0]!), { recycleType: "librarySong", oneLine: false });
+  assert.equal(model.row(sources[0]!).rowKey, "1");
+  const disc = { kind: "discHeader", key: "disc-2", label: "Disc 2" } as const;
+  assert.deepEqual(model.shape(disc), { recycleType: "discHeader", oneLine: false });
+  assert.equal(model.row(disc).rowKey, "disc-2");
   const source = {
     kind: "ytMusic" as const,
     song: {
@@ -99,9 +92,10 @@ test("paging keeps the song key as a loading slot becomes a song; shape determin
       explicit: false,
     },
   };
-  assert.deepEqual(model.identity(source), { key: "yt:v", recycleType: "ytSong", oneLine: false });
-  assert.equal(model.identity({ ...source, occurrence: 1 }).key, "yt:v:occurrence:1");
-  assert.equal(model.identity({ ...source, key: "persisted-entry" }).key, "persisted-entry");
+  assert.deepEqual(model.shape(source), { recycleType: "ytSong", oneLine: false });
+  assert.equal(model.row(source).rowKey, "yt:v");
+  assert.equal(model.row({ ...source, occurrence: 1 }).rowKey, "yt:v:occurrence:1");
+  assert.equal(model.row({ ...source, key: "persisted-entry" }).rowKey, "persisted-entry");
 });
 
 test("checking a song or advancing its missing download changes only that row's primitive props", () => {
@@ -291,8 +285,8 @@ test("an album's track credited as the album is a one-line row from its entry al
   const album = { credit: "Artist", compilation: false };
   const [first] = sources;
   const entry = { source: first!, state: { album } };
-  assert.equal(model.identity(entry.source, entry.state).oneLine, true);
-  assert.equal(model.identity(entry.source).oneLine, false);
+  assert.equal(model.shape(entry.source, entry.state).oneLine, true);
+  assert.equal(model.shape(entry.source).oneLine, false);
   // A download in progress keeps the height its entry gave it.
   const downloading = model.row(entry.source, {
     album,

@@ -81,16 +81,36 @@ test("the seeded Library holds the catalogue's songs, artists and albums", async
 });
 
 test("playlists, known videos, plays, favorites and follows reach their sizes", async () => {
-  const { db } = await seeded();
+  const { db, catalogue } = await seeded();
   assert.equal(count(db, "playlists"), SMALL.playlists);
   assert.equal(count(db, "playlist_items"), SMALL.playlistEntries);
   const streamed = count(db, "playlist_items", "WHERE yt_song IS NOT NULL");
   assert.ok(streamed > 0 && streamed < SMALL.playlistEntries, `${streamed} YT Music entries`);
   assert.equal(selectKnownVideos(db).length, SMALL.knownVideos);
-  assert.equal(count(db, "play_events"), SMALL.plays);
+  assert.equal(count(db, "play_events", "WHERE imported_from IS NULL"), SMALL.plays);
+  assert.equal(
+    count(db, "play_events", "WHERE imported_from = 'streamed-counter'"),
+    catalogue.notedVideos.length,
+  );
   assert.ok(count(db, "play_events", "WHERE video_id IS NOT NULL") > 0);
   assert.equal(count(db, "play_events", "WHERE ongoing = 1"), 0);
   assert.equal(count(db, "follows"), SMALL.follows);
+});
+
+test("unplayed favorites are starred and no play reaches them, the rest of the seed as it was (#2407)", () => {
+  const { size: _none, ...without } = referenceCatalogue({ ...SMALL, unplayedFavorites: 0 });
+  const { size: _unset, ...before } = referenceCatalogue(SMALL);
+  assert.deepEqual(without, before);
+  const catalogue = referenceCatalogue({ ...SMALL, unplayedFavorites: 4 });
+  assert.equal(catalogue.favorites.length, SMALL.favorites);
+  assert.equal(new Set(catalogue.favorites).size, SMALL.favorites);
+  const played = new Set(
+    catalogue.plays.flatMap((play) => (play.target.source === "library" ? [play.target.song] : [])),
+  );
+  const never = catalogue.favorites.filter((song) => !played.has(song));
+  assert.ok(never.length >= 4, `${never.length} favorites never played`);
+  for (const song of catalogue.favorites.slice(-4)) assert.equal(played.has(song), false);
+  assert.equal(catalogue.plays.length, SMALL.plays);
 });
 
 test("a scan reading the files' tags again settles at the seeded counts", async () => {

@@ -66,6 +66,14 @@ test("a playlist's unsearched entry plays, and downloads, under its unsearched i
   assert.deepEqual(row.state.download, queued);
 });
 
+test("Favorites' unsearched entry (a favorite whose file left the Library) stars", () => {
+  const entry: SongListEntry = {
+    source: { kind: "unsearched", song: unsearched },
+    facts: { streamed: true, unsearched: true, artistNames: unsearched.artists, favorite: true },
+  };
+  assert.equal(songRowState(entry, "14", snapshot()).state.starred, true);
+});
+
 test("an unavailable entry neither plays, stars nor downloads", () => {
   const entry: SongListEntry = {
     source: {

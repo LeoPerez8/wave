@@ -25,8 +25,11 @@
  *   Settings › History's head (`HISTORY_KEPT_ROWS` plays); the saved YouTube
  *   Music answers of `ARTIST_PAGES_AHEAD` most played artists, within
  *   `knownYtArtists`' 16.
+ * - Favorites' Last played, read again after each counted play, only while that sort is
+ *   saved (#2406).
  */
 import { djOpeningWork, identityKey, librarySongSort } from "@wave/core";
+import * as Effect from "effect/Effect";
 
 import { listCollaborations } from "@/collaboration/collaborativePlaylists";
 import { prepareDjOpening } from "@/dj/djOpening";
@@ -42,9 +45,11 @@ import { readDislikedSongs } from "./dislikedSongList";
 import { onDislikesChanged } from "./dislikes";
 import { readListeningHistoryHead } from "./useListeningHistory";
 import { genreOpeningQuery } from "./genreOpening";
+import { keepFavoritePlaysAhead } from "./favoritePlaysWarmUp";
 import { libraryListQueries, playlistQuery, readyLibraryQueries } from "./hooks";
 import { songOrderQuery } from "./pagedSongs";
 import { playlistsLastPlayedQuery } from "./playlistSort";
+import { LibraryStore } from "./LibraryStore";
 import { appRuntime } from "./runtime";
 import { keepLibraryQuery, libraryQueryResult, type LibraryQuery } from "./sharedQueries";
 import { settingSongSortNow } from "./songSort";
@@ -128,6 +133,22 @@ const artistPagesAhead = async (): Promise<void> => {
   }
 };
 
+/** Calls [listener] each time Favorites' play read falls due (the store's `onCountedPlaysChanged`). */
+const onCountedPlaysChanged = (listener: () => void): (() => void) => {
+  let stop: (() => void) | null = null;
+  let released = false;
+  void appRuntime.runPromise(LibraryStore).then(
+    (store) => {
+      if (!released) stop = store.onCountedPlaysChanged(listener);
+    },
+    () => {},
+  );
+  return () => {
+    released = true;
+    stop?.();
+  };
+};
+
 /** Starts keeping the local screens' data; returns how to let it all go. */
 export const startReadyScreens = (): (() => void) => {
   if (started) return () => {};
@@ -141,6 +162,17 @@ export const startReadyScreens = (): (() => void) => {
     noticesQuery as LibraryQuery<unknown>,
     playlistsLastPlayedQuery as LibraryQuery<unknown>,
   ]);
+  // Favorites' Last played, read now and after each counted play if that sort is saved: the
+  // next open draws the current order.
+  releases.push(
+    keepFavoritePlaysAhead({
+      saved: () => settingSongSortNow("favorites"),
+      read: () =>
+        appRuntime.runPromise(Effect.flatMap(LibraryStore, (store) => store.favoritePlays)),
+      onChanged: onCountedPlaysChanged,
+      later: (run) => whenFree(run, "Favorites' last played"),
+    }),
+  );
   void playlistsAhead().then((ids) => {
     if (!stopped)
       keepReady(

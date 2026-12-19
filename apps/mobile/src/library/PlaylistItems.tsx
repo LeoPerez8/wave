@@ -784,7 +784,7 @@ export function PlaylistItems({
   const listHeader = useMemo(
     () => (
       <CompactTitleHead onLayout={(event) => setLead(event.nativeEvent.layout.height)}>
-        <FindHead find={find} header={header} />
+        <FindHead find={find} header={header} of="playlist" />
         {canAddSongs && found === null && !selecting && (
           <AddSongsTile playlistId={playlistId} from={path} />
         )}
@@ -807,7 +807,7 @@ export function PlaylistItems({
         : []),
     ];
     return (
-      <FindFrame find={find}>
+      <FindFrame find={find} of="playlist">
         <View
           className="flex-1"
           onLayout={(event) => {
@@ -876,7 +876,7 @@ export function PlaylistItems({
     );
   }
   return (
-    <FindFrame find={find}>
+    <FindFrame find={find} of="playlist">
       <View
         className="flex-1 overflow-hidden"
         onLayout={(event) => height.set(event.nativeEvent.layout.height)}

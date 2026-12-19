@@ -215,7 +215,7 @@ describe("an orbit song card's cover", () => {
   test("else the song's YouTube thumbnail, else the shared artwork lookup's", () => {
     assert.equal(
       orbitSongCover(streamed, { lookedUp: "https://d/1.jpg" }),
-      "https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg",
+      "https://i.ytimg.com/vi/dQw4w9WgXcQ/mqdefault.jpg",
     );
     assert.equal(orbitSongCover(unstreamed, { lookedUp: "https://d/1.jpg" }), "https://d/1.jpg");
     assert.equal(orbitSongCover(unstreamed, {}), undefined);

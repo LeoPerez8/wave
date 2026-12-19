@@ -1,7 +1,7 @@
 import { currentLocalisation } from "@/localisation/localisation";
 
 import { readLibrary as read } from "./libraryRead";
-import { releaseNoticeSaid } from "./releaseNoticeSaid";
+import { releaseNoticeSaid } from "./screenScenarios";
 import type { UntargetedScenario } from "./scenarios";
 import { waitForControl } from "./waitFor";
 

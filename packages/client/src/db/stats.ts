@@ -175,7 +175,7 @@ const playsUpTo = (to: number): SQL => sql`
  * Counted plays within `window` per album and credited artist (a compilation
  * gives one row per artist on it, a collaboration one per artist it credits),
  * in no order. Deleted songs still count for their album and artists while
- * those are in the library.
+ * those are in the library: for their artists alone (no album) once their album left.
  */
 export const creditedPlayTotals = (
   db: LibraryDatabase,
@@ -210,7 +210,7 @@ export const summedCreditedPlayTotals = (
         max(plays.latest) AS "latestPlayAt"
       FROM plays
       LEFT JOIN tracks ON tracks.id = plays.track_id
-      JOIN albums ON albums.id = coalesce(tracks.album_id, plays.album_id)
+      LEFT JOIN albums ON albums.id = coalesce(tracks.album_id, plays.album_id)
       JOIN credited ON credited.track_id = plays.track_id
       JOIN firsts ON firsts.track_id = plays.track_id
       JOIN artists ON artists.id = credited.artist_id

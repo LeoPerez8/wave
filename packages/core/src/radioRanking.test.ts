@@ -327,3 +327,16 @@ test("popularity is asked for only when the Popularity slider leans, and ranks t
     ranked.find(({ trackId }) => trackId === "yt:third")!.score;
   assert.equal(third(leaning), third(plain) + 1);
 });
+
+test("ranking retains the original for Magic Queue even when a remaster ranks first", () => {
+  const ranked = rankRadioSongs(
+    { artists: ["Seed"] },
+    {
+      pages: [{ ...page, songs: [{ ...song("b", "A"), title: "a (Remastered)" }, song("a", "A")] }],
+    },
+  );
+  assert.deepEqual(
+    ranked.map((candidate) => candidate.trackId),
+    ["yt:a"],
+  );
+});
