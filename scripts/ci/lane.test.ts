@@ -70,6 +70,17 @@ const AGENT_ALIVE = "1 0 1 init\n100 1 500 claude.exe\n200 100 600 bash.exe\n300
  */
 const AGENT_GONE =
   "1 0 1 init\n100 1 900 notepad.exe\n150 1 950 codex.exe\n200 150 960 bash.exe\n300 200 970 bash";
+/**
+ * The first agent session (100) still alive, while the script runs under another one (150).
+ */
+const OTHER_AGENT =
+  "1 0 1 init\n100 1 500 claude.exe\n150 1 950 codex.exe\n200 150 960 bash.exe\n300 200 970 bash";
+/**
+ * The agent's claude.exe restarted between turns of its delegated T3 Code thread (100 gone, 120
+ * new), while the script runs under another agent session (150).
+ */
+const AGENT_RESTARTED =
+  "1 0 1 init\n120 1 800 claude.exe\n150 1 950 codex.exe\n200 150 960 bash.exe\n300 200 970 bash";
 
 /**
  * A main checkout cloned from its own origin, with an empty lane root next to it. [lanes] and
@@ -84,7 +95,12 @@ const setup = async ({ lanes = 8, ceiling = 12, readings = NO_ROOM } = {}) => {
   /** The process table the script reads; a test swaps it to end the agent session. */
   const machine = { processes: AGENT_ALIVE };
   const run = (...args: string[]) => runAs(undefined, ...args);
-  const runAs = (owner: string | undefined, ...args: string[]) =>
+  const runAs = (owner: string | undefined, ...args: string[]) => runWith({ owner }, ...args);
+  /** Runs as another caller: its owner, T3 Code thread or T3 CLI. */
+  const runWith = (
+    caller: { owner?: string | undefined; thread?: string; cli?: string },
+    ...args: string[]
+  ) =>
     exec("bash", [script, ...args], {
       cwd: main,
       env: {
@@ -95,11 +111,11 @@ const setup = async ({ lanes = 8, ceiling = 12, readings = NO_ROOM } = {}) => {
         WAVE_LANES: String(lanes),
         WAVE_LANE_CEILING: String(ceiling),
         WAVE_LANE_READINGS: readings,
-        WAVE_LANE_OWNER: owner,
+        WAVE_LANE_OWNER: caller.owner,
         WAVE_LANE_PROCESSES: machine.processes,
         WAVE_LANE_SELF: "300",
-        T3CODE_THREAD_ID: "thread-1",
-        T3CODE_CLI_PATH: `${dir}/bin/t3`,
+        T3CODE_THREAD_ID: caller.thread ?? "thread-1",
+        T3CODE_CLI_PATH: caller.cli ?? `${dir}/bin/t3`,
       },
     });
   /** The pnpm calls since the last look, as "<folder> <args>". */
@@ -114,8 +130,12 @@ const setup = async ({ lanes = 8, ceiling = 12, readings = NO_ROOM } = {}) => {
     await git(main, "commit", "-q", "-am", "lockfile");
     await git(main, "push", "-q", "origin", "main");
   };
-  return { dir, main, root, run, runAs, installs, changeLockfile, machine };
+  return { dir, main, root, run, runAs, runWith, installs, changeLockfile, machine };
 };
+
+/** The owner file take wrote in [lane]'s git dir. */
+const ownerFile = async (lane: string) =>
+  `${await git(lane, "rev-parse", "--absolute-git-dir")}/wave-lane-owner`;
 
 /** Commits a change on [lane]'s branch and pushes it. */
 const commitIn = async (lane: string, branch: string) => {
@@ -297,13 +317,96 @@ describe("lane.sh", { concurrency: true }, () => {
       mkdirSync(`${lane}/apps/x/node_modules`, { recursive: true });
       writeFileSync(`${lane}/apps/x/node_modules/kept`, "");
 
-      const { status, stderr } = await run("release", "1");
+      const { status, stderr } = await run("release", "1", "--force");
       assert.equal(status, 0, stderr);
       assert.equal(await git(lane, "status", "--porcelain", "--ignored=no"), "");
       assert.equal(await git(lane, "branch", "--show-current"), "");
       assert.ok(existsSync(`${lane}/node_modules/.stub`));
       assert.ok(existsSync(`${lane}/apps/x/node_modules/kept`));
       assert.equal((await run("take", "feat/2-b")).stdout, `${lane}\n`);
+    });
+
+    it("refuses a lane with changed files or unpushed commits unless forced", async () => {
+      const { root, run } = await setup();
+      await run("take", "feat/1-a");
+      await run("take", "feat/2-b");
+      writeFileSync(`${root}/lane-1/.gitignore`, "edited\n");
+      writeFileSync(`${root}/lane-2/work.txt`, "work\n");
+      await git(`${root}/lane-2`, "add", "work.txt");
+      await git(`${root}/lane-2`, "commit", "-q", "-m", "unpushed");
+      for (const [lane, branch] of [
+        ["1", "feat/1-a"],
+        ["2", "feat/2-b"],
+      ] as const) {
+        const { status, stderr } = await run("release", lane);
+        assert.notEqual(status, 0);
+        assert.match(
+          stderr,
+          new RegExp(`lane-${lane} holds changed files or commits on no remote \\(${branch}`),
+        );
+        assert.equal(await git(`${root}/lane-${lane}`, "branch", "--show-current"), branch);
+      }
+      assert.equal(readFileSync(`${root}/lane-1/.gitignore`, "utf8"), "edited\n");
+      assert.equal(await git(`${root}/lane-2`, "log", "-1", "--format=%s"), "unpushed");
+      assert.match(
+        (await run("list")).stdout,
+        /^lane-1 {2}feat\/1-a {2}active .*\nlane-2 {2}feat\/2-b {2}active /,
+      );
+      assert.equal((await run("release", "2", "feat/2-b", "--force")).status, 0);
+      assert.match((await run("list")).stdout, /\nlane-2 {2}free\n/);
+    });
+
+    it("refuses a lane now on another branch than the one named, changing nothing", async () => {
+      const { root, run, runWith, machine } = await setup({ lanes: 1, ceiling: 1 });
+      await run("take", "feat/1-a");
+      await run("release", "1", "feat/1-a");
+      // Another session takes the freed lane and starts editing.
+      machine.processes = OTHER_AGENT;
+      await runWith({ owner: "chat 2", thread: "thread-2" }, "take", "feat/2-b");
+      writeFileSync(`${root}/lane-1/work.txt`, "theirs\n");
+      machine.processes = AGENT_ALIVE;
+      const { status, stderr } = await run("release", "1", "feat/1-a");
+      assert.notEqual(status, 0);
+      assert.match(stderr, /lane-1 is now on feat\/2-b \(feat\/2-b, chat 2\), not feat\/1-a/);
+      assert.equal(readFileSync(`${root}/lane-1/work.txt`, "utf8"), "theirs\n");
+      assert.equal(await git(`${root}/lane-1`, "branch", "--show-current"), "feat/2-b");
+      assert.equal(readFileSync(await ownerFile(`${root}/lane-1`), "utf8"), "chat 2\n");
+      // Even forced.
+      assert.notEqual((await run("release", "1", "feat/1-a", "--force")).status, 0);
+      assert.equal(readFileSync(`${root}/lane-1/work.txt`, "utf8"), "theirs\n");
+    });
+
+    it("refuses a lane another session still holds unless the caller names its branch", async () => {
+      const { root, run, runWith, machine } = await setup({ lanes: 1, ceiling: 1 });
+      await run("take", "feat/1-a");
+      machine.processes = OTHER_AGENT;
+      const other = { thread: "thread-2" };
+      const { status, stderr } = await runWith(other, "release", "1");
+      assert.notEqual(status, 0);
+      assert.match(stderr, /lane-1 is held by another session \(feat\/1-a/);
+      assert.equal(await git(`${root}/lane-1`, "branch", "--show-current"), "feat/1-a");
+      assert.equal((await runWith(other, "release", "1", "feat/1-a")).status, 0);
+      assert.equal((await run("list")).stdout, "lane-1  free\n");
+    });
+
+    it("lets the same T3 Code thread release its lane after its process restarted", async () => {
+      const { run, machine } = await setup({ lanes: 1, ceiling: 1 });
+      await run("take", "feat/1-a");
+      machine.processes = AGENT_RESTARTED;
+      const { status, stderr } = await run("release", "1");
+      assert.equal(status, 0, stderr);
+      assert.equal((await run("list")).stdout, "lane-1  free\n");
+    });
+
+    it("leaves a lane that is already free as it is", async () => {
+      const { root, run } = await setup({ lanes: 1 });
+      await run("take", "feat/1-a");
+      await run("release", "1");
+      writeFileSync(`${root}/lane-1/.gitignore`, "edited\n");
+      const { status, stderr } = await run("release", "1", "--force");
+      assert.equal(status, 0);
+      assert.match(stderr, /lane-1 is already free/);
+      assert.equal(readFileSync(`${root}/lane-1/.gitignore`, "utf8"), "edited\n");
     });
 
     it("refuses anything but a lane", async () => {
@@ -446,6 +549,45 @@ describe("lane.sh", { concurrency: true }, () => {
       assert.equal(stdout, `${root}/lane-1\n`);
       assert.equal(readFileSync(`${root}/lane-1/work.txt`, "utf8"), "unpushed\n");
       assert.equal((await run("list")).stdout, "lane-1  feat/1-a  active  chat 2\nlane-2  free\n");
+    });
+
+    it("keeps a lane active while its delegated thread is open after its claude.exe restarted", async () => {
+      const { dir, root, run, runWith, machine } = await setup({ lanes: 1, ceiling: 1 });
+      await run("take", "feat/1-a");
+      writeFileSync(`${dir}/open-threads`, "thread-1\n");
+      machine.processes = AGENT_RESTARTED;
+      const other = { owner: "chat 2", thread: "thread-2" };
+      assert.match((await runWith(other, "list")).stdout, /^lane-1 {2}feat\/1-a {2}active /);
+      const { status, stderr } = await runWith(other, "take", "feat/2-b");
+      assert.notEqual(status, 0);
+      assert.match(stderr, /all 1 lanes are taken/);
+      assert.equal(await git(`${root}/lane-1`, "branch", "--show-current"), "feat/1-a");
+    });
+
+    it("counts a thread it can't ask about as open", async () => {
+      const { dir, run, runWith, machine } = await setup({ lanes: 1, ceiling: 1 });
+      await run("take", "feat/1-a");
+      machine.processes = AGENT_RESTARTED;
+      writeFileSync(`${dir}/bin/t3-down`, "#!/bin/sh\nexit 1\n");
+      chmodSync(`${dir}/bin/t3-down`, 0o755);
+      const other = { thread: "thread-2", cli: `${dir}/bin/t3-down` };
+      assert.match((await runWith(other, "list")).stdout, / active /);
+      assert.match((await runWith(other, "take", "feat/2-b")).stderr, /all 1 lanes are taken/);
+    });
+
+    it("never takes a free lane that still holds work", async () => {
+      const { root, run, runWith, machine } = await setup({ lanes: 2, ceiling: 2 });
+      await run("take", "feat/1-a");
+      // Its owner file lost (as an old release did) while its agent kept editing.
+      rmSync(await ownerFile(`${root}/lane-1`));
+      writeFileSync(`${root}/lane-1/work.txt`, "theirs\n");
+      machine.processes = OTHER_AGENT;
+      const { status, stdout, stderr } = await runWith({ thread: "thread-2" }, "take", "feat/2-b");
+      assert.equal(status, 0, stderr);
+      assert.equal(stdout, `${root}/lane-2\n`);
+      assert.match(stderr, /skipping lane-1: nobody owns it, but it holds changed files/);
+      assert.equal(readFileSync(`${root}/lane-1/work.txt`, "utf8"), "theirs\n");
+      assert.equal(await git(`${root}/lane-1`, "branch", "--show-current"), "feat/1-a");
     });
 
     it("never reuses a lane whose holder is alive", async () => {
