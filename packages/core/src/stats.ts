@@ -171,9 +171,12 @@ export const rankSongPlays = <A extends SongPlayTotals>(totals: readonly A[], li
  * artist it credits, only one of which is `primary`.
  */
 export interface CreditedPlayTotals {
-  /** The album (title + album artist, as in the Library). */
-  readonly albumId: number;
-  readonly albumSort: string;
+  /**
+   * The album (title + album artist, as in the Library); null for deleted songs whose album
+   * left the library, which still count for their artists.
+   */
+  readonly albumId: number | null;
+  readonly albumSort: string | null;
   /**
    * An artist the tracks' credit names: on a compilation, the real artist,
    * not "Various Artists".
@@ -216,7 +219,8 @@ function* sumBySteps(
 
 /**
  * Each album's totals: the plays of all its tracks, whoever the track artists,
- * a collaboration's plays counted once. Ranked by `rankPlays`.
+ * a collaboration's plays counted once; rows without an album count for none.
+ * Ranked by `rankPlays`.
  */
 export const albumPlayTotals = (credits: readonly CreditedPlayTotals[]): PlayTotals[] =>
   finishSteps(albumPlayTotalsSteps(credits));
@@ -227,8 +231,8 @@ export const albumPlayTotalsSteps = (
 ): Generator<void, PlayTotals[]> =>
   sumBySteps(
     credits,
-    (credit) => ({ id: credit.albumId, sortKey: credit.albumSort }),
-    (credit) => credit.primary,
+    (credit) => ({ id: credit.albumId ?? 0, sortKey: credit.albumSort ?? "" }),
+    (credit) => credit.primary && credit.albumId !== null,
   );
 
 /**

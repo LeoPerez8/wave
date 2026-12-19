@@ -1,0 +1,127 @@
+import { albumPlayTotals, artistPlayTotals, type PlayEvent } from "@wave/core";
+import { eq, sql } from "drizzle-orm";
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { creditSplits, relinkCredits } from "./credits.ts";
+import { recordPlay } from "./playHistory.ts";
+import { removeTracks } from "./save.ts";
+import * as schema from "./schema.ts";
+import { keptTotalsSettled, settleKeptTotals } from "./keptPlayTotals.ts";
+import { creditedPlayTotals } from "./stats.ts";
+import {
+  addTrack,
+  migrateTestDatabase,
+  openTestDatabase,
+  type TestDatabase,
+} from "./testDatabase.ts";
+
+const play = (trackId: number, startedAt: number): PlayEvent => ({
+  trackId: String(trackId),
+  context: null,
+  startedAt,
+  listenedMs: 180_000,
+  durationMs: 180_000,
+  endReason: "completed",
+  counted: true,
+  source: "phone",
+});
+
+const ranking = (db: TestDatabase) =>
+  artistPlayTotals(creditedPlayTotals(db, { from: null, to: 100_000 }))
+    .map((artist) => [artist.sortKey, artist.countedPlays])
+    .toSorted();
+
+/** Adds a song and files it under its artists, as a scan's end does. */
+const addSong = (db: TestDatabase, title: string, artist: string): number => {
+  const id = addTrack(db, { title, artist, album: title });
+  relinkCredits(db, creditSplits());
+  return id;
+};
+
+/** Deletes the song with its file, as the Library does, pruning what it leaves empty. */
+const deleteSong = (db: TestDatabase, id: number): void => {
+  const path = db.select().from(schema.tracks).where(eq(schema.tracks.id, id)).get()?.path;
+  removeTracks(db, creditSplits(), [path ?? ""]);
+};
+
+/**
+ * A phone on the Wave before the fix: a collaboration of two artists played three times, then
+ * deleted with both artists' last songs, which took its kept credits with them.
+ */
+const oldPhone = async () => {
+  const db = await openTestDatabase({ through: "0084_stream_history" });
+  const song = addSong(db, "Low Tide", "Paper Kites & Moth Lane");
+  for (const at of [1_000, 2_000, 3_000]) recordPlay(db, play(song, at));
+  const other = addSong(db, "Elsewhere", "Glass Owl");
+  recordPlay(db, play(other, 4_000));
+  deleteSong(db, song);
+  return db;
+};
+
+test("upgrading gives a deleted song's plays back to its artists already back in the Library", async () => {
+  const db = await oldPhone();
+  // Downloaded again before the upgrade: new songs and new artists, the old plays credit none.
+  addSong(db, "Low Tide", "Paper Kites");
+  addSong(db, "Night Bus", "Moth Lane");
+  assert.deepEqual(ranking(db), [["glass owl", 1]]);
+
+  await migrateTestDatabase(db);
+  await migrateTestDatabase(db);
+
+  assert.deepEqual(ranking(db), [
+    ["glass owl", 1],
+    ["moth lane", 3],
+    ["paper kites", 3],
+  ]);
+});
+
+test("upgrading keeps a deleted song's artists for when they come back to the Library", async () => {
+  const db = await oldPhone();
+  await migrateTestDatabase(db);
+  assert.deepEqual(ranking(db), [["glass owl", 1]]);
+
+  addSong(db, "Another", "Moth Lane");
+
+  assert.deepEqual(ranking(db), [
+    ["glass owl", 1],
+    ["moth lane", 3],
+  ]);
+});
+
+test("upgrading gives a deleted song's plays back to its album downloaded again", async () => {
+  const db = await openTestDatabase({ through: "0084_stream_history" });
+  const song = addSong(db, "Low Tide", "Paper Kites");
+  for (const at of [1_000, 2_000]) recordPlay(db, play(song, at));
+  deleteSong(db, song);
+  const again = addSong(db, "Low Tide", "Paper Kites");
+  recordPlay(db, play(again, 3_000));
+
+  await migrateTestDatabase(db);
+
+  assert.deepEqual(
+    albumPlayTotals(creditedPlayTotals(db, { from: null, to: 100_000 })).map((album) => [
+      album.sortKey,
+      album.countedPlays,
+    ]),
+    [["low tide", 3]],
+  );
+});
+
+test("upgrading counts a deleted song whose album left for its artist in the kept totals too", async () => {
+  const db = await openTestDatabase({ through: "0084_stream_history" });
+  const song = addSong(db, "Low Tide", "Paper Kites");
+  addSong(db, "Night Bus", "Paper Kites");
+  recordPlay(db, play(song, 1_000));
+  deleteSong(db, song);
+  settleKeptTotals(db);
+  // As the kept totals settled it before: no credit without its album.
+  db.run(sql`DELETE FROM play_credits WHERE song = ${`t:${song}`} AND kind <> 'song'`);
+  assert.deepEqual(ranking(db), []);
+
+  await migrateTestDatabase(db);
+  settleKeptTotals(db);
+
+  assert.ok(keptTotalsSettled(db));
+  assert.deepEqual(ranking(db), [["paper kites", 1]]);
+});

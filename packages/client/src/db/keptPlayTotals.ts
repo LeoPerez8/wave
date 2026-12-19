@@ -331,7 +331,12 @@ const libraryCredits = (db: LibraryDatabase, tracks: readonly number[]) => {
       ]),
     ]),
   );
-  for (const row of db.all<{ trackId: number; albumId: number; artistId: number; primary: number }>(
+  for (const row of db.all<{
+    trackId: number;
+    albumId: number | null;
+    artistId: number;
+    primary: number;
+  }>(
     sql`WITH wanted AS (SELECT value AS track_id FROM json_each(${JSON.stringify(tracks)})),
       links AS (
         SELECT track_id, artist_id, position FROM track_artists
@@ -350,16 +355,18 @@ const libraryCredits = (db: LibraryDatabase, tracks: readonly number[]) => {
         links.position = firsts.position AS "primary"
       FROM links JOIN firsts ON firsts.track_id = links.track_id
       JOIN kept ON kept.track_id = links.track_id
-      JOIN albums ON albums.id = kept.album_id
+      LEFT JOIN albums ON albums.id = kept.album_id
       JOIN artists ON artists.id = links.artist_id`,
   )) {
     const credits = settled.get(row.trackId)!;
     const ids = { albumId: row.albumId, artistId: row.artistId };
     count(credits, { kind: "artist", entity: String(row.artistId), ...ids });
-    if (row.primary === 1) count(credits, { kind: "album", entity: String(row.albumId), ...ids });
+    if (row.primary === 1 && row.albumId !== null)
+      count(credits, { kind: "album", entity: String(row.albumId), ...ids });
+    // A deleted song whose album left counts for its artists under no album (`0:`).
     count(credits, {
       kind: "credit",
-      entity: `${row.albumId}:${row.artistId}:${row.primary}`,
+      entity: `${row.albumId ?? 0}:${row.artistId}:${row.primary}`,
       ...ids,
     });
   }
@@ -1064,7 +1071,7 @@ export const keptCreditedPlayTotals = (
         CAST(substr(rows.rest, instr(rows.rest, ':') + 1) AS integer) AS "primary",
         rows.plays AS "countedPlays", rows.listened AS "listenedMs", rows.latest AS "latestPlayAt"
       FROM rows
-      JOIN albums ON albums.id = rows.album_id
+      LEFT JOIN albums ON albums.id = rows.album_id
       JOIN artists ON artists.id = CAST(substr(rows.rest, 1, instr(rows.rest, ':') - 1) AS integer)`,
     )
     .map((row) => ({ ...row, primary: row.primary === 1 }));

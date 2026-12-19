@@ -9,6 +9,7 @@
 
 import type { LibraryDatabase } from "./database.ts";
 import { mKeptPlayTotals, mQuietKeptTriggers } from "./keptTotalsMigration.ts";
+import { recoverLeftCredits } from "./leftCredits.ts";
 import { recoverStreams } from "./streamedCounter.ts";
 
 const m0000 = `
@@ -1806,13 +1807,71 @@ CREATE TABLE release_answers (
 
 const m0084 = "DROP TABLE streamed_songs;";
 
+// A deleted song's plays kept their credits only while each artist stayed in the Library:
+// deleting an artist's last songs (to download them again) took the credits with it, and the
+// album its plays kept too. Each now waits under its artist's or album's key, and goes back to
+// the artist or album that comes back with that key (#2449). A deleted song whose album left
+// now counts for its artists alone, so the kept totals credit every deleted song again.
+const m0085 = `
+CREATE TABLE \`left_artist_credits\` (
+	\`track_id\` integer NOT NULL,
+	\`position\` integer NOT NULL,
+	\`artist_key\` text NOT NULL,
+	PRIMARY KEY(\`track_id\`, \`position\`)
+);
+--> statement-breakpoint
+CREATE INDEX \`left_artist_credits_key_idx\` ON \`left_artist_credits\` (\`artist_key\`);
+--> statement-breakpoint
+CREATE TABLE \`left_albums\` (
+	\`id\` integer PRIMARY KEY NOT NULL,
+	\`key\` text NOT NULL
+);
+--> statement-breakpoint
+CREATE INDEX \`left_albums_key_idx\` ON \`left_albums\` (\`key\`);
+--> statement-breakpoint
+CREATE TRIGGER park_artist_credits BEFORE DELETE ON artists BEGIN
+  INSERT OR IGNORE INTO left_artist_credits (track_id, position, artist_key)
+    SELECT track_id, position, old.key FROM deleted_track_artists WHERE artist_id = old.id;
+END;
+--> statement-breakpoint
+CREATE TRIGGER restore_artist_credits AFTER INSERT ON artists
+WHEN EXISTS (SELECT 1 FROM left_artist_credits WHERE artist_key = new.key) BEGIN
+  INSERT OR IGNORE INTO deleted_track_artists (track_id, artist_id, position)
+    SELECT track_id, new.id, position FROM left_artist_credits WHERE artist_key = new.key;
+  DELETE FROM left_artist_credits WHERE artist_key = new.key;
+END;
+--> statement-breakpoint
+CREATE TRIGGER park_album AFTER DELETE ON albums BEGIN
+  INSERT OR REPLACE INTO left_albums (id, key) VALUES (old.id, old.key);
+END;
+--> statement-breakpoint
+CREATE TRIGGER restore_album AFTER INSERT ON albums
+WHEN EXISTS (SELECT 1 FROM left_albums WHERE key = new.key) BEGIN
+  UPDATE play_events SET album_id = new.id
+    WHERE album_id IN (SELECT id FROM left_albums WHERE key = new.key);
+  DELETE FROM left_albums WHERE key = new.key;
+END;
+--> statement-breakpoint
+UPDATE played_songs SET state = 1 WHERE state = 2 AND track_id IS NOT NULL
+  AND track_id NOT IN (SELECT id FROM tracks);
+`;
+
+/** A migration's step, run in its transaction. */
+type Step = (db: LibraryDatabase) => void;
+
 /** The steps a migration runs ahead of its statements, by its tag. */
-const before: Readonly<Record<string, (db: LibraryDatabase) => void>> = {
+const before: Readonly<Record<string, Step>> = {
   "0084_stream_history": recoverStreams,
+};
+
+/** The steps a migration runs after its statements, by its tag. */
+const after: Readonly<Record<string, Step>> = {
+  "0085_left_credits": recoverLeftCredits,
 };
 
 export default {
   before,
+  after,
   journal: {
     entries: [
       { idx: 0, when: 1_791_806_400_000, tag: "0000_library", breakpoints: true },
@@ -1940,6 +1999,7 @@ export default {
       { idx: 82, when: 1_798_891_200_000, tag: "0082_sound_streams", breakpoints: true },
       { idx: 83, when: 1_798_977_600_000, tag: "0083_release_answers", breakpoints: true },
       { idx: 84, when: 1_799_064_000_000, tag: "0084_stream_history", breakpoints: true },
+      { idx: 85, when: 1_799_150_400_000, tag: "0085_left_credits", breakpoints: true },
     ],
   },
   migrations: {
@@ -2028,5 +2088,6 @@ export default {
     m0082,
     m0083,
     m0084,
+    m0085,
   },
 };
