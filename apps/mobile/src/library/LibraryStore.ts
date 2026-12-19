@@ -127,7 +127,13 @@ import {
   selectListDownloadMembers,
   type DownloadListMembers,
 } from "@wave/client/db/listDownloadMembers";
-import type { ListDownloadsScope, PlayContext, RadioCount, StreamGenres } from "@wave/core";
+import type {
+  ListDownloadsScope,
+  MadeForYouListening,
+  PlayContext,
+  RadioCount,
+  StreamGenres,
+} from "@wave/core";
 import {
   playedTotalsRead,
   playedTotalsSteps,
@@ -451,7 +457,12 @@ import {
   selectLatestCountedPlays,
   withStreamedPlays,
 } from "@wave/client/db/favoritesList";
-import { albumsSongs, songsAddedSince } from "@wave/client/db/madeForYou";
+import {
+  albumsSongs,
+  madeForYouListening,
+  madeForYouRows,
+  songsAddedSince,
+} from "@wave/client/db/madeForYou";
 import {
   removeDislikes,
   selectDislikedTracks,
@@ -783,6 +794,18 @@ export class LibraryStore extends Context.Service<
     readonly albumsSongs: (
       albumIds: readonly number[],
     ) => Effect.Effect<ReadonlyMap<number, readonly SongRow[]>, LibraryStoreError>;
+    /**
+     * The listening of the Library songs Forgotten favorites or Never played can pick
+     * (`madeForYouListening`): one light row each, the song's counted totals as Stats keeps them.
+     */
+    readonly madeForYouListening: (
+      today: number,
+      forgottenBefore: number,
+    ) => Effect.Effect<readonly MadeForYouListening[], LibraryStoreError>;
+    /** The full rows of the Library songs [ids] that Made for you picked (`madeForYouRows`). */
+    readonly madeForYouRows: (
+      ids: readonly number[],
+    ) => Effect.Effect<readonly SongRow[], LibraryStoreError>;
     /**
      * Library › Songs in [sort] as Track ids, with its A–Z spine and its
      * missing songs, without the rows' details (`songSummaries` reads those
@@ -2558,6 +2581,13 @@ const make = Effect.gen(function* () {
       attempt("read the songs added lately", (db) => songsAddedSince(db, from)),
     albumsSongs: (albumIds) =>
       attempt("read the songs of new releases' albums", (db) => albumsSongs(db, albumIds)),
+    madeForYouListening: (today, forgottenBefore) =>
+      attempt(
+        "read Made for you's listening",
+        (db) => madeForYouListening(db, today, forgottenBefore),
+        (result) => result.length,
+      ),
+    madeForYouRows: (ids) => attempt("read Made for you's songs", (db) => madeForYouRows(db, ids)),
 
     listSortedSongs: (sort) => attempt("list sorted songs", (db) => selectSortedSongs(db, sort)),
     listSongOrder: (sort) =>

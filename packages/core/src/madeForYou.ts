@@ -24,10 +24,16 @@ import { recordingMatchTitle } from "./ytMusic.ts";
  * A playlist of Made for you, by its fixed id. The ids are what a choice to
  * show one in Playlists will keep, so they never change.
  */
-export type MadeForYouId = "releases-for-you" | "just-arrived";
+export type MadeForYouId =
+  "releases-for-you" | "forgotten-favorites" | "just-arrived" | "never-played";
 
 /** Every playlist of Made for you, in Home's order. */
-const MADE_FOR_YOU_IDS: readonly MadeForYouId[] = ["releases-for-you", "just-arrived"];
+const MADE_FOR_YOU_IDS: readonly MadeForYouId[] = [
+  "releases-for-you",
+  "forgotten-favorites",
+  "just-arrived",
+  "never-played",
+];
 
 /** Whether [id] names a playlist of Made for you (a page opened by a link, say). */
 export const isMadeForYouId = (id: string): id is MadeForYouId =>
@@ -50,6 +56,32 @@ export const smartPlayContext = (id: MadeForYouId): PlayContext => ({
 export interface MadeForYouSong {
   readonly id: number;
   readonly addedAt: number;
+}
+
+/**
+ * A Library song's listening, as Forgotten favorites and Never played read it:
+ * one light row per Library song (no title, no cover), from which they pick
+ * the few whose full rows the app then reads (`madeForYouSongsToRead`).
+ * Counted plays are Stats': imported ones, other phones' and the song's
+ * streams count.
+ */
+export interface MadeForYouListening extends MadeForYouSong {
+  /**
+   * What makes it the same song on another phone (Core's `recordingKey`):
+   * Never played's daily draw scores it, so phones with the same Library pick
+   * the same songs. Null until the Library is keyed; the id stands in.
+   */
+  readonly recordingKey: string | null;
+  /** When its latest counted play started; null when it has none. */
+  readonly lastCountedAt: number | null;
+  /**
+   * Whether it has a counted play that started before today's local midnight
+   * (`madeForYouToday`): a song first played today stays in Never played
+   * until tomorrow.
+   */
+  readonly countedBeforeToday: boolean;
+  /** When it became a favorite; null when it isn't one. */
+  readonly starredAt: number | null;
 }
 
 /** A Library song, or (for the playlists that stream) a YouTube Music song the Library lacks. */
@@ -97,8 +129,19 @@ export interface MadeForYouInputs<S extends MadeForYouSong, Y = never> {
    * among them: the rule leaves them out.
    */
   readonly arrived: readonly S[];
+  /**
+   * The Library songs' listening. The read may leave out songs neither rule
+   * can pick at [now] (played before today and no forgotten favorite: last
+   * activity from `forgottenFavoritesBefore(now)` on); the rules decide.
+   */
+  readonly listening: readonly MadeForYouListening[];
+  /**
+   * The full rows of the songs `madeForYouSongsToRead` names, by id. A picked
+   * song whose row isn't here yet (its read on its way) is left out.
+   */
+  readonly rows: ReadonlyMap<number, S>;
   /** Whether the owner dislikes [song]: a disliked song is in none of them. */
-  readonly disliked: (song: S) => boolean;
+  readonly disliked: (song: MadeForYouSong) => boolean;
   /** Whether the owner dislikes the YT Music song [song]. */
   readonly dislikedStream: (song: Y) => boolean;
   /** YouTube Music's switch: off, nothing streams, so a release the Library lacks is left out. */
@@ -131,8 +174,10 @@ export interface MadeForYouPlaylist<S, Y = never> {
 
 const ARRIVED_DAYS = 30;
 const RELEASE_DAYS = 30;
-const LIST_LIMIT = 50;
 const DAY = 86_400_000;
+const FORGOTTEN_MONTHS = 6;
+/** How many songs New releases for you, Forgotten favorites and Never played hold at most. */
+const LIST_LIMIT = 50;
 
 /** Newest added first, then the id: every order's last tie-break. */
 const byAdded = (a: MadeForYouSong, b: MadeForYouSong): number =>
@@ -151,6 +196,119 @@ const localDayStart = (now: number, days = 0): number => {
  * calendar days, so the list moves on at midnight, daylight saving or not.
  */
 export const justArrivedFrom = (now: number): number => localDayStart(now, ARRIVED_DAYS);
+
+/** Local midnight of [now]'s day: the day Never played's pick and seed belong to. */
+export const madeForYouToday = (now: number): number => {
+  const today = new Date(now);
+  return new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
+};
+
+/**
+ * Where Forgotten favorites' activity must end at [now]: local midnight after
+ * the day 6 calendar months before today (a day that month lacks becomes its
+ * last day: 31 Aug gives 28 Feb), so a song last played or starred that day or
+ * earlier is forgotten, and the list moves on at midnight.
+ */
+export const forgottenFavoritesBefore = (now: number): number => {
+  const today = new Date(now);
+  const month = today.getMonth() - FORGOTTEN_MONTHS;
+  const lastDay = new Date(today.getFullYear(), month + 1, 0).getDate();
+  return new Date(today.getFullYear(), month, Math.min(today.getDate(), lastDay) + 1).getTime();
+};
+
+/** A song's last activity, for Forgotten favorites: its latest counted play, else its star. */
+const lastActivity = (song: MadeForYouListening): number | null =>
+  song.lastCountedAt ?? song.starredAt;
+
+/**
+ * Forgotten favorites: the favorites whose last activity was 6 calendar
+ * months ago or more (yesterday's never-played favorite isn't forgotten),
+ * oldest activity first, up to 50.
+ */
+const forgottenPick = (
+  inputs: Pick<MadeForYouInputs<MadeForYouSong>, "now" | "listening" | "disliked">,
+): MadeForYouListening[] => {
+  const before = forgottenFavoritesBefore(inputs.now);
+  return (
+    inputs.listening
+      .flatMap((song) => {
+        const last = lastActivity(song);
+        return song.starredAt === null || last === null || last >= before || inputs.disliked(song)
+          ? []
+          : [{ song, last }];
+      })
+      // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh copy; Hermes lacks toSorted
+      .sort((a, b) => a.last - b.last || byAdded(a.song, b.song))
+      .slice(0, LIST_LIMIT)
+      .map(({ song }) => song)
+  );
+};
+
+/** A string's hash, an unsigned 32-bit number (FNV-1a): Never played's daily draw. */
+const hash = (text: string): number => {
+  let value = 0x81_1c_9d_c5;
+  for (let index = 0; index < text.length; index++) {
+    value ^= text.charCodeAt(index);
+    value = Math.imul(value, 0x01_00_01_93);
+  }
+  return value >>> 0;
+};
+
+/** [ms]'s local day as `2026-12-19`, the same on every phone: Never played's seed. */
+const daySeed = (ms: number): string => {
+  const date = new Date(ms);
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${date.getFullYear()}-${month}-${day}`;
+};
+
+/**
+ * Never played: songs with no counted play before today (one first played
+ * today stays until tomorrow). Each day's pick scores every candidate
+ * `hash(seed + recording key)`, the seed being the local day, and keeps the
+ * 50 lowest in that order: the same all day, the same on two phones with the
+ * same Library, and a song added mid-day swaps at most one.
+ */
+const neverPlayedPick = (
+  inputs: Pick<MadeForYouInputs<MadeForYouSong>, "now" | "listening" | "disliked">,
+): MadeForYouListening[] => {
+  const today = madeForYouToday(inputs.now);
+  const seed = daySeed(inputs.now);
+  return (
+    inputs.listening
+      .filter(
+        (song) =>
+          (song.lastCountedAt === null ||
+            (song.lastCountedAt >= today && !song.countedBeforeToday)) &&
+          !inputs.disliked(song),
+      )
+      .map((song) => ({ song, score: hash(seed + (song.recordingKey ?? `#${song.id}`)) }))
+      // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh copy; Hermes lacks toSorted
+      .sort((a, b) => a.score - b.score || byAdded(a.song, b.song))
+      .slice(0, LIST_LIMIT)
+      .map(({ song }) => song)
+  );
+};
+
+/**
+ * The Library songs whose full rows Forgotten favorites and Never played need
+ * at [inputs.now], by id: at most 100, whatever the Library's size.
+ */
+export const madeForYouSongsToRead = (
+  inputs: Pick<MadeForYouInputs<MadeForYouSong>, "now" | "listening" | "disliked">,
+): number[] => [
+  ...new Set([...forgottenPick(inputs), ...neverPlayedPick(inputs)].map((song) => song.id)),
+];
+
+/** [picked]'s full rows in its order; one not read yet is left out. */
+const withRows = <S extends MadeForYouSong, Y>(
+  picked: readonly MadeForYouListening[],
+  rows: ReadonlyMap<number, S>,
+): MadeForYouTrack<S, Y>[] =>
+  picked.flatMap((song) => {
+    const row = rows.get(song.id);
+    return row === undefined ? [] : [library<S, Y>(row)];
+  });
 
 /** Just arrived: the Library songs added in the last 30 days, newest first, no limit. */
 const justArrived = <S extends MadeForYouSong, Y>(
@@ -332,7 +490,20 @@ const releasesForYou = <S extends MadeForYouSong, Y>(
 /** Every playlist of Made for you at [inputs.now], in Home's order, songs or none. */
 export const madeForYouPlaylists = <S extends MadeForYouSong, Y = never>(
   inputs: MadeForYouInputs<S, Y>,
-): MadeForYouPlaylist<S, Y>[] => [releasesForYou(inputs), justArrived<S, Y>(inputs)];
+): MadeForYouPlaylist<S, Y>[] => [
+  releasesForYou(inputs),
+  {
+    id: "forgotten-favorites",
+    status: "ready",
+    songs: withRows<S, Y>(forgottenPick(inputs), inputs.rows),
+  },
+  justArrived<S, Y>(inputs),
+  {
+    id: "never-played",
+    status: "ready",
+    songs: withRows<S, Y>(neverPlayedPick(inputs), inputs.rows),
+  },
+];
 
 /**
  * Home's Made for you: a card for each playlist with songs, in Home's order.
@@ -371,7 +542,11 @@ export const madeForYouReleaseLine = (
 };
 
 /** Each id's key in the catalogue's `madeForYou` texts. */
-const NAME_KEYS: Readonly<Record<MadeForYouId, "releasesForYou" | "justArrived">> = {
+const NAME_KEYS: Readonly<
+  Record<MadeForYouId, "releasesForYou" | "forgottenFavorites" | "justArrived" | "neverPlayed">
+> = {
   "releases-for-you": "releasesForYou",
+  "forgotten-favorites": "forgottenFavorites",
   "just-arrived": "justArrived",
+  "never-played": "neverPlayed",
 };

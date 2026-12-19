@@ -5,17 +5,23 @@ export const madeForYouEn = {
   /** Each playlist's name, on its Home card and its page. */
   names: {
     releasesForYou: "New releases for you",
+    forgottenFavorites: "Forgotten favorites",
     justArrived: "Just arrived",
+    neverPlayed: "Never played",
   },
   /** The one line under the name on its page: where the songs come from. */
   summary: {
     releasesForYou: "Every day · from your top 20 artists",
+    forgottenFavorites: "Not played for 6 months or more",
     justArrived: "Added in the last 30 days",
+    neverPlayed: "Every day · 50 you've never played",
   },
   /** Why the page is empty, in one sentence. */
   empty: {
     releasesForYou: "The artists you play most haven't released anything in the last 30 days.",
+    forgottenFavorites: "You've played all your favorites in the last 6 months.",
     justArrived: "Nothing new in your Library in the last 30 days.",
+    neverPlayed: "You've played every song in your Library.",
   },
   /** On the count line of one that reads the network, opened before its first answer. */
   loading: {

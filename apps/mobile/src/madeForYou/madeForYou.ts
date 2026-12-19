@@ -1,20 +1,26 @@
 import type { SongRow } from "@wave/client";
 import {
+  forgottenFavoritesBefore,
   justArrivedFrom,
+  localDay,
   madeForYouHomeCards,
   madeForYouPlaylists,
+  madeForYouSongsToRead,
+  madeForYouToday,
   playlistMosaic,
   ytTrackId,
   type FollowRelease,
   type MadeForYouEntry,
+  type MadeForYouListening,
   type MadeForYouPlaylist,
   type MadeForYouRelease,
+  type MadeForYouSong,
 } from "@wave/core";
 import * as Effect from "effect/Effect";
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { useSnapshotted } from "@/home/homeSnapshot";
-import { useLastDefined, useLocalDay } from "@/home/useLocalDay";
+import { useLastDefined } from "@/home/useLocalDay";
 import { dislikesReadNow, useDislikedSongs } from "@/library/dislikes";
 import { LibraryStore } from "@/library/LibraryStore";
 import { libraryQuery, useLibraryQuery } from "@/library/sharedQueries";
@@ -105,16 +111,93 @@ const releaseOf = (
 };
 
 /**
+ * Forgotten favorites' and Never played's light read for the local [day]: the
+ * listening of the songs either can pick (Core's `MadeForYouListening`), one
+ * small row each, never the Library's full rows. Re-read when songs, plays or
+ * stars change, and under a new key when the day does.
+ */
+export const madeForYouListeningQuery = (day: string) =>
+  libraryQuery(
+    `home:madeForYou:listening:${day}`,
+    { tracks: true, plays: true, favorites: true },
+    Effect.flatMap(LibraryStore, (store) => {
+      const now = Date.now();
+      return store.madeForYouListening(madeForYouToday(now), forgottenFavoritesBefore(now));
+    }),
+  );
+
+/** The full rows of the songs [ids] (sorted) that Core picked: at most 100. */
+const madeForYouRowsQuery = (ids: readonly number[]) =>
+  libraryQuery(
+    `home:madeForYou:rows:${ids.join(",")}`,
+    { tracks: ids },
+    Effect.flatMap(LibraryStore, (store) => store.madeForYouRows(ids)),
+  );
+
+const NO_ROWS: ReadonlyMap<number, SongRow> = new Map();
+
+/**
+ * The full rows of the songs Forgotten favorites and Never played pick from
+ * [listening] now (Core's `madeForYouSongsToRead`), by id; undefined while
+ * the picked ones' read is on its way, so a list never draws short.
+ */
+const usePickedRows = (
+  listening: readonly MadeForYouListening[] | undefined,
+  disliked: (song: MadeForYouSong) => boolean,
+  now: number,
+): ReadonlyMap<number, SongRow> | undefined => {
+  const key = useMemo(
+    () =>
+      listening === undefined
+        ? undefined
+        : madeForYouSongsToRead({ now, listening, disliked })
+            // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh array; Hermes lacks toSorted
+            .sort((a, b) => a - b)
+            .join(","),
+    [listening, disliked, now],
+  );
+  const query = useMemo(
+    () =>
+      key === undefined || key === "" ? null : madeForYouRowsQuery(key.split(",").map(Number)),
+    [key],
+  );
+  const rows = useLibraryQuery<readonly SongRow[] | undefined>(query, undefined);
+  return useMemo(() => {
+    if (key === "") return NO_ROWS;
+    return rows === undefined ? undefined : new Map(rows.map((row) => [row.id, row]));
+  }, [key, rows]);
+};
+
+/**
+ * A moment of today, the same until just after local midnight, then one of the
+ * new day while the caller stays mounted: every rule depends on the local day
+ * only (Core's `justArrivedFrom`, `forgottenFavoritesBefore`, Never played's
+ * seed), so the lists change at midnight and at no other moment.
+ */
+const useDayMoment = (): number => {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const next = new Date(now);
+    next.setHours(24, 0, 1, 0);
+    const timer = setTimeout(() => setNow(Date.now()), next.getTime() - Date.now());
+    return () => clearTimeout(timer);
+  }, [now]);
+  return now;
+};
+
+/**
  * Every smart playlist at this moment, in Home's order (Core's
  * `madeForYouPlaylists`), or undefined until the Library and the dislikes are
- * first read. Home's and the page's read is one shared query, so a page opened
- * from Home finds it answered. Re-worked when songs change (at most every
- * 1.5 s while in sight, once when the screen comes back), when a dislike
- * changes, when New releases for you's lookup answers, when YouTube Music is
- * switched and when the local day changes.
+ * first read. Home's and the page's reads are shared queries, so a page opened
+ * from Home finds them answered. Re-worked when songs, plays or stars change
+ * (at most every 1.5 s while in sight, once when the screen comes back), when
+ * a dislike changes, when New releases for you's lookup answers, when YouTube
+ * Music is switched and when the local day changes; while a re-pick's rows are
+ * read, the last lists stay.
  */
 export const useMadeForYou = (): readonly SmartPlaylist[] | undefined => {
-  const day = useLocalDay();
+  const now = useDayMoment();
+  const day = localDay(now);
   const releases = useKeptReleasesForYou();
   const albumKey = useMemo(() => libraryAlbumIds(releases?.releases ?? []).join(","), [releases]);
   const query = useMemo(
@@ -122,29 +205,42 @@ export const useMadeForYou = (): readonly SmartPlaylist[] | undefined => {
     [day, albumKey],
   );
   const read = useLastDefined(useLibraryQuery<MadeForYouRead | undefined>(query, undefined));
+  const listeningQuery = useMemo(() => madeForYouListeningQuery(day), [day]);
+  const listening = useLastDefined(
+    useLibraryQuery<readonly MadeForYouListening[] | undefined>(listeningQuery, undefined),
+  );
   const ytMusic = useYtMusicEnabled();
-  const disliked = useDislikedSongs();
+  const dislikedSongs = useDislikedSongs();
   const dislikesRead = dislikesReadNow();
-  return useMemo(
-    () =>
-      read === undefined || !dislikesRead
-        ? undefined
-        : madeForYouPlaylists<SongRow, NativeYtSong>({
-            now: Date.now(),
-            arrived: read.arrived,
-            disliked: (song) => disliked.has(String(song.id)),
-            dislikedStream: (song) => disliked.has(ytTrackId(song.videoId)),
-            ytMusic,
-            releases:
-              releases === null
-                ? null
-                : {
-                    releases: releases.releases.map((release) => releaseOf(release, read.albums)),
-                    hidden: releases.hidden,
-                  },
-          }),
-    // A new day re-works the lists (through Date.now()) while its read is on its way.
-    [read, releases, ytMusic, disliked, dislikesRead, day],
+  const disliked = useCallback(
+    (song: MadeForYouSong) => dislikedSongs.has(String(song.id)),
+    [dislikedSongs],
+  );
+  const rows = usePickedRows(listening, disliked, now);
+  return useLastDefined(
+    useMemo(
+      () =>
+        read === undefined || listening === undefined || rows === undefined || !dislikesRead
+          ? undefined
+          : madeForYouPlaylists<SongRow, NativeYtSong>({
+              now,
+              arrived: read.arrived,
+              listening,
+              rows,
+              disliked,
+              dislikedStream: (song) => dislikedSongs.has(ytTrackId(song.videoId)),
+              ytMusic,
+              releases:
+                releases === null
+                  ? null
+                  : {
+                      releases: releases.releases.map((release) => releaseOf(release, read.albums)),
+                      hidden: releases.hidden,
+                    },
+            }),
+      // A new day re-works the lists from the reads in memory while its own are on their way.
+      [read, listening, rows, releases, ytMusic, disliked, dislikedSongs, dislikesRead, now],
+    ),
   );
 };
 
