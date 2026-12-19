@@ -197,6 +197,51 @@ describe("local lyrics search index", () => {
     assert.equal(selectLyricsCandidates(db, "tarde cai")[0]?.trackId, old);
   });
 
+  test("a re-read that only adds line times keeps the song's word rows as they are", () => {
+    const id = saveTrack("Timed");
+    keepLyricsSearchText(db, id, "Oh, a tarde cai\nQue amar é um deserto");
+    db.run(sql`UPDATE lyrics_search_index SET version = 0`);
+    const lrc = "[00:12.400]Oh, a tarde cai\n[01:42.150]Que amar é um deserto";
+    const rows = () =>
+      db.all(sql`SELECT rowid, position, word FROM lyrics_search_words WHERE track_id = ${id}`);
+    const before = rows();
+
+    const { queries } = traceQueries(db, () => keepLyricsSearchText(db, id, lrc));
+
+    assert.deepEqual(
+      queries.filter((q) => /(insert into|delete from) lyrics_search_words/i.test(q.sql)),
+      [],
+    );
+    assert.deepEqual(rows(), before);
+    assert.equal(selectLyricsSearchText(db, id), lrc);
+    assert.deepEqual(selectLyricsIndexPage(db, 0, 20), []);
+    assert.deepEqual(selectLyricsCandidates(db, "tarde cai"), [{ trackId: id, lyrics: lrc }]);
+  });
+
+  test("a re-read whose words changed writes the song's words again", () => {
+    const shorter = saveTrack("Shorter");
+    const longer = saveTrack("Longer");
+    keepLyricsSearchText(db, shorter, "one two three four");
+    keepLyricsSearchText(db, longer, "one two three");
+    db.run(sql`UPDATE lyrics_search_index SET version = 0`);
+    const words = (id: number) =>
+      db
+        .all<{ position: number; word: string }>(
+          sql`SELECT position, word FROM lyrics_search_words WHERE track_id = ${id} ORDER BY position`,
+        )
+        .map(({ position, word }) => `${position}:${word}`);
+
+    keepLyricsSearchText(db, shorter, "[00:01.00]one two three");
+    keepLyricsSearchText(db, longer, "[00:01.00]one two three four");
+
+    assert.deepEqual(words(shorter), ["0:one", "1:two", "2:three"]);
+    assert.deepEqual(words(longer), ["0:one", "1:two", "2:three", "3:four"]);
+    assert.deepEqual(
+      selectLyricsCandidates(db, "three four").map(({ trackId }) => trackId),
+      [longer],
+    );
+  });
+
   test("a Library song that lost its file is found by the stale-index sweep", () => {
     const id = saveTrack("Missing file");
     keepLyricsSearchText(db, id, "old local lyric");
