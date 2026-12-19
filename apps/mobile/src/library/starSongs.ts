@@ -22,9 +22,9 @@ import type { SongRow } from "@wave/client";
  * everywhere and queues nothing.
  *
  * - A Library song, with a file or missing, is starred as the Library's song.
- * - A YT Music song the Library doesn't have becomes a favorite without a
- *   file (synced); a save that later brings its file in moves the star to the
- *   Library track (`settleFavoritesWithoutFile`).
+ * - A YT Music song the Library doesn't have is starred as its song, with no
+ *   file (synced); a save that later brings its file in finds the same song,
+ *   so the star stays where it is.
  *
  * A favorite isn't disliked: starring a disliked song removes its dislike
  * (Core's `favoriteSongs`).

@@ -99,8 +99,11 @@ const wholeListing = (scope: BrowseScope, sort?: SongSort): { source: SQL; order
       };
     case "favorites":
       return {
+        // A starred song once, by its first Library file (`stars.ts`).
         source: sql`SELECT songs.*, f.added_at AS starredAt FROM (${SONGS}) songs
-          JOIN favorites f ON f.track_id=songs.id WHERE f.deleted=0`,
+          JOIN favorites f ON f.track_id=songs.id WHERE f.deleted=0 AND NOT EXISTS (
+            SELECT 1 FROM song_files o JOIN tracks ot ON ot.id=o.track_id
+            WHERE o.song_id=f.song_id AND o.track_id<f.track_id)`,
         order: songBrowseOrder(sort ?? defaultSongSort("favorites")),
       };
     case "songs":

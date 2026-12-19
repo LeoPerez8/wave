@@ -165,22 +165,26 @@ describe("the Favorites count", () => {
     addFavoritesWithoutFile(db, [ytFavoriteWithoutFile(ytSong("lucky", "Lucky"))], 50);
     addFavoritesWithoutFile(
       db,
-      [{ id: key, song: { source: "stream", song: ytSong("airbag", "Airbag") } }],
+      [
+        {
+          id: key,
+          song: {
+            source: "stream",
+            song: { ...ytSong("airbag", "Airbag"), artists: ["Artist"], durationMs: 180_000 },
+          },
+        },
+      ],
       60,
     );
     assert.equal(favoritesCount(), 2);
   });
 
-  test("two favorites without a file of one video count once", () => {
-    addFavoritesWithoutFile(
-      db,
-      [{ id: "rk:crush", song: { source: "stream", song: ytSong("crush", "Instant Crush") } }],
-      100,
-    );
-    // As the Wave account can send it: another phone starred the video.
-    db.run(sql`INSERT INTO favorites_without_file (favorite_id, song, added_at, changed_at, phone_id, deleted, pushed)
-      SELECT 'yt:crush', song, 200, 200, phone_id, 0, 1 FROM favorites_without_file WHERE favorite_id = 'rk:crush'`);
+  test("a song starred as a stream and as its download counts once", () => {
+    addFavoritesWithoutFile(db, [ytFavoriteWithoutFile(ytSong("crush", "Instant Crush"))], 100);
+    save(download("Instant Crush", "crush"), 200);
+    setFavorites(db, [trackOf("crush")], true, 300);
     assert.equal(favoritesCount(), 1);
+    assert.equal(sectionSongCounts(db).favorites, 1);
   });
 
   test("an unsearched favorite without a file kept under a video counts", () => {

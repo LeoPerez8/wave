@@ -6,9 +6,15 @@ import { ytFavoriteWithoutFile, type FavoriteEntry, type YtSong } from "@wave/co
 import { sql } from "drizzle-orm";
 
 import type { FavoriteRow } from "./playHistory.ts";
-import { addFavoritesWithoutFile } from "./favoritesWithoutFile.ts";
+import { addFavoritesWithoutFile, removeFavoritesWithoutFile } from "./favoritesWithoutFile.ts";
 import { listFavoriteEntries } from "./favoritesList.ts";
-import { homeSections, setFavorites, type HomeFavoriteRow } from "./playHistory.ts";
+import {
+  homeSections,
+  selectFavoriteTrackIds,
+  setFavorites,
+  type HomeFavoriteRow,
+} from "./playHistory.ts";
+import { linkSongs } from "./songs.ts";
 import { addTrack, openTestDatabase, type TestDatabase } from "./testDatabase.ts";
 
 let db: TestDatabase;
@@ -48,7 +54,7 @@ describe("Library › Favorites", () => {
 
   test("an unstarred favorite without a file leaves the list", () => {
     addFavoritesWithoutFile(db, [ytFavoriteWithoutFile(ytSong("crush", "Instant Crush"))], 200);
-    db.run(sql`UPDATE favorites_without_file SET deleted = 1`);
+    removeFavoritesWithoutFile(db, ["yt:crush"], 300);
     assert.deepEqual(listFavoriteEntries(db), []);
   });
 
@@ -66,17 +72,14 @@ describe("Library › Favorites", () => {
   });
 });
 
-test("two favorites without a file of one video (one kept under a recording key) show once", () => {
-  addFavoritesWithoutFile(
-    db,
-    [{ id: "rk:crush", song: { source: "stream", song: ytSong("crush", "Instant Crush") } }],
-    100,
-  );
-  // As the Wave account can send it: another phone starred the video.
-  db.run(sql`INSERT INTO favorites_without_file (favorite_id, song, added_at, changed_at, phone_id, deleted, pushed)
-    SELECT 'yt:crush', song, 200, 200, phone_id, 0, 1 FROM favorites_without_file WHERE favorite_id = 'rk:crush'`);
-  addFavoritesWithoutFile(db, [ytFavoriteWithoutFile(ytSong("touch", "Touch"))], 300);
-  assert.deepEqual(titles(listFavoriteEntries(db)), ["Touch", "Instant Crush"]);
+test("a song with two Library files is listed once", () => {
+  const crush = addTrack(db, { title: "Instant Crush" });
+  const copy = addTrack(db, { title: "Instant Crush", album: "Random Access Memories" });
+  db.run(sql`UPDATE tracks SET video_id = 'crush' WHERE id IN (${crush}, ${copy})`);
+  linkSongs(db);
+  setFavorites(db, [copy], true, 100);
+  assert.deepEqual(selectFavoriteTrackIds(db).toSorted(), [crush, copy].toSorted());
+  assert.deepEqual(titles(listFavoriteEntries(db)), ["Instant Crush"]);
 });
 
 describe("Home's Favorites", () => {
@@ -120,7 +123,7 @@ describe("Home's Favorites", () => {
 
   test("an unstarred favorite without a file leaves it", () => {
     addFavoritesWithoutFile(db, [ytFavoriteWithoutFile(ytSong("crush", "Instant Crush"))], 200);
-    db.run(sql`UPDATE favorites_without_file SET deleted = 1`);
+    removeFavoritesWithoutFile(db, ["yt:crush"], 300);
     assert.deepEqual(home(), []);
   });
 
@@ -130,18 +133,6 @@ describe("Home's Favorites", () => {
     setFavorites(db, [crush], true, 100);
     addFavoritesWithoutFile(db, [ytFavoriteWithoutFile(ytSong("crush", "Instant Crush"))], 200);
     assert.deepEqual(home(), ["Instant Crush (file)"]);
-  });
-
-  test("two favorites without a file of one video show once, at the first star", () => {
-    addFavoritesWithoutFile(
-      db,
-      [{ id: "rk:crush", song: { source: "stream", song: ytSong("crush", "Instant Crush") } }],
-      100,
-    );
-    db.run(sql`INSERT INTO favorites_without_file (favorite_id, song, added_at, changed_at, phone_id, deleted, pushed)
-      SELECT 'yt:crush', song, 300, 300, phone_id, 0, 1 FROM favorites_without_file WHERE favorite_id = 'rk:crush'`);
-    addFavoritesWithoutFile(db, [ytFavoriteWithoutFile(ytSong("touch", "Touch"))], 200);
-    assert.deepEqual(home(), ["Touch", "Instant Crush"]);
   });
 
   test("Android Auto's Home (songs with a file) leaves them out", () => {

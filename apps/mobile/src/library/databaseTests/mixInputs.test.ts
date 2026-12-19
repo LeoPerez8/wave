@@ -44,7 +44,7 @@ test("mix, graph and taste pages seek past a cursor with indexed projection look
       ["mixCatalogPage", 128, "candidate_songs"],
       ["graphCatalogPage", 128, "candidate_songs"],
       ["graphRadioPage", 128, "candidate_radios"],
-      ["tasteFavoritesPage", 128, "favorites"],
+      ["tasteFavoritesPage", 128, "song_stars"],
       ["tasteDownloadsPage", 128, "tracks"],
       ["tasteArtistsPage", 128, "a"],
     ] as const;

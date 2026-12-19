@@ -9,6 +9,7 @@ import { selectLeavingSong } from "./leavingSong.ts";
 import { selectFavoritesWithoutFile } from "./favoritesWithoutFile.ts";
 import { filesGone, removeSongs } from "./missingSongs.ts";
 import { selectFavoriteTrackIds, setFavorites } from "./playHistory.ts";
+import { linkSongs } from "./songs.ts";
 import {
   createPlaylist,
   deletePlaylist,
@@ -287,7 +288,7 @@ describe("a starred song leaving the Library stays in Favorites", () => {
       addedAt: favorite.addedAt,
     }));
 
-  test("Delete keeps the star under the song's recording key, starred when it was; an unstarred song keeps none", async () => {
+  test("Delete keeps the song starred, under its recording key, starred when it was; an unstarred song keeps none", async () => {
     const db = await openTestDatabase();
     try {
       const lucky = addTrack(db, LUCKY);
@@ -360,6 +361,8 @@ describe("a starred song leaving the Library stays in Favorites", () => {
       const lucky = addTrack(db, LUCKY);
       const copy = addTrack(db, { ...LUCKY, album: "Lucky (single)" });
       db.run(sql`UPDATE tracks SET recording_key = ${keyOf(db, lucky)} WHERE id = ${copy}`);
+      // A save links each file to its song: both copies are one song, starred together.
+      linkSongs(db);
       setFavorites(db, [lucky], true, 300);
 
       removeSongs(db, creditSplits(), [lucky], 1_000);
@@ -380,9 +383,8 @@ describe("a starred song leaving the Library stays in Favorites", () => {
       const second = addTrack(db, LUCKY);
       const key = keyOf(db, second);
       assert.ok(key !== null);
-      // The file came back and took the star (`settleFavoritesWithoutFile` in a save).
-      db.run(sql`UPDATE favorites_without_file SET deleted = 1 WHERE favorite_id = ${key}`);
-      setFavorites(db, [second], true, 2_000, 300);
+      // The file came back: it is the starred song, starred when it was.
+      setFavorites(db, [second], true, 2_000);
 
       removeSongs(db, creditSplits(), [second], 3_000);
 

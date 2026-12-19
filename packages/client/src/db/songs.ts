@@ -32,6 +32,7 @@ import { sql, type SQL } from "drizzle-orm";
 
 import { chunks } from "./chunks.ts";
 import type { LibraryDatabase } from "./database.ts";
+import { hasStars, mergeStars, starFiled } from "./stars.ts";
 
 /** What a song shows: its credit, from its best source (Core's `takesSongCredit`). */
 export interface SongCredit {
@@ -181,13 +182,15 @@ const insertSong = (db: LibraryDatabase, credit: SongCredit): number => {
 };
 
 /**
- * Merges the songs [merged] into [into]: their aliases, files and plays move over, and the
- * survivor keeps the best credit (Core's `songCreditOf`, its own on a tie).
+ * Merges the songs [merged] into [into]: their aliases, files, plays and stars move over (one
+ * star, `mergeStars`), and the survivor keeps the best credit (Core's `songCreditOf`, its own
+ * on a tie).
  */
 const mergeSongs = (db: LibraryDatabase, into: number, merged: readonly number[]): void => {
   const credits = [into, ...merged].flatMap((id) => readCredit(db, id) ?? []);
   const best = songCreditOf(credits);
   if (best !== null && best.id !== into) writeCredit(db, into, best);
+  mergeStars(db, into, merged);
   for (const id of merged) {
     // A song whose file names its artists takes those a merged song kept for its deleted files.
     if (!hasArtists(db, into))
@@ -306,6 +309,7 @@ const trackCredit = (track: TrackRow): SongCredit => ({
  * save, in its transaction.
  */
 export const linkFileSongs = (db: LibraryDatabase, ids: readonly number[]): void => {
+  const stars = hasStars(db);
   for (const track of readTracks(db, [...new Set(ids)])) {
     const { songId } = linkToSong(
       db,
@@ -325,6 +329,8 @@ export const linkFileSongs = (db: LibraryDatabase, ids: readonly number[]): void
     db.run(sql`INSERT INTO song_files (track_id, song_id) VALUES (${track.id}, ${songId})
       ON CONFLICT (track_id) DO UPDATE SET song_id = excluded.song_id
       WHERE song_id IS NOT excluded.song_id`);
+    // A starred song's file: its star goes up under the file's key (`starFiled`).
+    if (stars && track.recordingKey !== null) starFiled(db, songId);
   }
 };
 
@@ -351,6 +357,27 @@ export const songOfTrack = (db: LibraryDatabase, trackId: number): number | null
   if (song !== null) return song;
   linkFileSongs(db, [trackId]);
   return read();
+};
+
+/** The songs of the Library files [trackIds], each once, linking those without one first. */
+export const songsOfTracks = (db: LibraryDatabase, trackIds: readonly number[]): number[] => {
+  const ids = [...new Set(trackIds)];
+  const unlinked = unlinkedTracks(db, ids);
+  if (unlinked.length > 0) linkFileSongs(db, unlinked);
+  return [
+    ...new Set(
+      chunks(ids).flatMap((some) =>
+        db
+          .all<{ songId: number }>(
+            sql`SELECT song_id AS "songId" FROM song_files WHERE track_id IN (${sql.join(
+              some.map((id) => sql`${id}`),
+              sql`, `,
+            )})`,
+          )
+          .map((row) => row.songId),
+      ),
+    ),
+  ];
 };
 
 /**

@@ -263,7 +263,7 @@ test("the taste revision moves only for what the taste reads", async () => {
         ),
       "sync's pushed flags": () => {
         fixture.db.run(sql`UPDATE play_events SET pushed = 1`);
-        fixture.db.run(sql`UPDATE favorites SET pushed = 1`);
+        fixture.db.run(sql`UPDATE song_stars SET pushed = 1`);
         fixture.db.run(sql`UPDATE dislikes SET pushed = 1`);
       },
       "an artist image": () =>
