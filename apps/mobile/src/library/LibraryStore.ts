@@ -1316,6 +1316,12 @@ export class LibraryStore extends Context.Service<
      */
     readonly playsWrittenElsewhere: Effect.Effect<void>;
     /**
+     * Calls [listener] each time `favoritePlays` has to read the history again (a counted play
+     * ended, plays were imported, written elsewhere or moved between songs), so the read can run
+     * ahead before Favorites opens; returns the stop.
+     */
+    readonly onCountedPlaysChanged: (listener: () => void) => () => void;
+    /**
      * What the Favorites Library entry's menu opens from (#2251): whether anything starred lacks
      * its file (Core's `favoritesDownloadable`), read once per change rather than per hold.
      */
@@ -2267,8 +2273,10 @@ const make = Effect.gen(function* () {
   let playsVersion = 0;
   let countedPlays: { readonly version: number; readonly plays: FavoritePlays } | null = null;
   let lastFavoritePlays: FavoritePlays | undefined;
+  const countedPlaysListeners = new Set<() => void>();
   const countedPlaysChanged = (): void => {
     playsVersion++;
+    for (const listener of [...countedPlaysListeners]) listener();
   };
   const readFavoritePlays = Effect.suspend(() => {
     const version = playsVersion;
@@ -2905,6 +2913,10 @@ const make = Effect.gen(function* () {
     favoritePlays: readFavoritePlays,
     keptFavoritePlays: () => lastFavoritePlays,
     playsWrittenElsewhere: Effect.sync(countedPlaysChanged),
+    onCountedPlaysChanged: (listener) => {
+      countedPlaysListeners.add(listener);
+      return () => countedPlaysListeners.delete(listener);
+    },
 
     favoritesMenuFacts: attempt("read the Favorites menu's facts", (db) => ({
       downloadable: favoritesDownloadable(listFavoriteEntries(db)),
@@ -2960,7 +2972,7 @@ const make = Effect.gen(function* () {
     fixReplacementDuplicate: (fix) =>
       writeAttempt("put a song left twice back to one", () =>
         fixReplacementDuplicate(db, splits, fix, Date.now()),
-      ),
+      ).pipe(Effect.tap((fixed) => Effect.sync(() => fixed && countedPlaysChanged()))),
 
     recordPlay: (play, overlapping, streamedSong) =>
       historyWrite(

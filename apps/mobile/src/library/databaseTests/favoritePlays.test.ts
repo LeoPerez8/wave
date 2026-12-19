@@ -3,20 +3,21 @@
  * history again only once it changed what the result says: a counted play ended, plays were
  * imported, or plays were pulled from the Wave account. A play still going on, or one that ended
  * uncounted, reads nothing from the history. Opening Favorites draws the kept result at once
- * (`keptFavoritePlays`), even while a fresh read is due, and after an app start with Last played
- * saved the read has already run as startup's background work (`warmFavoritePlays`).
+ * (`keptFavoritePlays`), even while a fresh read is due, and with Last played saved the read
+ * runs ahead on a free turn, after an app start and after each change that makes it due
+ * (`keepFavoritePlaysAhead`), so the next open draws the current order.
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import * as Effect from "effect/Effect";
-import type { PlayEvent } from "@wave/core";
+import type { PlayEvent, SongSortKey } from "@wave/core";
 import { sql } from "drizzle-orm";
 import { recordPlay } from "@wave/client/db/playHistory";
 import { addTrack, openTestDatabase, traceQueries } from "@wave/client/testing";
 
 import { loadLibraryStore } from "../../../bench/fastAgain/store.ts";
-import { warmFavoritePlays } from "../favoritePlaysWarmUp.ts";
+import { keepFavoritePlaysAhead } from "../favoritePlaysWarmUp.ts";
 
 const ROOT = fileURLToPath(new URL("../../../../../", import.meta.url));
 
@@ -102,25 +103,101 @@ test("a song downloaded from YT Music shows its streamed plays without reading t
   assert.ok(!read.queries.some((query) => /play_events/.test(query.sql)));
 });
 
-test("after an app start, the play read runs ahead only when Favorites' saved sort is Last played", async () => {
-  for (const [key, warmed] of [
-    ["lastPlayed", true],
-    ["added", false],
-    ["starred", false],
-  ] as const) {
-    const { store, veridis } = await setUp();
-    const warmUp = warmFavoritePlays({ key, descending: true }, () =>
-      Effect.runPromise(store.favoritePlays),
-    );
-    await warmUp;
-    assert.equal(warmUp !== null, warmed, key);
-    assert.equal(store.keptFavoritePlays()?.byTrack.get(veridis), warmed ? 1_000 : undefined, key);
+/** Favorites' read ahead over [store], its free turns run when [turns] is drained. */
+const readAhead = (store: Awaited<ReturnType<typeof setUp>>["store"], saved: SongSortKey) => {
+  const turns: (() => void)[] = [];
+  let reads = 0;
+  const stop = keepFavoritePlaysAhead({
+    saved: () => ({ key: saved, descending: true }),
+    read: () => {
+      reads++;
+      return Effect.runPromise(store.favoritePlays);
+    },
+    onChanged: store.onCountedPlaysChanged,
+    later: (run) => {
+      turns.push(run);
+      return () => turns.splice(turns.indexOf(run), 1);
+    },
+  });
+  const freeTurns = async () => {
+    for (const run of turns.splice(0)) run();
+    await new Promise((resolve) => setImmediate(resolve));
+  };
+  return { turns, stop, freeTurns, reads: () => reads };
+};
+
+test("with Last played saved, a counted play ended elsewhere is read ahead of the next open", async () => {
+  const { store, veridis, digital } = await setUp();
+  const ahead = readAhead(store, "lastPlayed");
+  await ahead.freeTurns();
+  assert.equal(store.keptFavoritePlays()?.byTrack.get(veridis), 1_000);
+
+  // Plays ended with Favorites closed: one read on a free turn, before Favorites opens.
+  for (const startedAt of [2_000, 2_500]) {
+    const counted = play(digital, startedAt, true);
+    Effect.runSync(store.endPlay(Effect.runSync(store.recordPlay(counted)), counted));
+  }
+  assert.equal(ahead.turns.length, 1);
+  assert.equal(store.keptFavoritePlays()?.byTrack.get(digital), undefined);
+  await ahead.freeTurns();
+  assert.equal(store.keptFavoritePlays()?.byTrack.get(digital), 2_500);
+
+  // Plays imported or pulled are read ahead the same way.
+  Effect.runSync(store.saveImportedPlays([{ trackId: veridis, startedAt: 3_000 }]));
+  await ahead.freeTurns();
+  assert.equal(store.keptFavoritePlays()?.byTrack.get(veridis), 3_000);
+
+  ahead.stop();
+  const later = play(digital, 4_000, true);
+  Effect.runSync(store.endPlay(Effect.runSync(store.recordPlay(later)), later));
+  assert.equal(ahead.turns.length, 0);
+});
+
+test("with another sort saved, nothing is read, at the start or after a counted play", async () => {
+  for (const key of ["added", "starred"] as const) {
+    const { store, digital } = await setUp();
+    const ahead = readAhead(store, key);
+    await ahead.freeTurns();
+    const counted = play(digital, 2_000, true);
+    Effect.runSync(store.endPlay(Effect.runSync(store.recordPlay(counted)), counted));
+    await ahead.freeTurns();
+    assert.equal(ahead.reads(), 0, key);
+    assert.equal(store.keptFavoritePlays(), undefined, key);
+    ahead.stop();
   }
 });
 
-test("a warm-up read that fails leaves Favorites to read when opened", async () => {
-  const warmUp = warmFavoritePlays({ key: "lastPlayed", descending: true }, () =>
-    Promise.reject(new Error("closed")),
+test("a read ahead that fails leaves Favorites to read when opened", async () => {
+  const turns: (() => void)[] = [];
+  keepFavoritePlaysAhead({
+    saved: () => ({ key: "lastPlayed", descending: true }),
+    read: () => Promise.reject(new Error("closed")),
+    onChanged: () => () => {},
+    later: (run) => {
+      turns.push(run);
+      return () => {};
+    },
+  });
+  assert.doesNotThrow(() => turns.splice(0).forEach((run) => run()));
+  await new Promise((resolve) => setImmediate(resolve));
+});
+
+test("songs put back to one after a replacement read Favorites' plays again", async () => {
+  const { db, store, veridis, digital, lastPlayed } = await setUp();
+  recordPlay(db, play(digital, 7_000, true));
+  lastPlayed(veridis);
+  const pathOf = (id: number) =>
+    db.get<{ path: string }>(sql`SELECT path FROM tracks WHERE id = ${id}`)!.path;
+  const checked = (id: number) => ({ id, path: pathOf(id), favorite: false, playlists: [] });
+  const fixed = Effect.runSync(
+    store.fixReplacementDuplicate({
+      keep: checked(veridis),
+      drop: checked(digital),
+      path: pathOf(veridis),
+      deleted: pathOf(digital),
+      merge: { star: false, movePlays: true, repoint: [], remove: [] },
+    }),
   );
-  await assert.doesNotReject(warmUp ?? Promise.resolve());
+  assert.equal(fixed, true);
+  assert.deepEqual(lastPlayed(veridis), { at: 7_000, readHistory: true });
 });
