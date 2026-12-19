@@ -201,4 +201,25 @@ describe("migration 0088", () => {
       0,
     );
   });
+
+  test("a song Favorites listed as starred stays starred, whatever tombstone is newer", async () => {
+    const old = await openTestDatabase({ through: "0086_songs" });
+    const lucky = addTrack(old, { title: "Bright Hour", artist: "Paper Lanterns" });
+    old.run(sql`UPDATE tracks SET video_id = 'lucky' WHERE id = ${lucky}`);
+    star(old, lucky, 100);
+    old.run(sql`UPDATE favorites SET pushed = 1`);
+    // Its video's favorite without a file, pulled after and settled onto the starred Track:
+    // a tombstone newer than the Library star, which Favorites listed as starred.
+    old.run(sql`INSERT INTO favorites_without_file
+        (favorite_id, song, added_at, changed_at, phone_id, deleted, pushed)
+      VALUES ('yt:lucky', ${writePlaylistEntrySong({
+        source: "stream",
+        song: { ...crush, videoId: "lucky", title: "Bright Hour", artists: ["Paper Lanterns"] },
+      })}, 50, 150, (SELECT phone_id FROM phone), 1, 0)`);
+
+    await migrateTestDatabase(old);
+
+    assert.deepEqual(titles(old), ["Bright Hour"]);
+    assert.equal(count(old), 1);
+  });
 });

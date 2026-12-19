@@ -114,8 +114,8 @@ const aliasOf = (songId: SQL, prefix: string): SQL =>
   sql`(SELECT substr(alias, 3) FROM song_aliases WHERE song_id = ${songId}
     AND substr(alias, 1, 2) = ${prefix} ORDER BY alias LIMIT 1)`;
 
-/** The starred songs without a file [where] picks, newest star first, up to [limit]. */
-const starredWithoutFile = (db: LibraryDatabase, where: SQL, limit?: number): StarredRow[] =>
+/** The starred songs [where] picks, newest star first, up to [limit]. */
+const starredSongs = (db: LibraryDatabase, where: SQL, limit?: number): StarredRow[] =>
   db.all<StarredRow>(
     sql`SELECT * FROM (SELECT s.song_id AS "songId", s.sync_id AS "syncId",
         s.added_at AS "addedAt", s.changed_at AS "changedAt", so.title AS "title", so.artist AS "artist", so.album AS "album",
@@ -125,10 +125,14 @@ const starredWithoutFile = (db: LibraryDatabase, where: SQL, limit?: number): St
         (SELECT json_group_array(name) FROM (SELECT name FROM song_artists
           WHERE song_id = s.song_id ORDER BY position)) AS "artists"
       FROM song_stars AS s JOIN songs AS so ON so.id = s.song_id
-      WHERE NOT s.deleted AND NOT ${songHasFile(sql`s.song_id`)} AND ${where}
+      WHERE NOT s.deleted AND ${where}
       ORDER BY s.added_at DESC, s.song_id DESC
       ${limit === undefined ? sql`` : sql`LIMIT ${limit}`})`,
   );
+
+/** The starred songs without a file [where] picks, newest star first, up to [limit]. */
+const starredWithoutFile = (db: LibraryDatabase, where: SQL, limit?: number): StarredRow[] =>
+  starredSongs(db, sql`NOT ${songHasFile(sql`s.song_id`)} AND ${where}`, limit);
 
 /** The song [row] streams (its video), or the unsearched song it is. */
 const storedSong = (row: StarredRow): StoredPlaylistSong => {
@@ -193,4 +197,17 @@ export const selectFavoriteWithoutFile = (
   if (songId === null) return null;
   const row = starredWithoutFile(db, sql`s.song_id = ${songId}`)[0];
   return row === undefined ? null : favoriteOf(row);
+};
+
+/**
+ * The song the starred song [songId] streams (its video), or the unsearched song it is, with a
+ * Library file or without: what its star carries up when it leaves a `yt:` id for a file's key,
+ * so a phone without the file finds the song. Null when it isn't starred.
+ */
+export const selectStarredSong = (
+  db: LibraryDatabase,
+  songId: number,
+): StoredPlaylistSong | null => {
+  const row = starredSongs(db, sql`s.song_id = ${songId}`)[0];
+  return row === undefined ? null : storedSong(row);
 };

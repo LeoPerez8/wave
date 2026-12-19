@@ -110,31 +110,55 @@ const keptSong = (db: LibraryDatabase, id: string, stored: string): number | nul
 };
 
 /**
+ * Gives the song [songId] an old favorite's [star] (`addStar`). Favorites listed a song as
+ * starred while any of its favorites was, so a tombstone never unstars a song another of its
+ * favorites starred, however much newer: it merges as older than the live star.
+ */
+const addOldStar = (db: LibraryDatabase, songId: number, star: SongStar): void => {
+  const held = db.all<{ changedAt: number }>(
+    sql`SELECT changed_at AS "changedAt" FROM song_stars WHERE song_id = ${songId} AND NOT deleted`,
+  )[0];
+  addStar(
+    db,
+    songId,
+    star.deleted && held !== undefined
+      ? { ...star, changedAt: Math.min(star.changedAt, held.changedAt - 1) }
+      : star,
+  );
+};
+
+/**
  * The step of `0088_song_stars`: each favorite (by its file's song) and favorite without a file
  * (by its video, else its recording key, else its song linked as a stream or a play's is)
- * becomes its song's star; a song starred more than once keeps one star (`addStar`).
+ * becomes its song's star; a song starred more than once keeps one star (`addStar`), starred
+ * when any of its favorites was (`addOldStar`): the live ones go first, then the tombstones.
  */
 export const buildSongStars = (db: LibraryDatabase): void => {
   const files = db.all<OldStar & { trackId: number; recordingKey: string | null }>(
     sql`SELECT f.track_id AS "trackId", t.recording_key AS "recordingKey", f.added_at AS "addedAt",
         f.changed_at AS "changedAt", f.phone_id AS "phoneId", f.deleted AS "deleted",
         f.pushed AS "pushed"
-      FROM star_migration_files AS f JOIN tracks AS t ON t.id = f.track_id ORDER BY f.track_id`,
+      FROM star_migration_files AS f JOIN tracks AS t ON t.id = f.track_id
+      ORDER BY f.deleted, f.track_id`,
   );
-  for (const row of files) {
-    if (fileSong(db, row.trackId) === null) linkFileSongs(db, [row.trackId]);
-    const songId = fileSong(db, row.trackId);
-    if (songId !== null) addStar(db, songId, starOf(row, row.recordingKey));
-  }
   const kept = db.all<OldStar & { id: string; song: string }>(
     sql`SELECT favorite_id AS "id", song AS "song", added_at AS "addedAt",
         changed_at AS "changedAt", phone_id AS "phoneId", deleted AS "deleted", pushed AS "pushed"
-      FROM star_migration_kept ORDER BY added_at, favorite_id`,
+      FROM star_migration_kept ORDER BY deleted, added_at, favorite_id`,
   );
-  // Linking may merge songs; their stars merge with them (`mergeStars`).
-  for (const row of kept) {
-    const songId = keptSong(db, row.id, row.song);
-    if (songId !== null) addStar(db, songId, starOf(row, row.id));
+  for (const deleted of [0, 1]) {
+    for (const row of files) {
+      if (row.deleted !== deleted) continue;
+      if (fileSong(db, row.trackId) === null) linkFileSongs(db, [row.trackId]);
+      const songId = fileSong(db, row.trackId);
+      if (songId !== null) addOldStar(db, songId, starOf(row, row.recordingKey));
+    }
+    // Linking may merge songs; their stars merge with them (`mergeStars`).
+    for (const row of kept) {
+      if (row.deleted !== deleted) continue;
+      const songId = keptSong(db, row.id, row.song);
+      if (songId !== null) addOldStar(db, songId, starOf(row, row.id));
+    }
   }
   db.run(sql`DROP TABLE star_migration_files`);
   db.run(sql`DROP TABLE star_migration_kept`);

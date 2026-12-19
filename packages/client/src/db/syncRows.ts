@@ -77,7 +77,11 @@ import { chunks } from "./chunks.ts";
 import { dropMemberPlaylists } from "./collaborations.ts";
 import type { LibraryDatabase } from "./database.ts";
 import { leavingSong, leavingSongColumns, stayingTracks } from "./leavingSong.ts";
-import { linkFavoriteSong, selectFavoriteWithoutFile } from "./favoritesWithoutFile.ts";
+import {
+  linkFavoriteSong,
+  selectFavoriteWithoutFile,
+  selectStarredSong,
+} from "./favoritesWithoutFile.ts";
 import { storedMatchTitle } from "./playlistMatchTitles.ts";
 import * as schema from "./schema.ts";
 import { songOfTrack } from "./songs.ts";
@@ -1027,15 +1031,20 @@ const starRows = (db: LibraryDatabase, star: UnpushedStar, mark: Mark): SyncFavo
     const left = starLeftId(star.syncId, id);
     const gone: SyncFavorite[] = left === null ? [] : [{ id: left, ...stamped, deleted: true }];
     if (star.deleted !== 0) return [...gone, { id, ...stamped, deleted: true }];
+    // A Library favorite clears the song the account may hold for it, but one leaving a `yt:` id
+    // (its song downloaded) carries the song: a phone without the file finds it by its video.
     const song =
-      star.fileKey === null ? selectFavoriteWithoutFile(db, songFavoriteId(star.songId)) : null;
+      star.fileKey === null
+        ? (selectFavoriteWithoutFile(db, songFavoriteId(star.songId))?.song ?? null)
+        : left === null
+          ? null
+          : selectStarredSong(db, star.songId);
     const row: SyncFavorite = {
       id,
       ...stamped,
       deleted: false,
       addedAt: star.addedAt,
-      // A Library favorite clears the song the account may hold for it.
-      ytSong: song === null ? null : writePlaylistEntrySong(song.song),
+      ytSong: song === null ? null : writePlaylistEntrySong(song),
     };
     return [...gone, row];
   }
