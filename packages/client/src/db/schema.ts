@@ -8,6 +8,7 @@ import {
   primaryKey,
   real,
   sqliteTable,
+  sqliteView,
   text,
 } from "drizzle-orm/sqlite-core";
 
@@ -543,9 +544,11 @@ export const listedTitleIn = (ytSong: AnySQLiteColumn): SQL =>
  * `compareOrderKeys`): each a Library track (`track_id`) or a YT Music song
  * the Library doesn't have (`yt_song`, Core's `writePlaylistYtSong`), never
  * both. A removed entry is a tombstone (`deleted`). Entries go with their
- * playlist. A track leaving the Library doesn't take its entries: they become
- * the entry a song without a file is (Core's `leavingSongEntry`), or the store
- * deletes them where they leave with it (`deleteTracks`).
+ * playlist. Each entry points at its song (`song_id`, #2475), and plays its
+ * file, else its stream, else a search. A track leaving the Library doesn't
+ * take its entries: they play another file of their song, or become the entry
+ * a song without a file is (Core's `leavingSongEntry`), or the store deletes
+ * them where they leave with it (`deleteTracks`).
  */
 export const playlistItems = sqliteTable(
   "playlist_items",
@@ -577,6 +580,12 @@ export const playlistItems = sqliteTable(
      * takes another title without it. Stays on this phone.
      */
     matchTitle: text("match_title"),
+    /**
+     * The song the entry is (`songs`, #2475; `playlistItemSongs.ts`): its identity here, which
+     * `track_id` or `yt_song` plays (its file, else its stream, else a search) and which follows
+     * a merge. Stays on this phone; null only until linked.
+     */
+    songId: integer("song_id"),
     orderKey: text("order_key").notNull(),
     addedAt: integer("added_at").notNull(),
     ...changeStamp(),
@@ -584,6 +593,7 @@ export const playlistItems = sqliteTable(
   (t) => [
     index("playlist_items_playlist_order_idx").on(t.playlistId, t.orderKey, t.syncId),
     index("playlist_items_track_idx").on(t.trackId),
+    index("playlist_items_song_idx").on(t.songId),
     index("playlist_items_changed_at_idx").on(t.changedAt),
     index("playlist_items_pushed_idx").on(t.pushed),
     index("playlist_items_unsearched_title_idx").on(unsearchedTitleIn(t.ytSong)),
@@ -637,24 +647,41 @@ export const playlistRecommendationFeedback = sqliteTable(
 );
 
 /**
- * Starred tracks; an unstarred one is a tombstone (`deleted`). A star goes
- * with its track when the track leaves the library.
+ * Starred songs (#2473; `stars.ts`): a favorite stars a song (`songs`), so deleting or
+ * downloading again its file never changes it. An unstarred one is a tombstone (`deleted`).
+ * `sync_id` is the id the Wave account holds the star under (Core's `starWireId`), as last
+ * pushed or pulled.
  */
-export const favorites = sqliteTable(
-  "favorites",
+export const songStars = sqliteTable(
+  "song_stars",
   {
-    trackId: integer("track_id")
-      .primaryKey()
-      .references(() => tracks.id, { onDelete: "cascade" }),
-    /** When the track was starred (the Favorites list is newest first). */
+    songId: integer("song_id").primaryKey(),
+    /** When the song was starred (the Favorites list is newest first). */
     addedAt: integer("added_at").notNull(),
     ...changeStamp(),
+    syncId: text("sync_id"),
   },
   (t) => [
-    index("favorites_changed_at_idx").on(t.changedAt),
-    index("favorites_pushed_idx").on(t.pushed),
+    index("song_stars_added_at_idx").on(t.addedAt),
+    index("song_stars_changed_at_idx").on(t.changedAt),
+    index("song_stars_pushed_idx").on(t.pushed),
+    index("song_stars_sync_id_idx").on(t.syncId),
   ],
 );
+
+/**
+ * The Library files of starred songs (a view over `song_stars`, `song_files` and `tracks`):
+ * a file is starred when its song is. Read only; stars are written to `song_stars`.
+ */
+export const favorites = sqliteView("favorites", {
+  trackId: integer("track_id").notNull(),
+  songId: integer("song_id").notNull(),
+  addedAt: integer("added_at").notNull(),
+  changedAt: integer("changed_at").notNull(),
+  phoneId: text("phone_id").notNull(),
+  deleted: integer("deleted", { mode: "boolean" }).notNull(),
+  pushed: integer("pushed", { mode: "boolean" }).notNull(),
+}).existing();
 
 /**
  * When each synced preference (a setting the Wave account keeps, by its
@@ -1053,32 +1080,6 @@ export const keptTotalsState = sqliteTable("kept_totals_state", {
   seededThrough: integer("seeded_through").notNull(),
   seedUntil: integer("seed_until").notNull(),
 });
-
-/**
- * Favorites without a file (Core's `FavoriteWithoutFile`): favorites of songs
- * this phone's Library doesn't have, by their id on the Wave account
- * (`yt:<videoId>` for a YT Music song starred, the recording key of a song
- * that left the Library), each with the song as a playlist entry keeps a
- * song without a file (`writePlaylistEntrySong`). When a download or scan
- * brings the song in, the star moves to the Library song (`saveBatch`) and
- * the row becomes a tombstone (`deleted`). They sync with the Wave account
- * as favorites carrying their song (`db/syncRows.ts`).
- */
-export const favoritesWithoutFile = sqliteTable(
-  "favorites_without_file",
-  {
-    favoriteId: text("favorite_id").primaryKey(),
-    /** The song, as Core's `writePlaylistEntrySong` writes it. */
-    song: text("song").notNull(),
-    /** When it was starred (the Favorites list is newest first). */
-    addedAt: integer("added_at").notNull(),
-    ...changeStamp(),
-  },
-  (t) => [
-    index("favorites_without_file_added_at_idx").on(t.addedAt),
-    index("favorites_without_file_pushed_idx").on(t.pushed),
-  ],
-);
 
 /**
  * Disliked songs (Core's `DislikedSong`, `dislikes.ts`): each by the identity

@@ -1180,15 +1180,8 @@ export {
 export type { HighlightInput, NewCardInput, OriginCard, VeilRing } from "./overlayOrigin.ts";
 export { confirmSongDeletion, confirmSongRemoval, songDeletionFailure } from "./songDeletion.ts";
 export type { SongDeleteFailure, SongDeleteFailureReason, SongsStay } from "./songDeletion.ts";
-export { keptStars, leavingSongEntry, songsLeaving } from "./songsLeaving.ts";
-export type {
-  KeptFavorite,
-  KeptStars,
-  LeavingSong,
-  LeavingStar,
-  LeavingTrack,
-  SongsLeaving,
-} from "./songsLeaving.ts";
+export { leavingSongEntry, songsLeaving } from "./songsLeaving.ts";
+export type { LeavingSong, LeavingTrack, SongsLeaving } from "./songsLeaving.ts";
 export { artistArtwork, artistInitial } from "./artistImage.ts";
 export type { ArtistAlbumLink } from "./artistImage.ts";
 export { isRecent, RECENT_WINDOW_DAYS, recentWindowStart } from "./recentWindow.ts";
@@ -2792,19 +2785,14 @@ export type {
   SpotifyTrackState,
 } from "./songLinks.ts";
 export type { YtLibraryFavorites } from "./ytLibraryBatch.ts";
-export {
-  favoriteWithoutFileVideo,
-  settleFavoritesWithoutFile,
-  ytFavoriteWithoutFile,
-} from "./favoritesWithoutFile.ts";
+export { favoriteWithoutFileVideo, ytFavoriteWithoutFile } from "./favoritesWithoutFile.ts";
 export type {
-  EnteringSong,
   FavoriteWithoutFile,
   FavoriteWithoutFileSong,
   NewFavoriteWithoutFile,
-  SettledFavorites,
-  SettledStar,
 } from "./favoritesWithoutFile.ts";
+export { mergeSongStars, starLeftId, starWireId } from "./songStars.ts";
+export type { MergedStars, SongStar, StarWire } from "./songStars.ts";
 export {
   favoriteEntries,
   favoriteEntryKey,

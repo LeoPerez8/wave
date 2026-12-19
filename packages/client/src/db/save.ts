@@ -26,11 +26,11 @@ import {
   type CreditSplits,
 } from "./credits.ts";
 import type { LibraryDatabase } from "./database.ts";
-import { settleFavoritesWithoutFile } from "./favoritesWithoutFile.ts";
 import { linkPlaylistEntries } from "./playlists.ts";
 import * as schema from "./schema.ts";
 import { leaveKeys, selectJoinedAccount } from "./syncRows.ts";
 import { linkFileSongs } from "./songs.ts";
+import { starredFiles } from "./stars.ts";
 import { deleteTracks } from "./tracks.ts";
 
 const excluded = (column: SQLiteColumn): SQL => sql.raw(`excluded."${column.name}"`);
@@ -322,10 +322,9 @@ const selectKeysByPath = (
  * with the store's [splits]. Playlists' YT Music entries that the saved
  * tracks positively are become those tracks (`linkPlaylistEntries`), so a
  * download brings them in; a scan passes [linkEntries] false and links once
- * against the whole Library when it ends. The saved tracks that are
- * favorites without a file take their star, with its date, and those rows
- * become tombstones, in the same write (`settleFavoritesWithoutFile`): what's
- * returned as [SavedBatch.starred].
+ * against the whole Library when it ends. Each file joins its song (`linkFileSongs`), so a
+ * file of a starred song is starred, the song keeping its star date: the saved tracks that
+ * are, returned as [SavedBatch.starred].
  */
 export const saveBatch = (
   db: LibraryDatabase,
@@ -464,25 +463,15 @@ export const saveBatch = (
     );
     // A song a playlist streamed from YT Music becomes this Library song there.
     if (linkEntries) linkPlaylistEntries(tx, now, [...trackIds.values()]);
-    const starred = settleFavoritesWithoutFile(
-      tx,
-      tracks.map((track) => ({
-        id: requireId(trackIds, track.path, "track"),
-        title: track.title,
-        artist: track.artist,
-        durationMs: track.durationMs,
-        videoId: track.videoId ?? null,
-        recordingKey: keys.get(track.path) ?? null,
-      })),
-      now,
-    );
+    // A file of a starred song is starred: its song's star (`stars.ts`) needs no move.
+    const starred = starredFiles(tx, [...trackIds.values()]).map((file) => file.trackId);
     return { starred, trackIds: [...trackIds.values()] };
   });
 };
 
 /** What a saved batch did besides saving its tracks. */
 export interface SavedBatch {
-  /** The saved tracks that took the star of a favorite without a file (`settleFavoritesWithoutFile`). */
+  /** The saved tracks whose song is starred (`stars.ts`). */
   readonly starred: readonly number[];
   /** The saved tracks' ids, in the batch's order (a download's landing names them). */
   readonly trackIds: readonly number[];

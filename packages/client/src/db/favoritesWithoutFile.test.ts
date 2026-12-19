@@ -19,9 +19,10 @@ import {
   selectFavoriteWithoutFile,
   selectFavoritesWithoutFile,
 } from "./favoritesWithoutFile.ts";
+import { removeSongs } from "./missingSongs.ts";
 import { listFavorites, selectFavoriteTrackIds, setFavorites } from "./playHistory.ts";
 import { saveBatch } from "./save.ts";
-import { applyPulledPage, applyPulledPageSteps, selectUnpushed } from "./syncRows.ts";
+import { applyPulledPage, applyPulledPageSteps, markPushed, selectUnpushed } from "./syncRows.ts";
 import { migrateTestDatabase, openTestDatabase, type TestDatabase } from "./testDatabase.ts";
 
 let db: TestDatabase;
@@ -136,8 +137,8 @@ describe("favorites without a file", () => {
   });
 });
 
-describe("a favorite without a file meeting its song", () => {
-  test("a download of its video stars the Library song with its star date, and the row goes", () => {
+describe("a starred song without a file meeting its file", () => {
+  test("a download of its video is the starred song, with its star date", () => {
     star([crush], 100);
     const { starred } = save([file("Instant Crush (feat. Julian Casablancas)", 338_500, "crush")]);
     assert.equal(starred.length, 1);
@@ -148,8 +149,14 @@ describe("a favorite without a file meeting its song", () => {
     assert.deepEqual(selectFavoritesWithoutFile(db), []);
   });
 
-  test("the move goes up as the Library star and the favorite without a file's tombstone", () => {
+  test("its star goes up again under the file's recording key, and the video's goes", () => {
     star([crush], 100);
+    const pushed = selectUnpushed(db, 100, () => null);
+    assert.deepEqual(
+      pushed.rows.favorites.map((row) => row.id),
+      ["yt:crush"],
+    );
+    markPushed(db, [...pushed.marks.values()].flat());
     save([file("Instant Crush", 337_000, "crush")]);
     const { favorites } = selectUnpushed(db, 100, () => null).rows;
     assert.deepEqual(
@@ -157,11 +164,12 @@ describe("a favorite without a file meeting its song", () => {
         library: !row.id.startsWith("yt:"),
         deleted: row.deleted,
         addedAt: row.deleted ? null : row.addedAt,
-        ytSong: row.deleted ? undefined : row.ytSong,
+        // The song goes with it, for a phone without the file to find (by its video).
+        video: row.deleted || row.ytSong == null ? undefined : JSON.parse(row.ytSong).videoId,
       })),
       [
-        { library: true, deleted: false, addedAt: 100, ytSong: null },
-        { library: false, deleted: true, addedAt: null, ytSong: undefined },
+        { library: true, deleted: false, addedAt: 100, video: "crush" },
+        { library: false, deleted: true, addedAt: null, video: undefined },
       ].sort((a, b) => Number(b.library) - Number(a.library)),
     );
   });
@@ -175,7 +183,7 @@ describe("a favorite without a file meeting its song", () => {
     assert.equal(starred.length, 1);
   });
 
-  test("a song that isn't one stars nothing, and the favorite without a file stays", () => {
+  test("a song that isn't one stars nothing, and the starred song without a file stays", () => {
     star([crush], 100);
     assert.deepEqual(save([file("Touch", 498_000)]).starred, []);
     assert.deepEqual(selectFavoriteTrackIds(db), []);
@@ -183,7 +191,7 @@ describe("a favorite without a file meeting its song", () => {
     assert.equal(save([file("Instant Crush", 337_000)]).starred.length, 1);
   });
 
-  test("once moved, a star taken off by hand stays off when the file is saved again", () => {
+  test("a star taken off by hand stays off when the file is saved again", () => {
     star([crush], 100);
     const { starred } = save([file("Instant Crush", 337_000, "crush")]);
     setFavorites(db, starred, false, 2_000);
@@ -208,7 +216,7 @@ describe("a favorite without a file meeting its song", () => {
   });
 });
 
-describe("a favorite without a file pulled from another phone", () => {
+describe("a star pulled from another phone", () => {
   const pull = (id: string, song: YtSong, into: TestDatabase = db) =>
     applyPulledPage(
       into,
@@ -245,14 +253,14 @@ describe("a favorite without a file pulled from another phone", () => {
     assert.deepEqual(selectFavoritesWithoutFile(db), []);
   });
 
-  test("another take stays a favorite without a file", () => {
+  test("another take stays a starred song without a file", () => {
     save([file("Instant Crush (Live)", 410_000)]);
     pull("yt:crush", crush);
     assert.deepEqual(libraryFavorites(), []);
     assert.equal(selectFavoritesWithoutFile(db).length, 1);
   });
 
-  test("in a page pulled in pieces, one from the first piece stars the file once the page is in", () => {
+  test("in a page pulled in pieces, one from the first piece stars the file", () => {
     save([file("Instant Crush", 337_000)]);
     const others = Array.from({ length: 30 }, (_, i) =>
       ytSong(`other${i}`, `Other ${i}`, 200_000 + i),
@@ -342,43 +350,71 @@ describe("migration 0075", () => {
   });
 });
 
-describe("a favorite kept under a recording key", () => {
-  // A starred song that left the Library: kept under its recording key, streaming its video.
-  const keep = (now: number) =>
-    addFavoritesWithoutFile(db, [{ id: "rk:crush", song: { source: "stream", song: crush } }], now);
+/**
+ * Instant Crush, downloaded from its video and starred at [now], pushed, then deleted at
+ * [deletedAt].
+ */
+const starredThenDeleted = (now: number, deletedAt = now + 1) => {
+  const { trackIds } = save([file("Instant Crush", 337_000, "crush")]);
+  setFavorites(db, trackIds, true, now);
+  const pushed = selectUnpushed(db, 100, () => null);
+  markPushed(db, [...pushed.marks.values()].flat());
+  removeSongs(db, creditSplits(), trackIds, deletedAt);
+  return pushed.rows.favorites[0]?.id ?? "";
+};
 
-  test("unstarring its video takes it too, and the tombstone goes up", () => {
-    keep(100);
+describe("a starred song whose file was deleted", () => {
+  test("stays starred, streaming its video, and goes up again under its key with the song", () => {
+    const key = starredThenDeleted(100);
+    assert.deepEqual(
+      selectFavoritesWithoutFile(db).map((favorite) => ({
+        id: favorite.id,
+        source: favorite.song.source,
+        addedAt: favorite.addedAt,
+      })),
+      [{ id: key, source: "stream", addedAt: 100 }],
+    );
+    const { favorites } = selectUnpushed(db, 100, () => null).rows;
+    assert.deepEqual(
+      favorites.map((row) => ({
+        id: row.id,
+        deleted: row.deleted,
+        song: !row.deleted && row.ytSong !== null,
+      })),
+      [{ id: key, deleted: false, song: true }],
+    );
+  });
+
+  test("unstarring its video unstars it, and the removal goes up under its key", () => {
+    const key = starredThenDeleted(100);
     removeFavoritesWithoutFile(db, ["yt:crush"], 300);
     assert.deepEqual(selectFavoritesWithoutFile(db), []);
     const { favorites } = selectUnpushed(db, 100, () => null).rows;
     assert.deepEqual(
       favorites.map((row) => ({ id: row.id, deleted: row.deleted })),
-      [{ id: "rk:crush", deleted: true }],
+      [{ id: key, deleted: true }],
     );
   });
 
   test("starring its video again adds no second favorite", () => {
-    keep(100);
+    const key = starredThenDeleted(100);
     star([crush], 200);
     assert.deepEqual(
       selectFavoritesWithoutFile(db).map((favorite) => ({ id: favorite.id, at: favorite.addedAt })),
-      [{ id: "rk:crush", at: 100 }],
+      [{ id: key, at: 100 }],
     );
   });
 });
 
-describe("a favorite kept under a recording key meeting a pulled dislike of that key", () => {
-  const keep = (now: number) =>
-    addFavoritesWithoutFile(db, [{ id: "rk:crush", song: { source: "stream", song: crush } }], now);
-  const pullDislike = (changedAt: number) =>
+describe("a starred song without a file meeting a pulled dislike of its key", () => {
+  const pullDislike = (id: string, changedAt: number) =>
     applyPulledPage(
       db,
       {
         ...EMPTY_SYNC_TABLES,
         dislikes: [
           {
-            id: "rk:crush",
+            id,
             changedAt,
             phoneId: "other",
             deleted: false,
@@ -398,26 +434,64 @@ describe("a favorite kept under a recording key meeting a pulled dislike of that
     db.all<{ row: string }>(sql`SELECT row FROM sync_pending WHERE kind = 'dislikes'`);
 
   test("a later dislike unstars it, and the unstar goes up", () => {
-    keep(100);
-    pullDislike(200);
+    const key = starredThenDeleted(100, 100);
+    pullDislike(key, 5_000);
     assert.deepEqual(selectFavoritesWithoutFile(db), []);
     const { favorites } = selectUnpushed(db, 100, () => null).rows;
     assert.deepEqual(
       favorites.map((row) => ({ id: row.id, deleted: row.deleted })),
-      [{ id: "rk:crush", deleted: true }],
+      [{ id: key, deleted: true }],
     );
   });
 
   test("an earlier dislike gives way: the star stays and the waiting dislike is removed", () => {
-    keep(300);
-    pullDislike(200);
+    const key = starredThenDeleted(300, 300);
+    pullDislike(key, 200);
     assert.deepEqual(
       selectFavoritesWithoutFile(db).map((favorite) => favorite.id),
-      ["rk:crush"],
+      [key],
     );
     assert.deepEqual(
       pendingDislike().map(({ row }) => (JSON.parse(row) as { deleted: boolean }).deleted),
       [true],
     );
+  });
+});
+
+const carry = (from: TestDatabase, to: TestDatabase) => {
+  const pushed = selectUnpushed(from, 100, () => null);
+  markPushed(from, [...pushed.marks.values()].flat());
+  applyPulledPage(
+    to,
+    { ...EMPTY_SYNC_TABLES, favorites: pushed.rows.favorites, cursor: "c", more: false },
+    new Map(),
+    5_000,
+  );
+};
+
+describe("a star moving to a download's key, on another phone without the file", () => {
+  test("stays starred there, whichever row comes first", async () => {
+    for (const reversed of [false, true]) {
+      const phone = await openTestDatabase();
+      const other = await openTestDatabase();
+      star([crush], 100, phone);
+      carry(phone, other);
+      assert.equal(selectFavoritesWithoutFile(other).length, 1);
+      save([file("Instant Crush", 337_000, "crush")], phone);
+      const pushed = selectUnpushed(phone, 100, () => null);
+      const rows = pushed.rows.favorites;
+      applyPulledPage(
+        other,
+        {
+          ...EMPTY_SYNC_TABLES,
+          favorites: reversed ? rows.toReversed() : rows,
+          cursor: "c",
+          more: false,
+        },
+        new Map(),
+        5_000,
+      );
+      assert.equal(selectFavoritesWithoutFile(other).length, 1, `reversed: ${reversed}`);
+    }
   });
 });

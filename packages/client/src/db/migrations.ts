@@ -10,7 +10,9 @@
 import type { LibraryDatabase } from "./database.ts";
 import { mKeptPlayTotals, mQuietKeptTriggers } from "./keptTotalsMigration.ts";
 import { recoverLeftCredits } from "./leftCredits.ts";
+import { linkPlaylistItemSongs, mPlaylistItemSongs } from "./playlistItemSongs.ts";
 import { buildSongs, mSongs } from "./songsMigration.ts";
+import { buildSongStars, mSongStars } from "./starsMigration.ts";
 import { recoverStreams } from "./streamedCounter.ts";
 
 const m0000 = `
@@ -1871,6 +1873,8 @@ const steps: Readonly<Record<string, { readonly before?: Step; readonly after?: 
   "0084_stream_history": { before: recoverStreams },
   "0085_left_credits": { after: recoverLeftCredits },
   "0086_songs": { after: buildSongs },
+  "0087_playlist_item_songs": { after: linkPlaylistItemSongs },
+  "0088_song_stars": { after: buildSongStars },
 };
 
 export default {
@@ -2004,6 +2008,8 @@ export default {
       { idx: 84, when: 1_799_064_000_000, tag: "0084_stream_history", breakpoints: true },
       { idx: 85, when: 1_799_150_400_000, tag: "0085_left_credits", breakpoints: true },
       { idx: 86, when: 1_799_236_800_000, tag: "0086_songs", breakpoints: true },
+      { idx: 87, when: 1_799_323_200_000, tag: "0087_playlist_item_songs", breakpoints: true },
+      { idx: 88, when: 1_799_409_600_000, tag: "0088_song_stars", breakpoints: true },
     ],
   },
   migrations: {
@@ -2094,5 +2100,7 @@ export default {
     m0084,
     m0085,
     m0086: mSongs,
+    m0087: mPlaylistItemSongs,
+    m0088: mSongStars,
   },
 };
