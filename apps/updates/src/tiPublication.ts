@@ -59,7 +59,10 @@ export async function tiPublication(
     await write(historyKey("ti"), pending.history);
   }
   const withdrawn = Boolean(pending || state.withdrawn);
-  const next: State = { run, withdrawn: action === "abort" && withdrawn };
+  const next: State = {
+    run,
+    withdrawn: (action === "abort" || action === "rollback") && withdrawn,
+  };
   if (action === "abort" && pending)
     next.retry = { pointer: pending.pointer, digest: pending.digest };
   if (action === "start") {
@@ -86,6 +89,10 @@ export async function prepareTiRollback(bucket: UpdateBucket, run: number) {
       state.pending && name === historyKey("ti") ? state.pending.history : bucket.read(name),
     beforePublish: async () => {
       await tiPublication(bucket, run, "rollback");
+    },
+    afterPublish: async () => {
+      // Only the fresh signed pointer can reach phones that took the withdrawn bundle.
+      if (state.pending || state.withdrawn) await tiPublication(bucket, run, "claim");
     },
   };
 }

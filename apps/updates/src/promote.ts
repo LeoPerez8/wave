@@ -24,6 +24,7 @@ import { type UpdateBucket, readHistory, releaseUpdate } from "./release.ts";
 export interface PromoteOptions extends UpdateBucket {
   readonly withdrawn?: boolean;
   readonly beforePublish?: () => Promise<void>;
+  readonly afterPublish?: () => Promise<void>;
   readonly channel: Channel;
   /** The release's version, as in `apps/mobile/package.json`. */
   readonly version: string;
@@ -174,5 +175,6 @@ export const promoteUpdate = async (options: PromoteOptions): Promise<string> =>
   };
   await options.beforePublish?.();
   await releaseUpdate(bucket, channel, update, { signingKey: privateKey, origin });
+  await options.afterPublish?.();
   return id;
 };

@@ -145,8 +145,12 @@ the rolling build and confirms the bundle after publishing the signed APK metada
 pruning remove old files. The caller runs cleanup even when cancellation skips the APK workflow. A failed build
 restores both bundle and APK pointers and the previous history. A retry of that same
 run and export can use the full verified publication path unless superseded. If
-cleanup is interrupted the next writer recovers first. Notes and downloaded copies can
-remain. Rollback re-signs the verified target even when recovery restored its pointer.
+cleanup is interrupted the next writer recovers first. Withdrawal stops further downloads through the manifest. It cannot recall notes or
+copies already on phones. Restoring an older pointer alone does not move those phones
+back. Run **Roll back an update** for the last sealed version on the same runtime to
+publish it with a fresh signature, ID and timestamp. If interrupted, retry the rollback.
+The withdrawal marker stays until the signed update is published, so the restored
+pointer cannot make the retry fail as already current.
 
 For tags and the fallback path, the over-the-air update is published only when `release-gate.ts verify-update` matches the
 downloaded update folder to `updateSha256`. A mismatch or an empty digest skips the update and

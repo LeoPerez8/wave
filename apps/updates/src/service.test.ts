@@ -872,6 +872,33 @@ describe("publishUpdate", () => {
 });
 
 describe("promoteUpdate", () => {
+  it("retries an interrupted rollback after restoring the last sealed pointer", async () => {
+    const storage = memoryStorage();
+    const previous = await release(storage, "1.0.0-ti");
+    await tiPublication(storage, 1, "start", "native-a", "digest");
+    const early = await release(storage, "1.0.1-ti", { pending: true });
+    await assert.rejects(
+      promote(storage, "1.0.0-ti", {
+        ...(await prepareTiRollback(storage, 2)),
+        put: async () => {
+          throw new Error("interrupted");
+        },
+      }),
+      /interrupted/,
+    );
+    assert.equal((await manifestOf(await askFor(storage))).id, previous);
+    const id = await promote(storage, "1.0.0-ti", await prepareTiRollback(storage, 2));
+    assert.notEqual(id, previous);
+    assert.equal(
+      (await manifestOf(await askFor(storage, { "expo-current-update-id": early }))).id,
+      id,
+    );
+    await assert.rejects(
+      promote(storage, "1.0.0-ti", await prepareTiRollback(storage, 3)),
+      /already on/,
+    );
+  });
+
   it("a rollback during a new runtime build checks the sealed history before withdrawing the export", async () => {
     const storage = memoryStorage();
     await release(storage, "1.0.0-ti");
