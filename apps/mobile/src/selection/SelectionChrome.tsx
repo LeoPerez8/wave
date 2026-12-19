@@ -30,6 +30,7 @@ import {
   useSelectedTarget,
   useSelectionSummary,
 } from "./selection";
+import { useSelectionChromeEdge } from "./selectionChromeEdges";
 import { useSelectionLength } from "./useSelectionLength";
 
 /**
@@ -117,9 +118,13 @@ function ActionBar({
   const insets = useSafeAreaInsets();
   const entries = useItemActions(target, { surface: "selection", finish: endSelection });
   const { bar, more } = splitActionBar(entries, BAR_SLOTS);
+  // Drag-select's bottom edge zone starts above it.
+  const place = useSelectionChromeEdge("barTop");
   return (
     <OnFloatingChrome value>
       <View
+        ref={place.ref}
+        onLayout={place.onLayout}
         accessibilityRole="toolbar"
         accessibilityLabel={strings.settings.selectionActions}
         pointerEvents="box-none"
@@ -187,7 +192,8 @@ export function SelectionHeaderRow({ style }: { style?: StyleProp<ViewStyle> }) 
   const target = useSelectedTarget();
   const length = useSelectionLength(target);
   if (summary === null) return null;
-  // Songs say "12 selected" ("12 selecionadas"), albums with songs too; other kinds name themselves ("3 albums").
+  // Songs say "12 selected" ("12 selecionadas"); a mix (songs with albums) counts in the masculine
+  // ("12 selecionados"), álbum being masculine; other kinds name themselves ("3 albums").
   const count =
     target === null || target.kind === "track"
       ? strings.library.selected(summary.count)
@@ -234,9 +240,13 @@ export function SelectionHeaderRow({ style }: { style?: StyleProp<ViewStyle> }) 
 function SelectionHeader() {
   const insets = useSafeAreaInsets();
   const selecting = useIsSelecting();
+  // Drag-select's top edge zone starts under it, however many lines its heading takes.
+  const place = useSelectionChromeEdge("headerBottom");
   if (!selecting) return null;
   return (
     <View
+      ref={place.ref}
+      onLayout={place.onLayout}
       className="absolute left-0 right-0 top-0 bg-background"
       style={{ paddingTop: insets.top + 4 }}
     >

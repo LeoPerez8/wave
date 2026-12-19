@@ -9,6 +9,8 @@ import {
   playlistPickerSubjectScrolls,
   playlistPresenceLine,
   type Catalogue,
+  type PlaylistMark,
+  type PlaylistMarkCell,
   type PlaylistPresence,
   type PlaylistNameCheck,
   type PlaylistSong,
@@ -320,11 +322,12 @@ const NO_PRESENCE: ReadonlyMap<number, PlaylistPresence> = new Map();
 /**
  * How many of [subject]'s songs each playlist already holds, checked after the card opens (it
  * never waits for it, #1599) and again when the playlists change while it shows (an add from
- * another phone). Empty until the first answer: the rows show their song counts.
+ * another phone): [recheckOn] is the playlists as last read, any change to it checks again.
+ * Empty until the first answer: the rows show their song counts.
  */
 const useSubjectPresence = (
   subject: AddSubject,
-  playlists: unknown,
+  recheckOn: unknown,
 ): ReadonlyMap<number, PlaylistPresence> => {
   const [presence, setPresence] = useState(NO_PRESENCE);
   // The subject's songs are read once (an artist's 2,000 songs); a playlist change only checks again.
@@ -349,15 +352,15 @@ const useSubjectPresence = (
     return () => {
       live = false;
     };
-  }, [subject, playlists]);
+  }, [subject, recheckOn]);
   return presence;
 };
 
 /** A playlist row's second line and right cell: its mark, or its song count when it holds none. */
 const presenceProps = (
-  mark: ReturnType<typeof playlistPresenceLine>,
+  mark: PlaylistMark | null,
   count: string,
-): { detail: string; trailing?: NonNullable<typeof mark>["trailing"]; spokenDetail?: string } =>
+): { detail: string; trailing?: PlaylistMarkCell; spokenDetail?: string } =>
   mark === null
     ? { detail: count }
     : { detail: mark.line, trailing: mark.trailing, spokenDetail: mark.spoken };

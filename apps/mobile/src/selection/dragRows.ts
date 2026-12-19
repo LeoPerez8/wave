@@ -23,3 +23,19 @@ export function dragRowsThrough<T, U>(
     },
   };
 }
+
+/**
+ * [rows] as Core's drag-select takes them: their keys in order ([keyOf]), and which keys can be
+ * checked ([canCheck] asked of the key's row), undefined when every row can. Shared by the drag
+ * (`useDragSelect`) and TalkBack's "Select to here" (`selectToHereIn`).
+ */
+export function keyedRows<T>(
+  rows: readonly T[],
+  keyOf: (row: T) => string,
+  canCheck?: ((row: T) => boolean) | undefined,
+): { readonly order: string[]; readonly canCheck: ((key: string) => boolean) | undefined } {
+  const order = rows.map(keyOf);
+  if (canCheck === undefined) return { order, canCheck: undefined };
+  const byKey = new Map(rows.map((row, index) => [order[index]!, row]));
+  return { order, canCheck: (key) => canCheck(byKey.get(key)!) };
+}

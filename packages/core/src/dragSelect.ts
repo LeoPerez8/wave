@@ -213,3 +213,28 @@ export const edgeScrollSpeed = (y: number, heldMs: number, edges: EdgeScroll): n
   const speed = row * EDGE_ROWS_PER_SECOND * deep * deep * ramp;
   return topDepth > 0 ? -speed : speed;
 };
+
+/** Where selection mode's floating chrome sits in the window, in dp: undefined while not drawn. */
+export interface SelectionChromeEdges {
+  /** The selection header's foot, wherever its heading wraps (font scale, pt-BR). */
+  readonly headerBottom?: number | undefined;
+  /** The selection bar's top edge. */
+  readonly barTop?: number | undefined;
+}
+
+/**
+ * How much of a drag-select list ([list]: its top and bottom in the window) the selection header
+ * and bar cover, for the edge zones to start under the header and above the bar (spec #2404,
+ * decision 5): each edge's overlap, 0 for chrome that doesn't reach the list, at most the list.
+ */
+export const coveredEdges = (
+  list: { readonly top: number; readonly bottom: number },
+  chrome: SelectionChromeEdges,
+): { readonly top: number; readonly bottom: number } => {
+  const height = Math.max(0, list.bottom - list.top);
+  const within = (overlap: number) => Math.min(height, Math.max(0, overlap));
+  return {
+    top: chrome.headerBottom === undefined ? 0 : within(chrome.headerBottom - list.top),
+    bottom: chrome.barTop === undefined ? 0 : within(list.bottom - chrome.barTop),
+  };
+};

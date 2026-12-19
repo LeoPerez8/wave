@@ -122,7 +122,12 @@ export const playlistsPtBr: typeof playlistsEn = {
         other: `${n(present)} de ${n(total)} já estão aqui`,
       }),
     adds: (count) => `+${n(count)}`,
-    addsSpoken: (count) => `adiciona ${n(count)}`,
+    someAlreadyHereSpoken: (present, total) =>
+      plural("pt-BR", present, {
+        zero: `${n(present)} de ${n(total)} já estão aqui, adiciona ${n(total - present)}`,
+        one: `${n(present)} de ${n(total)} já está aqui, adiciona ${n(total - present)}`,
+        other: `${n(present)} de ${n(total)} já estão aqui, adiciona ${n(total - present)}`,
+      }),
   },
   unavailable: (count: number): string =>
     plural("pt-BR", count, {

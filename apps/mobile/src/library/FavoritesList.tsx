@@ -255,7 +255,6 @@ function FavoriteRows({
     keyOf: favoriteEntryKey,
     canCheck: checkable,
     selection: listSelection,
-    covered: { top: 0, bottom: bottomInset },
     // Selecting never pulls Find in Playlist into view: the edge stops where the field hides.
     scrollFloor: found === null && !find.pinned ? find.openingOffset : 0,
   });
