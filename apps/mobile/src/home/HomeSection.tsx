@@ -1,3 +1,5 @@
+import { useMadeForYouCards } from "@/madeForYou/madeForYou";
+import { openSmartPlaylist } from "@/madeForYou/routes";
 import { RenderCost } from "@/lib/renderCost";
 import { HomeFollowProvider, useHomeFollowPresence } from "./useHomeFollow";
 import { useLocalisation } from "@/localisation/localisation";
@@ -13,6 +15,7 @@ import {
   MAGIC_QUEUE_PICKS,
   magicQueueCarouselPage,
   magicQueueCarouselPageLabel,
+  madeForYouName,
   streamedSongCover,
   ytSongArtist,
   ytTrackId,
@@ -922,6 +925,38 @@ function FromYourLibrary({ title, selection }: SectionProps) {
   );
 }
 
+/**
+ * Made for you: a card per smart playlist with songs, in one row, in Core's
+ * order (`madeForYouHomeCards`), each the playlist card From your library
+ * draws (mosaic, name, count). A tap opens its page. No See All, no refresh;
+ * gone when none has songs. Blank space the first time, the last visit's cards
+ * from Home's snapshot at a cold start.
+ */
+function MadeForYou({ title, selection }: SectionProps) {
+  const cards = useMadeForYouCards();
+  const { strings } = useLocalisation();
+  if (cards === undefined) return <HomeSectionSpace id="made-for-you" />;
+  if (cards.length === 0) return null;
+  return (
+    <TitledSection title={title} selecting={selection.selecting}>
+      <CoverRow recycled>
+        {cards.map((card) => (
+          <PlaylistCard
+            key={card.id}
+            name={madeForYouName(card.id, strings)}
+            detail={songCount(card.count, strings)}
+            paths={card.paths}
+            size={COVER_ROW_TILE}
+            onPress={() => {
+              if (!selection.selecting) openSmartPlaylist(card.id);
+            }}
+          />
+        ))}
+      </CoverRow>
+    </TitledSection>
+  );
+}
+
 /** A community playlist YouTube Music lists no cover for. */
 const NO_COVERS: readonly string[] = [];
 
@@ -1016,6 +1051,7 @@ const SECTIONS: Record<HomeSectionId, ComponentType<SectionProps>> = {
   "magic-queue": MagicQueueHomeSection,
   "artist-mixes": ArtistMixesHomeSection,
   "in-your-orbit": InYourOrbit,
+  "made-for-you": MadeForYou,
   "other-orbits": OtherOrbitsSection,
   "from-your-library": FromYourLibrary,
   "community-playlists": CommunityPlaylists,

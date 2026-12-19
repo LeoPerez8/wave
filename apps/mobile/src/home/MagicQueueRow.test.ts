@@ -281,6 +281,8 @@ const [{ HomeDiscoverRowsProvider, HomeSection }] = await loadWithStubs<
       ${shared}.redrawPlaylists = redraw;
       return playlists;
     };`),
+  "@/madeForYou/madeForYou": stubModule(`export const useMadeForYouCards = () => undefined;`),
+  "@/madeForYou/routes": noop("openSmartPlaylist"),
   "./homeArrangement": stubModule(
     `export const useHomeArrangement = () => ({ discoverRows: ["magic-queue"] });`,
   ),

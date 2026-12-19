@@ -8,7 +8,10 @@
 
 /** How a hook's data is in memory before its screen opens. */
 export type InMemory =
-  /** A shared query `readyScreens.ts` keeps from startup: [name] is its query. */
+  /**
+   * A shared query `readyScreens.ts` keeps from startup, Home's among them
+   * (`homeReady.ts`): [name] is its query.
+   */
   | { readonly kind: "kept"; readonly name: string }
   /** Drawn from the Library's rows Search's index keeps (`libraryMemory.ts`): [name] is the lookup. */
   | { readonly kind: "rows"; readonly name: string }
@@ -93,6 +96,9 @@ export const MEMORY_SOURCES: Record<string, InMemory> = {
     kind: "snapshot",
     name: "fromYourLibraryQuery",
   },
+  "madeForYou/madeForYou.ts#useMadeForYouCards": { kind: "snapshot", name: "madeForYouQuery" },
+  // Home's Made for you read, kept from startup with Home's own (`homeReady.ts`).
+  "madeForYou/madeForYou.ts#useMadeForYou": { kind: "kept", name: "madeForYouQuery" },
   "library/hooks.ts#useStatsFacts": { kind: "snapshot", name: "readListeningSums" },
   "home/magicQueueSection.ts#useMagicQueueSection": { kind: "snapshot", name: "keptPages" },
   // Kept on the phone as last built or read, and read from storage in the first frame.
@@ -142,6 +148,7 @@ export const SCREENS_FROM_MEMORY: Record<string, ScreenFromMemory> = {
       "home/mostPlayedOfAllTime.ts#useMostPlayedOfAllTime",
       "home/inYourOrbit.ts#useInYourOrbit",
       "home/fromYourLibrary.ts#useFromYourLibrary",
+      "madeForYou/madeForYou.ts#useMadeForYouCards",
       "library/hooks.ts#useStatsFacts",
       "library/nothingToShow.ts#useNothingToShow",
       "home/magicQueueSection.ts#useMagicQueueSection",
@@ -172,6 +179,7 @@ export const SCREENS_FROM_MEMORY: Record<string, ScreenFromMemory> = {
     via: ["app/library/artist/[id].tsx"],
     draws: ["library/hooks.ts#useArtist"],
   },
+  "app/library/smart/[id].tsx": { draws: ["madeForYou/madeForYou.ts#useMadeForYou"] },
   "app/library/genre/[id].tsx": {
     via: ["library/GenreSongList.tsx"],
     draws: ["library/GenreSongList.tsx#useGenreOpening", "library/pagedSongs.ts#usePagedSongs"],

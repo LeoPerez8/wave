@@ -6,15 +6,17 @@
  * `readHomeAdded`, `readHomePlays`, `readHomeFavorites`, `readListeningSums`).
  *
  * Bounds (Performance rule 12): Most played albums and artists (a Stats top
- * and five artists), From your library (the playlists' rows) and In your
- * orbit's ranking (at most nine songs shown, from one recent ranking), each
- * one query for today's local day. The Magic Queue's pages are kept for the
+ * and five artists), From your library (the playlists' rows), In your
+ * orbit's ranking (at most nine songs shown, from one recent ranking) and
+ * Made for you's songs added in the last 30 days (Just arrived has no limit),
+ * each one query for today's local day. The Magic Queue's pages are kept for the
  * session where they're drawn (`keptPages`, three pages of nine) and are the
  * snapshot's at a cold start.
  */
 import { localDay } from "@wave/core";
 
 import type { LibraryQuery } from "@/library/sharedQueries";
+import { madeForYouQuery } from "@/madeForYou/madeForYou";
 import { dontPlayExplicit } from "@/settings/dontPlayExplicit";
 
 import { fromYourLibraryQuery } from "./fromYourLibrary";
@@ -28,5 +30,6 @@ export const homeReadyQueries = (): readonly LibraryQuery<unknown>[] => {
     mostListenedRecentlyQuery(day, dontPlayExplicit()),
     readMostPlayed,
     fromYourLibraryQuery(day),
+    madeForYouQuery(day),
   ] as readonly LibraryQuery<unknown>[];
 };

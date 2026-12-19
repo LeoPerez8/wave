@@ -451,6 +451,7 @@ import {
   selectLatestCountedPlays,
   withStreamedPlays,
 } from "@wave/client/db/favoritesList";
+import { songsAddedSince } from "@wave/client/db/madeForYou";
 import {
   removeDislikes,
   selectDislikedTracks,
@@ -771,6 +772,10 @@ export class LibraryStore extends Context.Service<
       jobs: readonly YtDownloadJournalJob[],
     ) => Effect.Effect<readonly string[], LibraryStoreError>;
     readonly listSongs: Effect.Effect<readonly SongRow[], LibraryStoreError>;
+    /** The Library's songs added at [from] or later: what Just arrived reads (`songsAddedSince`). */
+    readonly songsAddedSince: (
+      from: number,
+    ) => Effect.Effect<readonly SongRow[], LibraryStoreError>;
     /**
      * Library › Songs in [sort] as Track ids, with its A–Z spine and its
      * missing songs, without the rows' details (`songSummaries` reads those
@@ -2541,6 +2546,9 @@ const make = Effect.gen(function* () {
           }),
       );
     }),
+
+    songsAddedSince: (from) =>
+      attempt("read the songs added lately", (db) => songsAddedSince(db, from)),
 
     listSortedSongs: (sort) => attempt("list sorted songs", (db) => selectSortedSongs(db, sort)),
     listSongOrder: (sort) =>
