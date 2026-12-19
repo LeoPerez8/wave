@@ -15,7 +15,7 @@ import type { PlaylistSong } from "./playlistEntries.ts";
 import type { YtAlbumSong } from "./ytDiscover.ts";
 import { libraryFinderSteps, type LibrarySongKey, type YtSong } from "./ytMusic.ts";
 
-/** A YT Music song's recorded plays: one video under one recording key (`streamed_totals`). */
+/** A YT Music song's recorded plays: one streamed song (#2471), by the video it was last streamed as. */
 export interface StreamedPlays {
   readonly song: YtAlbumSong;
   /** Core's `recordingKey` of its plays, null when they have none. */

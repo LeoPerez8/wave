@@ -22,7 +22,7 @@ import { useChromeInset } from "@/chrome/chrome";
 import { EmptyState } from "@/components/EmptyState";
 import { SegmentedControl } from "@/components/SegmentedControl";
 import { openOnlineAlbumActions } from "./onlineAlbumActions";
-import { playPlaylist } from "@/playback/actions";
+import { isSnapshotSong, playRankedSongs } from "@/playback/snapshotSongs";
 import { openAlbumActions, openArtistActions, type MenuOptions } from "@/playback/ActionsMenu";
 import { useListSelection, type ListSelection } from "@/selection/useListSelection";
 import { mixedSongEntry, openMixedSongActions, runMixedSongSwipe } from "@/songs/mixedSongs";
@@ -97,11 +97,16 @@ const rankedSongKey = (entry: Ranked<StatsSong>): string => discoverTrackId(entr
  */
 const useRankedSongRows = (ranking: readonly Ranked<StatsSong>[], context: QueueContext) => {
   const songs = useMemo(() => ranking.map((entry) => entry.item), [ranking]);
-  const selection = useListSelection({
+  const listed = useListSelection({
     items: ranking,
     keyOf: rankedSongKey,
     target: rankedSongsTarget,
   });
+  // A song known only from its plays has no check until a tap finds its video.
+  const selection = useMemo(
+    () => ({ ...listed, checkable: (entry: Ranked<StatsSong>) => !isSnapshotSong(entry.item) }),
+    [listed],
+  );
   const places = usePositions(ranking);
   const song = useCallback(
     (entry: Ranked<StatsSong>) => rankedSongEntry(entry, (places.get(entry) ?? 0) + 1),
@@ -112,7 +117,7 @@ const useRankedSongRows = (ranking: readonly Ranked<StatsSong>[], context: Queue
     keyExtractor: rankedSongKey,
     song,
     context,
-    onPlay: (entry: Ranked<StatsSong>) => void playPlaylist(songs, places.get(entry), context),
+    onPlay: (entry: Ranked<StatsSong>) => void playRankedSongs(songs, places.get(entry), context),
     onMenu: (entry: Ranked<StatsSong>, options: MenuOptions) =>
       openMixedSongActions(entry.item, options),
     selection,

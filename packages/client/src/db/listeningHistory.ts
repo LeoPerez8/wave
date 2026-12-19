@@ -25,6 +25,10 @@ export interface ListeningHistoryRow {
   readonly streamedSong: YtAlbumSong | null;
   /** Current Library metadata for playback/menu actions; null for a removed song. */
   readonly song: SongRow | null;
+  /** The song the play points at (#2468), which a removed song with no video is searched as. */
+  readonly songId: number | null;
+  /** The song's length as it played; null when unknown. */
+  readonly durationMs: number | null;
 }
 
 export { startingAt, type ListeningHistoryCursor };
@@ -54,7 +58,7 @@ const readPlays = (
   return decodedValues(
     db,
     sql`
-    SELECT id, track_id, video_id, recording_key, streamed_song, started_at, snapshot
+    SELECT id, track_id, video_id, recording_key, streamed_song, started_at, snapshot, song_id, duration_ms
     FROM play_events ${index}
     WHERE counted = 1 AND imported_from IS NULL ${where ? sql`AND ${where}` : sql.empty()}
     ORDER BY started_at ${by}, id ${by} LIMIT ${limit}`,
@@ -76,6 +80,8 @@ const historyPlay = (row: readonly unknown[]) => ({
     row[6] === null
       ? null
       : (playEvents.snapshot.mapFromDriverValue(row[6] as string) as PlaySnapshot),
+  songId: row[7] as number | null,
+  durationMs: row[8] as number | null,
 });
 
 type Play = ReturnType<typeof readPlays>[number];
@@ -209,6 +215,8 @@ const hydrate = (db: LibraryDatabase, shown: readonly Play[]): ListeningHistoryR
     videoId: play.videoId,
     recordingKey: play.recordingKey,
     streamedSong: play.streamedSong,
+    songId: play.songId,
+    durationMs: play.durationMs,
     song:
       byId.get(
         play.trackId ?? downloadedByVideo.get(play.videoId) ?? byKey.get(play.recordingKey) ?? -1,

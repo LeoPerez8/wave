@@ -71,7 +71,6 @@ for (const cachedFinder of [false, true])
           mixSongs: Effect.succeed(songs),
           mixArtists: Effect.succeed([artist]),
           countedPlays: () => Effect.succeed(new Map([[1, 10]])),
-          streamedLibraryPlays: Effect.succeed(new Map()),
           playedArtistTotals: () =>
             Effect.succeed([
               {
@@ -173,9 +172,8 @@ test("a cold build seeds from streamed plays as Stats ranks them", async () => {
       {
         mixSongs: Effect.succeed([song]),
         mixArtists: Effect.succeed([artist]),
-        countedPlays: () => Effect.succeed(new Map([[1, 2]])),
-        // Granite's downloaded video was streamed three times.
-        streamedLibraryPlays: Effect.succeed(new Map([[1, 3]])),
+        // Granite's song: two plays of its file and three of its video, streamed before.
+        countedPlays: () => Effect.succeed(new Map([[1, 5]])),
         playedArtistTotals: () =>
           Effect.succeed([
             {

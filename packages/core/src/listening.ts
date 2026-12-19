@@ -11,6 +11,7 @@ import { formatNumber } from "./formatting.ts";
 
 /** What the library sums up for one song over all its plays. */
 export interface SongListening {
+  /** Its file's id while it has one; a song with no file goes by its song id, negated. */
   readonly trackId: number;
   /**
    * Every artist the song's credit names that is in the library, kept once

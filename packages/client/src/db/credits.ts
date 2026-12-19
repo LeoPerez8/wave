@@ -21,6 +21,7 @@ import { sql } from "drizzle-orm";
 import { refreshArtistImages } from "./artists.ts";
 import { chunks } from "./chunks.ts";
 import type { LibraryDatabase } from "./database.ts";
+import { writeSongArtists } from "./songs.ts";
 
 /** Rows per statement (several values each), well under SQLite's limit on bound values. */
 const ROWS_PER_STATEMENT = 200;
@@ -488,18 +489,25 @@ const pruneArtists = (
       )
       .map((row) => [row.key, row.id] as const),
   );
-  // The deleted songs crediting a pruned artist, with every artist each credits.
+  // The songs crediting a pruned artist, with every artist each credits (by key: an artist
+  // out of the Library keeps its place under a stand-in id, for when it comes back).
   const deletedSongs = new Map<number, number[]>();
-  const rows = db.all<{ track: number; artist: number }>(
-    sql`SELECT track_id AS "track", artist_id AS "artist" FROM deleted_track_artists
-      WHERE track_id IN (SELECT track_id FROM deleted_track_artists
-        WHERE artist_id IN (SELECT id FROM artists WHERE NOT ${LINKED}))
-      ORDER BY track_id, position`,
+  const byId = new Map<number, { key: string; name: string }>();
+  const rows = db.all<{ song: number; key: string; name: string; artist: number | null }>(
+    sql`SELECT c.song_id AS "song", c.artist_key AS "key", coalesce(a.name, c.name) AS "name",
+        a.id AS "artist"
+      FROM song_artists AS c LEFT JOIN artists AS a ON a.key = c.artist_key
+      WHERE c.song_id IN (SELECT p.song_id FROM song_artists AS p
+        WHERE p.artist_key IN (SELECT key FROM artists WHERE NOT ${LINKED}))
+      ORDER BY c.song_id, c.position`,
   );
+  let standIn = 0;
   for (const row of rows) {
-    const artists = deletedSongs.get(row.track) ?? [];
-    artists.push(row.artist);
-    deletedSongs.set(row.track, artists);
+    const id = row.artist ?? --standIn;
+    byId.set(id, { key: row.key, name: row.name });
+    const artists = deletedSongs.get(row.song) ?? [];
+    artists.push(id);
+    deletedSongs.set(row.song, artists);
   }
   const changed = respreadDeletedSongs({
     pruned,
@@ -507,14 +515,20 @@ const pruneArtists = (
     deletedSongs,
     split,
   });
-  for (const [track, artists] of changed) {
-    db.run(sql`DELETE FROM deleted_track_artists WHERE track_id = ${track}`);
-    db.run(
-      sql`INSERT INTO deleted_track_artists (track_id, artist_id, position) VALUES ${sql.join(
-        artists.map((artist, position) => sql`(${track}, ${artist}, ${position})`),
-        sql`, `,
-      )}`,
+  if (changed.size > 0) {
+    const keys = new Map(
+      db
+        .all<{ id: number; key: string; name: string }>(
+          sql`SELECT id AS "id", key AS "key", name AS "name" FROM artists WHERE ${LINKED}`,
+        )
+        .map((row) => [row.id, { key: row.key, name: row.name }] as const),
     );
+    for (const [song, artists] of changed)
+      writeSongArtists(
+        db,
+        song,
+        artists.flatMap((artist) => keys.get(artist) ?? byId.get(artist) ?? []),
+      );
   }
   // Their deleted songs' links go with them.
   if (candidates === undefined) db.run(sql`DELETE FROM artists WHERE NOT ${LINKED}`);

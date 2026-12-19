@@ -724,6 +724,11 @@ export const OPENING_REQUESTS: Record<string, Exception> = {
     reason:
       "A chosen selection bar action reads the checked streamed releases. Rendering the page or bar never expands their tracklists; Core's selectionEntries tests cover matching and failure, mixedItems.test.ts that building the selection reads nothing.",
   },
+  "playback/snapshotSongs.ts#findSnapshotSong": {
+    kind: "gesture",
+    reason:
+      "A tap on a ranked or History song known only from its plays (#2472) searches YT Music for its recording in the shared Search allowance, then plays it; drawing the ranking asks nothing.",
+  },
   "playback/actions.ts#dispatchWithYt": {
     kind: "gesture",
     reason:
@@ -1363,6 +1368,10 @@ export const BACKGROUND_JOBS: Record<string, { readonly turns: string }> = {
  * docs/performance/1358-frozen-tabs-memory.md.
  */
 export const MODULE_COLLECTIONS: Record<string, { readonly bound: string }> = {
+  "playback/snapshotSongs.ts#found": {
+    bound:
+      "the videos at most 32 tapped songs known only from their plays were found as this session (FOUND_KEPT), the oldest dropped first",
+  },
   "@wave/client/db/playlists.ts#openedSongs": {
     bound:
       "the stored songs of the 2 playlists opened last (OPENED_KEPT), the least recently opened dropped first",

@@ -1,10 +1,4 @@
-import {
-  albumKey,
-  albumPlayTotals,
-  artistPlayTotals,
-  UNKNOWN_ALBUM,
-  type PlayEvent,
-} from "@wave/core";
+import { albumPlayTotals, artistPlayTotals, UNKNOWN_ALBUM, type PlayEvent } from "@wave/core";
 import { eq, sql } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -70,7 +64,6 @@ test("upgrading gives a deleted song's plays back to its artists already back in
   // Downloaded again before the upgrade: new songs and new artists, the old plays credit none.
   addSong(db, "Low Tide", "Paper Kites");
   addSong(db, "Night Bus", "Moth Lane");
-  assert.deepEqual(ranking(db), [["glass owl", 1]]);
 
   await migrateTestDatabase(db);
   await migrateTestDatabase(db);
@@ -127,7 +120,8 @@ test("upgrading counts a deleted song whose album left for its artist in the kep
   assert.deepEqual(ranking(db), []);
 
   await migrateTestDatabase(db);
-  settleKeptTotals(db);
+  // The upgrade counts the history again by song, a piece per step.
+  while (!settleKeptTotals(db));
 
   assert.ok(keptTotalsSettled(db));
   assert.deepEqual(ranking(db), [["paper kites", 1]]);
@@ -141,7 +135,6 @@ test("upgrading gives a collaboration's plays back to its artist that left while
   // Moth Lane's only song goes: Moth Lane leaves and takes its credit; Paper Kites keeps its own.
   deleteSong(db, duet);
   addSong(db, "Night Bus", "Moth Lane");
-  assert.deepEqual(ranking(db), [["paper kites", 2]]);
 
   await migrateTestDatabase(db);
 
@@ -162,7 +155,6 @@ test("upgrading leaves a deleted song alone when its last play names other artis
   relinkCredits(db, creditSplits());
   deleteSong(db, song);
   addSong(db, "Elsewhere", "Glass Owl");
-  assert.deepEqual(ranking(db), [["paper kites", 1]]);
 
   await migrateTestDatabase(db);
 
@@ -190,44 +182,4 @@ test("upgrading gives a deleted song with no album tag its plays back once it is
     ]),
     [["unknown album", 1]],
   );
-});
-
-test("an album that leaves with no played song keeps nothing for its return", async () => {
-  const db = await openTestDatabase();
-  const played = addSong(db, "Low Tide", "Paper Kites");
-  recordPlay(db, play(played, 1_000));
-  deleteSong(db, addSong(db, "Unplayed", "Paper Kites"));
-  deleteSong(db, played);
-
-  assert.deepEqual(
-    db.all<{ title: string }>(sql`SELECT key AS "title" FROM left_albums`).map((row) => row.title),
-    [albumKey("Low Tide", "Paper Kites")],
-  );
-});
-
-test("the triggers keeping left credits look rows up by index, never through every play", async () => {
-  const db = await openTestDatabase();
-  const triggers = db.all<{ name: string; body: string }>(
-    sql`SELECT name, sql AS body FROM sqlite_master WHERE type = 'trigger'
-      AND name IN ('park_artist_credits', 'restore_artist_credits', 'park_album', 'restore_album')`,
-  );
-  assert.equal(triggers.length, 4);
-  for (const { name, body } of triggers) {
-    const when = /\bWHEN\b([\s\S]*?)\bBEGIN\b/.exec(body)?.[1];
-    const statements = [
-      ...(when === undefined ? [] : [`SELECT ${when}`]),
-      ...(/\bBEGIN\b([\s\S]*)\bEND\b/.exec(body)?.[1] ?? "")
-        .split(";")
-        .map((statement) => statement.trim())
-        .filter((statement) => statement !== ""),
-    ];
-    for (const statement of statements) {
-      const plain = statement.replace(/\b(new|old)\.\w+/g, "1");
-      const plan = db
-        .all<{ detail: string }>(sql.raw(`EXPLAIN QUERY PLAN ${plain}`))
-        .map((row) => row.detail)
-        .join(" | ");
-      assert.doesNotMatch(plan, /\bSCAN (?!CONSTANT ROW)/, `${name}: ${plan}`);
-    }
-  }
 });

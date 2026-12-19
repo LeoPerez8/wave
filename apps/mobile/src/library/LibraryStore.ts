@@ -133,7 +133,6 @@ import {
   playedArtistSongsRead,
   playedArtistSongsSteps,
   keptArtistSongs,
-  streamedLibraryPlays,
   recapPlays,
   type PlayedArtist,
   type PlayedEntityLimits,
@@ -545,6 +544,8 @@ import {
   type ArtistPlays,
 } from "@wave/client/db/stats";
 import { streamedSongsRead, streamedSongsSteps } from "@wave/client/db/streamedSongs";
+import { linkPlaylistItemSongs } from "@wave/client/db/playlistItemSongs";
+import { linkSongs, linkSongVideo } from "@wave/client/db/songs";
 import { keyRecordings, stampLook, stampLooksKept, stampPreference } from "@wave/client/db/sync";
 import {
   filesGone,
@@ -1227,6 +1228,14 @@ export class LibraryStore extends Context.Service<
       song: UnsearchedSong,
       becomes: PlaylistSong,
     ) => Effect.Effect<UnsearchedEntriesSettled, LibraryStoreError>;
+    /**
+     * Stores the video a search found on the song [songId], known only from its plays (#2472),
+     * merging the song that video already has; resolves to the song it is now.
+     */
+    readonly linkSongVideo: (
+      songId: number,
+      videoId: string,
+    ) => Effect.Effect<number, LibraryStoreError>;
     /** Makes the playlist hold exactly [songs], in that order (an import's Replace). */
     readonly replacePlaylistSongs: (
       playlistId: number,
@@ -1476,11 +1485,6 @@ export class LibraryStore extends Context.Service<
     ) => Effect.Effect<PlayedEntityTotals["artists"], LibraryStoreError>;
     /** What the owner keeps (Library songs and playlists), for a light listener's follow suggestions. */
     readonly keptArtistSongs: Effect.Effect<KeptSongs<PlayedArtist>, LibraryStoreError>;
-    /**
-     * The all-time counted plays streamed of each Library song they are now
-     * (a download of the video, or the same recording), by its id.
-     */
-    readonly streamedLibraryPlays: Effect.Effect<ReadonlyMap<number, number>, LibraryStoreError>;
     readonly playedArtistSongs: (
       artistId: number,
       now: number,
@@ -2212,6 +2216,20 @@ const make = Effect.gen(function* () {
     try: () => keyRecordings(db),
     catch: (cause) => new LibraryStoreError({ operation: "key the Library's songs", cause }),
   });
+  // Every file and play has its song (#2468): the migration links them all, and this links
+  // whatever a write left without one: a pass over the files and an indexed read otherwise.
+  // A pull's plays left unlinked (the app closed before its sync linked them) link in one
+  // commit, not one per statement.
+  yield* Effect.try({
+    try: () => db.transaction((tx) => linkSongs(tx)),
+    catch: (cause) => new LibraryStoreError({ operation: "link the Library's songs", cause }),
+  });
+  // Every playlist item has its song (#2475): triggers link most as they're written, and this
+  // links the rest (a video or listed song no song had yet), an indexed read once each has one.
+  yield* Effect.try({
+    try: () => linkPlaylistItemSongs(db),
+    catch: (cause) => new LibraryStoreError({ operation: "link playlist items' songs", cause }),
+  });
   yield* Effect.tryPromise({
     try: () => backfillRecordingTitles(db),
     catch: (cause) => new LibraryStoreError({ operation: "key recording titles", cause }),
@@ -2840,6 +2858,11 @@ const make = Effect.gen(function* () {
         settleUnsearchedEntries(db, song, becomes, Date.now()),
       ),
 
+    linkSongVideo: (songId, videoId) =>
+      writeAttempt("store the video a song's search found", () =>
+        linkSongVideo(db, songId, videoId),
+      ),
+
     replacePlaylistSongs: (playlistId, songs) =>
       writeAttempt("replace the playlist's songs", () =>
         replacePlaylistSongs(db, playlistId, songs, Date.now()),
@@ -3024,7 +3047,7 @@ const make = Effect.gen(function* () {
         "read streamed songs",
         LIBRARY_READ_REPLAY,
         (db) => streamedSongsRead(db, videoIds),
-        ({ wanted, rows }) => streamedSongsSteps(wanted, rows),
+        ({ wanted, rows, snapshotSongs }) => streamedSongsSteps(wanted, rows, snapshotSongs),
       ),
 
     // While the kept totals settle these sum the history: the summing runs in steps.
@@ -3035,9 +3058,6 @@ const make = Effect.gen(function* () {
         (totals) => totals.artists,
       ),
     keptArtistSongs: attempt("read the artists of kept songs", (db) => keptArtistSongs(db)),
-    streamedLibraryPlays: attempt("sum up the Library songs' streamed plays", (db) =>
-      streamedLibraryPlays(db),
-    ),
     playedArtistSongs: (artistId, now) =>
       attemptStepped(
         "read the artist listening",

@@ -88,10 +88,9 @@ test("with keyed entries, a download's save links in its transaction, reading on
     const entryReads = queries.filter((query) =>
       /^select[\s\S]*"yt_song"[\s\S]*from "playlist_items"/i.test(query.sql),
     );
-    assert.ok(entryReads.length > 0);
-    assert.equal(
-      entryReads.reduce((sum, query) => sum + query.rows, 0),
-      1,
+    // The entry is the downloaded song's own (#2475), so linking by song may take it first.
+    assert.ok(
+      entryReads.reduce((sum, query) => sum + query.rows, 0) <= 1,
       "only Reckoner's entry was read, not the 2,000 others",
     );
   } finally {

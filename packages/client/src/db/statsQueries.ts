@@ -3,6 +3,8 @@ import {
   ARTIST_MOST_PLAYED,
   artistStats,
   rankSongPlays,
+  snapshotSongOf,
+  snapshotSongVideoId,
   type ArtistStats as ArtistStatsLines,
   type Catalogue,
   genrePlayShares,
@@ -110,13 +112,32 @@ export const artistListeningStats = <E>(
     return { ...stats, mostPlayed };
   });
 
-/** Loads the rows of a song ranking, in order, skipping songs that have left the Library. */
+/**
+ * The video id a ranked [song] is read by among the streamed songs: a streamed song's, or a
+ * snapshot song's (Core's `snapshotSongVideoId`); null for a Library song.
+ */
+const streamedIdOf = (song: SongPlayTotals["song"]): string | null => {
+  if (song.kind === "yt") return song.videoId;
+  const snapshot = snapshotSongOf(song);
+  return snapshot === null ? null : snapshotSongVideoId(snapshot);
+};
+
+/**
+ * Loads the rows of a song ranking, in order, skipping songs that have left the Library. A
+ * song with no file and no known video (Core's `snapshotSongRef`) shows as a YT Music song
+ * with the credit and cover it keeps, which a tap searches for (#2472).
+ */
 export const rankSongs = <E>(
   store: Pick<StatsReads<E>, "songsByIds" | "streamedSongsByIds">,
   ranking: readonly SongPlayTotals[],
 ): Effect.Effect<readonly Ranked<StatsSong>[], E> => {
-  const ids = ranking.flatMap(({ song }) => (song.kind === "library" ? [song.id] : []));
-  const videoIds = ranking.flatMap(({ song }) => (song.kind === "yt" ? [song.videoId] : []));
+  const ids = ranking.flatMap(({ song }) =>
+    song.kind === "library" && snapshotSongOf(song) === null ? [song.id] : [],
+  );
+  const videoIds = ranking.flatMap(({ song }) => {
+    const id = streamedIdOf(song);
+    return id === null ? [] : [id];
+  });
   return Effect.map(
     Effect.all([
       ids.length === 0 ? Effect.succeed([]) : store.songsByIds(ids),
@@ -127,11 +148,12 @@ export const rankSongs = <E>(
     ([rows, streamed]) => {
       const byId = new Map(rows.map((row) => [row.id, row]));
       return ranking.flatMap(({ song, countedPlays }): Ranked<StatsSong>[] => {
-        if (song.kind === "library") {
-          const track = byId.get(song.id);
+        const streamedId = streamedIdOf(song);
+        if (streamedId === null) {
+          const track = song.kind === "library" ? byId.get(song.id) : undefined;
           return track === undefined ? [] : [{ item: { source: "library", track }, countedPlays }];
         }
-        const streamedSong = streamed.get(song.videoId);
+        const streamedSong = streamed.get(streamedId);
         return streamedSong === undefined
           ? []
           : [{ item: { source: "stream", song: streamedSong }, countedPlays }];

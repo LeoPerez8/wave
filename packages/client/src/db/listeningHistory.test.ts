@@ -19,7 +19,7 @@ import {
   type TestDatabase,
 } from "./testDatabase.ts";
 import { playedRecordingKeys } from "./playHistory.ts";
-import { listeningSums, playTotalsDrift, rebuildPlayTotals } from "./playTotals.ts";
+import { listeningSums, songTotalsDrift, rebuildSongTotals } from "./playTotals.ts";
 import { songListening, trackPlayTotals, creditedPlayTotals } from "./stats.ts";
 import { mixHistoryPage } from "./mixInputs.ts";
 import { selectUnpushed } from "./syncRows.ts";
@@ -243,8 +243,8 @@ test("streamed starts, progress and ends leave the Library-only consumers unchan
   assert.deepEqual(existing(), before);
   endPlay(db, streamedId, { ...stream, counted: true, listenedMs: 25_000, endReason: "completed" });
   assert.deepEqual(existing(), before);
-  assert.deepEqual(playTotalsDrift(db), []);
-  rebuildPlayTotals(db);
+  assert.deepEqual(songTotalsDrift(db), []);
+  rebuildSongTotals(db);
   assert.deepEqual(existing(), before);
 });
 
@@ -293,7 +293,7 @@ test("upgrading preserves Library history, ids, snapshots, sync flags and totals
     songsListened: 2,
     lastPlayedAt: 2000,
   });
-  assert.deepEqual(playTotalsDrift(db), []);
+  assert.deepEqual(songTotalsDrift(db), []);
 });
 
 test("mixed history keeps streamed and Library rows in stable time order across pages", async () => {
@@ -337,13 +337,13 @@ test("totals stay correct when an event changes between Library and video identi
     .run();
   assert.equal(listeningSums(db).countedPlays, 1);
   assert.equal(listeningSums(db).songsListened, 1);
-  assert.deepEqual(playTotalsDrift(db), []);
+  assert.deepEqual(songTotalsDrift(db), []);
   db.update(schema.playEvents)
     .set({ trackId: track, videoId: null })
     .where(eq(schema.playEvents.id, id))
     .run();
   assert.equal(listeningSums(db).countedPlays, 1);
-  assert.deepEqual(playTotalsDrift(db), []);
+  assert.deepEqual(songTotalsDrift(db), []);
   const stream = recordPlay(
     db,
     { ...play(track, 2000), trackId: "yt:history-video" },
@@ -354,7 +354,7 @@ test("totals stay correct when an event changes between Library and video identi
   assert.equal(listeningSums(db).countedPlays, 1);
   db.delete(schema.playEvents).where(eq(schema.playEvents.id, id)).run();
   assert.equal(listeningSums(db).countedPlays, 0);
-  assert.deepEqual(playTotalsDrift(db), []);
+  assert.deepEqual(songTotalsDrift(db), []);
 });
 
 /** A Library play and a streamed one, both ended and pushed. */
@@ -393,8 +393,10 @@ test("the snapshot-sync upgrade preserves Library and streamed history and their
   await migrateTestDatabase(db);
   for (const [table, rows] of Object.entries(before)) {
     const columns = Object.keys(rows[0] ?? {}).filter(
-      // 0052 asks the next scan to read every file again.
-      (name) => !(table === "tracks" && name === "modified_at"),
+      // 0052 asks the next scan to read every file again; 0086 drops `play_events.album_id`.
+      (name) =>
+        !(table === "tracks" && name === "modified_at") &&
+        !(table === "play_events" && name === "album_id"),
     );
     assert.deepEqual(
       rawRows(db, table, columns),
@@ -407,7 +409,7 @@ test("the snapshot-sync upgrade preserves Library and streamed history and their
   seedPushedPlays(current);
   assert.deepEqual(listeningHistory(db), listeningHistory(current));
   assert.deepEqual(selectUnpushed(db, 100, () => null).rows.plays, []);
-  assert.deepEqual(playTotalsDrift(db), []);
+  assert.deepEqual(songTotalsDrift(db), []);
 });
 
 test("history search pages all saved snapshots, including removed songs beyond loaded pages", async () => {

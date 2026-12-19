@@ -73,12 +73,12 @@ test("Home's shared queries publish each real slice without waiting for its neig
     assert.equal(shown.at(-1)?.mostPlayed, undefined);
     assert.equal(homeOpeningState(snapshot()).played, undefined);
     const plays = traceQueries(fixture.db, () => pending.get(homeReads.plays.key)!());
-    // Recently played, Most played, the streamed songs' totals (none here), and whether the
-    // kept play totals (#1349) are settled.
-    assert.equal(plays.queries.length, 3 + 1 + 1);
+    // Recently played (its plays and their songs), and Most played (the top songs' totals,
+    // every play of a song counted, streams included; then their rows).
+    assert.equal(plays.queries.length, 2 + 2);
     assert.equal(
       plays.queries.reduce((sum, query) => sum + query.rows, 0),
-      70 + 1,
+      60 + 10 + 10,
     );
     assert.equal(shown.at(-1)?.mostPlayed?.length, 10);
     // Discover must distinguish an unanswered plays query from a genuinely unplayed Library.
@@ -162,11 +162,11 @@ test("Favorites and plays draw from their own reads even while Recently added ha
 
     const played = traceQueries(fixture.db, () => Effect.runSync(store.homePlays));
     const next = homeContent(undefined, played.result, starred.result);
-    // With the kept play totals' settled check (#1349).
-    assert.equal(played.queries.length, 3 + 1 + 1);
+    // Recently played's plays and songs, Most played's totals and rows.
+    assert.equal(played.queries.length, 2 + 2);
     assert.equal(
       played.queries.reduce((sum, q) => sum + q.rows, 0),
-      70 + 1,
+      60 + 10 + 10,
     );
     assert.equal(next.recentlyPlayed?.length, 12);
     assert.equal(next.mostPlayed?.length, 10);

@@ -219,6 +219,6 @@ describe("Which of a few videos the owner knows (#1583)", () => {
     assert.equal(query!.rows, 3);
     const plan = query!.plan.join(" | ");
     assert.match(plan, /playlist_items USING (COVERING )?INDEX playlist_items_video_idx/, plan);
-    assert.doesNotMatch(plan, /SCAN (playlist_items|tracks|streamed_totals)\b/, plan);
+    assert.doesNotMatch(plan, /SCAN (playlist_items|tracks|song_aliases|song_totals)\b/, plan);
   });
 });

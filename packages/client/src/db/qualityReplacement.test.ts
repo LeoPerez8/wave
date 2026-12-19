@@ -142,7 +142,8 @@ describe("replacing a Track's file in place", () => {
       [],
       2,
     );
-    assert.deepEqual(replaced, { kind: "replaced", oldPath: OLD, starred: [] });
+    // Its song is starred: the file is (`SavedBatch.starred`).
+    assert.deepEqual(replaced, { kind: "replaced", oldPath: OLD, starred: [id] });
     assert.deepEqual(songs(), [{ id, path: NEW, bitrateKbps: 320, recordingKey: key }]);
     assert.deepEqual(selectFavoriteTrackIds(db), [id]);
     assert.deepEqual(
