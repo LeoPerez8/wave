@@ -76,8 +76,11 @@ export const findListeningHistory = <T extends { readonly snapshot: PlaySnapshot
 
 /** What a history row does now and how it shows. */
 export interface ListeningHistoryRowState {
-  /** What activating the row plays: its Library song, its stream, or nothing. */
-  readonly replays: "library" | "stream" | null;
+  /**
+   * What activating the row plays: its Library song, its stream, its song as a YouTube Music
+   * search finds it (a song known only from its plays, #2472), or nothing.
+   */
+  readonly replays: "library" | "stream" | "search" | null;
   /** Its Library song has no file yet: shown as a missing song is elsewhere. */
   readonly missing: boolean;
   /** Dimmed: the song left the Library and no stream can play. */
@@ -88,23 +91,34 @@ export interface ListeningHistoryRowState {
 
 /**
  * A play replays its Library song, else its stream while YT Music is on and
- * YouTube hasn't refused that video ([refused], known this session).
+ * YouTube hasn't refused that video ([refused], known this session). With
+ * [searches] (the phone), a play whose song has neither ([songId], known only
+ * from its plays) searches YouTube Music for it while YT Music is on.
  */
 export const listeningHistoryRowState = (
   play: {
     readonly song: { readonly path: string | null } | null;
     readonly streamedSong: { readonly videoId: string } | null;
+    readonly songId?: number | null;
   },
   ytMusic: boolean,
   refused: ReadonlySet<string>,
+  searches = false,
 ): ListeningHistoryRowState => {
   const { song, streamedSong } = play;
   const streams = streamedSong !== null && ytMusic && !refused.has(streamedSong.videoId);
+  const search =
+    searches &&
+    ytMusic &&
+    song === null &&
+    streamedSong === null &&
+    play.songId !== null &&
+    play.songId !== undefined;
   return {
-    replays: song !== null ? "library" : streams ? "stream" : null,
+    replays: song !== null ? "library" : streams ? "stream" : search ? "search" : null,
     missing: song !== null && song.path === null,
-    unavailable: song === null && !streams,
-    disabled: song === null && streamedSong === null,
+    unavailable: song === null && !streams && !search,
+    disabled: song === null && streamedSong === null && !search,
   };
 };
 

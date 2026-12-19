@@ -324,6 +324,9 @@ export const libraryEn = {
   noAnswer: "No answer online",
   /** A checked played album whose songs an action looked for on YouTube Music and didn't find. */
   albumNotOnYtMusic: "This album isn't on YouTube Music.",
+  /** A ranked song known only from its plays, tapped, when YouTube Music has no same recording. */
+  snapshotSongNotFound: (title: string): string =>
+    `Wave couldn't find “${title}” on YouTube Music.`,
   songsNeedNetwork: "These songs need the network.",
   songsCouldntLoad: "The songs couldn't be loaded. Try again.",
   /** A YT Music playlist whose later pages didn't load (`ytPlaylistRestLine`). */

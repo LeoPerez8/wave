@@ -16,6 +16,7 @@ import {
   parseRecapId,
   catalogueOf,
   pickStreamedAlbum,
+  readSnapshotSongVideoId,
   recapId,
   recapSong,
   recapWindow,
@@ -56,7 +57,13 @@ function songRows(
 ): StatsRow[] {
   const ytEnabled = yt.enabled();
   if (ytEnabled)
-    yt.keep(ranking.flatMap(({ item }) => (item.source === "stream" ? [item.song] : [])));
+    yt.keep(
+      ranking.flatMap(({ item }) =>
+        item.source === "stream" && readSnapshotSongVideoId(item.song.videoId) === null
+          ? [item.song]
+          : [],
+      ),
+    );
   const files = new Map(
     browseSongs(
       db,
@@ -66,11 +73,13 @@ function songRows(
   return ranking.flatMap(({ item, countedPlays }) => {
     const key = discoverTrackId(item);
     if (item.source === "stream") {
+      // A song known only from its plays (#2472) has no video here: the phone's tap finds it.
+      const snapshot = readSnapshotSongVideoId(item.song.videoId) !== null;
       return [
         {
           ...ytRow(item.song),
           artworkUrl: ytEnabled ? item.song.artworkUrl : null,
-          unavailable: !ytEnabled,
+          unavailable: !ytEnabled || snapshot,
           key,
           countedPlays,
         },

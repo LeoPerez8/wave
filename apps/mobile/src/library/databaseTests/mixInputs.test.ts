@@ -12,6 +12,7 @@ import { deleteTracksById } from "@wave/client/db/tracks";
 import { addTrack, openTestDatabase, traceQueries } from "@wave/client/testing";
 import { creditSplits, relinkCredits } from "@wave/client/db/credits";
 import { recordPlay } from "@wave/client/db/playHistory";
+import { linkFileSongs } from "@wave/client/db/songs";
 import { playedEntityTotals } from "@wave/client/db/playedEntities";
 import type { PlayEvent, YtAlbumSong } from "@wave/core";
 const collect = <A>(
@@ -36,9 +37,9 @@ test("mix, graph and taste pages seek past a cursor with indexed projection look
     const pages = [
       ["mixSongsPage", 128, "tracks"],
       ["mixArtistsPage", 128, "a"],
-      ["mixCreditPage", 128, "pt"],
+      ["mixCreditPage", 128, "t"],
       ["mixHistoryPage", 128, "play_events"],
-      ["mixStreamedPlaysPage", 128, "streamed_totals"],
+      ["mixStreamedPlaysPage", 128, "t"],
       ["mixCreditNamesPage", 128, "t"],
       ["mixPlaylistedPage", 128, "pi"],
       ["mixCatalogPage", 128, "candidate_songs"],
@@ -64,7 +65,7 @@ test("mix, graph and taste pages seek past a cursor with indexed projection look
         assert.ok(
           query.plan.every(
             (step) =>
-              !/^SCAN (?:tracks|artists|albums|track_artists|album_artists|deleted_track_artists|play_events|play_totals|playlist_items|playlists)\b/.test(
+              !/^SCAN (?:tracks|artists|albums|track_artists|album_artists|play_events|song_totals|song_files|song_aliases|songs|playlist_items|playlists)\b/.test(
                 step,
               ),
           ),
@@ -129,7 +130,10 @@ test("daily mix reads preserve complete Library order/credits/genres and all-tim
         return values === undefined ? song : { ...song, genres: values };
       }),
       artists: runTestSync(store.listArtists),
-      plays: runTestSync(store.trackPlayTotals(statsWindow("all", fixture.now))),
+      // By file id, as the mix reads them.
+      plays: runTestSync(store.trackPlayTotals(statsWindow("all", fixture.now))).toSorted(
+        (a, b) => a.id - b.id,
+      ),
     };
     const ranks = rankPlays(
       artistPlayTotals(runTestSync(store.creditedPlayTotals(statsWindow("all", fixture.now)))),
@@ -251,6 +255,8 @@ test("streamed plays seed the mixes as Stats ranks them and make their songs kno
   const downloaded = addTrack(db, { title: "Granite", artist: "Sleep Token", album: "Sundowning" });
   db.run(sql`UPDATE tracks SET video_id = 'v-granite' WHERE id = ${downloaded}`);
   relinkCredits(db, creditSplits());
+  // As the scans that saved them linked them to their songs.
+  linkFileSongs(db, [library, downloaded]);
   const store = await loadLibraryStore(root, db);
   const granite = online("v-granite", "Granite", ["Sleep Token"], "Sundowning");
   const circle = online("v-circle", "Circle With Me", ["Spiritbox"], "Eternal Blue");
@@ -284,8 +290,8 @@ test("streamed plays seed the mixes as Stats ranks them and make their songs kno
       [downloaded, 2],
     ],
   );
-  // A cold build reads the same song plays from the kept totals.
-  assert.deepEqual(runTestSync(store.streamedLibraryPlays), new Map([[downloaded, 2]]));
+  // A cold build reads the same song plays from the song's totals, its streams' included.
+  assert.deepEqual(runTestSync(store.countedPlays([downloaded])), new Map([[downloaded, 2]]));
   assert.equal(inputs.known.known(circle), true);
   // Another video of a streamed recording, which the Library finder can't match by length.
   assert.equal(

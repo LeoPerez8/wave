@@ -59,14 +59,7 @@ export {
   playBuckets,
 } from "./keptPlayTotals.ts";
 export type { KeptRange, KeptTotalsPlan } from "./keptPlayTotals.ts";
-export { mergeCountedPlays, mergeCountedPlaysSteps } from "./countedPlays.ts";
-export type {
-  CountedPlays,
-  LibraryPlaySums,
-  PlaySums,
-  PlaysToMerge,
-  StreamedPlaySums,
-} from "./countedPlays.ts";
+export type { PlaySums } from "./countedPlays.ts";
 export { formatDuration, formatRemaining, listDuration } from "./time.ts";
 export type { ListDurationText } from "./time.ts";
 export {
@@ -4683,3 +4676,33 @@ export type {
   NativeMenuRow,
 } from "./nativeMenuPlan.ts";
 export { recoveredStreamDates } from "./streamedCounter.ts";
+export {
+  linkSong,
+  recordingKeyAlias,
+  songAliases,
+  songCreditOf,
+  songIndex,
+  songPlaySource,
+  takesSongCredit,
+  trackAlias,
+  videoAlias,
+} from "./songIdentity.ts";
+export type {
+  IndexedSong,
+  SongAliasHit,
+  SongCandidate,
+  SongCreditSource,
+  SongIndex,
+  SongLinking,
+  SongPlaySource,
+} from "./songIdentity.ts";
+export {
+  readSnapshotSongVideoId,
+  snapshotSongFind,
+  snapshotSongNotice,
+  snapshotSongOf,
+  snapshotSongRef,
+  snapshotSongSearch,
+  snapshotSongVideoId,
+} from "./snapshotSongs.ts";
+export type { SnapshotSong, SnapshotSongFind } from "./snapshotSongs.ts";

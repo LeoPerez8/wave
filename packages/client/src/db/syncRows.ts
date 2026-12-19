@@ -19,6 +19,7 @@ import {
   libraryEntryFields,
   writePlaylistEntrySong as writeEntrySong,
   type CollaborativeEntryMatch,
+  type YtAlbumSong,
   type CollaborativeLibraryEntry,
   type EntryTrack,
   duplicatePlaylistEntries,
@@ -2327,24 +2328,27 @@ const applyPlay = (
           artworkUrl: remoteCover(row.snapshot.artworkPath) ?? remoteCover(row.snapshot.thumbPath),
         };
   unpend(tx, "plays", row.id);
+  const streamedSong: YtAlbumSong | null =
+    videoId === null
+      ? null
+      : {
+          videoId,
+          title: snapshot?.title ?? UNKNOWN_SONG_TITLE,
+          artists: split(snapshot?.artist ?? ""),
+          album: snapshot?.album ?? null,
+          artworkUrl: snapshot?.artworkUrl ?? null,
+          durationMs: row.durationMs,
+          explicit: false,
+          albumId: null,
+        };
   tx.insert(playEvents)
     .values({
       trackId: trackId ?? null,
       videoId,
       snapshot,
-      streamedSong:
-        videoId === null
-          ? null
-          : {
-              videoId,
-              title: snapshot?.title ?? UNKNOWN_SONG_TITLE,
-              artists: split(snapshot?.artist ?? ""),
-              album: snapshot?.album ?? null,
-              artworkUrl: snapshot?.artworkUrl ?? null,
-              durationMs: row.durationMs,
-              explicit: false,
-              albumId: null,
-            },
+      streamedSong,
+      // A file's play takes the file's song (a trigger); the sync links the rest to theirs
+      // once the pull is applied (`linkSongsSteps`).
       recordingKey: row.songId,
       syncId: row.id,
       startedAt: row.startedAt,

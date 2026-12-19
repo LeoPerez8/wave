@@ -27,7 +27,9 @@ const [{ AlbumShelf }] = await loadWithStubs<[typeof import("./HomeSections.tsx"
       export const COVER_ROW_TILE = 152;
       export const COMPACT_SHELF = { tile: 104, gap: 12, captionTop: 8, top: 32 };
       export const CoverRow = ({ children }) => children;`),
-    "@/playback/actions": stubModule("export const playPlaylist = () => {};"),
+    "@/playback/snapshotSongs": stubModule(
+      "export const playRankedSongs = () => {}, isSnapshotSong = () => false;",
+    ),
     "@/playback/ActionsMenu": stubModule(
       "export const openAlbumActions = () => {}, openArtistActions = () => {};",
     ),

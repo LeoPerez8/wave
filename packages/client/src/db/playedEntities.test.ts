@@ -21,6 +21,7 @@ import {
 } from "./playedEntities.ts";
 import { sql } from "drizzle-orm";
 import * as schema from "./schema.ts";
+import { linkFileSongs } from "./songs.ts";
 import { addTrack, openTestDatabase, traceQueries } from "./testDatabase.ts";
 import { artistListeningStats, statsDatabaseReads } from "./statsQueries.ts";
 
@@ -183,6 +184,8 @@ test("the Library artist's Stats block includes stream credits, skips and downlo
   assert.equal(stats.played && stats.songsListened, "0 of 1 song");
   assert.equal(before.streamedSongPlays[0]!.song.kind, "yt");
   db.run(sql`UPDATE tracks SET video_id = 'collaboration' WHERE id = ${id}`);
+  // As the scan that saves the download links it: to the stream's song.
+  linkFileSongs(db, [id]);
   const after = playedArtistSongs(db, artistId, 10_000);
   const downloaded = artistStats({ ...after, artistId, now: 10_000 });
   assert.equal(downloaded.played && downloaded.plays, "1 play");
@@ -221,7 +224,7 @@ test("the artist's Stats block reads the streamed totals once, unless a stream i
   const streamedReads = () =>
     traceQueries(db, () => playedArtistSongs(db, artistId, 10_000)).queries.filter((query) =>
       // The totals' own read: the streamed songs' reads select their videos from it.
-      /^\s*WITH streamed AS\b/.test(query.sql),
+      /^\s*WITH streams AS\b/.test(query.sql),
     ).length;
   assert.equal(streamedReads(), 1);
   // A play started after now (a phone whose clock ran ahead) is listening, not a play up to now.
@@ -243,7 +246,7 @@ test("all-time artist and album totals never scan raw play history", async () =>
     );
   for (const query of queries)
     for (const step of query.plan.filter((plan) => /\bSEARCH play_events\b/.test(plan)))
-      assert.match(step, /play_events_(video|track)_idx \((video|track)_id=\?\)/, query.sql);
+      assert.match(step, /play_events_(song|video)_idx \((song|video)_id=\?\)/, query.sql);
 });
 
 test("recording-key downloads transfer album and artist counts without a video id", async () => {
@@ -254,6 +257,7 @@ test("recording-key downloads transfer album and artist counts without a video i
   db.run(
     sql`UPDATE tracks SET recording_key = (SELECT recording_key FROM play_events WHERE id = ${eventId}) WHERE id = ${id}`,
   );
+  linkFileSongs(db, [id]);
   const totals = playedEntityTotals(db, { from: null, to: 10_000 });
   assert.deepEqual(
     totals.artists.map(({ item, countedPlays }) => [item.name, countedPlays]),

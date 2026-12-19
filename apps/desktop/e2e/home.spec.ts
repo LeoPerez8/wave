@@ -117,8 +117,11 @@ test("Home shows the phone's local sections, follows the saved arrangement and o
       const song = home.items.find((section) => section.id === "most-played")!.rows.items[0]!;
       await wave.songs.run({ scope: { kind: "songs" }, ids: [song.id] }, "removeFromLibrary");
     });
-    await expect(table.getByRole("row").nth(1)).toContainText("Harvest");
-    await expect(table).toHaveAttribute("aria-rowcount", "4");
+    // A song gone from the Library keeps its plays and its place, dimmed (#2468).
+    await expect(table.getByRole("row").nth(1)).toContainText("Blue");
+    await expect(table.getByRole("row").nth(1)).toContainText("4 plays");
+    await expect(table.getByRole("row").nth(1)).toHaveAttribute("aria-disabled", "true");
+    await expect(table).toHaveAttribute("aria-rowcount", "5");
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(960, 600));
     await expect(page.locator(".sidebar")).toHaveCSS("width", "64px");
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
