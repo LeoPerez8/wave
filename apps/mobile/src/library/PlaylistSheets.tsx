@@ -31,7 +31,7 @@ import { confirmAction } from "@/overlay/alert";
 import { CardEntries } from "@/overlay/CardEntries";
 import { followUp, openOverlay, OverlayContentHeight, presentOverlay } from "@/overlay/overlay";
 import { showToast } from "@/overlay/toast";
-import { perfMark } from "@/perf/perf";
+import { PERF_ENABLED, perfMark } from "@/perf/perf";
 import { useThemeColor } from "@/theme/useThemeColor";
 
 import { usePlaylists } from "./hooks";
@@ -344,7 +344,9 @@ const useSubjectPresence = (
           if (!live) return;
           setPresence(next);
           // The marks' first frame, for perf runs (#2415): timed from the tap that opened the card.
-          requestAnimationFrame(() => perfMark("addToPlaylist.marks", String(next.size)));
+          if (PERF_ENABLED) {
+            requestAnimationFrame(() => perfMark("addToPlaylist.marks", String(next.size)));
+          }
         },
         // The marks are a hint: without them the rows keep their counts.
         () => {},
