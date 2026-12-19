@@ -49,7 +49,7 @@ import { SECTION_GAP, SettingsEditorScreen } from "./SettingsPage";
 export function LibraryHealthList({
   list,
 }: {
-  list: Exclude<HealthProblem, "duplicates"> | "left";
+  list: Exclude<HealthProblem, "duplicates" | "videos"> | "left";
 }) {
   const { strings } = useLocalisation();
   const h = strings.libraryHealth;

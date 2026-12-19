@@ -450,7 +450,9 @@ export const selectDuplicateCopyDetails = (db: LibraryDatabase, ids: readonly nu
           plays: sql<number>`(SELECT count(*) FROM play_events WHERE play_events.track_id = tracks.id)`,
           favorite: sql<number>`EXISTS (SELECT 1 FROM favorites
             WHERE favorites.track_id = tracks.id AND favorites.deleted = 0)`,
-          playlists: sql<string | null>`(SELECT group_concat(playlists.id || char(30) || playlists.name, char(31))
+          playlists: sql<
+            string | null
+          >`(SELECT group_concat(playlists.id || char(30) || playlists.name, char(31))
             FROM playlists WHERE playlists.id IN (SELECT DISTINCT playlist_items.playlist_id
             FROM playlist_items WHERE playlist_items.track_id = tracks.id AND playlist_items.deleted = 0))`,
         })
@@ -602,3 +604,36 @@ export const hasPlayableSongOutside = (db: LibraryDatabase, ids: readonly number
     .where(and(hasFile, ids.length === 0 ? undefined : notInArray(schema.tracks.id, [...ids])))
     .limit(1)
     .get() !== undefined;
+
+/**
+ * Every live playlist entry as Library Health's Playlists section counts it (Core's
+ * `playlistHealthEntry`): its playlist, its Library track or stored song, in each playlist's
+ * order. Removed entries and deleted playlists are left out.
+ */
+export const selectPlaylistHealthRows = (db: LibraryDatabase) => {
+  const { playlistItems, playlists, tracks } = schema;
+  return db
+    .select({
+      id: playlistItems.id,
+      syncId: playlistItems.syncId,
+      playlistId: playlistItems.playlistId,
+      playlistName: playlists.name,
+      trackId: playlistItems.trackId,
+      ytSong: playlistItems.ytSong,
+      title: tracks.title,
+      artist: tracks.artistCredit,
+      durationMs: tracks.durationMs,
+    })
+    .from(playlistItems)
+    .innerJoin(playlists, eq(playlistItems.playlistId, playlists.id))
+    .leftJoin(tracks, eq(playlistItems.trackId, tracks.id))
+    .where(
+      and(
+        eq(playlistItems.deleted, false),
+        eq(playlists.deleted, false),
+        sql`${playlistItems.removedAt} IS NULL`,
+      ),
+    )
+    .orderBy(asc(playlistItems.playlistId), asc(playlistItems.orderKey))
+    .all();
+};

@@ -261,3 +261,253 @@ export const LIBRARY_HEALTH_SCENARIOS: readonly UntargetedScenario[] = [
     },
   ),
 ];
+
+// ---------------------------------------------------------------------------
+// Library Health v2: Music Videos, the Playlists section and Swapped Automatically
+
+/**
+ * Music videos the snapshot holds as Library files (a video id and no album), each with an
+ * original found 23 s shorter (the video's intro). With fewer than three, the first songs of
+ * the snapshot stand in, so the list shows more than one.
+ */
+const withVideos = async (): Promise<number[]> => {
+  const { files } = await readyCount();
+  const { healthCountStore, setVideoOriginals } = await healthStores();
+  const videos = files.filter((file) => file.albumless === "video");
+  const extra = files
+    .filter((file) => file.albumless !== "video")
+    .slice(0, Math.max(0, 3 - videos.length));
+  const ids = [...videos, ...extra].map((file) => file.id);
+  if (extra.length > 0) {
+    const stand = new Set(extra.map((file) => file.id));
+    const next = files.map((file) =>
+      stand.has(file.id) ? { ...file, albumless: "video" as const } : file,
+    );
+    healthCountStore.set({ status: "ready", files: next, health: libraryHealth(next) });
+  }
+  const byId = new Map(files.map((file) => [file.id, file]));
+  setVideoOriginals(
+    new Map(
+      ids.map((id) => [
+        id,
+        { durationMs: Math.max(60_000, (byId.get(id)?.durationMs ?? 0) - 23_000) },
+      ]),
+    ),
+  );
+  return ids;
+};
+
+/**
+ * The Playlists section on the snapshot's playlists, with what they lack set on the page's
+ * store: three entries not found, two whose video left YouTube, two songs held twice, and the
+ * official music videos of the a cappella playlist swapped on their own (its user uploads stay:
+ * an a cappella has no original).
+ */
+const withPlaylistProblems = async ({ pass = false }: { pass?: boolean } = {}): Promise<void> => {
+  await readyCount();
+  const { playlistHealthStore, setPlaylistHealthItems, entrySwaps } = await healthStores();
+  const state = await waitForControl(() => {
+    const read = playlistHealthStore.get();
+    return read.status === "ready" ? read : null;
+  }, "Library Health playlists");
+  const items = [...state.items];
+  const streams = items.filter((item) => item.kind === "stream" && !item.musicVideo);
+  const notFound = new Set(streams.slice(0, 3).map((item) => item.id));
+  const gone = new Set(streams.slice(3, 5).map((item) => item.id));
+  const videos = items.filter(
+    (item) => item.song?.videoType === "MUSIC_VIDEO_TYPE_OMV" && item.musicVideo,
+  );
+  const swapped = new Set((pass ? videos.slice(0, 3) : videos).map((item) => item.id));
+  const pending = new Set(pass ? videos.slice(3).map((item) => item.id) : []);
+  const next = items.map((item) =>
+    notFound.has(item.id)
+      ? { ...item, kind: "notFound" as const, key: null }
+      : gone.has(item.id)
+        ? { ...item, videoGone: true }
+        : swapped.has(item.id)
+          ? { ...item, musicVideo: false }
+          : pending.has(item.id)
+            ? { ...item, swapPending: true }
+            : item,
+  );
+  const library = next.filter((item) => item.kind === "library").slice(0, 2);
+  const repeats = library.map((item, index) => ({ ...item, id: -1 - index }));
+  setPlaylistHealthItems([...next, ...repeats]);
+  const now = Date.now();
+  entrySwaps.set(
+    videos
+      .filter((item) => swapped.has(item.id) && item.song !== null)
+      .map((item, index) => ({
+        entry: item.syncId,
+        playlistId: item.playlistId,
+        playlistName: item.playlistName,
+        video: item.song!,
+        original: { ...item.song!, videoType: "MUSIC_VIDEO_TYPE_ATV" },
+        at: now - index * 3_600_000,
+      })),
+  );
+};
+
+/** Every v2 problem at once: Library videos, the Playlists section and the swaps. */
+const withV2 = async (): Promise<void> => {
+  await withVideos();
+  await withPlaylistProblems();
+};
+
+/** Scrolls the page's list to its Playlists section, as a thumb would. */
+const scrollToPlaylists = async (): Promise<void> => {
+  const heading = await waitForControl(
+    () =>
+      [...document.querySelectorAll<HTMLElement>('[role="heading"]')].find(
+        (node) => node.textContent === "Playlists",
+      ),
+    "Library Health playlists",
+  );
+  // Only the page's own list scrolls: the frame stays where the phone has it.
+  let list = heading.parentElement;
+  while (list !== null && list.scrollHeight <= list.clientHeight + 1) list = list.parentElement;
+  if (list !== null)
+    list.scrollTop += heading.getBoundingClientRect().top - list.getBoundingClientRect().top - 16;
+};
+
+export const LIBRARY_HEALTH_V2_SCENARIOS: readonly UntargetedScenario[] = [
+  scenario(
+    "library-health-v2",
+    PAGE,
+    "Library Health v2: Music Videos among the Library's rows, then Playlists and Swapped Automatically.",
+    withV2,
+  ),
+  scenario(
+    "library-health-v2-playlists",
+    PAGE,
+    "Library Health v2 scrolled to the Playlists section: its own counts, Only Play Online last.",
+    async () => {
+      await withV2();
+      await scrollToPlaylists();
+    },
+  ),
+  scenario(
+    "library-health-v2-pass",
+    PAGE,
+    "The one-time pass over every playlist: Music Videos says it is swapping, some swaps listed.",
+    async () => {
+      await withVideos();
+      await withPlaylistProblems({ pass: true });
+      await scrollToPlaylists();
+    },
+  ),
+  scenario(
+    "library-health-videos",
+    `${PAGE}/videos`,
+    "Music Videos: each video with its length beside the original's, Swap, and Swap N at the bottom.",
+    async () => void (await withVideos()),
+  ),
+  scenario(
+    "library-health-videos-swapping",
+    `${PAGE}/videos`,
+    "Music Videos while swapping: the first downloading the original, the rest queued, Cancel.",
+    async () => {
+      const ids = await withVideos();
+      const { videoSwapRun } = await healthStores();
+      videoSwapRun.set({ status: "running", ids, done: 1 });
+    },
+  ),
+  scenario(
+    "library-health-videos-swapping-page",
+    PAGE,
+    "The page while swapping: Music Videos says Swapping… 1 of 3, Cancel at the bottom.",
+    async () => {
+      const ids = await withVideos();
+      await withPlaylistProblems();
+      const { videoSwapRun } = await healthStores();
+      videoSwapRun.set({ status: "running", ids, done: 1 });
+    },
+  ),
+  scenario(
+    "library-health-videos-swapped",
+    PAGE,
+    "After Swap N for the Original: Music Videos at zero and the toast.",
+    async () => {
+      const ids = await withVideos();
+      await withPlaylistProblems();
+      const { swapForOriginal } = await healthStores();
+      await swapForOriginal(ids);
+    },
+  ),
+  scenario(
+    "library-health-videos-denied",
+    `${PAGE}/videos`,
+    "Android said no to the trash: no video goes, the originals stay, and the toast says so.",
+    async () => {
+      const ids = await withVideos();
+      const { swapForOriginal, trashAnswer } = await healthStores();
+      trashAnswer.allow = false;
+      await swapForOriginal(ids);
+    },
+  ),
+  scenario(
+    "library-health-swapped-list",
+    `${PAGE}/swapped`,
+    "Swapped Automatically: each playlist entry that played a music video, with Undo.",
+    withV2,
+  ),
+  scenario(
+    "library-health-not-found",
+    `${PAGE}/not-found`,
+    "Not Found: each entry with its playlist and Remove, Search N Again on top.",
+    withV2,
+  ),
+  scenario(
+    "library-health-unavailable",
+    `${PAGE}/unavailable`,
+    "Unavailable: entries whose video left YouTube, Find N on top.",
+    withV2,
+  ),
+  scenario(
+    "library-health-repeated",
+    `${PAGE}/repeated`,
+    "Repeated in a Playlist: each song held twice with Keep One, Keep One in All at the bottom.",
+    withV2,
+  ),
+  scenario(
+    "library-health-online-only",
+    `${PAGE}/online-only`,
+    "Only Play Online: each playlist with its count and size, Download, Download All at the bottom.",
+    withV2,
+  ),
+  scenario(
+    "library-health-v2-offline",
+    PAGE,
+    "Library Health v2 offline, scrolled to Playlists: Search Again, Find and Download greyed, Keep One works.",
+    async () => {
+      await withV2();
+      const { healthView } = await healthStores();
+      healthView.update((view) => ({ ...view, online: false }));
+      await scrollToPlaylists();
+    },
+  ),
+  scenario(
+    "library-health-v2-in-order",
+    PAGE,
+    "The Library in order, the playlists not: the sentence, then Playlists, Left as Is and Swapped Automatically.",
+    async () => {
+      const { files } = await readyCount();
+      const { healthCountStore } = await healthStores();
+      const complete = files.map((file, index) => ({
+        ...file,
+        genre: file.genre ?? "Rock",
+        hasLyrics: index >= 2,
+        thumbPath: file.thumbPath ?? "cover",
+        year: file.year ?? 2000,
+        trackNumber: file.trackNumber ?? 1,
+      }));
+      const marks = new Set(complete.slice(0, 2).map((file) => healthMark("lyrics", file)));
+      await withPlaylistProblems();
+      healthCountStore.set({
+        status: "ready",
+        files: complete,
+        health: libraryHealth(complete, marks),
+      });
+    },
+  ),
+];

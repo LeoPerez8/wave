@@ -525,6 +525,7 @@ import {
   selectLibraryLookupSongs,
   selectLibraryHealthSongs,
   selectDuplicateCopyDetails,
+  selectPlaylistHealthRows,
   markVideoAlbumNotFound,
   selectPlayableSongs,
   selectPlayableSongIds,
@@ -806,6 +807,11 @@ export class LibraryStore extends Context.Service<
     readonly duplicateCopyDetails: (
       ids: readonly number[],
     ) => Effect.Effect<ReturnType<typeof selectDuplicateCopyDetails>, LibraryStoreError>;
+    /** Every live playlist entry, as Library Health's Playlists section counts it. */
+    readonly listPlaylistHealthRows: Effect.Effect<
+      ReturnType<typeof selectPlaylistHealthRows>,
+      LibraryStoreError
+    >;
     /**
      * The songs whose genre tag has several values, with every value (the
      * Library files them under the first): what Genre mixes count.
@@ -2504,6 +2510,8 @@ const make = Effect.gen(function* () {
 
     duplicateCopyDetails: (ids) =>
       attempt("read duplicate copies", (db) => selectDuplicateCopyDetails(db, ids)),
+
+    listPlaylistHealthRows: attempt("count playlist health", (db) => selectPlaylistHealthRows(db)),
 
     listSongGenres: attempt("list song genres", (db) => selectSongGenres(db)),
 

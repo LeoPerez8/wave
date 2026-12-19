@@ -1095,6 +1095,10 @@ export const OWN_PRESS: Record<string, Exception> = {
     reason:
       "Library Health's problem row: its count, name and source open the list, beside its own Fix button.",
   },
+  "settings/LibraryHealthPage.tsx#PlaylistProblemRow": {
+    reason:
+      "Library Health's Playlists row: its count, name and line open the list, beside its own button.",
+  },
   "settings/LibraryHealthDuplicates.tsx#DuplicateGroupRows": {
     reason:
       "A duplicate group's head opens it alone, and each copy's row chooses the copy that stays.",

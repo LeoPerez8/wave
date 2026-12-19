@@ -11,7 +11,7 @@ import type { DuplicateMerge } from "./replacementDuplicates.ts";
 import { RECORDING_LENGTH_TOLERANCE_MS } from "./sync.ts";
 
 /** A count on the page, in its order. */
-export type HealthProblem = "cover" | "genre" | "lyrics" | "place" | "duplicates";
+export type HealthProblem = "cover" | "genre" | "lyrics" | "place" | "duplicates" | "videos";
 
 /** The page's rows, top to bottom. */
 export const HEALTH_PROBLEMS: readonly HealthProblem[] = [
@@ -20,6 +20,7 @@ export const HEALTH_PROBLEMS: readonly HealthProblem[] = [
   "lyrics",
   "place",
   "duplicates",
+  "videos",
 ];
 
 /** The problems Fix Songs fixes online. */
@@ -33,6 +34,11 @@ export interface HealthSong extends IndexedTags {
   /** Core's `recordingKey` (album, title, disc and track); null while the Library isn't keyed. */
   readonly recordingKey: string | null;
   readonly durationMs: number;
+  /**
+   * A music video downloaded as a song (its recorded or inferred video type, `isMusicVideo`)
+   * whose original a background search found: Music Videos lists it, and only then.
+   */
+  readonly originalFound?: boolean;
 }
 
 /**
@@ -114,6 +120,7 @@ export const libraryHealth = (
     lyrics: { ids: [] as number[], left: [] as number[] },
     place: { ids: [] as number[], left: [] as number[] },
     duplicates: { ids: [] as number[], left: [] as number[] },
+    videos: { ids: [] as number[], left: [] as number[] },
   };
   const unwell = new Set<number>();
   for (const song of songs) {
@@ -127,6 +134,11 @@ export const libraryHealth = (
         unwell.add(song.id);
       }
     }
+  }
+  for (const song of songs) {
+    if (song.originalFound !== true) continue;
+    counts.videos.ids.push(song.id);
+    unwell.add(song.id);
   }
   const byId = new Map(songs.map((song) => [song.id, song]));
   const duplicates: DuplicateGroup[] = [];
@@ -307,7 +319,16 @@ export const bestCopy = <C extends DuplicateCopy>(
 
 /** What a problem's row says under its name. */
 export type HealthSource =
-  "deezer" | "lrclib" | "bestCopy" | "none" | "notFound" | "fixing" | "queued" | "stopped";
+  | "deezer"
+  | "lrclib"
+  | "bestCopy"
+  | "swap"
+  | "swapping"
+  | "none"
+  | "notFound"
+  | "fixing"
+  | "queued"
+  | "stopped";
 
 /** What a problem's row button does. */
 export type HealthAction = "fix" | "see" | "retry";
@@ -326,6 +347,8 @@ export interface HealthContext {
   readonly lookedUp: readonly HealthProblem[];
   /** A problem whose run stopped after failures in a row (Deezer or LRCLIB didn't answer). */
   readonly stopped: HealthProblem | null;
+  /** Swap for the Original going on over Music Videos. */
+  readonly swapping?: boolean;
 }
 
 /** A problem's row: what it says under its name and its button (null: none). */
@@ -342,6 +365,7 @@ const ONLINE_SOURCE: { readonly [P in HealthProblem]: HealthSource } = {
   lyrics: "lrclib",
   place: "deezer",
   duplicates: "bestCopy",
+  videos: "swap",
 };
 
 /** What [problem]'s row with [count] says and offers in [context]. */
@@ -352,6 +376,10 @@ export const healthRow = (
 ): HealthRow => {
   if (count === 0) return { source: "none", action: null, disabled: false };
   if (problem === "duplicates") return { source: "bestCopy", action: "see", disabled: false };
+  if (problem === "videos")
+    return context.swapping === true
+      ? { source: "swapping", action: null, disabled: false }
+      : { source: "swap", action: "see", disabled: false };
   if (context.run?.fixing.includes(problem) === true)
     return { source: "fixing", action: null, disabled: false };
   if (context.run?.queued.includes(problem) === true)

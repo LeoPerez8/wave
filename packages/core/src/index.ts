@@ -4656,3 +4656,35 @@ export type {
   HealthSource,
   LibraryHealth,
 } from "./libraryHealth.ts";
+export {
+  ORIGINAL_SEARCH_AGAIN_MS,
+  entryVideoType,
+  inferredTrackVideoType,
+  isMusicVideo,
+  originalSearchDue,
+  recordedVideoType,
+  swapsNewestFirst,
+  swapsOnItsOwn,
+  undoEntrySwap,
+} from "./musicVideoSwap.ts";
+export type { EntrySwap, OriginalSearch, VideoType } from "./musicVideoSwap.ts";
+export {
+  PLAYLIST_PROBLEMS,
+  downloadBytesEstimate,
+  playlistHealth,
+  playlistHealthCount,
+  playlistHealthEntry,
+  playlistHealthRow,
+  repeatsToRemove,
+} from "./playlistHealth.ts";
+export type {
+  PlaylistAction,
+  PlaylistEntryRow,
+  PlaylistHealthItem,
+  PlaylistHealth,
+  PlaylistHealthEntry,
+  PlaylistProblem,
+  PlaylistRow,
+  PlaylistSource,
+  RepeatedGroup,
+} from "./playlistHealth.ts";

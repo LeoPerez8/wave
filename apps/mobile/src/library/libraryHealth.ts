@@ -11,8 +11,17 @@ import {
   freedBytes,
   healthFixIds,
   healthMark,
+  inferredTrackVideoType,
+  isMusicVideo,
   libraryHealth,
   liveHealthMarks,
+  playlistHealth,
+  playlistHealthEntry,
+  repeatsToRemove,
+  type EntrySwap,
+  type PlaylistHealth,
+  type PlaylistHealthItem,
+  type RepeatedGroup,
   type DuplicateChoice,
   type DuplicateCopy,
   type HealthProblem,
@@ -107,7 +116,24 @@ export const useHealthOnline = (): boolean => {
   return view.online ?? phone;
 };
 
-const recount = (files: readonly HealthFile[]): void => {
+/**
+ * A Library file that is a music video (its recorded or inferred kind) gets `originalFound`
+ * once the background search found its original ([videoOriginals]): Music Videos counts only
+ * those, so the page never offers a swap it can't make.
+ */
+const withOriginals = (files: readonly HealthFile[]): HealthFile[] => {
+  const found = videoOriginals.get();
+  return files.map((file) => {
+    const video = isMusicVideo(
+      inferredTrackVideoType({ videoType: null, albumless: file.albumless ?? null }),
+    );
+    const originalFound = video && found.has(file.id);
+    return file.originalFound === originalFound ? file : { ...file, originalFound };
+  });
+};
+
+const recount = (read: readonly HealthFile[]): void => {
+  const files = withOriginals(read);
   const live = liveHealthMarks(files, marks.get());
   if (live.size !== marks.get().size) marks.set(live);
   countState.set({ status: "ready", files, health: libraryHealth(files, live) });
@@ -115,6 +141,7 @@ const recount = (files: readonly HealthFile[]): void => {
 
 /** Counts the Library from the index; the page shows the count in place once it's read. */
 export const countLibraryHealth = async (): Promise<void> => {
+  void countPlaylistHealth();
   const files = await appRuntime.runPromise(
     Effect.gen(function* () {
       return yield* (yield* LibraryStore).listLibraryHealthSongs;
@@ -312,3 +339,169 @@ export const healthRun = (
   );
   return { fixing: left.slice(0, 1), queued: left.slice(1) };
 };
+
+// ---------------------------------------------------------------------------
+// Music Videos: Library files that are a music video, swapped for the original by hand
+
+/** An original the background search found for a Library video: its length. */
+export interface FoundOriginal {
+  readonly durationMs: number;
+}
+
+/**
+ * The originals found, by the video's Track id. The search that fills it (the existing source
+ * rule, every 30 days for a miss, within the search allowance) is a ticket of its own; the
+ * canvas sets it.
+ */
+export const videoOriginals = makeExternalStore<ReadonlyMap<number, FoundOriginal>>(new Map());
+
+/** Sets the originals found and counts again. */
+export const setVideoOriginals = (found: ReadonlyMap<number, FoundOriginal>): void => {
+  videoOriginals.set(found);
+  const state = countState.get();
+  if (state.status === "ready") recount(state.files);
+};
+
+/** Swap for the Original going on: the videos it was given and how many are done. */
+export type VideoSwapRun =
+  | { readonly status: "idle" }
+  | { readonly status: "running"; readonly ids: readonly number[]; readonly done: number };
+
+export const videoSwapRun = makeExternalStore<VideoSwapRun>({ status: "idle" });
+
+export const useVideoSwapRun = (): VideoSwapRun =>
+  useSyncExternalStore(videoSwapRun.subscribe, videoSwapRun.get);
+
+export const useVideoOriginals = (): ReadonlyMap<number, FoundOriginal> =>
+  useSyncExternalStore(videoOriginals.subscribe, videoOriginals.get);
+
+/**
+ * Swap for the Original on [ids]: each original downloads through the existing source rule, the
+ * video's plays, star and playlist entries move to it (Core's `duplicateMerge`), and Android is
+ * asked to trash the videos (#2432's request). Denied, the move is undone and the videos stay;
+ * the originals stay in the Library. The download and the move are tickets of their own: the
+ * canvas answers at the edge.
+ */
+export const swapForOriginal = async (ids: readonly number[]): Promise<void> => {
+  const { libraryHealth: copy } = currentLocalisation().strings;
+  videoSwapRun.set({ status: "running", ids, done: 0 });
+  const paths = healthFiles(ids).map((file) => file.path);
+  const allowed = await askToTrash(paths);
+  videoSwapRun.set({ status: "idle" });
+  if (!allowed) {
+    void showToast(copy.videos.nothingDeleted);
+    return;
+  }
+  const gone = new Set(ids);
+  const state = countState.get();
+  if (state.status === "ready") recount(state.files.filter((file) => !gone.has(file.id)));
+  void showToast(copy.videos.swapped(ids.length));
+};
+
+/** Cancel: the video being swapped finishes, the rest stay. */
+export const cancelVideoSwap = (): void => videoSwapRun.set({ status: "idle" });
+
+// ---------------------------------------------------------------------------
+// Playlists: what the playlists hold that doesn't play, plays twice or only online
+
+/** A playlist entry as the section holds it. */
+export interface PlaylistHealthFile extends PlaylistHealthItem {
+  readonly syncId: string;
+  readonly playlistName: string;
+}
+
+export type PlaylistHealthState =
+  | { readonly status: "counting" }
+  | {
+      readonly status: "ready";
+      readonly items: readonly PlaylistHealthFile[];
+      readonly health: PlaylistHealth;
+    };
+
+export const playlistHealthStore = makeExternalStore<PlaylistHealthState>({ status: "counting" });
+
+export const usePlaylistHealth = (): PlaylistHealthState =>
+  useSyncExternalStore(playlistHealthStore.subscribe, playlistHealthStore.get);
+
+/**
+ * What the entries alone don't say: the entries whose video YouTube said is gone, and the music
+ * videos the automatic swap is still on (the pass that ships with it, or a search again). Kept
+ * by the play, download and search paths that learn them, a ticket of their own.
+ */
+export const playlistFacts = makeExternalStore<{
+  readonly gone: ReadonlySet<number>;
+  readonly pending: ReadonlySet<number>;
+}>({ gone: new Set(), pending: new Set() });
+
+const recountPlaylists = (items: readonly PlaylistHealthFile[]): void =>
+  playlistHealthStore.set({ status: "ready", items, health: playlistHealth(items) });
+
+/** Counts [items] as the section's entries; the canvas sets what the snapshot lacks. */
+export const setPlaylistHealthItems = (items: readonly PlaylistHealthFile[]): void =>
+  recountPlaylists(items);
+
+/** Counts the playlists from the index; the section shows it once read. */
+export const countPlaylistHealth = async (): Promise<void> => {
+  const rows = await appRuntime.runPromise(
+    Effect.gen(function* () {
+      return yield* (yield* LibraryStore).listPlaylistHealthRows;
+    }),
+  );
+  const { gone, pending } = playlistFacts.get();
+  recountPlaylists(
+    rows.flatMap((row): PlaylistHealthFile[] => {
+      const item = playlistHealthEntry(row, {
+        gone: gone.has(row.id),
+        pending: pending.has(row.id),
+      });
+      return item === null ? [] : [{ ...item, syncId: row.syncId, playlistName: row.playlistName }];
+    }),
+  );
+};
+
+/** The section's entries with [ids], in playlist order. */
+export const playlistHealthFiles = (ids: readonly number[]): PlaylistHealthFile[] => {
+  const state = playlistHealthStore.get();
+  if (state.status !== "ready") return [];
+  const wanted = new Set(ids);
+  return state.items.filter((item) => wanted.has(item.id));
+};
+
+/** Takes [ids] out of their playlists (to the Graveyard, as Remove from Playlist does). */
+export const removeEntries = (ids: readonly number[]): void => {
+  const state = playlistHealthStore.get();
+  if (state.status !== "ready") return;
+  const gone = new Set(ids);
+  recountPlaylists(state.items.filter((item) => !gone.has(item.id)));
+};
+
+/** Keep One: every repeat but the first of each group leaves its playlist. */
+export const keepOne = (groups: readonly RepeatedGroup[]): void => {
+  const ids = repeatsToRemove(groups);
+  removeEntries(ids);
+  void showToast(currentLocalisation().strings.libraryHealth.playlists.repeatsRemoved(ids.length));
+};
+
+/**
+ * Search Again, Find (another version of the recording) and Download hand the entries to what
+ * already does each (the background fill's search, Download); wiring them is a ticket of its
+ * own, so the canvas leaves the counts as they are.
+ */
+export const searchEntriesAgain = (_ids: readonly number[]): void => {};
+export const findOtherVersions = (_ids: readonly number[]): void => {};
+export const downloadEntries = (_ids: readonly number[]): void => {};
+
+/** A swap the page lists under Swapped Automatically, with its playlist's name. */
+export interface ListedSwap extends EntrySwap {
+  readonly playlistName: string;
+}
+
+/** The playlist entries swapped on their own (synced with the account: a ticket of its own). */
+export const entrySwaps = makeExternalStore<readonly ListedSwap[]>([]);
+
+export const useEntrySwaps = (): readonly ListedSwap[] =>
+  useSyncExternalStore(entrySwaps.subscribe, entrySwaps.get);
+
+/** Undo: the entry plays the video again and the swap never runs on it again. */
+export const undoEntrySwapOf = (entry: string): void =>
+  entrySwaps.update((swaps) => swaps.filter((swap) => swap.entry !== entry));
