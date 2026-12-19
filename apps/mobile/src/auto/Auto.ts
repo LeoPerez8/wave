@@ -9,7 +9,10 @@ import {
   autoPageItems,
   autoPlayList,
   autoPlaylistItem,
+  autoPlaylistsTabItems,
   autoQueueStart,
+  autoSmartPlaylist,
+  autoSmartPlaylistItem,
   autoTrackItems,
   currentEntry,
   decodeAutoMediaId,
@@ -26,6 +29,7 @@ import {
   type AutoTrack,
   type AutoTrackList,
   type AutoTrackListKind,
+  type MadeForYouPlaylist,
   type QueueSong,
   type YtSong,
 } from "@wave/core";
@@ -45,6 +49,9 @@ import {
   type SongRow,
 } from "@wave/client";
 import { sortedPlaylists } from "@/library/playlistOrder";
+import { cardMosaic } from "@/madeForYou/madeForYou";
+import { madeForYouNow } from "@/madeForYou/madeForYouNow";
+import { smartPlaylistsShown } from "@/madeForYou/smartPlaylistsShown";
 import type { AutoPlayback, AutoRequest } from "@/native/wavePlayer";
 import type { PlayerError } from "@/playback/Player";
 import { tapNotificationStar } from "@/playback/notificationStarState";
@@ -118,6 +125,26 @@ const playlistSongs = (entries: readonly PlaylistEntryRow[]): readonly AutoSong[
         : [],
   );
 
+/**
+ * A smart playlist's songs as a track list's: its Library songs with a file
+ * (the car plays no missing song) and its YT Music songs, in its order.
+ */
+const smartSongs = (playlist: MadeForYouPlaylist<SongRow, YtSong>): readonly AutoSong[] =>
+  playlist.songs.flatMap((entry): AutoSong[] =>
+    entry.source === "stream"
+      ? [{ source: "stream", song: entry.song }]
+      : songHasFile(entry.track)
+        ? [{ source: "library", track: entry.track }]
+        : [],
+  );
+
+/** A smart playlist as the car's Playlists tab shows it: its count and its mosaic. */
+const autoSmart = (playlist: MadeForYouPlaylist<SongRow>) => ({
+  id: playlist.id,
+  songCount: playlist.songs.length,
+  thumbPaths: cardMosaic(playlist),
+});
+
 /** A song as Core's track lists need it. A YT Music or unsearched entry has no cached cover to show. */
 const toAutoTrack = (song: AutoSong): AutoTrack => {
   switch (song.source) {
@@ -176,6 +203,8 @@ export const layer = Layer.effect(
   Effect.gen(function* () {
     const store = yield* LibraryStore;
     const queue = yield* Queue;
+    /** Every smart playlist that exists now, worked out when the car asks. */
+    const smartNow = madeForYouNow.pipe(Effect.provideService(LibraryStore, store));
 
     /** Every song of a track list, in the order the app lists them, or null once it's gone. */
     const listSongs: Record<
@@ -200,6 +229,14 @@ export const layer = Layer.effect(
         store
           .getArtist(Number(id), "files")
           .pipe(Effect.map((detail) => (detail === null ? null : fromLibrary(detail.songs)))),
+      // Worked out now; one that isn't here today (a step that left) is gone.
+      smart: (id) =>
+        smartNow.pipe(
+          Effect.map((playlists) => {
+            const playlist = autoSmartPlaylist(playlists, { kind: "smart", id });
+            return playlist === null ? null : smartSongs(playlist);
+          }),
+        ),
     };
 
     const songsOf = (list: AutoTrackList) =>
@@ -223,7 +260,17 @@ export const layer = Layer.effect(
         songsOf({ kind: "home", id }).pipe(Effect.map((songs) => pageOf(songs, page))),
       artistSongs: (id, page) =>
         store.listArtistSongsPage(Number(id), page).pipe(Effect.map(fromLibrary)),
+      // 50 songs at most, but Just arrived: a month's additions, still a short list.
+      smart: (id, page) =>
+        songsOf({ kind: "smart", id }).pipe(Effect.map((songs) => pageOf(songs, page))),
     };
+
+    /** Today's smart playlists, for the Playlists tab: none read while none is shown. */
+    const smartToday = Effect.suspend(() =>
+      smartPlaylistsShown.get().length === 0
+        ? Effect.succeed([])
+        : smartNow.pipe(Effect.map((playlists) => playlists.map(autoSmart))),
+    );
 
     /** [artists] with a cover of theirs, where they have one. */
     const withCovers = <A extends { readonly id: number }>(artists: readonly A[]) =>
@@ -243,12 +290,22 @@ export const layer = Layer.effect(
       switch (source.type) {
         case "albums":
           return store.listAlbumsPage(page).pipe(Effect.map((albums) => albums.map(autoAlbumItem)));
-        // A handful of rows: page the Library's own list, in the order the phone shows it.
+        // A handful of rows: the shown smart playlists, then the Library's own list, in
+        // the order the phone shows them.
         case "playlists":
-          return sortedPlaylists(store).pipe(
-            Effect.map((playlists) =>
-              pageOf(playlists, page).map((row) =>
-                autoPlaylistItem(row, currentLocalisation().strings, ytMusicEnabled()),
+          return Effect.all([smartToday, sortedPlaylists(store)]).pipe(
+            Effect.map(([smart, playlists]) =>
+              pageOf(
+                autoPlaylistsTabItems(
+                  {
+                    smart,
+                    shown: smartPlaylistsShown.get(),
+                    playlists,
+                    ytMusic: ytMusicEnabled(),
+                  },
+                  currentLocalisation().strings,
+                ),
+                page,
               ),
             ),
           );
@@ -308,6 +365,16 @@ export const layer = Layer.effect(
                 ? yield* notFound
                 : autoPlaylistItem(
                     detail.playlist,
+                    currentLocalisation().strings,
+                    ytMusicEnabled(),
+                  );
+            }
+            case "smart": {
+              const playlist = autoSmartPlaylist(yield* smartNow, node.list);
+              return playlist === null
+                ? yield* notFound
+                : autoSmartPlaylistItem(
+                    autoSmart(playlist),
                     currentLocalisation().strings,
                     ytMusicEnabled(),
                   );
