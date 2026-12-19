@@ -13,7 +13,9 @@
  *   credits aside, other version notes kept), with no track number, so a stream
  *   and a file tagged with one meet;
  * - `c:` each credit it was shown with: that title, the artists' names and the
- *   album, for plays from before recording keys (snapshot only).
+ *   album, for plays from before recording keys (snapshot only); none for a
+ *   credit with no title (the placeholder) or no artist, too little to tell
+ *   songs apart by.
  *
  * Linking, from SQL-driven code in batches:
  * 1. `songAliases(candidate)` gives the aliases the candidate offers;
@@ -41,7 +43,7 @@
  * file, else its video, else a YT Music search (`songPlaySource`).
  */
 
-import { UNKNOWN_ALBUM, albumKey } from "./library.ts";
+import { UNKNOWN_ALBUM, UNKNOWN_SONG_TITLE, albumKey } from "./library.ts";
 import { normalizeSearchText } from "./search.ts";
 import { RECORDING_LENGTH_TOLERANCE_MS } from "./sync.ts";
 import { artistNames, recordingMatchTitle, songSearchQuery } from "./ytMusic.ts";
@@ -111,14 +113,19 @@ export const songAliases = (candidate: SongCandidate): string[] => {
     if (videoId !== "") aliases.push(videoAlias(videoId));
   }
   if (candidate.recordingKey) aliases.push(recordingKeyAlias(candidate.recordingKey));
-  const title = recordingMatchTitle(candidate.title ?? "");
+  // A play whose snapshot kept no title (the placeholder) names no recording to meet.
+  const title =
+    candidate.title === UNKNOWN_SONG_TITLE ? "" : recordingMatchTitle(candidate.title ?? "");
   if (title !== "") {
     const album = albumOf(candidate.album);
     if (candidate.albumArtist !== null && candidate.albumArtist !== undefined) {
       aliases.push(`r:${albumKey(album, candidate.albumArtist)}${SEPARATOR}${title}`);
     }
+    // A credit with no artist is too little to tell songs apart by.
     const artists = [...new Set(artistNames(candidate.artist ?? ""))].sort().join(",");
-    aliases.push(`c:${title}${SEPARATOR}${artists}${SEPARATOR}${normalizeSearchText(album)}`);
+    if (artists !== "") {
+      aliases.push(`c:${title}${SEPARATOR}${artists}${SEPARATOR}${normalizeSearchText(album)}`);
+    }
   }
   return [...new Set(aliases)];
 };

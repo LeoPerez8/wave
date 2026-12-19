@@ -2189,8 +2189,10 @@ const make = Effect.gen(function* () {
   });
   // Every file and play has its song (#2468): the migration links them all, and this links
   // whatever a write left without one: a pass over the files and an indexed read otherwise.
+  // A pull's plays left unlinked (the app closed before its sync linked them) link in one
+  // commit, not one per statement.
   yield* Effect.try({
-    try: () => linkSongs(db),
+    try: () => db.transaction((tx) => linkSongs(tx)),
     catch: (cause) => new LibraryStoreError({ operation: "link the Library's songs", cause }),
   });
   yield* Effect.tryPromise({
