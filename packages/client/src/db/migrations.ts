@@ -10,6 +10,7 @@
 import type { LibraryDatabase } from "./database.ts";
 import { mKeptPlayTotals, mQuietKeptTriggers } from "./keptTotalsMigration.ts";
 import { recoverLeftCredits } from "./leftCredits.ts";
+import { buildSongs, mSongs } from "./songsMigration.ts";
 import { recoverStreams } from "./streamedCounter.ts";
 
 const m0000 = `
@@ -1869,6 +1870,7 @@ type Step = (db: LibraryDatabase) => void;
 const steps: Readonly<Record<string, { readonly before?: Step; readonly after?: Step }>> = {
   "0084_stream_history": { before: recoverStreams },
   "0085_left_credits": { after: recoverLeftCredits },
+  "0086_songs": { after: buildSongs },
 };
 
 export default {
@@ -2001,6 +2003,7 @@ export default {
       { idx: 83, when: 1_798_977_600_000, tag: "0083_release_answers", breakpoints: true },
       { idx: 84, when: 1_799_064_000_000, tag: "0084_stream_history", breakpoints: true },
       { idx: 85, when: 1_799_150_400_000, tag: "0085_left_credits", breakpoints: true },
+      { idx: 86, when: 1_799_236_800_000, tag: "0086_songs", breakpoints: true },
     ],
   },
   migrations: {
@@ -2090,5 +2093,6 @@ export default {
     m0083,
     m0084,
     m0085,
+    m0086: mSongs,
   },
 };

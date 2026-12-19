@@ -26,6 +26,7 @@ import { settlePlayWrite } from "./keptPlayTotals.ts";
 import type { LibraryDatabase } from "./database.ts";
 import { removeDislikes } from "./dislikes.ts";
 import * as schema from "./schema.ts";
+import { linkToSong, songOfTrack, streamCandidate } from "./songs.ts";
 import { playRecordingKey, stamped } from "./sync.ts";
 import { selectAlbums } from "./albums.ts";
 import { streamedSongsOf } from "./streamedSongs.ts";
@@ -124,22 +125,32 @@ export const recordPlay = (
             .where(eq(tracks.id, Number(play.trackId)))
             .get()
         : undefined;
+    const streamedKey =
+      videoId === null
+        ? null
+        : recordingKey({
+            title: streamedSong!.title,
+            album: streamedSong!.album,
+            albumArtist: streamedSong!.artists[0] ?? "",
+            discNumber: null,
+            trackNumber: null,
+          });
+    // The play's song: its file's, or the one its stream links to (Core's rules).
+    const songId =
+      videoId === null
+        ? songOfTrack(tx, Number(play.trackId))
+        : (() => {
+            const { candidate, credit } = streamCandidate(streamedSong!, streamedKey);
+            return linkToSong(tx, candidate, credit).songId;
+          })();
     const id = tx
       .insert(playEvents)
       .values({
         trackId: videoId === null ? Number(play.trackId) : null,
         videoId,
         streamedSong: videoId === null ? null : streamedSong,
-        recordingKey:
-          videoId === null
-            ? playRecordingKey(Number(play.trackId))
-            : recordingKey({
-                title: streamedSong!.title,
-                album: streamedSong!.album,
-                albumArtist: streamedSong!.artists[0] ?? "",
-                discNumber: null,
-                trackNumber: null,
-              }),
+        songId,
+        recordingKey: videoId === null ? playRecordingKey(Number(play.trackId)) : streamedKey,
         startedAt: play.startedAt,
         snapshot:
           videoId !== null

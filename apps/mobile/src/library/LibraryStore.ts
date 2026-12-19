@@ -540,6 +540,7 @@ import {
   type ArtistPlays,
 } from "@wave/client/db/stats";
 import { streamedSongsRead, streamedSongsSteps } from "@wave/client/db/streamedSongs";
+import { linkSongs } from "@wave/client/db/songs";
 import { keyRecordings, stampLook, stampLooksKept, stampPreference } from "@wave/client/db/sync";
 import {
   filesGone,
@@ -2183,6 +2184,12 @@ const make = Effect.gen(function* () {
   yield* Effect.try({
     try: () => keyRecordings(db),
     catch: (cause) => new LibraryStoreError({ operation: "key the Library's songs", cause }),
+  });
+  // Every file and play has its song (#2468): the migration links them all, and this links
+  // whatever a write left without one: a pass over the files and an indexed read otherwise.
+  yield* Effect.try({
+    try: () => linkSongs(db),
+    catch: (cause) => new LibraryStoreError({ operation: "link the Library's songs", cause }),
   });
   yield* Effect.tryPromise({
     try: () => backfillRecordingTitles(db),

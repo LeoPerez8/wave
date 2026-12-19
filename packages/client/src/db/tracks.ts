@@ -16,6 +16,7 @@ import { decodedValues } from "./offThreadReads.ts";
 import { leavingSong, leavingSongColumns } from "./leavingSong.ts";
 import { storedMatchTitle } from "./playlistMatchTitles.ts";
 import * as schema from "./schema.ts";
+import { keepLeavingCredits, linkFileSongs, unlinkedTracks } from "./songs.ts";
 
 /** The ids in a `group_concat` of them ("3,7"), in order; none for null. */
 export const idList = (value: unknown): number[] =>
@@ -422,7 +423,7 @@ export const selectKnownFiles = (db: LibraryDatabase, roots: readonly string[]) 
  * playlist entries still holding them (keep those first where they stay,
  * `keepPlaylistEntries`). Their play history stays, and keeps each track's
  * album and every artist its credit names, so Stats still credits them (see
- * `play_events.album_id` and `deleted_track_artists`). Run it in the
+ * `play_events.album_id`, and the artists their songs keep: `keepLeavingCredits`). Run it in the
  * transaction that prunes what the tracks leave empty.
  */
 export const deleteTracks = (db: LibraryDatabase, paths: readonly string[]): void => {
@@ -473,7 +474,7 @@ const keepMemberEntries = (db: LibraryDatabase, which: SQL): void => {
 
 /** Deletes the tracks [which] picks (a chunk's worth), keeping what their plays need. */
 const deleteTracksWhere = (db: LibraryDatabase, which: SQL): void => {
-  const { tracks, playEvents, trackArtists, deletedTrackArtists } = schema;
+  const { tracks, playEvents } = schema;
   const leaving = db.select({ id: tracks.id }).from(tracks).where(which);
   db.update(playEvents)
     .set({
@@ -481,24 +482,10 @@ const deleteTracksWhere = (db: LibraryDatabase, which: SQL): void => {
     })
     .where(inArray(playEvents.trackId, leaving))
     .run();
-  db.insert(deletedTrackArtists)
-    .select(
-      db
-        .select({
-          trackId: trackArtists.trackId,
-          artistId: trackArtists.artistId,
-          position: trackArtists.position,
-        })
-        .from(trackArtists)
-        .where(
-          and(
-            inArray(trackArtists.trackId, leaving),
-            inArray(trackArtists.trackId, db.select({ id: playEvents.trackId }).from(playEvents)),
-          ),
-        ),
-    )
-    .onConflictDoNothing()
-    .run();
+  // Their plays keep counting for the artists and album their songs keep.
+  const ids = leaving.all().map((row) => row.id);
+  linkFileSongs(db, unlinkedTracks(db, ids));
+  keepLeavingCredits(db, ids);
   keepMemberEntries(db, which);
   // An entry no longer goes with its track by itself (migration 0056).
   db.delete(schema.playlistItems).where(inArray(schema.playlistItems.trackId, leaving)).run();
