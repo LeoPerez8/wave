@@ -464,15 +464,15 @@ export { fixSongsRun };
  * scenarios, since the browser has no Android to ask.
  */
 export const trashRequest = {
-  ask: (paths: readonly string[]): Promise<TrashAnswer> =>
-    WaveNative.trashFiles(paths).then(
-      // An older APK, or the canvas, has no answer: nothing is trashed.
-      (answer) => answer ?? "failed",
-      (error: unknown) => {
-        appLog("warn", TAG, `Couldn't ask Android to trash duplicates: ${String(error)}`);
-        return "failed";
-      },
-    ),
+  ask: async (paths: readonly string[]): Promise<TrashAnswer> => {
+    try {
+      // An APK from before the trash request, or the canvas, has no answer: nothing is trashed.
+      return (await WaveNative.trashFiles(paths)) ?? "failed";
+    } catch (error) {
+      appLog("warn", TAG, `Couldn't ask Android to trash duplicates: ${String(error)}`);
+      return "failed";
+    }
+  },
 };
 
 /**
