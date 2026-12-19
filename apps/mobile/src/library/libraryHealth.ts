@@ -15,11 +15,12 @@ import {
   freedBytes,
   healthAfterChange,
   healthFixStarted,
-  healthMark,
   healthPatch,
   healthRunEnded,
   libraryHealth,
   liveHealthMarks,
+  markHealth,
+  unmarkHealth,
   type DuplicateChoice,
   type DuplicateCopy,
   type HealthProblem,
@@ -34,13 +35,13 @@ import type { AlbumRow, SongRow } from "@wave/client";
 
 import { makeExternalStore } from "@wave/client/externalStore";
 import { whenFree } from "@/lib/backgroundWork";
-import { persistedSetting } from "@/lib/persistedSetting";
 import { appLog } from "@/log/appLog";
 import { currentLocalisation } from "@/localisation/localisation";
 import { showToast } from "@/overlay/toast";
 import { connectivityNow, subscribeConnectivity } from "@/native/waveNative";
 
 import { fixSongs, fixSongsRun, onFixSongsRunEnd } from "./findLyricsAndGenre";
+import { healthMarks as marks } from "./healthMarks";
 import { onLibraryChange, onScanFinished } from "./libraryChanges";
 import { scanState } from "./LibraryScan";
 import { LibraryStore } from "./LibraryStore";
@@ -89,20 +90,6 @@ const countState = makeExternalStore<HealthCountState>({ status: "counting", tot
 
 /** The count as the page reads it; the canvas sets it for states the snapshot lacks. */
 export const healthCountStore = countState;
-
-/** Leave as is (`healthMark`), kept on the phone; the account sync keys them by recording. */
-const marks = persistedSetting<ReadonlySet<string>>({
-  key: "health.ignored",
-  read: (stored) => {
-    try {
-      const list: unknown = JSON.parse(stored ?? "[]");
-      return new Set(Array.isArray(list) ? list.filter((m) => typeof m === "string") : []);
-    } catch {
-      return new Set();
-    }
-  },
-  write: (value) => (value.size === 0 ? null : JSON.stringify([...value])),
-});
 
 /**
  * The page's state around the runs it starts (Core's `HealthRunState`), the phone's network
@@ -343,9 +330,11 @@ export const healthFiles = (ids: readonly number[]): HealthFile[] => {
   return state.files.filter((file) => wanted.has(file.id));
 };
 
-const setMarks = (change: (current: Set<string>) => void): void => {
-  const next = new Set(marks.get());
-  change(next);
+/**
+ * Keeps [next] marks and counts again from the files in memory: the lists' rows already hold
+ * every song a mark moves between a problem and Left as Is (`rowIds`), so nothing is read.
+ */
+const setMarks = (next: ReadonlySet<string>): void => {
   marks.set(next);
   const state = countState.get();
   if (state.status === "ready")
@@ -354,24 +343,12 @@ const setMarks = (change: (current: Set<string>) => void): void => {
 
 /** Leave as is: [ids] stop counting for [problem], their files untouched. */
 export const leaveAsIs = (problem: HealthProblem, ids: readonly number[]): void =>
-  setMarks((next) => {
-    for (const file of healthFiles(ids)) next.add(healthMark(problem, file));
-  });
+  setMarks(markHealth(marks.get(), problem, healthFiles(ids)));
 
 /** Undo: every problem [id] was left as is for counts again. */
-export const undoLeaveAsIs = (id: number): void =>
-  setMarks((next) => {
-    const [file] = healthFiles([id]);
-    if (file === undefined) return;
-    for (const problem of HEALTH_PROBLEMS) next.delete(healthMark(problem, file));
-  });
-
-/** The songs left as they are, with the problems each was left for. */
-export const leftAsIs = (health: LibraryHealth): Map<number, HealthProblem[]> => {
-  const left = new Map<number, HealthProblem[]>();
-  for (const problem of HEALTH_PROBLEMS)
-    for (const id of health.counts[problem].left) left.set(id, [...(left.get(id) ?? []), problem]);
-  return left;
+export const undoLeaveAsIs = (id: number): void => {
+  const [file] = healthFiles([id]);
+  if (file !== undefined) setMarks(unmarkHealth(marks.get(), file));
 };
 
 /**

@@ -117,6 +117,8 @@ const OPENED_WITH_NOTHING: OpenedWith = {};
 /** How a menu was opened. */
 export interface MenuOptions {
   readonly extraEntries?: readonly MenuChoice[] | undefined;
+  /** Entries that end the menu, after More's (Library Health's Leave as Is; Core's `menuLayout`). */
+  readonly lastEntries?: readonly MenuChoice[] | undefined;
   /** The list it was opened from can select: the menu offers Select, which calls this. */
   readonly onSelect?: (() => void) | undefined;
   /** The song is the one playing: Core builds its playing-song card action plan. */
@@ -178,6 +180,7 @@ const openActions = (
               target={target}
               close={close}
               extraEntries={options.extraEntries}
+              lastEntries={options.lastEntries}
               onSelect={options.onSelect}
               playing={options.playing}
               opened={opened}
@@ -221,6 +224,7 @@ const openSongActions = (
             target={target}
             actions={actions}
             extraEntries={options.extraEntries}
+            lastEntries={options.lastEntries}
             playing={options.playing === true}
             playingTarget={options.playingTarget ?? null}
             playingCard={options.playingCard ?? "full"}
@@ -658,6 +662,16 @@ function useDownloadSlotRows(
   );
 }
 
+/** [entries] that close the menu before they run. */
+const closing = (entries: readonly MenuChoice[], close: () => void): MenuChoice[] =>
+  entries.map((entry) => ({
+    ...entry,
+    onPress: () => {
+      close();
+      entry.onPress();
+    },
+  }));
+
 /** A waiting row's tap: it does nothing until its slot settles. */
 const waiting = (): void => undefined;
 
@@ -669,6 +683,7 @@ function SongActionsMenu({
   target,
   actions,
   extraEntries = NO_DOWNLOADS,
+  lastEntries = NO_DOWNLOADS,
   playing = false,
   playingTarget,
   playingCard,
@@ -677,6 +692,7 @@ function SongActionsMenu({
   target: ActionItems;
   actions: readonly ActionEntry[];
   extraEntries?: readonly MenuChoice[] | undefined;
+  lastEntries?: readonly MenuChoice[] | undefined;
   playing?: boolean | undefined;
   playingTarget: PlayingSongTarget | null;
   playingCard: PlayingCard;
@@ -737,13 +753,8 @@ function SongActionsMenu({
     <ItemMenuCard
       target={target}
       actions={actions}
-      extraEntries={extraEntries.map((entry) => ({
-        ...entry,
-        onPress: () => {
-          close();
-          entry.onPress();
-        },
-      }))}
+      extraEntries={closing(extraEntries, close)}
+      lastEntries={closing(lastEntries, close)}
       play={(shuffle) => {
         close();
         playTarget(target, shuffle);
@@ -766,9 +777,11 @@ function ActionsMenu({
   opened = OPENED_WITH_NOTHING,
   playing,
   extraEntries = [],
+  lastEntries = NO_DOWNLOADS,
 }: {
   target: ActionItems;
   extraEntries?: readonly MenuChoice[] | undefined;
+  lastEntries?: readonly MenuChoice[] | undefined;
   close: () => void;
   onSelect: (() => void) | undefined;
   /** The song is the one playing: Core builds its playing-song card action plan. */
@@ -818,16 +831,8 @@ function ActionsMenu({
       sectionSongs={sectionSongs}
       actions={actions}
       downloads={downloads}
-      extraEntries={[
-        ...followEntries,
-        ...extraEntries.map((entry) => ({
-          ...entry,
-          onPress: () => {
-            close();
-            entry.onPress();
-          },
-        })),
-      ]}
+      extraEntries={[...followEntries, ...closing(extraEntries, close)]}
+      lastEntries={closing(lastEntries, close)}
       play={(shuffle) => {
         close();
         playTarget(target, shuffle);
@@ -847,6 +852,7 @@ function ItemMenuCard({
   actions,
   downloads = NO_DOWNLOADS,
   extraEntries = NO_DOWNLOADS,
+  lastEntries = NO_DOWNLOADS,
   play,
 }: {
   target: ActionItems;
@@ -856,6 +862,8 @@ function ItemMenuCard({
   /** A playlist's download entries; none for other targets. */
   downloads?: readonly MenuChoice[];
   extraEntries?: readonly MenuChoice[];
+  /** Entries that end the menu (`MenuOptions.lastEntries`). */
+  lastEntries?: readonly MenuChoice[];
   /** A collection's Play ([shuffle] false) and Shuffle: closes the menu and plays it. */
   play: (shuffle: boolean) => void;
 }) {
@@ -865,7 +873,10 @@ function ItemMenuCard({
   const sheet = menuSheet(
     target.kind,
     orderMenuEntries<MenuChoice>(actions, downloads, extraEntries),
-    { play: { run: play, shuffleLabel: strings.itemActions.playLabels.shuffle } },
+    {
+      play: { run: play, shuffleLabel: strings.itemActions.playLabels.shuffle },
+      last: lastEntries,
+    },
   );
 
   return (
