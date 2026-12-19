@@ -97,6 +97,7 @@ v1 delivers the core player and library. v2 adds the advanced audio and library-
 ### Browsing (Library tab)
 
 12. As a user, I want the Library tab to list Playlists, Artists, Albums, Songs, Genres and Favorites as entry rows like Apple Music, so that I can browse the way I think.
+    **Only what holds something (#2452).** An entry counting 0 (Artists, Albums, Songs, Genres, Favorites) is hidden, and comes back by itself once it holds something; Playlists always shows (Core's `shownLibrarySections`). Home's "Nothing here yet" and the Library's "No music found" with "Choose music folder" show only when there is nothing to show: no song, playlist, play (streamed included), favourite or followed artist, with YT Music off (Core's `nothingToShow`; until each count answers, they don't show). Someone who only streams gets Home's sections and the Library's rows instead, and chooses a music folder in Settings › Music folders.
 13. As a user, I want albums shown as an artwork grid with title and album artist, so that I can browse visually, and a Favorites pill that leaves only the albums with a favorite song.
 14. As a user, I want artists sorted alphabetically ignoring leading "The"/"A"/"An" and accents, so that sorting matches my expectations, and a Favorites pill that leaves only the artists with a favorite song.
 15. As a user, I want an album screen with its cover (232 dp, centred, #2369), title, album artist, year, genre, track list ordered by disc and track number, and Play / Shuffle buttons, so that I can play an album properly.

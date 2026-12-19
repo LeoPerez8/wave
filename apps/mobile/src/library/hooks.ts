@@ -258,10 +258,6 @@ export const readCollectionSongs = (
 ): Promise<readonly SongRow[]> => appRuntime.runPromise(collectionSongsQuery(kind, id).read);
 
 const listSongs = storeQuery("songs", TRACKS, (store) => store.listSongs);
-const countTracks = storeQuery("trackCount", TRACKS, (store) => store.countTracks);
-
-/** Number of tracks in the library, or null before the first count arrives. */
-export const useTrackCount = (): number | null => useLibraryQuery<number | null>(countTracks, null);
 
 /** What the Library entries count: songs, playlists and Favorites. */
 const COUNTED: LibraryReads = { tracks: true, playlists: true, favorites: true };
@@ -557,7 +553,7 @@ export const useHome = (): HomeSections | undefined => {
     : (home as HomeSections);
 };
 
-const readListeningSums = storeQuery(
+export const readListeningSums = storeQuery(
   "listeningSums",
   { tracks: true, plays: true },
   (store) => store.listeningSums,
@@ -625,7 +621,6 @@ export const readyLibraryQueries: readonly LibraryQuery<unknown>[] = [
   listMissingSongs,
   listRoots,
   listExcludedFolders,
-  countTracks,
   // The Library's shelf shows Home's sections from Home's reads (#1353 keeps Home's own).
   readHomeAdded,
   readHomePlays,
