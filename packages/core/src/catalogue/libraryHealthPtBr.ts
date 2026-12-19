@@ -48,6 +48,8 @@ export const libraryHealthPtBr: typeof libraryHealthEn = {
   leftCount: (n) => songs(n),
   undo: "Desfazer",
   undoFor: (title) => `Desfazer Deixar como está de “${title}”`,
+  leftLine: (problems, artist) =>
+    [...problems.map((problem) => libraryHealthPtBr.problems[problem]), artist].join(" · "),
   listLine: {
     cover: (n, albums) =>
       `${songs(n)} em ${count(albums)} ${plural("pt-BR", albums, { one: "álbum", other: "álbuns" })}`,

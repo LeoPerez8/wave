@@ -1,4 +1,5 @@
 import { formatNumber } from "../formatting.ts";
+import type { HealthProblem } from "../libraryHealth.ts";
 import { plural } from "../plural.ts";
 
 const count = (n: number): string => formatNumber("en", n);
@@ -59,6 +60,9 @@ export const libraryHealthEn = {
   leftCount: (n: number) => songs(n),
   undo: "Undo",
   undoFor: (title: string) => `Undo Leave as Is for “${title}”`,
+  /** A song's line in Left as Is: the problems it was left for first, then its artist. */
+  leftLine: (problems: readonly HealthProblem[], artist: string) =>
+    [...problems.map((problem) => libraryHealthEn.problems[problem]), artist].join(" · "),
   /** A problem's list: the line under its title. */
   listLine: {
     cover: (n: number, albums: number) =>
