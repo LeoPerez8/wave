@@ -285,9 +285,13 @@ function* summedSteps(
 export interface MixStreamedRow {
   readonly videoId: string;
   readonly recordingKey: string | null;
-  /** The Library song its plays are now, or null. */
+  /** The Library file its song shows as, or null. */
   readonly trackId: number | null;
-  /** That Library song's artists ([id, sort]), credit order. */
+  /**
+   * The Library artists ([id, sort]) its song's own credit names, credit order: a file's, or
+   * those a song with no file left keeps. None for a streamed song with no file: [song]'s are
+   * resolved.
+   */
   readonly credits: readonly (readonly [number, string])[];
   readonly plays: number;
   readonly countedPlays: number;
@@ -315,9 +319,12 @@ export interface MixStreamedTotals {
   readonly artists: ReadonlyMap<number | string, MixCreditedArtist>;
 }
 
-/** Whether [rows]' counted plays credit a streamed song that isn't the Library's: they need its artists. */
+/** Whether a row's song has a credit of its own: a file, or one a song with no file kept. */
+const ownCredit = (row: MixStreamedRow): boolean => row.trackId !== null || row.credits.length > 0;
+
+/** Whether [rows]' counted plays credit a streamed song with no credit of its own: they need its artists. */
 export const streamedRowsNeedArtists = (rows: readonly MixStreamedRow[]): boolean =>
-  rows.some((row) => row.countedPlays > 0 && row.trackId === null && row.song !== null);
+  rows.some((row) => row.countedPlays > 0 && !ownCredit(row) && row.song !== null);
 
 /**
  * The streamed plays' part of the mix inputs: their songs, their recording keys, and their
@@ -365,8 +372,9 @@ export function* mixStreamedTotalsSteps(
         listenedMs: (previous?.listenedMs ?? 0) + row.countedListenedMs,
         latestPlayAt: Math.max(previous?.latestPlayAt ?? -Infinity, row.latestPlayAt),
       });
-      for (const [id, key] of row.credits) credit(id, key, row);
-    } else if (row.song !== null && artistsOf !== null)
+    }
+    if (ownCredit(row)) for (const [id, key] of row.credits) credit(id, key, row);
+    else if (row.song !== null && artistsOf !== null)
       for (const artist of artistsOf(row.song))
         credit(artist.id, sortKey(artist.name), row, artist.name);
   }

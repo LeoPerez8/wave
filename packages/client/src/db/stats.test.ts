@@ -476,6 +476,11 @@ describe("Per-album, per-track-artist play totals", () => {
 
 const byTrack = (rows: readonly SongListening[]) => rows.toSorted((a, b) => a.trackId - b.trackId);
 
+/** The id a song with no file left goes by in its listening: its song's, negated. */
+const noFileId = (trackId: number): number =>
+  -db.get<{ id: number }>(sql`SELECT song_id AS "id" FROM song_files WHERE track_id = ${trackId}`)
+    .id;
+
 describe("Per-song listening over all time", () => {
   test("sum every play's time, the counted plays and the latest play, with the song's artists", () => {
     const so = addTrack(db, { title: "So What", artist: "Miles Davis" });
@@ -514,7 +519,7 @@ describe("Per-song listening over all time", () => {
 
     assert.deepEqual(songListening(db), [
       {
-        trackId: gone,
+        trackId: noFileId(gone),
         artistIds: [artistId],
         inLibrary: false,
         countedPlays: 2,
@@ -538,8 +543,8 @@ describe("Per-song listening over all time", () => {
     assert.deepEqual(
       byTrack(songListening(db)).map((song) => [song.trackId, song.artistIds, song.inLibrary]),
       [
+        [noFileId(gone), [artistNamed("Ariana Grande"), artistNamed("Social House")], false],
         [motive, [artistNamed("Ariana Grande"), artistNamed("Doja Cat")], true],
-        [gone, [artistNamed("Ariana Grande"), artistNamed("Social House")], false],
       ],
     );
   });
@@ -551,7 +556,7 @@ describe("Per-song listening over all time", () => {
 
     assert.deepEqual(songListening(db), [
       {
-        trackId: gone,
+        trackId: noFileId(gone),
         artistIds: [],
         inLibrary: false,
         countedPlays: 1,
@@ -783,9 +788,10 @@ describe("One artist's plays", () => {
     const plans = queries.flatMap((query) => query.plan);
     for (const index of [
       "track_artists_artist_idx",
-      // A deleted song's artists, by its song's credit (the `deleted_track_artists` view).
+      // A deleted song's artists, by the credit its song keeps.
       "song_artists_key_idx",
-      "play_events_track_idx",
+      // Each song's file, by its song.
+      "song_files_song_idx",
     ]) {
       assert.ok(
         plans.some((step) => step.startsWith("SEARCH") && step.includes(index)),
@@ -809,7 +815,8 @@ describe("One artist's plays", () => {
       after.queries.map((query) => query.rows),
       before.queries.map((query) => query.rows),
     );
-    assert.equal(after.queries.length, 3);
+    // The songs crediting the artist, their files, credits and totals, and their titles.
+    assert.equal(after.queries.length, 7);
   });
 });
 

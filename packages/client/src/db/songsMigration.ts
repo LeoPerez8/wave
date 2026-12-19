@@ -1,23 +1,63 @@
 /**
- * Migration `0086_songs` (#2468, #2470): plays point at songs (`songs.ts`). It makes the song
- * tables and `play_events.song_id`, and its step (`buildSongs`) links every Library file and
+ * Migration `0086_songs` (#2468, #2470, #2471): plays point at songs (`songs.ts`). It makes the
+ * song tables and `play_events.song_id`, and its step (`buildSongs`) links every Library file and
  * play once, in bounded time. It removes #2465's patches (`left_artist_credits`, `left_albums`,
- * their triggers, `deleted_track_artists`): a deleted file's plays keep their credit through
- * their song.
+ * their triggers, `deleted_track_artists`, `play_events.album_id`): a deleted file's plays keep
+ * their credit through their song.
  *
- * Until the readers read songs (#2471), `deleted_track_artists` stays as a view over the
- * songs of deleted files (`song_files`) and their artists (`song_artists`) by artist key, so an
- * artist that leaves the Library and comes back gets the plays back by itself; a trigger owes
- * the kept totals of those files when it does. An album that comes back takes the plays of
- * deleted files whose song is on it (`song_album_back`), as `restore_album` did.
+ * Every reader counts songs: `song_totals` keeps each song's all-time plays (it replaces
+ * `play_totals`, by file, and `streamed_totals`, by video), and the kept totals count by song
+ * (`mKeptTotalsBySong`).
  */
 import { sql } from "drizzle-orm";
 
 import type { LibraryDatabase } from "./database.ts";
+import { mKeptTotalsBySong } from "./keptTotalsMigration.ts";
 import { linkSongs } from "./songs.ts";
 
-/** Kept totals: the songs [where] picks owe their credits (as `keptTotalsMigration.ts`'s `owe`). */
-const owe = (where: string) => `UPDATE played_songs SET state = 1 WHERE +state = 2 AND (${where});`;
+/** `song_totals`' columns, in the order `SONG_TOTALS` sums them. */
+const SONG_TOTALS_COLUMNS = `song_id, plays, counted_plays, listened_ms, counted_listened_ms,
+  last_played_at, last_counted_at`;
+
+/** Each song's totals summed from its plays, as the triggers keep them. */
+export const SONG_TOTALS = `SELECT song_id, count(*), sum(CASE WHEN counted THEN 1 ELSE 0 END),
+    sum(listened_ms), sum(CASE WHEN counted THEN listened_ms ELSE 0 END), max(started_at),
+    max(CASE WHEN counted THEN started_at END)
+  FROM play_events WHERE song_id IS NOT NULL GROUP BY song_id`;
+
+/** Adds the play [row] to its song's totals. */
+const addPlay = (row: string) => `
+  INSERT INTO song_totals (${SONG_TOTALS_COLUMNS})
+    SELECT ${row}.song_id, 1, CASE WHEN ${row}.counted THEN 1 ELSE 0 END, ${row}.listened_ms,
+      CASE WHEN ${row}.counted THEN ${row}.listened_ms ELSE 0 END, ${row}.started_at,
+      CASE WHEN ${row}.counted THEN ${row}.started_at END
+    WHERE ${row}.song_id IS NOT NULL
+    ON CONFLICT (song_id) DO UPDATE SET plays = plays + 1,
+      counted_plays = counted_plays + excluded.counted_plays,
+      listened_ms = listened_ms + excluded.listened_ms,
+      counted_listened_ms = counted_listened_ms + excluded.counted_listened_ms,
+      last_played_at = max(last_played_at, excluded.last_played_at),
+      last_counted_at = coalesce(max(last_counted_at, excluded.last_counted_at),
+        last_counted_at, excluded.last_counted_at);`;
+
+/**
+ * Takes the play [row] out of its song's totals: its difference, not the song summed again, so
+ * moving a song's plays (a merge) costs each play a few indexed steps, not the song's plays
+ * squared (#2466). The latest play is looked up again only when [row] was it.
+ */
+const removePlay = (row: string) => `
+  DELETE FROM song_totals WHERE song_id = ${row}.song_id AND plays <= 1;
+  UPDATE song_totals SET plays = plays - 1,
+    counted_plays = counted_plays - (CASE WHEN ${row}.counted THEN 1 ELSE 0 END),
+    listened_ms = listened_ms - ${row}.listened_ms,
+    counted_listened_ms = counted_listened_ms - (CASE WHEN ${row}.counted THEN ${row}.listened_ms ELSE 0 END),
+    last_played_at = CASE WHEN ${row}.started_at < last_played_at THEN last_played_at
+      ELSE coalesce((SELECT max(started_at) FROM play_events WHERE song_id = ${row}.song_id), 0) END,
+    last_counted_at = CASE WHEN NOT ${row}.counted OR ${row}.started_at < last_counted_at
+      THEN last_counted_at
+      ELSE (SELECT started_at FROM play_events WHERE song_id = ${row}.song_id AND counted
+        ORDER BY started_at DESC LIMIT 1) END
+  WHERE song_id = ${row}.song_id;`;
 
 export const mSongs = `
 CREATE TABLE \`songs\` (
@@ -34,6 +74,8 @@ CREATE TABLE \`songs\` (
 );
 --> statement-breakpoint
 CREATE INDEX \`songs_album_key_idx\` ON \`songs\` (\`album_key\`) WHERE \`album_key\` IS NOT NULL;
+--> statement-breakpoint
+CREATE INDEX \`songs_stream_idx\` ON \`songs\` (\`id\`) WHERE \`credit_source\` = 'stream';
 --> statement-breakpoint
 CREATE TABLE \`song_aliases\` (
 	\`alias\` text NOT NULL,
@@ -62,7 +104,7 @@ CREATE INDEX \`song_files_song_idx\` ON \`song_files\` (\`song_id\`);
 --> statement-breakpoint
 ALTER TABLE \`play_events\` ADD \`song_id\` integer;
 --> statement-breakpoint
-CREATE INDEX \`play_events_song_idx\` ON \`play_events\` (\`song_id\`);
+CREATE INDEX \`play_events_song_idx\` ON \`play_events\` (\`song_id\`, \`started_at\`);
 --> statement-breakpoint
 CREATE TABLE song_migration_credits AS
   SELECT d.track_id AS track_id, d.position AS position, a.key AS artist_key, a.name AS name
@@ -88,13 +130,6 @@ DROP TABLE left_artist_credits;
 DROP TABLE left_albums;
 --> statement-breakpoint
 DROP TABLE deleted_track_artists;
---> statement-breakpoint
-CREATE VIEW deleted_track_artists AS
-SELECT f.track_id AS track_id, a.id AS artist_id, c.position AS position
-FROM song_files AS f
-JOIN song_artists AS c ON c.song_id = f.song_id
-JOIN artists AS a ON a.key = c.artist_key
-WHERE NOT EXISTS (SELECT 1 FROM tracks AS t WHERE t.id = f.track_id);
 --> statement-breakpoint
 CREATE TRIGGER song_file_gone AFTER DELETE ON tracks BEGIN
   DELETE FROM song_aliases WHERE alias = 't:' || old.id;
@@ -126,23 +161,62 @@ WHEN new.song_id IS NOT old.song_id BEGIN
     WHERE track_id = new.track_id AND song_id IS NOT new.song_id;
 END;
 --> statement-breakpoint
-CREATE TRIGGER song_album_back AFTER INSERT ON albums
-WHEN EXISTS (SELECT 1 FROM songs WHERE album_key = new.key) BEGIN
-  UPDATE play_events SET album_id = new.id
-    WHERE song_id IN (SELECT id FROM songs WHERE album_key = new.key)
-      AND album_id IS NOT NULL AND album_id IS NOT new.id;
+DROP TRIGGER play_totals_insert;
+--> statement-breakpoint
+DROP TRIGGER play_totals_grow;
+--> statement-breakpoint
+DROP TRIGGER play_totals_change;
+--> statement-breakpoint
+DROP TRIGGER play_totals_delete;
+--> statement-breakpoint
+DROP TABLE play_totals;
+--> statement-breakpoint
+DROP TRIGGER streamed_totals_insert;
+--> statement-breakpoint
+DROP TRIGGER streamed_totals_change;
+--> statement-breakpoint
+DROP TRIGGER streamed_totals_delete;
+--> statement-breakpoint
+DROP TABLE streamed_totals;
+--> statement-breakpoint
+DROP INDEX play_events_album_idx;
+--> statement-breakpoint
+CREATE TABLE \`song_totals\` (
+	\`song_id\` integer PRIMARY KEY NOT NULL,
+	\`plays\` integer NOT NULL,
+	\`counted_plays\` integer NOT NULL,
+	\`listened_ms\` integer NOT NULL,
+	\`counted_listened_ms\` integer NOT NULL,
+	\`last_played_at\` integer NOT NULL,
+	\`last_counted_at\` integer
+);
+--> statement-breakpoint
+CREATE INDEX \`song_totals_counted_idx\` ON \`song_totals\` (\`counted_plays\`,\`last_counted_at\`);
+--> statement-breakpoint
+CREATE INDEX \`song_totals_last_played_idx\` ON \`song_totals\` (\`last_played_at\`);
+--> statement-breakpoint
+CREATE TRIGGER song_totals_insert AFTER INSERT ON play_events WHEN new.song_id IS NOT NULL BEGIN
+${addPlay("new")}
 END;
 --> statement-breakpoint
-CREATE TRIGGER song_artist_back AFTER INSERT ON artists
-WHEN EXISTS (SELECT 1 FROM song_artists WHERE artist_key = new.key) BEGIN
-  ${owe(`song IN (SELECT 't:' || f.track_id FROM song_artists AS c
-    JOIN song_files AS f ON f.song_id = c.song_id WHERE c.artist_key = new.key)`)}
+CREATE TRIGGER song_totals_change AFTER UPDATE OF song_id, started_at, listened_ms, counted ON play_events
+WHEN old.song_id IS NOT new.song_id OR old.started_at <> new.started_at
+  OR old.listened_ms <> new.listened_ms OR old.counted <> new.counted BEGIN
+${removePlay("old")}
+${addPlay("new")}
 END;
+--> statement-breakpoint
+CREATE TRIGGER song_totals_delete AFTER DELETE ON play_events WHEN old.song_id IS NOT NULL BEGIN
+${removePlay("old")}
+END;
+--> statement-breakpoint
+${mKeptTotalsBySong}
 `;
 
 /**
  * The step of `0086_songs`: links every file and play (`linkSongs`), deleted files' plays
- * keeping the artists and albums #2465 kept for them, staged by the migration's statements.
+ * keeping the artists and albums #2465 kept for them, staged by the migration's statements, then
+ * sums each song's totals once and drops what only #2465's patches read (`play_events.album_id`).
  */
 export const buildSongs = (db: LibraryDatabase): void => {
   const artists = new Map<number, { key: string; name: string }[]>();
@@ -161,7 +235,23 @@ export const buildSongs = (db: LibraryDatabase): void => {
       )
       .map((row) => [row.id, row.key] as const),
   );
+  // The album a deleted file's plays kept, by play: the last reader of `album_id`.
+  const playAlbums = new Map(
+    db
+      .all<{ id: number; albumId: number }>(
+        sql`SELECT id AS "id", album_id AS "albumId" FROM play_events
+          WHERE album_id IS NOT NULL AND song_id IS NULL`,
+      )
+      .map((row) => [row.id, row.albumId] as const),
+  );
   db.run(sql`DROP TABLE song_migration_credits`);
   db.run(sql`DROP TABLE song_migration_albums`);
-  linkSongs(db, { artists, albums });
+  linkSongs(db, { artists, albums, playAlbums });
+  db.run(sql`ALTER TABLE play_events DROP COLUMN album_id`);
+  // One pass sums every song's totals; the kept totals seed theirs in the app's steps, so what
+  // linking owed them is moot.
+  db.run(sql`DELETE FROM song_totals`);
+  db.run(sql.raw(`INSERT INTO song_totals (${SONG_TOTALS_COLUMNS}) ${SONG_TOTALS}`));
+  db.run(sql`DELETE FROM owed_days`);
+  db.run(sql`DELETE FROM played_songs`);
 };

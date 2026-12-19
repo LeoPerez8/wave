@@ -421,10 +421,9 @@ export const selectKnownFiles = (db: LibraryDatabase, roots: readonly string[]) 
 /**
  * Deletes the tracks at `paths`; their stars go with them, and so do the
  * playlist entries still holding them (keep those first where they stay,
- * `keepPlaylistEntries`). Their play history stays, and keeps each track's
- * album and every artist its credit names, so Stats still credits them (see
- * `play_events.album_id`, and the artists their songs keep: `keepLeavingCredits`). Run it in the
- * transaction that prunes what the tracks leave empty.
+ * `keepPlaylistEntries`). Their play history stays with their songs, which keep each
+ * track's album and every artist its credit names (`keepLeavingCredits`), so Stats still
+ * credits them. Run it in the transaction that prunes what the tracks leave empty.
  */
 export const deleteTracks = (db: LibraryDatabase, paths: readonly string[]): void => {
   for (const some of chunks(paths)) deleteTracksWhere(db, inArray(schema.tracks.path, some));
@@ -474,14 +473,8 @@ const keepMemberEntries = (db: LibraryDatabase, which: SQL): void => {
 
 /** Deletes the tracks [which] picks (a chunk's worth), keeping what their plays need. */
 const deleteTracksWhere = (db: LibraryDatabase, which: SQL): void => {
-  const { tracks, playEvents } = schema;
+  const { tracks } = schema;
   const leaving = db.select({ id: tracks.id }).from(tracks).where(which);
-  db.update(playEvents)
-    .set({
-      albumId: sql`(SELECT ${tracks.albumId} FROM ${tracks} WHERE ${tracks.id} = ${playEvents.trackId})`,
-    })
-    .where(inArray(playEvents.trackId, leaving))
-    .run();
   // Their plays keep counting for the artists and album their songs keep.
   const ids = leaving.all().map((row) => row.id);
   linkFileSongs(db, unlinkedTracks(db, ids));

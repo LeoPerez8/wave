@@ -9,6 +9,7 @@ import { and, eq, inArray, isNotNull, sql } from "drizzle-orm";
 
 import type { LibraryDatabase } from "./database.ts";
 import * as schema from "./schema.ts";
+import { linkFileSongs, unlinkedTracks } from "./songs.ts";
 import { identifyImportedPlays, playRecordingKey } from "./sync.ts";
 import { filePath, hasFile } from "./tracks.ts";
 
@@ -73,6 +74,8 @@ export const saveImportedPlays = (
         lengths.set(id, durationMs);
       }
     }
+    // Each play counts for its file's song: a file no scan linked yet gets its song first.
+    linkFileSongs(tx, unlinkedTracks(tx, ids));
     for (let i = 0; i < plays.length; i += CHUNK) {
       tx.insert(playEvents)
         .values(

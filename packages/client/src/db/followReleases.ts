@@ -140,8 +140,10 @@ export const followReleaseListening = (db: LibraryDatabase, releases: readonly F
   });
   if (allIds.size)
     for (const t of db.all<{ videoId: string }>(
-      sql`SELECT video_id AS "videoId" FROM streamed_totals WHERE counted_plays > 0
-        AND video_id IN (SELECT value FROM json_each(${jsonList([...allIds])}))`,
+      sql`SELECT substr(a.alias, 3) AS "videoId" FROM song_aliases AS a
+        JOIN song_totals AS t ON t.song_id = a.song_id
+        WHERE t.counted_plays > 0
+          AND a.alias IN (SELECT 'v:' || value FROM json_each(${jsonList([...allIds])}))`,
     ))
       played.add(t.videoId);
   // The kept counts per recording (#1349); summed from the plays until an upgrade seeds them.
@@ -155,8 +157,10 @@ export const followReleaseListening = (db: LibraryDatabase, releases: readonly F
       if (p.key) played.add(p.key);
   if (songKeys.size)
     for (const p of db.all<{ trackId: number }>(
-      sql`SELECT track_id AS "trackId" FROM play_totals WHERE counted_plays > 0
-        AND track_id IN (SELECT value FROM json_each(${jsonList([...songKeys.keys()])}))`,
+      sql`SELECT f.track_id AS "trackId" FROM song_files AS f
+        JOIN song_totals AS t ON t.song_id = f.song_id
+        WHERE t.counted_plays > 0
+          AND f.track_id IN (SELECT value FROM json_each(${jsonList([...songKeys.keys()])}))`,
     )) {
       const key = songKeys.get(p.trackId);
       if (key) played.add(key);

@@ -444,7 +444,6 @@ describe("Play source", () => {
     v1Play(often, 2_000);
     v1Play(once, 3_000);
     const allTime = { from: null, to: 10_000 };
-    const totalsBefore = trackPlayTotals(v1, allTime);
 
     await migrateTestDatabase(v1);
 
@@ -454,7 +453,15 @@ describe("Play source", () => {
     );
     // Home reads today's columns, so it's read after the upgrade only.
     const home = homeSections(v1);
-    assert.deepEqual(trackPlayTotals(v1, allTime), totalsBefore);
+    assert.deepEqual(
+      trackPlayTotals(v1, allTime)
+        .map((row) => [row.id, row.countedPlays, row.latestPlayAt])
+        .toSorted((a, b) => Number(a[0]) - Number(b[0])),
+      [
+        [often, 2, 2_000],
+        [once, 1, 3_000],
+      ],
+    );
     assert.deepEqual(
       recentlyPlayedAlbumShelf(v1).map((played) => played.title),
       ["Second", "First"],

@@ -1,10 +1,4 @@
-import {
-  finishSteps,
-  mergeCountedPlays,
-  sortKey,
-  type PlayEvent,
-  type YtAlbumSong,
-} from "@wave/core";
+import { finishSteps, sortKey, type PlayEvent, type YtAlbumSong } from "@wave/core";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { sql } from "drizzle-orm";
@@ -53,19 +47,20 @@ const play = (id: string, at: number, counted = true): PlayEvent => ({
   source: "phone",
 });
 
-/** `playedArtistSongs` as it read before its steps (#1452): what the steps must still give. */
+/**
+ * `playedArtistSongs` as it read before its steps (#1452), by song (#2471): the artist's songs
+ * with their own credit, plus the streamed songs with no file Core credits to the artist.
+ */
 const before = (db: LibraryDatabase, artistId: number, now: number): PlayedArtistSongs => {
   const base = artistPlays(db, artistId, now);
   const streams = streamedListeningTotals(db);
   if (streams.length === 0) return { ...base, streamedListening: [], streamedSongPlays: [] };
   const library = playedLibrary(db);
-  const ids = new Set(base.songIds);
   const songs = streamedSongsOf(
     db,
     streams.map((entry) => entry.videoId),
   );
   const credited = (entry: StreamedListeningTotal): boolean => {
-    if (entry.trackId !== null) return ids.has(entry.trackId);
     const song = songs.get(entry.videoId);
     return song !== undefined && library.resolve(song).artists.some((a) => a.id === artistId);
   };
@@ -73,72 +68,22 @@ const before = (db: LibraryDatabase, artistId: number, now: number): PlayedArtis
   const upToNow = theirs.some((entry) => entry.lastPlayedAt > now)
     ? streamedListeningTotals(db, { from: null, to: now }).filter(credited)
     : theirs;
-  const listened = mergeCountedPlays({
-    library: base.listening.map((song) => ({
-      id: song.trackId,
-      countedPlays: song.countedPlays,
-      listenedMs: song.listenedMs,
-      latestPlayAt: song.lastPlayedAt,
-    })),
-    streamed: theirs.map((entry) => ({
-      videoId: entry.videoId,
-      trackId: entry.trackId,
+  return {
+    ...base,
+    streamedListening: theirs.map((entry) => ({
       countedPlays: entry.countedPlays,
       listenedMs: entry.listenedMs,
-      latestPlayAt: entry.lastPlayedAt,
+      lastPlayedAt: entry.lastPlayedAt,
     })),
-  });
-  const played = mergeCountedPlays({
-    library: base.songPlays,
-    streamed: upToNow
+    streamedSongPlays: upToNow
       .filter((entry) => entry.countedPlays > 0)
       .map((entry) => ({
-        videoId: entry.videoId,
-        trackId: entry.trackId,
+        song: { kind: "yt" as const, videoId: entry.videoId },
+        sortKey: sortKey(songs.get(entry.videoId)?.title ?? ""),
         countedPlays: entry.countedPlays,
         listenedMs: entry.countedListenedMs,
         latestPlayAt: entry.latestPlayAt,
       })),
-  });
-  const ownListening = new Map(base.listening.map((song) => [song.trackId, song]));
-  const ownPlays = new Map(base.songPlays.map((song) => [song.id, song]));
-  const wanted = [...played.library.keys()].filter((id) => !ownPlays.has(id));
-  const titles = new Map(
-    db
-      .all<{ id: number; titleSort: string }>(
-        sql`SELECT id, title_sort AS "titleSort" FROM tracks
-          WHERE id IN (SELECT value FROM json_each(${JSON.stringify(wanted)}))`,
-      )
-      .map((row) => [row.id, row.titleSort]),
-  );
-  return {
-    ...base,
-    listening: [...listened.library].map(([trackId, sums]) => {
-      const own = ownListening.get(trackId);
-      return {
-        trackId,
-        artistIds: own?.artistIds ?? [artistId],
-        inLibrary: own?.inLibrary ?? true,
-        countedPlays: sums.countedPlays,
-        listenedMs: sums.listenedMs,
-        lastPlayedAt: sums.latestPlayAt,
-      };
-    }),
-    songPlays: [...played.library].map(([id, sums]) => ({
-      id,
-      sortKey: ownPlays.get(id)?.sortKey ?? titles.get(id) ?? "",
-      ...sums,
-    })),
-    streamedListening: [...listened.online.values()].map((sums) => ({
-      countedPlays: sums.countedPlays,
-      listenedMs: sums.listenedMs,
-      lastPlayedAt: sums.latestPlayAt,
-    })),
-    streamedSongPlays: [...played.online].map(([videoId, sums]) => ({
-      song: { kind: "yt" as const, videoId },
-      sortKey: sortKey(songs.get(videoId)?.title ?? ""),
-      ...sums,
-    })),
   };
 };
 

@@ -184,26 +184,31 @@ const readRows = (
       songTotals = yield* store.mixPlayTotals(now);
       yield* between;
       credits = yield* store.mixCredits;
-      // Streamed plays, from their kept per-video totals.
+      // Streamed plays, by song.
       yield* between;
       streamedPlays = yield* store.mixStreamedPlays;
     } else if (plays !== false && plays.length > 0) {
-      // A Library song's plays only add to its own rows; a streamed play names no song.
+      // A song's plays only add to its own rows; a streamed play names no song. A song's rows go
+      // by the file it shows as, or its song when it has none (`mixPlayTotals`): those replace
+      // the rows of the files played.
       yield* between;
       addedKeys = yield* store.mixPlayedRecordingKeysOf(plays);
       yield* between;
       const totals = yield* store.mixPlayTotalsOf(now, plays);
-      songTotals = yield* runSteps(
-        replacedSteps(songTotals, plays, totals, (row) => row.trackId),
-        between,
-      );
       yield* between;
       const fresh = yield* store.mixCreditsOf(plays);
-      credits = yield* runSteps(
-        replacedSteps(credits, plays, fresh, (row) => row.id),
+      const ids = [
+        ...new Set([...plays, ...totals.map((row) => row.trackId), ...fresh.map((row) => row.id)]),
+      ];
+      songTotals = yield* runSteps(
+        replacedSteps(songTotals, ids, totals, (row) => row.trackId),
         between,
       );
-      played = { ids: plays, songs: totals, credits: fresh };
+      credits = yield* runSteps(
+        replacedSteps(credits, ids, fresh, (row) => row.id),
+        between,
+      );
+      played = { ids, songs: totals, credits: fresh };
     }
     // A streamed song's play: only the streamed plays' totals changed (#1588).
     if (plays !== true && streamedPlaysStale) {
@@ -322,8 +327,8 @@ export const readMixInputsAfter = (
             ),
             between,
           );
-    // Streamed plays, from their kept per-video totals: known by video and recording key, and
-    // credited as Stats credits them (`playedEntityTotals`). Made again when read again.
+    // Streamed plays, by song: known by video and recording key, and credited as Stats credits
+    // them (`playedEntityTotals`). Made again when read again.
     const streamedRead = kept === null || from.plays === true || from.tracks || from.streamedPlays;
     // Credits as the Library writes them, read only for songs it doesn't have.
     let creditNames = from.tracks ? null : (kept?.creditNames ?? null);

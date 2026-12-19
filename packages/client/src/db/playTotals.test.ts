@@ -23,11 +23,12 @@ import {
 } from "./playHistory.ts";
 import {
   listeningSums,
-  playTotalsDrift,
-  rebuildPlayTotals,
+  songTotalsDrift,
+  rebuildSongTotals,
   selectCountedPlays,
 } from "./playTotals.ts";
 import * as schema from "./schema.ts";
+import { linkFileSongs } from "./songs.ts";
 import { creditedPlayTotals, songListening, trackPlayTotals } from "./stats.ts";
 import { applyPending, applyPulledPage } from "./syncRows.ts";
 import {
@@ -164,7 +165,7 @@ describe("Play totals", () => {
     // The song leaves; its plays keep its album.
     deleteTracksById(db, [first]);
 
-    assert.deepEqual(playTotalsDrift(db), []);
+    assert.deepEqual(songTotalsDrift(db), []);
   });
 
   test("count a play pulled again once, and a waiting play once it is applied", () => {
@@ -178,11 +179,13 @@ describe("Play totals", () => {
       .set({ recordingKey: "not-here-yet" })
       .where(eq(schema.tracks.title, "Later"))
       .run();
+    // As the scan that saved them linked them.
+    linkFileSongs(db, [...trackIds().values()]);
     applyPending(db, trackIds());
     applyPending(db, trackIds());
 
     assert.equal(listeningSums(db).countedPlays, 3);
-    assert.deepEqual(playTotalsDrift(db), []);
+    assert.deepEqual(songTotalsDrift(db), []);
   });
 
   test("an update sums the history it finds, then keeps up with new plays", async () => {
@@ -204,7 +207,7 @@ describe("Play totals", () => {
 
     await migrateTestDatabase(before);
 
-    assert.deepEqual(playTotalsDrift(before), []);
+    assert.deepEqual(songTotalsDrift(before), []);
     assert.deepEqual(listeningSums(before), {
       listenedMs: 180_000 + 5_000 + 180_000,
       countedPlays: 2,
@@ -213,18 +216,21 @@ describe("Play totals", () => {
     });
     playThrough(before, play(kept, 4_000));
     assert.equal(listeningSums(before).countedPlays, 3);
-    assert.deepEqual(playTotalsDrift(before), []);
+    assert.deepEqual(songTotalsDrift(before), []);
   });
 
   test("can be summed again from the history when they drift", () => {
     const song = addTrack(db, { title: "Song" });
     playThrough(db, play(song, 1_000));
     playThrough(db, play(song, 2_000));
-    db.run(sql`UPDATE play_totals SET counted_plays = 7`);
+    db.run(sql`UPDATE song_totals SET counted_plays = 7`);
 
-    assert.deepEqual(playTotalsDrift(db), [song]);
-    rebuildPlayTotals(db);
-    assert.deepEqual(playTotalsDrift(db), []);
+    const songId = db.get<{ id: number }>(
+      sql`SELECT song_id AS "id" FROM song_files WHERE track_id = ${song}`,
+    ).id;
+    assert.deepEqual(songTotalsDrift(db), [songId]);
+    rebuildSongTotals(db);
+    assert.deepEqual(songTotalsDrift(db), []);
     assert.equal(listeningSums(db).countedPlays, 2);
   });
 });
@@ -379,13 +385,16 @@ describe("Home's all-time reads", () => {
     seedHistory();
 
     const plans = traceQueries(db, () => [homeSections(db), recentlyPlayedAlbumShelf(db)])
-      .queries.filter((query) => query.sql.includes("play_totals"))
+      // The reads that walk the totals in an order; the streamed songs' read goes by song.
+      .queries.filter((query) =>
+        /FROM song_totals\s+(WHERE counted_plays > 0 )?ORDER BY/.test(query.sql),
+      )
       .map((query) => query.plan.join("; "));
     assert.equal(plans.length >= 2, true, plans.join("\n"));
     for (const plan of plans) {
       assert.match(
         plan,
-        /(SCAN|SEARCH) play_totals USING (COVERING )?INDEX play_totals_(counted|last_played)_idx/,
+        /(SCAN|SEARCH) song_totals USING (COVERING )?INDEX song_totals_(counted|last_played)_idx/,
       );
       assert.doesNotMatch(plan, /TEMP B-TREE/);
     }
