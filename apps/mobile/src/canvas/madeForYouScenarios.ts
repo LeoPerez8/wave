@@ -1,8 +1,9 @@
 /**
- * Made for you (smart playlists, phase 1) on the canvas: Home's section, Just arrived's page, its
- * empty page and the page of a smart playlist that isn't here today. The snapshot's songs were
- * added when the owner's Library was, so the scenarios date some of them in the last 30 days, in
- * the page's memory only (nothing reaches the snapshot file).
+ * Made for you (smart playlists, phase 1) on the canvas: Home's section, the pages of Just
+ * arrived, Forgotten favorites and Never played, Just arrived's empty page and the page of a smart
+ * playlist that isn't here today. The snapshot's songs were added when the owner's Library was, so
+ * the scenarios date some of them in the last 30 days, and star some songs not played for months
+ * a year back, in the page's memory only (nothing reaches the snapshot file).
  */
 import { router } from "expo-router";
 
@@ -38,6 +39,29 @@ const dateArrivals = async (count: number): Promise<void> => {
 };
 
 /**
+ * Stars [count] songs with covers a year back, one per album, among those with no counted play in
+ * the last 200 days: Forgotten favorites' songs, their last activity 6 months ago or more.
+ */
+const starForgotten = async (count: number): Promise<void> => {
+  const { canvasDatabase } = await import("./canvasDatabase");
+  const { exec } = canvasDatabase();
+  const now = Date.now();
+  exec(`INSERT INTO song_stars (song_id, added_at, changed_at, phone_id, deleted, pushed)
+    SELECT song_id, ${now - 365 * DAY}, ${now - 365 * DAY}, (SELECT phone_id FROM phone), 0, 1
+    FROM (
+      SELECT f.song_id AS song_id FROM tracks AS t JOIN song_files AS f ON f.track_id = t.id
+      WHERE t.artwork_hash IS NOT NULL AND NOT EXISTS (
+        SELECT 1 FROM song_totals AS c WHERE c.song_id = f.song_id
+          AND c.last_counted_at >= ${now - 200 * DAY})
+      GROUP BY t.album_id ORDER BY t.album_id DESC LIMIT ${count}
+    ) WHERE true
+    ON CONFLICT (song_id) DO UPDATE SET added_at = excluded.added_at, deleted = 0`);
+  const { publishLibraryChange } = await import("@/library/libraryChanges");
+  publishLibraryChange({ kind: "favorites" });
+  await pause(600);
+};
+
+/**
  * Puts Made for you first on Home, as Edit Home would: the web build doesn't bound Home's list, so
  * it can't scroll down to the section without moving the tab bar with it. On the phone it sits
  * right after In your orbit.
@@ -69,16 +93,36 @@ const scenario = (name: string, shows: string, open: () => Promise<void>): Untar
 });
 
 export const MADE_FOR_YOU_SCENARIOS: readonly UntargetedScenario[] = [
-  scenario("made-for-you", "Home's Made for you: Just arrived's card.", async () => {
-    await dateArrivals(24);
-    await madeForYouFirst();
-  }),
+  scenario(
+    "made-for-you",
+    "Home's Made for you: Forgotten favorites, Just arrived and Never played.",
+    async () => {
+      await dateArrivals(24);
+      await starForgotten(18);
+      await madeForYouFirst();
+    },
+  ),
   scenario(
     "smart-just-arrived",
     "Just arrived: added in the last 30 days, newest first, its ✦ line.",
     async () => {
       await dateArrivals(24);
       await openPage("just-arrived");
+    },
+  ),
+  scenario(
+    "smart-forgotten-favorites",
+    "Forgotten favorites: favorites unplayed for 6 months or more, oldest first, its ✦ line.",
+    async () => {
+      await starForgotten(18);
+      await openPage("forgotten-favorites");
+    },
+  ),
+  scenario(
+    "smart-never-played",
+    "Never played: today's 50 never played songs, its ✦ line.",
+    async () => {
+      await openPage("never-played");
     },
   ),
   scenario(
