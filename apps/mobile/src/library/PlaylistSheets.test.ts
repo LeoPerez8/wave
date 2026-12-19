@@ -328,7 +328,7 @@ test("the card opens with counts, then marks what each playlist holds, again whe
   source.setRows([morning, drive]);
   let reads = 0;
   const songs = Array.from({ length: 8 }, (_, i) => ({ source: "library" as const, trackId: i }));
-  let answer = (_: Map<number, unknown>) => {};
+  let answer: (presence: Map<number, unknown>) => void = () => {};
   presenceStub.setPresence(
     () =>
       new Promise((resolve) => {

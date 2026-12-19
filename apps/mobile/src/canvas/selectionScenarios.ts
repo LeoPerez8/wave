@@ -21,6 +21,8 @@ export const PLAYLIST_PRESENCE_SCENARIOS: readonly UntargetedScenario[] = PLAYLI
       const { createPlaylist } = await import("@/library/playlists");
       const { openAddToPlaylist } = await import("@/library/PlaylistSheets");
       const rows = await read((store) => store.listSongs);
+      // An empty Library has no songs to add: Songs shows its first run.
+      if (rows.length === 0) return;
       const first =
         name === "playlist-long"
           ? rows.reduce((a, b) => (a.title.length > b.title.length ? a : b))
@@ -65,6 +67,7 @@ export const DRAG_SELECT_SCENARIOS: readonly UntargetedScenario[] = Object.entri
     target: null,
     shows: `Songs selecting, ready for a pointer drag over the rows (${name}).`,
     open: async () => {
+      if ((await read((store) => store.listSongs)).length === 0) return;
       const select = await waitForControl(() => window.waveCanvasSelect, name);
       select(rows);
     },
@@ -117,6 +120,7 @@ export const DRAG_SELECT_PAGE_SCENARIOS: readonly UntargetedScenario[] = [
       const { createPlaylist } = await import("@/library/playlists");
       const { openPlaylist } = await import("@/library/routes");
       const rows = await read((store) => store.listSongs);
+      if (rows.length === 0) return;
       const songs = rows
         .slice(0, 20)
         .map((row) => ({ source: "library" as const, trackId: row.id }));

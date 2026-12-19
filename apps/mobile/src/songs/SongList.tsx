@@ -199,6 +199,9 @@ export function SongList<T>({
     [rowActions, selectToLabel, checkable],
   );
   const selectTo = dragSelect?.selectTo;
+  // Read apart from the hook's result: the lint takes every member of an object holding a ref for a ref.
+  const frameRef = dragSelect?.frameRef;
+  const onFrameLayout = dragSelect?.onLayout;
   const onListedAction = useMemo(
     () =>
       selectTo === undefined
@@ -314,12 +317,7 @@ export function SongList<T>({
         listView
       ) : (
         <GestureDetector gesture={dragSelect.gesture}>
-          <View
-            ref={dragSelect.frameRef}
-            className="flex-1"
-            collapsable={false}
-            onLayout={dragSelect.onLayout}
-          >
+          <View ref={frameRef} className="flex-1" collapsable={false} onLayout={onFrameLayout}>
             {listView}
           </View>
         </GestureDetector>

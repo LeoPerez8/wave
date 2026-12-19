@@ -119,12 +119,12 @@ function ActionBar({
   const entries = useItemActions(target, { surface: "selection", finish: endSelection });
   const { bar, more } = splitActionBar(entries, BAR_SLOTS);
   // Drag-select's bottom edge zone starts above it.
-  const place = useSelectionChromeEdge("barTop");
+  const { ref: barRef, onLayout: onBarLayout } = useSelectionChromeEdge("barTop");
   return (
     <OnFloatingChrome value>
       <View
-        ref={place.ref}
-        onLayout={place.onLayout}
+        ref={barRef}
+        onLayout={onBarLayout}
         accessibilityRole="toolbar"
         accessibilityLabel={strings.settings.selectionActions}
         pointerEvents="box-none"
@@ -241,12 +241,12 @@ function SelectionHeader() {
   const insets = useSafeAreaInsets();
   const selecting = useIsSelecting();
   // Drag-select's top edge zone starts under it, however many lines its heading takes.
-  const place = useSelectionChromeEdge("headerBottom");
+  const { ref: headerRef, onLayout: onHeaderLayout } = useSelectionChromeEdge("headerBottom");
   if (!selecting) return null;
   return (
     <View
-      ref={place.ref}
-      onLayout={place.onLayout}
+      ref={headerRef}
+      onLayout={onHeaderLayout}
       className="absolute left-0 right-0 top-0 bg-background"
       style={{ paddingTop: insets.top + 4 }}
     >
