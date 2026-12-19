@@ -172,6 +172,13 @@ const QUIET_POLL_MS = 1000;
 /** How many polls the quiet span covers. */
 const QUIET_SPAN_POLLS = 3;
 
+/**
+ * How long a touch's target may take to show up. The idle wait before a touch covers a slow
+ * launch; with no idle wait (--during-work), Home can still be drawing its tabs (#2467).
+ */
+const FIND_ATTEMPTS = 3;
+const FIND_ATTEMPTS_WITHOUT_IDLE_WAIT = 30;
+
 /** How many times a read-only run plays a step another app keeps getting into. */
 const STEP_ATTEMPTS = 3;
 
@@ -336,7 +343,9 @@ export const runPerf = async (
     const key = JSON.stringify(target);
     const known = targets.get(key);
     if (!refresh && known !== undefined) return known;
-    for (let attempt = 0; attempt < 3; attempt++) {
+    const attempts =
+      options.quietBeforeTouch === false ? FIND_ATTEMPTS_WITHOUT_IDLE_WAIT : FIND_ATTEMPTS;
+    for (let attempt = 0; attempt < attempts; attempt++) {
       const xml = await shell(
         `rm -f ${UI_DUMP}; uiautomator dump ${UI_DUMP} >/dev/null 2>&1; cat ${UI_DUMP} 2>/dev/null || true`,
       );
