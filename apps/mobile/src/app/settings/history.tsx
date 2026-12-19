@@ -8,6 +8,7 @@ import {
   hasFindQuery,
   listeningHistoryDays,
   listeningHistoryRowState,
+  snapshotSongVideoId,
   withOpacity,
   type AppLanguage,
   type ListeningHistoryRowState,
@@ -44,6 +45,7 @@ import { unavailableStreamedVideos } from "@/playback/PlayHistory";
 import { useYtMusicEnabled } from "@/settings/ytMusic";
 import { openYtSongActions } from "@/ytmusic/YtSongActions";
 import { playYtSongs, playSongs } from "@/playback/actions";
+import { playRankedSongs } from "@/playback/snapshotSongs";
 import { historyCheckable, historyTarget } from "@/settings/historySelection";
 import { SECTION_GAP, SettingsEditorScreen } from "@/settings/SettingsPage";
 import { SelectionChrome } from "@/selection/SelectionChrome";
@@ -76,11 +78,35 @@ const slotType = (row: Row): string => row.kind;
 /** Day headings size themselves. */
 const slotSize = (): undefined => undefined;
 
+/** [play] as its row state reads it: a play saved with no title has no song to search for. */
+const searchedPlay = (play: ListeningHistoryRow): ListeningHistoryRow =>
+  play.snapshot.title === UNKNOWN_SONG_TITLE ? { ...play, songId: null } : play;
+
+/**
+ * A removed song with no video as a ranking's snapshot song (Core's `snapshotSongVideoId`):
+ * a tap searches YouTube Music for it, plays the match and stores its video on the song.
+ */
+const snapshotRow = (play: ListeningHistoryRow, songId: number) =>
+  ({
+    source: "stream",
+    song: {
+      videoId: snapshotSongVideoId(songId),
+      title: play.snapshot.title,
+      artists: play.snapshot.artist === "" ? [] : [play.snapshot.artist],
+      album: play.snapshot.album,
+      durationMs: play.durationMs,
+      artworkUrl: play.snapshot.artworkUrl ?? null,
+      explicit: false,
+      albumId: null,
+    },
+  }) as const;
+
 /**
  * A play as the song row shows it: the title and artist it was played as,
  * its start time in place of the length, no star or playing mark. A removed
- * song is dimmed and its stream replays while it can; with neither, it does
- * nothing.
+ * song is dimmed and its stream replays while it can; with neither, a tap
+ * searches YouTube Music for it (`playRankedSongs`), and with no song to
+ * search for it does nothing.
  */
 const historyEntry = (
   play: ListeningHistoryRow,
@@ -147,7 +173,8 @@ export default function ListeningHistoryScreen() {
     unavailableStreamedVideos.subscribe,
     unavailableStreamedVideos.get,
   );
-  const stateOf = (play: ListeningHistoryRow) => listeningHistoryRowState(play, ytMusic, refused);
+  const stateOf = (play: ListeningHistoryRow) =>
+    listeningHistoryRowState(searchedPlay(play), ytMusic, refused, true);
   const rows = useMemo(
     () =>
       listeningHistoryDays(plays, undefined, language).flatMap<Row>((day) => [
@@ -292,6 +319,12 @@ export default function ListeningHistoryScreen() {
                   if (song !== null) void playSongs([song], 0, HISTORY_CONTEXT);
                   else if (streamedSong !== null && stateOf(row.play).replays === "stream")
                     void playYtSongs([streamedSong], 0, HISTORY_CONTEXT);
+                  else if (stateOf(row.play).replays === "search" && row.play.songId !== null)
+                    void playRankedSongs(
+                      [snapshotRow(row.play, row.play.songId)],
+                      0,
+                      HISTORY_CONTEXT,
+                    );
                 }}
                 onMenu={(row, options) => {
                   if (row.kind !== "play") return;

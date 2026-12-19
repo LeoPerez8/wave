@@ -13,6 +13,7 @@ import {
   parseTrackId,
   readPlaylistEntrySong,
   recordingKey,
+  snapshotSongVideoId,
   ytSongArtist,
   type MixedSong,
   type YtAlbumSong,
@@ -310,8 +311,8 @@ interface MostPlayedSong {
  * Songs by counted plays, then by their latest counted play (Core's `rankMostPlayed`): the top
  * of `song_totals`, every play of a song counted once (its files, past and present, and its
  * streams), read in that order until the list is full. A song shows as its file, else (in the
- * Library's scope) its stream; one with neither is left out. With [scope] "files", only songs
- * with a file.
+ * Library's scope) its stream, else as its song keeps it, which a tap searches YouTube Music
+ * for (#2472). With [scope] "files", only songs with a file.
  */
 const mostPlayedRead = (db: LibraryDatabase, scope: TrackScope) => {
   let top: MostPlayedSong[] = [];
@@ -330,9 +331,7 @@ const mostPlayedRead = (db: LibraryDatabase, scope: TrackScope) => {
         FROM shown`,
     );
     top = read.filter((song) =>
-      song.trackId !== null
-        ? scope === "library" || song.onDevice === 1
-        : scope === "library" && song.videoId !== null,
+      song.trackId !== null ? scope === "library" || song.onDevice === 1 : scope === "library",
     );
     if (top.length >= LIST || read.length < page) break;
   }
@@ -351,9 +350,10 @@ const mostPlayedRead = (db: LibraryDatabase, scope: TrackScope) => {
     top.flatMap((song) =>
       song.trackId !== null && rows.has(song.trackId) ? [{ ...song, id: song.trackId }] : [],
     ),
+    // A song with neither file nor video shows as its song keeps it (Core's `snapshotSongVideoId`).
     top.flatMap((song) =>
-      song.trackId === null && song.videoId !== null
-        ? [{ ...song, videoId: song.videoId, trackId: null }]
+      song.trackId === null
+        ? [{ ...song, videoId: song.videoId ?? snapshotSongVideoId(song.songId), trackId: null }]
         : [],
     ),
     LIST,

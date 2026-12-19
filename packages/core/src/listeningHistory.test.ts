@@ -153,6 +153,30 @@ test("a play replays its Library song, else its stream while YT Music can play i
   });
 });
 
+test("a removed song with no video searches YouTube Music on a phone while YT Music is on", () => {
+  const none = new Set<string>();
+  const state = listeningHistoryRowState;
+  const gone = { song: null, streamedSong: null, songId: 4 };
+  assert.deepEqual(state(gone, true, none, true), {
+    replays: "search",
+    missing: false,
+    unavailable: false,
+    disabled: false,
+  });
+  // YT Music off, a play with no song, or a list that doesn't search (desktop): nothing plays.
+  for (const [play, ytMusic, searches] of [
+    [gone, false, true],
+    [{ ...gone, songId: null }, true, true],
+    [gone, true, false],
+  ] as const)
+    assert.deepEqual(state(play, ytMusic, none, searches), {
+      replays: null,
+      missing: false,
+      unavailable: true,
+      disabled: true,
+    });
+});
+
 test("checked plays act on each song once, in the order checked, without songs that are gone", () => {
   const library = (id: number) => ({ id, path: `/${id}.mp3` });
   const stream = (videoId: string) => ({ videoId });

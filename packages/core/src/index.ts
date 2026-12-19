@@ -4679,3 +4679,13 @@ export type {
   SongLinking,
   SongPlaySource,
 } from "./songIdentity.ts";
+export {
+  readSnapshotSongVideoId,
+  snapshotSongFind,
+  snapshotSongNotice,
+  snapshotSongOf,
+  snapshotSongRef,
+  snapshotSongSearch,
+  snapshotSongVideoId,
+} from "./snapshotSongs.ts";
+export type { SnapshotSong, SnapshotSongFind } from "./snapshotSongs.ts";

@@ -1,4 +1,9 @@
-import type { MixedSong, RowMenuAction, SongRowState } from "@wave/core";
+import {
+  readSnapshotSongVideoId,
+  type MixedSong,
+  type RowMenuAction,
+  type SongRowState,
+} from "@wave/core";
 
 import type { SongRow } from "@wave/client";
 import type { NativeYtSong } from "@/native/waveYtMusic";
@@ -17,6 +22,10 @@ import { librarySongEntry, type SongListEntry } from "./songListSources";
  */
 export type ListedSong = MixedSong<NativeYtSong, SongRow>;
 
+/** Whether [song] is a ranked song known only from its plays (Core's `snapshotSongVideoId`). */
+const isSnapshotSong = (song: ListedSong): boolean =>
+  song.source === "stream" && readSnapshotSongVideoId(song.song.videoId) !== null;
+
 /** [song]'s row: the Library's song as the Library shows it, else YT Music's. */
 export const mixedSongEntry = (
   song: ListedSong,
@@ -27,10 +36,13 @@ export const mixedSongEntry = (
     ? librarySongEntry(song.track, state)
     : { source: { kind: "ytMusic", song: song.song }, state, gated };
 
-/** [song]'s long-press menu, the Library's or YT Music's. */
+/**
+ * [song]'s long-press menu, the Library's or YT Music's. A ranked song known only from its
+ * plays has none until a tap finds its video (`snapshotSongs.ts`).
+ */
 export const openMixedSongActions = (song: ListedSong, options: MenuOptions = {}): void => {
   if (song.source === "library") openTrackActions(song.track, options);
-  else openYtSongActions(song.song, options);
+  else if (!isSnapshotSong(song)) openYtSongActions(song.song, options);
 };
 
 /** Runs the swipe [song]'s row showed ([shown]), as its menu would. */
@@ -44,7 +56,7 @@ export const runMixedSongSwipe = (
       { kind: "track", items: [{ song: song.track, playlistItem: options.playlistItem }] },
       shown,
     );
-  else runYtSongSwipe(song.song, shown, options);
+  else if (!isSnapshotSong(song)) runYtSongSwipe(song.song, shown, options);
 };
 
 /** A page item that may be one of its songs (an artist's page mixes songs with headings and shelves). */
@@ -89,4 +101,5 @@ export const songSelection = <T, U>(
     const selected = of(item);
     if (selected !== null) selection.start(selected);
   },
+  checkable: (item) => of(item) !== null,
 });

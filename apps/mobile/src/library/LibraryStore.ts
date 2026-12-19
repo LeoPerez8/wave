@@ -539,7 +539,7 @@ import {
   type ArtistPlays,
 } from "@wave/client/db/stats";
 import { streamedSongsRead, streamedSongsSteps } from "@wave/client/db/streamedSongs";
-import { linkSongs } from "@wave/client/db/songs";
+import { linkSongs, linkSongVideo } from "@wave/client/db/songs";
 import { keyRecordings, stampLook, stampLooksKept, stampPreference } from "@wave/client/db/sync";
 import {
   filesGone,
@@ -1222,6 +1222,14 @@ export class LibraryStore extends Context.Service<
       song: UnsearchedSong,
       becomes: PlaylistSong,
     ) => Effect.Effect<UnsearchedEntriesSettled, LibraryStoreError>;
+    /**
+     * Stores the video a search found on the song [songId], known only from its plays (#2472),
+     * merging the song that video already has; resolves to the song it is now.
+     */
+    readonly linkSongVideo: (
+      songId: number,
+      videoId: string,
+    ) => Effect.Effect<number, LibraryStoreError>;
     /** Makes the playlist hold exactly [songs], in that order (an import's Replace). */
     readonly replacePlaylistSongs: (
       playlistId: number,
@@ -2781,6 +2789,11 @@ const make = Effect.gen(function* () {
         settleUnsearchedEntries(db, song, becomes, Date.now()),
       ),
 
+    linkSongVideo: (songId, videoId) =>
+      writeAttempt("store the video a song's search found", () =>
+        linkSongVideo(db, songId, videoId),
+      ),
+
     replacePlaylistSongs: (playlistId, songs) =>
       writeAttempt("replace the playlist's songs", () =>
         replacePlaylistSongs(db, playlistId, songs, Date.now()),
@@ -2957,7 +2970,7 @@ const make = Effect.gen(function* () {
         "read streamed songs",
         LIBRARY_READ_REPLAY,
         (db) => streamedSongsRead(db, videoIds),
-        ({ wanted, rows }) => streamedSongsSteps(wanted, rows),
+        ({ wanted, rows, snapshotSongs }) => streamedSongsSteps(wanted, rows, snapshotSongs),
       ),
 
     // While the kept totals settle these sum the history: the summing runs in steps.
