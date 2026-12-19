@@ -1,15 +1,22 @@
 /// <reference types="node" />
-import { normalizeTrack, type PlayEvent, type StatsWindow, type YtAlbumSong } from "@wave/core";
+import {
+  artistPlayTotals,
+  normalizeTrack,
+  type PlayEvent,
+  type StatsWindow,
+  type YtAlbumSong,
+} from "@wave/core";
 import { sql } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { beforeEach, describe, test } from "node:test";
 
 import type { IndexedTrack } from "../types.ts";
 import { creditSplits } from "./credits.ts";
+import { listeningHistory } from "./listeningHistory.ts";
 import { homePlays, recordPlay, type MostPlayedRow } from "./playHistory.ts";
-import { listeningSums, songCountedPlays } from "./playTotals.ts";
-import { saveBatch } from "./save.ts";
-import { songPlayTotals } from "./stats.ts";
+import { listeningSums, songCountedPlays, songTotalsDrift } from "./playTotals.ts";
+import { removeTracks, saveBatch } from "./save.ts";
+import { creditedPlayTotals, songPlayTotals } from "./stats.ts";
 import {
   addTrack,
   migrateTestDatabase,
@@ -173,15 +180,16 @@ describe("Listening totals with streamed plays", () => {
     stream(airbag, 1_000);
     stream({ ...airbag, videoId: "v-airbag-video" }, 1_001);
     const before = listeningSums(db);
-    assert.equal(before.songsListened, 2);
-    // Tagged with a track number, its recording key isn't the streamed one: only its video's plays are its.
+    // Two videos of one recording are one song (#2468).
+    assert.equal(before.songsListened, 1);
+    // Tagged with a track number, its recording key isn't the streamed one: its video makes it the song.
     const downloaded = download("Airbag", { videoId: "v-airbag", trackNumber: "1" });
     assert.deepEqual(listeningSums(db), before);
     recordPlay(db, play(downloaded, 2_000));
     assert.deepEqual(listeningSums(db), {
       listenedMs: 3 * 180_000,
       countedPlays: 3,
-      songsListened: 2,
+      songsListened: 1,
       lastPlayedAt: 2_000,
     });
   });
@@ -365,5 +373,82 @@ describe("the counted plays Smart Shuffle and Magic Queue weigh songs by", () =>
         [],
         query.sql,
       );
+  });
+});
+
+describe("Plays counted by song (#2471)", () => {
+  /** Each artist's counted plays in [window], by sort key. */
+  const artistCounts = (window: StatsWindow = ALL) =>
+    artistPlayTotals(creditedPlayTotals(db, window)).map((row) => [row.sortKey, row.countedPlays]);
+
+  const WINDOWS: readonly [StatsWindow, number][] = [
+    [ALL, 3],
+    [{ from: 1_500, to: 1_000_000 }, 2],
+    [{ from: null, to: 2_500 }, 2],
+    [{ from: 2_500, to: 3_500 }, 1],
+  ];
+
+  test("a stream and its download are one row with their plays summed, in every period", () => {
+    stream(airbag, 1_000);
+    stream(airbag, 2_000);
+    const downloaded = download("Airbag", { videoId: "v-airbag" });
+    recordPlay(db, play(downloaded, 3_000));
+
+    for (const [window, plays] of WINDOWS) {
+      assert.deepEqual(songCounts(window), [[downloaded, plays]], JSON.stringify(window));
+      assert.deepEqual(artistCounts(window), [["radiohead", plays]], JSON.stringify(window));
+    }
+    assert.deepEqual(
+      homePlays(db).mostPlayed.map((row) => [row.source, row.playCount]),
+      [["library", 3]],
+    );
+    assert.equal(listeningHistory(db).rows.length, 3);
+    assert.deepEqual(songTotalsDrift(db), []);
+  });
+
+  test("a song deleted and downloaded again keeps all its plays, in every period", () => {
+    const first = download("Airbag");
+    recordPlay(db, play(first, 1_000));
+    recordPlay(db, play(first, 2_000));
+    removeTracks(db, creditSplits(), ["/Music/Airbag.m4a"]);
+    const again = download("Airbag");
+    recordPlay(db, play(again, 3_000));
+
+    for (const [window, plays] of WINDOWS) {
+      assert.deepEqual(songCounts(window), [[again, plays]], JSON.stringify(window));
+      assert.deepEqual(artistCounts(window), [["radiohead", plays]], JSON.stringify(window));
+    }
+    assert.deepEqual(
+      homePlays(db).mostPlayed.map((row) => [row.source, row.playCount]),
+      [["library", 3]],
+    );
+    assert.equal(listeningHistory(db).rows.length, 3);
+  });
+
+  test("a song only streamed keeps all its plays, in every period", () => {
+    stream(airbag, 1_000);
+    stream(airbag, 2_000);
+    stream({ ...airbag, videoId: "v-airbag-video" }, 3_000);
+
+    for (const [window, plays] of WINDOWS)
+      assert.deepEqual(
+        songCounts(window).map(([, count]) => count),
+        [plays],
+        JSON.stringify(window),
+      );
+    assert.deepEqual(
+      homePlays(db).mostPlayed.map((row) => [row.source, row.playCount]),
+      [["stream", 3]],
+    );
+  });
+
+  test("a download that joins a long stream history moves its plays by their difference", () => {
+    for (let at = 0; at < 2_000; at++) stream(airbag, 1_000 + at);
+    const downloaded = download("Airbag", { videoId: "v-airbag" });
+    const totals = () =>
+      db.all<{ plays: number }>(sql`SELECT plays AS "plays" FROM song_totals`).map((r) => r.plays);
+    assert.deepEqual(totals(), [2_000]);
+    assert.deepEqual(songCounts(), [[downloaded, 2_000]]);
+    assert.deepEqual(songTotalsDrift(db), []);
   });
 });

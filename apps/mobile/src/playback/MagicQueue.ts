@@ -386,6 +386,12 @@ export interface MagicStart {
   readonly seedMembers?: ReadonlyMap<string, readonly string[]>;
   /** DJ closed while it was read: nothing starts, and the queue is left alone. */
   readonly closed?: AbortSignal;
+  /**
+   * Where the first song starts, in ms (a lyric line found in Search): the
+   * player loads it there, so nothing of its start is heard (the play's
+   * `startPositionMs`). Omitted, it starts at its start.
+   */
+  readonly startPositionMs?: number;
 }
 
 /**
@@ -415,6 +421,7 @@ export const startMagicQueue = (
     dj,
     seedMembers,
     closed,
+    startPositionMs,
   }: MagicStart = {},
 ) =>
   Effect.gen(function* () {
@@ -564,7 +571,7 @@ export const startMagicQueue = (
     const track = first === undefined ? yield* ytQueueTrack(firstStreamed!) : toQueueTrack(first);
     if (aborted(closed)) return false;
     startingLibrary = { songs: playable, artists };
-    yield* begin(started.session, startedAt, track);
+    yield* begin(started.session, startedAt, track, startPositionMs);
     if (firstStreamed !== undefined) yield* cacheYtCoversInBackground([firstStreamed]);
     return true;
   }).pipe(namedWork("Magic Queue start"));
@@ -592,7 +599,7 @@ const withSeedMembers = (
  */
 export const startStreamedMagicQueue = (
   song: YtSong,
-  { faithful = false, plainPlay = false, tasteMembers }: MagicStart = {},
+  { faithful = false, plainPlay = false, tasteMembers, startPositionMs }: MagicStart = {},
   libraryTrack?: SongRow,
 ) =>
   Effect.gen(function* () {
@@ -614,15 +621,21 @@ export const startStreamedMagicQueue = (
       libraryTrack !== undefined && songHasFile(libraryTrack)
         ? toQueueTrack(libraryTrack)
         : yield* ytQueueTrack(song);
-    yield* begin(session, startedAt, track);
+    yield* begin(session, startedAt, track, startPositionMs);
     yield* cacheYtCoversInBackground(track.thumbPath === null ? [song] : []);
   }).pipe(namedWork("Magic Queue start"));
 
 /**
  * Plays [session]'s first song, [track], as its queue, with the first batch
  * on its way from the first frame; the taste profile warms meanwhile.
+ * [startPositionMs] is where the song starts (`MagicStart.startPositionMs`).
  */
-const begin = (session: MagicSession, startedAt: number, track: QueueTrack) =>
+const begin = (
+  session: MagicSession,
+  startedAt: number,
+  track: QueueTrack,
+  startPositionMs?: number,
+) =>
   Effect.gen(function* () {
     const store = yield* LibraryStore;
     // Warm future picks without joining their derivation to this first batch.
@@ -684,6 +697,7 @@ const begin = (session: MagicSession, startedAt: number, track: QueueTrack) =>
         context: { kind: MAGIC_QUEUE_CONTEXT, id: session.id },
         shuffle: false,
         ...(keepCurrent ? { keepCurrentAndReplaceUpNext: { trackId: currentTrack.id } } : {}),
+        startPositionMs,
       },
       [track],
     );

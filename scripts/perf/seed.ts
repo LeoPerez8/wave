@@ -3,7 +3,7 @@
 //        [--albums <n>] [--playlists <n>] [--entries <n>] [--videos <n>] [--plays <n>]
 //        [--follows <n>] [--releases <n>] [--queue <n>] [--favorites <n>]
 //        [--unplayed-favorites <n>] [--stale]
-//        [--keep-music] [--no-launch]
+//        [--keep-music] [--no-launch] [--lyrics]
 //        [--local <dir>] [--database <wave.db> [--settings <ExpoSQLiteStorage>]] [--qa-tabs]
 //        [--favorites-sort date-favorited|last-played-oldest|last-played-newest]
 //
@@ -12,6 +12,8 @@
 // Every name in it is generated. The followed artists have releases cached as a check left
 // them, and a saved queue of songs that play through waits paused (perf.ts --playing plays it). --stale gives the database other modified times than
 // the files', so the scan at launch reads every file again (the no-duplicates check).
+// --lyrics gives every song a sidecar `.lrc` of synced lyrics, not yet read into the lyrics
+// Search index, so its background fill reads the whole Library (#2417).
 // --local writes the files and the database to <dir> and touches no device.
 // --database pushes a database an earlier --local seed of the same sizes built, over the seed's
 // files already on the device (checked by count), and touches nothing else in Music: a paired run
@@ -35,6 +37,8 @@ import {
 import {
   FAVORITES_SORTS,
   isFavoritesSort,
+  lrcFile,
+  lrcPath,
   mp3File,
   seedAnsweredTour,
   seedDatabases,
@@ -65,6 +69,7 @@ const { values } = parseArgs({
     favorites: { type: "string" },
     "unplayed-favorites": { type: "string" },
     stale: { type: "boolean", default: false },
+    lyrics: { type: "boolean", default: false },
     "keep-music": { type: "boolean", default: false },
     "no-launch": { type: "boolean", default: false },
     local: { type: "string" },
@@ -151,8 +156,15 @@ if (prebuilt === undefined) {
     mkdirSync(dirname(file), { recursive: true });
     writeFileSync(file, mp3File(song));
     utimesSync(file, FILE_TIME_S, FILE_TIME_S);
+    if (values.lyrics) {
+      const sidecar = join(staged, lrcPath(song.file));
+      writeFileSync(sidecar, lrcFile(song));
+      utimesSync(sidecar, FILE_TIME_S, FILE_TIME_S);
+    }
   }
-  step(`Wrote ${catalogue.songs.length} files to ${staged}`);
+  step(
+    `Wrote ${catalogue.songs.length} files${values.lyrics ? " and their .lrc sidecars" : ""} to ${staged}`,
+  );
 }
 
 const root = `${MUSIC}/${SEED_FOLDER}`;
@@ -216,6 +228,7 @@ if (prebuilt === undefined) {
       return stale ? { ...held, modifiedAt: held.modifiedAt - 60_000 } : held;
     },
     now: Date.now(),
+    lyrics: values.lyrics,
   });
   writeFileSync(databaseFile, database);
   step(`Built the database (${(database.length / 1_048_576).toFixed(1)} MB)`);

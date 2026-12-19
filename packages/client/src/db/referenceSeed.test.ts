@@ -80,6 +80,14 @@ test("the seeded Library holds the catalogue's songs, artists and albums", async
   assert.equal(count(db, "scan_roots", "WHERE last_scanned_at IS NOT NULL"), 1);
 });
 
+test("a seed with lyrics marks every song as having them, as a scan of their sidecars does", async () => {
+  const catalogue = referenceCatalogue(SMALL);
+  const db = await openTestDatabase();
+  seedReferenceLibrary(db, catalogue, { root: ROOT, facts: () => facts, now: NOW, lyrics: true });
+  assert.equal(count(db, "tracks", "WHERE has_lyrics = 1"), SMALL.songs);
+  assert.equal(count(db, "lyrics_search_index"), 0);
+});
+
 test("playlists, known videos, plays, favorites and follows reach their sizes", async () => {
   const { db, catalogue } = await seeded();
   assert.equal(count(db, "playlists"), SMALL.playlists);

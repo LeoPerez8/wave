@@ -5,6 +5,7 @@ import { homePlays } from "@wave/client/db/playHistory";
 import {
   HOME_ARRANGEMENT_SETTING,
   readHomeArrangementEdit,
+  readSnapshotSongVideoId,
   ytTrackId,
   type YtAlbumSong,
 } from "@wave/core";
@@ -46,8 +47,13 @@ const view = Effect.gen(function* () {
   const yt = yield* YtMusic;
   const ytEnabled = yt.enabled();
   const home = readHome(db, syncedPreference(db, HOME_ARRANGEMENT_SETTING));
+  // A song known only from its plays (#2472) has no video here: the phone's tap finds it.
+  const snapshot = (row: HomeRow) =>
+    row.videoId !== undefined && readSnapshotSongVideoId(row.videoId) !== null;
   const streamed = home.items.flatMap((s) =>
-    s.id === "most-played" || s.id === "favorites" ? s.rows.items : [],
+    s.id === "most-played" || s.id === "favorites"
+      ? s.rows.items.filter((row) => !snapshot(row))
+      : [],
   );
   // Kept so their menu and a play can name them; with YouTube Music off they stay offline.
   if (ytEnabled) yt.keep(streamedSongs(db, streamed));
@@ -62,7 +68,11 @@ const view = Effect.gen(function* () {
           row.videoId === undefined
             ? { ...row, unavailable: row.path !== null && library.unavailable(row.path) }
             : // A streamed song plays, and shows its cover, only with YouTube Music on.
-              { ...row, unavailable: !ytEnabled, artworkUrl: ytEnabled ? row.artworkUrl : null },
+              {
+                ...row,
+                unavailable: !ytEnabled || snapshot(row),
+                artworkUrl: ytEnabled ? row.artworkUrl : null,
+              },
         ),
       },
     })),

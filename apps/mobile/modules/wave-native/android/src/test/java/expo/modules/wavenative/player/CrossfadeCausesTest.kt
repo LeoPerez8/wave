@@ -87,6 +87,14 @@ class CrossfadeCausesTest {
   }
 
   @Test
+  fun aSyncSeekingThePlayingSongToItsStartPositionNamesThatSeek() {
+    // A play keeping the song playing (a Magic Queue from it) seeks it to the play's start position.
+    val causes = CrossfadeCauses()
+    causes.sync("play", nowMs = 0, currentKey = { "a" }, seeksPlaying = true) {}
+    assertEquals("playing a new queue", causes.seek(nowMs = 10).phrase)
+  }
+
+  @Test
   fun aRequestAnsweredLateKeepsItsNote() {
     // Android Auto plays a song that has to be searched first, which can take longer than a note waits.
     val causes = CrossfadeCauses()

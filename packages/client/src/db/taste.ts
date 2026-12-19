@@ -50,6 +50,7 @@ export const tasteHistory = (db: LibraryDatabase): TasteHistory => {
     .select({ trackId: favorites.trackId, changedAt: favorites.changedAt })
     .from(favorites)
     .where(eq(favorites.deleted, false))
+    .orderBy(favorites.songId, favorites.trackId)
     .all()
     .map((star) => ({ ...star, trackId: String(star.trackId) }))
     .concat(

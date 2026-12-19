@@ -681,6 +681,17 @@ describe("runPerf on the simulated phone", () => {
     assert.equal(device.playing, true);
   });
 
+  it("waits for a slow launch's screen when no idle wait covers it (--during-work, #2467)", async () => {
+    const device = new FakeDevice({ blankDumpsAfterLaunch: 8 });
+    const { out } = await runPerf(
+      device,
+      options("during-work-launch", { scenarios: ["tab-switch"], quietBeforeTouch: false }),
+    );
+    const { steps, errors } = readResults(readFileSync(out, "utf8"));
+    assert.deepEqual(errors, []);
+    assert.ok(steps.some((step) => step.scenario === "tab-switch"));
+  });
+
   it("never reads an earlier screen's dump when uiautomator fails to write a new one (#2246)", async () => {
     const device = new FakeDevice();
     await runPerf(device, options("stale-dump", { scenarios: ["queue"] }));

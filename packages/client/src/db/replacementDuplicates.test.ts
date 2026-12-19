@@ -118,7 +118,8 @@ describe("the files the duplicate check looks at", () => {
       ]),
       [
         [mp3, MP3, "505", ["Arctic Monkeys"], 253_000, true, 2, [indie, rock], true, false],
-        [m4a, M4A, "505", ["Arctic Monkeys"], 253_000, false, 0, [], true, true],
+        // A file of a starred song is starred (`stars.ts`): both copies are one song.
+        [m4a, M4A, "505", ["Arctic Monkeys"], 253_000, true, 0, [], true, true],
         [flac, "/Music/b.flac", "Lossless", ["Arctic Monkeys"], 253_000, false, 0, [], true, false],
       ],
     );

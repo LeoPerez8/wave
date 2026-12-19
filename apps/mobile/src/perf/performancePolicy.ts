@@ -419,6 +419,13 @@ export const WHOLE_LIBRARY: Record<string, WholeLibraryException> = {
       "A tap on a streamed result asks whether the Library has it as a file, so its Magic Queue starts from the file (#958). Nothing follows the finder while rows render.",
     capabilities: ["ytmusic/libraryFinder.ts#currentLibraryFinder"],
   },
+  "search/playFromLyricLine.ts#isCurrent": {
+    howOften:
+      "Once per streamed lyric result's time tapped while a Library song plays; finder reads are shared per Library version.",
+    reason:
+      "The time seeks instead of starting a queue when its song already plays, and a row's tap plays a streamed song from the Library's file (playSearchSong), so it asks the same finder whether the playing file is that song (#2408). Nothing follows the finder while rows render.",
+    capabilities: ["ytmusic/libraryFinder.ts#currentLibraryFinder"],
+  },
 
   "search/searchIndex.ts#releasesOf": {
     howOften:
@@ -728,6 +735,11 @@ export const OPENING_REQUESTS: Record<string, Exception> = {
     kind: "gesture",
     reason:
       "A chosen selection bar action reads the checked streamed releases. Rendering the page or bar never expands their tracklists; Core's selectionEntries tests cover matching and failure, mixedItems.test.ts that building the selection reads nothing.",
+  },
+  "playback/snapshotSongs.ts#findSnapshotSong": {
+    kind: "gesture",
+    reason:
+      "A tap on a ranked or History song known only from its plays (#2472) searches YT Music for its recording in the shared Search allowance, then plays it; drawing the ranking asks nothing.",
   },
   "playback/actions.ts#dispatchWithYt": {
     kind: "gesture",
@@ -1368,6 +1380,10 @@ export const BACKGROUND_JOBS: Record<string, { readonly turns: string }> = {
  * docs/performance/1358-frozen-tabs-memory.md.
  */
 export const MODULE_COLLECTIONS: Record<string, { readonly bound: string }> = {
+  "playback/snapshotSongs.ts#found": {
+    bound:
+      "the videos at most 32 tapped songs known only from their plays were found as this session (FOUND_KEPT), the oldest dropped first",
+  },
   "@wave/client/db/playlists.ts#openedSongs": {
     bound:
       "the stored songs of the 2 playlists opened last (OPENED_KEPT), the least recently opened dropped first",

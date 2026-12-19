@@ -198,3 +198,39 @@ export const currentLyricIndex = (lines: readonly LyricLine[], positionMs: numbe
   }
   return found;
 };
+
+/** `[mm:ss.xxx]` for [timeMs], which `parseLyrics` reads back to the same ms. */
+const lrcStamp = (timeMs: number): string => {
+  const minutes = Math.floor(timeMs / 60_000);
+  const seconds = Math.floor((timeMs % 60_000) / 1000);
+  const ms = timeMs % 1000;
+  return `[${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}.${String(ms).padStart(3, "0")}]`;
+};
+
+/**
+ * Lyrics as the Search index keeps them: LRC when synced, so a found line knows
+ * when it is sung, plain lines otherwise; null for none. Reads back through
+ * `parseLyrics` with the same lines and times (word stamps and header tags are
+ * dropped: the offset is already applied). A line holding several rows that share
+ * a time writes each row with that time, so it merges back into one line.
+ */
+export const lyricsIndexText = (lyrics: Lyrics): string | null => {
+  if (lyrics.kind === "none") return null;
+  if (lyrics.kind === "unsynced") return lyrics.lines.join("\n");
+  return lyrics.lines
+    .flatMap((line) => line.text.split("\n").map((row) => `${lrcStamp(line.timeMs)}${row}`))
+    .join("\n");
+};
+
+/**
+ * The text the lyrics word index is built from: [text]'s lines without times, so
+ * a synced song is found by the same words as when the index kept plain text.
+ */
+export const lyricSearchWordsText = (text: string): string => {
+  const lyrics = parseLyrics(text);
+  return lyrics.kind === "synced"
+    ? lyrics.lines.map((line) => line.text).join("\n")
+    : lyrics.kind === "unsynced"
+      ? lyrics.lines.join("\n")
+      : "";
+};

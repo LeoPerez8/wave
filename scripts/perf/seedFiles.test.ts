@@ -4,11 +4,14 @@ import { describe, it } from "node:test";
 
 import { referenceCatalogue } from "../../packages/client/src/db/referenceSeed.ts";
 import { FIRST_RUN_TOUR_CARDS } from "../../packages/core/src/firstRun.ts";
+import { parseLyrics } from "../../packages/core/src/lyrics.ts";
 import { readFullGlassChoice } from "../../packages/core/src/phoneEffects.ts";
 import { defaultSongSort, readSongSort } from "../../packages/core/src/songSort.ts";
 import {
   FAVORITES_SORTS,
   answeredTourSql,
+  lrcFile,
+  lrcPath,
   mp3File,
   mp3DurationMs,
   seedAnsweredTour,
@@ -239,5 +242,41 @@ describe("seedAnsweredTour", () => {
     const command = seedOwnership({ pkg: "dev.leoperez.wave", owner: "10217" });
     assert.match(command, /chown [^&]*\/files\/SQLite\/ExpoSQLiteStorage/);
     assert.match(command, /chmod 600 [^&]*\/files\/SQLite\/ExpoSQLiteStorage/);
+  });
+});
+
+describe("lrcFile", () => {
+  const seedSong = referenceCatalogue({
+    songs: 3,
+    artists: 1,
+    albums: 1,
+    playlists: 1,
+    playlistEntries: 0,
+    knownVideos: 0,
+    plays: 0,
+    follows: 0,
+    favorites: 0,
+    releasesPerFollow: 0,
+    queue: 0,
+  }).songs[1]!;
+
+  it("sits beside the song's file, as a sidecar the lyrics reader finds", () => {
+    assert.equal(lrcPath("Artist/Album/01 Song.mp3"), "Artist/Album/01 Song.lrc");
+  });
+
+  it("holds synced lyrics a song long, a line every few seconds, the same every run", () => {
+    const text = lrcFile(seedSong);
+    assert.equal(text, lrcFile(seedSong));
+    const lyrics = parseLyrics(text);
+    assert.equal(lyrics.kind, "synced");
+    if (lyrics.kind !== "synced") return;
+    assert.ok(lyrics.lines.length >= 30, `${lyrics.lines.length} lines`);
+    const times = lyrics.lines.map((line) => line.timeMs);
+    assert.deepEqual(
+      times,
+      [...times].sort((a, b) => a - b),
+    );
+    assert.ok(times.at(-1)! < seedSong.durationMs);
+    for (const line of lyrics.lines) assert.match(line.text, /^[a-z]+( [a-z]+){3,}$/);
   });
 });

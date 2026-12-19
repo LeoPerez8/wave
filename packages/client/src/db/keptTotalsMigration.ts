@@ -43,11 +43,19 @@ export const DAY_MS = KEPT_DAY_MS;
 /** A kept block's length: `KEPT_BLOCK_DAYS` days. */
 export const BLOCK_MS = KEPT_BLOCK_DAYS * KEPT_DAY_MS;
 
-/** The key of the song the play [row] is of. */
-export const songKeySql = (row: string) => `(CASE
+/** The key a play [row] was kept under before songs (#2468): its file, its video or its recording. */
+const fileSongKeySql = (row: string) => `(CASE
   WHEN ${row}.track_id IS NOT NULL THEN 't:' || ${row}.track_id
   WHEN ${row}.video_id IS NOT NULL THEN 'v:' || ${row}.video_id || '|' || coalesce(${row}.recording_key, '')
   ELSE 'r:' || ${row}.recording_key END)`;
+
+/**
+ * The key of the song the play [row] is of (`mKeptTotalsBySong`): `s:<song id>`, or `u:` for
+ * the plays not linked to a song yet (a pull's, until its sync links them), which count for
+ * nothing until they are.
+ */
+export const songKeySql = (row: string) =>
+  `(CASE WHEN ${row}.song_id IS NOT NULL THEN 's:' || ${row}.song_id ELSE 'u:' END)`;
 
 const spans = (row: string) => [
   { span: 0, bucket: `${row}.started_at / ${DAY_MS}`, size: DAY_MS },
@@ -60,8 +68,8 @@ const ADD_CREDITED = `ON CONFLICT (kind, span, bucket, entity) DO UPDATE SET
     latest_play_at = max(latest_play_at, excluded.latest_play_at)`;
 
 /** Marks the day of the play [row] owed, when it is counted. */
-const oweDay = (row: string) => `
-  INSERT INTO owed_days (song, day) SELECT ${songKeySql(row)}, ${row}.started_at / ${DAY_MS}
+const oweDay = (row: string, key: (row: string) => string = fileSongKeySql) => `
+  INSERT INTO owed_days (song, day) SELECT ${key(row)}, ${row}.started_at / ${DAY_MS}
     WHERE ${row}.counted ON CONFLICT DO NOTHING;`;
 
 /** Sums the credited buckets of [song]'s credits in one [span] and [bucket] again. */
@@ -127,6 +135,24 @@ const countRecording = (key: string, plays: string) => `
   INSERT INTO played_recordings (recording_key, counted_plays) SELECT ${key}, ${plays}
     WHERE ${key} IS NOT NULL AND ${plays} <> 0
     ON CONFLICT (recording_key) DO UPDATE SET counted_plays = counted_plays + excluded.counted_plays;`;
+
+/** Sums a deleted bucket's credits again. */
+const BUCKET_DELETE = `CREATE TRIGGER kept_bucket_delete AFTER DELETE ON play_buckets BEGIN
+${creditAgain("old.song", "old.span", "old.bucket")}
+END;`;
+
+/** Takes a deleted credit out of its entity's buckets. */
+const CREDIT_DELETE = `CREATE TRIGGER kept_credit_delete AFTER DELETE ON play_credits BEGIN
+  DELETE FROM credited_buckets WHERE kind = old.kind AND entity = old.entity
+    AND (span, bucket) IN (SELECT span, bucket FROM play_buckets WHERE song = old.song);
+  INSERT INTO credited_buckets (kind, entity, span, bucket, counted_plays, listened_ms, latest_play_at)
+    SELECT old.kind, old.entity, p.span, p.bucket, sum(c.weight * p.counted_plays),
+      sum(c.weight * p.listened_ms), max(p.latest_play_at)
+    FROM play_credits AS c JOIN play_buckets AS p ON p.song = c.song
+    WHERE c.kind = old.kind AND c.entity = old.entity
+      AND (p.span, p.bucket) IN (SELECT span, bucket FROM play_buckets WHERE song = old.song)
+    GROUP BY p.span, p.bucket;
+END;`;
 
 export const mKeptPlayTotals = `CREATE TABLE played_songs (
 	song text PRIMARY KEY NOT NULL,
@@ -233,7 +259,7 @@ INSERT INTO kept_totals_state (id, generation, seeded_through, seed_until)
 --> statement-breakpoint
 CREATE TRIGGER kept_play_insert AFTER INSERT ON play_events BEGIN
   INSERT INTO played_songs (song, track_id, video_id, recording_key, state)
-    VALUES (${songKeySql("new")}, new.track_id, new.video_id, new.recording_key, 1)
+    VALUES (${fileSongKeySql("new")}, new.track_id, new.video_id, new.recording_key, 1)
     ON CONFLICT (song) DO UPDATE SET state = 1 WHERE state = 2 AND excluded.video_id IS NOT NULL;
 ${oweDay("new")}
 ${countRecording("new.recording_key", "new.counted")}
@@ -241,9 +267,9 @@ ${addPlaylistPlay("new")}
 END;
 --> statement-breakpoint
 CREATE TRIGGER kept_song_change AFTER UPDATE OF track_id, video_id, recording_key ON play_events
-WHEN ${songKeySql("old")} <> ${songKeySql("new")} BEGIN
+WHEN ${fileSongKeySql("old")} <> ${fileSongKeySql("new")} BEGIN
   INSERT INTO played_songs (song, track_id, video_id, recording_key, state)
-    VALUES (${songKeySql("new")}, new.track_id, new.video_id, new.recording_key, 1)
+    VALUES (${fileSongKeySql("new")}, new.track_id, new.video_id, new.recording_key, 1)
     ON CONFLICT (song) DO NOTHING;
 END;
 --> statement-breakpoint
@@ -309,9 +335,7 @@ WHEN NOT (new.counted_plays >= old.counted_plays AND new.listened_ms >= old.list
 ${creditAgain("new.song", "new.span", "new.bucket")}
 END;
 --> statement-breakpoint
-CREATE TRIGGER kept_bucket_delete AFTER DELETE ON play_buckets BEGIN
-${creditAgain("old.song", "old.span", "old.bucket")}
-END;
+${BUCKET_DELETE}
 --> statement-breakpoint
 CREATE TRIGGER kept_credit_insert AFTER INSERT ON play_credits BEGIN
   INSERT INTO credited_buckets (kind, entity, span, bucket, counted_plays, listened_ms, latest_play_at)
@@ -321,17 +345,7 @@ CREATE TRIGGER kept_credit_insert AFTER INSERT ON play_credits BEGIN
     ${ADD_CREDITED};
 END;
 --> statement-breakpoint
-CREATE TRIGGER kept_credit_delete AFTER DELETE ON play_credits BEGIN
-  DELETE FROM credited_buckets WHERE kind = old.kind AND entity = old.entity
-    AND (span, bucket) IN (SELECT span, bucket FROM play_buckets WHERE song = old.song);
-  INSERT INTO credited_buckets (kind, entity, span, bucket, counted_plays, listened_ms, latest_play_at)
-    SELECT old.kind, old.entity, p.span, p.bucket, sum(c.weight * p.counted_plays),
-      sum(c.weight * p.listened_ms), max(p.latest_play_at)
-    FROM play_credits AS c JOIN play_buckets AS p ON p.song = c.song
-    WHERE c.kind = old.kind AND c.entity = old.entity
-      AND (p.span, p.bucket) IN (SELECT span, bucket FROM play_buckets WHERE song = old.song)
-    GROUP BY p.span, p.bucket;
-END;
+${CREDIT_DELETE}
 --> statement-breakpoint
 CREATE TRIGGER kept_track_insert AFTER INSERT ON tracks BEGIN
   ${owe("video_id = new.video_id")}
@@ -445,5 +459,168 @@ END;
 CREATE TRIGGER kept_album_change
 AFTER UPDATE OF title, title_sort, album_artist_id, album_artist_credit, album_artist_credits ON albums
 WHEN ${changed(["title", "title_sort", "album_artist_id", "album_artist_credit", "album_artist_credits"])} BEGIN
+  ${ONLINE_CHANGED}
+END;`;
+
+/** The songs of the Library file [id] (`song_files`), as `played_songs` keys them. */
+const songsOfFile = (id: string) =>
+  `song IN (SELECT 's:' || song_id FROM song_files WHERE track_id = ${id})`;
+
+/**
+ * Part of migration `0086_songs` (#2468, #2471): the kept totals count songs. Every play is kept
+ * under its song (`songKeySql`), so a song's plays, from its files past and present, its streams
+ * and other phones, sum in one row; a song's credits are its own (`keptPlayTotals.ts`): its
+ * file's while it has one, else the artists and album it keeps (`song_artists`, `album_key`),
+ * else, for a streamed song, Core's. What changes a song's credit owes it: its files, their
+ * artists, its own credit, and an artist or album that comes back.
+ *
+ * The totals kept so far were by file, video or recording: they are emptied (without the
+ * triggers that would sum each row away) and seeded again from the history in the app's bounded
+ * steps, as an upgrade to `0069_kept_play_totals` did; readers sum from the history meanwhile.
+ */
+export const mKeptTotalsBySong = `DROP TRIGGER kept_play_insert;
+--> statement-breakpoint
+DROP TRIGGER kept_song_change;
+--> statement-breakpoint
+DROP TRIGGER kept_play_change;
+--> statement-breakpoint
+DROP TRIGGER kept_play_delete;
+--> statement-breakpoint
+DROP TRIGGER kept_play_album;
+--> statement-breakpoint
+DROP TRIGGER kept_track_insert;
+--> statement-breakpoint
+DROP TRIGGER kept_track_delete;
+--> statement-breakpoint
+DROP TRIGGER kept_track_change;
+--> statement-breakpoint
+DROP TRIGGER kept_track_artist_insert;
+--> statement-breakpoint
+DROP TRIGGER kept_track_artist_change;
+--> statement-breakpoint
+DROP TRIGGER kept_track_artist_delete;
+--> statement-breakpoint
+DROP TRIGGER kept_artist_insert;
+--> statement-breakpoint
+DROP TRIGGER kept_album_insert;
+--> statement-breakpoint
+DROP TRIGGER kept_bucket_delete;
+--> statement-breakpoint
+DROP TRIGGER kept_credit_delete;
+--> statement-breakpoint
+DELETE FROM credited_buckets;
+--> statement-breakpoint
+DELETE FROM play_credits;
+--> statement-breakpoint
+DELETE FROM play_buckets;
+--> statement-breakpoint
+DELETE FROM owed_days;
+--> statement-breakpoint
+DELETE FROM played_songs;
+--> statement-breakpoint
+DELETE FROM played_recordings;
+--> statement-breakpoint
+DELETE FROM playlist_play_buckets;
+--> statement-breakpoint
+UPDATE kept_totals_state SET generation = generation + 1, seeded_through = 0,
+  seed_until = coalesce((SELECT max(id) FROM play_events), 0) WHERE id = 1;
+--> statement-breakpoint
+${BUCKET_DELETE}
+--> statement-breakpoint
+${CREDIT_DELETE}
+--> statement-breakpoint
+CREATE TRIGGER kept_play_insert AFTER INSERT ON play_events BEGIN
+  INSERT INTO played_songs (song, track_id, video_id, recording_key, state)
+    VALUES (${songKeySql("new")}, new.track_id, new.video_id, new.recording_key, 1)
+    ON CONFLICT (song) DO UPDATE SET state = 1 WHERE state = 2 AND excluded.video_id IS NOT NULL;
+${oweDay("new", songKeySql)}
+${countRecording("new.recording_key", "new.counted")}
+${addPlaylistPlay("new")}
+END;
+--> statement-breakpoint
+CREATE TRIGGER kept_song_change AFTER UPDATE OF song_id ON play_events
+WHEN ${songKeySql("old")} <> ${songKeySql("new")} BEGIN
+  INSERT INTO played_songs (song, track_id, video_id, recording_key, state)
+    VALUES (${songKeySql("new")}, new.track_id, new.video_id, new.recording_key, 1)
+    ON CONFLICT (song) DO NOTHING;
+END;
+--> statement-breakpoint
+CREATE TRIGGER kept_play_change AFTER UPDATE OF song_id, started_at, listened_ms, counted ON play_events
+WHEN (old.counted OR new.counted) AND (old.song_id IS NOT new.song_id
+  OR old.started_at <> new.started_at OR old.listened_ms <> new.listened_ms
+  OR old.counted <> new.counted) BEGIN
+${oweDay("old", songKeySql)}
+${oweDay("new", songKeySql)}
+END;
+--> statement-breakpoint
+CREATE TRIGGER kept_play_delete AFTER DELETE ON play_events WHEN old.counted BEGIN
+${oweDay("old", songKeySql)}
+END;
+--> statement-breakpoint
+CREATE TRIGGER kept_track_insert AFTER INSERT ON tracks BEGIN
+  ${ONLINE_CHANGED}
+END;
+--> statement-breakpoint
+CREATE TRIGGER kept_track_delete AFTER DELETE ON tracks BEGIN
+  ${owe(songsOfFile("old.id"))}
+  ${ONLINE_CHANGED}
+END;
+--> statement-breakpoint
+CREATE TRIGGER kept_track_change
+AFTER UPDATE OF album_id, artist_id, artist_credit, artist_credits, video_id, recording_key ON tracks
+WHEN ${changed(["album_id", "artist_id", "artist_credit", "artist_credits", "video_id", "recording_key"])} BEGIN
+  ${owe(songsOfFile("new.id"))}
+  ${ONLINE_CHANGED}
+END;
+--> statement-breakpoint
+CREATE TRIGGER kept_track_artist_insert AFTER INSERT ON track_artists BEGIN
+  ${owe(songsOfFile("new.track_id"))}
+END;
+--> statement-breakpoint
+CREATE TRIGGER kept_track_artist_change AFTER UPDATE ON track_artists BEGIN
+  ${owe(songsOfFile("old.track_id"))}
+  ${owe(songsOfFile("new.track_id"))}
+END;
+--> statement-breakpoint
+CREATE TRIGGER kept_track_artist_delete AFTER DELETE ON track_artists BEGIN
+  ${owe(songsOfFile("old.track_id"))}
+END;
+--> statement-breakpoint
+CREATE TRIGGER kept_song_file_insert AFTER INSERT ON song_files BEGIN
+  ${owe("song = 's:' || new.song_id")}
+END;
+--> statement-breakpoint
+CREATE TRIGGER kept_song_file_change AFTER UPDATE ON song_files BEGIN
+  ${owe("song IN ('s:' || old.song_id, 's:' || new.song_id)")}
+END;
+--> statement-breakpoint
+CREATE TRIGGER kept_song_file_delete AFTER DELETE ON song_files BEGIN
+  ${owe("song = 's:' || old.song_id")}
+END;
+--> statement-breakpoint
+CREATE TRIGGER kept_song_artist_insert AFTER INSERT ON song_artists BEGIN
+  ${owe("song = 's:' || new.song_id")}
+END;
+--> statement-breakpoint
+CREATE TRIGGER kept_song_artist_change AFTER UPDATE ON song_artists BEGIN
+  ${owe("song IN ('s:' || old.song_id, 's:' || new.song_id)")}
+END;
+--> statement-breakpoint
+CREATE TRIGGER kept_song_artist_delete AFTER DELETE ON song_artists BEGIN
+  ${owe("song = 's:' || old.song_id")}
+END;
+--> statement-breakpoint
+CREATE TRIGGER kept_song_credit AFTER UPDATE OF credit_source, album_key ON songs
+WHEN ${changed(["credit_source", "album_key"])} BEGIN
+  ${owe("song = 's:' || new.id")}
+END;
+--> statement-breakpoint
+CREATE TRIGGER kept_artist_insert AFTER INSERT ON artists BEGIN
+  ${owe("song IN (SELECT 's:' || song_id FROM song_artists WHERE artist_key = new.key)")}
+  ${ONLINE_CHANGED}
+END;
+--> statement-breakpoint
+CREATE TRIGGER kept_album_insert AFTER INSERT ON albums BEGIN
+  ${owe("song IN (SELECT 's:' || id FROM songs WHERE album_key = new.key)")}
   ${ONLINE_CHANGED}
 END;`;

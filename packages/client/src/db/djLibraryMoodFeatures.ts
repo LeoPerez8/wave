@@ -128,7 +128,8 @@ export const pendingDjLibraryMoodSongs = (
     FROM sound_lookup_identity i
     LEFT JOIN sound_profiles p USING(recording)
     LEFT JOIN library_video_sound v ON v.id=i.id
-    LEFT JOIN play_totals pt ON pt.track_id=i.id
+    LEFT JOIN song_files sf ON sf.track_id=i.id
+    LEFT JOIN song_totals pt ON pt.song_id=sf.song_id
     LEFT JOIN candidate_songs c ON c.video_id=i.video_id
     WHERE (i.id > ${afterTrackId} OR (${afterTrackId}=0 AND i.id<0)) AND i.code GLOB '[A-Z][A-Z][A-Z0-9][A-Z0-9][A-Z0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]'
       AND v.id IS NULL AND (p.recording IS NULL OR (

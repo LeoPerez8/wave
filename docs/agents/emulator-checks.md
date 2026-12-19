@@ -153,7 +153,9 @@ instance needs audio for that: boot it with `emulator.ts` (below), which keeps t
 audio and mutes the PC's side itself. Boot any other instance with `-no-window -no-audio`.
 
 A read-only instance writes nothing back, so seed it again after each boot. The seed doesn't cover
-artwork (no file has a cover) or lyrics.
+artwork (no file has a cover). `--lyrics` gives every song a sidecar `.lrc` of synced lyrics
+(48 lines, about 2 KB) that the lyrics Search index hasn't read yet, so its background fill
+reads the whole Library after launch (#2417).
 
 ## Timing a change: A/B on the fast profile (#2258)
 
@@ -219,6 +221,11 @@ Mann-Whitney p and a call: `B slower` or
 `too few` under five samples a side. The table goes to `report.md` in the run's folder; put it in
 the PR. Label it an emulator result, with the profile line `emulator.ts` printed. Field logs after
 the `ti` release stay the final word.
+
+To time taps while background work runs, such as a one-time re-read after an update (#2417),
+pass `--during-work`: a touch then doesn't wait for an idle Wave, nothing is left out as
+`NOT IDLE`, and CPU includes the background work. Save data that starts that work on B's launch
+(the pre-update data), so each arm's restore starts it over.
 
 ### One measurement at a time
 

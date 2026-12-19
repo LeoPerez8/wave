@@ -28,6 +28,7 @@ import {
   savedQueueState,
   shuffleReads,
   songChangeCause,
+  startApplied,
   startPlayingWalk,
   typicalGain,
   undoneQueue,
@@ -195,14 +196,18 @@ export interface QueueHandOver {
   readonly startIndex: number;
 }
 
+/** A step's start position (Core's pending start), when it has one. */
+const startAt = (step: { readonly positionMs?: number }) =>
+  step.positionMs === undefined ? {} : { positionMs: step.positionMs };
+
 const toNative = (step: SyncStep): NativeSyncStep => {
   switch (step.type) {
     case "clear":
       return { type: "clear" };
     case "replace":
-      return { type: "replace", keys: step.keys, index: step.index };
+      return { type: "replace", keys: step.keys, index: step.index, ...startAt(step) };
     case "seek":
-      return { type: "seek", key: step.key, index: step.index };
+      return { type: "seek", key: step.key, index: step.index, ...startAt(step) };
     case "edit":
       return { type: "edit", at: step.at, removeCount: step.removeCount, keys: step.insertKeys };
   }
@@ -415,7 +420,8 @@ export const layer = Layer.effect(
         // The player holds no unsearched entry, and waits while the playing one is searched.
         const list = playerQueueWindow(state);
         if (list === null) return;
-        const steps = planPlayerSync(native, list);
+        // A play's start position goes with the step that loads its song (Core's pending start).
+        const steps = planPlayerSync(native, list, state.pendingStart ?? null);
         if (state.context?.kind === "album") yield* refreshGains(state);
         if (steps.length === 0) return;
         // A skip sends no items, so it doesn't look through the whole queue.
@@ -430,6 +436,13 @@ export const layer = Layer.effect(
         const items = yield* itemsFor(entries, state);
         yield* player.applySync(steps.map(toNative), items, cause);
         native = applyPlayerSync(native, steps);
+        // The player loaded the song at its start position: the queue no longer holds it pending.
+        // Cleared on the queue as it is now, so a later sync never seeks back to it.
+        const now = queueState.get();
+        if (state.pendingStart !== undefined && now.pendingStart === state.pendingStart) {
+          const applied = startApplied(now, native);
+          if (applied !== now) queueState.set(applied);
+        }
         if (items.length > 0) gains.retain(native.keys);
         // The `skip` perf scenario's response: what the plan did, on how long a queue.
         perfMark(

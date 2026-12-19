@@ -375,7 +375,10 @@ test("pages of deleted plays advance without skipping the surviving graph and ta
   const fixture = await createFastAgainFixture();
   try {
     const store = await loadLibraryStore(root, fixture.db);
-    fixture.db.run(sql`UPDATE play_events SET track_id = -1, started_at = 100 WHERE id <= 256`);
+    // Plays of a song with no file left (a file and song no store row has).
+    fixture.db.run(
+      sql`UPDATE play_events SET track_id = -1, song_id = NULL, started_at = 100 WHERE id <= 256`,
+    );
     const first = runTestSync(store.graphPlayPage([-Number.MAX_VALUE, 0]));
     assert.deepEqual(first, { rows: [], next: [100, 128] });
     const second = runTestSync(store.graphPlayPage(first.next!));
