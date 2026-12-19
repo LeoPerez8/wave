@@ -10,10 +10,12 @@ import {
   playlistMosaic,
   ytTrackId,
   type FollowRelease,
+  type KeptReleasesForYou,
   type MadeForYouEntry,
   type MadeForYouListening,
   type MadeForYouPlaylist,
   type MadeForYouRelease,
+  type MadeForYouReleases,
   type MadeForYouSong,
 } from "@wave/core";
 import * as Effect from "effect/Effect";
@@ -41,7 +43,7 @@ interface MadeForYouRead {
 }
 
 /** The Library albums of the kept releases, in a steady order (the read's key). */
-const libraryAlbumIds = (releases: readonly FollowRelease[]): readonly number[] =>
+export const libraryAlbumIds = (releases: readonly FollowRelease[]): readonly number[] =>
   [
     ...new Set(
       releases.flatMap((release) =>
@@ -109,6 +111,22 @@ const releaseOf = (
         : release.songs.map((song) => ({ title: song.title, song: streamed(song, release) })),
   };
 };
+
+/**
+ * New releases for you's input: the [kept] lookup's releases, each with its
+ * Library album's songs from [albums], and its hidden ones; null before the
+ * first lookup answered.
+ */
+export const releasesInput = (
+  kept: KeptReleasesForYou | null,
+  albums: ReadonlyMap<number, readonly SongRow[]>,
+): MadeForYouReleases<SongRow, NativeYtSong> | null =>
+  kept === null
+    ? null
+    : {
+        releases: kept.releases.map((release) => releaseOf(release, albums)),
+        hidden: kept.hidden,
+      };
 
 /**
  * Forgotten favorites' and Never played's light read for the local [day]: the
@@ -230,13 +248,7 @@ export const useMadeForYou = (): readonly SmartPlaylist[] | undefined => {
               disliked,
               dislikedStream: (song) => dislikedSongs.has(ytTrackId(song.videoId)),
               ytMusic,
-              releases:
-                releases === null
-                  ? null
-                  : {
-                      releases: releases.releases.map((release) => releaseOf(release, read.albums)),
-                      hidden: releases.hidden,
-                    },
+              releases: releasesInput(releases, read.albums),
             }),
       // A new day re-works the lists from the reads in memory while its own are on their way.
       [read, listening, rows, releases, ytMusic, disliked, dislikedSongs, dislikesRead, now],
