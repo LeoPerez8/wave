@@ -1,4 +1,9 @@
-import { madeForYouName, smartPlaylistsInPlaylists, type PlaylistLayout } from "@wave/core";
+import {
+  madeForYouName,
+  smartPlaylistsInPlaylists,
+  type MadeForYouId,
+  type PlaylistLayout,
+} from "@wave/core";
 import { View } from "react-native";
 
 import { PlaylistCard, PlaylistCardRow } from "@/catalog/cards/PlaylistCard";
@@ -19,15 +24,28 @@ import { smartPlaylistsShown } from "./smartPlaylistsShown";
  * `smartPlaylistsInPlaylists`), each count after a ✦ ("✦ 25 songs"). A tap
  * opens the page (the empty one when it has no songs today), a long press its
  * menu. They aren't arranged, selected, found or offered in Add to Playlist:
- * they aren't the owner's playlists.
+ * they aren't the owner's playlists, so while the list [selecting] they do nothing.
  */
-export function SmartInPlaylists({ layout, tile }: { layout: PlaylistLayout; tile: number }) {
+export function SmartInPlaylists({
+  layout,
+  tile,
+  selecting,
+}: {
+  layout: PlaylistLayout;
+  tile: number;
+  selecting: boolean;
+}) {
   const { strings } = useLocalisation();
   const shown = smartPlaylistsShown.useValue();
   const ytMusic = useYtMusicEnabled();
   const playlists = smartPlaylistsInPlaylists(useMadeForYou() ?? [], shown, ytMusic);
   if (playlists.length === 0) return null;
   const detail = (count: number) => `${strings.madeForYou.mark} ${songCount(count, strings)}`;
+  const open = (id: MadeForYouId) => () => {
+    if (!selecting) openSmartPlaylist(id);
+  };
+  const menu = (id: MadeForYouId) =>
+    selecting ? undefined : menuLongPress(() => openSmartPlaylistActions(id));
   if (layout === "list")
     return (
       <View>
@@ -39,8 +57,8 @@ export function SmartInPlaylists({ layout, tile }: { layout: PlaylistLayout; til
             plainDetail
             paths={cardMosaic(playlist)}
             sleeves={false}
-            onPress={() => openSmartPlaylist(playlist.id)}
-            onLongPress={menuLongPress(() => openSmartPlaylistActions(playlist.id))}
+            onPress={open(playlist.id)}
+            onLongPress={menu(playlist.id)}
           />
         ))}
       </View>
@@ -58,8 +76,8 @@ export function SmartInPlaylists({ layout, tile }: { layout: PlaylistLayout; til
           paths={cardMosaic(playlist)}
           size={tile}
           sleeves={false}
-          onPress={() => openSmartPlaylist(playlist.id)}
-          onLongPress={menuLongPress(() => openSmartPlaylistActions(playlist.id))}
+          onPress={open(playlist.id)}
+          onLongPress={menu(playlist.id)}
         />
       ))}
     </View>

@@ -243,12 +243,12 @@ export function PlaylistsList({ empty }: { empty: string }) {
         footer={
           <>
             <FavoritesExportLine />
-            <SmartInPlaylists layout={layout} tile={tile} />
+            <SmartInPlaylists layout={layout} tile={tile} selecting={selection.selecting} />
           </>
         }
       />
     ),
-    [playlists.length, layout, tile],
+    [playlists.length, layout, tile, selection.selecting],
   );
   const lead = useMemo(() => <ImportBatchLine />, []);
   const ids = useMemo(
@@ -281,7 +281,7 @@ export function PlaylistsList({ empty }: { empty: string }) {
   if (playlists.length === 0) {
     return (
       <View style={{ paddingHorizontal: grid.margin }}>
-        <SmartInPlaylists layout={layout} tile={tile} />
+        <SmartInPlaylists layout={layout} tile={tile} selecting={false} />
         <EmptyState
           icon={IconPlaylist}
           title={strings.playlists.noPlaylists}
