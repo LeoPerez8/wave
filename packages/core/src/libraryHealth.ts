@@ -11,6 +11,12 @@ import type { LibraryChange } from "./libraryQueries.ts";
 import { songLacks, type IndexedTags } from "./lyricsAndGenre.ts";
 import type { DuplicateMerge } from "./replacementDuplicates.ts";
 import { RECORDING_LENGTH_TOLERANCE_MS } from "./sync.ts";
+import {
+  readSyncedBucket,
+  storedSyncedBucket,
+  syncedBucket,
+  SYNCED_VALUE_MAX,
+} from "./syncedBuckets.ts";
 
 /** A count on the page, in its order. */
 export type HealthProblem = "cover" | "genre" | "lyrics" | "place" | "duplicates";
@@ -42,7 +48,69 @@ export interface HealthSong extends IndexedTags {
  * recording no cover). Kept by recording key, so it holds on every phone of the account.
  */
 export const healthMark = (problem: HealthProblem, song: HealthSong): string =>
-  `${problem}\u001f${song.recordingKey ?? song.path}`;
+  markOf(problem, song.recordingKey ?? song.path);
+
+const MARK_SEPARATOR = "\u001f";
+
+const markOf = (problem: string, recording: string): string =>
+  `${problem}${MARK_SEPARATOR}${recording}`;
+
+/** A mark's problem and recording (a recording key holds the separator too, a problem never). */
+const markParts = (mark: string): { readonly problem: string; readonly recording: string } => {
+  const at = mark.indexOf(MARK_SEPARATOR);
+  return at < 0
+    ? { problem: "", recording: mark }
+    : { problem: mark.slice(0, at), recording: mark.slice(at + 1) };
+};
+
+/**
+ * How many synced preferences hold the marks (Core's `syncedBucket`, by recording): each is
+ * one value the Wave account caps at 16,384 characters, out of the 200 preferences it keeps.
+ * A mark takes about 100 characters, so they hold some 2,500 recordings.
+ */
+export const HEALTH_MARK_BUCKETS = 16;
+
+/**
+ * [marks] spread over the `HEALTH_MARK_BUCKETS` synced preferences, each recording's marks in
+ * the same one always, so a change touches only its own. Null when one would grow past
+ * `SYNCED_VALUE_MAX`.
+ */
+export const healthMarkBuckets = (marks: ReadonlySet<string>): Set<string>[] | null => {
+  const buckets = Array.from({ length: HEALTH_MARK_BUCKETS }, () => new Set<string>());
+  for (const mark of marks)
+    buckets[syncedBucket(markParts(mark).recording, HEALTH_MARK_BUCKETS)]?.add(mark);
+  return buckets.every(
+    (bucket) => (storedHealthMarkBucket(bucket)?.length ?? 0) <= SYNCED_VALUE_MAX,
+  )
+    ? buckets
+    : null;
+};
+
+/** What a preference stores for [marks]: per recording, the problems left as is; null for none. */
+export const storedHealthMarkBucket = (marks: Iterable<string>): string | null => {
+  const byRecording: Record<string, string[]> = {};
+  for (const mark of [...marks].toSorted()) {
+    const { problem, recording } = markParts(mark);
+    (byRecording[recording] ??= []).push(problem);
+  }
+  return storedSyncedBucket(byRecording);
+};
+
+/**
+ * The marks a preference stores. A problem this Wave doesn't count (a newer Wave's) is kept,
+ * so writing the preference back never drops it.
+ */
+export const readHealthMarkBucket = (stored: string | null): Set<string> => {
+  const byRecording = readSyncedBucket(stored, (problems) =>
+    Array.isArray(problems) && problems.every((problem) => typeof problem === "string")
+      ? (problems as string[])
+      : null,
+  );
+  const marks = new Set<string>();
+  for (const [recording, problems] of Object.entries(byRecording))
+    for (const problem of problems) marks.add(markOf(problem, recording));
+  return marks;
+};
 
 /** [marks] with [problem] left as is for each of [songs]' recordings. */
 export const markHealth = (
@@ -260,14 +328,21 @@ export const coverAlbums = (health: LibraryHealth, songs: readonly HealthSong[])
 };
 
 /**
- * Marks to keep: a mark whose problem is gone (the song got lyrics another way) goes too, so a
- * later loss counts again.
+ * Marks to keep: a mark whose problem is gone from [songs] (the song got lyrics another way)
+ * goes too, so a later loss counts again. A mark for a recording [songs] don't have (another
+ * phone's) or for a problem this Wave doesn't count (a newer Wave's) stays as it is.
  */
 export const liveHealthMarks = (
   songs: readonly HealthSong[],
   marks: ReadonlySet<string>,
 ): Set<string> => {
+  const here = new Set(songs.map((song) => song.recordingKey ?? song.path));
+  const counted = new Set<string>(HEALTH_PROBLEMS);
   const live = new Set<string>();
+  for (const mark of marks) {
+    const { problem, recording } = markParts(mark);
+    if (!here.has(recording) || !counted.has(problem)) live.add(mark);
+  }
   for (const song of songs) {
     const lacks = songLacks(song);
     for (const problem of ONLINE_PROBLEMS) {
