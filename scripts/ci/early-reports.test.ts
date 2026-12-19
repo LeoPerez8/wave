@@ -130,8 +130,15 @@ describe("the early-reports watch", () => {
       ].join("\n"),
       { mode: 0o755 },
     );
+    // Bound the fixture by polls. Killing Git Bash on a timeout can leave its child running.
+    writeFileSync(
+      join(dir, "sleep"),
+      `#!/usr/bin/env bash
+[ "$(cat "$RUNNER_TEMP/calls")" -lt ${answers.length} ]
+`,
+      { mode: 0o755 },
+    );
     const result = spawnSync(fixtureShell(), fixtureArguments(dir, loop), {
-      timeout: 120_000,
       env: {
         ...process.env,
         GITHUB_REPOSITORY: "owner/wave",
