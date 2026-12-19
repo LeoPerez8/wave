@@ -1,8 +1,9 @@
 /** Local, on-device lyrics text and its indexed word-position candidate lookup. */
-import { and, asc, eq, gt, isNotNull, isNull, or } from "drizzle-orm";
+import { and, asc, eq, gt, isNotNull, isNull, lt, or } from "drizzle-orm";
 
 import type { LibraryDatabase } from "./database.ts";
 import {
+  LYRICS_INDEX_VERSION,
   keepLyricsWords,
   selectLyricsWordCandidates,
   type LyricsWordIndex,
@@ -49,7 +50,10 @@ export const selectLyricsTrackIdAtPath = (db: LibraryDatabase, path: string): nu
   db.select({ id: schema.tracks.id }).from(schema.tracks).where(eq(schema.tracks.path, path)).get()
     ?.id ?? null;
 
-/** A small keyset page of Library files with lyrics not yet read into the local index. */
+/**
+ * A small keyset page of Library files with lyrics not yet read into the local
+ * index, or read before its current version (`LYRICS_INDEX_VERSION`).
+ */
 export const selectLyricsIndexPage = (
   db: LibraryDatabase,
   afterId: number,
@@ -65,7 +69,7 @@ export const selectLyricsIndexPage = (
         gt(tracks.id, afterId),
         eq(tracks.hasLyrics, true),
         isNotNull(tracks.path),
-        isNull(lyricsSearchIndex.trackId),
+        or(isNull(lyricsSearchIndex.trackId), lt(lyricsSearchIndex.version, LYRICS_INDEX_VERSION)),
       ),
     )
     .orderBy(asc(tracks.id))
@@ -92,7 +96,8 @@ export const selectStaleLyricsIndexPage = (
 };
 
 /**
- * Replaces [trackId]'s indexed lyrics (`keepLyricsWords`). Lyrics read as empty
+ * Replaces [trackId]'s indexed lyrics (`keepLyricsWords`): LRC when synced
+ * (Core's `lyricsIndexText`), plain text otherwise. Lyrics read as empty
  * keep an empty row, so the background fill reads the file once until a scan or
  * lyrics write refreshes it; null removes the song from the index.
  */

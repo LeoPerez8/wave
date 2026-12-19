@@ -60,6 +60,11 @@ export interface FakeDeviceOptions {
    * in front, taking the taps, until `monkey -p` brings Wave back (#1550).
    */
   readonly otherAppAfterTaps?: number;
+  /**
+   * After a launch, this many UI dumps find an empty screen: Home not yet drawn while startup
+   * work holds a slow emulator (#2467's A/B, where no idle wait covers it).
+   */
+  readonly blankDumpsAfterLaunch?: number;
 }
 
 // The simulated app's code, as ART profile rules: what a launch runs, what its screens run.
@@ -99,6 +104,9 @@ export class FakeDevice implements Device {
   private readonly launcherByPackageFails: boolean;
   private readonly coldLaunchTimesOut: boolean;
   private readonly otherAppAfterTaps: number | null;
+  private readonly blankDumpsAfterLaunch: number;
+  /** Dumps left that find the screen not yet drawn. */
+  private blankDumps = 0;
   private tapsSeen = 0;
   /** Another app is in front of Wave. */
   private otherApp = false;
@@ -156,6 +164,7 @@ export class FakeDevice implements Device {
     this.launcherByPackageFails = options.launcherByPackageFails ?? false;
     this.coldLaunchTimesOut = options.coldLaunchTimesOut ?? false;
     this.otherAppAfterTaps = options.otherAppAfterTaps ?? null;
+    this.blankDumpsAfterLaunch = options.blankDumpsAfterLaunch ?? 0;
   }
 
   async sleep(ms: number): Promise<void> {
@@ -278,6 +287,7 @@ export class FakeDevice implements Device {
     const probe = / --es wave\.perf\.glass (\S+)/.exec(command)?.[1];
     this.glassProbe = this.ignoresGlassProbe || probe === undefined ? "live" : probe;
     this.running = true;
+    this.blankDumps = this.blankDumpsAfterLaunch;
     this.ran(LAUNCH_RULES);
     // profileinstaller writes the APK's profile once the app has started, unless told to skip.
     if (!this.skipFile && this.installResult === 1)
@@ -633,6 +643,10 @@ export class FakeDevice implements Device {
   }
 
   private uiDump(): string {
+    if (this.blankDumps > 0) {
+      this.blankDumps -= 1;
+      return "";
+    }
     const nodes = this.nodes()
       .map(
         (node, i) =>

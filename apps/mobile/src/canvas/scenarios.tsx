@@ -28,6 +28,7 @@ import { router } from "expo-router";
 import { grid } from "@/catalog/grid";
 import { COLLABORATION_SCENARIOS } from "./collaborationScenarios";
 import type { LastPlayedHistory } from "./lastPlayedFixture";
+import { LYRIC_TIME_SCENARIOS } from "./lyricTimeScenarios";
 import { releaseNoticeSaid, SCREEN_SCENARIOS } from "./screenScenarios";
 import { waitForControl } from "./waitFor";
 
@@ -70,6 +71,7 @@ const NEWEST_PLAYED: SongSort = { key: "lastPlayed", descending: true };
 export const CANVAS_SCENARIOS: readonly CanvasScenario[] = [
   ...SCREEN_SCENARIOS,
   ...COLLABORATION_SCENARIOS,
+  ...LYRIC_TIME_SCENARIOS,
   {
     name: "song-card-open",
     shows: "A plain song's menu sheet, its measured row highlighted in Songs.",

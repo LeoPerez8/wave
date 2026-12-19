@@ -158,6 +158,7 @@ export {
 } from "./queue.ts";
 export type {
   PendingMove,
+  PendingStart,
   UpNextMove,
   UpNextPlace,
   QueueCommand,
@@ -173,7 +174,7 @@ export type {
   ShuffleSong,
 } from "./queue.ts";
 export { queuePlaylistPlace, queuePlaylistPlaces } from "./queuePlaylistPlace.ts";
-export { applyPlayerSync, keysToLoad, planPlayerSync } from "./playerSync.ts";
+export { applyPlayerSync, keysToLoad, planPlayerSync, startApplied } from "./playerSync.ts";
 export {
   keptQueue,
   playerListEntries,
@@ -310,6 +311,11 @@ export {
   RECENT_SEARCHES,
   createSearchIndex,
   findLyricMatch,
+  lyricJumpStart,
+  lyricLineTap,
+  lyricResultTime,
+  lyricSnippetStart,
+  LYRIC_JUMP_LEAD_MS,
   normalizeSearchText,
   rememberSearch,
   prepareSearchEntry,
@@ -317,6 +323,7 @@ export {
   searchKindOrder,
 } from "./search.ts";
 export type {
+  LyricLineTap,
   LyricSearchMatch,
   SearchEntry,
   SearchGroup,
@@ -400,7 +407,13 @@ export type {
 } from "./playlists.ts";
 export { resolveRowSwipe, rowSwipeArmed } from "./rowGestures.ts";
 export type { RowSwipeSide, RowSwipeSides } from "./rowGestures.ts";
-export { currentLyricIndex, parseLyrics, pickLyrics } from "./lyrics.ts";
+export {
+  currentLyricIndex,
+  lyricSearchWordsText,
+  lyricsIndexText,
+  parseLyrics,
+  pickLyrics,
+} from "./lyrics.ts";
 export type { LyricLine, LyricWord, Lyrics, LyricsSources } from "./lyrics.ts";
 export { currentLyricWordIndex, karaokeLyricLines } from "./karaoke.ts";
 export type { KaraokeLyricLine } from "./karaoke.ts";
@@ -1453,6 +1466,7 @@ export type { SimilarArtistLink } from "./similarArtistLinks.ts";
 export type { SheetEvent, SheetPhase, SheetSpring, SheetStep } from "./sheetLifecycle.ts";
 export {
   artistSeparator,
+  isSongTrack,
   joinArtists,
   libraryFinder,
   libraryFinderSteps,

@@ -64,6 +64,19 @@ export interface QueueState {
    * Undo (`undoClearUpNext`) leaves their entries out. Absent on any other queue.
    */
   readonly goneSinceClear?: readonly string[] | undefined;
+  /**
+   * Where the player starts the playing entry when it loads it: a play's
+   * start position (`startPositionMs`). Kept until the player loaded that
+   * entry (`startApplied`), across a wait for its search; a change of song
+   * drops it. Absent on any other queue.
+   */
+  readonly pendingStart?: PendingStart | undefined;
+}
+
+/** A start position the player hasn't applied yet, for the entry with [key]. */
+export interface PendingStart {
+  readonly key: string;
+  readonly positionMs: number;
 }
 
 export type QueueCommand =
@@ -84,6 +97,12 @@ export type QueueCommand =
        * twice keeps each its own entry. Omitted, the entries have none.
        */
       readonly contextItems?: readonly QueueContextItem[] | undefined;
+      /**
+       * Where the song that starts plays from, in ms (a lyric line found in
+       * Search): the player loads it there, so nothing of its start is heard.
+       * Omitted (or 0), it starts at its start.
+       */
+      readonly startPositionMs?: number | undefined;
     }
   | { readonly type: "next" }
   | { readonly type: "previous"; readonly positionMs: number }
@@ -1212,6 +1231,30 @@ const undoClearUpNext = (state: QueueState, before: QueueState): QueueResult => 
   );
 };
 
+/**
+ * [done], the queue [command] played, with its start position pending for the
+ * entry it made current, unless the tapped song was passed over (another song
+ * starts instead) or the play changed nothing.
+ */
+const startingAt = (
+  state: QueueState,
+  command: Extract<QueueCommand, { type: "play" }>,
+  passOver: PassOver,
+  done: QueueResult,
+): QueueResult => {
+  if (done.state === state) return done;
+  // Another play's start never carries over, even onto the entry it keeps playing.
+  const { pendingStart: _earlier, ...played } = done.state;
+  const without = { ...done, state: played };
+  const positionMs = command.startPositionMs;
+  if (positionMs === undefined || !(positionMs > 0)) return without;
+  const tapped = command.trackIds[command.startIndex ?? 0];
+  if (tapped !== undefined && passOver(tapped)) return without;
+  const current = currentEntry(played);
+  if (current === null) return without;
+  return { ...done, state: { ...played, pendingStart: { key: current.key, positionMs } } };
+};
+
 /** A play's result, filling Up Next again when it changed the queue (`upNextCleared`). */
 const played = (state: QueueState, done: QueueResult): QueueResult =>
   done.state === state ? done : { ...done, state: fillingAgain(done.state) };
@@ -1333,10 +1376,32 @@ export const reduceQueue = (
   random: () => number = Math.random,
   shuffle: Shuffle = REAL_SHUFFLE,
   passOver: PassOver = playsAll,
+): QueueResult => keepingStart(reduceCommand(state, command, random, shuffle, passOver));
+
+/**
+ * [done] without a pending start whose entry no longer plays: a change of
+ * song (a skip, another play, the entry gone) drops it.
+ */
+const keepingStart = (done: QueueResult): QueueResult => {
+  const { pendingStart } = done.state;
+  if (pendingStart === undefined || currentEntry(done.state)?.key === pendingStart.key) return done;
+  const { pendingStart: _dropped, ...state } = done.state;
+  return { ...done, state };
+};
+
+const reduceCommand = (
+  state: QueueState,
+  command: QueueCommand,
+  random: () => number,
+  shuffle: Shuffle,
+  passOver: PassOver,
 ): QueueResult => {
   switch (command.type) {
     case "play":
-      return played(state, play(state, command, random, shuffle, passOver));
+      return played(
+        state,
+        startingAt(state, command, passOver, play(state, command, random, shuffle, passOver)),
+      );
     case "setShuffle":
       return setShuffle(state, command.on, random, shuffle);
     case "reshuffle":

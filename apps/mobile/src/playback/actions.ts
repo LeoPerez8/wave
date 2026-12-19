@@ -164,6 +164,12 @@ export type PlayOptions = {
    * for Remove from Playlist on the playing song.
    */
   readonly contextItems?: readonly QueueContextItem[] | undefined;
+  /**
+   * Where the song that starts plays from, in ms (a lyric line found in
+   * Search): the player loads it there, so nothing of its start is heard
+   * (the play's `startPositionMs`). Omitted, it starts at its start.
+   */
+  readonly startPositionMs?: number | undefined;
 };
 
 /** Plays Library songs that all have a file, from [startIndex] (or shuffled). */
@@ -180,6 +186,7 @@ const startSongs = (
       context,
       shuffle: options.shuffle,
       contextItems: options.contextItems,
+      startPositionMs: options.startPositionMs,
     },
     songs,
   );
@@ -199,6 +206,7 @@ const startMixed = (
       context,
       shuffle: options.shuffle,
       contextItems: options.contextItems,
+      startPositionMs: options.startPositionMs,
     },
     streamedSongs(songs),
     start?.source === "stream" ? start.song : undefined,
@@ -436,6 +444,15 @@ export const togglePlayPause = (): Promise<void> =>
     Effect.gen(function* () {
       const player = yield* Player;
       yield* playbackState.get().playWhenReady ? player.pause : player.play;
+    }),
+  );
+
+/** Plays the current song where it is, when paused (a lyric line's time tapped). */
+export const resumePlayback = (): Promise<void> =>
+  run(
+    Effect.gen(function* () {
+      const player = yield* Player;
+      yield* player.play;
     }),
   );
 
