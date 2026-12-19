@@ -285,10 +285,10 @@ test("the Buffer's songs are fetched whole, one at a time and in order", async (
 test("a new list for the Buffer leaves the songs it no longer names", async () => {
   const { stream, calls, states } = setup(-1);
   await stream.handle({ id: 1, call: "buffer", args: [["aaaaaaaaaaa", "bbbbbbbbbbb"]] });
-  await tick();
+  await untilCalls(calls, 1);
   assert.deepEqual(calls, ["open aaaaaaaaaaa"]);
   await stream.handle({ id: 2, call: "buffer", args: [["ccccccccccc"]] });
-  await tick();
+  await untilCalls(calls, 2);
   assert.deepEqual(calls, ["open aaaaaaaaaaa", "open ccccccccccc"]);
   states.set("ccccccccccc", "cached");
   await stream.handle({ id: 3, call: "buffer", args: [[]] });
@@ -301,11 +301,11 @@ test("a song of the Buffer with no address is passed over, and tried again with 
     event.videoId === "aaaaaaaaaaa" && calls.length === 0 ? "unplayable" : "ok",
   );
   await stream.handle({ id: 1, call: "buffer", args: [["aaaaaaaaaaa", "bbbbbbbbbbb"]] });
-  await tick();
+  await untilCalls(calls, 1);
   assert.deepEqual(calls, ["open bbbbbbbbbbb"]);
   states.set("bbbbbbbbbbb", "cached");
   await stream.handle({ id: 2, call: "buffer", args: [["aaaaaaaaaaa"]] });
-  await tick();
+  await untilCalls(calls, 2);
   assert.deepEqual(calls, ["open bbbbbbbbbbb", "open aaaaaaaaaaa"]);
   await stream.handle({ id: 9, call: "buffer", args: [[]] });
 });
@@ -314,7 +314,7 @@ test("the Buffer doesn't wait for a song being loaded, nor hold one up", async (
   const { stream, calls } = setup(-1);
   const load = stream.handle({ id: 1, call: "load", args: ["yt:abcdefghijk"] });
   assert.equal((await stream.handle({ id: 2, call: "buffer", args: [["aaaaaaaaaaa"]] })).ok, true);
-  await tick();
+  await untilCalls(calls, 2);
   assert.deepEqual([...calls].sort(), ["open aaaaaaaaaaa", "open abcdefghijk"]);
   await stream.handle({ id: 9, call: "buffer", args: [[]] });
   assert.equal((await load).ok, false);
