@@ -609,11 +609,15 @@ export const referenceCatalogue = (size: ReferenceSize = REFERENCE_SIZE): Refere
   };
 };
 
-/** What the scanner reports for [song]'s file under [root], as the scan saves it. */
+/**
+ * What the scanner reports for [song]'s file under [root], as the scan saves it; [hasLyrics]
+ * when a sidecar `.lrc` sits beside it (`seed.ts --lyrics`).
+ */
 export const scannedTrack = (
   song: SeedSong,
   root: string,
   facts: { readonly sizeBytes: number; readonly modifiedAt: number },
+  hasLyrics = false,
 ): IndexedTrack => ({
   // The scan's `toIndexedTrack`, on what the tag reader reads from the file.
   ...normalizeTrack({
@@ -634,7 +638,7 @@ export const scannedTrack = (
   sampleRate: SAMPLE_RATE,
   bitrateKbps: SEED_BITRATE_KBPS,
   artworkHash: null,
-  hasLyrics: false,
+  hasLyrics,
   explicit: explicitFromAdvisory(null),
   loudness: gainTags({}),
   isrc: isrcFromTag(null),
@@ -660,16 +664,18 @@ export interface SeedOptions {
   readonly now: number;
   /** The default scan root; [root] when absent. */
   readonly scanRoot?: string;
+  /** Every song has a sidecar `.lrc`, not yet read into the lyrics Search index. */
+  readonly lyrics?: boolean;
 }
 
 /** Writes [catalogue] into [db] through the store, as a scan and a year of use would. */
 export const seedReferenceLibrary = (
   db: LibraryDatabase,
   catalogue: ReferenceCatalogue,
-  { root, facts, now, scanRoot = root }: SeedOptions,
+  { root, facts, now, scanRoot = root, lyrics = false }: SeedOptions,
 ): void => {
   const splits = creditSplits();
-  const tracks = catalogue.songs.map((song) => scannedTrack(song, root, facts(song)));
+  const tracks = catalogue.songs.map((song) => scannedTrack(song, root, facts(song), lyrics));
   const addedAt = now - 400 * DAY_MS;
   for (let i = 0; i < tracks.length; i += 100)
     saveBatch(db, splits, tracks.slice(i, i + 100), [], [], addedAt, { linkEntries: false });
