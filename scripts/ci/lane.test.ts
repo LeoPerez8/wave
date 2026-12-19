@@ -145,6 +145,20 @@ describe("lane.sh", { concurrency: true }, () => {
           cwd: lane,
           env: { ...process.env, ...gitEnv, GIT_CONFIG_COUNT: "0" },
         });
+      writeFileSync(`${lane}/a.ts`, 'import { unused } from "./other";\nexport const a=1');
+      writeFileSync(`${lane}/b.ts`, "export const b =");
+      await git(lane, "add", "a.ts", "b.ts");
+      const invalid = await commit();
+      assert.notEqual(invalid.status, 0);
+      assert.match(invalid.stderr + invalid.stdout, /b\.ts/);
+      assert.equal(await git(lane, "show", ":a.ts"), "export const a = 1;");
+
+      writeFileSync(`${lane}/b.ts`, "export const b=2");
+      await git(lane, "add", "b.ts");
+      const corrected = await commit();
+      assert.equal(corrected.status, 0, corrected.stderr + corrected.stdout);
+      assert.equal(await git(lane, "show", "HEAD:b.ts"), "export const b = 2;");
+
       const file = `${lane}/some file.ts`;
       writeFileSync(file, 'import { unused } from "./other";\nexport const x=1');
       await git(lane, "add", "some file.ts");
