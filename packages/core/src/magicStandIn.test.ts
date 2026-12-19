@@ -3,6 +3,7 @@ import { describe, test } from "node:test";
 
 import {
   artistGraph,
+  completeMagicRadioBatch,
   DEFAULT_DJ_SETTINGS,
   EMPTY_QUEUE,
   MAGIC_QUEUE_CONTEXT,
@@ -521,4 +522,34 @@ describe("Library stand-in songs held by the latest session", () => {
     const session = { ...djSession(), used: ["1", "2", "3"] };
     assert.deepEqual(magicStandInHeld(session, ["2", "4"]).used, ["1", "3", "2", "4"]);
   });
+});
+
+test("a stand-in's song keeps its other versions out of later batches", () => {
+  const session = queued(djSession(), ["1"]);
+  const standIn = magicStandIn(
+    session,
+    lastPlaying(session, ["1"]),
+    [{ ...song("2", "Picked"), title: "Ride" }],
+    { picking: true },
+  )!;
+  const live = {
+    trackId: "yt:live",
+    artists: [magicArtistKey("Picked")],
+    genre: null,
+    style: null,
+    source: "stream" as const,
+    score: 10,
+    radio: { id: "radio", position: 0 },
+    song: {
+      videoId: "live",
+      title: "Ride (Live)",
+      artists: ["Picked"],
+      album: null,
+      albumId: null,
+      durationMs: 200000,
+      artworkUrl: null,
+      explicit: false,
+    },
+  };
+  assert.deepEqual(completeMagicRadioBatch(standIn.session, [live], []).trackIds, []);
 });

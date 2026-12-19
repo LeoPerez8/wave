@@ -179,7 +179,6 @@ import { artistGraphSourcesChanged } from "@/home/graphSources";
 import {
   mixCreditPage,
   mixPlaylistedPage,
-  mixStreamedPage,
   mixStreamedPlaysPage,
   mixCreditNamesPage,
   mixSongsPage,
@@ -195,7 +194,6 @@ import {
   mixCredits,
   mixStreamedPlays,
   mixCreditNames,
-  mixStreamed,
   mixPlaylisted,
   mixPlayTotalsOf,
   mixPlayedRecordingKeysOf,
@@ -274,7 +272,6 @@ import {
   type QualityFile,
   type ReplacedTrack,
   type MixPlaylistEntry,
-  type StreamedSong,
   type DuplicateCheckFile,
   type CatalogPage,
   type CatalogSong,
@@ -505,12 +502,7 @@ import {
   type LyricsCandidate,
   type LyricsIndexTarget,
 } from "@wave/client/db/lyricsSearchIndex";
-import {
-  knownVideoRows,
-  selectKnownAmong,
-  selectPlaylistedSongs,
-  selectStreamedSongs,
-} from "@wave/client/db/mixKnown";
+import { knownVideoRows, selectKnownAmong, selectPlaylistedSongs } from "@wave/client/db/mixKnown";
 import { uniqueVideosSteps, type VideoPage } from "@wave/client/db/videoPages";
 import {
   addCandidates,
@@ -1767,11 +1759,6 @@ export class LibraryStore extends Context.Service<
     readonly indexSavedLyricsSearchText: (
       candidate: SavedLyricsCandidate,
     ) => Effect.Effect<void, LibraryStoreError>;
-    /**
-     * Every YT Music song the owner streamed before streamed plays were
-     * recorded (the old counter), with how often and when first.
-     */
-    readonly streamedSongs: Effect.Effect<readonly StreamedSong[], LibraryStoreError>;
     /** The playlists' entries that aren't Library songs, with when each was added (Home's mixes). */
     readonly playlistedSongs: Effect.Effect<readonly MixPlaylistEntry[], LibraryStoreError>;
     /**
@@ -1816,9 +1803,6 @@ export class LibraryStore extends Context.Service<
     readonly tasteDownloadsPage: (
       after: number,
     ) => Effect.Effect<ReturnType<typeof tasteDownloadsPage>, LibraryStoreError>;
-    readonly mixStreamedPage: (
-      after: number,
-    ) => Effect.Effect<ReturnType<typeof mixStreamedPage>, LibraryStoreError>;
     /** A page of the streamed plays' kept totals (`streamed_totals`), by rowid. */
     readonly mixStreamedPlaysPage: (
       after: number,
@@ -1879,7 +1863,6 @@ export class LibraryStore extends Context.Service<
       LibraryStoreError
     >;
     readonly mixCreditNames: Effect.Effect<readonly string[], LibraryStoreError>;
-    readonly mixStreamed: Effect.Effect<ReturnType<typeof mixStreamed>, LibraryStoreError>;
     readonly mixPlaylisted: Effect.Effect<ReturnType<typeof mixPlaylisted>, LibraryStoreError>;
     /**
      * What a kept mix build reads again after a write (#1553): the plays of
@@ -2276,7 +2259,7 @@ const make = Effect.gen(function* () {
   const countedPlaysListeners = new Set<() => void>();
   const countedPlaysChanged = (): void => {
     playsVersion++;
-    for (const listener of [...countedPlaysListeners]) listener();
+    for (const listener of countedPlaysListeners) listener();
   };
   const readFavoritePlays = Effect.suspend(() => {
     const version = playsVersion;
@@ -3295,8 +3278,6 @@ const make = Effect.gen(function* () {
     indexSavedLyricsSearchText: (candidate) =>
       writeAttempt("index saved lyrics for Search", () => indexSavedLyrics(db, candidate)),
 
-    streamedSongs: attempt("read the songs streamed", (db) => selectStreamedSongs(db)),
-
     playlistedSongs: attempt("read the playlists' songs", (db) => selectPlaylistedSongs(db)),
 
     knownVideos: attemptStepped(
@@ -3317,8 +3298,6 @@ const make = Effect.gen(function* () {
         artistGraphSourcesChanged("catalog", added);
       }),
 
-    mixStreamedPage: (after) =>
-      attempt("read a mix streamed page", (db) => mixStreamedPage(db, after)),
     mixStreamedPlaysPage: (after) =>
       attempt("read a mix streamed plays page", (db) => mixStreamedPlaysPage(db, after)),
     mixCreditNamesPage: (after) =>
@@ -3361,7 +3340,6 @@ const make = Effect.gen(function* () {
     mixCredits: attempt("read Home's mix credits", (db) => mixCredits(db)),
     mixStreamedPlays: attempt("read Home's mix streamed plays", (db) => mixStreamedPlays(db)),
     mixCreditNames: attempt("read Home's mix credit names", (db) => mixCreditNames(db)),
-    mixStreamed: attempt("read Home's mix streamed songs", (db) => mixStreamed(db)),
     mixPlaylisted: attempt("read Home's mix playlist entries", (db) => mixPlaylisted(db)),
     mixPlayTotalsOf: (now, trackIds) =>
       attempt("read Home's mix play totals of songs", (db) => mixPlayTotalsOf(db, now, trackIds)),

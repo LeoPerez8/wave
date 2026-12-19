@@ -15,6 +15,7 @@ import { songGenreWeights } from "./genreWeights.ts";
 import { artistHopsFrom, REACH } from "./djVariety.ts";
 import {
   magicArtistKey,
+  magicSongKeys,
   wantsMagicBatch,
   type MagicSession,
   type MagicSong,
@@ -179,7 +180,16 @@ export function* magicStandInSteps(
     options,
   );
   if (trackIds.length === 0) return null;
-  return { session: magicStandInHeld(session, trackIds), trackIds };
+  // Later batches leave out other versions of the stand-ins too.
+  const picked = new Set(trackIds);
+  const keys = library.flatMap((song) => (picked.has(song.trackId) ? magicSongKeys(song) : []));
+  const held = magicStandInHeld(session, trackIds);
+  return {
+    session: keys.length
+      ? { ...held, usedSongs: [...new Set([...(session.usedSongs ?? []), ...keys])] }
+      : held,
+    trackIds,
+  };
 }
 
 /** Who Library stand-ins grow from, for `libraryStandInSteps`. */

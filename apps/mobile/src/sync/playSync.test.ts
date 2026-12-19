@@ -9,6 +9,7 @@ import {
   type PlayEvent,
   type RecapPeriod,
   type YtAlbumSong,
+  writePlaylistYtSong,
 } from "@wave/core";
 import { eq, sql } from "drizzle-orm";
 
@@ -30,7 +31,7 @@ import { syncCycle, type SyncTransport } from "@wave/client/sync/syncCycle";
 import { fakeClock } from "../../../../packages/core/src/testSyncClock.ts";
 import { joinAccount, selectUnpushed } from "@wave/client/db/syncRows";
 import { countedListening, songPlayTotals } from "@wave/client/db/stats";
-import { playedEntityTotals, recapPlays } from "@wave/client/db/playedEntities";
+import { playedArtistTotals, playedEntityTotals, recapPlays } from "@wave/client/db/playedEntities";
 
 const SONG: YtAlbumSong = {
   videoId: "history-video",
@@ -448,6 +449,37 @@ test("newly imported plays also send a snapshot and keep their import origin", a
     artworkPath: null,
     thumbPath: null,
   });
+  service.db.close();
+});
+
+test("plays recovered from the old counter go up as plain plays and come back recovered on another phone", async () => {
+  const { service, session, transport } = await account();
+  const old = await openTestDatabase({ through: "0083_release_answers" });
+  old.run(sql`INSERT INTO streamed_songs VALUES
+    (${SONG.videoId}, ${writePlaylistYtSong(SONG)}, 2, ${PLAY.startedAt}, ${PLAY.startedAt + 1})`);
+  await migrateTestDatabase(old);
+  const a = await phone(transport, old);
+  assert.equal((await a.sync()).pushed, 2);
+  const stored = (await pullAll(service, session)).plays;
+  assert.deepEqual(
+    stored.map((play) => [play.id.startsWith("streamed-counter:"), play.importedFrom]),
+    [
+      [true, null],
+      [true, null],
+    ],
+  );
+
+  const b = await phone(transport);
+  await b.sync();
+  const pulled = b.db.select().from(schema.playEvents).all();
+  assert.deepEqual(
+    pulled.map((play) => play.importedFrom),
+    ["streamed-counter", "streamed-counter"],
+  );
+  assert.equal(
+    playedArtistTotals(b.db, { from: null, to: PLAY.startedAt + 10 })[0]?.countedPlays,
+    2,
+  );
   service.db.close();
 });
 

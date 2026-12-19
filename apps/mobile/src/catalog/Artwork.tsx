@@ -1,5 +1,5 @@
 import IconMusic from "@tabler/icons-react-native/IconMusic";
-import { RADIUS, sizedCoverUrls } from "@wave/core";
+import { RADIUS, sizedCoverUrls, streamedCoverShown } from "@wave/core";
 import { Image } from "expo-image";
 import { useState } from "react";
 import { Image as SoftwareImage, PixelRatio, StyleSheet, View } from "react-native";
@@ -7,6 +7,8 @@ import { Image as SoftwareImage, PixelRatio, StyleSheet, View } from "react-nati
 import { artworkUri } from "@wave/client/artworkUri";
 import { useCapturedImage, useInCapture } from "@/share/imageCapture";
 import { useThemeColor } from "@/theme/useThemeColor";
+
+import { useVideoAlbumCover } from "./videoAlbumCovers";
 
 type Props = {
   /** Cached path or artwork URI; absent for files without embedded art. */
@@ -47,7 +49,10 @@ export function Artwork({ uri: input, size, radius = RADIUS.none, sharp = false 
   const [tertiary, fill] = useThemeColor(["tertiary", "fill"]);
   const inCapture = useInCapture();
   const pixels = PixelRatio.getPixelSizeForLayoutSize(size);
-  const uri = artworkUri(input, inCapture ? "original" : pixels);
+  const given = artworkUri(input, inCapture ? "original" : pixels);
+  // A video's thumbnail shows as its album's square cover once found, else without bars.
+  const albumCover = useVideoAlbumCover(given);
+  const uri = given === undefined ? undefined : streamedCoverShown(given, albumCover);
   const captured = useCapturedImage(uri);
   if (uri !== undefined && captured !== undefined) {
     // Drawn into a shared image: a bitmap the snapshot's software canvas can draw.

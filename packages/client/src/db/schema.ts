@@ -263,8 +263,8 @@ export const trackArtists = sqliteTable(
  * Every artist a played track's credit named, in credit order, written from
  * its `track_artists` when the track leaves the library (`deleteTracks`), so
  * its plays keep counting for each of them in Stats. `track_id` has no
- * foreign key, as in `play_events`; a link goes with its artist when the
- * artist leaves the library.
+ * foreign key, as in `play_events`; a link waits in `left_artist_credits` while
+ * its artist is out of the library.
  */
 export const deletedTrackArtists = sqliteTable(
   "deleted_track_artists",
@@ -279,6 +279,38 @@ export const deletedTrackArtists = sqliteTable(
     primaryKey({ columns: [t.trackId, t.position] }),
     index("deleted_track_artists_artist_idx").on(t.artistId),
   ],
+);
+
+/**
+ * The `deleted_track_artists` links of artists that left the library, under the artist's key
+ * (`artists.key`): a trigger parks them as the artist goes and gives them to the artist that
+ * comes back with that key (migration 0085), so a deleted song's plays count for it again.
+ */
+export const leftArtistCredits = sqliteTable(
+  "left_artist_credits",
+  {
+    trackId: integer("track_id").notNull(),
+    position: integer("position").notNull(),
+    artistKey: text("artist_key").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.trackId, t.position] }),
+    index("left_artist_credits_key_idx").on(t.artistKey),
+  ],
+);
+
+/**
+ * The albums that left the library, by their old id and key: a trigger keeps each one as it
+ * goes and, when an album with its key comes back, moves the deleted songs' plays it kept
+ * (`play_events.album_id`) to that album (migration 0085).
+ */
+export const leftAlbums = sqliteTable(
+  "left_albums",
+  {
+    id: integer("id").primaryKey(),
+    key: text("key").notNull(),
+  },
+  (t) => [index("left_albums_key_idx").on(t.key)],
 );
 
 /**
@@ -797,9 +829,9 @@ export const playEvents = sqliteTable(
     albumId: integer("album_id"),
     /**
      * Where an imported play came from (`blackplayer`: BlackPlayer's track
-     * stats, `db/blackPlayer.ts`); null for Wave's own plays.
+     * stats, `db/blackPlayer.ts`; `streamed-counter`: recovered local plays); null for Wave's own plays.
      */
-    importedFrom: text("imported_from", { enum: ["blackplayer"] }),
+    importedFrom: text("imported_from", { enum: ["blackplayer", "streamed-counter"] }),
     /**
      * The song's recording key (Core's `recordingKey`), written when the play
      * is recorded, so the play keeps its song once the file is gone. Null for
@@ -831,6 +863,10 @@ export const playEvents = sqliteTable(
     ),
     index("play_events_video_idx").on(t.videoId),
     index("play_events_track_idx").on(t.trackId),
+    // A deleted song's plays, which an album coming back takes again (migration 0085).
+    index("play_events_album_idx")
+      .on(t.albumId)
+      .where(sql`${t.albumId} IS NOT NULL`),
     index("play_events_started_at_idx").on(t.startedAt),
     index("play_events_history_idx")
       .on(sql`${t.startedAt} DESC`, sql`${t.id} DESC`)
@@ -1171,21 +1207,6 @@ export const lyricsSearchWords = sqliteTable(
     index("lyrics_search_word_idx").on(t.word, t.trackId, t.position),
   ],
 );
-
-/**
- * YT Music songs the owner streamed (`writePlaylistYtSong`'s JSON, by video):
- * how many times and when first and last. Streamed plays aren't play history
- * (Stats stays about the Library); Home's mixes read this to keep songs the
- * owner knows out of their new songs and to stream them in their familiar
- * share (Core's `mixKnownSongs`). This phone only, never synced.
- */
-export const streamedSongs = sqliteTable("streamed_songs", {
-  videoId: text("video_id").primaryKey(),
-  song: text("song").notNull(),
-  plays: integer("plays").notNull(),
-  firstPlayedAt: integer("first_played_at").notNull(),
-  lastPlayedAt: integer("last_played_at").notNull(),
-});
 
 /**
  * The candidate catalog (docs/spec.md, "Candidate catalog"): the YT Music

@@ -119,13 +119,7 @@ export const CANVAS_SCENARIOS: readonly CanvasScenario[] = [
     open: async () => {
       // An empty Songs shows its first run, which has no Sort button.
       if ((await read((store) => store.listSongs)).length === 0) return;
-      const { language, strings } = currentLocalisation();
-      const sort = settingSongSortNow("songs");
-      const label = strings.library.sortButton(songSortLabelFor(language)(sort));
-      const element = await waitFor(() => button(label));
-      await anchored(element, () =>
-        openSortMenu(songSortsFor("songs"), sort, (chosen) => setSongSort("songs", chosen)),
-      );
+      await openSortCard("songs");
     },
   },
   {
@@ -313,6 +307,7 @@ function lastPlayedScenario(
       const { lastPlayedFixture } = await import("./lastPlayedFixture");
       await lastPlayedFixture(history);
       setSongSort("favorites", sort);
+      if (await noFavorites()) return;
       await then?.();
     },
   };
@@ -340,13 +335,22 @@ const findInFavorites = async (query: string): Promise<void> => {
 
 /** Favorites' Sort card under its button, as a tap opens it. */
 const openFavoritesSortCard = async (): Promise<void> => {
-  if ((await read((store) => store.listFavoriteEntries)).length === 0) return;
+  if (await noFavorites()) return;
+  await openSortCard("favorites");
+};
+
+/** No favorites, as on an empty database: Favorites shows no Sort button or Last played head. */
+const noFavorites = async (): Promise<boolean> =>
+  (await read((store) => store.listFavoriteEntries)).length === 0;
+
+/** [list]'s Sort card under its Sort button, as a tap opens it. */
+const openSortCard = async (list: "songs" | "favorites"): Promise<void> => {
   const { language, strings } = currentLocalisation();
-  const sort = settingSongSortNow("favorites");
+  const sort = settingSongSortNow(list);
   const label = strings.library.sortButton(songSortLabelFor(language)(sort));
   const element = await waitFor(() => button(label));
   await anchored(element, () =>
-    openSortMenu(songSortsFor("favorites"), sort, (chosen) => setSongSort("favorites", chosen)),
+    openSortMenu(songSortsFor(list), sort, (chosen) => setSongSort(list, chosen)),
   );
 };
 
