@@ -6,7 +6,7 @@
  * what the query matches, not the Library's size.
  */
 import assert from "node:assert/strict";
-import { averageThreadMs } from "./threadTime.ts";
+import { threadMs } from "./threadTime.ts";
 import { describe, test } from "node:test";
 
 import {
@@ -419,10 +419,13 @@ describe("a keystroke's work on a 10,000-song Library", () => {
   });
 
   test("first letters and refinements finish well within a frame (desktop bound)", () => {
-    const index = catalog.index()!;
+    // Each index sees the same typing history, without reusing another run's query.
+    const indexes = Array.from({ length: 8 }, () => filledCatalog(library).index()!);
     const timings: number[] = [];
     const time = (query: string) => {
-      timings.push(averageThreadMs(8, () => index.search(query, { limit: 50 })));
+      const started = threadMs();
+      for (const index of indexes) index.search(query, { limit: 50 });
+      timings.push((threadMs() - started) / indexes.length);
     };
     for (let round = 0; round < 3; round++) {
       for (const letter of "abcdefghijklmnopqrstuvwxyz") time(letter);

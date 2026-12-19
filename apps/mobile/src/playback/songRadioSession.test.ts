@@ -283,7 +283,10 @@ test("a read given a shared deadline gets only the time left of it", async (t) =
     session.read({ online: true, low: false, deadlineAt: Date.now() + 20 }),
   );
   await new Promise<void>((resolve) => setImmediate(resolve));
-  t.mock.timers.tick(20);
+  t.mock.timers.tick(19);
+  const stillReading = new Promise<string>((resolve) => setImmediate(resolve, "pending"));
+  assert.equal(await Promise.race([pending, stillReading]), "pending");
+  t.mock.timers.tick(1);
   assert.equal(await pending, null);
 });
 test("a read that decides later reads the continuation once its plan says low (#1584)", async () => {
