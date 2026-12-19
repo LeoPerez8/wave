@@ -47,6 +47,7 @@ import { openYtSongActions, runYtSongSwipe } from "@/ytmusic/YtSongActions";
 import { listDownloadAction, useFavoritesDownloadButton } from "@/ytmusic/YtSongList";
 
 import { unstarFavoritesWithoutFile } from "./favorites";
+import { useDragSelectPreview } from "./dragSelectPreview.ts";
 import { FavoritesExportLine } from "./FavoritesExportLine";
 import { entryText, FindFrame, FindHead, useFindInLegendList } from "./FindInPlaylist";
 import { SpineHead } from "./SpineHead";
@@ -380,6 +381,15 @@ function FavoriteRows({
     selection: listSelection,
     // Selecting never pulls Find in Playlist into view: the edge stops where the field hides.
     scrollFloor: found === null && !find.pinned ? find.openingOffset : 0,
+  });
+  // The canvas starts selecting here (a held press opens no menu in the browser); its indexes
+  // count the checkable songs, never Last played's group heads.
+  useDragSelectPreview({
+    rows: selectable,
+    keyOf: favoriteEntryKey,
+    start: listSelection.start,
+    selection: listSelection,
+    ready: selectable.length > 0,
   });
   const selection = useMemo(
     (): SongListSelection<Item> => ({
