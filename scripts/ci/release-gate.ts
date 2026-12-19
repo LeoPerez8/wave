@@ -115,17 +115,7 @@ const succeeded = (needs: Record<string, unknown>, name: Prerequisite): Outputs 
   );
 };
 
-/**
- * Admits a release from its prerequisites' evidence, or throws why it's refused. A stable
- * release also needs `promoted`: the sealed record of the ti release it promotes.
- */
-export const admitRelease = (
-  needs: unknown,
-  run: Run = NO_RUN,
-  promoted?: unknown,
-  /** The ti release a promotion builds this app from; by default the same number's. */
-  promotedTag?: string,
-): Provenance => {
+const checkedRelease = (needs: unknown) => {
   if (!record(needs)) return refuse("no evidence.");
   const outputs = Object.fromEntries(
     PREREQUISITES.map((name) => [name, succeeded(needs, name)]),
@@ -151,7 +141,36 @@ export const admitRelease = (
   // The Patch notes job always succeeds, so a release reads the step's own outcome.
   if (releaseTag && outputs.notes.outcome !== "success")
     refuse(`notes were not built for ${releaseTag}.`);
-  const artifact = artifactOf(outputs.android, releaseTag);
+  return { source, releaseTag, android: outputs.android };
+};
+
+export const admitBundle = (needs: unknown, candidate: Outputs, digest: string) => {
+  if (!record(needs)) return refuse("no evidence.");
+  const { source, releaseTag, android } = checkedRelease({
+    ...needs,
+    android: { result: "success", outputs: candidate },
+  });
+  const runtimeVersion = android.runtime_version ?? "";
+  if (!/^v\d+\.\d+\.\d+-ti$/.test(releaseTag) || android.update_channel !== "ti")
+    refuse("only a versioned ti export can publish early.");
+  if (!KEY.test(runtimeVersion) || !SHA256.test(digest) || android.update_sha256 !== digest)
+    refuse("invalid runtime or mismatched export.");
+  return { source, releaseTag, runtimeVersion };
+};
+
+/**
+ * Admits a release from its prerequisites' evidence, or throws why it's refused. A stable
+ * release also needs `promoted`: the sealed record of the ti release it promotes.
+ */
+export const admitRelease = (
+  needs: unknown,
+  run: Run = NO_RUN,
+  promoted?: unknown,
+  /** The ti release a promotion builds this app from; by default the same number's. */
+  promotedTag?: string,
+): Provenance => {
+  const { source, releaseTag, android } = checkedRelease(needs);
+  const artifact = artifactOf(android, releaseTag);
   const provenance: Provenance = {
     schema: "wave-release-provenance/1",
     source,
