@@ -67,8 +67,8 @@ This file is both the spec and the guide for agents. `docs/spec.md` › Canvas p
 ## Running it
 
 The canvas runs the main screens, Share lyrics, Share song and the colour picker in the browser,
-with the boot-time variants, the scenarios and gallery below, `?db=empty`, `?hold=reads` and an
-empty-database smoke test. Skia and the snapshot load together before the router starts;
+with the boot-time variants, the scenarios and gallery below, `?db=empty`, `?hold=reads` and a
+seeded smoke test. Skia and the snapshot load together before the router starts;
 CanvasKit uses the full build at `/canvas/data/canvaskit.wasm`. A missing wasm file shows the boot
 error in the page. Covers use the shared artwork lookup through the dev server's disk cache. Boot
 validates parameters through `canvasParams`. Language uses the phone's preferred-language answer; theme seeds the in-memory
@@ -385,7 +385,7 @@ The same Checks job also runs:
 
 1. **Web export.** `expo export --platform web` proves the web build still compiles.
 2. **Smoke test.** It serves the export, reads the compiled scenario registry and opens every
-   scenario at the default variants on an empty migrated database with a headless browser.
+   scenario in a headless browser with a seeded Library by default.
    Up to four isolated contexts run at once. After the opener reports ready, the smoke test
    watches for late exceptions for one real second while waiting for fonts and two animation
    frames. It checks for pending font loads again before closing each context.
@@ -395,15 +395,16 @@ The same Checks job also runs:
 Run `pnpm --filter @wave/mobile canvas:export`, then
 `pnpm --filter @wave/mobile exec playwright install --only-shell chromium` and
 `pnpm --filter @wave/mobile canvas:smoke`. The export excludes the local public snapshot; the
-smoke server supplies only dependency WASM and fonts. Each scenario uses `db=empty`, so the
-browser runs the app's migrations on a new in-memory database. The browser's failure fixtures
+smoke server serves dependency WASM, fonts and a synthetic snapshot from `createFastAgainFixture`.
+Each scenario opens its own in-memory copy of the same 1,000-song Library. Set `db: "empty"`
+on a registry entry (see `songs-empty` at `/library/songs?state=songs-empty`) to run migrations
+on a fresh database instead. This opt-in also applies in the gallery and on direct links. The browser's failure fixtures
 run with `pnpm --filter @wave/mobile canvas:smoke:test`.
 
 These steps follow the phone's path filter, including its shared theme. The headless-shell
 download uses no Actions cache, so it leaves the per-app cache budget unchanged.
 
-CI never sees the owner's data. It renders against the empty database, and a scenario whose rule
-finds no row there shows its route without the state. That still passes.
+CI never sees the owner's data. A scenario whose rule finds no matching fixture row shows its route without the state. That still passes.
 
 ## For agents and Impeccable
 

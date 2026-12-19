@@ -106,7 +106,7 @@ const boot = async (): Promise<void> => {
   );
   await Promise.all([
     LoadSkiaWeb({ locateFile: () => "/canvas/data/canvaskit.wasm" }),
-    loadCanvasDatabase(parsed.params),
+    loadCanvasDatabase({ ...parsed.params, db: scenario?.db ?? parsed.params.db }),
   ]);
   const { endStackTransitions } =
     require("./src/canvas/stackTransitions") as typeof import("./src/canvas/stackTransitions");

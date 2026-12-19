@@ -26,7 +26,9 @@ try {
       await page.close();
     }
     await smokeScenarios(browser, server.url, scenarios);
-    console.log(`Canvas smoke passed: ${scenarios.length} scenarios on an empty migrated Library.`);
+    console.log(
+      `Canvas smoke passed: ${scenarios.length} scenarios with a seeded Library by default.`,
+    );
   } finally {
     await browser.close();
   }

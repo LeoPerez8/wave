@@ -366,7 +366,7 @@ const upNextJam = async (): Promise<void> => {
   const { currentLocalisation } = await import("@/localisation/localisation");
   const { currentOtherOrbits } = await import("@/home/otherOrbitsStore");
   const [marina, caio] = currentOtherOrbits().carousels.map(({ orbit }) => orbit);
-  // An empty database (CI's smoke test) has no songs for the people, or no saved queue.
+  // An empty database has no songs for the people, or no saved queue.
   if (marina === undefined || caio === undefined) return;
   const members = [OWNER_TASTE_MEMBER, marina, caio];
   const { queueState } = await import("@/playback/Queue");
@@ -518,6 +518,10 @@ export const SCREEN_SCENARIOS: readonly CanvasScenario[] = [
     },
   },
 
+  {
+    ...screen("songs-empty", "/library/songs", "Songs on first run with an empty Library."),
+    db: "empty",
+  },
   screen("home", "/", "Home with the snapshot's listening history and recommendations."),
   {
     ...screen(

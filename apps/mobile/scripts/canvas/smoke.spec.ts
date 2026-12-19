@@ -58,7 +58,7 @@ test("an uncaught render exception after boot fails with the scenario's name", a
   }
 });
 
-test("the smoke opens every scenario on its route with an empty Library and default variants", async () => {
+test("the smoke opens every scenario on its route with default variants unless it requests an empty Library", async () => {
   const visits: string[] = [];
   const server = createServer((req, res) => {
     visits.push(req.url!);
@@ -72,9 +72,9 @@ test("the smoke opens every scenario on its route with an empty Library and defa
   try {
     await smokeScenarios(browser, `http://127.0.0.1:${address.port}`, [
       { name: "first-screen", route: "/library/songs", shows: "Songs" },
-      { name: "second-screen", route: "/search", shows: "Search" },
+      { name: "second-screen", route: "/search", shows: "Search", db: "empty" },
     ]);
-    assert.ok(visits.includes("/library/songs?state=first-screen&db=empty"));
+    assert.ok(visits.includes("/library/songs?state=first-screen"));
     assert.ok(visits.includes("/search?state=second-screen&db=empty"));
   } finally {
     await new Promise<void>((resolve, reject) =>

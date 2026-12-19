@@ -3,6 +3,8 @@ import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
+import { closeTestDatabase, openTestDatabaseImage } from "@wave/client/testing";
+import { listSongs } from "@wave/client/db/libraryQueries";
 import { serveCanvasExport } from "./smokeServer.ts";
 
 test("the smoke serves SPA routes and dependency assets without exposing any snapshot", async () => {
@@ -23,7 +25,15 @@ test("the smoke serves SPA routes and dependency assets without exposing any sna
       new Uint8Array(await wasm.arrayBuffer()).slice(0, 4),
       new Uint8Array([0, 97, 115, 109]),
     );
-    for (const file of ["/canvas/data/wave.db", "/canvas/data/snapshot.json", "/missing.js"]) {
+    const image = await fetch(server.url + "/canvas/data/wave.db");
+    assert.equal(image.status, 200);
+    const db = await openTestDatabaseImage(new Uint8Array(await image.arrayBuffer()));
+    try {
+      assert.ok(listSongs(db).length > 0);
+    } finally {
+      closeTestDatabase(db);
+    }
+    for (const file of ["/canvas/data/snapshot.json", "/missing.js"]) {
       assert.equal((await fetch(server.url + file)).status, 404, file);
     }
   } finally {

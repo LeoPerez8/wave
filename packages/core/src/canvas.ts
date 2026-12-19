@@ -174,6 +174,8 @@ export const canvasDevice = (name: CanvasDeviceName): CanvasDevice => DEVICE_FRA
 
 /** What the registry needs of a scenario; the app's entries add their target and `open`. */
 export interface CanvasScenarioEntry {
+  /** Opt into a freshly migrated Library for a first-run screen. */
+  readonly db?: "empty";
   /** kebab-case, unique: the URL's `state`. */
   readonly name: string;
   /** The expo-router route it opens on, starting with "/". */
@@ -200,7 +202,12 @@ export const canvasManifest = (entries: readonly CanvasScenarioEntry[]): CanvasM
   if (!defaults.ok) throw new Error("A bare canvas URL must parse.");
   const { lang, theme, fontScale, device, db } = defaults.params;
   return {
-    scenarios: entries.map(({ name, route, shows }) => ({ name, route, shows })),
+    scenarios: entries.map(({ name, route, shows, db }) => ({
+      name,
+      route,
+      shows,
+      ...(db && { db }),
+    })),
     devices: { s24plus: canvasDevice("s24plus"), xiaomi: canvasDevice("xiaomi") },
     defaults: { lang, theme, fontScale, device, db },
   };

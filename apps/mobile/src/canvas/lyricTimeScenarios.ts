@@ -60,7 +60,7 @@ const commonWord = (rows: readonly Indexed[]): string => {
 
 /**
  * Times the indexed lyrics in this page's database ([reread]: all of them, or all but the one
- * with the most lines) and answers the query to search for. An empty database (CI's smoke test)
+ * with the most lines) and answers the query to search for. An empty database
  * has no lyrics to search: it answers null, and the scenario keeps Search as it opens.
  */
 const seedLyricTimes = async (reread: "all" | "allButOne" | "none"): Promise<string | null> => {

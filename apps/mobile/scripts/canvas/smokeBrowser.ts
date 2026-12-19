@@ -28,7 +28,7 @@ export const smokeScenarios = async (
       });
       const url = new URL(scenario.route, baseURL);
       url.searchParams.set("state", scenario.name);
-      url.searchParams.set("db", "empty");
+      if (scenario.db) url.searchParams.set("db", scenario.db);
       const response = await page.goto(url.href);
       if (!response?.ok()) throw new Error(`Navigation HTTP ${response?.status()}`);
       await page.waitForFunction(
