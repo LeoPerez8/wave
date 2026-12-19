@@ -97,7 +97,10 @@ const setup = async ({ lanes = 8, ceiling = 12, readings = NO_ROOM } = {}) => {
   const run = (...args: string[]) => runAs(undefined, ...args);
   const runAs = (owner: string | undefined, ...args: string[]) => runWith({ owner }, ...args);
   /** Runs as another caller: its owner, T3 Code thread or T3 CLI. */
-  const runWith = (caller: { owner?: string; thread?: string; cli?: string }, ...args: string[]) =>
+  const runWith = (
+    caller: { owner?: string | undefined; thread?: string; cli?: string },
+    ...args: string[]
+  ) =>
     exec("bash", [script, ...args], {
       cwd: main,
       env: {
