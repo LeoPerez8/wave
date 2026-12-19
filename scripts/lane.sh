@@ -347,8 +347,15 @@ reclaim() {
   [[ "${lane%/}" == "$lane_root"/lane-* ]] && [ -e "$(owner_file "$lane")" ] &&
     [ "$(lane_state "$lane")" != active ] || die "$branch is already checked out in $lane."
   echo "$owner" >"$(owner_file "$lane")"
+  enable_hooks "$lane"
   record_holder "$lane"
   echo "$lane"
+}
+
+enable_hooks() {
+  # Without this extension --worktree writes to the shared config.
+  git -C "$1" config --local extensions.worktreeConfig true
+  git -C "$1" config --worktree core.hooksPath .githooks
 }
 
 take() {
@@ -368,6 +375,7 @@ take() {
   else
     git -C "$taken" switch -q --no-track -c "$branch" "$base"
   fi
+  enable_hooks "$taken"
   record_holder "$taken"
   install_if_changed "$taken" --offline
   echo "$taken"
