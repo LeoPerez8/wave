@@ -5,6 +5,7 @@ import { followReleasesCheck } from "@wave/client/follows/followReleasesCheck";
 import * as Effect from "effect/Effect";
 import { waveSignedIn } from "@/sync/waveSignedIn";
 import { LibraryStore } from "@/library/LibraryStore";
+import { hideFromReleasesForYou } from "@/madeForYou/releasesForYou";
 
 import { appRuntime } from "@/library/runtime";
 import { freeTurnEffect, settledTurnEffect } from "@/lib/backgroundWork";
@@ -55,4 +56,7 @@ export const checkFollowReleases = (
   );
 
 export const hideRelease = (key: string) =>
-  appRuntime.runPromise(Effect.flatMap(LibraryStore, (s) => s.hideFollowRelease(key)));
+  appRuntime
+    .runPromise(Effect.flatMap(LibraryStore, (s) => s.hideFollowRelease(key)))
+    // Hidden in the feed is out of New releases for you too.
+    .then(() => hideFromReleasesForYou(key));
