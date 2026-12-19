@@ -22,6 +22,7 @@ import { artworkUri } from "@wave/client/artworkUri";
 import { CELL, grid } from "@/catalog/grid";
 import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
+import { FOOTNOTE_SIZE } from "@/components/textVariants";
 import { useLocalisation } from "@/localisation/localisation";
 import { openMixedSongActions } from "@/songs/mixedSongs";
 import { VersionTitle } from "@/songs/VersionTitle";
@@ -43,8 +44,7 @@ const titleLine = (text: string, style?: TextStyle) => (
 /** A lyric result row's height: a song row with its matched line under it. */
 export const LYRIC_ROW_HEIGHT = grid.row + CELL * 2;
 
-/** Footnote text's size, and an Inter character's average width in it, at font scale 1. */
-const FOOTNOTE_SIZE = 13;
+/** An Inter character's average width in em, for Footnote text. */
 const CHARACTER_WIDTH = 0.52;
 /** An Inter tabular figure's width in em, a little over, the colon counted as one. */
 const FIGURE_WIDTH = 0.64;
@@ -164,10 +164,12 @@ function LyricTime({
   const { strings } = useLocalisation();
   const disabledGlyph = useThemeColor(disabledTone("glyph"));
   const time = formatDuration(timeMs);
+  // The button draws its own content, so the label is read only as its accessibility label.
+  const label = strings.playbackText.playFromLyricTime(time);
   return (
     <TextButton
-      label={strings.playbackText.playFromLyricTime(time)}
-      accessibilityLabel={strings.playbackText.playFromLyricTime(time)}
+      label={label}
+      accessibilityLabel={label}
       disabled={selecting}
       onPress={() => onPress(timeMs)}
       style={{

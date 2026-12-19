@@ -55,6 +55,7 @@ import {
   cachedAnswer,
   keepAnswer,
   proxiedAnswer,
+  timedFetch,
 } from "./proxy.ts";
 import { galleryOffset, gallerySort, listGallery, recordApply } from "./looksGallery.ts";
 import { keepListening, servedListening } from "./listening.ts";
@@ -134,9 +135,11 @@ export interface SyncServiceOptions {
   readonly soulseekKeys?: Readonly<Record<string, string>>;
   /** Where the counts of refused requests go (`console.warn` by default). */
   readonly log?: (message: string) => void;
+  /** Where an unexpected failure goes (`console.error` by default). */
+  readonly logError?: (message: string) => void;
   /** What's kept across requests (the Worker keeps it per isolate); a fresh one by default. */
   readonly memory?: ServiceMemory;
-  /** How the provider routes reach providers and the cache; the Worker's `fetch` with no cache by default. */
+  /** How the provider routes reach providers and the cache; `timedFetch` with no cache by default. */
   readonly upstream?: Upstream;
   /** Genius (`GENIUS_ACCESS_TOKEN`, `maxGeniusRequestsPerMinute`); without it the Genius routes answer 503. */
   readonly genius?: ProviderAccess;
@@ -355,6 +358,7 @@ export const createSyncService = (options: SyncServiceOptions): SyncService => {
     .filter((id): id is string => id !== undefined && id !== "");
   const allowlist = parseAllowlist(options.allowedEmails);
   const log = options.log ?? ((message: string) => console.warn(message));
+  const logError = options.logError ?? ((message: string) => console.error(message));
   const memory = options.memory ?? serviceMemory();
   const { heldAddresses, refusals } = memory;
 
@@ -984,10 +988,7 @@ export const createSyncService = (options: SyncServiceOptions): SyncService => {
     json({ account: await readSoulseekAccount(db, await soulseekCipherKeys(), session.accountId) }),
   );
 
-  const upstream: Upstream = options.upstream ?? {
-    fetch: (url, init) => fetch(url, init),
-    cache: null,
-  };
+  const upstream: Upstream = options.upstream ?? { fetch: timedFetch, cache: null };
 
   /**
    * Counts one of [accountId]'s requests on its `upstream_usage` [row] today
@@ -1311,7 +1312,7 @@ export const createSyncService = (options: SyncServiceOptions): SyncService => {
     } catch (error) {
       if (error instanceof Answer) return error.response;
       // The message only: a request, and so a token, never reaches the log.
-      console.error("sync service error:", error instanceof Error ? error.message : "unknown");
+      logError(`sync service error: ${error instanceof Error ? error.message : "unknown"}`);
       return json({ error: "internal" }, 500);
     }
   };

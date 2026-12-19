@@ -103,6 +103,9 @@ export function textStyle<V extends TextVariant>(
   return made;
 }
 
+/** Footnote's size at font scale 1 (`--text-footnote`), for widths measured ahead of layout. */
+export const FOOTNOTE_SIZE = 13;
+
 /** Large Title to Body 500, matching global.css at both ends of the scroll. */
 const LARGE_TITLE_SIZE = 26;
 export const COMPACT_TITLE_SCALE = 16 / LARGE_TITLE_SIZE;
