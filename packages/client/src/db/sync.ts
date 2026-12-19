@@ -95,7 +95,10 @@ export const keyRecordings = (db: LibraryDatabase): void => {
  */
 export const identifyImportedPlays = (db: LibraryDatabase): void => {
   const { playEvents } = schema;
-  const imported = and(isNotNull(playEvents.importedFrom), isNotNull(playEvents.recordingKey));
+  const imported = and(
+    eq(playEvents.importedFrom, "blackplayer"),
+    isNotNull(playEvents.recordingKey),
+  );
   const keys = db
     .selectDistinct({ key: playEvents.recordingKey })
     .from(playEvents)

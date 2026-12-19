@@ -1,5 +1,5 @@
 import { finishSteps, readPlaylistYtSong, type YtAlbumSong } from "@wave/core";
-import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, eq, getTableColumns, inArray, isNull, sql } from "drizzle-orm";
 import type { ReleaseAnswer } from "@wave/core";
 import { decodedValues } from "./offThreadReads.ts";
 import type { LibraryDatabase } from "./database.ts";
@@ -28,19 +28,43 @@ export const saveReleaseAnswer = (
     .run();
 };
 
-/** Persists imported legacy answers without replacing an answer already written after startup. */
+/** The release answers' columns, by the schema's own names, in the order an import writes them. */
+const answerColumns = Object.entries(getTableColumns(releaseAnswerRows)) as [
+  keyof typeof releaseAnswerRows.$inferInsert,
+  (typeof releaseAnswerRows)["_"]["columns"][keyof typeof releaseAnswerRows.$inferInsert],
+][];
+
+/**
+ * Persists imported legacy answers without replacing an answer already written after startup, in
+ * one statement whatever their number: a first start after an update moves thousands, and a
+ * statement built per answer held a weak phone's JS thread for seconds (#2397). Its columns come
+ * from the schema, each answer as a JSON array in their order.
+ */
 export const importReleaseAnswers = (
   db: LibraryDatabase,
   answers: readonly StoredReleaseAnswer[],
 ): void => {
-  db.transaction((tx) => {
-    for (const { key, answer } of answers) {
-      tx.insert(releaseAnswerRows)
-        .values({ key, ...answer })
-        .onConflictDoNothing()
-        .run();
-    }
-  });
+  if (answers.length === 0) return;
+  const rows = JSON.stringify(
+    answers.map(({ key, answer }) => {
+      const row: typeof releaseAnswerRows.$inferInsert = {
+        key,
+        ...answer,
+        version: answer.version ?? null,
+      };
+      return answerColumns.map(([name]) => row[name] ?? null);
+    }),
+  );
+  db.run(sql`INSERT INTO ${releaseAnswerRows} (${sql.join(
+    answerColumns.map(([, column]) => sql.identifier(column.name)),
+    sql`, `,
+  )})
+    SELECT ${sql.join(
+      answerColumns.map((_, index) => sql`json_extract(value, ${`$[${index}]`})`),
+      sql`, `,
+    )}
+    FROM json_each(${rows})
+    WHERE true ON CONFLICT (${sql.identifier(releaseAnswerRows.key.name)}) DO NOTHING`);
 };
 
 /** One indexed query for every answer needed by a playlist. */

@@ -102,7 +102,9 @@ const mostPlayedBefore = (db: TestDatabase) => {
 const byCredit = (rows: readonly CreditedPlayTotals[]) =>
   rows.toSorted(
     (a, b) =>
-      a.albumId - b.albumId || a.artistId - b.artistId || Number(a.primary) - Number(b.primary),
+      (a.albumId ?? 0) - (b.albumId ?? 0) ||
+      a.artistId - b.artistId ||
+      Number(a.primary) - Number(b.primary),
   );
 
 const allTime = statsWindow("all", now);

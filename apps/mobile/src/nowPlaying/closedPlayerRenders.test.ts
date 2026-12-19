@@ -140,6 +140,7 @@ const [{ PlayerView }] = await loadWithStubs<[typeof import("./PlayerView.tsx")]
       };
     `),
     "@/catalog/MemberCircle": stubModule(`export const MemberCircle = () => null;`),
+    "@/catalog/videoAlbumCovers": stubModule(`export const useVideoAlbumCover = () => undefined;`),
     "@/components/Text": stubModule(`
       export const Text = ({ children }) => { ${shared}.shown.notice = children; return null; };
     `),

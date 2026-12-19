@@ -4,6 +4,9 @@ import { createElement } from "react";
 import { releaseAnswerKey } from "@wave/core";
 import { useStoreInSight } from "../lib/sight.ts";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
+import { NavigationContext } from "expo-router/build/react-navigation/core/NavigationContext";
+import { NavigationRouteContext } from "expo-router/build/react-navigation/core/NavigationProvider";
+import { NavigatorStateContext } from "expo-router/build/react-navigation/core/useNavigationState";
 import { makeExternalStore } from "@wave/client/externalStore";
 import { loadWithStubs, nativeStubs, stubModule } from "../perf/renderHarness.ts";
 
@@ -154,7 +157,10 @@ const [{ PlaylistItems }, { PlaylistsList }, { usePlaylistDates }, { setTypedRel
       "@/perf/perf": stubModule("export const useRenderCount=()=>null,perfMark=()=>{}"),
       "@/ytmusic/listDownloadProgress": stubModule("export const useListDownloadProgress=()=>null"),
       "@/lib/useListScroll": stubModule("export const usePageListOffset=()=>null"),
-      "expo-router": stubModule("export const useScrollToTop=()=>null"),
+      // expo-router's own hook, so a list that reads it renders on a push as it would on a phone.
+      "expo-router": stubModule(
+        `export { useScrollToTop } from ${JSON.stringify(import.meta.resolve("expo-router/build/react-navigation/native/useScrollToTop.js"))};`,
+      ),
       "@/catalog/cards/CardParts": stubModule(
         "export const CAPTION_TOP=()=>null,titleLineHeight=()=>null",
       ),
@@ -235,7 +241,26 @@ test("only a visible playlist with a changed release date refreshes its rows", a
   }
 });
 
-const list = () => createElement(PlaylistsList, { empty: "empty" });
+/** The Playlists list as its stack's first screen, with the stack's routes [routes]. */
+const navigation = {
+  isFocused: () => true,
+  getState: () => stack,
+  getParent: () => undefined,
+  addListener: () => () => {},
+};
+let stack = { type: "stack", index: 0, routes: [{ key: "index", name: "index" }] };
+// One element: the screen around the list is memoized, so a push renders only what reads it.
+const screen = createElement(PlaylistsList, { empty: "empty" });
+const list = (shown = screen) =>
+  createElement(
+    NavigationContext,
+    { value: navigation as never },
+    createElement(
+      NavigationRouteContext,
+      { value: stack.routes[0] as never },
+      createElement(NavigatorStateContext, { value: stack as never }, shown),
+    ),
+  );
 
 test("a Playlists parent render on push leaves the grid alone", async () => {
   let tree: ReactTestRenderer | undefined;
@@ -244,9 +269,32 @@ test("a Playlists parent render on push leaves the grid alone", async () => {
   });
   try {
     assert.equal(counts.get("ArrangeablePlaylists"), 1);
-    await act(() => tree!.update(list()));
+    await act(() => tree!.update(list(createElement(PlaylistsList, { empty: "empty" }))));
     assert.equal(counts.get("PlaylistsList"), 2);
     assert.equal(counts.get("ArrangeablePlaylists"), 1);
+  } finally {
+    await act(() => tree?.unmount());
+  }
+});
+
+test("a push onto the Playlists stack renders neither the list nor its grid again (#2399)", async () => {
+  stack = { type: "stack", index: 0, routes: [{ key: "index", name: "index" }] };
+  let tree: ReactTestRenderer | undefined;
+  await act(() => {
+    tree = create(list());
+  });
+  try {
+    const grid = counts.get("ArrangeablePlaylists");
+    const playlists = counts.get("PlaylistsList");
+    // A playlist pushed: the stack's state is new, its first route the same.
+    stack = {
+      ...stack,
+      index: 1,
+      routes: [stack.routes[0]!, { key: "p8", name: "playlist/[id]" }],
+    };
+    await act(() => tree!.update(list()));
+    assert.equal(counts.get("PlaylistsList"), playlists);
+    assert.equal(counts.get("ArrangeablePlaylists"), grid);
   } finally {
     await act(() => tree?.unmount());
   }

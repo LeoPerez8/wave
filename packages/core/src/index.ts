@@ -118,7 +118,7 @@ export { trackRowTrailing } from "./trackRowTrailing.ts";
 export type { TrackRowTrailingInput } from "./trackRowTrailing.ts";
 export { trackRowDownloaded } from "./trackRowDownloaded.ts";
 export type { TrackRowDownloadedInput } from "./trackRowDownloaded.ts";
-export { songRowTrackId, songRowView } from "./songRowView.ts";
+export { songRowShape, songRowTrackId, songRowView } from "./songRowView.ts";
 export { songRowSwipeDirections } from "./songRowSwipeDirections.ts";
 export type { SongRowSwipeFacts } from "./songRowSwipeDirections.ts";
 export type {
@@ -128,6 +128,7 @@ export type {
   SongListRowSource,
   SongRowRecycleType,
   SongRowView,
+  SongRowShape,
   SongRowFiles,
   SongRowLibrarySong,
   SongRowArtwork,
@@ -675,6 +676,8 @@ export type {
   AutoTrackListKind,
 } from "./auto.ts";
 export { LIBRARY_SECTION_SLUGS, sectionSongs } from "./librarySections.ts";
+export { nothingToShow, shownLibrarySections } from "./nothingToShow.ts";
+export type { ListenerHoldings } from "./nothingToShow.ts";
 export type {
   LibrarySectionSlug,
   LibrarySectionSource,
@@ -1050,7 +1053,7 @@ export type {
   ListeningTotals,
   SongListening,
 } from "./listening.ts";
-export { ARTIST_MOST_PLAYED, artistStats } from "./artistStats.ts";
+export { ARTIST_MOST_PLAYED, artistStats, playedAgo } from "./artistStats.ts";
 export type { ArtistStats, ArtistStatsInput } from "./artistStats.ts";
 export {
   DEFAULT_SONG_SORT,
@@ -1657,6 +1660,7 @@ export {
   ytSearchAsksVideos,
   ytSearchQuery,
   ytSearchSingleToRead,
+  ytSearchVideoAudioTrack,
   ytSectionToggle,
   ytSectionView,
   ytSearchArtistReads,
@@ -1680,6 +1684,7 @@ export type {
   YtSectionEvent,
   YtSectionNote,
   YtSectionView,
+  YtVideoAudioTrackSearch,
 } from "./ytSearch.ts";
 export {
   localeRegion,
@@ -2734,12 +2739,21 @@ export type {
 export { discoverMixesSection, savedDiscoverMix } from "./discoverMixesSection.ts";
 export type { DiscoverMixesSection } from "./discoverMixesSection.ts";
 export {
+  VIDEO_ALBUM_COVERS_KEPT,
+  barlessCover,
+  coverVideoId,
   hasArtworkUrl,
+  keepVideoAlbumCover,
+  readVideoAlbumCovers,
   sizedCoverUrls,
+  storedVideoAlbumCovers,
+  streamedCoverShown,
   streamedCoverUrl,
   streamedCoverUrls,
   streamedSongCover,
+  videoCoverUrl,
 } from "./streamedCover.ts";
+export type { VideoAlbumCovers } from "./streamedCover.ts";
 export { advisoryTag, explicitFromAdvisory, isExplicit, showsExplicitBadge } from "./explicit.ts";
 export type { ExplicitFlag } from "./explicit.ts";
 export {
@@ -2821,10 +2835,21 @@ export type {
 export {
   favoriteEntries,
   favoriteEntryKey,
+  favoriteLastPlayed,
+  favoriteLastPlayedLabel,
+  favoritePlayKey,
   favoriteSpineKeys,
+  lastPlayedGroups,
   sortFavoriteEntries,
 } from "./favoritesList.ts";
-export type { FavoriteEntry, FavoriteWithoutFileEntry, StarredSong } from "./favoritesList.ts";
+export type {
+  FavoriteEntry,
+  FavoritePlays,
+  FavoriteWithoutFileEntry,
+  LastPlayedGroup,
+  LastPlayedOf,
+  StarredSong,
+} from "./favoritesList.ts";
 export {
   favoriteOwners,
   narrowToFavorites,
@@ -3087,7 +3112,6 @@ export type {
   MixKnownSources,
   MixPlaylistEntry,
   StreamedPlays,
-  StreamedSong,
 } from "./mixKnownSongs.ts";
 export { starOnlyDownloadsToCancel, ytSongStarred } from "./starDownloads.ts";
 export type { LyricsToSave } from "./onlineLyrics.ts";
@@ -3961,8 +3985,14 @@ export {
   playlistSongSortLabelFor,
 } from "./playlistSongSort.ts";
 export type { PlaylistSongSort, PlaylistSortableSong } from "./playlistSongSort.ts";
-export { sortLabelFor, sortMenuFor } from "./sortMenu.ts";
-export type { MenuSort, SortMenuChoice, SortMenuKey, SortMenuRow } from "./sortMenu.ts";
+export { sortLabelFor, sortMenuFor, sortMenuLayout } from "./sortMenu.ts";
+export type {
+  MenuSort,
+  SortMenuChoice,
+  SortMenuKey,
+  SortMenuLayout,
+  SortMenuRow,
+} from "./sortMenu.ts";
 export { playlistStatusDetailsOffered, playlistStatusLine } from "./playlistStatusLine.ts";
 export type {
   PlaylistStatusDetailsCandidates,
@@ -4672,3 +4702,4 @@ export type {
   NativeMenuPlan,
   NativeMenuRow,
 } from "./nativeMenuPlan.ts";
+export { recoveredStreamDates } from "./streamedCounter.ts";

@@ -31,7 +31,7 @@ import { saveFollowReleases } from "./followReleases.ts";
 import { saveFollow } from "./follows.ts";
 import { ensureDefaultRoot, linkEntries, markScanned } from "./libraryQueries.ts";
 import migrations from "./migrations.ts";
-import { noteStreamedSong } from "./mixKnown.ts";
+import { importStream } from "./streamedCounter.ts";
 import { savePlayback } from "./playback.ts";
 import { endPlay, recordPlay, setFavorites } from "./playHistory.ts";
 import { createPlaylist } from "./playlists.ts";
@@ -53,6 +53,12 @@ export interface ReferenceSize {
   readonly plays: number;
   readonly follows: number;
   readonly favorites: number;
+  /**
+   * Of [favorites], how many no play reaches, so Favorites under Last played has a Never played
+   * group (#2407): the songs the seed's listening favours least, their plays moved to the one it
+   * favours most. None when unset, which leaves the seed as it was.
+   */
+  readonly unplayedFavorites?: number;
   /**
    * Releases each followed artist has out, cached as a Follows check leaves them: one of the
    * artist's Library albums, the others matched on YT Music.
@@ -137,7 +143,7 @@ export interface ReferenceCatalogue {
   readonly playlists: readonly SeedPlaylist[];
   /** Plays as offsets before the seed's time, oldest first. */
   readonly plays: readonly SeedPlay[];
-  /** Videos known only as songs streamed once (`noteStreamedSong`). */
+  /** Videos known only as songs streamed once (`importStream`). */
   readonly notedVideos: readonly number[];
   readonly favorites: readonly number[];
   readonly follows: readonly string[];
@@ -559,11 +565,16 @@ export const referenceCatalogue = (size: ReferenceSize = REFERENCE_SIZE): Refere
 
   // A year of listening, favouring some songs, a fifth of it streamed.
   const favourite = Array.from({ length: size.songs }, (_, i) => (i * 7_919) % size.songs);
+  const favoriteCount = Math.min(size.favorites, size.songs);
+  const unplayedCount = Math.min(size.unplayedFavorites ?? 0, favoriteCount);
+  const unplayed = favourite.slice(size.songs - unplayedCount);
+  const unplayedSet = new Set(unplayed);
+  const listened = (song: number): number => (unplayedSet.has(song) ? favourite[0]! : song);
   const plays = Array.from({ length: size.plays }, (_, k): SeedPlay => {
     const streamed = k < streamedPlays;
     const target: SeedEntry = streamed
       ? { source: "stream", video: playlistVideos + (k % Math.max(1, playedVideos)) }
-      : { source: "library", song: favourite[Math.floor(size.songs * next() ** 3)]! };
+      : { source: "library", song: listened(favourite[Math.floor(size.songs * next() ** 3)]!) };
     const durationMs = streamed
       ? (videos[target.source === "stream" ? target.video : 0]!.durationMs ?? 200_000)
       : songs[target.source === "library" ? target.song : 0]!.durationMs;
@@ -599,10 +610,10 @@ export const referenceCatalogue = (size: ReferenceSize = REFERENCE_SIZE): Refere
     playlists,
     plays,
     notedVideos: Array.from({ length: notedVideos }, (_, i) => playlistVideos + playedVideos + i),
-    favorites: Array.from(
-      { length: Math.min(size.favorites, size.songs) },
-      (_, i) => favourite[i]!,
-    ),
+    favorites: [
+      ...Array.from({ length: favoriteCount - unplayedCount }, (_, i) => favourite[i]!),
+      ...unplayed,
+    ],
     follows,
     releases,
     queue: Array.from({ length: queueSize }, (_, i) => i),
@@ -715,12 +726,11 @@ export const seedReferenceLibrary = (
       counted: seedPlay.completed || seedPlay.listenedMs >= 30_000,
       source: "phone",
     };
-    if (video !== null) noteStreamedSong(db, video, startedAt);
     last = { id: recordPlay(db, play, false, video ?? undefined), play };
   }
   if (last !== null) endPlay(db, last.id, last.play);
   for (const index of catalogue.notedVideos)
-    noteStreamedSong(db, catalogue.videos[index]!, now - DAY_MS - (index % 300) * DAY_MS);
+    importStream(db, catalogue.videos[index]!, now - DAY_MS - (index % 300) * DAY_MS);
 
   setFavorites(db, catalogue.favorites.map(trackId), true, now - DAY_MS);
   catalogue.follows.forEach((name, i) => saveFollow(db, { name }, "releases", now - i * DAY_MS));

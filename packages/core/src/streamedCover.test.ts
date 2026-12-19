@@ -1,7 +1,20 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { sizedCoverUrls, streamedCoverUrl, streamedCoverUrls, streamedSongCover } from "./index.ts";
+import {
+  VIDEO_ALBUM_COVERS_KEPT,
+  barlessCover,
+  coverVideoId,
+  keepVideoAlbumCover,
+  readVideoAlbumCovers,
+  sizedCoverUrls,
+  storedVideoAlbumCovers,
+  streamedCoverShown,
+  streamedCoverUrl,
+  streamedCoverUrls,
+  streamedSongCover,
+  videoCoverUrl,
+} from "./index.ts";
 
 describe("a streamed song's cover for playback", () => {
   test("a YT Music cover is asked for at the size downloads embed", () => {
@@ -18,15 +31,15 @@ describe("a streamed song's cover for playback", () => {
     const thumbnail =
       "https://i.ytimg.com/vi/0fllyJTBsRU/hqdefault.jpg?sqp=-oaymwEWCJADEOEBIAQqCggAEOADGC0guwJIWg&rs=AMzJL3n9";
     assert.deepEqual(streamedCoverUrls(thumbnail), [
+      "https://i.ytimg.com/vi/0fllyJTBsRU/hq720.jpg",
       "https://i.ytimg.com/vi/0fllyJTBsRU/maxresdefault.jpg",
-      "https://i.ytimg.com/vi/0fllyJTBsRU/sddefault.jpg",
-      "https://i.ytimg.com/vi/0fllyJTBsRU/hqdefault.jpg",
+      "https://i.ytimg.com/vi/0fllyJTBsRU/mqdefault.jpg",
     ]);
-    assert.equal(streamedCoverUrl(thumbnail), "https://i.ytimg.com/vi/0fllyJTBsRU/hqdefault.jpg");
+    assert.equal(streamedCoverUrl(thumbnail), "https://i.ytimg.com/vi/0fllyJTBsRU/mqdefault.jpg");
     assert.deepEqual(streamedCoverUrls("https://i.ytimg.com/vi_webp/a-b_c/hq720.webp"), [
+      "https://i.ytimg.com/vi/a-b_c/hq720.jpg",
       "https://i.ytimg.com/vi/a-b_c/maxresdefault.jpg",
-      "https://i.ytimg.com/vi/a-b_c/sddefault.jpg",
-      "https://i.ytimg.com/vi/a-b_c/hqdefault.jpg",
+      "https://i.ytimg.com/vi/a-b_c/mqdefault.jpg",
     ]);
   });
 
@@ -49,14 +62,25 @@ describe("a streamed song's cover", () => {
     assert.equal(streamedSongCover({ videoId: "0fllyJTBsRU", artworkUrl }), artworkUrl);
   });
 
-  test("without one, is its video's thumbnail, which every video has", () => {
+  test("without one, is its video's thumbnail without letterbox bars, which every video has", () => {
     assert.equal(
       streamedSongCover({ videoId: "0fllyJTBsRU", artworkUrl: null }),
-      "https://i.ytimg.com/vi/0fllyJTBsRU/hqdefault.jpg",
+      "https://i.ytimg.com/vi/0fllyJTBsRU/mqdefault.jpg",
     );
     assert.equal(
       streamedSongCover({ videoId: "0fllyJTBsRU", artworkUrl: "" }),
-      "https://i.ytimg.com/vi/0fllyJTBsRU/hqdefault.jpg",
+      "https://i.ytimg.com/vi/0fllyJTBsRU/mqdefault.jpg",
+    );
+    assert.equal(videoCoverUrl("0fllyJTBsRU"), "https://i.ytimg.com/vi/0fllyJTBsRU/mqdefault.jpg");
+  });
+
+  test("a letterboxed video thumbnail YouTube Music gave it is swapped for the barless one", () => {
+    assert.equal(
+      streamedSongCover({
+        videoId: "0fllyJTBsRU",
+        artworkUrl: "https://i.ytimg.com/vi/0fllyJTBsRU/sddefault.jpg?sqp=abc&rs=def",
+      }),
+      "https://i.ytimg.com/vi/0fllyJTBsRU/mqdefault.jpg",
     );
   });
 });
@@ -106,21 +130,22 @@ describe("a stored cover at the size on screen", () => {
     }
   });
 
-  test("a video thumbnail is asked for from the smallest that covers the size down to the one every video has", () => {
+  test("a video thumbnail is asked for at its 16:9 sizes, which carry no letterbox bars, down to the one every video has", () => {
+    // hq720 and maxres both crop to a 720 px square; hq720 is the one more videos have.
     const thumbnail = "https://i.ytimg.com/vi/a-b_c/hqdefault.jpg?sqp=abc&rs=def";
     const large = "https://i.ytimg.com/vi/a-b_c/maxresdefault.jpg";
-    const standard = "https://i.ytimg.com/vi/a-b_c/sddefault.jpg";
-    const high = "https://i.ytimg.com/vi/a-b_c/hqdefault.jpg";
-    assert.deepEqual(sizedCoverUrls(thumbnail, 1080), [large, standard, high, thumbnail]);
-    assert.deepEqual(sizedCoverUrls(thumbnail, 720), [large, standard, high, thumbnail]);
-    assert.deepEqual(sizedCoverUrls(thumbnail, 480), [standard, high, thumbnail]);
-    assert.deepEqual(sizedCoverUrls(thumbnail, 360), [high, thumbnail]);
+    const wide = "https://i.ytimg.com/vi/a-b_c/hq720.jpg";
+    const small = "https://i.ytimg.com/vi/a-b_c/mqdefault.jpg";
+    assert.deepEqual(sizedCoverUrls(thumbnail, 1080), [wide, large, small]);
+    assert.deepEqual(sizedCoverUrls(thumbnail, 360), [wide, large, small]);
+    assert.deepEqual(sizedCoverUrls(thumbnail, 181), [wide, large, small]);
   });
 
-  test("a list row keeps the video thumbnail it has", () => {
+  test("a list row takes the video's small thumbnail without letterbox bars", () => {
     const thumbnail = "https://i.ytimg.com/vi/a-b_c/hqdefault.jpg?sqp=abc&rs=def";
-    assert.deepEqual(sizedCoverUrls(thumbnail, 120), [thumbnail]);
-    assert.deepEqual(sizedCoverUrls(thumbnail, 180), [thumbnail]);
+    const small = "https://i.ytimg.com/vi/a-b_c/mqdefault.jpg";
+    assert.deepEqual(sizedCoverUrls(thumbnail, 120), [small]);
+    assert.deepEqual(sizedCoverUrls(thumbnail, 180), [small]);
   });
 
   test("a stored 300 px Spotify album cover is asked for at 640 px when the screen needs more", () => {
@@ -145,5 +170,107 @@ describe("a stored cover at the size on screen", () => {
     ]) {
       assert.deepEqual(sizedCoverUrls(url, 900), [url]);
     }
+  });
+});
+
+describe("a streamed cover without letterbox bars", () => {
+  test("a video's 4:3 thumbnails, which carry bars above and below, become its 16:9 one", () => {
+    for (const name of ["hqdefault", "sddefault", "default", "0", "hq1"]) {
+      assert.equal(
+        barlessCover(`https://i.ytimg.com/vi/a-b_c/${name}.jpg?sqp=abc`),
+        "https://i.ytimg.com/vi/a-b_c/mqdefault.jpg",
+      );
+    }
+    assert.equal(
+      barlessCover("https://i9.ytimg.com/vi_webp/a-b_c/sddefault.webp"),
+      "https://i.ytimg.com/vi/a-b_c/mqdefault.jpg",
+    );
+  });
+
+  test("a 16:9 thumbnail, a square cover and any other image stay as they are", () => {
+    for (const url of [
+      "https://i.ytimg.com/vi/a-b_c/maxresdefault.jpg",
+      "https://i.ytimg.com/vi/a-b_c/hq720.jpg?sqp=abc",
+      "https://i.ytimg.com/vi/a-b_c/mqdefault.jpg",
+      "https://lh3.googleusercontent.com/abc=w120-h120-l90-rj",
+      "content://dev.leoperez.wave.artwork/thumbnail/0123",
+    ]) {
+      assert.equal(barlessCover(url), url);
+    }
+  });
+
+  test("a cover names its video only when it's a video thumbnail", () => {
+    assert.equal(coverVideoId("https://i.ytimg.com/vi/a-b_c/hqdefault.jpg?sqp=abc"), "a-b_c");
+    assert.equal(coverVideoId("https://i.ytimg.com/vi_webp/a-b_c/hq720.webp"), "a-b_c");
+    assert.equal(coverVideoId("https://lh3.googleusercontent.com/abc=w120-h120"), null);
+    assert.equal(coverVideoId(undefined), null);
+  });
+});
+
+describe("a video's square album cover", () => {
+  const thumbnail = "https://i.ytimg.com/vi/a-b_c/hqdefault.jpg";
+  const album = "https://lh3.googleusercontent.com/album=w544-h544";
+
+  test("shows instead of the video's thumbnail once found", () => {
+    assert.equal(streamedCoverShown(thumbnail, album), album);
+  });
+
+  test("until found, or when the video has none, the thumbnail shows without bars", () => {
+    assert.equal(
+      streamedCoverShown(thumbnail, undefined),
+      "https://i.ytimg.com/vi/a-b_c/mqdefault.jpg",
+    );
+    assert.equal(streamedCoverShown(thumbnail, null), "https://i.ytimg.com/vi/a-b_c/mqdefault.jpg");
+  });
+
+  test("any other cover shows as it is", () => {
+    const square = "https://lh3.googleusercontent.com/abc=w120-h120";
+    assert.equal(streamedCoverShown(square, album), square);
+  });
+
+  test("what was found is kept, a video without one too, and read back as stored", () => {
+    let kept = keepVideoAlbumCover(new Map(), "a-b_c", album);
+    kept = keepVideoAlbumCover(kept, "none", null);
+    const read = readVideoAlbumCovers(storedVideoAlbumCovers(kept));
+    assert.deepEqual(
+      [...read],
+      [
+        ["a-b_c", album],
+        ["none", null],
+      ],
+    );
+    assert.equal(storedVideoAlbumCovers(new Map()), null);
+    assert.deepEqual([...readVideoAlbumCovers(null)], []);
+    assert.deepEqual([...readVideoAlbumCovers("not json")], []);
+  });
+
+  test("an unreadable stored entry is left out", () => {
+    const stored = JSON.stringify({
+      version: 1,
+      covers: [
+        ["a", album],
+        [1, album],
+        ["b", 2],
+        ["c", null],
+        ["d", ""],
+      ],
+    });
+    assert.deepEqual(
+      [...readVideoAlbumCovers(stored)],
+      [
+        ["a", album],
+        ["c", null],
+      ],
+    );
+  });
+
+  test("past the limit the oldest found is forgotten", () => {
+    let kept: ReadonlyMap<string, string | null> = new Map();
+    for (let index = 0; index <= VIDEO_ALBUM_COVERS_KEPT; index += 1) {
+      kept = keepVideoAlbumCover(kept, `v${index}`, null);
+    }
+    assert.equal(kept.size, VIDEO_ALBUM_COVERS_KEPT);
+    assert.equal(kept.has("v0"), false);
+    assert.equal(kept.has(`v${VIDEO_ALBUM_COVERS_KEPT}`), true);
   });
 });

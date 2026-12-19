@@ -195,6 +195,20 @@ test("a push inside a section tab doesn't draw the tabs again; a tab switch does
   }
 });
 
+test("opening a playlist from Playlists doesn't draw the tabs again (#2399)", async () => {
+  const layout = await drawn();
+  try {
+    await act(() => go("/playlists"));
+    const before = harness.tabsRenders;
+    await act(() => go("/playlists/playlist/8"));
+    assert.equal(harness.tabsRenders, before);
+    await act(() => go("/playlists"));
+    assert.equal(harness.tabsRenders, before);
+  } finally {
+    await layout.close();
+  }
+});
+
 test("a switch back to a kept tab doesn't draw the tabs' chrome again (#1438)", async () => {
   // expo-router's navigator follows the route itself; the mini player and tab bar around it
   // stay as they were.

@@ -21,6 +21,7 @@ import { SpineRow } from "@/library/SpineHead";
 import type { Spine } from "@/library/useSpine";
 import { heldAnimatedListScroll, heldListScroll } from "@/motion/HeldScrollLock";
 import { useRenderCount } from "@/perf/perf";
+import { useRenderCost } from "@/lib/renderCost";
 import { SELECT_TO_HERE, withSelectToHere } from "@/selection/selectToHere";
 import type { useDragSelect } from "@/selection/useDragSelect";
 import { useStagedCount } from "@/lib/stagedCount";
@@ -175,6 +176,9 @@ export function SongList<T>({
   ...list
 }: SongListProps<T>) {
   useRenderCount("SongList");
+  // Its own renders (the staged rows growing to the whole list, Legend List sizing every row)
+  // come from its state, not its screen's: named here, they were "untimed components" (#2399).
+  useRenderCost("SongList");
   const { height: windowHeight, fontScale } = useWindowDimensions();
   const given = useStagedRows(data, stagedRows, windowHeight);
   // TalkBack's drag-select: "Select to here" on each row the list can check, while selecting.
@@ -287,7 +291,7 @@ export function SongList<T>({
         if (entry === null) return `slot:${slotType?.(item) ?? "custom"}`;
         if (isLead(entry)) return "leadSong";
         // A one-line row recycles only into another, so a recycled row keeps its height.
-        const { recycleType, oneLine } = model.identity(entry.source, entry.state);
+        const { recycleType, oneLine } = model.shape(entry.source, entry.state);
         return oneLine ? `${recycleType}:oneLine` : recycleType;
       }}
       getFixedItemSize={(item, index) => {
@@ -300,7 +304,7 @@ export function SongList<T>({
             ? discHeadHeight(index, fontScale)
             : isLead(entry)
               ? undefined
-              : songRowHeight(model.identity(entry.source, entry.state).oneLine, fontScale);
+              : songRowHeight(model.shape(entry.source, entry.state).oneLine, fontScale);
       }}
     />
   );

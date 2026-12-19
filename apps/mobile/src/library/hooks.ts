@@ -5,12 +5,14 @@ import {
   summedListeningTotals,
   type CollectionKind,
   type FavoriteEntry,
+  type FavoritePlays,
   type LibraryReads,
   type StatsFacts,
   type ListeningSums,
   type MissingTrack,
   type MenuSoundGaps,
 } from "@wave/core";
+import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { AppState } from "react-native";
@@ -174,17 +176,35 @@ const NO_ALBUMS_MISSING_SONGS: readonly (readonly number[])[] = [];
  */
 export const useAlbumsMissingSongs = (
   albumIds: readonly number[],
-): readonly (readonly number[])[] => {
-  // Keyed by the ids, not the array: the same albums in a new array ask nothing again.
+): readonly (readonly number[])[] =>
+  useAlbumsRead(
+    "albumsMissingSongs",
+    albumIds,
+    (store, ids) => store.albumsMissingSongs(ids),
+    NO_ALBUMS_MISSING_SONGS,
+  );
+
+/**
+ * A read of [albumIds] named [name], [none] until it answers; no albums ask nothing. Keyed by
+ * the ids, not the array: the same albums in a new array ask nothing again.
+ */
+const useAlbumsRead = <A>(
+  name: string,
+  albumIds: readonly number[],
+  read: (
+    store: LibraryStore["Service"],
+    ids: readonly number[],
+  ) => Effect.Effect<A, LibraryStoreError>,
+  none: A,
+): A => {
   const key = albumIds.join(",");
   const query = useMemo(() => {
     if (key === "") return null;
     const ids = key.split(",").map(Number);
-    return storeQuery(`albumsMissingSongs:${key}`, TRACKS, (store) =>
-      store.albumsMissingSongs(ids),
-    );
+    return storeQuery(`${name}:${key}`, TRACKS, (store) => read(store, ids));
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- [name] and [read] are fixed per caller.
   }, [key]);
-  return useLibraryQuery(query, NO_ALBUMS_MISSING_SONGS);
+  return useLibraryQuery(query, none);
 };
 
 const NO_ALBUM_SONG_COUNTS: ReadonlyMap<number, AlbumSongCount> = new Map();
@@ -196,16 +216,13 @@ const NO_ALBUM_SONG_COUNTS: ReadonlyMap<number, AlbumSongCount> = new Map();
  */
 export const useAlbumSongCounts = (
   albumIds: readonly number[],
-): ReadonlyMap<number, AlbumSongCount> => {
-  // Keyed by the ids, not the array: the same albums in a new array ask nothing again.
-  const key = albumIds.join(",");
-  const query = useMemo(() => {
-    if (key === "") return null;
-    const ids = key.split(",").map(Number);
-    return storeQuery(`albumSongCounts:${key}`, TRACKS, (store) => store.albumSongCounts(ids));
-  }, [key]);
-  return useLibraryQuery(query, NO_ALBUM_SONG_COUNTS);
-};
+): ReadonlyMap<number, AlbumSongCount> =>
+  useAlbumsRead(
+    "albumSongCounts",
+    albumIds,
+    (store, ids) => store.albumSongCounts(ids),
+    NO_ALBUM_SONG_COUNTS,
+  );
 
 /** A collection whose Library songs a menu reads (`useCollectionSongs`). */
 export type SongsCollection = CollectionKind;
@@ -258,10 +275,6 @@ export const readCollectionSongs = (
 ): Promise<readonly SongRow[]> => appRuntime.runPromise(collectionSongsQuery(kind, id).read);
 
 const listSongs = storeQuery("songs", TRACKS, (store) => store.listSongs);
-const countTracks = storeQuery("trackCount", TRACKS, (store) => store.countTracks);
-
-/** Number of tracks in the library, or null before the first count arrives. */
-export const useTrackCount = (): number | null => useLibraryQuery<number | null>(countTracks, null);
 
 /** What the Library entries count: songs, playlists and Favorites. */
 const COUNTED: LibraryReads = { tracks: true, playlists: true, favorites: true };
@@ -513,6 +526,35 @@ export const useFavoriteEntries = (
     undefined,
   );
 
+/**
+ * When each favorite last played, for Favorites' Last played: re-read after each play, and
+ * only while that sort is chosen. The store keeps the history's part (`favoritePlays`), so it
+ * reads the history again only after a counted play ended or plays came in.
+ */
+const favoritePlaysQuery = storeQuery(
+  "favoritePlays",
+  { plays: true, tracks: true },
+  (store) => store.favoritePlays,
+);
+
+/** The store's last `favoritePlays`, without waiting: undefined before the app's services are up. */
+const keptFavoritePlays = (): FavoritePlays | undefined => {
+  const services = appRuntime.cachedContext;
+  return services === undefined
+    ? undefined
+    : Context.get(services, LibraryStore).keptFavoritePlays();
+};
+
+/**
+ * Favorites' plays (`favoritePlaysQuery`); undefined while not [active]. Until the read
+ * answers, the store's last result stands (`keptFavoritePlays`), so Favorites opens in the
+ * last known order at once (#2406); undefined only before the first read of the session.
+ */
+export const useFavoritePlays = (active: boolean): FavoritePlays | undefined => {
+  const kept = useMemo(() => (active ? keptFavoritePlays() : undefined), [active]);
+  return useLibraryQuery<FavoritePlays | undefined>(active ? favoritePlaysQuery : null, kept);
+};
+
 // Home's sections by what they read, so a play doesn't re-read Recently Added
 // or Favorites, and a star doesn't re-read what plays change.
 const readHomeAdded = storeQuery(homeReads.added.key, homeReads.added.reads, homeReads.added.read);
@@ -557,7 +599,7 @@ export const useHome = (): HomeSections | undefined => {
     : (home as HomeSections);
 };
 
-const readListeningSums = storeQuery(
+export const readListeningSums = storeQuery(
   "listeningSums",
   { tracks: true, plays: true },
   (store) => store.listeningSums,
@@ -625,7 +667,6 @@ export const readyLibraryQueries: readonly LibraryQuery<unknown>[] = [
   listMissingSongs,
   listRoots,
   listExcludedFolders,
-  countTracks,
   // The Library's shelf shows Home's sections from Home's reads (#1353 keeps Home's own).
   readHomeAdded,
   readHomePlays,

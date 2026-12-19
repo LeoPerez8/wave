@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { stepYtSection, ytSearchAsksVideos, ytSectionView, type YtSong } from "./index.ts";
+import {
+  stepYtSection,
+  ytSearchAsksVideos,
+  ytSearchVideoAudioTrack,
+  ytSectionView,
+  type YtSong,
+} from "./index.ts";
 
 const song = (videoId: string, title: string, artists: string[], videoType?: string): YtSong => ({
   videoId,
@@ -218,4 +224,65 @@ test("of official videos sharing a title and an artist, the most watched stands 
   // Without counts, YouTube's order decides, as before.
   const unknown = [viewed("first", "Skyfall", null), viewed("second", "Skyfall", null)];
   assert.equal(shown("skyfall", others, unknown)?.songs[0]?.videoId, "first");
+});
+
+// #1915: YT Music's Songs answer can leave out a song's album track while Videos has its official
+// video; one more Songs search by the video's clean title and artist finds the track.
+
+test("only an official video with no track of it by its artist calls for a Songs search", () => {
+  assert.equal(ytSearchVideoAudioTrack("skyfall", [], [official])?.query, "skyfall Adele");
+  const track = song("audio", "Skyfall", ["Adele"], "MUSIC_VIDEO_TYPE_ATV");
+  assert.equal(ytSearchVideoAudioTrack("skyfall", [track], [official]), null);
+  assert.equal(ytSearchVideoAudioTrack("skyfall", [], [upload]), null);
+  assert.equal(ytSearchVideoAudioTrack("skyfall", [], undefined), null);
+});
+
+test("a music video's title cleans down to the song's title for the Songs search", () => {
+  const clip = song(
+    "clip",
+    "Dr. Sabe Tudo (Official Music Video)",
+    ["Ana Frango Elétrico"],
+    "MUSIC_VIDEO_TYPE_OMV",
+  );
+  assert.equal(
+    ytSearchVideoAudioTrack("dr. sabe tudo", [], [clip])?.query,
+    "dr sabe tudo Ana Frango Elétrico",
+  );
+});
+
+test("the album track the extra search finds is the top result and first song, with no video", () => {
+  const query = "dr. sabe tudo";
+  const artist = ["Ana Frango Elétrico"];
+  const clip = {
+    ...song("clip", "Dr. Sabe Tudo (Official Music Video)", artist, "MUSIC_VIDEO_TYPE_OMV"),
+    durationMs: 203_000,
+  };
+  const unrelated = [song("u1", "Sabe Tudo", ["Someone"]), song("u2", "Doutor", ["Another"])];
+  const lookup = ytSearchVideoAudioTrack(query, unrelated, [clip]);
+  assert.ok(lookup);
+  const cover = song("cover", "Dr. Sabe Tudo", ["Another artist"], "MUSIC_VIDEO_TYPE_ATV");
+  const track = {
+    ...song("audio", "Dr. Sabe Tudo", artist, "MUSIC_VIDEO_TYPE_ATV"),
+    durationMs: 199_000,
+  };
+  const view = shown(query, lookup.resolve([cover, track]), [clip]);
+  assert.equal(view?.top?.kind === "song" && view.top.song.videoId, "audio");
+  assert.equal(view?.songs[0]?.videoId, "audio");
+  assert.ok(!view?.songs.some((item) => item.videoId === "clip"));
+  // No track of the video's artist: the video stays first, as before.
+  assert.equal(shown(query, lookup.resolve([cover]), [clip])?.songs[0]?.videoId, "clip");
+});
+
+test("a lyric video longer than its track still finds it, for a partial query too", () => {
+  const lookup = ytSearchVideoAudioTrack("skyf", [], [official]);
+  assert.ok(lookup);
+  assert.equal(lookup.query, "skyfall Adele");
+  const track = {
+    ...song("audio", "Skyfall", ["Adele"], "MUSIC_VIDEO_TYPE_ATV"),
+    durationMs: 286_000,
+  };
+  assert.deepEqual(
+    shown("skyf", lookup.resolve([track]), [official])?.songs.map((item) => item.videoId),
+    ["audio"],
+  );
 });

@@ -186,7 +186,7 @@ describe("queue tracks", () => {
 
   test("a YT Music song queued without a cover shows its video's thumbnail", () => {
     const track = toYtQueueTrack({ ...ytSong("0fllyJTBsRU"), artworkUrl: null }, null);
-    assert.equal(track.artworkPath, "https://i.ytimg.com/vi/0fllyJTBsRU/hqdefault.jpg");
+    assert.equal(track.artworkPath, "https://i.ytimg.com/vi/0fllyJTBsRU/mqdefault.jpg");
   });
 
   test("a YT Music song's queue track gives back the song it was queued from", () => {
@@ -281,7 +281,7 @@ describe("queue tracks", () => {
 
     await Effect.runPromise(cacheYtCoversLater([bare], cache));
 
-    assert.deepEqual(asked, ["https://i.ytimg.com/vi/0fllyJTBsRU/maxresdefault.jpg"]);
+    assert.deepEqual(asked, ["https://i.ytimg.com/vi/0fllyJTBsRU/hq720.jpg"]);
     assert.equal(
       queueTracks.get().get("yt:0fllyJTBsRU")?.artworkPath,
       "https://covers/0fllyJTBsRU.jpg",
@@ -441,18 +441,18 @@ describe("queue tracks", () => {
     const cache = (url: string) =>
       Effect.suspend(() => {
         asked.push(url);
-        return url.includes("maxres") ? Effect.fail("HTTP 404") : Effect.succeed(cover(url));
+        return url.includes("hq720") ? Effect.fail("HTTP 404") : Effect.succeed(cover(url));
       });
 
     await Effect.runPromise(cacheYtCoversLater([video], cache));
 
     assert.deepEqual(asked, [
+      "https://i.ytimg.com/vi/vid/hq720.jpg",
       "https://i.ytimg.com/vi/vid/maxresdefault.jpg",
-      "https://i.ytimg.com/vi/vid/sddefault.jpg",
     ]);
     assert.equal(
       queueTracks.get().get("yt:a")?.artworkPath,
-      "https://i.ytimg.com/vi/vid/sddefault.jpg.jpg",
+      "https://i.ytimg.com/vi/vid/maxresdefault.jpg.jpg",
     );
   });
 

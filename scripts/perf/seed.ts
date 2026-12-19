@@ -1,9 +1,11 @@
 // Seeds an emulator with a Library the reference phone's size (docs/agents/emulator-checks.md).
 //   node scripts/perf/seed.ts [--serial <s>] [--scale <f>] [--songs <n>] [--artists <n>]
 //        [--albums <n>] [--playlists <n>] [--entries <n>] [--videos <n>] [--plays <n>]
-//        [--follows <n>] [--releases <n>] [--queue <n>] [--favorites <n>] [--stale]
+//        [--follows <n>] [--releases <n>] [--queue <n>] [--favorites <n>]
+//        [--unplayed-favorites <n>] [--stale]
 //        [--keep-music] [--no-launch]
 //        [--local <dir>] [--database <wave.db> [--settings <ExpoSQLiteStorage>]] [--qa-tabs]
+//        [--favorites-sort date-favorited|last-played-oldest|last-played-newest]
 //
 // Writes tagged MP3s under Music/Wave Seed and a database holding them (through the
 // client's migrations and store), pushes both with `adb root`, and launches Wave on it.
@@ -30,7 +32,14 @@ import {
   type ReferenceSize,
   type SeedSong,
 } from "../../packages/client/src/db/referenceSeed.ts";
-import { mp3File, seedAnsweredTour, seedDatabases, seedOwnership } from "./seedFiles.ts";
+import {
+  FAVORITES_SORTS,
+  isFavoritesSort,
+  mp3File,
+  seedAnsweredTour,
+  seedDatabases,
+  seedOwnership,
+} from "./seedFiles.ts";
 
 const PACKAGE = "dev.leoperez.wave";
 const MUSIC = "/storage/emulated/0/Music";
@@ -54,6 +63,7 @@ const { values } = parseArgs({
     releases: { type: "string" },
     queue: { type: "string" },
     favorites: { type: "string" },
+    "unplayed-favorites": { type: "string" },
     stale: { type: "boolean", default: false },
     "keep-music": { type: "boolean", default: false },
     "no-launch": { type: "boolean", default: false },
@@ -61,8 +71,14 @@ const { values } = parseArgs({
     database: { type: "string" },
     settings: { type: "string" },
     "qa-tabs": { type: "boolean", default: false },
+    "favorites-sort": { type: "string" },
   },
 });
+const favoritesSort = values["favorites-sort"];
+if (favoritesSort !== undefined && !isFavoritesSort(favoritesSort))
+  throw new Error(
+    `--favorites-sort takes ${Object.keys(FAVORITES_SORTS).join(", ")}, not ${favoritesSort}`,
+  );
 const prebuilt = values.database;
 if (values.settings !== undefined && prebuilt === undefined)
   throw new Error("--settings needs the matching Library fixture passed with --database");
@@ -90,6 +106,9 @@ const size: ReferenceSize = {
   plays: sized(values.plays, REFERENCE_SIZE.plays),
   follows: values.follows === undefined ? REFERENCE_SIZE.follows : sized(values.follows, 0),
   favorites: sized(values.favorites, REFERENCE_SIZE.favorites),
+  ...(values["unplayed-favorites"] === undefined
+    ? {}
+    : { unplayedFavorites: sized(values["unplayed-favorites"], 0) }),
   releasesPerFollow:
     values.releases === undefined ? REFERENCE_SIZE.releasesPerFollow : sized(values.releases, 0),
   queue: values.queue === undefined ? REFERENCE_SIZE.queue : sized(values.queue, 0),
@@ -216,6 +235,7 @@ if (values.local === undefined) {
       pkg: PACKAGE,
       fullGlass: prebuilt !== undefined,
       qaTabs: values["qa-tabs"],
+      ...(favoritesSort === undefined ? {} : { favoritesSort }),
     }),
   );
   shell(seedOwnership({ pkg: PACKAGE, owner }));

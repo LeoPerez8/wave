@@ -9,6 +9,7 @@ import { orderPlaylistEntries, PlaylistSongSortButton } from "@/library/playlist
 import { usePlaylistDates } from "@/library/usePlaylistDates";
 import { releaseStatus } from "@/library/releaseDates";
 import { useScreenContent } from "@/lib/screenTiming";
+import { useRenderCost } from "@/lib/renderCost";
 import { useLocalisation } from "@/localisation/localisation";
 import IconDots from "@tabler/icons-react-native/IconDots";
 import {
@@ -290,6 +291,8 @@ function NoSongs() {
  */
 export default function PlaylistScreen() {
   useRenderCount("PlaylistScreen");
+  // Its songs arriving render it from its read, not its route: named apart from "untimed" (#2399).
+  useRenderCost("PlaylistScreen");
   const { strings } = useLocalisation();
   const { id } = useLocalSearchParams<{ id: string }>();
   const playlistId = parseId(id);

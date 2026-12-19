@@ -19,12 +19,15 @@ const stubs: Record<string, string> = {
   "react-native": stubModule(`
     export const Text = "span", View = "div", Pressable = "button";
     export const ActivityIndicator = "spinner";
+    export const useWindowDimensions = () => ({ fontScale: globalThis.__lyricFontScale ?? 1 });
   `),
   // The rows set their text through the real Text, which draws an animated text only on request.
   "react-native-reanimated": stubModule("export const createAnimatedComponent = (c) => c;"),
   "@/catalog/Artwork": stubModule('export const Artwork = "img";'),
   "@wave/client/artworkUri": stubModule("export const artworkUri = () => undefined;"),
-  "@/catalog/grid": stubModule("export const CELL = 8; export const grid = { row: 64 };"),
+  "@/catalog/grid": stubModule(
+    "export const CELL = 8; export const lyricRowHeight = (scale) => 72 * scale;",
+  ),
   "@/localisation/localisation": stubModule(`
     export const useLocalisation = () => ({
       strings: { playbackText: { geniusLyricsResult: (title, artist) => title + ", " + artist } },
@@ -186,4 +189,20 @@ test("a Genius row being looked up shows it is busy until it resolves", async ()
   assert.notEqual(idle.row.props.accessibilityState?.busy, true);
   assert.equal(idle.renderer.root.findAllByType("spinner" as never).length, 0);
   await act(() => idle.renderer.unmount());
+});
+
+test("both rows take their height at the current font scale (#2400)", async () => {
+  const props = { selecting: false, onPress: () => undefined };
+  for (const scale of [1, 2]) {
+    Object.assign(globalThis, { __lyricFontScale: scale });
+    for (const element of [
+      createElement(rows.LyricResultRow, { ...props, hit: lyric }),
+      createElement(rows.GeniusLyricResultRow, { ...props, hit: genius, pending: false }),
+    ]) {
+      const { row, renderer } = await rowOf(element);
+      assert.equal(row.props.style.height, 72 * scale);
+      await act(() => renderer.unmount());
+    }
+  }
+  Object.assign(globalThis, { __lyricFontScale: 1 });
 });

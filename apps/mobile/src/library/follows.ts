@@ -11,7 +11,8 @@ import { LibraryStore } from "./LibraryStore";
 import { appRuntime } from "./runtime";
 import type { FollowTarget } from "@wave/client/db/follows";
 
-const count = makeExternalStore(0);
+/** How many artists are followed: undefined until counted once. */
+const count = makeExternalStore<number | undefined>(undefined);
 const list = makeExternalStore<readonly FollowedArtist[]>([]);
 /** Whether the list has been read once: until then an empty list means nothing yet. */
 const listRead = makeExternalStore(false);
@@ -43,13 +44,15 @@ export const useFollow = (name: string): FollowedArtist | null => {
   }, [name, store]);
   return useSightedStore(store.subscribe, store.get);
 };
-/** Settings reads COUNT(*), without loading follows. */
-export const useFollowCount = (): number => {
+/** COUNT(*), without loading follows; undefined until it answers. */
+export const useFollowCountRead = (): number | undefined => {
   useEffect(() => {
     void run((s) => s.countFollows).then(count.set, failed);
   }, []);
   return useSightedStore(count.subscribe, count.get);
 };
+/** Settings' count of followed artists, 0 until it answers. */
+export const useFollowCount = (): number => useFollowCountRead() ?? 0;
 export const useFollows = (): readonly FollowedArtist[] => {
   useFocusEffect(
     useCallback(() => {
