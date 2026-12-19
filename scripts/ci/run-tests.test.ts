@@ -280,7 +280,10 @@ describe("the file times reporter", () => {
           'test("first", () => {});\n' +
           'describe("group", () => { test("inner", () => {}); });\n',
       );
-      writeFileSync(join(dir, "b.test.mjs"), 'import { test } from "node:test";\ntest("b", () => {});\n');
+      writeFileSync(
+        join(dir, "b.test.mjs"),
+        'import { test } from "node:test";\ntest("b", () => {});\n',
+      );
       writeFileSync(join(dir, "empty.test.mjs"), "export {};\n");
       const out = join(dir, "times.jsonl");
       const reporter = new URL("./file-times-reporter.mjs", import.meta.url).href;
@@ -379,7 +382,10 @@ describe("test execution", () => {
     const oneProcess = { ...core, options: ["--test-isolation=none"] };
     const given: string[] = [];
     await executeTests(
-      [scripts, oneProcess, suite("apps/mobile", ["m.ts"])].map((s) => ({ suite: s, files: s.tests })),
+      [scripts, oneProcess, suite("apps/mobile", ["m.ts"])].map((s) => ({
+        suite: s,
+        files: s.tests,
+      })),
       7,
       async (suite, files, jobs) => {
         given.push(`${suite.dir} ${jobs}`);

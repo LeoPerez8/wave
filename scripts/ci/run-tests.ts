@@ -447,9 +447,7 @@ const run = (suite: Suite, files: string[], jobs: number, timesOut: string): Pro
     ];
     const child = spawn(process.execPath, args, {
       cwd,
-      env: oneProcess
-        ? process.env
-        : { NODE_COMPILE_CACHE: compileCache, ...process.env },
+      env: oneProcess ? process.env : { NODE_COMPILE_CACHE: compileCache, ...process.env },
       stdio: ["ignore", "pipe", "pipe"],
       windowsHide: true,
     });
