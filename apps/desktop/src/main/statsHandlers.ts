@@ -57,7 +57,13 @@ function songRows(
 ): StatsRow[] {
   const ytEnabled = yt.enabled();
   if (ytEnabled)
-    yt.keep(ranking.flatMap(({ item }) => (item.source === "stream" ? [item.song] : [])));
+    yt.keep(
+      ranking.flatMap(({ item }) =>
+        item.source === "stream" && readSnapshotSongVideoId(item.song.videoId) === null
+          ? [item.song]
+          : [],
+      ),
+    );
   const files = new Map(
     browseSongs(
       db,
