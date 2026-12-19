@@ -800,6 +800,10 @@ export class LibraryStore extends Context.Service<
       ReturnType<typeof selectLibraryHealthSongs>,
       LibraryStoreError
     >;
+    /** The Library files [ids] as Library health counts them: songs a Fix Songs run just wrote. */
+    readonly libraryHealthSongsWithIds: (
+      ids: readonly number[],
+    ) => Effect.Effect<ReturnType<typeof selectLibraryHealthSongs>, LibraryStoreError>;
     /** The plays, star and playlists of the Tracks [ids]: a duplicate's copies. */
     readonly duplicateCopyDetails: (
       ids: readonly number[],
@@ -2562,6 +2566,9 @@ const make = Effect.gen(function* () {
     listLibraryLookupSongs: attempt("list songs to look up", (db) => selectLibraryLookupSongs(db)),
 
     listLibraryHealthSongs: attempt("count Library health", (db) => selectLibraryHealthSongs(db)),
+
+    libraryHealthSongsWithIds: (ids) =>
+      attempt("count Library health again", (db) => selectLibraryHealthSongs(db, ids)),
 
     duplicateCopyDetails: (ids) =>
       attempt("read duplicate copies", (db) => selectDuplicateCopyDetails(db, ids)),

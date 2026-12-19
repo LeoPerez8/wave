@@ -42,7 +42,7 @@ function BlackPlayerImport() {
 function LibraryHealthRow({ scanning }: { scanning: boolean }) {
   const { strings } = useLocalisation();
   const count = useHealthCount();
-  useEffect(() => void ensureLibraryHealth(), []);
+  useEffect(() => ensureLibraryHealth(), []);
   return (
     <View style={{ marginTop: SECTION_GAP }}>
       <Hairline />

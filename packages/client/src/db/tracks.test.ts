@@ -12,6 +12,7 @@ import { saveBatch } from "./save.ts";
 import * as schema from "./schema.ts";
 import {
   selectKnownFiles,
+  selectLibraryHealthSongs,
   selectLibraryLookupSongs,
   selectOrbitTracks,
   selectRecordingTracks,
@@ -124,6 +125,25 @@ describe("selectSongGenres", () => {
     corrupt("Not a list", '{"genre":"Rock"}');
     corrupt("Not text", "[1, 2]");
     assert.deepEqual(selectSongGenres(db), [{ id: ids["Fine"], genres: ["Rock", "Pop"] }]);
+  });
+});
+
+describe("selectLibraryHealthSongs", () => {
+  test("reads every Library file, or only the Tracks a run just wrote", async () => {
+    const db = await openTestDatabase();
+    const teardrop = addTrack(db, { title: "Teardrop", artist: "Massive Attack" });
+    const airbag = addTrack(db, { title: "Airbag", artist: "Radiohead", hasLyrics: true });
+    assert.deepEqual(
+      selectLibraryHealthSongs(db).map((song) => song.title),
+      ["Airbag", "Teardrop"],
+    );
+    const [one] = selectLibraryHealthSongs(db, [airbag]);
+    assert.equal(one?.id, airbag);
+    assert.equal(one?.hasLyrics, true);
+    assert.deepEqual(
+      selectLibraryHealthSongs(db, [teardrop, 999]).map((song) => song.id),
+      [teardrop],
+    );
   });
 });
 

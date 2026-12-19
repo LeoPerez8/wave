@@ -1,0 +1,215 @@
+import assert from "node:assert/strict";
+import { registerHooks } from "node:module";
+import { test } from "node:test";
+
+import type { HealthRunEnd, LibraryChange } from "@wave/core";
+
+import type { HealthFile } from "./libraryHealth.ts";
+
+/** A Library file with everything Fix Songs fills in, but what [over] takes away. */
+const file = (id: number, over: Partial<HealthFile> = {}): HealthFile => ({
+  id,
+  path: `/music/${id}.mp3`,
+  title: `Song ${id}`,
+  artist: "Artist",
+  album: "Album",
+  albumId: 1,
+  recordingKey: `album\u001fsong ${id}\u001f1.${id}`,
+  durationMs: 200_000,
+  bitrateKbps: 320,
+  sizeBytes: 1000,
+  hasLyrics: true,
+  genre: "Rock",
+  trackNumber: id,
+  year: 2001,
+  explicit: "clean",
+  thumbPath: "/thumbs/1.jpg",
+  albumless: null,
+  ...over,
+});
+
+/** The edges Library health stands on, recorded: the index, the run, the Library's changes. */
+interface Edges {
+  files: HealthFile[];
+  reads: { all: number; ids: number[][]; songRows: number[][] };
+  fixed: number[][];
+  scanning: boolean;
+  fixSongsRun: {
+    get: () => { status: string };
+    set: (state: { status: string; done?: number; total?: number }) => void;
+  };
+  change: (change: LibraryChange) => void;
+  scanFinished: () => void;
+  runEnded: (end: HealthRunEnd) => void;
+}
+
+const settle = async (): Promise<void> => {
+  for (let i = 0; i < 10; i++) await new Promise((resolve) => setImmediate(resolve));
+};
+
+/** Loads the real store over recorded edges; each test gets its own module. */
+const load = async (files: HealthFile[]) => {
+  const boundary = `data:text/javascript,${encodeURIComponent(`
+    // Load ${Math.random()}: each test its own edges.
+    import * as Effect from ${JSON.stringify(import.meta.resolve("effect/Effect"))};
+    import { makeExternalStore } from ${JSON.stringify(import.meta.resolve("@wave/client/externalStore"))};
+    const changes = new Set(), scans = new Set(), ends = new Set();
+    export const edges = {
+      files: [],
+      reads: { all: 0, ids: [], songRows: [] },
+      fixed: [],
+      scanning: false,
+      change: (c) => { for (const l of changes) l(c); },
+      scanFinished: () => { for (const l of scans) l(); },
+      runEnded: (end) => { for (const l of ends) l(end); },
+    };
+    export const fixSongsRun = makeExternalStore({ status: "idle" });
+    edges.fixSongsRun = fixSongsRun;
+    export const fixSongs = async (songs) => { edges.fixed.push(songs.map((s) => s.id)); };
+    export const onFixSongsRunEnd = (l) => { ends.add(l); return () => ends.delete(l); };
+    export const onLibraryChange = (l) => { changes.add(l); return () => changes.delete(l); };
+    export const onScanFinished = (l) => { scans.add(l); return () => scans.delete(l); };
+    export const scanState = { get: () => ({ status: edges.scanning ? "scanning" : "idle" }) };
+    const store = {
+      listLibraryHealthSongs: Effect.sync(() => { edges.reads.all++; return [...edges.files]; }),
+      libraryHealthSongsWithIds: (ids) => Effect.sync(() => {
+        edges.reads.ids.push([...ids]);
+        return edges.files.filter((f) => ids.includes(f.id));
+      }),
+      songsWithIds: (ids) => Effect.sync(() => {
+        edges.reads.songRows.push([...ids]);
+        return ids.map((id) => ({ id }));
+      }),
+      albumsByIds: (ids) => Effect.sync(() => ids.map((id) => ({ id }))),
+      duplicateCopyDetails: (ids) => Effect.sync(() => ids.map((id) => ({ id, plays: 0, favorite: false, playlists: [] }))),
+    };
+    export const LibraryStore = Effect.succeed(store);
+    export const appRuntime = { runPromise: (effect) => Effect.runPromise(effect) };
+    export const whenFree = (run) => { run(); return () => {}; };
+    export const persistedSetting = ({ read }) => {
+      let value = read(null);
+      return { get: () => value, set: (next) => { value = next; } };
+    };
+    export const appLog = () => {};
+    export const currentLocalisation = () => ({ strings: {}, language: "en" });
+    export const showToast = async () => {};
+    export const connectivityNow = () => null;
+    export const subscribeConnectivity = () => () => {};
+  `)}`;
+  const { edges } = (await import(boundary)) as { edges: Edges };
+  edges.files = files;
+  const url = `${new URL("./libraryHealth.ts", import.meta.url).href}?${Math.random()}`;
+  const hooks = registerHooks({
+    resolve(specifier, context, nextResolve) {
+      if (context.parentURL === url && (specifier.startsWith("./") || specifier.startsWith("@/")))
+        return { url: boundary, shortCircuit: true };
+      return nextResolve(specifier, context);
+    },
+  });
+  const health = (await import(url)) as typeof import("./libraryHealth.ts");
+  hooks.deregister();
+  return { edges, health };
+};
+
+const ready = (health: Awaited<ReturnType<typeof load>>["health"]) => {
+  const state = health.healthCountStore.get();
+  assert.equal(state.status, "ready");
+  return state as Extract<typeof state, { status: "ready" }>;
+};
+
+test("counts once from startup, with its lists' rows, and a normal open reads nothing", async () => {
+  const { edges, health } = await load([file(1), file(2, { hasLyrics: false }), file(3)]);
+  health.followLibraryHealth();
+  await settle();
+  assert.equal(edges.reads.all, 1);
+  const state = ready(health);
+  assert.deepEqual(state.health.counts.lyrics.ids, [2]);
+  assert.deepEqual([...state.rows.songs.keys()], [2]);
+  // Settings › Library's row and the page open on the count in memory.
+  health.ensureLibraryHealth();
+  health.ensureLibraryHealth();
+  await settle();
+  assert.equal(edges.reads.all, 1);
+});
+
+test("waits for a scan's end, and counts on opening only after another edit", async () => {
+  const { edges, health } = await load([file(1)]);
+  edges.scanning = true;
+  health.followLibraryHealth();
+  await settle();
+  assert.equal(edges.reads.all, 0, "the scan's end counts");
+  edges.files = [file(1), file(2, { genre: null })];
+  edges.change({ kind: "tracks", ids: [2], burst: true, scanned: true });
+  edges.scanning = false;
+  edges.scanFinished();
+  await settle();
+  assert.equal(edges.reads.all, 1);
+  assert.deepEqual(ready(health).health.counts.genre.ids, [2]);
+  // A tag edit outside a run: counted the next time the page opens.
+  edges.files = [file(1), file(2)];
+  edges.change({ kind: "tracks", ids: [2] });
+  await settle();
+  assert.equal(edges.reads.all, 1);
+  health.ensureLibraryHealth();
+  await settle();
+  assert.equal(edges.reads.all, 2);
+  assert.deepEqual(ready(health).health.counts.genre.ids, []);
+});
+
+test("counts after downloads once they've been quiet", async (t) => {
+  const { edges, health } = await load([file(1)]);
+  health.followLibraryHealth();
+  await settle();
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  edges.files = [file(1), file(2, { thumbPath: null })];
+  edges.change({ kind: "tracks", ids: [2], burst: true });
+  t.mock.timers.tick(2000);
+  edges.change({ kind: "tracks", ids: [2], burst: true });
+  t.mock.timers.tick(2999);
+  await settle();
+  assert.equal(edges.reads.all, 1);
+  t.mock.timers.tick(1);
+  await settle();
+  assert.equal(edges.reads.all, 2);
+  assert.deepEqual(ready(health).health.counts.cover.ids, [2]);
+});
+
+test("Fix runs the row's songs; counts fall as they're written, and what's left wasn't found", async (t) => {
+  const { edges, health } = await load([
+    file(1, { hasLyrics: false }),
+    file(2, { hasLyrics: false }),
+    file(3, { genre: null }),
+  ]);
+  health.followLibraryHealth();
+  await settle();
+  health.fixFromHealth(["lyrics"]);
+  assert.deepEqual(edges.fixed, [[1, 2]]);
+  edges.fixSongsRun.set({ status: "running", done: 0, total: 2 });
+  assert.equal(health.healthRunning(health.healthView.get()), true);
+
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  edges.files = [file(1), file(2, { hasLyrics: false }), file(3, { genre: null })];
+  edges.change({ kind: "tracks", ids: [1] });
+  t.mock.timers.tick(1000);
+  await settle();
+  assert.deepEqual(edges.reads.ids, [[1]]);
+  assert.equal(edges.reads.all, 1, "only the song written is read again");
+  assert.deepEqual(ready(health).health.counts.lyrics.ids, [2]);
+
+  edges.fixSongsRun.set({ status: "idle" });
+  edges.runEnded("done");
+  await settle();
+  assert.equal(edges.reads.all, 2);
+  assert.deepEqual(health.healthView.get().run.lookedUp, { lyrics: [1, 2] });
+  assert.deepEqual(health.healthView.get().run.sent, {});
+});
+
+test("a run that stopped on failures in a row says so on the row it was fixing", async () => {
+  const { edges, health } = await load([file(1, { genre: null }), file(2, { hasLyrics: false })]);
+  health.followLibraryHealth();
+  await settle();
+  health.fixFromHealth(["genre", "lyrics"]);
+  edges.runEnded("unreachable");
+  await settle();
+  assert.equal(health.healthView.get().run.stopped, "genre");
+});

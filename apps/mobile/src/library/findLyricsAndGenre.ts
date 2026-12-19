@@ -15,6 +15,7 @@ import {
   writeLibraryLookupSummary,
   type LibraryLookupSummary,
   songsToFix,
+  type HealthRunEnd,
   type SongTagOutcome,
   tagLookupsToast,
   type TagLookupStop,
@@ -78,6 +79,29 @@ const runState = fixSongsRun;
 /** The Fix Songs run's progress; re-renders as songs are done. */
 export const useFixSongsRun = (): FixSongsRunState =>
   useSyncExternalStore(runState.subscribe, runState.get);
+
+const runEndListeners = new Set<(end: HealthRunEnd) => void>();
+
+/**
+ * Calls [listener] as each Fix Songs run ends, wherever it started, with how it ended (Library
+ * Health counts again, and says what was looked up or where it stopped). Returns how to stop.
+ */
+export const onFixSongsRunEnd = (listener: (end: HealthRunEnd) => void): (() => void) => {
+  runEndListeners.add(listener);
+  return () => {
+    runEndListeners.delete(listener);
+  };
+};
+
+/** How [outcome] ended, as Library Health reads it. */
+const runEnd = (outcome: RunOutcome | null): HealthRunEnd =>
+  outcome === null || outcome.error !== undefined
+    ? "failed"
+    : outcome.stop === undefined
+      ? "done"
+      : outcome.stop.stopped === "unreachable"
+        ? "unreachable"
+        : "cancelled";
 
 /** Shows how far [run] is in Settings and in the notification. */
 const showProgress = (run: FixRun): void => {
@@ -217,16 +241,20 @@ const startRun = async (
   askForNotifications();
   runState.set({ status: "running", done: 0, total: 0 });
   let summary: LibraryLookupSummary;
+  let outcome: RunOutcome | null = null;
   try {
     const { title, detail } = libraryLookupProgress(0, 0, currentLocalisation().strings);
     WaveLibraryLookup.start(title, detail);
     const added = join(run, await pick());
     appLog("info", TAG, `Fix Songs started on ${added} songs from ${from}`);
-    summary = summarize(run, await fixAll(run));
+    outcome = await fixAll(run);
+    summary = summarize(run, outcome);
   } catch (error) {
     summary = failedSummary(error);
   }
   runState.set({ status: "idle" });
+  const end = runEnd(outcome);
+  for (const listener of runEndListeners) listener(end);
   fixRun = null;
   appLog("info", TAG, `Fix Songs ended: ${summary.toast}`);
   unseenSummary.set(summary);

@@ -396,9 +396,16 @@ export const selectLibraryLookupSongs = (db: LibraryDatabase) => {
 
 /**
  * Every Library file as Library health counts it (Core's `libraryHealth`): what Fix Songs reads
- * (`selectLibraryLookupSongs`) plus its Track, album, recording key, bitrate and size.
+ * (`selectLibraryLookupSongs`) plus its Track, album, recording key, bitrate and size; with
+ * [ids], only those Tracks (a Fix Songs run just wrote them).
  */
-export const selectLibraryHealthSongs = (db: LibraryDatabase) => {
+export const selectLibraryHealthSongs = (db: LibraryDatabase, ids?: readonly number[]) => {
+  if (ids !== undefined)
+    return chunks(ids).flatMap((some) => healthSongs(db, inArray(schema.tracks.id, some)));
+  return healthSongs(db);
+};
+
+const healthSongs = (db: LibraryDatabase, only?: SQL) => {
   const { tracks, artists, albums, genres, artwork } = schema;
   return db
     .select({
@@ -427,7 +434,7 @@ export const selectLibraryHealthSongs = (db: LibraryDatabase) => {
     .innerJoin(albums, eq(tracks.albumId, albums.id))
     .leftJoin(genres, eq(tracks.genreId, genres.id))
     .leftJoin(artwork, eq(tracks.artworkHash, artwork.hash))
-    .where(hasFile)
+    .where(only === undefined ? hasFile : and(hasFile, only))
     .orderBy(...BY_TITLE)
     .all();
 };

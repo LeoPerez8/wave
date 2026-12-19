@@ -1,15 +1,19 @@
 import {
   HEALTH_PROBLEMS,
-  ONLINE_PROBLEMS,
   formatNumber,
   healthAllInOrder,
+  healthBarPercent,
+  healthContext,
   healthCount,
   healthFixIds,
+  healthHeader,
   healthLeftCount,
   healthRow,
-  libraryLookupProgress,
+  healthToFix,
+  type HealthContext,
   type HealthProblem,
   type HealthRow,
+  type HealthRunProgress,
   type HealthSource,
   type LibraryHealth,
 } from "@wave/core";
@@ -28,7 +32,7 @@ import { cancelFixSongs, useFixSongsRun } from "@/library/findLyricsAndGenre";
 import {
   ensureLibraryHealth,
   fixFromHealth,
-  healthRun,
+  healthRunning,
   useHealthCount,
   useHealthOnline,
   useHealthView,
@@ -67,39 +71,47 @@ export const openHealthList = (list: HealthProblem | "left"): void =>
  * problem with its count, where the fix comes from and its button, then the songs left as they
  * are. The bottom button runs Fix Songs on every online problem at once, and cancels it.
  */
+/**
+ * What the rows need besides the counts, as the page and its lists share it: the network, Fix
+ * Songs Online, and the page's run (its progress while it goes on).
+ */
+export const useHealthContext = (
+  health: LibraryHealth | null,
+): {
+  readonly context: HealthContext | null;
+  readonly run: HealthRunProgress | null;
+  readonly online: boolean;
+  readonly lookupsOn: boolean;
+} => {
+  const view = useHealthView();
+  const online = useHealthOnline();
+  const lookupsOn = useLyricsAndGenreLookupsEnabled();
+  const fixing = useFixSongsRun();
+  const running = healthRunning(view, fixing);
+  return {
+    context:
+      health === null ? null : healthContext(view.run, health, { online, lookupsOn, running }),
+    run: running && fixing.status === "running" ? fixing : null,
+    online,
+    lookupsOn,
+  };
+};
+
 export function LibraryHealthPage() {
   const { strings, language } = useLocalisation();
   const h = strings.libraryHealth;
   const count = useHealthCount();
-  const view = useHealthView();
-  const online = useHealthOnline();
-  const lookupsOn = useLyricsAndGenreLookupsEnabled();
-  const run = useFixSongsRun();
   const insets = useSafeAreaInsets();
-  useEffect(() => void ensureLibraryHealth(), []);
+  useEffect(() => ensureLibraryHealth(), []);
   useScreenContent(true);
 
   const health = count.status === "ready" ? count.health : null;
-  const running = run.status === "running" && view.runProblems.length > 0;
+  const { context, run, online, lookupsOn } = useHealthContext(health);
   const allInOrder = health !== null && healthAllInOrder(health);
-  const context = {
-    online,
-    lookupsOn,
-    run: healthRun(view, health, running),
-    lookedUp: view.lookedUp,
-    stopped: view.stopped,
-  };
-  const toFix = health === null ? [] : healthFixIds(health, pending(health, view.lookedUp));
+  const toFix =
+    health === null || context === null ? [] : healthFixIds(health, healthToFix(health, context));
   const left = health === null ? 0 : healthLeftCount(health);
-
-  const line =
-    health === null
-      ? h.headerCounting(count.status === "counting" ? count.total : null)
-      : running
-        ? libraryLookupProgress(run.done, run.total, strings).line
-        : !online && lookupsOn && !allInOrder
-          ? h.offline
-          : h.header(health.total, health.percent);
+  const line = healthHeader(health, { run, online, lookupsOn }, strings);
 
   return (
     <SettingsEditorScreen title={h.title}>
@@ -108,9 +120,11 @@ export function LibraryHealthPage() {
         contentContainerStyle={{ paddingHorizontal: grid.margin, paddingBottom: SECTION_GAP }}
       >
         <Text variant="body" tone="secondary" accessibilityLiveRegion="polite">
-          {line}
+          {count.status === "counting" && count.total !== null
+            ? h.headerCounting(count.total)
+            : line}
         </Text>
-        <ShareBar percent={health?.percent ?? 0} />
+        <ShareBar percent={healthBarPercent(health, run)} />
         {health !== null && !lookupsOn && !allInOrder && (
           <View className="flex-row items-center" style={{ gap: CELL * 2, marginBottom: CELL }}>
             <Text variant="footnote" tone="secondary" className="flex-1">
@@ -131,7 +145,9 @@ export function LibraryHealthPage() {
                 problem={problem}
                 count={health === null ? null : healthCount(health, problem)}
                 row={
-                  health === null ? null : healthRow(problem, healthCount(health, problem), context)
+                  health === null || context === null
+                    ? null
+                    : healthRow(problem, healthCount(health, problem), context)
                 }
                 language={language}
               />
@@ -150,9 +166,9 @@ export function LibraryHealthPage() {
           </View>
         )}
       </ScrollView>
-      {(running || (health !== null && lookupsOn && toFix.length > 0)) && (
+      {(run !== null || (health !== null && lookupsOn && toFix.length > 0)) && (
         <BottomAction bottom={insets.bottom}>
-          {!running && (
+          {run === null && (
             <Text variant="footnote" tone="secondary" className="mb-2">
               {h.fixAllNote}
             </Text>
@@ -160,21 +176,19 @@ export function LibraryHealthPage() {
           <TextButton
             variant="pill"
             className="items-center"
-            label={running ? h.cancel : h.fixAll(toFix.length)}
-            disabled={!running && !online}
-            onPress={() => (running ? cancelFixSongs() : fixFromHealth(ONLINE_PROBLEMS))}
+            label={run !== null ? h.cancel : h.fixAll(toFix.length)}
+            disabled={run === null && !online}
+            onPress={() =>
+              run !== null
+                ? cancelFixSongs()
+                : health !== null && context !== null && fixFromHealth(healthToFix(health, context))
+            }
           />
         </BottomAction>
       )}
     </SettingsEditorScreen>
   );
 }
-
-/** The online problems a finished run hasn't looked up yet: what Fix all would send. */
-const pending = (health: LibraryHealth, lookedUp: readonly HealthProblem[]): HealthProblem[] =>
-  ONLINE_PROBLEMS.filter(
-    (problem) => !lookedUp.includes(problem) && healthCount(health, problem) > 0,
-  );
 
 /** The share in order, as a teal bar on the fill. */
 function ShareBar({ percent }: { percent: number }) {
@@ -254,7 +268,8 @@ function ProblemRow({
             {source === null ? (
               <SkeletonLine lineHeight={18} width="55%" />
             ) : (
-              <Text variant="footnote" tone={row?.source === "stopped" ? "highlight" : "secondary"}>
+              // A stopped run says so in the same neutral grey: ember stays for favorite and playing.
+              <Text variant="footnote" tone="secondary">
                 {source}
               </Text>
             )}

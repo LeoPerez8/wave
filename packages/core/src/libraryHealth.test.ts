@@ -121,7 +121,7 @@ describe("libraryHealth", () => {
       song(2, { thumbPath: null }),
       song(3),
     ]);
-    assert.deepEqual(healthFixIds(health).sort(), [1, 2]);
+    assert.deepEqual(healthFixIds(health).toSorted(), [1, 2]);
   });
 
   it("lists missing covers by album, most songs first", () => {
@@ -280,7 +280,7 @@ describe("a Fix run from Library Health", () => {
 
   it("sends the problems' songs, the first row with songs fixing and the others queued", () => {
     const { state, ids } = healthFixStarted(NO_HEALTH_RUN, health, ["lyrics", "cover"]);
-    assert.deepEqual(ids.sort(), [1, 2, 3]);
+    assert.deepEqual([...ids].toSorted(), [1, 2, 3]);
     assert.deepEqual(healthContext(state, health, live).run, {
       fixing: ["cover"],
       queued: ["lyrics"],

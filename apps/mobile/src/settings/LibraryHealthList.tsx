@@ -8,7 +8,7 @@ import {
 } from "@wave/core";
 import type { AlbumRow, SongRow as LibrarySong } from "@wave/client";
 import { artworkUri } from "@wave/client/artworkUri";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo } from "react";
 import { ScrollView, View } from "react-native";
 
 import { AlbumCardRow } from "@/catalog/cards/AlbumCard";
@@ -17,28 +17,22 @@ import { Hairline } from "@/catalog/Hairline";
 import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 import { useScreenContent } from "@/lib/screenTiming";
-import { useFixSongsRun } from "@/library/findLyricsAndGenre";
 import {
   ensureLibraryHealth,
   fixFromHealth,
   healthFiles,
-  healthRun,
   leaveAsIs,
   leftAsIs,
-  readHealthAlbums,
   undoLeaveAsIs,
   useHealthCount,
-  useHealthOnline,
-  useHealthView,
   type HealthFile,
 } from "@/library/libraryHealth";
-import { songsWithIds } from "@/library/sectionSongs";
 import { useLocalisation } from "@/localisation/localisation";
 import { type MenuOptions, openAlbumActions, openTrackActions } from "@/playback/ActionsMenu";
 import { SongPreview } from "@/songs/SongList";
 import { librarySongEntry, type SongListEntry } from "@/songs/songListSources";
-import { useLyricsAndGenreLookupsEnabled } from "@/settings/lyricsAndGenre";
 
+import { useHealthContext } from "./LibraryHealthPage";
 import { SECTION_GAP, SettingsEditorScreen } from "./SettingsPage";
 
 /**
@@ -54,7 +48,7 @@ export function LibraryHealthList({
   const { strings } = useLocalisation();
   const h = strings.libraryHealth;
   const count = useHealthCount();
-  useEffect(() => void ensureLibraryHealth(), []);
+  useEffect(() => ensureLibraryHealth(), []);
   const health = count.status === "ready" ? count.health : null;
   useScreenContent(health !== null);
   return (
@@ -89,23 +83,15 @@ function ListHead({
 }) {
   const { strings } = useLocalisation();
   const h = strings.libraryHealth;
-  const view = useHealthView();
-  const online = useHealthOnline();
-  const lookupsOn = useLyricsAndGenreLookupsEnabled();
-  const run = useFixSongsRun();
-  const row = healthRow(problem, ids.length, {
-    online,
-    lookupsOn,
-    run: healthRun(view, health, run.status === "running"),
-    lookedUp: view.lookedUp,
-    stopped: view.stopped,
-  });
+  const { context } = useHealthContext(health);
+  if (context === null) return null;
+  const row = healthRow(problem, ids.length, context);
   const fixes =
     ONLINE_PROBLEMS.includes(problem) && (row.action === "fix" || row.action === "retry");
   return (
     <View style={{ paddingBottom: CELL }}>
       <Text variant="body" tone="secondary">
-        {view.lookedUp.includes(problem) ? h.listLine.notFound(ids.length) : line}
+        {context.lookedUp.includes(problem) ? h.listLine.notFound(ids.length) : line}
       </Text>
       {fixes && (
         <View className="items-start">
@@ -120,28 +106,12 @@ function ListHead({
   );
 }
 
-/** Reads the full rows of [ids] for the list, in the count's order. */
-function useRows<R extends { readonly id: number }>(
-  ids: readonly number[],
-  read: (ids: readonly number[]) => Promise<readonly R[]>,
-): readonly R[] | null {
-  const [rows, setRows] = useState<readonly R[] | null>(null);
-  const key = ids.join(",");
-  useEffect(() => {
-    let live = true;
-    void read(ids).then((found) => {
-      if (!live) return;
-      const order = new Map(ids.map((id, index) => [id, index]));
-      // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh copy; Hermes lacks toSorted
-      setRows([...found].sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0)));
-    });
-    return () => {
-      live = false;
-    };
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- the ids' contents, by key
-  }, [key, read]);
-  return rows === null ? null : rows.filter((row) => ids.includes(row.id));
-}
+/** The rows of [ids] the count read with it, in the count's order. */
+const rowsOf = <R,>(ids: readonly number[], rows: ReadonlyMap<number, R>): R[] =>
+  ids.flatMap((id) => {
+    const row = rows.get(id);
+    return row === undefined ? [] : [row];
+  });
 
 const NO_FILES: readonly HealthFile[] = [];
 
@@ -152,10 +122,13 @@ function CoverList({ health }: { health: LibraryHealth }) {
   const count = useHealthCount();
   const files = count.status === "ready" ? count.files : NO_FILES;
   const albums = useMemo(() => coverAlbums(health, files), [health, files]);
-  const rows = useRows(
-    albums.map((album) => album.albumId),
-    readHealthAlbums,
-  );
+  const rows =
+    count.status === "ready"
+      ? rowsOf(
+          albums.map((album) => album.albumId),
+          count.rows.albums,
+        )
+      : null;
   const songsOf = new Map(albums.map((album) => [album.albumId, album.songs]));
   const ids = health.counts.cover.ids;
   return (
@@ -202,7 +175,7 @@ function CoverList({ health }: { health: LibraryHealth }) {
   );
 }
 
-/** No Genre, No Lyrics, No Year or Track Number: the songs, each with its usual menu. */
+/** No Genre, No Lyrics, No Year or Track: the songs, each with its usual menu. */
 function SongList({
   health,
   problem,
@@ -213,7 +186,11 @@ function SongList({
   const { strings } = useLocalisation();
   const h = strings.libraryHealth;
   const ids = health.counts[problem].ids;
-  const rows = useRows(ids, songsWithIds);
+  const count = useHealthCount();
+  const rows = useMemo(
+    () => (count.status === "ready" ? rowsOf(ids, count.rows.songs) : null),
+    [count, ids],
+  );
   const files = useMemo(() => new Map(healthFiles(ids).map((file) => [file.id, file])), [ids]);
   const albumOf = (id: number) => files.get(id)?.albumId;
   const open = (song: LibrarySong, options?: MenuOptions) => {

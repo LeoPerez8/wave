@@ -258,7 +258,7 @@ export const SCREENS_FROM_MEMORY: Record<string, ScreenFromMemory> = {
     draws: ["library/libraryHealth.ts#useHealthCount", "library/libraryHealth.ts#useHealthView"],
   },
   "app/settings/library-health/[list].tsx": {
-    via: ["settings/LibraryHealthList.tsx"],
+    via: ["settings/LibraryHealthList.tsx", "settings/LibraryHealthPage.tsx"],
     draws: ["library/libraryHealth.ts#useHealthCount", "library/libraryHealth.ts#useHealthView"],
   },
   "app/settings/library-health/duplicates.tsx": {

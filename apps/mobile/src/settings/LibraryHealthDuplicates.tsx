@@ -1,5 +1,5 @@
 import { copyFormat, formatStorageSize, type DuplicateChoice } from "@wave/core";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo } from "react";
 import { ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -10,9 +10,9 @@ import { TextButton } from "@/components/TextButton";
 import { router } from "@/lib/timingRouter";
 import { useScreenContent } from "@/lib/screenTiming";
 import {
+  duplicateChoices,
   ensureLibraryHealth,
   keepCopy,
-  readDuplicateChoices,
   resolveDuplicates,
   useHealthCount,
   useHealthView,
@@ -23,7 +23,7 @@ import { Press } from "@/motion/Press";
 
 import { SECTION_GAP, SettingsEditorScreen } from "./SettingsPage";
 
-type Group = Awaited<ReturnType<typeof readDuplicateChoices>>[number];
+type Group = ReturnType<typeof duplicateChoices>[number];
 
 /** The Stays / Goes column: wide enough for either word, at large text too. */
 const MARK_WIDTH = CELL * 8;
@@ -39,17 +39,13 @@ export function LibraryHealthDuplicates({ group }: { group: number | null }) {
   const count = useHealthCount();
   const view = useHealthView();
   const insets = useSafeAreaInsets();
-  const [groups, setGroups] = useState<readonly Group[] | null>(null);
-  useEffect(() => void ensureLibraryHealth(), []);
-  const health = count.status === "ready" ? count.health : null;
-  useEffect(() => {
-    if (health === null) return;
-    let live = true;
-    void readDuplicateChoices(health, view.kept).then((read) => live && setGroups(read));
-    return () => {
-      live = false;
-    };
-  }, [health, view.kept]);
+  useEffect(() => ensureLibraryHealth(), []);
+  // The copies' plays, stars and playlists were read with the count: nothing is read here.
+  const groups = useMemo(
+    (): readonly Group[] | null =>
+      count.status === "ready" ? duplicateChoices(count, view.kept) : null,
+    [count, view.kept],
+  );
   useScreenContent(groups !== null);
   const shown =
     groups?.filter(
