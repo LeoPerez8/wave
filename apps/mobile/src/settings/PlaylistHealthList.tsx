@@ -32,9 +32,9 @@ export type PlaylistList = "not-found" | "unavailable" | "repeated" | "online-on
 
 /**
  * A Playlists row's list. Not Found: each entry with Remove, Search N Again on top. Unavailable:
- * each entry, Find N on top. Repeated in a Playlist: each song held twice with Keep One, Keep
+ * each entry, Find N on top. Repeated: each song held twice with Keep One, Keep
  * One in All at the bottom. Only Play Online: each playlist with its count, size and Download.
- * Swapped Automatically: each swap with Undo.
+ * Swapped for You: each swap with Undo.
  */
 export function PlaylistHealthList({ list }: { list: PlaylistList }) {
   const { strings, language } = useLocalisation();

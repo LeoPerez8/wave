@@ -94,27 +94,24 @@ export const libraryHealthPtBr: typeof libraryHealthEn = {
     queued: "Na fila",
     swapped: (n) =>
       `${count(n)} ${plural("pt-BR", n, { one: "videoclipe trocado", other: "videoclipes trocados" })} pela original`,
-    nothingDeleted: "Nenhum videoclipe foi apagado. As originais ficaram na Biblioteca.",
+    nothingDeleted: "Nenhum videoclipe foi trocado",
   },
   playlists: {
     title: "Playlists",
     line: (entries, playlists) =>
       `${songs(entries)} em ${count(playlists)} ${plural("pt-BR", playlists, { one: "playlist", other: "playlists" })}`,
     problems: {
-      videos: "Videoclipes",
       notFound: "Não encontradas",
       unavailable: "Indisponíveis",
-      repeated: "Repetidas na playlist",
+      repeated: "Repetidas",
       onlineOnly: "Só tocam online",
     },
     sources: {
-      swapping: "Trocando pela original…",
       searchAgain: "Buscar de novo ou tirar",
       otherVersion: "Buscar outra versão",
       keepOne: "Manter uma",
       download: (size) => `Baixar · cerca de ${size}`,
       none: "Nenhuma",
-      noneVideos: "Nenhum",
       ytMusicOff: "YT Music desligado",
     },
     actions: {
@@ -146,7 +143,7 @@ export const libraryHealthPtBr: typeof libraryHealthEn = {
     downloadAll: (size) => `Baixar todas · cerca de ${size}`,
   },
   swapped: {
-    title: "Trocadas automaticamente",
+    title: "Trocadas sozinhas",
     count: (n) => songs(n),
     note: "Entradas de playlist que tocavam um videoclipe agora tocam a original da música. Desfazer traz o videoclipe de volta, e ele não é trocado de novo.",
     undoFor: (title) => `Desfazer a troca de “${title}”`,

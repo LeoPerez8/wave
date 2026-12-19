@@ -219,7 +219,7 @@ Library Health's states (`library-health`, `-counting`, `-fixing`, `-done`, `-of
 Fix Songs run, no network, duplicates, a cover-less album, every song in order) on the page's
 own stores.
 
-Library Health v2's states (`library-health-v2`, `-v2-playlists`, `-v2-pass`, `-v2-offline`,
+Library Health v2's states (`library-health-v2`, `-v2-playlists`, `-v2-offline`,
 `-v2-in-order`, `-videos`, `-videos-swapping`, `-videos-swapping-page`, `-videos-swapped`,
 `-videos-denied`, `-swapped-list`, `-not-found`, `-unavailable`, `-repeated`, `-online-only`)
 are in the same file. The snapshot holds no music video without an album, so the first songs

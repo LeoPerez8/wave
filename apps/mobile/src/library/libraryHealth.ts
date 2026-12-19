@@ -378,8 +378,9 @@ export const useVideoOriginals = (): ReadonlyMap<number, FoundOriginal> =>
 /**
  * Swap for the Original on [ids]: each original downloads through the existing source rule, the
  * video's plays, star and playlist entries move to it (Core's `duplicateMerge`), and Android is
- * asked to trash the videos (#2432's request). Denied, the move is undone and the videos stay;
- * the originals stay in the Library. The download and the move are tickets of their own: the
+ * asked to trash the videos (#2432's request). Denied, everything is undone: Wave deletes the
+ * originals it just downloaded, moves the plays, star and entries back, and the videos stay as
+ * they were (v1's Duplicates rule). The download and the move are tickets of their own: the
  * canvas answers at the edge.
  */
 export const swapForOriginal = async (ids: readonly number[]): Promise<void> => {
@@ -424,14 +425,12 @@ export const usePlaylistHealth = (): PlaylistHealthState =>
   useSyncExternalStore(playlistHealthStore.subscribe, playlistHealthStore.get);
 
 /**
- * What the entries alone don't say: the entries whose video YouTube said is gone, and the music
- * videos the automatic swap is still on (the pass that ships with it, or a search again). Kept
- * by the play, download and search paths that learn them, a ticket of their own.
+ * What the entries alone don't say: the entries whose video YouTube said is gone, learned while
+ * playing, downloading or searching again (a ticket of its own; the canvas sets it).
  */
-export const playlistFacts = makeExternalStore<{
-  readonly gone: ReadonlySet<number>;
-  readonly pending: ReadonlySet<number>;
-}>({ gone: new Set(), pending: new Set() });
+export const playlistFacts = makeExternalStore<{ readonly gone: ReadonlySet<number> }>({
+  gone: new Set(),
+});
 
 const recountPlaylists = (items: readonly PlaylistHealthFile[]): void =>
   playlistHealthStore.set({ status: "ready", items, health: playlistHealth(items) });
@@ -447,13 +446,10 @@ export const countPlaylistHealth = async (): Promise<void> => {
       return yield* (yield* LibraryStore).listPlaylistHealthRows;
     }),
   );
-  const { gone, pending } = playlistFacts.get();
+  const { gone } = playlistFacts.get();
   recountPlaylists(
     rows.flatMap((row): PlaylistHealthFile[] => {
-      const item = playlistHealthEntry(row, {
-        gone: gone.has(row.id),
-        pending: pending.has(row.id),
-      });
+      const item = playlistHealthEntry(row, { gone: gone.has(row.id) });
       return item === null ? [] : [{ ...item, syncId: row.syncId, playlistName: row.playlistName }];
     }),
   );
@@ -491,7 +487,7 @@ export const searchEntriesAgain = (_ids: readonly number[]): void => {};
 export const findOtherVersions = (_ids: readonly number[]): void => {};
 export const downloadEntries = (_ids: readonly number[]): void => {};
 
-/** A swap the page lists under Swapped Automatically, with its playlist's name. */
+/** A swap the page lists under Swapped for You, with its playlist's name. */
 export interface ListedSwap extends EntrySwap {
   readonly playlistName: string;
 }

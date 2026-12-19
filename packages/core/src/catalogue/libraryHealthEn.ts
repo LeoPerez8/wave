@@ -111,7 +111,7 @@ export const libraryHealthEn = {
     queued: "Queued",
     swapped: (n: number) =>
       `${count(n)} ${plural("en", n, { one: "music video", other: "music videos" })} swapped for the original`,
-    nothingDeleted: "No video was deleted. The originals stay in the Library.",
+    nothingDeleted: "No music video was swapped",
   },
   /** The Playlists section, under the Library's rows: its own counts, not in the share. */
   playlists: {
@@ -119,20 +119,17 @@ export const libraryHealthEn = {
     line: (entries: number, playlists: number) =>
       `${songs(entries)} in ${count(playlists)} ${plural("en", playlists, { one: "playlist", other: "playlists" })}`,
     problems: {
-      videos: "Music Videos",
       notFound: "Not Found",
       unavailable: "Unavailable",
-      repeated: "Repeated in a Playlist",
+      repeated: "Repeated",
       onlineOnly: "Only Play Online",
     },
     sources: {
-      swapping: "Swapping for the original…",
       searchAgain: "Search again or remove",
       otherVersion: "Find another version",
       keepOne: "Keep one",
       download: (size: string) => `Download · about ${size}`,
       none: "None",
-      noneVideos: "None",
       ytMusicOff: "YT Music is off",
     },
     actions: {
@@ -164,7 +161,7 @@ export const libraryHealthEn = {
   },
   /** Playlist entries swapped for the original on their own, at the end of the page. */
   swapped: {
-    title: "Swapped Automatically",
+    title: "Swapped for You",
     count: (n: number) => songs(n),
     note: "Playlist entries that played a music video now play the song's original. Undo brings the video back, and it isn't swapped again.",
     undoFor: (title: string) => `Undo the swap of “${title}”`,

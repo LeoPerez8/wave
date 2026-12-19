@@ -263,7 +263,7 @@ export const LIBRARY_HEALTH_SCENARIOS: readonly UntargetedScenario[] = [
 ];
 
 // ---------------------------------------------------------------------------
-// Library Health v2: Music Videos, the Playlists section and Swapped Automatically
+// Library Health v2: Music Videos, the Playlists section and Swapped for You
 
 /**
  * Music videos the snapshot holds as Library files (a video id and no album), each with an
@@ -303,7 +303,7 @@ const withVideos = async (): Promise<number[]> => {
  * official music videos of the a cappella playlist swapped on their own (its user uploads stay:
  * an a cappella has no original).
  */
-const withPlaylistProblems = async ({ pass = false }: { pass?: boolean } = {}): Promise<void> => {
+const withPlaylistProblems = async (): Promise<void> => {
   await readyCount();
   const { playlistHealthStore, setPlaylistHealthItems, entrySwaps } = await healthStores();
   const state = await waitForControl(() => {
@@ -317,8 +317,7 @@ const withPlaylistProblems = async ({ pass = false }: { pass?: boolean } = {}): 
   const videos = items.filter(
     (item) => item.song?.videoType === "MUSIC_VIDEO_TYPE_OMV" && item.musicVideo,
   );
-  const swapped = new Set((pass ? videos.slice(0, 3) : videos).map((item) => item.id));
-  const pending = new Set(pass ? videos.slice(3).map((item) => item.id) : []);
+  const swapped = new Set(videos.map((item) => item.id));
   const next = items.map((item) =>
     notFound.has(item.id)
       ? { ...item, kind: "notFound" as const, key: null }
@@ -326,9 +325,7 @@ const withPlaylistProblems = async ({ pass = false }: { pass?: boolean } = {}): 
         ? { ...item, videoGone: true }
         : swapped.has(item.id)
           ? { ...item, musicVideo: false }
-          : pending.has(item.id)
-            ? { ...item, swapPending: true }
-            : item,
+          : item,
   );
   const library = next.filter((item) => item.kind === "library").slice(0, 2);
   const repeats = library.map((item, index) => ({ ...item, id: -1 - index }));
@@ -374,7 +371,7 @@ export const LIBRARY_HEALTH_V2_SCENARIOS: readonly UntargetedScenario[] = [
   scenario(
     "library-health-v2",
     PAGE,
-    "Library Health v2: Music Videos among the Library's rows, then Playlists and Swapped Automatically.",
+    "Library Health v2: Music Videos among the Library's rows, then Playlists and Swapped for You.",
     withV2,
   ),
   scenario(
@@ -383,16 +380,6 @@ export const LIBRARY_HEALTH_V2_SCENARIOS: readonly UntargetedScenario[] = [
     "Library Health v2 scrolled to the Playlists section: its own counts, Only Play Online last.",
     async () => {
       await withV2();
-      await scrollToPlaylists();
-    },
-  ),
-  scenario(
-    "library-health-v2-pass",
-    PAGE,
-    "The one-time pass over every playlist: Music Videos says it is swapping, some swaps listed.",
-    async () => {
-      await withVideos();
-      await withPlaylistProblems({ pass: true });
       await scrollToPlaylists();
     },
   ),
@@ -437,7 +424,7 @@ export const LIBRARY_HEALTH_V2_SCENARIOS: readonly UntargetedScenario[] = [
   scenario(
     "library-health-videos-denied",
     `${PAGE}/videos`,
-    "Android said no to the trash: no video goes, the originals stay, and the toast says so.",
+    "Android said no to the trash: the downloaded originals are deleted, the move undone, the videos stay as they were.",
     async () => {
       const ids = await withVideos();
       const { swapForOriginal, trashAnswer } = await healthStores();
@@ -448,7 +435,7 @@ export const LIBRARY_HEALTH_V2_SCENARIOS: readonly UntargetedScenario[] = [
   scenario(
     "library-health-swapped-list",
     `${PAGE}/swapped`,
-    "Swapped Automatically: each playlist entry that played a music video, with Undo.",
+    "Swapped for You: each playlist entry that played a music video, with Undo.",
     withV2,
   ),
   scenario(
@@ -466,7 +453,7 @@ export const LIBRARY_HEALTH_V2_SCENARIOS: readonly UntargetedScenario[] = [
   scenario(
     "library-health-repeated",
     `${PAGE}/repeated`,
-    "Repeated in a Playlist: each song held twice with Keep One, Keep One in All at the bottom.",
+    "Repeated: each song held twice with Keep One, Keep One in All at the bottom.",
     withV2,
   ),
   scenario(
@@ -489,7 +476,7 @@ export const LIBRARY_HEALTH_V2_SCENARIOS: readonly UntargetedScenario[] = [
   scenario(
     "library-health-v2-in-order",
     PAGE,
-    "The Library in order, the playlists not: the sentence, then Playlists, Left as Is and Swapped Automatically.",
+    "The Library in order, the playlists not: the sentence, then Playlists, Left as Is and Swapped for You.",
     async () => {
       const { files } = await readyCount();
       const { healthCountStore } = await healthStores();

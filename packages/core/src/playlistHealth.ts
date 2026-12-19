@@ -9,11 +9,10 @@ import { readPlaylistEntrySong } from "./playlistEntries.ts";
 import { joinArtists, type YtSong } from "./ytMusic.ts";
 
 /** A count in the Playlists section, in its order. */
-export type PlaylistProblem = "videos" | "notFound" | "unavailable" | "repeated" | "onlineOnly";
+export type PlaylistProblem = "notFound" | "unavailable" | "repeated" | "onlineOnly";
 
 /** The section's rows, top to bottom: Only Play Online last, as it isn't a fault. */
 export const PLAYLIST_PROBLEMS: readonly PlaylistProblem[] = [
-  "videos",
   "notFound",
   "unavailable",
   "repeated",
@@ -34,11 +33,6 @@ export interface PlaylistHealthEntry {
   readonly durationMs: number | null;
   /** YouTube answered that the entry's video is gone. */
   readonly videoGone?: boolean;
-  /**
-   * A music video the automatic swap hasn't settled yet: the pass that ships with it, or the
-   * 30-day search again, is still looking for its original.
-   */
-  readonly swapPending?: boolean;
 }
 
 /** One song a playlist holds more than once: its entries, the first one first. */
@@ -67,7 +61,6 @@ export const downloadBytesEstimate = (durationMs: number | null): number =>
 /** Counts [entries]: one entry falls in one row at most. */
 export const playlistHealth = (entries: readonly PlaylistHealthEntry[]): PlaylistHealth => {
   const ids = {
-    videos: [] as number[],
     notFound: [] as number[],
     unavailable: [] as number[],
     onlineOnly: [] as number[],
@@ -85,7 +78,6 @@ export const playlistHealth = (entries: readonly PlaylistHealthEntry[]): Playlis
     }
     if (entry.kind === "notFound") ids.notFound.push(entry.id);
     else if (entry.kind === "stream" && entry.videoGone === true) ids.unavailable.push(entry.id);
-    else if (entry.kind === "stream" && entry.swapPending === true) ids.videos.push(entry.id);
     else if (entry.kind === "stream" || entry.kind === "unsearched") {
       ids.onlineOnly.push(entry.id);
       onlineOnlyBytes += downloadBytesEstimate(entry.durationMs);
@@ -109,7 +101,7 @@ export const repeatsToRemove = (groups: readonly RepeatedGroup[]): number[] =>
 
 /** What a Playlists row says under its name. */
 export type PlaylistSource =
-  "swapping" | "searchAgain" | "otherVersion" | "keepOne" | "download" | "none" | "ytMusicOff";
+  "searchAgain" | "otherVersion" | "keepOne" | "download" | "none" | "ytMusicOff";
 
 /** A Playlists row's button. */
 export type PlaylistAction = "searchAgain" | "find" | "see" | "download";
@@ -133,8 +125,6 @@ export const playlistHealthRow = (
   if (count === 0) return { source: "none", action: null, disabled: false, neutral };
   const network = !context.online;
   switch (problem) {
-    case "videos":
-      return { source: "swapping", action: null, disabled: false, neutral };
     case "repeated":
       return { source: "keepOne", action: "see", disabled: false, neutral };
     case "notFound":
@@ -172,11 +162,11 @@ export interface PlaylistHealthItem extends PlaylistHealthEntry {
 
 /**
  * [row] as the section counts it; null when its stored song can't be read. [gone] says whether
- * YouTube answered its video is gone, [pending] whether the automatic swap is still on it.
+ * YouTube answered its video is gone.
  */
 export const playlistHealthEntry = (
   row: PlaylistEntryRow,
-  { gone = false, pending = false }: { readonly gone?: boolean; readonly pending?: boolean } = {},
+  { gone = false }: { readonly gone?: boolean } = {},
 ): PlaylistHealthItem | null => {
   if (row.trackId !== null)
     return {
@@ -211,6 +201,5 @@ export const playlistHealthEntry = (
     song: stored.song,
     musicVideo,
     videoGone: gone,
-    swapPending: pending && musicVideo,
   };
 };

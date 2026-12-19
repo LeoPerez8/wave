@@ -103,7 +103,7 @@ export const undoEntrySwap = (
   song: swap.video,
 });
 
-/** The swaps the page lists under Swapped Automatically, newest first. */
+/** The swaps the page lists under Swapped for You, newest first. */
 export const swapsNewestFirst = (swaps: readonly EntrySwap[]): EntrySwap[] =>
   // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh copy; Hermes lacks toSorted
   [...swaps].sort((a, b) => b.at - a.at || a.entry.localeCompare(b.entry));

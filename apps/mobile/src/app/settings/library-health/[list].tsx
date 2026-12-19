@@ -9,7 +9,7 @@ const PLAYLIST_LISTS = ["not-found", "unavailable", "repeated", "online-only", "
 
 /**
  * Library Health › a problem's list (No Cover, No Genre, No Lyrics, No Year or Track, Music
- * Videos), Left as Is, a Playlists row's list, or Swapped Automatically.
+ * Videos), Left as Is, a Playlists row's list, or Swapped for You.
  */
 export default function LibraryHealthListScreen() {
   const { list } = useLocalSearchParams<{ list: string }>();

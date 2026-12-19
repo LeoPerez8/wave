@@ -82,7 +82,6 @@ const SERVICE: { readonly [P in HealthProblem]: string } = {
 
 /** A Playlists row's list, by its route. */
 const PLAYLIST_LIST: { readonly [P in PlaylistProblem]: string } = {
-  videos: "",
   notFound: "not-found",
   unavailable: "unavailable",
   repeated: "repeated",
@@ -409,7 +408,7 @@ const PLAYLIST_ACTION: {
 
 /**
  * A Playlists row: as a Library row, its count (neutral for Only Play Online), its name over
- * its line, and its button. Music Videos has no list: its entries swap on their own.
+ * its line, and its button.
  */
 function PlaylistProblemRow({
   problem,
@@ -430,12 +429,10 @@ function PlaylistProblemRow({
   const source =
     row.source === "download"
       ? p.sources.download(formatStorageSize(health.onlineOnlyBytes, language))
-      : row.source === "none" && problem === "videos"
-        ? p.sources.noneVideos
-        : p.sources[row.source];
+      : p.sources[row.source];
   const figure = formatNumber(language, count);
   const list = PLAYLIST_LIST[problem];
-  const opens = !zero && list !== "";
+  const opens = !zero;
   const open = () => openHealthList(list);
   const act = row.action === null ? null : PLAYLIST_ACTION[row.action];
   return (

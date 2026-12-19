@@ -27,7 +27,7 @@ describe("playlistHealth", () => {
     entry(2, { kind: "notFound", key: null }),
     entry(3, { kind: "localFile", key: null }),
     entry(4, { kind: "stream", key: "yt:a", videoGone: true }),
-    entry(5, { kind: "stream", key: "yt:b", swapPending: true }),
+    entry(5, { kind: "stream", key: "yt:b", durationMs: 0 }),
     entry(6, { kind: "stream", key: "yt:c", durationMs: 60_000 }),
     entry(7, { kind: "unsearched", key: null, durationMs: null }),
     entry(8, { key: "track:1" }),
@@ -37,10 +37,9 @@ describe("playlistHealth", () => {
 
   it("puts each entry in one row at most", () => {
     assert.deepEqual(health.ids, {
-      videos: [5],
       notFound: [2],
       unavailable: [4],
-      onlineOnly: [6, 7],
+      onlineOnly: [5, 6, 7],
     });
   });
 
@@ -71,7 +70,6 @@ describe("playlistHealthRow", () => {
     assert.equal(playlistHealthRow("unavailable", 3, on).action, "find");
     assert.equal(playlistHealthRow("repeated", 3, on).action, "see");
     assert.equal(playlistHealthRow("onlineOnly", 3, on).action, "download");
-    assert.equal(playlistHealthRow("videos", 3, on).action, null);
   });
   it("greys the network's actions offline; Keep One still works", () => {
     assert.equal(playlistHealthRow("notFound", 3, { ...on, online: false }).disabled, true);
@@ -105,7 +103,7 @@ describe("playlistHealthEntry", () => {
     assert.equal(item?.kind, "library");
     assert.equal(item?.key, "track:7");
   });
-  it("reads a stored music video and marks it pending while the swap is on it", () => {
+  it("reads a stored music video", () => {
     const ytSong = JSON.stringify({
       videoId: "v1",
       title: "Like A Villain",
@@ -116,10 +114,9 @@ describe("playlistHealthEntry", () => {
       explicit: false,
       videoType: "MUSIC_VIDEO_TYPE_OMV",
     });
-    const item = playlistHealthEntry({ ...row, ytSong }, { pending: true });
+    const item = playlistHealthEntry({ ...row, ytSong });
     assert.equal(item?.kind, "stream");
     assert.equal(item?.musicVideo, true);
-    assert.equal(item?.swapPending, true);
     assert.equal(item?.artist, "Bad Omens");
   });
   it("reads an entry an import couldn't find", () => {
