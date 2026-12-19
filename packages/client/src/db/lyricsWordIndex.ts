@@ -48,10 +48,28 @@ export const keepLyricsWords = (
   const text = lyrics?.trim() ?? null;
   // A rescan refreshes every touched file; one whose lyrics didn't change keeps its rows, since
   // writing a song's words again held the JS thread for 50-150 ms on the emulator (#1436).
-  const kept = db.get<{ lyrics: string; version: number } | undefined>(
+  const kept = db.get<{ lyrics?: string; version?: number } | undefined>(
     sql`SELECT lyrics, version FROM ${texts} WHERE ${column} = ${key}`,
   );
   if (text !== null && kept?.lyrics === text && kept.version === LYRICS_INDEX_VERSION) return;
+  const words =
+    text === null ? [] : normalizeSearchText(lyricSearchWordsText(text)).split(" ").filter(Boolean);
+  // The re-read after an update (#2413) only adds line times, so most songs keep their words.
+  // Deleting and inserting ~300 word rows and their index entries held the JS thread past 50 ms
+  // (#2467); reading them in key order is far cheaper, and when they match only the text changes.
+  if (text !== null && kept?.lyrics !== undefined) {
+    const stored = db.all<{ position: number; word: string }>(
+      sql`SELECT position, word FROM ${wordsTable} WHERE ${column} = ${key} ORDER BY position`,
+    );
+    const same = (row: { position: number; word: string }, at: number) =>
+      row.position === at && row.word === words[at];
+    if (stored.length === words.length && stored.every(same)) {
+      db.run(
+        sql`UPDATE ${texts} SET lyrics = ${text}, version = ${LYRICS_INDEX_VERSION} WHERE ${column} = ${key}`,
+      );
+      return;
+    }
+  }
   db.transaction((tx) => {
     tx.run(sql`DELETE FROM ${wordsTable} WHERE ${column} = ${key}`);
     if (text === null) {
@@ -63,7 +81,6 @@ export const keepLyricsWords = (
           VALUES (${key}, ${text}, ${LYRICS_INDEX_VERSION})
           ON CONFLICT (${column}) DO UPDATE SET lyrics = excluded.lyrics, version = excluded.version`,
     );
-    const words = normalizeSearchText(lyricSearchWordsText(text)).split(" ").filter(Boolean);
     // One stable statement for any song length. SQLite supplies the word positions,
     // avoiding thousands of Drizzle fragments and bound parameters on the JS thread.
     if (words.length > 0)
