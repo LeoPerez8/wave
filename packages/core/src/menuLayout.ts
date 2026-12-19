@@ -109,11 +109,14 @@ const isQuickEntry = (entry: { readonly action: string }): boolean =>
  *
  * Share and the rare entries (`RARE`) go behind More when there are two or more; a
  * single one stays in the list. The list and More keep the planner's order.
+ *
+ * Entries asked to come [last] (Library Health's Leave as Is) end the menu: after More's
+ * entries when it has some, else at the end of the list.
  */
 export const menuLayout = <E extends { readonly action: string }>(
   subject: MenuSubject,
   entries: readonly E[],
-  { empty = false }: { readonly empty?: boolean } = {},
+  { empty = false, last = [] }: { readonly empty?: boolean; readonly last?: readonly E[] } = {},
 ): MenuLayout<E> => {
   const collection = COLLECTIONS.has(subject) && !empty;
   const playCards: readonly PlayCard[] = empty
@@ -132,9 +135,11 @@ export const menuLayout = <E extends { readonly action: string }>(
   const common = rest.filter((entry) => !more.includes(entry));
   // A quick entry that didn't fit leads the list.
   const list = [...common.filter(isQuickEntry), ...common.filter((entry) => !isQuickEntry(entry))];
+  const ending = more.length > 0;
+  const listed = ending ? list : [...list, ...last];
   return {
     cards: [...playCards, ...carded],
-    list: collection ? [{ action: "shuffle" }, ...list] : list,
-    more,
+    list: collection ? [{ action: "shuffle" }, ...listed] : listed,
+    more: ending ? [...more, ...last] : more,
   };
 };
