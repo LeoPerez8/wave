@@ -239,11 +239,20 @@ export const countLibraryHealth = (): Promise<void> => {
   return counting;
 };
 
-/** Counts on the next free turn: off the tap path. */
-const countWhenFree = (): Promise<void> =>
+/**
+ * Counts on the next free turn: off the tap path. [due] says then whether the count is still
+ * needed: one that only fills memory (startup, opening) isn't, once a count ran or runs.
+ */
+const countWhenFree = (due: () => boolean = () => true): Promise<void> =>
   new Promise((resolve) =>
-    whenFree(() => void countLibraryHealth().then(resolve), "libraryHealth"),
+    whenFree(() => {
+      if (due()) void countLibraryHealth().then(resolve);
+      else resolve();
+    }, "libraryHealth"),
   );
+
+/** Whether opening needs a count: nothing in memory yet, or the Library changed since. */
+const countDue = (): boolean => counting === null && (!counted || (stale && !scanning()));
 
 /** Downloads land in bursts: the count waits until they've been quiet this long. */
 const DOWNLOADS_QUIET_MS = 3000;
@@ -317,7 +326,7 @@ export const followLibraryHealth = (): void => {
     }
   });
   onFixSongsRunEnd((end) => void runEnded(end));
-  if (!scanning()) void countWhenFree();
+  if (!scanning()) void countWhenFree(countDue);
 };
 
 const runEnded = async (end: HealthRunEnd): Promise<void> => {
@@ -334,8 +343,7 @@ const runEnded = async (end: HealthRunEnd): Promise<void> => {
  */
 export const ensureLibraryHealth = (): void => {
   followLibraryHealth();
-  if (counting !== null) return;
-  if (!counted || (stale && !scanning())) void countWhenFree();
+  if (countDue()) void countWhenFree(countDue);
 };
 
 /** The current count's files with [ids], in the count's order. */
