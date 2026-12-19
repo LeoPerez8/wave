@@ -337,7 +337,6 @@ describe("Genre mixes read genre hints", () => {
       known: mixKnownSongs({
         library: library.songs,
         playedRecordingKeys: [],
-        streamed: [],
         playlisted: [],
       }),
       library,

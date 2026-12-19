@@ -6,7 +6,9 @@ import { referenceCatalogue } from "../../packages/client/src/db/referenceSeed.t
 import { FIRST_RUN_TOUR_CARDS } from "../../packages/core/src/firstRun.ts";
 import { parseLyrics } from "../../packages/core/src/lyrics.ts";
 import { readFullGlassChoice } from "../../packages/core/src/phoneEffects.ts";
+import { defaultSongSort, readSongSort } from "../../packages/core/src/songSort.ts";
 import {
+  FAVORITES_SORTS,
   answeredTourSql,
   lrcFile,
   lrcPath,
@@ -152,6 +154,37 @@ describe("seedAnsweredTour", () => {
     } finally {
       db.close();
     }
+  });
+  it("saves Favorites' sort as the app reads it, and nothing when none is asked for (#2407)", () => {
+    const saved = (favoritesSort?: keyof typeof FAVORITES_SORTS): string | null => {
+      const db = new DatabaseSync(":memory:");
+      try {
+        const command = seedAnsweredTour({
+          pkg: "dev.leoperez.wave",
+          ...(favoritesSort === undefined ? {} : { favoritesSort }),
+        });
+        db.exec(command.slice(command.indexOf('"') + 1, -1));
+        const row = db
+          .prepare("SELECT value FROM storage WHERE key='settings.songSort.favorites'")
+          .get();
+        return row === undefined ? null : String(row.value);
+      } finally {
+        db.close();
+      }
+    };
+    assert.equal(saved(), null);
+    assert.deepEqual(readSongSort(saved("last-played-oldest"), "favorites"), {
+      key: "lastPlayed",
+      descending: false,
+    });
+    assert.deepEqual(readSongSort(saved("last-played-newest"), "favorites"), {
+      key: "lastPlayed",
+      descending: true,
+    });
+    assert.deepEqual(
+      readSongSort(saved("date-favorited"), "favorites"),
+      defaultSongSort("favorites"),
+    );
   });
   it("pins Full glass across restarts only for a controlled paired seed", () => {
     for (const fullGlass of [true, false]) {

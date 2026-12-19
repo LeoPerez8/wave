@@ -48,7 +48,6 @@ const library = { artists, songs: [gloryBox] };
 const known = mixKnownSongs({
   library: library.songs,
   playedRecordingKeys: [],
-  streamed: [],
   playlisted: [],
 });
 
@@ -154,7 +153,6 @@ describe("Mixes from radios read at once", () => {
     const known = mixKnownSongs({
       library: shared,
       playedRecordingKeys: [],
-      streamed: [],
       playlisted: [],
     });
     const mixes = discoverMixesOfRadios(

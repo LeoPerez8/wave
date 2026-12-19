@@ -62,4 +62,14 @@ export const songRowHeight = (oneLine: boolean, fontScale: number): number =>
     ? grid.lineRow
     : grid.row;
 
+/** Footnote text's line height at font scale 1: a lyric result's credit and matched line. */
+const FOOTNOTE_LINE = 18;
+
+/**
+ * A lyric result row's height at [fontScale]: a song row with its matched line under it (72dp),
+ * growing as much as its title and two footnote lines grow, so nothing clips or overlaps (#2400).
+ */
+export const lyricRowHeight = (fontScale: number): number =>
+  grid.row + CELL * 2 + Math.ceil((BODY_LINE + FOOTNOTE_LINE * 2) * (Math.max(1, fontScale) - 1));
+
 export const widthOf = (event: LayoutChangeEvent): number => event.nativeEvent.layout.width;

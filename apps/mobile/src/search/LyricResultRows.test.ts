@@ -26,7 +26,9 @@ const stubs: Record<string, string> = {
   "react-native-reanimated": stubModule("export const createAnimatedComponent = (c) => c;"),
   "@/catalog/Artwork": stubModule('export const Artwork = "img";'),
   "@wave/client/artworkUri": stubModule("export const artworkUri = () => undefined;"),
-  "@/catalog/grid": stubModule("export const CELL = 8; export const grid = { row: 64 };"),
+  "@/catalog/grid": stubModule(
+    "export const CELL = 8; export const lyricRowHeight = (scale) => 72 * scale;",
+  ),
   "@/localisation/localisation": stubModule(`
     export const useLocalisation = () => ({
       strings: {
@@ -330,4 +332,24 @@ test("a disabled time's glyph takes the disabled tone's glyph colour, quieter th
   }
   // The stubbed button hands its content "#ffffff", its enabled or disabled words' ink.
   assert.deepEqual(glyphs, { false: "#ffffff", true: "tertiary" });
+});
+
+test("both rows and the time take their height at the current font scale (#2400)", async () => {
+  const props = { selecting: false, onPress: () => undefined, onPlayFrom: () => undefined };
+  for (const fontScale of [1, 2]) {
+    Object.assign(globalThis, { lyricRowWindow: { width: 384, height: 832, fontScale } });
+    for (const element of [
+      createElement(rows.LyricResultRow, { ...props, hit: { ...lyric, timeMs: 102_150 } }),
+      createElement(rows.GeniusLyricResultRow, { ...props, hit: genius, pending: false }),
+    ]) {
+      const from = pressed.length;
+      const { row, renderer } = await rowOf(element);
+      assert.equal(row.props.style.height, 72 * fontScale);
+      const time = pressed.slice(from).find((call) => call[0] === "TextButton")?.[1] as
+        { style: { height: number } } | undefined;
+      if (time !== undefined) assert.equal(time.style.height, 72 * fontScale);
+      await act(() => renderer.unmount());
+    }
+  }
+  Object.assign(globalThis, { lyricRowWindow: undefined });
 });

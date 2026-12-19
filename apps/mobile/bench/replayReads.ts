@@ -35,8 +35,7 @@ const KNOWN = 20_538;
 // Playlist entries hold 15,000 videos (some in several playlists); the rest of the known
 // videos were only streamed: before streamed plays were recorded, and since.
 const ENTRY_VIDEOS = 15_000;
-const STREAMED_SONGS = 2_000;
-const STREAMED_TOTALS = KNOWN - ENTRY_VIDEOS - STREAMED_SONGS;
+const STREAMED_TOTALS = KNOWN - ENTRY_VIDEOS;
 /** The Archive playlist's entries: the first ones. */
 const ARCHIVE = 3_858;
 
@@ -75,23 +74,11 @@ const seed = async () => {
       });
     db.insert(schema.playlistItems).values(items).run();
   }
-  for (let start = 0; start < STREAMED_SONGS; start += 500) {
-    const rows = [];
-    for (let n = start; n < Math.min(STREAMED_SONGS, start + 500); n++)
-      rows.push({
-        videoId: video(ENTRY_VIDEOS + n),
-        song: song(ENTRY_VIDEOS + n),
-        plays: 1 + (n % 9),
-        firstPlayedAt: n,
-        lastPlayedAt: n,
-      });
-    db.insert(schema.streamedSongs).values(rows).run();
-  }
   for (let start = 0; start < STREAMED_TOTALS; start += 500) {
     const rows = [];
     for (let n = start; n < Math.min(STREAMED_TOTALS, start + 500); n++)
       rows.push({
-        videoId: video(ENTRY_VIDEOS + STREAMED_SONGS + n),
+        videoId: video(ENTRY_VIDEOS + n),
         recordingKey: "",
         plays: 1,
         countedPlays: 1,

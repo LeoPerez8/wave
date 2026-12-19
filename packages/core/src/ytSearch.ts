@@ -20,7 +20,8 @@ import { titleName } from "./lyricsAndGenre.ts";
 import { artistPhotoName, namesAnArtist } from "./artistPhoto.ts";
 import { createSearchIndex, normalizeSearchText, type SearchEntry } from "./search.ts";
 import { songVersionsOf } from "./songVersion.ts";
-import { MUSIC_VIDEO_NOTE } from "./spotifyImport.ts";
+import { MUSIC_VIDEO_NOTE, musicVideoAudioTrack } from "./spotifyImport.ts";
+import { recordingMatchTitle, songSearchQuery } from "./ytMusic.ts";
 import { queryNamesTitle, splitCoversAndRemixes, topNamedSong } from "./titleArtistQuery.ts";
 import {
   ytArtistMergedSongCount,
@@ -217,6 +218,42 @@ const videoTitle = (title: string): string =>
       MUSIC_VIDEO_NOTE.test(inside.trim()) ? "" : note,
     )
     .trim() || title;
+
+/** The extra Songs search `ytSearchVideoAudioTrack` asks for, and what its answer makes of the songs. */
+export interface YtVideoAudioTrackSearch<S extends YtSong> {
+  /** The Songs query: the video's title without its video notes, then its artist. */
+  readonly query: string;
+  /** [songs] with the audio track found in [results] first, or [songs] as they came when none is. */
+  readonly resolve: (results: readonly S[]) => readonly S[];
+}
+
+/**
+ * The Songs search Search asks before the answer shows when the first official video it would
+ * show among [songs] (`withVideos`, any query) credits an artist and no song shown is its audio
+ * track (`musicVideoAudioTrack`), else null (#1915). The track the search finds goes first among
+ * the songs, so the video is left out as when Songs' own answer has the track.
+ */
+export const ytSearchVideoAudioTrack = <S extends YtSong>(
+  query: string,
+  songs: readonly S[],
+  videos: readonly S[] | undefined,
+): YtVideoAudioTrackSearch<S> | null => {
+  if (videos === undefined) return null;
+  const merged = withVideos(query, songs, videos);
+  const video = merged.find(
+    (song) => song.videoType === "MUSIC_VIDEO_TYPE_OMV" && creditsAnArtist(song),
+  );
+  if (!video || musicVideoAudioTrack(video, merged)) return null;
+  return {
+    query: songSearchQuery({ ...video, title: recordingMatchTitle(videoTitle(video.title)) }),
+    resolve: (results: readonly S[]): readonly S[] => {
+      const track = musicVideoAudioTrack(video, results);
+      return track === null
+        ? songs
+        : [track, ...songs.filter((song) => song.videoId !== video.videoId)];
+    },
+  };
+};
 
 /** A song's title as songs that are the same song share it, without its notes. */
 const baseTitle = (song: YtSong): string => normalizeSearchText(titleName(song.title));

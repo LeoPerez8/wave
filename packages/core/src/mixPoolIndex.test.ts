@@ -68,7 +68,8 @@ const fixture = () => {
     if (roll < 0.35) return "Someone Else";
     return written;
   };
-  const streamed = Array.from({ length: 2_000 }, (_, at) => ({
+  const streamedPlays = Array.from({ length: 2_000 }, (_, at) => ({
+    recordingKey: null,
     song: yt(`s${at}`, next() < 0.15 ? [credit(), credit()] : [credit()]),
     plays: Math.floor(next() * 4),
     firstPlayedAt: Math.floor(next() * 100),
@@ -76,7 +77,7 @@ const fixture = () => {
   const known = mixKnownSongs({
     library: songs,
     playedRecordingKeys: [],
-    streamed,
+    streamedPlays,
     playlisted: [],
   });
   return { artists, songs, plays, known };
