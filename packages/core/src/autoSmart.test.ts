@@ -16,6 +16,7 @@ import {
   catalogueOf,
   decodeAutoMediaId,
   encodeAutoMediaId,
+  madeForYouPlaylists,
   type AutoNode,
   type AutoSmartPlaylist,
   type AutoTrack,
@@ -183,5 +184,69 @@ describe("Auto smart playlists: one that isn't here today", () => {
     assert.equal(autoSmartPlaylist(gone, justArrived), null);
     // Not a smart list at all.
     assert.equal(autoSmartPlaylist(today, { kind: "playlist", id: "just-arrived" }), null);
+  });
+});
+
+const globalTop = { kind: "smart", id: "global-top" } as const satisfies AutoTrackList;
+const chartSong = (videoId: string) => ({ videoId });
+
+/** Today's playlists as the app works them out for the car, with YT Music [ytMusic]. */
+const carToday = (ytMusic: boolean): AutoSmartPlaylist[] =>
+  madeForYouPlaylists({
+    now: new Date(2026, 11, 19, 12).getTime(),
+    arrived: [],
+    listening: [],
+    rows: new Map(),
+    disliked: () => false,
+    dislikedVideo: () => false,
+    ytMusic,
+    chart: [
+      { position: 1, song: chartSong("v1") },
+      { position: 2, song: chartSong("v2") },
+    ],
+    chartCopies: { byVideo: new Map(), byRecording: new Map() },
+  }).map((playlist) => ({ id: playlist.id, songCount: playlist.songs.length }));
+
+/** The car's Playlists tab, Global top shown, as mediaId and subtitle, with YT Music [ytMusic]. */
+const globalTopShownTab = (ytMusic: boolean) =>
+  autoPlaylistsTabItems({
+    smart: carToday(ytMusic),
+    shown: ["global-top"],
+    playlists: [roadTrip],
+    ytMusic,
+  }).map((item) => [item.mediaId, item.subtitle]);
+
+describe("Auto smart playlists: Global top", () => {
+  test("is a smart playlist the car decodes, names and explains when empty", () => {
+    assert.deepEqual(decodeAutoMediaId("smart/global-top"), {
+      type: "list",
+      list: globalTop,
+    });
+    assert.equal(autoSmartPlaylistItem({ id: "global-top", songCount: 2 }).title, "Global top");
+    const shuffle = autoChildren({ type: "list", list: globalTop }, 0, 10)?.items ?? [];
+    assert.equal(
+      autoPageItems({ type: "list", list: globalTop }, 0, shuffle)[0]?.title,
+      "Nothing on the chart this week.",
+    );
+  });
+
+  test("shown, it leaves the car's Playlists while YT Music is off and is back when on", () => {
+    assert.deepEqual(globalTopShownTab(false), [["playlist/7", "12 songs"]]);
+    assert.deepEqual(globalTopShownTab(true), [
+      ["smart/global-top", "✦ 2 songs"],
+      ["playlist/7", "12 songs"],
+    ]);
+  });
+
+  test("not shown, it stays out with YT Music on", () => {
+    assert.deepEqual(
+      autoPlaylistsTabItems({
+        smart: carToday(true),
+        shown: [],
+        playlists: [roadTrip],
+        ytMusic: true,
+      }).map((item) => item.mediaId),
+      ["playlist/7"],
+    );
   });
 });

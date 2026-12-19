@@ -245,9 +245,9 @@ export const WHOLE_LIBRARY: Record<string, WholeLibraryException> = {
       "The explicit start uses the indexed recording match to resolve its picked stream to a Library file before playback, while keeping the session seeded by the stream. The matchingSong.test.ts fixture checks the indexed query returns fewer than ten rows in a 1,000-track Library.",
     capabilities: ["library/LibraryStore.ts#matchingSong"],
   },
-  "madeForYou/globalChart.ts#chartCopiesQuery": {
+  "madeForYou/globalChart.ts#readChartCopies": {
     howOften:
-      "Once per kept global chart (at most weekly) when Home or Global top's page first reads it, and again after a Library change while either is in sight (at most every 1.5 s).",
+      "Once per kept global chart (at most weekly) when Home or Global top's page first reads it, and again after a Library change while either is in sight (at most every 1.5 s); and once each time Android Auto opens, lists or plays a smart playlist with YT Music on (`madeForYouNow`).",
     reason:
       "Global top's 50 chart rows are matched to their Library recordings in one indexed read on match_title, like a mix build's radio songs, beside one read of the songs downloaded from those videos; the read returns at most a few rows per title, off the JS thread. Covered by the matchingSong.test.ts fixture's indexed-query bound.",
     capabilities: ["library/LibraryStore.ts#matchingSongs"],

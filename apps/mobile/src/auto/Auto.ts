@@ -29,7 +29,6 @@ import {
   type AutoTrack,
   type AutoTrackList,
   type AutoTrackListKind,
-  type MadeForYouPlaylist,
   type QueueSong,
   type YtSong,
 } from "@wave/core";
@@ -49,7 +48,7 @@ import {
   type SongRow,
 } from "@wave/client";
 import { sortedPlaylists } from "@/library/playlistOrder";
-import { cardMosaic } from "@/madeForYou/madeForYou";
+import { cardMosaic, type SmartPlaylist } from "@/madeForYou/madeForYou";
 import { madeForYouNow } from "@/madeForYou/madeForYouNow";
 import { smartPlaylistsShown } from "@/madeForYou/smartPlaylistsShown";
 import type { AutoPlayback, AutoRequest } from "@/native/wavePlayer";
@@ -129,7 +128,7 @@ const playlistSongs = (entries: readonly PlaylistEntryRow[]): readonly AutoSong[
  * A smart playlist's songs as a track list's: its Library songs with a file
  * (the car plays no missing song) and its YT Music songs, in its order.
  */
-const smartSongs = (playlist: MadeForYouPlaylist<SongRow, YtSong>): readonly AutoSong[] =>
+const smartSongs = (playlist: SmartPlaylist): readonly AutoSong[] =>
   playlist.songs.flatMap((entry): AutoSong[] =>
     entry.source === "stream"
       ? [{ source: "stream", song: entry.song }]
@@ -139,7 +138,7 @@ const smartSongs = (playlist: MadeForYouPlaylist<SongRow, YtSong>): readonly Aut
   );
 
 /** A smart playlist as the car's Playlists tab shows it: its count and its mosaic. */
-const autoSmart = (playlist: MadeForYouPlaylist<SongRow>) => ({
+const autoSmart = (playlist: SmartPlaylist) => ({
   id: playlist.id,
   songCount: playlist.songs.length,
   thumbPaths: cardMosaic(playlist),

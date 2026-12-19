@@ -36,6 +36,9 @@ const kept = persistedSetting<YtGlobalChartKept | null>({
 /** The chart as last read, null before the first read answered; re-renders when a read keeps a new one. */
 export const useKeptGlobalChart = kept.useValue;
 
+/** The chart as last read, null before the first read answered: Android Auto's read (`madeForYouNow`). */
+export const keptGlobalChart = kept.get;
+
 /** A read waits this long, as the charts page's top artists do. */
 const READ_TIMEOUT = "8 seconds";
 
@@ -88,27 +91,29 @@ export type ChartCopies = MadeForYouChartCopies<SongRow>;
 export const NO_CHART_COPIES: ChartCopies = { byVideo: new Map(), byRecording: new Map() };
 
 /**
- * The Library songs the kept chart's [songs] already are, in one read each
- * way: the song downloaded from a row's video, and a Library song with a file
- * that is the row's recording (`matchingSongs`). Read under the chart's
- * [readAt], and again when songs change.
+ * The Library songs the chart's [songs] already are, in one read each way:
+ * the song downloaded from a row's video, and a Library song with a file that
+ * is the row's recording (`matchingSongs`).
+ */
+export const readChartCopies = (songs: readonly NativeYtSong[]) =>
+  Effect.flatMap(LibraryStore, (store) =>
+    Effect.all({
+      byVideo: store.songsWithVideos(songs.map((song) => song.videoId)),
+      matching: store.matchingSongs(songs),
+    }),
+  ).pipe(
+    Effect.map(({ byVideo, matching }): ChartCopies => {
+      const byRecording = new Map<string, SongRow>();
+      matching.forEach((song, index) => {
+        if (song !== null && song.path !== null) byRecording.set(songs[index]!.videoId, song);
+      });
+      return { byVideo, byRecording };
+    }),
+  );
+
+/**
+ * The kept chart's Library copies (`readChartCopies`) as a shared query: read
+ * under the chart's [readAt], and again when songs change.
  */
 export const chartCopiesQuery = (readAt: number, songs: readonly NativeYtSong[]) =>
-  libraryQuery(
-    `home:madeForYou:globalTop:${readAt}`,
-    { tracks: true },
-    Effect.flatMap(LibraryStore, (store) =>
-      Effect.all({
-        byVideo: store.songsWithVideos(songs.map((song) => song.videoId)),
-        matching: store.matchingSongs(songs),
-      }),
-    ).pipe(
-      Effect.map(({ byVideo, matching }): ChartCopies => {
-        const byRecording = new Map<string, SongRow>();
-        matching.forEach((song, index) => {
-          if (song !== null && song.path !== null) byRecording.set(songs[index]!.videoId, song);
-        });
-        return { byVideo, byRecording };
-      }),
-    ),
-  );
+  libraryQuery(`home:madeForYou:globalTop:${readAt}`, { tracks: true }, readChartCopies(songs));
