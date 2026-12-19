@@ -2,10 +2,14 @@
  * Hand-written migrations in the shape drizzle-kit generates for Expo
  * (`{ journal, migrations: { m0000 } }`), consumed by
  * `drizzle-orm/expo-sqlite/migrator`. Each migration must match `schema.ts`.
- * Never edit a migration that has shipped; add a new one.
+ * Never edit a migration that has shipped; add a new one. A migration whose
+ * data SQL alone can't move runs its step in `before`, in the same
+ * transaction, just ahead of its statements (`migrateDatabase`).
  */
 
+import type { LibraryDatabase } from "./database.ts";
 import { mKeptPlayTotals, mQuietKeptTriggers } from "./keptTotalsMigration.ts";
+import { recoverStreams } from "./streamedCounter.ts";
 
 const m0000 = `
 CREATE TABLE \`artists\` (
@@ -1800,7 +1804,15 @@ CREATE TABLE release_answers (
 );
 `;
 
+const m0084 = "DROP TABLE streamed_songs;";
+
+/** The steps a migration runs ahead of its statements, by its tag. */
+const before: Readonly<Record<string, (db: LibraryDatabase) => void>> = {
+  "0084_stream_history": recoverStreams,
+};
+
 export default {
+  before,
   journal: {
     entries: [
       { idx: 0, when: 1_791_806_400_000, tag: "0000_library", breakpoints: true },
@@ -1927,6 +1939,7 @@ export default {
       { idx: 81, when: 1_798_804_800_000, tag: "0081_stream_evidence", breakpoints: true },
       { idx: 82, when: 1_798_891_200_000, tag: "0082_sound_streams", breakpoints: true },
       { idx: 83, when: 1_798_977_600_000, tag: "0083_release_answers", breakpoints: true },
+      { idx: 84, when: 1_799_064_000_000, tag: "0084_stream_history", breakpoints: true },
     ],
   },
   migrations: {
@@ -2014,5 +2027,6 @@ export default {
     m0081,
     m0082,
     m0083,
+    m0084,
   },
 };

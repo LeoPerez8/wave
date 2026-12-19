@@ -82,7 +82,8 @@ const yt = (x: number, prefix = "v"): YtAlbumSong => ({
   artworkUrl: null,
   explicit: false,
 });
-const streamed = Array.from({ length: 20_000 }, (_, x) => ({
+const streamedPlays = Array.from({ length: 20_000 }, (_, x) => ({
+  recordingKey: null,
   song: yt(x),
   plays: 1 + (x % 7),
   firstPlayedAt: x,
@@ -96,7 +97,7 @@ const library = {
 const known = core.mixKnownSongs({
   library: songs,
   playedRecordingKeys: [],
-  streamed,
+  streamedPlays,
   playlisted: [],
 });
 console.log(`known non-D songs: ${known.nonD.length}`);
