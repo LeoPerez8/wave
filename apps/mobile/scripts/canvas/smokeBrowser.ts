@@ -19,6 +19,11 @@ export const smokeScenarios = async (
     context.setDefaultTimeout(30000);
     const errors: string[] = [];
     try {
+      // Synthetic songs must never trigger live provider lookups in CI.
+      await context.route(
+        (url) => /^https?:$/.test(url.protocol) && url.origin !== new URL(baseURL).origin,
+        (route) => route.abort("internetdisconnected"),
+      );
       const page = await context.newPage();
       page.on("pageerror", (error) => errors.push(error.stack ?? error.message));
       page.on("console", (message) => {

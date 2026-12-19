@@ -404,7 +404,8 @@ run with `pnpm --filter @wave/mobile canvas:smoke:test`.
 These steps follow the phone's path filter, including its shared theme. The headless-shell
 download uses no Actions cache, so it leaves the per-app cache budget unchanged.
 
-CI never sees the owner's data. A scenario whose rule finds no matching fixture row shows its route without the state. That still passes.
+CI never sees the owner's data. The smoke browser blocks external HTTP requests so synthetic songs
+never reach live providers. A scenario whose rule finds no matching fixture row shows its route without the state. That still passes.
 
 ## For agents and Impeccable
 
