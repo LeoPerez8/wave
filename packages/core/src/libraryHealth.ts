@@ -6,6 +6,8 @@
  */
 
 import { en, type Catalogue } from "./catalogueEn.ts";
+import { libraryLookupProgress } from "./libraryLookup.ts";
+import type { LibraryChange } from "./libraryQueries.ts";
 import { songLacks, type IndexedTags } from "./lyricsAndGenre.ts";
 import type { DuplicateMerge } from "./replacementDuplicates.ts";
 import { RECORDING_LENGTH_TOLERANCE_MS } from "./sync.ts";
@@ -380,4 +382,196 @@ export const healthSummary = (
   if (scanning || health === null) return copy.waitingForScan;
   const toSee = health.total - health.inOrder;
   return toSee === 0 ? copy.allInOrder : copy.summary(health.percent, toSee);
+};
+
+/** A Fix Songs run's progress: [done] of [total] songs. */
+export interface HealthRunProgress {
+  readonly done: number;
+  readonly total: number;
+}
+
+/**
+ * The page's header line: the run's progress while the page's run goes on; offline while Fix
+ * would have something to do; else the total and the share in order, just the total when
+ * everything is in order. Counting while nothing is in memory yet.
+ */
+export const healthHeader = (
+  health: LibraryHealth | null,
+  {
+    run,
+    online,
+    lookupsOn,
+  }: {
+    readonly run: HealthRunProgress | null;
+    readonly online: boolean;
+    readonly lookupsOn: boolean;
+  },
+  strings: Catalogue = en,
+): string => {
+  const copy = strings.libraryHealth;
+  if (health === null) return copy.headerCounting(null);
+  if (run !== null) return libraryLookupProgress(run.done, run.total, strings).line;
+  const allInOrder = healthAllInOrder(health);
+  if (!online && lookupsOn && !allInOrder) return copy.offline;
+  return allInOrder ? copy.headerTotal(health.total) : copy.header(health.total, health.percent);
+};
+
+/** How full the header's bar is: the share in order, or the run's progress while it runs. */
+export const healthBarPercent = (
+  health: LibraryHealth | null,
+  run: HealthRunProgress | null,
+): number => {
+  if (run !== null) return run.total === 0 ? 0 : Math.floor((run.done * 100) / run.total);
+  return health?.percent ?? 0;
+};
+
+/** Songs by problem: those a run from the page was sent, or looked up. */
+export type HealthIds = { readonly [P in HealthProblem]?: readonly number[] };
+
+/**
+ * The page's own state around the Fix Songs runs it starts: the songs each problem sent to the
+ * run going on, those a finished run looked up (what's left of them wasn't found), and the
+ * problem whose run stopped after failures in a row.
+ */
+export interface HealthRunState {
+  readonly sent: HealthIds;
+  readonly lookedUp: HealthIds;
+  readonly stopped: HealthProblem | null;
+}
+
+export const NO_HEALTH_RUN: HealthRunState = { sent: {}, lookedUp: {}, stopped: null };
+
+const union = (a: readonly number[] = [], b: readonly number[] = []): number[] => [
+  ...new Set([...a, ...b]),
+];
+
+/**
+ * Fix on [problems] from the page: the songs to send to Fix Songs (each once; a run going on
+ * takes them in), and the state that follows them. Try Again clears the stop.
+ */
+export const healthFixStarted = (
+  state: HealthRunState,
+  health: LibraryHealth,
+  problems: readonly HealthProblem[],
+): { readonly state: HealthRunState; readonly ids: number[] } => {
+  const sent: { [P in HealthProblem]?: readonly number[] } = { ...state.sent };
+  for (const problem of problems)
+    if (problem !== "duplicates") sent[problem] = union(sent[problem], health.counts[problem].ids);
+  return {
+    state: {
+      ...state,
+      sent,
+      stopped: state.stopped !== null && problems.includes(state.stopped) ? null : state.stopped,
+    },
+    ids: healthFixIds(health, problems),
+  };
+};
+
+/** How a Fix Songs run ended. */
+export type HealthRunEnd = "done" | "cancelled" | "unreachable" | "failed";
+
+/**
+ * The state after the run ended [end], over the [health] counted after it: done, every song it
+ * was sent was looked up; stopped on failures in a row, the row it was fixing says so; cancelled
+ * or failed, the rows are as before the run.
+ */
+export const healthRunEnded = (
+  state: HealthRunState,
+  health: LibraryHealth,
+  end: HealthRunEnd,
+): HealthRunState => {
+  const lookedUp: { [P in HealthProblem]?: readonly number[] } = { ...state.lookedUp };
+  if (end === "done")
+    for (const problem of ONLINE_PROBLEMS)
+      if (state.sent[problem] !== undefined)
+        lookedUp[problem] = union(lookedUp[problem], state.sent[problem]);
+  const stopped =
+    end === "unreachable"
+      ? (ONLINE_PROBLEMS.find(
+          (problem) => state.sent[problem] !== undefined && healthCount(health, problem) > 0,
+        ) ?? state.stopped)
+      : state.stopped;
+  return { sent: {}, lookedUp, stopped };
+};
+
+/**
+ * What the rows need besides the counts: the run as they show it (the first problem sent with
+ * songs left is Fixing…, the others Queued; none while no run goes on, [running]), and the
+ * problems a finished run looked up, as long as each song left in them was one it looked up.
+ */
+export const healthContext = (
+  state: HealthRunState,
+  health: LibraryHealth,
+  {
+    online,
+    lookupsOn,
+    running,
+  }: {
+    readonly online: boolean;
+    readonly lookupsOn: boolean;
+    readonly running: boolean;
+  },
+): HealthContext => {
+  const left = ONLINE_PROBLEMS.filter(
+    (problem) => state.sent[problem] !== undefined && healthCount(health, problem) > 0,
+  );
+  const lookedUp = ONLINE_PROBLEMS.filter((problem) => {
+    const seen = state.lookedUp[problem];
+    if (seen === undefined) return false;
+    const ids = new Set(seen);
+    return health.counts[problem].ids.every((id) => ids.has(id));
+  });
+  return {
+    online,
+    lookupsOn,
+    run: running && left.length > 0 ? { fixing: left.slice(0, 1), queued: left.slice(1) } : null,
+    lookedUp,
+    stopped: state.stopped,
+  };
+};
+
+/** The online problems Fix all sends: those with songs that a finished run hasn't looked up. */
+export const healthToFix = (health: LibraryHealth, context: HealthContext): HealthProblem[] =>
+  ONLINE_PROBLEMS.filter(
+    (problem) => !context.lookedUp.includes(problem) && healthCount(health, problem) > 0,
+  );
+
+/**
+ * What a Library change does to the count: a download landing counts again; a scan's batch
+ * waits for the scan's end (which counts); a song a Fix Songs run just wrote is read again on
+ * its own, so the counts fall as the run goes; any other edit leaves the count stale, counted
+ * again when the page or its row opens.
+ */
+export const healthAfterChange = (
+  change: LibraryChange,
+  fixing: boolean,
+): "count" | "patch" | "stale" | "none" => {
+  if (change.kind !== "tracks") return "none";
+  if (change.scanned === true) return "stale";
+  if (change.burst === true) return "count";
+  return fixing && change.ids !== undefined ? "patch" : "stale";
+};
+
+/**
+ * [files] with the songs [ids] read again as [fresh]: each in its place, those no longer found
+ * gone, the new ones at the end.
+ */
+export const healthPatch = <F extends { readonly id: number }>(
+  files: readonly F[],
+  fresh: readonly F[],
+  ids: readonly number[],
+): F[] => {
+  const read = new Map(fresh.map((file) => [file.id, file]));
+  const asked = new Set(ids);
+  const patched: F[] = [];
+  for (const file of files) {
+    if (!asked.has(file.id)) patched.push(file);
+    else {
+      const now = read.get(file.id);
+      if (now !== undefined) patched.push(now);
+      read.delete(file.id);
+    }
+  }
+  for (const file of read.values()) patched.push(file);
+  return patched;
 };

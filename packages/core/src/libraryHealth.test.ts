@@ -10,14 +10,24 @@ import {
   healthFixIds,
   healthLeftCount,
   healthMark,
+  healthAfterChange,
+  healthBarPercent,
+  healthContext,
+  healthFixStarted,
+  healthHeader,
+  healthPatch,
   healthRow,
+  healthRunEnded,
   healthSummary,
+  healthToFix,
   libraryHealth,
   liveHealthMarks,
+  NO_HEALTH_RUN,
   type DuplicateCopy,
   type HealthContext,
   type HealthSong,
 } from "./index.ts";
+import { en } from "./catalogueEn.ts";
 import { ptBR } from "./cataloguePtBr.ts";
 
 const song = (id: number, over: Partial<HealthSong> = {}): HealthSong => ({
@@ -217,5 +227,129 @@ describe("healthSummary", () => {
     assert.equal(healthSummary(health, false), "50% in order · 1 song to check");
     assert.equal(healthSummary(libraryHealth([song(1)]), false, ptBR), "Tudo em ordem");
     assert.equal(healthSummary(health, true, ptBR), "Esperando a verificação");
+  });
+});
+
+describe("healthHeader", () => {
+  const health = libraryHealth([song(1), song(2, { hasLyrics: false })]);
+  const quiet = { run: null, online: true, lookupsOn: true };
+
+  it("says the total and the share in order, or just the total with everything in order", () => {
+    assert.equal(healthHeader(health, quiet, ptBR), "2 músicas · 50% em ordem");
+    const tidy = libraryHealth(Array.from({ length: 2339 }, (_, i) => song(i + 1)));
+    assert.equal(healthHeader(tidy, quiet, ptBR), "2.339 músicas");
+    assert.equal(healthHeader(tidy, quiet), "2,339 songs");
+  });
+
+  it("follows a run in place of the line, and says when the phone is offline", () => {
+    assert.equal(
+      healthHeader(health, { ...quiet, run: { done: 212, total: 595 } }, ptBR),
+      "Corrigindo músicas… 212 de 595",
+    );
+    assert.equal(
+      healthHeader(health, { ...quiet, online: false }, ptBR),
+      "Sem conexão. Corrigir volta quando o celular estiver online.",
+    );
+    // Offline only matters while there is something Fix would do.
+    assert.equal(
+      healthHeader(health, { ...quiet, online: false, lookupsOn: false }, ptBR),
+      "2 músicas · 50% em ordem",
+    );
+  });
+
+  it("counts while nothing is in memory yet", () => {
+    assert.equal(healthHeader(null, quiet, ptBR), "Contando…");
+  });
+
+  it("fills the bar with the share in order, or with the run's progress while it runs", () => {
+    assert.equal(healthBarPercent(health, null), 50);
+    assert.equal(healthBarPercent(health, { done: 1, total: 3 }), 33);
+    assert.equal(healthBarPercent(null, null), 0);
+  });
+});
+
+describe("a Fix run from Library Health", () => {
+  const songs = [
+    song(1, { thumbPath: null }),
+    song(2, { hasLyrics: false }),
+    song(3, { hasLyrics: false, genre: null }),
+    song(4),
+  ];
+  const health = libraryHealth(songs);
+  const live = { online: true, lookupsOn: true, running: true };
+
+  it("sends the problems' songs, the first row with songs fixing and the others queued", () => {
+    const { state, ids } = healthFixStarted(NO_HEALTH_RUN, health, ["lyrics", "cover"]);
+    assert.deepEqual(ids.sort(), [1, 2, 3]);
+    assert.deepEqual(healthContext(state, health, live).run, {
+      fixing: ["cover"],
+      queued: ["lyrics"],
+    });
+    // Covers done: the next row with songs is the one fixing.
+    const covered = libraryHealth(songs.map((s) => (s.id === 1 ? song(1) : s)));
+    assert.deepEqual(healthContext(state, covered, live).run, {
+      fixing: ["lyrics"],
+      queued: [],
+    });
+    assert.equal(healthContext(state, health, { ...live, running: false }).run, null);
+  });
+
+  it("says Not found for what a finished run left, until a song it never saw comes in", () => {
+    const { state } = healthFixStarted(NO_HEALTH_RUN, health, ["lyrics"]);
+    const after = libraryHealth([song(1, { thumbPath: null }), song(2, { hasLyrics: false })]);
+    const ended = healthRunEnded(state, after, "done");
+    assert.deepEqual(healthContext(ended, after, live).lookedUp, ["lyrics"]);
+    assert.equal(healthRow("lyrics", 1, healthContext(ended, after, live)).action, "see");
+    assert.deepEqual(healthToFix(after, healthContext(ended, after, live)), ["cover"]);
+    const downloaded = libraryHealth([...songs, song(9, { hasLyrics: false })]);
+    assert.deepEqual(healthContext(ended, downloaded, live).lookedUp, []);
+  });
+
+  it("stops on the row it was fixing, and a cancelled run leaves the rows as they were", () => {
+    const { state } = healthFixStarted(NO_HEALTH_RUN, health, ["cover", "lyrics"]);
+    const stopped = healthRunEnded(state, health, "unreachable");
+    assert.equal(stopped.stopped, "cover");
+    assert.equal(healthRow("cover", 1, healthContext(stopped, health, live)).source, "stopped");
+    assert.equal(healthRow("lyrics", 2, healthContext(stopped, health, live)).action, "fix");
+    const cancelled = healthRunEnded(state, health, "cancelled");
+    assert.deepEqual(healthContext(cancelled, health, live).lookedUp, []);
+    assert.equal(cancelled.stopped, null);
+    // Try Again clears the stop.
+    assert.equal(healthFixStarted(stopped, health, ["cover"]).state.stopped, null);
+  });
+});
+
+describe("when Library Health counts again", () => {
+  it("counts after a download, waits for a scan's end and patches a run's songs", () => {
+    assert.equal(healthAfterChange({ kind: "tracks", ids: [4], burst: true }, false), "count");
+    assert.equal(
+      healthAfterChange({ kind: "tracks", ids: [4], burst: true, scanned: true }, false),
+      "stale",
+    );
+    assert.equal(healthAfterChange({ kind: "tracks", ids: [4] }, true), "patch");
+    assert.equal(healthAfterChange({ kind: "tracks", ids: [4] }, false), "stale");
+    assert.equal(healthAfterChange({ kind: "tracks" }, true), "stale");
+    assert.equal(healthAfterChange({ kind: "plays", ids: [4] }, false), "none");
+  });
+
+  it("patches the songs read again in place, drops the gone and adds the new", () => {
+    const files = [song(1), song(2), song(3)];
+    const patched = healthPatch(files, [song(2, { hasLyrics: false }), song(5)], [2, 3, 5]);
+    assert.deepEqual(
+      patched.map((f) => [f.id, f.hasLyrics]),
+      [
+        [1, true],
+        [2, false],
+        [5, true],
+      ],
+    );
+  });
+});
+
+describe("Library Health's rows", () => {
+  it("name year and track number shortly in both languages", () => {
+    assert.equal(ptBR.libraryHealth.problems.place, "Sem ano ou faixa");
+    assert.equal(healthHeader(null, { run: null, online: true, lookupsOn: true }), "Counting…");
+    assert.equal(en.libraryHealth.problems.place, "No Year or Track");
   });
 });

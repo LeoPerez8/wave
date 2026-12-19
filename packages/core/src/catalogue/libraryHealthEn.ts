@@ -17,6 +17,8 @@ export const libraryHealthEn = {
   waitingForScan: "Waiting for the scan",
   /** The page's line under its title. */
   header: (total: number, percent: number) => `${songs(total)} · ${percent}% in order`,
+  /** The header with everything in order: just the total. */
+  headerTotal: (total: number) => songs(total),
   headerCounting: (total: number | null) =>
     total === null ? "Counting…" : `${songs(total)} · Counting…`,
   offline: "Offline. Fix comes back when the phone is online.",
@@ -25,7 +27,7 @@ export const libraryHealthEn = {
     cover: "No Cover",
     genre: "No Genre",
     lyrics: "No Lyrics",
-    place: "No Year or Track Number",
+    place: "No Year or Track",
     duplicates: "Duplicates",
   },
   /** What a row says under its name: where the fix comes from, or how it went. */

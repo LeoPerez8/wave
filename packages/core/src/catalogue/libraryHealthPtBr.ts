@@ -12,13 +12,14 @@ export const libraryHealthPtBr: typeof libraryHealthEn = {
   allInOrder: "Tudo em ordem",
   waitingForScan: "Esperando a verificação",
   header: (total, percent) => `${songs(total)} · ${percent}% em ordem`,
+  headerTotal: (total) => songs(total),
   headerCounting: (total) => (total === null ? "Contando…" : `${songs(total)} · Contando…`),
   offline: "Sem conexão. Corrigir volta quando o celular estiver online.",
   problems: {
     cover: "Sem capa",
     genre: "Sem gênero",
     lyrics: "Sem letra",
-    place: "Sem ano ou número da faixa",
+    place: "Sem ano ou faixa",
     duplicates: "Duplicadas",
   },
   sources: {
