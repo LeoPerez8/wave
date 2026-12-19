@@ -7,6 +7,7 @@ The tickets are a task graph: those whose blockers are closed form the frontier.
 
 - The repo's scripts start hidden and silent, and `scripts/ci/silent-processes.ts` keeps them so. A command you type yourself is yours to keep that way: no browser, player or file opener, and an emulator only through `scripts/perf/emulator.ts` or with `-no-window -no-audio`.
 - No emulator session before merge. Tests prove behaviour; UI is judged against the canvas screenshots approved with the spec.
+- If the ticket changes canvas scenarios, run `scripts/ci/check.sh canvas` and report its exit code before opening the PR.
 - A PR never waits for measurement. After the relevant `ti` release, the coordinator opens a separate ticket for the emulator A/B and field logs. File a fix ticket for each regression it finds.
 
 ## Ownership at startup and handoff
