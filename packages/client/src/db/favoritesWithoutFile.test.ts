@@ -164,11 +164,12 @@ describe("a starred song without a file meeting its file", () => {
         library: !row.id.startsWith("yt:"),
         deleted: row.deleted,
         addedAt: row.deleted ? null : row.addedAt,
-        ytSong: row.deleted ? undefined : row.ytSong,
+        // The song goes with it, for a phone without the file to find (by its video).
+        video: row.deleted || row.ytSong == null ? undefined : JSON.parse(row.ytSong).videoId,
       })),
       [
-        { library: true, deleted: false, addedAt: 100, ytSong: null },
-        { library: false, deleted: true, addedAt: null, ytSong: undefined },
+        { library: true, deleted: false, addedAt: 100, video: "crush" },
+        { library: false, deleted: true, addedAt: null, video: undefined },
       ].sort((a, b) => Number(b.library) - Number(a.library)),
     );
   });
@@ -459,5 +460,43 @@ describe("a starred song without a file meeting a pulled dislike of its key", ()
       pendingDislike().map(({ row }) => (JSON.parse(row) as { deleted: boolean }).deleted),
       [true],
     );
+  });
+});
+
+describe("a star moving to a download's key, on another phone without the file", () => {
+  const carry = (from: TestDatabase, to: TestDatabase) => {
+    const pushed = selectUnpushed(from, 100, () => null);
+    markPushed(from, [...pushed.marks.values()].flat());
+    applyPulledPage(
+      to,
+      { ...EMPTY_SYNC_TABLES, favorites: pushed.rows.favorites, cursor: "c", more: false },
+      new Map(),
+      5_000,
+    );
+  };
+
+  test("stays starred there, whichever row comes first", async () => {
+    for (const reversed of [false, true]) {
+      const phone = await openTestDatabase();
+      const other = await openTestDatabase();
+      star([crush], 100, phone);
+      carry(phone, other);
+      assert.equal(selectFavoritesWithoutFile(other).length, 1);
+      save([file("Instant Crush", 337_000, "crush")], phone);
+      const pushed = selectUnpushed(phone, 100, () => null);
+      const rows = pushed.rows.favorites;
+      applyPulledPage(
+        other,
+        {
+          ...EMPTY_SYNC_TABLES,
+          favorites: reversed ? rows.toReversed() : rows,
+          cursor: "c",
+          more: false,
+        },
+        new Map(),
+        5_000,
+      );
+      assert.equal(selectFavoritesWithoutFile(other).length, 1, `reversed: ${reversed}`);
+    }
   });
 });
