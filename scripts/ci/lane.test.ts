@@ -159,11 +159,16 @@ describe("lane.sh", { concurrency: true }, () => {
       assert.equal(readFileSync(file, "utf8"), "export const x=3");
       assert.equal(await git(lane, "show", ":some file.ts"), "export const x=2");
 
-      writeFileSync(file, "export const x: any = 4;");
+      writeFileSync(file, 'import { unused } from "./other";\nexport const x:any=4');
       await git(lane, "add", "some file.ts");
       const blocked = await commit();
       assert.notEqual(blocked.status, 0);
       assert.match(blocked.stderr + blocked.stdout, /no-explicit-any/);
+
+      assert.equal(await git(lane, "show", ":some file.ts"), "export const x: any = 4;");
+      const retry = await commit();
+      assert.notEqual(retry.status, 0);
+      assert.match(retry.stderr + retry.stdout, /no-explicit-any/);
 
       await git(lane, "restore", "--staged", "some file.ts");
       writeFileSync(`${lane}/note.txt`, "note");
