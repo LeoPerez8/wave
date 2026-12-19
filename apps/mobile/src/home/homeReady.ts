@@ -8,8 +8,9 @@
  * Bounds (Performance rule 12): Most played albums and artists (a Stats top
  * and five artists), From your library (the playlists' rows), In your
  * orbit's ranking (at most nine songs shown, from one recent ranking) and
- * Made for you's songs added in the last 30 days (Just arrived has no limit),
- * each one query for today's local day. The Magic Queue's pages are kept for the
+ * Made for you's songs added in the last 30 days (Just arrived has no limit)
+ * with its new releases' Library albums (up to 20 artists' last 30 days), each
+ * one query for today's local day. The Magic Queue's pages are kept for the
  * session where they're drawn (`keptPages`, three pages of nine) and are the
  * snapshot's at a cold start.
  */

@@ -1,4 +1,5 @@
 import { useMadeForYouCards } from "@/madeForYou/madeForYou";
+import { useReleasesForYouRefresh } from "@/madeForYou/releasesForYou";
 import { openSmartPlaylist } from "@/madeForYou/routes";
 import { RenderCost } from "@/lib/renderCost";
 import { HomeFollowProvider, useHomeFollowPresence } from "./useHomeFollow";
@@ -930,9 +931,11 @@ function FromYourLibrary({ title, selection }: SectionProps) {
  * order (`madeForYouHomeCards`), each the playlist card From your library
  * draws (mosaic, name, count). A tap opens its page. No See All, no refresh;
  * gone when none has songs. Blank space the first time, the last visit's cards
- * from Home's snapshot at a cold start.
+ * from Home's snapshot at a cold start. Each focus runs New releases for you's
+ * lookup when due; its card joins the row when the first one answers.
  */
 function MadeForYou({ title, selection }: SectionProps) {
+  useReleasesForYouRefresh();
   const cards = useMadeForYouCards();
   const { strings } = useLocalisation();
   if (cards === undefined) return <HomeSectionSpace id="made-for-you" />;
