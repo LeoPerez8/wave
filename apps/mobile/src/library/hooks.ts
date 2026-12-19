@@ -1,7 +1,6 @@
 import { useLocalisation } from "@/localisation/localisation";
 import {
   longListBurstPace,
-  nothingToShow,
   statsFacts,
   summedListeningTotals,
   type CollectionKind,
@@ -45,8 +44,6 @@ import {
   type SongRow,
 } from "@wave/client";
 import { knownPlaylists, listPlaylistsRemembered } from "./playlists";
-import { useFollowCountRead } from "./follows";
-import { useYtMusicEnabled } from "@/settings/ytMusic";
 import { appRuntime } from "./runtime";
 import {
   albumRowInMemory,
@@ -556,7 +553,7 @@ export const useHome = (): HomeSections | undefined => {
     : (home as HomeSections);
 };
 
-const readListeningSums = storeQuery(
+export const readListeningSums = storeQuery(
   "listeningSums",
   { tracks: true, plays: true },
   (store) => store.listeningSums,
@@ -590,26 +587,6 @@ export const useStatsFacts = (): StatsFacts | undefined => {
     () => totals && statsFacts(totals.library, totals.listening, language),
     [totals, language],
   );
-};
-
-/**
- * Whether Home and the Library have nothing to show, so they show their empty
- * state (Core's `nothingToShow`): no song, playlist, play (streamed included),
- * favourite or followed artist, with YT Music off. False until each read answers.
- */
-export const useNothingToShow = (): boolean => {
-  const counts = useLibraryCounts();
-  const sums = useLibraryQuery<ListeningSums | undefined>(readListeningSums, undefined);
-  const followedArtists = useFollowCountRead();
-  const ytMusic = useYtMusicEnabled();
-  return nothingToShow({
-    songs: counts?.songs,
-    playlists: counts?.playlists,
-    favorites: counts?.favorites,
-    followedArtists,
-    played: sums === undefined ? undefined : sums.lastPlayedAt !== null,
-    ytMusic,
-  });
 };
 
 export const usePlaylistGraveyard = (id: number) => {

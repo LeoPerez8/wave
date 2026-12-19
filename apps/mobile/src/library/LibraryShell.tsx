@@ -15,14 +15,9 @@ import { ScanProgressBanner } from "@/components/ScanProgressBanner";
 import { TextButton } from "@/components/TextButton";
 import { HomeSection } from "@/home/HomeSection";
 import { folderPhrase } from "@/library/folderPhrase";
-import {
-  useHome,
-  useLibraryCounts,
-  useNothingToShow,
-  useScanRoots,
-  useScanStatus,
-} from "@/library/hooks";
+import { useHome, useLibraryCounts, useScanRoots, useScanStatus } from "@/library/hooks";
 import { libraryShelfTitleLongPress, useLibraryShelf } from "@/library/libraryShelf";
+import { useNothingToShow } from "@/library/nothingToShow";
 import { promptForMusicFolder } from "@/library/promptForMusicFolder";
 import { RescanRefreshControl } from "@/library/RescanRefreshControl";
 import { useLocalisation } from "@/localisation/localisation";

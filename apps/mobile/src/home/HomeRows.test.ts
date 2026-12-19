@@ -60,7 +60,7 @@ const [{ default: Home }] = await loadWithStubs<[typeof import("../app/(tabs)/in
     ),
     "@/home/homeContentDrawn": noop("useHomeContentDrawn"),
     "@/settings/ytMusic": noop("useYtMusicEnabled"),
-    "@/library/hooks": stubModule(
+    "@/library/nothingToShow": stubModule(
       "export const useNothingToShow = () => globalThis.__homeRows.nothing;",
     ),
     "@/home/homeSnapshot": noop("startSavingHomeSnapshot"),

@@ -29,7 +29,7 @@ import {
 } from "@/home/homeOpening";
 import { useHomeContentDrawn } from "@/home/homeContentDrawn";
 import { useYtMusicEnabled } from "@/settings/ytMusic";
-import { useNothingToShow } from "@/library/hooks";
+import { useNothingToShow } from "@/library/nothingToShow";
 import { startSavingHomeSnapshot } from "@/home/homeSnapshot";
 import { useHomeWorkSight } from "@/home/useHomeWorkSight";
 

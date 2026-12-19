@@ -41,7 +41,7 @@ export const MEMORY_SOURCES: Record<string, InMemory> = {
   "collaboration/invites.ts#useReceivedInvite": { kind: "store" },
   "library/hooks.ts#useLibraryCounts": { kind: "kept", name: "countLibrary" },
   // Library's counts and the listening sums, both kept; the follow count is a store read once.
-  "library/hooks.ts#useNothingToShow": { kind: "kept", name: "readListeningSums" },
+  "library/nothingToShow.ts#useNothingToShow": { kind: "kept", name: "readListeningSums" },
   "library/hooks.ts#useScanRoots": { kind: "kept", name: "listRoots" },
   "library/hooks.ts#useLoadedScanRoots": { kind: "kept", name: "listRoots" },
   "library/hooks.ts#useLoadedExcludedFolders": { kind: "kept", name: "listExcludedFolders" },
@@ -143,7 +143,7 @@ export const SCREENS_FROM_MEMORY: Record<string, ScreenFromMemory> = {
       "home/inYourOrbit.ts#useInYourOrbit",
       "home/fromYourLibrary.ts#useFromYourLibrary",
       "library/hooks.ts#useStatsFacts",
-      "library/hooks.ts#useNothingToShow",
+      "library/nothingToShow.ts#useNothingToShow",
       "home/magicQueueSection.ts#useMagicQueueSection",
       "home/discoverMixes.ts#useDiscoverMixes",
       "home/communityPlaylists.ts#useCommunityPlaylists",
@@ -154,7 +154,7 @@ export const SCREENS_FROM_MEMORY: Record<string, ScreenFromMemory> = {
     via: ["library/LibraryShell.tsx"],
     draws: [
       "library/hooks.ts#useLibraryCounts",
-      "library/hooks.ts#useNothingToShow",
+      "library/nothingToShow.ts#useNothingToShow",
       "library/hooks.ts#useScanRoots",
       "library/hooks.ts#useHome",
     ],
