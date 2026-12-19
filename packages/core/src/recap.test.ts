@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
-import { testInSaoPaulo as test } from "./testRecapZone.ts";
-import { describe } from "node:test";
+import { describe, test as nodeTest } from "node:test";
+import { inSaoPaulo } from "./testRecapZone.ts";
 
 import {
   catalogueOf,
@@ -33,6 +33,9 @@ import {
   type PlayTotals,
   type RecapPeriod,
 } from "./index.ts";
+
+// Register here so node:test attributes the timing to this file.
+const test = (name: string, run: () => void | Promise<void>) => nodeTest(name, inSaoPaulo(run));
 
 const HOUR = 60 * 60 * 1000;
 /** A local time: month 1-12. */
