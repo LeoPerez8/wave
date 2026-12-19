@@ -6,6 +6,8 @@ import {
   chmodSync,
   existsSync,
   mkdirSync,
+  symlinkSync,
+  copyFileSync,
   readFileSync,
   rmSync,
   utimesSync,
@@ -125,11 +127,61 @@ const commitIn = async (lane: string, branch: string) => {
 
 describe("lane.sh", { concurrency: true }, () => {
   describe("take", () => {
+    it("commits formatted source without unused imports and protects unstaged edits", async () => {
+      const { root, run } = await setup();
+      const result = await run("take", "feat/hook");
+      assert.equal(result.status, 0, result.stderr);
+      const lane = `${root}/lane-1`;
+      mkdirSync(`${lane}/.githooks`);
+      const repo = new URL("../../", import.meta.url);
+      const hook = `${lane}/.githooks/pre-commit`;
+      copyFileSync(new URL(".githooks/pre-commit", repo), hook);
+      chmodSync(hook, 0o755);
+      copyFileSync(new URL(".oxlintrc.json", repo), `${lane}/.oxlintrc.json`);
+      rmSync(`${lane}/node_modules`, { recursive: true });
+      symlinkSync(fileURLToPath(new URL("node_modules", repo)), `${lane}/node_modules`, "junction");
+      const commit = () =>
+        exec("git", ["commit", "-qm", "source"], {
+          cwd: lane,
+          env: { ...process.env, ...gitEnv, GIT_CONFIG_COUNT: "0" },
+        });
+      const file = `${lane}/some file.ts`;
+      writeFileSync(file, 'import { unused } from "./other";\nexport const x=1');
+      await git(lane, "add", "some file.ts");
+      const fixed = await commit();
+      assert.equal(fixed.status, 0, fixed.stderr + fixed.stdout);
+      assert.equal(await git(lane, "show", "HEAD:some file.ts"), "export const x = 1;");
+
+      writeFileSync(file, "export const x=2");
+      await git(lane, "add", "some file.ts");
+      writeFileSync(file, "export const x=3");
+      assert.notEqual((await commit()).status, 0);
+      assert.equal(readFileSync(file, "utf8"), "export const x=3");
+      assert.equal(await git(lane, "show", ":some file.ts"), "export const x=2");
+
+      writeFileSync(file, "export const x: any = 4;");
+      await git(lane, "add", "some file.ts");
+      const blocked = await commit();
+      assert.notEqual(blocked.status, 0);
+      assert.match(blocked.stderr + blocked.stdout, /no-explicit-any/);
+
+      await git(lane, "restore", "--staged", "some file.ts");
+      writeFileSync(`${lane}/note.txt`, "note");
+      await git(lane, "add", "note.txt");
+      const silent = await commit();
+      assert.equal(silent.status, 0);
+      assert.equal(silent.stdout + silent.stderr, "");
+    });
+
     it("creates the first lane with a real install and switches it to a new branch", async () => {
       const { root, run, installs, main } = await setup();
       const { status, stdout, stderr } = await run("take", "feat/1-a");
       assert.equal(status, 0, stderr);
       assert.equal(stdout, `${root}/lane-1\n`);
+      assert.equal(
+        await git(`${root}/lane-1`, "config", "--worktree", "core.hooksPath"),
+        ".githooks",
+      );
       assert.deepEqual(installs(), ["lane-1 install --frozen-lockfile"]);
       assert.equal(await git(`${root}/lane-1`, "branch", "--show-current"), "feat/1-a");
       assert.equal(

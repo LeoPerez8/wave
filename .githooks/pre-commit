@@ -1,14 +1,28 @@
 #!/usr/bin/env bash
-# Enable once per clone: git config core.hooksPath .githooks
-# Checks only the staged files' formatting, which takes a second or two. The repo-wide checks
-# run in PR CI before the merge.
-root="$(git rev-parse --show-toplevel)"
-prettier="$root/node_modules/.bin/prettier"
-[ -x "$prettier" ] || exit 0
-mapfile -d '' staged < <(git diff --cached --name-only --diff-filter=ACMR -z)
-cd "$root" || exit 1
-# Prettier refuses a symlink named on its command line, such as .claude/skills.
+set -euo pipefail
+
 files=()
-for file in "${staged[@]}"; do [ -L "$file" ] || files+=("$file"); done
-[ "${#files[@]}" -eq 0 ] && exit 0
-exec "$prettier" --check --ignore-unknown --log-level warn "${files[@]}"
+sources=()
+while IFS= read -r -d '' file; do
+  [[ -f "$file" && ! -L "$file" ]] || continue
+  case "$file" in
+    *.js|*.jsx|*.ts|*.tsx|*.mjs|*.cjs|*.mts|*.cts) sources+=("./$file") ;;
+    *.json|*.jsonc|*.md|*.mdx|*.yaml|*.yml|*.css|*.html|*.scss|*.less|*.graphql) ;;
+    *) continue ;;
+  esac
+  files+=("./$file")
+done < <(git diff --cached --name-only --diff-filter=ACMR -z)
+(( ${#files[@]} )) || exit 0
+
+# Never let a formatter or git add absorb unstaged hunks.
+if ! git --literal-pathspecs diff --quiet -- "${files[@]}"; then
+  echo "Commit stopped: stage or stash unstaged edits in the files to format first." >&2
+  exit 1
+fi
+if (( ${#sources[@]} )); then
+  # Oxlint classifies unused import removal as a suggestion.
+  node_modules/.bin/oxlint -A all -D no-unused-vars --fix-suggestions "${sources[@]}"
+  node_modules/.bin/oxlint --fix "${sources[@]}"
+fi
+node_modules/.bin/prettier --write --ignore-unknown --log-level warn "${files[@]}"
+git --literal-pathspecs add -- "${files[@]}"
