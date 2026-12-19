@@ -872,6 +872,32 @@ describe("publishUpdate", () => {
 });
 
 describe("promoteUpdate", () => {
+  it("only the fallback owner can clear withdrawal after signed publication", async () => {
+    const storage = memoryStorage();
+    await tiPublication(storage, 1, "start", "native-a", "digest");
+    await assert.rejects(tiPublication(storage, 1, "published"));
+    await tiPublication(storage, 2, "claim");
+    await assert.rejects(tiPublication(storage, 1, "published"));
+    assert.equal((await prepareTiRollback(storage, 3)).withdrawn, true);
+    await release(storage, "1.0.0-ti");
+    await tiPublication(storage, 2, "published");
+    assert.equal((await prepareTiRollback(storage, 3)).withdrawn, false);
+  });
+
+  it("keeps rollback available if a fallback claims ti but never publishes", async () => {
+    const storage = memoryStorage();
+    await release(storage, "1.0.0-ti");
+    await tiPublication(storage, 1, "start", "native-a", "digest");
+    const early = await release(storage, "1.0.1-ti", { pending: true });
+    await tiPublication(storage, 1, "abort");
+    await tiPublication(storage, 2, "claim");
+    const id = await promote(storage, "1.0.0-ti", await prepareTiRollback(storage, 3));
+    assert.equal(
+      (await manifestOf(await askFor(storage, { "expo-current-update-id": early }))).id,
+      id,
+    );
+  });
+
   it("retries an interrupted rollback after restoring the last sealed pointer", async () => {
     const storage = memoryStorage();
     const previous = await release(storage, "1.0.0-ti");

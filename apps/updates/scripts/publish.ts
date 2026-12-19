@@ -8,6 +8,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { isChannel } from "../src/layout.ts";
 import { publishUpdate } from "../src/publish.ts";
+import { tiPublication } from "../src/tiPublication.ts";
 import { wranglerBucket } from "./bucket.ts";
 
 const {
@@ -32,6 +33,7 @@ if (!token || !account) {
 } else if (!isChannel(channel)) {
   console.log(`Skipping the over-the-air update: "${channel}" isn't a release channel.`);
 } else {
+  const bucket = wranglerBucket();
   const id = await publishUpdate({
     dir,
     pending: process.env["WAVE_PENDING"] === "true",
@@ -39,7 +41,9 @@ if (!token || !account) {
     runtimeVersion,
     appConfig: JSON.parse(readFileSync(join(dir, "expo-config.json"), "utf8")),
     signingKey,
-    ...wranglerBucket(),
+    ...bucket,
   });
+  if (channel === "ti" && process.env["WAVE_TI_CLAIMED"] === "true")
+    await tiPublication(bucket, Number(process.env["GITHUB_RUN_ID"]), "published");
   console.log(`Published update ${id} to ${channel} for runtime version ${runtimeVersion}.`);
 }

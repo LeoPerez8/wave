@@ -465,6 +465,7 @@ jobs:
           WAVE_UPDATE_CHANNEL: ${{ inputs.android_update_channel }}
           WAVE_RUNTIME_VERSION: ${{ inputs.android_runtime_version }}
           WAVE_PENDING: ${{ env.RETRY }}
+          WAVE_TI_CLAIMED: ${{ inputs.android_update_channel == 'ti' && env.RETRY != 'true' }}
         run: node apps/updates/scripts/publish.ts "$RUNNER_TEMP/update"
 
       - name: Confirm the pending bundle only after attaching the sealed APK

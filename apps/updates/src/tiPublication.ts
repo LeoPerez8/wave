@@ -20,7 +20,7 @@ type State = {
 export async function tiPublication(
   bucket: UpdateBucket,
   run: number,
-  action: "claim" | "check" | "start" | "abort" | "rollback" | "finish",
+  action: "claim" | "check" | "start" | "abort" | "rollback" | "finish" | "published",
   runtime = "",
   digest = "",
 ) {
@@ -33,6 +33,13 @@ export async function tiPublication(
   const pending = state.pending;
   if (action === "abort" && (run !== state.run || !pending)) return;
   if (state.run > run) throw new Error("Superseded ti publication");
+  // Rollback and full publication have no pending export. Only their owner
+  // can acknowledge the new signed pointer. Pending exports use finish.
+  if (action === "published") {
+    if (state.run !== run || pending || state.retry) throw new Error("No matching ti publication");
+    if (state.withdrawn) await write(key, JSON.stringify({ run }));
+    return;
+  }
   if (
     action === "check" &&
     run === state.run &&
@@ -59,10 +66,7 @@ export async function tiPublication(
     await write(historyKey("ti"), pending.history);
   }
   const withdrawn = Boolean(pending || state.withdrawn);
-  const next: State = {
-    run,
-    withdrawn: (action === "abort" || action === "rollback") && withdrawn,
-  };
+  const next: State = { run, withdrawn };
   if (action === "abort" && pending)
     next.retry = { pointer: pending.pointer, digest: pending.digest };
   if (action === "start") {
@@ -92,7 +96,7 @@ export async function prepareTiRollback(bucket: UpdateBucket, run: number) {
     },
     afterPublish: async () => {
       // Only the fresh signed pointer can reach phones that took the withdrawn bundle.
-      if (state.pending || state.withdrawn) await tiPublication(bucket, run, "claim");
+      if (state.pending || state.withdrawn) await tiPublication(bucket, run, "published");
     },
   };
 }
