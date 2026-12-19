@@ -73,7 +73,7 @@ describe("the split", () => {
         "autofix",
         "autofix-apply",
         "android-build",
-        "fail-fast",
+        "early-reports",
         "android-bundle",
         "pr-desktop",
         "pr-checks",
@@ -348,7 +348,7 @@ describe("PR admission", () => {
       { "secret-scan": { result: "failure" } },
       { "android-bundle": skipped },
       { "android-bundle": { result: "cancelled" } },
-      // A run Fail fast stopped: Checks never ran.
+      // A cancelled run: Checks never ran.
       { checks: { result: "skipped" } },
       { changes: { ...passed, outputs: { ...outputs, nativeTests: "true" } } },
       { changes: { ...passed, outputs: { ...outputs, desktopChecks: "true" } } },
@@ -358,45 +358,26 @@ describe("PR admission", () => {
   });
 });
 
-describe("fail fast (#2496)", () => {
+describe("early reports (#2496)", () => {
   it("watches same-repo PR runs from the base's scripts, and nothing waits for it", () => {
     assert.match(
-      job("fail-fast"),
+      job("early-reports"),
       /if: github\.event_name == 'pull_request' && github\.event\.pull_request\.head\.repo\.full_name == github\.repository/,
     );
-    assert.deepEqual(needsOf("fail-fast"), ["source"]);
+    assert.deepEqual(needsOf("early-reports"), ["source"]);
     assert.match(
-      step("fail-fast", "actions/checkout"),
+      step("early-reports", "actions/checkout"),
       /ref: \$\{\{ github\.event\.pull_request\.base\.sha \}\}/,
     );
-    assert.doesNotMatch(job("fail-fast"), /head\.sha|needs\.source\.outputs\.sha|pnpm install/);
-    for (const [name] of jobs["ci.yml"]) assert.ok(!needsOf(name).includes("fail-fast"), name);
+    assert.doesNotMatch(job("early-reports"), /head\.sha|needs\.source\.outputs\.sha|pnpm install/);
+    for (const [name] of jobs["ci.yml"]) assert.ok(!needsOf(name).includes("early-reports"), name);
   });
 
-  it("posts the reports finished so far before it cancels the run", () => {
-    const names = stepsOf("fail-fast").map((step) => step.name);
-    const order = [
-      "Watch the checks",
-      "actions/download-artifact",
-      "Post the reports so far",
-      "Stop the run",
-    ].map((name) => names.indexOf(name));
-    assert.ok(
-      order.every((index, at) => index >= 0 && (at === 0 || index > order[at - 1]!)),
-      names.join(),
-    );
-    for (const name of ["actions/download-artifact", "Post the reports so far", "Stop the run"])
-      assert.match(step("fail-fast", name), /steps\.watch\.outputs\.stop == 'true'/, name);
-    assert.match(step("fail-fast", "Post the reports so far"), /scripts\/ci\/post-reports\.sh/);
-    assert.match(step("fail-fast", "Stop the run"), /actions\/runs\/\$GITHUB_RUN_ID\/cancel/);
-    assert.match(job("fail-fast"), /actions: write/);
-  });
-
-  it("still runs PR checks on a cancelled run, which then fails it", () => {
-    assert.match(
-      job("pr-checks"),
-      /if: \$\{\{ always\(\) && github\.event_name == 'pull_request' \}\}/,
-    );
+  it("can read artifacts and post comments without cancelling checks", () => {
+    assert.match(job("early-reports"), /actions: read/);
+    assert.match(job("early-reports"), /pull-requests: write/);
+    assert.match(step("early-reports", "Watch the checks"), /early-reports[.]sh/);
+    assert.doesNotMatch(job("early-reports"), /actions: write|\/cancel/);
   });
 });
 

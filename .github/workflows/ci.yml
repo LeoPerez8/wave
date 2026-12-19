@@ -1038,9 +1038,7 @@ jobs:
     name: PR checks
     needs:
       [source, changes, secret-scan, checks, native-tests, android-bundle, pr-desktop, react-doctor]
-    # Runs even on a run Fail fast cancelled, where it fails on the cancelled jobs: a stopped run
-    # never reads as passed or as merely cancelled.
-    if: ${{ always() && github.event_name == 'pull_request' }}
+    if: ${{ !cancelled() && github.event_name == 'pull_request' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -1078,7 +1076,6 @@ jobs:
 
   # Posts the comments the jobs above left in their ci-report-* artifacts. Those jobs run the
   # PR's code with read-only tokens; this one runs none of it, using the base branch's scripts.
-  # On a run Fail fast stopped, it doesn't run: Fail fast posted them.
   report:
     name: Report
     needs: [autofix, autofix-apply, pr-checks]
@@ -1112,20 +1109,15 @@ jobs:
           fi
           scripts/ci/post-reports.sh "$RUNNER_TEMP/ci-report"
 
-  # Stops a PR run at its first failed check (#2496). It watches the run's jobs, and when one fails
-  # while others still run, it posts the reports finished so far, every failure among them, then
-  # cancels the run; PR checks fails on the cancelled jobs. A failure with nothing left to stop is
-  # left to Report. Like Report it runs none of the PR's code, only the base branch's scripts, and
-  # nothing waits for it. Pushes to main run every job.
-  fail-fast:
-    name: Fail fast
+  # Only base scripts handle the write token while other checks continue.
+  early-reports:
+    name: Early reports
     needs: [source]
     if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
-      # Reads the run's jobs and their reports, and cancels the run.
-      actions: write
+      actions: read
       contents: read
       pull-requests: write
     steps:
@@ -1141,35 +1133,10 @@ jobs:
           package-manager-cache: false
 
       - name: Watch the checks
-        id: watch
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          # A base from before fail fast has no watcher; Report posts at the end as before.
-          if [ ! -f scripts/ci/fail-fast.sh ]; then
-            echo "::warning::The base branch can't stop the run at a failed check yet."
-            echo "stop=false" >> "$GITHUB_OUTPUT"
-            exit 0
+          # Until the watcher lands on the base, Report alone posts the comments.
+          if [ -f scripts/ci/early-reports.sh ]; then
+            scripts/ci/early-reports.sh
           fi
-          scripts/ci/fail-fast.sh "Fail fast"
-
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        if: steps.watch.outputs.stop == 'true'
-        continue-on-error: true
-        with:
-          pattern: ci-report-*
-          merge-multiple: true
-          path: ${{ runner.temp }}/ci-report
-
-      - name: Post the reports so far
-        if: steps.watch.outputs.stop == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: scripts/ci/post-reports.sh "$RUNNER_TEMP/ci-report"
-
-      # Cancels this job too, after the comments are up.
-      - name: Stop the run
-        if: ${{ !cancelled() && steps.watch.outputs.stop == 'true' }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh api -X POST "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/cancel"

@@ -1,10 +1,10 @@
-// Decides, from a PR run's jobs, whether a failed check should stop the rest of the run
-// (scripts/ci/fail-fast.sh). Reads the jobs API's answer as JSON from stdin and prints one word:
-//   stop  a job failed and others still run: post the reports so far and cancel the run
-//   wait  nothing failed yet and the checks are still running
-//   done  PR checks has started, so nothing is left to stop; the Report job posts the rest
+// Reads a PR run's jobs for scripts/ci/early-reports.sh, which posts a failed check's report
+// before the slowest check ends. Takes the jobs API's answer as JSON from stdin and prints a word
+// and the number of failed checks:
+//   running <n>  checks are still running; when <n> grew, post the reports finished so far
+//   done <n>     every check finished and PR checks has started; the Report job posts the rest
 // It logs the failed jobs to stderr.
-//   gh api .../actions/runs/<id>/attempts/<n>/jobs | node scripts/ci/fail-fast.ts "<own job>"
+//   gh api .../actions/runs/<id>/attempts/<n>/jobs | node scripts/ci/early-reports.ts "<own job>"
 import { readFileSync } from "node:fs";
 
 type Job = { name: string; status: string; conclusion: string | null };
@@ -39,18 +39,18 @@ const parseJobs = (input: string): Job[] => {
   return jobs;
 };
 
-const verdict = (jobs: Job[], own: string): "stop" | "wait" | "done" => {
+const verdict = (jobs: Job[], own: string): string => {
   const ignored = new Set([own, ...AFTER_THE_CHECKS]);
   const checks = jobs.filter((job) => !ignored.has(job.name));
   const failed = checks.filter((job) => job.conclusion !== null && FAILED.has(job.conclusion));
   const unfinished = checks.filter((job) => job.status !== "completed");
   for (const job of failed) process.stderr.write(`${job.name}: ${job.conclusion}\n`);
-  if (failed.length > 0) return unfinished.length > 0 ? "stop" : "done";
-  const admitted = jobs.some((job) => job.name === "PR checks");
-  return admitted && unfinished.length === 0 ? "done" : "wait";
+  // A failure with nothing left running ends the checks even before PR checks is listed.
+  const admitted = failed.length > 0 || jobs.some((job) => job.name === "PR checks");
+  return `${admitted && unfinished.length === 0 ? "done" : "running"} ${failed.length}`;
 };
 
-const own = process.argv[2] ?? "Fail fast";
+const own = process.argv[2] ?? "Early reports";
 try {
   process.stdout.write(`${verdict(parseJobs(readFileSync(0, "utf8")), own)}\n`);
 } catch (error) {
