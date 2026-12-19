@@ -253,6 +253,13 @@ const collect = (built, options) => {
     const injected = injectedOf(node);
     if (injected !== null && value !== owner) add(map, injected, value);
   };
+  /** The symbol [identifier] names, through an import to what it imports. */
+  const receiverOf = (identifier) => {
+    const symbol = checker.getSymbolAtLocation(identifier);
+    return symbol?.flags && symbol.flags & ts.SymbolFlags.Alias
+      ? checker.getAliasedSymbol(symbol)
+      : symbol;
+  };
   const edges = new Map();
   const library = new Map();
   const asks = new Map();
@@ -377,10 +384,7 @@ const collect = (built, options) => {
       // them: its methods reach them only through an interface's member, which names no
       // implementation, so a call on it follows what those callbacks reach.
       if (ts.isIdentifier(node.expression)) {
-        let receiver = checker.getSymbolAtLocation(node.expression);
-        if (receiver?.flags && receiver.flags & ts.SymbolFlags.Alias)
-          receiver = checker.getAliasedSymbol(receiver);
-        for (const declaration of receiver?.declarations ?? [])
+        for (const declaration of receiverOf(node.expression)?.declarations ?? [])
           if (
             ts.isVariableDeclaration(declaration) &&
             absolute.has(declaration.getSourceFile().fileName)
@@ -395,9 +399,7 @@ const collect = (built, options) => {
         visit(node.expression);
       // A receiver that is itself a seed (a store: `queueState.get()`) is still a use of it.
       else if (libSeedNames.has(node.expression.text)) {
-        let receiver = checker.getSymbolAtLocation(node.expression);
-        if (receiver?.flags && receiver.flags & ts.SymbolFlags.Alias)
-          receiver = checker.getAliasedSymbol(receiver);
+        const receiver = receiverOf(node.expression);
         for (const declaration of receiver?.declarations ?? []) {
           const identity = `${moduleOf(declaration)}#${receiver.getName()}`;
           if (libSeeds.has(identity)) {

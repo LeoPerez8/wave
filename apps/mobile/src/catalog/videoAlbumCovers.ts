@@ -70,7 +70,7 @@ const noSubscription = () => () => {};
  * has none, undefined until found or with no video. Asks for it once when
  * unknown; re-renders only when its own changes.
  */
-export const useVideoAlbumCoverOf = (videoId: string | null): string | null | undefined => {
+const useVideoAlbumCoverOf = (videoId: string | null): string | null | undefined => {
   const subscribe = videoId === null ? noSubscription : covers.subscribe;
   const getSnapshot = useCallback(
     () => (videoId === null ? undefined : covers.get().get(videoId)),
