@@ -20,6 +20,7 @@ import { saveImportedPlays } from "./blackPlayer.ts";
 import { creditSplits, relinkCredits } from "./credits.ts";
 import { followReleaseListening } from "./followReleases.ts";
 import { selectPlaylistPlays } from "./playlists.ts";
+import { linkFileSongs } from "./songs.ts";
 import { removeTracks, saveBatch } from "./save.ts";
 import {
   keptCreditedPlayTotals,
@@ -283,6 +284,8 @@ test("a streamed song downloaded later counts as the Library song", async () => 
   });
   db.run(sql`UPDATE tracks SET video_id = 'online-1' WHERE id = ${downloaded}`);
   relinkCredits(db, creditSplits());
+  // As the scan that saves the download links it: to the stream's song.
+  linkFileSongs(db, [downloaded]);
   settle(db);
   assertSameTotals(db);
 });
@@ -325,11 +328,12 @@ const scansHistory = (query: TracedQuery) =>
 
 test("an upgrade sums its history after startup in bounded steps, reading today's sum until then", async () => {
   const { db } = await library({ through: "0068_collaborative_playlists" });
-  const before = summedPlayedTotals(db, statsWindow("year", NOW), true);
   // The migration only notes the last play: the history is summed by the steps below.
   await migrateTestDatabase(db);
   assert.equal(keptTotalsSettled(db), false);
-  assert.deepEqual(playedEntityTotals(db, statsWindow("year", NOW)), before);
+  const summed = summedPlayedTotals(db, statsWindow("year", NOW), true);
+  assert.ok(summed.artists.length > 0);
+  assert.deepEqual(playedEntityTotals(db, statsWindow("year", NOW)), summed);
   let steps = 0;
   for (; steps < 1_000; steps++) {
     const step = traceQueries(db, () => settleKeptTotals(db, { songs: 2, plays: 500 }));
@@ -381,10 +385,11 @@ test("a play credits a few owed songs within its write and leaves the rest owed,
   settle(db);
   // Each of them owes its credits again, as after a Library change.
   db.run(
-    sql`UPDATE played_songs SET state = 1 WHERE song IN (${sql.join(
-      more.map((id) => sql`${`t:${id}`}`),
-      sql`, `,
-    )})`,
+    sql`UPDATE played_songs SET state = 1 WHERE song IN (
+      SELECT 's:' || song_id FROM song_files WHERE track_id IN (${sql.join(
+        more.map((id) => sql`${Number(id)}`),
+        sql`, `,
+      )}))`,
   );
   const owed = () =>
     db.get<{ owed: number }>(sql`SELECT count(*) AS owed FROM played_songs WHERE state = 1`).owed;
@@ -681,6 +686,8 @@ test("while the kept totals settle, the summed totals in steps equal the settled
   });
   db.run(sql`UPDATE tracks SET video_id = 'online-1' WHERE id = ${downloaded}`);
   relinkCredits(db, creditSplits());
+  // As the scan that saves the download links it: to the stream's song.
+  linkFileSongs(db, [downloaded]);
   const downloadedAlbum = db.get<{ albumId: number }>(
     sql`SELECT album_id AS "albumId" FROM tracks WHERE id = ${downloaded}`,
   )!.albumId;

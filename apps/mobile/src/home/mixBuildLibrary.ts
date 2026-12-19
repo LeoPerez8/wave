@@ -14,12 +14,7 @@ export const readMixBuildLibrary = (
   latest: MixIndexes | null,
   store: Pick<
     LibraryStore["Service"],
-    | "mixSongs"
-    | "mixArtists"
-    | "countedPlays"
-    | "streamedLibraryPlays"
-    | "playedArtistTotals"
-    | "matchingSongs"
+    "mixSongs" | "mixArtists" | "countedPlays" | "playedArtistTotals" | "matchingSongs"
   > & {
     /** Which of these videos the owner knows: the hits only (`LibraryStore.knownAmong`, #1583). */
     readonly knownAmong: (
@@ -37,11 +32,8 @@ export const readMixBuildLibrary = (
     yield* between;
     const artists: readonly ArtistRow[] = yield* store.mixArtists;
     const ids = songs.map((song) => song.id);
+    // Each song's counted plays, its streams' included, as Stats counts them (#2471).
     const counts = new Map(yield* store.countedPlays(ids));
-    // A Library song's streamed plays are its own (`streamedTrack`), as Stats counts them.
-    const songIds = new Set(ids);
-    for (const [id, plays] of yield* store.streamedLibraryPlays)
-      if (songIds.has(id)) counts.set(id, (counts.get(id) ?? 0) + plays);
     // The artists Stats ranks, streamed credits and artists only streamed included: of every
     // play, one unchanging read, not all time up to a now that changes every run (#1589).
     const ranked = yield* store.playedArtistTotals(EVERY_PLAY, 20);

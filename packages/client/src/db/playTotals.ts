@@ -1,145 +1,111 @@
 /**
- * Each played track's all-time listening (`play_totals`), which SQLite keeps
- * as plays are written (the triggers of migration `0023_play_totals`), so
- * Home's all-time summaries read a row per played song, or a few of them,
- * rather than every play. Kept free of Expo so the store tests run it against
- * a real SQLite (`testDatabase.ts`).
+ * Each song's all-time listening (`song_totals`, #2471), which SQLite keeps as plays are
+ * written, linked or merged (the triggers of migration `0086_songs`), so Home's all-time
+ * summaries read a row per played song, or a few of them, rather than every play. Kept free of
+ * Expo so the store tests run it against a real SQLite (`testDatabase.ts`).
  */
-import { mergeCountedPlays, parseTrackId, type ListeningSums } from "@wave/core";
-import { and, gt, inArray, sql } from "drizzle-orm";
+import { parseTrackId, type ListeningSums } from "@wave/core";
+import { sql } from "drizzle-orm";
 
 import { chunks } from "./chunks.ts";
 import type { LibraryDatabase } from "./database.ts";
-import * as schema from "./schema.ts";
-import { streamedTrack } from "./stats.ts";
+import { SONG_TOTALS } from "./songsMigration.ts";
 
-/** `play_totals`' columns, in the order `SUMMED` gives them. */
-const COLUMNS = sql`track_id, plays, counted_plays, listened_ms, counted_listened_ms,
-  last_played_at, last_counted_at, album_id`;
-
-/** Each played track's totals summed from its plays, as the triggers keep them. */
-const SUMMED = sql`
-  SELECT track_id, count(*), sum(CASE WHEN counted THEN 1 ELSE 0 END), sum(listened_ms),
-    sum(CASE WHEN counted THEN listened_ms ELSE 0 END), max(started_at),
-    max(CASE WHEN counted THEN started_at END), max(CASE WHEN counted THEN album_id END)
-  FROM play_events WHERE track_id IS NOT NULL GROUP BY track_id`;
+/** `song_totals`' columns, in the order `SONG_TOTALS` gives them. */
+const COLUMNS = sql`song_id, plays, counted_plays, listened_ms, counted_listened_ms,
+  last_played_at, last_counted_at`;
 
 /**
- * The tracks whose kept totals differ from their history, by id: none, unless
- * something wrote `play_totals` or `play_events` past the triggers. Reads the
- * whole history; for checks, not for screens.
+ * The songs whose kept totals differ from their history, by id: none, unless something wrote
+ * `song_totals` or `play_events` past the triggers. Reads the whole history; for checks, not for
+ * screens.
  */
-export const playTotalsDrift = (db: LibraryDatabase): number[] =>
+export const songTotalsDrift = (db: LibraryDatabase): number[] =>
   db
-    .all<{ trackId: number }>(
-      sql`WITH history AS (${SUMMED}), kept AS (SELECT ${COLUMNS} FROM play_totals)
-        SELECT track_id AS "trackId" FROM (SELECT * FROM kept EXCEPT SELECT * FROM history)
-        UNION SELECT track_id FROM (SELECT * FROM history EXCEPT SELECT * FROM kept)
+    .all<{ songId: number }>(
+      sql`WITH history AS (${sql.raw(SONG_TOTALS)}), kept AS (SELECT ${COLUMNS} FROM song_totals)
+        SELECT song_id AS "songId" FROM (SELECT * FROM kept EXCEPT SELECT * FROM history)
+        UNION SELECT song_id FROM (SELECT * FROM history EXCEPT SELECT * FROM kept)
         ORDER BY 1`,
     )
-    .map((row) => row.trackId);
+    .map((row) => row.songId);
 
-/** Sums every track's totals again from the history, as migration `0023_play_totals` first did. */
-export const rebuildPlayTotals = (db: LibraryDatabase): void => {
+/** Sums every song's totals again from the history, as migration `0086_songs` first did. */
+export const rebuildSongTotals = (db: LibraryDatabase): void => {
   db.transaction((tx) => {
-    tx.run(sql`DELETE FROM play_totals`);
-    tx.run(sql`INSERT INTO play_totals (${COLUMNS}) ${SUMMED}`);
+    tx.run(sql`DELETE FROM song_totals`);
+    tx.run(sql`INSERT INTO song_totals (${COLUMNS}) ${sql.raw(SONG_TOTALS)}`);
   });
 };
 
 /**
- * The whole history's listening, summed in one row (Core's
- * `summedListeningTotals` reads it): time listened over every play, counted
- * plays, songs with a counted play, the latest play; streamed plays included.
- * A song listened is one in the library, or a streamed song: one whose
- * streamed plays are a Library song's (`streamedTrack`) is that song, once.
- * Songs since removed keep their time and plays.
+ * The whole history's listening, summed in one row (Core's `summedListeningTotals` reads it):
+ * time listened over every play, counted plays, songs with a counted play, the latest play. A
+ * song listened is one with a file or a video it streams as (`song_aliases`), however many of
+ * either; a song gone from the Library keeps its time and plays.
  */
 export const listeningSums = (db: LibraryDatabase): ListeningSums =>
   db.get<ListeningSums>(sql`
-    WITH totals AS (
-      SELECT listened_ms, counted_plays, last_played_at FROM play_totals
-      UNION ALL
-      SELECT listened_ms, counted_plays, last_played_at FROM streamed_totals
-    ), streamed AS (
-      SELECT video_id,
-        ${streamedTrack(sql`streamed_totals.video_id`, sql`nullif(streamed_totals.recording_key, '')`)} AS track_id
-      FROM streamed_totals WHERE counted_plays > 0
-    ), listened AS (
-      SELECT play_totals.track_id AS song FROM play_totals JOIN tracks ON tracks.id = play_totals.track_id
-        WHERE play_totals.counted_plays > 0
-      UNION SELECT track_id FROM streamed WHERE track_id IS NOT NULL
-      UNION SELECT 'yt:' || video_id FROM streamed WHERE track_id IS NULL
-    )
     SELECT coalesce(sum(listened_ms), 0) AS "listenedMs",
       coalesce(sum(counted_plays), 0) AS "countedPlays",
-      (SELECT count(*) FROM listened) AS "songsListened",
+      coalesce(sum(counted_plays > 0 AND (
+        EXISTS (SELECT 1 FROM song_files AS f JOIN tracks ON tracks.id = f.track_id
+          WHERE f.song_id = song_totals.song_id)
+        OR EXISTS (SELECT 1 FROM song_aliases AS a WHERE a.song_id = song_totals.song_id
+          AND a.alias >= 'v:' AND a.alias < 'v;'))), 0) AS "songsListened",
       max(last_played_at) AS "lastPlayedAt"
-    FROM totals`);
+    FROM song_totals`);
 
 /**
- * Each of the songs [trackIds]' counted plays over all time, by queue track id
- * (a Library song's id, or `yt:` and a streamed song's video id); those never
- * counted are left out. A Library song's include the streamed plays that are
- * its own (`streamedTrack`), and a streamed song the Library has counts as
- * that Library song, streamed before or not (Core's `mergeCountedPlays`). What Smart Shuffle and a Magic Queue's seeds weigh songs
- * by. Reads the kept totals: a row per played song, never the play history.
+ * Each of the songs [trackIds]' counted plays over all time, by queue track id (a Library
+ * song's id, or `yt:` and a streamed song's video id); those never counted are left out. A
+ * queued file or video counts its song's plays, every one (#2468): a file and its stream are
+ * one song. What Smart Shuffle and a Magic Queue's seeds weigh songs by. Reads the kept totals:
+ * a row per song, never the play history.
  */
 export const songCountedPlays = (
   db: LibraryDatabase,
   trackIds: readonly string[],
 ): Map<string, number> => {
-  const wanted = new Set<number>();
-  const videos = new Set<string>();
+  const aliases = new Map<string, string>();
   for (const id of trackIds) {
     const ref = parseTrackId(id);
-    if (ref?.kind === "library") wanted.add(ref.id);
-    else if (ref?.kind === "yt") videos.add(ref.videoId);
+    if (ref?.kind === "library") aliases.set(id, `t:${ref.id}`);
+    else if (ref?.kind === "yt") aliases.set(id, `v:${ref.videoId}`);
   }
-  if (wanted.size === 0 && videos.size === 0) return new Map();
-  // Every streamed song's plays, and the Library song they're now, as listeningSums reads them.
-  const streamed = db.all<{ videoId: string; trackId: number | null; countedPlays: number }>(sql`
-    SELECT video_id AS "videoId", counted_plays AS "countedPlays",
-      ${streamedTrack(sql`streamed_totals.video_id`, sql`nullif(streamed_totals.recording_key, '')`)} AS "trackId"
-    FROM streamed_totals WHERE counted_plays > 0`);
-  // The Library song a queued video is when it was never streamed: a download played from its file.
-  const libraryVideos = new Map(
-    chunks([...videos]).flatMap((some) =>
+  if (aliases.size === 0) return new Map();
+  // A file's song by its file (`song_files`, which a song keeps), a video's by its alias.
+  const counted = new Map(
+    chunks([...new Set(aliases.values())]).flatMap((some) =>
       db
-        .select({ videoId: schema.tracks.videoId, id: sql<number>`min(${schema.tracks.id})` })
-        .from(schema.tracks)
-        .where(inArray(schema.tracks.videoId, some))
-        .groupBy(schema.tracks.videoId)
-        .all()
-        .map(({ videoId, id }) => [videoId!, id] as const),
+        .all<{ alias: string; countedPlays: number }>(
+          sql`WITH wanted AS (SELECT value AS alias FROM json_each(${JSON.stringify(some)}))
+          SELECT wanted.alias AS "alias", max(t.counted_plays) AS "countedPlays" FROM wanted
+          JOIN (
+            SELECT 't:' || f.track_id AS alias, f.song_id FROM song_files AS f
+              WHERE f.track_id IN (SELECT CAST(substr(alias, 3) AS integer) FROM wanted
+                WHERE alias LIKE 't:%')
+            UNION ALL
+            SELECT a.alias, a.song_id FROM song_aliases AS a
+              WHERE a.alias IN (SELECT alias FROM wanted WHERE alias LIKE 'v:%')
+          ) AS songs ON songs.alias = wanted.alias
+          JOIN song_totals AS t ON t.song_id = songs.song_id
+          GROUP BY wanted.alias`,
+        )
+        .map((row) => [row.alias, row.countedPlays] as const),
     ),
   );
-  for (const row of streamed) if (row.trackId !== null) wanted.add(row.trackId);
-  for (const id of libraryVideos.values()) wanted.add(id);
-  const library = chunks([...wanted]).flatMap((some) =>
-    db
-      .select({ id: schema.playTotals.trackId, countedPlays: schema.playTotals.countedPlays })
-      .from(schema.playTotals)
-      .where(inArray(schema.playTotals.trackId, some))
-      .all(),
-  );
-  const sums = { listenedMs: 0, latestPlayAt: 0 };
-  const merged = mergeCountedPlays({
-    library: library.map((row) => ({ ...row, ...sums })),
-    streamed: streamed.map((row) => ({ ...row, ...sums })),
-    libraryVideos,
-  });
   const plays = new Map<string, number>();
-  for (const id of trackIds) {
-    const count = merged.of(id)?.countedPlays ?? 0;
+  for (const [id, alias] of aliases) {
+    const count = counted.get(alias) ?? 0;
     if (count > 0) plays.set(id, count);
   }
   return plays;
 };
 
 /**
- * Each of the songs [ids]' counted plays, by song id; those never counted are
- * left out. What Discover's mixes draw their seeds by.
+ * Each of the Library songs [ids]' counted plays (their songs', #2468), by track id; those never
+ * counted are left out. What Discover's mixes draw their seeds by.
  */
 export const selectCountedPlays = (
   db: LibraryDatabase,
@@ -150,15 +116,12 @@ export const selectCountedPlays = (
     ids.length === 0
       ? []
       : db
-          .select({ id: schema.playTotals.trackId, plays: schema.playTotals.countedPlays })
-          .from(schema.playTotals)
-          .where(
-            and(
-              sql`${schema.playTotals.trackId} IN (SELECT value FROM json_each(${JSON.stringify(ids)}))`,
-              gt(schema.playTotals.countedPlays, 0),
-            ),
+          .all<{ id: number; plays: number }>(
+            sql`SELECT f.track_id AS "id", t.counted_plays AS "plays" FROM song_files AS f
+            JOIN song_totals AS t ON t.song_id = f.song_id
+            WHERE f.track_id IN (SELECT value FROM json_each(${JSON.stringify(ids)}))
+              AND t.counted_plays > 0
+            ORDER BY f.track_id`,
           )
-          .orderBy(schema.playTotals.trackId)
-          .all()
           .map(({ id, plays }) => [id, plays] as const),
   );

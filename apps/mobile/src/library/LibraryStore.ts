@@ -133,7 +133,6 @@ import {
   playedArtistSongsRead,
   playedArtistSongsSteps,
   keptArtistSongs,
-  streamedLibraryPlays,
   recapPlays,
   type PlayedArtist,
   type PlayedEntityLimits,
@@ -1449,11 +1448,6 @@ export class LibraryStore extends Context.Service<
     ) => Effect.Effect<PlayedEntityTotals["artists"], LibraryStoreError>;
     /** What the owner keeps (Library songs and playlists), for a light listener's follow suggestions. */
     readonly keptArtistSongs: Effect.Effect<KeptSongs<PlayedArtist>, LibraryStoreError>;
-    /**
-     * The all-time counted plays streamed of each Library song they are now
-     * (a download of the video, or the same recording), by its id.
-     */
-    readonly streamedLibraryPlays: Effect.Effect<ReadonlyMap<number, number>, LibraryStoreError>;
     readonly playedArtistSongs: (
       artistId: number,
       now: number,
@@ -2974,9 +2968,6 @@ const make = Effect.gen(function* () {
         (totals) => totals.artists,
       ),
     keptArtistSongs: attempt("read the artists of kept songs", (db) => keptArtistSongs(db)),
-    streamedLibraryPlays: attempt("sum up the Library songs' streamed plays", (db) =>
-      streamedLibraryPlays(db),
-    ),
     playedArtistSongs: (artistId, now) =>
       attemptStepped(
         "read the artist listening",

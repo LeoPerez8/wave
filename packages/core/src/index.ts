@@ -59,14 +59,7 @@ export {
   playBuckets,
 } from "./keptPlayTotals.ts";
 export type { KeptRange, KeptTotalsPlan } from "./keptPlayTotals.ts";
-export { mergeCountedPlays, mergeCountedPlaysSteps } from "./countedPlays.ts";
-export type {
-  CountedPlays,
-  LibraryPlaySums,
-  PlaySums,
-  PlaysToMerge,
-  StreamedPlaySums,
-} from "./countedPlays.ts";
+export type { PlaySums } from "./countedPlays.ts";
 export { formatDuration, formatRemaining, listDuration } from "./time.ts";
 export type { ListDurationText } from "./time.ts";
 export {

@@ -358,7 +358,8 @@ export const pendingGenreTracks = (
         p.last_counted_at AS "lastCountedAt"
       FROM tracks t
       JOIN albums a ON a.id = t.album_id
-      LEFT JOIN play_totals p ON p.track_id = t.id
+      LEFT JOIN song_files f ON f.track_id = t.id
+      LEFT JOIN song_totals p ON p.song_id = f.song_id
       LEFT JOIN genre_copies c ON c.copy = 'track:' || t.id
       LEFT JOIN genre_classifications g ON g.recording = c.recording
       WHERE t.path IS NOT NULL

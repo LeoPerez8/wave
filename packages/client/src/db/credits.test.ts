@@ -240,15 +240,19 @@ describe("credits", () => {
         .all(),
       [{ trackId: boyfriend }, { trackId: rings }],
     );
-    // The deleted collaboration's play counts for each of its artists.
+    // The deleted collaboration's play counts for each of its artists; with no file left, its
+    // song goes by its id, negated.
+    const deleted = -db.get<{ id: number }>(
+      sql`SELECT song_id AS "id" FROM song_files WHERE track_id = 999`,
+    ).id;
     assert.deepEqual(
       songListening(db)
         .map((song) => [song.trackId, song.artistIds])
         .toSorted(),
       [
         [boyfriend, [artist("Ariana Grande")?.id, artist("Social House")?.id]],
-        [999, [artist("Ariana Grande")?.id, artist("Social House")?.id]],
-      ],
+        [deleted, [artist("Ariana Grande")?.id, artist("Social House")?.id]],
+      ].toSorted(),
     );
     assert.deepEqual(
       artistPlayTotals(creditedPlayTotals(db, { from: null, to: 10 }))
