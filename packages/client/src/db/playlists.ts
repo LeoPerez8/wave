@@ -2365,17 +2365,22 @@ export const selectPlaylistPresence = (
   );
   // One bound value per batch (a JSON list), so a batch may be larger than `chunks`' default.
   const batches = <T>(values: ReadonlySet<T>): T[][] => chunks([...values], PRESENCE_BATCH);
+  // Library songs are counted where they're stored, a row per playlist (#2415): an artist's
+  // 2,000 songs in 60 playlists read back 60 rows, not every entry's key.
+  const counted = new Map<number, number>();
   for (const batch of batches(trackIds)) {
     const rows = db
       .select({
         playlistId: playlistItems.playlistId,
-        trackId: sql<number>`${playlistItems.trackId}`,
+        held: sql<number>`count(DISTINCT ${playlistItems.trackId})`,
       })
       .from(playlistItems)
       .where(and(inLivePlaylist, sql`${playlistItems.trackId} IN ${jsonList(batch)}`))
+      .groupBy(playlistItems.playlistId)
       .all();
-    for (const { playlistId, trackId } of rows) {
-      hold(playlistId, playlistSongKey({ source: "library", trackId }));
+    // Batches hold different songs, so their counts add up.
+    for (const { playlistId, held } of rows) {
+      counted.set(playlistId, (counted.get(playlistId) ?? 0) + held);
     }
   }
   const storedSongs = (where: SQL | undefined): void => {
@@ -2401,5 +2406,5 @@ export const selectPlaylistPresence = (
   for (const batch of batches(unsearchedTitles)) {
     storedSongs(sql`${storedUnsearchedTitle} IN ${jsonList(batch)}`);
   }
-  return playlistPresence(songs.map(playlistSongKey), held);
+  return playlistPresence(songs.map(playlistSongKey), held, counted);
 };

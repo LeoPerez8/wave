@@ -12,17 +12,25 @@ export interface PlaylistPresence {
  * same `planPlaylistSongs` skips by, so the card never promises what the tap
  * won't do. A key given twice counts once. [heldByPlaylist]: the subject's
  * keys each playlist holds (a collaborative one's entries from every member).
- * Playlists holding none are left out.
+ * [countedByPlaylist]: how many more of the subject's distinct songs each
+ * playlist holds, counted where they're stored (a Library song by its track
+ * id, #2415), so their keys are never read back; they are none of
+ * [heldByPlaylist]'s. Playlists holding none are left out.
  */
 export const playlistPresence = <Id>(
   subjectKeys: Iterable<string>,
   heldByPlaylist: ReadonlyMap<Id, Iterable<string>>,
+  countedByPlaylist: ReadonlyMap<Id, number> = new Map(),
 ): Map<Id, PlaylistPresence> => {
   const subject = new Set(subjectKeys);
-  const result = new Map<Id, PlaylistPresence>();
+  const presentIn = new Map<Id, number>(countedByPlaylist);
   for (const [id, held] of heldByPlaylist) {
-    let present = 0;
+    let present = presentIn.get(id) ?? 0;
     for (const key of new Set(held)) if (subject.has(key)) present += 1;
+    presentIn.set(id, present);
+  }
+  const result = new Map<Id, PlaylistPresence>();
+  for (const [id, present] of presentIn) {
     if (present > 0) result.set(id, { present, total: subject.size });
   }
   return result;
