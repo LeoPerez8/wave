@@ -22,6 +22,8 @@ import {
 import { type UpdateBucket, readHistory, releaseUpdate } from "./release.ts";
 
 export interface PromoteOptions extends UpdateBucket {
+  readonly withdrawn?: boolean;
+  readonly beforePublish?: () => Promise<void>;
   readonly channel: Channel;
   /** The release's version, as in `apps/mobile/package.json`. */
   readonly version: string;
@@ -151,7 +153,11 @@ export const promoteUpdate = async (options: PromoteOptions): Promise<string> =>
   }
 
   const latest = await bucket.read(latestKey(channel, target.runtimeVersion));
-  if (latest !== null && (JSON.parse(latest) as LatestUpdate).updateId === target.id) {
+  if (
+    !options.withdrawn &&
+    latest !== null &&
+    (JSON.parse(latest) as LatestUpdate).updateId === target.id
+  ) {
     throw new Error(`${channel}'s phones are already on ${version}.`);
   }
 
@@ -166,6 +172,7 @@ export const promoteUpdate = async (options: PromoteOptions): Promise<string> =>
     id,
     createdAt: new Date(now()).toISOString(),
   };
+  await options.beforePublish?.();
   await releaseUpdate(bucket, channel, update, { signingKey: privateKey, origin });
   return id;
 };

@@ -130,7 +130,23 @@ sealed record:
   (`publish-release.sh`, `PROVENANCE_FILE`), next to `wave-<version>.apk`. This is the durable
   copy.
 
-The over-the-air update is published only when `release-gate.ts verify-update` matches the
+On a versioned push to main, the Android job uploads its export and digest before Gradle.
+The read-only bundle gate checks the same source, scan, checks, native tests and notes as
+APK admission, plus the ti tag, runtime key and export digest. Only then does the ti
+Environment open for notes and a signed bundle. It checks the tag and downloaded bytes
+again. A missing early export falls back to publication after APK admission. A bundle
+alone never qualifies as a promotion or rollback target.
+
+The ti publishers and phone rollback share Actions concurrency group `rollback-ti`.
+Before changing the runtime pointer, the publisher saves it and the channel history in
+`updates/ti/publication.json` with the workflow run ID and export digest. A later run
+supersedes older writers. The APK job checks ownership, runtime and digest before moving
+the rolling build and confirms the bundle after attaching the sealed APK. Only then can
+pruning remove old files. A failed build restores the previous pointer and history. If
+cleanup is interrupted the next writer recovers first. Notes and downloaded copies can
+remain. Rollback re-signs the verified target even when recovery restored its pointer.
+
+For tags and the fallback path, the over-the-air update is published only when `release-gate.ts verify-update` matches the
 downloaded update folder to `updateSha256`. A mismatch or an empty digest skips the update and
 leaves the GitHub Release as published, like the other post-release steps.
 

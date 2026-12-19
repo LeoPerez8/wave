@@ -10,6 +10,7 @@
 import { readFileSync } from "node:fs";
 import { isChannel } from "../src/layout.ts";
 import { promoteUpdate } from "../src/promote.ts";
+import { prepareTiRollback } from "../src/tiPublication.ts";
 import { wranglerBucket } from "./bucket.ts";
 
 const {
@@ -50,13 +51,17 @@ if (!token || !account) {
     }
   }
   try {
+    const bucket = wranglerBucket();
     const id = await promoteUpdate({
       channel,
       version,
       provenance,
       allowUnrecorded: allowUnrecorded === "true",
       signingKey,
-      ...wranglerBucket(),
+      ...bucket,
+      ...(channel === "ti"
+        ? await prepareTiRollback(bucket, Number(process.env["GITHUB_RUN_ID"]))
+        : {}),
     });
     console.log(`${channel} now gives its phones ${version}, as update ${id}.`);
   } catch (error) {

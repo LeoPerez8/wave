@@ -1,3 +1,4 @@
+import { prepareTiRollback, tiPublication } from "./tiPublication.ts";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
@@ -871,6 +872,36 @@ describe("publishUpdate", () => {
 });
 
 describe("promoteUpdate", () => {
+  it("a rollback during a new runtime build checks the sealed history before withdrawing the export", async () => {
+    const storage = memoryStorage();
+    await release(storage, "1.0.0-ti");
+    await tiPublication(storage, 1, "start", "native-b", "digest");
+    const early = await release(storage, "1.0.1-ti", { runtimeVersion: "native-b", pending: true });
+    const rollback = await prepareTiRollback(storage, 2);
+    await assert.rejects(promote(storage, "1.0.1-ti", rollback));
+    await tiPublication(storage, 1, "check", "native-b", "digest");
+    const next = { "expo-runtime-version": "native-b" };
+    assert.equal((await manifestOf(await askFor(storage, next))).id, early);
+    const id = await promote(storage, "1.0.0-ti", rollback);
+    assert.equal((await manifestOf(await askFor(storage))).id, id);
+    assert.equal((await askFor(storage, next)).status, 204);
+    await assert.rejects(tiPublication(storage, 1, "check", "native-b", "digest"));
+  });
+
+  it("reissues the sealed release after an incomplete APK even to phones on the early bundle", async () => {
+    const storage = memoryStorage();
+    await release(storage, "1.0.0-ti");
+    await tiPublication(storage, 1, "start", "native-a", "digest");
+    const early = await release(storage, "1.0.1-ti", { pending: true });
+    await tiPublication(storage, 1, "abort");
+    const rollback = await prepareTiRollback(storage, 2);
+    const id = await promote(storage, "1.0.0-ti", rollback);
+    const current = await manifestOf(await askFor(storage, { "expo-current-update-id": early }));
+    assert.equal(current.id, id);
+    assert.equal(current.extra.expoClient.version, "1.0.0-ti");
+    await assert.rejects(tiPublication(storage, 1, "finish", "native-a", "digest"));
+  });
+
   it("moves a channel's phones to the earlier version's bundle, as a newer update", async () => {
     const storage = memoryStorage();
     await release(storage, "1.0.0-ti");
@@ -1266,6 +1297,7 @@ esac
             CLOUDFLARE_API_TOKEN: "token",
             CLOUDFLARE_ACCOUNT_ID: "account",
             WAVE_UPDATE_CHANNEL: "ti",
+            GITHUB_RUN_ID: "100",
             ...env,
           },
           windowsHide: true,

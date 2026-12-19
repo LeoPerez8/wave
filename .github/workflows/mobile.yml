@@ -158,6 +158,7 @@ jobs:
           node - "$SHARED" > "$RUNNER_TEMP/needs.json" <<'NODE'
           const shared = JSON.parse(process.argv[2]);
           const env = process.env;
+          if (["failure", "cancelled"].includes(shared["publish-bundle"]?.result)) throw new Error("Early publication failed");
           shared.android = {
             result: env.ANDROID_RESULT,
             outputs: {
@@ -197,6 +198,7 @@ jobs:
   # whichever app gets there first creates it (scripts/ci/publish-release.sh).
   release:
     name: Publish versioned release
+    concurrency: ${{ (github.ref == 'refs/heads/main' || endsWith(inputs.release_tag, '-ti')) && 'rollback-ti' || 'rollback-main' }}
     needs: [release-gate]
     if: >-
       ${{ !cancelled() && needs.release-gate.result == 'success' &&
@@ -211,6 +213,7 @@ jobs:
     permissions:
       contents: write
     env:
+      EARLY: ${{ fromJSON(inputs.evidence)['publish-bundle'].outputs.published == 'true' }}
       UPDATES_CONFIGURED: ${{ secrets.CLOUDFLARE_API_TOKEN != '' && secrets.CLOUDFLARE_ACCOUNT_ID != '' && secrets.UPDATES_SIGNING_KEY != '' }}
     steps:
       - name: Check the patch notes
@@ -351,6 +354,15 @@ jobs:
           path: ${{ runner.temp }}/release/${{ inputs.android_apk }}
           retention-days: 14
 
+      - name: Check ownership before moving any ti release
+        if: inputs.android_update_channel == 'ti' && env.UPDATES_CONFIGURED == 'true' && inputs.release_tag != ''
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WAVE_RUNTIME_VERSION: ${{ inputs.android_runtime_version }}
+          DIGEST: ${{ inputs.android_update_sha256 }}
+        run: node apps/updates/scripts/ti-publication.ts "${{ env.EARLY == 'true' && 'check' || 'claim' }}"
+
       # A rolling prerelease per channel gives a stable link that installs straight from the
       # phone's browser: ti-latest moves on every push to main, latest with every promotion.
       - name: Move the ti test build
@@ -397,12 +409,24 @@ jobs:
           cp "$RUNNER_TEMP/release/$APK_NAME" "$RUNNER_TEMP/wave-latest.apk"
           gh release upload latest "$RUNNER_TEMP/wave-latest.apk" --clobber
 
+      - name: Confirm the pending bundle only after attaching the sealed APK
+        if: env.EARLY == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WAVE_RUNTIME_VERSION: ${{ inputs.android_runtime_version }}
+          DIGEST: ${{ inputs.android_update_sha256 }}
+          URL: ${{ steps.published.outputs.url }}
+        run: |
+          test -n "$URL"
+          node apps/updates/scripts/ti-publication.ts finish
+
       # After the release, so phones never get a version that has none: publish-release.sh answers
       # no url when it published nothing (a moved tag). None of these can fail the release: without
       # the secrets the last one says so and publishes nothing.
       # The notes go before the update, so a phone that gets it finds its notes.
       - name: Publish the release notes
-        if: steps.published.outputs.url != ''
+        if: env.EARLY != 'true' && steps.published.outputs.url != ''
         continue-on-error: true
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -429,7 +453,7 @@ jobs:
         run: WAVE_APK_PATH="$RUNNER_TEMP/release/$APK_NAME" node apps/updates/scripts/publish-apk.ts
 
       - name: Fetch the over-the-air update
-        if: env.UPDATES_CONFIGURED == 'true' && steps.published.outputs.url != ''
+        if: env.EARLY != 'true' && env.UPDATES_CONFIGURED == 'true' && steps.published.outputs.url != ''
         continue-on-error: true
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
@@ -439,7 +463,7 @@ jobs:
       # Phones get only the update the gate admitted, exported from the release source.
       - name: Check the update against the gate's record
         id: update_admitted
-        if: env.UPDATES_CONFIGURED == 'true' && steps.published.outputs.url != ''
+        if: env.EARLY != 'true' && env.UPDATES_CONFIGURED == 'true' && steps.published.outputs.url != ''
         continue-on-error: true
         run: node scripts/ci/release-gate.ts verify-update "$RUNNER_TEMP/provenance/provenance.json" "$RUNNER_TEMP/update"
 
@@ -453,3 +477,33 @@ jobs:
           WAVE_UPDATE_CHANNEL: ${{ inputs.android_update_channel }}
           WAVE_RUNTIME_VERSION: ${{ inputs.android_runtime_version }}
         run: node apps/updates/scripts/publish.ts "$RUNNER_TEMP/update"
+
+  recover-bundle:
+    needs: [release-gate, release]
+    if: >-
+      ${{ always() && github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      inputs.release_tag != '' && needs.release.result != 'success' &&
+      fromJSON(inputs.evidence)['publish-bundle'].result != 'skipped' }}
+    environment: ti
+    concurrency: rollback-ti
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          ref: ${{ inputs.source_sha }}
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/ci
+            apps/updates
+
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - name: Withdraw this run's incomplete update
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: node apps/updates/scripts/ti-publication.ts abort

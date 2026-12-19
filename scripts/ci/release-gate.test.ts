@@ -6,7 +6,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { admitRelease, desktopPromotion, verifyDesktopPublished } from "./release-gate.ts";
+import {
+  admitBundle,
+  admitRelease,
+  desktopPromotion,
+  verifyDesktopPublished,
+} from "./release-gate.ts";
 
 const gate = fileURLToPath(new URL("./release-gate.ts", import.meta.url));
 const run = (args: string[], env: Record<string, string> = {}) =>
@@ -506,4 +511,17 @@ describe("a published release's record", () => {
     assert.notEqual(missing.status, 0);
     assert.match(missing.stderr, /no provenance record/);
   });
+});
+
+it("admits only a checked ti export before Gradle finishes", () => {
+  const { android, ...checks } = healthy();
+  const candidate = { ...android.outputs, update_sha256: BUNDLE };
+  assert.equal(admitBundle(checks, candidate, BUNDLE).runtimeVersion, KEY);
+  assert.throws(() => admitBundle(checks, candidate, APK));
+  assert.throws(() => admitBundle(checks, { ...candidate, source: EVENT }, BUNDLE));
+  checks.checks.outputs.release_tag = "v1.3.0";
+  assert.throws(() => admitBundle(checks, candidate, BUNDLE));
+  checks.checks.outputs.release_tag = "v1.3.0-ti";
+  checks["native-tests"].result = "failure";
+  assert.throws(() => admitBundle(checks, candidate, BUNDLE));
 });

@@ -34,6 +34,7 @@ if (!token || !account) {
 } else {
   const id = await publishUpdate({
     dir,
+    pending: process.env["WAVE_PENDING"] === "true",
     channel,
     runtimeVersion,
     appConfig: JSON.parse(readFileSync(join(dir, "expo-config.json"), "utf8")),
