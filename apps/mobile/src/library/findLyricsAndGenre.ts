@@ -15,6 +15,7 @@ import {
   writeLibraryLookupSummary,
   type LibraryLookupSummary,
   songsToFix,
+  type HealthRunEnd,
   type SongTagOutcome,
   tagLookupsToast,
   type TagLookupStop,
@@ -31,6 +32,7 @@ import { persistedSetting } from "@/lib/persistedSetting";
 import { appLog } from "@/log/appLog";
 import { WaveLibraryLookup } from "@/native/waveLibraryLookup";
 import { showToast } from "@/overlay/toast";
+import { router } from "@/lib/timingRouter";
 
 import { LibraryStore } from "./LibraryStore";
 
@@ -70,11 +72,36 @@ export type FixSongsRunState =
   | { readonly status: "idle" }
   | { readonly status: "running"; readonly done: number; readonly total: number };
 
-const runState = makeExternalStore<FixSongsRunState>({ status: "idle" });
+/** The run's progress as Settings and Library health show it. */
+export const fixSongsRun = makeExternalStore<FixSongsRunState>({ status: "idle" });
+const runState = fixSongsRun;
 
 /** The Fix Songs run's progress; re-renders as songs are done. */
 export const useFixSongsRun = (): FixSongsRunState =>
   useSyncExternalStore(runState.subscribe, runState.get);
+
+const runEndListeners = new Set<(end: HealthRunEnd) => void>();
+
+/**
+ * Calls [listener] as each Fix Songs run ends, wherever it started, with how it ended (Library
+ * Health counts again, and says what was looked up or where it stopped). Returns how to stop.
+ */
+export const onFixSongsRunEnd = (listener: (end: HealthRunEnd) => void): (() => void) => {
+  runEndListeners.add(listener);
+  return () => {
+    runEndListeners.delete(listener);
+  };
+};
+
+/** How [outcome] ended, as Library Health reads it. */
+const runEnd = (outcome: RunOutcome | null): HealthRunEnd =>
+  outcome === null || outcome.error !== undefined
+    ? "failed"
+    : outcome.stop === undefined
+      ? "done"
+      : outcome.stop.stopped === "unreachable"
+        ? "unreachable"
+        : "cancelled";
 
 /** Shows how far [run] is in Settings and in the notification. */
 const showProgress = (run: FixRun): void => {
@@ -214,16 +241,20 @@ const startRun = async (
   askForNotifications();
   runState.set({ status: "running", done: 0, total: 0 });
   let summary: LibraryLookupSummary;
+  let outcome: RunOutcome | null = null;
   try {
     const { title, detail } = libraryLookupProgress(0, 0, currentLocalisation().strings);
     WaveLibraryLookup.start(title, detail);
     const added = join(run, await pick());
     appLog("info", TAG, `Fix Songs started on ${added} songs from ${from}`);
-    summary = summarize(run, await fixAll(run));
+    outcome = await fixAll(run);
+    summary = summarize(run, outcome);
   } catch (error) {
     summary = failedSummary(error);
   }
   runState.set({ status: "idle" });
+  const end = runEnd(outcome);
+  for (const listener of runEndListeners) listener(end);
   fixRun = null;
   appLog("info", TAG, `Fix Songs ended: ${summary.toast}`);
   unseenSummary.set(summary);
@@ -290,7 +321,11 @@ const showUnseenFixSongsSummary = async (): Promise<void> => {
   if (summary === null || showingSummary || AppState.currentState !== "active") return;
   showingSummary = true;
   try {
-    await showToast(summary.toast);
+    // See opens Library health, where what wasn't found is counted and can be left as is.
+    await showToast(summary.toast, {
+      label: currentLocalisation().strings.libraryHealth.actions.see,
+      run: () => router.push("/settings/library-health"),
+    });
   } finally {
     showingSummary = false;
   }

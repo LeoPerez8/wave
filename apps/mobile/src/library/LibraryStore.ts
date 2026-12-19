@@ -519,6 +519,8 @@ import {
 import {
   selectKnownFiles,
   selectLibraryLookupSongs,
+  selectLibraryHealthSongs,
+  selectDuplicateCopyDetails,
   markVideoAlbumNotFound,
   selectPlayableSongs,
   selectPlayableSongIds,
@@ -793,6 +795,19 @@ export class LibraryStore extends Context.Service<
      * whether it has lyrics, for the whole-Library run.
      */
     readonly listLibraryLookupSongs: Effect.Effect<readonly LibraryLookupSong[], LibraryStoreError>;
+    /** Every Library file as Library health counts it (Core's `libraryHealth`). */
+    readonly listLibraryHealthSongs: Effect.Effect<
+      ReturnType<typeof selectLibraryHealthSongs>,
+      LibraryStoreError
+    >;
+    /** The Library files [ids] as Library health counts them: songs a Fix Songs run just wrote. */
+    readonly libraryHealthSongsWithIds: (
+      ids: readonly number[],
+    ) => Effect.Effect<ReturnType<typeof selectLibraryHealthSongs>, LibraryStoreError>;
+    /** The plays, star and playlists of the Tracks [ids]: a duplicate's copies. */
+    readonly duplicateCopyDetails: (
+      ids: readonly number[],
+    ) => Effect.Effect<ReturnType<typeof selectDuplicateCopyDetails>, LibraryStoreError>;
     /**
      * The songs whose genre tag has several values, with every value (the
      * Library files them under the first): what Genre mixes count.
@@ -2549,6 +2564,14 @@ const make = Effect.gen(function* () {
     songsWithIds: (ids) => attempt("read songs", (db) => selectSongsWithIds(db, ids)),
 
     listLibraryLookupSongs: attempt("list songs to look up", (db) => selectLibraryLookupSongs(db)),
+
+    listLibraryHealthSongs: attempt("count Library health", (db) => selectLibraryHealthSongs(db)),
+
+    libraryHealthSongsWithIds: (ids) =>
+      attempt("count Library health again", (db) => selectLibraryHealthSongs(db, ids)),
+
+    duplicateCopyDetails: (ids) =>
+      attempt("read duplicate copies", (db) => selectDuplicateCopyDetails(db, ids)),
 
     listSongGenres: attempt("list song genres", (db) => selectSongGenres(db)),
 

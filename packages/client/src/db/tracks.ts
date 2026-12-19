@@ -395,6 +395,94 @@ export const selectLibraryLookupSongs = (db: LibraryDatabase) => {
 };
 
 /**
+ * Every Library file as Library health counts it (Core's `libraryHealth`): what Fix Songs reads
+ * (`selectLibraryLookupSongs`) plus its Track, album, recording key, bitrate and size; with
+ * [ids], only those Tracks (a Fix Songs run just wrote them).
+ */
+export const selectLibraryHealthSongs = (db: LibraryDatabase, ids?: readonly number[]) => {
+  if (ids !== undefined)
+    return chunks(ids).flatMap((some) => healthSongs(db, inArray(schema.tracks.id, some)));
+  return healthSongs(db);
+};
+
+const healthSongs = (db: LibraryDatabase, only?: SQL) => {
+  const { tracks, artists, albums, genres, artwork } = schema;
+  return db
+    .select({
+      id: tracks.id,
+      path: filePath,
+      title: tracks.title,
+      artist: tracks.artistCredit,
+      album: albums.title,
+      albumId: tracks.albumId,
+      durationMs: tracks.durationMs,
+      genre: genres.name,
+      hasLyrics: tracks.hasLyrics,
+      trackNumber: tracks.trackNumber,
+      year: tracks.year,
+      explicit: tracks.explicit,
+      thumbPath: artwork.thumbPath,
+      recordingKey: tracks.recordingKey,
+      bitrateKbps: tracks.bitrateKbps,
+      sizeBytes: tracks.sizeBytes,
+      albumless: sql.raw(albumlessSql(`"albums"."title"`, `"tracks"`)) as SQL<
+        "song" | "video" | null
+      >,
+    })
+    .from(tracks)
+    .innerJoin(artists, eq(tracks.artistId, artists.id))
+    .innerJoin(albums, eq(tracks.albumId, albums.id))
+    .leftJoin(genres, eq(tracks.genreId, genres.id))
+    .leftJoin(artwork, eq(tracks.artworkHash, artwork.hash))
+    .where(only === undefined ? hasFile : and(hasFile, only))
+    .orderBy(...BY_TITLE)
+    .all();
+};
+
+/**
+ * The plays, star and playlists (by id and name) of the Tracks [ids]: what a duplicate's copy
+ * shows and what the copy that stays takes over (Core's `bestCopy`).
+ */
+export const selectDuplicateCopyDetails = (db: LibraryDatabase, ids: readonly number[]) => {
+  const rows: {
+    id: number;
+    plays: number;
+    favorite: number;
+    playlists: string | null;
+  }[] = [];
+  for (const some of chunks(ids))
+    rows.push(
+      ...db
+        .select({
+          id: schema.tracks.id,
+          plays: sql<number>`(SELECT count(*) FROM play_events WHERE play_events.track_id = tracks.id)`,
+          favorite: sql<number>`EXISTS (SELECT 1 FROM favorites
+            WHERE favorites.track_id = tracks.id AND favorites.deleted = 0)`,
+          playlists: sql<
+            string | null
+          >`(SELECT group_concat(playlists.id || char(30) || playlists.name, char(31))
+            FROM playlists WHERE playlists.id IN (SELECT DISTINCT playlist_items.playlist_id
+            FROM playlist_items WHERE playlist_items.track_id = tracks.id AND playlist_items.deleted = 0))`,
+        })
+        .from(schema.tracks)
+        .where(inArray(schema.tracks.id, some))
+        .all(),
+    );
+  return rows.map(({ id, plays, favorite, playlists }) => ({
+    id,
+    plays,
+    favorite: Boolean(favorite),
+    playlists: (playlists ?? "")
+      .split("\u001f")
+      .filter((entry) => entry !== "")
+      .map((entry) => {
+        const [playlistId = "0", name = ""] = entry.split("\u001e");
+        return { id: Number(playlistId), name };
+      }),
+  }));
+};
+
+/**
  * The indexed files under [roots], for an incremental scan to skip the
  * unchanged ones, with the length and artist credit that tell a voice note
  * (Core's `isVoiceNoteOrRecording`).

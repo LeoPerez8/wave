@@ -97,7 +97,8 @@ export type MenuAction =
   | "addedBy"
   | "playlistStatus"
   | "lyrics"
-  | "repeat";
+  | "repeat"
+  | "leaveAsIs";
 
 /**
  * Each action's one icon, the same in every menu that offers it and on the
@@ -106,6 +107,8 @@ export type MenuAction =
  */
 export const ACTION_ICONS: { readonly [A in MenuAction]: ActionIcon } = {
   addedBy: IconUser,
+  // Library health's Leave as Is: the problem set aside, the file untouched.
+  leaveAsIs: IconCircleCheck,
   applyLook: IconCheck,
   updateLook: IconRefresh,
   renameLook: IconPencil,
