@@ -1,11 +1,11 @@
 /**
  * The artists and albums of deleted songs that their kept credits lost, recovered once by the
- * migration that keeps them from now on (`0085_left_credits`, #2449). Before it, deleting an
+ * migration that keeps them from now on (`0085_left_credits`, #2464). Before it, deleting an
  * artist's or album's last songs (to download them again, say) dropped the deleted songs'
  * `deleted_track_artists` links to the artist and left their plays' `album_id` naming an album
  * that was gone, so those plays counted for no one, even once the artist or album was back.
  */
-import { creditSplitter, identityKey } from "@wave/core";
+import { creditSplitter, identityKey, UNKNOWN_ALBUM } from "@wave/core";
 import { sql } from "drizzle-orm";
 import type { LibraryDatabase } from "./database.ts";
 
@@ -19,30 +19,53 @@ const deletedSongs = <Row>(db: LibraryDatabase, columns: string, where: string):
     GROUP BY p.track_id`),
   );
 
+/** The artists each deleted song still credits (`deleted_track_artists`): keys and places. */
+const keptLinks = (db: LibraryDatabase) => {
+  const links = new Map<number, { keys: Set<string>; positions: Set<number> }>();
+  for (const row of db.all<{ track: number; key: string; position: number }>(
+    sql`SELECT d.track_id AS "track", a.key AS "key", d.position AS "position"
+      FROM deleted_track_artists AS d JOIN artists AS a ON a.id = d.artist_id`,
+  )) {
+    const kept = links.get(row.track) ?? { keys: new Set(), positions: new Set() };
+    kept.keys.add(row.key);
+    kept.positions.add(row.position);
+    links.set(row.track, kept);
+  }
+  return links;
+};
+
 /**
- * Gives each deleted song left with no artist the artists its latest play's snapshot credits,
- * split by the Library's artists as a pulled play is: to the artist in the Library with each
- * one's key, else into `left_artist_credits` until an artist with that key comes. A song
- * whose plays kept no credit (from before Wave kept snapshots) stays without.
+ * Gives each deleted song the artists its latest play's snapshot credits that it lost, split as
+ * the Library splits a song's credit: to the artist in the Library with each one's key, else
+ * into `left_artist_credits` until an artist with that key comes. A lost artist keeps its
+ * place in the credit unless an artist the song kept holds it. A song still crediting an artist
+ * its snapshot doesn't name (retagged since that play) is left as it is, and so is a song whose
+ * plays kept no credit (from before Wave kept snapshots).
  */
 const recoverArtists = (db: LibraryDatabase): void => {
   const songs = deletedSongs<{ track: number; credit: string }>(
     db,
     `json_extract(p.snapshot, '$.artist') AS "credit"`,
-    `json_extract(p.snapshot, '$.artist') <> ''
-      AND NOT EXISTS (SELECT 1 FROM deleted_track_artists WHERE track_id = p.track_id)
-      AND NOT EXISTS (SELECT 1 FROM left_artist_credits WHERE track_id = p.track_id)`,
+    `json_extract(p.snapshot, '$.artist') <> ''`,
   );
   if (songs.length === 0) return;
-  const split = creditSplitter(
-    db.all<{ name: string }>(sql`SELECT name AS "name" FROM artists`).map((row) => row.name),
-  );
+  const links = keptLinks(db);
+  const known = db
+    .all<{ name: string }>(sql`SELECT name AS "name" FROM artists`)
+    .map((row) => row.name);
   for (const { track, credit } of songs) {
-    const keys = [...new Set(split(credit).map(identityKey))];
-    keys.forEach((key, position) =>
+    // As the Library split the credit: whole, unless a name in it is an artist on its own.
+    const keys = [...new Set(creditSplitter([...known, credit])(credit).map(identityKey))];
+    const kept = links.get(track) ?? { keys: new Set<string>(), positions: new Set<number>() };
+    if ([...kept.keys].some((key) => !keys.includes(key))) continue;
+    const taken = new Set(kept.positions);
+    keys.forEach((key, position) => {
+      if (kept.keys.has(key)) return;
+      const at = taken.has(position) ? Math.max(...taken) + 1 : position;
+      taken.add(at);
       db.run(sql`INSERT OR IGNORE INTO left_artist_credits (track_id, position, artist_key)
-        VALUES (${track}, ${position}, ${key})`),
-    );
+        VALUES (${track}, ${at}, ${key})`);
+    });
   }
   db.run(sql`INSERT OR IGNORE INTO deleted_track_artists (track_id, artist_id, position)
     SELECT l.track_id, a.id, l.position FROM left_artist_credits AS l
@@ -50,9 +73,14 @@ const recoverArtists = (db: LibraryDatabase): void => {
   db.run(sql`DELETE FROM left_artist_credits WHERE artist_key IN (SELECT key FROM artists)`);
 };
 
-/** The album key (Core's `albumKey`) a recording key (Core's `recordingKey`) starts with. */
-const albumKeyOf = (recordingKey: string): string =>
-  recordingKey.split("\u001f").slice(0, 2).join("\u001f");
+/**
+ * The album key (Core's `albumKey`) a recording key (Core's `recordingKey`) starts with. A song
+ * with no album tag keys on an empty title, where the Library files it under `UNKNOWN_ALBUM`.
+ */
+const albumKeyOf = (recordingKey: string): string => {
+  const [title = "", albumArtist = ""] = recordingKey.split("\u001f");
+  return `${title === "" ? identityKey(UNKNOWN_ALBUM) : title}\u001f${albumArtist}`;
+};
 
 /**
  * Points each deleted song's plays whose album is gone at the album in the Library with the

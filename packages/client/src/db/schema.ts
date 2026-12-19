@@ -863,6 +863,10 @@ export const playEvents = sqliteTable(
     ),
     index("play_events_video_idx").on(t.videoId),
     index("play_events_track_idx").on(t.trackId),
+    // A deleted song's plays, which an album coming back takes again (migration 0085).
+    index("play_events_album_idx")
+      .on(t.albumId)
+      .where(sql`${t.albumId} IS NOT NULL`),
     index("play_events_started_at_idx").on(t.startedAt),
     index("play_events_history_idx")
       .on(sql`${t.startedAt} DESC`, sql`${t.id} DESC`)

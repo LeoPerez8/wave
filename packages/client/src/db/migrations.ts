@@ -3,8 +3,8 @@
  * (`{ journal, migrations: { m0000 } }`), consumed by
  * `drizzle-orm/expo-sqlite/migrator`. Each migration must match `schema.ts`.
  * Never edit a migration that has shipped; add a new one. A migration whose
- * data SQL alone can't move runs its step in `before`, in the same
- * transaction, just ahead of its statements (`migrateDatabase`).
+ * data SQL alone can't move runs a step from `steps`, in the same transaction,
+ * just before or just after its statements (`migrateDatabase`).
  */
 
 import type { LibraryDatabase } from "./database.ts";
@@ -1810,7 +1810,7 @@ const m0084 = "DROP TABLE streamed_songs;";
 // A deleted song's plays kept their credits only while each artist stayed in the Library:
 // deleting an artist's last songs (to download them again) took the credits with it, and the
 // album its plays kept too. Each now waits under its artist's or album's key, and goes back to
-// the artist or album that comes back with that key (#2449). A deleted song whose album left
+// the artist or album that comes back with that key (#2464). A deleted song whose album left
 // now counts for its artists alone, so the kept totals credit every deleted song again.
 const m0085 = `
 CREATE TABLE \`left_artist_credits\` (
@@ -1829,6 +1829,8 @@ CREATE TABLE \`left_albums\` (
 --> statement-breakpoint
 CREATE INDEX \`left_albums_key_idx\` ON \`left_albums\` (\`key\`);
 --> statement-breakpoint
+CREATE INDEX \`play_events_album_idx\` ON \`play_events\` (\`album_id\`) WHERE \`album_id\` IS NOT NULL;
+--> statement-breakpoint
 CREATE TRIGGER park_artist_credits BEFORE DELETE ON artists BEGIN
   INSERT OR IGNORE INTO left_artist_credits (track_id, position, artist_key)
     SELECT track_id, position, old.key FROM deleted_track_artists WHERE artist_id = old.id;
@@ -1841,7 +1843,8 @@ WHEN EXISTS (SELECT 1 FROM left_artist_credits WHERE artist_key = new.key) BEGIN
   DELETE FROM left_artist_credits WHERE artist_key = new.key;
 END;
 --> statement-breakpoint
-CREATE TRIGGER park_album AFTER DELETE ON albums BEGIN
+CREATE TRIGGER park_album AFTER DELETE ON albums
+WHEN EXISTS (SELECT 1 FROM play_events WHERE album_id = old.id) BEGIN
   INSERT OR REPLACE INTO left_albums (id, key) VALUES (old.id, old.key);
 END;
 --> statement-breakpoint
@@ -1859,19 +1862,17 @@ UPDATE played_songs SET state = 1 WHERE state = 2 AND track_id IS NOT NULL
 /** A migration's step, run in its transaction. */
 type Step = (db: LibraryDatabase) => void;
 
-/** The steps a migration runs ahead of its statements, by its tag. */
-const before: Readonly<Record<string, Step>> = {
-  "0084_stream_history": recoverStreams,
-};
-
-/** The steps a migration runs after its statements, by its tag. */
-const after: Readonly<Record<string, Step>> = {
-  "0085_left_credits": recoverLeftCredits,
+/**
+ * The steps a migration runs, by its tag: `before` its statements (to read what they drop) and
+ * `after` them (to fill what they create).
+ */
+const steps: Readonly<Record<string, { readonly before?: Step; readonly after?: Step }>> = {
+  "0084_stream_history": { before: recoverStreams },
+  "0085_left_credits": { after: recoverLeftCredits },
 };
 
 export default {
-  before,
-  after,
+  steps,
   journal: {
     entries: [
       { idx: 0, when: 1_791_806_400_000, tag: "0000_library", breakpoints: true },
