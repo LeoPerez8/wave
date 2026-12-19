@@ -98,10 +98,11 @@ const albumSongs = async (
   return album === null ? null : { id, songs: album.tracks };
 };
 
+const pad = (value: number) => String(value).padStart(2, "0");
+
 /** [ms]'s local day as Deezer dates a release: `2026-12-12`. */
 const isoDay = (ms: number): string => {
   const date = new Date(ms);
-  const pad = (value: number) => String(value).padStart(2, "0");
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 };
 

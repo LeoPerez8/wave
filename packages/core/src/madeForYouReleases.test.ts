@@ -115,9 +115,10 @@ test("releases are newest first (tie: the key), each one's songs in album order"
   assert.equal(songs[0]!.release?.releasedAt, at(12, 15));
 });
 
+const titles = (count: number, prefix: string) =>
+  Array.from({ length: count }, (_, index) => `${prefix}${index + 1}`);
+
 test("the list stops at 50 songs, in the middle of an album", () => {
-  const titles = (count: number, prefix: string) =>
-    Array.from({ length: count }, (_, index) => `${prefix}${index + 1}`);
   const releases = [
     release("new", "2026-12-16", { ytMusic: streamed("new", ...titles(30, "N")) }),
     release("old", "2026-12-01", { ytMusic: streamed("old", ...titles(30, "O")) }),
