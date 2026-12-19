@@ -12,6 +12,7 @@ import {
   type MissingTrack,
   type MenuSoundGaps,
 } from "@wave/core";
+import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { AppState } from "react-native";
@@ -515,9 +516,9 @@ export const useFavoriteEntries = (
   );
 
 /**
- * When each favorite last played, for Favorites' Last played: re-read after each play (its
- * group by runs only while that sort is chosen). The store keeps the result, so opening
- * Favorites again reads nothing.
+ * When each favorite last played, for Favorites' Last played: re-read after each play, and
+ * only while that sort is chosen. The store keeps the history's part (`favoritePlays`), so it
+ * reads the history again only after a counted play ended or plays came in.
  */
 const favoritePlaysQuery = storeQuery(
   "favoritePlays",
@@ -525,9 +526,23 @@ const favoritePlaysQuery = storeQuery(
   (store) => store.favoritePlays,
 );
 
-/** Favorites' plays (`favoritePlaysQuery`); undefined while loading or while not [active]. */
-export const useFavoritePlays = (active: boolean): FavoritePlays | undefined =>
-  useLibraryQuery<FavoritePlays | undefined>(active ? favoritePlaysQuery : null, undefined);
+/** The store's last `favoritePlays`, without waiting: undefined before the app's services are up. */
+const keptFavoritePlays = (): FavoritePlays | undefined => {
+  const services = appRuntime.cachedContext;
+  return services === undefined
+    ? undefined
+    : Context.get(services, LibraryStore).keptFavoritePlays();
+};
+
+/**
+ * Favorites' plays (`favoritePlaysQuery`); undefined while not [active]. Until the read
+ * answers, the store's last result stands (`keptFavoritePlays`), so Favorites opens in the
+ * last known order at once (#2406); undefined only before the first read of the session.
+ */
+export const useFavoritePlays = (active: boolean): FavoritePlays | undefined => {
+  const kept = useMemo(() => (active ? keptFavoritePlays() : undefined), [active]);
+  return useLibraryQuery<FavoritePlays | undefined>(active ? favoritePlaysQuery : null, kept);
+};
 
 // Home's sections by what they read, so a play doesn't re-read Recently Added
 // or Favorites, and a star doesn't re-read what plays change.
