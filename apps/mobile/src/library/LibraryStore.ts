@@ -540,6 +540,7 @@ import {
   type ArtistPlays,
 } from "@wave/client/db/stats";
 import { streamedSongsRead, streamedSongsSteps } from "@wave/client/db/streamedSongs";
+import { linkPlaylistItemSongs } from "@wave/client/db/playlistItemSongs";
 import { linkSongs } from "@wave/client/db/songs";
 import { keyRecordings, stampLook, stampLooksKept, stampPreference } from "@wave/client/db/sync";
 import {
@@ -2190,6 +2191,12 @@ const make = Effect.gen(function* () {
   yield* Effect.try({
     try: () => linkSongs(db),
     catch: (cause) => new LibraryStoreError({ operation: "link the Library's songs", cause }),
+  });
+  // Every playlist item has its song (#2475): triggers link most as they're written, and this
+  // links the rest (a video or listed song no song had yet), an indexed read once each has one.
+  yield* Effect.try({
+    try: () => linkPlaylistItemSongs(db),
+    catch: (cause) => new LibraryStoreError({ operation: "link playlist items' songs", cause }),
   });
   yield* Effect.tryPromise({
     try: () => backfillRecordingTitles(db),
