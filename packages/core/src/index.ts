@@ -1638,6 +1638,7 @@ export {
   ytSearchAsksVideos,
   ytSearchQuery,
   ytSearchSingleToRead,
+  ytSearchVideoAudioTrack,
   ytSectionToggle,
   ytSectionView,
   ytSearchArtistReads,
@@ -1661,6 +1662,7 @@ export type {
   YtSectionEvent,
   YtSectionNote,
   YtSectionView,
+  YtVideoAudioTrackSearch,
 } from "./ytSearch.ts";
 export {
   localeRegion,
