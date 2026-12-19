@@ -1,8 +1,5 @@
-import { madeForYouHomeCards, madeForYouName } from "@wave/core";
-
-import { smartMosaic, useMadeForYou } from "@/madeForYou/madeForYou";
+import { useMadeForYouCards } from "@/madeForYou/madeForYou";
 import { openSmartPlaylist } from "@/madeForYou/routes";
-import { openSmartPlaylistActions } from "@/madeForYou/SmartPlaylistCards";
 import { RenderCost } from "@/lib/renderCost";
 import { HomeFollowProvider, useHomeFollowPresence } from "./useHomeFollow";
 import { useLocalisation } from "@/localisation/localisation";
@@ -18,6 +15,7 @@ import {
   MAGIC_QUEUE_PICKS,
   magicQueueCarouselPage,
   magicQueueCarouselPageLabel,
+  madeForYouName,
   streamedSongCover,
   ytSongArtist,
   ytTrackId,
@@ -928,30 +926,30 @@ function FromYourLibrary({ title, selection }: SectionProps) {
 }
 
 /**
- * Made for you: a card per smart playlist with songs, in one row (Core's `madeForYouHomeCards`):
- * Throwbacks' steps, New releases for you, Global top, Forgotten favorites, Just arrived, Never
- * played. A tap opens its page, a long press its menu. No See All, no refresh; gone when none
- * has songs.
+ * Made for you: a card per smart playlist with songs, in one row, in Core's
+ * order (`madeForYouHomeCards`), each the playlist card From your library
+ * draws (mosaic, name, count). A tap opens its page. No See All, no refresh;
+ * gone when none has songs. Blank space the first time, the last visit's cards
+ * from Home's snapshot at a cold start.
  */
 function MadeForYou({ title, selection }: SectionProps) {
-  const lists = useMadeForYou();
+  const cards = useMadeForYouCards();
   const { strings } = useLocalisation();
-  if (lists === undefined) return <HomeSectionSpace id="made-for-you" />;
-  const cards = madeForYouHomeCards(lists);
+  if (cards === undefined) return <HomeSectionSpace id="made-for-you" />;
   if (cards.length === 0) return null;
   return (
     <TitledSection title={title} selecting={selection.selecting}>
       <CoverRow recycled>
-        {cards.map((list) => (
+        {cards.map((card) => (
           <PlaylistCard
-            key={list.id}
-            name={madeForYouName(list.id, strings)}
-            nameMiddle
-            detail={songCount(list.songs.length, strings)}
-            paths={smartMosaic(list.songs)}
+            key={card.id}
+            name={madeForYouName(card.id, strings)}
+            detail={songCount(card.count, strings)}
+            paths={card.paths}
             size={COVER_ROW_TILE}
-            onPress={() => openSmartPlaylist(list.id)}
-            onLongPress={menuLongPress(() => openSmartPlaylistActions(list))}
+            onPress={() => {
+              if (!selection.selecting) openSmartPlaylist(card.id);
+            }}
           />
         ))}
       </CoverRow>

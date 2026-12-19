@@ -12,9 +12,6 @@ import { currentLocalisation } from "@/localisation/localisation";
 import { openTitleChoiceGroups, titleChoiceGroup } from "@/overlay/titleChoices";
 import type { ChoiceSetting } from "@/settings/ChoiceRow";
 
-import { smartPlaylistsShown } from "@/madeForYou/madeForYou";
-import { openSmartPlaylistsCard } from "@/madeForYou/SmartPlaylistCards";
-
 import { playlistSortChoice } from "./playlistSort";
 
 const playlistLayout = persistedSetting<PlaylistLayout>({
@@ -45,8 +42,7 @@ export const playlistLayoutChoice: ChoiceSetting<PlaylistLayout> = {
 /**
  * The Playlists title's long press: a card of the layouts, then Sort by's
  * sorts, the current ones checked. Picking one switches every Playlists list
- * at once and keeps it across restarts. Its last row, Smart playlists, opens
- * their card of switches in its place.
+ * at once and keeps it across restarts.
  */
 export const playlistLayoutTitleLongPress: TitleLongPress = {
   requestId: "layout-playlists",
@@ -70,10 +66,5 @@ export const playlistLayoutTitleLongPress: TitleLongPress = {
           choose: playlistSortChoice.setting.set,
         }),
       ],
-      link: {
-        label: currentLocalisation().strings.madeForYou.card.title,
-        detail: currentLocalisation().strings.madeForYou.card.row(smartPlaylistsShown.get().length),
-        open: openSmartPlaylistsCard,
-      },
     }),
 };
