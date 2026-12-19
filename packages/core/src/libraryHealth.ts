@@ -7,6 +7,8 @@
 
 import { en, type Catalogue } from "./catalogueEn.ts";
 import { libraryLookupProgress } from "./libraryLookup.ts";
+import { catalogueOf, type AppLanguage } from "./localisation.ts";
+import { formatStorageSize } from "./qualityReplacement.ts";
 import type { LibraryChange } from "./libraryQueries.ts";
 import { songLacks, type IndexedTags } from "./lyricsAndGenre.ts";
 import type { DuplicateMerge } from "./replacementDuplicates.ts";
@@ -289,7 +291,9 @@ export interface DuplicateChoice<C extends DuplicateCopy = DuplicateCopy> {
 
 /**
  * Which of [copies] stays: lossless first, then the higher bitrate, then more plays, then a
- * star, then the oldest (lowest id). [chosen] (a tap on Goes) overrides it.
+ * star, then the oldest (lowest id). [chosen] (a tap on Goes) overrides it. Each copy that goes
+ * hands over to the one that stays as the copies before it left it (starred, in their
+ * playlists), so no playlist holds it twice.
  */
 export const bestCopy = <C extends DuplicateCopy>(
   copies: readonly C[],
@@ -299,11 +303,54 @@ export const bestCopy = <C extends DuplicateCopy>(
   if (keep === undefined) throw new Error("bestCopy needs at least one copy");
   if (chosen === undefined) for (const copy of copies) if (better(copy, keep)) keep = copy;
   const stays = keep;
+  let now: DuplicateCopy = stays;
+  const drop = copies
+    .filter((copy) => copy.id !== stays.id)
+    .map((copy) => {
+      const merge = duplicateMerge(now, copy);
+      if (merge !== null)
+        now = {
+          ...now,
+          favorite: now.favorite || merge.star,
+          playlists: [...now.playlists, ...merge.repoint],
+        };
+      return { copy, merge };
+    });
+  return { keep: stays, drop };
+};
+
+/** The files resolving [choices] asks Android to move to the trash: every copy that goes. */
+export const duplicatesToTrash = (choices: readonly DuplicateChoice[]): string[] =>
+  choices.flatMap((choice) => choice.drop.map((d) => d.copy.path));
+
+/** Android's answer to the trash request: allowed, refused, or it couldn't ask. */
+export type TrashAnswer = "granted" | "denied" | "failed";
+
+/** What follows Android's answer: whether to undo the merge, the copies that leave, the toast. */
+export interface DuplicatesResolved {
+  readonly undo: boolean;
+  /** The copies that leave the Library, by id: their files are in the trash. */
+  readonly leave: readonly number[];
+  readonly toast: string;
+}
+
+/**
+ * What resolving [choices] (merged already) comes to once Android answered [answer]: granted,
+ * the copies that go leave the Library and the toast says how many groups and the space freed;
+ * otherwise the merge is undone, nothing goes and the toast says no file was deleted.
+ */
+export const duplicatesResolved = (
+  choices: readonly DuplicateChoice[],
+  answer: TrashAnswer,
+  language: AppLanguage = "en",
+): DuplicatesResolved => {
+  const copy = catalogueOf(language).libraryHealth;
+  if (choices.length === 0) return { undo: false, leave: [], toast: copy.nothingDeleted };
+  if (answer !== "granted") return { undo: true, leave: [], toast: copy.nothingDeleted };
   return {
-    keep: stays,
-    drop: copies
-      .filter((copy) => copy.id !== stays.id)
-      .map((copy) => ({ copy, merge: duplicateMerge(stays, copy) })),
+    undo: false,
+    leave: choices.flatMap((choice) => choice.drop.map((d) => d.copy.id)),
+    toast: copy.resolved(choices.length, formatStorageSize(freedBytes(choices), language)),
   };
 };
 
