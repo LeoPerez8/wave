@@ -52,6 +52,7 @@ import {
   selectPlaylistGraveyard,
   selectPlaylistHasGraveyard,
   selectPlaylistEntriesRevision,
+  selectPlaylistPresence,
   selectPlaylists,
   selectPlaylistPlays,
   selectPlaylistsLastPlayed,
@@ -70,6 +71,7 @@ import {
   addTrack,
   asyncReadClient,
   closeTestDatabase,
+  countStatements,
   migrateTestDatabase,
   openTestDatabase,
   traceQueries,
@@ -1631,5 +1633,82 @@ describe("opening a playlist off the JS thread (#1452)", () => {
     // row's (#2399), as it did a sort's comparison (#1579).
     assert.ok(count >= 404 / 64 && count <= (400 + 4 + 404 * 2) / 16, `${count} steps`);
     assert.equal(step.value?.items.length, 404);
+  });
+});
+
+describe("selectPlaylistPresence", () => {
+  const unsearchedSong = (title: string): PlaylistSong => ({
+    source: "unsearched",
+    song: {
+      title,
+      artists: ["Radiohead"],
+      album: "OK Computer",
+      durationMs: 180_000,
+      artworkUrl: null,
+    },
+  });
+
+  test("each live playlist's share of the songs, by the key adding skips by", () => {
+    const other = newPlaylist("Road");
+    const gone = newPlaylist("Gone");
+    const lucky = stream(yt("a", { title: "Lucky" }));
+    appendPlaylistSongs(db, other, [lucky, unsearchedSong("Exit Music"), library("Bloom")], 0);
+    appendPlaylistSongs(db, gone, [library("Bloom")], 0);
+    deletePlaylist(db, gone, 0);
+    const subject = [
+      library("Airbag"),
+      library("Airbag"),
+      library("Bloom"),
+      // Another version of a held song is another song: a different video id.
+      stream(yt("a", { title: "Lucky (Live)" })),
+      stream(yt("z")),
+      unsearchedSong("Exit Music"),
+    ];
+    const presence = selectPlaylistPresence(db, subject);
+    assert.deepEqual(presence.get(playlistId), { present: 1, total: 5 });
+    assert.deepEqual(presence.get(other), { present: 3, total: 5 });
+    assert.equal(presence.has(gone), false);
+  });
+
+  test("a removed entry no longer counts", () => {
+    const airbags = selectPlaylistEntries(db, playlistId)
+      .filter((entry) => entry.source === "library" && entry.track.title === "Airbag")
+      .map((entry) => entry.itemId);
+    removePlaylistItems(db, playlistId, airbags, 0);
+    assert.equal(selectPlaylistPresence(db, [library("Airbag")]).has(playlistId), false);
+  });
+
+  test("checks a large selection in batches, a few statements however many playlists", () => {
+    for (let i = 0; i < 30; i += 1) {
+      appendPlaylistSongs(db, newPlaylist(`Mix ${i}`), [library("Creep")], 0);
+    }
+    const subject = [
+      ...Array.from({ length: 2_500 }, (_, i) => stream(yt(`v${i}`))),
+      library("Creep"),
+    ];
+    const { result, queries } = traceQueries(db, () => selectPlaylistPresence(db, subject));
+    assert.equal(result.size, 31);
+    assert.deepEqual(result.get(playlistId), { present: 1, total: 2_501 });
+    assert.ok(queries.length <= 6, `${queries.length} statements`);
+    const plans = queries.map((query) => query.plan.join("; ")).join("; ");
+    assert.doesNotMatch(plans, /SCAN playlist_items\b/);
+  });
+
+  test("counts Library songs where they're stored: a row per playlist, not per entry", () => {
+    const songs = [library("Airbag"), library("Bloom"), library("Creep")];
+    for (let i = 0; i < 20; i += 1) {
+      const mix = newPlaylist(`Mix ${i}`);
+      // Each held twice: an entry the database counts once.
+      appendPlaylistSongs(db, mix, [...songs, ...songs], 0);
+    }
+    const counter = countStatements(db);
+    const presence = selectPlaylistPresence(db, songs);
+    counter.stop();
+    assert.equal(presence.size, 21);
+    assert.ok(
+      [...presence.values()].every((p) => p.total === 3 && p.present >= 1),
+      "every playlist counted",
+    );
+    assert.ok(counter.counted().rows <= 30, `${counter.counted().rows} rows read back`);
   });
 });

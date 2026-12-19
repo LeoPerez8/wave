@@ -6,7 +6,7 @@ import {
   createLibraryLengths,
   listLength,
   NO_LENGTH,
-  selectionHeading,
+  selectionHeading as headingOf,
   songLength,
   sumLengths,
   UNKNOWN_LENGTH,
@@ -41,9 +41,28 @@ describe("selection length", () => {
 });
 
 describe("selectionHeading", () => {
+  // Spaces inside the count and inside the length don't break (see the test below); read plainly here.
+  const plain = (heading: { text: string; label: string }) => ({
+    ...heading,
+    text: heading.text.replaceAll("\u00a0", " "),
+  });
+  const selectionHeading = (...args: Parameters<typeof headingOf>) => plain(headingOf(...args));
+
   test("adds the length to the count, shown and read", () => {
     const heading = selectionHeading("8 selected", songLength(31 * MIN), en);
     assert.deepEqual(heading, { text: "8 selected · 31 min", label: "8 selected, 31 minutes" });
+  });
+
+  test("a narrow heading wraps before the dot and never parts a length from its unit", () => {
+    const length = sumLengths([songLength(102 * MIN), songLength(null)]);
+    const { text } = headingOf("27 selecionadas", length, pt);
+    assert.equal(text, "27 selecionadas \u00b7\u00a0pelo menos 1\u00a0h 42\u00a0min");
+    assert.equal(
+      headingOf("8 selected", songLength(4 * MIN), en).text,
+      "8 selected \u00b7\u00a04\u00a0min",
+    );
+    // The count may wrap at its space: a long count breaks between number and word, not mid-word.
+    assert.equal(headingOf("1.234 selecionadas", NO_LENGTH, pt).text, "1.234 selecionadas");
   });
 
   test("reads hours from an hour up", () => {

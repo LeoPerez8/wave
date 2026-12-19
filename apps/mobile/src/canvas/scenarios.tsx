@@ -30,6 +30,11 @@ import { COLLABORATION_SCENARIOS } from "./collaborationScenarios";
 import type { LastPlayedHistory } from "./lastPlayedFixture";
 import { LYRIC_TIME_SCENARIOS } from "./lyricTimeScenarios";
 import { releaseNoticeSaid, SCREEN_SCENARIOS } from "./screenScenarios";
+import {
+  DRAG_SELECT_PAGE_SCENARIOS,
+  DRAG_SELECT_SCENARIOS,
+  PLAYLIST_PRESENCE_SCENARIOS,
+} from "./selectionScenarios";
 import { waitForControl } from "./waitFor";
 
 /** The Library row each target rule picks; a rule without its row type fails to compile. */
@@ -69,6 +74,9 @@ const NEWEST_PLAYED: SongSort = { key: "lastPlayed", descending: true };
 
 /** Every scenario uses the real route and the same openers as its controls. */
 export const CANVAS_SCENARIOS: readonly CanvasScenario[] = [
+  ...PLAYLIST_PRESENCE_SCENARIOS,
+  ...DRAG_SELECT_SCENARIOS,
+  ...DRAG_SELECT_PAGE_SCENARIOS,
   ...SCREEN_SCENARIOS,
   ...COLLABORATION_SCENARIOS,
   ...LYRIC_TIME_SCENARIOS,

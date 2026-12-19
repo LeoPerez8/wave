@@ -21,7 +21,7 @@
 // sizes and whole-second modified times are what --local wrote, so the scan finds them unchanged.
 // Paired resets pin Full glass so later launches do not switch to Simple after a weak verdict.
 import { execFileSync } from "node:child_process";
-import { mkdirSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { parseArgs } from "node:util";
@@ -136,7 +136,11 @@ const quote = (text: string): string => `'${text.replaceAll("'", `'\\''`)}'`;
 
 const catalogue = referenceCatalogue(size);
 const fixture = referenceFixture(catalogue);
-const local = values.local ?? join(tmpdir(), "wave-seed");
+// A device seed stages its files in a folder of its own: two sessions seeding at once each
+// emptied the shared one under the other's push (#2415).
+const ownStaging = values.local === undefined && prebuilt === undefined;
+const local = values.local ?? (ownStaging ? mkdtempSync(join(tmpdir(), "wave-seed-")) : "");
+if (ownStaging) process.on("exit", () => rmSync(local, { recursive: true, force: true }));
 const staged = join(local, SEED_FOLDER);
 
 step(

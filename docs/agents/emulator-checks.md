@@ -84,7 +84,8 @@ node scripts/perf/seed.ts --serial <adb-serial>
 
 It took 75 to 112 seconds on the PC against a cold-booted read-only `wave-marquee`: about 5 s to
 write the files, 25 to 50 s to push them, 35 s to build the database. It refuses anything but an
-emulator, because it empties `Music` and clears Wave's data (`pm clear`). Then it:
+emulator, because it empties `Music` and clears Wave's data (`pm clear`). It stages the files in a
+temporary folder of its own, so two sessions can seed their emulators at once. Then it:
 
 1. writes tagged MP3s of about 1 KB each (an ID3 tag and a Xing header claiming a 2 to 6 minute
    song) under `Music/Wave Seed/<Artist>/<Album>/`, and pushes them with `adb root`;
