@@ -122,6 +122,13 @@ it asks Deezer nothing. The saved queue is the first 20 songs. Their files hold 
 silent audio (about 1 MB each, the others about 1 KB), so a song can keep playing through a
 run, and Wave opens on it paused, its mini player showing.
 
+`--favorites-sort last-played-oldest` (or `last-played-newest`, `date-favorited`) saves Favorites'
+sort, so `push-favorites` and `scroll-favorites` open it sorted that way; a build without that sort
+opens Favorites in its default, Date favorited. The seed's favorites are the songs its listening
+favours, so nearly all of them have plays (299 of `--favorites 300`). `--unplayed-favorites 60`
+makes 60 of them songs no play reaches (their plays go to the most played song), for a Never
+played group; unset, the seed is as before.
+
 `--scale 0.1` shrinks every default for a quick seed. Every name is generated, the same every run:
 the first artist on Artists is `Amber Ainsley`, the first playlist on Playlists is `Archive`
 (the biggest), the first song on Songs is `Breathing Again` and Home's first followed-artist card

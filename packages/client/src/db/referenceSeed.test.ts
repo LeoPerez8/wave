@@ -93,6 +93,22 @@ test("playlists, known videos, plays, favorites and follows reach their sizes", 
   assert.equal(count(db, "follows"), SMALL.follows);
 });
 
+test("unplayed favorites are starred and no play reaches them, the rest of the seed as it was (#2407)", () => {
+  const { size: _none, ...without } = referenceCatalogue({ ...SMALL, unplayedFavorites: 0 });
+  const { size: _unset, ...before } = referenceCatalogue(SMALL);
+  assert.deepEqual(without, before);
+  const catalogue = referenceCatalogue({ ...SMALL, unplayedFavorites: 4 });
+  assert.equal(catalogue.favorites.length, SMALL.favorites);
+  assert.equal(new Set(catalogue.favorites).size, SMALL.favorites);
+  const played = new Set(
+    catalogue.plays.flatMap((play) => (play.target.source === "library" ? [play.target.song] : [])),
+  );
+  const never = catalogue.favorites.filter((song) => !played.has(song));
+  assert.ok(never.length >= 4, `${never.length} favorites never played`);
+  for (const song of catalogue.favorites.slice(-4)) assert.equal(played.has(song), false);
+  assert.equal(catalogue.plays.length, SMALL.plays);
+});
+
 test("a scan reading the files' tags again settles at the seeded counts", async () => {
   const { db, catalogue } = await seeded();
   const tracks = catalogue.songs.map((song) => scannedTrack(song, ROOT, facts));
