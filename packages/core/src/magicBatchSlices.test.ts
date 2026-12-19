@@ -172,19 +172,19 @@ describe("the Magic Queue batch is the same as before slicing", () => {
   test("its completion picks the same songs and teaches the session the same", () => {
     const batch = completeMagicRadioBatch(session, seed, liked);
     assert.deepEqual(batch.trackIds, [
-      // Recorded from the batch picked in one go, before #1448.
+      // Updated for #2450: Song 0 (Live) repeats the first liked radio.
       "yt:s1",
       "1",
       "2",
-      "yt:l0",
+      "yt:l3",
       "yt:s2",
       "3",
-      "yt:l3",
+      "yt:l6",
       "4",
       "5",
-      "yt:l6",
+      "yt:l9",
     ]);
-    assert.equal(digest(batch.session.used), "610:2c145872");
+    assert.equal(digest(batch.session.used), "610:c6a5ed29");
     assert.equal(batch.session.batches, 4);
   });
 
@@ -198,10 +198,10 @@ describe("the Magic Queue batch is the same as before slicing", () => {
       "yt:s5",
       "yt:s7",
       "yt:s8",
-      "yt:l0",
       "yt:l3",
       "yt:l6",
       "yt:l9",
+      "yt:l10",
     ]);
   });
 
@@ -214,13 +214,13 @@ describe("the Magic Queue batch is the same as before slicing", () => {
     assert.deepEqual(completeMagicRadioBatch(first, seed, liked).trackIds, [
       "yt:s1",
       "1",
-      "yt:l0",
+      "yt:l3",
       "2",
       "yt:s2",
-      "yt:l3",
+      "yt:l6",
       "3",
       "4",
-      "yt:l6",
+      "yt:l9",
     ]);
   });
 
@@ -237,7 +237,7 @@ describe("the Magic Queue batch is the same as before slicing", () => {
 
   test("the exclusions are the same", () => {
     const songs = [...seed, ...liked].flatMap((song) => song.song ?? []);
-    assert.equal(digest([...magicRadioExclusions(session, songs)]), "611:b1e56d6a");
+    assert.equal(digest([...magicRadioExclusions(session, songs)]), "621:56c18a0");
   });
 });
 

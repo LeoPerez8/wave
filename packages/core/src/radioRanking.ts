@@ -21,7 +21,7 @@ import type { MixSliderStep } from "./mixSliders.ts";
 import { popularityLean } from "./radioPopularity.ts";
 import { tasteWeight, type TasteProfile } from "./tasteProfile.ts";
 import type { YtAlbumSong } from "./ytDiscover.ts";
-import { recordingMatches, recordingMatchTitle, ytTrackId } from "./ytMusic.ts";
+import { hasVersionNote, recordingMatches, recordingMatchTitle, ytTrackId } from "./ytMusic.ts";
 
 /** One radio's songs in playback order; append continuations to the same page. */
 export interface RadioRankingPage {
@@ -352,6 +352,7 @@ export function* rankRadioSongsSteps(
   const sorted = yield* sortSteps([...ranked.values()], (a, b) => b.score - a.score);
   const disliked = sources.disliked ?? NO_DISLIKES;
   const recordings = new Map<string, YtAlbumSong[]>();
+  const replaced = new Set<YtAlbumSong>();
   const kept: RankedRadioSong[] = [];
   for (const candidate of sorted) {
     yield;
@@ -370,24 +371,32 @@ export function* rankRadioSongsSteps(
     const song = candidate.song;
     const title = recordingMatchTitle(song.title);
     const previous = recordings.get(title) ?? [];
-    if (
-      previous.some((other) =>
-        recordingMatches(
-          {
-            title: other.title,
-            artist: other.artists.join(", "),
-            durationMs: other.durationMs ?? 0,
-          },
-          song,
-        ),
-      )
-    )
-      continue;
+    const duplicate = previous.find((other) =>
+      recordingMatches(
+        {
+          title: other.title,
+          artist: other.artists.join(", "),
+          durationMs: other.durationMs ?? 0,
+        },
+        song,
+      ),
+    );
+    if (duplicate) {
+      if (!hasVersionNote(duplicate.title) || hasVersionNote(song.title)) continue;
+      replaced.add(duplicate);
+      previous.splice(previous.indexOf(duplicate), 1);
+    }
     previous.push(song);
     recordings.set(title, previous);
     kept.push(candidate);
   }
-  return kept;
+  if (!replaced.size) return kept;
+  const result: RankedRadioSong[] = [];
+  for (const candidate of kept) {
+    if (!candidate.song || !replaced.has(candidate.song)) result.push(candidate);
+    yield;
+  }
+  return result;
 }
 
 /** Blend ranked pools at New music's share, filling either short pool from the other. */
