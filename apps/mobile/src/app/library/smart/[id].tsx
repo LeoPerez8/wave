@@ -1,3 +1,4 @@
+import IconDots from "@tabler/icons-react-native/IconDots";
 import IconSparkles from "@tabler/icons-react-native/IconSparkles";
 import {
   isMadeForYouId,
@@ -25,6 +26,7 @@ import {
   useCompactTitleTopList,
 } from "@/components/CompactTitle";
 import { EmptyState } from "@/components/EmptyState";
+import { IconButton } from "@/components/IconButton";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { Text } from "@/components/Text";
 import { songCount } from "@/library/TrackList";
@@ -36,6 +38,7 @@ import {
   useMadeForYou,
   type SmartPlaylist,
 } from "@/madeForYou/madeForYou";
+import { openSmartPlaylistActions } from "@/madeForYou/SmartPlaylistCards";
 import { PageTopGradient } from "@/pageGradient/PageGradient";
 import { playDiscoverSongs } from "@/playback/actions";
 import { SongList } from "@/songs/SongList";
@@ -75,8 +78,9 @@ const useOpenedSmartPlaylist = (id: string): SmartPlaylist | null | undefined =>
 /**
  * A smart playlist of Made for you: its mosaic, name, a ✦ line saying where its
  * songs come from, the usual count line, Play and Shuffle, then its songs in
- * the rule's order. Play only: no sort, no Add Songs, no edit mode, no drag,
- * no swipe to remove; a song's long press has the usual song menu, without
+ * the rule's order. Its ⋯ at the count line's end opens its menu (Play Next,
+ * Add to Queue, Show in Playlists). Play only: no sort, no Add Songs, no edit
+ * mode, no drag, no swipe to remove; a song's long press has the usual song menu, without
  * Remove from Playlist. Empty, it shows only its name, the line and Core's
  * sentence saying why, with no cover. Playing records the playlist's context
  * and queues the list as the page shows it.
@@ -147,7 +151,16 @@ function SmartPlaylistSongs({ playlist }: { playlist: SmartPlaylist }) {
           {madeForYouSummary(playlist.id, strings)}
         </Text>
         {playlist.songs.length > 0 && (
-          <LineWithActions actions={null}>
+          <LineWithActions
+            actions={
+              <IconButton
+                icon={IconDots}
+                label={strings.madeForYou.actions}
+                opensMenu
+                onPress={() => openSmartPlaylistActions(playlist.id, playlist)}
+              />
+            }
+          >
             <Text variant="catalog" tone="secondary" tabular>
               {`${songCount(playlist.songs.length, strings)} · ${
                 listDuration(smartDuration(playlist), strings.library) ?? strings.library.minutes(1)

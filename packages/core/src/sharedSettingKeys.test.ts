@@ -14,6 +14,7 @@ import {
   PUBLIC_PROFILE_SETTING,
   SEARCH_ONLINE_SETTING,
   SHOW_CHECKS_TODAY_SETTING,
+  SMART_PLAYLISTS_SHOWN_SETTING,
   STAR_ASKED_SETTING,
   SYNCED_STARS_SETTING,
 } from "./index.ts";
@@ -34,6 +35,7 @@ test("the phone and the computer keep each setting under the key it has always h
       PUBLIC_PROFILE_SETTING,
       SEARCH_ONLINE_SETTING,
       SHOW_CHECKS_TODAY_SETTING,
+      SMART_PLAYLISTS_SHOWN_SETTING,
       STAR_ASKED_SETTING,
       SYNCED_STARS_SETTING,
     },
@@ -50,6 +52,7 @@ test("the phone and the computer keep each setting under the key it has always h
       PUBLIC_PROFILE_SETTING: "settings.publicProfile",
       SEARCH_ONLINE_SETTING: "settings.searchOnline",
       SHOW_CHECKS_TODAY_SETTING: "shows.checksToday",
+      SMART_PLAYLISTS_SHOWN_SETTING: "settings.smartPlaylistsShown",
       STAR_ASKED_SETTING: "downloads.starAsked",
       SYNCED_STARS_SETTING: "downloads.syncedStars",
     },
