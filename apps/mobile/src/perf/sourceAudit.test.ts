@@ -94,6 +94,30 @@ test("callbacks and object wrappers cannot hide requests, including fetch aliase
   ]);
 });
 
+test("an object a factory builds from injected requests cannot hide them behind its methods", () => {
+  const audit = auditSources(
+    {
+      ...sources,
+      "queue.ts": `export interface Deps { readonly read: (id: string) => Promise<string> }
+      export const queueOf = (deps: Deps) => ({ ask: (id: string) => { void deps.read(id); } });`,
+      "wrapper.ts": `import { service } from './network';
+      import { queueOf } from './queue';
+      const lookups = queueOf({ read: async (id) => service.artist(id) });
+      export const useCover = (id: string) => { lookups.ask(id); };`,
+      "detail.tsx": `import { useCover } from './wrapper';
+      export const Screen = () => { useCover('v'); return null; };`,
+    },
+    options,
+  );
+  assert.deepEqual(audit.network, [
+    {
+      owner: "wrapper.ts#lookups(injected)",
+      capability: "network.ts#artist",
+      via: ["detail.tsx#Screen", "wrapper.ts#useCover", "wrapper.ts#lookups(injected)"],
+    },
+  ]);
+});
+
 test("an audit of only a planted file follows the real files' hooks to their requests", () => {
   const planted = {
     "planted.tsx": `import { wrapped } from './wrapper';
