@@ -45,6 +45,9 @@ export const keptReleasesForYouNow = kept.get;
 /** The kept lookup (null before the first answered); re-renders when a lookup answers. */
 export const useKeptReleasesForYou = kept.useValue;
 
+/** Keeps [releases] as a lookup's answer (the canvas's made-up releases). */
+export const keepReleasesForYou = kept.set;
+
 /** A lookup going on: Home coming back into focus meanwhile doesn't start another. */
 let running: Promise<void> | null = null;
 
@@ -97,6 +100,11 @@ export const refreshReleasesForYou = (): void => {
 /** Each focus of the calling screen (Home) checks whether the lookup is due. */
 export const useReleasesForYouRefresh = (): void => {
   useFocusEffect(useCallback(() => refreshReleasesForYou(), []));
+};
+
+/** A lookup that never ends, so nothing starts another: the canvas's loading page. */
+export const holdReleasesForYou = (): void => {
+  running = new Promise(() => {});
 };
 
 /** Takes the release [key], just hidden in the follow feed, out of the kept list too. */

@@ -271,15 +271,20 @@ own database, its songs spread over four placeholder members (their initials sho
 | `now-playing-adder`                                   | Now Playing on its song: who added it, at the artist line's end under the star |
 
 Made for you entries are defined in `src/canvas/madeForYouScenarios.ts` and included in that same
-registry. They date a spread of the snapshot's songs in the last 30 days, in the page's memory only,
-and open from `/`:
+registry. They date a spread of the snapshot's songs in the last 30 days, or make up New releases
+for you's last lookup from the snapshot's albums (one of them given files), in the page's memory
+only, and open from `/`:
 
-| Scenario             | What it shows                                                                    |
-| -------------------- | -------------------------------------------------------------------------------- |
-| `made-for-you`       | Home's Made for you with Just arrived's card, put first as Edit Home would       |
-| `smart-just-arrived` | Just arrived's page: its mosaic, name, ✦ line, count line and songs              |
-| `smart-empty`        | Just arrived with nothing added in 30 days: no cover, the name, its line and why |
-| `smart-gone`         | A smart playlist that isn't here today, opened from an old link                  |
+| Scenario                      | What it shows                                                                               |
+| ----------------------------- | ------------------------------------------------------------------------------------------- |
+| `made-for-you`                | Home's Made for you with Just arrived's card, put first as Edit Home would                  |
+| `smart-just-arrived`          | Just arrived's page: its mosaic, name, ✦ line, count line and songs                         |
+| `smart-empty`                 | Just arrived with nothing added in 30 days: no cover, the name, its line and why            |
+| `smart-releases`              | New releases for you: a line before each release, the Library's album played from its files |
+| `smart-releases-loading`      | New releases for you before its first lookup: "Procurando lançamentos…", no skeleton        |
+| `smart-releases-offline`      | Offline with a kept list: streams greyed, "Sem conexão: tocam só as 7 da Biblioteca"        |
+| `smart-releases-offline-none` | Offline with nothing kept: the usual no-connection message                                  |
+| `smart-gone`                  | A smart playlist that isn't here today, opened from an old link                             |
 
 Settings page names follow their route slugs: `library`, `appearance`, `layout`, `swipe-actions`,
 `playback`, `history`, `followed-artists`, `disliked-songs`, `lyrics-and-tags`, `downloads`,
