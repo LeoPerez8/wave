@@ -78,7 +78,7 @@ describe("Recently Added", () => {
 });
 
 describe("History of removed files", () => {
-  test("a played track can leave the library, and Home stops listing it", () => {
+  test("a played track can leave the library: its album leaves the shelf, its song still ranks", () => {
     const gone = addTrack(db, { title: "Deleted", album: "Gone" });
     const kept = addTrack(db, { title: "Kept", album: "Here" });
     recordPlay(db, play(gone, 1_000));
@@ -91,8 +91,15 @@ describe("History of removed files", () => {
       recentlyPlayedAlbumShelf(db).map((row) => row.title),
       ["Here"],
     );
+    // Most played shows it as its song keeps it (#2472), the latest play first on a tie.
     assert.deepEqual(
-      home.mostPlayed.map(libraryRow).map((row) => row.title),
+      home.mostPlayed.map((row) => (row.source === "library" ? row.track.title : row.song.title)),
+      ["Kept", "Deleted"],
+    );
+    assert.deepEqual(
+      homeSections(db, "files")
+        .mostPlayed.map(libraryRow)
+        .map((row) => row.title),
       ["Kept"],
     );
   });

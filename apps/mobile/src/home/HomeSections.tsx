@@ -6,7 +6,7 @@ import { useCallback, useMemo } from "react";
 
 import { COMPACT_SHELF, COVER_ROW_TILE, CoverRow } from "@/catalog/CoverRow";
 import type { HomeFavoriteRow, MostPlayedRow } from "@wave/client/db/playHistory";
-import { playPlaylist } from "@/playback/actions";
+import { isSnapshotSong, playRankedSongs } from "@/playback/snapshotSongs";
 import { openAlbumActions, openArtistActions } from "@/playback/ActionsMenu";
 import {
   mixedSongEntry,
@@ -127,6 +127,10 @@ const SONG_CARD = { leading: { kind: "cover" }, kindLine: true } as const;
 const mixedRowItem = (row: HomeFavoriteRow): MixedItem =>
   row.source === "library" ? trackItem(row.track) : ytTrackItem(row.song);
 
+/** A row as Home's selection checks it; a song known only from its plays never checks. */
+const checkedRowItem = (row: HomeFavoriteRow): MixedItem | null =>
+  isSnapshotSong(row) ? null : mixedRowItem(row);
+
 const mixedRowProps = <R extends HomeFavoriteRow>(
   rows: readonly R[],
   context: QueueContext,
@@ -137,7 +141,7 @@ const mixedRowProps = <R extends HomeFavoriteRow>(
   keyExtractor: discoverTrackId,
   song,
   context,
-  onPlay: (row: R) => void playPlaylist(rows, places.get(row), context),
+  onPlay: (row: R) => void playRankedSongs(rows, places.get(row), context),
   onMenu: (row: R, options: Parameters<typeof openMixedSongActions>[1]) =>
     openMixedSongActions(row, options),
   onSongSwipe: (row: R, shown: Parameters<typeof runMixedSongSwipe>[1]) =>
@@ -149,7 +153,8 @@ const mixedRowProps = <R extends HomeFavoriteRow>(
  * with its tap doing nothing while it can't play), like a Library list's: Most
  * played, each with its counted plays ([plays], compact: "5×") in place of its length, and
  * Favorites, with its favorites without a file. Tapping one plays the list
- * from it.
+ * from it; a Most played song known only from its plays is searched for first
+ * (`playRankedSongs`).
  */
 export function MixedSongRows<R extends HomeFavoriteRow>({
   rows,
@@ -163,7 +168,7 @@ export function MixedSongRows<R extends HomeFavoriteRow>({
   selection?: HomeSelection;
 }) {
   const places = usePositions(rows);
-  const items = useMemo(() => rows.map(mixedRowItem), [rows]);
+  const items = useMemo(() => rows.flatMap((row) => checkedRowItem(row) ?? []), [rows]);
   useHomeTiles(selection?.enabled ? selection : undefined, items);
   const entry = useCallback(
     (row: R) =>
@@ -182,7 +187,7 @@ export function MixedSongRows<R extends HomeFavoriteRow>({
       selection={
         selection === undefined || !selection.enabled
           ? undefined
-          : songSelection<R, MixedItem>(selection, mixedRowItem)
+          : songSelection<R, MixedItem>(selection, checkedRowItem)
       }
     />
   );

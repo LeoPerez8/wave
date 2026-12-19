@@ -2,6 +2,7 @@
 import {
   EMPTY_SYNC_TABLES,
   listeningTotals,
+  snapshotSongVideoId,
   statsWindow,
   summedListeningTotals,
   type CreditedPlayTotals,
@@ -20,6 +21,7 @@ import {
   recentlyPlayedAlbumShelf,
   recordPlay,
   updatePlay,
+  type MostPlayedRow,
 } from "./playHistory.ts";
 import {
   listeningSums,
@@ -314,6 +316,28 @@ const mostPlayedFromHistory = (scope: "library" | "files") => {
     .map((song) => [song.id, song.countedPlays]);
 };
 
+/**
+ * Home's Most played in the Library's scope from the whole history: every counted play of each
+ * song, shown by its file, else (its files deleted) as its song keeps it (#2472).
+ */
+const mostPlayedSongsFromHistory = () =>
+  db
+    .all<{ songId: number; trackId: number | null; plays: number; latest: number }>(
+      sql`SELECT e.song_id AS "songId", count(*) AS "plays", max(e.started_at) AS "latest",
+          (SELECT min(f.track_id) FROM song_files AS f JOIN tracks AS t ON t.id = f.track_id
+            WHERE f.song_id = e.song_id) AS "trackId"
+        FROM play_events AS e WHERE e.counted AND e.song_id IS NOT NULL GROUP BY e.song_id`,
+    )
+    .toSorted((a, b) => b.plays - a.plays || b.latest - a.latest)
+    .slice(0, 10)
+    .map((song) => [song.trackId ?? snapshotSongVideoId(song.songId), song.plays]);
+
+/** A Most played row by its file's id, else its video id, with its plays. */
+const mostPlayedKey = (row: MostPlayedRow) => [
+  row.source === "library" ? row.track.id : row.song.videoId,
+  row.playCount,
+];
+
 /** The Recently played album shelf from the whole history: albums of the songs in the library by their latest play. */
 const recentlyPlayedFromHistory = () => {
   const albumOf = new Map(
@@ -340,9 +364,10 @@ describe("Home's all-time reads", () => {
     seedHistory();
 
     const home = homeSections(db);
-    assert.deepEqual(
-      home.mostPlayed.map(libraryRow).map((song) => [song.id, song.playCount]),
-      mostPlayedFromHistory("library"),
+    assert.deepEqual(home.mostPlayed.map(mostPlayedKey), mostPlayedSongsFromHistory());
+    assert.ok(
+      home.mostPlayed.some((row) => row.source === "stream"),
+      "a deleted song still ranks",
     );
     assert.deepEqual(
       homeSections(db, "files")

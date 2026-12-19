@@ -15,8 +15,10 @@ import {
   albumKey,
   linkSong,
   songAliases,
+  snapshotSongRef,
   songCreditOf,
   splitCredit,
+  videoAlias,
   takesSongCredit,
   identityKey,
   sortKey,
@@ -242,12 +244,14 @@ export interface SongSums {
 
 /**
  * The songs [totals] sums (a statement of `SongSums` columns) as rankings show them (#2468):
- * by their file while they have one, else by the video they were streamed as. A song with
- * neither (only other phones' or deleted files' plays) is left out.
+ * by their file while they have one, else by the video they were streamed as, else (only other
+ * phones' or deleted files' plays) by their song id, negated (Core's `snapshotSongRef`), which
+ * `streamedSongsOf` shows with the credit and cover the song keeps (#2472).
  */
 export const songRankings = (db: LibraryDatabase, totals: SQL): SongPlayTotals[] =>
   db
     .all<{
+      songId: number;
       trackId: number | null;
       videoId: string | null;
       titleSort: string | null;
@@ -258,19 +262,21 @@ export const songRankings = (db: LibraryDatabase, totals: SQL): SongPlayTotals[]
     }>(
       sql`WITH totals AS (${totals}),
         shown AS (SELECT totals.*, ${songFileSql(sql`totals."songId"`)} AS track_id FROM totals)
-      SELECT shown.track_id AS "trackId",
+      SELECT shown."songId" AS "songId", shown.track_id AS "trackId",
         CASE WHEN shown.track_id IS NULL THEN ${songVideoSql(sql`shown."songId"`)} END AS "videoId",
         tracks.title_sort AS "titleSort", songs.title AS "title",
         shown."countedPlays", shown."listenedMs", shown."latestPlayAt"
       FROM shown LEFT JOIN tracks ON tracks.id = shown.track_id
       LEFT JOIN songs ON songs.id = shown."songId"`,
     )
-    .flatMap(({ trackId, videoId, titleSort, title, ...sums }): SongPlayTotals[] =>
+    .map(({ songId, trackId, videoId, titleSort, title, ...sums }): SongPlayTotals =>
       trackId !== null
-        ? [{ song: { kind: "library", id: trackId }, sortKey: titleSort ?? "", ...sums }]
-        : videoId !== null
-          ? [{ song: { kind: "yt", videoId }, sortKey: sortKey(title ?? ""), ...sums }]
-          : [],
+        ? { song: { kind: "library", id: trackId }, sortKey: titleSort ?? "", ...sums }
+        : {
+            song: videoId !== null ? { kind: "yt", videoId } : snapshotSongRef(songId),
+            sortKey: sortKey(title ?? ""),
+            ...sums,
+          },
     );
 
 /** What linking a candidate did: its song, and the songs merged into it. */
@@ -322,6 +328,28 @@ export const linkToSong = (
       )}`,
     );
   return { songId, merged };
+};
+
+/**
+ * Stores the video [videoId] on the song [songId] (#2472: a snapshot song's search found it),
+ * so the song plays it from now on. When another song already has that video, the two are one
+ * song and merge (Core's `linkSong`: the oldest survives, their plays add up). Returns the song
+ * it is now.
+ */
+export const linkSongVideo = (db: LibraryDatabase, songId: number, videoId: string): number => {
+  const alias = videoAlias(videoId);
+  const hits = lookUp(db, [alias]);
+  if (hits.some((hit) => hit.songId === songId) && hits.length === 1) return songId;
+  const linking = linkSong({ videoIds: [videoId], durationMs: null }, [
+    ...hits,
+    { songId, alias, durationMs: null },
+  ]);
+  if (linking.kind === "new") return songId;
+  if (linking.kind === "merge") mergeSongs(db, linking.songId, linking.merged);
+  db.run(
+    sql`INSERT OR IGNORE INTO song_aliases (alias, song_id) VALUES (${alias}, ${linking.songId})`,
+  );
+  return linking.songId;
 };
 
 /** A Library file as linking reads it. */

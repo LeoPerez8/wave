@@ -16,6 +16,7 @@ import {
   parseRecapId,
   catalogueOf,
   pickStreamedAlbum,
+  readSnapshotSongVideoId,
   recapId,
   recapSong,
   recapWindow,
@@ -66,11 +67,13 @@ function songRows(
   return ranking.flatMap(({ item, countedPlays }) => {
     const key = discoverTrackId(item);
     if (item.source === "stream") {
+      // A song known only from its plays (#2472) has no video here: the phone's tap finds it.
+      const snapshot = readSnapshotSongVideoId(item.song.videoId) !== null;
       return [
         {
           ...ytRow(item.song),
           artworkUrl: ytEnabled ? item.song.artworkUrl : null,
-          unavailable: !ytEnabled,
+          unavailable: !ytEnabled || snapshot,
           key,
           countedPlays,
         },
