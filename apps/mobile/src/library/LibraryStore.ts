@@ -307,7 +307,8 @@ import {
   selectPrivateCopyNotices,
 } from "@wave/client/db/collaborations";
 
-import { selectAlbumDetail, selectAlbums } from "@wave/client/db/albums";
+import { selectAlbumDetail, selectAlbumSongIds, selectAlbums } from "@wave/client/db/albums";
+import { selectGenreSongIds } from "@wave/client/db/genres";
 import {
   forgetReceivedInvite,
   keepReceivedInvites,
@@ -319,6 +320,7 @@ import { importedPlays, saveImportedPlays, selectImportTracks } from "@wave/clie
 import {
   selectArtistCovers,
   selectArtistDetail,
+  selectArtistSongIds,
   selectArtistSongs,
   selectArtists,
   selectArtistNamesForLink,
@@ -852,6 +854,14 @@ export class LibraryStore extends Context.Service<
     ) => Effect.Effect<ArtistDetail | null, LibraryStoreError>;
     /** Every song of a genre, as full rows: what its menu acts on (its screen opens on `openGenre`). */
     readonly getGenre: (id: number) => Effect.Effect<GenreDetail | null, LibraryStoreError>;
+    /**
+     * The ids of an album's, artist's or genre's songs as `getAlbum`, `getArtist` and `getGenre`
+     * give them, in no order: what Add to Playlist's marks check, without reading their rows.
+     */
+    readonly collectionSongIds: (
+      kind: "album" | "artist" | "genre",
+      id: number,
+    ) => Effect.Effect<readonly number[], LibraryStoreError>;
     /**
      * What a genre's screen opens on (#601): its header and count, and the
      * first page of its songs in [sort], read by an index seek; null once
@@ -2605,6 +2615,18 @@ const make = Effect.gen(function* () {
         "read the genre's songs",
         (db) => getGenreSync(db, id),
         (result) => (result === null ? 0 : 1 + result.songs.length),
+      ),
+
+    collectionSongIds: (kind, id) =>
+      attempt(
+        "read the songs to check the playlists for",
+        (db) =>
+          kind === "album"
+            ? selectAlbumSongIds(db, id)
+            : kind === "artist"
+              ? selectArtistSongIds(db, id)
+              : selectGenreSongIds(db, id),
+        (ids) => ids.length,
       ),
 
     knownFiles: (roots) => attempt("read the library index", (db) => selectKnownFiles(db, roots)),

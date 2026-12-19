@@ -71,6 +71,7 @@ import {
   addTrack,
   asyncReadClient,
   closeTestDatabase,
+  countStatements,
   migrateTestDatabase,
   openTestDatabase,
   traceQueries,
@@ -1691,5 +1692,23 @@ describe("selectPlaylistPresence", () => {
     assert.ok(queries.length <= 6, `${queries.length} statements`);
     const plans = queries.map((query) => query.plan.join("; ")).join("; ");
     assert.doesNotMatch(plans, /SCAN playlist_items\b/);
+  });
+
+  test("counts Library songs where they're stored: a row per playlist, not per entry", () => {
+    const songs = [library("Airbag"), library("Bloom"), library("Creep")];
+    for (let i = 0; i < 20; i += 1) {
+      const mix = newPlaylist(`Mix ${i}`);
+      // Each held twice: an entry the database counts once.
+      appendPlaylistSongs(db, mix, [...songs, ...songs], 0);
+    }
+    const counter = countStatements(db);
+    const presence = selectPlaylistPresence(db, songs);
+    counter.stop();
+    assert.equal(presence.size, 21);
+    assert.ok(
+      [...presence.values()].every((p) => p.total === 3 && p.present >= 1),
+      "every playlist counted",
+    );
+    assert.ok(counter.counted().rows <= 30, `${counter.counted().rows} rows read back`);
   });
 });

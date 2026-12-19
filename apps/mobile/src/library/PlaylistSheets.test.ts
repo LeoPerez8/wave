@@ -34,7 +34,8 @@ const playlistsStub = stubModule(`
     export let presenceCalls = 0;
     export let answerPresence = async () => new Map();
     export const setPresence = answer => { answerPresence = answer; };
-    export const playlistPresence = songs => { presenceCalls += 1; return answerPresence(songs); };
+    export let presenceAsked = [];
+    export const playlistPresence = songs => { presenceCalls += 1; presenceAsked = songs; return answerPresence(songs); };
   `);
 const stubs: Record<string, string> = {
   "react-native": stubModule(`
@@ -109,6 +110,7 @@ let picker: typeof import("./PlaylistPickerSearch.tsx");
 let source: { setRows: (rows: readonly PlaylistRow[]) => void };
 let presenceStub: {
   presenceCalls: number;
+  presenceAsked: readonly unknown[];
   setPresence: (answer: (songs: readonly unknown[]) => Promise<Map<number, unknown>>) => void;
 };
 let host: {
@@ -383,6 +385,34 @@ test("the card opens with counts, then marks what each playlist holds, again whe
       trailing: { kind: "check" },
       spoken: "All already here",
     });
+  } finally {
+    act(() => renderer!.unmount());
+    presenceStub.setPresence(async () => new Map());
+  }
+});
+
+test("a subject's marks check its songs read as ids alone, its full songs left for the add", async () => {
+  source.setRows([morning]);
+  let fullReads = 0;
+  const ids = [{ source: "library" as const, trackId: 7 }];
+  presenceStub.setPresence(async () => new Map([[1, { present: 1, total: 1 }]]));
+  sheets.openAddToPlaylist({
+    title: "Radiohead",
+    songs: async () => {
+      fullReads += 1;
+      return [];
+    },
+    markSongs: async () => ids,
+  });
+  let renderer: ReactTestRenderer;
+  act(() => {
+    renderer = create(renderCard());
+  });
+  try {
+    await act(async () => {});
+    assert.deepEqual(presenceStub.presenceAsked, ids);
+    assert.equal(fullReads, 0);
+    assert.equal(renderer!.root.findAllByType("article")[0]?.props.detail, "Already here");
   } finally {
     act(() => renderer!.unmount());
     presenceStub.setPresence(async () => new Map());

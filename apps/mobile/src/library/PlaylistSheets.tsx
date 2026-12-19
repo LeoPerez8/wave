@@ -174,6 +174,11 @@ function NameCard({
 export interface AddSubject {
   readonly title: string;
   readonly songs: () => Promise<readonly PlaylistSong[]>;
+  /**
+   * The same songs in any order, read without their full rows: what the marks check when
+   * reading [songs] would cost more (an artist's 2,000 songs, #2415). Else the marks read [songs].
+   */
+  readonly markSongs?: (() => Promise<readonly PlaylistSong[]>) | undefined;
 }
 
 /**
@@ -330,13 +335,16 @@ const useSubjectPresence = (
   recheckOn: unknown,
 ): ReadonlyMap<number, PlaylistPresence> => {
   const [presence, setPresence] = useState(NO_PRESENCE);
-  // The subject's songs are read once (an artist's 2,000 songs); a playlist change only checks again.
+  // The subject's songs are read once (an artist's 2,000 songs), as ids alone when it can; a
+  // playlist change only checks again.
   const songs = useRef<{ subject: AddSubject; read: Promise<readonly PlaylistSong[]> } | null>(
     null,
   );
   useEffect(() => {
     let live = true;
-    if (songs.current?.subject !== subject) songs.current = { subject, read: subject.songs() };
+    if (songs.current?.subject !== subject) {
+      songs.current = { subject, read: (subject.markSongs ?? subject.songs)() };
+    }
     void songs.current.read
       .then((rows) => playlistPresence(rows))
       .then(

@@ -70,6 +70,15 @@ const collections = {
   ),
 };
 
+/**
+ * The ids of one album's, artist's or genre's songs, the same songs as `itemSongs`, in no order:
+ * what Add to Playlist's marks check without reading the songs' rows (#2415).
+ */
+export const collectionSongIds = (
+  kind: "album" | "artist" | "genre",
+  id: number,
+): Promise<readonly number[]> => run((store) => store.collectionSongIds(kind, id));
+
 /** One album's, artist's, genre's or playlist's songs, as its own screen lists them. */
 export const itemSongs = (
   section: keyof typeof collections,

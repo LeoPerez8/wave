@@ -28,6 +28,23 @@ describe("Already in the playlist", () => {
     });
   });
 
+  test("adds the songs counted where they're stored to the keys read back", () => {
+    // Playlist 10 holds 2 of the subject's Library songs, counted by the database, and "yt:abc".
+    const subject = ["1", "2", "3", "yt:abc", "yt:abc"];
+    const presence = playlistPresence(
+      subject,
+      new Map([[10, ["yt:abc"]]]),
+      new Map([
+        [10, 2],
+        [11, 3],
+        [12, 0],
+      ]),
+    );
+    assert.deepEqual(presence.get(10), { present: 3, total: 4 });
+    assert.deepEqual(presence.get(11), { present: 3, total: 4 });
+    assert.equal(presence.has(12), false);
+  });
+
   test("the row says already here, all of them, or some and what a tap adds", () => {
     assert.deepEqual(playlistPresenceLine({ present: 1, total: 1 }, "pt-BR"), {
       line: "Já está aqui",
