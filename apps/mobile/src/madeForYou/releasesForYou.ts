@@ -89,10 +89,7 @@ const run = (before: Effect.Effect<void>): Promise<void> => {
 /** The daily task's run (`followCheckTask.ts`): Wave may be closed, nothing waits for Home. */
 export const runReleasesForYou = (): Promise<void> => run(Effect.void);
 
-/**
- * Runs the lookup if due once Home has settled: each focus of Home, and a page
- * opened before the first lookup (from Playlists or the car).
- */
+/** Runs the lookup if due once Home has settled: each focus of Home. */
 export const refreshReleasesForYou = (): void => {
   void run(homeTurnOf(settledTurnEffect).pipe(namedWork("New releases for you")));
 };

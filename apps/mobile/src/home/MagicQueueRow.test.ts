@@ -282,6 +282,7 @@ const [{ HomeDiscoverRowsProvider, HomeSection }] = await loadWithStubs<
       return playlists;
     };`),
   "@/madeForYou/madeForYou": stubModule(`export const useMadeForYouCards = () => undefined;`),
+  "@/madeForYou/releasesForYou": stubModule(`export const useReleasesForYouRefresh = () => {};`),
   "@/madeForYou/routes": noop("openSmartPlaylist"),
   "./homeArrangement": stubModule(
     `export const useHomeArrangement = () => ({ discoverRows: ["magic-queue"] });`,

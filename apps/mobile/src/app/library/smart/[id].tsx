@@ -13,7 +13,7 @@ import {
 } from "@wave/core";
 import type { SongRow } from "@wave/client";
 import { useLocalSearchParams } from "expo-router";
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
 import { useWindowDimensions, View } from "react-native";
 
 import { CELL, grid } from "@/catalog/grid";
@@ -39,7 +39,6 @@ import {
   type SmartEntry,
   type SmartPlaylist,
 } from "@/madeForYou/madeForYou";
-import { refreshReleasesForYou } from "@/madeForYou/releasesForYou";
 import { online, subscribeConnectivity } from "@/native/waveNative";
 import type { NativeYtSong } from "@/native/waveYtMusic";
 import { PageTopGradient } from "@/pageGradient/PageGradient";
@@ -135,11 +134,8 @@ function SmartPlaylistSongs({ playlist }: { playlist: SmartPlaylist }) {
   const bottomInset = useChromeInset();
   const { list, listProps } = useCompactTitleTopList();
   const isOnline = useSyncExternalStore(subscribeConnectivity, online);
+  // Before the first lookup (Home's focus or the daily task starts it), the page waits for it.
   const loading = playlist.status === "loading";
-  // Opened before the first lookup (from Playlists or the car): run it if it's due.
-  useEffect(() => {
-    if (loading) refreshReleasesForYou();
-  }, [loading]);
   const items = useMemo(
     (): readonly Item[] =>
       playlist.songs.flatMap((entry, place): Item[] => {
