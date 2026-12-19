@@ -788,6 +788,21 @@ export const canFixSong = (song: IndexedTags): boolean =>
 const lacksPlace = (song: IndexedTags): boolean =>
   song.albumless !== "song" && (lacks(song.trackNumber) || lacks(song.year));
 
+/** What [song] lacks that Fix Song can fill in, problem by problem (Library health counts these). */
+export const songLacks = (
+  song: IndexedTags,
+): {
+  readonly cover: boolean;
+  readonly genre: boolean;
+  readonly lyrics: boolean;
+  readonly place: boolean;
+} => ({
+  cover: lacksCover(song),
+  genre: lacksGenre(song),
+  lyrics: !song.hasLyrics,
+  place: lacksPlace(song),
+});
+
 /**
  * Which of [songs] Fix Song works on: those it can do something for
  * (`canFixSong`), in the order given, each file once. The others are skipped

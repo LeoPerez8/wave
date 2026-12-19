@@ -1708,6 +1708,7 @@ export {
   songLookup,
   songTagOutcome,
   songsToFix,
+  songLacks,
 } from "./lyricsAndGenre.ts";
 export {
   creditAliases,
@@ -4708,3 +4709,37 @@ export {
   snapshotSongVideoId,
 } from "./snapshotSongs.ts";
 export type { SnapshotSong, SnapshotSongFind } from "./snapshotSongs.ts";
+export {
+  HEALTH_PROBLEMS,
+  ONLINE_PROBLEMS,
+  bestCopy,
+  copyFormat,
+  coverAlbums,
+  duplicateGroups,
+  duplicateMerge,
+  freedBytes,
+  healthAllInOrder,
+  healthCount,
+  healthFixIds,
+  healthLeftCount,
+  healthMark,
+  healthRow,
+  healthSummary,
+  isLossless,
+  libraryHealth,
+  liveHealthMarks,
+} from "./libraryHealth.ts";
+export type {
+  CoverAlbum,
+  DuplicateChoice,
+  DuplicateCopy,
+  DuplicateGroup,
+  HealthAction,
+  HealthContext,
+  HealthCount,
+  HealthProblem,
+  HealthRow,
+  HealthSong,
+  HealthSource,
+  LibraryHealth,
+} from "./libraryHealth.ts";

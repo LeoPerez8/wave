@@ -38,6 +38,8 @@ export const MEMORY_SOURCES: Record<string, InMemory> = {
   "library/hooks.ts#useFavoriteEntries": { kind: "kept", name: "favoriteEntriesQuery" },
   "library/playlistSort.ts#useSortedPlaylists": { kind: "kept", name: "playlistsLastPlayedQuery" },
   "library/dislikes.ts#useDislikeCount": { kind: "store" },
+  "library/libraryHealth.ts#useHealthCount": { kind: "store" },
+  "library/libraryHealth.ts#useHealthView": { kind: "store" },
   "collaboration/invites.ts#useReceivedInvite": { kind: "store" },
   "library/hooks.ts#useLibraryCounts": { kind: "kept", name: "countLibrary" },
   // Library's counts and the listening sums, both kept; the follow count is a store read once.
@@ -250,6 +252,18 @@ export const SCREENS_FROM_MEMORY: Record<string, ScreenFromMemory> = {
   "app/settings/library.tsx": {
     via: ["settings/LibrarySettingsSection.tsx"],
     draws: ["library/hooks.ts#useScanRoots"],
+  },
+  "app/settings/library-health/index.tsx": {
+    via: ["settings/LibraryHealthPage.tsx"],
+    draws: ["library/libraryHealth.ts#useHealthCount", "library/libraryHealth.ts#useHealthView"],
+  },
+  "app/settings/library-health/[list].tsx": {
+    via: ["settings/LibraryHealthList.tsx"],
+    draws: ["library/libraryHealth.ts#useHealthCount", "library/libraryHealth.ts#useHealthView"],
+  },
+  "app/settings/library-health/duplicates.tsx": {
+    via: ["settings/LibraryHealthDuplicates.tsx"],
+    draws: ["library/libraryHealth.ts#useHealthCount", "library/libraryHealth.ts#useHealthView"],
   },
   "app/settings/disliked-songs.tsx": {
     draws: ["library/dislikedSongList.ts#useDislikedSongList"],

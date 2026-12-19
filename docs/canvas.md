@@ -226,6 +226,13 @@ Favorites reads it, and open `/library/favorites` under that sort:
 | `favorites-last-played-never`, `favorites-last-played-imported` | No counted play (one Never played group); BlackPlayer's plays, years back        |
 | `favorites-last-played-search`                                  | Find "Muse": the groups kept, a group with no match left out with its head       |
 
+Library Health's states (`library-health`, `-counting`, `-fixing`, `-done`, `-offline`,
+`-lookups-off`, `-stopped`, `-in-order`, `-cover`, `-lyrics`, `-lyrics-menu`, `-left`,
+`-duplicates`, `-duplicates-swapped`, `-resolved`, `-trash-denied`) are in
+`src/canvas/libraryHealthScenarios.ts`. They count the snapshot and set what it can't hold (a
+Fix Songs run, no network, duplicates, a cover-less album, every song in order) on the page's
+own stores.
+
 Main-screen entries are defined in `src/canvas/screenScenarios.ts` and included in that same
 registry. Open them with `?state=<name>`:
 
