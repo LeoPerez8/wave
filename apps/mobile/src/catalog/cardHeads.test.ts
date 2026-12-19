@@ -10,7 +10,10 @@ const read = (path: string): string => readFileSync(new URL(`../${path}`, import
 
 /** Each card's head, as its source names it. */
 const HEADS: readonly (readonly [string, RegExp])[] = [
-  ["library/SortMenu.tsx", /<CatalogLine header className="mb-2">\s*\{strings\.library\.sortBy\}/],
+  [
+    "library/SortMenu.tsx",
+    /<CatalogLine header className="mb-2 shrink-0">\s*\{strings\.library\.sortBy\}/,
+  ],
   [
     "library/importPlaylistLink.tsx",
     /<CatalogLine header className="mb-2">\s*\{strings\.imports\.import\}/,
