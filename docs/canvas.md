@@ -270,6 +270,17 @@ own database, its songs spread over four placeholder members (their initials sho
 | `up-next-adders`                                      | The Queue playing it: who added the header's song and each Up Next song        |
 | `now-playing-adder`                                   | Now Playing on its song: who added it, at the artist line's end under the star |
 
+Made for you entries are defined in `src/canvas/madeForYouScenarios.ts` and included in that same
+registry. They date a spread of the snapshot's songs in the last 30 days, in the page's memory only,
+and open from `/`:
+
+| Scenario             | What it shows                                                                    |
+| -------------------- | -------------------------------------------------------------------------------- |
+| `made-for-you`       | Home's Made for you with Just arrived's card, put first as Edit Home would       |
+| `smart-just-arrived` | Just arrived's page: its mosaic, name, ✦ line, count line and songs              |
+| `smart-empty`        | Just arrived with nothing added in 30 days: no cover, the name, its line and why |
+| `smart-gone`         | A smart playlist that isn't here today, opened from an old link                  |
+
 Settings page names follow their route slugs: `library`, `appearance`, `layout`, `swipe-actions`,
 `playback`, `history`, `followed-artists`, `disliked-songs`, `lyrics-and-tags`, `downloads`,
 `accounts`, `developer` and `version-history`. Data targets use Core's `canvasTarget`; an absent

@@ -7,6 +7,7 @@
 import { router } from "expo-router";
 
 import type { UntargetedScenario } from "./scenarios";
+import { releaseNoticeSaid } from "./screenScenarios";
 
 const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
@@ -63,7 +64,8 @@ const scenario = (name: string, shows: string, open: () => Promise<void>): Untar
   route: "/",
   shows,
   target: null,
-  open,
+  // The release dates' one-time notice would cover the screen.
+  open: () => releaseNoticeSaid().then(open),
 });
 
 export const MADE_FOR_YOU_SCENARIOS: readonly UntargetedScenario[] = [
