@@ -18,6 +18,7 @@ export type HomeSectionId =
   | "magic-queue"
   | "artist-mixes"
   | "in-your-orbit"
+  | "made-for-you"
   | "other-orbits"
   | "from-your-library"
   | "community-playlists"
@@ -62,6 +63,12 @@ export const HOME_SECTIONS: readonly HomeSection[] = [
   { id: "magic-queue", title: en.discover.rows["magic-queue"], fromPlays: false },
   { id: "artist-mixes", title: en.discover.rows["artist-mixes"], fromPlays: false },
   { id: "in-your-orbit", title: en.home.sections["in-your-orbit"], fromPlays: true },
+  {
+    id: "made-for-you",
+    title: en.home.sections["made-for-you"],
+    fromPlays: false,
+    joinsAfter: ["in-your-orbit"],
+  },
   { id: "other-orbits", title: en.home.sections["other-orbits"], fromPlays: false },
   { id: "from-your-library", title: en.home.sections["from-your-library"], fromPlays: true },
   {

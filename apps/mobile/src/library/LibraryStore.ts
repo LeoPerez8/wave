@@ -450,6 +450,7 @@ import {
   selectLatestCountedPlays,
   withStreamedPlays,
 } from "@wave/client/db/favoritesList";
+import { readMadeForYou, type MadeForYouReads } from "@wave/client/db/madeForYou";
 import {
   removeDislikes,
   selectDislikedTracks,
@@ -1295,6 +1296,8 @@ export class LibraryStore extends Context.Service<
      * Library › Favorites: starred tracks and favorites without a file in one list,
      * most recently starred first (Core's `favoriteEntries`).
      */
+    /** Made for you's inputs at [now] (`readMadeForYou`), with each Throwbacks week's plays. */
+    readonly madeForYouReads: (now: number) => Effect.Effect<MadeForYouReads, LibraryStoreError>;
     readonly listFavoriteEntries: Effect.Effect<
       readonly FavoriteEntry<FavoriteRow>[],
       LibraryStoreError
@@ -2923,6 +2926,7 @@ const make = Effect.gen(function* () {
       countedPlaysListeners.add(listener);
       return () => countedPlaysListeners.delete(listener);
     },
+    madeForYouReads: (now) => attempt("read Made for you's plays", (db) => readMadeForYou(db, now)),
 
     favoritesMenuFacts: attempt("read the Favorites menu's facts", (db) => ({
       downloadable: favoritesDownloadable(listFavoriteEntries(db)),

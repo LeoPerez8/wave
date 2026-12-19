@@ -37,6 +37,7 @@ import { useLocalisation } from "@/localisation/localisation";
 import { useRenderCount, perfMark } from "@/perf/perf";
 import { useYtMusicEnabled } from "@/settings/ytMusic";
 import { useListDownloadProgress } from "@/ytmusic/listDownloadProgress";
+import { SmartInPlaylists } from "@/madeForYou/SmartInPlaylists";
 const PlaylistViewportExperiment =
   process.env.EXPO_PUBLIC_WAVE_PERF === "1" &&
   process.env.EXPO_PUBLIC_WAVE_NATIVE_PLAYLIST_VIEWPORT === "1"
@@ -234,8 +235,18 @@ export function PlaylistsList({ empty }: { empty: string }) {
       perfMark("playlist.selected");
   }, [selection.selecting]);
   const header = useMemo(
-    () => <PlaylistsHeader count={playlists.length} footer={<FavoritesExportLine />} />,
-    [playlists.length],
+    () => (
+      <PlaylistsHeader
+        count={playlists.length}
+        footer={
+          <>
+            <FavoritesExportLine />
+            <SmartInPlaylists layout={layout} tile={tile} />
+          </>
+        }
+      />
+    ),
+    [playlists.length, layout, tile],
   );
   const lead = useMemo(() => <ImportBatchLine />, []);
   const ids = useMemo(
