@@ -98,6 +98,7 @@ import {
 } from "@wave/client/db/followShows";
 import {
   readFollowReleases,
+  readReleaseDeezerIds,
   saveFollowReleases,
   hideFollowRelease,
   followReleaseListening,
@@ -608,11 +609,15 @@ export class LibraryStore extends Context.Service<
     /** Claims a show for its one notification: false when it was already claimed. */
     readonly markShowNotified: (id: string) => Effect.Effect<boolean, LibraryStoreError>;
     readonly followReleaseCache: Effect.Effect<FollowReleaseCache, LibraryStoreError>;
+    /** Replaces [key]'s kept releases; [deezerId], when given, is kept with them. */
     readonly saveFollowReleases: (
       key: string,
       releases: readonly FollowRelease[],
       checkedAt: number,
+      deezerId?: number,
     ) => Effect.Effect<void, LibraryStoreError>;
+    /** The Deezer artist ids release lookups found, by artist key. */
+    readonly releaseDeezerIds: Effect.Effect<ReadonlyMap<string, number>, LibraryStoreError>;
     readonly hideFollowRelease: (key: string) => Effect.Effect<void, LibraryStoreError>;
     readonly followReleaseListening: (
       releases: readonly FollowRelease[],
@@ -2314,8 +2319,11 @@ const make = Effect.gen(function* () {
         Effect.tap((claimed) => Effect.sync(() => claimed && followSaved())),
       ),
     followReleaseCache: attempt("read follow release cache", (db) => readFollowReleases(db)),
-    saveFollowReleases: (key, releases, checkedAt) =>
-      writeAttempt("save follow releases", () => saveFollowReleases(db, key, releases, checkedAt)),
+    saveFollowReleases: (key, releases, checkedAt, deezerId) =>
+      writeAttempt("save follow releases", () =>
+        saveFollowReleases(db, key, releases, checkedAt, deezerId),
+      ),
+    releaseDeezerIds: attempt("read release Deezer ids", (db) => readReleaseDeezerIds(db)),
     hideFollowRelease: (key) =>
       writeAttempt("hide follow release", () => hideFollowRelease(db, key, Date.now())).pipe(
         Effect.tap(() => Effect.sync(followSaved)),

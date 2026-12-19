@@ -1,0 +1,1478 @@
+{
+ "contents": {
+  "twoColumnBrowseResultsRenderer": {
+   "secondaryContents": {
+    "sectionListRenderer": {
+     "contents": [
+      {
+       "musicPlaylistShelfRenderer": {
+        "playlistId": "PL4fGSI1pDJn6puJdseH2Rt9sMvt9E2M4i",
+        "header": {
+         "musicSideAlignedItemRenderer": {
+          "startItems": [
+           {
+            "sortFilterSubMenuRenderer": {
+             "subMenuItems": [
+              {
+               "title": "Top voted",
+               "selected": false,
+               "navigationEndpoint": {
+                "clickTrackingParams": "CJgOEOPABxgAIhMI_YaPhpHgmAMVBlFIAB0ZqxkmygEExc9LDw==",
+                "executeEntityCommand": {
+                 "commandEntityKey": "ElNtdXNpY19zb3J0X29wdGlvbl9jb21tYW5kX2VudGl0eV9rZXlfVkxQTDRmR1NJMXBESm42cHVKZHNlSDJSdDlzTXZ0OUUyTTRpX1RPUF9WT1RFRCDxAigB"
+                }
+               },
+               "accessibility": {
+                "accessibilityData": {
+                 "label": "Top voted"
+                }
+               },
+               "trackingParams": "CJgOEOPABxgAIhMI_YaPhpHgmAMVBlFIAB0Zqxkm"
+              },
+              {
+               "title": "Default ordering",
+               "selected": true,
+               "navigationEndpoint": {
+                "clickTrackingParams": "CJcOEOPABxgBIhMI_YaPhpHgmAMVBlFIAB0ZqxkmygEExc9LDw==",
+                "executeEntityCommand": {
+                 "commandEntityKey": "ElFtdXNpY19zb3J0X29wdGlvbl9jb21tYW5kX2VudGl0eV9rZXlfVkxQTDRmR1NJMXBESm42cHVKZHNlSDJSdDlzTXZ0OUUyTTRpX05PX1NPUlQg8QIoAQ%3D%3D"
+                }
+               },
+               "accessibility": {
+                "accessibilityData": {
+                 "label": "Default ordering"
+                }
+               },
+               "trackingParams": "CJcOEOPABxgBIhMI_YaPhpHgmAMVBlFIAB0Zqxkm"
+              },
+              {
+               "title": "Newest first",
+               "selected": false,
+               "navigationEndpoint": {
+                "clickTrackingParams": "CJYOEOPABxgCIhMI_YaPhpHgmAMVBlFIAB0ZqxkmygEExc9LDw==",
+                "executeEntityCommand": {
+                 "commandEntityKey": "ElZtdXNpY19zb3J0X29wdGlvbl9jb21tYW5kX2VudGl0eV9rZXlfVkxQTDRmR1NJMXBESm42cHVKZHNlSDJSdDlzTXZ0OUUyTTRpX05FV0VTVF9BRERFRCDxAigB"
+                }
+               },
+               "accessibility": {
+                "accessibilityData": {
+                 "label": "Newest first"
+                }
+               },
+               "trackingParams": "CJYOEOPABxgCIhMI_YaPhpHgmAMVBlFIAB0Zqxkm"
+              },
+              {
+               "title": "Oldest first",
+               "selected": false,
+               "navigationEndpoint": {
+                "clickTrackingParams": "CJUOEOPABxgDIhMI_YaPhpHgmAMVBlFIAB0ZqxkmygEExc9LDw==",
+                "executeEntityCommand": {
+                 "commandEntityKey": "ElZtdXNpY19zb3J0X29wdGlvbl9jb21tYW5kX2VudGl0eV9rZXlfVkxQTDRmR1NJMXBESm42cHVKZHNlSDJSdDlzTXZ0OUUyTTRpX09MREVTVF9BRERFRCDxAigB"
+                }
+               },
+               "accessibility": {
+                "accessibilityData": {
+                 "label": "Oldest first"
+                }
+               },
+               "trackingParams": "CJUOEOPABxgDIhMI_YaPhpHgmAMVBlFIAB0Zqxkm"
+              },
+              {
+               "title": "Title",
+               "selected": false,
+               "navigationEndpoint": {
+                "clickTrackingParams": "CJQOEOPABxgEIhMI_YaPhpHgmAMVBlFIAB0ZqxkmygEExc9LDw==",
+                "executeEntityCommand": {
+                 "commandEntityKey": "ElNtdXNpY19zb3J0X29wdGlvbl9jb21tYW5kX2VudGl0eV9rZXlfVkxQTDRmR1NJMXBESm42cHVKZHNlSDJSdDlzTXZ0OUUyTTRpX0FfWl9USVRMRSDxAigB"
+                }
+               },
+               "accessibility": {
+                "accessibilityData": {
+                 "label": "Title"
+                }
+               },
+               "trackingParams": "CJQOEOPABxgEIhMI_YaPhpHgmAMVBlFIAB0Zqxkm"
+              },
+              {
+               "title": "Artist",
+               "selected": false,
+               "navigationEndpoint": {
+                "clickTrackingParams": "CJMOEOPABxgFIhMI_YaPhpHgmAMVBlFIAB0ZqxkmygEExc9LDw==",
+                "executeEntityCommand": {
+                 "commandEntityKey": "ElRtdXNpY19zb3J0X29wdGlvbl9jb21tYW5kX2VudGl0eV9rZXlfVkxQTDRmR1NJMXBESm42cHVKZHNlSDJSdDlzTXZ0OUUyTTRpX0FfWl9BUlRJU1Qg8QIoAQ%3D%3D"
+                }
+               },
+               "accessibility": {
+                "accessibilityData": {
+                 "label": "Artist"
+                }
+               },
+               "trackingParams": "CJMOEOPABxgFIhMI_YaPhpHgmAMVBlFIAB0Zqxkm"
+              },
+              {
+               "title": "Album",
+               "selected": false,
+               "navigationEndpoint": {
+                "clickTrackingParams": "CJIOEOPABxgGIhMI_YaPhpHgmAMVBlFIAB0ZqxkmygEExc9LDw==",
+                "executeEntityCommand": {
+                 "commandEntityKey": "ElVtdXNpY19zb3J0X29wdGlvbl9jb21tYW5kX2VudGl0eV9rZXlfVkxQTDRmR1NJMXBESm42cHVKZHNlSDJSdDlzTXZ0OUUyTTRpX0FfWl9SRUxFQVNFIPECKAE%3D"
+                }
+               },
+               "accessibility": {
+                "accessibilityData": {
+                 "label": "Album"
+                }
+               },
+               "trackingParams": "CJIOEOPABxgGIhMI_YaPhpHgmAMVBlFIAB0Zqxkm"
+              }
+             ],
+             "title": "Sort",
+             "icon": {
+              "iconType": "SORT"
+             },
+             "accessibility": {
+              "accessibilityData": {
+               "label": "Ordering"
+              }
+             },
+             "trackingParams": "CJEOEIHaBBgAIhMI_YaPhpHgmAMVBlFIAB0Zqxkm"
+            }
+           }
+          ],
+          "trackingParams": "CJAOEMb-AyITCP2Gj4aR4JgDFQZRSAAdGasZJg=="
+         }
+        },
+        "contents": [
+         {
+          "musicResponsiveListItemRenderer": {
+           "trackingParams": "CP4NEMn0AhgAIhMI_YaPhpHgmAMVBlFIAB0Zqxkm",
+           "thumbnail": {
+            "musicThumbnailRenderer": {
+             "thumbnail": {
+              "thumbnails": [
+               {
+                "url": "https://i.ytimg.com/vi/Ddm7VUgw5Vw/hqdefault.jpg?sqp=-oaymwEWCJADEOEBIAQqCggAEOADGC0guwJIWg&rs=AMzJL3nNMDqlPxRyXRb_ZhAnrL9Gycw1gw",
+                "width": 400,
+                "height": 225
+               }
+              ]
+             },
+             "thumbnailCrop": "MUSIC_THUMBNAIL_CROP_UNSPECIFIED",
+             "thumbnailScale": "MUSIC_THUMBNAIL_SCALE_ASPECT_FIT",
+             "trackingParams": "CI8OEIS_AiITCP2Gj4aR4JgDFQZRSAAdGasZJg=="
+            }
+           },
+           "overlay": {
+            "musicItemThumbnailOverlayRenderer": {
+             "background": {
+              "verticalGradient": {
+               "gradientLayerColors": [
+                "3422552064",
+                "3422552064"
+               ]
+              }
+             },
+             "content": {
+              "musicPlayButtonRenderer": {
+               "playNavigationEndpoint": {
+                "clickTrackingParams": "CI4OEMjeAiITCP2Gj4aR4JgDFQZRSAAdGasZJsoBBMXPSw8=",
+                "watchEndpoint": {
+                 "videoId": "Ddm7VUgw5Vw",
+                 "playlistId": "PL4fGSI1pDJn6puJdseH2Rt9sMvt9E2M4i",
+                 "playerParams": "ygYQNENFNkQ4MjY1RDkxQTkzQw%3D%3D",
+                 "playlistSetVideoId": "4CE6D8265D91A93C",
+                 "loggingContext": {
+                  "vssLoggingContext": {
+                   "serializedContextData": "GiJQTDRmR1NJMXBESm42cHVKZHNlSDJSdDlzTXZ0OUUyTTRp"
+                  }
+                 },
+                 "watchEndpointMusicSupportedConfigs": {
+                  "watchEndpointMusicConfig": {
+                   "musicVideoType": "MUSIC_VIDEO_TYPE_OMV"
+                  }
+                 }
+                }
+               },
+               "trackingParams": "CI4OEMjeAiITCP2Gj4aR4JgDFQZRSAAdGasZJg==",
+               "playIcon": {
+                "iconType": "PLAY_ARROW"
+               },
+               "pauseIcon": {
+                "iconType": "PAUSE"
+               },
+               "iconColor": 4294967295,
+               "backgroundColor": 0,
+               "activeBackgroundColor": 0,
+               "loadingIndicatorColor": 14745645,
+               "playingIcon": {
+                "iconType": "VOLUME_UP"
+               },
+               "iconLoadingColor": 0,
+               "activeScaleFactor": 1,
+               "buttonSize": "MUSIC_PLAY_BUTTON_SIZE_SMALL",
+               "rippleTarget": "MUSIC_PLAY_BUTTON_RIPPLE_TARGET_SELF",
+               "accessibilityPlayData": {
+                "accessibilityData": {
+                 "label": "Play Dilruba Dilnasheen - Rito Riba - 2 minutes, 58 seconds"
+                }
+               },
+               "accessibilityPauseData": {
+                "accessibilityData": {
+                 "label": "Pause Dilruba Dilnasheen - Rito Riba - 2 minutes, 58 seconds"
+                }
+               }
+              }
+             },
+             "contentPosition": "MUSIC_ITEM_THUMBNAIL_OVERLAY_CONTENT_POSITION_CENTERED",
+             "displayStyle": "MUSIC_ITEM_THUMBNAIL_OVERLAY_DISPLAY_STYLE_PERSISTENT"
+            }
+           },
+           "flexColumns": [
+            {
+             "musicResponsiveListItemFlexColumnRenderer": {
+              "text": {
+               "runs": [
+                {
+                 "text": "Dilruba Dilnasheen",
+                 "navigationEndpoint": {
+                  "clickTrackingParams": "CP4NEMn0AhgAIhMI_YaPhpHgmAMVBlFIAB0ZqxkmygEExc9LDw==",
+                  "watchEndpoint": {
+                   "videoId": "Ddm7VUgw5Vw",
+                   "playlistId": "PL4fGSI1pDJn6puJdseH2Rt9sMvt9E2M4i",
+                   "loggingContext": {
+                    "vssLoggingContext": {
+                     "serializedContextData": "GiJQTDRmR1NJMXBESm42cHVKZHNlSDJSdDlzTXZ0OUUyTTRp"
+                    }
+                   },
+                   "watchEndpointMusicSupportedConfigs": {
+                    "watchEndpointMusicConfig": {
+                     "musicVideoType": "MUSIC_VIDEO_TYPE_OMV"
+                    }
+                   }
+                  }
+                 }
+                }
+               ]
+              },
+              "displayPriority": "MUSIC_RESPONSIVE_LIST_ITEM_COLUMN_DISPLAY_PRIORITY_HIGH"
+             }
+            },
+            {
+             "musicResponsiveListItemFlexColumnRenderer": {
+              "text": {
+               "runs": [
+                {
+                 "text": "Rito Riba",
+                 "navigationEndpoint": {
+                  "clickTrackingParams": "CP4NEMn0AhgAIhMI_YaPhpHgmAMVBlFIAB0ZqxkmygEExc9LDw==",
+                  "browseEndpoint": {
+                   "browseId": "UCs8PJDBt1jl1p3NpvRpgP-Q",
+                   "browseEndpointContextSupportedConfigs": {
+                    "browseEndpointContextMusicConfig": {
+                     "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+                    }
+                   }
+                  }
+                 }
+                }
+               ]
+              },
+              "displayPriority": "MUSIC_RESPONSIVE_LIST_ITEM_COLUMN_DISPLAY_PRIORITY_HIGH"
+             }
+            },
+            {
+             "musicResponsiveListItemFlexColumnRenderer": {
+              "text": {},
+              "displayPriority": "MUSIC_RESPONSIVE_LIST_ITEM_COLUMN_DISPLAY_PRIORITY_MEDIUM"
+             }
+            }
+           ],
+           "fixedColumns": [
+            {
+             "musicResponsiveListItemFixedColumnRenderer": {
+              "text": {
+               "runs": [
+                {
+                 "text": "2:58"
+                }
+               ],
+               "accessibility": {
+                "accessibilityData": {
+                 "label": "2 minutes, 58 seconds"
+                }
+               }
+              },
+              "displayPriority": "MUSIC_RESPONSIVE_LIST_ITEM_COLUMN_DISPLAY_PRIORITY_HIGH",
+              "size": "MUSIC_RESPONSIVE_LIST_ITEM_FIXED_COLUMN_SIZE_SMALL"
+             }
+            }
+           ],
+           "playlistItemData": {
+            "playlistSetVideoId": "4CE6D8265D91A93C",
+            "videoId": "Ddm7VUgw5Vw",
+            "voteSortValue": 1797622102
+           },
+           "customIndexColumn": {
+            "musicCustomIndexColumnRenderer": {
+             "text": {
+              "runs": [
+               {
+                "text": "1"
+               }
+              ]
+             },
+             "icon": {
+              "iconType": "ARROW_CHART_NEUTRAL"
+             },
+             "iconColorStyle": "CUSTOM_INDEX_COLUMN_ICON_COLOR_STYLE_GREY",
+             "accessibilityData": {
+              "accessibilityData": {
+               "label": "Rank stayed at 1"
+              }
+             }
+            }
+           },
+           "multiSelectCheckbox": {
+            "checkboxRenderer": {
+             "onSelectionChangeCommand": {
+              "clickTrackingParams": "CP8NEL6-CSITCP2Gj4aR4JgDFQZRSAAdGasZJsoBBMXPSw8=",
+              "updateMultiSelectStateCommand": {
+               "multiSelectParams": "CAISIlBMNGZHU0kxcERKbjZwdUpkc2VIMlJ0OXNNdnQ5RTJNNGk=",
+               "multiSelectItem": "Ch8KC0RkbTdWVWd3NVZ3EhA0Q0U2RDgyNjVEOTFBOTND"
+              }
+             },
+             "checkedState": "CHECKBOX_CHECKED_STATE_UNCHECKED",
+             "trackingParams": "CP8NEL6-CSITCP2Gj4aR4JgDFQZRSAAdGasZJg=="
+            }
+           }
+          }
+         },
+         {
+          "musicResponsiveListItemRenderer": {
+           "trackingParams": "COwNEMn0AhgBIhMI_YaPhpHgmAMVBlFIAB0Zqxkm",
+           "thumbnail": {
+            "musicThumbnailRenderer": {
+             "thumbnail": {
+              "thumbnails": [
+               {
+                "url": "https://i.ytimg.com/vi/aAkMkVFwAoo/hqdefault.jpg?sqp=-oaymwEWCJADEOEBIAQqCggAEOADGC0guwJIWg&rs=AMzJL3nza2_lKOil2KjWJQmgrOsovRSErQ",
+                "width": 400,
+                "height": 225
+               }
+              ]
+             },
+             "thumbnailCrop": "MUSIC_THUMBNAIL_CROP_UNSPECIFIED",
+             "thumbnailScale": "MUSIC_THUMBNAIL_SCALE_ASPECT_FIT",
+             "trackingParams": "CP0NEIS_AiITCP2Gj4aR4JgDFQZRSAAdGasZJg=="
+            }
+           },
+           "overlay": {
+            "musicItemThumbnailOverlayRenderer": {
+             "background": {
+              "verticalGradient": {
+               "gradientLayerColors": [
+                "3422552064",
+                "3422552064"
+               ]
+              }
+             },
+             "content": {
+              "musicPlayButtonRenderer": {
+               "playNavigationEndpoint": {
+                "clickTrackingParams": "CPwNEMjeAiITCP2Gj4aR4JgDFQZRSAAdGasZJsoBBMXPSw8=",
+                "watchEndpoint": {
+                 "videoId": "aAkMkVFwAoo",
+                 "playlistId": "PL4fGSI1pDJn6puJdseH2Rt9sMvt9E2M4i",
+                 "playerParams": "ygYQQjY1MDYwNkEwRTBEMjBBNQ%3D%3D",
+                 "playlistSetVideoId": "B650606A0E0D20A5",
+                 "loggingContext": {
+                  "vssLoggingContext": {
+                   "serializedContextData": "GiJQTDRmR1NJMXBESm42cHVKZHNlSDJSdDlzTXZ0OUUyTTRp"
+                  }
+                 },
+                 "watchEndpointMusicSupportedConfigs": {
+                  "watchEndpointMusicConfig": {
+                   "musicVideoType": "MUSIC_VIDEO_TYPE_OMV"
+                  }
+                 }
+                }
+               },
+               "trackingParams": "CPwNEMjeAiITCP2Gj4aR4JgDFQZRSAAdGasZJg==",
+               "playIcon": {
+                "iconType": "PLAY_ARROW"
+               },
+               "pauseIcon": {
+                "iconType": "PAUSE"
+               },
+               "iconColor": 4294967295,
+               "backgroundColor": 0,
+               "activeBackgroundColor": 0,
+               "loadingIndicatorColor": 14745645,
+               "playingIcon": {
+                "iconType": "VOLUME_UP"
+               },
+               "iconLoadingColor": 0,
+               "activeScaleFactor": 1,
+               "buttonSize": "MUSIC_PLAY_BUTTON_SIZE_SMALL",
+               "rippleTarget": "MUSIC_PLAY_BUTTON_RIPPLE_TARGET_SELF",
+               "accessibilityPlayData": {
+                "accessibilityData": {
+                 "label": "Play All I Want for Christmas Is You (Make My Wish Come True Edition) - Mariah Carey - 4 minutes, 3 seconds"
+                }
+               },
+               "accessibilityPauseData": {
+                "accessibilityData": {
+                 "label": "Pause All I Want for Christmas Is You (Make My Wish Come True Edition) - Mariah Carey - 4 minutes, 3 seconds"
+                }
+               }
+              }
+             },
+             "contentPosition": "MUSIC_ITEM_THUMBNAIL_OVERLAY_CONTENT_POSITION_CENTERED",
+             "displayStyle": "MUSIC_ITEM_THUMBNAIL_OVERLAY_DISPLAY_STYLE_PERSISTENT"
+            }
+           },
+           "flexColumns": [
+            {
+             "musicResponsiveListItemFlexColumnRenderer": {
+              "text": {
+               "runs": [
+                {
+                 "text": "All I Want for Christmas Is You (Make My Wish Come True Edition)",
+                 "navigationEndpoint": {
+                  "clickTrackingParams": "COwNEMn0AhgBIhMI_YaPhpHgmAMVBlFIAB0ZqxkmygEExc9LDw==",
+                  "watchEndpoint": {
+                   "videoId": "aAkMkVFwAoo",
+                   "playlistId": "PL4fGSI1pDJn6puJdseH2Rt9sMvt9E2M4i",
+                   "playerParams": "0gcJCTcC0OBS9m0t",
+                   "loggingContext": {
+                    "vssLoggingContext": {
+                     "serializedContextData": "GiJQTDRmR1NJMXBESm42cHVKZHNlSDJSdDlzTXZ0OUUyTTRp"
+                    }
+                   },
+                   "watchEndpointMusicSupportedConfigs": {
+                    "watchEndpointMusicConfig": {
+                     "musicVideoType": "MUSIC_VIDEO_TYPE_OMV"
+                    }
+                   }
+                  }
+                 }
+                }
+               ]
+              },
+              "displayPriority": "MUSIC_RESPONSIVE_LIST_ITEM_COLUMN_DISPLAY_PRIORITY_HIGH"
+             }
+            },
+            {
+             "musicResponsiveListItemFlexColumnRenderer": {
+              "text": {
+               "runs": [
+                {
+                 "text": "Mariah Carey",
+                 "navigationEndpoint": {
+                  "clickTrackingParams": "COwNEMn0AhgBIhMI_YaPhpHgmAMVBlFIAB0ZqxkmygEExc9LDw==",
+                  "browseEndpoint": {
+                   "browseId": "UCKRnq8aBOCanYlffje7HyvA",
+                   "browseEndpointContextSupportedConfigs": {
+                    "browseEndpointContextMusicConfig": {
+                     "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+                    }
+                   }
+                  }
+                 }
+                }
+               ]
+              },
+              "displayPriority": "MUSIC_RESPONSIVE_LIST_ITEM_COLUMN_DISPLAY_PRIORITY_HIGH"
+             }
+            },
+            {
+             "musicResponsiveListItemFlexColumnRenderer": {
+              "text": {},
+              "displayPriority": "MUSIC_RESPONSIVE_LIST_ITEM_COLUMN_DISPLAY_PRIORITY_MEDIUM"
+             }
+            }
+           ],
+           "fixedColumns": [
+            {
+             "musicResponsiveListItemFixedColumnRenderer": {
+              "text": {
+               "runs": [
+                {
+                 "text": "4:03"
+                }
+               ],
+               "accessibility": {
+                "accessibilityData": {
+                 "label": "4 minutes, 3 seconds"
+                }
+               }
+              },
+              "displayPriority": "MUSIC_RESPONSIVE_LIST_ITEM_COLUMN_DISPLAY_PRIORITY_HIGH",
+              "size": "MUSIC_RESPONSIVE_LIST_ITEM_FIXED_COLUMN_SIZE_SMALL"
+             }
+            }
+           ],
+           "playlistItemData": {
+            "playlistSetVideoId": "B650606A0E0D20A5",
+            "videoId": "aAkMkVFwAoo",
+            "voteSortValue": 1797622102
+           },
+           "customIndexColumn": {
+            "musicCustomIndexColumnRenderer": {
+             "text": {
+              "runs": [
+               {
+                "text": "2"
+               }
+              ]
+             },
+             "icon": {
+              "iconType": "ARROW_DROP_UP"
+             },
+             "iconColorStyle": "CUSTOM_INDEX_COLUMN_ICON_COLOR_STYLE_GREEN",
+             "accessibilityData": {
+              "accessibilityData": {
+               "label": "Rank increased to 2"
+              }
+             }
+            }
+           },
+           "multiSelectCheckbox": {
+            "checkboxRenderer": {
+             "onSelectionChangeCommand": {
+              "clickTrackingParams": "CO0NEL6-CSITCP2Gj4aR4JgDFQZRSAAdGasZJsoBBMXPSw8=",
+              "updateMultiSelectStateCommand": {
+               "multiSelectParams": "CAISIlBMNGZHU0kxcERKbjZwdUpkc2VIMlJ0OXNNdnQ5RTJNNGk=",
+               "multiSelectItem": "Ch8KC2FBa01rVkZ3QW9vEhBCNjUwNjA2QTBFMEQyMEE1"
+              }
+             },
+             "checkedState": "CHECKBOX_CHECKED_STATE_UNCHECKED",
+             "trackingParams": "CO0NEL6-CSITCP2Gj4aR4JgDFQZRSAAdGasZJg=="
+            }
+           }
+          }
+         },
+         {
+          "musicResponsiveListItemRenderer": {
+           "trackingParams": "CJwHEMn0AhgwIhMI_YaPhpHgmAMVBlFIAB0Zqxkm",
+           "thumbnail": {
+            "musicThumbnailRenderer": {
+             "thumbnail": {
+              "thumbnails": [
+               {
+                "url": "https://yt3.googleusercontent.com/tlOo1LdoU5Q1M51jyBdKqMLk9czanQITjDhxw1GlDtCQclqwY4GiCu_hu0_cnfymlnbMN9-u0UrcXP0=w60-h60-l90-rj",
+                "width": 60,
+                "height": 60
+               },
+               {
+                "url": "https://yt3.googleusercontent.com/tlOo1LdoU5Q1M51jyBdKqMLk9czanQITjDhxw1GlDtCQclqwY4GiCu_hu0_cnfymlnbMN9-u0UrcXP0=w120-h120-l90-rj",
+                "width": 120,
+                "height": 120
+               }
+              ]
+             },
+             "thumbnailCrop": "MUSIC_THUMBNAIL_CROP_UNSPECIFIED",
+             "thumbnailScale": "MUSIC_THUMBNAIL_SCALE_ASPECT_FIT",
+             "trackingParams": "CLEHEIS_AiITCP2Gj4aR4JgDFQZRSAAdGasZJg=="
+            }
+           },
+           "overlay": {
+            "musicItemThumbnailOverlayRenderer": {
+             "background": {
+              "verticalGradient": {
+               "gradientLayerColors": [
+                "3422552064",
+                "3422552064"
+               ]
+              }
+             },
+             "content": {
+              "musicPlayButtonRenderer": {
+               "playNavigationEndpoint": {
+                "clickTrackingParams": "CLAHEMjeAiITCP2Gj4aR4JgDFQZRSAAdGasZJsoBBMXPSw8=",
+                "watchEndpoint": {
+                 "videoId": "Z0ajuTaHBtM",
+                 "playlistId": "PL4fGSI1pDJn6puJdseH2Rt9sMvt9E2M4i",
+                 "playerParams": "ygYQMDQzMEU5MEM3NjNBMTJEQw%3D%3D",
+                 "playlistSetVideoId": "0430E90C763A12DC",
+                 "loggingContext": {
+                  "vssLoggingContext": {
+                   "serializedContextData": "GiJQTDRmR1NJMXBESm42cHVKZHNlSDJSdDlzTXZ0OUUyTTRp"
+                  }
+                 },
+                 "watchEndpointMusicSupportedConfigs": {
+                  "watchEndpointMusicConfig": {
+                   "musicVideoType": "MUSIC_VIDEO_TYPE_ATV"
+                  }
+                 }
+                }
+               },
+               "trackingParams": "CLAHEMjeAiITCP2Gj4aR4JgDFQZRSAAdGasZJg==",
+               "playIcon": {
+                "iconType": "PLAY_ARROW"
+               },
+               "pauseIcon": {
+                "iconType": "PAUSE"
+               },
+               "iconColor": 4294967295,
+               "backgroundColor": 0,
+               "activeBackgroundColor": 0,
+               "loadingIndicatorColor": 14745645,
+               "playingIcon": {
+                "iconType": "VOLUME_UP"
+               },
+               "iconLoadingColor": 0,
+               "activeScaleFactor": 1,
+               "buttonSize": "MUSIC_PLAY_BUTTON_SIZE_SMALL",
+               "rippleTarget": "MUSIC_PLAY_BUTTON_RIPPLE_TARGET_SELF",
+               "accessibilityPlayData": {
+                "accessibilityData": {
+                 "label": "Play Jingle Bell Rock - Bobby Helms - 2 minutes, 11 seconds"
+                }
+               },
+               "accessibilityPauseData": {
+                "accessibilityData": {
+                 "label": "Pause Jingle Bell Rock - Bobby Helms - 2 minutes, 11 seconds"
+                }
+               }
+              }
+             },
+             "contentPosition": "MUSIC_ITEM_THUMBNAIL_OVERLAY_CONTENT_POSITION_CENTERED",
+             "displayStyle": "MUSIC_ITEM_THUMBNAIL_OVERLAY_DISPLAY_STYLE_PERSISTENT"
+            }
+           },
+           "flexColumns": [
+            {
+             "musicResponsiveListItemFlexColumnRenderer": {
+              "text": {
+               "runs": [
+                {
+                 "text": "Jingle Bell Rock",
+                 "navigationEndpoint": {
+                  "clickTrackingParams": "CJwHEMn0AhgwIhMI_YaPhpHgmAMVBlFIAB0ZqxkmygEExc9LDw==",
+                  "watchEndpoint": {
+                   "videoId": "Z0ajuTaHBtM",
+                   "playlistId": "PL4fGSI1pDJn6puJdseH2Rt9sMvt9E2M4i",
+                   "playerParams": "0gcJCTcC0OBS9m0t",
+                   "loggingContext": {
+                    "vssLoggingContext": {
+                     "serializedContextData": "GiJQTDRmR1NJMXBESm42cHVKZHNlSDJSdDlzTXZ0OUUyTTRp"
+                    }
+                   },
+                   "watchEndpointMusicSupportedConfigs": {
+                    "watchEndpointMusicConfig": {
+                     "musicVideoType": "MUSIC_VIDEO_TYPE_ATV"
+                    }
+                   }
+                  }
+                 }
+                }
+               ]
+              },
+              "displayPriority": "MUSIC_RESPONSIVE_LIST_ITEM_COLUMN_DISPLAY_PRIORITY_HIGH"
+             }
+            },
+            {
+             "musicResponsiveListItemFlexColumnRenderer": {
+              "text": {
+               "runs": [
+                {
+                 "text": "Bobby Helms",
+                 "navigationEndpoint": {
+                  "clickTrackingParams": "CJwHEMn0AhgwIhMI_YaPhpHgmAMVBlFIAB0ZqxkmygEExc9LDw==",
+                  "browseEndpoint": {
+                   "browseId": "UCjdRB1vDNhRQUTrV87_nGHw",
+                   "browseEndpointContextSupportedConfigs": {
+                    "browseEndpointContextMusicConfig": {
+                     "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+                    }
+                   }
+                  }
+                 }
+                }
+               ]
+              },
+              "displayPriority": "MUSIC_RESPONSIVE_LIST_ITEM_COLUMN_DISPLAY_PRIORITY_HIGH"
+             }
+            },
+            {
+             "musicResponsiveListItemFlexColumnRenderer": {
+              "text": {
+               "runs": [
+                {
+                 "text": "The Best Of Bobby Helms",
+                 "navigationEndpoint": {
+                  "clickTrackingParams": "CJwHEMn0AhgwIhMI_YaPhpHgmAMVBlFIAB0ZqxkmygEExc9LDw==",
+                  "browseEndpoint": {
+                   "browseId": "MPREb_8Nd0gQ5m89d",
+                   "browseEndpointContextSupportedConfigs": {
+                    "browseEndpointContextMusicConfig": {
+                     "pageType": "MUSIC_PAGE_TYPE_ALBUM"
+                    }
+                   }
+                  }
+                 }
+                }
+               ]
+              },
+              "displayPriority": "MUSIC_RESPONSIVE_LIST_ITEM_COLUMN_DISPLAY_PRIORITY_MEDIUM"
+             }
+            }
+           ],
+           "fixedColumns": [
+            {
+             "musicResponsiveListItemFixedColumnRenderer": {
+              "text": {
+               "runs": [
+                {
+                 "text": "2:11"
+                }
+               ],
+               "accessibility": {
+                "accessibilityData": {
+                 "label": "2 minutes, 11 seconds"
+                }
+               }
+              },
+              "displayPriority": "MUSIC_RESPONSIVE_LIST_ITEM_COLUMN_DISPLAY_PRIORITY_HIGH",
+              "size": "MUSIC_RESPONSIVE_LIST_ITEM_FIXED_COLUMN_SIZE_SMALL"
+             }
+            }
+           ],
+           "playlistItemData": {
+            "playlistSetVideoId": "0430E90C763A12DC",
+            "videoId": "Z0ajuTaHBtM",
+            "voteSortValue": 1797622102
+           },
+           "customIndexColumn": {
+            "musicCustomIndexColumnRenderer": {
+             "text": {
+              "runs": [
+               {
+                "text": "49"
+               }
+              ]
+             },
+             "icon": {
+              "iconType": "ARROW_DROP_UP"
+             },
+             "iconColorStyle": "CUSTOM_INDEX_COLUMN_ICON_COLOR_STYLE_GREEN",
+             "accessibilityData": {
+              "accessibilityData": {
+               "label": "Rank increased to 49"
+              }
+             }
+            }
+           },
+           "multiSelectCheckbox": {
+            "checkboxRenderer": {
+             "onSelectionChangeCommand": {
+              "clickTrackingParams": "CJ0HEL6-CSITCP2Gj4aR4JgDFQZRSAAdGasZJsoBBMXPSw8=",
+              "updateMultiSelectStateCommand": {
+               "multiSelectParams": "CAISIlBMNGZHU0kxcERKbjZwdUpkc2VIMlJ0OXNNdnQ5RTJNNGk=",
+               "multiSelectItem": "Ch8KC1owYWp1VGFIQnRNEhAwNDMwRTkwQzc2M0ExMkRD"
+              }
+             },
+             "checkedState": "CHECKBOX_CHECKED_STATE_UNCHECKED",
+             "trackingParams": "CJ0HEL6-CSITCP2Gj4aR4JgDFQZRSAAdGasZJg=="
+            }
+           }
+          }
+         },
+         {
+          "musicResponsiveListItemRenderer": {
+           "trackingParams": "CPMBENjyAxhXIhMI_YaPhpHgmAMVBlFIAB0Zqxkm",
+           "thumbnail": {
+            "musicThumbnailRenderer": {
+             "thumbnail": {
+              "thumbnails": [
+               {
+                "url": "https://i.ytimg.com/vi/Owv1GBWXkwY/hqdefault.jpg?sqp=-oaymwEWCJADEOEBIAQqCggAEOADGC0guwJIWg&rs=AMzJL3kUhREMp3cVtgR_dlOM8VjlqOVwEw",
+                "width": 400,
+                "height": 225
+               }
+              ]
+             },
+             "thumbnailCrop": "MUSIC_THUMBNAIL_CROP_UNSPECIFIED",
+             "thumbnailScale": "MUSIC_THUMBNAIL_SCALE_ASPECT_FIT",
+             "trackingParams": "CPUBEIS_AiITCP2Gj4aR4JgDFQZRSAAdGasZJg=="
+            }
+           },
+           "overlay": {
+            "musicItemThumbnailOverlayRenderer": {
+             "background": {
+              "verticalGradient": {
+               "gradientLayerColors": [
+                "3422552064",
+                "3422552064"
+               ]
+              }
+             },
+             "content": {
+              "musicPlayButtonRenderer": {
+               "trackingParams": "CPQBEMjeAiITCP2Gj4aR4JgDFQZRSAAdGasZJg==",
+               "playIcon": {
+                "iconType": "PLAY_ARROW"
+               },
+               "pauseIcon": {
+                "iconType": "PAUSE"
+               },
+               "iconColor": 4294967295,
+               "backgroundColor": 0,
+               "activeBackgroundColor": 0,
+               "loadingIndicatorColor": 14745645,
+               "playingIcon": {
+                "iconType": "VOLUME_UP"
+               },
+               "iconLoadingColor": 0,
+               "activeScaleFactor": 1,
+               "buttonSize": "MUSIC_PLAY_BUTTON_SIZE_SMALL",
+               "rippleTarget": "MUSIC_PLAY_BUTTON_RIPPLE_TARGET_SELF"
+              }
+             },
+             "contentPosition": "MUSIC_ITEM_THUMBNAIL_OVERLAY_CONTENT_POSITION_CENTERED",
+             "displayStyle": "MUSIC_ITEM_THUMBNAIL_OVERLAY_DISPLAY_STYLE_PERSISTENT"
+            }
+           },
+           "flexColumns": [
+            {
+             "musicResponsiveListItemFlexColumnRenderer": {
+              "text": {
+               "runs": [
+                {
+                 "text": "Kaho Na Kaho (Lyric Video) Emraan Hashmi | Mallika Sherawat | Murder Movie Songs"
+                }
+               ]
+              },
+              "displayPriority": "MUSIC_RESPONSIVE_LIST_ITEM_COLUMN_DISPLAY_PRIORITY_HIGH"
+             }
+            },
+            {
+             "musicResponsiveListItemFlexColumnRenderer": {
+              "text": {
+               "runs": [
+                {
+                 "text": "Vishesh Films"
+                }
+               ]
+              },
+              "displayPriority": "MUSIC_RESPONSIVE_LIST_ITEM_COLUMN_DISPLAY_PRIORITY_HIGH"
+             }
+            },
+            {
+             "musicResponsiveListItemFlexColumnRenderer": {
+              "text": {},
+              "displayPriority": "MUSIC_RESPONSIVE_LIST_ITEM_COLUMN_DISPLAY_PRIORITY_MEDIUM"
+             }
+            }
+           ],
+           "fixedColumns": [
+            {
+             "musicResponsiveListItemFixedColumnRenderer": {
+              "text": {
+               "runs": [
+                {
+                 "text": "4:26"
+                }
+               ],
+               "accessibility": {
+                "accessibilityData": {
+                 "label": "4 minutes, 26 seconds"
+                }
+               }
+              },
+              "displayPriority": "MUSIC_RESPONSIVE_LIST_ITEM_COLUMN_DISPLAY_PRIORITY_HIGH",
+              "size": "MUSIC_RESPONSIVE_LIST_ITEM_FIXED_COLUMN_SIZE_SMALL"
+             }
+            }
+           ],
+           "playlistItemData": {
+            "playlistSetVideoId": "F1410C0DD7BD7DD0",
+            "videoId": "Owv1GBWXkwY",
+            "voteSortValue": 1797622102
+           },
+           "customIndexColumn": {
+            "musicCustomIndexColumnRenderer": {
+             "text": {
+              "runs": [
+               {
+                "text": "88"
+               }
+              ]
+             },
+             "icon": {
+              "iconType": "ARROW_DROP_UP"
+             },
+             "iconColorStyle": "CUSTOM_INDEX_COLUMN_ICON_COLOR_STYLE_GREEN",
+             "accessibilityData": {
+              "accessibilityData": {
+               "label": "Rank increased to 88"
+              }
+             }
+            }
+           },
+           "musicItemRendererDisplayPolicy": "MUSIC_ITEM_RENDERER_DISPLAY_POLICY_GREY_OUT"
+          }
+         }
+        ],
+        "collapsedItemCount": 100,
+        "trackingParams": "CB4Q9-MCGAAiEwj9ho-GkeCYAxUGUUgAHRmrGSY=",
+        "contentsMultiSelectable": true,
+        "targetId": "PL4fGSI1pDJn6puJdseH2Rt9sMvt9E2M4i"
+       }
+      }
+     ],
+     "trackingParams": "CB0Qui8iEwj9ho-GkeCYAxUGUUgAHRmrGSY=",
+     "targetId": "VLPL4fGSI1pDJn6puJdseH2Rt9sMvt9E2M4i"
+    }
+   },
+   "tabs": [
+    {
+     "tabRenderer": {
+      "content": {
+       "sectionListRenderer": {
+        "contents": [
+         {
+          "musicResponsiveHeaderRenderer": {
+           "thumbnail": {
+            "musicThumbnailRenderer": {
+             "thumbnail": {
+              "thumbnails": [
+               {
+                "url": "https://yt3.googleusercontent.com/4TvoSY02wRRpu7zaEsC8NTCqPIEj1CZoRIqeKnW5m78SJwO6YtaMvT570R_bHqoB6muZtgFzoAA=s192",
+                "width": 192,
+                "height": 192
+               },
+               {
+                "url": "https://yt3.googleusercontent.com/4TvoSY02wRRpu7zaEsC8NTCqPIEj1CZoRIqeKnW5m78SJwO6YtaMvT570R_bHqoB6muZtgFzoAA=s576",
+                "width": 576,
+                "height": 576
+               },
+               {
+                "url": "https://yt3.googleusercontent.com/4TvoSY02wRRpu7zaEsC8NTCqPIEj1CZoRIqeKnW5m78SJwO6YtaMvT570R_bHqoB6muZtgFzoAA=s1200",
+                "width": 1200,
+                "height": 1200
+               }
+              ]
+             },
+             "thumbnailCrop": "MUSIC_THUMBNAIL_CROP_UNSPECIFIED",
+             "thumbnailScale": "MUSIC_THUMBNAIL_SCALE_UNSPECIFIED",
+             "trackingParams": "CBwQhL8CIhMI_YaPhpHgmAMVBlFIAB0Zqxkm"
+            }
+           },
+           "buttons": [
+            {
+             "toggleButtonRenderer": {
+              "isToggled": false,
+              "isDisabled": false,
+              "defaultIcon": {
+               "iconType": "BOOKMARK_BORDER"
+              },
+              "toggledIcon": {
+               "iconType": "BOOKMARK"
+              },
+              "trackingParams": "CBoQmE0YACITCP2Gj4aR4JgDFQZRSAAdGasZJg==",
+              "defaultNavigationEndpoint": {
+               "clickTrackingParams": "CBoQmE0YACITCP2Gj4aR4JgDFQZRSAAdGasZJsoBBMXPSw8=",
+               "modalEndpoint": {
+                "modal": {
+                 "modalWithTitleAndButtonRenderer": {
+                  "title": {
+                   "runs": [
+                    {
+                     "text": "Save this for later"
+                    }
+                   ]
+                  },
+                  "content": {
+                   "runs": [
+                    {
+                     "text": "Save favorites to your library after signing in"
+                    }
+                   ]
+                  },
+                  "button": {
+                   "buttonRenderer": {
+                    "style": "STYLE_BLUE_TEXT",
+                    "isDisabled": false,
+                    "text": {
+                     "runs": [
+                      {
+                       "text": "Sign in"
+                      }
+                     ]
+                    },
+                    "navigationEndpoint": {
+                     "clickTrackingParams": "CBsQ8FsiEwj9ho-GkeCYAxUGUUgAHRmrGSbKAQTFz0sP",
+                     "signInEndpoint": {
+                      "hack": true
+                     }
+                    },
+                    "trackingParams": "CBsQ8FsiEwj9ho-GkeCYAxUGUUgAHRmrGSY="
+                   }
+                  }
+                 }
+                }
+               }
+              },
+              "accessibilityData": {
+               "accessibilityData": {
+                "label": "Save to library"
+               }
+              },
+              "toggledAccessibilityData": {
+               "accessibilityData": {
+                "label": "Remove from library"
+               }
+              }
+             }
+            },
+            {
+             "musicPlayButtonRenderer": {
+              "playNavigationEndpoint": {
+               "clickTrackingParams": "CBkQyN4CGAEiEwj9ho-GkeCYAxUGUUgAHRmrGSbKAQTFz0sP",
+               "watchEndpoint": {
+                "videoId": "Ddm7VUgw5Vw",
+                "playlistId": "PL4fGSI1pDJn6puJdseH2Rt9sMvt9E2M4i",
+                "params": "wAEB",
+                "loggingContext": {
+                 "vssLoggingContext": {
+                  "serializedContextData": "GiJQTDRmR1NJMXBESm42cHVKZHNlSDJSdDlzTXZ0OUUyTTRp"
+                 }
+                },
+                "watchEndpointMusicSupportedConfigs": {
+                 "watchEndpointMusicConfig": {
+                  "musicVideoType": "MUSIC_VIDEO_TYPE_OMV"
+                 }
+                }
+               }
+              },
+              "trackingParams": "CBkQyN4CGAEiEwj9ho-GkeCYAxUGUUgAHRmrGSY=",
+              "playIcon": {
+               "iconType": "PLAY_ARROW"
+              },
+              "pauseIcon": {
+               "iconType": "PAUSE"
+              },
+              "iconColor": 4278387459,
+              "backgroundColor": 0,
+              "activeBackgroundColor": 0,
+              "loadingIndicatorColor": 14745645,
+              "playingIcon": {
+               "iconType": "PAUSE"
+              },
+              "iconLoadingColor": 0,
+              "activeScaleFactor": 1,
+              "accessibilityPlayData": {
+               "accessibilityData": {
+                "label": "Play Top 100 Songs Global"
+               }
+              },
+              "accessibilityPauseData": {
+               "accessibilityData": {
+                "label": "Pause Top 100 Songs Global"
+               }
+              }
+             }
+            },
+            {
+             "menuRenderer": {
+              "items": [
+               {
+                "menuNavigationItemRenderer": {
+                 "text": {
+                  "runs": [
+                   {
+                    "text": "Shuffle play"
+                   }
+                  ]
+                 },
+                 "icon": {
+                  "iconType": "MUSIC_SHUFFLE"
+                 },
+                 "navigationEndpoint": {
+                  "clickTrackingParams": "CBgQmvMFGAAiEwj9ho-GkeCYAxUGUUgAHRmrGSbKAQTFz0sP",
+                  "watchPlaylistEndpoint": {
+                   "playlistId": "PL4fGSI1pDJn6puJdseH2Rt9sMvt9E2M4i",
+                   "params": "wAEB8gECKAE%3D"
+                  }
+                 },
+                 "trackingParams": "CBgQmvMFGAAiEwj9ho-GkeCYAxUGUUgAHRmrGSY="
+                }
+               },
+               {
+                "menuServiceItemRenderer": {
+                 "text": {
+                  "runs": [
+                   {
+                    "text": "Find in playlist"
+                   }
+                  ]
+                 },
+                 "icon": {
+                  "iconType": "SEARCH"
+                 },
+                 "serviceEndpoint": {
+                  "clickTrackingParams": "CBcQ7fkRGAEiEwj9ho-GkeCYAxUGUUgAHRmrGSbKAQTFz0sP",
+                  "playlistFilterSearchEndpoint": {
+                   "playlistId": "PL4fGSI1pDJn6puJdseH2Rt9sMvt9E2M4i"
+                  }
+                 },
+                 "trackingParams": "CBcQ7fkRGAEiEwj9ho-GkeCYAxUGUUgAHRmrGSY="
+                }
+               },
+               {
+                "menuNavigationItemRenderer": {
+                 "text": {
+                  "runs": [
+                   {
+                    "text": "Start mix"
+                   }
+                  ]
+                 },
+                 "icon": {
+                  "iconType": "MIX"
+                 },
+                 "navigationEndpoint": {
+                  "clickTrackingParams": "CBYQm_MFGAIiEwj9ho-GkeCYAxUGUUgAHRmrGSbKAQTFz0sP",
+                  "watchPlaylistEndpoint": {
+                   "playlistId": "RDAMPLPL4fGSI1pDJn6puJdseH2Rt9sMvt9E2M4i",
+                   "params": "wAEB"
+                  }
+                 },
+                 "trackingParams": "CBYQm_MFGAIiEwj9ho-GkeCYAxUGUUgAHRmrGSY="
+                }
+               },
+               {
+                "menuServiceItemRenderer": {
+                 "text": {
+                  "runs": [
+                   {
+                    "text": "Play next"
+                   }
+                  ]
+                 },
+                 "icon": {
+                  "iconType": "QUEUE_PLAY_NEXT"
+                 },
+                 "serviceEndpoint": {
+                  "clickTrackingParams": "CBQQvu4FGAMiEwj9ho-GkeCYAxUGUUgAHRmrGSbKAQTFz0sP",
+                  "queueAddEndpoint": {
+                   "queueTarget": {
+                    "playlistId": "PL4fGSI1pDJn6puJdseH2Rt9sMvt9E2M4i",
+                    "onEmptyQueue": {
+                     "clickTrackingParams": "CBQQvu4FGAMiEwj9ho-GkeCYAxUGUUgAHRmrGSbKAQTFz0sP",
+                     "watchEndpoint": {
+                      "playlistId": "PL4fGSI1pDJn6puJdseH2Rt9sMvt9E2M4i",
+                      "loggingContext": {
+                       "vssLoggingContext": {
+                        "serializedContextData": "GiJQTDRmR1NJMXBESm42cHVKZHNlSDJSdDlzTXZ0OUUyTTRp"
+                       }
+                      }
+                     }
+                    }
+                   },
+                   "queueInsertPosition": "INSERT_AFTER_CURRENT_VIDEO",
+                   "commands": [
+                    {
+                     "clickTrackingParams": "CBQQvu4FGAMiEwj9ho-GkeCYAxUGUUgAHRmrGSbKAQTFz0sP",
+                     "addToToastAction": {
+                      "item": {
+                       "notificationTextRenderer": {
+                        "successResponseText": {
+                         "runs": [
+                          {
+                           "text": "Playlist will play next"
+                          }
+                         ]
+                        },
+                        "trackingParams": "CBUQyscDIhMI_YaPhpHgmAMVBlFIAB0Zqxkm"
+                       }
+                      }
+                     }
+                    }
+                   ]
+                  }
+                 },
+                 "trackingParams": "CBQQvu4FGAMiEwj9ho-GkeCYAxUGUUgAHRmrGSY="
+                }
+               },
+               {
+                "menuServiceItemRenderer": {
+                 "text": {
+                  "runs": [
+                   {
+                    "text": "Add to queue"
+                   }
+                  ]
+                 },
+                 "icon": {
+                  "iconType": "ADD_TO_REMOTE_QUEUE"
+                 },
+                 "serviceEndpoint": {
+                  "clickTrackingParams": "CBIQ--8FGAQiEwj9ho-GkeCYAxUGUUgAHRmrGSbKAQTFz0sP",
+                  "queueAddEndpoint": {
+                   "queueTarget": {
+                    "playlistId": "PL4fGSI1pDJn6puJdseH2Rt9sMvt9E2M4i",
+                    "onEmptyQueue": {
+                     "clickTrackingParams": "CBIQ--8FGAQiEwj9ho-GkeCYAxUGUUgAHRmrGSbKAQTFz0sP",
+                     "watchEndpoint": {
+                      "playlistId": "PL4fGSI1pDJn6puJdseH2Rt9sMvt9E2M4i",
+                      "playerParams": "0gcJCV0LYeQlTpbE",
+                      "loggingContext": {
+                       "vssLoggingContext": {
+                        "serializedContextData": "GiJQTDRmR1NJMXBESm42cHVKZHNlSDJSdDlzTXZ0OUUyTTRp"
+                       }
+                      }
+                     }
+                    }
+                   },
+                   "queueInsertPosition": "INSERT_AT_END",
+                   "commands": [
+                    {
+                     "clickTrackingParams": "CBIQ--8FGAQiEwj9ho-GkeCYAxUGUUgAHRmrGSbKAQTFz0sP",
+                     "addToToastAction": {
+                      "item": {
+                       "notificationTextRenderer": {
+                        "successResponseText": {
+                         "runs": [
+                          {
+                           "text": "Playlist added to queue"
+                          }
+                         ]
+                        },
+                        "trackingParams": "CBMQyscDIhMI_YaPhpHgmAMVBlFIAB0Zqxkm"
+                       }
+                      }
+                     }
+                    }
+                   ]
+                  }
+                 },
+                 "trackingParams": "CBIQ--8FGAQiEwj9ho-GkeCYAxUGUUgAHRmrGSY="
+                }
+               },
+               {
+                "menuNavigationItemRenderer": {
+                 "text": {
+                  "runs": [
+                   {
+                    "text": "Save to playlist"
+                   }
+                  ]
+                 },
+                 "icon": {
+                  "iconType": "ADD_TO_PLAYLIST"
+                 },
+                 "navigationEndpoint": {
+                  "clickTrackingParams": "CBAQw5QGGAUiEwj9ho-GkeCYAxUGUUgAHRmrGSbKAQTFz0sP",
+                  "modalEndpoint": {
+                   "modal": {
+                    "modalWithTitleAndButtonRenderer": {
+                     "title": {
+                      "runs": [
+                       {
+                        "text": "Save this for later"
+                       }
+                      ]
+                     },
+                     "content": {
+                      "runs": [
+                       {
+                        "text": "Make playlists and share them after signing in"
+                       }
+                      ]
+                     },
+                     "button": {
+                      "buttonRenderer": {
+                       "style": "STYLE_BLUE_TEXT",
+                       "isDisabled": false,
+                       "text": {
+                        "runs": [
+                         {
+                          "text": "Sign in"
+                         }
+                        ]
+                       },
+                       "navigationEndpoint": {
+                        "clickTrackingParams": "CBEQ8FsiEwj9ho-GkeCYAxUGUUgAHRmrGSbKAQTFz0sP",
+                        "signInEndpoint": {
+                         "hack": true
+                        }
+                       },
+                       "trackingParams": "CBEQ8FsiEwj9ho-GkeCYAxUGUUgAHRmrGSY="
+                      }
+                     }
+                    }
+                   }
+                  }
+                 },
+                 "trackingParams": "CBAQw5QGGAUiEwj9ho-GkeCYAxUGUUgAHRmrGSY="
+                }
+               },
+               {
+                "menuNavigationItemRenderer": {
+                 "text": {
+                  "runs": [
+                   {
+                    "text": "Share"
+                   }
+                  ]
+                 },
+                 "icon": {
+                  "iconType": "SHARE"
+                 },
+                 "navigationEndpoint": {
+                  "clickTrackingParams": "CA8QkfsFGAYiEwj9ho-GkeCYAxUGUUgAHRmrGSbKAQTFz0sP",
+                  "shareEntityEndpoint": {
+                   "serializedShareEntity": "EiJQTDRmR1NJMXBESm42cHVKZHNlSDJSdDlzTXZ0OUUyTTRp",
+                   "sharePanelType": "SHARE_PANEL_TYPE_UNIFIED_SHARE_PANEL"
+                  }
+                 },
+                 "trackingParams": "CA8QkfsFGAYiEwj9ho-GkeCYAxUGUUgAHRmrGSY="
+                }
+               }
+              ],
+              "trackingParams": "CA4QpzsYAiITCP2Gj4aR4JgDFQZRSAAdGasZJg==",
+              "accessibility": {
+               "accessibilityData": {
+                "label": "Action menu"
+               }
+              }
+             }
+            }
+           ],
+           "title": {
+            "runs": [
+             {
+              "text": "Top 100 Songs Global"
+             }
+            ]
+           },
+           "subtitle": {
+            "runs": [
+             {
+              "text": "Chart"
+             },
+             {
+              "text": " • "
+             },
+             {
+              "text": "2026"
+             }
+            ]
+           },
+           "trackingParams": "CAsQneEIGAAiEwj9ho-GkeCYAxUGUUgAHRmrGSY=",
+           "description": {
+            "musicDescriptionShelfRenderer": {
+             "description": {
+              "runs": [
+               {
+                "text": "This week's ranking of the most popular songs on YouTube."
+               }
+              ]
+             },
+             "moreButton": {
+              "toggleButtonRenderer": {
+               "isToggled": false,
+               "isDisabled": false,
+               "defaultIcon": {
+                "iconType": "EXPAND"
+               },
+               "defaultText": {
+                "runs": [
+                 {
+                  "text": "More"
+                 }
+                ]
+               },
+               "toggledIcon": {
+                "iconType": "COLLAPSE"
+               },
+               "toggledText": {
+                "runs": [
+                 {
+                  "text": "Less"
+                 }
+                ]
+               },
+               "trackingParams": "CA0QmE0iEwj9ho-GkeCYAxUGUUgAHRmrGSY="
+              }
+             },
+             "trackingParams": "CAwQiPgDIhMI_YaPhpHgmAMVBlFIAB0Zqxkm",
+             "shelfStyle": "MUSIC_SHELF_STYLE_OPEN_DIALOG_ON_CLICK"
+            }
+           },
+           "secondSubtitle": {
+            "runs": [
+             {
+              "text": "100 songs"
+             },
+             {
+              "text": " • "
+             },
+             {
+              "text": "5 hours, 46 minutes"
+             }
+            ]
+           },
+           "facepile": {
+            "avatarStackViewModel": {
+             "avatars": [
+              {
+               "avatarViewModel": {
+                "image": {
+                 "sources": [
+                  {
+                   "url": "https://yt3.ggpht.com/5iPdTXalfmmE2Tn5hFiB1IGwXOo5Gi-igbDFZybbGlPKwn9pHTp23oxFMRLY4uzdTtc2gDWa=s48-c-k-c0x00000000-no-cc-rj-rp"
+                  }
+                 ],
+                 "processor": {
+                  "borderImageProcessor": {
+                   "circular": true
+                  }
+                 }
+                },
+                "avatarImageSize": "AVATAR_SIZE_XS"
+               }
+              }
+             ],
+             "text": {
+              "content": "YouTube Charts"
+             },
+             "rendererContext": {
+              "accessibilityContext": {
+               "label": "YouTube Charts"
+              },
+              "commandContext": {
+               "onTap": {
+                "innertubeCommand": {
+                 "clickTrackingParams": "CAsQneEIGAAiEwj9ho-GkeCYAxUGUUgAHRmrGSbKAQTFz0sP",
+                 "browseEndpoint": {
+                  "browseId": "FEmusic_charts",
+                  "browseEndpointContextSupportedConfigs": {
+                   "browseEndpointContextMusicConfig": {
+                    "pageType": "MUSIC_PAGE_TYPE_USER_CHANNEL"
+                   }
+                  }
+                 }
+                }
+               }
+              }
+             }
+            }
+           }
+          }
+         }
+        ],
+        "trackingParams": "CAoQui8iEwj9ho-GkeCYAxUGUUgAHRmrGSY=",
+        "targetId": "VLPL4fGSI1pDJn6puJdseH2Rt9sMvt9E2M4i_header"
+       }
+      },
+      "trackingParams": "CAkQ8JMBGAgiEwj9ho-GkeCYAxUGUUgAHRmrGSY="
+     }
+    }
+   ]
+  }
+ }
+}

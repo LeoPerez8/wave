@@ -139,3 +139,25 @@ test("a gone collaboration loses its match under every artist it's followed thro
     closeTestDatabase(db);
   }
 });
+
+test("a match found on opening keeps the album's songs with their titles, credits and durations", async () => {
+  const { saved } = await opened({
+    album: async () => ({
+      videoIds: ["v1"],
+      album: {
+        artists: ["ABBA"],
+        artworkUrl: "https://lh3.example/voyage",
+        tracks: [{ videoId: "v1", title: "Just a Notion", artists: [], durationMs: 180_000 }],
+      },
+    }),
+  });
+  assert.deepEqual(saved.songs, [
+    {
+      videoId: "v1",
+      title: "Just a Notion",
+      artists: ["ABBA"],
+      durationMs: 180_000,
+      artworkUrl: "https://lh3.example/voyage",
+    },
+  ]);
+});

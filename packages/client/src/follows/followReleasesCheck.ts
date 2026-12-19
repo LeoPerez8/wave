@@ -6,73 +6,33 @@
  */
 import {
   checkDue,
-  deezerArtistAlbumsUrl,
-  deezerArtistSearchUrl,
-  deezerReleases,
-  deezerReleasesNext,
   followCheckDue,
-  followReleaseOpening,
-  followReleaseQuery,
   followReleasesToSearch,
   keepFollowReleases,
   pickYtArtist,
-  resolveDeezerFollowArtist,
   type FollowCheckContext,
   type FollowedArtist,
-  type FollowRelease,
-  type ReleaseType,
-  type YtArtistCandidate,
 } from "@wave/core";
 import * as Effect from "effect/Effect";
 import type { FollowStore } from "./followStore.ts";
+import { releaseReads, type FollowYt, type ReleaseReadPorts } from "./releaseReads.ts";
 
-/** An Albums search's result. */
-export interface YtAlbumResult {
-  readonly title: string;
-  readonly browseId: string;
-  readonly releaseType?: ReleaseType | null;
-  readonly artists: readonly string[];
-}
-/** The YT Music reads the check makes. */
-export interface FollowYt<E = unknown> {
-  /** One Albums search. */
-  readonly searchAlbums: (query: string) => Effect.Effect<readonly YtAlbumResult[], E>;
-  readonly album: (
-    browseId: string,
-  ) => Effect.Effect<{ readonly tracks: readonly { readonly videoId: string }[] }, E>;
-  /** Artists on YT Music named like [name], for a follow without its artist page. */
-  readonly searchArtists: (name: string) => Effect.Effect<readonly YtArtistCandidate[], E>;
-}
+export type { FollowYt, YtAlbumResult } from "./releaseReads.ts";
 
 /** [Y] is what a YT Music read fails with; [R] is what the show check needs to run. */
-export interface FollowReleasesPorts<Y = unknown, R = never> {
+export interface FollowReleasesPorts<Y = unknown, R = never> extends ReleaseReadPorts<Y> {
   /** Followed artists' switch, read again before each step. */
   readonly enabled: () => boolean;
   /** YT Music's switch, read again before each read. */
   readonly ytEnabled: () => boolean;
   /** Don't play explicit: an explicit release is never a card, so it's never searched. */
   readonly blockExplicit?: () => boolean;
-  /** Whether a YT Music read failed for no connection; the round's searches stop there. */
-  readonly offline?: (error: Y) => boolean;
   /** The country shows are looked up in; "" for none. */
   readonly country: () => string;
   /** Whether shows can be checked now: the service is configured and the account signed in. */
   readonly showsCheckable: () => Promise<boolean>;
   /** The show check, run first; its failure never holds back the releases. */
   readonly checkShows: (context: FollowCheckContext) => Effect.Effect<boolean, unknown, R>;
-  /** Waits for a quiet moment before each request. */
-  readonly settle?: Effect.Effect<void>;
-  /** Waits for a free turn before the JS that handles each answer: a network wait isn't a slice. */
-  readonly answered?: Effect.Effect<void>;
-  /**
-   * Runs one YT Music read ([query] is what it asks for) under the device's allowance;
-   * undefined when it may not run.
-   */
-  readonly ytTurn?: <A>(
-    query: string,
-    read: Effect.Effect<A | undefined, Y>,
-  ) => Effect.Effect<A | undefined, Y>;
-  readonly fetch?: typeof fetch;
 }
 
 /**
@@ -87,38 +47,13 @@ export interface FollowReleasesPorts<Y = unknown, R = never> {
  * with whether it saved anything.
  */
 export const followReleasesCheck = <Y = unknown, R = never>(ports: FollowReleasesPorts<Y, R>) => {
-  const settle = ports.settle ?? Effect.void;
-  const answered = ports.answered ?? Effect.void;
-  const json = (url: string) =>
-    Effect.tryPromise(async (signal) => {
-      const answer = await (ports.fetch ?? fetch)(url, { signal });
-      if (!answer.ok) throw new Error(`HTTP ${answer.status}`);
-      return (await answer.json()) as unknown;
-    }).pipe(
-      Effect.timeout("20 seconds"),
-      Effect.tap(() => answered),
-    );
   const allowed = () => ports.enabled();
   const ytAllowed = () => allowed() && ports.ytEnabled();
-  const ytRead = <A>(query: string, read: Effect.Effect<A, Y>) =>
-    Effect.gen(function* () {
-      yield* settle;
-      if (!ytAllowed()) return undefined;
-      const guarded: Effect.Effect<A | undefined, Y> = Effect.gen(function* () {
-        if (!ytAllowed()) return undefined;
-        return yield* read;
-      });
-      const answer = yield* ports.ytTurn ? ports.ytTurn(query, guarded) : guarded;
-      yield* answered;
-      return answer;
-    });
-  /** A YT Music read; failing for no connection it gives "offline", otherwise undefined. */
-  const ytAnswer = <A>(query: string, read: Effect.Effect<A, Y>) =>
-    ytRead(query, read).pipe(
-      Effect.catch((error) =>
-        Effect.succeed(ports.offline?.(error) ? ("offline" as const) : undefined),
-      ),
-    );
+  const { settle, ytAnswer, deezerArtistReleases, matchRelease } = releaseReads(
+    ports,
+    allowed,
+    ytAllowed,
+  );
   /** Saves [follow]'s YT Music artist when it has none and a search finds them. */
   const findYtArtist = <E>(store: FollowStore<E>, yt: FollowYt<Y>, follow: FollowedArtist) =>
     Effect.gen(function* () {
@@ -162,38 +97,23 @@ export const followReleasesCheck = <Y = unknown, R = never>(ports: FollowRelease
         if (!ytAllowed()) break;
         const follow = follows.find((f) => f.key === release.artistKey);
         if (follow === undefined) continue;
-        const saved = yield* Effect.gen(function* () {
-          const query = followReleaseQuery(release, follow.name);
-          const found = yield* ytAnswer(query, yt.searchAlbums(query));
-          if (found === undefined || found === "offline") return found ?? false;
-          const opening = followReleaseOpening(release, { ytMusic: true, found });
-          if (opening.kind !== "open") return false;
-          const album = yield* ytAnswer(opening.browseId, yt.album(opening.browseId));
-          if (album === undefined || album === "offline") return album ?? false;
-          // An album with no songs can't play: its tap would call it gone.
-          if (album.tracks.length === 0 || !allowed()) return false;
-          // Do not resurrect a follow removed while the search ran.
-          const current = yield* store.getFollow(follow.name);
-          if (current === null || current.followedAt !== follow.followedAt) return false;
-          const kept = (yield* store.followReleaseCache).artists.find(
-            (a) => a.key === release.artistKey,
-          );
-          if (kept === undefined) return false;
-          yield* store.saveFollowReleases(
-            release.artistKey,
-            kept.releases.map((r) =>
-              r.key === release.key
-                ? {
-                    ...r,
-                    browseId: opening.browseId,
-                    videoIds: album.tracks.map((t) => t.videoId),
-                  }
-                : r,
-            ),
-            kept.checkedAt,
-          );
-          return true;
-        }).pipe(Effect.orElseSucceed(() => false as const));
+        const saved = yield* matchRelease(yt, release, follow.name, (match) =>
+          Effect.gen(function* () {
+            // Do not resurrect a follow removed while the search ran.
+            const current = yield* store.getFollow(follow.name);
+            if (current === null || current.followedAt !== follow.followedAt) return false;
+            const kept = (yield* store.followReleaseCache).artists.find(
+              (a) => a.key === release.artistKey,
+            );
+            if (kept === undefined) return false;
+            yield* store.saveFollowReleases(
+              release.artistKey,
+              kept.releases.map((r) => (r.key === release.key ? match(r) : r)),
+              kept.checkedAt,
+            );
+            return true;
+          }),
+        );
         if (saved === "offline") break;
         if (saved) matched = true;
       }
@@ -226,34 +146,34 @@ export const followReleasesCheck = <Y = unknown, R = never>(ports: FollowRelease
         return false;
       // A shows failure never holds back the releases.
       let changed = yield* ports.checkShows(context).pipe(Effect.orElseSucceed(() => false));
+      // Deezer artists a release lookup found before the follow (`artistReleasesLookup`).
+      const lookedUp = store.releaseDeezerIds
+        ? yield* store.releaseDeezerIds.pipe(
+            Effect.orElseSucceed((): ReadonlyMap<string, number> => new Map()),
+          )
+        : new Map<string, number>();
       for (const follow of follows) {
         yield* settle;
         if (!allowed()) break;
         const previous = cache.artists.find((a) => a.key === follow.key);
         if (!checkDue(previous?.checkedAt ?? null, Date.now(), context)) continue;
         yield* Effect.gen(function* () {
+          /** Keeps the Deezer artist found on the follow; false when the follow went meanwhile. */
+          const keepId = (id: number) =>
+            Effect.gen(function* () {
+              const current = yield* store.getFollow(follow.name);
+              if (current === null || current.followedAt !== follow.followedAt) return false;
+              yield* store.setFollow({ ...current, deezerId: id }, current.level);
+              return true;
+            }).pipe(Effect.orElseSucceed(() => false));
           let id = follow.deezerId;
-          if (id === null) {
-            const response = yield* json(deezerArtistSearchUrl(follow.name));
-            id = resolveDeezerFollowArtist(response, follow.name);
-            if (id === null) return;
-            const current = yield* store.getFollow(follow.name);
-            if (current === null || current.followedAt !== follow.followedAt) return;
-            yield* store.setFollow({ ...current, deezerId: id }, current.level);
+          const known = id === null ? lookedUp.get(follow.key) : undefined;
+          if (known !== undefined) {
+            if (!(yield* keepId(known))) return;
+            id = known;
           }
-          const fresh: FollowRelease[] = [];
-          let url: string | null = deezerArtistAlbumsUrl(id);
-          const pages = new Set<string>();
-          while (url !== null && !pages.has(url)) {
-            pages.add(url);
-            yield* settle;
-            if (!allowed()) return;
-            const response: unknown = yield* json(url);
-            const parsed = deezerReleases(response, follow.key);
-            if (parsed === null) return;
-            fresh.push(...parsed);
-            url = deezerReleasesNext(response, id);
-          }
+          const fresh = (yield* deezerArtistReleases(follow.name, follow.key, id, keepId)).releases;
+          if (fresh === null) return;
           const releases = keepFollowReleases(fresh, previous?.releases);
           if (!allowed()) return;
           // Do not resurrect a follow removed while its requests were in flight.

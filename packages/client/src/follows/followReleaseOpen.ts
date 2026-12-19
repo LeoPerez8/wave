@@ -9,6 +9,7 @@ import {
   followAlbumOpening,
   followReleaseOpening,
   followReleaseQuery,
+  matchedRelease,
   unmatchFollowRelease,
   type FollowAlbumRead,
   type FollowRelease,
@@ -61,7 +62,8 @@ const saveRelease = <E>(
 /**
  * Where [release] by [artist] opens: a matched one on its album, read once here ("Not on YouTube
  * Music yet" and the match dropped when YT Music answers without it; no answer still opens it),
- * an unmatched one after a search, its match saved with its songs. A gone album comes back as
+ * an unmatched one after a search, its match saved with its songs (titles, credits and durations
+ * too when the read has them). A gone album comes back as
  * `notFound`. The `album` port's read is the one the album's page shows, so it reads only once.
  */
 export const openFollowRelease = <E>(
@@ -93,9 +95,11 @@ export const openFollowRelease = <E>(
     if (typeof songs !== "object" || songs.videoIds.length === 0 || !ports.keep()) return found;
     yield* saveRelease(store, release, (releases) =>
       releases.map((r) =>
-        r.key === release.key
-          ? { ...r, browseId: found.browseId, videoIds: [...songs.videoIds] }
-          : r,
+        r.key !== release.key
+          ? r
+          : songs.album === undefined
+            ? { ...r, browseId: found.browseId, videoIds: [...songs.videoIds] }
+            : matchedRelease(r, found.browseId, songs.album),
       ),
     );
     return found;

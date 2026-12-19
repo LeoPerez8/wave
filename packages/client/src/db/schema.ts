@@ -1383,6 +1383,8 @@ export const followReleaseCache = sqliteTable("follow_release_cache", {
     .$type<import("@wave/core").FollowRelease[]>()
     .notNull(),
   checkedAt: integer("checked_at").notNull(),
+  /** The artist's Deezer id as a release lookup found it, so it isn't searched for again. */
+  deezerId: integer("deezer_id"),
 });
 /** Releases hidden from New from Artists You Follow, synced with the Wave account. */
 export const hiddenFollowReleases = sqliteTable("hidden_follow_releases", {

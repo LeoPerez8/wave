@@ -8,6 +8,7 @@ import type { LibraryDatabase } from "../db/database.ts";
 import {
   followReleaseListening,
   readFollowReleases,
+  readReleaseDeezerIds,
   saveFollowReleases,
   type FollowReleaseCache,
 } from "../db/followReleases.ts";
@@ -24,11 +25,15 @@ export interface FollowStore<E = unknown> {
   readonly getFollow: (name: string) => Effect.Effect<FollowedArtist | null, E>;
   readonly setFollow: (target: FollowTarget, level: FollowLevel) => Effect.Effect<void, E>;
   readonly followReleaseCache: Effect.Effect<FollowReleaseCache, E>;
+  /** Replaces [key]'s kept releases; [deezerId], when given, is kept with them. */
   readonly saveFollowReleases: (
     key: string,
     releases: readonly FollowRelease[],
     checkedAt: number,
+    deezerId?: number,
   ) => Effect.Effect<void, E>;
+  /** The Deezer artist ids release lookups found, by artist key (`artistReleasesLookup`). */
+  readonly releaseDeezerIds?: Effect.Effect<ReadonlyMap<string, number>, E>;
   readonly followReleaseListening: (
     releases: readonly FollowRelease[],
   ) => Effect.Effect<ReturnType<typeof followReleaseListening>, E>;
@@ -42,7 +47,9 @@ export interface FollowStore<E = unknown> {
 export const databaseFollowStore = (
   db: LibraryDatabase,
   { saved }: { readonly saved?: () => void } = {},
-): FollowStore<never> => ({
+): FollowStore<never> & {
+  readonly releaseDeezerIds: Effect.Effect<ReadonlyMap<string, number>>;
+} => ({
   listFollows: Effect.sync(() => selectFollows(db)),
   getFollow: (name) => Effect.sync(() => selectFollow(db, name)),
   setFollow: (target, level) =>
@@ -50,8 +57,9 @@ export const databaseFollowStore = (
       if (saveFollow(db, target, level, Date.now())) saved?.();
     }),
   followReleaseCache: Effect.sync(() => readFollowReleases(db)),
-  saveFollowReleases: (key, releases, checkedAt) =>
-    Effect.sync(() => saveFollowReleases(db, key, releases, checkedAt)),
+  saveFollowReleases: (key, releases, checkedAt, deezerId) =>
+    Effect.sync(() => saveFollowReleases(db, key, releases, checkedAt, deezerId)),
+  releaseDeezerIds: Effect.sync(() => readReleaseDeezerIds(db)),
   followReleaseListening: (releases) => Effect.sync(() => followReleaseListening(db, releases)),
   followShowCache: Effect.sync(() => readFollowShows(db)),
   saveFollowShows: (row) => Effect.sync(() => saveFollowShows(db, row)),
