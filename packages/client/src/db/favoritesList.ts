@@ -81,8 +81,16 @@ const keepLatest = <K>(map: Map<K, number>, key: K, at: number): void => {
  * recording key without its disc and track number. BlackPlayer's imported plays count, with their
  * estimated dates. Read only while Favorites is sorted by it.
  */
-export const selectFavoritePlays = (db: LibraryDatabase): FavoritePlays => {
-  const { playEvents, tracks } = schema;
+export const selectFavoritePlays = (db: LibraryDatabase): FavoritePlays =>
+  withStreamedPlays(db, selectLatestCountedPlays(db));
+
+/**
+ * The play history's part of `selectFavoritePlays`: each track's, video's and recording key's
+ * latest counted play, without the streamed plays of downloaded songs. It changes only with
+ * the history, so the store keeps it until a counted play ends or plays come in.
+ */
+export const selectLatestCountedPlays = (db: LibraryDatabase): FavoritePlays => {
+  const { playEvents } = schema;
   const latestStart = sql<number>`max(${playEvents.startedAt})`;
   const counted = eq(playEvents.counted, true);
   const byTrack = new Map<number, number>();
@@ -101,15 +109,6 @@ export const selectFavoritePlays = (db: LibraryDatabase): FavoritePlays => {
     .groupBy(playEvents.videoId)
     .all())
     if (id !== null) byVideo.set(id, at);
-  // A song downloaded from YT Music keeps the plays from when it streamed.
-  for (const { id, videoId } of db
-    .select({ id: tracks.id, videoId: tracks.videoId })
-    .from(tracks)
-    .where(isNotNull(tracks.videoId))
-    .all()) {
-    const at = videoId === null ? undefined : byVideo.get(videoId);
-    if (at !== undefined) keepLatest(byTrack, id, at);
-  }
   const byRecording = new Map<string, number>();
   for (const { key, at } of db
     .select({ key: playEvents.recordingKey, at: latestStart })
@@ -119,4 +118,23 @@ export const selectFavoritePlays = (db: LibraryDatabase): FavoritePlays => {
     .all())
     if (key !== null) keepLatest(byRecording, favoritePlayKey(key), at);
   return { byTrack, byVideo, byRecording };
+};
+
+/**
+ * [counted] (`selectLatestCountedPlays`) with each song downloaded from YT Music given the plays from
+ * when it streamed: the Library's songs with a video, read each time, so a download shows
+ * its plays at once. [counted] is left as it is.
+ */
+export const withStreamedPlays = (db: LibraryDatabase, counted: FavoritePlays): FavoritePlays => {
+  const { tracks } = schema;
+  const byTrack = new Map(counted.byTrack);
+  for (const { id, videoId } of db
+    .select({ id: tracks.id, videoId: tracks.videoId })
+    .from(tracks)
+    .where(isNotNull(tracks.videoId))
+    .all()) {
+    const at = videoId === null ? undefined : counted.byVideo.get(videoId);
+    if (at !== undefined) keepLatest(byTrack, id, at);
+  }
+  return { ...counted, byTrack };
 };

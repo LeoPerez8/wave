@@ -449,7 +449,11 @@ import {
   removeFavoritesWithoutFile,
   selectFavoritesWithoutFile,
 } from "@wave/client/db/favoritesWithoutFile";
-import { listFavoriteEntries, selectFavoritePlays } from "@wave/client/db/favoritesList";
+import {
+  listFavoriteEntries,
+  selectLatestCountedPlays,
+  withStreamedPlays,
+} from "@wave/client/db/favoritesList";
 import {
   removeDislikes,
   selectDislikedTracks,
@@ -1294,8 +1298,23 @@ export class LibraryStore extends Context.Service<
       readonly FavoriteEntry<FavoriteRow>[],
       LibraryStoreError
     >;
-    /** When each song last played, counted plays only, for Favorites' Last played (Core's `FavoritePlays`). */
+    /**
+     * When each song last played, counted plays only, for Favorites' Last played (Core's
+     * `FavoritePlays`). The history's part is kept between reads (#2406) and read again only
+     * after a counted play ended, plays were imported or plays were written elsewhere
+     * (`playsWrittenElsewhere`).
+     */
     readonly favoritePlays: Effect.Effect<FavoritePlays, LibraryStoreError>;
+    /**
+     * `favoritePlays`' last result, or undefined before the first: what Favorites opens with,
+     * in its first frame, while a fresh read is due.
+     */
+    readonly keptFavoritePlays: () => FavoritePlays | undefined;
+    /**
+     * Plays went into the history without the store (pulled from the Wave account):
+     * `favoritePlays` reads the history again.
+     */
+    readonly playsWrittenElsewhere: Effect.Effect<void>;
     /**
      * What the Favorites Library entry's menu opens from (#2251): whether anything starred lacks
      * its file (Core's `favoritesDownloadable`), read once per change rather than per hold.
@@ -2243,6 +2262,36 @@ const make = Effect.gen(function* () {
       Effect.tap((result) => Effect.sync(() => historyChanged(from(result)))),
     );
 
+  // Favorites' Last played (#2406): the history's part of the last read, kept while
+  // [playsVersion] stands. A counted play's end, an import and plays written elsewhere (a pull) move it on.
+  let playsVersion = 0;
+  let countedPlays: { readonly version: number; readonly plays: FavoritePlays } | null = null;
+  let lastFavoritePlays: FavoritePlays | undefined;
+  const countedPlaysChanged = (): void => {
+    playsVersion++;
+  };
+  const readFavoritePlays = Effect.suspend(() => {
+    const version = playsVersion;
+    const kept = countedPlays?.version === version ? countedPlays.plays : null;
+    return Effect.map(
+      kept === null
+        ? attempt("read when favorites last played", (db) => {
+            const counted = selectLatestCountedPlays(db);
+            return { counted, plays: withStreamedPlays(db, counted) };
+          })
+        : attempt("read the favorites' downloaded songs", (db) => ({
+            counted: kept,
+            plays: withStreamedPlays(db, kept),
+          })),
+      ({ counted, plays }) => {
+        // A play that ended while it read is left for the next read.
+        if (version === playsVersion) countedPlays = { version, plays: counted };
+        lastFavoritePlays = plays;
+        return plays;
+      },
+    );
+  });
+
   return LibraryStore.of({
     followShowCache: attempt("read shows", (db) => readFollowShows(db)),
     saveFollowShows: (row) => writeAttempt("save shows", () => saveFollowShows(db, row)),
@@ -2817,7 +2866,7 @@ const make = Effect.gen(function* () {
         "save the imported plays",
         () => saveImportedPlays(db, plays),
         () => Number.MAX_SAFE_INTEGER,
-      ),
+      ).pipe(Effect.tap(() => Effect.sync(countedPlaysChanged))),
 
     playedRecordingKeys: attempt("read the songs played", (db) => playedRecordingKeys(db)),
 
@@ -2853,7 +2902,9 @@ const make = Effect.gen(function* () {
 
     listFavoriteEntries: attempt("list favorites", (db) => listFavoriteEntries(db)),
 
-    favoritePlays: attempt("read when favorites last played", (db) => selectFavoritePlays(db)),
+    favoritePlays: readFavoritePlays,
+    keptFavoritePlays: () => lastFavoritePlays,
+    playsWrittenElsewhere: Effect.sync(countedPlaysChanged),
 
     favoritesMenuFacts: attempt("read the Favorites menu's facts", (db) => ({
       downloadable: favoritesDownloadable(listFavoriteEntries(db)),
@@ -2929,7 +2980,7 @@ const make = Effect.gen(function* () {
         "end the play",
         () => endPlay(db, id, play),
         () => id,
-      ),
+      ).pipe(Effect.tap(() => Effect.sync(() => play.counted && countedPlaysChanged()))),
 
     home: (scope) =>
       attempt(

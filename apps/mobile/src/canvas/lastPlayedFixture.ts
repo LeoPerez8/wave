@@ -128,6 +128,7 @@ export const lastPlayedFixture = async (history: LastPlayedHistory): Promise<voi
     ];
     await setFavoritesWithoutFile(left, true);
   }
+  await read((store) => store.playsWrittenElsewhere);
   playHistoryChanged();
 };
 
@@ -139,5 +140,6 @@ export const playOldestNow = async (): Promise<void> => {
   const [oldest] = (await starredSongs()).slice(2);
   if (oldest === undefined) return;
   recordPlay(canvasDatabase().db, counted(String(oldest.id), 0));
+  await read((store) => store.playsWrittenElsewhere);
   playHistoryChanged([oldest.id]);
 };
