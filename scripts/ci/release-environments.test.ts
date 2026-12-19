@@ -46,6 +46,8 @@ describe("release secrets", () => {
     assert.deepEqual(
       readers.map(({ job }) => job),
       [
+        "ci.yml › publish-bundle",
+        "ci.yml › recover-bundle",
         "desktop.yml › sign-windows",
         "desktop.yml › release",
         "mobile.yml › release",

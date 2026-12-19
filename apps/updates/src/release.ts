@@ -85,7 +85,11 @@ const assetKeys = (entry: HistoryEntry) => entry.assetKeys;
  * fails is tried again by the next release. A file stays while any update of either channel
  * still names it: files are named by content, so the channels share them.
  */
-const prune = async (bucket: UpdateBucket, channel: Channel, history: readonly HistoryEntry[]) => {
+export const prune = async (
+  bucket: UpdateBucket,
+  channel: Channel,
+  history: readonly HistoryEntry[],
+) => {
   const kept = history.slice(0, KEPT_UPDATES);
   const removed = history.slice(KEPT_UPDATES);
   if (removed.length === 0) return;
@@ -113,6 +117,7 @@ export const releaseUpdate = async (
   channel: Channel,
   unsigned: Omit<StoredUpdate, "signed">,
   signing: UpdateSigning,
+  pending = false,
 ): Promise<void> => {
   const update = signUpdate(unsigned, signing);
   const { id, createdAt, runtimeVersion } = update;
@@ -129,6 +134,7 @@ export const releaseUpdate = async (
   await writeHistory(bucket, channel, history);
   await bucket.put(latestKey(channel, runtimeVersion), json({ updateId: id }), "application/json");
 
+  if (pending) return; // Keep the previous history intact until APK admission.
   // Phones already have the update, so trimming can't fail the release.
   await prune(bucket, channel, history).catch((error: unknown) => {
     console.warn(`Couldn't remove the old updates of ${channel}; the next release retries:`, error);
