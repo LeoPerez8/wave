@@ -30,6 +30,7 @@ import { settleFavoritesWithoutFile } from "./favoritesWithoutFile.ts";
 import { linkPlaylistEntries } from "./playlists.ts";
 import * as schema from "./schema.ts";
 import { leaveKeys, selectJoinedAccount } from "./syncRows.ts";
+import { linkFileSongs } from "./songs.ts";
 import { deleteTracks } from "./tracks.ts";
 
 const excluded = (column: SQLiteColumn): SQL => sql.raw(`excluded."${column.name}"`);
@@ -452,6 +453,8 @@ export const saveBatch = (
       filing,
       tracks.map((track) => ({ id: requireId(trackIds, track.path, "track"), track })),
     );
+    // Each file keeps its song, a new or retagged one joining or merging songs (Core's rules).
+    linkFileSongs(tx, [...trackIds.values()]);
     leaveKeys(
       tx,
       [...keyedBefore].flatMap(([path, before]) =>
@@ -541,6 +544,10 @@ export const saveMissingSongs = (
     return { id, track: song.filed };
   });
   linkFiled(tx, filing, saved);
+  linkFileSongs(
+    tx,
+    saved.map((song) => song.id),
+  );
   return saved.map((song) => song.id);
 };
 

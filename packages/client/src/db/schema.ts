@@ -260,57 +260,71 @@ export const trackArtists = sqliteTable(
 );
 
 /**
- * Every artist a played track's credit named, in credit order, written from
- * its `track_artists` when the track leaves the library (`deleteTracks`), so
- * its plays keep counting for each of them in Stats. `track_id` has no
- * foreign key, as in `play_events`; a link waits in `left_artist_credits` while
- * its artist is out of the library.
+ * Songs (#2468; `songs.ts`): the identity plays point at (`play_events.song_id`), with the
+ * credit it shows from its best source (`credit_source`: Core's `SongCreditSource`).
  */
-export const deletedTrackArtists = sqliteTable(
-  "deleted_track_artists",
+export const songs = sqliteTable(
+  "songs",
   {
-    trackId: integer("track_id").notNull(),
-    artistId: integer("artist_id")
-      .notNull()
-      .references(() => artists.id, { onDelete: "cascade" }),
-    position: integer("position").notNull(),
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    creditSource: text("credit_source", { enum: ["file", "stream", "play"] }).notNull(),
+    title: text("title").notNull(),
+    artist: text("artist").notNull(),
+    album: text("album"),
+    albumArtist: text("album_artist"),
+    /** Core's `albumKey` of its album, when known: a deleted file's plays follow it back. */
+    albumKey: text("album_key"),
+    /** Its first known length. */
+    durationMs: integer("duration_ms"),
+    artworkHash: text("artwork_hash"),
+    artworkUrl: text("artwork_url"),
   },
   (t) => [
-    primaryKey({ columns: [t.trackId, t.position] }),
-    index("deleted_track_artists_artist_idx").on(t.artistId),
+    index("songs_album_key_idx")
+      .on(t.albumKey)
+      .where(sql`${t.albumKey} IS NOT NULL`),
   ],
 );
 
-/**
- * The `deleted_track_artists` links of artists that left the library, under the artist's key
- * (`artists.key`): a trigger parks them as the artist goes and gives them to the artist that
- * comes back with that key (migration 0085), so a deleted song's plays count for it again.
- */
-export const leftArtistCredits = sqliteTable(
-  "left_artist_credits",
+/** What finds a song (Core's `songAliases`: `t:`, `v:`, `k:`, `r:`, `c:`), many per song. */
+export const songAliases = sqliteTable(
+  "song_aliases",
   {
-    trackId: integer("track_id").notNull(),
+    alias: text("alias").notNull(),
+    songId: integer("song_id").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.alias, t.songId] }),
+    index("song_aliases_song_idx").on(t.songId),
+  ],
+);
+
+/** The artists a song's credit names, in credit order, by artist key (`artists.key`). */
+export const songArtists = sqliteTable(
+  "song_artists",
+  {
+    songId: integer("song_id").notNull(),
     position: integer("position").notNull(),
     artistKey: text("artist_key").notNull(),
+    name: text("name").notNull(),
   },
   (t) => [
-    primaryKey({ columns: [t.trackId, t.position] }),
-    index("left_artist_credits_key_idx").on(t.artistKey),
+    primaryKey({ columns: [t.songId, t.position] }),
+    index("song_artists_key_idx").on(t.artistKey),
   ],
 );
 
 /**
- * The albums that left the library, by their old id and key: a trigger keeps each one as it
- * goes and, when an album with its key comes back, moves the deleted songs' plays it kept
- * (`play_events.album_id`) to that album (migration 0085).
+ * Every Library file each song has had, by track id: a deleted file's row stays while it has
+ * plays, so they keep their song's credit (the `deleted_track_artists` view, until #2471).
  */
-export const leftAlbums = sqliteTable(
-  "left_albums",
+export const songFiles = sqliteTable(
+  "song_files",
   {
-    id: integer("id").primaryKey(),
-    key: text("key").notNull(),
+    trackId: integer("track_id").primaryKey(),
+    songId: integer("song_id").notNull(),
   },
-  (t) => [index("left_albums_key_idx").on(t.key)],
+  (t) => [index("song_files_song_idx").on(t.songId)],
 );
 
 /**
@@ -823,7 +837,7 @@ export const playEvents = sqliteTable(
     /**
      * The track's album, written when the track leaves the library
      * (`deleteTracks`) so its plays keep counting for it in Stats (its artists
-     * go to `deleted_track_artists`). Null while the track is in the library
+     * stay on its song). Null while the track is in the library
      * (read the track instead), and for tracks that left before Wave kept it.
      */
     albumId: integer("album_id"),
@@ -832,6 +846,11 @@ export const playEvents = sqliteTable(
      * stats, `db/blackPlayer.ts`; `streamed-counter`: recovered local plays); null for Wave's own plays.
      */
     importedFrom: text("imported_from", { enum: ["blackplayer", "streamed-counter"] }),
+    /**
+     * The song the play is of (`songs.ts`): every play has one once the store has linked it.
+     * A play of a Library file takes its file's song (`song_files`) by trigger.
+     */
+    songId: integer("song_id"),
     /**
      * The song's recording key (Core's `recordingKey`), written when the play
      * is recorded, so the play keeps its song once the file is gone. Null for
@@ -863,7 +882,8 @@ export const playEvents = sqliteTable(
     ),
     index("play_events_video_idx").on(t.videoId),
     index("play_events_track_idx").on(t.trackId),
-    // A deleted song's plays, which an album coming back takes again (migration 0085).
+    index("play_events_song_idx").on(t.songId),
+    // A deleted song's plays, by album.
     index("play_events_album_idx")
       .on(t.albumId)
       .where(sql`${t.albumId} IS NOT NULL`),

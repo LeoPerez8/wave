@@ -665,7 +665,7 @@ const everyArtist = () => db.select({ id: schema.artists.id }).from(schema.artis
 /** The plan steps that read a whole table the history or the credits live in. */
 const wholeTableReads = (plan: readonly string[]) =>
   plan.filter((step) =>
-    /^SCAN (play_events|tracks|track_artists|deleted_track_artists)\b/.test(step),
+    /^SCAN (play_events|tracks|track_artists|song_artists|song_files)\b/.test(step),
   );
 
 describe("One artist's plays", () => {
@@ -783,7 +783,8 @@ describe("One artist's plays", () => {
     const plans = queries.flatMap((query) => query.plan);
     for (const index of [
       "track_artists_artist_idx",
-      "deleted_track_artists_artist_idx",
+      // A deleted song's artists, by its song's credit (the `deleted_track_artists` view).
+      "song_artists_key_idx",
       "play_events_track_idx",
     ]) {
       assert.ok(

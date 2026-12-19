@@ -12,7 +12,7 @@ import {
 } from "@wave/core";
 import { sql, type SQL } from "drizzle-orm";
 import type { LibraryDatabase } from "./database.ts";
-import { playEvents } from "./schema.ts";
+import { linkToSong, streamCandidate } from "./songs.ts";
 
 /**
  * The start of a recovered play's id for the account. The wire knows no `streamed-counter`
@@ -32,35 +32,36 @@ export const importStream = (
   syncId: string | SQL = sql`${STREAM_IMPORT_PREFIX} || lower(hex(randomblob(16)))`,
 ) => {
   const { videoId, title, artists, album, artworkUrl, durationMs } = song;
-  db.insert(playEvents)
-    .values({
-      videoId,
-      streamedSong: song,
-      startedAt,
-      listenedMs: durationMs ?? 0,
-      durationMs,
-      snapshot: {
-        title,
-        artist: ytSongArtist(song),
-        album,
-        artworkPath: null,
-        thumbPath: null,
-        artworkUrl,
-      },
-      recordingKey: recordingKey({
-        title,
-        album,
-        albumArtist: artists[0] ?? "",
-        discNumber: null,
-        trackNumber: null,
-      }),
-      counted: true,
-      endReason: "completed",
-      importedFrom: "streamed-counter",
-      syncId,
-    })
-    .onConflictDoNothing()
-    .run();
+  const snapshot = {
+    title,
+    artist: ytSongArtist(song),
+    album,
+    artworkPath: null,
+    thumbPath: null,
+    artworkUrl,
+  };
+  const key = recordingKey({
+    title,
+    album,
+    albumArtist: artists[0] ?? "",
+    discNumber: null,
+    trackNumber: null,
+  });
+  // The columns named, not every one the schema has: the migration that recovers the old
+  // counter (0084) runs before later ones add theirs. The store links its song later.
+  const [inserted] = db.all<{
+    id: number;
+  }>(sql`INSERT INTO play_events (video_id, streamed_song, started_at, listened_ms,
+      duration_ms, snapshot, recording_key, counted, end_reason, imported_from, sync_id)
+    VALUES (${videoId}, ${JSON.stringify(song)}, ${startedAt}, ${durationMs ?? 0}, ${durationMs},
+      ${JSON.stringify(snapshot)}, ${key}, 1, 'completed', 'streamed-counter', ${syncId})
+    ON CONFLICT DO NOTHING RETURNING id AS "id"`);
+  // Its song, by Core's rules, once the store has songs (not in the migration 0084 runs).
+  const songs = db.all(sql`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'songs'`);
+  if (inserted === undefined || songs.length === 0) return;
+  const { candidate, credit } = streamCandidate(song, key);
+  db.run(sql`UPDATE play_events SET song_id = ${linkToSong(db, candidate, credit).songId}
+    WHERE id = ${inserted.id}`);
 };
 
 /**
