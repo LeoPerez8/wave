@@ -1,62 +1,15 @@
 /**
  * What Home's mixes read of the songs the owner knows beyond the Library and
- * the play history (Core's `mixKnownSongs`): the YT Music songs streamed
- * before streamed plays were recorded (`schema.streamedSongs`, known songs
- * only) and the playlists' entries other than Library songs. Kept free of
- * Expo for the store tests.
+ * the play history (Core's `mixKnownSongs`): the playlists' entries other
+ * than Library songs, and the videos known now. Kept free of Expo for the
+ * store tests.
  */
-import {
-  finishSteps,
-  readPlaylistEntrySong,
-  readPlaylistYtSong,
-  writePlaylistYtSong,
-  type MixPlaylistEntry,
-  type StreamedSong,
-  type YtAlbumSong,
-} from "@wave/core";
+import { finishSteps, readPlaylistEntrySong, type MixPlaylistEntry } from "@wave/core";
 import { sql } from "drizzle-orm";
 
 import type { LibraryDatabase } from "./database.ts";
 import * as schema from "./schema.ts";
 import { uniqueVideosSteps, videoIdsOf } from "./videoPages.ts";
-
-/**
- * Notes that the owner started streaming [song] at [at]: once more, and first
- * then if never before. The old counter, as Wave kept it before streamed plays
- * were recorded; Wave no longer writes it (the tests seed old databases with it).
- */
-export const noteStreamedSong = (db: LibraryDatabase, song: YtAlbumSong, at: number): void => {
-  const t = schema.streamedSongs;
-  db.insert(t)
-    .values({
-      videoId: song.videoId,
-      song: writePlaylistYtSong(song),
-      plays: 1,
-      firstPlayedAt: at,
-      lastPlayedAt: at,
-    })
-    .onConflictDoUpdate({
-      target: t.videoId,
-      set: {
-        song: writePlaylistYtSong(song),
-        plays: sql`${t.plays} + 1`,
-        lastPlayedAt: sql`max(${t.lastPlayedAt}, ${at})`,
-        firstPlayedAt: sql`min(${t.firstPlayedAt}, ${at})`,
-      },
-    })
-    .run();
-};
-
-/** Every song the owner streamed; one that can't be read is left out. */
-export const selectStreamedSongs = (db: LibraryDatabase): StreamedSong[] =>
-  db
-    .select()
-    .from(schema.streamedSongs)
-    .all()
-    .flatMap((row) => {
-      const song = readPlaylistYtSong(row.song);
-      return song === null ? [] : [{ song, plays: row.plays, firstPlayedAt: row.firstPlayedAt }];
-    });
 
 /**
  * The entries of the owner's playlists (not deleted) that aren't Library
@@ -92,8 +45,7 @@ const knownTrack = sql`(EXISTS (SELECT 1 FROM play_totals pt WHERE pt.track_id =
 
 /**
  * The videos of the songs the owner knows now beyond the build's view, each
- * once, in one statement: the songs streamed (since plays are recorded, and
- * by the counter from before), the YT Music entries of playlists, and the
+ * once, in one statement: the songs streamed, the YT Music entries of playlists, and the
  * downloaded songs (`tracks.video_id`) played or in a playlist. SQLite
  * deduplicates them (#1583).
  */
@@ -102,8 +54,7 @@ export const selectKnownVideos = (db: LibraryDatabase): string[] =>
 
 /** What `selectKnownVideos` reads, its rows left to `uniqueVideosSteps` (#1452). */
 export const knownVideoRows = (db: LibraryDatabase): { readonly videoId: unknown }[][] => [
-  db.all<{ videoId: unknown }>(sql`SELECT video_id AS videoId FROM streamed_songs
-    UNION SELECT video_id FROM streamed_totals
+  db.all<{ videoId: unknown }>(sql`SELECT video_id AS videoId FROM streamed_totals
     UNION SELECT ${entryVideoId} FROM ${playlistItems} WHERE ${liveSongEntry}
     UNION SELECT t.video_id FROM tracks t WHERE t.video_id IS NOT NULL AND ${knownTrack}`),
 ];
@@ -119,8 +70,7 @@ export const selectKnownAmong = (db: LibraryDatabase, videoIds: readonly string[
   const rows = db.all<{ videoId: unknown }>(sql`
     WITH wanted(v) AS (SELECT DISTINCT value FROM json_each(${JSON.stringify(videoIds)}))
     SELECT v AS videoId FROM wanted WHERE
-      EXISTS (SELECT 1 FROM streamed_songs WHERE video_id = v)
-      OR EXISTS (SELECT 1 FROM streamed_totals WHERE video_id = v)
+      EXISTS (SELECT 1 FROM streamed_totals WHERE video_id = v)
       OR EXISTS (SELECT 1 FROM ${playlistItems} WHERE ${entryVideoId} = v AND ${liveSongEntry})
       OR EXISTS (SELECT 1 FROM tracks t WHERE t.video_id = v AND ${knownTrack})`);
   return videoIdsOf(rows);

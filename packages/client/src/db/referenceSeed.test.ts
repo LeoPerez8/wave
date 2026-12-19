@@ -81,13 +81,17 @@ test("the seeded Library holds the catalogue's songs, artists and albums", async
 });
 
 test("playlists, known videos, plays, favorites and follows reach their sizes", async () => {
-  const { db } = await seeded();
+  const { db, catalogue } = await seeded();
   assert.equal(count(db, "playlists"), SMALL.playlists);
   assert.equal(count(db, "playlist_items"), SMALL.playlistEntries);
   const streamed = count(db, "playlist_items", "WHERE yt_song IS NOT NULL");
   assert.ok(streamed > 0 && streamed < SMALL.playlistEntries, `${streamed} YT Music entries`);
   assert.equal(selectKnownVideos(db).length, SMALL.knownVideos);
-  assert.equal(count(db, "play_events"), SMALL.plays);
+  assert.equal(count(db, "play_events", "WHERE imported_from IS NULL"), SMALL.plays);
+  assert.equal(
+    count(db, "play_events", "WHERE imported_from = 'streamed-counter'"),
+    catalogue.notedVideos.length,
+  );
   assert.ok(count(db, "play_events", "WHERE video_id IS NOT NULL") > 0);
   assert.equal(count(db, "play_events", "WHERE ongoing = 1"), 0);
   assert.equal(count(db, "follows"), SMALL.follows);

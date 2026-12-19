@@ -181,7 +181,13 @@ describe("A mix's familiar share", () => {
   const knownWith = (
     streamed: { song: Yt; plays: number; firstPlayedAt: number }[] = [],
     playlisted: { song: { source: "stream"; song: Yt }; addedAt: number }[] = [],
-  ) => mixKnownSongs({ library: songs, playedRecordingKeys: [], streamed, playlisted });
+  ) =>
+    mixKnownSongs({
+      library: songs,
+      playedRecordingKeys: [],
+      streamedPlays: streamed.map((plays) => ({ ...plays, recordingKey: null })),
+      playlisted,
+    });
   const ids = (pool: readonly DiscoverMixSong[]) =>
     pool.map((entry) => (entry.source === "library" ? entry.track.id : entry.song.videoId));
   const none = { tracks: new Set<number>(), videos: new Set<string>() };
@@ -351,7 +357,6 @@ describe("A mix's familiar share", () => {
       known: mixKnownSongs({
         library: songs.map(covered),
         playedRecordingKeys: [],
-        streamed: [],
         playlisted: [],
       }),
       library: { ...library, songs: songs.map(covered) },
@@ -641,9 +646,9 @@ describe("A mix with Don't play explicit", () => {
       known: mixKnownSongs({
         library: [],
         playedRecordingKeys: [],
-        streamed: [
-          { song: streamedX("rude", "C", true), plays: 2, firstPlayedAt: 1 },
-          { song: streamedX("polite", "D", false), plays: 1, firstPlayedAt: 1 },
+        streamedPlays: [
+          { song: streamedX("rude", "C", true), recordingKey: null, plays: 2, firstPlayedAt: 1 },
+          { song: streamedX("polite", "D", false), recordingKey: null, plays: 1, firstPlayedAt: 1 },
         ],
         playlisted: [],
       }),

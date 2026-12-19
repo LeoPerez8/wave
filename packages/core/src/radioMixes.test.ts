@@ -23,7 +23,7 @@ const library = { artists: [{ id: 1, name: "Seed" }], songs: [] };
 const known = mixKnownSongs({
   library: [],
   playedRecordingKeys: [],
-  streamed: [{ song: songs[0]!, plays: 1, firstPlayedAt: 0 }],
+  streamedPlays: [{ song: songs[0]!, recordingKey: null, plays: 1, firstPlayedAt: 0 }],
   playlisted: [],
 });
 
