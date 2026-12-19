@@ -50,7 +50,7 @@ const keepFound = (songId: number, song: YtAlbumSong): void => {
 };
 
 /** The song [row] stands for when it's a snapshot song, else null. */
-export const snapshotSongIdOf = (row: MixedSong<YtSong, unknown>): number | null =>
+const snapshotSongIdOf = (row: MixedSong<YtSong, unknown>): number | null =>
   row.source === "stream" ? readSnapshotSongVideoId(row.song.videoId) : null;
 
 /** Whether [row] is a snapshot song, which has no menu, swipe or check until its video is found. */
@@ -70,7 +70,7 @@ const creditOf = (song: YtSong): SnapshotSong => ({
  * else searched for in its turn (Core's `snapshotSongFind`) and its video stored
  * on the song. Null when nothing was found, once a notice said why.
  */
-export const findSnapshotSong = async (
+const findSnapshotSong = async (
   songId: number,
   song: SnapshotSong,
 ): Promise<YtAlbumSong | null> => {

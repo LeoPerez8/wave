@@ -57,6 +57,18 @@ const snapshotSong = (
   albumId: null,
 });
 
+/**
+ * A video's song: its latest [kept] song, else made from its latest [snapshot]
+ * with that play's [durationMs]; null when its plays kept neither.
+ */
+const keptSongOf = (
+  videoId: string,
+  kept: YtAlbumSong | null | undefined,
+  snapshot: PlaySnapshot | null | undefined,
+  durationMs: number | null,
+): YtAlbumSong | null =>
+  kept ?? (snapshot == null ? null : snapshotSong(videoId, snapshot, durationMs));
+
 /** A snapshot song (Core's `snapshotSongVideoId`) as its song keeps it. */
 interface SnapshotSongRow {
   /** The id it was asked by: Core's `snapshotSongVideoId`. */
@@ -142,14 +154,13 @@ export const streamedSongsOf = (
   for (const row of snapshotSongRows(db, wanted)) songs.set(row.wanted, snapshotSongOf(row));
   for (const videoId of wanted) {
     if (songs.has(videoId)) continue;
-    const song = kept.get(videoId);
-    if (song != null) {
-      songs.set(videoId, song);
-      continue;
-    }
-    const snapshot = snapshots.get(videoId);
-    if (snapshot != null)
-      songs.set(videoId, snapshotSong(videoId, snapshot, durations.get(videoId) ?? null));
+    const song = keptSongOf(
+      videoId,
+      kept.get(videoId),
+      snapshots.get(videoId),
+      durations.get(videoId) ?? null,
+    );
+    if (song !== null) songs.set(videoId, song);
   }
   return songs;
 };
@@ -207,14 +218,14 @@ export function* streamedSongsSteps(
   for (const { videoId } of wanted) {
     yield;
     if (songs.has(videoId)) continue;
-    const song = kept.get(videoId);
-    if (song != null) {
-      songs.set(videoId, song);
-      continue;
-    }
     const snapshot = snapshots.get(videoId);
-    if (snapshot?.kept != null)
-      songs.set(videoId, snapshotSong(videoId, snapshot.kept, snapshot.durationMs ?? null));
+    const song = keptSongOf(
+      videoId,
+      kept.get(videoId),
+      snapshot?.kept,
+      snapshot?.durationMs ?? null,
+    );
+    if (song !== null) songs.set(videoId, song);
   }
   return songs;
 }
