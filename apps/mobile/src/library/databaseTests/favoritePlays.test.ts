@@ -3,7 +3,8 @@
  * history again only once it changed what the result says: a counted play ended, plays were
  * imported, or plays were pulled from the Wave account. A play still going on, or one that ended
  * uncounted, reads nothing from the history. Opening Favorites draws the kept result at once
- * (`keptFavoritePlays`), even while a fresh read is due.
+ * (`keptFavoritePlays`), even while a fresh read is due, and after an app start with Last played
+ * saved the read has already run as startup's background work (`warmFavoritePlays`).
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -15,6 +16,7 @@ import { recordPlay } from "@wave/client/db/playHistory";
 import { addTrack, openTestDatabase, traceQueries } from "@wave/client/testing";
 
 import { loadLibraryStore } from "../../../bench/fastAgain/store.ts";
+import { warmFavoritePlays } from "../favoritePlaysWarmUp.ts";
 
 const ROOT = fileURLToPath(new URL("../../../../../", import.meta.url));
 
@@ -98,4 +100,27 @@ test("a song downloaded from YT Music shows its streamed plays without reading t
   const read = traceQueries(db, () => Effect.runSync(store.favoritePlays));
   assert.equal(read.result.byTrack.get(crush), streamedAt);
   assert.ok(!read.queries.some((query) => /play_events/.test(query.sql)));
+});
+
+test("after an app start, the play read runs ahead only when Favorites' saved sort is Last played", async () => {
+  for (const [key, warmed] of [
+    ["lastPlayed", true],
+    ["added", false],
+    ["starred", false],
+  ] as const) {
+    const { store, veridis } = await setUp();
+    const warmUp = warmFavoritePlays({ key, descending: true }, () =>
+      Effect.runPromise(store.favoritePlays),
+    );
+    await warmUp;
+    assert.equal(warmUp !== null, warmed, key);
+    assert.equal(store.keptFavoritePlays()?.byTrack.get(veridis), warmed ? 1_000 : undefined, key);
+  }
+});
+
+test("a warm-up read that fails leaves Favorites to read when opened", async () => {
+  const warmUp = warmFavoritePlays({ key: "lastPlayed", descending: true }, () =>
+    Promise.reject(new Error("closed")),
+  );
+  await assert.doesNotReject(warmUp ?? Promise.resolve());
 });

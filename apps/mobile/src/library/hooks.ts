@@ -520,7 +520,7 @@ export const useFavoriteEntries = (
  * only while that sort is chosen. The store keeps the history's part (`favoritePlays`), so it
  * reads the history again only after a counted play ended or plays came in.
  */
-const favoritePlaysQuery = storeQuery(
+export const favoritePlaysQuery = storeQuery(
   "favoritePlays",
   { plays: true, tracks: true },
   (store) => store.favoritePlays,

@@ -25,6 +25,7 @@
  *   Settings › History's head (`HISTORY_KEPT_ROWS` plays); the saved YouTube
  *   Music answers of `ARTIST_PAGES_AHEAD` most played artists, within
  *   `knownYtArtists`' 16.
+ * - Favorites' Last played, one play read, only while that sort is saved (#2406).
  */
 import { djOpeningWork, identityKey, librarySongSort } from "@wave/core";
 
@@ -42,7 +43,13 @@ import { readDislikedSongs } from "./dislikedSongList";
 import { onDislikesChanged } from "./dislikes";
 import { readListeningHistoryHead } from "./useListeningHistory";
 import { genreOpeningQuery } from "./genreOpening";
-import { libraryListQueries, playlistQuery, readyLibraryQueries } from "./hooks";
+import { warmFavoritePlays } from "./favoritePlaysWarmUp";
+import {
+  favoritePlaysQuery,
+  libraryListQueries,
+  playlistQuery,
+  readyLibraryQueries,
+} from "./hooks";
 import { songOrderQuery } from "./pagedSongs";
 import { playlistsLastPlayedQuery } from "./playlistSort";
 import { appRuntime } from "./runtime";
@@ -141,6 +148,13 @@ export const startReadyScreens = (): (() => void) => {
     noticesQuery as LibraryQuery<unknown>,
     playlistsLastPlayedQuery as LibraryQuery<unknown>,
   ]);
+  // Favorites' Last played, read once if that sort is saved: the first open draws its order.
+  whenFree(() => {
+    if (!stopped)
+      void warmFavoritePlays(settingSongSortNow("favorites"), () =>
+        libraryQueryResult(favoritePlaysQuery),
+      );
+  }, "Favorites' last played");
   void playlistsAhead().then((ids) => {
     if (!stopped)
       keepReady(
