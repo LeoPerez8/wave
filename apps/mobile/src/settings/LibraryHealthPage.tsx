@@ -67,11 +67,6 @@ export const openHealthList = (list: HealthProblem | "left"): void =>
   router.push(`/settings/library-health/${list}`);
 
 /**
- * Settings › Library › Library Health: the share of the Library in order, then one row per
- * problem with its count, where the fix comes from and its button, then the songs left as they
- * are. The bottom button runs Fix Songs on every online problem at once, and cancels it.
- */
-/**
  * What the rows need besides the counts, as the page and its lists share it: the network, Fix
  * Songs Online, and the page's run (its progress while it goes on).
  */
@@ -97,6 +92,11 @@ export const useHealthContext = (
   };
 };
 
+/**
+ * Settings › Library › Library Health: the share of the Library in order, then one row per
+ * problem with its count, where the fix comes from and its button, then the songs left as they
+ * are. The bottom button runs Fix Songs on every online problem at once, and cancels it.
+ */
 export function LibraryHealthPage() {
   const { strings, language } = useLocalisation();
   const h = strings.libraryHealth;
