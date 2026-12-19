@@ -66,6 +66,7 @@ import {
   countSummarized,
 } from "./playlistWork.ts";
 import { keptPlaylistPlays } from "./keptPlayTotals.ts";
+import { songsOfItems, songsTakeVideo } from "./playlistItemSongs.ts";
 import { storedMatchTitle } from "./playlistMatchTitles.ts";
 import * as schema from "./schema.ts";
 import { stamped } from "./sync.ts";
@@ -1051,11 +1052,14 @@ export const settleTryAgain = (
         storedUnavailable,
       );
     for (const { itemId, song } of replace) {
+      const songs = songsOfItems(tx, [itemId]);
       const ytSong = writePlaylistEntrySong({ source: "stream", song });
       tx.update(playlistItems)
         .set({ ytSong, matchTitle: storedMatchTitle(ytSong), ...stamped(playlistItems, now) })
         .where(stillUnavailable(itemId))
         .run();
+      // The entry's song is the one found: it streams its video from now on (#2475).
+      songsTakeVideo(tx, songs, song);
     }
     for (const itemId of drops) {
       tx.update(playlistItems)
@@ -1110,6 +1114,7 @@ export const settleUnsearchedEntries = (
     );
     const { rewrites, drops } = unsearchedSettles(holders, becomes, held);
     const listedBy = new Map(holders.map((holder) => [holder.itemId, holder.listed]));
+    const songs = songsOfItems(tx, rewrites);
     for (const itemId of rewrites) {
       // Not found, each entry keeps what its own listing kept (Spotify's cover with it).
       const listed = listedBy.get(itemId);
@@ -1128,6 +1133,8 @@ export const settleUnsearchedEntries = (
         .where(eq(playlistItems.id, itemId))
         .run();
     }
+    // The entries' song is the one found: it streams its video from now on (#2475).
+    if (becomes.source === "stream") songsTakeVideo(tx, songs, becomes.song);
     for (let i = 0; i < drops.length; i += LINK_CHUNK) {
       tx.update(playlistItems)
         .set({ deleted: true, ...stamped(playlistItems, now) })

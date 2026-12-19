@@ -15,6 +15,7 @@ import migrations from "./migrations.ts";
 import { setFavorites, writeFavorites, type MostPlayedRow } from "./playHistory.ts";
 import * as schema from "./schema.ts";
 import { openSqlJsDatabase } from "./sqlJsDatabase.ts";
+import { linkPlaylistItemSongs } from "./playlistItemSongs.ts";
 import { linkSongs } from "./songs.ts";
 import { keyRecordings } from "./sync.ts";
 
@@ -52,6 +53,7 @@ const LATER_COLUMNS = [
   "artists.follow_key",
   "playlist_items.match_title",
   "play_events.song_id",
+  "playlist_items.song_id",
 ] as const;
 
 /**
@@ -245,7 +247,7 @@ export const reopenTestDatabase = async (db: TestDatabase): Promise<TestDatabase
 /**
  * Applies the migrations a database opened `through` an older one is missing,
  * then what the store does after migrating (`relinkCreditsIfUnlinked`,
- * `keyRecordings`, `linkSongs`).
+ * `keyRecordings`, `linkSongs`, `linkPlaylistItemSongs`).
  */
 export const migrateTestDatabase = async (db: TestDatabase): Promise<void> => {
   takeBackLaterColumns(db);
@@ -253,6 +255,7 @@ export const migrateTestDatabase = async (db: TestDatabase): Promise<void> => {
   relinkCreditsIfUnlinked(db, creditSplits());
   keyRecordings(db);
   linkSongs(db);
+  linkPlaylistItemSongs(db);
 };
 
 /**

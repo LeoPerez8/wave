@@ -538,9 +538,11 @@ export const listedTitleIn = (ytSong: AnySQLiteColumn): SQL =>
  * `compareOrderKeys`): each a Library track (`track_id`) or a YT Music song
  * the Library doesn't have (`yt_song`, Core's `writePlaylistYtSong`), never
  * both. A removed entry is a tombstone (`deleted`). Entries go with their
- * playlist. A track leaving the Library doesn't take its entries: they become
- * the entry a song without a file is (Core's `leavingSongEntry`), or the store
- * deletes them where they leave with it (`deleteTracks`).
+ * playlist. Each entry points at its song (`song_id`, #2475), and plays its
+ * file, else its stream, else a search. A track leaving the Library doesn't
+ * take its entries: they play another file of their song, or become the entry
+ * a song without a file is (Core's `leavingSongEntry`), or the store deletes
+ * them where they leave with it (`deleteTracks`).
  */
 export const playlistItems = sqliteTable(
   "playlist_items",
@@ -572,6 +574,12 @@ export const playlistItems = sqliteTable(
      * takes another title without it. Stays on this phone.
      */
     matchTitle: text("match_title"),
+    /**
+     * The song the entry is (`songs`, #2475; `playlistItemSongs.ts`): its identity here, which
+     * `track_id` or `yt_song` plays (its file, else its stream, else a search) and which follows
+     * a merge. Stays on this phone; null only until linked.
+     */
+    songId: integer("song_id"),
     orderKey: text("order_key").notNull(),
     addedAt: integer("added_at").notNull(),
     ...changeStamp(),
@@ -579,6 +587,7 @@ export const playlistItems = sqliteTable(
   (t) => [
     index("playlist_items_playlist_order_idx").on(t.playlistId, t.orderKey, t.syncId),
     index("playlist_items_track_idx").on(t.trackId),
+    index("playlist_items_song_idx").on(t.songId),
     index("playlist_items_changed_at_idx").on(t.changedAt),
     index("playlist_items_pushed_idx").on(t.pushed),
     index("playlist_items_unsearched_title_idx").on(unsearchedTitleIn(t.ytSong)),
