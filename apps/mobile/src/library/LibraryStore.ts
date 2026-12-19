@@ -2259,7 +2259,7 @@ const make = Effect.gen(function* () {
   const countedPlaysListeners = new Set<() => void>();
   const countedPlaysChanged = (): void => {
     playsVersion++;
-    for (const listener of [...countedPlaysListeners]) listener();
+    for (const listener of countedPlaysListeners) listener();
   };
   const readFavoritePlays = Effect.suspend(() => {
     const version = playsVersion;
