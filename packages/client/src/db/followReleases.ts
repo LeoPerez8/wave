@@ -1,11 +1,18 @@
 import { followArtistKey, releaseTitle, type FollowRelease } from "@wave/core";
-import { eq, inArray, isNull, or, sql } from "drizzle-orm";
+import { eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import type { LibraryDatabase } from "./database.ts";
 import { countedRecordings } from "./keptPlayTotals.ts";
 import { stamped } from "./sync.ts";
 import { followReleaseCache, hiddenFollowReleases, albums, artists } from "./schema.ts";
 export const readFollowReleases = (db: LibraryDatabase) => ({
-  artists: db.select().from(followReleaseCache).all(),
+  artists: db
+    .select({
+      key: followReleaseCache.key,
+      releases: followReleaseCache.releases,
+      checkedAt: followReleaseCache.checkedAt,
+    })
+    .from(followReleaseCache)
+    .all(),
   hidden: db
     .select({ key: hiddenFollowReleases.key })
     .from(hiddenFollowReleases)
@@ -13,13 +20,30 @@ export const readFollowReleases = (db: LibraryDatabase) => ({
     .all()
     .map((r) => r.key),
 });
+/** The Deezer artist ids release lookups found, by artist key. */
+export const readReleaseDeezerIds = (db: LibraryDatabase): ReadonlyMap<string, number> =>
+  new Map(
+    db
+      .select({ key: followReleaseCache.key, deezerId: followReleaseCache.deezerId })
+      .from(followReleaseCache)
+      .where(isNotNull(followReleaseCache.deezerId))
+      .all()
+      .map((r) => [r.key, r.deezerId!]),
+  );
+/** Replaces [key]'s kept releases; [deezerId], when given, is kept with them. */
 export const saveFollowReleases = (
   db: LibraryDatabase,
   key: string,
   releases: readonly FollowRelease[],
   checkedAt: number,
+  deezerId?: number,
 ): void => {
-  const row = { key, releases: [...releases], checkedAt };
+  const row = {
+    key,
+    releases: [...releases],
+    checkedAt,
+    ...(deezerId === undefined ? {} : { deezerId }),
+  };
   db.insert(followReleaseCache)
     .values(row)
     .onConflictDoUpdate({ target: followReleaseCache.key, set: row })
