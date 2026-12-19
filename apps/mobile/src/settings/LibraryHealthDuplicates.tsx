@@ -1,6 +1,6 @@
 import { copyFormat, formatStorageSize, type DuplicateChoice } from "@wave/core";
 import { useEffect, useMemo } from "react";
-import { ScrollView, View } from "react-native";
+import { ScrollView, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { CELL, grid } from "@/catalog/grid";
@@ -25,7 +25,10 @@ import { SECTION_GAP, SettingsEditorScreen } from "./SettingsPage";
 
 type Group = ReturnType<typeof duplicateChoices>[number];
 
-/** The Stays / Goes column: wide enough for either word, at large text too. */
+/**
+ * The Stays / Goes column: wide enough for either word. It grows with the font scale, so the
+ * copies' lines stay aligned at large text, and past it with a longer word, never clipping.
+ */
 const MARK_WIDTH = CELL * 8;
 
 /**
@@ -124,6 +127,7 @@ function DuplicateGroupRows({
   language: ReturnType<typeof useLocalisation>["language"];
 }) {
   const { strings } = useLocalisation();
+  const { fontScale } = useWindowDimensions();
   const h = strings.libraryHealth;
   const key = groupKey(group.choice);
   // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh array; Hermes lacks toSorted
@@ -177,7 +181,7 @@ function DuplicateGroupRows({
                 variant="body"
                 weight={500}
                 tone={stays ? "accent" : "secondary"}
-                style={{ minWidth: MARK_WIDTH }}
+                style={{ minWidth: MARK_WIDTH * Math.max(1, fontScale) }}
               >
                 {stays ? h.stays : h.goes}
               </Text>

@@ -77,7 +77,7 @@ const deleteSongs = <S extends DeletableSong>(
  * stay in their playlists and in Favorites as songs without a file; their
  * play history stays.
  */
-const leaveLibrary = (ids: readonly number[]) =>
+export const leaveLibrary = (ids: readonly number[]) =>
   Effect.gen(function* () {
     const store = yield* LibraryStore;
     const queue = yield* Queue;

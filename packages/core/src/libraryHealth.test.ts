@@ -3,6 +3,8 @@ import { describe, it } from "node:test";
 
 import {
   bestCopy,
+  duplicatesResolved,
+  duplicatesToTrash,
   copyFormat,
   coverAlbums,
   freedBytes,
@@ -262,6 +264,26 @@ describe("bestCopy", () => {
     });
   });
 
+  it("hands each copy that goes to the one that stays as it stands after the copies before", () => {
+    const choice = bestCopy([
+      copy(1, { path: "/m/1.flac" }),
+      copy(2, { favorite: true, playlists: [4] }),
+      copy(3, { plays: 2, favorite: true, playlists: [4, 7] }),
+    ]);
+    assert.deepEqual(
+      choice.drop.map((d) => d.merge),
+      [
+        { star: true, movePlays: false, repoint: [4], remove: [] },
+        // Playlist 4 holds the copy that stays now, and it is starred.
+        { star: false, movePlays: true, repoint: [7], remove: [4] },
+      ],
+    );
+  });
+
+  it("hands nothing when the copy that goes has nothing", () => {
+    assert.equal(bestCopy([copy(1, { path: "/m/1.flac" }), copy(2)]).drop[0]?.merge, null);
+  });
+
   it("keeps the copy chosen by a tap", () => {
     assert.equal(bestCopy([copy(1, { path: "/m/1.flac" }), copy(2)], 2).keep.id, 2);
   });
@@ -501,5 +523,52 @@ describe("Leave as Is marks sync", () => {
       "tempo\u001fa",
     ]);
     assert.deepEqual([...readHealthMarkBucket("not json")], []);
+  });
+});
+
+describe("resolving duplicates", () => {
+  const choices = [
+    bestCopy([
+      copy(1, { path: "/m/1.flac", sizeBytes: 30_000_000 }),
+      copy(2, { sizeBytes: 9_000_000 }),
+    ]),
+    bestCopy([
+      copy(5, { path: "/m/5.flac" }),
+      copy(6, { path: "/m/6.mp3", sizeBytes: 26_000_000 }),
+      copy(7, { path: "/m/7.mp3", sizeBytes: 26_000_000 }),
+    ]),
+  ];
+
+  it("asks Android to trash every copy that goes", () => {
+    assert.deepEqual(duplicatesToTrash(choices), ["/music/2.mp3", "/m/6.mp3", "/m/7.mp3"]);
+  });
+
+  it("takes the copies that go out of the Library once Android trashed them, and says what it freed", () => {
+    assert.deepEqual(duplicatesResolved(choices, "granted", "en"), {
+      undo: false,
+      leave: [2, 6, 7],
+      toast: "2 duplicates resolved · 61 MB freed",
+    });
+    assert.equal(
+      duplicatesResolved(choices.slice(0, 1), "granted", "pt-BR").toast,
+      "1 duplicada resolvida · 9 MB liberados",
+    );
+  });
+
+  it("undoes the merge and keeps every file when Android says no or can't ask", () => {
+    for (const answer of ["denied", "failed"] as const)
+      assert.deepEqual(duplicatesResolved(choices, answer, "pt-BR"), {
+        undo: true,
+        leave: [],
+        toast: "Nenhum arquivo foi apagado",
+      });
+  });
+
+  it("deletes nothing when no group could be merged", () => {
+    assert.deepEqual(duplicatesResolved([], "granted", "en"), {
+      undo: false,
+      leave: [],
+      toast: "No file was deleted",
+    });
   });
 });

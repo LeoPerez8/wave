@@ -4717,6 +4717,8 @@ export {
   coverAlbums,
   duplicateGroups,
   duplicateMerge,
+  duplicatesResolved,
+  duplicatesToTrash,
   freedBytes,
   NO_HEALTH_RUN,
   healthAfterChange,
@@ -4751,6 +4753,7 @@ export type {
   DuplicateChoice,
   DuplicateCopy,
   DuplicateGroup,
+  DuplicatesResolved,
   HealthAction,
   HealthContext,
   HealthCount,
@@ -4765,4 +4768,5 @@ export type {
   HealthSong,
   HealthSource,
   LibraryHealth,
+  TrashAnswer,
 } from "./libraryHealth.ts";

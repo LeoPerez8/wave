@@ -46,6 +46,16 @@ interface Edges {
   marks: () => ReadonlySet<string>;
   /** Marks pulled from the Wave account (another phone's). */
   pull: (marks: ReadonlySet<string>) => void;
+  /** Free turns wait until `free()` runs them (they run at once otherwise). */
+  deferFree: boolean;
+  free: () => void;
+  trashAnswer: string;
+  trashed: string[][];
+  merged: number[][];
+  /** Groups (by index) the Library changed since the page read them: the merge leaves them. */
+  changedGroups: number[];
+  undone: number;
+  left: number[][];
 }
 
 const settle = async (): Promise<void> => {
@@ -67,6 +77,16 @@ const load = async (files: HealthFile[]) => {
       change: (c) => { for (const l of changes) l(c); },
       scanFinished: () => { for (const l of scans) l(); },
       runEnded: (end) => { for (const l of ends) l(end); },
+      deferFree: false,
+      freeTurns: [],
+      free: () => { const turns = edges.freeTurns.splice(0); for (const run of turns) run(); },
+      trashAnswer: "granted",
+      trashed: [],
+      merged: [],
+      changedGroups: [],
+      undone: 0,
+      left: [],
+      toasts: [],
     };
     export const fixSongsRun = makeExternalStore({ status: "idle" });
     edges.fixSongsRun = fixSongsRun;
@@ -87,10 +107,24 @@ const load = async (files: HealthFile[]) => {
       }),
       albumsByIds: (ids) => Effect.sync(() => ids.map((id) => ({ id }))),
       duplicateCopyDetails: (ids) => Effect.sync(() => ids.map((id) => ({ id, plays: 0, favorite: false, playlists: [] }))),
+      mergeDuplicateGroups: (groups) => Effect.sync(() => {
+        edges.merged.push(groups.map((g) => g.keep.id));
+        const merged = groups.map((_, i) => i).filter((i) => !edges.changedGroups.includes(i));
+        return { merged, moved: merged.map((i) => ({ from: i, starred: [], plays: [], repointed: [], removed: [] })) };
+      }),
+      undoDuplicateMerges: (moved) => Effect.sync(() => { edges.undone += moved.length; }),
     };
+    export const WaveNative = {
+      trashFiles: async (paths) => { edges.trashed.push([...paths]); return edges.trashAnswer; },
+    };
+    export const leaveLibrary = (ids) => Effect.sync(() => { edges.left.push([...ids]); });
     export const LibraryStore = Effect.succeed(store);
     export const appRuntime = { runPromise: (effect) => Effect.runPromise(effect) };
-    export const whenFree = (run) => { run(); return () => {}; };
+    export const whenFree = (run) => {
+      if (edges.deferFree) edges.freeTurns.push(run);
+      else run();
+      return () => {};
+    };
     let marks = new Set();
     const pulled = new Set();
     edges.toasts = [];
@@ -227,6 +261,71 @@ test("a run that stopped on failures in a row says so on the row it was fixing",
   edges.runEnded("unreachable");
   await settle();
   assert.equal(health.healthView.get().run.stopped, "genre");
+});
+
+test("a count asked while one runs, or with one in memory, isn't repeated: what's set stays", async () => {
+  const { edges, health } = await load([file(1), file(2, { hasLyrics: false })]);
+  edges.deferFree = true;
+  // The page opens before anything is counted, and startup follows the Library meanwhile.
+  health.ensureLibraryHealth();
+  await health.countLibraryHealth();
+  assert.equal(edges.reads.all, 1);
+  // The canvas sets a state the snapshot lacks.
+  const set = { ...ready(health).health, percent: 7 };
+  await health.showHealthOf(ready(health).files, set);
+  edges.free();
+  await settle();
+  assert.equal(edges.reads.all, 1);
+  assert.equal(ready(health).health.percent, 7);
+});
+
+/** Two files of one recording: the MP3 goes, the FLAC stays. */
+const pair = () => [
+  file(1, { sizeBytes: 9_000_000 }),
+  file(2, { path: "/music/2.flac", recordingKey: file(1).recordingKey }),
+];
+
+const resolveAll = async (health: Awaited<ReturnType<typeof load>>["health"]) => {
+  const groups = health.duplicateChoices(health.healthCountStore.get(), new Map());
+  await health.resolveDuplicates(groups.map((group) => group.choice));
+  await settle();
+};
+
+test("Keep the Best merges first, then trashes the copies that go; allowed, they leave the Library", async () => {
+  const { edges, health } = await load(pair());
+  health.followLibraryHealth();
+  await settle();
+  await resolveAll(health);
+  assert.deepEqual(edges.merged, [[2]]);
+  assert.deepEqual(edges.trashed, [["/music/1.mp3"]]);
+  assert.deepEqual(edges.left, [[1]]);
+  assert.equal(edges.undone, 0);
+  assert.equal(ready(health).health.duplicates.length, 0);
+  assert.deepEqual(edges.toasts, ["1 duplicate resolved · 9 MB freed"]);
+});
+
+test("Android says no: the merge is undone, nothing leaves and the row keeps its count", async () => {
+  const { edges, health } = await load(pair());
+  edges.trashAnswer = "denied";
+  health.followLibraryHealth();
+  await settle();
+  await resolveAll(health);
+  assert.equal(edges.undone, 1);
+  assert.deepEqual(edges.left, []);
+  assert.equal(ready(health).health.duplicates.length, 1);
+  assert.deepEqual(edges.toasts, ["No file was deleted"]);
+});
+
+test("a group the Library changed since the page read it isn't trashed, and the count is redone", async () => {
+  const { edges, health } = await load(pair());
+  edges.changedGroups = [0];
+  health.followLibraryHealth();
+  await settle();
+  await resolveAll(health);
+  assert.deepEqual(edges.trashed, []);
+  assert.deepEqual(edges.left, []);
+  assert.equal(edges.reads.all, 2);
+  assert.deepEqual(edges.toasts, ["No file was deleted"]);
 });
 
 test("Leave as Is takes a song out of its problem from memory, and Undo brings it back", async () => {
