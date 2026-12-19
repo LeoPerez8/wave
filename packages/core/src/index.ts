@@ -4666,3 +4666,23 @@ export type {
   NativeMenuRow,
 } from "./nativeMenuPlan.ts";
 export { recoveredStreamDates } from "./streamedCounter.ts";
+export {
+  linkSong,
+  recordingKeyAlias,
+  songAliases,
+  songCreditOf,
+  songIndex,
+  songPlaySource,
+  takesSongCredit,
+  trackAlias,
+  videoAlias,
+} from "./songIdentity.ts";
+export type {
+  IndexedSong,
+  SongAliasHit,
+  SongCandidate,
+  SongCreditSource,
+  SongIndex,
+  SongLinking,
+  SongPlaySource,
+} from "./songIdentity.ts";
