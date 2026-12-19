@@ -299,7 +299,7 @@ export function useDragSelect<T>({
       () => ({
         enabled: selection.selecting,
         runOnJS: true,
-        activateAfterLongPress: 500,
+        activateAfterLongPress: 350,
         // As on a reorder handle, distance must never activate the pan during the hold.
         minDistance: handleHold.minDistance,
         // The row under the finger loses its press (no highlight, no tap on lift) as the drag starts.

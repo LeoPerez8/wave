@@ -899,7 +899,7 @@ describe("an edge drag (#2415)", () => {
       edgeDragCommand({ x: 477, y: 714 }, 2400, 2.625, 40, 3_000),
       [
         "input motionevent DOWN 477 714",
-        "sleep 0.6",
+        "sleep 0.45",
         "input motionevent MOVE 477 978",
         "input motionevent MOVE 477 1241",
         "input motionevent MOVE 477 1505",

@@ -64,11 +64,11 @@ test("the Queue page's swipe back can't begin on Up Next's handles; the player's
   assert.match(pages, /usePanGesture\(\{[^}]*hitSlop: handleSwipeSlop\(player \? 0 : HANDLES\),/);
 });
 
-test("song lists keep touch scrolling until a stationary half-second hold", () => {
+test("song lists keep touch scrolling until a stationary 350 ms hold", () => {
   const pan = readFileSync(join(src, "selection/useDragSelect.ts"), "utf8").split(
     "usePanGesture(",
   )[1]!;
-  assert.match(pan, /^[^}]*activateAfterLongPress: 500,/);
+  assert.match(pan, /^[^}]*activateAfterLongPress: 350,/);
   assert.match(pan, /^[^}]*minDistance: handleHold\.minDistance,/);
   const list = readFileSync(join(src, "songs/SongList.tsx"), "utf8");
   assert.doesNotMatch(list, /dragSelect\.scrollEnabled/);
