@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { tiPublication } from "./tiPublication.ts";
-import { latestKey, historyKey } from "./layout.ts";
+import { latestApkKey, latestKey, historyKey } from "./layout.ts";
 
 const setup = () => {
   const key = latestKey("ti", "a");
@@ -20,7 +20,7 @@ const setup = () => {
   };
   const act = (run: number, action: "start" | "abort" | "rollback" | "finish") =>
     tiPublication(bucket, run, action, "a", "digest");
-  return { files, key, act };
+  return { files, key, act, bucket };
 };
 
 it("a failed APK restores the previous update and history", async () => {
@@ -52,4 +52,23 @@ it("finishing keeps the admitted bundle even if cleanup retries", async () => {
   await act(10, "finish");
   await act(10, "abort");
   assert.equal(files.get(key), "early");
+});
+
+it("restores APK metadata when publication fails after the APK write", async () => {
+  const { files, act } = setup();
+  files.set(latestApkKey("ti"), "sealed");
+  await act(10, "start");
+  files.set(latestApkKey("ti"), "partial");
+  await act(10, "abort");
+  assert.equal(files.get(latestApkKey("ti")), "sealed");
+});
+it("only the withdrawn run can retry its matching export through full admission", async () => {
+  const { act, bucket } = setup();
+  const retry = () => tiPublication(bucket, 10, "check", "a", "digest");
+  await act(10, "start");
+  await act(10, "abort");
+  assert.equal(await retry(), "fallback");
+  await assert.rejects(tiPublication(bucket, 10, "check", "a", "other"));
+  await act(11, "rollback");
+  await assert.rejects(retry());
 });

@@ -74,6 +74,7 @@ describe("the split", () => {
         "autofix-apply",
         "android-build",
         "bundle-gate",
+        "recover-bundle",
         "publish-bundle",
         "early-reports",
         "android-bundle",
@@ -875,9 +876,14 @@ it("admits the push export before the APK and serializes ti writes with rollback
     publish,
     /release-gate.ts digest[^]*ti-publication.ts start[^]*publish-notes.ts[^]*publish.ts/,
   );
-  const recover = job("recover-bundle", "mobile.yml");
+  const recover = job("recover-bundle");
+  assert.ok(needsOf("recover-bundle").includes("mobile"));
+  assert.match(recover, /always\(\)/);
+  const release = job("release", "mobile.yml");
+  assert.ok(release.indexOf("publish-apk.ts") < release.indexOf("ti-publication.ts finish"));
+  assert.match(release, /WAVE_REQUIRE_APK:/);
   assert.match(recover, /concurrency: rollback-ti/);
-  assert.match(recover, /needs.release.result != 'success'/);
+  assert.match(recover, /needs.mobile.result != 'success'/);
   assert.match(recover, /ti-publication.ts abort/);
   assert.doesNotMatch(recover, /UPDATES_SIGNING_KEY/);
 });

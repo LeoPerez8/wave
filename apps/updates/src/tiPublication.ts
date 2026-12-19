@@ -1,4 +1,4 @@
-import { historyKey, latestKey } from "./layout.ts";
+import { latestApkKey, historyKey, latestKey } from "./layout.ts";
 import type { UpdateBucket } from "./release.ts";
 
 // All ti writers hold the same Actions concurrency group. Persist the undo record
@@ -7,7 +7,14 @@ const key = "updates/ti/publication.json";
 type State = {
   run: number;
   withdrawn?: boolean;
-  pending?: { pointer: string; previous: string | null; history: string | null; digest: string };
+  retry?: { pointer: string; digest: string };
+  pending?: {
+    apk: string | null;
+    pointer: string;
+    previous: string | null;
+    history: string | null;
+    digest: string;
+  };
 };
 
 export async function tiPublication(
@@ -26,6 +33,14 @@ export async function tiPublication(
   const pending = state.pending;
   if (action === "abort" && (run !== state.run || !pending)) return;
   if (state.run > run) throw new Error("Superseded ti publication");
+  if (
+    action === "check" &&
+    run === state.run &&
+    !pending &&
+    state.retry?.pointer === latestKey("ti", runtime) &&
+    state.retry.digest === digest
+  )
+    return "fallback";
   if (action === "check" || action === "finish") {
     if (
       state.run !== run ||
@@ -39,15 +54,19 @@ export async function tiPublication(
     return;
   }
   if (pending) {
+    await write(latestApkKey("ti"), pending.apk);
     await write(pending.pointer, pending.previous);
     await write(historyKey("ti"), pending.history);
   }
   const withdrawn = Boolean(pending || state.withdrawn);
   const next: State = { run, withdrawn: action === "abort" && withdrawn };
+  if (action === "abort" && pending)
+    next.retry = { pointer: pending.pointer, digest: pending.digest };
   if (action === "start") {
     const pointer = latestKey("ti", runtime);
     next.pending = {
       pointer,
+      apk: await bucket.read(latestApkKey("ti")),
       previous: await bucket.read(pointer),
       history: await bucket.read(historyKey("ti")),
       digest,

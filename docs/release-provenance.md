@@ -141,8 +141,10 @@ The ti publishers and phone rollback share Actions concurrency group `rollback-t
 Before changing the runtime pointer, the publisher saves it and the channel history in
 `updates/ti/publication.json` with the workflow run ID and export digest. A later run
 supersedes older writers. The APK job checks ownership, runtime and digest before moving
-the rolling build and confirms the bundle after attaching the sealed APK. Only then can
-pruning remove old files. A failed build restores the previous pointer and history. If
+the rolling build and confirms the bundle after publishing the signed APK metadata. Only then can
+pruning remove old files. The caller runs cleanup even when cancellation skips the APK workflow. A failed build
+restores both bundle and APK pointers and the previous history. A retry of that same
+run and export can use the full verified publication path unless superseded. If
 cleanup is interrupted the next writer recovers first. Notes and downloaded copies can
 remain. Rollback re-signs the verified target even when recovery restored its pointer.
 

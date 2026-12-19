@@ -47,10 +47,10 @@ describe("release secrets", () => {
       readers.map(({ job }) => job),
       [
         "ci.yml › publish-bundle",
+        "ci.yml › recover-bundle",
         "desktop.yml › sign-windows",
         "desktop.yml › release",
         "mobile.yml › release",
-        "mobile.yml › recover-bundle",
         "rollback.yml › rollback",
       ],
     );

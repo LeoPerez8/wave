@@ -224,12 +224,12 @@ describe("the release jobs", () => {
     const after = {
       "mobile.yml": [
         "Move the latest build",
-        "Confirm the pending bundle only after attaching the sealed APK",
         "Publish the release notes",
         "Publish the latest APK",
         "Fetch the over-the-air update",
         "Check the update against the gate's record",
         "Publish the over-the-air update",
+        "Confirm the pending bundle only after attaching the sealed APK",
       ],
       "desktop.yml": ["Publish the desktop update"],
     };
