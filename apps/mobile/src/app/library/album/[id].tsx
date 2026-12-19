@@ -291,7 +291,7 @@ function AlbumTracks({ shown, openedIntegrated }: { shown: Shown; openedIntegrat
   }, [joined, keep]);
   const mixed = useMemo(() => (entries === null ? null : mixedSongs(entries)), [entries]);
   const bottomInset = useChromeInset();
-  const { list, listProps } = useCompactTitleTopList();
+  const { list, listProps, scroll, scrollRef } = useCompactTitleTopList();
   // Selection keys the tracks themselves (every disc), not the disc heads.
   const selectable = useMemo(
     (): TrackItem[] =>
@@ -363,6 +363,7 @@ function AlbumTracks({ shown, openedIntegrated }: { shown: Shown; openedIntegrat
   // over the disc heads, which are never checked.
   const dragSelect = useDragSelect({
     list,
+    scroll: { scrollRef, scroll },
     data: items,
     ...DRAG_ROWS,
     selection: listSelection,

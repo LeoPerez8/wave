@@ -10,6 +10,14 @@ import * as Haptics from "expo-haptics";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type RefObject } from "react";
 import { AccessibilityInfo } from "react-native";
 import { usePanGesture } from "react-native-gesture-handler";
+import {
+  scrollTo,
+  useFrameCallback,
+  useSharedValue,
+  type AnimatedRef,
+  type SharedValue,
+} from "react-native-reanimated";
+import { scheduleOnRN } from "react-native-worklets";
 
 import { grid } from "@/catalog/grid";
 import { useLocalisation } from "@/localisation/localisation";
@@ -45,6 +53,18 @@ export interface DragSelectOptions<T> {
    * A list scrolled above it already stays where it is.
    */
   readonly scrollFloor?: number | undefined;
+  /**
+   * The list's scroll view and its offset on the UI thread (`useListScroll`, `useRowDrag`): with
+   * them the edge auto-scroll runs there (#2415), scrolling every frame with `scrollTo` and
+   * telling JS only when another row comes under the finger. Without, it runs on JS.
+   */
+  readonly scroll?:
+    | {
+        // oxlint-disable-next-line typescript/no-explicit-any -- any scroll view's animated ref
+        readonly scrollRef: AnimatedRef<any>;
+        readonly scroll: SharedValue<number>;
+      }
+    | undefined;
 }
 
 /**
@@ -78,6 +98,7 @@ export function useDragSelect<T>({
   selection,
   covered,
   scrollFloor = 0,
+  scroll,
 }: DragSelectOptions<T>) {
   const latest = useRef({ data, keyOf, canCheck, selection, covered, scrollFloor });
   useLayoutEffect(() => {
@@ -88,14 +109,17 @@ export function useDragSelect<T>({
   const header = useRef(0);
   const finger = useRef({ y: 0, height: 0, zoneSince: -1, frame: 0, lastTick: 0, floor: 0 });
 
-  /** The row under [y] (the finger's place in the list's frame), clamped to the list. */
+  /**
+   * The row under [y] (the finger's place in the list's frame), clamped to the list. [offset]:
+   * the list's scroll when the UI thread has just moved it (the list's own state hears later).
+   */
   const rowAt = useCallback(
-    (y: number): number => {
+    (y: number, offset?: number): number => {
       const state = list.current?.getState();
       const count = latest.current.data.length;
       if (state === undefined || count === 0) return -1;
       // The list's rows sit under its header: their positions count from its end.
-      const at = state.scroll + y - header.current;
+      const at = (offset ?? state.scroll) + y - header.current;
       let low = 0;
       let high = count - 1;
       while (low < high) {
@@ -109,10 +133,10 @@ export function useDragSelect<T>({
   );
 
   const moveTo = useCallback(
-    (y: number) => {
+    (y: number, offset?: number) => {
       const current = drag.current;
       if (current === null) return;
-      const step = dragSelectTo(current, rowAt(y));
+      const step = dragSelectTo(current, rowAt(y, offset));
       if (step.changed.length === 0) return;
       drag.current = step.drag;
       latest.current.selection.set(step.drag.selection);
@@ -120,7 +144,45 @@ export function useDragSelect<T>({
     [rowAt],
   );
 
-  // The edge auto-scroll: one frame callback while a drag-select runs.
+  // The edge auto-scroll on the UI thread, given the list's scroll view (#2415): the finger, the
+  // list's frame and its scroll range as of the drag's start, and the row step JS last heard of.
+  const dragging = useSharedValue(false);
+  const fingerY = useSharedValue(0);
+  const frameHeight = useSharedValue(0);
+  const edgeTop = useSharedValue(0);
+  const edgeBottom = useSharedValue(0);
+  const lowest = useSharedValue(0);
+  const highest = useSharedValue(0);
+  const zoneSince = useSharedValue(-1);
+  const toldStep = useSharedValue(0);
+  const row = grid.row;
+  const moveToFinger = useCallback((offset: number) => moveTo(finger.current.y, offset), [moveTo]);
+  const uiScroll = useFrameCallback((frame) => {
+    if (scroll === undefined || !dragging.get()) return;
+    const top = edgeTop.get();
+    const edges = { height: frameHeight.get() - top - edgeBottom.get(), row };
+    const y = fingerY.get() - top;
+    if (edgeScrollSpeed(y, 0, edges) === 0) {
+      zoneSince.set(-1);
+      return;
+    }
+    if (zoneSince.get() < 0) zoneSince.set(frame.timestamp);
+    const speed = edgeScrollSpeed(y, frame.timestamp - zoneSince.get(), edges);
+    const seconds = Math.min(0.1, (frame.timeSincePreviousFrame ?? 0) / 1000);
+    const now = scroll.scroll.get();
+    const next = Math.min(highest.get(), Math.max(lowest.get(), now + speed * seconds));
+    if (next === now) return;
+    scrollTo(scroll.scrollRef, 0, next, false);
+    scroll.scroll.set(next);
+    // JS hears only of a new row under the finger, not of every frame.
+    const step = Math.round(next / row);
+    if (step === toldStep.get()) return;
+    toldStep.set(step);
+    scheduleOnRN(moveToFinger, next);
+  }, false);
+
+  // The edge auto-scroll on JS, for a list without its scroll view: one frame callback while a
+  // drag-select runs.
   const scrollFrames = useCallback(() => {
     const frame = (time: number): void => {
       if (drag.current === null) return;
@@ -150,11 +212,13 @@ export function useDragSelect<T>({
 
   const finish = useCallback(() => {
     cancelAnimationFrame(finger.current.frame);
+    dragging.set(false);
+    uiScroll.setActive(false);
     const current = drag.current;
     drag.current = null;
     if (current === null) return;
     latest.current.selection.set(endDragSelect(current), true);
-  }, []);
+  }, [dragging, uiScroll]);
   useEffect(() => finish, [finish]);
 
   const begin = useCallback(
@@ -174,13 +238,43 @@ export function useDragSelect<T>({
       dragSelectBegan();
       latest.current.selection.set(step.drag.selection);
       void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-      const scroll = list.current?.getState().scroll ?? 0;
-      const floor = Math.min(scroll, latest.current.scrollFloor);
+      const scrollAt = list.current?.getState().scroll ?? 0;
+      const floor = Math.min(scrollAt, latest.current.scrollFloor);
       finger.current = { ...finger.current, y, zoneSince: -1, lastTick: 0, floor };
       moveTo(y);
-      scrollFrames();
+      if (scroll === undefined) {
+        scrollFrames();
+        return;
+      }
+      const state = list.current?.getState();
+      fingerY.set(y);
+      frameHeight.set(finger.current.height);
+      edgeTop.set(latest.current.covered.top);
+      edgeBottom.set(latest.current.covered.bottom);
+      lowest.set(floor);
+      highest.set(state === undefined ? 0 : Math.max(0, state.contentLength - state.scrollLength));
+      zoneSince.set(-1);
+      toldStep.set(Math.round(scrollAt / grid.row));
+      dragging.set(true);
+      uiScroll.setActive(true);
     },
-    [list, rowAt, moveTo, scrollFrames],
+    [
+      list,
+      rowAt,
+      moveTo,
+      scrollFrames,
+      scroll,
+      fingerY,
+      frameHeight,
+      edgeTop,
+      edgeBottom,
+      lowest,
+      highest,
+      zoneSince,
+      toldStep,
+      dragging,
+      uiScroll,
+    ],
   );
 
   const gesture = usePanGesture(
@@ -196,11 +290,12 @@ export function useDragSelect<T>({
           begin(event.y - event.translationY, event.y),
         onUpdate: (event: { y: number }) => {
           finger.current.y = event.y;
-          moveTo(event.y);
+          fingerY.set(event.y);
+          moveTo(event.y, scroll?.scroll.get());
         },
         onFinalize: () => finish(),
       }),
-      [selection.selecting, begin, moveTo, finish],
+      [selection.selecting, begin, moveTo, finish, fingerY, scroll],
     ),
   );
 
