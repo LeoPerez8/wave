@@ -1859,6 +1859,73 @@ UPDATE played_songs SET state = 1 WHERE state = 2 AND track_id IS NOT NULL
   AND track_id NOT IN (SELECT id FROM tracks);
 `;
 
+/**
+ * Gives the plays a deleted song left in `left_songs` under the recording key of the Track
+ * `new` to that Track: they are its plays from now on, so it stops being a deleted song.
+ */
+const restoreSong = `
+  UPDATE play_events SET track_id = new.id, album_id = NULL
+    WHERE track_id IN (SELECT track_id FROM left_songs WHERE recording_key = new.recording_key)
+      AND recording_key = new.recording_key;
+  DELETE FROM deleted_track_artists
+    WHERE track_id IN (SELECT track_id FROM left_songs WHERE recording_key = new.recording_key)
+      AND NOT EXISTS (SELECT 1 FROM play_events WHERE track_id = deleted_track_artists.track_id);
+  DELETE FROM left_artist_credits
+    WHERE track_id IN (SELECT track_id FROM left_songs WHERE recording_key = new.recording_key)
+      AND NOT EXISTS (SELECT 1 FROM play_events WHERE track_id = left_artist_credits.track_id);
+  DELETE FROM left_songs WHERE recording_key = new.recording_key;`;
+
+// A song deleted and downloaded again (a new Track, so a new id) lost its earlier plays: they
+// stayed on the deleted Track's id, so they counted for its artists and album but no longer for
+// the song itself (Home's Most played, Stats' songs, Recap). A deleted song's plays now wait
+// under their recording key, the song's identity on the account too, and go to the Track that
+// comes with that key, or at once to a copy of the song that stays (#2466). The update gives
+// songs downloaded again before it theirs.
+const m0086 = `
+CREATE TABLE \`left_songs\` (
+	\`recording_key\` text NOT NULL,
+	\`track_id\` integer NOT NULL,
+	PRIMARY KEY(\`recording_key\`, \`track_id\`)
+);
+--> statement-breakpoint
+CREATE TRIGGER park_song AFTER DELETE ON tracks BEGIN
+  UPDATE play_events SET album_id = NULL, track_id = (
+      SELECT min(id) FROM tracks WHERE tracks.recording_key = play_events.recording_key)
+    WHERE track_id = old.id AND recording_key IN (SELECT recording_key FROM tracks);
+  DELETE FROM deleted_track_artists WHERE track_id = old.id
+    AND NOT EXISTS (SELECT 1 FROM play_events WHERE track_id = old.id);
+  INSERT OR IGNORE INTO left_songs (recording_key, track_id)
+    SELECT DISTINCT recording_key, old.id FROM play_events
+    WHERE track_id = old.id AND recording_key IS NOT NULL;
+END;
+--> statement-breakpoint
+CREATE TRIGGER restore_song AFTER INSERT ON tracks
+WHEN EXISTS (SELECT 1 FROM left_songs WHERE recording_key = new.recording_key) BEGIN${restoreSong}
+END;
+--> statement-breakpoint
+CREATE TRIGGER restore_song_key AFTER UPDATE OF recording_key ON tracks
+WHEN EXISTS (SELECT 1 FROM left_songs WHERE recording_key = new.recording_key) BEGIN${restoreSong}
+END;
+--> statement-breakpoint
+INSERT OR IGNORE INTO left_songs (recording_key, track_id)
+  SELECT DISTINCT recording_key, track_id FROM play_events
+  WHERE track_id IS NOT NULL AND recording_key IS NOT NULL
+    AND track_id NOT IN (SELECT id FROM tracks);
+--> statement-breakpoint
+UPDATE play_events SET album_id = NULL, track_id = (
+    SELECT min(id) FROM tracks WHERE tracks.recording_key = play_events.recording_key)
+  WHERE (recording_key, track_id) IN (SELECT recording_key, track_id FROM left_songs)
+    AND recording_key IN (SELECT recording_key FROM tracks WHERE recording_key IS NOT NULL);
+--> statement-breakpoint
+DELETE FROM left_songs WHERE recording_key IN (SELECT recording_key FROM tracks);
+--> statement-breakpoint
+DELETE FROM deleted_track_artists WHERE track_id NOT IN (SELECT id FROM tracks)
+  AND NOT EXISTS (SELECT 1 FROM play_events WHERE track_id = deleted_track_artists.track_id);
+--> statement-breakpoint
+DELETE FROM left_artist_credits
+  WHERE NOT EXISTS (SELECT 1 FROM play_events WHERE track_id = left_artist_credits.track_id);
+`;
+
 /** A migration's step, run in its transaction. */
 type Step = (db: LibraryDatabase) => void;
 
@@ -2001,6 +2068,7 @@ export default {
       { idx: 83, when: 1_798_977_600_000, tag: "0083_release_answers", breakpoints: true },
       { idx: 84, when: 1_799_064_000_000, tag: "0084_stream_history", breakpoints: true },
       { idx: 85, when: 1_799_150_400_000, tag: "0085_left_credits", breakpoints: true },
+      { idx: 86, when: 1_799_236_800_000, tag: "0086_left_songs", breakpoints: true },
     ],
   },
   migrations: {
@@ -2090,5 +2158,6 @@ export default {
     m0083,
     m0084,
     m0085,
+    m0086,
   },
 };

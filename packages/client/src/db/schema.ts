@@ -314,6 +314,20 @@ export const leftAlbums = sqliteTable(
 );
 
 /**
+ * The deleted songs whose plays wait for their song, by the recording key those plays keep
+ * (`play_events.recording_key`): a trigger keeps each one as its Track goes and, when a Track
+ * with that key comes (the song downloaded again), moves those plays to it (migration 0086).
+ */
+export const leftSongs = sqliteTable(
+  "left_songs",
+  {
+    recordingKey: text("recording_key").notNull(),
+    trackId: integer("track_id").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.recordingKey, t.trackId] })],
+);
+
+/**
  * Every artist an album's album artist credit names, in credit order: the
  * album is filed under position 0 (`albums.album_artist_id`) and appears on
  * the others' pages.
