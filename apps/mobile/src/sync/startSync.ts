@@ -63,7 +63,15 @@ const showPulled = (changes: SyncedChanges): void => {
   if (changes.playlists) playlistsChanged();
   // Missing songs that left keep their stars, as favorites without a file.
   if (changes.favorites || changes.library) reloadFavorites();
-  if (changes.plays) playHistoryChanged();
+  if (changes.plays) {
+    // The sync wrote them itself: Favorites' Last played reads the history again, then the
+    // screens over plays re-read.
+    void appRuntime
+      // oxlint-disable-next-line react/rules-of-hooks -- Effect Service.use resolves a service; it is not a React Hook.
+      .runPromise(LibraryStore.use((store) => store.playsWrittenElsewhere))
+      .catch(() => {})
+      .then(() => playHistoryChanged());
+  }
   if (changes.follows) reloadFollows().catch(() => {});
   if (changes.dismissedSuggestions) reloadFollowSuggestionDismissals().catch(() => {});
   if (changes.dislikes) void reloadDislikes();

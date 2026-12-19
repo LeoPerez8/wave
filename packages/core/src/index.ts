@@ -1046,7 +1046,7 @@ export type {
   ListeningTotals,
   SongListening,
 } from "./listening.ts";
-export { ARTIST_MOST_PLAYED, artistStats } from "./artistStats.ts";
+export { ARTIST_MOST_PLAYED, artistStats, playedAgo } from "./artistStats.ts";
 export type { ArtistStats, ArtistStatsInput } from "./artistStats.ts";
 export {
   DEFAULT_SONG_SORT,
@@ -2808,10 +2808,21 @@ export type {
 export {
   favoriteEntries,
   favoriteEntryKey,
+  favoriteLastPlayed,
+  favoriteLastPlayedLabel,
+  favoritePlayKey,
   favoriteSpineKeys,
+  lastPlayedGroups,
   sortFavoriteEntries,
 } from "./favoritesList.ts";
-export type { FavoriteEntry, FavoriteWithoutFileEntry, StarredSong } from "./favoritesList.ts";
+export type {
+  FavoriteEntry,
+  FavoritePlays,
+  FavoriteWithoutFileEntry,
+  LastPlayedGroup,
+  LastPlayedOf,
+  StarredSong,
+} from "./favoritesList.ts";
 export {
   favoriteOwners,
   narrowToFavorites,
@@ -3947,8 +3958,14 @@ export {
   playlistSongSortLabelFor,
 } from "./playlistSongSort.ts";
 export type { PlaylistSongSort, PlaylistSortableSong } from "./playlistSongSort.ts";
-export { sortLabelFor, sortMenuFor } from "./sortMenu.ts";
-export type { MenuSort, SortMenuChoice, SortMenuKey, SortMenuRow } from "./sortMenu.ts";
+export { sortLabelFor, sortMenuFor, sortMenuLayout } from "./sortMenu.ts";
+export type {
+  MenuSort,
+  SortMenuChoice,
+  SortMenuKey,
+  SortMenuLayout,
+  SortMenuRow,
+} from "./sortMenu.ts";
 export { playlistStatusDetailsOffered, playlistStatusLine } from "./playlistStatusLine.ts";
 export type {
   PlaylistStatusDetailsCandidates,

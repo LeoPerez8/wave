@@ -11,7 +11,8 @@ import { readStoredRecord } from "./storedJson.ts";
 import { compareAlbumTracks, compareByTitle, compareStrings } from "./library.ts";
 
 /** What a song list can be sorted by. */
-export type SongSortKey = "title" | "artist" | "album" | "added" | "starred" | "popular";
+export type SongSortKey =
+  "title" | "artist" | "album" | "added" | "starred" | "popular" | "lastPlayed";
 
 /** A song list's sort: what it's sorted by, and which way. */
 export interface SongSort {
@@ -20,11 +21,11 @@ export interface SongSort {
 }
 
 /**
- * A sort the Library's own tables can order by: every one but the two that need
- * what the Library's tables don't hold (date starred, Popular).
+ * A sort the Library's own tables can order by: every one but those that need
+ * what the Library's tables don't hold (date starred, Popular, last played).
  */
 export type LibrarySongSort = SongSort & {
-  readonly key: Exclude<SongSortKey, "starred" | "popular">;
+  readonly key: Exclude<SongSortKey, "starred" | "popular" | "lastPlayed">;
 };
 
 /** What `sortSongs` needs to know about a song. */
@@ -47,6 +48,11 @@ export interface SortableSong {
    * it (`rankPopular` gives it).
    */
   readonly popularRank?: number | undefined;
+  /**
+   * When the song's latest counted play started (epoch ms); undefined when it
+   * was never played. Only Favorites' Last played sorts by it.
+   */
+  readonly lastPlayedAt?: number | undefined;
 }
 
 type Compare = (a: SortableSong, b: SortableSong) => number;
@@ -70,6 +76,10 @@ interface Order {
   /** The sort key the A–Z spine files a song under, when the sort has a spine. */
   readonly spineKey?: (song: SortableSong) => string;
 }
+
+/** The most recently starred first, then by song name: how Last played breaks its ties. */
+const byStarredNewest: Compare = (a, b) =>
+  (b.starredAt ?? 0) - (a.starredAt ?? 0) || compareByTitle(a, b);
 
 /** Where an unranked song sorts under Popular: after every ranked one. */
 const UNRANKED = Number.MAX_SAFE_INTEGER;
@@ -105,6 +115,13 @@ const ORDERS: Record<SongSortKey, Order> = {
     // Songs the list doesn't hold come after the ranked ones, in song name order.
     ties: compareByTitle,
   },
+  lastPlayed: {
+    // A never-played song sorts as played longest ago: first for oldest first, last for newest
+    // first, and its group keeps the newest star first either way (ties are never reversed).
+    primary: ({ lastPlayedAt: a }, { lastPlayedAt: b }) =>
+      a === b ? 0 : a === undefined ? -1 : b === undefined ? 1 : a - b,
+    ties: byStarredNewest,
+  },
 };
 
 /** Song name A to Z: how song lists are sorted until you choose otherwise. */
@@ -138,6 +155,9 @@ const OWN_ORDER: Partial<Record<SongListKind, readonly SongSort[]>> = {
   favorites: [
     { key: "starred", descending: true },
     { key: "starred", descending: false },
+    // Favorites you stopped playing first (Antigas), or the latest played first (Recentes).
+    { key: "lastPlayed", descending: false },
+    { key: "lastPlayed", descending: true },
   ],
   // An artist's songs in YouTube Music's order, unless the owner chose another sort.
   artist: [{ key: "popular", descending: false }],
@@ -207,11 +227,11 @@ export interface SongOrderTerm<Field extends string = SongOrderField> {
 }
 
 /**
- * [sort], or song name A to Z for date starred and Popular, which the Library's
- * tables can't order by.
+ * [sort], or song name A to Z for date starred, Popular and last played, which the
+ * Library's tables can't order by.
  */
 export const librarySongSort = (sort: SongSort): LibrarySongSort =>
-  sort.key === "starred" || sort.key === "popular"
+  sort.key === "starred" || sort.key === "popular" || sort.key === "lastPlayed"
     ? (DEFAULT_SONG_SORT as LibrarySongSort)
     : (sort as LibrarySongSort);
 
