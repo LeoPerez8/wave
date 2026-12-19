@@ -51,19 +51,26 @@ type Listed = MixedSong<never, SongRow>;
 interface Item {
   readonly song: Listed;
   readonly place: number;
+  /** A Throwbacks step's plays of it that week, shown as "9×". */
+  readonly plays: number | undefined;
 }
 
 const keyOf = (item: Item): string =>
   item.song.source === "library" ? `l${item.song.track.id}` : `s${item.place}`;
 
-const songEntry = (item: Item): SongListEntry => mixedSongEntry(item.song);
+const songEntry = (item: Item): SongListEntry =>
+  mixedSongEntry(item.song, item.plays === undefined ? undefined : { countedPlays: item.plays });
 
 /**
  * The smart playlist [id] as the page opened it: worked out once, then kept, so
  * an open page doesn't change by itself (it is worked out again on the next
  * opening). Null when it isn't here today; undefined until first read.
  */
-const useOpenedSmartPlaylist = (id: string): SmartPlaylist | null | undefined => {
+const useOpenedSmartPlaylist = (
+  id: string,
+): { readonly playlist: SmartPlaylist | null | undefined; readonly at: number } => {
+  // The moment it opened: a Throwbacks step's line names its week then.
+  const [at] = useState(Date.now);
   const all = useMadeForYou();
   const now = !isMadeForYouId(id)
     ? null
@@ -72,13 +79,14 @@ const useOpenedSmartPlaylist = (id: string): SmartPlaylist | null | undefined =>
       : (all.find((list) => list.id === id) ?? null);
   const [opened, keep] = useState(now);
   if (opened === undefined && now !== undefined) keep(now);
-  return opened === undefined ? now : opened;
+  return { playlist: opened === undefined ? now : opened, at };
 };
 
 /**
  * A smart playlist of Made for you: its mosaic, name, a ✦ line saying where its
  * songs come from, the usual count line, Play and Shuffle, then its songs in
- * the rule's order. Its ⋯ at the count line's end opens its menu (Play Next,
+ * the rule's order (a Throwbacks step's with each song's plays that week,
+ * "9×"). Its ⋯ at the count line's end opens its menu (Play Next,
  * Add to Queue, Show in Playlists). Play only: no sort, no Add Songs, no edit
  * mode, no drag, no swipe to remove; a song's long press has the usual song menu, without
  * Remove from Playlist. Empty, it shows only its name, the line and Core's
@@ -88,15 +96,21 @@ const useOpenedSmartPlaylist = (id: string): SmartPlaylist | null | undefined =>
 export default function SmartPlaylistScreen() {
   const { id = "" } = useLocalSearchParams<{ id: string }>();
   const { strings } = useLocalisation();
-  const playlist = useOpenedSmartPlaylist(id);
+  const { playlist, at } = useOpenedSmartPlaylist(id);
   return (
     <CompactTitleFrame title={playlist ? madeForYouName(playlist.id, strings) : undefined}>
-      <SmartPlaylistPage playlist={playlist} />
+      <SmartPlaylistPage playlist={playlist} at={at} />
     </CompactTitleFrame>
   );
 }
 
-function SmartPlaylistPage({ playlist }: { playlist: SmartPlaylist | null | undefined }) {
+function SmartPlaylistPage({
+  playlist,
+  at,
+}: {
+  playlist: SmartPlaylist | null | undefined;
+  at: number;
+}) {
   const { strings } = useLocalisation();
   useScreenContent(playlist !== undefined);
   if (playlist === undefined) return <View className="flex-1 bg-background" />;
@@ -111,16 +125,17 @@ function SmartPlaylistPage({ playlist }: { playlist: SmartPlaylist | null | unde
         />
       </View>
     );
-  return <SmartPlaylistSongs playlist={playlist} />;
+  return <SmartPlaylistSongs playlist={playlist} at={at} />;
 }
 
-function SmartPlaylistSongs({ playlist }: { playlist: SmartPlaylist }) {
+function SmartPlaylistSongs({ playlist, at }: { playlist: SmartPlaylist; at: number }) {
   const { strings } = useLocalisation();
   const { width } = useWindowDimensions();
   const bottomInset = useChromeInset();
   const { list, listProps } = useCompactTitleTopList();
   const items = useMemo(
-    (): readonly Item[] => playlist.songs.map((entry, place) => ({ song: entry as Listed, place })),
+    (): readonly Item[] =>
+      playlist.songs.map((entry, place) => ({ song: entry as Listed, place, plays: entry.plays })),
     [playlist],
   );
   const songs = useMemo(() => items.map((item) => item.song), [items]);
@@ -148,7 +163,7 @@ function SmartPlaylistSongs({ playlist }: { playlist: SmartPlaylist }) {
           <Text variant="subheadline" tone="accent">
             {`${strings.madeForYou.mark} `}
           </Text>
-          {madeForYouSummary(playlist.id, strings)}
+          {madeForYouSummary(playlist.id, strings, at)}
         </Text>
         {playlist.songs.length > 0 && (
           <LineWithActions
@@ -173,7 +188,7 @@ function SmartPlaylistSongs({ playlist }: { playlist: SmartPlaylist }) {
         <PlayShuffle onPlay={() => play(undefined)} onShuffle={() => play(undefined, true)} />
       ) : (
         <Text variant="body" tone="secondary">
-          {madeForYouEmpty(playlist.id, strings)}
+          {madeForYouEmpty(playlist.id, strings, at)}
         </Text>
       )}
     </View>

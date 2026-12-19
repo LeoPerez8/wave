@@ -16,6 +16,7 @@ import {
   MAGIC_QUEUE_PICKS,
   magicQueueCarouselPage,
   magicQueueCarouselPageLabel,
+  madeForYouCardName,
   madeForYouName,
   streamedSongCover,
   ytSongArtist,
@@ -929,7 +930,8 @@ function FromYourLibrary({ title, selection }: SectionProps) {
 /**
  * Made for you: a card per smart playlist with songs, in one row, in Core's
  * order (`madeForYouHomeCards`), each the playlist card From your library
- * draws (mosaic, name, count). A tap opens its page, a long press its menu
+ * draws (mosaic, name, count); a Throwbacks step's is titled with its step
+ * ("1 year ago") over "Throwbacks", in place of its count. A tap opens its page, a long press its menu
  * (Play Next, Add to Queue, Show in Playlists). No See All, no refresh;
  * gone when none has songs. Blank space the first time, the last visit's cards
  * from Home's snapshot at a cold start.
@@ -942,23 +944,29 @@ function MadeForYou({ title, selection }: SectionProps) {
   return (
     <TitledSection title={title} selecting={selection.selecting}>
       <CoverRow recycled>
-        {cards.map((card) => (
-          <PlaylistCard
-            key={card.id}
-            name={madeForYouName(card.id, strings)}
-            detail={songCount(card.count, strings)}
-            paths={card.paths}
-            size={COVER_ROW_TILE}
-            onPress={() => {
-              if (!selection.selecting) openSmartPlaylist(card.id);
-            }}
-            onLongPress={
-              selection.selecting
-                ? undefined
-                : menuLongPress(() => openSmartPlaylistActions(card.id))
-            }
-          />
-        ))}
+        {cards.map((card) => {
+          // A Throwbacks step's card is titled with its step, "Throwbacks" under it.
+          const { title, line } = madeForYouCardName(card.id, strings);
+          const count = songCount(card.count, strings);
+          return (
+            <PlaylistCard
+              key={card.id}
+              name={title}
+              label={strings.library.playlistLabel(madeForYouName(card.id, strings), count)}
+              detail={line ?? count}
+              paths={card.paths}
+              size={COVER_ROW_TILE}
+              onPress={() => {
+                if (!selection.selecting) openSmartPlaylist(card.id);
+              }}
+              onLongPress={
+                selection.selecting
+                  ? undefined
+                  : menuLongPress(() => openSmartPlaylistActions(card.id))
+              }
+            />
+          );
+        })}
       </CoverRow>
     </TitledSection>
   );

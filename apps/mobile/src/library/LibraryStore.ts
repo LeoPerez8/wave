@@ -130,6 +130,7 @@ import {
 import type {
   ListDownloadsScope,
   MadeForYouListening,
+  MadeForYouThrowbacks,
   PlayContext,
   RadioCount,
   StreamGenres,
@@ -154,7 +155,12 @@ import {
   recommendationEntriesPage,
   recommendationFeedbackPage,
 } from "@wave/client/db/recommendationPages";
-import { catalogPruneDue, djMoodFeaturesSteps, favoritesDownloadable } from "@wave/core";
+import {
+  catalogPruneDue,
+  djMoodFeaturesSteps,
+  favoritesDownloadable,
+  throwbackWindows,
+} from "@wave/core";
 import type {
   FavoriteEntry,
   FavoritePlays,
@@ -457,7 +463,13 @@ import {
   selectLatestCountedPlays,
   withStreamedPlays,
 } from "@wave/client/db/favoritesList";
-import { madeForYouListening, madeForYouRows, songsAddedSince } from "@wave/client/db/madeForYou";
+import {
+  madeForYouListening,
+  madeForYouRows,
+  oldestCountedPlayAt,
+  songsAddedSince,
+  throwbackPlays,
+} from "@wave/client/db/madeForYou";
 import {
   removeDislikes,
   selectDislikedTracks,
@@ -790,6 +802,13 @@ export class LibraryStore extends Context.Service<
       today: number,
       forgottenBefore: number,
     ) => Effect.Effect<readonly MadeForYouListening[], LibraryStoreError>;
+    /**
+     * Throwbacks' read at [now]: the oldest counted play and the counted plays inside its steps'
+     * weeks (Core's `throwbackWindows`), never the whole history (`throwbackPlays`).
+     */
+    readonly madeForYouThrowbacks: (
+      now: number,
+    ) => Effect.Effect<MadeForYouThrowbacks, LibraryStoreError>;
     /** The full rows of the Library songs [ids] that Made for you picked (`madeForYouRows`). */
     readonly madeForYouRows: (
       ids: readonly number[],
@@ -2572,6 +2591,15 @@ const make = Effect.gen(function* () {
         "read Made for you's listening",
         (db) => madeForYouListening(db, today, forgottenBefore),
         (result) => result.length,
+      ),
+    madeForYouThrowbacks: (now) =>
+      attempt(
+        "read Throwbacks' plays",
+        (db) => {
+          const oldestPlayAt = oldestCountedPlayAt(db);
+          return { oldestPlayAt, plays: throwbackPlays(db, throwbackWindows(now, oldestPlayAt)) };
+        },
+        (result) => result.plays.length,
       ),
     madeForYouRows: (ids) => attempt("read Made for you's songs", (db) => madeForYouRows(db, ids)),
 

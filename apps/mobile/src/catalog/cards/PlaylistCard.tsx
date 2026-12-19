@@ -78,6 +78,8 @@ function StackedMosaic({
 
 type Props = {
   name: string;
+  /** The name cut in the middle, its end kept (`CardTitle`'s `middle`). */
+  nameMiddle?: boolean | undefined;
   /** A mix shares this tile's artwork treatment, with its own accessible identity. */
   label?: string | undefined;
   /** The song count: under the name in a tile, after "Playlist · " in a row. */
@@ -119,6 +121,7 @@ function PeopleGlyph({ line }: { line: keyof typeof PEOPLE_GLYPH }) {
  */
 export function PlaylistCard({
   name,
+  nameMiddle = false,
   label,
   detail,
   paths,
@@ -159,7 +162,7 @@ export function PlaylistCard({
       <View style={{ paddingTop: CAPTION_TOP, paddingRight: nameInset }}>
         <View className="flex-row items-center" style={{ gap: CELL }}>
           <View className="flex-1">
-            <CardTitle>{name}</CardTitle>
+            <CardTitle middle={nameMiddle}>{name}</CardTitle>
           </View>
           {changed && <ChangedDot />}
         </View>

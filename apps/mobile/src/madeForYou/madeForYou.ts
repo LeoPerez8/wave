@@ -11,6 +11,7 @@ import {
   type MadeForYouListening,
   type MadeForYouPlaylist,
   type MadeForYouSong,
+  type MadeForYouThrowbacks,
 } from "@wave/core";
 import * as Effect from "effect/Effect";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -22,6 +23,7 @@ import { LibraryStore } from "@/library/LibraryStore";
 import { libraryQuery, useLibraryQuery } from "@/library/sharedQueries";
 
 import type { MadeForYouCard } from "./madeForYouCard";
+import { smartPlaylistsShown } from "./smartPlaylistsShown";
 
 /** A smart playlist as the app draws it: the Library's songs, in the rule's order. */
 export type SmartPlaylist = MadeForYouPlaylist<SongRow>;
@@ -54,7 +56,20 @@ export const madeForYouListeningQuery = (day: string) =>
     }),
   );
 
-/** The full rows of the songs [ids] (sorted) that Core picked: at most 100. */
+/**
+ * Throwbacks' read for the local [day]: the oldest counted play and the counted
+ * plays inside its steps' weeks only (Core's `throwbackWindows`), never the
+ * whole history. Re-read when songs or plays change, and under a new key when
+ * the day does, as the weeks move a day at midnight.
+ */
+export const madeForYouThrowbacksQuery = (day: string) =>
+  libraryQuery(
+    `home:madeForYou:throwbacks:${day}`,
+    { tracks: true, plays: true },
+    Effect.flatMap(LibraryStore, (store) => store.madeForYouThrowbacks(Date.now())),
+  );
+
+/** The full rows of the songs [ids] (sorted) that Core picked: Throwbacks' 25 a step and 100 more. */
 const madeForYouRowsQuery = (ids: readonly number[]) =>
   libraryQuery(
     `home:madeForYou:rows:${ids.join(",")}`,
@@ -65,24 +80,26 @@ const madeForYouRowsQuery = (ids: readonly number[]) =>
 const NO_ROWS: ReadonlyMap<number, SongRow> = new Map();
 
 /**
- * The full rows of the songs Forgotten favorites and Never played pick from
- * [listening] now (Core's `madeForYouSongsToRead`), by id; undefined while
+ * The full rows of the songs Throwbacks, Forgotten favorites and Never played
+ * pick from [throwbacks] and [listening] now (Core's `madeForYouSongsToRead`), by id; undefined while
  * the picked ones' read is on its way, so a list never draws short.
  */
 const usePickedRows = (
   listening: readonly MadeForYouListening[] | undefined,
+  throwbacks: MadeForYouThrowbacks | undefined,
+  shown: readonly string[],
   disliked: (song: MadeForYouSong) => boolean,
   now: number,
 ): ReadonlyMap<number, SongRow> | undefined => {
   const key = useMemo(
     () =>
-      listening === undefined
+      listening === undefined || throwbacks === undefined
         ? undefined
-        : madeForYouSongsToRead({ now, listening, disliked })
+        : madeForYouSongsToRead({ now, listening, throwbacks, shown, disliked })
             // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh array; Hermes lacks toSorted
             .sort((a, b) => a - b)
             .join(","),
-    [listening, disliked, now],
+    [listening, throwbacks, shown, disliked, now],
   );
   const query = useMemo(
     () =>
@@ -100,7 +117,7 @@ const usePickedRows = (
  * A moment of today, the same until just after local midnight, then one of the
  * new day while the caller stays mounted: every rule depends on the local day
  * only (Core's `justArrivedFrom`, `forgottenFavoritesBefore`, Never played's
- * seed), so the lists change at midnight and at no other moment.
+ * seed, Throwbacks' weeks), so the lists change at midnight and at no other moment.
  */
 const useDayMoment = (): number => {
   const [now, setNow] = useState(Date.now);
@@ -131,21 +148,38 @@ export const useMadeForYou = (): readonly SmartPlaylist[] | undefined => {
   const listening = useLastDefined(
     useLibraryQuery<readonly MadeForYouListening[] | undefined>(listeningQuery, undefined),
   );
+  const throwbacksQuery = useMemo(() => madeForYouThrowbacksQuery(day), [day]);
+  const throwbacks = useLastDefined(
+    useLibraryQuery<MadeForYouThrowbacks | undefined>(throwbacksQuery, undefined),
+  );
+  const shown = smartPlaylistsShown.useValue();
   const dislikedSongs = useDislikedSongs();
   const dislikesRead = dislikesReadNow();
   const disliked = useCallback(
     (song: MadeForYouSong) => dislikedSongs.has(String(song.id)),
     [dislikedSongs],
   );
-  const rows = usePickedRows(listening, disliked, now);
+  const rows = usePickedRows(listening, throwbacks, shown, disliked, now);
   return useLastDefined(
     useMemo(
       () =>
-        arrived === undefined || listening === undefined || rows === undefined || !dislikesRead
+        arrived === undefined ||
+        listening === undefined ||
+        throwbacks === undefined ||
+        rows === undefined ||
+        !dislikesRead
           ? undefined
-          : madeForYouPlaylists<SongRow>({ now, arrived, listening, rows, disliked }),
+          : madeForYouPlaylists<SongRow>({
+              now,
+              arrived,
+              listening,
+              throwbacks,
+              shown,
+              rows,
+              disliked,
+            }),
       // A new day re-works the lists from the reads in memory while its own are on their way.
-      [arrived, listening, rows, disliked, dislikesRead, now],
+      [arrived, listening, throwbacks, shown, rows, disliked, dislikesRead, now],
     ),
   );
 };
