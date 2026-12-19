@@ -306,6 +306,17 @@ describe("plays with no recording key", () => {
     );
     assert.equal(songs.link(snapshot("Glass", "Odd Pilot", "Shore")), song);
   });
+
+  test("plays whose snapshot kept no title or artist don't make one song of different songs", () => {
+    // What the listening history's upgrade kept for files deleted before it: no credit at all.
+    const songs = songIndex();
+    const first = songs.link({ ...snapshot("Unknown song", "", null), recordingKey: "a" });
+    const second = songs.link({ ...snapshot("Unknown song", "", null), recordingKey: "b" });
+    const untitled = songs.link(snapshot("Unknown song", "Odd Pilot", "Shore"));
+    const nobody = songs.link(snapshot("Glass", "", null));
+    const alsoNobody = songs.link(snapshot("Glass", "", null));
+    assert.equal(new Set([first, second, untitled, nobody, alsoNobody]).size, 5);
+  });
 });
 
 describe("pulled plays", () => {

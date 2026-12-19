@@ -79,7 +79,7 @@ export const historyPage = (
       return {
         id,
         startedAt,
-        replays,
+        replays: "library" as const,
         song: {
           ...row,
           ...shown,

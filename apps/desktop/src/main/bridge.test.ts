@@ -71,6 +71,7 @@ import { desktop, keyring } from "./account/testAccount.ts";
 import { pullAll } from "../../../sync/src/testing.ts";
 import { fakeClock } from "../../../../packages/core/src/testSyncClock.ts";
 import { recordPlay } from "@wave/client/db/playHistory";
+import { linkSongs } from "@wave/client/db/songs";
 import {
   DOWNLOAD_ARTIST_PHOTOS_SETTING,
   editHomeArrangement,
@@ -262,6 +263,55 @@ test("the language choice is validated, resolves once in main and survives reope
       assert.deepEqual(await reopened.settings.language(), { choice: "system", language: "en" });
     } finally {
       await second.runtime.dispose();
+    }
+  });
+});
+
+test("Home dims a most played song known only from its plays and keeps it out of the queue", async () => {
+  await withFile(async (file) => {
+    const { runtime, exposed, handlers } = connect(file);
+    const wave = exposed.get("wave") as WaveBridge;
+    try {
+      await runtime.runPromise(
+        Effect.gen(function* () {
+          const db = (yield* Database) as unknown as TestDatabase;
+          const kept = addTrack(db, { title: "Pink Moon", artist: "Nick Drake" });
+          recordPlay(db, {
+            trackId: String(kept),
+            startedAt: 500,
+            counted: true,
+            listenedMs: 16000,
+            durationMs: 180000,
+            source: "desktop",
+            endReason: "completed",
+            context: null,
+          });
+          // Another phone's plays of a song with no file and no video here (#2472).
+          for (const at of [100, 200, 300])
+            db.run(sql`INSERT INTO play_events (recording_key, snapshot, started_at, listened_ms,
+                duration_ms, end_reason, counted, source)
+              VALUES ('gone recording', ${JSON.stringify({ title: "Gone", artist: "Odd Pilot", album: "Shore" })},
+                ${at}, 180000, 180000, 'completed', 1, 'phone')`);
+          linkSongs(db);
+        }),
+      );
+      const mostPlayed = (await wave.home.view()).items.find((s) => s.id === "most-played");
+      const rows = mostPlayed?.rows.items ?? [];
+      assert.deepEqual(
+        rows.map((row) => [row.title, row.unavailable]),
+        [
+          ["Gone", true],
+          ["Pink Moon", false],
+        ],
+      );
+      await assert.rejects(handlers.get("home.play")!(trusted, "most-played", 0), /refused/i);
+      await wave.home.play("most-played", 1);
+      assert.deepEqual(
+        (await wave.playback.queue(0, 10)).items.map((r) => r.title),
+        ["Pink Moon"],
+      );
+    } finally {
+      await runtime.dispose();
     }
   });
 });

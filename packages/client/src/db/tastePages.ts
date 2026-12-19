@@ -3,6 +3,7 @@ import { favoriteWithoutFileVideo, ytTrackId, type TasteHistory } from "@wave/co
 import { sql } from "drizzle-orm";
 import type { LibraryDatabase } from "./database.ts";
 import { selectFavoritesWithoutFileChanged } from "./favoritesWithoutFile.ts";
+import { songFileSql } from "./songs.ts";
 import { streamedTrack } from "./stats.ts";
 import {
   GRAPH_PAGE_SIZE,
@@ -12,12 +13,14 @@ import {
 } from "./artistGraph.ts";
 
 /**
- * The Library song a play of `play_events pe` is in the taste profile's
- * eyes, or null: its own while it's in the Library (one gone has no artist
- * or genre left to weigh), and for a streamed play the Library song it is
- * now (`streamedTrack`). A streamed play without one is its video's.
+ * The Library song a play of `play_events pe` is in the taste profile's eyes, or null: its
+ * song's file while it has one (#2471: a song deleted and downloaded again, or streamed and
+ * downloaded, is one song), else none (one gone has no artist or genre left to weigh). A play
+ * no song has linked yet goes by its own file, or the Library song its stream is now
+ * (`streamedTrack`). A streamed play without one is its video's.
  */
-export const tasteSong = sql`CASE WHEN pe.track_id IS NOT NULL
+export const tasteSong = sql`CASE WHEN pe.song_id IS NOT NULL THEN ${songFileSql(sql`pe.song_id`)}
+  WHEN pe.track_id IS NOT NULL
   THEN (SELECT tracks.id FROM tracks WHERE tracks.id = pe.track_id)
   ELSE ${streamedTrack(sql`pe.video_id`, sql`pe.recording_key`)} END`;
 
@@ -149,7 +152,8 @@ const SAYS_NOTHING = (row: "OLD" | "NEW") => `${row}.end_reason NOT IN ('complet
  * derivation that walks pages on free turns isn't restarted by music playing.
  */
 const TASTE_WRITES: readonly string[] = [
-  ...["tracks", "track_artists", "genres"].flatMap((table) =>
+  // A file joining or leaving a song moves its plays and its star to another Track.
+  ...["tracks", "track_artists", "genres", "song_files"].flatMap((table) =>
     ["INSERT", "UPDATE", "DELETE"].map((write) => `${write} ON ${table}`),
   ),
   "INSERT ON artists",
@@ -161,10 +165,6 @@ const TASTE_WRITES: readonly string[] = [
   "INSERT ON song_stars",
   "DELETE ON song_stars",
   "UPDATE OF song_id, changed_at, deleted ON song_stars",
-  // A file joining or leaving a starred song changes which Tracks are starred.
-  "INSERT ON song_files",
-  "DELETE ON song_files",
-  "UPDATE OF song_id ON song_files",
   "INSERT ON dislikes",
   "DELETE ON dislikes",
   "UPDATE OF song_key, artists, disliked_at, deleted ON dislikes",
@@ -172,10 +172,10 @@ const TASTE_WRITES: readonly string[] = [
   "DELETE ON play_events",
   // Progress of a play that says nothing either side reads the same profile, whichever
   // listened time a page saw: the row keeps its place in the (started_at, id) walk.
-  // A streamed play's song is its video's, or the Library song with its video id or key.
-  `UPDATE OF track_id, video_id, recording_key, started_at, listened_ms, end_reason ON play_events
+  // A play's song is its song's file, or its video's, or the Library song with its video id or key.
+  `UPDATE OF track_id, video_id, recording_key, song_id, started_at, listened_ms, end_reason ON play_events
     WHEN NOT (
-    OLD.track_id IS NEW.track_id AND OLD.video_id IS NEW.video_id
+    OLD.track_id IS NEW.track_id AND OLD.video_id IS NEW.video_id AND OLD.song_id IS NEW.song_id
     AND OLD.recording_key IS NEW.recording_key AND OLD.started_at = NEW.started_at
     AND ${SAYS_NOTHING("OLD")} AND ${SAYS_NOTHING("NEW")})`,
 ];

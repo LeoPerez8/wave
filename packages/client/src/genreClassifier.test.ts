@@ -39,6 +39,7 @@ import {
   videoGenreCopy,
 } from "./db/genreClassifications.ts";
 import { playEvents } from "./db/schema.ts";
+import { linkFileSongs } from "./db/songs.ts";
 import { streamedSongGenres } from "./db/streamedGenres.ts";
 import {
   addTrack,
@@ -389,6 +390,8 @@ describe("keepGenreClassification", () => {
 });
 
 const countPlays = (db: TestDatabase, play: { trackId?: number; videoId?: string }, n: number) => {
+  // As the scan that saved the file linked it to its song.
+  if (play.trackId !== undefined) linkFileSongs(db, [play.trackId]);
   for (let at = 0; at < n; at++)
     db.insert(playEvents)
       .values({

@@ -13,13 +13,14 @@ import {
   parseTrackId,
   readPlaylistEntrySong,
   recordingKey,
+  snapshotSongVideoId,
   ytSongArtist,
   type MixedSong,
   type YtAlbumSong,
   type PlayEvent,
   UNKNOWN_SONG_TITLE,
 } from "@wave/core";
-import { and, desc, eq, gt, inArray, isNotNull, isNull, max, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, isNull, max, sql } from "drizzle-orm";
 
 import type { AlbumRow, SongRow } from "../types.ts";
 import { settlePlayWrite } from "./keptPlayTotals.ts";
@@ -27,7 +28,14 @@ import type { LibraryDatabase } from "./database.ts";
 import { removeDislikes } from "./dislikes.ts";
 import * as schema from "./schema.ts";
 import { selectStreamedFavorites } from "./favoritesWithoutFile.ts";
-import { linkToSong, songOfTrack, songsOfTracks, streamCandidate } from "./songs.ts";
+import {
+  linkToSong,
+  songFileSql,
+  songOfTrack,
+  songsOfTracks,
+  songVideoSql,
+  streamCandidate,
+} from "./songs.ts";
 import { starSongs } from "./stars.ts";
 import { playRecordingKey, stamped } from "./sync.ts";
 import { selectAlbums } from "./albums.ts";
@@ -35,7 +43,6 @@ import { streamedSongsOf } from "./streamedSongs.ts";
 import {
   recentlyPlayedEntities,
   streamedListeningTotals,
-  type StreamedListeningTotal,
   type PlayedAlbum,
 } from "./playedEntities.ts";
 import {
@@ -265,7 +272,7 @@ const recentlyAddedAlbums = (db: LibraryDatabase, scope: TrackScope, limit = SHE
 /**
  * Albums of the songs played, the latest played first (Core's
  * `recentlyPlayedAlbums`): played songs read by their latest play through
- * `play_totals`, a page at a time, until the page settles the list. The
+ * `song_totals`, a page at a time, until the page settles the list. The
  * desktop's Recently played and its See all; the phone's shelf shows where
  * the owner played from instead (`recentlyPlayedEntries`).
  */
@@ -280,105 +287,86 @@ export const recentlyPlayedAlbumShelf = (
     : recentlyPlayedEntities(db, local, limit, streamedListeningTotals(db));
 };
 
-/** Recently played's Library albums, before the streamed songs are merged in. */
+/** Recently played's Library albums (its songs' files'), before the streamed songs are merged in. */
 const recentlyPlayedLocal = (db: LibraryDatabase, scope: TrackScope, limit: number): AlbumRow[] => {
-  const { playTotals, tracks } = schema;
   for (let page = Math.min(limit, SHELF) * PAGE_GROWTH; ; page *= PAGE_GROWTH) {
-    const songs = db
-      .select({ albumId: tracks.albumId, lastPlayedAt: playTotals.lastPlayedAt })
-      .from(playTotals)
-      .innerJoin(tracks, eq(playTotals.trackId, tracks.id))
-      .orderBy(desc(playTotals.lastPlayedAt))
-      .limit(page)
-      .all();
-    const ids = recentlyPlayedAlbums(songs, limit, songs.length < page);
+    const read = db.all<{ albumId: number | null; lastPlayedAt: number }>(
+      sql`WITH latest AS (
+          SELECT song_id, last_played_at FROM song_totals ORDER BY last_played_at DESC LIMIT ${page})
+        SELECT tracks.album_id AS "albumId", latest.last_played_at AS "lastPlayedAt" FROM latest
+        LEFT JOIN tracks ON tracks.id = ${songFileSql(sql`latest.song_id`)}
+        ORDER BY latest.last_played_at DESC`,
+    );
+    const songs = read.flatMap((song) =>
+      song.albumId === null ? [] : [{ albumId: song.albumId, lastPlayedAt: song.lastPlayedAt }],
+    );
+    const ids = recentlyPlayedAlbums(songs, limit, read.length < page);
     if (ids !== null) return albumsInOrder(db, ids, scope);
   }
 };
 
+/** A song of Most played as `song_totals` ranks it, and what it shows as. */
+interface MostPlayedSong {
+  readonly songId: number;
+  readonly countedPlays: number;
+  readonly lastCountedAt: number | null;
+  readonly trackId: number | null;
+  readonly videoId: string | null;
+  /** 1 when its file is on this phone (SQLite's boolean), else 0 or null. */
+  readonly onDevice: number | null;
+}
+
 /**
- * Songs by counted plays, then by their latest counted play (Core's
- * `rankMostPlayed`): the top of `play_totals`, read in that order until the
- * list is full, with every streamed song's kept totals (`streamed_totals`),
- * which count for the Library song they are now (`streamedTrack`). With
- * [scope] "files", only songs with a file: no streamed song of its own.
+ * Songs by counted plays, then by their latest counted play (Core's `rankMostPlayed`): the top
+ * of `song_totals`, every play of a song counted once (its files, past and present, and its
+ * streams), read in that order until the list is full. A song shows as its file, else (in the
+ * Library's scope) its stream, else as its song keeps it, which a tap searches YouTube Music
+ * for (#2472). With [scope] "files", only songs with a file.
  */
-const mostPlayedRead = (
-  db: LibraryDatabase,
-  scope: TrackScope,
-  streams: readonly StreamedListeningTotal[],
-) => {
-  const { playTotals, tracks, artists, albums, artwork } = schema;
-  const top = db
-    .select({
-      ...songColumns,
-      countedPlays: playTotals.countedPlays,
-      lastCountedAt: playTotals.lastCountedAt,
-    })
-    .from(playTotals)
-    .innerJoin(tracks, inScope(eq(playTotals.trackId, tracks.id), scope))
-    .innerJoin(artists, eq(tracks.artistId, artists.id))
-    .innerJoin(albums, eq(tracks.albumId, albums.id))
-    .leftJoin(artwork, eq(tracks.artworkHash, artwork.hash))
-    .where(gt(playTotals.countedPlays, 0))
-    .orderBy(
-      desc(playTotals.countedPlays),
-      desc(playTotals.lastCountedAt),
-      desc(playTotals.trackId),
-    )
-    .limit(LIST)
-    .all();
-  const streamed = streams
-    .filter((entry) => entry.countedPlays > 0)
-    .map((entry) => ({
-      ...entry,
-      lastCountedAt: entry.latestPlayAt,
-    }));
-  const listed = new Set(top.map((song) => song.id));
-  const counted = [
-    ...new Set(streamed.flatMap(({ trackId }) => (trackId === null ? [] : [trackId]))),
-  ];
-  // The songs streamed plays count for, in [scope], with their files' own plays.
-  const credited =
-    counted.length === 0
+const mostPlayedRead = (db: LibraryDatabase, scope: TrackScope) => {
+  let top: MostPlayedSong[] = [];
+  for (let page = LIST; ; page *= PAGE_GROWTH) {
+    // A full tie goes to the latest song, as to the latest added file (`rankMostPlayed`).
+    const read = db.all<MostPlayedSong>(
+      sql`WITH top AS (
+          SELECT song_id, counted_plays, last_counted_at FROM song_totals
+          WHERE counted_plays > 0 ORDER BY counted_plays DESC, last_counted_at DESC, song_id DESC LIMIT ${page}),
+        shown AS (SELECT top.*, ${songFileSql(sql`top.song_id`)} AS track_id FROM top)
+        SELECT song_id AS "songId", counted_plays AS "countedPlays",
+          last_counted_at AS "lastCountedAt", track_id AS "trackId",
+          CASE WHEN track_id IS NULL THEN ${songVideoSql(sql`shown.song_id`)} END AS "videoId",
+          (SELECT tracks.path IS NOT NULL FROM tracks WHERE tracks.id = shown.track_id)
+            AS "onDevice"
+        FROM shown`,
+    );
+    top = read.filter((song) =>
+      song.trackId !== null ? scope === "library" || song.onDevice === 1 : scope === "library",
+    );
+    if (top.length >= LIST || read.length < page) break;
+  }
+  const files = top.flatMap((song) => (song.trackId === null ? [] : [song.trackId]));
+  const rows = new Map<number, SongRow>(
+    (files.length === 0
       ? []
-      : db
-          .select({
-            id: tracks.id,
-            countedPlays: sql<number>`coalesce(${playTotals.countedPlays}, 0)`,
-            lastCountedAt: playTotals.lastCountedAt,
-          })
-          .from(tracks)
-          .leftJoin(playTotals, eq(playTotals.trackId, tracks.id))
-          .where(
-            and(
-              sql`${tracks.id} IN (SELECT value FROM json_each(${JSON.stringify(counted)}))`,
-              scope === "files" ? isNotNull(tracks.path) : undefined,
-            ),
-          )
-          .all();
-  const inScopeIds = new Set([...listed, ...credited.map((song) => song.id)]);
+      : songRows(
+          db,
+          scope,
+          sql`WHERE tracks.id IN (SELECT value FROM json_each(${JSON.stringify(files)}))`,
+        )
+    ).map((row) => [row.id, row]),
+  );
   const ranked = rankMostPlayed(
-    [...top, ...credited.filter((song) => !listed.has(song.id))],
-    streamed.filter(({ trackId }) =>
-      trackId === null ? scope === "library" : inScopeIds.has(trackId),
+    top.flatMap((song) =>
+      song.trackId !== null && rows.has(song.trackId) ? [{ ...song, id: song.trackId }] : [],
+    ),
+    // A song with neither file nor video shows as its song keeps it (Core's `snapshotSongVideoId`).
+    top.flatMap((song) =>
+      song.trackId === null
+        ? [{ ...song, videoId: song.videoId ?? snapshotSongVideoId(song.songId), trackId: null }]
+        : [],
     ),
     LIST,
   );
-  const rows = new Map<number, SongRow>(
-    top.map(({ countedPlays: _plays, lastCountedAt: _at, ...row }) => [row.id, row]),
-  );
-  // Only songs streamed plays lifted into the list are read here.
-  const lifted = ranked.flatMap(({ song }) =>
-    song.kind === "library" && !rows.has(song.id) ? [song.id] : [],
-  );
-  if (lifted.length > 0)
-    for (const row of songRows(
-      db,
-      scope,
-      sql`WHERE tracks.id IN (SELECT value FROM json_each(${JSON.stringify(lifted)}))`,
-    ))
-      rows.set(row.id, row);
   const songs = streamedSongsOf(
     db,
     ranked.flatMap(({ song }) => (song.kind === "yt" ? [song.videoId] : [])),
@@ -597,7 +585,7 @@ export const homeAdded = (
 
 /**
  * Recently played, from the plays (`recentlyPlayedEntries`), and Most Played,
- * from the play totals (`play_totals`).
+ * from the songs' totals (`song_totals`).
  */
 export const homePlays = (db: LibraryDatabase, scope: TrackScope = "library"): HomePlays =>
   finishSteps(homePlaysSteps(homePlaysRead(db, scope)));
@@ -613,7 +601,7 @@ export const homePlaysRead = (
   scope: TrackScope = "library",
 ): HomePlaysRead => ({
   recent: recentlyPlayedRead(db, scope),
-  most: mostPlayedRead(db, scope, streamedListeningTotals(db)),
+  most: mostPlayedRead(db, scope),
 });
 
 export function* homePlaysSteps(read: HomePlaysRead): Generator<void, HomePlays> {

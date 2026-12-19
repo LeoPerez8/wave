@@ -287,14 +287,14 @@ export function FindHead({
   find,
   header,
   allRead = true,
-  of = "playlist",
+  of,
   lead = null,
   aside,
 }: {
   find: FindInList;
   header: ReactNode;
   allRead?: boolean;
-  of?: FindableListKind;
+  of: FindableListKind;
   lead?: ReactNode;
   aside?: ReactNode;
 }) {
@@ -321,7 +321,8 @@ export function FindFrame({
   children,
 }: {
   find: FindInList;
-  of?: FindableListKind | undefined;
+  /** Required so a new list names what it searches; undefined for an unfindable list. */
+  of: FindableListKind | undefined;
   aside?: ReactNode;
   children: ReactNode;
 }) {

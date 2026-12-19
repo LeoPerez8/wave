@@ -196,21 +196,35 @@ one, and open its URL.
 
 The registry today:
 
-| Scenario                     | Route                | Target               | What it shows                                                                  |
-| ---------------------------- | -------------------- | -------------------- | ------------------------------------------------------------------------------ |
-| `song-card-open`             | `/library/songs`     | `plain-song`         | A plain song's menu sheet, its row highlighted                                 |
-| `song-card-open-long-title`  | `/library/songs`     | `longest-title-song` | The longest-titled song's menu sheet, the title cut in its heading             |
-| `song-card-more`             | `/library/songs`     | `plain-song`         | A plain song's menu sheet expanded by tapping its chevron                      |
-| `album-card-open`            | `/library/albums`    | `album`              | An album's menu sheet, its tile highlighted                                    |
-| `sort-card-open`             | `/library/songs`     | none                 | Songs' Sort card under its button, the current sort checked                    |
-| `import-playlists-card-open` | `/library/playlists` | none                 | Import Playlists' source card under its button                                 |
-| `new-playlist-prompt-open`   | `/library/playlists` | none                 | New Playlist's name prompt, the Library's playlist names taken                 |
-| `search-field`               | `/search`            | none                 | Search's field, empty and unfocused                                            |
-| `search-field-filled`        | `/search`            | `longest-title-song` | Search's field filled with that title, unfocused                               |
-| `search-field-focused`       | `/search`            | `longest-title-song` | Search's field focused, the title longer than the field                        |
-| `kind-cards`                 | `/search`            | none                 | Albums, artists, songs and playlists as shared tiles and rows, alone and mixed |
-| `discover-card-open`         | `/`                  | none                 | Adjust recommendations' card from Home's title, Mood with none on              |
-| `discover-card-moods`        | `/`                  | none                 | The same card with Relaxing and Upbeat on in Magic Queue's Mood                |
+| Scenario                          | Route                | Target               | What it shows                                                                  |
+| --------------------------------- | -------------------- | -------------------- | ------------------------------------------------------------------------------ |
+| `song-card-open`                  | `/library/songs`     | `plain-song`         | A plain song's menu sheet, its row highlighted                                 |
+| `song-card-open-long-title`       | `/library/songs`     | `longest-title-song` | The longest-titled song's menu sheet, the title cut in its heading             |
+| `song-card-more`                  | `/library/songs`     | `plain-song`         | A plain song's menu sheet expanded by tapping its chevron                      |
+| `album-card-open`                 | `/library/albums`    | `album`              | An album's menu sheet, its tile highlighted                                    |
+| `sort-card-open`                  | `/library/songs`     | none                 | Songs' Sort card under its button, the current sort checked                    |
+| `import-playlists-card-open`      | `/library/playlists` | none                 | Import Playlists' source card under its button                                 |
+| `new-playlist-prompt-open`        | `/library/playlists` | none                 | New Playlist's name prompt, the Library's playlist names taken                 |
+| `search-field`                    | `/search`            | none                 | Search's field, empty and unfocused                                            |
+| `search-field-filled`             | `/search`            | `longest-title-song` | Search's field filled with that title, unfocused                               |
+| `search-field-focused`            | `/search`            | `longest-title-song` | Search's field focused, the title longer than the field                        |
+| `kind-cards`                      | `/search`            | none                 | Albums, artists, songs and playlists as shared tiles and rows, alone and mixed |
+| `discover-card-open`              | `/`                  | none                 | Adjust recommendations' card from Home's title, Mood with none on              |
+| `discover-card-moods`             | `/`                  | none                 | The same card with Relaxing and Upbeat on in Magic Queue's Mood                |
+| `favorites-sort-card-open`        | `/library/favorites` | none                 | Favorites' Sort card: Last played after Date starred, Oldest leading           |
+| `favorites-sort-card-last-played` | `/library/favorites` | none                 | The same card with Last played, Oldest checked                                 |
+
+Favorites by Last played entries (`favorites-last-played-<name>`) replace the canvas's listening
+history in memory (`src/canvas/lastPlayedFixture.ts`; the snapshot file never changes) before
+Favorites reads it, and open `/library/favorites` under that sort:
+
+| Scenario                                                        | What it shows                                                                    |
+| --------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| `favorites-last-played-oldest`, `favorites-last-played-newest`  | Oldest and Newest first: the groups' heads, each played song's date on the right |
+| `favorites-last-played-just-now`                                | A song played while the list is open: in its place, its date "just now"          |
+| `favorites-last-played-files`                                   | Favorites without a file found by their video and by their recording key         |
+| `favorites-last-played-never`, `favorites-last-played-imported` | No counted play (one Never played group); BlackPlayer's plays, years back        |
+| `favorites-last-played-search`                                  | Find "Muse": the groups kept, a group with no match left out with its head       |
 
 Main-screen entries are defined in `src/canvas/screenScenarios.ts` and included in that same
 registry. Open them with `?state=<name>`:

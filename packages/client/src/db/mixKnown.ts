@@ -39,13 +39,14 @@ const liveSongEntry = sql`${playlistItems.ytSong} IS NOT NULL AND NOT ${playlist
   AND ${playlistItems.playlistId} IN (SELECT ${playlists.id} FROM ${playlists} WHERE NOT ${playlists.deleted})`;
 
 /** Whether the downloaded song [t] is known: played, or in a playlist of the owner's. */
-const knownTrack = sql`(EXISTS (SELECT 1 FROM play_totals pt WHERE pt.track_id = t.id)
+const knownTrack = sql`(EXISTS (SELECT 1 FROM song_files f JOIN song_totals pt ON pt.song_id = f.song_id
+    WHERE f.track_id = t.id)
   OR EXISTS (SELECT 1 FROM playlist_items pi JOIN playlists p ON p.id = pi.playlist_id
     WHERE pi.track_id = t.id AND NOT pi.deleted AND NOT p.deleted))`;
 
 /**
  * The videos of the songs the owner knows now beyond the build's view, each
- * once, in one statement: the songs streamed, the YT Music entries of playlists, and the
+ * once, in one statement: the videos of the songs played (`song_aliases`), the YT Music entries of playlists, and the
  * downloaded songs (`tracks.video_id`) played or in a playlist. SQLite
  * deduplicates them (#1583).
  */
@@ -54,7 +55,8 @@ export const selectKnownVideos = (db: LibraryDatabase): string[] =>
 
 /** What `selectKnownVideos` reads, its rows left to `uniqueVideosSteps` (#1452). */
 export const knownVideoRows = (db: LibraryDatabase): { readonly videoId: unknown }[][] => [
-  db.all<{ videoId: unknown }>(sql`SELECT video_id AS videoId FROM streamed_totals
+  db.all<{ videoId: unknown }>(sql`SELECT substr(a.alias, 3) AS videoId FROM song_aliases a
+      JOIN song_totals st ON st.song_id = a.song_id WHERE a.alias >= 'v:' AND a.alias < 'v;'
     UNION SELECT ${entryVideoId} FROM ${playlistItems} WHERE ${liveSongEntry}
     UNION SELECT t.video_id FROM tracks t WHERE t.video_id IS NOT NULL AND ${knownTrack}`),
 ];
@@ -70,7 +72,8 @@ export const selectKnownAmong = (db: LibraryDatabase, videoIds: readonly string[
   const rows = db.all<{ videoId: unknown }>(sql`
     WITH wanted(v) AS (SELECT DISTINCT value FROM json_each(${JSON.stringify(videoIds)}))
     SELECT v AS videoId FROM wanted WHERE
-      EXISTS (SELECT 1 FROM streamed_totals WHERE video_id = v)
+      EXISTS (SELECT 1 FROM song_aliases a JOIN song_totals st ON st.song_id = a.song_id
+        WHERE a.alias = 'v:' || v)
       OR EXISTS (SELECT 1 FROM ${playlistItems} WHERE ${entryVideoId} = v AND ${liveSongEntry})
       OR EXISTS (SELECT 1 FROM tracks t WHERE t.video_id = v AND ${knownTrack})`);
   return videoIdsOf(rows);

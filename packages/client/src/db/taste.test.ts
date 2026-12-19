@@ -15,6 +15,7 @@ import { beforeEach, describe, test } from "node:test";
 import { addFavoritesWithoutFile, removeFavoritesWithoutFile } from "./favoritesWithoutFile.ts";
 import { recordPlay, setFavorites } from "./playHistory.ts";
 import * as schema from "./schema.ts";
+import { linkFileSongs } from "./songs.ts";
 import { tasteHistory } from "./taste.ts";
 import { tasteFavoritesWithoutFile, tastePlaysPage } from "./tastePages.ts";
 import { addTrack, openTestDatabase, type TestDatabase } from "./testDatabase.ts";
@@ -135,6 +136,8 @@ describe("What the taste profile is derived from", () => {
       .set({ videoId: "v-airbag" })
       .where(eq(schema.tracks.id, downloaded))
       .run();
+    // As the scan that saves the download links it: to the stream's song.
+    linkFileSongs(db, [downloaded]);
     for (const read of plays())
       assert.deepEqual(read, [
         at(String(song), 1_000),

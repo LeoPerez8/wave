@@ -15,15 +15,19 @@ import {
   albumKey,
   linkSong,
   songAliases,
+  snapshotSongRef,
   songCreditOf,
   splitCredit,
+  videoAlias,
   takesSongCredit,
   identityKey,
+  sortKey,
   ytSongArtist,
   type SongAliasHit,
   type SongCandidate,
   type SongCreditSource,
   type SongLinking,
+  type SongPlayTotals,
   type YtAlbumSong,
   UNKNOWN_ALBUM,
   UNKNOWN_SONG_TITLE,
@@ -210,6 +214,77 @@ const mergeSongs = (db: LibraryDatabase, into: number, merged: readonly number[]
   mergeSongItems(db, into, merged);
 };
 
+/**
+ * The Library file the song [songId] (an SQL expression) shows as, or null: its lowest track id
+ * still in the Library (a song may have several files, copies of one recording).
+ */
+export const songFileSql = (songId: SQL): SQL<number | null> =>
+  sql`(SELECT min(f.track_id) FROM song_files AS f WHERE f.song_id = ${songId}
+    AND EXISTS (SELECT 1 FROM tracks WHERE tracks.id = f.track_id))`;
+
+/** The video the song [songId] (an SQL expression) was last streamed as, or null. */
+export const songVideoSql = (songId: SQL): SQL<string | null> =>
+  sql`(SELECT video_id FROM play_events WHERE song_id = ${songId} AND video_id IS NOT NULL
+    ORDER BY started_at DESC LIMIT 1)`;
+
+/**
+ * Whether a song with [file] (`songFileSql`) and [source] (its `credit_source`) takes its
+ * artists and album from Core's credit resolver, by the song its latest stream queued: a
+ * streamed song with no file. A song with a file takes its file's; any other, those it keeps
+ * (`song_artists`, `songs.album_key`).
+ */
+export const resolvesCredits = (file: number | null, source: SongCreditSource): boolean =>
+  file === null && source === "stream";
+
+/** `resolvesCredits` in SQL, of a song's [file] and [source] expressions. */
+export const resolvesCreditsSql = (file: SQL, source: SQL): SQL =>
+  sql`(${source} = 'stream' AND ${file} IS NULL)`;
+
+/** A song's sums, as `songRankings` reads them by song id. */
+export interface SongSums {
+  readonly songId: number;
+  readonly countedPlays: number;
+  readonly listenedMs: number;
+  readonly latestPlayAt: number;
+}
+
+/**
+ * The songs [totals] sums (a statement of `SongSums` columns) as rankings show them (#2468):
+ * by their file while they have one, else by the video they were streamed as, else (only other
+ * phones' or deleted files' plays) by their song id, negated (Core's `snapshotSongRef`), which
+ * `streamedSongsOf` shows with the credit and cover the song keeps (#2472).
+ */
+export const songRankings = (db: LibraryDatabase, totals: SQL): SongPlayTotals[] =>
+  db
+    .all<{
+      songId: number;
+      trackId: number | null;
+      videoId: string | null;
+      titleSort: string | null;
+      title: string | null;
+      countedPlays: number;
+      listenedMs: number;
+      latestPlayAt: number;
+    }>(
+      sql`WITH totals AS (${totals}),
+        shown AS (SELECT totals.*, ${songFileSql(sql`totals."songId"`)} AS track_id FROM totals)
+      SELECT shown."songId" AS "songId", shown.track_id AS "trackId",
+        CASE WHEN shown.track_id IS NULL THEN ${songVideoSql(sql`shown."songId"`)} END AS "videoId",
+        tracks.title_sort AS "titleSort", songs.title AS "title",
+        shown."countedPlays", shown."listenedMs", shown."latestPlayAt"
+      FROM shown LEFT JOIN tracks ON tracks.id = shown.track_id
+      LEFT JOIN songs ON songs.id = shown."songId"`,
+    )
+    .map(({ songId, trackId, videoId, titleSort, title, ...sums }): SongPlayTotals =>
+      trackId !== null
+        ? { song: { kind: "library", id: trackId }, sortKey: titleSort ?? "", ...sums }
+        : {
+            song: videoId !== null ? { kind: "yt", videoId } : snapshotSongRef(songId),
+            sortKey: sortKey(title ?? ""),
+            ...sums,
+          },
+    );
+
 /** What linking a candidate did: its song, and the songs merged into it. */
 export interface LinkedSong {
   readonly songId: number;
@@ -259,6 +334,28 @@ export const linkToSong = (
       )}`,
     );
   return { songId, merged };
+};
+
+/**
+ * Stores the video [videoId] on the song [songId] (#2472: a snapshot song's search found it),
+ * so the song plays it from now on. When another song already has that video, the two are one
+ * song and merge (Core's `linkSong`: the oldest survives, their plays add up). Returns the song
+ * it is now.
+ */
+export const linkSongVideo = (db: LibraryDatabase, songId: number, videoId: string): number => {
+  const alias = videoAlias(videoId);
+  const hits = lookUp(db, [alias]);
+  if (hits.some((hit) => hit.songId === songId) && hits.length === 1) return songId;
+  const linking = linkSong({ videoIds: [videoId], durationMs: null }, [
+    ...hits,
+    { songId, alias, durationMs: null },
+  ]);
+  if (linking.kind === "new") return songId;
+  if (linking.kind === "merge") mergeSongs(db, linking.songId, linking.merged);
+  db.run(
+    sql`INSERT OR IGNORE INTO song_aliases (alias, song_id) VALUES (${alias}, ${linking.songId})`,
+  );
+  return linking.songId;
 };
 
 /** A Library file as linking reads it. */
@@ -389,10 +486,9 @@ export const songsOfTracks = (db: LibraryDatabase, trackIds: readonly number[]):
 };
 
 /**
- * Keeps the credit of the Library files [which] picks on their songs as the files leave:
- * the artists they were filed under and their album, which a deleted file's plays keep
- * counting for (`deleted_track_artists`, until #2471 reads songs). Run it just before they
- * are deleted.
+ * Keeps the credit of the Library files [leaving] on their songs as the files leave: the
+ * artists they were filed under and their album, which a song with no file left counts its
+ * plays for. Run it just before they are deleted.
  */
 export const keepLeavingCredits = (db: LibraryDatabase, leaving: readonly number[]): void => {
   for (const some of chunks(leaving)) {
@@ -486,9 +582,11 @@ export interface KeptCredits {
   readonly artists: ReadonlyMap<number, readonly { readonly key: string; readonly name: string }[]>;
   /** The keys of albums gone from the Library, by their old id. */
   readonly albums: ReadonlyMap<number, string>;
+  /** The album each deleted file's play kept (`play_events.album_id`, gone since), by play id. */
+  readonly playAlbums: ReadonlyMap<number, number>;
 }
 
-const NOTHING_KEPT: KeptCredits = { artists: new Map(), albums: new Map() };
+const NOTHING_KEPT: KeptCredits = { artists: new Map(), albums: new Map(), playAlbums: new Map() };
 
 interface UnlinkedPlay {
   readonly id: number;
@@ -496,7 +594,6 @@ interface UnlinkedPlay {
   readonly videoId: string | null;
   readonly recordingKey: string | null;
   readonly durationMs: number | null;
-  readonly albumId: number | null;
   readonly snapshot: string | null;
   readonly streamedSong: string | null;
 }
@@ -541,13 +638,13 @@ const linkGroup = (db: LibraryDatabase, latest: UnlinkedPlay, kept: KeptCredits)
   else {
     const ofRecording =
       latest.recordingKey === null ? null : albumKeyOfRecording(latest.recordingKey);
+    const albumId = kept.playAlbums.get(latest.id);
     const keyOfAlbum =
-      latest.albumId === null
+      albumId === undefined
         ? ofRecording
-        : (db.all<{ key: string }>(
-            sql`SELECT key AS "key" FROM albums WHERE id = ${latest.albumId}`,
-          )[0]?.key ??
-          kept.albums.get(latest.albumId) ??
+        : (db.all<{ key: string }>(sql`SELECT key AS "key" FROM albums WHERE id = ${albumId}`)[0]
+            ?.key ??
+          kept.albums.get(albumId) ??
           ofRecording);
     const artists = latest.trackId === null ? undefined : kept.artists.get(latest.trackId);
     const fromSnapshot = snapshotCandidate({
@@ -589,8 +686,7 @@ const fileSong = (db: LibraryDatabase, trackId: number): number | null =>
 const unlinkedPlays = (db: LibraryDatabase, where: SQL, order: SQL, limit?: number) =>
   db.all<UnlinkedPlay>(
     sql`SELECT id AS "id", track_id AS "trackId", video_id AS "videoId",
-        recording_key AS "recordingKey", duration_ms AS "durationMs", album_id AS "albumId",
-        snapshot AS "snapshot", streamed_song AS "streamedSong"
+        recording_key AS "recordingKey", duration_ms AS "durationMs", snapshot AS "snapshot", streamed_song AS "streamedSong"
       FROM play_events WHERE song_id IS NULL AND ${where} ORDER BY ${order}
       ${limit === undefined ? sql`` : sql`LIMIT ${limit}`}`,
   );
@@ -605,7 +701,8 @@ const grouped = (plays: readonly UnlinkedPlay[]) => {
     else group.ids.push(play.id);
   }
   // Deleted files' plays first: they had a file's credit; then streams, then recordings.
-  return [...groups.values()].toSorted(
+  // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh array; Hermes lacks toSorted
+  return [...groups.values()].sort(
     (a, b) => rank(a.latest) - rank(b.latest) || b.latest.id - a.latest.id,
   );
 };

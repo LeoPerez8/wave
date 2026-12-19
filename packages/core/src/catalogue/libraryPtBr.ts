@@ -31,6 +31,10 @@ export const libraryPtBr: typeof libraryEn = {
   songsAppearAsFound: "As músicas aparecem aqui conforme o Wave as encontra.",
   noSongsIn: (folders: string): string => `O Wave não encontrou nenhuma música ${folders}.`,
   noFavorites: "Nenhuma favorita ainda",
+  lastPlayedGroups: {
+    never: (count: string) => `Nunca tocadas · ${count}`,
+    played: (count: string) => `Já tocadas · ${count}`,
+  },
   loadingList: {
     songs: "Carregando músicas",
     favorites: "Carregando favoritas",
@@ -232,6 +236,7 @@ export const libraryPtBr: typeof libraryEn = {
     added: "Data de adição",
     starred: "Data em que favoritou",
     popular: "Populares",
+    lastPlayed: "Última reprodução",
     releaseDate: "Data de lançamento",
     name: "Nome",
     songCount: "Mais músicas",
@@ -307,6 +312,7 @@ export const libraryPtBr: typeof libraryEn = {
   offline: "Você está offline",
   noAnswer: "Sem resposta online",
   albumNotOnYtMusic: "Este álbum não está no YouTube Music.",
+  snapshotSongNotFound: (title) => `O Wave não encontrou “${title}” no YouTube Music.`,
   songsNeedNetwork: "Estas músicas precisam de conexão.",
   songsCouldntLoad: "Não foi possível carregar as músicas. Tente novamente.",
   ytPlaylistRestOffline: "Você está offline, então o resto desta playlist não carregou.",

@@ -12,6 +12,7 @@ import {
   readPullPage,
   recordingKey,
   type PlayEvent,
+  type StatsWindow,
   type SyncPlayRow,
   type YtAlbumSong,
 } from "@wave/core";
@@ -22,11 +23,11 @@ import { test } from "node:test";
 import { saveImportedPlays } from "./blackPlayer.ts";
 import { creditSplits, relinkCredits } from "./credits.ts";
 import { keptTotalsSteps } from "./keptPlayTotals.ts";
-import { recordPlay } from "./playHistory.ts";
+import { homePlays, recordPlay } from "./playHistory.ts";
 import { removeTracks } from "./save.ts";
 import * as schema from "./schema.ts";
 import { linkFileSongs, linkSongs, linkSongsSteps } from "./songs.ts";
-import { creditedPlayTotals } from "./stats.ts";
+import { creditedPlayTotals, songPlayTotals } from "./stats.ts";
 import { importStream } from "./streamedCounter.ts";
 import { applyPulledPage, selectUnpushed } from "./syncRows.ts";
 import {
@@ -92,9 +93,9 @@ const playsBySong = (db: TestDatabase) =>
   );
 
 /** Each album's and artist's counted plays, settled as the startup job settles them. */
-const credited = (db: TestDatabase) => {
+const credited = (db: TestDatabase, window: StatsWindow = allTime) => {
   finishSteps(keptTotalsSteps(db));
-  const credits = creditedPlayTotals(db, allTime);
+  const credits = creditedPlayTotals(db, window);
   return {
     albums: albumPlayTotals(credits).map((album) => [album.sortKey, album.countedPlays]),
     artists: artistPlayTotals(credits).map((artist) => [artist.sortKey, artist.countedPlays]),
@@ -352,9 +353,16 @@ const testerPhone = async () => {
       thumbPath: null,
     });
   const plays: string[] = [];
-  const add = (row: string) => plays.push(row);
+  // Each song's counted plays, by its file now.
+  const counted = new Map<number, number>();
+  let current = 0;
+  const add = (row: string) => {
+    plays.push(row);
+    counted.set(current, (counted.get(current) ?? 0) + 1);
+  };
   let at = 1_000;
   tracks.forEach((track, index) => {
+    current = track.id;
     // Three plays of the file itself.
     for (let n = 0; n < 3; n++)
       add(`(${track.id}, NULL, NULL, ${(at += 1_000)}, ${track.key ? `'${track.key}'` : "NULL"},
@@ -393,6 +401,7 @@ const testerPhone = async () => {
   // Fill up to 6,000 plays with more plays of the files.
   for (let n = 0; rows.length < 6_000; n++) {
     const track = tracks[n % tracks.length]!;
+    counted.set(track.id, (counted.get(track.id) ?? 0) + 1);
     rows.push(`(${track.id}, NULL, NULL, ${(at += 1_000)}, '${track.key}', NULL,
       '${snapshot(track)}', 'x-${n}')`);
   }
@@ -407,8 +416,33 @@ const testerPhone = async () => {
     db.run(sql`INSERT INTO deleted_track_artists (track_id, artist_id, position)
       SELECT ${Number(old)}, artist_id, position FROM track_artists WHERE track_id = ${Number(track)}`);
   }
-  return { db, tracks };
+  return { db, tracks, counted };
 };
+
+/** What [counted] plays by file credit, as `credited` reads it: each file's album and artists. */
+const creditedByFile = (db: TestDatabase, counted: ReadonlyMap<number, number>) => {
+  const sum = (rows: readonly { track: number; key: string }[]) => {
+    const totals = new Map<string, number>();
+    for (const row of rows)
+      totals.set(row.key, (totals.get(row.key) ?? 0) + (counted.get(row.track) ?? 0));
+    return [...totals].filter(([, plays]) => plays > 0).toSorted(([a], [b]) => a.localeCompare(b));
+  };
+  return {
+    albums: sum(
+      db.all(sql`SELECT t.id AS "track", a.title_sort AS "key" FROM tracks AS t
+        JOIN albums AS a ON a.id = t.album_id`),
+    ),
+    artists: sum(
+      db.all(sql`SELECT ta.track_id AS "track", a.sort AS "key" FROM track_artists AS ta
+        JOIN artists AS a ON a.id = ta.artist_id`),
+    ),
+  };
+};
+
+const sortedByKey = (credits: ReturnType<typeof credited>) => ({
+  albums: credits.albums.toSorted(([a], [b]) => String(a).localeCompare(String(b))),
+  artists: credits.artists.toSorted(([a], [b]) => String(a).localeCompare(String(b))),
+});
 
 /** Everything songs are: to see that linking again changes nothing. */
 const songState = (db: TestDatabase) => ({
@@ -420,9 +454,8 @@ const songState = (db: TestDatabase) => ({
 });
 
 test("the upgrade gives every play its song, the tester's deleted songs' to their downloads again", async () => {
-  const { db, tracks } = await testerPhone();
+  const { db, tracks, counted } = await testerPhone();
   assert.equal(db.get<{ n: number }>(sql`SELECT count(*) AS "n" FROM play_events`).n, 6_000);
-  const before = credited(db);
 
   const started = performance.now();
   await migrateTestDatabase(db);
@@ -451,8 +484,11 @@ test("the upgrade gives every play its song, the tester's deleted songs' to thei
     if (index % 7 === 4) assert.equal(songOfPlay(`u-${track.id}`), song, `pulled ${track.id}`);
     if (track.id % 10 === 0) assert.equal(songOfPlay(`s-${track.id}-0`), song, `video ${track.id}`);
   });
-  // The deleted songs' plays count for the artists and albums they did.
-  assert.deepEqual(credited(db), before);
+  // Every play counts for its song's file's artists and album: its old files', its streams'.
+  assert.deepEqual(
+    sortedByKey(credited(db, { from: null, to: Number.MAX_SAFE_INTEGER })),
+    creditedByFile(db, counted),
+  );
   // oxlint-disable-next-line no-console -- the test's record of the time it saw
   console.log(`the upgrade linked 700 songs and 6,000 plays in ${Math.round(took)} ms`);
 });
@@ -489,9 +525,9 @@ test("the songs' triggers look rows up by index, never through every play", asyn
   const triggers = db.all<{ name: string; body: string }>(
     sql`SELECT name, sql AS body FROM sqlite_master WHERE type = 'trigger'
       AND name IN ('song_file_gone', 'play_song_insert', 'play_song_track', 'song_file_plays_insert',
-        'song_file_plays_update', 'song_album_back', 'song_artist_back')`,
+        'song_file_plays_update', 'song_totals_insert', 'song_totals_change', 'song_totals_delete')`,
   );
-  assert.equal(triggers.length, 7);
+  assert.equal(triggers.length, 8);
   for (const { name, body } of triggers) {
     const when = /\bWHEN\b([\s\S]*?)\bBEGIN\b/.exec(body)?.[1];
     const statements = [
@@ -510,4 +546,111 @@ test("the songs' triggers look rows up by index, never through every play", asyn
       assert.doesNotMatch(plan, /\bSCAN (?!CONSTANT ROW)/, `${name}: ${plan}`);
     }
   }
+});
+
+/**
+ * The reported case end to end (#2466): a tester deleted about 650 songs and downloaded about
+ * 260 of them again. After the upgrade, each re-downloaded song shows every earlier play in
+ * Home's Most played, Stats and Recap (a period's song ranking), in every period.
+ */
+test("the tester's re-downloaded songs show their earlier plays in Most played, Stats and Recap", async () => {
+  const db = await openTestDatabase({ through: "0085_left_credits" });
+  addLibrary(db, { tracks: 310, artists: 20, albums: 40 });
+  relinkCredits(db, creditSplits());
+  const tracks = db.all<{
+    id: number;
+    key: string;
+    title: string;
+    artist: string;
+    album: string;
+    albumId: number;
+  }>(
+    sql`SELECT t.id AS "id", t.recording_key AS "key", t.title AS "title",
+        t.artist_credit AS "artist", a.title AS "album", a.id AS "albumId"
+      FROM tracks AS t JOIN albums AS a ON a.id = t.album_id
+      WHERE t.recording_key LIKE 'library-recording-%' ORDER BY t.id`,
+  );
+  assert.equal(tracks.length, 310);
+  const snapshot = (title: string, artist: string, album: string) =>
+    `'${JSON.stringify({ title, artist, album, artworkPath: null, thumbPath: null })}'`;
+  const rows: string[] = [];
+  const earlier = { from: 0, to: 999_999_999 };
+  const later = { from: 1_000_000_000, to: 1_999_999_999 };
+  let early = 1_000;
+  let late = later.from;
+  const again = tracks.slice(0, 260);
+  const kept = tracks.slice(260);
+  for (const track of again) {
+    const shown = snapshot(track.title, track.artist, track.album);
+    // Ten plays of the deleted file, a year ago, then one of the download.
+    for (let n = 0; n < 10; n++)
+      rows.push(`(${1_000_000 + track.id}, ${track.albumId}, ${(early += 1_000)}, '${track.key}',
+        ${shown})`);
+    rows.push(`(${track.id}, NULL, ${(late += 1_000)}, '${track.key}', ${shown})`);
+  }
+  for (const track of kept)
+    for (let n = 0; n < 3; n++)
+      rows.push(`(${track.id}, NULL, ${(late += 1_000)}, '${track.key}',
+        ${snapshot(track.title, track.artist, track.album)})`);
+  // The other 390 deleted songs, never downloaded again.
+  for (let n = 0; n < 390; n++)
+    for (let p = 0; p < 2; p++)
+      rows.push(`(${3_000_000 + n}, NULL, ${(early += 1_000)}, 'gone-recording-${n}',
+        ${snapshot(`Gone ${n}`, "Gone Artist", "Gone Album")})`);
+  db.run(
+    sql.raw(`INSERT INTO play_events (track_id, album_id, started_at, recording_key, snapshot,
+      listened_ms, duration_ms, end_reason, counted, source)
+      SELECT column1, column2, column3, column4, column5, 180000, 180000, 'completed', 1, 'phone'
+      FROM (VALUES ${rows.join(", ")})`),
+  );
+
+  await migrateTestDatabase(db);
+  finishSteps(keptTotalsSteps(db));
+
+  const byFile = (window: StatsWindow) =>
+    new Map(
+      songPlayTotals(db, window).flatMap(({ song, countedPlays }) =>
+        song.kind === "library" && song.id > 0 ? [[song.id, countedPlays] as const] : [],
+      ),
+    );
+  const forever = { from: null, to: Number.MAX_SAFE_INTEGER };
+  const [all, before, after] = [byFile(forever), byFile(earlier), byFile(later)];
+  for (const track of again) {
+    assert.equal(all.get(track.id), 11, `all time ${track.id}`);
+    assert.equal(before.get(track.id), 10, `a year ago ${track.id}`);
+    assert.equal(after.get(track.id), 1, `this year ${track.id}`);
+  }
+  for (const track of kept) assert.equal(all.get(track.id), 3, `kept ${track.id}`);
+  // Every song counts once: the files', and the gone songs' as the songs they keep.
+  const ranking = songPlayTotals(db, forever);
+  assert.equal(ranking.length, 700);
+  assert.equal(
+    ranking.reduce((sum, row) => sum + row.countedPlays, 0),
+    260 * 11 + 50 * 3 + 390 * 2,
+  );
+  // Home's Most played: the re-downloaded songs, with every play.
+  const { mostPlayed } = homePlays(db);
+  assert.equal(mostPlayed.length, 10);
+  for (const row of mostPlayed) {
+    assert.equal(row.source, "library");
+    assert.ok(row.source === "library" && again.some((track) => track.id === row.track.id));
+    assert.equal(row.playCount, 11);
+  }
+});
+
+test("the upgrade keeps apart deleted songs whose plays kept no credit", async () => {
+  const db = await openTestDatabase({ through: "0085_left_credits" });
+  // Files deleted before the listening history: its upgrade kept no title or artist for them.
+  const unknown = JSON.stringify({ title: "Unknown song", artist: "", album: null });
+  for (const track of [9_001, 9_002, 9_003])
+    db.run(sql`INSERT INTO play_events (track_id, snapshot, started_at, listened_ms, duration_ms,
+        end_reason, counted, source)
+      VALUES (${track}, ${unknown}, ${track}, 180000, 180000, 'completed', 1, 'phone')`);
+
+  await migrateTestDatabase(db);
+
+  const songs = db.all<{ song: number }>(
+    sql`SELECT DISTINCT song_id AS "song" FROM play_events WHERE song_id IS NOT NULL`,
+  );
+  assert.equal(songs.length, 3);
 });

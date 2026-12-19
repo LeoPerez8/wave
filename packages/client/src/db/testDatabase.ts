@@ -90,6 +90,13 @@ const lendLaterTables = (db: TestDatabase): void => {
         INSERT OR IGNORE INTO deleted_track_artists (track_id, artist_id, position)
           SELECT track_id, artist_id, position FROM track_artists WHERE track_id = old.id;
       END`);
+  // Before songs, a deleted file's plays kept its album in `play_events.album_id`.
+  if (
+    db.all(sql`SELECT 1 FROM pragma_table_info('play_events') WHERE name = 'album_id'`).length > 0
+  )
+    db.run(sql`CREATE TEMP TRIGGER lent_play_album BEFORE DELETE ON main.tracks BEGIN
+        UPDATE play_events SET album_id = old.album_id WHERE track_id = old.id;
+      END`);
 };
 
 /** The databases lent `LATER_COLUMNS`, with those each was lent. */
@@ -121,6 +128,7 @@ const takeBackLaterColumns = (db: TestDatabase): void => {
   }
   db.run(sql`DROP TABLE IF EXISTS temp.credit_revision`);
   db.run(sql`DROP TRIGGER IF EXISTS temp.lent_deleted_track_artists`);
+  db.run(sql`DROP TRIGGER IF EXISTS temp.lent_play_album`);
   for (const table of Object.keys(LATER_TABLES))
     db.run(sql.raw(`DROP TABLE IF EXISTS temp.${table}`));
   lent.delete(db);
@@ -588,6 +596,7 @@ export const addHistory = (
         WHERE id > ${seed} AND artist_id = ${artistId}`,
     );
   }
+  linkCopies(db, seed);
   // Deleted songs' ids: past every track id, as AUTOINCREMENT never reuses them.
   const deleted = 1_000_000_000 + seed * 1_000;
   // Each deleted song keeps its credit on its song (`song_files`, `song_artists`).
@@ -774,6 +783,33 @@ export const addTrack = (db: TestDatabase, track: FixtureTrack): number => {
   return id;
 };
 
+/** Whether [db] has the song tables of its own (migration `0086_songs`), not lent ones. */
+const keepsSongs = (db: TestDatabase): boolean =>
+  db.all(sql`SELECT 1 FROM main.sqlite_master WHERE type = 'table' AND name = 'song_files'`)
+    .length > 0;
+
+/**
+ * Links each file from [from] on no song has yet to a song of its own, as a scan's save does
+ * (`linkFileSongs`), in bulk: a benchmark's thousands of copies in milliseconds.
+ */
+const linkCopies = (db: TestDatabase, from: number): void => {
+  if (!keepsSongs(db)) return;
+  const unlinked = sql`t.id >= ${from} AND NOT EXISTS (SELECT 1 FROM song_files AS f WHERE f.track_id = t.id)`;
+  const base = db.get<{ n: number }>(
+    sql`SELECT coalesce(max(id), 0) - ${from} + 1 AS n FROM songs`,
+  ).n;
+  db.run(sql`INSERT INTO songs (id, credit_source, title, artist, album, duration_ms)
+    SELECT ${base} + t.id, 'file', t.title, coalesce(t.artist_credit, ''), a.title, t.duration_ms
+    FROM tracks AS t LEFT JOIN albums AS a ON a.id = t.album_id WHERE ${unlinked}`);
+  db.run(sql`INSERT INTO song_aliases (alias, song_id)
+    SELECT 'k:' || t.recording_key, ${base} + t.id FROM tracks AS t
+    WHERE ${unlinked} AND t.recording_key IS NOT NULL`);
+  db.run(sql`INSERT INTO song_aliases (alias, song_id)
+    SELECT 't:' || t.id, ${base} + t.id FROM tracks AS t WHERE ${unlinked}`);
+  db.run(sql`INSERT INTO song_files (track_id, song_id)
+    SELECT t.id, ${base} + t.id FROM tracks AS t WHERE ${unlinked}`);
+};
+
 /** Rows numbered 0 to [n] - 1 (`x` of table `n`), for bulk inserts. */
 const count = (n: number): string =>
   `WITH RECURSIVE n(x) AS (VALUES(0) UNION ALL SELECT x + 1 FROM n WHERE x < ${n - 1})`;
@@ -840,6 +876,7 @@ export const addLibrary = (
     sql`INSERT OR IGNORE INTO track_artists (track_id, artist_id, position)
       SELECT id, artist_id, 0 FROM tracks WHERE id > ${seed}`,
   );
+  linkCopies(db, seed);
 };
 
 /**

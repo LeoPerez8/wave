@@ -59,14 +59,7 @@ export {
   playBuckets,
 } from "./keptPlayTotals.ts";
 export type { KeptRange, KeptTotalsPlan } from "./keptPlayTotals.ts";
-export { mergeCountedPlays, mergeCountedPlaysSteps } from "./countedPlays.ts";
-export type {
-  CountedPlays,
-  LibraryPlaySums,
-  PlaySums,
-  PlaysToMerge,
-  StreamedPlaySums,
-} from "./countedPlays.ts";
+export type { PlaySums } from "./countedPlays.ts";
 export { formatDuration, formatRemaining, listDuration } from "./time.ts";
 export type { ListDurationText } from "./time.ts";
 export {
@@ -1053,7 +1046,7 @@ export type {
   ListeningTotals,
   SongListening,
 } from "./listening.ts";
-export { ARTIST_MOST_PLAYED, artistStats } from "./artistStats.ts";
+export { ARTIST_MOST_PLAYED, artistStats, playedAgo } from "./artistStats.ts";
 export type { ArtistStats, ArtistStatsInput } from "./artistStats.ts";
 export {
   DEFAULT_SONG_SORT,
@@ -2803,10 +2796,21 @@ export type { MergedStars, SongStar, StarWire } from "./songStars.ts";
 export {
   favoriteEntries,
   favoriteEntryKey,
+  favoriteLastPlayed,
+  favoriteLastPlayedLabel,
+  favoritePlayKey,
   favoriteSpineKeys,
+  lastPlayedGroups,
   sortFavoriteEntries,
 } from "./favoritesList.ts";
-export type { FavoriteEntry, FavoriteWithoutFileEntry, StarredSong } from "./favoritesList.ts";
+export type {
+  FavoriteEntry,
+  FavoritePlays,
+  FavoriteWithoutFileEntry,
+  LastPlayedGroup,
+  LastPlayedOf,
+  StarredSong,
+} from "./favoritesList.ts";
 export {
   favoriteOwners,
   narrowToFavorites,
@@ -3942,8 +3946,14 @@ export {
   playlistSongSortLabelFor,
 } from "./playlistSongSort.ts";
 export type { PlaylistSongSort, PlaylistSortableSong } from "./playlistSongSort.ts";
-export { sortLabelFor, sortMenuFor } from "./sortMenu.ts";
-export type { MenuSort, SortMenuChoice, SortMenuKey, SortMenuRow } from "./sortMenu.ts";
+export { sortLabelFor, sortMenuFor, sortMenuLayout } from "./sortMenu.ts";
+export type {
+  MenuSort,
+  SortMenuChoice,
+  SortMenuKey,
+  SortMenuLayout,
+  SortMenuRow,
+} from "./sortMenu.ts";
 export { playlistStatusDetailsOffered, playlistStatusLine } from "./playlistStatusLine.ts";
 export type {
   PlaylistStatusDetailsCandidates,
@@ -4674,3 +4684,13 @@ export type {
   SongLinking,
   SongPlaySource,
 } from "./songIdentity.ts";
+export {
+  readSnapshotSongVideoId,
+  snapshotSongFind,
+  snapshotSongNotice,
+  snapshotSongOf,
+  snapshotSongRef,
+  snapshotSongSearch,
+  snapshotSongVideoId,
+} from "./snapshotSongs.ts";
+export type { SnapshotSong, SnapshotSongFind } from "./snapshotSongs.ts";

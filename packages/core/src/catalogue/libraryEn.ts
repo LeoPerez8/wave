@@ -47,6 +47,11 @@ export const libraryEn = {
   songsAppearAsFound: "Songs appear here as Wave finds them.",
   noSongsIn: (folders: string): string => `Wave didn't find any songs in ${folders}.`,
   noFavorites: "No favorites yet",
+  /** Favorites under Last played: its group heads. */
+  lastPlayedGroups: {
+    never: (count: string) => `Never played · ${count}`,
+    played: (count: string) => `Played · ${count}`,
+  },
   loadingList: {
     songs: "Loading songs",
     favorites: "Loading favorites",
@@ -235,6 +240,7 @@ export const libraryEn = {
     added: "Date added",
     starred: "Date starred",
     popular: "Popular",
+    lastPlayed: "Last played",
     releaseDate: "Release date",
     name: "Name",
     songCount: "Most songs",
@@ -318,6 +324,9 @@ export const libraryEn = {
   noAnswer: "No answer online",
   /** A checked played album whose songs an action looked for on YouTube Music and didn't find. */
   albumNotOnYtMusic: "This album isn't on YouTube Music.",
+  /** A ranked song known only from its plays, tapped, when YouTube Music has no same recording. */
+  snapshotSongNotFound: (title: string): string =>
+    `Wave couldn't find “${title}” on YouTube Music.`,
   songsNeedNetwork: "These songs need the network.",
   songsCouldntLoad: "The songs couldn't be loaded. Try again.",
   /** A YT Music playlist whose later pages didn't load (`ytPlaylistRestLine`). */
