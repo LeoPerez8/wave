@@ -46,7 +46,7 @@ test("the file gone, the playing song streams on before the delete takes it out 
         artists: ["Artist", "Other"],
         album: "Album",
         durationMs: 200_000,
-        artworkUrl: "https://i.ytimg.com/vi/abc/hqdefault.jpg",
+        artworkUrl: "https://i.ytimg.com/vi/abc/mqdefault.jpg",
         explicit: false,
       },
     ],

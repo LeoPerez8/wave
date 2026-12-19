@@ -21,6 +21,7 @@ import {
   parseTrackId,
   playingStarSubject,
   spokenWithAdder,
+  streamedCoverUrls,
   streamedSongCover,
 } from "@wave/core";
 import { Image } from "expo-image";
@@ -36,6 +37,7 @@ import Animated, {
 } from "react-native-reanimated";
 
 import { CELL } from "@/catalog/grid";
+import { useVideoAlbumCover } from "@/catalog/videoAlbumCovers";
 import { HELD_UP_EASE_MS, useHeldUpTitleStyle } from "@/catalog/WavyUnderline";
 import { Text } from "@/components/Text";
 import { subscribeAll } from "@wave/client/externalStore";
@@ -401,7 +403,8 @@ function FavoriteStar({ title }: { title: string }) {
   );
 }
 
-type StreamedCover = { key: string; thumb: string | null };
+/** The square album cover a streamed song's video is filed under (#2451), asked at playback's size. */
+type StreamedCover = { key: string; thumb: string | null; album: string | null };
 
 const subscribeQueueAndTracks = subscribeAll(queueState, queueTracks);
 
@@ -423,11 +426,15 @@ const useStreamedCover = (itemKey: string, shown: boolean): StreamedCover | null
     itemKey,
   );
   const streamed = track !== null;
-  const thumb =
-    track === null
-      ? null
-      : (track.thumbPath ?? (track.ytSong === undefined ? null : streamedSongCover(track.ytSong)));
-  return useMemo(() => (streamed ? { key: itemKey, thumb } : null), [streamed, itemKey, thumb]);
+  const cover = track?.ytSong === undefined ? undefined : streamedSongCover(track.ytSong);
+  const thumb = track === null ? null : (track.thumbPath ?? cover ?? null);
+  // A song known by its video shows its album's square cover once found, as the rows do.
+  const albumCover = useVideoAlbumCover(cover);
+  const album = typeof albumCover === "string" ? (streamedCoverUrls(albumCover)[0] ?? null) : null;
+  return useMemo(
+    () => (streamed ? { key: itemKey, thumb, album } : null),
+    [streamed, itemKey, thumb, album],
+  );
 };
 
 /** The queue's details of the current track when it's a YT Music song (streamed), else null. */
@@ -541,7 +548,7 @@ export function PlayerView({ item, details }: Props) {
     <View className="flex-1" style={{ gap: CELL * 4 }}>
       <NowPlayingArtwork
         shown={shown}
-        uri={item.artworkUri}
+        uri={streamedCover?.album ?? item.artworkUri}
         signal={signal}
         streamed={streamedCover}
       />

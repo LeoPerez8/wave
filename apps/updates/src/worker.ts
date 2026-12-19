@@ -5,6 +5,7 @@
 
 import { type CountNamespace, RequestCounts, durableCounter } from "./limits.ts";
 import { type UpdateStorage, createUpdateService } from "./service.ts";
+import { warmUp } from "./warmup.ts";
 
 export interface Env {
   readonly UPDATES: UpdateStorage;
@@ -12,6 +13,9 @@ export interface Env {
   readonly UPDATE_PASS_PUBLIC_KEYS?: string;
   readonly REQUIRE_UPDATE_PASS?: string;
 }
+
+// At the isolate's start, not in its first request: the routes' code is compiled (warmup.ts).
+void warmUp().catch(() => undefined);
 
 // One per isolate, so the refusals it remembers carry from one request to the next.
 let service: ReturnType<typeof createUpdateService> | undefined;

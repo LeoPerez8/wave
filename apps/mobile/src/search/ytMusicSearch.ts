@@ -8,6 +8,7 @@ import {
   ytPlaylistLogItem,
   ytSearchLogLine,
   ytSearchSingleToRead,
+  ytSearchVideoAudioTrack,
   ytSongLogItem,
   type YtSearchLogContext,
   type YtCommunityPlaylist,
@@ -74,7 +75,9 @@ const searchAll = (
             {
               songs: songless
                 ? Effect.succeed({ songs: [] as NativeYtSong[] })
-                : inTurn(query, ytMusic.searchSongs(query), canSend),
+                : inTurn(query, ytMusic.searchSongs(query), canSend).pipe(
+                    Effect.tap((page) => Effect.sync(() => logSongs(query, page.songs))),
+                  ),
               artists: inTurn(query, ytMusic.searchArtists(query), canSend),
               albums: artistsOnly
                 ? Effect.succeed([] as readonly YtArtistAlbum[])
@@ -90,7 +93,18 @@ const searchAll = (
             { concurrency: "unbounded" },
           );
           const { videos } = found;
-          const songs = found.songs.songs;
+          const initial = found.songs.songs;
+          const lookup = ytSearchVideoAudioTrack(query, initial, videos);
+          const songs =
+            lookup === null
+              ? initial
+              : // The official video's audio track Songs left out (#1915), in its turn in the
+                // allowance; a failed search leaves the video in place.
+                yield* inTurn(query, ytMusic.searchSongs(lookup.query), canSend).pipe(
+                  Effect.tap((page) => Effect.sync(() => logSongs(lookup.query, page.songs))),
+                  Effect.map((page) => lookup.resolve(page.songs)),
+                  Effect.orElseSucceed(() => initial),
+                );
           // A song the Songs answer lacks may be on the single named after it (#1955): its page
           // is read before the answer shows, and a failed read leaves the answer as it is.
           const release = ytSearchSingleToRead(query, { songs, videos, albums: found.albums });
@@ -130,6 +144,7 @@ const searchSongsOnly = (query: string, step: (event: YtSectionStep) => void) =>
   askYtMusic((ytMusic) =>
     inTurn(query, ytMusic.searchSongs(query)).pipe(
       Effect.map((found) => {
+        logSongs(query, found.songs);
         step({
           type: "found",
           query,
@@ -170,11 +185,29 @@ type YtSearch = (
   artistsOnly: boolean,
 ) => ReturnType<typeof searchSongsOnly>;
 
+const searchContext = (query: string): YtSearchLogContext => {
+  const language = phoneLanguages()[0];
+  return {
+    query,
+    region: language === undefined ? null : (localeRegion(language) ?? "US"),
+    // Searches go out signed out whatever the account (`YtClient.searched`, #2005).
+    signedIn: false,
+  };
+};
+
+const logSearchLine = (...args: Parameters<typeof ytSearchLogLine>) =>
+  appLog("info", "WaveYtMusic", ytSearchLogLine(...args));
+
+/** Logs each Songs reply under the query it was asked for, before #1915's lookup reorders it. */
+const logSongs = (query: string, songs: readonly NativeYtSong[]) =>
+  logSearchLine("songs", searchContext(query), songs.map(ytSongLogItem));
+
 /**
  * Writes what YT Music answered [query] to the app log, one line per search [kind] asked
- * (Core's `ytSearchLogLine`, #1914): the country YouTube was told, as the native client reads
- * it from the phone's language (`gl`, "US" for a language with no country), and that it went
- * signed out. Kept answers aren't logged again.
+ * besides Songs, which `logSongs` writes as each reply comes (Core's `ytSearchLogLine`, #1914):
+ * the country YouTube was told, as the native client reads it from the phone's language (`gl`,
+ * "US" for a language with no country), and that it went signed out. Kept answers aren't
+ * logged again.
  */
 const logYtSearch = (
   query: string,
@@ -182,21 +215,14 @@ const logYtSearch = (
   artistsOnly: boolean,
   answer: KeptYtSearch,
 ): void => {
-  const language = phoneLanguages()[0];
-  const context: YtSearchLogContext = {
-    query,
-    region: language === undefined ? null : (localeRegion(language) ?? "US"),
-    // Searches go out signed out whatever the account (`YtClient.searched`, #2005).
-    signedIn: false,
-  };
-  const line = (...args: Parameters<typeof ytSearchLogLine>) =>
-    appLog("info", "WaveYtMusic", ytSearchLogLine(...args));
-  if (kind !== "artistsAlbums") line("songs", context, answer.songs.map(ytSongLogItem));
   if (kind === "songs") return;
-  if (answer.videos !== undefined) line("videos", context, answer.videos.map(ytSongLogItem));
-  line("artists", context, answer.artists.map(ytArtistLogItem));
-  if (!artistsOnly) line("albums", context, answer.albums.map(ytAlbumLogItem));
-  if (kind === "all") line("communityPlaylists", context, answer.playlists.map(ytPlaylistLogItem));
+  const context = searchContext(query);
+  if (answer.videos !== undefined)
+    logSearchLine("videos", context, answer.videos.map(ytSongLogItem));
+  logSearchLine("artists", context, answer.artists.map(ytArtistLogItem));
+  if (!artistsOnly) logSearchLine("albums", context, answer.albums.map(ytAlbumLogItem));
+  if (kind === "all")
+    logSearchLine("communityPlaylists", context, answer.playlists.map(ytPlaylistLogItem));
 };
 
 /**

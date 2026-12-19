@@ -268,7 +268,6 @@ describe("Genre mixes' families", () => {
     const known = mixKnownSongs({
       library: library.songs,
       playedRecordingKeys: [],
-      streamed: [],
       playlisted: [],
     });
     const seeds = genreMixSeeds(library);
@@ -563,7 +562,6 @@ describe("A song with several genres", () => {
     const known = mixKnownSongs({
       library: library.songs,
       playedRecordingKeys: [],
-      streamed: [],
       playlisted: [],
     });
     const pools = genreMixSeeds(library).map((seed) =>
@@ -681,7 +679,6 @@ describe("A genre mix", () => {
       known: mixKnownSongs({
         library: library.songs,
         playedRecordingKeys: [],
-        streamed: [],
         playlisted: [],
       }),
       library,

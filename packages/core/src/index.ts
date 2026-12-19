@@ -676,6 +676,8 @@ export type {
   AutoTrackListKind,
 } from "./auto.ts";
 export { LIBRARY_SECTION_SLUGS, sectionSongs } from "./librarySections.ts";
+export { nothingToShow, shownLibrarySections } from "./nothingToShow.ts";
+export type { ListenerHoldings } from "./nothingToShow.ts";
 export type {
   LibrarySectionSlug,
   LibrarySectionSource,
@@ -1638,6 +1640,7 @@ export {
   ytSearchAsksVideos,
   ytSearchQuery,
   ytSearchSingleToRead,
+  ytSearchVideoAudioTrack,
   ytSectionToggle,
   ytSectionView,
   ytSearchArtistReads,
@@ -1661,6 +1664,7 @@ export type {
   YtSectionEvent,
   YtSectionNote,
   YtSectionView,
+  YtVideoAudioTrackSearch,
 } from "./ytSearch.ts";
 export {
   localeRegion,
@@ -2715,12 +2719,21 @@ export type {
 export { discoverMixesSection, savedDiscoverMix } from "./discoverMixesSection.ts";
 export type { DiscoverMixesSection } from "./discoverMixesSection.ts";
 export {
+  VIDEO_ALBUM_COVERS_KEPT,
+  barlessCover,
+  coverVideoId,
   hasArtworkUrl,
+  keepVideoAlbumCover,
+  readVideoAlbumCovers,
   sizedCoverUrls,
+  storedVideoAlbumCovers,
+  streamedCoverShown,
   streamedCoverUrl,
   streamedCoverUrls,
   streamedSongCover,
+  videoCoverUrl,
 } from "./streamedCover.ts";
+export type { VideoAlbumCovers } from "./streamedCover.ts";
 export { advisoryTag, explicitFromAdvisory, isExplicit, showsExplicitBadge } from "./explicit.ts";
 export type { ExplicitFlag } from "./explicit.ts";
 export {
@@ -3079,7 +3092,6 @@ export type {
   MixKnownSources,
   MixPlaylistEntry,
   StreamedPlays,
-  StreamedSong,
 } from "./mixKnownSongs.ts";
 export { starOnlyDownloadsToCancel, ytSongStarred } from "./starDownloads.ts";
 export type { LyricsToSave } from "./onlineLyrics.ts";
@@ -4670,3 +4682,4 @@ export type {
   NativeMenuPlan,
   NativeMenuRow,
 } from "./nativeMenuPlan.ts";
+export { recoveredStreamDates } from "./streamedCounter.ts";

@@ -31,7 +31,7 @@ import { saveFollowReleases } from "./followReleases.ts";
 import { saveFollow } from "./follows.ts";
 import { ensureDefaultRoot, linkEntries, markScanned } from "./libraryQueries.ts";
 import migrations from "./migrations.ts";
-import { noteStreamedSong } from "./mixKnown.ts";
+import { importStream } from "./streamedCounter.ts";
 import { savePlayback } from "./playback.ts";
 import { endPlay, recordPlay, setFavorites } from "./playHistory.ts";
 import { createPlaylist } from "./playlists.ts";
@@ -143,7 +143,7 @@ export interface ReferenceCatalogue {
   readonly playlists: readonly SeedPlaylist[];
   /** Plays as offsets before the seed's time, oldest first. */
   readonly plays: readonly SeedPlay[];
-  /** Videos known only as songs streamed once (`noteStreamedSong`). */
+  /** Videos known only as songs streamed once (`importStream`). */
   readonly notedVideos: readonly number[];
   readonly favorites: readonly number[];
   readonly follows: readonly string[];
@@ -726,12 +726,11 @@ export const seedReferenceLibrary = (
       counted: seedPlay.completed || seedPlay.listenedMs >= 30_000,
       source: "phone",
     };
-    if (video !== null) noteStreamedSong(db, video, startedAt);
     last = { id: recordPlay(db, play, false, video ?? undefined), play };
   }
   if (last !== null) endPlay(db, last.id, last.play);
   for (const index of catalogue.notedVideos)
-    noteStreamedSong(db, catalogue.videos[index]!, now - DAY_MS - (index % 300) * DAY_MS);
+    importStream(db, catalogue.videos[index]!, now - DAY_MS - (index % 300) * DAY_MS);
 
   setFavorites(db, catalogue.favorites.map(trackId), true, now - DAY_MS);
   catalogue.follows.forEach((name, i) => saveFollow(db, { name }, "releases", now - i * DAY_MS));
