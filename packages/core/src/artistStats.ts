@@ -62,7 +62,7 @@ const HOUR_MS = 60 * MINUTE_MS;
 const DAY_MS = 24 * HOUR_MS;
 
 /** How long ago `at` was, from `now`: "just now", "5 minutes ago", "yesterday", "3 weeks ago"… */
-const ago = (at: number, now: number, strings: Catalogue): string => {
+export const playedAgo = (at: number, now: number, strings: Catalogue): string => {
   const elapsed = Math.max(0, now - at);
   const units: readonly (readonly [number, AgoUnit])[] = [
     [365 * DAY_MS, "year"],
@@ -105,7 +105,7 @@ export const artistStats = (input: ArtistStatsInput, strings: Catalogue = en): A
     plays: strings.stats.plays(totals.plays),
     minutesListened: strings.stats.minutesListened(minutesListened),
     songsListened: strings.stats.songsListened(totals.songsListened, songCount),
-    lastPlayed: strings.stats.lastPlayed(ago(totals.lastPlayedAt, input.now, strings)),
+    lastPlayed: strings.stats.lastPlayed(playedAgo(totals.lastPlayedAt, input.now, strings)),
     mostPlayed: rankPlays(
       input.songPlays.filter((song) => songIds.has(song.id)),
       ARTIST_MOST_PLAYED,

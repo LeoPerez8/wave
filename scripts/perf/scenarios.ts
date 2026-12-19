@@ -183,6 +183,7 @@ const PT_BR: Readonly<Record<string, string>> = {
   Appearance: "Aparência",
   "Home options": "Opções do Início",
   "About Wave": "Sobre o Wave",
+  Favorites: "Favoritas",
 };
 
 /** [target] with its label in [locale]; a name that isn't UI text (a song, a playlist) stays. */
@@ -416,6 +417,31 @@ export const SCENARIOS: readonly Scenario[] = [
       },
       { measure: "pop", action: { kind: "tap", target: { desc: "Back" } }, expect: route },
     ],
+    iterations: 10,
+    warmup: 1,
+  },
+  {
+    name: "push-favorites",
+    readOnly: true,
+    byName: true,
+    summary:
+      "Library › Favorites in its saved sort (seed.ts --favorites-sort), to its first rows, and back (#2407).",
+    setup: [{ kind: "tap", target: tab("Library") }],
+    steps: () => pushPop({ text: "Favorites" }),
+    iterations: 10,
+    warmup: 1,
+  },
+  {
+    name: "scroll-favorites",
+    readOnly: true,
+    byName: true,
+    summary:
+      "Flings on Library › Favorites in its saved sort: under Last played its rows and group heads (#2407).",
+    setup: [
+      { kind: "tap", target: tab("Library") },
+      { kind: "tap", target: { text: "Favorites" } },
+    ],
+    steps: () => flings,
     iterations: 10,
     warmup: 1,
   },

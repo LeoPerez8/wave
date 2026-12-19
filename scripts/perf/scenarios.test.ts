@@ -155,6 +155,35 @@ describe("the native-switch baseline's holds and song change (#2246)", () => {
     assert.equal(findScenario("hold-library-row")?.needsLibraryRow, true);
   });
 
+  it("opens Library › Favorites and back, and flings it, in its saved sort (#2407)", () => {
+    const push = findScenario("push-favorites");
+    assert.deepEqual(push?.setup, [{ kind: "tap", target: { desc: "Library" } }]);
+    assert.deepEqual(
+      push?.steps(fixture).map((step) => [step.measure, step.action, step.expect]),
+      [
+        ["push", { kind: "tap", target: { text: "Favorites" } }, { mark: "route" }],
+        ["pop", { kind: "tap", target: { desc: "Back" } }, { mark: "route" }],
+      ],
+    );
+    const scroll = findScenario("scroll-favorites");
+    assert.deepEqual(scroll?.setup, [
+      { kind: "tap", target: { desc: "Library" } },
+      { kind: "tap", target: { text: "Favorites" } },
+    ]);
+    assert.deepEqual(
+      scroll?.steps(fixture).map((step) => step.action),
+      [
+        { kind: "fling", direction: "up" },
+        { kind: "fling", direction: "down" },
+      ],
+    );
+    for (const scenario of [push, scroll]) {
+      assert.equal(scenario?.readOnly, true);
+      assert.equal(scenario?.byName, true);
+    }
+    assert.deepEqual(localTarget({ text: "Favorites" }, "pt-BR"), { text: "Favoritas" });
+  });
+
   it("changes the song, unmeasured, just before each measured Now Playing open", () => {
     const steps = findScenario("now-playing-skipped")?.steps(fixture) ?? [];
     assert.deepEqual(

@@ -85,7 +85,7 @@ export const bench: FastAgainBench = {
         "countedListening",
         "artistPhotoLookups",
         "listArtistPhotos",
-        "streamedSongs",
+        "mixStreamedPlays",
         "playlistedSongs",
         "knownVideos",
         "candidateCatalog",

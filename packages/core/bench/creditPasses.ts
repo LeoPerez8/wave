@@ -104,7 +104,8 @@ const yt = (x: number): YtAlbumSong => ({
   artworkUrl: null,
   explicit: false,
 });
-const streamed = Array.from({ length: 3_000 }, (_, x) => ({
+const streamedPlays = Array.from({ length: 3_000 }, (_, x) => ({
+  recordingKey: null,
   song: yt(x),
   plays: 1 + (x % 7),
   firstPlayedAt: x,
@@ -124,7 +125,7 @@ time("Artist mix: known songs + familiar pool", () => {
   const known = mixKnownSongs({
     library: songs,
     playedRecordingKeys: [],
-    streamed,
+    streamedPlays,
     playlisted: [],
   });
   discoverMixFamiliarPool(

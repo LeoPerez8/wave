@@ -100,7 +100,7 @@ describe("The song playing once Now Playing's Download deleted its file", () => 
       artists: ["Artist", "Other"],
       album: "Album",
       durationMs: 200_000,
-      artworkUrl: "https://i.ytimg.com/vi/abc/hqdefault.jpg",
+      artworkUrl: "https://i.ytimg.com/vi/abc/mqdefault.jpg",
       explicit: true,
     });
   });
@@ -110,7 +110,7 @@ describe("The song playing once Now Playing's Download deleted its file", () => 
     assert.equal(entry.source, "stream");
     assert.deepEqual(streamedAfterDelete("7", track, on), {
       ...(entry.source === "stream" ? entry.song : null),
-      artworkUrl: "https://i.ytimg.com/vi/abc/hqdefault.jpg",
+      artworkUrl: "https://i.ytimg.com/vi/abc/mqdefault.jpg",
     });
   });
 

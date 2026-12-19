@@ -19,7 +19,7 @@ import {
 
 import { Artwork } from "@/catalog/Artwork";
 import { artworkUri } from "@wave/client/artworkUri";
-import { CELL, grid } from "@/catalog/grid";
+import { CELL, lyricRowHeight } from "@/catalog/grid";
 import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 import { FOOTNOTE_SIZE } from "@/components/textVariants";
@@ -40,9 +40,6 @@ const titleLine = (text: string, style?: TextStyle) => (
     {text}
   </Text>
 );
-
-/** A lyric result row's height: a song row with its matched line under it. */
-export const LYRIC_ROW_HEIGHT = grid.row + CELL * 2;
 
 /** An Inter character's average width in em, for Footnote text. */
 const CHARACTER_WIDTH = 0.52;
@@ -116,14 +113,15 @@ export function LyricResultRow({
     cursor = range.end;
   }
   if (cursor < hit.line.length) parts.push({ text: hit.line.slice(cursor), highlighted: false });
+  const height = lyricRowHeight(fontScale);
   return (
     // The time is a button of its own beside the row, so TalkBack reaches both.
-    <View className="flex-row items-center" style={{ height: LYRIC_ROW_HEIGHT }}>
+    <View className="flex-row items-center" style={{ height }}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`${title}, ${artist}. ${hit.line}`}
         className="flex-1 flex-row items-center"
-        style={{ height: LYRIC_ROW_HEIGHT, gap: CELL * 1.5 }}
+        style={{ height, gap: CELL * 1.5 }}
         onPress={selecting ? ignore : onPress}
         onLongPress={selecting ? ignore : () => openMixedSongActions(song)}
       >
@@ -142,7 +140,9 @@ export function LyricResultRow({
           </Text>
         </View>
       </Pressable>
-      {timeMs !== null && <LyricTime timeMs={timeMs} selecting={selecting} onPress={onPlayFrom} />}
+      {timeMs !== null && (
+        <LyricTime timeMs={timeMs} height={height} selecting={selecting} onPress={onPlayFrom} />
+      )}
     </View>
   );
 }
@@ -154,10 +154,13 @@ export function LyricResultRow({
  */
 function LyricTime({
   timeMs,
+  height,
   selecting,
   onPress,
 }: {
   timeMs: number;
+  /** The row's height, which the button fills so its target is the row's. */
+  height: number;
   selecting: boolean;
   onPress: (timeMs: number) => void;
 }) {
@@ -173,7 +176,7 @@ function LyricTime({
       disabled={selecting}
       onPress={() => onPress(timeMs)}
       style={{
-        height: LYRIC_ROW_HEIGHT,
+        height,
         paddingLeft: CELL,
         paddingRight: CELL,
         marginRight: -CELL,
@@ -211,13 +214,14 @@ export function GeniusLyricResultRow({
 }) {
   const { strings } = useLocalisation();
   const tertiary = useThemeColor("tertiary");
+  const { fontScale } = useWindowDimensions();
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={strings.playbackText.geniusLyricsResult(hit.title, hit.artist)}
       className="flex-row items-center"
       accessibilityState={{ busy: pending }}
-      style={{ height: LYRIC_ROW_HEIGHT, gap: CELL * 1.5 }}
+      style={{ height: lyricRowHeight(fontScale), gap: CELL * 1.5 }}
       onPress={selecting ? ignore : onPress}
       onLongPress={selecting ? ignore : () => openGeniusHitActions(hit)}
     >

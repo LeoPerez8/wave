@@ -38,7 +38,6 @@ test("mix, graph and taste pages seek past a cursor with indexed projection look
       ["mixArtistsPage", 128, "a"],
       ["mixCreditPage", 128, "pt"],
       ["mixHistoryPage", 128, "play_events"],
-      ["mixStreamedPage", 128, "streamed_songs"],
       ["mixStreamedPlaysPage", 128, "streamed_totals"],
       ["mixCreditNamesPage", 128, "t"],
       ["mixPlaylistedPage", 128, "pi"],
@@ -65,7 +64,7 @@ test("mix, graph and taste pages seek past a cursor with indexed projection look
         assert.ok(
           query.plan.every(
             (step) =>
-              !/^SCAN (?:tracks|artists|albums|track_artists|album_artists|deleted_track_artists|play_events|play_totals|streamed_songs|playlist_items|playlists)\b/.test(
+              !/^SCAN (?:tracks|artists|albums|track_artists|album_artists|deleted_track_artists|play_events|play_totals|playlist_items|playlists)\b/.test(
                 step,
               ),
           ),
@@ -162,7 +161,6 @@ test("daily mix reads preserve complete Library order/credits/genres and all-tim
     const known = mixKnownSongs({
       library: expected.songs,
       playedRecordingKeys: runTestSync(store.playedRecordingKeys),
-      streamed: runTestSync(store.streamedSongs),
       playlisted: runTestSync(store.playlistedSongs),
     });
     assert.deepEqual(traced.result.known.nonD, known.nonD);

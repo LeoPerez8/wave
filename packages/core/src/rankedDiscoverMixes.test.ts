@@ -45,7 +45,9 @@ const library = { artists: [{ id: 1, name: "Portishead" }], songs: [] };
 const known = mixKnownSongs({
   library: [],
   playedRecordingKeys: [],
-  streamed: [{ song: song("p0", "Portishead"), plays: 1, firstPlayedAt: 0 }],
+  streamedPlays: [
+    { song: song("p0", "Portishead"), recordingKey: null, plays: 1, firstPlayedAt: 0 },
+  ],
   playlisted: [],
 });
 

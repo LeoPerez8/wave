@@ -661,6 +661,26 @@ export const WHOLE_LIBRARY: Record<string, WholeLibraryException> = {
   },
 };
 export const OPENING_REQUESTS: Record<string, Exception> = {
+  "catalog/videoAlbumCovers.ts#useVideoAlbumCoverOf": {
+    kind: "opening",
+    reason:
+      "A cover view drawing a video's thumbnail asks once for the square cover of the album the video is filed under (#2451): the watch page, then the album page (shared with album screens). Lookups run one at a time, newest first, each after the screen settles and on a free turn; at most 24 wait, and each checks YT Music, settlement and Android connectivity as it starts and before the album read. A video's answer is kept, so it's never asked again.",
+    deferred: {
+      settlement: "screen",
+      connectivity: "android",
+      tests: ["apps/mobile/src/catalog/videoAlbumCoverLookups.test.ts"],
+    },
+  },
+  "ytmusic/DownloadGroupControls.tsx#toggleDownloadGroup": {
+    kind: "gesture",
+    reason:
+      "A tap on a download group's Pause or Resume (its controls, a page's menu or a playlist row's menu) resumes its downloads, whose queue may then search a song's recording; drawing the controls asks nothing.",
+  },
+  "nowPlaying/playingSong.ts#deletePlayingSong": {
+    kind: "gesture",
+    reason:
+      "A chosen Delete on the playing song (Now Playing's Download, a song menu's Delete) may stream it instead and cache its cover; opening the menu asks nothing.",
+  },
   "search/ytMusicSearch.ts#searchSongsOnly": {
     kind: "opening",
     reason:

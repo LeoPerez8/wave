@@ -4,12 +4,7 @@
  * thread (#1348, #1351): the readers below without `Page` give the same rows
  * in the same order as every page of their page reader.
  */
-import {
-  readStoredGenres,
-  readPlaylistEntrySong,
-  readPlaylistYtSong,
-  type YtAlbumSong,
-} from "@wave/core";
+import { readStoredGenres, readPlaylistEntrySong, type YtAlbumSong } from "@wave/core";
 import { sql, type SQL } from "drizzle-orm";
 import { chunks } from "./chunks.ts";
 import { readCredits } from "./credits.ts";
@@ -223,22 +218,6 @@ export const mixPlayedRecordingKeys = (db: LibraryDatabase): string[] =>
     )
     .map((row) => row.key);
 
-const streamedRow = pageRows(
-  (row: { cursor: number; song: string; plays: number; firstPlayedAt: number }) => {
-    const song = readPlaylistYtSong(row.song);
-    return song === null ? [] : [{ song, plays: row.plays, firstPlayedAt: row.firstPlayedAt }];
-  },
-);
-export const mixStreamedPage = (db: LibraryDatabase, after: number, limit: Rows = 128) =>
-  readPage(
-    db,
-    limit,
-    sql`SELECT rowid AS cursor, song, plays, first_played_at AS firstPlayedAt
-      FROM streamed_songs WHERE rowid > ${after} ORDER BY rowid`,
-    streamedRow,
-  );
-/** Every song streamed before streamed plays were recorded, as `mixStreamedPage` pages them. */
-export const mixStreamed = (db: LibraryDatabase) => mixStreamedPage(db, 0, null).rows;
 /** One video's streamed plays under one recording key, as `streamed_totals` keeps them. */
 export interface MixStreamedPlays {
   readonly videoId: string;

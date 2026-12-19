@@ -214,14 +214,37 @@ export const answeredTourSql =
   ";";
 
 /** The root shell command that writes [answeredTourSql] into [pkg]'s key-value store. */
+/**
+ * Favorites' sorts a seed can save (`--favorites-sort`), as Core's `writeSongSort` writes them
+ * under `settings.songSort.favorites`. A build that doesn't offer one reads its default instead.
+ */
+export const FAVORITES_SORTS = {
+  "date-favorited": { key: "starred", descending: true },
+  "last-played-oldest": { key: "lastPlayed", descending: false },
+  "last-played-newest": { key: "lastPlayed", descending: true },
+} as const;
+export type FavoritesSort = keyof typeof FAVORITES_SORTS;
+
+export const isFavoritesSort = (name: string): name is FavoritesSort =>
+  Object.hasOwn(FAVORITES_SORTS, name);
+
+/**
+ * [sort]'s value as an SQL expression: the shell command is double-quoted, so the JSON's quotes
+ * are spelled out with `char(34)`.
+ */
+const favoritesSortSql = (sort: FavoritesSort): string =>
+  `replace('${JSON.stringify(FAVORITES_SORTS[sort]).replaceAll('"', "~")}', '~', char(34))`;
+
 export const seedAnsweredTour = ({
   pkg,
   fullGlass,
   qaTabs,
+  favoritesSort,
 }: {
   pkg: string;
   fullGlass?: boolean;
   qaTabs?: boolean;
+  favoritesSort?: FavoritesSort;
 }): string => {
   // A weak verdict can otherwise change the effects between scenarios on the same install.
   const effects = fullGlass
@@ -230,5 +253,9 @@ export const seedAnsweredTour = ({
   const tabs = qaTabs
     ? " INSERT OR REPLACE INTO storage (key,value) VALUES ('settings.tabBar','index,library,playlists,artists,search');"
     : "";
-  return `sqlite3 /data/data/${pkg}/files/SQLite/${KEY_VALUE_STORE} "${answeredTourSql}${effects}${tabs}"`;
+  const sort =
+    favoritesSort === undefined
+      ? ""
+      : ` INSERT OR REPLACE INTO storage (key,value) VALUES ('settings.songSort.favorites',${favoritesSortSql(favoritesSort)});`;
+  return `sqlite3 /data/data/${pkg}/files/SQLite/${KEY_VALUE_STORE} "${answeredTourSql}${effects}${tabs}${sort}"`;
 };

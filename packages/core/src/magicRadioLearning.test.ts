@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  parseMagicSession,
+  magicSignal,
   completeMagicRadioBatch,
   djArtistTile,
   magicBatchRadios,
@@ -113,4 +115,101 @@ test("completing a batch records queue ids and video aliases, preserves learning
   const empty = completeMagicRadioBatch(session, [candidate("used")], []);
   assert.deepEqual(empty.trackIds, []);
   assert.equal(empty.session, session);
+});
+
+test("a session remembers versions across batches and restarts, but allows covers and fresh sessions", () => {
+  const first = completeMagicRadioBatch(started(), [candidate("Ride", "stream", "Pilots")], []);
+  const versions = [
+    "Live",
+    "Remix",
+    "Acoustic",
+    "Sped Up",
+    "Slowed",
+    "Lyric Video",
+    "Lyrics Video",
+  ].map((note) => candidate("Ride - " + note, "stream", "Guest & Pilots"));
+  const cover = candidate("Ride (Live)", "stream", "Other");
+  const restored = parseMagicSession(JSON.parse(JSON.stringify(first.session)))!;
+  assert.deepEqual(completeMagicRadioBatch(restored, [...versions, cover], []).trackIds, [
+    cover.trackId,
+  ]);
+  assert.deepEqual(completeMagicRadioBatch(started(), versions.slice(0, 1), []).trackIds, [
+    "yt:Ride - Live",
+  ]);
+});
+
+test("the original wins across ranked pools, and a Library song protects the next batch", () => {
+  const live = candidate("Ride (Live)", "stream", "Pilots");
+  const original = { ...candidate("Ride", "library", "Pilots"), song: null, title: "Ride" };
+  const batch = completeMagicRadioBatch(started(), [live], [original]);
+  assert.deepEqual(batch.trackIds, ["Ride"]);
+  assert.deepEqual(completeMagicRadioBatch(batch.session, [live], []).trackIds, []);
+});
+
+test("the seed is protected even when the video id changes", () => {
+  assert.deepEqual(
+    completeMagicRadioBatch(started(), [candidate("Seed - Demo", "stream", "Seed")], []).trackIds,
+    [],
+  );
+});
+
+test("a fallback cannot add a second version of a primary pick", () => {
+  const live = candidate("Ride (Live)", "stream", "Pilots");
+  const original = candidate("Ride", "stream", "Pilots");
+  const batch = completeMagicRadioBatch(started(), [live], [], () => ({
+    seed: [original],
+    liked: [],
+  }));
+  assert.deepEqual(batch.trackIds, [live.trackId]);
+});
+
+test("within one ranked pool the original wins over a longer version ranked above it", () => {
+  const live = candidate("Ride (Live)", "stream", "Pilots");
+  const longLive = { ...live, song: { ...live.song!, durationMs: 420000 } };
+  const original = candidate("Ride", "stream", "Pilots");
+  assert.deepEqual(completeMagicRadioBatch(started(), [longLive, original], []).trackIds, [
+    original.trackId,
+  ]);
+});
+
+test("a Library seed's artist matches the same artist credited on YouTube Music", () => {
+  for (const artist of ["AC/DC", "Florence + The Machine", "Tyler, The Creator"]) {
+    const session = startMagicQueue(
+      { kind: "track", id: "seed", title: "Ride" },
+      [
+        {
+          trackId: "seed",
+          title: "Ride",
+          artists: [magicArtistKey(artist)],
+          genre: null,
+          style: null,
+        },
+      ],
+      { id: "session", random: () => 0, ytShare: 0.6 },
+    )!.session;
+    const live = candidate("Ride (Live)", "stream", artist);
+    assert.deepEqual(completeMagicRadioBatch(session, [live], []).trackIds, [], artist);
+  }
+});
+
+test("a played song's artist radio doesn't stand for the song", () => {
+  const played = magicSignal(started(), {
+    kind: "favorite",
+    song: {
+      trackId: "yt:x",
+      title: "Ride",
+      artists: [magicArtistKey("Pilots")],
+      genre: null,
+      style: null,
+    },
+    radio: {
+      id: "artist:pilots",
+      title: "Pilots",
+      artists: ["Pilots"],
+      durationMs: null,
+      kind: "artist",
+    },
+  });
+  const named = candidate("Pilots", "stream", "Pilots");
+  assert.deepEqual(completeMagicRadioBatch(played, [named], []).trackIds, [named.trackId]);
 });
