@@ -1,6 +1,6 @@
-process.env.TZ = "America/Sao_Paulo";
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { testInSaoPaulo as test } from "./testRecapZone.ts";
+
 import {
   availableRecaps,
   createKeptRecapAvailability,
