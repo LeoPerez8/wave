@@ -522,7 +522,11 @@ const weekOf = (id: MadeForYouId, now: number) => {
  * from. A Throwbacks step's names its week at [now] ("Week of 16–22 Dec
  * 2025"), each end with its year when it isn't [now]'s.
  */
-export const madeForYouSummary = (id: MadeForYouId, strings: Catalogue, now: number): string => {
+export const madeForYouSummary = (
+  id: MadeForYouId,
+  strings: Catalogue,
+  now: number = Date.now(),
+): string => {
   const week = weekOf(id, now);
   if (week === null)
     return strings.madeForYou.summary[NAME_KEYS[id as Exclude<MadeForYouId, ThrowbackId>]];
@@ -539,7 +543,11 @@ export const madeForYouSummary = (id: MadeForYouId, strings: Catalogue, now: num
 };
 
 /** Why a playlist is empty, in one sentence; a Throwbacks step's names its week at [now]. */
-export const madeForYouEmpty = (id: MadeForYouId, strings: Catalogue, now: number): string => {
+export const madeForYouEmpty = (
+  id: MadeForYouId,
+  strings: Catalogue,
+  now: number = Date.now(),
+): string => {
   const week = weekOf(id, now);
   if (week === null)
     return strings.madeForYou.empty[NAME_KEYS[id as Exclude<MadeForYouId, ThrowbackId>]];
