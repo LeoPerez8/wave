@@ -5,7 +5,7 @@
  * length, as an LRC file would. One song stays plain, the one not re-read yet. Nothing here
  * reaches the snapshot file, and no lyric text is invented.
  */
-import { formatDuration, normalizeSearchText } from "@wave/core";
+import { normalizeSearchText } from "@wave/core";
 
 import type { CanvasScenario } from "./scenarios";
 import { waitForControl } from "./waitFor";
@@ -60,9 +60,10 @@ const commonWord = (rows: readonly Indexed[]): string => {
 
 /**
  * Times the indexed lyrics in this page's database ([reread]: all of them, or all but the one
- * with the most lines) and answers the query to search for.
+ * with the most lines) and answers the query to search for. An empty database (CI's smoke test)
+ * has no lyrics to search: it answers null, and the scenario keeps Search as it opens.
  */
-const seedLyricTimes = async (reread: "all" | "allButOne" | "none"): Promise<string> => {
+const seedLyricTimes = async (reread: "all" | "allButOne" | "none"): Promise<string | null> => {
   // Loaded on use: the registry's test reads the scenarios without the canvas's database.
   const { canvasDatabase } = await import("./canvasDatabase");
   const { lyricsSearchIndex, tracks } = await import("@wave/client/db/schema");
@@ -78,6 +79,7 @@ const seedLyricTimes = async (reread: "all" | "allButOne" | "none"): Promise<str
     .innerJoin(tracks, eq(tracks.id, lyricsSearchIndex.trackId))
     .all()
     .filter((row) => row.lyrics.trim() !== "" && !row.lyrics.trimStart().startsWith("["));
+  if (rows.length === 0) return null;
   const query = commonWord(rows);
   const plain =
     reread === "allButOne"
@@ -172,7 +174,9 @@ export const LYRIC_TIME_SCENARIOS: readonly CanvasScenario[] = [
     route: "/search",
     target: null,
     open: async () => {
-      await searchLyrics(await seedLyricTimes("allButOne"));
+      const query = await seedLyricTimes("allButOne");
+      if (query === null) return;
+      await searchLyrics(query);
       await timeShown();
     },
   },
@@ -181,7 +185,10 @@ export const LYRIC_TIME_SCENARIOS: readonly CanvasScenario[] = [
     shows: "Search's Lyrics results right after the update: no song re-read, no times yet.",
     route: "/search",
     target: null,
-    open: async () => searchLyrics(await seedLyricTimes("none")),
+    open: async () => {
+      const query = await seedLyricTimes("none");
+      if (query !== null) await searchLyrics(query);
+    },
   },
   {
     name: "search-lyrics-selecting",
@@ -190,6 +197,7 @@ export const LYRIC_TIME_SCENARIOS: readonly CanvasScenario[] = [
     target: null,
     open: async () => {
       const query = await seedLyricTimes("allButOne");
+      if (query === null) return;
       const { openSearch } = await import("@/search/queryRequest");
       openSearch(query);
       (await waitFor(() => document.querySelector<HTMLInputElement>("input"))).blur();
@@ -209,7 +217,9 @@ export const LYRIC_TIME_SCENARIOS: readonly CanvasScenario[] = [
     route: "/search",
     target: null,
     open: async () => {
-      await searchLyrics(await seedLyricTimes("allButOne"));
+      const query = await seedLyricTimes("allButOne");
+      if (query === null) return;
+      await searchLyrics(query);
       const { queueState } = await import("@/playback/Queue");
       const { currentEntry } = await import("@wave/core");
       const before = currentEntry(queueState.get())?.trackId;
@@ -218,6 +228,3 @@ export const LYRIC_TIME_SCENARIOS: readonly CanvasScenario[] = [
     },
   },
 ];
-
-/** The time a scenario's button shows, for the gallery's notes. */
-export const lyricTimeLabel = formatDuration;
