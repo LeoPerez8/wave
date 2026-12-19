@@ -12,7 +12,6 @@ import {
   magicSessionIsJam,
   type MagicArtistKey,
   type MagicSession,
-  type MagicSongRadioSeed,
 } from "./magicQueue.ts";
 import type { YtAlbumSong } from "./ytDiscover.ts";
 import { hasVersionNote, recordingMatches, recordingMatchTitle, ytTrackId } from "./ytMusic.ts";
