@@ -177,8 +177,11 @@ export const fixReplacementDuplicate = (
 export interface MovedHistory {
   /** The Track that handed it over. */
   readonly from: number;
-  /** Songs the hand-over starred (none was before). */
-  readonly starred: readonly number[];
+  /**
+   * Songs the hand-over starred (none was live before), with the date of the star they had
+   * once and lost (null: never starred), which the undo puts back.
+   */
+  readonly starred: readonly { readonly songId: number; readonly addedAt: number | null }[];
   /** Its plays, now the kept Track's. */
   readonly plays: readonly number[];
   /** Its playlist entries, now naming the kept Track. */
@@ -201,7 +204,7 @@ const mergeHistory = (
   now: number,
 ): MovedHistory => {
   const { favorites, playEvents, playlistItems, songStars } = schema;
-  let starred: number[] = [];
+  let starred: { songId: number; addedAt: number | null }[] = [];
   if (merge.star) {
     const addedAt =
       tx
@@ -211,15 +214,24 @@ const mergeHistory = (
         .get()?.addedAt ?? now;
     // The kept file's song takes the star (`stars.ts`): the same song when both are linked as one.
     const songs = songsOfTracks(tx, [to]);
-    const live = new Set(
+    const had = new Map(
       tx
-        .select({ songId: songStars.songId })
+        .select({
+          songId: songStars.songId,
+          addedAt: songStars.addedAt,
+          deleted: songStars.deleted,
+        })
         .from(songStars)
-        .where(and(inArray(songStars.songId, songs), eq(songStars.deleted, false)))
+        .where(inArray(songStars.songId, songs))
         .all()
-        .map((star) => star.songId),
+        .map((star) => [star.songId, star]),
     );
-    starred = songs.filter((song) => !live.has(song));
+    // A live star keeps its date (`starSongs`); a lost one's date is rewritten, so it's kept.
+    starred = songs.flatMap((songId) => {
+      const star = had.get(songId);
+      if (star !== undefined && !star.deleted) return [];
+      return [{ songId, addedAt: star?.addedAt ?? null }];
+    });
     starSongs(tx, songs, true, now, addedAt);
   }
   let plays: number[] = [];
@@ -316,7 +328,8 @@ export const mergeDuplicateGroups = (
 /**
  * Puts back what `mergeDuplicateGroups` moved ([moved]), when Android kept the files: the plays
  * and playlist entries name their own Track again (the removed ones live again), and a song the
- * merge starred is unstarred.
+ * merge starred is unstarred, with the date of the star it once had. One transaction: all of it
+ * or nothing.
  */
 export const undoDuplicateMerges = (
   db: LibraryDatabase,
@@ -324,7 +337,7 @@ export const undoDuplicateMerges = (
   now: number,
 ): void =>
   db.transaction((tx) => {
-    const { playEvents, playlistItems } = schema;
+    const { playEvents, playlistItems, songStars } = schema;
     // The last hand-over first, so each row ends as it was before the first.
     for (const history of [...moved].reverse()) {
       for (const some of chunks(history.plays))
@@ -345,6 +358,16 @@ export const undoDuplicateMerges = (
             })
             .where(inArray(playlistItems.id, some))
             .run();
-      if (history.starred.length > 0) starSongs(tx, history.starred, false, now);
+      if (history.starred.length > 0) {
+        starSongs(
+          tx,
+          history.starred.map((star) => star.songId),
+          false,
+          now,
+        );
+        for (const { songId, addedAt } of history.starred)
+          if (addedAt !== null)
+            tx.update(songStars).set({ addedAt }).where(eq(songStars.songId, songId)).run();
+      }
     }
   });
