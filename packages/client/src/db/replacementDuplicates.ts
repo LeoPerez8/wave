@@ -7,6 +7,7 @@
 import { UNKNOWN_ALBUM, type DuplicateCheckFile, type DuplicateMerge } from "@wave/core";
 import { and, eq, inArray, isNotNull, sql } from "drizzle-orm";
 
+import { chunks } from "./chunks.ts";
 import { readCredits, type CreditSplits } from "./credits.ts";
 import type { LibraryDatabase } from "./database.ts";
 import { recordFileDeletions } from "./fileDeletions.ts";
@@ -172,10 +173,25 @@ export const fixReplacementDuplicate = (
   });
 };
 
+/** What one Track's hand-over moved, by row, so it can be put back exactly. */
+export interface MovedHistory {
+  /** The Track that handed it over. */
+  readonly from: number;
+  /** Songs the hand-over starred (none was before). */
+  readonly starred: readonly number[];
+  /** Its plays, now the kept Track's. */
+  readonly plays: readonly number[];
+  /** Its playlist entries, now naming the kept Track. */
+  readonly repointed: readonly number[];
+  /** Its playlist entries that left a playlist already holding the kept Track. */
+  readonly removed: readonly number[];
+}
+
 /**
  * Track [from] hands Track [to] its history ([merge]). Its entries keep their
  * ids on every phone: moved ones name [to] from now on, removed ones go as
  * tombstones naming [to], so they outlive [from] and the account drops them too.
+ * Returns what moved, row by row.
  */
 const mergeHistory = (
   tx: LibraryDatabase,
@@ -183,8 +199,9 @@ const mergeHistory = (
   from: number,
   merge: DuplicateMerge,
   now: number,
-): void => {
-  const { favorites, playEvents, playlistItems } = schema;
+): MovedHistory => {
+  const { favorites, playEvents, playlistItems, songStars } = schema;
+  let starred: number[] = [];
   if (merge.star) {
     const addedAt =
       tx
@@ -193,24 +210,141 @@ const mergeHistory = (
         .where(eq(favorites.trackId, from))
         .get()?.addedAt ?? now;
     // The kept file's song takes the star (`stars.ts`): the same song when both are linked as one.
-    starSongs(tx, songsOfTracks(tx, [to]), true, now, addedAt);
+    const songs = songsOfTracks(tx, [to]);
+    const live = new Set(
+      tx
+        .select({ songId: songStars.songId })
+        .from(songStars)
+        .where(and(inArray(songStars.songId, songs), eq(songStars.deleted, false)))
+        .all()
+        .map((star) => star.songId),
+    );
+    starred = songs.filter((song) => !live.has(song));
+    starSongs(tx, songs, true, now, addedAt);
   }
-  if (merge.movePlays)
+  let plays: number[] = [];
+  if (merge.movePlays) {
+    plays = tx
+      .select({ id: playEvents.id })
+      .from(playEvents)
+      .where(eq(playEvents.trackId, from))
+      .all()
+      .map((play) => play.id);
     tx.update(playEvents).set({ trackId: to }).where(eq(playEvents.trackId, from)).run();
+  }
   const entriesIn = (playlists: readonly number[]) =>
     and(
       eq(playlistItems.trackId, from),
       eq(playlistItems.deleted, false),
       inArray(playlistItems.playlistId, [...playlists]),
     );
-  if (merge.repoint.length > 0)
+  const idsIn = (playlists: readonly number[]): number[] =>
+    playlists.length === 0
+      ? []
+      : tx
+          .select({ id: playlistItems.id })
+          .from(playlistItems)
+          .where(entriesIn(playlists))
+          .all()
+          .map((entry) => entry.id);
+  const repointed = idsIn(merge.repoint);
+  const removed = idsIn(merge.remove);
+  for (const some of chunks(repointed))
     tx.update(playlistItems)
       .set({ trackId: to, ...stamped(playlistItems, now) })
-      .where(entriesIn(merge.repoint))
+      .where(inArray(playlistItems.id, some))
       .run();
-  if (merge.remove.length > 0)
+  for (const some of chunks(removed))
     tx.update(playlistItems)
       .set({ trackId: to, deleted: true, ...stamped(playlistItems, now) })
-      .where(entriesIn(merge.remove))
+      .where(inArray(playlistItems.id, some))
       .run();
+  return { from, starred, plays, repointed, removed };
 };
+
+/** A duplicate group as Library Health resolves it (Core's `bestCopy`), as the page read it. */
+export interface DuplicateGroupToMerge {
+  /** The copy that stays: it takes every other copy's history. */
+  readonly keep: CheckedTrack;
+  /** Each copy that goes, with what it hands over (null: nothing). */
+  readonly drop: readonly { readonly copy: CheckedTrack; readonly merge: DuplicateMerge | null }[];
+}
+
+/** What `mergeDuplicateGroups` did: the groups it merged (by index) and how to undo it. */
+export interface DuplicateGroupsMerged {
+  readonly merged: readonly number[];
+  readonly moved: readonly MovedHistory[];
+}
+
+/**
+ * Library Health's Keep the Best, before Android is asked to trash the copies that go: in one
+ * transaction, each copy that goes hands the one that stays its plays, star and playlist
+ * entries, as Core planned it (`DuplicateMerge`). A group whose copies are gone, on another
+ * file, or starred or in playlists other than the page read them is left as it is (not in
+ * `merged`). Nothing leaves the Library here: `undoDuplicateMerges` puts every row back.
+ */
+export const mergeDuplicateGroups = (
+  db: LibraryDatabase,
+  groups: readonly DuplicateGroupToMerge[],
+  now: number,
+): DuplicateGroupsMerged =>
+  db.transaction((tx) => {
+    const t = schema.tracks;
+    const asRead = (track: CheckedTrack): boolean => {
+      const found = tx
+        .select({ favorite: starred, playlists: playlistIds })
+        .from(t)
+        .where(and(eq(t.id, track.id), eq(t.path, track.path)))
+        .get();
+      return (
+        found !== undefined &&
+        Boolean(found.favorite) === track.favorite &&
+        readIds(found.playlists).join() === sortedIds(track.playlists).join()
+      );
+    };
+    const merged: number[] = [];
+    const moved: MovedHistory[] = [];
+    groups.forEach((group, index) => {
+      if (!asRead(group.keep) || !group.drop.every((d) => asRead(d.copy))) return;
+      merged.push(index);
+      for (const { copy, merge } of group.drop)
+        if (merge !== null) moved.push(mergeHistory(tx, group.keep.id, copy.id, merge, now));
+    });
+    return { merged, moved };
+  });
+
+/**
+ * Puts back what `mergeDuplicateGroups` moved ([moved]), when Android kept the files: the plays
+ * and playlist entries name their own Track again (the removed ones live again), and a song the
+ * merge starred is unstarred.
+ */
+export const undoDuplicateMerges = (
+  db: LibraryDatabase,
+  moved: readonly MovedHistory[],
+  now: number,
+): void =>
+  db.transaction((tx) => {
+    const { playEvents, playlistItems } = schema;
+    // The last hand-over first, so each row ends as it was before the first.
+    for (const history of [...moved].reverse()) {
+      for (const some of chunks(history.plays))
+        tx.update(playEvents)
+          .set({ trackId: history.from })
+          .where(inArray(playEvents.id, some))
+          .run();
+      for (const [ids, deleted] of [
+        [history.repointed, null],
+        [history.removed, false],
+      ] as const)
+        for (const some of chunks(ids))
+          tx.update(playlistItems)
+            .set({
+              trackId: history.from,
+              ...(deleted === null ? {} : { deleted }),
+              ...stamped(playlistItems, now),
+            })
+            .where(inArray(playlistItems.id, some))
+            .run();
+      if (history.starred.length > 0) starSongs(tx, history.starred, false, now);
+    }
+  });

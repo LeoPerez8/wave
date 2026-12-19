@@ -11,8 +11,8 @@ import {
   NO_HEALTH_RUN,
   bestCopy,
   coverAlbums,
-  formatStorageSize,
-  freedBytes,
+  duplicatesResolved,
+  duplicatesToTrash,
   healthAfterChange,
   healthFixStarted,
   healthMark,
@@ -27,10 +27,12 @@ import {
   type HealthRunState,
   type HealthSong,
   type LibraryHealth,
+  type TrashAnswer,
 } from "@wave/core";
 import * as Effect from "effect/Effect";
 import { useSyncExternalStore } from "react";
 import type { AlbumRow, SongRow } from "@wave/client";
+import type { DuplicateGroupsMerged } from "@wave/client/db/replacementDuplicates";
 
 import { makeExternalStore } from "@wave/client/externalStore";
 import { whenFree } from "@/lib/backgroundWork";
@@ -38,8 +40,9 @@ import { persistedSetting } from "@/lib/persistedSetting";
 import { appLog } from "@/log/appLog";
 import { currentLocalisation } from "@/localisation/localisation";
 import { showToast } from "@/overlay/toast";
-import { connectivityNow, subscribeConnectivity } from "@/native/waveNative";
+import { WaveNative, connectivityNow, subscribeConnectivity } from "@/native/waveNative";
 
+import { leaveLibrary } from "./deleteSongs";
 import { fixSongs, fixSongsRun, onFixSongsRunEnd } from "./findLyricsAndGenre";
 import { onLibraryChange, onScanFinished } from "./libraryChanges";
 import { scanState } from "./LibraryScan";
@@ -448,34 +451,66 @@ export const keepCopy = (groupFirstId: number, id: number): void =>
 export { fixSongsRun };
 
 /**
- * Asks Android to move [paths] to the trash, with the system's own confirmation
- * (`MediaStore.createTrashRequest`, the path Remove from Library takes): true when allowed.
- * The native request is a ticket of its own; this proposal answers at the edge, so the canvas
- * shows both outcomes (`trashAnswer`).
+ * Asks Android to move [paths] to its trash, with the system's own confirmation
+ * (`WaveNative.trashFiles`, `MediaStore.createTrashRequest`). The canvas answers it here for its
+ * scenarios, since the browser has no Android to ask.
  */
-export const trashAnswer = { allow: true };
-const askToTrash = async (_paths: readonly string[]): Promise<boolean> => trashAnswer.allow;
+export const trashRequest = {
+  ask: (paths: readonly string[]): Promise<TrashAnswer> =>
+    WaveNative.trashFiles(paths).then(
+      // An older APK, or the canvas, has no answer: nothing is trashed.
+      (answer) => answer ?? "failed",
+      (error: unknown) => {
+        appLog("warn", TAG, `Couldn't ask Android to trash duplicates: ${String(error)}`);
+        return "failed";
+      },
+    ),
+};
 
 /**
  * Resolves [choices]: each copy that goes hands its plays, star and playlists to the copy that
- * stays (Core's `DuplicateMerge`), then Android is asked to trash the files. Denied, the merge
- * is undone and nothing goes. Says how it went in a toast.
+ * stays (Core's `DuplicateMerge`, in the database), then Android is asked to trash the files.
+ * Allowed, the copies leave the Library as deleted songs do; denied, the merge is undone and
+ * nothing goes. A group the Library changed since the page read it is left out (counted again).
+ * Says how it went in a toast (Core's `duplicatesResolved`).
  */
 export const resolveDuplicates = async (
   choices: readonly DuplicateChoice<HealthCopy>[],
 ): Promise<void> => {
-  const { libraryHealth: copy } = currentLocalisation().strings;
-  const paths = choices.flatMap((choice) => choice.drop.map((d) => d.copy.path));
-  if (!(await askToTrash(paths))) {
-    void showToast(copy.nothingDeleted);
+  const { language } = currentLocalisation();
+  let merged: DuplicateGroupsMerged;
+  try {
+    merged = await run((store) => store.mergeDuplicateGroups(choices));
+  } catch (error) {
+    appLog("warn", TAG, `Couldn't merge duplicates: ${String(error)}`);
+    void showToast(duplicatesResolved([], "failed", language).toast);
     return;
   }
-  const gone = new Set(choices.flatMap((choice) => choice.drop.map((d) => d.copy.id)));
-  const state = countState.get();
-  if (state.status === "ready") {
-    const files = state.files.filter((file) => !gone.has(file.id));
-    countState.set({ ...state, files, health: libraryHealth(files, marks.get()) });
+  const kept = merged.merged.flatMap((index) => choices[index] ?? []);
+  const answer = kept.length === 0 ? "failed" : await trashRequest.ask(duplicatesToTrash(kept));
+  const outcome = duplicatesResolved(kept, answer, language);
+  if (outcome.undo)
+    await run((store) => store.undoDuplicateMerges(merged.moved)).catch((error: unknown) =>
+      appLog("warn", TAG, `Couldn't undo the merge of duplicates: ${String(error)}`),
+    );
+  if (outcome.leave.length > 0) {
+    const gone = new Set(outcome.leave);
+    const state = countState.get();
+    if (state.status === "ready") {
+      const files = state.files.filter((file) => !gone.has(file.id));
+      countState.set({ ...state, files, health: libraryHealth(files, liveMarks(files)) });
+    }
+    // The files are in Android's trash: their songs leave the Library (a scan would, too).
+    await appRuntime
+      .runPromise(leaveLibrary(outcome.leave))
+      .catch((error: unknown) =>
+        appLog(
+          "warn",
+          TAG,
+          `Couldn't take trashed duplicates out of the Library: ${String(error)}`,
+        ),
+      );
   }
-  const { language } = currentLocalisation();
-  void showToast(copy.resolved(choices.length, formatStorageSize(freedBytes(choices), language)));
+  if (kept.length < choices.length) void countWhenFree();
+  void showToast(outcome.toast);
 };
