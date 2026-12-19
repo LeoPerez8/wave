@@ -55,7 +55,18 @@ export type Action =
    * A finger held still on [target] for [durationMs] (`input swipe` to the same point): a
    * long press, past Wave's hold delay (500 ms by default), so the row's menu opens.
    */
-  | { readonly kind: "hold"; readonly target: Target; readonly durationMs: number };
+  | { readonly kind: "hold"; readonly target: Target; readonly durationMs: number }
+  /**
+   * A finger put down on [target], moved straight down to [edgeDp] dp above the screen's bottom
+   * edge, held there [holdMs] and lifted (`input motionevent`): a drag-select that runs the
+   * list's edge auto-scroll (#2415).
+   */
+  | {
+      readonly kind: "edgeDrag";
+      readonly target: Target;
+      readonly edgeDp: number;
+      readonly holdMs: number;
+    };
 
 /** A position in dp; x grows right, y down. */
 export interface Point {
@@ -315,6 +326,34 @@ function named(place: string, step: Step | readonly Step[]): Step | Step[] {
 
 const QUEUE_VISIBLE: Expect = { mark: "visible", detail: "queue" };
 
+/** Library › Songs, from the Library tab. */
+const OPEN_SONGS: readonly Action[] = [
+  { kind: "tap", target: tab("Library") },
+  { kind: "tap", target: { text: "Songs" } },
+];
+
+/** [song]'s row held until its menu opens, then the menu's Select: selection mode with it checked. */
+const selectSong = (song: string): readonly Action[] => [
+  { kind: "hold", target: { descPrefix: song }, durationMs: 800 },
+  { kind: "tap", target: { desc: "Expand menu" } },
+  { kind: "tap", target: { text: "Select" } },
+];
+
+/** The menu's or the selection bar's Add to Playlist (#2415). */
+const ADD_TO_PLAYLIST: Target = { desc: "Add to Playlist" };
+
+/**
+ * Add to Playlist's card opened (#2415): timed from the tap to its first frame (#1599's 50 ms),
+ * with the playlists' marks (#2409) as a phase, so they show whether they come a frame later or
+ * hold the card up. A build without the marks has no phase.
+ */
+const addToPlaylistCard = (before: readonly Action[]): Step => ({
+  measure: "card",
+  before,
+  action: { kind: "tap", target: ADD_TO_PLAYLIST },
+  phases: ["addToPlaylist.marks"],
+});
+
 export const SCENARIOS: readonly Scenario[] = [
   {
     name: "startup",
@@ -571,6 +610,82 @@ export const SCENARIOS: readonly Scenario[] = [
     iterations: 10,
     warmup: 1,
     needsLibraryRow: true,
+  },
+  {
+    name: "add-to-playlist-song",
+    readOnly: true,
+    byName: true,
+    summary:
+      "Library › Songs: the fixture's song held, then Add to Playlist in its menu; the card's open and its marks (#2415).",
+    setup: OPEN_SONGS,
+    steps: ({ song }) => [
+      addToPlaylistCard([{ kind: "hold", target: { descPrefix: song ?? "" }, durationMs: 800 }]),
+    ],
+    teardown: [{ kind: "back" }],
+    iterations: 10,
+    warmup: 1,
+    needsSong: true,
+  },
+  {
+    name: "add-to-playlist-artist",
+    readOnly: true,
+    byName: true,
+    summary:
+      "Library › Artists: the fixture's artist held (seed one with 2,000 songs), then Add to Playlist; the card's open and its marks (#2415).",
+    setup: [
+      { kind: "tap", target: tab("Library") },
+      { kind: "tap", target: { text: "Artists" } },
+    ],
+    steps: ({ artist }) => [
+      addToPlaylistCard([{ kind: "hold", target: { text: artist ?? "" }, durationMs: 800 }]),
+    ],
+    teardown: [{ kind: "back" }],
+    iterations: 10,
+    warmup: 1,
+    needsArtist: true,
+  },
+  {
+    name: "add-to-playlist-all",
+    readOnly: true,
+    byName: true,
+    summary:
+      "Library › Songs: every song selected (Select All), then the selection bar's Add to Playlist; the card's open and its marks (#2415).",
+    setup: ({ song }) => [
+      ...OPEN_SONGS,
+      ...selectSong(song ?? ""),
+      { kind: "tap", target: { desc: "Select All" } },
+    ],
+    steps: () => [addToPlaylistCard([])],
+    teardown: [{ kind: "back" }],
+    iterations: 10,
+    warmup: 1,
+    needsSong: true,
+  },
+  {
+    name: "drag-select",
+    readOnly: true,
+    byName: true,
+    summary:
+      "Library › Songs selecting: a finger dragged from the fixture's song to the bottom edge and held 3 s, so the list auto-scrolls under it (#2415). Without drag-select it scrolls the list.",
+    setup: [{ kind: "tap", target: tab("Library") }],
+    steps: ({ song }) => [
+      {
+        measure: "drag",
+        before: [{ kind: "tap", target: { text: "Songs" } }, ...selectSong(song ?? "")],
+        action: {
+          kind: "edgeDrag",
+          target: { descPrefix: song ?? "" },
+          edgeDp: 40,
+          holdMs: 3_000,
+        },
+        windowMs: 5_000,
+      },
+    ],
+    // Out of selection mode, then off Songs, so the next iteration starts at its top.
+    teardown: [{ kind: "back" }, { kind: "back" }],
+    iterations: 10,
+    warmup: 1,
+    needsSong: true,
   },
   {
     name: "push-empty",

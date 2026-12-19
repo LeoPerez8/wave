@@ -625,6 +625,7 @@ export function PlaylistItems({
   // then (`decorateRow`), and rows don't swipe, so neither competes with the drag.
   const dragSelect = useDragSelect({
     list,
+    scroll: { scrollRef, scroll },
     data,
     ...DRAG_ROWS,
     selection: listSelection,

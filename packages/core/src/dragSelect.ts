@@ -195,9 +195,11 @@ export interface EdgeScroll {
  * creeps and its edge runs), and faster the longer it stays: 35% of the
  * speed on entering, all of it after 1.2 s, at most 16 rows a second.
  * [y] is the finger's position in the list's own coordinates; a finger past
- * the edge (over the selection bar) counts as fully deep.
+ * the edge (over the selection bar) counts as fully deep. The list runs it on
+ * the UI thread every frame of a drag-select (#2415).
  */
 export const edgeScrollSpeed = (y: number, heldMs: number, edges: EdgeScroll): number => {
+  "worklet";
   const { height, row } = edges;
   if (!(row > 0) || !(height > 0)) return 0;
   const size = Math.min(row, height / 3);

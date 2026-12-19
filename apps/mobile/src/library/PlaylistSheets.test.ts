@@ -62,6 +62,9 @@ const stubs: Record<string, string> = {
   "@/overlay/CardEntries": stubModule('export const CardEntries = "section";'),
   "@/overlay/overlay": overlay,
   "@/overlay/toast": stubModule("export const showToast = () => {};"),
+  "@/perf/perf": stubModule(
+    "export const PERF_ENABLED = false;\nexport const perfMark = () => {};",
+  ),
   "@/theme/useThemeColor": stubModule('export const useThemeColor = () => ["red", "gray"];'),
   "./hooks": rows,
   "./playlistImports": stubModule("export const cancelPlaylistImport = () => {};"),

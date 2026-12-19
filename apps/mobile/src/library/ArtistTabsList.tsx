@@ -318,7 +318,7 @@ export function ArtistTabsList<S extends ArtistPageSong>({
   // Find in artist narrows the songs tab, its field in the tab under the tabs, never pinned.
   const findInArtist = useFindInLegendList(list, tabPlay, entryText, true, true);
   const { found } = findInArtist;
-  const { scroll, listProps } = useListScroll(findInArtist.initialOffset);
+  const { scroll, scrollRef, listProps } = useListScroll(findInArtist.initialOffset);
   // The head stays while Find narrows: the list opens at its top, and the name is the title.
   useCompactTitleList({ list, find: null, scroll });
   const view = useMemo(
@@ -382,6 +382,7 @@ export function ArtistTabsList<S extends ArtistPageSong>({
   // scroll while selecting. The tabbed page keeps its scroll, for its covers and shelves.
   const dragSelect = useDragSelect({
     list,
+    scroll: { scrollRef, scroll },
     data: items,
     ...dragRowsThrough(selectedSong<S>, mixedItemKey),
     selection: page,

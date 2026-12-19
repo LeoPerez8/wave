@@ -128,7 +128,7 @@ function PagedSongList({
   const findTexts = useSongFindTexts(findWanted);
   const describe = useCallback((id: number) => findTexts?.get(id) ?? null, [findTexts]);
   const find = useFindInLegendList(list, order.ids, describe, true);
-  const { listProps } = useListScroll(find.initialOffset, true);
+  const { listProps, scroll, scrollRef } = useListScroll(find.initialOffset, true);
   if (!findWanted && hasFindQuery(find.query)) setFindWanted(true);
   const { found, shown: shownIds } = find;
   const { pages, version } = usePagedSongs(shownIds);
@@ -175,6 +175,7 @@ function PagedSongList({
   const { selection } = listSelection;
   const dragSelect = useDragSelect({
     list,
+    scroll: { scrollRef, scroll },
     data: shownIds,
     keyOf: songIdKey,
     selection: listSelection,

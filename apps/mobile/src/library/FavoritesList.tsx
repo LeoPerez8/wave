@@ -245,11 +245,12 @@ function FavoriteRows({
   });
   const spine = useSpine(spineKeys, list);
   const find = useFindInLegendList(list, entries, entryText, true);
-  const { listProps } = useListScroll(find.initialOffset, true);
+  const { listProps, scroll, scrollRef } = useListScroll(find.initialOffset, true);
   const { found, shown } = find;
   // Drag-select (A3), as in Songs: the spine and the edges scroll while selecting.
   const dragSelect = useDragSelect({
     list,
+    scroll: { scrollRef, scroll },
     data: shown,
     keyOf: favoriteEntryKey,
     canCheck: checkable,
