@@ -8,7 +8,9 @@ import {
   madeForYouEmpty,
   madeForYouHomeCards,
   madeForYouName,
-  madeForYouNeedsYtMusic,
+  madeForYouNeedsYouTubeMusic,
+  smartPlaylistsInPlaylists,
+  smartPlaylistSwitches,
   madeForYouPlaylists,
   madeForYouSummary,
   type MadeForYouChartEntry,
@@ -123,21 +125,31 @@ test("Home shows Global top once read with songs, in its place before Just arriv
   assert.deepEqual(cards({ chart: [] }), ["just-arrived"]);
 });
 
-test("with YT Music off Global top isn't there at all, and is back when it's on", () => {
-  const off = madeForYouPlaylists(inputs({ ytMusic: false }));
-  assert.equal(
-    off.some((playlist) => playlist.id === "global-top"),
-    false,
-  );
+test("with YT Music off Global top leaves Home and Playlists, greyed in the card, and comes back", () => {
   // Not even through the Library copies it has: the whole playlist needs YT Music.
   const copies = { byVideo: new Map([["v1", { id: 1, addedAt: 1 }]]), byRecording: new Map() };
-  assert.equal(globalTop({ ytMusic: false, chartCopies: copies }), undefined);
-  assert.notEqual(globalTop({ ytMusic: true }), undefined);
-});
-
-test("Global top is the one smart playlist that needs YT Music, for the switches card to grey", () => {
-  assert.equal(madeForYouNeedsYtMusic("global-top"), true);
-  assert.equal(madeForYouNeedsYtMusic("just-arrived"), false);
+  const off = madeForYouPlaylists(inputs({ ytMusic: false, chartCopies: copies }));
+  assert.deepEqual(off.find((playlist) => playlist.id === "global-top")?.songs, []);
+  assert.equal(
+    madeForYouHomeCards(off).some((playlist) => playlist.id === "global-top"),
+    false,
+  );
+  assert.deepEqual(smartPlaylistsInPlaylists(off, ["global-top"], false), []);
+  assert.deepEqual(
+    smartPlaylistSwitches(off, ["global-top"], false).find((row) => row.id === "global-top"),
+    { id: "global-top", on: false, needsYouTubeMusic: true },
+  );
+  assert.equal(madeForYouNeedsYouTubeMusic("global-top"), true);
+  assert.equal(madeForYouNeedsYouTubeMusic("just-arrived"), false);
+  const on = madeForYouPlaylists(inputs({ ytMusic: true, chartCopies: copies }));
+  assert.deepEqual(
+    madeForYouHomeCards(on).map((playlist) => playlist.id),
+    ["global-top"],
+  );
+  assert.deepEqual(
+    smartPlaylistsInPlaylists(on, ["global-top"], true).map((playlist) => playlist.id),
+    ["global-top"],
+  );
 });
 
 test("Global top's name, summary, empty sentence and lines read in both languages", () => {
@@ -154,6 +166,6 @@ test("Global top's name, summary, empty sentence and lines read in both language
   assert.equal(en.madeForYou.offlineCount(1), "No connection: only the 1 in your Library plays");
   assert.equal(ptBR.madeForYou.offlineCount(7), "Sem conexão: tocam só as 7 da Biblioteca");
   assert.equal(ptBR.madeForYou.offlineCount(1), "Sem conexão: toca só a 1 da Biblioteca");
-  assert.equal(en.madeForYou.needsYtMusic, "Needs YouTube Music");
-  assert.equal(ptBR.madeForYou.needsYtMusic, "Precisa do YouTube Music");
+  assert.equal(en.madeForYou.card.needsYtMusic, "Needs YouTube Music");
+  assert.equal(ptBR.madeForYou.card.needsYtMusic, "Precisa do YouTube Music");
 });

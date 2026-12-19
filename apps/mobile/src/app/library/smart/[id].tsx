@@ -1,3 +1,4 @@
+import IconDots from "@tabler/icons-react-native/IconDots";
 import IconSparkles from "@tabler/icons-react-native/IconSparkles";
 import IconWifiOff from "@tabler/icons-react-native/IconWifiOff";
 import {
@@ -6,6 +7,7 @@ import {
   listDuration,
   madeForYouEmpty,
   madeForYouName,
+  madeForYouNeedsYouTubeMusic,
   madeForYouSummary,
   smartPlayContext,
   type MixedSong,
@@ -26,6 +28,7 @@ import {
   useCompactTitleTopList,
 } from "@/components/CompactTitle";
 import { EmptyState } from "@/components/EmptyState";
+import { IconButton } from "@/components/IconButton";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { Text } from "@/components/Text";
 import { songCount } from "@/library/TrackList";
@@ -38,6 +41,7 @@ import {
   type SmartEntry,
   type SmartPlaylist,
 } from "@/madeForYou/madeForYou";
+import { openSmartPlaylistActions } from "@/madeForYou/SmartPlaylistCards";
 import { connectivityNow, subscribeConnectivity } from "@/native/waveNative";
 import type { NativeYtSong } from "@/native/waveYtMusic";
 import { PageTopGradient } from "@/pageGradient/PageGradient";
@@ -85,15 +89,19 @@ const useOnline = (): boolean =>
  * The smart playlist [id] as the page opened it: worked out once, then kept, so
  * an open page doesn't change by itself (it is worked out again on the next
  * opening). One opened before its first fetch (Global top's chart) takes the
- * list once it comes. Null when it isn't here today; undefined until first read.
+ * list once it comes. Null when it isn't here today (or needs YT Music while
+ * it's off); undefined until first read.
  */
 const useOpenedSmartPlaylist = (id: string): SmartPlaylist | null | undefined => {
   const all = useMadeForYou();
-  const now = !isMadeForYouId(id)
-    ? null
-    : all === undefined
-      ? undefined
-      : (all.find((list) => list.id === id) ?? null);
+  const ytMusic = useYtMusicEnabled();
+  // Global top with YT Music off isn't here: it has no songs to show then.
+  const now =
+    !isMadeForYouId(id) || (!ytMusic && madeForYouNeedsYouTubeMusic(id))
+      ? null
+      : all === undefined
+        ? undefined
+        : (all.find((list) => list.id === id) ?? null);
   const [opened, keep] = useState(now);
   const waiting = opened === undefined || opened?.status === "loading";
   if (waiting && now !== undefined && now !== opened) keep(now);
@@ -103,8 +111,9 @@ const useOpenedSmartPlaylist = (id: string): SmartPlaylist | null | undefined =>
 /**
  * A smart playlist of Made for you: its mosaic, name, a ✦ line saying where its
  * songs come from, the usual count line, Play and Shuffle, then its songs in
- * the rule's order. Play only: no sort, no Add Songs, no edit mode, no drag,
- * no swipe to remove; a song's long press has the usual song menu, without
+ * the rule's order. Its ⋯ at the count line's end opens its menu (Play Next,
+ * Add to Queue, Show in Playlists). Play only: no sort, no Add Songs, no edit
+ * mode, no drag, no swipe to remove; a song's long press has the usual song menu, without
  * Remove from Playlist. Empty, it shows only its name, the line and Core's
  * sentence saying why, with no cover. Playing records the playlist's context
  * and queues the list as the page shows it.
@@ -192,7 +201,18 @@ function SmartPlaylistSongs({ playlist }: { playlist: SmartPlaylist }) {
           {madeForYouSummary(playlist.id, strings)}
         </Text>
         {countLine !== null && (
-          <LineWithActions actions={null}>
+          <LineWithActions
+            actions={
+              playlist.songs.length > 0 ? (
+                <IconButton
+                  icon={IconDots}
+                  label={strings.madeForYou.actions}
+                  opensMenu
+                  onPress={() => openSmartPlaylistActions(playlist.id, playlist)}
+                />
+              ) : null
+            }
+          >
             <Text variant="catalog" tone="secondary" tabular>
               {countLine}
             </Text>

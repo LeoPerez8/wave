@@ -160,15 +160,6 @@ const LIST_LIMIT = 50;
 /** The chart places Global top lists. */
 const CHART_PLACES = 50;
 
-/** The playlists that exist only while YT Music is on. */
-const NEEDS_YT_MUSIC: readonly MadeForYouId[] = ["global-top"];
-
-/**
- * Whether [id] exists only while YT Music is on (Global top): left out of
- * Home, Playlists and the car while it's off, and greyed in the switches card.
- */
-export const madeForYouNeedsYtMusic = (id: MadeForYouId): boolean => NEEDS_YT_MUSIC.includes(id);
-
 /** Newest added first, then the id: every order's last tie-break. */
 const byAdded = (a: MadeForYouSong, b: MadeForYouSong): number =>
   b.addedAt - a.addedAt || a.id - b.id;
@@ -301,11 +292,15 @@ const withRows = <S extends MadeForYouSong, Y>(
  * Global top: the chart's places 1 to 50 in its order, each with its place. A
  * row the Library has is the Library's song (the song downloaded from its
  * video first, else the same recording), so it plays the file. A disliked one
- * leaves without a stand-in: the others keep their places.
+ * leaves without a stand-in: the others keep their places. With YT Music off
+ * it has no songs, so Home has no card for it; it stays listed for the Smart
+ * playlists card to grey (`madeForYouNeedsYouTubeMusic`), and Playlists and
+ * the car leave it out (`smartPlaylistsInPlaylists`).
  */
 const globalTop = <S extends MadeForYouSong, Y extends MadeForYouStream>(
   inputs: MadeForYouInputs<S, Y>,
 ): MadeForYouPlaylist<S, Y> => {
+  if (!inputs.ytMusic) return { id: "global-top", status: "ready", songs: [] };
   if (inputs.chart === null) return { id: "global-top", status: "loading", songs: [] };
   const { byVideo, byRecording } = inputs.chartCopies;
   const songs = inputs.chart.flatMap(({ position, song }): MadeForYouEntry<S, Y>[] => {
@@ -330,14 +325,11 @@ const justArrived = <S extends MadeForYouSong, Y>(
   return { id: "just-arrived", status: "ready", songs };
 };
 
-/**
- * Every playlist of Made for you at [inputs.now], in Home's order, songs or
- * none. Global top is left out while YT Music is off.
- */
+/** Every playlist of Made for you at [inputs.now], in Home's order, songs or none. */
 export const madeForYouPlaylists = <S extends MadeForYouSong, Y extends MadeForYouStream>(
   inputs: MadeForYouInputs<S, Y>,
 ): MadeForYouPlaylist<S, Y>[] => [
-  ...(inputs.ytMusic ? [globalTop(inputs)] : []),
+  globalTop(inputs),
   {
     id: "forgotten-favorites",
     status: "ready",

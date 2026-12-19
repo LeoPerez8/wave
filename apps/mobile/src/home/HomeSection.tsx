@@ -1,5 +1,6 @@
 import { useMadeForYouCards } from "@/madeForYou/madeForYou";
 import { openSmartPlaylist } from "@/madeForYou/routes";
+import { openSmartPlaylistActions } from "@/madeForYou/SmartPlaylistCards";
 import { RenderCost } from "@/lib/renderCost";
 import { HomeFollowProvider, useHomeFollowPresence } from "./useHomeFollow";
 import { useLocalisation } from "@/localisation/localisation";
@@ -928,7 +929,8 @@ function FromYourLibrary({ title, selection }: SectionProps) {
 /**
  * Made for you: a card per smart playlist with songs, in one row, in Core's
  * order (`madeForYouHomeCards`), each the playlist card From your library
- * draws (mosaic, name, count). A tap opens its page. No See All, no refresh;
+ * draws (mosaic, name, count). A tap opens its page, a long press its menu
+ * (Play Next, Add to Queue, Show in Playlists). No See All, no refresh;
  * gone when none has songs. Blank space the first time, the last visit's cards
  * from Home's snapshot at a cold start.
  */
@@ -950,6 +952,11 @@ function MadeForYou({ title, selection }: SectionProps) {
             onPress={() => {
               if (!selection.selecting) openSmartPlaylist(card.id);
             }}
+            onLongPress={
+              selection.selecting
+                ? undefined
+                : menuLongPress(() => openSmartPlaylistActions(card.id))
+            }
           />
         ))}
       </CoverRow>

@@ -283,17 +283,28 @@ for 200 days a year back, in the page's memory only, and open from `/`:
 | `smart-empty`               | Just arrived with nothing added in 30 days: no cover, the name, its line and why |
 | `smart-gone`                | A smart playlist that isn't here today, opened from an old link                  |
 
+Show in Playlists (spec #2420, #2426) adds these; the Playlists ones open from `/playlists`:
+
+| Scenario                     | What it shows                                                                           |
+| ---------------------------- | --------------------------------------------------------------------------------------- |
+| `smart-page-menu`            | Just arrived's ⋯: Play Next, Add to Queue, and Remove from Playlists as it's shown      |
+| `made-for-you-card-menu`     | A long press on Just arrived's Home card: its menu, with Show in Playlists              |
+| `playlists-title-card-smart` | Playlists' title card: Show as, Sort by, then Smart playlists with "1 em Playlists"     |
+| `smart-playlists-card`       | The Smart playlists card in the title card's place: its lead and a switch per playlist  |
+| `playlists-smart-shown`      | Just arrived shown at the top of Playlists, "✦ 24 músicas"; an unknown id kept, unshown |
+
 Global top's scenarios turn YT Music on; the chart is the canvas's answer to the native read
 (`src/canvas/globalChartFixture.ts`): 50 of the snapshot's songs, one per artist, seven of them
 the Library's own and the rest streamed, with place 4 left out as a greyed row would be.
 `smart-global-top-loading`'s read never answers.
 
-| Scenario                   | What it shows                                                                    |
-| -------------------------- | -------------------------------------------------------------------------------- |
-| `made-for-you-global-top`  | Home's Made for you with Global top's card before Just arrived's                 |
-| `smart-global-top`         | Global top's page: places 1 to 50 without 4, the Library's copies among them     |
-| `smart-global-top-loading` | Global top opened before its first chart read: "Buscando a parada…"              |
-| `smart-global-top-offline` | Global top offline: the kept chart, streams greyed, "Sem conexão: tocam só as 7" |
+| Scenario                     | What it shows                                                                             |
+| ---------------------------- | ----------------------------------------------------------------------------------------- |
+| `made-for-you-global-top`    | Home's Made for you with Global top's card before Just arrived's                          |
+| `smart-global-top`           | Global top's page: places 1 to 50 without 4, the Library's copies among them              |
+| `smart-global-top-loading`   | Global top opened before its first chart read: "Buscando a parada…"                       |
+| `smart-global-top-offline`   | Global top offline: the kept chart, streams greyed, "Sem conexão: tocam só as 7"          |
+| `smart-playlists-card-no-yt` | The Smart playlists card with YT Music off: Global top greyed, "Precisa do YouTube Music" |
 
 Settings page names follow their route slugs: `library`, `appearance`, `layout`, `swipe-actions`,
 `playback`, `history`, `followed-artists`, `disliked-songs`, `lyrics-and-tags`, `downloads`,

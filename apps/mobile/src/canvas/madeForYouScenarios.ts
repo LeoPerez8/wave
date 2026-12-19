@@ -1,13 +1,17 @@
 /**
  * Made for you (smart playlists, phase 1) on the canvas: Home's section, the pages of Just
- * arrived, Forgotten favorites and Never played, Just arrived's empty page, Global top's page (read,
- * waiting for its first chart, offline; the chart is the canvas's stand-in, `globalChartFixture.ts`,
- * read as Home boots with YT Music on) and the page of a smart playlist that isn't here today. The
- * snapshot's songs were added when the owner's Library was, so the scenarios date some of them in
- * the last 30 days, and star some songs not played for months a year back, in the page's memory
- * only (nothing reaches the snapshot file).
+ * arrived, Forgotten favorites and Never played, Just arrived's empty page and menu, Global top's
+ * page (read, waiting for its first chart, offline; the chart is the canvas's stand-in,
+ * `globalChartFixture.ts`, read as Home boots with YT Music on), the page of a smart playlist that
+ * isn't here today, and Show in Playlists (Playlists' title card, its Smart playlists card with and
+ * without YT Music, the shown ones at the top of Playlists). The snapshot's songs were added when
+ * the owner's Library was, so the scenarios date some of them in the last 30 days, and star some
+ * songs not played for months a year back, in the page's memory only (nothing reaches the
+ * snapshot file).
  */
 import { router } from "expo-router";
+
+import { runPressedAt } from "@/motion/pressedRect";
 
 import { LOADING_SCENARIO } from "./globalChartFixture";
 import type { UntargetedScenario } from "./scenarios";
@@ -93,9 +97,61 @@ const chartRead = async (): Promise<void> => {
   await pause(1500);
 };
 
-const scenario = (name: string, shows: string, open: () => Promise<void>): UntargetedScenario => ({
+/** Waits up to 5 s for [found] to find something on screen. */
+const waitFor = async <T>(found: () => T | null | undefined): Promise<T> => {
+  for (let tries = 0; tries < 50; tries++) {
+    const value = found();
+    if (value !== null && value !== undefined) return value;
+    await pause(100);
+  }
+  throw new Error("Canvas scenario: what it opens from never showed");
+};
+
+const shown = (element: HTMLElement): boolean => {
+  const rect = element.getBoundingClientRect();
+  return rect.width > 0 && rect.height > 0 && rect.bottom > 0 && rect.top < innerHeight;
+};
+
+/** The on-screen element labelled [label] with [role]. */
+const labelled = (role: string, label: string) =>
+  waitFor(() =>
+    [...document.querySelectorAll<HTMLElement>(`[role="${role}"]`)].find(
+      (element) => element.getAttribute("aria-label") === label && shown(element),
+    ),
+  );
+
+/** Runs [open] as a press on [element] would, its rectangle the card's anchor. */
+const pressedOn = (element: HTMLElement, open: () => void): void => {
+  const { x, y, width, height } = element.getBoundingClientRect();
+  runPressedAt({ left: x, top: y, right: x + width, bottom: y + height }, open);
+};
+
+/** Playlists' title, whose long press opens its title card. */
+const playlistsTitle = () =>
+  waitFor(() =>
+    [...document.querySelectorAll<HTMLElement>('[role="heading"]')].find(
+      (element) => element.textContent?.trim() === "Playlists" && shown(element),
+    ),
+  );
+
+/** Shows [ids] in Playlists (`settings.smartPlaylistsShown`), as their switches would. */
+const showInPlaylists = async (ids: readonly string[]): Promise<void> => {
+  const { smartPlaylistsShown } = await import("@/madeForYou/smartPlaylistsShown");
+  smartPlaylistsShown.set(ids);
+  await pause(300);
+};
+
+const strings = async () =>
+  (await import("@/localisation/localisation")).currentLocalisation().strings;
+
+const scenario = (
+  name: string,
+  shows: string,
+  open: () => Promise<void>,
+  route = "/",
+): UntargetedScenario => ({
   name,
-  route: "/",
+  route,
   shows,
   target: null,
   // The release dates' one-time notice would cover the screen.
@@ -177,6 +233,91 @@ export const MADE_FOR_YOU_SCENARIOS: readonly UntargetedScenario[] = [
       setCanvasOnline(false);
       await openPage("global-top");
     },
+  ),
+  scenario(
+    "smart-page-menu",
+    "Just arrived's ⋯: Play Next, Add to Queue, and Remove from Playlists as it's shown there.",
+    async () => {
+      await dateArrivals(24);
+      await showInPlaylists(["just-arrived"]);
+      await openPage("just-arrived");
+      (await labelled("button", (await strings()).madeForYou.actions)).click();
+    },
+  ),
+  scenario(
+    "made-for-you-card-menu",
+    "A long press on Just arrived's Home card: its menu, with Show in Playlists.",
+    async () => {
+      await dateArrivals(24);
+      await showInPlaylists([]);
+      await madeForYouFirst();
+      const name = (await strings()).madeForYou.names.justArrived;
+      const card = await waitFor(() =>
+        [...document.querySelectorAll<HTMLElement>('[role="button"]')].find(
+          (element) =>
+            element.getAttribute("aria-label")?.startsWith(`${name}, `) && shown(element),
+        ),
+      );
+      const { openSmartPlaylistActions } = await import("@/madeForYou/SmartPlaylistCards");
+      pressedOn(card, () => openSmartPlaylistActions("just-arrived"));
+    },
+  ),
+  scenario(
+    "playlists-title-card-smart",
+    "Playlists' title card: Show as, Sort by, then Smart playlists with how many are in Playlists.",
+    async () => {
+      await dateArrivals(24);
+      await showInPlaylists(["just-arrived"]);
+      const { playlistLayoutTitleLongPress } = await import("@/library/playlistLayout");
+      pressedOn(await playlistsTitle(), playlistLayoutTitleLongPress.open);
+    },
+    "/playlists",
+  ),
+  scenario(
+    "smart-playlists-card",
+    "The Smart playlists card in the title card's place: its lead, a switch per smart playlist.",
+    async () => {
+      await dateArrivals(24);
+      await showInPlaylists(["just-arrived"]);
+      const { openSmartPlaylistsCard } = await import("@/madeForYou/SmartPlaylistCards");
+      const title = (await playlistsTitle()).getBoundingClientRect();
+      openSmartPlaylistsCard({
+        left: title.left,
+        top: title.top,
+        right: title.right,
+        bottom: title.bottom,
+      });
+    },
+    "/playlists",
+  ),
+  scenario(
+    "smart-playlists-card-no-yt",
+    "The Smart playlists card with YT Music off: Global top's switch greyed, Needs YouTube Music.",
+    async () => {
+      await dateArrivals(24);
+      await showInPlaylists(["just-arrived", "global-top"]);
+      const { setYtMusicEnabled } = await import("@/settings/ytMusic");
+      setYtMusicEnabled(false);
+      await pause(600);
+      const { openSmartPlaylistsCard } = await import("@/madeForYou/SmartPlaylistCards");
+      const title = (await playlistsTitle()).getBoundingClientRect();
+      openSmartPlaylistsCard({
+        left: title.left,
+        top: title.top,
+        right: title.right,
+        bottom: title.bottom,
+      });
+    },
+    "/playlists",
+  ),
+  scenario(
+    "playlists-smart-shown",
+    "Playlists with Just arrived shown: first, ✦ before its count; an unknown id kept, not shown.",
+    async () => {
+      await dateArrivals(24);
+      await showInPlaylists(["just-arrived", "mais-tocadas-do-ano"]);
+    },
+    "/playlists",
   ),
   scenario(
     "smart-gone",

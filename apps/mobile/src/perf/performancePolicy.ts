@@ -1214,6 +1214,14 @@ export const OWN_PRESS: Record<string, Exception> = {
   "components/SettingsSwitch.tsx#SettingsSwitch": {
     reason: "A Settings switch row: the whole row toggles it and reads as one switch (#1681).",
   },
+  "madeForYou/CardSwitchRow.tsx#CardSwitchRow": {
+    reason:
+      "A card's switch row (the Smart playlists card): the whole row toggles it and reads as one switch, as Settings' does.",
+  },
+  "overlay/titleChoices.tsx#LinkRow": {
+    reason:
+      "A title card's last row (Playlists' Smart playlists): label, live detail and chevron, opening another card in its place.",
+  },
   "stats/RecapEntry.tsx#RecapCard": { reason: "Home's Recap banner opens that Recap." },
   "stats/RecapEntry.tsx#RecapTile": { reason: "A Recap's tile on Stats opens that Recap." },
   "chrome/TabBar.tsx#TabFace": {

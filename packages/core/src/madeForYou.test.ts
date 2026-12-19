@@ -278,6 +278,7 @@ test("a picked song whose row isn't read yet is left out rather than drawn blank
   assert.deepEqual(
     playlists.map((playlist) => [playlist.id, playlist.songs.length]),
     [
+      ["global-top", 0],
       ["forgotten-favorites", 0],
       ["just-arrived", 0],
       ["never-played", 0],

@@ -215,7 +215,7 @@ export const useMadeForYou = (): readonly SmartPlaylist[] | undefined => {
 };
 
 /** The covers of a playlist's mosaic, from its songs' small covers in order. */
-const cardMosaic = (playlist: SmartPlaylist): readonly string[] =>
+export const cardMosaic = (playlist: SmartPlaylist): readonly string[] =>
   playlistMosaic(
     playlist.songs.map((entry) =>
       entry.source === "library"
