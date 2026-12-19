@@ -176,6 +176,8 @@ JavaScript saw that key, not when it was pressed.
 | `push-settings`       | Home's menu › Settings (`push`, from the menu's Settings), Back (`pop`)                      | `route`                   |         10 |
 | `push-library`        | Library › Albums (`push`), Back (`pop`)                                                      | `route`                   |         10 |
 | `push-tracklist`      | Library › Songs, the whole Library as a Track list, to its first rows (`push`), Back (`pop`) | `songs.rows`, `route`     |         10 |
+| `push-favorites`      | Library › Favorites in its saved sort (`push`), Back (`pop`); by name                        | `route`                   |         10 |
+| `scroll-favorites`    | on Library › Favorites, a fling up (`fling-up`) and back down (`fling-down`); by name        | -                         |         10 |
 | `push-artist`         | Library › Artists › the fixture's artist, to its stats block (`push`), Back (`pop`)          | `artist.stats`, `route`   |         10 |
 | `push-playlist`       | Library › Playlists › the named playlist (`push`), Back (`pop`)                              | `route`                   |         10 |
 | `push-empty`          | Settings › Layout, a few rows: the empty-screen control (`push`, `pop`)                      | `route`                   |         10 |

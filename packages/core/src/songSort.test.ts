@@ -352,6 +352,8 @@ describe("sorts per kind of song list", () => {
     assert.deepEqual(labels("favorites"), [
       "Date starred, newest first",
       "Date starred, oldest first",
+      "Last played, oldest first",
+      "Last played, newest first",
       ...shared,
     ]);
     assert.deepEqual(defaultSongSort("favorites"), { key: "starred", descending: true });
