@@ -20,7 +20,6 @@ import {
   type YtAlbumSong,
   type YtSong,
 } from "@wave/core";
-import * as Effect from "effect/Effect";
 
 import type { SongRow } from "@wave/client";
 import { publishLibraryChange } from "@/library/libraryChanges";
