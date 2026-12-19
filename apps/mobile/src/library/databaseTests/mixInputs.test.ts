@@ -53,11 +53,16 @@ test("mix, graph and taste pages seek past a cursor with indexed projection look
       const page: Effect.Effect<unknown, unknown> = store[name](cursor);
       const { queries } = traceQueries(fixture.db, () => runTestSync(page));
       assert.ok(queries.length > 0, `${name} ran no SQL`);
-      for (const query of queries) {
+      for (const [index, query] of queries.entries()) {
         assert.ok(query.rows <= 128, `${name} returned ${query.rows} rows`);
+        // The favorites page then reads its live stars' files by song, by index.
+        const driving =
+          name === "tasteFavoritesPage" && index > 0
+            ? /^SEARCH f USING COVERING INDEX song_files_song_idx \(song_id=\?\)/
+            : new RegExp(`^SEARCH ${table} USING INTEGER PRIMARY KEY \\(rowid>\\?`);
         assert.match(
           query.plan[0]!,
-          new RegExp(`^SEARCH ${table} USING INTEGER PRIMARY KEY \\(rowid>\\?`),
+          driving,
           `${name} must seek the driving source, including the genres range query`,
         );
         assert.doesNotMatch(query.sql, /OFFSET/i);
