@@ -43,6 +43,9 @@ const crush: YtSong = {
   explicit: false,
 };
 
+/** [song] as a favorite without a file stores it. */
+const stream = (song: YtSong) => writePlaylistEntrySong({ source: "stream", song });
+
 const file = (path: string, title: string, videoId: string | null = null): IndexedTrack => ({
   ...normalizeTrack({
     path,
@@ -158,7 +161,6 @@ describe("migration 0088", () => {
     old.run(sql`UPDATE tracks SET video_id = 'lucky' WHERE id = ${lucky}`);
     star(old, lucky, 100);
     old.run(sql`UPDATE favorites SET pushed = 1`);
-    const stream = (song: YtSong) => writePlaylistEntrySong({ source: "stream", song });
     const keep = (id: string, song: YtSong, at: number, deleted: number, pushed: number) =>
       old.run(sql`INSERT INTO favorites_without_file
           (favorite_id, song, added_at, changed_at, phone_id, deleted, pushed)

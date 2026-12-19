@@ -17,6 +17,7 @@ import {
   linkFileSongs,
   linkToSong,
   snapshotCandidate,
+  songIdsFor,
   streamCandidate,
   unlinkedTracks,
   type SongCredit,
@@ -182,21 +183,12 @@ export const linkPlaylistItemSongs = (db: LibraryDatabase): void => {
 export const songsOfItems = (db: LibraryDatabase, itemIds: readonly number[]): number[] =>
   itemIds.length === 0 || !itemSongsReady(db)
     ? []
-    : [
-        ...new Set(
-          chunks(itemIds).flatMap((some) =>
-            db
-              .all<{ songId: number }>(
-                sql`SELECT DISTINCT song_id AS "songId" FROM playlist_items
-                  WHERE song_id IS NOT NULL AND id IN (${sql.join(
-                    some.map((id) => sql`${id}`),
-                    sql`, `,
-                  )})`,
-              )
-              .map((row) => row.songId),
-          ),
-        ),
-      ];
+    : songIdsFor(
+        db,
+        itemIds,
+        (list) => sql`SELECT DISTINCT song_id AS "songId" FROM playlist_items
+          WHERE song_id IS NOT NULL AND id IN (${list})`,
+      );
 
 /**
  * The songs [songIds] (`songsOfItems`, read before their items were rewritten) take the video

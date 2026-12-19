@@ -11,7 +11,6 @@ import {
   rankMostPlayed,
   recentlyPlayedAlbums,
   parseTrackId,
-  readPlaylistEntrySong,
   recordingKey,
   snapshotSongVideoId,
   ytSongArtist,
@@ -37,7 +36,7 @@ import {
   streamCandidate,
 } from "./songs.ts";
 import { starSongs } from "./stars.ts";
-import { playRecordingKey, stamped } from "./sync.ts";
+import { playRecordingKey } from "./sync.ts";
 import { selectAlbums } from "./albums.ts";
 import { streamedSongsOf } from "./streamedSongs.ts";
 import {

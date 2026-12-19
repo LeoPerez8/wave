@@ -15,7 +15,6 @@ import { and, eq, inArray, isNotNull, isNull, sql, type SQL } from "drizzle-orm"
 import type { SQLiteColumn } from "drizzle-orm/sqlite-core";
 
 import type { IndexedArtwork, IndexedTrack, PathMove } from "../types.ts";
-import { chunks } from "./chunks.ts";
 import { refreshArtistImages } from "./artists.ts";
 import {
   creditArtists,
@@ -31,6 +30,7 @@ import { linkPlaylistEntries } from "./playlists.ts";
 import * as schema from "./schema.ts";
 import { leaveKeys, selectJoinedAccount } from "./syncRows.ts";
 import { linkFileSongs } from "./songs.ts";
+import { starredFiles } from "./stars.ts";
 import { deleteTracks } from "./tracks.ts";
 
 const excluded = (column: SQLiteColumn): SQL => sql.raw(`excluded."${column.name}"`);
@@ -464,14 +464,7 @@ export const saveBatch = (
     // A song a playlist streamed from YT Music becomes this Library song there.
     if (linkEntries) linkPlaylistEntries(tx, now, [...trackIds.values()]);
     // A file of a starred song is starred: its song's star (`stars.ts`) needs no move.
-    const starred = chunks([...trackIds.values()]).flatMap((ids) =>
-      tx
-        .select({ trackId: schema.favorites.trackId })
-        .from(schema.favorites)
-        .where(and(inArray(schema.favorites.trackId, ids), eq(schema.favorites.deleted, false)))
-        .all()
-        .map((row) => row.trackId),
-    );
+    const starred = starredFiles(tx, [...trackIds.values()]).map((file) => file.trackId);
     return { starred, trackIds: [...trackIds.values()] };
   });
 };

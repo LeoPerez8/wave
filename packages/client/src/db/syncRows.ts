@@ -67,7 +67,6 @@ import {
   isNotNull,
   isNull,
   like,
-  notLike,
   or,
   sql,
   type SQL,
@@ -585,7 +584,7 @@ export function* selectUnpushedSteps(
   preferenceValue: (key: string) => string | null,
   look: LookFieldsReader | null = null,
 ): Generator<void, UnpushedRows> {
-  const { accountSongs, playlists, favorites, tracks } = schema;
+  const { accountSongs, playlists, tracks } = schema;
   const { preferenceChanges } = schema;
   const { playEvents, syncRemovals } = schema;
   const { marks, mark } = marker();
@@ -974,6 +973,11 @@ interface UnpushedStar {
   readonly recordingKey: string | null;
 }
 
+/** The first alias of the starred song `s` with [prefix], without it (`unpushedStars`). */
+const starAlias = (prefix: string) =>
+  sql`(SELECT substr(alias, 3) FROM song_aliases WHERE song_id = s.song_id
+    AND substr(alias, 1, 2) = ${prefix} ORDER BY alias LIMIT 1)`;
+
 /**
  * Up to [count] songs' stars waiting to go up, after the song [after], each one favorite on
  * the account (Core's `starWireId`): a song with a Library file under a file's recording key
@@ -987,9 +991,6 @@ const unpushedStars = (
   after: number,
   mark: Mark,
 ): { after: number; row: SyncFavorite[] }[] => {
-  const alias = (prefix: string) =>
-    sql`(SELECT substr(alias, 3) FROM song_aliases WHERE song_id = s.song_id
-      AND substr(alias, 1, 2) = ${prefix} ORDER BY alias LIMIT 1)`;
   const stars = db.all<UnpushedStar>(
     sql`SELECT s.song_id AS "songId", s.sync_id AS "syncId", s.added_at AS "addedAt",
         s.changed_at AS "changedAt", s.phone_id AS "phoneId", s.deleted AS "deleted",
@@ -998,7 +999,7 @@ const unpushedStars = (
           (SELECT t.recording_key FROM song_files AS f JOIN tracks AS t ON t.id = f.track_id
           WHERE f.song_id = s.song_id AND t.recording_key IS NOT NULL ORDER BY t.id LIMIT 1))
           AS "fileKey",
-        ${alias("v:")} AS "videoId", ${alias("k:")} AS "recordingKey"
+        ${starAlias("v:")} AS "videoId", ${starAlias("k:")} AS "recordingKey"
       FROM song_stars AS s WHERE NOT s.pushed AND s.song_id > ${after}
       ORDER BY s.song_id LIMIT ${count}`,
   );
@@ -1027,10 +1028,10 @@ const starRows = (db: LibraryDatabase, star: UnpushedStar, mark: Mark): SyncFavo
       changedAt: star.changedAt,
       syncId: id,
     });
-    const stamped = { changedAt: star.changedAt, phoneId: star.phoneId };
+    const changed = { changedAt: star.changedAt, phoneId: star.phoneId };
     const left = starLeftId(star.syncId, id);
-    const gone: SyncFavorite[] = left === null ? [] : [{ id: left, ...stamped, deleted: true }];
-    if (star.deleted !== 0) return [...gone, { id, ...stamped, deleted: true }];
+    const gone: SyncFavorite[] = left === null ? [] : [{ id: left, ...changed, deleted: true }];
+    if (star.deleted !== 0) return [...gone, { id, ...changed, deleted: true }];
     // A Library favorite clears the song the account may hold for it, but one leaving a `yt:` id
     // (its song downloaded) carries the song: a phone without the file finds it by its video.
     const song =
@@ -1041,7 +1042,7 @@ const starRows = (db: LibraryDatabase, star: UnpushedStar, mark: Mark): SyncFavo
           : selectStarredSong(db, star.songId);
     const row: SyncFavorite = {
       id,
-      ...stamped,
+      ...changed,
       deleted: false,
       addedAt: star.addedAt,
       ytSong: song === null ? null : writePlaylistEntrySong(song),

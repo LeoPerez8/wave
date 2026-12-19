@@ -25,11 +25,11 @@ import { decodedValues } from "./offThreadReads.ts";
 import { chunks } from "./chunks.ts";
 import { readCredits, type CreditSplits } from "./credits.ts";
 import type { LibraryDatabase } from "./database.ts";
-import { leavingSong, leavingSongColumns, stayingTracks } from "./leavingSong.ts";
+import { leavingSong, leavingSongColumns } from "./leavingSong.ts";
 import { storedMatchTitle } from "./playlistMatchTitles.ts";
 import { pruneOrphans, saveMissingSongs } from "./save.ts";
 import * as schema from "./schema.ts";
-import { restampStars } from "./stars.ts";
+import { restampStars, starredFiles } from "./stars.ts";
 import { leavingFileSongs, leavingPlaySource } from "./songItems.ts";
 import { stamped } from "./sync.ts";
 import { leaveAccount, leaveKeys, selectJoinedAccount } from "./syncRows.ts";
@@ -440,18 +440,7 @@ const keepStars = (
 ): void => {
   if (now === "carry") return;
   const leaving = new Set(trackIds);
-  const starred = [
-    ...new Set(
-      chunks(trackIds).flatMap((ids) =>
-        tx
-          .selectDistinct({ songId: schema.favorites.songId })
-          .from(schema.favorites)
-          .where(and(inArray(schema.favorites.trackId, ids), eq(schema.favorites.deleted, false)))
-          .all()
-          .map((row) => row.songId),
-      ),
-    ),
-  ];
+  const starred = [...new Set(starredFiles(tx, trackIds).map((file) => file.songId))];
   const fileless = starred.filter((songId) =>
     tx
       .all<{ trackId: number }>(

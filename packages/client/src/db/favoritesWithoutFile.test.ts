@@ -350,17 +350,20 @@ describe("migration 0075", () => {
   });
 });
 
-describe("a starred song whose file was deleted", () => {
-  /** Instant Crush, downloaded from its video and starred at [now], pushed, then deleted. */
-  const starredThenDeleted = (now: number) => {
-    const { trackIds } = save([file("Instant Crush", 337_000, "crush")]);
-    setFavorites(db, trackIds, true, now);
-    const pushed = selectUnpushed(db, 100, () => null);
-    markPushed(db, [...pushed.marks.values()].flat());
-    removeSongs(db, creditSplits(), trackIds, now + 1);
-    return pushed.rows.favorites[0]?.id ?? "";
-  };
+/**
+ * Instant Crush, downloaded from its video and starred at [now], pushed, then deleted at
+ * [deletedAt].
+ */
+const starredThenDeleted = (now: number, deletedAt = now + 1) => {
+  const { trackIds } = save([file("Instant Crush", 337_000, "crush")]);
+  setFavorites(db, trackIds, true, now);
+  const pushed = selectUnpushed(db, 100, () => null);
+  markPushed(db, [...pushed.marks.values()].flat());
+  removeSongs(db, creditSplits(), trackIds, deletedAt);
+  return pushed.rows.favorites[0]?.id ?? "";
+};
 
+describe("a starred song whose file was deleted", () => {
   test("stays starred, streaming its video, and goes up again under its key with the song", () => {
     const key = starredThenDeleted(100);
     assert.deepEqual(
@@ -404,14 +407,6 @@ describe("a starred song whose file was deleted", () => {
 });
 
 describe("a starred song without a file meeting a pulled dislike of its key", () => {
-  const keep = (now: number) => {
-    const { trackIds } = save([file("Instant Crush", 337_000, "crush")]);
-    setFavorites(db, trackIds, true, now);
-    const pushed = selectUnpushed(db, 100, () => null);
-    markPushed(db, [...pushed.marks.values()].flat());
-    removeSongs(db, creditSplits(), trackIds, now);
-    return pushed.rows.favorites[0]?.id ?? "";
-  };
   const pullDislike = (id: string, changedAt: number) =>
     applyPulledPage(
       db,
@@ -439,7 +434,7 @@ describe("a starred song without a file meeting a pulled dislike of its key", ()
     db.all<{ row: string }>(sql`SELECT row FROM sync_pending WHERE kind = 'dislikes'`);
 
   test("a later dislike unstars it, and the unstar goes up", () => {
-    const key = keep(100);
+    const key = starredThenDeleted(100, 100);
     pullDislike(key, 5_000);
     assert.deepEqual(selectFavoritesWithoutFile(db), []);
     const { favorites } = selectUnpushed(db, 100, () => null).rows;
@@ -450,7 +445,7 @@ describe("a starred song without a file meeting a pulled dislike of its key", ()
   });
 
   test("an earlier dislike gives way: the star stays and the waiting dislike is removed", () => {
-    const key = keep(300);
+    const key = starredThenDeleted(300, 300);
     pullDislike(key, 200);
     assert.deepEqual(
       selectFavoritesWithoutFile(db).map((favorite) => favorite.id),
@@ -463,18 +458,18 @@ describe("a starred song without a file meeting a pulled dislike of its key", ()
   });
 });
 
-describe("a star moving to a download's key, on another phone without the file", () => {
-  const carry = (from: TestDatabase, to: TestDatabase) => {
-    const pushed = selectUnpushed(from, 100, () => null);
-    markPushed(from, [...pushed.marks.values()].flat());
-    applyPulledPage(
-      to,
-      { ...EMPTY_SYNC_TABLES, favorites: pushed.rows.favorites, cursor: "c", more: false },
-      new Map(),
-      5_000,
-    );
-  };
+const carry = (from: TestDatabase, to: TestDatabase) => {
+  const pushed = selectUnpushed(from, 100, () => null);
+  markPushed(from, [...pushed.marks.values()].flat());
+  applyPulledPage(
+    to,
+    { ...EMPTY_SYNC_TABLES, favorites: pushed.rows.favorites, cursor: "c", more: false },
+    new Map(),
+    5_000,
+  );
+};
 
+describe("a star moving to a download's key, on another phone without the file", () => {
   test("stays starred there, whichever row comes first", async () => {
     for (const reversed of [false, true]) {
       const phone = await openTestDatabase();

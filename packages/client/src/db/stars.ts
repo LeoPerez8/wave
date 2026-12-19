@@ -189,6 +189,21 @@ export const songOfFavoriteId = (db: LibraryDatabase, id: string): number | null
   );
 };
 
+/** The starred ones of the Library files [trackIds], each with its song (the `favorites` view). */
+export const starredFiles = (
+  db: LibraryDatabase,
+  trackIds: readonly number[],
+): { trackId: number; songId: number }[] => {
+  const { favorites } = schema;
+  return chunks(trackIds).flatMap((ids) =>
+    db
+      .select({ trackId: favorites.trackId, songId: favorites.songId })
+      .from(favorites)
+      .where(and(inArray(favorites.trackId, ids), eq(favorites.deleted, false)))
+      .all(),
+  );
+};
+
 /** Whether the song [songId] is starred. */
 export const songStarred = (db: LibraryDatabase, songId: number): boolean =>
   db.all(sql`SELECT 1 FROM song_stars WHERE song_id = ${songId} AND NOT deleted`).length > 0;

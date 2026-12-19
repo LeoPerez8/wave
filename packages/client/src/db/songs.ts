@@ -439,6 +439,28 @@ export const linkFileSongs = (db: LibraryDatabase, ids: readonly number[]): void
   playSongFiles(db, linked);
 };
 
+/** The songs [read] finds for [ids], given each chunk of them as an SQL list, each song once. */
+export const songIdsFor = (
+  db: LibraryDatabase,
+  ids: readonly number[],
+  read: (list: SQL) => SQL,
+): number[] => [
+  ...new Set(
+    chunks(ids).flatMap((some) =>
+      db
+        .all<{ songId: number }>(
+          read(
+            sql.join(
+              some.map((id) => sql`${id}`),
+              sql`, `,
+            ),
+          ),
+        )
+        .map((row) => row.songId),
+    ),
+  ),
+];
+
 /** Those of the Library files [ids] that have no song yet. */
 export const unlinkedTracks = (db: LibraryDatabase, ids: readonly number[]): number[] =>
   chunks([...new Set(ids)]).flatMap((some) =>
@@ -469,20 +491,11 @@ export const songsOfTracks = (db: LibraryDatabase, trackIds: readonly number[]):
   const ids = [...new Set(trackIds)];
   const unlinked = unlinkedTracks(db, ids);
   if (unlinked.length > 0) linkFileSongs(db, unlinked);
-  return [
-    ...new Set(
-      chunks(ids).flatMap((some) =>
-        db
-          .all<{ songId: number }>(
-            sql`SELECT song_id AS "songId" FROM song_files WHERE track_id IN (${sql.join(
-              some.map((id) => sql`${id}`),
-              sql`, `,
-            )})`,
-          )
-          .map((row) => row.songId),
-      ),
-    ),
-  ];
+  return songIdsFor(
+    db,
+    ids,
+    (list) => sql`SELECT song_id AS "songId" FROM song_files WHERE track_id IN (${list})`,
+  );
 };
 
 /**
