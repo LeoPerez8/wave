@@ -1,5 +1,5 @@
 /**
- * Migration `0087_song_stars` (#2474): favorites star songs (`stars.ts`). It makes
+ * Migration `0088_song_stars` (#2474): favorites star songs (`stars.ts`). It makes
  * `song_stars`, turns `favorites` into the view of starred songs' Library files, and its step
  * (`buildSongStars`) converts every favorite and favorite without a file into its song's star,
  * once per song (`addStar`): each row is one indexed lookup or one linking.
@@ -110,7 +110,7 @@ const keptSong = (db: LibraryDatabase, id: string, stored: string): number | nul
 };
 
 /**
- * The step of `0087_song_stars`: each favorite (by its file's song) and favorite without a file
+ * The step of `0088_song_stars`: each favorite (by its file's song) and favorite without a file
  * (by its video, else its recording key, else its song linked as a stream or a play's is)
  * becomes its song's star; a song starred more than once keeps one star (`addStar`).
  */

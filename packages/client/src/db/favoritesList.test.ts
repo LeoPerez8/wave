@@ -73,13 +73,13 @@ describe("Library › Favorites", () => {
 });
 
 test("a song with two Library files is listed once", () => {
-  const crush = addTrack(db, { title: "Instant Crush" });
-  const copy = addTrack(db, { title: "Instant Crush", album: "Random Access Memories" });
+  const crush = addTrack(db, { title: "Glass Tide" });
+  const copy = addTrack(db, { title: "Glass Tide", album: "Harbor Lights" });
   db.run(sql`UPDATE tracks SET video_id = 'crush' WHERE id IN (${crush}, ${copy})`);
   linkSongs(db);
   setFavorites(db, [copy], true, 100);
   assert.deepEqual(selectFavoriteTrackIds(db).toSorted(), [crush, copy].toSorted());
-  assert.deepEqual(titles(listFavoriteEntries(db)), ["Instant Crush"]);
+  assert.deepEqual(titles(listFavoriteEntries(db)), ["Glass Tide"]);
 });
 
 describe("Home's Favorites", () => {

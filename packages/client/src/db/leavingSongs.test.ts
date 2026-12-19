@@ -67,21 +67,29 @@ describe("migration 0056", () => {
       await migrateTestDatabase(db);
 
       assert.deepEqual(selectPlaylistEntries(db, playlistId), before);
-      // Migration 0073 adds the match title later (#1661); 0056 keeps every other column.
+      // Migrations 0073 and 0087 add the match title and the song later (#1661, #2475); 0056
+      // keeps every other column.
       assert.deepEqual(
         db
           .all<Record<string, unknown>>(sql`SELECT * FROM playlist_items ORDER BY id`)
-          .map(({ match_title: _later, ...row }) => row),
-        rows.map(({ match_title: _later, ...row }) => row),
+          .map(({ match_title: _later, song_id: _song, ...row }) => row),
+        rows.map(({ match_title: _later, song_id: _song, ...row }) => row),
       );
-      // Migrations 0059 and 0073 add their own index later; 0056 keeps the ones the table had.
-      const later = ["playlist_items_listed_title_idx", "playlist_items_match_title_idx"];
+      // Migrations 0059, 0073 and 0087 add their own index later; 0056 keeps the ones the table had.
+      const later = [
+        "playlist_items_listed_title_idx",
+        "playlist_items_match_title_idx",
+        "playlist_items_song_idx",
+      ];
       assert.deepEqual(
         names(db, "index").filter((name) => !later.includes(name)),
         indexes,
       );
       assert.deepEqual(
-        names(db, "trigger").filter((name) => name !== "playlist_items_match_title_stale"),
+        names(db, "trigger").filter(
+          (name) =>
+            name !== "playlist_items_match_title_stale" && !name.startsWith("playlist_item_song_"),
+        ),
         triggers,
       );
       const keys = db.all<{ from: string; table: string; on_delete: string }>(

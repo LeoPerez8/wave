@@ -30,6 +30,7 @@ import { storedMatchTitle } from "./playlistMatchTitles.ts";
 import { pruneOrphans, saveMissingSongs } from "./save.ts";
 import * as schema from "./schema.ts";
 import { restampStars } from "./stars.ts";
+import { leavingFileSongs, leavingPlaySource } from "./songItems.ts";
 import { stamped } from "./sync.ts";
 import { leaveAccount, leaveKeys, selectJoinedAccount } from "./syncRows.ts";
 import { deleteTracks, deleteTracksById } from "./tracks.ts";
@@ -370,12 +371,13 @@ export const leaveFiles = (tx: LibraryDatabase, paths: readonly string[], now: n
 
 /**
  * Keeps the playlist entries of the Tracks [trackIds], about to leave the
- * Library, in their place: each becomes the entry a song without a file is
- * (Core's `leavingSongEntry`: a YT Music entry of the video a song was
- * downloaded from, else an unsearched entry), removed ones and the
- * Graveyard's too, each stamped at [now] so the Wave account carries it to
- * the other phones. Run it in the transaction that removes the Tracks,
- * before they go.
+ * Library, in their place, with their song (#2475): each plays what its song
+ * has left (Core's `songPlaySource`): another file of the song that stays,
+ * else the entry a song without a file is (Core's `leavingSongEntry`: a YT
+ * Music entry of the video the song was downloaded or streamed from, else an
+ * unsearched entry), removed ones and the Graveyard's too, each stamped at
+ * [now] so the Wave account carries it to the other phones. Run it in the
+ * transaction that removes the Tracks, before they go.
  */
 const keepPlaylistEntries = (
   tx: LibraryDatabase,
@@ -383,6 +385,7 @@ const keepPlaylistEntries = (
   now: number,
 ): void => {
   const { tracks, albums, playlistItems } = schema;
+  const kept = leavingFileSongs(tx, trackIds);
   for (const ids of chunks(trackIds)) {
     const songs = tx
       .select({ id: tracks.id, ...leavingSongColumns })
@@ -396,7 +399,18 @@ const keepPlaylistEntries = (
       )
       .all();
     for (const song of songs) {
-      const ytSong = writePlaylistEntrySong(leavingSongEntry(leavingSong(song)));
+      const leaving = leavingSong(song);
+      const plays = leavingPlaySource(leaving, kept.get(song.id));
+      if (plays.kind === "file") {
+        tx.update(playlistItems)
+          .set({ trackId: plays.trackId, ...stamped(playlistItems, now) })
+          .where(eq(playlistItems.trackId, song.id))
+          .run();
+        continue;
+      }
+      const ytSong = writePlaylistEntrySong(
+        leavingSongEntry({ ...leaving, videoId: plays.kind === "stream" ? plays.videoId : null }),
+      );
       tx.update(playlistItems)
         .set({
           trackId: null,

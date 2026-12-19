@@ -35,9 +35,9 @@ beforeEach(async () => {
 
 const crush: YtSong = {
   videoId: "crush",
-  title: "Instant Crush",
-  artists: ["Daft Punk"],
-  album: "Random Access Memories",
+  title: "Glass Tide",
+  artists: ["Night Ferry"],
+  album: "Harbor Lights",
   durationMs: 337_000,
   artworkUrl: null,
   explicit: false,
@@ -47,8 +47,8 @@ const file = (path: string, title: string, videoId: string | null = null): Index
   ...normalizeTrack({
     path,
     title,
-    artist: "Daft Punk",
-    album: "Random Access Memories",
+    artist: "Night Ferry",
+    album: "Harbor Lights",
     durationMs: 337_000,
   }),
   sizeBytes: 1_000,
@@ -78,7 +78,7 @@ const count = (from: TestDatabase = db): number => {
 
 describe("a favorite stars the song", () => {
   test("deleting a downloaded favorite keeps it starred, streaming, at its star date", () => {
-    const { trackIds } = save([file("/Music/crush.m4a", "Instant Crush", "crush")]);
+    const { trackIds } = save([file("/Music/crush.m4a", "Glass Tide", "crush")]);
     setFavorites(db, trackIds, true, 100);
 
     removeSongs(db, creditSplits(), trackIds, 2_000);
@@ -90,11 +90,11 @@ describe("a favorite stars the song", () => {
   });
 
   test("downloading it again stars the new file, once, keeping the star date", () => {
-    const first = save([file("/Music/crush.m4a", "Instant Crush", "crush")]).trackIds;
+    const first = save([file("/Music/crush.m4a", "Glass Tide", "crush")]).trackIds;
     setFavorites(db, first, true, 100);
     removeSongs(db, creditSplits(), first, 2_000);
 
-    const { trackIds, starred } = save([file("/Music/again/crush.m4a", "Instant Crush", "crush")]);
+    const { trackIds, starred } = save([file("/Music/again/crush.m4a", "Glass Tide", "crush")]);
 
     assert.deepEqual(starred, trackIds);
     assert.deepEqual(selectFavoriteTrackIds(db), trackIds);
@@ -109,10 +109,10 @@ describe("a favorite stars the song", () => {
 
   test("a streaming-only favorite is listed and counted, and its download is the same song", () => {
     addFavoritesWithoutFile(db, [ytFavoriteWithoutFile(crush)], 100);
-    assert.deepEqual(titles(), ["Instant Crush"]);
+    assert.deepEqual(titles(), ["Glass Tide"]);
     assert.equal(sectionSongCounts(db).favorites, 0);
 
-    save([file("/Music/crush.m4a", "Instant Crush", "crush")]);
+    save([file("/Music/crush.m4a", "Glass Tide", "crush")]);
 
     assert.equal(count(), 1);
     assert.equal(sectionSongCounts(db).favorites, 1);
@@ -123,7 +123,7 @@ describe("a favorite stars the song", () => {
   });
 
   test("unstarring a file's song unstars every file of it, and the count drops", () => {
-    const { trackIds } = save([file("/Music/crush.m4a", "Instant Crush", "crush")]);
+    const { trackIds } = save([file("/Music/crush.m4a", "Glass Tide", "crush")]);
     setFavorites(db, trackIds, true, 100);
     setFavorites(db, trackIds, false, 200);
     assert.equal(count(), 0);
@@ -140,21 +140,21 @@ describe("a favorite stars the song", () => {
     assert.equal(count(), 2);
 
     // The file is retagged as the video's song: the two songs merge (#2468).
-    save([file("/Music/a.m4a", "Instant Crush", "crush")]);
+    save([file("/Music/a.m4a", "Glass Tide", "crush")]);
 
     assert.equal(count(), 1);
     assert.deepEqual(
       listFavorites(db).map((row) => ({ title: row.title, starredAt: row.starredAt })),
-      [{ title: "Instant Crush", starredAt: 100 }],
+      [{ title: "Glass Tide", starredAt: 100 }],
     );
     assert.equal(db.get<{ n: number }>(sql`SELECT count(*) AS n FROM song_stars`).n, 1);
   });
 });
 
-describe("migration 0087", () => {
+describe("migration 0088", () => {
   test("favorites and favorites without a file become one star per song", async () => {
     const old = await openTestDatabase({ through: "0086_songs" });
-    const lucky = addTrack(old, { title: "Lucky", artist: "Radiohead" });
+    const lucky = addTrack(old, { title: "Bright Hour", artist: "Paper Lanterns" });
     old.run(sql`UPDATE tracks SET video_id = 'lucky' WHERE id = ${lucky}`);
     star(old, lucky, 100);
     old.run(sql`UPDATE favorites SET pushed = 1`);
@@ -167,7 +167,7 @@ describe("migration 0087", () => {
     // The Library song's video, starred before it came in; a song only streamed; an unstar.
     keep(
       "yt:lucky",
-      { ...crush, videoId: "lucky", title: "Lucky", artists: ["Radiohead"] },
+      { ...crush, videoId: "lucky", title: "Bright Hour", artists: ["Paper Lanterns"] },
       50,
       0,
       1,
@@ -177,7 +177,7 @@ describe("migration 0087", () => {
 
     await migrateTestDatabase(old);
 
-    assert.deepEqual(titles(old), ["Instant Crush", "Lucky"]);
+    assert.deepEqual(titles(old), ["Glass Tide", "Bright Hour"]);
     assert.equal(count(old), 2);
     assert.deepEqual(
       listFavorites(old).map((row) => row.starredAt),

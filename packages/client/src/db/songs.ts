@@ -33,6 +33,7 @@ import { sql, type SQL } from "drizzle-orm";
 import { chunks } from "./chunks.ts";
 import type { LibraryDatabase } from "./database.ts";
 import { hasStars, mergeStars, starFiled } from "./stars.ts";
+import { mergeSongItems, playSongFiles } from "./songItems.ts";
 
 /** What a song shows: its credit, from its best source (Core's `takesSongCredit`). */
 export interface SongCredit {
@@ -182,9 +183,9 @@ const insertSong = (db: LibraryDatabase, credit: SongCredit): number => {
 };
 
 /**
- * Merges the songs [merged] into [into]: their aliases, files, plays and stars move over (one
- * star, `mergeStars`), and the survivor keeps the best credit (Core's `songCreditOf`, its own
- * on a tie).
+ * Merges the songs [merged] into [into]: their aliases, files, plays, playlist items and stars
+ * move over (one star, `mergeStars`), and the survivor keeps the best credit (Core's
+ * `songCreditOf`, its own on a tie).
  */
 const mergeSongs = (db: LibraryDatabase, into: number, merged: readonly number[]): void => {
   const credits = [into, ...merged].flatMap((id) => readCredit(db, id) ?? []);
@@ -205,6 +206,8 @@ const mergeSongs = (db: LibraryDatabase, into: number, merged: readonly number[]
     db.run(sql`DELETE FROM song_artists WHERE song_id = ${id}`);
     db.run(sql`DELETE FROM songs WHERE id = ${id}`);
   }
+  // Their playlist items follow, each in its place (#2475).
+  mergeSongItems(db, into, merged);
 };
 
 /** What linking a candidate did: its song, and the songs merged into it. */
@@ -305,11 +308,13 @@ const trackCredit = (track: TrackRow): SongCredit => ({
 /**
  * Links the Library files [ids] to their songs (Core's rules: a file keeps its own song, a
  * retagged one adds its new key, and a song its new key or video belongs to merges into it),
- * each taking the file's credit, and records each file's song (`song_files`). Run it after a
- * save, in its transaction.
+ * each taking the file's credit, and records each file's song (`song_files`); the songs'
+ * playlist items that played no file play it (`playSongFiles`). Run it after a save, in its
+ * transaction.
  */
 export const linkFileSongs = (db: LibraryDatabase, ids: readonly number[]): void => {
   const stars = hasStars(db);
+  const linked: number[] = [];
   for (const track of readTracks(db, [...new Set(ids)])) {
     const { songId } = linkToSong(
       db,
@@ -331,7 +336,10 @@ export const linkFileSongs = (db: LibraryDatabase, ids: readonly number[]): void
       WHERE song_id IS NOT excluded.song_id`);
     // A starred song's file: its star goes up under the file's key (`starFiled`).
     if (stars && track.recordingKey !== null) starFiled(db, songId);
+    linked.push(songId);
   }
+  // A song downloaded again, or found as a file, plays it in every playlist holding it (#2475).
+  playSongFiles(db, linked);
 };
 
 /** Those of the Library files [ids] that have no song yet. */
