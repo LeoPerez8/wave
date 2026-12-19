@@ -103,14 +103,14 @@ test("Home's section has a card per playlist with songs, and none when all are e
 test("names, the summary line and the empty sentence read in both languages", () => {
   assert.equal(madeForYouName("just-arrived", en), "Just arrived");
   assert.equal(madeForYouName("just-arrived", ptBR), "Chegaram há pouco");
-  assert.equal(madeForYouSummary("just-arrived", en), "Added in the last 30 days");
-  assert.equal(madeForYouSummary("just-arrived", ptBR), "Adicionadas nos últimos 30 dias");
+  assert.equal(madeForYouSummary("just-arrived", en, NOW), "Added in the last 30 days");
+  assert.equal(madeForYouSummary("just-arrived", ptBR, NOW), "Adicionadas nos últimos 30 dias");
   assert.equal(
-    madeForYouEmpty("just-arrived", en),
+    madeForYouEmpty("just-arrived", en, NOW),
     "Nothing new in your Library in the last 30 days.",
   );
   assert.equal(
-    madeForYouEmpty("just-arrived", ptBR),
+    madeForYouEmpty("just-arrived", ptBR, NOW),
     "Nada novo na Biblioteca nos últimos 30 dias.",
   );
 });
@@ -295,21 +295,27 @@ test("Forgotten favorites and Never played read in both languages", () => {
   assert.equal(madeForYouName("forgotten-favorites", ptBR), "Favoritas esquecidas");
   assert.equal(madeForYouName("never-played", en), "Never played");
   assert.equal(madeForYouName("never-played", ptBR), "Nunca tocadas");
-  assert.equal(madeForYouSummary("forgotten-favorites", en), "Not played for 6 months or more");
-  assert.equal(madeForYouSummary("forgotten-favorites", ptBR), "Sem tocar há 6 meses ou mais");
-  assert.equal(madeForYouSummary("never-played", en), "Every day · 50 you've never played");
-  assert.equal(madeForYouSummary("never-played", ptBR), "Todo dia · 50 que você nunca tocou");
   assert.equal(
-    madeForYouEmpty("forgotten-favorites", en),
+    madeForYouSummary("forgotten-favorites", en, NOW),
+    "Not played for 6 months or more",
+  );
+  assert.equal(madeForYouSummary("forgotten-favorites", ptBR, NOW), "Sem tocar há 6 meses ou mais");
+  assert.equal(madeForYouSummary("never-played", en, NOW), "Every day · 50 you've never played");
+  assert.equal(madeForYouSummary("never-played", ptBR, NOW), "Todo dia · 50 que você nunca tocou");
+  assert.equal(
+    madeForYouEmpty("forgotten-favorites", en, NOW),
     "You've played all your favorites in the last 6 months.",
   );
   assert.equal(
-    madeForYouEmpty("forgotten-favorites", ptBR),
+    madeForYouEmpty("forgotten-favorites", ptBR, NOW),
     "Você tocou todas as suas favoritas nos últimos 6 meses.",
   );
-  assert.equal(madeForYouEmpty("never-played", en), "You've played every song in your Library.");
   assert.equal(
-    madeForYouEmpty("never-played", ptBR),
+    madeForYouEmpty("never-played", en, NOW),
+    "You've played every song in your Library.",
+  );
+  assert.equal(
+    madeForYouEmpty("never-played", ptBR, NOW),
     "Você já tocou todas as músicas da Biblioteca.",
   );
   assert.equal(isMadeForYouId("forgotten-favorites"), true);

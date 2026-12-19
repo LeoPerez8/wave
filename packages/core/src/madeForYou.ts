@@ -18,10 +18,16 @@ import type { PlayContext } from "./playEvents.ts";
  * A playlist of Made for you, by its fixed id. The ids are what a choice to
  * show one in Playlists will keep, so they never change.
  */
-export type MadeForYouId = "forgotten-favorites" | "just-arrived" | "never-played";
+export type MadeForYouId = ThrowbackId | "forgotten-favorites" | "just-arrived" | "never-played";
 
-/** Every playlist of Made for you, in Home's order. */
-const MADE_FOR_YOU_IDS: readonly MadeForYouId[] = [
+/**
+ * A Throwbacks step's id: `throwback-1m`, `throwback-3m`, `throwback-6m`,
+ * `throwback-1y`, `throwback-2y`…
+ */
+export type ThrowbackId = `throwback-${number}${"m" | "y"}`;
+
+/** The playlists after Throwbacks' steps, in Home's order. */
+const MADE_FOR_YOU_IDS: readonly Exclude<MadeForYouId, ThrowbackId>[] = [
   "forgotten-favorites",
   "just-arrived",
   "never-played",
@@ -29,7 +35,7 @@ const MADE_FOR_YOU_IDS: readonly MadeForYouId[] = [
 
 /** Whether [id] names a playlist of Made for you (a page opened by a link, say). */
 export const isMadeForYouId = (id: string): id is MadeForYouId =>
-  (MADE_FOR_YOU_IDS as readonly string[]).includes(id);
+  (MADE_FOR_YOU_IDS as readonly string[]).includes(id) || throwbackStepOf(id) !== null;
 
 /**
  * The play context kind of a smart playlist; its id is the playlist's. Its
@@ -81,6 +87,34 @@ export type MadeForYouTrack<S, Y> =
   | { readonly source: "library"; readonly track: S }
   | { readonly source: "stream"; readonly song: Y };
 
+/**
+ * One song of a playlist, with what its row shows besides the song: a
+ * Throwbacks step's counted plays of it that week ("9×").
+ */
+export type MadeForYouEntry<S, Y> = MadeForYouTrack<S, Y> & { readonly plays?: number };
+
+/**
+ * A counted play inside one of Throwbacks' weeks (`throwbackWindows`), of a
+ * Library song: whether BlackPlayer's import brought it (its date an
+ * estimate) or Wave recorded it.
+ */
+export interface ThrowbackPlay extends MadeForYouSong {
+  readonly at: number;
+  readonly imported: boolean;
+}
+
+/** What Throwbacks reads: the counted plays of its weeks, and the oldest counted play. */
+export interface MadeForYouThrowbacks {
+  /** When the oldest counted play started; null with none, and then no step runs. */
+  readonly oldestPlayAt: number | null;
+  /**
+   * The counted plays inside the weeks of `throwbackWindows(now,
+   * oldestPlayAt)`. Plays outside them may be among them: the rule leaves them
+   * out.
+   */
+  readonly plays: readonly ThrowbackPlay[];
+}
+
 /** What the rules read: the app gathers them in one pass. */
 export interface MadeForYouInputs<S extends MadeForYouSong> {
   readonly now: number;
@@ -102,12 +136,19 @@ export interface MadeForYouInputs<S extends MadeForYouSong> {
   readonly rows: ReadonlyMap<number, S>;
   /** Whether the owner dislikes [song]: a disliked song is in none of them. */
   readonly disliked: (song: MadeForYouSong) => boolean;
+  /** Throwbacks' plays; none read, no step. */
+  readonly throwbacks?: MadeForYouThrowbacks | undefined;
+  /**
+   * The ids shown in Playlists (`settings.smartPlaylistsShown`): a Throwbacks
+   * step shown there stays below 5 songs, empty too.
+   */
+  readonly shown?: readonly string[] | undefined;
 }
 
 /** A playlist as the rules leave it: its songs in its order. */
 export interface MadeForYouPlaylist<S, Y = never> {
   readonly id: MadeForYouId;
-  readonly songs: readonly MadeForYouTrack<S, Y>[];
+  readonly songs: readonly MadeForYouEntry<S, Y>[];
 }
 
 const ARRIVED_DAYS = 30;
@@ -177,6 +218,130 @@ const forgottenPick = (
   );
 };
 
+/** A Throwbacks step: that many months or years before today. */
+export interface ThrowbackStep {
+  readonly unit: "month" | "year";
+  readonly count: number;
+}
+
+/** The month steps, before the years 1, 2, 3… */
+const THROWBACK_MONTHS: readonly number[] = [1, 3, 6];
+/** How many songs a Throwbacks step holds at most. */
+const THROWBACK_LIMIT = 25;
+/** How many distinct songs a step's week needs for the step to exist (and have a Home card). */
+export const THROWBACK_MINIMUM = 5;
+
+/** [step]'s id ("throwback-1y"). */
+export const throwbackId = (step: ThrowbackStep): ThrowbackId =>
+  `throwback-${step.count}${step.unit === "month" ? "m" : "y"}`;
+
+/** The step a Throwbacks id names; null for any other text, or a step that isn't one. */
+export const throwbackStepOf = (id: string): ThrowbackStep | null => {
+  const match = /^throwback-([1-9]\d{0,2})([my])$/.exec(id);
+  if (match === null) return null;
+  const count = Number(match[1]);
+  if (match[2] === "y") return { unit: "year", count };
+  return THROWBACK_MONTHS.includes(count) ? { unit: "month", count } : null;
+};
+
+/**
+ * A Throwbacks step's week: from local midnight 3 days before its centre
+ * (today minus the step) to local midnight 4 days after, exclusive.
+ */
+export interface ThrowbackWindow {
+  readonly id: ThrowbackId;
+  readonly step: ThrowbackStep;
+  readonly start: number;
+  readonly end: number;
+}
+
+/**
+ * [step]'s week at [now]: 7 local calendar days centred on today minus the
+ * step, a day the target month lacks becoming its last (31 Mar − 1 month =
+ * 28/29 Feb; 29 Feb − 1 year = 28 Feb), midnight to midnight, daylight saving
+ * or not. It moves a day at local midnight.
+ */
+export const throwbackWindow = (now: number, step: ThrowbackStep): ThrowbackWindow => {
+  const today = new Date(now);
+  const months = step.unit === "month" ? step.count : step.count * 12;
+  const month = today.getMonth() - months;
+  const lastDay = new Date(today.getFullYear(), month + 1, 0).getDate();
+  const day = Math.min(today.getDate(), lastDay);
+  return {
+    id: throwbackId(step),
+    step,
+    start: new Date(today.getFullYear(), month, day - 3).getTime(),
+    end: new Date(today.getFullYear(), month, day + 4).getTime(),
+  };
+};
+
+/**
+ * Throwbacks' weeks at [now], the most recent first: 1, 3 and 6 months, then
+ * 1, 2, 3… years, while the week ends after the oldest counted play
+ * ([oldestPlayAt]; null, none). The app reads only the plays inside them.
+ */
+export const throwbackWindows = (now: number, oldestPlayAt: number | null): ThrowbackWindow[] => {
+  const windows: ThrowbackWindow[] = [];
+  if (oldestPlayAt === null) return windows;
+  for (const count of THROWBACK_MONTHS) {
+    const window = throwbackWindow(now, { unit: "month", count });
+    if (window.end <= oldestPlayAt) return windows;
+    windows.push(window);
+  }
+  for (let count = 1; ; count++) {
+    const window = throwbackWindow(now, { unit: "year", count });
+    if (window.end <= oldestPlayAt) return windows;
+    windows.push(window);
+  }
+};
+
+/** One song of a step, as the rule picked it: its plays that week. */
+interface ThrowbackPick {
+  readonly song: MadeForYouSong;
+  readonly plays: number;
+}
+
+/**
+ * Each Throwbacks step that exists at [inputs.now], the most recent first,
+ * with its picks: a step exists while its week holds 5 distinct songs or more
+ * (disliked ones out), or while it is shown in Playlists. Month steps count
+ * only plays Wave recorded; year steps BlackPlayer's imported plays too. Order:
+ * plays that week, most first, then the latest play that week, then newest
+ * added and the id; 25 at most.
+ */
+const throwbackPicks = (
+  inputs: Pick<MadeForYouInputs<MadeForYouSong>, "now" | "disliked" | "throwbacks" | "shown">,
+): { readonly window: ThrowbackWindow; readonly picks: readonly ThrowbackPick[] }[] => {
+  if (inputs.throwbacks === undefined) return [];
+  const { oldestPlayAt, plays } = inputs.throwbacks;
+  const shown = inputs.shown ?? [];
+  return throwbackWindows(inputs.now, oldestPlayAt).flatMap((window) => {
+    const tally = new Map<number, { song: MadeForYouSong; plays: number; latest: number }>();
+    for (const play of plays) {
+      if (play.at < window.start || play.at >= window.end) continue;
+      // BlackPlayer's dates are estimates: close enough for a year, not for a month.
+      if (play.imported && window.step.unit === "month") continue;
+      const seen = tally.get(play.id);
+      if (seen === undefined) tally.set(play.id, { song: play, plays: 1, latest: play.at });
+      else
+        tally.set(play.id, {
+          ...seen,
+          plays: seen.plays + 1,
+          latest: Math.max(seen.latest, play.at),
+        });
+    }
+    const picks = [...tally.values()]
+      .filter((pick) => !inputs.disliked(pick.song))
+      // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh copy; Hermes lacks toSorted
+      .sort((a, b) => b.plays - a.plays || b.latest - a.latest || byAdded(a.song, b.song))
+      .slice(0, THROWBACK_LIMIT)
+      .map(({ song, plays: count }) => ({ song, plays: count }));
+    return picks.length >= THROWBACK_MINIMUM || shown.includes(window.id)
+      ? [{ window, picks }]
+      : [];
+  });
+};
+
 /** A string's hash, an unsigned 32-bit number (FNV-1a): Never played's daily draw. */
 const hash = (text: string): number => {
   let value = 0x81_1c_9d_c5;
@@ -224,13 +389,24 @@ const neverPlayedPick = (
 };
 
 /**
- * The Library songs whose full rows Forgotten favorites and Never played need
- * at [inputs.now], by id: at most 100, whatever the Library's size.
+ * The Library songs whose full rows Forgotten favorites, Never played and
+ * Throwbacks need
+ * at [inputs.now], by id, and Throwbacks' steps' (25 a step): bounded by the
+ * steps, whatever the Library's size.
  */
 export const madeForYouSongsToRead = (
-  inputs: Pick<MadeForYouInputs<MadeForYouSong>, "now" | "listening" | "disliked">,
+  inputs: Pick<
+    MadeForYouInputs<MadeForYouSong>,
+    "now" | "listening" | "disliked" | "throwbacks" | "shown"
+  >,
 ): number[] => [
-  ...new Set([...forgottenPick(inputs), ...neverPlayedPick(inputs)].map((song) => song.id)),
+  ...new Set(
+    [
+      ...throwbackPicks(inputs).flatMap((step) => step.picks.map((pick) => pick.song)),
+      ...forgottenPick(inputs),
+      ...neverPlayedPick(inputs),
+    ].map((song) => song.id),
+  ),
 ];
 
 /** [picked]'s full rows in its order; one not read yet is left out. */
@@ -256,38 +432,127 @@ const justArrived = <S extends MadeForYouSong, Y>(
   return { id: "just-arrived", songs };
 };
 
-/** Every playlist of Made for you at [inputs.now], in Home's order, songs or none. */
+/**
+ * Each Throwbacks step that exists at [inputs.now], the most recent first,
+ * its songs with their plays that week. A picked song whose row isn't read yet
+ * is left out.
+ */
+const throwbacks = <S extends MadeForYouSong, Y>(
+  inputs: MadeForYouInputs<S>,
+): MadeForYouPlaylist<S, Y>[] =>
+  throwbackPicks(inputs).map(({ window, picks }) => ({
+    id: window.id,
+    songs: picks.flatMap(({ song, plays }) => {
+      const row = inputs.rows.get(song.id);
+      return row === undefined ? [] : [{ ...library<S, Y>(row), plays }];
+    }),
+  }));
+
+/**
+ * Every playlist of Made for you at [inputs.now], in Home's order, songs or
+ * none: Throwbacks' steps that exist (the most recent first), then the others.
+ */
 export const madeForYouPlaylists = <S extends MadeForYouSong, Y = never>(
   inputs: MadeForYouInputs<S>,
 ): MadeForYouPlaylist<S, Y>[] => [
+  ...throwbacks<S, Y>(inputs),
   { id: "forgotten-favorites", songs: withRows<S, Y>(forgottenPick(inputs), inputs.rows) },
   justArrived<S, Y>(inputs),
   { id: "never-played", songs: withRows<S, Y>(neverPlayedPick(inputs), inputs.rows) },
 ];
 
 /**
- * Home's Made for you: a card for each playlist with songs, in Home's order.
- * Empty when none has songs, and then Home leaves the section out.
+ * Home's Made for you: a card for each playlist with songs, in Home's order;
+ * a Throwbacks step needs 5 (one shown in Playlists stays there below 5, not
+ * on Home). Empty when none has songs, and then Home leaves the section out.
  */
 export const madeForYouHomeCards = <S, Y>(
   playlists: readonly MadeForYouPlaylist<S, Y>[],
-): MadeForYouPlaylist<S, Y>[] => playlists.filter((playlist) => playlist.songs.length > 0);
+): MadeForYouPlaylist<S, Y>[] =>
+  playlists.filter(
+    (playlist) =>
+      playlist.songs.length >= (throwbackStepOf(playlist.id) === null ? 1 : THROWBACK_MINIMUM),
+  );
 
-/** [id]'s name, in [strings]' language ("Just arrived"). */
-export const madeForYouName = (id: MadeForYouId, strings: Catalogue): string =>
-  strings.madeForYou.names[NAME_KEYS[id]];
+/** [id]'s name, in [strings]' language ("Just arrived", "Throwbacks · 1 year ago"). */
+export const madeForYouName = (id: MadeForYouId, strings: Catalogue): string => {
+  const step = throwbackStepOf(id);
+  const names = strings.madeForYou.names;
+  return step === null
+    ? names[NAME_KEYS[id as Exclude<MadeForYouId, ThrowbackId>]]
+    : names.throwback(step.unit, step.count);
+};
 
-/** The one line under a playlist's name on its page: where its songs come from. */
-export const madeForYouSummary = (id: MadeForYouId, strings: Catalogue): string =>
-  strings.madeForYou.summary[NAME_KEYS[id]];
+/**
+ * What [id]'s Home card shows: a Throwbacks step's card is titled with the
+ * step ("1 year ago") over "Throwbacks", so steps side by side don't all
+ * truncate to the same words; any other card has its name and no second line
+ * of its own.
+ */
+export const madeForYouCardName = (
+  id: MadeForYouId,
+  strings: Catalogue,
+): { readonly title: string; readonly line: string | null } => {
+  const step = throwbackStepOf(id);
+  return step === null
+    ? { title: madeForYouName(id, strings), line: null }
+    : {
+        title: strings.madeForYou.throwback.step(step.unit, step.count),
+        line: strings.madeForYou.throwback.name,
+      };
+};
 
-/** Why a playlist is empty, in one sentence. */
-export const madeForYouEmpty = (id: MadeForYouId, strings: Catalogue): string =>
-  strings.madeForYou.empty[NAME_KEYS[id]];
+/** A day of a Throwbacks week, as its summary and empty sentence name it. */
+const weekDay = (ms: number) => {
+  const date = new Date(ms);
+  return { day: date.getDate(), month: date.getMonth() + 1, year: date.getFullYear() };
+};
+
+/** [id]'s week at [now] when it is a Throwbacks step: its first and last days. */
+const weekOf = (id: MadeForYouId, now: number) => {
+  const step = throwbackStepOf(id);
+  if (step === null) return null;
+  const window = throwbackWindow(now, step);
+  // The last day is the one before the week's end: its midnight, less an hour, is in it.
+  return { first: weekDay(window.start), last: weekDay(window.end - 3_600_000) };
+};
+
+/**
+ * The one line under a playlist's name on its page: where its songs come
+ * from. A Throwbacks step's names its week at [now] ("Week of 16–22 Dec
+ * 2025"), each end with its year when it isn't [now]'s.
+ */
+export const madeForYouSummary = (id: MadeForYouId, strings: Catalogue, now: number): string => {
+  const week = weekOf(id, now);
+  if (week === null)
+    return strings.madeForYou.summary[NAME_KEYS[id as Exclude<MadeForYouId, ThrowbackId>]];
+  const thisYear = new Date(now).getFullYear();
+  const { first, last } = week;
+  return strings.madeForYou.throwback.week({
+    first: {
+      day: first.day,
+      month: first.month === last.month && first.year === last.year ? null : first.month,
+      year: first.year === last.year || first.year === thisYear ? null : first.year,
+    },
+    last: { day: last.day, month: last.month, year: last.year === thisYear ? null : last.year },
+  });
+};
+
+/** Why a playlist is empty, in one sentence; a Throwbacks step's names its week at [now]. */
+export const madeForYouEmpty = (id: MadeForYouId, strings: Catalogue, now: number): string => {
+  const week = weekOf(id, now);
+  if (week === null)
+    return strings.madeForYou.empty[NAME_KEYS[id as Exclude<MadeForYouId, ThrowbackId>]];
+  const { first, last } = week;
+  return strings.madeForYou.throwback.empty(
+    { day: first.day, month: first.month === last.month ? null : first.month },
+    { day: last.day, month: last.month },
+  );
+};
 
 /** Each id's key in the catalogue's `madeForYou` texts. */
 const NAME_KEYS: Readonly<
-  Record<MadeForYouId, "forgottenFavorites" | "justArrived" | "neverPlayed">
+  Record<Exclude<MadeForYouId, ThrowbackId>, "forgottenFavorites" | "justArrived" | "neverPlayed">
 > = {
   "forgotten-favorites": "forgottenFavorites",
   "just-arrived": "justArrived",
