@@ -18,10 +18,10 @@ import type { PlayContext } from "./playEvents.ts";
  * A playlist of Made for you, by its fixed id. The ids are what a choice to
  * show one in Playlists will keep, so they never change.
  */
-export type MadeForYouId = "just-arrived";
+export type MadeForYouId = "global-top" | "just-arrived";
 
 /** Every playlist of Made for you, in Home's order. */
-const MADE_FOR_YOU_IDS: readonly MadeForYouId[] = ["just-arrived"];
+const MADE_FOR_YOU_IDS: readonly MadeForYouId[] = ["global-top", "just-arrived"];
 
 /** Whether [id] names a playlist of Made for you (a page opened by a link, say). */
 export const isMadeForYouId = (id: string): id is MadeForYouId =>
@@ -51,8 +51,38 @@ export type MadeForYouTrack<S, Y> =
   | { readonly source: "library"; readonly track: S }
   | { readonly source: "stream"; readonly song: Y };
 
+/** One song of a playlist, with what its row shows besides the song. */
+export type MadeForYouEntry<S, Y> = MadeForYouTrack<S, Y> & {
+  /** Global top: its place on the chart. */
+  readonly position?: number;
+};
+
+/** A song YouTube Music lists (Global top's chart): its video is what the rules know it by. */
+export interface MadeForYouStream {
+  readonly videoId: string;
+}
+
+/** One row of the kept chart: its place (1 is the top) and its song. */
+export interface MadeForYouChartEntry<Y> {
+  readonly position: number;
+  readonly song: Y;
+}
+
+/**
+ * The Library songs the chart's videos already are, by the chart's video id:
+ * the song downloaded from that video ([byVideo]), else a Library song with a
+ * file that is the same recording ([byRecording]).
+ */
+export interface MadeForYouChartCopies<S> {
+  readonly byVideo: ReadonlyMap<string, S>;
+  readonly byRecording: ReadonlyMap<string, S>;
+}
+
 /** What the rules read: the app gathers them in one pass. */
-export interface MadeForYouInputs<S extends MadeForYouSong> {
+export interface MadeForYouInputs<
+  S extends MadeForYouSong,
+  Y extends MadeForYouStream = MadeForYouStream,
+> {
   readonly now: number;
   /**
    * The Library songs added from `justArrivedFrom(now)` on. Older songs may be
@@ -61,15 +91,38 @@ export interface MadeForYouInputs<S extends MadeForYouSong> {
   readonly arrived: readonly S[];
   /** Whether the owner dislikes [song]: a disliked song is in none of them. */
   readonly disliked: (song: S) => boolean;
+  /** Whether the owner dislikes the YouTube Music video [videoId]. */
+  readonly dislikedVideo: (videoId: string) => boolean;
+  /** Whether YT Music is on: Global top exists only then. */
+  readonly ytMusic: boolean;
+  /**
+   * The kept global chart, its top 50 places in chart order, each with the
+   * place the chart gave it; null before the first read answered.
+   */
+  readonly chart: readonly MadeForYouChartEntry<Y>[] | null;
+  readonly chartCopies: MadeForYouChartCopies<S>;
 }
 
 /** A playlist as the rules leave it: its songs in its order. */
-export interface MadeForYouPlaylist<S, Y = never> {
+export interface MadeForYouPlaylist<S, Y = MadeForYouStream> {
   readonly id: MadeForYouId;
-  readonly songs: readonly MadeForYouTrack<S, Y>[];
+  /** "loading": a playlist from the network opened before its first answer. */
+  readonly status: "ready" | "loading";
+  readonly songs: readonly MadeForYouEntry<S, Y>[];
 }
 
 const ARRIVED_DAYS = 30;
+/** The chart places Global top lists. */
+const CHART_PLACES = 50;
+
+/** The playlists that exist only while YT Music is on. */
+const NEEDS_YT_MUSIC: readonly MadeForYouId[] = ["global-top"];
+
+/**
+ * Whether [id] exists only while YT Music is on (Global top): left out of
+ * Home, Playlists and the car while it's off, and greyed in the switches card.
+ */
+export const madeForYouNeedsYtMusic = (id: MadeForYouId): boolean => NEEDS_YT_MUSIC.includes(id);
 
 /** Newest added first, then the id: every order's last tie-break. */
 const byAdded = (a: MadeForYouSong, b: MadeForYouSong): number =>
@@ -86,9 +139,29 @@ export const justArrivedFrom = (now: number): number => {
   return new Date(today.getFullYear(), today.getMonth(), today.getDate() - ARRIVED_DAYS).getTime();
 };
 
+/**
+ * Global top: the chart's places 1 to 50 in its order, each with its place. A
+ * row the Library has is the Library's song (the song downloaded from its
+ * video first, else the same recording), so it plays the file. A disliked one
+ * leaves without a stand-in: the others keep their places.
+ */
+const globalTop = <S extends MadeForYouSong, Y extends MadeForYouStream>(
+  inputs: MadeForYouInputs<S, Y>,
+): MadeForYouPlaylist<S, Y> => {
+  if (inputs.chart === null) return { id: "global-top", status: "loading", songs: [] };
+  const { byVideo, byRecording } = inputs.chartCopies;
+  const songs = inputs.chart.flatMap(({ position, song }): MadeForYouEntry<S, Y>[] => {
+    if (position > CHART_PLACES || inputs.dislikedVideo(song.videoId)) return [];
+    const copy = byVideo.get(song.videoId) ?? byRecording.get(song.videoId);
+    if (copy === undefined) return [{ source: "stream", song, position }];
+    return inputs.disliked(copy) ? [] : [{ source: "library", track: copy, position }];
+  });
+  return { id: "global-top", status: "ready", songs };
+};
+
 /** Just arrived: the Library songs added in the last 30 days, newest first, no limit. */
 const justArrived = <S extends MadeForYouSong, Y>(
-  inputs: MadeForYouInputs<S>,
+  inputs: MadeForYouInputs<S, MadeForYouStream>,
 ): MadeForYouPlaylist<S, Y> => {
   const from = justArrivedFrom(inputs.now);
   const songs = inputs.arrived
@@ -96,21 +169,29 @@ const justArrived = <S extends MadeForYouSong, Y>(
     // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh copy; Hermes lacks toSorted
     .sort(byAdded)
     .map((song) => library<S, Y>(song));
-  return { id: "just-arrived", songs };
+  return { id: "just-arrived", status: "ready", songs };
 };
 
-/** Every playlist of Made for you at [inputs.now], in Home's order, songs or none. */
-export const madeForYouPlaylists = <S extends MadeForYouSong, Y = never>(
-  inputs: MadeForYouInputs<S>,
-): MadeForYouPlaylist<S, Y>[] => [justArrived<S, Y>(inputs)];
+/**
+ * Every playlist of Made for you at [inputs.now], in Home's order, songs or
+ * none. Global top is left out while YT Music is off.
+ */
+export const madeForYouPlaylists = <S extends MadeForYouSong, Y extends MadeForYouStream>(
+  inputs: MadeForYouInputs<S, Y>,
+): MadeForYouPlaylist<S, Y>[] => [
+  ...(inputs.ytMusic ? [globalTop(inputs)] : []),
+  justArrived<S, Y>(inputs),
+];
 
 /**
  * Home's Made for you: a card for each playlist with songs, in Home's order.
- * Empty when none has songs, and then Home leaves the section out.
+ * Global top joins once its first read answered. Empty when none has songs,
+ * and then Home leaves the section out.
  */
 export const madeForYouHomeCards = <S, Y>(
   playlists: readonly MadeForYouPlaylist<S, Y>[],
-): MadeForYouPlaylist<S, Y>[] => playlists.filter((playlist) => playlist.songs.length > 0);
+): MadeForYouPlaylist<S, Y>[] =>
+  playlists.filter((playlist) => playlist.status === "ready" && playlist.songs.length > 0);
 
 /** [id]'s name, in [strings]' language ("Just arrived"). */
 export const madeForYouName = (id: MadeForYouId, strings: Catalogue): string =>
@@ -125,6 +206,7 @@ export const madeForYouEmpty = (id: MadeForYouId, strings: Catalogue): string =>
   strings.madeForYou.empty[NAME_KEYS[id]];
 
 /** Each id's key in the catalogue's `madeForYou` texts. */
-const NAME_KEYS: Readonly<Record<MadeForYouId, "justArrived">> = {
+const NAME_KEYS: Readonly<Record<MadeForYouId, "globalTop" | "justArrived">> = {
+  "global-top": "globalTop",
   "just-arrived": "justArrived",
 };

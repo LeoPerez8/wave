@@ -31,6 +31,10 @@ const inputs = (over: Partial<MadeForYouInputs<Song>> = {}): MadeForYouInputs<So
   now: NOW,
   arrived: [],
   disliked: () => false,
+  dislikedVideo: () => false,
+  ytMusic: false,
+  chart: null,
+  chartCopies: { byVideo: new Map(), byRecording: new Map() },
   ...over,
 });
 

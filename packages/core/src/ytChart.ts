@@ -34,7 +34,7 @@ const KEPT = 40;
  * ten minutes of a failed read ([failedAt]).
  */
 export const ytChartReadDue = (
-  kept: YtChartKept | null,
+  kept: Pick<YtChartKept, "readAt"> | null,
   { now, failedAt = null }: { readonly now: number; readonly failedAt?: number | null },
 ): boolean => {
   if (failedAt !== null && failedAt <= now && now - failedAt < RETRY_MS) return false;
