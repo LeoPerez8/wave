@@ -1709,6 +1709,8 @@ Wave has to feel instant on the weakest phone it serves (#1346). The **reference
 
 ## Testing Decisions
 
+- Never assert elapsed wall-clock time. Count work, measure thread CPU time or use fake timers.
+
 - A good test exercises a module only through its public interface and asserts observable behaviour (resulting queue, counted/not counted, search results order, reconciled changes) — never internals. Tests should survive refactors of the implementation.
 - **Primary seam — Core.** Every decision-heavy rule lives in Core and is tested there with `node:test`, run directly by Node's TypeScript type-stripping. Because Core has zero dependencies, these tests run anywhere, including environments without package-registry access. This is where most tests live.
 - **Library store.** Migrations and the Home/play-count queries are tested in CI against a real SQLite database through Drizzle, seeded with fixture data.
