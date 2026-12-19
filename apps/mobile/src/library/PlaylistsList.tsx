@@ -34,6 +34,7 @@ import { useSortedPlaylists } from "./playlistSort";
 import { openPlaylist } from "./routes";
 import { songCount } from "./TrackList";
 import { useLocalisation } from "@/localisation/localisation";
+import { SmartInPlaylists } from "@/madeForYou/SmartInPlaylists";
 import { useRenderCount, perfMark } from "@/perf/perf";
 import { useYtMusicEnabled } from "@/settings/ytMusic";
 import { useListDownloadProgress } from "@/ytmusic/listDownloadProgress";
@@ -216,7 +217,8 @@ const rowHeight = (layout: PlaylistLayout, tile: number, fontScale: number): num
  * whatever the order. Each playlist's handle drags it to a new place, which
  * under another sort switches the list to Custom from the order on screen.
  * Find in Playlists, above them all, narrows the list by name (see
- * `ArrangeablePlaylists`). While a batch of playlists imports, its line
+ * `ArrangeablePlaylists`). The smart playlists shown in Playlists sit under
+ * the head, before every playlist (`SmartInPlaylists`). While a batch of playlists imports, its line
  * ("Importing playlists · 12 of 80") sits under the field, whatever the query.
  */
 export function PlaylistsList({ empty }: { empty: string }) {
@@ -233,9 +235,20 @@ export function PlaylistsList({ empty }: { empty: string }) {
     if (process.env.EXPO_PUBLIC_WAVE_PERF === "1" && selection.selecting)
       perfMark("playlist.selected");
   }, [selection.selecting]);
+  // The smart playlists shown in Playlists come first, whatever the sort, in the list's layout.
   const header = useMemo(
-    () => <PlaylistsHeader count={playlists.length} footer={<FavoritesExportLine />} />,
-    [playlists.length],
+    () => (
+      <PlaylistsHeader
+        count={playlists.length}
+        footer={
+          <>
+            <FavoritesExportLine />
+            <SmartInPlaylists layout={layout} tile={tile} selecting={selection.selecting} />
+          </>
+        }
+      />
+    ),
+    [playlists.length, layout, tile, selection.selecting],
   );
   const lead = useMemo(() => <ImportBatchLine />, []);
   const ids = useMemo(
@@ -268,6 +281,7 @@ export function PlaylistsList({ empty }: { empty: string }) {
   if (playlists.length === 0) {
     return (
       <View style={{ paddingHorizontal: grid.margin }}>
+        <SmartInPlaylists layout={layout} tile={tile} selecting={false} />
         <EmptyState
           icon={IconPlaylist}
           title={strings.playlists.noPlaylists}

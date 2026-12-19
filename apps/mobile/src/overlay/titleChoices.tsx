@@ -1,10 +1,15 @@
-import { entryDivider } from "@wave/core";
+import IconChevronRight from "@tabler/icons-react-native/IconChevronRight";
+import { ICON, entryDivider, type OverlayRect } from "@wave/core";
+import type { ComponentType } from "react";
 import { View } from "react-native";
 
 import { CatalogLine } from "@/catalog/CatalogLine";
 import { CardChoiceRow } from "@/catalog/CardChoiceRow";
-import { CELL } from "@/catalog/grid";
+import { CELL, grid } from "@/catalog/grid";
+import { Text } from "@/components/Text";
+import { Press } from "@/motion/Press";
 import { pressedRect } from "@/motion/pressedRect";
+import { useThemeColor } from "@/theme/useThemeColor";
 
 import { CardEntries } from "./CardEntries";
 import { useOverlayFlow } from "./flow";
@@ -36,6 +41,18 @@ interface CardChoice {
   readonly choose: () => void;
 }
 
+/**
+ * A last row of a title's choice card that opens another card in its place,
+ * at the same title (Playlists' Smart playlists, "2 in Playlists" on its right).
+ */
+export interface TitleCardLink {
+  readonly label: string;
+  /** What its right says, drawn live while the card is open. */
+  readonly Detail?: ComponentType | undefined;
+  /** Opens the other card at [anchor], where this one was. */
+  readonly open: (anchor: OverlayRect | undefined) => void;
+}
+
 /** A group as the card draws it (`titleChoiceGroup` makes one). */
 export interface CardGroup {
   readonly heading: string | undefined;
@@ -59,9 +76,20 @@ export const titleChoiceGroup = <T,>({
 
 /**
  * The choice card: each group's entries in order, its current one checked,
- * under its heading. Slide to choose runs across every group.
+ * under its heading, then [link]'s row when there is one. Slide to choose runs
+ * across every group.
  */
-function ChoiceCard({ groups, close }: { groups: readonly CardGroup[]; close: () => void }) {
+function ChoiceCard({
+  groups,
+  link,
+  anchor,
+  close,
+}: {
+  groups: readonly CardGroup[];
+  link: TitleCardLink | undefined;
+  anchor: OverlayRect | undefined;
+  close: () => void;
+}) {
   const all = groups.flatMap((group) => group.entries);
   const pick = (index: number) => {
     const entry = all[index];
@@ -110,7 +138,42 @@ function ChoiceCard({ groups, close }: { groups: readonly CardGroup[]; close: ()
         ));
         return [...heading, ...entries];
       })}
+      {link !== undefined && (
+        <View
+          key={`link:${link.label}`}
+          style={flow === "up" ? { paddingBottom: CELL } : { paddingTop: CELL }}
+        >
+          <LinkRow
+            link={link}
+            onPress={() => {
+              close();
+              link.open(anchor);
+            }}
+          />
+        </View>
+      )}
     </CardEntries>
+  );
+}
+
+/** A card's row that opens another card: its label, its detail and a chevron. */
+function LinkRow({ link, onPress }: { link: TitleCardLink; onPress: () => void }) {
+  const secondary = useThemeColor("secondary");
+  const { Detail } = link;
+  return (
+    <Press accessibilityRole="button" opensMenu onPress={onPress} haptic="selection">
+      <View className="flex-row items-center" style={{ minHeight: grid.row, gap: CELL }}>
+        <Text variant="body" className="flex-1">
+          {link.label}
+        </Text>
+        {Detail !== undefined && <Detail />}
+        <IconChevronRight
+          size={ICON.settings.size}
+          color={secondary}
+          strokeWidth={ICON.menu.stroke}
+        />
+      </View>
+    </Press>
   );
 }
 
@@ -120,19 +183,22 @@ function ChoiceCard({ groups, close }: { groups: readonly CardGroup[]; close: ()
  * (`titleChoiceGroup` makes a group). The finger that long-pressed can slide
  * onto a choice and lift, or the card stays open to tap. Choosing one closes
  * the card and hands it to its group's `choose`. [label] names the card for
- * screen readers.
+ * screen readers. [link] adds a last row that opens another card in its place.
  */
 export const openTitleChoiceGroups = ({
   label,
   groups,
+  link,
 }: {
   label: string;
   groups: readonly CardGroup[];
+  link?: TitleCardLink | undefined;
 }): void => {
+  const anchor = pressedRect();
   openOverlay({
     label,
-    anchor: pressedRect(),
-    render: (close) => <ChoiceCard groups={groups} close={close} />,
+    anchor,
+    render: (close) => <ChoiceCard groups={groups} link={link} anchor={anchor} close={close} />,
   });
 };
 

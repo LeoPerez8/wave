@@ -39,6 +39,8 @@ const names = [
   "Forró e Axé",
   "Biblioteca",
   "Início",
+  // The Playlists tab, named in a smart playlist's "Mostrar em Playlists" (spec #2420).
+  "Playlists",
   "Ajustes",
   "Favoritas",
   "Descobrir",

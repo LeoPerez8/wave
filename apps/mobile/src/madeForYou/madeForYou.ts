@@ -253,7 +253,7 @@ const coverOf = (entry: SmartEntry, small: boolean): string | null =>
       : (entry.track.artworkPath ?? entry.track.thumbPath);
 
 /** The covers of a playlist's mosaic, from its songs' small covers in order. */
-const cardMosaic = (playlist: SmartPlaylist): readonly string[] =>
+export const cardMosaic = (playlist: SmartPlaylist): readonly string[] =>
   playlistMosaic(playlist.songs.map((entry) => coverOf(entry, true)));
 
 /** Home's cards for [playlists]: those with songs (Core's `madeForYouHomeCards`). */

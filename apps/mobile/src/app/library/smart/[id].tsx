@@ -1,3 +1,4 @@
+import IconDots from "@tabler/icons-react-native/IconDots";
 import IconSparkles from "@tabler/icons-react-native/IconSparkles";
 import IconWifiOff from "@tabler/icons-react-native/IconWifiOff";
 import {
@@ -27,6 +28,7 @@ import {
   useCompactTitleTopList,
 } from "@/components/CompactTitle";
 import { EmptyState } from "@/components/EmptyState";
+import { IconButton } from "@/components/IconButton";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { Text } from "@/components/Text";
 import { songCount } from "@/library/TrackList";
@@ -39,6 +41,7 @@ import {
   type SmartEntry,
   type SmartPlaylist,
 } from "@/madeForYou/madeForYou";
+import { openSmartPlaylistActions } from "@/madeForYou/SmartPlaylistCards";
 import { online, subscribeConnectivity } from "@/native/waveNative";
 import type { NativeYtSong } from "@/native/waveYtMusic";
 import { PageTopGradient } from "@/pageGradient/PageGradient";
@@ -83,8 +86,9 @@ const useOpenedSmartPlaylist = (id: string): SmartPlaylist | null | undefined =>
 /**
  * A smart playlist of Made for you: its mosaic, name, a ✦ line saying where its
  * songs come from, the usual count line, Play and Shuffle, then its songs in
- * the rule's order. Play only: no sort, no Add Songs, no edit mode, no drag,
- * no swipe to remove; a song's long press has the usual song menu, without
+ * the rule's order. Its ⋯ at the count line's end opens its menu (Play Next,
+ * Add to Queue, Show in Playlists). Play only: no sort, no Add Songs, no edit
+ * mode, no drag, no swipe to remove; a song's long press has the usual song menu, without
  * Remove from Playlist. New releases for you has a thin line before each
  * release ("Single · 12 Dec"); opened before its first lookup, its count line
  * says it's looking, with no song skeleton; offline, its YouTube Music songs
@@ -195,7 +199,18 @@ function SmartPlaylistSongs({ playlist }: { playlist: SmartPlaylist }) {
           {madeForYouSummary(playlist.id, strings)}
         </Text>
         {countLine !== null && (
-          <LineWithActions actions={null}>
+          <LineWithActions
+            actions={
+              playlist.songs.length > 0 ? (
+                <IconButton
+                  icon={IconDots}
+                  label={strings.madeForYou.actions}
+                  opensMenu
+                  onPress={() => openSmartPlaylistActions(playlist.id, playlist)}
+                />
+              ) : null
+            }
+          >
             <Text variant="catalog" tone="secondary" tabular>
               {countLine}
             </Text>
