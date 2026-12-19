@@ -89,7 +89,8 @@ export const healthMarkBuckets = (marks: ReadonlySet<string>): Set<string>[] | n
 /** What a preference stores for [marks]: per recording, the problems left as is; null for none. */
 export const storedHealthMarkBucket = (marks: Iterable<string>): string | null => {
   const byRecording: Record<string, string[]> = {};
-  for (const mark of [...marks].toSorted()) {
+  // oxlint-disable-next-line unicorn/no-array-sort -- sorts the fresh array built here
+  for (const mark of [...marks].sort()) {
     const { problem, recording } = markParts(mark);
     (byRecording[recording] ??= []).push(problem);
   }
