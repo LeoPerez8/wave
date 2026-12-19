@@ -660,7 +660,7 @@ function YtSongListPage({
     <View className="flex-1 bg-background">
       <PageTopGradient />
       <ScreenHeader />
-      <FindFrame find={findInList}>
+      <FindFrame find={findInList} of="playlist">
         <SongList
           {...listProps}
           keyboardShouldPersistTaps="handled"
@@ -686,7 +686,7 @@ function YtSongListPage({
             <CompactTitleHead>
               {findable ? (
                 // Pages still on their way may hold matches: no "No songs match" until they're all in.
-                <FindHead find={findInList} header={pageHead} allRead={!reading} />
+                <FindHead find={findInList} header={pageHead} allRead={!reading} of="playlist" />
               ) : (
                 pageHead
               )}

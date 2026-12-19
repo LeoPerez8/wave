@@ -28,12 +28,14 @@ const hooks = registerHooks({
 });
 const { useListSelection } = await import("./useListSelection.ts");
 const {
+  dragSelectBegan,
   endSelection,
   endSelectionIn,
   selectAllInList,
   useIsSelecting,
   useSelectedTarget,
   useSelectionSummary,
+  touchBegan,
 } = await import("./selection.ts");
 hooks.deregister();
 
@@ -204,6 +206,44 @@ test("a list in Now Playing selects there: the screens keep their chrome, and cl
     act(() => endSelectionIn("nowPlaying"));
     assert.equal(selection!.selecting, false);
     assert.equal(inNowPlaying, false);
+  } finally {
+    act(() => renderer?.unmount());
+    act(() => endSelection());
+  }
+});
+
+test("a drag-select's lift taps nothing, and unchecking every row by dragging ends selection only on lift", () => {
+  let selection: ListSelection<Item>;
+  const items = songs.map((ytSong) => ({ ytSong }));
+  function Songs() {
+    const current = useListSelection({ items, keyOf, target });
+    useLayoutEffect(() => {
+      selection = current;
+    });
+    return null;
+  }
+  let renderer: ReactTestRenderer | undefined;
+  try {
+    act(() => {
+      renderer = create(createElement(Songs));
+    });
+    act(() => selection.start(items[0]!));
+    act(() => touchBegan());
+    act(() => dragSelectBegan());
+    // The drag unchecks the only checked row: still selecting while the finger is down.
+    act(() => selection.set({ keys: new Set() }));
+    assert.equal(selection!.selecting, true);
+    // The row under the lifted finger gets no tap.
+    act(() => selection.toggle(items[1]!));
+    assert.equal(selection!.isChecked(items[1]!), false);
+    act(() => selection.set({ keys: new Set(["second"]) }));
+    // The next touch is a tap again.
+    act(() => touchBegan());
+    act(() => selection.toggle(items[0]!));
+    assert.equal(selection!.isChecked(items[0]!), true);
+    // Lifting with nothing checked leaves selection mode.
+    act(() => selection.set({ keys: new Set() }, true));
+    assert.equal(selection!.selecting, false);
   } finally {
     act(() => renderer?.unmount());
     act(() => endSelection());

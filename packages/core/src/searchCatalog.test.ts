@@ -312,15 +312,21 @@ describe("search catalog", () => {
     const steps: number[] = [];
     let more = true;
     while (more) {
+      // A step's own time: what this thread spent on it, which a runner that also runs other
+      // test processes doesn't stretch, as it does the wall time. Never more than the wall time,
+      // since some platforms count thread time in coarse ticks.
+      const cpu = process.threadCpuUsage();
       const started = performance.now();
       more = catalog.work(500);
-      steps.push(performance.now() - started);
+      const wall = performance.now() - started;
+      const used = process.threadCpuUsage(cpu);
+      steps.push(Math.min(wall, (used.user + used.system) / 1000));
     }
     steps.sort((a, b) => a - b);
     const p95 = steps[Math.floor(steps.length * 0.95)]!;
     const longest = steps.at(-1)!;
     // Desktop bound, generous for CI: a step of 500 entries stays well under a frame. The 95th
-    // percentile, not the longest step, so a garbage-collection pause on a busy runner doesn't count.
+    // percentile, not the longest step, so a garbage-collection pause doesn't count.
     assert.ok(p95 < 50, `95th-percentile step ${p95} ms (longest ${longest} ms)`);
     assert.equal(catalog.index()!.search("song 4999").groups[0]?.total, 11);
   });

@@ -39,6 +39,8 @@ import type {
 } from "./playedEntities.ts";
 import { playedLibraryRowsSteps } from "./playedLibrary.ts";
 import * as schema from "./schema.ts";
+import { songCreditLinks, songSources, type CreditLink } from "./songCredits.ts";
+import { resolvesCredits, songRankings } from "./songs.ts";
 import { streamedSongsOf } from "./streamedSongs.ts";
 
 /** What a song's plays count for: an album, an artist, a Stats credit row or a ranked song. */
@@ -110,22 +112,11 @@ const seed = (db: LibraryDatabase, kept: KeptState, rows: number) => {
 };
 
 /**
- * The plays of the song [key], through the index its kind has. A `r:` song
- * has none of its own: with [inTime], a read bounded by start time, it goes
- * through the starts instead of every play without a Library song.
+ * The plays of the song [key] (`songKeySql`), through the song index: `s:<id>`'s, or `u:`'s,
+ * the plays not linked to a song yet.
  */
-const playsOf = (key: string, inTime = false): SQL => {
-  const rest = key.slice(2);
-  if (key.startsWith("t:")) return sql`e.track_id = ${Number(rest)}`;
-  if (key.startsWith("v:")) {
-    const bar = rest.indexOf("|");
-    return sql`e.video_id = ${rest.slice(0, bar)}
-      AND coalesce(e.recording_key, '') = ${rest.slice(bar + 1)}`;
-  }
-  return inTime
-    ? sql`+e.track_id IS NULL AND +e.video_id IS NULL AND e.recording_key = ${rest}`
-    : sql`e.track_id IS NULL AND e.video_id IS NULL AND e.recording_key = ${rest}`;
-};
+const playsOf = (key: string): SQL =>
+  key.startsWith("s:") ? sql`e.song_id = ${Number(key.slice(2))}` : sql`e.song_id IS NULL`;
 
 /** Sums each of [songs]' days and blocks again from their counted plays. */
 const sumSongs = (db: LibraryDatabase, songs: readonly string[]) => {
@@ -214,7 +205,7 @@ const recountDays = (db: LibraryDatabase, limit: number): number => {
     const days = sums(
       owed.map(({ song, day }) => ({ song, bucket: day })),
       ({ song, bucket }) => sql`SELECT count(*) AS plays, sum(e.listened_ms) AS listened,
-        max(e.started_at) AS latest FROM play_events AS e WHERE e.counted AND ${playsOf(song, true)}
+        max(e.started_at) AS latest FROM play_events AS e WHERE e.counted AND ${playsOf(song)}
         AND e.started_at BETWEEN ${bucket * DAY_MS} AND ${bucket * DAY_MS + DAY_MS - 1}`,
     );
     writeBuckets(tx, 0, days.kept, days.gone);
@@ -315,80 +306,28 @@ const count = (credits: Map<string, Credit>, credit: Omit<Credit, "weight">) => 
 };
 
 /**
- * A Library song's plays count, as `creditedPlayTotals` sums them, for each
- * artist its credit names (kept when it left the Library), for its album once
- * per primary credit, for each such Stats row, and for the song.
+ * A song's plays count, as `creditedPlayTotals` sums them, for each artist [links] name, for
+ * its album once per primary credit, and for each such Stats row.
  */
-const libraryCredits = (db: LibraryDatabase, tracks: readonly number[]) => {
-  const settled = new Map<number, Map<string, Credit>>(
-    tracks.map((id) => [
-      id,
-      new Map([
-        [
-          `song\u0000t:${id}`,
-          { kind: "song", entity: `t:${id}`, weight: 1, albumId: null, artistId: null },
-        ],
-      ]),
-    ]),
-  );
-  for (const row of db.all<{ trackId: number; albumId: number; artistId: number; primary: number }>(
-    sql`WITH wanted AS (SELECT value AS track_id FROM json_each(${JSON.stringify(tracks)})),
-      links AS (
-        SELECT track_id, artist_id, position FROM track_artists
-          WHERE track_id IN (SELECT track_id FROM wanted)
-        UNION ALL
-        SELECT track_id, artist_id, position FROM deleted_track_artists
-          WHERE track_id IN (SELECT track_id FROM wanted)
-      ),
-      firsts AS (SELECT track_id, min(position) AS position FROM links GROUP BY track_id),
-      kept AS (
-        SELECT wanted.track_id, coalesce(tracks.album_id, play_totals.album_id) AS album_id
-        FROM wanted LEFT JOIN tracks ON tracks.id = wanted.track_id
-        LEFT JOIN play_totals ON play_totals.track_id = wanted.track_id
-      )
-      SELECT links.track_id AS "trackId", albums.id AS "albumId", artists.id AS "artistId",
-        links.position = firsts.position AS "primary"
-      FROM links JOIN firsts ON firsts.track_id = links.track_id
-      JOIN kept ON kept.track_id = links.track_id
-      JOIN albums ON albums.id = kept.album_id
-      JOIN artists ON artists.id = links.artist_id`,
-  )) {
-    const credits = settled.get(row.trackId)!;
+const libraryCredits = (credits: Map<string, Credit>, links: readonly CreditLink[]) => {
+  for (const row of links) {
     const ids = { albumId: row.albumId, artistId: row.artistId };
     count(credits, { kind: "artist", entity: String(row.artistId), ...ids });
-    if (row.primary === 1) count(credits, { kind: "album", entity: String(row.albumId), ...ids });
+    if (row.primary === 1 && row.albumId !== null)
+      count(credits, { kind: "album", entity: String(row.albumId), ...ids });
+    // A song whose album left counts for its artists under no album (`0:`).
     count(credits, {
       kind: "credit",
-      entity: `${row.albumId}:${row.artistId}:${row.primary}`,
+      entity: `${row.albumId ?? 0}:${row.artistId}:${row.primary}`,
       ...ids,
     });
   }
-  return settled;
 };
 
-/** The Library song each streamed song of [keys] is now (`streamedTrack`), by its key. */
-const streamedTracks = (
-  db: LibraryDatabase,
-  keys: readonly { readonly song: string; readonly videoId: string | null; readonly key: string }[],
-): Map<string, number> =>
-  new Map(
-    keys.length === 0
-      ? []
-      : db
-          .all<{ song: string; trackId: number | null }>(
-            sql`SELECT json_extract(value, '$[0]') AS song, coalesce(
-            (SELECT min(id) FROM tracks WHERE tracks.video_id = json_extract(value, '$[1]')),
-            (SELECT min(id) FROM tracks WHERE tracks.recording_key = nullif(json_extract(value, '$[2]'), '')))
-            AS "trackId"
-          FROM json_each(${JSON.stringify(keys.map((k) => [k.song, k.videoId, k.key]))})`,
-          )
-          .flatMap((row) => (row.trackId === null ? [] : [[row.song, row.trackId] as const])),
-  );
-
 /**
- * Credits [songs] owe, writes them and marks them settled. False, with
- * nothing written, when a streamed song the Library hasn't needs Core's
- * resolver and [resolver] is not given: build it first (`resolverSteps`).
+ * Credits [songs] owe (keys of `songKeySql`), writes them and marks them settled: each song's
+ * own (`songs.ts`), its file's while it has one. A streamed song with no file needs Core's
+ * resolver: without [resolver] those wait, and it returns false (build it, `resolverSteps`).
  */
 const creditSongs = (
   db: LibraryDatabase,
@@ -397,61 +336,49 @@ const creditSongs = (
 ): boolean => {
   const settled = new Map<string, Settled>();
   const online: OnlineEntity[] = [];
-  const library = songs.filter((song) => song.startsWith("t:"));
-  for (const [id, credits] of libraryCredits(
+  // Plays not linked to a song yet count for nothing until they are.
+  for (const song of songs)
+    if (!song.startsWith("s:"))
+      settled.set(song, { credits: [], songTrack: null, online: false, albumHint: null });
+  const sources = songSources(
     db,
-    library.map((song) => Number(song.slice(2))),
-  ))
-    settled.set(`t:${id}`, {
+    songs.flatMap((song) => (song.startsWith("s:") ? [Number(song.slice(2))] : [])),
+  );
+  const streamed = sources.filter((song) => resolvesCredits(song.track, song.source));
+  const own = sources.filter((song) => !resolvesCredits(song.track, song.source));
+  if (streamed.length > 0 && resolver === undefined && own.length === 0) return false;
+  const links = new Map<number, CreditLink[]>();
+  for (const link of songCreditLinks(db, own)) {
+    const list = links.get(link.songId) ?? [];
+    list.push(link);
+    links.set(link.songId, list);
+  }
+  for (const song of own) {
+    const credits = new Map<string, Credit>();
+    count(credits, { kind: "song", entity: `s:${song.id}`, albumId: null, artistId: null });
+    libraryCredits(credits, links.get(song.id) ?? []);
+    settled.set(`s:${song.id}`, {
       credits: [...credits.values()],
-      songTrack: id,
+      songTrack: song.track,
       online: false,
       albumHint: null,
     });
-  const others = songs
-    .filter((song) => !song.startsWith("t:"))
-    .map((song) => {
-      if (song.startsWith("r:")) return { song, videoId: null, key: song.slice(2) };
-      const bar = song.indexOf("|");
-      return { song, videoId: song.slice(2, bar), key: song.slice(bar + 1) };
-    });
-  const mapped = streamedTracks(db, others);
-  const mappedLinks = new Map<number, { artistIds: number[]; albumId: number }>();
-  const tracks = [...new Set(mapped.values())];
-  if (tracks.length > 0)
-    for (const link of db.all<{ trackId: number; artistId: number; albumId: number }>(
-      sql`SELECT track_artists.track_id AS "trackId", track_artists.artist_id AS "artistId",
-        tracks.album_id AS "albumId"
-      FROM track_artists JOIN tracks ON tracks.id = track_artists.track_id
-      WHERE track_artists.track_id IN (SELECT value FROM json_each(${JSON.stringify(tracks)}))`,
-    )) {
-      const links = mappedLinks.get(link.trackId) ?? { artistIds: [], albumId: link.albumId };
-      links.artistIds.push(link.artistId);
-      mappedLinks.set(link.trackId, links);
-    }
-  const unmapped = others.filter((entry) => entry.videoId !== null && !mapped.has(entry.song)) as {
-    song: string;
-    videoId: string;
-    key: string;
-  }[];
-  if (unmapped.length > 0 && resolver === undefined) return false;
-  const metadata = streamedSongsOf(
-    db,
-    unmapped.map((entry) => entry.videoId),
-  );
-  const playedAt = new Map(
-    unmapped.length === 0
-      ? []
-      : db
-          .all<{ videoId: string; playedAt: number }>(
-            sql`SELECT video_id AS "videoId", max(started_at) AS "playedAt" FROM play_events
-            WHERE video_id IN (SELECT value FROM json_each(${JSON.stringify(unmapped.map((entry) => entry.videoId))}))
-            GROUP BY video_id`,
-          )
-          .map((row) => [row.videoId, row.playedAt]),
-  );
+  }
   const hinted: string[] = [];
-  if (resolver !== undefined) {
+  if (resolver !== undefined && streamed.length > 0) {
+    const metadata = streamedSongsOf(
+      db,
+      streamed.flatMap((song) => (song.video === null ? [] : [song.video])),
+    );
+    const playedAt = new Map(
+      db
+        .all<{ songId: number; playedAt: number }>(
+          sql`SELECT song_id AS "songId", max(started_at) AS "playedAt" FROM play_events
+          WHERE song_id IN (SELECT value FROM json_each(${JSON.stringify(streamed.map((song) => song.id))}))
+          GROUP BY song_id`,
+        )
+        .map((row) => [row.songId, row.playedAt]),
+    );
     // A song naming its release can give another song of that album its id: theirs owe again.
     const fresh = [...metadata.values()].filter((song) => {
       const release = releaseOf(song);
@@ -462,113 +389,79 @@ const creditSongs = (
       hinted.push(releaseTitle(song.album!));
     }
     resolver.learn(fresh);
-  }
-  for (const entry of others) {
-    const credits = new Map<string, Credit>();
-    const track = mapped.get(entry.song);
-    if (track !== undefined) {
-      count(credits, { kind: "song", entity: `t:${track}`, albumId: null, artistId: null });
-      const links = mappedLinks.get(track);
-      if (entry.videoId !== null && links !== undefined) {
-        for (const artistId of links.artistIds)
-          count(credits, { kind: "artist", entity: String(artistId), albumId: null, artistId });
-        count(credits, {
-          kind: "album",
-          entity: String(links.albumId),
-          albumId: links.albumId,
-          artistId: null,
-        });
-      }
-      settled.set(entry.song, {
-        credits: [...credits.values()],
-        songTrack: track,
-        online: false,
-        albumHint: null,
-      });
-      continue;
-    }
-    if (entry.videoId === null) {
-      settled.set(entry.song, { credits: [], songTrack: null, online: false, albumHint: null });
-      continue;
-    }
-    const song = metadata.get(entry.videoId);
-    const songEntity = `yt:${entry.videoId}`;
-    const at = playedAt.get(entry.videoId) ?? 0;
-    count(credits, { kind: "song", entity: songEntity, albumId: null, artistId: null });
-    online.push({
-      kind: "song",
-      entity: songEntity,
-      sortKey: sortKey(song?.title ?? ""),
-      item: {},
-      playedAt: at,
-    });
-    if (song !== undefined) {
-      const resolved = resolver!.resolve(song);
-      for (const artist of resolved.artists) {
-        if (typeof artist.id === "number") {
-          count(credits, {
-            kind: "artist",
-            entity: String(artist.id),
-            albumId: null,
-            artistId: artist.id,
-          });
-          continue;
-        }
-        count(credits, { kind: "artist", entity: artist.id, albumId: null, artistId: null });
-        const item: OnlineArtist = {
-          ...artist,
-          id: artist.id,
-          online: true,
-          thumbPath: null,
-          artworkPath: null,
-        };
-        online.push({
-          kind: "artist",
-          entity: artist.id,
-          sortKey: sortKey(artist.name),
-          item,
-          playedAt: at,
-        });
-      }
-      const album = resolved.album;
-      if (album !== null) {
-        if (typeof album.id === "number")
-          count(credits, {
-            kind: "album",
-            entity: String(album.id),
-            albumId: album.id,
-            artistId: null,
-          });
-        else {
-          count(credits, { kind: "album", entity: album.id, albumId: null, artistId: null });
-          const item: OnlineAlbum = {
-            ...album,
-            id: album.id,
+    for (const entry of streamed) {
+      const credits = new Map<string, Credit>();
+      count(credits, { kind: "song", entity: `s:${entry.id}`, albumId: null, artistId: null });
+      const song = entry.video === null ? undefined : metadata.get(entry.video);
+      const at = playedAt.get(entry.id) ?? 0;
+      if (song !== undefined) {
+        const resolved = resolver.resolve(song);
+        for (const artist of resolved.artists) {
+          if (typeof artist.id === "number") {
+            count(credits, {
+              kind: "artist",
+              entity: String(artist.id),
+              albumId: null,
+              artistId: artist.id,
+            });
+            continue;
+          }
+          count(credits, { kind: "artist", entity: artist.id, albumId: null, artistId: null });
+          const item: OnlineArtist = {
+            ...artist,
+            id: artist.id,
             online: true,
-            albumArtist: album.artists.join(", "),
+            thumbPath: null,
+            artworkPath: null,
           };
           online.push({
-            kind: "album",
-            entity: album.id,
-            sortKey: sortKey(album.title),
+            kind: "artist",
+            entity: artist.id,
+            sortKey: sortKey(artist.name),
             item,
             playedAt: at,
           });
         }
+        const album = resolved.album;
+        if (album !== null) {
+          if (typeof album.id === "number")
+            count(credits, {
+              kind: "album",
+              entity: String(album.id),
+              albumId: album.id,
+              artistId: null,
+            });
+          else {
+            count(credits, { kind: "album", entity: album.id, albumId: null, artistId: null });
+            const item: OnlineAlbum = {
+              ...album,
+              id: album.id,
+              online: true,
+              albumArtist: album.artists.join(", "),
+            };
+            online.push({
+              kind: "album",
+              entity: album.id,
+              sortKey: sortKey(album.title),
+              item,
+              playedAt: at,
+            });
+          }
+        }
       }
+      settled.set(`s:${entry.id}`, {
+        credits: [...credits.values()],
+        songTrack: null,
+        online: true,
+        albumHint:
+          song !== undefined && song.album !== null && song.albumId == null
+            ? releaseTitle(song.album)
+            : null,
+      });
     }
-    settled.set(entry.song, {
-      credits: [...credits.values()],
-      songTrack: null,
-      online: true,
-      albumHint:
-        song !== undefined && song.album !== null && song.albumId == null
-          ? releaseTitle(song.album)
-          : null,
-    });
   }
   writeCredits(db, settled, online, hinted);
-  return true;
+  return streamed.length === 0 || resolver !== undefined;
 };
 
 const sameCredit = (a: Credit, b: Credit) =>
@@ -718,11 +611,13 @@ export const settlePlayWrite = (db: LibraryDatabase): void => {
   if (kept.seededThrough < kept.seedUntil) return;
   recountDays(db, WRITE_DAYS);
   const resolver = builtResolver(db, kept.generation);
+  // Without the resolver a streamed song may need it and waits (`creditSongs`): songs played
+  // from a file come first.
   const songs = db
     .all<{ song: string }>(
       resolver === undefined
-        ? // Without the resolver, a streamed song may need it: those wait.
-          sql`SELECT song FROM played_songs WHERE state = 1 AND song NOT LIKE 'v:%' LIMIT ${WRITE_SONGS}`
+        ? sql`SELECT song FROM played_songs WHERE state = 1 ORDER BY video_id IS NOT NULL
+          LIMIT ${WRITE_SONGS}`
         : sql`SELECT song FROM played_songs WHERE state = 1 LIMIT ${WRITE_SONGS}`,
     )
     .map((row) => row.song);
@@ -987,9 +882,9 @@ export const keptPlayedTotals = (
 };
 
 /**
- * Each song's counted plays over [window], in no order, as `songPlayTotals`
- * sums them: a Library song's (streamed plays that are its own included), a
- * streamed song's the Library hasn't. Null while the kept totals owe anything.
+ * Each song's counted plays over [window], in no order, as `songPlayTotals` sums them: every
+ * play of the song, shown by its file or its stream (`songRankings`). Null while the kept
+ * totals owe anything.
  */
 export const keptSongPlayTotals = (
   db: LibraryDatabase,
@@ -998,35 +893,11 @@ export const keptSongPlayTotals = (
   if (!keptTotalsSettled(db)) return null;
   const totals = creditedTotalsSql("song", keptTotalsPlan(window));
   if (totals === null) return [];
-  // A Library song is listed while it is in the Library, with its title's sort key.
-  return db
-    .all<{
-      trackId: number | null;
-      entity: string;
-      sortKey: string | null;
-      countedPlays: number;
-      listenedMs: number;
-      latestPlayAt: number;
-    }>(
-      sql`WITH song_totals AS (${totals})
-      SELECT tracks.id AS "trackId", song_totals.entity,
-        coalesce(tracks.title_sort, played_entities.sort_key) AS "sortKey",
-        song_totals."countedPlays", song_totals."listenedMs", song_totals."latestPlayAt"
-      FROM song_totals
-      LEFT JOIN tracks ON song_totals.entity LIKE 't:%'
-        AND tracks.id = CAST(substr(song_totals.entity, 3) AS integer)
-      LEFT JOIN played_entities ON played_entities.kind = 'song'
-        AND played_entities.entity = song_totals.entity
-      WHERE tracks.id IS NOT NULL OR song_totals.entity LIKE 'yt:%'`,
-    )
-    .map(({ trackId, entity, sortKey, ...sums }) => ({
-      song:
-        trackId === null
-          ? { kind: "yt" as const, videoId: entity.slice(3) }
-          : { kind: "library" as const, id: trackId },
-      sortKey: sortKey ?? "",
-      ...sums,
-    }));
+  return songRankings(
+    db,
+    sql`SELECT CAST(substr(entity, 3) AS integer) AS "songId", "countedPlays", "listenedMs",
+      "latestPlayAt" FROM (${totals})`,
+  );
 };
 
 /**
@@ -1064,7 +935,7 @@ export const keptCreditedPlayTotals = (
         CAST(substr(rows.rest, instr(rows.rest, ':') + 1) AS integer) AS "primary",
         rows.plays AS "countedPlays", rows.listened AS "listenedMs", rows.latest AS "latestPlayAt"
       FROM rows
-      JOIN albums ON albums.id = rows.album_id
+      LEFT JOIN albums ON albums.id = rows.album_id
       JOIN artists ON artists.id = CAST(substr(rows.rest, 1, instr(rows.rest, ':') - 1) AS integer)`,
     )
     .map((row) => ({ ...row, primary: row.primary === 1 }));

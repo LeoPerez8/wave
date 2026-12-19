@@ -9,6 +9,7 @@ const changes = {
   home: { recentlyAdded: [1], recentlyPlayed: [2], mostPlayed: [3], favorites: [4] },
   stages: 0,
   rendered: [] as string[],
+  nothing: false,
 };
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true, __DEV__: false, __homeRows: changes });
 
@@ -32,7 +33,7 @@ const [{ default: Home }] = await loadWithStubs<[typeof import("../app/(tabs)/in
       "export const useLocalisation = () => ({ strings: { home: {}, settings: {} } });",
     ),
     "@/catalog/grid": stubModule("export const CELL = 8; export const grid = {margin: 16};"),
-    "@/components/EmptyState": noop("EmptyState"),
+    "@/components/EmptyState": stubModule('export const EmptyState = () => "empty";'),
     "@/components/IconButton": noop("IconButton"),
     "@/components/LargeTitleScreen": parent("LargeTitleScreen"),
     "@/components/Text": noop("Text"),
@@ -59,6 +60,9 @@ const [{ default: Home }] = await loadWithStubs<[typeof import("../app/(tabs)/in
     ),
     "@/home/homeContentDrawn": noop("useHomeContentDrawn"),
     "@/settings/ytMusic": noop("useYtMusicEnabled"),
+    "@/library/nothingToShow": stubModule(
+      "export const useNothingToShow = () => globalThis.__homeRows.nothing;",
+    ),
     "@/home/homeSnapshot": noop("startSavingHomeSnapshot"),
     "@/home/useHomeWorkSight": noop("useHomeWorkSight"),
     "@/selection/useHomeSelection": stubModule(
@@ -87,6 +91,27 @@ test("changing Favorites bypasses staging and every sibling, but clearing play h
     changes.home = { ...changes.home, mostPlayed: [], recentlyPlayed: [] };
     act(() => renderer!.update(createElement(Home)));
     assert.equal(changes.stages, 2);
+  } finally {
+    act(() => renderer?.unmount());
+  }
+});
+
+test("Home's empty state shows only when there is nothing to show (#2452)", () => {
+  let renderer: ReactTestRenderer | undefined;
+  const drawn = () => JSON.stringify(renderer!.toJSON());
+  try {
+    // Someone who only streams: no Library song, but something else to show.
+    changes.home = { recentlyAdded: [], recentlyPlayed: [2], mostPlayed: [3], favorites: [4] };
+    changes.nothing = false;
+    act(() => {
+      renderer = create(createElement(Home));
+    });
+    assert.ok(!drawn().includes('"empty"'));
+    assert.ok(drawn().includes('"4"'), "Home's sections show");
+    changes.home = { recentlyAdded: [], recentlyPlayed: [], mostPlayed: [], favorites: [] };
+    changes.nothing = true;
+    act(() => renderer!.update(createElement(Home)));
+    assert.ok(drawn().includes('"empty"'));
   } finally {
     act(() => renderer?.unmount());
   }

@@ -12,9 +12,11 @@ import type { AsyncSqlite } from "./offThreadReads.ts";
 import { configureConnection } from "./connection.ts";
 import { creditSplits, relinkCreditsIfUnlinked } from "./credits.ts";
 import migrations from "./migrations.ts";
-import { setFavorites, writeFavorites, type MostPlayedRow } from "./playHistory.ts";
+import { setFavorites, type MostPlayedRow } from "./playHistory.ts";
 import * as schema from "./schema.ts";
 import { openSqlJsDatabase } from "./sqlJsDatabase.ts";
+import { linkPlaylistItemSongs } from "./playlistItemSongs.ts";
+import { linkSongs } from "./songs.ts";
 import { keyRecordings } from "./sync.ts";
 
 export type TestDatabase = Awaited<ReturnType<typeof openTestDatabase>>;
@@ -50,7 +52,52 @@ const LATER_COLUMNS = [
   "playlist_items.library_entry",
   "artists.follow_key",
   "playlist_items.match_title",
+  "play_events.song_id",
+  "playlist_items.song_id",
 ] as const;
+
+/**
+ * The song tables (migration `0086_songs`), lent empty to an older database as `credit_revision`
+ * is: the store's writes link songs; the upgrade builds them from the history it finds.
+ */
+const LATER_TABLES = {
+  songs: `(id integer PRIMARY KEY, credit_source text, title text, artist text,
+    album text, album_artist text, album_key text, duration_ms integer, artwork_hash text,
+    artwork_url text)`,
+  song_aliases: "(alias text NOT NULL, song_id integer NOT NULL, PRIMARY KEY (alias, song_id))",
+  song_artists: `(song_id integer NOT NULL, position integer NOT NULL, artist_key text NOT NULL,
+    name text NOT NULL, PRIMARY KEY (song_id, position))`,
+  song_files: "(track_id integer PRIMARY KEY, song_id integer NOT NULL)",
+} as const;
+
+/** Lends an older database the tables and trigger today's store needs, as temporary ones. */
+const lendLaterTables = (db: TestDatabase): void => {
+  // Old fixtures use today's credit writer. Lend it an empty stamp until the
+  // upgrade creates the real revision and its triggers over the seeded rows.
+  if (db.all(sql`SELECT 1 FROM sqlite_master WHERE name='credit_revision'`).length === 0)
+    db.run(sql`CREATE TEMP TABLE credit_revision(revision integer, verified integer)`);
+  for (const [table, columns] of Object.entries(LATER_TABLES))
+    if (db.all(sql`SELECT 1 FROM sqlite_master WHERE name = ${table}`).length === 0)
+      db.run(sql.raw(`CREATE TEMP TABLE ${table} ${columns}`));
+  // Before songs, a deleted file's plays kept its artists in a table of their own: the store
+  // filled it as the file left, as this does for a fixture seeded through today's store.
+  if (
+    db.all(sql`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'deleted_track_artists'`)
+      .length > 0
+  )
+    db.run(sql`CREATE TEMP TRIGGER lent_deleted_track_artists BEFORE DELETE ON main.tracks
+      WHEN EXISTS (SELECT 1 FROM play_events WHERE track_id = old.id) BEGIN
+        INSERT OR IGNORE INTO deleted_track_artists (track_id, artist_id, position)
+          SELECT track_id, artist_id, position FROM track_artists WHERE track_id = old.id;
+      END`);
+  // Before songs, a deleted file's plays kept its album in `play_events.album_id`.
+  if (
+    db.all(sql`SELECT 1 FROM pragma_table_info('play_events') WHERE name = 'album_id'`).length > 0
+  )
+    db.run(sql`CREATE TEMP TRIGGER lent_play_album BEFORE DELETE ON main.tracks BEGIN
+        UPDATE play_events SET album_id = old.album_id WHERE track_id = old.id;
+      END`);
+};
 
 /** The databases lent `LATER_COLUMNS`, with those each was lent. */
 const lent = new WeakMap<TestDatabase, readonly string[]>();
@@ -70,10 +117,7 @@ const lendLaterColumns = (db: TestDatabase): void => {
     db.run(sql.raw(`ALTER TABLE ${table} ADD COLUMN ${column} integer`));
     added.push(name);
   }
-  // Old fixtures use today's credit writer. Lend it an empty stamp until the
-  // upgrade creates the real revision and its triggers over the seeded rows.
-  if (db.all(sql`SELECT 1 FROM sqlite_master WHERE name='credit_revision'`).length === 0)
-    db.run(sql`CREATE TEMP TABLE credit_revision(revision integer, verified integer)`);
+  lendLaterTables(db);
   lent.set(db, added);
 };
 
@@ -83,6 +127,10 @@ const takeBackLaterColumns = (db: TestDatabase): void => {
     db.run(sql.raw(`ALTER TABLE ${table} DROP COLUMN ${column}`));
   }
   db.run(sql`DROP TABLE IF EXISTS temp.credit_revision`);
+  db.run(sql`DROP TRIGGER IF EXISTS temp.lent_deleted_track_artists`);
+  db.run(sql`DROP TRIGGER IF EXISTS temp.lent_play_album`);
+  for (const table of Object.keys(LATER_TABLES))
+    db.run(sql.raw(`DROP TABLE IF EXISTS temp.${table}`));
   lent.delete(db);
 };
 
@@ -160,7 +208,11 @@ export const snapshotTestDatabase = (db: TestDatabase): (() => Promise<TestDatab
     const { client: copied, db: copy } = await openSqlJsDatabase(image);
     clients.set(copy, copied);
     asNewInstall(copied);
-    if (lentColumns !== undefined) lent.set(copy, lentColumns);
+    if (lentColumns !== undefined) {
+      lent.set(copy, lentColumns);
+      // Temporary tables aren't in the image.
+      lendLaterTables(copy);
+    }
     return copy;
   };
 };
@@ -203,13 +255,15 @@ export const reopenTestDatabase = async (db: TestDatabase): Promise<TestDatabase
 /**
  * Applies the migrations a database opened `through` an older one is missing,
  * then what the store does after migrating (`relinkCreditsIfUnlinked`,
- * `keyRecordings`).
+ * `keyRecordings`, `linkSongs`, `linkPlaylistItemSongs`).
  */
 export const migrateTestDatabase = async (db: TestDatabase): Promise<void> => {
   takeBackLaterColumns(db);
   migrateDatabase(db, migrations);
   relinkCreditsIfUnlinked(db, creditSplits());
   keyRecordings(db);
+  linkSongs(db);
+  linkPlaylistItemSongs(db);
 };
 
 /**
@@ -490,7 +544,7 @@ const copySeedTrack = (
  * Grows the library and its history fast, for benchmarks and scale tests:
  * [tracks] songs crediting a new artist [artist] (on one album, or spread
  * over [albums]), then [plays] counted plays spread over them, one in ten of a
- * song since deleted that still credits the artist (`deleted_track_artists`).
+ * song since deleted that still credits the artist (its song's credit).
  * Written in bulk, so hundreds of thousands of plays take a second.
  */
 export const addHistory = (
@@ -542,12 +596,22 @@ export const addHistory = (
         WHERE id > ${seed} AND artist_id = ${artistId}`,
     );
   }
+  linkCopies(db, seed);
   // Deleted songs' ids: past every track id, as AUTOINCREMENT never reuses them.
   const deleted = 1_000_000_000 + seed * 1_000;
-  db.run(
-    sql`INSERT INTO deleted_track_artists (track_id, artist_id, position)
-      SELECT ${deleted} + value, ${artistId}, 0 FROM json_each('[0,1,2,3,4,5,6,7,8,9]')`,
+  // Each deleted song keeps its credit on its song (`song_files`, `song_artists`).
+  const artist = db.get<{ key: string; name: string }>(
+    sql`SELECT key AS "key", name AS "name" FROM artists WHERE id = ${artistId}`,
   );
+  for (let n = 0; n < 10; n++) {
+    const { id } = db.get<{ id: number }>(
+      sql`INSERT INTO songs (credit_source, title, artist)
+        VALUES ('file', ${`${options.artist} deleted ${n}`}, ${artist.name}) RETURNING id AS "id"`,
+    );
+    db.run(sql`INSERT INTO song_artists (song_id, position, artist_key, name)
+      VALUES (${id}, 0, ${artist.key}, ${artist.name})`);
+    db.run(sql`INSERT INTO song_files (track_id, song_id) VALUES (${deleted + n}, ${id})`);
+  }
   db.run(
     sql.raw(`WITH RECURSIVE n(x) AS (VALUES(0) UNION ALL SELECT x + 1 FROM n WHERE x < ${options.plays - 1})
       INSERT INTO play_events (track_id, started_at, listened_ms, duration_ms, end_reason, counted, source)
@@ -578,9 +642,12 @@ export interface FixtureTrack {
 
 /** Stars a track at `addedAt` (as the Wave of the database's schema did). */
 export const star = (db: TestDatabase, trackId: number, addedAt: number): void => {
-  // A star removes the song's dislike, in databases that sync dislikes (migration 0063).
-  if (hasColumn(db, "dislikes", "deleted")) setFavorites(db, [trackId], true, addedAt);
-  else if (hasColumn(db, "favorites", "changed_at")) writeFavorites(db, [trackId], true, addedAt);
+  // Stars are songs' from migration 0087 on, and a star removes the song's dislike.
+  if (hasTable(db, "song_stars")) setFavorites(db, [trackId], true, addedAt);
+  else if (hasColumn(db, "favorites", "changed_at"))
+    db.run(sql`INSERT INTO favorites (track_id, added_at, changed_at, phone_id)
+      VALUES (${trackId}, ${addedAt}, ${addedAt}, (SELECT phone_id FROM phone))
+      ON CONFLICT (track_id) DO UPDATE SET added_at = excluded.added_at, deleted = 0`);
   else db.run(sql`INSERT INTO favorites (track_id, added_at) VALUES (${trackId}, ${addedAt})`);
 };
 
@@ -716,6 +783,33 @@ export const addTrack = (db: TestDatabase, track: FixtureTrack): number => {
   return id;
 };
 
+/** Whether [db] has the song tables of its own (migration `0086_songs`), not lent ones. */
+const keepsSongs = (db: TestDatabase): boolean =>
+  db.all(sql`SELECT 1 FROM main.sqlite_master WHERE type = 'table' AND name = 'song_files'`)
+    .length > 0;
+
+/**
+ * Links each file from [from] on no song has yet to a song of its own, as a scan's save does
+ * (`linkFileSongs`), in bulk: a benchmark's thousands of copies in milliseconds.
+ */
+const linkCopies = (db: TestDatabase, from: number): void => {
+  if (!keepsSongs(db)) return;
+  const unlinked = sql`t.id >= ${from} AND NOT EXISTS (SELECT 1 FROM song_files AS f WHERE f.track_id = t.id)`;
+  const base = db.get<{ n: number }>(
+    sql`SELECT coalesce(max(id), 0) - ${from} + 1 AS n FROM songs`,
+  ).n;
+  db.run(sql`INSERT INTO songs (id, credit_source, title, artist, album, duration_ms)
+    SELECT ${base} + t.id, 'file', t.title, coalesce(t.artist_credit, ''), a.title, t.duration_ms
+    FROM tracks AS t LEFT JOIN albums AS a ON a.id = t.album_id WHERE ${unlinked}`);
+  db.run(sql`INSERT INTO song_aliases (alias, song_id)
+    SELECT 'k:' || t.recording_key, ${base} + t.id FROM tracks AS t
+    WHERE ${unlinked} AND t.recording_key IS NOT NULL`);
+  db.run(sql`INSERT INTO song_aliases (alias, song_id)
+    SELECT 't:' || t.id, ${base} + t.id FROM tracks AS t WHERE ${unlinked}`);
+  db.run(sql`INSERT INTO song_files (track_id, song_id)
+    SELECT t.id, ${base} + t.id FROM tracks AS t WHERE ${unlinked}`);
+};
+
 /** Rows numbered 0 to [n] - 1 (`x` of table `n`), for bulk inserts. */
 const count = (n: number): string =>
   `WITH RECURSIVE n(x) AS (VALUES(0) UNION ALL SELECT x + 1 FROM n WHERE x < ${n - 1})`;
@@ -782,6 +876,7 @@ export const addLibrary = (
     sql`INSERT OR IGNORE INTO track_artists (track_id, artist_id, position)
       SELECT id, artist_id, 0 FROM tracks WHERE id > ${seed}`,
   );
+  linkCopies(db, seed);
 };
 
 /**

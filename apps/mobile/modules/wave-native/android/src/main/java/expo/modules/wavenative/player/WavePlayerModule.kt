@@ -69,6 +69,8 @@ class SyncStepRecord : Record {
   @Field val keys: List<String> = emptyList()
   @Field val index: Int = 0
   @Field val key: String = ""
+  /** Where a `replace` or `seek` starts its item (a play's start position); null: at its start. */
+  @Field val positionMs: Double? = null
 }
 
 /**
@@ -112,12 +114,12 @@ private class ControllerPlaylist(private val player: Player) : PlaylistEditor<Me
 
   override fun clear() = player.clearMediaItems()
 
-  override fun replace(items: List<MediaItem>, index: Int) {
-    player.setMediaItems(items, index, 0)
+  override fun replace(items: List<MediaItem>, index: Int, positionMs: Long) {
+    player.setMediaItems(items, index, positionMs)
     player.prepare()
   }
 
-  override fun seek(index: Int) = player.seekTo(index, 0)
+  override fun seek(index: Int, positionMs: Long) = player.seekTo(index, positionMs)
 
   override fun remove(from: Int, toExclusive: Int) = player.removeMediaItems(from, toExclusive)
 
@@ -324,8 +326,13 @@ class WavePlayerModule : Module() {
         syncing = true
         QueueSnapshot.resumed = false
         try {
-          val plan = steps.map { SyncStep.of(it.type, it.at, it.removeCount, it.keys, it.index, it.key) }
-          CrossfadeLink.causes.sync(cause, SystemClock.elapsedRealtime(), { playlist.currentKey }) {
+          val plan = steps.map {
+            SyncStep.of(it.type, it.at, it.removeCount, it.keys, it.index, it.key, it.positionMs?.toLong())
+          }
+          // A start position on the song playing is a seek within it, named by the sync's cause.
+          val playing = playlist.currentKey
+          val seeksPlaying = plan.any { it is SyncStep.Seek && it.positionMs != null && it.key == playing }
+          CrossfadeLink.causes.sync(cause, SystemClock.elapsedRealtime(), { playlist.currentKey }, seeksPlaying) {
             QueueSync.apply(plan, playlist, incoming)
           }
           if (player.playbackState == Player.STATE_IDLE && player.mediaItemCount > 0 &&

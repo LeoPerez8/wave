@@ -1,10 +1,11 @@
 import { streamedSongGenres } from "./streamedGenres.ts";
 /**
  * The play totals Stats ranks, as thin queries over the library database:
- * they only filter (counted plays in a window) and sum. Top songs are songs
- * still in the library; albums and artists keep the plays of deleted songs.
- * A song's plays count for every artist its credit names, so a collaboration
- * counts for each of them. Grouping into albums and artists, ordering and the
+ * they only filter (counted plays in a window) and sum, by song (#2468): every
+ * play of a song counts for it, from its files past and present, its streams
+ * and other phones. A song shows as its file, else its stream; its plays count
+ * for every artist its own credit names (`songCredits.ts`), so a
+ * collaboration counts for each of them. Grouping into albums and artists, ordering and the
  * cut-off are Core's (`albumPlayTotals`, `artistPlayTotals`, `rankPlays`); so
  * are the all-time listening totals (`listeningTotals`) summed from
  * `songListening`, or from `artistPlays` for one artist's page. Kept free of
@@ -12,7 +13,6 @@ import { streamedSongGenres } from "./streamedGenres.ts";
  */
 import {
   readStoredGenres,
-  sortKey,
   type ArtistFirstPlay,
   type ArtistStatsInput,
   type CountedListening,
@@ -23,159 +23,110 @@ import {
   type SongPlayTotals,
   type StatsWindow,
 } from "@wave/core";
-import { and, eq, gte, inArray, isNotNull, lte, sql, type SQL } from "drizzle-orm";
+import { and, eq, sql, type SQL } from "drizzle-orm";
 
 import { chunks } from "./chunks.ts";
 import type { LibraryDatabase } from "./database.ts";
 import { keptCreditedPlayTotals, keptSongPlayTotals } from "./keptPlayTotals.ts";
 import { decodedRows } from "./offThreadReads.ts";
 import * as schema from "./schema.ts";
-
-/** Counted plays, streamed ones too, that started within `window`. */
-const countedOrStreamedIn = (window: StatsWindow): SQL | undefined => {
-  const { playEvents } = schema;
-  return and(
-    eq(playEvents.counted, true),
-    window.from === null ? undefined : gte(playEvents.startedAt, window.from),
-    lte(playEvents.startedAt, window.to),
-  );
-};
-
-/** Counted plays of Library songs that started within `window`. */
-const countedIn = (window: StatsWindow): SQL | undefined =>
-  and(countedOrStreamedIn(window), isNotNull(schema.playEvents.trackId));
+import { songCreditLinks, songsCrediting as creditedSongsOf, songSources } from "./songCredits.ts";
+import { resolvesCredits, resolvesCreditsSql, songFileSql, songRankings } from "./songs.ts";
 
 /**
- * The Library song [videoId]'s streamed plays are, or null: the song with that
- * video id (a download of it), else the one with the same [recordingKey]. A
- * streamed play is that song's in every count once it is in the Library.
+ * The Library song [videoId]'s streamed entries are, or null: the song with that video id (a
+ * download of it), else the one with the same [recordingKey]. What a playlist's or favorite's
+ * YT Music entry counts as (plays count by song, `play_events.song_id`).
  */
 export const streamedTrack = (videoId: SQL, recordingKey: SQL): SQL<number | null> => sql`coalesce(
   (SELECT min(id) FROM tracks WHERE tracks.video_id = ${videoId}),
   (SELECT min(id) FROM tracks WHERE tracks.recording_key = ${recordingKey}))`;
 
-/** Whose a play is: its Library song's, or the Library song its streamed song is now. */
-const playSong = sql`coalesce(play_events.track_id,
-  ${streamedTrack(sql`play_events.video_id`, sql`play_events.recording_key`)})`;
+/**
+ * Each song's counted plays within [window] (`song_id`, `plays`, `listened`, `latest`), every
+ * play of the song counted (its files past and present, its streams, other phones'); with
+ * [songs] (a statement of song ids), only theirs. All time reads the totals `song_totals` keeps
+ * rather than the history: only a song with a counted play stamped after [window.to] (another
+ * phone's clock ahead) has its plays summed again, through the plays' song index.
+ */
+export const songPlaysIn = (window: StatsWindow, songs?: SQL): SQL => {
+  const only = (column: SQL) => (songs === undefined ? sql`` : sql`AND ${column} IN (${songs})`);
+  return window.from === null
+    ? sql`
+  SELECT song_id, counted_plays AS plays, counted_listened_ms AS listened,
+    last_counted_at AS latest
+  FROM song_totals WHERE counted_plays > 0 AND last_counted_at <= ${window.to}
+    ${only(sql`song_totals.song_id`)}
+  UNION ALL
+  SELECT e.song_id, count(*), sum(e.listened_ms), max(e.started_at)
+  FROM song_totals AS kept CROSS JOIN play_events AS e ON e.song_id = kept.song_id
+  WHERE kept.last_counted_at > ${window.to} AND e.counted AND e.started_at <= ${window.to}
+    ${only(sql`kept.song_id`)}
+  GROUP BY e.song_id`
+    : sql`
+  SELECT song_id, count(*) AS plays, sum(listened_ms) AS listened, max(started_at) AS latest
+  FROM play_events WHERE counted AND started_at BETWEEN ${window.from} AND ${window.to}
+    AND song_id IS NOT NULL ${only(sql`play_events.song_id`)}
+  GROUP BY song_id`;
+};
 
 /**
- * Each song's counted plays within `window`, in no order: a Library song's,
- * with the streamed plays that are its own now (`streamedTrack`), and a
- * streamed song's (one entry per video id) while the Library has no song of
- * it. Songs that left the Library drop out, as in `trackPlayTotals`.
+ * Each song's counted plays within `window`, in no order: every play of the song, shown by its
+ * file while it has one, else by its stream (`songRankings`).
  */
 export const songPlayTotals = (db: LibraryDatabase, window: StatsWindow): SongPlayTotals[] =>
   keptSongPlayTotals(db, window) ?? summedSongPlayTotals(db, window);
 
 /** `songPlayTotals` summed from the plays: what the kept totals are checked against and read while they settle. */
 export const summedSongPlayTotals = (db: LibraryDatabase, window: StatsWindow): SongPlayTotals[] =>
-  db
-    .all<{
-      trackId: number | null;
-      videoId: string | null;
-      titleSort: string | null;
-      title: string | null;
-      countedPlays: number;
-      listenedMs: number;
-      latestPlayAt: number;
-    }>(
-      sql`WITH plays AS (
-        SELECT ${playSong} AS song, video_id, listened_ms, started_at, snapshot, streamed_song
-        FROM play_events WHERE ${countedOrStreamedIn(window)}
-      ), songs AS (
-        -- The title is the latest play's: the only min or max is max(started_at).
-        SELECT song AS track_id, CASE WHEN song IS NULL THEN video_id END AS video_id,
-          count(*) AS plays, sum(listened_ms) AS listened, max(started_at) AS latest,
-          coalesce(json_extract(snapshot, '$.title'), json_extract(streamed_song, '$.title')) AS title
-        FROM plays GROUP BY 1, 2
-      )
-      SELECT tracks.id AS "trackId", songs.video_id AS "videoId", tracks.title_sort AS "titleSort",
-        songs.title AS title, songs.plays AS "countedPlays", songs.listened AS "listenedMs",
-        songs.latest AS "latestPlayAt"
-      FROM songs LEFT JOIN tracks ON tracks.id = songs.track_id
-      WHERE tracks.id IS NOT NULL OR songs.video_id IS NOT NULL`,
-    )
-    .map(({ trackId, videoId, titleSort, title, ...totals }) => ({
-      song: trackId === null ? { kind: "yt", videoId: videoId! } : { kind: "library", id: trackId },
-      sortKey: titleSort ?? sortKey(title ?? ""),
-      ...totals,
-    }));
-
-/** What every aggregate sums over its counted plays. */
-const sums = {
-  countedPlays: sql<number>`count(*)`,
-  listenedMs: sql<number>`sum(${schema.playEvents.listenedMs})`,
-  latestPlayAt: sql<number>`max(${schema.playEvents.startedAt})`,
-};
+  songRankings(
+    db,
+    sql`SELECT song_id AS "songId", plays AS "countedPlays", listened AS "listenedMs",
+      latest AS "latestPlayAt" FROM (${songPlaysIn(window)})`,
+  );
 
 /**
- * Each track's counted plays within `window`, for tracks still in the library,
- * in no order; with [trackIds], only those tracks' (each read through the
- * play events' track index, so a few songs don't cost the whole history).
+ * Each Library song's counted plays within `window`, by the file it shows as (a song with two
+ * copies counts once, by its first), in no order; with [trackIds], only those files' songs'
+ * (each read through the plays' song index, so a few songs don't cost the whole history).
  */
 export const trackPlayTotals = (
   db: LibraryDatabase,
   window: StatsWindow,
   trackIds?: readonly number[],
 ): PlayTotals[] => {
-  const { playEvents, tracks } = schema;
-  const read = (only?: readonly number[]) =>
-    db
-      .select({ id: tracks.id, sortKey: tracks.titleSort, ...sums })
-      .from(playEvents)
-      .innerJoin(tracks, eq(playEvents.trackId, tracks.id))
-      .where(
-        and(countedIn(window), only === undefined ? undefined : inArray(playEvents.trackId, only)),
-      )
-      .groupBy(tracks.id)
-      .all();
-  // Grouped by track, so each run's rows are its own tracks'.
+  const read = (only?: readonly number[]) => {
+    const list =
+      only === undefined
+        ? undefined
+        : sql.join(
+            only.map((id) => sql`${id}`),
+            sql`, `,
+          );
+    return db.all<PlayTotals>(
+      sql`WITH plays AS (${songPlaysIn(
+        window,
+        list === undefined
+          ? undefined
+          : sql`SELECT song_id FROM song_files WHERE track_id IN (${list})`,
+      )}),
+        shown AS (SELECT plays.*, ${songFileSql(sql`plays.song_id`)} AS track_id FROM plays)
+      SELECT tracks.id AS "id", tracks.title_sort AS "sortKey", shown.plays AS "countedPlays",
+        shown.listened AS "listenedMs", shown.latest AS "latestPlayAt"
+      FROM shown JOIN tracks ON tracks.id = shown.track_id
+      ${list === undefined ? sql`` : sql`WHERE tracks.id IN (${list})`}`,
+    );
+  };
+  // A file's song is one song, so each run's rows are its own files'.
   return trackIds === undefined ? read() : chunks(trackIds).flatMap(read);
 };
 
 /**
- * The artists a song's plays count for (`track_id`, `artist_id`, `position`
- * in its credit): every artist its credit names, or, once the song left the
- * library, those its plays kept (`deleteTracks`). Only artists in the library.
- */
-const CREDITED_ARTISTS = sql`
-  SELECT track_id, artist_id, position FROM track_artists
-  UNION ALL
-  SELECT track_id, artist_id, position FROM deleted_track_artists`;
-
-/**
- * Each track's counted plays within `window` (`track_id`, `album_id` of a
- * deleted track, `plays`, `listened`, `latest`), summed from the plays.
- */
-const playsIn = (window: StatsWindow): SQL => sql`
-  SELECT play_events.track_id AS track_id, max(play_events.album_id) AS album_id,
-    ${sums.countedPlays} AS plays, ${sums.listenedMs} AS listened, ${sums.latestPlayAt} AS latest
-  FROM play_events WHERE ${countedIn(window)}
-  GROUP BY play_events.track_id`;
-
-/**
- * `playsIn` for every counted play up to [to] (all time), from the totals
- * `play_totals` keeps rather than the history: only a track with a counted
- * play stamped after [to] (another phone's clock ahead) has its plays summed
- * again, through the play events' track index.
- */
-const playsUpTo = (to: number): SQL => sql`
-  SELECT track_id, album_id, counted_plays AS plays, counted_listened_ms AS listened,
-    last_counted_at AS latest
-  FROM play_totals WHERE counted_plays > 0 AND last_counted_at <= ${to}
-  UNION ALL
-  SELECT play_events.track_id, max(play_events.album_id), ${sums.countedPlays},
-    ${sums.listenedMs}, ${sums.latestPlayAt}
-  FROM play_totals CROSS JOIN play_events ON play_events.track_id = play_totals.track_id
-  WHERE play_totals.last_counted_at > ${to} AND play_events.counted
-    AND play_events.started_at <= ${to}
-  GROUP BY play_events.track_id`;
-
-/**
- * Counted plays within `window` per album and credited artist (a compilation
- * gives one row per artist on it, a collaboration one per artist it credits),
- * in no order. Deleted songs still count for their album and artists while
- * those are in the library.
+ * Counted plays within `window` per album and credited artist (a compilation gives one row per
+ * artist on it, a collaboration one per artist it credits), in no order: each song's plays for
+ * its own credit (`songCreditLinks`), its file's or the one it kept, while those are in the
+ * Library (for its artists alone, no album, once its album left). A streamed song with no file
+ * counts as Core resolves it instead (`playedEntityTotals`).
  */
 export const creditedPlayTotals = (
   db: LibraryDatabase,
@@ -189,6 +140,34 @@ const creditedTotalsRow = (
 ): CreditedPlayTotals => ({ ...row, primary: row.primary === 1 });
 
 /**
+ * After a `plays` statement (`songPlaysIn`): its songs with their own credit (`own`), and the
+ * Library artists and album each credits (`links`: `song_id`, `album_id`, `artist_id`,
+ * `primary`), as `songCreditLinks` reads them.
+ */
+const CREDITED_SONGS = sql`
+  shown AS (
+    SELECT plays.*, s.credit_source, s.album_key, ${songFileSql(sql`plays.song_id`)} AS track_id
+    FROM plays JOIN songs AS s ON s.id = plays.song_id
+  ),
+  own AS (SELECT * FROM shown
+    WHERE NOT ${resolvesCreditsSql(sql`shown.track_id`, sql`shown.credit_source`)}),
+  links AS (
+    SELECT own.song_id, tracks.album_id, ta.artist_id,
+      ta.position = (SELECT min(position) FROM track_artists WHERE track_id = own.track_id)
+        AS "primary"
+    FROM own JOIN track_artists AS ta ON ta.track_id = own.track_id
+    JOIN tracks ON tracks.id = own.track_id
+    UNION ALL
+    SELECT own.song_id, al.id, a.id,
+      c.position = (SELECT min(p.position) FROM song_artists AS p
+        JOIN artists AS pa ON pa.key = p.artist_key WHERE p.song_id = own.song_id)
+    FROM own JOIN song_artists AS c ON c.song_id = own.song_id
+    JOIN artists AS a ON a.key = c.artist_key
+    LEFT JOIN albums AS al ON al.key = own.album_key
+    WHERE own.track_id IS NULL
+  )`;
+
+/**
  * `creditedPlayTotals` summed from the plays: what the kept totals are checked against and read
  * while they settle. A replayed read decodes its rows in steps (#1451).
  */
@@ -198,59 +177,88 @@ export const summedCreditedPlayTotals = (
 ): CreditedPlayTotals[] =>
   decodedRows(
     db,
-    sql`WITH plays AS (${window.from === null ? playsUpTo(window.to) : playsIn(window)}),
-      credited AS (${CREDITED_ARTISTS}),
-      -- Each song's first credited position, once (as a correlated subquery
-      -- per row it cost ten times the rest at 10,000 songs on 1,000 albums).
-      firsts AS (SELECT track_id, min(position) AS position FROM credited GROUP BY track_id)
+    sql`WITH plays AS (${songPlaysIn(window)}), ${CREDITED_SONGS}
       SELECT albums.id AS "albumId", albums.title_sort AS "albumSort",
-        artists.id AS "artistId", artists.sort AS "artistSort",
-        credited.position = firsts.position AS "primary",
-        sum(plays.plays) AS "countedPlays", sum(plays.listened) AS "listenedMs",
-        max(plays.latest) AS "latestPlayAt"
-      FROM plays
-      LEFT JOIN tracks ON tracks.id = plays.track_id
-      JOIN albums ON albums.id = coalesce(tracks.album_id, plays.album_id)
-      JOIN credited ON credited.track_id = plays.track_id
-      JOIN firsts ON firsts.track_id = plays.track_id
-      JOIN artists ON artists.id = credited.artist_id
-      GROUP BY albums.id, artists.id, "primary"`,
+        artists.id AS "artistId", artists.sort AS "artistSort", links."primary" AS "primary",
+        sum(own.plays) AS "countedPlays", sum(own.listened) AS "listenedMs",
+        max(own.latest) AS "latestPlayAt"
+      FROM own JOIN links ON links.song_id = own.song_id
+      LEFT JOIN albums ON albums.id = links.album_id
+      JOIN artists ON artists.id = links.artist_id
+      GROUP BY albums.id, artists.id, links."primary"`,
     creditedTotalsRow,
   );
 
+/** A song's all-time listening (`song_totals`) as `songListening` reads it. */
+interface ListenedSong {
+  readonly songId: number;
+  readonly countedPlays: number;
+  readonly listenedMs: number;
+  readonly countedListenedMs: number;
+  readonly lastPlayedAt: number;
+  readonly lastCountedAt: number | null;
+}
+
+/** The all-time listening of the songs [ids] (each with a play), by song id. */
+const listenedSongs = (db: LibraryDatabase, ids: readonly number[]): Map<number, ListenedSong> =>
+  new Map(
+    chunks(ids).flatMap((some) =>
+      db
+        .all<ListenedSong>(
+          sql`SELECT song_id AS "songId", counted_plays AS "countedPlays",
+            listened_ms AS "listenedMs", counted_listened_ms AS "countedListenedMs",
+            last_played_at AS "lastPlayedAt", last_counted_at AS "lastCountedAt"
+          FROM song_totals WHERE song_id IN (SELECT value FROM json_each(${JSON.stringify(some)}))`,
+        )
+        .map((row) => [row.songId, row] as const),
+    ),
+  );
+
 /**
- * Each played song's listening over all time, one row per song in no order:
- * time listened over every play, its counted plays, its latest play, and the
- * artists its credit names (kept when the song left the library, whose
- * history stays; none if it left before Wave kept them).
+ * A song's listening as Core's `listeningTotals` reads it: by its file's id while it has one
+ * (`inLibrary`), else by its song id, negated so it meets no file's.
+ */
+const songListeningRow = (
+  song: { readonly id: number; readonly track: number | null },
+  artistIds: readonly number[],
+  totals: ListenedSong,
+): SongListening => ({
+  trackId: song.track ?? -song.id,
+  artistIds,
+  inLibrary: song.track !== null,
+  countedPlays: totals.countedPlays,
+  listenedMs: totals.listenedMs,
+  lastPlayedAt: totals.lastPlayedAt,
+});
+
+/**
+ * Each played song's listening over all time, one row per song in no order: time listened over
+ * every play, its counted plays, its latest play, and the Library artists its credit names (its
+ * own, `songCreditLinks`). A streamed song with no file isn't a Library song's and is left out.
  */
 export const songListening = (db: LibraryDatabase): SongListening[] => {
-  const { playEvents, tracks } = schema;
+  const ids = db
+    .all<{ songId: number }>(sql`SELECT song_id AS "songId" FROM song_totals`)
+    .map((row) => row.songId);
+  const sources = songSources(db, ids, false).filter(
+    (song) => !resolvesCredits(song.track, song.source),
+  );
   const artists = new Map<number, number[]>();
-  for (const link of db.all<{ trackId: number; artistId: number }>(
-    sql`WITH credited AS (${CREDITED_ARTISTS})
-      SELECT track_id AS "trackId", artist_id AS "artistId" FROM credited
-      WHERE track_id IN (SELECT track_id FROM play_events)
-      ORDER BY track_id, position`,
-  )) {
-    const ids = artists.get(link.trackId) ?? [];
-    ids.push(link.artistId);
-    artists.set(link.trackId, ids);
+  for (const link of songCreditLinks(db, sources)) {
+    const list = artists.get(link.songId) ?? [];
+    list.push(link.artistId);
+    artists.set(link.songId, list);
   }
-  return db
-    .select({
-      trackId: sql<number>`${playEvents.trackId}`,
-      inLibrary: sql<boolean>`${tracks.id} IS NOT NULL`.mapWith(Boolean),
-      countedPlays: sql<number>`sum(${playEvents.counted})`,
-      listenedMs: sql<number>`sum(${playEvents.listenedMs})`,
-      lastPlayedAt: sql<number>`max(${playEvents.startedAt})`,
-    })
-    .from(playEvents)
-    .leftJoin(tracks, eq(playEvents.trackId, tracks.id))
-    .where(isNotNull(playEvents.trackId))
-    .groupBy(playEvents.trackId)
-    .all()
-    .map(({ trackId, ...song }) => ({ trackId, artistIds: artists.get(trackId) ?? [], ...song }));
+  const totals = listenedSongs(
+    db,
+    sources.map((song) => song.id),
+  );
+  return sources.flatMap((song) => {
+    const listened = totals.get(song.id);
+    return listened === undefined
+      ? []
+      : [songListeningRow(song, artists.get(song.id) ?? [], listened)];
+  });
 };
 
 /**
@@ -272,78 +280,54 @@ export const songsCrediting = (db: LibraryDatabase, artistId: number): number[] 
 export type ArtistPlays = Pick<ArtistStatsInput, "songIds" | "listening" | "songPlays">;
 
 /**
- * The listening of the songs whose credit names [artistId], kept credits of
- * deleted songs included: `songListening`'s rows for those songs. Reads
- * those songs by their credit indexes and looks up one total per song.
+ * The listening of the songs whose own credit names [artistId], those with no file left
+ * included: `songListening`'s rows for those songs, and the counted plays up to [now] of those
+ * with a file. Reads those songs by their credit indexes and one total per song.
  */
 const artistListening = (
   db: LibraryDatabase,
   artistId: number,
   now: number,
 ): Pick<ArtistPlays, "listening" | "songPlays"> => {
+  const songs = [...creditedSongsOf(db, [artistId]).values()];
+  const totals = listenedSongs(
+    db,
+    songs.map((song) => song.id),
+  );
+  const titles = new Map(
+    chunks(songs.flatMap((song) => (song.track === null ? [] : [song.track]))).flatMap((some) =>
+      db
+        .all<{ id: number; titleSort: string }>(
+          sql`SELECT id AS "id", title_sort AS "titleSort" FROM tracks
+            WHERE id IN (SELECT value FROM json_each(${JSON.stringify(some)}))`,
+        )
+        .map((row) => [row.id, row.titleSort] as const),
+    ),
+  );
+  const listening: SongListening[] = [];
   const songPlays: PlayTotals[] = [];
   const future: number[] = [];
-  const songs = new Map<number, Omit<SongListening, "artistIds"> & { artistIds: number[] }>();
-  for (const {
-    artistId: credited,
-    sortKey: titleSort,
-    latestPlayAt,
-    countedMs,
-    ...song
-  } of db.all<{
-    sortKey: string | null;
-    latestPlayAt: number | null;
-    countedMs: number;
-    trackId: number;
-    inLibrary: number;
-    countedPlays: number;
-    listenedMs: number;
-    lastPlayedAt: number;
-    artistId: number;
-  }>(
-    sql`WITH songs AS (
-        SELECT track_id FROM track_artists WHERE artist_id = ${artistId}
-        UNION
-        SELECT track_id FROM deleted_track_artists WHERE artist_id = ${artistId}
-      ), played AS (
-        SELECT play_totals.* FROM songs CROSS JOIN play_totals ON play_totals.track_id = songs.track_id
-      ), credited AS (
-        SELECT track_id, artist_id, position FROM track_artists
-        WHERE track_id IN (SELECT track_id FROM played)
-        UNION ALL
-        SELECT track_id, artist_id, position FROM deleted_track_artists
-        WHERE track_id IN (SELECT track_id FROM played)
-      )
-      SELECT played.track_id AS "trackId", tracks.id IS NOT NULL AS "inLibrary",
-        played.counted_plays AS "countedPlays", played.listened_ms AS "listenedMs",
-        played.last_played_at AS "lastPlayedAt", credited.artist_id AS "artistId",
-        tracks.title_sort AS "sortKey", played.last_counted_at AS "latestPlayAt",
-        played.counted_listened_ms AS "countedMs"
-      FROM played
-      JOIN credited ON credited.track_id = played.track_id
-      LEFT JOIN tracks ON tracks.id = played.track_id
-      ORDER BY played.track_id, credited.position`,
-  )) {
-    const known = songs.get(song.trackId);
-    if (known === undefined) {
-      // Only clock skew can put an all-time counted play beyond the ranking window.
-      if (titleSort !== null && latestPlayAt !== null && song.countedPlays > 0) {
-        if (latestPlayAt > now) future.push(song.trackId);
-        else
-          songPlays.push({
-            id: song.trackId,
-            sortKey: titleSort,
-            countedPlays: song.countedPlays,
-            listenedMs: countedMs,
-            latestPlayAt,
-          });
-      }
-      songs.set(song.trackId, { ...song, inLibrary: song.inLibrary === 1, artistIds: [credited] });
-    } else known.artistIds.push(credited);
+  for (const song of songs) {
+    const listened = totals.get(song.id);
+    if (listened === undefined) continue;
+    listening.push(songListeningRow(song, song.artistIds, listened));
+    const titleSort = song.track === null ? undefined : titles.get(song.track);
+    if (titleSort === undefined || listened.lastCountedAt === null || listened.countedPlays === 0)
+      continue;
+    // Only clock skew can put an all-time counted play beyond the ranking window.
+    if (listened.lastCountedAt > now) future.push(song.track!);
+    else
+      songPlays.push({
+        id: song.track!,
+        sortKey: titleSort,
+        countedPlays: listened.countedPlays,
+        listenedMs: listened.countedListenedMs,
+        latestPlayAt: listened.lastCountedAt,
+      });
   }
   if (future.length > 0)
     for (const row of trackPlayTotals(db, { from: null, to: now }, future)) songPlays.push(row);
-  return { listening: [...songs.values()], songPlays };
+  return { listening, songPlays };
 };
 
 /**
@@ -385,30 +369,38 @@ const songGenreRow = (row: {
 };
 
 /**
- * When each of the artists [ids] had their first counted play ever, deleted
- * songs' kept credits included, in no order; an artist never played isn't
- * listed (Core's `recap` tells the period's discoveries from these). Reads
- * only those artists' songs' plays, through the play events' track index.
+ * When each of the Library artists [ids] had their first counted play ever, as their songs'
+ * own credits count them (`songsCrediting`: those with no file left included), in no order; an
+ * artist never played isn't listed (Core's `recap` tells the period's discoveries from these).
+ * Reads only those artists' songs' first plays, through the plays' song index.
  */
-export const artistFirstPlays = (db: LibraryDatabase, ids: readonly number[]): ArtistFirstPlay[] =>
-  chunks(ids).flatMap((only) =>
-    db.all<ArtistFirstPlay>(
-      sql`WITH credited AS (${CREDITED_ARTISTS})
-        SELECT credited.artist_id AS id, min(play_events.started_at) AS "firstPlayAt"
-        FROM credited CROSS JOIN play_events ON play_events.track_id = credited.track_id
-        WHERE credited.artist_id IN (${sql.join(
-          only.map((id) => sql`${id}`),
-          sql`, `,
-        )}) AND play_events.counted
-        GROUP BY credited.artist_id`,
-    ),
-  );
+export const artistFirstPlays = (
+  db: LibraryDatabase,
+  ids: readonly number[],
+): ArtistFirstPlay[] => {
+  const songs = creditedSongsOf(db, ids);
+  const firsts = new Map<number, number>();
+  for (const some of chunks([...songs.keys()]))
+    for (const row of db.all<{ songId: number; firstPlayAt: number | null }>(
+      sql`SELECT value AS "songId", (SELECT started_at FROM play_events
+          WHERE song_id = value AND counted ORDER BY started_at LIMIT 1) AS "firstPlayAt"
+        FROM json_each(${JSON.stringify(some)})`,
+    )) {
+      if (row.firstPlayAt === null) continue;
+      for (const artist of songs.get(row.songId)!.artistIds) {
+        const first = firsts.get(artist);
+        if (first === undefined || row.firstPlayAt < first) firsts.set(artist, row.firstPlayAt);
+      }
+    }
+  const wanted = new Set(ids);
+  return [...firsts].flatMap(([id, firstPlayAt]) => (wanted.has(id) ? [{ id, firstPlayAt }] : []));
+};
 
 /**
- * A play of a Library song or a streamed one, as the listening totals count
- * them (`listeningSums`): not a synced play still waiting for its song.
+ * A play the listening totals count (`listeningSums`): one of a song, which every play is once
+ * linked (a pull's waits for its sync to link it).
  */
-const libraryOrStreamed = sql`(play_events.track_id IS NOT NULL OR play_events.video_id IS NOT NULL)`;
+const libraryOrStreamed = sql`(play_events.song_id IS NOT NULL)`;
 
 /** A quarter hour: every time zone's offset is a whole number of them. */
 const QUARTER_HOUR_MS = 15 * 60_000;

@@ -14,9 +14,11 @@
 //        (--scenario glass runs the glass comparison's scenarios; --glass needs a perf build)
 //   node scripts/perf/perf.ts ab --a <apk> --b <apk> --scenario <a,b> [--rounds <n>] [--iterations <n>]
 //        [--a-label <l>] [--b-label <l>] [--compile <filter>] [--playing] [--busy-cores <n>]
-//        [--keep-busy] [--out <dir>] [--serial <s>] [--dry-run]
+//        [--keep-busy] [--during-work] [--out <dir>] [--serial <s>] [--dry-run]
 //        (#2258: alternating A/B rounds on one emulator; per interaction the CPU work of the UI,
 //        render and JS threads and the time to first content, with median, spread and a call)
+//        (--during-work: no wait for an idle Wave before a touch, so the taps land while background
+//        work runs, e.g. a one-time re-read after an update, #2417; CPU then includes that work)
 //   run, ab and emulator-check queue: one measurement at a time on the PC (measureQueue.ts);
 //        the same command again waits for or shows the queued one's result, --again measures anew
 //   node scripts/perf/perf.ts emulator-check [--noise-ms <ms>] [--iterations <n>] [--apk <file>]
@@ -174,6 +176,7 @@ const { values, positionals } = parseArgs({
     rounds: { type: "string", default: "6" },
     "busy-cores": { type: "string" },
     "keep-busy": { type: "boolean", default: false },
+    "during-work": { type: "boolean", default: false },
     again: { type: "boolean", default: false },
   },
 });
@@ -703,7 +706,8 @@ const commands: Record<string, () => Promise<{ out: string; report: string } | v
             scenarios,
             apkFile: apks[arm],
             out,
-            quietBeforeTouch: true,
+            // --during-work measures the taps over the background work an idle wait would skip.
+            quietBeforeTouch: !values["during-work"],
             // What a phone runs: the APK compiled with the profile it ships.
             compile: values.compile ?? (dry ? null : "baseline"),
           }),
@@ -746,7 +750,9 @@ const commands: Record<string, () => Promise<{ out: string; report: string } | v
         : `PC load: ${busy.length} of ${runs.length} arms ran beside other work and are ${
             values["keep-busy"] ? "kept (--keep-busy)" : "left out"
           }: ${busy.map((run) => `${run.arm}-r${run.round}`).join(", ")}.`,
-      idleLine(notIdleSteps(steps.A), notIdleSteps(steps.B)),
+      values["during-work"]
+        ? "Idle: not waited for (--during-work): taps land while background work runs, and CPU includes it."
+        : idleLine(notIdleSteps(steps.A), notIdleSteps(steps.B)),
       "",
       "Work is CPU time from the tap to the end of the step's window; cells are median (middle half, samples).",
       "",

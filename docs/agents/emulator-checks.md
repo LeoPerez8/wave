@@ -84,7 +84,8 @@ node scripts/perf/seed.ts --serial <adb-serial>
 
 It took 75 to 112 seconds on the PC against a cold-booted read-only `wave-marquee`: about 5 s to
 write the files, 25 to 50 s to push them, 35 s to build the database. It refuses anything but an
-emulator, because it empties `Music` and clears Wave's data (`pm clear`). Then it:
+emulator, because it empties `Music` and clears Wave's data (`pm clear`). It stages the files in a
+temporary folder of its own, so two sessions can seed their emulators at once. Then it:
 
 1. writes tagged MP3s of about 1 KB each (an ID3 tag and a Xing header claiming a 2 to 6 minute
    song) under `Music/Wave Seed/<Artist>/<Album>/`, and pushes them with `adb root`;
@@ -122,6 +123,13 @@ it asks Deezer nothing. The saved queue is the first 20 songs. Their files hold 
 silent audio (about 1 MB each, the others about 1 KB), so a song can keep playing through a
 run, and Wave opens on it paused, its mini player showing.
 
+`--favorites-sort last-played-oldest` (or `last-played-newest`, `date-favorited`) saves Favorites'
+sort, so `push-favorites` and `scroll-favorites` open it sorted that way; a build without that sort
+opens Favorites in its default, Date favorited. The seed's favorites are the songs its listening
+favours, so nearly all of them have plays (299 of `--favorites 300`). `--unplayed-favorites 60`
+makes 60 of them songs no play reaches (their plays go to the most played song), for a Never
+played group; unset, the seed is as before.
+
 `--scale 0.1` shrinks every default for a quick seed. Every name is generated, the same every run:
 the first artist on Artists is `Amber Ainsley`, the first playlist on Playlists is `Archive`
 (the biggest), the first song on Songs is `Breathing Again` and Home's first followed-artist card
@@ -145,7 +153,9 @@ instance needs audio for that: boot it with `emulator.ts` (below), which keeps t
 audio and mutes the PC's side itself. Boot any other instance with `-no-window -no-audio`.
 
 A read-only instance writes nothing back, so seed it again after each boot. The seed doesn't cover
-artwork (no file has a cover) or lyrics.
+artwork (no file has a cover). `--lyrics` gives every song a sidecar `.lrc` of synced lyrics
+(48 lines, about 2 KB) that the lyrics Search index hasn't read yet, so its background fill
+reads the whole Library after launch (#2417).
 
 ## Timing a change: A/B on the fast profile (#2258)
 
@@ -211,6 +221,11 @@ Mann-Whitney p and a call: `B slower` or
 `too few` under five samples a side. The table goes to `report.md` in the run's folder; put it in
 the PR. Label it an emulator result, with the profile line `emulator.ts` printed. Field logs after
 the `ti` release stay the final word.
+
+To time taps while background work runs, such as a one-time re-read after an update (#2417),
+pass `--during-work`: a touch then doesn't wait for an idle Wave, nothing is left out as
+`NOT IDLE`, and CPU includes the background work. Save data that starts that work on B's launch
+(the pre-update data), so each arm's restore starts it over.
 
 ### One measurement at a time
 

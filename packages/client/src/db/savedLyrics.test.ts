@@ -2,6 +2,8 @@
 import assert from "node:assert/strict";
 import { beforeEach, describe, test } from "node:test";
 
+import { sql } from "drizzle-orm";
+
 import {
   forgetSavedLyrics,
   indexSavedLyrics,
@@ -101,5 +103,31 @@ describe("lyrics saved for non-D songs", () => {
       { videoId: "old-video", lyrics: "old saved phrase" },
     ]);
     assert.deepEqual(selectSavedLyricsSearchIndexPage(db, "", 10), []);
+  });
+
+  test("synced saved lyrics keep their LRC and are found by their words alone", () => {
+    const lrc = "[00:12.40]Oh, a tarde cai\n[01:42.15]Que amar é um deserto";
+    keepSavedLyrics(db, "synced-video", { kind: "found", lyrics: { synced: true, text: lrc } });
+
+    assert.deepEqual(selectSavedLyricsCandidates(db, "amar e um deserto"), [
+      { videoId: "synced-video", lyrics: lrc },
+    ]);
+    assert.deepEqual(selectSavedLyricsCandidates(db, "01 42"), []);
+  });
+
+  test("saved lyrics indexed before they kept their times are rebuilt from the database", () => {
+    const lrc = "[00:12.40]Oh, a tarde cai";
+    keepSavedLyrics(db, "old-video", { kind: "found", lyrics: { synced: true, text: lrc } });
+    db.run(sql`UPDATE saved_lyrics_search_index SET version = 0`);
+    db.run(sql`INSERT INTO saved_lyrics_search_words (video_id, position, word)
+      SELECT video_id, 100 + rowid, '12' FROM saved_lyrics_search_index`);
+
+    assert.equal(selectSavedLyricsCandidates(db, "tarde cai")[0]?.videoId, "old-video");
+    const page = selectSavedLyricsSearchIndexPage(db, "", 10);
+    assert.deepEqual(page, [{ videoId: "old-video", lyrics: lrc }]);
+    indexSavedLyrics(db, page[0]!);
+    assert.deepEqual(selectSavedLyricsSearchIndexPage(db, "", 10), []);
+    assert.deepEqual(selectSavedLyricsCandidates(db, "12"), []);
+    assert.equal(selectSavedLyricsCandidates(db, "tarde cai")[0]?.videoId, "old-video");
   });
 });

@@ -133,7 +133,6 @@ import {
   playedArtistSongsRead,
   playedArtistSongsSteps,
   keptArtistSongs,
-  streamedLibraryPlays,
   recapPlays,
   type PlayedArtist,
   type PlayedEntityLimits,
@@ -151,6 +150,7 @@ import {
 import { catalogPruneDue, djMoodFeaturesSteps, favoritesDownloadable } from "@wave/core";
 import type {
   FavoriteEntry,
+  FavoritePlays,
   KeptSongs,
   QueueWrite,
   ShuffleSong,
@@ -178,7 +178,6 @@ import { artistGraphSourcesChanged } from "@/home/graphSources";
 import {
   mixCreditPage,
   mixPlaylistedPage,
-  mixStreamedPage,
   mixStreamedPlaysPage,
   mixCreditNamesPage,
   mixSongsPage,
@@ -194,7 +193,6 @@ import {
   mixCredits,
   mixStreamedPlays,
   mixCreditNames,
-  mixStreamed,
   mixPlaylisted,
   mixPlayTotalsOf,
   mixPlayedRecordingKeysOf,
@@ -247,6 +245,7 @@ import {
   type LibrarySongSort,
   type PlaylistPlays,
   type PlaylistSong,
+  type PlaylistPresence,
   type MissingTrack,
   type FavoriteWithoutFile,
   type NewFavoriteWithoutFile,
@@ -273,7 +272,6 @@ import {
   type QualityFile,
   type ReplacedTrack,
   type MixPlaylistEntry,
-  type StreamedSong,
   type DuplicateCheckFile,
   type CatalogPage,
   type CatalogSong,
@@ -308,7 +306,8 @@ import {
   selectPrivateCopyNotices,
 } from "@wave/client/db/collaborations";
 
-import { selectAlbumDetail, selectAlbums } from "@wave/client/db/albums";
+import { selectAlbumDetail, selectAlbumSongIds, selectAlbums } from "@wave/client/db/albums";
+import { selectGenreSongIds } from "@wave/client/db/genres";
 import {
   forgetReceivedInvite,
   keepReceivedInvites,
@@ -320,6 +319,7 @@ import { importedPlays, saveImportedPlays, selectImportTracks } from "@wave/clie
 import {
   selectArtistCovers,
   selectArtistDetail,
+  selectArtistSongIds,
   selectArtistSongs,
   selectArtists,
   selectArtistNamesForLink,
@@ -401,6 +401,7 @@ import {
 } from "@wave/client/db/playlistImages";
 import {
   addToPlaylist,
+  selectPlaylistPresence,
   createPlaylist,
   deletePlaylist,
   movePlaylistItem,
@@ -448,7 +449,11 @@ import {
   removeFavoritesWithoutFile,
   selectFavoritesWithoutFile,
 } from "@wave/client/db/favoritesWithoutFile";
-import { listFavoriteEntries } from "@wave/client/db/favoritesList";
+import {
+  listFavoriteEntries,
+  selectLatestCountedPlays,
+  withStreamedPlays,
+} from "@wave/client/db/favoritesList";
 import {
   removeDislikes,
   selectDislikedTracks,
@@ -500,12 +505,7 @@ import {
   type LyricsCandidate,
   type LyricsIndexTarget,
 } from "@wave/client/db/lyricsSearchIndex";
-import {
-  knownVideoRows,
-  selectKnownAmong,
-  selectPlaylistedSongs,
-  selectStreamedSongs,
-} from "@wave/client/db/mixKnown";
+import { knownVideoRows, selectKnownAmong, selectPlaylistedSongs } from "@wave/client/db/mixKnown";
 import { uniqueVideosSteps, type VideoPage } from "@wave/client/db/videoPages";
 import {
   addCandidates,
@@ -548,6 +548,8 @@ import {
   type ArtistPlays,
 } from "@wave/client/db/stats";
 import { streamedSongsRead, streamedSongsSteps } from "@wave/client/db/streamedSongs";
+import { linkPlaylistItemSongs } from "@wave/client/db/playlistItemSongs";
+import { linkSongs, linkSongVideo } from "@wave/client/db/songs";
 import { keyRecordings, stampLook, stampLooksKept, stampPreference } from "@wave/client/db/sync";
 import {
   filesGone,
@@ -853,6 +855,14 @@ export class LibraryStore extends Context.Service<
     ) => Effect.Effect<ArtistDetail | null, LibraryStoreError>;
     /** Every song of a genre, as full rows: what its menu acts on (its screen opens on `openGenre`). */
     readonly getGenre: (id: number) => Effect.Effect<GenreDetail | null, LibraryStoreError>;
+    /**
+     * The ids of an album's, artist's or genre's songs as `getAlbum`, `getArtist` and `getGenre`
+     * give them, in no order: what Add to Playlist's marks check, without reading their rows.
+     */
+    readonly collectionSongIds: (
+      kind: "album" | "artist" | "genre",
+      id: number,
+    ) => Effect.Effect<readonly number[], LibraryStoreError>;
     /**
      * What a genre's screen opens on (#601): its header and count, and the
      * first page of its songs in [sort], read by an index seek; null once
@@ -1184,6 +1194,10 @@ export class LibraryStore extends Context.Service<
     ) => Effect.Effect<readonly string[], LibraryStoreError>;
     /** Deleted playlists' image files, returned once to delete. */
     readonly takeDeletedPlaylistImages: Effect.Effect<readonly string[], LibraryStoreError>;
+    /** How many of [songs] each playlist already holds (Core's `playlistPresence`). */
+    readonly playlistPresence: (
+      songs: readonly PlaylistSong[],
+    ) => Effect.Effect<ReadonlyMap<number, PlaylistPresence>, LibraryStoreError>;
     /** Appends the songs the playlist doesn't have yet (Core's `planPlaylistSongs`). */
     readonly addToPlaylist: (
       id: number,
@@ -1230,6 +1244,14 @@ export class LibraryStore extends Context.Service<
       song: UnsearchedSong,
       becomes: PlaylistSong,
     ) => Effect.Effect<UnsearchedEntriesSettled, LibraryStoreError>;
+    /**
+     * Stores the video a search found on the song [songId], known only from its plays (#2472),
+     * merging the song that video already has; resolves to the song it is now.
+     */
+    readonly linkSongVideo: (
+      songId: number,
+      videoId: string,
+    ) => Effect.Effect<number, LibraryStoreError>;
     /** Makes the playlist hold exactly [songs], in that order (an import's Replace). */
     readonly replacePlaylistSongs: (
       playlistId: number,
@@ -1293,6 +1315,29 @@ export class LibraryStore extends Context.Service<
       readonly FavoriteEntry<FavoriteRow>[],
       LibraryStoreError
     >;
+    /**
+     * When each song last played, counted plays only, for Favorites' Last played (Core's
+     * `FavoritePlays`). The history's part is kept between reads (#2406) and read again only
+     * after a counted play ended, plays were imported or plays were written elsewhere
+     * (`playsWrittenElsewhere`).
+     */
+    readonly favoritePlays: Effect.Effect<FavoritePlays, LibraryStoreError>;
+    /**
+     * `favoritePlays`' last result, or undefined before the first: what Favorites opens with,
+     * in its first frame, while a fresh read is due.
+     */
+    readonly keptFavoritePlays: () => FavoritePlays | undefined;
+    /**
+     * Plays went into the history without the store (pulled from the Wave account):
+     * `favoritePlays` reads the history again.
+     */
+    readonly playsWrittenElsewhere: Effect.Effect<void>;
+    /**
+     * Calls [listener] each time `favoritePlays` has to read the history again (a counted play
+     * ended, plays were imported, written elsewhere or moved between songs), so the read can run
+     * ahead before Favorites opens; returns the stop.
+     */
+    readonly onCountedPlaysChanged: (listener: () => void) => () => void;
     /**
      * What the Favorites Library entry's menu opens from (#2251): whether anything starred lacks
      * its file (Core's `favoritesDownloadable`), read once per change rather than per hold.
@@ -1456,11 +1501,6 @@ export class LibraryStore extends Context.Service<
     ) => Effect.Effect<PlayedEntityTotals["artists"], LibraryStoreError>;
     /** What the owner keeps (Library songs and playlists), for a light listener's follow suggestions. */
     readonly keptArtistSongs: Effect.Effect<KeptSongs<PlayedArtist>, LibraryStoreError>;
-    /**
-     * The all-time counted plays streamed of each Library song they are now
-     * (a download of the video, or the same recording), by its id.
-     */
-    readonly streamedLibraryPlays: Effect.Effect<ReadonlyMap<number, number>, LibraryStoreError>;
     readonly playedArtistSongs: (
       artistId: number,
       now: number,
@@ -1739,11 +1779,6 @@ export class LibraryStore extends Context.Service<
     readonly indexSavedLyricsSearchText: (
       candidate: SavedLyricsCandidate,
     ) => Effect.Effect<void, LibraryStoreError>;
-    /**
-     * Every YT Music song the owner streamed before streamed plays were
-     * recorded (the old counter), with how often and when first.
-     */
-    readonly streamedSongs: Effect.Effect<readonly StreamedSong[], LibraryStoreError>;
     /** The playlists' entries that aren't Library songs, with when each was added (Home's mixes). */
     readonly playlistedSongs: Effect.Effect<readonly MixPlaylistEntry[], LibraryStoreError>;
     /**
@@ -1788,9 +1823,6 @@ export class LibraryStore extends Context.Service<
     readonly tasteDownloadsPage: (
       after: number,
     ) => Effect.Effect<ReturnType<typeof tasteDownloadsPage>, LibraryStoreError>;
-    readonly mixStreamedPage: (
-      after: number,
-    ) => Effect.Effect<ReturnType<typeof mixStreamedPage>, LibraryStoreError>;
     /** A page of the streamed plays' kept totals (`streamed_totals`), by rowid. */
     readonly mixStreamedPlaysPage: (
       after: number,
@@ -1851,7 +1883,6 @@ export class LibraryStore extends Context.Service<
       LibraryStoreError
     >;
     readonly mixCreditNames: Effect.Effect<readonly string[], LibraryStoreError>;
-    readonly mixStreamed: Effect.Effect<ReturnType<typeof mixStreamed>, LibraryStoreError>;
     readonly mixPlaylisted: Effect.Effect<ReturnType<typeof mixPlaylisted>, LibraryStoreError>;
     /**
      * What a kept mix build reads again after a write (#1553): the plays of
@@ -2201,6 +2232,20 @@ const make = Effect.gen(function* () {
     try: () => keyRecordings(db),
     catch: (cause) => new LibraryStoreError({ operation: "key the Library's songs", cause }),
   });
+  // Every file and play has its song (#2468): the migration links them all, and this links
+  // whatever a write left without one: a pass over the files and an indexed read otherwise.
+  // A pull's plays left unlinked (the app closed before its sync linked them) link in one
+  // commit, not one per statement.
+  yield* Effect.try({
+    try: () => db.transaction((tx) => linkSongs(tx)),
+    catch: (cause) => new LibraryStoreError({ operation: "link the Library's songs", cause }),
+  });
+  // Every playlist item has its song (#2475): triggers link most as they're written, and this
+  // links the rest (a video or listed song no song had yet), an indexed read once each has one.
+  yield* Effect.try({
+    try: () => linkPlaylistItemSongs(db),
+    catch: (cause) => new LibraryStoreError({ operation: "link playlist items' songs", cause }),
+  });
   yield* Effect.tryPromise({
     try: () => backfillRecordingTitles(db),
     catch: (cause) => new LibraryStoreError({ operation: "key recording titles", cause }),
@@ -2239,6 +2284,38 @@ const make = Effect.gen(function* () {
     writeAttempt(operation, run).pipe(
       Effect.tap((result) => Effect.sync(() => historyChanged(from(result)))),
     );
+
+  // Favorites' Last played (#2406): the history's part of the last read, kept while
+  // [playsVersion] stands. A counted play's end, an import and plays written elsewhere (a pull) move it on.
+  let playsVersion = 0;
+  let countedPlays: { readonly version: number; readonly plays: FavoritePlays } | null = null;
+  let lastFavoritePlays: FavoritePlays | undefined;
+  const countedPlaysListeners = new Set<() => void>();
+  const countedPlaysChanged = (): void => {
+    playsVersion++;
+    for (const listener of countedPlaysListeners) listener();
+  };
+  const readFavoritePlays = Effect.suspend(() => {
+    const version = playsVersion;
+    const kept = countedPlays?.version === version ? countedPlays.plays : null;
+    return Effect.map(
+      kept === null
+        ? attempt("read when favorites last played", (db) => {
+            const counted = selectLatestCountedPlays(db);
+            return { counted, plays: withStreamedPlays(db, counted) };
+          })
+        : attempt("read the favorites' downloaded songs", (db) => ({
+            counted: kept,
+            plays: withStreamedPlays(db, kept),
+          })),
+      ({ counted, plays }) => {
+        // A play that ended while it read is left for the next read.
+        if (version === playsVersion) countedPlays = { version, plays: counted };
+        lastFavoritePlays = plays;
+        return plays;
+      },
+    );
+  });
 
   return LibraryStore.of({
     followShowCache: attempt("read shows", (db) => readFollowShows(db)),
@@ -2558,6 +2635,18 @@ const make = Effect.gen(function* () {
         (result) => (result === null ? 0 : 1 + result.songs.length),
       ),
 
+    collectionSongIds: (kind, id) =>
+      attempt(
+        "read the songs to check the playlists for",
+        (db) =>
+          kind === "album"
+            ? selectAlbumSongIds(db, id)
+            : kind === "artist"
+              ? selectArtistSongIds(db, id)
+              : selectGenreSongIds(db, id),
+        (ids) => ids.length,
+      ),
+
     knownFiles: (roots) => attempt("read the library index", (db) => selectKnownFiles(db, roots)),
     skippedFiles: (roots) =>
       attempt("read skipped voice notes", (db) => selectSkippedFiles(db, roots)),
@@ -2761,6 +2850,9 @@ const make = Effect.gen(function* () {
       takeDeletedPlaylistImages(db),
     ),
 
+    playlistPresence: (songs) =>
+      attempt("check the playlists for the songs", (db) => selectPlaylistPresence(db, songs)),
+
     addToPlaylist: (id, songs) =>
       writeAttempt("add to the playlist", () => addToPlaylist(db, id, songs, Date.now())),
 
@@ -2797,6 +2889,11 @@ const make = Effect.gen(function* () {
         settleUnsearchedEntries(db, song, becomes, Date.now()),
       ),
 
+    linkSongVideo: (songId, videoId) =>
+      writeAttempt("store the video a song's search found", () =>
+        linkSongVideo(db, songId, videoId),
+      ),
+
     replacePlaylistSongs: (playlistId, songs) =>
       writeAttempt("replace the playlist's songs", () =>
         replacePlaylistSongs(db, playlistId, songs, Date.now()),
@@ -2814,7 +2911,7 @@ const make = Effect.gen(function* () {
         "save the imported plays",
         () => saveImportedPlays(db, plays),
         () => Number.MAX_SAFE_INTEGER,
-      ),
+      ).pipe(Effect.tap(() => Effect.sync(countedPlaysChanged))),
 
     playedRecordingKeys: attempt("read the songs played", (db) => playedRecordingKeys(db)),
 
@@ -2849,6 +2946,14 @@ const make = Effect.gen(function* () {
     listFavorites: attempt("list favorites", (db) => listFavorites(db)),
 
     listFavoriteEntries: attempt("list favorites", (db) => listFavoriteEntries(db)),
+
+    favoritePlays: readFavoritePlays,
+    keptFavoritePlays: () => lastFavoritePlays,
+    playsWrittenElsewhere: Effect.sync(countedPlaysChanged),
+    onCountedPlaysChanged: (listener) => {
+      countedPlaysListeners.add(listener);
+      return () => countedPlaysListeners.delete(listener);
+    },
 
     favoritesMenuFacts: attempt("read the Favorites menu's facts", (db) => ({
       downloadable: favoritesDownloadable(listFavoriteEntries(db)),
@@ -2904,7 +3009,7 @@ const make = Effect.gen(function* () {
     fixReplacementDuplicate: (fix) =>
       writeAttempt("put a song left twice back to one", () =>
         fixReplacementDuplicate(db, splits, fix, Date.now()),
-      ),
+      ).pipe(Effect.tap((fixed) => Effect.sync(() => fixed && countedPlaysChanged()))),
 
     recordPlay: (play, overlapping, streamedSong) =>
       historyWrite(
@@ -2924,7 +3029,7 @@ const make = Effect.gen(function* () {
         "end the play",
         () => endPlay(db, id, play),
         () => id,
-      ),
+      ).pipe(Effect.tap(() => Effect.sync(() => play.counted && countedPlaysChanged()))),
 
     home: (scope) =>
       attempt(
@@ -2973,7 +3078,7 @@ const make = Effect.gen(function* () {
         "read streamed songs",
         LIBRARY_READ_REPLAY,
         (db) => streamedSongsRead(db, videoIds),
-        ({ wanted, rows }) => streamedSongsSteps(wanted, rows),
+        ({ wanted, rows, snapshotSongs }) => streamedSongsSteps(wanted, rows, snapshotSongs),
       ),
 
     // While the kept totals settle these sum the history: the summing runs in steps.
@@ -2984,9 +3089,6 @@ const make = Effect.gen(function* () {
         (totals) => totals.artists,
       ),
     keptArtistSongs: attempt("read the artists of kept songs", (db) => keptArtistSongs(db)),
-    streamedLibraryPlays: attempt("sum up the Library songs' streamed plays", (db) =>
-      streamedLibraryPlays(db),
-    ),
     playedArtistSongs: (artistId, now) =>
       attemptStepped(
         "read the artist listening",
@@ -3227,8 +3329,6 @@ const make = Effect.gen(function* () {
     indexSavedLyricsSearchText: (candidate) =>
       writeAttempt("index saved lyrics for Search", () => indexSavedLyrics(db, candidate)),
 
-    streamedSongs: attempt("read the songs streamed", (db) => selectStreamedSongs(db)),
-
     playlistedSongs: attempt("read the playlists' songs", (db) => selectPlaylistedSongs(db)),
 
     knownVideos: attemptStepped(
@@ -3249,8 +3349,6 @@ const make = Effect.gen(function* () {
         artistGraphSourcesChanged("catalog", added);
       }),
 
-    mixStreamedPage: (after) =>
-      attempt("read a mix streamed page", (db) => mixStreamedPage(db, after)),
     mixStreamedPlaysPage: (after) =>
       attempt("read a mix streamed plays page", (db) => mixStreamedPlaysPage(db, after)),
     mixCreditNamesPage: (after) =>
@@ -3293,7 +3391,6 @@ const make = Effect.gen(function* () {
     mixCredits: attempt("read Home's mix credits", (db) => mixCredits(db)),
     mixStreamedPlays: attempt("read Home's mix streamed plays", (db) => mixStreamedPlays(db)),
     mixCreditNames: attempt("read Home's mix credit names", (db) => mixCreditNames(db)),
-    mixStreamed: attempt("read Home's mix streamed songs", (db) => mixStreamed(db)),
     mixPlaylisted: attempt("read Home's mix playlist entries", (db) => mixPlaylisted(db)),
     mixPlayTotalsOf: (now, trackIds) =>
       attempt("read Home's mix play totals of songs", (db) => mixPlayTotalsOf(db, now, trackIds)),

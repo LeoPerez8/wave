@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { _electron as electron, expect, test } from "@playwright/test";
 import { Database } from "@wave/client";
 import { recordPlay } from "@wave/client/db/playHistory";
+import { linkSongs } from "@wave/client/db/songs";
 import { applyPulledPage } from "@wave/client/db/syncRows";
 import { addTrack, type TestDatabase } from "@wave/client/testing";
 import { EMPTY_SYNC_TABLES, ytTrackId } from "@wave/core";
@@ -72,6 +73,8 @@ test("Home opens Stats and each period ranks the owner's plays", async () => {
         new Map([["jazz-recording-key", jazz]]),
         now,
       );
+      // A sync links the pulled plays to their songs once the page is applied (`syncCycle`).
+      linkSongs(db);
       for (let n = 0; n < 101; n++) add(`Pop Track ${n}`, "Pop", 400, 1);
       const videoId = "stream-song";
       recordPlay(

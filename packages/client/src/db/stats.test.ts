@@ -13,6 +13,7 @@ import assert from "node:assert/strict";
 import { beforeEach, describe, test } from "node:test";
 
 import { creditSplits, relinkCredits } from "./credits.ts";
+import { playedArtistTotals } from "./playedEntities.ts";
 import { recordPlay } from "./playHistory.ts";
 import { removeTracks } from "./save.ts";
 import * as schema from "./schema.ts";
@@ -183,7 +184,7 @@ const creditOf = (trackId: number) => {
 };
 
 const byCredit = (rows: ReturnType<typeof creditedPlayTotals>) =>
-  rows.toSorted((a, b) => a.albumId - b.albumId || a.artistId - b.artistId);
+  rows.toSorted((a, b) => (a.albumId ?? 0) - (b.albumId ?? 0) || a.artistId - b.artistId);
 
 describe("Per-album, per-track-artist play totals", () => {
   test("sum counted plays per album and track artist, crediting a compilation's real artists", () => {
@@ -379,13 +380,92 @@ describe("Per-album, per-track-artist play totals", () => {
     );
   });
 
-  test("an album or artist that left the library drops out", () => {
+  test("a song deleted with its artist's last songs counts for the artist again once the artist's songs come back", () => {
+    const [old, other] = addCredited(
+      { title: "Old Hit", artist: "Paper Kites", album: "First" },
+      { title: "Other", artist: "Moth Lane", album: "Elsewhere" },
+    ) as [number, number];
+    for (let at = 1_000; at < 6_000; at += 1_000) recordPlay(db, play(old, at));
+    recordPlay(db, play(other, 1_500));
+    recordPlay(db, play(other, 2_500));
+    const path = db.select().from(schema.tracks).where(eq(schema.tracks.id, old)).get()?.path;
+
+    // Every song of the artist goes (deleted to be downloaded again), and the artist with them.
+    removeTracks(db, creditSplits(), [path ?? ""]);
+    // The download comes back as a new song of the same artist and album.
+    const [again] = addCredited({
+      title: "Old Hit",
+      artist: "Paper Kites",
+      album: "First",
+    }) as [number];
+    recordPlay(db, play(again, 7_000));
+
+    for (const window of [
+      { from: null, to: 10_000 },
+      { from: 0, to: 10_000 },
+    ]) {
+      const credits = creditedPlayTotals(db, window);
+      assert.deepEqual(
+        artistPlayTotals(credits)
+          .map((artist) => [artist.sortKey, artist.countedPlays])
+          .toSorted(),
+        [
+          ["moth lane", 2],
+          ["paper kites", 6],
+        ],
+      );
+      assert.deepEqual(
+        albumPlayTotals(credits)
+          .map((album) => [album.sortKey, album.countedPlays])
+          .toSorted(),
+        [
+          ["elsewhere", 2],
+          ["first", 6],
+        ],
+      );
+      // Home's Most played artists and Recap read the same plays.
+      assert.deepEqual(
+        playedArtistTotals(db, window).map((artist) => [artist.sortKey, artist.countedPlays]),
+        [
+          ["paper kites", 6],
+          ["moth lane", 2],
+        ],
+      );
+    }
+  });
+
+  test("a deleted song whose album left the library still counts for its artist, under no album", () => {
     const gone = addTrack(db, { title: "Deleted", artist: "Ghost", album: "Gone" });
     const kept = addTrack(db, { title: "Kept", artist: "Keeper", album: "Here" });
+    addTrack(db, { title: "Staying", artist: "Ghost", album: "Other" });
     recordPlay(db, play(gone, 1_000));
     recordPlay(db, play(kept, 2_000));
     deleteSongs(gone);
     db.run(sql`DELETE FROM albums WHERE id NOT IN (SELECT album_id FROM tracks)`);
+
+    const credits = creditedPlayTotals(db, { from: null, to: 10_000 });
+    assert.deepEqual(
+      credits.map((row) => [row.artistSort, row.albumSort, row.countedPlays]).toSorted(),
+      [
+        ["ghost", null, 1],
+        ["keeper", "here", 1],
+      ],
+    );
+    assert.deepEqual(
+      albumPlayTotals(credits).map((album) => album.sortKey),
+      ["here"],
+    );
+  });
+
+  test("an artist that left the library drops out", () => {
+    const [gone, kept] = addCredited(
+      { title: "Deleted", artist: "Ghost", album: "Gone" },
+      { title: "Kept", artist: "Keeper", album: "Here" },
+    ) as [number, number];
+    recordPlay(db, play(gone, 1_000));
+    recordPlay(db, play(kept, 2_000));
+    const path = db.select().from(schema.tracks).where(eq(schema.tracks.id, gone)).get()?.path;
+    removeTracks(db, creditSplits(), [path ?? ""]);
 
     assert.deepEqual(
       creditedPlayTotals(db, { from: null, to: 10_000 }).map((row) => row.artistSort),
@@ -395,6 +475,11 @@ describe("Per-album, per-track-artist play totals", () => {
 });
 
 const byTrack = (rows: readonly SongListening[]) => rows.toSorted((a, b) => a.trackId - b.trackId);
+
+/** The id a song with no file left goes by in its listening: its song's, negated. */
+const noFileId = (trackId: number): number =>
+  -db.get<{ id: number }>(sql`SELECT song_id AS "id" FROM song_files WHERE track_id = ${trackId}`)
+    .id;
 
 describe("Per-song listening over all time", () => {
   test("sum every play's time, the counted plays and the latest play, with the song's artists", () => {
@@ -434,7 +519,7 @@ describe("Per-song listening over all time", () => {
 
     assert.deepEqual(songListening(db), [
       {
-        trackId: gone,
+        trackId: noFileId(gone),
         artistIds: [artistId],
         inLibrary: false,
         countedPlays: 2,
@@ -458,8 +543,8 @@ describe("Per-song listening over all time", () => {
     assert.deepEqual(
       byTrack(songListening(db)).map((song) => [song.trackId, song.artistIds, song.inLibrary]),
       [
+        [noFileId(gone), [artistNamed("Ariana Grande"), artistNamed("Social House")], false],
         [motive, [artistNamed("Ariana Grande"), artistNamed("Doja Cat")], true],
-        [gone, [artistNamed("Ariana Grande"), artistNamed("Social House")], false],
       ],
     );
   });
@@ -471,7 +556,7 @@ describe("Per-song listening over all time", () => {
 
     assert.deepEqual(songListening(db), [
       {
-        trackId: gone,
+        trackId: noFileId(gone),
         artistIds: [],
         inLibrary: false,
         countedPlays: 1,
@@ -585,7 +670,7 @@ const everyArtist = () => db.select({ id: schema.artists.id }).from(schema.artis
 /** The plan steps that read a whole table the history or the credits live in. */
 const wholeTableReads = (plan: readonly string[]) =>
   plan.filter((step) =>
-    /^SCAN (play_events|tracks|track_artists|deleted_track_artists)\b/.test(step),
+    /^SCAN (play_events|tracks|track_artists|song_artists|song_files)\b/.test(step),
   );
 
 describe("One artist's plays", () => {
@@ -703,8 +788,10 @@ describe("One artist's plays", () => {
     const plans = queries.flatMap((query) => query.plan);
     for (const index of [
       "track_artists_artist_idx",
-      "deleted_track_artists_artist_idx",
-      "play_events_track_idx",
+      // A deleted song's artists, by the credit its song keeps.
+      "song_artists_key_idx",
+      // Each song's file, by its song.
+      "song_files_song_idx",
     ]) {
       assert.ok(
         plans.some((step) => step.startsWith("SEARCH") && step.includes(index)),
@@ -728,7 +815,8 @@ describe("One artist's plays", () => {
       after.queries.map((query) => query.rows),
       before.queries.map((query) => query.rows),
     );
-    assert.equal(after.queries.length, 3);
+    // The songs crediting the artist, their files, credits and totals, and their titles.
+    assert.equal(after.queries.length, 7);
   });
 });
 

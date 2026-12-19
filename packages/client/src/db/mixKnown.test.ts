@@ -5,16 +5,11 @@ import { beforeEach, describe, test } from "node:test";
 import type { YtAlbumSong } from "@wave/core";
 import { eq, sql } from "drizzle-orm";
 
-import {
-  noteStreamedSong,
-  selectKnownAmong,
-  selectKnownVideos,
-  selectPlaylistedSongs,
-  selectStreamedSongs,
-} from "./mixKnown.ts";
+import { selectKnownAmong, selectKnownVideos, selectPlaylistedSongs } from "./mixKnown.ts";
 import { recordPlay } from "./playHistory.ts";
 import { createPlaylist, deletePlaylist, removePlaylistItems } from "./playlists.ts";
 import * as schema from "./schema.ts";
+import { importStream } from "./streamedCounter.ts";
 import { addTrack, openTestDatabase, traceQueries, type TestDatabase } from "./testDatabase.ts";
 
 let db: TestDatabase;
@@ -46,21 +41,6 @@ const playTrack = (trackId: number, startedAt: number): void => {
     source: "phone",
   });
 };
-
-describe("Songs the owner streamed", () => {
-  test("read back with how many times each was streamed and when first", () => {
-    noteStreamedSong(db, yt("a", "Angel"), 1_000);
-    noteStreamedSong(db, yt("b"), 2_000);
-    noteStreamedSong(db, yt("a", "Angel"), 3_000);
-    const streamed = selectStreamedSongs(db).toSorted((x, y) =>
-      x.song.videoId.localeCompare(y.song.videoId),
-    );
-    assert.deepEqual(streamed, [
-      { song: yt("a", "Angel"), plays: 2, firstPlayedAt: 1_000 },
-      { song: yt("b"), plays: 1, firstPlayedAt: 2_000 },
-    ]);
-  });
-});
 
 describe("Songs in the owner's playlists, for mixes", () => {
   test("are the entries other than Library songs of playlists not deleted, with when each was added", () => {
@@ -111,7 +91,7 @@ describe("Songs in the owner's playlists, for mixes", () => {
 
 describe("The videos the owner knows now, for re-blending mixes", () => {
   test("are those streamed, those in a playlist, and downloaded songs played or in a playlist", () => {
-    noteStreamedSong(db, yt("streamed"), 1_000);
+    importStream(db, yt("streamed"), 1_000);
     createPlaylist(db, "Mine", [{ source: "stream", song: yt("listed") }], 2_000);
     const played = addTrack(db, { title: "Played" });
     const listedTrack = addTrack(db, { title: "Listed" });
@@ -161,7 +141,7 @@ describe("The videos the owner knows, in pages", () => {
       Array.from({ length: 1_000 }, (_, i) => ({ source: "stream" as const, song: yt(`v${i}`) })),
       1_000,
     );
-    noteStreamedSong(db, yt("streamed"), 2_000);
+    importStream(db, yt("streamed"), 2_000);
     const traced = traceQueries(db, () => selectKnownVideos(db));
     assert.equal(traced.result.length, 1_001);
     assert.equal(new Set(traced.result).size, 1_001);
@@ -171,7 +151,7 @@ describe("The videos the owner knows, in pages", () => {
 
 describe("Which of a few videos the owner knows (#1583)", () => {
   const seedKnown = () => {
-    noteStreamedSong(db, yt("streamed"), 1_000);
+    importStream(db, yt("streamed"), 1_000);
     createPlaylist(db, "Mine", [{ source: "stream", song: yt("listed") }], 2_000);
     const gone = createPlaylist(db, "Gone", [{ source: "stream", song: yt("gone") }], 2_500);
     deletePlaylist(db, gone.playlistId, 2_600);
@@ -239,10 +219,6 @@ describe("Which of a few videos the owner knows (#1583)", () => {
     assert.equal(query!.rows, 3);
     const plan = query!.plan.join(" | ");
     assert.match(plan, /playlist_items USING (COVERING )?INDEX playlist_items_video_idx/, plan);
-    assert.doesNotMatch(
-      plan,
-      /SCAN (playlist_items|tracks|streamed_songs|streamed_totals)\b/,
-      plan,
-    );
+    assert.doesNotMatch(plan, /SCAN (playlist_items|tracks|song_aliases|song_totals)\b/, plan);
   });
 });

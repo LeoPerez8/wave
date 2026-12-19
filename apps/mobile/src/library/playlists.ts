@@ -7,6 +7,7 @@ import {
   type ImageFraming,
   type ImageSize,
   type PlaylistPlace,
+  type PlaylistPresence,
   type PlaylistSong,
   playlistSongKey,
 } from "@wave/core";
@@ -147,6 +148,7 @@ export const emptyPlaylistRow = (id: number, name: string): PlaylistRow => ({
   trackCount: 0,
   durationMs: 0,
   unavailableCount: 0,
+  unknownLengthCount: 0,
   thumbPaths: [],
   artworkPaths: [],
   hasImage: false,
@@ -254,6 +256,15 @@ const tidyDeletedPlaylistImages = (): void => {
     .then(deleteImageFiles)
     .catch(() => {});
 };
+
+/** How many of [songs] each playlist already holds (Core's `playlistPresence`): Add to Playlist's marks. */
+export const playlistPresence = (
+  songs: readonly PlaylistSong[],
+): Promise<ReadonlyMap<number, PlaylistPresence>> =>
+  appRuntime.runPromise(
+    // oxlint-disable-next-line react/rules-of-hooks -- Effect Service.use resolves a service; it is not a React Hook.
+    LibraryStore.use((store) => store.playlistPresence(songs)),
+  );
 
 /** Appends [songs] the playlist doesn't hold yet (Core's `planPlaylistSongs`). */
 export const addToPlaylist = (

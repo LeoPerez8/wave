@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { songRowTrackId, songRowView, type SongRowSource, type YtDownloadStatus } from "./index.ts";
+import {
+  songRowShape,
+  songRowTrackId,
+  songRowView,
+  type SongRowSource,
+  type YtDownloadStatus,
+} from "./index.ts";
 
 const librarySong = {
   id: 42,
@@ -206,6 +212,15 @@ test("headers, loading rows and unavailable rows stay in separate recycle pools"
   assert.equal(disc.recycleType, "discHeader");
   assert.equal(disc.accessibilityLabel, "Disc 2");
   assert.equal(disc.accessibilityRole, "header");
+  const timed = songRowView({
+    kind: "discHeader",
+    key: "disc:2",
+    label: "Disc 2 · 46 min",
+    spokenLabel: "Disc 2, 46 minutes",
+  });
+  assert.equal(timed.title, "Disc 2 · 46 min");
+  assert.equal(timed.accessibilityLabel, "Disc 2, 46 minutes");
+  assert.equal(timed.accessibilityRole, "header");
   assert.equal(loading.recycleType, "loadingRow");
   assert.equal(loading.accessibilityLabel, "Loading song");
   assert.equal(loading.disabled, true);
@@ -607,4 +622,89 @@ test("a one-line track's downloaded mark sits beside its title, a two-line row's
     { ...onAlbum("Supercombo"), fileNotFound: true },
   );
   assert.equal(gone.downloadedMark, null);
+});
+
+// A list sizes and pools every row of a long playlist up front (#2399): the shape alone, no text.
+test("a row's shape is its recycle pool and whether it's one line, as its view says", () => {
+  const yt = {
+    videoId: "abc",
+    title: "Get Lucky",
+    artists: ["Daft Punk", "Pharrell Williams"],
+    album: "Random Access Memories",
+    durationMs: 248000,
+    artworkUrl: null,
+    explicit: false,
+  };
+  const album = { credit: "Daft Punk", compilation: false };
+  assert.deepEqual(songRowShape({ kind: "library", song: librarySong }), {
+    recycleType: "librarySong",
+    oneLine: false,
+  });
+  assert.deepEqual(songRowShape({ kind: "library", song: librarySong }, { album }), {
+    recycleType: "librarySong",
+    oneLine: true,
+  });
+  // On a compilation, or with the kind on its second line, a track names its artist.
+  assert.equal(
+    songRowShape({ kind: "library", song: librarySong }, { album: { ...album, compilation: true } })
+      .oneLine,
+    false,
+  );
+  assert.equal(
+    songRowShape({ kind: "library", song: librarySong }, { album, kindLine: true }).oneLine,
+    false,
+  );
+  assert.equal(
+    songRowShape({ kind: "library", song: librarySong }, { album, unavailable: true }).oneLine,
+    false,
+  );
+  assert.equal(
+    songRowShape({ kind: "library", song: librarySong }, { album, leading: { kind: "lead" } })
+      .oneLine,
+    false,
+  );
+  assert.deepEqual(songRowShape({ kind: "ytMusic", song: yt }), {
+    recycleType: "ytSong",
+    oneLine: false,
+  });
+  // A streamed track numbered on its album page is credited by its artists alone, not its album.
+  const solo = { ...yt, artists: ["Daft Punk"] };
+  assert.equal(songRowShape({ kind: "ytMusic", song: solo }, { album }).oneLine, false);
+  assert.equal(
+    songRowShape(
+      { kind: "ytMusic", song: solo },
+      { album, leading: { kind: "trackNumber", number: 1 } },
+    ).oneLine,
+    true,
+  );
+  assert.deepEqual(
+    songRowShape({
+      kind: "unavailable",
+      song: { ...yt, reason: "notFound" },
+    }),
+    { recycleType: "unavailableEntry", oneLine: false },
+  );
+  assert.deepEqual(songRowShape({ kind: "discHeader", key: "disc:2", label: "Disc 2" }), {
+    recycleType: "discHeader",
+    oneLine: false,
+  });
+  assert.deepEqual(songRowShape({ kind: "loading", key: "42" }), {
+    recycleType: "loadingRow",
+    oneLine: false,
+  });
+  assert.deepEqual(
+    songRowShape({ kind: "queue", entry: { key: "q1", trackId: "42" }, history: true }),
+    { recycleType: "queueHistory", oneLine: false },
+  );
+  assert.deepEqual(
+    songRowShape(
+      {
+        kind: "queue",
+        entry: { key: "q1", trackId: "42" },
+        track: { title: "A", artist: "Daft Punk" },
+      },
+      { album },
+    ),
+    { recycleType: "queueSong", oneLine: false },
+  );
 });

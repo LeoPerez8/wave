@@ -1,15 +1,19 @@
 // Seeds an emulator with a Library the reference phone's size (docs/agents/emulator-checks.md).
 //   node scripts/perf/seed.ts [--serial <s>] [--scale <f>] [--songs <n>] [--artists <n>]
 //        [--albums <n>] [--playlists <n>] [--entries <n>] [--videos <n>] [--plays <n>]
-//        [--follows <n>] [--releases <n>] [--queue <n>] [--favorites <n>] [--stale]
-//        [--keep-music] [--no-launch]
+//        [--follows <n>] [--releases <n>] [--queue <n>] [--favorites <n>]
+//        [--unplayed-favorites <n>] [--stale]
+//        [--keep-music] [--no-launch] [--lyrics]
 //        [--local <dir>] [--database <wave.db> [--settings <ExpoSQLiteStorage>]] [--qa-tabs]
+//        [--favorites-sort date-favorited|last-played-oldest|last-played-newest]
 //
 // Writes tagged MP3s under Music/Wave Seed and a database holding them (through the
 // client's migrations and store), pushes both with `adb root`, and launches Wave on it.
 // Every name in it is generated. The followed artists have releases cached as a check left
 // them, and a saved queue of songs that play through waits paused (perf.ts --playing plays it). --stale gives the database other modified times than
 // the files', so the scan at launch reads every file again (the no-duplicates check).
+// --lyrics gives every song a sidecar `.lrc` of synced lyrics, not yet read into the lyrics
+// Search index, so its background fill reads the whole Library (#2417).
 // --local writes the files and the database to <dir> and touches no device.
 // --database pushes a database an earlier --local seed of the same sizes built, over the seed's
 // files already on the device (checked by count), and touches nothing else in Music: a paired run
@@ -17,7 +21,7 @@
 // sizes and whole-second modified times are what --local wrote, so the scan finds them unchanged.
 // Paired resets pin Full glass so later launches do not switch to Simple after a weak verdict.
 import { execFileSync } from "node:child_process";
-import { mkdirSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { parseArgs } from "node:util";
@@ -30,7 +34,16 @@ import {
   type ReferenceSize,
   type SeedSong,
 } from "../../packages/client/src/db/referenceSeed.ts";
-import { mp3File, seedAnsweredTour, seedDatabases, seedOwnership } from "./seedFiles.ts";
+import {
+  FAVORITES_SORTS,
+  isFavoritesSort,
+  lrcFile,
+  lrcPath,
+  mp3File,
+  seedAnsweredTour,
+  seedDatabases,
+  seedOwnership,
+} from "./seedFiles.ts";
 
 const PACKAGE = "dev.leoperez.wave";
 const MUSIC = "/storage/emulated/0/Music";
@@ -54,15 +67,23 @@ const { values } = parseArgs({
     releases: { type: "string" },
     queue: { type: "string" },
     favorites: { type: "string" },
+    "unplayed-favorites": { type: "string" },
     stale: { type: "boolean", default: false },
+    lyrics: { type: "boolean", default: false },
     "keep-music": { type: "boolean", default: false },
     "no-launch": { type: "boolean", default: false },
     local: { type: "string" },
     database: { type: "string" },
     settings: { type: "string" },
     "qa-tabs": { type: "boolean", default: false },
+    "favorites-sort": { type: "string" },
   },
 });
+const favoritesSort = values["favorites-sort"];
+if (favoritesSort !== undefined && !isFavoritesSort(favoritesSort))
+  throw new Error(
+    `--favorites-sort takes ${Object.keys(FAVORITES_SORTS).join(", ")}, not ${favoritesSort}`,
+  );
 const prebuilt = values.database;
 if (values.settings !== undefined && prebuilt === undefined)
   throw new Error("--settings needs the matching Library fixture passed with --database");
@@ -90,6 +111,9 @@ const size: ReferenceSize = {
   plays: sized(values.plays, REFERENCE_SIZE.plays),
   follows: values.follows === undefined ? REFERENCE_SIZE.follows : sized(values.follows, 0),
   favorites: sized(values.favorites, REFERENCE_SIZE.favorites),
+  ...(values["unplayed-favorites"] === undefined
+    ? {}
+    : { unplayedFavorites: sized(values["unplayed-favorites"], 0) }),
   releasesPerFollow:
     values.releases === undefined ? REFERENCE_SIZE.releasesPerFollow : sized(values.releases, 0),
   queue: values.queue === undefined ? REFERENCE_SIZE.queue : sized(values.queue, 0),
@@ -112,7 +136,11 @@ const quote = (text: string): string => `'${text.replaceAll("'", `'\\''`)}'`;
 
 const catalogue = referenceCatalogue(size);
 const fixture = referenceFixture(catalogue);
-const local = values.local ?? join(tmpdir(), "wave-seed");
+// A device seed stages its files in a folder of its own: two sessions seeding at once each
+// emptied the shared one under the other's push (#2415).
+const ownStaging = values.local === undefined && prebuilt === undefined;
+const local = values.local ?? (ownStaging ? mkdtempSync(join(tmpdir(), "wave-seed-")) : "");
+if (ownStaging) process.on("exit", () => rmSync(local, { recursive: true, force: true }));
 const staged = join(local, SEED_FOLDER);
 
 step(
@@ -128,8 +156,15 @@ if (prebuilt === undefined) {
     mkdirSync(dirname(file), { recursive: true });
     writeFileSync(file, mp3File(song));
     utimesSync(file, FILE_TIME_S, FILE_TIME_S);
+    if (values.lyrics) {
+      const sidecar = join(staged, lrcPath(song.file));
+      writeFileSync(sidecar, lrcFile(song));
+      utimesSync(sidecar, FILE_TIME_S, FILE_TIME_S);
+    }
   }
-  step(`Wrote ${catalogue.songs.length} files to ${staged}`);
+  step(
+    `Wrote ${catalogue.songs.length} files${values.lyrics ? " and their .lrc sidecars" : ""} to ${staged}`,
+  );
 }
 
 const root = `${MUSIC}/${SEED_FOLDER}`;
@@ -193,6 +228,7 @@ if (prebuilt === undefined) {
       return stale ? { ...held, modifiedAt: held.modifiedAt - 60_000 } : held;
     },
     now: Date.now(),
+    lyrics: values.lyrics,
   });
   writeFileSync(databaseFile, database);
   step(`Built the database (${(database.length / 1_048_576).toFixed(1)} MB)`);
@@ -212,6 +248,7 @@ if (values.local === undefined) {
       pkg: PACKAGE,
       fullGlass: prebuilt !== undefined,
       qaTabs: values["qa-tabs"],
+      ...(favoritesSort === undefined ? {} : { favoritesSort }),
     }),
   );
   shell(seedOwnership({ pkg: PACKAGE, owner }));

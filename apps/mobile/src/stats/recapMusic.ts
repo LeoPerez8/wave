@@ -1,4 +1,5 @@
 import {
+  readSnapshotSongVideoId,
   recapSong,
   recapSongPlayable,
   settleUnsearched,
@@ -140,6 +141,8 @@ export function useRecapMusic(
         ? { source: "library", track: song.item.track }
         : null;
     }
+    // A song known only from its plays has no video until a tap on it finds one.
+    if (readSnapshotSongVideoId(song.item.song.videoId) !== null) return null;
     if (
       !recapSongPlayable("stream", {
         hasFile: false,

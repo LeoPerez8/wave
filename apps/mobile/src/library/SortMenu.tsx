@@ -1,4 +1,12 @@
-import { entryDivider, sortMenuFor, type MenuSort, type SortMenuChoice } from "@wave/core";
+import {
+  entryDivider,
+  sortMenuFor,
+  sortMenuLayout,
+  type MenuSort,
+  type SortMenuChoice,
+  type SortMenuKey,
+} from "@wave/core";
+import { useState } from "react";
 import { View } from "react-native";
 
 import { CardChoiceRow } from "@/catalog/CardChoiceRow";
@@ -61,8 +69,9 @@ function DirectionPill<S>({
 
 /**
  * The Sort menu's card (Core's `sortMenuFor`): a row per criterion, its directions as pills on
- * the right, the sort shown filled; a criterion offered one way is a choice row of its own. At a
- * large font the pills wrap under the name.
+ * the right, the sort shown filled; a criterion offered one way is a choice row of its own. When
+ * any row's name won't fit on one line beside its pills (a large font, a long name), every row
+ * puts its pills under its name (Core's `sortMenuLayout`, #2402); the card shows once it knows.
  */
 function SortMenu<S extends MenuSort>({
   sorts,
@@ -76,58 +85,87 @@ function SortMenu<S extends MenuSort>({
   const flow = useOverlayFlow();
   const { language, strings } = useLocalisation();
   const rows = sortMenuFor(language)(sorts, current);
+  const [nameLines, setNameLines] = useState<Partial<Record<SortMenuKey, number>>>({});
+  const pillRows = rows.filter((row) => row.choices.some((choice) => choice.pill !== null));
+  const layout = sortMenuLayout(pillRows.map((row) => nameLines[row.key]));
+  const stacked = layout === "stacked";
   return (
     <>
-      <CatalogLine header className="mb-2">
+      <CatalogLine header className="mb-2 shrink-0">
         {strings.library.sortBy}
       </CatalogLine>
-      <CardEntries>
-        {rows.map((row, index) => {
-          const divider = entryDivider(index, rows.length, flow);
-          const [only] = row.choices;
-          if (row.choices.length === 1 && only !== undefined && only.pill === null)
+      {/* Shrinks to the card's room, so CardEntries sees its overflow and scrolls (stacked rows at a large font). */}
+      <View style={layout === "pending" ? { flexShrink: 1, opacity: 0 } : { flexShrink: 1 }}>
+        <CardEntries>
+          {rows.map((row, index) => {
+            const divider = entryDivider(index, rows.length, flow);
+            const [only] = row.choices;
+            if (row.choices.length === 1 && only !== undefined && only.pill === null)
+              return (
+                <CardChoiceRow
+                  key={row.key}
+                  label={only.label}
+                  selected={only.selected}
+                  divider={divider}
+                  onPress={() => choose(only.sort)}
+                />
+              );
             return (
-              <CardChoiceRow
-                key={row.key}
-                label={only.label}
-                selected={only.selected}
-                divider={divider}
-                onPress={() => choose(only.sort)}
-              />
-            );
-          return (
-            <View key={row.key}>
-              <View
-                className="flex-row flex-wrap items-center"
-                style={{ minHeight: ROW, columnGap: CELL }}
-              >
-                <Text
-                  variant="body"
-                  // Each pill reads the whole option, name included.
-                  importantForAccessibility="no"
-                  accessibilityElementsHidden
-                  style={{ flexGrow: 1, flexShrink: 1, paddingVertical: CELL / 2 }}
-                >
-                  {row.name}
-                </Text>
-                <View className="flex-row" style={{ gap: CELL }}>
-                  {row.choices.map((choice) => (
-                    <DirectionPill key={choice.label} choice={choice} choose={choose} />
-                  ))}
-                </View>
-              </View>
-              {divider && (
+              <View key={row.key}>
                 <View
-                  pointerEvents="none"
-                  style={{ position: "absolute", left: 0, right: 0, bottom: 0 }}
+                  className={stacked ? "items-start justify-center" : "flex-row items-center"}
+                  style={
+                    stacked
+                      ? { minHeight: ROW, paddingVertical: CELL }
+                      : { minHeight: ROW, columnGap: CELL }
+                  }
                 >
-                  <Hairline />
+                  <Text
+                    variant="body"
+                    // Each pill reads the whole option, name included.
+                    importantForAccessibility="no"
+                    accessibilityElementsHidden
+                    // Inline, the name says whether it fits beside its pills; stacked, it's settled.
+                    onTextLayout={
+                      stacked
+                        ? undefined
+                        : ({ nativeEvent }) => {
+                            const lines = nativeEvent.lines.length;
+                            setNameLines((known) =>
+                              known[row.key] === lines ? known : { ...known, [row.key]: lines },
+                            );
+                          }
+                    }
+                    style={
+                      stacked
+                        ? { paddingVertical: CELL / 2 }
+                        : { flexGrow: 1, flexShrink: 1, paddingVertical: CELL / 2 }
+                    }
+                  >
+                    {row.name}
+                  </Text>
+                  <View
+                    className={stacked ? "flex-row flex-wrap" : "flex-row"}
+                    style={{ gap: CELL, flexShrink: 0 }}
+                  >
+                    {row.choices.map((choice) => (
+                      <DirectionPill key={choice.label} choice={choice} choose={choose} />
+                    ))}
+                  </View>
                 </View>
-              )}
-            </View>
-          );
-        })}
-      </CardEntries>
+                {divider && (
+                  <View
+                    pointerEvents="none"
+                    style={{ position: "absolute", left: 0, right: 0, bottom: 0 }}
+                  >
+                    <Hairline />
+                  </View>
+                )}
+              </View>
+            );
+          })}
+        </CardEntries>
+      </View>
     </>
   );
 }

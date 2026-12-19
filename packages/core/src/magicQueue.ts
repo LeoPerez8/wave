@@ -37,7 +37,7 @@ import { MAGIC_SKIP_MS, type TasteProfile } from "./tasteProfile.ts";
 import { drawSeedSongs } from "./seedSongDraw.ts";
 import { type RandomSource } from "./weightedPick.ts";
 import type { MixedSong } from "./ytDiscover.ts";
-import { recordingMatches, ytTrackId, type YtSong } from "./ytMusic.ts";
+import { artistNames, songTitle, recordingMatches, ytTrackId, type YtSong } from "./ytMusic.ts";
 
 /**
  * An artist as the Magic Queue tells them apart, the same for the Library's
@@ -82,6 +82,7 @@ export const magicDjFirstSong = (
 
 /** A song as the Magic Queue weighs it. */
 export interface MagicSong {
+  readonly title?: string;
   /** Its queue track id. */
   readonly trackId: string;
   /** Who it's credited to, primary first. */
@@ -103,9 +104,30 @@ export interface MagicSong {
   readonly hint?: string | null;
 }
 
+/**
+ * Two versions overlap on any one of these keys, regardless of duration. Each
+ * credit counts whole as well as split, so a Library artist key ("ac dc")
+ * meets the same artist credited on YouTube Music ("AC/DC").
+ */
+export const magicSongKeys = (song: {
+  readonly title?: string;
+  readonly artists: readonly string[];
+}): string[] => {
+  const title = song.title && songTitle(song.title);
+  if (!title) return [];
+  const artists = new Set<string>();
+  for (const credit of song.artists) {
+    const names = artistNames(credit);
+    // An unknown or empty credit names nobody, whole or split.
+    for (const name of names.length ? [credit, ...names] : []) artists.add(magicArtistKey(name));
+  }
+  return [...artists].map((artist) => JSON.stringify([title, artist]));
+};
+
 /** A Library song as `magicLibrarySongs` reads it. */
 export interface MagicLibrarySong extends GenreTagged, Pick<DiscoverLibrarySong, "genreHints"> {
   readonly id: number;
+  readonly title?: string;
   /** Every artist it credits, primary first. */
   readonly artistIds: readonly number[];
 }
@@ -135,6 +157,7 @@ const magicSongMapper =
     const hint = songHintFamilies(song)[0]?.key ?? null;
     return {
       trackId: String(song.id),
+      ...(song.title === undefined ? {} : { title: song.title }),
       artists: song.artistIds.flatMap((id) => keys.get(id) ?? []),
       genre,
       style: songStyle(song),
@@ -414,6 +437,8 @@ export interface MagicSession {
   readonly seed: MagicSeed;
   /** Every song the session queued, each once: none comes back. */
   readonly used: readonly string[];
+  /** One title and artist pair per credit, across the session's batches. */
+  readonly usedSongs?: readonly string[];
   /** How many batches followed the first song so far. */
   readonly batches: number;
   /**
@@ -589,6 +614,14 @@ export const startMagicQueue = (
         ? {}
         : { seedSongs: mostPlayed(radio.songs), seedDraws: [] }),
       used: [pick.trackId],
+      usedSongs: magicSongKeys(
+        radio?.song?.kind !== "artist" && radio?.song
+          ? radio.song
+          : (radio?.songs?.find((s) => s.id === "song:" + pick.trackId) ?? {
+              ...pick,
+              title: pick.title ?? (seed.kind === "track" ? seed.title : ""),
+            }),
+      ),
       batches: 0,
       ytShare: clampShare(dj === undefined ? ytShare : djNewMusicShare(dj)),
       radioArtists: jamArtists.length > 0 ? jamArtists : seedArtists,
@@ -991,7 +1024,12 @@ export const magicSignal = (
     radioSignals: [...(learning.radioSignals ?? []), { kind, song }],
   };
   const used = session.used.includes(song.trackId) ? session.used : [...session.used, song.trackId];
-  return { ...session, used };
+  const keys = magicSongKeys(radio !== undefined && radio.kind !== "artist" ? radio : song);
+  return {
+    ...session,
+    used,
+    ...(keys.length ? { usedSongs: [...new Set([...(session.usedSongs ?? []), ...keys])] } : {}),
+  };
 };
 
 /** Tapping Next before this much of a song played is a skip; later, it's neutral. */
@@ -1500,6 +1538,7 @@ export const parseMagicSession = (value: unknown): MagicSession | null => {
     id,
     seed: { kind: seed["kind"] as MagicSeed["kind"], id: seed["id"], title: seed["title"] },
     used,
+    ...(isStrings(value["usedSongs"]) ? { usedSongs: value["usedSongs"] } : {}),
     batches,
     // A session saved before YouTube Music joined starts its share afresh.
     ytShare:

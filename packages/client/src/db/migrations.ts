@@ -2,10 +2,18 @@
  * Hand-written migrations in the shape drizzle-kit generates for Expo
  * (`{ journal, migrations: { m0000 } }`), consumed by
  * `drizzle-orm/expo-sqlite/migrator`. Each migration must match `schema.ts`.
- * Never edit a migration that has shipped; add a new one.
+ * Never edit a migration that has shipped; add a new one. A migration whose
+ * data SQL alone can't move runs a step from `steps`, in the same transaction,
+ * just before or just after its statements (`migrateDatabase`).
  */
 
+import type { LibraryDatabase } from "./database.ts";
 import { mKeptPlayTotals, mQuietKeptTriggers } from "./keptTotalsMigration.ts";
+import { recoverLeftCredits } from "./leftCredits.ts";
+import { linkPlaylistItemSongs, mPlaylistItemSongs } from "./playlistItemSongs.ts";
+import { buildSongs, mSongs } from "./songsMigration.ts";
+import { buildSongStars, mSongStars } from "./starsMigration.ts";
+import { recoverStreams } from "./streamedCounter.ts";
 
 const m0000 = `
 CREATE TABLE \`artists\` (
@@ -1800,7 +1808,83 @@ CREATE TABLE release_answers (
 );
 `;
 
+const m0084 = "DROP TABLE streamed_songs;";
+
+// A deleted song's plays kept their credits only while each artist stayed in the Library:
+// deleting an artist's last songs (to download them again) took the credits with it, and the
+// album its plays kept too. Each now waits under its artist's or album's key, and goes back to
+// the artist or album that comes back with that key (#2464). A deleted song whose album left
+// now counts for its artists alone, so the kept totals credit every deleted song again.
+const m0085 = `
+CREATE TABLE \`left_artist_credits\` (
+	\`track_id\` integer NOT NULL,
+	\`position\` integer NOT NULL,
+	\`artist_key\` text NOT NULL,
+	PRIMARY KEY(\`track_id\`, \`position\`)
+);
+--> statement-breakpoint
+CREATE INDEX \`left_artist_credits_key_idx\` ON \`left_artist_credits\` (\`artist_key\`);
+--> statement-breakpoint
+CREATE TABLE \`left_albums\` (
+	\`id\` integer PRIMARY KEY NOT NULL,
+	\`key\` text NOT NULL
+);
+--> statement-breakpoint
+CREATE INDEX \`left_albums_key_idx\` ON \`left_albums\` (\`key\`);
+--> statement-breakpoint
+CREATE INDEX \`play_events_album_idx\` ON \`play_events\` (\`album_id\`) WHERE \`album_id\` IS NOT NULL;
+--> statement-breakpoint
+CREATE TRIGGER park_artist_credits BEFORE DELETE ON artists BEGIN
+  INSERT OR IGNORE INTO left_artist_credits (track_id, position, artist_key)
+    SELECT track_id, position, old.key FROM deleted_track_artists WHERE artist_id = old.id;
+END;
+--> statement-breakpoint
+CREATE TRIGGER restore_artist_credits AFTER INSERT ON artists
+WHEN EXISTS (SELECT 1 FROM left_artist_credits WHERE artist_key = new.key) BEGIN
+  INSERT OR IGNORE INTO deleted_track_artists (track_id, artist_id, position)
+    SELECT track_id, new.id, position FROM left_artist_credits WHERE artist_key = new.key;
+  DELETE FROM left_artist_credits WHERE artist_key = new.key;
+END;
+--> statement-breakpoint
+CREATE TRIGGER park_album AFTER DELETE ON albums
+WHEN EXISTS (SELECT 1 FROM play_events WHERE album_id = old.id) BEGIN
+  INSERT OR REPLACE INTO left_albums (id, key) VALUES (old.id, old.key);
+END;
+--> statement-breakpoint
+CREATE TRIGGER restore_album AFTER INSERT ON albums
+WHEN EXISTS (SELECT 1 FROM left_albums WHERE key = new.key) BEGIN
+  UPDATE play_events SET album_id = new.id
+    WHERE album_id IN (SELECT id FROM left_albums WHERE key = new.key);
+  DELETE FROM left_albums WHERE key = new.key;
+END;
+--> statement-breakpoint
+UPDATE played_songs SET state = 1 WHERE state = 2 AND track_id IS NOT NULL
+  AND track_id NOT IN (SELECT id FROM tracks);
+`;
+
+// The lyrics indexes keep synced lyrics as LRC, so a Lyrics result knows when its line is sung.
+// Rows written before stay searchable at version 0 until the background fill reads them again.
+const m0089 = `ALTER TABLE lyrics_search_index ADD COLUMN version integer NOT NULL DEFAULT 0;
+--> statement-breakpoint
+ALTER TABLE saved_lyrics_search_index ADD COLUMN version integer NOT NULL DEFAULT 0;`;
+
+/** A migration's step, run in its transaction. */
+type Step = (db: LibraryDatabase) => void;
+
+/**
+ * The steps a migration runs, by its tag: `before` its statements (to read what they drop) and
+ * `after` them (to fill what they create).
+ */
+const steps: Readonly<Record<string, { readonly before?: Step; readonly after?: Step }>> = {
+  "0084_stream_history": { before: recoverStreams },
+  "0085_left_credits": { after: recoverLeftCredits },
+  "0086_songs": { after: buildSongs },
+  "0087_playlist_item_songs": { after: linkPlaylistItemSongs },
+  "0088_song_stars": { after: buildSongStars },
+};
+
 export default {
+  steps,
   journal: {
     entries: [
       { idx: 0, when: 1_791_806_400_000, tag: "0000_library", breakpoints: true },
@@ -1927,6 +2011,12 @@ export default {
       { idx: 81, when: 1_798_804_800_000, tag: "0081_stream_evidence", breakpoints: true },
       { idx: 82, when: 1_798_891_200_000, tag: "0082_sound_streams", breakpoints: true },
       { idx: 83, when: 1_798_977_600_000, tag: "0083_release_answers", breakpoints: true },
+      { idx: 84, when: 1_799_064_000_000, tag: "0084_stream_history", breakpoints: true },
+      { idx: 85, when: 1_799_150_400_000, tag: "0085_left_credits", breakpoints: true },
+      { idx: 86, when: 1_799_236_800_000, tag: "0086_songs", breakpoints: true },
+      { idx: 87, when: 1_799_323_200_000, tag: "0087_playlist_item_songs", breakpoints: true },
+      { idx: 88, when: 1_799_409_600_000, tag: "0088_song_stars", breakpoints: true },
+      { idx: 89, when: 1_799_496_000_000, tag: "0089_lyrics_index_times", breakpoints: true },
     ],
   },
   migrations: {
@@ -2014,5 +2104,11 @@ export default {
     m0081,
     m0082,
     m0083,
+    m0084,
+    m0085,
+    m0086: mSongs,
+    m0087: mPlaylistItemSongs,
+    m0088: mSongStars,
+    m0089,
   },
 };

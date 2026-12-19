@@ -127,6 +127,25 @@ export const WHOLE_LIBRARY: Record<string, WholeLibraryException> = {
       "The browser canvas's Sort scenario checks whether Songs has its Sort button; src/canvas never reaches an Android bundle.",
     capabilities: ["library/LibraryStore.ts#listSongs"],
   },
+  "canvas/selectionScenarios.ts#DRAG_SELECT_SCENARIOS": {
+    howOften:
+      "Once per canvas page load of a ?state=drag-check, drag-uncheck or drag-autoscroll; never on the phone.",
+    reason:
+      "The browser canvas checks whether Songs has rows to drag over (an empty Library shows its first run); src/canvas never reaches an Android bundle.",
+    capabilities: ["library/LibraryStore.ts#listSongs"],
+  },
+  "canvas/selectionScenarios.ts#DRAG_SELECT_PAGE_SCENARIOS": {
+    howOften: "Once per canvas page load of ?state=drag-playlist; never on the phone.",
+    reason:
+      "The browser canvas builds the drag-select sample playlist from the Library's first songs; src/canvas never reaches an Android bundle.",
+    capabilities: ["library/LibraryStore.ts#listSongs"],
+  },
+  "canvas/selectionScenarios.ts#PLAYLIST_PRESENCE_SCENARIOS": {
+    howOften: "Once per canvas page load of a ?state=playlist-* scenario; never on the phone.",
+    reason:
+      "The browser canvas builds Add to Playlist's sample playlists from the Library's first songs (and its longest title); src/canvas never reaches an Android bundle.",
+    capabilities: ["library/LibraryStore.ts#listSongs"],
+  },
   "canvas/kindCards.tsx#showKindCards": {
     howOften: "Once per canvas page load of ?state=kind-cards; never on the phone.",
     reason:
@@ -407,6 +426,13 @@ export const WHOLE_LIBRARY: Record<string, WholeLibraryException> = {
       "A tap on a streamed result asks whether the Library has it as a file, so its Magic Queue starts from the file (#958). Nothing follows the finder while rows render.",
     capabilities: ["ytmusic/libraryFinder.ts#currentLibraryFinder"],
   },
+  "search/playFromLyricLine.ts#isCurrent": {
+    howOften:
+      "Once per streamed lyric result's time tapped while a Library song plays; finder reads are shared per Library version.",
+    reason:
+      "The time seeks instead of starting a queue when its song already plays, and a row's tap plays a streamed song from the Library's file (playSearchSong), so it asks the same finder whether the playing file is that song (#2408). Nothing follows the finder while rows render.",
+    capabilities: ["ytmusic/libraryFinder.ts#currentLibraryFinder"],
+  },
 
   "search/searchIndex.ts#releasesOf": {
     howOften:
@@ -654,6 +680,26 @@ export const WHOLE_LIBRARY: Record<string, WholeLibraryException> = {
   },
 };
 export const OPENING_REQUESTS: Record<string, Exception> = {
+  "catalog/videoAlbumCovers.ts#useVideoAlbumCoverOf": {
+    kind: "opening",
+    reason:
+      "A cover view drawing a video's thumbnail asks once for the square cover of the album the video is filed under (#2451): the watch page, then the album page (shared with album screens). Lookups run one at a time, newest first, each after the screen settles and on a free turn; at most 24 wait, and each checks YT Music, settlement and Android connectivity as it starts and before the album read. A video's answer is kept, so it's never asked again.",
+    deferred: {
+      settlement: "screen",
+      connectivity: "android",
+      tests: ["apps/mobile/src/catalog/videoAlbumCoverLookups.test.ts"],
+    },
+  },
+  "ytmusic/DownloadGroupControls.tsx#toggleDownloadGroup": {
+    kind: "gesture",
+    reason:
+      "A tap on a download group's Pause or Resume (its controls, a page's menu or a playlist row's menu) resumes its downloads, whose queue may then search a song's recording; drawing the controls asks nothing.",
+  },
+  "nowPlaying/playingSong.ts#deletePlayingSong": {
+    kind: "gesture",
+    reason:
+      "A chosen Delete on the playing song (Now Playing's Download, a song menu's Delete) may stream it instead and cache its cover; opening the menu asks nothing.",
+  },
   "search/ytMusicSearch.ts#searchSongsOnly": {
     kind: "opening",
     reason:
@@ -696,6 +742,11 @@ export const OPENING_REQUESTS: Record<string, Exception> = {
     kind: "gesture",
     reason:
       "A chosen selection bar action reads the checked streamed releases. Rendering the page or bar never expands their tracklists; Core's selectionEntries tests cover matching and failure, mixedItems.test.ts that building the selection reads nothing.",
+  },
+  "playback/snapshotSongs.ts#findSnapshotSong": {
+    kind: "gesture",
+    reason:
+      "A tap on a ranked or History song known only from its plays (#2472) searches YT Music for its recording in the shared Search allowance, then plays it; drawing the ranking asks nothing.",
   },
   "playback/actions.ts#dispatchWithYt": {
     kind: "gesture",
@@ -1008,8 +1059,7 @@ export const SONG_ROW_VIEW_SITES: Record<string, Exception> = {
     reason: "The model's memoized presentation of one row: Core's view of its source and state.",
   },
   "songs/songListModel.ts#createSongListModel": {
-    reason:
-      "The model's identity() and row cache key: a source's key and recycle type, without a presentation.",
+    reason: "The model's row cache key: a source's key, without a presentation.",
   },
 };
 /** Per-screen song rows #715 and #716 replaced. None may be declared again. */
@@ -1245,6 +1295,10 @@ export const OWN_PRESS: Record<string, Exception> = {
   "share/LyricCardPreview.tsx#FittedCard": {
     reason: "The lyrics card preview itself: a tap changes its colour.",
   },
+  "songs/SongList.tsx#DiscHead": {
+    reason:
+      "A multi-disc album's disc head: its body-size title is a heading whose long press opens the disc's menu, as its ⋯ IconButton does (#2393).",
+  },
   "share/ShareDestinations.tsx#ShareDestinations": {
     reason:
       "A share destination: a filled circle with its icon or a spinner, and its label and note below.",
@@ -1333,6 +1387,14 @@ export const BACKGROUND_JOBS: Record<string, { readonly turns: string }> = {
  * docs/performance/1358-frozen-tabs-memory.md.
  */
 export const MODULE_COLLECTIONS: Record<string, { readonly bound: string }> = {
+  "playback/snapshotSongs.ts#found": {
+    bound:
+      "the videos at most 32 tapped songs known only from their plays were found as this session (FOUND_KEPT), the oldest dropped first",
+  },
+  "@wave/client/db/playlists.ts#openedSongs": {
+    bound:
+      "the stored songs of the 2 playlists opened last (OPENED_KEPT), the least recently opened dropped first",
+  },
   "home/NativeHomeViewport.tsx#published": {
     bound:
       "the last menu plan of at most 1,024 Home cards (PUBLISHED_PLANS), the least recently published dropped first",

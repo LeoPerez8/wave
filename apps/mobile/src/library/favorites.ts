@@ -235,8 +235,8 @@ export const reloadFavorites = (): void => {
  * Favorites without a file (docs/spec.md, Language): starred songs this
  * phone's Library has no file of, by video, held in memory so their stars
  * flip at once everywhere (Now Playing, menus, the selection bar). The store
- * keeps them (`favorites_without_file`, synced with the Wave account); the
- * save that brings a song in moves its star to the Library track.
+ * keeps them as stars on songs (`song_stars`, synced with the Wave account);
+ * the save that brings a song in files it under the same starred song.
  */
 interface FavoritesWithoutFileState {
   readonly videos: ReadonlySet<string>;

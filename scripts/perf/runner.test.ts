@@ -7,7 +7,7 @@ import { after, describe, it } from "node:test";
 import { FakeDevice } from "./fakeDevice.ts";
 import { summarize, type StepRecord } from "./metrics.ts";
 import { readResults } from "./results.ts";
-import { runPerf, type RunOptions } from "./runner.ts";
+import { edgeDragCommand, runPerf, type RunOptions } from "./runner.ts";
 import { ALL_SCENARIOS, GLASS_SCENARIOS } from "./scenarios.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "wave-perf-"));
@@ -681,6 +681,17 @@ describe("runPerf on the simulated phone", () => {
     assert.equal(device.playing, true);
   });
 
+  it("waits for a slow launch's screen when no idle wait covers it (--during-work, #2467)", async () => {
+    const device = new FakeDevice({ blankDumpsAfterLaunch: 8 });
+    const { out } = await runPerf(
+      device,
+      options("during-work-launch", { scenarios: ["tab-switch"], quietBeforeTouch: false }),
+    );
+    const { steps, errors } = readResults(readFileSync(out, "utf8"));
+    assert.deepEqual(errors, []);
+    assert.ok(steps.some((step) => step.scenario === "tab-switch"));
+  });
+
   it("never reads an earlier screen's dump when uiautomator fails to write a new one (#2246)", async () => {
     const device = new FakeDevice();
     await runPerf(device, options("stale-dump", { scenarios: ["queue"] }));
@@ -879,4 +890,24 @@ it("pairs the native selection command with the selected list commit", async () 
     steps.filter((s) => s.measure === "select").map((s) => s.selectionLatencyMs),
     [15, 15],
   );
+});
+
+describe("an edge drag (#2415)", () => {
+  it("puts the finger down, moves it to the edge in steps, holds it there, then lifts it", () => {
+    // A 2400 px screen at 2.625 px a dp: 40 dp above its bottom is y 2295.
+    assert.equal(
+      edgeDragCommand({ x: 477, y: 714 }, 2400, 2.625, 40, 3_000),
+      [
+        "input motionevent DOWN 477 714",
+        "input motionevent MOVE 477 978",
+        "input motionevent MOVE 477 1241",
+        "input motionevent MOVE 477 1505",
+        "input motionevent MOVE 477 1768",
+        "input motionevent MOVE 477 2032",
+        "input motionevent MOVE 477 2295",
+        "sleep 3",
+        "input motionevent UP 477 2295",
+      ].join("; "),
+    );
+  });
 });

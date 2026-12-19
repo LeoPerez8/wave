@@ -4,7 +4,7 @@
  * (`saved_lyrics_search_index`, by video). Each keeps one text row per song and
  * its normalized words in order, so a phrase is looked up as adjacent positions.
  */
-import { normalizeSearchText } from "@wave/core";
+import { lyricSearchWordsText, normalizeSearchText } from "@wave/core";
 import { sql } from "drizzle-orm";
 
 import type { LibraryDatabase } from "./database.ts";
@@ -17,15 +17,24 @@ export interface LyricsWordIndex {
 }
 
 /**
+ * What a row written now holds: 1 keeps synced lyrics as LRC (Core's
+ * `lyricsIndexText`) and builds the words from their lines alone. Rows below it
+ * stay searchable, without times, until the background fill writes them again.
+ */
+export const LYRICS_INDEX_VERSION = 1;
+
+/**
  * The most songs one index hands Search per query, each once. Search shows five
  * until Show all; a common word ("love") would otherwise read every song's lyrics.
  */
 export const LYRICS_CANDIDATE_LIMIT = 100;
 
 /**
- * Replaces [key]'s text and words in one transaction. Null removes the song
- * from the index; text with no words keeps an empty row, which marks the song
- * checked so the background fill doesn't read it again.
+ * Replaces [key]'s text and words in one transaction. The text is kept as given
+ * (LRC for synced lyrics); the words come from its lines without times
+ * (`lyricSearchWordsText`). Null removes the song from the index; text with no
+ * words keeps an empty row, which marks the song checked so the background fill
+ * doesn't read it again.
  */
 export const keepLyricsWords = (
   db: LibraryDatabase,
@@ -39,10 +48,28 @@ export const keepLyricsWords = (
   const text = lyrics?.trim() ?? null;
   // A rescan refreshes every touched file; one whose lyrics didn't change keeps its rows, since
   // writing a song's words again held the JS thread for 50-150 ms on the emulator (#1436).
-  const kept = db.get<{ lyrics: string } | undefined>(
-    sql`SELECT lyrics FROM ${texts} WHERE ${column} = ${key}`,
+  const kept = db.get<{ lyrics?: string; version?: number } | undefined>(
+    sql`SELECT lyrics, version FROM ${texts} WHERE ${column} = ${key}`,
   );
-  if (text !== null && kept?.lyrics === text) return;
+  if (text !== null && kept?.lyrics === text && kept.version === LYRICS_INDEX_VERSION) return;
+  const words =
+    text === null ? [] : normalizeSearchText(lyricSearchWordsText(text)).split(" ").filter(Boolean);
+  // The re-read after an update (#2413) only adds line times, so most songs keep their words.
+  // Deleting and inserting ~300 word rows and their index entries held the JS thread past 50 ms
+  // (#2467); reading them in key order is far cheaper, and when they match only the text changes.
+  if (text !== null && kept?.lyrics !== undefined) {
+    const stored = db.all<{ position: number; word: string }>(
+      sql`SELECT position, word FROM ${wordsTable} WHERE ${column} = ${key} ORDER BY position`,
+    );
+    const same = (row: { position: number; word: string }, at: number) =>
+      row.position === at && row.word === words[at];
+    if (stored.length === words.length && stored.every(same)) {
+      db.run(
+        sql`UPDATE ${texts} SET lyrics = ${text}, version = ${LYRICS_INDEX_VERSION} WHERE ${column} = ${key}`,
+      );
+      return;
+    }
+  }
   db.transaction((tx) => {
     tx.run(sql`DELETE FROM ${wordsTable} WHERE ${column} = ${key}`);
     if (text === null) {
@@ -50,10 +77,10 @@ export const keepLyricsWords = (
       return;
     }
     tx.run(
-      sql`INSERT INTO ${texts} (${column}, lyrics) VALUES (${key}, ${text})
-          ON CONFLICT (${column}) DO UPDATE SET lyrics = excluded.lyrics`,
+      sql`INSERT INTO ${texts} (${column}, lyrics, version)
+          VALUES (${key}, ${text}, ${LYRICS_INDEX_VERSION})
+          ON CONFLICT (${column}) DO UPDATE SET lyrics = excluded.lyrics, version = excluded.version`,
     );
-    const words = normalizeSearchText(text).split(" ").filter(Boolean);
     // One stable statement for any song length. SQLite supplies the word positions,
     // avoiding thousands of Drizzle fragments and bound parameters on the JS thread.
     if (words.length > 0)

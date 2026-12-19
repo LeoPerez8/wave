@@ -31,6 +31,10 @@ export const libraryPtBr: typeof libraryEn = {
   songsAppearAsFound: "As músicas aparecem aqui conforme o Wave as encontra.",
   noSongsIn: (folders: string): string => `O Wave não encontrou nenhuma música ${folders}.`,
   noFavorites: "Nenhuma favorita ainda",
+  lastPlayedGroups: {
+    never: (count: string) => `Nunca tocadas · ${count}`,
+    played: (count: string) => `Já tocadas · ${count}`,
+  },
   loadingList: {
     songs: "Carregando músicas",
     favorites: "Carregando favoritas",
@@ -93,7 +97,28 @@ export const libraryPtBr: typeof libraryEn = {
     ].join(", "),
   hours: (hours: number, minutes: number): string =>
     minutes === 0 ? `${n(hours)} h` : `${n(hours)} h ${n(minutes)} min`,
+  atLeast: (length: string): string => `pelo menos ${length}`,
+  countLength: (count: string, length: string): string => `${count} ·\u00a0${length}`,
+  countLengthSpoken: (count: string, length: string): string => `${count}, ${length}`,
   disc: (disc: number): string => `Disco ${n(disc)}`,
+  discLength: (disc: number, length: string): string => `Disco ${n(disc)} · ${length}`,
+  discLengthSpoken: (disc: number, length: string): string => `Disco ${n(disc)}, ${length}`,
+  discOptions: (disc: number): string => `Opções do disco ${n(disc)}`,
+  discOfAlbum: (disc: number, album: string): string => `Disco ${n(disc)} de ${album}`,
+  minutesSpoken: (count: number): string =>
+    plural("pt-BR", count, { one: `${n(count)} minuto`, other: `${n(count)} minutos` }),
+  hoursSpoken: (hours: number, minutes: number): string =>
+    [
+      plural("pt-BR", hours, { one: `${n(hours)} hora`, other: `${n(hours)} horas` }),
+      ...(minutes === 0
+        ? []
+        : [
+            plural("pt-BR", minutes, {
+              one: `${n(minutes)} minuto`,
+              other: `${n(minutes)} minutos`,
+            }),
+          ]),
+    ].join(" e "),
   goTo: (name: string): string => `Ir para ${name}`,
   goToArtist: "Ir para o artista",
   albums: "Álbuns",
@@ -159,6 +184,7 @@ export const libraryPtBr: typeof libraryEn = {
       one: `${n(count)} selecionada`,
       other: `${n(count)} selecionadas`,
     }),
+  selectToHere: "Selecionar até aqui",
   kindCounts: {
     album: (count: number): string =>
       plural("pt-BR", count, {
@@ -198,6 +224,7 @@ export const libraryPtBr: typeof libraryEn = {
       }),
   },
   selectAll: "Selecionar tudo",
+  selectAllShort: "Tudo",
   done: "OK",
   selectionActions: "Ações da seleção",
   more: "Mais",
@@ -211,6 +238,7 @@ export const libraryPtBr: typeof libraryEn = {
     added: "Data de adição",
     starred: "Data em que favoritou",
     popular: "Populares",
+    lastPlayed: "Última reprodução",
     releaseDate: "Data de lançamento",
     name: "Nome",
     songCount: "Mais músicas",
@@ -286,6 +314,7 @@ export const libraryPtBr: typeof libraryEn = {
   offline: "Você está offline",
   noAnswer: "Sem resposta online",
   albumNotOnYtMusic: "Este álbum não está no YouTube Music.",
+  snapshotSongNotFound: (title) => `O Wave não encontrou “${title}” no YouTube Music.`,
   songsNeedNetwork: "Estas músicas precisam de conexão.",
   songsCouldntLoad: "Não foi possível carregar as músicas. Tente novamente.",
   ytPlaylistRestOffline: "Você está offline, então o resto desta playlist não carregou.",

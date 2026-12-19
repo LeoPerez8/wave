@@ -32,7 +32,9 @@ import {
 import type { CreditSplits } from "../db/credits.ts";
 import type { LibraryDatabase } from "../db/database.ts";
 import { syncMissingSongsSteps } from "../db/missingSongs.ts";
+import { linkPlaylistItemSongsSteps } from "../db/playlistItemSongs.ts";
 import { keepReceivedInvites } from "../db/receivedInvites.ts";
+import { linkSongsSteps } from "../db/songs.ts";
 import {
   applyPendingSteps,
   applyPlaylistPage,
@@ -385,6 +387,12 @@ function* settleSteps(
     yield;
   }
   if (pulled || songs) yield* applyPendingSteps(db, input.now(), applied);
+  // The pulled plays' songs (Core's rules), which their pull left to link.
+  if (pulled) {
+    yield* linkSongsSteps(db);
+    // The pulled entries' songs a trigger couldn't find (#2475).
+    yield* linkPlaylistItemSongsSteps(db);
+  }
 }
 
 const rowCount = (rows: SyncTables): number =>

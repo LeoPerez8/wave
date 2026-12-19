@@ -16,6 +16,8 @@ import {
   placeEntries,
   planPlaylistSongs,
   playlistArtwork,
+  playlistPresence,
+  playlistSongKey,
   playlistEntryLinkSteps,
   playlistMosaic,
   readPlaylistEntrySong,
@@ -32,6 +34,7 @@ import {
   type PlaylistEntryLinks,
   type PlaylistItem,
   type PlaylistPlays,
+  type PlaylistPresence,
   type GraveyardItem,
   type PlaylistSong,
   type StoredPlaylistSong,
@@ -66,6 +69,7 @@ import {
   countSummarized,
 } from "./playlistWork.ts";
 import { keptPlaylistPlays } from "./keptPlayTotals.ts";
+import { songsOfItems, songsTakeVideo } from "./playlistItemSongs.ts";
 import { storedMatchTitle } from "./playlistMatchTitles.ts";
 import * as schema from "./schema.ts";
 import { stamped } from "./sync.ts";
@@ -249,7 +253,20 @@ const entryItems = (db: LibraryDatabase, playlistId: number, scope: TrackScope) 
 type EntryItem = Awaited<ReturnType<ReturnType<typeof entryItems>["all"]>>[number];
 
 /**
- * [items] as a playlist lists them, an entry per step: a streamed one with its stored song
+ * Rows a step of the opening's working out takes: a row's work is a map lookup and an object,
+ * less than a step's own cost (a generator's resume and a clock read), as with a sort's
+ * comparisons (#1579). A few dozen still hold the thread well under a frame.
+ */
+const ROWS_PER_STEP = 32;
+
+/** Says, row by row, when a step of `ROWS_PER_STEP` rows is done: `if (stepDone()) yield;`. */
+const rowSteps = (): (() => boolean) => {
+  let rows = 0;
+  return () => ++rows % ROWS_PER_STEP === 0;
+};
+
+/**
+ * [items] as a playlist lists them, `ROWS_PER_STEP` entries a step: a streamed one with its stored song
  * ([songOf]), a Library one with its track in [tracks]. An entry whose song can't be read, or
  * whose track isn't in the scope read, is left out.
  */
@@ -259,8 +276,9 @@ function* entriesSteps(
   tracks: ReadonlyMap<number, PlaylistTrack>,
 ): Generator<void, PlaylistEntry[]> {
   const entries: PlaylistEntry[] = [];
+  const stepDone = rowSteps();
   for (const item of items) {
-    yield;
+    if (stepDone()) yield;
     // Only a collaborative playlist's entries carry who added them.
     const adder = item.addedBy === null ? {} : { addedBy: item.addedBy };
     if (item.streamed) {
@@ -1037,11 +1055,14 @@ export const settleTryAgain = (
         storedUnavailable,
       );
     for (const { itemId, song } of replace) {
+      const songs = songsOfItems(tx, [itemId]);
       const ytSong = writePlaylistEntrySong({ source: "stream", song });
       tx.update(playlistItems)
         .set({ ytSong, matchTitle: storedMatchTitle(ytSong), ...stamped(playlistItems, now) })
         .where(stillUnavailable(itemId))
         .run();
+      // The entry's song is the one found: it streams its video from now on (#2475).
+      songsTakeVideo(tx, songs, song);
     }
     for (const itemId of drops) {
       tx.update(playlistItems)
@@ -1096,6 +1117,7 @@ export const settleUnsearchedEntries = (
     );
     const { rewrites, drops } = unsearchedSettles(holders, becomes, held);
     const listedBy = new Map(holders.map((holder) => [holder.itemId, holder.listed]));
+    const songs = songsOfItems(tx, rewrites);
     for (const itemId of rewrites) {
       // Not found, each entry keeps what its own listing kept (Spotify's cover with it).
       const listed = listedBy.get(itemId);
@@ -1114,6 +1136,8 @@ export const settleUnsearchedEntries = (
         .where(eq(playlistItems.id, itemId))
         .run();
     }
+    // The entries' song is the one found: it streams its video from now on (#2475).
+    if (becomes.source === "stream") songsTakeVideo(tx, songs, becomes.song);
     for (let i = 0; i < drops.length; i += LINK_CHUNK) {
       tx.update(playlistItems)
         .set({ deleted: true, ...stamped(playlistItems, now) })
@@ -1454,6 +1478,8 @@ export interface PlaylistTotals {
   readonly durationMs: number;
   /** Its unavailable entries, counted in [trackCount] too. */
   readonly unavailableCount: number;
+  /** Its entries of unknown length (adding nothing to [durationMs]): a selection says "at least". */
+  readonly unknownLengthCount: number;
 }
 
 /**
@@ -1531,8 +1557,8 @@ const READABLE_PLAYLIST_ENTRY = sql`NOT pi.deleted
 /**
  * Each playlist's song count and length (only [playlists]' when given: one id
  * or several), YT Music, unsearched and unavailable entries included (one of
- * unknown length adds nothing to it), and how many are unavailable (an
- * unsearched one isn't). An entry whose stored song can't be read is left
+ * unknown length adds nothing to it, and is counted), and how many are
+ * unavailable (an unsearched one isn't). An entry whose stored song can't be read is left
  * out, as the playlist's list leaves it out (`selectPlaylistEntries`, with
  * Core's `readPlaylistEntrySong`; SQLite makes the same checks here,
  * `READABLE_YT_SONG`, `READABLE_UNSEARCHED_SONG`, `READABLE_UNAVAILABLE_SONG`).
@@ -1549,7 +1575,12 @@ export const selectPlaylistTotals = (
         WHEN json_valid(pi.yt_song) THEN json_extract(pi.yt_song, '$.durationMs')
       END), 0) AS durationMs,
       coalesce(sum(CASE WHEN pi.track_id IS NULL THEN ${READABLE_UNAVAILABLE_SONG} ELSE 0 END), 0)
-        AS unavailableCount
+        AS unavailableCount,
+      coalesce(sum(CASE
+        WHEN pi.track_id IS NOT NULL THEN t.duration_ms IS NULL OR t.duration_ms <= 0
+        WHEN json_valid(pi.yt_song) THEN coalesce(json_extract(pi.yt_song, '$.durationMs') <= 0, 1)
+        ELSE 1
+      END), 0) AS unknownLengthCount
     FROM playlist_items pi
     LEFT JOIN tracks t ON t.id = pi.track_id
     WHERE ${READABLE_PLAYLIST_ENTRY} AND ${entriesOf(playlists)}
@@ -1558,7 +1589,12 @@ export const selectPlaylistTotals = (
 };
 
 const NO_COVERS = { thumbPaths: [], artworkPaths: [] } as const;
-const NO_SONGS = { trackCount: 0, durationMs: 0, unavailableCount: 0 } as const;
+const NO_SONGS = {
+  trackCount: 0,
+  durationMs: 0,
+  unavailableCount: 0,
+  unknownLengthCount: 0,
+} as const;
 
 /** A playlist's artwork, totals and newest entry date, shared by lists, cards and its page. */
 interface PlaylistSummary {
@@ -1685,12 +1721,16 @@ export const playlistEntryDurationMs = (
 function* entriesTotalsSteps(entries: readonly PlaylistEntry[]): Generator<void, PlaylistTotals> {
   let durationMs = 0;
   let unavailableCount = 0;
+  let unknownLengthCount = 0;
+  const stepDone = rowSteps();
   for (const entry of entries) {
-    yield;
-    durationMs += playlistEntryDurationMs(entry);
+    if (stepDone()) yield;
+    const entryMs = playlistEntryDurationMs(entry);
+    durationMs += entryMs;
+    if (!(entryMs > 0)) unknownLengthCount += 1;
     if (entry.source === "unavailable") unavailableCount += 1;
   }
-  return { trackCount: entries.length, durationMs, unavailableCount };
+  return { trackCount: entries.length, durationMs, unavailableCount, unknownLengthCount };
 }
 
 /** Playlists the owner has: not deleted (tombstones). */
@@ -1883,17 +1923,28 @@ export const readPlaylistOpening = (
     scope,
     row,
     items: entryItems(db, id, scope).all(),
+    // As stored: the steps decode only what changed since this playlist was last opened.
     songs: db
-      .select({
-        id: playlistItems.id,
-        song: sql`${playlistItems.ytSong}`.mapWith(readStoredSong),
-      })
+      .select({ id: playlistItems.id, stored: sql<string>`${playlistItems.ytSong}` })
       .from(playlistItems)
       .where(and(eq(playlistItems.playlistId, id), live, isNotNull(playlistItems.ytSong)))
       .all(),
     tracks: playlistTracks(db, id, undefined, scope),
   };
 };
+
+/**
+ * The stored songs of the playlists opened last, by entry, with the text each was decoded from
+ * (#2399): opening one again, as its screen does after the finger's rest built it or as its
+ * songs change, decodes only the entries whose stored song isn't the one decoded before. Compared
+ * by text, so it holds whatever wrote it, and on any database.
+ */
+const openedSongs = new Map<
+  number,
+  Map<number, { readonly stored: string; readonly song: StoredSong | null }>
+>();
+/** Playlists whose stored songs are kept: the one shown and the one before it. */
+const OPENED_KEPT = 2;
 
 /** What `readPlaylistOpening` read. */
 export type PlaylistOpening = ReturnType<typeof readPlaylistOpening>;
@@ -1907,25 +1958,37 @@ export interface OpenedPlaylist {
 
 /**
  * [opening]'s entries as `selectPlaylist` lists them, and their totals in the Library's scope,
- * worked out a row per step (#1452). [opening] is left as it was.
+ * worked out `ROWS_PER_STEP` rows a step (#1452), decoding only the stored songs that changed
+ * since it was last opened (`openedSongs`). [opening] is left as it was.
  */
 export function* playlistOpeningSteps(
   opening: PlaylistOpening,
 ): Generator<void, OpenedPlaylist | null> {
   if (opening === null) return null;
   const { scope, row } = opening;
-  countDecoded(row.id, opening.songs.length);
-  const songs = new Map<number, StoredSong | null>();
-  for (const { id, song } of opening.songs) {
-    yield;
-    songs.set(id, song);
+  const before = openedSongs.get(row.id);
+  const decoded = new Map<number, { readonly stored: string; readonly song: StoredSong | null }>();
+  let fresh = 0;
+  const stepDone = rowSteps();
+  for (const { id, stored } of opening.songs) {
+    if (stepDone()) yield;
+    const known = before?.get(id);
+    if (known !== undefined && known.stored === stored) decoded.set(id, known);
+    else {
+      fresh++;
+      decoded.set(id, { stored, song: readStoredSong(stored) });
+    }
   }
+  countDecoded(row.id, fresh);
+  openedSongs.delete(row.id);
+  openedSongs.set(row.id, decoded);
+  if (openedSongs.size > OPENED_KEPT) openedSongs.delete(openedSongs.keys().next().value!);
   const tracks = new Map<number, PlaylistTrack>();
   for (const { itemId, ...track } of opening.tracks) {
-    yield;
+    if (stepDone()) yield;
     tracks.set(itemId, track);
   }
-  const items = yield* entriesSteps(opening.items, (id) => songs.get(id) ?? null, tracks);
+  const items = yield* entriesSteps(opening.items, (id) => decoded.get(id)?.song ?? null, tracks);
   return {
     row,
     items,
@@ -1952,7 +2015,8 @@ const playlistDetail = (
   const counted = totals === undefined ? undefined : new Map([[id, totals]]);
   const summary = playlistSummaries(db, [id], counted).get(id);
   const covers = summary?.covers ?? NO_COVERS;
-  const { trackCount, durationMs, unavailableCount } = summary?.totals ?? NO_SONGS;
+  const { trackCount, durationMs, unavailableCount, unknownLengthCount } =
+    summary?.totals ?? NO_SONGS;
   return {
     playlist: {
       ...playlist,
@@ -1961,6 +2025,7 @@ const playlistDetail = (
       trackCount,
       durationMs,
       unavailableCount,
+      unknownLengthCount,
       ...playlistArt({ imagePath, imageThumbPath }, covers),
     },
     items,
@@ -2306,3 +2371,85 @@ export const forgetGraveyardItems = (
     for (let i = 0; i < ids.length; i += INSERT_CHUNK)
       forget(and(removed, inArray(playlistItems.id, ids.slice(i, i + INSERT_CHUNK))));
   });
+
+/** How many of the songs Add to Playlist checks per statement: every selection is checked, in batches. */
+const PRESENCE_BATCH = 1_000;
+
+/**
+ * Add to Playlist's marks: how many of [songs] (Core's `playlistPresence`) each
+ * live playlist already holds, by the same rule adding skips by (`heldAmong`,
+ * `playlistSongKey`). One statement per kind of song and batch, across every
+ * playlist at once, so a 2,000-song artist and many playlists stay a handful of
+ * indexed reads. Playlists holding none are left out.
+ */
+export const selectPlaylistPresence = (
+  db: LibraryDatabase,
+  songs: readonly PlaylistSong[],
+): Map<number, PlaylistPresence> => {
+  if (songs.length === 0) return new Map();
+  const { playlistItems, playlists } = schema;
+  const trackIds = new Set<number>();
+  const videoIds = new Set<string>();
+  const unavailableTitles = new Set<string>();
+  const unsearchedTitles = new Set<string>();
+  for (const song of songs) {
+    if (song.source === "library") trackIds.add(song.trackId);
+    else if (song.source === "stream") videoIds.add(song.song.videoId);
+    else if (song.source === "unsearched") unsearchedTitles.add(song.song.title);
+    else unavailableTitles.add(song.song.title);
+  }
+  const held = new Map<number, string[]>();
+  const hold = (playlistId: number, key: string): void => {
+    const keys = held.get(playlistId);
+    if (keys === undefined) held.set(playlistId, [key]);
+    else keys.push(key);
+  };
+  const inLivePlaylist = and(
+    live,
+    sql`+${playlistItems.playlistId} IN (SELECT ${playlists.id} FROM ${playlists} WHERE ${livePlaylist})`,
+  );
+  // One bound value per batch (a JSON list), so a batch may be larger than `chunks`' default.
+  const batches = <T>(values: ReadonlySet<T>): T[][] => chunks([...values], PRESENCE_BATCH);
+  // Library songs are counted where they're stored, a row per playlist (#2415): an artist's
+  // 2,000 songs in 60 playlists read back 60 rows, not every entry's key.
+  const counted = new Map<number, number>();
+  for (const batch of batches(trackIds)) {
+    const rows = db
+      .select({
+        playlistId: playlistItems.playlistId,
+        held: sql<number>`count(DISTINCT ${playlistItems.trackId})`,
+      })
+      .from(playlistItems)
+      .where(and(inLivePlaylist, sql`${playlistItems.trackId} IN ${jsonList(batch)}`))
+      .groupBy(playlistItems.playlistId)
+      .all();
+    // Batches hold different songs, so their counts add up.
+    for (const { playlistId, held } of rows) {
+      counted.set(playlistId, (counted.get(playlistId) ?? 0) + held);
+    }
+  }
+  const storedSongs = (where: SQL | undefined): void => {
+    const rows = db
+      .select({
+        playlistId: playlistItems.playlistId,
+        ytSong: sql<string>`${playlistItems.ytSong}`,
+      })
+      .from(playlistItems)
+      .where(and(inLivePlaylist, where))
+      .all();
+    for (const { playlistId, ytSong } of rows) {
+      const song = decode(playlistId, ytSong);
+      if (song !== null) hold(playlistId, playlistSongKey(song));
+    }
+  };
+  for (const batch of batches(videoIds)) {
+    storedSongs(and(isNotNull(playlistItems.ytSong), sql`${storedVideoId} IN ${jsonList(batch)}`));
+  }
+  for (const batch of batches(unavailableTitles)) {
+    storedSongs(sql`${storedUnavailableTitle} IN ${jsonList(batch)}`);
+  }
+  for (const batch of batches(unsearchedTitles)) {
+    storedSongs(sql`${storedUnsearchedTitle} IN ${jsonList(batch)}`);
+  }
+  return playlistPresence(songs.map(playlistSongKey), held, counted);
+};

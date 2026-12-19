@@ -1,4 +1,4 @@
-import { formatNumber, fullRadius } from "@wave/core";
+import { formatNumber, fullRadius, selectionHeading } from "@wave/core";
 import { useLocalisation } from "@/localisation/localisation";
 import IconDots from "@tabler/icons-react-native/IconDots";
 import { actionBarLabel, entryDivider, splitActionBar } from "@wave/core";
@@ -30,6 +30,8 @@ import {
   useSelectedTarget,
   useSelectionSummary,
 } from "./selection";
+import { useSelectionChromeEdge } from "./selectionChromeEdges";
+import { useSelectionLength } from "./useSelectionLength";
 
 /**
  * Buttons the bar has room for, More included. Primary actions and Delete may
@@ -116,9 +118,13 @@ function ActionBar({
   const insets = useSafeAreaInsets();
   const entries = useItemActions(target, { surface: "selection", finish: endSelection });
   const { bar, more } = splitActionBar(entries, BAR_SLOTS);
+  // Drag-select's bottom edge zone starts above it.
+  const { ref: barRef, onLayout: onBarLayout } = useSelectionChromeEdge("barTop");
   return (
     <OnFloatingChrome value>
       <View
+        ref={barRef}
+        onLayout={onBarLayout}
         accessibilityRole="toolbar"
         accessibilityLabel={strings.settings.selectionActions}
         pointerEvents="box-none"
@@ -175,41 +181,57 @@ export function SelectionBar({ backdropId, bottom }: { backdropId: string; botto
 }
 
 /**
- * The selection's heading row: the count ("12 selected", "3 albums"), Select
- * All (unless the list has none, as Home) and Done. Placed by its caller ([style]): the screens' header
+ * The selection's heading row: the count ("12 selected", "3 albums"), All
+ * ("Tudo", short so the count fits at large text; TalkBack hears "Select All"; unless the list
+ * has none, as Home) and Done. Placed by its caller ([style]): the screens' header
  * (`SelectionHeader`) or Now Playing's (`NowPlayingSelectionChrome`).
  */
 export function SelectionHeaderRow({ style }: { style?: StyleProp<ViewStyle> }) {
   const { language, strings } = useLocalisation();
   const summary = useSelectionSummary();
   const target = useSelectedTarget();
+  const length = useSelectionLength(target);
   if (summary === null) return null;
+  // Songs say "12 selected" ("12 selecionadas"); a mix (songs with albums) counts in the masculine
+  // ("12 selecionados"), álbum being masculine; other kinds name themselves ("3 albums").
+  const count =
+    target === null || target.kind === "track"
+      ? strings.library.selected(summary.count)
+      : target.kind === "mixed"
+        ? strings.settings.selected(formatNumber(language, summary.count), summary.count)
+        : strings.library.kindCounts[target.kind](target.items.length);
+  const heading = selectionHeading(count, length, strings.library);
   return (
+    // One line: the heading takes what All and Done leave and wraps under itself (the length
+    // drops below the count), so Done never leaves the row at large text.
     <View
       className="flex-row items-center"
-      style={[{ minHeight: 48, paddingHorizontal: grid.margin, gap: grid.margin }, style]}
+      style={[
+        { minHeight: 48, paddingHorizontal: grid.margin, columnGap: grid.margin / 1.5 },
+        style,
+      ]}
     >
       <Text
         accessibilityRole="header"
         accessibilityLiveRegion="polite"
-        numberOfLines={1}
+        accessibilityLabel={heading.label}
         variant="title3"
         weight={500}
-        className="flex-1"
+        style={{ flex: 1, minWidth: 0 }}
       >
-        {/* Songs (and albums with songs) say "12 selected"; other kinds name themselves ("3 albums"). */}
-        {target === null || target.kind === "track" || target.kind === "mixed"
-          ? strings.settings.selected(formatNumber(language, summary.count), summary.count)
-          : strings.library.kindCounts[target.kind](target.items.length)}
+        {heading.text}
       </Text>
-      {summary.selectAll && (
-        <TextButton
-          label={strings.settings.selectAll}
-          disabled={summary.all}
-          onPress={selectAllInList}
-        />
-      )}
-      <TextButton label={strings.settings.done} onPress={endSelection} />
+      <View className="flex-row items-center" style={{ columnGap: grid.margin / 3 }}>
+        {summary.selectAll && (
+          <TextButton
+            label={strings.library.selectAllShort}
+            accessibilityLabel={strings.library.selectAll}
+            disabled={summary.all}
+            onPress={selectAllInList}
+          />
+        )}
+        <TextButton label={strings.settings.done} onPress={endSelection} />
+      </View>
     </View>
   );
 }
@@ -218,9 +240,13 @@ export function SelectionHeaderRow({ style }: { style?: StyleProp<ViewStyle> }) 
 function SelectionHeader() {
   const insets = useSafeAreaInsets();
   const selecting = useIsSelecting();
+  // Drag-select's top edge zone starts under it, however many lines its heading takes.
+  const { ref: headerRef, onLayout: onHeaderLayout } = useSelectionChromeEdge("headerBottom");
   if (!selecting) return null;
   return (
     <View
+      ref={headerRef}
+      onLayout={onHeaderLayout}
       className="absolute left-0 right-0 top-0 bg-background"
       style={{ paddingTop: insets.top + 4 }}
     >

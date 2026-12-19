@@ -3,7 +3,7 @@ import { useScreenContent } from "@/lib/screenTiming";
 import { type LegendListRef } from "@legendapp/list/react-native";
 import IconMusic from "@tabler/icons-react-native/IconMusic";
 import { hasFindQuery, librarySongSort } from "@wave/core";
-import { useScrollToTop } from "expo-router";
+import { useTabScrollToTop } from "@/lib/useTabScrollToTop";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import { View } from "react-native";
 
@@ -21,6 +21,8 @@ import { perfMark, useRenderCount } from "@/perf/perf";
 import { playTrackIds } from "@/playback/actions";
 import type { ActionItems } from "@/playback/actionTargets";
 
+import { useDragSelectPreview } from "./dragSelectPreview.ts";
+import { useDragSelect } from "@/selection/useDragSelect";
 import { useListSelection } from "@/selection/useListSelection";
 
 import { FindFrame, FindHead, useFindInLegendList } from "./FindInPlaylist";
@@ -119,14 +121,14 @@ function PagedSongList({
   const { strings } = useLocalisation();
   useRenderCount("PagedSongList");
   const list = useRef<LegendListRef>(null);
-  useScrollToTop(list);
+  useTabScrollToTop(list);
   const bottomInset = useChromeInset();
   // Find in Songs: what finds each song is read once a query is first typed.
   const [findWanted, setFindWanted] = useState(false);
   const findTexts = useSongFindTexts(findWanted);
   const describe = useCallback((id: number) => findTexts?.get(id) ?? null, [findTexts]);
   const find = useFindInLegendList(list, order.ids, describe, true);
-  const { listProps } = useListScroll(find.initialOffset, true);
+  const { listProps, scroll, scrollRef } = useListScroll(find.initialOffset, true);
   if (!findWanted && hasFindQuery(find.query)) setFindWanted(true);
   const { found, shown: shownIds } = find;
   const { pages, version } = usePagedSongs(shownIds);
@@ -171,6 +173,22 @@ function PagedSongList({
   );
   const listSelection = useListSelection({ items: order.ids, keyOf: songIdKey, target });
   const { selection } = listSelection;
+  const dragSelect = useDragSelect({
+    list,
+    scroll: { scrollRef, scroll },
+    data: shownIds,
+    keyOf: songIdKey,
+    selection: listSelection,
+    // Selecting never pulls Find in Songs into view: the edge stops where the field hides.
+    scrollFloor: found === null && !find.pinned ? find.openingOffset : 0,
+  });
+  useDragSelectPreview({
+    rows: shownIds,
+    keyOf: songIdKey,
+    start: listSelection.start,
+    selection: listSelection,
+    ready: shownIds.length > 0,
+  });
   const { nearScreen, onViewableItemsChanged } = useRowsNearScreen(
     shownIds,
     pages,
@@ -233,6 +251,7 @@ function PagedSongList({
         extraData={version}
         context={SONGS_CONTEXT}
         selection={listSelection}
+        dragSelect={dragSelect}
         onPlay={(id) => void playTrackIds(order.ids, missing, order.ids.indexOf(id), SONGS_CONTEXT)}
         onMenu={(id, options) => openTrackActionsById(id, options)}
         onSongSwipe={(id, shown) => runSummarySwipe(id, shown)}

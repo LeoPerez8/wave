@@ -15,7 +15,10 @@ export type LibraryCounts = Readonly<Record<LibrarySectionSlug, number>>;
 /**
  * Counts what each Library list shows: every playlist (empty ones too); artists,
  * albums and genres with songs (an artist counts through every song
- * credited to them, as Library › Artists lists them); songs; and starred songs. Tombstones (removed playlists and stars) aren't counted.
+ * credited to them, as Library › Artists lists them); songs; and favorites,
+ * the starred songs (`song_stars`), with a file or without, each once: deleting or
+ * downloading a file again never changes it. Tombstones (removed playlists and stars) aren't
+ * counted.
  */
 export const libraryCounts = (db: LibraryDatabase): LibraryCounts =>
   db.get<LibraryCounts>(sql`
@@ -25,8 +28,7 @@ export const libraryCounts = (db: LibraryDatabase): LibraryCounts =>
       (SELECT count(DISTINCT album_id) FROM tracks) AS "albums",
       (SELECT count(*) FROM tracks) AS "songs",
       (SELECT count(DISTINCT genre_id) FROM tracks) AS "genres",
-      (SELECT count(*) FROM favorites JOIN tracks ON tracks.id = favorites.track_id
-        WHERE NOT favorites.deleted) AS "favorites"`);
+      (SELECT count(*) FROM song_stars WHERE NOT deleted) AS "favorites"`);
 
 /** How big the Library is, as a performance run records it (docs/performance/README.md). */
 export interface LibraryScale {
@@ -62,7 +64,8 @@ export const libraryScale = (db: LibraryDatabase): LibraryScale =>
  * without loading them: every track for Songs, Albums and Artists (a song
  * under two artists plays once); tracks with a genre; every playlist
  * item that is a Library song (a song in two playlists, or twice in one, plays
- * each time; YT Music entries aren't queued from here); starred songs.
+ * each time; YT Music entries aren't queued from here); the starred songs with a
+ * Library file, each once (`listFavorites`; those without a file aren't queued from here).
  */
 export const sectionSongCounts = (db: LibraryDatabase): LibraryCounts =>
   db.get<LibraryCounts>(sql`
@@ -75,5 +78,6 @@ export const sectionSongCounts = (db: LibraryDatabase): LibraryCounts =>
       (SELECT count(*) FROM tracks) AS "albums",
       (SELECT count(*) FROM tracks) AS "songs",
       (SELECT count(*) FROM tracks WHERE genre_id IS NOT NULL) AS "genres",
-      (SELECT count(*) FROM favorites JOIN tracks ON tracks.id = favorites.track_id
-        WHERE NOT favorites.deleted) AS "favorites"`);
+      (SELECT count(*) FROM song_stars AS s WHERE NOT s.deleted AND EXISTS (
+        SELECT 1 FROM song_files AS f JOIN tracks AS t ON t.id = f.track_id
+        WHERE f.song_id = s.song_id)) AS "favorites"`);

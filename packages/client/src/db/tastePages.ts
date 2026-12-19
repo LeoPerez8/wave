@@ -1,12 +1,9 @@
 /** Bounded, historical taste inputs. Raw cursors advance even when no row decodes. */
-import {
-  favoriteWithoutFileVideo,
-  readPlaylistEntrySong,
-  ytTrackId,
-  type TasteHistory,
-} from "@wave/core";
+import { favoriteWithoutFileVideo, ytTrackId, type TasteHistory } from "@wave/core";
 import { sql } from "drizzle-orm";
 import type { LibraryDatabase } from "./database.ts";
+import { selectFavoritesWithoutFileChanged } from "./favoritesWithoutFile.ts";
+import { songFileSql } from "./songs.ts";
 import { streamedTrack } from "./stats.ts";
 import {
   GRAPH_PAGE_SIZE,
@@ -16,12 +13,14 @@ import {
 } from "./artistGraph.ts";
 
 /**
- * The Library song a play of `play_events pe` is in the taste profile's
- * eyes, or null: its own while it's in the Library (one gone has no artist
- * or genre left to weigh), and for a streamed play the Library song it is
- * now (`streamedTrack`). A streamed play without one is its video's.
+ * The Library song a play of `play_events pe` is in the taste profile's eyes, or null: its
+ * song's file while it has one (#2471: a song deleted and downloaded again, or streamed and
+ * downloaded, is one song), else none (one gone has no artist or genre left to weigh). A play
+ * no song has linked yet goes by its own file, or the Library song its stream is now
+ * (`streamedTrack`). A streamed play without one is its video's.
  */
-export const tasteSong = sql`CASE WHEN pe.track_id IS NOT NULL
+export const tasteSong = sql`CASE WHEN pe.song_id IS NOT NULL THEN ${songFileSql(sql`pe.song_id`)}
+  WHEN pe.track_id IS NOT NULL
   THEN (SELECT tracks.id FROM tracks WHERE tracks.id = pe.track_id)
   ELSE ${streamedTrack(sql`pe.video_id`, sql`pe.recording_key`)} END`;
 
@@ -80,19 +79,30 @@ export const tasteFavoritesPage = (
   db: LibraryDatabase,
   after: number,
 ): GraphPage<TasteHistory["favorites"][number], number> => {
-  // Retain the historical table scan order, including sparse/deleted raw pages.
-  const rows = db.all<{ cursor: number; trackId: number; changedAt: number; deleted: number }>(sql`
-    SELECT rowid AS cursor, track_id AS trackId, changed_at AS changedAt, deleted
-    FROM favorites WHERE rowid > ${after} ORDER BY rowid LIMIT ${GRAPH_PAGE_SIZE}`);
+  // A page of songs' stars, by song, and each live one's Library files (`stars.ts`).
+  const stars = db.all<{ songId: number; changedAt: number; deleted: number }>(sql`
+    SELECT song_id AS songId, changed_at AS changedAt, deleted
+    FROM song_stars WHERE song_id > ${after} ORDER BY song_id LIMIT ${GRAPH_PAGE_SIZE}`);
+  const live = stars.filter((star) => star.deleted === 0);
+  const files =
+    live.length === 0
+      ? []
+      : db.all<{ songId: number; trackId: number }>(sql`
+          SELECT f.song_id AS songId, f.track_id AS trackId FROM song_files AS f
+          JOIN tracks AS t ON t.id = f.track_id
+          WHERE f.song_id IN (SELECT value FROM json_each(${JSON.stringify(live.map((star) => star.songId))}))
+          ORDER BY f.track_id`);
+  const changed = new Map(live.map((star) => [star.songId, star.changedAt]));
   return {
-    rows: rows.flatMap(({ trackId, changedAt, deleted }) =>
-      deleted ? [] : [{ trackId: String(trackId), changedAt }],
-    ),
-    next: rows.at(-1)?.cursor ?? null,
+    rows: files.map(({ songId, trackId }) => ({
+      trackId: String(trackId),
+      changedAt: changed.get(songId) ?? 0,
+    })),
+    next: stars.at(-1)?.songId ?? null,
   };
 };
 
-/** A favorite without a file as the taste profile weighs it: a star, with the artists its song credits. */
+/** A starred song without a file as the taste profile weighs it: a star, with the artists its song credits. */
 export interface TasteFavoriteWithoutFile {
   readonly trackId: string;
   readonly changedAt: number;
@@ -100,29 +110,19 @@ export interface TasteFavoriteWithoutFile {
 }
 
 /**
- * The favorites without a file starred, each by its queue id (its video's,
- * or its own id for an unsearched song), with when its star changed and its
- * song's artists: the Library has no song to tell them. At most the
- * account's favorites, so one read.
+ * The starred songs without a file, each by its queue id (its video's, or its own id for an
+ * unsearched song), with when its star changed and its song's artists: the Library has no
+ * file to tell them. At most the account's favorites, so one read.
  */
 export const tasteFavoritesWithoutFile = (db: LibraryDatabase): TasteFavoriteWithoutFile[] =>
-  db
-    .all<{ id: string; song: string; changedAt: number }>(
-      sql`SELECT favorite_id AS id, song, changed_at AS changedAt
-        FROM favorites_without_file WHERE NOT deleted ORDER BY rowid`,
-    )
-    .flatMap(({ id, song: stored, changedAt }) => {
-      const song = readPlaylistEntrySong(stored);
-      if (song === null) return [];
-      const videoId = favoriteWithoutFileVideo({ id, song });
-      return [
-        {
-          trackId: videoId === null ? id : ytTrackId(videoId),
-          changedAt,
-          artists: song.song.artists,
-        },
-      ];
-    });
+  selectFavoritesWithoutFileChanged(db).map(({ favorite, changedAt }) => {
+    const videoId = favoriteWithoutFileVideo(favorite);
+    return {
+      trackId: videoId === null ? favorite.id : ytTrackId(videoId),
+      changedAt,
+      artists: favorite.song.song.artists,
+    };
+  });
 
 export const tasteDownloadsPage = (
   db: LibraryDatabase,
@@ -152,7 +152,8 @@ const SAYS_NOTHING = (row: "OLD" | "NEW") => `${row}.end_reason NOT IN ('complet
  * derivation that walks pages on free turns isn't restarted by music playing.
  */
 const TASTE_WRITES: readonly string[] = [
-  ...["tracks", "track_artists", "genres"].flatMap((table) =>
+  // A file joining or leaving a song moves its plays and its star to another Track.
+  ...["tracks", "track_artists", "genres", "song_files"].flatMap((table) =>
     ["INSERT", "UPDATE", "DELETE"].map((write) => `${write} ON ${table}`),
   ),
   "INSERT ON artists",
@@ -161,9 +162,9 @@ const TASTE_WRITES: readonly string[] = [
   "INSERT ON albums",
   "DELETE ON albums",
   "UPDATE OF id ON albums",
-  "INSERT ON favorites",
-  "DELETE ON favorites",
-  "UPDATE OF track_id, changed_at, deleted ON favorites",
+  "INSERT ON song_stars",
+  "DELETE ON song_stars",
+  "UPDATE OF song_id, changed_at, deleted ON song_stars",
   "INSERT ON dislikes",
   "DELETE ON dislikes",
   "UPDATE OF song_key, artists, disliked_at, deleted ON dislikes",
@@ -171,15 +172,12 @@ const TASTE_WRITES: readonly string[] = [
   "DELETE ON play_events",
   // Progress of a play that says nothing either side reads the same profile, whichever
   // listened time a page saw: the row keeps its place in the (started_at, id) walk.
-  // A streamed play's song is its video's, or the Library song with its video id or key.
-  `UPDATE OF track_id, video_id, recording_key, started_at, listened_ms, end_reason ON play_events
+  // A play's song is its song's file, or its video's, or the Library song with its video id or key.
+  `UPDATE OF track_id, video_id, recording_key, song_id, started_at, listened_ms, end_reason ON play_events
     WHEN NOT (
-    OLD.track_id IS NEW.track_id AND OLD.video_id IS NEW.video_id
+    OLD.track_id IS NEW.track_id AND OLD.video_id IS NEW.video_id AND OLD.song_id IS NEW.song_id
     AND OLD.recording_key IS NEW.recording_key AND OLD.started_at = NEW.started_at
     AND ${SAYS_NOTHING("OLD")} AND ${SAYS_NOTHING("NEW")})`,
-  "INSERT ON favorites_without_file",
-  "DELETE ON favorites_without_file",
-  "UPDATE OF song, changed_at, deleted ON favorites_without_file",
 ];
 
 /**

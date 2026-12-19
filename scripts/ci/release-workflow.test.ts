@@ -73,6 +73,7 @@ describe("the split", () => {
         "autofix",
         "autofix-apply",
         "android-build",
+        "early-reports",
         "android-bundle",
         "pr-desktop",
         "pr-checks",
@@ -347,11 +348,36 @@ describe("PR admission", () => {
       { "secret-scan": { result: "failure" } },
       { "android-bundle": skipped },
       { "android-bundle": { result: "cancelled" } },
+      // A cancelled run: Checks never ran.
+      { checks: { result: "skipped" } },
       { changes: { ...passed, outputs: { ...outputs, nativeTests: "true" } } },
       { changes: { ...passed, outputs: { ...outputs, desktopChecks: "true" } } },
       { changes: { ...passed, outputs: { ...outputs, phoneInputs: undefined } } },
     ])
       assert.notEqual(check(example).status, 0, JSON.stringify(example));
+  });
+});
+
+describe("early reports (#2496)", () => {
+  it("watches same-repo PR runs from the base's scripts, and nothing waits for it", () => {
+    assert.match(
+      job("early-reports"),
+      /if: github\.event_name == 'pull_request' && github\.event\.pull_request\.head\.repo\.full_name == github\.repository/,
+    );
+    assert.deepEqual(needsOf("early-reports"), ["source"]);
+    assert.match(
+      step("early-reports", "actions/checkout"),
+      /ref: \$\{\{ github\.event\.pull_request\.base\.sha \}\}/,
+    );
+    assert.doesNotMatch(job("early-reports"), /head\.sha|needs\.source\.outputs\.sha|pnpm install/);
+    for (const [name] of jobs["ci.yml"]) assert.ok(!needsOf(name).includes("early-reports"), name);
+  });
+
+  it("can read artifacts and post comments without cancelling checks", () => {
+    assert.match(job("early-reports"), /actions: read/);
+    assert.match(job("early-reports"), /pull-requests: write/);
+    assert.match(step("early-reports", "Watch the checks"), /early-reports[.]sh/);
+    assert.doesNotMatch(job("early-reports"), /actions: write|\/cancel/);
   });
 });
 

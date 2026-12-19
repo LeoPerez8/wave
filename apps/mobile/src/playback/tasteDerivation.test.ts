@@ -23,7 +23,7 @@ import {
 import { loadLibraryStore } from "../../bench/fastAgain/store.ts";
 import { createFastAgainFixture } from "@wave/client/testing/fastAgainFixture";
 import { addTrack, openTestDatabase, traceQueries, observeSqlTasks } from "@wave/client/testing";
-import { recordPlay } from "@wave/client/db/playHistory";
+import { recordPlay, writeFavorites } from "@wave/client/db/playHistory";
 import { deleteTracksById } from "@wave/client/db/tracks";
 import { keepGenreClassification, videoGenreCopy } from "@wave/client/db/genreClassifications";
 import { buildHomeMagicQueue } from "../home/magicQueueJob.ts";
@@ -42,9 +42,28 @@ test("sparse/deleted/tied/collaborative/multi-genre sources retain ti's complete
     const store = await loadLibraryStore(root, db);
     db.run(sql`UPDATE play_events SET track_id = 999999, started_at = 0 WHERE id <= 128`);
     db.run(sql`UPDATE play_events SET started_at = 1 WHERE id > 128 AND id <= 500`);
-    db.run(sql`DELETE FROM favorites`);
-    db.run(sql`INSERT INTO favorites (track_id, added_at, changed_at, phone_id, deleted)
-      SELECT id, ${fixture.now}, ${fixture.now}, 'sparse', id <= 200 FROM tracks WHERE id <= 300`);
+    db.run(sql`DELETE FROM song_stars`);
+    const sparse = db
+      .all<{ id: number }>(sql`SELECT id FROM tracks WHERE id <= 300`)
+      .map((r) => r.id);
+    writeFavorites(
+      db,
+      sparse.filter((id) => id <= 200),
+      true,
+      fixture.now,
+    );
+    writeFavorites(
+      db,
+      sparse.filter((id) => id <= 200),
+      false,
+      fixture.now,
+    );
+    writeFavorites(
+      db,
+      sparse.filter((id) => id > 200),
+      true,
+      fixture.now,
+    );
     db.run(sql`UPDATE tracks SET video_id = NULL WHERE id <= 128`);
     db.run(sql`UPDATE tracks SET genres = '["Rock","Metal"]', title_sort = 'tie' WHERE id <= 20`);
     db.run(
@@ -106,7 +125,7 @@ test("cancelling a paged shared profile retains pending signals and releases the
   const fixture = await createFastAgainFixture();
   try {
     const store = await loadLibraryStore(root, fixture.db);
-    fixture.db.run(sql`DELETE FROM favorites`);
+    fixture.db.run(sql`DELETE FROM song_stars`);
     const queue: (() => void)[] = [];
     const turn = Effect.callback<void>((resume) => {
       const run = () => resume(Effect.void);

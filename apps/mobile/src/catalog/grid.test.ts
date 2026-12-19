@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { grid, songRowHeight } from "./grid.ts";
+import { grid, lyricRowHeight, songRowHeight } from "./grid.ts";
 
 test("a one-line row is 48 dp while its title, a download's line and its bar fit", () => {
   assert.equal(songRowHeight(true, 1), grid.lineRow);
@@ -15,4 +15,16 @@ test("a one-line row takes two-line height once larger text no longer fits 48 dp
 
 test("a two-line row keeps its height at every font scale", () => {
   for (const scale of [0.85, 1, 1.3, 2]) assert.equal(songRowHeight(false, scale), grid.row);
+});
+
+test("a lyric result row is 72 dp at font scale 1 and below", () => {
+  assert.equal(lyricRowHeight(1), 72);
+  assert.equal(lyricRowHeight(0.85), 72);
+});
+
+test("a lyric result row grows with its title and two footnote lines at larger text (#2400)", () => {
+  // Title 22 and two 18 dp lines are 58 dp at scale 1 and 75.4 at 1.3, which 72 dp clipped.
+  assert.equal(lyricRowHeight(1.3), 90);
+  assert.equal(lyricRowHeight(2), 130);
+  for (const scale of [1.3, 2]) assert.ok(lyricRowHeight(scale) - (22 + 18 * 2) * scale >= 14);
 });

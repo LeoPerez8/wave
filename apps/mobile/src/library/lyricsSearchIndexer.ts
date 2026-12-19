@@ -3,7 +3,7 @@
  * short slices, refreshes changed files and drops songs that lost their file or
  * lyrics. Its store, file reader and turns are injected, so it runs in tests.
  */
-import type { Lyrics } from "@wave/core";
+import { lyricsIndexText, type Lyrics } from "@wave/core";
 import type * as Effect from "effect/Effect";
 
 import type { LibraryStore, LibraryStoreError } from "./LibraryStore.ts";
@@ -41,13 +41,6 @@ export interface LyricsSearchIndexer {
   readonly stop: () => void;
 }
 
-const plainText = (lyrics: Lyrics): string =>
-  lyrics.kind === "synced"
-    ? lyrics.lines.map((line) => line.text).join("\n")
-    : lyrics.kind === "unsynced"
-      ? lyrics.lines.join("\n")
-      : "";
-
 export const createLyricsSearchIndexer = ({
   withStore,
   readLyrics,
@@ -70,7 +63,8 @@ export const createLyricsSearchIndexer = ({
     const text =
       target == null || target.path === null || !target.hasLyrics
         ? null
-        : plainText(await readLyrics(target.path));
+        : // LRC when synced, so a found line keeps its time; none keeps an empty, checked row.
+          (lyricsIndexText(await readLyrics(target.path)) ?? "");
     // A gesture may have started during disk I/O. Replace one complete song per free turn.
     await freeTurn("lyrics search index: write");
     if (stopped) return;

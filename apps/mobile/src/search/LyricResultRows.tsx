@@ -1,14 +1,31 @@
-import { RADIUS } from "@wave/core";
+import IconPlayerPlayFilled from "@tabler/icons-react-native/IconPlayerPlayFilled";
+import {
+  disabledTone,
+  formatDuration,
+  ICON,
+  lyricResultTime,
+  lyricSnippetStart,
+  RADIUS,
+} from "@wave/core";
 import type { GeniusLyricsHit } from "@wave/core";
 import { joinArtists } from "@wave/core";
-import { ActivityIndicator, Pressable, View } from "react-native";
+import {
+  ActivityIndicator,
+  Pressable,
+  useWindowDimensions,
+  View,
+  type TextStyle,
+} from "react-native";
 
 import { Artwork } from "@/catalog/Artwork";
 import { artworkUri } from "@wave/client/artworkUri";
-import { CELL, grid } from "@/catalog/grid";
+import { CELL, lyricRowHeight } from "@/catalog/grid";
 import { Text } from "@/components/Text";
+import { TextButton } from "@/components/TextButton";
+import { FOOTNOTE_SIZE } from "@/components/textVariants";
 import { useLocalisation } from "@/localisation/localisation";
 import { openMixedSongActions } from "@/songs/mixedSongs";
+import { VersionTitle } from "@/songs/VersionTitle";
 import { useThemeColor } from "@/theme/useThemeColor";
 
 import { openGeniusHitActions } from "./GeniusHitActions";
@@ -17,20 +34,53 @@ import type { LocalLyricsHit } from "./lyricsSearch";
 /** Rows stay in place while song results are selected, as Search's other non-song results do. */
 const ignore = (): void => undefined;
 
-/** A lyric result row's height: a song row with its matched line under it. */
-export const LYRIC_ROW_HEIGHT = grid.row + CELL * 2;
+/** One line of a lyric result's title, in a song row's type. */
+const titleLine = (text: string, style?: TextStyle) => (
+  <Text numberOfLines={1} variant="body" weight={500} style={style}>
+    {text}
+  </Text>
+);
+
+/** An Inter character's average width in em, for Footnote text. */
+const CHARACTER_WIDTH = 0.52;
+/** An Inter tabular figure's width in em, a little over, the colon counted as one. */
+const FIGURE_WIDTH = 0.64;
+
+/**
+ * The width the time's button takes off the row for [time] at [fontScale]: its leading padding,
+ * the play glyph and its gap, and the figures, which grow with the font scale (its trailing
+ * padding hangs into the page's margin). Never under the 48dp target less that margin.
+ */
+const timeWidth = (time: string, fontScale: number): number =>
+  Math.max(
+    CELL * 5,
+    CELL + ICON.caption.size + CELL * 0.5 + time.length * FOOTNOTE_SIZE * fontScale * FIGURE_WIDTH,
+  );
+
+/**
+ * How many characters of the found line fit beside the artwork (and the [time], when there is
+ * one) in a window [width] wide: the page's margins, the artwork and its gap, and the time's
+ * button come off, and one character is spared for the ellipsis's own width.
+ */
+const snippetBudget = (width: number, fontScale: number, time: string | null): number => {
+  const text = width - CELL * 6 - CELL * 6.5 - (time === null ? 0 : timeWidth(time, fontScale));
+  return Math.floor(text / (FOOTNOTE_SIZE * fontScale * CHARACTER_WIDTH)) - 1;
+};
 
 /** A Library or saved streamed song whose lyrics hold the query, its matched words marked. */
 export function LyricResultRow({
   hit,
   selecting,
   onPress,
+  onPlayFrom,
 }: {
   hit: LocalLyricsHit;
   /** Song results are being selected: this row takes no taps meanwhile. */
   selecting: boolean;
   /** The row's tap (`tapResultRow`): it plays the song. */
   onPress: () => void;
+  /** The time's tap: it plays the song from just before the found line (`playFromLyricLine`). */
+  onPlayFrom: (timeMs: number) => void;
 }) {
   // What its long press opens the menu of; the tap plays the same song (`lyricSong`).
   const song =
@@ -41,8 +91,21 @@ export function LyricResultRow({
   const artist = hit.source === "library" ? hit.song.artist : joinArtists(hit.song.artists);
   const artwork =
     hit.source === "library" ? artworkUri(hit.song) : (hit.song.artworkUrl ?? undefined);
+  // The found line's time; none for a Library song without a file here (its tap downloads it).
+  const timeMs = lyricResultTime({
+    timeMs: hit.timeMs,
+    playable: hit.source === "stream" || hit.song.path !== null,
+  });
   const parts: { text: string; highlighted: boolean }[] = [];
-  let cursor = 0;
+  // A long lead-in would push the match past the line's end: the line then starts as late as it
+  // must for the match to fit, after "… ". TalkBack still reads the complete line.
+  const { width, fontScale } = useWindowDimensions();
+  let cursor = lyricSnippetStart(
+    hit.line,
+    hit.ranges,
+    snippetBudget(width, fontScale, timeMs === null ? null : formatDuration(timeMs)),
+  );
+  if (cursor > 0) parts.push({ text: "… ", highlighted: false });
   for (const range of hit.ranges) {
     if (range.start > cursor)
       parts.push({ text: hit.line.slice(cursor, range.start), highlighted: false });
@@ -50,32 +113,87 @@ export function LyricResultRow({
     cursor = range.end;
   }
   if (cursor < hit.line.length) parts.push({ text: hit.line.slice(cursor), highlighted: false });
+  const height = lyricRowHeight(fontScale);
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`${title}, ${artist}. ${hit.line}`}
-      className="flex-row items-center"
-      style={{ height: LYRIC_ROW_HEIGHT, gap: CELL * 1.5 }}
-      onPress={selecting ? ignore : onPress}
-      onLongPress={selecting ? ignore : () => openMixedSongActions(song)}
+    // The time is a button of its own beside the row, so TalkBack reaches both.
+    <View className="flex-row items-center" style={{ height }}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${title}, ${artist}. ${hit.line}`}
+        className="flex-1 flex-row items-center"
+        style={{ height, gap: CELL * 1.5 }}
+        onPress={selecting ? ignore : onPress}
+        onLongPress={selecting ? ignore : () => openMixedSongActions(song)}
+      >
+        <Artwork uri={artwork} size={CELL * 5} radius={RADIUS.row} />
+        <View className="flex-1">
+          <VersionTitle title={title} line={titleLine} />
+          <Text numberOfLines={1} variant="footnote" tone="secondary">
+            {artist}
+          </Text>
+          <Text numberOfLines={1} variant="footnote" tone="secondary">
+            {parts.map((part, index) => (
+              <Text key={index} variant="footnote" tone={part.highlighted ? "accent" : "secondary"}>
+                {part.text}
+              </Text>
+            ))}
+          </Text>
+        </View>
+      </Pressable>
+      {timeMs !== null && (
+        <LyricTime timeMs={timeMs} height={height} selecting={selecting} onPress={onPlayFrom} />
+      )}
+    </View>
+  );
+}
+
+/**
+ * When the found line is sung, at the row's end: an accent button with a small play glyph, no
+ * container, 48dp to touch. While songs are being selected it does nothing and takes the
+ * disabled tone: graphite words, a lighter glyph, so it reads apart from the accent in light.
+ */
+function LyricTime({
+  timeMs,
+  height,
+  selecting,
+  onPress,
+}: {
+  timeMs: number;
+  /** The row's height, which the button fills so its target is the row's. */
+  height: number;
+  selecting: boolean;
+  onPress: (timeMs: number) => void;
+}) {
+  const { strings } = useLocalisation();
+  const disabledGlyph = useThemeColor(disabledTone("glyph"));
+  const time = formatDuration(timeMs);
+  // The button draws its own content, so the label is read only as its accessibility label.
+  const label = strings.playbackText.playFromLyricTime(time);
+  return (
+    <TextButton
+      label={label}
+      accessibilityLabel={label}
+      disabled={selecting}
+      onPress={() => onPress(timeMs)}
+      style={{
+        height,
+        paddingLeft: CELL,
+        paddingRight: CELL,
+        marginRight: -CELL,
+      }}
     >
-      <Artwork uri={artwork} size={CELL * 5} radius={RADIUS.row} />
-      <View className="flex-1">
-        <Text numberOfLines={1} variant="body" weight={500}>
-          {title}
-        </Text>
-        <Text numberOfLines={1} variant="footnote" tone="secondary">
-          {artist}
-        </Text>
-        <Text numberOfLines={1} variant="footnote" tone="secondary">
-          {parts.map((part, index) => (
-            <Text key={index} variant="footnote" tone={part.highlighted ? "accent" : "secondary"}>
-              {part.text}
-            </Text>
-          ))}
-        </Text>
-      </View>
-    </Pressable>
+      {(color) => (
+        <View className="flex-row items-center" style={{ gap: CELL * 0.5 }}>
+          <IconPlayerPlayFilled
+            size={ICON.caption.size}
+            color={selecting ? disabledGlyph : color}
+          />
+          <Text variant="footnote" weight={500} tabular tone="none" style={{ color }}>
+            {time}
+          </Text>
+        </View>
+      )}
+    </TextButton>
   );
 }
 
@@ -96,21 +214,20 @@ export function GeniusLyricResultRow({
 }) {
   const { strings } = useLocalisation();
   const tertiary = useThemeColor("tertiary");
+  const { fontScale } = useWindowDimensions();
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={strings.playbackText.geniusLyricsResult(hit.title, hit.artist)}
       className="flex-row items-center"
       accessibilityState={{ busy: pending }}
-      style={{ height: LYRIC_ROW_HEIGHT, gap: CELL * 1.5 }}
+      style={{ height: lyricRowHeight(fontScale), gap: CELL * 1.5 }}
       onPress={selecting ? ignore : onPress}
       onLongPress={selecting ? ignore : () => openGeniusHitActions(hit)}
     >
       <Artwork uri={hit.artworkUrl ?? undefined} size={CELL * 5} radius={RADIUS.row} />
       <View className="flex-1">
-        <Text numberOfLines={1} variant="body" weight={500}>
-          {hit.title}
-        </Text>
+        <VersionTitle title={hit.title} line={titleLine} />
         <Text numberOfLines={1} variant="footnote" tone="secondary">
           {hit.artist}
         </Text>

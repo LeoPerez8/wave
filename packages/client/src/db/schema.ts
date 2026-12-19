@@ -8,6 +8,7 @@ import {
   primaryKey,
   real,
   sqliteTable,
+  sqliteView,
   text,
 } from "drizzle-orm/sqlite-core";
 
@@ -260,25 +261,76 @@ export const trackArtists = sqliteTable(
 );
 
 /**
- * Every artist a played track's credit named, in credit order, written from
- * its `track_artists` when the track leaves the library (`deleteTracks`), so
- * its plays keep counting for each of them in Stats. `track_id` has no
- * foreign key, as in `play_events`; a link goes with its artist when the
- * artist leaves the library.
+ * Songs (#2468; `songs.ts`): the identity plays point at (`play_events.song_id`), with the
+ * credit it shows from its best source (`credit_source`: Core's `SongCreditSource`).
  */
-export const deletedTrackArtists = sqliteTable(
-  "deleted_track_artists",
+export const songs = sqliteTable(
+  "songs",
   {
-    trackId: integer("track_id").notNull(),
-    artistId: integer("artist_id")
-      .notNull()
-      .references(() => artists.id, { onDelete: "cascade" }),
-    position: integer("position").notNull(),
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    creditSource: text("credit_source", { enum: ["file", "stream", "play"] }).notNull(),
+    title: text("title").notNull(),
+    artist: text("artist").notNull(),
+    album: text("album"),
+    albumArtist: text("album_artist"),
+    /** Core's `albumKey` of its album, when known: a deleted file's plays follow it back. */
+    albumKey: text("album_key"),
+    /** Its first known length. */
+    durationMs: integer("duration_ms"),
+    artworkHash: text("artwork_hash"),
+    artworkUrl: text("artwork_url"),
   },
   (t) => [
-    primaryKey({ columns: [t.trackId, t.position] }),
-    index("deleted_track_artists_artist_idx").on(t.artistId),
+    index("songs_album_key_idx")
+      .on(t.albumKey)
+      .where(sql`${t.albumKey} IS NOT NULL`),
+    // The streamed songs, whose credit Core's resolver works out (`resolvesCredits`).
+    index("songs_stream_idx")
+      .on(t.id)
+      .where(sql`${t.creditSource} = 'stream'`),
   ],
+);
+
+/** What finds a song (Core's `songAliases`: `t:`, `v:`, `k:`, `r:`, `c:`), many per song. */
+export const songAliases = sqliteTable(
+  "song_aliases",
+  {
+    alias: text("alias").notNull(),
+    songId: integer("song_id").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.alias, t.songId] }),
+    index("song_aliases_song_idx").on(t.songId),
+  ],
+);
+
+/** The artists a song's credit names, in credit order, by artist key (`artists.key`). */
+export const songArtists = sqliteTable(
+  "song_artists",
+  {
+    songId: integer("song_id").notNull(),
+    position: integer("position").notNull(),
+    artistKey: text("artist_key").notNull(),
+    name: text("name").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.songId, t.position] }),
+    index("song_artists_key_idx").on(t.artistKey),
+  ],
+);
+
+/**
+ * Every Library file each song has had, by track id: a deleted file's row stays while it has
+ * plays, so a play moved to that file id (a pull, an import) finds its song. A song's current
+ * file is one of its rows still in `tracks` (`songFileSql`).
+ */
+export const songFiles = sqliteTable(
+  "song_files",
+  {
+    trackId: integer("track_id").primaryKey(),
+    songId: integer("song_id").notNull(),
+  },
+  (t) => [index("song_files_song_idx").on(t.songId)],
 );
 
 /**
@@ -492,9 +544,11 @@ export const listedTitleIn = (ytSong: AnySQLiteColumn): SQL =>
  * `compareOrderKeys`): each a Library track (`track_id`) or a YT Music song
  * the Library doesn't have (`yt_song`, Core's `writePlaylistYtSong`), never
  * both. A removed entry is a tombstone (`deleted`). Entries go with their
- * playlist. A track leaving the Library doesn't take its entries: they become
- * the entry a song without a file is (Core's `leavingSongEntry`), or the store
- * deletes them where they leave with it (`deleteTracks`).
+ * playlist. Each entry points at its song (`song_id`, #2475), and plays its
+ * file, else its stream, else a search. A track leaving the Library doesn't
+ * take its entries: they play another file of their song, or become the entry
+ * a song without a file is (Core's `leavingSongEntry`), or the store deletes
+ * them where they leave with it (`deleteTracks`).
  */
 export const playlistItems = sqliteTable(
   "playlist_items",
@@ -526,6 +580,12 @@ export const playlistItems = sqliteTable(
      * takes another title without it. Stays on this phone.
      */
     matchTitle: text("match_title"),
+    /**
+     * The song the entry is (`songs`, #2475; `playlistItemSongs.ts`): its identity here, which
+     * `track_id` or `yt_song` plays (its file, else its stream, else a search) and which follows
+     * a merge. Stays on this phone; null only until linked.
+     */
+    songId: integer("song_id"),
     orderKey: text("order_key").notNull(),
     addedAt: integer("added_at").notNull(),
     ...changeStamp(),
@@ -533,6 +593,7 @@ export const playlistItems = sqliteTable(
   (t) => [
     index("playlist_items_playlist_order_idx").on(t.playlistId, t.orderKey, t.syncId),
     index("playlist_items_track_idx").on(t.trackId),
+    index("playlist_items_song_idx").on(t.songId),
     index("playlist_items_changed_at_idx").on(t.changedAt),
     index("playlist_items_pushed_idx").on(t.pushed),
     index("playlist_items_unsearched_title_idx").on(unsearchedTitleIn(t.ytSong)),
@@ -586,24 +647,41 @@ export const playlistRecommendationFeedback = sqliteTable(
 );
 
 /**
- * Starred tracks; an unstarred one is a tombstone (`deleted`). A star goes
- * with its track when the track leaves the library.
+ * Starred songs (#2473; `stars.ts`): a favorite stars a song (`songs`), so deleting or
+ * downloading again its file never changes it. An unstarred one is a tombstone (`deleted`).
+ * `sync_id` is the id the Wave account holds the star under (Core's `starWireId`), as last
+ * pushed or pulled.
  */
-export const favorites = sqliteTable(
-  "favorites",
+export const songStars = sqliteTable(
+  "song_stars",
   {
-    trackId: integer("track_id")
-      .primaryKey()
-      .references(() => tracks.id, { onDelete: "cascade" }),
-    /** When the track was starred (the Favorites list is newest first). */
+    songId: integer("song_id").primaryKey(),
+    /** When the song was starred (the Favorites list is newest first). */
     addedAt: integer("added_at").notNull(),
     ...changeStamp(),
+    syncId: text("sync_id"),
   },
   (t) => [
-    index("favorites_changed_at_idx").on(t.changedAt),
-    index("favorites_pushed_idx").on(t.pushed),
+    index("song_stars_added_at_idx").on(t.addedAt),
+    index("song_stars_changed_at_idx").on(t.changedAt),
+    index("song_stars_pushed_idx").on(t.pushed),
+    index("song_stars_sync_id_idx").on(t.syncId),
   ],
 );
+
+/**
+ * The Library files of starred songs (a view over `song_stars`, `song_files` and `tracks`):
+ * a file is starred when its song is. Read only; stars are written to `song_stars`.
+ */
+export const favorites = sqliteView("favorites", {
+  trackId: integer("track_id").notNull(),
+  songId: integer("song_id").notNull(),
+  addedAt: integer("added_at").notNull(),
+  changedAt: integer("changed_at").notNull(),
+  phoneId: text("phone_id").notNull(),
+  deleted: integer("deleted", { mode: "boolean" }).notNull(),
+  pushed: integer("pushed", { mode: "boolean" }).notNull(),
+}).existing();
 
 /**
  * When each synced preference (a setting the Wave account keeps, by its
@@ -789,17 +867,15 @@ export const playEvents = sqliteTable(
       .notNull()
       .default("phone"),
     /**
-     * The track's album, written when the track leaves the library
-     * (`deleteTracks`) so its plays keep counting for it in Stats (its artists
-     * go to `deleted_track_artists`). Null while the track is in the library
-     * (read the track instead), and for tracks that left before Wave kept it.
-     */
-    albumId: integer("album_id"),
-    /**
      * Where an imported play came from (`blackplayer`: BlackPlayer's track
-     * stats, `db/blackPlayer.ts`); null for Wave's own plays.
+     * stats, `db/blackPlayer.ts`; `streamed-counter`: recovered local plays); null for Wave's own plays.
      */
-    importedFrom: text("imported_from", { enum: ["blackplayer"] }),
+    importedFrom: text("imported_from", { enum: ["blackplayer", "streamed-counter"] }),
+    /**
+     * The song the play is of (`songs.ts`): every play has one once the store has linked it.
+     * A play of a Library file takes its file's song (`song_files`) by trigger.
+     */
+    songId: integer("song_id"),
     /**
      * The song's recording key (Core's `recordingKey`), written when the play
      * is recorded, so the play keeps its song once the file is gone. Null for
@@ -831,6 +907,8 @@ export const playEvents = sqliteTable(
     ),
     index("play_events_video_idx").on(t.videoId),
     index("play_events_track_idx").on(t.trackId),
+    // A song's plays, in time: its totals' latest play, a day of its kept totals.
+    index("play_events_song_idx").on(t.songId, t.startedAt),
     index("play_events_started_at_idx").on(t.startedAt),
     index("play_events_history_idx")
       .on(sql`${t.startedAt} DESC`, sql`${t.id} DESC`)
@@ -845,7 +923,7 @@ export const playEvents = sqliteTable(
   ],
 );
 
-/** Listening totals over a whole history, as `play_totals` and `streamed_totals` keep them. */
+/** Listening totals over a whole history, as `song_totals` keeps them. */
 const listeningTotalsColumns = () => ({
   /** Every play event, counted or not. */
   plays: integer("plays").notNull(),
@@ -861,45 +939,22 @@ const listeningTotalsColumns = () => ({
 });
 
 /**
- * Each played track's listening over its whole history, kept by SQLite
- * triggers on `play_events` (migration `0023_play_totals`) as plays are
- * recorded, brought up to date, imported, pulled or edited, so Home reads
- * all-time totals without summing every play. One row per track with a play,
- * however it left the library (no foreign key, as in `play_events`).
- * `playTotalsDrift` compares it with the history; `rebuildPlayTotals` sums
- * it again.
+ * Each song's listening over its whole history (#2471), kept by SQLite triggers on
+ * `play_events` (migration `0086_songs`) as plays are recorded, linked, merged, imported,
+ * pulled or edited, so Home reads all-time totals without summing every play: every play of the
+ * song counts, from its files past and present, its streams and other phones. One row per song
+ * with a play (no foreign key, as in `play_events`).
  */
-export const playTotals = sqliteTable(
-  "play_totals",
+export const songTotals = sqliteTable(
+  "song_totals",
   {
-    trackId: integer("track_id").primaryKey(),
+    songId: integer("song_id").primaryKey(),
     ...listeningTotalsColumns(),
-    /** The highest `play_events.album_id` of the counted plays: the album of a deleted track. */
-    albumId: integer("album_id"),
   },
   (t) => [
-    index("play_totals_counted_idx").on(t.countedPlays, t.lastCountedAt),
-    index("play_totals_last_played_idx").on(t.lastPlayedAt),
+    index("song_totals_counted_idx").on(t.countedPlays, t.lastCountedAt),
+    index("song_totals_last_played_idx").on(t.lastPlayedAt),
   ],
-);
-
-/**
- * Each streamed song's listening over its whole history, as `play_totals`
- * keeps a track's: one row per video id and recording key with a streamed
- * play (a key that changed between plays gives the video a row per key), kept
- * by triggers on `play_events` (migration `0042_streamed_counts`). Home reads
- * them beside `play_totals`, the rows whose video id or key a Library song has
- * counting as that song's (`streamedTrack`).
- */
-export const streamedTotals = sqliteTable(
-  "streamed_totals",
-  {
-    videoId: text("video_id").notNull(),
-    /** The plays' recording key; empty for plays without one. */
-    recordingKey: text("recording_key").notNull(),
-    ...listeningTotalsColumns(),
-  },
-  (t) => [primaryKey({ columns: [t.videoId, t.recordingKey] })],
 );
 
 /**
@@ -1027,32 +1082,6 @@ export const keptTotalsState = sqliteTable("kept_totals_state", {
 });
 
 /**
- * Favorites without a file (Core's `FavoriteWithoutFile`): favorites of songs
- * this phone's Library doesn't have, by their id on the Wave account
- * (`yt:<videoId>` for a YT Music song starred, the recording key of a song
- * that left the Library), each with the song as a playlist entry keeps a
- * song without a file (`writePlaylistEntrySong`). When a download or scan
- * brings the song in, the star moves to the Library song (`saveBatch`) and
- * the row becomes a tombstone (`deleted`). They sync with the Wave account
- * as favorites carrying their song (`db/syncRows.ts`).
- */
-export const favoritesWithoutFile = sqliteTable(
-  "favorites_without_file",
-  {
-    favoriteId: text("favorite_id").primaryKey(),
-    /** The song, as Core's `writePlaylistEntrySong` writes it. */
-    song: text("song").notNull(),
-    /** When it was starred (the Favorites list is newest first). */
-    addedAt: integer("added_at").notNull(),
-    ...changeStamp(),
-  },
-  (t) => [
-    index("favorites_without_file_added_at_idx").on(t.addedAt),
-    index("favorites_without_file_pushed_idx").on(t.pushed),
-  ],
-);
-
-/**
  * Disliked songs (Core's `DislikedSong`, `dislikes.ts`): each by the identity
  * favorites use, as its queue track id (a Library song's Track id as text, a
  * YT Music song's `yt:` video), with the song as it was listed when disliked,
@@ -1099,6 +1128,8 @@ export const savedLyricsSearchIndex = sqliteTable("saved_lyrics_search_index", {
     .primaryKey()
     .references(() => savedLyrics.videoId, { onDelete: "cascade" }),
   lyrics: text("lyrics").notNull(),
+  /** `LYRICS_INDEX_VERSION` when written; older rows are read again in the background. */
+  version: integer("version").notNull().default(0),
 });
 
 export const savedLyricsSearchWords = sqliteTable(
@@ -1154,6 +1185,8 @@ export const lyricsSearchIndex = sqliteTable("lyrics_search_index", {
     .primaryKey()
     .references(() => tracks.id, { onDelete: "cascade" }),
   lyrics: text("lyrics").notNull(),
+  /** `LYRICS_INDEX_VERSION` when written; older rows are read again in the background. */
+  version: integer("version").notNull().default(0),
 });
 
 /** Word positions are indexed for contiguous lyric phrase candidate lookup. */
@@ -1171,21 +1204,6 @@ export const lyricsSearchWords = sqliteTable(
     index("lyrics_search_word_idx").on(t.word, t.trackId, t.position),
   ],
 );
-
-/**
- * YT Music songs the owner streamed (`writePlaylistYtSong`'s JSON, by video):
- * how many times and when first and last. Streamed plays aren't play history
- * (Stats stays about the Library); Home's mixes read this to keep songs the
- * owner knows out of their new songs and to stream them in their familiar
- * share (Core's `mixKnownSongs`). This phone only, never synced.
- */
-export const streamedSongs = sqliteTable("streamed_songs", {
-  videoId: text("video_id").primaryKey(),
-  song: text("song").notNull(),
-  plays: integer("plays").notNull(),
-  firstPlayedAt: integer("first_played_at").notNull(),
-  lastPlayedAt: integer("last_played_at").notNull(),
-});
 
 /**
  * The candidate catalog (docs/spec.md, "Candidate catalog"): the YT Music

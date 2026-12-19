@@ -47,6 +47,11 @@ export const libraryEn = {
   songsAppearAsFound: "Songs appear here as Wave finds them.",
   noSongsIn: (folders: string): string => `Wave didn't find any songs in ${folders}.`,
   noFavorites: "No favorites yet",
+  /** Favorites under Last played: its group heads. */
+  lastPlayedGroups: {
+    never: (count: string) => `Never played · ${count}`,
+    played: (count: string) => `Played · ${count}`,
+  },
   loadingList: {
     songs: "Loading songs",
     favorites: "Loading favorites",
@@ -106,7 +111,32 @@ export const libraryEn = {
   /** A list an hour or longer ("36 h 43 min"); Core's `listDuration` picks it. */
   hours: (hours: number, minutes: number): string =>
     minutes === 0 ? `${n(hours)} h` : `${n(hours)} h ${n(minutes)} min`,
+  /** A selection's length when a song's is unknown ("at least 31 min"); Core's `selectionHeading`. */
+  atLeast: (length: string): string => `at least ${length}`,
+  /** Selection mode's heading (Core's `selectionHeading`): "8 selected · 31 min". */
+  countLength: (count: string, length: string): string => `${count} ·\u00a0${length}`,
+  /** The heading as TalkBack reads it: "8 selected, 31 minutes". */
+  countLengthSpoken: (count: string, length: string): string => `${count}, ${length}`,
   disc: (disc: number): string => `Disc ${n(disc)}`,
+  /** A multi-disc album's disc head (Core's `discHeadText`): "Disc 2 · 46 min". */
+  discLength: (disc: number, length: string): string => `Disc ${n(disc)} · ${length}`,
+  /** The head as TalkBack reads it: "Disc 2, 46 minutes". */
+  discLengthSpoken: (disc: number, length: string): string => `Disc ${n(disc)}, ${length}`,
+  /** The disc head's ⋯ button. */
+  discOptions: (disc: number): string => `Disc ${n(disc)} options`,
+  /** One disc of an album, as Add to Playlist names what it adds: "Disc 2 of Clube da Esquina". */
+  discOfAlbum: (disc: number, album: string): string => `Disc ${n(disc)} of ${album}`,
+  /** A length as TalkBack says it, below an hour ("46 minutes"). */
+  minutesSpoken: (count: number): string =>
+    plural("en", count, { one: `${n(count)} minute`, other: `${n(count)} minutes` }),
+  /** A length as TalkBack says it, from an hour up ("1 hour 18 minutes"). */
+  hoursSpoken: (hours: number, minutes: number): string =>
+    [
+      plural("en", hours, { one: `${n(hours)} hour`, other: `${n(hours)} hours` }),
+      ...(minutes === 0
+        ? []
+        : [plural("en", minutes, { one: `${n(minutes)} minute`, other: `${n(minutes)} minutes` })]),
+    ].join(" "),
   goTo: (name: string): string => `Go to ${name}`,
   goToArtist: "Go to Artist",
   albums: "Albums",
@@ -179,6 +209,8 @@ export const libraryEn = {
   compactTitleHint: "Goes back to the top",
   /** Selection mode's header and bar. */
   selected: (count: number): string => `${n(count)} selected`,
+  /** A song row's TalkBack action while selecting: checks from the last checked row to it. */
+  selectToHere: "Select to here",
   /** Counts of a kind ("3 albums"): list heads, and selection mode when it isn't songs. */
   kindCounts: {
     album: (count: number): string =>
@@ -196,6 +228,8 @@ export const libraryEn = {
       plural("en", count, { one: `${n(count)} item`, other: `${n(count)} items` }),
   },
   selectAll: "Select All",
+  /** Selection mode's header button checking every row, short so the count beside it fits. */
+  selectAllShort: "All",
   done: "Done",
   selectionActions: "Selection actions",
   more: "More",
@@ -210,6 +244,7 @@ export const libraryEn = {
     added: "Date added",
     starred: "Date starred",
     popular: "Popular",
+    lastPlayed: "Last played",
     releaseDate: "Release date",
     name: "Name",
     songCount: "Most songs",
@@ -293,6 +328,9 @@ export const libraryEn = {
   noAnswer: "No answer online",
   /** A checked played album whose songs an action looked for on YouTube Music and didn't find. */
   albumNotOnYtMusic: "This album isn't on YouTube Music.",
+  /** A ranked song known only from its plays, tapped, when YouTube Music has no same recording. */
+  snapshotSongNotFound: (title: string): string =>
+    `Wave couldn't find “${title}” on YouTube Music.`,
   songsNeedNetwork: "These songs need the network.",
   songsCouldntLoad: "The songs couldn't be loaded. Try again.",
   /** A YT Music playlist whose later pages didn't load (`ytPlaylistRestLine`). */

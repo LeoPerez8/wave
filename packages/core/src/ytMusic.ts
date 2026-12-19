@@ -241,10 +241,10 @@ export const recordingNearlyMatches = (
 
 /** Words that make a dashed note a version of the song ("- Live", "- 2011 Remaster") rather than its title's. */
 const VERSION_NOTE =
-  /\b(?:remaster(?:ed)?|live|edit|mix|remix|demo|acoustic|instrumental|session|take|karaoke|version|mono|stereo|unplugged|single|radio|recorded)\b/iu;
+  /\b(?:remaster(?:ed)?|live|edit|mix|remix|demo|acoustic|instrumental|session|take|karaoke|version|mono|stereo|unplugged|single|radio|recorded|sped\s+up|slowed|lyrics?\s+video)\b/iu;
 
 /** A title without its featured credit and every version note, compared as matching compares text. */
-const songTitle = (title: string): string => {
+export const songTitle = (title: string): string => {
   const bare = title
     .replace(BRACKETED_FEATURE, "")
     .replace(TRAILING_FEATURE, "")
@@ -269,6 +269,11 @@ export const sameSongAnyVersion = (
   const artists = new Set(artistNames(song.artist));
   return other.artists.flatMap(artistNames).some((artist) => artists.has(artist));
 };
+
+/** An artist credit alone doesn't make a title a different version. */
+export const hasVersionNote = (title: string): boolean =>
+  songTitle(title) !==
+  normalizeSearchText(title.replace(BRACKETED_FEATURE, "").replace(TRAILING_FEATURE, ""));
 
 /** A song looked for on YouTube Music by its title and artists (a Magic Queue seed, Related's playing song). */
 export interface SongSearchKey {
@@ -379,6 +384,20 @@ export const parseTrackId = (id: string): TrackRef | null => {
     return videoId === "" ? null : { kind: "yt", videoId };
   }
   return /^\d+$/.test(id) ? { kind: "library", id: Number(id) } : null;
+};
+
+/**
+ * Whether the queue's [trackId] plays the song known by Library id [libraryId] or YT Music
+ * video [videoId]: one song plays under either (a stream the Library has as a file plays the
+ * file; a Library song may play from its stream), so either id is that song.
+ */
+export const isSongTrack = (
+  trackId: string | null,
+  { libraryId, videoId }: { readonly libraryId: number | null; readonly videoId: string | null },
+): boolean => {
+  const ref = trackId === null ? null : parseTrackId(trackId);
+  if (ref === null) return false;
+  return ref.kind === "library" ? ref.id === libraryId : ref.videoId === videoId;
 };
 
 /** Incremental index construction for a background import; matching semantics stay identical. */

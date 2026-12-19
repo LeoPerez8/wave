@@ -23,19 +23,17 @@ const DURATIONS_KEY = "__waveRenderDurations";
 const durations = (): [string, number][] =>
   ((globalThis as unknown as Record<string, [string, number][]>)[DURATIONS_KEY] ??= []);
 const DETAILS_KEY = "__waveRenderDetails";
-const details = (): [
+type Detail = [
   string,
   number,
   number | undefined,
   number | undefined,
   string | undefined,
-][] =>
-  ((
-    globalThis as unknown as Record<
-      string,
-      [string, number, number | undefined, number | undefined, string | undefined][]
-    >
-  )[DETAILS_KEY] ??= []);
+  number | undefined,
+];
+/** Each span: name, length, its own render and commit, cause, and what a navigation's line counts. */
+const details = (): Detail[] =>
+  ((globalThis as unknown as Record<string, Detail[]>)[DETAILS_KEY] ??= []);
 
 const [{ RenderCost, screenCostLayout, useOwnRenderCost, useRenderCost }, { useScreenKey }] =
   await loadWithStubs<[typeof import("./renderCost.tsx"), typeof import("./screenKey.ts")]>(
@@ -43,10 +41,10 @@ const [{ RenderCost, screenCostLayout, useOwnRenderCost, useRenderCost }, { useS
     {
       ...nativeStubs(),
       "./backgroundWork": stubModule(`
-      export const renderRan = (name, _from, ms, renderMs, commitMs, cause) => {
+      export const renderRan = (name, _from, ms, renderMs, commitMs, cause, timedMs) => {
         (globalThis.${SPANS_KEY} ??= []).push(name);
         (globalThis.${DURATIONS_KEY} ??= []).push([name, ms]);
-        (globalThis.${DETAILS_KEY} ??= []).push([name, ms, renderMs, commitMs, cause]);
+        (globalThis.${DETAILS_KEY} ??= []).push([name, ms, renderMs, commitMs, cause, timedMs]);
       };
       export const shownAgain = (name) => (globalThis.${SPANS_KEY} ??= []).push("shown again " + name);
     `),
@@ -185,7 +183,41 @@ test("tab render timing separates subtree render from its commit", async () => {
         ),
       );
     });
-    assert.deepEqual(details(), [["tab:index", 12, 7, 5, "changed route.params"]]);
+    assert.deepEqual(details(), [["tab:index", 12, 7, 5, "changed route.params", 12]]);
+  } finally {
+    performance.now = realNow;
+    await act(() => renderer?.unmount());
+  }
+});
+
+function Spend({ ms }: { ms: number }) {
+  spend(ms);
+  return null;
+}
+
+test("a route's render timing leaves out the routes rendered inside it (#2399)", async () => {
+  details().length = 0;
+  clock.now = 0;
+  performance.now = () => clock.now;
+  const Cost = RenderCost as ComponentType<{ name: string; children?: ReactNode }>;
+  let renderer: ReactTestRenderer | undefined;
+  try {
+    await act(() => {
+      renderer = create(
+        createElement(
+          Cost,
+          { name: "(tabs)" },
+          createElement(Spend, { ms: 2 }),
+          createElement(Cost, { name: "playlist/[id]" }, createElement(SlowCommit)),
+        ),
+      );
+    });
+    // The pushed page renders 7 ms and commits in 5: the tabs around it rendered 2 ms of their
+    // own. A long task still finds the whole 14 ms span under the tabs.
+    assert.deepEqual(details(), [
+      ["playlist/[id]", 12, 7, 5, undefined, 12],
+      ["(tabs)", 14, 2, 5, undefined, 7],
+    ]);
   } finally {
     performance.now = realNow;
     await act(() => renderer?.unmount());

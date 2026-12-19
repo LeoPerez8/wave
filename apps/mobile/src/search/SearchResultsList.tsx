@@ -1,14 +1,14 @@
 import { useLocalisation } from "@/localisation/localisation";
 import { formatNumber, type QueueContext, type GeniusLyricsHit, type SearchKind } from "@wave/core";
 import { memo, useCallback, useLayoutEffect, useMemo, useRef } from "react";
-import { View } from "react-native";
+import { useWindowDimensions, View } from "react-native";
 
 import { artworkUri } from "@wave/client/artworkUri";
 import { AlbumCardRow } from "@/catalog/cards/AlbumCard";
 import { ArtistCardRow } from "@/catalog/cards/ArtistCard";
 import { PlaylistCardRow } from "@/catalog/cards/PlaylistCard";
 import { CatalogLine, SECTION_HEAD } from "@/catalog/CatalogLine";
-import { CELL, grid } from "@/catalog/grid";
+import { CELL, grid, lyricRowHeight } from "@/catalog/grid";
 import { NameRow } from "@/catalog/NameRow";
 import { SKELETON_ROWS, TrackSkeletons } from "@/catalog/Skeletons";
 import { useChromeInset } from "@/chrome/chrome";
@@ -24,7 +24,8 @@ import {
   openPlaylistActions,
 } from "@/playback/ActionsMenu";
 
-import { GeniusLyricResultRow, LYRIC_ROW_HEIGHT, LyricResultRow } from "./LyricResultRows";
+import { GeniusLyricResultRow, LyricResultRow } from "./LyricResultRows";
+import { playFromLyricLine } from "./playFromLyricLine";
 import { songOf, tapResultRow, ytAlbumHead } from "./resultTap";
 import type { ResultRow } from "./rows";
 import type { SearchHit } from "./searchIndex";
@@ -46,8 +47,9 @@ const SEARCH_CONTEXT: QueueContext = { kind: "search", id: null };
 const HEIGHT: Readonly<Record<ResultRow["type"], number>> = {
   // A result section's head is a label head: 40dp lead-in, its catalog line, 8dp over its group.
   heading: SECTION_HEAD,
-  lyric: LYRIC_ROW_HEIGHT,
-  geniusLyric: LYRIC_ROW_HEIGHT,
+  // Lyric rows grow with the font scale (`lyricRowHeight`); this is their height at scale 1.
+  lyric: lyricRowHeight(1),
+  geniusLyric: lyricRowHeight(1),
   geniusState: CELL * 6,
   moreLyrics: CELL * 6,
   hit: grid.row,
@@ -69,10 +71,13 @@ const ignore = (): void => undefined;
 
 const keyExtractor = (row: ResultRow): string => row.key;
 const itemType = (row: ResultRow): ResultRow["type"] => row.type;
-const itemSize = (row: ResultRow): number | undefined =>
+/** A row's fixed height at [fontScale]; notes size to their text. */
+const itemSize = (row: ResultRow, fontScale: number): number | undefined =>
   row.type === "note" || row.type === "capped" || row.type === "geniusState"
     ? undefined
-    : HEIGHT[row.type];
+    : row.type === "lyric" || row.type === "geniusLyric"
+      ? lyricRowHeight(fontScale)
+      : HEIGHT[row.type];
 
 /** A song result as a song card's row: its 4dp cover, "Song · " before its artist. */
 const SONG_CARD = { leading: { kind: "cover" }, kindLine: true } as const;
@@ -201,7 +206,17 @@ const ResultSlot = memo(
           </View>
         );
       case "lyric":
-        return <LyricResultRow hit={item.hit} selecting={selecting} onPress={tap} />;
+        return (
+          <LyricResultRow
+            hit={item.hit}
+            selecting={selecting}
+            onPress={tap}
+            onPlayFrom={(timeMs) => {
+              onOpen();
+              void playFromLyricLine(item.hit, timeMs);
+            }}
+          />
+        );
       case "geniusLyric":
         return (
           <GeniusLyricResultRow
@@ -371,6 +386,8 @@ export const SearchResultsList = memo(function SearchResultsList({
 }: Props) {
   const { language } = useLocalisation();
   const bottomInset = useChromeInset();
+  const { fontScale } = useWindowDimensions();
+  const slotSize = useCallback((row: ResultRow) => itemSize(row, fontScale), [fontScale]);
   const { selecting, isChecked, toggle } = selection;
   const start = useCurrentAction(selection.start);
   const rowSelection = useMemo(
@@ -414,7 +431,7 @@ export const SearchResultsList = memo(function SearchResultsList({
         context={SEARCH_CONTEXT}
         renderSlot={renderSlot}
         slotType={itemType}
-        slotSize={itemSize}
+        slotSize={slotSize}
         extraData={rowState}
         selection={rowSelection}
         onPlay={play}

@@ -2,8 +2,8 @@
  * Home's all-time listening reads (#312) against a growing history: before,
  * the whole history (Recently Played and Most Played grouped every play,
  * the overview summed every song's listening, all-time album and artist
- * rankings summed every counted play); after, the play totals the triggers
- * of migration 0023 keep (`play_totals`). Checks that both give the same
+ * rankings summed every counted play); after, each song's totals the triggers
+ * of migration 0086 keep (`song_totals`, #2471; `play_totals` of 0023 before). Checks that both give the same
  * result at every size, then prints, per size and read, the statements run,
  * the rows they returned and the median time, and each statement's plan once.
  * Then the cost the totals add: recording a play (start, progress, end), a
@@ -36,9 +36,9 @@ import {
   recordPlay,
   updatePlay,
 } from "@wave/client/db/playHistory";
-import { listeningSums, playTotalsDrift } from "@wave/client/db/playTotals";
+import { listeningSums, songTotalsDrift } from "@wave/client/db/playTotals";
 import * as schema from "@wave/client/db/schema";
-import { creditedPlayTotals, songListening } from "@wave/client/db/stats";
+import { creditedPlayTotals, songListening, summedCreditedPlayTotals } from "@wave/client/db/stats";
 import {
   addHistory,
   migrateTestDatabase,
@@ -102,39 +102,19 @@ const mostPlayedBefore = (db: TestDatabase) => {
 const byCredit = (rows: readonly CreditedPlayTotals[]) =>
   rows.toSorted(
     (a, b) =>
-      a.albumId - b.albumId || a.artistId - b.artistId || Number(a.primary) - Number(b.primary),
+      (a.albumId ?? 0) - (b.albumId ?? 0) ||
+      a.artistId - b.artistId ||
+      Number(a.primary) - Number(b.primary),
   );
 
 const allTime = statsWindow("all", now);
 
-/** c9fa645's `creditedPlayTotals` for all time: every counted play up to now, a correlated subquery per row. */
+/**
+ * `creditedPlayTotals` for all time summed from every counted play, as a window does (#2471:
+ * by song; c9fa645 summed by file).
+ */
 const creditedBefore = (db: TestDatabase): CreditedPlayTotals[] =>
-  db
-    .all<Omit<CreditedPlayTotals, "primary"> & { primary: number }>(
-      sql`WITH plays AS (
-        SELECT play_events.track_id AS track_id, max(play_events.album_id) AS album_id,
-          count(*) AS plays, sum(play_events.listened_ms) AS listened,
-          max(play_events.started_at) AS latest
-        FROM play_events WHERE play_events.counted = 1 AND play_events.started_at <= ${now}
-        GROUP BY play_events.track_id
-      ), credited AS (
-        SELECT track_id, artist_id, position FROM track_artists
-        UNION ALL
-        SELECT track_id, artist_id, position FROM deleted_track_artists)
-      SELECT albums.id AS "albumId", albums.title_sort AS "albumSort",
-        artists.id AS "artistId", artists.sort AS "artistSort",
-        credited.position = (SELECT min(first.position) FROM credited AS first
-          WHERE first.track_id = plays.track_id) AS "primary",
-        sum(plays.plays) AS "countedPlays", sum(plays.listened) AS "listenedMs",
-        max(plays.latest) AS "latestPlayAt"
-      FROM plays
-      LEFT JOIN tracks ON tracks.id = plays.track_id
-      JOIN albums ON albums.id = coalesce(tracks.album_id, plays.album_id)
-      JOIN credited ON credited.track_id = plays.track_id
-      JOIN artists ON artists.id = credited.artist_id
-      GROUP BY albums.id, artists.id, "primary"`,
-    )
-    .map((row) => ({ ...row, primary: row.primary === 1 }));
+  summedCreditedPlayTotals(db, { from: Number.MIN_SAFE_INTEGER, to: now });
 
 type Pair = {
   readonly before: (db: TestDatabase) => unknown;
@@ -185,7 +165,7 @@ const READS: Record<string, Pair> = {
   },
 };
 
-const count = (db: TestDatabase, table: "tracks" | "play_events" | "play_totals") =>
+const count = (db: TestDatabase, table: "tracks" | "play_events" | "song_totals") =>
   db.get<{ n: number }>(sql.raw(`SELECT count(*) AS n FROM ${table}`)).n;
 
 const print = (line: object) => console.log(JSON.stringify(line));
@@ -211,7 +191,7 @@ const measureReads = (db: TestDatabase, label: string, plansShown: Set<string>) 
         which,
         libraryTracks: count(db, "tracks"),
         playEvents: count(db, "play_events"),
-        playedTracks: count(db, "play_totals"),
+        playedTracks: count(db, "song_totals"),
         statements: queries.length,
         rowsReturned: queries.reduce((sum, query) => sum + query.rows, 0),
         ...timeRuns(() => pair[which](db), RUNS),
@@ -240,7 +220,7 @@ for (const level of LEVELS) {
   for (; added < level; added++) addHistory(db, { artist: `Artist ${added + 1}`, ...PER_ARTIST });
   measureReads(db, "many albums", plansShown);
 }
-assert.deepEqual(playTotalsDrift(db), []);
+assert.deepEqual(songTotalsDrift(db), []);
 
 // Recently Played's worst case: every artist's songs on one album, so the
 // shelf can't fill and reads every played song, a page at a time.
@@ -271,8 +251,8 @@ const writer = async (triggers: boolean) => {
   for (let artist = 0; artist < 10; artist++)
     addHistory(library, { artist: `Artist ${artist + 1}`, ...PER_ARTIST });
   if (!triggers)
-    for (const trigger of ["insert", "grow", "change", "delete"])
-      library.run(sql.raw(`DROP TRIGGER play_totals_${trigger}`));
+    for (const trigger of ["insert", "change", "delete"])
+      library.run(sql.raw(`DROP TRIGGER song_totals_${trigger}`));
   const tracks = library
     .select({ id: schema.tracks.id })
     .from(schema.tracks)
@@ -316,7 +296,7 @@ for (const write of ["play", "import"] as const) {
     });
   }
 }
-assert.deepEqual(playTotalsDrift(writers[0]!.library), []);
+assert.deepEqual(songTotalsDrift(writers[0]!.library), []);
 
 // The migration's one-time backfill, on a database as 0022 left it.
 const upgrading = await openTestDatabase({ through: "0022_playlist_revisions" });
@@ -326,9 +306,9 @@ const started = performance.now();
 await migrateTestDatabase(upgrading);
 print({
   kind: "migrate",
-  migration: "0023_play_totals",
+  migration: "0023_play_totals to 0086_songs",
   playEvents: count(upgrading, "play_events"),
-  playedTracks: count(upgrading, "play_totals"),
+  playedTracks: count(upgrading, "song_totals"),
   ms: Number((performance.now() - started).toFixed(2)),
 });
-assert.deepEqual(playTotalsDrift(upgrading), []);
+assert.deepEqual(songTotalsDrift(upgrading), []);

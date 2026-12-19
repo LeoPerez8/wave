@@ -15,20 +15,7 @@ import type { PlaylistSong } from "./playlistEntries.ts";
 import type { YtAlbumSong } from "./ytDiscover.ts";
 import { libraryFinderSteps, type LibrarySongKey, type YtSong } from "./ytMusic.ts";
 
-/**
- * A YT Music song the owner streamed before streamed plays were recorded: the
- * old per-video counter (`streamed_songs`). That history isn't imported, so
- * it only says the song is known.
- */
-export interface StreamedSong {
-  readonly song: YtAlbumSong;
-  /** How many times it was streamed. */
-  readonly plays: number;
-  /** When it was first streamed (ms since the epoch). */
-  readonly firstPlayedAt: number;
-}
-
-/** A YT Music song's recorded plays: one video under one recording key (`streamed_totals`). */
+/** A YT Music song's recorded plays: one streamed song (#2471), by the video it was last streamed as. */
 export interface StreamedPlays {
   readonly song: YtAlbumSong;
   /** Core's `recordingKey` of its plays, null when they have none. */
@@ -57,9 +44,7 @@ export interface MixKnownSources<L extends LibrarySongKey> {
   readonly library: readonly L[];
   /** The recording key (Core's `recordingKey`) of every song ever played. */
   readonly playedRecordingKeys: readonly string[];
-  /** The old per-video counter, from before streamed plays were recorded. */
-  readonly streamed: readonly StreamedSong[];
-  /** The songs streamed since, from the play history: one per video and recording key. */
+  /** The songs streamed, from the play history: one per video and recording key. */
   readonly streamedPlays?: readonly StreamedPlays[];
   /** The playlists' entries other than Library songs (those are the Library's). */
   readonly playlisted: readonly MixPlaylistEntry[];
@@ -130,7 +115,7 @@ export type MixKnownPlayed = (song: Pick<YtSong, "title" | "artists" | "album">)
 /**
  * The videos the owner streamed or put in a playlist, and the finder of the
  * unsearched entries and those videos (`mixKnownVideosSteps`): rebuilt only
- * when the streamed songs, streamed plays or playlists change.
+ * when the streamed plays or playlists change.
  */
 export interface MixKnownVideos {
   readonly byVideo: ReadonlyMap<
@@ -166,7 +151,7 @@ export function* mixKnownPlayedSteps(
 
 /** The videos streamed and playlisted, by video, and the finder of them and of the unsearched entries. */
 export function* mixKnownVideosSteps(
-  sources: Pick<MixKnownSources<LibrarySongKey>, "streamed" | "streamedPlays" | "playlisted">,
+  sources: Pick<MixKnownSources<LibrarySongKey>, "streamedPlays" | "playlisted">,
 ): Generator<void, MixKnownVideos> {
   const byVideo = new Map<string, { song: YtAlbumSong; plays: number; addedAt: number }>();
   const libraryVideos = new Set<string>();
@@ -179,10 +164,6 @@ export function* mixKnownVideosSteps(
       addedAt: Math.max(before?.addedAt ?? addedAt, addedAt),
     });
   };
-  for (const streamed of sources.streamed) {
-    note(streamed.song, streamed.plays, streamed.firstPlayedAt);
-    yield;
-  }
   for (const streamed of sources.streamedPlays ?? []) {
     if (streamed.inLibrary === true) libraryVideos.add(streamed.song.videoId);
     else note(streamed.song, streamed.plays, streamed.firstPlayedAt);

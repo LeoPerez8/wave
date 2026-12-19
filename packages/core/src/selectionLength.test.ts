@@ -1,0 +1,150 @@
+import assert from "node:assert/strict";
+import { describe, test } from "node:test";
+
+import {
+  catalogueOf,
+  createLibraryLengths,
+  listLength,
+  NO_LENGTH,
+  selectionHeading as headingOf,
+  songLength,
+  sumLengths,
+  UNKNOWN_LENGTH,
+} from "./index.ts";
+
+const MIN = 60_000;
+const en = catalogueOf("en").library;
+const pt = catalogueOf("pt-BR").library;
+
+describe("selection length", () => {
+  test("sums the songs' lengths", () => {
+    const length = sumLengths([songLength(4 * MIN), songLength(27 * MIN)]);
+    assert.deepEqual(length, { ms: 31 * MIN, partial: false });
+  });
+
+  test("a song without a length (none, 0, not a number) makes it partial", () => {
+    for (const unknown of [null, undefined, 0, -5, Number.NaN]) {
+      const length = sumLengths([songLength(31 * MIN), songLength(unknown)]);
+      assert.deepEqual(length, { ms: 31 * MIN, partial: true });
+    }
+  });
+
+  test("a list with songs of unknown length is partial; an item with none known adds nothing", () => {
+    assert.deepEqual(listLength(10 * MIN, 0), { ms: 10 * MIN, partial: false });
+    assert.deepEqual(listLength(10 * MIN, 2), { ms: 10 * MIN, partial: true });
+    assert.deepEqual(sumLengths([listLength(10 * MIN, 0), UNKNOWN_LENGTH]), {
+      ms: 10 * MIN,
+      partial: true,
+    });
+    assert.deepEqual(sumLengths([]), NO_LENGTH);
+  });
+});
+
+describe("selectionHeading", () => {
+  // Spaces inside the count and inside the length don't break (see the test below); read plainly here.
+  const plain = (heading: { text: string; label: string }) => ({
+    ...heading,
+    text: heading.text.replaceAll("\u00a0", " "),
+  });
+  const selectionHeading = (...args: Parameters<typeof headingOf>) => plain(headingOf(...args));
+
+  test("adds the length to the count, shown and read", () => {
+    const heading = selectionHeading("8 selected", songLength(31 * MIN), en);
+    assert.deepEqual(heading, { text: "8 selected · 31 min", label: "8 selected, 31 minutes" });
+  });
+
+  test("a narrow heading wraps before the dot and never parts a length from its unit", () => {
+    const length = sumLengths([songLength(102 * MIN), songLength(null)]);
+    const { text } = headingOf("27 selecionadas", length, pt);
+    assert.equal(text, "27 selecionadas \u00b7\u00a0pelo menos 1\u00a0h 42\u00a0min");
+    assert.equal(
+      headingOf("8 selected", songLength(4 * MIN), en).text,
+      "8 selected \u00b7\u00a04\u00a0min",
+    );
+    // The count may wrap at its space: a long count breaks between number and word, not mid-word.
+    assert.equal(headingOf("1.234 selecionadas", NO_LENGTH, pt).text, "1.234 selecionadas");
+  });
+
+  test("reads hours from an hour up", () => {
+    const length = songLength(2 * 60 * MIN + 14 * MIN);
+    assert.deepEqual(selectionHeading("3 albums", length, en), {
+      text: "3 albums · 2 h 14 min",
+      label: "3 albums, 2 hours 14 minutes",
+    });
+    assert.deepEqual(selectionHeading("1 album", songLength(60 * MIN), en), {
+      text: "1 album · 1 h",
+      label: "1 album, 1 hour",
+    });
+    assert.deepEqual(selectionHeading("3 álbuns", length, pt), {
+      text: "3 álbuns · 2 h 14 min",
+      label: "3 álbuns, 2 horas e 14 minutos",
+    });
+  });
+
+  test("says at least when a song's length is unknown", () => {
+    const length = sumLengths([songLength(31 * MIN), songLength(null)]);
+    assert.deepEqual(selectionHeading("8 selected", length, en), {
+      text: "8 selected · at least 31 min",
+      label: "8 selected, at least 31 minutes",
+    });
+    assert.deepEqual(selectionHeading("8 selecionadas", length, pt), {
+      text: "8 selecionadas · pelo menos 31 min",
+      label: "8 selecionadas, pelo menos 31 minutos",
+    });
+  });
+
+  test("is the count alone when no length is known", () => {
+    assert.deepEqual(selectionHeading("2 selected", UNKNOWN_LENGTH, en), {
+      text: "2 selected",
+      label: "2 selected",
+    });
+    assert.deepEqual(selectionHeading("2 selected", NO_LENGTH, en), {
+      text: "2 selected",
+      label: "2 selected",
+    });
+  });
+});
+
+describe("createLibraryLengths", () => {
+  const song = (
+    durationMs: number,
+    albumId: number,
+    artistIds: readonly number[],
+    genre: string | null,
+  ) => ({ durationMs, albumId, artistIds, genre });
+  const rows = {
+    songs: [
+      song(3 * MIN, 1, [10], "Rock"),
+      song(4 * MIN, 1, [10, 11], "Rock"),
+      song(0, 2, [11], "Pop"),
+      song(5 * MIN, 3, [12], null),
+    ],
+    // Album 3 is credited to artist 10, whose songs on it are theirs too.
+    albums: [
+      { id: 1, albumArtistIds: [10] },
+      { id: 2, albumArtistIds: [11] },
+      { id: 3, albumArtistIds: [12, 10] },
+    ],
+  };
+
+  test("sums an album's, an artist's and a genre's songs", () => {
+    const lengths = createLibraryLengths(rows);
+    assert.deepEqual(lengths.album(1), { ms: 7 * MIN, partial: false });
+    assert.deepEqual(lengths.artist(10), { ms: 12 * MIN, partial: false });
+    assert.deepEqual(lengths.genre("Rock"), { ms: 7 * MIN, partial: false });
+  });
+
+  test("a song read as 0 makes its album, artists and genre partial", () => {
+    const lengths = createLibraryLengths(rows);
+    assert.deepEqual(lengths.album(2), { ms: 0, partial: true });
+    assert.deepEqual(lengths.artist(11), { ms: 4 * MIN, partial: true });
+    assert.deepEqual(lengths.genre("Pop"), { ms: 0, partial: true });
+  });
+
+  test("is undefined for what the rows don't hold", () => {
+    const lengths = createLibraryLengths(rows);
+    assert.equal(lengths.album(99), undefined);
+    assert.equal(lengths.artist(99), undefined);
+    assert.equal(lengths.genre("Jazz"), undefined);
+  });
+});

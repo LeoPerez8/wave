@@ -36,6 +36,7 @@ const lyricHits = (count: number): LocalLyricsHit[] =>
     source: "library",
     song: { id: index + 1, title: `Song ${index + 1}`, artist: "Artist" } as SongRow,
     line: "Trem bala",
+    timeMs: null,
     ranges: [
       { start: 0, end: 4 },
       { start: 5, end: 9 },
@@ -181,6 +182,7 @@ describe("Search lyric section", () => {
       source: "library",
       song: original,
       line: "I can wait for you at the bottom",
+      timeMs: null,
       ranges: [{ start: 0, end: 32 }],
     };
     const local = resultRows(
@@ -410,6 +412,7 @@ describe("Search lyric section", () => {
       source: "stream",
       song,
       line: "remembered lyric",
+      timeMs: null,
       ranges: [{ start: 0, end: 10 }],
     } as const;
     const rows = resultRows(

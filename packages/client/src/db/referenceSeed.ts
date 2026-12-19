@@ -31,7 +31,7 @@ import { saveFollowReleases } from "./followReleases.ts";
 import { saveFollow } from "./follows.ts";
 import { ensureDefaultRoot, linkEntries, markScanned } from "./libraryQueries.ts";
 import migrations from "./migrations.ts";
-import { noteStreamedSong } from "./mixKnown.ts";
+import { importStream } from "./streamedCounter.ts";
 import { savePlayback } from "./playback.ts";
 import { endPlay, recordPlay, setFavorites } from "./playHistory.ts";
 import { createPlaylist } from "./playlists.ts";
@@ -53,6 +53,12 @@ export interface ReferenceSize {
   readonly plays: number;
   readonly follows: number;
   readonly favorites: number;
+  /**
+   * Of [favorites], how many no play reaches, so Favorites under Last played has a Never played
+   * group (#2407): the songs the seed's listening favours least, their plays moved to the one it
+   * favours most. None when unset, which leaves the seed as it was.
+   */
+  readonly unplayedFavorites?: number;
   /**
    * Releases each followed artist has out, cached as a Follows check leaves them: one of the
    * artist's Library albums, the others matched on YT Music.
@@ -137,7 +143,7 @@ export interface ReferenceCatalogue {
   readonly playlists: readonly SeedPlaylist[];
   /** Plays as offsets before the seed's time, oldest first. */
   readonly plays: readonly SeedPlay[];
-  /** Videos known only as songs streamed once (`noteStreamedSong`). */
+  /** Videos known only as songs streamed once (`importStream`). */
   readonly notedVideos: readonly number[];
   readonly favorites: readonly number[];
   readonly follows: readonly string[];
@@ -559,11 +565,16 @@ export const referenceCatalogue = (size: ReferenceSize = REFERENCE_SIZE): Refere
 
   // A year of listening, favouring some songs, a fifth of it streamed.
   const favourite = Array.from({ length: size.songs }, (_, i) => (i * 7_919) % size.songs);
+  const favoriteCount = Math.min(size.favorites, size.songs);
+  const unplayedCount = Math.min(size.unplayedFavorites ?? 0, favoriteCount);
+  const unplayed = favourite.slice(size.songs - unplayedCount);
+  const unplayedSet = new Set(unplayed);
+  const listened = (song: number): number => (unplayedSet.has(song) ? favourite[0]! : song);
   const plays = Array.from({ length: size.plays }, (_, k): SeedPlay => {
     const streamed = k < streamedPlays;
     const target: SeedEntry = streamed
       ? { source: "stream", video: playlistVideos + (k % Math.max(1, playedVideos)) }
-      : { source: "library", song: favourite[Math.floor(size.songs * next() ** 3)]! };
+      : { source: "library", song: listened(favourite[Math.floor(size.songs * next() ** 3)]!) };
     const durationMs = streamed
       ? (videos[target.source === "stream" ? target.video : 0]!.durationMs ?? 200_000)
       : songs[target.source === "library" ? target.song : 0]!.durationMs;
@@ -599,21 +610,25 @@ export const referenceCatalogue = (size: ReferenceSize = REFERENCE_SIZE): Refere
     playlists,
     plays,
     notedVideos: Array.from({ length: notedVideos }, (_, i) => playlistVideos + playedVideos + i),
-    favorites: Array.from(
-      { length: Math.min(size.favorites, size.songs) },
-      (_, i) => favourite[i]!,
-    ),
+    favorites: [
+      ...Array.from({ length: favoriteCount - unplayedCount }, (_, i) => favourite[i]!),
+      ...unplayed,
+    ],
     follows,
     releases,
     queue: Array.from({ length: queueSize }, (_, i) => i),
   };
 };
 
-/** What the scanner reports for [song]'s file under [root], as the scan saves it. */
+/**
+ * What the scanner reports for [song]'s file under [root], as the scan saves it; [hasLyrics]
+ * when a sidecar `.lrc` sits beside it (`seed.ts --lyrics`).
+ */
 export const scannedTrack = (
   song: SeedSong,
   root: string,
   facts: { readonly sizeBytes: number; readonly modifiedAt: number },
+  hasLyrics = false,
 ): IndexedTrack => ({
   // The scan's `toIndexedTrack`, on what the tag reader reads from the file.
   ...normalizeTrack({
@@ -634,7 +649,7 @@ export const scannedTrack = (
   sampleRate: SAMPLE_RATE,
   bitrateKbps: SEED_BITRATE_KBPS,
   artworkHash: null,
-  hasLyrics: false,
+  hasLyrics,
   explicit: explicitFromAdvisory(null),
   loudness: gainTags({}),
   isrc: isrcFromTag(null),
@@ -660,16 +675,18 @@ export interface SeedOptions {
   readonly now: number;
   /** The default scan root; [root] when absent. */
   readonly scanRoot?: string;
+  /** Every song has a sidecar `.lrc`, not yet read into the lyrics Search index. */
+  readonly lyrics?: boolean;
 }
 
 /** Writes [catalogue] into [db] through the store, as a scan and a year of use would. */
 export const seedReferenceLibrary = (
   db: LibraryDatabase,
   catalogue: ReferenceCatalogue,
-  { root, facts, now, scanRoot = root }: SeedOptions,
+  { root, facts, now, scanRoot = root, lyrics = false }: SeedOptions,
 ): void => {
   const splits = creditSplits();
-  const tracks = catalogue.songs.map((song) => scannedTrack(song, root, facts(song)));
+  const tracks = catalogue.songs.map((song) => scannedTrack(song, root, facts(song), lyrics));
   const addedAt = now - 400 * DAY_MS;
   for (let i = 0; i < tracks.length; i += 100)
     saveBatch(db, splits, tracks.slice(i, i + 100), [], [], addedAt, { linkEntries: false });
@@ -715,12 +732,11 @@ export const seedReferenceLibrary = (
       counted: seedPlay.completed || seedPlay.listenedMs >= 30_000,
       source: "phone",
     };
-    if (video !== null) noteStreamedSong(db, video, startedAt);
     last = { id: recordPlay(db, play, false, video ?? undefined), play };
   }
   if (last !== null) endPlay(db, last.id, last.play);
   for (const index of catalogue.notedVideos)
-    noteStreamedSong(db, catalogue.videos[index]!, now - DAY_MS - (index % 300) * DAY_MS);
+    importStream(db, catalogue.videos[index]!, now - DAY_MS - (index % 300) * DAY_MS);
 
   setFavorites(db, catalogue.favorites.map(trackId), true, now - DAY_MS);
   catalogue.follows.forEach((name, i) => saveFollow(db, { name }, "releases", now - i * DAY_MS));

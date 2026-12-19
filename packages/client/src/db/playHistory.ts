@@ -11,28 +11,37 @@ import {
   rankMostPlayed,
   recentlyPlayedAlbums,
   parseTrackId,
-  readPlaylistEntrySong,
   recordingKey,
+  snapshotSongVideoId,
   ytSongArtist,
   type MixedSong,
   type YtAlbumSong,
   type PlayEvent,
   UNKNOWN_SONG_TITLE,
 } from "@wave/core";
-import { and, desc, eq, gt, inArray, isNotNull, isNull, max, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, isNull, max, sql } from "drizzle-orm";
 
 import type { AlbumRow, SongRow } from "../types.ts";
 import { settlePlayWrite } from "./keptPlayTotals.ts";
 import type { LibraryDatabase } from "./database.ts";
 import { removeDislikes } from "./dislikes.ts";
 import * as schema from "./schema.ts";
-import { playRecordingKey, stamped } from "./sync.ts";
+import { selectStreamedFavorites } from "./favoritesWithoutFile.ts";
+import {
+  linkToSong,
+  songFileSql,
+  songOfTrack,
+  songsOfTracks,
+  songVideoSql,
+  streamCandidate,
+} from "./songs.ts";
+import { starSongs } from "./stars.ts";
+import { playRecordingKey } from "./sync.ts";
 import { selectAlbums } from "./albums.ts";
 import { streamedSongsOf } from "./streamedSongs.ts";
 import {
   recentlyPlayedEntities,
   streamedListeningTotals,
-  type StreamedListeningTotal,
   type PlayedAlbum,
 } from "./playedEntities.ts";
 import {
@@ -124,22 +133,32 @@ export const recordPlay = (
             .where(eq(tracks.id, Number(play.trackId)))
             .get()
         : undefined;
+    const streamedKey =
+      videoId === null
+        ? null
+        : recordingKey({
+            title: streamedSong!.title,
+            album: streamedSong!.album,
+            albumArtist: streamedSong!.artists[0] ?? "",
+            discNumber: null,
+            trackNumber: null,
+          });
+    // The play's song: its file's, or the one its stream links to (Core's rules).
+    const songId =
+      videoId === null
+        ? songOfTrack(tx, Number(play.trackId))
+        : (() => {
+            const { candidate, credit } = streamCandidate(streamedSong!, streamedKey);
+            return linkToSong(tx, candidate, credit).songId;
+          })();
     const id = tx
       .insert(playEvents)
       .values({
         trackId: videoId === null ? Number(play.trackId) : null,
         videoId,
         streamedSong: videoId === null ? null : streamedSong,
-        recordingKey:
-          videoId === null
-            ? playRecordingKey(Number(play.trackId))
-            : recordingKey({
-                title: streamedSong!.title,
-                album: streamedSong!.album,
-                albumArtist: streamedSong!.artists[0] ?? "",
-                discNumber: null,
-                trackNumber: null,
-              }),
+        songId,
+        recordingKey: videoId === null ? playRecordingKey(Number(play.trackId)) : streamedKey,
         startedAt: play.startedAt,
         snapshot:
           videoId !== null
@@ -252,7 +271,7 @@ const recentlyAddedAlbums = (db: LibraryDatabase, scope: TrackScope, limit = SHE
 /**
  * Albums of the songs played, the latest played first (Core's
  * `recentlyPlayedAlbums`): played songs read by their latest play through
- * `play_totals`, a page at a time, until the page settles the list. The
+ * `song_totals`, a page at a time, until the page settles the list. The
  * desktop's Recently played and its See all; the phone's shelf shows where
  * the owner played from instead (`recentlyPlayedEntries`).
  */
@@ -267,105 +286,86 @@ export const recentlyPlayedAlbumShelf = (
     : recentlyPlayedEntities(db, local, limit, streamedListeningTotals(db));
 };
 
-/** Recently played's Library albums, before the streamed songs are merged in. */
+/** Recently played's Library albums (its songs' files'), before the streamed songs are merged in. */
 const recentlyPlayedLocal = (db: LibraryDatabase, scope: TrackScope, limit: number): AlbumRow[] => {
-  const { playTotals, tracks } = schema;
   for (let page = Math.min(limit, SHELF) * PAGE_GROWTH; ; page *= PAGE_GROWTH) {
-    const songs = db
-      .select({ albumId: tracks.albumId, lastPlayedAt: playTotals.lastPlayedAt })
-      .from(playTotals)
-      .innerJoin(tracks, eq(playTotals.trackId, tracks.id))
-      .orderBy(desc(playTotals.lastPlayedAt))
-      .limit(page)
-      .all();
-    const ids = recentlyPlayedAlbums(songs, limit, songs.length < page);
+    const read = db.all<{ albumId: number | null; lastPlayedAt: number }>(
+      sql`WITH latest AS (
+          SELECT song_id, last_played_at FROM song_totals ORDER BY last_played_at DESC LIMIT ${page})
+        SELECT tracks.album_id AS "albumId", latest.last_played_at AS "lastPlayedAt" FROM latest
+        LEFT JOIN tracks ON tracks.id = ${songFileSql(sql`latest.song_id`)}
+        ORDER BY latest.last_played_at DESC`,
+    );
+    const songs = read.flatMap((song) =>
+      song.albumId === null ? [] : [{ albumId: song.albumId, lastPlayedAt: song.lastPlayedAt }],
+    );
+    const ids = recentlyPlayedAlbums(songs, limit, read.length < page);
     if (ids !== null) return albumsInOrder(db, ids, scope);
   }
 };
 
+/** A song of Most played as `song_totals` ranks it, and what it shows as. */
+interface MostPlayedSong {
+  readonly songId: number;
+  readonly countedPlays: number;
+  readonly lastCountedAt: number | null;
+  readonly trackId: number | null;
+  readonly videoId: string | null;
+  /** 1 when its file is on this phone (SQLite's boolean), else 0 or null. */
+  readonly onDevice: number | null;
+}
+
 /**
- * Songs by counted plays, then by their latest counted play (Core's
- * `rankMostPlayed`): the top of `play_totals`, read in that order until the
- * list is full, with every streamed song's kept totals (`streamed_totals`),
- * which count for the Library song they are now (`streamedTrack`). With
- * [scope] "files", only songs with a file: no streamed song of its own.
+ * Songs by counted plays, then by their latest counted play (Core's `rankMostPlayed`): the top
+ * of `song_totals`, every play of a song counted once (its files, past and present, and its
+ * streams), read in that order until the list is full. A song shows as its file, else (in the
+ * Library's scope) its stream, else as its song keeps it, which a tap searches YouTube Music
+ * for (#2472). With [scope] "files", only songs with a file.
  */
-const mostPlayedRead = (
-  db: LibraryDatabase,
-  scope: TrackScope,
-  streams: readonly StreamedListeningTotal[],
-) => {
-  const { playTotals, tracks, artists, albums, artwork } = schema;
-  const top = db
-    .select({
-      ...songColumns,
-      countedPlays: playTotals.countedPlays,
-      lastCountedAt: playTotals.lastCountedAt,
-    })
-    .from(playTotals)
-    .innerJoin(tracks, inScope(eq(playTotals.trackId, tracks.id), scope))
-    .innerJoin(artists, eq(tracks.artistId, artists.id))
-    .innerJoin(albums, eq(tracks.albumId, albums.id))
-    .leftJoin(artwork, eq(tracks.artworkHash, artwork.hash))
-    .where(gt(playTotals.countedPlays, 0))
-    .orderBy(
-      desc(playTotals.countedPlays),
-      desc(playTotals.lastCountedAt),
-      desc(playTotals.trackId),
-    )
-    .limit(LIST)
-    .all();
-  const streamed = streams
-    .filter((entry) => entry.countedPlays > 0)
-    .map((entry) => ({
-      ...entry,
-      lastCountedAt: entry.latestPlayAt,
-    }));
-  const listed = new Set(top.map((song) => song.id));
-  const counted = [
-    ...new Set(streamed.flatMap(({ trackId }) => (trackId === null ? [] : [trackId]))),
-  ];
-  // The songs streamed plays count for, in [scope], with their files' own plays.
-  const credited =
-    counted.length === 0
+const mostPlayedRead = (db: LibraryDatabase, scope: TrackScope) => {
+  let top: MostPlayedSong[] = [];
+  for (let page = LIST; ; page *= PAGE_GROWTH) {
+    // A full tie goes to the latest song, as to the latest added file (`rankMostPlayed`).
+    const read = db.all<MostPlayedSong>(
+      sql`WITH top AS (
+          SELECT song_id, counted_plays, last_counted_at FROM song_totals
+          WHERE counted_plays > 0 ORDER BY counted_plays DESC, last_counted_at DESC, song_id DESC LIMIT ${page}),
+        shown AS (SELECT top.*, ${songFileSql(sql`top.song_id`)} AS track_id FROM top)
+        SELECT song_id AS "songId", counted_plays AS "countedPlays",
+          last_counted_at AS "lastCountedAt", track_id AS "trackId",
+          CASE WHEN track_id IS NULL THEN ${songVideoSql(sql`shown.song_id`)} END AS "videoId",
+          (SELECT tracks.path IS NOT NULL FROM tracks WHERE tracks.id = shown.track_id)
+            AS "onDevice"
+        FROM shown`,
+    );
+    top = read.filter((song) =>
+      song.trackId !== null ? scope === "library" || song.onDevice === 1 : scope === "library",
+    );
+    if (top.length >= LIST || read.length < page) break;
+  }
+  const files = top.flatMap((song) => (song.trackId === null ? [] : [song.trackId]));
+  const rows = new Map<number, SongRow>(
+    (files.length === 0
       ? []
-      : db
-          .select({
-            id: tracks.id,
-            countedPlays: sql<number>`coalesce(${playTotals.countedPlays}, 0)`,
-            lastCountedAt: playTotals.lastCountedAt,
-          })
-          .from(tracks)
-          .leftJoin(playTotals, eq(playTotals.trackId, tracks.id))
-          .where(
-            and(
-              sql`${tracks.id} IN (SELECT value FROM json_each(${JSON.stringify(counted)}))`,
-              scope === "files" ? isNotNull(tracks.path) : undefined,
-            ),
-          )
-          .all();
-  const inScopeIds = new Set([...listed, ...credited.map((song) => song.id)]);
+      : songRows(
+          db,
+          scope,
+          sql`WHERE tracks.id IN (SELECT value FROM json_each(${JSON.stringify(files)}))`,
+        )
+    ).map((row) => [row.id, row]),
+  );
   const ranked = rankMostPlayed(
-    [...top, ...credited.filter((song) => !listed.has(song.id))],
-    streamed.filter(({ trackId }) =>
-      trackId === null ? scope === "library" : inScopeIds.has(trackId),
+    top.flatMap((song) =>
+      song.trackId !== null && rows.has(song.trackId) ? [{ ...song, id: song.trackId }] : [],
+    ),
+    // A song with neither file nor video shows as its song keeps it (Core's `snapshotSongVideoId`).
+    top.flatMap((song) =>
+      song.trackId === null
+        ? [{ ...song, videoId: song.videoId ?? snapshotSongVideoId(song.songId), trackId: null }]
+        : [],
     ),
     LIST,
   );
-  const rows = new Map<number, SongRow>(
-    top.map(({ countedPlays: _plays, lastCountedAt: _at, ...row }) => [row.id, row]),
-  );
-  // Only songs streamed plays lifted into the list are read here.
-  const lifted = ranked.flatMap(({ song }) =>
-    song.kind === "library" && !rows.has(song.id) ? [song.id] : [],
-  );
-  if (lifted.length > 0)
-    for (const row of songRows(
-      db,
-      scope,
-      sql`WHERE tracks.id IN (SELECT value FROM json_each(${JSON.stringify(lifted)}))`,
-    ))
-      rows.set(row.id, row);
   const songs = streamedSongsOf(
     db,
     ranked.flatMap(({ song }) => (song.kind === "yt" ? [song.videoId] : [])),
@@ -393,6 +393,14 @@ function* mostPlayedSteps({
   return result;
 }
 
+/**
+ * The starred song's first Library file stands for it: a song with two copies is listed
+ * once (the `favorites` view has a row per file).
+ */
+const FIRST_FILE = sql`NOT EXISTS (SELECT 1 FROM song_files AS other
+  JOIN tracks AS other_track ON other_track.id = other.track_id
+  WHERE other.song_id = ${schema.favorites.songId} AND other.track_id < ${schema.favorites.trackId})`;
+
 const recentFavorites = (db: LibraryDatabase, scope: TrackScope): FavoriteRow[] => {
   const { favorites, tracks, artists, albums, artwork } = schema;
   return db
@@ -402,51 +410,26 @@ const recentFavorites = (db: LibraryDatabase, scope: TrackScope): FavoriteRow[] 
     .innerJoin(artists, eq(tracks.artistId, artists.id))
     .innerJoin(albums, eq(tracks.albumId, albums.id))
     .leftJoin(artwork, eq(tracks.artworkHash, artwork.hash))
-    .where(eq(favorites.deleted, false))
+    .where(and(eq(favorites.deleted, false), FIRST_FILE))
     .orderBy(desc(favorites.addedAt), desc(favorites.trackId))
     .limit(LIST)
     .all();
 };
 
-/**
- * The newest favorites without a file that stream, up to [LIST], as Library ›
- * Favorites lists them (`listFavoriteEntries`): two of one video show once,
- * as the one starred first, and one whose song a starred Library song
- * already is (by its video or recording key) not at all.
- */
+/** The newest starred songs without a file that stream, up to [LIST], as Favorites lists them. */
 const recentStreamedFavorites = (
   db: LibraryDatabase,
-): { readonly song: YtAlbumSong; readonly starredAt: number }[] => {
-  const kept = schema.favoritesWithoutFile;
-  const video = sql`json_extract(${kept.song}, '$.videoId')`;
-  // A `yt:` favorite's id is its song's video, so matching the video covers it.
-  const held = sql`EXISTS (SELECT 1 FROM ${schema.tracks} JOIN ${schema.favorites}
-    ON ${schema.favorites.trackId} = ${schema.tracks.id}
-    WHERE ${schema.favorites.deleted} = 0 AND (
-      ${schema.tracks.recordingKey} = ${kept.favoriteId} OR ${schema.tracks.videoId} = ${video}))`;
-  const starredBefore = sql`EXISTS (SELECT 1 FROM favorites_without_file AS earlier
-    WHERE earlier.deleted = 0 AND json_extract(earlier.song, '$.videoId') = ${video}
-      AND (earlier.added_at < ${kept.addedAt}
-        OR (earlier.added_at = ${kept.addedAt} AND earlier.favorite_id < ${kept.favoriteId})))`;
-  return db
-    .select({ song: kept.song, addedAt: kept.addedAt })
-    .from(kept)
-    .where(
-      and(eq(kept.deleted, false), isNotNull(video), sql`NOT ${held}`, sql`NOT ${starredBefore}`),
-    )
-    .orderBy(desc(kept.addedAt), desc(kept.favoriteId))
-    .limit(LIST)
-    .all()
-    .flatMap((row) => {
-      const song = readPlaylistEntrySong(row.song);
-      return song?.source === "stream" ? [{ song: song.song, starredAt: row.addedAt }] : [];
-    });
-};
+): { readonly song: YtAlbumSong; readonly starredAt: number }[] =>
+  selectStreamedFavorites(db, LIST).flatMap((favorite) =>
+    favorite.song.source === "stream"
+      ? [{ song: favorite.song.song, starredAt: favorite.addedAt }]
+      : [],
+  );
 
 /**
  * Home's Favorites: the [LIST] most recently starred songs. In [scope]
  * "files" (Android Auto) only Library songs with a file; otherwise the
- * favorites without a file that stream too, a Library song first on the
+ * starred songs without a file that stream too, a Library song first on the
  * same star date.
  */
 const recentFavoriteSongs = (db: LibraryDatabase, scope: TrackScope): HomeFavoriteRow[] => {
@@ -470,7 +453,10 @@ const recentFavoriteSongs = (db: LibraryDatabase, scope: TrackScope): HomeFavori
   return rows;
 };
 
-/** Library › Favorites: starred songs with when each was starred, the most recent first. */
+/**
+ * Library › Favorites: the starred songs with a Library file, each once (by its first file),
+ * with when each was starred, the most recent first.
+ */
 export const listFavorites = (db: LibraryDatabase): FavoriteRow[] => {
   const { favorites, tracks, artists, albums, artwork } = schema;
   return db
@@ -480,7 +466,7 @@ export const listFavorites = (db: LibraryDatabase): FavoriteRow[] => {
     .innerJoin(artists, eq(tracks.artistId, artists.id))
     .innerJoin(albums, eq(tracks.albumId, albums.id))
     .leftJoin(artwork, eq(tracks.artworkHash, artwork.hash))
-    .where(eq(favorites.deleted, false))
+    .where(and(eq(favorites.deleted, false), FIRST_FILE))
     .orderBy(desc(favorites.addedAt), ...BY_TITLE)
     .all();
 };
@@ -510,7 +496,10 @@ export const playedRecordingKeys = (db: LibraryDatabase): string[] =>
 /** SQLite caps the variables in one statement; batches stay well under it. */
 const BATCH = 500;
 
-/** The stars alone, as [setFavorites] writes them, in [tx]. */
+/**
+ * The stars alone, as [setFavorites] writes them, in [tx]: on the songs of the tracks
+ * [trackIds] (`stars.ts`), so every file of a starred song is starred.
+ */
 export const writeFavorites = (
   tx: LibraryDatabase,
   trackIds: readonly number[],
@@ -518,24 +507,7 @@ export const writeFavorites = (
   now: number,
   addedAt: number = now,
 ): void => {
-  const { favorites } = schema;
-  for (let start = 0; start < trackIds.length; start += BATCH) {
-    const batch = trackIds.slice(start, start + BATCH);
-    if (on)
-      tx.insert(favorites)
-        .values(batch.map((trackId) => ({ trackId, addedAt, changedAt: now })))
-        .onConflictDoUpdate({
-          target: favorites.trackId,
-          set: { addedAt, deleted: false, ...stamped(favorites, now) },
-          setWhere: eq(favorites.deleted, true),
-        })
-        .run();
-    else
-      tx.update(favorites)
-        .set({ deleted: true, ...stamped(favorites, now) })
-        .where(and(inArray(favorites.trackId, batch), eq(favorites.deleted, false)))
-        .run();
-  }
+  starSongs(tx, songsOfTracks(tx, trackIds), on, now, addedAt);
 };
 
 /**
@@ -583,14 +555,11 @@ const removeStarredDislikes = (
 };
 
 /**
- * Stars ([on]) or unstars many tracks in one transaction, stamping each star
- * that changes (`changeStamp`). Tracks starred already keep when they were
- * starred; unstarring leaves the star as a tombstone, and starring again
- * brings it back. A star removes its song's dislike, whoever sets it (a menu,
- * an import, a download meeting a favorite without a file); unstarring leaves the
- * dislikes alone. Returns the keys of the dislikes removed. A star set takes
- * [addedAt] as its star date (a favorite without a file's moving to its
- * Library song keeps its own).
+ * Stars ([on]) or unstars the songs of many tracks in one transaction (`writeFavorites`),
+ * stamping each star that changes (`changeStamp`). Songs starred already keep when they were
+ * starred; unstarring leaves the star as a tombstone, and starring again brings it back,
+ * starred at [addedAt]. A star removes its song's dislike, whoever sets it (a menu, an
+ * import); unstarring leaves the dislikes alone. Returns the keys of the dislikes removed.
  */
 export const setFavorites = (
   db: LibraryDatabase,
@@ -615,7 +584,7 @@ export const homeAdded = (
 
 /**
  * Recently played, from the plays (`recentlyPlayedEntries`), and Most Played,
- * from the play totals (`play_totals`).
+ * from the songs' totals (`song_totals`).
  */
 export const homePlays = (db: LibraryDatabase, scope: TrackScope = "library"): HomePlays =>
   finishSteps(homePlaysSteps(homePlaysRead(db, scope)));
@@ -631,7 +600,7 @@ export const homePlaysRead = (
   scope: TrackScope = "library",
 ): HomePlaysRead => ({
   recent: recentlyPlayedRead(db, scope),
-  most: mostPlayedRead(db, scope, streamedListeningTotals(db)),
+  most: mostPlayedRead(db, scope),
 });
 
 export function* homePlaysSteps(read: HomePlaysRead): Generator<void, HomePlays> {

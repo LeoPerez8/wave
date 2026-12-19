@@ -59,16 +59,27 @@ export {
   playBuckets,
 } from "./keptPlayTotals.ts";
 export type { KeptRange, KeptTotalsPlan } from "./keptPlayTotals.ts";
-export { mergeCountedPlays, mergeCountedPlaysSteps } from "./countedPlays.ts";
-export type {
-  CountedPlays,
-  LibraryPlaySums,
-  PlaySums,
-  PlaysToMerge,
-  StreamedPlaySums,
-} from "./countedPlays.ts";
+export type { PlaySums } from "./countedPlays.ts";
 export { formatDuration, formatRemaining, listDuration } from "./time.ts";
 export type { ListDurationText } from "./time.ts";
+export {
+  createLibraryLengths,
+  listLength,
+  NO_LENGTH,
+  selectionHeading,
+  songLength,
+  sumLengths,
+  UNKNOWN_LENGTH,
+} from "./selectionLength.ts";
+export type {
+  LengthAlbum,
+  LengthRows,
+  LengthSong,
+  LibraryLengths,
+  SelectionHeading,
+  SelectionLength,
+  SelectionLengthText,
+} from "./selectionLength.ts";
 export { recommendationDeadline, recommendationFrameBudget } from "./recommendationWork.ts";
 export {
   canvasDevice,
@@ -100,7 +111,7 @@ export { trackRowTrailing } from "./trackRowTrailing.ts";
 export type { TrackRowTrailingInput } from "./trackRowTrailing.ts";
 export { trackRowDownloaded } from "./trackRowDownloaded.ts";
 export type { TrackRowDownloadedInput } from "./trackRowDownloaded.ts";
-export { songRowTrackId, songRowView } from "./songRowView.ts";
+export { songRowShape, songRowTrackId, songRowView } from "./songRowView.ts";
 export { songRowSwipeDirections } from "./songRowSwipeDirections.ts";
 export type { SongRowSwipeFacts } from "./songRowSwipeDirections.ts";
 export type {
@@ -110,6 +121,7 @@ export type {
   SongListRowSource,
   SongRowRecycleType,
   SongRowView,
+  SongRowShape,
   SongRowFiles,
   SongRowLibrarySong,
   SongRowArtwork,
@@ -146,6 +158,7 @@ export {
 } from "./queue.ts";
 export type {
   PendingMove,
+  PendingStart,
   UpNextMove,
   UpNextPlace,
   QueueCommand,
@@ -161,7 +174,7 @@ export type {
   ShuffleSong,
 } from "./queue.ts";
 export { queuePlaylistPlace, queuePlaylistPlaces } from "./queuePlaylistPlace.ts";
-export { applyPlayerSync, keysToLoad, planPlayerSync } from "./playerSync.ts";
+export { applyPlayerSync, keysToLoad, planPlayerSync, startApplied } from "./playerSync.ts";
 export {
   keptQueue,
   playerListEntries,
@@ -298,6 +311,11 @@ export {
   RECENT_SEARCHES,
   createSearchIndex,
   findLyricMatch,
+  lyricJumpStart,
+  lyricLineTap,
+  lyricResultTime,
+  lyricSnippetStart,
+  LYRIC_JUMP_LEAD_MS,
   normalizeSearchText,
   rememberSearch,
   prepareSearchEntry,
@@ -305,6 +323,7 @@ export {
   searchKindOrder,
 } from "./search.ts";
 export type {
+  LyricLineTap,
   LyricSearchMatch,
   SearchEntry,
   SearchGroup,
@@ -388,7 +407,13 @@ export type {
 } from "./playlists.ts";
 export { resolveRowSwipe, rowSwipeArmed } from "./rowGestures.ts";
 export type { RowSwipeSide, RowSwipeSides } from "./rowGestures.ts";
-export { currentLyricIndex, parseLyrics, pickLyrics } from "./lyrics.ts";
+export {
+  currentLyricIndex,
+  lyricSearchWordsText,
+  lyricsIndexText,
+  parseLyrics,
+  pickLyrics,
+} from "./lyrics.ts";
 export type { LyricLine, LyricWord, Lyrics, LyricsSources } from "./lyrics.ts";
 export { currentLyricWordIndex, karaokeLyricLines } from "./karaoke.ts";
 export type { KaraokeLyricLine } from "./karaoke.ts";
@@ -657,6 +682,8 @@ export type {
   AutoTrackListKind,
 } from "./auto.ts";
 export { LIBRARY_SECTION_SLUGS, sectionSongs } from "./librarySections.ts";
+export { nothingToShow, shownLibrarySections } from "./nothingToShow.ts";
+export type { ListenerHoldings } from "./nothingToShow.ts";
 export type {
   LibrarySectionSlug,
   LibrarySectionSource,
@@ -1032,7 +1059,7 @@ export type {
   ListeningTotals,
   SongListening,
 } from "./listening.ts";
-export { ARTIST_MOST_PLAYED, artistStats } from "./artistStats.ts";
+export { ARTIST_MOST_PLAYED, artistStats, playedAgo } from "./artistStats.ts";
 export type { ArtistStats, ArtistStatsInput } from "./artistStats.ts";
 export {
   DEFAULT_SONG_SORT,
@@ -1077,6 +1104,26 @@ export {
   withSelectedKept,
 } from "./selection.ts";
 export type { Selection } from "./selection.ts";
+export {
+  coveredEdges,
+  dragSelectTo,
+  edgeScrollSpeed,
+  endDragSelect,
+  selectToHere,
+  startDragSelect,
+  type DragSelect,
+  type DragStep,
+  type EdgeScroll,
+  type SelectionChromeEdges,
+  type SelectToHere,
+} from "./dragSelect.ts";
+export {
+  playlistPresence,
+  playlistPresenceLine,
+  type PlaylistMark,
+  type PlaylistMarkCell,
+  type PlaylistPresence,
+} from "./playlistPresence.ts";
 export { shownTiles, type ShownTiles } from "./shownTiles.ts";
 export { groupSongs } from "./groupSongs.ts";
 export { selectionEntries, type MatchedTrack } from "./selectionEntries.ts";
@@ -1166,15 +1213,8 @@ export {
 export type { HighlightInput, NewCardInput, OriginCard, VeilRing } from "./overlayOrigin.ts";
 export { confirmSongDeletion, confirmSongRemoval, songDeletionFailure } from "./songDeletion.ts";
 export type { SongDeleteFailure, SongDeleteFailureReason, SongsStay } from "./songDeletion.ts";
-export { keptStars, leavingSongEntry, songsLeaving } from "./songsLeaving.ts";
-export type {
-  KeptFavorite,
-  KeptStars,
-  LeavingSong,
-  LeavingStar,
-  LeavingTrack,
-  SongsLeaving,
-} from "./songsLeaving.ts";
+export { leavingSongEntry, songsLeaving } from "./songsLeaving.ts";
+export type { LeavingSong, LeavingTrack, SongsLeaving } from "./songsLeaving.ts";
 export { artistArtwork, artistInitial } from "./artistImage.ts";
 export type { ArtistAlbumLink } from "./artistImage.ts";
 export { isRecent, RECENT_WINDOW_DAYS, recentWindowStart } from "./recentWindow.ts";
@@ -1446,6 +1486,7 @@ export type { SimilarArtistLink } from "./similarArtistLinks.ts";
 export type { SheetEvent, SheetPhase, SheetSpring, SheetStep } from "./sheetLifecycle.ts";
 export {
   artistSeparator,
+  isSongTrack,
   joinArtists,
   libraryFinder,
   libraryFinderSteps,
@@ -1619,6 +1660,7 @@ export {
   ytSearchAsksVideos,
   ytSearchQuery,
   ytSearchSingleToRead,
+  ytSearchVideoAudioTrack,
   ytSectionToggle,
   ytSectionView,
   ytSearchArtistReads,
@@ -1642,6 +1684,7 @@ export type {
   YtSectionEvent,
   YtSectionNote,
   YtSectionView,
+  YtVideoAudioTrackSearch,
 } from "./ytSearch.ts";
 export {
   localeRegion,
@@ -2696,12 +2739,21 @@ export type {
 export { discoverMixesSection, savedDiscoverMix } from "./discoverMixesSection.ts";
 export type { DiscoverMixesSection } from "./discoverMixesSection.ts";
 export {
+  VIDEO_ALBUM_COVERS_KEPT,
+  barlessCover,
+  coverVideoId,
   hasArtworkUrl,
+  keepVideoAlbumCover,
+  readVideoAlbumCovers,
   sizedCoverUrls,
+  storedVideoAlbumCovers,
+  streamedCoverShown,
   streamedCoverUrl,
   streamedCoverUrls,
   streamedSongCover,
+  videoCoverUrl,
 } from "./streamedCover.ts";
+export type { VideoAlbumCovers } from "./streamedCover.ts";
 export { advisoryTag, explicitFromAdvisory, isExplicit, showsExplicitBadge } from "./explicit.ts";
 export type { ExplicitFlag } from "./explicit.ts";
 export {
@@ -2767,26 +2819,32 @@ export type {
   SpotifyTrackState,
 } from "./songLinks.ts";
 export type { YtLibraryFavorites } from "./ytLibraryBatch.ts";
-export {
-  favoriteWithoutFileVideo,
-  settleFavoritesWithoutFile,
-  ytFavoriteWithoutFile,
-} from "./favoritesWithoutFile.ts";
+export { favoriteWithoutFileVideo, ytFavoriteWithoutFile } from "./favoritesWithoutFile.ts";
 export type {
-  EnteringSong,
   FavoriteWithoutFile,
   FavoriteWithoutFileSong,
   NewFavoriteWithoutFile,
-  SettledFavorites,
-  SettledStar,
 } from "./favoritesWithoutFile.ts";
+export { mergeSongStars, starLeftId, starWireId } from "./songStars.ts";
+export type { MergedStars, SongStar, StarWire } from "./songStars.ts";
 export {
   favoriteEntries,
   favoriteEntryKey,
+  favoriteLastPlayed,
+  favoriteLastPlayedLabel,
+  favoritePlayKey,
   favoriteSpineKeys,
+  lastPlayedGroups,
   sortFavoriteEntries,
 } from "./favoritesList.ts";
-export type { FavoriteEntry, FavoriteWithoutFileEntry, StarredSong } from "./favoritesList.ts";
+export type {
+  FavoriteEntry,
+  FavoritePlays,
+  FavoriteWithoutFileEntry,
+  LastPlayedGroup,
+  LastPlayedOf,
+  StarredSong,
+} from "./favoritesList.ts";
 export {
   favoriteOwners,
   narrowToFavorites,
@@ -3049,7 +3107,6 @@ export type {
   MixKnownSources,
   MixPlaylistEntry,
   StreamedPlays,
-  StreamedSong,
 } from "./mixKnownSongs.ts";
 export { starOnlyDownloadsToCancel, ytSongStarred } from "./starDownloads.ts";
 export type { LyricsToSave } from "./onlineLyrics.ts";
@@ -3526,7 +3583,14 @@ export { libraryMixProfilesSteps } from "./genreAffinity.ts";
 export { rankPlaysSteps } from "./stats.ts";
 
 export * from "./ytAlbumOpening.ts";
-export { albumDiscHeads, type DiscHead } from "./albumDiscs.ts";
+export {
+  albumDiscHeads,
+  albumDiscSongs,
+  discHeadText,
+  type DiscHead,
+  type DiscHeadText,
+  type DiscHeadWords,
+} from "./albumDiscs.ts";
 export { ytArtistPageOpening } from "./ytArtistPageOpening.ts";
 
 export { reconcileScanSteps } from "./scanReconcile.ts";
@@ -3706,8 +3770,14 @@ export {
   toggleSearchFilter,
 } from "./searchFilters.ts";
 export type { SearchFilter, SearchFilterCounts, SearchSongParts } from "./searchFilters.ts";
-export { askedVersions, isAskedVersion, isOriginalTrack, songVersionsOf } from "./songVersion.ts";
-export type { SongVersion, VersionedSong } from "./songVersion.ts";
+export {
+  askedVersions,
+  isAskedVersion,
+  isOriginalTrack,
+  keptVersionNote,
+  songVersionsOf,
+} from "./songVersion.ts";
+export type { KeptVersionNote, SongVersion, VersionedSong } from "./songVersion.ts";
 export { GENIUS_LOADING_NOTE_DELAY_MS, geniusLoadingNote } from "./geniusLoading.ts";
 export type { GeniusInsightState } from "./geniusLoading.ts";
 export {
@@ -3910,8 +3980,14 @@ export {
   playlistSongSortLabelFor,
 } from "./playlistSongSort.ts";
 export type { PlaylistSongSort, PlaylistSortableSong } from "./playlistSongSort.ts";
-export { sortLabelFor, sortMenuFor } from "./sortMenu.ts";
-export type { MenuSort, SortMenuChoice, SortMenuKey, SortMenuRow } from "./sortMenu.ts";
+export { sortLabelFor, sortMenuFor, sortMenuLayout } from "./sortMenu.ts";
+export type {
+  MenuSort,
+  SortMenuChoice,
+  SortMenuKey,
+  SortMenuLayout,
+  SortMenuRow,
+} from "./sortMenu.ts";
 export { playlistStatusDetailsOffered, playlistStatusLine } from "./playlistStatusLine.ts";
 export type {
   PlaylistStatusDetailsCandidates,
@@ -4621,3 +4697,34 @@ export type {
   NativeMenuPlan,
   NativeMenuRow,
 } from "./nativeMenuPlan.ts";
+export { recoveredStreamDates } from "./streamedCounter.ts";
+export {
+  linkSong,
+  recordingKeyAlias,
+  songAliases,
+  songCreditOf,
+  songIndex,
+  songPlaySource,
+  takesSongCredit,
+  trackAlias,
+  videoAlias,
+} from "./songIdentity.ts";
+export type {
+  IndexedSong,
+  SongAliasHit,
+  SongCandidate,
+  SongCreditSource,
+  SongIndex,
+  SongLinking,
+  SongPlaySource,
+} from "./songIdentity.ts";
+export {
+  readSnapshotSongVideoId,
+  snapshotSongFind,
+  snapshotSongNotice,
+  snapshotSongOf,
+  snapshotSongRef,
+  snapshotSongSearch,
+  snapshotSongVideoId,
+} from "./snapshotSongs.ts";
+export type { SnapshotSong, SnapshotSongFind } from "./snapshotSongs.ts";

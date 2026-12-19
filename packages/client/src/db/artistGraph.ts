@@ -3,6 +3,7 @@ import type { ArtistGraphCatalogEntry, ArtistGraphPlay, CatalogSong } from "@wav
 import { sql, type SQL } from "drizzle-orm";
 import type { LibraryDatabase } from "./database.ts";
 import { readPlaylistYtSong } from "@wave/core";
+import { songFileSql } from "./songs.ts";
 import { streamedTrack } from "./stats.ts";
 import { selectYtArtistSimilar, type YtArtistSimilar } from "./ytArtists.ts";
 
@@ -76,7 +77,8 @@ export const graphPlayPage = (
           THEN json_array(json_extract(pe.snapshot, '$.artist')) END
       ) END AS artists,
       t.id IS NULL AS streamed`,
-    sql`LEFT JOIN tracks t ON t.id = coalesce(pe.track_id, CASE WHEN pe.video_id IS NOT NULL THEN
+    sql`LEFT JOIN tracks t ON t.id = coalesce(${songFileSql(sql`pe.song_id`)}, pe.track_id,
+        CASE WHEN pe.video_id IS NOT NULL THEN
         ${streamedTrack(sql`pe.video_id`, sql`pe.recording_key`)} END)
       LEFT JOIN artists a ON a.id = t.artist_id
       LEFT JOIN albums al ON al.id = t.album_id`,
@@ -275,7 +277,8 @@ export const graphPlaysAfter = (db: LibraryDatabase, after: GraphPlayCursor): Gr
           THEN json_array(json_extract(pe.snapshot, '$.artist')) END
       ) END AS streamedArtists
     FROM play_events pe INDEXED BY play_events_started_at_idx
-      LEFT JOIN tracks t ON t.id = coalesce(pe.track_id, CASE WHEN pe.video_id IS NOT NULL THEN
+      LEFT JOIN tracks t ON t.id = coalesce(${songFileSql(sql`pe.song_id`)}, pe.track_id,
+        CASE WHEN pe.video_id IS NOT NULL THEN
         ${streamedTrack(sql`pe.video_id`, sql`pe.recording_key`)} END)
       LEFT JOIN artists a ON a.id = t.artist_id
       LEFT JOIN albums al ON al.id = t.album_id

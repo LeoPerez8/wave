@@ -69,6 +69,8 @@ import { playPlaylist } from "@/playback/actions";
 import { openTrackActions, openUnsearchedActions, type MenuOptions } from "@/playback/ActionsMenu";
 import type { ActionItems, TrackItem } from "@/playback/actionTargets";
 import { runTrackSwipe } from "@/playback/rowSwipe";
+import { dragRowsThrough } from "@/selection/dragRows";
+import { useDragSelect } from "@/selection/useDragSelect";
 import { useListSelection } from "@/selection/useListSelection";
 import { useYtMusicEnabled } from "@/settings/ytMusic";
 import { SongList, type SongListSelection } from "@/songs/SongList";
@@ -80,6 +82,7 @@ import { openYtSongActions, runYtSongSwipe } from "@/ytmusic/YtSongActions";
 
 import { explainUnavailable, openUnavailableEntryActions } from "./UnavailableEntry";
 import type { PlaylistEntryRow } from "@wave/client";
+import { useDragSelectPreview } from "./dragSelectPreview.ts";
 import { entryText, FindFrame, FindHead, useFindInLegendList } from "./FindInPlaylist";
 import { movePlaylistItem, removePlaylistItems } from "./playlists";
 import { Press } from "@/motion/Press";
@@ -102,6 +105,9 @@ const slotSize = (): undefined => undefined;
 
 /** Whether the entry can be checked: an unavailable entry has nothing the selection bar acts on. */
 const checkable = (item: PlaylistEntryRow): boolean => item.source !== "unavailable";
+
+/** Drag-select's rows: keyed by entry, passing over unavailable ones, the empty note and suggestions. */
+const DRAG_ROWS = dragRowsThrough(entryOf, entryKey, checkable);
 
 /**
  * A playlist entry's row: a Library song as the Library shows it, a YT Music
@@ -329,7 +335,7 @@ export const playPlaylistEntries = (
  * edges, saved on release), a swipe runs an entry of its menu as every song
  * row's does (left removes it from the playlist at once, right adds it to
  * the queue), long-press opens its menu. The menu's Select starts selection
- * mode (check cells, taps toggle, no dragging or swiping), whose bar adds
+ * mode (check cells, taps toggle, a drag over rows checks them; no grip or swiping), whose bar adds
  * Remove from Playlist, for Library and YT Music songs alike. Screen readers
  * get Move up / Move down and the swipes' actions. While selecting, an
  * unavailable entry can't be checked and does nothing.
@@ -615,6 +621,24 @@ export function PlaylistItems({
     }),
     [selecting, listSelection],
   );
+  // Drag-select (A3): no spine here, so only the edges scroll while selecting. The grip hides
+  // then (`decorateRow`), and rows don't swipe, so neither competes with the drag.
+  const dragSelect = useDragSelect({
+    list,
+    scroll: { scrollRef, scroll },
+    data,
+    ...DRAG_ROWS,
+    selection: listSelection,
+    // Selecting never pulls Find in Playlist into view: the edge stops where the field hides.
+    scrollFloor: found === null && !find.pinned ? find.openingOffset : 0,
+  });
+  useDragSelectPreview({
+    rows: data,
+    keyOf: DRAG_ROWS.keyOf,
+    start: selection.start,
+    selection: listSelection,
+    ready: shown.length > 0 && !preview,
+  });
   const count = shown.length;
   const moves = useMemo(
     () => ({
@@ -760,7 +784,7 @@ export function PlaylistItems({
   const listHeader = useMemo(
     () => (
       <CompactTitleHead onLayout={(event) => setLead(event.nativeEvent.layout.height)}>
-        <FindHead find={find} header={header} />
+        <FindHead find={find} header={header} of="playlist" />
         {canAddSongs && found === null && !selecting && (
           <AddSongsTile playlistId={playlistId} from={path} />
         )}
@@ -783,7 +807,7 @@ export function PlaylistItems({
         : []),
     ];
     return (
-      <FindFrame find={find}>
+      <FindFrame find={find} of="playlist">
         <View
           className="flex-1"
           onLayout={(event) => {
@@ -852,7 +876,7 @@ export function PlaylistItems({
     );
   }
   return (
-    <FindFrame find={find}>
+    <FindFrame find={find} of="playlist">
       <View
         className="flex-1 overflow-hidden"
         onLayout={(event) => height.set(event.nativeEvent.layout.height)}
@@ -872,6 +896,7 @@ export function PlaylistItems({
           song={song}
           context={context}
           selection={selection}
+          dragSelect={preview ? undefined : dragSelect}
           // A found song plays the whole playlist from its own place in it.
           onPlay={onPlay}
           onMenu={preview ? ignoreMenu : menu}

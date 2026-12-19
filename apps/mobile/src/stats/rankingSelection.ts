@@ -1,3 +1,4 @@
+import { readSnapshotSongVideoId } from "@wave/core";
 import type { ArtistRow } from "@wave/client";
 import type { PlayedAlbum, PlayedArtist } from "@wave/client/db/playedEntities";
 import type { Ranked, StatsSong } from "@wave/client/db/statsQueries";
@@ -23,10 +24,17 @@ import {
 const rankedTrack = ({ item }: Ranked<StatsSong>): TrackItem =>
   item.source === "library" ? { song: item.track } : { ytSong: item.song };
 
-/** A song ranking's bar: the songs' own, in ranking order. */
+/**
+ * A song ranking's bar: the songs' own, in ranking order. A song known only from its plays
+ * (Core's `snapshotSongVideoId`) never checks, and is never acted on.
+ */
 export const rankedSongsTarget = (entries: readonly Ranked<StatsSong>[]): ActionItems => ({
   kind: "track",
-  items: entries.map(rankedTrack),
+  items: entries
+    .filter(
+      ({ item }) => item.source !== "stream" || readSnapshotSongVideoId(item.song.videoId) === null,
+    )
+    .map(rankedTrack),
 });
 
 /** A ranked album as a selection item: the Library's, or a streamed one. */

@@ -12,13 +12,16 @@ export const recommendationFlagsPage = (db: LibraryDatabase, after: number) =>
       EXISTS(SELECT 1 FROM favorites f WHERE f.track_id = t.id AND NOT f.deleted) AS favorite
     FROM tracks t WHERE t.id > ${after} ORDER BY t.id LIMIT 128`);
 
-/** The videos of the favorites without a file starred, a page after rowid [after]. */
+/** The videos of the starred songs without a file, a page after the song [after]. */
 export const recommendationFavoritesWithoutFilePage = (db: LibraryDatabase, after: number) =>
   db.all<{ cursor: number; videoId: string }>(sql`
-    SELECT rowid AS cursor, json_extract(song, '$.videoId') AS videoId FROM favorites_without_file
-    WHERE rowid > ${after} AND NOT deleted AND json_valid(song)
-      AND json_extract(song, '$.videoId') IS NOT NULL
-    ORDER BY rowid LIMIT 128`);
+    SELECT * FROM (SELECT s.song_id AS cursor, (SELECT substr(alias, 3) FROM song_aliases
+        WHERE song_id = s.song_id AND substr(alias, 1, 2) = 'v:' ORDER BY alias LIMIT 1) AS videoId
+      FROM song_stars AS s
+      WHERE s.song_id > ${after} AND NOT s.deleted AND NOT EXISTS (SELECT 1 FROM song_files AS f
+        JOIN tracks AS t ON t.id = f.track_id WHERE f.song_id = s.song_id)
+      ORDER BY s.song_id)
+    WHERE videoId IS NOT NULL LIMIT 128`);
 
 /** Raw cursor advances even across missing tracks and unreadable stored entries. */
 export type RecommendationEntryCursor = readonly [string, string] | null;

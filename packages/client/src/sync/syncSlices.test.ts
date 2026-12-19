@@ -14,6 +14,7 @@ import type { SliceResult } from "@wave/core";
 import { sql } from "drizzle-orm";
 
 import { creditSplits } from "../db/credits.ts";
+import { linkSongs } from "../db/songs.ts";
 import {
   addLibrary,
   closeTestDatabase,
@@ -50,8 +51,11 @@ const seeded = async (): Promise<TestDatabase> => {
       source, recording_key, sync_id)
     SELECT ${first} + x % ${SONGS}, 1700000000000 + x * 60000, 180000, 180000, 'completed', 1,
       'phone', 'library-recording-' || (x % ${SONGS}), 'p-' || x FROM n`);
-  db.run(sql`INSERT INTO favorites (track_id, added_at, changed_at, phone_id)
-    SELECT id, 1700000000000, 1700000000000, 'seed' FROM tracks WHERE id % 10 = 0`);
+  // As the store's start leaves it: every file and play with its song.
+  linkSongs(db);
+  db.run(sql`INSERT INTO song_stars (song_id, added_at, changed_at, phone_id)
+    SELECT DISTINCT f.song_id, 1700000000000, 1700000000000, 'seed' FROM song_files AS f
+    WHERE f.track_id % 10 = 0`);
   return db;
 };
 
