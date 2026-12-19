@@ -8,7 +8,7 @@
  * syncs by recording key and video id as before.
  */
 import { songPlaySource, type SongPlaySource } from "@wave/core";
-import { eq, sql } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 
 import { chunks } from "./chunks.ts";
 import type { LibraryDatabase } from "./database.ts";
@@ -70,17 +70,35 @@ export const playSongFiles = (
 
 /**
  * Moves the items of the songs [merged] to the song [into] they merged into: each keeps its
- * place, and one that played no file plays [into]'s if it has one (`playSongFiles`). Does
- * nothing before migration `0087`.
+ * place, and one that played no file plays [into]'s if it has one (`playSongFiles`). A playlist
+ * keeps one entry per song (docs/spec.md, Merging): of the live items of [into] in one playlist,
+ * the first added stays and the others go, as a removal that skips the Graveyard and goes up, as
+ * a pull would remove them (Core's `duplicatePlaylistEntries`: the earlier added, the lower sync
+ * id among those added at once). Does nothing before migration `0087`.
  */
 export const mergeSongItems = (
   db: LibraryDatabase,
   into: number,
   merged: readonly number[],
+  now: number = Date.now(),
 ): void => {
   if (merged.length === 0 || !itemSongsReady(db)) return;
   db.run(sql`UPDATE playlist_items SET song_id = ${into} WHERE song_id IN (${idList(merged)})`);
-  playSongFiles(db, [into]);
+  const later = db
+    .all<{ id: number }>(
+      sql`SELECT i.id AS "id" FROM playlist_items AS i
+        WHERE i.song_id = ${into} AND i.deleted = 0 AND EXISTS (
+          SELECT 1 FROM playlist_items AS o WHERE o.song_id = ${into} AND o.deleted = 0
+            AND o.playlist_id = i.playlist_id
+            AND (o.added_at < i.added_at OR (o.added_at = i.added_at AND o.sync_id < i.sync_id)))`,
+    )
+    .map((row) => row.id);
+  for (const some of chunks(later))
+    db.update(playlistItems)
+      .set({ deleted: true, removedAt: null, ...stamped(playlistItems, now) })
+      .where(inArray(playlistItems.id, some))
+      .run();
+  playSongFiles(db, [into], now);
 };
 
 /** What a song leaving file's items play instead: another file of its song, or its videos. */

@@ -205,7 +205,7 @@ test("a stream-only item has its song, which a download of its video then plays"
   }
 });
 
-test("two songs in one playlist merge, each item keeping its place and playing the file", async () => {
+test("two songs in one playlist merge into its first item, in its place, playing the file", async () => {
   const db = await openTestDatabase();
   try {
     const file = addSong(db, "Low Tide");
@@ -228,20 +228,30 @@ test("two songs in one playlist merge, each item keeping its place and playing t
     assert.ok(typeof streamSong === "number");
     assert.notEqual(streamSong, fileSong);
 
+    // Added after the file's item (items added at once go by their sync id).
+    db.run(
+      sql`UPDATE playlist_items SET added_at = added_at + 1 WHERE sync_id = ${held[2]?.syncId}`,
+    );
     // A scan reads the file's source video: it's the session's recording, so the songs merge.
     db.update(schema.tracks).set({ videoId: "vSession" }).where(eq(schema.tracks.id, file)).run();
     linkFileSongs(db, [file]);
 
+    // A playlist keeps one entry per song: the one added later goes, as a pull would remove it.
     const merged = items(db, playlistId);
     assert.deepEqual(
       merged.map(({ syncId, orderKey }) => ({ syncId, orderKey })),
-      held.map(({ syncId, orderKey }) => ({ syncId, orderKey })),
+      held.slice(0, 2).map(({ syncId, orderKey }) => ({ syncId, orderKey })),
     );
     assert.deepEqual(
       merged.map((item) => item.songId),
-      [fileSong, songOfFile(db, before), fileSong],
+      [fileSong, songOfFile(db, before)],
     );
-    assert.deepEqual(sources(db, playlistId), ["file:Low Tide", "file:Night Bus", "file:Low Tide"]);
+    assert.deepEqual(sources(db, playlistId), ["file:Low Tide", "file:Night Bus"]);
+    const gone = db.get<{ removedAt: number | null; pushed: number }>(
+      sql`SELECT removed_at AS "removedAt", pushed AS "pushed" FROM playlist_items
+        WHERE sync_id = ${held[2]?.syncId} AND deleted = 1`,
+    );
+    assert.deepEqual(gone, { removedAt: null, pushed: 0 });
     assert.equal(db.all(sql`SELECT 1 FROM songs WHERE id = ${streamSong}`).length, 0);
   } finally {
     closeTestDatabase(db);
