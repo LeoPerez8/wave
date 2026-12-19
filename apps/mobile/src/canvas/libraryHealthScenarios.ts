@@ -166,7 +166,7 @@ export const LIBRARY_HEALTH_SCENARIOS: readonly UntargetedScenario[] = [
   scenario(
     "library-health-cover",
     `${PAGE}/cover`,
-    "No Cover's list: the albums, with how many of their songs lack a cover, and Fix.",
+    "No Cover's list: the albums, with how many of their songs lack a cover, and Fix. A tap opens the album; a long press its menu, ending with Leave as Is.",
     async () => {
       const { files, health } = await readyCount();
       if (health.counts.cover.ids.length > 0) return;
@@ -182,18 +182,16 @@ export const LIBRARY_HEALTH_SCENARIOS: readonly UntargetedScenario[] = [
   scenario(
     "library-health-lyrics",
     `${PAGE}/lyrics`,
-    "No Lyrics' list: the songs, each with its usual menu, and Fix on top.",
+    "No Lyrics' list: the songs (a tap plays the list from one), and Fix on top.",
   ),
   scenario(
     "library-health-lyrics-menu",
     `${PAGE}/lyrics`,
-    "A song's menu in No Lyrics: the usual entries with Leave as Is (and for the album).",
+    "A song's long-press menu in No Lyrics: its usual entries, ending with Leave as Is (and for the album) after Dislike.",
     async () => {
-      const { health } = await readyCount();
+      const { health, rows } = await readyCount();
       const id = health.counts.lyrics.ids[0];
-      if (id === undefined) return;
-      const { songsWithIds } = await import("@/library/sectionSongs");
-      const [song] = await songsWithIds([id]);
+      const song = id === undefined ? undefined : rows.songs.get(id);
       if (song === undefined) return;
       const row = await waitForControl(
         () =>
@@ -202,17 +200,26 @@ export const LIBRARY_HEALTH_SCENARIOS: readonly UntargetedScenario[] = [
           ),
         "Library Health",
       );
-      row.click();
+      const { openHealthSongMenu } = await import("@/settings/LibraryHealthList");
+      const { runPressedAt } = await import("@/motion/pressedRect");
+      const { x, y, width, height } = row.getBoundingClientRect();
+      // The long press: the row stays lit above the menu, as a held row does.
+      runPressedAt({ left: x, top: y, right: x + width, bottom: y + height }, () =>
+        openHealthSongMenu("lyrics", song),
+      );
     },
   ),
   scenario(
     "library-health-left",
     `${PAGE}/left`,
-    "Left as Is: three songs set aside for lyrics, each with Undo.",
+    "Left as Is: three songs set aside for lyrics (one also for its genre), the problem first, each with Undo.",
     async () => {
       const { health } = await readyCount();
       const { leaveAsIs } = await healthStores();
-      leaveAsIs("lyrics", health.counts.lyrics.ids.slice(0, 3));
+      const lyrics = health.counts.lyrics.ids.slice(0, 3);
+      leaveAsIs("lyrics", lyrics);
+      const genre = health.counts.genre.ids.find((id) => lyrics.includes(id));
+      if (genre !== undefined) leaveAsIs("genre", [genre]);
     },
   ),
   scenario(
