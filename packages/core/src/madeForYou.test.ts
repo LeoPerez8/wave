@@ -1,183 +1,118 @@
+// Local days around a daylight-saving change: New York moved its clocks on 8 March 2026.
+process.env.TZ = "America/New_York";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { en } from "./catalogueEn.ts";
-import { ptBR as ptBr } from "./cataloguePtBr.ts";
+import { ptBR } from "./cataloguePtBr.ts";
 import {
+  isMadeForYouId,
+  justArrivedFrom,
   madeForYouEmpty,
   madeForYouHomeCards,
   madeForYouName,
   madeForYouPlaylists,
   madeForYouSummary,
-  parseSmartPlaylistsShown,
-  switchSmartPlaylist,
-  throwbackWindow,
-  throwbackWindows,
   type MadeForYouInputs,
+  type MadeForYouPlaylist,
 } from "./index.ts";
-
-const DAY = 24 * 60 * 60 * 1000;
-const NOW = new Date(2026, 11, 17, 15, 0).getTime();
 
 interface Song {
   readonly id: number;
   readonly addedAt: number;
 }
 
-const song = (id: number, addedAt = NOW - 400 * DAY): Song => ({ id, addedAt });
+const at = (month: number, day: number, hour = 0, minute = 0) =>
+  new Date(2026, month - 1, day, hour, minute).getTime();
 
-const inputs = (
-  over: Partial<MadeForYouInputs<Song, string>> = {},
-): MadeForYouInputs<Song, string> => ({
+const NOW = at(12, 17, 15);
+
+const inputs = (over: Partial<MadeForYouInputs<Song>> = {}): MadeForYouInputs<Song> => ({
   now: NOW,
-  songs: [],
-  lastCountedAt: new Map(),
-  favorites: new Map(),
+  arrived: [],
   disliked: () => false,
-  oldestPlayAt: null,
-  throwbackPlays: new Map(),
-  releases: [],
-  chart: [],
-  ytMusic: true,
   ...over,
 });
 
-const ways = {
-  songKey: (entry: { source: string; track?: Song; song?: string }) =>
-    entry.source === "library" ? `id:${entry.track?.id}` : `yt:${entry.song}`,
-  recordingKey: (entry: Song) => `rec:${entry.id}`,
-  shown: [] as readonly string[],
-};
+const justArrived = (over: Partial<MadeForYouInputs<Song>> = {}) =>
+  madeForYouPlaylists(inputs(over)).find((playlist) => playlist.id === "just-arrived")!;
 
-const ids = (list: readonly { source: string; track?: Song; song?: string }[]) =>
-  list.map((entry) => (entry.source === "library" ? entry.track?.id : entry.song));
+const ids = (playlist: MadeForYouPlaylist<Song>) =>
+  playlist.songs.map((entry) => (entry.source === "library" ? entry.track.id : null));
 
-test("a week is seven local days around today minus the step, clamped to the month's end", () => {
-  const march31 = new Date(2026, 2, 31, 12).getTime();
-  const week = throwbackWindow(march31, { unit: "month", count: 1 });
-  assert.equal(new Date(week.start).getDate(), 25);
-  assert.equal(new Date(week.start).getMonth(), 1);
-  assert.equal(week.end - week.start >= 7 * DAY - 3600_000, true);
-  assert.equal(new Date(week.end).getDate(), 4);
-  assert.equal(new Date(week.end).getMonth(), 2);
+test("Just arrived starts at local midnight 30 days before today, whatever the hour now", () => {
+  assert.equal(justArrivedFrom(NOW), at(11, 17));
+  assert.equal(justArrivedFrom(at(12, 17, 23, 59)), at(11, 17));
+  assert.equal(justArrivedFrom(at(12, 18, 0, 1)), at(11, 18));
+  const songs = [
+    { id: 1, addedAt: at(11, 16, 23, 59) },
+    { id: 2, addedAt: at(11, 17) },
+    { id: 3, addedAt: at(12, 17, 14) },
+  ];
+  assert.deepEqual(ids(justArrived({ arrived: songs })), [3, 2]);
+  // The list moves on at local midnight, not 24 hours after a song was added.
+  assert.deepEqual(ids(justArrived({ now: at(12, 18, 0, 1), arrived: songs })), [3]);
 });
 
-test("steps run while the week ends after the oldest counted play", () => {
-  const steps = throwbackWindows(NOW, NOW - 2.5 * 365 * DAY).map((window) => window.id);
-  assert.deepEqual(steps, [
-    "throwback-1m",
-    "throwback-3m",
-    "throwback-6m",
-    "throwback-1y",
-    "throwback-2y",
-  ]);
-  assert.deepEqual(throwbackWindows(NOW, null), []);
+test("the 30 days are calendar days across a daylight-saving change", () => {
+  const now = at(4, 1, 9);
+  assert.equal(justArrivedFrom(now), at(3, 2));
+  const songs = [
+    { id: 1, addedAt: at(3, 1, 23, 30) },
+    { id: 2, addedAt: at(3, 2, 0, 30) },
+  ];
+  assert.deepEqual(ids(justArrived({ now, arrived: songs })), [2]);
 });
 
-test("a Throwbacks step reaches Home with 5 songs, ordered by plays that week", () => {
-  const week = throwbackWindow(NOW, { unit: "year", count: 1 });
-  const songs = [1, 2, 3, 4, 5, 6].map((id) => song(id));
-  const plays = [1, 1, 1, 2, 3, 4, 5, 6].map((id, index) => ({
-    id,
-    at: week.start + DAY + index,
-    imported: true,
-  }));
-  const all = madeForYouPlaylists(
-    inputs({
-      songs,
-      oldestPlayAt: NOW - 3 * 365 * DAY,
-      throwbackPlays: new Map([[week.id, plays]]),
-    }),
-    ways,
+test("Just arrived is newest first with no limit, ties by date added then id", () => {
+  const day = at(12, 10, 12);
+  const songs = [
+    { id: 9, addedAt: day },
+    { id: 4, addedAt: day },
+    { id: 7, addedAt: day + 1 },
+    ...Array.from({ length: 120 }, (_, index) => ({ id: 100 + index, addedAt: at(12, 1) })),
+  ];
+  const listed = ids(justArrived({ arrived: songs }));
+  assert.deepEqual(listed.slice(0, 3), [7, 4, 9]);
+  assert.equal(listed.length, 123);
+  assert.deepEqual(listed.slice(3, 5), [100, 101]);
+});
+
+test("a disliked song is never in Just arrived", () => {
+  const songs = [
+    { id: 1, addedAt: at(12, 15) },
+    { id: 2, addedAt: at(12, 16) },
+  ];
+  assert.deepEqual(ids(justArrived({ arrived: songs, disliked: (song) => song.id === 2 })), [1]);
+});
+
+test("Home's section has a card per playlist with songs, and none when all are empty", () => {
+  const empty = madeForYouPlaylists(inputs({ arrived: [{ id: 1, addedAt: at(10, 1) }] }));
+  assert.deepEqual(madeForYouHomeCards(empty), []);
+  const one = madeForYouPlaylists(inputs({ arrived: [{ id: 1, addedAt: at(12, 1) }] }));
+  assert.deepEqual(
+    madeForYouHomeCards(one).map((playlist) => playlist.id),
+    ["just-arrived"],
   );
-  const year = all.find((playlist) => playlist.id === "throwback-1y");
-  assert.equal(year?.songs[0]?.plays, 3);
-  assert.equal(ids(year?.songs ?? [])[0], 1);
+});
+
+test("names, the summary line and the empty sentence read in both languages", () => {
+  assert.equal(madeForYouName("just-arrived", en), "Just arrived");
+  assert.equal(madeForYouName("just-arrived", ptBR), "Chegaram há pouco");
+  assert.equal(madeForYouSummary("just-arrived", en), "Added in the last 30 days");
+  assert.equal(madeForYouSummary("just-arrived", ptBR), "Adicionadas nos últimos 30 dias");
   assert.equal(
-    madeForYouHomeCards(all).some((playlist) => playlist.id === "throwback-1y"),
-    true,
-  );
-  // Month steps don't count BlackPlayer's estimated dates.
-  const month = throwbackWindow(NOW, { unit: "month", count: 1 });
-  const monthOnly = madeForYouPlaylists(
-    inputs({
-      songs,
-      oldestPlayAt: NOW - 3 * 365 * DAY,
-      throwbackPlays: new Map([
-        [month.id, plays.map((play) => ({ ...play, at: month.start + DAY }))],
-      ]),
-    }),
-    { ...ways, shown: ["throwback-1m"] },
-  );
-  assert.deepEqual(monthOnly.find((playlist) => playlist.id === "throwback-1m")?.songs, []);
-});
-
-test("a favorite is forgotten after 6 months; one never played counts from its star", () => {
-  const songs = [song(1), song(2), song(3)];
-  const all = madeForYouPlaylists(
-    inputs({
-      songs,
-      favorites: new Map([
-        [1, NOW - 300 * DAY],
-        [2, NOW - 1 * DAY],
-        [3, NOW - 400 * DAY],
-      ]),
-      lastCountedAt: new Map([[3, NOW - 10 * DAY]]),
-    }),
-    ways,
-  );
-  assert.deepEqual(ids(all.find((playlist) => playlist.id === "forgotten-favorites")!.songs), [1]);
-});
-
-test("Never played draws the same 50 all day and leaves out the disliked", () => {
-  const songs = Array.from({ length: 80 }, (_, index) => song(index + 1));
-  const draw = (now: number) =>
-    ids(
-      madeForYouPlaylists(
-        inputs({
-          now,
-          songs,
-          disliked: (entry) => entry.source === "library" && entry.track.id === 7,
-        }),
-        ways,
-      ).find((playlist) => playlist.id === "never-played")!.songs,
-    );
-  assert.equal(draw(NOW).length, 50);
-  assert.deepEqual(draw(NOW), draw(NOW + 3600_000));
-  assert.notDeepEqual(draw(NOW), draw(NOW + DAY));
-  assert.equal(draw(NOW).includes(7), false);
-});
-
-test("Global top leaves with YT Music off, and New releases waits for its first answer", () => {
-  const off = madeForYouPlaylists(inputs({ ytMusic: false, releases: null }), ways);
-  assert.equal(
-    off.some((playlist) => playlist.id === "global-top"),
-    false,
-  );
-  assert.equal(off.find((playlist) => playlist.id === "releases-for-you")?.status, "loading");
-  assert.equal(madeForYouHomeCards(off).length, 0);
-});
-
-test("names, lines and empty sentences read in both languages", () => {
-  assert.equal(madeForYouName("throwback-1y", ptBr), "Lembranças · há\u00a01\u00a0ano");
-  assert.equal(madeForYouName("throwback-3m", en), "Throwbacks · 3\u00a0months\u00a0ago");
-  const week = throwbackWindow(NOW, { unit: "year", count: 1 });
-  assert.equal(
-    madeForYouSummary({ id: week.id, window: week }, NOW, ptBr, "pt-BR"),
-    "Tocadas em 14–20 dez 2025 · muda todo dia",
+    madeForYouEmpty("just-arrived", en),
+    "Nothing new in your Library in the last 30 days.",
   );
   assert.equal(
-    madeForYouEmpty({ id: week.id, window: week }, en, "en"),
-    "You didn't play anything between 14 and 20 Dec.",
+    madeForYouEmpty("just-arrived", ptBR),
+    "Nada novo na Biblioteca nos últimos 30 dias.",
   );
 });
 
-test("the shown list keeps unknown ids and the order they were switched on", () => {
-  const shown = parseSmartPlaylistsShown('["global-top","from-the-future"]');
-  assert.deepEqual(switchSmartPlaylist(shown, "never-played", true), [
-    "global-top",
-    "from-the-future",
-    "never-played",
-  ]);
-  assert.deepEqual(switchSmartPlaylist(shown, "global-top", false), ["from-the-future"]);
+test("a page knows its playlist's id, and not another's", () => {
+  assert.equal(isMadeForYouId("just-arrived"), true);
+  assert.equal(isMadeForYouId("never-played-someday"), false);
+  assert.equal(isMadeForYouId(""), false);
 });
