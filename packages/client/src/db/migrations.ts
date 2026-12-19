@@ -1868,6 +1868,9 @@ const m0089 = `ALTER TABLE lyrics_search_index ADD COLUMN version integer NOT NU
 --> statement-breakpoint
 ALTER TABLE saved_lyrics_search_index ADD COLUMN version integer NOT NULL DEFAULT 0;`;
 
+// A release lookup keeps the Deezer artist it found, for artists not followed too (#2423).
+const m0090 = `ALTER TABLE follow_release_cache ADD COLUMN deezer_id integer;`;
+
 /** A migration's step, run in its transaction. */
 type Step = (db: LibraryDatabase) => void;
 
@@ -2017,6 +2020,7 @@ export default {
       { idx: 87, when: 1_799_323_200_000, tag: "0087_playlist_item_songs", breakpoints: true },
       { idx: 88, when: 1_799_409_600_000, tag: "0088_song_stars", breakpoints: true },
       { idx: 89, when: 1_799_496_000_000, tag: "0089_lyrics_index_times", breakpoints: true },
+      { idx: 90, when: 1_799_582_400_000, tag: "0090_release_deezer_ids", breakpoints: true },
     ],
   },
   migrations: {
@@ -2110,5 +2114,6 @@ export default {
     m0087: mPlaylistItemSongs,
     m0088: mSongStars,
     m0089,
+    m0090,
   },
 };

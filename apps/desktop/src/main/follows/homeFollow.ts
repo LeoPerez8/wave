@@ -114,7 +114,13 @@ export const createHomeFollow = (deps: HomeFollowDeps): HomeFollowShape => {
     album: (browseId) =>
       read(async () => {
         const found = await pages.album(browseId);
-        return found.status === "ok" && found.album !== null ? { tracks: found.album.songs } : null;
+        return found.status === "ok" && found.album !== null
+          ? {
+              artists: found.album.artists,
+              artworkUrl: found.album.artworkUrl,
+              tracks: found.album.songs,
+            }
+          : null;
       }),
     searchArtists: (name) => read(() => pages.searchArtists(name)),
   };
@@ -254,7 +260,10 @@ export const createHomeFollow = (deps: HomeFollowDeps): HomeFollowShape => {
               status: "ok",
               album: { ...found.album, songs: { items: songs, offset: 0, total: songs.length } },
             };
-            return { videoIds: found.album.songs.map((song) => song.videoId) };
+            return {
+              videoIds: found.album.songs.map((song) => song.videoId),
+              album: { ...found.album, tracks: found.album.songs },
+            };
           },
         }),
       );
