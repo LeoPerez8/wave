@@ -379,7 +379,7 @@ export function ArtistTabsList<S extends ArtistPageSong>({
   const rowSelection = useMemo(() => songSelection(page, selectedSong<S>), [page]);
   const { selecting } = page;
   // Drag-select (A3) on the artist's Songs page, a song list with no spine: only the edges
-  // scroll while selecting. The tabbed page keeps its scroll, for its covers and shelves.
+  // scroll during a drag. The tabbed page keeps its scroll, for its covers and shelves.
   const dragSelect = useDragSelect({
     list,
     scroll: { scrollRef, scroll },

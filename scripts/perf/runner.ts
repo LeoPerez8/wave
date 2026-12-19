@@ -219,6 +219,7 @@ export const edgeDragCommand = (
   });
   return [
     `input motionevent DOWN ${from.x} ${from.y}`,
+    "sleep 0.6", // Let the 500 ms drag-select hold activate before moving.
     ...moves,
     `sleep ${holdMs / 1000}`,
     `input motionevent UP ${from.x} ${toY}`,
