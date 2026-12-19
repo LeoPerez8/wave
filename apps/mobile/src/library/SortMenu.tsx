@@ -91,7 +91,7 @@ function SortMenu<S extends MenuSort>({
   const stacked = layout === "stacked";
   return (
     <>
-      <CatalogLine header className="mb-2">
+      <CatalogLine header className="mb-2 shrink-0">
         {strings.library.sortBy}
       </CatalogLine>
       {/* Shrinks to the card's room, so CardEntries sees its overflow and scrolls (stacked rows at a large font). */}
