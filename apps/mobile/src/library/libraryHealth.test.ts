@@ -41,6 +41,11 @@ interface Edges {
   change: (change: LibraryChange) => void;
   scanFinished: () => void;
   runEnded: (end: HealthRunEnd) => void;
+  toasts: string[];
+  marksFull: boolean;
+  marks: () => ReadonlySet<string>;
+  /** Marks pulled from the Wave account (another phone's). */
+  pull: (marks: ReadonlySet<string>) => void;
 }
 
 const settle = async (): Promise<void> => {
@@ -87,10 +92,22 @@ const load = async (files: HealthFile[]) => {
     export const appRuntime = { runPromise: (effect) => Effect.runPromise(effect) };
     export const whenFree = (run) => { run(); return () => {}; };
     let marks = new Set();
-    export const healthMarks = { get: () => marks, set: (next) => { marks = next; } };
+    const pulled = new Set();
+    edges.toasts = [];
+    edges.marksFull = false;
+    edges.marks = () => marks;
+    edges.pull = (next) => { marks = next; for (const l of pulled) l(); };
+    export const healthMarks = {
+      get: () => marks,
+      set: (next) => { if (edges.marksFull) return false; marks = next; return true; },
+      onPulled: (l) => { pulled.add(l); return () => pulled.delete(l); },
+    };
     export const appLog = () => {};
-    export const currentLocalisation = () => ({ strings: {}, language: "en" });
-    export const showToast = async () => {};
+    export const currentLocalisation = () => ({
+      strings: { libraryHealth: { marksFull: "full" } },
+      language: "en",
+    });
+    export const showToast = async (text) => { edges.toasts.push(text); };
     export const connectivityNow = () => null;
     export const subscribeConnectivity = () => () => {};
   `)}`;
@@ -244,4 +261,42 @@ test("a mark whose problem is gone goes at the next count", async () => {
   edges.files = [file(1, { hasLyrics: false })];
   await health.countLibraryHealth();
   assert.deepEqual(ready(health).health.counts.lyrics, { ids: [1], left: [] });
+});
+
+const lyricsMark = (id: number): string => `lyrics\u001f${file(id).recordingKey}`;
+
+test("a mark pulled from another phone takes the song out of its count, and its Undo there brings it back", async () => {
+  const { edges, health } = await load([
+    file(1, { hasLyrics: false }),
+    file(2, { hasLyrics: false }),
+  ]);
+  health.followLibraryHealth();
+  await settle();
+  edges.pull(new Set([lyricsMark(2)]));
+  await settle();
+  assert.deepEqual(ready(health).health.counts.lyrics, { ids: [1], left: [2] });
+  assert.deepEqual([...ready(health).rows.songs.keys()].toSorted(), [1, 2]);
+  edges.pull(new Set());
+  await settle();
+  assert.deepEqual(ready(health).health.counts.lyrics, { ids: [1, 2], left: [] });
+});
+
+test("a pulled mark whose problem is gone here goes, and another phone's recordings keep theirs", async () => {
+  const { edges, health } = await load([file(1), file(2, { hasLyrics: false })]);
+  health.followLibraryHealth();
+  await settle();
+  const elsewhere = `lyrics\u001fanother phone's recording`;
+  edges.pull(new Set([lyricsMark(1), lyricsMark(2), elsewhere]));
+  await settle();
+  assert.deepEqual([...edges.marks()].toSorted(), [elsewhere, lyricsMark(2)].toSorted());
+});
+
+test("a mark the Wave account can't keep says so and changes nothing", async () => {
+  const { edges, health } = await load([file(1, { hasLyrics: false })]);
+  health.followLibraryHealth();
+  await settle();
+  edges.marksFull = true;
+  health.leaveAsIs("lyrics", [1]);
+  assert.deepEqual(ready(health).health.counts.lyrics, { ids: [1], left: [] });
+  assert.deepEqual(edges.toasts, ["full"]);
 });

@@ -80,4 +80,5 @@ export const libraryHealthPtBr: typeof libraryHealthEn = {
   resolved: (n, size) =>
     `${count(n)} ${plural("pt-BR", n, { one: "duplicada resolvida", other: "duplicadas resolvidas" })} · ${size} liberados`,
   nothingDeleted: "Nenhum arquivo foi apagado",
+  marksFull: "O Wave não consegue guardar mais músicas deixadas como estão.",
 };
