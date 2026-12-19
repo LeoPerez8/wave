@@ -140,6 +140,13 @@ export const WHOLE_LIBRARY: Record<string, WholeLibraryException> = {
       "The browser canvas picks the streamed songs it adds to an artist's YT Music page from other artists' Library songs. src/canvas never reaches an Android bundle.",
     capabilities: ["library/LibraryStore.ts#listSongs"],
   },
+  "canvas/globalChartFixture.ts#canvasGlobalChart": {
+    howOften:
+      "Once per canvas page load with YT Music on and no chart kept (Global top's scenarios); never on the phone.",
+    reason:
+      "The browser canvas answers the native global chart read with a spread of the snapshot's songs, one per artist. src/canvas never reaches an Android bundle.",
+    capabilities: ["library/LibraryStore.ts#listSongs"],
+  },
   "canvas/otherOrbitsFixture.ts#otherOrbitsFixture": {
     howOften: "Once per canvas page load of an ?state=other-orbits scenario; never on the phone.",
     reason:
@@ -237,6 +244,13 @@ export const WHOLE_LIBRARY: Record<string, WholeLibraryException> = {
     reason:
       "The explicit start uses the indexed recording match to resolve its picked stream to a Library file before playback, while keeping the session seeded by the stream. The matchingSong.test.ts fixture checks the indexed query returns fewer than ten rows in a 1,000-track Library.",
     capabilities: ["library/LibraryStore.ts#matchingSong"],
+  },
+  "madeForYou/globalChart.ts#chartCopiesQuery": {
+    howOften:
+      "Once per kept global chart (at most weekly) when Home or Global top's page first reads it, and again after a Library change while either is in sight (at most every 1.5 s).",
+    reason:
+      "Global top's 50 chart rows are matched to their Library recordings in one indexed read on match_title, like a mix build's radio songs, beside one read of the songs downloaded from those videos; the read returns at most a few rows per title, off the JS thread. Covered by the matchingSong.test.ts fixture's indexed-query bound.",
+    capabilities: ["library/LibraryStore.ts#matchingSongs"],
   },
   "home/mixBuildLibrary.ts#readMixBuildLibrary": {
     howOften:

@@ -16,7 +16,7 @@ import { getCanvasParams } from "./params";
 /** The chart places the canvas lists, and the Library's own among them. */
 const PLACES = 51;
 const DROPPED = 4;
-const LIBRARY_PLACES = new Set([2, 6, 11, 19, 27, 36, 44]);
+const libraryPlace = (position: number): boolean => [2, 6, 11, 19, 27, 36, 44].includes(position);
 
 /**
  * The scenario whose read never answers, so the page waits on "Getting the chart…". Home asks
@@ -54,6 +54,6 @@ export const canvasGlobalChart = async (): Promise<readonly NativeYtChartEntry[]
     .filter(({ position }) => position !== DROPPED)
     .map(({ song, position }) => ({
       position,
-      song: ytSong(song, `canvas-chart-${song.id}`, !LIBRARY_PLACES.has(position)),
+      song: ytSong(song, `canvas-chart-${song.id}`, !libraryPlace(position)),
     }));
 };
