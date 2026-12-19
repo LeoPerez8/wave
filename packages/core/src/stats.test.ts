@@ -371,6 +371,22 @@ describe("album and artist rankings", () => {
     assert.deepEqual(ids(rankPlays(artistPlayTotals(many), 3)), [100, 101, 102]);
   });
 
+  test("a deleted song whose album left the library counts for its artists and no album", () => {
+    const albumless = [
+      credit(kindOfBlue, miles, { countedPlays: 2 }),
+      credit(kindOfBlue, miles, { albumId: null, albumSort: null, countedPlays: 5 }),
+    ];
+
+    assert.deepEqual(
+      albumPlayTotals(albumless).map((entry) => [entry.id, entry.countedPlays]),
+      [[kindOfBlue.id, 2]],
+    );
+    assert.deepEqual(
+      artistPlayTotals(albumless).map((entry) => [entry.id, entry.countedPlays]),
+      [[miles.id, 7]],
+    );
+  });
+
   test("nothing played, nothing ranked", () => {
     assert.deepEqual(albumPlayTotals([]), []);
     assert.deepEqual(artistPlayTotals([]), []);
