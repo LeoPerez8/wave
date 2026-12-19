@@ -7,11 +7,14 @@
  * - Forgotten favorites and Never played: one light row per song either rule
  *   can pick (Core's `MadeForYouListening`: the song's counted totals as Stats
  *   keeps them, its star), then the full rows of the at most 100 they picked.
+ * - Throwbacks: the counted plays inside its steps' weeks only, then the full
+ *   rows of the 25 a step picked.
  */
-import type { MadeForYouListening } from "@wave/core";
+import type { MadeForYouListening, ThrowbackPlay } from "@wave/core";
 import { sql } from "drizzle-orm";
 
 import type { LibraryDatabase } from "./database.ts";
+import { songFileSql } from "./songs.ts";
 import { songRows, type TrackRow } from "./tracks.ts";
 
 /** The Library's songs (missing ones too, as its lists show them) added at [from] or later. */
@@ -66,3 +69,38 @@ export const madeForYouRows = (db: LibraryDatabase, ids: readonly number[]): Tra
         "library",
         sql`WHERE "tracks"."id" IN (SELECT value FROM json_each(${JSON.stringify(ids)}))`,
       );
+
+/**
+ * Throwbacks' plays: the counted plays (Wave's, imported and other phones')
+ * started inside one of [windows] (Core's `throwbackWindows`), each as a play
+ * of its song's Library file; a play of a song the Library lacks is left out.
+ * Core decides which count for which step. One statement over the plays'
+ * time index, never the whole history.
+ */
+export const throwbackPlays = (
+  db: LibraryDatabase,
+  windows: readonly { readonly start: number; readonly end: number }[],
+): ThrowbackPlay[] => {
+  if (windows.length === 0) return [];
+  const inside = sql.join(
+    windows.map(
+      (window) => sql`(p.started_at >= ${window.start} AND p.started_at < ${window.end})`,
+    ),
+    sql` OR `,
+  );
+  return db
+    .all<{ id: number; addedAt: number; at: number; imported: number }>(
+      sql`SELECT t.id AS "id", t.added_at AS "addedAt", p.started_at AS "at",
+        p.imported_from IS NOT NULL AS "imported"
+      FROM play_events AS p
+      JOIN tracks AS t ON t.id = ${songFileSql(sql`p.song_id`)}
+      WHERE p.counted = 1 AND (${inside})`,
+    )
+    .map((row) => ({ ...row, imported: row.imported === 1 }));
+};
+
+/** When the oldest counted play started (Throwbacks' last step), or null with none. */
+export const oldestCountedPlayAt = (db: LibraryDatabase): number | null =>
+  db.get<{ at: number } | undefined>(
+    sql`SELECT started_at AS "at" FROM play_events WHERE counted = 1 ORDER BY started_at LIMIT 1`,
+  )?.at ?? null;
