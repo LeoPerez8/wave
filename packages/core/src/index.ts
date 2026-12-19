@@ -3070,7 +3070,6 @@ export type {
   MixKnownSources,
   MixPlaylistEntry,
   StreamedPlays,
-  StreamedSong,
 } from "./mixKnownSongs.ts";
 export { starOnlyDownloadsToCancel, ytSongStarred } from "./starDownloads.ts";
 export type { LyricsToSave } from "./onlineLyrics.ts";
@@ -4655,3 +4654,4 @@ export type {
   NativeMenuPlan,
   NativeMenuRow,
 } from "./nativeMenuPlan.ts";
+export { recoveredStreamDates } from "./streamedCounter.ts";
