@@ -281,6 +281,16 @@ and open from `/`:
 | `smart-empty`        | Just arrived with nothing added in 30 days: no cover, the name, its line and why |
 | `smart-gone`         | A smart playlist that isn't here today, opened from an old link                  |
 
+Show in Playlists (spec #2420, #2426) adds these; the Playlists ones open from `/playlists`:
+
+| Scenario                     | What it shows                                                                           |
+| ---------------------------- | --------------------------------------------------------------------------------------- |
+| `smart-page-menu`            | Just arrived's ⋯: Play Next, Add to Queue, and Remove from Playlists as it's shown      |
+| `made-for-you-card-menu`     | A long press on Just arrived's Home card: its menu, with Show in Playlists              |
+| `playlists-title-card-smart` | Playlists' title card: Show as, Sort by, then Smart playlists with "1 em Playlists"     |
+| `smart-playlists-card`       | The Smart playlists card in the title card's place: its lead and a switch per playlist  |
+| `playlists-smart-shown`      | Just arrived shown at the top of Playlists, "✦ 24 músicas"; an unknown id kept, unshown |
+
 Settings page names follow their route slugs: `library`, `appearance`, `layout`, `swipe-actions`,
 `playback`, `history`, `followed-artists`, `disliked-songs`, `lyrics-and-tags`, `downloads`,
 `accounts`, `developer` and `version-history`. Data targets use Core's `canvasTarget`; an absent
