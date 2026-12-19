@@ -1,4 +1,10 @@
-import { artistPlayTotals, finishSteps, type PlayEvent, type SongPlayTotals } from "@wave/core";
+import {
+  albumPlayTotals,
+  artistPlayTotals,
+  finishSteps,
+  type PlayEvent,
+  type SongPlayTotals,
+} from "@wave/core";
 import { eq, sql } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -6,6 +12,7 @@ import { test } from "node:test";
 import { creditSplits, relinkCredits } from "./credits.ts";
 import { keptTotalsSettled, keptTotalsSteps } from "./keptPlayTotals.ts";
 import { homeSections, recordPlay } from "./playHistory.ts";
+import { playTotalsDrift } from "./playTotals.ts";
 import { removeTracks } from "./save.ts";
 import * as schema from "./schema.ts";
 import { creditedPlayTotals, songPlayTotals } from "./stats.ts";
@@ -150,13 +157,13 @@ test("deleting one copy of a song gives its plays to the copy that stays", async
   });
 });
 
-test("the triggers giving deleted songs' plays back look rows up by index", async () => {
+test("the triggers giving deleted songs' plays back, and moving plays, look rows up by index", async () => {
   const db = await openTestDatabase();
   const triggers = db.all<{ name: string; body: string }>(
     sql`SELECT name, sql AS body FROM sqlite_master WHERE type = 'trigger'
-      AND name IN ('park_song', 'restore_song', 'restore_song_key')`,
+      AND name IN ('park_song', 'restore_song', 'restore_song_key', 'play_totals_move')`,
   );
-  assert.equal(triggers.length, 3);
+  assert.equal(triggers.length, 4);
   for (const { name, body } of triggers) {
     const when = /\bWHEN\b([\s\S]*?)\bBEGIN\b/.exec(body)?.[1];
     const statements = [
@@ -167,7 +174,7 @@ test("the triggers giving deleted songs' plays back look rows up by index", asyn
         .filter((statement) => statement !== ""),
     ];
     for (const statement of statements) {
-      const plain = statement.replace(/\b(new|old)\.\w+/g, "1");
+      const plain = statement.replace(/\b(new|old)\.`?\w+`?/g, "1");
       const plan = db
         .all<{ detail: string }>(sql.raw(`EXPLAIN QUERY PLAN ${plain}`))
         .map((row) => row.detail)
@@ -175,4 +182,80 @@ test("the triggers giving deleted songs' plays back look rows up by index", asyn
       assert.doesNotMatch(plan, /\bSCAN (?!CONSTANT ROW)/, `${name}: ${plan}`);
     }
   }
+});
+
+/** Each album's and artist's counted plays, settled as the startup job settles them. */
+const credited = (db: TestDatabase) => {
+  finishSteps(keptTotalsSteps(db));
+  const credits = creditedPlayTotals(db, allTime);
+  return {
+    albums: albumPlayTotals(credits).map((album) => [album.sortKey, album.countedPlays]),
+    artists: artistPlayTotals(credits).map((artist) => [artist.sortKey, artist.countedPlays]),
+  };
+};
+
+const pathOf = (db: TestDatabase, id: number) =>
+  db.select().from(schema.tracks).where(eq(schema.tracks.id, id)).get()?.path ?? "";
+
+test("deleting every copy of a song at once keeps its plays for its artist and album", async () => {
+  const db = await openTestDatabase();
+  const played = addSong(db, "Low Tide");
+  for (const at of [1_000, 2_000]) recordPlay(db, play(played, at));
+  const copy = addTrack(db, { title: "Low Tide", artist: "Paper Kites", album: "paper moon" });
+  // The artist and album stay in the Library with another song.
+  addSong(db, "Night Bus");
+  const before = credited(db);
+
+  removeTracks(db, creditSplits(), [pathOf(db, played), pathOf(db, copy)]);
+
+  assert.deepEqual(credited(db), before);
+  assert.deepEqual(playTotalsDrift(db), []);
+  addSong(db, "Low Tide");
+  assert.deepEqual(rankings(db).songs, [["Low Tide", 2]]);
+  assert.deepEqual(credited(db), before);
+});
+
+test("a song whose artist and album left with it comes back with its plays counted once", async () => {
+  const db = await openTestDatabase();
+  const song = addTrack(db, { title: "Low Tide", artist: "Paper Kites", album: "Paper Moon" });
+  relinkCredits(db, creditSplits());
+  for (const at of [1_000, 2_000, 3_000]) recordPlay(db, play(song, at));
+  const before = credited(db);
+  deleteSong(db, song);
+
+  addTrack(db, { title: "Low Tide", artist: "Paper Kites", album: "Paper Moon" });
+  relinkCredits(db, creditSplits());
+
+  assert.deepEqual(credited(db), before);
+  assert.deepEqual(rankings(db).songs, [["Low Tide", 3]]);
+  assert.deepEqual(playTotalsDrift(db), []);
+});
+
+test("plays moving to another song add their difference to the kept totals, not a sum of every play", async () => {
+  const db = await openTestDatabase();
+  const leaving = addSong(db, "Low Tide");
+  for (const at of [1_000, 2_000]) recordPlay(db, play(leaving, at));
+  const staying = addTrack(db, { title: "Low Tide", artist: "Paper Kites", album: "paper moon" });
+  recordPlay(db, play(staying, 3_000));
+  // Retagged since: its later play is of another recording, which no copy has.
+  db.update(schema.tracks)
+    .set({ recordingKey: "another recording" })
+    .where(eq(schema.tracks.id, leaving))
+    .run();
+  recordPlay(db, play(leaving, 4_000));
+  assert.deepEqual(playTotalsDrift(db), []);
+  // Off on purpose: summing the songs' plays again for each moved play would mend both.
+  db.run(sql`UPDATE play_totals SET plays = plays + 10 WHERE track_id = ${staying}`);
+  db.run(sql`UPDATE play_totals SET listened_ms = listened_ms + 10 WHERE track_id = ${leaving}`);
+
+  deleteSong(db, leaving);
+
+  assert.deepEqual(
+    db.all(sql`SELECT track_id AS "id", plays, listened_ms AS "listened", last_played_at AS "last"
+      FROM play_totals ORDER BY track_id`),
+    [
+      { id: leaving, plays: 1, listened: 180_010, last: 4_000 },
+      { id: staying, plays: 13, listened: 540_000, last: 3_000 },
+    ],
+  );
 });

@@ -1875,13 +1875,78 @@ const restoreSong = `
       AND NOT EXISTS (SELECT 1 FROM play_events WHERE track_id = left_artist_credits.track_id);
   DELETE FROM left_songs WHERE recording_key = new.recording_key;`;
 
+/** `play_totals_change`'s and `play_totals_move`'s case: a play moved to a Library song, as it was. */
+const MOVED_PLAY = `new.\`track_id\` IS NOT NULL AND new.\`track_id\` IS NOT old.\`track_id\`
+	AND new.\`started_at\` = old.\`started_at\` AND new.\`listened_ms\` = old.\`listened_ms\`
+	AND new.\`counted\` = old.\`counted\``;
+
+/** Whether a play's update only grows it on its song (`play_totals_grow`'s case). */
+const GROWN_PLAY = `new.\`track_id\` IS old.\`track_id\` AND new.\`started_at\` >= old.\`started_at\`
+	AND (new.\`counted\` OR NOT old.\`counted\`)
+	AND (NOT old.\`counted\` OR old.\`album_id\` IS NULL OR coalesce(new.\`album_id\` >= old.\`album_id\`, 0))`;
+
+/** Sums the tracks [ids] (a list of SQL values) play again into `play_totals`. */
+const playTotalsOf = (ids: string) => `
+	DELETE FROM \`play_totals\` WHERE \`track_id\` IN (${ids});
+	INSERT INTO \`play_totals\` (\`track_id\`, \`plays\`, \`counted_plays\`, \`listened_ms\`, \`counted_listened_ms\`, \`last_played_at\`, \`last_counted_at\`, \`album_id\`)
+	SELECT \`track_id\`, count(*), sum(CASE WHEN \`counted\` THEN 1 ELSE 0 END), sum(\`listened_ms\`),
+		sum(CASE WHEN \`counted\` THEN \`listened_ms\` ELSE 0 END), max(\`started_at\`),
+		max(CASE WHEN \`counted\` THEN \`started_at\` END), max(CASE WHEN \`counted\` THEN \`album_id\` END)
+	FROM \`play_events\` WHERE \`track_id\` IN (${ids}) GROUP BY \`track_id\`;`;
+
 // A song deleted and downloaded again (a new Track, so a new id) lost its earlier plays: they
 // stayed on the deleted Track's id, so they counted for its artists and album but no longer for
 // the song itself (Home's Most played, Stats' songs, Recap). A deleted song's plays now wait
 // under their recording key, the song's identity on the account too, and go to the Track that
-// comes with that key, or at once to a copy of the song that stays (#2466). The update gives
-// songs downloaded again before it theirs.
+// comes with that key, or to a copy of the song that stays (`deleteTracks`) (#2466). The update
+// gives songs downloaded again before it theirs.
+//
+// Moving a song's plays summed both songs' plays again for each play it moved, a song's plays
+// squared: \`play_totals_move\` adds each moved play's difference instead, and looks the song
+// it left up again only for what the play held (its latest play, its album).
 const m0086 = `
+DROP TRIGGER play_totals_change;
+--> statement-breakpoint
+CREATE TRIGGER \`play_totals_change\` AFTER UPDATE OF \`track_id\`, \`started_at\`, \`listened_ms\`, \`counted\`, \`album_id\` ON \`play_events\`
+WHEN NOT (${GROWN_PLAY}) AND NOT (${MOVED_PLAY})
+BEGIN${playTotalsOf("old.`track_id`, new.`track_id`")}
+END;
+--> statement-breakpoint
+CREATE TRIGGER \`play_totals_move\` AFTER UPDATE OF \`track_id\`, \`started_at\`, \`listened_ms\`, \`counted\`, \`album_id\` ON \`play_events\`
+WHEN ${MOVED_PLAY}
+BEGIN
+	INSERT INTO \`play_totals\` (\`track_id\`, \`plays\`, \`counted_plays\`, \`listened_ms\`, \`counted_listened_ms\`, \`last_played_at\`)
+		SELECT new.\`track_id\`, 0, 0, 0, 0, new.\`started_at\`
+		WHERE NOT EXISTS (SELECT 1 FROM \`play_totals\` WHERE \`track_id\` = new.\`track_id\`);
+	UPDATE \`play_totals\` SET
+		\`plays\` = \`plays\` + 1,
+		\`counted_plays\` = \`counted_plays\` + (CASE WHEN new.\`counted\` THEN 1 ELSE 0 END),
+		\`listened_ms\` = \`listened_ms\` + new.\`listened_ms\`,
+		\`counted_listened_ms\` = \`counted_listened_ms\` + (CASE WHEN new.\`counted\` THEN new.\`listened_ms\` ELSE 0 END),
+		\`last_played_at\` = max(\`last_played_at\`, new.\`started_at\`),
+		\`last_counted_at\` = CASE WHEN new.\`counted\`
+			THEN max(coalesce(\`last_counted_at\`, new.\`started_at\`), new.\`started_at\`) ELSE \`last_counted_at\` END,
+		\`album_id\` = CASE WHEN new.\`counted\` AND new.\`album_id\` IS NOT NULL
+			THEN max(coalesce(\`album_id\`, new.\`album_id\`), new.\`album_id\`) ELSE \`album_id\` END
+	WHERE \`track_id\` = new.\`track_id\`;
+	DELETE FROM \`play_totals\` WHERE \`track_id\` = old.\`track_id\` AND \`plays\` <= 1;
+	UPDATE \`play_totals\` SET
+		\`plays\` = \`plays\` - 1,
+		\`counted_plays\` = \`counted_plays\` - (CASE WHEN old.\`counted\` THEN 1 ELSE 0 END),
+		\`listened_ms\` = \`listened_ms\` - old.\`listened_ms\`,
+		\`counted_listened_ms\` = \`counted_listened_ms\` - (CASE WHEN old.\`counted\` THEN old.\`listened_ms\` ELSE 0 END),
+		\`last_played_at\` = CASE WHEN old.\`started_at\` < \`last_played_at\` THEN \`last_played_at\`
+			ELSE (SELECT max(\`started_at\`) FROM \`play_events\` WHERE \`track_id\` = old.\`track_id\`) END,
+		\`last_counted_at\` = CASE WHEN NOT old.\`counted\` OR old.\`started_at\` < \`last_counted_at\` THEN \`last_counted_at\`
+			ELSE (SELECT max(\`started_at\`) FROM \`play_events\` WHERE \`track_id\` = old.\`track_id\` AND \`counted\`) END,
+		\`album_id\` = CASE WHEN NOT old.\`counted\` OR old.\`album_id\` IS NULL OR old.\`album_id\` < \`album_id\`
+				OR EXISTS (SELECT 1 FROM \`play_events\` WHERE \`track_id\` = old.\`track_id\` AND \`counted\`
+					AND \`album_id\` = old.\`album_id\`)
+			THEN \`album_id\`
+			ELSE (SELECT max(CASE WHEN \`counted\` THEN \`album_id\` END) FROM \`play_events\` WHERE \`track_id\` = old.\`track_id\`) END
+	WHERE \`track_id\` = old.\`track_id\`;
+END;
+--> statement-breakpoint
 CREATE TABLE \`left_songs\` (
 	\`recording_key\` text NOT NULL,
 	\`track_id\` integer NOT NULL,
@@ -1889,11 +1954,6 @@ CREATE TABLE \`left_songs\` (
 );
 --> statement-breakpoint
 CREATE TRIGGER park_song AFTER DELETE ON tracks BEGIN
-  UPDATE play_events SET album_id = NULL, track_id = (
-      SELECT min(id) FROM tracks WHERE tracks.recording_key = play_events.recording_key)
-    WHERE track_id = old.id AND recording_key IN (SELECT recording_key FROM tracks);
-  DELETE FROM deleted_track_artists WHERE track_id = old.id
-    AND NOT EXISTS (SELECT 1 FROM play_events WHERE track_id = old.id);
   INSERT OR IGNORE INTO left_songs (recording_key, track_id)
     SELECT DISTINCT recording_key, old.id FROM play_events
     WHERE track_id = old.id AND recording_key IS NOT NULL;

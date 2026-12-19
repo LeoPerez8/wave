@@ -420,9 +420,10 @@ export const selectKnownFiles = (db: LibraryDatabase, roots: readonly string[]) 
 /**
  * Deletes the tracks at `paths`; their stars go with them, and so do the
  * playlist entries still holding them (keep those first where they stay,
- * `keepPlaylistEntries`). Their play history stays, and keeps each track's
- * album and every artist its credit names, so Stats still credits them (see
- * `play_events.album_id` and `deleted_track_artists`). Run it in the
+ * `keepPlaylistEntries`). Their play history stays: a copy of the song that
+ * stays takes it, else it keeps each track's album and every artist its credit
+ * names, so Stats still credits them (see `play_events.album_id` and
+ * `deleted_track_artists`), until the song comes back (`left_songs`). Run it in the
  * transaction that prunes what the tracks leave empty.
  */
 export const deleteTracks = (db: LibraryDatabase, paths: readonly string[]): void => {
@@ -475,6 +476,21 @@ const keepMemberEntries = (db: LibraryDatabase, which: SQL): void => {
 const deleteTracksWhere = (db: LibraryDatabase, which: SQL): void => {
   const { tracks, playEvents, trackArtists, deletedTrackArtists } = schema;
   const leaving = db.select({ id: tracks.id }).from(tracks).where(which);
+  // A copy of the song that stays (the same recording key) takes its plays now; a song every
+  // copy of which leaves keeps them until one comes back (`left_songs`, migration 0086). Here
+  // rather than in a trigger on the delete, which would hand them to a copy leaving with it.
+  const copy = sql`(SELECT min(copy.id) FROM ${tracks} AS copy
+    WHERE copy.recording_key = ${playEvents.recordingKey} AND copy.id NOT IN ${leaving})`;
+  db.update(playEvents)
+    .set({ trackId: copy })
+    .where(
+      and(
+        inArray(playEvents.trackId, leaving),
+        isNotNull(playEvents.recordingKey),
+        sql`${copy} IS NOT NULL`,
+      ),
+    )
+    .run();
   db.update(playEvents)
     .set({
       albumId: sql`(SELECT ${tracks.albumId} FROM ${tracks} WHERE ${tracks.id} = ${playEvents.trackId})`,
