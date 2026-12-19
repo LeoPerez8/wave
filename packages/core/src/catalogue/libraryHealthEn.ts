@@ -97,4 +97,6 @@ export const libraryHealthEn = {
   resolved: (n: number, size: string) =>
     `${count(n)} ${plural("en", n, { one: "duplicate", other: "duplicates" })} resolved · ${size} freed`,
   nothingDeleted: "No file was deleted",
+  /** Leave as Is when the Wave account holds as many marks as it can. */
+  marksFull: "Wave can't keep more songs left as they are.",
 };

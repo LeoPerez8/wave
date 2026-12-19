@@ -10,6 +10,11 @@ import {
   healthFixIds,
   healthLeftCount,
   healthMark,
+  healthMarkBuckets,
+  HEALTH_MARK_BUCKETS,
+  readHealthMarkBucket,
+  storedHealthMarkBucket,
+  SYNCED_VALUE_MAX,
   healthLeaveChoices,
   healthLeftSongs,
   markHealth,
@@ -146,6 +151,17 @@ describe("libraryHealth", () => {
     assert.deepEqual([...liveHealthMarks([now], marks)], []);
     const still = song(1, { hasLyrics: false });
     assert.deepEqual([...liveHealthMarks([still], marks)], [healthMark("lyrics", still)]);
+  });
+
+  it("keeps the marks of recordings not on this phone, and of problems it doesn't count", () => {
+    const here = song(1);
+    const elsewhere = song(2, { hasLyrics: false, recordingKey: "another phone's" });
+    const newer = `tempo\u001f${here.recordingKey}`;
+    const marks = new Set([healthMark("lyrics", elsewhere), healthMark("cover", here), newer]);
+    assert.deepEqual([...liveHealthMarks([here], marks)].toSorted(), [
+      healthMark("lyrics", elsewhere),
+      newer,
+    ]);
   });
 });
 
@@ -430,5 +446,60 @@ describe("Library Health's rows", () => {
     assert.equal(ptBR.libraryHealth.problems.place, "Sem ano ou faixa");
     assert.equal(healthHeader(null, { run: null, online: true, lookupsOn: true }), "Counting…");
     assert.equal(en.libraryHealth.problems.place, "No Year or Track");
+  });
+});
+
+describe("Leave as Is marks sync", () => {
+  const marked = (n: number, problems: readonly ("lyrics" | "cover")[] = ["lyrics"]) => {
+    let marks = new Set<string>();
+    for (let i = 0; i < n; i++)
+      for (const problem of problems)
+        marks = markHealth(marks, problem, [
+          song(i, { recordingKey: `album ${i}\u001ftitle ${i}` }),
+        ]);
+    return marks;
+  };
+
+  it("spreads the marks over a fixed few values that read back as the same marks", () => {
+    const marks = marked(500, ["lyrics", "cover"]);
+    const buckets = healthMarkBuckets(marks);
+    assert.ok(buckets !== null);
+    assert.equal(buckets.length, HEALTH_MARK_BUCKETS);
+    const back = new Set<string>();
+    for (const bucket of buckets) {
+      const stored = storedHealthMarkBucket(bucket);
+      assert.ok(stored === null || stored.length <= SYNCED_VALUE_MAX);
+      for (const mark of readHealthMarkBucket(stored)) back.add(mark);
+    }
+    assert.deepEqual([...back].toSorted(), [...marks].toSorted());
+  });
+
+  it("keeps a recording's marks in one value, always the same, so a change touches it alone", () => {
+    const marks = marked(40);
+    const before = healthMarkBuckets(marks)!;
+    const extra = song(7, { recordingKey: "album 7\u001ftitle 7" });
+    const after = healthMarkBuckets(markHealth(marks, "cover", [extra]))!;
+    const changed = after.flatMap((bucket, i) =>
+      storedHealthMarkBucket(bucket) === storedHealthMarkBucket(before[i]!) ? [] : [i],
+    );
+    assert.equal(changed.length, 1);
+    assert.ok(after[changed[0]!]!.has(healthMark("lyrics", extra)));
+    assert.ok(after[changed[0]!]!.has(healthMark("cover", extra)));
+  });
+
+  it("refuses marks one value can't hold, and stores nothing for none", () => {
+    assert.equal(healthMarkBuckets(marked(HEALTH_MARK_BUCKETS * 1000)), null);
+    assert.deepEqual(healthMarkBuckets(new Set())!.map(storedHealthMarkBucket), [
+      ...Array.from({ length: HEALTH_MARK_BUCKETS }, () => null),
+    ]);
+  });
+
+  it("reads what a newer Wave marks and leaves out what isn't a mark", () => {
+    const stored = JSON.stringify({ a: ["lyrics", "tempo"], b: "lyrics", c: [3] });
+    assert.deepEqual([...readHealthMarkBucket(stored)].toSorted(), [
+      "lyrics\u001fa",
+      "tempo\u001fa",
+    ]);
+    assert.deepEqual([...readHealthMarkBucket("not json")], []);
   });
 });

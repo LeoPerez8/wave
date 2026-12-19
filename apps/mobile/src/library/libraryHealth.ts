@@ -301,7 +301,29 @@ export const followLibraryHealth = (): void => {
     }
   });
   onFixSongsRunEnd((end) => void runEnded(end));
+  marks.onPulled(marksPulled);
   if (!scanning()) void countWhenFree();
+};
+
+/**
+ * Marks from another phone (a Leave as Is or an Undo there): the count in memory is redone with
+ * them, off the tap path, reading its lists' rows again (a pulled mark can move a duplicate's
+ * song to Left as Is). A count under way counts again once done.
+ */
+const marksPulled = (): void => {
+  if (counting !== null) {
+    countAgain = true;
+    return;
+  }
+  if (countState.get().status !== "ready") return;
+  whenFree(() => {
+    const state = countState.get();
+    if (counting === null && state.status === "ready")
+      void showHealthOf(state.files).catch((error: unknown) => {
+        stale = true;
+        appLog("warn", TAG, `Couldn't count pulled marks: ${String(error)}`);
+      });
+  }, "libraryHealth");
 };
 
 const runEnded = async (end: HealthRunEnd): Promise<void> => {
@@ -333,9 +355,13 @@ export const healthFiles = (ids: readonly number[]): HealthFile[] => {
 /**
  * Keeps [next] marks and counts again from the files in memory: the lists' rows already hold
  * every song a mark moves between a problem and Left as Is (`rowIds`), so nothing is read.
+ * Marks the Wave account can't keep change nothing, and the toast says so.
  */
 const setMarks = (next: ReadonlySet<string>): void => {
-  marks.set(next);
+  if (!marks.set(next)) {
+    void showToast(currentLocalisation().strings.libraryHealth.marksFull);
+    return;
+  }
   const state = countState.get();
   if (state.status === "ready")
     countState.set({ ...state, health: libraryHealth(state.files, liveMarks(state.files)) });
