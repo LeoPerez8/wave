@@ -6,7 +6,6 @@
  */
 import { router } from "expo-router";
 
-import { canvasDatabase } from "./canvasDatabase";
 import type { UntargetedScenario } from "./scenarios";
 
 const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -18,6 +17,7 @@ const DAY = 24 * 60 * 60 * 1000;
  * days (the newest an hour ago, then a day apart); with [count] 0, every song a year back.
  */
 const dateArrivals = async (count: number): Promise<void> => {
+  const { canvasDatabase } = await import("./canvasDatabase");
   const { exec } = canvasDatabase();
   const now = Date.now();
   exec(`UPDATE tracks SET added_at = MIN(added_at, ${now - 365 * DAY})`);
