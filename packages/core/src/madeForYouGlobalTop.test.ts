@@ -38,6 +38,8 @@ const inputs = (
 ): MadeForYouInputs<Song, Video> => ({
   now: NOW,
   arrived: [],
+  listening: [],
+  rows: new Map(),
   disliked: () => false,
   ytMusic: true,
   chart: chartOf(3),
