@@ -132,20 +132,34 @@ test("files play as before", async () => {
   assert.equal(main.asked.length, 0);
 });
 
-test("a YT Music song lined up next answers at once and lines up once it's here", async () => {
-  const { stream, calls } = setup(10);
+const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
+
+test("a YT Music song lined up next answers at once and lines up once it's here", async (t) => {
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"] });
+  const { stream, calls } = silentMain(10);
   const response = await stream.handle({ id: 1, call: "preload", args: ["yt:nextsong001", "k2"] });
   assert.equal(response.ok, true);
   assert.deepEqual(calls, ["preload -"], "the song lined up before is dropped at once");
-  await new Promise((resolve) => setTimeout(resolve, 60));
+  stream.resolved({ resolved: 1, address });
+  await flush();
+  t.mock.timers.tick(10);
+  await flush();
+  t.mock.timers.tick(2);
+  await flush();
   assert.deepEqual(calls, ["preload -", "open nextsong001", "preload yt:nextsong001"]);
 });
 
-test("a preload that arrives after a newer load or preload isn't lined up", async () => {
-  const { stream, calls } = setup(10);
+test("a preload that arrives after a newer load or preload isn't lined up", async (t) => {
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"] });
+  const { stream, calls } = silentMain(10);
   await stream.handle({ id: 1, call: "preload", args: ["yt:nextsong001", "k2"] });
   await stream.handle({ id: 2, call: "load", args: ["/music/b.flac", "k3"] });
-  await new Promise((resolve) => setTimeout(resolve, 60));
+  stream.resolved({ resolved: 1, address });
+  await flush();
+  t.mock.timers.tick(10);
+  await flush();
+  t.mock.timers.tick(2);
+  await flush();
   assert.ok(!calls.includes("preload yt:nextsong001"), calls.join(", "));
 });
 
@@ -170,29 +184,34 @@ const silentMain = (arriveMs = 5) => {
   return { ...engine, asked, stream };
 };
 
-test("an address that never comes fails the load in time, and the calls behind it run", async () => {
+test("an address that never comes fails the load in time, and the calls behind it run", async (t) => {
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"] });
   const { stream, calls } = silentMain();
-  const started = Date.now();
   const load = stream.handle({ id: 1, call: "load", args: ["yt:abcdefghijk"] });
   const pause = stream.handle({ id: 2, call: "pause", args: [] });
+  await flush();
+  t.mock.timers.tick(40);
   const response = await load;
   assert.equal(response.ok ? "" : response.error.code, "stream-timeout");
   assert.equal((await pause).ok, true);
-  assert.ok(Date.now() - started < 190, "well before the wait for the song's bytes is over");
   assert.deepEqual(calls, []);
   // An answer that comes after all is dropped.
   stream.resolved({ resolved: 1, address });
   assert.deepEqual(calls, []);
 });
 
-test("a newer load ends the wait of a load still fetching its song", async () => {
-  const { stream, calls } = setup(-1);
-  const started = Date.now();
+test("a newer load ends the wait of a load still fetching its song", async (t) => {
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"] });
+  const { stream, calls } = silentMain(-1);
   const first = stream.handle({ id: 1, call: "load", args: ["yt:abcdefghijk", "k1"] });
   const play = stream.handle({ id: 2, call: "play", args: [] });
-  await new Promise((resolve) => setTimeout(resolve, 20));
-  const second = await stream.handle({ id: 3, call: "load", args: ["/music/b.flac", "k2"] });
-  assert.ok(Date.now() - started < 150, "the second load didn't wait for the first to time out");
+  await flush();
+  stream.resolved({ resolved: 1, address });
+  await flush();
+  assert.deepEqual(calls, ["open abcdefghijk"]);
+  const next = stream.handle({ id: 3, call: "load", args: ["/music/b.flac", "k2"] });
+  t.mock.timers.tick(2);
+  const second = await next;
   assert.equal(second.ok, true);
   const superseded = await first;
   assert.equal(superseded.ok ? "" : superseded.error.code, "superseded");
@@ -212,14 +231,15 @@ test("a load still waiting its turn is skipped once a newer one comes", async ()
   assert.deepEqual(calls, ["load /music/c.flac"]);
 });
 
-test("the volume and the playback settings don't wait for a song being fetched", async () => {
-  const { stream } = setup(-1);
+test("the volume and the playback settings don't wait for a song being fetched", async (t) => {
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"] });
+  const { stream } = silentMain();
   const load = stream.handle({ id: 1, call: "load", args: ["yt:abcdefghijk"] });
-  const started = Date.now();
   for (const [n, call] of (["setVolume", "setCrossfade", "setNormalize"] as const).entries())
     assert.equal((await stream.handle({ id: 10 + n, call, args: [1] })).ok, true);
   assert.equal((await stream.handle({ id: 20, call: "cancelMeasurements", args: [] })).ok, true);
-  assert.ok(Date.now() - started < 100);
+  await flush();
+  t.mock.timers.tick(40);
   assert.equal((await load).ok, false);
 });
 

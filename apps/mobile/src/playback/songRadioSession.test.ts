@@ -266,7 +266,8 @@ test("the network deadline cancels a stalled first read", async () => {
   assert.equal(await Effect.runPromise(session.read({ online: true, low: false })), null);
   assert.equal(cancelled, true);
 });
-test("a read given a shared deadline gets only the time left of it", async () => {
+test("a read given a shared deadline gets only the time left of it", async (t) => {
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"] });
   const session = createSongRadioSession(seed, {
     cached: null,
     radio: () => Effect.never,
@@ -276,13 +277,14 @@ test("a read given a shared deadline gets only the time left of it", async () =>
     save: () => Effect.void,
     fallback: () => {},
   });
-  const started = Date.now();
+
   // Most of the 8 seconds went on reading something else first.
-  const read = await Effect.runPromise(
-    session.read({ online: true, low: false, deadlineAt: started + 20 }),
+  const pending = Effect.runPromise(
+    session.read({ online: true, low: false, deadlineAt: Date.now() + 20 }),
   );
-  assert.equal(read, null);
-  assert.ok(Date.now() - started < 1000);
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  t.mock.timers.tick(20);
+  assert.equal(await pending, null);
 });
 test("a read that decides later reads the continuation once its plan says low (#1584)", async () => {
   const reads: string[] = [];

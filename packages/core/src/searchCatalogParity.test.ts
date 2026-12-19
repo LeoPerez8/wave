@@ -6,6 +6,7 @@
  * what the query matches, not the Library's size.
  */
 import assert from "node:assert/strict";
+import { averageThreadMs } from "./threadTime.ts";
 import { describe, test } from "node:test";
 
 import {
@@ -421,9 +422,7 @@ describe("a keystroke's work on a 10,000-song Library", () => {
     const index = catalog.index()!;
     const timings: number[] = [];
     const time = (query: string) => {
-      const started = performance.now();
-      index.search(query, { limit: 50 });
-      timings.push(performance.now() - started);
+      timings.push(averageThreadMs(8, () => index.search(query, { limit: 50 })));
     };
     for (let round = 0; round < 3; round++) {
       for (const letter of "abcdefghijklmnopqrstuvwxyz") time(letter);

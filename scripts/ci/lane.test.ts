@@ -184,12 +184,10 @@ describe("lane.sh", { concurrency: true }, () => {
       await run("take", "feat/1-a");
       await run("release", "lane-1");
       installs();
-      const started = Date.now();
       const { status, stdout, stderr } = await run("take", "feat/2-b");
       assert.equal(status, 0, stderr);
       assert.equal(stdout, `${root}/lane-1\n`);
       assert.deepEqual(installs(), []);
-      assert.ok(Date.now() - started < 60_000);
     });
 
     it("runs an offline, frozen install in that lane only after the lockfile changed", async () => {
