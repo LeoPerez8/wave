@@ -54,6 +54,12 @@ export interface ReferenceSize {
   readonly follows: number;
   readonly favorites: number;
   /**
+   * Of [favorites], how many no play reaches, so Favorites under Last played has a Never played
+   * group (#2407): the songs the seed's listening favours least, their plays moved to the one it
+   * favours most. None when unset, which leaves the seed as it was.
+   */
+  readonly unplayedFavorites?: number;
+  /**
    * Releases each followed artist has out, cached as a Follows check leaves them: one of the
    * artist's Library albums, the others matched on YT Music.
    */
@@ -559,11 +565,16 @@ export const referenceCatalogue = (size: ReferenceSize = REFERENCE_SIZE): Refere
 
   // A year of listening, favouring some songs, a fifth of it streamed.
   const favourite = Array.from({ length: size.songs }, (_, i) => (i * 7_919) % size.songs);
+  const favoriteCount = Math.min(size.favorites, size.songs);
+  const unplayedCount = Math.min(size.unplayedFavorites ?? 0, favoriteCount);
+  const unplayed = favourite.slice(size.songs - unplayedCount);
+  const unplayedSet = new Set(unplayed);
+  const listened = (song: number): number => (unplayedSet.has(song) ? favourite[0]! : song);
   const plays = Array.from({ length: size.plays }, (_, k): SeedPlay => {
     const streamed = k < streamedPlays;
     const target: SeedEntry = streamed
       ? { source: "stream", video: playlistVideos + (k % Math.max(1, playedVideos)) }
-      : { source: "library", song: favourite[Math.floor(size.songs * next() ** 3)]! };
+      : { source: "library", song: listened(favourite[Math.floor(size.songs * next() ** 3)]!) };
     const durationMs = streamed
       ? (videos[target.source === "stream" ? target.video : 0]!.durationMs ?? 200_000)
       : songs[target.source === "library" ? target.song : 0]!.durationMs;
@@ -599,10 +610,10 @@ export const referenceCatalogue = (size: ReferenceSize = REFERENCE_SIZE): Refere
     playlists,
     plays,
     notedVideos: Array.from({ length: notedVideos }, (_, i) => playlistVideos + playedVideos + i),
-    favorites: Array.from(
-      { length: Math.min(size.favorites, size.songs) },
-      (_, i) => favourite[i]!,
-    ),
+    favorites: [
+      ...Array.from({ length: favoriteCount - unplayedCount }, (_, i) => favourite[i]!),
+      ...unplayed,
+    ],
     follows,
     releases,
     queue: Array.from({ length: queueSize }, (_, i) => i),
