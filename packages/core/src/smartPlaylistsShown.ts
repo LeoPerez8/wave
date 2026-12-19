@@ -79,8 +79,8 @@ export const smartPlaylistsInPlaylists = <P extends { readonly id: string }>(
 ): P[] => playlists.filter((playlist) => showsNow(shown, playlist.id, ytMusic));
 
 /** A row of the Smart playlists card: one playlist's switch. */
-export interface SmartPlaylistSwitch {
-  readonly id: string;
+export interface SmartPlaylistSwitch<I extends string = string> {
+  readonly id: I;
   /** Whether it shows in Playlists: off while it needs YouTube Music and that's off. */
   readonly on: boolean;
   /** Greyed with "Needs YouTube Music", and can't be switched. */
@@ -92,11 +92,11 @@ export interface SmartPlaylistSwitch {
  * one that exists today, in Home's order, each Throwbacks step its own), on
  * where [shown] has it.
  */
-export const smartPlaylistSwitches = (
-  playlists: readonly { readonly id: string }[],
+export const smartPlaylistSwitches = <I extends string>(
+  playlists: readonly { readonly id: I }[],
   shown: readonly string[],
   ytMusic: boolean,
-): SmartPlaylistSwitch[] =>
+): SmartPlaylistSwitch<I>[] =>
   playlists.map(({ id }) => ({
     id,
     on: showsNow(shown, id, ytMusic),
