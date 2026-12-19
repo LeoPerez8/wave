@@ -451,7 +451,7 @@ import {
   selectLatestCountedPlays,
   withStreamedPlays,
 } from "@wave/client/db/favoritesList";
-import { songsAddedSince } from "@wave/client/db/madeForYou";
+import { albumsSongs, songsAddedSince } from "@wave/client/db/madeForYou";
 import {
   removeDislikes,
   selectDislikedTracks,
@@ -776,6 +776,13 @@ export class LibraryStore extends Context.Service<
     readonly songsAddedSince: (
       from: number,
     ) => Effect.Effect<readonly SongRow[], LibraryStoreError>;
+    /**
+     * The songs with a file of each of [albumIds], in album order: what New
+     * releases for you plays of a release the Library has (`albumsSongs`).
+     */
+    readonly albumsSongs: (
+      albumIds: readonly number[],
+    ) => Effect.Effect<ReadonlyMap<number, readonly SongRow[]>, LibraryStoreError>;
     /**
      * Library › Songs in [sort] as Track ids, with its A–Z spine and its
      * missing songs, without the rows' details (`songSummaries` reads those
@@ -2549,6 +2556,8 @@ const make = Effect.gen(function* () {
 
     songsAddedSince: (from) =>
       attempt("read the songs added lately", (db) => songsAddedSince(db, from)),
+    albumsSongs: (albumIds) =>
+      attempt("read the songs of new releases' albums", (db) => albumsSongs(db, albumIds)),
 
     listSortedSongs: (sort) => attempt("list sorted songs", (db) => selectSortedSongs(db, sort)),
     listSongOrder: (sort) =>

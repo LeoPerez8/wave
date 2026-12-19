@@ -4,16 +4,29 @@ export const madeForYouEn = {
   mark: "✦",
   /** Each playlist's name, on its Home card and its page. */
   names: {
+    releasesForYou: "New releases for you",
     justArrived: "Just arrived",
   },
   /** The one line under the name on its page: where the songs come from. */
   summary: {
+    releasesForYou: "Every day · from your top 20 artists",
     justArrived: "Added in the last 30 days",
   },
   /** Why the page is empty, in one sentence. */
   empty: {
+    releasesForYou: "The artists you play most haven't released anything in the last 30 days.",
     justArrived: "Nothing new in your Library in the last 30 days.",
   },
+  /** On the count line of one that reads the network, opened before its first answer. */
+  loading: {
+    releasesForYou: "Looking for new releases…",
+  },
+  /** Under the count line offline, when some of its songs only stream. */
+  offlineCount: (count: number) =>
+    `No connection: only the ${count} in your Library ${count === 1 ? "plays" : "play"}`,
+  /** A release's line before its songs: "Single · Dec 12". */
+  releaseLine: (type: "single" | "ep" | "album", day: number, month: string) =>
+    `${type === "single" ? "Single" : type === "ep" ? "EP" : "Album"} · ${month} ${day}`,
   /** A smart playlist that isn't here today, opened from an old link. */
   gone: {
     title: "This playlist isn't here today",

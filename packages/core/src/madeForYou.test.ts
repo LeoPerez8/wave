@@ -31,6 +31,9 @@ const inputs = (over: Partial<MadeForYouInputs<Song>> = {}): MadeForYouInputs<So
   now: NOW,
   arrived: [],
   disliked: () => false,
+  dislikedStream: () => false,
+  ytMusic: true,
+  releases: null,
   ...over,
 });
 
@@ -113,6 +116,7 @@ test("names, the summary line and the empty sentence read in both languages", ()
 
 test("a page knows its playlist's id, and not another's", () => {
   assert.equal(isMadeForYouId("just-arrived"), true);
+  assert.equal(isMadeForYouId("releases-for-you"), true);
   assert.equal(isMadeForYouId("never-played-someday"), false);
   assert.equal(isMadeForYouId(""), false);
 });
