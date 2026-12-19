@@ -117,7 +117,7 @@ const OPENED_WITH_NOTHING: OpenedWith = {};
 /** How a menu was opened. */
 export interface MenuOptions {
   readonly extraEntries?: readonly MenuChoice[] | undefined;
-  /** Entries that end the menu, after More's (Library Health's Leave as Is; Core's `menuLayout`). */
+  /** Entries that end the menu's list, never behind More (Library Health's Leave as Is; Core's `menuLayout`). */
   readonly lastEntries?: readonly MenuChoice[] | undefined;
   /** The list it was opened from can select: the menu offers Select, which calls this. */
   readonly onSelect?: (() => void) | undefined;
@@ -862,7 +862,7 @@ function ItemMenuCard({
   /** A playlist's download entries; none for other targets. */
   downloads?: readonly MenuChoice[];
   extraEntries?: readonly MenuChoice[];
-  /** Entries that end the menu (`MenuOptions.lastEntries`). */
+  /** Entries that end the menu's list (`MenuOptions.lastEntries`). */
   lastEntries?: readonly MenuChoice[];
   /** A collection's Play ([shuffle] false) and Shuffle: closes the menu and plays it. */
   play: (shuffle: boolean) => void;

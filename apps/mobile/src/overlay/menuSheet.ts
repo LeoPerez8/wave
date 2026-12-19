@@ -28,7 +28,7 @@ export type MenuSheetOptions<S extends MenuSubject> = MenuSheetLast &
       | { readonly empty: true; readonly play?: MenuSheetPlay | undefined }
     : { readonly empty?: boolean | undefined; readonly play?: MenuSheetPlay | undefined });
 
-/** Entries that end the menu, after More's (Core's `menuLayout` `last`). */
+/** Entries that end the menu's list, never behind More (Core's `menuLayout` `last`). */
 interface MenuSheetLast {
   readonly last?: readonly MenuChoice[] | undefined;
 }

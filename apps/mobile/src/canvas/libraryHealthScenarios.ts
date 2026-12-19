@@ -187,7 +187,7 @@ export const LIBRARY_HEALTH_SCENARIOS: readonly UntargetedScenario[] = [
   scenario(
     "library-health-lyrics-menu",
     `${PAGE}/lyrics`,
-    "A song's long-press menu in No Lyrics: its usual entries, ending with Leave as Is (and for the album) after Dislike.",
+    "A song's long-press menu in No Lyrics: its usual entries, its list ending with Leave as Is (and for the album), More keeping its own.",
     async () => {
       const { health, rows } = await readyCount();
       const id = health.counts.lyrics.ids[0];
