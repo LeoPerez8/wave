@@ -5,6 +5,7 @@ import { sql } from "drizzle-orm";
 
 import { listSongs } from "./libraryQueries.ts";
 import {
+  albumsSongs,
   madeForYouListening,
   madeForYouRows,
   oldestCountedPlayAt,
@@ -41,6 +42,36 @@ test("Just arrived reads the songs added from a moment on, as the song list has 
       .sort(),
     [old, fresh].sort(),
   );
+});
+
+test("New releases for you reads each Library album's songs in album order", async () => {
+  const db = await openTestDatabase();
+  const second = addTrack(db, {
+    title: "Second",
+    album: "Release",
+    artist: "Someone",
+    trackNumber: 2,
+  });
+  const first = addTrack(db, {
+    title: "First",
+    album: "Release",
+    artist: "Someone",
+    trackNumber: 1,
+  });
+  const other = addTrack(db, { title: "Elsewhere", album: "Other", artist: "Someone" });
+  const albumOf = (id: number) => listSongs(db).find((song) => song.id === id)!.albumId;
+  const read = albumsSongs(db, [albumOf(first)]);
+  assert.deepEqual([...read.keys()], [albumOf(first)]);
+  assert.deepEqual(
+    read.get(albumOf(first))!.map((song) => song.id),
+    [first, second],
+  );
+  assert.deepEqual(
+    read.get(albumOf(first))![0],
+    listSongs(db).find((song) => song.id === first),
+  );
+  assert.equal(read.has(albumOf(other)), false);
+  assert.equal(albumsSongs(db, []).size, 0);
 });
 
 const DAY = 86_400_000;

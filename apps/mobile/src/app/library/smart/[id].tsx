@@ -1,18 +1,20 @@
 import IconDots from "@tabler/icons-react-native/IconDots";
 import IconSparkles from "@tabler/icons-react-native/IconSparkles";
+import IconWifiOff from "@tabler/icons-react-native/IconWifiOff";
 import {
   isMadeForYouId,
   largeCoverRadius,
   listDuration,
   madeForYouEmpty,
   madeForYouName,
+  madeForYouReleaseLine,
   madeForYouSummary,
   smartPlayContext,
   type MixedSong,
 } from "@wave/core";
 import type { SongRow } from "@wave/client";
 import { useLocalSearchParams } from "expo-router";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
 import { useWindowDimensions, View } from "react-native";
 
 import { CELL, grid } from "@/catalog/grid";
@@ -36,35 +38,46 @@ import {
   pageMosaic,
   smartDuration,
   useMadeForYou,
+  type SmartEntry,
   type SmartPlaylist,
 } from "@/madeForYou/madeForYou";
 import { openSmartPlaylistActions } from "@/madeForYou/SmartPlaylistCards";
+import { online, subscribeConnectivity } from "@/native/waveNative";
+import type { NativeYtSong } from "@/native/waveYtMusic";
 import { PageTopGradient } from "@/pageGradient/PageGradient";
 import { playDiscoverSongs } from "@/playback/actions";
 import { SongList } from "@/songs/SongList";
 import { mixedSongEntry, openMixedSongActions, runMixedSongSwipe } from "@/songs/mixedSongs";
 import type { SongListEntry } from "@/songs/songListSources";
 
-type Listed = MixedSong<never, SongRow>;
+type Listed = MixedSong<NativeYtSong, SongRow>;
 
-/** A row of the page: one of its songs, at its place in the list. */
-interface Item {
-  readonly song: Listed;
-  readonly place: number;
-  /** A Throwbacks step's plays of it that week, shown as "9×". */
-  readonly plays: number | undefined;
-}
+/**
+ * A row of the page: a release's thin line (New releases for you), or a song at its place, with
+ * a Throwbacks step's plays of it that week ("9×").
+ */
+type Item =
+  | { readonly type: "release"; readonly key: string; readonly line: string }
+  | {
+      readonly type: "song";
+      readonly key: string;
+      readonly song: Listed;
+      readonly place: number;
+      readonly plays: number | undefined;
+    };
 
-const keyOf = (item: Item): string =>
-  item.song.source === "library" ? `l${item.song.track.id}` : `s${item.place}`;
+const keyOf = (item: Item): string => item.key;
 
-const songEntry = (item: Item): SongListEntry =>
-  mixedSongEntry(item.song, item.plays === undefined ? undefined : { countedPlays: item.plays });
+const listed = (entry: SmartEntry): Listed =>
+  entry.source === "library"
+    ? { source: "library", track: entry.track }
+    : { source: "stream", song: entry.song };
 
 /**
  * The smart playlist [id] as the page opened it: worked out once, then kept, so
  * an open page doesn't change by itself (it is worked out again on the next
- * opening). Null when it isn't here today; undefined until first read.
+ * opening). One opened before its first lookup takes the lookup's answer.
+ * Null when it isn't here today; undefined until first read.
  */
 const useOpenedSmartPlaylist = (
   id: string,
@@ -78,7 +91,8 @@ const useOpenedSmartPlaylist = (
       ? undefined
       : (all.find((list) => list.id === id) ?? null);
   const [opened, keep] = useState(now);
-  if (opened === undefined && now !== undefined) keep(now);
+  const waiting = opened === undefined || (opened !== null && opened.status === "loading");
+  if (waiting && now !== undefined && now !== opened) keep(now);
   return { playlist: opened === undefined ? now : opened, at };
 };
 
@@ -89,9 +103,13 @@ const useOpenedSmartPlaylist = (
  * "9×"). Its ⋯ at the count line's end opens its menu (Play Next,
  * Add to Queue, Show in Playlists). Play only: no sort, no Add Songs, no edit
  * mode, no drag, no swipe to remove; a song's long press has the usual song menu, without
- * Remove from Playlist. Empty, it shows only its name, the line and Core's
- * sentence saying why, with no cover. Playing records the playlist's context
- * and queues the list as the page shows it.
+ * Remove from Playlist. New releases for you has a thin line before each
+ * release ("Single · 12 Dec"); opened before its first lookup, its count line
+ * says it's looking, with no song skeleton; offline, its YouTube Music songs
+ * are greyed and a line says how many of the Library's play. Empty, it shows
+ * only its name, the line and Core's sentence saying why, with no cover.
+ * Playing records the playlist's context and queues the list as the page
+ * shows it.
  */
 export default function SmartPlaylistScreen() {
   const { id = "" } = useLocalSearchParams<{ id: string }>();
@@ -128,17 +146,46 @@ function SmartPlaylistPage({
   return <SmartPlaylistSongs playlist={playlist} at={at} />;
 }
 
+/**
+ * A row's list entry: a release's line, or a song whose stream greys while it can't play, a
+ * Throwbacks step's with its plays that week.
+ */
+const songEntry = (item: Item): SongListEntry =>
+  item.type === "release"
+    ? { source: { kind: "discHeader", key: item.key, label: item.line } }
+    : mixedSongEntry(
+        item.song,
+        item.plays === undefined ? undefined : { countedPlays: item.plays },
+        true,
+      );
+
 function SmartPlaylistSongs({ playlist, at }: { playlist: SmartPlaylist; at: number }) {
-  const { strings } = useLocalisation();
+  const { language, strings } = useLocalisation();
   const { width } = useWindowDimensions();
   const bottomInset = useChromeInset();
   const { list, listProps } = useCompactTitleTopList();
+  const isOnline = useSyncExternalStore(subscribeConnectivity, online);
+  // Before the first lookup (Home's focus or the daily task starts it), the page waits for it.
+  const loading = playlist.status === "loading";
   const items = useMemo(
     (): readonly Item[] =>
-      playlist.songs.map((entry, place) => ({ song: entry as Listed, place, plays: entry.plays })),
-    [playlist],
+      playlist.songs.flatMap((entry, place): Item[] => {
+        const song = listed(entry);
+        const key = song.source === "library" ? `l${song.track.id}` : `s${song.song.videoId}`;
+        const row: Item = { type: "song", key, song, place, plays: entry.plays };
+        if (entry.release?.first !== true) return [row];
+        return [
+          {
+            type: "release",
+            key: `r${entry.release.key}`,
+            line: madeForYouReleaseLine(entry.release, strings, language),
+          },
+          row,
+        ];
+      }),
+    [playlist, strings, language],
   );
-  const songs = useMemo(() => items.map((item) => item.song), [items]);
+  const songs = useMemo(() => playlist.songs.map(listed), [playlist]);
   const context = useMemo(() => smartPlayContext(playlist.id), [playlist]);
   // The queue is the list as the page shows it: playing freezes it.
   const play = useCallback(
@@ -146,6 +193,19 @@ function SmartPlaylistSongs({ playlist, at }: { playlist: SmartPlaylist; at: num
       void playDiscoverSongs(songs, start, context, { shuffle }),
     [songs, context],
   );
+
+  const streams = playlist.songs.filter((entry) => entry.source === "stream").length;
+  const offlineLine =
+    !isOnline && streams > 0
+      ? strings.madeForYou.offlineCount(playlist.songs.length - streams)
+      : null;
+  const countLine = loading
+    ? strings.madeForYou.loading.releasesForYou
+    : playlist.songs.length > 0
+      ? `${songCount(playlist.songs.length, strings)} · ${
+          listDuration(smartDuration(playlist), strings.library) ?? strings.library.minutes(1)
+        }`
+      : null;
 
   const cover = width - grid.margin * 2;
   const head = (
@@ -165,27 +225,41 @@ function SmartPlaylistSongs({ playlist, at }: { playlist: SmartPlaylist; at: num
           </Text>
           {madeForYouSummary(playlist.id, strings, at)}
         </Text>
-        {playlist.songs.length > 0 && (
+        {countLine !== null && (
           <LineWithActions
             actions={
-              <IconButton
-                icon={IconDots}
-                label={strings.madeForYou.actions}
-                opensMenu
-                onPress={() => openSmartPlaylistActions(playlist.id, playlist)}
-              />
+              playlist.songs.length > 0 ? (
+                <IconButton
+                  icon={IconDots}
+                  label={strings.madeForYou.actions}
+                  opensMenu
+                  onPress={() => openSmartPlaylistActions(playlist.id, playlist)}
+                />
+              ) : null
             }
           >
             <Text variant="catalog" tone="secondary" tabular>
-              {`${songCount(playlist.songs.length, strings)} · ${
-                listDuration(smartDuration(playlist), strings.library) ?? strings.library.minutes(1)
-              }`}
+              {countLine}
             </Text>
           </LineWithActions>
+        )}
+        {offlineLine !== null && (
+          <Text variant="footnote" tone="secondary">
+            {offlineLine}
+          </Text>
         )}
       </View>
       {playlist.songs.length > 0 ? (
         <PlayShuffle onPlay={() => play(undefined)} onShuffle={() => play(undefined, true)} />
+      ) : loading ? (
+        // Nothing kept and offline: the usual no-connection message; online, the count line waits.
+        !isOnline && (
+          <EmptyState
+            icon={IconWifiOff}
+            title={strings.library.offline}
+            message={strings.library.songsNeedNetwork}
+          />
+        )
       ) : (
         <Text variant="body" tone="secondary">
           {madeForYouEmpty(playlist.id, strings, at)}
@@ -206,9 +280,15 @@ function SmartPlaylistSongs({ playlist, at }: { playlist: SmartPlaylist; at: num
         keyExtractor={keyOf}
         song={songEntry}
         context={context}
-        onPlay={(item) => play(item.place)}
-        onMenu={(item, options) => openMixedSongActions(item.song, options)}
-        onSongSwipe={(item, shown) => runMixedSongSwipe(item.song, shown)}
+        onPlay={(item) => {
+          if (item.type === "song") play(item.place);
+        }}
+        onMenu={(item, options) => {
+          if (item.type === "song") openMixedSongActions(item.song, options);
+        }}
+        onSongSwipe={(item, shown) => {
+          if (item.type === "song") runMixedSongSwipe(item.song, shown);
+        }}
         contentContainerStyle={{ paddingHorizontal: grid.margin, paddingBottom: bottomInset }}
         ListHeaderComponent={<CompactTitleHead>{head}</CompactTitleHead>}
       />

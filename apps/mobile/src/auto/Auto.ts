@@ -49,7 +49,7 @@ import {
   type SongRow,
 } from "@wave/client";
 import { sortedPlaylists } from "@/library/playlistOrder";
-import { cardMosaic } from "@/madeForYou/madeForYou";
+import { cardMosaic, type SmartPlaylist } from "@/madeForYou/madeForYou";
 import { madeForYouNow } from "@/madeForYou/madeForYouNow";
 import { smartPlaylistsShown } from "@/madeForYou/smartPlaylistsShown";
 import type { AutoPlayback, AutoRequest } from "@/native/wavePlayer";
@@ -139,7 +139,7 @@ const smartSongs = (playlist: MadeForYouPlaylist<SongRow, YtSong>): readonly Aut
   );
 
 /** A smart playlist as the car's Playlists tab shows it: its count and its mosaic. */
-const autoSmart = (playlist: MadeForYouPlaylist<SongRow>) => ({
+const autoSmart = (playlist: SmartPlaylist) => ({
   id: playlist.id,
   songCount: playlist.songs.length,
   thumbPaths: cardMosaic(playlist),

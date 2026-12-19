@@ -8,9 +8,9 @@ export interface ThrowbackDay {
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
-/** "16", "16 Dec" or "29 Dec 2025". */
-const throwbackDay = ({ day, month, year }: ThrowbackDay): string =>
-  `${day}${month === null ? "" : ` ${MONTHS[month - 1]}`}${year === null ? "" : ` ${year}`}`;
+/** "Dec 16", or "Dec 29, 2025" with a year. */
+const throwbackDay = (day: number, month: number, year: number | null = null): string =>
+  `${MONTHS[month - 1]} ${day}${year === null ? "" : `, ${year}`}`;
 
 /** Made for you: the smart playlists Wave builds on the phone (phase 1, no editor). */
 export const madeForYouEn = {
@@ -26,18 +26,21 @@ export const madeForYouEn = {
      */
     throwback: (unit: "month" | "year", count: number) =>
       `Throwbacks · ${count}\u00a0${unit}${count === 1 ? "" : "s"}\u00a0ago`,
+    releasesForYou: "New releases for you",
     forgottenFavorites: "Forgotten favorites",
     justArrived: "Just arrived",
     neverPlayed: "Never played",
   },
   /** The one line under the name on its page: where the songs come from. */
   summary: {
+    releasesForYou: "Every day · from your top 20 artists",
     forgottenFavorites: "Not played for 6 months or more",
     justArrived: "Added in the last 30 days",
     neverPlayed: "Every day · 50 you've never played",
   },
   /** Why the page is empty, in one sentence. */
   empty: {
+    releasesForYou: "The artists you play most haven't released anything in the last 30 days.",
     forgottenFavorites: "You've played all your favorites in the last 6 months.",
     justArrived: "Nothing new in your Library in the last 30 days.",
     neverPlayed: "You've played every song in your Library.",
@@ -50,19 +53,37 @@ export const madeForYouEn = {
     step: (unit: "month" | "year", count: number) =>
       `${count}\u00a0${unit}${count === 1 ? "" : "s"}\u00a0ago`,
     /**
-     * The summary under its name: its week ("Week of 16–22 Dec 2025"). The
+     * The summary under its name: its week ("Week of Dec 16–22, 2025"). The
      * first day's month and year only when the last day's differ; a year only
      * when it isn't this one.
      */
-    week: ({ first, last }: { readonly first: ThrowbackDay; readonly last: ThrowbackDay }) =>
-      `Week of ${throwbackDay(first)}–${throwbackDay(last)}`,
-    /** Its empty page: "You didn't play anything between 14 and 20 Nov." */
+    week: ({
+      first,
+      last,
+    }: {
+      readonly first: ThrowbackDay;
+      readonly last: ThrowbackDay & { readonly month: number };
+    }) =>
+      first.month === null
+        ? `Week of ${throwbackDay(first.day, last.month)}–${last.day}${last.year === null ? "" : `, ${last.year}`}`
+        : `Week of ${throwbackDay(first.day, first.month, first.year)}–${throwbackDay(last.day, last.month, last.year)}`,
+    /** Its empty page: "You didn't play anything between Nov 14 and Nov 20." */
     empty: (
       first: { readonly day: number; readonly month: number | null },
       last: { readonly day: number; readonly month: number },
     ) =>
-      `You didn't play anything between ${throwbackDay({ ...first, year: null })} and ${throwbackDay({ ...last, year: null })}.`,
+      `You didn't play anything between ${throwbackDay(first.day, first.month ?? last.month)} and ${throwbackDay(last.day, last.month)}.`,
   },
+  /** On the count line of one that reads the network, opened before its first answer. */
+  loading: {
+    releasesForYou: "Looking for new releases…",
+  },
+  /** Under the count line offline, when some of its songs only stream. */
+  offlineCount: (count: number) =>
+    `No connection: only the ${count} in your Library ${count === 1 ? "plays" : "play"}`,
+  /** A release's line before its songs: "Single · Dec 12". */
+  releaseLine: (type: "single" | "ep" | "album", day: number, month: string) =>
+    `${type === "single" ? "Single" : type === "ep" ? "EP" : "Album"} · ${month} ${day}`,
   /** A smart playlist that isn't here today, opened from an old link. */
   gone: {
     title: "This playlist isn't here today",

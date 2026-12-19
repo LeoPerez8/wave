@@ -1,4 +1,5 @@
 import { useMadeForYouCards } from "@/madeForYou/madeForYou";
+import { useReleasesForYouRefresh } from "@/madeForYou/releasesForYou";
 import { openSmartPlaylist } from "@/madeForYou/routes";
 import { openSmartPlaylistActions } from "@/madeForYou/SmartPlaylistCards";
 import { RenderCost } from "@/lib/renderCost";
@@ -934,9 +935,11 @@ function FromYourLibrary({ title, selection }: SectionProps) {
  * ("1 year ago") over "Throwbacks", in place of its count. A tap opens its page, a long press its menu
  * (Play Next, Add to Queue, Show in Playlists). No See All, no refresh;
  * gone when none has songs. Blank space the first time, the last visit's cards
- * from Home's snapshot at a cold start.
+ * from Home's snapshot at a cold start. Each focus runs New releases for you's
+ * lookup when due; its card joins the row when the first one answers.
  */
 function MadeForYou({ title, selection }: SectionProps) {
+  useReleasesForYouRefresh();
   const cards = useMadeForYouCards();
   const { strings } = useLocalisation();
   if (cards === undefined) return <HomeSectionSpace id="made-for-you" />;

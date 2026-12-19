@@ -1,12 +1,16 @@
 /**
  * Made for you (smart playlists, phase 1) on the canvas: Home's section, the pages of
- * Throwbacks' steps, Just arrived, Forgotten favorites and Never played, Just arrived's empty page and menu, the page of a
- * smart playlist that isn't here today, and Show in Playlists (Playlists' title card, its Smart
- * playlists card, the shown ones at the top of Playlists). The snapshot's songs were added when
- * the owner's Library was, so the scenarios date some of them in the last 30 days, and star some
- * songs not played for months a year back, and play songs in some Throwbacks weeks, in the
- * page's memory only (nothing reaches the snapshot file).
+ * Throwbacks' steps, New releases for you (loaded, loading, offline), Just arrived, Forgotten
+ * favorites and Never played, Just arrived's empty page and menu, the page of a smart playlist
+ * that isn't here today, and Show in Playlists (Playlists' title card, its Smart playlists card,
+ * the shown ones at the top of Playlists). The snapshot's songs were added when the owner's
+ * Library was, so the scenarios date some of them in the last 30 days, star some songs not played
+ * for months a year back, and play songs in some Throwbacks weeks, in the page's memory only
+ * (nothing reaches the snapshot file); New releases for you's releases are made up from the
+ * snapshot's albums.
  */
+import type { SongRow } from "@wave/client";
+import { followArtistKey, type FollowRelease, type ReleaseType } from "@wave/core";
 import { router } from "expo-router";
 
 import { runPressedAt } from "@/motion/pressedRect";
@@ -114,6 +118,134 @@ const madeForYouFirst = async (): Promise<void> => {
     sections: ["made-for-you", ...arrangement.sections.filter((id) => id !== "made-for-you")],
   });
   await pause(1000);
+};
+
+/** The snapshot's album titled [title], with its songs (missing ones too); none on an empty one. */
+const albumSongs = async (
+  title: string,
+): Promise<{ id: number; songs: readonly SongRow[] } | null> => {
+  const { canvasDatabase } = await import("./canvasDatabase");
+  const found = canvasDatabase().row("SELECT id FROM albums WHERE title = ? LIMIT 1", [title]);
+  if (found === undefined) return null;
+  const id = Number(found.id);
+  const { appRuntime } = await import("@/library/runtime");
+  const { LibraryStore } = await import("@/library/LibraryStore");
+  const Effect = await import("effect/Effect");
+  const album = await appRuntime.runPromise(
+    Effect.flatMap(LibraryStore, (store) => store.getAlbum(id)),
+  );
+  return album === null ? null : { id, songs: album.tracks };
+};
+
+const pad = (value: number) => String(value).padStart(2, "0");
+
+/** [ms]'s local day as Deezer dates a release: `2026-12-12`. */
+const isoDay = (ms: number): string => {
+  const date = new Date(ms);
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+};
+
+/** A made-up release [daysAgo] days back, of [artist]. */
+const madeUpRelease = (
+  key: string,
+  artist: string,
+  type: ReleaseType,
+  daysAgo: number,
+  title: string,
+): FollowRelease => ({
+  key,
+  artistKey: followArtistKey(artist),
+  title,
+  type,
+  releaseDate: isoDay(Date.now() - daysAgo * DAY),
+  artworkUrl: null,
+  explicit: false,
+  browseId: null,
+  videoIds: [],
+  recordingKeys: [],
+});
+
+/** [release] matched on YT Music, its songs [songs]' titles and covers. */
+const onYtMusic = (
+  release: FollowRelease,
+  artist: string,
+  songs: readonly SongRow[],
+): FollowRelease => ({
+  ...release,
+  browseId: `MPREb_${release.key}`,
+  videoIds: songs.map((song) => `canvas${song.id}`),
+  songs: songs.map((song) => ({
+    videoId: `canvas${song.id}`,
+    title: song.title,
+    artists: [artist],
+    durationMs: song.durationMs,
+    artworkUrl: song.artworkPath ?? song.thumbPath,
+  })),
+});
+
+/**
+ * Keeps made-up releases as New releases for you's last lookup, YT Music on: an album, an EP and
+ * a single streamed, a single whose song the album repeats (it shows once, under the album), and
+ * an album the Library has, its songs given files in memory, which plays them.
+ */
+const keepMadeUpReleases = async (): Promise<void> => {
+  const { setYtMusicEnabled } = await import("@/settings/ytMusic");
+  setYtMusicEnabled(true);
+  const { canvasDatabase } = await import("./canvasDatabase");
+  canvasDatabase().exec(
+    `UPDATE tracks SET path = '/canvas/new-release/' || id || '.flac'
+     WHERE path IS NULL AND album_id IN (SELECT id FROM albums WHERE title = 'Sundowning')`,
+  );
+  const { publishLibraryChange } = await import("@/library/libraryChanges");
+  publishLibraryChange({ kind: "tracks" });
+  const [loom, sundowning, lagum, neighbourhood] = await Promise.all([
+    albumSongs("LOOM"),
+    albumSongs("Sundowning"),
+    albumSongs("Depois do Fim"),
+    albumSongs("Hard To Imagine The Neighbourhood Ever Changing"),
+  ]);
+  const releases: FollowRelease[] = [];
+  if (loom !== null) {
+    const artist = "Imagine Dragons";
+    releases.push(
+      onYtMusic(madeUpRelease("canvas:loom", artist, "album", 2, "LOOM"), artist, loom.songs),
+      onYtMusic(
+        madeUpRelease("canvas:loom-single", artist, "single", 15, loom.songs[0]!.title),
+        artist,
+        loom.songs.slice(0, 1),
+      ),
+    );
+  }
+  if (sundowning !== null)
+    releases.push({
+      ...madeUpRelease("canvas:sundowning", "Sleep Token", "album", 5, "Sundowning"),
+      libraryAlbumId: sundowning.id,
+    });
+  if (lagum !== null)
+    releases.push(
+      onYtMusic(
+        madeUpRelease("canvas:lagum", "Lagum", "ep", 9, "Depois do Fim"),
+        "Lagum",
+        lagum.songs.slice(0, 4),
+      ),
+    );
+  if (neighbourhood !== null)
+    releases.push(
+      onYtMusic(
+        madeUpRelease(
+          "canvas:neighbourhood",
+          "The Neighbourhood",
+          "single",
+          21,
+          neighbourhood.songs[0]!.title,
+        ),
+        "The Neighbourhood",
+        neighbourhood.songs.slice(0, 1),
+      ),
+    );
+  const { keepReleasesForYou } = await import("@/madeForYou/releasesForYou");
+  keepReleasesForYou({ ranAt: Date.now(), releases, hidden: [] });
+  await pause(600);
 };
 
 /** Opens the smart playlist page at [id]. */
@@ -252,6 +384,42 @@ export const MADE_FOR_YOU_SCENARIOS: readonly UntargetedScenario[] = [
     async () => {
       await dateArrivals(0);
       await openPage("just-arrived");
+    },
+  ),
+  scenario(
+    "smart-releases",
+    "New releases for you: a line before each release, newest first, the Library's album with its files.",
+    async () => {
+      await keepMadeUpReleases();
+      await openPage("releases-for-you");
+    },
+  ),
+  scenario(
+    "smart-releases-loading",
+    "New releases for you before its first lookup: the count line says it's looking, no skeleton.",
+    async () => {
+      const { holdReleasesForYou } = await import("@/madeForYou/releasesForYou");
+      holdReleasesForYou();
+      await openPage("releases-for-you");
+    },
+  ),
+  scenario(
+    "smart-releases-offline",
+    "New releases for you offline: the kept list, its streams greyed, how many of the Library's play.",
+    async () => {
+      await keepMadeUpReleases();
+      const { setCanvasOnline } = await import("./canvasConnectivity");
+      setCanvasOnline(false);
+      await openPage("releases-for-you");
+    },
+  ),
+  scenario(
+    "smart-releases-offline-none",
+    "New releases for you offline with nothing kept: the usual no-connection message.",
+    async () => {
+      const { setCanvasOnline } = await import("./canvasConnectivity");
+      setCanvasOnline(false);
+      await openPage("releases-for-you");
     },
   ),
   scenario(

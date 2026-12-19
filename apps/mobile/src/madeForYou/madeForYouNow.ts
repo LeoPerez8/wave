@@ -5,13 +5,18 @@ import {
   madeForYouPlaylists,
   madeForYouSongsToRead,
   madeForYouToday,
-  type MadeForYouPlaylist,
+  ytTrackId,
   type MadeForYouSong,
 } from "@wave/core";
 import * as Effect from "effect/Effect";
 
 import { currentDislikedSongs } from "@/library/dislikes";
 import { LibraryStore } from "@/library/LibraryStore";
+import type { NativeYtSong } from "@/native/waveYtMusic";
+import { ytMusicEnabled } from "@/settings/ytMusic";
+
+import { libraryAlbumIds, releasesInput, type SmartPlaylist } from "./madeForYou";
+import { keptReleasesForYouNow } from "./releasesForYou";
 
 import { smartPlaylistsShown } from "./smartPlaylistsShown";
 
@@ -21,7 +26,8 @@ import { smartPlaylistsShown } from "./smartPlaylistsShown";
  * when it opens or plays one (spec #2420, "the car evaluates on opening").
  * The same reads as Home's `useMadeForYou`, without screens or shared
  * queries; a playlist that joins Made for you joins here with its inputs, and
- * the car lists it with no change of its own.
+ * the car lists it with no change of its own. New releases for you uses the
+ * kept lookup and starts none.
  */
 export const madeForYouNow = Effect.gen(function* () {
   const store = yield* LibraryStore;
@@ -38,7 +44,10 @@ export const madeForYouNow = Effect.gen(function* () {
   const shown = smartPlaylistsShown.get();
   const picked = madeForYouSongsToRead({ now, listening, throwbacks, shown, disliked });
   const rows = picked.length === 0 ? [] : yield* store.madeForYouRows(picked);
-  const playlists: readonly MadeForYouPlaylist<SongRow>[] = madeForYouPlaylists<SongRow>({
+  const kept = keptReleasesForYouNow();
+  const albumIds = libraryAlbumIds(kept?.releases ?? []);
+  const albums = albumIds.length === 0 ? new Map() : yield* store.albumsSongs(albumIds);
+  const playlists: readonly SmartPlaylist[] = madeForYouPlaylists<SongRow, NativeYtSong>({
     now,
     arrived,
     listening,
@@ -46,6 +55,9 @@ export const madeForYouNow = Effect.gen(function* () {
     shown,
     rows: new Map(rows.map((row) => [row.id, row])),
     disliked,
+    dislikedStream: (song) => dislikedSongs.has(ytTrackId(song.videoId)),
+    ytMusic: ytMusicEnabled(),
+    releases: releasesInput(kept, albums),
   });
   return playlists;
 });

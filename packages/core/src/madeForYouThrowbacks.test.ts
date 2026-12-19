@@ -52,6 +52,9 @@ const inputs = (over: Partial<MadeForYouInputs<Song>> = {}): MadeForYouInputs<So
     listening: [],
     rows: new Map(),
     disliked: () => false,
+    dislikedStream: () => false,
+    ytMusic: true,
+    releases: null,
     ...over,
   };
   // Every picked song's row is read, as the app reads them before drawing.
@@ -260,7 +263,7 @@ test("steps come first in Home's order, the most recent first", () => {
     "throwback-1m",
     "throwback-6m",
     "throwback-2y",
-    "forgotten-favorites",
+    "releases-for-you",
   ]);
 });
 
@@ -318,16 +321,16 @@ test("a step's name keeps its step together; its Home card puts the step first",
 
 test("a step's summary names its week, the year only when it isn't this one", () => {
   assert.equal(madeForYouSummary("throwback-1y", ptBR, NOW), "Semana de 16–22 dez 2025");
-  assert.equal(madeForYouSummary("throwback-1y", en, NOW), "Week of 16–22 Dec 2025");
+  assert.equal(madeForYouSummary("throwback-1y", en, NOW), "Week of Dec 16–22, 2025");
   assert.equal(madeForYouSummary("throwback-1m", ptBR, NOW), "Semana de 16–22 nov");
   // A week across two months names both.
   const now = at(2026, 12, 2, 10);
   assert.equal(madeForYouSummary("throwback-1m", ptBR, now), "Semana de 30 out–5 nov");
-  assert.equal(madeForYouSummary("throwback-1m", en, now), "Week of 30 Oct–5 Nov");
+  assert.equal(madeForYouSummary("throwback-1m", en, now), "Week of Oct 30–Nov 5");
   // And across two years, both years.
   assert.equal(
     madeForYouSummary("throwback-1y", en, at(2027, 1, 1, 10)),
-    "Week of 29 Dec 2025–4 Jan 2026",
+    "Week of Dec 29, 2025–Jan 4, 2026",
   );
   // Other playlists keep their own line.
   assert.equal(madeForYouSummary("just-arrived", en, NOW), en.madeForYou.summary.justArrived);
@@ -341,7 +344,7 @@ test("an empty step says which days had nothing", () => {
   );
   assert.equal(
     madeForYouEmpty("throwback-1m", en, now),
-    "You didn't play anything between 14 and 20 Nov.",
+    "You didn't play anything between Nov 14 and Nov 20.",
   );
   assert.equal(
     madeForYouEmpty("throwback-1m", ptBR, at(2026, 12, 2, 10)),
