@@ -1,208 +1,196 @@
 /**
- * Favorites without a file (`schema.favoritesWithoutFile`, Core's
- * `FavoriteWithoutFile`): favorites of songs this phone's Library doesn't
- * have, kept with their song and synced with the Wave account
- * (`db/syncRows.ts`). Starring one keeps it (`addFavoritesWithoutFile`),
- * unstarring leaves a tombstone (`removeFavoritesWithoutFile`); `saveBatch`,
- * where downloads and scans write songs to the Library, moves the star of
- * each song it brings in to the Library song (`settleFavoritesWithoutFile`).
- * Kept free of Expo for the store tests.
+ * Starred songs without a file (docs/spec.md, Favorites): a favorite stars a song
+ * (`stars.ts`), and a starred song with no Library file is listed, played and synced as the
+ * song it streams (Core's `FavoriteWithoutFile`), built from its song (`songs`, its first
+ * video). Starring a YT Music song links it to its song first (`addFavoritesWithoutFile`), so
+ * a download of it, or a file the Library has of it, is the same starred song. Kept free of
+ * Expo for the store tests.
  */
 import {
-  favoriteWithoutFileVideo,
+  joinArtists,
   parseTrackId,
-  readPlaylistEntrySong,
-  settleFavoritesWithoutFile as settle,
-  writePlaylistEntrySong,
-  type EnteringSong,
+  starWireId,
+  UNKNOWN_ALBUM,
   type FavoriteWithoutFile,
   type NewFavoriteWithoutFile,
+  type StoredPlaylistSong,
 } from "@wave/core";
-import { and, desc, eq, inArray, ne, sql } from "drizzle-orm";
+import { sql, type SQL } from "drizzle-orm";
 
 import type { LibraryDatabase } from "./database.ts";
-import { setFavorites } from "./playHistory.ts";
-import * as schema from "./schema.ts";
-import { stamped } from "./sync.ts";
+import { linkToSong, snapshotCandidate, streamCandidate } from "./songs.ts";
+import { songFavoriteId, songOfFavoriteId, starSongs } from "./stars.ts";
 
-/** SQLite caps the variables in one statement; batches stay well under it. */
-const BATCH = 200;
-
-/** The video a kept favorite's song streams (null for an unsearched song), as SQL. */
-const keptVideo = sql<
-  string | null
->`json_extract(${schema.favoritesWithoutFile.song}, '$.videoId')`;
+/** The song [favorite] stars, linked (Core's `linkSong`) and made when no song is it yet. */
+export const linkFavoriteSong = (db: LibraryDatabase, favorite: NewFavoriteWithoutFile): number => {
+  const ref = parseTrackId(favorite.id);
+  const recordingKey = ref === null ? favorite.id : null;
+  const { song } = favorite;
+  const link =
+    song.source === "stream"
+      ? streamCandidate({ ...song.song, albumId: song.song.albumId ?? null }, recordingKey)
+      : snapshotCandidate({
+          recordingKey,
+          title: song.song.title,
+          artist: joinArtists(song.song.artists),
+          album: song.song.album,
+          durationMs: song.song.durationMs,
+          artworkUrl: song.song.artworkUrl,
+        });
+  const candidate =
+    ref?.kind === "yt" && song.source !== "stream"
+      ? { ...link.candidate, videoIds: [ref.videoId] }
+      : link.candidate;
+  return linkToSong(db, candidate, link.credit).songId;
+};
 
 /**
- * Stars [favorites] as favorites without a file, each once by its id. One
- * starred already keeps its star date and takes the song as given now; one
- * unstarred before is starred again at [now]. A video another starred one
- * streams already (a song that left the Library, kept under its recording
- * key) stays that one's: it isn't starred twice. Each change waits to go up
- * to the Wave account.
+ * Stars the songs [favorites] are (YT Music songs, or songs without a file), each linked to
+ * its song first: a song starred already keeps its star date, and one unstarred before is
+ * starred again at [now]. A song the Library has a file of is that song, starred. Each change
+ * waits to go up to the Wave account.
  */
 export const addFavoritesWithoutFile = (
   db: LibraryDatabase,
   favorites: readonly NewFavoriteWithoutFile[],
   now: number,
 ): void => {
-  const t = schema.favoritesWithoutFile;
-  const rows = [
-    ...new Map(
-      favorites.map((favorite) => [
-        favorite.id,
-        {
-          favoriteId: favorite.id,
-          song: writePlaylistEntrySong(favorite.song),
-          addedAt: now,
-          changedAt: now,
-        },
-      ]),
-    ).values(),
-  ];
-  if (rows.length === 0) return;
-  const videos = new Map(
-    favorites.map((favorite) => [favorite.id, favoriteWithoutFileVideo(favorite)]),
-  );
+  if (favorites.length === 0) return;
   db.transaction((tx) => {
-    for (const row of rows) {
-      const held = tx
-        .select({ song: t.song, deleted: t.deleted })
-        .from(t)
-        .where(eq(t.favoriteId, row.favoriteId))
-        .get();
-      if (held !== undefined && !held.deleted && held.song === row.song) continue;
-      const video = videos.get(row.favoriteId);
-      if (
-        video != null &&
-        tx
-          .select({ id: t.favoriteId })
-          .from(t)
-          .where(and(eq(keptVideo, video), ne(t.favoriteId, row.favoriteId), eq(t.deleted, false)))
-          .get() !== undefined
-      )
-        continue;
-      tx.insert(t)
-        .values(row)
-        .onConflictDoUpdate({
-          target: t.favoriteId,
-          set: {
-            song: row.song,
-            ...(held?.deleted === true ? { addedAt: now, deleted: false } : {}),
-            ...stamped(t, now),
-          },
-        })
-        .run();
-    }
+    starSongs(
+      tx,
+      favorites.map((favorite) => linkFavoriteSong(tx, favorite)),
+      true,
+      now,
+    );
   });
 };
 
 /**
- * Unstars the favorites without a file [ids]: each stays as a tombstone that
- * goes up to the Wave account. A YT Music song's id (`yt:<videoId>`) also
- * unstars any other that streams its video, such as a song that left the
- * Library, kept under its recording key. Ids not starred are left alone.
+ * Unstars the songs the favorite ids [ids] name (`songOfFavoriteId`): each star stays as a
+ * tombstone that goes up to the Wave account. Ids no starred song has are left alone.
  */
 export const removeFavoritesWithoutFile = (
   db: LibraryDatabase,
   ids: readonly string[],
   now: number,
 ): void => {
-  const t = schema.favoritesWithoutFile;
   const unique = [...new Set(ids)];
   if (unique.length === 0) return;
-  const videos = unique.flatMap((id) => {
-    const ref = parseTrackId(id);
-    return ref?.kind === "yt" ? [ref.videoId] : [];
-  });
   db.transaction((tx) => {
-    for (let start = 0; start < unique.length; start += BATCH) {
-      tx.update(t)
-        .set({ deleted: true, ...stamped(t, now) })
-        .where(and(inArray(t.favoriteId, unique.slice(start, start + BATCH)), eq(t.deleted, false)))
-        .run();
-    }
-    for (let start = 0; start < videos.length; start += BATCH) {
-      tx.update(t)
-        .set({ deleted: true, ...stamped(t, now) })
-        .where(and(inArray(keptVideo, videos.slice(start, start + BATCH)), eq(t.deleted, false)))
-        .run();
-    }
+    starSongs(
+      tx,
+      unique.flatMap((id) => songOfFavoriteId(tx, id) ?? []),
+      false,
+      now,
+    );
   });
 };
 
-/** A kept row as Core's `FavoriteWithoutFile`, or null when its song can't be read. */
-const favoriteOf = (row: {
-  readonly favoriteId: string;
-  readonly song: string;
+/** A starred song without a file, as read. */
+interface StarredRow {
+  readonly songId: number;
+  readonly syncId: string | null;
   readonly addedAt: number;
-}): FavoriteWithoutFile | null => {
-  const song = readPlaylistEntrySong(row.song);
-  return song === null ? null : { id: row.favoriteId, song, addedAt: row.addedAt };
+  readonly changedAt: number;
+  readonly title: string;
+  readonly artist: string;
+  readonly album: string | null;
+  readonly durationMs: number | null;
+  readonly artworkUrl: string | null;
+  readonly videoId: string | null;
+  readonly recordingKey: string | null;
+  /** Its artists' names as a JSON array. */
+  readonly artists: string;
+}
+
+/** Whether the song [songId] (an SQL expression) has a Library file now. */
+export const songHasFile = (songId: SQL): SQL =>
+  sql`EXISTS (SELECT 1 FROM song_files AS sf JOIN tracks AS st ON st.id = sf.track_id
+    WHERE sf.song_id = ${songId})`;
+
+/** An alias of the song [songId] with [prefix] (`v:`, `k:`), without it: the first, by alias. */
+const aliasOf = (songId: SQL, prefix: string): SQL =>
+  sql`(SELECT substr(alias, 3) FROM song_aliases WHERE song_id = ${songId}
+    AND substr(alias, 1, 2) = ${prefix} ORDER BY alias LIMIT 1)`;
+
+/** The starred songs without a file [where] picks, newest star first, up to [limit]. */
+const starredWithoutFile = (db: LibraryDatabase, where: SQL, limit?: number): StarredRow[] =>
+  db.all<StarredRow>(
+    sql`SELECT * FROM (SELECT s.song_id AS "songId", s.sync_id AS "syncId",
+        s.added_at AS "addedAt", s.changed_at AS "changedAt", so.title AS "title", so.artist AS "artist", so.album AS "album",
+        so.duration_ms AS "durationMs", so.artwork_url AS "artworkUrl",
+        ${aliasOf(sql`s.song_id`, "v:")} AS "videoId",
+        ${aliasOf(sql`s.song_id`, "k:")} AS "recordingKey",
+        (SELECT json_group_array(name) FROM (SELECT name FROM song_artists
+          WHERE song_id = s.song_id ORDER BY position)) AS "artists"
+      FROM song_stars AS s JOIN songs AS so ON so.id = s.song_id
+      WHERE NOT s.deleted AND NOT ${songHasFile(sql`s.song_id`)} AND ${where}
+      ORDER BY s.added_at DESC, s.song_id DESC
+      ${limit === undefined ? sql`` : sql`LIMIT ${limit}`})`,
+  );
+
+/** The song [row] streams (its video), or the unsearched song it is. */
+const storedSong = (row: StarredRow): StoredPlaylistSong => {
+  const named = JSON.parse(row.artists) as string[];
+  const artists = named.length > 0 ? named : row.artist === "" ? [] : [row.artist];
+  const listed = {
+    title: row.title,
+    artists,
+    album: row.album === null || row.album === "" || row.album === UNKNOWN_ALBUM ? null : row.album,
+    durationMs: row.durationMs,
+    artworkUrl: row.artworkUrl,
+  };
+  return row.videoId === null
+    ? { source: "unsearched", song: listed }
+    : {
+        source: "stream",
+        song: { videoId: row.videoId, ...listed, explicit: false, albumId: null },
+      };
 };
 
-/** Every favorite without a file starred (not the unstarred), newest star first. */
-export const selectFavoritesWithoutFile = (db: LibraryDatabase): FavoriteWithoutFile[] => {
-  const t = schema.favoritesWithoutFile;
-  return db
-    .select({ favoriteId: t.favoriteId, song: t.song, addedAt: t.addedAt })
-    .from(t)
-    .where(eq(t.deleted, false))
-    .orderBy(desc(t.addedAt), desc(t.favoriteId))
-    .all()
-    .flatMap((row) => favoriteOf(row) ?? []);
-};
+/** The id a starred song without a file is listed under: its id on the Wave account. */
+const favoriteId = (row: StarredRow): string =>
+  starWireId({
+    fileKey: null,
+    syncId: row.syncId,
+    videoId: row.videoId,
+    recordingKey: row.recordingKey,
+  }) ?? songFavoriteId(row.songId);
 
-/** The favorite without a file [id] (`yt:<videoId>` or a recording key), or null when it isn't starred. */
+const favoriteOf = (row: StarredRow): FavoriteWithoutFile => ({
+  id: favoriteId(row),
+  song: storedSong(row),
+  addedAt: row.addedAt,
+});
+
+/** Every starred song without a file (not the unstarred), newest star first. */
+export const selectFavoritesWithoutFile = (db: LibraryDatabase): FavoriteWithoutFile[] =>
+  starredWithoutFile(db, sql`1`).map(favoriteOf);
+
+/** Every starred song without a file, with when its star last changed, newest star first. */
+export const selectFavoritesWithoutFileChanged = (
+  db: LibraryDatabase,
+): { readonly favorite: FavoriteWithoutFile; readonly changedAt: number }[] =>
+  starredWithoutFile(db, sql`1`).map((row) => ({
+    favorite: favoriteOf(row),
+    changedAt: row.changedAt,
+  }));
+
+/** The newest [limit] starred songs without a file that stream (they have a video). */
+export const selectStreamedFavorites = (
+  db: LibraryDatabase,
+  limit: number,
+): FavoriteWithoutFile[] =>
+  starredWithoutFile(db, sql`${aliasOf(sql`s.song_id`, "v:")} IS NOT NULL`, limit).map(favoriteOf);
+
+/** The starred song without a file the favorite id [id] names, or null when there's none. */
 export const selectFavoriteWithoutFile = (
   db: LibraryDatabase,
   id: string,
 ): FavoriteWithoutFile | null => {
-  const t = schema.favoritesWithoutFile;
-  const row = db
-    .select({ favoriteId: t.favoriteId, song: t.song, addedAt: t.addedAt })
-    .from(t)
-    .where(and(eq(t.favoriteId, id), eq(t.deleted, false)))
-    .get();
+  const songId = songOfFavoriteId(db, id);
+  if (songId === null) return null;
+  const row = starredWithoutFile(db, sql`s.song_id = ${songId}`)[0];
   return row === undefined ? null : favoriteOf(row);
-};
-
-/**
- * Moves the stars of the favorites without a file that [songs], just
- * written to the Library, are (Core's `settleFavoritesWithoutFile`) to those
- * songs, with the same star date, and leaves each settled favorite as a
- * tombstone, in [db]'s transaction. A song starred already keeps its star.
- * Returns the tracks that hold the moved stars.
- *
- * A tombstone under a recording key stays on this phone: the account keeps a
- * Library favorite and a favorite without a file of one song under the same
- * key, so sending it would unstar the file other phones have starred, when
- * the song came in under another key (a download tagged as another release).
- */
-export const settleFavoritesWithoutFile = (
-  db: LibraryDatabase,
-  songs: readonly EnteringSong[],
-  now: number,
-): readonly number[] => {
-  if (songs.length === 0) return [];
-  const t = schema.favoritesWithoutFile;
-  if (
-    db.select({ id: t.favoriteId }).from(t).where(eq(t.deleted, false)).limit(1).get() === undefined
-  )
-    return [];
-  const { star, settled } = settle(selectFavoritesWithoutFile(db), songs);
-  if (settled.length === 0) return [];
-  const byDate = new Map<number, number[]>();
-  for (const { trackId, addedAt } of star)
-    byDate.set(addedAt, [...(byDate.get(addedAt) ?? []), trackId]);
-  for (const [addedAt, trackIds] of byDate) setFavorites(db, trackIds, true, now, addedAt);
-  removeFavoritesWithoutFile(db, settled, now);
-  const keys = settled.filter((id) => parseTrackId(id)?.kind !== "yt");
-  for (let start = 0; start < keys.length; start += BATCH) {
-    db.update(t)
-      .set({ pushed: true })
-      .where(and(inArray(t.favoriteId, keys.slice(start, start + BATCH)), eq(t.deleted, true)))
-      .run();
-  }
-  return star.map(({ trackId }) => trackId);
 };

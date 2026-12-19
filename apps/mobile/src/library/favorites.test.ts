@@ -6,14 +6,13 @@ import * as Effect from "effect/Effect";
 import { normalizeTrack, playingStarSubject, ytFavoriteWithoutFile } from "@wave/core";
 import { loadLibraryStore, loadWorktreeModule } from "../../bench/fastAgain/store.ts";
 import { closeTestDatabase, openTestDatabase } from "@wave/client/testing";
-import { sql } from "drizzle-orm";
 import type { LibraryStore } from "./LibraryStore.ts";
 
 /**
  * The real favorite adapter, Effect service and SQLite store over a Library of one song. Only
  * the Android app runtime boundary is replaced; no React hooks or native downloads are run.
  */
-const openFavorites = async () => {
+const openFavorites = async (videoId: string | null = null) => {
   const root = fileURLToPath(new URL("../../../../", import.meta.url));
   const db = await openTestDatabase();
   const storeUrl = new URL("./LibraryStore.ts", import.meta.url).href;
@@ -73,6 +72,7 @@ const openFavorites = async () => {
             artworkHash: null,
             hasLyrics: false,
             explicit: "unknown",
+            ...(videoId === null ? {} : { videoId }),
           },
         ],
         [],
@@ -231,9 +231,8 @@ test("Now Playing's star is on for a favorite Library song before the song is re
 });
 
 test("a deleted favorite stays starred, as a favorite without a file of its video", async () => {
-  const { db, store, track, provide, favorites, close } = await openFavorites();
+  const { store, track, provide, favorites, close } = await openFavorites("one-video");
   try {
-    db.run(sql`UPDATE tracks SET video_id = 'one-video' WHERE id = ${track.id}`);
     provide(store);
     await favorites.setFavorites([track.id], true);
     await favorites.loadStars();

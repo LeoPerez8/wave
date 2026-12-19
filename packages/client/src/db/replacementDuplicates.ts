@@ -12,6 +12,8 @@ import type { LibraryDatabase } from "./database.ts";
 import { recordFileDeletions } from "./fileDeletions.ts";
 import { pruneOrphans } from "./save.ts";
 import * as schema from "./schema.ts";
+import { songsOfTracks } from "./songs.ts";
+import { starSongs } from "./stars.ts";
 import { stamped } from "./sync.ts";
 import { leaveKeys } from "./syncRows.ts";
 import { deleteTracksById } from "./tracks.ts";
@@ -190,13 +192,8 @@ const mergeHistory = (
         .from(favorites)
         .where(eq(favorites.trackId, from))
         .get()?.addedAt ?? now;
-    tx.insert(favorites)
-      .values({ trackId: to, addedAt, changedAt: now })
-      .onConflictDoUpdate({
-        target: favorites.trackId,
-        set: { addedAt, deleted: false, ...stamped(favorites, now) },
-      })
-      .run();
+    // The kept file's song takes the star (`stars.ts`): the same song when both are linked as one.
+    starSongs(tx, songsOfTracks(tx, [to]), true, now, addedAt);
   }
   if (merge.movePlays)
     tx.update(playEvents).set({ trackId: to }).where(eq(playEvents.trackId, from)).run();

@@ -12,6 +12,7 @@ import {
   type TestDatabase,
 } from "@wave/client/testing";
 import { creditSplits } from "@wave/client/db/credits";
+import { selectFavoritesWithoutFile } from "@wave/client/db/favoritesWithoutFile";
 import { stampPreference } from "@wave/client/db/sync";
 import { syncCycle } from "@wave/client/sync/syncCycle";
 import {
@@ -1849,7 +1850,7 @@ test("a streamed song has the phone's menu: star, playlist, download, its album 
       const playing = await wave.streamed.menu("abcdefghijk", true);
       assert.ok(!playing.entries.some((entry) => entry.action === "playNext"));
 
-      // Favoriting never downloads: the song becomes a favorite without a file.
+      // Favoriting never downloads: the song is starred without a file.
       assert.deepEqual(await wave.streamed.run("abcdefghijk", "favorite"), {
         kind: "favorite",
         on: true,
@@ -1858,9 +1859,7 @@ test("a streamed song has the phone's menu: star, playlist, download, its album 
       const pending = () =>
         runtime.runPromise(
           Effect.map(Database, (db) =>
-            db.all<{ id: string }>(
-              sql`SELECT favorite_id AS id FROM favorites_without_file WHERE NOT deleted`,
-            ),
+            selectFavoritesWithoutFile(db).map((favorite) => ({ id: favorite.id })),
           ),
         );
       assert.deepEqual(await pending(), [{ id: "yt:abcdefghijk" }]);

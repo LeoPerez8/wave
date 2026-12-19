@@ -99,15 +99,16 @@ export const streamedStarred = (db: LibraryDatabase, song: YtAlbumSong): boolean
   streamedLibraryFacts(db, song).starred;
 
 /**
- * The favorites without a file that stream [videoId]: its own `yt:` one, and one kept under a
- * recording key when a song that left the Library streams it.
+ * The favorite id of the starred song that streams [videoId] (`stars.ts`), with a file or
+ * without: none when its song isn't starred.
  */
 const favoritesStreaming = (db: LibraryDatabase, videoId: string): string[] =>
-  db
-    .all<{ id: string }>(
-      sql`SELECT favorite_id AS id FROM favorites_without_file WHERE deleted = 0 AND (favorite_id = ${ytTrackId(videoId)} OR (CASE WHEN json_valid(song) THEN json_extract(song, '$.videoId') END) = ${videoId})`,
-    )
-    .map((row) => row.id);
+  db.all(
+    sql`SELECT 1 FROM song_aliases AS a JOIN song_stars AS s ON s.song_id = a.song_id
+      WHERE a.alias = ${`v:${videoId}`} AND NOT s.deleted LIMIT 1`,
+  ).length > 0
+    ? [ytTrackId(videoId)]
+    : [];
 
 export const streamedLibraryFacts = (db: LibraryDatabase, song: YtAlbumSong) => {
   const { track, favorite } = selectNowPlayingSong(db, { trackId: ytTrackId(song.videoId), song });
@@ -201,8 +202,8 @@ export const runStreamedAction = async (
       const now = Date.now();
       if (track !== null) setFavorites(db, [track.id], on, now);
       const kept = favoritesStreaming(db, song.videoId);
-      // Only a star: nothing downloads (docs/spec.md, Favorites without a file). A song kept
-      // under its recording key is starred already.
+      // Only a star: nothing downloads (docs/spec.md, Favorites). A starred song is starred
+      // already.
       if (on && track === null && kept.length === 0)
         addFavoritesWithoutFile(db, [ytFavoriteWithoutFile(song)], now);
       // Whatever id it's kept under.

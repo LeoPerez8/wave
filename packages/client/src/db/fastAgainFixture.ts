@@ -1,6 +1,7 @@
 /** Shared real-SQLite Library and history for #579 benches and work-count tests. */
 import { sql } from "drizzle-orm";
 
+import { writeFavorites } from "./playHistory.ts";
 import { createPlaylist } from "./playlists.ts";
 import {
   addLibrary,
@@ -145,9 +146,12 @@ const buildFixture = async (size: FastAgainSize): Promise<FastAgainFixture> => {
         CASE WHEN x % 5 = 0 THEN 'skipped' ELSE 'completed' END,
         x % 5 <> 0, 'phone', 'library-recording-' || (x % ${size}),
         'fast-again-play-' || x FROM n`);
-    db.run(sql`INSERT INTO favorites (track_id, added_at, changed_at, phone_id)
-      SELECT id, ${now - 86400000}, ${now - 86400000}, 'desktop-fixture'
-      FROM tracks WHERE id % 10 = 0`);
+    writeFavorites(
+      db,
+      songIds.filter((id) => id % 10 === 0),
+      true,
+      now - 86400000,
+    );
     const { playlistId } = createPlaylist(
       db,
       "Fast again playlist",

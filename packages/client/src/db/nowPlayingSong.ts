@@ -5,7 +5,7 @@ import type { PlayingSongAnswer, PlayingSongTarget } from "../types.ts";
 import type { LibraryDatabase } from "./database.ts";
 import type { SongRow } from "../types.ts";
 import { matchingSongWhere } from "./matchingSong.ts";
-import { albums, artists, artwork, favorites, favoritesWithoutFile, tracks } from "./schema.ts";
+import { albums, artists, artwork, favorites, tracks } from "./schema.ts";
 import { BY_TITLE, songColumns } from "./tracks.ts";
 
 export const selectNowPlayingSong = (
@@ -27,11 +27,13 @@ export const selectNowPlayingSong = (
           Boolean,
         ),
       favoriteWithoutFile:
-        sql<boolean>`EXISTS(SELECT 1 FROM ${favoritesWithoutFile} WHERE ${favoritesWithoutFile.favoriteId} = ${ref?.kind === "yt" ? target.trackId : ""} AND ${favoritesWithoutFile.deleted} = 0)`.mapWith(
+        // A streamed song's own song (its video) is starred.
+        sql<boolean>`EXISTS(SELECT 1 FROM song_aliases AS a JOIN song_stars AS s ON s.song_id = a.song_id
+          WHERE a.alias = ${ref?.kind === "yt" ? `v:${ref.videoId}` : ""} AND NOT s.deleted)`.mapWith(
           Boolean,
         ),
     })
-    // Keep a row even without a matching song: a streamed song can be a favorite without a file.
+    // Keep a row even without a matching song: a streamed song can be starred without a file.
     .from(sql`(SELECT 1) AS requested_song`)
     .leftJoin(tracks, where)
     .leftJoin(artists, eq(tracks.artistId, artists.id))

@@ -26,7 +26,9 @@ import { settlePlayWrite } from "./keptPlayTotals.ts";
 import type { LibraryDatabase } from "./database.ts";
 import { removeDislikes } from "./dislikes.ts";
 import * as schema from "./schema.ts";
-import { linkToSong, songOfTrack, streamCandidate } from "./songs.ts";
+import { selectStreamedFavorites } from "./favoritesWithoutFile.ts";
+import { linkToSong, songOfTrack, songsOfTracks, streamCandidate } from "./songs.ts";
+import { starSongs } from "./stars.ts";
 import { playRecordingKey, stamped } from "./sync.ts";
 import { selectAlbums } from "./albums.ts";
 import { streamedSongsOf } from "./streamedSongs.ts";
@@ -404,6 +406,14 @@ function* mostPlayedSteps({
   return result;
 }
 
+/**
+ * The starred song's first Library file stands for it: a song with two copies is listed
+ * once (the `favorites` view has a row per file).
+ */
+const FIRST_FILE = sql`NOT EXISTS (SELECT 1 FROM song_files AS other
+  JOIN tracks AS other_track ON other_track.id = other.track_id
+  WHERE other.song_id = ${schema.favorites.songId} AND other.track_id < ${schema.favorites.trackId})`;
+
 const recentFavorites = (db: LibraryDatabase, scope: TrackScope): FavoriteRow[] => {
   const { favorites, tracks, artists, albums, artwork } = schema;
   return db
@@ -413,51 +423,26 @@ const recentFavorites = (db: LibraryDatabase, scope: TrackScope): FavoriteRow[] 
     .innerJoin(artists, eq(tracks.artistId, artists.id))
     .innerJoin(albums, eq(tracks.albumId, albums.id))
     .leftJoin(artwork, eq(tracks.artworkHash, artwork.hash))
-    .where(eq(favorites.deleted, false))
+    .where(and(eq(favorites.deleted, false), FIRST_FILE))
     .orderBy(desc(favorites.addedAt), desc(favorites.trackId))
     .limit(LIST)
     .all();
 };
 
-/**
- * The newest favorites without a file that stream, up to [LIST], as Library ›
- * Favorites lists them (`listFavoriteEntries`): two of one video show once,
- * as the one starred first, and one whose song a starred Library song
- * already is (by its video or recording key) not at all.
- */
+/** The newest starred songs without a file that stream, up to [LIST], as Favorites lists them. */
 const recentStreamedFavorites = (
   db: LibraryDatabase,
-): { readonly song: YtAlbumSong; readonly starredAt: number }[] => {
-  const kept = schema.favoritesWithoutFile;
-  const video = sql`json_extract(${kept.song}, '$.videoId')`;
-  // A `yt:` favorite's id is its song's video, so matching the video covers it.
-  const held = sql`EXISTS (SELECT 1 FROM ${schema.tracks} JOIN ${schema.favorites}
-    ON ${schema.favorites.trackId} = ${schema.tracks.id}
-    WHERE ${schema.favorites.deleted} = 0 AND (
-      ${schema.tracks.recordingKey} = ${kept.favoriteId} OR ${schema.tracks.videoId} = ${video}))`;
-  const starredBefore = sql`EXISTS (SELECT 1 FROM favorites_without_file AS earlier
-    WHERE earlier.deleted = 0 AND json_extract(earlier.song, '$.videoId') = ${video}
-      AND (earlier.added_at < ${kept.addedAt}
-        OR (earlier.added_at = ${kept.addedAt} AND earlier.favorite_id < ${kept.favoriteId})))`;
-  return db
-    .select({ song: kept.song, addedAt: kept.addedAt })
-    .from(kept)
-    .where(
-      and(eq(kept.deleted, false), isNotNull(video), sql`NOT ${held}`, sql`NOT ${starredBefore}`),
-    )
-    .orderBy(desc(kept.addedAt), desc(kept.favoriteId))
-    .limit(LIST)
-    .all()
-    .flatMap((row) => {
-      const song = readPlaylistEntrySong(row.song);
-      return song?.source === "stream" ? [{ song: song.song, starredAt: row.addedAt }] : [];
-    });
-};
+): { readonly song: YtAlbumSong; readonly starredAt: number }[] =>
+  selectStreamedFavorites(db, LIST).flatMap((favorite) =>
+    favorite.song.source === "stream"
+      ? [{ song: favorite.song.song, starredAt: favorite.addedAt }]
+      : [],
+  );
 
 /**
  * Home's Favorites: the [LIST] most recently starred songs. In [scope]
  * "files" (Android Auto) only Library songs with a file; otherwise the
- * favorites without a file that stream too, a Library song first on the
+ * starred songs without a file that stream too, a Library song first on the
  * same star date.
  */
 const recentFavoriteSongs = (db: LibraryDatabase, scope: TrackScope): HomeFavoriteRow[] => {
@@ -481,7 +466,10 @@ const recentFavoriteSongs = (db: LibraryDatabase, scope: TrackScope): HomeFavori
   return rows;
 };
 
-/** Library › Favorites: starred songs with when each was starred, the most recent first. */
+/**
+ * Library › Favorites: the starred songs with a Library file, each once (by its first file),
+ * with when each was starred, the most recent first.
+ */
 export const listFavorites = (db: LibraryDatabase): FavoriteRow[] => {
   const { favorites, tracks, artists, albums, artwork } = schema;
   return db
@@ -491,7 +479,7 @@ export const listFavorites = (db: LibraryDatabase): FavoriteRow[] => {
     .innerJoin(artists, eq(tracks.artistId, artists.id))
     .innerJoin(albums, eq(tracks.albumId, albums.id))
     .leftJoin(artwork, eq(tracks.artworkHash, artwork.hash))
-    .where(eq(favorites.deleted, false))
+    .where(and(eq(favorites.deleted, false), FIRST_FILE))
     .orderBy(desc(favorites.addedAt), ...BY_TITLE)
     .all();
 };
@@ -521,7 +509,10 @@ export const playedRecordingKeys = (db: LibraryDatabase): string[] =>
 /** SQLite caps the variables in one statement; batches stay well under it. */
 const BATCH = 500;
 
-/** The stars alone, as [setFavorites] writes them, in [tx]. */
+/**
+ * The stars alone, as [setFavorites] writes them, in [tx]: on the songs of the tracks
+ * [trackIds] (`stars.ts`), so every file of a starred song is starred.
+ */
 export const writeFavorites = (
   tx: LibraryDatabase,
   trackIds: readonly number[],
@@ -529,24 +520,7 @@ export const writeFavorites = (
   now: number,
   addedAt: number = now,
 ): void => {
-  const { favorites } = schema;
-  for (let start = 0; start < trackIds.length; start += BATCH) {
-    const batch = trackIds.slice(start, start + BATCH);
-    if (on)
-      tx.insert(favorites)
-        .values(batch.map((trackId) => ({ trackId, addedAt, changedAt: now })))
-        .onConflictDoUpdate({
-          target: favorites.trackId,
-          set: { addedAt, deleted: false, ...stamped(favorites, now) },
-          setWhere: eq(favorites.deleted, true),
-        })
-        .run();
-    else
-      tx.update(favorites)
-        .set({ deleted: true, ...stamped(favorites, now) })
-        .where(and(inArray(favorites.trackId, batch), eq(favorites.deleted, false)))
-        .run();
-  }
+  starSongs(tx, songsOfTracks(tx, trackIds), on, now, addedAt);
 };
 
 /**
@@ -594,14 +568,11 @@ const removeStarredDislikes = (
 };
 
 /**
- * Stars ([on]) or unstars many tracks in one transaction, stamping each star
- * that changes (`changeStamp`). Tracks starred already keep when they were
- * starred; unstarring leaves the star as a tombstone, and starring again
- * brings it back. A star removes its song's dislike, whoever sets it (a menu,
- * an import, a download meeting a favorite without a file); unstarring leaves the
- * dislikes alone. Returns the keys of the dislikes removed. A star set takes
- * [addedAt] as its star date (a favorite without a file's moving to its
- * Library song keeps its own).
+ * Stars ([on]) or unstars the songs of many tracks in one transaction (`writeFavorites`),
+ * stamping each star that changes (`changeStamp`). Songs starred already keep when they were
+ * starred; unstarring leaves the star as a tombstone, and starring again brings it back,
+ * starred at [addedAt]. A star removes its song's dislike, whoever sets it (a menu, an
+ * import); unstarring leaves the dislikes alone. Returns the keys of the dislikes removed.
  */
 export const setFavorites = (
   db: LibraryDatabase,

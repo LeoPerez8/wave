@@ -269,9 +269,8 @@ export interface YtLibraryFavorites {
  * What [read]'s playlist, read as [plan], stars: with Also add to Favorites
  * on, each of its songs that goes in as a Library track (`libraryFinder`, as
  * `planLinkImport` matched it) at once, and each that goes in as a YT Music
- * entry becomes a favorite without a file (`ytFavoriteWithoutFile`), its star
- * moved to the Library song once a download or a scan brings it in
- * (`settleFavoritesWithoutFile`). Each once. Only stars: favoriting never
+ * entry stars its song (`ytFavoriteWithoutFile`), which a download or a scan
+ * bringing its file in keeps starred. Each once. Only stars: favoriting never
  * downloads, and the import never takes a star away.
  */
 export const ytLibraryFavorites = <S extends YtSong>(

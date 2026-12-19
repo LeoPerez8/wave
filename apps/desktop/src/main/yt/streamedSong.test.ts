@@ -96,9 +96,11 @@ test("starring a missing song stars the Library's song and asks for no download"
   assert.deepEqual(asked, []);
 });
 
-/** A song that left the Library: its star kept under its recording key, streaming its video. */
-const keptUnderRecordingKey = (db: Awaited<ReturnType<typeof openTestDatabase>>) =>
+/** A song that left the Library: its star, held by the account under its recording key, streams its video. */
+const keptUnderRecordingKey = (db: Awaited<ReturnType<typeof openTestDatabase>>) => {
   addFavoritesWithoutFile(db, [{ id: "artist|song", song: { source: "stream", song } }], 1_000);
+  db.run(sql`UPDATE song_stars SET sync_id = 'artist|song', pushed = 1`);
+};
 
 test("a favorite kept under a recording key is starred in the streamed song's menu and unstars from it", async () => {
   const { db, asked, ports } = await realPorts();

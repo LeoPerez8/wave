@@ -4,6 +4,7 @@ import test from "node:test";
 import { sql } from "drizzle-orm";
 
 import { createPlaylist } from "./playlists.ts";
+import { songsOfTracks } from "./songs.ts";
 import {
   addTrack,
   closeTestDatabase,
@@ -22,8 +23,9 @@ const original = async (): Promise<TestDatabase> => {
   const db = await openTestDatabase();
   const trackId = addTrack(db, { title: "Pink Moon", artist: "Nick Drake" });
   createPlaylist(db, "Made here", [{ source: "library", trackId }], 1000);
-  db.run(sql`INSERT INTO favorites (track_id, added_at, changed_at, phone_id)
-    VALUES (${trackId}, 1000, 1000, 'another-install')`);
+  const [songId] = songsOfTracks(db, [trackId]);
+  db.run(sql`INSERT INTO song_stars (song_id, added_at, changed_at, phone_id)
+    VALUES (${songId}, 1000, 1000, 'another-install')`);
   return db;
 };
 
