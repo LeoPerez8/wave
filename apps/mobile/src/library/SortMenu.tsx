@@ -94,7 +94,8 @@ function SortMenu<S extends MenuSort>({
       <CatalogLine header className="mb-2">
         {strings.library.sortBy}
       </CatalogLine>
-      <View style={layout === "pending" ? { opacity: 0 } : undefined}>
+      {/* Shrinks to the card's room, so CardEntries sees its overflow and scrolls (stacked rows at a large font). */}
+      <View style={layout === "pending" ? { flexShrink: 1, opacity: 0 } : { flexShrink: 1 }}>
         <CardEntries>
           {rows.map((row, index) => {
             const divider = entryDivider(index, rows.length, flow);
