@@ -127,6 +127,25 @@ export const WHOLE_LIBRARY: Record<string, WholeLibraryException> = {
       "The browser canvas's Sort scenario checks whether Songs has its Sort button; src/canvas never reaches an Android bundle.",
     capabilities: ["library/LibraryStore.ts#listSongs"],
   },
+  "canvas/selectionScenarios.ts#DRAG_SELECT_SCENARIOS": {
+    howOften:
+      "Once per canvas page load of a ?state=drag-check, drag-uncheck or drag-autoscroll; never on the phone.",
+    reason:
+      "The browser canvas checks whether Songs has rows to drag over (an empty Library shows its first run); src/canvas never reaches an Android bundle.",
+    capabilities: ["library/LibraryStore.ts#listSongs"],
+  },
+  "canvas/selectionScenarios.ts#DRAG_SELECT_PAGE_SCENARIOS": {
+    howOften: "Once per canvas page load of ?state=drag-playlist; never on the phone.",
+    reason:
+      "The browser canvas builds the drag-select sample playlist from the Library's first songs; src/canvas never reaches an Android bundle.",
+    capabilities: ["library/LibraryStore.ts#listSongs"],
+  },
+  "canvas/selectionScenarios.ts#PLAYLIST_PRESENCE_SCENARIOS": {
+    howOften: "Once per canvas page load of a ?state=playlist-* scenario; never on the phone.",
+    reason:
+      "The browser canvas builds Add to Playlist's sample playlists from the Library's first songs (and its longest title); src/canvas never reaches an Android bundle.",
+    capabilities: ["library/LibraryStore.ts#listSongs"],
+  },
   "canvas/kindCards.tsx#showKindCards": {
     howOften: "Once per canvas page load of ?state=kind-cards; never on the phone.",
     reason:

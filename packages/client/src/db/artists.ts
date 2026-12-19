@@ -10,7 +10,7 @@ import type { AlbumRow, ArtistDetail, ArtistRow } from "../types.ts";
 import { selectAlbums } from "./albums.ts";
 import type { LibraryDatabase, RowPage } from "./database.ts";
 import * as schema from "./schema.ts";
-import { BY_TITLE, trackQuery, type TrackScope } from "./tracks.ts";
+import { BY_TITLE, trackIdQuery, trackQuery, type TrackScope } from "./tracks.ts";
 
 export interface ArtistsQuery {
   /** Only these artists. */
@@ -170,17 +170,29 @@ export const selectArtistSongs = (
   page?: RowPage,
   scope: TrackScope = "library",
 ) => {
-  const { tracks } = schema;
   const query = trackQuery(db, scope)
-    .where(
-      inArray(
-        tracks.id,
-        sql`(SELECT track_id FROM (${CREDITED_SONGS}) WHERE artist_id = ${artistId})`,
-      ),
-    )
+    .where(creditedTo(artistId))
     .orderBy(...BY_TITLE);
   return page === undefined ? query.all() : query.limit(page.limit).offset(page.offset).all();
 };
+
+/** The songs credited to [artistId], an artist page's songs. */
+const creditedTo = (artistId: number): SQL =>
+  inArray(
+    schema.tracks.id,
+    sql`(SELECT track_id FROM (${CREDITED_SONGS}) WHERE artist_id = ${artistId})`,
+  );
+
+/** `selectArtistSongs`' songs, their ids alone and in no order: Add to Playlist's marks (#2415). */
+export const selectArtistSongIds = (
+  db: LibraryDatabase,
+  artistId: number,
+  scope: TrackScope = "library",
+): number[] =>
+  trackIdQuery(db, scope)
+    .where(creditedTo(artistId))
+    .all()
+    .map((row) => row.id);
 
 /**
  * The albums with songs in [scope] the artist [id] is credited on, split into

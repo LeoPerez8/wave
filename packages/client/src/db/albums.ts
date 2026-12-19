@@ -10,7 +10,14 @@ import type { AlbumDetail, AlbumRow } from "../types.ts";
 import type { LibraryDatabase, RowPage } from "./database.ts";
 import * as schema from "./schema.ts";
 import { decodedValues } from "./offThreadReads.ts";
-import { idList, albumArtistIds, inScope, trackQuery, type TrackScope } from "./tracks.ts";
+import {
+  idList,
+  albumArtistIds,
+  inScope,
+  trackIdQuery,
+  trackQuery,
+  type TrackScope,
+} from "./tracks.ts";
 
 /**
  * The albums matching [where] with Tracks in [scope], by title, then album
@@ -80,3 +87,17 @@ export const selectAlbumDetail = (
   // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh array; Hermes lacks toSorted
   return { album, genre: genre?.name ?? null, tracks: rows.sort(compareAlbumTracks) };
 };
+
+/**
+ * `selectAlbumDetail`'s songs, their ids alone and in no order: Add to Playlist's marks (#2415).
+ * An album no longer in [scope] has none, as its page has none.
+ */
+export const selectAlbumSongIds = (
+  db: LibraryDatabase,
+  id: number,
+  scope: TrackScope = "library",
+): number[] =>
+  trackIdQuery(db, scope)
+    .where(eq(schema.tracks.albumId, id))
+    .all()
+    .map((row) => row.id);

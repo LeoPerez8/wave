@@ -1104,6 +1104,26 @@ export {
   withSelectedKept,
 } from "./selection.ts";
 export type { Selection } from "./selection.ts";
+export {
+  coveredEdges,
+  dragSelectTo,
+  edgeScrollSpeed,
+  endDragSelect,
+  selectToHere,
+  startDragSelect,
+  type DragSelect,
+  type DragStep,
+  type EdgeScroll,
+  type SelectionChromeEdges,
+  type SelectToHere,
+} from "./dragSelect.ts";
+export {
+  playlistPresence,
+  playlistPresenceLine,
+  type PlaylistMark,
+  type PlaylistMarkCell,
+  type PlaylistPresence,
+} from "./playlistPresence.ts";
 export { shownTiles, type ShownTiles } from "./shownTiles.ts";
 export { groupSongs } from "./groupSongs.ts";
 export { selectionEntries, type MatchedTrack } from "./selectionEntries.ts";

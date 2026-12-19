@@ -16,6 +16,8 @@ import {
   placeEntries,
   planPlaylistSongs,
   playlistArtwork,
+  playlistPresence,
+  playlistSongKey,
   playlistEntryLinkSteps,
   playlistMosaic,
   readPlaylistEntrySong,
@@ -32,6 +34,7 @@ import {
   type PlaylistEntryLinks,
   type PlaylistItem,
   type PlaylistPlays,
+  type PlaylistPresence,
   type GraveyardItem,
   type PlaylistSong,
   type StoredPlaylistSong,
@@ -2368,3 +2371,85 @@ export const forgetGraveyardItems = (
     for (let i = 0; i < ids.length; i += INSERT_CHUNK)
       forget(and(removed, inArray(playlistItems.id, ids.slice(i, i + INSERT_CHUNK))));
   });
+
+/** How many of the songs Add to Playlist checks per statement: every selection is checked, in batches. */
+const PRESENCE_BATCH = 1_000;
+
+/**
+ * Add to Playlist's marks: how many of [songs] (Core's `playlistPresence`) each
+ * live playlist already holds, by the same rule adding skips by (`heldAmong`,
+ * `playlistSongKey`). One statement per kind of song and batch, across every
+ * playlist at once, so a 2,000-song artist and many playlists stay a handful of
+ * indexed reads. Playlists holding none are left out.
+ */
+export const selectPlaylistPresence = (
+  db: LibraryDatabase,
+  songs: readonly PlaylistSong[],
+): Map<number, PlaylistPresence> => {
+  if (songs.length === 0) return new Map();
+  const { playlistItems, playlists } = schema;
+  const trackIds = new Set<number>();
+  const videoIds = new Set<string>();
+  const unavailableTitles = new Set<string>();
+  const unsearchedTitles = new Set<string>();
+  for (const song of songs) {
+    if (song.source === "library") trackIds.add(song.trackId);
+    else if (song.source === "stream") videoIds.add(song.song.videoId);
+    else if (song.source === "unsearched") unsearchedTitles.add(song.song.title);
+    else unavailableTitles.add(song.song.title);
+  }
+  const held = new Map<number, string[]>();
+  const hold = (playlistId: number, key: string): void => {
+    const keys = held.get(playlistId);
+    if (keys === undefined) held.set(playlistId, [key]);
+    else keys.push(key);
+  };
+  const inLivePlaylist = and(
+    live,
+    sql`+${playlistItems.playlistId} IN (SELECT ${playlists.id} FROM ${playlists} WHERE ${livePlaylist})`,
+  );
+  // One bound value per batch (a JSON list), so a batch may be larger than `chunks`' default.
+  const batches = <T>(values: ReadonlySet<T>): T[][] => chunks([...values], PRESENCE_BATCH);
+  // Library songs are counted where they're stored, a row per playlist (#2415): an artist's
+  // 2,000 songs in 60 playlists read back 60 rows, not every entry's key.
+  const counted = new Map<number, number>();
+  for (const batch of batches(trackIds)) {
+    const rows = db
+      .select({
+        playlistId: playlistItems.playlistId,
+        held: sql<number>`count(DISTINCT ${playlistItems.trackId})`,
+      })
+      .from(playlistItems)
+      .where(and(inLivePlaylist, sql`${playlistItems.trackId} IN ${jsonList(batch)}`))
+      .groupBy(playlistItems.playlistId)
+      .all();
+    // Batches hold different songs, so their counts add up.
+    for (const { playlistId, held } of rows) {
+      counted.set(playlistId, (counted.get(playlistId) ?? 0) + held);
+    }
+  }
+  const storedSongs = (where: SQL | undefined): void => {
+    const rows = db
+      .select({
+        playlistId: playlistItems.playlistId,
+        ytSong: sql<string>`${playlistItems.ytSong}`,
+      })
+      .from(playlistItems)
+      .where(and(inLivePlaylist, where))
+      .all();
+    for (const { playlistId, ytSong } of rows) {
+      const song = decode(playlistId, ytSong);
+      if (song !== null) hold(playlistId, playlistSongKey(song));
+    }
+  };
+  for (const batch of batches(videoIds)) {
+    storedSongs(and(isNotNull(playlistItems.ytSong), sql`${storedVideoId} IN ${jsonList(batch)}`));
+  }
+  for (const batch of batches(unavailableTitles)) {
+    storedSongs(sql`${storedUnavailableTitle} IN ${jsonList(batch)}`);
+  }
+  for (const batch of batches(unsearchedTitles)) {
+    storedSongs(sql`${storedUnsearchedTitle} IN ${jsonList(batch)}`);
+  }
+  return playlistPresence(songs.map(playlistSongKey), held, counted);
+};

@@ -245,6 +245,7 @@ import {
   type LibrarySongSort,
   type PlaylistPlays,
   type PlaylistSong,
+  type PlaylistPresence,
   type MissingTrack,
   type FavoriteWithoutFile,
   type NewFavoriteWithoutFile,
@@ -305,7 +306,8 @@ import {
   selectPrivateCopyNotices,
 } from "@wave/client/db/collaborations";
 
-import { selectAlbumDetail, selectAlbums } from "@wave/client/db/albums";
+import { selectAlbumDetail, selectAlbumSongIds, selectAlbums } from "@wave/client/db/albums";
+import { selectGenreSongIds } from "@wave/client/db/genres";
 import {
   forgetReceivedInvite,
   keepReceivedInvites,
@@ -317,6 +319,7 @@ import { importedPlays, saveImportedPlays, selectImportTracks } from "@wave/clie
 import {
   selectArtistCovers,
   selectArtistDetail,
+  selectArtistSongIds,
   selectArtistSongs,
   selectArtists,
   selectArtistNamesForLink,
@@ -398,6 +401,7 @@ import {
 } from "@wave/client/db/playlistImages";
 import {
   addToPlaylist,
+  selectPlaylistPresence,
   createPlaylist,
   deletePlaylist,
   movePlaylistItem,
@@ -852,6 +856,14 @@ export class LibraryStore extends Context.Service<
     /** Every song of a genre, as full rows: what its menu acts on (its screen opens on `openGenre`). */
     readonly getGenre: (id: number) => Effect.Effect<GenreDetail | null, LibraryStoreError>;
     /**
+     * The ids of an album's, artist's or genre's songs as `getAlbum`, `getArtist` and `getGenre`
+     * give them, in no order: what Add to Playlist's marks check, without reading their rows.
+     */
+    readonly collectionSongIds: (
+      kind: "album" | "artist" | "genre",
+      id: number,
+    ) => Effect.Effect<readonly number[], LibraryStoreError>;
+    /**
      * What a genre's screen opens on (#601): its header and count, and the
      * first page of its songs in [sort], read by an index seek; null once
      * the genre is gone. `genreOrderSlice` reads the rest of its order.
@@ -1182,6 +1194,10 @@ export class LibraryStore extends Context.Service<
     ) => Effect.Effect<readonly string[], LibraryStoreError>;
     /** Deleted playlists' image files, returned once to delete. */
     readonly takeDeletedPlaylistImages: Effect.Effect<readonly string[], LibraryStoreError>;
+    /** How many of [songs] each playlist already holds (Core's `playlistPresence`). */
+    readonly playlistPresence: (
+      songs: readonly PlaylistSong[],
+    ) => Effect.Effect<ReadonlyMap<number, PlaylistPresence>, LibraryStoreError>;
     /** Appends the songs the playlist doesn't have yet (Core's `planPlaylistSongs`). */
     readonly addToPlaylist: (
       id: number,
@@ -2619,6 +2635,18 @@ const make = Effect.gen(function* () {
         (result) => (result === null ? 0 : 1 + result.songs.length),
       ),
 
+    collectionSongIds: (kind, id) =>
+      attempt(
+        "read the songs to check the playlists for",
+        (db) =>
+          kind === "album"
+            ? selectAlbumSongIds(db, id)
+            : kind === "artist"
+              ? selectArtistSongIds(db, id)
+              : selectGenreSongIds(db, id),
+        (ids) => ids.length,
+      ),
+
     knownFiles: (roots) => attempt("read the library index", (db) => selectKnownFiles(db, roots)),
     skippedFiles: (roots) =>
       attempt("read skipped voice notes", (db) => selectSkippedFiles(db, roots)),
@@ -2821,6 +2849,9 @@ const make = Effect.gen(function* () {
     takeDeletedPlaylistImages: writeAttempt("tidy deleted playlists' images", () =>
       takeDeletedPlaylistImages(db),
     ),
+
+    playlistPresence: (songs) =>
+      attempt("check the playlists for the songs", (db) => selectPlaylistPresence(db, songs)),
 
     addToPlaylist: (id, songs) =>
       writeAttempt("add to the playlist", () => addToPlaylist(db, id, songs, Date.now())),
