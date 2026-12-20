@@ -9,7 +9,7 @@ Needs numpy, miniaudio and mutagen (`pip install numpy miniaudio mutagen`).
 Output is JSON on stdout (ASCII only, so the console code page doesn't matter).
 
 probe measures each MP3:
-- `mp3`: every MPEG frame read, checking for after the ID3v2 tag and before APEv2/ID3v1 tags, only
+- `mp3`: the audio between ID3v2 and any APEv2/ID3v1 tags must consist of
   complete MPEG-1 Layer III frames at 320 kbps with one sample rate.
 - `cutoffHz`: the spectrum cutoff exactly as Musicas-quality-report.csv measured
   it (see `cutoff`). None means no cliff, which the report counts as OK.
