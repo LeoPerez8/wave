@@ -247,7 +247,7 @@ export const WHOLE_LIBRARY: Record<string, WholeLibraryException> = {
   },
   "madeForYou/globalChart.ts#readChartCopies": {
     howOften:
-      "Once per kept global chart (at most weekly) when Home or Global top's page first reads it, and again after a Library change while either is in sight (at most every 1.5 s); and once each time Android Auto opens, lists or plays a smart playlist with YT Music on (`madeForYouNow`).",
+      "Once per kept global chart (at most weekly) when Home or Global top's page first reads it, and again after a Library change while either is in sight (at most every 1.5 s); and, with YT Music on, once when Android Auto first lists, opens or plays a smart playlist after a Library change, a new local day or a change of the other sources (`madeForYouNow` keeps its last answer otherwise).",
     reason:
       "Global top's 50 chart rows are matched to their Library recordings in one indexed read on match_title, like a mix build's radio songs, beside one read of the songs downloaded from those videos; the read returns at most a few rows per title, off the JS thread. Covered by the matchingSong.test.ts fixture's indexed-query bound.",
     capabilities: ["library/LibraryStore.ts#matchingSongs"],

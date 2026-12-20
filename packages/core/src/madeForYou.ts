@@ -859,6 +859,13 @@ export const madeForYouEmpty = (
   );
 };
 
+/**
+ * What a playlist that reads the network says while it waits for its first
+ * answer (status `loading`): New releases for you's lookup, Global top's chart.
+ */
+export const madeForYouLoading = (id: MadeForYouId, strings: Catalogue): string =>
+  strings.madeForYou.loading[id === "global-top" ? "globalTop" : "releasesForYou"];
+
 /** A release's line before its songs on New releases for you's page: "Single · 12 Dec". */
 export const madeForYouReleaseLine = (
   release: Pick<MadeForYouReleaseMark, "type" | "releasedAt">,

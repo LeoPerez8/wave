@@ -38,7 +38,7 @@ export const madeForYouEn = {
     globalTop: "Every week · YouTube Music's chart",
     forgottenFavorites: "Not played for 6 months or more",
     justArrived: "Added in the last 30 days",
-    neverPlayed: "Every day · 50 you've never played",
+    neverPlayed: "Every day · 50 never played",
   },
   /** Why the page is empty, in one sentence. */
   empty: {

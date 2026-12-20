@@ -309,8 +309,8 @@ test("Forgotten favorites and Never played read in both languages", () => {
     "Not played for 6 months or more",
   );
   assert.equal(madeForYouSummary("forgotten-favorites", ptBR, NOW), "Sem tocar há 6 meses ou mais");
-  assert.equal(madeForYouSummary("never-played", en, NOW), "Every day · 50 you've never played");
-  assert.equal(madeForYouSummary("never-played", ptBR, NOW), "Todo dia · 50 que você nunca tocou");
+  assert.equal(madeForYouSummary("never-played", en, NOW), "Every day · 50 never played");
+  assert.equal(madeForYouSummary("never-played", ptBR, NOW), "Todo dia · 50 nunca tocadas");
   assert.equal(
     madeForYouEmpty("forgotten-favorites", en, NOW),
     "You've played all your favorites in the last 6 months.",

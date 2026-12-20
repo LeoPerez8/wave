@@ -23,7 +23,7 @@ import { openPlaylist } from "@/library/routes";
 import { appRuntime } from "@/library/runtime";
 import { songCount } from "@/library/TrackList";
 import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
-import { useMadeForYouCards } from "@/madeForYou/madeForYou";
+import { useSmartPlaylistCard } from "@/madeForYou/madeForYou";
 import { openSmartPlaylist } from "@/madeForYou/routes";
 import { openSmartPlaylistActions } from "@/madeForYou/SmartPlaylistCards";
 import type { NativeYtSong } from "@/native/waveYtMusic";
@@ -141,14 +141,14 @@ const entryKey = (entry: RecentlyPlayedEntry): string =>
 
 /**
  * A smart playlist played from: its full name (`madeForYouName`) and today's
- * mosaic and count, from Made for you's cards Home holds in memory (Home's
- * snapshot's at a cold start). One with no songs today has no mosaic, and
+ * mosaic and count, from the smart playlists worked out for every screen
+ * (`useSmartPlaylistCard`; Home's snapshot's at a cold start), Home card or not. One with no songs today has no mosaic, and
  * opens the page that says it isn't here today. A tap opens its page, a long
  * press its menu; while selecting, it can't be picked, like a mix.
  */
 function SmartPlaylistRecentCard({ id, selecting }: { id: MadeForYouId; selecting: boolean }) {
   const { strings } = useLocalisation();
-  const today = useMadeForYouCards()?.find((card) => card.id === id);
+  const today = useSmartPlaylistCard(id);
   const { mark, kind } = strings.madeForYou;
   return (
     <PlaylistCard

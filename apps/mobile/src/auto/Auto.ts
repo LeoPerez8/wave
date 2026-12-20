@@ -202,7 +202,7 @@ export const layer = Layer.effect(
   Effect.gen(function* () {
     const store = yield* LibraryStore;
     const queue = yield* Queue;
-    /** Every smart playlist that exists now, worked out when the car asks. */
+    /** Every smart playlist that exists now, worked out when the car asks after a change. */
     const smartNow = madeForYouNow.pipe(Effect.provideService(LibraryStore, store));
 
     /** Every song of a track list, in the order the app lists them, or null once it's gone. */
@@ -337,13 +337,33 @@ export const layer = Layer.effect(
       }
     };
 
+    /**
+     * Whether the smart playlist [node] lists nothing yet because it waits for
+     * its first lookup or chart: it says it's looking, as its page does.
+     */
+    const waitingSmart = (node: AutoNode) =>
+      node.type === "list" && node.list.kind === "smart"
+        ? smartNow.pipe(
+            Effect.map(
+              (playlists) => autoSmartPlaylist(playlists, node.list)?.status === "loading",
+            ),
+          )
+        : Effect.succeed(false);
+
     const children = (parentId: string, page: number, pageSize: number) =>
       Effect.gen(function* () {
         const node = yield* decode(parentId);
         const result = autoChildren(node, page, pageSize, currentLocalisation().strings);
         if (result === null) return [];
         const rows = result.fetch === null ? [] : yield* fetch(result.fetch.source, result.fetch);
-        return autoPageItems(node, page, [...result.items, ...rows], currentLocalisation().strings);
+        const waiting = page === 0 && rows.length === 0 ? yield* waitingSmart(node) : false;
+        return autoPageItems(
+          node,
+          page,
+          [...result.items, ...rows],
+          currentLocalisation().strings,
+          waiting,
+        );
       });
 
     /** A node's item; the ones built from a library row load it. */

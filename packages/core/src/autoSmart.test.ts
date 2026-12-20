@@ -177,6 +177,17 @@ describe("Auto smart playlists: songs", () => {
       kind: "notFound",
     });
   });
+
+  test("before its first lookup or chart it says it's looking, as its page does", () => {
+    for (const [id, line] of [
+      ["releases-for-you", "Looking for new releases…"],
+      ["global-top", "Getting the chart…"],
+    ] as const) {
+      const open = { type: "list", list: { kind: "smart", id } } as const;
+      const shuffle = autoChildren(open, 0, 10)?.items ?? [];
+      assert.equal(autoPageItems(open, 0, shuffle, catalogueOf("en"), true)[0]?.title, line);
+    }
+  });
 });
 
 describe("Auto smart playlists: one that isn't here today", () => {
