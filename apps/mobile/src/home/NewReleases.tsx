@@ -111,7 +111,7 @@ const resolve = (release: FollowRelease, artist: string): Promise<FollowReleaseO
           // Any failure is no answer: the page opens and says why, and the match stays. An album
           // that reads with no songs is gone. The album screen shares this read (`readYtAlbum`).
           return Result.isSuccess(result)
-            ? { videoIds: result.success.tracks.map((t) => t.videoId) }
+            ? { videoIds: result.success.tracks.map((t) => t.videoId), album: result.success }
             : "noAnswer";
         },
       }),

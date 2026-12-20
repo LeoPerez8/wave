@@ -1,3 +1,7 @@
+import { useMadeForYouCards } from "@/madeForYou/madeForYou";
+import { useReleasesForYouRefresh } from "@/madeForYou/releasesForYou";
+import { openSmartPlaylist } from "@/madeForYou/routes";
+import { openSmartPlaylistActions } from "@/madeForYou/SmartPlaylistCards";
 import { RenderCost } from "@/lib/renderCost";
 import { HomeFollowProvider, useHomeFollowPresence } from "./useHomeFollow";
 import { useLocalisation } from "@/localisation/localisation";
@@ -13,6 +17,8 @@ import {
   MAGIC_QUEUE_PICKS,
   magicQueueCarouselPage,
   magicQueueCarouselPageLabel,
+  madeForYouCardName,
+  madeForYouName,
   streamedSongCover,
   ytSongArtist,
   ytTrackId,
@@ -922,6 +928,53 @@ function FromYourLibrary({ title, selection }: SectionProps) {
   );
 }
 
+/**
+ * Made for you: a card per smart playlist with songs, in one row, in Core's
+ * order (`madeForYouHomeCards`), each the playlist card From your library
+ * draws (mosaic, name, count); a Throwbacks step's is titled with its step
+ * ("1 year ago") over "Throwbacks", in place of its count. A tap opens its page, a long press its menu
+ * (Play Next, Add to Queue, Show in Playlists). No See All, no refresh;
+ * gone when none has songs. Blank space the first time, the last visit's cards
+ * from Home's snapshot at a cold start. Each focus runs New releases for you's
+ * lookup when due; its card joins the row when the first one answers.
+ */
+function MadeForYou({ title, selection }: SectionProps) {
+  useReleasesForYouRefresh();
+  const cards = useMadeForYouCards();
+  const { strings } = useLocalisation();
+  if (cards === undefined) return <HomeSectionSpace id="made-for-you" />;
+  if (cards.length === 0) return null;
+  return (
+    <TitledSection title={title} selecting={selection.selecting}>
+      <CoverRow recycled>
+        {cards.map((card) => {
+          // A Throwbacks step's card is titled with its step, "Throwbacks" under it.
+          const { title, line } = madeForYouCardName(card.id, strings);
+          const count = songCount(card.count, strings);
+          return (
+            <PlaylistCard
+              key={card.id}
+              name={title}
+              label={strings.library.playlistLabel(madeForYouName(card.id, strings), count)}
+              detail={line ?? count}
+              paths={card.paths}
+              size={COVER_ROW_TILE}
+              onPress={() => {
+                if (!selection.selecting) openSmartPlaylist(card.id);
+              }}
+              onLongPress={
+                selection.selecting
+                  ? undefined
+                  : menuLongPress(() => openSmartPlaylistActions(card.id))
+              }
+            />
+          );
+        })}
+      </CoverRow>
+    </TitledSection>
+  );
+}
+
 /** A community playlist YouTube Music lists no cover for. */
 const NO_COVERS: readonly string[] = [];
 
@@ -1016,6 +1069,7 @@ const SECTIONS: Record<HomeSectionId, ComponentType<SectionProps>> = {
   "magic-queue": MagicQueueHomeSection,
   "artist-mixes": ArtistMixesHomeSection,
   "in-your-orbit": InYourOrbit,
+  "made-for-you": MadeForYou,
   "other-orbits": OtherOrbitsSection,
   "from-your-library": FromYourLibrary,
   "community-playlists": CommunityPlaylists,

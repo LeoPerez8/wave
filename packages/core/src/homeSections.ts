@@ -18,6 +18,7 @@ export type HomeSectionId =
   | "magic-queue"
   | "artist-mixes"
   | "in-your-orbit"
+  | "made-for-you"
   | "other-orbits"
   | "from-your-library"
   | "community-playlists"
@@ -51,8 +52,9 @@ export interface HomeSection {
  * existed (see `parseHomeArrangement`). Magic Queue and Artist mixes used to
  * be rows in Discover. Genre mixes stays out of Home for now. DJ now follows
  * Upcoming Shows and precedes Magic Queue. In your orbit follows Artist
- * mixes, so it joins those Homes right after it, and Other orbits and From
- * your library follow In your orbit the same way. Community
+ * mixes, so it joins those Homes right after it, and Made for you, Other
+ * orbits and From your library follow In your orbit the same way. Made for
+ * you fills without a play (Just arrived), so it doesn't wait for one. Community
  * playlists follows From your library, or Artist mixes on a Home without it.
  */
 export const HOME_SECTIONS: readonly HomeSection[] = [
@@ -62,6 +64,7 @@ export const HOME_SECTIONS: readonly HomeSection[] = [
   { id: "magic-queue", title: en.discover.rows["magic-queue"], fromPlays: false },
   { id: "artist-mixes", title: en.discover.rows["artist-mixes"], fromPlays: false },
   { id: "in-your-orbit", title: en.home.sections["in-your-orbit"], fromPlays: true },
+  { id: "made-for-you", title: en.home.sections["made-for-you"], fromPlays: false },
   { id: "other-orbits", title: en.home.sections["other-orbits"], fromPlays: false },
   { id: "from-your-library", title: en.home.sections["from-your-library"], fromPlays: true },
   {

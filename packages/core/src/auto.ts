@@ -16,14 +16,27 @@ import { en, type Catalogue } from "./catalogueEn.ts";
  *   `listing` and, if it plays, its list in `autoPlayList`;
  * - artwork on an item built from a row: pass the row's covers as the last
  *   argument of `folder`/`playable` (a cover, or `playlistMosaic`'s four);
- * - an explicit item for a list with nothing in it: its titles in `emptyTitles`.
+ * - an explicit item for a list with nothing in it: its titles in `emptyTitles`;
+ * - a smart playlist: nothing here. The car lists, opens and plays whatever
+ *   Made for you's `madeForYouPlaylists` gives today, by its fixed id
+ *   (`isMadeForYouId`), so a new one arrives with its id there.
  *
  * The app side (`apps/mobile/src/auto/Auto.ts`) loads a source's rows in
  * `fetch` and a track list's songs in `listSongs`.
  */
 
+import {
+  isMadeForYouId,
+  madeForYouEmpty,
+  madeForYouLoading,
+  madeForYouName,
+  smartPlayContext,
+  type MadeForYouId,
+  type MadeForYouTrack,
+} from "./madeForYou.ts";
 import { playlistPlayback, queueSongTrackId, type QueueSong } from "./playlistEntries.ts";
 import type { QueueContext } from "./queue.ts";
+import { smartPlaylistsInPlaylists } from "./smartPlaylistsShown.ts";
 import { sizedCoverUrls } from "./streamedCover.ts";
 import type { YtSong } from "./ytMusic.ts";
 
@@ -58,7 +71,9 @@ export type AutoTrackListKind =
   /** Every song by an artist or on their albums (the artist's Shuffle all). */
   | "artistSongs"
   /** Home's song sections (`AutoHomeList`). */
-  | "home";
+  | "home"
+  /** A smart playlist shown in Playlists, by its fixed id (`MadeForYouId`). */
+  | "smart";
 
 /**
  * A list of tracks Auto plays as one context: its Shuffle item plays it
@@ -73,9 +88,8 @@ export interface AutoTrackList {
 interface TrackListKind {
   /** The play context the app uses for the same list. */
   readonly context: (id: string) => QueueContext;
-  /** The only ids the kind has, when it has a fixed set (Home's sections). */
-  readonly ids?: readonly string[];
-  /** The title of its Shuffle item, when not "Shuffle". */
+  /** Whether [id] is one of the kind's, when it has a fixed set (Home's sections). */
+  readonly has?: (id: string) => boolean;
 }
 
 /** One entry per track list kind; the media ID segment is the kind itself. */
@@ -83,7 +97,12 @@ const TRACK_LISTS: Record<AutoTrackListKind, TrackListKind> = {
   album: { context: (id) => ({ kind: "album", id }) },
   playlist: { context: (id) => ({ kind: "playlist", id }) },
   // Home's song sections.
-  home: { context: (id) => ({ kind: "home", id }), ids: AUTO_HOME_LISTS },
+  home: {
+    context: (id) => ({ kind: "home", id }),
+    has: (id) => (AUTO_HOME_LISTS as readonly string[]).includes(id),
+  },
+  // Made for you's fixed ids; its plays count for none of the owner's playlists.
+  smart: { context: (id) => smartPlayContext(id as MadeForYouId), has: isMadeForYouId },
   // Not `artist`: that segment names the browsable artist.
   artistSongs: { context: (id) => ({ kind: "artist", id }) },
 };
@@ -188,8 +207,8 @@ const decodeListed = (mediaId: string): AutoNode | null => {
   if (!isTrackListKind(head)) return null;
   const [id = "", what, index = "", trackId = "", ...more] = rest;
   if (id === "" || more.length > 0) return null;
-  const ids = TRACK_LISTS[head].ids;
-  if (ids !== undefined && !ids.includes(id)) return null;
+  const has = TRACK_LISTS[head].has;
+  if (has !== undefined && !has(id)) return null;
   const list: AutoTrackList = { kind: head, id };
   if (rest.length === 1) return { type: "list", list };
   if (what === "shuffle" && rest.length === 2) return { type: "shuffle", list };
@@ -373,6 +392,7 @@ const listing = (node: AutoNode, c: Catalogue = en): Listing | null => {
 const emptyTitles = (
   node: AutoNode,
   c: Catalogue = en,
+  waiting = false,
 ): readonly [string, string | null] | null => {
   if (node.type === "tab" && node.tab === "playlists") {
     return [c.auto.noPlaylists, c.auto.createPlaylist];
@@ -387,14 +407,21 @@ const emptyTitles = (
       case "favorites":
         return [c.auto.noFavorites, c.auto.songsStarred];
       case undefined:
-        return null;
+        break;
+    }
+    // A smart playlist with no songs today says why, as its page does, or that it's still looking.
+    if (node.list.kind === "smart" && isMadeForYouId(node.list.id)) {
+      return [
+        (waiting ? madeForYouLoading(node.list.id, c) : null) ?? madeForYouEmpty(node.list.id, c),
+        null,
+      ];
     }
   }
   return null;
 };
 
-const emptyItem = (parent: AutoNode, c: Catalogue): AutoItem | null => {
-  const titles = emptyTitles(parent, c);
+const emptyItem = (parent: AutoNode, c: Catalogue, waiting = false): AutoItem | null => {
+  const titles = emptyTitles(parent, c, waiting);
   if (titles === null) return null;
   return {
     mediaId: encodeAutoMediaId({ type: "empty", parent }),
@@ -408,16 +435,19 @@ const emptyItem = (parent: AutoNode, c: Catalogue): AutoItem | null => {
 /**
  * What page `page` of `node` shows, given its items (fixed ones, then the
  * fetched rows): those items, or the node's empty item when its first page
- * has no rows (a Shuffle with nothing to shuffle goes with them).
+ * has no rows (a Shuffle with nothing to shuffle goes with them). A smart
+ * playlist [waiting] for its first lookup or chart (status `loading`) says
+ * it's looking instead, as its page does.
  */
 export const autoPageItems = (
   node: AutoNode,
   page: number,
   items: readonly AutoItem[],
   c: Catalogue = en,
+  waiting = false,
 ): readonly AutoItem[] => {
   const fixed = listing(node, c)?.items.length ?? 0;
-  const empty = page === 0 && items.length <= fixed ? emptyItem(node, c) : null;
+  const empty = page === 0 && items.length <= fixed ? emptyItem(node, c, waiting) : null;
   return empty === null ? items : [empty];
 };
 
@@ -505,6 +535,97 @@ export const autoPlaylistItem = (
     c.auto.songs(playlist.trackCount),
     autoPlaylistCovers(playlist.thumbPaths ?? [], ytMusic),
   );
+
+/** What a smart playlist (Made for you's) needs to show in Auto, as the app works it out today. */
+export interface AutoSmartPlaylist {
+  readonly id: MadeForYouId;
+  /** The songs the car plays (`autoSmartPlaylistOf`): none missing from the phone. */
+  readonly songCount: number;
+  /** Its mosaic's covers (Core's `playlistMosaic`): none, one or four. */
+  readonly thumbPaths?: readonly string[];
+}
+
+/**
+ * The songs of a smart playlist the car plays, in its order: its Library songs
+ * with a file ([hasFile]: the car plays no missing song) and its YT Music
+ * songs, each as a track list's song.
+ */
+export const autoSmartSongs = <S, P extends S, Y>(
+  songs: readonly MadeForYouTrack<S, Y>[],
+  hasFile: (track: S) => track is P,
+): MadeForYouTrack<P, Y>[] =>
+  songs.flatMap((entry): MadeForYouTrack<P, Y>[] =>
+    entry.source === "stream"
+      ? [{ source: "stream", song: entry.song }]
+      : hasFile(entry.track)
+        ? [{ source: "library", track: entry.track }]
+        : [],
+  );
+
+/**
+ * [playlist] as the car's Playlists tab shows it, with its mosaic's
+ * [thumbPaths]: its count is the songs the car plays (`autoSmartSongs`).
+ */
+export const autoSmartPlaylistOf = <S, P extends S, Y>(
+  playlist: { readonly id: MadeForYouId; readonly songs: readonly MadeForYouTrack<S, Y>[] },
+  hasFile: (track: S) => track is P,
+  thumbPaths?: readonly string[],
+): AutoSmartPlaylist => ({
+  id: playlist.id,
+  songCount: autoSmartSongs(playlist.songs, hasFile).length,
+  ...(thumbPaths === undefined ? {} : { thumbPaths }),
+});
+
+/**
+ * A smart playlist in the Playlists tab: opens its songs, its count after a ✦
+ * ("✦ 25 songs") as in the phone's Playlists. [ytMusic] is the YT Music switch.
+ */
+export const autoSmartPlaylistItem = (
+  playlist: AutoSmartPlaylist,
+  c: Catalogue = en,
+  ytMusic = false,
+): AutoItem =>
+  folder(
+    { type: "list", list: { kind: "smart", id: playlist.id } },
+    madeForYouName(playlist.id, c),
+    `${c.madeForYou.mark} ${c.auto.songs(playlist.songCount)}`,
+    autoPlaylistCovers(playlist.thumbPaths ?? [], ytMusic),
+  );
+
+/** What the Playlists tab lists: today's smart playlists and the choice of which show, then the owner's. */
+export interface AutoPlaylistsTab {
+  /** Every smart playlist that exists today, in Home's order (`madeForYouPlaylists`), songs or none. */
+  readonly smart: readonly AutoSmartPlaylist[];
+  /** The ids shown in Playlists (`settings.smartPlaylistsShown`). */
+  readonly shown: readonly string[];
+  /** The owner's playlists, in the phone's Playlists order. */
+  readonly playlists: readonly AutoPlaylist[];
+  readonly ytMusic: boolean;
+}
+
+/**
+ * The Playlists tab's rows: first the shown smart playlists that exist today,
+ * in Home's order, as the phone's Playlists lists them
+ * (`smartPlaylistsInPlaylists`: one that needs YT Music leaves while it's off),
+ * then the owner's playlists.
+ */
+export const autoPlaylistsTabItems = (tab: AutoPlaylistsTab, c: Catalogue = en): AutoItem[] => [
+  ...smartPlaylistsInPlaylists(tab.smart, tab.shown, tab.ytMusic).map((playlist) =>
+    autoSmartPlaylistItem(playlist, c, tab.ytMusic),
+  ),
+  ...tab.playlists.map((playlist) => autoPlaylistItem(playlist, c, tab.ytMusic)),
+];
+
+/**
+ * The smart playlist [list] names among [playlists] (every one that exists
+ * today), or null: not a smart list, or one that isn't here today (a step
+ * that left), which the car answers as not found.
+ */
+export const autoSmartPlaylist = <P extends { readonly id: string }>(
+  playlists: readonly P[],
+  list: AutoTrackList,
+): P | null =>
+  list.kind === "smart" ? (playlists.find((playlist) => playlist.id === list.id) ?? null) : null;
 
 /**
  * What playing a node starts, for the queue engine's `play` command: the

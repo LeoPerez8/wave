@@ -6,6 +6,7 @@ import {
   fromYourLibrary,
   playlistPlays,
   RECENT_WINDOW_DAYS,
+  smartPlayContext,
   type PlaylistPlayEvent,
 } from "./index.ts";
 
@@ -103,6 +104,18 @@ describe("From your library", () => {
       ]),
       [5],
     );
+  });
+
+  test("plays from a smart playlist count for none of the owner's playlists", () => {
+    const smart = { context: smartPlayContext("just-arrived") };
+    assert.deepEqual(
+      playlistPlays(
+        times(3, 1, NOW - DAY_MS).map((p) => ({ ...p, ...smart })),
+        NOW,
+      ),
+      [],
+    );
+    assert.deepEqual(section([play(1, NOW - DAY_MS, smart), play(2, NOW - DAY_MS)]), [2]);
   });
 
   test("a play that isn't counted adds nothing", () => {

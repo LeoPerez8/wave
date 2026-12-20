@@ -3,13 +3,15 @@
  * expo-background-task, runs the same check Home opening runs, with Core's
  * 24-hour window, and posts new shows' notifications as it does. Signed in to
  * the Wave account, it also pulls the account's invites and announces each new
- * one (`checkInvites`). Its runs need any network.
+ * one (`checkInvites`), and runs New releases for you's lookup when it's due
+ * (`runReleasesForYou`). Its runs need any network.
  */
 import * as BackgroundTask from "expo-background-task";
 import * as TaskManager from "expo-task-manager";
 
 import { checkInvites } from "@/collaboration/inviteCheck";
 import { appRuntime } from "@/library/runtime";
+import { runReleasesForYou } from "@/madeForYou/releasesForYou";
 
 import { checkFollowReleases } from "./followReleases";
 
@@ -20,6 +22,8 @@ const FOLLOW_CHECK_TASK = "wave.followCheck";
 TaskManager.defineTask(FOLLOW_CHECK_TASK, async () => {
   // The invites don't wait on the releases, nor fail with them.
   const invites = checkInvites();
+  // New releases for you doesn't wait on the Follows check either; its failure is its own.
+  const releasesForYou = runReleasesForYou();
   try {
     await appRuntime.runPromise(checkFollowReleases(undefined, "background"));
     return BackgroundTask.BackgroundTaskResult.Success;
@@ -27,7 +31,7 @@ TaskManager.defineTask(FOLLOW_CHECK_TASK, async () => {
     console.warn("[wave] The daily Follows check failed", error);
     return BackgroundTask.BackgroundTaskResult.Failed;
   } finally {
-    await invites;
+    await Promise.all([invites, releasesForYou]);
   }
 });
 

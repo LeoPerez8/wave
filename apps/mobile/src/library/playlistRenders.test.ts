@@ -140,6 +140,7 @@ const [{ PlaylistItems }, { PlaylistsList }, { usePlaylistDates }, { setTypedRel
       "@/selection/selectableRow": stubModule("export const selectableRow=()=>null"),
       "./LibraryReadFeedback": stubModule("export const LibraryReadFeedback=()=>null"),
       "./FavoritesExportLine": stubModule("export const FavoritesExportLine=()=>null"),
+      "@/madeForYou/SmartInPlaylists": stubModule("export const SmartInPlaylists=()=>null"),
       "./collaborativePlaylists": stubModule(
         "export const members=new Map(),useShownCollaborations=()=>members",
       ),

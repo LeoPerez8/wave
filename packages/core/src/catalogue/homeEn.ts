@@ -13,6 +13,7 @@ export const homeEn = {
     dj: "DJ",
     discover: "Discover",
     "in-your-orbit": "In your orbit",
+    "made-for-you": "Made for you",
     "other-orbits": "Other orbits",
     "from-your-library": "From your library",
     "recently-added": "Recently added",

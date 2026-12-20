@@ -655,9 +655,14 @@ export {
   autoPageItems,
   autoPlayList,
   autoPlaylistItem,
+  autoPlaylistsTabItems,
   autoQueueAdd,
   autoQueueStart,
   autoListPlay,
+  autoSmartPlaylist,
+  autoSmartPlaylistItem,
+  autoSmartPlaylistOf,
+  autoSmartSongs,
   autoTrackItems,
   decodeAutoMediaId,
   encodeAutoMediaId,
@@ -673,8 +678,10 @@ export type {
   AutoItem,
   AutoNode,
   AutoPlaylist,
+  AutoPlaylistsTab,
   AutoListPlay,
   AutoQueueStart,
+  AutoSmartPlaylist,
   AutoSource,
   AutoTab,
   AutoTrack,
@@ -2929,6 +2936,14 @@ export {
 } from "./ytChart.ts";
 export type { YtChartArtist, YtChartKept } from "./ytChart.ts";
 export {
+  GLOBAL_TOP_PLACES,
+  parseYtGlobalChart,
+  storedYtGlobalChart,
+  withYtGlobalChartRead,
+  ytGlobalChartReadDue,
+} from "./ytGlobalChart.ts";
+export type { YtGlobalChartEntry, YtGlobalChartKept } from "./ytGlobalChart.ts";
+export {
   GENRE_FAMILIES,
   GENRE_MIX_COUNT,
   commonStyle,
@@ -4796,3 +4811,5 @@ export type {
   LibraryHealth,
   TrashAnswer,
 } from "./libraryHealth.ts";
+export * from "./madeForYou.ts";
+export * from "./smartPlaylistsShown.ts";

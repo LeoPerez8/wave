@@ -21,7 +21,9 @@ import IconPhotoEdit from "@tabler/icons-react-native/IconPhotoEdit";
 import IconPhotoOff from "@tabler/icons-react-native/IconPhotoOff";
 import IconPlayerPause from "@tabler/icons-react-native/IconPlayerPause";
 import IconPlayerPlay from "@tabler/icons-react-native/IconPlayerPlay";
+import IconPlaylist from "@tabler/icons-react-native/IconPlaylist";
 import IconPlaylistAdd from "@tabler/icons-react-native/IconPlaylistAdd";
+import IconPlaylistOff from "@tabler/icons-react-native/IconPlaylistOff";
 import IconPlaylistX from "@tabler/icons-react-native/IconPlaylistX";
 import IconRefresh from "@tabler/icons-react-native/IconRefresh";
 import IconRepeat from "@tabler/icons-react-native/IconRepeat";
@@ -66,7 +68,8 @@ export type ActionIcon = ComponentType<ActionIconProps>;
  * item actions, a YT Music album's, a playlist's and a Discover mix's
  * entries, an unavailable entry's, the play cards and Shuffle row, a
  * saved theme colour's Copy Hex and Remove, a Look's menu (#1838), a Genius result's Open in
- * Genius, and Recognize's Search in Wave.
+ * Genius, Recognize's Search in Wave, and a smart playlist's Show in Playlists and Remove from
+ * Playlists.
  */
 export type MenuAction =
   | ItemAction
@@ -98,6 +101,8 @@ export type MenuAction =
   | "playlistStatus"
   | "lyrics"
   | "repeat"
+  | "showInPlaylists"
+  | "removeFromPlaylists"
   | "leaveAsIs";
 
 /**
@@ -176,4 +181,6 @@ export const ACTION_ICONS: { readonly [A in MenuAction]: ActionIcon } = {
   copyHex: IconCopy,
   removeColour: IconTrash,
   openInGenius: IconExternalLink,
+  showInPlaylists: IconPlaylist,
+  removeFromPlaylists: IconPlaylistOff,
 };

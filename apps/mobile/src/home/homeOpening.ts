@@ -118,9 +118,10 @@ export const homePlaceholderHeight = (
     case "recently-added":
     case "most-played-albums":
       return CELL * 19 + CELL + 40 * Math.max(1, fontScale);
-    // Recently played's playlist cards have their sleeves.
+    // Recently played's and Made for you's playlist cards have their sleeves.
     case "recently-played":
     case "from-your-library":
+    case "made-for-you":
       return PLAYLIST_SLEEVE_ROOM + CELL * 19 + CELL + 40 * Math.max(1, fontScale);
     case "most-played-artists":
       return CELL * 19 + CELL + 22 * Math.max(1, fontScale);

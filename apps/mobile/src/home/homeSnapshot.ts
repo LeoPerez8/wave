@@ -34,6 +34,7 @@ import { useEffect, useSyncExternalStore } from "react";
 import { AppState } from "react-native";
 
 import { fingerDown } from "@/lib/backgroundWork";
+import { isMadeForYouCard, type MadeForYouCard } from "@/madeForYou/madeForYouCard";
 import { registerPerfMeta } from "@/perf/perf";
 
 import type { HomeContent } from "./homeOpening";
@@ -54,6 +55,8 @@ export interface HomeSnapshotSections {
   readonly mostPlayed: TopAlbumsAndArtists;
   readonly orbit: Seeds;
   readonly fromYourLibrary: readonly PlaylistRow[];
+  /** Made for you's cards: each playlist's id, song count and mosaic. */
+  readonly madeForYou: readonly MadeForYouCard[];
   readonly stats: StatsTotals;
   /** The Magic Queue carousel's pages; the page in sight is the snapshot's `page`. */
   readonly magicQueue: readonly Seeds[];
@@ -103,6 +106,8 @@ const CHECKS: HomeSnapshotChecks<HomeSnapshotSections> = {
     trackCount: "number",
     thumbPaths: "object",
   }),
+  madeForYou: (value): value is readonly MadeForYouCard[] =>
+    isList(value) && value.every(isMadeForYouCard),
   // not UI text: field kinds the snapshot check expects
   stats: (value): value is StatsTotals =>
     homeSnapshotRecord({ library: "object", listening: "object" })(value) &&
