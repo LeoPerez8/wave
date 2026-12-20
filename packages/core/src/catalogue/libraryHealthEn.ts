@@ -30,13 +30,18 @@ export const libraryHealthEn = {
     lyrics: "No Lyrics",
     place: "No Year or Track",
     duplicates: "Duplicates",
+    videos: "Music Videos",
   },
   /** What a row says under its name: where the fix comes from, or how it went. */
   sources: {
     deezer: "Look up on Deezer",
     lrclib: "Look up on LRCLIB",
     bestCopy: "Keep the best copy",
+    swap: "Swap for the original",
+    swapping: "Swapping…",
     none: "None",
+    /** Music Videos at zero (pt-BR's is masculine). */
+    noneVideos: "None",
     notFound: "Not found",
     fixing: "Fixing…",
     queued: "Queued",
@@ -54,7 +59,7 @@ export const libraryHealthEn = {
   lookupsOff: "Fix needs Fix Songs Online, which is off in Lyrics and Tags.",
   turnOn: "Turn On",
   allInOrderLine:
-    "Every song has a cover, a genre, lyrics, a year and a track number, and none has two files.",
+    "Every song has a cover, a genre, lyrics, a year and a track number, none has two files and none is a music video in the song's place.",
   /** The songs left as they are, at the end of the page and as a list. */
   left: "Left as Is",
   leftCount: (n: number) => songs(n),
@@ -99,6 +104,24 @@ export const libraryHealthEn = {
   nothingDeleted: "No file was deleted",
   /** Leave as Is when the Wave account holds as many marks as it can. */
   marksFull: "Wave can't keep more songs left as they are.",
+  /** Music Videos: Library files that are a music video, once the original was found. */
+  videos: {
+    listLine: (n: number) =>
+      `${count(n)} ${plural("en", n, { one: "music video", other: "music videos" })} · original found`,
+    note: "Wave downloads the original (Soulseek with Download in best quality on, otherwise YouTube Music), gives it the video's plays, favorite and playlists, and sends the video to the trash.",
+    /** A video's second line: its artist, then the video's length and the original's. */
+    line: (artist: string, video: string, original: string) =>
+      `${artist} · video ${video} · original ${original}`,
+    swap: "Swap",
+    swapFor: (title: string) => `Swap “${title}” for the original`,
+    swapAll: (n: number) => `Swap ${count(n)} for the Original`,
+    progress: (done: number, total: number) => `Swapping… ${count(done)} of ${count(total)}`,
+    downloading: "Downloading the original…",
+    queued: "Queued",
+    swapped: (n: number) =>
+      `${count(n)} ${plural("en", n, { one: "music video", other: "music videos" })} swapped for the original`,
+    nothingSwapped: "No music video was swapped",
+  },
   /** Playlist entries swapped for the original on their own, at the end of the page. */
   swapped: {
     title: "Swapped for You",

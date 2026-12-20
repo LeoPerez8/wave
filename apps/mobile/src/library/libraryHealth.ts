@@ -5,6 +5,7 @@
  * changed the Library, a download and a Fix Songs run, off the tap path; on opening only when
  * something else changed the Library since. During a run, the songs it writes are read again on their own, so the
  * counts fall as it goes. The page and its lists draw from memory and open at once (#1599).
+ * Music Videos' Swap for the Original runs here too (`swapForOriginal`).
  */
 import {
   HEALTH_PROBLEMS,
@@ -14,15 +15,18 @@ import {
   duplicatesResolved,
   duplicateGroupKey,
   duplicatesToTrash,
+  duplicateMerge,
   healthAfterChange,
   healthFixStarted,
   healthPatch,
   healthRunEnded,
+  healthVideoOriginal,
   healthWithCopies,
   libraryHealth,
   liveHealthMarks,
   markHealth,
   unmarkHealth,
+  videoSwapCancelled,
   type DuplicateChoice,
   type DuplicateCopy,
   type HealthProblem,
@@ -31,11 +35,13 @@ import {
   type HealthSong,
   type LibraryHealth,
   type TrashAnswer,
+  type VideoSwapRun,
+  type YtAlbumSong,
 } from "@wave/core";
 import * as Effect from "effect/Effect";
 import { useSyncExternalStore } from "react";
 import type { AlbumRow, SongRow } from "@wave/client";
-import type { DuplicateGroupsMerged } from "@wave/client/db/replacementDuplicates";
+import type { DuplicateGroupsMerged, MovedHistory } from "@wave/client/db/replacementDuplicates";
 
 import { makeExternalStore } from "@wave/client/externalStore";
 import { whenFree } from "@/lib/backgroundWork";
@@ -43,14 +49,17 @@ import { appLog } from "@/log/appLog";
 import { currentLocalisation } from "@/localisation/localisation";
 import { showToast } from "@/overlay/toast";
 import { WaveNative, connectivityNow, subscribeConnectivity } from "@/native/waveNative";
+import { downloadYtSongAndWait } from "@/ytmusic/YtDownloads";
 
 import { leaveLibrary } from "./deleteSongs";
+import { deleteFilesOrFailed } from "./fileDeletions";
 import { fixSongs, fixSongsRun, onFixSongsRunEnd } from "./findLyricsAndGenre";
 import { healthMarks as marks } from "./healthMarks";
 import { onLibraryChange, onScanFinished } from "./libraryChanges";
 import { scanState } from "./LibraryScan";
 import { LibraryStore } from "./LibraryStore";
 import { appRuntime } from "./runtime";
+import { runVideoSwap, type LandedOriginal, type SwapVideo } from "./videoSwapRun";
 
 const TAG = "LibraryHealth";
 
@@ -265,7 +274,15 @@ let countAgain = false;
 
 /** What asked for a count, for its timing line in the app log (#2436). */
 export type HealthCountCause =
-  "startup" | "open" | "scan" | "downloads" | "Fix Songs run" | "duplicates" | "asked";
+  | "startup"
+  | "open"
+  | "scan"
+  | "downloads"
+  | "Fix Songs run"
+  | "duplicates"
+  | "originals"
+  | "videos"
+  | "asked";
 
 const roundedMs = (ms: number): number => Math.round(ms);
 
@@ -451,6 +468,14 @@ const runEnded = async (end: HealthRunEnd): Promise<void> => {
   const state = countState.get();
   if (state.status !== "ready") return;
   healthView.update((view) => ({ ...view, run: healthRunEnded(view.run, state.health, end) }));
+};
+
+/**
+ * The background search found originals: a Library music video among them now counts in Music
+ * Videos. Before the first count, that count reads them anyway.
+ */
+export const originalsFound = (): void => {
+  if (counted) void countWhenFree("originals");
 };
 
 /**
@@ -643,5 +668,139 @@ const resolve = async (choices: readonly DuplicateChoice<HealthCopy>[]): Promise
       );
   }
   if (kept.length < choices.length) void countWhenFree("duplicates");
+  void showToast(outcome.toast);
+};
+
+// ---------------------------------------------------------------------------
+// Music Videos: Swap for the Original
+
+/** Swap for the Original going on (Core's `VideoSwapRun`), or null; the canvas sets it. */
+export const videoSwapRun = makeExternalStore<VideoSwapRun | null>(null);
+
+export const useVideoSwapRun = (): VideoSwapRun | null =>
+  useSyncExternalStore(videoSwapRun.subscribe, videoSwapRun.get);
+
+/** Cancel: the video being swapped finishes, the ones queued after it stay as they are. */
+export const cancelVideoSwap = (): void =>
+  videoSwapRun.update((swap) => (swap === null ? null : videoSwapCancelled(swap)));
+
+/** The count's music videos with [ids], each with the original it swaps for, in the count's order. */
+const swapVideos = (ids: readonly number[]): SwapVideo[] =>
+  healthFiles(ids).flatMap((file) => {
+    const original = healthVideoOriginal(file);
+    return original === null ? [] : [{ id: file.id, path: file.path, original }];
+  });
+
+/**
+ * Downloads an original through the existing source rule and waits for it to land in the
+ * Library: its path, or null. The canvas answers it here, since the browser downloads nothing.
+ */
+export const originalDownload = {
+  fetch: (original: YtAlbumSong): Promise<string | null> => downloadYtSongAndWait(original),
+};
+
+/** A Track as the move of a video's history to its original reads it (Core's `duplicateMerge`). */
+const swapCopy = (id: number, path: string, detail: CopyDetail | undefined): DuplicateCopy => ({
+  id,
+  path,
+  bitrateKbps: null,
+  sizeBytes: 0,
+  plays: detail?.plays ?? 0,
+  favorite: detail?.favorite ?? false,
+  playlists: detail?.playlists.map((p) => p.id) ?? [],
+});
+
+/** The video's plays, star and playlist entries move to [original] (v1 Duplicates' merge). */
+const moveToOriginal = async (
+  video: SwapVideo,
+  original: LandedOriginal,
+): Promise<readonly MovedHistory[] | null> => {
+  const details = await run((store) => store.duplicateCopyDetails([video.id, original.id]));
+  const detail = (id: number) => details.find((d) => d.id === id);
+  const keep = swapCopy(original.id, original.path, detail(original.id));
+  const drop = swapCopy(video.id, video.path, detail(video.id));
+  const merged = await run((store) =>
+    store.mergeDuplicateGroups([
+      { keep, drop: [{ copy: drop, merge: duplicateMerge(keep, drop) }] },
+    ]),
+  );
+  indexWritten();
+  return merged.merged.length === 0 ? null : merged.moved;
+};
+
+/** Deletes originals a refused swap downloaded, and takes them out of the Library. */
+const discardOriginals = async (originals: readonly LandedOriginal[]): Promise<void> => {
+  if (originals.length === 0) return;
+  const outcomes = await appRuntime.runPromise(
+    deleteFilesOrFailed(
+      originals.map((original) => original.path),
+      null,
+    ),
+  );
+  const gone = originals.filter((_, i) => outcomes[i] === "deleted").map((original) => original.id);
+  if (gone.length < originals.length)
+    appLog("warn", TAG, `Couldn't delete ${originals.length - gone.length} downloaded originals`);
+  if (gone.length > 0) await appRuntime.runPromise(leaveLibrary(gone)).then(indexWritten);
+};
+
+/** The trashed videos leave the count and the Library, as resolved duplicates do. */
+const leaveTrashed = async (ids: readonly number[]): Promise<void> => {
+  const gone = new Set(ids);
+  const state = countState.get();
+  if (state.status === "ready") {
+    const files = state.files.filter((file) => !gone.has(file.id));
+    countState.set({ ...state, files, health: countOf(files, state.rows) });
+  }
+  await appRuntime
+    .runPromise(leaveLibrary(ids))
+    .then(indexWritten, (error: unknown) =>
+      appLog(
+        "warn",
+        TAG,
+        `Couldn't take trashed music videos out of the Library: ${String(error)}`,
+      ),
+    );
+};
+
+/**
+ * Swap for the Original on [ids] (docs/spec.md, Library Health › Music Videos): each original
+ * downloads through the existing source rule, the video's plays, star and playlist entries move
+ * to it (`DuplicateMerge`), then Android is asked to trash the videos (#2432's request). Denied,
+ * everything is undone as v1's Duplicates are: the originals just downloaded are deleted and
+ * the history moves back. Says how it went in a toast. One run at a time.
+ */
+export const swapForOriginal = async (ids: readonly number[]): Promise<void> => {
+  if (videoSwapRun.get() !== null) return;
+  const videos = swapVideos(ids);
+  if (videos.length === 0) return;
+  const state = countState.get();
+  const before = new Set(state.status === "ready" ? state.files.map((file) => file.id) : []);
+  const outcome = await runVideoSwap<MovedHistory>(videos, {
+    progress: { get: videoSwapRun.get, set: videoSwapRun.set },
+    download: async (video) => {
+      const path = await originalDownload.fetch(video.original);
+      if (path === null) return null;
+      const id = await run((store) => store.lyricsTrackIdAtPath(path));
+      return id === null ? null : { id, path, fresh: !before.has(id) };
+    },
+    merge: (video, original) =>
+      moveToOriginal(video, original).catch((error: unknown) => {
+        appLog("warn", TAG, `Couldn't move a music video's history: ${String(error)}`);
+        return null;
+      }),
+    trash: (paths) => trashRequest.ask(paths),
+    undo: (moved) =>
+      run((store) => store.undoDuplicateMerges(moved)).then(indexWritten, (error: unknown) => {
+        appLog("error", TAG, `Couldn't undo a music video's swap: ${String(error)}`);
+        throw error;
+      }),
+    discard: (originals) =>
+      discardOriginals(originals).catch((error: unknown) =>
+        appLog("warn", TAG, `Couldn't delete downloaded originals: ${String(error)}`),
+      ),
+    leave: leaveTrashed,
+    language: () => currentLocalisation().language,
+  });
+  void countWhenFree("videos");
   void showToast(outcome.toast);
 };

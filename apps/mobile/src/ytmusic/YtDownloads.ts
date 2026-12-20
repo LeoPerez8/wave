@@ -1544,6 +1544,42 @@ export const downloadYtSong = (song: NativeYtSong): void => {
     .catch(() => undefined);
 };
 
+/** How long a download asked for may take to show in the journal before it counts as not started. */
+const START_WAIT_MS = 60_000;
+
+/**
+ * Downloads [song] as its Download does (Core's source rule: Soulseek with Download in best
+ * quality on, else YouTube Music's audio track) and waits for it to land: the path the Library
+ * holds it at once imported, or null when it failed, was cancelled or never started.
+ */
+export const downloadYtSongAndWait = (song: NativeYtSong): Promise<string | null> =>
+  new Promise((resolve) => {
+    // A job of [song] the journal already held (an old one, done or failed) doesn't answer:
+    // only the one this asks for, seen on its way first.
+    let seen = false;
+    let stop: (() => void) | null = null;
+    const end = (path: string | null): void => {
+      clearTimeout(timer);
+      stop?.();
+      resolve(path);
+    };
+    const check = (): void => {
+      const status = ytDownloadStatus(downloads.get(), song.videoId);
+      if (status === null || status.kind === "failed") {
+        if (seen) end(null);
+      } else if (status.kind === "done") {
+        if (seen) end(status.path);
+      } else seen = true;
+    };
+    const timer = setTimeout(() => {
+      if (seen) return;
+      const status = ytDownloadStatus(downloads.get(), song.videoId);
+      end(status?.kind === "done" ? status.path : null);
+    }, START_WAIT_MS);
+    stop = downloads.subscribe(check);
+    downloadYtSong(song);
+  });
+
 export const cancelYtDownload = (videoId: string): void => {
   void WaveSoulseek.cancelJob(videoId)
     .then(refresh)

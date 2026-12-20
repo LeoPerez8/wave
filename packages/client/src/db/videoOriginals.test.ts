@@ -9,6 +9,7 @@ import { beforeEach, describe, test } from "node:test";
 import {
   EMPTY_SYNC_TABLES,
   entryMusicVideos,
+  libraryHealth,
   readPullPage,
   entrySwapsDue,
   readEntrySwapMark,
@@ -22,6 +23,7 @@ import { eq, sql } from "drizzle-orm";
 import { createPlaylist, deletePlaylist, removePlaylistItems } from "./playlists.ts";
 import * as schema from "./schema.ts";
 import { applyPulledPage, selectUnpushed } from "./syncRows.ts";
+import { selectLibraryHealthSongs } from "./tracks.ts";
 import { addTrack, openTestDatabase, type TestDatabase } from "./testDatabase.ts";
 import {
   keepOriginalSearch,
@@ -127,6 +129,29 @@ describe("searches for originals", () => {
         durationMs: 180_000,
       },
     ]);
+  });
+});
+
+describe("Library Health's Music Videos", () => {
+  test("counts a Library music video once the search found its original, from the index alone", () => {
+    const video = addTrack(db, {
+      title: "Toxicity",
+      artist: "System Of A Down",
+      album: "Unknown Album",
+    });
+    const audio = addTrack(db, { title: "Aerials", artist: "System Of A Down" });
+    const waiting = addTrack(db, { title: "B.Y.O.B.", artist: "System Of A Down" });
+    db.run(sql`UPDATE tracks SET video_id = 'tox', video_type = 'video' WHERE id = ${video}`);
+    db.run(sql`UPDATE tracks SET video_id = 'aer', video_type = 'song' WHERE id = ${audio}`);
+    db.run(sql`UPDATE tracks SET video_id = 'byob', video_type = 'omv' WHERE id = ${waiting}`);
+    keepOriginalSearch(db, "tox", 10, original);
+    keepOriginalSearch(db, "aer", 10, original);
+    keepOriginalSearch(db, "byob", 10, null);
+    const songs = selectLibraryHealthSongs(db);
+    assert.deepEqual(libraryHealth(songs).counts.videos.ids, [video]);
+    const [read] = selectLibraryHealthSongs(db, [video]);
+    assert.deepEqual(readPlaylistYtSong(read?.original ?? ""), original);
+    assert.equal(read?.videoType, "video");
   });
 });
 

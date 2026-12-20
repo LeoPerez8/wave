@@ -22,6 +22,7 @@ import { askYtMusic } from "@/ytmusic/askYtMusic";
 import { withSearchTurn } from "@/ytmusic/searchAllowance";
 
 import { countEntrySwaps, ensureEntrySwaps } from "./entrySwaps";
+import { originalsFound } from "./libraryHealth";
 import { LibraryStore } from "./LibraryStore";
 import { runOriginalSearch } from "./originalSearchRun";
 import { onPlaylistsEdited, playlistsChanged } from "./playlists";
@@ -74,6 +75,8 @@ const runOnce = async (): Promise<void> => {
     now: Date.now,
   });
   if (run.pass || run.asked > 0 || run.swapped > 0) appLog("info", TAG, originalRunLine(run));
+  // A Library music video's original found: Music Videos counts it.
+  if (run.found > 0) originalsFound();
 };
 
 let running = false;
