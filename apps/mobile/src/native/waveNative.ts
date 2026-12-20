@@ -8,6 +8,7 @@ import type {
   SongLinkOpeners,
   TagDestination,
   TagWriteStep,
+  TrashAnswer,
 } from "@wave/core";
 import { NativeModule, requireNativeModule } from "expo";
 
@@ -277,6 +278,13 @@ declare class WaveNativeModule extends NativeModule<WaveNativeEvents> {
     paths: readonly string[],
     scanWith: string | null,
   ): Promise<readonly FileDeleteOutcome[]>;
+  /**
+   * Asks Android to move audio files to its trash, with the system's own confirmation
+   * (`MediaStore.createTrashRequest`): `granted` (in the trash, or gone already), `denied`, or
+   * `failed` (a file MediaStore doesn't know, or the request couldn't start). Nothing moves
+   * unless granted. Needs the APK that brought it (Library Health's duplicates).
+   */
+  trashFiles(paths: readonly string[]): Promise<TrashAnswer>;
   /**
    * A download's fill-in is done, whatever it wrote: its file goes to the
    * media scanner with the next batch, with the file it replaced.

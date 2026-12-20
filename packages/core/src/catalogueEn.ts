@@ -27,6 +27,7 @@ import { settingsEn } from "./catalogue/settingsEn.ts";
 import { downloadStatusEn } from "./catalogue/downloadStatusEn.ts";
 import { alertEn } from "./catalogue/alertEn.ts";
 import { fixSongsEn } from "./catalogue/fixSongsEn.ts";
+import { libraryHealthEn } from "./catalogue/libraryHealthEn.ts";
 import { downloadsEn } from "./catalogue/downloadsEn.ts";
 import { itemActionsEn } from "./catalogue/itemActionsEn.ts";
 import { collaborativeMenuEn } from "./catalogue/collaborativeMenuEn.ts";
@@ -213,6 +214,7 @@ export const en = {
   downloadStatus: downloadStatusEn,
   alert: alertEn,
   fixSongs: fixSongsEn,
+  libraryHealth: libraryHealthEn,
   downloads: downloadsEn,
   itemActions: itemActionsEn,
   collaborativeMenu: collaborativeMenuEn,

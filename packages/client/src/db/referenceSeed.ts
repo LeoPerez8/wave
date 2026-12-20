@@ -66,6 +66,12 @@ export interface ReferenceSize {
   readonly releasesPerFollow: number;
   /** Songs in the saved queue, whose files hold their whole length of (silent) audio. */
   readonly queue: number;
+  /**
+   * Songs held twice (#2436): that many of the last songs get a second file with the same tags
+   * and length, so Library Health's Duplicates lists them. The copies come after [songs] in the
+   * catalogue and nothing else points at them. None when unset, which leaves the seed as it was.
+   */
+  readonly duplicates?: number;
 }
 
 /** The reference phone's Library (#1432). */
@@ -509,6 +515,12 @@ export const referenceCatalogue = (size: ReferenceSize = REFERENCE_SIZE): Refere
       audible: i < queueSize,
     };
   });
+  // The last songs' second files, the same recording in another file: a Library Health duplicate.
+  const copies = Math.min(size.duplicates ?? 0, size.songs - queueSize);
+  for (let j = 0; j < copies; j += 1) {
+    const original = songs[size.songs - 1 - j]!;
+    songs.push({ ...original, file: original.file.replace(/\.mp3$/, " copy.mp3") });
+  }
 
   // Playlists: a few big ones and many small, a little under half Library songs.
   const sizes = apportion(

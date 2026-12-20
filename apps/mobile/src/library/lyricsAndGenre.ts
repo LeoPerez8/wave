@@ -14,6 +14,7 @@ import {
   advisoryTag,
   canFixSong,
   fixLookups,
+  fixServices,
   lookupsUnreachable,
   lookupFailureLine,
   missingTags,
@@ -23,6 +24,7 @@ import {
   tagWriteFailureLine,
   videoAlbumNotFound,
   type FoundLyrics,
+  type FixSongsService,
   type FoundTags,
   type IndexedTags,
   type LookupService,
@@ -48,7 +50,11 @@ import { LibraryStore } from "./LibraryStore";
 import { lyricsWritten } from "./lyricsEdits";
 
 /** LRCLIB or Deezer couldn't be reached, or answered with something that isn't a result. */
-export class LookupFailed extends Data.TaggedError("LookupFailed")<{ readonly cause: unknown }> {}
+export class LookupFailed extends Data.TaggedError("LookupFailed")<{
+  readonly cause: unknown;
+  /** The services asked, none of which answered, when known. */
+  readonly services?: readonly FixSongsService[];
+}> {}
 
 /** Settings turned lookups off: no request was made. */
 // oxlint-disable-next-line typescript/no-empty-object-type -- Effect TaggedError uses {} for a tag-only error with no fields.
@@ -170,7 +176,12 @@ export const lookUpLyricsAndGenre = (
     Effect.flatMap(([lyrics, deezer]) => {
       const found = settledTags(lyrics, deezer);
       return found === null
-        ? Effect.fail(new LookupFailed({ cause: "Neither LRCLIB nor Deezer answered" }))
+        ? Effect.fail(
+            new LookupFailed({
+              cause: "Neither LRCLIB nor Deezer answered",
+              services: fixServices(has),
+            }),
+          )
         : Effect.succeed(found);
     }),
   );
@@ -361,7 +372,12 @@ const fixSong = (
     return songTagOutcome(found, written);
   }).pipe(
     Effect.catchTags({
-      LookupFailed: () => Effect.succeed<SongTagOutcome>({ kind: "failed", reason: "lookup" }),
+      LookupFailed: ({ services }) =>
+        Effect.succeed<SongTagOutcome>({
+          kind: "failed",
+          reason: "lookup",
+          ...(services === undefined ? {} : { services }),
+        }),
       TagWriteFailed: () => Effect.succeed<SongTagOutcome>({ kind: "failed", reason: "write" }),
     }),
   );

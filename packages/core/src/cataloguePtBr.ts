@@ -27,6 +27,7 @@ import { settingsPtBr } from "./catalogue/settingsPtBr.ts";
 import { downloadStatusPtBr } from "./catalogue/downloadStatusPtBr.ts";
 import { alertPtBr } from "./catalogue/alertPtBr.ts";
 import { fixSongsPtBr } from "./catalogue/fixSongsPtBr.ts";
+import { libraryHealthPtBr } from "./catalogue/libraryHealthPtBr.ts";
 import { downloadsPtBr } from "./catalogue/downloadsPtBr.ts";
 import { itemActionsPtBr } from "./catalogue/itemActionsPtBr.ts";
 import { collaborativeMenuPtBr } from "./catalogue/collaborativeMenuPtBr.ts";
@@ -204,6 +205,7 @@ export const ptBR: Catalogue = {
   downloadStatus: downloadStatusPtBr,
   alert: alertPtBr,
   fixSongs: fixSongsPtBr,
+  libraryHealth: libraryHealthPtBr,
   downloads: downloadsPtBr,
   itemActions: itemActionsPtBr,
   collaborativeMenu: collaborativeMenuPtBr,

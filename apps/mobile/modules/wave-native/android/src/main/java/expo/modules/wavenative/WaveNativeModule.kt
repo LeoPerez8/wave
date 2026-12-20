@@ -41,6 +41,7 @@ import expo.modules.wavenative.download.AndroidMediaScans
 import expo.modules.wavenative.download.ThreadPriority
 import expo.modules.wavenative.files.AudioLengths
 import expo.modules.wavenative.files.DeleteOutcome
+import expo.modules.wavenative.files.MediaTrash
 import expo.modules.wavenative.files.TrackFileDeleter
 import expo.modules.wavenative.folders.TreeUris
 import expo.modules.wavenative.launcher.LauncherIconRecord
@@ -137,6 +138,7 @@ class WaveNativeModule : Module() {
   private var pendingFolderPick: Promise? = null
   private var pendingPlaylistPick: Promise? = null
   private var pendingImagePick: Promise? = null
+  private var pendingTrash: Promise? = null
 
   private val context: Context
     get() = appContext.reactContext ?: throw Exceptions.ReactContextLost()
@@ -494,6 +496,7 @@ class WaveNativeModule : Module() {
         PICK_FOLDER_REQUEST -> onFolderPicked(payload)
         PICK_PLAYLISTS_REQUEST -> onPlaylistsPicked(payload)
         PICK_IMAGE_REQUEST -> onImagePicked(payload)
+        TRASH_REQUEST -> onTrashAnswered(payload)
       }
     }
 
@@ -560,6 +563,31 @@ class WaveNativeModule : Module() {
       if (deleted.isNotEmpty()) AndroidMediaScans.get(context).add(deleted, with = scanWith)
       outcomes.map { it.id }
     }
+
+    /**
+     * Asks Android to move audio files to its trash, with the system's own confirmation
+     * (`MediaStore.createTrashRequest`; Library Health's duplicates, #2432). Resolves `granted`
+     * (they are in the trash, or were gone already), `denied` (the user said no), `failed` (a
+     * file MediaStore doesn't know, or the request couldn't start) or `busy` (another request's
+     * confirmation is still up: that one is left alone, its answer goes to its own caller).
+     * Nothing moves unless granted.
+     */
+    AsyncFunction("trashFiles") { paths: List<String>, promise: Promise ->
+      val activity = appContext.currentActivity ?: throw Exceptions.MissingActivity()
+      if (pendingTrash != null) {
+        WaveLog.w("WaveTrash", "A trash request is still waiting for its answer; this one asks nothing")
+        promise.resolve("busy")
+        return@AsyncFunction
+      }
+      pendingTrash = promise
+      val app = context.applicationContext
+      Thread({
+        val items = runCatching { MediaTrash.items(app, paths) }
+          .onFailure { WaveLog.w("WaveTrash", "Couldn't find the files to trash", it) }
+          .getOrNull()
+        activity.runOnUiThread { askToTrash(activity, promise, items) }
+      }, "wave-trash-request").start()
+    }.runOnQueue(Queues.MAIN)
 
     /**
      * A download's fill-in is done, whatever it wrote: its file goes to the
@@ -829,7 +857,10 @@ class WaveNativeModule : Module() {
       LauncherIconSwitcher(
         app,
         // A picker Wave opened is over it: switching now could close Wave's task under it.
-        isBusy = { pendingFolderPick != null || pendingPlaylistPick != null || pendingImagePick != null },
+        isBusy = {
+          pendingFolderPick != null || pendingPlaylistPick != null || pendingImagePick != null ||
+            pendingTrash != null
+        },
         // The share shortcut belonged to the icon just turned off.
         onSwitched = { ShareShortcut.publish(app) },
       ).also {
@@ -837,6 +868,33 @@ class WaveNativeModule : Module() {
         launcherIconSwitcher = it
       }
     }
+
+  /** Shows Android's trash confirmation for [items], unless a newer request took its place. */
+  private fun askToTrash(activity: Activity, promise: Promise, items: MediaTrash.Items?) {
+    if (pendingTrash !== promise) return
+    fun answer(value: String) {
+      pendingTrash = null
+      promise.resolve(value)
+    }
+    if (items is MediaTrash.Items.Unknown) {
+      WaveLog.w("WaveTrash", "MediaStore doesn't know ${items.paths.size} file(s); nothing was trashed")
+    }
+    val uris = (items as? MediaTrash.Items.Found)?.uris ?: return answer("failed")
+    if (uris.isEmpty()) return answer("granted")
+    try {
+      val request = MediaStore.createTrashRequest(activity.contentResolver, uris, true)
+      activity.startIntentSenderForResult(request.intentSender, TRASH_REQUEST, null, 0, 0, 0)
+    } catch (e: Exception) {
+      WaveLog.w("WaveTrash", "Couldn't ask Android to trash the files", e)
+      answer("failed")
+    }
+  }
+
+  private fun onTrashAnswered(payload: OnActivityResultPayload) {
+    val promise = pendingTrash ?: return
+    pendingTrash = null
+    promise.resolve(if (payload.resultCode == Activity.RESULT_OK) "granted" else "denied")
+  }
 
   private fun onFolderPicked(payload: OnActivityResultPayload) {
     val promise = pendingFolderPick ?: return
@@ -1041,5 +1099,6 @@ class WaveNativeModule : Module() {
     const val PICK_FOLDER_REQUEST = 0x5741
     const val PICK_PLAYLISTS_REQUEST = 0x5742
     const val PICK_IMAGE_REQUEST = 0x5743
+    const val TRASH_REQUEST = 0x5744
   }
 }
