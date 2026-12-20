@@ -370,7 +370,7 @@ function FavoriteRows({
   const { found, shown } = find;
   const places = useMemo(() => new Map(entries.map((entry, index) => [entry, index])), [entries]);
   const rows = useMemo(() => withGroupHeads(shown, lastPlayed), [shown, lastPlayed]);
-  // Drag-select (A3), as in Songs: the spine and the edges scroll while selecting. It reads the
+  // Drag-select (A3), as in Songs: the spine stays available while selecting. It reads the
   // list's own rows, Last played's group heads among them, which it never checks.
   const dragSelect = useDragSelect({
     list,

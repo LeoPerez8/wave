@@ -359,7 +359,7 @@ function AlbumTracks({ shown, openedIntegrated }: { shown: Shown; openedIntegrat
     [discs, strings, albumCredit],
   );
   const rowSelection = useMemo(() => songSelection(listSelection, selectedOf), [listSelection]);
-  // Drag-select (A3): no spine here, so only the edges scroll while selecting; a drag passes
+  // Drag-select (A3): no spine here, so only the edges scroll during a drag; a drag passes
   // over the disc heads, which are never checked.
   const dragSelect = useDragSelect({
     list,

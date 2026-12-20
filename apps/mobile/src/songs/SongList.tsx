@@ -65,9 +65,8 @@ export type SongListProps<T> = Omit<
      */
     readonly stagedRows?: boolean;
     /**
-     * Drag-select while selecting (`useDragSelect`): a drag over the rows checks them, and the
-     * list scrolls only through the spine and the edge auto-scroll. Each song row it can check
-     * also offers TalkBack's "Select to here" then.
+     * In selection mode, a swipe scrolls and a hold starts drag-select.
+     * Each selectable song row also offers TalkBack's "Select to here" then.
      */
     readonly dragSelect?: ReturnType<typeof useDragSelect<T>> | undefined;
   };
@@ -261,13 +260,6 @@ export function SongList<T>({
       // It stops scrolling while a long-pressed finger is held, in its scroll view (#1560).
       renderScrollComponent={animated ? heldAnimatedListScroll : heldListScroll}
       {...list}
-      // Selecting, the list scrolls only by the spine and the edges; otherwise as the page says
-      // (a playlist stops it while a row is dragged by its grip).
-      scrollEnabled={
-        dragSelect === undefined || list.scrollEnabled === false
-          ? list.scrollEnabled
-          : dragSelect.scrollEnabled
-      }
       data={given}
       ListHeaderComponent={
         dragSelect === undefined || ListHeaderComponent == null ? (
