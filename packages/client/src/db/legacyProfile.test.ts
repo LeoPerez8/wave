@@ -39,9 +39,16 @@ VALUES (${id},1003,180000,180000,'completed',1,'phone')`;
   db.run(play);
   for (const name of ["Download.mp3", "Local.mp3", "Download.lrc", "cover.png"])
     writeFileSync(join(folder, name), name);
+  db.run(
+    sql`INSERT INTO preference_changes(key,changed_at,phone_id) VALUES ('settings.bestQuality',1,'old'),('settings.bestQuality.pulled',2,'old'),('settings.downloadWifiOnly',3,'old')`,
+  );
   const before = profile(db, folder);
   for (let i = 0; i < 2; i++) {
     db = await reopenTestDatabase(db);
+    assert.deepEqual(
+      db.all<{ key: string }>(sql`SELECT key FROM preference_changes`).map((row) => row.key),
+      ["settings.downloadWifiOnly"],
+    );
     assert.deepEqual(profile(db, folder), before);
   }
   db.run(sql`UPDATE playlist_items SET track_id=${local}`);
