@@ -378,6 +378,17 @@ describe("test execution", () => {
     assert.deepEqual(result.missing, []);
   });
 
+  it("starts every suite together and leaves concurrency to Node by default", async () => {
+    let started = 0;
+    await executeTests(plan, undefined, async (_, files, jobs) => {
+      assert.equal(jobs, undefined);
+      started++;
+      await Promise.resolve();
+      assert.equal(started, plan.length);
+      return { code: 0, times: files.map((file) => ({ file, ms: 1 })) };
+    });
+  });
+
   it("splits the jobs: one for each suite in one process, the rest among the others", async () => {
     const oneProcess = { ...core, options: ["--test-isolation=none"] };
     const given: string[] = [];
