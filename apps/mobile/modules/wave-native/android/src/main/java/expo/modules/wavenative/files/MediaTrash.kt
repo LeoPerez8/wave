@@ -6,7 +6,6 @@ import android.media.MediaScannerConnection
 import android.net.Uri
 import android.provider.MediaStore
 import java.io.File
-import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
@@ -32,25 +31,27 @@ object MediaTrash {
    */
   fun items(context: Context, paths: List<String>, scanTimeoutMs: Long = 10_000): Items {
     val present = paths.distinct().filter { File(it).isFile }
-    // The scanner's callbacks can still write after [scan] stopped waiting for them.
-    val found = ConcurrentHashMap<String, Uri>()
-    query(context, present, found)
+    val volumes = MediaStore.getExternalVolumeNames(context)
+    val found = mutableMapOf<String, Uri>()
+    query(context, present, found, volumes)
     val unindexed = present.filterNot(found::containsKey)
-    if (unindexed.isNotEmpty()) scan(context, unindexed, found, scanTimeoutMs)
-    // One reading of each path: a late callback can't make it known after it was found missing.
-    val uris = present.associateWith { found[it] }
-    val unknown = present.filter { uris[it] == null }
-    return if (unknown.isEmpty()) Items.Found(present.mapNotNull { uris[it] }) else Items.Unknown(unknown)
+    if (unindexed.isNotEmpty()) {
+      // The scanner can return a generic file URI. Read the audio item after indexing instead.
+      scan(context, unindexed, scanTimeoutMs)
+      query(context, unindexed, found, volumes)
+    }
+    val unknown = present.filterNot(found::containsKey)
+    return if (unknown.isEmpty()) Items.Found(present.map(found::getValue)) else Items.Unknown(unknown)
   }
 
   /** Statements stay well under SQLite's 999 arguments. */
   private const val PATHS_PER_QUERY = 500
 
   @Suppress("DEPRECATION") // DATA is still readable, and the only way from a path to its item.
-  private fun query(context: Context, paths: List<String>, into: MutableMap<String, Uri>) {
+  internal fun query(context: Context, paths: List<String>, into: MutableMap<String, Uri>, volumes: Set<String>) {
     val columns = arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DATA)
-    for (volume in MediaStore.getExternalVolumeNames(context)) {
-      val collection = MediaStore.Files.getContentUri(volume)
+    for (volume in volumes) {
+      val collection = MediaStore.Audio.Media.getContentUri(volume)
       for (chunk in paths.filterNot(into::containsKey).chunked(PATHS_PER_QUERY)) {
         val where = "${MediaStore.MediaColumns.DATA} IN (${chunk.joinToString(",") { "?" }})"
         runCatching {
@@ -64,10 +65,9 @@ object MediaTrash {
     }
   }
 
-  private fun scan(context: Context, paths: List<String>, into: MutableMap<String, Uri>, timeoutMs: Long) {
+  private fun scan(context: Context, paths: List<String>, timeoutMs: Long) {
     val done = CountDownLatch(paths.size)
-    MediaScannerConnection.scanFile(context, paths.toTypedArray(), null) { path, uri ->
-      if (uri != null) into[path] = uri
+    MediaScannerConnection.scanFile(context, paths.toTypedArray(), null) { _, _ ->
       done.countDown()
     }
     done.await(timeoutMs, TimeUnit.MILLISECONDS)
