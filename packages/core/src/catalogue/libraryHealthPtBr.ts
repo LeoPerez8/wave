@@ -21,12 +21,16 @@ export const libraryHealthPtBr: typeof libraryHealthEn = {
     lyrics: "Sem letra",
     place: "Sem ano ou faixa",
     duplicates: "Duplicadas",
+    videos: "Videoclipes",
   },
   sources: {
     deezer: "Buscar no Deezer",
     lrclib: "Buscar no LRCLIB",
     bestCopy: "Manter a melhor cópia",
+    swap: "Trocar pela original",
+    swapping: "Trocando…",
     none: "Nenhuma",
+    noneVideos: "Nenhum",
     notFound: "Não encontradas",
     fixing: "Corrigindo…",
     queued: "Na fila",
@@ -43,7 +47,7 @@ export const libraryHealthPtBr: typeof libraryHealthEn = {
   lookupsOff: "Corrigir precisa de Corrigir músicas online, desligado em Letras e tags.",
   turnOn: "Ligar",
   allInOrderLine:
-    "Toda música tem capa, gênero, letra, ano e número da faixa, e nenhuma tem dois arquivos.",
+    "Toda música tem capa, gênero, letra, ano e número da faixa, nenhuma tem dois arquivos e nenhuma é um videoclipe no lugar da música.",
   left: "Deixadas como estão",
   leftCount: (n) => songs(n),
   undo: "Desfazer",
@@ -128,6 +132,21 @@ export const libraryHealthPtBr: typeof libraryHealthEn = {
     playlistLine: (n, size) => `${songs(n)} · cerca de ${size}`,
     downloadFor: (playlist) => `Baixar ${playlist}`,
     downloadAll: (size) => `Baixar todas · cerca de ${size}`,
+  },
+  videos: {
+    listLine: (n) =>
+      `${count(n)} ${plural("pt-BR", n, { one: "videoclipe", other: "videoclipes" })} · original encontrada`,
+    note: "O Wave baixa a original (no Soulseek com Baixar na melhor qualidade ligado, senão no YouTube Music), passa para ela as reproduções, a favorita e as playlists do videoclipe e manda o videoclipe para a lixeira.",
+    line: (artist, video, original) => `${artist} · videoclipe ${video} · original ${original}`,
+    swap: "Trocar",
+    swapFor: (title) => `Trocar “${title}” pela original`,
+    swapAll: (n) => `Trocar ${count(n)} pela original`,
+    progress: (done, total) => `Trocando… ${count(done)} de ${count(total)}`,
+    downloading: "Baixando a original…",
+    queued: "Na fila",
+    swapped: (n) =>
+      `${count(n)} ${plural("pt-BR", n, { one: "videoclipe trocado", other: "videoclipes trocados" })} pela original`,
+    nothingSwapped: "Nenhum videoclipe foi trocado",
   },
   swapped: {
     title: "Trocadas sozinhas",

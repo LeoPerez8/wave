@@ -38,12 +38,14 @@ import { useScreenContent } from "@/lib/screenTiming";
 import { ensureEntrySwaps, useEntrySwaps } from "@/library/entrySwaps";
 import { cancelFixSongs, useFixSongsRun } from "@/library/findLyricsAndGenre";
 import {
+  cancelVideoSwap,
   ensureLibraryHealth,
   fixFromHealth,
   healthRunning,
   useHealthCount,
   useHealthOnline,
   useHealthView,
+  useVideoSwapRun,
 } from "@/library/libraryHealth";
 import {
   downloadPlaylists,
@@ -93,7 +95,7 @@ const openHealthList = (
 
 /**
  * What the rows need besides the counts, as the page and its lists share it: the network, Fix
- * Songs Online, and the page's run (its progress while it goes on).
+ * Songs Online, the page's run (its progress while it goes on) and Swap for the Original's.
  */
 export const useHealthContext = (
   health: LibraryHealth | null,
@@ -107,10 +109,14 @@ export const useHealthContext = (
   const online = useHealthOnline();
   const lookupsOn = useLyricsAndGenreLookupsEnabled();
   const fixing = useFixSongsRun();
+  const swap = useVideoSwapRun();
   const running = healthRunning(view, fixing);
+  const videoSwap = swap === null ? null : { done: swap.done, total: swap.ids.length };
   return {
     context:
-      health === null ? null : healthContext(view.run, health, { online, lookupsOn, running }),
+      health === null
+        ? null
+        : healthContext(view.run, health, { online, lookupsOn, running, videoSwap }),
     run: running && fixing.status === "running" ? fixing : null,
     online,
     lookupsOn,
@@ -122,7 +128,7 @@ export const useHealthContext = (
  * problem with its count, where the fix comes from and its button, then the Playlists section
  * with its own counts, then the songs left as they are and the playlist entries swapped for the
  * original on their own. The bottom button runs Fix Songs on every online problem at once, and
- * cancels it.
+ * cancels it; while Music Videos swaps, it cancels that.
  */
 export function LibraryHealthPage() {
   const { strings, language } = useLocalisation();
@@ -136,6 +142,7 @@ export function LibraryHealthPage() {
   }, []);
   useScreenContent(true);
   const swaps = useEntrySwaps();
+  const swapping = useVideoSwapRun() !== null;
 
   const health = count.status === "ready" ? count.health : null;
   const { context, run, online, lookupsOn } = useHealthContext(health);
@@ -213,7 +220,17 @@ export function LibraryHealthPage() {
           </View>
         )}
       </ScrollView>
-      {(run !== null || (health !== null && lookupsOn && toFix.length > 0)) && (
+      {swapping && (
+        <BottomAction bottom={insets.bottom}>
+          <TextButton
+            variant="pill"
+            className="items-center"
+            label={h.cancel}
+            onPress={cancelVideoSwap}
+          />
+        </BottomAction>
+      )}
+      {!swapping && (run !== null || (health !== null && lookupsOn && toFix.length > 0)) && (
         <BottomAction bottom={insets.bottom}>
           {run === null && (
             <Text variant="footnote" tone="secondary" className="mb-2">
