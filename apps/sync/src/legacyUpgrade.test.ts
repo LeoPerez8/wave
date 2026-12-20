@@ -32,12 +32,12 @@ test("legacy credential requests can fail twice without losing sessions or sync 
   for (const session of [phone, desktop]) {
     for (let retry = 0; retry < 2; retry++) {
       for (const method of ["GET", "PUT"]) {
-        // Before #2527 the real endpoint still exists. Replay the same requests against the missing-route handler.
-        const response = await service.request(method, "/v1/soulseek-retired", {
+        const response = await service.request(method, "/v1/soulseek", {
           session,
           ...(method === "PUT" ? { json: { username: "dummy", password: "fixture" } } : {}),
         });
         assert.equal(response.status, 404);
+        assert.deepEqual(await response.json(), { error: "not_found" });
       }
       await push(service, session, changes);
       assert.deepEqual((await pull(service, session)).favorites, before.favorites);
@@ -45,6 +45,10 @@ test("legacy credential requests can fail twice without losing sessions or sync 
       assert.deepEqual((await pull(service, session, before.cursor)).favorites, []);
     }
   }
+  assert.equal((await service.request("DELETE", "/v1/session", { session: phone })).status, 204);
+  assert.equal((await service.request("GET", "/v1/soulseek", { session: phone })).status, 404);
+  assert.equal((await service.request("GET", "/v1/pull", { session: phone })).status, 401);
+  assert.deepEqual((await pull(service, desktop)).favorites, before.favorites);
   assert.deepEqual(destinations, []);
 });
 

@@ -262,7 +262,6 @@ describe("a session unused for 90 days", () => {
     const uses: [string, string][] = [
       ["GET", "/v1/pull"],
       ["POST", "/v1/push"],
-      ["GET", "/v1/soulseek"],
       ["GET", "/v1/pull"],
     ];
     for (const [method, path] of uses) {
