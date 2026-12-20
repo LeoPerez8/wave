@@ -1298,3 +1298,41 @@ Keys are read there, never asked for or printed: `~/.wave/credential.ps1 get <ta
   that's deployed) and the matching entry in `SYNC_TABLES`. Push and pull pick it up.
 - **A setting:** add it to `Env` in `src/worker.ts` and the table above, and set it with
   `wrangler secret put`.
+
+### Credential retirement checklist (#2533)
+
+Ordinary deploys stop short of this migration. Keep #2524 and #2533 open through the final
+audit. For each environment record the operator, UTC time, client releases, Worker version,
+database alias, checks and outcomes in #2533. Use aggregates and secret names only. Never
+attach payloads, tokens, identity records or raw logs.
+
+1. Deploy the compatible Worker first. Verify sign-in, push, pull, session revocation and
+   account deletion with disposable accounts. Check GET and PUT on the former
+   `/v1/soulseek` endpoint return the ordinary 404 using only dummy data. Verify no adapter,
+   request-body capture, storage access or repeated retry loop. Check affected Android and
+   desktop releases after publication, including supported older clients offline and then
+   online, mixed devices, and a skipped release. Compare playlists, favorites, plays,
+   downloads, settings and session continuity. Stop on any unrelated regression.
+2. Establish that no service, job or deployment still reads or writes the dedicated table.
+   Test a rollback Worker that tolerates the missing table and route, including account
+   deletion, on an isolated database. Confirm the isolated migration tests pass
+   (`node --test src/legacyUpgrade.test.ts` in this directory). Record the review and
+   compatibility evidence before authorizing the irreversible step.
+3. Check the target against the approved database inventory. From this directory run
+   `node scripts/retire-legacy-accounts.ts --confirm-2533 <approved-database-hostname>`
+   using the usual migration credentials. Migration 0030 drops the account-deletion trigger
+   and dedicated table together. The command verifies both are absent. After an interruption
+   rerun against the same target. Check sessions, sync and unrelated row counts again.
+   Roll forward on failure. Never redeploy a credential-serving build.
+4. Inventory names only in each Worker environment, repository and environment CI secrets,
+   deployment tooling, Credential Manager and local helper configuration. Confirm ownership
+   before deleting Wave-specific `SOULSEEK_KEY` and every numbered version, plus dedicated
+   `SOULSEEK_USERNAME` and `SOULSEEK_PASSWORD` entries. Retire any dedicated bindings,
+   routes, jobs and caches. Preserve shared keys, infrastructure and third-party accounts.
+   Verify absence by name, review artifact and log scans for leaks, then repeat route and
+   sync checks. Old binaries can still use their own local credentials until upgraded.
+5. Record backup coverage, retention and expiry dates. Restrict old backups until expiry.
+   Restore only in isolation, apply normal migrations and the explicit retirement command
+   before enabling traffic, verify absence even when migration history reports completion,
+   and never restore retired keys. Record residual risks and close only after every
+   environment passes the audit. Repeat the explicit step on newly provisioned databases.
