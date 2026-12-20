@@ -53,7 +53,7 @@ describe("Settings › Downloads: the songs whose download failed", () => {
     assert.deepEqual(rest, []);
     assert.equal(failed?.id, "a");
     assert.equal(failed?.song.title, "Song a");
-    assert.equal(failed?.line, "This recording is unavailable in 320 kbps");
+    assert.equal(failed?.line, "Download failed");
   });
 
   test("only failures are listed: not what's on its way, saved, or cleared", () => {

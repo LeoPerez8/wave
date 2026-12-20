@@ -12,13 +12,9 @@ import type { YtSong } from "./ytMusic.ts";
 import { soulseekSameRecording } from "./soulseekDownload.ts";
 
 /**
- * Why acquisition failed, including account setup and an unavailable recording:
- * `account` is Soulseek with Download in best quality off (or no account),
- * `accountRejected` an account Soulseek turned down (which turns it off),
- * `unreachable` Soulseek's server not answering while the phone is online
- * (`offline` is the phone), `unavailable` no Soulseek copy in 320 kbps,
- * `timedOut` a download that used up its time, `noSource` both YT Music and
- * Download in best quality off, `ytUnavailable` a song YouTube Music won't
+ * A failed download stays visible until retried or cleared. Old journals may
+ * include account, accountRejected, unreachable and unavailable failures.
+ * noSource means YT Music is off. ytUnavailable is a song YouTube Music won't
  * serve (or serves audio of another length), and `notFound` a missing song
  * YouTube Music's search has no match for (`missingSongVideo`).
  */

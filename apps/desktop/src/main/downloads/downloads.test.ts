@@ -263,7 +263,7 @@ test("Download All asks for every missing song not on its way, and Cancel stops 
   downloads.dispose();
 });
 
-test("with Download in best quality on, a song comes from Soulseek unless it has its video", async () => {
+test("legacy preferences cannot divert missing or listed songs from YouTube Music", async () => {
   const { journal, downloads } = setup();
   assert.equal(await downloads.bestQuality(), false);
   assert.equal(await downloads.setBestQuality(true), true);
@@ -274,8 +274,8 @@ test("with Download in best quality on, a song comes from Soulseek unless it has
     requests(journal).map(({ song, source }) => [song.videoId, source]),
     [
       ["missing:41", "youtube"],
-      ["missing:42", "soulseek"],
-      [song.videoId, "soulseek"],
+      ["missing:42", "youtube"],
+      [song.videoId, "youtube"],
     ],
   );
   assert.equal(await downloads.setBestQuality(false), false);
