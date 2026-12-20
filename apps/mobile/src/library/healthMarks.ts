@@ -9,8 +9,6 @@ import {
   readHealthMarkBucket,
   storedHealthMarkBucket,
 } from "@wave/core";
-import { Storage } from "expo-sqlite/kv-store";
-
 import { persistedSetting } from "@/lib/persistedSetting";
 
 /** The marks as Library Health reads and writes them. */
@@ -60,35 +58,10 @@ const set = (marks: ReadonlySet<string>): boolean => {
   return true;
 };
 
-/** Where the marks were kept before they synced (the phone only): moved in once. */
-const LOCAL_KEY = "health.ignored";
-
-const moveLocalMarks = (synced: ReadonlySet<string>): void => {
-  const stored = Storage.getItemSync(LOCAL_KEY);
-  if (stored === null) return;
-  let local: unknown;
-  try {
-    local = JSON.parse(stored);
-  } catch {
-    local = [];
-  }
-  const marks = Array.isArray(local) ? local.filter((m) => typeof m === "string") : [];
-  // Refused (the account is full), they stay where they were for the next start.
-  if (set(new Set([...synced, ...marks]))) Storage.removeItemSync(LOCAL_KEY);
-};
-
-let moved = false;
-
 const union = (): ReadonlySet<string> =>
   fromHere(() => new Set(buckets.flatMap((bucket) => [...bucket.get()])));
 
-const get = (): ReadonlySet<string> => {
-  if (!moved) {
-    moved = true;
-    moveLocalMarks(union());
-  }
-  return (merged ??= union());
-};
+const get = (): ReadonlySet<string> => (merged ??= union());
 
 export const healthMarks: HealthMarks = {
   get,
