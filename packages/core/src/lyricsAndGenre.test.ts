@@ -869,8 +869,8 @@ test("an update at 51 of 930 resumes in order even when finished songs still lac
     ...indexed("Song", false, null),
     path: `/${i}.mp3`,
   }));
-  const paths = songs.map((song) => song.path);
-  const resumed = resumeFixSongs(paths, 51, songs.reverse());
+  const paths = songs.map((track) => track.path);
+  const resumed = resumeFixSongs(paths, 51, songs.toReversed());
   assert.equal(resumed.fix.length, 879);
   assert.equal(resumed.fix[0]?.path, "/51.mp3");
   assert.equal(resumed.fix.at(-1)?.path, "/929.mp3");

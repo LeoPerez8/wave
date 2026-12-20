@@ -114,6 +114,8 @@ const runEnd = (outcome: RunOutcome | null): HealthRunEnd =>
 const showProgress = (run: FixRun): void => {
   const done = run.results.length;
   const total = run.previous.length + run.songs.length;
+  // The old runtime can finish a song or accept another selection while Expo reloads.
+  if (run.saving) writeReloadQueue(run);
   runState.set({ status: "running", done, total });
   const { title, detail } = libraryLookupProgress(done, total, currentLocalisation().strings);
   WaveLibraryLookup.progress(title, detail, done, total);
@@ -238,14 +240,17 @@ export const saveFixSongsForReload = async (): Promise<void> => {
   await run.picked;
   if (fixRun !== run) return saveFixSongsForReload();
   if (run.controller.signal.aborted) return;
-  if (left(run) === 0) return;
+  writeReloadQueue(run);
+  run.saving = true;
+};
+
+const writeReloadQueue = (run: FixRun): void => {
   const saved: SavedRun = {
     paths: [...run.previous, ...run.songs.map((song) => song.path)],
     results: run.results,
     skipped: run.skipped,
   };
   Storage.setItemSync(reloadKey, JSON.stringify(saved));
-  run.saving = true;
 };
 
 export const forgetFixSongsReload = (): void => {
