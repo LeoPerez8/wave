@@ -5,6 +5,9 @@ import {
   libraryHealth,
   NO_HEALTH_RUN,
   ONLINE_PROBLEMS,
+  videoSwapStarted,
+  videoSwapStep,
+  writePlaylistYtSong,
   type LibraryHealth,
 } from "@wave/core";
 import { readLibrary } from "./libraryRead";
@@ -145,6 +148,63 @@ const withSwaps = async (): Promise<void> => {
     if (next.length === 0 && held.length > 0) entrySwaps.set(held);
     else held = next;
   });
+};
+
+/**
+ * Music videos the snapshot holds as Library files (a video id and no album), each with an
+ * original found 23 s shorter (the video's intro). It holds none, so its first three songs stand
+ * in. Returns their ids, in the list's order. The count is held unless [hold] is false (a swap
+ * holds it once done).
+ */
+const withVideos = async (hold = true): Promise<number[]> => {
+  const { files } = await readyCount();
+  const { showHealthOf } = await healthStores();
+  const stand = new Set(files.slice(0, 3).map((file) => file.id));
+  const videos = files.map((file) =>
+    stand.has(file.id)
+      ? {
+          ...file,
+          videoType: "omv" as const,
+          original: writePlaylistYtSong({
+            videoId: `original-${file.id}`,
+            title: file.title,
+            artists: [file.artist],
+            album: file.album,
+            albumId: null,
+            durationMs: Math.max(0, file.durationMs - 23_000),
+            artworkUrl: null,
+            explicit: false,
+            videoType: "MUSIC_VIDEO_TYPE_ATV",
+          }),
+        }
+      : file,
+  );
+  await showHealthOf(videos);
+  if (hold) await holdCount();
+  const { healthCountStore } = await healthStores();
+  const state = healthCountStore.get();
+  return state.status === "ready" ? [...state.health.counts.videos.ids] : [];
+};
+
+/** A swap the snapshot answers: the downloads are the browser's, the trash request Android's. */
+const swapAll = async (answer: "granted" | "denied"): Promise<void> => {
+  const ids = await withVideos(false);
+  const { healthCountStore, originalDownload, swapForOriginal, trashRequest } =
+    await healthStores();
+  const state = healthCountStore.get();
+  // The browser downloads nothing: the original lands as a song the snapshot already holds.
+  const landed = state.status === "ready" ? state.files.find((f) => !ids.includes(f.id)) : null;
+  originalDownload.fetch = async () => landed?.path ?? null;
+  trashRequest.ask = async () => answer;
+  await swapForOriginal(ids);
+  await holdCount();
+};
+
+/** Swap for the Original under way: the first video swapped, the second downloading. */
+const swapping = async (): Promise<void> => {
+  const ids = await withVideos();
+  const { videoSwapRun } = await healthStores();
+  videoSwapRun.set(videoSwapStep(videoSwapStarted(ids), true));
 };
 
 export const LIBRARY_HEALTH_SCENARIOS: readonly UntargetedScenario[] = [
@@ -337,6 +397,52 @@ export const LIBRARY_HEALTH_SCENARIOS: readonly UntargetedScenario[] = [
     `${PAGE}/duplicates`,
     "Duplicates after Android's trash request was denied: nothing goes, and the toast says so.",
     () => resolveAllDuplicates("denied"),
+  ),
+  scenario(
+    "library-health-videos-row",
+    PAGE,
+    "Library Health with Music Videos after Duplicates: its count, Swap for the original and See.",
+    async () => void (await withVideos()),
+  ),
+  scenario(
+    "library-health-videos",
+    `${PAGE}/videos`,
+    "Music Videos: each video with its length beside the original's, Swap, and Swap N at the bottom.",
+    async () => void (await withVideos()),
+  ),
+  scenario(
+    "library-health-videos-swapping",
+    `${PAGE}/videos`,
+    "Music Videos while swapping: Swapping… 1 of 3, the next downloading the original, the rest queued, Cancel.",
+    swapping,
+  ),
+  scenario(
+    "library-health-videos-swapping-page",
+    PAGE,
+    "The page while swapping: Music Videos says Swapping… 1 of 3, Cancel at the bottom.",
+    swapping,
+  ),
+  scenario(
+    "library-health-videos-swapped",
+    PAGE,
+    "After Swap N for the Original: Music Videos at zero (None) and the toast.",
+    () => swapAll("granted"),
+  ),
+  scenario(
+    "library-health-videos-denied",
+    `${PAGE}/videos`,
+    "Android said no to the trash: everything undone, the videos stay, and the toast says so.",
+    () => swapAll("denied"),
+  ),
+  scenario(
+    "library-health-videos-offline",
+    `${PAGE}/videos`,
+    "Music Videos offline: Swap and Swap N fade.",
+    async () => {
+      await withVideos();
+      const { healthView } = await healthStores();
+      healthView.update((view) => ({ ...view, online: false }));
+    },
   ),
   scenario(
     "library-health-swapped",

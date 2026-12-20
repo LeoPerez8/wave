@@ -4772,6 +4772,13 @@ export {
   isLossless,
   libraryHealth,
   liveHealthMarks,
+  healthVideoOriginal,
+  videoSwapCancelled,
+  videoSwapNext,
+  videoSwapRows,
+  videoSwapStarted,
+  videoSwapStep,
+  videosSwapped,
 } from "./libraryHealth.ts";
 export type {
   CoverAlbum,
@@ -4795,6 +4802,8 @@ export type {
   HealthSource,
   LibraryHealth,
   TrashAnswer,
+  VideoSwapRun,
+  VideosSwapped,
 } from "./libraryHealth.ts";
 export {
   ORIGINAL_SEARCH_AGAIN_MS,

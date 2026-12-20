@@ -236,6 +236,11 @@ those scenarios keep what they set over that count. Every canvas screen and Libr
 state says the release dates' one-time notice first, so it never covers the shot.
 `library-health-swapped` and `-swapped-list` show Swapped for You: the snapshot holds no swap, so
 its entries that hold a music video stand in, each as if swapped for its original an hour apart.
+`library-health-videos-row`, `-videos`, `-videos-swapping`, `-videos-swapping-page`,
+`-videos-swapped`, `-videos-denied` and `-videos-offline` show Music Videos: the snapshot holds no
+Library music video, so its first three songs stand in, each with an original found 23 s
+shorter. A swap's download lands as a song the snapshot already holds, and the canvas answers
+Android's trash request.
 
 Main-screen entries are defined in `src/canvas/screenScenarios.ts` and included in that same
 registry. Open them with `?state=<name>`:
