@@ -13,12 +13,14 @@ class LegacyJournalTest {
       val journal = File(folder, "jobs")
       val file = File(folder, "song.mp3").apply { writeText("original") }
       val sum = file.inputStream().use { FileDigest.of(it) }
-      val job = mapOf("id" to "upgrade:14", "phase" to "completed", "generation" to 1L,
+      val job = mapOf("id" to "upgrade:14", "cause" to "stale diagnostic", "phase" to "completed", "generation" to 1L,
         "source" to "soulseek", "finalPath" to file.path, "digest" to sum, "saved" to mapOf("path" to file.path))
       JournalStore(journal).write(listOf(job), emptyMap(), 0L)
       val owner = DurableDownloads(journal)
       file.writeText("different")
       assertNull(owner.claim("upgrade:14"))
+      assertEquals("failed", owner.snapshot().single()["importFailure"])
+      assertNull(owner.snapshot().single()["cause"])
       assertEquals("different", file.readText())
       assertNull(DurableDownloads(journal).claim("upgrade:14"))
       JournalStore(journal).write(listOf(job), emptyMap(), 0L)
