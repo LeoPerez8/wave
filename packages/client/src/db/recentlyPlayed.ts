@@ -1,6 +1,6 @@
 /**
  * Home's Recently played: one card per place the owner played from (a
- * playlist, album or artist page, a song on its own, a mix), the latest
+ * playlist, album or artist page, a smart playlist, a song on its own, a mix), the latest
  * first. Core's `recentlyPlayedContexts` picks and orders them; this reads
  * the plays a page at a time and finds what each card shows.
  */
@@ -48,6 +48,11 @@ export type RecentlyPlayedEntry = Played &
     | { readonly kind: "song"; readonly song: RecentSong }
     /** A mix ([context] as it played), with the song played last in it for its cover. */
     | { readonly kind: "mix"; readonly song: RecentSong | null }
+    /**
+     * A smart playlist ([context]'s id, a Made for you id): the app names it
+     * and draws its mosaic from today's list, which it holds in memory.
+     */
+    | { readonly kind: "smart" }
   );
 
 /** How many cards the shelf shows. */
@@ -183,7 +188,7 @@ const numericIds = (contexts: readonly RecentlyPlayedContext[], kind: string): n
 
 /**
  * Recently played's cards in [scope] (Android Auto's: songs with a file, so
- * no streamed page, streamed song or mix), the latest played first. A card
+ * no streamed page, streamed song, mix or smart playlist), the latest played first. A card
  * whose playlist, album, artist or song is gone is left out.
  */
 export const recentlyPlayedEntries = (
@@ -256,6 +261,8 @@ export function* recentlyPlayedSteps(
         const artist = streamedOn ? onlineArtist(id, song) : undefined;
         return artist === undefined ? [] : [{ ...played, kind: "artist", artist }];
       }
+      case "smart":
+        return streamedOn ? [{ ...played, kind: "smart" }] : [];
     }
     if (entry.kind === "song") return song === undefined ? [] : [{ ...played, kind: "song", song }];
     return streamedOn ? [{ ...played, kind: "mix", song: song ?? null }] : [];
