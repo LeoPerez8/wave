@@ -8,6 +8,7 @@ import { ptBR } from "./cataloguePtBr.ts";
 import {
   madeForYouEmpty,
   madeForYouHomeCards,
+  madeForYouLoading,
   madeForYouName,
   madeForYouPlaylists,
   madeForYouReleaseLine,
@@ -149,6 +150,36 @@ test("a song on a single and on its later album goes in once, under the album", 
     ytMusic: streamed("other", "Night Drive"),
   });
   assert.deepEqual(listed([...releases, other]), ["album:1", "album:2", "album:3", "other:1"]);
+});
+
+test("a joint release, kept once for each of its artists, is in once: a song goes in once", () => {
+  const joint = (artistKey: string) =>
+    release("deezer:1", "2026-12-12", {
+      artistKey,
+      type: "single",
+      library: filed(1, "Together", "Together (Remix)"),
+    });
+  const songs = listed([joint("a"), joint("b")]);
+  assert.deepEqual(songs, [1, 2]);
+  // One release line, and no song twice for the list's keys.
+  assert.deepEqual(
+    releasesForYou([joint("a"), joint("b")]).songs.map((entry) => entry.release?.first),
+    [true, false],
+  );
+  // Its song on one of its artists' later album goes in once, under the album.
+  const album = release("deezer:2", "2026-12-14", {
+    artistKey: "b",
+    ytMusic: streamed("deezer:2", "Intro", "Together"),
+  });
+  assert.deepEqual(listed([joint("a"), album, joint("b")]), ["deezer:2:1", "deezer:2:2", 2]);
+});
+
+test("a Library song on two releases goes in once", () => {
+  const releases = [
+    release("deluxe", "2026-12-14", { library: filed(1, "One", "Two") }),
+    release("standard", "2026-12-12", { artistKey: "other", library: filed(1, "Uno", "Two") }),
+  ];
+  assert.deepEqual(listed(releases), [1, 2]);
 });
 
 test("a release hidden in the follow feed stays out", () => {
@@ -314,8 +345,11 @@ test("its name, summary, empty sentence, loading and offline lines read in both 
     madeForYouEmpty("releases-for-you", ptBR),
     "Os artistas que você mais ouviu não lançaram nada nos últimos 30 dias.",
   );
-  assert.equal(en.madeForYou.loading.releasesForYou, "Looking for new releases…");
-  assert.equal(ptBR.madeForYou.loading.releasesForYou, "Procurando lançamentos…");
+  assert.equal(madeForYouLoading("releases-for-you", en), "Looking for new releases…");
+  assert.equal(madeForYouLoading("releases-for-you", ptBR), "Procurando lançamentos…");
+  // A playlist that reads only the phone is never loading.
+  assert.equal(madeForYouLoading("just-arrived", en), null);
+  assert.equal(madeForYouLoading("throwback-1y", en), null);
   assert.equal(en.madeForYou.offlineCount(7), "No connection: only the 7 in your Library play");
   assert.equal(ptBR.madeForYou.offlineCount(7), "Sem conexão: tocam só as 7 da Biblioteca");
   assert.equal(en.madeForYou.offlineCount(1), "No connection: only the 1 in your Library plays");

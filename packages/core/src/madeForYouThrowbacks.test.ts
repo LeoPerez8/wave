@@ -28,6 +28,10 @@ interface Song {
   readonly addedAt: number;
 }
 
+interface Video {
+  readonly videoId: string;
+}
+
 const at = (year: number, month: number, day: number, hour = 0, minute = 0) =>
   new Date(year, month - 1, day, hour, minute).getTime();
 
@@ -35,20 +39,22 @@ const NOW = at(2026, 12, 19, 15);
 /** Every Library song the tests play: added long ago, newer ids added later. */
 const song = (id: number): Song => ({ id, addedAt: at(2020, 1, 1) + id });
 
-const played = (id: number, when: number, imported = false): ThrowbackPlay => ({
+const played = (id: number, when: number, imported = false): ThrowbackPlay<Video> => ({
   ...song(id),
   at: when,
   imported,
 });
 
 /** [count] plays of each of [ids] at [when], a minute apart. */
-const plays = (ids: readonly number[], when: number, count = 1): ThrowbackPlay[] =>
+const plays = (ids: readonly number[], when: number, count = 1): ThrowbackPlay<Video>[] =>
   ids.flatMap((id) =>
     Array.from({ length: count }, (_, index) => played(id, when + index * 60_000)),
   );
 
-const inputs = (over: Partial<MadeForYouInputs<Song>> = {}): MadeForYouInputs<Song> => {
-  const base: MadeForYouInputs<Song> = {
+const inputs = (
+  over: Partial<MadeForYouInputs<Song, Video>> = {},
+): MadeForYouInputs<Song, Video> => {
+  const base: MadeForYouInputs<Song, Video> = {
     now: NOW,
     arrived: [],
     listening: [],
@@ -68,11 +74,21 @@ const inputs = (over: Partial<MadeForYouInputs<Song>> = {}): MadeForYouInputs<So
   return { ...base, rows: over.rows ?? rows };
 };
 
-const throwbacks = (over: Partial<MadeForYouInputs<Song>> = {}) =>
+const throwbacks = (over: Partial<MadeForYouInputs<Song, Video>> = {}) =>
   madeForYouPlaylists(inputs(over)).filter((playlist) => playlist.id.startsWith("throwback-"));
 
-const ids = (playlist: MadeForYouPlaylist<Song> | undefined) =>
-  (playlist?.songs ?? []).map((entry) => (entry.source === "library" ? entry.track.id : null));
+const ids = (playlist: MadeForYouPlaylist<Song, Video> | undefined) =>
+  (playlist?.songs ?? []).map((entry) =>
+    entry.source === "library" ? entry.track.id : entry.song.videoId,
+  );
+
+/** [count] plays of the streamed song [videoId] (the Library lacks it) at [when], a minute apart. */
+const streamedPlays = (videoId: string, when: number, count = 1): ThrowbackPlay<Video>[] =>
+  Array.from({ length: count }, (_, index) => ({
+    stream: { videoId },
+    at: when + index * 60_000,
+    imported: false,
+  }));
 
 const FIVE = [1, 2, 3, 4, 5];
 
@@ -178,6 +194,64 @@ test("month steps count only plays Wave recorded, year steps BlackPlayer's impor
       ["throwback-1y", 4],
     ],
   );
+});
+
+test("a song only streamed counts as in Stats: a YT Music row with its plays that week", () => {
+  const history = {
+    oldestPlayAt: at(2020, 1, 1),
+    plays: [...plays([1, 2, 3, 4], at(2025, 12, 18)), ...streamedPlays("s", at(2025, 12, 18), 3)],
+  };
+  const [step] = throwbacks({ throwbacks: history });
+  assert.equal(step?.id, "throwback-1y");
+  assert.deepEqual(ids(step), ["s", 4, 3, 2, 1]);
+  assert.equal(step?.songs[0]?.source, "stream");
+  assert.equal(step?.songs[0]?.plays, 3);
+  // A streamed song ties after the Library's.
+  const tie = throwbacks({
+    throwbacks: {
+      ...history,
+      plays: [...plays(FIVE, at(2025, 12, 18)), ...streamedPlays("s", at(2025, 12, 18))],
+    },
+  });
+  assert.equal(ids(tie[0]).at(-1), "s");
+  // Disliked, or with YT Music off (nothing streams), it is out and the week has 4.
+  assert.deepEqual(
+    throwbacks({ throwbacks: history, dislikedStream: (streamed) => streamed.videoId === "s" }),
+    [],
+  );
+  assert.deepEqual(throwbacks({ throwbacks: history, ytMusic: false }), []);
+  // Home reads Library rows only.
+  assert.deepEqual(
+    madeForYouSongsToRead({
+      now: NOW,
+      listening: [],
+      disliked: () => false,
+      throwbacks: history,
+    }).toSorted(),
+    [1, 2, 3, 4],
+  );
+});
+
+test("Home reads the rows of the Library songs a step can keep, whatever streams' dislikes", () => {
+  // 25 streamed songs played more than 25 Library songs: if the streams are disliked, all 25
+  // Library songs make the step, so their rows are read.
+  const library = Array.from({ length: 25 }, (_, index) => 100 + index);
+  const history = {
+    oldestPlayAt: at(2020, 1, 1),
+    plays: [
+      ...plays(library, at(2025, 12, 18)),
+      ...Array.from({ length: 25 }, (_, index) =>
+        streamedPlays(`s${index}`, at(2025, 12, 18), 2),
+      ).flat(),
+    ],
+  };
+  assert.equal(
+    madeForYouSongsToRead({ now: NOW, listening: [], disliked: () => false, throwbacks: history })
+      .length,
+    25,
+  );
+  const [step] = throwbacks({ throwbacks: history, dislikedStream: () => true });
+  assert.deepEqual(new Set(ids(step)), new Set(library));
 });
 
 test("a step exists on a day its week has 5 distinct songs; with 4 it has no card and isn't there", () => {

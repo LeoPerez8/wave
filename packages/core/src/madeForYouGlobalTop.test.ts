@@ -7,6 +7,7 @@ import {
   isMadeForYouId,
   madeForYouEmpty,
   madeForYouHomeCards,
+  madeForYouLoading,
   madeForYouName,
   madeForYouNeedsYouTubeMusic,
   smartPlaylistsInPlaylists,
@@ -94,6 +95,25 @@ test("an entry the Library has is the Library row (its downloaded video first, e
   assert.deepEqual(rows(top), ["1:#7", "2:v2", "3:#8"]);
 });
 
+test("two chart places that are one Library song keep it once, at the better place", () => {
+  const song = { id: 7, addedAt: 1 };
+  const top = globalTop({
+    chart: chartOf(4),
+    chartCopies: {
+      // The official video at 3 and its audio at 1 are the same recording.
+      byVideo: new Map([["v3", song]]),
+      byRecording: new Map([["v1", song]]),
+    },
+  });
+  // Place 3 stays empty, as for a dislike: nothing moves up.
+  assert.deepEqual(rows(top), ["1:#7", "2:v2", "4:v4"]);
+});
+
+test("one video at two chart places is in once, at the better place", () => {
+  const chart = [...chartOf(3), { position: 4, song: { videoId: "v2" } }];
+  assert.deepEqual(rows(globalTop({ chart })), ["1:v1", "2:v2", "3:v3"]);
+});
+
 test("a disliked song leaves without a stand-in, by its video or its Library copy", () => {
   const top = globalTop({
     chart: chartOf(60),
@@ -161,8 +181,8 @@ test("Global top's name, summary, empty sentence and lines read in both language
   assert.equal(madeForYouSummary("global-top", ptBR), "Toda semana · parada do YouTube Music");
   assert.equal(madeForYouEmpty("global-top", en), "Nothing on the chart this week.");
   assert.equal(madeForYouEmpty("global-top", ptBR), "Nada na parada nesta semana.");
-  assert.equal(en.madeForYou.loading.globalTop, "Getting the chart…");
-  assert.equal(ptBR.madeForYou.loading.globalTop, "Buscando a parada…");
+  assert.equal(madeForYouLoading("global-top", en), "Getting the chart…");
+  assert.equal(madeForYouLoading("global-top", ptBR), "Buscando a parada…");
   assert.equal(en.madeForYou.offlineCount(7), "No connection: only the 7 in your Library play");
   assert.equal(en.madeForYou.offlineCount(1), "No connection: only the 1 in your Library plays");
   assert.equal(ptBR.madeForYou.offlineCount(7), "Sem conexão: tocam só as 7 da Biblioteca");
