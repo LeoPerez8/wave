@@ -129,6 +129,13 @@ export const tracks = sqliteTable(
     recordingKey: text("recording_key"),
     /** The YouTube video id of a song downloaded from YouTube Music; null for any other. */
     videoId: text("video_id"),
+    /**
+     * What kind of video [videoId] is (Core's `VideoType`): the song's audio track (`song`), an
+     * official music video (`omv`) or a user upload (`ugc`), as YouTube Music said when it was
+     * downloaded; `video` for a music video downloaded before Wave kept the kind, inferred once
+     * (`0090_video_type`, Core's `inferredTrackVideoType`). Null when nothing says. Never synced.
+     */
+    videoType: text("video_type", { enum: ["song", "omv", "ugc", "video"] }),
     folderId: integer("folder_id")
       .notNull()
       .references(() => folders.id),

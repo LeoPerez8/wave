@@ -44,7 +44,12 @@ interface Answer {
   readonly cause: string;
 }
 
-const imported: { path: string; videoId: string | null; fills: number | null }[] = [];
+const imported: {
+  path: string;
+  videoId: string | null;
+  videoType: string | null;
+  fills: number | null;
+}[] = [];
 const deps = (change: Partial<AnswerDeps> = {}): AnswerDeps => ({
   policy: async () => ({
     roots: [{ path: "C:/Music", isDefault: true }],
@@ -203,7 +208,9 @@ test("import puts a Windows path the JVM saved with backslashes in the Library w
     // The JVM matches its answer against the path it saved.
     { path: saved },
   );
-  assert.deepEqual(imported, [{ path: "C:/Music/x.m4a", videoId: "abcdefghijk", fills: null }]);
+  assert.deepEqual(imported, [
+    { path: "C:/Music/x.m4a", videoId: "abcdefghijk", videoType: "song", fills: null },
+  ]);
 });
 
 test("import puts the file in the Library with its video, and a missing song fills its Track", async () => {
@@ -225,7 +232,26 @@ test("import puts the file in the Library with its video, and a missing song fil
     }),
   );
   assert.deepEqual(imported, [
-    { path, videoId: "abcdefghijk", fills: null },
-    { path, videoId: "zyxwvutsrqp", fills: 42 },
+    { path, videoId: "abcdefghijk", videoType: "song", fills: null },
+    { path, videoId: "zyxwvutsrqp", videoType: null, fills: 42 },
+  ]);
+});
+
+test("import keeps the kind of video YouTube said it served", async () => {
+  imported.length = 0;
+  const answers = createAnswers(deps());
+  const path = "C:/Music/x.m4a";
+  await answers.answer(
+    claim({
+      decision: "import",
+      source: "youtube",
+      audio: { durationMs: 250_000, videoType: "MUSIC_VIDEO_TYPE_OMV" },
+      saved: { path },
+    }),
+  );
+  await answers.answer(claim({ decision: "import", source: "soulseek", saved: { path } }));
+  assert.deepEqual(imported, [
+    { path, videoId: "abcdefghijk", videoType: "omv", fills: null },
+    { path, videoId: null, videoType: null, fills: null },
   ]);
 });
