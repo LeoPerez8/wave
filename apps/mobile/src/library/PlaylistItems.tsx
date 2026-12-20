@@ -621,7 +621,7 @@ export function PlaylistItems({
     }),
     [selecting, listSelection],
   );
-  // Drag-select (A3): no spine here, so only the edges scroll while selecting. The grip hides
+  // Drag-select (A3): no spine here, so only the edges scroll during a drag. The grip hides
   // then (`decorateRow`), and rows don't swipe, so neither competes with the drag.
   const dragSelect = useDragSelect({
     list,

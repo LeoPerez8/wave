@@ -30,6 +30,7 @@ import { scheduleOnRN } from "react-native-worklets";
 
 import { grid } from "@/catalog/grid";
 import { useLocalisation } from "@/localisation/localisation";
+import { handleHold } from "@/motion/handleHold";
 import { measureRect, measureRectNow } from "@/motion/measureRect";
 
 import { keyedRows } from "./dragRows";
@@ -37,9 +38,6 @@ import { selectToHereIn } from "./selectToHere";
 import { currentSelection, dragSelectBegan, touchBegan } from "./selection";
 import { selectionChromeEdges } from "./selectionChromeEdges";
 import type { ListSelection } from "./useListSelection";
-
-/** How far the finger travels before a press on a row becomes a drag-select (a tap stays a tap). */
-const DRAG_SLOP = 8;
 
 export interface DragSelectOptions<T> {
   readonly list: RefObject<LegendListRef | null>;
@@ -85,9 +83,8 @@ export interface DragSelectOptions<T> {
  * starts, so a heading wrapped at large text moves the top zone down). The list's frame is the
  * view given [frameRef].
  *
- * The list itself doesn't scroll by touch while selecting (`scrollEnabled` false): only through
- * the A–Z spine and this auto-scroll (with a search active, no spine: the edges only), and a pull
- * down never reveals a find field ([scrollFloor]). The row under the finger keeps no press: the
+ * Moving before the hold scrolls normally. Once the hold wins, only the edges auto-scroll.
+ * The row under the finger keeps no press: the
  * gesture cancels its touch as it starts (`cancelsJSResponder`), and a tap that still arrives from
  * the drag's finger is dropped (`dragSelectBegan`). Unchecking every row ends selection mode only
  * when the finger lifts.
@@ -302,7 +299,9 @@ export function useDragSelect<T>({
       () => ({
         enabled: selection.selecting,
         runOnJS: true,
-        minDistance: DRAG_SLOP,
+        activateAfterLongPress: 350,
+        // As on a reorder handle, distance must never activate the pan during the hold.
+        minDistance: handleHold.minDistance,
         // The row under the finger loses its press (no highlight, no tap on lift) as the drag starts.
         cancelsJSResponder: true,
         onBegin: () => touchBegan(),
@@ -348,7 +347,6 @@ export function useDragSelect<T>({
     frameRef,
     onLayout,
     onHeaderLayout,
-    scrollEnabled: !selection.selecting,
     selectTo,
     selectToLabel: strings.library.selectToHere,
   };
