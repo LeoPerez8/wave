@@ -90,7 +90,7 @@ const run = (before: Effect.Effect<void>): Promise<void> => {
 export const runReleasesForYou = (): Promise<void> => run(Effect.void);
 
 /** Runs the lookup if due once Home has settled: each focus of Home. */
-export const refreshReleasesForYou = (): void => {
+const refreshReleasesForYou = (): void => {
   void run(homeTurnOf(settledTurnEffect).pipe(namedWork("New releases for you")));
 };
 

@@ -278,7 +278,7 @@ export const cardMosaic = (playlist: SmartPlaylist): readonly string[] =>
   playlistMosaic(playlist.songs.map((entry) => coverOf(entry, true)));
 
 /** Home's cards for [playlists]: those with songs (Core's `madeForYouHomeCards`). */
-export const madeForYouCards = (playlists: readonly SmartPlaylist[]): readonly MadeForYouCard[] =>
+const madeForYouCards = (playlists: readonly SmartPlaylist[]): readonly MadeForYouCard[] =>
   madeForYouHomeCards(playlists).map((playlist) => ({
     id: playlist.id,
     count: playlist.songs.length,

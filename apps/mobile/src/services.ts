@@ -3,7 +3,7 @@ import { readLookRows } from "@wave/core";
 import * as Effect from "effect/Effect";
 import { Storage } from "expo-sqlite/kv-store";
 
-import { Auto } from "@/auto/Auto";
+import { makeAuto, type Auto } from "@/auto/Auto";
 import { startAutoLyrics } from "@/auto/autoLyrics";
 import { startAutoResponder } from "@/auto/autoResponder";
 import { scheduleFollowCheck } from "@/home/followCheckTask";
@@ -33,17 +33,17 @@ export type ServicesStarter = "app" | "headless";
 /** Who started the app services in this JS runtime, once they are. */
 let startedBy: ServicesStarter | null = null;
 
+/** The `Auto` service, built once from the app's services on the car's first request (`makeAuto`). */
+let auto: Promise<Auto["Service"]> | null = null;
+
 /**
  * Answers one Auto request through the `Auto` service. What Auto shows when it
  * fails is the responder's call (`startAutoResponder`).
  */
-const answerAuto = (request: AutoRequest): Promise<unknown> =>
-  appRuntime.runPromise(
-    Effect.gen(function* () {
-      const auto = yield* Auto;
-      return yield* auto.answer(request);
-    }),
-  );
+const answerAuto = (request: AutoRequest): Promise<unknown> => {
+  auto ??= appRuntime.runPromise(makeAuto);
+  return auto.then((service) => appRuntime.runPromise(service.answer(request)));
+};
 
 /**
  * Stamps a synced preference the owner changed in the Library store, for the

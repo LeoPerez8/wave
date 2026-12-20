@@ -263,7 +263,7 @@ const releasesInput = (
       };
 
 /** Core's inputs from [sources] and [library]. */
-export const madeForYouInputs = (
+const madeForYouInputs = (
   sources: MadeForYouSources,
   library: MadeForYouLibrary,
 ): MadeForYouInputs<SongRow, NativeYtSong> => ({

@@ -15,7 +15,6 @@ import * as Player from "@/playback/Player";
 import * as Queue from "@/playback/Queue";
 import * as Spotify from "@/spotify/Spotify";
 import * as Stats from "@/stats/Stats";
-import * as Auto from "@/auto/Auto";
 import * as YtMusic from "@/ytmusic/YtMusic";
 import * as WaveSync from "@/sync/WaveSync";
 import { skipVoiceNotes, storeSkipVoiceNotes } from "@/settings/skipVoiceNotes";
@@ -52,7 +51,6 @@ export const appLayer = Layer.mergeAll(
   MagicQueue.layer,
   TasteProfile.layer,
   Stats.layer,
-  Auto.layer,
   WaveSync.layer,
   // Settings › Accounts, From Spotify and sharing on Spotify.
   Spotify.layer,
