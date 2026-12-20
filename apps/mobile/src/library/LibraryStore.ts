@@ -487,8 +487,13 @@ import {
 } from "@wave/client/db/fileDeletions";
 import {
   fixReplacementDuplicate,
+  mergeDuplicateGroups,
   selectDuplicateCheckFiles,
+  undoDuplicateMerges,
   type DuplicateFixToApply,
+  type DuplicateGroupToMerge,
+  type DuplicateGroupsMerged,
+  type MovedHistory,
 } from "@wave/client/db/replacementDuplicates";
 import {
   keepLyricsMiss,
@@ -523,6 +528,8 @@ import {
 import {
   selectKnownFiles,
   selectLibraryLookupSongs,
+  selectLibraryHealthSongs,
+  selectDuplicateCopyDetails,
   markVideoAlbumNotFound,
   selectPlayableSongs,
   selectPlayableSongIds,
@@ -797,6 +804,19 @@ export class LibraryStore extends Context.Service<
      * whether it has lyrics, for the whole-Library run.
      */
     readonly listLibraryLookupSongs: Effect.Effect<readonly LibraryLookupSong[], LibraryStoreError>;
+    /** Every Library file as Library health counts it (Core's `libraryHealth`). */
+    readonly listLibraryHealthSongs: Effect.Effect<
+      ReturnType<typeof selectLibraryHealthSongs>,
+      LibraryStoreError
+    >;
+    /** The Library files [ids] as Library health counts them: songs a Fix Songs run just wrote. */
+    readonly libraryHealthSongsWithIds: (
+      ids: readonly number[],
+    ) => Effect.Effect<ReturnType<typeof selectLibraryHealthSongs>, LibraryStoreError>;
+    /** The plays, star and playlists of the Tracks [ids]: a duplicate's copies. */
+    readonly duplicateCopyDetails: (
+      ids: readonly number[],
+    ) => Effect.Effect<ReturnType<typeof selectDuplicateCopyDetails>, LibraryStoreError>;
     /**
      * The songs whose genre tag has several values, with every value (the
      * Library files them under the first): what Genre mixes count.
@@ -1427,6 +1447,18 @@ export class LibraryStore extends Context.Service<
     readonly fixReplacementDuplicate: (
       fix: DuplicateFixToApply,
     ) => Effect.Effect<boolean, LibraryStoreError>;
+    /**
+     * Library Health's Keep the Best, before the trash request (`mergeDuplicateGroups`): each
+     * copy that goes hands its plays, star and playlist entries to the one that stays. A group
+     * changed since the page read it is left out. Nothing leaves the Library.
+     */
+    readonly mergeDuplicateGroups: (
+      groups: readonly DuplicateGroupToMerge[],
+    ) => Effect.Effect<DuplicateGroupsMerged, LibraryStoreError>;
+    /** Puts back what `mergeDuplicateGroups` moved, when Android kept the files. */
+    readonly undoDuplicateMerges: (
+      moved: readonly MovedHistory[],
+    ) => Effect.Effect<void, LibraryStoreError>;
     /** Records a play as it starts (Core's `PlayEvent`); returns its id, to update it as it goes on. */
     readonly recordPlay: (
       play: PlayEvent,
@@ -2566,6 +2598,14 @@ const make = Effect.gen(function* () {
 
     listLibraryLookupSongs: attempt("list songs to look up", (db) => selectLibraryLookupSongs(db)),
 
+    listLibraryHealthSongs: attempt("count Library health", (db) => selectLibraryHealthSongs(db)),
+
+    libraryHealthSongsWithIds: (ids) =>
+      attempt("count Library health again", (db) => selectLibraryHealthSongs(db, ids)),
+
+    duplicateCopyDetails: (ids) =>
+      attempt("read duplicate copies", (db) => selectDuplicateCopyDetails(db, ids)),
+
     listSongGenres: attempt("list song genres", (db) => selectSongGenres(db)),
 
     nowPlayingSong: (target) =>
@@ -3010,6 +3050,16 @@ const make = Effect.gen(function* () {
       writeAttempt("put a song left twice back to one", () =>
         fixReplacementDuplicate(db, splits, fix, Date.now()),
       ).pipe(Effect.tap((fixed) => Effect.sync(() => fixed && countedPlaysChanged()))),
+    mergeDuplicateGroups: (groups) =>
+      writeAttempt("merge duplicate copies", () =>
+        mergeDuplicateGroups(db, groups, Date.now()),
+      ).pipe(
+        Effect.tap((done) => Effect.sync(() => done.moved.length > 0 && countedPlaysChanged())),
+      ),
+    undoDuplicateMerges: (moved) =>
+      writeAttempt("undo the merge of duplicate copies", () =>
+        undoDuplicateMerges(db, moved, Date.now()),
+      ).pipe(Effect.tap(() => Effect.sync(() => moved.length > 0 && countedPlaysChanged()))),
 
     recordPlay: (play, overlapping, streamedSong) =>
       historyWrite(

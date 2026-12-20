@@ -17,6 +17,8 @@ import {
   deezerFollowUps,
   fixLookups,
   lookupsUnreachable,
+  unreachableServices,
+  fixServices,
   missingTags,
   lrclibCandidates,
   lrclibSearchUrl,
@@ -773,6 +775,21 @@ describe("lookupsUnreachable", () => {
 
   test("doesn't count files that couldn't be written: the services answered", () => {
     assert.equal(lookupsUnreachable([unwritable, unwritable, unwritable]), false);
+  });
+
+  test("names the services the lookups that stopped it couldn't reach", () => {
+    const lrclib = { kind: "failed", reason: "lookup", services: ["LRCLIB"] } as const;
+    const both = { kind: "failed", reason: "lookup", services: ["Deezer", "LRCLIB"] } as const;
+    assert.deepEqual(unreachableServices([updated(), lrclib, lrclib, lrclib]), ["LRCLIB"]);
+    assert.deepEqual(unreachableServices([lrclib, lrclib, both]), ["LRCLIB", "Deezer"]);
+    // A failure that doesn't say which service (an older outcome) names none.
+    assert.deepEqual(unreachableServices([offline, offline, offline]), []);
+  });
+
+  test("asks LRCLIB for missing lyrics and Deezer for the rest", () => {
+    assert.deepEqual(fixServices(indexed("No lyrics", false, "Rock")), ["LRCLIB"]);
+    assert.deepEqual(fixServices(indexed("No genre", true, null)), ["Deezer"]);
+    assert.deepEqual(fixServices(indexed("Neither", false, null)), ["LRCLIB", "Deezer"]);
   });
 });
 
