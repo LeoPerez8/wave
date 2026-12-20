@@ -126,6 +126,26 @@ describe("libraryHealth", () => {
     assert.equal(health.inOrder, 3);
   });
 
+  it("spares the copy Keep the Best would keep, not the group's first", () => {
+    const key = "album\u001fintro\u001f1.1";
+    // A comes first but has no cover; B (lossless) is the copy that stays.
+    const songs = [
+      song(1, { recordingKey: key, thumbPath: null }),
+      song(2, { recordingKey: key, path: "/music/2.flac" }),
+      song(3),
+    ];
+    const copies = new Map([
+      [1, copy(1)],
+      [2, copy(2, { path: "/music/2.flac" })],
+    ]);
+    const health = libraryHealth(songs, new Set(), copies);
+    assert.equal(bestCopy([copy(1), copy(2, { path: "/music/2.flac" })]).keep.id, 2);
+    assert.equal(health.total - health.inOrder, 1, "A is not in order, once; B is");
+    assert.equal(health.percent, 66);
+    // Before the copies are read, the group's first stands in for the copy that stays.
+    assert.equal(libraryHealth(songs).total - libraryHealth(songs).inOrder, 2);
+  });
+
   it("sends every online problem's songs to one Fix Songs run, each once", () => {
     const health = libraryHealth([
       song(1, { hasLyrics: false, genre: null }),

@@ -196,11 +196,13 @@ export const duplicateGroups = (songs: readonly HealthSong[]): DuplicateGroup[] 
 /**
  * Counts [songs]: per problem, the songs that have it (Fix Songs' own criteria, `songLacks`)
  * and those [marks] leave as they are (`healthMark`), which count as in order. A duplicate
- * group's copies count against the share in order, except the one that would stay.
+ * group's copies count against the share in order, except the one that would stay: Keep the
+ * Best's pick of [copies] (`bestCopy`), or the group's first while they aren't all read.
  */
 export const libraryHealth = (
   songs: readonly HealthSong[],
   marks: ReadonlySet<string> = new Set(),
+  copies?: ReadonlyMap<number, DuplicateCopy>,
 ): LibraryHealth => {
   const counts = {
     cover: { ids: [] as number[], left: [] as number[] },
@@ -209,17 +211,13 @@ export const libraryHealth = (
     place: { ids: [] as number[], left: [] as number[] },
     duplicates: { ids: [] as number[], left: [] as number[] },
   };
-  const unwell = new Set<number>();
   for (const song of songs) {
     const lacks = songLacks(song);
     for (const problem of ONLINE_PROBLEMS) {
       if (!lacks[problem as keyof typeof lacks]) continue;
       const count = counts[problem];
       if (marks.has(healthMark(problem, song))) count.left.push(song.id);
-      else {
-        count.ids.push(song.id);
-        unwell.add(song.id);
-      }
+      else count.ids.push(song.id);
     }
   }
   const byId = new Map(songs.map((song) => [song.id, song]));
@@ -232,16 +230,44 @@ export const libraryHealth = (
     }
     duplicates.push(group);
     counts.duplicates.ids.push(...group.ids);
-    for (const id of group.ids.slice(1)) unwell.add(id);
   }
-  const total = songs.length;
-  const inOrder = total - unwell.size;
+  return healthWithCopies(
+    { total: songs.length, inOrder: 0, percent: 0, counts, duplicates },
+    copies,
+  );
+};
+
+/** The copy of [group] that would stay: Keep the Best's pick of [copies], else its first. */
+const stayingCopy = (
+  group: DuplicateGroup,
+  copies: ReadonlyMap<number, DuplicateCopy> | undefined,
+): number | undefined => {
+  const read = group.ids.flatMap((id) => copies?.get(id) ?? []);
+  return read.length === group.ids.length && read.length > 0
+    ? bestCopy(read).keep.id
+    : group.ids[0];
+};
+
+/**
+ * [health]'s share in order, with each duplicate group sparing the copy that would stay of
+ * [copies] (`libraryHealth`): for a count made before its copies' plays and stars were read.
+ */
+export const healthWithCopies = (
+  health: LibraryHealth,
+  copies?: ReadonlyMap<number, DuplicateCopy>,
+): LibraryHealth => {
+  const unwell = new Set<number>();
+  for (const problem of ONLINE_PROBLEMS)
+    for (const id of health.counts[problem].ids) unwell.add(id);
+  for (const group of health.duplicates) {
+    const stays = stayingCopy(group, copies);
+    for (const id of group.ids) if (id !== stays) unwell.add(id);
+  }
+  const inOrder = health.total - unwell.size;
   return {
-    total,
+    ...health,
     inOrder,
-    percent: total === 0 ? 100 : Math.floor((inOrder * 100) / total),
-    counts,
-    duplicates,
+    percent: health.total === 0 ? 100 : Math.floor((inOrder * 100) / health.total),
   };
 };
 

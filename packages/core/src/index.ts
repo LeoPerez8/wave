@@ -4723,6 +4723,7 @@ export {
   freedBytes,
   NO_HEALTH_RUN,
   healthAfterChange,
+  healthWithCopies,
   healthAllInOrder,
   healthBarPercent,
   healthContext,

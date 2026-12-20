@@ -18,6 +18,7 @@ import {
   healthFixStarted,
   healthPatch,
   healthRunEnded,
+  healthWithCopies,
   libraryHealth,
   liveHealthMarks,
   markHealth,
@@ -189,16 +190,50 @@ const liveMarks = (files: readonly HealthFile[]): ReadonlySet<string> => {
   return live;
 };
 
+/** A duplicate copy of [file] as Keep the Best weighs it, with what the count read of it. */
+const healthCopy = (file: HealthFile, detail: CopyDetail | undefined): HealthCopy => ({
+  id: file.id,
+  path: file.path,
+  bitrateKbps: file.bitrateKbps,
+  sizeBytes: file.sizeBytes,
+  plays: detail?.plays ?? 0,
+  favorite: detail?.favorite ?? false,
+  playlists: detail?.playlists.map((p) => p.id) ?? [],
+  playlistNames: detail?.playlists.map((p) => p.name) ?? [],
+});
+
+/** The duplicate copies [rows] read, by id: what decides the copy each group spares. */
+const healthCopies = (files: readonly HealthFile[], rows: HealthRows): Map<number, HealthCopy> => {
+  const copies = new Map<number, HealthCopy>();
+  if (rows.copies.size === 0) return copies;
+  for (const file of files) {
+    const detail = rows.copies.get(file.id);
+    if (detail !== undefined) copies.set(file.id, healthCopy(file, detail));
+  }
+  return copies;
+};
+
+/** [files] counted with the marks standing and the copies [rows] read. */
+const countOf = (files: readonly HealthFile[], rows: HealthRows): LibraryHealth =>
+  libraryHealth(files, liveMarks(files), healthCopies(files, rows));
+
 /**
  * Counts [files] (or takes [health], which the canvas sets for states the snapshot lacks) and
- * reads what the lists show of them; the page shows them once read.
+ * reads what the lists show of them; the page shows them once read. The duplicates' copies,
+ * read then, decide which copy of each the share spares.
  */
 export const showHealthOf = async (
   files: readonly HealthFile[],
-  health: LibraryHealth = libraryHealth(files, liveMarks(files)),
+  health?: LibraryHealth,
 ): Promise<void> => {
-  const rows = await readRows(health, files);
-  countState.set({ status: "ready", files, health, rows });
+  const counted = health ?? libraryHealth(files, liveMarks(files));
+  const rows = await readRows(counted, files);
+  countState.set({
+    status: "ready",
+    files,
+    health: health ?? healthWithCopies(counted, healthCopies(files, rows)),
+    rows,
+  });
 };
 
 /** Whether something changed the Library since the last count, which opening counts again. */
@@ -282,7 +317,7 @@ const patchNow = async (): Promise<void> => {
     const state = countState.get();
     if (state.status !== "ready") return;
     const files = healthPatch(state.files, fresh, ids);
-    countState.set({ ...state, files, health: libraryHealth(files, liveMarks(files)) });
+    countState.set({ ...state, files, health: countOf(files, state.rows) });
   } catch (error) {
     stale = true;
     appLog("warn", TAG, `Couldn't count songs a run wrote: ${String(error)}`);
@@ -380,7 +415,7 @@ const setMarks = (next: ReadonlySet<string>): void => {
   }
   const state = countState.get();
   if (state.status === "ready")
-    countState.set({ ...state, health: libraryHealth(state.files, liveMarks(state.files)) });
+    countState.set({ ...state, health: countOf(state.files, state.rows) });
 };
 
 /** Leave as is: [ids] stop counting for [problem], their files untouched. */
@@ -431,20 +466,7 @@ export const duplicateChoices = (
   return health.duplicates.flatMap((group) => {
     const copies = group.ids.flatMap((id): HealthCopy[] => {
       const file = files.get(id);
-      const detail = rows.copies.get(id);
-      if (file === undefined) return [];
-      return [
-        {
-          id,
-          path: file.path,
-          bitrateKbps: file.bitrateKbps,
-          sizeBytes: file.sizeBytes,
-          plays: detail?.plays ?? 0,
-          favorite: detail?.favorite ?? false,
-          playlists: detail?.playlists.map((p) => p.id) ?? [],
-          playlistNames: detail?.playlists.map((p) => p.name) ?? [],
-        },
-      ];
+      return file === undefined ? [] : [healthCopy(file, rows.copies.get(id))];
     });
     const first = files.get(group.ids[0] ?? -1);
     if (copies.length < 2 || first === undefined) return [];
@@ -530,7 +552,7 @@ const resolve = async (choices: readonly DuplicateChoice<HealthCopy>[]): Promise
     const state = countState.get();
     if (state.status === "ready") {
       const files = state.files.filter((file) => !gone.has(file.id));
-      countState.set({ ...state, files, health: libraryHealth(files, liveMarks(files)) });
+      countState.set({ ...state, files, health: countOf(files, state.rows) });
     }
     // The files are in Android's trash: their songs leave the Library (a scan would, too).
     await appRuntime

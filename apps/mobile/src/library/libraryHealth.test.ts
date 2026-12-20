@@ -314,6 +314,23 @@ const resolveAll = async (health: Awaited<ReturnType<typeof load>>["health"]) =>
   await settle();
 };
 
+test("the share spares the copy Keep the Best keeps, not the group's first", async () => {
+  // The MP3 comes first and has no cover; the FLAC stays.
+  const { health } = await load([
+    file(1, { thumbPath: null }),
+    pair()[1]!,
+    file(3, { hasLyrics: false }),
+  ]);
+  health.followLibraryHealth();
+  await settle();
+  const counted = ready(health).health;
+  assert.equal(counted.total - counted.inOrder, 2);
+  // Leave as Is counts again from memory, with the same copies.
+  health.leaveAsIs("lyrics", [3]);
+  const left = ready(health).health;
+  assert.equal(left.total - left.inOrder, 1);
+});
+
 test("Keep the Best merges first, then trashes the copies that go; allowed, they leave the Library", async () => {
   const { edges, health } = await load(pair());
   health.followLibraryHealth();
