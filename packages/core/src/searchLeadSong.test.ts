@@ -1,85 +1,49 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { searchLeadSong, searchSongGroups } from "./index.ts";
 
-import { searchLeadSong } from "./index.ts";
-
-const noLead = { song: null, foldsSongs: false };
-
-test("a lone song result that is the Top Result's own track shows once, as the lead", () => {
-  assert.deepEqual(
-    searchLeadSong({ filtered: false, top: "library:7", songs: ["library:7"], songTotal: 1 }),
-    { song: "library:7", foldsSongs: true },
-  );
+const hits = [
+  { id: "plain", timed: false },
+  { id: "synced", timed: true },
+];
+test("a phrase promotes the first timed hit over unrelated results", () => {
+  assert.equal(searchLeadSong("other", true, hits), "synced");
 });
 
-test("a lone song result that isn't the Top Result's track keeps the Songs group", () => {
-  assert.deepEqual(
-    searchLeadSong({ filtered: false, top: "library:7", songs: ["library:8"], songTotal: 1 }),
-    noLead,
-  );
+test("title and short queries keep their top result, as do equally good timed matches", () => {
+  assert.equal(searchLeadSong("plain", false, hits), "plain");
+  assert.equal(searchLeadSong("synced", true, [{ id: "other", timed: true }, ...hits]), "synced");
+  assert.equal(searchLeadSong(null, true, hits), "synced");
+  assert.equal(searchLeadSong("other", true, [{ id: "plain", timed: false }]), "other");
 });
 
-test("several song results keep the Songs group", () => {
-  assert.deepEqual(
-    searchLeadSong({
-      filtered: false,
-      top: "library:7",
-      songs: ["library:7", "yt:abc"],
-      songTotal: 2,
-    }),
-    noLead,
-  );
-});
-
-test("a Songs group that lists one of more songs (capped) isn't a lone song", () => {
-  assert.deepEqual(
-    searchLeadSong({ filtered: false, top: "library:7", songs: ["library:7"], songTotal: 3 }),
-    noLead,
-  );
-});
-
-test("filtered searches keep the full list", () => {
-  assert.deepEqual(
-    searchLeadSong({ filtered: true, top: "library:7", songs: ["library:7"], songTotal: 1 }),
-    noLead,
-  );
-});
-
-test("a Top Result that isn't a song leads nothing", () => {
-  assert.deepEqual(
-    searchLeadSong({ filtered: false, top: null, songs: ["library:7"], songTotal: 1 }),
-    noLead,
-  );
-});
-
-test("late songs don't take the lead from under the finger: the held lead stays, Songs shows", () => {
-  const shown = {
-    filtered: false,
-    top: "library:7",
-    songs: ["library:7", "yt:abc", "yt:def"],
-    songTotal: 3,
+test("only current phrase matches leave Songs, and the cap counts unseen tracks", () => {
+  const input = {
+    sections: [],
+    phrase: true,
+    current: true,
+    matches: ["a", "b"],
+    lead: "a",
+    songs: ["a", "b", "c"],
+    covers: [],
+    total: 10,
+    identity: (id: string) => id,
   };
-  assert.deepEqual(searchLeadSong(shown, "library:7"), { song: "library:7", foldsSongs: false });
-});
-
-test("a held lead that is still the only song keeps the Songs group folded", () => {
+  assert.deepEqual(searchSongGroups(input), {
+    remaining: ["c"],
+    covers: [],
+    total: 8,
+    selectable: ["a", "c"],
+  });
+  assert.equal(searchSongGroups({ ...input, current: false }).total, 9);
+  assert.equal(searchSongGroups({ ...input, phrase: false }).total, 9);
   assert.deepEqual(
-    searchLeadSong(
-      { filtered: false, top: "library:7", songs: ["library:7"], songTotal: 1 },
-      "library:7",
-    ),
-    { song: "library:7", foldsSongs: true },
+    searchSongGroups({ ...input, lead: null, sections: ["songs", "lyrics"] }).selectable,
+    ["c"],
   );
-});
-
-test("a held lead goes once the Top Result is another track, or pills filter", () => {
-  const songs = ["library:7", "yt:abc"];
-  assert.deepEqual(
-    searchLeadSong({ filtered: false, top: "yt:abc", songs, songTotal: 2 }, "library:7"),
-    noLead,
-  );
-  assert.deepEqual(
-    searchLeadSong({ filtered: true, top: "library:7", songs, songTotal: 2 }, "library:7"),
-    noLead,
-  );
+  assert.deepEqual(searchSongGroups({ ...input, lead: null, sections: ["songs"] }).selectable, [
+    "a",
+    "b",
+    "c",
+  ]);
 });

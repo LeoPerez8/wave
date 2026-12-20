@@ -114,7 +114,7 @@ export const libraryEn = {
   /** A selection's length when a song's is unknown ("at least 31 min"); Core's `selectionHeading`. */
   atLeast: (length: string): string => `at least ${length}`,
   /** Selection mode's heading (Core's `selectionHeading`): "8 selected · 31 min". */
-  countLength: (count: string, length: string): string => `${count} · ${length}`,
+  countLength: (count: string, length: string): string => `${count} ·\u00a0${length}`,
   /** The heading as TalkBack reads it: "8 selected, 31 minutes". */
   countLengthSpoken: (count: string, length: string): string => `${count}, ${length}`,
   disc: (disc: number): string => `Disc ${n(disc)}`,
@@ -209,6 +209,8 @@ export const libraryEn = {
   compactTitleHint: "Goes back to the top",
   /** Selection mode's header and bar. */
   selected: (count: number): string => `${n(count)} selected`,
+  /** A song row's TalkBack action while selecting: checks from the last checked row to it. */
+  selectToHere: "Select to here",
   /** Counts of a kind ("3 albums"): list heads, and selection mode when it isn't songs. */
   kindCounts: {
     album: (count: number): string =>
@@ -226,6 +228,8 @@ export const libraryEn = {
       plural("en", count, { one: `${n(count)} item`, other: `${n(count)} items` }),
   },
   selectAll: "Select All",
+  /** Selection mode's header button checking every row, short so the count beside it fits. */
+  selectAllShort: "All",
   done: "Done",
   selectionActions: "Selection actions",
   more: "More",

@@ -57,9 +57,30 @@ const laned = fixture("wave-merge-lane-", async (dir) => {
   writeFileSync(`${dir}/pnpm-calls`, "");
 });
 
+/** Pushes a ticket branch from the given base that writes the given files. */
+const pushTicket = async (
+  main: string,
+  branch: string,
+  files: Record<string, string>,
+  base = "origin/main",
+) => {
+  await git(main, "switch", "-q", "-c", branch, base);
+  for (const [path, text] of Object.entries(files)) writeFileSync(`${main}/${path}`, text);
+  await git(main, "add", ".");
+  await git(main, "commit", "-q", "-m", branch);
+  await git(main, "push", "-q", "origin", branch);
+  await git(main, "switch", "-q", "--detach");
+};
+
+// Reuse the first push and its remote refs. Each merge still runs against a private copy.
+const ticketed = fixture("wave-merge-ticket-", async (dir) => {
+  copyTree(await laned(), dir);
+  await pushTicket(`${dir}/main`, "feat/1-a", { "packages/core/a.ts": "export const a = 2;\n" });
+});
+
 /** A main checkout cloned from its own origin, with the integration branch `feat/9-int` in lane-1. */
-const setup = async ({ takeLane = true } = {}) => {
-  const dir = await (takeLane ? laned() : bare());
+const setup = async (makeRepo = laned) => {
+  const dir = await makeRepo();
   const main = `${dir}/main`;
   const lane = `${dir}/w/lane-1`;
   /** The pnpm calls since the last look, as "<folder> <args>". */
@@ -68,100 +89,18 @@ const setup = async ({ takeLane = true } = {}) => {
     writeFileSync(`${dir}/pnpm-calls`, "");
     return lines;
   };
-  /** Pushes a ticket branch from the given base that writes the given files. */
-  const ticket = async (branch: string, files: Record<string, string>, base = "origin/main") => {
-    await git(main, "switch", "-q", "-c", branch, base);
-    for (const [path, text] of Object.entries(files)) writeFileSync(`${main}/${path}`, text);
-    await git(main, "add", ".");
-    await git(main, "commit", "-q", "-m", branch);
-    await git(main, "push", "-q", "origin", branch);
-    await git(main, "switch", "-q", "--detach");
-  };
-  const merge = (branch: string, spec = false) =>
-    bash(
-      dir,
-      "merge-ticket.sh",
-      ...(spec ? [] : ["--non-spec"]),
-      branch,
-      "feat/9-int",
-      `Merge ${branch}`,
-    );
-  const record = (command: string, ...args: string[]) =>
-    bash(dir, "spec-owner.sh", command, "feat/9-int", ...args);
+  const ticket = (branch: string, files: Record<string, string>, base?: string) =>
+    pushTicket(main, branch, files, base);
+  const merge = (branch: string) =>
+    bash(dir, "merge-ticket.sh", branch, "feat/9-int", `Merge ${branch}`);
   const worktrees = async () =>
     (await git(main, "worktree", "list", "--porcelain")).split("\n\n").length;
-  return { main, lane, ticket, merge, record, pnpmCalls, worktrees };
+  return { main, lane, ticket, merge, pnpmCalls, worktrees };
 };
 
 describe("merge-ticket.sh", { concurrency: true }, () => {
-  it("requires a named delegate and its reported commit before merging a spec ticket", async () => {
-    const { lane, ticket, merge, record, pnpmCalls } = await setup();
-    const branch = "feat/1-a";
-    await ticket(branch, { "packages/core/a.ts": "export const a = 2;\n" });
-    const before = await git(lane, "rev-parse", "HEAD");
-    const sha = await git(lane, "rev-parse", branch);
-    assert.equal((await merge(branch, true)).status, 64);
-    assert.equal((await record("start", "lead")).status, 0);
-    assert.equal((await record("assign", branch, "lead")).status, 64);
-    assert.equal((await record("assign", branch, "worker")).status, 0);
-    assert.equal((await merge(branch, true)).status, 64);
-    assert.equal((await record("report", branch, "worker", before)).status, 0);
-    assert.equal((await merge(branch, true)).status, 64);
-    assert.equal(await git(lane, "rev-parse", "HEAD"), before);
-    assert.deepEqual(pnpmCalls(), []);
-    assert.equal((await record("report", branch, "worker", sha)).status, 0);
-    const result = await merge(branch, true);
-    assert.equal(result.status, 0, result.stderr);
-  });
-
-  it("keeps running work across handoff, but requires the new coordinator to confirm the delegate", async () => {
-    const { lane, ticket, merge, record } = await setup();
-    const branch = "feat/1-a";
-    await ticket(branch, { "packages/core/b.ts": "export const b = 2;\n" });
-    const sha = await git(lane, "rev-parse", branch);
-    assert.equal((await record("start", "lead")).status, 0);
-    assert.equal((await record("assign", branch, "qa")).status, 0);
-    assert.equal((await record("report", branch, "qa", sha)).status, 0);
-    assert.equal((await record("assign", "fix/9-review", "running")).status, 0);
-    const handoff = await record("start", "next");
-    assert.match(handoff.stdout, /fix\/9-review.*running/);
-    assert.match(handoff.stdout, new RegExp(`qa.*${sha}`));
-    assert.equal((await merge(branch, true)).status, 64);
-    assert.equal((await merge(branch)).status, 64);
-    assert.equal((await record("assign", branch, "replacement")).status, 0);
-    assert.equal((await record("report", branch, "qa", sha)).status, 64);
-    assert.equal((await record("report", branch, "replacement", sha)).status, 0);
-    // A new run of the same coordinator must also reconcile its handoff.
-    assert.equal((await record("start", "next")).status, 0);
-    assert.equal((await merge(branch, true)).status, 64);
-    assert.equal((await record("assign", branch, "replacement")).status, 0);
-    assert.equal((await record("report", branch, "replacement", sha)).status, 0);
-    writeFileSync(`${lane}/typecheck-fails`, "");
-    assert.equal((await merge(branch, true)).status, 1);
-    assert.equal((await record("check", branch, sha)).status, 0);
-  });
-
-  it("records an explicit user exception for just one branch and treats the reason as data", async () => {
-    const { main, lane, ticket, record, merge } = await setup();
-    const branch = "fix/9-review";
-    await ticket(branch, { "packages/core/b.ts": "export const b = 2;\n" });
-    const sha = await git(lane, "rev-parse", branch);
-    assert.equal((await record("start", "lead")).status, 0);
-    assert.equal((await record("direct", branch, " ")).status, 64);
-    const reason = "Owner asked me to fix $(touch unexpected) in the review";
-    assert.equal((await record("direct", branch, reason)).status, 0);
-    assert.equal((await record("report", branch, "lead", sha)).status, 0);
-    assert.ok((await record("list")).stdout.includes(reason));
-    assert.equal((await record("check", "fix/9-other", sha)).status, 64);
-    const result = await merge(branch, true);
-    assert.equal(result.status, 0, result.stderr);
-    assert.equal(await git(main, "status", "--porcelain"), "");
-    assert.equal(await git(lane, "status", "--porcelain"), "");
-  });
-
   it("merges in the integration lane, typechecks the touched packages and pushes, with no worktree", async () => {
-    const { main, lane, ticket, merge, pnpmCalls, worktrees } = await setup();
-    await ticket("feat/1-a", { "packages/core/a.ts": "export const a = 2;\n" });
+    const { main, lane, merge, pnpmCalls, worktrees } = await setup(ticketed);
     const count = await worktrees();
 
     const { status, stderr } = await merge("feat/1-a");
@@ -185,8 +124,7 @@ describe("merge-ticket.sh", { concurrency: true }, () => {
   });
 
   it("lands two merges started together, one after the other", async () => {
-    const { main, ticket, merge } = await setup();
-    await ticket("feat/1-a", { "packages/core/a.ts": "export const a = 2;\n" });
+    const { main, ticket, merge } = await setup(ticketed);
     await ticket("feat/2-b", { "packages/core/b.ts": "export const b = 2;\n" });
 
     const results = await Promise.all([merge("feat/1-a"), merge("feat/2-b")]);
@@ -201,16 +139,10 @@ describe("merge-ticket.sh", { concurrency: true }, () => {
   });
 
   it("starts a dependent ticket from the integration tip after its blocker lands", async () => {
-    const { main, lane, ticket, merge, record } = await setup();
-    assert.equal((await record("start", "coordinator")).status, 0);
-    assert.equal((await record("assign", "feat/1-a", "first")).status, 0);
-    await ticket("feat/1-a", { "packages/core/a.ts": "export const a = 2;\n" });
-    const first = await git(main, "rev-parse", "feat/1-a");
-    assert.equal((await record("report", "feat/1-a", "first", first)).status, 0);
-    assert.equal((await merge("feat/1-a", true)).status, 0);
+    const { main, lane, ticket, merge } = await setup(ticketed);
+    assert.equal((await merge("feat/1-a")).status, 0);
     await git(main, "fetch", "-q", "origin");
 
-    assert.equal((await record("assign", "feat/2-b", "second")).status, 0);
     await ticket(
       "feat/2-b",
       { "packages/core/b.ts": "export const b = 2;\n" },
@@ -218,9 +150,7 @@ describe("merge-ticket.sh", { concurrency: true }, () => {
     );
     const dependentBase = await git(main, "rev-parse", "feat/2-b^");
     assert.equal(dependentBase, await git(main, "rev-parse", "origin/feat/9-int"));
-    const second = await git(main, "rev-parse", "feat/2-b");
-    assert.equal((await record("report", "feat/2-b", "second", second)).status, 0);
-    assert.equal((await merge("feat/2-b", true)).status, 0);
+    assert.equal((await merge("feat/2-b")).status, 0);
 
     const integrated = await git(lane, "rev-parse", "HEAD");
     await git(main, "fetch", "-q", "origin");
@@ -240,8 +170,7 @@ describe("merge-ticket.sh", { concurrency: true }, () => {
   });
 
   it("leaves the lane as it was and pushes nothing on a conflict", async () => {
-    const { main, lane, ticket, merge, pnpmCalls } = await setup();
-    await ticket("feat/1-a", { "packages/core/a.ts": "export const a = 2;\n" });
+    const { main, lane, ticket, merge, pnpmCalls } = await setup(ticketed);
     await ticket("feat/2-b", { "packages/core/a.ts": "export const a = 3;\n" });
     assert.equal((await merge("feat/1-a")).status, 0);
     const head = await git(lane, "rev-parse", "HEAD");
@@ -258,8 +187,7 @@ describe("merge-ticket.sh", { concurrency: true }, () => {
   });
 
   it("undoes the merge and pushes nothing when the typecheck fails", async () => {
-    const { main, lane, ticket, merge } = await setup();
-    await ticket("feat/1-a", { "packages/core/a.ts": "export const a = 2;\n" });
+    const { main, lane, merge } = await setup(ticketed);
     const head = await git(lane, "rev-parse", "HEAD");
     writeFileSync(`${lane}/typecheck-fails`, "");
 
@@ -269,7 +197,7 @@ describe("merge-ticket.sh", { concurrency: true }, () => {
   });
 
   it("asks for a lane when none has the integration branch checked out", async () => {
-    const { ticket, merge, worktrees } = await setup({ takeLane: false });
+    const { ticket, merge, worktrees } = await setup(bare);
     await ticket("feat/1-a", { "packages/core/a.ts": "export const a = 2;\n" });
     const { status, stderr } = await merge("feat/1-a");
     assert.equal(status, 64);

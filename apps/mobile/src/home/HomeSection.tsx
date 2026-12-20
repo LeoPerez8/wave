@@ -1118,6 +1118,7 @@ const INERT_HOME_SELECTION: HomeSelection = {
   start: () => undefined,
   toggle: () => undefined,
   end: () => undefined,
+  set: () => undefined,
   show: () => undefined,
   hide: () => undefined,
 };

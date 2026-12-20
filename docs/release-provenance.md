@@ -130,7 +130,29 @@ sealed record:
   (`publish-release.sh`, `PROVENANCE_FILE`), next to `wave-<version>.apk`. This is the durable
   copy.
 
-The over-the-air update is published only when `release-gate.ts verify-update` matches the
+On a versioned push to main, the Android job uploads its export and digest before Gradle.
+The read-only bundle gate checks the same source, scan, checks, native tests and notes as
+APK admission, plus the ti tag, runtime key and export digest. Only then does the ti
+Environment open for notes and a signed bundle. It checks the tag and downloaded bytes
+again. A missing early export falls back to publication after APK admission. A bundle
+alone never qualifies as a promotion or rollback target.
+
+The ti publishers and phone rollback share Actions concurrency group `rollback-ti`.
+Before changing the runtime pointer, the publisher saves it and the channel history in
+`updates/ti/publication.json` with the workflow run ID and export digest. A later run
+supersedes older writers. The APK job checks ownership, runtime and digest before moving
+the rolling build and confirms the bundle after publishing the signed APK metadata. Only then can
+pruning remove old files. The caller runs cleanup even when cancellation skips the APK workflow. A failed build
+restores both bundle and APK pointers and the previous history. A retry of that same
+run and export can use the full verified publication path unless superseded. If
+cleanup is interrupted the next writer recovers first. Withdrawal stops further downloads through the manifest. It cannot recall notes or
+copies already on phones. Restoring an older pointer alone does not move those phones
+back. Run **Roll back an update** for the last sealed version on the same runtime to
+publish it with a fresh signature, ID and timestamp. If interrupted, retry the rollback.
+The withdrawal marker stays until the signed update is published, so the restored
+pointer cannot make the retry fail as already current.
+
+For tags and the fallback path, the over-the-air update is published only when `release-gate.ts verify-update` matches the
 downloaded update folder to `updateSha256`. A mismatch or an empty digest skips the update and
 leaves the GitHub Release as published, like the other post-release steps.
 

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { threadMs } from "./threadTime.ts";
 import { describe, test } from "node:test";
 
 import {
@@ -130,14 +131,14 @@ describe("downloading a playlist's YT Music entries", () => {
       queued(recording("alt0", 0, "Song")),
     ];
 
-    const started = performance.now();
+    const started = threadMs();
     const before = ytPlaylistDownload(playlist, { inLibrary: nothingInLibrary, jobs: journal });
     const after = ytPlaylistDownload(playlist, {
       inLibrary: nothingInLibrary,
       jobs: [...journal, ...songs.map(queued)],
     });
     // Generous for CI; the playlist screen decides its Download button with it on every open.
-    assert.ok(performance.now() - started < 2000);
+    assert.ok(threadMs() - started < 2000);
 
     assert.equal(before.toDownload.length, 2000);
     assert.deepEqual(

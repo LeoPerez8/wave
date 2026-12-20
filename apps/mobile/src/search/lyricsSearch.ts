@@ -32,8 +32,9 @@ export type LocalLyricsHit =
       readonly timeMs: number | null;
     };
 
-/** One read's matches, before they meet the Library's rows and what Songs already shows. */
+/** One read's matches, before they meet the Library's rows. */
 type LyricsAnswer = {
+  readonly query: string;
   readonly library: readonly {
     readonly trackId: number;
     readonly line: string;
@@ -49,7 +50,7 @@ const lazily = <A>(build: () => A): (() => A) => {
   let built: { readonly value: A } | null = null;
   return () => (built ??= { value: build() }).value;
 };
-const NO_ANSWER: LyricsAnswer = { library: [], stream: [] };
+const NO_ANSWER: LyricsAnswer = { query: "", library: [], stream: [] };
 
 /** Reads the word index for [query] and lets Core choose each hit's line and ranges. */
 const readLyrics = (query: string): Promise<LyricsAnswer> =>
@@ -87,7 +88,7 @@ const readLyrics = (query: string): Promise<LyricsAnswer> =>
             timeMs: match.timeMs,
           });
       }
-      return { library, stream };
+      return { query, library, stream };
     }),
   );
 
@@ -99,8 +100,11 @@ const readLyrics = (query: string): Promise<LyricsAnswer> =>
 export const useLocalLyricsSearch = (
   query: string,
   songs: readonly SongRow[],
-  skipIds: ReadonlySet<number>,
-): { readonly hits: readonly LocalLyricsHit[]; readonly submit: (query: string) => void } => {
+): {
+  readonly current: boolean;
+  readonly hits: readonly LocalLyricsHit[];
+  readonly submit: (query: string) => void;
+} => {
   const empty = query.trim() === "";
   // A scan's index work bumps the version every 350 ms. An empty field has nothing to read
   // again, so it doesn't follow the version and Search doesn't render for it (#1438).
@@ -136,7 +140,6 @@ export const useLocalLyricsSearch = (
     if (answer.library.length === 0 && answer.stream.length === 0) return EMPTY;
     const found: LocalLyricsHit[] = [];
     for (const hit of answer.library) {
-      if (skipIds.has(hit.trackId)) continue;
       const song = songsById().get(hit.trackId);
       if (song !== undefined)
         found.push({
@@ -149,7 +152,11 @@ export const useLocalLyricsSearch = (
     }
     found.push(...answer.stream);
     return found;
-  }, [answer, songsById, skipIds]);
+  }, [answer, songsById]);
 
-  return { hits: empty ? EMPTY : hits, submit: queries.submit };
+  return {
+    current: answer.query === query.trim(),
+    hits: empty ? EMPTY : hits,
+    submit: queries.submit,
+  };
 };

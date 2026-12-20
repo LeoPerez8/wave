@@ -719,8 +719,7 @@ export {
 } from "./tabBar.ts";
 export type { TabBar, TabBarEdit, TabBarTab } from "./tabBar.ts";
 export { searchKeyRow } from "./searchKey.ts";
-export { searchLeadSong } from "./searchLeadSong.ts";
-export type { SearchLead, SearchLeadInput } from "./searchLeadSong.ts";
+export { searchLeadSong, searchSongGroups } from "./searchLeadSong.ts";
 export type { SearchKeyInput, SearchKeyRowKind } from "./searchKey.ts";
 export { acceptedLanguages, catalogueOf, resolveAppLanguage } from "./localisation.ts";
 export type { AppLanguage, Catalogue, CatalogueVariants, Device } from "./localisation.ts";
@@ -1111,6 +1110,26 @@ export {
   withSelectedKept,
 } from "./selection.ts";
 export type { Selection } from "./selection.ts";
+export {
+  coveredEdges,
+  dragSelectTo,
+  edgeScrollSpeed,
+  endDragSelect,
+  selectToHere,
+  startDragSelect,
+  type DragSelect,
+  type DragStep,
+  type EdgeScroll,
+  type SelectionChromeEdges,
+  type SelectToHere,
+} from "./dragSelect.ts";
+export {
+  playlistPresence,
+  playlistPresenceLine,
+  type PlaylistMark,
+  type PlaylistMarkCell,
+  type PlaylistPresence,
+} from "./playlistPresence.ts";
 export { shownTiles, type ShownTiles } from "./shownTiles.ts";
 export { groupSongs } from "./groupSongs.ts";
 export { selectionEntries, type MatchedTrack } from "./selectionEntries.ts";

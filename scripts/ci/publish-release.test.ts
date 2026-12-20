@@ -220,7 +220,7 @@ describe("the release jobs", () => {
     assert.match(steps[prepare]!, /SOURCE_DIRECTIONS_FILE=.*>> "\$GITHUB_ENV"/);
   });
 
-  it("publish updates only after the GitHub Release exists, each app its own", () => {
+  it("gate APK and fallback publication on each app’s GitHub Release", () => {
     const after = {
       "mobile.yml": [
         "Move the latest build",
@@ -229,16 +229,27 @@ describe("the release jobs", () => {
         "Fetch the over-the-air update",
         "Check the update against the gate's record",
         "Publish the over-the-air update",
+        "Confirm the pending bundle only after attaching the sealed APK",
       ],
       "desktop.yml": ["Publish the desktop update"],
     };
     for (const [file, expected] of Object.entries(after)) {
       const workflow = readFileSync(repoFile(`.github/workflows/${file}`), "utf8");
       const afterRelease = workflow.slice(workflow.indexOf("- name: Publish the release\n"));
-      const steps = afterRelease.split(/\n(?= {6}- )/).slice(1);
+      const steps = afterRelease
+        .split(/\n  [\w-]+:\n/)[0]!
+        .split(/\n(?= {6}- )/)
+        .slice(1);
       const names = steps.map((step) => /name: (.*)/.exec(step)?.[1] ?? "");
       assert.deepEqual(names, expected, file);
       for (const [index, step] of steps.entries()) {
+        if (names[index]?.startsWith("Confirm the pending bundle")) {
+          assert.match(
+            step,
+            /URL: .*steps\.published\.outputs\.url[^]*test -n "\$URL"[^]*ti-publication.ts finish/,
+          );
+          continue;
+        }
         assert.match(step, /if: .*steps\.published\.outputs\.url != ''/, names[index]);
       }
     }

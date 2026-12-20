@@ -2,7 +2,7 @@
 
 Read `docs/spec.md` first: it holds the product decisions and the glossary. Work is tracked on
 GitHub (`docs/agents/issue-tracker.md`); pick tickets whose blockers are closed. A spec is built
-with the `implement-spec` skill (`.agents/skills/implement-spec/SKILL.md`). Use it also when a request to implement multiple tickets ships them in one release. Keep separate releases independent.
+with the `implement-spec` skill (`.agents/skills/implement-spec/SKILL.md`). Review and ship each spec in one PR. Use the same workflow for tickets explicitly grouped into one release. Keep independent releases separate.
 
 This file is the one set of instructions for every agent harness: Codex reads it as is, Claude
 Code through `CLAUDE.md` and Gemini CLI through `.gemini/settings.json`. Skills live in
@@ -50,15 +50,11 @@ Code through `CLAUDE.md` and Gemini CLI through `.gemini/settings.json`. Skills 
 
 ## Agent runs
 
-- In `implement-spec`, the coordinator plans, reviews, integrates and delivers. Before ticket work
-  starts or resumes, including after a provider change, check live jobs and record a named
-  subagent for each implementation, measurement, QA run and fix with `scripts/spec-owner.sh`.
-  Preserve running jobs, lanes and partial results. Reassign interrupted work in place. A missing
-  worker, a quota limit or a handoff never transfers the work to the coordinator. Only an explicit
-  user instruction can assign it directly. See the skill for the handoff and merge checks.
+- In `implement-spec`, the coordinator plans, reviews, integrates and delivers. Delegate
+  implementation, measurements, QA, conflict resolution and fixes to subagents.
 - Work in a lane: `scripts/lane.sh take <branch> [<base>]` prints a permanent worktree under
-  `C:/w` with its own install, and `scripts/lane.sh release <lane>` frees it once the branch has
-  merged. With 8 lanes taken, `take` opens a 9th and more (12 at most) only while the machine has
+  `C:/w` with its own install, and `scripts/lane.sh release <lane> <branch>` frees it once the
+  branch has merged; it refuses a lane now on another branch or holding unpushed work. With 8 lanes taken, `take` opens a 9th and more (12 at most) only while the machine has
   room, and otherwise says which reading stopped it: wait or ask the owner, never get around it.
   `take` records your session as the lane's holder and reuses only an empty lane (holder gone or
   branch merged, nothing unpushed); `scripts/lane.sh list` shows each lane active, parked or

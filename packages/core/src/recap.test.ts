@@ -1,9 +1,6 @@
-// Recaps go by the phone's local calendar: run in a zone away from UTC so a
-// UTC-bucketing bug shows up.
-process.env.TZ = "America/Sao_Paulo";
-
 import assert from "node:assert/strict";
-import { describe, test } from "node:test";
+import { describe, test as nodeTest } from "node:test";
+import { inSaoPaulo } from "./testRecapZone.ts";
 
 import {
   catalogueOf,
@@ -36,6 +33,9 @@ import {
   type PlayTotals,
   type RecapPeriod,
 } from "./index.ts";
+
+// Register here so node:test attributes the timing to this file.
+const test = (name: string, run: () => void | Promise<void>) => nodeTest(name, inSaoPaulo(run));
 
 const HOUR = 60 * 60 * 1000;
 /** A local time: month 1-12. */
@@ -201,17 +201,15 @@ describe("yearly Recaps", () => {
 });
 
 describe("recapToAnnounce", () => {
-  const october2026 = at(2026, 10, 18);
-
   test("Home announces the newest Recap until it's opened", () => {
-    const recaps = available(october2026, listened(at(2026, 9, 5), 3 * HOUR));
+    const recaps = available(at(2026, 10, 18), listened(at(2026, 9, 5), 3 * HOUR));
     assert.deepEqual(recapToAnnounce(recaps, []), { kind: "month", year: 2026, month: 9 });
     assert.equal(recapToAnnounce(recaps, ["2026-09"]), null);
   });
 
   test("an older Recap left unopened isn't announced once a newer one is out", () => {
     const recaps = available(
-      october2026,
+      at(2026, 10, 18),
       listened(at(2026, 8, 5), 3 * HOUR),
       listened(at(2026, 9, 5), 3 * HOUR),
     );

@@ -6,9 +6,10 @@ import {
   type LegendListRenderItemProps,
 } from "@legendapp/list/react-native";
 import { AnimatedLegendList } from "@legendapp/list/reanimated";
-import { Fragment, useCallback, useMemo } from "react";
-import type { ComponentProps, ReactNode, Ref } from "react";
+import { Fragment, createElement, isValidElement, useCallback, useMemo } from "react";
+import type { ComponentProps, ComponentType, ReactNode, Ref } from "react";
 import { useWindowDimensions, View } from "react-native";
+import { GestureDetector } from "react-native-gesture-handler";
 import Animated from "react-native-reanimated";
 
 import { AlphabetSpine } from "@/catalog/AlphabetSpine";
@@ -21,6 +22,8 @@ import type { Spine } from "@/library/useSpine";
 import { heldAnimatedListScroll, heldListScroll } from "@/motion/HeldScrollLock";
 import { useRenderCount } from "@/perf/perf";
 import { useRenderCost } from "@/lib/renderCost";
+import { SELECT_TO_HERE, withSelectToHere } from "@/selection/selectToHere";
+import type { useDragSelect } from "@/selection/useDragSelect";
 import { useStagedCount } from "@/lib/stagedCount";
 import { listMounts } from "@wave/core";
 
@@ -61,6 +64,11 @@ export type SongListProps<T> = Omit<
      * starts sooner. The footer waits for the last row.
      */
     readonly stagedRows?: boolean;
+    /**
+     * In selection mode, a swipe scrolls and a hold starts drag-select.
+     * Each selectable song row also offers TalkBack's "Select to here" then.
+     */
+    readonly dragSelect?: ReturnType<typeof useDragSelect<T>> | undefined;
   };
 
 /** A disc head's ⋯ button: a 48dp touch target, and the least height of the head's line. */
@@ -161,6 +169,8 @@ export function SongList<T>({
   lifted,
   extraData,
   stagedRows = false,
+  dragSelect,
+  ListHeaderComponent,
   ListFooterComponent,
   ...list
 }: SongListProps<T>) {
@@ -170,6 +180,35 @@ export function SongList<T>({
   useRenderCost("SongList");
   const { height: windowHeight, fontScale } = useWindowDimensions();
   const given = useStagedRows(data, stagedRows, windowHeight);
+  // TalkBack's drag-select: "Select to here" on each row the list can check, while selecting.
+  const selectToLabel =
+    dragSelect !== undefined && selection?.selecting === true
+      ? dragSelect.selectToLabel
+      : undefined;
+  const checkable = selection?.checkable;
+  const listedActions = useMemo(
+    () =>
+      selectToLabel === undefined
+        ? rowActions
+        : (item: T, index: number) =>
+            withSelectToHere(
+              rowActions?.(item, index) ?? [],
+              checkable?.(item) === false ? undefined : selectToLabel,
+            ),
+    [rowActions, selectToLabel, checkable],
+  );
+  const selectTo = dragSelect?.selectTo;
+  // Read apart from the hook's result: the lint takes every member of an object holding a ref for a ref.
+  const frameRef = dragSelect?.frameRef;
+  const onFrameLayout = dragSelect?.onLayout;
+  const onListedAction = useMemo(
+    () =>
+      selectTo === undefined
+        ? onRowAction
+        : (item: T, name: string) =>
+            name === SELECT_TO_HERE ? selectTo(item) : onRowAction?.(item, name),
+    [onRowAction, selectTo],
+  );
   const rows = useSongRows({
     data,
     keyExtractor,
@@ -180,8 +219,8 @@ export function SongList<T>({
     onSongSwipe,
     onSongRemove,
     selection,
-    rowActions,
-    onRowAction,
+    rowActions: listedActions,
+    onRowAction: onListedAction,
     decorateRow,
   });
   const { render, still, model, menu } = rows;
@@ -216,40 +255,65 @@ export function SongList<T>({
   const state = useMemo(() => ({ rows: rows.state, extraData }), [rows.state, extraData]);
   // Same props: the Reanimated list only drives its scroll view from the UI thread.
   const List = (animated ? AnimatedLegendList : LegendList) as typeof LegendList;
+  const listView = (
+    <List
+      // It stops scrolling while a long-pressed finger is held, in its scroll view (#1560).
+      renderScrollComponent={animated ? heldAnimatedListScroll : heldListScroll}
+      {...list}
+      data={given}
+      ListHeaderComponent={
+        dragSelect === undefined || ListHeaderComponent == null ? (
+          ListHeaderComponent
+        ) : (
+          // Drag-select finds the row under the finger below the header.
+          <View onLayout={dragSelect.onHeaderLayout}>
+            {isValidElement(ListHeaderComponent) ? (
+              ListHeaderComponent
+            ) : (
+              <HeaderOf component={ListHeaderComponent} />
+            )}
+          </View>
+        )
+      }
+      ListFooterComponent={given === data ? ListFooterComponent : null}
+      keyExtractor={keyExtractor}
+      renderItem={row}
+      extraData={state}
+      recycleItems
+      estimatedItemSize={grid.row}
+      getItemType={(item) => {
+        const entry = song(item);
+        if (entry === null) return `slot:${slotType?.(item) ?? "custom"}`;
+        if (isLead(entry)) return "leadSong";
+        // A one-line row recycles only into another, so a recycled row keeps its height.
+        const { recycleType, oneLine } = model.shape(entry.source, entry.state);
+        return oneLine ? `${recycleType}:oneLine` : recycleType;
+      }}
+      getFixedItemSize={(item, index) => {
+        const entry = song(item);
+        return entry === null
+          ? slotSize === undefined
+            ? grid.row
+            : slotSize(item)
+          : entry.source.kind === "discHeader"
+            ? discHeadHeight(index, fontScale)
+            : isLead(entry)
+              ? undefined
+              : songRowHeight(model.shape(entry.source, entry.state).oneLine, fontScale);
+      }}
+    />
+  );
   return (
     <>
-      <List
-        // It stops scrolling while a long-pressed finger is held, in its scroll view (#1560).
-        renderScrollComponent={animated ? heldAnimatedListScroll : heldListScroll}
-        {...list}
-        data={given}
-        ListFooterComponent={given === data ? ListFooterComponent : null}
-        keyExtractor={keyExtractor}
-        renderItem={row}
-        extraData={state}
-        recycleItems
-        estimatedItemSize={grid.row}
-        getItemType={(item) => {
-          const entry = song(item);
-          if (entry === null) return `slot:${slotType?.(item) ?? "custom"}`;
-          if (isLead(entry)) return "leadSong";
-          // A one-line row recycles only into another, so a recycled row keeps its height.
-          const { recycleType, oneLine } = model.shape(entry.source, entry.state);
-          return oneLine ? `${recycleType}:oneLine` : recycleType;
-        }}
-        getFixedItemSize={(item, index) => {
-          const entry = song(item);
-          return entry === null
-            ? slotSize === undefined
-              ? grid.row
-              : slotSize(item)
-            : entry.source.kind === "discHeader"
-              ? discHeadHeight(index, fontScale)
-              : isLead(entry)
-                ? undefined
-                : songRowHeight(model.shape(entry.source, entry.state).oneLine, fontScale);
-        }}
-      />
+      {dragSelect === undefined ? (
+        listView
+      ) : (
+        <GestureDetector gesture={dragSelect.gesture}>
+          <View ref={frameRef} className="flex-1" collapsable={false} onLayout={onFrameLayout}>
+            {listView}
+          </View>
+        </GestureDetector>
+      )}
       {spine?.show && (
         <AlphabetSpine
           entries={spine.entries}
@@ -271,6 +335,11 @@ export function SongList<T>({
       )}
     </>
   );
+}
+
+/** A list header given as a component rather than an element. */
+function HeaderOf({ component }: { component: ComponentType }) {
+  return createElement(component);
 }
 
 /** How many of a song preview's rows mount in one frame: a row of Home's Favorites takes about 15 ms on the emulator. */
