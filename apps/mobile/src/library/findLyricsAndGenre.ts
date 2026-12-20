@@ -231,6 +231,9 @@ const unseenSummary = persistedSetting<LibraryLookupSummary | null>({
 });
 
 const reloadKey = "fixSongs.reload.v1";
+// A tiny commit flag is independent of the asynchronous queue payload. Cancel can
+// revoke it immediately even if Expo tears down JS before the next promise runs.
+const resumeKey = "fixSongs.resume.v1";
 interface SavedRun {
   paths: string[];
   results: Result[];
@@ -253,6 +256,7 @@ export const saveFixSongsForReload = async (): Promise<void> => {
     writing = reloadWrite;
     await writing;
   } while (writing !== reloadWrite);
+  if (fixRun === run && run.saving) Storage.setItemSync(resumeKey, "1");
 };
 
 // Serialize changes so an older save cannot overtake a newer one or a cancellation.
@@ -271,6 +275,7 @@ const writeReloadQueue = (run: FixRun): Promise<void> => {
 export const forgetFixSongsReload = (): void => {
   if (!fixRun?.saving) return;
   fixRun.saving = false;
+  Storage.removeItemSync(resumeKey);
   reloadWrite = reloadWrite
     .catch(() => {})
     .then(async () => {
@@ -289,6 +294,8 @@ const readReloadQueue = async (): Promise<void> => {
   // A native foreground service can outlive the JS runtime that owned it.
   WaveLibraryLookup.end(null, null);
   try {
+    if ((await Storage.getItem(resumeKey)) !== "1") return;
+    await Storage.removeItem(resumeKey);
     const raw = await Storage.getItem(reloadKey);
     if (raw === null) return;
     await Storage.removeItem(reloadKey);
