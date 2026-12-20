@@ -7,6 +7,26 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class LegacyJournalTest {
+  @Test fun onlyTheVerifiedSavedCopyCanBeImportedAfterAnUpgrade() {
+    val folder = Files.createTempDirectory("legacy-import").toFile()
+    try {
+      val journal = File(folder, "jobs")
+      val file = File(folder, "song.mp3").apply { writeText("original") }
+      val sum = file.inputStream().use { FileDigest.of(it) }
+      val job = mapOf("id" to "upgrade:14", "phase" to "completed", "generation" to 1L,
+        "source" to "soulseek", "finalPath" to file.path, "digest" to sum, "saved" to mapOf("path" to file.path))
+      JournalStore(journal).write(listOf(job), emptyMap(), 0L)
+      val owner = DurableDownloads(journal)
+      file.writeText("different")
+      assertNull(owner.claim("upgrade:14"))
+      assertEquals("different", file.readText())
+      assertNull(DurableDownloads(journal).claim("upgrade:14"))
+      JournalStore(journal).write(listOf(job), emptyMap(), 0L)
+      file.writeText("original")
+      assertEquals("import", DurableDownloads(journal).claim("upgrade:14")?.get("decision"))
+    } finally { folder.deleteRecursively() }
+  }
+
   @Test fun openingTwiceKeepsPublishedAudioAndNeverRestartsCancelledWork() {
     val folder = Files.createTempDirectory("legacy-jobs").toFile()
     try {
