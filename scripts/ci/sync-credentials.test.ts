@@ -13,7 +13,7 @@ const root = fileURLToPath(new URL("../../", import.meta.url));
 
 /** The sync Worker's private settings, as apps/sync/README.md lists them. */
 const syncCredential =
-  /\b(TURSO_AUTH_TOKEN|TURSO_DATABASE_URL|GENIUS_ACCESS_TOKEN|TICKETMASTER_API_KEY|CLOUDFLARE_ANALYTICS_TOKEN|ALLOWED_EMAILS)\b/;
+  /\b(TURSO_AUTH_TOKEN|TURSO_DATABASE_URL|SOULSEEK_KEY\w*|GENIUS_ACCESS_TOKEN|TICKETMASTER_API_KEY|CLOUDFLARE_ANALYTICS_TOKEN|ALLOWED_EMAILS)\b/;
 
 const skipped = new Set(["node_modules", "build", "dist", ".expo", ".gradle", ".cxx", ".wrangler"]);
 const text = /\.(ya?ml|sh|ts|tsx|js|mjs|cjs|json|gradle|kts|kt|java|properties|xml|toml)$/;
@@ -39,6 +39,12 @@ const naming = (files: readonly string[]): string[] =>
 const isTest = (file: string) => /\.test\.\w+$/.test(file);
 
 describe("sync credentials", () => {
+  it("continues guarding legacy key names until retirement is verified (#2533)", () => {
+    for (const name of ["SOULSEEK_KEY", "SOULSEEK_KEY_2", "SOULSEEK_KEY_10"]) {
+      assert.ok(syncCredential.test(name), name);
+    }
+  });
+
   it("are named by no workflow and no CI script", () => {
     const files = [
       ...sourcesUnder(join(root, ".github")),
