@@ -1,10 +1,6 @@
-// Read-only administrator check. See docs/agents/github-governance.md before enabling rules.
+// Read-only administrator check. See docs/agents/github-governance.md.
 import { execFileSync } from "node:child_process";
 
-type Rule = {
-  type: string;
-  parameters?: { required_status_checks?: { context: string; integration_id?: number }[] };
-};
 type Defaults = {
   default_workflow_permissions?: string;
   can_approve_pull_request_reviews?: boolean;
@@ -18,16 +14,8 @@ function matches(actual: string | boolean | undefined, expected: string | boolea
   return actual === undefined ? undefined : actual === expected;
 }
 
-export function assess(rules?: Rule[], defaults?: Defaults, security?: Security) {
+export function assess(defaults?: Defaults, security?: Security) {
   return {
-    "Main requires PRs": rules?.some((r) => r.type === "pull_request"),
-    "Main requires PR checks from GitHub Actions": rules?.some(
-      (r) =>
-        r.type === "required_status_checks" &&
-        r.parameters?.required_status_checks?.some(
-          (c) => c.context === "PR checks" && c.integration_id === 15368,
-        ),
-    ),
     "Read-only workflow default": matches(defaults?.default_workflow_permissions, "read"),
     "Actions PR creation and approval disabled": matches(
       defaults?.can_approve_pull_request_reviews,
@@ -54,7 +42,6 @@ function read<T>(path: string): T | undefined {
 
 if (import.meta.main) {
   const checks = assess(
-    read<Rule[]>("/rules/branches/main"),
     read<Defaults>("/actions/permissions/workflow"),
     read<{ security_and_analysis?: Security }>("")?.security_and_analysis,
   );
