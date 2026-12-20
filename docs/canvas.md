@@ -234,6 +234,8 @@ Fix Songs run, no network, duplicates, a cover-less album, every song in order) 
 own stores. The launch scan ends seconds after the page opens and counts the snapshot again;
 those scenarios keep what they set over that count. Every canvas screen and Library Health
 state says the release dates' one-time notice first, so it never covers the shot.
+`library-health-swapped` and `-swapped-list` show Swapped for You: the snapshot holds no swap, so
+its entries that hold a music video stand in, each as if swapped for its original an hour apart.
 
 Main-screen entries are defined in `src/canvas/screenScenarios.ts` and included in that same
 registry. Open them with `?state=<name>`:

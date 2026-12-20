@@ -1879,6 +1879,14 @@ UPDATE tracks SET video_type = 'video'
 WHERE video_id IS NOT NULL AND video_album_lookup IS NULL
   AND album_id IN (SELECT id FROM albums WHERE title = 'Unknown Album');`;
 
+// The searches for music videos' originals (`schema.ts`'s `video_originals`, #2480): what each
+// found, or when it found nothing, so counting reads the index only and a miss waits 30 days.
+const m0091 = `CREATE TABLE video_originals (
+  video_id text PRIMARY KEY NOT NULL,
+  searched_at integer NOT NULL,
+  original text
+);`;
+
 /** A migration's step, run in its transaction. */
 type Step = (db: LibraryDatabase) => void;
 
@@ -2029,6 +2037,7 @@ export default {
       { idx: 88, when: 1_799_409_600_000, tag: "0088_song_stars", breakpoints: true },
       { idx: 89, when: 1_799_496_000_000, tag: "0089_lyrics_index_times", breakpoints: true },
       { idx: 90, when: 1_799_582_400_000, tag: "0090_video_type", breakpoints: true },
+      { idx: 91, when: 1_799_668_800_000, tag: "0091_video_originals", breakpoints: true },
     ],
   },
   migrations: {
@@ -2123,5 +2132,6 @@ export default {
     m0088: mSongStars,
     m0089,
     m0090,
+    m0091,
   },
 };

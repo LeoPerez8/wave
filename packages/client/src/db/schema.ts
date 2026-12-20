@@ -1186,6 +1186,20 @@ export const lyricsMisses = sqliteTable("lyrics_misses", {
   checkedAt: integer("checked_at").notNull(),
 });
 
+/**
+ * The last search for a music video's original (Core's `OriginalSearch`), by the video's id: a
+ * playlist entry's or a Library file's (`tracks.video_id`). [original] is the original found,
+ * stored as a playlist entry stores a song (Core's `writePlaylistYtSong`), and null for a miss,
+ * searched again 30 days after [searchedAt] (Core's `originalSearchDue`). Stays on this phone:
+ * an entry swapped for its original syncs, and each phone searches its own Library files.
+ */
+export const videoOriginals = sqliteTable("video_originals", {
+  videoId: text("video_id").primaryKey(),
+  /** When the search answered (ms since the epoch). */
+  searchedAt: integer("searched_at").notNull(),
+  original: text("original"),
+});
+
 /** Timestamp-free local lyrics text used to narrow Search candidates. Never synced. */
 export const lyricsSearchIndex = sqliteTable("lyrics_search_index", {
   trackId: integer("track_id")

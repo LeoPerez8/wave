@@ -4797,10 +4797,35 @@ export type {
   TrashAnswer,
 } from "./libraryHealth.ts";
 export {
+  ORIGINAL_SEARCH_AGAIN_MS,
   downloadedVideoType,
+  entryMusicVideos,
+  entrySwapOf,
+  entrySwapsDue,
   entryVideoType,
   inferredTrackVideoType,
   isMusicVideo,
+  originalAmong,
+  originalRunLine,
+  originalSearchDue,
+  originalSearchQuery,
+  originalSearchesDue,
+  readEntrySwapMark,
   recordedVideoType,
+  swapsNewestFirst,
+  swapsOnItsOwn,
+  undoEntrySwap,
+  writeSwappedEntrySong,
+  writeUndoneEntrySong,
+  ytMusicVideoType,
 } from "./musicVideoSwap.ts";
-export type { VideoType } from "./musicVideoSwap.ts";
+export type {
+  EntrySwap,
+  EntrySwapMark,
+  EntrySwapWrite,
+  MusicVideo,
+  OriginalRun,
+  OriginalSearch,
+  SwappableEntry,
+  VideoType,
+} from "./musicVideoSwap.ts";

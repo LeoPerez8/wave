@@ -99,4 +99,13 @@ export const libraryHealthEn = {
   nothingDeleted: "No file was deleted",
   /** Leave as Is when the Wave account holds as many marks as it can. */
   marksFull: "Wave can't keep more songs left as they are.",
+  /** Playlist entries swapped for the original on their own, at the end of the page. */
+  swapped: {
+    title: "Swapped for You",
+    count: (n: number) => songs(n),
+    note: "Playlist entries that played a music video now play the song's original. Undo brings the video back, and it isn't swapped again.",
+    /** A swap's line: the original's artists, then its playlist. */
+    line: (artist: string, playlist: string) => `${artist} · ${playlist}`,
+    undoFor: (title: string) => `Undo the swap of “${title}”`,
+  },
 };
