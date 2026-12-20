@@ -670,7 +670,6 @@ export const searchLayout = (
   for (const kind of YT_KINDS)
     if (ytRows(kind).length > 0 && !found.some((group) => group.kind === kind))
       found.push({ kind, items: [], total: 0 });
-  if (lyricsFirst && line === undefined) rows.push(...lyricSection());
   if (topResult !== null)
     rows.push(
       { type: "heading", key: "heading:top", label: catalogueOf(language).playbackText.topResult },
@@ -685,8 +684,8 @@ export const searchLayout = (
       key: `top:lyric:${line.source === "library" ? line.song.id : "yt:" + line.song.videoId}`,
       hit: line,
     });
-    if (lyricsFirst) rows.push(...lyricSection());
   }
+  if (lyricsFirst) rows.push(...lyricSection());
   const afterTopResult = rows.length;
   // Groups go by their best match, the Library's or YT Music's (Core's `searchKindOrder`).
   const candidates: SearchEntry[] = [
