@@ -7,6 +7,7 @@ import {
   listDuration,
   madeForYouEmpty,
   madeForYouName,
+  madeForYouNeedsYouTubeMusic,
   madeForYouReleaseLine,
   madeForYouSummary,
   smartPlayContext,
@@ -48,6 +49,7 @@ import { PageTopGradient } from "@/pageGradient/PageGradient";
 import { playDiscoverSongs } from "@/playback/actions";
 import { SongList } from "@/songs/SongList";
 import { mixedSongEntry, openMixedSongActions, runMixedSongSwipe } from "@/songs/mixedSongs";
+import { useYtMusicEnabled } from "@/settings/ytMusic";
 import type { SongListEntry } from "@/songs/songListSources";
 
 type Listed = MixedSong<NativeYtSong, SongRow>;
@@ -55,7 +57,14 @@ type Listed = MixedSong<NativeYtSong, SongRow>;
 /** A row of the page: a release's thin line (New releases for you), or a song at its place. */
 type Item =
   | { readonly type: "release"; readonly key: string; readonly line: string }
-  | { readonly type: "song"; readonly key: string; readonly song: Listed; readonly place: number };
+  | {
+      readonly type: "song";
+      readonly key: string;
+      readonly song: Listed;
+      readonly place: number;
+      /** Global top: its place on the chart, which leads its row. */
+      readonly position: number | undefined;
+    };
 
 const keyOf = (item: Item): string => item.key;
 
@@ -67,16 +76,20 @@ const listed = (entry: SmartEntry): Listed =>
 /**
  * The smart playlist [id] as the page opened it: worked out once, then kept, so
  * an open page doesn't change by itself (it is worked out again on the next
- * opening). One opened before its first lookup takes the lookup's answer.
- * Null when it isn't here today; undefined until first read.
+ * opening). One opened before its first lookup (or Global top's chart) takes
+ * the answer once it comes. Null when it isn't here today (or needs YT Music
+ * while it's off); undefined until first read.
  */
 const useOpenedSmartPlaylist = (id: string): SmartPlaylist | null | undefined => {
   const all = useMadeForYou();
-  const now = !isMadeForYouId(id)
-    ? null
-    : all === undefined
-      ? undefined
-      : (all.find((list) => list.id === id) ?? null);
+  const ytMusic = useYtMusicEnabled();
+  // Global top with YT Music off isn't here: it has no songs to show then.
+  const now =
+    !isMadeForYouId(id) || (!ytMusic && madeForYouNeedsYouTubeMusic(id))
+      ? null
+      : all === undefined
+        ? undefined
+        : (all.find((list) => list.id === id) ?? null);
   const [opened, keep] = useState(now);
   const waiting = opened === undefined || (opened !== null && opened.status === "loading");
   if (waiting && now !== undefined && now !== opened) keep(now);
@@ -90,7 +103,8 @@ const useOpenedSmartPlaylist = (id: string): SmartPlaylist | null | undefined =>
  * Add to Queue, Show in Playlists). Play only: no sort, no Add Songs, no edit
  * mode, no drag, no swipe to remove; a song's long press has the usual song menu, without
  * Remove from Playlist. New releases for you has a thin line before each
- * release ("Single · 12 Dec"); opened before its first lookup, its count line
+ * release ("Single · 12 Dec"), and Global top's rows lead with their chart
+ * place; opened before its first lookup (or chart), its count line
  * says it's looking, with no song skeleton; offline, its YouTube Music songs
  * are greyed and a line says how many of the Library's play. Empty, it shows
  * only its name, the line and Core's sentence saying why, with no cover.
@@ -130,7 +144,13 @@ function SmartPlaylistPage({ playlist }: { playlist: SmartPlaylist | null | unde
 const songEntry = (item: Item): SongListEntry =>
   item.type === "release"
     ? { source: { kind: "discHeader", key: item.key, label: item.line } }
-    : mixedSongEntry(item.song, undefined, true);
+    : mixedSongEntry(
+        item.song,
+        item.position === undefined
+          ? undefined
+          : { leading: { kind: "rankedCover", number: item.position } },
+        true,
+      );
 
 function SmartPlaylistSongs({ playlist }: { playlist: SmartPlaylist }) {
   const { language, strings } = useLocalisation();
@@ -145,7 +165,7 @@ function SmartPlaylistSongs({ playlist }: { playlist: SmartPlaylist }) {
       playlist.songs.flatMap((entry, place): Item[] => {
         const song = listed(entry);
         const key = song.source === "library" ? `l${song.track.id}` : `s${song.song.videoId}`;
-        const row: Item = { type: "song", key, song, place };
+        const row: Item = { type: "song", key, song, place, position: entry.position };
         if (entry.release?.first !== true) return [row];
         return [
           {
@@ -173,7 +193,7 @@ function SmartPlaylistSongs({ playlist }: { playlist: SmartPlaylist }) {
       ? strings.madeForYou.offlineCount(playlist.songs.length - streams)
       : null;
   const countLine = loading
-    ? strings.madeForYou.loading.releasesForYou
+    ? strings.madeForYou.loading[playlist.id === "global-top" ? "globalTop" : "releasesForYou"]
     : playlist.songs.length > 0
       ? `${songCount(playlist.songs.length, strings)} · ${
           listDuration(smartDuration(playlist), strings.library) ?? strings.library.minutes(1)
