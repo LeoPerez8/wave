@@ -9,6 +9,8 @@ import {
   namedTopSource,
   searchKindOrder,
   searchLeadSong,
+  searchSongGroups,
+  lyricResultTime,
   searchSongParts,
   topNamedSong,
   uniqueGeniusLyricsHits,
@@ -58,7 +60,12 @@ export type PlacedYtSongs = Pick<SongsInPlace<NativeYtSong, SongRow, number>, "s
 /** One row of the results list: a section head, a result, or a group's "Show all". */
 export type ResultRow =
   | { readonly type: "heading"; readonly key: string; readonly label: string }
-  | { readonly type: "lyric"; readonly key: string; readonly hit: LocalLyricsHit }
+  | {
+      readonly type: "lyric";
+      readonly lead?: true;
+      readonly key: string;
+      readonly hit: LocalLyricsHit;
+    }
   | { readonly type: "geniusLyric"; readonly key: string; readonly hit: GeniusLyricsHit }
   | {
       readonly type: "geniusState";
@@ -77,7 +84,7 @@ export type ResultRow =
        * online songs the Library lacks (`useTopArtistSongs`); null: the Library's.
        */
       readonly artistSongs: number | null;
-      /** The Top Result is Search's lone song, shown once (Core's `searchLeadSong`, #2372). */
+      /** The Top Result is a song, shown once (Core's `searchLeadSong`, #2372). */
       readonly lead?: true;
     }
   | {
@@ -97,7 +104,7 @@ export type ResultRow =
       readonly key: string;
       readonly song: NativeYtSong;
       readonly top: boolean;
-      /** The Top Result is Search's lone song, shown once (Core's `searchLeadSong`, #2372). */
+      /** The Top Result is a song, shown once (Core's `searchLeadSong`, #2372). */
       readonly lead?: true;
     }
   /** An artist YT Music found that the Library lacks: opens their YouTube Music artist page. */
@@ -215,24 +222,6 @@ const songsOf = (hits: readonly SearchHit[]): SongRow[] =>
 export const songResults = (results: SearchResults<SearchHit>): SongRow[] =>
   songsOf(results.groups.find((group) => group.kind === "song")?.items ?? []);
 
-/**
- * The Library songs a lyric search leaves out: those Songs shows, whose lyric hits would only
- * repeat them (the song results and the Library's files among YT Music's [placed]). None while
- * filter pills are on ([filters]): Songs may not show, and `resultRows` leaves out of Lyrics
- * the songs the sections on show.
- */
-export const lyricsSkipIds = (
-  results: SearchResults<SearchHit> | null,
-  placed: readonly PlacedYtSong[],
-  filters: readonly SearchFilter[],
-): ReadonlySet<number> =>
-  filters.length > 0
-    ? new Set()
-    : new Set([
-        ...(results === null ? [] : songResults(results).map((song) => song.id)),
-        ...placed.flatMap((row) => (row.source === "library" ? [row.track.id] : [])),
-      ]);
-
 /** A Library song as naming it by its title compares it (Core's `queryNamesTitle`). */
 const namedLibrarySong = (song: SongRow): NamedSong => ({
   title: song.title,
@@ -318,14 +307,8 @@ const songIdentity = (row: ResultRow): string | null =>
       ? `yt:${row.song.videoId}`
       : null;
 
-/**
- * The track Search shows as its lead song (a Top Result row with `lead`), to hold for the query
- * (`resultRows`' [heldLead]); null when none is.
- */
-export const leadSongOf = (rows: readonly ResultRow[]): string | null => {
-  const lead = rows.find((row) => (row.type === "hit" || row.type === "ytSong") && row.lead);
-  return lead === undefined ? null : songIdentity(lead);
-};
+const lyricIdentity = (hit: LocalLyricsHit): string =>
+  hit.source === "library" ? `library:${hit.song.id}` : `yt:${hit.song.videoId}`;
 
 const NO_YT_ARTISTS: readonly YtArtistCandidate[] = [];
 const NO_YT_ALBUMS: readonly YtArtistAlbum[] = [];
@@ -421,23 +404,20 @@ export const songParts = (
   };
 };
 
-/** A lyric hit's song, as Genius's hits are matched against it. */
+const streamedLookup = (song: NativeYtSong) => ({
+  title: song.title,
+  artist: joinArtists(song.artists),
+  album: song.album,
+  durationMs: song.durationMs ?? 0,
+});
 const lyricSongsOf = (hits: readonly LocalLyricsHit[]) =>
-  hits.map((hit) =>
-    hit.source === "library"
-      ? {
-          title: hit.song.title,
-          artist: hit.song.artist,
-          album: hit.song.album,
-          durationMs: hit.song.durationMs,
-        }
-      : {
-          title: hit.song.title,
-          artist: joinArtists(hit.song.artists),
-          album: hit.song.album,
-          durationMs: hit.song.durationMs ?? 0,
-        },
-  );
+  hits.map((hit) => (hit.source === "library" ? hit.song : streamedLookup(hit.song)));
+
+export const playableLineTime = (hit: LocalLyricsHit) =>
+  lyricResultTime({
+    timeMs: hit.timeMs,
+    playable: hit.source === "stream" || hit.song.path !== null,
+  });
 
 /**
  * How many results each filter pill's section has for the query (Core's `searchFilterSections`
@@ -497,11 +477,9 @@ const FILTER_KINDS = { songs: "song", albums: "album", artists: "artist" } as co
  * Songs lists [parts]' songs: YT Music's covers & remixes the query didn't ask for are
  * hidden, and none is the top result (#1812). With filter pills on ([sections], Core's
  * `searchFilterSections`), it is one section per pill instead, each its full list, with no
- * top result and no playlists or genres (#1815). A lone song result that is the top result's own
- * track shows once, as the top result's lead row, and Songs goes (Core's `searchLeadSong`,
- * #2372); [heldLead] is the lead this query showed (`leadSongOf`), which stays while it's on top.
+ * top result and no playlists or genres (#1815). A song on top owns its matching line (#2513).
  */
-export const resultRows = (
+export const searchLayout = (
   results: SearchResults<SearchHit>,
   expanded: ReadonlySet<SearchKind>,
   yt: YtSectionView<NativeYtSong> | null,
@@ -515,52 +493,12 @@ export const resultRows = (
   onlineStatus: "signedOut" | "offline" | "failed" | null = null,
   sections: readonly SearchFilter[] = [],
   parts: SongParts = songParts(results, placed, query),
-  heldLead: string | null = null,
-): ResultRow[] => {
+  currentLines = true,
+) => {
   const rows: ResultRow[] = [];
   const filtered = sections.length > 0;
-  // The songs shown, which Lyrics leaves out: Songs' without filters, else those of the
-  // sections on.
-  const libraryShown = !filtered || sections.includes("songs");
-  const shownLibrary = [
-    ...(libraryShown
-      ? songsOf(results.groups.find((group) => group.kind === "song")?.items ?? [])
-      : []),
-    ...(filtered || results.top?.kind !== "song" ? [] : [results.top.song]),
-    ...(sections.includes("coversAndRemixes")
-      ? parts.coversAndRemixes.flatMap((song) =>
-          song.from === "library" ? songsOf([song.hit]) : [],
-        )
-      : []),
-  ];
-  const shownPlaced = [
-    ...(libraryShown ? parts.placed : []),
-    ...(sections.includes("coversAndRemixes")
-      ? parts.coversAndRemixes.flatMap((song) => (song.from === "yt" ? [song.row] : []))
-      : []),
-  ];
-  for (const row of shownPlaced) if (row.source === "library") shownLibrary.push(row.track);
-  const songIds = new Set(shownLibrary.map((song) => song.id));
-  const streamedVideoIds = new Set(
-    shownPlaced.flatMap((row) => (row.source === "stream" ? [row.song.videoId] : [])),
-  );
-  const visibleLyrics = lyrics.filter((hit) =>
-    hit.source === "library" ? !songIds.has(hit.song.id) : !streamedVideoIds.has(hit.song.videoId),
-  );
-  // Genius's hits leave out the songs a Lyrics row shows. A song in Songs keeps its hit: a
-  // phrase query finds its song in Lyrics, so the original isn't left to its covers (#1115).
-  const visibleGenius = uniqueGeniusLyricsHits(geniusLyrics, lyricSongsOf(visibleLyrics));
-  // A query naming the song on top by its title isn't a lyric phrase (#1470, #1813).
   const named = topNamedBy(results, yt, query);
   const lyricsFirst = isLyricPhraseQuery(query, named !== null);
-  const lyricSection = (): ResultRow[] =>
-    lyricRows(
-      visibleLyrics,
-      visibleGenius,
-      lyricsExpanded || filtered,
-      language,
-      lyricsFirst || filtered ? onlineStatus : null,
-    );
   const ytArtists = yt?.artists ?? NO_YT_ARTISTS;
   const ytAlbums = yt?.albums ?? NO_YT_ALBUMS;
   const ytSongRow = (song: NativeYtSong, top: boolean): ResultRow => ({
@@ -609,38 +547,6 @@ export const resultRows = (
     key: `heading:${key}`,
     label: `${label} · ${formatNumber(language, total)}`,
   });
-  // With filter pills on: one section per pill, each its full list, and no top result (#1815).
-  if (filtered) {
-    for (const section of sections) {
-      if (section === "lyrics") {
-        rows.push(...lyricSection());
-        continue;
-      }
-      if (section === "coversAndRemixes") {
-        // A Library song can show in Songs too: its rows here have keys of their own.
-        const versions = parts.coversAndRemixes.map((song) => {
-          const row =
-            song.from === "library" ? hitRow(song.hit, false) : placedRow(song.row, false);
-          return { ...row, key: `covers:${row.key}` };
-        });
-        rows.push(
-          heading("coversAndRemixes", filterLabels(language)[section], versions.length),
-          ...versions,
-        );
-        continue;
-      }
-      const kind = FILTER_KINDS[section];
-      const group = results.groups.find((each) => each.kind === kind);
-      const listed = [...(group?.items ?? []).map((hit) => hitRow(hit, false)), ...ytRows(kind)];
-      const total = (group?.total ?? 0) + ytRows(kind).length;
-      rows.push(heading(kind, filterLabels(language)[section], total), ...listed);
-      if (listed.length < total)
-        rows.push({ type: "capped", key: `capped:${kind}`, shown: listed.length, total });
-    }
-    if (yt !== null && yt.playlists.length > 0) rows.push(...ytNoteRows(yt, language));
-    return rows;
-  }
-  if (lyricsFirst) rows.push(...lyricSection());
   const ytTop = yt?.top ?? null;
   const shownYt = new Set(parts.placed);
   // YT Music's best, unless it's a cover or remix Songs hides: then Songs' first (#1812).
@@ -652,36 +558,128 @@ export const resultRows = (
     return first === undefined ? null : placedRow(first, true);
   };
   const ytTopResult = ytTop === null ? null : ytTopShown(ytTop);
-  const topResult =
+  const candidate =
     results.top !== null && named !== "yt" ? hitRow(results.top, true) : ytTopResult;
+  const candidateId = candidate === null ? null : songIdentity(candidate);
+  const matches = lyrics.map((hit) => ({
+    id: lyricIdentity(hit),
+    hit,
+    timed: playableLineTime(hit) !== null,
+  }));
+  const leadId = filtered
+    ? null
+    : searchLeadSong(candidateId, lyricsFirst && currentLines, matches);
+  const line =
+    currentLines && named === null ? matches.find((match) => match.id === leadId)?.hit : undefined;
+  const topResult =
+    line === undefined || leadId === candidateId
+      ? candidate
+      : line.source === "library"
+        ? hitRow(songHit(line.song), true)
+        : ytSongRow(line.song, true);
+
+  const librarySongs = results.groups.find((group) => group.kind === "song");
+  const {
+    remaining,
+    covers,
+    total: songTotal,
+    selectable,
+  } = searchSongGroups({
+    sections,
+    phrase: lyricsFirst,
+    current: currentLines,
+    matches: matches.map((match) => match.id),
+    lead: leadId === null ? null : topResult,
+    songs: [...(librarySongs?.items ?? []).map((hit) => hitRow(hit, false)), ...ytRows("song")],
+    total: (librarySongs?.total ?? 0) + parts.placed.length,
+    covers: sections.includes("coversAndRemixes")
+      ? parts.coversAndRemixes.map((song) =>
+          song.from === "library" ? hitRow(song.hit, false) : placedRow(song.row, false),
+        )
+      : [],
+    identity: songIdentity,
+  });
+  const groupContent = (kind: SearchKind, group: SearchGroup<SearchHit> | undefined) => {
+    if (kind === "song") return { listed: remaining, total: songTotal };
+    const extra = ytRows(kind);
+    return {
+      listed: [...(group?.items ?? []).map((hit) => hitRow(hit, false)), ...extra],
+      total: (group?.total ?? 0) + extra.length,
+    };
+  };
+  const lyricSection = (): ResultRow[] => {
+    const shown = selectable;
+    const ids = new Set(shown.map(songIdentity));
+    const visible = matches.filter((match) => !ids.has(match.id)).map((match) => match.hit);
+    const genius =
+      geniusLyrics.length === 0
+        ? []
+        : uniqueGeniusLyricsHits(geniusLyrics, [
+            ...lyricSongsOf(visible),
+            ...shown.flatMap((row) =>
+              row.type === "hit" && row.hit.kind === "song"
+                ? [row.hit.song]
+                : row.type === "ytSong"
+                  ? [streamedLookup(row.song)]
+                  : [],
+            ),
+          ]);
+    return lyricRows(
+      visible,
+      genius,
+      lyricsExpanded || filtered,
+      language,
+      lyricsFirst || filtered ? onlineStatus : null,
+    );
+  };
+  // With filter pills on: one section per pill, each its full list, and no top result (#1815).
+  if (filtered) {
+    for (const section of sections) {
+      if (section === "lyrics") {
+        rows.push(...lyricSection());
+        continue;
+      }
+      if (section === "coversAndRemixes") {
+        // A Library song can show in Songs too: its rows here have keys of their own.
+        if (covers.length === 0) continue;
+        rows.push(
+          heading("coversAndRemixes", filterLabels(language)[section], covers.length),
+          ...covers.map((row) => ({ ...row, key: `covers:${row.key}` })),
+        );
+        continue;
+      }
+      const kind = FILTER_KINDS[section];
+      const group = results.groups.find((each) => each.kind === kind);
+      const { listed, total } = groupContent(kind, group);
+      if (total === 0) continue;
+      rows.push(heading(kind, filterLabels(language)[section], total), ...listed);
+      if (listed.length < total)
+        rows.push({ type: "capped", key: `capped:${kind}`, shown: listed.length, total });
+    }
+    if (yt !== null && yt.playlists.length > 0) rows.push(...ytNoteRows(yt, language));
+    return { rows, selectable };
+  }
   const found: SearchGroup<SearchHit>[] = [...results.groups];
   for (const kind of YT_KINDS)
     if (ytRows(kind).length > 0 && !found.some((group) => group.kind === kind))
       found.push({ kind, items: [], total: 0 });
-  // The lone song that is the top result's own track shows once, as the top result (#2372).
-  const songGroup = found.find((group) => group.kind === "song");
-  const songRows =
-    songGroup === undefined
-      ? []
-      : [...songGroup.items.map((hit) => hitRow(hit, false)), ...ytRows("song")];
-  const songTotal = (songGroup?.total ?? 0) + parts.placed.length;
-  // Songs goes while the lead is its only song; songs that came later show in it.
-  const lead = searchLeadSong(
-    {
-      filtered: false,
-      top: topResult === null ? null : songIdentity(topResult),
-      songs: songRows.flatMap((row) => songIdentity(row) ?? []),
-      songTotal,
-    },
-    heldLead,
-  );
+  if (lyricsFirst && line === undefined) rows.push(...lyricSection());
   if (topResult !== null)
     rows.push(
       { type: "heading", key: "heading:top", label: catalogueOf(language).playbackText.topResult },
-      lead.song === null || (topResult.type !== "hit" && topResult.type !== "ytSong")
+      leadId === null || (topResult.type !== "hit" && topResult.type !== "ytSong")
         ? topResult
         : { ...topResult, lead: true },
     );
+  if (line !== undefined) {
+    rows.push({
+      type: "lyric",
+      lead: true,
+      key: `top:lyric:${line.source === "library" ? line.song.id : "yt:" + line.song.videoId}`,
+      hit: line,
+    });
+    if (lyricsFirst) rows.push(...lyricSection());
+  }
   const afterTopResult = rows.length;
   // Groups go by their best match, the Library's or YT Music's (Core's `searchKindOrder`).
   const candidates: SearchEntry[] = [
@@ -704,17 +702,15 @@ export const resultRows = (
     ),
   ];
   const groups = searchKindOrder(query, candidates).flatMap((kind) =>
-    found.filter((group) => group.kind === kind && !(lead.foldsSongs && kind === "song")),
+    found.filter((group) => group.kind === kind && (kind !== "song" || songTotal > 0)),
   );
   for (const group of groups) {
-    const extra = ytRows(group.kind);
-    const total = group.total + extra.length;
+    const { listed: groupRows, total } = groupContent(group.kind, group);
     rows.push({
       type: "heading",
       key: `heading:${group.kind}`,
       label: `${labels(language)[group.kind]} · ${formatNumber(language, total)}`,
     });
-    const groupRows: ResultRow[] = [...group.items.map((hit) => hitRow(hit, false)), ...extra];
     const open = expanded.has(group.kind) || groups.length === 1;
     const shown = open ? groupRows : groupRows.slice(0, PREVIEW[group.kind]);
     rows.push(...shown);
@@ -728,7 +724,7 @@ export const resultRows = (
     rows.splice(afterTopResult, 0, ...lyricSection());
   if (yt !== null && yt.playlists.length > 0)
     rows.push(...ytNoteRows(yt, language), ...communityPlaylistRows(yt.playlists, language));
-  return rows;
+  return { rows, selectable };
 };
 
 /** The line standing in for the library's results when nothing in it matches. */
@@ -767,7 +763,7 @@ export const ytBlockRows = (
 /**
  * What follows the Library's results for Online: skeleton rows while the
  * query loads (where its results will go), else its quiet line, if any. With
- * a Community playlists shelf the line is already above it (`resultRows`).
+ * a Community playlists shelf the line is already above it (`searchLayout`).
  */
 export const ytFooterRows = (
   view: YtSectionView<NativeYtSong> | null,

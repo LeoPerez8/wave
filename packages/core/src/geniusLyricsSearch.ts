@@ -1,7 +1,9 @@
 /** Genius's role in Search's Lyrics section (ticket #1097). */
 
+import { videoTitle } from "./ytSearch.ts";
+import { recordingMatchTitle } from "./ytMusic.ts";
 import type { GeniusLyricsHit } from "./genius.ts";
-import { isSameSong, titleName, type SongLookup } from "./lyricsAndGenre.ts";
+import { isSameSong, type SongLookup } from "./lyricsAndGenre.ts";
 import { isLyricPhraseQuery } from "./titleArtistQuery.ts";
 
 export const GENIUS_LYRICS_SEARCH_DELAY_MS = 300;
@@ -27,17 +29,14 @@ export const geniusLyricsSearchRequest = (
   return { query: trimmed, delayMs: GENIUS_LYRICS_SEARCH_DELAY_MS };
 };
 
-/**
- * Genius's [hits] without the songs Search's Lyrics rows already show ([shown]). A song shown only in
- * Songs, Library or streamed, keeps its Genius hit (#1111, #1115).
- */
+/** Omit recordings already represented by a song or lyric result. */
 export const uniqueGeniusLyricsHits = (
   hits: readonly GeniusLyricsHit[],
   shown: readonly SongLookup[],
 ): GeniusLyricsHit[] => {
   const shownByTitle = new Map<string, SongLookup[]>();
   for (const song of shown) {
-    const title = titleName(song.title);
+    const title = recordingMatchTitle(videoTitle(song.title));
     const matches = shownByTitle.get(title) ?? [];
     matches.push(song);
     shownByTitle.set(title, matches);
@@ -46,7 +45,7 @@ export const uniqueGeniusLyricsHits = (
     .filter(
       (hit) =>
         !shownByTitle
-          .get(titleName(hit.title))
+          .get(recordingMatchTitle(videoTitle(hit.title)))
           ?.some(
             (song) =>
               isSameSong(song, hit.title, hit.artist) || isSameSong(song, hit.title, hit.credit),
