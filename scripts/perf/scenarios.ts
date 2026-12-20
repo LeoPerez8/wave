@@ -166,6 +166,17 @@ const SETTINGS: Target = { desc: "Settings" };
 const ABOUT_WAVE: Action = { kind: "tap", target: { text: "About Wave" } };
 /** Settings from Home: its menu, then the menu's Settings. */
 const OPEN_SETTINGS: readonly Action[] = [OPEN_HOME_MENU, { kind: "tap", target: SETTINGS }];
+/** Settings › Library's row on Settings, and Library Health's on Settings › Library (#2436). */
+const SETTINGS_LIBRARY: Target = { text: "Library" };
+const LIBRARY_HEALTH: Target = { text: "Library Health" };
+/** Library Health from Home: Settings, then Settings › Library, then its Library Health row. */
+const OPEN_LIBRARY_HEALTH: readonly Action[] = [
+  ...OPEN_SETTINGS,
+  { kind: "tap", target: SETTINGS_LIBRARY },
+  { kind: "tap", target: LIBRARY_HEALTH },
+];
+/** A Library Health row, by its name: its label goes on with the count and where the fix comes from. */
+const healthRow = (name: string): Target => ({ descPrefix: `${name}, ` });
 
 /** The language Wave's UI is in on the phone, which the targets' labels follow. */
 export type Locale = "en" | "pt-BR";
@@ -184,6 +195,9 @@ const PT_BR: Readonly<Record<string, string>> = {
   "Home options": "Opções do Início",
   "About Wave": "Sobre o Wave",
   Favorites: "Favoritas",
+  "Library Health": "Saúde da biblioteca",
+  "No Lyrics": "Sem letra",
+  Duplicates: "Duplicadas",
 };
 
 /** [target] with its label in [locale]; a name that isn't UI text (a song, a playlist) stays. */
@@ -192,6 +206,9 @@ export const localTarget = (target: Target, locale: Locale): Target => {
   const local = (label: string): string => PT_BR[label] ?? label;
   if ("desc" in target) return { desc: local(target.desc) };
   if ("text" in target) return { text: local(target.text) };
+  // A row's label that goes on after its name (Library Health's "No Lyrics, 2,000, …").
+  if ("descPrefix" in target && target.descPrefix.endsWith(", "))
+    return { descPrefix: `${local(target.descPrefix.slice(0, -2))}, ` };
   return target;
 };
 
@@ -499,6 +516,58 @@ export const SCENARIOS: readonly Scenario[] = [
     summary: "Settings › Appearance and back (#1550's push on the weak phone).",
     setup: OPEN_SETTINGS,
     steps: () => pushPop({ text: "Appearance" }),
+    iterations: 10,
+    warmup: 1,
+  },
+  {
+    name: "push-settings-library",
+    readOnly: true,
+    byName: true,
+    summary:
+      "Settings › Library and back: its Library Health row reads the count in memory (#2436).",
+    setup: OPEN_SETTINGS,
+    steps: () => pushPop(SETTINGS_LIBRARY),
+    iterations: 10,
+    warmup: 1,
+  },
+  {
+    name: "push-library-health",
+    readOnly: true,
+    byName: true,
+    summary:
+      "Settings › Library › Library Health and back, drawn from the count in memory (#2436).",
+    setup: [...OPEN_SETTINGS, { kind: "tap", target: SETTINGS_LIBRARY }],
+    steps: () => pushPop(LIBRARY_HEALTH),
+    iterations: 10,
+    warmup: 1,
+  },
+  {
+    name: "push-health-list",
+    readOnly: true,
+    byName: true,
+    summary: "Library Health › No Lyrics (every song of a seed without --lyrics) and back (#2436).",
+    setup: OPEN_LIBRARY_HEALTH,
+    steps: () => pushPop(healthRow("No Lyrics")),
+    iterations: 10,
+    warmup: 1,
+  },
+  {
+    name: "push-health-duplicates",
+    readOnly: true,
+    byName: true,
+    summary: "Library Health › Duplicates (seed.ts --duplicates) and back (#2436).",
+    setup: OPEN_LIBRARY_HEALTH,
+    steps: () => pushPop(healthRow("Duplicates")),
+    iterations: 10,
+    warmup: 1,
+  },
+  {
+    name: "scroll-health-list",
+    readOnly: true,
+    byName: true,
+    summary: "Flings on Library Health › No Lyrics, a list of the whole seed (#2436).",
+    setup: [...OPEN_LIBRARY_HEALTH, { kind: "tap", target: healthRow("No Lyrics") }],
+    steps: () => flings,
     iterations: 10,
     warmup: 1,
   },
