@@ -1,4 +1,4 @@
-import { copyFormat, formatStorageSize, type DuplicateChoice } from "@wave/core";
+import { copyFormat, duplicateGroupKey, formatStorageSize, type DuplicateChoice } from "@wave/core";
 import { useEffect, useMemo } from "react";
 import { ScrollView, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -41,6 +41,7 @@ export function LibraryHealthDuplicates({ group }: { group: number | null }) {
   const h = strings.libraryHealth;
   const count = useHealthCount();
   const view = useHealthView();
+  const resolving = view.resolvingDuplicates;
   const insets = useSafeAreaInsets();
   useEffect(() => ensureLibraryHealth(), []);
   // The copies' plays, stars and playlists were read with the count: nothing is read here.
@@ -83,6 +84,7 @@ export function LibraryHealthDuplicates({ group }: { group: number | null }) {
             key={groupKey(g.choice)}
             group={g}
             alone={group !== null}
+            resolving={resolving}
             language={language}
           />
         ))}
@@ -101,6 +103,7 @@ export function LibraryHealthDuplicates({ group }: { group: number | null }) {
             variant="pill"
             className="items-center"
             label={chosen ? h.keepChosen : h.keepBestInAll}
+            disabled={resolving}
             onPress={() => void resolve()}
           />
         </View>
@@ -109,9 +112,9 @@ export function LibraryHealthDuplicates({ group }: { group: number | null }) {
   );
 }
 
-/** A group's key: its first file, which the choice of who stays is kept under. */
+/** A group's key (Core's `duplicateGroupKey`), which the choice of who stays is kept under. */
 const groupKey = (choice: DuplicateChoice<HealthCopy>): number =>
-  Math.min(choice.keep.id, ...choice.drop.map((d) => d.copy.id));
+  duplicateGroupKey([choice.keep.id, ...choice.drop.map((d) => d.copy.id)]);
 
 /**
  * A group: its title and credit (opening it alone), then each copy in a fixed order, so a tap
@@ -120,10 +123,13 @@ const groupKey = (choice: DuplicateChoice<HealthCopy>): number =>
 function DuplicateGroupRows({
   group,
   alone,
+  resolving,
   language,
 }: {
   group: Group;
   alone: boolean;
+  /** A Keep the Best under way: who stays can't change meanwhile. */
+  resolving: boolean;
   language: ReturnType<typeof useLocalisation>["language"];
 }) {
   const { strings } = useLocalisation();
@@ -170,9 +176,9 @@ function DuplicateGroupRows({
           <Press
             key={copy.id}
             accessibilityRole="button"
-            accessibilityState={{ selected: stays, disabled: stays }}
+            accessibilityState={{ selected: stays, disabled: stays || resolving }}
             accessibilityHint={stays ? undefined : h.keepThisInstead}
-            disabled={stays}
+            disabled={stays || resolving}
             haptic="selection"
             onPress={() => keepCopy(key, copy.id)}
           >

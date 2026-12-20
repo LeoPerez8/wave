@@ -28,6 +28,7 @@ import {
   healthHeader,
   healthPatch,
   healthRow,
+  healthSourceLine,
   healthRunEnded,
   healthSummary,
   healthToFix,
@@ -124,6 +125,26 @@ describe("libraryHealth", () => {
     assert.equal(healthCount(health, "duplicates"), 1);
     // The copy that would stay is in order; the other isn't.
     assert.equal(health.inOrder, 3);
+  });
+
+  it("spares the copy Keep the Best would keep, not the group's first", () => {
+    const key = "album\u001fintro\u001f1.1";
+    // A comes first but has no cover; B (lossless) is the copy that stays.
+    const songs = [
+      song(1, { recordingKey: key, thumbPath: null }),
+      song(2, { recordingKey: key, path: "/music/2.flac" }),
+      song(3),
+    ];
+    const copies = new Map([
+      [1, copy(1)],
+      [2, copy(2, { path: "/music/2.flac" })],
+    ]);
+    const health = libraryHealth(songs, new Set(), copies);
+    assert.equal(bestCopy([copy(1), copy(2, { path: "/music/2.flac" })]).keep.id, 2);
+    assert.equal(health.total - health.inOrder, 1, "A is not in order, once; B is");
+    assert.equal(health.percent, 66);
+    // Before the copies are read, the group's first stands in for the copy that stays.
+    assert.equal(libraryHealth(songs).total - libraryHealth(songs).inOrder, 2);
   });
 
   it("sends every online problem's songs to one Fix Songs run, each once", () => {
@@ -334,7 +355,17 @@ describe("healthRow", () => {
       action: "see",
       disabled: false,
     });
-    assert.equal(healthRow("genre", 3, { ...QUIET, stopped: "genre" }).action, "retry");
+    const stopped = healthRow("genre", 3, {
+      ...QUIET,
+      stopped: { problem: "genre", service: "Deezer" },
+    });
+    assert.equal(stopped.action, "retry");
+    assert.equal(healthSourceLine(stopped, en.libraryHealth), "Stopped: Deezer didn't answer");
+    assert.equal(healthSourceLine(stopped, ptBR.libraryHealth), "Parou: o Deezer não respondeu");
+    assert.equal(
+      healthSourceLine(healthRow("lyrics", 3, QUIET), en.libraryHealth),
+      "Look up on LRCLIB",
+    );
   });
 });
 
@@ -424,8 +455,8 @@ describe("a Fix run from Library Health", () => {
 
   it("stops on the row it was fixing, and a cancelled run leaves the rows as they were", () => {
     const { state } = healthFixStarted(NO_HEALTH_RUN, health, ["cover", "lyrics"]);
-    const stopped = healthRunEnded(state, health, "unreachable");
-    assert.equal(stopped.stopped, "cover");
+    const stopped = healthRunEnded(state, health, { unreachable: ["Deezer", "LRCLIB"] });
+    assert.deepEqual(stopped.stopped, { problem: "cover", service: "Deezer" });
     assert.equal(healthRow("cover", 1, healthContext(stopped, health, live)).source, "stopped");
     assert.equal(healthRow("lyrics", 2, healthContext(stopped, health, live)).action, "fix");
     const cancelled = healthRunEnded(state, health, "cancelled");
@@ -433,6 +464,16 @@ describe("a Fix run from Library Health", () => {
     assert.equal(cancelled.stopped, null);
     // Try Again clears the stop.
     assert.equal(healthFixStarted(stopped, health, ["cover"]).state.stopped, null);
+  });
+
+  it("stops on the row whose service didn't answer, and names that service", () => {
+    const { state } = healthFixStarted(NO_HEALTH_RUN, health, ["cover", "lyrics"]);
+    // Deezer answered; LRCLIB didn't.
+    const stopped = healthRunEnded(state, health, { unreachable: ["LRCLIB"] });
+    assert.deepEqual(stopped.stopped, { problem: "lyrics", service: "LRCLIB" });
+    const row = healthRow("lyrics", 2, healthContext(stopped, health, live));
+    assert.equal(healthSourceLine(row, en.libraryHealth), "Stopped: LRCLIB didn't answer");
+    assert.equal(healthRow("cover", 1, healthContext(stopped, health, live)).source, "deezer");
   });
 });
 

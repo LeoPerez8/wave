@@ -12,11 +12,13 @@ import {
   bestCopy,
   coverAlbums,
   duplicatesResolved,
+  duplicateGroupKey,
   duplicatesToTrash,
   healthAfterChange,
   healthFixStarted,
   healthPatch,
   healthRunEnded,
+  healthWithCopies,
   libraryHealth,
   liveHealthMarks,
   markHealth,
@@ -96,18 +98,22 @@ export const healthCountStore = countState;
 
 /**
  * The page's state around the runs it starts (Core's `HealthRunState`), the phone's network
- * (null: follow it), and per duplicate group the copy a tap on Goes chose to keep.
+ * (null: follow it), whether duplicates are being resolved, and per duplicate group the copy a
+ * tap on Goes chose to keep.
  */
 export interface HealthView {
   readonly run: HealthRunState;
   readonly online: boolean | null;
-  /** Per duplicate group (its first id), the copy a tap on Goes chose to keep. */
+  /** A Keep the Best under way: another waits for it, and Goes changes nothing meanwhile. */
+  readonly resolvingDuplicates: boolean;
+  /** Per duplicate group (Core's `duplicateGroupKey`: its lowest id), the copy a tap on Goes chose to keep. */
   readonly kept: ReadonlyMap<number, number>;
 }
 
 export const healthView = makeExternalStore<HealthView>({
   run: NO_HEALTH_RUN,
   online: null,
+  resolvingDuplicates: false,
   kept: new Map(),
 });
 
@@ -184,17 +190,66 @@ const liveMarks = (files: readonly HealthFile[]): ReadonlySet<string> => {
   return live;
 };
 
+/** A duplicate copy of [file] as Keep the Best weighs it, with what the count read of it. */
+const healthCopy = (file: HealthFile, detail: CopyDetail | undefined): HealthCopy => ({
+  id: file.id,
+  path: file.path,
+  bitrateKbps: file.bitrateKbps,
+  sizeBytes: file.sizeBytes,
+  plays: detail?.plays ?? 0,
+  favorite: detail?.favorite ?? false,
+  playlists: detail?.playlists.map((p) => p.id) ?? [],
+  playlistNames: detail?.playlists.map((p) => p.name) ?? [],
+});
+
+/** The duplicate copies [rows] read, by id: what decides the copy each group spares. */
+const healthCopies = (files: readonly HealthFile[], rows: HealthRows): Map<number, HealthCopy> => {
+  const copies = new Map<number, HealthCopy>();
+  if (rows.copies.size === 0) return copies;
+  for (const file of files) {
+    const detail = rows.copies.get(file.id);
+    if (detail !== undefined) copies.set(file.id, healthCopy(file, detail));
+  }
+  return copies;
+};
+
+/** [files] counted with the marks standing and the copies [rows] read. */
+const countOf = (files: readonly HealthFile[], rows: HealthRows): LibraryHealth =>
+  libraryHealth(files, liveMarks(files), healthCopies(files, rows));
+
+/**
+ * Counts [files] (or takes [health]) and reads what the lists show of them. The duplicates'
+ * copies, read then, decide which copy of each the share spares.
+ */
+const countRows = async (
+  files: readonly HealthFile[],
+  health?: LibraryHealth,
+): Promise<HealthCountState> => {
+  const counted = health ?? libraryHealth(files, liveMarks(files));
+  const rows = await readRows(counted, files);
+  return {
+    status: "ready",
+    files,
+    health: health ?? healthWithCopies(counted, healthCopies(files, rows)),
+    rows,
+  };
+};
+
 /**
  * Counts [files] (or takes [health], which the canvas sets for states the snapshot lacks) and
  * reads what the lists show of them; the page shows them once read.
  */
 export const showHealthOf = async (
   files: readonly HealthFile[],
-  health: LibraryHealth = libraryHealth(files, liveMarks(files)),
-): Promise<void> => {
-  const rows = await readRows(health, files);
-  countState.set({ status: "ready", files, health, rows });
-};
+  health?: LibraryHealth,
+): Promise<void> => countState.set(await countRows(files, health));
+
+/*
+ * Every write to the count makes a new state. One that read the index or the rows before
+ * awaiting lands only while the count still holds the state it started from; otherwise
+ * something wrote meanwhile (a Leave as Is, a resolved duplicate, a run's songs, another count)
+ * and it goes again from that.
+ */
 
 /** Whether something changed the Library since the last count, which opening counts again. */
 let stale = false;
@@ -208,20 +263,25 @@ export const countLibraryHealth = (): Promise<void> => {
     countAgain = true;
     return counting;
   }
-  stale = false;
   counting = (async () => {
-    try {
-      await showHealthOf(await run((store) => store.listLibraryHealthSongs));
-      counted = true;
-    } catch (error) {
-      stale = true;
-      appLog("warn", TAG, `Couldn't count Library health: ${String(error)}`);
-    }
-    counting = null;
-    if (countAgain) {
+    do {
       countAgain = false;
-      await countLibraryHealth();
-    }
+      stale = false;
+      const from = countState.get();
+      try {
+        const next = await countRows(await run((store) => store.listLibraryHealthSongs));
+        if (countState.get() === from) {
+          countState.set(next);
+          counted = true;
+        } else countAgain = true;
+      } catch (error) {
+        stale = true;
+        appLog("warn", TAG, `Couldn't count Library health: ${String(error)}`);
+      }
+    } while (countAgain);
+    counting = null;
+    // A run's songs written during the count: read again now, on top of it.
+    if (patchIds.size > 0) patchSongs([]);
   })();
   return counting;
 };
@@ -268,16 +328,22 @@ const patchSongs = (ids: readonly number[]): void => {
   }, PATCH_EVERY_MS);
 };
 
+/** Reads the songs a run wrote again; during a count they wait for its end. */
 const patchNow = async (): Promise<void> => {
+  if (patchIds.size === 0 || counting !== null) return;
   const ids = [...patchIds];
   patchIds = new Set();
-  if (ids.length === 0 || counting !== null) return;
+  const from = countState.get();
   try {
     const fresh = await run((store) => store.libraryHealthSongsWithIds(ids));
-    const state = countState.get();
-    if (state.status !== "ready") return;
-    const files = healthPatch(state.files, fresh, ids);
-    countState.set({ ...state, files, health: libraryHealth(files, liveMarks(files)) });
+    // A count or another write landed meanwhile, maybe newer than what was read: read again.
+    if (counting !== null || countState.get() !== from) {
+      patchSongs(ids);
+      return;
+    }
+    if (from.status !== "ready") return;
+    const files = healthPatch(from.files, fresh, ids);
+    countState.set({ ...from, files, health: countOf(files, from.rows) });
   } catch (error) {
     stale = true;
     appLog("warn", TAG, `Couldn't count songs a run wrote: ${String(error)}`);
@@ -328,14 +394,21 @@ const marksPulled = (): void => {
     return;
   }
   if (countState.get().status !== "ready") return;
-  whenFree(() => {
-    const state = countState.get();
-    if (counting === null && state.status === "ready")
-      void showHealthOf(state.files).catch((error: unknown) => {
-        stale = true;
-        appLog("warn", TAG, `Couldn't count pulled marks: ${String(error)}`);
-      });
-  }, "libraryHealth");
+  whenFree(() => void countPulledMarks(), "libraryHealth");
+};
+
+const countPulledMarks = async (): Promise<void> => {
+  const from = countState.get();
+  if (counting !== null) countAgain = true;
+  if (counting !== null || from.status !== "ready") return;
+  try {
+    const next = await countRows(from.files);
+    if (countState.get() === from) countState.set(next);
+    else marksPulled();
+  } catch (error) {
+    stale = true;
+    appLog("warn", TAG, `Couldn't count pulled marks: ${String(error)}`);
+  }
 };
 
 const runEnded = async (end: HealthRunEnd): Promise<void> => {
@@ -375,7 +448,7 @@ const setMarks = (next: ReadonlySet<string>): void => {
   }
   const state = countState.get();
   if (state.status === "ready")
-    countState.set({ ...state, health: libraryHealth(state.files, liveMarks(state.files)) });
+    countState.set({ ...state, health: countOf(state.files, state.rows) });
 };
 
 /** Leave as is: [ids] stop counting for [problem], their files untouched. */
@@ -426,20 +499,7 @@ export const duplicateChoices = (
   return health.duplicates.flatMap((group) => {
     const copies = group.ids.flatMap((id): HealthCopy[] => {
       const file = files.get(id);
-      const detail = rows.copies.get(id);
-      if (file === undefined) return [];
-      return [
-        {
-          id,
-          path: file.path,
-          bitrateKbps: file.bitrateKbps,
-          sizeBytes: file.sizeBytes,
-          plays: detail?.plays ?? 0,
-          favorite: detail?.favorite ?? false,
-          playlists: detail?.playlists.map((p) => p.id) ?? [],
-          playlistNames: detail?.playlists.map((p) => p.name) ?? [],
-        },
-      ];
+      return file === undefined ? [] : [healthCopy(file, rows.copies.get(id))];
     });
     const first = files.get(group.ids[0] ?? -1);
     if (copies.length < 2 || first === undefined) return [];
@@ -448,15 +508,17 @@ export const duplicateChoices = (
         title: first.title,
         artist: first.artist,
         album: first.album,
-        choice: bestCopy(copies, kept.get(Math.min(...group.ids))),
+        choice: bestCopy(copies, kept.get(duplicateGroupKey(group.ids))),
       },
     ];
   });
 };
 
-/** A tap on Goes: that copy stays in its group instead. */
-export const keepCopy = (groupFirstId: number, id: number): void =>
-  healthView.update((view) => ({ ...view, kept: new Map(view.kept).set(groupFirstId, id) }));
+/** A tap on Goes: that copy stays in its group ([group], `duplicateGroupKey`) instead. */
+export const keepCopy = (group: number, id: number): void =>
+  healthView.update((view) =>
+    view.resolvingDuplicates ? view : { ...view, kept: new Map(view.kept).set(group, id) },
+  );
 
 /** The Fix Songs run's progress, for the page's header line. */
 export { fixSongsRun };
@@ -481,13 +543,29 @@ export const trashRequest = {
 /**
  * Resolves [choices]: each copy that goes hands its plays, star and playlists to the copy that
  * stays (Core's `DuplicateMerge`, in the database), then Android is asked to trash the files.
- * Allowed, the copies leave the Library as deleted songs do; denied, the merge is undone and
- * nothing goes. A group the Library changed since the page read it is left out (counted again).
- * Says how it went in a toast (Core's `duplicatesResolved`).
+ * Allowed, the copies leave the Library as deleted songs do; denied, or Android busy with
+ * another request, the merge is undone and nothing goes. A group the Library changed since the
+ * page read it is left out (counted again). Says how it went in a toast (Core's
+ * `duplicatesResolved`). One at a time: asked again while one is under way, it does nothing.
  */
 export const resolveDuplicates = async (
   choices: readonly DuplicateChoice<HealthCopy>[],
 ): Promise<void> => {
+  if (healthView.get().resolvingDuplicates || choices.length === 0) return;
+  healthView.update((view) => ({ ...view, resolvingDuplicates: true }));
+  try {
+    await resolve(choices);
+  } finally {
+    healthView.update((view) => ({ ...view, resolvingDuplicates: false }));
+  }
+};
+
+/** The index changed under a count that may have read it before: that count goes again. */
+const indexWritten = (): void => {
+  if (counting !== null) countAgain = true;
+};
+
+const resolve = async (choices: readonly DuplicateChoice<HealthCopy>[]): Promise<void> => {
   const { language } = currentLocalisation();
   let merged: DuplicateGroupsMerged;
   try {
@@ -497,24 +575,31 @@ export const resolveDuplicates = async (
     void showToast(duplicatesResolved([], "failed", language).toast);
     return;
   }
+  indexWritten();
   const kept = merged.merged.flatMap((index) => choices[index] ?? []);
   const answer = kept.length === 0 ? "failed" : await trashRequest.ask(duplicatesToTrash(kept));
   const outcome = duplicatesResolved(kept, answer, language);
   if (outcome.undo)
-    await run((store) => store.undoDuplicateMerges(merged.moved)).catch((error: unknown) =>
-      appLog("warn", TAG, `Couldn't undo the merge of duplicates: ${String(error)}`),
+    // One transaction: all of it is put back or none. Failed, both files stay with the history
+    // on the copy that would have stayed; the count is redone so the page shows where it is.
+    await run((store) => store.undoDuplicateMerges(merged.moved)).then(
+      indexWritten,
+      (error: unknown) => {
+        appLog("error", TAG, `Couldn't undo the merge of duplicates: ${String(error)}`);
+        void countWhenFree();
+      },
     );
   if (outcome.leave.length > 0) {
     const gone = new Set(outcome.leave);
     const state = countState.get();
     if (state.status === "ready") {
       const files = state.files.filter((file) => !gone.has(file.id));
-      countState.set({ ...state, files, health: libraryHealth(files, liveMarks(files)) });
+      countState.set({ ...state, files, health: countOf(files, state.rows) });
     }
     // The files are in Android's trash: their songs leave the Library (a scan would, too).
     await appRuntime
       .runPromise(leaveLibrary(outcome.leave))
-      .catch((error: unknown) =>
+      .then(indexWritten, (error: unknown) =>
         appLog(
           "warn",
           TAG,

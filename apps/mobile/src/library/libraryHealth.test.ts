@@ -49,14 +49,33 @@ interface Edges {
   /** Free turns wait until `free()` runs them (they run at once otherwise). */
   deferFree: boolean;
   free: () => void;
+  /**
+   * Index reads answered late: each reads at once, and its answer waits for the promise (all
+   * songs, songs by id, the lists' rows).
+   */
+  hold: { all?: Promise<void>; ids?: Promise<void>; rows?: Promise<void> };
   trashAnswer: string;
+  /** While set, Android's answer to the trash request waits for it. */
+  trashHeld: Promise<void> | null;
   trashed: string[][];
   merged: number[][];
   /** Groups (by index) the Library changed since the page read them: the merge leaves them. */
   changedGroups: number[];
   undone: number;
+  /** The undo of a merge fails (the database refused it). */
+  undoFails: boolean;
   left: number[][];
+  logs: [string, string][];
 }
+
+/** A promise held until its release: an edge that answers later. */
+const held = () => {
+  const gate: { open?: () => void } = {};
+  const promise = new Promise<void>((resolve) => {
+    gate.open = resolve;
+  });
+  return { promise, release: () => gate.open?.() };
+};
 
 const settle = async (): Promise<void> => {
   for (let i = 0; i < 10; i++) await new Promise((resolve) => setImmediate(resolve));
@@ -80,12 +99,16 @@ const load = async (files: HealthFile[]) => {
       deferFree: false,
       freeTurns: [],
       free: () => { const turns = edges.freeTurns.splice(0); for (const run of turns) run(); },
+      hold: {},
       trashAnswer: "granted",
+      trashHeld: null,
       trashed: [],
       merged: [],
       changedGroups: [],
       undone: 0,
+      undoFails: false,
       left: [],
+      logs: [],
       toasts: [],
     };
     export const fixSongsRun = makeExternalStore({ status: "idle" });
@@ -95,29 +118,43 @@ const load = async (files: HealthFile[]) => {
     export const onLibraryChange = (l) => { changes.add(l); return () => changes.delete(l); };
     export const onScanFinished = (l) => { scans.add(l); return () => scans.delete(l); };
     export const scanState = { get: () => ({ status: edges.scanning ? "scanning" : "idle" }) };
+    const answer = (hold, read) => Effect.promise(async () => {
+      const value = read();
+      await edges.hold[hold];
+      return value;
+    });
     const store = {
-      listLibraryHealthSongs: Effect.sync(() => { edges.reads.all++; return [...edges.files]; }),
-      libraryHealthSongsWithIds: (ids) => Effect.sync(() => {
+      listLibraryHealthSongs: answer("all", () => { edges.reads.all++; return [...edges.files]; }),
+      libraryHealthSongsWithIds: (ids) => answer("ids", () => {
         edges.reads.ids.push([...ids]);
         return edges.files.filter((f) => ids.includes(f.id));
       }),
-      songsWithIds: (ids) => Effect.sync(() => {
+      songsWithIds: (ids) => answer("rows", () => {
         edges.reads.songRows.push([...ids]);
         return ids.map((id) => ({ id }));
       }),
-      albumsByIds: (ids) => Effect.sync(() => ids.map((id) => ({ id }))),
-      duplicateCopyDetails: (ids) => Effect.sync(() => ids.map((id) => ({ id, plays: 0, favorite: false, playlists: [] }))),
+      albumsByIds: (ids) => answer("rows", () => ids.map((id) => ({ id }))),
+      duplicateCopyDetails: (ids) => answer("rows", () => ids.map((id) => ({ id, plays: 0, favorite: false, playlists: [] }))),
       mergeDuplicateGroups: (groups) => Effect.sync(() => {
         edges.merged.push(groups.map((g) => g.keep.id));
         const merged = groups.map((_, i) => i).filter((i) => !edges.changedGroups.includes(i));
         return { merged, moved: merged.map((i) => ({ from: i, starred: [], plays: [], repointed: [], removed: [] })) };
       }),
-      undoDuplicateMerges: (moved) => Effect.sync(() => { edges.undone += moved.length; }),
+      undoDuplicateMerges: (moved) => edges.undoFails
+        ? Effect.fail(new Error("database is locked"))
+        : Effect.sync(() => { edges.undone += moved.length; }),
     };
     export const WaveNative = {
-      trashFiles: async (paths) => { edges.trashed.push([...paths]); return edges.trashAnswer; },
+      trashFiles: async (paths) => {
+        edges.trashed.push([...paths]);
+        await edges.trashHeld;
+        return edges.trashAnswer;
+      },
     };
-    export const leaveLibrary = (ids) => Effect.sync(() => { edges.left.push([...ids]); });
+    export const leaveLibrary = (ids) => Effect.sync(() => {
+      edges.left.push([...ids]);
+      edges.files = edges.files.filter((f) => !ids.includes(f.id));
+    });
     export const LibraryStore = Effect.succeed(store);
     export const appRuntime = { runPromise: (effect) => Effect.runPromise(effect) };
     export const whenFree = (run) => {
@@ -136,7 +173,7 @@ const load = async (files: HealthFile[]) => {
       set: (next) => { if (edges.marksFull) return false; marks = next; return true; },
       onPulled: (l) => { pulled.add(l); return () => pulled.delete(l); },
     };
-    export const appLog = () => {};
+    export const appLog = (level, _tag, message) => { edges.logs.push([level, message]); };
     export const currentLocalisation = () => ({
       strings: { libraryHealth: { marksFull: "full" } },
       language: "en",
@@ -253,14 +290,15 @@ test("Fix runs the row's songs; counts fall as they're written, and what's left 
   assert.deepEqual(health.healthView.get().run.sent, {});
 });
 
-test("a run that stopped on failures in a row says so on the row it was fixing", async () => {
+test("a run that stopped on failures in a row says so on the row whose service didn't answer", async () => {
   const { edges, health } = await load([file(1, { genre: null }), file(2, { hasLyrics: false })]);
   health.followLibraryHealth();
   await settle();
   health.fixFromHealth(["genre", "lyrics"]);
-  edges.runEnded("unreachable");
+  edges.runEnded({ unreachable: ["LRCLIB"] });
   await settle();
-  assert.equal(health.healthView.get().run.stopped, "genre");
+  // LRCLIB didn't answer: the lyrics row says so, naming it.
+  assert.deepEqual(health.healthView.get().run.stopped, { problem: "lyrics", service: "LRCLIB" });
 });
 
 test("a count asked while one runs, or with one in memory, isn't repeated: what's set stays", async () => {
@@ -291,6 +329,23 @@ const resolveAll = async (health: Awaited<ReturnType<typeof load>>["health"]) =>
   await settle();
 };
 
+test("the share spares the copy Keep the Best keeps, not the group's first", async () => {
+  // The MP3 comes first and has no cover; the FLAC stays.
+  const { health } = await load([
+    file(1, { thumbPath: null }),
+    pair()[1]!,
+    file(3, { hasLyrics: false }),
+  ]);
+  health.followLibraryHealth();
+  await settle();
+  const counted = ready(health).health;
+  assert.equal(counted.total - counted.inOrder, 2);
+  // Leave as Is counts again from memory, with the same copies.
+  health.leaveAsIs("lyrics", [3]);
+  const left = ready(health).health;
+  assert.equal(left.total - left.inOrder, 1);
+});
+
 test("Keep the Best merges first, then trashes the copies that go; allowed, they leave the Library", async () => {
   const { edges, health } = await load(pair());
   health.followLibraryHealth();
@@ -313,6 +368,56 @@ test("Android says no: the merge is undone, nothing leaves and the row keeps its
   assert.equal(edges.undone, 1);
   assert.deepEqual(edges.left, []);
   assert.equal(ready(health).health.duplicates.length, 1);
+  assert.deepEqual(edges.toasts, ["No file was deleted"]);
+});
+
+test("Keep the Best asked again while one is under way does nothing, and Goes waits too", async () => {
+  const { edges, health } = await load(pair());
+  health.followLibraryHealth();
+  await settle();
+  const answer = held();
+  edges.trashHeld = answer.promise;
+  const groups = health.duplicateChoices(health.healthCountStore.get(), new Map());
+  const first = health.resolveDuplicates(groups.map((group) => group.choice));
+  await settle();
+  assert.equal(health.healthView.get().resolvingDuplicates, true);
+  await health.resolveDuplicates(groups.map((group) => group.choice));
+  health.keepCopy(1, 1);
+  assert.deepEqual(edges.merged, [[2]], "the second asks nothing");
+  assert.equal(health.healthView.get().kept.size, 0);
+  answer.release();
+  await first;
+  assert.equal(health.healthView.get().resolvingDuplicates, false);
+  assert.deepEqual(edges.left, [[1]]);
+});
+
+test("Android busy with another trash request: only this merge is undone and nothing leaves", async () => {
+  const { edges, health } = await load(pair());
+  edges.trashAnswer = "busy";
+  health.followLibraryHealth();
+  await settle();
+  await resolveAll(health);
+  assert.equal(edges.undone, 1);
+  assert.deepEqual(edges.left, []);
+  assert.equal(ready(health).health.duplicates.length, 1);
+  assert.deepEqual(edges.toasts, ["No file was deleted"]);
+  assert.equal(health.healthView.get().resolvingDuplicates, false);
+});
+
+test("an undo that fails is logged as an error, and the count is redone to show where it is", async () => {
+  const { edges, health } = await load(pair());
+  edges.trashAnswer = "denied";
+  edges.undoFails = true;
+  health.followLibraryHealth();
+  await settle();
+  assert.equal(edges.reads.all, 1);
+  await resolveAll(health);
+  assert.deepEqual(
+    edges.logs.filter(([level]) => level === "error").map(([, message]) => message),
+    ["Couldn't undo the merge of duplicates: Error: database is locked"],
+  );
+  assert.equal(edges.reads.all, 2);
+  assert.deepEqual(edges.left, []);
   assert.deepEqual(edges.toasts, ["No file was deleted"]);
 });
 
@@ -398,4 +503,94 @@ test("a mark the Wave account can't keep says so and changes nothing", async () 
   health.leaveAsIs("lyrics", [1]);
   assert.deepEqual(ready(health).health.counts.lyrics, { ids: [1], left: [] });
   assert.deepEqual(edges.toasts, ["full"]);
+});
+
+test("a Leave as Is made while pulled marks are counted stays", async () => {
+  const { edges, health } = await load([
+    file(1, { hasLyrics: false }),
+    file(2, { hasLyrics: false }),
+  ]);
+  health.followLibraryHealth();
+  await settle();
+  const rows = held();
+  edges.hold.rows = rows.promise;
+  edges.pull(new Set([lyricsMark(2)]));
+  await settle();
+  health.leaveAsIs("lyrics", [1]);
+  assert.deepEqual(ready(health).health.counts.lyrics, { ids: [], left: [1, 2] });
+  rows.release();
+  await settle();
+  assert.deepEqual(ready(health).health.counts.lyrics, { ids: [], left: [1, 2] });
+});
+
+test("a duplicate resolved while a count reads isn't brought back by it", async () => {
+  const { edges, health } = await load(pair());
+  health.followLibraryHealth();
+  await settle();
+  const rows = held();
+  edges.hold.rows = rows.promise;
+  const count = health.countLibraryHealth();
+  await settle();
+  await resolveAll(health);
+  assert.deepEqual(edges.left, [[1]]);
+  rows.release();
+  await count;
+  assert.deepEqual(
+    ready(health).files.map((f) => f.id),
+    [2],
+  );
+  assert.equal(ready(health).health.duplicates.length, 0);
+  assert.equal(edges.reads.all, 3, "the count that read before the copies left goes again");
+});
+
+test("songs a run writes during a count are read again once it's done", async (t) => {
+  const { edges, health } = await load([file(1, { hasLyrics: false }), file(2)]);
+  health.followLibraryHealth();
+  await settle();
+  health.fixFromHealth(["lyrics"]);
+  edges.fixSongsRun.set({ status: "running", done: 0, total: 1 });
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const rows = held();
+  edges.hold.rows = rows.promise;
+  const count = health.countLibraryHealth();
+  await settle();
+  // The run writes song 1 after the count read the index.
+  edges.files = [file(1), file(2)];
+  edges.change({ kind: "tracks", ids: [1] });
+  t.mock.timers.tick(1000);
+  await settle();
+  assert.deepEqual(edges.reads.ids, [], "not while the count is under way");
+  rows.release();
+  await count;
+  assert.deepEqual(ready(health).health.counts.lyrics.ids, [1]);
+  t.mock.timers.tick(1000);
+  await settle();
+  assert.deepEqual(edges.reads.ids, [[1]]);
+  assert.deepEqual(ready(health).health.counts.lyrics.ids, []);
+});
+
+test("songs read before a count that landed are read again, not set over it", async (t) => {
+  const { edges, health } = await load([file(1, { genre: null }), file(2)]);
+  health.followLibraryHealth();
+  await settle();
+  health.fixFromHealth(["genre"]);
+  edges.fixSongsRun.set({ status: "running", done: 0, total: 1 });
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const ids = held();
+  edges.hold.ids = ids.promise;
+  edges.change({ kind: "tracks", ids: [1] });
+  t.mock.timers.tick(1000);
+  await settle();
+  assert.deepEqual(edges.reads.ids, [[1]]);
+  // Song 1 gets its genre, and a count reads it before the older read answers.
+  edges.files = [file(1), file(2)];
+  await health.countLibraryHealth();
+  assert.deepEqual(ready(health).health.counts.genre.ids, []);
+  ids.release();
+  await settle();
+  assert.deepEqual(ready(health).health.counts.genre.ids, []);
+  t.mock.timers.tick(1000);
+  await settle();
+  assert.deepEqual(edges.reads.ids, [[1], [1]]);
+  assert.deepEqual(ready(health).health.counts.genre.ids, []);
 });

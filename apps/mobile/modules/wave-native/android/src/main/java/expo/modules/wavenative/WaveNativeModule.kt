@@ -567,12 +567,18 @@ class WaveNativeModule : Module() {
     /**
      * Asks Android to move audio files to its trash, with the system's own confirmation
      * (`MediaStore.createTrashRequest`; Library Health's duplicates, #2432). Resolves `granted`
-     * (they are in the trash, or were gone already), `denied` (the user said no) or `failed` (a
-     * file MediaStore doesn't know, or the request couldn't start). Nothing moves unless granted.
+     * (they are in the trash, or were gone already), `denied` (the user said no), `failed` (a
+     * file MediaStore doesn't know, or the request couldn't start) or `busy` (another request's
+     * confirmation is still up: that one is left alone, its answer goes to its own caller).
+     * Nothing moves unless granted.
      */
     AsyncFunction("trashFiles") { paths: List<String>, promise: Promise ->
       val activity = appContext.currentActivity ?: throw Exceptions.MissingActivity()
-      pendingTrash?.resolve("denied")
+      if (pendingTrash != null) {
+        WaveLog.w("WaveTrash", "A trash request is still waiting for its answer; this one asks nothing")
+        promise.resolve("busy")
+        return@AsyncFunction
+      }
       pendingTrash = promise
       val app = context.applicationContext
       Thread({

@@ -140,7 +140,10 @@ export const LIBRARY_HEALTH_SCENARIOS: readonly UntargetedScenario[] = [
     async () => {
       await readyCount();
       const { healthView } = await healthStores();
-      healthView.update((view) => ({ ...view, run: { ...NO_HEALTH_RUN, stopped: "genre" } }));
+      healthView.update((view) => ({
+        ...view,
+        run: { ...NO_HEALTH_RUN, stopped: { problem: "genre", service: "Deezer" } },
+      }));
     },
   ),
   scenario(

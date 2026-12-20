@@ -329,6 +329,41 @@ describe("Library Health's merge before the trash request", () => {
     assert.deepEqual(selectFavoriteTrackIds(db), [b]);
   });
 
+  test("a star the kept copy once had keeps its date through the merge's undo", () => {
+    save([file("/Music/a.mp3", { title: "A" }), file("/Music/b.mp3", { title: "B" })]);
+    const [a, b] = [idOf("/Music/a.mp3"), idOf("/Music/b.mp3")];
+    // A was starred at 1 and unstarred since; B is starred at 5.
+    setFavorites(db, [a], true, 1);
+    setFavorites(db, [a], false, 2);
+    setFavorites(db, [b], true, 5);
+    const stars = () =>
+      db
+        .select({
+          songId: schema.songStars.songId,
+          addedAt: schema.songStars.addedAt,
+          deleted: schema.songStars.deleted,
+        })
+        .from(schema.songStars)
+        .orderBy(schema.songStars.songId)
+        .all();
+    const before = stars();
+    const done = mergeDuplicateGroups(
+      db,
+      [
+        {
+          keep: checked(a),
+          drop: [
+            { copy: checked(b), merge: { star: true, movePlays: false, repoint: [], remove: [] } },
+          ],
+        },
+      ],
+      6,
+    );
+    assert.deepEqual(selectFavoriteTrackIds(db), [a, b]);
+    undoDuplicateMerges(db, done.moved, 7);
+    assert.deepEqual(stars(), before);
+  });
+
   test("a group changed since the page read it is left as it is", () => {
     const { mp3, m4a, indie } = leftTwice();
     const [keep, drop] = [checked(m4a), checked(mp3)];

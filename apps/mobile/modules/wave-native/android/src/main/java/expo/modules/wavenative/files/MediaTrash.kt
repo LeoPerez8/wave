@@ -6,6 +6,7 @@ import android.media.MediaScannerConnection
 import android.net.Uri
 import android.provider.MediaStore
 import java.io.File
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
@@ -31,12 +32,15 @@ object MediaTrash {
    */
   fun items(context: Context, paths: List<String>, scanTimeoutMs: Long = 10_000): Items {
     val present = paths.distinct().filter { File(it).isFile }
-    val found = HashMap<String, Uri>()
+    // The scanner's callbacks can still write after [scan] stopped waiting for them.
+    val found = ConcurrentHashMap<String, Uri>()
     query(context, present, found)
     val unindexed = present.filterNot(found::containsKey)
     if (unindexed.isNotEmpty()) scan(context, unindexed, found, scanTimeoutMs)
-    val unknown = present.filterNot(found::containsKey)
-    return if (unknown.isEmpty()) Items.Found(present.map { found.getValue(it) }) else Items.Unknown(unknown)
+    // One reading of each path: a late callback can't make it known after it was found missing.
+    val uris = present.associateWith { found[it] }
+    val unknown = present.filter { uris[it] == null }
+    return if (unknown.isEmpty()) Items.Found(present.mapNotNull { uris[it] }) else Items.Unknown(unknown)
   }
 
   /** Statements stay well under SQLite's 999 arguments. */
@@ -63,7 +67,7 @@ object MediaTrash {
   private fun scan(context: Context, paths: List<String>, into: MutableMap<String, Uri>, timeoutMs: Long) {
     val done = CountDownLatch(paths.size)
     MediaScannerConnection.scanFile(context, paths.toTypedArray(), null) { path, uri ->
-      if (uri != null) synchronized(into) { into[path] = uri }
+      if (uri != null) into[path] = uri
       done.countDown()
     }
     done.await(timeoutMs, TimeUnit.MILLISECONDS)
