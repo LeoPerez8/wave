@@ -87,6 +87,34 @@ const madeForYouFirst = async (): Promise<void> => {
   await pause(1000);
 };
 
+/**
+ * Records plays from Just arrived (a minute ago) and Never played (two minutes ago), as their
+ * pages' Play would (the `smart` context), and puts Recently played first on Home, so its first
+ * cards are the two smart playlists. The plays are of Just arrived's newest songs, in memory only.
+ */
+const playedFromSmart = async (): Promise<void> => {
+  const { canvasDatabase } = await import("./canvasDatabase");
+  const now = Date.now();
+  canvasDatabase().exec(`INSERT INTO play_events
+      (track_id, started_at, listened_ms, duration_ms, end_reason, counted, context_type, context_id)
+    SELECT id, ${now} - place * 60000, 180000, 180000, 'completed', 1, 'smart',
+      CASE place WHEN 1 THEN 'just-arrived' ELSE 'never-played' END
+    FROM (
+      SELECT id, row_number() OVER (ORDER BY added_at DESC, id) AS place FROM tracks
+      WHERE artwork_hash IS NOT NULL ORDER BY added_at DESC, id LIMIT 2
+    ) WHERE true`);
+  const { publishLibraryChange } = await import("@/library/libraryChanges");
+  publishLibraryChange({ kind: "plays" });
+  const { currentHomeArrangement, setHomeArrangement } =
+    await import("@/home/homeArrangementSetting");
+  const arrangement = currentHomeArrangement();
+  setHomeArrangement({
+    ...arrangement,
+    sections: ["recently-played", ...arrangement.sections.filter((id) => id !== "recently-played")],
+  });
+  await pause(1600);
+};
+
 /** The snapshot's album titled [title], with its songs (missing ones too); none on an empty one. */
 const albumSongs = async (
   title: string,
@@ -485,6 +513,14 @@ export const MADE_FOR_YOU_SCENARIOS: readonly UntargetedScenario[] = [
       await showInPlaylists(["just-arrived", "mais-tocadas-do-ano"]);
     },
     "/playlists",
+  ),
+  scenario(
+    "recently-played-smart",
+    "Home's Recently played after playing Just arrived and Never played: a card for each, first.",
+    async () => {
+      await dateArrivals(24);
+      await playedFromSmart();
+    },
   ),
   scenario(
     "smart-gone",
