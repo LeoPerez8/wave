@@ -420,7 +420,7 @@ describe("playlistEntryLinks", () => {
 
   test("an entry downloaded becomes the song its download's tags describe", () => {
     // A playlist download: the file is tagged from the entry's own song (`ytDownloadTags`),
-    // and its length is within the 3 s a Soulseek file is accepted at.
+    // and its length is within the 3 s a legacy MP3 is accepted at.
     const song = yt("a", { title: "Sunflower", artists: ["Post Malone", "Swae Lee"] });
     const tags = ytDownloadTags(song, null, null, null);
     const downloaded = track(7, tags.title, tags.artist, 202_900);

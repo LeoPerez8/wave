@@ -1,6 +1,6 @@
 import {
   qualityDowngradeOffer,
-  qualitySongs,
+  qualityDowngradeSongs,
   youTubeCopyKbps,
   type AppLanguage,
   type QualityFile,
@@ -53,7 +53,7 @@ const offerFor = (
   language: AppLanguage,
 ): QualityOffer | null =>
   qualityDowngradeOffer(
-    qualitySongs("downgrade", files, memory),
+    qualityDowngradeSongs(files, memory),
     { onMobileData: mobileData, youTubeKbps: youTubeCopyKbps(files) },
     language,
   );

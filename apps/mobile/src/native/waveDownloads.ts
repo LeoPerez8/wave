@@ -4,7 +4,7 @@ import type {
   DownloadRunNotice,
   DownloadSource,
   JournalChanges,
-  SoulseekReceivedTags,
+  ReceivedRecordingTags,
   YtDownloadJournalJob,
   YtDownloadTags,
 } from "@wave/core";
@@ -61,7 +61,7 @@ export interface LegacyMp3Audio {
   readonly durationMs: number;
   readonly sampleRate: number;
   readonly provenance: "unknown";
-  readonly receivedTags: SoulseekReceivedTags;
+  readonly receivedTags: ReceivedRecordingTags;
 }
 
 /** YouTube's M4A as it was served, complete (the announced length), with its length as played. */

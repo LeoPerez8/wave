@@ -71,14 +71,14 @@ const sameRecording = (a: DuplicateCheckFile, b: DuplicateCheckFile): boolean =>
  * `qualityReplacementTarget`) that are one recording (`sameRecording`).
  * Whichever way the replacement went, the older Track is the one it moved onto
  * its new file, and the newer one a scan made of the file left behind, so the
- * Download in best quality switch as it stands now doesn't matter.
+ * current download settings do not matter.
  */
 export const replacementDuplicates = <F extends DuplicateCheckFile>(
   files: readonly F[],
 ): ReplacementDuplicate<F>[] => {
   const byPath = new Map(files.filter(replaceable).map((file) => [file.path, file]));
   return files.filter(replaceable).flatMap((older) =>
-    (["soulseek", "youtube"] as const).flatMap((source) => {
+    (["mp3", "youtube"] as const).flatMap((source) => {
       const { targetPath } = qualityReplacementTarget(older.path, source);
       const newer = targetPath === older.path ? undefined : byPath.get(targetPath);
       return newer === undefined || newer.id <= older.id || !sameRecording(older, newer)
@@ -351,7 +351,7 @@ export function* replacementDuplicatesSteps<F extends DuplicateCheckFile>(
   const pairs: ReplacementDuplicate<F>[] = [];
   for (const older of files) {
     if (replaceable(older))
-      for (const source of ["soulseek", "youtube"] as const) {
+      for (const source of ["mp3", "youtube"] as const) {
         const { targetPath } = qualityReplacementTarget(older.path, source);
         const newer = targetPath === older.path ? undefined : byPath.get(targetPath);
         if (newer !== undefined && newer.id > older.id && sameRecording(older, newer))

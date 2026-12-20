@@ -69,23 +69,19 @@ describe("the native download journal, as rows show it", () => {
     assert.deepEqual(shown([job("b")], "b"), { kind: "queued" });
   });
 
-  test("a download finds the recording, waits in a peer's queue, arrives, then is checked", () => {
+  test("a download waits for a stream, arrives, then is checked", () => {
     assert.deepEqual(shown([job("a", { phase: "preparing" })], "a"), {
       kind: "downloading",
       received: 0,
       total: null,
-      phase: "searching",
+      phase: "queued",
     });
     assert.deepEqual(shown([job("a", { phase: "prepared" })], "a"), {
       kind: "downloading",
       received: 0,
       total: null,
-      phase: "connecting",
+      phase: "queued",
     });
-    assert.deepEqual(
-      shown([job("a", { phase: "transferring", received: 0, total: 0, queuePosition: 4 })], "a"),
-      { kind: "downloading", received: 0, total: null, phase: "queued" },
-    );
     assert.deepEqual(
       shown([job("a", { phase: "transferring", received: 2_500, total: 10_000 })], "a"),
       { kind: "downloading", received: 2_500, total: 10_000, phase: "transferring" },

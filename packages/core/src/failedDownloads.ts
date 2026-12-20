@@ -73,7 +73,7 @@ const SELF_EXPLAINED: readonly YtDownloadFailure[] = [
 /**
  * The class (and code) an error in a cause chain starts with: a JVM or JS
  * class, with or without its package, or the bare name a release build
- * shortened it to (R8 turns `SoulseekException` into `bn5`).
+ * shortened it to (R8 turns `DownloadException` into `bn5`).
  */
 const CLASS = /^(?:[A-Za-z_$][\w$]*\.)*([A-Za-z_$][\w$]*)(?: \[[^\]]*\])?/;
 

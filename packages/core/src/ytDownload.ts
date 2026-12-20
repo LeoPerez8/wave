@@ -1,8 +1,7 @@
 /**
  * Downloading a YT Music song into the Library (docs/spec.md, "YT Music"):
  * where the file goes and the tags it gets. The native journal acquires the
- * audio from the download's source (`downloadSource`): Soulseek's verified
- * MP3 320, or the M4A YouTube Music serves, as served. The existing writer
+ * audio from the M4A YouTube Music serves, as served. The existing writer
  * and scanner publish it. Optional catalog metadata never establishes quality.
  */
 
@@ -178,10 +177,10 @@ export const ytDownloadRoot = (
 ): string | null => (roots.find((root) => root.isDefault) ?? roots[0])?.path ?? null;
 
 /**
- * The file each source saves, never re-encoded: Soulseek's original MP3 320,
+ * The file each source saves, never re-encoded: a local MP3 or,
  * YouTube Music's AAC in the M4A it serves.
  */
-const EXTENSIONS: { readonly [S in DownloadSource]: string } = { soulseek: "mp3", youtube: "m4a" };
+const EXTENSIONS: { readonly [S in DownloadSource]: string } = { mp3: "mp3", youtube: "m4a" };
 
 /** What the file's place depends on. */
 export interface YtDownloadPlace {
@@ -261,7 +260,7 @@ const byteLength = (text: string): number => {
 export const ytDownloadTarget = (
   root: string,
   song: YtDownloadPlace,
-  source: DownloadSource = "soulseek",
+  source: DownloadSource = "mp3",
 ): YtDownloadTarget => {
   const folders = [safeName(song.albumArtist ?? song.artist)];
   if (song.album !== null) folders.push(safeName(song.album));

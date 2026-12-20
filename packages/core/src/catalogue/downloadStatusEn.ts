@@ -7,8 +7,6 @@ import { plural } from "../plural.ts";
  */
 export const downloadStatusEn = {
   queued: "Waiting to download",
-  connecting: "Connecting",
-  searching: "Finding this recording",
   validating: "Checking the download",
   downloading: "Downloading",
   downloadingPercent: (percent: number) => `Downloading · ${percent}%`,

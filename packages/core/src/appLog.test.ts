@@ -45,7 +45,7 @@ describe("formatLogEntry", () => {
 describe("formatLogEntry redaction", () => {
   const secrets: readonly (readonly [string, string, string])[] = [
     ["a password= pair", "login failed user=leo&password=hunter22&x=1", "hunter22"],
-    ["a JSON password", 'Soulseek login {"username":"leo","password":"s3cr3t pass"}', "s3cr3t"],
+    ["a JSON password", 'Service login {"username":"leo","password":"s3cr3t pass"}', "s3cr3t"],
     ["a printed object's password", "{ username: 'leo', password: 'pw-123' }", "pw-123"],
     ["a bearer header", "GET /v1/pull Authorization: Bearer abc.DEF-123_xyz", "abc.DEF-123_xyz"],
     ["a bare bearer token", "sent bearer QVRfdG9rZW4tMTIz", "QVRfdG9rZW4tMTIz"],

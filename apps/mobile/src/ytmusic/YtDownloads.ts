@@ -40,7 +40,7 @@ import {
   settledDownloadFailures,
   throttledFailures,
   throttledFailuresLine,
-  soulseekReceivedMatches,
+  receivedRecordingMatches,
   settleUnsearched,
   unsearchedDownload,
   unsearchedJobSong,
@@ -636,7 +636,7 @@ const publicationTarget = (claim: NativeDownloadDecision) =>
       if (track === null) return yield* new DownloadFailed({ reason: NO_BETTER_COPY_FOUND });
       const { targetPath, replaces } = qualityReplacementTarget(
         track.path,
-        claim.source ?? "soulseek",
+        claim.source === "youtube" ? "youtube" : "mp3",
       );
       return { targetPath, revision, ...(replaces === null ? {} : { replaces }) };
     }
@@ -646,7 +646,7 @@ const publicationTarget = (claim: NativeDownloadDecision) =>
       roots,
       excludedFolders,
       claim.tags,
-      claim.source ?? "soulseek",
+      claim.source === "youtube" ? "youtube" : "mp3",
     );
     if (target === null) return yield* new DownloadFailed({ reason: "noFolder" });
     return { targetPath: target.path, revision };
@@ -713,7 +713,7 @@ const answer = (claim: NativeDownloadDecision) =>
           return { receiptId: claim.receiptId, acceptable: false, cause: rejection };
         }
         const { receivedTags, durationMs } = claim.audio;
-        const acceptable = soulseekReceivedMatches(claim.song, receivedTags, durationMs);
+        const acceptable = receivedRecordingMatches(claim.song, receivedTags, durationMs);
         if (!acceptable)
           console.warn("[wave] a received file isn't the recording", { receivedTags, durationMs });
         return { receiptId: claim.receiptId, acceptable };
@@ -1086,31 +1086,13 @@ const requeueThrottledFailures = (): void => {
       if (Storage.getItemSync(THROTTLED_REQUEUE_KEY) !== null) return;
       const jobs = await WaveDownloads.jobsSnapshot();
       const find = await currentLibraryFinderInSlices(RESUME_WORK);
-      const library = await appRuntime.runPromise(
-        Effect.gen(function* () {
-          const store = yield* LibraryStore;
-          return yield* Effect.all({
-            missing: store.missingSongs(),
-            files: store.qualityFiles,
-            upgrade: store.noBetterCopies("upgrade"),
-            downgrade: store.noBetterCopies("downgrade"),
-          });
-        }),
+      const missing = await appRuntime.runPromise(
+        Effect.flatMap(LibraryStore, (store) => store.missingSongs()),
       );
-      // An update must never initiate a replacement. Only the owner can confirm one.
-      const failed = throttledFailures(
-        jobs.filter((job) => downloadJobKind(job.id).kind !== "quality"),
-        {
-          inLibrary: (song) => find(song) !== null,
-          missingTrackIds: new Set(library.missing.map((track) => track.id)),
-          files: library.files,
-          noBetterCopy: {
-            upgrade: new Set(library.upgrade),
-            downgrade: new Set(library.downgrade),
-          },
-          direction: "downgrade",
-        },
-      );
+      const failed = throttledFailures(jobs, {
+        inLibrary: (song) => find(song) !== null,
+        missingTrackIds: new Set(missing.map((track) => track.id)),
+      });
       const asked = failed.length === 0 ? [] : await retryRequests(failed);
       if (asked.length > 0) await enqueueJobs(asked);
       Storage.setItemSync(THROTTLED_REQUEUE_KEY, String(Date.now()));

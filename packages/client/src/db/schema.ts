@@ -1149,7 +1149,7 @@ export const savedLyricsSearchWords = sqliteTable(
 
 /**
  * The songs a quality replacement found no better copy of (Core's
- * `noBetterCopies`): no Soulseek 320 for an upgrade, no YouTube Music match
+ * `noBetterCopies`): no equivalent file for a past upgrade, no YouTube Music match
  * for a downgrade, or a failure after retries. Each keeps its file and isn't
  * offered in that direction again. Goes with its Track; this phone only.
  */

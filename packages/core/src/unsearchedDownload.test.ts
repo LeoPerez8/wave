@@ -112,7 +112,7 @@ describe("what the download's YouTube Music search does", () => {
     const entries = [
       // Found by the download's search: a YT Music entry now.
       { itemId: 1, playlistId: 10, song: yt("touchAtv") },
-      // Downloaded from Soulseek: nothing searched it.
+      // Downloaded before video matching: nothing searched it.
       { itemId: 2, playlistId: 11, song: touch },
     ];
     assert.deepEqual(playlistEntryLinks(entries, [track], []), {

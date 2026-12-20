@@ -1,6 +1,6 @@
 /**
  * Quality replacements (docs/spec.md, "YT Music" › Download quality): the
- * Library's files as Core's offer weighs them (`qualityUpgradeSongs`), the
+ * Library's files as Core's offer weighs them (`qualityDowngradeSongs`), the
  * songs with no better copy (`schema.noBetterCopies`), a song as its
  * replacement takes it (Core's `ReplacedTrack`), and the swap itself: the new
  * file takes over the Track in place. Kept free of Expo for the store tests.
