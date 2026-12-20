@@ -61,19 +61,12 @@ class YtPages(private val client: YtClient) {
     }
   }
 
-  /**
-   * YouTube Music's weekly global chart for Made for you's Global top, each
-   * row with its place ([YtCharts.chart]): the songs chart, or the
-   * music-videos chart when the songs chart's page doesn't read as a chart
-   * with rows. Asked signed out, on a session of its own, so the account
-   * doesn't change it.
-   */
-  suspend fun globalChart(): List<YtChartEntry> = client.request {
+  /** One national Top 100 Songs chart, signed out so the account cannot change it. */
+  suspend fun globalChart(playlistId: String): List<YtChartEntry> = client.request {
     client.signedOut { tube ->
-      YtCharts.GLOBAL_TOP.firstNotNullOfOrNull { id ->
-        YtCharts.chart(tube.browse(YouTubeClient.WEB_REMIX, "VL$id").bodyAsText())
-          ?.takeIf(List<YtChartEntry>::isNotEmpty)
-      } ?: throw IllegalStateException("No global chart answered")
+      YtCharts.chart(tube.browse(YouTubeClient.WEB_REMIX, "VL$playlistId").bodyAsText())
+        ?.takeIf(List<YtChartEntry>::isNotEmpty)
+        ?: throw IllegalStateException("No chart answered")
     }
   }
 

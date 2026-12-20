@@ -1,12 +1,15 @@
 /**
- * YouTube Music's weekly global chart for Made for you's Global top
+ * Made for you's Western top from weekly YouTube Music charts
  * (docs/spec.md, "Made for you"): read signed out at most once a week while YT
- * Music is on, and kept on the phone, not synced (`home.ytGlobalChart`), so
+ * Music is on, and kept on the phone, not synced (`home.ytWesternChart`), so
  * Home and the page draw the last chart offline and on a cold launch. Core
  * says when it's due and what to keep (`ytGlobalChart.ts`).
  */
 import type { SongRow } from "@wave/client";
 import {
+  WESTERN_CHARTS,
+  westernTop,
+  chartAlbum,
   parseYtGlobalChart,
   storedYtGlobalChart,
   withYtGlobalChartRead,
@@ -28,7 +31,7 @@ import { YtMusic } from "@/ytmusic/YtMusic";
 
 /** The chart as last read. */
 const kept = persistedSetting<YtGlobalChartKept | null>({
-  key: "home.ytGlobalChart",
+  key: "home.ytWesternChart",
   read: parseYtGlobalChart,
   write: storedYtGlobalChart,
 });
@@ -39,8 +42,28 @@ export const useKeptGlobalChart = kept.useValue;
 /** The chart as last read, null before the first read answered: Android Auto's read (`madeForYouNow`). */
 export const keptGlobalChart = kept.get;
 
-/** A read waits this long, as the charts page's top artists do. */
-const READ_TIMEOUT = "8 seconds";
+/** Bound parallel reads and keep the previous week if a country is missing. */
+const readWesternTop = Effect.gen(function* () {
+  const yt = yield* YtMusic;
+  const charts = yield* Effect.forEach(Object.values(WESTERN_CHARTS), (id) => yt.globalChart(id), {
+    concurrency: 3,
+  });
+  if (charts.some((chart) => chart.length === 0)) return [];
+  const ranked = westernTop(charts);
+  return yield* Effect.forEach(
+    ranked,
+    (entry) => {
+      const { song } = entry;
+      if (song.album) return Effect.succeed(entry);
+      return yt.searchSongs(`${song.title} ${song.artists.join(" ")}`).pipe(
+        Effect.timeout("5 seconds"),
+        Effect.map((page) => ({ ...entry, song: chartAlbum(song, page.songs) })),
+        Effect.orElseSucceed(() => entry),
+      );
+    },
+    { concurrency: 3 },
+  );
+});
 
 /** When this session's last read failed; null when none did. */
 let failedAt: number | null = null;
@@ -59,8 +82,8 @@ export const readGlobalChartIfDue = (): void => {
   reading = true;
   void appRuntime
     .runPromise(
-      Effect.flatMap(YtMusic, (ytMusic) => ytMusic.globalChart).pipe(
-        Effect.timeout(READ_TIMEOUT),
+      readWesternTop.pipe(
+        Effect.timeout("2 minutes"),
         Effect.orElseSucceed(() => []),
       ),
     )

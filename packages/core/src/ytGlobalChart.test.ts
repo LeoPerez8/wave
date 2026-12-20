@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
+  westernTop,
+  chartAlbum,
   YT_CHART_READ_MS,
   parseYtGlobalChart,
   storedYtGlobalChart,
@@ -81,4 +83,32 @@ test("the kept chart is saved and read back, and anything unreadable is nothing"
       [4, "d"],
     ],
   );
+});
+
+test("a cross-market hit beats a local number one and a repeated video scores once per country", () => {
+  const [one, two] = entries([1, 2]);
+  const result = westernTop([[one!, two!, one!], [{ ...two!, position: 3 }]]);
+  assert.deepEqual(
+    result.map((row) => [row.position, row.song.videoId]),
+    [
+      [1, "v2"],
+      [2, "v1"],
+    ],
+  );
+  assert.equal(westernTop([entries(Array.from({ length: 100 }, (_, i) => i + 1))]).length, 50);
+});
+test("a chart video borrows only the matching audio album and survives storage", () => {
+  const video = song("video");
+  const audio = { ...video, videoId: "audio", album: "Record", albumId: "MPRE1" };
+  assert.equal(
+    chartAlbum(video, [
+      { ...audio, artists: ["Other"] },
+      { ...audio, title: "Different" },
+    ]),
+    video,
+  );
+  const enriched = chartAlbum(video, [audio]);
+  assert.deepEqual(enriched, { ...video, album: "Record", albumId: "MPRE1" });
+  const kept = withYtGlobalChartRead(null, [{ position: 1, song: enriched }], NOW);
+  assert.equal(parseYtGlobalChart(storedYtGlobalChart(kept))?.entries[0]?.song.albumId, "MPRE1");
 });

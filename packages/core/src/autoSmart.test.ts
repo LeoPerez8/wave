@@ -292,7 +292,7 @@ const carToday = (ytMusic: boolean): AutoSmartPlaylist[] =>
     chartCopies: { byVideo: new Map(), byRecording: new Map() },
   }).map((playlist) => ({ id: playlist.id, songCount: playlist.songs.length }));
 
-/** The car's Playlists tab, Global top shown, as mediaId and subtitle, with YT Music [ytMusic]. */
+/** The car's Playlists tab, Western top shown, as mediaId and subtitle, with YT Music [ytMusic]. */
 const globalTopShownTab = (ytMusic: boolean) =>
   autoPlaylistsTabItems({
     smart: carToday(ytMusic),
@@ -301,13 +301,13 @@ const globalTopShownTab = (ytMusic: boolean) =>
     ytMusic,
   }).map((item) => [item.mediaId, item.subtitle]);
 
-describe("Auto smart playlists: Global top", () => {
+describe("Auto smart playlists: Western top", () => {
   test("is a smart playlist the car decodes, names and explains when empty", () => {
     assert.deepEqual(decodeAutoMediaId("smart/global-top"), {
       type: "list",
       list: globalTop,
     });
-    assert.equal(autoSmartPlaylistItem({ id: "global-top", songCount: 2 }).title, "Global top");
+    assert.equal(autoSmartPlaylistItem({ id: "global-top", songCount: 2 }).title, "Western top");
     const shuffle = autoChildren({ type: "list", list: globalTop }, 0, 10)?.items ?? [];
     assert.equal(
       autoPageItems({ type: "list", list: globalTop }, 0, shuffle)[0]?.title,

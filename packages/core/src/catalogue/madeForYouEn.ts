@@ -27,7 +27,7 @@ export const madeForYouEn = {
     throwback: (unit: "month" | "year", count: number) =>
       `Throwbacks · ${count}\u00a0${unit}${count === 1 ? "" : "s"}\u00a0ago`,
     releasesForYou: "New releases for you",
-    globalTop: "Global top",
+    globalTop: "Western top",
     forgottenFavorites: "Forgotten favorites",
     justArrived: "Just arrived",
     neverPlayed: "Never played",
@@ -35,7 +35,7 @@ export const madeForYouEn = {
   /** The one line under the name on its page: where the songs come from. */
   summary: {
     releasesForYou: "Every day · from your top 20 artists",
-    globalTop: "Every week · YouTube Music's chart",
+    globalTop: "Every week · YouTube Music charts",
     forgottenFavorites: "Not played for 6 months or more",
     justArrived: "Added in the last 30 days",
     neverPlayed: "Every day · 50 never played",

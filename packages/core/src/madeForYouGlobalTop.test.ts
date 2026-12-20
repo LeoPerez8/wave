@@ -62,7 +62,7 @@ const rows = (playlist: MadeForYouPlaylist<Song, Video> | undefined) =>
       `${entry.position}:${entry.source === "library" ? `#${entry.track.id}` : entry.song.videoId}`,
   );
 
-test("Global top is the chart's top 50 in chart order, each row with its chart position", () => {
+test("Western top is the chart's top 50 in chart order, each row with its chart position", () => {
   const top = globalTop({ chart: chartOf(100) });
   assert.equal(top?.status, "ready");
   assert.equal(top?.songs.length, 50);
@@ -126,7 +126,7 @@ test("a disliked song leaves without a stand-in, by its video or its Library cop
   assert.equal(rows(top)?.at(-1), "50:v50");
 });
 
-test("Global top waits for its first chart read, then is empty or has songs", () => {
+test("Western top waits for its first chart read, then is empty or has songs", () => {
   const waiting = globalTop({ chart: null });
   assert.equal(waiting?.status, "loading");
   assert.deepEqual(waiting?.songs, []);
@@ -135,7 +135,7 @@ test("Global top waits for its first chart read, then is empty or has songs", ()
   assert.deepEqual(empty?.songs, []);
 });
 
-test("Home shows Global top once read with songs, in its place before Just arrived", () => {
+test("Home shows Western top once read with songs, in its place before Just arrived", () => {
   const arrived = [{ id: 1, addedAt: NOW - 1000 }];
   const cards = (over: Partial<MadeForYouInputs<Song, Video>>) =>
     madeForYouHomeCards(madeForYouPlaylists(inputs({ arrived, ...over }))).map(
@@ -146,7 +146,7 @@ test("Home shows Global top once read with songs, in its place before Just arriv
   assert.deepEqual(cards({ chart: [] }), ["just-arrived"]);
 });
 
-test("with YT Music off Global top leaves Home and Playlists, greyed in the card, and comes back", () => {
+test("with YT Music off Western top leaves Home and Playlists, greyed in the card, and comes back", () => {
   // Not even through the Library copies it has: the whole playlist needs YT Music.
   const copies = { byVideo: new Map([["v1", { id: 1, addedAt: 1 }]]), byRecording: new Map() };
   const off = madeForYouPlaylists(inputs({ ytMusic: false, chartCopies: copies }));
@@ -173,12 +173,12 @@ test("with YT Music off Global top leaves Home and Playlists, greyed in the card
   );
 });
 
-test("Global top's name, summary, empty sentence and lines read in both languages", () => {
+test("Western top's name, summary, empty sentence and lines read in both languages", () => {
   assert.equal(isMadeForYouId("global-top"), true);
-  assert.equal(madeForYouName("global-top", en), "Global top");
-  assert.equal(madeForYouName("global-top", ptBR), "Top global");
-  assert.equal(madeForYouSummary("global-top", en), "Every week · YouTube Music's chart");
-  assert.equal(madeForYouSummary("global-top", ptBR), "Toda semana · parada do YouTube Music");
+  assert.equal(madeForYouName("global-top", en), "Western top");
+  assert.equal(madeForYouName("global-top", ptBR), "Top ocidental");
+  assert.equal(madeForYouSummary("global-top", en), "Every week · YouTube Music charts");
+  assert.equal(madeForYouSummary("global-top", ptBR), "Toda semana · paradas do YouTube Music");
   assert.equal(madeForYouEmpty("global-top", en), "Nothing on the chart this week.");
   assert.equal(madeForYouEmpty("global-top", ptBR), "Nada na parada nesta semana.");
   assert.equal(madeForYouLoading("global-top", en), "Getting the chart…");
