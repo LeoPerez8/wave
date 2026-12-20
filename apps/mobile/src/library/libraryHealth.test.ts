@@ -290,14 +290,15 @@ test("Fix runs the row's songs; counts fall as they're written, and what's left 
   assert.deepEqual(health.healthView.get().run.sent, {});
 });
 
-test("a run that stopped on failures in a row says so on the row it was fixing", async () => {
+test("a run that stopped on failures in a row says so on the row whose service didn't answer", async () => {
   const { edges, health } = await load([file(1, { genre: null }), file(2, { hasLyrics: false })]);
   health.followLibraryHealth();
   await settle();
   health.fixFromHealth(["genre", "lyrics"]);
-  edges.runEnded("unreachable");
+  edges.runEnded({ unreachable: ["LRCLIB"] });
   await settle();
-  assert.equal(health.healthView.get().run.stopped, "genre");
+  // LRCLIB didn't answer: the lyrics row says so, naming it.
+  assert.deepEqual(health.healthView.get().run.stopped, { problem: "lyrics", service: "LRCLIB" });
 });
 
 test("a count asked while one runs, or with one in memory, isn't repeated: what's set stays", async () => {

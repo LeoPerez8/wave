@@ -9,12 +9,12 @@ import {
   healthHeader,
   healthLeftCount,
   healthRow,
+  healthSourceLine,
   healthToFix,
   type HealthContext,
   type HealthProblem,
   type HealthRow,
   type HealthRunProgress,
-  type HealthSource,
   type LibraryHealth,
 } from "@wave/core";
 import { useEffect, type ReactNode } from "react";
@@ -52,15 +52,6 @@ const COUNT_WIDTH = CELL * 9;
 const ROW_HEIGHT = CELL * 9;
 /** The bar under the header line. */
 const BAR = 4;
-
-/** The service a problem's lookup asks: what a stopped row names. */
-const SERVICE: { readonly [P in HealthProblem]: string } = {
-  cover: "Deezer",
-  genre: "Deezer",
-  lyrics: "LRCLIB",
-  place: "Deezer",
-  duplicates: "",
-};
 
 /** Opens a problem's list (or the songs left as they are). */
 export const openHealthList = (list: HealthProblem | "left"): void =>
@@ -234,7 +225,7 @@ function ProblemRow({
   const { strings } = useLocalisation();
   const h = strings.libraryHealth;
   const zero = count === 0;
-  const source = row === null ? null : sourceLine(row.source, problem, h);
+  const source = row === null ? null : healthSourceLine(row, h);
   const figure = count === null ? null : formatNumber(language, count);
   const action = row?.action ?? null;
   return (
@@ -286,9 +277,3 @@ function ProblemRow({
     </View>
   );
 }
-
-const sourceLine = (
-  source: HealthSource,
-  problem: HealthProblem,
-  h: ReturnType<typeof useLocalisation>["strings"]["libraryHealth"],
-): string => (source === "stopped" ? h.sources.stopped(SERVICE[problem]) : h.sources[source]);

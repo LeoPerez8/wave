@@ -28,6 +28,7 @@ import {
   healthHeader,
   healthPatch,
   healthRow,
+  healthSourceLine,
   healthRunEnded,
   healthSummary,
   healthToFix,
@@ -354,7 +355,17 @@ describe("healthRow", () => {
       action: "see",
       disabled: false,
     });
-    assert.equal(healthRow("genre", 3, { ...QUIET, stopped: "genre" }).action, "retry");
+    const stopped = healthRow("genre", 3, {
+      ...QUIET,
+      stopped: { problem: "genre", service: "Deezer" },
+    });
+    assert.equal(stopped.action, "retry");
+    assert.equal(healthSourceLine(stopped, en.libraryHealth), "Stopped: Deezer didn't answer");
+    assert.equal(healthSourceLine(stopped, ptBR.libraryHealth), "Parou: o Deezer não respondeu");
+    assert.equal(
+      healthSourceLine(healthRow("lyrics", 3, QUIET), en.libraryHealth),
+      "Look up on LRCLIB",
+    );
   });
 });
 
@@ -444,8 +455,8 @@ describe("a Fix run from Library Health", () => {
 
   it("stops on the row it was fixing, and a cancelled run leaves the rows as they were", () => {
     const { state } = healthFixStarted(NO_HEALTH_RUN, health, ["cover", "lyrics"]);
-    const stopped = healthRunEnded(state, health, "unreachable");
-    assert.equal(stopped.stopped, "cover");
+    const stopped = healthRunEnded(state, health, { unreachable: ["Deezer", "LRCLIB"] });
+    assert.deepEqual(stopped.stopped, { problem: "cover", service: "Deezer" });
     assert.equal(healthRow("cover", 1, healthContext(stopped, health, live)).source, "stopped");
     assert.equal(healthRow("lyrics", 2, healthContext(stopped, health, live)).action, "fix");
     const cancelled = healthRunEnded(state, health, "cancelled");
@@ -453,6 +464,16 @@ describe("a Fix run from Library Health", () => {
     assert.equal(cancelled.stopped, null);
     // Try Again clears the stop.
     assert.equal(healthFixStarted(stopped, health, ["cover"]).state.stopped, null);
+  });
+
+  it("stops on the row whose service didn't answer, and names that service", () => {
+    const { state } = healthFixStarted(NO_HEALTH_RUN, health, ["cover", "lyrics"]);
+    // Deezer answered; LRCLIB didn't.
+    const stopped = healthRunEnded(state, health, { unreachable: ["LRCLIB"] });
+    assert.deepEqual(stopped.stopped, { problem: "lyrics", service: "LRCLIB" });
+    const row = healthRow("lyrics", 2, healthContext(stopped, health, live));
+    assert.equal(healthSourceLine(row, en.libraryHealth), "Stopped: LRCLIB didn't answer");
+    assert.equal(healthRow("cover", 1, healthContext(stopped, health, live)).source, "deezer");
   });
 });
 

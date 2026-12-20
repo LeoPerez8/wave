@@ -18,6 +18,7 @@ import {
   type HealthRunEnd,
   type SongTagOutcome,
   tagLookupsToast,
+  unreachableServices,
   type TagLookupStop,
 } from "@wave/core";
 import * as Cause from "effect/Cause";
@@ -100,7 +101,7 @@ const runEnd = (outcome: RunOutcome | null): HealthRunEnd =>
     : outcome.stop === undefined
       ? "done"
       : outcome.stop.stopped === "unreachable"
-        ? "unreachable"
+        ? { unreachable: outcome.stop.services ?? [] }
         : "cancelled";
 
 /** Shows how far [run] is in Settings and in the notification. */
@@ -129,7 +130,14 @@ const pass = async (run: FixRun): Promise<RunOutcome> => {
   );
   if (Exit.isSuccess(exit))
     return {
-      stop: exit.value === "unreachable" ? { stopped: "unreachable", left: left(run) } : undefined,
+      stop:
+        exit.value === "unreachable"
+          ? {
+              stopped: "unreachable",
+              left: left(run),
+              services: unreachableServices(run.results.map((result) => result.outcome)),
+            }
+          : undefined,
       error: undefined,
     };
   const error = Cause.squash(exit.cause);

@@ -10,7 +10,7 @@ import { libraryLookupProgress } from "./libraryLookup.ts";
 import { catalogueOf, type AppLanguage } from "./localisation.ts";
 import { formatStorageSize } from "./qualityReplacement.ts";
 import type { LibraryChange } from "./libraryQueries.ts";
-import { songLacks, type IndexedTags } from "./lyricsAndGenre.ts";
+import { songLacks, type FixSongsService, type IndexedTags } from "./lyricsAndGenre.ts";
 import type { DuplicateMerge } from "./replacementDuplicates.ts";
 import { RECORDING_LENGTH_TOLERANCE_MS } from "./sync.ts";
 import {
@@ -540,8 +540,14 @@ export interface HealthContext {
   } | null;
   /** Problems a finished run looked up: what's left wasn't found, and asking again finds the same. */
   readonly lookedUp: readonly HealthProblem[];
-  /** A problem whose run stopped after failures in a row (Deezer or LRCLIB didn't answer). */
-  readonly stopped: HealthProblem | null;
+  /** A problem whose run stopped after failures in a row, and the service that didn't answer. */
+  readonly stopped: HealthStop | null;
+}
+
+/** Where a Fix Songs run stopped on failures in a row: the row, and the service that didn't answer. */
+export interface HealthStop {
+  readonly problem: HealthProblem;
+  readonly service: FixSongsService;
 }
 
 /** A problem's row: what it says under its name and its button (null: none). */
@@ -550,6 +556,8 @@ export interface HealthRow {
   readonly action: HealthAction | null;
   /** Shown, but needs the network the phone hasn't. */
   readonly disabled: boolean;
+  /** A stopped row: the service that didn't answer. */
+  readonly stoppedBy?: FixSongsService;
 }
 
 const ONLINE_SOURCE: { readonly [P in HealthProblem]: HealthSource } = {
@@ -573,12 +581,23 @@ export const healthRow = (
   if (context.run?.queued.includes(problem) === true)
     return { source: "queued", action: null, disabled: false };
   if (!context.lookupsOn) return { source: ONLINE_SOURCE[problem], action: null, disabled: false };
-  if (context.stopped === problem)
-    return { source: "stopped", action: "retry", disabled: !context.online };
+  if (context.stopped?.problem === problem)
+    return {
+      source: "stopped",
+      action: "retry",
+      disabled: !context.online,
+      stoppedBy: context.stopped.service,
+    };
   if (context.lookedUp.includes(problem))
     return { source: "notFound", action: "see", disabled: false };
   return { source: ONLINE_SOURCE[problem], action: "fix", disabled: !context.online };
 };
+
+/** What [row] says under its problem's name, in [copy]'s language. */
+export const healthSourceLine = (row: HealthRow, copy: Catalogue["libraryHealth"]): string =>
+  row.source === "stopped"
+    ? copy.sources.stopped(row.stoppedBy ?? "Deezer")
+    : copy.sources[row.source];
 
 /** Whether the page has nothing to see: every count is zero. */
 export const healthAllInOrder = (health: LibraryHealth): boolean =>
@@ -650,7 +669,7 @@ export type HealthIds = { readonly [P in HealthProblem]?: readonly number[] };
 export interface HealthRunState {
   readonly sent: HealthIds;
   readonly lookedUp: HealthIds;
-  readonly stopped: HealthProblem | null;
+  readonly stopped: HealthStop | null;
 }
 
 export const NO_HEALTH_RUN: HealthRunState = { sent: {}, lookedUp: {}, stopped: null };
@@ -675,19 +694,53 @@ export const healthFixStarted = (
     state: {
       ...state,
       sent,
-      stopped: state.stopped !== null && problems.includes(state.stopped) ? null : state.stopped,
+      stopped:
+        state.stopped !== null && problems.includes(state.stopped.problem) ? null : state.stopped,
     },
     ids: healthFixIds(health, problems),
   };
 };
 
-/** How a Fix Songs run ended. */
-export type HealthRunEnd = "done" | "cancelled" | "unreachable" | "failed";
+/** How a Fix Songs run ended: stopped on failures in a row names the services that didn't answer. */
+export type HealthRunEnd =
+  "done" | "cancelled" | "failed" | { readonly unreachable: readonly FixSongsService[] };
+
+/** The service each online problem's lookup asks. */
+const LOOKUP_SERVICE: { readonly [P in HealthProblem]?: FixSongsService } = {
+  cover: "Deezer",
+  genre: "Deezer",
+  lyrics: "LRCLIB",
+  place: "Deezer",
+};
+
+/**
+ * Where a run sent [state]'s songs stopped, [services] not answering: the first row with songs
+ * left whose service is one of them (else the first with songs left), and that service.
+ */
+const stopOf = (
+  state: HealthRunState,
+  health: LibraryHealth,
+  services: readonly FixSongsService[],
+): HealthStop | null => {
+  const left = ONLINE_PROBLEMS.filter(
+    (problem) => state.sent[problem] !== undefined && healthCount(health, problem) > 0,
+  );
+  const failed = (problem: HealthProblem): boolean => {
+    const service = LOOKUP_SERVICE[problem];
+    return service !== undefined && services.includes(service);
+  };
+  const problem = left.find(failed) ?? left[0];
+  if (problem === undefined) return null;
+  const service = failed(problem)
+    ? LOOKUP_SERVICE[problem]
+    : (services[0] ?? LOOKUP_SERVICE[problem]);
+  return service === undefined ? null : { problem, service };
+};
 
 /**
  * The state after the run ended [end], over the [health] counted after it: done, every song it
- * was sent was looked up; stopped on failures in a row, the row it was fixing says so; cancelled
- * or failed, the rows are as before the run.
+ * was sent was looked up; stopped on failures in a row, the row whose service didn't answer says
+ * so; cancelled or failed, the rows are as before the run.
  */
 export const healthRunEnded = (
   state: HealthRunState,
@@ -700,10 +753,8 @@ export const healthRunEnded = (
       if (state.sent[problem] !== undefined)
         lookedUp[problem] = union(lookedUp[problem], state.sent[problem]);
   const stopped =
-    end === "unreachable"
-      ? (ONLINE_PROBLEMS.find(
-          (problem) => state.sent[problem] !== undefined && healthCount(health, problem) > 0,
-        ) ?? state.stopped)
+    typeof end === "object"
+      ? (stopOf(state, health, end.unreachable) ?? state.stopped)
       : state.stopped;
   return { sent: {}, lookedUp, stopped };
 };
