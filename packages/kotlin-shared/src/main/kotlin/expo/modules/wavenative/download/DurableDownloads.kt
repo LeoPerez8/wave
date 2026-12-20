@@ -338,7 +338,8 @@ class DurableDownloads(
       val path = job.map("saved")["path"] as? String
       if (path == null || path != job["finalPath"] ||
         !runCatching { File(path).isFile && digest(File(path)) == job["digest"] }.getOrDefault(false)) {
-        importFailed(job, "failed", "The saved recording could not be verified")
+        job.remove("cause")
+        importFailed(job, "failed", null)
         persist()
         return null
       }
