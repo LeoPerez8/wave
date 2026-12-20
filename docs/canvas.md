@@ -290,13 +290,14 @@ for 200 days a year back, or make up New releases for you's last lookup from the
 
 Show in Playlists (spec #2420, #2426) adds these; the Playlists ones open from `/playlists`:
 
-| Scenario                     | What it shows                                                                           |
-| ---------------------------- | --------------------------------------------------------------------------------------- |
-| `smart-page-menu`            | Just arrived's ⋯: Play Next, Add to Queue, and Remove from Playlists as it's shown      |
-| `made-for-you-card-menu`     | A long press on Just arrived's Home card: its menu, with Show in Playlists              |
-| `playlists-title-card-smart` | Playlists' title card: Show as, Sort by, then Smart playlists with "1 em Playlists"     |
-| `smart-playlists-card`       | The Smart playlists card in the title card's place: its lead and a switch per playlist  |
-| `playlists-smart-shown`      | Just arrived shown at the top of Playlists, "✦ 24 músicas"; an unknown id kept, unshown |
+| Scenario                     | What it shows                                                                            |
+| ---------------------------- | ---------------------------------------------------------------------------------------- |
+| `smart-page-menu`            | Just arrived's ⋯: Play Next, Add to Queue, and Remove from Playlists as it's shown       |
+| `made-for-you-card-menu`     | A long press on Just arrived's Home card: its menu, with Show in Playlists               |
+| `playlists-title-card-smart` | Playlists' title card: Show as, Sort by, then Smart playlists with "1 em Playlists"      |
+| `smart-playlists-card`       | The Smart playlists card in the title card's place: its lead and a switch per playlist   |
+| `playlists-smart-shown`      | Just arrived shown at the top of Playlists, "✦ 24 músicas"; an unknown id kept, unshown  |
+| `recently-played-smart`      | Home's Recently played first, its first cards Just arrived and Never played, played from |
 
 Settings page names follow their route slugs: `library`, `appearance`, `layout`, `swipe-actions`,
 `playback`, `history`, `followed-artists`, `disliked-songs`, `lyrics-and-tags`, `downloads`,
