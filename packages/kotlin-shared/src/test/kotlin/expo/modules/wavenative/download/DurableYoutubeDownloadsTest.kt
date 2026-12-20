@@ -7,7 +7,7 @@ import org.junit.Test
 
 /** A YT Music song downloaded from YouTube Music: the M4A it serves goes through the same journal. */
 class DurableYoutubeDownloadsTest {
-  @Test fun theM4aYoutubeServedIsPublishedByteForByteWhereASoulseekDownloadWouldLand() {
+  @Test fun theM4aYoutubeServedIsPublishedByteForByte() {
     withFolder { folder ->
       val owner = DurableDownloads(File(folder, "jobs"))
       val target = File(folder, "Artist/Album/08 Recording.m4a")
@@ -272,7 +272,7 @@ class DurableYoutubeDownloadsTest {
       prepareYoutube(owner, File(folder, "Recording.m4a"))
       assertThrows(ProcessDeath::class.java) { owner.advance(transfer { _, _, _ -> throw ProcessDeath() }, Untouched) }
       owner.flush()
-      now += DurableDownloads.ATTEMPT_MS - 10_000
+      now += DurableDownloads.YOUTUBE_STALL_MS - 10_000
       owner = DurableDownloads(journal, clock = { now })
       val restored = owner
       var wanted: Boolean? = null
@@ -287,7 +287,7 @@ class DurableYoutubeDownloadsTest {
     }
   }
 
-  @Test fun aTransferCutOffByProcessDeathStartsOverWithAFreshPartFile() {
+  @Test fun aTransferCutOffByProcessDeathResumesFromTheSavedPartFile() {
     withFolder { folder ->
       var now = 1_000L
       val journal = File(folder, "jobs")
@@ -304,15 +304,15 @@ class DurableYoutubeDownloadsTest {
       val before = owner.snapshot().single()
       now += 10_000
       owner = DurableDownloads(journal, clock = { now })
-      assertFalse(File(before["sourcePath"] as String).exists())
+      assertTrue(File(before["sourcePath"] as String).exists())
       assertEquals("youtube", owner.snapshot().single()["source"])
       var restartedIn: File? = null
       owner.advance(transfer { _, candidate, source ->
         assertEquals("youtube", candidate["source"])
-        restartedIn = source; assertFalse(source.exists())
+        restartedIn = source; assertEquals("half of the audio", source.readText())
         source.parentFile.mkdirs(); source.writeBytes(SERVED); audio(source)
       }, Untouched)
-      assertNotEquals(before["sourcePath"], restartedIn!!.path)
+      assertEquals(before["sourcePath"], restartedIn!!.path)
       assertArrayEquals(SERVED, restartedIn!!.readBytes())
       assertEquals("sourceReady", owner.snapshot().single()["phase"])
     }
@@ -346,17 +346,6 @@ class DurableYoutubeDownloadsTest {
       owner.enqueue(song, null, emptyMap(), "youtube")
       assertEquals("queued", owner.snapshot().single()["phase"])
       assertEquals("youtube", owner.snapshot().single()["source"])
-    }
-  }
-
-  @Test fun soulseekJobsKeepTheirMp3320Policy() {
-    withFolder { folder ->
-      val owner = DurableDownloads(File(folder, "jobs"))
-      owner.enqueue(song, null, emptyMap(), "soulseek")
-      owner.advance(NoCancel, Untouched)
-      answer(owner, "prepare", mapOf("source" to "soulseek", "candidates" to listOf(mapOf("username" to "peer", "filename" to "Recording.m4a", "bitrateKbps" to 320)), "targetPath" to File(folder, "Recording.m4a").path, "tags" to emptyMap<String, Any?>(), "failurePlan" to CorePlans.soulseek(ytMusicOn = false)))
-      assertEquals("unavailable", owner.snapshot().single()["reason"])
-      assertEquals("mp3-320", owner.snapshot().single()["policy"])
     }
   }
 

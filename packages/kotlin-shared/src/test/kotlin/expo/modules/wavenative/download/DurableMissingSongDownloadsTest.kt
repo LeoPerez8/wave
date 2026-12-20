@@ -7,8 +7,7 @@ import org.junit.Test
 
 /**
  * A missing song's download: its job is named after its Track (`missing:<id>`), never after a
- * video, so the prepare answer says which YouTube video it downloads (`video`), and a Soulseek
- * job's fallback says it too.
+ * video, so the prepare answer says which YouTube video it downloads (`video`).
  */
 class DurableMissingSongDownloadsTest {
   @Test fun aMissingSongDownloadsTheVideoThePrepareAnswerNames() {
@@ -21,28 +20,6 @@ class DurableMissingSongDownloadsTest {
       assertEquals("found", owner.snapshot().single()["video"])
       owner.advance(transfer { _, candidate, source -> asked = candidate; served(source) }, Untouched)
       assertEquals("found", asked!!["videoId"])
-      assertEquals("sourceReady", owner.snapshot().single()["phase"])
-    }
-  }
-
-  @Test fun aMissingSongSoulseekCantDeliverFallsBackToTheVideoItsFallbackNames() {
-    withFolder { folder ->
-      val owner = DurableDownloads(File(folder, "jobs"))
-      val asked = mutableListOf<Any?>()
-      owner.enqueue(song, null, emptyMap(), "soulseek")
-      owner.advance(NoTransfer, Untouched)
-      val fallback = mapOf("source" to "youtube", "video" to "found", "targetPath" to File(folder, "Recording.m4a").path, "failurePlan" to CorePlans.youtube)
-      answer(owner, "prepare", mapOf("source" to "soulseek", "candidates" to listOf(peer), "targetPath" to File(folder, "Recording.mp3").path, "tags" to emptyMap<String, Any?>(), "failurePlan" to CorePlans.soulseek(ytMusicOn = true), "fallback" to fallback))
-      assertNull(owner.snapshot().single()["video"])
-      val transport = transfer { _, candidate, source ->
-        asked += candidate["videoId"] ?: candidate["username"]
-        if (candidate["source"] != "youtube") throw DurableFailure("unavailable")
-        served(source)
-      }
-      owner.advance(transport, Untouched)
-      owner.advance(transport, Untouched)
-      assertEquals(listOf<Any?>("peer", "found"), asked)
-      assertEquals("found", owner.snapshot().single()["video"])
       assertEquals("sourceReady", owner.snapshot().single()["phase"])
     }
   }
@@ -64,7 +41,6 @@ class DurableMissingSongDownloadsTest {
   }
 
   private val song = mapOf("videoId" to "missing:7", "title" to "Recording", "durationMs" to 12_000L)
-  private val peer = mapOf("username" to "peer", "filename" to "Recording.mp3", "bitrateKbps" to 320)
 
   private fun withFolder(block: (File) -> Unit) {
     val folder = Files.createTempDirectory("wave-missing").toFile()

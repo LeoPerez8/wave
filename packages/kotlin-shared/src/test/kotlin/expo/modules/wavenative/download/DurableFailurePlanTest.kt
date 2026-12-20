@@ -5,50 +5,37 @@ import java.nio.file.Files
 import org.junit.Assert.*
 import org.junit.Test
 
-/**
- * The journal keeps no failure list of its own: what a failure leads to (try again, the next
- * peer, the end of the job, YouTube Music) is the plan Core put in the prepare answer.
- */
+/** Core's prepare answer decides which failures end the job and which can be retried. */
 class DurableFailurePlanTest {
-  @Test fun aFailureThePlanEndsTheJobWithNeverTriesTheNextPeer() {
+  @Test fun aFailureThePlanEndsTheJobWithIsFinal() {
     withFolder { folder ->
       val owner = DurableDownloads(File(folder, "jobs"))
-      owner.enqueue(song, null, emptyMap(), "soulseek")
-      val plan = CorePlans.soulseek(ytMusicOn = false) + ("end" to listOf("unavailable"))
-      prepare(owner, File(folder, "Recording.mp3"), plan, listOf(peer, peer + ("username" to "other")))
+      owner.enqueue(song, null, emptyMap(), "youtube")
+      val plan = CorePlans.youtube + ("end" to listOf("unavailable"))
+      prepare(owner, File(folder, "Recording.m4a"), plan)
       val asked = mutableListOf<Any?>()
-      owner.advance(transfer { candidate -> asked += candidate["username"]; throw DurableFailure("unavailable") }, Untouched)
-      assertEquals(listOf<Any?>("peer"), asked)
+      owner.advance(transfer { candidate -> asked += candidate["source"]; throw DurableFailure("unavailable") }, Untouched)
+      assertEquals(listOf<Any?>("youtube"), asked)
       assertEquals("failed", owner.snapshot().single()["phase"])
       assertEquals("unavailable", owner.snapshot().single()["reason"])
     }
   }
 
-  @Test fun aFailureThePlanRetriesIsTriedAgainOnTheSamePeerAfterAPause() {
+  @Test fun aFailureThePlanRetriesIsTriedAgainOnTheSameStreamAfterAPause() {
     withFolder { folder ->
       var now = 1_000L
       val owner = DurableDownloads(File(folder, "jobs"), clock = { now })
-      owner.enqueue(song, null, emptyMap(), "soulseek")
-      prepare(owner, File(folder, "Recording.mp3"), CorePlans.soulseek(ytMusicOn = false) + ("retry" to listOf("storage")), listOf(peer, peer + ("username" to "other")))
+      owner.enqueue(song, null, emptyMap(), "youtube")
+      prepare(owner, File(folder, "Recording.m4a"), CorePlans.youtube + ("retry" to listOf("storage")))
       val asked = mutableListOf<Any?>()
-      val full = transfer { candidate -> asked += candidate["username"]; throw DurableFailure("storage") }
+      val full = transfer { candidate -> asked += candidate["source"]; throw DurableFailure("storage") }
       owner.advance(full, Untouched)
       assertEquals("prepared", owner.snapshot().single()["phase"])
       owner.advance(full, Untouched)
-      assertEquals(listOf<Any?>("peer"), asked)
+      assertEquals(listOf<Any?>("youtube"), asked)
       now += 2_000
       owner.advance(full, Untouched)
-      assertEquals(listOf<Any?>("peer", "peer"), asked)
-    }
-  }
-
-  @Test fun theFailureOnceEveryPeerIsTriedIsThePlans() {
-    withFolder { folder ->
-      val owner = DurableDownloads(File(folder, "jobs"))
-      owner.enqueue(song, null, emptyMap(), "soulseek")
-      prepare(owner, File(folder, "Recording.mp3"), CorePlans.soulseek(ytMusicOn = false) + ("exhausted" to "timedOut"))
-      owner.advance(transfer { throw DurableFailure("unavailable") }, Untouched)
-      assertEquals("timedOut", owner.snapshot().single()["reason"])
+      assertEquals(listOf<Any?>("youtube", "youtube"), asked)
     }
   }
 
@@ -64,27 +51,13 @@ class DurableFailurePlanTest {
     }
   }
 
-  @Test fun aFallbackFollowsYoutubesOwnPlanOnceItTakesOver() {
-    withFolder { folder ->
-      val owner = DurableDownloads(File(folder, "jobs"))
-      owner.enqueue(song, null, emptyMap(), "soulseek")
-      val fallback = mapOf("source" to "youtube", "targetPath" to File(folder, "Recording.m4a").path, "failurePlan" to CorePlans.youtube + ("end" to listOf("failed")))
-      owner.advance(NoTransfer, Untouched)
-      answer(owner, "prepare", mapOf("failure" to "unavailable", "failurePlan" to CorePlans.soulseek(ytMusicOn = true), "fallback" to fallback))
-      assertEquals("youtube", owner.snapshot().single()["source"])
-      owner.advance(transfer { throw DurableFailure("failed") }, Untouched)
-      assertEquals("failed", owner.snapshot().single()["phase"])
-      assertEquals(1L, owner.snapshot().single()["attempts"])
-    }
-  }
-
   @Test fun aJobPreparedBeforeAnswersBroughtAPlanAsksForOneAgainAfterAnUpdate() {
     withFolder { folder ->
       val journal = File(folder, "jobs")
       val owner = DurableDownloads(journal)
-      owner.enqueue(song, null, emptyMap(), "soulseek")
+      owner.enqueue(song, null, emptyMap(), "youtube")
       owner.advance(NoTransfer, Untouched)
-      answer(owner, "prepare", mapOf("candidates" to listOf(peer), "targetPath" to File(folder, "Recording.mp3").path, "tags" to emptyMap<String, Any?>()))
+      answer(owner, "prepare", mapOf("targetPath" to File(folder, "Recording.m4a").path, "tags" to emptyMap<String, Any?>()))
       assertEquals("prepared", owner.snapshot().single()["phase"])
       owner.flush()
       val updated = DurableDownloads(journal)
@@ -94,7 +67,6 @@ class DurableFailurePlanTest {
   }
 
   private val song = mapOf("videoId" to "song", "title" to "Recording", "durationMs" to 12_000L)
-  private val peer = mapOf("username" to "peer", "filename" to "Recording.mp3", "bitrateKbps" to 320)
 
   private fun withFolder(block: (File) -> Unit) {
     val folder = Files.createTempDirectory("wave-plan").toFile()
@@ -119,9 +91,9 @@ class DurableFailurePlanTest {
     override fun tag(source: File, tags: Map<String, Any?>): String? = null
     override fun index(file: File): Map<String, Any?> = mapOf("path" to file.path, "track" to mapOf("path" to file.path), "artwork" to null)
   }
-  private fun prepare(owner: DurableDownloads, target: File, plan: Map<String, Any?>, peers: List<Map<String, Any?>> = listOf(peer), source: String = "soulseek") {
+  private fun prepare(owner: DurableDownloads, target: File, plan: Map<String, Any?>, source: String = "youtube") {
     owner.advance(NoTransfer, Untouched)
-    answer(owner, "prepare", mapOf("source" to source, "candidates" to peers, "targetPath" to target.path, "tags" to emptyMap<String, Any?>(), "failurePlan" to plan))
+    answer(owner, "prepare", mapOf("source" to source, "targetPath" to target.path, "tags" to emptyMap<String, Any?>(), "failurePlan" to plan))
   }
   private fun answer(owner: DurableDownloads, decision: String, payload: Map<String, Any?>) {
     val lease = owner.claim("song")!!

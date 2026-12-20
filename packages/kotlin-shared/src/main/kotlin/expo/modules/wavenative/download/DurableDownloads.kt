@@ -27,24 +27,16 @@ interface DurablePublication {
 /**
  * A process-owned journal. Bridge replies are leased decisions, never the queue's owner.
  *
- * Each job has a source (Core's `downloadSource`): `soulseek` (and jobs from before there was a
- * choice) transfers original MP3 320 from up to three peers in turn; `youtube` transfers the M4A
- * YouTube Music serves, from its one stream, tried again when a transfer breaks off or goes quiet
- * for [YOUTUBE_STALL_MS], going on from the bytes its part file already holds ([keepsPart]). The
- * transport receives the current candidate (`peer`), which says which source it's from.
- *
- * What a failure leads to (trying again, the next peer, the end of the job, YouTube Music) is
- * Core's `downloadFailurePlan` for the job's source, which the prepare answer brings
+ * Downloads resume a verified YouTube stream from its part file. JS supplies Core's
  * (`failurePlan`). The journal only carries it out, with its own counts and deadlines. Each job has
  * [JOB_MS] until its file is downloaded, charged only while the download work runs ([BudgetClock]).
  *
  * Every failure keeps what actually went wrong as the job's `cause` (an exception's class and
- * message, or what JS reported with its answer) and writes it to [log]. The cause belongs to the
- * failure the job shows: falling back to YouTube Music sets Soulseek's aside. The reason stays one
+ * message, or what JS reported with its answer) and writes it to [log]. The reason stays one
  * of Core's failures; `storage` only for a real storage problem (`DownloadFiles.storageProblem`).
  *
  * Up to [slots] songs download at once, in the order they were asked for; the next one starts as
- * one of them frees its slot. A song that waits (in a peer's queue, for a pause before trying
+ * one of them frees its slot. A song that waits (for a pause before trying
  * again, or for JS's answer longer than [DECISION_WAIT_MS]) doesn't hold a slot, so it never
  * holds up the songs behind it; at most twice [slots] are started at once all the same. Saving to
  * the Library goes one song at a time: the publish and import decisions, and publication itself.
@@ -135,24 +127,38 @@ class DurableDownloads(
       // another way (the song reached the Library) at launch, so failures don't pile up here.
       carryForgottenReplacements()
       jobs.values.removeAll { it["phase"] == "cancelled" || it["acknowledged"] == true }
-      // A socket cannot survive process recreation. Counts and deadlines do, on the budget's clock,
-      // which stood still while Wave was closed: a peer keeps what was left of its turn. Across a
-      // restart YouTube's stream starts over from byte 0 (its part file goes: [cleanup]) at an
-      // address resolved afresh, so its transfer gets a whole window again, within the job's own
-      // deadline. Between attempts in one process it goes on from its part file ([keepsPart]).
-      for (job in jobs.values) if (job["phase"] == "transferring") {
-        cleanup(job)
-        job["generation"] = job.number("generation") + 1
-        job["phase"] = "prepared"
+      // Invalidate the old decision before admitting any work. JS rechecks permission and
+      // recording identity when it prepares a queued job. Never reuse another source's bytes.
+      for (job in jobs.values) {
+        for (key in LEGACY_FIELDS) job.remove(key)
+        if (job["phase"] in TERMINAL || job["phase"] == "completed") continue
         if (job["source"] != YOUTUBE) {
-          job["resumeAttemptDeadline"] = job["attemptDeadline"]
-          job["resumeQueueDeadline"] = job["queueDeadline"]
+          job["generation"] = job.number("generation") + 1
+          job.remove("token")
+          if ((job["id"] as String).startsWith("upgrade:")) {
+            // A rename may have completed just before the crash. Only finish indexing when
+            // the exact tagged copy is already in place. Never retry a replacement rename.
+            val final = (job["finalPath"] as? String)?.let(::File)
+            val moved = final != null && final.isFile && job["phase"] == "publishing" &&
+              job["targetPath"] == final.path && runCatching { digest(final) == job["digest"] }.getOrDefault(false)
+            // Preserve ambiguous staged copies even after cancelled rows are pruned on reopen.
+            val staged = listOf("publishSource", "outputPath", "sourcePath").mapNotNull { job.remove(it) as? String }
+            if (staged.isNotEmpty()) policy[RECOVERY_PARTS] = (policy.strings(RECOVERY_PARTS) + staged).distinct()
+            if (!moved) transition(job, "cancelled")
+          } else if (job["phase"] in NOT_DOWNLOADED) {
+            for (key in listOf("sourcePath", "targetPath", "failurePlan", "received", "total", "video")) job.remove(key)
+            job["attempts"] = 0L
+            setSource(job)
+            transition(job, "queued")
+          }
+        } else if (job["phase"] == "transferring") {
+          // RangeDownload checks the overlap before it appends to this stream.
+          job["generation"] = job.number("generation") + 1
+          transition(job, "prepared")
         }
       }
-      // Prepared before the prepare answer brought a failure plan: it asks for one again.
-      for (job in jobs.values) if (job["phase"] == "prepared" && job["failurePlan"] == null && job["fellBackFrom"] == null) {
-        cleanup(job)
-        for (key in listOf("candidates", "resumeAttemptDeadline", "resumeQueueDeadline")) job.remove(key)
+      // Prepared before the prepare answer brought a failure plan: ask for one again.
+      for (job in jobs.values) if (job["phase"] == "prepared" && job["failurePlan"] == null) {
         job["generation"] = job.number("generation") + 1
         transition(job, "preparing")
       }
@@ -177,9 +183,9 @@ class DurableDownloads(
   private fun sweepParts() {
     // By name: each job's part file name is its own, while a folder can be reached by several
     // spellings (shared storage ignores case: `Music/Eden` is `Music/EDEN`), so its path can't tell (#1597).
-    val held = jobs.values.flatMap { job -> listOf("sourcePath", "outputPath", "publishSource", "finalPath").mapNotNull { (job[it] as? String)?.let(::File)?.name } }.toSet()
+    val held = policy.strings(RECOVERY_PARTS).map { File(it).name }.toSet() + jobs.values.flatMap { job -> listOf("sourcePath", "outputPath", "publishSource", "finalPath").mapNotNull { (job[it] as? String)?.let(::File)?.name } }.toSet()
     val folders = jobs.values.filter { it["phase"] != "queued" && pending(it) }
-      .flatMap { job -> listOfNotNull(job["targetPath"] as? String, job.map("fallback")["targetPath"] as? String) }
+      .mapNotNull { it["targetPath"] as? String }
       .mapNotNull { File(it).parentFile }.toSet()
     for (folder in folders) {
       folder.listFiles { file -> DownloadFiles.isWavePartFile(file) && file.name !in held }?.forEach { it.delete() }
@@ -285,8 +291,7 @@ class DurableDownloads(
       if (existing["phase"] == "failed" || existing["phase"] == "cancelled" || existing["importFailure"] != null || deletedCompletion) {
         existing["generation"] = existing.number("generation") + 1
         existing.remove("token"); existing.remove("reason"); existing.remove("importFailure"); existing.remove("cause")
-        // Retry starts again from the source decided now, Soulseek first while it has an account.
-        existing.remove("fallback"); existing.remove("fellBackFrom"); existing.remove("fellBackCause"); existing.remove("video")
+        existing.remove("video")
         // Played while it waited for Wi-Fi by an older build: that flag no longer releases it.
         existing.remove(PLAY_NOW)
         // Asked for again: it waits behind what's already queued.
@@ -307,8 +312,8 @@ class DurableDownloads(
         } else {
           cleanup(existing)
           for (key in PUBLICATION_KEYS + "replaces") existing.remove(key)
-          existing["phase"] = "queued"; existing["attempts"] = 0L; existing["candidateIndex"] = 0L; existing.remove("refusals")
-          setSource(existing, source)
+          existing["phase"] = "queued"; existing["attempts"] = 0L; existing.remove("refusals")
+          setSource(existing)
         }
       } else if (existing.map("song")["videoId"] != id && existing.maps("aliases").none { it["videoId"] == id }) {
         existing["aliases"] = existing.maps("aliases") + clean(song)
@@ -316,11 +321,11 @@ class DurableDownloads(
       return existing["id"] as String
     }
     jobs[id] = mutableMapOf(
-      "id" to id, "song" to clean(song), "recording" to clean(recording), "generation" to 1L, "phase" to "queued", "policy" to MP3_320,
+      "id" to id, "song" to clean(song), "recording" to clean(recording), "generation" to 1L, "phase" to "queued", "policy" to YOUTUBE_M4A,
       "createdAt" to clock(), "decisionAttempts" to 0L,
-      "aliases" to emptyList<Map<String, Any?>>(), "attempts" to 0L, "candidateIndex" to 0L,
+      "aliases" to emptyList<Map<String, Any?>>(), "attempts" to 0L,
     )
-    setSource(jobs.getValue(id), source)
+    setSource(jobs.getValue(id))
     if (origin != null) jobs.getValue(id)["origin"] = clean(origin)
     joinRun(jobs.getValue(id))
     return id
@@ -379,23 +384,12 @@ class DurableDownloads(
     when (decision) {
       "prepare" -> {
         val target = (payload["targetPath"] as? String)?.let(::File)
-        val source = payload["source"] as? String ?: job["source"] as? String ?: SOULSEEK
-        setSource(job, source)
         keepPlans(job, payload)
-        // An answer with nothing the job may download leaves it nothing to try.
-        val candidates = if (source == YOUTUBE) {
-          // YouTube's audio is saved as the M4A it serves, never re-encoded.
-          if (target == null || !target.extension.equals("m4a", true)) { fail(job, exhausted(job)); persist(); return true }
-          youtubeCandidates(job)
-        } else {
-          val candidates = payload.maps("candidates").take(3)
-          // Only original MP3 320 is eligible; anything else is no recording rather than a lower one.
-          if (target == null || !target.extension.equals("mp3", true) || candidates.isEmpty() ||
-            !candidates.all { it.number("bitrateKbps") == 320L && (it["filename"] as? String)?.endsWith(".mp3", true) == true }
-          ) { fail(job, exhausted(job)); persist(); return true }
-          candidates
+        if (target == null || !target.extension.equals("m4a", true)) {
+          fail(job, exhausted(job)); persist(); return true
         }
-        job["candidates"] = clean(candidates); job["tags"] = clean(payload.map("tags")); job["targetPath"] = target.path
+        setSource(job)
+        job["tags"] = clean(payload.map("tags")); job["targetPath"] = target.path
         job["sourcePath"] = DownloadFiles.partFileFor(target, "$id-$generation").path
         transition(job, "prepared")
       }
@@ -403,7 +397,7 @@ class DurableDownloads(
         if (payload["receiptId"] != job["receiptId"]) return false
         if (payload["acceptable"] == true) transition(job, "tagging")
         // JS says why it turned the audio down (YouTube's length check), as the failure's cause.
-        else plan(job)["rejected"]?.let { fail(job, it as String, payload["cause"] as? String) } ?: nextCandidate(job)
+        else plan(job)["rejected"]?.let { fail(job, it as String, payload["cause"] as? String) } ?: retryStream(job)
       }
       "publish" -> {
         if (payload.number("revision") != policy.number("revision")) { job.remove("token"); persist(); return false }
@@ -431,11 +425,13 @@ class DurableDownloads(
     if (policy["roots"] != roots || policy["excluded"] != excluded) {
       val pause = policy[YOUTUBE_PAUSE]
       val ownerPause = policy[OWNER_PAUSE]
+      val recovery = policy[RECOVERY_PARTS]
       val wifi = policy[WIFI]
       policy = mutableMapOf("roots" to roots.toList(), "excluded" to excluded.toList(), "revision" to policy.number("revision") + 1)
       if (pause != null) policy[YOUTUBE_PAUSE] = pause
       if (ownerPause != null) policy[OWNER_PAUSE] = ownerPause
       if (wifi != null) policy[WIFI] = wifi
+      if (recovery != null) policy[RECOVERY_PARTS] = recovery
       persist()
     }
     return policy.number("revision")
@@ -448,7 +444,7 @@ class DurableDownloads(
    * Pauses YouTube downloads until [until], as JS decided from the journal's `refusedAt` and
    * `servedAt` marks (Core's `ytThrottle`), with the backoff [level] it's at, kept across
    * restarts. Until then no YouTube transfer starts and the songs waiting for one leave their
-   * slots to Soulseek's; their budget isn't charged for the pause, and a new pause gives back the
+   * slots free; their budget isn't charged for the pause, and a new pause gives back the
    * refusals they counted ([refused]). A pause already over (a download that worked, which
    * resets the [level]) only keeps the level.
    */
@@ -692,14 +688,10 @@ class DurableDownloads(
   /** Started and not yet accepted and tagged: the part of a download that takes a slot. */
   private fun started(job: Map<String, Any?>) = job["phase"] in ACQUIRING || job["phase"] == "tagging"
   /** A started song that only waits for now, so it leaves its slot to the next one. */
-  private fun waits(job: Map<String, Any?>) = job["queuePosition"] != null || job.number("retryAt") > clock() || youtubeHeld(job) ||
+  private fun waits(job: Map<String, Any?>) = job.number("retryAt") > clock() || youtubeHeld(job) ||
     (job["phase"] in DECISIONS && clock() - job.number("phaseAt") >= DECISION_WAIT_MS)
 
-  /**
-   * Starts queued songs, in order, while a slot is free. A song's time starts when it does. While
-   * YouTube is paused, its songs neither start nor count against the songs started, so the
-   * Soulseek songs behind them go on.
-   */
+  /** Start queued songs in order while a slot is free. */
   private fun admit() {
     var busy = jobs.values.count { started(it) && !waits(it) }
     var startedCount = jobs.values.count { started(it) && !youtubeHeld(it) }
@@ -708,7 +700,7 @@ class DurableDownloads(
     for (job in jobs.values) {
       if (busy >= slots || startedCount >= slots * 2) break
       if (job["phase"] != "queued" || (youtubePaused && job["source"] == YOUTUBE) || ownerHeld(job) || wifiHeld(job)) continue
-      startBudget(job); startSoulseekTurn(job); transition(job, "preparing")
+      startBudget(job); transition(job, "preparing")
       busy++; startedCount++; changed = true
     }
     if (changed) persist()
@@ -729,8 +721,7 @@ class DurableDownloads(
   fun transferWanted(id: String): Boolean {
     if (stopped) return false
     val job = published.firstOrNull { it["id"] == id } ?: return false
-    return job["phase"] == "transferring" && job.number("attemptDeadline") > budgetNow() &&
-      (job["queuePosition"] == null || job.number("queueDeadline") > budgetNow()) && !soulseekTurnOver(job)
+    return job["phase"] == "transferring" && job.number("attemptDeadline") > budgetNow()
   }
 
   /**
@@ -814,9 +805,9 @@ class DurableDownloads(
     if (job["phase"] == "transferring") endings[id] = "stopped"
     transport?.cancel(id)
     cleanup(job)
-    for (key in listOf("candidates", "peer", "received", "total", "queuePosition", "queueDeadline", "attemptDeadline", "resumeAttemptDeadline", "resumeQueueDeadline", "soulseekDeadline", "leaseUntil")) job.remove(key)
+    for (key in listOf("received", "total", "attemptDeadline", "leaseUntil")) job.remove(key)
     job["generation"] = job.number("generation") + 1
-    job["attempts"] = 0L; job["candidateIndex"] = 0L
+    job["attempts"] = 0L
     transition(job, "queued")
   }
 
@@ -911,18 +902,13 @@ class DurableDownloads(
         // Android stopping the work isn't the source's fault; running out of time is.
         else fail(job, if (stopAll) "failed" else "timedOut", cause)
         transport.cancel(job["id"] as String)
-      } else if (soulseekTurnOver(job)) {
-        changed = true
-        if (job["phase"] == "transferring") endings[job["id"] as String] = "cancelled after Soulseek's 2 minutes"
-        transport.cancel(job["id"] as String)
-        fail(job, "timedOut", SOULSEEK_OUT_OF_TIME)
-      } else if (job["phase"] == "transferring" && (job.number("attemptDeadline") <= budgetNow() || (job["queuePosition"] != null && job.number("queueDeadline") <= budgetNow()))) {
+      } else if (job["phase"] == "transferring" && job.number("attemptDeadline") <= budgetNow()) {
         changed = true
         transport.cancel(job["id"] as String)
         // Said here: the worker's failure, once the transfer stops, no longer counts.
         val (ending, cause) = silence(job)
         recordCause(job, ending, cause); endings[job["id"] as String] = ending
-        nextCandidate(job)
+        retryStream(job)
         job["generation"] = job.number("generation") + 1
       } else if (job["token"] != null && job.number("leaseUntil") < clock()) {
         changed = true
@@ -958,18 +944,16 @@ class DurableDownloads(
       val id = job["id"] as String
       if (id in running || job.number("retryAt") > clock() || youtubeHeld(job) || ownerHeld(job) || wifiHeld(job)) continue
       if (job["phase"] == "prepared") {
-        if (job.number("attempts") >= MAX_ATTEMPTS || job.number("candidateIndex") >= job.maps("candidates").size) { fail(job, exhausted(job), exhaustion(job)); persist(); continue }
-        if (soulseekTurnOver(job)) { fail(job, "timedOut", SOULSEEK_OUT_OF_TIME); persist(); continue }
-        if (job.number("resumeAttemptDeadline") in 1..budgetNow() || job.number("resumeQueueDeadline") in 1..budgetNow()) { nextCandidate(job); persist(); continue }
+        if (job.number("attempts") >= MAX_ATTEMPTS) { fail(job, exhausted(job), exhaustion(job)); persist(); continue }
+
         job["attempts"] = job.number("attempts") + 1
         endings.remove(id)
         // YouTube goes on in the part file its last attempt left (YtAudioDownload checks it's the same stream's).
         val kept = (job["sourcePath"] as? String)?.takeIf { job["source"] == YOUTUBE && File(it).isFile }
         job["sourcePath"] = kept ?: DownloadFiles.partFileFor(File(job["targetPath"] as String), "${job["id"]}-${job["generation"]}-${job["attempts"]}").path
-        job["peer"] = job.maps("candidates")[job.number("candidateIndex").toInt()]
+
         job.remove("received"); job.remove("total")
-        job["queuePosition"] = null; job["queueDeadline"] = job.remove("resumeQueueDeadline") ?: withinBudget(job, QUEUE_MS)
-        job["attemptDeadline"] = job.remove("resumeAttemptDeadline") ?: withinBudget(job, if (job["source"] == YOUTUBE) YOUTUBE_STALL_MS else ATTEMPT_MS)
+        job["attemptDeadline"] = withinBudget(job, YOUTUBE_STALL_MS)
         transition(job, "transferring")
         persist()
       }
@@ -993,21 +977,14 @@ class DurableDownloads(
           val source = File(work["sourcePath"] as String)
           transfers += id
           val transfer = Attempt(work, clock(), source.length()).also { attempt = it }
-          val durationMs = work.map("song").number("durationMs").takeIf { it > 0 } ?: work.map("peer").number("durationMs")
-          val audio = transport.receive(id, work.map("peer"), source, durationMs) { received, total, queue ->
+          val stream = mapOf("source" to YOUTUBE, "videoId" to (work["video"] ?: work.map("song")["videoId"]))
+          val audio = transport.receive(id, stream, source, work.map("song").number("durationMs")) { received, total, _ ->
             transfer.progressed(received)
             synchronized(this) {
               val job = held(id, generation, "transferring") ?: return@synchronized
-              // Arriving bytes keep a slow peer's turn; one that goes quiet for STALL_MS is replaced.
-              // YouTube's range retries get YOUTUBE_STALL_MS before the journal steps in.
-              if (received > job.number("received")) job["attemptDeadline"] = withinBudget(job, if (job["source"] == YOUTUBE) YOUTUBE_STALL_MS else STALL_MS)
-              // A peer's queue place, and its first bytes (they meet Soulseek's start budget), are rare
-              // news a restart keeps; other bytes are progress.
-              val started = received > 0 && job.remove("soulseekDeadline") != null
-              val queueMoved = queue != job["queuePosition"]
-              job["received"] = received; job["total"] = total; job["queuePosition"] = queue
-              if (queue != null && job.number("queueDeadline") <= budgetNow()) transport.cancel(id)
-              if (queueMoved || started) persist() else progressed(job)
+              if (received > job.number("received")) job["attemptDeadline"] = withinBudget(job, YOUTUBE_STALL_MS)
+              job["received"] = received; job["total"] = total
+              progressed(job)
             }
           }
           synchronized(this) {
@@ -1021,7 +998,7 @@ class DurableDownloads(
             transfer.ended("finished", audio.number("bytes"))
             // A stream YouTube served: JS's throttle reads it as YouTube no longer limiting downloads.
             if (job["source"] == YOUTUBE) job["servedAt"] = clock()
-            job["audio"] = clean(audio); job["receiptId"] = UUID.randomUUID().toString(); job.remove("soulseekDeadline"); transition(job, "sourceReady"); persist()
+            job["audio"] = clean(audio); job["receiptId"] = UUID.randomUUID().toString(); transition(job, "sourceReady"); persist()
           }
         }
         "tagging" -> {
@@ -1053,13 +1030,13 @@ class DurableDownloads(
         } else if (work["phase"] == "transferring") {
           val reason = (error as? DurableFailure)?.reason ?: "unavailable"
           attempt?.ended(if (stopped) "stopped" else "failed ($reason)")
-          // The service stopping isn't the peer's fault: the next start retries the same peer.
+
           if (stopped) { cleanup(job); transition(job, "prepared"); job["attempts"] = maxOf(0L, job.number("attempts") - 1) }
           else if (reason == plan(job).map("refused")["failure"]) refused(job, reason, cause)
           else if (reason in plan(job).strings("retry") && job.number("attempts") < MAX_ATTEMPTS) { recordCause(job, reason, cause); if (!keepsPart(job)) cleanup(job); transition(job, "prepared"); job["retryAt"] = clock() + RETRY_PAUSE_MS * job.number("attempts") }
           else if (reason in plan(job).strings("retry")) fail(job, reason, exhaustion(job, cause))
           else if (reason in plan(job).strings("end")) fail(job, reason, cause)
-          else { recordCause(job, reason, cause); nextCandidate(job) }
+          else { recordCause(job, reason, cause); retryStream(job) }
         } else {
           // Tagging or publication: storage only when storage is what failed.
           val folder = (job["finalPath"] ?: job["targetPath"])?.let { File(it as String).parentFile }
@@ -1083,13 +1060,23 @@ class DurableDownloads(
     val start = synchronized(this) {
       val job = held(id, generation, "publishing") ?: return
       if (stopped) return
-      if (job.number("policyRevision") != policy.number("revision")) { transition(job, "awaitingPublication"); persist(); return }
+      if (job.number("policyRevision") != policy.number("revision") && !id.startsWith("upgrade:")) { transition(job, "awaitingPublication"); persist(); return }
       if (!included(File(job["targetPath"] as String))) { fail(job, "noFolder"); persist(); return }
       job.toMap()
     }
     /** Runs [change] on the job under the lock, unless it moved on meanwhile. */
     fun <T> onJob(change: (MutableMap<String, Any?>) -> T): T? = synchronized(this) { held(id, generation, "publishing")?.let(change) }
     val target = File(start["targetPath"] as String)
+    if (id.startsWith("upgrade:") && start["source"] != YOUTUBE) {
+      // Recovery is index-only. Never issue a rename even if the target changes after startup.
+      if (target.path != start["finalPath"] || !target.isFile || digest(target) != start["digest"]) {
+        onJob { transition(it, "cancelled"); persist() }
+        return
+      }
+      val saved = clean(publication.index(target))
+      onJob { job -> job["saved"] = saved; transition(job, "completed"); persist() }
+      return
+    }
     if (start["finalPath"] == null) {
       var source = File(start["sourcePath"] as String)
       // Taken as the file was written (#455): by the tag writer, or by the copy below.
@@ -1163,47 +1150,31 @@ class DurableDownloads(
     fun ended(how: String, bytes: Long = received) {
       val received = LogUnits.transfer(maxOf(0L, bytes - fromByte), clock() - startedAt)
       if (work["source"] == YOUTUBE) note("Download ${work["id"]} (youtube) attempt ${work.number("attempts")} $how: $received")
-      // A peer's failures have lines of their own (the transport's, the cause's); its success is told apart from YouTube's here.
-      else if (how == "finished") note("Download ${work["id"]} (${work["source"] ?: SOULSEEK}) finished from ${work.map("peer")["username"] ?: "a peer"}: $received")
+
     }
   }
 
-  /**
-   * Why the journal cancels [job]'s transfer at its attempt or queue deadline, and the cause it
-   * keeps: a YouTube stream or a peer that went quiet, or a peer that never started or kept the
-   * job queued.
-   */
+
   private fun silence(job: Map<String, Any?>): Pair<String, String> {
     val attempt = "Attempt ${job.number("attempts")}"
     val received = job.number("received")
-    if (job["source"] == YOUTUBE) {
-      val quiet = LogUnits.duration(YOUTUBE_STALL_MS)
-      return "cancelled for silence" to if (received > 0) "$attempt went quiet for $quiet after ${LogUnits.size(received)}" else "$attempt got no audio for $quiet"
-    }
-    val peer = job.map("peer")["username"] ?: "the peer"
-    return when {
-      job["queuePosition"] != null && job.number("queueDeadline") <= budgetNow() -> "cancelled in a queue" to "$attempt: $peer kept it queued for ${LogUnits.duration(QUEUE_MS)}"
-      received > 0 -> "cancelled for silence" to "$attempt: $peer went quiet for ${LogUnits.duration(STALL_MS)} after ${LogUnits.size(received)}"
-      else -> "cancelled for silence" to "$attempt: $peer didn't start sending within ${LogUnits.duration(ATTEMPT_MS)}"
-    }
+    val quiet = LogUnits.duration(YOUTUBE_STALL_MS)
+    return "cancelled for silence" to if (received > 0) "$attempt went quiet for $quiet after ${LogUnits.size(received)}" else "$attempt got no audio for $quiet"
   }
 
   private fun held(id: String, generation: Long, phase: String): MutableMap<String, Any?>? = jobs[id]?.takeIf { it.number("generation") == generation && it["phase"] == phase }
   private fun transition(job: MutableMap<String, Any?>, phase: String) { job["phase"] = phase; job["phaseAt"] = clock(); job.remove("token"); job["decisionAttempts"] = 0L; job.remove("retryAt"); job.remove("resumed") }
   /**
    * A YouTube transfer that broke off or stalled leaves its part file to the next attempt, which goes
-   * on from its last byte; a peer's next transfer starts afresh. [fail] and [end] still delete it.
+   * on from its last byte. [fail] and [end] still delete it.
    */
   private fun keepsPart(job: Map<String, Any?>) = job["source"] == YOUTUBE && job["phase"] == "transferring"
   /** Whether [part] is [job]'s YouTube part file, kept for its next attempt ([keepsPart]): the job goes on. */
   private fun partWaits(job: Map<String, Any?>?, part: File) =
     job != null && job["source"] == YOUTUBE && job["phase"] !in TERMINAL && job["sourcePath"] == part.path
-  /** The next peer, or for YouTube its one stream again; failing once there's none left to try. */
-  private fun nextCandidate(job: MutableMap<String, Any?>) {
-    job.remove("resumeAttemptDeadline"); job.remove("resumeQueueDeadline")
+  private fun retryStream(job: MutableMap<String, Any?>) {
     if (!keepsPart(job)) cleanup(job)
-    if (job["source"] != YOUTUBE) job["candidateIndex"] = job.number("candidateIndex") + 1
-    if (job.number("candidateIndex") >= job.maps("candidates").size || job.number("attempts") >= MAX_ATTEMPTS) { fail(job, exhausted(job), exhaustion(job)); return }
+    if (job.number("attempts") >= MAX_ATTEMPTS) { fail(job, exhausted(job), exhaustion(job)); return }
     transition(job, "prepared")
     // YouTube's stream again: a pause, longer each time, comes first.
     if (job["source"] == YOUTUBE) job["retryAt"] = clock() + RETRY_PAUSE_MS * job.number("attempts")
@@ -1235,7 +1206,7 @@ class DurableDownloads(
   private fun plan(job: Map<String, Any?>) = job.map("failurePlan")
   /**
    * The cause of [job] failing with its attempts used up, with what went wrong last ([lastError],
-   * else the cause it keeps). Null when it's every peer tried: the last one's error stays the cause.
+   * else the cause it keeps). Null when it's the final attempt: the last one's error stays the cause.
    */
   private fun exhaustion(job: Map<String, Any?>, lastError: String? = job["cause"] as? String): String? {
     val attempts = job.number("attempts")
@@ -1243,77 +1214,20 @@ class DurableDownloads(
   }
   /** What the job fails with once nothing is left to try. */
   private fun exhausted(job: Map<String, Any?>) = plan(job)["exhausted"] as? String ?: "failed"
-  private fun setSource(job: MutableMap<String, Any?>, source: String?) {
-    if (source == null) return
-    job["source"] = source; job["policy"] = if (source == YOUTUBE) YOUTUBE_M4A else MP3_320
+  private fun setSource(job: MutableMap<String, Any?>) {
+    job["source"] = YOUTUBE; job["policy"] = YOUTUBE_M4A
   }
-  /**
-   * The video YouTube Music downloads: the one the prepare answer (or its fallback) named for a
-   * job not named after a video, such as a missing song's, else the song's own.
-   */
-  private fun youtubeCandidates(job: Map<String, Any?>) =
-    listOf(mapOf("source" to YOUTUBE, "videoId" to (job["video"] as? String ?: job.map("song")["videoId"])))
-
-  /**
-   * Keeps what a prepare answer says to do when a failure comes: the plan for the job's source
-   * and, for a Soulseek job, YouTube Music's fallback (the M4A's place and YouTube's own plan).
-   * The tags come with a failed answer too, so a job that never found a peer can still fall back.
-   * The video it names, if any, is the one YouTube Music downloads; an answer without one forgets it.
-   */
   private fun keepPlans(job: MutableMap<String, Any?>, payload: Map<String, Any?>) {
     (payload["video"] as? String)?.let { job["video"] = it } ?: job.remove("video")
     if (payload["failurePlan"] != null) job["failurePlan"] = clean(payload.map("failurePlan")) else job.remove("failurePlan")
-    val fallback = payload.map("fallback")
-    if (job["source"] != YOUTUBE && fallback["source"] == YOUTUBE && (fallback["targetPath"] as? String)?.endsWith(".m4a", true) == true) {
-      job["fallback"] = clean(fallback)
-    } else job.remove("fallback")
+
     if (payload["tags"] != null) job["tags"] = clean(payload.map("tags"))
   }
 
-  /** Whether failing [job] with [reason] hands it over to YouTube Music, as its plan says. */
-  private fun fallsBack(job: Map<String, Any?>, reason: String) =
-    job["phase"] in ACQUIRING && job["fallback"] != null && reason in plan(job).strings("fallsBack")
 
-  /**
-   * Carries [job] on from YouTube Music when Soulseek's [reason] is one Core hands over: the same
-   * job and row, with YouTube's M4A as the target, YouTube's failure plan and a time budget of its
-   * own. The fallback is used up, so YouTube's own failure ends the job; Retry starts again from
-   * Soulseek. A fallback that asks for it (`prepare`) starts YouTube's turn with a prepare decision,
-   * where JS names the video it downloads (the song's audio track) only now that it's needed.
-   */
-  private fun fallBack(job: MutableMap<String, Any?>, reason: String): Boolean {
-    if (!fallsBack(job, reason)) return false
-    val fallback = job.map("fallback")
-    cleanup(job)
-    for (key in listOf("fallback", "failurePlan", "peer", "audio", "receiptId", "received", "total", "queuePosition", "queueDeadline", "attemptDeadline", "resumeAttemptDeadline", "resumeQueueDeadline", "soulseekDeadline")) job.remove(key)
-    setSource(job, YOUTUBE)
-    fallback["failurePlan"]?.let { job["failurePlan"] = clean(it) }
-    job["fellBackFrom"] = reason
-    // Soulseek's cause explains Soulseek's failure: YouTube's failure records its own.
-    job.remove("cause")?.let { job["fellBackCause"] = it }
-    (fallback["video"] as? String)?.let { job["video"] = it }
-    job["targetPath"] = fallback["targetPath"]
-    job["candidates"] = youtubeCandidates(job); job["candidateIndex"] = 0L; job["attempts"] = 0L
-    startBudget(job)
-    job["generation"] = job.number("generation") + 1
-    transition(job, if (fallback["prepare"] == true) "preparing" else "prepared")
-    return true
-  }
-
-  /**
-   * Every way a job fails goes through here, which is where Soulseek's failures fall back. A
-   * [cause] says what actually went wrong; it stays on the job (and in the log) while the job shows
-   * its failure, so a fallback sets it aside for YouTube's.
-   */
   private fun fail(job: MutableMap<String, Any?>, reason: String, cause: String? = null) {
     if (cause != null) recordCause(job, reason, cause)
-    if (fallBack(job, reason)) return
-    // YT Music was turned off before YouTube could take over: Soulseek's failure stands, with its cause.
-    val fellBackFrom = job["fellBackFrom"] as? String
-    if (reason == "noSource" && fellBackFrom != null) {
-      job["reason"] = fellBackFrom
-      job.remove("fellBackCause")?.let { job["cause"] = it } ?: job.remove("cause")
-    } else job["reason"] = reason
+    job["reason"] = reason
     job["endedAt"] = clock(); transition(job, "failed"); job["generation"] = job.number("generation") + 1; cleanup(job)
     lastEnd = "failed"
     replacementEnded(job)
@@ -1327,7 +1241,7 @@ class DurableDownloads(
   /** Keeps [cause] as what last went wrong with [job], in the journal and the log. */
   private fun recordCause(job: MutableMap<String, Any?>, reason: String, cause: String) {
     job["cause"] = cause.take(MAX_CAUSE)
-    log("Download ${job["id"]} (${job["source"] ?: SOULSEEK}) ${job["phase"]}: $reason; ${job["cause"]}")
+    log("Download ${job["id"]} (${job["source"] ?: "legacy"}) ${job["phase"]}: $reason; ${job["cause"]}")
   }
   private fun cleanup(job: Map<String, Any?>) { for (key in listOf("sourcePath", "outputPath")) (job[key] as? String)?.let { if (it != job["finalPath"]) File(it).delete() } }
   private fun included(file: File): Boolean {
@@ -1364,8 +1278,7 @@ class DurableDownloads(
   // The job's budget: [JOB_MS] from leaving the queue until its file is downloaded, charged on
   // [budget]'s clock, which stands still while Wave is closed. Saving to the Library (the confirm
   // decision, tagging, its turn and publication) is outside it: a song downloaded in its last
-  // minute is saved however long that takes. A peer's turn ([QUEUE_MS], [ATTEMPT_MS],
-  // [STALL_MS]) is a deadline on the same clock, within the job's.
+  // minute is saved however long that takes. A transfer is a deadline on the same clock, within the job's.
 
   private fun budgetNow(): Long = budget.now()
   /** [job]'s budget starts afresh: leaving the queue, retried, or handed over to YouTube Music. */
@@ -1378,27 +1291,8 @@ class DurableDownloads(
   /** A deadline [ms] from now on the budget's clock, never past [job]'s own. */
   private fun withinBudget(job: Map<String, Any?>, ms: Long): Long = minOf(budgetNow() + ms, job.number("deadline"))
 
-  /**
-   * Soulseek's start budget, a rule of its own beside the job's [JOB_MS]: a Soulseek job whose
-   * peers haven't started sending [SOULSEEK_START_MS] after it left the queue (its search,
-   * connecting, peers' queues and pauses included) goes to YouTube Music, behind mobile NAT the
-   * likely end anyway. It runs on the budget's clock, from [startBudget], as `soulseekDeadline`.
-   */
-  private fun startSoulseekTurn(job: MutableMap<String, Any?>) {
-    if (job["source"] != YOUTUBE) job["soulseekDeadline"] = withinBudget(job, SOULSEEK_START_MS) else job.remove("soulseekDeadline")
-  }
-  /**
-   * Whether [job]'s Soulseek turn is over ([startSoulseekTurn]). A peer's first bytes meet it
-   * (`soulseekDeadline` goes), so a transfer that started in time runs on under the usual rules.
-   * Only while YouTube Music can take over: without a fallback Soulseek keeps the job's whole
-   * time. Reads [job] alone, so it holds on the published copy.
-   */
-  private fun soulseekTurnOver(job: Map<String, Any?>) =
-    job["soulseekDeadline"] != null && job.number("soulseekDeadline") <= budgetNow() && job["source"] != YOUTUBE &&
-      charged(job) && fallsBack(job, "timedOut")
 
-  // Persistence (#452). A change a restart must keep (a phase, a decision, a failure, a cancel, a
-  // peer's queue place) is shown to readers at once and written by [persist] with the changes
+  // Persistence (#452). A change a restart must keep (a phase, a decision, a failure, a cancel) is shown to readers at once and written by [persist] with the changes
   // around it, at most every [WRITE_MS]; a write appends only what changed ([JournalStore]). Only
   // new jobs ([enqueue], [enqueueAll]: one write for a whole run) and the publication write at
   // once ([persistNow]), the latter before a file is copied into or moved to the Library folder.
@@ -1505,23 +1399,14 @@ class DurableDownloads(
   private val statsLock = Any()
 
   companion object {
-    /** How many songs download at once (three measured for #239; five since #395, as Soulseek rarely delivers behind mobile NAT). */
+    /** How many songs download at once. */
     const val SLOTS = 5
     /** How long a started song may wait for JS's answer before it leaves its slot to the next. */
     const val DECISION_WAIT_MS = 30_000L
     const val LEASE_MS = 45_000L
-    /** A job's budget from leaving the queue until its file is downloaded: search, peers' queues and transfers. */
+    /** A job's budget from leaving the queue until its file is downloaded: search and transfers. */
     const val JOB_MS = 20 * 60_000L
-    /** How long Soulseek has, from the job going to it, for a peer to start sending ([soulseekTurnOver]). */
-    const val SOULSEEK_START_MS = 120_000L
-    /** The cause of Soulseek's turn ending at [SOULSEEK_START_MS]. */
-    const val SOULSEEK_OUT_OF_TIME = "Soulseek didn't start a transfer within 2 minutes"
-    /** How long one peer may keep us in its upload queue. */
-    const val QUEUE_MS = 120_000L
-    /** How long one peer has to start sending. */
-    const val ATTEMPT_MS = 180_000L
-    /** How long a sending peer may go quiet. */
-    const val STALL_MS = 60_000L
+
     /**
      * How long a YouTube transfer may go quiet, from its start or its last byte, before it's
      * cancelled and tried again (in the same part file). Longer than the range downloader's own
@@ -1543,12 +1428,14 @@ class DurableDownloads(
     /** How often readers (JS's rows, the notification) are shown a transfer's progress. */
     const val PROGRESS_SHOW_MS = 1_000L
     const val MAX_ATTEMPTS = 6L
-    /** The pause before a transfer from the same peer, or YouTube's stream, again: times the attempts so far. */
+    /** The pause before a transfer from YouTube's stream again: times the attempts so far. */
     const val RETRY_PAUSE_MS = 2_000L
     const val MAX_DECISIONS = 3L
     /** A cause is a line for the Downloads page and the log, not a stack trace. */
     const val MAX_CAUSE = 1_000
-    const val SOULSEEK = "soulseek"
+    private const val RECOVERY_PARTS = "recoveryParts"
+    private val LEGACY_FIELDS = listOf("peer", "candidates", "candidateIndex", "queuePosition", "queueDeadline",
+      "resumeAttemptDeadline", "resumeQueueDeadline", "soulseekDeadline", "fallback", "fellBackFrom", "fellBackCause")
     /** Where the journal keeps the pause on YouTube downloads ([pauseYoutube]), beside the Library policy. */
     private const val YOUTUBE_PAUSE = "youtubePause"
     /** Where the journal keeps the owner's pause ([pauseAll]) and the jobs released from it; present while paused. */
@@ -1562,8 +1449,7 @@ class DurableDownloads(
     /** Not downloaded yet ([notDownloaded]). */
     private val NOT_DOWNLOADED = setOf("queued", "preparing", "prepared", "transferring")
     const val YOUTUBE = "youtube"
-    /** What a job saves: Soulseek's original MP3 320, or YouTube's M4A as served. */
-    private const val MP3_320 = "mp3-320"
+
     private const val YOUTUBE_M4A = "youtube-m4a"
     private val TERMINAL = setOf("failed", "cancelled")
     /** What a publication writes on its job: where it goes, the digests that tell it, the copy it moves. Every reset clears them all. */
