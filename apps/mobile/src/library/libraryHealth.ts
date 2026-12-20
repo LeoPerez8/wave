@@ -224,15 +224,21 @@ const countOf = (files: readonly HealthFile[], rows: HealthRows): LibraryHealth 
 const countRows = async (
   files: readonly HealthFile[],
   health?: LibraryHealth,
+  spent?: { countingMs: number },
 ): Promise<HealthCountState> => {
+  let at = performance.now();
   const counted = health ?? libraryHealth(files, liveMarks(files));
+  if (spent !== undefined) spent.countingMs += performance.now() - at;
   const rows = await readRows(counted, files);
-  return {
+  at = performance.now();
+  const next: HealthCountState = {
     status: "ready",
     files,
     health: health ?? healthWithCopies(counted, healthCopies(files, rows)),
     rows,
   };
+  if (spent !== undefined) spent.countingMs += performance.now() - at;
+  return next;
 };
 
 /**
@@ -257,8 +263,18 @@ let counted = false;
 let counting: Promise<void> | null = null;
 let countAgain = false;
 
-/** Counts the Library from the index, now; one count at a time (one asked meanwhile follows). */
-export const countLibraryHealth = (): Promise<void> => {
+/** What asked for a count, for its timing line in the app log (#2436). */
+export type HealthCountCause =
+  "startup" | "open" | "scan" | "downloads" | "Fix Songs run" | "duplicates" | "asked";
+
+const roundedMs = (ms: number): number => Math.round(ms);
+
+/**
+ * Counts the Library from the index, now; one count at a time (one asked meanwhile follows).
+ * Each count writes one timing line: its total, the index read and the lists' rows (off the JS
+ * thread), and the counting itself (on it).
+ */
+export const countLibraryHealth = (cause: HealthCountCause = "asked"): Promise<void> => {
   if (counting !== null) {
     countAgain = true;
     return counting;
@@ -269,7 +285,18 @@ export const countLibraryHealth = (): Promise<void> => {
       stale = false;
       const from = countState.get();
       try {
-        const next = await countRows(await run((store) => store.listLibraryHealthSongs));
+        const started = performance.now();
+        const files = await run((store) => store.listLibraryHealthSongs);
+        const readMs = performance.now() - started;
+        const spent = { countingMs: 0 };
+        const next = await countRows(files, undefined, spent);
+        const totalMs = performance.now() - started;
+        // not UI text: the app log's timing line
+        appLog(
+          "info",
+          TAG,
+          `Counted ${files.length} songs after ${cause} in ${roundedMs(totalMs)} ms: index read ${roundedMs(readMs)} ms, counting ${roundedMs(spent.countingMs)} ms on JS, rows ${roundedMs(totalMs - readMs - spent.countingMs)} ms`,
+        );
         if (countState.get() === from) {
           countState.set(next);
           counted = true;
@@ -290,10 +317,10 @@ export const countLibraryHealth = (): Promise<void> => {
  * Counts on the next free turn: off the tap path. [due] says then whether the count is still
  * needed: one that only fills memory (startup, opening) isn't, once a count ran or runs.
  */
-const countWhenFree = (due: () => boolean = () => true): Promise<void> =>
+const countWhenFree = (cause: HealthCountCause, due: () => boolean = () => true): Promise<void> =>
   new Promise((resolve) =>
     whenFree(() => {
-      if (due()) void countLibraryHealth().then(resolve);
+      if (due()) void countLibraryHealth(cause).then(resolve);
       else resolve();
     }, "libraryHealth"),
   );
@@ -309,7 +336,7 @@ const countAfterDownloads = (): void => {
   if (downloadsTimer !== null) clearTimeout(downloadsTimer);
   downloadsTimer = setTimeout(() => {
     downloadsTimer = null;
-    void countWhenFree();
+    void countWhenFree("downloads");
   }, DOWNLOADS_QUIET_MS);
 };
 
@@ -362,7 +389,7 @@ let following = false;
 export const followLibraryHealth = (): void => {
   if (following) return;
   following = true;
-  onScanFinished(() => void countWhenFree());
+  onScanFinished(() => void countWhenFree("scan"));
   onLibraryChange((change) => {
     switch (healthAfterChange(change, fixSongsRun.get().status === "running")) {
       case "count":
@@ -380,7 +407,7 @@ export const followLibraryHealth = (): void => {
   });
   onFixSongsRunEnd((end) => void runEnded(end));
   marks.onPulled(marksPulled);
-  if (!scanning()) void countWhenFree(countDue);
+  if (!scanning()) void countWhenFree("startup", countDue);
 };
 
 /**
@@ -412,7 +439,7 @@ const countPulledMarks = async (): Promise<void> => {
 };
 
 const runEnded = async (end: HealthRunEnd): Promise<void> => {
-  await countWhenFree();
+  await countWhenFree("Fix Songs run");
   const state = countState.get();
   if (state.status !== "ready") return;
   healthView.update((view) => ({ ...view, run: healthRunEnded(view.run, state.health, end) }));
@@ -425,7 +452,7 @@ const runEnded = async (end: HealthRunEnd): Promise<void> => {
  */
 export const ensureLibraryHealth = (): void => {
   followLibraryHealth();
-  if (countDue()) void countWhenFree(countDue);
+  if (countDue()) void countWhenFree("open", countDue);
 };
 
 /** The current count's files with [ids], in the count's order. */
@@ -586,7 +613,7 @@ const resolve = async (choices: readonly DuplicateChoice<HealthCopy>[]): Promise
       indexWritten,
       (error: unknown) => {
         appLog("error", TAG, `Couldn't undo the merge of duplicates: ${String(error)}`);
-        void countWhenFree();
+        void countWhenFree("duplicates");
       },
     );
   if (outcome.leave.length > 0) {
@@ -607,6 +634,6 @@ const resolve = async (choices: readonly DuplicateChoice<HealthCopy>[]): Promise
         ),
       );
   }
-  if (kept.length < choices.length) void countWhenFree();
+  if (kept.length < choices.length) void countWhenFree("duplicates");
   void showToast(outcome.toast);
 };

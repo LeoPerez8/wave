@@ -242,6 +242,22 @@ test("waits for a scan's end, and counts on opening only after another edit", as
   assert.deepEqual(ready(health).health.counts.genre.ids, []);
 });
 
+test("each count writes one timing line naming what asked for it (#2436)", async () => {
+  const { edges, health } = await load([file(1), file(2, { hasLyrics: false })]);
+  edges.scanning = true;
+  health.followLibraryHealth();
+  await settle();
+  edges.scanning = false;
+  edges.scanFinished();
+  await settle();
+  const timings = edges.logs.filter(([level]) => level === "info").map(([, line]) => line);
+  assert.equal(timings.length, 1);
+  assert.match(
+    timings[0] ?? "",
+    /^Counted 2 songs after scan in \d+ ms: index read \d+ ms, counting \d+ ms on JS, rows -?\d+ ms$/,
+  );
+});
+
 test("counts after downloads once they've been quiet", async (t) => {
   const { edges, health } = await load([file(1)]);
   health.followLibraryHealth();
