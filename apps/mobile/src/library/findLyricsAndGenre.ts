@@ -115,7 +115,11 @@ const showProgress = (run: FixRun): void => {
   const done = run.results.length;
   const total = run.previous.length + run.songs.length;
   // The old runtime can finish a song or accept another selection while Expo reloads.
-  if (run.saving) writeReloadQueue(run);
+  if (run.saving) {
+    void writeReloadQueue(run).catch(() =>
+      appLog("warn", TAG, "Could not refresh Fix Songs for reload"),
+    );
+  }
   runState.set({ status: "running", done, total });
   const { title, detail } = libraryLookupProgress(done, total, currentLocalisation().strings);
   WaveLibraryLookup.progress(title, detail, done, total);
@@ -235,43 +239,59 @@ interface SavedRun {
 
 /** Only write the queue when installing an update, never on each song in a large run. */
 export const saveFixSongsForReload = async (): Promise<void> => {
+  await restoreFixSongs();
   const run = fixRun;
   if (!run || run.controller.signal.aborted) return;
   await run.picked;
   if (fixRun !== run) return saveFixSongsForReload();
   if (run.controller.signal.aborted) return;
-  writeReloadQueue(run);
   run.saving = true;
+  await writeReloadQueue(run);
+  // An addition, result or cancellation during the write supersedes that snapshot.
+  let writing;
+  do {
+    writing = reloadWrite;
+    await writing;
+  } while (writing !== reloadWrite);
 };
 
-const writeReloadQueue = (run: FixRun): void => {
+// Serialize changes so an older save cannot overtake a newer one or a cancellation.
+let reloadWrite: Promise<void> = Promise.resolve();
+const writeReloadQueue = (run: FixRun): Promise<void> => {
   const saved: SavedRun = {
     paths: [...run.previous, ...run.songs.map((song) => song.path)],
     results: run.results,
     skipped: run.skipped,
   };
-  Storage.setItemSync(reloadKey, JSON.stringify(saved));
+  const value = JSON.stringify(saved);
+  reloadWrite = reloadWrite.catch(() => {}).then(() => Storage.setItem(reloadKey, value));
+  return reloadWrite;
 };
 
 export const forgetFixSongsReload = (): void => {
   if (!fixRun?.saving) return;
-  Storage.removeItemSync(reloadKey);
   fixRun.saving = false;
+  reloadWrite = reloadWrite
+    .catch(() => {})
+    .then(async () => {
+      await Storage.removeItem(reloadKey);
+    });
+  void reloadWrite.catch(() => appLog("warn", TAG, "Could not clear Fix Songs after reload"));
 };
 
 const librarySongs = () =>
   appRuntime.runPromise(Effect.flatMap(LibraryStore, (store) => store.listLibraryLookupSongs));
 
-let checkedReload = false;
-const restoreFixSongs = (): void => {
-  if (checkedReload) return;
-  checkedReload = true;
+let restoring: Promise<void> | undefined;
+const restoreFixSongs = (): Promise<void> => (restoring ??= readReloadQueue());
+
+const readReloadQueue = async (): Promise<void> => {
   // A native foreground service can outlive the JS runtime that owned it.
   WaveLibraryLookup.end(null, null);
   try {
-    const raw = Storage.getItemSync(reloadKey);
+    const raw = await Storage.getItem(reloadKey);
     if (raw === null) return;
-    Storage.removeItemSync(reloadKey);
+    await Storage.removeItem(reloadKey);
     const saved: SavedRun = JSON.parse(raw);
     if (
       !Array.isArray(saved.paths) ||
@@ -368,7 +388,7 @@ const startRun = async (
  * they join it. With none missing anything, nothing runs.
  */
 export const fixSongs = async (songs: readonly TaggableSong[]): Promise<void> => {
-  restoreFixSongs();
+  await restoreFixSongs();
   soundDemand.fix(songs);
   if (fixRun !== null && !fixRun.controller.signal.aborted) {
     const added = join(fixRun, songs);
@@ -388,7 +408,7 @@ export const fixSongs = async (songs: readonly TaggableSong[]): Promise<void> =>
  * background. Does nothing while a run goes on.
  */
 export const startLibraryLookup = async (): Promise<void> => {
-  restoreFixSongs();
+  await restoreFixSongs();
   soundDemand.fix();
   if (fixRun !== null) return;
   await startRun("the whole Library", librarySongs);
@@ -438,7 +458,7 @@ let summaryOnReturn: { remove: () => void } | null = null;
  * Safe to call repeatedly.
  */
 export const followFixSongsSummary = (): void => {
-  restoreFixSongs();
+  void restoreFixSongs();
   void showUnseenFixSongsSummary();
   summaryOnReturn ??= AppState.addEventListener("change", (state) => {
     if (state === "active") void showUnseenFixSongsSummary();
