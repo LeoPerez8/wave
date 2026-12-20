@@ -509,6 +509,9 @@ export const MADE_FOR_YOU_SCENARIOS: readonly UntargetedScenario[] = [
     "made-for-you-card-menu",
     "A long press on Just arrived's Home card: its menu, with Show in Playlists.",
     async () => {
+      // An empty Library (the smoke test's) has no Just arrived card to press.
+      const { canvasDatabase } = await import("./canvasDatabase");
+      if (canvasDatabase().row("SELECT 1 FROM tracks LIMIT 1") === undefined) return;
       await dateArrivals(24);
       await showInPlaylists([]);
       await madeForYouFirst();
