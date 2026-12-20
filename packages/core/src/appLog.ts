@@ -24,7 +24,7 @@ const REDACTED = "[redacted]";
 
 /** A key whose value is a secret: passwords, tokens, cookies, session ids, credentials. */
 const SECRET_KEY =
-  /password|passwd|^pass$|^pwd$|secret|token|cookie|^auth$|authori[sz]ation|apisid|psid|^[a-z]?sid$|api[-_]?key|credential|session[-_]?(?:id|key)$/i;
+  /password|passwd|^pass$|^wave-update-pass$|^sp_?dc$|^pwd$|secret|token|cookie|^auth$|authori[sz]ation|apisid|psid|^[a-z]?sid$|api[-_]?key|credential|session[-_]?(?:id|key)$/i;
 
 /**
  * `text` with every secret Wave handles replaced by `[redacted]`: passwords,

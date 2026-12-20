@@ -30,9 +30,10 @@ const locations = (file: string, source: string, pattern: RegExp): string[] =>
 const matching = (files: readonly string[], pattern: RegExp): string[] =>
   files.flatMap((file) => locations(relative(root, file), readFileSync(file, "utf8"), pattern));
 
-/** An EXPO_PUBLIC_ name that reads as a credential. */
-const credentialName = /EXPO_PUBLIC_\w*(TOKEN|KEY|SECRET|PASSWORD|CREDENTIAL)/;
-const secretSource = /EXPO_PUBLIC_\w*.*\bsecrets\s*(?:\.|\[)/i;
+/** Vite's renderer prefixes are distinct from Electron's MAIN_VITE_ variables. */
+const credentialName =
+  /\b(?:EXPO_PUBLIC_|(?:RENDERER_)?VITE_)\w*(TOKEN|KEY|SECRET|PASSWORD|CREDENTIAL)/i;
+const secretSource = /\b(?:EXPO_PUBLIC_|(?:RENDERER_)?VITE_)\w*.*\bsecrets\s*(?:\.|\[)/i;
 
 describe("inlined env", () => {
   const workflows = filesUnder(workflowsDir, (name) => /\.ya?ml$/.test(name));
@@ -53,12 +54,23 @@ describe("inlined env", () => {
       "EXPO_PUBLIC_LABEL: ${{ secrets.EXAMPLE }}",
       "EXPO_PUBLIC_LABEL: ${{ secrets['EXAMPLE'] }}",
       "EXPO_PUBLIC_TOKEN: example",
+      "VITE_LABEL: ${{ secrets.EXAMPLE }}",
+      "RENDERER_VITE_LABEL: ${{ secrets['EXAMPLE'] }}",
+      "VITE_PASSWORD: example",
+      "RENDERER_VITE_API_KEY: example",
+      "MAIN_VITE_CLIENT_SECRET: example",
     ].join("\n");
     assert.deepEqual(locations("action.yml", source, secretSource), [
       "action.yml:2",
       "action.yml:3",
+      "action.yml:5",
+      "action.yml:6",
     ]);
-    assert.deepEqual(locations("action.yml", source, credentialName), ["action.yml:4"]);
+    assert.deepEqual(locations("action.yml", source, credentialName), [
+      "action.yml:4",
+      "action.yml:7",
+      "action.yml:8",
+    ]);
   });
 
   it("is never fed from a secret by a workflow or local action", () => {
@@ -74,11 +86,15 @@ describe("inlined env", () => {
     );
   });
 
-  it("names no credential in the app, Core or the app's config", () => {
+  it("names no credential in mobile, the desktop renderer, Core or app config", () => {
     const code = (name: string) =>
       /\.(ts|tsx|js|mjs|cjs|json)$/.test(name) || name.startsWith(".env");
     const files = [
       ...filesUnder(join(root, "apps/mobile"), code),
+      ...filesUnder(join(root, "apps/desktop/src/renderer"), code),
+      ...globSync("apps/desktop/{.env*,electron.vite.config.ts}", { cwd: root }).map((file) =>
+        join(root, file),
+      ),
       ...filesUnder(join(root, "packages/core"), code),
     ];
     assert.deepEqual(matching(files, credentialName), []);

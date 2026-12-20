@@ -1,16 +1,44 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import {
   distributedPackages,
+  desktopInventory,
+  lockedCrates,
   gradleCoordinates,
   installedLicences,
   licenceVerdict,
   requiredNotices,
   rightsReport,
 } from "./rights-inventory.ts";
+
+const crate = (version: string) => `[[package]]
+name = "audio"
+version = "${version}"
+source = "registry+example"
+`;
+
+describe("apps/desktop dependency review", () => {
+  it("tracks external Cargo versions without counting workspace members", () => {
+    const local = '[[package]]\nname = "wave"\nversion = "0.1.0"\n';
+    assert.deepEqual(lockedCrates(local + crate("2.0.0") + crate("1.0.0")), [
+      "audio@1.0.0",
+      "audio@2.0.0",
+    ]);
+    assert.throws(() => lockedCrates(local), /No external/);
+  });
+
+  it("keeps the desktop inventory current with both lockfiles", () => {
+    const recorded = new URL("../../docs/licensing/desktop-packages.json", import.meta.url);
+    assert.deepEqual(
+      JSON.parse(readFileSync(recorded, "utf8")),
+      desktopInventory(),
+      "Refresh with node scripts/ci/rights-inventory.ts desktop",
+    );
+  });
+});
 
 const lockfile = `lockfileVersion: '9.0'
 

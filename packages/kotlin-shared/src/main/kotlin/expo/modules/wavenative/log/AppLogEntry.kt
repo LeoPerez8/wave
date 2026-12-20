@@ -38,7 +38,8 @@ object AppLogEntry {
 
   /** A key whose value is a secret: passwords, tokens, cookies, session ids, credentials. */
   private val SECRET_KEY = Regex(
-    "password|passwd|^pass$|^pwd$|secret|token|cookie|^auth$|authori[sz]ation|apisid|psid|^[a-z]?sid$|" +
+    "password|passwd|^pass$|^wave-update-pass$|^sp_?dc$|^pwd$|secret|token|cookie|^auth$|" +
+      "authori[sz]ation|apisid|psid|^[a-z]?sid$|" +
       "api[-_]?key|credential|session[-_]?(?:id|key)$",
     RegexOption.IGNORE_CASE,
   )

@@ -635,6 +635,30 @@ describe("a tag run", () => {
   });
 });
 
+it("installs the locked R2 publisher before exposing Cloudflare credentials", () => {
+  const rollback = readFileSync(
+    new URL("../../.github/workflows/rollback.yml", import.meta.url),
+    "utf8",
+  );
+  for (const publisher of [
+    job("publish-bundle"),
+    job("recover-bundle"),
+    job("release", "mobile.yml"),
+    job("release", "desktop.yml"),
+    rollback,
+  ]) {
+    const token = publisher.indexOf("CLOUDFLARE_API_TOKEN:");
+    assert.ok(token > 0);
+    const setup = publisher.slice(0, token);
+    assert.match(setup, /sparse-checkout: \|[\s\S]*packages\/core\n +patches\n/);
+    assert.match(setup, /uses: pnpm\/action-setup@[a-f0-9]{40}/);
+    assert.match(
+      setup,
+      /run: pnpm install --filter @wave\/updates --frozen-lockfile --ignore-scripts$/m,
+    );
+  }
+});
+
 describe("a rollback", () => {
   const rollback = readFileSync(
     new URL("../../.github/workflows/rollback.yml", import.meta.url),

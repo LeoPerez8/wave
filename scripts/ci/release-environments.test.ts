@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 
 const workflowsDir = fileURLToPath(new URL("../../.github/workflows/", import.meta.url));
 
-/** The secrets that publish to phones; they live only in the `ti` and `main` Environments. */
+/** The release secrets live only in the `ti` and `main` Environments. */
 const RELEASE_SECRETS = [
   "UPDATES_SIGNING_KEY",
   "WAVE_DESKTOP_UPDATE_SIGNING_KEY",
@@ -37,6 +37,21 @@ const workflows = readdirSync(workflowsDir)
 const environmentOf = (job: string) => /^ {4}environment: (.+)$/m.exec(job)?.[1];
 
 describe("release secrets", () => {
+  it("limits ti bundle publication and recovery to pushes to main", () => {
+    const jobs = jobsOf(workflows.find(({ file }) => file === "ci.yml")!.text);
+    for (const name of ["publish-bundle", "recover-bundle"]) {
+      const job = jobs.get(name)!;
+      assert.equal(environmentOf(job), "ti", name);
+      const condition = /^    if: >-\n((?:      .+\n)+)/m.exec(job)?.[1] ?? "";
+      assert.match(
+        condition,
+        /github\.event_name == 'push' && github\.ref == 'refs\/heads\/main' &&/,
+        name,
+      );
+      assert.doesNotMatch(condition, /\|\|/, name);
+    }
+  });
+
   it("are read only by jobs that declare a release Environment", () => {
     const readers = workflows.flatMap(({ file, text }) =>
       [...jobsOf(text)]

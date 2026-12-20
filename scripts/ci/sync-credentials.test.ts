@@ -13,10 +13,20 @@ const root = fileURLToPath(new URL("../../", import.meta.url));
 
 /** The sync Worker's private settings, as apps/sync/README.md lists them. */
 const syncCredential =
-  /\b(TURSO_AUTH_TOKEN|TURSO_DATABASE_URL|SOULSEEK_KEY\w*|GENIUS_ACCESS_TOKEN|TICKETMASTER_API_KEY|CLOUDFLARE_ANALYTICS_TOKEN|ALLOWED_EMAILS)\b/;
+  /\b(UPDATE_PASS_SIGNING_KEY|TURSO_AUTH_TOKEN|TURSO_DATABASE_URL|SOULSEEK_KEY\w*|GENIUS_ACCESS_TOKEN|TICKETMASTER_API_KEY|CLOUDFLARE_ANALYTICS_TOKEN|ALLOWED_EMAILS)\b/;
 
-const skipped = new Set(["node_modules", "build", "dist", ".expo", ".gradle", ".cxx", ".wrangler"]);
-const text = /\.(ya?ml|sh|ts|tsx|js|mjs|cjs|json|gradle|kts|kt|java|properties|xml|toml)$/;
+const skipped = new Set([
+  "node_modules",
+  "build",
+  "dist",
+  "target",
+  "out",
+  ".expo",
+  ".gradle",
+  ".cxx",
+  ".wrangler",
+]);
+const text = /\.(ya?ml|sh|ts|tsx|js|mjs|cjs|json|gradle|kts|kt|java|properties|xml|toml|rs)$/;
 
 /** Every source file under [dir], skipping dependencies and build output. */
 const sourcesUnder = (dir: string): string[] =>
@@ -26,19 +36,24 @@ const sourcesUnder = (dir: string): string[] =>
     return text.test(entry.name) || entry.name.startsWith(".env") ? [path] : [];
   });
 
-/** The lines of [files] that name a sync credential, as `file:line: text`. */
+/** Report locations without printing potential credentials. */
 const naming = (files: readonly string[]): string[] =>
   files.flatMap((file) =>
     readFileSync(file, "utf8")
       .split("\n")
       .flatMap((line, index) =>
-        syncCredential.test(line) ? [`${relative(root, file)}:${index + 1}: ${line.trim()}`] : [],
+        syncCredential.test(line) ? [`${relative(root, file)}:${index + 1}`] : [],
       ),
   );
 
 const isTest = (file: string) => /\.test\.\w+$/.test(file);
 
 describe("sync credentials", () => {
+  it("distinguishes the update pass signing secret from public verification keys", () => {
+    assert.match("env.UPDATE_PASS_SIGNING_KEY", syncCredential);
+    assert.doesNotMatch("env.UPDATE_PASS_PUBLIC_KEYS", syncCredential);
+  });
+
   it("are named by no workflow and no CI script", () => {
     const files = [
       ...sourcesUnder(join(root, ".github")),
@@ -48,9 +63,10 @@ describe("sync credentials", () => {
     assert.deepEqual(naming(files), []);
   });
 
-  it("are named nowhere in the app, its native modules, Core or the update Worker", () => {
+  it("are named nowhere in either app, shared packages or the update Worker", () => {
     const files = [
       ...sourcesUnder(join(root, "apps/mobile")),
+      ...sourcesUnder(join(root, "apps/desktop")),
       ...sourcesUnder(join(root, "packages")),
       ...sourcesUnder(join(root, "apps/updates")),
     ].filter((file) => !isTest(file));

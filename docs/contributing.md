@@ -54,7 +54,7 @@ These hold today; `docs/verification/1131.md` records when each was last checked
   for its own. Jobs that write (the PR comment reports, the autofix commit, the version bump,
   the release, the promotion) run only for same-repository PRs, pushes to `main` or `v*` tags,
   or runs a maintainer starts, and the ones a PR starts run none of its code.
-- The six release secrets exist only in the `ti` and `main` Environments. The repository has no
+- The eight release secrets exist only in the `ti` and `main` Environments. The repository has no
   repository-level or Dependabot secret. `ti` opens only to `main`. `main` opens to `main` and
   `v*` tags, and waits for the owner's approval.
 - Only an admin can move or delete a `v*` tag (the "Release tags" ruleset).

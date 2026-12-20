@@ -4,7 +4,7 @@ Ticket #1134 (spec #1122). First observed 2026-11-18 against commit
 `2d95fbb9c814b3b5147ad71b24bb8f58520b78d8`; resolved the same day against
 `6b31a7cc027d3d16bf12803418b7d101493a91d0`.
 
-**Verdict: ready.** `node scripts/ci/rights-inventory.ts check` exits 0: "Rights inventory: ready
+**Android verdict: ready.** `node scripts/ci/rights-inventory.ts check` exits 0: "Rights inventory: ready
 for GPL-3.0-only." Two of the resolutions are owner exceptions, labelled as such below and in
 `components.json`; they aren't findings that the risk is gone.
 
@@ -56,8 +56,16 @@ What Wave conveys, and so what the GPL's conditions attach to:
   verified on the phone against the certificate in its APK.
 - **Not conveyed**: the sync and update Workers run on Cloudflare. Users reach them over the
   network and receive no copy, and GPL-3.0 (unlike the AGPL) attaches no source obligation to
-  that. Their dependencies are inventoried anyway (`apps/sync` is in the snapshot). The desktop
-  app isn't published as a release either, so `apps/desktop` isn't a shipped importer.
+  that. Their dependencies are inventoried anyway (`apps/sync` is in the snapshot).
+- **Desktop review pending.** Wave distributes Windows and Linux installers on the `ti`
+  channel. [desktop-packages.json](desktop-packages.json) records the production and optional
+  dependency closure of the `apps/desktop` importer in `pnpm-lock.yaml` and all external
+  versions in `apps/desktop/native/Cargo.lock`, including build and platform-specific crates.
+  Regenerate it with `node scripts/ci/rights-inventory.ts desktop` after either lockfile changes.
+  The inventory test checks for drift. Before deciding desktop readiness, reconcile the lists
+  with each installer, including Electron, bundled JavaScript from dev dependencies and the JVM
+  payload. Review licence texts, notices and source obligations for the shipped components.
+  The Android source delivery check and its notices remain scoped to the original inventory.
 
 Every `v*` tag, from the first (`v0.5.0`) to `v0.68.0-ti`, contains `a3f085e9`, which brought in
 innertubex and the Metrolist/NewPipe ports. So every Android release already distributed holds
@@ -88,10 +96,9 @@ parts, which narrows what the grant covers without blocking it.
 and `apps/mobile/plugins/kotlinShared.ts` substitutes with the project) is Wave's own code, except
 the ported files below that now live there.
 
-No vendored directories, patched dependencies or copied third-party files were found outside the
-ports below. The search covered `vendor`/`third_party` paths, `patches/`, pnpm
-`patchedDependencies`, and comments naming a source (`ported`, a licence in parentheses, upstream
-project names).
+The workspace applies [a patch to expo-updates 58.0.20](../../patches/expo-updates@58.0.20.patch)
+through `patchedDependencies` in `pnpm-workspace.yaml`. Keep the patch with the corresponding
+source and retain the upstream notices. Recheck the patch when updating the Expo SDK.
 
 ## Ported and derived code
 
