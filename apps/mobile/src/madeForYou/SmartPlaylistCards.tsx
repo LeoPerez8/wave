@@ -21,6 +21,7 @@ import { CardEntries } from "@/overlay/CardEntries";
 import { CardHeading, CardHeadingLines } from "@/overlay/CardHeading";
 import { useOverlayFlow } from "@/overlay/flow";
 import { MenuChoices, type MenuChoice } from "@/overlay/MenuChoices";
+import type { NativeYtSong } from "@/native/waveYtMusic";
 import { openOverlay } from "@/overlay/overlay";
 import { queueDiscoverSongs } from "@/playback/actions";
 import { useYtMusicEnabled } from "@/settings/ytMusic";
@@ -57,7 +58,7 @@ function SmartPlaylistMenu({
     onPress: () => {
       if (playlist === undefined) return;
       close();
-      void queueDiscoverSongs(playlist.songs as readonly MixedSong<never, SongRow>[], where);
+      void queueDiscoverSongs(playlist.songs as readonly MixedSong<NativeYtSong, SongRow>[], where);
     },
   });
   return (

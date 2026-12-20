@@ -8,6 +8,7 @@ import {
   madeForYouEmpty,
   madeForYouName,
   madeForYouNeedsYouTubeMusic,
+  madeForYouReleaseLine,
   madeForYouSummary,
   smartPlayContext,
   type MixedSong,
@@ -42,26 +43,30 @@ import {
   type SmartPlaylist,
 } from "@/madeForYou/madeForYou";
 import { openSmartPlaylistActions } from "@/madeForYou/SmartPlaylistCards";
-import { connectivityNow, subscribeConnectivity } from "@/native/waveNative";
+import { online, subscribeConnectivity } from "@/native/waveNative";
 import type { NativeYtSong } from "@/native/waveYtMusic";
 import { PageTopGradient } from "@/pageGradient/PageGradient";
 import { playDiscoverSongs } from "@/playback/actions";
 import { SongList } from "@/songs/SongList";
 import { mixedSongEntry, openMixedSongActions, runMixedSongSwipe } from "@/songs/mixedSongs";
-import type { SongListEntry } from "@/songs/songListSources";
 import { useYtMusicEnabled } from "@/settings/ytMusic";
+import type { SongListEntry } from "@/songs/songListSources";
 
 type Listed = MixedSong<NativeYtSong, SongRow>;
 
-/** A row of the page: one of its songs, at its place in the list. */
-interface Item {
-  readonly entry: SmartEntry;
-  readonly song: Listed;
-  readonly place: number;
-}
+/** A row of the page: a release's thin line (New releases for you), or a song at its place. */
+type Item =
+  | { readonly type: "release"; readonly key: string; readonly line: string }
+  | {
+      readonly type: "song";
+      readonly key: string;
+      readonly song: Listed;
+      readonly place: number;
+      /** Global top: its place on the chart, which leads its row. */
+      readonly position: number | undefined;
+    };
 
-const keyOf = (item: Item): string =>
-  item.song.source === "library" ? `l${item.song.track.id}` : `s${item.song.song.videoId}`;
+const keyOf = (item: Item): string => item.key;
 
 const listed = (entry: SmartEntry): Listed =>
   entry.source === "library"
@@ -69,28 +74,11 @@ const listed = (entry: SmartEntry): Listed =>
     : { source: "stream", song: entry.song };
 
 /**
- * A row's look: Global top's rows lead with their chart place. A YouTube Music
- * song is greyed and does nothing on a tap while it can't play (offline, YT
- * Music off), as in any list mixing the Library's songs with streams.
- */
-const songEntry = (item: Item): SongListEntry =>
-  mixedSongEntry(
-    item.song,
-    item.entry.position === undefined
-      ? undefined
-      : { leading: { kind: "rankedCover", number: item.entry.position } },
-    true,
-  );
-
-const useOnline = (): boolean =>
-  useSyncExternalStore(subscribeConnectivity, () => connectivityNow().online);
-
-/**
  * The smart playlist [id] as the page opened it: worked out once, then kept, so
  * an open page doesn't change by itself (it is worked out again on the next
- * opening). One opened before its first fetch (Global top's chart) takes the
- * list once it comes. Null when it isn't here today (or needs YT Music while
- * it's off); undefined until first read.
+ * opening). One opened before its first lookup (or Global top's chart) takes
+ * the answer once it comes. Null when it isn't here today (or needs YT Music
+ * while it's off); undefined until first read.
  */
 const useOpenedSmartPlaylist = (id: string): SmartPlaylist | null | undefined => {
   const all = useMadeForYou();
@@ -103,7 +91,7 @@ const useOpenedSmartPlaylist = (id: string): SmartPlaylist | null | undefined =>
         ? undefined
         : (all.find((list) => list.id === id) ?? null);
   const [opened, keep] = useState(now);
-  const waiting = opened === undefined || opened?.status === "loading";
+  const waiting = opened === undefined || (opened !== null && opened.status === "loading");
   if (waiting && now !== undefined && now !== opened) keep(now);
   return opened === undefined ? now : opened;
 };
@@ -114,9 +102,14 @@ const useOpenedSmartPlaylist = (id: string): SmartPlaylist | null | undefined =>
  * the rule's order. Its ⋯ at the count line's end opens its menu (Play Next,
  * Add to Queue, Show in Playlists). Play only: no sort, no Add Songs, no edit
  * mode, no drag, no swipe to remove; a song's long press has the usual song menu, without
- * Remove from Playlist. Empty, it shows only its name, the line and Core's
- * sentence saying why, with no cover. Playing records the playlist's context
- * and queues the list as the page shows it.
+ * Remove from Playlist. New releases for you has a thin line before each
+ * release ("Single · 12 Dec"), and Global top's rows lead with their chart
+ * place; opened before its first lookup (or chart), its count line
+ * says it's looking, with no song skeleton; offline, its YouTube Music songs
+ * are greyed and a line says how many of the Library's play. Empty, it shows
+ * only its name, the line and Core's sentence saying why, with no cover.
+ * Playing records the playlist's context and queues the list as the page
+ * shows it.
  */
 export default function SmartPlaylistScreen() {
   const { id = "" } = useLocalSearchParams<{ id: string }>();
@@ -147,19 +140,45 @@ function SmartPlaylistPage({ playlist }: { playlist: SmartPlaylist | null | unde
   return <SmartPlaylistSongs playlist={playlist} />;
 }
 
+/** A row's list entry: a release's line, or a song whose stream greys while it can't play. */
+const songEntry = (item: Item): SongListEntry =>
+  item.type === "release"
+    ? { source: { kind: "discHeader", key: item.key, label: item.line } }
+    : mixedSongEntry(
+        item.song,
+        item.position === undefined
+          ? undefined
+          : { leading: { kind: "rankedCover", number: item.position } },
+        true,
+      );
+
 function SmartPlaylistSongs({ playlist }: { playlist: SmartPlaylist }) {
-  const { strings } = useLocalisation();
+  const { language, strings } = useLocalisation();
   const { width } = useWindowDimensions();
   const bottomInset = useChromeInset();
   const { list, listProps } = useCompactTitleTopList();
-  const online = useOnline();
-  const ytMusic = useYtMusicEnabled();
+  const isOnline = useSyncExternalStore(subscribeConnectivity, online);
+  // Before the first lookup (Home's focus or the daily task starts it), the page waits for it.
+  const loading = playlist.status === "loading";
   const items = useMemo(
     (): readonly Item[] =>
-      playlist.songs.map((entry, place) => ({ entry, song: listed(entry), place })),
-    [playlist],
+      playlist.songs.flatMap((entry, place): Item[] => {
+        const song = listed(entry);
+        const key = song.source === "library" ? `l${song.track.id}` : `s${song.song.videoId}`;
+        const row: Item = { type: "song", key, song, place, position: entry.position };
+        if (entry.release?.first !== true) return [row];
+        return [
+          {
+            type: "release",
+            key: `r${entry.release.key}`,
+            line: madeForYouReleaseLine(entry.release, strings, language),
+          },
+          row,
+        ];
+      }),
+    [playlist, strings, language],
   );
-  const songs = useMemo(() => items.map((item) => item.song), [items]);
+  const songs = useMemo(() => playlist.songs.map(listed), [playlist]);
   const context = useMemo(() => smartPlayContext(playlist.id), [playlist]);
   // The queue is the list as the page shows it: playing freezes it.
   const play = useCallback(
@@ -168,21 +187,20 @@ function SmartPlaylistSongs({ playlist }: { playlist: SmartPlaylist }) {
     [songs, context],
   );
 
-  const cover = width - grid.margin * 2;
-  const loading = playlist.status === "loading";
-  const files = playlist.songs.filter((entry) => entry.source === "library").length;
-  // Offline, a playlist that streams some songs says only its Library's play.
+  const streams = playlist.songs.filter((entry) => entry.source === "stream").length;
   const offlineLine =
-    !online && ytMusic && files < playlist.songs.length
-      ? strings.madeForYou.offlineCount(files)
+    !isOnline && streams > 0
+      ? strings.madeForYou.offlineCount(playlist.songs.length - streams)
       : null;
   const countLine = loading
-    ? strings.madeForYou.loading.globalTop
+    ? strings.madeForYou.loading[playlist.id === "global-top" ? "globalTop" : "releasesForYou"]
     : playlist.songs.length > 0
       ? `${songCount(playlist.songs.length, strings)} · ${
           listDuration(smartDuration(playlist), strings.library) ?? strings.library.minutes(1)
         }`
       : null;
+
+  const cover = width - grid.margin * 2;
   const head = (
     <View style={{ gap: CELL * 2, paddingBottom: CELL }}>
       {playlist.songs.length > 0 && (
@@ -227,8 +245,8 @@ function SmartPlaylistSongs({ playlist }: { playlist: SmartPlaylist }) {
       {playlist.songs.length > 0 ? (
         <PlayShuffle onPlay={() => play(undefined)} onShuffle={() => play(undefined, true)} />
       ) : loading ? (
-        // Nothing kept yet: offline, the usual no-connection message; else the count line waits.
-        !online && (
+        // Nothing kept and offline: the usual no-connection message; online, the count line waits.
+        !isOnline && (
           <EmptyState
             icon={IconWifiOff}
             title={strings.library.offline}
@@ -255,9 +273,15 @@ function SmartPlaylistSongs({ playlist }: { playlist: SmartPlaylist }) {
         keyExtractor={keyOf}
         song={songEntry}
         context={context}
-        onPlay={(item) => play(item.place)}
-        onMenu={(item, options) => openMixedSongActions(item.song, options)}
-        onSongSwipe={(item, shown) => runMixedSongSwipe(item.song, shown)}
+        onPlay={(item) => {
+          if (item.type === "song") play(item.place);
+        }}
+        onMenu={(item, options) => {
+          if (item.type === "song") openMixedSongActions(item.song, options);
+        }}
+        onSongSwipe={(item, shown) => {
+          if (item.type === "song") runMixedSongSwipe(item.song, shown);
+        }}
         contentContainerStyle={{ paddingHorizontal: grid.margin, paddingBottom: bottomInset }}
         ListHeaderComponent={<CompactTitleHead>{head}</CompactTitleHead>}
       />

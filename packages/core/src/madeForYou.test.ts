@@ -35,8 +35,9 @@ const inputs = (over: Partial<MadeForYouInputs<Song>> = {}): MadeForYouInputs<So
   listening: [],
   rows: new Map(),
   disliked: () => false,
-  dislikedVideo: () => false,
-  ytMusic: false,
+  dislikedStream: () => false,
+  ytMusic: true,
+  releases: null,
   chart: null,
   chartCopies: { byVideo: new Map(), byRecording: new Map() },
   ...over,
@@ -121,6 +122,8 @@ test("names, the summary line and the empty sentence read in both languages", ()
 
 test("a page knows its playlist's id, and not another's", () => {
   assert.equal(isMadeForYouId("just-arrived"), true);
+  assert.equal(isMadeForYouId("releases-for-you"), true);
+  assert.equal(isMadeForYouId("global-top"), true);
   assert.equal(isMadeForYouId("never-played-someday"), false);
   assert.equal(isMadeForYouId(""), false);
 });
@@ -278,6 +281,7 @@ test("a picked song whose row isn't read yet is left out rather than drawn blank
   assert.deepEqual(
     playlists.map((playlist) => [playlist.id, playlist.songs.length]),
     [
+      ["releases-for-you", 0],
       ["global-top", 0],
       ["forgotten-favorites", 0],
       ["just-arrived", 0],

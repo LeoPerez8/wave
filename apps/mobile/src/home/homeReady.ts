@@ -9,6 +9,7 @@
  * and five artists), From your library (the playlists' rows), In your
  * orbit's ranking (at most nine songs shown, from one recent ranking),
  * Made for you's songs added in the last 30 days (Just arrived has no limit)
+ * with its new releases' Library albums (up to 20 artists' last 30 days),
  * and its light listening read (one small row per song Forgotten favorites or
  * Never played can pick; their full rows, at most 100, are read once picked),
  * each one query for today's local day. The Magic Queue's pages are kept for the

@@ -46,7 +46,8 @@ const inputs = (
   ytMusic: true,
   chart: chartOf(3),
   chartCopies: { byVideo: new Map(), byRecording: new Map() },
-  dislikedVideo: () => false,
+  dislikedStream: () => false,
+  releases: null,
   ...over,
 });
 
@@ -97,7 +98,7 @@ test("a disliked song leaves without a stand-in, by its video or its Library cop
   const top = globalTop({
     chart: chartOf(60),
     chartCopies: { byVideo: new Map([["v3", { id: 3, addedAt: 1 }]]), byRecording: new Map() },
-    dislikedVideo: (videoId) => videoId === "v1",
+    dislikedStream: (song) => song.videoId === "v1",
     disliked: (song) => song.id === 3,
   });
   assert.deepEqual(rows(top)?.slice(0, 2), ["2:v2", "4:v4"]);

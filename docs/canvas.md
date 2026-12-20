@@ -271,17 +271,22 @@ own database, its songs spread over four placeholder members (their initials sho
 | `now-playing-adder`                                   | Now Playing on its song: who added it, at the artist line's end under the star |
 
 Made for you entries are defined in `src/canvas/madeForYouScenarios.ts` and included in that same
-registry. They date a spread of the snapshot's songs in the last 30 days and star songs not played
-for 200 days a year back, in the page's memory only, and open from `/`:
+registry. They date a spread of the snapshot's songs in the last 30 days, star songs not played
+for 200 days a year back, or make up New releases for you's last lookup from the snapshot's albums
+(one of them given files), in the page's memory only, and open from `/`:
 
-| Scenario                    | What it shows                                                                    |
-| --------------------------- | -------------------------------------------------------------------------------- |
-| `made-for-you`              | Home's Made for you (Forgotten favorites, Just arrived, Never played), put first |
-| `smart-just-arrived`        | Just arrived's page: its mosaic, name, ✦ line, count line and songs              |
-| `smart-forgotten-favorites` | Forgotten favorites' page: favorites unplayed for 6 months, oldest first         |
-| `smart-never-played`        | Never played's page: today's pick of 50 songs never played                       |
-| `smart-empty`               | Just arrived with nothing added in 30 days: no cover, the name, its line and why |
-| `smart-gone`                | A smart playlist that isn't here today, opened from an old link                  |
+| Scenario                      | What it shows                                                                               |
+| ----------------------------- | ------------------------------------------------------------------------------------------- |
+| `made-for-you`                | Home's Made for you (Forgotten favorites, Just arrived, Never played), put first            |
+| `smart-just-arrived`          | Just arrived's page: its mosaic, name, ✦ line, count line and songs                         |
+| `smart-forgotten-favorites`   | Forgotten favorites' page: favorites unplayed for 6 months, oldest first                    |
+| `smart-never-played`          | Never played's page: today's pick of 50 songs never played                                  |
+| `smart-empty`                 | Just arrived with nothing added in 30 days: no cover, the name, its line and why            |
+| `smart-releases`              | New releases for you: a line before each release, the Library's album played from its files |
+| `smart-releases-loading`      | New releases for you before its first lookup: "Procurando lançamentos…", no skeleton        |
+| `smart-releases-offline`      | Offline with a kept list: streams greyed, "Sem conexão: tocam só as 7 da Biblioteca"        |
+| `smart-releases-offline-none` | Offline with nothing kept: the usual no-connection message                                  |
+| `smart-gone`                  | A smart playlist that isn't here today, opened from an old link                             |
 
 Show in Playlists (spec #2420, #2426) adds these; the Playlists ones open from `/playlists`:
 

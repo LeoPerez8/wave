@@ -18,6 +18,8 @@ import {
   encodeAutoMediaId,
   madeForYouPlaylists,
   type AutoNode,
+  type MadeForYouSong,
+  type MadeForYouStream,
   type AutoSmartPlaylist,
   type AutoTrack,
   type AutoTrackList,
@@ -192,14 +194,15 @@ const chartSong = (videoId: string) => ({ videoId });
 
 /** Today's playlists as the app works them out for the car, with YT Music [ytMusic]. */
 const carToday = (ytMusic: boolean): AutoSmartPlaylist[] =>
-  madeForYouPlaylists({
+  madeForYouPlaylists<MadeForYouSong, MadeForYouStream>({
     now: new Date(2026, 11, 19, 12).getTime(),
     arrived: [],
     listening: [],
     rows: new Map(),
     disliked: () => false,
-    dislikedVideo: () => false,
+    dislikedStream: () => false,
     ytMusic,
+    releases: null,
     chart: [
       { position: 1, song: chartSong("v1") },
       { position: 2, song: chartSong("v2") },
