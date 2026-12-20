@@ -32,6 +32,9 @@ export const HEALTH_PROBLEMS: readonly HealthProblem[] = [
   "duplicates",
 ];
 
+/** Stable key shared by a duplicate group and the copy choice kept for it. */
+export const duplicateGroupKey = (ids: readonly number[]): number => Math.min(...ids);
+
 /** The problems Fix Songs fixes online. */
 export const ONLINE_PROBLEMS: readonly HealthProblem[] = ["cover", "genre", "lyrics", "place"];
 
@@ -462,7 +465,7 @@ export const duplicatesToTrash = (choices: readonly DuplicateChoice[]): string[]
   choices.flatMap((choice) => choice.drop.map((d) => d.copy.path));
 
 /** Android's answer to the trash request: allowed, refused, or it couldn't ask. */
-export type TrashAnswer = "granted" | "denied" | "failed";
+export type TrashAnswer = "granted" | "denied" | "failed" | "busy";
 
 /** What follows Android's answer: whether to undo the merge, the copies that leave, the toast. */
 export interface DuplicatesResolved {

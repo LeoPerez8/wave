@@ -12,6 +12,7 @@ import {
   bestCopy,
   coverAlbums,
   duplicatesResolved,
+  duplicateGroupKey,
   duplicatesToTrash,
   healthAfterChange,
   healthFixStarted,
@@ -101,6 +102,7 @@ export const healthCountStore = countState;
 export interface HealthView {
   readonly run: HealthRunState;
   readonly online: boolean | null;
+  readonly resolvingDuplicates: boolean;
   /** Per duplicate group (its first id), the copy a tap on Goes chose to keep. */
   readonly kept: ReadonlyMap<number, number>;
 }
@@ -108,6 +110,7 @@ export interface HealthView {
 export const healthView = makeExternalStore<HealthView>({
   run: NO_HEALTH_RUN,
   online: null,
+  resolvingDuplicates: false,
   kept: new Map(),
 });
 
@@ -448,7 +451,7 @@ export const duplicateChoices = (
         title: first.title,
         artist: first.artist,
         album: first.album,
-        choice: bestCopy(copies, kept.get(Math.min(...group.ids))),
+        choice: bestCopy(copies, kept.get(duplicateGroupKey(group.ids))),
       },
     ];
   });
@@ -456,7 +459,9 @@ export const duplicateChoices = (
 
 /** A tap on Goes: that copy stays in its group instead. */
 export const keepCopy = (groupFirstId: number, id: number): void =>
-  healthView.update((view) => ({ ...view, kept: new Map(view.kept).set(groupFirstId, id) }));
+  healthView.update((view) =>
+    view.resolvingDuplicates ? view : { ...view, kept: new Map(view.kept).set(groupFirstId, id) },
+  );
 
 /** The Fix Songs run's progress, for the page's header line. */
 export { fixSongsRun };
@@ -488,6 +493,8 @@ export const trashRequest = {
 export const resolveDuplicates = async (
   choices: readonly DuplicateChoice<HealthCopy>[],
 ): Promise<void> => {
+  if (healthView.get().resolvingDuplicates || choices.length === 0) return;
+  healthView.update((view) => ({ ...view, resolvingDuplicates: true }));
   const { language } = currentLocalisation();
   let merged: DuplicateGroupsMerged;
   try {
@@ -495,6 +502,7 @@ export const resolveDuplicates = async (
   } catch (error) {
     appLog("warn", TAG, `Couldn't merge duplicates: ${String(error)}`);
     void showToast(duplicatesResolved([], "failed", language).toast);
+    healthView.update((view) => ({ ...view, resolvingDuplicates: false }));
     return;
   }
   const kept = merged.merged.flatMap((index) => choices[index] ?? []);
@@ -524,4 +532,5 @@ export const resolveDuplicates = async (
   }
   if (kept.length < choices.length) void countWhenFree();
   void showToast(outcome.toast);
+  healthView.update((view) => ({ ...view, resolvingDuplicates: false }));
 };

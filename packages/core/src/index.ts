@@ -4713,6 +4713,7 @@ export {
   HEALTH_PROBLEMS,
   ONLINE_PROBLEMS,
   bestCopy,
+  duplicateGroupKey,
   copyFormat,
   coverAlbums,
   duplicateGroups,
