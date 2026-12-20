@@ -15,6 +15,7 @@ import {
   writeLibraryLookupSummary,
   type LibraryLookupSummary,
   songsToFix,
+  resumeFixSongs,
   type HealthRunEnd,
   type SongTagOutcome,
   tagLookupsToast,
@@ -24,6 +25,7 @@ import {
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
+import { Storage } from "expo-sqlite/kv-store";
 import { useSyncExternalStore } from "react";
 import { AppState } from "react-native";
 
@@ -51,7 +53,11 @@ const TAG = "WaveLookup";
  * everything, and its Cancel.
  */
 interface FixRun {
-  readonly songs: TaggableSong[];
+  /** Completed before the last reload. Their results still count towards the summary. */
+  readonly previous: readonly string[];
+  saving: boolean;
+  readonly picked: Promise<void>;
+  songs: TaggableSong[];
   readonly given: Set<string>;
   readonly results: Result[];
   skipped: number;
@@ -107,14 +113,14 @@ const runEnd = (outcome: RunOutcome | null): HealthRunEnd =>
 /** Shows how far [run] is in Settings and in the notification. */
 const showProgress = (run: FixRun): void => {
   const done = run.results.length;
-  const total = run.songs.length;
+  const total = run.previous.length + run.songs.length;
   runState.set({ status: "running", done, total });
   const { title, detail } = libraryLookupProgress(done, total, currentLocalisation().strings);
   WaveLibraryLookup.progress(title, detail, done, total);
 };
 
 /** The songs [run] hasn't done yet. */
-const left = (run: FixRun): number => run.songs.length - run.results.length;
+const left = (run: FixRun): number => run.previous.length + run.songs.length - run.results.length;
 
 /**
  * Runs Fix Song on the songs [run] hasn't done yet, collecting results. Songs
@@ -122,7 +128,7 @@ const left = (run: FixRun): number => run.songs.length - run.results.length;
  */
 const pass = async (run: FixRun): Promise<RunOutcome> => {
   const exit = await appRuntime.runPromiseExit(
-    fixEachSong(run.songs.slice(run.results.length), (song, outcome) => {
+    fixEachSong(run.songs.slice(run.results.length - run.previous.length), (song, outcome) => {
       run.results.push({ title: song.title, outcome });
       showProgress(run);
     }),
@@ -218,6 +224,62 @@ const unseenSummary = persistedSetting<LibraryLookupSummary | null>({
   write: (summary) => (summary === null ? null : writeLibraryLookupSummary(summary)),
 });
 
+const reloadKey = "fixSongs.reload.v1";
+interface SavedRun {
+  paths: string[];
+  results: Result[];
+  skipped: number;
+}
+
+/** Only write the queue when installing an update, never on each song in a large run. */
+export const saveFixSongsForReload = async (): Promise<void> => {
+  const run = fixRun;
+  if (!run || run.controller.signal.aborted) return;
+  await run.picked;
+  if (fixRun !== run) return saveFixSongsForReload();
+  if (run.controller.signal.aborted) return;
+  if (left(run) === 0) return;
+  const saved: SavedRun = {
+    paths: [...run.previous, ...run.songs.map((song) => song.path)],
+    results: run.results,
+    skipped: run.skipped,
+  };
+  Storage.setItemSync(reloadKey, JSON.stringify(saved));
+  run.saving = true;
+};
+
+export const forgetFixSongsReload = (): void => {
+  if (!fixRun?.saving) return;
+  Storage.removeItemSync(reloadKey);
+  fixRun.saving = false;
+};
+
+const librarySongs = () =>
+  appRuntime.runPromise(Effect.flatMap(LibraryStore, (store) => store.listLibraryLookupSongs));
+
+let checkedReload = false;
+const restoreFixSongs = (): void => {
+  if (checkedReload) return;
+  checkedReload = true;
+  // A native foreground service can outlive the JS runtime that owned it.
+  WaveLibraryLookup.end(null, null);
+  try {
+    const raw = Storage.getItemSync(reloadKey);
+    if (raw === null) return;
+    Storage.removeItemSync(reloadKey);
+    const saved: SavedRun = JSON.parse(raw);
+    if (
+      !Array.isArray(saved.paths) ||
+      !Array.isArray(saved.results) ||
+      saved.results.length >= saved.paths.length
+    )
+      return;
+    void startRun("an update", librarySongs, saved);
+  } catch {
+    appLog("warn", TAG, "Could not restore Fix Songs after an update");
+  }
+};
+
 // Cancel in the run's notification.
 WaveLibraryLookup.addListener("onCancel", () => cancelFixSongs());
 
@@ -233,16 +295,23 @@ WaveLibraryLookup.addListener("onCancel", () => cancelFixSongs());
 const startRun = async (
   from: string,
   pick: () => Promise<readonly TaggableSong[]>,
+  saved?: SavedRun,
 ): Promise<void> => {
   let ended!: () => void;
   runEnded = new Promise((resolve) => {
     ended = resolve;
   });
+  let picked!: () => void;
   const run: FixRun = {
+    previous: saved?.paths.slice(0, saved.results.length) ?? [],
+    saving: false,
+    picked: new Promise((resolve) => {
+      picked = resolve;
+    }),
     songs: [],
-    given: new Set(),
-    results: [],
-    skipped: 0,
+    given: new Set(saved?.paths),
+    results: saved?.results ?? [],
+    skipped: saved?.skipped ?? 0,
     controller: new AbortController(),
   };
   fixRun = run;
@@ -253,16 +322,32 @@ const startRun = async (
   try {
     const { title, detail } = libraryLookupProgress(0, 0, currentLocalisation().strings);
     WaveLibraryLookup.start(title, detail);
-    const added = join(run, await pick());
-    appLog("info", TAG, `Fix Songs started on ${added} songs from ${from}`);
+    const songs = await pick();
+    picked();
+    if (saved) {
+      const { fix, skipped } = resumeFixSongs(saved.paths, saved.results.length, songs);
+      run.songs = fix.concat(run.songs);
+      run.skipped += skipped;
+      showProgress(run);
+      appLog(
+        "info",
+        TAG,
+        `Fix Songs resumed after ${saved.results.length} songs with ${fix.length} left`,
+      );
+    } else {
+      const added = join(run, songs);
+      appLog("info", TAG, `Fix Songs started on ${added} songs from ${from}`);
+    }
     outcome = await fixAll(run);
     summary = summarize(run, outcome);
   } catch (error) {
     summary = failedSummary(error);
   }
+  picked();
   runState.set({ status: "idle" });
   const end = runEnd(outcome);
   for (const listener of runEndListeners) listener(end);
+  forgetFixSongsReload();
   fixRun = null;
   appLog("info", TAG, `Fix Songs ended: ${summary.toast}`);
   unseenSummary.set(summary);
@@ -278,6 +363,7 @@ const startRun = async (
  * they join it. With none missing anything, nothing runs.
  */
 export const fixSongs = async (songs: readonly TaggableSong[]): Promise<void> => {
+  restoreFixSongs();
   soundDemand.fix(songs);
   if (fixRun !== null && !fixRun.controller.signal.aborted) {
     const added = join(fixRun, songs);
@@ -297,20 +383,16 @@ export const fixSongs = async (songs: readonly TaggableSong[]): Promise<void> =>
  * background. Does nothing while a run goes on.
  */
 export const startLibraryLookup = async (): Promise<void> => {
+  restoreFixSongs();
   soundDemand.fix();
   if (fixRun !== null) return;
-  await startRun("the whole Library", () =>
-    appRuntime.runPromise(
-      Effect.gen(function* () {
-        return yield* (yield* LibraryStore).listLibraryLookupSongs;
-      }),
-    ),
-  );
+  await startRun("the whole Library", librarySongs);
 };
 
 /** Stops the run; songs done so far keep what was written. */
 export const cancelFixSongs = (): void => {
   fixRun?.controller.abort();
+  forgetFixSongsReload();
 };
 
 export const readMenuSound = (ids: number[], videos: string[]) =>
@@ -351,6 +433,7 @@ let summaryOnReturn: { remove: () => void } | null = null;
  * Safe to call repeatedly.
  */
 export const followFixSongsSummary = (): void => {
+  restoreFixSongs();
   void showUnseenFixSongsSummary();
   summaryOnReturn ??= AppState.addEventListener("change", (state) => {
     if (state === "active") void showUnseenFixSongsSummary();
