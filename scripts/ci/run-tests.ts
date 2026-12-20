@@ -13,14 +13,14 @@
 // runs whenever its package, or a workspace package it depends on, changed. A change to a
 // package.json, the lockfile, a tsconfig, a patch or this script runs everything.
 //   --times                   print every test file's time
-//   --jobs 8                  run at most this many test processes at once (default: CPUs - 1)
+//   --jobs 8                  optionally share a test process limit across suites
 // Every run records each test file's time for diagnostics; shards are balanced by historical times.
 // A suite whose test script passes --test-isolation=none runs all its files in one process, which
-// loads each module once; it takes one of the jobs. The other suites run a process per file and
-// share the remaining jobs, with node's compile cache so each process parses less.
+// loads each module once. By default all suites start together and Node chooses concurrency for
+// each process-per-file suite. Only an explicit --jobs divides a budget across suites.
 import { spawn, execFileSync } from "node:child_process";
 import { globSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
-import { availableParallelism, tmpdir } from "node:os";
+import { tmpdir } from "node:os";
 import { dirname, join, posix, relative, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -431,14 +431,19 @@ const seconds = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
 // Where process-per-file suites keep node's compile cache, unless NODE_COMPILE_CACHE says.
 const compileCache = join(root, "node_modules", ".cache", "node-compile");
 
-const run = (suite: Suite, files: string[], jobs: number, timesOut: string): Promise<number> =>
+const run = (
+  suite: Suite,
+  files: string[],
+  jobs: number | undefined,
+  timesOut: string,
+): Promise<number> =>
   new Promise((resolve) => {
     const cwd = abs(suite.dir);
     const oneProcess = runsInOneProcess(suite);
     const args = [
       ...suite.options,
       "--test",
-      ...(oneProcess ? [] : [`--test-concurrency=${jobs}`]),
+      ...(oneProcess || jobs === undefined ? [] : [`--test-concurrency=${jobs}`]),
       "--test-reporter=spec",
       "--test-reporter-destination=stdout",
       `--test-reporter=${reporter}`,
@@ -468,7 +473,7 @@ const run = (suite: Suite, files: string[], jobs: number, timesOut: string): Pro
   });
 
 type TestExecution = { code: number; times: { file: string; ms: number }[] };
-type Execute = (suite: Suite, files: string[], jobs: number) => Promise<TestExecution>;
+type Execute = (suite: Suite, files: string[], jobs: number | undefined) => Promise<TestExecution>;
 
 const completeTimes = (files: string[], { times }: TestExecution) => {
   const pending = new Set(files);
@@ -480,23 +485,28 @@ const completeTimes = (files: string[], { times }: TestExecution) => {
 
 export const executeTests = async (
   plan: { suite: Suite; files: string[] }[],
-  jobs: number,
+  jobs: number | undefined,
   execute: Execute,
 ) => {
-  const shares = jobShares(
-    plan.map((p) => p.suite),
-    jobs,
-  );
+  const shares =
+    jobs === undefined
+      ? []
+      : jobShares(
+          plan.map((p) => p.suite),
+          jobs,
+        );
   const results: TestExecution[] = [];
   let next = 0;
   const worker = async () => {
     while (next < plan.length) {
       const i = next++;
       const { suite, files } = plan[i]!;
-      results[i] = await execute(suite, files, shares[i] ?? 1);
+      results[i] = await execute(suite, files, shares[i]);
     }
   };
-  await Promise.all(Array.from({ length: Math.min(jobs, plan.length) }, worker));
+  await Promise.all(
+    Array.from({ length: jobs === undefined ? plan.length : Math.min(jobs, plan.length) }, worker),
+  );
   const times = results.flatMap((result) => result.times);
   const failedSuites = plan.filter((_, i) => results[i]?.code !== 0).map((p) => p.suite.dir);
   const missing = plan
@@ -565,9 +575,12 @@ const main = async () => {
     return;
   }
   if (plan.length === 0) return;
-  const jobs = Number(value("--jobs") ?? Math.max(1, availableParallelism() - 1));
-  if (!Number.isInteger(jobs) || jobs < 1) throw new Error(`Invalid --jobs ${value("--jobs")}`);
-  console.log(`Running at most ${jobs} test processes at once.`);
+  const jobs = flag("--jobs") ? Number(value("--jobs")) : undefined;
+  if (jobs !== undefined) {
+    if (!Number.isSafeInteger(jobs) || jobs < 1)
+      throw new Error(`Invalid --jobs ${value("--jobs")}`);
+    console.log(`Running at most ${jobs} test processes at once.`);
+  }
   const timesDir = mkdtempSync(join(tmpdir(), "wave-test-times-"));
   let attempt = 0;
   const { times, failedSuites, failed, missing } = await executeTests(
