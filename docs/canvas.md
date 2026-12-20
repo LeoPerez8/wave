@@ -294,13 +294,14 @@ every other counted play in a step's week goes), or make up New releases for you
 
 Show in Playlists (spec #2420, #2426) adds these; the Playlists ones open from `/playlists`:
 
-| Scenario                     | What it shows                                                                           |
-| ---------------------------- | --------------------------------------------------------------------------------------- |
-| `smart-page-menu`            | Just arrived's ⋯: Play Next, Add to Queue, and Remove from Playlists as it's shown      |
-| `made-for-you-card-menu`     | A long press on Just arrived's Home card: its menu, with Show in Playlists              |
-| `playlists-title-card-smart` | Playlists' title card: Show as, Sort by, then Smart playlists with "1 em Playlists"     |
-| `smart-playlists-card`       | The Smart playlists card in the title card's place: its lead and a switch per playlist  |
-| `playlists-smart-shown`      | Just arrived shown at the top of Playlists, "✦ 24 músicas"; an unknown id kept, unshown |
+| Scenario                     | What it shows                                                                            |
+| ---------------------------- | ---------------------------------------------------------------------------------------- |
+| `smart-page-menu`            | Just arrived's ⋯: Play Next, Add to Queue, and Remove from Playlists as it's shown       |
+| `made-for-you-card-menu`     | A long press on Just arrived's Home card: its menu, with Show in Playlists               |
+| `playlists-title-card-smart` | Playlists' title card: Show as, Sort by, then Smart playlists with "1 em Playlists"      |
+| `smart-playlists-card`       | The Smart playlists card in the title card's place: its lead and a switch per playlist   |
+| `playlists-smart-shown`      | Just arrived shown at the top of Playlists, "✦ 24 músicas"; an unknown id kept, unshown  |
+| `recently-played-smart`      | Home's Recently played first, its first cards Just arrived and Never played, played from |
 
 Global top's scenarios turn YT Music on; the chart is the canvas's answer to the native read
 (`src/canvas/globalChartFixture.ts`): 50 of the snapshot's songs, one per artist, seven of them

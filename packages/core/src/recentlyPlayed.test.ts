@@ -6,6 +6,7 @@ import {
   mixReplayContext,
   recentlyPlayedContexts,
   recordedPlayContext,
+  smartPlayContext,
   type LatestPlayedSong,
   type RecentlyPlayedContext,
   type RecentPlay,
@@ -166,6 +167,41 @@ describe("recentlyPlayedContexts", () => {
       trackId: "yt:g",
       playedAt: 900,
     });
+  });
+});
+
+describe("recentlyPlayedContexts, smart playlists", () => {
+  const smart = smartPlayContext("just-arrived");
+
+  test("a play from a smart playlist shows the playlist, once, at its latest play", () => {
+    const read = plays(
+      [smart.kind, smart.id, "51", 900],
+      ["album", "7", "11", 800],
+      [smart.kind, smart.id, "yt:k", 700],
+      [smart.kind, "never-played", "52", 600],
+    );
+
+    const cards = recentlyPlayedContexts(read, 12, true);
+    assert.deepEqual(shown(cards), [
+      "smart smart:just-arrived",
+      "album album:7",
+      "smart smart:never-played",
+    ]);
+    assert.deepEqual(cards?.[0], {
+      kind: "smart",
+      context: { kind: "smart", id: "just-arrived" },
+      trackId: "51",
+      playedAt: 900,
+    });
+  });
+
+  test("a play recorded under an id this Wave doesn't know shows its song", () => {
+    const read = plays([smart.kind, "no-such-playlist", "53", 900], [smart.kind, null, "54", 800]);
+
+    assert.deepEqual(shown(recentlyPlayedContexts(read, 12, true)), [
+      "song song:53",
+      "song song:54",
+    ]);
   });
 });
 

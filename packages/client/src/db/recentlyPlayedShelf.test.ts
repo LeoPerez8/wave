@@ -1,5 +1,11 @@
 /// <reference types="node" />
-import { mixReplayContext, type PlayContext, type PlayEvent, type YtAlbumSong } from "@wave/core";
+import {
+  mixReplayContext,
+  smartPlayContext,
+  type PlayContext,
+  type PlayEvent,
+  type YtAlbumSong,
+} from "@wave/core";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
@@ -57,6 +63,8 @@ const card = (entry: RecentlyPlayedEntry): string => {
       return `song ${entry.song.title}${"videoId" in entry.song ? " (streamed)" : ""}`;
     case "mix":
       return `mix ${entry.context.kind}:${entry.context.id} ${entry.song?.title ?? "-"}`;
+    case "smart":
+      return `smart ${entry.context.id}`;
   }
 };
 
@@ -159,6 +167,26 @@ test("a mix's songs, to play it again: those played in it, once each, in the ord
     contextSongs(db, mix).map((song) => song.title),
     ["Song m1", "Kept", "Song m2"],
   );
+});
+
+test("a play from a smart playlist shows the playlist, once, at its latest play", async () => {
+  const { db, one, two } = await seed();
+  recordPlay(db, play(String(one), 2_100, smartPlayContext("just-arrived")));
+  stream(db, streamed("j1", "Arrived", "J"), 2_200, smartPlayContext("just-arrived"));
+  recordPlay(db, play(String(two), 2_300, { kind: "smart", id: "no-such-playlist" }));
+  const shelf = homePlays(db).recentlyPlayed;
+  assert.deepEqual(shelf.slice(0, 3).map(card), [
+    "song Two",
+    "smart just-arrived",
+    "playlist Road trip",
+  ]);
+  assert.deepEqual(shelf[1], {
+    kind: "smart",
+    context: { kind: "smart", id: "just-arrived" },
+    playedAt: 2_200,
+  });
+  // Android Auto's shelf leaves it out, as it does a mix.
+  assert.ok(!homePlays(db, "files").recentlyPlayed.some((entry) => entry.kind === "smart"));
 });
 
 test("Android Auto's shelf (songs with a file) leaves out what it can't open or play", async () => {

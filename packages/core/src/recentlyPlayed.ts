@@ -12,6 +12,7 @@ import {
   orbitPlayContext,
   type PlayContext,
 } from "./playEvents.ts";
+import { isMadeForYouId, SMART_PLAY_CONTEXT } from "./madeForYou.ts";
 import { compareRefIds } from "./refOrder.ts";
 import { isTasteAccount } from "./tasteAccount.ts";
 
@@ -54,7 +55,7 @@ export const recentlyPlayedAlbums = <Id extends number | string>(
 };
 
 /** What a Recently played card is: where the owner played from. */
-export type RecentlyPlayedKind = "playlist" | "album" | "artist" | "song" | "mix";
+export type RecentlyPlayedKind = "playlist" | "album" | "artist" | "song" | "mix" | "smart";
 
 /** A play as the store reads it for Recently played, the latest first. */
 export interface RecentPlay {
@@ -70,7 +71,8 @@ export interface RecentlyPlayedContext {
   /**
    * What the card opens or plays: a playlist's, album's or artist's page
    * (`playlist`, `ytPlaylist`, `album`, `ytAlbum`, `artist`, `ytArtist`), a
-   * mix's context as it played, or `song` with the song's track id.
+   * smart playlist's page (`smart`, a Made for you id), a mix's context as it
+   * played, or `song` with the song's track id.
    */
   readonly context: PlayContext;
   /** The song played last from it (a mix's cover, a streamed page's details). */
@@ -168,9 +170,10 @@ const PAGES: Readonly<Record<string, { kind: RecentlyPlayedKind; context: string
 
 /**
  * What Recently played shows for a play of [trackId] from [context]: its
- * playlist, album or artist (streamed ones included), the mix it played in,
- * or else the song itself (the Library's song list, Search, a single song's
- * Play, Play Next).
+ * playlist, album or artist (streamed ones included), the smart playlist it
+ * played from (an id this Wave knows: `isMadeForYouId`), the mix it played
+ * in, or else the song itself (the Library's song list, Search, a single
+ * song's Play, Play Next, a smart playlist's id this Wave doesn't know).
  */
 export const recentlyPlayedContext = (
   context: PlayContext | null,
@@ -180,6 +183,8 @@ export const recentlyPlayedContext = (
   if (context?.kind === REPLAY_PLAY_CONTEXT && context.id !== null)
     return { kind: "mix", context: replayedMix(context.id) };
   if (context !== null && MIXES.has(context.kind)) return { kind: "mix", context };
+  if (context?.kind === SMART_PLAY_CONTEXT && context.id !== null && isMadeForYouId(context.id))
+    return { kind: "smart", context: { kind: SMART_PLAY_CONTEXT, id: context.id } };
   if (page !== undefined)
     return { kind: page.kind, context: { kind: page.context, id: context!.id } };
   // A plain play's session (a Search tap, a song's Play) is its song's, whatever plays after it.
