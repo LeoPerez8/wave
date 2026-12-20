@@ -1,10 +1,10 @@
-import { ICON, SWITCH_COLOURS } from "@wave/core";
-import { Switch, View } from "react-native";
+import { ICON } from "@wave/core";
+import { View } from "react-native";
 
 import { CELL, grid } from "@/catalog/grid";
 import { Hairline } from "@/catalog/Hairline";
+import { SwitchPress } from "@/components/SwitchPress";
 import { Text } from "@/components/Text";
-import { Press } from "@/motion/Press";
 import type { ActionIcon } from "@/playback/actionIcons";
 import { useThemeColor } from "@/theme/useThemeColor";
 
@@ -30,53 +30,44 @@ export function CardSwitchRow({
   disabled?: boolean;
   divider?: boolean;
 }) {
-  const [tone, onTrack, offTrack, onThumb, offThumb] = useThemeColor([
-    "foreground",
-    SWITCH_COLOURS.on.track,
-    SWITCH_COLOURS.off.track,
-    SWITCH_COLOURS.on.thumb,
-    SWITCH_COLOURS.off.thumb,
-  ]);
+  const tone = useThemeColor("foreground");
   return (
-    <Press
-      accessibilityRole="switch"
-      accessibilityLabel={label}
-      accessibilityHint={line}
-      accessibilityState={{ checked: value, disabled }}
+    <SwitchPress
+      label={label}
+      line={line}
+      value={value}
+      onValueChange={onValueChange}
       disabled={disabled}
-      onPress={() => onValueChange(!value)}
-      haptic="selection"
     >
-      <View
-        className="flex-row items-center"
-        style={{ minHeight: grid.row, gap: CELL * 1.5, opacity: disabled ? 0.5 : 1 }}
-      >
-        {Icon !== undefined && (
-          <Icon size={ICON.menu.size} color={tone} strokeWidth={ICON.menu.stroke} />
-        )}
-        <View className="flex-1" style={{ paddingVertical: CELL / 2 }}>
-          <Text variant="body">{label}</Text>
-          {line !== undefined && (
-            <Text variant="footnote" tone="secondary">
-              {line}
-            </Text>
+      {(control) => (
+        <>
+          <View
+            className="flex-row items-center"
+            style={{ minHeight: grid.row, gap: CELL * 1.5, opacity: disabled ? 0.5 : 1 }}
+          >
+            {Icon !== undefined && (
+              <Icon size={ICON.menu.size} color={tone} strokeWidth={ICON.menu.stroke} />
+            )}
+            <View className="flex-1" style={{ paddingVertical: CELL / 2 }}>
+              <Text variant="body">{label}</Text>
+              {line !== undefined && (
+                <Text variant="footnote" tone="secondary">
+                  {line}
+                </Text>
+              )}
+            </View>
+            {control}
+          </View>
+          {divider && (
+            <View
+              pointerEvents="none"
+              style={{ position: "absolute", left: 0, right: 0, bottom: 0 }}
+            >
+              <Hairline />
+            </View>
           )}
-        </View>
-        <Switch
-          importantForAccessibility="no-hide-descendants"
-          accessibilityElementsHidden
-          value={value}
-          disabled={disabled}
-          onValueChange={onValueChange}
-          trackColor={{ false: offTrack, true: onTrack }}
-          thumbColor={value ? onThumb : offThumb}
-        />
-      </View>
-      {divider && (
-        <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, bottom: 0 }}>
-          <Hairline />
-        </View>
+        </>
       )}
-    </Press>
+    </SwitchPress>
   );
 }
