@@ -464,7 +464,7 @@ export const ensureLibraryHealth = (): void => {
 };
 
 /** The current count's files with [ids], in the count's order. */
-export const healthFiles = (ids: readonly number[]): HealthFile[] => {
+const healthFiles = (ids: readonly number[]): HealthFile[] => {
   const state = countState.get();
   if (state.status !== "ready") return [];
   const wanted = new Set(ids);

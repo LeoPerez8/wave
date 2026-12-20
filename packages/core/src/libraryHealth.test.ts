@@ -552,9 +552,10 @@ describe("Leave as Is marks sync", () => {
 
   it("refuses marks one value can't hold, and stores nothing for none", () => {
     assert.equal(healthMarkBuckets(marked(HEALTH_MARK_BUCKETS * 1000)), null);
-    assert.deepEqual(healthMarkBuckets(new Set())!.map(storedHealthMarkBucket), [
-      ...Array.from({ length: HEALTH_MARK_BUCKETS }, () => null),
-    ]);
+    assert.deepEqual(
+      healthMarkBuckets(new Set())!.map(storedHealthMarkBucket),
+      Array.from({ length: HEALTH_MARK_BUCKETS }, () => null),
+    );
   });
 
   it("reads what a newer Wave marks and leaves out what isn't a mark", () => {
