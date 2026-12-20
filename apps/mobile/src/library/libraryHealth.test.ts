@@ -242,6 +242,44 @@ test("waits for a scan's end, and counts on opening only after another edit", as
   assert.deepEqual(ready(health).health.counts.genre.ids, []);
 });
 
+test("a scan that changed nothing after the startup count counts nothing again (#2436)", async () => {
+  const { edges, health } = await load([file(1), file(2, { hasLyrics: false })]);
+  health.followLibraryHealth();
+  await settle();
+  assert.equal(edges.reads.all, 1);
+  // The launch scan finds every file as it was: it announces nothing.
+  edges.scanFinished();
+  await settle();
+  assert.equal(edges.reads.all, 1);
+  // The next scan brings a song in: its end counts again.
+  edges.files = [file(1), file(2, { hasLyrics: false }), file(3, { genre: null })];
+  edges.change({ kind: "tracks", ids: [3], burst: true, scanned: true });
+  edges.scanFinished();
+  await settle();
+  assert.equal(edges.reads.all, 2);
+  assert.deepEqual(ready(health).health.counts.genre.ids, [3]);
+  // One that removed files announces a plain tracks change: counted too.
+  edges.files = [file(1)];
+  edges.change({ kind: "tracks" });
+  edges.scanFinished();
+  await settle();
+  assert.equal(edges.reads.all, 3);
+  assert.deepEqual(ready(health).health.counts.lyrics.ids, []);
+});
+
+test("a scan that changed nothing while the startup count runs leaves it to that count", async () => {
+  const { edges, health } = await load([file(1)]);
+  const read = held();
+  edges.hold.all = read.promise;
+  health.followLibraryHealth();
+  await settle();
+  edges.scanFinished();
+  read.release();
+  await settle();
+  assert.equal(edges.reads.all, 1);
+  assert.equal(ready(health).files.length, 1);
+});
+
 test("each count writes one timing line naming what asked for it (#2436)", async () => {
   const { edges, health } = await load([file(1), file(2, { hasLyrics: false })]);
   edges.scanning = true;

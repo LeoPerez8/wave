@@ -66,7 +66,8 @@ read replay" block fell inside the 1,259 ms count at 19:51:54. A tap timed durin
 
 Every launch counts twice: once at startup, while no scan runs yet, and again when the launch's
 scan ends 9–28 s later. With a scan that changes nothing, the second count reads the
-same Library again.
+same Library again. Fixed in `fix/2421-scan-recount`: a scan's end counts only when the scan
+changed the Library or nothing is counted yet.
 
 ## Not measured
 
