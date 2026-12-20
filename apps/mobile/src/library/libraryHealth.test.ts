@@ -372,6 +372,23 @@ test("Android busy with another trash request: only this merge is undone and not
   assert.equal(health.healthView.get().resolvingDuplicates, false);
 });
 
+test("an undo that fails is logged as an error, and the count is redone to show where it is", async () => {
+  const { edges, health } = await load(pair());
+  edges.trashAnswer = "denied";
+  edges.undoFails = true;
+  health.followLibraryHealth();
+  await settle();
+  assert.equal(edges.reads.all, 1);
+  await resolveAll(health);
+  assert.deepEqual(
+    edges.logs.filter(([level]) => level === "error").map(([, message]) => message),
+    ["Couldn't undo the merge of duplicates: Error: database is locked"],
+  );
+  assert.equal(edges.reads.all, 2);
+  assert.deepEqual(edges.left, []);
+  assert.deepEqual(edges.toasts, ["No file was deleted"]);
+});
+
 test("a group the Library changed since the page read it isn't trashed, and the count is redone", async () => {
   const { edges, health } = await load(pair());
   edges.changedGroups = [0];

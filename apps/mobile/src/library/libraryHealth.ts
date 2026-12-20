@@ -519,9 +519,12 @@ const resolve = async (choices: readonly DuplicateChoice<HealthCopy>[]): Promise
   const answer = kept.length === 0 ? "failed" : await trashRequest.ask(duplicatesToTrash(kept));
   const outcome = duplicatesResolved(kept, answer, language);
   if (outcome.undo)
-    await run((store) => store.undoDuplicateMerges(merged.moved)).catch((error: unknown) =>
-      appLog("warn", TAG, `Couldn't undo the merge of duplicates: ${String(error)}`),
-    );
+    // One transaction: all of it is put back or none. Failed, both files stay with the history
+    // on the copy that would have stayed; the count is redone so the page shows where it is.
+    await run((store) => store.undoDuplicateMerges(merged.moved)).catch((error: unknown) => {
+      appLog("error", TAG, `Couldn't undo the merge of duplicates: ${String(error)}`);
+      void countWhenFree();
+    });
   if (outcome.leave.length > 0) {
     const gone = new Set(outcome.leave);
     const state = countState.get();
