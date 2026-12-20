@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { formatLogEntry, type LogUploadCursor } from "@wave/core";
+import { formatLogEntry, LOG_UPLOAD_MAX_BYTES, type LogUploadCursor } from "@wave/core";
 import { createLogUploadRunner, type LogUploadDeps } from "./logUploadRunner.ts";
 
 const HEADER = "Wave 0.9.0-ti (build 1)\n\n";
@@ -56,6 +56,54 @@ describe("log uploads", () => {
     state.signedIn = false;
     await runner.background();
     await runner.launched();
+    assert.deepEqual(sent, []);
+  });
+
+  for (const gate of ["enabled", "signedIn"] as const) {
+    it(`keeps the crash for later if ${gate} changes during the read`, async () => {
+      const { runner, sent, state } = phone(crash, {
+        read: async () => {
+          state[gate] = false;
+          return crash;
+        },
+      });
+      await runner.launched();
+      assert.deepEqual(sent, []);
+    });
+
+    it(`resumes after the successful batch if ${gate} changes during upload`, async () => {
+      const log = Array.from({ length: Math.ceil(LOG_UPLOAD_MAX_BYTES / info(0).length) }, (_, i) =>
+        info(i),
+      ).join("");
+      const { runner, sent, state } = phone(log, {
+        send: async (body) => {
+          sent.push(body);
+          state[gate] = false;
+          return 204;
+        },
+      });
+      await runner.background();
+      assert.equal(sent.length, 1);
+      state[gate] = true;
+      await runner.background();
+      assert.equal(sent.length, 2);
+      assert.equal(sent.map((body) => body.slice(HEADER.length)).join(""), log);
+    });
+  }
+
+  it("honours an opt-out while checking the session before sending", async () => {
+    let read = false;
+    const { runner, sent, state } = phone(crash, {
+      read: async () => {
+        read = true;
+        return crash;
+      },
+      signedIn: async () => {
+        if (read) state.enabled = false;
+        return true;
+      },
+    });
+    await runner.background();
     assert.deepEqual(sent, []);
   });
 

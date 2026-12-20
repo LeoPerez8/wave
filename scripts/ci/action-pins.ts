@@ -1,8 +1,8 @@
-// Fails when a workflow uses an action, or a reusable workflow, by anything but a full commit
+// Fails when a workflow or composite action uses a remote action without a full commit
 // SHA: a tag or branch can move to other code. Local actions are part of the checkout, and a
 // Docker image counts only when it's pinned by digest. Dependabot keeps the SHAs current.
-//   node scripts/ci/action-pins.ts [workflow dir, default .github/workflows]
-import { readdirSync, readFileSync } from "node:fs";
+//   node scripts/ci/action-pins.ts [workflow dir, defaults to workflows and local actions]
+import { globSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -28,16 +28,21 @@ export function unpinnedActions(workflow: string): Unpinned[] {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const dir = process.argv[2] ?? ".github/workflows";
-  const files = readdirSync(dir).filter((name) => /\.ya?ml$/.test(name));
+  const files = readdirSync(dir)
+    .filter((name) => /\.ya?ml$/.test(name))
+    .map((name) => join(dir, name));
+  if (process.argv[2] === undefined) {
+    files.push(...globSync(".github/actions/**/action.{yml,yaml}"));
+  }
   let failed = false;
-  for (const name of files) {
-    for (const { line, uses } of unpinnedActions(readFileSync(join(dir, name), "utf8"))) {
+  for (const file of files) {
+    for (const { line, uses } of unpinnedActions(readFileSync(file, "utf8"))) {
       failed = true;
       console.error(
-        `::error file=${join(dir, name)},line=${line}::${uses} isn't pinned by a commit SHA.`,
+        `::error file=${file},line=${line}::${uses} isn't pinned by a commit SHA or digest.`,
       );
     }
   }
   if (failed) process.exit(1);
-  console.log(`Every action in ${files.length} workflows is pinned by a commit SHA.`);
+  console.log(`Action pins verified in ${files.length} files.`);
 }

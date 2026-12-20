@@ -1,8 +1,37 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, it } from "node:test";
 import { unpinnedActions } from "./action-pins.ts";
 
 const sha = "fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09";
+
+it("checks nested action manifests by default and respects an explicit workflow directory", (t) => {
+  const cwd = mkdtempSync(join(tmpdir(), "action-pins-"));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  const workflows = join(".github", "workflows");
+  const action = join(".github", "actions", "tools", "setup");
+  mkdirSync(join(cwd, workflows), { recursive: true });
+  mkdirSync(join(cwd, action), { recursive: true });
+  writeFileSync(join(cwd, workflows, "ci.yml"), `- uses: ./${action}`);
+  const run = (...args: string[]) =>
+    spawnSync(process.execPath, [join(import.meta.dirname, "action-pins.ts"), ...args], {
+      cwd,
+      encoding: "utf8",
+    });
+  for (const name of ["action.yml", "action.yaml"]) {
+    const file = join(action, name);
+    writeFileSync(join(cwd, file), "steps:\n  - uses: actions/checkout@v5");
+    const result = run();
+    assert.equal(result.status, 1);
+    assert.ok(result.stderr.includes(`file=${file},line=2`), result.stderr);
+    assert.equal(run(workflows).status, 0);
+    writeFileSync(join(cwd, file), `steps:\n  - uses: actions/checkout@${sha}`);
+  }
+  assert.equal(run().status, 0);
+});
 
 describe("unpinnedActions", () => {
   it("accepts actions pinned by a full commit SHA, with or without a version comment", () => {
