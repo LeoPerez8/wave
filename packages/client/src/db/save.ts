@@ -381,6 +381,7 @@ export const saveBatch = (
             path: track.path,
             recordingKey: keys.get(track.path) ?? recordingKey(track),
             videoId: track.videoId ?? null,
+            videoType: track.videoId == null ? null : (track.videoType ?? null),
             folderId: filing.folderId(track),
             fileName: track.fileName,
             sizeBytes: track.sizeBytes,
@@ -403,6 +404,8 @@ export const saveBatch = (
             recordingKey: excluded(t.recordingKey),
             // A download's video id stays when the file is saved again without one.
             videoId: sql`coalesce(${excluded(t.videoId)}, ${t.videoId})`,
+            // Its kind goes and stays with it.
+            videoType: sql`CASE WHEN ${excluded(t.videoId)} IS NULL THEN ${t.videoType} ELSE ${excluded(t.videoType)} END`,
             folderId: excluded(t.folderId),
             fileName: excluded(t.fileName),
             sizeBytes: excluded(t.sizeBytes),

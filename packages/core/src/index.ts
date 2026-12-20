@@ -4796,3 +4796,11 @@ export type {
   LibraryHealth,
   TrashAnswer,
 } from "./libraryHealth.ts";
+export {
+  downloadedVideoType,
+  entryVideoType,
+  inferredTrackVideoType,
+  isMusicVideo,
+  recordedVideoType,
+} from "./musicVideoSwap.ts";
+export type { VideoType } from "./musicVideoSwap.ts";
