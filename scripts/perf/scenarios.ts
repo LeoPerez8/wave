@@ -314,8 +314,11 @@ function named(place: string, step: Step | readonly Step[]): Step | Step[] {
   return step.map((one) => named(place, one));
 }
 
-/** Any playlist card: its label reads "<name>, playlist, <count>" wherever it sits. */
-const PLAYLIST_CARD: Target = { descContains: ", playlist, " };
+/**
+ * The playlist `seed.ts --playlist-plays` plays from at the reference sizes: From your library's
+ * card on Home, where main has no Made for you (#2435).
+ */
+export const FROM_YOUR_LIBRARY_PLAYLIST = "Night Drive 4";
 
 /**
  * The smart playlists push-smart-playlists opens from Playlists, as `seed.ts --smart-shown` shows
@@ -519,13 +522,23 @@ export const SCENARIOS: readonly Scenario[] = [
     warmup: 1,
   },
   {
-    name: "push-home-playlist",
+    name: "push-home-from-library",
+    readOnly: true,
+    byName: true,
+    summary: `Home's From your library card (${FROM_YOUR_LIBRARY_PLAYLIST}, seed.ts --playlist-plays) to its page and back (#2435).`,
+    setup: [{ kind: "tap", target: tab("Home") }],
+    steps: () => pushPop({ descPrefix: `${FROM_YOUR_LIBRARY_PLAYLIST}, playlist` }),
+    iterations: 10,
+    warmup: 1,
+  },
+  {
+    name: "push-home-made-for-you",
     readOnly: true,
     byName: true,
     summary:
-      "Home's first playlist card to its page and back: with seed.ts --home-first made-for-you,from-your-library, a Made for you card, or From your library's on a build without it (#2435).",
+      "Home's first Made for you card (Throwbacks' 1-month step on the seed) to its smart playlist page and back (#2435).",
     setup: [{ kind: "tap", target: tab("Home") }],
-    steps: () => pushPop(PLAYLIST_CARD),
+    steps: () => pushPop({ descPrefix: "Throwbacks" }),
     iterations: 10,
     warmup: 1,
   },

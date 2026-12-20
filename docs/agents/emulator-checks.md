@@ -140,9 +140,9 @@ nothing it follows. `--playlist-plays 200` plays the latest 200 from the playlis
 so main's From your library shows a card.
 `--home-first made-for-you,from-your-library` puts those sections at Home's top (a build without
 Made for you shows From your library first), and `--smart-shown <id,…>` shows those smart
-playlists in Playlists. `push-home-playlist` then opens Home's first playlist card (a Made for you
-card, or From your library's on main), `push-smart-playlists` opens each filled smart playlist from
-Playlists, and `tab-home` times Home's open after a visit to Library.
+playlists in Playlists. `push-home-from-library` opens From your library's card (main has no
+Made for you), `push-home-made-for-you` Made for you's first card, `push-smart-playlists` each filled
+smart playlist from Playlists, and `tab-home` times Home's open after a visit to Library.
 
 `--scale 0.1` shrinks every default for a quick seed. Every name is generated, the same every run:
 the first artist on Artists is `Amber Ainsley`, the first playlist on Playlists is `Archive`

@@ -397,8 +397,6 @@ export type Target =
   | { readonly desc: string }
   | { readonly descPrefix: string }
   | { readonly descSuffix: string }
-  /** A label holding this anywhere: a kind of card, whatever its name (", playlist, "). */
-  | { readonly descContains: string }
   | { readonly text: string };
 
 const decode = (value: string): string =>
@@ -421,8 +419,6 @@ const matches = (node: string, target: Target): boolean => {
     return attribute(node, "content-desc")?.startsWith(target.descPrefix) ?? false;
   if ("descSuffix" in target)
     return attribute(node, "content-desc")?.endsWith(target.descSuffix) ?? false;
-  if ("descContains" in target)
-    return attribute(node, "content-desc")?.includes(target.descContains) ?? false;
   return attribute(node, "text") === target.text;
 };
 

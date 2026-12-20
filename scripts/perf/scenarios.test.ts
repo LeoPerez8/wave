@@ -208,15 +208,20 @@ describe("Made for you against main (#2435)", () => {
       ],
     );
   });
-  it("opens Home's first playlist card, whichever section it is in, and back", () => {
-    const steps = findScenario("push-home-playlist")?.steps(fixture) ?? [];
-    assert.deepEqual(
-      steps.map((step) => [step.measure, step.action, step.expect]),
-      [
-        ["push", { kind: "tap", target: { descContains: ", playlist, " } }, { mark: "route" }],
-        ["pop", { kind: "tap", target: { desc: "Back" } }, { mark: "route" }],
-      ],
-    );
+  it("opens Home's From your library card, and its first Made for you card, and back", () => {
+    for (const [name, descPrefix] of [
+      ["push-home-from-library", "Night Drive 4, playlist"],
+      ["push-home-made-for-you", "Throwbacks"],
+    ] as const)
+      assert.deepEqual(
+        findScenario(name)
+          ?.steps(fixture)
+          .map((step) => [step.measure, step.action, step.expect]),
+        [
+          ["push", { kind: "tap", target: { descPrefix } }, { mark: "route" }],
+          ["pop", { kind: "tap", target: { desc: "Back" } }, { mark: "route" }],
+        ],
+      );
   });
   it("opens each smart playlist the seed fills from Playlists, one measure each", () => {
     const scenario = findScenario("push-smart-playlists");
@@ -235,7 +240,12 @@ describe("Made for you against main (#2435)", () => {
     assert.equal(steps.length, 10);
   });
   it("leaves them out of a full baseline", () => {
-    for (const name of ["tab-home", "push-home-playlist", "push-smart-playlists"]) {
+    for (const name of [
+      "tab-home",
+      "push-home-from-library",
+      "push-home-made-for-you",
+      "push-smart-playlists",
+    ]) {
       assert.equal(findScenario(name)?.byName, true);
       assert.equal(findScenario(name)?.readOnly, true);
     }
