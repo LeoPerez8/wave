@@ -26,14 +26,31 @@ if [ -z "$lane" ]; then
 fi
 cd "$lane"
 # One merge at a time per lane: a second one waits, since a failed first one resets the lane.
-lock="$(git rev-parse --absolute-git-dir)/wave-merge.lock"
-until mkdir "$lock" 2>/dev/null; do
-  [ -n "${waited:-}" ] || echo "Waiting for the merge already running in $lane ($lock)." >&2
-  waited=1
-  sleep 2
-done
+git_dir="$(git rev-parse --absolute-git-dir)"
 before=""
-trap 'status=$?; [ "$status" -eq 0 ] || [ -z "$before" ] || git reset -q --hard "$before"; rmdir "$lock"' EXIT
+lock=""
+cleanup() {
+  local status=$?
+  if [ "$status" -ne 0 ] && [ -n "$before" ]; then
+    git reset -q --hard "$before"
+  fi
+  if [ -n "$lock" ]; then rmdir "$lock"; fi
+}
+
+if command -v flock >/dev/null; then
+  # Hold the worktree's git directory open through rollback. No lock path to remove.
+  exec 9<"$git_dir"
+  flock -x 9
+else
+  # Git Bash on Windows has no flock.
+  lock="$git_dir/wave-merge.lock"
+  until mkdir "$lock" 2>/dev/null; do
+    [ -n "${waited:-}" ] || echo "Waiting for the merge already running in $lane ($lock)." >&2
+    waited=1
+    sleep 2
+  done
+fi
+trap cleanup EXIT
 if ! git diff --quiet HEAD; then
   echo "$lane has uncommitted changes; commit or discard them first." >&2
   exit 64
