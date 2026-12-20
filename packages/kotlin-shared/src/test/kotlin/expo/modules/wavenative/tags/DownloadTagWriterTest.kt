@@ -144,7 +144,7 @@ class DownloadTagWriterTest {
     assertEquals(sha, written)
   }
 
-  /** A Soulseek MP3 is written whole too, into a copy hashed as it's written: never read again for its digest (#455). */
+  /** An MP3 is written whole too, into a copy hashed as it's written: never read again for its digest (#455). */
   @Test
   fun tellsTheDigestOfTheMp3ItWroteWhole() {
     val file = Fixtures.libraryOf("soulseek-320.mp3" to ".download.part.mp3").resolve(".download.part.mp3")

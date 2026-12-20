@@ -10,7 +10,7 @@ class DurableFailurePlanTest {
   @Test fun aFailureThePlanEndsTheJobWithIsFinal() {
     withFolder { folder ->
       val owner = DurableDownloads(File(folder, "jobs"))
-      owner.enqueue(song, null, emptyMap(), "youtube")
+      owner.enqueue(song, null, "youtube")
       val plan = CorePlans.youtube + ("end" to listOf("unavailable"))
       prepare(owner, File(folder, "Recording.m4a"), plan)
       val asked = mutableListOf<Any?>()
@@ -25,7 +25,7 @@ class DurableFailurePlanTest {
     withFolder { folder ->
       var now = 1_000L
       val owner = DurableDownloads(File(folder, "jobs"), clock = { now })
-      owner.enqueue(song, null, emptyMap(), "youtube")
+      owner.enqueue(song, null, "youtube")
       prepare(owner, File(folder, "Recording.m4a"), CorePlans.youtube + ("retry" to listOf("storage")))
       val asked = mutableListOf<Any?>()
       val full = transfer { candidate -> asked += candidate["source"]; throw DurableFailure("storage") }
@@ -42,7 +42,7 @@ class DurableFailurePlanTest {
   @Test fun audioThatIsntTheSongFailsTheJobOnlyWhenThePlanSaysWith() {
     withFolder { folder ->
       val owner = DurableDownloads(File(folder, "jobs"))
-      owner.enqueue(song, null, emptyMap(), "youtube")
+      owner.enqueue(song, null, "youtube")
       prepare(owner, File(folder, "Recording.m4a"), CorePlans.youtube + ("rejected" to null), source = "youtube")
       owner.advance(Served, Untouched)
       answer(owner, "confirm", mapOf("acceptable" to false))
@@ -55,7 +55,7 @@ class DurableFailurePlanTest {
     withFolder { folder ->
       val journal = File(folder, "jobs")
       val owner = DurableDownloads(journal)
-      owner.enqueue(song, null, emptyMap(), "youtube")
+      owner.enqueue(song, null, "youtube")
       owner.advance(NoTransfer, Untouched)
       answer(owner, "prepare", mapOf("targetPath" to File(folder, "Recording.m4a").path, "tags" to emptyMap<String, Any?>()))
       assertEquals("prepared", owner.snapshot().single()["phase"])

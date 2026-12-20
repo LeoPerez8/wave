@@ -239,14 +239,13 @@ class DurableDownloads(
    * The journal is written before it returns, so a crash loses no song asked for. Many songs at
    * once go through [enqueueAll]: one write for them all.
    */
-  @Synchronized fun enqueue(song: Map<String, Any?>, equivalentId: String?, recording: Map<String, Any?> = emptyMap(), source: String? = null, origin: Map<String, Any?>? = null): String =
-    add(Request(song, equivalentId, recording, source, origin)).also { persistNow() }
+  @Synchronized fun enqueue(song: Map<String, Any?>, equivalentId: String?, source: String? = null, origin: Map<String, Any?>? = null): String =
+    add(Request(song, equivalentId, source, origin)).also { persistNow() }
 
   /** One song asked for: [enqueue]'s arguments. */
   data class Request(
     val song: Map<String, Any?>,
     val equivalentId: String?,
-    val recording: Map<String, Any?> = emptyMap(),
     val source: String? = null,
     val origin: Map<String, Any?>? = null,
     /**
@@ -280,7 +279,7 @@ class DurableDownloads(
   }
 
   private fun addJob(request: Request): String {
-    val (song, equivalentId, recording, source, origin) = request
+    val (song, equivalentId, source, origin) = request
     val id = song["videoId"] as String
     val existing = jobs.values.firstOrNull { it["id"] == id || it.maps("aliases").any { alias -> alias["videoId"] == id } }
       ?: equivalentId?.let { jobs[it] }?.takeIf { it["phase"] !in TERMINAL && it["importFailure"] == null }
@@ -321,7 +320,7 @@ class DurableDownloads(
       return existing["id"] as String
     }
     jobs[id] = mutableMapOf(
-      "id" to id, "song" to clean(song), "recording" to clean(recording), "generation" to 1L, "phase" to "queued", "policy" to YOUTUBE_M4A,
+      "id" to id, "song" to clean(song), "generation" to 1L, "phase" to "queued", "policy" to YOUTUBE_M4A,
       "createdAt" to clock(), "decisionAttempts" to 0L,
       "aliases" to emptyList<Map<String, Any?>>(), "attempts" to 0L,
     )
@@ -1434,7 +1433,7 @@ class DurableDownloads(
     /** A cause is a line for the Downloads page and the log, not a stack trace. */
     const val MAX_CAUSE = 1_000
     private const val RECOVERY_PARTS = "recoveryParts"
-    private val LEGACY_FIELDS = listOf("peer", "candidates", "candidateIndex", "queuePosition", "queueDeadline",
+    private val LEGACY_FIELDS = listOf("recording", "peer", "candidates", "candidateIndex", "queuePosition", "queueDeadline",
       "resumeAttemptDeadline", "resumeQueueDeadline", "soulseekDeadline", "fallback", "fellBackFrom", "fellBackCause")
     /** Where the journal keeps the pause on YouTube downloads ([pauseYoutube]), beside the Library policy. */
     private const val YOUTUBE_PAUSE = "youtubePause"

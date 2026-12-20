@@ -14,7 +14,7 @@ class DurableMissingSongDownloadsTest {
     withFolder { folder ->
       val owner = DurableDownloads(File(folder, "jobs"))
       var asked: Map<String, Any?>? = null
-      owner.enqueue(song, null, emptyMap(), "youtube")
+      owner.enqueue(song, null, "youtube")
       owner.advance(NoTransfer, Untouched)
       answer(owner, "prepare", mapOf("source" to "youtube", "video" to "found", "targetPath" to File(folder, "Recording.m4a").path, "tags" to emptyMap<String, Any?>(), "failurePlan" to CorePlans.youtube))
       assertEquals("found", owner.snapshot().single()["video"])
@@ -27,12 +27,12 @@ class DurableMissingSongDownloadsTest {
   @Test fun retryForgetsTheVideoUntilThePrepareAnswerNamesOneAgain() {
     withFolder { folder ->
       val owner = DurableDownloads(File(folder, "jobs"))
-      owner.enqueue(song, null, emptyMap(), "youtube")
+      owner.enqueue(song, null, "youtube")
       owner.advance(NoTransfer, Untouched)
       answer(owner, "prepare", mapOf("source" to "youtube", "video" to "found", "targetPath" to File(folder, "Recording.m4a").path, "tags" to emptyMap<String, Any?>(), "failurePlan" to CorePlans.youtube))
       owner.advance(transfer { _, _, _ -> throw DurableFailure("ytUnavailable") }, Untouched)
       assertEquals("failed", owner.snapshot().single()["phase"])
-      owner.enqueue(song, null, emptyMap(), "youtube")
+      owner.enqueue(song, null, "youtube")
       owner.advance(NoTransfer, Untouched)
       answer(owner, "prepare", mapOf("failure" to "notFound"))
       assertEquals("notFound", owner.snapshot().single()["reason"])
