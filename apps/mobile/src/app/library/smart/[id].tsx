@@ -1,0 +1,321 @@
+import IconDots from "@tabler/icons-react-native/IconDots";
+import IconSparkles from "@tabler/icons-react-native/IconSparkles";
+import IconWifiOff from "@tabler/icons-react-native/IconWifiOff";
+import {
+  isMadeForYouId,
+  largeCoverRadius,
+  listDuration,
+  madeForYouEmpty,
+  madeForYouLoading,
+  madeForYouName,
+  madeForYouNeedsYouTubeMusic,
+  madeForYouReleaseLine,
+  madeForYouSummary,
+  smartPlayContext,
+  type MixedSong,
+} from "@wave/core";
+import type { SongRow } from "@wave/client";
+import { useLocalSearchParams } from "expo-router";
+import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
+import { useWindowDimensions, View } from "react-native";
+
+import { CELL, grid } from "@/catalog/grid";
+import { Mosaic } from "@/catalog/Mosaic";
+import { LineWithActions, PlayShuffle } from "@/catalog/PlayShuffle";
+import { useChromeInset } from "@/chrome/chrome";
+import {
+  CompactTitleFrame,
+  CompactTitleHead,
+  CompactTitleMark,
+  useCompactTitleTopList,
+} from "@/components/CompactTitle";
+import { EmptyState } from "@/components/EmptyState";
+import { IconButton } from "@/components/IconButton";
+import { ScreenHeader } from "@/components/ScreenHeader";
+import { Text } from "@/components/Text";
+import { songCount } from "@/library/TrackList";
+import { useScreenContent } from "@/lib/screenTiming";
+import { useLocalisation } from "@/localisation/localisation";
+import {
+  pageMosaic,
+  smartDuration,
+  useMadeForYou,
+  type SmartEntry,
+  type SmartPlaylist,
+} from "@/madeForYou/madeForYou";
+import { openSmartPlaylistActions } from "@/madeForYou/SmartPlaylistCards";
+import { online, subscribeConnectivity } from "@/native/waveNative";
+import type { NativeYtSong } from "@/native/waveYtMusic";
+import { PageTopGradient } from "@/pageGradient/PageGradient";
+import { playDiscoverSongs } from "@/playback/actions";
+import { SongList } from "@/songs/SongList";
+import { mixedSongEntry, openMixedSongActions, runMixedSongSwipe } from "@/songs/mixedSongs";
+import { useYtMusicEnabled } from "@/settings/ytMusic";
+import type { SongListEntry } from "@/songs/songListSources";
+
+type Listed = MixedSong<NativeYtSong, SongRow>;
+
+/**
+ * A row of the page: a release's thin line (New releases for you), or a song at its place, with
+ * a Throwbacks step's plays of it that week ("9×").
+ */
+type Item =
+  | { readonly type: "release"; readonly key: string; readonly line: string }
+  | {
+      readonly type: "song";
+      readonly key: string;
+      readonly song: Listed;
+      readonly place: number;
+      /** A Throwbacks step: its counted plays that week ("9×"). */
+      readonly plays: number | undefined;
+      /** Global top: its place on the chart, which leads its row. */
+      readonly position: number | undefined;
+    };
+
+const keyOf = (item: Item): string => item.key;
+
+const listed = (entry: SmartEntry): Listed =>
+  entry.source === "library"
+    ? { source: "library", track: entry.track }
+    : { source: "stream", song: entry.song };
+
+/**
+ * The smart playlist [id] as the page opened it: worked out once, then kept, so
+ * an open page doesn't change by itself (it is worked out again on the next
+ * opening). One opened before its first lookup (or Global top's chart) takes
+ * the answer once it comes. Null when it isn't here today (or needs YT Music
+ * while it's off); undefined until first read.
+ */
+const useOpenedSmartPlaylist = (
+  id: string,
+): { readonly playlist: SmartPlaylist | null | undefined; readonly at: number } => {
+  // The moment it opened: a Throwbacks step's line names its week then.
+  const [at] = useState(Date.now);
+  const all = useMadeForYou();
+  const ytMusic = useYtMusicEnabled();
+  // Global top with YT Music off isn't here: it has no songs to show then.
+  const now =
+    !isMadeForYouId(id) || (!ytMusic && madeForYouNeedsYouTubeMusic(id))
+      ? null
+      : all === undefined
+        ? undefined
+        : (all.find((list) => list.id === id) ?? null);
+  const [opened, keep] = useState(now);
+  const waiting = opened === undefined || (opened !== null && opened.status === "loading");
+  if (waiting && now !== undefined && now !== opened) keep(now);
+  return { playlist: opened === undefined ? now : opened, at };
+};
+
+/**
+ * A smart playlist of Made for you: its mosaic, name, a ✦ line saying where its
+ * songs come from, the usual count line, Play and Shuffle, then its songs in
+ * the rule's order (a Throwbacks step's with each song's plays that week,
+ * "9×"). Its ⋯ at the count line's end (at the end of the sentence saying why
+ * when it's empty) opens its menu (Play Next, Add to Queue, Show in Playlists),
+ * always, so an empty one shown in Playlists can be taken out from its page. Play only: no sort, no Add Songs, no edit
+ * mode, no drag, no swipe to remove; a song's long press has the usual song menu, without
+ * Remove from Playlist. New releases for you has a thin line before each
+ * release ("Single · 12 Dec"), and Global top's rows lead with their chart
+ * place; opened before its first lookup (or chart), its count line
+ * says it's looking, with no song skeleton; offline, its YouTube Music songs
+ * are greyed and a line says how many of the Library's play. Empty, it shows
+ * only its name, the line and Core's sentence saying why, with no cover.
+ * Playing records the playlist's context and queues the list as the page
+ * shows it.
+ */
+export default function SmartPlaylistScreen() {
+  const { id = "" } = useLocalSearchParams<{ id: string }>();
+  const { strings } = useLocalisation();
+  const { playlist, at } = useOpenedSmartPlaylist(id);
+  return (
+    <CompactTitleFrame title={playlist ? madeForYouName(playlist.id, strings) : undefined}>
+      <SmartPlaylistPage playlist={playlist} at={at} />
+    </CompactTitleFrame>
+  );
+}
+
+function SmartPlaylistPage({
+  playlist,
+  at,
+}: {
+  playlist: SmartPlaylist | null | undefined;
+  at: number;
+}) {
+  const { strings } = useLocalisation();
+  useScreenContent(playlist !== undefined);
+  if (playlist === undefined) return <View className="flex-1 bg-background" />;
+  if (playlist === null)
+    return (
+      <View className="flex-1 bg-background">
+        <ScreenHeader />
+        <EmptyState
+          icon={IconSparkles}
+          title={strings.madeForYou.gone.title}
+          message={strings.madeForYou.gone.message}
+        />
+      </View>
+    );
+  return <SmartPlaylistSongs playlist={playlist} at={at} />;
+}
+
+/**
+ * A row's list entry: a release's line, or a song whose stream greys while it can't play, a
+ * Throwbacks step's with its plays that week.
+ */
+const songEntry = (item: Item): SongListEntry =>
+  item.type === "release"
+    ? { source: { kind: "discHeader", key: item.key, label: item.line } }
+    : mixedSongEntry(
+        item.song,
+        item.position !== undefined
+          ? { leading: { kind: "rankedCover", number: item.position } }
+          : item.plays !== undefined
+            ? { countedPlays: item.plays }
+            : undefined,
+        true,
+      );
+
+function SmartPlaylistSongs({ playlist, at }: { playlist: SmartPlaylist; at: number }) {
+  const { language, strings } = useLocalisation();
+  const { width } = useWindowDimensions();
+  const bottomInset = useChromeInset();
+  const { list, listProps } = useCompactTitleTopList();
+  const isOnline = useSyncExternalStore(subscribeConnectivity, online);
+  // Before the first lookup (Home's focus or the daily task starts it), the page waits for it.
+  const loading = playlist.status === "loading";
+  const items = useMemo(
+    (): readonly Item[] =>
+      playlist.songs.flatMap((entry, place): Item[] => {
+        const song = listed(entry);
+        const key = song.source === "library" ? `l${song.track.id}` : `s${song.song.videoId}`;
+        const row: Item = {
+          type: "song",
+          key,
+          song,
+          place,
+          plays: entry.plays,
+          position: entry.position,
+        };
+        if (entry.release?.first !== true) return [row];
+        return [
+          {
+            type: "release",
+            key: `r${entry.release.key}`,
+            line: madeForYouReleaseLine(entry.release, strings, language),
+          },
+          row,
+        ];
+      }),
+    [playlist, strings, language],
+  );
+  const songs = useMemo(() => playlist.songs.map(listed), [playlist]);
+  const context = useMemo(() => smartPlayContext(playlist.id), [playlist]);
+  // The queue is the list as the page shows it: playing freezes it.
+  const play = useCallback(
+    (start: number | undefined, shuffle = false) =>
+      void playDiscoverSongs(songs, start, context, { shuffle }),
+    [songs, context],
+  );
+
+  const streams = playlist.songs.filter((entry) => entry.source === "stream").length;
+  const offlineLine =
+    !isOnline && streams > 0
+      ? strings.madeForYou.offlineCount(playlist.songs.length - streams)
+      : null;
+  const countLine = loading
+    ? madeForYouLoading(playlist.id, strings)
+    : playlist.songs.length > 0
+      ? `${songCount(playlist.songs.length, strings)} · ${
+          listDuration(smartDuration(playlist), strings.library) ?? strings.library.minutes(1)
+        }`
+      : null;
+
+  const menu = (
+    <IconButton
+      icon={IconDots}
+      label={strings.madeForYou.actions}
+      opensMenu
+      onPress={() => openSmartPlaylistActions(playlist)}
+    />
+  );
+
+  const cover = width - grid.margin * 2;
+  const head = (
+    <View style={{ gap: CELL * 2, paddingBottom: CELL }}>
+      {playlist.songs.length > 0 && (
+        <Mosaic paths={pageMosaic(playlist)} size={cover} radius={largeCoverRadius(cover)} />
+      )}
+      <View style={{ gap: CELL / 2 }}>
+        <CompactTitleMark>
+          <Text variant="title1" accessibilityRole="header">
+            {madeForYouName(playlist.id, strings)}
+          </Text>
+        </CompactTitleMark>
+        <Text variant="subheadline" tone="secondary">
+          <Text variant="subheadline" tone="accent">
+            {`${strings.madeForYou.mark} `}
+          </Text>
+          {madeForYouSummary(playlist.id, strings, at)}
+        </Text>
+        {countLine !== null && (
+          <LineWithActions actions={menu}>
+            <Text variant="catalog" tone="secondary" tabular>
+              {countLine}
+            </Text>
+          </LineWithActions>
+        )}
+        {offlineLine !== null && (
+          <Text variant="footnote" tone="secondary">
+            {offlineLine}
+          </Text>
+        )}
+      </View>
+      {playlist.songs.length > 0 ? (
+        <PlayShuffle onPlay={() => play(undefined)} onShuffle={() => play(undefined, true)} />
+      ) : loading ? (
+        // Nothing kept and offline: the usual no-connection message; online, the count line waits.
+        !isOnline && (
+          <EmptyState
+            icon={IconWifiOff}
+            title={strings.library.offline}
+            message={strings.library.songsNeedNetwork}
+          />
+        )
+      ) : (
+        // No count line: its ⋯ ends the sentence, so an empty shown one can still leave Playlists.
+        <LineWithActions actions={menu}>
+          <Text variant="body" tone="secondary">
+            {madeForYouEmpty(playlist.id, strings, at)}
+          </Text>
+        </LineWithActions>
+      )}
+    </View>
+  );
+
+  return (
+    <View className="flex-1 bg-background">
+      <PageTopGradient />
+      <ScreenHeader />
+      <SongList
+        {...listProps}
+        ref={list}
+        className="flex-1"
+        data={items}
+        keyExtractor={keyOf}
+        song={songEntry}
+        context={context}
+        onPlay={(item) => {
+          if (item.type === "song") play(item.place);
+        }}
+        onMenu={(item, options) => {
+          if (item.type === "song") openMixedSongActions(item.song, options);
+        }}
+        onSongSwipe={(item, shown) => {
+          if (item.type === "song") runMixedSongSwipe(item.song, shown);
+        }}
+        contentContainerStyle={{ paddingHorizontal: grid.margin, paddingBottom: bottomInset }}
+        ListHeaderComponent={<CompactTitleHead>{head}</CompactTitleHead>}
+      />
+    </View>
+  );
+}

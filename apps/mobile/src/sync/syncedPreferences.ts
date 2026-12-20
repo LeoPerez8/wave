@@ -10,6 +10,7 @@ import "@/home/otherOrbitsChoice";
 import "@/library/healthMarks";
 import "@/library/playlistSongSetting";
 import "@/library/typedReleaseDates";
+import "@/madeForYou/smartPlaylistsShown";
 import "@/settings/artistPhotos";
 import "@/settings/bestQuality";
 import "@/settings/bounceAmount";

@@ -31,10 +31,27 @@ export const captionHeight = (fontScale: number): number =>
 
 const CENTRED = { textAlign: "center" } as const;
 
-/** A card's title: one line, body medium, foreground. */
-export function CardTitle({ children, centred = false }: { children: string; centred?: boolean }) {
+/**
+ * A card's title: one line, body medium, foreground. [middle] cuts it in the middle, keeping
+ * its end, where a name says what sets it apart from its neighbours ("Throwbacks · 1 year ago").
+ */
+export function CardTitle({
+  children,
+  centred = false,
+  middle = false,
+}: {
+  children: string;
+  centred?: boolean;
+  middle?: boolean;
+}) {
   return (
-    <Text variant="body" weight={500} numberOfLines={1} style={centred ? CENTRED : undefined}>
+    <Text
+      variant="body"
+      weight={500}
+      numberOfLines={1}
+      ellipsizeMode={middle ? "middle" : "tail"}
+      style={centred ? CENTRED : undefined}
+    >
       {children}
     </Text>
   );
