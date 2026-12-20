@@ -18,7 +18,7 @@ import {
   missingSongVideo,
   scanPath,
   scanPathWithin,
-  soulseekReceivedMatches,
+  receivedRecordingMatches,
   spotifySearchQuery,
   ytAudioRejection,
   ytAudioTrack,
@@ -34,7 +34,7 @@ import {
   type MissingSongVideo,
   type MissingTrack,
   type SongLookup,
-  type SoulseekReceivedTags,
+  type ReceivedRecordingTags,
   type YtAlbum,
   type YtDownloadFailure,
   type YtDownloadTags,
@@ -93,7 +93,7 @@ export interface DownloadClaim {
   readonly failurePlan?: DownloadFailurePlan;
   readonly audio?: {
     readonly durationMs: number;
-    readonly receivedTags?: SoulseekReceivedTags;
+    readonly receivedTags?: ReceivedRecordingTags;
   };
   readonly receiptId?: string;
   readonly saved?: { readonly path: string };
@@ -263,7 +263,7 @@ export const createAnswers = (deps: AnswerDeps): Answers => {
       log("warn", `A YouTube download isn't the song: ${rejection}`);
       return { receiptId: claim.receiptId, acceptable: false, cause: rejection };
     }
-    const acceptable = soulseekReceivedMatches(claim.song, receivedTags, durationMs);
+    const acceptable = receivedRecordingMatches(claim.song, receivedTags, durationMs);
     if (!acceptable) log("warn", "A previously downloaded file isn't the recording");
     return { receiptId: claim.receiptId, acceptable };
   };
@@ -275,7 +275,7 @@ export const createAnswers = (deps: AnswerDeps): Answers => {
       roots,
       excludedFolders,
       claim.tags,
-      claim.source ?? "soulseek",
+      claim.source === "youtube" ? "youtube" : "mp3",
     );
     if (target === null) throw new DownloadFailed("noFolder");
     return { targetPath: target.path, revision };

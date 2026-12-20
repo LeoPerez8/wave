@@ -150,7 +150,7 @@ export const sameQueuedDownload = <S extends YtSong>(
 /**
  * How many songs on their way are downloading, saving and waiting. Downloading
  * are the ones the queue started, which hold its slots (five, and at most ten
- * with the ones waiting on a peer, a pause or JS's answer); saving the ones
+ * with the ones waiting on a pause or JS's answer); saving the ones
  * whose file is downloaded and that wait their turn to join the Library, one
  * at a time (in a big run they pile up); waiting the ones not started yet.
  */

@@ -9,7 +9,7 @@ import { en, type Catalogue } from "./catalogueEn.ts";
 import type { DownloadSource } from "./downloadSource.ts";
 import type { DownloadOrigin } from "./downloadGroups.ts";
 import type { YtSong } from "./ytMusic.ts";
-import { soulseekSameRecording } from "./soulseekDownload.ts";
+import { sameDownloadRecording } from "./downloadRecording.ts";
 
 /**
  * A failed download stays visible until retried or cleared. Old journals may
@@ -32,7 +32,7 @@ export type YtDownloadFailure =
   | "ytUnavailable"
   | "notFound";
 
-export type YtDownloadPhase = "connecting" | "searching" | "queued" | "transferring" | "validating";
+export type YtDownloadPhase = "queued" | "transferring" | "validating";
 
 export type YtDownloadStatus =
   /** [waitingForWifi]: Download only on Wi-Fi holds it on a metered network. */
@@ -92,21 +92,16 @@ export interface YtDownloadJournalJob<S extends YtSong = YtSong> {
    * (it isn't downloading) until the queue hands it its next step.
    */
   readonly resumed?: boolean;
-  /** Where the audio comes from; a job from before YouTube Music downloads is Soulseek's. */
+  /** A missing source on a historic job indicates an MP3. */
   readonly source?: DownloadSource;
   readonly received?: number;
   readonly total?: number;
-  /** The peer's queue position while it keeps us waiting. */
-  readonly queuePosition?: number | null;
   readonly reason?: YtDownloadFailure;
   /** The file was published but the Library couldn't import it. */
   readonly importFailure?: YtDownloadFailure;
   /**
    * What last went wrong, as "Class: message" (`downloadFailureCause`, or the
-   * native exception): kept through a retry's attempts and cleared when the
-   * user retries. It belongs to the failure the job shows: a fallback sets
-   * Soulseek's aside, which comes back only with Soulseek's failure. Absent
-   * for a failure decided on.
+   * native exception): cleared when the user retries.
    */
   readonly cause?: string;
   /** The Library imported the file. */
@@ -158,24 +153,19 @@ const journalStatus = (job: YtDownloadJournalJob): YtDownloadStatus => {
   if (job.resumed === true && job.phase !== "failed" && job.phase !== "cancelled") {
     return { kind: "queued" };
   }
-  // YouTube Music has no recording to find or peer to reach: the job waits until the audio flows.
-  const youtube = job.source === "youtube";
   switch (job.phase) {
     case "queued":
       return { kind: "queued" };
     case "preparing":
-      return downloading(youtube ? "queued" : "searching");
     case "prepared":
-      return downloading(youtube ? "queued" : "connecting");
+      return downloading("queued");
     case "transferring":
-      return job.queuePosition !== undefined && job.queuePosition !== null
-        ? downloading("queued")
-        : {
-            kind: "downloading",
-            received: job.received ?? 0,
-            total: job.total !== undefined && job.total > 0 ? job.total : null,
-            phase: "transferring",
-          };
+      return {
+        kind: "downloading",
+        received: job.received ?? 0,
+        total: job.total !== undefined && job.total > 0 ? job.total : null,
+        phase: "transferring",
+      };
     case "sourceReady":
       return downloading("validating");
     case "tagging":
@@ -229,7 +219,7 @@ export const ytDownloadSharedJob = <S extends YtSong>(
       job.phase !== "cancelled" &&
       job.acknowledged !== true &&
       job.importFailure === undefined &&
-      [job.song, ...(job.aliases ?? [])].every((other) => soulseekSameRecording(other, song)),
+      [job.song, ...(job.aliases ?? [])].every((other) => sameDownloadRecording(other, song)),
   )?.id ?? null;
 
 /** Where [videoId]'s download is, or null when it was never asked for (or was cancelled). */
@@ -312,8 +302,6 @@ export const ytDownloadLine = (
         ? catalogue.downloadStatus.waitingForWifi
         : catalogue.downloadStatus.queued;
     case "downloading": {
-      if (status.phase === "connecting") return catalogue.downloadStatus.connecting;
-      if (status.phase === "searching") return catalogue.downloadStatus.searching;
       if (status.phase === "queued") return catalogue.downloadStatus.queued;
       if (status.phase === "validating") return catalogue.downloadStatus.validating;
       const progress = ytDownloadProgress(status);

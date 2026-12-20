@@ -227,7 +227,7 @@ describe("ytDownloadTags", () => {
   });
 });
 
-test("download destination chooses an included final folder and saves Soulseek's MP3", () => {
+test("download destination chooses an included final folder and saves a legacy MP3", () => {
   const tags = ytDownloadTags(getLucky, null, null, null);
   const roots = [
     { path: ROOT, isDefault: true },
@@ -238,11 +238,11 @@ test("download destination chooses an included final folder and saves Soulseek's
       roots,
       [`${ROOT}/Daft Punk, Pharrell Williams & Nile Rodgers/Random Access Memories`],
       tags,
-      "soulseek",
+      "mp3",
     )?.path,
     "/sdcard/Other/Daft Punk, Pharrell Williams & Nile Rodgers/Random Access Memories/Get Lucky (feat. Pharrell Williams and Nile Rodgers).mp3",
   );
-  assert.equal(ytDownloadDestination(roots, [ROOT, "/sdcard/Other"], tags, "soulseek"), null);
+  assert.equal(ytDownloadDestination(roots, [ROOT, "/sdcard/Other"], tags, "mp3"), null);
 });
 
 test("a download from YouTube Music lands in the same place as an M4A, under the same exclusions", () => {

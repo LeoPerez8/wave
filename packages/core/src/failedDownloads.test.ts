@@ -167,9 +167,7 @@ describe("Settings › Downloads: the songs whose download failed", () => {
     assert.equal(detail({ reason: "failed" }), null);
   });
 
-  test("a song that fell back from Soulseek shows why YouTube Music failed it, not Soulseek", () => {
-    // The journal sets Soulseek's cause aside when the job falls back; YouTube's
-    // length check records its own (`ytAudioRejection`).
+  test("a song shows why YouTube Music failed it", () => {
     const cause = ytAudioRejection({ durationMs: 225_000 }, 242_400);
     assert.ok(cause !== null);
     const [failed] = failedDownloads(
@@ -189,7 +187,7 @@ describe("Settings › Downloads: the songs whose download failed", () => {
   test("a class name a release build shortened never shows: its message does", () => {
     const detail = (cause: string) =>
       failedDownloads([job("a", { reason: "unavailable", cause })], nothingInLibrary)[0]?.detail;
-    // R8 renames Wave's SoulseekException to a bare, unqualified name.
+    // R8 renames Wave's DownloadException to a bare, unqualified name.
     assert.equal(
       detail("bn5: The peer is unavailable. Retry the download"),
       "The peer is unavailable. Retry the download",
@@ -200,8 +198,8 @@ describe("Settings › Downloads: the songs whose download failed", () => {
     );
     // One without a message says nothing; a cause of nothing else is no second line.
     assert.equal(
-      detail("bn5: Soulseek sent an invalid response <- c4"),
-      "Soulseek sent an invalid response",
+      detail("bn5: Server sent an invalid response <- c4"),
+      "Server sent an invalid response",
     );
     assert.equal(detail("bn5"), null);
   });

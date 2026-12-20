@@ -4,15 +4,12 @@ import type { YtSong } from "./ytMusic.ts";
 import { formatDuration } from "./time.ts";
 
 /** A download's source: the file it saves comes from one of them. */
-export type DownloadSource = "soulseek" | "youtube";
+export type DownloadSource = "mp3" | "youtube";
 
 /** What a download's source depends on. */
 export interface DownloadSourceSetup {
   /** YT Music is on in Settings. */
   readonly ytMusicOn: boolean;
-  /** Accepted while older callers migrate. Neither option changes the source. */
-  readonly bestQuality?: boolean;
-  readonly video?: boolean;
 }
 
 /** Null leaves the request available for Retry after the listener enables YT Music. */
@@ -61,10 +58,7 @@ const YOUTUBE_REFUSED: DownloadRefusalPlan = {
 };
 
 /** Retry transient outages and end the attempt on a definitive failure. */
-export const downloadFailurePlan = (
-  _source?: DownloadSource,
-  _setup?: DownloadSourceSetup,
-): DownloadFailurePlan => ({
+export const downloadFailurePlan = (): DownloadFailurePlan => ({
   retry: ["offline"],
   end: ["storage", "noFolder", "noSource", "ytUnavailable"],
   exhausted: "failed",

@@ -40,12 +40,6 @@ test("missing songs stay dimmed through every download stage, with credit before
     [{ kind: "downloading", received: 1, total: null }, "Downloading", null],
     [{ kind: "downloading", received: 25, total: 100 }, "Downloading · 25%", 0.25],
     [{ kind: "downloading", received: 200, total: 100 }, "Downloading · 100%", 1],
-    [{ kind: "downloading", received: 0, total: null, phase: "connecting" }, "Connecting", null],
-    [
-      { kind: "downloading", received: 0, total: null, phase: "searching" },
-      "Finding this recording",
-      null,
-    ],
     [
       { kind: "downloading", received: 0, total: null, phase: "queued" },
       "Waiting to download",

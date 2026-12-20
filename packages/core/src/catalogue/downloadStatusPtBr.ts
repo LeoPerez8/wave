@@ -4,8 +4,6 @@ import type { downloadStatusEn } from "./downloadStatusEn.ts";
 
 export const downloadStatusPtBr: typeof downloadStatusEn = {
   queued: "Aguardando download",
-  connecting: "Conectando",
-  searching: "Procurando esta gravação",
   validating: "Verificando o download",
   downloading: "Baixando",
   downloadingPercent: (percent) => `Baixando · ${percent}%`,
