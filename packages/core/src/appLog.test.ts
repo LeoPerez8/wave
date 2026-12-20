@@ -49,6 +49,9 @@ describe("formatLogEntry redaction", () => {
     ["a printed object's password", "{ username: 'leo', password: 'pw-123' }", "pw-123"],
     ["a bearer header", "GET /v1/pull Authorization: Bearer abc.DEF-123_xyz", "abc.DEF-123_xyz"],
     ["a bare bearer token", "sent bearer QVRfdG9rZW4tMTIz", "QVRfdG9rZW4tMTIz"],
+    ["an update pass header", "Wave-Update-Pass: pass-123", "pass-123"],
+    ["a Spotify session", '{"spDc":"session-456"}', "session-456"],
+    ["a Spotify cookie", "sp_dc=cookie-789; Path=/", "cookie-789"],
     ["a cookie header", "Cookie: SAPISID=sapi-777; __Secure-3PSID=psid-888", "sapi-777"],
     [
       "a cookie header's later cookies",

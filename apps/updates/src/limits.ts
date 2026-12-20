@@ -107,10 +107,8 @@ const countRequest = async (
   return true;
 };
 
-const ROUTES: readonly string[] = ["manifest", "notes", "apk", "assets"] satisfies CountedRoute[];
-
 const isCountKey = (key: unknown): key is CountKey =>
-  typeof key === "string" && (ROUTES.includes(key) || /^asset [0-9a-f]{64}$/.test(key));
+  typeof key === "string" && (Object.hasOwn(DAILY_LIMITS, key) || /^asset [0-9a-f]{64}$/.test(key));
 
 /** What Cloudflare calls on a Durable Object: a request to it, and its alarm. */
 interface CountsObject {

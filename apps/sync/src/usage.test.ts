@@ -380,6 +380,9 @@ describe("the Workers' wrangler.toml", () => {
   });
 
   test("keeps no logs for updates", () => {
-    assert.doesNotMatch(read("updates"), /observability/);
+    assert.match(
+      read("updates"),
+      /\[observability\.logs\]\nenabled = false\ninvocation_logs = false\n/,
+    );
   });
 });

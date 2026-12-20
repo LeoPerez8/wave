@@ -7,6 +7,11 @@ compatibility_date = "2026-10-01"
 # Keep the rollout variables set on the Worker when deploying code. Enforcement defaults off.
 keep_vars = true
 
+# The update service keeps no request or application logs.
+[observability.logs]
+enabled = false
+invocation_logs = false
+
 [[r2_buckets]]
 binding = "UPDATES"
 bucket_name = "wave-updates"

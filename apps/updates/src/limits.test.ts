@@ -27,7 +27,7 @@ const ASSET = "ab".repeat(32);
 const assetNamed = (index: number): string => index.toString(16).padStart(64, "0");
 const PHONE = "203.0.113.7";
 
-/** A bucket with something behind every route: an update, notes, an APK and an asset. */
+/** A bucket with something behind every route. */
 const bucket = async () => {
   const storage = memoryStorage();
   const json = { httpMetadata: { contentType: "application/json" } };
@@ -40,6 +40,12 @@ const bucket = async () => {
   await storage.put(notesAnswerKey("ti"), notesAnswer([]), json);
   await storage.put(latestApkKey("ti"), JSON.stringify({ metadata: "{}", signature: "s" }), json);
   await storage.put(assetKey(ASSET), "bytes", "image/png");
+  await storage.put("desktop/ti/latest.json", "{}", json);
+  await storage.put(
+    PATHS["desktop-file"].slice("/v1/".length),
+    "installer",
+    "application/octet-stream",
+  );
   for (let index = 0; index <= DAILY_LIMITS.assets; index += 1) {
     await storage.put(assetKey(assetNamed(index)), "bytes", "image/png");
   }
@@ -117,7 +123,7 @@ describe("an address's daily answers", () => {
     assert.equal(await next.text(), "");
   });
 
-  for (const route of ["notes", "apk"] as const) {
+  for (const route of ["notes", "apk", "desktop", "desktop-file"] as const) {
     it(`answers ${route} its day's times, then 429 until the next UTC midnight`, async () => {
       const { pastLimit } = await setup("2026-11-18T23:59:00.000Z");
       const next = await pastLimit(route);

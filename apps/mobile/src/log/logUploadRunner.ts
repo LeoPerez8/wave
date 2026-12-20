@@ -61,10 +61,11 @@ export const createLogUploadRunner = (deps: LogUploadDeps): LogUploadRunner => {
         if (!crashed) return;
       }
       for (let sent = 0; sent < MAX_UPLOADS_PER_TURN; sent++) {
-        // Turned off meanwhile: nothing more goes.
         if (!deps.enabled()) return;
         const upload = nextLogUpload(text, cursor, header);
         if (upload === null) return;
+        // The session can change during a read or upload, and the switch during the session check.
+        if (!(await deps.signedIn()) || !deps.enabled()) return;
         const status = await deps.send(upload.body);
         if (status < 200 || status >= 300) {
           if (status !== 429 && status < 500) deps.warn(`Log upload answered ${status}`);

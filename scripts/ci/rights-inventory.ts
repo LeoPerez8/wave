@@ -363,8 +363,34 @@ export function installedLicences(nodeModules: string): Record<string, Installed
 
 // ---- Command line ----------------------------------------------------------------------------
 
-/** The importers whose packages leave the repository: the Android app and the sync Worker. */
+/** The original Android source delivery inventory. Desktop has its own review below. */
 const SHIPPED_IMPORTERS = ["apps/mobile", "apps/sync"];
+const DESKTOP_SNAPSHOT = "docs/licensing/desktop-packages.json";
+
+/** Cargo generates a [[package]] table per resolved version, including local workspace members. */
+export function lockedCrates(lock: string): string[] {
+  const crates: string[] = [];
+  for (const entry of lock.split(/^\[\[package\]\]\s*$/m).slice(1)) {
+    if (!/^source = /m.test(entry)) continue;
+    const name = /^name = "([^"]+)"/m.exec(entry)?.[1];
+    const version = /^version = "([^"]+)"/m.exec(entry)?.[1];
+    if (!name || !version) throw new Error("Incomplete Cargo.lock package");
+    crates.push(`${name}@${version}`);
+  }
+  if (!crates.length) throw new Error("No external packages in Cargo.lock");
+  return crates.toSorted();
+}
+
+export function desktopInventory() {
+  const root = fileURLToPath(new URL("../../", import.meta.url));
+  const lock = readFileSync(join(root, "pnpm-lock.yaml"), "utf8");
+  const npm = distributedPackages(lock, "apps/desktop").map(
+    ({ name, version }) => `${name}@${version}`,
+  );
+  if (!npm.length) throw new Error("No apps/desktop packages in pnpm-lock.yaml");
+  const cargo = lockedCrates(readFileSync(join(root, "apps/desktop/native/Cargo.lock"), "utf8"));
+  return { review: "pending", npm, cargo };
+}
 const GRADLE_FILES = [
   "apps/mobile/modules/wave-native/android/build.gradle",
   "apps/mobile/modules/wave-glass/android/build.gradle",
@@ -467,11 +493,13 @@ function check(): boolean {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const [command, flag, value] = process.argv.slice(2);
   if (command === "snapshot" && flag === "--node-modules" && value) await snapshot(value);
+  else if (command === "desktop")
+    writeFileSync(DESKTOP_SNAPSHOT, JSON.stringify(desktopInventory(), null, 2) + "\n");
   else if (command === "check") process.exit(check() ? 0 : 1);
   else if (command === "notices") console.log(JSON.stringify(releaseNotices(), null, 2));
   else {
     console.error(
-      "Usage: node scripts/ci/rights-inventory.ts snapshot --node-modules <dir> | check | notices",
+      "Usage: node scripts/ci/rights-inventory.ts snapshot --node-modules <dir> | desktop | check | notices",
     );
     process.exit(2);
   }

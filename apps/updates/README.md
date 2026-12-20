@@ -142,6 +142,11 @@ and UTC day.
 | `/v1/notes`           | 30                          | `429`                               |
 | `/v1/apk`             | 100                         | `429`                               |
 | `/v1/assets/<sha256>` | 30, and 3 of the same asset | `429`                               |
+| Desktop metadata      | 100                         | `429`                               |
+| Desktop files         | 2,000                       | `429`                               |
+
+Desktop metadata shares a counter across `latest.json` and `history.json` for both channels.
+Each request under `/v1/desktop/<channel>/files/` counts separately, including range requests.
 
 Every answer past a limit carries `retry-after`, the seconds to the next UTC midnight, when the
 counts start over. Paths that aren't a route and methods other than GET aren't counted. The
@@ -179,7 +184,7 @@ and logs the failure to its console (`wrangler tail`). Pass checks happen before
 The sync Worker issues the signed pass to an authenticated Wave session. The pass carries an
 expiry of about 30 days and contains no account data. Clients send it in `wave-update-pass`.
 Verification uses the sync Worker's Ed25519 public key. A valid pass skips the address limits
-on all four routes, including the per-asset limit. Android sends the header on the manifest and
+on all routes, including the per-asset limit. Android sends the header on the manifest and
 asset requests. The manifest extensions contain no pass.
 
 With enforcement off, a missing, invalid or expired pass gets the address limits above. Set
@@ -304,5 +309,6 @@ update` and is published as usual, and phones find no update. The Worker's URL i
 5. Install the first APK with `expo-updates` by hand. Later JS-only releases reach it with no
    install.
 
-A change to this package isn't released with the app. Deploy it the same way as step 2. The
+A change to this package isn't released with the app. Follow the
+[Worker deployment checklist](../sync/README.md#deploying) for the release tag and checks. The
 first deploy with `RequestCounts` applies its migration (`v1` in `wrangler.toml`) by itself.

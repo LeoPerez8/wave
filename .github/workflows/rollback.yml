@@ -52,12 +52,17 @@ jobs:
           sparse-checkout: |
             apps/updates
             scripts/ci
+            packages/core
+            patches
           persist-credentials: false
 
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version-file: .node-version
           package-manager-cache: false
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+      - name: Install the locked R2 publisher
+        run: pnpm install --filter @wave/updates --frozen-lockfile --ignore-scripts
 
       # Before any secret, the release's GitHub Release has to carry the app's record for its tag's
       # commit: the phone's sealed record and its APK, or the desktop's record and the installers it

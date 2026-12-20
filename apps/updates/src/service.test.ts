@@ -2,7 +2,6 @@ import { prepareTiRollback, tiPublication } from "./tiPublication.ts";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
-  chmodSync,
   mkdtempSync,
   mkdirSync,
   readFileSync,
@@ -1316,37 +1315,26 @@ describe("retention", () => {
   });
 });
 
+const fakeWrangler = new URL("./fixtures/fakeWrangler.ts", import.meta.url).href;
+
 describe("the scripts", () => {
-  // Runs a script with an `npx` that acts as R2 in a folder and records each call and whether it
-  // could see the key.
   const bucket = () => {
     const bin = mkdtempSync(join(tmpdir(), "wave-npx-"));
     const log = join(bin, "calls.log");
-    writeFileSync(
-      join(bin, "npx"),
-      `#!/bin/sh
-echo "$5 $6 key=\${UPDATES_SIGNING_KEY:-none}" >> "${log}"
-object="${bin}/r2/$6"
-case "$5" in
-  put) mkdir -p "$(dirname "$object")" && cp "$8" "$object" ;;
-  get)
-    [ -f "$object" ] || { echo "key does not exist" >&2; exit 1; }
-    cp "$object" "$8"
-    ;;
-  delete) rm -f "$object" ;;
-esac
-`,
-    );
-    chmodSync(join(bin, "npx"), 0o755);
     const run = (script: string, args: readonly string[], env: Record<string, string>) => {
       writeFileSync(log, "");
       const { status, stdout } = spawnSync(
         process.execPath,
-        [fileURLToPath(new URL(`../scripts/${script}`, import.meta.url)), ...args],
+        [
+          "--import",
+          fakeWrangler,
+          fileURLToPath(new URL(`../scripts/${script}`, import.meta.url)),
+          ...args,
+        ],
         {
           encoding: "utf8",
           env: {
-            PATH: `${bin}:${process.env.PATH}`,
+            FAKE_BUCKET: bin,
             CLOUDFLARE_API_TOKEN: "token",
             CLOUDFLARE_ACCOUNT_ID: "account",
             WAVE_UPDATE_CHANNEL: "ti",
@@ -1395,7 +1383,7 @@ esac
       const { output, calls } = bucket().publishScript("1.0.0-ti", key);
       assert.match(output, /Published update/);
       assert.match(calls, /latest\.json key=none/);
-      assert.doesNotMatch(calls, /PRIVATE KEY/);
+      assert.doesNotMatch(calls, /key=present/);
     });
   });
 
@@ -1427,7 +1415,7 @@ esac
       const { status, calls } = r2.run("promote.ts", [], { ...key, ...withRecord(r2) });
       assert.equal(status, 0);
       assert.match(calls, /latest\.json key=none/);
-      assert.doesNotMatch(calls, /PRIVATE KEY/);
+      assert.doesNotMatch(calls, /key=present/);
 
       const { updateId } = JSON.parse(r2.stored(latestKey("ti", "native-a")));
       const { id, extra, signed } = JSON.parse(r2.stored(updateKey("ti", "native-a", updateId)));
@@ -1622,22 +1610,21 @@ describe("publish-apk.ts", () => {
   const run = (env: Record<string, string>) => {
     const bin = mkdtempSync(join(tmpdir(), "wave-npx-apk-"));
     const log = join(bin, "calls.log");
-    const uploaded = join(bin, "uploaded");
+    const uploaded = join(bin, "r2/wave-updates/apks/ti/latest.json");
     writeFileSync(log, "");
-    writeFileSync(
-      join(bin, "npx"),
-      `#!/bin/sh\necho "$5 $6 key=\${UPDATES_SIGNING_KEY:-none}" >> "${log}"\ncp "$8" "${uploaded}"\n`,
-    );
-    chmodSync(join(bin, "npx"), 0o755);
     const apkPath = join(bin, "wave.apk");
     writeFileSync(apkPath, "the APK's bytes");
     const { status, stdout } = spawnSync(
       process.execPath,
-      [fileURLToPath(new URL("../scripts/publish-apk.ts", import.meta.url))],
+      [
+        "--import",
+        fakeWrangler,
+        fileURLToPath(new URL("../scripts/publish-apk.ts", import.meta.url)),
+      ],
       {
         encoding: "utf8",
         env: {
-          PATH: `${bin}:${process.env.PATH}`,
+          FAKE_BUCKET: bin,
           CLOUDFLARE_API_TOKEN: "token",
           CLOUDFLARE_ACCOUNT_ID: "account",
           WAVE_UPDATE_CHANNEL: "ti",

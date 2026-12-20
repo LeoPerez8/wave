@@ -1,6 +1,4 @@
-// R2 from CI, through wrangler: the jobs that use it run from a sparse checkout with no install,
-// so it comes through npx. Env: CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID.
-// wrangler comes from the registry at run time and needs no signing key: it gets none in its env.
+// R2 from CI uses the workspace's frozen Wrangler install. Never pass signing keys to it.
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -8,13 +6,12 @@ import { join } from "node:path";
 import type { DesktopBucket } from "../src/desktopPublish.ts";
 
 const BUCKET = "wave-updates";
+const cli = join(import.meta.dirname, "../node_modules/wrangler/bin/wrangler.js");
 
 const wrangler = (...args: readonly string[]) => {
   const { UPDATES_SIGNING_KEY: _, WAVE_DESKTOP_UPDATE_SIGNING_KEY: _desktop, ...env } = process.env;
-  // On Windows npx is a .cmd, which only a shell runs; the owner runs the cleanup from there.
-  return execFileSync("npx", ["--yes", "wrangler@4", "r2", "object", ...args, "--remote"], {
+  return execFileSync(process.execPath, [cli, "r2", "object", ...args, "--remote"], {
     env,
-    shell: process.platform === "win32",
     stdio: ["ignore", "ignore", "pipe"],
     encoding: "utf8",
     windowsHide: true,

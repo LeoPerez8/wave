@@ -13,7 +13,7 @@
 import { type Client, createClient } from "@libsql/client";
 import { SYNC_LIMITS } from "../src/limits.ts";
 import { migrate } from "../src/migrations.ts";
-import { credential } from "./credential.ts";
+import { credential, databaseConfig } from "./credential.ts";
 
 /** How many accounts [db] holds; none when it has no accounts table yet. Only reads. */
 const accountCount = async (db: Client): Promise<number> => {
@@ -30,8 +30,7 @@ if (url === undefined) {
   console.error("Set TURSO_DATABASE_URL (and TURSO_AUTH_TOKEN for Turso) to migrate.");
   process.exit(1);
 }
-const authToken = credential("TURSO_AUTH_TOKEN", "TURSO_DB_TOKEN");
-const db = createClient({ url, ...(authToken === undefined ? {} : { authToken }) });
+const db = createClient(databaseConfig(url));
 try {
   const accounts = await accountCount(db);
   if (accounts > SYNC_LIMITS.maxAccounts) {
