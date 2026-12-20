@@ -1,7 +1,5 @@
-// Local days around a daylight-saving change: New York moved its clocks on 8 March 2026.
-process.env.TZ = "America/New_York";
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test as nodeTest } from "node:test";
 
 import { en } from "./catalogueEn.ts";
 import { ptBR } from "./cataloguePtBr.ts";
@@ -22,6 +20,7 @@ import {
   type MadeForYouPlaylist,
   type ThrowbackPlay,
 } from "./index.ts";
+import { inZone, zoned } from "./testZone.ts";
 
 interface Song {
   readonly id: number;
@@ -32,8 +31,14 @@ interface Video {
   readonly videoId: string;
 }
 
+// Local days around a daylight-saving change: New York moved its clocks on 8 March 2026.
+const NEW_YORK = "America/New_York";
+// Register here so node:test attributes the timing to this file.
+const test = (name: string, run: () => void | Promise<void>) =>
+  nodeTest(name, inZone(NEW_YORK, run));
+
 const at = (year: number, month: number, day: number, hour = 0, minute = 0) =>
-  new Date(year, month - 1, day, hour, minute).getTime();
+  zoned(NEW_YORK, () => new Date(year, month - 1, day, hour, minute).getTime());
 
 const NOW = at(2026, 12, 19, 15);
 /** Every Library song the tests play: added long ago, newer ids added later. */
