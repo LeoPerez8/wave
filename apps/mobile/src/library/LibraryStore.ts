@@ -460,6 +460,14 @@ import {
   type VideoEntry,
 } from "@wave/client/db/videoOriginals";
 import {
+  markEntriesVideoGone,
+  replaceGoneEntry,
+  searchEntriesAgain,
+  selectPlaylistHealthRows,
+  unmarkEntriesVideoGone,
+  type PlaylistHealthWritten,
+} from "@wave/client/db/playlistHealth";
+import {
   addFavoritesWithoutFile,
   removeFavoritesWithoutFile,
   selectFavoritesWithoutFile,
@@ -854,6 +862,29 @@ export class LibraryStore extends Context.Service<
       syncId: string,
       ytSong: string,
     ) => Effect.Effect<EntrySwapsWritten, LibraryStoreError>;
+    /** Every live playlist entry, as Library Health's Playlists section counts it. */
+    readonly listPlaylistHealthRows: Effect.Effect<
+      ReturnType<typeof selectPlaylistHealthRows>,
+      LibraryStoreError
+    >;
+    /** YouTube said [videoId] is gone: the entries holding it are marked so, stamped to sync. */
+    readonly markVideoGone: (
+      videoId: string,
+    ) => Effect.Effect<PlaylistHealthWritten, LibraryStoreError>;
+    /** [videoId] played after all: the entries holding it lose the gone mark. */
+    readonly unmarkVideoGone: (
+      videoId: string,
+    ) => Effect.Effect<PlaylistHealthWritten, LibraryStoreError>;
+    /** Search Again: the entries [itemIds] an import couldn't find are unsearched again. */
+    readonly searchEntriesAgain: (
+      itemIds: readonly number[],
+    ) => Effect.Effect<PlaylistHealthWritten, LibraryStoreError>;
+    /** Find: the entry [itemId], still holding [from], holds [song] in its place. */
+    readonly replaceGoneEntry: (
+      itemId: number,
+      from: string,
+      song: YtAlbumSong,
+    ) => Effect.Effect<PlaylistHealthWritten, LibraryStoreError>;
     /** The plays, star and playlists of the Tracks [ids]: a duplicate's copies. */
     readonly duplicateCopyDetails: (
       ids: readonly number[],
@@ -2663,6 +2694,26 @@ const make = Effect.gen(function* () {
     undoEntrySwap: (syncId, ytSong) =>
       writeAttempt("undo an entry's swap", () =>
         undoEntrySwapWrite(db, syncId, ytSong, Date.now()),
+      ),
+
+    listPlaylistHealthRows: attempt("count playlist health", (db) => selectPlaylistHealthRows(db)),
+
+    markVideoGone: (videoId) =>
+      writeAttempt("mark a gone video's entries", () =>
+        markEntriesVideoGone(db, videoId, Date.now()),
+      ),
+
+    unmarkVideoGone: (videoId) =>
+      writeAttempt("unmark a video's entries", () =>
+        unmarkEntriesVideoGone(db, videoId, Date.now()),
+      ),
+
+    searchEntriesAgain: (itemIds) =>
+      writeAttempt("search entries again", () => searchEntriesAgain(db, itemIds, Date.now())),
+
+    replaceGoneEntry: (itemId, from, song) =>
+      writeAttempt("find another version", () =>
+        replaceGoneEntry(db, itemId, from, song, Date.now()),
       ),
 
     duplicateCopyDetails: (ids) =>

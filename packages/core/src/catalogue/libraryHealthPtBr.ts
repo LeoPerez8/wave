@@ -85,6 +85,54 @@ export const libraryHealthPtBr: typeof libraryHealthEn = {
     `${count(n)} ${plural("pt-BR", n, { one: "duplicada resolvida", other: "duplicadas resolvidas" })} · ${size} liberados`,
   nothingDeleted: "Nenhum arquivo foi apagado",
   marksFull: "O Wave não consegue guardar mais músicas deixadas como estão.",
+  playlists: {
+    title: "Playlists",
+    line: (entries, playlists) =>
+      `${songs(entries)} em ${count(playlists)} ${plural("pt-BR", playlists, { one: "playlist", other: "playlists" })}`,
+    problems: {
+      notFound: "Não encontradas",
+      unavailable: "Indisponíveis",
+      repeated: "Repetidas",
+      onlineOnly: "Só tocam online",
+    },
+    sources: {
+      searchAgain: "Buscar de novo ou tirar",
+      otherVersion: "Buscar outra versão",
+      keepOne: "Manter uma",
+      download: (size) => `Baixar · cerca de ${size}`,
+      none: "Nenhuma",
+      ytMusicOff: "YT Music desligado",
+    },
+    actions: {
+      searchAgain: "Buscar",
+      find: "Buscar",
+      see: "Ver",
+      download: "Baixar",
+    },
+    entryLine: (artist, playlist) => `${artist} · ${playlist}`,
+    remove: "Tirar",
+    removeFor: (title, playlist) => `Tirar “${title}” de ${playlist}`,
+    searchAllAgain: (n) => `Buscar ${count(n)} de novo`,
+    findAll: (n) => `Buscar ${count(n)}`,
+    listLine: {
+      notFound: (n) =>
+        `${songs(n)} não ${plural("pt-BR", n, { one: "encontrada", other: "encontradas" })} online`,
+      unavailable: (n) => `${songs(n)} cujo vídeo saiu do YouTube`,
+      repeated: (n) =>
+        `${count(n)} ${plural("pt-BR", n, { one: "música", other: "músicas" })} mais de uma vez na mesma playlist`,
+      onlineOnly: (n, playlists) =>
+        `${songs(n)} em ${count(playlists)} ${plural("pt-BR", playlists, { one: "playlist", other: "playlists" })}`,
+    },
+    repeatedLine: (times, playlist) => `${count(times)} vezes em ${playlist}`,
+    keepOne: "Manter uma",
+    keepOneFor: (title, playlist) => `Manter uma “${title}” em ${playlist}`,
+    keepOneInAll: "Manter uma em todas",
+    repeatsRemoved: (n) =>
+      `${count(n)} ${plural("pt-BR", n, { one: "repetição tirada", other: "repetições tiradas" })}`,
+    playlistLine: (n, size) => `${songs(n)} · cerca de ${size}`,
+    downloadFor: (playlist) => `Baixar ${playlist}`,
+    downloadAll: (size) => `Baixar todas · cerca de ${size}`,
+  },
   videos: {
     listLine: (n) =>
       `${count(n)} ${plural("pt-BR", n, { one: "videoclipe", other: "videoclipes" })} · original encontrada`,

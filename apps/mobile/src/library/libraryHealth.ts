@@ -58,6 +58,7 @@ import { healthMarks as marks } from "./healthMarks";
 import { onLibraryChange, onScanFinished } from "./libraryChanges";
 import { scanState } from "./LibraryScan";
 import { LibraryStore } from "./LibraryStore";
+import { followPlaylistHealth } from "./playlistHealth";
 import { appRuntime } from "./runtime";
 import { runVideoSwap, type LandedOriginal, type SwapVideo } from "./videoSwapRun";
 
@@ -433,6 +434,8 @@ export const followLibraryHealth = (): void => {
   onFixSongsRunEnd((end) => void runEnded(end));
   marks.onPulled(marksPulled);
   if (!scanning()) void countWhenFree("startup", countDue);
+  // The Playlists section keeps its own count, after playlist changes (#2482).
+  followPlaylistHealth();
 };
 
 /**

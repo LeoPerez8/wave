@@ -241,6 +241,13 @@ its entries that hold a music video stand in, each as if swapped for its origina
 Library music video, so its first three songs stand in, each with an original found 23 s
 shorter. A swap's download lands as a song the snapshot already holds, and the canvas answers
 Android's trash request.
+The Playlists section's states (`library-health-v2-playlists`, `-v2-offline`,
+`-v2-yt-music-off`, `-v2-in-order`, `-not-found`, `-unavailable`, `-repeated`, `-repeated-kept`,
+`-online-only`) count the snapshot's playlists and mark what they don't hold on the section's
+store: three YT Music entries not found, two whose video left YouTube, and two Library songs
+held twice. A recount after the launch scan is undone; Remove and Keep One land.
+`library-health-v2` sets both at once with the swaps: Music Videos among the Library's rows,
+then Playlists and Swapped for You.
 
 Main-screen entries are defined in `src/canvas/screenScenarios.ts` and included in that same
 registry. Open them with `?state=<name>`:

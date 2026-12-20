@@ -1,0 +1,201 @@
+/**
+ * Library Health's Playlists section (docs/spec.md, Library Health › Playlists): every live
+ * playlist entry as the section counts it, and the writes behind its buttons. Core decides what
+ * each entry counts as and what each write holds (`playlistHealthEntry`, `markVideoGone`,
+ * `searchAgainSong`, `otherVersionOf`); this reads and writes. Every write is an entry change,
+ * stamped so the Wave account carries it to the other phones, collaborative playlists included.
+ */
+import {
+  markVideoGone,
+  searchAgainSong,
+  unmarkVideoGone,
+  writePlaylistEntrySong,
+  type YtAlbumSong,
+} from "@wave/core";
+import { and, asc, eq, inArray, ne, sql } from "drizzle-orm";
+
+import type { LibraryDatabase } from "./database.ts";
+import * as schema from "./schema.ts";
+import { stamped } from "./sync.ts";
+import { rewriteEntries } from "./videoOriginals.ts";
+
+const { playlistItems, playlists, tracks } = schema;
+
+/** Live entries (not removed) of live playlists (not deleted). */
+const liveEntry = and(eq(playlistItems.deleted, false), eq(playlists.deleted, false));
+
+/**
+ * Every live playlist entry as the Playlists section counts it (Core's `playlistHealthEntry`):
+ * its playlist, its Library track or stored song, in each playlist's order. Removed entries and
+ * deleted playlists are left out.
+ */
+export const selectPlaylistHealthRows = (db: LibraryDatabase) =>
+  db
+    .select({
+      id: playlistItems.id,
+      syncId: playlistItems.syncId,
+      playlistId: playlistItems.playlistId,
+      playlistName: playlists.name,
+      trackId: playlistItems.trackId,
+      ytSong: playlistItems.ytSong,
+      title: tracks.title,
+      artist: tracks.artistCredit,
+      durationMs: tracks.durationMs,
+    })
+    .from(playlistItems)
+    .innerJoin(playlists, eq(playlistItems.playlistId, playlists.id))
+    .leftJoin(tracks, eq(playlistItems.trackId, tracks.id))
+    .where(and(liveEntry, sql`${playlistItems.removedAt} IS NULL`))
+    .orderBy(asc(playlistItems.playlistId), asc(playlistItems.orderKey), asc(playlistItems.syncId))
+    .all();
+
+/** What a write changed: how many entries, and their playlists. */
+export interface PlaylistHealthWritten {
+  readonly changed: number;
+  readonly playlistIds: readonly number[];
+}
+
+/** [writes]' entries rewritten where they still hold what was read (`rewriteEntries`). */
+const rewrite = (
+  db: LibraryDatabase,
+  writes: readonly {
+    readonly itemId: number;
+    readonly from: string;
+    readonly ytSong: string;
+    readonly takes?: YtAlbumSong;
+  }[],
+  now: number,
+): PlaylistHealthWritten => {
+  const { swapped, playlistIds } = rewriteEntries(
+    db,
+    writes.map((write) => ({ ...write, takes: write.takes ?? null })),
+    now,
+  );
+  return { changed: swapped, playlistIds };
+};
+
+/** The live entries of live playlists holding the YT Music video [videoId], with their stored song. */
+const entriesHolding = (db: LibraryDatabase, videoId: string) =>
+  db
+    .select({ itemId: playlistItems.id, ytSong: sql<string>`${playlistItems.ytSong}` })
+    .from(playlistItems)
+    .innerJoin(playlists, eq(playlistItems.playlistId, playlists.id))
+    .where(and(liveEntry, sql`${schema.videoIdIn(playlistItems.ytSong)} = ${videoId}`))
+    .all();
+
+/**
+ * YouTube answered that [videoId] is gone (while playing or downloading it): every live entry
+ * holding it is marked so at [now] (Core's `markVideoGone`), and shows under Unavailable.
+ */
+export const markEntriesVideoGone = (
+  db: LibraryDatabase,
+  videoId: string,
+  now: number,
+): PlaylistHealthWritten =>
+  rewrite(
+    db,
+    entriesHolding(db, videoId).flatMap(({ itemId, ytSong }) => {
+      const marked = markVideoGone(ytSong, now);
+      return marked === null ? [] : [{ itemId, from: ytSong, ytSong: marked }];
+    }),
+    now,
+  );
+
+/** [videoId] played after all: the entries holding it lose the mark that it's gone. */
+export const unmarkEntriesVideoGone = (
+  db: LibraryDatabase,
+  videoId: string,
+  now: number,
+): PlaylistHealthWritten =>
+  rewrite(
+    db,
+    entriesHolding(db, videoId).flatMap(({ itemId, ytSong }) => {
+      const unmarked = unmarkVideoGone(ytSong);
+      return unmarked === null ? [] : [{ itemId, from: ytSong, ytSong: unmarked }];
+    }),
+    now,
+  );
+
+/**
+ * Search Again on the entries [itemIds] an import couldn't find: each becomes unsearched again,
+ * as its source listed it (Core's `searchAgainSong`), for the background fill to search.
+ */
+export const searchEntriesAgain = (
+  db: LibraryDatabase,
+  itemIds: readonly number[],
+  now: number,
+): PlaylistHealthWritten => {
+  if (itemIds.length === 0) return { changed: 0, playlistIds: [] };
+  const rows = db
+    .select({ itemId: playlistItems.id, ytSong: sql<string>`${playlistItems.ytSong}` })
+    .from(playlistItems)
+    .where(
+      and(
+        inArray(playlistItems.id, [...itemIds]),
+        eq(playlistItems.deleted, false),
+        sql`${playlistItems.ytSong} IS NOT NULL`,
+      ),
+    )
+    .all();
+  return rewrite(
+    db,
+    rows.flatMap(({ itemId, ytSong }) => {
+      const again = searchAgainSong(ytSong);
+      return again === null ? [] : [{ itemId, from: ytSong, ytSong: again }];
+    }),
+    now,
+  );
+};
+
+/**
+ * Find found [song], another version of the recording the entry [itemId] held, whose video is
+ * gone ([from], its stored song when read): the entry holds it in its place from now on, which
+ * drops the mark. Where its playlist holds that song already, the entry is removed instead, as
+ * Try Again does: a playlist never holds a song twice. Nothing changes when the entry changed
+ * since it was read.
+ */
+export const replaceGoneEntry = (
+  db: LibraryDatabase,
+  itemId: number,
+  from: string,
+  song: YtAlbumSong,
+  now: number,
+): PlaylistHealthWritten => {
+  const entry = db
+    .select({ playlistId: playlistItems.playlistId })
+    .from(playlistItems)
+    .where(
+      and(
+        eq(playlistItems.id, itemId),
+        eq(playlistItems.deleted, false),
+        eq(playlistItems.ytSong, from),
+      ),
+    )
+    .get();
+  if (entry === undefined) return { changed: 0, playlistIds: [] };
+  const held = db
+    .select({ id: playlistItems.id })
+    .from(playlistItems)
+    .where(
+      and(
+        eq(playlistItems.playlistId, entry.playlistId),
+        eq(playlistItems.deleted, false),
+        ne(playlistItems.id, itemId),
+        sql`${schema.videoIdIn(playlistItems.ytSong)} = ${song.videoId}`,
+      ),
+    )
+    .get();
+  if (held === undefined) {
+    // The entry's song is the one found: it streams its video from now on (#2475).
+    const ytSong = writePlaylistEntrySong({ source: "stream", song });
+    return rewrite(db, [{ itemId, from, ytSong, takes: song }], now);
+  }
+  return db.transaction((tx) => {
+    tx.update(playlistItems)
+      .set({ deleted: true, ...stamped(playlistItems, now) })
+      .where(eq(playlistItems.id, itemId))
+      .run();
+    tx.update(playlists).set({ updatedAt: now }).where(eq(playlists.id, entry.playlistId)).run();
+    return { changed: 1, playlistIds: [entry.playlistId] };
+  });
+};
