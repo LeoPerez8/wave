@@ -19,7 +19,7 @@ const hit = (id: number, title = `Song ${id}`, artist = "Artist"): GeniusLyricsH
 test("Genius lyric results omit the songs a Lyrics row shows and keep the first page bounded", () => {
   const hits = [hit(1, "Halo", "Beyonce"), ...Array.from({ length: 25 }, (_, i) => hit(i + 2))];
   const unique = uniqueGeniusLyricsHits(hits, [
-    { title: "HALO (Live)", artist: "Beyonce", album: "Album", durationMs: 0 },
+    { title: "HALO", artist: "Beyonce", album: "Album", durationMs: 0 },
   ]);
   assert.equal(
     unique.some((item) => item.id === 1),

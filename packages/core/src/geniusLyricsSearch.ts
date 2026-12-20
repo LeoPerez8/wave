@@ -1,5 +1,6 @@
 /** Genius's role in Search's Lyrics section (ticket #1097). */
 
+import { songVersionsOf } from "./songVersion.ts";
 import type { GeniusLyricsHit } from "./genius.ts";
 import { isSameSong, titleName, type SongLookup } from "./lyricsAndGenre.ts";
 import { isLyricPhraseQuery } from "./titleArtistQuery.ts";
@@ -27,17 +28,18 @@ export const geniusLyricsSearchRequest = (
   return { query: trimmed, delayMs: GENIUS_LYRICS_SEARCH_DELAY_MS };
 };
 
-/**
- * Genius's [hits] without the songs Search's Lyrics rows already show ([shown]). A song shown only in
- * Songs, Library or streamed, keeps its Genius hit (#1111, #1115).
- */
+// titleName removes notes, including "(Live)". Keep marked versions distinct.
+const recordingKey = (title: string, artist: string) =>
+  JSON.stringify([titleName(title), songVersionsOf({ title, artists: [artist] })]);
+
+/** Omit recordings already represented by a song or lyric result. */
 export const uniqueGeniusLyricsHits = (
   hits: readonly GeniusLyricsHit[],
   shown: readonly SongLookup[],
 ): GeniusLyricsHit[] => {
   const shownByTitle = new Map<string, SongLookup[]>();
   for (const song of shown) {
-    const title = titleName(song.title);
+    const title = recordingKey(song.title, song.artist);
     const matches = shownByTitle.get(title) ?? [];
     matches.push(song);
     shownByTitle.set(title, matches);
@@ -46,7 +48,7 @@ export const uniqueGeniusLyricsHits = (
     .filter(
       (hit) =>
         !shownByTitle
-          .get(titleName(hit.title))
+          .get(recordingKey(hit.title, hit.artist))
           ?.some(
             (song) =>
               isSameSong(song, hit.title, hit.artist) || isSameSong(song, hit.title, hit.credit),

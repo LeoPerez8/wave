@@ -73,7 +73,10 @@ const keyExtractor = (row: ResultRow): string => row.key;
 const itemType = (row: ResultRow): ResultRow["type"] => row.type;
 /** A row's fixed height at [fontScale]; notes size to their text. */
 const itemSize = (row: ResultRow, fontScale: number): number | undefined =>
-  row.type === "note" || row.type === "capped" || row.type === "geniusState"
+  (row.type === "lyric" && row.lead) ||
+  row.type === "note" ||
+  row.type === "capped" ||
+  row.type === "geniusState"
     ? undefined
     : row.type === "lyric" || row.type === "geniusLyric"
       ? lyricRowHeight(fontScale)
@@ -81,7 +84,7 @@ const itemSize = (row: ResultRow, fontScale: number): number | undefined =>
 
 /** A song result as a song card's row: its 4dp cover, "Song · " before its artist. */
 const SONG_CARD = { leading: { kind: "cover" }, kindLine: true } as const;
-/** The lone song shown once as the top result (#2372): a large cover, its title on three lines. */
+/** The song shown once as the top result (#2372): a large cover, its title on three lines. */
 const LEAD_CARD = { leading: { kind: "lead" }, kindLine: true } as const;
 
 const songEntry = (row: ResultRow): SongListEntry | null => {
@@ -208,6 +211,7 @@ const ResultSlot = memo(
       case "lyric":
         return (
           <LyricResultRow
+            lead={item.lead === true}
             hit={item.hit}
             selecting={selecting}
             onPress={tap}

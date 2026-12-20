@@ -70,11 +70,14 @@ const snippetBudget = (width: number, fontScale: number, time: string | null): n
 /** A Library or saved streamed song whose lyrics hold the query, its matched words marked. */
 export function LyricResultRow({
   hit,
+  lead = false,
   selecting,
   onPress,
   onPlayFrom,
 }: {
   hit: LocalLyricsHit;
+  /** The large song card directly above already gives the artwork and credit. */
+  lead?: boolean;
   /** Song results are being selected: this row takes no taps meanwhile. */
   selecting: boolean;
   /** The row's tap (`tapResultRow`): it plays the song. */
@@ -103,7 +106,11 @@ export function LyricResultRow({
   let cursor = lyricSnippetStart(
     hit.line,
     hit.ranges,
-    snippetBudget(width, fontScale, timeMs === null ? null : formatDuration(timeMs)),
+    snippetBudget(
+      lead ? width + CELL * 6.5 : width,
+      fontScale,
+      timeMs === null ? null : formatDuration(timeMs),
+    ),
   );
   if (cursor > 0) parts.push({ text: "… ", highlighted: false });
   for (const range of hit.ranges) {
@@ -113,7 +120,9 @@ export function LyricResultRow({
     cursor = range.end;
   }
   if (cursor < hit.line.length) parts.push({ text: hit.line.slice(cursor), highlighted: false });
-  const height = lyricRowHeight(fontScale);
+  const height = lead
+    ? Math.max(CELL * 6, FOOTNOTE_SIZE * fontScale * 1.5)
+    : lyricRowHeight(fontScale);
   return (
     // The time is a button of its own beside the row, so TalkBack reaches both.
     <View className="flex-row items-center" style={{ height }}>
@@ -125,12 +134,16 @@ export function LyricResultRow({
         onPress={selecting ? ignore : onPress}
         onLongPress={selecting ? ignore : () => openMixedSongActions(song)}
       >
-        <Artwork uri={artwork} size={CELL * 5} radius={RADIUS.row} />
+        {!lead && <Artwork uri={artwork} size={CELL * 5} radius={RADIUS.row} />}
         <View className="flex-1">
-          <VersionTitle title={title} line={titleLine} />
-          <Text numberOfLines={1} variant="footnote" tone="secondary">
-            {artist}
-          </Text>
+          {!lead && (
+            <>
+              <VersionTitle title={title} line={titleLine} />
+              <Text numberOfLines={1} variant="footnote" tone="secondary">
+                {artist}
+              </Text>
+            </>
+          )}
           <Text numberOfLines={1} variant="footnote" tone="secondary">
             {parts.map((part, index) => (
               <Text key={index} variant="footnote" tone={part.highlighted ? "accent" : "secondary"}>

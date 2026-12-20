@@ -43,15 +43,14 @@ hooks.deregister();
 const song = { id: 1, title: "Song", artist: "Artist" } as unknown as SongRow;
 const other = { id: 2, title: "Other", artist: "Artist" } as unknown as SongRow;
 const SONGS = [song, other];
-const NO_SKIPS = new Set<number>();
 
 type Shown = ReturnType<typeof useLocalLyricsSearch>;
-const mount = async (query: string, skipIds: ReadonlySet<number> = NO_SKIPS) => {
-  let shown: Shown = { hits: [], submit: () => {} };
+const mount = async (query: string) => {
+  let shown: Shown = { current: false, hits: [], submit: () => {} };
   let renders = 0;
-  function Lyrics(props: { query: string; skipIds: ReadonlySet<number> }) {
+  function Lyrics(props: { query: string }) {
     renders++;
-    const value = useLocalLyricsSearch(props.query, SONGS, props.skipIds);
+    const value = useLocalLyricsSearch(props.query, SONGS);
     useLayoutEffect(() => {
       shown = value;
     });
@@ -59,14 +58,13 @@ const mount = async (query: string, skipIds: ReadonlySet<number> = NO_SKIPS) => 
   }
   let renderer: ReturnType<typeof create> | undefined;
   await act(async () => {
-    renderer = create(createElement(Lyrics, { query, skipIds }));
+    renderer = create(createElement(Lyrics, { query }));
   });
   return {
     lines: () => shown.hits.map((hit) => hit.line),
     renders: () => renders,
     submit: (q: string) => act(async () => shown.submit(q)),
-    update: (q: string, skips: ReadonlySet<number> = NO_SKIPS) =>
-      act(async () => renderer?.update(createElement(Lyrics, { query: q, skipIds: skips }))),
+    update: (q: string) => act(async () => renderer?.update(createElement(Lyrics, { query: q }))),
     unmount: () => act(() => renderer?.unmount()),
   };
 };
@@ -97,7 +95,7 @@ test("the last answer stays while a newer query waits, and a stale one is droppe
   }
 });
 
-test("what Songs shows changing reads nothing again", async (t) => {
+test("rendering the same query preserves every match without another read", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   io.reads.length = 0;
   io.answerWith(() =>
@@ -110,8 +108,8 @@ test("what Songs shows changing reads nothing again", async (t) => {
   try {
     await view.submit("love");
     assert.deepEqual(view.lines(), ["I love you", "love is all"]);
-    await view.update("love", new Set([1]));
-    assert.deepEqual(view.lines(), ["love is all"]);
+    await view.update("love");
+    assert.deepEqual(view.lines(), ["I love you", "love is all"]);
     assert.deepEqual(io.reads, ["love"]);
   } finally {
     await view.unmount();
