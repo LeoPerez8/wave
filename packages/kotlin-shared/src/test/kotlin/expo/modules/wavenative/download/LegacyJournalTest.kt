@@ -1,0 +1,53 @@
+﻿package expo.modules.wavenative.download
+
+import java.io.File
+import java.nio.file.Files
+import expo.modules.wavenative.files.FileDigest
+import org.junit.Assert.*
+import org.junit.Test
+
+class LegacyJournalTest {
+  @Test fun openingTwiceKeepsPublishedAudioAndNeverRestartsCancelledWork() {
+    val folder = Files.createTempDirectory("legacy-jobs").toFile()
+    try {
+      val journal = File(folder, "jobs")
+      writeLegacyJournal(journal)
+      repeat(2) {
+        val jobs = DurableDownloads(journal).snapshot().associateBy { it["id"] }
+        assertFalse(jobs.containsKey("cancelled"))
+        assertEquals("failed", jobs["failed"]?.get("phase"))
+        assertEquals("youtube", jobs["fallback"]?.get("source"))
+        assertEquals("old audio", File(folder, "7.mp3").readText())
+        assertEquals("new audio", File(folder, "8.mp3").readText())
+      }
+    } finally { folder.deleteRecursively() }
+  }
+}
+
+/** Synthetic v1.97.1-ti journal shared by the Android and desktop engines. Never starts a worker. */
+internal fun writeLegacyJournal(journal: File) {
+  fun job(id: String, phase: String, source: String = "soulseek") = linkedMapOf<String, Any?>(
+    "id" to id, "phase" to phase, "source" to source, "generation" to 1L,
+    "song" to mapOf("videoId" to id, "title" to "Recording", "durationMs" to 12_000L),
+  )
+  fun publishing(track: Int, moved: Boolean): Map<String, Any?> {
+    val target = File(journal.parentFile, "$track.mp3").apply { writeText("old audio") }
+    val part = DownloadFiles.partFileFor(target, "upgrade-$track").apply { writeText("new audio") }
+    val digest = part.inputStream().use { FileDigest.of(it) }
+    if (moved) Files.move(part.toPath(), target.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+    return job("upgrade:$track", "publishing") + mapOf(
+      "sourcePath" to part.path, "publishSource" to part.path, "targetPath" to target.path,
+      "replaces" to target.path, "finalPath" to target.path, "digest" to digest,
+    )
+  }
+  val partial = File(journal.parentFile, "fallback.part.m4a").apply { writeText("partial") }
+  val jobs = listOf(
+    job("ordinary", "queued"), job("failed", "failed") + ("reason" to "noResults"),
+    job("cancelled", "cancelled"), job("done", "completed") + ("acknowledged" to true),
+    job("fallback", "transferring", "youtube") + mapOf("fellBackFrom" to "noResults", "sourcePath" to partial.path),
+    job("downgrade:5", "queued", "youtube"), job("upgrade:6", "queued"),
+    publishing(7, false), publishing(8, true),
+    job("upgrade:9", "completed") + ("saved" to mapOf("path" to File(journal.parentFile, "9.mp3").apply { writeText("saved") }.path)),
+  )
+  JournalStore(journal).write(jobs, emptyMap(), 0L)
+}
