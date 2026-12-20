@@ -943,6 +943,50 @@ describe("review fixes for Search's pills (#1812)", () => {
     integrated: true,
   });
 
+  test("an online match to a download keeps the verse and time on the lead", () => {
+    const query = "i can wait for you at the bottom";
+    const song = {
+      id: 7,
+      title: "Just Pretend",
+      artist: "Bad Omens",
+      album: "Album",
+      path: "song.mp3",
+      durationMs: 200_000,
+    } as SongRow;
+    const yt = ytNaming(streamed("mine", song.title, song.artist));
+    const hit: LocalLyricsHit = {
+      source: "library",
+      song,
+      line: query,
+      ranges: [{ start: 0, end: query.length }],
+      timeMs: 72000,
+    };
+    const show = (q: string, online: typeof yt | null) =>
+      resultRows(
+        namedSongOnTop(empty, q, online ? song : null),
+        new Set(),
+        online,
+        noPlaced,
+        null,
+        "en",
+        [hit],
+        false,
+        q,
+      );
+    for (const answer of [null, yt]) {
+      const rows = show(query, answer);
+      assert.deepEqual(
+        rows.map((row) => row.key),
+        ["heading:top", "top:song:7", "top:lyric:7"],
+      );
+      assert.equal(rows.find((row) => row.type === "lyric")?.hit.timeMs, 72000);
+    }
+    assert.deepEqual(
+      show("just pretend", yt).map((row) => row.key),
+      ["heading:top", "top:song:7"],
+    );
+  });
+
   test("a top result that isn't the Library's copy of YT Music's named song names no song", () => {
     // The copy isn't on top yet (the finder isn't ready): the query stays a lyric phrase.
     const other = librarySong(1, "Set Fire to the Rain", "Adele");
@@ -961,7 +1005,9 @@ describe("review fixes for Search's pills (#1812)", () => {
       groups: [{ kind: "song", items: [copy], total: 1 }],
     };
     const yt = ytNaming(streamed("hello", "Hello (Live at the Royal Albert Hall)", "Adele"));
-    assert.equal(namesTopSong(found, yt, "hello live at royal albert hall"), true);
+    assert.equal(namesTopSong(found, yt, "hello live at the royal albert hall"), true);
+    // A partial match from the provider alone cannot suppress a lyric search.
+    assert.equal(namesTopSong(found, yt, "hello live at royal albert hall"), false);
   });
 
   test("the Library's copy put on top joins the Songs group and its count", () => {

@@ -5,6 +5,7 @@ import {
   isAskedVersion,
   isLyricPhraseQuery,
   joinArtists,
+  queryNamesTitle,
   recordingMatches,
   namedTopSource,
   searchKindOrder,
@@ -231,7 +232,7 @@ const namedLibrarySong = (song: SongRow): NamedSong => ({
 /**
  * [results] with the Library song [query] names by its title as the top result (Core's
  * `topNamedSong`: the first original track, unless the query asks for a version; #1470, #1813).
- * [libraryCopy] is the Library's copy of the song YT Music found that the query names (its
+ * [libraryCopy] is the Library's copy of the best song YT Music found (its
  * `namedInLibrary`): on top when the Library's own songs have no original the query names, and
  * in the Songs group (and its count) when search didn't list it there. Unchanged when the query
  * names none.
@@ -280,8 +281,14 @@ const topNamedBy = (
 ): "library" | "yt" | null => {
   const top = results.top?.kind === "song" ? results.top.song : null;
   const namedInLibrary = yt?.namedInLibrary ?? null;
-  // The Library's copy of it on top (`recordingMatches`, as the Library's finder found it).
-  if (top !== null && namedInLibrary !== null && recordingMatches(top, namedInLibrary))
+  // namedInLibrary also holds the best online match for a lyric phrase (#2006).
+  // Matching the recording alone says nothing about whether the query names it.
+  if (
+    top !== null &&
+    namedInLibrary !== null &&
+    queryNamesTitle(query, namedInLibrary) &&
+    recordingMatches(top, namedInLibrary)
+  )
     return "library";
   const ytTop = yt?.top?.kind === "song" ? yt.top.song : null;
   const source = namedTopSource(query, top === null ? null : namedLibrarySong(top), ytTop);
