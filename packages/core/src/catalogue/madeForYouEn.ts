@@ -1,3 +1,17 @@
+/** A day of a Throwbacks week as its lines write it; null leaves the month or year out. */
+export interface ThrowbackDay {
+  readonly day: number;
+  /** 1 to 12. */
+  readonly month: number | null;
+  readonly year: number | null;
+}
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** "Dec 16", or "Dec 29, 2025" with a year. */
+const throwbackDay = (day: number, month: number, year: number | null = null): string =>
+  `${MONTHS[month - 1]} ${day}${year === null ? "" : `, ${year}`}`;
+
 /** Made for you: the smart playlists Wave builds on the phone (phase 1, no editor). */
 export const madeForYouEn = {
   /** What one is, under its name in its menu ("Smart playlist · 25 songs"). */
@@ -6,6 +20,12 @@ export const madeForYouEn = {
   mark: "✦",
   /** Each playlist's name, on its Home card and its page. */
   names: {
+    /**
+     * A Throwbacks step's name everywhere but its Home card ("Throwbacks · 1
+     * year ago"): the step never breaks across lines.
+     */
+    throwback: (unit: "month" | "year", count: number) =>
+      `Throwbacks · ${count}\u00a0${unit}${count === 1 ? "" : "s"}\u00a0ago`,
     releasesForYou: "New releases for you",
     globalTop: "Global top",
     forgottenFavorites: "Forgotten favorites",
@@ -27,6 +47,35 @@ export const madeForYouEn = {
     forgottenFavorites: "You've played all your favorites in the last 6 months.",
     justArrived: "Nothing new in your Library in the last 30 days.",
     neverPlayed: "You've played every song in your Library.",
+  },
+  /** Throwbacks: what the owner played most in the same week some months or years ago. */
+  throwback: {
+    /** Its Home card's second line, under the step. */
+    name: "Throwbacks",
+    /** Its Home card's title: the step ("1 year ago"), kept together. */
+    step: (unit: "month" | "year", count: number) =>
+      `${count}\u00a0${unit}${count === 1 ? "" : "s"}\u00a0ago`,
+    /**
+     * The summary under its name: its week ("Week of Dec 16–22, 2025"). The
+     * first day's month and year only when the last day's differ; a year only
+     * when it isn't this one.
+     */
+    week: ({
+      first,
+      last,
+    }: {
+      readonly first: ThrowbackDay;
+      readonly last: ThrowbackDay & { readonly month: number };
+    }) =>
+      first.month === null
+        ? `Week of ${throwbackDay(first.day, last.month)}–${last.day}${last.year === null ? "" : `, ${last.year}`}`
+        : `Week of ${throwbackDay(first.day, first.month, first.year)}–${throwbackDay(last.day, last.month, last.year)}`,
+    /** Its empty page: "You didn't play anything between Nov 14 and Nov 20." */
+    empty: (
+      first: { readonly day: number; readonly month: number | null },
+      last: { readonly day: number; readonly month: number },
+    ) =>
+      `You didn't play anything between ${throwbackDay(first.day, first.month ?? last.month)} and ${throwbackDay(last.day, last.month)}.`,
   },
   /** On the count line of one that reads the network, opened before its first answer. */
   loading: {

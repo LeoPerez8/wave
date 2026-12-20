@@ -72,6 +72,8 @@ export function SmartInPlaylists({
         <PlaylistCard
           key={playlist.id}
           name={madeForYouName(playlist.id, strings)}
+          // A tile's "Throwbacks · 1 year ago" keeps its step, what tells it from its neighbours.
+          nameMiddle
           detail={detail(playlist.songs.length)}
           paths={cardMosaic(playlist)}
           size={tile}

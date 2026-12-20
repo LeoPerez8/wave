@@ -1,13 +1,14 @@
 /**
- * Made for you (smart playlists, phase 1) on the canvas: Home's section, the pages of New releases
- * for you (loaded, loading, offline), Global top (read, waiting for its first chart, offline; the
- * chart is the canvas's stand-in, `globalChartFixture.ts`, read as Home boots with YT Music on),
- * Just arrived, Forgotten favorites and Never played, Just arrived's empty page and menu, the page
- * of a smart playlist that isn't here today, and Show in Playlists (Playlists' title card, its
- * Smart playlists card with and without YT Music, the shown ones at the top of Playlists). The
- * snapshot's songs were added when the owner's Library was, so the scenarios date some of them in
- * the last 30 days, and star some songs not played for months a year back, in the page's memory
- * only (nothing reaches the snapshot file); New releases for you's releases are made up from the
+ * Made for you (smart playlists, phase 1) on the canvas: Home's section, the pages of
+ * Throwbacks' steps, New releases for you (loaded, loading, offline), Global top (read, waiting
+ * for its first chart, offline; the chart is the canvas's stand-in, `globalChartFixture.ts`, read
+ * as Home boots with YT Music on), Just arrived, Forgotten favorites and Never played, Just
+ * arrived's empty page and menu, the page of a smart playlist that isn't here today, and Show in
+ * Playlists (Playlists' title card, its Smart playlists card with and without YT Music, the shown
+ * ones at the top of Playlists). The snapshot's songs were added when the owner's Library was, so
+ * the scenarios date some of them in the last 30 days, star some songs not played for months a
+ * year back, and play songs in some Throwbacks weeks, in the page's memory only (nothing reaches
+ * the snapshot file); New releases for you's releases are made up from the
  * snapshot's albums.
  */
 import type { SongRow } from "@wave/client";
@@ -68,6 +69,41 @@ const starForgotten = async (count: number): Promise<void> => {
     ON CONFLICT (song_id) DO UPDATE SET added_at = excluded.added_at, deleted = 0`);
   const { publishLibraryChange } = await import("@/library/libraryChanges");
   publishLibraryChange({ kind: "favorites" });
+  await pause(600);
+};
+
+/**
+ * Plays songs with covers, one per album, in the weeks of the Throwbacks steps [ids], 12 a week,
+ * the first 9 times and each next one fewer, down to 1; every other counted play inside any
+ * step's week goes first, so only these steps show.
+ */
+const playThrowbacks = async (ids: readonly string[]): Promise<void> => {
+  const { canvasDatabase } = await import("./canvasDatabase");
+  const { throwbackStepOf, throwbackWindow, throwbackWindows } = await import("@wave/core");
+  const { exec } = canvasDatabase();
+  const now = Date.now();
+  for (const week of throwbackWindows(now, 0))
+    exec(`DELETE FROM play_events WHERE counted = 1
+      AND started_at >= ${week.start} AND started_at < ${week.end}`);
+  ids.forEach((id, place) => {
+    const step = throwbackStepOf(id);
+    if (step === null) return;
+    const week = throwbackWindow(now, step);
+    exec(`WITH picks AS (
+        SELECT id, row_number() OVER (ORDER BY id) - 1 AS place FROM (
+          SELECT min(tracks.id) AS id FROM tracks
+          WHERE artwork_hash IS NOT NULL GROUP BY album_id ORDER BY album_id
+        ) WHERE id % 11 = ${(place * 4 + 1) % 11} LIMIT 12
+      ),
+      times(n) AS (SELECT 0 UNION ALL SELECT n + 1 FROM times WHERE n < 8)
+      INSERT INTO play_events (track_id, started_at, listened_ms, duration_ms, end_reason,
+        counted, source)
+      SELECT picks.id, ${week.start + 2 * DAY} + picks.place * 3600000 + times.n * 60000,
+        180000, 180000, 'completed', 1, 'phone'
+      FROM picks JOIN times ON times.n < MAX(1, 9 - picks.place)`);
+  });
+  const { publishLibraryChange } = await import("@/library/libraryChanges");
+  publishLibraryChange({ kind: "plays" });
   await pause(600);
 };
 
@@ -317,7 +353,37 @@ const scenario = (
   open: () => releaseNoticeSaid().then(open),
 });
 
+/** Three Throwbacks steps, the most recent first. */
+const THREE_STEPS = ["throwback-1m", "throwback-6m", "throwback-1y"];
+
 export const MADE_FOR_YOU_SCENARIOS: readonly UntargetedScenario[] = [
+  scenario(
+    "made-for-you-throwbacks",
+    "Home's Made for you with three Throwbacks steps first, each card titled with its step.",
+    async () => {
+      await playThrowbacks(THREE_STEPS);
+      await dateArrivals(24);
+      await starForgotten(18);
+      await madeForYouFirst();
+    },
+  ),
+  scenario(
+    "smart-throwback",
+    "Throwbacks · 1 year ago: what was played most that week, each song's plays (9×), its week.",
+    async () => {
+      await playThrowbacks(THREE_STEPS);
+      await openPage("throwback-1y");
+    },
+  ),
+  scenario(
+    "smart-throwback-empty",
+    "A Throwbacks step shown in Playlists with nothing played that week: why, with its days.",
+    async () => {
+      await playThrowbacks(THREE_STEPS);
+      await showInPlaylists(["throwback-3m"]);
+      await openPage("throwback-3m");
+    },
+  ),
   scenario(
     "made-for-you",
     "Home's Made for you: Forgotten favorites, Just arrived and Never played.",
@@ -526,7 +592,7 @@ export const MADE_FOR_YOU_SCENARIOS: readonly UntargetedScenario[] = [
     "smart-gone",
     "A smart playlist that isn't here today, opened from an old link.",
     async () => {
-      await openPage("throwback-9y");
+      await openPage("throwback-99y");
     },
   ),
 ];

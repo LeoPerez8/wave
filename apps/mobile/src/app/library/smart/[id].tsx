@@ -54,7 +54,10 @@ import type { SongListEntry } from "@/songs/songListSources";
 
 type Listed = MixedSong<NativeYtSong, SongRow>;
 
-/** A row of the page: a release's thin line (New releases for you), or a song at its place. */
+/**
+ * A row of the page: a release's thin line (New releases for you), or a song at its place, with
+ * a Throwbacks step's plays of it that week ("9×").
+ */
 type Item =
   | { readonly type: "release"; readonly key: string; readonly line: string }
   | {
@@ -62,6 +65,8 @@ type Item =
       readonly key: string;
       readonly song: Listed;
       readonly place: number;
+      /** A Throwbacks step: its counted plays that week ("9×"). */
+      readonly plays: number | undefined;
       /** Global top: its place on the chart, which leads its row. */
       readonly position: number | undefined;
     };
@@ -80,7 +85,11 @@ const listed = (entry: SmartEntry): Listed =>
  * the answer once it comes. Null when it isn't here today (or needs YT Music
  * while it's off); undefined until first read.
  */
-const useOpenedSmartPlaylist = (id: string): SmartPlaylist | null | undefined => {
+const useOpenedSmartPlaylist = (
+  id: string,
+): { readonly playlist: SmartPlaylist | null | undefined; readonly at: number } => {
+  // The moment it opened: a Throwbacks step's line names its week then.
+  const [at] = useState(Date.now);
   const all = useMadeForYou();
   const ytMusic = useYtMusicEnabled();
   // Global top with YT Music off isn't here: it has no songs to show then.
@@ -93,13 +102,14 @@ const useOpenedSmartPlaylist = (id: string): SmartPlaylist | null | undefined =>
   const [opened, keep] = useState(now);
   const waiting = opened === undefined || (opened !== null && opened.status === "loading");
   if (waiting && now !== undefined && now !== opened) keep(now);
-  return opened === undefined ? now : opened;
+  return { playlist: opened === undefined ? now : opened, at };
 };
 
 /**
  * A smart playlist of Made for you: its mosaic, name, a ✦ line saying where its
  * songs come from, the usual count line, Play and Shuffle, then its songs in
- * the rule's order. Its ⋯ at the count line's end opens its menu (Play Next,
+ * the rule's order (a Throwbacks step's with each song's plays that week,
+ * "9×"). Its ⋯ at the count line's end opens its menu (Play Next,
  * Add to Queue, Show in Playlists). Play only: no sort, no Add Songs, no edit
  * mode, no drag, no swipe to remove; a song's long press has the usual song menu, without
  * Remove from Playlist. New releases for you has a thin line before each
@@ -114,15 +124,21 @@ const useOpenedSmartPlaylist = (id: string): SmartPlaylist | null | undefined =>
 export default function SmartPlaylistScreen() {
   const { id = "" } = useLocalSearchParams<{ id: string }>();
   const { strings } = useLocalisation();
-  const playlist = useOpenedSmartPlaylist(id);
+  const { playlist, at } = useOpenedSmartPlaylist(id);
   return (
     <CompactTitleFrame title={playlist ? madeForYouName(playlist.id, strings) : undefined}>
-      <SmartPlaylistPage playlist={playlist} />
+      <SmartPlaylistPage playlist={playlist} at={at} />
     </CompactTitleFrame>
   );
 }
 
-function SmartPlaylistPage({ playlist }: { playlist: SmartPlaylist | null | undefined }) {
+function SmartPlaylistPage({
+  playlist,
+  at,
+}: {
+  playlist: SmartPlaylist | null | undefined;
+  at: number;
+}) {
   const { strings } = useLocalisation();
   useScreenContent(playlist !== undefined);
   if (playlist === undefined) return <View className="flex-1 bg-background" />;
@@ -137,22 +153,27 @@ function SmartPlaylistPage({ playlist }: { playlist: SmartPlaylist | null | unde
         />
       </View>
     );
-  return <SmartPlaylistSongs playlist={playlist} />;
+  return <SmartPlaylistSongs playlist={playlist} at={at} />;
 }
 
-/** A row's list entry: a release's line, or a song whose stream greys while it can't play. */
+/**
+ * A row's list entry: a release's line, or a song whose stream greys while it can't play, a
+ * Throwbacks step's with its plays that week.
+ */
 const songEntry = (item: Item): SongListEntry =>
   item.type === "release"
     ? { source: { kind: "discHeader", key: item.key, label: item.line } }
     : mixedSongEntry(
         item.song,
-        item.position === undefined
-          ? undefined
-          : { leading: { kind: "rankedCover", number: item.position } },
+        item.position !== undefined
+          ? { leading: { kind: "rankedCover", number: item.position } }
+          : item.plays !== undefined
+            ? { countedPlays: item.plays }
+            : undefined,
         true,
       );
 
-function SmartPlaylistSongs({ playlist }: { playlist: SmartPlaylist }) {
+function SmartPlaylistSongs({ playlist, at }: { playlist: SmartPlaylist; at: number }) {
   const { language, strings } = useLocalisation();
   const { width } = useWindowDimensions();
   const bottomInset = useChromeInset();
@@ -165,7 +186,14 @@ function SmartPlaylistSongs({ playlist }: { playlist: SmartPlaylist }) {
       playlist.songs.flatMap((entry, place): Item[] => {
         const song = listed(entry);
         const key = song.source === "library" ? `l${song.track.id}` : `s${song.song.videoId}`;
-        const row: Item = { type: "song", key, song, place, position: entry.position };
+        const row: Item = {
+          type: "song",
+          key,
+          song,
+          place,
+          plays: entry.plays,
+          position: entry.position,
+        };
         if (entry.release?.first !== true) return [row];
         return [
           {
@@ -216,7 +244,7 @@ function SmartPlaylistSongs({ playlist }: { playlist: SmartPlaylist }) {
           <Text variant="subheadline" tone="accent">
             {`${strings.madeForYou.mark} `}
           </Text>
-          {madeForYouSummary(playlist.id, strings)}
+          {madeForYouSummary(playlist.id, strings, at)}
         </Text>
         {countLine !== null && (
           <LineWithActions
@@ -255,7 +283,7 @@ function SmartPlaylistSongs({ playlist }: { playlist: SmartPlaylist }) {
         )
       ) : (
         <Text variant="body" tone="secondary">
-          {madeForYouEmpty(playlist.id, strings)}
+          {madeForYouEmpty(playlist.id, strings, at)}
         </Text>
       )}
     </View>

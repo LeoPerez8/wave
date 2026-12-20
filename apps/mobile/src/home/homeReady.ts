@@ -19,7 +19,11 @@
 import { localDay } from "@wave/core";
 
 import type { LibraryQuery } from "@/library/sharedQueries";
-import { madeForYouListeningQuery, madeForYouQuery } from "@/madeForYou/madeForYou";
+import {
+  madeForYouListeningQuery,
+  madeForYouQuery,
+  madeForYouThrowbacksQuery,
+} from "@/madeForYou/madeForYou";
 import { dontPlayExplicit } from "@/settings/dontPlayExplicit";
 
 import { fromYourLibraryQuery } from "./fromYourLibrary";
@@ -35,5 +39,6 @@ export const homeReadyQueries = (): readonly LibraryQuery<unknown>[] => {
     fromYourLibraryQuery(day),
     madeForYouQuery(day),
     madeForYouListeningQuery(day),
+    madeForYouThrowbacksQuery(day),
   ] as readonly LibraryQuery<unknown>[];
 };
