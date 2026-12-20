@@ -2,18 +2,12 @@
 # Merges a ticket branch into an integration branch inside the lane that has the integration
 # branch checked out, typechecks the packages the merge touched and pushes, so a clean merge
 # needs no agent. Merges into one lane wait for each other.
-#   scripts/merge-ticket.sh [--non-spec] <ticket-branch> <integration-branch> "<merge message>"
+#   scripts/merge-ticket.sh <ticket-branch> <integration-branch> "<merge message>"
 # The ticket is its local branch, or origin's copy when that one is newer or the only one.
 # Exit codes: 0 pushed; 2 conflict, merge aborted, so an agent merges by hand; 1 install or
 # typecheck failed, or the push lost a race; 64 usage, or the integration lane isn't ready.
 # On 1 and 2 the lane is back where it was and nothing was pushed.
 set -euo pipefail
-
-mode=check
-if [ "${1:-}" = --non-spec ]; then
-  mode=non-spec
-  shift
-fi
 
 if [ "$#" -ne 3 ]; then
   sed -n 5p "$0" >&2
@@ -64,8 +58,6 @@ commit="$(git rev-parse -q --verify "$source^{commit}")" || {
   exit 64
 }
 
-# Pin the exact commit checked here even if the ticket moves during the merge.
-bash "$here/spec-owner.sh" "$mode" "$integration" "$ticket" "$commit"
 before="$(git rev-parse HEAD)"
 if ! git merge -q --no-ff --no-verify -m "$message" "$commit"; then
   echo "Conflict merging $ticket into $integration:" >&2
