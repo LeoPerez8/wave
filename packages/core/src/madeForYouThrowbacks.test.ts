@@ -14,6 +14,8 @@ import {
   madeForYouPlaylists,
   madeForYouSongsToRead,
   madeForYouSummary,
+  smartPlaylistSwitches,
+  smartPlaylistsInPlaylists,
   throwbackWindow,
   throwbackWindows,
   type MadeForYouInputs,
@@ -155,6 +157,25 @@ test("month steps count only plays Wave recorded, year steps BlackPlayer's impor
     ["throwback-1y"],
   );
   assert.deepEqual(ids(listed[0]), [5, 4, 3, 2, 1]);
+  // Both kinds in each week: the month counts Wave's plays alone, the year both.
+  const both = throwbacks({
+    throwbacks: {
+      oldestPlayAt: at(2020, 1, 1),
+      plays: [
+        ...plays(FIVE, at(2026, 11, 18)),
+        ...plays([1], at(2026, 11, 19), 3).map((play) => ({ ...play, imported: true })),
+        ...plays(FIVE, at(2025, 12, 18)),
+        ...plays([1], at(2025, 12, 19), 3).map((play) => ({ ...play, imported: true })),
+      ],
+    },
+  });
+  assert.deepEqual(
+    both.map((playlist) => [playlist.id, playlist.songs[0]?.plays]),
+    [
+      ["throwback-1m", 1],
+      ["throwback-1y", 4],
+    ],
+  );
 });
 
 test("a step exists on a day its week has 5 distinct songs; with 4 it has no card and isn't there", () => {
@@ -183,6 +204,18 @@ test("a step switched on in Playlists stays below 5 songs, with no Home card, an
     ],
   );
   assert.ok(madeForYouHomeCards(all).every((playlist) => !playlist.id.startsWith("throwback-")));
+  // Playlists (and the car, which lists the same) keep both, each step with its own switch.
+  assert.deepEqual(
+    smartPlaylistsInPlaylists(all, shown, true).map((playlist) => playlist.id),
+    ["throwback-1m", "throwback-1y"],
+  );
+  assert.deepEqual(
+    smartPlaylistSwitches(steps, shown, true).map((row) => [row.id, row.on]),
+    [
+      ["throwback-1m", true],
+      ["throwback-1y", true],
+    ],
+  );
   // A shown step before the oldest play isn't there: its week has nothing to show, ever.
   assert.ok(!steps.some((playlist) => playlist.id === "throwback-9y"));
 });

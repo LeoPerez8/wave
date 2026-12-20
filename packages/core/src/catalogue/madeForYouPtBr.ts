@@ -10,7 +10,7 @@ const diaDaSemana = ({ day, month, year }: ThrowbackDay): string =>
 const diaNaFrase = (day: number, month: number | null): string =>
   month === null ? `${day}` : `${day} de ${MESES[month - 1]}`;
 
-/** "há 1 ano", "há 3 meses". */
+/** A step, kept together: "1 ano", "3 meses". */
 const passo = (unit: "month" | "year", count: number): string =>
   `${count}\u00a0${unit === "month" ? (count === 1 ? "mês" : "meses") : count === 1 ? "ano" : "anos"}`;
 

@@ -185,3 +185,46 @@ describe("Auto smart playlists: one that isn't here today", () => {
     assert.equal(autoSmartPlaylist(today, { kind: "playlist", id: "just-arrived" }), null);
   });
 });
+
+describe("Auto smart playlists: Throwbacks", () => {
+  const step = { kind: "smart", id: "throwback-1y" } as const satisfies AutoTrackList;
+
+  test("each step is a smart playlist of its own; a step that isn't one is not", () => {
+    assert.deepEqual(decodeAutoMediaId("smart/throwback-1y"), { type: "list", list: step });
+    assert.deepEqual(decodeAutoMediaId("smart/throwback-6m"), {
+      type: "list",
+      list: { kind: "smart", id: "throwback-6m" },
+    });
+    assert.equal(decodeAutoMediaId("smart/throwback-2m"), null);
+  });
+
+  test("a shown step lists under its full name, below 5 songs too", () => {
+    const items = autoPlaylistsTabItems({
+      smart: [{ id: "throwback-1y", songCount: 4 }, ...today],
+      shown: ["just-arrived", "throwback-1y"],
+      playlists: [],
+      ytMusic: false,
+    });
+    assert.deepEqual(
+      items.map((item) => [item.mediaId, item.title, item.subtitle]),
+      [
+        ["smart/throwback-1y", "Throwbacks · 1\u00a0year\u00a0ago", "✦ 4 songs"],
+        ["smart/just-arrived", "Just arrived", "✦ 25 songs"],
+      ],
+    );
+    assert.equal(
+      autoSmartPlaylistItem({ id: "throwback-3m", songCount: 0 }, catalogueOf("pt-BR")).title,
+      "Lembranças · há\u00a03\u00a0meses",
+    );
+  });
+
+  test("an empty step names the days of its week", () => {
+    const open = { type: "list", list: step } as const;
+    const [empty] = autoPageItems(open, 0, autoChildren(open, 0, 10)?.items ?? []);
+    assert.equal(empty?.mediaId, "smart/throwback-1y/empty");
+    assert.match(
+      empty?.title ?? "",
+      /^You didn't play anything between \w{3} \d+ and \w{3} \d+\.$/,
+    );
+  });
+});
