@@ -84,6 +84,7 @@ export function LibraryHealthDuplicates({ group }: { group: number | null }) {
             key={groupKey(g.choice)}
             group={g}
             alone={group !== null}
+            resolving={resolving}
             language={language}
           />
         ))}
@@ -111,7 +112,7 @@ export function LibraryHealthDuplicates({ group }: { group: number | null }) {
   );
 }
 
-/** A group's key: its first file, which the choice of who stays is kept under. */
+/** A group's key (Core's `duplicateGroupKey`), which the choice of who stays is kept under. */
 const groupKey = (choice: DuplicateChoice<HealthCopy>): number =>
   duplicateGroupKey([choice.keep.id, ...choice.drop.map((d) => d.copy.id)]);
 
@@ -122,10 +123,13 @@ const groupKey = (choice: DuplicateChoice<HealthCopy>): number =>
 function DuplicateGroupRows({
   group,
   alone,
+  resolving,
   language,
 }: {
   group: Group;
   alone: boolean;
+  /** A Keep the Best under way: who stays can't change meanwhile. */
+  resolving: boolean;
   language: ReturnType<typeof useLocalisation>["language"];
 }) {
   const { strings } = useLocalisation();
@@ -172,9 +176,9 @@ function DuplicateGroupRows({
           <Press
             key={copy.id}
             accessibilityRole="button"
-            accessibilityState={{ selected: stays, disabled: stays }}
+            accessibilityState={{ selected: stays, disabled: stays || resolving }}
             accessibilityHint={stays ? undefined : h.keepThisInstead}
-            disabled={stays}
+            disabled={stays || resolving}
             haptic="selection"
             onPress={() => keepCopy(key, copy.id)}
           >

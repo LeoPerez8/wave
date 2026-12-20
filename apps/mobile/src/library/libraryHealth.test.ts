@@ -50,13 +50,27 @@ interface Edges {
   deferFree: boolean;
   free: () => void;
   trashAnswer: string;
+  /** While set, Android's answer to the trash request waits for it. */
+  trashHeld: Promise<void> | null;
   trashed: string[][];
   merged: number[][];
   /** Groups (by index) the Library changed since the page read them: the merge leaves them. */
   changedGroups: number[];
   undone: number;
+  /** The undo of a merge fails (the database refused it). */
+  undoFails: boolean;
   left: number[][];
+  logs: [string, string][];
 }
+
+/** A promise held until its release: an edge that answers later. */
+const held = () => {
+  let release = () => {};
+  const promise = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  return { promise, release };
+};
 
 const settle = async (): Promise<void> => {
   for (let i = 0; i < 10; i++) await new Promise((resolve) => setImmediate(resolve));
@@ -81,11 +95,14 @@ const load = async (files: HealthFile[]) => {
       freeTurns: [],
       free: () => { const turns = edges.freeTurns.splice(0); for (const run of turns) run(); },
       trashAnswer: "granted",
+      trashHeld: null,
       trashed: [],
       merged: [],
       changedGroups: [],
       undone: 0,
+      undoFails: false,
       left: [],
+      logs: [],
       toasts: [],
     };
     export const fixSongsRun = makeExternalStore({ status: "idle" });
@@ -112,10 +129,16 @@ const load = async (files: HealthFile[]) => {
         const merged = groups.map((_, i) => i).filter((i) => !edges.changedGroups.includes(i));
         return { merged, moved: merged.map((i) => ({ from: i, starred: [], plays: [], repointed: [], removed: [] })) };
       }),
-      undoDuplicateMerges: (moved) => Effect.sync(() => { edges.undone += moved.length; }),
+      undoDuplicateMerges: (moved) => edges.undoFails
+        ? Effect.fail(new Error("database is locked"))
+        : Effect.sync(() => { edges.undone += moved.length; }),
     };
     export const WaveNative = {
-      trashFiles: async (paths) => { edges.trashed.push([...paths]); return edges.trashAnswer; },
+      trashFiles: async (paths) => {
+        edges.trashed.push([...paths]);
+        await edges.trashHeld;
+        return edges.trashAnswer;
+      },
     };
     export const leaveLibrary = (ids) => Effect.sync(() => { edges.left.push([...ids]); });
     export const LibraryStore = Effect.succeed(store);
@@ -136,7 +159,7 @@ const load = async (files: HealthFile[]) => {
       set: (next) => { if (edges.marksFull) return false; marks = next; return true; },
       onPulled: (l) => { pulled.add(l); return () => pulled.delete(l); },
     };
-    export const appLog = () => {};
+    export const appLog = (level, _tag, message) => { edges.logs.push([level, message]); };
     export const currentLocalisation = () => ({
       strings: { libraryHealth: { marksFull: "full" } },
       language: "en",
@@ -314,6 +337,39 @@ test("Android says no: the merge is undone, nothing leaves and the row keeps its
   assert.deepEqual(edges.left, []);
   assert.equal(ready(health).health.duplicates.length, 1);
   assert.deepEqual(edges.toasts, ["No file was deleted"]);
+});
+
+test("Keep the Best asked again while one is under way does nothing, and Goes waits too", async () => {
+  const { edges, health } = await load(pair());
+  health.followLibraryHealth();
+  await settle();
+  const answer = held();
+  edges.trashHeld = answer.promise;
+  const groups = health.duplicateChoices(health.healthCountStore.get(), new Map());
+  const first = health.resolveDuplicates(groups.map((group) => group.choice));
+  await settle();
+  assert.equal(health.healthView.get().resolvingDuplicates, true);
+  await health.resolveDuplicates(groups.map((group) => group.choice));
+  health.keepCopy(1, 1);
+  assert.deepEqual(edges.merged, [[2]], "the second asks nothing");
+  assert.equal(health.healthView.get().kept.size, 0);
+  answer.release();
+  await first;
+  assert.equal(health.healthView.get().resolvingDuplicates, false);
+  assert.deepEqual(edges.left, [[1]]);
+});
+
+test("Android busy with another trash request: only this merge is undone and nothing leaves", async () => {
+  const { edges, health } = await load(pair());
+  edges.trashAnswer = "busy";
+  health.followLibraryHealth();
+  await settle();
+  await resolveAll(health);
+  assert.equal(edges.undone, 1);
+  assert.deepEqual(edges.left, []);
+  assert.equal(ready(health).health.duplicates.length, 1);
+  assert.deepEqual(edges.toasts, ["No file was deleted"]);
+  assert.equal(health.healthView.get().resolvingDuplicates, false);
 });
 
 test("a group the Library changed since the page read it isn't trashed, and the count is redone", async () => {

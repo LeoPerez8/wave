@@ -97,13 +97,15 @@ export const healthCountStore = countState;
 
 /**
  * The page's state around the runs it starts (Core's `HealthRunState`), the phone's network
- * (null: follow it), and per duplicate group the copy a tap on Goes chose to keep.
+ * (null: follow it), whether duplicates are being resolved, and per duplicate group the copy a
+ * tap on Goes chose to keep.
  */
 export interface HealthView {
   readonly run: HealthRunState;
   readonly online: boolean | null;
+  /** A Keep the Best under way: another waits for it, and Goes changes nothing meanwhile. */
   readonly resolvingDuplicates: boolean;
-  /** Per duplicate group (its first id), the copy a tap on Goes chose to keep. */
+  /** Per duplicate group (Core's `duplicateGroupKey`: its lowest id), the copy a tap on Goes chose to keep. */
   readonly kept: ReadonlyMap<number, number>;
 }
 
@@ -457,10 +459,10 @@ export const duplicateChoices = (
   });
 };
 
-/** A tap on Goes: that copy stays in its group instead. */
-export const keepCopy = (groupFirstId: number, id: number): void =>
+/** A tap on Goes: that copy stays in its group ([group], `duplicateGroupKey`) instead. */
+export const keepCopy = (group: number, id: number): void =>
   healthView.update((view) =>
-    view.resolvingDuplicates ? view : { ...view, kept: new Map(view.kept).set(groupFirstId, id) },
+    view.resolvingDuplicates ? view : { ...view, kept: new Map(view.kept).set(group, id) },
   );
 
 /** The Fix Songs run's progress, for the page's header line. */
@@ -486,15 +488,24 @@ export const trashRequest = {
 /**
  * Resolves [choices]: each copy that goes hands its plays, star and playlists to the copy that
  * stays (Core's `DuplicateMerge`, in the database), then Android is asked to trash the files.
- * Allowed, the copies leave the Library as deleted songs do; denied, the merge is undone and
- * nothing goes. A group the Library changed since the page read it is left out (counted again).
- * Says how it went in a toast (Core's `duplicatesResolved`).
+ * Allowed, the copies leave the Library as deleted songs do; denied, or Android busy with
+ * another request, the merge is undone and nothing goes. A group the Library changed since the
+ * page read it is left out (counted again). Says how it went in a toast (Core's
+ * `duplicatesResolved`). One at a time: asked again while one is under way, it does nothing.
  */
 export const resolveDuplicates = async (
   choices: readonly DuplicateChoice<HealthCopy>[],
 ): Promise<void> => {
   if (healthView.get().resolvingDuplicates || choices.length === 0) return;
   healthView.update((view) => ({ ...view, resolvingDuplicates: true }));
+  try {
+    await resolve(choices);
+  } finally {
+    healthView.update((view) => ({ ...view, resolvingDuplicates: false }));
+  }
+};
+
+const resolve = async (choices: readonly DuplicateChoice<HealthCopy>[]): Promise<void> => {
   const { language } = currentLocalisation();
   let merged: DuplicateGroupsMerged;
   try {
@@ -502,7 +513,6 @@ export const resolveDuplicates = async (
   } catch (error) {
     appLog("warn", TAG, `Couldn't merge duplicates: ${String(error)}`);
     void showToast(duplicatesResolved([], "failed", language).toast);
-    healthView.update((view) => ({ ...view, resolvingDuplicates: false }));
     return;
   }
   const kept = merged.merged.flatMap((index) => choices[index] ?? []);
@@ -532,5 +542,4 @@ export const resolveDuplicates = async (
   }
   if (kept.length < choices.length) void countWhenFree();
   void showToast(outcome.toast);
-  healthView.update((view) => ({ ...view, resolvingDuplicates: false }));
 };
