@@ -2,8 +2,7 @@
 
 `apps/sync` is the backend behind the Wave account: a Cloudflare Worker in front of one Turso
 (libSQL) database. Wave's other backend, the update service, is `apps/updates`. It checks Google ID tokens, holds sessions, merges pushed rows by Core's rules
-(`mergeRows`, `mergePlays` from `@wave/core`), serves pulls, keeps each account's Soulseek
-account, asks Genius and Ticketmaster for signed-in phones, keeps the app logs phones upload and
+(`mergeRows`, `mergePlays` from `@wave/core`), serves pulls, asks Genius and Ticketmaster for signed-in phones, keeps the app logs phones upload and
 deletes accounts. It also keeps each account's public orbit summary and hands it to the other
 accounts (Other orbits, spec #1965). See "Wave
 account and sync", "Genius About" and "Followed artists" in `docs/spec.md`.
@@ -18,7 +17,6 @@ account and sync", "Genius About" and "Followed artists" in `docs/spec.md`.
 | `src/invites.ts`        | Invites to a collaborative playlist: send, cancel, list, accept, decline |
 | `src/accountSearch.ts`  | The invite search: Wave accounts by name                                 |
 | `src/orbits.ts`         | The accounts' public orbit summaries: keep, remove, serve                |
-| `src/soulseek.ts`       | The account's Soulseek account, its password encrypted (`SOULSEEK_KEY`)  |
 | `src/proxy.ts`          | A provider's fixed requests: the cache, the provider call, its failures  |
 | `src/tables.ts`         | The synced tables: wire fields, checks and columns                       |
 | `src/migrations.ts`     | The schema, as ordered migrations                                        |
@@ -36,7 +34,7 @@ account and sync", "Genius About" and "Followed artists" in `docs/spec.md`.
 
 Every body is JSON but an app log's (`POST /v1/logs`). Every route but `POST /v1/session` needs
 the session token as `Authorization: Bearer <sessionToken>`. Only `POST /v1/session` ever answers a session token,
-and nothing logs a session token, an ID token, an address or a Soulseek password.
+and nothing logs a session token, an ID token, an address or a password.
 
 ### Refused before the database
 
@@ -527,41 +525,9 @@ ordinary push included:
 Migration `0019_collaborative_entries` adds those entry columns and an index for the
 per-playlist pull. Deploy it before an app that sends them.
 
-### `PUT /v1/soulseek`
-
-Keeps the Soulseek account Download in best quality uses as the account's, replacing the one
-it had. Only the app's native module sends it, with the session it holds: the credentials
-never pass through the app's JS.
-
-```json
-{ "username": "quietfern42", "password": "…" }
-```
-
-`204`, no body. `400 { "error": "bad_request", "detail": "…" }` for a username Soulseek
-can't log in with (1 to 30 printable ASCII characters, no space at either end) or an empty
-password (at most 1,024 characters).
-
-The password is kept encrypted with AES-GCM under the current Soulseek key, with the
-account's id as additional data; the database never holds it in the clear. Each row records
-the version of the key it was kept under (see [Soulseek keys](#soulseek-keys)).
-
-### `GET /v1/soulseek`
-
-The account's Soulseek account, or `null` when it has none:
-
-```json
-{ "account": { "username": "quietfern42", "password": "…" } }
-```
-
-A password kept under an older key is read with that key and kept again under the current
-one. A password that doesn't decrypt (its version's key was replaced or removed) answers
-`null` too, so the next phone's account goes up in its place. Without any Soulseek key, or
-with one that isn't 32 bytes of base64 under a key name, both Soulseek routes answer `500`
-and the log names the secret; the other routes still work.
-
 ### `DELETE /v1/account`
 
-Deletes every row and every session of the account, its Soulseek account, and the account.
+Deletes every row and every session of the account and the account.
 It leaves the collaborative playlists it is in, and the ones it owns end.
 The session isn't enough: the body holds a Google ID token from a fresh sign-in.
 
@@ -968,7 +934,7 @@ Workers Free gives an invocation 10 ms of CPU, and a Worker that keeps passing i
   file.
 - The service is built at an isolate's first request and kept (`src/worker.ts`).
 - At an isolate's start, `src/warmup.ts` runs the routes phones call (pull, push of each table,
-  invites, Soulseek, the log upload, orbits) against a database that is only its own answers, so
+  invites, the log upload, orbits) against a database that is only its own answers, so
   V8 has compiled their code before the first request. Without it a new isolate's first pull or
   push cost 7–12 ms on Cloudflare; with it, 2–4. Startup has its own limit (1 s); the Worker's
   is about 30 ms.
@@ -1041,7 +1007,6 @@ The rows the service keeps for itself, apart from the synced Library, and what b
 | `sign_in_windows`       | `maxSignInKeysPerMinute` keys of the current minute; a sign-in deletes older minutes' rows |
 | `sessions`              | ended by sign-out, 90 idle days or account deletion (`POST /v1/session`)                   |
 | `accounts`              | `maxAccounts`                                                                              |
-| `soulseek_accounts`     | one row per account                                                                        |
 | `migrations`            | one row per migration                                                                      |
 | `collaborations`        | one row per collaborative playlist, a live playlist of its owner when made                 |
 | `collaboration_members` | one row per collaborative playlist and account in it, so at most `maxAccounts` a playlist  |
@@ -1117,8 +1082,6 @@ invocation logs off):
 | `TURSO_AUTH_TOKEN`           | secret | a Turso token for that database                                             |
 | `GOOGLE_CLIENT_ID`           | secret | Wave's **web** OAuth client id, the audience of the app's ID tokens         |
 | `GOOGLE_DESKTOP_CLIENT_ID`   | secret | optional: Wave's Desktop OAuth client id; unset accepts only the web client |
-| `SOULSEEK_KEY`               | secret | base64 of 32 random bytes: version 1 of the Soulseek key                    |
-| `SOULSEEK_KEY_<n>`           | secret | optional: version n (2 or more) of the Soulseek key, the same way           |
 | `ALLOWED_EMAILS`             | secret | optional: emails that may sign in, separated by commas                      |
 | `GENIUS_ACCESS_TOKEN`        | secret | Genius's client access token, for the Genius routes                         |
 | `TICKETMASTER_API_KEY`       | secret | Ticketmaster Discovery's API key, for the Ticketmaster routes               |
@@ -1156,22 +1119,6 @@ Both take PEM too. The public key isn't secret; it is set with `wrangler secret 
 order and the switch that turns enforcement on are in [the update Worker's
 rollout](../updates/README.md#rollout).
 
-### Soulseek keys
-
-Soulseek passwords are kept under the highest key version the Worker has: `SOULSEEK_KEY` is
-version 1 and `SOULSEEK_KEY_2`, `SOULSEEK_KEY_3`, … the next ones. Each row records its
-version and is read with that version's key, then kept again under the current key, so the
-app sees no change. To replace the key, set the next version and leave the older ones:
-
-```sh
-cd apps/sync
-openssl rand -base64 32 | pnpm exec wrangler secret put SOULSEEK_KEY_2
-```
-
-An older version can go once no row uses it
-(`SELECT count(*) FROM soulseek_accounts WHERE key_version < 2`); a row still under a
-removed version reads as none, and the account's next phone puts its account up again.
-
 ## Running it locally
 
 The tests run every route against a fresh libSQL database file, reached as the Worker reaches
@@ -1198,7 +1145,6 @@ TURSO_DATABASE_URL=http://127.0.0.1:8080 pnpm --filter @wave/sync migrate
 # apps/sync/.dev.vars
 TURSO_DATABASE_URL=http://127.0.0.1:8080
 GOOGLE_CLIENT_ID=<web client id>.apps.googleusercontent.com
-SOULSEEK_KEY=<openssl rand -base64 32>
 ```
 
 ```sh
@@ -1242,6 +1188,15 @@ the current folder.
 
 ## Deploying
 
+For #2524, deploy this Worker before publishing the clients. Migration
+`0029_legacy_account_cleanup` preserves account erasure while the legacy table exists.
+Check that GET and PUT on the retired credential endpoint return the normal 404 with no
+body echo. Use synthetic data only. Verify that sign-in, push, pull, sign-out and revoked
+sessions still work across client versions. Monitor request counts without payloads.
+Record a healthy version without credential handling as the rollback target. Until one
+exists, roll forward with a corrected build. Never roll back to a version serving passwords.
+Keep the table and existing keys until #2533 verifies the release and rollback gates.
+
 Both Workers (this one and `apps/updates`) are deployed from the owner's machine, never by CI. A
 run that changes one deploys it, with the keys there ([The owner's machine](#the-owners-machine)),
 and installed apps keep working:
@@ -1250,7 +1205,7 @@ and installed apps keep working:
 2. Note the live version: `pnpm exec wrangler deployments list`.
 3. Deploy: `pnpm --filter @wave/<sync|updates> run deploy`.
 4. Check the routes phones use (sync, manifest, assets, apk, notes); on a failure,
-   `pnpm exec wrangler rollback` at once.
+   `pnpm exec wrangler rollback` at once to a compatible version as described above.
 5. Report the versions before and after and what was checked.
 
 The first time, run the setup wizard from the repo root, in Git Bash on Windows or any shell on
@@ -1265,7 +1220,7 @@ the Turso database and a token for it, Google's consent screen and OAuth clients
 client the service checks ID tokens against, an Android client for `dev.leoperez.wave` with
 the SHA-1 of Expo's template debug keystore, which signs local builds and the releases before
 the release key, and one with the release key's SHA-1, which signs every release since), signing in to Cloudflare, the migrations, `wrangler deploy`, the Worker's secrets,
-`SOULSEEK_KEY` (made once, and kept on the Worker on later runs), and a check that the live
+and a check that the live
 service answers `401` to requests without a valid sign-in. Last,
 it writes `syncUrl` and `googleWebClientId` into `extra` in `apps/mobile/app.config.ts`, for
 you to commit. It never prints a secret or writes one to disk; it keeps the web client id
@@ -1286,14 +1241,9 @@ By hand, the steps are:
    pnpm exec wrangler secret put TURSO_DATABASE_URL
    pnpm exec wrangler secret put TURSO_AUTH_TOKEN
    pnpm exec wrangler secret put GOOGLE_CLIENT_ID
-   openssl rand -base64 32 | pnpm exec wrangler secret put SOULSEEK_KEY
    pnpm exec wrangler secret put GENIUS_ACCESS_TOKEN
    pnpm exec wrangler secret put TICKETMASTER_API_KEY
    ```
-
-   Make `SOULSEEK_KEY` once and never overwrite it: the Soulseek accounts kept under it
-   couldn't be read again. To replace the key, add the next version instead
-   ([Soulseek keys](#soulseek-keys)).
 
 4. Migrate and deploy. The `deploy` script runs the pending migrations against the database
    in your shell's environment, then `wrangler deploy` (it needs `run`: `pnpm deploy` is a
@@ -1343,7 +1293,7 @@ Keys are read there, never asked for or printed: `~/.wave/credential.ps1 get <ta
 ## Extending it
 
 - **A route:** a handler in `src/service.ts`, wrapped in `withSession` when it needs a
-  session, and an entry in `routes` (`"PUT /v1/soulseek": …`). Document its shapes here.
+  session, and an entry in `routes` (`"PUT /v1/orbit": …`). Document its shapes here.
 - **A synced table or field:** a new migration at the end of `MIGRATIONS` (never edit one
   that's deployed) and the matching entry in `SYNC_TABLES`. Push and pull pick it up.
 - **A setting:** add it to `Env` in `src/worker.ts` and the table above, and set it with

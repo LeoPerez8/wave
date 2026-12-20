@@ -30,9 +30,6 @@ import {
 
 const CLIENT_ID = "wave-web-client.apps.googleusercontent.com";
 
-/** A `SOULSEEK_KEY` for the tests: base64 of 32 bytes. */
-const SOULSEEK_KEY = Buffer.alloc(32, 7).toString("base64");
-
 const encoder = new TextEncoder();
 
 const base64url = (bytes: Uint8Array): string =>
@@ -442,10 +439,6 @@ export interface HarnessOptions {
   readonly allowedEmails?: string;
   readonly limits?: Partial<SyncLimits>;
   readonly pullPageSize?: number;
-  /** `SOULSEEK_KEY`; `SOULSEEK_KEY` above by default, null for none. */
-  readonly soulseekKey?: string | null;
-  /** The Soulseek keys by secret name, as the Worker has them; when given, `soulseekKey` is ignored. */
-  readonly soulseekKeys?: Readonly<Record<string, string>>;
   /** What the service keeps between requests; a fresh one by default. */
   readonly memory?: ServiceMemory;
   /** Genius's token; `GENIUS_TOKEN` by default, null for a Worker without it. */
@@ -520,11 +513,6 @@ export const harness = async (options: HarnessOptions = {}, db?: Client): Promis
     ...(options.memory === undefined ? {} : { memory: options.memory }),
     ...(options.allowedEmails === undefined ? {} : { allowedEmails: options.allowedEmails }),
     ...(options.pullPageSize === undefined ? {} : { pullPageSize: options.pullPageSize }),
-    ...(options.soulseekKeys !== undefined
-      ? { soulseekKeys: options.soulseekKeys }
-      : options.soulseekKey === null
-        ? {}
-        : { soulseekKeys: { SOULSEEK_KEY: options.soulseekKey ?? SOULSEEK_KEY } }),
   };
   const service = createSyncService(serviceOptions);
 

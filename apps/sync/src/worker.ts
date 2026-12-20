@@ -28,12 +28,6 @@ export interface Env extends UsageSecrets {
   readonly GOOGLE_DESKTOP_CLIENT_ID?: string;
   /** Emails that may sign in, separated by commas. Unset lets any Google account in. */
   readonly ALLOWED_EMAILS?: string;
-  /**
-   * Base64 of the 32-byte AES-GCM keys the Soulseek accounts' passwords are kept under:
-   * `SOULSEEK_KEY` is version 1, `SOULSEEK_KEY_<n>` version n, and the highest is current.
-   */
-  readonly SOULSEEK_KEY?: string;
-  readonly [soulseekKey: `SOULSEEK_KEY_${string}`]: string | undefined;
   /** Genius's client access token, which only the Worker holds (the Genius routes). */
   readonly GENIUS_ACCESS_TOKEN?: string;
   /** Ticketmaster Discovery's API key, which only the Worker holds (the Ticketmaster routes). */
@@ -54,16 +48,6 @@ void warmUp().catch(() => undefined);
 interface ScheduledContext {
   readonly waitUntil: (promise: Promise<unknown>) => void;
 }
-
-/** The Worker's Soulseek keys, by secret name. */
-const soulseekKeys = (env: Env): Record<string, string> =>
-  Object.fromEntries(
-    Object.entries(env).filter(
-      (entry): entry is [string, string] =>
-        (entry[0] === "SOULSEEK_KEY" || entry[0].startsWith("SOULSEEK_KEY_")) &&
-        typeof entry[1] === "string",
-    ),
-  );
 
 // Kept for the isolate's life, so a sign-in doesn't fetch Google's keys each time.
 const keys = googleKeys((input, init) => fetch(input, init), Date.now);
@@ -133,7 +117,6 @@ const serviceFor = (env: Env): SyncService | null => {
     ...(ticketmasterAccess === undefined ? {} : { ticketmaster: ticketmasterAccess }),
     ...(env.ALLOWED_EMAILS === undefined ? {} : { allowedEmails: env.ALLOWED_EMAILS }),
     ...(env.LOGS === undefined ? {} : { logBucket: env.LOGS }),
-    soulseekKeys: soulseekKeys(env),
   });
   services.set(env, service);
   return service;

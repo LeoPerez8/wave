@@ -543,6 +543,17 @@ const MIGRATIONS: readonly Migration[] = [
       "CREATE INDEX listening_started_idx ON listening (started_at)",
     ],
   },
+  {
+    // The legacy table has no foreign key. Keep account deletion complete until
+    // the gated cleanup drops this trigger and the table together (#2533).
+    id: "0029_legacy_account_cleanup",
+    statements: [
+      `CREATE TRIGGER forget_legacy_account AFTER DELETE ON accounts
+        BEGIN
+          DELETE FROM soulseek_accounts WHERE account_id = OLD.id;
+        END`,
+    ],
+  },
 ];
 
 /**
