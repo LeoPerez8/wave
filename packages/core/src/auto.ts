@@ -412,7 +412,7 @@ const emptyTitles = (
     // A smart playlist with no songs today says why, as its page does, or that it's still looking.
     if (node.list.kind === "smart" && isMadeForYouId(node.list.id)) {
       return [
-        waiting ? madeForYouLoading(node.list.id, c) : madeForYouEmpty(node.list.id, c),
+        (waiting ? madeForYouLoading(node.list.id, c) : null) ?? madeForYouEmpty(node.list.id, c),
         null,
       ];
     }
