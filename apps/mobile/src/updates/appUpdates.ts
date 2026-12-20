@@ -198,13 +198,17 @@ const runner = createUpdateRunner({
     apply: Effect.tryPromise(async () => {
       // Install Now reloads with music playing: in case the player stops, its place is written and
       // the next launch plays the queue again.
+      const { saveFixSongsForReload, forgetFixSongsReload } =
+        await import("@/library/findLyricsAndGenre");
       await prepareReload({ playing: playerKeepsPlaying(playbackState.get()), now: Date.now() });
       // The restart takes the waiting lines with it.
       flushAppLogNow();
       try {
+        await saveFixSongsForReload();
         await Updates.reloadAsync();
       } catch (error) {
         reloadFailed();
+        forgetFixSongsReload();
         throw error;
       }
     }),
