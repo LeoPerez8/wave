@@ -23,7 +23,8 @@ const screen = (name: string, route: string, shows: string): UntargetedScenario 
   route,
   shows,
   target: null,
-  open: async () => {},
+  // The release dates' notice would cover the screen as the Library's lookup starts.
+  open: () => releaseNoticeSaid(),
 });
 
 const waitFor = <T>(read: () => T | null | undefined): Promise<T> =>

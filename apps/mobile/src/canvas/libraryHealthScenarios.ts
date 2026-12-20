@@ -39,7 +39,18 @@ const scenario = (
   route: string,
   shows: string,
   open: () => Promise<void> = async () => {},
-): UntargetedScenario => ({ name, route, shows, target: null, open });
+): UntargetedScenario => ({
+  name,
+  route,
+  shows,
+  target: null,
+  // Every state, its own opening or none: the release dates' notice would cover the page as
+  // the Library's lookup starts, seconds after the page opens.
+  open: async () => {
+    await releaseNoticeSaid();
+    await open();
+  },
+});
 
 /** A Fix Songs run on every online problem, [done] of [total] songs in. */
 const fixing = async (done: number, total: number): Promise<void> => {
