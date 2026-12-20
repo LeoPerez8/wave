@@ -35,6 +35,14 @@ const something: RawTrack = {
 const keyOf = (raw: RawTrack): string => recordingKey(normalizeTrack(raw));
 
 describe("syncsPreference", () => {
+  test("old quality settings stay retired on both clients while Wi-Fi continues syncing", () => {
+    for (const key of ["settings.bestQuality", "settings.bestQuality.pulled"]) {
+      assert.equal(syncsPreference(key), false);
+      assert.equal(desktopUsesPreference(key), false);
+    }
+    assert.equal(syncsPreference("settings.downloadWifiOnly"), true);
+  });
+
   test("the retired tap duration stays on the phone instead of syncing", () => {
     assert.equal(syncsPreference("settings.tapAnimationMs"), false);
   });

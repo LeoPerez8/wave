@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { createElement } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 
-import type { NativeDownloadJob } from "@/native/waveSoulseek";
+import type { NativeDownloadJob } from "@/native/waveDownloads";
 
 import { loadWithStubs, nativeStubs, stubModule } from "../perf/renderHarness.ts";
 
