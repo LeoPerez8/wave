@@ -29,9 +29,32 @@ object YtCharts {
   /** The charts page's country picker value for Global. */
   const val GLOBAL = "ZZ"
 
+  /**
+   * The global charts Made for you's Global top reads, in the order it tries
+   * them: the songs chart, then the music-videos chart if the songs chart's
+   * id stops answering.
+   */
+  val GLOBAL_TOP = listOf(TOP_SONGS_GLOBAL, TOP_MUSIC_VIDEOS_GLOBAL)
+
+  /**
+   * The chart on the playlist page [body] in its order, each row with its
+   * place (1 is the top). A row that can't be played (greyed out) is left
+   * out but keeps its place, so the rows after it keep theirs. Null when
+   * [body] isn't a playlist page.
+   */
+  fun chart(body: String): List<YtChartEntry>? =
+    YtPlaylistParser.firstPageRows(body)?.mapIndexedNotNull { index, song ->
+      song?.let { YtChartEntry(position = index + 1, song = it) }
+    }
+
   /** The charts page `browse` request's fields, beside `context`, for [country]. */
   fun browseFields(country: String): JsonObject = buildJsonObject {
     put("browseId", "FEmusic_charts")
     putJsonObject("formData") { putJsonArray("selectedValues") { add(country) } }
   }
+}
+
+/** One row of a chart: its place (1 is the top) and its song. */
+data class YtChartEntry(val position: Int, val song: YtSong) {
+  fun toMap(): Map<String, Any?> = mapOf("position" to position, "song" to song.toMap())
 }

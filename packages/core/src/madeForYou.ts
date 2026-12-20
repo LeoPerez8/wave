@@ -25,7 +25,12 @@ import { recordingMatchTitle } from "./ytMusic.ts";
  * show one in Playlists will keep, so they never change.
  */
 export type MadeForYouId =
-  ThrowbackId | "releases-for-you" | "forgotten-favorites" | "just-arrived" | "never-played";
+  | ThrowbackId
+  | "releases-for-you"
+  | "global-top"
+  | "forgotten-favorites"
+  | "just-arrived"
+  | "never-played";
 
 /**
  * A Throwbacks step's id: `throwback-1m`, `throwback-3m`, `throwback-6m`,
@@ -36,6 +41,7 @@ export type ThrowbackId = `throwback-${number}${"m" | "y"}`;
 /** The playlists after Throwbacks' steps, in Home's order. */
 const MADE_FOR_YOU_IDS: readonly Exclude<MadeForYouId, ThrowbackId>[] = [
   "releases-for-you",
+  "global-top",
   "forgotten-favorites",
   "just-arrived",
   "never-played",
@@ -117,6 +123,27 @@ export interface MadeForYouThrowbacks {
   readonly plays: readonly ThrowbackPlay[];
 }
 
+/** A song YouTube Music lists (Global top's chart): its video is what the rules know it by. */
+export interface MadeForYouStream {
+  readonly videoId: string;
+}
+
+/** One row of the kept chart: its place (1 is the top) and its song. */
+export interface MadeForYouChartEntry<Y> {
+  readonly position: number;
+  readonly song: Y;
+}
+
+/**
+ * The Library songs the chart's videos already are, by the chart's video id:
+ * the song downloaded from that video ([byVideo]), else a Library song with a
+ * file that is the same recording ([byRecording]).
+ */
+export interface MadeForYouChartCopies<S> {
+  readonly byVideo: ReadonlyMap<string, S>;
+  readonly byRecording: ReadonlyMap<string, S>;
+}
+
 /** A song of a release, with the title that tells it from the release's others. */
 export interface MadeForYouReleaseSong<T> {
   readonly title: string;
@@ -183,6 +210,12 @@ export interface MadeForYouInputs<S extends MadeForYouSong, Y = never> {
   readonly ytMusic: boolean;
   /** New releases for you's releases; null before the release lookup first answered. */
   readonly releases: MadeForYouReleases<S, Y> | null;
+  /**
+   * Global top's kept global chart, its top 50 places in chart order, each
+   * with the place the chart gave it; null before the first read answered.
+   */
+  readonly chart: readonly MadeForYouChartEntry<Y>[] | null;
+  readonly chartCopies: MadeForYouChartCopies<S>;
 }
 
 /** New releases for you: the release a song belongs to; each release's first song carries its line. */
@@ -199,6 +232,8 @@ export type MadeForYouEntry<S, Y> = MadeForYouTrack<S, Y> & {
   readonly release?: MadeForYouReleaseMark;
   /** A Throwbacks step's counted plays of it that week ("9×"). */
   readonly plays?: number;
+  /** Global top: its place on the chart. */
+  readonly position?: number;
 };
 
 /** A playlist as the rules leave it: its songs in its order. */
@@ -215,6 +250,8 @@ const DAY = 86_400_000;
 const FORGOTTEN_MONTHS = 6;
 /** How many songs New releases for you, Forgotten favorites and Never played hold at most. */
 const LIST_LIMIT = 50;
+/** The chart places Global top lists. */
+const CHART_PLACES = 50;
 
 /** Newest added first, then the id: every order's last tie-break. */
 const byAdded = (a: MadeForYouSong, b: MadeForYouSong): number =>
@@ -482,6 +519,30 @@ const withRows = <S extends MadeForYouSong, Y>(
     return row === undefined ? [] : [library<S, Y>(row)];
   });
 
+/**
+ * Global top: the chart's places 1 to 50 in its order, each with its place. A
+ * row the Library has is the Library's song (the song downloaded from its
+ * video first, else the same recording), so it plays the file. A disliked one
+ * leaves without a stand-in: the others keep their places. With YT Music off
+ * it has no songs, so Home has no card for it; it stays listed for the Smart
+ * playlists card to grey (`madeForYouNeedsYouTubeMusic`), and Playlists and
+ * the car leave it out (`smartPlaylistsInPlaylists`).
+ */
+const globalTop = <S extends MadeForYouSong, Y extends MadeForYouStream>(
+  inputs: MadeForYouInputs<S, Y>,
+): MadeForYouPlaylist<S, Y> => {
+  if (!inputs.ytMusic) return { id: "global-top", status: "ready", songs: [] };
+  if (inputs.chart === null) return { id: "global-top", status: "loading", songs: [] };
+  const { byVideo, byRecording } = inputs.chartCopies;
+  const songs = inputs.chart.flatMap(({ position, song }): MadeForYouEntry<S, Y>[] => {
+    if (position > CHART_PLACES || inputs.dislikedStream(song)) return [];
+    const copy = byVideo.get(song.videoId) ?? byRecording.get(song.videoId);
+    if (copy === undefined) return [{ source: "stream", song, position }];
+    return inputs.disliked(copy) ? [] : [{ source: "library", track: copy, position }];
+  });
+  return { id: "global-top", status: "ready", songs };
+};
+
 /** Just arrived: the Library songs added in the last 30 days, newest first, no limit. */
 const justArrived = <S extends MadeForYouSong, Y>(
   inputs: MadeForYouInputs<S, Y>,
@@ -680,11 +741,12 @@ const throwbacks = <S extends MadeForYouSong, Y>(
  * Every playlist of Made for you at [inputs.now], in Home's order, songs or
  * none: Throwbacks' steps that exist (the most recent first), then the others.
  */
-export const madeForYouPlaylists = <S extends MadeForYouSong, Y = never>(
+export const madeForYouPlaylists = <S extends MadeForYouSong, Y extends MadeForYouStream = never>(
   inputs: MadeForYouInputs<S, Y>,
 ): MadeForYouPlaylist<S, Y>[] => [
   ...throwbacks<S, Y>(inputs),
   releasesForYou(inputs),
+  globalTop(inputs),
   {
     id: "forgotten-favorites",
     status: "ready",
@@ -815,10 +877,11 @@ export const madeForYouReleaseLine = (
 const NAME_KEYS: Readonly<
   Record<
     Exclude<MadeForYouId, ThrowbackId>,
-    "releasesForYou" | "forgottenFavorites" | "justArrived" | "neverPlayed"
+    "releasesForYou" | "globalTop" | "forgottenFavorites" | "justArrived" | "neverPlayed"
   >
 > = {
   "releases-for-you": "releasesForYou",
+  "global-top": "globalTop",
   "forgotten-favorites": "forgottenFavorites",
   "just-arrived": "justArrived",
   "never-played": "neverPlayed",

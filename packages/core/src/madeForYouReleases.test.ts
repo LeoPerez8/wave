@@ -74,6 +74,8 @@ const inputs = (
   dislikedStream: () => false,
   ytMusic: true,
   releases: releases === null ? null : { releases, hidden: [] },
+  chart: null,
+  chartCopies: { byVideo: new Map(), byRecording: new Map() },
   ...over,
 });
 

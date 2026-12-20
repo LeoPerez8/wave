@@ -30,13 +30,40 @@ import { libraryQuery, useLibraryQuery } from "@/library/sharedQueries";
 import type { NativeYtSong } from "@/native/waveYtMusic";
 import { useYtMusicEnabled } from "@/settings/ytMusic";
 
+import {
+  chartCopiesQuery,
+  NO_CHART_COPIES,
+  useGlobalChartRead,
+  useKeptGlobalChart,
+  type ChartCopies,
+} from "./globalChart";
 import type { MadeForYouCard } from "./madeForYouCard";
 import { keptReleasesForYouNow, useKeptReleasesForYou } from "./releasesForYou";
 import { smartPlaylistsShown } from "./smartPlaylistsShown";
 
 /** A smart playlist as the app draws it: Library songs, and YouTube Music's for one that streams. */
 export type SmartPlaylist = MadeForYouPlaylist<SongRow, NativeYtSong>;
+/** One song of a smart playlist, with what its row shows besides the song (a release, a chart place). */
 export type SmartEntry = MadeForYouEntry<SongRow, NativeYtSong>;
+
+/**
+ * The kept global chart's Library copies (`chartCopiesQuery`): none without a
+ * chart, undefined while they are first read.
+ */
+const useChartCopies = (chart: ReturnType<typeof useKeptGlobalChart>): ChartCopies | undefined => {
+  const query = useMemo(
+    () =>
+      chart === null
+        ? null
+        : chartCopiesQuery(
+            chart.readAt,
+            chart.entries.map((entry) => entry.song),
+          ),
+    [chart],
+  );
+  const copies = useLastDefined(useLibraryQuery<ChartCopies | undefined>(query, undefined));
+  return chart === null ? NO_CHART_COPIES : copies;
+};
 
 /** What Made for you reads from the Library: Just arrived's songs and the new releases' albums. */
 interface MadeForYouRead {
@@ -227,8 +254,10 @@ const useDayMoment = (): number => {
  * from Home finds them answered. Re-worked when songs, plays or stars change
  * (at most every 1.5 s while in sight, once when the screen comes back), when
  * a dislike changes, when New releases for you's lookup answers, when YouTube
- * Music is switched and when the local day changes; while a re-pick's rows are
- * read, the last lists stay.
+ * Music is switched, when a new global chart is kept and when the local day
+ * changes; while a re-pick's rows are read, the last lists stay. With YT Music
+ * on, the chart is read again when it's due (`globalChart.ts`), off the tap
+ * path, and its Library copies are read before the lists are worked out.
  */
 export const useMadeForYou = (): readonly SmartPlaylist[] | undefined => {
   const now = useDayMoment();
@@ -257,6 +286,9 @@ export const useMadeForYou = (): readonly SmartPlaylist[] | undefined => {
     [dislikedSongs],
   );
   const rows = usePickedRows(listening, throwbacks, shown, disliked, now);
+  const chart = useKeptGlobalChart();
+  const chartCopies = useChartCopies(chart);
+  useGlobalChartRead(ytMusic, day);
   return useLastDefined(
     useMemo(
       () =>
@@ -264,6 +296,7 @@ export const useMadeForYou = (): readonly SmartPlaylist[] | undefined => {
         listening === undefined ||
         throwbacks === undefined ||
         rows === undefined ||
+        chartCopies === undefined ||
         !dislikesRead
           ? undefined
           : madeForYouPlaylists<SongRow, NativeYtSong>({
@@ -277,6 +310,8 @@ export const useMadeForYou = (): readonly SmartPlaylist[] | undefined => {
               dislikedStream: (song) => dislikedSongs.has(ytTrackId(song.videoId)),
               ytMusic,
               releases: releasesInput(releases, read.albums),
+              chart: chart?.entries ?? null,
+              chartCopies,
             }),
       // A new day re-works the lists from the reads in memory while its own are on their way.
       [
@@ -290,6 +325,8 @@ export const useMadeForYou = (): readonly SmartPlaylist[] | undefined => {
         disliked,
         dislikedSongs,
         dislikesRead,
+        chart,
+        chartCopies,
         now,
       ],
     ),

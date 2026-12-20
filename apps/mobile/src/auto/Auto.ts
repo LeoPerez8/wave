@@ -29,7 +29,6 @@ import {
   type AutoTrack,
   type AutoTrackList,
   type AutoTrackListKind,
-  type MadeForYouPlaylist,
   type QueueSong,
   type YtSong,
 } from "@wave/core";
@@ -129,7 +128,7 @@ const playlistSongs = (entries: readonly PlaylistEntryRow[]): readonly AutoSong[
  * A smart playlist's songs as a track list's: its Library songs with a file
  * (the car plays no missing song) and its YT Music songs, in its order.
  */
-const smartSongs = (playlist: MadeForYouPlaylist<SongRow, YtSong>): readonly AutoSong[] =>
+const smartSongs = (playlist: SmartPlaylist): readonly AutoSong[] =>
   playlist.songs.flatMap((entry): AutoSong[] =>
     entry.source === "stream"
       ? [{ source: "stream", song: entry.song }]

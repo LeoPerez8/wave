@@ -27,6 +27,7 @@ export const madeForYouEn = {
     throwback: (unit: "month" | "year", count: number) =>
       `Throwbacks · ${count}\u00a0${unit}${count === 1 ? "" : "s"}\u00a0ago`,
     releasesForYou: "New releases for you",
+    globalTop: "Global top",
     forgottenFavorites: "Forgotten favorites",
     justArrived: "Just arrived",
     neverPlayed: "Never played",
@@ -34,6 +35,7 @@ export const madeForYouEn = {
   /** The one line under the name on its page: where the songs come from. */
   summary: {
     releasesForYou: "Every day · from your top 20 artists",
+    globalTop: "Every week · YouTube Music's chart",
     forgottenFavorites: "Not played for 6 months or more",
     justArrived: "Added in the last 30 days",
     neverPlayed: "Every day · 50 you've never played",
@@ -41,6 +43,7 @@ export const madeForYouEn = {
   /** Why the page is empty, in one sentence. */
   empty: {
     releasesForYou: "The artists you play most haven't released anything in the last 30 days.",
+    globalTop: "Nothing on the chart this week.",
     forgottenFavorites: "You've played all your favorites in the last 6 months.",
     justArrived: "Nothing new in your Library in the last 30 days.",
     neverPlayed: "You've played every song in your Library.",
@@ -77,6 +80,7 @@ export const madeForYouEn = {
   /** On the count line of one that reads the network, opened before its first answer. */
   loading: {
     releasesForYou: "Looking for new releases…",
+    globalTop: "Getting the chart…",
   },
   /** Under the count line offline, when some of its songs only stream. */
   offlineCount: (count: number) =>

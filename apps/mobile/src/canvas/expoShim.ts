@@ -52,6 +52,9 @@ const answers: Record<string, (...args: never[]) => unknown> = {
   "WaveYtMusic.searchArtists": async () => [],
   "WaveYtMusic.searchAlbums": async () => [],
   "WaveYtMusic.searchCommunityPlaylists": async () => [],
+  // Made for you's Global top: the snapshot's songs as the weekly chart (`globalChartFixture.ts`).
+  "WaveYtMusic.globalChart": () =>
+    import("./globalChartFixture").then((fixture) => fixture.canvasGlobalChart()),
   "WaveSpotify.session": async () => ({ status: "signedOut" }),
   "WaveSpotify.checkSession": async () => ({ status: "signedOut" }),
   "WaveSoulseek.session": async () => ({ status: "off", username: null }),

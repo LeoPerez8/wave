@@ -57,6 +57,8 @@ const inputs = (over: Partial<MadeForYouInputs<Song>> = {}): MadeForYouInputs<So
     dislikedStream: () => false,
     ytMusic: true,
     releases: null,
+    chart: null,
+    chartCopies: { byVideo: new Map(), byRecording: new Map() },
     ...over,
   };
   // Every picked song's row is read, as the app reads them before drawing.
