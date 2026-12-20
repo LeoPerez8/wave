@@ -1,12 +1,14 @@
 /**
  * Made for you (smart playlists, phase 1) on the canvas: Home's section, the pages of New releases
- * for you (loaded, loading, offline), Just arrived, Forgotten favorites and Never played, Just
- * arrived's empty page and menu, the page of a smart playlist that isn't here today, and Show in
- * Playlists (Playlists' title card, its Smart playlists card, the shown ones at the top of
- * Playlists). The snapshot's songs were added when the owner's Library was, so the scenarios date
- * some of them in the last 30 days, and star some songs not played for months a year back, in the
- * page's memory only (nothing reaches the snapshot file); New releases for you's releases are made
- * up from the snapshot's albums.
+ * for you (loaded, loading, offline), Global top (read, waiting for its first chart, offline; the
+ * chart is the canvas's stand-in, `globalChartFixture.ts`, read as Home boots with YT Music on),
+ * Just arrived, Forgotten favorites and Never played, Just arrived's empty page and menu, the page
+ * of a smart playlist that isn't here today, and Show in Playlists (Playlists' title card, its
+ * Smart playlists card with and without YT Music, the shown ones at the top of Playlists). The
+ * snapshot's songs were added when the owner's Library was, so the scenarios date some of them in
+ * the last 30 days, and star some songs not played for months a year back, in the page's memory
+ * only (nothing reaches the snapshot file); New releases for you's releases are made up from the
+ * snapshot's albums.
  */
 import type { SongRow } from "@wave/client";
 import { followArtistKey, type FollowRelease, type ReleaseType } from "@wave/core";
@@ -14,6 +16,7 @@ import { router } from "expo-router";
 
 import { runPressedAt } from "@/motion/pressedRect";
 
+import { LOADING_SCENARIO } from "./globalChartFixture";
 import type { UntargetedScenario } from "./scenarios";
 import { releaseNoticeSaid } from "./screenScenarios";
 
@@ -218,6 +221,13 @@ const openPage = async (id: string): Promise<void> => {
   await pause(600);
 };
 
+/** Turns YT Music on and waits for the chart read Home or the page starts. */
+const chartRead = async (): Promise<void> => {
+  const { setYtMusicEnabled } = await import("@/settings/ytMusic");
+  setYtMusicEnabled(true);
+  await pause(1500);
+};
+
 /** Waits up to 5 s for [found] to find something on screen. */
 const waitFor = async <T>(found: () => T | null | undefined): Promise<T> => {
   for (let tries = 0; tries < 50; tries++) {
@@ -357,6 +367,41 @@ export const MADE_FOR_YOU_SCENARIOS: readonly UntargetedScenario[] = [
     },
   ),
   scenario(
+    "made-for-you-global-top",
+    "Home's Made for you with Global top's card before Just arrived.",
+    async () => {
+      await dateArrivals(24);
+      await chartRead();
+      await madeForYouFirst();
+    },
+  ),
+  scenario(
+    "smart-global-top",
+    "Global top: the chart's top 50 with their places (place 4 dropped), the Library's copies among them.",
+    async () => {
+      await chartRead();
+      await openPage("global-top");
+    },
+  ),
+  scenario(
+    LOADING_SCENARIO,
+    "Global top opened before its first chart read: the count line says it's getting the chart.",
+    async () => {
+      await chartRead();
+      await openPage("global-top");
+    },
+  ),
+  scenario(
+    "smart-global-top-offline",
+    "Global top offline: the kept chart, YouTube Music's songs greyed, the line saying 7 play.",
+    async () => {
+      await chartRead();
+      const { setCanvasOnline } = await import("./canvasConnectivity");
+      setCanvasOnline(false);
+      await openPage("global-top");
+    },
+  ),
+  scenario(
     "smart-page-menu",
     "Just arrived's ⋯: Play Next, Add to Queue, and Remove from Playlists as it's shown there.",
     async () => {
@@ -401,6 +446,26 @@ export const MADE_FOR_YOU_SCENARIOS: readonly UntargetedScenario[] = [
     async () => {
       await dateArrivals(24);
       await showInPlaylists(["just-arrived"]);
+      const { openSmartPlaylistsCard } = await import("@/madeForYou/SmartPlaylistCards");
+      const title = (await playlistsTitle()).getBoundingClientRect();
+      openSmartPlaylistsCard({
+        left: title.left,
+        top: title.top,
+        right: title.right,
+        bottom: title.bottom,
+      });
+    },
+    "/playlists",
+  ),
+  scenario(
+    "smart-playlists-card-no-yt",
+    "The Smart playlists card with YT Music off: Global top's switch greyed, Needs YouTube Music.",
+    async () => {
+      await dateArrivals(24);
+      await showInPlaylists(["just-arrived", "global-top"]);
+      const { setYtMusicEnabled } = await import("@/settings/ytMusic");
+      setYtMusicEnabled(false);
+      await pause(600);
       const { openSmartPlaylistsCard } = await import("@/madeForYou/SmartPlaylistCards");
       const title = (await playlistsTitle()).getBoundingClientRect();
       openSmartPlaylistsCard({

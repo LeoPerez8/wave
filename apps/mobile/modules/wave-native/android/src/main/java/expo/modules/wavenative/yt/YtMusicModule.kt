@@ -132,6 +132,14 @@ class YtMusicModule : Module() {
     }
 
     /**
+     * YouTube Music's weekly global chart, read signed out: `[{ position, song }]`
+     * in the chart's order, songs as search's, or an `ERR_YT_*` rejection.
+     */
+    AsyncFunction("globalChart") Coroutine { meter: String? ->
+      coded(meter) { YtPages(client).globalChart().map(YtChartEntry::toMap) }
+    }
+
+    /**
      * The playlist [playlistId]'s first page: `{ title, author, artworkUrl,
      * songs, continuation }`, or an `ERR_YT_*` rejection.
      */

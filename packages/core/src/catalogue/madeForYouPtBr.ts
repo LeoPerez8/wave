@@ -5,24 +5,28 @@ export const madeForYouPtBr: typeof madeForYouEn = {
   mark: "✦",
   names: {
     releasesForYou: "Lançamentos pra você",
+    globalTop: "Top global",
     forgottenFavorites: "Favoritas esquecidas",
     justArrived: "Chegaram há pouco",
     neverPlayed: "Nunca tocadas",
   },
   summary: {
     releasesForYou: "Todo dia · dos seus 20 artistas",
+    globalTop: "Toda semana · parada do YouTube Music",
     forgottenFavorites: "Sem tocar há 6 meses ou mais",
     justArrived: "Adicionadas nos últimos 30 dias",
     neverPlayed: "Todo dia · 50 que você nunca tocou",
   },
   empty: {
     releasesForYou: "Os artistas que você mais ouviu não lançaram nada nos últimos 30 dias.",
+    globalTop: "Nada na parada nesta semana.",
     forgottenFavorites: "Você tocou todas as suas favoritas nos últimos 6 meses.",
     justArrived: "Nada novo na Biblioteca nos últimos 30 dias.",
     neverPlayed: "Você já tocou todas as músicas da Biblioteca.",
   },
   loading: {
     releasesForYou: "Procurando lançamentos…",
+    globalTop: "Buscando a parada…",
   },
   offlineCount: (count) =>
     count === 1
