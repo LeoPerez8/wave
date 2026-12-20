@@ -127,7 +127,10 @@ sort, so `push-favorites` and `scroll-favorites` open it sorted that way; a buil
 opens Favorites in its default, Date favorited. The seed's favorites are the songs its listening
 favours, so nearly all of them have plays (299 of `--favorites 300`). `--unplayed-favorites 60`
 makes 60 of them songs no play reaches (their plays go to the most played song), for a Never
-played group; unset, the seed is as before.
+played group; unset, the seed is as before. `--duplicates 50` gives the last 50 songs a second
+file of the same recording (`… copy.mp3`, same tags and length), so Library Health's Duplicates
+lists 50 groups (`push-health-duplicates`, #2436); a seed without `--lyrics` puts every song in its
+No Lyrics list.
 
 `--scale 0.1` shrinks every default for a quick seed. Every name is generated, the same every run:
 the first artist on Artists is `Amber Ainsley`, the first playlist on Playlists is `Archive`
@@ -182,7 +185,8 @@ scripts/perf/perf-apk.sh <kept.apk> <perf.apk>
 ```
 
 Install B, seed (above), then open each build once and answer what it asks on first launch (a
-dialog left open swallows the run's taps). Turn Normalize Volume off (Settings › Playback): it
+dialog left open swallows the run's taps). Turn Normalize Volume off (Settings › Playback, or seed
+with `--normalize-off`): it
 measures the queue's songs on battery too, which on the seed's silent files kept a core busy for
 over 10 minutes, and each arm's restore starts it over. `ab` saves the data as it finds it, so
 both builds' answers and that switch are in it. Then:
