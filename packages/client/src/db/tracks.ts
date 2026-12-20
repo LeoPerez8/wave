@@ -126,6 +126,19 @@ export const trackQuery = (db: LibraryDatabase, scope: TrackScope = "library") =
   );
 };
 
+/**
+ * `trackQuery`'s songs, their ids alone: the same joins, so a `where` that picks a list's
+ * songs picks the same ones, without reading their rows (Add to Playlist's marks, #2415).
+ */
+export const trackIdQuery = (db: LibraryDatabase, scope: TrackScope = "library") => {
+  const { tracks, artists, albums } = schema;
+  return db
+    .select({ id: tracks.id })
+    .from(tracks)
+    .innerJoin(artists, inScope(eq(tracks.artistId, artists.id), scope))
+    .innerJoin(albums, eq(tracks.albumId, albums.id));
+};
+
 /** A row of `trackQuery`: a `SongRow` as Drizzle maps `songColumns`. */
 export type TrackRow = ReturnType<ReturnType<typeof trackQuery>["all"]>[number];
 

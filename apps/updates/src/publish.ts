@@ -48,6 +48,7 @@ interface ExportMetadata {
 }
 
 export interface PublishOptions extends UpdateBucket {
+  readonly pending?: boolean;
   /** `expo export --platform android`'s output folder. */
   readonly dir: string;
   readonly channel: Channel;
@@ -250,6 +251,7 @@ export const publishUpdate = async ({
   origin,
   now = Date.now,
   newId = () => crypto.randomUUID(),
+  pending,
   ...bucket
 }: PublishOptions): Promise<string> => {
   const privateKey = createPrivateKey(signingKey);
@@ -286,6 +288,6 @@ export const publishUpdate = async ({
     extra: { expoClient: { ...appConfig, runtimeVersion } },
     exported: exportedFiles(dir),
   };
-  await releaseUpdate(bucket, channel, update, { signingKey: privateKey, origin });
+  await releaseUpdate(bucket, channel, update, { signingKey: privateKey, origin }, pending);
   return id;
 };

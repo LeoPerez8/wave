@@ -10,6 +10,7 @@ import {
   isGlobalChange,
   HEAVY_FACTOR,
   isScanner,
+  jobShares,
   loadSuites,
   parseTestCommand,
   parseTimes,
@@ -270,6 +271,47 @@ describe("the file times reporter", () => {
       rmSync(dir, { recursive: true, force: true });
     }
   });
+  it("in one process, writes each file's top-level tests' time, and a file without tests", () => {
+    const dir = mkdtempSync(join(tmpdir(), "wave-reporter-"));
+    try {
+      writeFileSync(
+        join(dir, "a.test.mjs"),
+        'import { describe, test } from "node:test";\n' +
+          'test("first", () => {});\n' +
+          'describe("group", () => { test("inner", () => {}); });\n',
+      );
+      writeFileSync(
+        join(dir, "b.test.mjs"),
+        'import { test } from "node:test";\ntest("b", () => {});\n',
+      );
+      writeFileSync(join(dir, "empty.test.mjs"), "export {};\n");
+      const out = join(dir, "times.jsonl");
+      const reporter = new URL("./file-times-reporter.mjs", import.meta.url).href;
+      execFileSync(
+        process.execPath,
+        [
+          "--test",
+          "--test-isolation=none",
+          `--test-reporter=${reporter}`,
+          `--test-reporter-destination=${out}`,
+          "a.test.mjs",
+          "b.test.mjs",
+          "empty.test.mjs",
+        ],
+        { cwd: dir, env: { ...process.env, NODE_TEST_CONTEXT: undefined }, windowsHide: true },
+      );
+      const times = parseTimes(readFileSync(out, "utf8"), dir).toSorted((x, y) =>
+        x.file.localeCompare(y.file),
+      );
+      assert.deepEqual(
+        times.map((t) => t.file),
+        ["a.test.mjs", "b.test.mjs", "empty.test.mjs"],
+      );
+      for (const { ms } of times) assert.ok(Number.isFinite(ms) && ms >= 0, String(ms));
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });
 
 describe("a file's shard weight", () => {
@@ -316,7 +358,7 @@ describe("test execution", () => {
   const plan = [scripts, core].map((suite) => ({ suite, files: suite.tests }));
   it("passes slow successful files and retains their timing diagnostics", async () => {
     const calls: string[] = [];
-    const result = await executeTests(plan, async (suite, files) => {
+    const result = await executeTests(plan, 4, async (suite, files) => {
       calls.push(suite.dir + " " + files.join(" "));
       await Promise.resolve();
       return {
@@ -336,8 +378,54 @@ describe("test execution", () => {
     assert.deepEqual(result.missing, []);
   });
 
+  it("starts every suite together and leaves concurrency to Node by default", async () => {
+    let started = 0;
+    await executeTests(plan, undefined, async (_, files, jobs) => {
+      assert.equal(jobs, undefined);
+      started++;
+      await Promise.resolve();
+      assert.equal(started, plan.length);
+      return { code: 0, times: files.map((file) => ({ file, ms: 1 })) };
+    });
+  });
+
+  it("splits the jobs: one for each suite in one process, the rest among the others", async () => {
+    const oneProcess = { ...core, options: ["--test-isolation=none"] };
+    const given: string[] = [];
+    await executeTests(
+      [scripts, oneProcess, suite("apps/mobile", ["m.ts"])].map((s) => ({
+        suite: s,
+        files: s.tests,
+      })),
+      7,
+      async (suite, files, jobs) => {
+        given.push(`${suite.dir} ${jobs}`);
+        return { code: 0, times: files.map((file) => ({ file, ms: 1 })) };
+      },
+    );
+    assert.deepEqual(given, [". 3", "packages/core 1", "apps/mobile 3"]);
+  });
+
+  it("serializes suites when only one job is available", async () => {
+    let active = 0;
+    let peak = 0;
+    await executeTests(plan, 1, async (_, files) => {
+      peak = Math.max(peak, ++active);
+      await Promise.resolve();
+      active--;
+      return { code: 0, times: files.map((file) => ({ file, ms: 1 })) };
+    });
+    assert.equal(peak, 1);
+  });
+
+  it("gives every suite at least one job", () => {
+    const none = { options: ["--test-isolation=none"] };
+    assert.deepEqual(jobShares([none, none, { options: [] }], 1), [1, 1, 1]);
+    assert.deepEqual(jobShares([{ options: [] }], 15), [15]);
+  });
+
   it("fails a real test failure regardless of elapsed time", async () => {
-    const result = await executeTests(plan, async (_, files) => ({
+    const result = await executeTests(plan, 4, async (_, files) => ({
       code: files.includes("quick.ts") ? 1 : 0,
       times: files.map((file) => ({ file, ms: file === "slow.ts" ? 14001 : 1 })),
     }));
@@ -353,7 +441,7 @@ describe("test execution", () => {
     negative: [{ file: "quick.ts", ms: -1 }],
   })) {
     it(`fails when selected files have ${reason} timing evidence`, async () => {
-      const result = await executeTests(plan, async (_, files) => ({
+      const result = await executeTests(plan, 4, async (_, files) => ({
         code: 0,
         times: files.flatMap((file) => (file === "quick.ts" ? records : [{ file, ms: 1 }])),
       }));

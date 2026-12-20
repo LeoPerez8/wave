@@ -3,8 +3,7 @@
 // Env: CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, UPDATES_SIGNING_KEY, WAVE_UPDATE_CHANNEL,
 // WAVE_RUNTIME_VERSION, WAVE_RELEASE_TAG (the `v` tag), WAVE_APK_URL (the GitHub Release's),
 // WAVE_APK_PATH.
-// It never fails a release: anything missing or wrong is a log line, and phones stay on the last
-// APK they were told of until the next release.
+// A pending ti publication requires a successful write. Other releases keep best-effort delivery.
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { isChannel } from "../src/layout.ts";
@@ -23,6 +22,9 @@ const {
 } = process.env;
 const version = tag.replace(/^v/, "");
 
+const required = process.env["WAVE_REQUIRE_APK"] === "true";
+if (required && (!token || !account || !signingKey || channel !== "ti" || !url))
+  throw new Error("Missing required ti APK publication inputs");
 if (!token || !account) {
   console.log(
     "Skipping the latest APK: CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID aren't set " +
@@ -54,6 +56,7 @@ if (!token || !account) {
     });
     console.log(`Published ${version} as the latest APK of ${channel}.`);
   } catch (error) {
+    if (required) throw error;
     console.log(`::warning::Couldn't publish the latest APK of ${channel}: ${String(error)}`);
   }
 }

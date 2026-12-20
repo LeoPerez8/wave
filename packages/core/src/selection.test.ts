@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { threadMs } from "./threadTime.ts";
 import { describe, test } from "node:test";
 
 import {
@@ -95,14 +96,14 @@ describe("selection", () => {
 
   test("select all copes with tens of thousands of items", () => {
     const list = Array.from({ length: 50_000 }, (_, index) => index);
-    const started = performance.now();
+    const started = threadMs();
     const all = selectAll(list, (key) => key);
     assert.equal(
       allSelected(all, list, (key) => key),
       true,
     );
     assert.equal(selectedInOrder(toggleSelected(all, 0), list, (key) => key).length, 49_999);
-    assert.ok(performance.now() - started < 200);
+    assert.ok(threadMs() - started < 200);
   });
 
   test("items no longer in the list drop out", () => {

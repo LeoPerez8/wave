@@ -8,6 +8,7 @@ import {
   type ItemKind,
   type MixedSong,
   type PlaylistPlace,
+  type PlaylistSong,
   type QueueSong,
   type UnsearchedSong,
   pickStreamedAlbum,
@@ -25,6 +26,7 @@ import type { LibraryCounts } from "@wave/client/db/counts";
 import type { NativeYtSong } from "@/native/waveYtMusic";
 import type { AlbumRow, ArtistRow, GenreRow, PlaylistRow, SongRow } from "@wave/client";
 import {
+  collectionSongIds,
   itemSongs,
   librarySectionSongs,
   playlistEntries,
@@ -488,6 +490,23 @@ export const targetEntries = async (target: ActionItems): Promise<readonly Targe
     ),
     queueSongTrackId,
   );
+};
+
+/**
+ * What Add to Playlist's marks check for [target] (#2415): an album's, artist's or genre's songs
+ * read as ids alone, the songs `targetEntries` gives in no order, so the card's check reads no
+ * song rows. Undefined for any other target: the marks check the songs the add reads.
+ */
+export const targetMarkSongs = (
+  target: ActionItems,
+): (() => Promise<readonly PlaylistSong[]>) | undefined => {
+  if (target.kind !== "album" && target.kind !== "artist" && target.kind !== "genre") return;
+  const { kind } = target;
+  const ids = target.items.map((item) => item.id);
+  return async () =>
+    (await Promise.all(ids.map((id) => collectionSongIds(kind, id)))).flatMap((list) =>
+      list.map((trackId): PlaylistSong => ({ source: "library", trackId })),
+    );
 };
 
 /**

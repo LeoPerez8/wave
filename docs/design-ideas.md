@@ -118,3 +118,10 @@ Two lists of 25: Claude's (C#) and Astra's (A#), plus three new ideas (#47–#49
 | A25 Play just this one and come back                                                                 | Not taken |                                                                                                                                                            |
 | #47 Resume long tracks (over 20 min) from the saved position                                         | Not taken |                                                                                                                                                            |
 | #49 A note on a song, found by Search                                                                | Not taken |                                                                                                                                                            |
+
+## Ideas from @LeoPerez8 (2026-12-20, pending evaluation)
+
+- Automatically sync liked songs and playlists with YouTube Music.
+- Improve the recommendation engine for Other orbits and DJ's Jam mode together.
+- Refresh all three Magic Queue pages when the user pulls down to refresh Home.
+- Improve how Magic Queue identifies genres and subgenres and uses them to recommend songs.

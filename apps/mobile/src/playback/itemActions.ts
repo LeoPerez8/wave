@@ -108,6 +108,7 @@ import {
   collectionSongFacts,
   targetCount,
   targetEntries,
+  targetMarkSongs,
   targetFacts,
   targetHeading,
   hasStreamedSongs,
@@ -988,6 +989,7 @@ export const itemActionPress = ({
           openAddToPlaylist({
             title: addTitle,
             songs: () => entriesNow().then(toPlaylistSongs),
+            markSongs: targetMarkSongs(target),
           }),
         );
       case "favorite":
