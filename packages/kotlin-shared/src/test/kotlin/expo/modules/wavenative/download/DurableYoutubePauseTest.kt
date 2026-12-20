@@ -17,7 +17,7 @@ class DurableYoutubePauseTest {
     val owner = DurableDownloads(File(folder, "jobs"), clock = { now })
     var tries = 0
     val refusing = transfer { _, _ -> tries++; throw DurableFailure("ytRefused") }
-    owner.enqueue(song("a"), null, emptyMap(), "youtube")
+    owner.enqueue(song("a"), null, "youtube")
     prepareYoutube(owner, "a", folder)
     owner.advance(refusing, Untouched)
     assertEquals(1, tries)
@@ -39,7 +39,7 @@ class DurableYoutubePauseTest {
     val owner = DurableDownloads(File(folder, "jobs"), clock = { now })
     var refuses = true
     val youtube = transfer { _, source -> if (refuses) throw DurableFailure("ytRefused") else served(source) }
-    owner.enqueue(song("a"), null, emptyMap(), "youtube")
+    owner.enqueue(song("a"), null, "youtube")
     prepareYoutube(owner, "a", folder)
     owner.advance(youtube, Untouched)
     refuses = false
@@ -52,7 +52,7 @@ class DurableYoutubePauseTest {
   @Test fun aPausedYoutubeJobIsntChargedForThePause() = inFolder { folder ->
     var now = 1_000L
     val owner = DurableDownloads(File(folder, "jobs"), clock = { now })
-    owner.enqueue(song("a"), null, emptyMap(), "youtube")
+    owner.enqueue(song("a"), null, "youtube")
     prepareYoutube(owner, "a", folder)
     owner.pauseYoutube(now + 30 * MINUTE, 5)
     repeat(30) { now += MINUTE; owner.expire(NoTransfer) }
@@ -67,7 +67,7 @@ class DurableYoutubePauseTest {
     val until = now + 2 * MINUTE
     // The burst that pauses YouTube lands while this song's transfer is under way.
     val refusedMidPause = transfer { _, _ -> owner.pauseYoutube(until, 1); throw DurableFailure("ytRefused") }
-    owner.enqueue(song("a"), null, emptyMap(), "youtube")
+    owner.enqueue(song("a"), null, "youtube")
     prepareYoutube(owner, "a", folder)
     owner.advance(refusedMidPause, Untouched)
     assertEquals("prepared", job(owner, "a")["phase"])
@@ -80,7 +80,7 @@ class DurableYoutubePauseTest {
     val owner = DurableDownloads(File(folder, "jobs"), clock = { now })
     var tries = 0
     val refusing = transfer { _, _ -> tries++; throw DurableFailure("ytRefused") }
-    owner.enqueue(song("a"), null, emptyMap(), "youtube")
+    owner.enqueue(song("a"), null, "youtube")
     prepareYoutube(owner, "a", folder)
     owner.advance(refusing, Untouched)
     now += REFUSAL_PAUSES[0]

@@ -14,8 +14,8 @@ class DurableOwnerPauseTest {
     val owner = DurableDownloads(File(folder, "jobs"))
     val cancelled = mutableListOf<String>()
     val transport = transfer(onCancel = { cancelled += it }) { _, source -> served(source) }
-    owner.enqueue(song("a"), null, emptyMap(), "youtube")
-    owner.enqueue(song("b"), null, emptyMap(), "youtube")
+    owner.enqueue(song("a"), null, "youtube")
+    owner.enqueue(song("b"), null, "youtube")
     prepareStream(owner, "a", folder)
     assertEquals("prepared", job(owner, "a")["phase"])
 
@@ -43,7 +43,7 @@ class DurableOwnerPauseTest {
   @Test fun aSongAlreadyDownloadedFinishesSaving() = inFolder { folder ->
     val owner = DurableDownloads(File(folder, "jobs"))
     val transport = transfer { _, source -> served(source) }
-    owner.enqueue(song("a"), null, emptyMap(), "youtube")
+    owner.enqueue(song("a"), null, "youtube")
     prepareStream(owner, "a", folder)
     owner.advance(transport, Untouched)
     assertEquals("sourceReady", job(owner, "a")["phase"])
@@ -56,8 +56,8 @@ class DurableOwnerPauseTest {
   @Test fun thePauseSurvivesARestart() = inFolder { folder ->
     val journal = File(folder, "jobs")
     val first = DurableDownloads(journal)
-    first.enqueue(song("a"), null, emptyMap(), "youtube")
-    first.enqueue(song("b"), null, emptyMap(), "youtube")
+    first.enqueue(song("a"), null, "youtube")
+    first.enqueue(song("b"), null, "youtube")
     first.pauseAll(NoTransfer)
     first.flush()
     val restored = DurableDownloads(journal)
@@ -72,8 +72,8 @@ class DurableOwnerPauseTest {
 
   @Test fun aNewRequestWhilePausedDownloadsAndTheRestStaysPaused() = inFolder { folder ->
     val owner = DurableDownloads(File(folder, "jobs"))
-    owner.enqueue(song("a"), null, emptyMap(), "youtube")
-    owner.enqueue(song("b"), null, emptyMap(), "youtube")
+    owner.enqueue(song("a"), null, "youtube")
+    owner.enqueue(song("b"), null, "youtube")
     owner.pauseAll(NoTransfer)
     owner.enqueueAll(listOf(DurableDownloads.Request(song("c"), null, source = "youtube", release = true)))
     owner.advance(NoTransfer, Untouched)
@@ -98,16 +98,16 @@ class DurableOwnerPauseTest {
     val owner = DurableDownloads(File(folder, "jobs"))
     val cancelled = mutableListOf<String>()
     val transport = transfer(onCancel = { cancelled += it }) { _, source -> served(source) }
-    owner.enqueue(song("downloaded"), null, emptyMap(), "youtube")
+    owner.enqueue(song("downloaded"), null, "youtube")
     prepareStream(owner, "downloaded", folder)
     owner.advance(transport, Untouched)
-    owner.enqueue(song("failed"), null, emptyMap(), "youtube")
+    owner.enqueue(song("failed"), null, "youtube")
     owner.advance(transport, Untouched)
     val lease = owner.claim("failed")!!
     owner.submit("failed", lease["generation"] as Long, lease["token"] as String, "prepare", mapOf("failure" to "unavailable"))
-    owner.enqueue(song("a"), null, emptyMap(), "youtube")
-    owner.enqueue(song("b"), null, emptyMap(), "youtube")
-    owner.enqueue(song("c"), null, emptyMap(), "youtube")
+    owner.enqueue(song("a"), null, "youtube")
+    owner.enqueue(song("b"), null, "youtube")
+    owner.enqueue(song("c"), null, "youtube")
     owner.advance(transport, Untouched)
 
     owner.cancelAll(listOf("a", "downloaded"), transport)
@@ -125,8 +125,8 @@ class DurableOwnerPauseTest {
     val owner = DurableDownloads(File(folder, "jobs"))
     val cancelled = mutableListOf<String>()
     val transport = transfer(onCancel = { cancelled += it }) { _, source -> served(source) }
-    owner.enqueue(song("a"), null, emptyMap(), "youtube", roadTrip)
-    owner.enqueue(song("b"), null, emptyMap(), "youtube", album)
+    owner.enqueue(song("a"), null, "youtube", roadTrip)
+    owner.enqueue(song("b"), null, "youtube", album)
     prepareStream(owner, "a", folder)
 
     owner.pauseGroup("playlist:12", transport)
@@ -149,8 +149,8 @@ class DurableOwnerPauseTest {
 
   @Test fun songsAskedForOnTheirOwnPauseAsAGroup() = inFolder { folder ->
     val owner = DurableDownloads(File(folder, "jobs"))
-    owner.enqueue(song("a"), null, emptyMap(), "youtube")
-    owner.enqueue(song("b"), null, emptyMap(), "youtube", roadTrip)
+    owner.enqueue(song("a"), null, "youtube")
+    owner.enqueue(song("b"), null, "youtube", roadTrip)
     owner.pauseGroup("songs", NoTransfer)
     owner.advance(NoTransfer, Untouched)
     assertEquals("queued", job(owner, "a")["phase"])
@@ -159,7 +159,7 @@ class DurableOwnerPauseTest {
 
   @Test fun theGlobalResumeResumesEveryGroupAndItsPauseKeepsThem() = inFolder { folder ->
     val owner = DurableDownloads(File(folder, "jobs"))
-    owner.enqueue(song("a"), null, emptyMap(), "youtube", roadTrip)
+    owner.enqueue(song("a"), null, "youtube", roadTrip)
     owner.pauseGroup("playlist:12", NoTransfer)
     owner.pauseAll(NoTransfer)
     owner.resumeAll()
@@ -171,9 +171,9 @@ class DurableOwnerPauseTest {
 
   @Test fun downloadPlaylistAgainResumesItsGroupAndASongDownloadsAlone() = inFolder { folder ->
     val owner = DurableDownloads(File(folder, "jobs"))
-    owner.enqueue(song("a"), null, emptyMap(), "youtube", roadTrip)
-    owner.enqueue(song("b"), null, emptyMap(), "youtube", roadTrip)
-    owner.enqueue(song("c"), null, emptyMap(), "youtube", album)
+    owner.enqueue(song("a"), null, "youtube", roadTrip)
+    owner.enqueue(song("b"), null, "youtube", roadTrip)
+    owner.enqueue(song("c"), null, "youtube", album)
     owner.pauseGroup("playlist:12", NoTransfer)
     owner.pauseGroup("album:3", NoTransfer)
     // A song's own Download: it downloads, and its playlist stays paused.
@@ -194,9 +194,9 @@ class DurableOwnerPauseTest {
 
   @Test fun aListWithNoOriginResumesSongsAsCoreDoes() = inFolder { folder ->
     val owner = DurableDownloads(File(folder, "jobs"))
-    owner.enqueue(song("a"), null, emptyMap(), "youtube")
-    owner.enqueue(song("b"), null, emptyMap(), "youtube")
-    owner.enqueue(song("c"), null, emptyMap(), "youtube", roadTrip)
+    owner.enqueue(song("a"), null, "youtube")
+    owner.enqueue(song("b"), null, "youtube")
+    owner.enqueue(song("c"), null, "youtube", roadTrip)
     owner.pauseGroup("songs", NoTransfer)
     owner.pauseGroup("playlist:12", NoTransfer)
     // Download All (a list with no origin): Core's `downloadRequested` resumes Songs, and the playlist stays paused.
@@ -210,8 +210,8 @@ class DurableOwnerPauseTest {
   @Test fun aPausedGroupStaysPausedAcrossARestart() = inFolder { folder ->
     val journal = File(folder, "jobs")
     val first = DurableDownloads(journal)
-    first.enqueue(song("a"), null, emptyMap(), "youtube", roadTrip)
-    first.enqueue(song("b"), null, emptyMap(), "youtube")
+    first.enqueue(song("a"), null, "youtube", roadTrip)
+    first.enqueue(song("b"), null, "youtube")
     first.pauseGroup("playlist:12", NoTransfer)
     first.flush()
     val restored = DurableDownloads(journal)

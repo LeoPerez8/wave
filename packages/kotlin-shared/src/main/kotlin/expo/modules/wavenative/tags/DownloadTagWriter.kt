@@ -53,7 +53,7 @@ data class DownloadTags(
 
 /**
  * Writes trusted download metadata and artwork with the existing format-aware
- * writer. Recording and audio validation must happen before peer tags are replaced.
+ * writer. Recording and audio validation must happen before existing tags are replaced.
  * A fragmented M4A (what YouTube serves) is tagged by [FragmentedMp4], which
  * jaudiotagger's MP4 writer can't do.
  */
