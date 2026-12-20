@@ -13,6 +13,8 @@ import {
   autoQueueStart,
   autoSmartPlaylist,
   autoSmartPlaylistItem,
+  autoSmartPlaylistOf,
+  autoSmartSongs,
   autoTrackItems,
   currentEntry,
   decodeAutoMediaId,
@@ -129,20 +131,11 @@ const playlistSongs = (entries: readonly PlaylistEntryRow[]): readonly AutoSong[
  * (the car plays no missing song) and its YT Music songs, in its order.
  */
 const smartSongs = (playlist: SmartPlaylist): readonly AutoSong[] =>
-  playlist.songs.flatMap((entry): AutoSong[] =>
-    entry.source === "stream"
-      ? [{ source: "stream", song: entry.song }]
-      : songHasFile(entry.track)
-        ? [{ source: "library", track: entry.track }]
-        : [],
-  );
+  autoSmartSongs(playlist.songs, songHasFile);
 
-/** A smart playlist as the car's Playlists tab shows it: its count and its mosaic. */
-const autoSmart = (playlist: SmartPlaylist) => ({
-  id: playlist.id,
-  songCount: playlist.songs.length,
-  thumbPaths: cardMosaic(playlist),
-});
+/** A smart playlist as the car's Playlists tab shows it: the count of what it plays, its mosaic. */
+const autoSmart = (playlist: SmartPlaylist) =>
+  autoSmartPlaylistOf(playlist, songHasFile, cardMosaic(playlist));
 
 /** A song as Core's track lists need it. A YT Music or unsearched entry has no cached cover to show. */
 const toAutoTrack = (song: AutoSong): AutoTrack => {

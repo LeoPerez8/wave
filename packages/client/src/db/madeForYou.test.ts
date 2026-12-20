@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import type { PlayEvent, YtAlbumSong } from "@wave/core";
 import { sql } from "drizzle-orm";
 
 import { listSongs } from "./libraryQueries.ts";
@@ -12,7 +13,9 @@ import {
   songsAddedSince,
   throwbackPlays,
 } from "./madeForYou.ts";
+import { recordPlay } from "./playHistory.ts";
 import { linkFileSongs } from "./songs.ts";
+import { importStream } from "./streamedCounter.ts";
 import {
   addMissingSong,
   addTrack,
@@ -195,7 +198,9 @@ test("Throwbacks reads the counted plays inside its weeks only, as plays of each
     { start: 30 * DAY, end: 31 * DAY },
   ]);
   assert.deepEqual(
-    read.map((row) => [row.id, row.at, row.imported]).sort((a, b) => Number(a[1]) - Number(b[1])),
+    read
+      .map((row) => ["id" in row ? row.id : null, row.at, row.imported])
+      .sort((a, b) => Number(a[1]) - Number(b[1])),
     [
       [kept, 10 * DAY, false],
       [kept, 10 * DAY + 1000, false],
@@ -203,9 +208,67 @@ test("Throwbacks reads the counted plays inside its weeks only, as plays of each
       [imported, 30 * DAY, true],
     ],
   );
-  assert.equal(read[0]?.addedAt, 7);
+  assert.equal(read[0] !== undefined && "addedAt" in read[0] ? read[0].addedAt : null, 7);
   assert.deepEqual(throwbackPlays(db, []), []);
   assert.equal(oldestCountedPlayAt(db), 10 * DAY);
+});
+
+const ytSong = (videoId: string, title: string): YtAlbumSong => ({
+  videoId,
+  title,
+  artists: ["Someone"],
+  album: null,
+  albumId: null,
+  durationMs: 180_000,
+  artworkUrl: null,
+  explicit: false,
+});
+
+/** A counted stream of [song] that Wave recorded at [startedAt]. */
+const stream = (db: TestDatabase, song: YtAlbumSong, startedAt: number) => {
+  const event: PlayEvent = {
+    trackId: `yt:${song.videoId}`,
+    context: null,
+    startedAt,
+    listenedMs: 180_000,
+    durationMs: 180_000,
+    endReason: "completed",
+    counted: true,
+    source: "phone",
+  };
+  recordPlay(db, event, false, song);
+};
+
+test("Throwbacks reads a song only streamed as Stats counts it: a play of its YT Music song", async () => {
+  const db = await openTestDatabase();
+  const only = ytSong("only-streamed", "Only streamed");
+  stream(db, only, 10 * DAY);
+  stream(db, only, 11 * DAY);
+  const read = throwbackPlays(db, [{ start: 10 * DAY, end: 12 * DAY }]);
+  assert.deepEqual(
+    read
+      .map((row) => ("stream" in row ? [row.stream.videoId, row.stream.title, row.at] : null))
+      .toSorted((a, b) => Number(a?.[2]) - Number(b?.[2])),
+    [
+      ["only-streamed", "Only streamed", 10 * DAY],
+      ["only-streamed", "Only streamed", 11 * DAY],
+    ],
+  );
+  assert.equal(read[0]?.imported, false);
+});
+
+test("Throwbacks leaves out the plays recovered from the old stream counter: their dates are spread guesses", async () => {
+  const db = await openTestDatabase();
+  importStream(db, ytSong("recovered", "Recovered"), 10 * DAY);
+  const kept = addTrack(db, { title: "Kept", artist: "Someone" });
+  linkFileSongs(db, [kept]);
+  play(db, kept, 10 * DAY, { imported: true });
+  const read = throwbackPlays(db, [{ start: 10 * DAY, end: 12 * DAY }]);
+  // Only BlackPlayer's import is an imported play Throwbacks counts (in its year steps).
+  assert.deepEqual(
+    read.map((row) => ["id" in row ? row.id : null, row.imported]),
+    [[kept, true]],
+  );
 });
 
 test("no counted play: no oldest play", async () => {

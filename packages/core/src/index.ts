@@ -661,6 +661,8 @@ export {
   autoListPlay,
   autoSmartPlaylist,
   autoSmartPlaylistItem,
+  autoSmartPlaylistOf,
+  autoSmartSongs,
   autoTrackItems,
   decodeAutoMediaId,
   encodeAutoMediaId,

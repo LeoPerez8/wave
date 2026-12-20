@@ -18,6 +18,9 @@ import { inYourOrbitWindow } from "./inYourOrbit.ts";
 import type { AppLanguage } from "./localisation.ts";
 import type { PlayContext } from "./playEvents.ts";
 import { rankEntityPlays, type EntityPlayTotals, type StatsWindow } from "./stats.ts";
+import { isFiniteNumber, isRecord, readStoredRecord } from "./storedJson.ts";
+import type { YtAlbumSong } from "./ytDiscover.ts";
+import { GLOBAL_TOP_PLACES } from "./ytGlobalChart.ts";
 import { recordingMatchTitle } from "./ytMusic.ts";
 
 /**
@@ -38,8 +41,11 @@ export type MadeForYouId =
  */
 export type ThrowbackId = `throwback-${number}${"m" | "y"}`;
 
+/** A playlist of Made for you that isn't a Throwbacks step: one of a fixed few. */
+type FixedId = Exclude<MadeForYouId, ThrowbackId>;
+
 /** The playlists after Throwbacks' steps, in Home's order. */
-const MADE_FOR_YOU_IDS: readonly Exclude<MadeForYouId, ThrowbackId>[] = [
+const MADE_FOR_YOU_IDS: readonly FixedId[] = [
   "releases-for-you",
   "global-top",
   "forgotten-favorites",
@@ -47,9 +53,12 @@ const MADE_FOR_YOU_IDS: readonly Exclude<MadeForYouId, ThrowbackId>[] = [
   "never-played",
 ];
 
+const isFixedId = (id: string): id is FixedId =>
+  (MADE_FOR_YOU_IDS as readonly string[]).includes(id);
+
 /** Whether [id] names a playlist of Made for you (a page opened by a link, say). */
 export const isMadeForYouId = (id: string): id is MadeForYouId =>
-  (MADE_FOR_YOU_IDS as readonly string[]).includes(id) || throwbackStepOf(id) !== null;
+  isFixedId(id) || throwbackStepOf(id) !== null;
 
 /**
  * The play context kind of a smart playlist; its id is the playlist's. Its
@@ -102,17 +111,19 @@ export type MadeForYouTrack<S, Y> =
   | { readonly source: "stream"; readonly song: Y };
 
 /**
- * A counted play inside one of Throwbacks' weeks (`throwbackWindows`), of a
- * Library song: whether BlackPlayer's import brought it (its date an
- * estimate) or Wave recorded it.
+ * A counted play inside one of Throwbacks' weeks (`throwbackWindows`), as
+ * Stats counts it: of a Library song (its file plays it), or of a song the
+ * Library lacks, streamed ([stream]: the YT Music song it last streamed as).
+ * [imported]: BlackPlayer's import brought it (its date an estimate); else
+ * Wave recorded it.
  */
-export interface ThrowbackPlay extends MadeForYouSong {
+export type ThrowbackPlay<Y = YtAlbumSong> = (MadeForYouSong | { readonly stream: Y }) & {
   readonly at: number;
   readonly imported: boolean;
-}
+};
 
 /** What Throwbacks reads: the counted plays of its weeks, and the oldest counted play. */
-export interface MadeForYouThrowbacks {
+export interface MadeForYouThrowbacks<Y = YtAlbumSong> {
   /** When the oldest counted play started; null with none, and then no step runs. */
   readonly oldestPlayAt: number | null;
   /**
@@ -120,7 +131,7 @@ export interface MadeForYouThrowbacks {
    * oldestPlayAt)`. Plays outside them may be among them: the rule leaves them
    * out.
    */
-  readonly plays: readonly ThrowbackPlay[];
+  readonly plays: readonly ThrowbackPlay<Y>[];
 }
 
 /** A song YouTube Music lists (Global top's chart): its video is what the rules know it by. */
@@ -198,7 +209,7 @@ export interface MadeForYouInputs<S extends MadeForYouSong, Y = never> {
   /** Whether the owner dislikes [song]: a disliked song is in none of them. */
   readonly disliked: (song: MadeForYouSong) => boolean;
   /** Throwbacks' plays; none read, no step. */
-  readonly throwbacks?: MadeForYouThrowbacks | undefined;
+  readonly throwbacks?: MadeForYouThrowbacks<Y> | undefined;
   /**
    * The ids shown in Playlists (`settings.smartPlaylistsShown`): a Throwbacks
    * step shown there stays below 5 songs, empty too.
@@ -250,8 +261,6 @@ const DAY = 86_400_000;
 const FORGOTTEN_MONTHS = 6;
 /** How many songs New releases for you, Forgotten favorites and Never played hold at most. */
 const LIST_LIMIT = 50;
-/** The chart places Global top lists. */
-const CHART_PLACES = 50;
 
 /** Newest added first, then the id: every order's last tie-break. */
 const byAdded = (a: MadeForYouSong, b: MadeForYouSong): number =>
@@ -272,9 +281,19 @@ const localDayStart = (now: number, days = 0): number => {
 export const justArrivedFrom = (now: number): number => localDayStart(now, ARRIVED_DAYS);
 
 /** Local midnight of [now]'s day: the day Never played's pick and seed belong to. */
-export const madeForYouToday = (now: number): number => {
+export const madeForYouToday = (now: number): number => localDayStart(now);
+
+/**
+ * The local day [months] calendar months before [now]'s, a day that month
+ * lacks becoming its last (31 Aug − 6 months = 28 Feb; 29 Feb − 12 = 28 Feb):
+ * its year, month (below 0 for an earlier year, as `Date` takes it) and day.
+ */
+const monthsBefore = (now: number, months: number) => {
   const today = new Date(now);
-  return new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
+  const year = today.getFullYear();
+  const month = today.getMonth() - months;
+  const lastDay = new Date(year, month + 1, 0).getDate();
+  return { year, month, day: Math.min(today.getDate(), lastDay) };
 };
 
 /**
@@ -284,10 +303,8 @@ export const madeForYouToday = (now: number): number => {
  * earlier is forgotten, and the list moves on at midnight.
  */
 export const forgottenFavoritesBefore = (now: number): number => {
-  const today = new Date(now);
-  const month = today.getMonth() - FORGOTTEN_MONTHS;
-  const lastDay = new Date(today.getFullYear(), month + 1, 0).getDate();
-  return new Date(today.getFullYear(), month, Math.min(today.getDate(), lastDay) + 1).getTime();
+  const { year, month, day } = monthsBefore(now, FORGOTTEN_MONTHS);
+  return new Date(year, month, day + 1).getTime();
 };
 
 /** A song's last activity, for Forgotten favorites: its latest counted play, else its star. */
@@ -344,6 +361,12 @@ export const throwbackStepOf = (id: string): ThrowbackStep | null => {
   return THROWBACK_MONTHS.includes(count) ? { unit: "month", count } : null;
 };
 
+/** The step of a Throwbacks id this Wave knows (`isMadeForYouId`). */
+const stepOf = (id: ThrowbackId): ThrowbackStep => ({
+  unit: id.endsWith("y") ? "year" : "month",
+  count: Number(id.slice("throwback-".length, -1)),
+});
+
 /**
  * A Throwbacks step's week: from local midnight 3 days before its centre
  * (today minus the step) to local midnight 4 days after, exclusive.
@@ -362,16 +385,15 @@ export interface ThrowbackWindow {
  * or not. It moves a day at local midnight.
  */
 export const throwbackWindow = (now: number, step: ThrowbackStep): ThrowbackWindow => {
-  const today = new Date(now);
-  const months = step.unit === "month" ? step.count : step.count * 12;
-  const month = today.getMonth() - months;
-  const lastDay = new Date(today.getFullYear(), month + 1, 0).getDate();
-  const day = Math.min(today.getDate(), lastDay);
+  const { year, month, day } = monthsBefore(
+    now,
+    step.unit === "month" ? step.count : step.count * 12,
+  );
   return {
     id: throwbackId(step),
     step,
-    start: new Date(today.getFullYear(), month, day - 3).getTime(),
-    end: new Date(today.getFullYear(), month, day + 4).getTime(),
+    start: new Date(year, month, day - 3).getTime(),
+    end: new Date(year, month, day + 4).getTime(),
   };
 };
 
@@ -395,49 +417,79 @@ export const throwbackWindows = (now: number, oldestPlayAt: number | null): Thro
   }
 };
 
-/** One song of a step, as the rule picked it: its plays that week. */
-interface ThrowbackPick {
-  readonly song: MadeForYouSong;
+/** One song of a step's week: a Library song or a streamed one, with its plays that week. */
+interface ThrowbackPick<Y> {
+  readonly track: MadeForYouTrack<MadeForYouSong, Y>;
   readonly plays: number;
+  readonly latest: number;
 }
+
+/** A step's songs' tie-break after their plays: newest added, then the id; a streamed song after the Library's, by its video. */
+const throwbackTie = <Y extends MadeForYouStream>(
+  a: MadeForYouTrack<MadeForYouSong, Y>,
+  b: MadeForYouTrack<MadeForYouSong, Y>,
+): number => {
+  if (a.source === "library") return b.source === "library" ? byAdded(a.track, b.track) : -1;
+  if (b.source === "library") return 1;
+  return a.song.videoId < b.song.videoId ? -1 : a.song.videoId > b.song.videoId ? 1 : 0;
+};
+
+/**
+ * What Throwbacks' steps read. A streamed song's dislike and YouTube Music's
+ * switch may be unknown (Home works out which rows to read before them): a
+ * streamed song then counts, so the steps read can only be more.
+ */
+type ThrowbackInputs<Y> = Pick<
+  MadeForYouInputs<MadeForYouSong, Y>,
+  "now" | "disliked" | "throwbacks" | "shown"
+> &
+  Partial<Pick<MadeForYouInputs<MadeForYouSong, Y>, "dislikedStream" | "ytMusic">>;
 
 /**
  * Each Throwbacks step that exists at [inputs.now], the most recent first,
- * with its picks: a step exists while its week holds 5 distinct songs or more
- * (disliked ones out), or while it is shown in Playlists. Month steps count
- * only plays Wave recorded; year steps BlackPlayer's imported plays too. Order:
- * plays that week, most first, then the latest play that week, then newest
- * added and the id; 25 at most.
+ * with every song of its week ranked: a step exists while its week holds 5
+ * distinct songs or more (disliked ones out), or while it is shown in
+ * Playlists. Its songs are the first 25. Counted plays are Stats': a Library
+ * song's and a streamed one's (out while YouTube Music is off: nothing
+ * streams). Month steps count only plays Wave recorded; year steps
+ * BlackPlayer's imported plays too. Order: plays that week, most first, then
+ * the latest play that week, then newest added and the id.
  */
-const throwbackPicks = (
-  inputs: Pick<MadeForYouInputs<MadeForYouSong>, "now" | "disliked" | "throwbacks" | "shown">,
-): { readonly window: ThrowbackWindow; readonly picks: readonly ThrowbackPick[] }[] => {
+const throwbackSteps = <Y extends MadeForYouStream>(
+  inputs: ThrowbackInputs<Y>,
+): { readonly window: ThrowbackWindow; readonly ranked: readonly ThrowbackPick<Y>[] }[] => {
   if (inputs.throwbacks === undefined) return [];
   const { oldestPlayAt, plays } = inputs.throwbacks;
   const shown = inputs.shown ?? [];
   return throwbackWindows(inputs.now, oldestPlayAt).flatMap((window) => {
-    const tally = new Map<number, { song: MadeForYouSong; plays: number; latest: number }>();
+    const tally = new Map<string, ThrowbackPick<Y>>();
     for (const play of plays) {
       if (play.at < window.start || play.at >= window.end) continue;
       // BlackPlayer's dates are estimates: close enough for a year, not for a month.
       if (play.imported && window.step.unit === "month") continue;
-      const seen = tally.get(play.id);
-      if (seen === undefined) tally.set(play.id, { song: play, plays: 1, latest: play.at });
-      else
-        tally.set(play.id, {
-          ...seen,
-          plays: seen.plays + 1,
-          latest: Math.max(seen.latest, play.at),
-        });
+      const track: MadeForYouTrack<MadeForYouSong, Y> =
+        "stream" in play
+          ? { source: "stream", song: play.stream }
+          : { source: "library", track: play };
+      const key = entryKey(track);
+      const seen = tally.get(key);
+      tally.set(
+        key,
+        seen === undefined
+          ? { track, plays: 1, latest: play.at }
+          : { ...seen, plays: seen.plays + 1, latest: Math.max(seen.latest, play.at) },
+      );
     }
-    const picks = [...tally.values()]
-      .filter((pick) => !inputs.disliked(pick.song))
+    const ranked = [...tally.values()]
+      .filter(({ track }) =>
+        track.source === "library"
+          ? !inputs.disliked(track.track)
+          : inputs.ytMusic !== false && inputs.dislikedStream?.(track.song) !== true,
+      )
       // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh copy; Hermes lacks toSorted
-      .sort((a, b) => b.plays - a.plays || b.latest - a.latest || byAdded(a.song, b.song))
-      .slice(0, THROWBACK_LIMIT)
-      .map(({ song, plays: count }) => ({ song, plays: count }));
-    return picks.length >= THROWBACK_MINIMUM || shown.includes(window.id)
-      ? [{ window, picks }]
+      .sort((a, b) => b.plays - a.plays || b.latest - a.latest || throwbackTie(a.track, b.track));
+    return ranked.length >= THROWBACK_MINIMUM || shown.includes(window.id)
+      ? [{ window, ranked }]
       : [];
   });
 };
@@ -490,23 +542,24 @@ const neverPlayedPick = (
 
 /**
  * The Library songs whose full rows Forgotten favorites, Never played and
- * Throwbacks need
- * at [inputs.now], by id, and Throwbacks' steps' (25 a step): bounded by the
- * steps, whatever the Library's size.
+ * Throwbacks need at [inputs.now], by id: up to 100 for the first two, and
+ * each Throwbacks step's first 25 Library songs (its streamed songs need no
+ * row, and may leave once their dislikes are known): bounded by the steps,
+ * whatever the Library's size.
  */
-export const madeForYouSongsToRead = (
-  inputs: Pick<
-    MadeForYouInputs<MadeForYouSong>,
-    "now" | "listening" | "disliked" | "throwbacks" | "shown"
-  >,
+export const madeForYouSongsToRead = <Y extends MadeForYouStream = never>(
+  inputs: Pick<MadeForYouInputs<MadeForYouSong, Y>, "now" | "listening" | "disliked"> &
+    ThrowbackInputs<Y>,
 ): number[] => [
-  ...new Set(
-    [
-      ...throwbackPicks(inputs).flatMap((step) => step.picks.map((pick) => pick.song)),
-      ...forgottenPick(inputs),
-      ...neverPlayedPick(inputs),
-    ].map((song) => song.id),
-  ),
+  ...new Set([
+    ...throwbackSteps(inputs).flatMap((step) =>
+      step.ranked
+        .flatMap(({ track }) => (track.source === "library" ? [track.track.id] : []))
+        .slice(0, THROWBACK_LIMIT),
+    ),
+    ...forgottenPick(inputs).map((song) => song.id),
+    ...neverPlayedPick(inputs).map((song) => song.id),
+  ]),
 ];
 
 /** [picked]'s full rows in its order; one not read yet is left out. */
@@ -534,14 +587,27 @@ const globalTop = <S extends MadeForYouSong, Y extends MadeForYouStream>(
   if (!inputs.ytMusic) return { id: "global-top", status: "ready", songs: [] };
   if (inputs.chart === null) return { id: "global-top", status: "loading", songs: [] };
   const { byVideo, byRecording } = inputs.chartCopies;
-  const songs = inputs.chart.flatMap(({ position, song }): MadeForYouEntry<S, Y>[] => {
-    if (position > CHART_PLACES || inputs.dislikedStream(song)) return [];
+  const rows = inputs.chart.flatMap(({ position, song }): MadeForYouEntry<S, Y>[] => {
+    if (position > GLOBAL_TOP_PLACES || inputs.dislikedStream(song)) return [];
     const copy = byVideo.get(song.videoId) ?? byRecording.get(song.videoId);
     if (copy === undefined) return [{ source: "stream", song, position }];
     return inputs.disliked(copy) ? [] : [{ source: "library", track: copy, position }];
   });
+  // Two places can be one song (its official video and its audio, one recording): it
+  // stays at its best place, and the other is left empty as for a dislike.
+  const best = new Map<string, number>();
+  for (const row of rows) {
+    const key = entryKey(row);
+    best.set(key, Math.min(best.get(key) ?? Infinity, row.position ?? Infinity));
+  }
+  const songs = rows.filter((row) => best.get(entryKey(row)) === row.position);
   return { id: "global-top", status: "ready", songs };
 };
+
+/** What makes [entry] one song in a playlist: its Library id, else its video. */
+const entryKey = <S extends MadeForYouSong, Y extends MadeForYouStream>(
+  entry: MadeForYouTrack<S, Y>,
+): string => (entry.source === "library" ? `#${entry.track.id}` : entry.song.videoId);
 
 /** Just arrived: the Library songs added in the last 30 days, newest first, no limit. */
 const justArrived = <S extends MadeForYouSong, Y>(
@@ -600,9 +666,8 @@ const isNumberOrNull = (value: unknown): value is number | null =>
 const isStrings = (value: unknown): value is readonly string[] =>
   Array.isArray(value) && value.every(isString);
 
-const isReleaseSong = (value: unknown): value is ReleaseSong => {
-  if (typeof value !== "object" || value === null) return false;
-  const song = value as Record<string, unknown>;
+const isReleaseSong = (song: unknown): song is ReleaseSong => {
+  if (!isRecord(song)) return false;
   return (
     isString(song.videoId) &&
     isString(song.title) &&
@@ -613,9 +678,8 @@ const isReleaseSong = (value: unknown): value is ReleaseSong => {
 };
 
 /** Whether [value] is a release as the lookup gives it, with what the page reads. */
-const isKeptRelease = (value: unknown): value is FollowRelease => {
-  if (typeof value !== "object" || value === null) return false;
-  const release = value as Record<string, unknown>;
+const isKeptRelease = (release: unknown): release is FollowRelease => {
+  if (!isRecord(release)) return false;
   return (
     isString(release.key) &&
     isString(release.artistKey) &&
@@ -635,28 +699,23 @@ const isKeptRelease = (value: unknown): value is FollowRelease => {
 
 /** The kept lookup from what [storedKeptReleasesForYou] stored; null for nothing or anything else. */
 export const parseKeptReleasesForYou = (stored: string | null): KeptReleasesForYou | null => {
-  if (stored === null) return null;
-  let value: unknown;
-  try {
-    value = JSON.parse(stored);
-  } catch {
-    return null;
-  }
-  if (typeof value !== "object" || value === null) return null;
-  const kept = value as Record<string, unknown>;
+  const { version, ranAt, releases, hidden } = readStoredRecord(stored);
   if (
-    kept.version !== KEPT_RELEASES_VERSION ||
-    typeof kept.ranAt !== "number" ||
-    !Array.isArray(kept.releases) ||
-    !isStrings(kept.hidden)
+    version !== KEPT_RELEASES_VERSION ||
+    !isFiniteNumber(ranAt) ||
+    !Array.isArray(releases) ||
+    !isStrings(hidden)
   )
     return null;
-  return { ranAt: kept.ranAt, releases: kept.releases.filter(isKeptRelease), hidden: kept.hidden };
+  return { ranAt, releases: releases.filter(isKeptRelease), hidden };
 };
 
 /** What to store for [kept] (`parseKeptReleasesForYou` reads it back); null for nothing. */
 export const storedKeptReleasesForYou = (kept: KeptReleasesForYou | null): string | null =>
   kept === null ? null : JSON.stringify({ version: KEPT_RELEASES_VERSION, ...kept });
+
+const hasLibrarySongs = (release: MadeForYouRelease<unknown, unknown>): boolean =>
+  release.library !== null && release.library.length > 0;
 
 /** A release day `2026-12-12` as its local midnight; null for any other shape. */
 const releaseDay = (date: string): number | null => {
@@ -670,10 +729,12 @@ const releaseDay = (date: string): number | null => {
  * today, not hidden in the follow feed, newest first (tie: the key), each
  * one's songs in album order, up to 50 songs. A release the Library has plays
  * its files; else YT Music's songs, with YT Music on; else it's left out. A
- * song on a single and on its later album goes in once, under the newer. A
- * played song stays; a disliked one doesn't.
+ * song goes in once: a joint release (kept once for each of its artists) is
+ * one release, a song on a single and on its artist's later album goes in
+ * under the newer, and a Library song or a video on two releases under the
+ * first. A played song stays; a disliked one doesn't.
  */
-const releasesForYou = <S extends MadeForYouSong, Y>(
+const releasesForYou = <S extends MadeForYouSong, Y extends MadeForYouStream>(
   inputs: MadeForYouInputs<S, Y>,
 ): MadeForYouPlaylist<S, Y> => {
   if (inputs.releases === null) return { id: "releases-for-you", status: "loading", songs: [] };
@@ -692,11 +753,25 @@ const releasesForYou = <S extends MadeForYouSong, Y>(
     })
     // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh copy; Hermes lacks toSorted
     .sort((a, b) => b.releasedAt - a.releasedAt || a.release.key.localeCompare(b.release.key));
+  // A release by several artists the lookup followed is one release, by all of them.
+  const byKey = new Map<
+    string,
+    { release: MadeForYouRelease<S, Y>; releasedAt: number; artistKeys: string[] }
+  >();
+  for (const { release, releasedAt } of dated) {
+    const same = byKey.get(release.key);
+    if (same === undefined)
+      byKey.set(release.key, { release, releasedAt, artistKeys: [release.artistKey] });
+    else {
+      if (!same.artistKeys.includes(release.artistKey)) same.artistKeys.push(release.artistKey);
+      if (!hasLibrarySongs(same.release) && hasLibrarySongs(release)) same.release = release;
+    }
+  }
   const seen = new Set<string>();
   const songs: MadeForYouEntry<S, Y>[] = [];
-  for (const { release, releasedAt } of dated) {
+  for (const { release, releasedAt, artistKeys } of byKey.values()) {
     const tracks: readonly MadeForYouReleaseSong<MadeForYouTrack<S, Y>>[] =
-      release.library !== null && release.library.length > 0
+      release.library !== null && hasLibrarySongs(release)
         ? release.library.map(({ title, song }) => ({ title, song: library<S, Y>(song) }))
         : inputs.ytMusic && release.ytMusic !== null
           ? release.ytMusic.map(({ title, song }) => ({
@@ -707,9 +782,10 @@ const releasesForYou = <S extends MadeForYouSong, Y>(
     let first = true;
     for (const { title, song } of tracks) {
       if (songs.length >= LIST_LIMIT) break;
-      const key = `${release.artistKey}\u001f${recordingMatchTitle(title)}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
+      const match = recordingMatchTitle(title);
+      const keys = [entryKey(song), ...artistKeys.map((artist) => `${artist}\u001f${match}`)];
+      if (keys.some((key) => seen.has(key))) continue;
+      for (const key of keys) seen.add(key);
       const disliked =
         song.source === "library" ? inputs.disliked(song.track) : inputs.dislikedStream(song.song);
       if (disliked) continue;
@@ -725,14 +801,15 @@ const releasesForYou = <S extends MadeForYouSong, Y>(
  * its songs with their plays that week. A picked song whose row isn't read yet
  * is left out.
  */
-const throwbacks = <S extends MadeForYouSong, Y>(
+const throwbacks = <S extends MadeForYouSong, Y extends MadeForYouStream>(
   inputs: MadeForYouInputs<S, Y>,
 ): MadeForYouPlaylist<S, Y>[] =>
-  throwbackPicks(inputs).map(({ window, picks }) => ({
+  throwbackSteps(inputs).map(({ window, ranked }) => ({
     id: window.id,
     status: "ready",
-    songs: picks.flatMap(({ song, plays }) => {
-      const row = inputs.rows.get(song.id);
+    songs: ranked.slice(0, THROWBACK_LIMIT).flatMap(({ track, plays }): MadeForYouEntry<S, Y>[] => {
+      if (track.source === "stream") return [{ ...track, plays }];
+      const row = inputs.rows.get(track.track.id);
       return row === undefined ? [] : [{ ...library<S, Y>(row), plays }];
     }),
   }));
@@ -777,11 +854,10 @@ export const madeForYouHomeCards = <S, Y>(
 
 /** [id]'s name, in [strings]' language ("Just arrived", "Throwbacks · 1 year ago"). */
 export const madeForYouName = (id: MadeForYouId, strings: Catalogue): string => {
-  const step = throwbackStepOf(id);
   const names = strings.madeForYou.names;
-  return step === null
-    ? names[NAME_KEYS[id as Exclude<MadeForYouId, ThrowbackId>]]
-    : names.throwback(step.unit, step.count);
+  if (isFixedId(id)) return names[FIXED[id].text];
+  const step = stepOf(id);
+  return names.throwback(step.unit, step.count);
 };
 
 /**
@@ -794,13 +870,12 @@ export const madeForYouCardName = (
   id: MadeForYouId,
   strings: Catalogue,
 ): { readonly title: string; readonly line: string | null } => {
-  const step = throwbackStepOf(id);
-  return step === null
-    ? { title: madeForYouName(id, strings), line: null }
-    : {
-        title: strings.madeForYou.throwback.step(step.unit, step.count),
-        line: strings.madeForYou.throwback.name,
-      };
+  if (isFixedId(id)) return { title: madeForYouName(id, strings), line: null };
+  const step = stepOf(id);
+  return {
+    title: strings.madeForYou.throwback.step(step.unit, step.count),
+    line: strings.madeForYou.throwback.name,
+  };
 };
 
 /** A day of a Throwbacks week, as its summary and empty sentence name it. */
@@ -809,11 +884,9 @@ const weekDay = (ms: number) => {
   return { day: date.getDate(), month: date.getMonth() + 1, year: date.getFullYear() };
 };
 
-/** [id]'s week at [now] when it is a Throwbacks step: its first and last days. */
-const weekOf = (id: MadeForYouId, now: number) => {
-  const step = throwbackStepOf(id);
-  if (step === null) return null;
-  const window = throwbackWindow(now, step);
+/** The Throwbacks step [id]'s week at [now]: its first and last days. */
+const weekOf = (id: ThrowbackId, now: number) => {
+  const window = throwbackWindow(now, stepOf(id));
   // The last day is the one before the week's end: its midnight, less an hour, is in it.
   return { first: weekDay(window.start), last: weekDay(window.end - 3_600_000) };
 };
@@ -828,9 +901,8 @@ export const madeForYouSummary = (
   strings: Catalogue,
   now: number = Date.now(),
 ): string => {
+  if (isFixedId(id)) return strings.madeForYou.summary[FIXED[id].text];
   const week = weekOf(id, now);
-  if (week === null)
-    return strings.madeForYou.summary[NAME_KEYS[id as Exclude<MadeForYouId, ThrowbackId>]];
   const thisYear = new Date(now).getFullYear();
   const { first, last } = week;
   return strings.madeForYou.throwback.week({
@@ -849,10 +921,8 @@ export const madeForYouEmpty = (
   strings: Catalogue,
   now: number = Date.now(),
 ): string => {
-  const week = weekOf(id, now);
-  if (week === null)
-    return strings.madeForYou.empty[NAME_KEYS[id as Exclude<MadeForYouId, ThrowbackId>]];
-  const { first, last } = week;
+  if (isFixedId(id)) return strings.madeForYou.empty[FIXED[id].text];
+  const { first, last } = weekOf(id, now);
   return strings.madeForYou.throwback.empty(
     { day: first.day, month: first.month === last.month ? null : first.month },
     { day: last.day, month: last.month },
@@ -880,16 +950,48 @@ export const madeForYouReleaseLine = (
   );
 };
 
-/** Each id's key in the catalogue's `madeForYou` texts. */
-const NAME_KEYS: Readonly<
+/**
+ * What a playlist reads before its first answer, for the count line its page
+ * shows meanwhile ("Getting the chart…"); null for one that reads only the
+ * phone, which is never loading.
+ */
+export const madeForYouLoading = (id: MadeForYouId, strings: Catalogue): string | null => {
+  const text = isFixedId(id) ? FIXED[id].loading : null;
+  return text === null ? null : strings.madeForYou.loading[text];
+};
+
+/**
+ * Whether the smart playlist [id] needs YouTube Music: with it off, the
+ * playlist leaves Playlists and the car, and its switch is greyed ("Needs
+ * YouTube Music"), the choice kept for when it's back on. Such a playlist
+ * stays among those that exist today while YouTube Music is off.
+ */
+export const madeForYouNeedsYouTubeMusic = (id: string): boolean =>
+  isFixedId(id) && FIXED[id].needsYouTubeMusic;
+
+/**
+ * What each playlist after Throwbacks' steps is: its texts in the catalogue's
+ * `madeForYou`, and whether it plays only with YouTube Music on.
+ */
+const FIXED: Readonly<
   Record<
-    Exclude<MadeForYouId, ThrowbackId>,
-    "releasesForYou" | "globalTop" | "forgottenFavorites" | "justArrived" | "neverPlayed"
+    FixedId,
+    {
+      readonly text:
+        "releasesForYou" | "globalTop" | "forgottenFavorites" | "justArrived" | "neverPlayed";
+      /** Its loading line's key, for one that reads the network. */
+      readonly loading: "releasesForYou" | "globalTop" | null;
+      readonly needsYouTubeMusic: boolean;
+    }
   >
 > = {
-  "releases-for-you": "releasesForYou",
-  "global-top": "globalTop",
-  "forgotten-favorites": "forgottenFavorites",
-  "just-arrived": "justArrived",
-  "never-played": "neverPlayed",
+  "releases-for-you": {
+    text: "releasesForYou",
+    loading: "releasesForYou",
+    needsYouTubeMusic: false,
+  },
+  "global-top": { text: "globalTop", loading: "globalTop", needsYouTubeMusic: true },
+  "forgotten-favorites": { text: "forgottenFavorites", loading: null, needsYouTubeMusic: false },
+  "just-arrived": { text: "justArrived", loading: null, needsYouTubeMusic: false },
+  "never-played": { text: "neverPlayed", loading: null, needsYouTubeMusic: false },
 };
