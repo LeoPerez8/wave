@@ -54,7 +54,7 @@ const ROW_HEIGHT = CELL * 9;
 const BAR = 4;
 
 /** Opens a problem's list (or the songs left as they are). */
-export const openHealthList = (list: HealthProblem | "left"): void =>
+const openHealthList = (list: HealthProblem | "left"): void =>
   router.push(`/settings/library-health/${list}`);
 
 /**

@@ -98,6 +98,20 @@ const withDuplicates = async (): Promise<void> => {
   await showHealthOf(files, next);
 };
 
+/** Keep the Best in All on the seeded duplicates, with Android's trash request answered `answer`. */
+const resolveAllDuplicates = async (answer: "granted" | "denied"): Promise<void> => {
+  await withDuplicates();
+  const { healthCountStore, healthView, duplicateChoices, resolveDuplicates, trashRequest } =
+    await healthStores();
+  const state = healthCountStore.get();
+  if (state.status !== "ready") return;
+  // Android's confirmation is the system's: the canvas answers for it.
+  trashRequest.ask = async () => answer;
+  const groups = duplicateChoices(state, healthView.get().kept);
+  await resolveDuplicates(groups.map((group) => group.choice));
+  await holdCount();
+};
+
 export const LIBRARY_HEALTH_SCENARIOS: readonly UntargetedScenario[] = [
   scenario(
     "library-health",
@@ -281,34 +295,12 @@ export const LIBRARY_HEALTH_SCENARIOS: readonly UntargetedScenario[] = [
     "library-health-resolved",
     PAGE,
     "Library Health after Keep the Best in All: Duplicates at zero and the toast with the space freed.",
-    async () => {
-      await withDuplicates();
-      const { healthCountStore, healthView, duplicateChoices, resolveDuplicates, trashRequest } =
-        await healthStores();
-      const state = healthCountStore.get();
-      if (state.status !== "ready") return;
-      // Android's confirmation is the system's: the canvas answers yes for it.
-      trashRequest.ask = async () => "granted";
-      const groups = duplicateChoices(state, healthView.get().kept);
-      await resolveDuplicates(groups.map((group) => group.choice));
-      await holdCount();
-    },
+    () => resolveAllDuplicates("granted"),
   ),
   scenario(
     "library-health-trash-denied",
     `${PAGE}/duplicates`,
     "Duplicates after Android's trash request was denied: nothing goes, and the toast says so.",
-    async () => {
-      await withDuplicates();
-      const { healthCountStore, healthView, duplicateChoices, resolveDuplicates, trashRequest } =
-        await healthStores();
-      const state = healthCountStore.get();
-      if (state.status !== "ready") return;
-      // Android's confirmation is the system's: the canvas answers no for it.
-      trashRequest.ask = async () => "denied";
-      const groups = duplicateChoices(state, healthView.get().kept);
-      await resolveDuplicates(groups.map((group) => group.choice));
-      await holdCount();
-    },
+    () => resolveAllDuplicates("denied"),
   ),
 ];
