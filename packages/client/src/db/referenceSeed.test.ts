@@ -121,6 +121,32 @@ test("unplayed favorites are starred and no play reaches them, the rest of the s
   assert.equal(catalogue.plays.length, SMALL.plays);
 });
 
+test("duplicates give the last songs a second file of the same recording, the rest as it was (#2436)", async () => {
+  const { size: _none, ...without } = referenceCatalogue({ ...SMALL, duplicates: 0 });
+  const { size: _unset, ...before } = referenceCatalogue(SMALL);
+  assert.deepEqual(without, before);
+  const catalogue = referenceCatalogue({ ...SMALL, duplicates: 3 });
+  const { size: _size, songs, ...rest } = catalogue;
+  const { songs: beforeSongs, ...beforeRest } = before;
+  assert.deepEqual(rest, beforeRest);
+  assert.deepEqual(songs.slice(0, SMALL.songs), beforeSongs);
+  assert.equal(songs.length, SMALL.songs + 3);
+  assert.equal(new Set(songs.map((song) => song.file)).size, songs.length);
+  const db = await openTestDatabase();
+  seedReferenceLibrary(db, catalogue, { root: ROOT, facts: () => facts, now: NOW });
+  assert.equal(count(db, "tracks", "WHERE path IS NOT NULL"), SMALL.songs + 3);
+  assert.equal(count(db, "albums"), SMALL.albums);
+  const keys = db.all<{ n: number }>(
+    sql.raw(
+      "SELECT count(*) AS n FROM tracks WHERE path IS NOT NULL GROUP BY recording_key HAVING n > 1",
+    ),
+  );
+  assert.deepEqual(
+    keys.map((row) => row.n),
+    [2, 2, 2],
+  );
+});
+
 test("a scan reading the files' tags again settles at the seeded counts", async () => {
   const { db, catalogue } = await seeded();
   const tracks = catalogue.songs.map((song) => scannedTrack(song, ROOT, facts));

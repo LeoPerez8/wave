@@ -30,6 +30,7 @@ import { COLLABORATION_SCENARIOS } from "./collaborationScenarios";
 import type { LastPlayedHistory } from "./lastPlayedFixture";
 import { LYRIC_TIME_SCENARIOS } from "./lyricTimeScenarios";
 import { releaseNoticeSaid, SCREEN_SCENARIOS } from "./screenScenarios";
+import { LIBRARY_HEALTH_SCENARIOS } from "./libraryHealthScenarios";
 import {
   DRAG_SELECT_PAGE_SCENARIOS,
   DRAG_SELECT_SCENARIOS,
@@ -80,6 +81,7 @@ export const CANVAS_SCENARIOS: readonly CanvasScenario[] = [
   ...SCREEN_SCENARIOS,
   ...COLLABORATION_SCENARIOS,
   ...LYRIC_TIME_SCENARIOS,
+  ...LIBRARY_HEALTH_SCENARIOS,
   {
     name: "song-card-open",
     shows: "A plain song's menu sheet, its measured row highlighted in Songs.",

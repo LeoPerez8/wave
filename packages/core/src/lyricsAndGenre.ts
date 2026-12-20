@@ -605,6 +605,9 @@ export interface TagWriteReport {
   readonly album?: TagDestination;
 }
 
+/** The services Fix Song asks: LRCLIB for lyrics, Deezer for the rest. */
+export type FixSongsService = "LRCLIB" | "Deezer";
+
 /** How fixing a song went. */
 export type SongTagOutcome =
   | { readonly kind: "updated"; readonly written: TagWriteReport }
@@ -615,7 +618,12 @@ export type SongTagOutcome =
    * written (`write`), or no lyrics were found and the format can't take the
    * genre found (`format`). The file is left as it was.
    */
-  | { readonly kind: "failed"; readonly reason: "lookup" | "write" | "format" };
+  | {
+      readonly kind: "failed";
+      readonly reason: "lookup" | "write" | "format";
+      /** For `lookup`: the services asked, none of which answered. */
+      readonly services?: readonly FixSongsService[];
+    };
 
 /** How one service's lookup went: what it answered (null: nothing matched), or it couldn't be reached. */
 export type TagLookup<A> = { readonly ok: true; readonly value: A } | { readonly ok: false };
@@ -705,6 +713,18 @@ export const lookupsUnreachable = (outcomes: readonly SongTagOutcome[]): boolean
   );
 };
 
+/**
+ * The services the lookups that stopped a run ([outcomes]' last failures, `lookupsUnreachable`)
+ * couldn't reach, LRCLIB first.
+ */
+export const unreachableServices = (outcomes: readonly SongTagOutcome[]): FixSongsService[] => {
+  const failed = new Set<FixSongsService>();
+  for (const outcome of outcomes.slice(-UNREACHABLE_AFTER_FAILURES))
+    if (outcome.kind === "failed" && outcome.reason === "lookup")
+      for (const service of outcome.services ?? []) failed.add(service);
+  return (["LRCLIB", "Deezer"] as const).filter((service) => failed.has(service));
+};
+
 /** What the Library index knows about a song's lyrics and genre. */
 export interface IndexedLyricsAndGenre {
   /** Lyrics in the file's tags or in a sidecar `.lrc`. */
@@ -788,6 +808,21 @@ export const canFixSong = (song: IndexedTags): boolean =>
 const lacksPlace = (song: IndexedTags): boolean =>
   song.albumless !== "song" && (lacks(song.trackNumber) || lacks(song.year));
 
+/** What [song] lacks that Fix Song can fill in, problem by problem (Library health counts these). */
+export const songLacks = (
+  song: IndexedTags,
+): {
+  readonly cover: boolean;
+  readonly genre: boolean;
+  readonly lyrics: boolean;
+  readonly place: boolean;
+} => ({
+  cover: lacksCover(song),
+  genre: lacksGenre(song),
+  lyrics: !song.hasLyrics,
+  place: lacksPlace(song),
+});
+
 /**
  * Which of [songs] Fix Song works on: those it can do something for
  * (`canFixSong`), in the order given, each file once. The others are skipped
@@ -826,6 +861,12 @@ export const fixLookups = (
   lyrics: !song.hasLyrics,
   deezer: lacksGenre(song) || lacksPlace(song) || lacksFlag(song) || lacksCover(song),
 });
+
+/** The services Fix Song asks about [song] (`fixLookups`), LRCLIB first. */
+export const fixServices = (song: IndexedTags): FixSongsService[] => {
+  const ask = fixLookups(song);
+  return [...(ask.lyrics ? ["LRCLIB" as const] : []), ...(ask.deezer ? ["Deezer" as const] : [])];
+};
 
 /**
  * Which of Deezer's requests after its search Fix Song makes for [song], now
@@ -877,6 +918,8 @@ export const videoAlbumNotFound = (song: IndexedTags, found: FoundTags): boolean
 export interface TagLookupStop {
   readonly stopped: "cancelled" | "unreachable";
   readonly left: number;
+  /** Unreachable: the services that didn't answer (`unreachableServices`), when known. */
+  readonly services?: readonly FixSongsService[];
 }
 
 /** Songs named in a summary's list; the rest are counted. */
