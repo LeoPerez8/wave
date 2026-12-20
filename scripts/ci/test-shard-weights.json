@@ -314,7 +314,6 @@
   "packages/core/src/backgroundReleaseLine.test.ts": 7,
   "packages/core/src/backgroundSlices.test.ts": 6,
   "packages/core/src/backgroundWork.test.ts": 7,
-  "packages/core/src/bestQuality.test.ts": 8,
   "packages/core/src/blackPlayer.test.ts": 7,
   "packages/core/src/bounce.test.ts": 6,
   "packages/core/src/browse.test.ts": 6,
