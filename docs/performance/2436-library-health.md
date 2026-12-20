@@ -16,6 +16,9 @@ the merge `42566dfb8` (`C:/w/apk-2436/kept-42566dfb8.apk`, 9 min 26 s of Gradle)
 code is `main`'s plus Library Health's `MediaTrash` (Android's trash for duplicates); A's JS
 calls a subset of it, so A runs on B's base.
 
+The integration later merged the same `main` (`bd20c8a36`); what it has beyond B is canvas
+states only (`3b0e9b11b`, `c9cb4c984`), so B is still the app it ships.
+
 AVD `wave-marquee`, fast profile: 4 cores on 4 host CPUs, GPU host, 6144 MB, `emulator-5562`,
 `--no-audio`. Library: `seed.ts --songs 2000 --duplicates 50 --normalize-off` (2,050 files,
 1,500 albums, 900 artists, 60 playlists, 18,150 plays; every song in No Lyrics, 50 Duplicates
