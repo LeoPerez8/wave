@@ -349,6 +349,7 @@ const THROWBACK_LIMIT = 25;
 export const THROWBACK_MINIMUM = 5;
 
 /** [step]'s id ("throwback-1y"). */
+// not UI text: a Made for you playlist id, kept in settings and routes
 export const throwbackId = (step: ThrowbackStep): ThrowbackId =>
   `throwback-${step.count}${step.unit === "month" ? "m" : "y"}`;
 
