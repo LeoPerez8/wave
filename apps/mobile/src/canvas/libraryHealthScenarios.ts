@@ -39,7 +39,34 @@ const scenario = (
   route: string,
   shows: string,
   open: () => Promise<void> = async () => {},
-): UntargetedScenario => ({ name, route, shows, target: null, open });
+): UntargetedScenario => ({
+  name,
+  route,
+  shows,
+  target: null,
+  // Every state, its own opening or none: the release dates' notice would cover the page as
+  // the Library's lookup starts, seconds after the page opens.
+  open: async () => {
+    await releaseNoticeSaid();
+    await open();
+  },
+});
+
+/**
+ * Keeps what a scenario set on the count. The launch scan ends seconds after the page opens,
+ * and its count reads the snapshot again, which holds none of it (no duplicates, every cover):
+ * that count is undone. A count over the same songs (a Leave as Is tapped on the canvas) lands.
+ */
+const holdCount = async (): Promise<void> => {
+  const { healthCountStore } = await healthStores();
+  let held = healthCountStore.get();
+  healthCountStore.subscribe(() => {
+    const next = healthCountStore.get();
+    if (held.status === "ready" && next.status === "ready" && next.files !== held.files)
+      healthCountStore.set(held);
+    else held = next;
+  });
+};
 
 /** A Fix Songs run on every online problem, [done] of [total] songs in. */
 const fixing = async (done: number, total: number): Promise<void> => {
@@ -164,6 +191,7 @@ export const LIBRARY_HEALTH_SCENARIOS: readonly UntargetedScenario[] = [
       }));
       const marks = new Set(complete.slice(0, 2).map((file) => healthMark("lyrics", file)));
       await showHealthOf(complete, libraryHealth(complete, marks));
+      await holdCount();
     },
   ),
   scenario(
@@ -180,6 +208,7 @@ export const LIBRARY_HEALTH_SCENARIOS: readonly UntargetedScenario[] = [
         albums.includes(file.albumId) ? { ...file, thumbPath: null } : file,
       );
       await showHealthOf(coverless, libraryHealth(coverless));
+      await holdCount();
     },
   ),
   scenario(
@@ -229,7 +258,10 @@ export const LIBRARY_HEALTH_SCENARIOS: readonly UntargetedScenario[] = [
     "library-health-duplicates",
     `${PAGE}/duplicates`,
     "Duplicates: each pair's copies with format, size, plays, star and playlists, Stays and Goes.",
-    withDuplicates,
+    async () => {
+      await withDuplicates();
+      await holdCount();
+    },
   ),
   scenario(
     "library-health-duplicates-swapped",
@@ -242,6 +274,7 @@ export const LIBRARY_HEALTH_SCENARIOS: readonly UntargetedScenario[] = [
       const group = state.status === "ready" ? state.health.duplicates[0] : undefined;
       if (group === undefined) return;
       keepCopy(Math.min(...group.ids), Math.min(...group.ids));
+      await holdCount();
     },
   ),
   scenario(
@@ -258,6 +291,7 @@ export const LIBRARY_HEALTH_SCENARIOS: readonly UntargetedScenario[] = [
       trashRequest.ask = async () => "granted";
       const groups = duplicateChoices(state, healthView.get().kept);
       await resolveDuplicates(groups.map((group) => group.choice));
+      await holdCount();
     },
   ),
   scenario(
@@ -274,6 +308,7 @@ export const LIBRARY_HEALTH_SCENARIOS: readonly UntargetedScenario[] = [
       trashRequest.ask = async () => "denied";
       const groups = duplicateChoices(state, healthView.get().kept);
       await resolveDuplicates(groups.map((group) => group.choice));
+      await holdCount();
     },
   ),
 ];
