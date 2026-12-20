@@ -404,15 +404,22 @@ describe("noBetterCopies", () => {
 describe("a replacement's failure in Settings › Downloads", () => {
   const input = { inLibrary: () => true, missingTrackIds: new Set<number>() };
 
-  test("one that failed after retries is listed, to retry as a replacement", () => {
-    const failed = failedDownloads(
-      [job("upgrade:2", { phase: "failed", reason: "timedOut" })],
-      input,
+  test("a retired upgrade stays visible and removable but only current jobs can retry", () => {
+    const jobs = ["upgrade:2", "ordinary", "downgrade:3"].map((id) =>
+      job(id, { phase: "failed", reason: "timedOut" }),
     );
+    const given = { ...input, inLibrary: () => false };
+    const failed = failedDownloads(jobs, given);
     assert.deepEqual(
       failed.map((each) => each.retry),
-      [{ kind: "quality", direction: "upgrade", trackId: 2 }],
+      [
+        null,
+        { kind: "song", song: jobs[1]?.song },
+        { kind: "quality", direction: "downgrade", trackId: 3 },
+      ],
     );
+    assert.deepEqual(failed[0]?.clear, ["upgrade:2"]);
+    assert.deepEqual(settledDownloadFailures(jobs, given), []);
   });
 
   test("no better copy isn't a failure: the song keeps its file, and the journal forgets the job", () => {

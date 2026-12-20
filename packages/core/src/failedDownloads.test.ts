@@ -347,34 +347,28 @@ describe("the failed section's rows", () => {
 
   test("a row shows the same as before only when its song, words, Retry and Remove are the same", () => {
     const row = (patch: Partial<FailedDownload> = {}): FailedDownload => ({
-      id: "upgrade:7",
-      song: song("upgrade:7"),
+      id: "downgrade:7",
+      song: song("downgrade:7"),
       line: "Download failed",
       detail: null,
-      retry: { kind: "quality", direction: "upgrade", trackId: 7 },
-      clear: ["upgrade:7"],
+      retry: { kind: "quality", direction: "downgrade", trackId: 7 },
+      clear: ["downgrade:7"],
       ...patch,
     });
     // The journal is read afresh on every change: equal rows are new objects.
     assert.equal(sameFailedDownload(row(), row()), true);
+    assert.equal(sameFailedDownload(row(), row({ retry: null })), false);
     assert.equal(
       sameFailedDownload(
         row(),
-        row({ retry: { kind: "quality", direction: "downgrade", trackId: 7 } }),
-      ),
-      false,
-    );
-    assert.equal(
-      sameFailedDownload(
-        row(),
-        row({ retry: { kind: "quality", direction: "upgrade", trackId: 8 } }),
+        row({ retry: { kind: "quality", direction: "downgrade", trackId: 8 } }),
       ),
       false,
     );
     assert.equal(sameFailedDownload(row(), row({ detail: "Timed out" })), false);
-    assert.equal(sameFailedDownload(row(), row({ clear: ["upgrade:7", "x"] })), false);
+    assert.equal(sameFailedDownload(row(), row({ clear: ["downgrade:7", "x"] })), false);
     assert.equal(
-      sameFailedDownload(row(), row({ song: { ...song("upgrade:7"), title: "Other" } })),
+      sameFailedDownload(row(), row({ song: { ...song("downgrade:7"), title: "Other" } })),
       false,
     );
   });

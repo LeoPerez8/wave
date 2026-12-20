@@ -1868,7 +1868,7 @@ const retryRequests = async (
   failed: readonly FailedDownload<NativeYtSong>[],
 ): Promise<JobRequest[]> => {
   const trackIds = failed.flatMap(({ retry }) =>
-    retry.kind === "missingSong" ? [retry.trackId] : [],
+    retry?.kind === "missingSong" ? [retry.trackId] : [],
   );
   const missing = new Map(
     (trackIds.length === 0 ? [] : await missingSongJobs(trackIds)).map((job) => [
@@ -1879,6 +1879,7 @@ const retryRequests = async (
   const ytMusicOn = ytMusicEnabled();
   const asked: JobRequest[] = [];
   for (const { retry } of failed) {
+    if (retry === null) continue;
     if (retry.kind === "quality") {
       asked.push(...(await qualityReplacementRequests(retry.direction, [retry.trackId])));
     } else if (retry.kind === "song") {
