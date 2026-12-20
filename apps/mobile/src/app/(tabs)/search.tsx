@@ -49,17 +49,14 @@ import {
   type TrackItem,
 } from "@/playback/actionTargets";
 import {
-  leadSongOf,
-  lyricsSkipIds,
   namedSongOnTop,
   namesTopSong,
   noLibraryResultsRow,
   RESULT_LIMIT,
-  resultRows,
+  searchLayout,
   searchFilterCounts,
   searchKeyKind,
   songParts,
-  songResults,
   ytBlockRows,
   ytFooterRows,
 } from "@/search/rows";
@@ -68,7 +65,7 @@ import { useLocalLyricsSearch } from "@/search/lyricsSearch";
 import { expansionAfterTyping, NO_EXPANSION, showAllLyricsOf, showAllOf } from "@/search/expansion";
 import { useGeniusLyricsSearch } from "@/search/geniusLyricsSearch";
 import { playSearchSong } from "@/search/playSearchSong";
-import { tapResultRow } from "@/search/resultTap";
+import { songOf, tapResultRow } from "@/search/resultTap";
 import { geniusHitLookup } from "@/search/GeniusHitActions";
 import { geniusHitOpener } from "@wave/client/geniusHitMenu";
 import { openRecognize, recognizeAvailable } from "@/recognize/RecognizeCard";
@@ -86,7 +83,6 @@ import { useSearchDownloads, useHeldYtSectionView, useSongsInPlace } from "@/ytm
 import { PageTopGradient } from "@/pageGradient/PageGradient";
 
 const NO_YT_SONGS: readonly NativeYtSong[] = [];
-const NO_TRACKS: ReadonlySet<number> = new Set();
 const NO_SONG_ROWS: readonly SongRow[] = [];
 const NO_ITEMS: readonly TrackItem[] = [];
 const NO_GENIUS_HITS: readonly GeniusLyricsHit[] = [];
@@ -290,17 +286,12 @@ const SearchContent = memo(function SearchContent({
     [libraryResults, namedInLibrary, find, query],
   );
   const placement = useSongsInPlace(holding, view?.songs ?? NO_YT_SONGS, find);
-  // Lyrics leave out the songs Songs shows; none while pills are on (`lyricsSkipIds`).
-  const skipIds = useMemo(
-    () => (matches === null ? NO_TRACKS : lyricsSkipIds(matches, placement.songs, filters)),
-    [matches, placement.songs, filters],
-  );
   // Lyrics read their word index once typing pauses, or on submit; the rest answers from memory.
-  const { hits: local, submit: submitLyrics } = useLocalLyricsSearch(
-    query,
-    library?.songs ?? NO_SONG_ROWS,
-    skipIds,
-  );
+  const {
+    current: lyricsCurrent,
+    hits: local,
+    submit: submitLyrics,
+  } = useLocalLyricsSearch(query, library?.songs ?? NO_SONG_ROWS);
   // Genius isn't asked for a query that names the song on top by its title.
   const namesSong = matches !== null && namesTopSong(matches, view, query);
   const { state: geniusLyrics, retry: retryGeniusLyrics } = useGeniusLyricsSearch(
@@ -329,11 +320,25 @@ const SearchContent = memo(function SearchContent({
       ytBlock: block,
       placed: placement,
       lyricHits: local,
+      lyricsCurrent,
       topArtistSongs: artistSongs,
       onlineLyrics: hits,
       onlineLyricsStatus: status,
     }),
-    [query, filters, matches, empty, view, block, placement, local, artistSongs, hits, status],
+    [
+      query,
+      filters,
+      matches,
+      empty,
+      view,
+      block,
+      placement,
+      local,
+      lyricsCurrent,
+      artistSongs,
+      hits,
+      status,
+    ],
   );
   // A filter tap changes which lyric duplicates are hidden. Apply both changes together.
   const ranking = active && index !== null && ranked === null;
@@ -346,6 +351,7 @@ const SearchContent = memo(function SearchContent({
     ytBlock,
     placed,
     lyricHits,
+    lyricsCurrent: currentLines,
     topArtistSongs,
     onlineLyrics,
     onlineLyricsStatus,
@@ -368,15 +374,8 @@ const SearchContent = memo(function SearchContent({
     () => (filterCounts === null ? NO_FILTERS : searchFilterSections(filters, filterCounts)),
     [filterCounts, filters],
   );
-  // The lone song shown once as the top result, held for its query so songs found later
-  // don't reshape the row under the finger (Core's `searchLeadSong`, #2372).
-  const [heldLead, setHeldLead] = useState<{
-    readonly query: string;
-    readonly lead: string | null;
-  }>({ query: "", lead: null });
-  const held = heldLead.query === query ? heldLead.lead : null;
-  const rows = useMemo(() => {
-    if (results === null || parts === null) return [];
+  const { rows, songs } = useMemo(() => {
+    if (results === null || parts === null) return { rows: [], songs: NO_ITEMS };
     const ytFound =
       ytView === null
         ? 0
@@ -384,29 +383,41 @@ const SearchContent = memo(function SearchContent({
           ytView.artists.length +
           ytView.albums.length +
           ytView.playlists.length;
-    const found = () =>
-      resultRows(
-        results,
-        expansion.kinds,
-        ytView,
-        placed,
-        topArtistSongs,
-        language,
-        lyricHits,
-        expansion.lyrics,
-        query,
-        onlineLyrics,
-        onlineLyricsStatus,
-        sections,
-        parts,
-        held,
-      );
+    const layout = searchLayout(
+      results,
+      expansion.kinds,
+      ytView,
+      placed,
+      topArtistSongs,
+      language,
+      lyricHits,
+      expansion.lyrics,
+      query,
+      onlineLyrics,
+      onlineLyricsStatus,
+      sections,
+      parts,
+      currentLines,
+    );
     // With nothing found, the library's line stays and Lyrics says why it has nothing online.
     const ours =
       libraryEmpty && ytFound === 0 && lyricHits.length === 0 && onlineLyrics.length === 0
-        ? [noLibraryResultsRow(query, language), ...(onlineLyricsStatus === null ? [] : found())]
-        : found();
-    return [...ours, ...ytFooterRows(ytView, language), ...ytBlockRows(ytBlock, language)];
+        ? [
+            noLibraryResultsRow(query, language),
+            ...(onlineLyricsStatus === null ? [] : layout.rows),
+          ]
+        : layout.rows;
+    const selected = new Map<string, TrackItem>();
+    for (const row of layout.selectable) {
+      const song = songOf(row);
+      if (song === null) continue;
+      const item = listedTrackItem(song);
+      selected.set(trackItemKey(item), item);
+    }
+    return {
+      rows: [...ours, ...ytFooterRows(ytView, language), ...ytBlockRows(ytBlock, language)],
+      songs: [...selected.values()],
+    };
   }, [
     results,
     libraryEmpty,
@@ -422,43 +433,11 @@ const SearchContent = memo(function SearchContent({
     ytBlock,
     sections,
     parts,
-    held,
+    currentLines,
   ]);
-  // Kept once shown for the query; a new query starts over. Set while rendering, so React
-  // redoes this render before committing it; typing through queries with no lead sets nothing.
-  const shownLead = leadSongOf(rows);
-  if (shownLead !== null ? shownLead !== held : heldLead.lead !== null && heldLead.query !== query)
-    setHeldLead({ query, lead: shownLead });
-
   // Song results can be selected. The selection lives here, not in the list,
   // so a new query (or none matching) keeps it: checked songs that drop out of
   // the results stay checked, found again among every song shown since.
-  // The songs shown, in their order: Songs' without filters, else those of the sections on.
-  const songs = useMemo((): readonly TrackItem[] => {
-    if (results === null || parts === null) return NO_ITEMS;
-    const songsShown = (): TrackItem[] => [
-      ...songResults(results).map((song) => ({ song })),
-      ...parts.placed.map(listedTrackItem),
-    ];
-    if (sections.length === 0) return songsShown();
-    const shown = new Map<string, TrackItem>();
-    for (const section of sections) {
-      const items =
-        section === "songs"
-          ? songsShown()
-          : section === "coversAndRemixes"
-            ? parts.coversAndRemixes.flatMap((song): TrackItem[] =>
-                song.from === "yt"
-                  ? [listedTrackItem(song.row)]
-                  : song.hit.kind === "song"
-                    ? [{ song: song.hit.song }]
-                    : [],
-              )
-            : [];
-      for (const item of items) shown.set(trackItemKey(item), item);
-    }
-    return [...shown.values()];
-  }, [results, parts, sections]);
   const [seen] = useState(() => new Map<string, TrackItem>());
   useLayoutEffect(() => {
     for (const song of songs) seen.set(trackItemKey(song), song);

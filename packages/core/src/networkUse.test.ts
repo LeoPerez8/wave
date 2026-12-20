@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { averageThreadMs } from "./threadTime.ts";
 import { describe, test } from "node:test";
 
 import { NO_NETWORK_USE, answerBytes, networkUseLine, withNetworkUse } from "./index.ts";
@@ -77,9 +78,7 @@ describe("answerBytes", () => {
     const median = (run: () => void) => {
       const times: number[] = [];
       for (let i = 0; i < 9; i++) {
-        const startedAt = performance.now();
-        run();
-        times.push(performance.now() - startedAt);
+        times.push(averageThreadMs(128, run));
       }
       return times.sort((a, b) => a - b)[4]!;
     };

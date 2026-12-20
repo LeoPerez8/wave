@@ -52,7 +52,10 @@ export interface SelectionLengthText extends ListDurationText {
   readonly minutesSpoken: (count: number) => string;
   /** From an hour up: "2 hours 14 minutes". */
   readonly hoursSpoken: (hours: number, minutes: number) => string;
-  /** The count with the length: "8 selected · 31 min". */
+  /**
+   * The count with the length: "8 selected · 31 min", a non-breaking space after the dot so a
+   * heading too long for its line wraps before it.
+   */
   readonly countLength: (count: string, length: string) => string;
   /** As TalkBack reads it: "8 selected, 31 minutes". */
   readonly countLengthSpoken: (count: string, length: string) => string;
@@ -79,10 +82,18 @@ export const selectionHeading = (
   if (shown === null || spoken === null) return { text: count, label: count };
   const floor = (words: string) => (length.partial ? text.atLeast(words) : words);
   return {
-    text: text.countLength(count, floor(shown)),
+    text: text.countLength(count, floor(unbroken(shown))),
     label: text.countLengthSpoken(count, floor(spoken)),
   };
 };
+
+/**
+ * A heading too long for its line (pt-BR at large text, beside All and Done) wraps where it
+ * reads well: before the dot, so the count keeps its line, and never between a number and its
+ * unit in the length ("1 h", "42 min"). The count itself may wrap at its space rather than break
+ * a word.
+ */
+const unbroken = (length: string): string => length.replace(/(\d) /g, "$1\u00a0");
 
 /** What the lengths need to know about a song (the client's `SongRow`). */
 export interface LengthSong {

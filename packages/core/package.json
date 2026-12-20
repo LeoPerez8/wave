@@ -10,7 +10,7 @@
     ".": "./src/index.ts"
   },
   "scripts": {
-    "test": "node --test",
+    "test": "node --test --test-isolation=none",
     "bench:queries": "node bench/libraryQueries.ts",
     "bench:search": "node bench/searchCatalog.ts",
     "typecheck": "tsc --noEmit"

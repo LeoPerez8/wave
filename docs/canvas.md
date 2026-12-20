@@ -231,7 +231,9 @@ Library Health's states (`library-health`, `-counting`, `-fixing`, `-done`, `-of
 `-duplicates`, `-duplicates-swapped`, `-resolved`, `-trash-denied`) are in
 `src/canvas/libraryHealthScenarios.ts`. They count the snapshot and set what it can't hold (a
 Fix Songs run, no network, duplicates, a cover-less album, every song in order) on the page's
-own stores.
+own stores. The launch scan ends seconds after the page opens and counts the snapshot again;
+those scenarios keep what they set over that count. Every canvas screen and Library Health
+state says the release dates' one-time notice first, so it never covers the shot.
 
 Main-screen entries are defined in `src/canvas/screenScenarios.ts` and included in that same
 registry. Open them with `?state=<name>`:

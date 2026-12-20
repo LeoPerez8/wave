@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { beforeEach, describe, test } from "node:test";
 
-import { selectAlbums } from "./albums.ts";
+import { selectAlbumDetail, selectAlbumSongIds, selectAlbums } from "./albums.ts";
 import { addTrack, openTestDatabase, type TestDatabase } from "./testDatabase.ts";
 
 let db: TestDatabase;
@@ -39,5 +39,17 @@ describe("selectAlbums", () => {
     ]);
     assert.deepEqual(titles({ offset: 4, limit: 10 }), ["The King of Limbs / Radiohead"]);
     assert.deepEqual(titles({ offset: 5, limit: 10 }), []);
+  });
+});
+
+describe("selectAlbumSongIds", () => {
+  test("an album's songs as its page lists them, ids alone, for Add to Playlist's marks", () => {
+    const album = selectAlbums(db, undefined).find((row) => row.title === "OK Computer")!;
+    const detail = selectAlbumDetail(db, album.id)!;
+    assert.deepEqual(
+      [...selectAlbumSongIds(db, album.id)].sort((x, y) => x - y),
+      detail.tracks.map((song) => song.id).sort((x, y) => x - y),
+    );
+    assert.equal(selectAlbumSongIds(db, album.id).length, 2);
   });
 });

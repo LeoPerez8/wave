@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { threadMs } from "./threadTime.ts";
 import { describe, test } from "node:test";
 
 import {
@@ -288,13 +289,13 @@ describe("search results", () => {
     for (let i = 0; i < 5000; i++) entries.push(entry("album", name(3), [name(2)]));
     for (let i = 0; i < 50_000; i++) entries.push(entry("song", name(3), [name(2), name(3)]));
 
-    const started = performance.now();
+    const started = threadMs();
     const index = createSearchIndex(entries);
     for (const query of ["l", "lo", "lov", "love", "love s", "love sa", "love s", "love", "lo"]) {
       index.search(query, { limit: 100 });
     }
     // Generous for CI; on a phone the app also defers results behind the keystroke.
-    assert.ok(performance.now() - started < 2000);
+    assert.ok(threadMs() - started < 2000);
   });
 
   test("nothing found: no groups and no top result", () => {

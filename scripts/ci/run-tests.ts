@@ -13,10 +13,14 @@
 // runs whenever its package, or a workspace package it depends on, changed. A change to a
 // package.json, the lockfile, a tsconfig, a patch or this script runs everything.
 //   --times                   print every test file's time
+//   --jobs 8                  optionally share a test process limit across suites
 // Every run records each test file's time for diagnostics; shards are balanced by historical times.
+// A suite whose test script passes --test-isolation=none runs all its files in one process, which
+// loads each module once. By default all suites start together and Node chooses concurrency for
+// each process-per-file suite. Only an explicit --jobs divides a budget across suites.
 import { spawn, execFileSync } from "node:child_process";
 import { globSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
-import { cpus, tmpdir } from "node:os";
+import { tmpdir } from "node:os";
 import { dirname, join, posix, relative, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -199,6 +203,23 @@ export const weightOf = (file: string, source: string, weights: FileWeights) => 
   const heavy = /^\/\/ ci: heavy\b/m.test(source);
   const time = listed === undefined ? defaultWeight : listed * 1000;
   return { file, weight: heavy ? time * HEAVY_FACTOR : time, heavy };
+};
+
+// --- Running ---------------------------------------------------------------------------------
+
+/** Whether a suite runs all its files in one process: its test script says --test-isolation=none. */
+export const runsInOneProcess = (suite: Pick<Suite, "options">): boolean =>
+  suite.options.includes("--test-isolation=none");
+
+/** How many test processes each suite may run at once, so that together they stay within `jobs`:
+ *  a suite in one process uses one, and the process-per-file suites split the rest. Each suite
+ *  gets at least one. */
+export const jobShares = (suites: Pick<Suite, "options">[], jobs: number): number[] => {
+  const perFile = suites.filter((s) => !runsInOneProcess(s)).length;
+  const rest = jobs - (suites.length - perFile);
+  return suites.map((s) =>
+    runsInOneProcess(s) ? 1 : Math.max(1, Math.floor(rest / Math.max(1, perFile))),
+  );
 };
 
 // --- The repository -------------------------------------------------------------------------
@@ -407,12 +428,22 @@ const readTimes = (out: string): { file: string; ms: number }[] => {
 
 const seconds = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
 
-const run = (suite: Suite, files: string[], timesOut: string): Promise<number> =>
+// Where process-per-file suites keep node's compile cache, unless NODE_COMPILE_CACHE says.
+const compileCache = join(root, "node_modules", ".cache", "node-compile");
+
+const run = (
+  suite: Suite,
+  files: string[],
+  jobs: number | undefined,
+  timesOut: string,
+): Promise<number> =>
   new Promise((resolve) => {
     const cwd = abs(suite.dir);
+    const oneProcess = runsInOneProcess(suite);
     const args = [
       ...suite.options,
       "--test",
+      ...(oneProcess || jobs === undefined ? [] : [`--test-concurrency=${jobs}`]),
       "--test-reporter=spec",
       "--test-reporter-destination=stdout",
       `--test-reporter=${reporter}`,
@@ -421,6 +452,7 @@ const run = (suite: Suite, files: string[], timesOut: string): Promise<number> =
     ];
     const child = spawn(process.execPath, args, {
       cwd,
+      env: oneProcess ? process.env : { NODE_COMPILE_CACHE: compileCache, ...process.env },
       stdio: ["ignore", "pipe", "pipe"],
       windowsHide: true,
     });
@@ -441,7 +473,7 @@ const run = (suite: Suite, files: string[], timesOut: string): Promise<number> =
   });
 
 type TestExecution = { code: number; times: { file: string; ms: number }[] };
-type Execute = (suite: Suite, files: string[]) => Promise<TestExecution>;
+type Execute = (suite: Suite, files: string[], jobs: number | undefined) => Promise<TestExecution>;
 
 const completeTimes = (files: string[], { times }: TestExecution) => {
   const pending = new Set(files);
@@ -451,8 +483,30 @@ const completeTimes = (files: string[], { times }: TestExecution) => {
   );
 };
 
-export const executeTests = async (plan: { suite: Suite; files: string[] }[], execute: Execute) => {
-  const results = await Promise.all(plan.map(({ suite, files }) => execute(suite, files)));
+export const executeTests = async (
+  plan: { suite: Suite; files: string[] }[],
+  jobs: number | undefined,
+  execute: Execute,
+) => {
+  const shares =
+    jobs === undefined
+      ? []
+      : jobShares(
+          plan.map((p) => p.suite),
+          jobs,
+        );
+  const results: TestExecution[] = [];
+  let next = 0;
+  const worker = async () => {
+    while (next < plan.length) {
+      const i = next++;
+      const { suite, files } = plan[i]!;
+      results[i] = await execute(suite, files, shares[i]);
+    }
+  };
+  await Promise.all(
+    Array.from({ length: jobs === undefined ? plan.length : Math.min(jobs, plan.length) }, worker),
+  );
   const times = results.flatMap((result) => result.times);
   const failedSuites = plan.filter((_, i) => results[i]?.code !== 0).map((p) => p.suite.dir);
   const missing = plan
@@ -521,14 +575,20 @@ const main = async () => {
     return;
   }
   if (plan.length === 0) return;
-  console.log(`Running on ${cpus().length} CPUs.`);
+  const jobs = flag("--jobs") ? Number(value("--jobs")) : undefined;
+  if (jobs !== undefined) {
+    if (!Number.isSafeInteger(jobs) || jobs < 1)
+      throw new Error(`Invalid --jobs ${value("--jobs")}`);
+    console.log(`Running at most ${jobs} test processes at once.`);
+  }
   const timesDir = mkdtempSync(join(tmpdir(), "wave-test-times-"));
   let attempt = 0;
   const { times, failedSuites, failed, missing } = await executeTests(
     plan,
-    async (suite, files) => {
+    jobs,
+    async (suite, files, suiteJobs) => {
       const path = join(timesDir, String(attempt++) + ".jsonl");
-      const code = await run(suite, files, path);
+      const code = await run(suite, files, suiteJobs, path);
       return { code, times: readTimes(path) };
     },
   ).finally(() => rmSync(timesDir, { recursive: true, force: true }));

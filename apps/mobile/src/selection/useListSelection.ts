@@ -7,6 +7,7 @@ import type { ActionItems } from "@/playback/actionTargets";
 import {
   currentSelection,
   endSelectionOf,
+  setSelectionOf,
   startSelection,
   toggleInSelection,
   updateSelectionSource,
@@ -27,6 +28,8 @@ export interface ListSelection<T> {
   readonly toggle: (item: T) => void;
   /** Ends this list's selection if it owns the global selection. */
   readonly end: () => void;
+  /** A drag-select's step: the checked keys now; [ending] when the finger lifts. */
+  readonly set: (selection: Selection<string>, ending?: boolean) => void;
 }
 
 /**
@@ -97,6 +100,10 @@ export function useListSelection<T>({
   );
   const toggle = useCallback((item: T) => toggleInSelection(keyOf(item)), [keyOf]);
   const end = useCallback(() => endSelectionOf(owner), [owner]);
+  const set = useCallback(
+    (next: Selection<string>, ending?: boolean) => setSelectionOf(owner, next, ending),
+    [owner],
+  );
   const isChecked = useCallback(
     (item: T) => selection !== null && isSelected(selection, keyOf(item)),
     [selection, keyOf],
@@ -104,7 +111,7 @@ export function useListSelection<T>({
 
   // One object per change, so rows can depend on it (`selectableRow`).
   return useMemo(
-    () => ({ selecting, selection, isChecked, start, toggle, end }),
-    [selecting, selection, isChecked, start, toggle, end],
+    () => ({ selecting, selection, isChecked, start, toggle, end, set }),
+    [selecting, selection, isChecked, start, toggle, end, set],
   );
 }

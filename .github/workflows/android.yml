@@ -193,6 +193,22 @@ jobs:
           path: ${{ runner.temp }}/update
           retention-days: 1
 
+      - name: Record the early export
+        if: github.ref == 'refs/heads/main' && steps.update_digest.outputs.sha256 != ''
+        env:
+          SOURCE: ${{ steps.checked.outputs.source }}
+          DIGEST: ${{ steps.update_digest.outputs.sha256 }}
+        run: |
+          jq -n '{source:env.SOURCE, update_sha256:env.DIGEST, runtime_version:env.WAVE_RUNTIME_VERSION, update_channel:env.WAVE_UPDATE_CHANNEL}' > "$RUNNER_TEMP/candidate.json"
+
+      - name: Hand the export evidence to the bundle gate
+        if: github.ref == 'refs/heads/main' && steps.update_digest.outputs.sha256 != ''
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: candidate-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/candidate.json
+          retention-days: 1
+
       - name: Restore the kept APK
         id: kept
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0

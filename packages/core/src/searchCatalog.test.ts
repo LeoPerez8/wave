@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { threadMs } from "./threadTime.ts";
 import { describe, test } from "node:test";
 
 import {
@@ -312,15 +313,9 @@ describe("search catalog", () => {
     const steps: number[] = [];
     let more = true;
     while (more) {
-      // A step's own time: what this thread spent on it, which a runner that also runs other
-      // test processes doesn't stretch, as it does the wall time. Never more than the wall time,
-      // since some platforms count thread time in coarse ticks.
-      const cpu = process.threadCpuUsage();
-      const started = performance.now();
+      const started = threadMs();
       more = catalog.work(500);
-      const wall = performance.now() - started;
-      const used = process.threadCpuUsage(cpu);
-      steps.push(Math.min(wall, (used.user + used.system) / 1000));
+      steps.push(threadMs() - started);
     }
     steps.sort((a, b) => a - b);
     const p95 = steps[Math.floor(steps.length * 0.95)]!;

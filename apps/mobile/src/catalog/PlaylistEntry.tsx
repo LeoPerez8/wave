@@ -1,9 +1,11 @@
-import { RADIUS } from "@wave/core";
+import IconCheck from "@tabler/icons-react-native/IconCheck";
+import { ICON, RADIUS, type PlaylistMarkCell } from "@wave/core";
 import { View, type PressableProps } from "react-native";
 
 import { Text } from "@/components/Text";
 
 import { Press } from "@/motion/Press";
+import { useThemeColor } from "@/theme/useThemeColor";
 
 import { CheckCell } from "./CheckCell";
 import { CELL, grid } from "./grid";
@@ -11,7 +13,7 @@ import { Mosaic } from "./Mosaic";
 
 type Props = {
   name: string;
-  /** The quiet second line: the song count. */
+  /** The quiet second line: the song count, or Add to Playlist's mark. */
   detail: string;
   /** Mosaic thumbnails (none, one or four). */
   paths: readonly string[];
@@ -22,6 +24,13 @@ type Props = {
    * cell. Undefined outside selection mode.
    */
   checked?: boolean | undefined;
+  /**
+   * The right cell (Add to Playlist's mark): a quiet check when the tap adds
+   * nothing new, or what it adds ("+5"). Absent, the row has no right cell.
+   */
+  trailing?: PlaylistMarkCell | undefined;
+  /** What screen readers read after the name, when it says more than [detail] ("adds 5"). */
+  spokenDetail?: string | undefined;
   /** Actions for screen readers beyond a tap and a long press (Move up, Move down). */
   accessibilityActions?: PressableProps["accessibilityActions"];
   onAccessibilityAction?: PressableProps["onAccessibilityAction"];
@@ -35,14 +44,17 @@ export function PlaylistEntry({
   onPress,
   onLongPress,
   checked,
+  trailing,
+  spokenDetail,
   accessibilityActions,
   onAccessibilityAction,
 }: Props) {
   const selecting = checked !== undefined;
+  const [secondary] = useThemeColor(["secondary"]);
   return (
     <Press
       accessibilityRole={selecting ? "checkbox" : "button"}
-      accessibilityLabel={`${name}, ${detail}`}
+      accessibilityLabel={`${name}, ${spokenDetail ?? detail}`}
       accessibilityState={selecting ? { checked } : undefined}
       onPress={onPress}
       onLongPress={onLongPress}
@@ -51,17 +63,43 @@ export function PlaylistEntry({
       haptic="selection"
       depth={0.015}
     >
-      <View className="flex-row items-center" style={{ height: grid.row, gap: CELL * 1.5 }}>
+      <View
+        className="flex-row items-center"
+        // A mark's line ("3 of 8 already here") wraps at large text rather than lose its end. No
+        // padding of its own: until it wraps, a marked row is as tall as the count's row it
+        // replaces, so the marks arriving don't move the card.
+        style={
+          trailing === undefined
+            ? { height: grid.row, gap: CELL * 1.5 }
+            : { minHeight: grid.row, gap: CELL * 1.5 }
+        }
+      >
         {selecting && <CheckCell checked={checked} />}
         <Mosaic paths={paths} size={CELL * 5} radius={RADIUS.badge} />
         <View className="flex-1">
           <Text variant="body" weight={500} numberOfLines={1}>
             {name}
           </Text>
-          <Text variant="body" tone="secondary" tabular numberOfLines={1}>
+          <Text
+            variant="body"
+            tone="secondary"
+            tabular
+            numberOfLines={trailing === undefined ? 1 : 2}
+          >
             {detail}
           </Text>
         </View>
+        {trailing !== undefined && (
+          <View className="items-end justify-center" style={{ paddingLeft: CELL }}>
+            {trailing.kind === "check" ? (
+              <IconCheck size={ICON.small.size} color={secondary} strokeWidth={ICON.small.stroke} />
+            ) : (
+              <Text variant="body" tone="secondary" tabular numberOfLines={1}>
+                {trailing.text}
+              </Text>
+            )}
+          </View>
+        )}
       </View>
     </Press>
   );

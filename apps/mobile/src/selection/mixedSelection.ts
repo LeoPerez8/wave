@@ -14,6 +14,7 @@ const selectionOfItems = <T>(
   start: (item) => page.start(itemOf(item)),
   toggle: (item) => page.toggle(itemOf(item)),
   end: page.end,
+  set: page.set,
 });
 
 /** The artist page's shared selection as each kind of row sees it. */
