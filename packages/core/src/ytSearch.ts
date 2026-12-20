@@ -212,7 +212,7 @@ export const ytSearchAsksVideos = (query: string, songs: readonly YtSong[]): boo
  * [title] without its music video notes ("Skyfall (Official Lyric Video)" is "Skyfall", as its
  * album lists it), or as it is when nothing else would be left.
  */
-const videoTitle = (title: string): string =>
+export const videoTitle = (title: string): string =>
   title
     .replace(/\s*[([]([^()[\]]*)[)\]]/gu, (note, inside: string) =>
       MUSIC_VIDEO_NOTE.test(inside.trim()) ? "" : note,

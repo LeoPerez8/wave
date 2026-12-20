@@ -1,5 +1,6 @@
 /** Genius's role in Search's Lyrics section (ticket #1097). */
 
+import { videoTitle } from "./ytSearch.ts";
 import { recordingMatchTitle } from "./ytMusic.ts";
 import type { GeniusLyricsHit } from "./genius.ts";
 import { isSameSong, type SongLookup } from "./lyricsAndGenre.ts";
@@ -35,7 +36,7 @@ export const uniqueGeniusLyricsHits = (
 ): GeniusLyricsHit[] => {
   const shownByTitle = new Map<string, SongLookup[]>();
   for (const song of shown) {
-    const title = recordingMatchTitle(song.title);
+    const title = recordingMatchTitle(videoTitle(song.title));
     const matches = shownByTitle.get(title) ?? [];
     matches.push(song);
     shownByTitle.set(title, matches);
@@ -44,7 +45,7 @@ export const uniqueGeniusLyricsHits = (
     .filter(
       (hit) =>
         !shownByTitle
-          .get(recordingMatchTitle(hit.title))
+          .get(recordingMatchTitle(videoTitle(hit.title)))
           ?.some(
             (song) =>
               isSameSong(song, hit.title, hit.artist) || isSameSong(song, hit.title, hit.credit),

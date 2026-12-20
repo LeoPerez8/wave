@@ -48,6 +48,23 @@ test("a Genius hit no Lyrics row shows is kept, the original before its covers",
   );
 });
 
+test("presentation notes do not hide a duplicate or merge a different recording", () => {
+  const shown = [
+    { title: "Just Pretend (Official Audio)", artist: "Bad Omens", album: null, durationMs: 0 },
+  ];
+  const hits = [
+    "Just Pretend",
+    "Just Pretend [Official Music Video]",
+    "Just Pretend (Live)",
+    "Just Pretend (Acoustic)",
+    "Just Pretend (Remix)",
+  ].map((title, i) => hit(i, title, "Bad Omens"));
+  assert.deepEqual(
+    uniqueGeniusLyricsHits(hits, shown).map((item) => item.id),
+    [2, 3, 4],
+  );
+});
+
 test("a late Genius answer cannot settle a newer lyric query", () => {
   const loading = { query: "second lyric query", status: "loading" } as const;
   assert.equal(
