@@ -151,16 +151,15 @@ class DurableDownloads(
             setSource(job)
             transition(job, "queued")
           }
-        } else if (job["phase"] == "transferring") {
-          // RangeDownload checks the overlap before it appends to this stream.
+        } else if (job["phase"] == "transferring" || job["phase"] == "prepared") {
+          // Permission, download folder and recording matches may all change while Wave is
+          // closed. Preserve the retry budget and part until a fresh prepare names the stream.
+          job["resumeVideo"] = job["video"] ?: job.map("song")["videoId"]
           job["generation"] = job.number("generation") + 1
-          transition(job, "prepared")
+          job["phase"] = "preparing"
+          job.remove("token")
+          job["decisionAttempts"] = 0L
         }
-      }
-      // Prepared before the prepare answer brought a failure plan: ask for one again.
-      for (job in jobs.values) if (job["phase"] == "prepared" && job["failurePlan"] == null) {
-        job["generation"] = job.number("generation") + 1
-        transition(job, "preparing")
       }
       // Nothing of theirs runs any more: they wait, at the front of the line, until the queue
       // takes each up again (its next step, or JS's decision), and aren't counted downloading.
@@ -309,7 +308,7 @@ class DurableDownloads(
         else if ((existing["finalPath"] as? String)?.let { File(it).isFile && digest(File(it)) == existing["digest"] } == true) {
           existing["phase"] = "awaitingPublication"; existing["publicationAttempts"] = 0L
         } else {
-          cleanup(existing)
+          if (existing["resumeVideo"] == null) cleanup(existing)
           for (key in PUBLICATION_KEYS + "replaces") existing.remove(key)
           existing["phase"] = "queued"; existing["attempts"] = 0L; existing.remove("refusals")
           setSource(existing)
@@ -333,7 +332,17 @@ class DurableDownloads(
   @Synchronized fun claim(id: String): Map<String, Any?>? {
     val job = jobs[id] ?: return null
     if (job["phase"] !in DECISIONS || job["token"] != null || job["acknowledged"] == true || job["importFailure"] != null || job.number("retryAt") > clock()) return null
-    if (ownerHeld(job) || wifiHeld(job)) return null
+    if (ownerHeld(job) || wifiHeld(job) || youtubeHeld(job)) return null
+    if (job["phase"] == "completed" && id.startsWith("upgrade:") && job["source"] != YOUTUBE) {
+      // A successful rename is not proof that the same file still occupies the saved path.
+      val path = job.map("saved")["path"] as? String
+      if (path == null || path != job["finalPath"] ||
+        !runCatching { File(path).isFile && digest(File(path)) == job["digest"] }.getOrDefault(false)) {
+        importFailed(job, "failed", "The saved recording could not be verified")
+        persist()
+        return null
+      }
+    }
     // Songs join the Library one at a time: the next is offered once the one before is imported.
     if (job["phase"] == "awaitingPublication" && jobs.values.any { it !== job && saving(it) }) return null
     if (outOfTime(job)) { fail(job, "timedOut", "Out of time before the ${DECISIONS[job["phase"]]} decision"); persist(); return null }
@@ -389,7 +398,11 @@ class DurableDownloads(
         }
         setSource(job)
         job["tags"] = clean(payload.map("tags")); job["targetPath"] = target.path
-        job["sourcePath"] = DownloadFiles.partFileFor(target, "$id-$generation").path
+        // RangeDownload checks the overlapping bytes too, before appending to this file.
+        val previous = job.remove("resumeVideo")
+        if (previous == null || previous != (job["video"] ?: job.map("song")["videoId"]) || job["sourcePath"] == null) {
+          job["sourcePath"] = DownloadFiles.partFileFor(target, "$id-$generation").path
+        }
         transition(job, "prepared")
       }
       "confirm" -> {
@@ -476,7 +489,7 @@ class DurableDownloads(
   private fun youtubePaused() = policy.map(YOUTUBE_PAUSE).number("until") > clock()
 
   /** A YouTube song waiting for its transfer while YouTube is paused: it neither starts nor holds a slot. */
-  private fun youtubeHeld(job: Map<String, Any?>) = job["source"] == YOUTUBE && job["phase"] == "prepared" && youtubePaused()
+  private fun youtubeHeld(job: Map<String, Any?>) = job["source"] == YOUTUBE && (job["phase"] == "prepared" || job["phase"] == "preparing" && job["resumeVideo"] != null) && youtubePaused()
 
   /**
    * Once a pause is over, gives YouTube's jobs back the budget its time charged them: the
@@ -1227,7 +1240,8 @@ class DurableDownloads(
   private fun fail(job: MutableMap<String, Any?>, reason: String, cause: String? = null) {
     if (cause != null) recordCause(job, reason, cause)
     job["reason"] = reason
-    job["endedAt"] = clock(); transition(job, "failed"); job["generation"] = job.number("generation") + 1; cleanup(job)
+    job["endedAt"] = clock(); transition(job, "failed"); job["generation"] = job.number("generation") + 1
+    if (job["resumeVideo"] == null) cleanup(job)
     lastEnd = "failed"
     replacementEnded(job)
   }

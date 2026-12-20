@@ -33,7 +33,8 @@ class DurableJobBudgetTest {
     owner.advance(killed, GoodPublication)
     val restarted = reopened!!
     restarted.expire(NoTransfer)
-    assertEquals("prepared", restarted.snapshot().single()["phase"])
+    assertEquals("preparing", restarted.snapshot().single()["phase"])
+    prepare(restarted, File(folder, "Recording.m4a"))
     restarted.advance(GoodTransfer, GoodPublication)
     assertEquals("sourceReady", restarted.snapshot().single()["phase"])
   }

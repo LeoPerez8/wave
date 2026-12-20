@@ -32,6 +32,7 @@ class DurableDownloadsTest {
         owner.flush()
         owner = DurableDownloads(journal, clock = { now })
         now += 15_000
+        if (owner.snapshot().single()["phase"] == "preparing") prepare(owner, File(folder, "Recording.m4a"))
       }
       assertEquals(6, attempts)
       assertEquals("failed", owner.snapshot().single()["phase"])
