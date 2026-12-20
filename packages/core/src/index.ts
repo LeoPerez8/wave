@@ -1736,6 +1736,7 @@ export {
   songLookup,
   songTagOutcome,
   songsToFix,
+  resumeFixSongs,
   songLacks,
 } from "./lyricsAndGenre.ts";
 export {

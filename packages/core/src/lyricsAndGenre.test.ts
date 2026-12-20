@@ -32,6 +32,7 @@ import {
   songLookup,
   songTagOutcome,
   songsToFix,
+  resumeFixSongs,
   tagLookupsToast,
 } from "./index.ts";
 import type {
@@ -860,6 +861,32 @@ describe("canFixSong", () => {
     assert.equal(canFixSong(indexed("Blank", true, "  ")), true);
     assert.equal(canFixSong(indexed("Zeros", true, "Rock", { trackNumber: 0, year: 1 })), true);
     assert.equal(canFixSong(indexed("Zeros", true, "Rock", { trackNumber: 1, year: 0 })), true);
+  });
+});
+
+test("an update at 51 of 930 resumes in order even when finished songs still lack tags", () => {
+  const songs = Array.from({ length: 930 }, (_, i) => ({
+    ...indexed("Song", false, null),
+    path: `/${i}.mp3`,
+  }));
+  const paths = songs.map((track) => track.path);
+  const resumed = resumeFixSongs(paths, 51, songs.toReversed());
+  assert.equal(resumed.fix.length, 879);
+  assert.equal(resumed.fix[0]?.path, "/51.mp3");
+  assert.equal(resumed.fix.at(-1)?.path, "/929.mp3");
+  assert.equal(resumed.skipped, 0);
+});
+
+test("resuming skips removed and newly complete files and ignores new library additions", () => {
+  const current = { ...indexed("Changed", true, null), path: "/changed.mp3" };
+  const library = [
+    { ...complete("Done", "clean"), path: "/done.mp3" },
+    { ...current, path: "/new.mp3" },
+    current,
+  ];
+  assert.deepEqual(resumeFixSongs(["/gone.mp3", "/done.mp3", current.path], 0, library), {
+    fix: [current],
+    skipped: 2,
   });
 });
 

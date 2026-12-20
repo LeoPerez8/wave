@@ -1065,3 +1065,19 @@ const isBetter = (rank: readonly number[], other: readonly number[]): boolean =>
   }
   return false;
 };
+
+/** Rebuild the unfinished selection in its original order from the current Library. */
+export const resumeFixSongs = <S extends IndexedTags & { readonly path: string }>(
+  paths: readonly string[],
+  done: number,
+  library: readonly S[],
+) => {
+  const current = new Map(library.map((song) => [song.path, song]));
+  const pending: S[] = [];
+  for (const path of paths.slice(done)) {
+    const song = current.get(path);
+    if (song) pending.push(song);
+  }
+  const { fix } = songsToFix(pending);
+  return { fix, skipped: paths.length - done - fix.length };
+};
