@@ -1238,12 +1238,9 @@ export const OWN_PRESS: Record<string, Exception> = {
   "settings/SettingsPage.tsx#SettingsPageRow": {
     reason: "A Settings row opening a page, with its title and summary.",
   },
-  "components/SettingsSwitch.tsx#SettingsSwitch": {
-    reason: "A Settings switch row: the whole row toggles it and reads as one switch (#1681).",
-  },
-  "madeForYou/CardSwitchRow.tsx#CardSwitchRow": {
+  "components/SwitchPress.tsx#SwitchPress": {
     reason:
-      "A card's switch row (the Smart playlists card): the whole row toggles it and reads as one switch, as Settings' does.",
+      "A switch row, in Settings and on the Smart playlists card: the whole row toggles it and reads as one switch (#1681).",
   },
   "overlay/titleChoices.tsx#LinkRow": {
     reason:

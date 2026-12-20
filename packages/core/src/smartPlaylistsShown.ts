@@ -11,6 +11,7 @@
  * (a Throwbacks step that left) stays chosen without showing.
  */
 
+import { sameOrder } from "./homeSections.ts";
 import { madeForYouNeedsYouTubeMusic } from "./madeForYou.ts";
 
 /** Where the choice is kept: a synced preference, through the account's `preferences` table. */
@@ -36,8 +37,8 @@ export const storedSmartPlaylistsShown = (shown: readonly string[]): string | nu
   shown.length === 0 ? null : JSON.stringify(shown);
 
 /** Whether two choices hold the same ids in the same order. */
-export const sameSmartPlaylistsShown = (a: readonly string[], b: readonly string[]): boolean =>
-  a.length === b.length && a.every((id, index) => id === b[index]);
+export const sameSmartPlaylistsShown: (a: readonly string[], b: readonly string[]) => boolean =
+  sameOrder;
 
 /**
  * [shown] with [id] switched [on]: switched on goes last, switched off leaves
