@@ -28,6 +28,7 @@ import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 import { router } from "@/lib/timingRouter";
 import { useScreenContent } from "@/lib/screenTiming";
+import { ensureEntrySwaps, useEntrySwaps } from "@/library/entrySwaps";
 import { cancelFixSongs, useFixSongsRun } from "@/library/findLyricsAndGenre";
 import {
   ensureLibraryHealth,
@@ -53,8 +54,8 @@ const ROW_HEIGHT = CELL * 9;
 /** The bar under the header line. */
 const BAR = 4;
 
-/** Opens a problem's list (or the songs left as they are). */
-const openHealthList = (list: HealthProblem | "left"): void =>
+/** Opens a problem's list (or the songs left as they are, or the entries swapped on their own). */
+const openHealthList = (list: HealthProblem | "left" | "swapped"): void =>
   router.push(`/settings/library-health/${list}`);
 
 /**
@@ -86,15 +87,19 @@ export const useHealthContext = (
 /**
  * Settings › Library › Library Health: the share of the Library in order, then one row per
  * problem with its count, where the fix comes from and its button, then the songs left as they
- * are. The bottom button runs Fix Songs on every online problem at once, and cancels it.
+ * are and the playlist entries swapped for the original on their own. The bottom button runs Fix Songs on every online problem at once, and cancels it.
  */
 export function LibraryHealthPage() {
   const { strings, language } = useLocalisation();
   const h = strings.libraryHealth;
   const count = useHealthCount();
   const insets = useSafeAreaInsets();
-  useEffect(() => ensureLibraryHealth(), []);
+  useEffect(() => {
+    ensureLibraryHealth();
+    ensureEntrySwaps();
+  }, []);
   useScreenContent(true);
+  const swaps = useEntrySwaps();
 
   const health = count.status === "ready" ? count.health : null;
   const { context, run, online, lookupsOn } = useHealthContext(health);
@@ -146,14 +151,28 @@ export function LibraryHealthPage() {
             <Hairline />
           </View>
         )}
-        {left > 0 && (
+        {(left > 0 || swaps.length > 0) && (
           <View style={{ marginTop: SECTION_GAP }}>
-            <Hairline />
-            <SettingsPageRow
-              title={h.left}
-              summary={h.leftCount(left)}
-              onPress={() => openHealthList("left")}
-            />
+            {left > 0 && (
+              <>
+                <Hairline />
+                <SettingsPageRow
+                  title={h.left}
+                  summary={h.leftCount(left)}
+                  onPress={() => openHealthList("left")}
+                />
+              </>
+            )}
+            {swaps.length > 0 && (
+              <>
+                <Hairline />
+                <SettingsPageRow
+                  title={h.swapped.title}
+                  summary={h.swapped.count(swaps.length)}
+                  onPress={() => openHealthList("swapped")}
+                />
+              </>
+            )}
           </View>
         )}
       </ScrollView>

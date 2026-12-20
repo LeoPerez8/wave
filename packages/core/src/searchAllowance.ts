@@ -20,7 +20,8 @@ export type SearchAsker =
   | "discover"
   | "artistPage"
   | "newReleases"
-  | "fill";
+  | "fill"
+  | "originals";
 
 /**
  * At most this many searches in any `SEARCH_WINDOW_MS`. YouTube Music began
@@ -61,6 +62,8 @@ const ASKERS: Readonly<Record<SearchAsker, AskerTurn>> = {
   newReleases: { rank: 3, most: 800, name: "the New releases check" },
   // Unsearched entries searched while Wave runs: last, and never the 200 kept for playing and downloads.
   fill: { rank: 3, most: 800, name: "the background fill" },
+  // Music videos' originals searched in the background: after the fill, within what it may take.
+  originals: { rank: 4, most: 800, name: "the search for music videos' originals" },
 };
 
 /** The order askers are named in when several do something at once: by rank. */

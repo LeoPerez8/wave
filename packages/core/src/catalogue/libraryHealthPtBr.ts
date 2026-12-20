@@ -81,4 +81,11 @@ export const libraryHealthPtBr: typeof libraryHealthEn = {
     `${count(n)} ${plural("pt-BR", n, { one: "duplicada resolvida", other: "duplicadas resolvidas" })} · ${size} liberados`,
   nothingDeleted: "Nenhum arquivo foi apagado",
   marksFull: "O Wave não consegue guardar mais músicas deixadas como estão.",
+  swapped: {
+    title: "Trocadas sozinhas",
+    count: (n) => songs(n),
+    note: "Entradas de playlist que tocavam um videoclipe agora tocam a original da música. Desfazer traz o videoclipe de volta, e ele não é trocado de novo.",
+    line: (artist, playlist) => `${artist} · ${playlist}`,
+    undoFor: (title) => `Desfazer a troca de “${title}”`,
+  },
 };

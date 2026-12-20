@@ -7,6 +7,7 @@ import {
   ONLINE_PROBLEMS,
   type LibraryHealth,
 } from "@wave/core";
+import { readLibrary } from "./libraryRead";
 import type { UntargetedScenario } from "./scenarios";
 import { releaseNoticeSaid } from "./screenScenarios";
 import { waitForControl } from "./waitFor";
@@ -110,6 +111,40 @@ const resolveAllDuplicates = async (answer: "granted" | "denied"): Promise<void>
   const groups = duplicateChoices(state, healthView.get().kept);
   await resolveDuplicates(groups.map((group) => group.choice));
   await holdCount();
+};
+
+/**
+ * Swapped for You on the snapshot's entries that hold a music video, as if each had swapped for
+ * its original an hour apart (the snapshot holds no swap; the search for originals needs the
+ * network). The list in memory is set as the index's read would.
+ */
+const withSwaps = async (): Promise<void> => {
+  await readyCount();
+  const { entrySwaps } = await import("@/library/entrySwaps");
+  const { readPlaylistYtSong } = await import("@wave/core");
+  const entries = await readLibrary((store) => store.listVideoEntries);
+  const now = Date.now();
+  const swaps = entries.flatMap((entry, index) => {
+    const video = readPlaylistYtSong(entry.ytSong);
+    if (video === null) return [];
+    const original = {
+      ...video,
+      videoId: `${video.videoId}-audio`,
+      videoType: "MUSIC_VIDEO_TYPE_ATV",
+    };
+    const { syncId, playlistId, playlistName } = entry;
+    return [
+      { entry: syncId, playlistId, playlistName, video, original, at: now - index * 3_600_000 },
+    ];
+  });
+  entrySwaps.set(swaps);
+  // A read of the index (the page opening) finds none: the swaps set stay. An Undo lands.
+  let held = entrySwaps.get();
+  entrySwaps.subscribe(() => {
+    const next = entrySwaps.get();
+    if (next.length === 0 && held.length > 0) entrySwaps.set(held);
+    else held = next;
+  });
 };
 
 export const LIBRARY_HEALTH_SCENARIOS: readonly UntargetedScenario[] = [
@@ -302,5 +337,17 @@ export const LIBRARY_HEALTH_SCENARIOS: readonly UntargetedScenario[] = [
     `${PAGE}/duplicates`,
     "Duplicates after Android's trash request was denied: nothing goes, and the toast says so.",
     () => resolveAllDuplicates("denied"),
+  ),
+  scenario(
+    "library-health-swapped",
+    PAGE,
+    "Library Health ending with Swapped for You, after Left as Is: the entries that swapped on their own.",
+    withSwaps,
+  ),
+  scenario(
+    "library-health-swapped-list",
+    `${PAGE}/swapped`,
+    "Swapped for You: the count, a note, then each swap newest first with its artist, playlist and Undo.",
+    withSwaps,
   ),
 ];
