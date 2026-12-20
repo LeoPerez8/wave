@@ -18,8 +18,6 @@ import {
   missingSongVideo,
   scanPath,
   scanPathWithin,
-  soulseekCandidates,
-  soulseekQuery,
   soulseekReceivedMatches,
   spotifySearchQuery,
   ytAudioRejection,
@@ -36,15 +34,12 @@ import {
   type MissingSongVideo,
   type MissingTrack,
   type SongLookup,
-  type SoulseekCandidate,
   type SoulseekReceivedTags,
   type YtAlbum,
   type YtDownloadFailure,
   type YtDownloadTags,
   type YtSong,
 } from "@wave/core";
-
-import type { SoulseekSession } from "../kotlin/protocol.ts";
 
 /** The Library's folders a download goes to, and the journal's revision of them. */
 export interface DownloadPolicy {
@@ -54,14 +49,11 @@ export interface DownloadPolicy {
   readonly revision: number;
 }
 
-/** What the answers read: the Library, the settings, YT Music's pages, Soulseek and the lookups. */
+/** What the answers read: the Library, the settings, YT Music's pages and the lookups. */
 export interface AnswerDeps {
   /** The folders now, sent to the journal first (`downloads.refreshPolicy`). */
   readonly policy: () => Promise<DownloadPolicy>;
   readonly ytMusicOn: () => boolean;
-  /** Soulseek's session: anything but off means Download in best quality is on. */
-  readonly session: () => Promise<SoulseekSession>;
-  readonly soulseekSearch: (query: string) => Promise<readonly SoulseekCandidate[]>;
   readonly watchSong: (
     videoId: string,
   ) => Promise<{ readonly albumId: string | null; readonly lyricsBrowseId: string | null }>;
@@ -98,9 +90,7 @@ export interface DownloadClaim {
   readonly tags?: YtDownloadTags;
   readonly targetPath?: string;
   readonly video?: string;
-  readonly fellBackFrom?: YtDownloadFailure;
   readonly failurePlan?: DownloadFailurePlan;
-  readonly fallback?: unknown;
   readonly audio?: {
     readonly durationMs: number;
     readonly receivedTags?: SoulseekReceivedTags;
@@ -127,23 +117,13 @@ const codeOf = (error: unknown): string | undefined => {
 export const downloadFailure = (cause: unknown): DownloadFailed => {
   const code = codeOf(cause);
   const reason: YtDownloadFailure =
-    code === "ERR_SLSK_SIGNED_OUT"
-      ? "account"
-      : code === "ERR_SLSK_AUTH"
-        ? "accountRejected"
-        : code === "ERR_SLSK_UNREACHABLE"
-          ? "unreachable"
-          : code === "ERR_SLSK_OFFLINE" || code === "ERR_YT_OFFLINE"
-            ? "offline"
-            : code === "ERR_SLSK_STORAGE" || code === "ERR_YT_STORAGE"
-              ? "storage"
-              : code === "ERR_SLSK_INVALID_AUDIO" ||
-                  code === "ERR_SLSK_PEER" ||
-                  code === "ERR_SLSK_QUEUED"
-                ? "unavailable"
-                : code === "ERR_YT_DISABLED"
-                  ? "noSource"
-                  : "failed";
+    code === "ERR_YT_OFFLINE"
+      ? "offline"
+      : code === "ERR_YT_STORAGE"
+        ? "storage"
+        : code === "ERR_YT_DISABLED"
+          ? "noSource"
+          : "failed";
   return new DownloadFailed(reason, cause);
 };
 
@@ -154,26 +134,6 @@ const native = async <A>(call: () => Promise<A>): Promise<A> => {
     throw downloadFailure(error);
   }
 };
-
-type Settled<A> =
-  { readonly ok: true; readonly value: A } | { readonly ok: false; readonly error: DownloadFailed };
-
-const settle = async <A>(call: () => Promise<A>): Promise<Settled<A>> => {
-  try {
-    return { ok: true, value: await call() };
-  } catch (error) {
-    return { ok: false, error: error instanceof DownloadFailed ? error : downloadFailure(error) };
-  }
-};
-
-/** YouTube Music's fallback for a Soulseek job, as the journal keeps it. */
-interface FallbackPlan {
-  readonly source: "youtube";
-  readonly video?: string;
-  readonly prepare?: true;
-  readonly targetPath: string;
-  readonly failurePlan: DownloadFailurePlan;
-}
 
 export interface Answers {
   /** The payload `downloads.submit` sends for [claim]; a failure is answered, never thrown. */
@@ -225,87 +185,22 @@ export const createAnswers = (deps: AnswerDeps): Answers => {
     return ytAudioTrack(song, results) ?? undefined;
   };
 
-  const searchSoulseek = (song: YtSong): Promise<Settled<readonly SoulseekCandidate[]>> => {
-    const query = soulseekQuery(song);
-    return query === ""
-      ? Promise.resolve({ ok: false, error: new DownloadFailed("unavailable") })
-      : settle(() => native(() => deps.soulseekSearch(query)));
-  };
-
-  const soulseekAnswer = (
-    song: YtSong,
-    found: Settled<readonly SoulseekCandidate[]>,
-    tags: YtDownloadTags,
-    { roots, excludedFolders }: DownloadPolicy,
-    ytMusicOn: boolean,
-    youtube: Pick<FallbackPlan, "video" | "prepare">,
-  ): object => {
-    const m4a = ytMusicOn ? ytDownloadDestination(roots, excludedFolders, tags, "youtube") : null;
-    const failurePlan = downloadFailurePlan("soulseek", { ytMusicOn: m4a !== null });
-    const fallback: { readonly fallback?: FallbackPlan } =
-      m4a === null
-        ? {}
-        : {
-            fallback: {
-              source: "youtube",
-              ...youtube,
-              targetPath: m4a.path,
-              failurePlan: downloadFailurePlan("youtube", { ytMusicOn }),
-            },
-          };
-    if (!found.ok) return { failure: found.error.reason, tags, failurePlan, ...fallback };
-    const candidates = soulseekCandidates(song, found.value);
-    if (candidates.length === 0) return { failure: "unavailable", tags, failurePlan, ...fallback };
-    const target = ytDownloadDestination(roots, excludedFolders, tags, "soulseek");
-    if (target === null) throw new DownloadFailed("noFolder");
-    return {
-      source: "soulseek",
-      candidates,
-      tags,
-      targetPath: target.path,
-      failurePlan,
-      ...fallback,
-    };
-  };
-
   const prepareSong = async (song: DownloadClaim["song"]): Promise<object> => {
     const policy = await deps.policy();
     if (policy.roots.length === 0) throw new DownloadFailed("noFolder");
     const ytMusicOn = deps.ytMusicOn();
-    const session = await native(() => deps.session());
-    const source = downloadSource({ ytMusicOn, bestQuality: session.status !== "off" });
+    const source = downloadSource({ ytMusicOn });
     if (source === null) throw new DownloadFailed("noSource");
-    if (source === "youtube") {
-      const [tags, video] = await Promise.all([metadata(song), audioTrack(song)]);
-      const target = ytDownloadDestination(policy.roots, policy.excludedFolders, tags, source);
-      if (target === null) throw new DownloadFailed("noFolder");
-      return {
-        source,
-        ...(video === undefined ? {} : { video }),
-        candidates: [],
-        tags,
-        targetPath: target.path,
-        failurePlan: downloadFailurePlan(source, { ytMusicOn }),
-      };
-    }
-    const [found, tags] = await Promise.all([searchSoulseek(song), metadata(song)]);
-    return soulseekAnswer(song, found, tags, policy, ytMusicOn, { prepare: true });
-  };
-
-  /** YouTube Music's turn on a Soulseek job it carries on: the song's audio track, now. */
-  const prepareFallback = async (claim: DownloadClaim): Promise<object> => {
-    if (!deps.ytMusicOn()) throw new DownloadFailed("noSource");
-    const { tags, targetPath } = claim;
-    if (tags === undefined || targetPath === undefined) throw new DownloadFailed("failed");
-    const video =
-      downloadJobKind(claim.id).kind === "song" ? await audioTrack(claim.song) : undefined;
+    if (!song.videoId?.trim()) throw new DownloadFailed("notFound");
+    const [tags, video] = await Promise.all([metadata(song), audioTrack(song)]);
+    const target = ytDownloadDestination(policy.roots, policy.excludedFolders, tags, source);
+    if (target === null) throw new DownloadFailed("noFolder");
     return {
-      source: "youtube",
+      source,
       ...(video === undefined ? {} : { video }),
-      candidates: [],
       tags,
-      targetPath,
-      failurePlan: downloadFailurePlan("youtube", { ytMusicOn: true }),
+      targetPath: target.path,
+      failurePlan: downloadFailurePlan(),
     };
   };
 
@@ -326,56 +221,31 @@ export const createAnswers = (deps: AnswerDeps): Answers => {
     if (policy.roots.length === 0) throw new DownloadFailed("noFolder");
     const job = missingSongJob(track);
     const ytMusicOn = deps.ytMusicOn();
-    const session = await native(() => deps.session());
-    const source = downloadSource({
-      ytMusicOn,
-      bestQuality: session.status !== "off",
-      video: job.missing.videoId !== null,
-    });
+    const source = downloadSource({ ytMusicOn });
     if (source === null) throw new DownloadFailed("noSource");
     const search = missingSongSearch(job);
     const findVideo = async (): Promise<MissingSongVideo | null> => {
-      if (!ytMusicOn) return null;
       if (search === null) return withCover(missingSongVideo(job, null));
       return missingSongVideo(job, await native(() => deps.ytSearch(search)));
     };
     const lookup = missingSongLookup(job);
     const findTags = () =>
       lookup === null ? Promise.resolve(null) : optional(() => deps.lookUp(lookup));
-    if (source === "youtube") {
-      const [video, found] = await Promise.all([findVideo(), findTags()]);
-      if (video === null) throw new DownloadFailed("notFound");
-      const tags = missingSongTags(job, found, video.artworkUrl);
-      const target = ytDownloadDestination(policy.roots, policy.excludedFolders, tags, source);
-      if (target === null) throw new DownloadFailed("noFolder");
-      return {
-        source,
-        video: video.videoId,
-        candidates: [],
-        tags,
-        targetPath: target.path,
-        failurePlan: downloadFailurePlan(source, { ytMusicOn }),
-      };
-    }
-    const [peers, video, found] = await Promise.all([
-      searchSoulseek(job),
-      findVideo().catch(() => null),
-      findTags(),
-    ]);
-    const tags = missingSongTags(job, found, video?.artworkUrl ?? null);
-    return soulseekAnswer(
-      job,
-      peers,
+    const [video, found] = await Promise.all([findVideo(), findTags()]);
+    if (video === null) throw new DownloadFailed("notFound");
+    const tags = missingSongTags(job, found, video.artworkUrl);
+    const target = ytDownloadDestination(policy.roots, policy.excludedFolders, tags, source);
+    if (target === null) throw new DownloadFailed("noFolder");
+    return {
+      source,
+      video: video.videoId,
       tags,
-      policy,
-      ytMusicOn && video !== null,
-      video === null ? {} : { video: video.videoId },
-    );
+      targetPath: target.path,
+      failurePlan: downloadFailurePlan(),
+    };
   };
 
   const prepare = (claim: DownloadClaim): Promise<object> => {
-    if (claim.fellBackFrom !== undefined && claim.source === "youtube")
-      return prepareFallback(claim);
     const job = downloadJobKind(claim.id);
     if (job.kind === "missing") return prepareMissingSong(job.trackId);
     // Quality replacements and unsearched songs aren't made on the desktop.
@@ -394,7 +264,7 @@ export const createAnswers = (deps: AnswerDeps): Answers => {
       return { receiptId: claim.receiptId, acceptable: false, cause: rejection };
     }
     const acceptable = soulseekReceivedMatches(claim.song, receivedTags, durationMs);
-    if (!acceptable) log("warn", "A received Soulseek file isn't the recording");
+    if (!acceptable) log("warn", "A previously downloaded file isn't the recording");
     return { receiptId: claim.receiptId, acceptable };
   };
 
@@ -457,10 +327,7 @@ export const createAnswers = (deps: AnswerDeps): Answers => {
           decided ? error.reason : "failed",
           decided ? error.cause : error,
           {
-            failurePlan:
-              claim.failurePlan ??
-              downloadFailurePlan(claim.source ?? "soulseek", { ytMusicOn: deps.ytMusicOn() }),
-            fallback: claim.fallback,
+            failurePlan: claim.failurePlan ?? downloadFailurePlan(),
             tags: claim.tags,
           },
         );

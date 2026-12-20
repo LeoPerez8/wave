@@ -1,6 +1,6 @@
 /**
  * Downloads as a service of main: the journal ([createDownloads]) answered from the Library, the
- * settings, YT Music, Soulseek and the lookups ([createAnswers]), the folder downloads go to,
+ * settings, YT Music and the lookups ([createAnswers]), the folder downloads go to,
  * and Fix Songs, which shares the lookups. The journal pauses while the computer is offline.
  */
 import { Database } from "@wave/client";
@@ -12,7 +12,6 @@ import {
   playlistDownloadOrigin,
   type AppLanguage,
   type Catalogue,
-  type SoulseekCandidate,
   type TagWriteReport,
   type YtAlbum,
 } from "@wave/core";
@@ -111,9 +110,6 @@ export const downloadsLayer = (options: DownloadsLayerOptions) =>
       const { answer } = createAnswers({
         policy,
         ytMusicOn: yt.enabled,
-        session: () => call("soulseek.session", {}),
-        soulseekSearch: async (query) =>
-          (await call("soulseek.search", { query })) as readonly SoulseekCandidate[],
         watchSong: (videoId) => call("download.watchSong", { videoId }),
         album: async (browseId) => (await call("download.album", { browseId })) as YtAlbum,
         ytLyrics: (browseId) => call("download.lyrics", { browseId }),

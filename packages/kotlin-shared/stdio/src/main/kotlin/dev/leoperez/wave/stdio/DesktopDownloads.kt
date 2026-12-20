@@ -9,16 +9,8 @@ import expo.modules.wavenative.download.DurableTransfer
 import expo.modules.wavenative.download.JournalNotices
 import expo.modules.wavenative.download.TransferThreads
 import expo.modules.wavenative.log.WaveLog
-import expo.modules.wavenative.secrets.SecretCipher
-import expo.modules.wavenative.soulseek.SoulseekCandidate
-import expo.modules.wavenative.soulseek.SoulseekClient
-import expo.modules.wavenative.soulseek.SoulseekException
-import expo.modules.wavenative.soulseek.SoulseekFailure
-import expo.modules.wavenative.soulseek.SoulseekSessionStore
-import expo.modules.wavenative.soulseek.SoulseekSwitchFile
 import expo.modules.wavenative.tags.DownloadTagWriter
 import expo.modules.wavenative.tags.DownloadTags
-import expo.modules.wavenative.tags.JAudioTaggerReader
 import expo.modules.wavenative.yt.YtAudioDownload
 import expo.modules.wavenative.yt.YtAudioStreams
 import expo.modules.wavenative.yt.YtClient
@@ -32,32 +24,23 @@ import java.io.FileNotFoundException
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
-import java.util.Base64
 import java.util.concurrent.CancellationException
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.TimeUnit
-import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
-import org.jaudiotagger.audio.AudioFileIO
-import org.jaudiotagger.tag.FieldKey
 
 /**
- * The desktop twin of the phone's `AndroidDownloads` and `AndroidSoulseek`: the shared download
+ * The desktop twin of the phone's `AndroidDownloads`: the shared download
  * journal ([jobs]) in Wave's data folder, worked by threads of its own while the host keeps it
- * started ([start], [stop]: the host stops it offline), and the Soulseek client. JS makes the
+ * started ([start], [stop]: the host stops it offline). JS makes the
  * journal's decisions, as on the phone; the host hears `downloadsChanged` (with the revision) at
  * most every [NOTIFY_MS] when the journal changed, and asks what changed since.
- *
- * The Soulseek account is sealed by the host (Electron's `safeStorage`), as the phone's Keystore
- * does: `seal`/`unseal` `{data}` (base64). It never leaves the JVM unsealed.
  */
 class DesktopDownloads(
   private val host: JsonLines,
@@ -66,6 +49,17 @@ class DesktopDownloads(
   private val online: () -> Boolean,
   audioStreams: YtAudioStreams,
 ) : Closeable {
+  init {
+    // Never open the sealed account. Retry locked files on the next JVM start.
+    for (name in listOf("soulseek-session", "soulseek-session.part", "soulseek-best-quality")) {
+      try {
+        java.nio.file.Files.deleteIfExists(File(dataDir, name).toPath())
+      } catch (_: IOException) {
+        WaveLog.w(TAG, "Could not remove a retired download setting")
+      }
+    }
+  }
+
   private val journalWriter = Executors.newSingleThreadScheduledExecutor(BackgroundThreads("Wave download journal", daemon = true, lower = {}))
   private val noticeTimer = Executors.newSingleThreadScheduledExecutor(BackgroundThreads("Wave download notices", daemon = true, lower = {}))
   val jobs = DurableDownloads(
@@ -75,14 +69,6 @@ class DesktopDownloads(
     budgetRunning = false,
     later = { delay, run -> journalWriter.schedule(run, delay, TimeUnit.MILLISECONDS) },
   )
-  private val soulseekLazy = lazy {
-    SoulseekClient(
-      credentialsStore = SoulseekSessionStore(File(dataDir, "soulseek-session"), HostCipher(host)),
-      online = online,
-      switch = SoulseekSwitchFile(File(dataDir, "soulseek-best-quality")),
-    )
-  }
-  val soulseek: SoulseekClient by soulseekLazy
   private val ytAudio = YtAudioDownload(audioStreams)
   private val ytAttempts = TransferThreads()
   private var worker: ScheduledExecutorService? = null
@@ -98,15 +84,12 @@ class DesktopDownloads(
   /** The journal may have changed: the host hears of it when it did. */
   fun changed() = notices.changed()
 
-  /** Each transfer goes to the source of the job's current candidate: a Soulseek peer or YouTube. */
   val transport = object : DurableTransfer {
     override fun cancel(id: String) {
-      if (soulseekLazy.isInitialized()) soulseek.cancel(id)
       ytAttempts.cancel(id)
     }
     override fun receive(id: String, candidate: Map<String, Any?>, source: File, durationMs: Long, progress: (Long, Long, Long?) -> Unit): Map<String, Any?> =
-      if (candidate["source"] == DurableDownloads.YOUTUBE) fromYoutube(id, candidate, source, progress)
-      else fromSoulseek(id, candidate, source, durationMs, progress)
+      fromYoutube(id, candidate, source, progress)
   }
 
   /** The phone's `AndroidDownloads.fromYoutube`: the M4A as served, measured to its last sample. */
@@ -155,42 +138,6 @@ class DesktopDownloads(
       WaveLog.w(TAG, "A YouTube transfer failed ($reason): ${error.message}")
       throw DurableFailure(reason, error)
     }
-  }
-
-  /** The phone's `AndroidDownloads.fromSoulseek` with `AndroidSoulseek.download`'s received tags. */
-  private fun fromSoulseek(id: String, candidate: Map<String, Any?>, source: File, durationMs: Long, progress: (Long, Long, Long?) -> Unit): Map<String, Any?> = try {
-    try {
-      val verified = soulseek.download(id, SoulseekCandidate.fromJs(candidate), source, durationMs,
-        onProgress = { received, total -> progress(received, total, null); changed() },
-        onQueued = { place -> progress(0, 0, place); changed() },
-        isCancelled = { Thread.currentThread().isInterrupted || !jobs.transferWanted(id) },
-      )
-      JAudioTaggerReader.configure()
-      val tag = AudioFileIO.read(source).tag
-      fun text(key: FieldKey): String? = tag?.getFirst(key)?.takeIf { it.isNotBlank() }
-      verified.toMap() + mapOf(
-        "partPath" to source.path,
-        "receivedTags" to mapOf("title" to text(FieldKey.TITLE), "artist" to text(FieldKey.ARTIST), "album" to text(FieldKey.ALBUM)),
-      )
-    } catch (error: Exception) { source.delete(); throw error }
-  } catch (error: SoulseekException) {
-    if (error.failure != SoulseekFailure.CANCELLED) {
-      WaveLog.w(TAG, "A Soulseek transfer failed (${error.failure}): ${error.message}; ${error.cause?.message ?: ""}")
-    }
-    val reason = when (error.failure) {
-      SoulseekFailure.SIGNED_OUT -> "account"
-      SoulseekFailure.AUTH -> "accountRejected"
-      SoulseekFailure.OFFLINE -> "offline"
-      SoulseekFailure.UNREACHABLE -> "unreachable"
-      SoulseekFailure.STORAGE -> "storage"
-      SoulseekFailure.CANCELLED -> "cancelled"
-      else -> "unavailable"
-    }
-    throw DurableFailure(reason, error)
-  } catch (error: IOException) {
-    throw DurableFailure(if (DownloadFiles.storageProblem(error, source.parentFile)) "storage" else "unavailable", error)
-  } catch (error: org.jaudiotagger.audio.exceptions.CannotReadException) {
-    throw DurableFailure("unavailable", error)
   }
 
   /** Tags the file with the cover; JS imports it into the Library itself (`saved.path`). */
@@ -257,7 +204,6 @@ class DesktopDownloads(
   override fun close() {
     stop()
     runCatching { jobs.flush() }
-    if (soulseekLazy.isInitialized()) runCatching { soulseek.close() }
     journalWriter.shutdown()
     noticeTimer.shutdownNow()
   }
@@ -279,16 +225,6 @@ class DesktopDownloads(
         output.toByteArray().also { check(it.isNotEmpty() && it.size <= MAX_IMAGE_BYTES) }
       }
     } finally { connection.disconnect() }
-  }
-
-  /** Seals the Soulseek account with the host's keyring (Electron's `safeStorage`). */
-  private class HostCipher(private val host: JsonLines) : SecretCipher {
-    override fun encrypt(value: ByteArray) = ask("seal", value)
-    override fun decrypt(value: ByteArray) = ask("unseal", value)
-    private fun ask(method: String, value: ByteArray): ByteArray = runBlocking {
-      val answer = host.ask(method, buildJsonObject { put("data", Base64.getEncoder().encodeToString(value)) })
-      Base64.getDecoder().decode(answer.jsonObject["data"]!!.jsonPrimitive.content)
-    }
   }
 
   companion object {
