@@ -20,6 +20,7 @@ it("checks nested action manifests by default and respects an explicit workflow 
     spawnSync(process.execPath, [join(import.meta.dirname, "action-pins.ts"), ...args], {
       cwd,
       encoding: "utf8",
+      windowsHide: true,
     });
   for (const name of ["action.yml", "action.yaml"]) {
     const file = join(action, name);
