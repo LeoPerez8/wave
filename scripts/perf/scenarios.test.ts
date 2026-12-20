@@ -30,10 +30,7 @@ describe("scenarios on a phone set to Brazilian Portuguese (#1550)", () => {
 });
 
 describe("Library Health's pages (#2436)", () => {
-  const OPEN_SETTINGS = [
-    { kind: "tap", target: { desc: "Home options" } },
-    { kind: "tap", target: { desc: "Settings" } },
-  ];
+  const OPEN_SETTINGS = [{ kind: "tap", target: { desc: "Settings" } }];
   const LIBRARY = { kind: "tap", target: { text: "Library" } };
   const HEALTH = { kind: "tap", target: { text: "Library Health" } };
   const BACK = { kind: "tap", target: { desc: "Back" } };
@@ -99,24 +96,23 @@ describe("opening cached release dates (#2254)", () => {
   });
 });
 
-describe("Settings behind Home's menu (#1696)", () => {
-  const HOME_MENU = { kind: "tap", target: { desc: "Home options" } };
+describe("Settings behind Home's gear (#1932)", () => {
   const SETTINGS = { kind: "tap", target: { desc: "Settings" } };
 
-  it("opens Home's menu, unmeasured, before each push of Settings", () => {
+  it("pushes Settings from the gear on Home's title line, with nothing opened before it", () => {
     const scenario = findScenario("push-settings");
     assert.deepEqual(
       scenario?.steps(config).map((step) => [step.measure, step.before, step.action]),
       [
-        ["push", [HOME_MENU], SETTINGS],
+        ["push", undefined, SETTINGS],
         ["pop", undefined, { kind: "tap", target: { desc: "Back" } }],
       ],
     );
   });
 
-  it("reaches Settings' pages through Home's menu (#1709)", () => {
-    assert.deepEqual(findScenario("push-appearance")?.setup, [HOME_MENU, SETTINGS]);
-    assert.deepEqual(findScenario("push-empty")?.setup, [HOME_MENU, SETTINGS]);
+  it("reaches Settings' pages through the gear (#1709)", () => {
+    assert.deepEqual(findScenario("push-appearance")?.setup, [SETTINGS]);
+    assert.deepEqual(findScenario("push-empty")?.setup, [SETTINGS]);
     assert.deepEqual(
       findScenario("push-empty")
         ?.steps(config)

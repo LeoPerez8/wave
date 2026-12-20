@@ -159,13 +159,12 @@ const PAST_RESCAN_INTERVAL_MS = 65_000;
 
 const tab = (label: string): Target => ({ desc: label });
 
-/** Home's ⋯, whose menu holds Edit Home, Adjust recommendations and Settings (#1696). */
-const OPEN_HOME_MENU: Action = { kind: "tap", target: { desc: "Home options" } };
+/** The Settings gear on Home's title line (#1932; Home's ⋯ menu held it before, #1696). */
 const SETTINGS: Target = { desc: "Settings" };
 /** Settings' last row, which opens Version History (#1709, #1893). */
 const ABOUT_WAVE: Action = { kind: "tap", target: { text: "About Wave" } };
-/** Settings from Home: its menu, then the menu's Settings. */
-const OPEN_SETTINGS: readonly Action[] = [OPEN_HOME_MENU, { kind: "tap", target: SETTINGS }];
+/** Settings from Home: its gear. */
+const OPEN_SETTINGS: readonly Action[] = [{ kind: "tap", target: SETTINGS }];
 /** Settings › Library's row on Settings, and Library Health's on Settings › Library (#2436). */
 const SETTINGS_LIBRARY: Target = { text: "Library" };
 const LIBRARY_HEALTH: Target = { text: "Library Health" };
@@ -406,8 +405,8 @@ export const SCENARIOS: readonly Scenario[] = [
   {
     name: "push-settings",
     readOnly: true,
-    summary: "Home's menu › Settings and back, timed from the menu's Settings.",
-    steps: () => pushPop(SETTINGS, [OPEN_HOME_MENU]),
+    summary: "Home's Settings gear › Settings and back.",
+    steps: () => pushPop(SETTINGS),
     iterations: 10,
     warmup: 1,
   },
@@ -683,7 +682,7 @@ export const SCENARIOS: readonly Scenario[] = [
       "#1347's reference taps: every tab, Settings › Disliked songs and About Wave (Version History), DJ, a Magic Queue tile, Library's pages, an album, a Library and a YT Music artist, a playlist, Now Playing with the Queue (tapped and swiped) and Related, and Search.",
     steps: ({ tabs, artist, playlist, album, ytArtist }) => [
       ...[...tabs.slice(1), "Home"].map((label) => tabStep("tab", tab(label))),
-      named("settings", pushPop(SETTINGS, [OPEN_HOME_MENU])[0]!),
+      named("settings", pushPop(SETTINGS)[0]!),
       ...named("disliked", pushPop({ text: "Disliked songs" })),
       // About Wave, which opens Version History (#1709, #1893), is Settings' last row: a fling
       // brings it on screen.
@@ -1058,7 +1057,7 @@ export const SCENARIOS: readonly Scenario[] = [
         { measure: "pop-songs", action: { kind: "tap", target: { desc: "Back" } }, expect: route },
         ...others.map((label) => tabStep("tab", tab(label))),
         tabStep("tab", tab("Home")),
-        ...pushPop(SETTINGS, [OPEN_HOME_MENU]).map((step) => ({
+        ...pushPop(SETTINGS).map((step) => ({
           ...step,
           measure: `${step.measure}-settings`,
         })),

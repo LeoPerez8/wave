@@ -3,7 +3,7 @@
 //        [--albums <n>] [--playlists <n>] [--entries <n>] [--videos <n>] [--plays <n>]
 //        [--follows <n>] [--releases <n>] [--queue <n>] [--favorites <n>]
 //        [--unplayed-favorites <n>] [--duplicates <n>] [--stale]
-//        [--keep-music] [--no-launch] [--lyrics]
+//        [--keep-music] [--no-launch] [--lyrics] [--normalize-off]
 //        [--local <dir>] [--database <wave.db> [--settings <ExpoSQLiteStorage>]] [--qa-tabs]
 //        [--favorites-sort date-favorited|last-played-oldest|last-played-newest]
 //
@@ -69,6 +69,7 @@ const { values } = parseArgs({
     favorites: { type: "string" },
     "unplayed-favorites": { type: "string" },
     duplicates: { type: "string" },
+    "normalize-off": { type: "boolean", default: false },
     stale: { type: "boolean", default: false },
     lyrics: { type: "boolean", default: false },
     "keep-music": { type: "boolean", default: false },
@@ -246,6 +247,7 @@ if (values.local === undefined) {
       pkg: PACKAGE,
       fullGlass: prebuilt !== undefined,
       qaTabs: values["qa-tabs"],
+      normalizeOff: values["normalize-off"],
       ...(favoritesSort === undefined ? {} : { favoritesSort }),
     }),
   );

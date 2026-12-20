@@ -240,11 +240,17 @@ export const seedAnsweredTour = ({
   fullGlass,
   qaTabs,
   favoritesSort,
+  normalizeOff,
 }: {
   pkg: string;
   fullGlass?: boolean;
   qaTabs?: boolean;
   favoritesSort?: FavoritesSort;
+  /**
+   * Normalize Volume off (#2436): its loudness meter keeps a core busy on the seed's files, and an
+   * A/B arm whose Wave never idles has nothing to compare (docs/agents/emulator-checks.md).
+   */
+  normalizeOff?: boolean;
 }): string => {
   // A weak verdict can otherwise change the effects between scenarios on the same install.
   const effects = fullGlass
@@ -257,5 +263,8 @@ export const seedAnsweredTour = ({
     favoritesSort === undefined
       ? ""
       : ` INSERT OR REPLACE INTO storage (key,value) VALUES ('settings.songSort.favorites',${favoritesSortSql(favoritesSort)});`;
-  return `sqlite3 /data/data/${pkg}/files/SQLite/${KEY_VALUE_STORE} "${answeredTourSql}${effects}${tabs}${sort}"`;
+  const normalize = normalizeOff
+    ? " INSERT OR REPLACE INTO storage (key,value) VALUES ('settings.normalizeVolume','off');"
+    : "";
+  return `sqlite3 /data/data/${pkg}/files/SQLite/${KEY_VALUE_STORE} "${answeredTourSql}${effects}${tabs}${sort}${normalize}"`;
 };
