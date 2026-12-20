@@ -712,7 +712,7 @@ export {
 } from "./tabBar.ts";
 export type { TabBar, TabBarEdit, TabBarTab } from "./tabBar.ts";
 export { searchKeyRow } from "./searchKey.ts";
-export { searchLeadSong } from "./searchLeadSong.ts";
+export { searchLeadSong, searchSongGroups } from "./searchLeadSong.ts";
 export type { SearchKeyInput, SearchKeyRowKind } from "./searchKey.ts";
 export { acceptedLanguages, catalogueOf, resolveAppLanguage } from "./localisation.ts";
 export type { AppLanguage, Catalogue, CatalogueVariants, Device } from "./localisation.ts";

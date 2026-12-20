@@ -1256,6 +1256,18 @@ describe("a lone song that is the top result shows once (#2372)", () => {
       "lyrics:2",
     ]);
     assert.deepEqual(keys(show(["songs"])), ["heading:song", "song:1", "song:2"]);
+    const short = searchLayout(
+      results,
+      new Set(),
+      null,
+      noPlaced,
+      null,
+      "en",
+      [lyric],
+      false,
+      "can wait",
+    );
+    assert.deepEqual(keys(short.selectable), ["top:song:1", "song:2"]);
     const heading = show()[3];
     assert.ok(heading?.type === "heading" && heading.label === "Songs \u00b7 1");
     const plain = { ...lyric, timeMs: null };

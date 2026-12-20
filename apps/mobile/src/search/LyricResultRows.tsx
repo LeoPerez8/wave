@@ -1,12 +1,5 @@
 import IconPlayerPlayFilled from "@tabler/icons-react-native/IconPlayerPlayFilled";
-import {
-  disabledTone,
-  formatDuration,
-  ICON,
-  lyricResultTime,
-  lyricSnippetStart,
-  RADIUS,
-} from "@wave/core";
+import { disabledTone, formatDuration, ICON, lyricSnippetStart, RADIUS } from "@wave/core";
 import type { GeniusLyricsHit } from "@wave/core";
 import { joinArtists } from "@wave/core";
 import {
@@ -29,6 +22,7 @@ import { VersionTitle } from "@/songs/VersionTitle";
 import { useThemeColor } from "@/theme/useThemeColor";
 
 import { openGeniusHitActions } from "./GeniusHitActions";
+import { playableLineTime } from "./rows";
 import type { LocalLyricsHit } from "./lyricsSearch";
 
 /** Rows stay in place while song results are selected, as Search's other non-song results do. */
@@ -95,10 +89,7 @@ export function LyricResultRow({
   const artwork =
     hit.source === "library" ? artworkUri(hit.song) : (hit.song.artworkUrl ?? undefined);
   // The found line's time; none for a Library song without a file here (its tap downloads it).
-  const timeMs = lyricResultTime({
-    timeMs: hit.timeMs,
-    playable: hit.source === "stream" || hit.song.path !== null,
-  });
+  const timeMs = playableLineTime(hit);
   const parts: { text: string; highlighted: boolean }[] = [];
   // A long lead-in would push the match past the line's end: the line then starts as late as it
   // must for the match to fit, after "… ". TalkBack still reads the complete line.

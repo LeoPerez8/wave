@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { searchLeadSong } from "./index.ts";
+import { searchLeadSong, searchSongGroups } from "./index.ts";
 
 const hits = [
   { id: "plain", timed: false },
@@ -15,4 +15,35 @@ test("title and short queries keep their top result, as do equally good timed ma
   assert.equal(searchLeadSong("synced", true, [{ id: "other", timed: true }, ...hits]), "synced");
   assert.equal(searchLeadSong(null, true, hits), "synced");
   assert.equal(searchLeadSong("other", true, [{ id: "plain", timed: false }]), "other");
+});
+
+test("only current phrase matches leave Songs, and the cap counts unseen tracks", () => {
+  const input = {
+    sections: [],
+    phrase: true,
+    current: true,
+    matches: ["a", "b"],
+    lead: "a",
+    songs: ["a", "b", "c"],
+    covers: [],
+    total: 10,
+    identity: (id: string) => id,
+  };
+  assert.deepEqual(searchSongGroups(input), {
+    remaining: ["c"],
+    covers: [],
+    total: 8,
+    selectable: ["a", "c"],
+  });
+  assert.equal(searchSongGroups({ ...input, current: false }).total, 9);
+  assert.equal(searchSongGroups({ ...input, phrase: false }).total, 9);
+  assert.deepEqual(
+    searchSongGroups({ ...input, lead: null, sections: ["songs", "lyrics"] }).selectable,
+    ["c"],
+  );
+  assert.deepEqual(searchSongGroups({ ...input, lead: null, sections: ["songs"] }).selectable, [
+    "a",
+    "b",
+    "c",
+  ]);
 });

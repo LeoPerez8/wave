@@ -34,16 +34,17 @@ test("a Genius hit no Lyrics row shows is kept, the original before its covers",
     hit(1, "Just Pretend (Acoustic)", "The Veer Union"),
     hit(2, "Just Pretend", "Bad Omens"),
     hit(3, "Just Pretend", "Sam Pounds"),
+    hit(4, "Just Pretend (Acoustic)", "Bad Omens"),
   ];
   assert.deepEqual(
     uniqueGeniusLyricsHits(hits, []).map((item) => item.id),
-    [1, 2, 3],
+    [1, 2, 3, 4],
   );
   assert.deepEqual(
     uniqueGeniusLyricsHits(hits, [
       { title: "Just Pretend", artist: "Bad Omens", album: null, durationMs: 0 },
     ]).map((item) => item.id),
-    [1, 3],
+    [1, 3, 4],
   );
 });
 

@@ -194,7 +194,7 @@ type SlotProps = {
   >;
 };
 
-// resultRows rebuilds lightweight row wrappers. Keep a recycled cell when all its fields
+// searchLayout rebuilds lightweight row wrappers. Keep a recycled cell when all its fields
 // (including the actual hit and not just its key) and actions still match.
 const ResultSlot = memo(
   function ResultSlot({ item, selecting, pending, actions }: SlotProps) {

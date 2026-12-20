@@ -9,6 +9,8 @@ import {
   namedTopSource,
   searchKindOrder,
   searchLeadSong,
+  searchSongGroups,
+  lyricResultTime,
   searchSongParts,
   topNamedSong,
   uniqueGeniusLyricsHits,
@@ -402,23 +404,20 @@ export const songParts = (
   };
 };
 
-/** A lyric hit's song, as Genius's hits are matched against it. */
+const streamedLookup = (song: NativeYtSong) => ({
+  title: song.title,
+  artist: joinArtists(song.artists),
+  album: song.album,
+  durationMs: song.durationMs ?? 0,
+});
 const lyricSongsOf = (hits: readonly LocalLyricsHit[]) =>
-  hits.map((hit) =>
-    hit.source === "library"
-      ? {
-          title: hit.song.title,
-          artist: hit.song.artist,
-          album: hit.song.album,
-          durationMs: hit.song.durationMs,
-        }
-      : {
-          title: hit.song.title,
-          artist: joinArtists(hit.song.artists),
-          album: hit.song.album,
-          durationMs: hit.song.durationMs ?? 0,
-        },
-  );
+  hits.map((hit) => (hit.source === "library" ? hit.song : streamedLookup(hit.song)));
+
+export const playableLineTime = (hit: LocalLyricsHit) =>
+  lyricResultTime({
+    timeMs: hit.timeMs,
+    playable: hit.source === "stream" || hit.song.path !== null,
+  });
 
 /**
  * How many results each filter pill's section has for the query (Core's `searchFilterSections`
@@ -565,7 +564,7 @@ export const searchLayout = (
   const matches = lyrics.map((hit) => ({
     id: lyricIdentity(hit),
     hit,
-    timed: hit.timeMs !== null && (hit.source === "stream" || hit.song.path !== null),
+    timed: playableLineTime(hit) !== null,
   }));
   const leadId = filtered
     ? null
@@ -579,31 +578,35 @@ export const searchLayout = (
         ? hitRow(songHit(line.song), true)
         : ytSongRow(line.song, true);
 
-  const songRows = [
-    ...(results.groups.find((group) => group.kind === "song")?.items ?? []).map((hit) =>
-      hitRow(hit, false),
-    ),
-    ...ytRows("song"),
-  ];
-  const preferLyrics = currentLines && (filtered ? sections.includes("lyrics") : named === null);
-  const excluded = new Set<string>();
-  if (leadId !== null) excluded.add(leadId);
-  if (preferLyrics) for (const match of matches) excluded.add(match.id);
-  const remaining = songRows.filter((row) => !excluded.has(songIdentity(row) ?? ""));
-  const removed = songRows.length - remaining.length;
-  // Selection includes collapsed songs, but never a song moved into Lyrics.
-  const covers = sections.includes("coversAndRemixes")
-    ? parts.coversAndRemixes
-        .map((song) =>
+  const librarySongs = results.groups.find((group) => group.kind === "song");
+  const {
+    remaining,
+    covers,
+    total: songTotal,
+    selectable,
+  } = searchSongGroups({
+    sections,
+    phrase: lyricsFirst,
+    current: currentLines,
+    matches: matches.map((match) => match.id),
+    lead: leadId === null ? null : topResult,
+    songs: [...(librarySongs?.items ?? []).map((hit) => hitRow(hit, false)), ...ytRows("song")],
+    total: (librarySongs?.total ?? 0) + parts.placed.length,
+    covers: sections.includes("coversAndRemixes")
+      ? parts.coversAndRemixes.map((song) =>
           song.from === "library" ? hitRow(song.hit, false) : placedRow(song.row, false),
         )
-        .filter((row) => !excluded.has(songIdentity(row) ?? ""))
-    : [];
-  const selectable = [
-    ...(!filtered && leadId !== null && topResult !== null ? [topResult] : []),
-    ...(!filtered || sections.includes("songs") ? remaining : []),
-    ...covers,
-  ];
+      : [],
+    identity: songIdentity,
+  });
+  const groupContent = (kind: SearchKind, group: SearchGroup<SearchHit> | undefined) => {
+    if (kind === "song") return { listed: remaining, total: songTotal };
+    const extra = ytRows(kind);
+    return {
+      listed: [...(group?.items ?? []).map((hit) => hitRow(hit, false)), ...extra],
+      total: (group?.total ?? 0) + extra.length,
+    };
+  };
   const lyricSection = (): ResultRow[] => {
     const shown = selectable;
     const ids = new Set(shown.map(songIdentity));
@@ -617,14 +620,7 @@ export const searchLayout = (
               row.type === "hit" && row.hit.kind === "song"
                 ? [row.hit.song]
                 : row.type === "ytSong"
-                  ? [
-                      {
-                        title: row.song.title,
-                        artist: joinArtists(row.song.artists),
-                        album: row.song.album,
-                        durationMs: row.song.durationMs ?? 0,
-                      },
-                    ]
+                  ? [streamedLookup(row.song)]
                   : [],
             ),
           ]);
@@ -654,11 +650,7 @@ export const searchLayout = (
       }
       const kind = FILTER_KINDS[section];
       const group = results.groups.find((each) => each.kind === kind);
-      const listed =
-        kind === "song"
-          ? remaining
-          : [...(group?.items ?? []).map((hit) => hitRow(hit, false)), ...ytRows(kind)];
-      const total = (group?.total ?? 0) + ytRows(kind).length - (kind === "song" ? removed : 0);
+      const { listed, total } = groupContent(kind, group);
       if (total === 0) continue;
       rows.push(heading(kind, filterLabels(language)[section], total), ...listed);
       if (listed.length < total)
@@ -710,23 +702,15 @@ export const searchLayout = (
     ),
   ];
   const groups = searchKindOrder(query, candidates).flatMap((kind) =>
-    found.filter(
-      (group) =>
-        group.kind === kind && (kind !== "song" || group.total + parts.placed.length > removed),
-    ),
+    found.filter((group) => group.kind === kind && (kind !== "song" || songTotal > 0)),
   );
   for (const group of groups) {
-    const extra = ytRows(group.kind);
-    const total = group.total + extra.length - (group.kind === "song" ? removed : 0);
+    const { listed: groupRows, total } = groupContent(group.kind, group);
     rows.push({
       type: "heading",
       key: `heading:${group.kind}`,
       label: `${labels(language)[group.kind]} · ${formatNumber(language, total)}`,
     });
-    const groupRows: ResultRow[] =
-      group.kind === "song"
-        ? remaining
-        : [...group.items.map((hit) => hitRow(hit, false)), ...extra];
     const open = expanded.has(group.kind) || groups.length === 1;
     const shown = open ? groupRows : groupRows.slice(0, PREVIEW[group.kind]);
     rows.push(...shown);
@@ -779,7 +763,7 @@ export const ytBlockRows = (
 /**
  * What follows the Library's results for Online: skeleton rows while the
  * query loads (where its results will go), else its quiet line, if any. With
- * a Community playlists shelf the line is already above it (`resultRows`).
+ * a Community playlists shelf the line is already above it (`searchLayout`).
  */
 export const ytFooterRows = (
   view: YtSectionView<NativeYtSong> | null,

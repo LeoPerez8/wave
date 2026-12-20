@@ -15,7 +15,7 @@ import { useWaveSignedIn } from "@/sync/waveSignedIn";
  * Asks once each time a 3+ word query pauses; old replies never replace the current query.
  * A query naming the song Search shows on top by its title and artist ([namesSong]) asks nothing.
  * A Library re-read (a scan batch, a play count) asks nothing again: the answer is kept, and
- * Search's rows leave out the hits a Lyrics row now shows (`resultRows`).
+ * Search's rows leave out hits already shown by song or lyric rows (`searchLayout`).
  */
 export const useGeniusLyricsSearch = (
   query: string,
