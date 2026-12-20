@@ -26,7 +26,7 @@ android {
 }
 
 dependencies {
-  // The Kotlin shared with Wave desktop (#1144): the YT Music client, Soulseek, downloads and
+  // The Kotlin shared with Wave desktop (#1144): the YT Music client, downloads and
   // tags, with jaudiotagger, innertubex (GPL-3.0, from JitPack), ktor and kotlinx.serialization.
   // Gradle builds it from packages/kotlin-shared, which prebuild includes (plugins/kotlinShared.ts).
   implementation 'dev.leoperez.wave:kotlin-shared:0.0.0'

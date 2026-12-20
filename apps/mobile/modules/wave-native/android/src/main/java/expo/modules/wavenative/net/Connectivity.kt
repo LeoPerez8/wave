@@ -6,9 +6,8 @@ import android.net.Network
 import android.net.NetworkCapabilities
 
 /**
- * Whether the phone is online, as Android sees its default network. YouTube Music and Soulseek
- * both ask here, so they tell the phone being offline from a server failing the same way. Each
- * answer reads [AndroidConnectivity]'s cache, which follows the default network's callbacks.
+ * Whether the phone is online, as Android sees its default network.
+ * Each answer reads [AndroidConnectivity]'s cache, which follows the default network's callbacks.
  */
 class Connectivity(context: Context) {
   private val cache = AndroidConnectivity.cache(context)
