@@ -314,6 +314,21 @@ function named(place: string, step: Step | readonly Step[]): Step | Step[] {
   return step.map((one) => named(place, one));
 }
 
+/** Any playlist card: its label reads "<name>, playlist, <count>" wherever it sits. */
+const PLAYLIST_CARD: Target = { descContains: ", playlist, " };
+
+/**
+ * The smart playlists push-smart-playlists opens from Playlists, as `seed.ts --smart-shown` shows
+ * them: each measure's suffix and the start of its row's label. Throwbacks' first is its 1-month
+ * step. New releases for you and Global top need the network, which a run turns off.
+ */
+const SMART_PLAYLISTS: readonly (readonly [string, string])[] = [
+  ["throwback", "Throwbacks"],
+  ["forgotten", "Forgotten favorites, playlist"],
+  ["arrived", "Just arrived, playlist"],
+  ["never", "Never played, playlist"],
+];
+
 const QUEUE_VISIBLE: Expect = { mark: "visible", detail: "queue" };
 
 export const SCENARIOS: readonly Scenario[] = [
@@ -491,6 +506,43 @@ export const SCENARIOS: readonly Scenario[] = [
       ),
     iterations: 3,
     warmup: 0,
+  },
+  {
+    name: "tab-home",
+    readOnly: true,
+    byName: true,
+    summary: "Library, then Home again: Home's open with its sections as seeded (#2435).",
+    steps: ({ tabs }) => [tabStep("away", tab(tabs[1] ?? "Library")), tabStep("home", tab("Home"))],
+    iterations: 10,
+    warmup: 1,
+  },
+  {
+    name: "push-home-playlist",
+    readOnly: true,
+    byName: true,
+    summary:
+      "Home's first playlist card to its page and back: with seed.ts --home-first made-for-you,from-your-library, a Made for you card, or From your library's on a build without it (#2435).",
+    setup: [{ kind: "tap", target: tab("Home") }],
+    steps: () => pushPop(PLAYLIST_CARD),
+    iterations: 10,
+    warmup: 1,
+  },
+  {
+    name: "push-smart-playlists",
+    readOnly: true,
+    byName: true,
+    summary:
+      "Playlists › each smart playlist seed.ts --smart-shown shows (Throwbacks' first step, Forgotten favorites, Just arrived, Never played), to its page and back (#2435).",
+    setup: [{ kind: "tap", target: tab("Playlists") }],
+    steps: () =>
+      SMART_PLAYLISTS.flatMap(([slug, label]) =>
+        pushPop({ descPrefix: label }).map((step) => ({
+          ...step,
+          measure: `${step.measure}-${slug}`,
+        })),
+      ),
+    iterations: 5,
+    warmup: 1,
   },
   {
     name: "push-appearance",

@@ -4,8 +4,16 @@ import { describe, it } from "node:test";
 
 import { referenceCatalogue } from "../../packages/client/src/db/referenceSeed.ts";
 import { FIRST_RUN_TOUR_CARDS } from "../../packages/core/src/firstRun.ts";
+import {
+  HOME_ARRANGEMENT_SETTING,
+  parseHomeArrangement,
+} from "../../packages/core/src/homeSections.ts";
 import { parseLyrics } from "../../packages/core/src/lyrics.ts";
 import { readFullGlassChoice } from "../../packages/core/src/phoneEffects.ts";
+import {
+  SMART_PLAYLISTS_SHOWN_SETTING,
+  parseSmartPlaylistsShown,
+} from "../../packages/core/src/smartPlaylistsShown.ts";
 import { defaultSongSort, readSongSort } from "../../packages/core/src/songSort.ts";
 import {
   FAVORITES_SORTS,
@@ -185,6 +193,35 @@ describe("seedAnsweredTour", () => {
       readSongSort(saved("date-favorited"), "favorites"),
       defaultSongSort("favorites"),
     );
+  });
+  it("puts Home's named sections first and shows the named smart playlists, as the app reads them (#2435)", () => {
+    const db = new DatabaseSync(":memory:");
+    try {
+      const value = (key: string): string | null => {
+        const row = db.prepare("SELECT value FROM storage WHERE key=?").get(key);
+        return row === undefined ? null : String(row.value);
+      };
+      const seed = (options: { homeFirst?: string[]; smartShown?: string[] }) => {
+        const command = seedAnsweredTour({ pkg: "dev.leoperez.wave", ...options });
+        db.exec(command.slice(command.indexOf('"') + 1, -1));
+      };
+      seed({});
+      assert.equal(value(HOME_ARRANGEMENT_SETTING), null);
+      assert.equal(value(SMART_PLAYLISTS_SHOWN_SETTING), null);
+      seed({
+        homeFirst: ["made-for-you", "from-your-library"],
+        smartShown: ["just-arrived", "throwback-1m"],
+      });
+      const sections = parseHomeArrangement(value(HOME_ARRANGEMENT_SETTING)).sections;
+      assert.deepEqual(sections.slice(0, 2), ["made-for-you", "from-your-library"]);
+      assert.equal(sections.length, parseHomeArrangement(null).sections.length);
+      assert.deepEqual(parseSmartPlaylistsShown(value(SMART_PLAYLISTS_SHOWN_SETTING)), [
+        "just-arrived",
+        "throwback-1m",
+      ]);
+    } finally {
+      db.close();
+    }
   });
   it("pins Full glass across restarts only for a controlled paired seed", () => {
     for (const fullGlass of [true, false]) {

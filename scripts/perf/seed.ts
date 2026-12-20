@@ -2,10 +2,11 @@
 //   node scripts/perf/seed.ts [--serial <s>] [--scale <f>] [--songs <n>] [--artists <n>]
 //        [--albums <n>] [--playlists <n>] [--entries <n>] [--videos <n>] [--plays <n>]
 //        [--follows <n>] [--releases <n>] [--queue <n>] [--favorites <n>]
-//        [--unplayed-favorites <n>] [--stale]
+//        [--unplayed-favorites <n>] [--forgotten-favorites <n>] [--arrived <n>] [--stale]
 //        [--keep-music] [--no-launch] [--lyrics]
 //        [--local <dir>] [--database <wave.db> [--settings <ExpoSQLiteStorage>]] [--qa-tabs]
 //        [--favorites-sort date-favorited|last-played-oldest|last-played-newest]
+//        [--home-first <section,…>] [--smart-shown <id,…>]
 //
 // Writes tagged MP3s under Music/Wave Seed and a database holding them (through the
 // client's migrations and store), pushes both with `adb root`, and launches Wave on it.
@@ -14,6 +15,9 @@
 // the files', so the scan at launch reads every file again (the no-duplicates check).
 // --lyrics gives every song a sidecar `.lrc` of synced lyrics, not yet read into the lyrics
 // Search index, so its background fill reads the whole Library (#2417).
+// --arrived and --forgotten-favorites fill Made for you's Just arrived and Forgotten favorites;
+// --home-first puts Home's named sections at its top and --smart-shown shows the named smart
+// playlists in Playlists, so a run's taps find them on screen (#2435).
 // --local writes the files and the database to <dir> and touches no device.
 // --database pushes a database an earlier --local seed of the same sizes built, over the seed's
 // files already on the device (checked by count), and touches nothing else in Music: a paired run
@@ -77,6 +81,10 @@ const { values } = parseArgs({
     settings: { type: "string" },
     "qa-tabs": { type: "boolean", default: false },
     "favorites-sort": { type: "string" },
+    "forgotten-favorites": { type: "string" },
+    arrived: { type: "string" },
+    "home-first": { type: "string" },
+    "smart-shown": { type: "string" },
   },
 });
 const favoritesSort = values["favorites-sort"];
@@ -114,6 +122,10 @@ const size: ReferenceSize = {
   ...(values["unplayed-favorites"] === undefined
     ? {}
     : { unplayedFavorites: sized(values["unplayed-favorites"], 0) }),
+  ...(values["forgotten-favorites"] === undefined
+    ? {}
+    : { forgottenFavorites: sized(values["forgotten-favorites"], 0) }),
+  ...(values.arrived === undefined ? {} : { arrived: sized(values.arrived, 0) }),
   releasesPerFollow:
     values.releases === undefined ? REFERENCE_SIZE.releasesPerFollow : sized(values.releases, 0),
   queue: values.queue === undefined ? REFERENCE_SIZE.queue : sized(values.queue, 0),
@@ -245,6 +257,10 @@ if (values.local === undefined) {
       fullGlass: prebuilt !== undefined,
       qaTabs: values["qa-tabs"],
       ...(favoritesSort === undefined ? {} : { favoritesSort }),
+      ...(values["home-first"] === undefined ? {} : { homeFirst: values["home-first"].split(",") }),
+      ...(values["smart-shown"] === undefined
+        ? {}
+        : { smartShown: values["smart-shown"].split(",") }),
     }),
   );
   shell(seedOwnership({ pkg: PACKAGE, owner }));

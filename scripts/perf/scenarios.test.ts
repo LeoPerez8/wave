@@ -195,3 +195,46 @@ describe("the native-switch baseline's holds and song change (#2246)", () => {
     );
   });
 });
+
+describe("Made for you against main (#2435)", () => {
+  const fixture: ScenarioConfig = { ...config, tabs: ["Home", "Library", "Playlists"] };
+  it("times Home's open after a visit to Library", () => {
+    const steps = findScenario("tab-home")?.steps(fixture) ?? [];
+    assert.deepEqual(
+      steps.map((step) => [step.measure, step.action]),
+      [
+        ["away", { kind: "tap", target: { desc: "Library" } }],
+        ["home", { kind: "tap", target: { desc: "Home" } }],
+      ],
+    );
+  });
+  it("opens Home's first playlist card, whichever section it is in, and back", () => {
+    const steps = findScenario("push-home-playlist")?.steps(fixture) ?? [];
+    assert.deepEqual(
+      steps.map((step) => [step.measure, step.action, step.expect]),
+      [
+        ["push", { kind: "tap", target: { descContains: ", playlist, " } }, { mark: "route" }],
+        ["pop", { kind: "tap", target: { desc: "Back" } }, { mark: "route" }],
+      ],
+    );
+  });
+  it("opens each smart playlist the seed fills from Playlists, one measure each", () => {
+    const scenario = findScenario("push-smart-playlists");
+    assert.deepEqual(scenario?.setup, [{ kind: "tap", target: { desc: "Playlists" } }]);
+    const steps = scenario?.steps(fixture) ?? [];
+    assert.deepEqual(
+      steps.filter((step) => step.measure.startsWith("push-")).map((step) => step.action),
+      ["Throwbacks", "Forgotten favorites", "Just arrived", "Never played"].map((name, i) => ({
+        kind: "tap",
+        target: { descPrefix: i === 0 ? name : `${name}, playlist` },
+      })),
+    );
+    assert.equal(steps.length, 8);
+  });
+  it("leaves them out of a full baseline", () => {
+    for (const name of ["tab-home", "push-home-playlist", "push-smart-playlists"]) {
+      assert.equal(findScenario(name)?.byName, true);
+      assert.equal(findScenario(name)?.readOnly, true);
+    }
+  });
+});

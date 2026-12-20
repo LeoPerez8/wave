@@ -60,6 +60,17 @@ export interface ReferenceSize {
    */
   readonly unplayedFavorites?: number;
   /**
+   * Favorites besides [favorites] that Made for you's Forgotten favorites holds (#2435): songs no
+   * play reaches, starred 300 days ago. None when unset, which leaves the seed as it was.
+   */
+  readonly forgottenFavorites?: number;
+  /**
+   * Of the songs, how many (the catalogue's last) were added over the last 30 days, a batch a day,
+   * so Made for you's Just arrived holds them (#2435). The rest were added 400 days ago, as all
+   * are when unset.
+   */
+  readonly arrived?: number;
+  /**
    * Releases each followed artist has out, cached as a Follows check leaves them: one of the
    * artist's Library albums, the others matched on YT Music.
    */
@@ -146,6 +157,8 @@ export interface ReferenceCatalogue {
   /** Videos known only as songs streamed once (`importStream`). */
   readonly notedVideos: readonly number[];
   readonly favorites: readonly number[];
+  /** Favorites starred 300 days ago that no play reaches ([ReferenceSize.forgottenFavorites]). */
+  readonly forgotten: readonly number[];
   readonly follows: readonly string[];
   readonly releases: readonly SeedRelease[];
   /** The saved queue's songs (catalogue indexes), in order: the first is current. */
@@ -568,7 +581,15 @@ export const referenceCatalogue = (size: ReferenceSize = REFERENCE_SIZE): Refere
   const favoriteCount = Math.min(size.favorites, size.songs);
   const unplayedCount = Math.min(size.unplayedFavorites ?? 0, favoriteCount);
   const unplayed = favourite.slice(size.songs - unplayedCount);
-  const unplayedSet = new Set(unplayed);
+  const forgottenCount = Math.min(
+    size.forgottenFavorites ?? 0,
+    size.songs - unplayedCount - favoriteCount,
+  );
+  const forgotten = favourite.slice(
+    size.songs - unplayedCount - forgottenCount,
+    size.songs - unplayedCount,
+  );
+  const unplayedSet = new Set([...unplayed, ...forgotten]);
   const listened = (song: number): number => (unplayedSet.has(song) ? favourite[0]! : song);
   const plays = Array.from({ length: size.plays }, (_, k): SeedPlay => {
     const streamed = k < streamedPlays;
@@ -614,6 +635,7 @@ export const referenceCatalogue = (size: ReferenceSize = REFERENCE_SIZE): Refere
       ...Array.from({ length: favoriteCount - unplayedCount }, (_, i) => favourite[i]!),
       ...unplayed,
     ],
+    forgotten,
     follows,
     releases,
     queue: Array.from({ length: queueSize }, (_, i) => i),
@@ -688,8 +710,18 @@ export const seedReferenceLibrary = (
   const splits = creditSplits();
   const tracks = catalogue.songs.map((song) => scannedTrack(song, root, facts(song), lyrics));
   const addedAt = now - 400 * DAY_MS;
-  for (let i = 0; i < tracks.length; i += 100)
-    saveBatch(db, splits, tracks.slice(i, i + 100), [], [], addedAt, { linkEntries: false });
+  const arrivedFrom = tracks.length - Math.min(catalogue.size.arrived ?? 0, tracks.length);
+  for (let i = 0; i < arrivedFrom; i += 100)
+    saveBatch(db, splits, tracks.slice(i, Math.min(i + 100, arrivedFrom)), [], [], addedAt, {
+      linkEntries: false,
+    });
+  // Just arrived's songs: a batch a day over the last 29 days, newest last.
+  const arrivedDays = 29;
+  const perDay = Math.ceil((tracks.length - arrivedFrom) / arrivedDays);
+  for (let i = arrivedFrom, day = arrivedDays; i < tracks.length; i += perDay, day -= 1)
+    saveBatch(db, splits, tracks.slice(i, i + perDay), [], [], now - day * DAY_MS, {
+      linkEntries: false,
+    });
   ensureDefaultRoot(db, scanRoot);
   linkEntries(db, addedAt);
   markScanned(db, [scanRoot], addedAt);
@@ -739,6 +771,9 @@ export const seedReferenceLibrary = (
     importStream(db, catalogue.videos[index]!, now - DAY_MS - (index % 300) * DAY_MS);
 
   setFavorites(db, catalogue.favorites.map(trackId), true, now - DAY_MS);
+  const forgottenAt = now - 300 * DAY_MS;
+  if (catalogue.forgotten.length > 0)
+    setFavorites(db, catalogue.forgotten.map(trackId), true, forgottenAt, forgottenAt);
   catalogue.follows.forEach((name, i) => saveFollow(db, { name }, "releases", now - i * DAY_MS));
   catalogue.follows.forEach((follow, f) => {
     const artistKey = followArtistKey(follow);

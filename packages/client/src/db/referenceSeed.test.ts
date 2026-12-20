@@ -40,6 +40,7 @@ const SMALL: ReferenceSize = {
 const ROOT = "/storage/emulated/0/Music";
 const facts = { sizeBytes: 4_000, modifiedAt: 1_700_000_000_000 };
 const NOW = 1_760_000_000_000;
+const DAY_MS = 86_400_000;
 
 const count = (db: TestDatabase, table: string, where = ""): number =>
   db.get<{ n: number }>(sql.raw(`SELECT count(*) AS n FROM ${table} ${where}`))!.n;
@@ -119,6 +120,40 @@ test("unplayed favorites are starred and no play reaches them, the rest of the s
   assert.ok(never.length >= 4, `${never.length} favorites never played`);
   for (const song of catalogue.favorites.slice(-4)) assert.equal(played.has(song), false);
   assert.equal(catalogue.plays.length, SMALL.plays);
+});
+
+test("arrived songs were added over the last 30 days and the rest 400 days ago (#2435)", async () => {
+  const { size: _none, ...without } = referenceCatalogue({ ...SMALL, arrived: 0 });
+  const { size: _unset, ...before } = referenceCatalogue(SMALL);
+  assert.deepEqual(without, before);
+  const db = await openTestDatabase();
+  seedReferenceLibrary(db, referenceCatalogue({ ...SMALL, arrived: 30 }), {
+    root: ROOT,
+    facts: () => facts,
+    now: NOW,
+  });
+  const lately = `WHERE path IS NOT NULL AND added_at >= ${NOW - 29 * DAY_MS}`;
+  assert.equal(count(db, "tracks", lately), 30);
+  assert.equal(count(db, "tracks", `WHERE added_at = ${NOW - 400 * DAY_MS}`), SMALL.songs - 30);
+});
+
+test("forgotten favorites are starred 300 days ago and no play reaches them (#2435)", async () => {
+  const { size: _none, ...without } = referenceCatalogue({ ...SMALL, forgottenFavorites: 0 });
+  const { size: _unset, ...before } = referenceCatalogue(SMALL);
+  assert.deepEqual(without, before);
+  const catalogue = referenceCatalogue({ ...SMALL, unplayedFavorites: 2, forgottenFavorites: 3 });
+  assert.equal(catalogue.forgotten.length, 3);
+  const played = new Set(
+    catalogue.plays.flatMap((play) => (play.target.source === "library" ? [play.target.song] : [])),
+  );
+  for (const song of catalogue.forgotten) {
+    assert.equal(played.has(song), false);
+    assert.equal(catalogue.favorites.includes(song), false);
+  }
+  const db = await openTestDatabase();
+  seedReferenceLibrary(db, catalogue, { root: ROOT, facts: () => facts, now: NOW });
+  assert.equal(count(db, "song_stars"), SMALL.favorites + 3);
+  assert.equal(count(db, "song_stars", `WHERE added_at = ${NOW - 300 * DAY_MS}`), 3);
 });
 
 test("a scan reading the files' tags again settles at the seeded counts", async () => {

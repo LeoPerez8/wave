@@ -6,6 +6,14 @@
 // (the saved queue's) holds every frame instead, about 1 MB for 4 minutes, so it plays through.
 
 import { FIRST_RUN_TOUR_CARDS } from "../../packages/core/src/firstRun.ts";
+import {
+  HOME_ARRANGEMENT_SETTING,
+  parseHomeArrangement,
+  storedHomeArrangement,
+  storedHomeSectionId,
+  type HomeSectionId,
+} from "../../packages/core/src/homeSections.ts";
+import { SMART_PLAYLISTS_SHOWN_SETTING } from "../../packages/core/src/smartPlaylistsShown.ts";
 
 /** The tags a seed file holds and the frames its audio claims. */
 export interface SeedFileTags {
@@ -232,19 +240,48 @@ export const isFavoritesSort = (name: string): name is FavoritesSort =>
  * [sort]'s value as an SQL expression: the shell command is double-quoted, so the JSON's quotes
  * are spelled out with `char(34)`.
  */
-const favoritesSortSql = (sort: FavoritesSort): string =>
-  `replace('${JSON.stringify(FAVORITES_SORTS[sort]).replaceAll('"', "~")}', '~', char(34))`;
+const favoritesSortSql = (sort: FavoritesSort): string => jsonSql(FAVORITES_SORTS[sort]);
+
+/** [value]'s JSON as an SQL expression, its quotes spelled out (see `favoritesSortSql`). */
+const jsonSql = (value: unknown): string =>
+  `replace('${JSON.stringify(value).replaceAll('"', "~")}', '~', char(34))`;
+
+/** An SQL statement saving [value]'s JSON under [key] in the key-value store. */
+const settingSql = (key: string, value: unknown): string =>
+  ` INSERT OR REPLACE INTO storage (key,value) VALUES ('${key}',${jsonSql(value)});`;
+
+/**
+ * Home's arrangement with [first] at its top, the rest in the default order (`--home-first`), as
+ * Edit Home would save it. A build that doesn't know a section leaves it out.
+ */
+const homeFirstSql = (first: readonly string[]): string => {
+  const ids = first.map((id) => {
+    const known = storedHomeSectionId(id);
+    if (known === null) throw new Error(`--home-first: no Home section ${id}`);
+    return known;
+  });
+  const rest = parseHomeArrangement(null).sections.filter((id) => !ids.includes(id));
+  const sections: HomeSectionId[] = [...ids, ...rest];
+  const stored = storedHomeArrangement({ sections, discoverRows: [] });
+  return stored === null ? "" : settingSql(HOME_ARRANGEMENT_SETTING, JSON.parse(stored));
+};
 
 export const seedAnsweredTour = ({
   pkg,
   fullGlass,
   qaTabs,
   favoritesSort,
+  homeFirst,
+  smartShown,
 }: {
   pkg: string;
   fullGlass?: boolean;
   qaTabs?: boolean;
   favoritesSort?: FavoritesSort;
+  /** Home's sections to put first (`--home-first`), so a run's taps find them on screen. */
+  homeFirst?: readonly string[];
+  /** Smart playlists to show in Playlists (`--smart-shown`), by id in that order. */
+  smartShown?: readonly string[];
 }): string => {
   // A weak verdict can otherwise change the effects between scenarios on the same install.
   const effects = fullGlass
@@ -257,5 +294,8 @@ export const seedAnsweredTour = ({
     favoritesSort === undefined
       ? ""
       : ` INSERT OR REPLACE INTO storage (key,value) VALUES ('settings.songSort.favorites',${favoritesSortSql(favoritesSort)});`;
-  return `sqlite3 /data/data/${pkg}/files/SQLite/${KEY_VALUE_STORE} "${answeredTourSql}${effects}${tabs}${sort}"`;
+  const home = homeFirst === undefined ? "" : homeFirstSql(homeFirst);
+  const shown =
+    smartShown === undefined ? "" : settingSql(SMART_PLAYLISTS_SHOWN_SETTING, smartShown);
+  return `sqlite3 /data/data/${pkg}/files/SQLite/${KEY_VALUE_STORE} "${answeredTourSql}${effects}${tabs}${sort}${home}${shown}"`;
 };

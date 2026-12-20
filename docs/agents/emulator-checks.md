@@ -129,6 +129,17 @@ favours, so nearly all of them have plays (299 of `--favorites 300`). `--unplaye
 makes 60 of them songs no play reaches (their plays go to the most played song), for a Never
 played group; unset, the seed is as before.
 
+Made for you (#2435): `--arrived 1200` adds the catalogue's last 1,200 songs over the last 30
+days, a batch a day, for Just arrived (the rest arrived 400 days ago), and
+`--forgotten-favorites 40` stars 40 more songs no play reaches 300 days ago, for Forgotten
+favorites. Throwbacks' month steps and Never played fill from the seed's year of plays as it is.
+New releases for you and Global top need the network, which `ab` turns off, so they stay empty.
+`--home-first made-for-you,from-your-library` puts those sections at Home's top (a build without
+Made for you shows From your library first), and `--smart-shown <id,…>` shows those smart
+playlists in Playlists. `push-home-playlist` then opens Home's first playlist card (a Made for you
+card, or From your library's on main), `push-smart-playlists` opens each filled smart playlist from
+Playlists, and `tab-home` times Home's open after a visit to Library.
+
 `--scale 0.1` shrinks every default for a quick seed. Every name is generated, the same every run:
 the first artist on Artists is `Amber Ainsley`, the first playlist on Playlists is `Archive`
 (the biggest), the first song on Songs is `Breathing Again` and Home's first followed-artist card

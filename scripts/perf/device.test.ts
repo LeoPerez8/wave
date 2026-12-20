@@ -409,6 +409,11 @@ describe("findNode", () => {
     assert.equal(findNode(xml, { descSuffix: "Now playing:" }), null);
   });
 
+  it("finds a node by a part of its label (#2435)", () => {
+    assert.deepEqual(findNode(xml, { descContains: "Airbag" }), { x: 720, y: 2780 });
+    assert.equal(findNode(xml, { descContains: "Karma Police" }), null);
+  });
+
   it("matches text with XML entities decoded", () => {
     assert.deepEqual(findNode(xml, { text: "Rock & Roll" }), { x: 250, y: 1040 });
   });
