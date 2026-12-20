@@ -224,12 +224,15 @@ describe("Made for you against main (#2435)", () => {
     const steps = scenario?.steps(fixture) ?? [];
     assert.deepEqual(
       steps.filter((step) => step.measure.startsWith("push-")).map((step) => step.action),
-      ["Throwbacks", "Forgotten favorites", "Just arrived", "Never played"].map((name, i) => ({
-        kind: "tap",
-        target: { descPrefix: i === 0 ? name : `${name}, playlist` },
-      })),
+      [
+        "Throwbacks",
+        "New releases for you, ",
+        "Forgotten favorites, ",
+        "Just arrived, ",
+        "Never played, ",
+      ].map((descPrefix) => ({ kind: "tap", target: { descPrefix } })),
     );
-    assert.equal(steps.length, 8);
+    assert.equal(steps.length, 10);
   });
   it("leaves them out of a full baseline", () => {
     for (const name of ["tab-home", "push-home-playlist", "push-smart-playlists"]) {

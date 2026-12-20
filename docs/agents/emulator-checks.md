@@ -132,8 +132,12 @@ played group; unset, the seed is as before.
 Made for you (#2435): `--arrived 1200` adds the catalogue's last 1,200 songs over the last 30
 days, a batch a day, for Just arrived (the rest arrived 400 days ago), and
 `--forgotten-favorites 40` stars 40 more songs no play reaches 300 days ago, for Forgotten
-favorites. Throwbacks' month steps and Never played fill from the seed's year of plays as it is.
-New releases for you and Global top need the network, which `ab` turns off, so they stay empty.
+favorites. Throwbacks' steps and Never played fill from the seed's year of plays as it is, and New
+releases for you from the followed artists' cached releases. Global top needs a chart read over the
+network, which `ab` turns off, so it stays empty. `--dislikes 1` dislikes a song no list shows: with
+none, Home's Made for you stayed blank on the candidate of #2435, since the dislikes read changed
+nothing it follows. `--playlist-plays 200` plays the latest 200 from the playlist nearest 50 songs,
+so main's From your library shows a card.
 `--home-first made-for-you,from-your-library` puts those sections at Home's top (a build without
 Made for you shows From your library first), and `--smart-shown <id,…>` shows those smart
 playlists in Playlists. `push-home-playlist` then opens Home's first playlist card (a Made for you

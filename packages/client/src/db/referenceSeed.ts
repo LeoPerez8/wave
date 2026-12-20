@@ -33,6 +33,7 @@ import { ensureDefaultRoot, linkEntries, markScanned } from "./libraryQueries.ts
 import migrations from "./migrations.ts";
 import { importStream } from "./streamedCounter.ts";
 import { savePlayback } from "./playback.ts";
+import { setDislikes } from "./dislikes.ts";
 import { endPlay, recordPlay, setFavorites } from "./playHistory.ts";
 import { createPlaylist } from "./playlists.ts";
 import { saveBatch } from "./save.ts";
@@ -70,6 +71,16 @@ export interface ReferenceSize {
    * are when unset.
    */
   readonly arrived?: number;
+  /**
+   * Disliked YT Music songs: the last of the videos known only as streamed once, which no list
+   * shows (#2435). With none, the dislikes read changes nothing a screen follows. None when unset.
+   */
+  readonly dislikes?: number;
+  /**
+   * Of the plays, how many (the latest) were played from the playlist nearest 50 songs, so Home's
+   * From your library shows it first (#2435). None when unset: no play has a context.
+   */
+  readonly playlistPlays?: number;
   /**
    * Releases each followed artist has out, cached as a Follows check leaves them: one of the
    * artist's Library albums, the others matched on YT Music.
@@ -677,6 +688,16 @@ export const scannedTrack = (
   isrc: isrcFromTag(null),
 });
 
+/** The index of the playlist in [playlists] whose entries are nearest [size], the first on a tie. */
+const nearestPlaylist = (playlists: readonly SeedPlaylist[], size: number): number =>
+  playlists.reduce(
+    (best, playlist, p) =>
+      Math.abs(playlist.entries.length - size) < Math.abs(playlists[best]!.entries.length - size)
+        ? p
+        : best,
+    0,
+  );
+
 /** The names `scripts/perf/perf.ts` opens: the first artist and playlist in their lists. */
 export const referenceFixture = (
   catalogue: ReferenceCatalogue,
@@ -738,12 +759,16 @@ export const seedReferenceLibrary = (
     entry.source === "library"
       ? { source: "library", trackId: trackId(entry.song) }
       : { source: "stream", song: catalogue.videos[entry.video]! };
-  catalogue.playlists.forEach((playlist, p) =>
-    createPlaylist(db, playlist.name, playlist.entries.map(toSong), addedAt + p * 60_000),
+  const playlistIds = catalogue.playlists.map(
+    (playlist, p) =>
+      createPlaylist(db, playlist.name, playlist.entries.map(toSong), addedAt + p * 60_000)
+        .playlistId,
   );
+  const playedPlaylist = playlistIds[nearestPlaylist(catalogue.playlists, 50)];
+  const fromPlaylistAfter = catalogue.plays.length - (catalogue.size.playlistPlays ?? 0);
 
   let last: { id: number; play: PlayEvent } | null = null;
-  for (const seedPlay of catalogue.plays) {
+  for (const [index, seedPlay] of catalogue.plays.entries()) {
     const { target } = seedPlay;
     const startedAt = now - seedPlay.startedAt - DAY_MS;
     const video = target.source === "stream" ? catalogue.videos[target.video]! : null;
@@ -756,7 +781,10 @@ export const seedReferenceLibrary = (
         video === null
           ? String(trackId(target.source === "library" ? target.song : 0))
           : ytTrackId(video.videoId),
-      context: null,
+      context:
+        index >= fromPlaylistAfter && playedPlaylist !== undefined
+          ? { kind: "playlist", id: String(playedPlaylist) }
+          : null,
       startedAt,
       listenedMs: seedPlay.listenedMs,
       durationMs,
@@ -769,6 +797,23 @@ export const seedReferenceLibrary = (
   if (last !== null) endPlay(db, last.id, last.play);
   for (const index of catalogue.notedVideos)
     importStream(db, catalogue.videos[index]!, now - DAY_MS - (index % 300) * DAY_MS);
+  const disliked = catalogue.notedVideos.slice(
+    catalogue.notedVideos.length -
+      Math.min(catalogue.size.dislikes ?? 0, catalogue.notedVideos.length),
+  );
+  setDislikes(
+    db,
+    disliked.map((index) => {
+      const video = catalogue.videos[index]!;
+      return {
+        key: ytTrackId(video.videoId),
+        title: video.title,
+        artists: video.artists,
+        durationMs: video.durationMs,
+      };
+    }),
+    now - DAY_MS,
+  );
 
   setFavorites(db, catalogue.favorites.map(trackId), true, now - DAY_MS);
   const forgottenAt = now - 300 * DAY_MS;

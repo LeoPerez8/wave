@@ -319,14 +319,16 @@ const PLAYLIST_CARD: Target = { descContains: ", playlist, " };
 
 /**
  * The smart playlists push-smart-playlists opens from Playlists, as `seed.ts --smart-shown` shows
- * them: each measure's suffix and the start of its row's label. Throwbacks' first is its 1-month
- * step. New releases for you and Global top need the network, which a run turns off.
+ * them: each measure's suffix and the start of its row's label ("Just arrived, ✦ 1,200 songs").
+ * Throwbacks' first is its 1-month step; New releases for you holds the followed artists' cached
+ * releases. Global top needs a chart read over the network, which a run turns off.
  */
 const SMART_PLAYLISTS: readonly (readonly [string, string])[] = [
   ["throwback", "Throwbacks"],
-  ["forgotten", "Forgotten favorites, playlist"],
-  ["arrived", "Just arrived, playlist"],
-  ["never", "Never played, playlist"],
+  ["releases", "New releases for you, "],
+  ["forgotten", "Forgotten favorites, "],
+  ["arrived", "Just arrived, "],
+  ["never", "Never played, "],
 ];
 
 const QUEUE_VISIBLE: Expect = { mark: "visible", detail: "queue" };
@@ -532,7 +534,7 @@ export const SCENARIOS: readonly Scenario[] = [
     readOnly: true,
     byName: true,
     summary:
-      "Playlists › each smart playlist seed.ts --smart-shown shows (Throwbacks' first step, Forgotten favorites, Just arrived, Never played), to its page and back (#2435).",
+      "Playlists › each smart playlist seed.ts --smart-shown shows with songs (Throwbacks' first step, New releases for you, Forgotten favorites, Just arrived, Never played), to its page and back (#2435).",
     setup: [{ kind: "tap", target: tab("Playlists") }],
     steps: () =>
       SMART_PLAYLISTS.flatMap(([slug, label]) =>

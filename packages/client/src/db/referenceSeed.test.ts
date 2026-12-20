@@ -156,6 +156,32 @@ test("forgotten favorites are starred 300 days ago and no play reaches them (#24
   assert.equal(count(db, "song_stars", `WHERE added_at = ${NOW - 300 * DAY_MS}`), 3);
 });
 
+test("dislikes are YT Music songs only known as streamed once (#2435)", async () => {
+  const catalogue = referenceCatalogue({ ...SMALL, dislikes: 2 });
+  const db = await openTestDatabase();
+  seedReferenceLibrary(db, catalogue, { root: ROOT, facts: () => facts, now: NOW });
+  assert.equal(count(db, "dislikes", "WHERE song_key LIKE 'yt:%'"), 2);
+  const { db: plain } = await seeded();
+  assert.equal(count(plain, "dislikes"), 0);
+});
+
+test("the latest plays come from one playlist, so From your library shows it (#2435)", async () => {
+  const db = await openTestDatabase();
+  seedReferenceLibrary(db, referenceCatalogue({ ...SMALL, playlistPlays: 20 }), {
+    root: ROOT,
+    facts: () => facts,
+    now: NOW,
+  });
+  assert.equal(count(db, "play_events", "WHERE context_type = 'playlist'"), 20);
+  const played = db.all<{ id: string }>(
+    sql.raw("SELECT DISTINCT context_id AS id FROM play_events WHERE context_type = 'playlist'"),
+  );
+  assert.equal(played.length, 1);
+  assert.equal(count(db, "playlists", `WHERE id = ${Number(played[0]!.id)}`), 1);
+  const { db: plain } = await seeded();
+  assert.equal(count(plain, "play_events", "WHERE context_type IS NOT NULL"), 0);
+});
+
 test("a scan reading the files' tags again settles at the seeded counts", async () => {
   const { db, catalogue } = await seeded();
   const tracks = catalogue.songs.map((song) => scannedTrack(song, ROOT, facts));

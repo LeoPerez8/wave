@@ -2,7 +2,8 @@
 //   node scripts/perf/seed.ts [--serial <s>] [--scale <f>] [--songs <n>] [--artists <n>]
 //        [--albums <n>] [--playlists <n>] [--entries <n>] [--videos <n>] [--plays <n>]
 //        [--follows <n>] [--releases <n>] [--queue <n>] [--favorites <n>]
-//        [--unplayed-favorites <n>] [--forgotten-favorites <n>] [--arrived <n>] [--stale]
+//        [--unplayed-favorites <n>] [--forgotten-favorites <n>] [--arrived <n>]
+//        [--dislikes <n>] [--playlist-plays <n>] [--stale]
 //        [--keep-music] [--no-launch] [--lyrics]
 //        [--local <dir>] [--database <wave.db> [--settings <ExpoSQLiteStorage>]] [--qa-tabs]
 //        [--favorites-sort date-favorited|last-played-oldest|last-played-newest]
@@ -83,6 +84,8 @@ const { values } = parseArgs({
     "favorites-sort": { type: "string" },
     "forgotten-favorites": { type: "string" },
     arrived: { type: "string" },
+    dislikes: { type: "string" },
+    "playlist-plays": { type: "string" },
     "home-first": { type: "string" },
     "smart-shown": { type: "string" },
   },
@@ -126,6 +129,10 @@ const size: ReferenceSize = {
     ? {}
     : { forgottenFavorites: sized(values["forgotten-favorites"], 0) }),
   ...(values.arrived === undefined ? {} : { arrived: sized(values.arrived, 0) }),
+  ...(values.dislikes === undefined ? {} : { dislikes: sized(values.dislikes, 0) }),
+  ...(values["playlist-plays"] === undefined
+    ? {}
+    : { playlistPlays: sized(values["playlist-plays"], 0) }),
   releasesPerFollow:
     values.releases === undefined ? REFERENCE_SIZE.releasesPerFollow : sized(values.releases, 0),
   queue: values.queue === undefined ? REFERENCE_SIZE.queue : sized(values.queue, 0),
