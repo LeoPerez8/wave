@@ -3,10 +3,13 @@ import { Effect } from "effect";
 import { View } from "react-native";
 import {
   homeCardsShown,
+  isMadeForYouId,
+  madeForYouName,
   mixReplayContext,
   SONG_PLAY_CONTEXT,
   streamedSongCover,
   type HomeCardShape,
+  type MadeForYouId,
   type PlayContext,
 } from "@wave/core";
 import { artworkUri } from "@wave/client/artworkUri";
@@ -20,6 +23,9 @@ import { openPlaylist } from "@/library/routes";
 import { appRuntime } from "@/library/runtime";
 import { songCount } from "@/library/TrackList";
 import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
+import { useMadeForYouCards } from "@/madeForYou/madeForYou";
+import { openSmartPlaylist } from "@/madeForYou/routes";
+import { openSmartPlaylistActions } from "@/madeForYou/SmartPlaylistCards";
 import type { NativeYtSong } from "@/native/waveYtMusic";
 import { showError } from "@/overlay/alert";
 import { openSelectOnlyMenu } from "@/overlay/selectOnlyMenu";
@@ -134,10 +140,35 @@ const entryKey = (entry: RecentlyPlayedEntry): string =>
   `${entry.context.kind}:${entry.context.id ?? ""}`;
 
 /**
+ * A smart playlist played from: its full name (`madeForYouName`) and today's
+ * mosaic and count, from Made for you's cards Home holds in memory (Home's
+ * snapshot's at a cold start). One with no songs today has no mosaic, and
+ * opens the page that says it isn't here today. A tap opens its page, a long
+ * press its menu; while selecting, it can't be picked, like a mix.
+ */
+function SmartPlaylistRecentCard({ id, selecting }: { id: MadeForYouId; selecting: boolean }) {
+  const { strings } = useLocalisation();
+  const today = useMadeForYouCards()?.find((card) => card.id === id);
+  const { mark, kind } = strings.madeForYou;
+  return (
+    <PlaylistCard
+      name={madeForYouName(id, strings)}
+      detail={`${mark} ${today === undefined ? kind : songCount(today.count, strings)}`}
+      paths={today?.paths ?? NO_COVERS}
+      size={COVER_ROW_TILE}
+      onPress={() => {
+        if (!selecting) openSmartPlaylist(id);
+      }}
+      onLongPress={selecting ? undefined : menuLongPress(() => openSmartPlaylistActions(id))}
+    />
+  );
+}
+
+/**
  * Recently played: one card per place played from, the latest first (Core's
  * `recentlyPlayedContexts`), in a row that scrolls sideways. A playlist,
- * album or artist card opens its page; a song's card plays the song; a mix's
- * plays it again. Each long-press opens the menu its kind has elsewhere. A
+ * album, artist or smart playlist card opens its page; a song's card plays
+ * the song; a mix's plays it again. Each long-press opens the menu its kind has elsewhere. A
  * Library or YT Music album holding one song shows as that song, once (Core's `homeCardsShown`).
  */
 export function RecentlyPlayedShelf({
@@ -299,6 +330,12 @@ export function RecentlyPlayedShelf({
                 />
               </View>
             );
+          }
+          case "smart": {
+            const id = entry.context.id ?? "";
+            return isMadeForYouId(id) ? (
+              <SmartPlaylistRecentCard key={key} id={id} selecting={selecting} />
+            ) : null;
           }
           case "mix": {
             const name = words.mixes[entry.context.kind] ?? words.mixes.mix!;
