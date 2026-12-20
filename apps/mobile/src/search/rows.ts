@@ -234,8 +234,8 @@ const namedLibrarySong = (song: SongRow): NamedSong => ({
  * `topNamedSong`: the first original track, unless the query asks for a version; #1470, #1813).
  * [libraryCopy] is the Library's copy of the best song YT Music found (its
  * `namedInLibrary`): on top when the Library's own songs have no original the query names, and
- * in the Songs group (and its count) when search didn't list it there. Unchanged when the query
- * names none.
+ * in the Songs group (and its count) when search didn't list it there. Without a Library copy,
+ * a query naming no song leaves the results unchanged.
  */
 export const namedSongOnTop = (
   results: SearchResults<SearchHit>,
