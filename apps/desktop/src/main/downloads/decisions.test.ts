@@ -103,28 +103,21 @@ test("a YT Music song is prepared from YouTube, tagged from its album page and t
   assert.deepEqual(answer["candidates"], []);
 });
 
-test("Download in best quality searches Soulseek and keeps YouTube Music as the fallback", async () => {
-  const peer = {
-    username: "peer",
-    filename: "Elis Regina - Águas de Março.mp3",
-    bytes: 8_000_000,
-    bitrateKbps: 320,
-    durationMs: 212_000,
-    freeSlot: true,
-    uploadSpeed: 1_000_000,
-    queueLength: 0,
-  };
+test("even with a legacy session, the song downloads directly from YouTube Music", async () => {
+  let searches = 0;
   const answer = (await createAnswers(
     deps({
       session: async () => ({ status: "connected", username: "me" }),
-      soulseekSearch: async () => [peer],
+      soulseekSearch: async () => {
+        searches++;
+        return [];
+      },
     }),
   ).answer(claim({}))) as Answer;
-  assert.equal(answer["source"], "soulseek");
-  assert.equal(answer["candidates"].length, 1);
-  assert.ok(String(answer["targetPath"]).endsWith(".mp3"));
-  assert.equal(answer["fallback"].source, "youtube");
-  assert.ok(String(answer["fallback"].targetPath).endsWith(".m4a"));
+  assert.equal(searches, 0);
+  assert.equal(answer["source"], "youtube");
+  assert.ok(String(answer["targetPath"]).endsWith(".m4a"));
+  assert.equal(answer["fallback"], undefined);
 });
 
 test("a missing song with its own video downloads that video with its Track's tags", async () => {

@@ -1839,7 +1839,6 @@ export type {
 } from "./downloadFailure.ts";
 export {
   downloadFailurePlan,
-  downloadFallback,
   downloadSource,
   ytAudioMatches,
   ytAudioRejection,
@@ -1849,7 +1848,6 @@ export {
 export type {
   DownloadFailurePlan,
   DownloadRefusalPlan,
-  DownloadFallbackSetup,
   DownloadSource,
   DownloadSourceSetup,
   NativeDownloadFailure,
