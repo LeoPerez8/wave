@@ -28,6 +28,7 @@ import { en, type Catalogue } from "./catalogueEn.ts";
 import {
   isMadeForYouId,
   madeForYouEmpty,
+  madeForYouLoading,
   madeForYouName,
   smartPlayContext,
   type MadeForYouId,
@@ -391,6 +392,7 @@ const listing = (node: AutoNode, c: Catalogue = en): Listing | null => {
 const emptyTitles = (
   node: AutoNode,
   c: Catalogue = en,
+  waiting = false,
 ): readonly [string, string | null] | null => {
   if (node.type === "tab" && node.tab === "playlists") {
     return [c.auto.noPlaylists, c.auto.createPlaylist];
@@ -407,16 +409,19 @@ const emptyTitles = (
       case undefined:
         break;
     }
-    // A smart playlist with no songs today says why, as its page does.
+    // A smart playlist with no songs today says why, as its page does, or that it's still looking.
     if (node.list.kind === "smart" && isMadeForYouId(node.list.id)) {
-      return [madeForYouEmpty(node.list.id, c), null];
+      return [
+        (waiting ? madeForYouLoading(node.list.id, c) : null) ?? madeForYouEmpty(node.list.id, c),
+        null,
+      ];
     }
   }
   return null;
 };
 
-const emptyItem = (parent: AutoNode, c: Catalogue): AutoItem | null => {
-  const titles = emptyTitles(parent, c);
+const emptyItem = (parent: AutoNode, c: Catalogue, waiting = false): AutoItem | null => {
+  const titles = emptyTitles(parent, c, waiting);
   if (titles === null) return null;
   return {
     mediaId: encodeAutoMediaId({ type: "empty", parent }),
@@ -430,16 +435,19 @@ const emptyItem = (parent: AutoNode, c: Catalogue): AutoItem | null => {
 /**
  * What page `page` of `node` shows, given its items (fixed ones, then the
  * fetched rows): those items, or the node's empty item when its first page
- * has no rows (a Shuffle with nothing to shuffle goes with them).
+ * has no rows (a Shuffle with nothing to shuffle goes with them). A smart
+ * playlist [waiting] for its first lookup or chart (status `loading`) says
+ * it's looking instead, as its page does.
  */
 export const autoPageItems = (
   node: AutoNode,
   page: number,
   items: readonly AutoItem[],
   c: Catalogue = en,
+  waiting = false,
 ): readonly AutoItem[] => {
   const fixed = listing(node, c)?.items.length ?? 0;
-  const empty = page === 0 && items.length <= fixed ? emptyItem(node, c) : null;
+  const empty = page === 0 && items.length <= fixed ? emptyItem(node, c, waiting) : null;
   return empty === null ? items : [empty];
 };
 

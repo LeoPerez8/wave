@@ -10,9 +10,11 @@
  * orbit's ranking (at most nine songs shown, from one recent ranking),
  * Made for you's songs added in the last 30 days (Just arrived has no limit)
  * with its new releases' Library albums (up to 20 artists' last 30 days),
- * and its light listening read (one small row per song Forgotten favorites or
- * Never played can pick; their full rows, at most 100, are read once picked),
- * each one query for today's local day. The Magic Queue's pages are kept for the
+ * its light listening read (one small row per song Forgotten favorites or
+ * Never played can pick; their full rows, at most 100, are read once picked)
+ * and Throwbacks' read (`madeForYouThrowbacksQuery`: the oldest counted play
+ * and the counted plays inside its steps' weeks; 25 full rows a step, read
+ * once picked), each one query for today's local day. The Magic Queue's pages are kept for the
  * session where they're drawn (`keptPages`, three pages of nine) and are the
  * snapshot's at a cold start.
  */

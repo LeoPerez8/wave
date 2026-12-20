@@ -36,7 +36,8 @@ import { showSmartPlaylist, smartPlaylistsShown } from "./smartPlaylistsShown";
  * Playlists or Remove from Playlists, in step with its switch in the Smart
  * playlists card. Nothing renames, deletes or shares one in phase 1. [opened]
  * is the list its page shows; from Home or Playlists it's today's, and Play
- * Next and Add to Queue wait while that is first read.
+ * Next and Add to Queue wait while that is first read. With no songs they
+ * stay faded: there's nothing to queue.
  */
 function SmartPlaylistMenu({
   id,
@@ -54,9 +55,9 @@ function SmartPlaylistMenu({
   const queue = (where: "playNext" | "addToQueue"): MenuChoice => ({
     action: where,
     label: strings.itemActions.labels[where],
-    waiting: playlist === undefined,
+    waiting: playlist === undefined || playlist.songs.length === 0,
     onPress: () => {
-      if (playlist === undefined) return;
+      if (playlist === undefined || playlist.songs.length === 0) return;
       close();
       void queueDiscoverSongs(playlist.songs as readonly MixedSong<NativeYtSong, SongRow>[], where);
     },
@@ -100,11 +101,13 @@ function SmartPlaylistMenu({
 }
 
 /**
- * Opens the smart playlist [id]'s menu as a sheet, what was pressed staying
- * highlighted. [opened]: the list as its page shows it, which Play Next and
- * Add to Queue queue.
+ * Opens a smart playlist's menu as a sheet, what was pressed staying
+ * highlighted: for its id (Home, Playlists, Recently played: today's list), or
+ * for the list as its page shows it, which Play Next and Add to Queue queue.
  */
-export const openSmartPlaylistActions = (id: MadeForYouId, opened?: SmartPlaylist): void => {
+export const openSmartPlaylistActions = (of: MadeForYouId | SmartPlaylist): void => {
+  const id = typeof of === "string" ? of : of.id;
+  const opened = typeof of === "string" ? undefined : of;
   openOverlay({
     label: madeForYouName(id, currentLocalisation().strings),
     anchor: pressedRect(),

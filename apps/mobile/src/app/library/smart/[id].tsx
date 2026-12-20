@@ -6,6 +6,7 @@ import {
   largeCoverRadius,
   listDuration,
   madeForYouEmpty,
+  madeForYouLoading,
   madeForYouName,
   madeForYouNeedsYouTubeMusic,
   madeForYouReleaseLine,
@@ -109,8 +110,9 @@ const useOpenedSmartPlaylist = (
  * A smart playlist of Made for you: its mosaic, name, a ✦ line saying where its
  * songs come from, the usual count line, Play and Shuffle, then its songs in
  * the rule's order (a Throwbacks step's with each song's plays that week,
- * "9×"). Its ⋯ at the count line's end opens its menu (Play Next,
- * Add to Queue, Show in Playlists). Play only: no sort, no Add Songs, no edit
+ * "9×"). Its ⋯ at the count line's end (at the end of the sentence saying why
+ * when it's empty) opens its menu (Play Next, Add to Queue, Show in Playlists),
+ * always, so an empty one shown in Playlists can be taken out from its page. Play only: no sort, no Add Songs, no edit
  * mode, no drag, no swipe to remove; a song's long press has the usual song menu, without
  * Remove from Playlist. New releases for you has a thin line before each
  * release ("Single · 12 Dec"), and Global top's rows lead with their chart
@@ -221,12 +223,21 @@ function SmartPlaylistSongs({ playlist, at }: { playlist: SmartPlaylist; at: num
       ? strings.madeForYou.offlineCount(playlist.songs.length - streams)
       : null;
   const countLine = loading
-    ? strings.madeForYou.loading[playlist.id === "global-top" ? "globalTop" : "releasesForYou"]
+    ? madeForYouLoading(playlist.id, strings)
     : playlist.songs.length > 0
       ? `${songCount(playlist.songs.length, strings)} · ${
           listDuration(smartDuration(playlist), strings.library) ?? strings.library.minutes(1)
         }`
       : null;
+
+  const menu = (
+    <IconButton
+      icon={IconDots}
+      label={strings.madeForYou.actions}
+      opensMenu
+      onPress={() => openSmartPlaylistActions(playlist)}
+    />
+  );
 
   const cover = width - grid.margin * 2;
   const head = (
@@ -247,18 +258,7 @@ function SmartPlaylistSongs({ playlist, at }: { playlist: SmartPlaylist; at: num
           {madeForYouSummary(playlist.id, strings, at)}
         </Text>
         {countLine !== null && (
-          <LineWithActions
-            actions={
-              playlist.songs.length > 0 ? (
-                <IconButton
-                  icon={IconDots}
-                  label={strings.madeForYou.actions}
-                  opensMenu
-                  onPress={() => openSmartPlaylistActions(playlist.id, playlist)}
-                />
-              ) : null
-            }
-          >
+          <LineWithActions actions={menu}>
             <Text variant="catalog" tone="secondary" tabular>
               {countLine}
             </Text>
@@ -282,9 +282,12 @@ function SmartPlaylistSongs({ playlist, at }: { playlist: SmartPlaylist; at: num
           />
         )
       ) : (
-        <Text variant="body" tone="secondary">
-          {madeForYouEmpty(playlist.id, strings, at)}
-        </Text>
+        // No count line: its ⋯ ends the sentence, so an empty shown one can still leave Playlists.
+        <LineWithActions actions={menu}>
+          <Text variant="body" tone="secondary">
+            {madeForYouEmpty(playlist.id, strings, at)}
+          </Text>
+        </LineWithActions>
       )}
     </View>
   );

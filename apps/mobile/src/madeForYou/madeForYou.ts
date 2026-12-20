@@ -1,31 +1,19 @@
 import type { SongRow } from "@wave/client";
 import {
-  forgottenFavoritesBefore,
-  justArrivedFrom,
   localDay,
   madeForYouHomeCards,
-  madeForYouPlaylists,
-  madeForYouSongsToRead,
-  madeForYouToday,
   playlistMosaic,
-  ytTrackId,
-  type FollowRelease,
-  type KeptReleasesForYou,
   type MadeForYouEntry,
+  type MadeForYouId,
   type MadeForYouListening,
   type MadeForYouPlaylist,
-  type MadeForYouRelease,
-  type MadeForYouReleases,
-  type MadeForYouSong,
   type MadeForYouThrowbacks,
 } from "@wave/core";
-import * as Effect from "effect/Effect";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
 
-import { useSnapshotted } from "@/home/homeSnapshot";
+import { snapshotSection, useSnapshotted } from "@/home/homeSnapshot";
 import { useLastDefined } from "@/home/useLocalDay";
 import { dislikesReadNow, useDislikedSongs } from "@/library/dislikes";
-import { LibraryStore } from "@/library/LibraryStore";
 import { libraryQuery, useLibraryQuery } from "@/library/sharedQueries";
 import type { NativeYtSong } from "@/native/waveYtMusic";
 import { useYtMusicEnabled } from "@/settings/ytMusic";
@@ -38,6 +26,20 @@ import {
   type ChartCopies,
 } from "./globalChart";
 import type { MadeForYouCard } from "./madeForYouCard";
+import {
+  libraryAlbumIds,
+  madeForYouMoment,
+  madeForYouPlaylistsOf,
+  onMadeForYouDay,
+  readMadeForYouAdded,
+  readMadeForYouListening,
+  readMadeForYouRows,
+  readMadeForYouThrowbacks,
+  sameFields,
+  songsToRead,
+  type MadeForYouLibrary,
+  type MadeForYouSources,
+} from "./madeForYouInputs";
 import { keptReleasesForYouNow, useKeptReleasesForYou } from "./releasesForYou";
 import { smartPlaylistsShown } from "./smartPlaylistsShown";
 
@@ -50,7 +52,7 @@ export type SmartEntry = MadeForYouEntry<SongRow, NativeYtSong>;
  * The kept global chart's Library copies (`chartCopiesQuery`): none without a
  * chart, undefined while they are first read.
  */
-const useChartCopies = (chart: ReturnType<typeof useKeptGlobalChart>): ChartCopies | undefined => {
+const useChartCopies = (chart: MadeForYouSources["chart"]): ChartCopies | undefined => {
   const query = useMemo(
     () =>
       chart === null
@@ -65,23 +67,8 @@ const useChartCopies = (chart: ReturnType<typeof useKeptGlobalChart>): ChartCopi
   return chart === null ? NO_CHART_COPIES : copies;
 };
 
-/** What Made for you reads from the Library: Just arrived's songs and the new releases' albums. */
-interface MadeForYouRead {
-  readonly arrived: readonly SongRow[];
-  readonly albums: ReadonlyMap<number, readonly SongRow[]>;
-}
-
-/** The Library albums of the kept releases, in a steady order (the read's key). */
-export const libraryAlbumIds = (releases: readonly FollowRelease[]): readonly number[] =>
-  [
-    ...new Set(
-      releases.flatMap((release) =>
-        typeof release.libraryAlbumId === "number" ? [release.libraryAlbumId] : [],
-      ),
-    ),
-  ]
-    // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh copy; Hermes lacks toSorted
-    .sort((a, b) => a - b);
+/** What Made for you reads first from the Library: Just arrived's songs and the new releases' albums. */
+type MadeForYouAdded = Pick<MadeForYouLibrary, "arrived" | "albums">;
 
 /**
  * Made for you's Library read for the local [day]: the songs added since Just
@@ -92,70 +79,13 @@ export const libraryAlbumIds = (releases: readonly FollowRelease[]): readonly nu
  */
 export const madeForYouQuery = (
   day: string,
-  albumIds: readonly number[] = libraryAlbumIds(keptReleasesForYouNow()?.releases ?? []),
+  albumIds: readonly number[] = libraryAlbumIds(keptReleasesForYouNow()),
 ) =>
-  libraryQuery(
+  libraryQuery<MadeForYouAdded>(
     `home:madeForYou:${day}:${albumIds.join(",")}`,
     { tracks: true },
-    Effect.gen(function* () {
-      const store = yield* LibraryStore;
-      const arrived = yield* store.songsAddedSince(justArrivedFrom(Date.now()));
-      const albums: ReadonlyMap<number, readonly SongRow[]> =
-        albumIds.length === 0 ? new Map() : yield* store.albumsSongs(albumIds);
-      return { arrived, albums } satisfies MadeForYouRead;
-    }),
+    readMadeForYouAdded(albumIds),
   );
-
-/** A song of a release's YouTube Music album (Core's follow `ReleaseSong`). */
-type ReleaseSong = NonNullable<FollowRelease["songs"]>[number];
-
-/** A release's YouTube Music song as the app streams it. */
-const streamed = (song: ReleaseSong, release: FollowRelease): NativeYtSong => ({
-  videoId: song.videoId,
-  title: song.title,
-  artists: song.artists,
-  album: release.title,
-  albumId: release.browseId,
-  durationMs: song.durationMs,
-  artworkUrl: song.artworkUrl,
-  explicit: release.explicit,
-});
-
-/** A kept release as Core reads it: the Library album's songs, YouTube Music's, or neither. */
-const releaseOf = (
-  release: FollowRelease,
-  albums: ReadonlyMap<number, readonly SongRow[]>,
-): MadeForYouRelease<SongRow, NativeYtSong> => {
-  const files =
-    typeof release.libraryAlbumId === "number" ? albums.get(release.libraryAlbumId) : undefined;
-  return {
-    key: release.key,
-    artistKey: release.artistKey,
-    type: release.type,
-    releaseDate: release.releaseDate,
-    library: files === undefined ? null : files.map((song) => ({ title: song.title, song })),
-    ytMusic:
-      release.songs === undefined
-        ? null
-        : release.songs.map((song) => ({ title: song.title, song: streamed(song, release) })),
-  };
-};
-
-/**
- * New releases for you's input: the [kept] lookup's releases, each with its
- * Library album's songs from [albums], and its hidden ones; null before the
- * first lookup answered.
- */
-export const releasesInput = (
-  kept: KeptReleasesForYou | null,
-  albums: ReadonlyMap<number, readonly SongRow[]>,
-): MadeForYouReleases<SongRow, NativeYtSong> | null =>
-  kept === null
-    ? null
-    : {
-        releases: kept.releases.map((release) => releaseOf(release, albums)),
-        hidden: kept.hidden,
-      };
 
 /**
  * Forgotten favorites' and Never played's light read for the local [day]: the
@@ -167,10 +97,7 @@ export const madeForYouListeningQuery = (day: string) =>
   libraryQuery(
     `home:madeForYou:listening:${day}`,
     { tracks: true, plays: true, favorites: true },
-    Effect.flatMap(LibraryStore, (store) => {
-      const now = Date.now();
-      return store.madeForYouListening(madeForYouToday(now), forgottenFavoritesBefore(now));
-    }),
+    readMadeForYouListening,
   );
 
 /**
@@ -183,92 +110,114 @@ export const madeForYouThrowbacksQuery = (day: string) =>
   libraryQuery(
     `home:madeForYou:throwbacks:${day}`,
     { tracks: true, plays: true },
-    Effect.flatMap(LibraryStore, (store) => store.madeForYouThrowbacks(Date.now())),
+    readMadeForYouThrowbacks,
   );
 
 /** The full rows of the songs [ids] (sorted) that Core picked: Throwbacks' 25 a step and 100 more. */
 const madeForYouRowsQuery = (ids: readonly number[]) =>
-  libraryQuery(
-    `home:madeForYou:rows:${ids.join(",")}`,
-    { tracks: ids },
-    Effect.flatMap(LibraryStore, (store) => store.madeForYouRows(ids)),
-  );
+  libraryQuery(`home:madeForYou:rows:${ids.join(",")}`, { tracks: ids }, readMadeForYouRows(ids));
 
+const NO_IDS: readonly number[] = [];
 const NO_ROWS: ReadonlyMap<number, SongRow> = new Map();
+
+/** Ids that keep the array they had while they are the same ids, so a read keyed by them keeps its query. */
+const stableIds = (): ((ids: readonly number[]) => readonly number[]) => {
+  let last = NO_IDS;
+  return (ids) => {
+    if (ids.length !== last.length || ids.some((id, index) => id !== last[index])) last = ids;
+    return last;
+  };
+};
+
+/**
+ * The last of [compute]'s answers, shared by every screen: worked out again
+ * only when one of its input's fields is another value than last time, else
+ * the same answer (the same object) for all of them.
+ */
+const sharedLast = <I extends object, R>(compute: (input: I) => R): ((input: I) => R) => {
+  let last: { readonly input: I; readonly result: R } | null = null;
+  return (input) => {
+    if (last !== null && sameFields(last.input, input)) return last.result;
+    const result = compute(input);
+    last = { input, result };
+    return result;
+  };
+};
+
+const stableAlbumIds = stableIds();
+
+/** New releases for you's Library albums now (`libraryAlbumIds`). */
+const albumIdsNow = sharedLast(({ releases }: Pick<MadeForYouSources, "releases">) =>
+  stableAlbumIds(libraryAlbumIds(releases)),
+);
+
+const stablePicked = stableIds();
+
+/** The songs whose full rows the rules need now (`songsToRead`). */
+const pickedNow = sharedLast(
+  (input: MadeForYouSources & Pick<MadeForYouLibrary, "listening" | "throwbacks">) =>
+    stablePicked(songsToRead(input, input.listening, input.throwbacks)),
+);
+
+/** The picked rows by id, one map per read shared by every screen. */
+const rowsById = new WeakMap<readonly SongRow[], ReadonlyMap<number, SongRow>>();
+const byId = (rows: readonly SongRow[]): ReadonlyMap<number, SongRow> => {
+  let map = rowsById.get(rows);
+  if (map === undefined) {
+    map = new Map(rows.map((row) => [row.id, row]));
+    rowsById.set(rows, map);
+  }
+  return map;
+};
 
 /**
  * The full rows of the songs Throwbacks, Forgotten favorites and Never played
- * pick from [throwbacks] and [listening] now (Core's `madeForYouSongsToRead`), by id; undefined while
- * the picked ones' read is on its way, so a list never draws short.
+ * pick ([picked]), by id; undefined while the picked ones' read is on its way,
+ * so a list never draws short.
  */
 const usePickedRows = (
-  listening: readonly MadeForYouListening[] | undefined,
-  throwbacks: MadeForYouThrowbacks | undefined,
-  shown: readonly string[],
-  disliked: (song: MadeForYouSong) => boolean,
-  now: number,
+  picked: readonly number[] | undefined,
 ): ReadonlyMap<number, SongRow> | undefined => {
-  const key = useMemo(
-    () =>
-      listening === undefined || throwbacks === undefined
-        ? undefined
-        : madeForYouSongsToRead({ now, listening, throwbacks, shown, disliked })
-            // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh array; Hermes lacks toSorted
-            .sort((a, b) => a - b)
-            .join(","),
-    [listening, throwbacks, shown, disliked, now],
-  );
   const query = useMemo(
-    () =>
-      key === undefined || key === "" ? null : madeForYouRowsQuery(key.split(",").map(Number)),
-    [key],
+    () => (picked === undefined || picked.length === 0 ? null : madeForYouRowsQuery(picked)),
+    [picked],
   );
   const rows = useLibraryQuery<readonly SongRow[] | undefined>(query, undefined);
-  return useMemo(() => {
-    if (key === "") return NO_ROWS;
-    return rows === undefined ? undefined : new Map(rows.map((row) => [row.id, row]));
-  }, [key, rows]);
+  if (picked === undefined) return undefined;
+  if (picked.length === 0) return NO_ROWS;
+  return rows === undefined ? undefined : byId(rows);
 };
 
-/**
- * A moment of today, the same until just after local midnight, then one of the
- * new day while the caller stays mounted: every rule depends on the local day
- * only (Core's `justArrivedFrom`, `forgottenFavoritesBefore`, Never played's
- * seed, Throwbacks' weeks), so the lists change at midnight and at no other moment.
- */
-const useDayMoment = (): number => {
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    const next = new Date(now);
-    next.setHours(24, 0, 1, 0);
-    const timer = setTimeout(() => setNow(Date.now()), next.getTime() - Date.now());
-    return () => clearTimeout(timer);
-  }, [now]);
-  return now;
-};
+/** Every reader's moment of today (`madeForYouMoment`), moving just after local midnight. */
+const useMadeForYouMoment = (): number => useSyncExternalStore(onMadeForYouDay, madeForYouMoment);
+
+/** Today's smart playlists, worked out once per change of what they're made from, for every screen. */
+const playlistsNow = sharedLast((input: MadeForYouSources & MadeForYouLibrary) =>
+  madeForYouPlaylistsOf(input, input),
+);
 
 /**
  * Every smart playlist at this moment, in Home's order (Core's
- * `madeForYouPlaylists`), or undefined until the Library and the dislikes are
- * first read. Home's and the page's reads are shared queries, so a page opened
- * from Home finds them answered. Re-worked when songs, plays or stars change
- * (at most every 1.5 s while in sight, once when the screen comes back), when
- * a dislike changes, when New releases for you's lookup answers, when YouTube
- * Music is switched, when a new global chart is kept and when the local day
- * changes; while a re-pick's rows are read, the last lists stay. With YT Music
- * on, the chart is read again when it's due (`globalChart.ts`), off the tap
- * path, and its Library copies are read before the lists are worked out.
+ * `madeForYouPlaylists`, from `madeForYouInputs.ts`), or undefined until the
+ * Library and the dislikes are first read. The reads are shared queries and
+ * the lists are worked out once per change for every screen showing them
+ * (`playlistsNow`), so a page opened from Home draws what Home worked out and
+ * works out nothing on the tap path. Re-worked when songs, plays or stars
+ * change (at most every 1.5 s while in sight, once when the screen comes
+ * back), when a dislike changes, when New releases for you's lookup answers,
+ * when YouTube Music is switched, when a new global chart is kept and when the
+ * local day changes; while a re-pick's rows are read, the last lists stay.
+ * With YT Music on, the chart is read again when it's due (`globalChart.ts`),
+ * off the tap path, and its Library copies are read before the lists are
+ * worked out.
  */
 export const useMadeForYou = (): readonly SmartPlaylist[] | undefined => {
-  const now = useDayMoment();
+  const now = useMadeForYouMoment();
   const day = localDay(now);
   const releases = useKeptReleasesForYou();
-  const albumKey = useMemo(() => libraryAlbumIds(releases?.releases ?? []).join(","), [releases]);
-  const query = useMemo(
-    () => madeForYouQuery(day, albumKey === "" ? [] : albumKey.split(",").map(Number)),
-    [day, albumKey],
-  );
-  const read = useLastDefined(useLibraryQuery<MadeForYouRead | undefined>(query, undefined));
+  const albumIds = albumIdsNow({ releases });
+  const query = useMemo(() => madeForYouQuery(day, albumIds), [day, albumIds]);
+  const added = useLastDefined(useLibraryQuery<MadeForYouAdded | undefined>(query, undefined));
   const listeningQuery = useMemo(() => madeForYouListeningQuery(day), [day]);
   const listening = useLastDefined(
     useLibraryQuery<readonly MadeForYouListening[] | undefined>(listeningQuery, undefined),
@@ -280,56 +229,39 @@ export const useMadeForYou = (): readonly SmartPlaylist[] | undefined => {
   const shown = smartPlaylistsShown.useValue();
   const ytMusic = useYtMusicEnabled();
   const dislikedSongs = useDislikedSongs();
-  const dislikesRead = dislikesReadNow();
-  const disliked = useCallback(
-    (song: MadeForYouSong) => dislikedSongs.has(String(song.id)),
-    [dislikedSongs],
-  );
-  const rows = usePickedRows(listening, throwbacks, shown, disliked, now);
-  const chart = useKeptGlobalChart();
-  const chartCopies = useChartCopies(chart);
+  const kept = useKeptGlobalChart();
+  const sources: MadeForYouSources = {
+    now,
+    shown,
+    ytMusic,
+    dislikedSongs,
+    releases,
+    chart: ytMusic ? kept : null,
+  };
+  const picked =
+    listening === undefined || throwbacks === undefined
+      ? undefined
+      : pickedNow({ ...sources, listening, throwbacks });
+  const rows = usePickedRows(picked);
+  const chartCopies = useChartCopies(sources.chart);
   useGlobalChartRead(ytMusic, day);
   return useLastDefined(
-    useMemo(
-      () =>
-        read === undefined ||
-        listening === undefined ||
-        throwbacks === undefined ||
-        rows === undefined ||
-        chartCopies === undefined ||
-        !dislikesRead
-          ? undefined
-          : madeForYouPlaylists<SongRow, NativeYtSong>({
-              now,
-              arrived: read.arrived,
-              listening,
-              throwbacks,
-              shown,
-              rows,
-              disliked,
-              dislikedStream: (song) => dislikedSongs.has(ytTrackId(song.videoId)),
-              ytMusic,
-              releases: releasesInput(releases, read.albums),
-              chart: chart?.entries ?? null,
-              chartCopies,
-            }),
-      // A new day re-works the lists from the reads in memory while its own are on their way.
-      [
-        read,
-        listening,
-        throwbacks,
-        shown,
-        rows,
-        releases,
-        ytMusic,
-        disliked,
-        dislikedSongs,
-        dislikesRead,
-        chart,
-        chartCopies,
-        now,
-      ],
-    ),
+    added === undefined ||
+      listening === undefined ||
+      throwbacks === undefined ||
+      rows === undefined ||
+      chartCopies === undefined ||
+      !dislikesReadNow()
+      ? undefined
+      : playlistsNow({
+          ...sources,
+          arrived: added.arrived,
+          albums: added.albums,
+          listening,
+          throwbacks,
+          rows,
+          chartCopies,
+        }),
   );
 };
 
@@ -383,6 +315,26 @@ export const useMadeForYouCards = (): readonly MadeForYouCard[] | undefined => {
   const cards = read !== undefined && sameCards(kept, read) ? kept : read;
   if (cards !== kept && cards !== undefined) keep(cards);
   return useSnapshotted("madeForYou", cards);
+};
+
+/**
+ * Today's smart playlist [id] as a card (its count and mosaic), from the lists
+ * every screen shares (`useMadeForYou`), whether or not Home shows a card for
+ * it (a Throwbacks step shown in Playlists stays below 5 songs); Home's
+ * snapshot's card at a cold start until the lists are first worked out.
+ * Undefined while it has no songs today: Recently played's smart card.
+ */
+export const useSmartPlaylistCard = (id: MadeForYouId): MadeForYouCard | undefined => {
+  const playlists = useMadeForYou();
+  return useMemo(() => {
+    if (playlists === undefined) {
+      return snapshotSection("madeForYou")?.find((card) => card.id === id);
+    }
+    const playlist = playlists.find((list) => list.id === id);
+    return playlist === undefined || playlist.songs.length === 0
+      ? undefined
+      : { id, count: playlist.songs.length, paths: cardMosaic(playlist) };
+  }, [playlists, id]);
 };
 
 /** A smart playlist's big mosaic, from its songs' full covers in order. */
