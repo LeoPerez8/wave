@@ -8,7 +8,7 @@ import org.junit.Test
 
 /**
  * What the app log says about a download's time (#385): each YouTube attempt's bytes, time and
- * speed and why it ended, silent restarts, jobs out of attempts and Soulseek's successes.
+ * speed and why it ended, silent restarts, jobs out of attempts.
  */
 class DurableDownloadLogTest {
   @Test fun aFinishedYoutubeDownloadLogsItsSizeTimeAndSpeed() {
@@ -114,23 +114,6 @@ class DurableDownloadLogTest {
       val job = owner.snapshot().single()
       assertEquals("offline", job["reason"])
       assertEquals("Out of attempts (6 of 6); last error: java.net.UnknownHostException: rr1.googlevideo.com", job["cause"])
-    }
-  }
-
-  @Test fun aFinishedSoulseekDownloadLogsItsPeerSizeAndTime() {
-    withFolder { folder ->
-      var now = 1_000L
-      val log = mutableListOf<String>()
-      val owner = DurableDownloads(File(folder, "jobs"), clock = { now }, log = { log += it })
-      owner.enqueue(song, null, emptyMap(), "soulseek")
-      owner.advance(NoCancel, Untouched)
-      answer(owner, "prepare", mapOf(
-        "candidates" to listOf(mapOf("username" to "vinylcat", "filename" to "Recording.mp3", "bitrateKbps" to 320)),
-        "targetPath" to File(folder, "Recording.mp3").path, "tags" to emptyMap<String, Any?>(), "failurePlan" to CorePlans.soulseek(ytMusicOn = true),
-      ))
-      owner.advance(transfer { source, _ -> now += 62_000; served(source, bytes = 9_800_000) }, Untouched)
-      assertEquals("sourceReady", owner.snapshot().single()["phase"])
-      assertTrue(log.joinToString("\n"), "Download song (soulseek) finished from vinylcat: 9.8 MB in 1 min 2 s (158 KB/s)" in log)
     }
   }
 

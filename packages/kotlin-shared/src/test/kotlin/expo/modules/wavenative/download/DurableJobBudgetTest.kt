@@ -15,7 +15,7 @@ class DurableJobBudgetTest {
     val journal = File(folder, "jobs")
     val owner = DurableDownloads(journal, clock = { now })
     owner.enqueue(song, null)
-    prepare(owner, File(folder, "Recording.mp3"))
+    prepare(owner, File(folder, "Recording.m4a"))
     var reopened: DurableDownloads? = null
     val killed = object : DurableTransfer {
       override fun cancel(id: String) {}
@@ -62,7 +62,7 @@ class DurableJobBudgetTest {
   @Test fun aSongDownloadedAtTheEndOfItsBudgetIsStillSavedHoweverLongSavingTakes() = inFolder { folder ->
     var now = 1_000L
     val owner = DurableDownloads(File(folder, "jobs"), clock = { now })
-    val target = File(folder, "Recording.mp3")
+    val target = File(folder, "Recording.m4a")
     owner.enqueue(song, null)
     prepare(owner, target)
     val lastMinute = object : DurableTransfer {
@@ -132,10 +132,9 @@ class DurableJobBudgetTest {
   }
 
   private val song = mapOf("videoId" to "song", "title" to "Recording", "durationMs" to 12_000L)
-  private val candidate = mapOf("username" to "peer", "filename" to "Recording.mp3", "bitrateKbps" to 320)
   private fun prepare(owner: DurableDownloads, target: File) {
     owner.advance(NoTransfer, NoPublication)
-    answer(owner, "prepare", mapOf("candidates" to listOf(candidate), "targetPath" to target.path, "tags" to emptyMap<String, Any?>(), "failurePlan" to CorePlans.soulseek(ytMusicOn = false)))
+    answer(owner, "prepare", mapOf("targetPath" to target.path, "tags" to emptyMap<String, Any?>(), "failurePlan" to CorePlans.youtube))
   }
   private fun answer(owner: DurableDownloads, decision: String, payload: Map<String, Any?>) {
     val lease = owner.claim("song")!!

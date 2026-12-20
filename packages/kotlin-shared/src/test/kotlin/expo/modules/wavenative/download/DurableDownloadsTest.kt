@@ -10,28 +10,6 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class DurableDownloadsTest {
-  @Test fun unavailablePeerFailsOverAndNeverLeavesItsPartialFile() {
-    val folder = Files.createTempDirectory("wave-failover").toFile()
-    try {
-      val owner = DurableDownloads(File(folder, "jobs"))
-      owner.enqueue(song, null)
-      prepare(owner, File(folder, "Recording.mp3"), listOf(candidate, candidate + ("username" to "replacement")))
-      val offlinePeer = object : DurableTransfer {
-        override fun cancel(id: String) {}
-        override fun receive(id: String, candidate: Map<String, Any?>, source: File, durationMs: Long, progress: (Long, Long, Long?) -> Unit): Map<String, Any?> {
-          source.parentFile.mkdirs(); source.writeText("partial")
-          throw DurableFailure("unavailable")
-        }
-      }
-      owner.advance(offlinePeer, GoodPublication)
-      assertEquals("prepared", owner.snapshot().single()["phase"])
-      assertFalse(File(owner.snapshot().single()["sourcePath"] as String).exists())
-      owner.advance(GoodTransfer, GoodPublication)
-      assertEquals("replacement", (owner.snapshot().single()["peer"] as Map<*, *>)["username"])
-      assertEquals(2L, owner.snapshot().single()["attempts"])
-      assertEquals("sourceReady", owner.snapshot().single()["phase"])
-    } finally { folder.deleteRecursively() }
-  }
 
   @Test fun transientNetworkRetriesAreBoundedAcrossRecreation() {
     val folder = Files.createTempDirectory("wave-network").toFile()
@@ -40,7 +18,7 @@ class DurableDownloadsTest {
       val journal = File(folder, "jobs")
       var owner = DurableDownloads(journal, clock = { now })
       owner.enqueue(song, null)
-      prepare(owner, File(folder, "Recording.mp3"))
+      prepare(owner, File(folder, "Recording.m4a"))
       var attempts = 0
       val disconnected = object : DurableTransfer {
         override fun cancel(id: String) {}
@@ -58,7 +36,7 @@ class DurableDownloadsTest {
       assertEquals(6, attempts)
       assertEquals("failed", owner.snapshot().single()["phase"])
       assertEquals("offline", owner.snapshot().single()["reason"])
-      assertTrue(folder.listFiles()!!.none { it.name.endsWith(".mp3") })
+      assertTrue(folder.listFiles()!!.none { it.name.endsWith(".m4a") })
     } finally { folder.deleteRecursively() }
   }
 
@@ -66,7 +44,7 @@ class DurableDownloadsTest {
     for (reason in listOf("storage", "account")) {
       val folder = Files.createTempDirectory("wave-failure").toFile()
       try {
-        val target = File(folder, "Recording.mp3").apply { writeText("owner's old audio") }
+        val target = File(folder, "Recording.m4a").apply { writeText("owner's old audio") }
         val owner = DurableDownloads(File(folder, "jobs"))
         owner.enqueue(song, null)
         prepare(owner, target)
@@ -88,7 +66,7 @@ class DurableDownloadsTest {
   @Test fun changedExclusionsRejectAStalePublicationDecision() {
     val folder = Files.createTempDirectory("wave-policy").toFile()
     try {
-      val target = File(folder, "Recording.mp3")
+      val target = File(folder, "Recording.m4a")
       val owner = DurableDownloads(File(folder, "jobs"))
       val before = owner.refreshPolicy(listOf(folder.path), emptyList())
       owner.enqueue(song, null); prepare(owner, target)
@@ -102,48 +80,16 @@ class DurableDownloadsTest {
       owner.advance(GoodTransfer, GoodPublication)
       assertEquals("noFolder", owner.snapshot().single()["reason"])
       assertFalse(target.exists())
-      assertTrue(folder.listFiles()!!.none { it.name.endsWith(".mp3") })
+      assertTrue(folder.listFiles()!!.none { it.name.endsWith(".m4a") })
     } finally { folder.deleteRecursively() }
   }
 
-  @Test fun peerQueueAndAttemptDeadlinesDoNotRestartAfterProcessDeath() {
-    val folder = Files.createTempDirectory("wave-peer-queue").toFile()
-    try {
-      var now = 1_000L
-      val journal = File(folder, "jobs")
-      var owner = DurableDownloads(journal, clock = { now })
-      owner.enqueue(song, null)
-      prepare(owner, File(folder, "Recording.mp3"))
-      class ProcessDeath : Error()
-      val waiting = object : DurableTransfer {
-        override fun cancel(id: String) {}
-        override fun receive(id: String, candidate: Map<String, Any?>, source: File, durationMs: Long, progress: (Long, Long, Long?) -> Unit): Map<String, Any?> {
-          source.parentFile.mkdirs(); source.writeText("partial")
-          progress(0, 0, 7)
-          throw ProcessDeath()
-        }
-      }
-      assertThrows(ProcessDeath::class.java) { owner.advance(waiting, GoodPublication) }
-      val before = owner.snapshot().single()
-      assertEquals(7L, before["queuePosition"])
-      assertEquals("peer", (before["peer"] as Map<*, *>)["username"])
-      now += 90_000
-      owner.flush()
-      owner = DurableDownloads(journal, clock = { now })
-      assertFalse(File(before["sourcePath"] as String).exists())
-      owner.advance(GoodTransfer, GoodPublication)
-      val after = owner.snapshot().single()
-      assertEquals(before["queueDeadline"], after["queueDeadline"])
-      assertEquals(before["attemptDeadline"], after["attemptDeadline"])
-      assertEquals(2L, after["attempts"])
-    } finally { folder.deleteRecursively() }
-  }
   @Test fun aDeletedCompletedFileCanBeDownloadedAgain() {
     val folder = Files.createTempDirectory("wave-redownload").toFile()
     try {
       val owner = DurableDownloads(File(folder, "jobs"))
       owner.refreshPolicy(listOf(folder.path), emptyList())
-      val target = File(folder, "Recording.mp3")
+      val target = File(folder, "Recording.m4a")
       owner.enqueue(song, null)
       complete(owner, target)
       val before = owner.snapshot().single()["generation"] as Long
@@ -162,7 +108,7 @@ class DurableDownloadsTest {
     try {
       val journal = File(folder, "jobs")
       val owner = DurableDownloads(journal)
-      val target = File(folder, "Recording.mp3")
+      val target = File(folder, "Recording.m4a")
       owner.enqueue(song, null)
       owner.enqueue(song + ("videoId" to "alias"), "song")
       complete(owner, target)
@@ -189,7 +135,7 @@ class DurableDownloadsTest {
     val folder = Files.createTempDirectory("wave-forget-stale").toFile()
     try {
       val owner = DurableDownloads(File(folder, "jobs"))
-      val target = File(folder, "Recording.mp3")
+      val target = File(folder, "Recording.m4a")
       owner.enqueue(song, null)
       assertFalse(owner.forgetCompleted("song", owner.snapshot().single()["generation"] as Long))
       publish(owner, target)
@@ -252,12 +198,12 @@ class DurableDownloadsTest {
     } finally { folder.deleteRecursively() }
   }
 
-  @Test fun stoppingTheServiceMidTransferKeepsThePeerForTheNextStart() {
+  @Test fun stoppingTheServiceMidTransferKeepsTheStreamForTheNextStart() {
     val folder = Files.createTempDirectory("wave-stop").toFile()
     try {
       val owner = DurableDownloads(File(folder, "jobs"))
       owner.enqueue(song, null)
-      prepare(owner, File(folder, "Recording.mp3"), listOf(candidate, candidate + ("username" to "replacement")))
+      prepare(owner, File(folder, "Recording.m4a"))
       val stopped = object : DurableTransfer {
         override fun cancel(id: String) {}
         override fun receive(id: String, candidate: Map<String, Any?>, source: File, durationMs: Long, progress: (Long, Long, Long?) -> Unit): Map<String, Any?> {
@@ -269,11 +215,10 @@ class DurableDownloadsTest {
       owner.advance(stopped, GoodPublication)
       val job = owner.snapshot().single()
       assertEquals("prepared", job["phase"])
-      assertEquals(0L, job["candidateIndex"])
       assertFalse(File(job["sourcePath"] as String).exists())
       owner.startWork()
       owner.advance(GoodTransfer, GoodPublication)
-      assertEquals("peer", (owner.snapshot().single()["peer"] as Map<*, *>)["username"])
+      assertEquals("youtube", owner.snapshot().single()["source"])
     } finally { folder.deleteRecursively() }
   }
 
@@ -288,7 +233,7 @@ class DurableDownloadsTest {
       while (searches < 10) {
         val lease = owner.claim("song") ?: break
         searches++
-        assertTrue(owner.submit("song", lease["generation"] as Long, lease["token"] as String, "prepare", mapOf("failure" to "offline", "failurePlan" to CorePlans.soulseek(ytMusicOn = false))))
+        assertTrue(owner.submit("song", lease["generation"] as Long, lease["token"] as String, "prepare", mapOf("failure" to "offline", "failurePlan" to CorePlans.youtube)))
         assertNull(owner.claim("song"))
         now += 30_000
       }
@@ -298,43 +243,10 @@ class DurableDownloadsTest {
     } finally { folder.deleteRecursively() }
   }
 
-  @Test fun peersThatKeepUsQueuedTooLongEndInAFailureWithRetry() {
-    val folder = Files.createTempDirectory("wave-queue-wait").toFile()
-    try {
-      var now = 1_000L
-      val owner = DurableDownloads(File(folder, "jobs"), clock = { now })
-      owner.enqueue(song, null)
-      prepare(owner, File(folder, "Recording.mp3"), listOf(candidate, candidate + ("username" to "replacement")))
-      val cancelled = mutableListOf<String>()
-      val queued = object : DurableTransfer {
-        override fun cancel(id: String) { cancelled += id }
-        override fun receive(id: String, candidate: Map<String, Any?>, source: File, durationMs: Long, progress: (Long, Long, Long?) -> Unit): Map<String, Any?> {
-          source.parentFile.mkdirs(); source.writeText("")
-          progress(0, 0, 40)
-          now += DurableDownloads.QUEUE_MS + 1
-          owner.expire(this) // Android's deadline thread
-          throw DurableFailure("cancelled")
-        }
-      }
-      owner.advance(queued, GoodPublication)
-      assertEquals("prepared", owner.snapshot().single()["phase"])
-      assertEquals(1L, owner.snapshot().single()["candidateIndex"])
-      owner.advance(queued, GoodPublication)
-      val job = owner.snapshot().single()
-      assertEquals("failed", job["phase"])
-      assertEquals("unavailable", job["reason"])
-      assertEquals(listOf("song", "song"), cancelled)
-      assertTrue(folder.listFiles()!!.none { it.name.endsWith(".mp3") })
-      // Retry starts over with a fresh search rather than reusing the exhausted peers.
-      owner.enqueue(song, null)
-      assertEquals("queued", owner.snapshot().single()["phase"])
-    } finally { folder.deleteRecursively() }
-  }
-
   @Test fun cancellingRemovesPartialAndTaggedFilesButNotLibraryFiles() {
     val folder = Files.createTempDirectory("wave-cancel").toFile()
     try {
-      val existing = File(folder, "Recording.mp3").apply { writeText("owner's old audio") }
+      val existing = File(folder, "Recording.m4a").apply { writeText("owner's old audio") }
       val owner = DurableDownloads(File(folder, "jobs"))
       owner.enqueue(song, null)
       prepare(owner, existing)
@@ -361,7 +273,7 @@ class DurableDownloadsTest {
       owner.cancel("song", GoodTransfer) // the row's Cancel Download
       assertFalse(tagged.exists())
       assertEquals("owner's old audio", existing.readText())
-      assertEquals(listOf("Recording.mp3"), folder.listFiles()!!.filter { it.extension == "mp3" }.map { it.name })
+      assertEquals(listOf("Recording.m4a"), folder.listFiles()!!.filter { it.extension == "m4a" }.map { it.name })
     } finally { folder.deleteRecursively() }
   }
 
@@ -371,7 +283,7 @@ class DurableDownloadsTest {
       val owner = DurableDownloads(File(folder, "jobs"))
       owner.refreshPolicy(listOf(folder.path), emptyList())
       owner.enqueue(song, null)
-      prepare(owner, File(folder, "Recording.mp3"), listOf(candidate, candidate + ("username" to "live")))
+      prepare(owner, File(folder, "Recording.m4a"))
       owner.advance(GoodTransfer, GoodPublication)
       val received = File(owner.snapshot().single()["sourcePath"] as String)
       answer(owner, "confirm", mapOf("acceptable" to false)) // received tags say it's a live take
@@ -379,14 +291,14 @@ class DurableDownloadsTest {
       val undecodable = object : DurableTransfer {
         override fun cancel(id: String) {}
         override fun receive(id: String, candidate: Map<String, Any?>, source: File, durationMs: Long, progress: (Long, Long, Long?) -> Unit): Map<String, Any?> {
-          source.writeText("truncated frames"); throw DurableFailure("unavailable")
+          source.writeText("truncated frames"); throw DurableFailure("ytUnavailable")
         }
       }
       owner.advance(undecodable, GoodPublication)
       val job = owner.snapshot().single()
       assertEquals("failed", job["phase"])
-      assertEquals("unavailable", job["reason"])
-      assertTrue(folder.listFiles()!!.none { it.name.endsWith(".mp3") })
+      assertEquals("ytUnavailable", job["reason"])
+      assertTrue(folder.listFiles()!!.none { it.name.endsWith(".m4a") })
     } finally { folder.deleteRecursively() }
   }
 
@@ -398,7 +310,7 @@ class DurableDownloadsTest {
       val owner = DurableDownloads(journal, clock = { now })
       owner.refreshPolicy(listOf(folder.path), emptyList())
       owner.enqueue(song, null)
-      complete(owner, File(folder, "Recording.mp3"))
+      complete(owner, File(folder, "Recording.m4a"))
       owner.enqueue(song + ("videoId" to "cancelled"), null); owner.cancel("cancelled", NoTransfer)
       owner.enqueue(song + ("videoId" to "failed"), null)
       owner.advance(NoTransfer, NoPublication)
@@ -448,116 +360,12 @@ class DurableDownloadsTest {
     } finally { folder.deleteRecursively() }
   }
 
-  @Test fun onlyOriginalMp3320CandidatesAreEverTransferred() {
-    val folder = Files.createTempDirectory("wave-policy-320").toFile()
-    try {
-      val owner = DurableDownloads(File(folder, "jobs"))
-      owner.enqueue(song, null)
-      owner.advance(NoTransfer, NoPublication)
-      val lease = owner.claim("song")!!
-      val lowerRate = candidate + ("bitrateKbps" to 256.0)
-      assertTrue(owner.submit("song", lease["generation"] as Long, lease["token"] as String, "prepare",
-        mapOf("candidates" to listOf(lowerRate), "targetPath" to File(folder, "Recording.mp3").path, "tags" to emptyMap<String, Any?>(), "failurePlan" to CorePlans.soulseek(ytMusicOn = false))))
-      owner.advance(NoTransfer, NoPublication)
-      assertEquals("failed", owner.snapshot().single()["phase"])
-      assertEquals("unavailable", owner.snapshot().single()["reason"])
-    } finally { folder.deleteRecursively() }
-  }
-
-  @Test fun aSlowPeerKeepsItsTurnWhileBytesKeepArriving() {
-    val folder = Files.createTempDirectory("wave-slow").toFile()
-    try {
-      var now = 1_000L
-      val owner = DurableDownloads(File(folder, "jobs"), clock = { now })
-      owner.enqueue(song, null)
-      prepare(owner, File(folder, "Recording.mp3"))
-      val slow = object : DurableTransfer {
-        override fun cancel(id: String) = error("A peer still sending must not be cancelled")
-        override fun receive(id: String, candidate: Map<String, Any?>, source: File, durationMs: Long, progress: (Long, Long, Long?) -> Unit): Map<String, Any?> {
-          source.parentFile.mkdirs(); source.writeText("complete validated audio")
-          for (received in 1L..8L) { // eight minutes at a trickle
-            now += 60_000; progress(received, 8, null); owner.expire(this)
-          }
-          return mapOf("durationMs" to 12_000L, "receivedTags" to emptyMap<String, Any?>())
-        }
-      }
-      owner.advance(slow, GoodPublication)
-      assertEquals("sourceReady", owner.snapshot().single()["phase"])
-    } finally { folder.deleteRecursively() }
-  }
-
-  @Test fun aPeerThatStopsSendingIsReplacedByTheNextOne() {
-    val folder = Files.createTempDirectory("wave-stall").toFile()
-    try {
-      var now = 1_000L
-      val owner = DurableDownloads(File(folder, "jobs"), clock = { now })
-      owner.enqueue(song, null)
-      prepare(owner, File(folder, "Recording.mp3"), listOf(candidate, candidate + ("username" to "replacement")))
-      val cancelled = mutableListOf<String>()
-      val stalled = object : DurableTransfer {
-        override fun cancel(id: String) { cancelled += id }
-        override fun receive(id: String, candidate: Map<String, Any?>, source: File, durationMs: Long, progress: (Long, Long, Long?) -> Unit): Map<String, Any?> {
-          source.parentFile.mkdirs(); source.writeText("partial")
-          progress(1, 8, null)
-          now += DurableDownloads.STALL_MS + 1; owner.expire(this)
-          throw DurableFailure("cancelled")
-        }
-      }
-      owner.advance(stalled, GoodPublication)
-      assertEquals(listOf("song"), cancelled)
-      assertEquals("prepared", owner.snapshot().single()["phase"])
-      assertEquals(1L, owner.snapshot().single()["candidateIndex"])
-    } finally { folder.deleteRecursively() }
-  }
-
-  @Test fun aTransferIsWantedOnlyWhileTheJournalsStartQueueAndStallRulesAllowIt() {
-    val folder = Files.createTempDirectory("wave-wanted").toFile()
-    try {
-      var now = 1_000L
-      val owner = DurableDownloads(File(folder, "jobs"), clock = { now })
-      owner.enqueue(song, null)
-      prepare(owner, File(folder, "Recording.mp3"), listOf(candidate, candidate + ("username" to "queued")))
-      val wanted = mutableListOf<Boolean>()
-      val slowToStart = object : DurableTransfer {
-        override fun cancel(id: String) {}
-        override fun receive(id: String, candidate: Map<String, Any?>, source: File, durationMs: Long, progress: (Long, Long, Long?) -> Unit): Map<String, Any?> {
-          wanted += owner.transferWanted(id)
-          now += DurableDownloads.ATTEMPT_MS - 1; wanted += owner.transferWanted(id)
-          progress(1, 8, null)
-          now += DurableDownloads.STALL_MS - 1; wanted += owner.transferWanted(id)
-          progress(2, 8, null)
-          now += DurableDownloads.STALL_MS - 1; wanted += owner.transferWanted(id)
-          now += 2; wanted += owner.transferWanted(id)
-          throw DurableFailure("cancelled")
-        }
-      }
-      owner.advance(slowToStart, GoodPublication)
-      // Well past a flat two minutes, a peer keeps its turn while it starts in time and keeps sending.
-      assertEquals(listOf(true, true, true, true, false), wanted)
-      assertEquals("prepared", owner.snapshot().single()["phase"])
-
-      wanted.clear()
-      val waiting = object : DurableTransfer {
-        override fun cancel(id: String) {}
-        override fun receive(id: String, candidate: Map<String, Any?>, source: File, durationMs: Long, progress: (Long, Long, Long?) -> Unit): Map<String, Any?> {
-          progress(0, 0, 4)
-          now += DurableDownloads.QUEUE_MS - 1; wanted += owner.transferWanted(id)
-          now += 2; wanted += owner.transferWanted(id)
-          throw DurableFailure("cancelled")
-        }
-      }
-      owner.advance(waiting, GoodPublication)
-      assertEquals(listOf(true, false), wanted)
-      assertFalse(owner.transferWanted("song"))
-    } finally { folder.deleteRecursively() }
-  }
-
   @Test fun aCancelledTransferIsNoLongerWanted() {
     val folder = Files.createTempDirectory("wave-unwanted").toFile()
     try {
       val owner = DurableDownloads(File(folder, "jobs"))
       owner.enqueue(song, null)
-      prepare(owner, File(folder, "Recording.mp3"))
+      prepare(owner, File(folder, "Recording.m4a"))
       val wanted = mutableListOf<Boolean>()
       val cancelled = object : DurableTransfer {
         override fun cancel(id: String) {}
@@ -578,7 +386,7 @@ class DurableDownloadsTest {
     try {
       var now = 1_000L
       val owner = DurableDownloads(File(folder, "jobs"), clock = { now })
-      val target = File(folder, "Recording.mp3")
+      val target = File(folder, "Recording.m4a")
       owner.enqueue(song, null)
       publish(owner, target)
       now += DurableDownloads.JOB_MS + 1
@@ -597,7 +405,7 @@ class DurableDownloadsTest {
     try {
       var now = 1_000L
       val owner = DurableDownloads(File(folder, "jobs"), clock = { now })
-      val target = File(folder, "Recording.mp3")
+      val target = File(folder, "Recording.m4a")
       owner.enqueue(song, null)
       publish(owner, target)
       // Waiting for the Library, the row offers no Cancel and there's nothing to cancel.
@@ -662,7 +470,7 @@ class DurableDownloadsTest {
   @Test fun anUnwritableLibraryFolderFailsWithoutTouchingExistingFiles() {
     val folder = Files.createTempDirectory("wave-unwritable").toFile()
     try {
-      val existing = File(folder, "Recording.mp3").apply { writeText("owner's old audio") }
+      val existing = File(folder, "Recording.m4a").apply { writeText("owner's old audio") }
       File(folder, "Revoked").writeText("a file where the album folder should go")
       val owner = DurableDownloads(File(folder, "jobs"))
       val revision = owner.refreshPolicy(listOf(folder.path), emptyList())
@@ -672,7 +480,7 @@ class DurableDownloadsTest {
       answer(owner, "confirm", mapOf("acceptable" to true))
       owner.advance(GoodTransfer, GoodPublication)
       val tagged = File(owner.snapshot().single()["sourcePath"] as String)
-      answer(owner, "publish", mapOf("targetPath" to File(folder, "Revoked/Album/Recording.mp3").path, "revision" to revision))
+      answer(owner, "publish", mapOf("targetPath" to File(folder, "Revoked/Album/Recording.m4a").path, "revision" to revision))
       owner.advance(GoodTransfer, GoodPublication)
       val job = owner.snapshot().single()
       assertEquals("failed", job["phase"])
@@ -680,12 +488,11 @@ class DurableDownloadsTest {
       assertNull(job["saved"])
       assertFalse(tagged.exists())
       assertEquals("owner's old audio", existing.readText())
-      assertEquals(listOf("Recording.mp3"), folder.walk().filter { it.isFile && it.extension == "mp3" }.map { it.name }.toList())
+      assertEquals(listOf("Recording.m4a"), folder.walk().filter { it.isFile && it.extension == "m4a" }.map { it.name }.toList())
     } finally { folder.deleteRecursively() }
   }
 
   private val song = mapOf("videoId" to "song", "title" to "Recording", "durationMs" to 12_000L)
-  private val candidate = mapOf("username" to "peer", "filename" to "Recording.mp3", "bitrateKbps" to 320)
   private val GoodTransfer = object : DurableTransfer {
     override fun cancel(id: String) {}
     override fun receive(id: String, candidate: Map<String, Any?>, source: File, durationMs: Long, progress: (Long, Long, Long?) -> Unit): Map<String, Any?> {
@@ -697,9 +504,9 @@ class DurableDownloadsTest {
     override fun tag(source: File, tags: Map<String, Any?>): String? { source.appendText(" trusted tags"); return null }
     override fun index(file: File): Map<String, Any?> = mapOf("path" to file.path, "track" to mapOf("path" to file.path), "artwork" to null)
   }
-  private fun prepare(owner: DurableDownloads, target: File, candidates: List<Map<String, Any?>> = listOf(candidate)) {
+  private fun prepare(owner: DurableDownloads, target: File) {
     owner.advance(GoodTransfer, GoodPublication)
-    answer(owner, "prepare", mapOf("candidates" to candidates, "targetPath" to target.path, "tags" to emptyMap<String, Any?>(), "failurePlan" to CorePlans.soulseek(ytMusicOn = false)))
+    answer(owner, "prepare", mapOf("targetPath" to target.path, "tags" to emptyMap<String, Any?>(), "failurePlan" to CorePlans.youtube))
   }
   /** Up to a published file the Library hasn't imported yet. */
   private fun publish(owner: DurableDownloads, target: File) {
@@ -723,7 +530,7 @@ class DurableDownloadsTest {
   @Test fun completedFileIsRecoveredAfterPublicationAndImportedExactlyOnce() {
     val folder = Files.createTempDirectory("wave-publish").toFile()
     try {
-      val target = File(folder, "Recording.mp3")
+      val target = File(folder, "Recording.m4a")
       var owner = DurableDownloads(File(folder, "jobs"))
       owner.refreshPolicy(listOf(folder.path), emptyList())
       owner.enqueue(mapOf("videoId" to "song", "title" to "Recording"), null)
@@ -743,7 +550,7 @@ class DurableDownloadsTest {
         }
       }
       owner.advance(transport, publisher)
-      answer(owner, "prepare", mapOf("candidates" to listOf(mapOf("username" to "peer", "filename" to "Recording.mp3", "bitrateKbps" to 320)), "targetPath" to target.path, "tags" to emptyMap<String, Any?>(), "failurePlan" to CorePlans.soulseek(ytMusicOn = false)))
+      answer(owner, "prepare", mapOf("targetPath" to target.path, "tags" to emptyMap<String, Any?>(), "failurePlan" to CorePlans.youtube))
       owner.advance(transport, publisher)
       answer(owner, "confirm", mapOf("acceptable" to true))
       owner.advance(transport, publisher)
@@ -757,7 +564,7 @@ class DurableDownloadsTest {
       assertEquals(target.path, (completion["saved"] as Map<*, *>)["path"])
       assertTrue(owner.submit("song", completion["generation"] as Long, completion["token"] as String, "import", mapOf("path" to target.path)))
       assertFalse(owner.submit("song", completion["generation"] as Long, completion["token"] as String, "import", mapOf("path" to target.path)))
-      assertEquals(listOf("Recording.mp3"), folder.listFiles()!!.filter { it.extension == "mp3" && !it.name.startsWith(".") }.map { it.name })
+      assertEquals(listOf("Recording.m4a"), folder.listFiles()!!.filter { it.extension == "m4a" && !it.name.startsWith(".") }.map { it.name })
       assertNull(DurableDownloads(File(folder, "jobs")).claim("song"))
     } finally { folder.deleteRecursively() }
   }
@@ -771,7 +578,7 @@ class DurableDownloadsTest {
     try {
       val owner = DurableDownloads(File(folder, "jobs"))
       owner.enqueue(song, null)
-      prepare(owner, File(folder, "Recording.mp3"))
+      prepare(owner, File(folder, "Recording.m4a"))
       owner.advance(GoodTransfer, GoodPublication)
       answer(owner, "confirm", mapOf("acceptable" to true))
       val tagging = CountDownLatch(1)
@@ -812,7 +619,7 @@ class DurableDownloadsTest {
       val next = restored.claim("song")!!
       assertNotEquals(lease["token"], next["token"])
       assertFalse(restored.submit("song", lease["generation"] as Long, lease["token"] as String, "prepare", emptyMap()))
-      assertEquals("mp3-320", restored.snapshot().single()["policy"])
+      assertEquals("youtube-m4a", restored.snapshot().single()["policy"])
     } finally { folder.deleteRecursively() }
   }
 
