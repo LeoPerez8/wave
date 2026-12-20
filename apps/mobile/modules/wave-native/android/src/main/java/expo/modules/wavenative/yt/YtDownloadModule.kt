@@ -10,7 +10,7 @@ import kotlinx.coroutines.CancellationException
 
 /**
  * Optional YT Music metadata for downloads (album, watch page, lyrics). The
- * native Soulseek journal (`AndroidDownloads`) acquires, tags and publishes.
+ * native journal (`AndroidDownloads`) acquires, tags and publishes.
  */
 class YtDownloadModule : Module() {
   private val context: Context
