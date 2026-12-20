@@ -1,6 +1,8 @@
 import {
   HEALTH_PROBLEMS,
+  PLAYLIST_PROBLEMS,
   formatNumber,
+  formatStorageSize,
   healthAllInOrder,
   healthBarPercent,
   healthContext,
@@ -16,6 +18,11 @@ import {
   type HealthRow,
   type HealthRunProgress,
   type LibraryHealth,
+  type PlaylistAction,
+  type PlaylistProblem,
+  type PlaylistRow,
+  playlistHealthCount,
+  playlistHealthRow,
 } from "@wave/core";
 import { useEffect, type ReactNode } from "react";
 import { ScrollView, View } from "react-native";
@@ -38,14 +45,28 @@ import {
   useHealthOnline,
   useHealthView,
 } from "@/library/libraryHealth";
+import {
+  downloadPlaylists,
+  ensurePlaylistHealth,
+  findOtherVersions,
+  searchEntriesAgain,
+  usePlaylistHealth,
+  type PlaylistHealthState,
+} from "@/library/playlistHealth";
 import { useLocalisation } from "@/localisation/localisation";
 import { Press } from "@/motion/Press";
 import {
   setLyricsAndGenreLookupsEnabled,
   useLyricsAndGenreLookupsEnabled,
 } from "@/settings/lyricsAndGenre";
+import { useYtMusicEnabled } from "@/settings/ytMusic";
 
-import { SECTION_GAP, SettingsEditorScreen, SettingsPageRow } from "./SettingsPage";
+import {
+  SECTION_GAP,
+  SettingsEditorScreen,
+  SettingsPageRow,
+  SettingsSectionHeading,
+} from "./SettingsPage";
 
 /** The count column: wide enough for "1.903" in Title 1, so the names line up. */
 const COUNT_WIDTH = CELL * 9;
@@ -54,9 +75,21 @@ const ROW_HEIGHT = CELL * 9;
 /** The bar under the header line. */
 const BAR = 4;
 
-/** Opens a problem's list (or the songs left as they are, or the entries swapped on their own). */
-const openHealthList = (list: HealthProblem | "left" | "swapped"): void =>
-  router.push(`/settings/library-health/${list}`);
+/** A Playlists row's list, by its route. */
+const PLAYLIST_LIST = {
+  notFound: "not-found",
+  unavailable: "unavailable",
+  repeated: "repeated",
+  onlineOnly: "online-only",
+} as const satisfies { readonly [P in PlaylistProblem]: string };
+
+/**
+ * Opens a problem's list (or the songs left as they are, a Playlists row's list, or the entries
+ * swapped on their own).
+ */
+const openHealthList = (
+  list: HealthProblem | "left" | "swapped" | (typeof PLAYLIST_LIST)[PlaylistProblem],
+): void => router.push(`/settings/library-health/${list}`);
 
 /**
  * What the rows need besides the counts, as the page and its lists share it: the network, Fix
@@ -86,8 +119,10 @@ export const useHealthContext = (
 
 /**
  * Settings › Library › Library Health: the share of the Library in order, then one row per
- * problem with its count, where the fix comes from and its button, then the songs left as they
- * are and the playlist entries swapped for the original on their own. The bottom button runs Fix Songs on every online problem at once, and cancels it.
+ * problem with its count, where the fix comes from and its button, then the Playlists section
+ * with its own counts, then the songs left as they are and the playlist entries swapped for the
+ * original on their own. The bottom button runs Fix Songs on every online problem at once, and
+ * cancels it.
  */
 export function LibraryHealthPage() {
   const { strings, language } = useLocalisation();
@@ -96,6 +131,7 @@ export function LibraryHealthPage() {
   const insets = useSafeAreaInsets();
   useEffect(() => {
     ensureLibraryHealth();
+    ensurePlaylistHealth();
     ensureEntrySwaps();
   }, []);
   useScreenContent(true);
@@ -151,6 +187,7 @@ export function LibraryHealthPage() {
             <Hairline />
           </View>
         )}
+        <PlaylistsSection online={online} language={language} />
         {(left > 0 || swaps.length > 0) && (
           <View style={{ marginTop: SECTION_GAP }}>
             {left > 0 && (
@@ -290,6 +327,134 @@ function ProblemRow({
             label={h.actions[action]}
             disabled={row?.disabled === true}
             onPress={() => (action === "see" ? openHealthList(problem) : fixFromHealth([problem]))}
+          />
+        )}
+      </View>
+    </View>
+  );
+}
+
+/**
+ * The Playlists section, under the Library's rows (and under the all-in-order sentence): what the
+ * playlists hold that doesn't play, plays twice or plays only online, from the count in memory.
+ * Its counts are its own; the share in order stays the Library's. Only Play Online comes last,
+ * in the secondary tone: it isn't a fault.
+ */
+function PlaylistsSection({
+  online,
+  language,
+}: {
+  online: boolean;
+  language: Parameters<typeof formatNumber>[0];
+}) {
+  const { strings } = useLocalisation();
+  const p = strings.libraryHealth.playlists;
+  const state = usePlaylistHealth();
+  const ytMusicOn = useYtMusicEnabled();
+  if (state.status !== "ready" || state.health.entries === 0) return null;
+  const { health } = state;
+  return (
+    <View style={{ marginTop: SECTION_GAP }}>
+      <SettingsSectionHeading>{p.title}</SettingsSectionHeading>
+      <Text variant="footnote" tone="secondary" style={{ marginBottom: CELL }}>
+        {p.line(health.entries, health.playlists)}
+      </Text>
+      {PLAYLIST_PROBLEMS.map((problem) => {
+        const count = playlistHealthCount(health, problem);
+        return (
+          <PlaylistProblemRow
+            key={problem}
+            problem={problem}
+            count={count}
+            row={playlistHealthRow(problem, count, { online, ytMusicOn })}
+            state={state}
+            language={language}
+          />
+        );
+      })}
+      <Hairline />
+    </View>
+  );
+}
+
+/** The count in memory, once read. */
+type PlaylistCount = Extract<PlaylistHealthState, { readonly status: "ready" }>;
+
+/** What a Playlists row's own button does, on the entries the row counts; See opens the list. */
+const PLAYLIST_ACTION: {
+  readonly [A in PlaylistAction]: ((count: PlaylistCount) => void) | null;
+} = {
+  searchAgain: ({ health }) => searchEntriesAgain(health.ids.notFound),
+  find: ({ health }) => findOtherVersions(health.ids.unavailable),
+  download: ({ onlineOnly }) => downloadPlaylists(onlineOnly.map((row) => row.playlistId)),
+  see: null,
+};
+
+/**
+ * A Playlists row: as a Library row, its count (the secondary tone for Only Play Online, the
+ * accent at zero), its name over its line, and its button. Tapping the count or the name opens
+ * the list.
+ */
+function PlaylistProblemRow({
+  problem,
+  count,
+  row,
+  state,
+  language,
+}: {
+  problem: PlaylistProblem;
+  count: number;
+  row: PlaylistRow;
+  state: PlaylistCount;
+  language: Parameters<typeof formatNumber>[0];
+}) {
+  const { strings } = useLocalisation();
+  const p = strings.libraryHealth.playlists;
+  const zero = count === 0;
+  const source =
+    row.source === "download"
+      ? p.sources.download(formatStorageSize(state.health.onlineOnlyBytes, language))
+      : p.sources[row.source];
+  const figure = formatNumber(language, count);
+  const open = () => openHealthList(PLAYLIST_LIST[problem]);
+  const action = row.action;
+  const act = action === null ? null : PLAYLIST_ACTION[action];
+  return (
+    <View>
+      <Hairline />
+      <View className="flex-row items-center" style={{ minHeight: ROW_HEIGHT, gap: CELL }}>
+        <Press
+          className="flex-1 flex-row items-center"
+          style={{ gap: CELL * 2, paddingVertical: CELL }}
+          accessibilityRole="button"
+          accessibilityLabel={[p.problems[problem], figure, source].join(", ")}
+          disabled={zero}
+          onPress={open}
+          haptic="selection"
+        >
+          <View style={{ minWidth: COUNT_WIDTH, alignItems: "flex-end" }}>
+            <Text
+              variant="title1"
+              tabular
+              tone={zero ? "accent" : row.neutral ? "secondary" : "foreground"}
+            >
+              {figure}
+            </Text>
+          </View>
+          <View className="flex-1">
+            <Text variant="body" weight={500}>
+              {p.problems[problem]}
+            </Text>
+            <Text variant="footnote" tone="secondary">
+              {source}
+            </Text>
+          </View>
+        </Press>
+        {action !== null && (
+          <TextButton
+            label={p.actions[action]}
+            disabled={row.disabled}
+            onPress={() => (act === null ? open() : act(state))}
           />
         )}
       </View>

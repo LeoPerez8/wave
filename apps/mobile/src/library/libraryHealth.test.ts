@@ -180,6 +180,7 @@ const load = async (files: HealthFile[]) => {
     });
     export const showToast = async (text) => { edges.toasts.push(text); };
     export const connectivityNow = () => null;
+    export const followPlaylistHealth = () => {};
     export const subscribeConnectivity = () => () => {};
   `)}`;
   const { edges } = (await import(boundary)) as { edges: Edges };

@@ -159,7 +159,12 @@ export const swapEntries = (
     now,
   );
 
-const rewriteEntries = (
+/**
+ * Rewrites each of [writes]' entries to its new stored song where it still holds what was read
+ * ([from]), stamped at [now] so it syncs; an entry whose song [takes] a video streams it from now
+ * on. Their playlists change at [now] too. Library Health's playlist writes take it as well.
+ */
+export const rewriteEntries = (
   db: LibraryDatabase,
   writes: readonly {
     readonly itemId: number;

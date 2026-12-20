@@ -4829,3 +4829,33 @@ export type {
   SwappableEntry,
   VideoType,
 } from "./musicVideoSwap.ts";
+export {
+  PLAYLIST_PROBLEMS,
+  downloadBytesEstimate,
+  downloadVideoGone,
+  markVideoGone,
+  markedVideoGone,
+  onlineOnlyPlaylists,
+  otherVersionOf,
+  playlistHealth,
+  playlistHealthCount,
+  playlistHealthEntry,
+  playlistHealthRow,
+  repeatsToRemove,
+  repeatsToRemoveByPlaylist,
+  searchAgainSong,
+  unmarkVideoGone,
+} from "./playlistHealth.ts";
+export type {
+  OnlineOnlyPlaylist,
+  OtherVersion,
+  PlaylistAction,
+  PlaylistEntryRow,
+  PlaylistHealth,
+  PlaylistHealthEntry,
+  PlaylistHealthItem,
+  PlaylistProblem,
+  PlaylistRow,
+  PlaylistSource,
+  RepeatedGroup,
+} from "./playlistHealth.ts";

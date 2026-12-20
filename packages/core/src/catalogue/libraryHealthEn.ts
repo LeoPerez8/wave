@@ -99,6 +99,55 @@ export const libraryHealthEn = {
   nothingDeleted: "No file was deleted",
   /** Leave as Is when the Wave account holds as many marks as it can. */
   marksFull: "Wave can't keep more songs left as they are.",
+  /** The Playlists section, under the Library's rows, and its lists. */
+  playlists: {
+    title: "Playlists",
+    line: (entries: number, playlists: number) =>
+      `${songs(entries)} in ${count(playlists)} ${plural("en", playlists, { one: "playlist", other: "playlists" })}`,
+    problems: {
+      notFound: "Not Found",
+      unavailable: "Unavailable",
+      repeated: "Repeated",
+      onlineOnly: "Only Play Online",
+    },
+    sources: {
+      searchAgain: "Search again or remove",
+      otherVersion: "Find another version",
+      keepOne: "Keep one",
+      download: (size: string) => `Download · about ${size}`,
+      none: "None",
+      ytMusicOff: "YT Music is off",
+    },
+    actions: {
+      searchAgain: "Search",
+      find: "Find",
+      see: "See",
+      download: "Download",
+    },
+    /** An entry's line: its artist, then its playlist. */
+    entryLine: (artist: string, playlist: string) => `${artist} · ${playlist}`,
+    remove: "Remove",
+    removeFor: (title: string, playlist: string) => `Remove “${title}” from ${playlist}`,
+    searchAllAgain: (n: number) => `Search ${count(n)} Again`,
+    findAll: (n: number) => `Find ${count(n)}`,
+    listLine: {
+      notFound: (n: number) => `${songs(n)} not found online`,
+      unavailable: (n: number) => `${songs(n)} whose video left YouTube`,
+      repeated: (n: number) =>
+        `${count(n)} ${plural("en", n, { one: "song", other: "songs" })} in a playlist more than once`,
+      onlineOnly: (n: number, playlists: number) =>
+        `${songs(n)} in ${count(playlists)} ${plural("en", playlists, { one: "playlist", other: "playlists" })}`,
+    },
+    repeatedLine: (times: number, playlist: string) => `${count(times)} times in ${playlist}`,
+    keepOne: "Keep One",
+    keepOneFor: (title: string, playlist: string) => `Keep one “${title}” in ${playlist}`,
+    keepOneInAll: "Keep One in All",
+    repeatsRemoved: (n: number) =>
+      `${count(n)} ${plural("en", n, { one: "repeat", other: "repeats" })} removed`,
+    playlistLine: (n: number, size: string) => `${songs(n)} · about ${size}`,
+    downloadFor: (playlist: string) => `Download ${playlist}`,
+    downloadAll: (size: string) => `Download All · about ${size}`,
+  },
   /** Playlist entries swapped for the original on their own, at the end of the page. */
   swapped: {
     title: "Swapped for You",

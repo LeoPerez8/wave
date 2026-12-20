@@ -236,6 +236,11 @@ those scenarios keep what they set over that count. Every canvas screen and Libr
 state says the release dates' one-time notice first, so it never covers the shot.
 `library-health-swapped` and `-swapped-list` show Swapped for You: the snapshot holds no swap, so
 its entries that hold a music video stand in, each as if swapped for its original an hour apart.
+The Playlists section's states (`library-health-v2-playlists`, `-v2-offline`,
+`-v2-yt-music-off`, `-v2-in-order`, `-not-found`, `-unavailable`, `-repeated`, `-repeated-kept`,
+`-online-only`) count the snapshot's playlists and mark what they don't hold on the section's
+store: three YT Music entries not found, two whose video left YouTube, and two Library songs
+held twice. A recount after the launch scan is undone; Remove and Keep One land.
 
 Main-screen entries are defined in `src/canvas/screenScenarios.ts` and included in that same
 registry. Open them with `?state=<name>`:
