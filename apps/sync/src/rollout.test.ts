@@ -6,9 +6,27 @@ import { dirname, join } from "node:path";
 import { after, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { createClient } from "@libsql/client";
+import { databaseConfig } from "../scripts/credential.ts";
 import { freshDatabaseFile, harness, skipDurability } from "./testing.ts";
 
 const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), "..", "scripts", "migrate.ts");
+
+test("local migrations never request Turso credentials", () => {
+  for (const url of ["file:sync.db", "file:C:/sync.db", "file::memory:", ":memory:"]) {
+    const config = databaseConfig(url, () => assert.fail("unexpected credential lookup"));
+    assert.deepEqual(config, { url });
+  }
+});
+
+test("remote migrations request the database token", () => {
+  const url = "libsql://example.invalid";
+  const config = databaseConfig(url, (name, target) => {
+    assert.equal(name, "TURSO_AUTH_TOKEN");
+    assert.equal(target, "TURSO_DB_TOKEN");
+    return "fixture";
+  });
+  assert.deepEqual(config, { url, authToken: "fixture" });
+});
 
 /** A database file holding [accounts] accounts, made by signing in. */
 const databaseWith = async (accounts: number): Promise<string> => {

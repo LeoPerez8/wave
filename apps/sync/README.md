@@ -1248,7 +1248,9 @@ and installed apps keep working:
 
 1. Tests, typecheck and `pnpm exec wrangler deploy --dry-run` pass.
 2. Note the live version: `pnpm exec wrangler deployments list`.
-3. Deploy: `pnpm --filter @wave/<sync|updates> run deploy`.
+3. From the clean reviewed commit in Git Bash, deploy with the
+   [release tag and metadata check](../../docs/verification/worker-operations.md):
+   `pnpm --filter @wave/<sync|updates> run deploy --tag "$(git rev-parse HEAD)"`.
 4. Check the routes phones use (sync, manifest, assets, apk, notes); on a failure,
    `pnpm exec wrangler rollback` at once.
 5. Report the versions before and after and what was checked.

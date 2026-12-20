@@ -11,3 +11,52 @@ updates:
         patterns: ["*"]
     commit-message:
       prefix: chore
+
+  # One pnpm workspace and lockfile. Review the mobile stack as an SDK unit.
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 3
+    groups:
+      mobile-sdk:
+        patterns:
+          - "expo"
+          - "expo-*"
+          - "@expo/*"
+          - "react"
+          - "react-*"
+          - "@types/react*"
+          - "@shopify/react-native-skia"
+      workspace:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+    commit-message:
+      prefix: chore
+
+  - package-ecosystem: cargo
+    directory: /apps/desktop/native
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 2
+    groups:
+      desktop-native:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+    commit-message:
+      prefix: chore
+
+  - package-ecosystem: gradle
+    directories:
+      - /apps/mobile/modules/wave-glass/android
+      - /apps/mobile/modules/wave-native/android
+      - /packages/kotlin-shared
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 2
+    groups:
+      android-and-kotlin:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+    commit-message:
+      prefix: chore

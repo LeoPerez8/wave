@@ -13,7 +13,7 @@
  */
 
 import { createClient } from "@libsql/client";
-import { credential } from "./credential.ts";
+import { credential, databaseConfig } from "./credential.ts";
 
 const email = process.argv[2]?.trim().toLowerCase() ?? "";
 if (!email.includes("@")) {
@@ -25,8 +25,7 @@ if (url === undefined) {
   console.error("Set TURSO_DATABASE_URL (and TURSO_AUTH_TOKEN) to find an account by email.");
   process.exit(64);
 }
-const authToken = credential("TURSO_AUTH_TOKEN", "TURSO_DB_TOKEN");
-const db = createClient({ url, ...(authToken === undefined ? {} : { authToken }) });
+const db = createClient(databaseConfig(url));
 try {
   const result = await db.execute({
     sql: "SELECT id FROM accounts WHERE lower(email) = ?",

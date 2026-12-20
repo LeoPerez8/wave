@@ -304,5 +304,6 @@ update` and is published as usual, and phones find no update. The Worker's URL i
 5. Install the first APK with `expo-updates` by hand. Later JS-only releases reach it with no
    install.
 
-A change to this package isn't released with the app. Deploy it the same way as step 2. The
+A change to this package isn't released with the app. Follow the
+[Worker deployment checklist](../sync/README.md#deploying) for the release tag and checks. The
 first deploy with `RequestCounts` applies its migration (`v1` in `wrangler.toml`) by itself.

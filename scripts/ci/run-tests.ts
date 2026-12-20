@@ -237,7 +237,6 @@ const isFile = (file: string) => {
 
 // Suites that need POSIX programs or file modes; CI runs these on Linux.
 const posixOnly = new Set(["scripts/ci/autofix-patch.test.ts", "scripts/perf/adb.test.ts"]);
-const posixOnlySuites = new Set(["apps/updates"]);
 
 type PackageJson = {
   name?: string;
@@ -531,13 +530,8 @@ const main = async () => {
     suites = suites.filter((s) => dirs.has(s.dir));
   }
   if (process.platform === "win32") {
-    const skipped = suites.filter((s) => posixOnlySuites.has(s.dir)).map((s) => s.dir);
-    suites = suites
-      .filter((s) => !posixOnlySuites.has(s.dir))
-      .map((s) => ({ ...s, tests: s.tests.filter((t) => !posixOnly.has(t)) }));
-    console.log(
-      `On Windows, skipping POSIX-only suites (${[...skipped, ...posixOnly].join(", ")}).`,
-    );
+    suites = suites.map((s) => ({ ...s, tests: s.tests.filter((t) => !posixOnly.has(t)) }));
+    console.log(`On Windows, skipping POSIX-only suites (${[...posixOnly].join(", ")}).`);
   }
 
   let selected = new Set(suites.flatMap((s) => s.tests));

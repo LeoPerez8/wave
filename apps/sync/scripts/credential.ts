@@ -25,3 +25,10 @@ export const credential = (name: string, target = name): string | undefined => {
     return undefined;
   }
 };
+
+/** Local SQLite databases need neither a Turso token nor a credential helper. */
+export const databaseConfig = (url: string, lookup = credential) => {
+  if (/^file:/i.test(url) || url === ":memory:") return { url };
+  const authToken = lookup("TURSO_AUTH_TOKEN", "TURSO_DB_TOKEN");
+  return authToken === undefined ? { url } : { url, authToken };
+};
