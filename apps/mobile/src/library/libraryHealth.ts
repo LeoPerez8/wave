@@ -1,9 +1,9 @@
 /**
  * Library health (Settings › Library): Core's counts (`libraryHealth`) kept in memory with the
  * rows its lists show, the Leave as is marks, and the page's own state around the Fix Songs
- * runs it starts. Counting reads the index only (no network). It is redone after a scan, a
- * download and a Fix Songs run, off the tap path; on opening only when something else changed
- * the Library since. During a run, the songs it writes are read again on their own, so the
+ * runs it starts. Counting reads the index only (no network). It is redone after a scan that
+ * changed the Library, a download and a Fix Songs run, off the tap path; on opening only when
+ * something else changed the Library since. During a run, the songs it writes are read again on their own, so the
  * counts fall as it goes. The page and its lists draw from memory and open at once (#1599).
  */
 import {
@@ -328,6 +328,13 @@ const countWhenFree = (cause: HealthCountCause, due: () => boolean = () => true)
 /** Whether opening needs a count: nothing in memory yet, or the Library changed since. */
 const countDue = (): boolean => counting === null && (!counted || (stale && !scanning()));
 
+/**
+ * Whether a scan's end needs a count: the scan changed the Library (its changes left the count
+ * stale), or nothing is counted nor counting yet. A rescan that found every file as it was
+ * announces nothing, so the count from startup stands (#2436).
+ */
+const scanCountDue = (): boolean => stale || (!counted && counting === null);
+
 /** Downloads land in bursts: the count waits until they've been quiet this long. */
 const DOWNLOADS_QUIET_MS = 3000;
 let downloadsTimer: ReturnType<typeof setTimeout> | null = null;
@@ -382,14 +389,15 @@ const scanning = (): boolean => scanState.get().status === "scanning";
 let following = false;
 
 /**
- * Follows the Library from startup: counts after each scan, after downloads, after each Fix
- * Songs run (then says what it looked up or where it stopped), and once now unless a scan is
- * on its way to counting. Other edits leave the count stale until it's opened.
+ * Follows the Library from startup: counts after each scan that changed the Library, after
+ * downloads, after each Fix Songs run (then says what it looked up or where it stopped), and
+ * once now unless a scan is on its way to counting. Other edits leave the count stale until
+ * it's opened (or a scan ends).
  */
 export const followLibraryHealth = (): void => {
   if (following) return;
   following = true;
-  onScanFinished(() => void countWhenFree("scan"));
+  onScanFinished(() => void countWhenFree("scan", scanCountDue));
   onLibraryChange((change) => {
     switch (healthAfterChange(change, fixSongsRun.get().status === "running")) {
       case "count":
