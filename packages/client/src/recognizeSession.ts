@@ -10,6 +10,7 @@ import {
   type RecognizedSong,
   type RecognizeLookup,
   type RecognizeResolution,
+  type RecognizeResult,
   type RecognizeTrack,
   type YtSong,
   type RecognizeCard,
@@ -66,6 +67,11 @@ export interface RecognizeDeps<
   ) => Promise<RecognizeResolution<L, S>>;
   /** Writes one line to the app log: a warning for a failure, information otherwise. */
   readonly log: (level: "info" | "warn", line: string) => void;
+  /**
+   * The session ended on a match, once: what it resolved to, or null when its lookup was
+   * cancelled (Recognized songs keeps it). Never for a no match, a failure or a cancel.
+   */
+  readonly matched?: (song: RecognizedSong, result: RecognizeResult<L, S> | null) => void;
 }
 
 export interface RecognizeRun {
@@ -186,6 +192,7 @@ export const startRecognizeSession = <L extends RecognizeTrack, S extends YtSong
         })
         .then((resolution) => {
           if (completed) return;
+          deps.matched?.(outcome.song, resolution.result);
           show({ kind: "resolved", result: resolution.result });
           complete(outcome, resolution.lookup);
         });
@@ -317,6 +324,7 @@ export const startRecognizeSession = <L extends RecognizeTrack, S extends YtSong
     cancelRequested = true;
     if (finished && !completed && session.ended?.kind === "match") {
       lookupAbort.abort();
+      deps.matched?.(session.ended.song, null);
       complete(session.ended, "cancelled");
     } else step({ kind: "cancel" });
   };
