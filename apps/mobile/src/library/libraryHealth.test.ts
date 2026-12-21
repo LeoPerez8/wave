@@ -701,6 +701,16 @@ test("Music Videos counts the videos whose original was found, against the share
   assert.equal(counted.inOrder, 2);
 });
 
+test("Leave as Is keeps Music Videos' videos as worked out with the count", async () => {
+  const { health } = await load([video(1), video(2), file(3, { hasLyrics: false })]);
+  health.followLibraryHealth();
+  await settle();
+  const videos = ready(health).videos;
+  health.leaveAsIs("lyrics", [3]);
+  assert.equal(ready(health).videos, videos);
+  assert.deepEqual([...videos.keys()], [1, 2]);
+});
+
 test("Swap for the Original downloads each original, moves the history, then trashes the videos", async () => {
   const { edges, health } = await load([video(1), video(2), file(3)]);
   edges.landsAt = { audio1: "/music/original 1.m4a", audio2: "/music/original 2.m4a" };

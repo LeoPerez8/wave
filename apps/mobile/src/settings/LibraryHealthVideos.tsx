@@ -17,6 +17,7 @@ import {
   useVideoSwapRun,
 } from "@/library/libraryHealth";
 import { useLocalisation } from "@/localisation/localisation";
+import { useYtMusicEnabled } from "@/settings/ytMusic";
 
 import { SECTION_GAP, SettingsEditorScreen } from "./SettingsPage";
 
@@ -25,8 +26,8 @@ import { SECTION_GAP, SettingsEditorScreen } from "./SettingsPage";
  * search found. Each shows the video's length beside the original's (an intro or an outro the
  * album cut doesn't have) and Swap; Swap N for the Original at the bottom swaps them all. While
  * a swap runs, the line says how far it is, the video it is on downloads its original, the rest
- * are queued, swapped videos leave the list and the bottom button is Cancel. Swap needs the
- * network: offline it fades.
+ * are queued, swapped videos leave the list and the bottom button is Cancel. Swap downloads the
+ * original from YouTube Music: offline or with YT Music off it fades.
  */
 export function LibraryHealthVideos() {
   const { strings } = useLocalisation();
@@ -35,6 +36,8 @@ export function LibraryHealthVideos() {
   const count = useHealthCount();
   const run = useVideoSwapRun();
   const online = useHealthOnline();
+  const ytMusicOn = useYtMusicEnabled();
+  const canSwap = online && ytMusicOn;
   const insets = useSafeAreaInsets();
   useEffect(() => void ensureLibraryHealth(), []);
   const ready = count.status === "ready" ? count : null;
@@ -86,7 +89,7 @@ export function LibraryHealthVideos() {
                 <TextButton
                   label={v.swap}
                   accessibilityLabel={v.swapFor(file.title)}
-                  disabled={!online}
+                  disabled={!canSwap}
                   onPress={() => void swapForOriginal([id])}
                 />
               )}
@@ -108,7 +111,7 @@ export function LibraryHealthVideos() {
             variant="pill"
             className="items-center"
             label={running ? h.cancel : v.swapAll(rows.length)}
-            disabled={!running && !online}
+            disabled={!running && !canSwap}
             onPress={() =>
               running ? cancelVideoSwap() : void swapForOriginal(rows.map((row) => row.id))
             }
