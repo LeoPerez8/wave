@@ -114,6 +114,10 @@ const historyEntry = (
   language: AppLanguage,
 ): SongListEntry => {
   const { snapshot, song } = play;
+  const cover = {
+    videoId: play.videoId ?? (play.songId == null ? undefined : snapshotSongVideoId(play.songId)),
+    album: snapshot.album,
+  };
   return {
     source: {
       kind: "history",
@@ -123,8 +127,7 @@ const historyEntry = (
         snapshot.title === UNKNOWN_SONG_TITLE
           ? catalogueOf(language).listeningHistory.unknownSong
           : snapshot.title,
-      videoId: play.videoId,
-      album: snapshot.album,
+      ...cover,
       artist: snapshot.artist,
       durationMs: song?.durationMs ?? null,
       explicit: song?.explicit ?? false,

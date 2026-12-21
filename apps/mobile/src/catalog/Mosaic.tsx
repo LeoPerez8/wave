@@ -1,7 +1,6 @@
 import { View } from "react-native";
 
 import { artworkUri } from "@wave/client/artworkUri";
-import { useYtMusicEnabled } from "@/settings/ytMusic";
 
 import { Artwork } from "./Artwork";
 
@@ -16,20 +15,24 @@ type Props = {
   radius?: number | undefined;
 };
 
-/** Local artwork stays available while YT Music is off; remote covers follow its switch. */
-const uri = (path: string | undefined, ytMusic: boolean): string | undefined =>
-  path !== undefined && (!/^https?:/i.test(path) || ytMusic)
-    ? artworkUri(path, "original")
-    : undefined;
+/** Keep the address as a local lookup key even when YT Music is off. */
+const uri = (path: string | undefined) => artworkUri(path, "original");
 
 /**
  * A playlist's artwork: four album covers in a 2×2 square, butted together
  * with no gutter or frame, or a single cover when there are fewer than four.
  */
 export function Mosaic({ paths, size, radius }: Props) {
-  const ytMusic = useYtMusicEnabled();
   if (paths.length < 4)
-    return <Artwork uri={uri(paths[0], ytMusic)} size={size} radius={radius} sharp />;
+    return (
+      <Artwork
+        identity={{ title: "", artist: "" }}
+        uri={uri(paths[0])}
+        size={size}
+        radius={radius}
+        sharp
+      />
+    );
   const half = size / 2;
   return (
     <View
@@ -38,7 +41,13 @@ export function Mosaic({ paths, size, radius }: Props) {
       style={{ width: size, height: size, borderRadius: radius }}
     >
       {paths.slice(0, 4).map((path) => (
-        <Artwork key={path} uri={uri(path, ytMusic)} size={half} sharp />
+        <Artwork
+          identity={{ title: "", artist: "" }}
+          key={path}
+          uri={uri(path)}
+          size={half}
+          sharp
+        />
       ))}
     </View>
   );
