@@ -1,5 +1,6 @@
 package expo.modules.wavenative.player
 
+import expo.modules.wavenative.normalize.BeatEdge
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -37,6 +38,9 @@ class CrossfadeTest {
     var sounding = true
     var level = 1f
     var wanted = true
+    override var output: OutputStamp? = OutputStamp(1, 0)
+    var rate = 1f
+    override fun adjustSpeed(speed: Float) { rate = speed }
 
     override val isPlaying get() = sounding && wanted
 
@@ -81,9 +85,14 @@ class CrossfadeTest {
       beatRequests++
     }
 
-    override fun openNext(): CrossfadeDeck {
+    var tail: BeatEdge? = null
+    var head: BeatEdge? = null
+    override fun transition(duration: Long, beats: Int) =
+      smartTransition(currentDisc, nextDisc, duration, beats, tail, head)
+    override fun openNext(fromMs: Long): CrossfadeDeck {
       opened += nextKey
       return Deck().apply {
+        positionMs = fromMs
         ready = nextReady
         wanted = false
       }.also { second = it }
@@ -197,6 +206,113 @@ class CrossfadeTest {
       fade.tick()
       assertEquals(!cancel, service.main.wanted)
     }
+  }
+
+  private fun measured() = Service().apply {
+    tail = BeatEdge(179600.0, 179000.0, 400.0, .89)
+    head = BeatEdge(2400.0, 2450.0, 410.0, .82)
+  }
+
+  @Test fun measuredJoinPrerollsMutedCorrectsOnlyRecoverablePhaseAndFadesFromTheAttack() {
+    val service = measured()
+    val fade = crossfade(service).apply { smartBeats = -2 }
+    fade.moved("a")
+    fade.playTo(service, 160000)
+    val second = service.second!!
+    assertEquals(400L, second.positionMs)
+    fade.playTo(service, 176550)
+    assertTrue(second.wanted)
+    assertEquals(0f, second.level)
+    second.output = OutputStamp(1, 470)
+    fade.playTo(service, 177050)
+    assertEquals(1.02f, second.rate, .0001f)
+    second.output = OutputStamp(1, 2045)
+    second.positionMs = 2445
+    fade.playTo(service, 178600)
+    assertEquals(1f, second.rate)
+    assertSame(second, service.main)
+    second.positionMs = 2845
+    service.second!!.positionMs = 179000
+    fade.tick()
+    assertEquals(.707f, second.level, .01f)
+    second.positionMs = 3245
+    service.second!!.positionMs = 179400
+    fade.tick()
+    assertNull(service.second)
+    val line = CrossfadeLog.line(service.outcomes.single(), null, null)
+    assertTrue(line, line.contains("beat join (-2") && line.contains("start error +5 ms"))
+  }
+
+  @Test fun unreliableOrVeryLateStartsReplaceTheMutedDeckWithPlainPlayback() {
+    for (stamp in listOf(null, OutputStamp(1, 250), OutputStamp(2, 500))) {
+      val service = measured()
+      val fade = crossfade(service).apply { smartBeats = -2 }
+      fade.moved("a")
+      fade.playTo(service, 160000)
+      val first = service.second!!
+      fade.playTo(service, 176550)
+      first.output = stamp
+      fade.playTo(service, 177050)
+      assertEquals(1f, first.rate)
+      assertTrue(first !== service.second)
+      assertEquals(2400L, service.second!!.positionMs)
+      fade.playTo(service, 178600)
+      assertEquals(1, service.promoted)
+    }
+  }
+
+  @Test fun positiveJoinSilencesBothPlayersUntilThePlannedBeatEvenPastFileEnd() {
+    val service = measured()
+    val fade = crossfade(service).apply { smartBeats = 2 }
+    fade.moved("a")
+    fade.playTo(service, 160000)
+    val second = service.second!!
+    fade.playTo(service, 178150)
+    second.output = OutputStamp(1, 1250)
+    fade.playTo(service, 179400)
+    assertEquals(0f, service.main.level)
+    assertEquals(0f, second.level)
+    assertTrue(service.pauseAtEnd)
+    service.pause()
+    fade.pausedAtEnd()
+    service.nowMs = 200
+    second.output = OutputStamp(1, 2050)
+    second.positionMs = 2450
+    fade.tick()
+    assertSame(second, service.main)
+    assertEquals(1f, second.level)
+    assertNull(service.second)
+    assertFalse(service.pauseAtEnd)
+  }
+
+  @Test fun directStartReportsTheFirstPresentationTimeInsteadOfThePlayCommand() {
+    val service = measured().apply { head = BeatEdge(0.0, 0.0, 410.0, .82) }
+    val fade = crossfade(service).apply { smartBeats = 0 }
+    fade.moved("a")
+    fade.playTo(service, 160000)
+    val incoming = service.second!!
+    incoming.output = null
+    fade.playTo(service, 179400)
+    assertSame(incoming, service.main)
+    assertEquals(1f, incoming.level)
+    assertTrue(service.outcomes.isEmpty())
+    service.nowMs = 100
+    incoming.output = OutputStamp(1, 86)
+    fade.tick()
+    assertTrue(CrossfadeLog.line(service.outcomes.single(), null, null).contains("start error +14 ms"))
+  }
+
+  @Test fun lateWakeAfterMutedPrerollNeverOpensOnAnAlreadyMissedAttack() {
+    val service = measured()
+    val fade = crossfade(service).apply { smartBeats = 0 }
+    fade.moved("a")
+    fade.playTo(service, 160000)
+    fade.playTo(service, 177350)
+    val incoming = service.second!!
+    incoming.output = OutputStamp(1, 2160)
+    fade.playTo(service, 179510)
+    assertTrue(incoming !== service.second)
+    assertEquals(0, service.promoted)
   }
 
   private fun crossfade(service: Service, overlapMs: Long = 5000) =

@@ -47,6 +47,8 @@ internal object BeatWindows {
   private fun path(item: MediaItem?) =
     item?.localConfiguration?.uri?.takeIf { it.scheme == "file" }?.path
 
+  fun matches(a: MediaItem?, b: MediaItem) = path(a) == outgoing && path(b) == incoming
+
   @Synchronized fun clear() {
     generation++
     outgoing = null
