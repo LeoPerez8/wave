@@ -11,6 +11,7 @@ import { afterFirstSettled } from "@/lib/backgroundWork";
 import { onSyncedSettingChange } from "@/lib/persistedSetting";
 import { LOOKS_KEY, onLookChange } from "@/settings/lookChanges";
 import { startBackgroundFill } from "@/library/backgroundFill";
+import { startOriginalSearch } from "@/library/originalSearch";
 import { LibraryStore } from "@/library/LibraryStore";
 
 import { appRuntime } from "@/library/runtime";
@@ -122,6 +123,9 @@ export const startServices = (by: ServicesStarter): void => {
   // It reads every playlist's unsearched songs: in the app, after the first screen.
   if (by === "app") afterFirstSettled("backgroundFill", startBackgroundFill);
   else startBackgroundFill();
+  // It reads every playlist's music videos and searches after the fill: after the first screen.
+  if (by === "app") afterFirstSettled("originalSearch", startOriginalSearch);
+  else startOriginalSearch();
   // It reads Library songs and streamed playlist entries: in the app, after the first screen.
   if (by === "app") afterFirstSettled("releaseDates", startReleaseDates);
   else startReleaseDates();

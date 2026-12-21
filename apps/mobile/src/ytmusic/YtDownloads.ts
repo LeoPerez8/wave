@@ -12,6 +12,7 @@ import {
   starOnlyDownloadsToCancel,
   downloadFailureAnswer,
   downloadJobKind,
+  downloadedVideoType,
   downloadTagWriteOrigin,
   downloadFailurePlan,
   downloadSource,
@@ -58,6 +59,7 @@ import {
   ytPlaylistDownload,
   ytSongsDownload,
   type DownloadFailurePlan,
+  type VideoType,
   type DownloadOrigin,
   type DownloadSource,
   type FailedDownload,
@@ -534,7 +536,7 @@ const downloadLibraryVersion = (): string => `${libraryVersion.get()}:${landedCo
 /**
  * Transactional upsert preserves ids, favorites, playlists and history on
  * repeated delivery. A song downloaded from YouTube Music keeps its
- * [videoId] on its Track. A missing song's
+ * [video] on its Track, its id and kind. A missing song's
  * download fills in its Track ([fills]), so its places, star and plays stay.
  * Any download of a liked song a favorite without a file waits for stars it
  * (`saveBatch` settles it). The song lands with the run's others
@@ -542,7 +544,7 @@ const downloadLibraryVersion = (): string => `${libraryVersion.get()}:${landedCo
  */
 const importDownload = (
   saved: NativeSavedDownload,
-  videoId: string | null,
+  video: DownloadedVideo,
   fills: number | null = null,
   last = false,
 ) =>
@@ -557,7 +559,7 @@ const importDownload = (
     const keyed = yield* store.playlistEntriesKeyed.pipe(Effect.orElseSucceed(() => false));
     const { starred, trackIds } = yield* store
       .saveBatch(
-        [{ ...toIndexedTrack(saved.track), videoId, ...(fills === null ? {} : { fills }) }],
+        [{ ...toIndexedTrack(saved.track), ...video, ...(fills === null ? {} : { fills }) }],
         saved.artwork === null ? [] : [toIndexedArtwork(saved.artwork)],
         [],
         { linkEntries: keyed },
@@ -578,13 +580,13 @@ const importDownload = (
  * `replaceTrackFile`): the same Track id, favorites, plays, playlist entries and recording key.
  * Only then is the old file deleted (recorded with the swap: `finishFileDeletions`), unless the
  * new one took its very path. A Track removed
- * meanwhile takes its new file with it. YouTube Music's copy carries its [videoId]. The Track
+ * meanwhile takes its new file with it. YouTube Music's copy carries its [video]. The Track
  * lands as an import does (`songsLanded`).
  */
 const importQualityReplacement = (
   saved: NativeSavedDownload,
   trackId: number,
-  videoId: string | null = null,
+  video: DownloadedVideo,
   last = false,
 ) =>
   Effect.gen(function* () {
@@ -594,7 +596,7 @@ const importQualityReplacement = (
     const replaced = yield* store
       .replaceTrackFile(
         trackId,
-        { ...toIndexedTrack(saved.track), ...(videoId === null ? {} : { videoId }) },
+        { ...toIndexedTrack(saved.track), ...(video.videoId === null ? {} : video) },
         saved.artwork === null ? [] : [toIndexedArtwork(saved.artwork)],
       )
       .pipe(Effect.mapError(libraryFailure));
@@ -616,6 +618,28 @@ const importQualityReplacement = (
   });
 
 const downloads = makeExternalStore<YtDownloads<NativeYtSong>>(YT_DOWNLOADS_NONE);
+
+/** The video a download saved, and its kind: what its Track keeps (`IndexedTrack.videoType`). */
+interface DownloadedVideo {
+  readonly videoId: string | null;
+  readonly videoType: VideoType | null;
+}
+
+/**
+ * [claim]'s video [videoId] with its kind, as YouTube said of the video it served (the audio's
+ * `videoType`) or the song lists it (Core's `downloadedVideoType`).
+ */
+const downloadedVideo = (
+  claim: NativeDownloadDecision,
+  videoId: string | null,
+): DownloadedVideo => ({
+  videoId,
+  videoType: downloadedVideoType(
+    videoId,
+    claim.song,
+    claim.audio !== undefined && "videoType" in claim.audio ? claim.audio.videoType : null,
+  ),
+});
 
 /** Re-reads folder policy so a publication never lands outside the current Library folders. */
 const publicationTarget = (claim: NativeDownloadDecision) =>
@@ -723,7 +747,10 @@ const answer = (claim: NativeDownloadDecision) =>
         const job = downloadJobKind(claim.id);
         const last = lastOfRun(claim.id);
         if (job.kind === "quality") {
-          const video = claim.source === "youtube" ? (claim.video ?? null) : null;
+          const video = downloadedVideo(
+            claim,
+            claim.source === "youtube" ? (claim.video ?? null) : null,
+          );
           return { path: yield* importQualityReplacement(claim.saved, job.trackId, video, last) };
         }
         // A missing song's job is named after its Track, an unsearched song's after what Spotify
@@ -734,7 +761,12 @@ const answer = (claim: NativeDownloadDecision) =>
           claim.source !== "youtube"
             ? null
             : (claim.video ?? (ownVideo ? claim.song.videoId : null));
-        const path = yield* importDownload(claim.saved, videoId, fills, last);
+        const path = yield* importDownload(
+          claim.saved,
+          downloadedVideo(claim, videoId),
+          fills,
+          last,
+        );
         // The file carries the song's lyrics now: what the Lyrics view saved for it isn't needed.
         yield* forgetLyricsSavedFor(claim);
         return { path };
@@ -1183,6 +1215,42 @@ export const downloadYtSong = (song: NativeYtSong): void => {
     })
     .catch(() => undefined);
 };
+
+/** How long a download asked for may take to show in the journal before it counts as not started. */
+const START_WAIT_MS = 60_000;
+
+/**
+ * Downloads [song] from YouTube Music's audio track (Library Health's swap, #2478), as every
+ * download does, and waits for it to land: the path the Library holds it
+ * at once imported, or null when it failed, was cancelled or never started.
+ */
+export const downloadYtSongAndWait = (song: NativeYtSong): Promise<string | null> =>
+  new Promise((resolve) => {
+    // A job of [song] the journal already held (an old one, done or failed) doesn't answer:
+    // only the one this asks for, seen on its way first.
+    let seen = false;
+    let stop: (() => void) | null = null;
+    const end = (path: string | null): void => {
+      clearTimeout(timer);
+      stop?.();
+      resolve(path);
+    };
+    const check = (): void => {
+      const status = ytDownloadStatus(downloads.get(), song.videoId);
+      if (status === null || status.kind === "failed") {
+        if (seen) end(null);
+      } else if (status.kind === "done") {
+        if (seen) end(status.path);
+      } else seen = true;
+    };
+    const timer = setTimeout(() => {
+      if (seen) return;
+      const status = ytDownloadStatus(downloads.get(), song.videoId);
+      end(status?.kind === "done" ? status.path : null);
+    }, START_WAIT_MS);
+    stop = downloads.subscribe(check);
+    downloadYtSong(song);
+  });
 
 export const cancelYtDownload = (videoId: string): void => {
   void WaveDownloads.cancelJob(videoId)

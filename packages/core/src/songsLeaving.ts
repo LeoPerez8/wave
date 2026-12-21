@@ -9,6 +9,7 @@
  */
 
 import { UNKNOWN_ALBUM } from "./library.ts";
+import { ytMusicVideoType, type VideoType } from "./musicVideoSwap.ts";
 import type { UnsearchedEntry } from "./playlistEntries.ts";
 import type { SyncRow } from "./sync.ts";
 import type { SyncFavorite, SyncPlaylistEntry, SyncSong } from "./syncWire.ts";
@@ -118,6 +119,8 @@ export interface LeavingSong {
   readonly album: string;
   readonly durationMs: number;
   readonly explicit: boolean;
+  /** What kind of video [videoId] is (the Track's `video_type`), when known. */
+  readonly videoType?: VideoType | null;
 }
 
 /**
@@ -126,7 +129,8 @@ export interface LeavingSong {
  * file): the entry a song without a file is, in the same place. A song
  * downloaded from YouTube Music becomes a YT Music entry of its video, which
  * streams; any other an unsearched entry, which Wave searches on YouTube
- * Music as it does a Spotify import's. Neither knows a cover.
+ * Music as it does a Spotify import's. Neither knows a cover. The YT Music entry keeps the
+ * video's kind, so an entry left holding a music video still swaps for its original.
  */
 export const leavingSongEntry = (
   song: LeavingSong,
@@ -140,5 +144,13 @@ export const leavingSongEntry = (
   };
   return song.videoId === null
     ? { source: "unsearched", song: listed }
-    : { source: "stream", song: { videoId: song.videoId, ...listed, explicit: song.explicit } };
+    : {
+        source: "stream",
+        song: {
+          videoId: song.videoId,
+          ...listed,
+          explicit: song.explicit,
+          ...(song.videoType == null ? {} : { videoType: ytMusicVideoType(song.videoType) }),
+        },
+      };
 };

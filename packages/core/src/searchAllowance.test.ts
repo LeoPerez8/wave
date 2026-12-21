@@ -118,6 +118,19 @@ describe("the YouTube Music search allowance", () => {
     assert.match(searchFailedLine("newReleases", "ABBA Voyage", "failed"), /New releases check/);
   });
 
+  test("the search for music videos' originals goes after the fill, within the fill's 800", () => {
+    let allowance: SearchAllowance = spent(798);
+    allowance = searchTurnWanted(allowance, { id: 1, asker: "originals" }, 1000);
+    allowance = searchTurnWanted(allowance, { id: 2, asker: "fill" }, 1000);
+    allowance = searchTurnWanted(allowance, { id: 3, asker: "originals" }, 1000);
+    allowance = searchTurnWanted(allowance, { id: 4, asker: "discover" }, 1000);
+    const first = searchTurns(allowance, 1000);
+    assert.deepEqual(first.go, [4, 2], "a Discover mix, then the fill, and the window holds 800");
+    const playing = searchTurnWanted(first.allowance, { id: 5, asker: "playing" }, 2000);
+    assert.deepEqual(searchTurns(playing, 2000).go, [5]);
+    assert.match(searchFailedLine("originals", "Toxicity", "failed"), /originals/);
+  });
+
   test("a search given up while it waits leaves the line and spends nothing", () => {
     let allowance = spent(SEARCH_ALLOWANCE);
     allowance = searchTurnWanted(allowance, { id: 1, asker: "discover" }, 10);

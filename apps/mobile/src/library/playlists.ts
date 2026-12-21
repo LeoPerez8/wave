@@ -317,6 +317,26 @@ export const removePlaylistEntry = (place: PlaylistPlace): void => {
   );
 };
 
+/**
+ * Takes each of [removals]' entries out of its playlist, to its Graveyard as Remove from Playlist
+ * does, with no toast of its own (Library Health's Keep One says its own); how many went.
+ */
+export const removeEntriesQuietly = async (
+  removals: readonly { readonly playlistId: number; readonly ids: readonly number[] }[],
+): Promise<number> => {
+  let removed = 0;
+  for (const { playlistId, ids } of removals) {
+    const removal = await edit((store) => store.removePlaylistItems(playlistId, ids), playlistId);
+    removed += removal.entries.length;
+    markQueuedPlaylistItems(
+      playlistId,
+      removal.entries.map((entry) => entry.itemId),
+      true,
+    );
+  }
+  return removed;
+};
+
 /** Removes these entries (not every copy of their songs) from the playlist. */
 export const removePlaylistItems = (
   playlistId: number,

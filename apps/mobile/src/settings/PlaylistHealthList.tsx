@@ -1,0 +1,308 @@
+import { formatStorageSize, joinArtists } from "@wave/core";
+import { useEffect, type ReactNode } from "react";
+import { ScrollView, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+
+import { CELL, grid } from "@/catalog/grid";
+import { Hairline } from "@/catalog/Hairline";
+import { Text } from "@/components/Text";
+import { TextButton } from "@/components/TextButton";
+import { useScreenContent } from "@/lib/screenTiming";
+import { ensureEntrySwaps, undoEntrySwapOf, useEntrySwaps } from "@/library/entrySwaps";
+import { useHealthOnline } from "@/library/libraryHealth";
+import {
+  downloadPlaylists,
+  ensurePlaylistHealth,
+  findOtherVersions,
+  keepOne,
+  playlistHealthFiles,
+  removeEntry,
+  searchEntriesAgain,
+  usePlaylistHealth,
+  type PlaylistHealthState,
+} from "@/library/playlistHealth";
+import { useLocalisation } from "@/localisation/localisation";
+import { useYtMusicEnabled } from "@/settings/ytMusic";
+
+import { SECTION_GAP, SettingsEditorScreen } from "./SettingsPage";
+
+/** A Playlists row's list, or the entries swapped on their own. */
+export type PlaylistList = "not-found" | "unavailable" | "repeated" | "online-only" | "swapped";
+
+/** The lists, by their route. */
+export const PLAYLIST_LISTS: readonly PlaylistList[] = [
+  "not-found",
+  "unavailable",
+  "repeated",
+  "online-only",
+  "swapped",
+];
+
+type Strings = ReturnType<typeof useLocalisation>["strings"];
+
+/** What a list draws: its rows, and the button fixed at its bottom (null: none). */
+interface ListBody {
+  readonly body: ReactNode;
+  readonly bottom: ReactNode;
+}
+
+/**
+ * A Playlists row's list, drawn from memory (#1599). Not Found: each entry with Remove, Search N
+ * Again on top. Unavailable: each entry, Find N on top. Repeated: each song held twice with Keep
+ * One, Keep One in All at the bottom. Only Play Online: each playlist with its count, size and
+ * Download, Download All at the bottom. Swapped for You: each swap with Undo. Offline (or with
+ * YT Music off) Search, Find and Download fade; Remove, Keep One and Undo work.
+ */
+export function PlaylistHealthList({ list }: { list: PlaylistList }) {
+  const { strings, language } = useLocalisation();
+  const h = strings.libraryHealth;
+  const p = h.playlists;
+  const state = usePlaylistHealth();
+  const online = useHealthOnline();
+  const ytMusicOn = useYtMusicEnabled();
+  const insets = useSafeAreaInsets();
+  useEffect(() => {
+    if (list === "swapped") ensureEntrySwaps();
+    else ensurePlaylistHealth();
+  }, [list]);
+  useScreenContent(list === "swapped" || state.status === "ready");
+  const title =
+    list === "swapped"
+      ? h.swapped.title
+      : p.problems[
+          list === "not-found" ? "notFound" : list === "online-only" ? "onlineOnly" : list
+        ];
+  const size = (bytes: number) => formatStorageSize(bytes, language);
+  const network = { search: online && ytMusicOn, download: online };
+
+  const { body, bottom }: ListBody =
+    list === "swapped"
+      ? { body: <SwappedRows strings={strings} />, bottom: null }
+      : listBody(list, state, strings, size, network);
+
+  return (
+    <SettingsEditorScreen title={title}>
+      <ScrollView
+        className="flex-1"
+        contentContainerStyle={{ paddingHorizontal: grid.margin, paddingBottom: SECTION_GAP }}
+      >
+        {body}
+        <Hairline />
+      </ScrollView>
+      {bottom !== null && (
+        <View
+          className="bg-background"
+          style={{
+            paddingHorizontal: grid.margin,
+            paddingTop: CELL,
+            paddingBottom: insets.bottom + CELL * 2,
+          }}
+        >
+          {bottom}
+        </View>
+      )}
+    </SettingsEditorScreen>
+  );
+}
+
+/** A Playlists list's rows and bottom button, from the count in memory. */
+const listBody = (
+  list: Exclude<PlaylistList, "swapped">,
+  state: PlaylistHealthState,
+  strings: Strings,
+  size: (bytes: number) => string,
+  network: { readonly search: boolean; readonly download: boolean },
+): ListBody => {
+  const p = strings.libraryHealth.playlists;
+  if (state.status !== "ready") return { body: null, bottom: null };
+  const { health } = state;
+  switch (list) {
+    case "not-found":
+    case "unavailable": {
+      const notFound = list === "not-found";
+      const items = playlistHealthFiles(
+        state,
+        notFound ? health.ids.notFound : health.ids.unavailable,
+      );
+      const ids = items.map((item) => item.id);
+      return {
+        body: (
+          <>
+            <Head line={(notFound ? p.listLine.notFound : p.listLine.unavailable)(items.length)}>
+              {items.length > 0 && (
+                <TextButton
+                  label={(notFound ? p.searchAllAgain : p.findAll)(items.length)}
+                  disabled={!network.search}
+                  onPress={() => (notFound ? searchEntriesAgain(ids) : findOtherVersions(ids))}
+                />
+              )}
+            </Head>
+            {items.map((item) => (
+              <EntryRow
+                key={item.id}
+                title={item.title}
+                line={p.entryLine(item.artist, item.playlistName)}
+                {...(notFound && {
+                  action: p.remove,
+                  actionLabel: p.removeFor(item.title, item.playlistName),
+                  onAction: () => removeEntry(item.id),
+                })}
+              />
+            ))}
+          </>
+        ),
+        bottom: null,
+      };
+    }
+    case "repeated": {
+      const groups = health.repeated;
+      return {
+        body: (
+          <>
+            <Head line={p.listLine.repeated(groups.length)} />
+            {groups.map((group) => {
+              const item = state.byId.get(group.ids[0] ?? -1);
+              if (item === undefined) return null;
+              return (
+                <EntryRow
+                  key={item.id}
+                  title={item.title}
+                  line={`${item.artist} · ${p.repeatedLine(group.ids.length, item.playlistName)}`}
+                  action={p.keepOne}
+                  actionLabel={p.keepOneFor(item.title, item.playlistName)}
+                  onAction={() => keepOne([group])}
+                />
+              );
+            })}
+          </>
+        ),
+        bottom:
+          groups.length > 0 ? (
+            <TextButton
+              variant="pill"
+              className="items-center"
+              label={p.keepOneInAll}
+              onPress={() => keepOne(groups)}
+            />
+          ) : null,
+      };
+    }
+    case "online-only": {
+      const playlists = state.onlineOnly;
+      return {
+        body: (
+          <>
+            <Head line={p.listLine.onlineOnly(health.ids.onlineOnly.length, playlists.length)} />
+            {playlists.map((row) => {
+              const name = state.byId.get(row.ids[0] ?? -1)?.playlistName ?? "";
+              return (
+                <EntryRow
+                  key={row.playlistId}
+                  title={name}
+                  line={p.playlistLine(row.ids.length, size(row.bytes))}
+                  action={p.actions.download}
+                  actionLabel={p.downloadFor(name)}
+                  disabled={!network.download}
+                  onAction={() => downloadPlaylists([row.playlistId])}
+                />
+              );
+            })}
+          </>
+        ),
+        bottom:
+          playlists.length > 0 ? (
+            <TextButton
+              variant="pill"
+              className="items-center"
+              label={p.downloadAll(size(health.onlineOnlyBytes))}
+              disabled={!network.download}
+              onPress={() => downloadPlaylists(playlists.map((row) => row.playlistId))}
+            />
+          ) : null,
+      };
+    }
+  }
+};
+
+/**
+ * Swapped for You: how many playlist entries swapped their music video for the original on their
+ * own, a note on what that means, then each swap, newest first, with its artist, its playlist
+ * and Undo. Undo works offline: it writes the entry only.
+ */
+function SwappedRows({ strings }: { strings: Strings }) {
+  const h = strings.libraryHealth;
+  const swaps = useEntrySwaps();
+  return (
+    <>
+      <Head line={h.swapped.count(swaps.length)} />
+      <Text variant="footnote" tone="secondary" style={{ paddingBottom: CELL * 2 }}>
+        {h.swapped.note}
+      </Text>
+      {swaps.map((swap) => (
+        <EntryRow
+          key={swap.entry}
+          title={swap.original.title}
+          line={h.swapped.line(joinArtists(swap.original.artists), swap.playlistName)}
+          action={h.undo}
+          actionLabel={h.swapped.undoFor(swap.original.title)}
+          onAction={() => undoEntrySwapOf(swap.entry)}
+        />
+      ))}
+    </>
+  );
+}
+
+/** A list's line under its title, and the button acting on all of it. */
+function Head({ line, children }: { line: string; children?: ReactNode }) {
+  return (
+    <View style={{ paddingBottom: CELL }}>
+      <Text variant="body" tone="secondary">
+        {line}
+      </Text>
+      {children !== undefined && children !== false && (
+        <View className="items-start">{children}</View>
+      )}
+    </View>
+  );
+}
+
+/** One entry (or playlist): its title over its line, and its own button. */
+function EntryRow({
+  title,
+  line,
+  action,
+  actionLabel,
+  disabled,
+  onAction,
+}: {
+  title: string;
+  line: string;
+  action?: string;
+  actionLabel?: string;
+  disabled?: boolean;
+  onAction?: () => void;
+}) {
+  return (
+    <View>
+      <Hairline />
+      <View className="flex-row items-center py-2" style={{ minHeight: grid.row, gap: CELL }}>
+        <View className="flex-1" accessible>
+          <Text numberOfLines={1} variant="body" weight={500}>
+            {title}
+          </Text>
+          <Text numberOfLines={2} variant="footnote" tone="secondary">
+            {line}
+          </Text>
+        </View>
+        {action !== undefined && onAction !== undefined && (
+          <TextButton
+            label={action}
+            accessibilityLabel={actionLabel}
+            disabled={disabled}
+            onPress={onAction}
+          />
+        )}
+      </View>
+    </View>
+  );
+}

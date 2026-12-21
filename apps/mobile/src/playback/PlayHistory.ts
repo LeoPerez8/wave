@@ -19,6 +19,7 @@ import * as Layer from "effect/Layer";
 import { AppState } from "react-native";
 
 import { makeExternalStore } from "@wave/client/externalStore";
+import { videoGone, videoStreamed } from "@/library/goneVideos";
 import { publishLibraryChange } from "@/library/libraryChanges";
 import { LibraryStore } from "@/library/LibraryStore";
 import { withSyncLibraryReads } from "@/library/syncLibraryReads";
@@ -236,6 +237,8 @@ export const layer = Layer.effectDiscard(
             next.delete(ref.videoId);
             return next;
           });
+        // A video marked gone that plays after all loses the mark (a Set lookup otherwise).
+        if (ref?.kind === "yt") videoStreamed(ref.videoId);
       }
       // The track only matters when a play may open: none is, or the entry changed.
       const noTrackNeeded = key === null || tracker.play?.key === key;
@@ -266,6 +269,8 @@ export const layer = Layer.effectDiscard(
       const ref = parseTrackId(trackFor(event.itemId)?.trackId ?? "");
       if (ref?.kind === "yt" && !unavailableStreamedVideos.get().has(ref.videoId))
         unavailableStreamedVideos.update((videos) => new Set([...videos, ref.videoId]));
+      // YouTube said the video is unavailable: Library Health lists its entries (#2482).
+      if (ref?.kind === "yt") videoGone(ref.videoId);
     });
 
     yield* player.onItemTransition((event) =>

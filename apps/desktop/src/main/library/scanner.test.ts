@@ -208,12 +208,12 @@ test("a downloaded file joins the Library at once, with its video and its lyrics
     const path = join(music, "Elis Regina", "01 Águas de Março.m4a");
     await writeFile(path, "music");
     const before = scanner.status().revision;
-    await scanner.importFile(path, { videoId: "abcdefghijk", fills: null });
+    await scanner.importFile(path, { videoId: "abcdefghijk", videoType: "omv", fills: null });
     const row = db
-      .select({ videoId: tracks.videoId, hasLyrics: tracks.hasLyrics })
+      .select({ videoId: tracks.videoId, videoType: tracks.videoType, hasLyrics: tracks.hasLyrics })
       .from(tracks)
       .all();
-    assert.deepEqual(row, [{ videoId: "abcdefghijk", hasLyrics: true }]);
+    assert.deepEqual(row, [{ videoId: "abcdefghijk", videoType: "omv", hasLyrics: true }]);
     assert.ok(scanner.status().revision > before);
     assert.equal(selectLyricsCandidates(db, "fim do caminho").length, 1, "Search finds its lyrics");
     // The next scan finds it unchanged.
