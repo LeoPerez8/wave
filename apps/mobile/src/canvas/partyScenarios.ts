@@ -64,7 +64,7 @@ const seedParty = async ({
 }): Promise<void> => {
   await setNetwork({ kind: "wifi", name: "Casa", address: "192.168.0.12" });
   const { startParty, partyState, receivePartyRequest } = await import("@/party/party");
-  const { playNext } = await import("@/playback/actions");
+  const { queuePartySong } = await import("@/playback/actions");
   startParty(
     { kind: "wifi", name: "Casa", address: "192.168.0.12" },
     "m5WQ8sbK3dTq0LxZ7fPa2w",
@@ -81,13 +81,16 @@ const seedParty = async ({
     receivePartyRequest({
       id: `request-${song.id}`,
       trackId: String(song.id),
+      at: Date.now(),
+      token: String(song.id),
+      plusOnes: Array.from({ length: who.more }, (_, i) => String(i)),
       title: song.title,
       credit: song.artist,
       // The third arrives from YT Music's results, as when YT Music is on.
       source: index === 2 ? "ytMusic" : "library",
       artwork: song.artworkPath,
       ...who,
-      queue: () => playNext([song]),
+      queue: (at) => queuePartySong(String(song.id), at),
     });
   });
   const { queueState } = await import("@/playback/Queue");
@@ -217,7 +220,7 @@ export const PARTY_SCENARIOS: readonly CanvasScenario[] = [
   ),
   pt(
     "party-queue",
-    "The Queue during a party: Requests · 3 waiting over Up Next with ✕ and ✓, one from YT Music, one asked by Caio +2; approved songs show their guest.",
+    "The Queue during a party: Requests · 3 waiting over Up Next with a check and two swipe directions, one from YT Music, one asked by Caio +2; approved songs show their guest.",
     withParty({ waiting: 3, approved: 3, qrShown: false }, queue),
   ),
   pt(

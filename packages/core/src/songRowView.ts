@@ -55,6 +55,7 @@ export type SongRowSource = (
        * Who added the song, an Up Next song of a collaborative playlist (Core's
        * `queueEntryAdder`): the spoken label ends with it.
        */
+      readonly requestedBy?: string;
       readonly addedBy?: string | undefined;
       /**
        * Whose orbits an Up Next song of a DJ Jam came from (Core's `jamEntryAdder`; null for
@@ -522,7 +523,9 @@ export const songRowView = (source: SongListRowSource, state: SongRowState = {})
         // a DJ Jam's song ends it with whose orbits it came from.
         source.fromOrbits !== undefined && source.fromOrbits.length > 0
         ? `${queueSpoken}, ${catalogueOf(language).playbackText.fromOrbits(source.fromOrbits)}`
-        : spokenWithAdder(queueSpoken, source.addedBy, language)
+        : source.requestedBy
+          ? `${queueSpoken}, ${catalogueOf(language).party.requestedSong(source.requestedBy)}`
+          : spokenWithAdder(queueSpoken, source.addedBy, language)
       : [
           row.title,
           credit,

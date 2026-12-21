@@ -569,7 +569,12 @@ export function NowPlayingSheet() {
                   <CloseHandle label={strings.playbackText.closeNowPlaying} ink={topInk} />
                 )}
                 {/* A party running: its pill, the requests waiting (#48). */}
-                {!editing && <PartyPill ink={topInk} />}
+                {!editing && (
+                  <PartyPill
+                    ink={topInk}
+                    openQueue={() => send({ type: "show", screen: "queue" })}
+                  />
+                )}
                 {editing && (
                   <TextButton
                     label={strings.playbackText.doneEditing}

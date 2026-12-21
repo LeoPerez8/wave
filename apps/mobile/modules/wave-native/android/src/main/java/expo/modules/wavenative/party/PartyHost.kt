@@ -1,6 +1,7 @@
 package expo.modules.wavenative.party
 
 import android.content.Context
+import expo.modules.wavenative.player.JsRuntime
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.ConnectivityManager
@@ -157,6 +158,8 @@ internal class PartyHost(private val context: Context, private val player: () ->
     network = binding
     lock = held
     started = SystemClock.elapsedRealtime()
+    // A paused party accepts decisions with the screen off too.
+    main.post { JsRuntime.ensureStarted(context, "party") }
     main.post(tick)
     return mapOf("code" to session.code, "port" to session.port)
   }
@@ -198,6 +201,7 @@ internal class PartyHost(private val context: Context, private val player: () ->
   @Synchronized fun end() {
     if (!active()) return
     main.removeCallbacks(tick)
+    main.post { JsRuntime.release("party") }
     network = null
     server?.end()
     notes.clear()

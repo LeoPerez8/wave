@@ -29,6 +29,8 @@ test("the bundled guest page searches locally and keeps the query through connec
   const main = new Element();
   const calls: string[] = [];
   let status = "live";
+  const answerPost = { request: "r1" };
+  let stored = "";
   let now = 120000;
   const covers: string[] = [];
   class ImageElement extends Element {
@@ -47,14 +49,23 @@ test("the bundled guest page searches locally and keeps the query through connec
     navigator: { language: "pt-BR" },
     matchMedia: () => ({ matches: false }),
     location: { pathname: "/f/party" },
-    localStorage: { getItem: () => '{"id":"guest"}' },
+    localStorage: {
+      setItem: (_key: string, data: string) => {
+        stored = data;
+      },
+      getItem: () => '{"id":"guest"}',
+    },
     Date: { now: () => now },
     AbortSignal,
     setTimeout: (fn: typeof next, ms: number) => {
       next = fn;
       delay = ms;
     },
-    fetch: async (path: string) => {
+    fetch: async (path: string, options: { body?: string }) => {
+      if (path.endsWith("/request")) {
+        assert.deepEqual(JSON.parse(options.body!), { id: "b", guest: "guest" });
+        return { ok: true, json: () => answerPost };
+      }
       calls.push(path);
       if (status === "offline") throw new Error();
       const answer = path.endsWith("/catalogue")
@@ -71,7 +82,13 @@ test("the bundled guest page searches locally and keeps the query through connec
         : status === "ended"
           ? { ended: true }
           : {
-              revision: 1,
+              revision: status === "approved" ? 2 : 1,
+              requests: {
+                r1:
+                  status === "approved"
+                    ? { status: "queued", position: 3, token: "b" }
+                    : { status: "waiting", token: "b" },
+              },
               state: { played: { b: 60000 }, upNext: [{ id: "a", title: "<song>" }] },
             };
       return { ok: true, json: () => answer };
@@ -97,6 +114,14 @@ test("the bundled guest page searches locally and keeps the query through connec
   now += 60000;
   await next();
   assert.ok(main.words().some((word) => word.includes("2 min")));
+  const vote = main.children[3]!.children[1]!.children.at(-1)!;
+  assert.equal(vote.textContent, "+1");
+  await vote.listeners.get("click")!();
+  assert.ok(main.words().includes("Aguardando"));
+  assert.ok(stored.includes("r1"));
+  status = "approved";
+  await next();
+  assert.ok(main.words().some((word) => word.startsWith("Na fila") && word.includes("3")));
   status = "offline";
   await next();
   assert.equal(delay, 10000);
@@ -104,4 +129,5 @@ test("the bundled guest page searches locally and keeps the query through connec
   status = "ended";
   await next();
   assert.ok(main.words().includes("A festa acabou"));
+  assert.ok(main.words().includes("Other"));
 });

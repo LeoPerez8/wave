@@ -108,6 +108,7 @@ const usePartyAdders = (adders: QueueAdders, entries: readonly QueueEntry[]): Qu
       byKey.set(entry.key, {
         initial: [...guest.guest.trim()][0]?.toUpperCase() ?? "?",
         name: guest.guest,
+        requested: true,
         photoUrl: null,
       });
     }

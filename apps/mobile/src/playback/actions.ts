@@ -472,6 +472,12 @@ const queueSongs = (type: "playNext" | "addToQueue", songs: readonly SongRow[]):
 
 export const playNext = (songs: readonly SongRow[]): Promise<void> => queueSongs("playNext", songs);
 
+/** Insert once at the guests' turn, with party provenance attached before the player sees it. */
+export const queuePartySong = (
+  trackId: string,
+  at: import("@wave/core").UpNextPlace,
+): Promise<void> => dispatch({ type: "addToQueue", trackIds: [trackId], at, party: true });
+
 export const addToQueue = (songs: readonly SongRow[]): Promise<void> =>
   queueSongs("addToQueue", songs);
 

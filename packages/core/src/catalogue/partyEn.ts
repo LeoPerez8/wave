@@ -10,13 +10,21 @@ export const partyEn = {
   mine: "Your requests",
   ask: "Request",
   waiting: "Waiting",
-  queuedAt: (position: number) => `In queue · #${position}`,
+  queuedAt: (position: number) => {
+    const last = position % 100;
+    const suffix =
+      last >= 11 && last <= 13 ? "th" : (["th", "st", "nd", "rd"][position % 10] ?? "th");
+    return `In queue · ${position}${suffix}`;
+  },
   startFailed: "Could not start the party. Check your Wi-Fi and try again.",
-  queued: "In queue · 2nd",
+
   playing: "Playing",
   played: "Played",
   missed: "Declined",
-  limit: "You have 3 pending requests. Wait for a reply before requesting another song.",
+  limit: (count: number) =>
+    `You have ${count === 1 ? "1 pending request" : `${count} pending requests`}. Wait for a reply before requesting another song.`,
+  partyFull: "The request list is full. Wait for a reply and try again.",
+  cooldown: "Wait five seconds between requests.",
   offline: "Party unreachable",
   retry: "Check your Wi-Fi or ask the host to turn on their hotspot. Retrying in 10 seconds.",
   closed: "The party has ended",
@@ -25,7 +33,7 @@ export const partyEn = {
   empty: "No matching songs",
   quota: "YouTube Music search unavailable. Try later or use the Library.",
   /** The request's own notification, with Decline and Approve. */
-  notification: (name: string, title: string) => `${name} requested ${title}`,
+  notification: (name: string, title: string) => `Request from ${name}: ${title}`,
   intro: "Choose a song for the party.",
   back: "Back",
   addVote: "Add my vote",

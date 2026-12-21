@@ -9,6 +9,7 @@ import { appRuntime } from "@/library/runtime";
 import { WaveNative } from "@/native/waveNative";
 import { dontPlayExplicit } from "@/settings/dontPlayExplicit";
 
+import { listenForRequests } from "./partySession";
 import guestPage, { expiredPage } from "./guest.generated";
 import { endParty, partyState } from "./party";
 
@@ -33,8 +34,11 @@ export const usePartyNetwork = (): PartyNetwork => {
   return useSyncExternalStore(partyNetwork.subscribe, partyNetwork.get);
 };
 
+let sessionRequests: ReturnType<typeof listenForRequests> | undefined;
 let check: ReturnType<typeof setInterval> | undefined;
 const stopChecking = () => {
+  sessionRequests?.stop();
+  sessionRequests = undefined;
   clearInterval(check);
   check = undefined;
 };
@@ -68,7 +72,14 @@ export const openPartyServer = async (address: string): Promise<{ code: string; 
     JSON.stringify(files),
   );
   stopChecking();
+  sessionRequests = listenForRequests(
+    catalogue.songs.map((song) => {
+      const source = byId.get(catalogue.sourceFor(song.id)!)!;
+      return { ...song, trackId: String(source.id), artwork: source.thumbPath };
+    }),
+  );
   check = setInterval(() => {
+    sessionRequests?.expire();
     const session = partyState.get();
     void WaveNative.partyActive()
       .then((active) => {

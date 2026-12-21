@@ -306,7 +306,9 @@ const queueSource = (
     ? {}
     : adder.orbits !== undefined
       ? { fromOrbits: adder.orbits }
-      : { addedBy: adder.name }),
+      : adder.requested
+        ? { requestedBy: adder.name }
+        : { addedBy: adder.name }),
 });
 
 /**

@@ -1,4 +1,5 @@
-import { DEFAULT_THEME, qrModules } from "@wave/core";
+import { DEFAULT_THEME, qrModules, upNext } from "@wave/core";
+import { queueState } from "@/playback/Queue";
 import { WaveNative } from "@/native/waveNative";
 import { useEffect, useMemo } from "react";
 import { Platform, View } from "react-native";
@@ -51,7 +52,10 @@ export const confirmEndParty = async (): Promise<void> => {
   if (party === null) return;
   const ok = await confirmAction({
     title: text.endTitle,
-    message: text.endMessage(party.waiting.length, party.approved.size),
+    message: text.endMessage(
+      party.waiting.length,
+      upNext(queueState.get()).filter((entry) => party.approved.has(entry.key)).length,
+    ),
     action: { label: text.end, destructive: true },
   });
   if (!ok) return;

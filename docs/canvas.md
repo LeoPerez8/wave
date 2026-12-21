@@ -336,7 +336,7 @@ the Library's own and the rest streamed, with place 4 left out as a greyed row w
 | `party-menu`, `party-slot`                                  | The playing song's card with Party Requests, and its Now Playing slot            |
 | `party-start`, `party-start-hotspot`, `party-start-no-wifi` | The start card on Wi-Fi, on the phone's hotspot, and off a network (Start off)   |
 | `party-qr`, `party-pill`                                    | The QR code on the cover; the cover back with the pill counting waiting requests |
-| `party-queue`                                               | Requests over Up Next with ✕ and ✓; approved songs show their guest              |
+| `party-queue`                                               | Swipe right to approve, left to decline. Approved songs show their guest         |
 | `party-end`, `party-ended`                                  | End's confirmation, and the toast that sums up the night                         |
 
 Settings page names follow their route slugs: `library`, `appearance`, `layout`, `swipe-actions`,
