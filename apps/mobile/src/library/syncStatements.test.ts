@@ -6,57 +6,54 @@ import type { SQLiteBindParams, SQLiteDatabase } from "expo-sqlite";
 
 import { syncStatements } from "./syncStatements.ts";
 
-const fixture = (wrote?: () => void) => {
+const fixture = () => {
   const counts = { prepared: 0, finalized: 0, live: 0, peak: 0, runs: 0, resets: 0 };
   const bySql = new Map<string, number>();
   const hooks: { onRead?: () => void; onRun?: () => void; onFinalize?: () => void } = {};
   const db = drizzle(
-    syncStatements(
-      {
-        prepareSync(source: string) {
-          bySql.set(source, (bySql.get(source) ?? 0) + 1);
-          counts.prepared++;
-          counts.peak = Math.max(counts.peak, ++counts.live);
-          let finalized = false;
-          let active = false;
-          const run = (params: SQLiteBindParams, raw: boolean) => {
-            assert.ok(!finalized && !active, "cannot execute a finalized or busy statement");
-            assert.ok(Array.isArray(params));
-            active = true;
-            counts.runs++;
-            hooks.onRun?.();
-            const row = () => {
-              hooks.onRead?.();
-              assert.ok(!finalized && active, "cursor stays open while reading");
-              return raw ? params : { value: params[0] };
-            };
-            return {
-              lastInsertRowId: 42,
-              changes: 1,
-              getFirstSync: row,
-              getAllSync: () => [row()],
-              resetSync: () => {
-                assert.ok(!finalized && active);
-                active = false;
-                counts.resets++;
-              },
-            };
+    syncStatements({
+      prepareSync(source: string) {
+        bySql.set(source, (bySql.get(source) ?? 0) + 1);
+        counts.prepared++;
+        counts.peak = Math.max(counts.peak, ++counts.live);
+        let finalized = false;
+        let active = false;
+        const run = (params: SQLiteBindParams, raw: boolean) => {
+          assert.ok(!finalized && !active, "cannot execute a finalized or busy statement");
+          assert.ok(Array.isArray(params));
+          active = true;
+          counts.runs++;
+          hooks.onRun?.();
+          const row = () => {
+            hooks.onRead?.();
+            assert.ok(!finalized && active, "cursor stays open while reading");
+            return raw ? params : { value: params[0] };
           };
           return {
-            executeSync: (params: SQLiteBindParams) => run(params, false),
-            executeForRawResultSync: (params: SQLiteBindParams) => run(params, true),
-            finalizeSync: () => {
-              assert.ok(!finalized, "finalized once");
-              finalized = true;
-              counts.finalized++;
-              counts.live--;
-              hooks.onFinalize?.();
+            lastInsertRowId: 42,
+            changes: 1,
+            getFirstSync: row,
+            getAllSync: () => [row()],
+            resetSync: () => {
+              assert.ok(!finalized && active);
+              active = false;
+              counts.resets++;
             },
           };
-        },
-      } as unknown as SQLiteDatabase,
-      wrote,
-    ),
+        };
+        return {
+          executeSync: (params: SQLiteBindParams) => run(params, false),
+          executeForRawResultSync: (params: SQLiteBindParams) => run(params, true),
+          finalizeSync: () => {
+            assert.ok(!finalized, "finalized once");
+            finalized = true;
+            counts.finalized++;
+            counts.live--;
+            hooks.onFinalize?.();
+          },
+        };
+      },
+    } as unknown as SQLiteDatabase),
   );
   return { db, counts, bySql, hooks };
 };
@@ -129,19 +126,4 @@ test("a failed step discards the cursor and keeps the original error even when f
   delete hooks.onFinalize;
   assert.deepEqual(db.get(sql`select ${2}`), { value: 2 });
   assert.equal(counts.prepared, 2);
-});
-
-test("each statement run for its changes says it wrote; reads don't (#2467)", () => {
-  let writes = 0;
-  const { db } = fixture(() => writes++);
-  db.run(sql`INSERT INTO t (x) VALUES (${1})`);
-  db.transaction((tx) => {
-    tx.run(sql`UPDATE t SET x = ${2}`);
-    tx.all(sql`SELECT x FROM t`);
-  });
-  assert.ok(writes >= 2, "the insert and the update wrote");
-  const before = writes;
-  db.all(sql`SELECT x FROM t`);
-  db.get(sql`SELECT x FROM t WHERE x = ${2}`);
-  assert.equal(writes, before, "reads write nothing");
 });

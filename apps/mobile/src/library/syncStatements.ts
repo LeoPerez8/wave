@@ -13,11 +13,7 @@ const LIMIT = 64;
  * one-shot queries and never finalizes them. Lease the native statement only
  * while executing, so a Drizzle query kept across evictions can run again.
  */
-export const syncStatements = (
-  client: SQLiteDatabase,
-  /** A statement run for its changes, not its rows (a write): its checkpoint is owed. */
-  wrote: () => void = () => {},
-): SQLiteDatabase => {
+export const syncStatements = (client: SQLiteDatabase): SQLiteDatabase => {
   const idle = new Map<string, SQLiteStatement>();
   // Only idle entries may be evicted. The stack includes transient cursors.
   const active: string[] = [];
@@ -70,16 +66,11 @@ export const syncStatements = (
   const prepareSync = (source: string) => ({
     executeSync(params: SQLiteBindParams) {
       let written: SQLiteRunResult | undefined;
-      const run = () => {
-        if (written === undefined) {
-          written = execute(source, params, false, ({ changes, lastInsertRowId }) => ({
-            changes,
-            lastInsertRowId,
-          }));
-          wrote();
-        }
-        return written;
-      };
+      const run = () =>
+        (written ??= execute(source, params, false, ({ changes, lastInsertRowId }) => ({
+          changes,
+          lastInsertRowId,
+        })));
       return {
         get changes() {
           return run().changes;
