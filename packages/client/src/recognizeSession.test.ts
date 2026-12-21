@@ -151,6 +151,7 @@ const setup = (
     log: (level, line) => {
       levels.push(level);
       logged.push(line);
+      line = line.split(" | timing ")[0]!;
       lines.push(line.replace(/ \(attempt \d+\)$/, ""));
     },
   };
@@ -181,6 +182,9 @@ const fakeClock = () => {
   const timers = new Set<{ ms: number; next: number; tick: () => void }>();
   return {
     now: () => now,
+    delayTimers: (seconds: number) => {
+      now += seconds * 1000;
+    },
     every: (ms: number, tick: () => void) => {
       const timer = { ms, next: now + ms, tick };
       timers.add(timer);
@@ -240,7 +244,7 @@ describe("a Recognize session", () => {
     assert.equal(native.listening, false);
   });
 
-  test("switching sources restarts at four seconds and ignores the previous source's answer", async () => {
+  test("switching sources restarts at two seconds and ignores the previous source's answer", async () => {
     const { deps, native, session, cards, playback } = setup({
       source: "microphone",
       playing: true,
@@ -259,9 +263,9 @@ describe("a Recognize session", () => {
     assert.equal(playback.playing, true);
     await native.answer({ kind: "match", song: SONG });
     assert.equal(cards.at(-1)?.kind, "listening");
-    await native.hear(3.75, 8);
+    await native.hear(1.75, 8);
     assert.equal(native.asks.length, 1);
-    await native.hear(4, 8);
+    await native.hear(2, 8);
     assert.deepEqual(native.asks.at(-1), { session: 8, last: false });
     phone.cancel();
     await phone.done;
@@ -347,7 +351,7 @@ describe("a Recognize session", () => {
     assert.deepEqual(last(), { kind: "listening" });
     assert.equal(native.started, 1);
 
-    await native.hear(3.75);
+    await native.hear(1.75);
     assert.deepEqual(native.asks, []);
     await native.hear(4);
     assert.deepEqual(native.asks, [{ session: 7, last: false }]);
@@ -375,10 +379,10 @@ describe("a Recognize session", () => {
     assert.deepEqual(levels, ["info"]);
   });
 
-  test("asks every 4 seconds up to 28, each over Core's window, then says No match", async () => {
+  test("asks on the progressive schedule up to 28, each over Core's window, then says No match", async () => {
     const { native, last, lines, session } = setup();
     await settle();
-    for (const seconds of [4, 8, 12, 16, 20, 24, 28]) {
+    for (const seconds of [2, 4, 7, 11, 16, 22, 28]) {
       await native.hear(seconds);
       await native.answer({ kind: "noMatch" });
     }
@@ -410,11 +414,11 @@ describe("a Recognize session", () => {
     assert.deepEqual(levels, ["warn"]);
   });
 
-  test("a rate limit at 4 seconds keeps listening and the next ask can name the song", async () => {
+  test("a server failure at 4 seconds keeps listening and the next ask can name the song", async () => {
     const { native, last, lines, session } = setup();
     await settle();
     await native.hear(4);
-    await native.answer({ kind: "failed", failure: "refused", status: 429 });
+    await native.answer({ kind: "failed", failure: "refused", status: 503 });
     assert.deepEqual(last(), { kind: "listening" });
     assert.deepEqual(native.stopped, []);
 
@@ -433,10 +437,10 @@ describe("a Recognize session", () => {
 
   test("an attempt logs one outcome, and Try Again's attempt that ends alike is numbered apart", async () => {
     const { deps, native, logged, cards, session, clock } = setup();
-    const limited = { kind: "failed", failure: "refused", status: 429 } as const;
+    const limited = { kind: "failed", failure: "refused", status: 503 } as const;
     await settle();
-    // Every step's ask is rate limited; the last one answers too late for a retry.
-    for (const seconds of [4, 8, 12, 16, 20, 24]) {
+    // Every step's ask is refused; the last one answers too late for a retry.
+    for (const seconds of [2, 4, 7, 11, 16, 22]) {
       await native.hear(seconds);
       await native.answer(limited);
     }
@@ -445,11 +449,11 @@ describe("a Recognize session", () => {
     await native.answer(limited);
     await session.done;
     assert.equal(logged.length, 1);
-    const [failed] = logged;
+    const failed = logged[0]?.split(" | timing ")[0];
     const attempt = Number(/\(attempt (\d+)\)$/.exec(failed!)?.[1]);
     assert.equal(
       failed,
-      `Recognize through the microphone: failed after 28.0 s (refused, HTTP 429), 6 requests failed before it (attempt ${attempt})`,
+      `Recognize through the microphone: failed after 28.0 s (refused, HTTP 503), 6 requests failed before it (attempt ${attempt})`,
     );
 
     // Nothing that reaches the ended attempt logs it again.
@@ -468,16 +472,19 @@ describe("a Recognize session", () => {
       () => {},
     );
     await settle();
-    for (const seconds of [4, 8, 12, 16, 20, 24]) {
+    for (const seconds of [2, 4, 7, 11, 16, 22]) {
       await native.hear(seconds, 8);
       await native.answer(limited);
     }
     await native.hear(28, 8);
     await native.answer({ kind: "match", song: SONG });
     await again.done;
-    assert.deepEqual(logged.slice(1), [
-      `Recognize through the microphone: a match after 28.0 s, 6 requests failed before it, YT Music lookup: disabled (attempt ${attempt + 1})`,
-    ]);
+    assert.deepEqual(
+      logged.slice(1).map((line) => line.split(" | timing ")[0]),
+      [
+        `Recognize through the microphone: a match after 28.0 s, 6 requests failed before it, YT Music lookup: disabled (attempt ${attempt + 1})`,
+      ],
+    );
   });
 
   test("the last step's retry goes out on the clock, and its failure shows on the card", async () => {
@@ -610,7 +617,7 @@ describe("a Recognize session", () => {
   test("audio that stops on its own ends it as a capture failure", async () => {
     const { native, last, session, clock, app } = setup();
     await settle();
-    await native.hear(2);
+    await native.hear(1);
     await native.failCapture();
     assert.equal(last()?.kind, "listening");
     await clock.advance(1);
@@ -990,4 +997,36 @@ test("a permission fallback card asks before capturing and offers a manual save 
     "listenAgain",
   ]);
   assert.deepEqual(native.stopped, [7]);
+});
+
+test("logs monotonic milestones and individual request durations without the song", async () => {
+  const { native, clock, session, logged } = setup();
+  await settle();
+  await clock.advance(2);
+  await native.hear(2);
+  await clock.advance(0.5);
+  await native.answer({ kind: "noMatch" });
+  await clock.advance(1.5);
+  await native.hear(4);
+  await clock.advance(0.25);
+  await native.answer({ kind: "match", song: SONG });
+  await session.done;
+  assert.match(
+    logged[0]!,
+    /timing ms capture=0 firstAsk=2000 asks=500,250 match=4250 actions=4250/,
+  );
+  assert.equal(logged[0]!.includes(SONG.title), false);
+});
+
+test("a delayed timer cannot let an overdue match through", async () => {
+  const { native, clock, session, last } = setup();
+  await settle();
+  await native.hear(28);
+  clock.delayTimers(32.1);
+  await native.answer({ kind: "match", song: SONG });
+  await session.done;
+  assert.deepEqual(last(), {
+    kind: "ended",
+    end: { kind: "failed", failure: "network", status: null },
+  });
 });

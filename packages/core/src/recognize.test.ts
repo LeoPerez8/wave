@@ -22,10 +22,10 @@ import {
 } from "./index.ts";
 
 describe("the audio source", () => {
-  test("audible phone audio and a silent microphone still follow the recognition schedule", () => {
+  test("audible phone audio and an audible microphone still follow the recognition schedule", () => {
     for (const [source, audible] of [
       ["playback", true],
-      ["microphone", false],
+      ["microphone", true],
     ] as const) {
       const step = stepRecognize(startRecognize(source), { kind: "heard", ms: 4_000, audible });
       assert.deepEqual(step.ask, { last: false });
@@ -54,8 +54,8 @@ describe("the audio source", () => {
     let next = startRecognize("playback");
     next = stepRecognize(next, { kind: "answer", answer: { kind: "noMatch" } }).session;
     assert.equal(next.ended, null);
-    assert.equal(stepRecognize(next, { kind: "heard", ms: 3_750 }).ask, null);
-    const first = stepRecognize(next, { kind: "heard", ms: 4_000 });
+    assert.equal(stepRecognize(next, { kind: "heard", ms: 1_750 }).ask, null);
+    const first = stepRecognize(next, { kind: "heard", ms: 2_000 });
     assert.equal(first.session.asked, 1);
     assert.deepEqual(first.ask, { last: false });
   });
@@ -67,6 +67,7 @@ describe("the audio source", () => {
       audible: false,
     });
     assert.equal(early.session.ended, null);
+    assert.equal(early.ask, null);
     const blocked = stepRecognize(early.session, { kind: "heard", ms: 4_000, audible: false });
     assert.deepEqual(blocked.session.ended, { kind: "blocked" });
     assert.equal(blocked.ask, null);
@@ -129,16 +130,16 @@ const match: RecognizeEvent = { kind: "answer", answer: { kind: "match", song: S
 
 /** Every step up to and including [seconds]'s ask, with a no match between them. */
 const upToAsk = (seconds: number): readonly RecognizeEvent[] => {
-  const events: RecognizeEvent[] = [heard(4)];
-  for (let at = 8; at <= seconds; at += 4) events.push(noMatch, heard(at));
+  const events: RecognizeEvent[] = [heard(2)];
+  for (const at of [4, 7, 11, 16, 22, 28]) if (at <= seconds) events.push(noMatch, heard(at));
   return events;
 };
 
 describe("the listening schedule", () => {
-  test("asks for the first time once 4 seconds are heard", () => {
-    let step = stepRecognize(startRecognize("microphone"), { kind: "heard", ms: 3_750 });
+  test("asks at 2 seconds, then follows the coalescing schedule", () => {
+    let step = stepRecognize(startRecognize("microphone"), { kind: "heard", ms: 1_750 });
     assert.equal(step.ask, null);
-    step = stepRecognize(step.session, { kind: "heard", ms: 4_000 });
+    step = stepRecognize(step.session, { kind: "heard", ms: 2_000 });
     assert.deepEqual(step.ask, { last: false });
   });
 
@@ -154,9 +155,9 @@ describe("the listening schedule", () => {
     assert.deepEqual(asks(heard(4), heard(8.5), noMatch), [4, 8.5]);
   });
 
-  test("past 12 seconds it keeps asking every 4 seconds up to 28", () => {
-    assert.deepEqual(asks(...upToAsk(28)), [4, 8, 12, 16, 20, 24, 28]);
-    assert.deepEqual(asks(...upToAsk(16), noMatch, heard(19.75)), [4, 8, 12, 16]);
+  test("asks at 2, 4, 7, 11, 16, 22 and 28 seconds", () => {
+    assert.deepEqual(asks(...upToAsk(28)), [2, 4, 7, 11, 16, 22, 28]);
+    assert.deepEqual(asks(...upToAsk(16), noMatch, heard(19.75)), [2, 4, 7, 11, 16]);
   });
 
   test("only the ask at 28 seconds is the last", () => {
@@ -200,7 +201,7 @@ describe("the session's end", () => {
   });
 
   test("a capture that stops ends it as a failure once Wave stays in the foreground for a second", () => {
-    const stopped = run(tick(1), heard(2), tick(2), captureFailed);
+    const stopped = run(tick(1), heard(1), tick(2), captureFailed);
     assert.equal(stopped.session.ended, null);
     assert.equal(stepRecognize(stopped.session, tick(2.5)).session.ended, null);
     assert.deepEqual(stepRecognize(stopped.session, tick(3)).session.ended, CAPTURE_FAILED);
@@ -208,7 +209,7 @@ describe("the session's end", () => {
 
   test("a capture that stops as Wave leaves the foreground ends it as Cancel", () => {
     // Hiding Wave stops the capture, and either report may reach JS first.
-    const stopped = run(tick(1), heard(2), tick(2), captureFailed);
+    const stopped = run(tick(1), heard(1), tick(2), captureFailed);
     assert.deepEqual(stepRecognize(stopped.session, tick(2.5, false)).session.ended, {
       kind: "cancelled",
     });
@@ -282,16 +283,27 @@ describe("the session's end", () => {
 });
 
 describe("a failed request", () => {
-  test("a 429 at the first step keeps listening and the next step's match ends it", () => {
-    const refused = run(heard(4), failed("refused", 429));
-    assert.equal(refused.session.ended, null);
-    assert.equal(refused.ask, null);
-    const next = stepRecognize(refused.session, heard(8));
-    assert.deepEqual(next.ask, { last: false });
-    assert.deepEqual(stepRecognize(next.session, match).session.ended, {
-      kind: "match",
-      song: SONG,
-    });
+  test("a 429 ends immediately even at the final step", () => {
+    for (const seconds of [2, 28]) {
+      const refused = run(heard(seconds), failed("refused", 429), tick(4));
+      assert.deepEqual(refused.session.ended, { kind: "failed", failure: "refused", status: 429 });
+      assert.equal(refused.ask, null);
+    }
+  });
+
+  test("a silent microphone sends nothing and can recover", () => {
+    const silent = run({ kind: "heard", ms: 2000, audible: false });
+    assert.equal(silent.ask, null);
+    assert.deepEqual(stepRecognize(silent.session, heard(2.5)).ask, { last: false });
+    assert.deepEqual(
+      stepRecognize(silent.session, { kind: "heard", ms: 28000, audible: false }).session.ended,
+      { kind: "noMatch" },
+    );
+  });
+
+  test("late requests share the original deadline and ignore late matches", () => {
+    const step = run(tick(0), heard(2), heard(28), tick(27), noMatch, tick(32), match);
+    assert.deepEqual(step.session.ended, NO_ANSWER);
   });
 
   test("a 5xx or no answer before the last step also waits for the next step", () => {
@@ -301,7 +313,7 @@ describe("a failed request", () => {
   });
 
   test("a retryable failure in the rolling window waits for the next step too", () => {
-    const refused = run(...upToAsk(20), failed("refused", 429));
+    const refused = run(...upToAsk(20), failed("refused", 503));
     assert.equal(refused.session.ended, null);
     assert.equal(refused.ask, null);
     assert.deepEqual(stepRecognize(refused.session, heard(24)).ask, { last: false });
@@ -311,7 +323,7 @@ describe("a failed request", () => {
   const lastStep = [tick(0), heard(4), noMatch, tick(2), heard(16), noMatch, tick(4), heard(28)];
 
   test("the last step retries after growing delays, then ends as that failure", () => {
-    const refused = failed("refused", 429);
+    const refused = failed("refused", 503);
     const first = run(...lastStep, refused);
     assert.equal(first.session.ended, null);
     assert.equal(first.ask, null);
@@ -332,7 +344,7 @@ describe("a failed request", () => {
     assert.deepEqual(run(...fourth, refused).session.ended, {
       kind: "failed",
       failure: "refused",
-      status: 429,
+      status: 503,
     });
   });
 
@@ -370,7 +382,7 @@ describe("a failed request", () => {
   });
 
   test("a capture failure before the last step ends it even after a retryable failure", () => {
-    const stopped = run(tick(0), heard(4), failed("refused", 429), tick(1), captureFailed, tick(2));
+    const stopped = run(tick(0), heard(4), failed("refused", 503), tick(1), captureFailed, tick(2));
     assert.deepEqual(stopped.session.ended, CAPTURE_FAILED);
   });
 
@@ -429,17 +441,17 @@ describe("a session that stalls", () => {
     });
   });
 
-  test("an ask unanswered for 35 seconds ends it as no answer", () => {
+  test("an ask unanswered for 32 seconds ends it as no answer", () => {
     const asked = run(tick(0), ...upToAsk(28), tick(2));
     assert.equal(asked.session.asking, true);
-    assert.equal(stepRecognize(asked.session, tick(34.5)).session.ended, null);
-    assert.deepEqual(stepRecognize(asked.session, tick(35)).session.ended, NO_ANSWER);
+    assert.equal(stepRecognize(asked.session, tick(31.5)).session.ended, null);
+    assert.deepEqual(stepRecognize(asked.session, tick(32)).session.ended, NO_ANSWER);
   });
 
-  test("an ask in the rolling window has the same 35 seconds, with the capture going on", () => {
+  test("an ask in the rolling window has the same 32 seconds, with the capture going on", () => {
     const asked = run(tick(0), ...upToAsk(16), heard(17), tick(2), heard(30));
-    assert.equal(stepRecognize(asked.session, tick(34.5)).session.ended, null);
-    assert.deepEqual(stepRecognize(asked.session, tick(35)).session.ended, NO_ANSWER);
+    assert.equal(stepRecognize(asked.session, tick(31.5)).session.ended, null);
+    assert.deepEqual(stepRecognize(asked.session, tick(32)).session.ended, NO_ANSWER);
   });
 
   test("a clock that goes back changes nothing", () => {
@@ -634,7 +646,7 @@ describe("the app log's line", () => {
 
   test("a session counts the failed requests it went on from", () => {
     assert.equal(startRecognize("microphone").failedAsks, 0);
-    const refused = failed("refused", 429);
+    const refused = failed("refused", 503);
     const going = run(heard(4), refused, heard(8), refused, heard(12), failed("network"));
     assert.equal(going.session.ended, null);
     assert.equal(going.session.failedAsks, 3);
