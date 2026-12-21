@@ -59,10 +59,10 @@ export function* magicRadioPagesSteps(
       yield;
       if (!allowed(seed.id, song.artists)) continue;
       songs.push(song);
+      if (releases.length > 0) seen.add(song.videoId);
       if (!isRadioAudio(song)) continue;
       audio.push(song);
       if (releases.length > 0) {
-        seen.add(song.videoId);
         for (const name of song.artists) names.add(catalogSeedKey(name));
       }
     }
