@@ -67,7 +67,7 @@ import { LibraryStore } from "@/library/LibraryStore";
 
 import { currentLocalisation } from "@/localisation/localisation";
 import { WaveNative } from "@/native/waveNative";
-import type { NativeSyncStep, PlayerItem } from "@/native/wavePlayer";
+import { WavePlayer, type NativeSyncStep, type PlayerItem } from "@/native/wavePlayer";
 import { showQueuedToast } from "@/overlay/queuedToast";
 import { currentToast, dismissToast, showToast } from "@/overlay/toast";
 import { perfMark } from "@/perf/perf";
@@ -1026,6 +1026,25 @@ export const layer = Layer.effect(
     });
     yield* Effect.acquireRelease(
       Effect.sync(() => {
+        const windows = WavePlayer.addListener(
+          "onBeatWindow",
+          ({ path, tail, method, generation }) => {
+            // The service asks about two local paths only. Never hand a stream or a
+            // file outside the Library to the decoder, even after a queue edit.
+            Effect.runFork(
+              Effect.ignore(
+                Effect.gen(function* () {
+                  const source = yield* store.beatSource(path, tail, method);
+                  if (!source) return;
+                  const result = yield* Effect.tryPromise(() =>
+                    WavePlayer.measureBeatWindow({ ...source, generation }),
+                  );
+                  if (result !== null) yield* store.keepBeatEdge(source, result);
+                }),
+              ),
+            );
+          },
+        );
         const measured = WaveNative.addListener("onLibraryMeasured", library.measured);
         const stopChanges = onLibraryChange(library.changed);
         const stopScans = onScanFinished(() => void library.scanned());
@@ -1035,6 +1054,7 @@ export const layer = Layer.effect(
           void library.refresh();
         });
         return () => {
+          windows.remove();
           measured.remove();
           stopChanges();
           stopScans();

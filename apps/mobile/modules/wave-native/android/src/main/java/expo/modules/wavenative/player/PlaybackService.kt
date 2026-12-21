@@ -553,6 +553,8 @@ class PlaybackService : MediaLibraryService() {
     incoming.shuffleModeEnabled = old.shuffleModeEnabled
     incoming.pauseAtEndOfMediaItems = old.pauseAtEndOfMediaItems
     takeSession(incoming, from = old)
+    // This handoff bypasses the session listener's onMediaItemTransition.
+    BeatWindows.clear()
     val current = old.currentMediaItemIndex
     old.repeatMode = Player.REPEAT_MODE_OFF
     old.removeMediaItems(current + 1, count)
@@ -666,6 +668,10 @@ class PlaybackService : MediaLibraryService() {
         exoPlayer?.preloadConfiguration = ExoPlayer.PreloadConfiguration(Util.msToUs(PRELOAD_MS))
       }
 
+      override fun prepareBeats() {
+        exoPlayer?.let(BeatWindows::prepare)
+      }
+
       override val nowMs: Long
         get() = SystemClock.elapsedRealtime()
 
@@ -758,6 +764,7 @@ class PlaybackService : MediaLibraryService() {
       val restarted = reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT
       val cause = CrossfadeLink.causes.move(reason, SystemClock.elapsedRealtime())
       if (crossfade.moved(mediaItem?.mediaId, restarted, cause)) {
+        BeatWindows.clear()
         exoPlayer?.preloadConfiguration = ExoPlayer.PreloadConfiguration.DEFAULT
       }
       scheduleCrossfade()
@@ -836,6 +843,7 @@ class PlaybackService : MediaLibraryService() {
     CrossfadeLink.onOverlapChanged = { overlapMs ->
       crossfade.overlapMs = overlapMs
       crossfade.smartBeats = CrossfadeLink.smartBeats
+      if (crossfade.smartBeats == null) BeatWindows.clear()
       scheduleCrossfade()
     }
     NotificationAccent.init(this)
@@ -1092,6 +1100,7 @@ class PlaybackService : MediaLibraryService() {
     main.removeCallbacks(sleepCheck)
     main.removeCallbacks(resumePositionSave)
     main.removeCallbacks(crossfadeTick)
+    BeatWindows.clear()
     CrossfadeLink.onOverlapChanged = null
     crossfade.interrupt(CrossfadeEnd.Stopped)
     exoPlayer?.let { ResumeStore.savePlayer(it, withItems = false) }

@@ -185,7 +185,15 @@ export interface CrossfadeEndedEvent {
   readonly at: number;
 }
 
+interface BeatRequest {
+  readonly path: string;
+  readonly method: number;
+  readonly tail: boolean;
+  readonly generation: number;
+}
+
 type WavePlayerEvents = {
+  onBeatWindow: (request: BeatRequest) => void;
   onCrossfade: (event: CrossfadeEndedEvent) => void;
   onPlaybackState: (state: NativePlayerState) => void;
   onPosition: (position: PlayerPosition) => void;
@@ -198,6 +206,9 @@ type WavePlayerEvents = {
 };
 
 declare class WavePlayerModule extends NativeModule<WavePlayerEvents> {
+  measureBeatWindow(
+    source: import("@wave/client/db/beatEdges").BeatSource & BeatRequest,
+  ): Promise<string | null>;
   /**
    * The overlap for songs ending on their own, in ms (Core's
    * `crossfadeDuration`; 0 is off). Kept natively, so the service fades while
