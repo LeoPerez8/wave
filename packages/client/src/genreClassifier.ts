@@ -20,6 +20,7 @@ import {
   appleSearchUrl,
   appleStrictGenreNames,
   healthAppleGenreDecision,
+  retryHealthAppleSearch,
   healthAppleRecording,
   healthAppleSearchQueries,
   genreCredit,
@@ -383,10 +384,9 @@ export const healthGenreUpdates = async <
 /** A miss or unavailable store leaves the ordinary Deezer lookup in charge. */
 export const preferredHealthGenre = async (
   song: SongLookup,
-  year: number | null,
   enabled: () => boolean,
 ): Promise<string | null> => {
-  if (year !== null && year > 0 && year <= 2020) {
+  if (song.year != null && song.year > 0 && song.year <= 2020) {
     const local = lastFmGenre(song, (await import("./lastfm2020.ts")).blocks);
     if (local) return local;
   }
@@ -400,7 +400,7 @@ export const preferredHealthGenre = async (
         const tracks = appleSearchTracks(json);
         if (!tracks) throw new Error("Invalid iTunes response");
         const answer = healthAppleGenreDecision(song, tracks, healthAppleRecording);
-        if (answer.reason !== "identity" && answer.reason !== "noResult") return answer.genre;
+        if (!retryHealthAppleSearch(answer)) return answer.genre;
       }
       return null;
     })

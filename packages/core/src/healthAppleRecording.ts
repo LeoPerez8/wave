@@ -39,17 +39,57 @@ const release = (album: string | null) =>
     ?.replace(/\s+-\s+(?:ep|single)$/iu, "")
     .trim()
     .toLowerCase();
-// Preserve Korean release, performer and arrangement notes even when the duration agrees.
-const koreanEdition =
-  /라이브|리믹스|버전|어쿠스틱|데모|피처링|참여|합창|리메이크|리마스터|정규|코러스|보컬|솔로|청음|커버|실황|음악방송|한국어|일본어|영어|연주|반주|녹음|공연|현장|듀엣|편곡|편집|가사|무대/u;
-
-const translatedTitle = (title: string) => {
-  if (koreanEdition.test(title)) return title;
-  return title
-    .replace(/^([a-z][a-z0-9 '!?-]*)\s*\([가-힣]+\)$/iu, "$1")
-    .replace(/^[가-힣]+\s+(?:-\s+)?(?=[a-z])/iu, "")
-    .trim();
+// Public bilingual titles in Melon's monthly charts, excluding versions and producer notes.
+// https://github.com/EX3exp/Kpop-lyric-datasets/tree/a7d141f5431fffb61c52c8ec1e48553975fa6350
+// PENTAGON and ZICO translations are also credited by the official videos.
+// https://www.youtube.com/watch?v=Nu2yQ1zYDYU
+// https://www.youtube.com/watch?v=_k7gZaDjTTM
+const translations: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  "wanna one": {
+    energetic: "에너제틱",
+    "burn it up": "활활",
+    "i.p.u.": "약속해요",
+    boomerang: "부메랑",
+    light: "켜줘",
+    flowerbomb: "불꽃놀이",
+    "one love": "묻고싶다",
+  },
+  mamamoo: {
+    "um oh ah yeh": "음오아예",
+    decalcomanie: "데칼코마니",
+    "yes i am": "나로 말할 것 같으면",
+    "rainy season": "장마",
+    egotistic: "너나 해",
+    gogobebe: "고고베베",
+    destiny: "우린 결국 다시 만날 운명이었지",
+    dingga: "딩가딩가",
+  },
+  pentagon: {
+    shine: "빛나리",
+  },
+  zico: {
+    eureka: "유레카",
+  },
 };
+
+const translatedTitle = (artist: string, title: string) => {
+  const aliases = translations[artist.toLowerCase()];
+  if (!aliases) return title;
+  // Match both halves exactly. Keep any guest credit attached for the recording check.
+  const suffix = title.match(/\s+\((?:feat\.?|ft\.?|featuring)\s+[^()]+\)$/iu)?.[0] ?? "";
+  const base = title.slice(0, title.length - suffix.length).toLowerCase();
+  for (const [latin, hangul] of Object.entries(aliases)) {
+    if (
+      base === latin + " (" + hangul + ")" ||
+      base === hangul + " " + latin ||
+      base === hangul + " - " + latin ||
+      base === hangul + " (" + latin + ")"
+    )
+      return latin + suffix;
+  }
+  return title;
+};
+
 // Only the original file may carry a bilingual annotation. Require its verified
 // stage name, the same release and a near-identical duration before trying a translation.
 // Never drop a guest, version, unit or a second translation from the catalogue result.
@@ -66,7 +106,7 @@ export const healthAppleRecording = (song: SongLookup, candidate: SongLookup): b
   if (!/[가-힣]/u.test(song.artist) || /[가-힣]/u.test(artist)) return false;
   if (artist.toLowerCase() !== bilingualArtist(candidate.artist).toLowerCase()) return false;
   return healthGenreRecording(
-    { ...song, artist, title: translatedTitle(song.title) },
+    { ...song, artist, title: translatedTitle(artist, song.title) },
     { ...candidate, artist },
   );
 };

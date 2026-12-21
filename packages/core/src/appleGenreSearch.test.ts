@@ -14,6 +14,7 @@ import {
   appleStrictGenreNames,
   healthAppleGenre,
   healthAppleGenreDecision,
+  retryHealthAppleSearch,
   catalogueOf,
   classifyGenre,
   genreClaimsOf,
@@ -133,6 +134,18 @@ test("Health distinguishes empty searches, identity misses and unusable labels",
   const lookup = { ...song, artist: song.credit };
   const decide = (...results: ReturnType<typeof track>[]) =>
     healthAppleGenreDecision(lookup, appleSearchTracks({ results })!);
+  assert.equal(retryHealthAppleSearch(decide()), true);
+  assert.equal(retryHealthAppleSearch(decide(track({ trackTimeMillis: 210000 }))), true);
+  assert.equal(retryHealthAppleSearch(decide(track({}))), false);
+  assert.equal(
+    retryHealthAppleSearch(decide(track({ primaryGenreName: "Unknown Store Category" }))),
+    false,
+  );
+  assert.equal(retryHealthAppleSearch(decide(track({ primaryGenreName: "Brasileira" }))), false);
+  assert.equal(
+    retryHealthAppleSearch(decide(track({}), track({ primaryGenreName: "Rock" }))),
+    false,
+  );
   assert.equal(decide().reason, "noResult");
   assert.equal(decide(track({ trackTimeMillis: 210000 })).reason, "identity");
   const region = track({ primaryGenreName: "Brasileira" });
