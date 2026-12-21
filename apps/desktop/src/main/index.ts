@@ -55,7 +55,6 @@ import { ytMusicLayer } from "./yt/ytMusic.ts";
 import { desktopLinksLayer } from "./links/layer.ts";
 import { cardImagesLayer } from "./cards/cardImages.ts";
 import { downloadsLayer } from "./downloads/downloadsLayer.ts";
-import { keyringHost } from "./downloads/keyring.ts";
 import type { KotlinEvent } from "./kotlin/protocol.ts";
 import { ytFeaturesLayer } from "./yt/ytServices.ts";
 import {
@@ -301,7 +300,7 @@ else {
       libraryLayer(join(app.getPath("userData"), "wave.db")),
       kotlinLayer({
         spawn: spawnLines(jvm, (text) => process.stderr.write(`[jvm] ${text}`)),
-        host: { poToken: poTokenHost(poTokens), ...keyringHost(safeStorage), ...ytSessions.host },
+        host: { poToken: poTokenHost(poTokens), ...ytSessions.host },
         onEvent: (event) => {
           for (const listener of kotlinListeners) listener(event);
         },

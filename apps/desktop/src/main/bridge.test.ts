@@ -504,7 +504,7 @@ const jvmInMemory = () => {
         answer = params.path.includes("unreadable")
           ? { id, error: { code: "ERR_UNEXPECTED", message: "FileNotFoundException" } }
           : { id, result: tagsTitled(basename(params.path)) };
-      } else if (/^(downloads?|soulseek|tags)\./.test(method)) {
+      } else if (/^(downloads?|tags)\./.test(method)) {
         downloads.push(`${method} ${JSON.stringify(params)}`);
         answer = { id, result: downloadAnswers[method] ?? null };
       } else {
@@ -601,7 +601,6 @@ const jvmInMemory = () => {
 const downloadAnswers: Readonly<Record<string, unknown>> = {
   "downloads.changes": { revision: 0, jobs: [], ids: null },
   "downloads.refreshPolicy": 1,
-  "soulseek.session": { status: "off", username: null },
 };
 
 /** A build with no sync service: Settings has no Sign In and nothing goes out. */
@@ -3210,7 +3209,6 @@ test("a YT Music song a search found is downloaded through the JVM's journal", a
       assert.deepEqual(view.missing, { count: 0, line: null, actions: [], notFound: null });
       assert.deepEqual(await wave.downloads.rows(0, 50), { items: [], offset: 0, total: 0 });
       assert.equal(await wave.downloads.list({ kind: "album", id: 999 }), null);
-      assert.equal(await wave.downloads.bestQuality(), false);
     } finally {
       await runtime.dispose();
     }
@@ -3346,7 +3344,6 @@ test("main refuses download calls with bad songs, actions, ids or pages", async 
       // A move that names nothing waiting is taken and does nothing.
       await call("downloads.move", { kind: "group", from: "songs", step: 1 });
       await call("downloads.failedReason", "Not found online", "retry");
-      await assert.rejects(call("downloads.setBestQuality", "on"), /Refused/);
     } finally {
       await runtime.dispose();
     }

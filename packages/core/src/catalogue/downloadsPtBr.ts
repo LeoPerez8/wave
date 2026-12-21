@@ -48,9 +48,6 @@ export const downloadsPtBr: typeof downloadsEn = {
   megabytes: (size) => `${size} MB`,
   gigabytes: (size) => `${size} GB`,
   quality: {
-    upgradeTitle: (count) => `Substituir ${songs(count)} pela melhor qualidade?`,
-    upgradeRow: (count) => `Substituir ${songs(count)} pela melhor qualidade`,
-    upgradeEstimate: (size) => `Cerca de +${size}`,
     downgradeTitle: (size, count) =>
       `Liberar cerca de ${size} substituindo ${songs(count)} por cópias do YouTube Music?`,
     downgradeRow: (count) => `Liberar espaço: substituir ${songs(count)}`,

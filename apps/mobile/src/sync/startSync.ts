@@ -12,9 +12,7 @@ import { followsSaved } from "@/library/followsSaved";
 import { onPlaylistsEdited, playlistsChanged } from "@/library/playlists";
 import { appRuntime } from "@/library/runtime";
 import { WaveAccount } from "@/native/waveAccount";
-import { WaveSoulseek } from "@/native/waveSoulseek";
 import { onPlaysRecorded, playHistoryChanged, type PlaysRecorded } from "@/playback/PlayHistory";
-import { followPulledBestQuality } from "@/settings/bestQuality";
 import { syncedLooks } from "@/settings/looks";
 
 import type { SyncedChanges } from "@wave/client/sync/syncCycle";
@@ -137,7 +135,6 @@ const startSyncing = (): void => {
           looks: syncedLooks,
           pulled: showPulled,
           synced: publicOrbitSynced,
-          soulseek: () => WaveSoulseek.followWaveAccount().finally(followPulledBestQuality),
         }),
       ),
     )

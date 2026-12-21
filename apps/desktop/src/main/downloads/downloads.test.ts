@@ -46,7 +46,6 @@ const fakeJournal = () => {
   let revision = 0;
   const jobs = new Map<string, Job>();
   const calls: { method: KotlinDownloadMethod; params: Record<string, unknown> }[] = [];
-  let session: "off" | "disconnected" = "off";
   let pause: { until: number; level: number } | null = null;
   const call = async (method: KotlinDownloadMethod, params: object): Promise<unknown> => {
     calls.push({ method, params: params as Record<string, unknown> });
@@ -98,14 +97,6 @@ const fakeJournal = () => {
       case "downloads.pauseYoutube":
         pause = params as { until: number; level: number };
         return null;
-      case "soulseek.session":
-        return { status: session, username: null };
-      case "soulseek.turnOn":
-        session = "disconnected";
-        return { status: session, username: "wave-user" };
-      case "soulseek.turnOff":
-        session = "off";
-        return { status: session, username: null };
       default:
         return null;
     }
@@ -160,12 +151,9 @@ const setup = (change: Partial<DownloadsDeps> = {}) => {
 test("a YT Music song asked for is queued from YouTube Music and listed as queued", async () => {
   const { journal, downloads } = setup();
   await downloads.yt([song.videoId]);
-  const [asked] = journal.asked("downloads.enqueueAll") as {
-    requests: { recording: { title: string } }[];
-  }[];
-  const [{ recording, ...request }] = asked!.requests as [{ recording: { title: string } }];
-  assert.deepEqual(request, { song, equivalentId: null, source: "youtube", origin: null });
-  assert.equal(typeof recording.title, "string");
+  assert.deepEqual(requests(journal), [
+    { song, equivalentId: null, source: "youtube", origin: null },
+  ]);
   const rows = downloads.rows(0, 50);
   assert.equal(downloads.view().rows, 1);
   assert.deepEqual(rows.items[1], {
@@ -263,22 +251,18 @@ test("Download All asks for every missing song not on its way, and Cancel stops 
   downloads.dispose();
 });
 
-test("with Download in best quality on, a song comes from Soulseek unless it has its video", async () => {
+test("missing and listed songs use YouTube Music directly", async () => {
   const { journal, downloads } = setup();
-  assert.equal(await downloads.bestQuality(), false);
-  assert.equal(await downloads.setBestQuality(true), true);
-  assert.equal(await downloads.bestQuality(), true);
   await downloads.missing([41, 42]);
   await downloads.yt([song.videoId]);
   assert.deepEqual(
     requests(journal).map(({ song, source }) => [song.videoId, source]),
     [
       ["missing:41", "youtube"],
-      ["missing:42", "soulseek"],
-      [song.videoId, "soulseek"],
+      ["missing:42", "youtube"],
+      [song.videoId, "youtube"],
     ],
   );
-  assert.equal(await downloads.setBestQuality(false), false);
   downloads.dispose();
 });
 

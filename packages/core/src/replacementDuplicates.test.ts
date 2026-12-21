@@ -48,7 +48,7 @@ describe("the songs an interrupted replacement left twice", () => {
     ]);
   });
 
-  test("best quality: the older Track went to the MP3, whichever way the switch stands now", () => {
+  test("an older Track originally moved to an MP3", () => {
     const mp3 = file(1, MP3);
     const m4a = file(2, M4A);
     assert.deepEqual(replacementDuplicates([m4a, mp3]), [{ old: m4a, new: mp3 }]);

@@ -27,7 +27,7 @@ with no new sync features.
 
 It is an Electron app. The decisions stay in `packages/core`, shared Effect services and the
 database move to `packages/client`, an own Rust engine plays the audio, and the phone's Kotlin
-for YouTube Music, Soulseek, downloads and tags runs on a Java runtime bundled in the installer.
+for YouTube Music, downloads and tags runs on a Java runtime bundled in the installer.
 
 The desktop grows on the `ti` channel with every push to `main`, and reaches the `main` channel
 only when all of v1 is done.
@@ -75,7 +75,7 @@ Numbers are `docs/spec.md` User Stories.
 | Playlists (51–56)                   | 51–56; playlist image; `.m3u` and `.m3u8` import; Graveyard                                                                                                                       |                                                                       |                                                                                                        |
 | Home and history (57–59)            | 57–59; Discover                                                                                                                                                                   | Recap, Stats, Listening History (plays are still recorded and synced) |                                                                                                        |
 | Look and feel (60–66)               | 60, 61, 62, 63, 65                                                                                                                                                                | 66 animation duration (follows the system)                            | 64 haptics                                                                                             |
-| YT Music (67–78)                    | All: search, streaming, Soulseek and YT downloads, YouTube sign-in, artist pages, playlists with YT entries, playlist import by link                                              |                                                                       |                                                                                                        |
+| YT Music (67–78)                    | All: search, streaming, YT Music downloads, YouTube sign-in, artist pages, playlists with YT entries, playlist import by link                                                     |                                                                       |                                                                                                        |
 | Wave account (79–87)                | 79–87                                                                                                                                                                             |                                                                       |                                                                                                        |
 | Other                               | Fix Songs; lyrics online (LRCLIB, YT); share a song or playlist as a copied link; open a YT Music or Spotify link by pasting or dragging it in; offline behaviour as on the phone | Spotify account and imports; Recognize; Karaoke; Genius; lyrics image | BlackPlayer import; Android Auto; owning https links                                                   |
 
@@ -171,7 +171,7 @@ ADR: `docs/adr/0002-shared-client-package.md`.
 
 ADR: `docs/adr/0004-kotlin-on-a-bundled-jvm.md`.
 
-- The phone's Kotlin for YT Music (innertubex), Soulseek, downloads and tags (jaudiotagger)
+- The phone's Kotlin for YT Music (innertubex), downloads and tags (jaudiotagger)
   moves from the Expo module to `packages/kotlin-shared`, a plain Kotlin/JVM Gradle module the
   Android module consumes and the desktop ships as a JAR. A fix there reaches both apps.
 - The scanner reads tags through the same Kotlin, so both devices read the same fields from the

@@ -25,7 +25,7 @@ describe("the warm-up at an isolate's start", () => {
     const statuses = await warmUp();
 
     // The pull, a collaborative playlist's pull (refused: the account isn't in it), invites,
-    // Soulseek, the log upload (no content) and two rows pushed to each table, three times over.
+    // the log upload (no content) and two rows pushed to each table, three times over.
     assert.ok(statuses.length >= 18);
     assert.deepEqual(
       statuses.filter((status) => ![200, 204, 403].includes(status)),

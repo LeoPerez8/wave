@@ -76,27 +76,23 @@ describe("downloadStorageFull", () => {
 });
 
 describe("downloadFailureAnswer", () => {
-  const youtube = downloadFailurePlan("youtube", { ytMusicOn: true });
-  const soulseek = downloadFailurePlan("soulseek", { ytMusicOn: true });
-  const fallback = { source: "youtube", targetPath: "/Music/A/B/01 C.m4a", failurePlan: youtube };
+  const youtube = downloadFailurePlan();
   const tags = { title: "Swallow The Bomb", artist: "Royal Blood" };
 
-  test("a failed prepare keeps the retry and fallback plan the job holds, with what went wrong", () => {
+  test("a failed prepare keeps the retry plan the job holds, with what went wrong", () => {
     const answer = downloadFailureAnswer(
       "prepare",
       "failed",
       new TypeError("roots is not iterable"),
       {
-        failurePlan: soulseek,
-        fallback,
+        failurePlan: youtube,
         tags,
       },
     );
     assert.deepEqual(answer, {
       failure: "failed",
       cause: "TypeError: roots is not iterable",
-      failurePlan: soulseek,
-      fallback,
+      failurePlan: youtube,
       tags,
     });
   });
@@ -114,8 +110,7 @@ describe("downloadFailureAnswer", () => {
   test("other decisions answer the failure and its cause alone", () => {
     assert.deepEqual(
       downloadFailureAnswer("import", "failed", new Error("A credit names no artist"), {
-        failurePlan: soulseek,
-        fallback,
+        failurePlan: youtube,
         tags,
       }),
       { failure: "failed", cause: "Error: A credit names no artist" },

@@ -1,4 +1,4 @@
-package expo.modules.wavenative.soulseek
+package expo.modules.wavenative.download
 
 import java.io.File
 import java.io.RandomAccessFile
@@ -16,7 +16,7 @@ data class VerifiedMp3(val bytes: Long, val durationMs: Long, val sampleRate: In
   )
 }
 
-/** Reads every MPEG frame. Extension, ID3 labels and peer quality claims aren't used as proof. */
+/** Reads every MPEG frame. Extension, ID3 labels and reported quality aren't used as proof. */
 object Mp3Validation {
   fun validate(file: File, expectedBytes: Long, expectedDurationMs: Long): VerifiedMp3 {
     if (expectedBytes <= 0 || file.length() != expectedBytes) invalid("Incomplete transfer")
@@ -91,5 +91,5 @@ object Mp3Validation {
     }
   }
 
-  private fun invalid(message: String): Nothing = throw SoulseekException(SoulseekFailure.INVALID_AUDIO, message)
+  private fun invalid(message: String): Nothing = throw IllegalArgumentException(message)
 }

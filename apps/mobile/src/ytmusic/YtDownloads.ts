@@ -2,14 +2,10 @@ import { applyDownloadWifiOnly } from "@/settings/downloadWifiOnly";
 
 import { recordingSearch } from "./recordingSearch";
 /**
- * The Download menu and rows of YT Music songs, backed by the native journal: Core picks the
- * source (`downloadSource`), Soulseek's automatic recording selection or YouTube Music's M4A,
- * and what the journal does when a source fails, YouTube Music's fallback included
- * (`downloadFailurePlan`).
+ * Core picks a source and a failure plan for the native journal.
  */
 import {
   YT_DOWNLOADS_NONE,
-  qualityDirection,
   applyJournalChanges,
   STAR_ASKED_SETTING,
   SYNCED_STARS_SETTING,
@@ -23,7 +19,6 @@ import {
   failedDownloadCount,
   failedDownloads,
   isWithin,
-  listedSongTags,
   missingSongJob,
   missingSongJobId,
   missingSongLookup,
@@ -38,7 +33,6 @@ import {
   QUALITY_ORIGINS,
   qualityDowngradeVideo,
   qualityJobId,
-  qualityJobsToCancel,
   qualityReplacementJob,
   qualityReplacementTags,
   qualityReplacementTarget,
@@ -46,10 +40,7 @@ import {
   settledDownloadFailures,
   throttledFailures,
   throttledFailuresLine,
-  soulseekCandidates,
-  soulseekQuery,
-  soulseekReceivedMatches,
-  soulseekRecording,
+  receivedRecordingMatches,
   settleUnsearched,
   unsearchedDownload,
   unsearchedJobSong,
@@ -81,7 +72,6 @@ import {
   type QueuedDownload,
   type QueuedDownloadCounts,
   type ReplacedTrack,
-  type SoulseekCandidate,
   type UnsearchedSong,
   type YtAlbumDownload,
   ytDownloadAwaitsAnswer,
@@ -110,7 +100,6 @@ import {
 import * as Cause from "effect/Cause";
 import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
-import * as Result from "effect/Result";
 import { Storage } from "expo-sqlite/kv-store";
 import { useCallback, useMemo, useSyncExternalStore } from "react";
 
@@ -151,15 +140,13 @@ import { useSightedStore } from "@/lib/screenSight";
 import { equalToDepth, useStoreSelector } from "@/lib/storeSelector";
 import { WaveNative } from "@/native/waveNative";
 import {
-  WaveSoulseek,
+  WaveDownloads,
   enqueueJobs,
-  soulseekErrorCode,
   type JobRequest,
   type NativeDownloadDecision,
   type NativeDownloadJob,
   type NativeYoutubeAudio,
-  type SoulseekSession,
-} from "@/native/waveSoulseek";
+} from "@/native/waveDownloads";
 import type { NativeYtSong } from "@/native/waveYtMusic";
 import {
   WaveYtDownloads,
@@ -192,24 +179,10 @@ class DownloadFailed extends Data.TaggedError("DownloadFailed")<{
 }> {}
 
 const failure = (cause: unknown): DownloadFailed => {
-  const code = soulseekErrorCode(cause) ?? ytDownloadErrorCode(cause);
+  const code = ytDownloadErrorCode(cause);
   return new DownloadFailed({
     reason:
-      code === "ERR_SLSK_SIGNED_OUT"
-        ? "account"
-        : code === "ERR_SLSK_AUTH"
-          ? "accountRejected"
-          : code === "ERR_SLSK_UNREACHABLE"
-            ? "unreachable"
-            : code === "ERR_SLSK_OFFLINE" || code === "ERR_YT_OFFLINE"
-              ? "offline"
-              : code === "ERR_SLSK_STORAGE" || code === "ERR_YT_STORAGE"
-                ? "storage"
-                : code === "ERR_SLSK_INVALID_AUDIO" ||
-                    code === "ERR_SLSK_PEER" ||
-                    code === "ERR_SLSK_QUEUED"
-                  ? "unavailable"
-                  : "failed",
+      code === "ERR_YT_OFFLINE" ? "offline" : code === "ERR_YT_STORAGE" ? "storage" : "failed",
     cause,
   });
 };
@@ -266,159 +239,45 @@ const metadata = (song: NativeYtSong) =>
     };
   });
 
-/**
- * Core's source for a download now: YT Music's setting and Download in best quality (Soulseek's
- * [session]), and for a missing song whether it has its own [video].
- */
-const currentSource = (
-  session: SoulseekSession,
-  ytMusicOn = ytMusicEnabled(),
-  video = false,
-): DownloadSource | null =>
-  downloadSource({ ytMusicOn, bestQuality: session.status !== "off", video });
-
-/** Soulseek's session now; off when the module can't tell. */
-const sessionNow = async (): Promise<SoulseekSession> => {
-  try {
-    return await WaveSoulseek.session();
-  } catch {
-    return { status: "off", username: null };
-  }
-};
-
-/**
- * What the journal keeps to carry a Soulseek job on from YouTube Music: where the M4A goes and
- * what it does when YouTube fails too. The failures that hand the job over are in the Soulseek
- * plan (`fallsBack`).
- */
-interface DownloadFallbackPlan {
-  readonly source: "youtube";
-  /** The video it downloads, for a job not named after one (a missing song's). */
-  readonly video?: string;
+interface PrepareAnswer {
+  readonly source: DownloadSource;
   /**
-   * YouTube's turn starts with a prepare decision (`prepareFallback`), which names the video it
-   * downloads: a song's audio track, looked up only once Soulseek has handed the job over.
+   * The video YouTube Music downloads instead of the job's own: a missing song's, or a
+   * song's audio track (`audioTrack`).
    */
-  readonly prepare?: true;
+  readonly video?: string;
+  readonly tags: YtDownloadTags;
   readonly targetPath: string;
   readonly failurePlan: DownloadFailurePlan;
 }
 
-/** The journal's answer to "prepare": a plan, or Soulseek's failure with what falls back from it. */
-type PrepareAnswer =
-  | {
-      readonly source: DownloadSource;
-      /**
-       * The video YouTube Music downloads instead of the job's own: a missing song's, or a
-       * song's audio track (`audioTrack`).
-       */
-      readonly video?: string;
-      readonly candidates: readonly SoulseekCandidate[];
-      readonly tags: YtDownloadTags;
-      readonly targetPath: string;
-      readonly failurePlan: DownloadFailurePlan;
-      readonly fallback?: DownloadFallbackPlan;
-    }
-  | {
-      readonly failure: YtDownloadFailure;
-      readonly tags: YtDownloadTags;
-      readonly failurePlan: DownloadFailurePlan;
-      readonly fallback?: DownloadFallbackPlan;
-    };
-
 /** The source a download is asked for with; the prepare decision decides again when it starts. */
-const requestedSource = async (): Promise<DownloadSource | null> =>
-  currentSource(await sessionNow());
+const requestedSource = () => downloadSource({ ytMusicOn: ytMusicEnabled() });
+const downloadSetup = Effect.gen(function* () {
+  const store = yield* LibraryStore;
+  const [roots, excludedFolders] = yield* Effect.all([store.listRoots, store.excludedFolders]).pipe(
+    Effect.mapError(libraryFailure),
+  );
+  if (roots.length === 0) return yield* new DownloadFailed({ reason: "noFolder" });
+  const source = requestedSource();
+  if (source === null) return yield* new DownloadFailed({ reason: "noSource" });
+  return { roots, excludedFolders, source };
+});
 
-/**
- * The journal's "prepare" decision: the source, the song's tags and where it goes, and for
- * Soulseek the peers with this recording. It carries Core's plan for the source's failures, and
- * a Soulseek job also YouTube Music's fallback while YT Music is on, with its answer or with
- * Soulseek's failure, so the journal can hand it over when Soulseek can't deliver the song.
- */
 const prepareDownload = (song: NativeYtSong) =>
   Effect.gen(function* () {
-    const store = yield* LibraryStore;
-    const [roots, excludedFolders] = yield* Effect.all([
-      store.listRoots,
-      store.excludedFolders,
-    ]).pipe(Effect.mapError(libraryFailure));
-    if (roots.length === 0) return yield* new DownloadFailed({ reason: "noFolder" });
-    const ytMusicOn = ytMusicEnabled();
-    const source = currentSource(yield* native(() => WaveSoulseek.session()), ytMusicOn);
-    if (source === null) return yield* new DownloadFailed({ reason: "noSource" });
-    if (source === "youtube") {
-      const [tags, video] = yield* Effect.all([metadata(song), audioTrack(song)], {
-        concurrency: "unbounded",
-      });
-      const target = ytDownloadDestination(roots, excludedFolders, tags, source);
-      if (target === null) return yield* new DownloadFailed({ reason: "noFolder" });
-      return {
-        source,
-        ...(video === undefined ? {} : { video }),
-        candidates: [],
-        tags,
-        targetPath: target.path,
-        failurePlan: downloadFailurePlan(source, { ytMusicOn }),
-      } satisfies PrepareAnswer;
-    }
-    // YouTube Music's fallback looks up the song's audio track once it starts (`prepareFallback`).
-    const [found, tags] = yield* Effect.all([searchSoulseek(song), metadata(song)], {
+    const { roots, excludedFolders, source } = yield* downloadSetup;
+    const [tags, video] = yield* Effect.all([metadata(song), audioTrack(song)], {
       concurrency: "unbounded",
     });
-    return yield* soulseekAnswer(song, found, tags, { roots, excludedFolders }, ytMusicOn, {
-      prepare: true,
-    });
-  });
-
-/**
- * The journal's "prepare" decision for a Soulseek job it handed over to YouTube Music
- * (`fellBackFrom`): the video it downloads, the song's audio track, now that YouTube's turn has
- * come. The tags and the M4A's place are the ones Soulseek's prepare answer planned. With YT
- * Music turned off since, there's no source, and Soulseek's failure stands.
- */
-const prepareFallback = (claim: NativeDownloadDecision) =>
-  Effect.gen(function* () {
-    if (!ytMusicEnabled()) return yield* new DownloadFailed({ reason: "noSource" });
-    const { tags, targetPath } = claim;
-    if (tags === undefined || targetPath === undefined)
-      return yield* new DownloadFailed({ reason: "failed" });
-    const unsearched = unsearchedJobSong(claim.id, claim.song);
-    if (unsearched !== null) return yield* prepareUnsearchedFallback(claim, unsearched, targetPath);
-    const video = yield* audioTrack(claim.song);
+    const target = ytDownloadDestination(roots, excludedFolders, tags, source);
+    if (target === null) return yield* new DownloadFailed({ reason: "noFolder" });
     return {
-      source: "youtube",
+      source,
       ...(video === undefined ? {} : { video }),
-      candidates: [],
       tags,
-      targetPath,
-      failurePlan: downloadFailurePlan("youtube", { ytMusicOn: true }),
-    } satisfies PrepareAnswer;
-  });
-
-/**
- * `prepareFallback` for unsearched song [song]: its YouTube Music search, now that Soulseek
- * couldn't deliver it, settles it and names the video (`unsearchedVideo`), and the song is
- * tagged as a YT Music song's download is, with the album page the video is filed under. The
- * M4A keeps the place Soulseek's prepare planned ([plannedPath]) when the tags leave none.
- */
-const prepareUnsearchedFallback = (
-  claim: NativeDownloadDecision,
-  song: UnsearchedSong,
-  plannedPath: string,
-) =>
-  Effect.gen(function* () {
-    const found = yield* unsearchedVideo(claim.id, song);
-    const tags = yield* metadata(found.song);
-    const { roots, excludedFolders } = yield* refreshDownloadPolicy;
-    const target = ytDownloadDestination(roots, excludedFolders, tags, "youtube");
-    return {
-      source: "youtube",
-      video: found.video,
-      candidates: [],
-      tags,
-      targetPath: target?.path ?? plannedPath,
-      failurePlan: downloadFailurePlan("youtube", { ytMusicOn: true }),
+      targetPath: target.path,
+      failurePlan: downloadFailurePlan(),
     } satisfies PrepareAnswer;
   });
 
@@ -437,73 +296,6 @@ const audioTrack = (song: YtSong) =>
         );
         return ytAudioTrack(song, page?.songs ?? null) ?? undefined;
       });
-
-/** The Library's folders, where a download's file goes. */
-interface DownloadFolders {
-  readonly roots: readonly { readonly path: string; readonly isDefault: boolean }[];
-  readonly excludedFolders: readonly string[];
-}
-
-/** Soulseek's search for [song]'s recording, its failure kept for the prepare answer. */
-const searchSoulseek = (song: YtSong) => {
-  const query = soulseekQuery(song);
-  return Effect.result(
-    query === ""
-      ? Effect.fail(new DownloadFailed({ reason: "unavailable" }))
-      : native(() => WaveSoulseek.search(query)),
-  );
-};
-
-/**
- * A Soulseek job's prepare answer from its search ([found]): the peers with [song]'s recording,
- * or Soulseek's failure, with YouTube Music's fallback while YT Music is on ([ytMusicOn]) and
- * its M4A has a place. A job not named after a video falls back only to the video [youtube]
- * names; a song's fallback asks for its video when it starts (`prepare`).
- */
-const soulseekAnswer = (
-  song: YtSong,
-  found: Result.Result<readonly SoulseekCandidate[], DownloadFailed>,
-  tags: YtDownloadTags,
-  { roots, excludedFolders }: DownloadFolders,
-  ytMusicOn: boolean,
-  youtube: Pick<DownloadFallbackPlan, "video" | "prepare">,
-) =>
-  Effect.gen(function* () {
-    const m4a = ytMusicOn ? ytDownloadDestination(roots, excludedFolders, tags, "youtube") : null;
-    // YouTube Music carries the job on only where its M4A has a place.
-    const failurePlan = downloadFailurePlan("soulseek", { ytMusicOn: m4a !== null });
-    const fallback: { readonly fallback?: DownloadFallbackPlan } =
-      m4a === null
-        ? {}
-        : {
-            fallback: {
-              source: "youtube",
-              ...youtube,
-              targetPath: m4a.path,
-              failurePlan: downloadFailurePlan("youtube", { ytMusicOn }),
-            },
-          };
-    if (Result.isFailure(found))
-      return {
-        failure: found.failure.reason,
-        tags,
-        failurePlan,
-        ...fallback,
-      } satisfies PrepareAnswer;
-    const candidates = soulseekCandidates(song, found.success);
-    if (candidates.length === 0)
-      return { failure: "unavailable", tags, failurePlan, ...fallback } satisfies PrepareAnswer;
-    const target = ytDownloadDestination(roots, excludedFolders, tags, "soulseek");
-    if (target === null) return yield* new DownloadFailed({ reason: "noFolder" });
-    return {
-      source: "soulseek",
-      candidates,
-      tags,
-      targetPath: target.path,
-      failurePlan,
-      ...fallback,
-    } satisfies PrepareAnswer;
-  });
 
 /** A YT Music search's failure as a download's. */
 const searchFailure = (error: YtMusicError): DownloadFailed =>
@@ -524,13 +316,7 @@ const withCover = (video: MissingSongVideo | null) =>
         Effect.map((artworkUrl) => ({ ...video, artworkUrl })),
       );
 
-/**
- * The journal's "prepare" decision for missing song [trackId] (job `missing:<id>`), read from
- * its Track as it is now. Core picks the source: the video it was downloaded from, while YT
- * Music is on; else Soulseek's peers with the recording while Download in best quality is on,
- * falling back to YouTube Music's match; else that match (`missingSongVideo`). The file gets the
- * Track's tags and the video's cover (its own video's from its album page, `withCover`). Nothing matched on YouTube Music fails it as notFound, and the song stays missing.
- */
+/** Recover the original video or match the recording and retain the missing Track. */
 const prepareMissingSong = (trackId: number) =>
   Effect.gen(function* () {
     const store = yield* LibraryStore;
@@ -545,16 +331,11 @@ const prepareMissingSong = (trackId: number) =>
     if (roots.length === 0) return yield* new DownloadFailed({ reason: "noFolder" });
     const job = missingSongJob(track);
     const ytMusicOn = ytMusicEnabled();
-    const source = currentSource(
-      yield* native(() => WaveSoulseek.session()),
-      ytMusicOn,
-      job.missing.videoId !== null,
-    );
+    const source = downloadSource({ ytMusicOn });
     if (source === null) return yield* new DownloadFailed({ reason: "noSource" });
     const search = missingSongSearch(job);
-    const findVideo = !ytMusicOn
-      ? Effect.succeed(null)
-      : search === null
+    const findVideo =
+      search === null
         ? withCover(missingSongVideo(job, null))
         : recordingSearch("download", job).pipe(
             Effect.map((page) => missingSongVideo(job, page.songs)),
@@ -563,52 +344,18 @@ const prepareMissingSong = (trackId: number) =>
     const lookup = missingSongLookup(job);
     const findTags =
       lookup === null ? Effect.succeed(null) : optional(lookUpLyricsAndGenre(lookup));
-    if (source === "youtube") {
-      const [video, found] = yield* Effect.all([findVideo, findTags], { concurrency: "unbounded" });
-      if (video === null) return yield* new DownloadFailed({ reason: "notFound" });
-      const tags = missingSongTags(job, found, video.artworkUrl);
-      const target = ytDownloadDestination(roots, excludedFolders, tags, source);
-      if (target === null) return yield* new DownloadFailed({ reason: "noFolder" });
-      return {
-        source,
-        video: video.videoId,
-        candidates: [],
-        tags,
-        targetPath: target.path,
-        failurePlan: downloadFailurePlan(source, { ytMusicOn }),
-      } satisfies PrepareAnswer;
-    }
-    const [peers, video, found] = yield* Effect.all(
-      [
-        searchSoulseek(job),
-        // Soulseek doesn't wait on YouTube Music: no match only leaves it no fallback.
-        findVideo.pipe(Effect.orElseSucceed(() => null)),
-        findTags,
-      ],
-      { concurrency: "unbounded" },
-    );
-    const tags = missingSongTags(job, found, video?.artworkUrl ?? null);
-    return yield* soulseekAnswer(
-      job,
-      peers,
+    const [video, found] = yield* Effect.all([findVideo, findTags], { concurrency: "unbounded" });
+    if (video === null) return yield* new DownloadFailed({ reason: "notFound" });
+    const tags = missingSongTags(job, found, video.artworkUrl);
+    const target = ytDownloadDestination(roots, excludedFolders, tags, source);
+    if (target === null) return yield* new DownloadFailed({ reason: "noFolder" });
+    return {
+      source,
+      video: video.videoId,
       tags,
-      { roots, excludedFolders },
-      ytMusicOn && video !== null,
-      video === null ? {} : { video: video.videoId },
-    );
-  });
-
-/**
- * The tags of a song downloaded without a YouTube Music video: what it keeps (an unsearched
- * song's, what Spotify listed), filled in from the lookup Fix Song uses (Deezer, LRCLIB), its
- * explicit flag Deezer's (Core's `listedSongTags`: the listing's own is a placeholder).
- * Nothing is asked of YouTube Music: it has no video to read an album page by.
- */
-const listingTags = (song: YtSong) =>
-  Effect.gen(function* () {
-    const lookup = ytDownloadLookup(song, null);
-    const found = lookup === null ? null : yield* optional(lookUpLyricsAndGenre(lookup));
-    return { ...listedSongTags(song, found), releaseDate: releaseDateOf(song) };
+      targetPath: target.path,
+      failurePlan: downloadFailurePlan(),
+    } satisfies PrepareAnswer;
   });
 
 /**
@@ -617,12 +364,12 @@ const listingTags = (song: YtSong) =>
  * another job already holds keeps that job.
  */
 const shareUnsearchedJob = async (jobId: string, found: NativeYtSong): Promise<void> => {
-  const jobs = await WaveSoulseek.jobsSnapshot();
+  const jobs = await WaveDownloads.jobsSnapshot();
   const held = jobs.some(
     (job) =>
       job.id === found.videoId || job.aliases?.some((alias) => alias.videoId === found.videoId),
   );
-  if (!held) await WaveSoulseek.enqueueJob(found, soulseekRecording(found), jobId, null, null);
+  if (!held) await WaveDownloads.enqueueJob(found, jobId, null, null);
   await refresh();
 };
 
@@ -653,45 +400,21 @@ const unsearchedVideo = (jobId: string, song: UnsearchedSong) =>
     return { video: step.video, song: step.song };
   });
 
-/**
- * The journal's "prepare" decision for unsearched song [song] (job [claim]), which has no video:
- * Core picks the source as for a song without one. From YouTube Music, its search settles it
- * and names the video (`unsearchedVideo`), tagged as a YT Music song's download is, with what
- * the entry kept. From Soulseek, by its title and artists, tagged from what the entry kept and
- * the lookup, with no YouTube Music search; YouTube Music's fallback searches it only once
- * Soulseek can't deliver (`prepareFallback`).
- */
+/** Resolve a listing before scheduling its audio track. */
 const prepareUnsearchedSong = (claim: NativeDownloadDecision, song: UnsearchedSong) =>
   Effect.gen(function* () {
-    const store = yield* LibraryStore;
-    const [roots, excludedFolders] = yield* Effect.all([
-      store.listRoots,
-      store.excludedFolders,
-    ]).pipe(Effect.mapError(libraryFailure));
-    if (roots.length === 0) return yield* new DownloadFailed({ reason: "noFolder" });
-    const ytMusicOn = ytMusicEnabled();
-    const source = currentSource(yield* native(() => WaveSoulseek.session()), ytMusicOn);
-    if (source === null) return yield* new DownloadFailed({ reason: "noSource" });
-    if (source === "youtube") {
-      const found = yield* unsearchedVideo(claim.id, song);
-      const tags = yield* metadata(found.song);
-      const target = ytDownloadDestination(roots, excludedFolders, tags, source);
-      if (target === null) return yield* new DownloadFailed({ reason: "noFolder" });
-      return {
-        source,
-        video: found.video,
-        candidates: [],
-        tags,
-        targetPath: target.path,
-        failurePlan: downloadFailurePlan(source, { ytMusicOn }),
-      } satisfies PrepareAnswer;
-    }
-    const [peers, tags] = yield* Effect.all([searchSoulseek(claim.song), listingTags(claim.song)], {
-      concurrency: "unbounded",
-    });
-    return yield* soulseekAnswer(claim.song, peers, tags, { roots, excludedFolders }, ytMusicOn, {
-      prepare: true,
-    });
+    const { roots, excludedFolders, source } = yield* downloadSetup;
+    const found = yield* unsearchedVideo(claim.id, song);
+    const tags = yield* metadata(found.song);
+    const target = ytDownloadDestination(roots, excludedFolders, tags, source);
+    if (target === null) return yield* new DownloadFailed({ reason: "noFolder" });
+    return {
+      source,
+      video: found.video,
+      tags,
+      targetPath: target.path,
+      failurePlan: downloadFailurePlan(),
+    } satisfies PrepareAnswer;
   });
 
 /** A file's lyrics as the Lyrics view reads them; none when they can't be read. */
@@ -700,43 +423,14 @@ const fileLyrics = (path: string) =>
     Effect.orElseSucceed(() => ({ embedded: null, sidecar: null })),
   );
 
-/**
- * The journal's "prepare" decision for a quality replacement of Track [trackId] (job
- * `upgrade:<id>`, Core's `downloadJobKind`), read from the Track as it is now. An upgrade is
- * Soulseek's MP3 320 or nothing: it never falls back to YouTube Music, and no 320 copy fails it as
- * Core's `NO_BETTER_COPY_FOUND`, which records the song as having no better copy
- * (`noBetterCopies`) without listing it as a failed download. The new file goes beside the old one
- * under its name, with the old one's tags, cover and lyrics (`qualityReplacementTarget`,
- * `qualityReplacementTags`). A Track gone meanwhile has nothing left to replace: it settles the
- * same way (there's no Track left to record). Freeing space is YouTube Music's copy
- * (`prepareQualityDowngrade`).
- */
+/** Only space-saving replacements can start. */
 const prepareQualityReplacement = (direction: QualityDirection, trackId: number) =>
   Effect.gen(function* () {
     const store = yield* LibraryStore;
     const track = yield* store.replacedTrack(trackId).pipe(Effect.mapError(libraryFailure));
     if (track === null) return yield* new DownloadFailed({ reason: NO_BETTER_COPY_FOUND });
     if (direction === "downgrade") return yield* prepareQualityDowngrade(track);
-    const session = yield* native(() => WaveSoulseek.session());
-    if (session.status === "off") return yield* new DownloadFailed({ reason: "noSource" });
-    const job = qualityReplacementJob(direction, track);
-    const [found, lyrics] = yield* Effect.all([searchSoulseek(job), fileLyrics(track.path)], {
-      concurrency: "unbounded",
-    });
-    const tags = qualityReplacementTags(track, lyrics);
-    const failurePlan = downloadFailurePlan("soulseek", { ytMusicOn: false });
-    if (Result.isFailure(found))
-      return { failure: found.failure.reason, tags, failurePlan } satisfies PrepareAnswer;
-    const candidates = soulseekCandidates(job, found.success);
-    if (candidates.length === 0)
-      return { failure: NO_BETTER_COPY_FOUND, tags, failurePlan } satisfies PrepareAnswer;
-    return {
-      source: "soulseek",
-      candidates,
-      tags,
-      targetPath: qualityReplacementTarget(track.path, "soulseek").targetPath,
-      failurePlan,
-    } satisfies PrepareAnswer;
+    return yield* new DownloadFailed({ reason: "noSource" });
   });
 
 /**
@@ -763,10 +457,9 @@ const prepareQualityDowngrade = (track: ReplacedTrack) =>
     return {
       source: "youtube",
       video,
-      candidates: [],
       tags: qualityReplacementTags(track, lyrics),
       targetPath: qualityReplacementTarget(track.path, "youtube").targetPath,
-      failurePlan: downloadFailurePlan("youtube", { ytMusicOn: true }),
+      failurePlan: downloadFailurePlan(),
     } satisfies PrepareAnswer;
   });
 
@@ -841,7 +534,7 @@ const downloadLibraryVersion = (): string => `${libraryVersion.get()}:${landedCo
 /**
  * Transactional upsert preserves ids, favorites, playlists and history on
  * repeated delivery. A song downloaded from YouTube Music keeps its
- * [videoId] on its Track; a Soulseek download has none. A missing song's
+ * [videoId] on its Track. A missing song's
  * download fills in its Track ([fills]), so its places, star and plays stay.
  * Any download of a liked song a favorite without a file waits for stars it
  * (`saveBatch` settles it). The song lands with the run's others
@@ -938,17 +631,17 @@ const publicationTarget = (claim: NativeDownloadDecision) =>
       if (track === null) return yield* new DownloadFailed({ reason: NO_BETTER_COPY_FOUND });
       const { targetPath, replaces } = qualityReplacementTarget(
         track.path,
-        claim.source ?? "soulseek",
+        claim.source === "youtube" ? "youtube" : "mp3",
       );
       return { targetPath, revision, ...(replaces === null ? {} : { replaces }) };
     }
     if (claim.tags === undefined) return yield* new DownloadFailed({ reason: "failed" });
-    // The same kind of file the job is downloading: a job from before sources is Soulseek's.
+    // A completed legacy MP3 keeps its original format.
     const target = ytDownloadDestination(
       roots,
       excludedFolders,
       claim.tags,
-      claim.source ?? "soulseek",
+      claim.source === "youtube" ? "youtube" : "mp3",
     );
     if (target === null) return yield* new DownloadFailed({ reason: "noFolder" });
     return { targetPath: target.path, revision };
@@ -990,9 +683,6 @@ const answer = (claim: NativeDownloadDecision) =>
   Effect.gen(function* () {
     switch (claim.decision) {
       case "prepare": {
-        // Soulseek handed the job over to YouTube Music, whose turn starts here.
-        if (claim.fellBackFrom !== undefined && claim.source === "youtube")
-          return yield* prepareFallback(claim);
         const job = downloadJobKind(claim.id);
         if (job.kind === "missing") return yield* prepareMissingSong(job.trackId);
         if (job.kind === "quality")
@@ -1018,7 +708,7 @@ const answer = (claim: NativeDownloadDecision) =>
           return { receiptId: claim.receiptId, acceptable: false, cause: rejection };
         }
         const { receivedTags, durationMs } = claim.audio;
-        const acceptable = soulseekReceivedMatches(claim.song, receivedTags, durationMs);
+        const acceptable = receivedRecordingMatches(claim.song, receivedTags, durationMs);
         if (!acceptable)
           console.warn("[wave] a received file isn't the recording", { receivedTags, durationMs });
         return { receiptId: claim.receiptId, acceptable };
@@ -1040,7 +730,6 @@ const answer = (claim: NativeDownloadDecision) =>
         // listed: their video is the one prepare named.
         const fills = job.kind === "missing" ? job.trackId : null;
         const ownVideo = job.kind === "song";
-        // A job from before YouTube Music downloads is Soulseek's.
         const videoId =
           claim.source !== "youtube"
             ? null
@@ -1066,10 +755,7 @@ const answer = (claim: NativeDownloadDecision) =>
           decided ? error.cause : error,
           {
             // A job's first prepare holds no plan yet: it gets its source's, to try again by.
-            failurePlan:
-              claim.failurePlan ??
-              downloadFailurePlan(claim.source ?? "soulseek", { ytMusicOn: ytMusicEnabled() }),
-            fallback: claim.fallback,
+            failurePlan: claim.failurePlan ?? downloadFailurePlan(),
             tags: claim.tags,
           },
         ),
@@ -1113,14 +799,14 @@ const answerJob = async (id: string): Promise<void> => {
   answering.add(id);
   let renewing: ReturnType<typeof setInterval> | undefined;
   try {
-    const claim = await WaveSoulseek.claimDecision(id);
+    const claim = await WaveDownloads.claimDecision(id);
     if (claim === null) return;
     renewing = setInterval(() => {
-      WaveSoulseek.renewDecision(claim.id, claim.generation, claim.token).catch(() => {});
+      WaveDownloads.renewDecision(claim.id, claim.generation, claim.token).catch(() => {});
     }, RENEW_EVERY_MS);
     const payload = await appRuntime.runPromise(answer(claim).pipe(namedWork("Download decision")));
     clearInterval(renewing);
-    const accepted = await WaveSoulseek.submitDecision(
+    const accepted = await WaveDownloads.submitDecision(
       claim.id,
       claim.generation,
       claim.token,
@@ -1176,7 +862,7 @@ const recoverDownloads = createDownloadRecovery<NativeDownloadJob>({
     // oxlint-disable-next-line react/rules-of-hooks -- Effect Service.use resolves a service.
     return appRuntime.runPromise(LibraryStore.use((store) => store.downloadsToForget(jobs)));
   },
-  forget: (id, generation) => WaveSoulseek.forgetCompletedJob(id, generation),
+  forget: (id, generation) => WaveDownloads.forgetCompletedJob(id, generation),
 });
 
 const forgetDeletedDownloads = async (
@@ -1275,15 +961,15 @@ const refresh = async (): Promise<void> => {
   try {
     do {
       refreshAgain = false;
-      const changes = await WaveSoulseek.jobsChangedSince(followedRevision);
+      const changes = await WaveDownloads.jobsChangedSince(followedRevision);
       const snapshotJobs = applyJournalChanges(followed, changes);
       followed = snapshotJobs;
       followedRevision = changes.revision;
       // A pause or resume moves the journal's revision, so it's read here; one still on its way
       // keeps what the owner pressed.
       if (!ownerPauses.pending()) {
-        downloadsPausedByOwner.set(WaveSoulseek.downloadsPaused());
-        showPausedGroups(WaveSoulseek.pausedDownloadGroups());
+        downloadsPausedByOwner.set(WaveDownloads.downloadsPaused());
+        showPausedGroups(WaveDownloads.pausedDownloadGroups());
       }
       // YouTube refusing songs in a burst pauses its downloads (Core's `ytThrottle`).
       void followYoutubeThrottle(snapshotJobs);
@@ -1325,10 +1011,10 @@ let requests = Promise.resolve();
 /** The owner's Pause and Resume, which reach the journal at once rather than behind [requests]. */
 const ownerPauses = createOwnerPauseRequests({
   native: {
-    pauseAll: () => WaveSoulseek.pauseDownloads(),
-    resumeAll: () => WaveSoulseek.resumeDownloads(),
-    pauseGroup: (key) => WaveSoulseek.pauseDownloadGroup(key),
-    resumeGroup: (key) => WaveSoulseek.resumeDownloadGroup(key),
+    pauseAll: () => WaveDownloads.pauseDownloads(),
+    resumeAll: () => WaveDownloads.resumeDownloads(),
+    pauseGroup: (key) => WaveDownloads.pauseDownloadGroup(key),
+    resumeGroup: (key) => WaveDownloads.resumeDownloadGroup(key),
   },
   queue: (work) => {
     requests = requests.then(work).catch(() => undefined);
@@ -1355,7 +1041,7 @@ const forgetSettledFailures = (): void => {
   requests = requests
     .then(async () => {
       await freeTurn(RESUME_WORK);
-      const jobs = await WaveSoulseek.jobsSnapshot();
+      const jobs = await WaveDownloads.jobsSnapshot();
       if (!jobs.some(hasFailed)) return;
       // A replacement with no better copy settles here once what it found is recorded: while
       // that can't be written, the journal keeps it, so the song isn't offered again.
@@ -1371,7 +1057,7 @@ const forgetSettledFailures = (): void => {
         inLibrary: (song) => find(song) !== null,
         missingTrackIds: new Set(missing.map((track) => track.id)),
       }).filter((id) => recorded || downloadJobKind(id).kind !== "quality");
-      for (const videoId of settled) await WaveSoulseek.cancelJob(videoId);
+      for (const videoId of settled) await WaveDownloads.cancelJob(videoId);
       if (settled.length > 0) await refresh();
     })
     .catch(() => undefined);
@@ -1393,26 +1079,14 @@ const requeueThrottledFailures = (): void => {
     .then(async () => {
       await freeTurn(RESUME_WORK);
       if (Storage.getItemSync(THROTTLED_REQUEUE_KEY) !== null) return;
-      const jobs = await WaveSoulseek.jobsSnapshot();
-      const session = await sessionNow();
+      const jobs = await WaveDownloads.jobsSnapshot();
       const find = await currentLibraryFinderInSlices(RESUME_WORK);
-      const library = await appRuntime.runPromise(
-        Effect.gen(function* () {
-          const store = yield* LibraryStore;
-          return yield* Effect.all({
-            missing: store.missingSongs(),
-            files: store.qualityFiles,
-            upgrade: store.noBetterCopies("upgrade"),
-            downgrade: store.noBetterCopies("downgrade"),
-          });
-        }),
+      const missing = await appRuntime.runPromise(
+        Effect.flatMap(LibraryStore, (store) => store.missingSongs()),
       );
       const failed = throttledFailures(jobs, {
         inLibrary: (song) => find(song) !== null,
-        missingTrackIds: new Set(library.missing.map((track) => track.id)),
-        files: library.files,
-        noBetterCopy: { upgrade: new Set(library.upgrade), downgrade: new Set(library.downgrade) },
-        direction: qualityDirection(session.status !== "off"),
+        missingTrackIds: new Set(missing.map((track) => track.id)),
       });
       const asked = failed.length === 0 ? [] : await retryRequests(failed);
       if (asked.length > 0) await enqueueJobs(asked);
@@ -1439,9 +1113,9 @@ const cancelStarOnlyDownloads = (then: () => void): void => {
   requests = requests
     .then(async () => {
       try {
-        const state = ytDownloadsFromJournal(await WaveSoulseek.jobsSnapshot());
+        const state = ytDownloadsFromJournal(await WaveDownloads.jobsSnapshot());
         const cancelled = starOnlyDownloadsToCancel(stored, (id) => ytDownloadStatus(state, id));
-        for (const id of cancelled) await WaveSoulseek.cancelJob(id);
+        for (const id of cancelled) await WaveDownloads.cancelJob(id);
         Storage.removeItemSync(STAR_ASKED_SETTING);
         Storage.removeItemSync(SYNCED_STARS_SETTING);
         if (cancelled.length > 0) await refresh();
@@ -1464,13 +1138,13 @@ export const startDownloads = (resume = false): void => {
     attached = true;
     applyDownloadWifiOnly();
     followDownloadRuns();
-    WaveSoulseek.addListener("onJobsChanged", refreshQuietly);
+    WaveDownloads.addListener("onJobsChanged", refreshQuietly);
     libraryVersion.subscribe(refreshQuietly);
   }
   // Replays anything that changed before the listener was attached, e.g. while JS was starting.
   refreshQuietly();
   if (resume) {
-    cancelStarOnlyDownloads(() => void WaveSoulseek.resumeJobs().catch(() => undefined));
+    cancelStarOnlyDownloads(() => void WaveDownloads.resumeJobs().catch(() => undefined));
     forgetSettledFailures();
     requeueThrottledFailures();
   }
@@ -1482,7 +1156,7 @@ const songRequest = (
   equivalentId: string | null,
   source: DownloadSource | null,
   origin: DownloadOrigin | null,
-): JobRequest => ({ song, recording: soulseekRecording(song), equivalentId, source, origin });
+): JobRequest => ({ song, equivalentId, source, origin });
 
 /**
  * [requests] as the owner's [request] asks for them: a song's, a list's or a star's download while
@@ -1503,17 +1177,15 @@ export const downloadYtSong = (song: NativeYtSong): void => {
   // One at a time, so a second tap sees the first one's job in the journal.
   requests = requests
     .then(async () => {
-      const shared = ytDownloadSharedJob(await WaveSoulseek.jobsSnapshot(), song);
-      await enqueueJobs(
-        askedBy([songRequest(song, shared, await requestedSource(), null)], "song"),
-      );
+      const shared = ytDownloadSharedJob(await WaveDownloads.jobsSnapshot(), song);
+      await enqueueJobs(askedBy([songRequest(song, shared, requestedSource(), null)], "song"));
       await refresh();
     })
     .catch(() => undefined);
 };
 
 export const cancelYtDownload = (videoId: string): void => {
-  void WaveSoulseek.cancelJob(videoId)
+  void WaveDownloads.cancelJob(videoId)
     .then(refresh)
     .catch(() => undefined);
 };
@@ -1551,8 +1223,8 @@ const downloadYtSongs = (
   startDownloads();
   requests = requests
     .then(async () => {
-      const jobs = await WaveSoulseek.jobsSnapshot();
-      const source = await requestedSource();
+      const jobs = await WaveDownloads.jobsSnapshot();
+      const source = requestedSource();
       await enqueueJobs(
         askedBy(
           ytSongsDownload(songs, { inLibrary, jobs }).toDownload.map(({ song, sharedJob }) =>
@@ -1579,8 +1251,8 @@ const retryYtSongs = (
   startDownloads();
   requests = requests
     .then(async () => {
-      const jobs = await WaveSoulseek.jobsSnapshot();
-      const source = await requestedSource();
+      const jobs = await WaveDownloads.jobsSnapshot();
+      const source = requestedSource();
       await enqueueJobs(
         ytSongsDownload(songs, { inLibrary, jobs }).toRetry.map(({ song, sharedJob }) =>
           songRequest(song, sharedJob, source, origin),
@@ -1595,9 +1267,9 @@ const retryYtSongs = (
 const cancelYtSongs = (songs: readonly NativeYtSong[], inLibrary: InLibrary): void => {
   requests = requests
     .then(async () => {
-      const jobs = await WaveSoulseek.jobsSnapshot();
+      const jobs = await WaveDownloads.jobsSnapshot();
       for (const videoId of ytSongsDownload(songs, { inLibrary, jobs }).toCancel)
-        await WaveSoulseek.cancelJob(videoId);
+        await WaveDownloads.cancelJob(videoId);
       await refresh();
     })
     .catch(() => undefined);
@@ -1695,12 +1367,12 @@ export const runYtPlaylistDownloadAction = (
   }
   requests = requests
     .then(async () => {
-      const jobs = await WaveSoulseek.jobsSnapshot();
+      const jobs = await WaveDownloads.jobsSnapshot();
       const download = ytPlaylistDownload(entries, { inLibrary, jobs });
       if (action === "cancelPlaylistDownload") {
-        for (const videoId of download.toCancel) await WaveSoulseek.cancelJob(videoId);
+        for (const videoId of download.toCancel) await WaveDownloads.cancelJob(videoId);
       } else {
-        const source = await requestedSource();
+        const source = requestedSource();
         const asked = action === "downloadPlaylist" ? download.toDownload : download.toRetry;
         await enqueueJobs(
           askedBy(
@@ -1751,13 +1423,13 @@ export const runFavoritesDownloadAction = (
   }
   requests = requests
     .then(async () => {
-      const jobs = await WaveSoulseek.jobsSnapshot();
+      const jobs = await WaveDownloads.jobsSnapshot();
       const download = favoritesDownload(entries, { inLibrary, jobs });
       if (action === "cancelPlaylistDownload") {
-        for (const id of download.toCancel) await WaveSoulseek.cancelJob(id);
+        for (const id of download.toCancel) await WaveDownloads.cancelJob(id);
       } else {
         const retry = action === "retryFailed";
-        const source = await requestedSource();
+        const source = requestedSource();
         const asked = retry ? download.toRetry : download.toDownload;
         await enqueueJobs(
           askedBy(
@@ -1820,14 +1492,12 @@ const journalSong = (job: MissingSongJob): NativeYtSong => ({
  */
 const missingSongRequest = (
   job: MissingSongJob,
-  session: SoulseekSession,
   ytMusicOn: boolean,
   origin: DownloadOrigin | null = null,
 ): JobRequest => ({
   song: journalSong(job),
-  recording: soulseekRecording(job),
   equivalentId: null,
-  source: currentSource(session, ytMusicOn, job.missing.videoId !== null),
+  source: downloadSource({ ytMusicOn }),
   origin,
 });
 
@@ -1837,11 +1507,10 @@ const enqueueMissingSongs = async (
   request: DownloadRequest,
   origin: DownloadOrigin | null = null,
 ): Promise<void> => {
-  const session = await sessionNow();
   const ytMusicOn = ytMusicEnabled();
   await enqueueJobs(
     askedBy(
-      jobs.map((job) => missingSongRequest(job, session, ytMusicOn, origin)),
+      jobs.map((job) => missingSongRequest(job, ytMusicOn, origin)),
       request,
     ),
   );
@@ -1936,7 +1605,7 @@ export const runMissingSongsDownloadAction = (
     .then(async () => {
       const [found, jobs] = await Promise.all([
         missingSongJobs(trackIds),
-        WaveSoulseek.jobsSnapshot(),
+        WaveDownloads.jobsSnapshot(),
       ]);
       const missing = trackIds === undefined ? found : inOrder(found, trackIds);
       const download = missingSongsDownload(missing, jobs);
@@ -1948,7 +1617,7 @@ export const runMissingSongsDownloadAction = (
           await enqueueMissingSongs(download.toRetry, "retry", origin);
           break;
         case "cancel":
-          for (const id of download.toCancel) await WaveSoulseek.cancelJob(id);
+          for (const id of download.toCancel) await WaveDownloads.cancelJob(id);
           break;
       }
       await refresh();
@@ -1956,12 +1625,7 @@ export const runMissingSongsDownloadAction = (
     .catch(() => undefined);
 };
 
-/**
- * Asks the journal to replace the Library songs [trackIds] in [direction], in order, each as
- * its own job (`upgrade:<id>`, Core's `qualityReplacementJob`) waiting under the run's group
- * (Core's `QUALITY_ORIGINS`). An upgrade comes from Soulseek, freeing space from YouTube Music. A
- * song gone meanwhile is skipped.
- */
+/** Queue confirmed space-saving replacements in order. */
 const enqueueQualityReplacements = async (
   direction: QualityDirection,
   trackIds: readonly number[],
@@ -1974,6 +1638,7 @@ const qualityReplacementRequests = async (
   direction: QualityDirection,
   trackIds: readonly number[],
 ): Promise<JobRequest[]> => {
+  if (direction !== "downgrade") return [];
   const tracks = await appRuntime.runPromise(
     Effect.gen(function* () {
       // An earlier run's old files still recorded go first.
@@ -1982,14 +1647,13 @@ const qualityReplacementRequests = async (
       return yield* Effect.forEach(trackIds, (id) => store.replacedTrack(id));
     }).pipe(namedWork("Quality replacements")),
   );
-  const source: DownloadSource = direction === "upgrade" ? "soulseek" : "youtube";
+  const source: DownloadSource = "youtube";
   return tracks.flatMap((track) => {
     if (track === null) return [];
     const job = qualityReplacementJob(direction, track);
     return [
       {
         song: { ...job, albumId: null },
-        recording: soulseekRecording(job),
         equivalentId: null,
         source,
         origin: QUALITY_ORIGINS[direction],
@@ -2005,30 +1669,17 @@ const qualityReplacementRequests = async (
 export const runQualityReplacements = (
   direction: QualityDirection,
   trackIds: readonly number[],
-): void => {
-  if (trackIds.length === 0) return;
+): Promise<void> => {
+  if (trackIds.length === 0) return Promise.resolve();
   askForNotifications();
   startDownloads();
-  requests = requests
-    .then(async () => {
-      await enqueueQualityReplacements(direction, trackIds);
-      await refresh();
-    })
-    .catch(() => undefined);
-};
-
-/**
- * Turning the switch back: the replacements in [direction] still waiting or downloading are
- * cancelled (Core's `qualityJobsToCancel`); one already saving finishes.
- */
-export const cancelQualityReplacements = (direction: QualityDirection): void => {
-  requests = requests
-    .then(async () => {
-      const ids = qualityJobsToCancel(await WaveSoulseek.jobsSnapshot(), direction);
-      for (const id of ids) await WaveSoulseek.cancelJob(id);
-      if (ids.length > 0) await refresh();
-    })
-    .catch(() => undefined);
+  const pending = requests.then(async () => {
+    if (!ytMusicEnabled()) return;
+    await enqueueQualityReplacements(direction, trackIds);
+    await refresh();
+  });
+  requests = pending.catch(() => undefined);
+  return pending;
 };
 
 /** The download journal as JS last followed it. */
@@ -2112,7 +1763,7 @@ export const cancelAllDownloads = (ids: readonly string[]): void => {
   if (ids.length === 0) return;
   requests = requests
     .then(async () => {
-      await WaveSoulseek.cancelAllDownloads(ids);
+      await WaveDownloads.cancelAllDownloads(ids);
       await refresh();
     })
     .catch(() => undefined);
@@ -2126,7 +1777,7 @@ export const cancelQueuedDownload = ({ cancel }: QueuedDownload<NativeYtSong>): 
   if (cancel === null) return;
   requests = requests
     .then(async () => {
-      for (const videoId of cancel) await WaveSoulseek.cancelJob(videoId);
+      for (const videoId of cancel) await WaveDownloads.cancelJob(videoId);
       await refresh();
     })
     .catch(() => undefined);
@@ -2141,7 +1792,7 @@ export const moveQueuedDownloads = (ids: readonly string[]): void => {
   if (ids.length === 0) return;
   journal.set(moveQueuedJobs(journal.get(), ids));
   requests = requests
-    .then(() => WaveSoulseek.moveQueuedJobs(ids))
+    .then(() => WaveDownloads.moveQueuedJobs(ids))
     .catch(() => undefined)
     .then(async () => {
       // Shown again from the journal even when the move changed nothing there.
@@ -2212,7 +1863,7 @@ const retryRequests = async (
   failed: readonly FailedDownload<NativeYtSong>[],
 ): Promise<JobRequest[]> => {
   const trackIds = failed.flatMap(({ retry }) =>
-    retry.kind === "missingSong" ? [retry.trackId] : [],
+    retry?.kind === "missingSong" ? [retry.trackId] : [],
   );
   const missing = new Map(
     (trackIds.length === 0 ? [] : await missingSongJobs(trackIds)).map((job) => [
@@ -2220,18 +1871,18 @@ const retryRequests = async (
       job,
     ]),
   );
-  const session = await sessionNow();
   const ytMusicOn = ytMusicEnabled();
   const asked: JobRequest[] = [];
   for (const { retry } of failed) {
+    if (retry === null) continue;
     if (retry.kind === "quality") {
       asked.push(...(await qualityReplacementRequests(retry.direction, [retry.trackId])));
     } else if (retry.kind === "song") {
       // Asked with no origin, the job keeps the one it was first asked from.
-      asked.push(songRequest(retry.song, null, currentSource(session, ytMusicOn), null));
+      asked.push(songRequest(retry.song, null, downloadSource({ ytMusicOn }), null));
     } else {
       const job = missing.get(retry.trackId);
-      if (job !== undefined) asked.push(missingSongRequest(job, session, ytMusicOn));
+      if (job !== undefined) asked.push(missingSongRequest(job, ytMusicOn));
     }
   }
   return asked;
@@ -2245,7 +1896,7 @@ export const clearFailedDownloads = (failed: readonly FailedDownload<NativeYtSon
   requests = requests
     .then(async () => {
       for (const { clear } of failed)
-        for (const videoId of clear) await WaveSoulseek.cancelJob(videoId);
+        for (const videoId of clear) await WaveDownloads.cancelJob(videoId);
       await refresh();
     })
     .catch(() => undefined);

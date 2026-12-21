@@ -6,7 +6,7 @@
  *   jvm  -> main {"id":"j1","method":"poToken","params":{...}}  (main answers the same way)
  *   jvm  -> main {"event":"ready","java":"21..."}
  *
- * Error codes are the phone's (`ERR_YT_*`, `ERR_SLSK_*`, `ERR_UNEXPECTED`) plus the JVM's own
+ * Error codes are the phone's (`ERR_YT_*`, `ERR_UNEXPECTED`) plus the JVM's own
  * (`ERR_BAD_REQUEST`, `ERR_UNKNOWN_METHOD`, `ERR_BAD_PARAMS`, `ERR_HOST`, `ERR_HOST_TIMEOUT`).
  */
 import type { SongTags } from "../../shared/tags.ts";
@@ -131,7 +131,7 @@ export interface KotlinMethods extends KotlinDownloadMethods, KotlinRecognizeMet
 
 /**
  * The download journal (`DurableDownloads`), YT Music's pages a download's tags come from and
- * Soulseek (Download in best quality), as `WaveDesktop.downloadCall` answers them. The results
+ * YouTube audio, as `WaveDesktop.downloadCall` answers them. The results
  * are the journal's maps; `downloads/` reads them.
  */
 export interface KotlinDownloadMethods {
@@ -139,7 +139,6 @@ export interface KotlinDownloadMethods {
     readonly params: {
       readonly requests: readonly {
         readonly song: object;
-        readonly recording: object;
         /** The unfinished job this song shares, as another result id of the same recording. */
         readonly equivalentId?: string | null;
         readonly source: string | null;
@@ -214,19 +213,6 @@ export interface KotlinDownloadMethods {
     readonly params: { readonly browseId: string };
     readonly result: string | null;
   };
-  readonly "soulseek.session": { readonly params: object; readonly result: SoulseekSession };
-  readonly "soulseek.turnOn": { readonly params: object; readonly result: SoulseekSession };
-  readonly "soulseek.turnOff": { readonly params: object; readonly result: SoulseekSession };
-  readonly "soulseek.search": {
-    readonly params: { readonly query: string };
-    readonly result: readonly unknown[];
-  };
-}
-
-/** Download in best quality's account, as `SoulseekClient.session` answers it. */
-export interface SoulseekSession {
-  readonly status: "off" | "disconnected" | "connected";
-  readonly username: string | null;
 }
 
 /**

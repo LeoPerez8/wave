@@ -2,12 +2,10 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { type Harness, type TokenClaims, favorite, harness, push, pull } from "./testing.ts";
 
-/** Ana signed in, with a favorite and a Soulseek account the service keeps. */
+/** Ana signed in, with a favorite. */
 const anaWithRows = async (service: Harness): Promise<string> => {
   const session = await service.signIn();
   await push(service, session, { favorites: [favorite("song-1", 1)] });
-  const soulseek = { username: "quietfern42", password: "fixture-soulseek-password" };
-  await service.request("PUT", "/v1/soulseek", { session, json: soulseek });
   return session;
 };
 
@@ -16,11 +14,6 @@ const keptEverything = async (service: Harness, session: string): Promise<void> 
   assert.deepEqual(
     (await pull(service, session)).favorites.map((row) => row.id),
     ["song-1"],
-  );
-  const soulseek = await service.request("GET", "/v1/soulseek", { session });
-  assert.equal(
-    ((await soulseek.json()) as { account: { username: string } | null }).account?.username,
-    "quietfern42",
   );
 };
 
