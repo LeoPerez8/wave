@@ -7,13 +7,19 @@
  *
  * Instead, a write asks for a checkpoint, and one runs [delayMs] later on a
  * connection of its own through SQLite's asynchronous API, copying what every
- * write since has added. PASSIVE never waits on, or holds up, a reader or the
- * writer. The main connection keeps its own checkpoint for a WAL this one let
- * grow past `WRITE_CONNECTION_AUTOCHECKPOINT` pages.
+ * write since has added. PASSIVE takes no lock a reader or the writer waits on,
+ * though both still share the disk with it. Two connections checkpointing and
+ * writing at once need SQLite 3.51.3 or later (its "WAL-reset bug" could corrupt
+ * the file before); expo-sqlite bundles 3.53.3. The main connection's own checkpoint always stays on, so the WAL is
+ * bounded whatever happens here: at SQLite's 1,000 pages until one of these has
+ * worked and again as soon as one fails, and at `FELL_BEHIND_PAGES` between.
  */
 
-/** The main connection's own checkpoint, in pages: only when this one fell behind. */
-export const WRITE_CONNECTION_AUTOCHECKPOINT = 4000;
+/** SQLite's own checkpoint threshold, in pages: the main connection's while none runs here. */
+export const DEFAULT_CHECKPOINT_PAGES = 1000;
+
+/** The main connection's threshold while checkpoints work here: only when they fell behind. */
+export const FELL_BEHIND_PAGES = 4000;
 
 /** How long after a write its checkpoint waits, so a run of writes shares one. */
 export const CHECKPOINT_DELAY_MS = 1000;
@@ -26,33 +32,66 @@ export interface WalCheckpoints {
   readonly wrote: () => void;
 }
 
+/** The part of a connection a checkpoint uses: expo-sqlite's asynchronous one. */
+export interface CheckpointConnection {
+  execAsync(statements: string): Promise<void>;
+}
+
 export const walCheckpoints = ({
-  checkpoint,
+  open,
+  mainThreshold,
   schedule,
   failed = () => {},
   delayMs = CHECKPOINT_DELAY_MS,
 }: {
-  /** Runs a passive checkpoint on another connection, off the JS thread. */
-  readonly checkpoint: () => Promise<void>;
+  /** Opens the checkpoints' own connection, on the first one and again after a failure to open. */
+  readonly open: () => Promise<CheckpointConnection>;
+  /** Sets how many WAL pages make the main connection checkpoint by itself. */
+  readonly mainThreshold: (pages: number) => void;
   readonly schedule: (ms: number, run: () => void) => void;
+  /** Told of the first failure only: a broken connection would fail after every write. */
   readonly failed?: (cause: unknown) => void;
   readonly delayMs?: number;
 }): WalCheckpoints => {
+  let connection: Promise<CheckpointConnection> | null = null;
+  let threshold = DEFAULT_CHECKPOINT_PAGES;
+  let told = false;
   let waiting = false;
   let running = false;
   let again = false;
 
-  const run = (): void => {
+  const setThreshold = (pages: number): void => {
+    if (pages === threshold) return;
+    mainThreshold(pages);
+    threshold = pages;
+  };
+
+  const checkpoint = async (): Promise<void> => {
+    try {
+      connection ??= open().catch((cause: unknown) => {
+        connection = null;
+        throw cause;
+      });
+      await (await connection).execAsync(PASSIVE_CHECKPOINT);
+      setThreshold(FELL_BEHIND_PAGES);
+    } catch (cause) {
+      if (!told) failed(cause);
+      told = true;
+      setThreshold(DEFAULT_CHECKPOINT_PAGES);
+    }
+  };
+
+  const run = async (): Promise<void> => {
     waiting = false;
     running = true;
-    checkpoint()
-      .catch(failed)
-      .finally(() => {
-        running = false;
-        if (!again) return;
-        again = false;
-        wrote();
-      });
+    try {
+      await checkpoint();
+    } finally {
+      running = false;
+    }
+    if (!again) return;
+    again = false;
+    wrote();
   };
 
   const wrote = (): void => {
@@ -63,7 +102,7 @@ export const walCheckpoints = ({
       return;
     }
     waiting = true;
-    schedule(delayMs, run);
+    schedule(delayMs, () => void run());
   };
 
   return { wrote };

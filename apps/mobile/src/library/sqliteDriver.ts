@@ -5,11 +5,7 @@ import {
   type ReadConnection,
 } from "@wave/client/db/offThreadReads";
 import * as schema from "@wave/client/db/schema";
-import {
-  PASSIVE_CHECKPOINT,
-  WRITE_CONNECTION_AUTOCHECKPOINT,
-  walCheckpoints,
-} from "@wave/client/db/walCheckpoints";
+import { walCheckpoints } from "@wave/client/db/walCheckpoints";
 import { drizzle } from "drizzle-orm/expo-sqlite";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -22,27 +18,15 @@ import { syncStatements } from "./syncStatements.ts";
  */
 const checkpointsFor = (client: SQLiteDatabase): (() => void) => {
   if (typeof openDatabaseAsync !== "function") return () => {};
-  let connection: Promise<SQLiteDatabase> | null = null;
-  let warned = false;
-  const checkpoints = walCheckpoints({
-    checkpoint: async () => {
-      connection ??= openDatabaseAsync("wave.db", { useNewConnection: true }).catch((cause) => {
-        connection = null;
-        throw cause;
-      });
-      await (await connection).execAsync(PASSIVE_CHECKPOINT);
-    },
+  return walCheckpoints({
+    open: () => openDatabaseAsync("wave.db", { useNewConnection: true }),
+    mainThreshold: (pages) => client.execSync(`PRAGMA wal_autocheckpoint = ${pages}`),
     schedule: (ms, run) => {
       setTimeout(run, ms);
     },
-    failed: (cause) => {
-      if (warned) return;
-      warned = true;
-      console.warn("[wave] Couldn't checkpoint the Library off the JS thread", cause);
-    },
-  });
-  client.execSync(`PRAGMA wal_autocheckpoint = ${WRITE_CONNECTION_AUTOCHECKPOINT}`);
-  return checkpoints.wrote;
+    failed: (cause) =>
+      console.warn("[wave] Couldn't checkpoint the Library off the JS thread", cause),
+  }).wrote;
 };
 
 /**
