@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   rankRadioSongs,
+  magicRadioPagesSteps,
+  finishSteps,
   startMagicQueue,
   magicSignal,
   parseMagicSession,
@@ -23,6 +25,32 @@ const song = (videoId: string, artist = videoId): YtAlbumSong => ({
   artworkUrl: null,
   explicit: false,
 });
+test("Magic Queue can rank a release by a radio artist without adding unrelated or repeated videos", () => {
+  const single = song("single", "Singer");
+  const known = song("known", "Singer");
+  const unrelated = song("other", "Other");
+  const radio = [known];
+  const bySeed = song("fresh", "SEED");
+  const seed = { id: "seed", title: "seed", artists: ["Seed"], durationMs: null };
+  const read = [{ seed, page: { songs: radio, continuation: null } }];
+  const releases = [single, known, unrelated, bySeed];
+  const ranked = finishSteps(magicRadioPagesSteps(read, releases, () => true));
+  assert.deepEqual(ranked[0]?.audio, [known, single, bySeed]);
+  assert.deepEqual(
+    finishSteps(magicRadioPagesSteps(read, releases, (_, artists) => !artists.includes("SEED")))[0]
+      ?.audio,
+    [known, single],
+  );
+  assert.deepEqual(finishSteps(magicRadioPagesSteps(read, [], () => true))[0]?.audio, [known]);
+  const pages = ranked.map(({ id, artists, audio }) => ({ id, artists, songs: audio }));
+  const picks = rankRadioSongs(seed, { pages }, { exclude: new Set(["yt:known"]) });
+  assert.deepEqual(
+    picks.map(({ trackId }) => trackId),
+    ["yt:single", "yt:fresh"],
+  );
+  assert.deepEqual(radio, [known]);
+});
+
 const page = {
   id: "song:seed",
   artists: ["Seed"],

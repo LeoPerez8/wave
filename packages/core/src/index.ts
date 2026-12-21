@@ -3651,6 +3651,8 @@ export {
   type MagicQueueTransitionSong,
 } from "./magicQueueTransitions.ts";
 export {
+  magicRadioPagesSteps,
+  isRadioAudio,
   rankRadioSongs,
   rankRadioSongsSteps,
   radioRankingLibrary,

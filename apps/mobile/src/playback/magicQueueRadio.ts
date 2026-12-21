@@ -2,6 +2,8 @@
 import { soundDemand } from "@/dj/soundDemand";
 import {
   catalogSeedKey,
+  magicRadioPagesSteps,
+  isRadioAudio,
   djFirstRadioSong,
   djRadioSongAllowed,
   djMoodFiltered,
@@ -63,7 +65,7 @@ import { YtMusic } from "@/ytmusic/YtMusic";
 import type { SongRadioSeed } from "./songRadioSession";
 import type { SongRadioRead } from "./songRadioReaders";
 import { createAppSongRadioReaders } from "./songRadioSetup";
-import { allowedRadioSongs, isAudio, releaseCandidates } from "./releaseCandidates";
+import { releaseCandidates } from "./releaseCandidates";
 import { sessionOrbitLibraryId } from "./orbitLibrary";
 
 let found: readonly MagicSong[] = [];
@@ -387,7 +389,7 @@ const rankMagicRadios = (
           djRadioSongAllowed(current, id, songArtists, profileOf, graph);
         // A song per step (#1448): radios read again with their continuations hold thousands.
         const radios = yield* runSteps(
-          allowedRadioSongs(
+          magicRadioPagesSteps(
             read,
             original && connected && ytMusicEnabled() ? releaseCandidates(current) : [],
             familyAllowed,
@@ -407,7 +409,7 @@ const rankMagicRadios = (
             freeTurnEffect,
           );
           const songs = fallback.map((entry) => entry.song);
-          const audio = yield* runSteps(filterSteps(songs, isAudio), freeTurnEffect);
+          const audio = yield* runSteps(filterSteps(songs, isRadioAudio), freeTurnEffect);
           radios.push({ id: seeds[0]!.id, artists, songs, audio });
         }
         const exclude = yield* runSteps(
