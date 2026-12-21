@@ -5,6 +5,7 @@ import java.nio.ByteOrder
 import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.PI
+import kotlin.math.roundToLong
 
 /** A single edge in player time, never a beat grid. Silence has no trim or beat. */
 internal data class BeatEdge(
@@ -20,6 +21,24 @@ internal data class BeatEdge(
 // decoder priming, while ExoPlayer trims another 529 frames. No blanket MP3 offset.
 internal fun beatCorrectionMs(mime: String, rate: Int, delay: Int): Double =
   if (mime == "audio/mpeg" && delay == 576) -529000.0 / rate else 0.0
+
+/** After a seek the decoder can remove a packet of preroll. Count back from
+ * the known, unpadded end instead of treating the seek timestamp as PCM zero.
+ * An unindexed MP3 may have only a bitrate-based duration estimate. */
+internal fun tailOriginMs(
+  mime: String, rate: Int, durationMs: Double, delay: Int, padding: Int, frames: Long, seekMs: Double,
+): Double? {
+  if (mime != "audio/vorbis" && mime != "audio/mp4a-latm" && !(mime == "audio/mpeg" && delay > 0))
+    return seekMs
+  // AAC-LC edit lists may end mid-packet. Without explicit padding the
+  // Android decoder emits all 1024 samples of the last access unit.
+  val end = if (mime == "audio/mp4a-latm" && delay == 1024 && padding == 0) {
+    val samples = (durationMs * rate / 1000).roundToLong()
+    ((samples + 1023) / 1024) * 1024000.0 / rate
+  } else durationMs
+  val origin = end - (frames + delay + padding) * 1000.0 / rate
+  return origin.takeIf { abs(it - seekMs) <= 150 }
+}
 
 /** Two milliseconds per bin. A rolling window also lets charging measure the
  * tail of a file already being decoded for loudness without keeping its PCM. */

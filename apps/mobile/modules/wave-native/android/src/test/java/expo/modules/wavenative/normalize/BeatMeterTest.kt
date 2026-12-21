@@ -42,6 +42,16 @@ class BeatMeterTest {
     assertEquals(0.0, silent.edge(false, 0.0).confidence, 0.0)
   }
 
+  @Test fun anchorsASeekToTheDecodedEndAndRejectsBrokenMetadata() {
+    // AAC: priming is already absent from the returned PCM. The extractor's
+    // seek time alone is off by a full packet when the codec starts mid-file.
+    assertEquals(6500.0, tailOriginMs("audio/mp4a-latm", 48000, 37021.333, 1024, 0, 1464640, 6478.667)!!, .001)
+    assertEquals(6500.0, tailOriginMs("audio/vorbis", 48000, 37000.0, 0, 0, 1464000, 6478.667)!!, .001)
+    assertEquals(6500.0, tailOriginMs("audio/mpeg", 48000, 37040.0, 576, 1344, 1464000, 6528.0)!!, .001)
+    assertEquals(6500.0, tailOriginMs("audio/mpeg", 48000, 39888.0, 0, 0, 1464000, 6500.0)!!, .001)
+    assertNull(tailOriginMs("audio/vorbis", 48000, 38200.0, 0, 0, 1464000, 6500.0))
+  }
+
   @Test fun offsetsOnlyGaplessMp3WithTheObservedDecoderConvention() {
     assertEquals(-529.0 / 48, beatCorrectionMs("audio/mpeg", 48000, 576), 0.001)
     assertEquals(0.0, beatCorrectionMs("audio/mpeg", 48000, 0), 0.0)

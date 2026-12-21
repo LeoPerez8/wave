@@ -12,7 +12,8 @@ internal object FileBeat {
   fun measure(path: String, tail: Boolean, cancelled: () -> Boolean): BeatEdge? {
     require(File(path).isAbsolute)
     var meter: BeatMeter? = null
-    var originMs = 0.0
+    var origin: () -> Double? = { null }
+    var decoded = 0L
     var remaining = -1L
     FilePcm.read(path, cancelled) { extractor, format ->
       val mime = checkNotNull(format.getString(MediaFormat.KEY_MIME))
@@ -28,7 +29,12 @@ internal object FileBeat {
         }
       }
       val startUs = maxOf(0, extractor.sampleTime)
-      originMs = startUs / 1000.0 + beatCorrectionMs(mime, rate, delay)
+      val padding = format.getInteger(MediaFormat.KEY_ENCODER_PADDING, 0)
+      origin = {
+        val start = if (!tail || startUs == 0L) 0.0 else
+          tailOriginMs(mime, rate, duration / 1000.0, delay, padding, decoded, startUs / 1000.0)
+        start?.plus(beatCorrectionMs(mime, rate, delay))
+      }
       FilePcm.Sink { pcm, encoding, sampleRate, channels ->
         val active = meter ?: BeatMeter(sampleRate, channels).also {
           meter = it
@@ -38,11 +44,12 @@ internal object FileBeat {
         val frames = pcm.remaining() / stride
         if (!tail && frames > remaining) pcm.limit(pcm.position() + remaining.toInt() * stride)
         active.add(pcm, encoding)
+        decoded += frames
         remaining -= frames
         check(!tail || remaining > 0) { "Tail seek missed the end" }
         remaining > 0
       }
     }
-    return meter?.edge(tail, originMs)
+    return meter?.edge(tail, origin() ?: return null)
   }
 }
