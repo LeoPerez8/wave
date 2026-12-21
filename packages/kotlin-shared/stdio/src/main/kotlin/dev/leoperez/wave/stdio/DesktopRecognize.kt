@@ -1,5 +1,7 @@
 package dev.leoperez.wave.stdio
 
+import expo.modules.wavenative.recognize.ShazamCancellation
+import expo.modules.wavenative.recognize.ShazamRequest
 import expo.modules.wavenative.recognize.RecognizeAudio
 import expo.modules.wavenative.recognize.RecognizeOutcome
 import expo.modules.wavenative.recognize.RecognizeSessionEnded
@@ -75,11 +77,13 @@ const val SHAZAM_ORIGIN = "https://amp.shazam.com"
  * [http] with Shazam's requests sent to [origin] instead: a development build's fake Shazam
  * (`--shazam-url`, which main passes only when Wave isn't packaged).
  */
-fun shazamAt(origin: String, http: ShazamHttp): ShazamHttp = ShazamHttp { request ->
-  http.post(
+fun shazamAt(origin: String, http: ShazamHttp): ShazamHttp = object : ShazamHttp {
+  private fun redirect(request: ShazamRequest) =
     if (request.url.startsWith(SHAZAM_ORIGIN)) request.copy(url = origin.trimEnd('/') + request.url.removePrefix(SHAZAM_ORIGIN))
-    else request,
-  )
+    else request
+
+  override fun post(request: ShazamRequest, cancellation: ShazamCancellation) =
+    http.post(redirect(request), cancellation)
 }
 
 /**
@@ -127,6 +131,7 @@ class DesktopRecognize(
           audio = id to sent
         }
         sessions.start(id, sent) {}
+        installId.prepare()
         JsonPrimitive(id)
       }
       "recognize.audio" -> {
@@ -169,6 +174,6 @@ class DesktopRecognize(
   @Synchronized
   private fun sent(id: Int): SentAudio? = audio?.takeIf { it.first == id }?.second
 
-  private fun recognize(signature: ShazamSignature): RecognizeOutcome =
-    ShazamClient(http, installId.get(), locale, TimeZone.getDefault().id).recognize(signature)
+  private fun recognize(signature: ShazamSignature, cancellation: ShazamCancellation): RecognizeOutcome =
+    ShazamClient(http, installId.get(), locale, TimeZone.getDefault().id).recognize(signature, cancellation)
 }

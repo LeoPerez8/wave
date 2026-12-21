@@ -10,7 +10,7 @@ class RecognizeSessionEnded : IllegalStateException("The session has ended")
  * goes to the background, reports nothing.
  */
 class RecognizeSessions(
-  private val recognize: (ShazamSignature) -> RecognizeOutcome,
+  private val recognize: (ShazamSignature, ShazamCancellation) -> RecognizeOutcome,
   private val onHeard: (session: Int, heardMs: Int, audible: Boolean) -> Unit,
   private val onCaptureFailed: (session: Int) -> Unit,
 ) {

@@ -134,7 +134,7 @@ test("Recognize names a song from the microphone, with its actions and failures"
       );
       await expect.poll(() => state(page)).toBe("paused");
 
-      // After four seconds heard, Shazam names the Library's song, and Wave plays again.
+      // After two seconds heard, Shazam names the Library's song, and Wave plays again.
       await expect(card).toContainText("I Will Survive", { timeout: 20_000 });
       await expect(card).toContainText("Gloria Gaynor");
       await expect(card.locator(".recognize-entries button")).toHaveText([
@@ -143,6 +143,7 @@ test("Recognize names a song from the microphone, with its actions and failures"
         "Add to Queue",
         "Add to Playlist",
         "Go to Album",
+        "Search in Wave",
       ]);
       await expect.poll(() => state(page)).toBe("playing");
       expect(shazam.asks).toBe(1);
