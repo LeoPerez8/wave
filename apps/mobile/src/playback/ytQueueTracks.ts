@@ -32,9 +32,10 @@ export const ytQueueTrack = (song: YtSong): Effect.Effect<QueueTrack, never, YtM
   Effect.gen(function* () {
     // A song without YouTube Music's cover plays at once on its video's thumbnail (no wait for
     // the larger ones, which often aren't there); the background caching fills it in.
-    if (!hasArtworkUrl(song)) return toYtQueueTrack(song, null);
+    const url = streamedSongCover(song);
+    if (!url || !hasArtworkUrl(song)) return toYtQueueTrack(song, null);
     const ytMusic = yield* YtMusic;
-    const artwork = yield* cacheStreamedCover(streamedSongCover(song), ytMusic.cacheArtwork).pipe(
+    const artwork = yield* cacheStreamedCover(url, ytMusic.cacheArtwork).pipe(
       Effect.timeout(ARTWORK_WAIT_MS),
       Effect.orElseSucceed(() => null),
     );

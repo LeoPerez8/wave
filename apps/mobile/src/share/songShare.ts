@@ -190,7 +190,7 @@ const streamedSongLinks =
  * artists. With YT Music off the card can still show a local cover, without links.
  */
 export const shareStreamedSong = (song: StreamedShareSong): void => {
-  const local = song.artworkUrl?.startsWith("file://");
+  const local = song.artworkUrl != null && /^(?:file|content):/i.test(song.artworkUrl);
   const url = ytMusicEnabled() || local ? song.artworkUrl : null;
   openSongShare(
     {

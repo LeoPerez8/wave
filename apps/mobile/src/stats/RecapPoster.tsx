@@ -23,7 +23,7 @@ import type { LoadedRecap } from "./Stats";
 import { useRecapFieldImage, useRecapTint } from "./recapFields";
 
 function visibleCover(uri: string | null, yt: boolean) {
-  return yt || uri?.startsWith("file://") ? (uri ?? undefined) : undefined;
+  return yt || (uri !== null && /^(?:file|content):/i.test(uri)) ? (uri ?? undefined) : undefined;
 }
 
 function posterContent(recap: LoadedRecap, yt: boolean) {

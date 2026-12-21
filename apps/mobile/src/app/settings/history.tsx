@@ -123,6 +123,8 @@ const historyEntry = (
         snapshot.title === UNKNOWN_SONG_TITLE
           ? catalogueOf(language).listeningHistory.unknownSong
           : snapshot.title,
+      videoId: play.videoId,
+      album: snapshot.album,
       artist: snapshot.artist,
       durationMs: song?.durationMs ?? null,
       explicit: song?.explicit ?? false,
