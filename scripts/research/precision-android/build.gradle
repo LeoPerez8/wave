@@ -1,0 +1,16 @@
+buildscript {
+  repositories { google(); mavenCentral() }
+  dependencies { classpath 'com.android.tools.build:gradle:8.13.2' }
+}
+apply plugin: 'com.android.application'
+android {
+  namespace 'dev.wave.spike'
+  compileSdk 36
+  defaultConfig { minSdk 33; targetSdk 36 }
+  compileOptions {
+    sourceCompatibility JavaVersion.VERSION_17
+    targetCompatibility JavaVersion.VERSION_17
+  }
+  sourceSets.main.assets.srcDir 'fixtures'
+}
+dependencies { implementation 'androidx.media3:media3-exoplayer:1.11.1' }

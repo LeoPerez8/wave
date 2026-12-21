@@ -1,0 +1,4 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <application android:label="Wave precision spike" android:allowBackup="false" />
+  <instrumentation android:name=".Precision" android:targetPackage="dev.wave.spike" />
+</manifest>

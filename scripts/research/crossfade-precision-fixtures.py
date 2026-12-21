@@ -59,6 +59,7 @@ def run() -> None:
         encodings = {
             "click-cbr.mp3": ["-c:a", "libmp3lame", "-b:a", "192k", "-write_xing", "0"],
             "click-vbr.mp3": ["-c:a", "libmp3lame", "-q:a", "2"],
+            "click-vbr-no-index.mp3": ["-c:a", "libmp3lame", "-q:a", "2", "-write_xing", "0"],
             "click.flac": ["-c:a", "flac"],
             "click.m4a": ["-c:a", "aac", "-b:a", "192k"],
             "click.ogg": ["-c:a", "libvorbis", "-q:a", "5"],
@@ -68,7 +69,7 @@ def run() -> None:
                 [ffmpeg, "-hide_banner", "-loglevel", "error", "-y", "-i", str(source), *options, str(args.output / filename)],
                 check=True,
             )
-    print(f"Generated five click tracks in {args.output.resolve()}")
+    print(f"Generated six click tracks in {args.output.resolve()}")
     print(f"PCM source: {DURATION_SECONDS}s, {RATE} Hz mono; leading silence: {LEADING_SILENCE_SECONDS * 1000:.0f} ms; clicks: every {CLICK_PERIOD_SECONDS * 1000:.0f} ms")
 
 
