@@ -26,6 +26,8 @@ class ResumeSnapshotTest {
   @Test
   fun `a written snapshot reads back the same`() {
     assertEquals(snapshot, readBack(snapshot))
+    val numbered = snapshot.copy(items = listOf(snapshot.items.first().copy(disc = DiscTrack(42, 2, 7))))
+    assertEquals(numbered, readBack(numbered))
   }
 
   @Test
