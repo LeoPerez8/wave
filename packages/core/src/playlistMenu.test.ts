@@ -6,6 +6,20 @@ import { itemActions, playlistMenu } from "./index.ts";
 const names = (entries: readonly { readonly action: string }[]): string[] =>
   entries.map((entry) => entry.action);
 
+/** An owned playlist's menu, as the account takes part in its collaboration. */
+const collaborative = (collaboration: "owner" | "member") =>
+  names(playlistMenu({ source: { kind: "owned", collaboration, fixSongs: false }, ytMusic: true }));
+
+/** A YT Music playlist's menu while its download is cancelable with failures, as it stands. */
+const stream = (downloads: "running" | "paused" | null) =>
+  names(
+    playlistMenu({
+      source: { kind: "stream", download: ["cancelPlaylistDownload", "retryFailed"] },
+      downloads,
+      ytMusic: false,
+    }),
+  );
+
 describe("playlistMenu", () => {
   test("a playlist Wave owns lists the queue entries, Magic Queue, Add to Playlist, then its editing entries, Delete and Select", () => {
     assert.deepEqual(
@@ -32,12 +46,16 @@ describe("playlistMenu", () => {
   });
 
   test("a collaborative playlist opens its Collaboration screen; a member leaves where the owner deletes", () => {
-    const menu = (collaboration: "owner" | "member") =>
-      names(
-        playlistMenu({ source: { kind: "owned", collaboration, fixSongs: false }, ytMusic: true }),
-      );
-    assert.deepEqual(menu("owner").slice(-3), ["share", "collaboration", "deletePlaylist"]);
-    assert.deepEqual(menu("member").slice(-3), ["share", "collaboration", "leavePlaylist"]);
+    assert.deepEqual(collaborative("owner").slice(-3), [
+      "share",
+      "collaboration",
+      "deletePlaylist",
+    ]);
+    assert.deepEqual(collaborative("member").slice(-3), [
+      "share",
+      "collaboration",
+      "leavePlaylist",
+    ]);
   });
 
   test("a YT Music playlist Wave doesn't own downloads, but can't be renamed, shared, made collaborative or deleted", () => {
@@ -53,14 +71,6 @@ describe("playlistMenu", () => {
   });
 
   test("its download entries follow where its songs' download stands, then Pause or Resume Downloads", () => {
-    const stream = (downloads: "running" | "paused" | null) =>
-      names(
-        playlistMenu({
-          source: { kind: "stream", download: ["cancelPlaylistDownload", "retryFailed"] },
-          downloads,
-          ytMusic: false,
-        }),
-      );
     assert.deepEqual(stream("running"), [
       "playNext",
       "addToQueue",
