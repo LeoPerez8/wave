@@ -1294,8 +1294,8 @@ export const OWN_PRESS: Record<string, Exception> = {
   "nowPlaying/PlayerView.tsx#MetaLink": {
     reason: "Now Playing's artist and album links: text with the link role.",
   },
-  "app/library/album/[id].tsx#AlbumHead": {
-    reason: "The album page's artist line is a link to the artist.",
+  "catalog/AlbumBackCover.tsx#ArtistLine": {
+    reason: "An album page's artist line is a link to the artist.",
   },
   "app/library/playlist/[id].tsx#PlaylistHead": {
     reason: "The playlist's cover opens its image card: the artwork is the control's face.",
