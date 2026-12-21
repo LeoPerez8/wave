@@ -313,6 +313,8 @@ export interface YtArtistSectionShown {
   readonly asking: () => boolean;
   /** Whether the section was asking as it last rendered: an ask that ends renders again. */
   readonly loading: boolean;
+  /** Try Again under the quiet line: asks YouTube Music once more after an ask that got no answer. */
+  readonly retry: () => void;
 }
 
 /**
@@ -341,7 +343,7 @@ export const useYtArtistSection = (
   const always = useYtOnlineAllowed();
   // Opened from a streamed song or not, it goes online only where it may.
   const integratedOpening = openedIntegrated && always;
-  const { state, enabled, openedAt, find, asking } = useDeferredArtistSection(
+  const { state, enabled, openedAt, find, asking, retry } = useDeferredArtistSection(
     name,
     contentReady,
     integratedOpening,
@@ -405,7 +407,7 @@ export const useYtArtistSection = (
   );
   const saved = state.status === "reading" ? undefined : state.saved;
   const loading = state.status === "loading";
-  return { view, shelves, popular, integrated, counts, find, saved, asking, loading };
+  return { view, shelves, popular, integrated, counts, find, saved, asking, loading, retry };
 };
 
 /**
@@ -497,6 +499,7 @@ const useDeferredArtistSection = (
     enabled,
     openedAt,
     find: needsFinder ? loadedFind : null,
+    retry: reader.tryAgain,
   };
 };
 

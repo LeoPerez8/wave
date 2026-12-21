@@ -3,6 +3,7 @@ import { test } from "node:test";
 
 import {
   NO_HELD_SONGS,
+  artistSongLeading,
   artistSongOrder,
   ytArtistPageRanks,
   inLibraryFilter,
@@ -272,4 +273,34 @@ test("a YouTube Music artist page ranks its songs by their place in its list, an
     inLibraryFilter(page, new Set(["v3"]), true).rows.map((row) => row.popularRank),
     [1, 3, 4],
   );
+});
+
+test("an artist page's song leads with its rank's cell while the list is ranked, empty for an unranked song", () => {
+  // Popular with the list known (a Library artist's), or a YouTube Music artist's list itself.
+  assert.deepEqual(artistSongLeading(3, true), { kind: "rankedCover", number: 3 });
+  assert.deepEqual(artistSongLeading(undefined, true), { kind: "rankedCover", number: undefined });
+  // Another sort: a song keeps its rank's cell only while it still has a rank.
+  assert.deepEqual(artistSongLeading(2, false), { kind: "rankedCover", number: 2 });
+  assert.deepEqual(artistSongLeading(undefined, false), { kind: "cover" });
+});
+
+/** The leading cells of a ranked artist page's rows. */
+const rankedLeading = (rows: readonly { readonly popularRank: number | undefined }[]) =>
+  rows.map((row) => artistSongLeading(row.popularRank, true));
+
+test("a Library artist's and a YouTube Music artist's ranked songs line up the same", () => {
+  const libraryPage = artistSongOrder(
+    [library(track(1, "Like a Villain")), stream(yt("v2", "Just Pretend"))],
+    [yt("v2", "Just Pretend"), yt("v1", "Like a Villain")],
+    onlinePopular,
+  );
+  const page = ytArtistPageRanks([
+    stream(yt("v2", "Just Pretend")),
+    stream(yt("v1", "Like a Villain")),
+  ]);
+  assert.deepEqual(rankedLeading(libraryPage), rankedLeading(page));
+  assert.deepEqual(rankedLeading(page), [
+    { kind: "rankedCover", number: 1 },
+    { kind: "rankedCover", number: 2 },
+  ]);
 });
