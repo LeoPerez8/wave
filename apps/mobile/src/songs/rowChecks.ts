@@ -14,8 +14,10 @@ export interface RowChecks {
   readonly publish: (checked: (rowKey: string) => boolean | undefined) => void;
 }
 
+const UNKNOWN = (): undefined => undefined;
+
 export const createRowChecks = (): RowChecks => {
-  let read: (rowKey: string) => boolean | undefined = () => undefined;
+  let read: (rowKey: string) => boolean | undefined = UNKNOWN;
   const listeners = new Set<() => void>();
   return {
     subscribe: (listener) => {
@@ -34,9 +36,9 @@ export const createRowChecks = (): RowChecks => {
 };
 
 const NO_CHECKS: RowChecks = {
-  subscribe: () => () => undefined,
-  checked: () => undefined,
-  publish: () => undefined,
+  subscribe: () => UNKNOWN,
+  checked: UNKNOWN,
+  publish: UNKNOWN,
 };
 
 /** The selecting list's checks, given by `SongList` around its rows. */

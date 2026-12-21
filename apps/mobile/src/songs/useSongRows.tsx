@@ -69,6 +69,8 @@ const nativeMenus =
   process.env.EXPO_PUBLIC_WAVE_PERF === "1" && process.env.EXPO_PUBLIC_WAVE_NATIVE_MENUS === "1";
 const NO_SWIPE: RowSwipeActions = { right: null, left: null };
 const ignore = (): void => undefined;
+/** A list not selecting: its rows show no check. */
+const NOT_SELECTING = (): undefined => undefined;
 const NO_ACTIONS: readonly AccessibilityActionInfo[] = [];
 /** Rows kept in the element cache: about four screens. */
 const ELEMENTS = 256;
@@ -335,7 +337,7 @@ export function useSongRows<T>({
   useLayoutEffect(() => {
     checks.publish(
       !selecting || isChecked === undefined
-        ? () => undefined
+        ? NOT_SELECTING
         : (rowKey) => {
             const item = items.get(rowKey);
             if (item === undefined) return undefined;

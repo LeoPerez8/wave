@@ -279,8 +279,8 @@ test("the bar keeps its target while a drag-select's finger is down, and the hea
     });
     return null;
   }
-  const names = (target: ActionItems | null) =>
-    target?.kind === "track" ? target.items.map((item) => keyOf(item as Item)) : null;
+  const names = (shown: ActionItems | null) =>
+    shown?.kind === "track" ? shown.items.map((item) => keyOf(item as Item)) : null;
   let renderer: ReactTestRenderer | undefined;
   try {
     act(() => {
