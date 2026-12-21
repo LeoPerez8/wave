@@ -88,6 +88,7 @@ import { savedNowPlayingButtons } from "@/settings/nowPlayingButtons";
 import { openPlayingLyrics } from "@/nowPlaying/openLyrics";
 import { nowPlayingSongActions, songActionFailed } from "@/nowPlaying/playingSong";
 import { playingSongTarget } from "@/nowPlaying/songLookup";
+import { partyState } from "@/party/party";
 import { playingSongCardRows } from "./playingSongCardRows";
 import type { PlayingSongTarget } from "@wave/client";
 import { songHasFile } from "@wave/client";
@@ -747,7 +748,24 @@ function SongActionsMenu({
         },
       })),
     });
-    return <MenuCard heading={targetHeading(target, undefined)} cards={[]} {...sheet} />;
+    const more =
+      partyState.get() === null
+        ? sheet.more
+        : [
+            ...(sheet.more ?? []),
+            {
+              action: "partyRequests" as const,
+              label: strings.party.end,
+              destructive: true,
+              onPress: () => {
+                close();
+                void import("@/party/PartyQr").then(({ confirmEndParty }) => confirmEndParty());
+              },
+            },
+          ];
+    return (
+      <MenuCard heading={targetHeading(target, undefined)} cards={[]} {...sheet} more={more} />
+    );
   }
   return (
     <ItemMenuCard

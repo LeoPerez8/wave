@@ -191,7 +191,7 @@ function NowPlayingArtwork({ uri, signal, streamed, shown }: ArtworkProps) {
   const party = useParty();
 
   const cover =
-    party?.qrShown === true ? (
+    shown && party?.qrShown === true ? (
       <Suspense fallback={null}>
         <PartyQrCover party={party} size={size} />
       </Suspense>

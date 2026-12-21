@@ -1,4 +1,6 @@
 import { PARTY_REQUESTS_PER_GUEST, partyCanStart } from "@wave/core";
+import { useState } from "react";
+import { showToast } from "@/overlay/toast";
 import { View } from "react-native";
 
 import { CELL } from "@/catalog/grid";
@@ -28,6 +30,7 @@ function PartyStartCard({ close }: { close: () => void }) {
   const network = usePartyNetwork();
   const ytMusic = useYtMusicEnabled();
   const settings = usePartySettings();
+  const [opening, setOpening] = useState(false);
   const canStart = partyCanStart(network);
   const lead =
     network.kind === "wifi"
@@ -77,16 +80,23 @@ function PartyStartCard({ close }: { close: () => void }) {
         </>
       )}
       <View className="flex-row flex-wrap items-center justify-end" style={{ columnGap: CELL * 3 }}>
-        <TextButton label={text.cancel} tone="secondary" onPress={close} />
+        <TextButton label={text.cancel} tone="secondary" disabled={opening} onPress={close} />
         <TextButton
           label={text.start}
           variant="pill"
-          disabled={!canStart}
+          disabled={!canStart || opening}
           onPress={() => {
-            void openPartyServer().then(({ code, port }) => {
-              startParty(network, code, port);
-              close();
-            });
+            if (network.kind === "none" || opening) return;
+            setOpening(true);
+            void openPartyServer(network.address)
+              .then(({ code, port }) => {
+                startParty(network, code, port);
+                close();
+              })
+              .catch(() => {
+                setOpening(false);
+                void showToast(text.startFailed);
+              });
           }}
         />
       </View>

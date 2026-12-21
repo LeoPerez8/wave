@@ -1,6 +1,7 @@
 import { DEFAULT_THEME, qrModules } from "@wave/core";
-import { useMemo } from "react";
-import { View } from "react-native";
+import { WaveNative } from "@/native/waveNative";
+import { useEffect, useMemo } from "react";
+import { Platform, View } from "react-native";
 import Svg, { Path, Rect } from "react-native-svg";
 
 import { CELL } from "@/catalog/grid";
@@ -64,6 +65,11 @@ export const confirmEndParty = async (): Promise<void> => {
  * with what to do above it, the address and network under it, End and Show Cover.
  */
 export function PartyQrCover({ party, size }: { party: PartyOn; size: number }) {
+  useEffect(() => {
+    if (Platform.OS !== "android") return;
+    WaveNative.partyScreenAwake(true);
+    return () => WaveNative.partyScreenAwake(false);
+  }, []);
   const { strings } = useLocalisation();
   const text = strings.party;
   const network = party.network.kind === "wifi" ? text.onWifi(party.network.name) : text.onHotspot;

@@ -1,28 +1,86 @@
-/**
- * The party's native edge (docs/spec.md, Party requests): the phone's network as the server can
- * listen on it, and the local server itself, in `PlaybackService` (own Kotlin server, LAN only).
- * Not wired yet in this proposal: the network reading is a store the canvas seeds, and opening
- * the server answers a fixed code and port.
- */
-import type { PartyNetwork } from "@wave/core";
+import { partyCatalogue, type PartyNetwork } from "@wave/core";
 import { makeExternalStore } from "@wave/client/externalStore";
-import { useSyncExternalStore } from "react";
+import * as Effect from "effect/Effect";
+import { useEffect, useSyncExternalStore } from "react";
+import { Platform } from "react-native";
 
-/** What the phone is connected to right now. */
-export const partyNetwork = makeExternalStore<PartyNetwork>({
-  kind: "wifi",
-  name: "Casa",
-  address: "192.168.0.12",
-});
+import { LibraryStore } from "@/library/LibraryStore";
+import { appRuntime } from "@/library/runtime";
+import { WaveNative } from "@/native/waveNative";
+import { dontPlayExplicit } from "@/settings/dontPlayExplicit";
 
-export const usePartyNetwork = (): PartyNetwork =>
-  useSyncExternalStore(partyNetwork.subscribe, partyNetwork.get);
+import guestPage from "./guest.generated";
+import { endParty, partyState } from "./party";
 
-/** Opens the server on the network's address: a new 128-bit code and a random port each party. */
-export const openPartyServer = async (): Promise<{ code: string; port: number }> => ({
-  code: "m5WQ8sbK3dTq0LxZ7fPa2w",
-  port: 8417,
-});
+/** The canvas supplies its own networks. The phone never offers a simulated one. */
+export const partyNetwork = makeExternalStore<PartyNetwork>({ kind: "none" });
 
-/** Closes the server; the page answers "ended" for two more minutes first. */
-export const closePartyServer = async (): Promise<void> => {};
+export const usePartyNetwork = (): PartyNetwork => {
+  useEffect(() => {
+    if (Platform.OS !== "android") return;
+    let live = true;
+    const refresh = async () => {
+      const network = await WaveNative.partyNetwork().catch(() => ({ kind: "none" }) as const);
+      if (live) partyNetwork.set(network);
+    };
+    void refresh();
+    const timer = setInterval(() => void refresh(), 3000);
+    return () => {
+      live = false;
+      clearInterval(timer);
+    };
+  }, []);
+  return useSyncExternalStore(partyNetwork.subscribe, partyNetwork.get);
+};
+
+let check: ReturnType<typeof setInterval> | undefined;
+const stopChecking = () => {
+  clearInterval(check);
+  check = undefined;
+};
+
+export const openPartyServer = async (address: string): Promise<{ code: string; port: number }> => {
+  const [tracks, excluded] = await appRuntime.runPromise(
+    // oxlint-disable-next-line react/rules-of-hooks -- Effect service lookup outside React.
+    LibraryStore.use((store) => Effect.all([store.listSongs, store.excludedFolders])),
+  );
+  const tokens = await WaveNative.partyTokens(tracks.length);
+  let cursor = 0;
+  const catalogue = partyCatalogue(
+    tracks.map((song) => ({
+      ...song,
+      hidden: excluded.some((folder) => song.path?.startsWith(folder + "/")),
+    })),
+    dontPlayExplicit(),
+    () => tokens[cursor++]!,
+  );
+  const byId = new Map(tracks.map((song) => [song.id, song]));
+  const files = catalogue.songs.map(({ id }) => {
+    const song = byId.get(catalogue.sourceFor(id)!)!;
+    return { id, path: song.path, thumb: song.thumbPath };
+  });
+  const started = await WaveNative.startPartyServer(
+    address,
+    guestPage,
+    JSON.stringify(catalogue.songs),
+    JSON.stringify(files),
+  );
+  stopChecking();
+  check = setInterval(() => {
+    const session = partyState.get();
+    void WaveNative.partyActive()
+      .then((active) => {
+        if (!active && session === partyState.get()) {
+          stopChecking();
+          endParty();
+        }
+      })
+      .catch(() => {});
+  }, 5000);
+  return started;
+};
+
+export const closePartyServer = async (): Promise<void> => {
+  stopChecking();
+  if (Platform.OS === "android") await WaveNative.endPartyServer();
+};

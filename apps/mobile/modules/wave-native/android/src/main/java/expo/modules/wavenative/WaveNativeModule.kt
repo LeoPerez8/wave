@@ -353,6 +353,11 @@ class WaveNativeModule : Module() {
      * on mobile data rather than Wi-Fi: the cached answer, read once by JS, which then follows
      * `onConnectivityChanged`.
      */
+    AsyncFunction("partyTokens") { count: Int ->
+      val random = java.security.SecureRandom()
+      val encoder = java.util.Base64.getUrlEncoder().withoutPadding()
+      List(count) { encoder.encodeToString(ByteArray(12).also(random::nextBytes)) }
+    }
     AsyncFunction("partyNetwork") { partyNetwork(context)?.describe() ?: mapOf("kind" to "none") }
     AsyncFunction("startPartyServer") { address: String, page: String, catalogue: String, files: String ->
       checkNotNull(PartyHost.current).start(address, page, catalogue, files)

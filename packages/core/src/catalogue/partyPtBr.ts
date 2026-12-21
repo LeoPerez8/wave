@@ -11,6 +11,8 @@ export const partyPtBr: typeof partyEn = {
   mine: "Seus pedidos",
   ask: "Pedir",
   waiting: "Aguardando",
+  queuedAt: (position: number) => `Na fila · ${position}ª`,
+  startFailed: "Não foi possível iniciar a festa. Confira o Wi-Fi e tente novamente.",
   queued: "Na fila · 2ª",
   playing: "Tocando",
   played: "Tocou",

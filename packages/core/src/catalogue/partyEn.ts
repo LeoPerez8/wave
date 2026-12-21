@@ -10,6 +10,8 @@ export const partyEn = {
   mine: "Your requests",
   ask: "Request",
   waiting: "Waiting",
+  queuedAt: (position: number) => `In queue · #${position}`,
+  startFailed: "Could not start the party. Check your Wi-Fi and try again.",
   queued: "In queue · 2nd",
   playing: "Playing",
   played: "Played",
