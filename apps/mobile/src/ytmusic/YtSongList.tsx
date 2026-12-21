@@ -35,7 +35,7 @@ import {
 } from "@wave/core";
 import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useWindowDimensions, View } from "react-native";
 
 import { Text } from "@/components/Text";
@@ -547,6 +547,19 @@ interface YtSongListProps {
   findable?: boolean;
   /** Repeat the existing online page read after a failure. */
   onRetry?: () => void;
+  /**
+   * The page's own head in place of the list's (a playlist's is the Playlist page's head,
+   * `YtPlaylistHead`), given what the tapped cover or the page knows, its songs and Play.
+   */
+  renderHead?: (view: YtListHeadView) => ReactNode;
+}
+
+/** What a page's own head is drawn from (`YtSongListProps.renderHead`). */
+export interface YtListHeadView {
+  readonly head: YtListHead | undefined;
+  readonly loading: boolean;
+  readonly songs: readonly Song[];
+  readonly play: (shuffle: boolean) => void;
 }
 
 /**
@@ -576,6 +589,7 @@ function YtSongListPage({
   albumDownload,
   findable = false,
   onRetry,
+  renderHead,
 }: YtSongListProps) {
   const { language, strings } = useLocalisation();
   const bottomInset = useChromeInset();
@@ -646,16 +660,19 @@ function YtSongListPage({
 
   const pageHead = (
     <>
-      {(head !== undefined || loading) && (
-        <Head
-          head={head}
-          loading={loading}
-          furniture={furniture}
-          progress={download}
-          onPlay={songs.length === 0 ? null : (shuffle) => play(undefined, shuffle)}
-          download={download.button}
-        />
-      )}
+      {(head !== undefined || loading) &&
+        (renderHead !== undefined ? (
+          renderHead({ head, loading, songs, play: (shuffle) => play(undefined, shuffle) })
+        ) : (
+          <Head
+            head={head}
+            loading={loading}
+            furniture={furniture}
+            progress={download}
+            onPlay={songs.length === 0 ? null : (shuffle) => play(undefined, shuffle)}
+            download={download.button}
+          />
+        ))}
       {load.status === "quiet" && (
         <>
           <EmptyState

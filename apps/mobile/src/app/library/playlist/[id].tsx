@@ -1,9 +1,4 @@
-import {
-  largeCoverRadius,
-  playlistStatusLine,
-  tryAgainSearches,
-  ytLibraryReadView,
-} from "@wave/core";
+import { playlistStatusLine, tryAgainSearches, ytLibraryReadView } from "@wave/core";
 import { playlistSongSetting, usePlaylistSongSort } from "@/library/playlistSongSetting";
 import { orderPlaylistEntries, PlaylistSongSortButton } from "@/library/playlistSongSort";
 import { usePlaylistDates } from "@/library/usePlaylistDates";
@@ -11,7 +6,6 @@ import { releaseStatus } from "@/library/releaseDates";
 import { useScreenContent } from "@/lib/screenTiming";
 import { useRenderCost } from "@/lib/renderCost";
 import { useLocalisation } from "@/localisation/localisation";
-import IconDots from "@tabler/icons-react-native/IconDots";
 import {
   listDuration,
   playlistDownloadOrigin,
@@ -26,10 +20,7 @@ import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 
 import { CELL, grid } from "@/catalog/grid";
-import { Mosaic } from "@/catalog/Mosaic";
-import { LineWithActions, PlayShuffle } from "@/catalog/PlayShuffle";
-import { CompactTitleMark } from "@/components/CompactTitle";
-import { IconButton } from "@/components/IconButton";
+import { PlaylistHead } from "@/catalog/PlaylistHead";
 import { PERF_ENABLED, perfMark, useRenderCount } from "@/perf/perf";
 import { openPlaylistActions } from "@/playback/ActionsMenu";
 import { useScreenSettled } from "@/lib/screenTiming";
@@ -64,7 +55,6 @@ import { useYtMusicEnabled } from "@/settings/ytMusic";
 import { presentOverlay } from "@/overlay/overlay";
 import { openCollaboration } from "@/collaboration/routes";
 import { openPlaylistCoverCard } from "@/library/PlaylistCoverCard";
-import { Press } from "@/motion/Press";
 
 const NO_ENTRIES: readonly PlaylistEntryRow[] = [];
 
@@ -78,7 +68,7 @@ interface Shown {
 // oxlint-disable-next-line react/rules-of-hooks -- Effect Service.use resolves a service; it is not a React Hook.
 const readPlaylist = (id: number) => LibraryStore.use((store) => store.getPlaylist(id));
 
-function PlaylistHead({
+function LibraryPlaylistHead({
   shown,
   collaboration,
 }: {
@@ -144,91 +134,74 @@ function PlaylistHead({
     count === 0
       ? songCount(0, strings)
       : `${playlistSongsLine(playlist.trackCount, playlist.unavailableCount, language)} · ${listDuration(playlist.durationMs, strings.library) ?? strings.library.minutes(1)}`;
-  const menu = (
-    <IconButton
-      icon={IconDots}
-      label={strings.playlists.playlistActions}
-      opensMenu
-      onPress={() =>
-        openPlaylistActions(playlist, {
-          extraEntries: detailsOffered
-            ? [
-                {
-                  action: "playlistStatus",
+  const openMenu = () =>
+    openPlaylistActions(playlist, {
+      extraEntries: detailsOffered
+        ? [
+            {
+              action: "playlistStatus",
+              label: strings.playlists.statusDetails,
+              onPress: () =>
+                void presentOverlay<void>({
                   label: strings.playlists.statusDetails,
-                  onPress: () =>
-                    void presentOverlay<void>({
-                      label: strings.playlists.statusDetails,
-                      dismissed: undefined,
-                      render: (finish) => (
-                        <PlaylistStatusDetails
-                          playlistId={playlist.id}
-                          items={items}
-                          release={release}
-                          download={download}
-                          copyNotice={copyNotice}
-                          finish={() => finish(undefined)}
-                        />
-                      ),
-                    }),
-                },
-              ]
-            : [],
-        })
-      }
-    />
+                  dismissed: undefined,
+                  render: (finish) => (
+                    <PlaylistStatusDetails
+                      playlistId={playlist.id}
+                      items={items}
+                      release={release}
+                      download={download}
+                      copyNotice={copyNotice}
+                      finish={() => finish(undefined)}
+                    />
+                  ),
+                }),
+            },
+          ]
+        : [],
+    });
+  const statusLine = (
+    <>
+      {statusKind === "releaseDates" && release && (
+        <Text variant="footnote" tone="secondary">
+          {release.offline
+            ? strings.playlists.releaseOffline
+            : strings.playlists.releaseProgress(release.done, release.total)}
+        </Text>
+      )}
+      {statusKind === "unavailableTryAgain" && (
+        <UnavailableTryAgain playlistId={playlist.id} items={items} />
+      )}
+      {statusKind === "downloadProgress" && <DownloadProgressLine download={download} />}
+      {statusKind === "importProgress" && <ImportProgressLine playlistId={playlist.id} />}
+      {statusKind === "ytMusicRead" && <YtLibraryReadLine playlistId={playlist.id} />}
+      {statusKind === "privateCopyNotice" && (
+        <Text variant="footnote" tone="secondary">
+          {strings.collaborativePage.privateCopyTitle}
+        </Text>
+      )}
+    </>
   );
+  // The Playlist page's head, as a YT Music playlist's (`PlaylistHead`).
   return (
-    <View style={{ gap: CELL * 2, paddingBottom: CELL }}>
-      <Press
-        accessibilityRole="button"
-        accessibilityLabel={strings.playlists.playlistImage}
-        haptic="selection"
-        depth={0.02}
-        opensMenu
-        onPress={() => openPlaylistCoverCard(playlist)}
-      >
-        <Mosaic paths={playlist.artworkPaths} size={cover} radius={largeCoverRadius(cover)} />
-        <ImportCoverRing playlistId={playlist.id} cover={cover} />
-      </Press>
-      <View style={{ gap: CELL / 2 }}>
-        <CompactTitleMark>
-          <Text variant="title1" accessibilityRole="header">
-            {playlist.name}
-          </Text>
-        </CompactTitleMark>
-        {collaboration !== undefined && (
+    <PlaylistHead
+      model={{
+        cover: { kind: "mosaic", paths: playlist.artworkPaths },
+        onCoverPress: () => openPlaylistCoverCard(playlist),
+        coverOverlay: <ImportCoverRing playlistId={playlist.id} cover={cover} />,
+        title: playlist.name,
+        members: collaboration !== undefined && (
           <CollaborativeMembers
             collaboration={collaboration}
             onPress={() => openCollaboration(playlist.id)}
           />
-        )}
-        <LineWithActions actions={menu}>
-          <Text variant="catalog" tone="secondary" tabular>
-            {furniture}
-          </Text>
-        </LineWithActions>
-        {statusKind === "releaseDates" && release && (
-          <Text variant="footnote" tone="secondary">
-            {release.offline
-              ? strings.playlists.releaseOffline
-              : strings.playlists.releaseProgress(release.done, release.total)}
-          </Text>
-        )}
-        {statusKind === "unavailableTryAgain" && (
-          <UnavailableTryAgain playlistId={playlist.id} items={items} />
-        )}
-        {statusKind === "downloadProgress" && <DownloadProgressLine download={download} />}
-        {statusKind === "importProgress" && <ImportProgressLine playlistId={playlist.id} />}
-        {statusKind === "ytMusicRead" && <YtLibraryReadLine playlistId={playlist.id} />}
-        {statusKind === "privateCopyNotice" && (
-          <Text variant="footnote" tone="secondary">
-            {strings.collaborativePage.privateCopyTitle}
-          </Text>
-        )}
-      </View>
-      {count > 0 && <PlayShuffle onPlay={() => play(false)} onShuffle={() => play(true)} />}
-    </View>
+        ),
+        furniture,
+        onMenu: openMenu,
+        status: statusLine,
+        play: count > 0 ? play : null,
+      }}
+    />
   );
 }
 
@@ -359,7 +332,7 @@ export default function PlaylistScreen() {
           releaseDates={releaseDates}
           items={items}
           members={collaboration?.members}
-          header={<PlaylistHead shown={{ playlist, items }} collaboration={collaboration} />}
+          header={<LibraryPlaylistHead shown={{ playlist, items }} collaboration={collaboration} />}
           empty={<NoSongs />}
         />
       )}

@@ -70,7 +70,7 @@ describe("cover shape", () => {
   test("large heads round in proportion to their side", () => {
     for (const path of [
       "catalog/AlbumBackCover.tsx",
-      "app/library/playlist/[id].tsx",
+      "catalog/PlaylistHead.tsx",
       "ytmusic/YtSongList.tsx",
       "recognize/RecognizeCard.tsx",
     ])
@@ -90,6 +90,12 @@ describe("cover shape", () => {
     );
     assert.match(read("catalog/PlaylistEntry.tsx"), /<Mosaic[^>]*radius=\{RADIUS\.badge\}/);
     assert.match(read("catalog/cards/PlaylistCard.tsx"), /radius=\{RADIUS\.badge\}/);
+  });
+
+  test("a Library playlist and a YT Music playlist draw the one Playlist head", () => {
+    assert.match(read("app/library/playlist/[id].tsx"), /<PlaylistHead\b/);
+    assert.match(read("app/library/yt-playlist/[id].tsx"), /<YtPlaylistHead\b/);
+    assert.match(read("ytmusic/YtPlaylistHead.tsx"), /<PlaylistHead\b/);
   });
 
   test("the YT Music artist page draws its covers with the Library artist page's album card", () => {
