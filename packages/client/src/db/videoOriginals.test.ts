@@ -182,7 +182,7 @@ describe("an entry swapped on its own", () => {
     for (const kept of ["syncId", "orderKey", "addedAt", "addedBy", "playlistId"] as const)
       assert.equal(after[kept], before[kept]);
     assert.equal(after.pushed, false);
-    assert.equal(after.changedAt, 5_000);
+    assert.equal(after.changedAt, before.changedAt + 1);
     // Swapped once: the entry holds the original now, and nothing is left to swap.
     assert.deepEqual(swapAll(6_000), { swapped: 0, playlistIds: [] });
 
@@ -238,6 +238,55 @@ describe("an entry swapped on its own", () => {
     swapAll(5_000);
     deletePlaylist(db, playlistId, 6_000);
     assert.deepEqual(selectEntrySwaps(db), []);
+  });
+
+  test("an Undo holds against a later swap from a phone that hadn't heard of it", async () => {
+    // Phone A and phone B hold the same entry; A swaps it and the owner undoes it there, while B,
+    // not having pulled A's changes yet, swaps the entry later.
+    const send = (from: TestDatabase, to: TestDatabase, now: number) => {
+      const rows = selectUnpushed(from, 100, () => null).rows;
+      const page = readPullPage(
+        JSON.stringify({ ...EMPTY_SYNC_TABLES, ...rows, cursor: "1", more: false }),
+      );
+      assert.ok(page);
+      applyPulledPage(to, page, new Map(), now);
+    };
+    const swapOn = (phone: TestDatabase, now: number) =>
+      swapEntries(
+        phone,
+        entrySwapsDue(
+          selectVideoEntries(phone),
+          new Map([["omv", { at: 1, found: original }]]),
+          now,
+        ),
+        now,
+      );
+    const phoneA = db;
+    const phoneB = await openTestDatabase();
+    createPlaylist(phoneA, "Mix", [{ source: "stream", song: omv }], 100);
+    send(phoneA, phoneB, 200);
+    phoneA.update(schema.playlistItems).set({ pushed: true }).run();
+    phoneA.update(schema.playlists).set({ pushed: true }).run();
+
+    swapOn(phoneA, 5_000);
+    const [swap] = selectEntrySwaps(phoneA);
+    const undo = undoEntrySwap(swap!);
+    undoEntrySwapWrite(phoneA, undo.entry, undo.ytSong, 7_000);
+    assert.equal(swapOn(phoneB, 9_000).swapped, 1);
+
+    send(phoneA, phoneB, 10_000);
+    send(phoneB, phoneA, 10_000);
+    for (const phone of [phoneA, phoneB]) {
+      const entries = phone
+        .select({ ytSong: schema.playlistItems.ytSong })
+        .from(schema.playlistItems)
+        .all();
+      assert.equal(entries.length, 1);
+      const held = entries[0]!.ytSong!;
+      assert.deepEqual(readEntrySwapMark(held), { kind: "undone" });
+      assert.deepEqual(readPlaylistYtSong(held), omv);
+      assert.deepEqual(selectEntrySwaps(phone), []);
+    }
   });
 
   test("syncs: another phone (or member) gets the original, with the video kept for Undo", async () => {

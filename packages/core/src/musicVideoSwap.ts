@@ -5,6 +5,7 @@
  * its undo.
  */
 
+import { boundCollaborativeSong } from "./collaborativeRows.ts";
 import {
   readPlaylistEntrySong,
   readPlaylistYtSong,
@@ -190,14 +191,20 @@ export const writeSwappedEntrySong = (
 export const writeUndoneEntrySong = (video: YtAlbumSong): string =>
   JSON.stringify({ ...(JSON.parse(writePlaylistYtSong(video)) as object), keepsVideo: true });
 
-/** What the stored song [stored] says of a swap (`EntrySwapMark`). */
+/**
+ * What the stored song [stored] says of a swap (`EntrySwapMark`). The kept video is read within
+ * a collaborative playlist's bounds (`boundCollaborativeSong`), as another member may have
+ * written it, so Swapped for You and Undo only ever show and write a bounded song.
+ */
 export const readEntrySwapMark = (stored: string): EntrySwapMark => {
   const value = storedObject(stored);
   if (value === null) return null;
   if (value["keepsVideo"] === true) return { kind: "undone" };
   const video = readPlaylistYtSongValue(value["swappedFrom"]);
   const at = value["swappedAt"];
-  return video === null || typeof at !== "number" ? null : { kind: "swapped", video, at };
+  return video === null || typeof at !== "number"
+    ? null
+    : { kind: "swapped", video: boundCollaborativeSong(video), at };
 };
 
 /**

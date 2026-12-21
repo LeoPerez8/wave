@@ -38,16 +38,12 @@ const boundFields = <T extends Row>(row: T, names: readonly string[]): T => {
   return (out ?? row) as T;
 };
 
-/** A stored song (`yt_song`) bounded and with a cover kept only on the image hosts; as it is when unreadable. */
-const boundStoredSong = (stored: string): string => {
-  let song: unknown;
-  try {
-    song = JSON.parse(stored);
-  } catch {
-    return stored;
-  }
-  if (typeof song !== "object" || song === null || Array.isArray(song)) return stored;
-  let out = boundFields(song as Row, ["title", "album"]);
+/**
+ * [song], a stored song's object, with its title, artists and album bounded and a cover kept
+ * only on the image hosts; the same object when none changes.
+ */
+const boundSongObject = <T extends Row>(song: T): T => {
+  let out = boundFields(song, ["title", "album"]);
   const { artists, artworkUrl } = out;
   if (Array.isArray(artists)) {
     const cut = artists.map((artist: unknown) =>
@@ -58,6 +54,38 @@ const boundStoredSong = (stored: string): string => {
   if (typeof artworkUrl === "string" && !isCollaborativeCoverUrl(artworkUrl)) {
     out = { ...out, artworkUrl: null };
   }
+  return out;
+};
+
+const isRow = (value: unknown): value is Row =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+/**
+ * [song] within a collaborative playlist's bounds: its title, artists and album cut to the
+ * length of a real name, and its cover kept only on YouTube's or Google's image hosts. The app
+ * reads a swapped entry's kept video through it.
+ */
+export const boundCollaborativeSong = <T extends object>(song: T): T =>
+  boundSongObject(song as Row) as T;
+
+/**
+ * A stored song (`yt_song`) bounded and with a cover kept only on the image hosts, the video a
+ * swapped entry keeps for Undo (`swappedFrom`) too; as it is when unreadable.
+ */
+const boundStoredSong = (stored: string): string => {
+  let song: unknown;
+  try {
+    song = JSON.parse(stored);
+  } catch {
+    return stored;
+  }
+  if (!isRow(song)) return stored;
+  let out = boundSongObject(song);
+  const { swappedFrom } = out;
+  if (isRow(swappedFrom)) {
+    const kept = boundSongObject(swappedFrom);
+    if (kept !== swappedFrom) out = { ...out, swappedFrom: kept };
+  }
   return out === song ? stored : JSON.stringify(out);
 };
 
@@ -66,7 +94,7 @@ const boundStoredSong = (stored: string): string => {
  * keeps it: the playlist's name, an entry's title, artist credit and album,
  * and its stored song's title, artists and album bounded, and a stored
  * song's cover dropped (null) unless it is on YouTube's or Google's image
- * hosts. A row it doesn't change comes back as the same object.
+ * hosts; the same for the video a swapped entry keeps for Undo. A row it doesn't change comes back as the same object.
  */
 export const collaborativeRow = <T extends Row>(
   table: "playlists" | "playlistEntries",

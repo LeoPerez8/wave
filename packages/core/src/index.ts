@@ -1547,6 +1547,7 @@ export { ACCOUNT_NAME_MAX_LENGTH, accountName } from "./accountName.ts";
 export { ACCOUNT_PHOTO_URL_MAX_LENGTH, accountPhotoUrl } from "./accountPhoto.ts";
 export {
   COLLABORATIVE_TEXT_MAX_LENGTH,
+  boundCollaborativeSong,
   collaborativeRow,
   isCollaborativeCoverUrl,
   memberPlaylistFields,

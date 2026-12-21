@@ -4,7 +4,9 @@
  * playlist entries and Library files), and the swap of an entry for its original and its Undo.
  * Core decides what is searched and what swaps (`originalSearchesDue`, `entrySwapsDue`); this
  * reads and writes. A swap and an Undo are entry changes, stamped so they sync like any other,
- * collaborative playlists included; the entry keeps its sync id, place, date and adder.
+ * collaborative playlists included; the entry keeps its sync id, place, date and adder. A swap,
+ * made on its own, is stamped just after the entry's last change, so an Undo (or any change made
+ * by hand) on another phone wins over it even when this phone swapped later (spec decision 5).
  */
 import {
   UNKNOWN_ALBUM,
@@ -25,7 +27,7 @@ import type { LibraryDatabase } from "./database.ts";
 import { songsOfItems, songsTakeVideo } from "./playlistItemSongs.ts";
 import { storedMatchTitle } from "./playlistMatchTitles.ts";
 import * as schema from "./schema.ts";
-import { stamped } from "./sync.ts";
+import { stamped, stampedOnItsOwn } from "./sync.ts";
 
 /** Every search for an original the index keeps, by video id. */
 export const selectOriginalSearches = (db: LibraryDatabase): Map<string, OriginalSearch> =>
@@ -144,9 +146,11 @@ export interface EntrySwapsWritten {
 }
 
 /**
- * Writes [writes] (Core's `entrySwapsDue`), each stamped at [now] so it syncs: the entry's
- * stored song becomes the original where it still holds what was read (a change since, from
- * here or the account, wins). Its song takes the original's video, as a search's answer does.
+ * Writes [writes] (Core's `entrySwapsDue`), each stamped just after the entry's last change
+ * (`stampedOnItsOwn`) so it syncs below any change made by hand: the entry's stored song becomes
+ * the original where it still holds what was read (a change since, from here or the account,
+ * wins). Its song takes the original's video, as a search's answer does; its playlist changes
+ * at [now].
  */
 export const swapEntries = (
   db: LibraryDatabase,
@@ -157,12 +161,14 @@ export const swapEntries = (
     db,
     writes.map(({ itemId, from, ytSong, original }) => ({ itemId, from, ytSong, takes: original })),
     now,
+    true,
   );
 
 /**
  * Rewrites each of [writes]' entries to its new stored song where it still holds what was read
- * ([from]), stamped at [now] so it syncs; an entry whose song [takes] a video streams it from now
- * on. Their playlists change at [now] too. Library Health's playlist writes take it as well.
+ * ([from]), stamped at [now] so it syncs (just after its last change when made [onItsOwn]); an
+ * entry whose song [takes] a video streams it from now on. Their playlists change at [now] too.
+ * Library Health's playlist writes take it as well.
  */
 export const rewriteEntries = (
   db: LibraryDatabase,
@@ -173,16 +179,18 @@ export const rewriteEntries = (
     readonly takes: YtAlbumSong | null;
   }[],
   now: number,
+  onItsOwn = false,
 ): EntrySwapsWritten =>
   db.transaction((tx) => {
     const { playlists, playlistItems } = schema;
     const playlistIds = new Set<number>();
+    const stamp = onItsOwn ? stampedOnItsOwn(playlistItems) : stamped(playlistItems, now);
     let swapped = 0;
     for (const { itemId, from, ytSong, takes } of writes) {
       const songs = songsOfItems(tx, [itemId]);
       const written = tx
         .update(playlistItems)
-        .set({ ytSong, matchTitle: storedMatchTitle(ytSong), ...stamped(playlistItems, now) })
+        .set({ ytSong, matchTitle: storedMatchTitle(ytSong), ...stamp })
         .where(
           and(
             eq(playlistItems.id, itemId),
