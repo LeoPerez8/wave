@@ -86,8 +86,12 @@ export function* streamedCreditResolverSteps(
   const artistNamed = yield* libraryArtistFinderSteps(library.artists);
   const release = yield* libraryReleaseFinderSteps(artistNamed, library.albums);
   const releaseIds = new Map<string, string>();
+  const covers = new Map<string, string>();
   const learnOne = (song: StreamedRelease) => {
-    if (song.album === null || song.albumId == null) return;
+    if (!song.album) return;
+    if (song.artworkUrl && song.artists[0])
+      covers.set(releaseKey(song.album, song.artists[0]), song.artworkUrl);
+    if (song.albumId == null) return;
     for (const name of split(song.artists)) {
       const key = releaseKey(song.album, name);
       const previous = releaseIds.get(key);
@@ -126,7 +130,10 @@ export function* streamedCreditResolverSteps(
               title: matched?.title ?? song.album,
               artists: names,
               albumId,
-              artworkUrl: song.artworkUrl,
+              artworkUrl:
+                song.artworkUrl ||
+                covers.get(releaseKey(song.album, song.artists[0] ?? "")) ||
+                null,
             },
     };
   };

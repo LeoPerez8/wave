@@ -449,6 +449,7 @@ export function NowPlayingSheet() {
       {
         title: item.title ?? strings.playbackText.unknownTitle,
         artist: item.artist ?? strings.playbackText.unknownArtist,
+        album: item.album,
         artworkUri: item.artworkUri ?? undefined,
         palette,
       },

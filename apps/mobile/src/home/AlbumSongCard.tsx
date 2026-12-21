@@ -132,6 +132,16 @@ const albumSongTile = (
   const onSelect = active === undefined ? undefined : () => active.start(item);
   return (
     <SongCard
+      identity={
+        streamed(song)
+          ? {
+              title: song.title,
+              artist: song.artists.join(", "),
+              videoId: song.videoId,
+              album: song.album,
+            }
+          : song
+      }
       title={song.title}
       artist={[streamed(song) ? song.artists.join(", ") : song.artist, detail]
         .filter(Boolean)

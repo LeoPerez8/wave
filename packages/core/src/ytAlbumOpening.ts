@@ -20,27 +20,8 @@ export const ytAlbumOpening = <S extends YtSong, L extends LibraryAlbumTrack>(
   const shownState: YtArtistSection<S> = ytArtistOpeningState(state, context.online);
   const view = ytLibraryAlbumView(shownState, context);
   const ready = context.contentReady && context.settled;
-  const joined = view?.tracks;
-  const own = new Set(context.tracks);
-  const shown =
-    view === null
-      ? null
-      : {
-          ...view,
-          tracks:
-            !ready || joined == null
-              ? null
-              : [
-                  ...context.tracks.map((track) => ({
-                    source: "library" as const,
-                    track,
-                    number: track.trackNumber,
-                  })),
-                  ...joined.filter((entry) => entry.source !== "library" || !own.has(entry.track)),
-                ],
-        };
   return {
-    view: shown,
+    view: ready || view === null ? view : { ...view, tracks: null },
     askArtist:
       ready &&
       context.online &&

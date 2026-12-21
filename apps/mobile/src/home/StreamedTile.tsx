@@ -27,6 +27,7 @@ export function StreamedTile({
   const item = ytTrackItem(song as import("@/native/waveYtMusic").NativeYtSong);
   return (
     <SongCard
+      identity={{ title: song.title, artist, videoId: song.videoId, album: song.album }}
       title={song.title}
       artist={artist}
       artworkUri={streamedSongCover(song)}

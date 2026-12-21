@@ -369,6 +369,7 @@ import {
   type GenreOrderSlice,
 } from "@wave/client/db/genrePages";
 
+import { songArtwork } from "@wave/client/db/songArtwork";
 import type { RowPage } from "@wave/client/db/database";
 import { optimizeDatabase } from "@wave/client/db/connection";
 
@@ -1640,6 +1641,9 @@ export class LibraryStore extends Context.Service<
     readonly songPlayTotals: (
       window: StatsWindow,
     ) => Effect.Effect<readonly SongPlayTotals[], LibraryStoreError>;
+    readonly visibleArtwork: (
+      input: Parameters<typeof songArtwork>[1],
+    ) => Effect.Effect<ReturnType<typeof songArtwork>, LibraryStoreError>;
     /** The streamed songs [videoIds] as their latest plays had them, by video id. */
     readonly streamedSongsByIds: (
       videoIds: readonly string[],
@@ -3315,6 +3319,7 @@ const make = Effect.gen(function* () {
 
     songPlayTotals: (window) => attempt("sum up song plays", (db) => songPlayTotals(db, window)),
 
+    visibleArtwork: (input) => attempt("read visible artwork", (db) => songArtwork(db, input)),
     streamedSongsByIds: (videoIds) =>
       attemptStepped(
         "read streamed songs",
