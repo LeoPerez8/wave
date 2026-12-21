@@ -317,13 +317,27 @@ Global top's scenarios turn YT Music on; the chart is the canvas's answer to the
 the Library's own and the rest streamed, with place 4 left out as a greyed row would be.
 `smart-global-top-loading`'s read never answers.
 
-| Scenario                     | What it shows                                                                             |
-| ---------------------------- | ----------------------------------------------------------------------------------------- |
-| `made-for-you-global-top`    | Home's Made for you with Global top's card before Just arrived's                          |
-| `smart-global-top`           | Global top's page: places 1 to 50 without 4, the Library's copies among them              |
-| `smart-global-top-loading`   | Global top opened before its first chart read: "Buscando a parada…"                       |
-| `smart-global-top-offline`   | Global top offline: the kept chart, streams greyed, "Sem conexão: tocam só as 7"          |
-| `smart-playlists-card-no-yt` | The Smart playlists card with YT Music off: Global top greyed, "Precisa do YouTube Music" |
+| Scenario                                                                                              | What it shows                                                                             |
+| ----------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `made-for-you-global-top`                                                                             | Home's Made for you with Global top's card before Just arrived's                          |
+| `smart-global-top`                                                                                    | Global top's page: places 1 to 50 without 4, the Library's copies among them              |
+| `smart-global-top-loading`                                                                            | Global top opened before its first chart read: "Buscando a parada…"                       |
+| `smart-global-top-offline`                                                                            | Global top offline: the kept chart, streams greyed, "Sem conexão: tocam só as 7"          |
+| `smart-playlists-card-no-yt`                                                                          | The Smart playlists card with YT Music off: Global top greyed, "Precisa do YouTube Music" |
+| Party Requests entries (#48, a design proposal) are defined in `src/canvas/partyScenarios.ts` and     |
+| included in that same registry. The canvas has no local server and no guests: each fills the          |
+| party's store (`src/party/party.ts`) with requests for Library songs, one shown as a YT Music stream, |
+| and the network the start card reads (`src/party/partyServer.ts`). The guest's page is a static       |
+| preview, `http://localhost:8099/guest.html?state=<join                                                | results                                                                                   | yt  | mine | limit | offline | invalid | closed | quota | search>`, |
+| built by `node scripts/canvas/party.mjs` from the same catalogue.                                     |
+
+| Scenario                                                    | What it shows                                                                    |
+| ----------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| `party-menu`, `party-slot`                                  | The playing song's card with Party Requests, and its Now Playing slot            |
+| `party-start`, `party-start-hotspot`, `party-start-no-wifi` | The start card on Wi-Fi, on the phone's hotspot, and off a network (Start off)   |
+| `party-qr`, `party-pill`                                    | The QR code on the cover; the cover back with the pill counting waiting requests |
+| `party-queue`                                               | Requests over Up Next with ✕ and ✓; approved songs show their guest              |
+| `party-end`, `party-ended`                                  | End's confirmation, and the toast that sums up the night                         |
 
 Settings page names follow their route slugs: `library`, `appearance`, `layout`, `swipe-actions`,
 `playback`, `history`, `followed-artists`, `disliked-songs`, `lyrics-and-tags`, `downloads`,

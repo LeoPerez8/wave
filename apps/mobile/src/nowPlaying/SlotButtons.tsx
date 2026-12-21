@@ -1,5 +1,8 @@
 import { useLocalisation } from "@/localisation/localisation";
 import IconListNumbers from "@tabler/icons-react-native/IconListNumbers";
+import IconQrcode from "@tabler/icons-react-native/IconQrcode";
+import { openParty } from "@/party/openParty";
+import { useParty } from "@/party/party";
 import IconPlus from "@tabler/icons-react-native/IconPlus";
 import IconQuote from "@tabler/icons-react-native/IconQuote";
 import IconRepeat from "@tabler/icons-react-native/IconRepeat";
@@ -197,6 +200,8 @@ export function SlotButton({
       );
     case "queue":
       return <QueueSlot context={context} change={change} label={strings.playbackText.queue} />;
+    case "partyRequests":
+      return <PartySlot change={change} label={strings.party.title} />;
     case "sleepTimer":
       return <SleepTimerButton change={change} />;
     case "addToPlaylist":
@@ -360,6 +365,20 @@ export function SlotDragPreview({
         />
       </View>
     </Animated.View>
+  );
+}
+
+/** Party Requests' slot: the QR glyph, in the accent while a party runs (#48). */
+function PartySlot({ change, label }: { change: SlotChange; label: string }) {
+  const party = useParty();
+  return (
+    <ViewToggle
+      icon={IconQrcode}
+      label={label}
+      on={party !== null}
+      onPress={openParty}
+      change={change}
+    />
   );
 }
 

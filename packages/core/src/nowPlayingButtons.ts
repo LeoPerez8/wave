@@ -12,6 +12,7 @@ export type NowPlayingAction =
   | "lyrics"
   | "queue"
   | "sleepTimer"
+  | "partyRequests"
   | "addToPlaylist"
   | "download"
   | "shuffle"
@@ -59,6 +60,7 @@ export const NOW_PLAYING_ACTIONS: readonly NowPlayingAction[] = [
   "lyrics",
   "queue",
   "sleepTimer",
+  "partyRequests",
   "addToPlaylist",
   "download",
   "shuffle",
@@ -282,10 +284,12 @@ const SONG_MENU_ACTIONS: ReadonlySet<NowPlayingAction> = new Set([
 
 /**
  * The actions that need a song on to show: with nothing playing their slots
- * stay empty. Queue is one, its screen being the playing song's.
+ * stay empty. Queue is one, its screen being the playing song's; Party Requests another, a party
+ * running only while music plays.
  */
 const NEEDS_SONG: ReadonlySet<NowPlayingAction> = new Set([
   "queue",
+  "partyRequests",
   "addToPlaylist",
   "download",
   "share",

@@ -41,6 +41,8 @@ const ORDER: readonly PlayingSongCardAction[] = [
   "goToArtist",
   "goToAlbum",
   "share",
+  // Party Requests (#48): the start card, or the running party's QR code.
+  "partyRequests",
   "editSong",
 ];
 

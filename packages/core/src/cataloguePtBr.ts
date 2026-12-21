@@ -10,6 +10,7 @@ import { arrangementPtBr } from "./catalogue/arrangementPtBr.ts";
 import { discoverPtBr } from "./catalogue/discoverPtBr.ts";
 import { madeForYouPtBr } from "./catalogue/madeForYouPtBr.ts";
 import { djPtBr } from "./catalogue/djPtBr.ts";
+import { partyPtBr } from "./catalogue/partyPtBr.ts";
 import { statsPtBr } from "./catalogue/statsPtBr.ts";
 import { recapPtBr } from "./catalogue/recapPtBr.ts";
 import { listeningHistoryPtBr } from "./catalogue/listeningHistoryPtBr.ts";
@@ -194,6 +195,7 @@ export const ptBR: Catalogue = {
   discover: discoverPtBr,
   dj: djPtBr,
   madeForYou: madeForYouPtBr,
+  party: partyPtBr,
   stats: statsPtBr,
   recap: recapPtBr,
   listeningHistory: listeningHistoryPtBr,
