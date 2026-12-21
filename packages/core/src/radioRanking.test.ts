@@ -34,21 +34,31 @@ test("Magic Queue can rank a release by a radio artist without adding unrelated 
   const seed = { id: "seed", title: "seed", artists: ["Seed"], durationMs: null };
   const read = [{ seed, page: { songs: radio, continuation: null } }];
   const releases = [single, known, unrelated, bySeed];
-  const ranked = finishSteps(magicRadioPagesSteps(read, releases, () => true));
-  assert.deepEqual(ranked[0]?.audio, [known, single, bySeed]);
+  const allowedRadios = finishSteps(magicRadioPagesSteps(read, releases, () => true));
+  assert.deepEqual(allowedRadios[0]?.audio, [known, single, bySeed]);
   assert.deepEqual(
     finishSteps(magicRadioPagesSteps(read, releases, (_, artists) => !artists.includes("SEED")))[0]
       ?.audio,
     [known, single],
   );
   assert.deepEqual(finishSteps(magicRadioPagesSteps(read, [], () => true))[0]?.audio, [known]);
-  const pages = ranked.map(({ id, artists, audio }) => ({ id, artists, songs: audio }));
+  const pages = allowedRadios.map(({ id, artists, audio }) => ({ id, artists, songs: audio }));
   const picks = rankRadioSongs(seed, { pages }, { exclude: new Set(["yt:known"]) });
   assert.deepEqual(
     picks.map(({ trackId }) => trackId),
     ["yt:single", "yt:fresh"],
   );
   assert.deepEqual(radio, [known]);
+});
+
+test("a music video in the radio cannot return as audio through a release missing the video flag", () => {
+  const release = song("video", "Singer");
+  const video = { ...release, video: true };
+  const seed = { id: "seed", artists: ["Singer"] };
+  const read = [{ seed, page: { songs: [video] } }];
+  const [radio] = finishSteps(magicRadioPagesSteps(read, [release], () => true));
+  assert.deepEqual(radio?.songs, [video]);
+  assert.deepEqual(radio?.audio, []);
 });
 
 const page = {
