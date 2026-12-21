@@ -364,6 +364,26 @@ export const ytSearchSingleToRead = (
   return songs.some((song) => namedSong(query, song) && byItsArtist(song)) ? null : release;
 };
 
+/** For a bare title with several unmarked recordings, plays break the tie (#2573).
+ * Keep provider order for equal counts and leave artist and version searches alone. */
+const preferMostPlayed = <S extends YtSong>(query: string, songs: readonly S[]): readonly S[] => {
+  const title = normalizeSearchText(query);
+  let first = -1;
+  let best = -1;
+  for (const [index, song] of songs.entries()) {
+    if (normalizeSearchText(song.title) !== title || songVersionsOf(song).length > 0) continue;
+    if (first === -1) first = index;
+    if (best === -1 || (song.views ?? -1) > (songs[best]!.views ?? -1)) best = index;
+  }
+  if (first === best) return songs;
+  return [
+    ...songs.slice(0, first),
+    songs[best]!,
+    ...songs.slice(first, best),
+    ...songs.slice(best + 1),
+  ];
+};
+
 /** [songs] with the track of [single] that [query] names first, when it has one not among them. */
 const withSingle = <S extends YtSong>(
   query: string,
@@ -651,7 +671,7 @@ export const stepYtSection = <S extends YtSong>(
         query: event.query,
         songs: withSingle(
           event.query,
-          withVideos(event.query, event.songs, event.videos),
+          withVideos(event.query, preferMostPlayed(event.query, event.songs), event.videos),
           event.single,
         ),
         artists: event.artists,
