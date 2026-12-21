@@ -55,6 +55,7 @@ import expo.modules.wavenative.lyrics.LyricsReader
 import expo.modules.wavenative.net.AndroidConnectivity
 import expo.modules.wavenative.net.ConnectivityState
 import expo.modules.wavenative.normalize.FileLoudness
+import expo.modules.wavenative.normalize.BeatEdge
 import expo.modules.wavenative.normalize.LibraryMeasurements
 import expo.modules.wavenative.normalize.LibraryResult
 import expo.modules.wavenative.normalize.LibrarySong
@@ -145,6 +146,7 @@ class WaveNativeModule : Module() {
 
   override fun definition() = ModuleDefinition {
     Name("WaveNative")
+    Function("beatMethod") { BeatEdge.METHOD }
 
     Events(
       "onScanProgress",
@@ -264,11 +266,11 @@ class WaveNativeModule : Module() {
      * Normalize Volume: the Library files the charging job measures (the Library store's
      * `libraryToMeasure`), as parallel lists, in place of its list. None leaves it idle.
      */
-    AsyncFunction("setLibraryToMeasure") { ids: List<Double>, paths: List<String>, sizes: List<Double>, modifiedAt: List<Double> ->
-      require(ids.size == paths.size && ids.size == sizes.size && ids.size == modifiedAt.size) { "Song lists differ in length" }
+    AsyncFunction("setLibraryToMeasure") { ids: List<Double>, paths: List<String>, sizes: List<Double>, modifiedAt: List<Double>, tasks: List<Int> ->
+      require(ids.size == paths.size && ids.size == sizes.size && ids.size == modifiedAt.size && ids.size == tasks.size) { "Song lists differ in length" }
       LibraryMeasurements.hand(
         context,
-        ids.indices.map { LibrarySong(ids[it].toLong(), paths[it], sizes[it].toLong(), modifiedAt[it].toLong()) },
+        ids.indices.map { LibrarySong(ids[it].toLong(), paths[it], sizes[it].toLong(), modifiedAt[it].toLong(), tasks[it]) },
       )
     }
 
@@ -277,7 +279,16 @@ class WaveNativeModule : Module() {
       LibraryMeasurements.results(context, limit).map { result ->
         val song = result.song
         val file = mapOf("seq" to result.seq.toDouble(), "id" to song.id.toDouble(), "path" to song.path, "sizeBytes" to song.sizeBytes.toDouble(), "modifiedAt" to song.modifiedAt.toDouble())
-        file + when (result.kind) {
+        val edges = buildMap<String, Any> {
+          if (result.method == BeatEdge.METHOD) {
+            result.head?.let { put("head", it) }
+            result.tail?.let { put("tail", it) }
+          }
+          if (isNotEmpty()) put("method", result.method)
+        }
+        val extra = if (edges.isEmpty()) emptyMap() else mapOf("edges" to edges)
+        file + extra + when (result.kind) {
+          LibraryResult.Kind.EDGES -> mapOf("kind" to "edges")
           LibraryResult.Kind.MEASURED -> mapOf("kind" to "measured", "loudness" to result.loudness, "peak" to result.peak)
           LibraryResult.Kind.UNMEASURABLE -> mapOf("kind" to "unmeasurable")
           LibraryResult.Kind.UNREADABLE -> mapOf("kind" to "unreadable")

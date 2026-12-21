@@ -14,6 +14,24 @@ class LibraryToMeasureTest {
 
   private fun song(id: Long, sizeBytes: Long = 1_000) = LibrarySong(id, "/Music/$id.flac", sizeBytes, 1)
 
+  @Test fun onlyEnabledWorkRunsAndTheJournalRestoresBothWindows() {
+    val all = song(1).copy(tasks = 7)
+    val list = open()
+    list.replace(listOf(all))
+    val edges = list.next(6)!!
+    assertEquals(6, edges.tasks)
+    list.record(edges, LibraryResult.Kind.EDGES, 0.0, 0.0, "intro", "outro")
+    val again = open()
+    assertNull(again.next(6))
+    assertEquals("intro", again.results(1).single().head)
+    assertEquals("outro", again.results(1).single().tail)
+    assertEquals(song(1), again.next(1))
+    again.forget(1)
+    assertEquals(song(1), open().next())
+    again.replace(listOf(all.copy(sizeBytes = 999)))
+    assertEquals(7, again.next()!!.tasks)
+  }
+
   private fun open() = LibraryToMeasure(folder.root)
 
   private fun LibraryToMeasure.measured(id: Long) = record(song(id), LibraryResult.Kind.MEASURED, -10.0, 0.9)

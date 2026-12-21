@@ -79,6 +79,21 @@ const measured = (seq: number, file: SongToMeasure, loudness = -10): LibraryMeas
 });
 
 describe("libraryMeasurements", () => {
+  test("takes beat windows without reporting a new gain and notices a changed task list", async () => {
+    const file = song(1);
+    const edges = { method: 1, head: "intro", tail: "outro" };
+    const { state, measurements } = harness(
+      [{ ...file, tasks: 7 }],
+      [{ seq: 1, ...file, kind: "edges", edges }],
+    );
+    await measurements.take();
+    assert.deepEqual(state.saved, [{ song: file, measurement: undefined, edges }]);
+    assert.deepEqual(state.learned, []);
+    await measurements.refresh();
+    state.library = [{ ...file, tasks: 1 }];
+    await measurements.refresh();
+    assert.equal(state.handed.length, 2);
+  });
   test("keeps what the job measured in the Library store, then the job forgets it", async () => {
     const [a, b, c] = [song(1), song(2), song(3)];
     const { state, measurements } = harness(
