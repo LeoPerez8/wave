@@ -103,6 +103,7 @@ export type MenuAction =
   | "lyrics"
   | "repeat"
   | "showInPlaylists"
+  | "endParty"
   | "removeFromPlaylists"
   | "leaveAsIs";
 
@@ -170,6 +171,7 @@ export const ACTION_ICONS: { readonly [A in MenuAction]: ActionIcon } = {
   downloadMissingSongs: IconDownload,
   retryFailed: IconRefresh,
   partyRequests: IconQrcode,
+  endParty: IconX,
   sleepTimer: IconZzz,
   related: IconCirclesRelation,
   downloadAlbum: IconDownload,

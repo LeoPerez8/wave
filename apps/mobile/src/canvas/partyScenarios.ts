@@ -183,7 +183,7 @@ const pt = (name: string, shows: string, open: () => Promise<void>): CanvasScena
 export const PARTY_SCENARIOS: readonly CanvasScenario[] = [
   pt(
     "party-menu",
-    "The playing song's menu expanded: Party Requests right after Sleep Timer.",
+    "The playing song's menu expanded: Party Requests right after Share, with its subtitle.",
     async () => {
       await nowPlayingMenu();
       const handle = await waitFor(() =>

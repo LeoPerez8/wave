@@ -14,6 +14,7 @@ import { currentLocalisation, useLocalisation } from "@/localisation/localisatio
 import { openOverlay } from "@/overlay/overlay";
 import { useYtMusicEnabled } from "@/settings/ytMusic";
 
+import { revealPartyQr } from "./openParty";
 import { partySettings, startParty, usePartySettings } from "./party";
 import { openPartyServer, usePartyNetwork } from "./partyServer";
 
@@ -92,6 +93,7 @@ function PartyStartCard({ close }: { close: () => void }) {
               .then(({ code, port }) => {
                 startParty(network, code, port);
                 close();
+                revealPartyQr();
               })
               .catch(() => {
                 setOpening(false);
