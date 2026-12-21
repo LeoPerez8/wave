@@ -14,6 +14,46 @@ import org.junit.Test
 
 /** The saved answers are Shazam's (`src/testFixtures/resources/fixtures/shazam/README.md`). */
 class ShazamClientTest {
+  private class Connection : java.net.HttpURLConnection(java.net.URL("https://example.invalid")) {
+    val bytes = java.io.ByteArrayOutputStream()
+    var opens = 0
+    var configuring = {}
+    var opening = {}
+    override fun connect() = Unit
+    override fun disconnect() = Unit
+    override fun usingProxy() = false
+    override fun setRequestProperty(key: String, value: String) = configuring()
+    override fun getOutputStream(): java.io.OutputStream {
+      opens++
+      opening()
+      return bytes
+    }
+    override fun getResponseCode() = 429
+    override fun getErrorStream(): java.io.InputStream = throw SocketTimeoutException()
+  }
+
+  private val post = ShazamRequest("https://example.invalid", mapOf("X-Test" to "1"), "signature")
+
+  @Test
+  fun `a stalled error body cannot hide a rate limit`() {
+    val http = UrlConnectionShazamHttp { Connection() }
+    assertEquals(429, http.post(post).status)
+  }
+
+  @Test
+  fun `cancellation before or during stream acquisition sends no signature`() {
+    for (duringOpen in listOf(false, true)) {
+      val token = ShazamCancellation()
+      val connection = Connection()
+      if (duringOpen) connection.opening = token::cancel else connection.configuring = token::cancel
+      val http = UrlConnectionShazamHttp { connection }
+      val error = runCatching { http.post(post, token) }.exceptionOrNull()
+      assertEquals("Recognition request cancelled", error?.message)
+      assertEquals(if (duringOpen) 1 else 0, connection.opens)
+      assertEquals(0, connection.bytes.size())
+    }
+  }
+
   @Test
   fun `a cancelled session rejects a later transport registration before sending`() {
     val token = ShazamCancellation()
@@ -29,7 +69,7 @@ class ShazamClientTest {
   private var answer: (ShazamRequest) -> ShazamResponse = { ShazamResponse(200, saved("no-match")) }
 
   private fun client(locale: Locale = Locale.forLanguageTag("pt-BR")) = ShazamClient(
-    http = { request -> requests += request; answer(request) },
+    http = { request, _ -> requests += request; answer(request) },
     installId = "5E1B2C3D-0000-4000-8000-00000000AAAA",
     locale = locale,
     timeZone = "America/Sao_Paulo",
@@ -141,7 +181,7 @@ class ShazamClientTest {
   fun `each request has its own tag under the install's id`() {
     var tags = 0
     val client = ShazamClient(
-      http = { request -> requests += request; ShazamResponse(200, saved("no-match")) },
+      http = { request, _ -> requests += request; ShazamResponse(200, saved("no-match")) },
       installId = "INSTALL",
       locale = Locale.US,
       timeZone = "UTC",

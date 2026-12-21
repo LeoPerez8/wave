@@ -703,6 +703,7 @@ test("while finding a playable recording the card supports Search in Wave in bot
     assert.equal(view.actions.includes("play"), false);
     assert.ok(view.actions.includes("searchInWave"));
     assert.equal(view.searchQuery, "I Will Survive Gloria Gaynor");
-    assert.equal(view.lines.at(-1), catalogueOf(language).downloadStatus.searching);
+    assert.ok(view.lines.at(-1)?.trim());
+    assert.equal(view.lines.at(-1), catalogueOf(language).library.searching);
   }
 });

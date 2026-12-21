@@ -127,6 +127,7 @@ const setup = (
   const app = { foreground: true, closes: 0 };
   const deps: RecognizeDeps = {
     online: () => options.online ?? true,
+    playbackConsent: true,
     foreground: () => app.foreground,
     now: clock.now,
     every: clock.every,

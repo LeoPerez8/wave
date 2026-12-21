@@ -65,10 +65,8 @@ data class ShazamResponse(val status: Int, val body: String)
 
 /** Sends a request and answers its status and body; throws [IOException] when there's no answer. Blocking. */
 fun interface ShazamHttp {
-  fun post(request: ShazamRequest): ShazamResponse
-
-  /** Cancellation-aware entry point; existing transports remain source-compatible. */
-  fun post(request: ShazamRequest, cancellation: ShazamCancellation): ShazamResponse = post(request)
+  fun post(request: ShazamRequest, cancellation: ShazamCancellation): ShazamResponse
+  fun post(request: ShazamRequest): ShazamResponse = post(request, ShazamCancellation())
 }
 
 /** A single in-flight HTTP call owned by one recognition session. */

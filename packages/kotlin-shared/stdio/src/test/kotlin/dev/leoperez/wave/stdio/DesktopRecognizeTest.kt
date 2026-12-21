@@ -25,7 +25,7 @@ class DesktopRecognizeTest {
     val host = Host()
     val desktop = WaveDesktop(
       host.lines, Fixtures.tempDir(), online = { true },
-      shazam = { request ->
+      shazam = { request, _ ->
         requests += request
         ShazamResponse(200, Fixtures.file("shazam/answers/$answer.json").readText())
       },
@@ -115,7 +115,7 @@ class DesktopRecognizeTest {
   @Test
   fun aDevelopmentBuildSendsShazamsRequestsToTheOriginItWasGiven() {
     val sent = mutableListOf<String>()
-    val http = shazamAt("http://127.0.0.1:4100/") { request ->
+    val http = shazamAt("http://127.0.0.1:4100/") { request, _ ->
       sent += request.url
       ShazamResponse(200, "{}")
     }

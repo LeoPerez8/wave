@@ -17,6 +17,7 @@ import { resolveRecognition } from "@wave/client/resolveRecognition";
 /** What a Recognize session runs on, from the card or the tile. */
 export const recognizeDeps = (native: RecognizeNative): RecognizeDeps<SongRow, NativeYtSong> => ({
   online,
+  playbackConsent: true,
   foreground: () => AppState.currentState === "active",
   now: () => performance.now(),
   every: (ms, tick) => {

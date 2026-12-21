@@ -130,6 +130,7 @@ const setup = (
   const deps: RecognizeTileDeps = {
     online: () => online,
     // The card's answer with Wave hidden, as it is for a tile session.
+    playbackConsent: true,
     foreground: () => false,
     now: () => (clock += 500),
     every: (_ms, tick) => {

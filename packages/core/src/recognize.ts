@@ -396,7 +396,7 @@ export const recognizeCardView = (
         lines: [
           card.song.artist,
           ...(card.song.album === null ? [] : [card.song.album]),
-          catalogue.downloadStatus.searching,
+          catalogue.library.searching,
         ],
         searchQuery: recognizeSearchQuery(card.song),
         cover: true,

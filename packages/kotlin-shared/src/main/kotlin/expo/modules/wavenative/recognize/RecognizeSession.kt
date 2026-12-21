@@ -36,6 +36,7 @@ class RecognizeSession(
   private val window = RecognizeWindow(HELD_MS * SAMPLES_PER_MS)
   private val cancellation = ShazamCancellation()
   private var capturedSamples = 0
+  private var lastSound = -1
   // Only the ask worker touches these. Capture never waits for an FFT or HTTP.
   private var generator: SignatureGenerator? = null
   private var signedFrom = -1
@@ -61,9 +62,11 @@ class RecognizeSession(
       if (last) stopped = true
       val to = capturedSamples
       val from = to - minOf(to, windowMs.coerceAtMost(HELD_MS) * SAMPLES_PER_MS)
-      Triple(from, to, window.latest(to - if (signedFrom == from) signedTo else from))
+      val fresh = if (lastSound < from) null else window.latest(to - if (signedFrom == from) signedTo else from)
+      Triple(from, to, fresh)
     }
     if (last) audio.stop()
+    if (samples == null) return RecognizeOutcome.NoMatch
     if (signedFrom != from || signedTo != to) {
       val signer = if (signedFrom == from) checkNotNull(generator) else SignatureGenerator()
       signer.append(samples)
@@ -94,10 +97,12 @@ class RecognizeSession(
       while (!stopped) {
         val count = audio.read(buffer)
         if (count < 0) break
-        if (!audible) audible = (0 until count).any { buffer[it] != 0.toShort() }
+        val sound = (count - 1 downTo 0).firstOrNull { buffer[it] != 0.toShort() }
+        if (sound != null) audible = true
         synchronized(window) {
           if (stopped) return
           window.append(buffer, count)
+          if (sound != null) lastSound = capturedSamples + sound
           capturedSamples += count
         }
         samples += count

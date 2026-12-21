@@ -5,24 +5,37 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /** [ShazamHttp] over [HttpURLConnection]. */
-class UrlConnectionShazamHttp(private val connectTimeoutMs: Int = 4_000, private val readTimeoutMs: Int = 8_000) : ShazamHttp {
-  override fun post(request: ShazamRequest): ShazamResponse = post(request, ShazamCancellation())
-
+class UrlConnectionShazamHttp(
+  private val connectTimeoutMs: Int = 4_000,
+  private val readTimeoutMs: Int = 8_000,
+  private val open: (URL) -> HttpURLConnection = { it.openConnection() as HttpURLConnection },
+) : ShazamHttp {
   override fun post(request: ShazamRequest, cancellation: ShazamCancellation): ShazamResponse {
-    val connection = URL(request.url).openConnection() as HttpURLConnection
+    fun checkActive() {
+      if (cancellation.isCancelled) throw IOException("Recognition request cancelled")
+    }
+    checkActive()
+    val connection = open(URL(request.url))
     var completed = false
     cancellation.attach { connection.disconnect() }
     try {
-      if (cancellation.isCancelled) throw IOException("Recognition request cancelled")
+      checkActive()
+      connection.instanceFollowRedirects = false
       connection.requestMethod = "POST"
       connection.connectTimeout = connectTimeoutMs
       connection.readTimeout = readTimeoutMs
       connection.doOutput = true
       request.headers.forEach(connection::setRequestProperty)
-      connection.outputStream.use { it.write(request.body.toByteArray()) }
+      val bodyBytes = request.body.toByteArray()
+      checkActive()
+      connection.outputStream.use {
+        checkActive()
+        it.write(bodyBytes)
+      }
+      checkActive()
       val status = connection.responseCode
-      val stream = if (status in 200..299) connection.inputStream else connection.errorStream
-      val body = stream?.use { it.readBytes().toString(Charsets.UTF_8) }.orEmpty()
+      if (status !in 200..299) return ShazamResponse(status, "")
+      val body = connection.inputStream.use { it.readBytes().toString(Charsets.UTF_8) }
       completed = true
       return ShazamResponse(status, body)
     } catch (e: RuntimeException) {
