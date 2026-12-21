@@ -91,6 +91,9 @@ const rankedSongEntry = (entry: Ranked<StatsSong>, rank: number) =>
 /** A song ranking's key: the song's queue id. */
 const rankedSongKey = (entry: Ranked<StatsSong>): string => discoverTrackId(entry.item);
 
+/** A song known only from its plays has no check until a tap finds its video. */
+const rankedSongCheckable = (entry: Ranked<StatsSong>): boolean => !isSnapshotSong(entry.item);
+
 /**
  * A ranking's rows, rank and play order, for a preview or its See all. Its
  * songs' menus offer Select, which checks songs in this ranking only.
@@ -102,11 +105,7 @@ const useRankedSongRows = (ranking: readonly Ranked<StatsSong>[], context: Queue
     keyOf: rankedSongKey,
     target: rankedSongsTarget,
   });
-  // A song known only from its plays has no check until a tap finds its video.
-  const selection = useMemo(
-    () => ({ ...listed, checkable: (entry: Ranked<StatsSong>) => !isSnapshotSong(entry.item) }),
-    [listed],
-  );
+  const selection = useMemo(() => ({ ...listed, checkable: rankedSongCheckable }), [listed]);
   const places = usePositions(ranking);
   const song = useCallback(
     (entry: Ranked<StatsSong>) => rankedSongEntry(entry, (places.get(entry) ?? 0) + 1),

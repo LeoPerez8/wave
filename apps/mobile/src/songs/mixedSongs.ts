@@ -79,10 +79,22 @@ interface Selecting<U> {
   readonly start: (item: U) => void;
 }
 
+/** Each `of`'s `checkable`, so a selection changing leaves it the same function. */
+const checkables = new WeakMap<object, (item: never) => boolean>();
+
+const checkableBy = <T>(of: (item: T) => unknown): ((item: T) => boolean) => {
+  const known = checkables.get(of) as ((item: T) => boolean) | undefined;
+  if (known !== undefined) return known;
+  const checkable = (item: T) => of(item) !== null;
+  checkables.set(of, checkable);
+  return checkable;
+};
+
 /**
  * A screen's one selection as its song list sees it: each list item checks
  * as what [of] makes of it, and an item [of] gives nothing for (a heading)
- * never checks.
+ * never checks. `checkable` is one function per [of]: the list renders every
+ * row when it changes, and a drag-select changes the selection at each row (#2488).
  */
 export const songSelection = <T, U>(
   selection: Selecting<U>,
@@ -101,5 +113,5 @@ export const songSelection = <T, U>(
     const selected = of(item);
     if (selected !== null) selection.start(selected);
   },
-  checkable: (item) => of(item) !== null,
+  checkable: checkableBy(of),
 });

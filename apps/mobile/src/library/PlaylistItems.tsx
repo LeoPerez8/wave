@@ -614,10 +614,7 @@ export function PlaylistItems({
         const entry = entryOf(item);
         if (entry !== null && checkable(entry)) listSelection.start(entry);
       },
-      checkable: (item) => {
-        const entry = entryOf(item);
-        return entry !== null && checkable(entry);
-      },
+      checkable: DRAG_ROWS.canCheck,
     }),
     [selecting, listSelection],
   );
