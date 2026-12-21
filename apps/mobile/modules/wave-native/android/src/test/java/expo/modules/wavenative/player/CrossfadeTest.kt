@@ -285,6 +285,89 @@ class CrossfadeTest {
     assertFalse(service.pauseAtEnd)
   }
 
+  @Test fun aNewOffsetOrLateAnalysisCannotStrandTheQueueInAnAutomaticPause() {
+    for (late in listOf(false, true)) {
+      val service = measured().apply { head = if (late) null else BeatEdge(0.0, 0.0, 410.0, .82) }
+      val fade = crossfade(service).apply { smartBeats = 2 }
+      fade.moved("a")
+      fade.playTo(service, 160000)
+      fade.playTo(service, 179950)
+      assertTrue(service.pauseAtEnd)
+      service.pause()
+      service.main.wanted = false
+      fade.pausedAtEnd()
+      if (late) service.head = measured().head else fade.smartBeats = 1
+      service.nowMs = 50
+      fade.tick()
+      assertTrue(fade.inPause)
+      service.nowMs = if (late) 600 else 200
+      fade.tick()
+      assertEquals(1, service.promoted)
+      assertTrue(service.main.wanted)
+    }
+  }
+
+  @Test fun anOwnerPauseOrSkipStillCancelsTheCommittedJoin() {
+    for (skip in listOf(false, true)) {
+      val service = measured().apply { head = BeatEdge(0.0, 0.0, 410.0, .82) }
+      val fade = crossfade(service).apply { smartBeats = 2 }
+      fade.moved("a")
+      fade.playTo(service, 160000)
+      fade.playTo(service, 179950)
+      service.pause()
+      service.main.wanted = false
+      fade.pausedAtEnd()
+      fade.smartBeats = 1
+      fade.cancelPause()
+      if (skip) fade.moved("c")
+      service.nowMs = 500
+      fade.tick()
+      assertFalse(fade.inPause)
+      assertNull(service.second)
+      assertFalse(service.main.wanted)
+      assertEquals(0, service.promoted)
+    }
+  }
+
+  @Test fun aShortPrerollAfterAutomaticPauseChecksTheLastPlayingRoute() {
+    for (stamp in listOf(OutputStamp(1, 100), OutputStamp(2, 100), null, OutputStamp(1, 30))) {
+      val service = Service().apply {
+        tail = BeatEdge(180000.0, 179400.0, 600.0, .9)
+        head = BeatEdge(100.0, 100.0, 600.0, .9)
+      }
+      val fade = crossfade(service).apply { smartBeats = 2 }
+      fade.moved("a")
+      fade.playTo(service, 160000)
+      fade.playTo(service, 179950)
+      val incoming = service.second!!
+      assertTrue(service.pauseAtEnd)
+      service.pause()
+      service.main.wanted = false
+      service.main.output = null // A paused AudioTrack cannot supply a presentation timestamp.
+      fade.pausedAtEnd()
+      service.nowMs = 1100
+      incoming.output = null
+      fade.tick()
+      assertTrue(incoming.wanted)
+      assertEquals(0f, incoming.level)
+      service.nowMs = 1200
+      incoming.output = stamp
+      incoming.positionMs = 100
+      fade.tick()
+      if (stamp == OutputStamp(1, 100)) {
+        assertSame(incoming, service.main)
+        assertEquals(1f, incoming.level)
+        assertTrue(CrossfadeLog.line(service.outcomes.single(), null, null).contains("start error +0 ms"))
+      } else {
+        assertEquals(0, service.promoted)
+        assertTrue(incoming !== service.second)
+        assertEquals(100L, service.second!!.positionMs)
+        fade.tick()
+        assertEquals(1, service.promoted)
+      }
+    }
+  }
+
   @Test fun directStartReportsTheFirstPresentationTimeInsteadOfThePlayCommand() {
     val service = measured().apply { head = BeatEdge(0.0, 0.0, 410.0, .82) }
     val fade = crossfade(service).apply { smartBeats = 0 }
