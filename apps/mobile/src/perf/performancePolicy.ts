@@ -1155,13 +1155,9 @@ export const OWN_PRESS: Record<string, Exception> = {
   "songs/SongRow.tsx#SongRow": {
     reason: "The one song row: row press, long-press menu, selection and swipe.",
   },
-  "settings/LibraryHealthPage.tsx#ProblemRow": {
+  "settings/LibraryHealthPage.tsx#ProblemRowFrame": {
     reason:
-      "Library Health's problem row: its count, name and source open the list, beside its own Fix button.",
-  },
-  "settings/LibraryHealthPage.tsx#PlaylistProblemRow": {
-    reason:
-      "Library Health's Playlists row: its count, name and line open the list, beside its own button.",
+      "Library Health's problem rows, the Library's and the Playlists': count, name and line open the list, beside the row's own button.",
   },
   "settings/LibraryHealthDuplicates.tsx#DuplicateGroupRows": {
     reason:
