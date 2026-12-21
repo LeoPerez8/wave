@@ -5,7 +5,6 @@ import { currentLocalisation, useLocalisation } from "@/localisation/localisatio
 import {
   discoverSongs,
   discoverTrackId,
-  followArtistKey,
   relatedPages,
   relatedHeadings,
   relatedRowsThatFit,
@@ -301,11 +300,7 @@ const openRelatedArtist = (artist: YtArtistCandidate): void => {
   beginTiming("artistLink", artist.name);
   closeNowPlayingForLink(() => {
     const timingId = activeTiming()?.id;
-    openFollowedArtist({
-      key: followArtistKey(artist.name),
-      name: artist.name,
-      ytBrowseId: artist.browseId,
-    }).then(
+    openFollowedArtist({ name: artist.name, ytBrowseId: artist.browseId }).then(
       () => timingLinkNavigated(timingId),
       (error: unknown) => {
         failNowPlayingLink(timingId);

@@ -5,11 +5,13 @@
  *
  * The Library is asked in memory (`libraryRows`, kept by Search's index for
  * the session), so a tap reads nothing before it navigates. Before those rows
- * are read, a tap opens the YouTube Music page, as it did before #2579.
+ * are in memory (the app just started), a tap reads only the rows under the
+ * names it carries, by index.
  */
 import {
   pageDestination,
   pageLibrary,
+  STREAMED_ARTIST_WAIT_MS,
   type PageDestination,
   type PageLibrary,
   type PageTap,
@@ -19,6 +21,7 @@ import type { AlbumRow, ArtistRow } from "@wave/client";
 import { ytMusicEnabled } from "@/settings/ytMusic";
 import { openYtAlbum, openYtArtist, openYtArtistNamed, type YtListHead } from "@/ytmusic/routes";
 import { libraryRows, type LibraryRows } from "@/library/libraryRows";
+import { readNamedRows } from "@/library/readNamedRows";
 import { openAlbum, openArtist } from "@/library/routes";
 
 export type LibraryPageDestination = PageDestination<AlbumRow, ArtistRow>;
@@ -28,7 +31,7 @@ let built: {
   readonly library: PageLibrary<AlbumRow, ArtistRow>;
 } | null = null;
 
-/** The Library as the decision asks it, built once per Library rows; null before they're read. */
+/** The Library as the decision asks it, built once per Library rows; null before they're in memory. */
 const libraryNow = (): PageLibrary<AlbumRow, ArtistRow> | null => {
   const rows = libraryRows();
   if (rows === null) return null;
@@ -37,9 +40,33 @@ const libraryNow = (): PageLibrary<AlbumRow, ArtistRow> | null => {
   return built.library;
 };
 
-/** Where [tap] leads now (Core's `pageDestination`), or undefined for nowhere. */
-export const pageDestinationNow = (tap: PageTap): LibraryPageDestination | undefined =>
-  pageDestination(tap, { library: libraryNow(), enabled: ytMusicEnabled() });
+/**
+ * What the Library has under [tap]'s names, read from the database; null when
+ * it can't be read, or not within the menus' short deadline.
+ */
+const libraryUnder = async (tap: PageTap): Promise<PageLibrary<AlbumRow, ArtistRow> | null> => {
+  const names = tap.kind === "album" ? tap.artists : [tap.name];
+  if (names.length === 0) return null;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<null>((resolve) => {
+    timer = setTimeout(() => resolve(null), STREAMED_ARTIST_WAIT_MS);
+  });
+  const rows = await Promise.race([readNamedRows(names).catch(() => null), late]);
+  clearTimeout(timer);
+  return rows === null ? null : pageLibrary(rows.artists, rows.albums);
+};
+
+/**
+ * Runs [then] with where [tap] leads (Core's `pageDestination`): before this
+ * returns while the Library is in memory, else once the tap's names are read.
+ */
+export const withPageDestination = async <A>(
+  tap: PageTap,
+  then: (destination: LibraryPageDestination | undefined) => A,
+): Promise<Awaited<A>> => {
+  const library = libraryNow() ?? (await libraryUnder(tap));
+  return await then(pageDestination(tap, { library, enabled: ytMusicEnabled() }));
+};
 
 /** What the opener drew, heading the page until it's read. */
 export interface PageHead {
@@ -72,19 +99,22 @@ export const openPage = (destination: LibraryPageDestination, head: PageHead = {
 };
 
 /**
- * Opens the page [tap] leads to; returns where it went, undefined when nowhere
- * (YT Music off, or an album whose YouTube Music page isn't known yet).
+ * Opens the page [tap] leads to (`withPageDestination`), and gives whether it
+ * opened one: none for an album whose YouTube Music page isn't known yet.
  */
-export const openPageFor = (tap: PageTap, head?: PageHead): LibraryPageDestination | undefined => {
-  const destination = pageDestinationNow(tap);
-  if (destination !== undefined) openPage(destination, head);
-  return destination;
-};
+export const openPageFor = (tap: PageTap, head?: PageHead): Promise<boolean> =>
+  withPageDestination(tap, (destination) => {
+    if (destination === undefined) return false;
+    openPage(destination, head);
+    return true;
+  });
 
 /**
- * A streamed song's Go to Album: the Library album when the Library has it,
- * opened integrated, else its YouTube Music page [browseId], headed with what
- * the song knows of its album until the page is read.
+ * A streamed song's Go to Album: the Library album when the Library has one of
+ * that title by an artist of the song, else its YouTube Music page [browseId],
+ * headed with what the song knows of its album until the page is read. The page
+ * names the album's own artists, so it gives way to the Library album of a
+ * compilation or a guest's song (`useLibraryAlbumInstead`).
  */
 export const openStreamedSongAlbum = (
   song: {
@@ -95,7 +125,7 @@ export const openStreamedSongAlbum = (
   browseId: string,
 ): void => {
   const title = song.album ?? "";
-  openPageFor(
+  void openPageFor(
     { kind: "album", title, artists: song.artists ?? [], browseId },
     { album: { title, line: "", artworkUrl: song.artworkUrl ?? null } },
   );

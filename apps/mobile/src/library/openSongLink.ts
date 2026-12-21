@@ -2,7 +2,7 @@
  * Opening a song link shared to Wave (docs/spec.md, "Opening a song link"):
  * the song plays at once as a Magic Queue seeded by it, from the Library's
  * copy when there is one, else streamed, and Now Playing opens. An album or
- * artist link opens its YT Music page instead. Core decides which links name
+ * artist link opens its page instead, the Library's when it has it. Core decides which links name
  * a song, album or artist, which copy plays (`ytMusicLinkPlay`, and
  * `trackLinkPlay` for a Spotify or Deezer track), which page opens
  * (`albumLinkOpening`, `ytAlbumPlaylistOpening`, `artistLinkOpening`,
@@ -165,7 +165,7 @@ const LINK_KINDS = {
  * toast says "Finding song…" while the song is found: a Spotify or Deezer
  * short link is followed first, and a Spotify one that lands on a playlist
  * opens its import card ([openPlaylist]) instead. An album link (YT Music's page or playlist,
- * Spotify's, or a short link that lands on one) opens the album's YT Music page instead, with
+ * Spotify's, or a short link that lands on one) opens the album's page instead (the Library's when it has it), with
  * "Finding album…" while it's looked for, and an artist link (a YouTube channel, a Spotify or
  * Deezer artist) the artist's, with "Finding artist…". The Library's copy plays when it has one,
  * else the YT Music song streams, each with related songs after it (a Magic Queue
@@ -201,8 +201,9 @@ export const openSongLink = async (
   }
   if ("album" in ending) {
     const { read } = ending;
-    // An album the Library has opens there; one not read yet can only be its YouTube Music page.
-    openPageFor(
+    // An album the Library has opens there. A YT Music album page's link names no title yet, so
+    // its page opens and gives way to the Library's album once read (`useLibraryAlbumInstead`).
+    await openPageFor(
       {
         kind: "album",
         title: read?.title ?? "",
@@ -222,7 +223,7 @@ export const openSongLink = async (
     return;
   }
   if ("artist" in ending) {
-    openPageFor({ kind: "artist", name: ending.name ?? "", browseId: ending.artist });
+    await openPageFor({ kind: "artist", name: ending.name ?? "", browseId: ending.artist });
     return;
   }
   if (ending.play === "failed") {

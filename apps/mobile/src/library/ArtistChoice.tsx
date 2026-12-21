@@ -59,7 +59,7 @@ export const followArtistLink = (link: ArtistLink, known?: ArtistRow | null): vo
 
 /** Opens [target]'s page integrated: the Library artist's, or the YouTube Music artist page. */
 const openStreamedArtist = (target: StreamedArtistTarget<ArtistRow>): void => {
-  // Core's `streamedArtistLink` decided each read name by `pageDestination`.
+  // Core's `streamedArtistLink` decided each read name, as `pageDestination` does.
   if (target.kind === "library")
     openPage({ kind: "artist", artist: target.artist, integrated: true });
   else if (target.kind === "yt")

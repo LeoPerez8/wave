@@ -4,7 +4,11 @@
  * page. Every opener of an album or artist page asks this one decision.
  */
 
+import { artistPhotoName } from "./artistPhoto.ts";
+import { VARIOUS_ARTISTS } from "./library.ts";
 import { libraryArtistFinder, libraryReleaseFinder, type LibraryAlbumKey } from "./ytArtist.ts";
+
+const VARIOUS_ARTISTS_NAME = artistPhotoName(VARIOUS_ARTISTS);
 
 /** What the Library has, as the decision asks it: its album of a release, its artist of a name. */
 export interface PageLibrary<Al, Ar> {
@@ -19,7 +23,8 @@ export interface PageLibrary<Al, Ar> {
 
 /**
  * The Library's [artists] and [albums] as the decision asks them, each lookup
- * built on its first question: build it once per Library and ask it often.
+ * built on its first question: build it once per Library and ask it often. A
+ * release credited to Various Artists is the Library's compilation of its title.
  */
 export const pageLibrary = <
   Al extends LibraryAlbumKey,
@@ -31,9 +36,14 @@ export const pageLibrary = <
   let artistNamed: ((name: string) => Ar | null) | null = null;
   let releaseOf: PageLibrary<Al, Ar>["album"] | null = null;
   const artist = (name: string): Ar | null => (artistNamed ??= libraryArtistFinder(artists))(name);
+  // Various Artists has no artist page, but its albums are the Library's compilations.
+  const albumArtist = (name: string): Ar | null =>
+    artistPhotoName(name) === VARIOUS_ARTISTS_NAME
+      ? (artists.find((known) => artistPhotoName(known.name) === VARIOUS_ARTISTS_NAME) ?? null)
+      : artist(name);
   return {
     artist,
-    album: (release) => (releaseOf ??= libraryReleaseFinder(artist, albums))(release),
+    album: (release) => (releaseOf ??= libraryReleaseFinder(albumArtist, albums))(release),
   };
 };
 
@@ -66,17 +76,17 @@ export type PageDestination<Al, Ar> =
   | { readonly kind: "yt-artist"; readonly name: string; readonly browseId: string | null };
 
 export interface PageContext<Al, Ar> {
-  /** What the Library has, or null before it's read (every tap then leads to YouTube Music). */
+  /** What the Library has, or null when it can't be read (every tap then leads to YouTube Music). */
   readonly library: PageLibrary<Al, Ar> | null;
-  /** Whether YT Music is on in Settings. */
+  /** Whether YT Music is on in Settings: the Library's page opens integrated. */
   readonly enabled: boolean;
 }
 
 /**
  * Where [tap] leads: the Library's album or artist when the Library has it
- * (opened integrated with YT Music on), else the YouTube Music page. Undefined
- * when there's no page to open: YT Music is off, or an album's YouTube Music
- * page isn't known yet (the opener finds it, then asks again).
+ * (opened integrated with YT Music on), else the YouTube Music page, which says
+ * so itself with YT Music off. Undefined when an album's YouTube Music page
+ * isn't known yet (the opener finds it, then asks again).
  */
 export const pageDestination = <Al, Ar>(
   tap: PageTap,
@@ -85,11 +95,9 @@ export const pageDestination = <Al, Ar>(
   if (tap.kind === "album") {
     const album = library?.album(tap) ?? null;
     if (album !== null) return { kind: "album", album, integrated: enabled };
-    return enabled && tap.browseId !== null
-      ? { kind: "yt-album", browseId: tap.browseId }
-      : undefined;
+    return tap.browseId === null ? undefined : { kind: "yt-album", browseId: tap.browseId };
   }
   const artist = library?.artist(tap.name) ?? null;
   if (artist !== null) return { kind: "artist", artist, integrated: enabled };
-  return enabled ? { kind: "yt-artist", name: tap.name, browseId: tap.browseId } : undefined;
+  return { kind: "yt-artist", name: tap.name, browseId: tap.browseId };
 };
