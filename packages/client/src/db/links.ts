@@ -4,7 +4,8 @@
  * header on the first frame. Kept free of Expo so the store tests run it
  * against a real SQLite (`testDatabase.ts`).
  */
-import { eq, sql } from "drizzle-orm";
+import { followArtistKey } from "@wave/core";
+import { eq, inArray, isNull, or, sql } from "drizzle-orm";
 
 import type { AlbumRow, ArtistRow } from "../types.ts";
 import { selectAlbums } from "./albums.ts";
@@ -48,3 +49,41 @@ export const selectLinkRows = (db: LibraryDatabase, { albumId, artistId }: LinkI
     albumId === undefined ? null : (selectAlbums(db, eq(schema.albums.id, albumId))[0] ?? null),
   artist: artistId === undefined ? null : selectArtistRow(db, artistId),
 });
+
+/** The artists of some names and the albums credited to them, as their lists show them. */
+export interface NamedRows {
+  readonly artists: readonly ArtistRow[];
+  readonly albums: readonly AlbumRow[];
+}
+
+/**
+ * What the Library has under [names], found by index: enough for a tap on one
+ * of their pages to be decided (Core's `pageDestination`) before the whole
+ * Library is in memory.
+ */
+export const selectNamedRows = (db: LibraryDatabase, names: readonly string[]): NamedRows => {
+  const { artists, albums, albumArtists } = schema;
+  const keys = new Set(names.map(followArtistKey));
+  const ids = db
+    .select({ id: artists.id, name: artists.name })
+    .from(artists)
+    // A row from before names were keyed has no key yet.
+    .where(or(inArray(artists.followKey, [...keys]), isNull(artists.followKey)))
+    .orderBy(artists.sort, artists.id)
+    .all()
+    .flatMap(({ id, name }) => (keys.has(followArtistKey(name)) ? [id] : []));
+  if (ids.length === 0) return { artists: [], albums: [] };
+  return {
+    artists: ids.flatMap((id) => selectArtistRow(db, id) ?? []),
+    albums: selectAlbums(
+      db,
+      inArray(
+        albums.id,
+        db
+          .select({ id: albumArtists.albumId })
+          .from(albumArtists)
+          .where(inArray(albumArtists.artistId, ids)),
+      ),
+    ),
+  };
+};

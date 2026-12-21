@@ -11,6 +11,7 @@ import { useMemo } from "react";
 
 import type { AlbumPageHead, AlbumPageModel, AlbumSong } from "@/catalog/AlbumPage";
 import { followStreamedArtistLink } from "@/library/ArtistChoice";
+import { useLibraryAlbumInstead } from "@/library/libraryAlbumInstead";
 import { useScreenContent, useScreenSettled } from "@/lib/screenTiming";
 import { useLocalisation } from "@/localisation/localisation";
 import type { NativeYtSong } from "@/native/waveYtMusic";
@@ -39,6 +40,10 @@ export const useYtAlbumPage = (browseId: string): AlbumPageModel => {
   const find = useLibraryFinder(settled && load.status === "loaded");
   const page = load.status === "loaded" ? load.page : null;
   const album = page?.kind.type === "album" ? page.kind : null;
+  useLibraryAlbumInstead(
+    page === null || album === null ? null : { title: page.head.title, artists: album.artists },
+    settled,
+  );
   const songs = useMemo(
     (): readonly AlbumSong[] | undefined =>
       page === null

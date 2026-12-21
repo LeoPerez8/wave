@@ -25,8 +25,10 @@ const stubs: Record<string, string> = {
   "@/library/pageOpening": import.meta.resolve("../library/pageOpening.ts"),
   "@/settings/ytMusic": stubModule("export const ytMusicEnabled = () => true;"),
   "@/library/libraryRows": stubModule(
-    "export const libraryRows = () => globalThis.__resultTapLibrary ?? null;",
+    `const none = { songs: [], genres: [], artists: [], albums: [] };
+     export const libraryRows = () => globalThis.__resultTapLibrary ?? none;`,
   ),
+  "@/library/readNamedRows": stubModule("export const readNamedRows = async () => null;"),
 };
 const hooks = registerHooks({
   resolve(specifier, context, nextResolve) {

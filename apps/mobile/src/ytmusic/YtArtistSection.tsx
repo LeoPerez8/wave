@@ -61,7 +61,7 @@ export function YtReleaseCard({
         album,
         selection,
         () =>
-          openPageFor(
+          void openPageFor(
             { kind: "album", title: album.title, artists: album.artists, browseId: album.browseId },
             { album: head },
           ),
