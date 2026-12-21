@@ -553,6 +553,8 @@ class PlaybackService : MediaLibraryService() {
     incoming.shuffleModeEnabled = old.shuffleModeEnabled
     incoming.pauseAtEndOfMediaItems = old.pauseAtEndOfMediaItems
     takeSession(incoming, from = old)
+    // This handoff bypasses the session listener's onMediaItemTransition.
+    BeatWindows.clear()
     val current = old.currentMediaItemIndex
     old.repeatMode = Player.REPEAT_MODE_OFF
     old.removeMediaItems(current + 1, count)
@@ -664,6 +666,10 @@ class PlaybackService : MediaLibraryService() {
       @OptIn(UnstableApi::class)
       override fun prefetchNext() {
         exoPlayer?.preloadConfiguration = ExoPlayer.PreloadConfiguration(Util.msToUs(PRELOAD_MS))
+      }
+
+      override fun prepareBeats() {
+        exoPlayer?.let(BeatWindows::prepare)
       }
 
       override val nowMs: Long
@@ -837,6 +843,7 @@ class PlaybackService : MediaLibraryService() {
     CrossfadeLink.onOverlapChanged = { overlapMs ->
       crossfade.overlapMs = overlapMs
       crossfade.smartBeats = CrossfadeLink.smartBeats
+      if (crossfade.smartBeats == null) BeatWindows.clear()
       scheduleCrossfade()
     }
     NotificationAccent.init(this)

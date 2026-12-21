@@ -76,6 +76,10 @@ class CrossfadeTest {
     var promoted = 0
     var fadesEnded = 0
     var prefetches = 0
+    var beatRequests = 0
+    override fun prepareBeats() {
+      beatRequests++
+    }
 
     override fun openNext(): CrossfadeDeck {
       opened += nextKey
@@ -127,6 +131,26 @@ class CrossfadeTest {
     }
   }
 
+  @Test fun onlySmartRequestsTheResolvedPairInThePrefetchWindow() {
+    val ordinary = Service()
+    crossfade(ordinary).playTo(ordinary, 179_000)
+    assertEquals(0, ordinary.beatRequests)
+    for (offset in listOf(-1, 0, 2)) {
+      val service = Service()
+      val fade = crossfade(service).apply { smartBeats = offset }
+      fade.moved("a")
+      fade.playTo(service, 100_000)
+      assertEquals(0, service.beatRequests)
+      service.nextSearching = true
+      fade.playTo(service, 160_000)
+      assertEquals(0, service.beatRequests)
+      service.nextSearching = false
+      fade.playTo(service, 161_000)
+      fade.playTo(service, 162_000)
+      assertEquals(1, service.beatRequests)
+    }
+  }
+
   @Test fun smartJoinsPreserveTheDiscAndUseTheShortEqualPowerFadeOtherwise() {
     val service = Service()
     service.currentDisc = DiscTrack(1, null, 3)
@@ -135,6 +159,7 @@ class CrossfadeTest {
     fade.moved("a")
     fade.playTo(service, 179_000)
     assertNull(service.second)
+    assertEquals(0, service.beatRequests)
     fade.moved("b", cause = CrossfadeCause.SongEnded)
     assertTrue(CrossfadeLog.line(service.outcomes.single(), null, null).contains("gapless: same disc"))
     service.currentKey = "b"

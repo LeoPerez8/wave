@@ -66,6 +66,9 @@ interface CrossfadeHost {
    */
   fun prefetchNext()
 
+  /** Request local beat windows once the imminent pair is known. Never wait for the result. */
+  fun prepareBeats()
+
   /** Whether the next song is an unsearched one JS is still searching (Core's `searchingAfter`). */
   val nextSearching: Boolean
 
@@ -451,6 +454,7 @@ class Crossfade(private val host: CrossfadeHost) {
     }
     // The player's next song isn't the one JS is searching for: nothing to open yet.
     if (host.nextSearching) return skip(CrossfadeSkip.Searching, POLL_MS)
+    if (join != null && !join.sameDisc && host.nextKey != plannedNext) host.prepareBeats()
     if (join != null && overlap == 0L) {
       natural = join
       plannedNext = host.nextKey
