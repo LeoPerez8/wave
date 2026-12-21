@@ -274,3 +274,6 @@ describe("a video's square album cover", () => {
     assert.equal(kept.has(`v${VIDEO_ALBUM_COVERS_KEPT}`), true);
   });
 });
+test("a snapshot song without artwork has no video thumbnail", () => {
+  assert.equal(streamedSongCover({ videoId: "song:42", artworkUrl: null }), undefined);
+});

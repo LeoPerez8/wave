@@ -5,6 +5,7 @@ import { CELL } from "@/catalog/grid";
 import { UnavailableRow } from "@/catalog/UnavailableRow";
 
 type Props = {
+  albumArtist?: string;
   title: string;
   detail: string;
   artworkUri: string | undefined;
@@ -24,6 +25,7 @@ const THUMB = CELL * 5;
 /** An album in search results or a ranking: a track row's thumbnail and two lines, without track cells. */
 export function ArtworkRow({
   title,
+  albumArtist,
   detail,
   artworkUri,
   onPress,
@@ -36,7 +38,14 @@ export function ArtworkRow({
     <UnavailableRow
       title={title}
       detail={detail}
-      leading={<Artwork uri={artworkUri} size={THUMB} radius={RADIUS.row} />}
+      leading={
+        <Artwork
+          identity={albumArtist ? { title, artist: albumArtist, isAlbum: true } : undefined}
+          uri={artworkUri}
+          size={THUMB}
+          radius={RADIUS.row}
+        />
+      }
       onPress={onPress}
       onLongPress={onLongPress}
       unavailable={unavailable}

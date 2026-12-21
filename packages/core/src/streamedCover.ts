@@ -62,8 +62,12 @@ export const barlessCover = (url: string): string => {
  * showed, a playlist or history row stored without a cover), and every video
  * has a thumbnail.
  */
-export const streamedSongCover = (song: StreamedSong): string =>
-  hasArtworkUrl(song) ? barlessCover(song.artworkUrl) : videoCoverUrl(song.videoId);
+export const streamedSongCover = (song: StreamedSong): string | undefined =>
+  hasArtworkUrl(song)
+    ? barlessCover(song.artworkUrl)
+    : /^[\w-]+$/.test(song.videoId)
+      ? videoCoverUrl(song.videoId)
+      : undefined;
 
 type StreamedSong = { readonly videoId: string; readonly artworkUrl: string | null };
 

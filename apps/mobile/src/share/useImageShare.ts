@@ -78,7 +78,7 @@ export interface ImageShareOptions {
   /** Lyrics-only transparent sticker framing, applied by the native export before delivery. */
   readonly storyFrame?: LyricStoryFrame;
   /** Readies the view before it's drawn for [destination] (`useDrawingCorners`). */
-  readonly prepare?: (destination: LyricShareDestination) => Promise<void>;
+  readonly prepare?: (destination: LyricShareDestination) => Promise<void | boolean>;
   /** Undoes `prepare` once the image is drawn, whichever destination it was for. */
   readonly afterDraw?: () => void;
 }
@@ -139,7 +139,7 @@ export function useImageShare({
     sending.current = true;
     setBusy(true);
     try {
-      if (prepare !== undefined) await prepare(destination);
+      if (prepare !== undefined && (await prepare(destination)) === false) return;
       const path = await writeViewPng(source, fileName()).finally(() => afterDraw?.());
       await send(path);
     } catch (error) {

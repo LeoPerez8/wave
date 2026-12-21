@@ -4,6 +4,7 @@ import {
   lookUpSongVideo,
   lookUpSpotifyTrack,
   parseTrackId,
+  readSnapshotSongVideoId,
   SONG_LINKS_LOADING,
   type ArtworkPalette,
   type SongLinkLookup,
@@ -33,6 +34,8 @@ const LOG_TAG = "SongShare";
 /** What a song's card shows (docs/spec.md, "Sharing a song"). */
 export interface SongShareContent {
   readonly title: string;
+  readonly album?: string | null | undefined;
+  readonly videoId?: string | undefined;
   readonly artist: string;
   /** URI of the cover (a file, or YouTube's address until it's cached); absent without artwork. */
   readonly artworkUri: string | undefined;
@@ -151,6 +154,7 @@ export const shareLibrarySong = (song: SongRow): void =>
     {
       title: song.title,
       artist: song.artist,
+      album: song.album,
       artworkUri: artworkUri(song, "original"),
       palette: null,
     },
@@ -174,25 +178,30 @@ export type StreamedShareSong = UnsearchedSong & { readonly videoId?: string };
 const streamedSongLinks =
   ({ videoId, title, artists, album, durationMs }: StreamedShareSong) =>
   (): Promise<SongLinkLookup> =>
-    Promise.resolve({ videoId: videoId ?? null, search: { title, artists, album, durationMs } });
+    Promise.resolve({
+      videoId: videoId && readSnapshotSongVideoId(videoId) === null ? videoId : null,
+      search: { title, artists, album, durationMs },
+    });
 
 /**
  * Shares a song that isn't a Library file: YouTube's cover, cached on the
  * phone as playback caches it, which gives its palette too. Its links go by
  * its video id, else (an unsearched entry) a search for its title and
- * artists. With YT Music off nothing is asked of YouTube: the card has no
- * cover, and there are no links.
+ * artists. With YT Music off the card can still show a local cover, without links.
  */
 export const shareStreamedSong = (song: StreamedShareSong): void => {
-  const url = ytMusicEnabled() ? song.artworkUrl : null;
+  const local = song.artworkUrl != null && /^(?:file|content):/i.test(song.artworkUrl);
+  const url = ytMusicEnabled() || local ? song.artworkUrl : null;
   openSongShare(
     {
       title: song.title,
       artist: joinArtists(song.artists),
+      videoId: song.videoId,
+      album: song.album,
       artworkUri: url ?? undefined,
       palette: null,
     },
-    url === null
+    url === null || local
       ? undefined
       : appRuntime.runPromise(
           Effect.gen(function* () {
@@ -221,7 +230,7 @@ export const shareNowPlaying = (
 ): void => {
   const track = trackId === null ? null : parseTrackId(trackId);
   openSongShare(
-    content,
+    { ...content, videoId: ytSong?.videoId, album: ytSong?.album ?? content.album },
     undefined,
     track?.kind === "library"
       ? librarySongLinks(track.id)

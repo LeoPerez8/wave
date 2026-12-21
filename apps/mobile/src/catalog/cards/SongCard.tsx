@@ -4,6 +4,7 @@ import { View } from "react-native";
 
 import { useThemeColor } from "@/theme/useThemeColor";
 
+import type { CoverIdentity } from "../songArtwork";
 import { Artwork } from "../Artwork";
 import { TileCheck } from "../CheckCell";
 import { CELL } from "../grid";
@@ -19,11 +20,13 @@ import { CAPTION_TOP, CardDetail, CardTile, CardTitle } from "./CardParts";
  */
 function SongCover({
   uri,
+  identity,
   size,
   disc,
   inset,
   radius,
 }: {
+  identity: CoverIdentity;
   uri?: string | undefined;
   size: number;
   disc: number;
@@ -33,7 +36,7 @@ function SongCover({
   const foreground = useThemeColor("foreground");
   return (
     <View style={{ width: size, height: size }}>
-      <Artwork uri={uri} size={size} radius={radius} />
+      <Artwork identity={identity} uri={uri} size={size} radius={radius} />
       <View
         className="items-center justify-center"
         style={{ position: "absolute", width: disc, height: disc, right: inset, bottom: inset }}
@@ -61,6 +64,7 @@ type Props = {
   title: string;
   /** The line under the title, "Song · <artist>" unless the caller says otherwise. */
   artist: string;
+  identity?: CoverIdentity | undefined;
   artworkUri?: string | undefined;
   /** The tile's width, a grid's column; the 104dp shelf tile by default. The disc and inset scale with it. */
   size?: number | undefined;
@@ -81,6 +85,7 @@ export function SongCard({
   title,
   artist,
   artworkUri,
+  identity,
   size = TILE.size,
   captionTop = CAPTION_TOP,
   label,
@@ -101,6 +106,7 @@ export function SongCard({
       checked={checked}
     >
       <SongCover
+        identity={identity ?? { title, artist }}
         uri={artworkUri}
         size={size}
         disc={TILE.disc * scale}

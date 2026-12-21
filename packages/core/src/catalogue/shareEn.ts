@@ -11,6 +11,8 @@ export const shareEn = {
   tapToChangeColour: "Tap the card to change its colour",
   shareLyrics: "Share Lyrics",
   shareSong: "Share Song",
+  missingCover: "Cover unavailable",
+  shareAnyway: "Share Anyway",
   shareRecap: "Share Recap",
   /** A Recap slide's preview, for TalkBack. */
   recapSlide: (title: string) => `${title} Recap slide`,
