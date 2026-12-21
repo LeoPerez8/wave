@@ -1,6 +1,7 @@
 import { en, type Catalogue } from "./catalogueEn.ts";
 import {
   recognizeResultActions,
+  recognizeSearchQuery,
   recognizeResultActionLabels,
   type RecognizeResult,
   type RecognizeTrack,
@@ -358,6 +359,7 @@ export interface RecognizeCardView {
   readonly coverUrl: string | null;
   /** Shows the moving wave. */
   readonly listening: boolean;
+  readonly searchQuery?: string;
   readonly actions: readonly RecognizeCardAction[];
 }
 
@@ -401,11 +403,16 @@ export const recognizeCardView = (
     case "resolving":
       return {
         title: card.song.title,
-        lines: [card.song.artist, ...(card.song.album === null ? [] : [card.song.album])],
+        lines: [
+          card.song.artist,
+          ...(card.song.album === null ? [] : [card.song.album]),
+          catalogue.downloadStatus.searching,
+        ],
+        searchQuery: recognizeSearchQuery(card.song),
         cover: true,
         coverUrl: card.song.coverUrl,
         listening: false,
-        actions: ["close", "listenAgain"],
+        actions: ["searchInWave", "close", "listenAgain"],
       };
     case "resolved": {
       const { song } = card.result;
@@ -418,6 +425,7 @@ export const recognizeCardView = (
         cover: true,
         coverUrl: song.artworkUrl,
         listening: false,
+        searchQuery: recognizeSearchQuery(card.result),
         actions: recognizeResultActions(card.result, options),
       };
     }

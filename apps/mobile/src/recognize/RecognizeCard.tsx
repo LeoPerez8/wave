@@ -37,6 +37,7 @@ import { openAddToPlaylist } from "@/library/PlaylistSheets";
 import { recognizeNative } from "@/native/waveRecognize";
 import { showError } from "@/overlay/alert";
 import { CardEntries } from "@/overlay/CardEntries";
+import { openSearch } from "@/search/queryRequest";
 import { MenuRow } from "@/overlay/MenuRow";
 import { playSongs, playYtSongs, playNext, playYtNext } from "@/playback/actions";
 import { useYtMusicEnabled } from "@/settings/ytMusic";
@@ -306,6 +307,12 @@ function RecognizeCard({
       : null;
 
   const press = (action: RecognizeCardAction): void => {
+    if (action === "searchInWave" && card.kind === "resolving" && view.searchQuery !== undefined) {
+      run.current?.cancel();
+      close();
+      openSearch(view.searchQuery);
+      return;
+    }
     switch (action) {
       case "cancel":
         run.current?.cancel();
@@ -313,6 +320,7 @@ function RecognizeCard({
         return;
       case "done":
       case "close":
+        run.current?.cancel();
         close();
         return;
       case "listenAgain":
@@ -424,25 +432,30 @@ function RecognizeCard({
           {view.listening && <ListeningWave />}
         </View>
       </View>
-      {card.kind === "resolved" ? (
+      {card.kind === "resolved" || card.kind === "resolving" ? (
         <>
           <CardEntries>
             {view.actions.map((action) =>
-              result === null || !isRowAction(action) ? null : (
+              !isRowAction(action) ? null : (
                 <MenuRow
                   key={action}
                   action={action}
-                  label={recognizedActionLabel(action, result, localisation)}
+                  label={
+                    result === null
+                      ? labels[action]
+                      : recognizedActionLabel(action, result, localisation)
+                  }
                   onPress={() => press(action)}
                 />
               ),
             )}
           </CardEntries>
-          <TextButton
-            label={labels.listenAgain}
-            onPress={() => press("listenAgain")}
-            style={{ alignSelf: "flex-end" }}
-          />
+          <View className="flex-row items-center justify-end" style={{ gap: CELL * 3 }}>
+            {card.kind === "resolving" && (
+              <TextButton label={labels.close} onPress={() => press("close")} />
+            )}
+            <TextButton label={labels.listenAgain} onPress={() => press("listenAgain")} />
+          </View>
         </>
       ) : (
         <View className="flex-row items-center justify-end" style={{ gap: CELL * 3 }}>
