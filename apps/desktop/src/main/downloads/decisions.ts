@@ -10,6 +10,7 @@ import {
   downloadFailureAnswer,
   downloadFailurePlan,
   downloadJobKind,
+  downloadedVideoType,
   downloadSource,
   missingSongJob,
   missingSongLookup,
@@ -37,6 +38,7 @@ import {
   type ReceivedRecordingTags,
   type YtAlbum,
   type YtDownloadFailure,
+  type VideoType,
   type YtDownloadTags,
   type YtSong,
 } from "@wave/core";
@@ -66,10 +68,17 @@ export interface AnswerDeps {
   readonly missingSongs: (
     ids: readonly number[],
   ) => readonly MissingTrack[] | Promise<readonly MissingTrack[]>;
-  /** Puts the file at [path] in the Library: with the video it came from, filling Track [fills]. */
+  /**
+   * Puts the file at [path] in the Library: with the video it came from and its kind, filling
+   * Track [fills].
+   */
   readonly importFile: (
     path: string,
-    made: { readonly videoId: string | null; readonly fills: number | null },
+    made: {
+      readonly videoId: string | null;
+      readonly videoType: VideoType | null;
+      readonly fills: number | null;
+    },
   ) => Promise<void>;
   readonly log?: (level: "info" | "warn", message: string) => void;
   /** How long a download waits for optional metadata (an album page, lyrics); 3 s, as the phone. */
@@ -94,6 +103,8 @@ export interface DownloadClaim {
   readonly audio?: {
     readonly durationMs: number;
     readonly receivedTags?: ReceivedRecordingTags;
+    /** YouTube's `musicVideoType` for the video it served. */
+    readonly videoType?: string | null;
   };
   readonly receiptId?: string;
   readonly saved?: { readonly path: string };
@@ -297,7 +308,8 @@ export const createAnswers = (deps: AnswerDeps): Answers => {
       claim.source !== "youtube"
         ? null
         : (claim.video ?? (job.kind === "song" ? claim.song.videoId : null));
-    await deps.importFile(path, { videoId, fills });
+    const videoType = downloadedVideoType(videoId, claim.song, claim.audio?.videoType);
+    await deps.importFile(path, { videoId, videoType, fills });
     // The JVM matches the answer against the path it saved.
     return { path: claim.saved.path };
   };

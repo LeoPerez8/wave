@@ -65,6 +65,10 @@ export const songRowHeight = (oneLine: boolean, fontScale: number): number =>
     ? grid.lineRow
     : grid.row;
 
+/** Favorites always shows two body lines. Keep their combined vertical padding at every scale. */
+export const favoriteRowHeight = (fontScale: number): number =>
+  grid.row + Math.ceil(BODY_LINE * 2 * (Math.max(1, fontScale) - 1));
+
 /** Footnote text's line height at font scale 1: a lyric result's credit and matched line. */
 const FOOTNOTE_LINE = 18;
 

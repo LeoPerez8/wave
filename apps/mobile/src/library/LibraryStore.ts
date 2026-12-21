@@ -276,6 +276,8 @@ import {
   type TryAgainAnswered,
   type UnsearchedSong,
   type YtAlbumSong,
+  type EntrySwapWrite,
+  type OriginalSearch,
   type YtArtistSaved,
   type SavedLyrics,
   type SongLoudness,
@@ -458,6 +460,27 @@ import {
   type PlaylistUnsearched,
   type UnsearchedEntriesSettled,
 } from "@wave/client/db/playlists";
+import {
+  keepOriginalSearch,
+  selectEntrySwaps,
+  selectLibraryVideos,
+  selectOriginalSearches,
+  selectVideoEntries,
+  swapEntries,
+  undoEntrySwapWrite,
+  type EntrySwapsWritten,
+  type LibraryVideo,
+  type ListedEntrySwap,
+  type VideoEntry,
+} from "@wave/client/db/videoOriginals";
+import {
+  markEntriesVideoGone,
+  replaceGoneEntry,
+  searchEntriesAgain,
+  selectPlaylistHealthRows,
+  unmarkEntriesVideoGone,
+  type PlaylistHealthWritten,
+} from "@wave/client/db/playlistHealth";
 import {
   addFavoritesWithoutFile,
   removeFavoritesWithoutFile,
@@ -871,6 +894,55 @@ export class LibraryStore extends Context.Service<
     readonly libraryHealthSongsWithIds: (
       ids: readonly number[],
     ) => Effect.Effect<ReturnType<typeof selectLibraryHealthSongs>, LibraryStoreError>;
+    /** Every search for a music video's original the index keeps, by video id. */
+    readonly originalSearches: Effect.Effect<
+      ReadonlyMap<string, OriginalSearch>,
+      LibraryStoreError
+    >;
+    /** Keeps what the search for [videoId]'s original found at [at] (null: a miss). */
+    readonly keepOriginalSearch: (
+      videoId: string,
+      at: number,
+      found: YtAlbumSong | null,
+    ) => Effect.Effect<void, LibraryStoreError>;
+    /** The live entries of live playlists holding a music video, as the swap reads them. */
+    readonly listVideoEntries: Effect.Effect<readonly VideoEntry[], LibraryStoreError>;
+    /** The Library files that are a music video (recorded or inferred). */
+    readonly listLibraryVideos: Effect.Effect<readonly LibraryVideo[], LibraryStoreError>;
+    /** Swaps the entries [writes] (Core's `entrySwapsDue`) for their original, stamped to sync. */
+    readonly swapEntries: (
+      writes: readonly EntrySwapWrite[],
+    ) => Effect.Effect<EntrySwapsWritten, LibraryStoreError>;
+    /** The entries swapped on their own that still hold their original: Swapped for You. */
+    readonly listEntrySwaps: Effect.Effect<readonly ListedEntrySwap[], LibraryStoreError>;
+    /** Undo: the entry [syncId] holds [ytSong] (Core's `undoEntrySwap`), stamped to sync. */
+    readonly undoEntrySwap: (
+      syncId: string,
+      ytSong: string,
+    ) => Effect.Effect<EntrySwapsWritten, LibraryStoreError>;
+    /** Every live playlist entry, as Library Health's Playlists section counts it. */
+    readonly listPlaylistHealthRows: Effect.Effect<
+      ReturnType<typeof selectPlaylistHealthRows>,
+      LibraryStoreError
+    >;
+    /** YouTube said [videoId] is gone: the entries holding it are marked so, stamped to sync. */
+    readonly markVideoGone: (
+      videoId: string,
+    ) => Effect.Effect<PlaylistHealthWritten, LibraryStoreError>;
+    /** [videoId] played after all: the entries holding it lose the gone mark. */
+    readonly unmarkVideoGone: (
+      videoId: string,
+    ) => Effect.Effect<PlaylistHealthWritten, LibraryStoreError>;
+    /** Search Again: the entries [itemIds] an import couldn't find are unsearched again. */
+    readonly searchEntriesAgain: (
+      itemIds: readonly number[],
+    ) => Effect.Effect<PlaylistHealthWritten, LibraryStoreError>;
+    /** Find: the entry [itemId], still holding [from], holds [song] in its place. */
+    readonly replaceGoneEntry: (
+      itemId: number,
+      from: string,
+      song: YtAlbumSong,
+    ) => Effect.Effect<PlaylistHealthWritten, LibraryStoreError>;
     /** The plays, star and playlists of the Tracks [ids]: a duplicate's copies. */
     readonly duplicateCopyDetails: (
       ids: readonly number[],
@@ -2688,6 +2760,47 @@ const make = Effect.gen(function* () {
 
     libraryHealthSongsWithIds: (ids) =>
       attempt("count Library health again", (db) => selectLibraryHealthSongs(db, ids)),
+
+    originalSearches: attempt("read searches for originals", (db) => selectOriginalSearches(db)),
+
+    keepOriginalSearch: (videoId, at, found) =>
+      writeAttempt("keep a search for an original", () =>
+        keepOriginalSearch(db, videoId, at, found),
+      ),
+
+    listVideoEntries: attempt("list music video entries", (db) => selectVideoEntries(db)),
+
+    listLibraryVideos: attempt("list Library music videos", (db) => selectLibraryVideos(db)),
+
+    swapEntries: (writes) =>
+      writeAttempt("swap entries for their original", () => swapEntries(db, writes, Date.now())),
+
+    listEntrySwaps: attempt("list entries swapped", (db) => selectEntrySwaps(db)),
+
+    undoEntrySwap: (syncId, ytSong) =>
+      writeAttempt("undo an entry's swap", () =>
+        undoEntrySwapWrite(db, syncId, ytSong, Date.now()),
+      ),
+
+    listPlaylistHealthRows: attempt("count playlist health", (db) => selectPlaylistHealthRows(db)),
+
+    markVideoGone: (videoId) =>
+      writeAttempt("mark a gone video's entries", () =>
+        markEntriesVideoGone(db, videoId, Date.now()),
+      ),
+
+    unmarkVideoGone: (videoId) =>
+      writeAttempt("unmark a video's entries", () =>
+        unmarkEntriesVideoGone(db, videoId, Date.now()),
+      ),
+
+    searchEntriesAgain: (itemIds) =>
+      writeAttempt("search entries again", () => searchEntriesAgain(db, itemIds, Date.now())),
+
+    replaceGoneEntry: (itemId, from, song) =>
+      writeAttempt("find another version", () =>
+        replaceGoneEntry(db, itemId, from, song, Date.now()),
+      ),
 
     duplicateCopyDetails: (ids) =>
       attempt("read duplicate copies", (db) => selectDuplicateCopyDetails(db, ids)),

@@ -54,6 +54,7 @@ const LATER_COLUMNS = [
   "playlist_items.match_title",
   "play_events.song_id",
   "playlist_items.song_id",
+  "tracks.video_type",
 ] as const;
 
 /**

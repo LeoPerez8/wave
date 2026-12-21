@@ -5,6 +5,7 @@
  * changed the Library, a download and a Fix Songs run, off the tap path; on opening only when
  * something else changed the Library since. During a run, the songs it writes are read again on their own, so the
  * counts fall as it goes. The page and its lists draw from memory and open at once (#1599).
+ * Music Videos' Swap for the Original runs here too (`swapForOriginal`).
  */
 import {
   HEALTH_PROBLEMS,
@@ -14,15 +15,19 @@ import {
   duplicatesResolved,
   duplicateGroupKey,
   duplicatesToTrash,
+  duplicateMerge,
   healthAfterChange,
+  healthCount,
   healthFixStarted,
   healthPatch,
   healthRunEnded,
+  healthVideoOriginal,
   healthWithCopies,
   libraryHealth,
   liveHealthMarks,
   markHealth,
   unmarkHealth,
+  videoSwapCancelled,
   type DuplicateChoice,
   type DuplicateCopy,
   type HealthProblem,
@@ -31,11 +36,13 @@ import {
   type HealthSong,
   type LibraryHealth,
   type TrashAnswer,
+  type VideoSwapRun,
+  type YtAlbumSong,
 } from "@wave/core";
 import * as Effect from "effect/Effect";
 import { useSyncExternalStore } from "react";
 import type { AlbumRow, SongRow } from "@wave/client";
-import type { DuplicateGroupsMerged } from "@wave/client/db/replacementDuplicates";
+import type { DuplicateGroupsMerged, MovedHistory } from "@wave/client/db/replacementDuplicates";
 
 import { makeExternalStore } from "@wave/client/externalStore";
 import { whenFree } from "@/lib/backgroundWork";
@@ -43,14 +50,18 @@ import { appLog } from "@/log/appLog";
 import { currentLocalisation } from "@/localisation/localisation";
 import { showToast } from "@/overlay/toast";
 import { WaveNative, connectivityNow, subscribeConnectivity } from "@/native/waveNative";
+import { downloadYtSongAndWait } from "@/ytmusic/YtDownloads";
 
 import { leaveLibrary } from "./deleteSongs";
+import { deleteFilesOrFailed } from "./fileDeletions";
 import { fixSongs, fixSongsRun, onFixSongsRunEnd } from "./findLyricsAndGenre";
 import { healthMarks as marks } from "./healthMarks";
 import { onLibraryChange, onScanFinished } from "./libraryChanges";
 import { scanState } from "./LibraryScan";
 import { LibraryStore } from "./LibraryStore";
+import { followPlaylistHealth } from "./playlistHealth";
 import { appRuntime } from "./runtime";
+import { runVideoSwap, type LandedOriginal, type SwapVideo } from "./videoSwapRun";
 
 const TAG = "LibraryHealth";
 
@@ -65,7 +76,7 @@ export interface HealthFile extends HealthSong {
 }
 
 /** A duplicate copy's plays, star and playlists, as the index holds them. */
-export interface CopyDetail {
+interface CopyDetail {
   readonly id: number;
   readonly plays: number;
   readonly favorite: boolean;
@@ -76,14 +87,20 @@ export interface CopyDetail {
  * What the lists show, read with the count: the songs of No Genre, No Lyrics, No Year or
  * Track and Left as Is (the app's song rows), No Cover's albums, and the duplicates' copies.
  */
-export interface HealthRows {
+interface HealthRows {
   readonly songs: ReadonlyMap<number, SongRow>;
   readonly albums: ReadonlyMap<number, AlbumRow>;
   readonly copies: ReadonlyMap<number, CopyDetail>;
 }
 
-/** The count: not read yet, or read with the files it came from and its lists' rows. */
-export type HealthCountState =
+/** A music video of the count with the original it swaps for (Music Videos' list). */
+export interface HealthVideo {
+  readonly file: HealthFile;
+  readonly original: YtAlbumSong;
+}
+
+/** A count as it's written: what it counted, before the lists' derived rows. */
+type HealthCountInput =
   | { readonly status: "counting"; readonly total: number | null }
   | {
       readonly status: "ready";
@@ -92,7 +109,50 @@ export type HealthCountState =
       readonly rows: HealthRows;
     };
 
-const countState = makeExternalStore<HealthCountState>({ status: "counting", total: null });
+/**
+ * The count: not read yet, or read with the files it came from, its lists' rows and Music
+ * Videos' videos by id, each with its original (worked out when the count is written: off the
+ * tap path).
+ */
+export type HealthCountState =
+  | Extract<HealthCountInput, { status: "counting" }>
+  | (Extract<HealthCountInput, { status: "ready" }> & {
+      readonly videos: ReadonlyMap<number, HealthVideo>;
+    });
+
+/**
+ * [count] with Music Videos' videos worked out, or [previous]'s kept when it counted the same
+ * files and videos (Leave as Is on another problem, say).
+ */
+const withVideos = (count: HealthCountInput, previous: HealthCountState): HealthCountState => {
+  if (count.status !== "ready") return count;
+  const ids = count.health.counts.videos.ids;
+  if (
+    previous.status === "ready" &&
+    previous.files === count.files &&
+    sameIds(previous.health.counts.videos.ids, ids)
+  )
+    return { ...count, videos: previous.videos };
+  const counted = new Set(ids);
+  const videos = new Map<number, HealthVideo>();
+  for (const file of count.files) {
+    if (!counted.has(file.id)) continue;
+    const original = healthVideoOriginal(file);
+    if (original !== null) videos.set(file.id, { file, original });
+  }
+  return { ...count, videos };
+};
+
+const sameIds = (a: readonly number[], b: readonly number[]): boolean =>
+  a === b || (a.length === b.length && a.every((id, i) => id === b[i]));
+
+const countStore = makeExternalStore<HealthCountState>({ status: "counting", total: null });
+
+/** The count's store; each count written gets its videos worked out then. */
+const countState = {
+  ...countStore,
+  set: (next: HealthCountInput): void => countStore.set(withVideos(next, countStore.get())),
+};
 
 /** The count as the page reads it; the canvas sets it for states the snapshot lacks. */
 export const healthCountStore = countState;
@@ -226,13 +286,13 @@ const countRows = async (
   files: readonly HealthFile[],
   health?: LibraryHealth,
   spent?: { countingMs: number },
-): Promise<HealthCountState> => {
+): Promise<HealthCountInput> => {
   let at = performance.now();
   const counted = health ?? libraryHealth(files, liveMarks(files));
   if (spent !== undefined) spent.countingMs += performance.now() - at;
   const rows = await readRows(counted, files);
   at = performance.now();
-  const next: HealthCountState = {
+  const next: HealthCountInput = {
     status: "ready",
     files,
     health: health ?? healthWithCopies(counted, healthCopies(files, rows)),
@@ -266,7 +326,15 @@ let countAgain = false;
 
 /** What asked for a count, for its timing line in the app log (#2436). */
 export type HealthCountCause =
-  "startup" | "open" | "scan" | "downloads" | "Fix Songs run" | "duplicates" | "asked";
+  | "startup"
+  | "open"
+  | "scan"
+  | "downloads"
+  | "Fix Songs run"
+  | "duplicates"
+  | "originals"
+  | "videos"
+  | "asked";
 
 const roundedMs = (ms: number): number => Math.round(ms);
 
@@ -299,6 +367,17 @@ export const countLibraryHealth = (cause: HealthCountCause = "asked"): Promise<v
           `Counted ${files.length} songs after ${cause} in ${roundedMs(totalMs)} ms: index read ${roundedMs(readMs)} ms, counting ${roundedMs(spent.countingMs)} ms on JS, rows ${roundedMs(totalMs - readMs - spent.countingMs)} ms`,
         );
         if (countState.get() === from) {
+          if (next.status === "ready" && cause === "Fix Songs run") {
+            // not UI text: aggregate gaps after a repair, without song identifiers
+            appLog(
+              "info",
+              TAG,
+              "Remaining gaps: " +
+                HEALTH_PROBLEMS.map(
+                  (problem) => problem + "=" + healthCount(next.health, problem),
+                ).join(", "),
+            );
+          }
           countState.set(next);
           counted = true;
         } else countAgain = true;
@@ -417,6 +496,8 @@ export const followLibraryHealth = (): void => {
   onFixSongsRunEnd((end) => void runEnded(end));
   marks.onPulled(marksPulled);
   if (!scanning()) void countWhenFree("startup", countDue);
+  // The Playlists section keeps its own count, after playlist changes (#2482).
+  followPlaylistHealth();
 };
 
 /**
@@ -452,6 +533,14 @@ const runEnded = async (end: HealthRunEnd): Promise<void> => {
   const state = countState.get();
   if (state.status !== "ready") return;
   healthView.update((view) => ({ ...view, run: healthRunEnded(view.run, state.health, end) }));
+};
+
+/**
+ * The background search found originals: a Library music video among them now counts in Music
+ * Videos. Before the first count, that count reads them anyway.
+ */
+export const originalsFound = (): void => {
+  if (counted) void countWhenFree("originals");
 };
 
 /**
@@ -601,6 +690,24 @@ const indexWritten = (): void => {
   if (counting !== null) countAgain = true;
 };
 
+/**
+ * The trashed files ([what]: duplicates or music videos) leave the count, then the Library as a
+ * scan would take them out, since they're in Android's trash.
+ */
+const leaveTrashed = async (ids: readonly number[], what: string): Promise<void> => {
+  const gone = new Set(ids);
+  const state = countState.get();
+  if (state.status === "ready") {
+    const files = state.files.filter((file) => !gone.has(file.id));
+    countState.set({ ...state, files, health: countOf(files, state.rows) });
+  }
+  await appRuntime
+    .runPromise(leaveLibrary(ids))
+    .then(indexWritten, (error: unknown) =>
+      appLog("warn", TAG, `Couldn't take trashed ${what} out of the Library: ${String(error)}`),
+    );
+};
+
 const resolve = async (choices: readonly DuplicateChoice<HealthCopy>[]): Promise<void> => {
   const { language } = currentLocalisation();
   let merged: DuplicateGroupsMerged;
@@ -625,24 +732,132 @@ const resolve = async (choices: readonly DuplicateChoice<HealthCopy>[]): Promise
         void countWhenFree("duplicates");
       },
     );
-  if (outcome.leave.length > 0) {
-    const gone = new Set(outcome.leave);
-    const state = countState.get();
-    if (state.status === "ready") {
-      const files = state.files.filter((file) => !gone.has(file.id));
-      countState.set({ ...state, files, health: countOf(files, state.rows) });
-    }
-    // The files are in Android's trash: their songs leave the Library (a scan would, too).
-    await appRuntime
-      .runPromise(leaveLibrary(outcome.leave))
-      .then(indexWritten, (error: unknown) =>
-        appLog(
-          "warn",
-          TAG,
-          `Couldn't take trashed duplicates out of the Library: ${String(error)}`,
-        ),
-      );
-  }
+  if (outcome.leave.length > 0) await leaveTrashed(outcome.leave, "duplicates");
   if (kept.length < choices.length) void countWhenFree("duplicates");
+  void showToast(outcome.toast);
+};
+
+// ---------------------------------------------------------------------------
+// Music Videos: Swap for the Original
+
+/** Swap for the Original going on (Core's `VideoSwapRun`), or null; the canvas sets it. */
+export const videoSwapRun = makeExternalStore<VideoSwapRun | null>(null);
+
+export const useVideoSwapRun = (): VideoSwapRun | null =>
+  useSyncExternalStore(videoSwapRun.subscribe, videoSwapRun.get);
+
+/** Cancel: the video being swapped finishes, the ones queued after it stay as they are. */
+export const cancelVideoSwap = (): void =>
+  videoSwapRun.update((swap) => (swap === null ? null : videoSwapCancelled(swap)));
+
+/** The count's music videos with [ids], each with the original it swaps for, in the count's order. */
+const swapVideos = (ids: readonly number[]): SwapVideo[] => {
+  const state = countState.get();
+  if (state.status !== "ready") return [];
+  const wanted = new Set(ids);
+  return [...state.videos.values()].flatMap(({ file, original }) =>
+    wanted.has(file.id) ? [{ id: file.id, path: file.path, original }] : [],
+  );
+};
+
+/**
+ * Downloads an original straight from YouTube Music's audio track and waits for it to land in
+ * the Library: its path, or null. The canvas answers it here, since the browser downloads nothing.
+ */
+export const originalDownload = {
+  fetch: (original: YtAlbumSong): Promise<string | null> => downloadYtSongAndWait(original),
+};
+
+/** A Track as the move of a video's history to its original reads it (Core's `duplicateMerge`). */
+const swapCopy = (id: number, path: string, detail: CopyDetail | undefined): DuplicateCopy => ({
+  id,
+  path,
+  bitrateKbps: null,
+  sizeBytes: 0,
+  plays: detail?.plays ?? 0,
+  favorite: detail?.favorite ?? false,
+  playlists: detail?.playlists.map((p) => p.id) ?? [],
+});
+
+/** The video's plays, star and playlist entries move to [original] (v1 Duplicates' merge). */
+const moveToOriginal = async (
+  video: SwapVideo,
+  original: LandedOriginal,
+): Promise<readonly MovedHistory[] | null> => {
+  const details = await run((store) => store.duplicateCopyDetails([video.id, original.id]));
+  const detail = (id: number) => details.find((d) => d.id === id);
+  const keep = swapCopy(original.id, original.path, detail(original.id));
+  const drop = swapCopy(video.id, video.path, detail(video.id));
+  const merged = await run((store) =>
+    store.mergeDuplicateGroups([
+      { keep, drop: [{ copy: drop, merge: duplicateMerge(keep, drop) }] },
+    ]),
+  );
+  indexWritten();
+  return merged.merged.length === 0 ? null : merged.moved;
+};
+
+/** Deletes originals a refused swap downloaded, and takes them out of the Library. */
+const discardOriginals = async (originals: readonly LandedOriginal[]): Promise<void> => {
+  if (originals.length === 0) return;
+  const outcomes = await appRuntime.runPromise(
+    deleteFilesOrFailed(
+      originals.map((original) => original.path),
+      null,
+    ),
+  );
+  const gone = originals.filter((_, i) => outcomes[i] === "deleted").map((original) => original.id);
+  if (gone.length < originals.length)
+    appLog("warn", TAG, `Couldn't delete ${originals.length - gone.length} downloaded originals`);
+  if (gone.length > 0) await appRuntime.runPromise(leaveLibrary(gone)).then(indexWritten);
+};
+
+/**
+ * Swap for the Original on [ids] (docs/spec.md, Library Health › Music Videos): each original
+ * downloads straight from YouTube Music's audio track, the video's plays, star and playlist entries move
+ * to it (`DuplicateMerge`), then Android is asked to trash the videos (#2432's request). Denied,
+ * everything is undone as v1's Duplicates are: the originals just downloaded are deleted and
+ * the history moves back. Says how it went in a toast. One run at a time.
+ */
+export const swapForOriginal = async (ids: readonly number[]): Promise<void> => {
+  if (videoSwapRun.get() !== null) return;
+  const videos = swapVideos(ids);
+  if (videos.length === 0) return;
+  // The Tracks the Library held before the downloads, files and missing songs: an original
+  // that fills a missing song in is the same Track, not a fresh one a refusal deletes.
+  // Read before the first download starts, without holding the run's start.
+  const state = countState.get();
+  const files = state.status === "ready" ? state.files.map((file) => file.id) : [];
+  const before = run((store) => store.missingSongs())
+    .catch((): readonly { readonly id: number }[] => [])
+    .then((missing) => new Set([...files, ...missing.map((song) => song.id)]));
+  const outcome = await runVideoSwap<MovedHistory>(videos, {
+    progress: { get: videoSwapRun.get, set: videoSwapRun.set },
+    download: async (video) => {
+      const held = await before;
+      const path = await originalDownload.fetch(video.original);
+      if (path === null) return null;
+      const id = await run((store) => store.lyricsTrackIdAtPath(path));
+      return id === null ? null : { id, path, fresh: !held.has(id) };
+    },
+    merge: (video, original) =>
+      moveToOriginal(video, original).catch((error: unknown) => {
+        appLog("warn", TAG, `Couldn't move a music video's history: ${String(error)}`);
+        return null;
+      }),
+    trash: (paths) => trashRequest.ask(paths),
+    undo: (moved) =>
+      run((store) => store.undoDuplicateMerges(moved)).then(indexWritten, (error: unknown) => {
+        appLog("error", TAG, `Couldn't undo a music video's swap: ${String(error)}`);
+        throw error;
+      }),
+    discard: (originals) =>
+      discardOriginals(originals).catch((error: unknown) =>
+        appLog("warn", TAG, `Couldn't delete downloaded originals: ${String(error)}`),
+      ),
+    leave: (trashed) => leaveTrashed(trashed, "music videos"),
+    language: () => currentLocalisation().language,
+  });
+  void countWhenFree("videos");
   void showToast(outcome.toast);
 };

@@ -66,6 +66,14 @@ interface Edges {
   undoFails: boolean;
   left: number[][];
   logs: [string, string][];
+  /** Originals asked for (by video id), and the path each lands at (absent: it fails). */
+  downloaded: string[];
+  landsAt: Record<string, string>;
+  /** The Track the index holds at a path. */
+  pathIds: Record<string, number>;
+  /** Tracks the Library holds with no file (missing songs). */
+  missing: number[];
+  deleted: string[][];
 }
 
 /** A promise held until its release: an edge that answers later. */
@@ -110,7 +118,21 @@ const load = async (files: HealthFile[]) => {
       left: [],
       logs: [],
       toasts: [],
+      downloaded: [],
+      landsAt: {},
+      pathIds: {},
+      missing: [],
+      deleted: [],
     };
+    export { runVideoSwap } from ${JSON.stringify(new URL("./videoSwapRun.ts", import.meta.url).href)};
+    export const downloadYtSongAndWait = async (song) => {
+      edges.downloaded.push(song.videoId);
+      return edges.landsAt[song.videoId] ?? null;
+    };
+    export const deleteFilesOrFailed = (paths) => Effect.sync(() => {
+      edges.deleted.push([...paths]);
+      return paths.map(() => "deleted");
+    });
     export const fixSongsRun = makeExternalStore({ status: "idle" });
     edges.fixSongsRun = fixSongsRun;
     export const fixSongs = async (songs) => { edges.fixed.push(songs.map((s) => s.id)); };
@@ -134,6 +156,9 @@ const load = async (files: HealthFile[]) => {
         return ids.map((id) => ({ id }));
       }),
       albumsByIds: (ids) => answer("rows", () => ids.map((id) => ({ id }))),
+      missingSongs: (ids) => Effect.sync(() =>
+        edges.missing.filter((id) => ids === undefined || ids.includes(id)).map((id) => ({ id }))),
+      lyricsTrackIdAtPath: (path) => Effect.sync(() => edges.pathIds[path] ?? null),
       duplicateCopyDetails: (ids) => answer("rows", () => ids.map((id) => ({ id, plays: 0, favorite: false, playlists: [] }))),
       mergeDuplicateGroups: (groups) => Effect.sync(() => {
         edges.merged.push(groups.map((g) => g.keep.id));
@@ -180,6 +205,7 @@ const load = async (files: HealthFile[]) => {
     });
     export const showToast = async (text) => { edges.toasts.push(text); };
     export const connectivityNow = () => null;
+    export const followPlaylistHealth = () => {};
     export const subscribeConnectivity = () => () => {};
   `)}`;
   const { edges } = (await import(boundary)) as { edges: Edges };
@@ -647,4 +673,108 @@ test("songs read before a count that landed are read again, not set over it", as
   await settle();
   assert.deepEqual(edges.reads.ids, [[1], [1]]);
   assert.deepEqual(ready(health).health.counts.genre.ids, []);
+});
+
+/** A Library music video whose original was found, stored as `video_originals` keeps it. */
+const video = (id: number): HealthFile =>
+  file(id, {
+    path: `/music/video ${id}.m4a`,
+    videoType: "omv",
+    original: JSON.stringify({
+      videoId: `audio${id}`,
+      title: `Song ${id}`,
+      artists: ["Artist"],
+      album: "Album",
+      albumId: null,
+      durationMs: 180_000,
+      artworkUrl: null,
+      explicit: false,
+    }),
+  });
+
+test("Music Videos counts the videos whose original was found, against the share", async () => {
+  const { health } = await load([video(1), file(2), file(3, { videoType: "omv" })]);
+  health.followLibraryHealth();
+  await settle();
+  const counted = ready(health).health;
+  assert.deepEqual(counted.counts.videos.ids, [1]);
+  assert.equal(counted.inOrder, 2);
+});
+
+test("Leave as Is keeps Music Videos' videos as worked out with the count", async () => {
+  const { health } = await load([video(1), video(2), file(3, { hasLyrics: false })]);
+  health.followLibraryHealth();
+  await settle();
+  const videos = ready(health).videos;
+  health.leaveAsIs("lyrics", [3]);
+  assert.equal(ready(health).videos, videos);
+  assert.deepEqual([...videos.keys()], [1, 2]);
+});
+
+test("Swap for the Original downloads each original, moves the history, then trashes the videos", async () => {
+  const { edges, health } = await load([video(1), video(2), file(3)]);
+  edges.landsAt = { audio1: "/music/original 1.m4a", audio2: "/music/original 2.m4a" };
+  edges.pathIds = { "/music/original 1.m4a": 11, "/music/original 2.m4a": 12 };
+  health.followLibraryHealth();
+  await settle();
+  await health.swapForOriginal([1, 2]);
+  await settle();
+  assert.deepEqual(edges.downloaded, ["audio1", "audio2"]);
+  assert.deepEqual(edges.merged, [[11], [12]]);
+  assert.deepEqual(edges.trashed, [["/music/video 1.m4a", "/music/video 2.m4a"]]);
+  assert.deepEqual(edges.left, [[1, 2]]);
+  assert.deepEqual(edges.toasts, ["2 music videos swapped for the original"]);
+  assert.equal(health.videoSwapRun.get(), null);
+});
+
+test("Android says no to the videos' trash: the history moves back and the new originals go", async () => {
+  const { edges, health } = await load([video(1), video(2), file(3)]);
+  edges.trashAnswer = "denied";
+  // Video 2's original was in the Library already (file 3): it stays.
+  edges.landsAt = { audio1: "/music/original 1.m4a", audio2: "/music/3.mp3" };
+  edges.pathIds = { "/music/original 1.m4a": 11, "/music/3.mp3": 3 };
+  health.followLibraryHealth();
+  await settle();
+  await health.swapForOriginal([1, 2]);
+  await settle();
+  assert.equal(edges.undone, 2);
+  assert.deepEqual(edges.deleted, [["/music/original 1.m4a"]]);
+  assert.deepEqual(edges.left, [[11]]);
+  assert.deepEqual(ready(health).health.counts.videos.ids, [1, 2]);
+  assert.deepEqual(edges.toasts, ["No music video was swapped"]);
+});
+
+test("an original that filled a missing song in was in the Library already: a refusal keeps it", async () => {
+  const { edges, health } = await load([video(1), file(3)]);
+  edges.trashAnswer = "denied";
+  // Track 7 was a missing song (no file): the download filled it in, as the same Track.
+  edges.missing = [7];
+  edges.landsAt = { audio1: "/music/original 1.m4a" };
+  edges.pathIds = { "/music/original 1.m4a": 7 };
+  health.followLibraryHealth();
+  await settle();
+  await health.swapForOriginal([1]);
+  await settle();
+  assert.equal(edges.undone, 1);
+  assert.deepEqual(edges.deleted, []);
+  assert.deepEqual(edges.left, []);
+  assert.deepEqual(edges.toasts, ["No music video was swapped"]);
+});
+
+test("a swap asked while one runs does nothing; Cancel lets the video in progress finish", async () => {
+  const { edges, health } = await load([video(1), video(2)]);
+  edges.landsAt = { audio1: "/music/original 1.m4a", audio2: "/music/original 2.m4a" };
+  edges.pathIds = { "/music/original 1.m4a": 11, "/music/original 2.m4a": 12 };
+  health.followLibraryHealth();
+  await settle();
+  const answer = held();
+  edges.trashHeld = answer.promise;
+  const first = health.swapForOriginal([1, 2]);
+  health.cancelVideoSwap();
+  await health.swapForOriginal([2]);
+  answer.release();
+  await first;
+  assert.deepEqual(edges.downloaded, ["audio1"]);
+  assert.deepEqual(edges.trashed, [["/music/video 1.m4a"]]);
+  assert.deepEqual(edges.toasts, ["1 music video swapped for the original"]);
 });

@@ -1554,6 +1554,7 @@ export { ACCOUNT_NAME_MAX_LENGTH, accountName } from "./accountName.ts";
 export { ACCOUNT_PHOTO_URL_MAX_LENGTH, accountPhotoUrl } from "./accountPhoto.ts";
 export {
   COLLABORATIVE_TEXT_MAX_LENGTH,
+  boundCollaborativeSong,
   collaborativeRow,
   isCollaborativeCoverUrl,
   memberPlaylistFields,
@@ -1728,6 +1729,11 @@ export {
   DISTRIBUTOR_GENRE_ORIGIN,
   healthSearch,
   healthRecording,
+  healthGenreRecording,
+  healthCreditCandidate,
+  healthCreditConfirmed,
+  healthAlbumMatch,
+  healthRetry,
   pickFoundLyrics,
   pickDeezerRecording,
   pickDeezerTrack,
@@ -3650,6 +3656,8 @@ export {
   type MagicQueueTransitionSong,
 } from "./magicQueueTransitions.ts";
 export {
+  magicRadioPagesSteps,
+  isRadioAudio,
   rankRadioSongs,
   rankRadioSongsSteps,
   radioRankingLibrary,
@@ -4771,6 +4779,14 @@ export {
   isLossless,
   libraryHealth,
   liveHealthMarks,
+  healthVideoOriginal,
+  videoSwapCancelled,
+  videoSwapNext,
+  videoSwapProgress,
+  videoSwapRows,
+  videoSwapStarted,
+  videoSwapStep,
+  videosSwapped,
 } from "./libraryHealth.ts";
 export type {
   CoverAlbum,
@@ -4794,7 +4810,72 @@ export type {
   HealthSource,
   LibraryHealth,
   TrashAnswer,
+  VideoSwapRun,
+  VideosSwapped,
 } from "./libraryHealth.ts";
+export {
+  ORIGINAL_SEARCH_AGAIN_MS,
+  downloadedVideoType,
+  entryMusicVideos,
+  entrySwapOf,
+  entrySwapsDue,
+  entryVideoType,
+  inferredTrackVideoType,
+  isMusicVideo,
+  originalAmong,
+  originalRunLine,
+  originalSearchDue,
+  originalSearchQuery,
+  originalSearchesDue,
+  readEntrySwapMark,
+  recordedVideoType,
+  swapsNewestFirst,
+  swapsOnItsOwn,
+  undoEntrySwap,
+  writeSwappedEntrySong,
+  writeUndoneEntrySong,
+  ytMusicVideoType,
+} from "./musicVideoSwap.ts";
+export type {
+  EntrySwap,
+  EntrySwapMark,
+  EntrySwapWrite,
+  MusicVideo,
+  OriginalRun,
+  OriginalSearch,
+  SwappableEntry,
+  VideoType,
+} from "./musicVideoSwap.ts";
+export {
+  PLAYLIST_PROBLEMS,
+  downloadBytesEstimate,
+  downloadVideoGone,
+  markVideoGone,
+  markedVideoGone,
+  onlineOnlyPlaylists,
+  otherVersionOf,
+  playlistHealth,
+  playlistHealthCount,
+  playlistHealthEntry,
+  playlistHealthRow,
+  repeatsToRemove,
+  repeatsToRemoveByPlaylist,
+  searchAgainSong,
+  unmarkVideoGone,
+} from "./playlistHealth.ts";
+export type {
+  OnlineOnlyPlaylist,
+  OtherVersion,
+  PlaylistAction,
+  PlaylistEntryRow,
+  PlaylistHealth,
+  PlaylistHealthEntry,
+  PlaylistHealthItem,
+  PlaylistProblem,
+  PlaylistRow,
+  PlaylistSource,
+  RepeatedGroup,
+} from "./playlistHealth.ts";
 export * from "./madeForYou.ts";
 export * from "./smartPlaylistsShown.ts";
 

@@ -2,17 +2,21 @@
  * Library health: what is missing or doubled in the Library, counted from the index, and what
  * each count's row offers. It adds no tool of its own: covers, genres, lyrics, years and track
  * numbers go to Fix Songs (the same criteria, `songLacks`), duplicates to the merge the
- * duplicate check already does (`DuplicateMerge`).
+ * duplicate check already does (`DuplicateMerge`), and a music video whose original the
+ * background search found to the same merge, after the original's download.
  */
 
 import { en, type Catalogue } from "./catalogueEn.ts";
 import { libraryLookupProgress } from "./libraryLookup.ts";
+import { inferredTrackVideoType, isMusicVideo, type VideoType } from "./musicVideoSwap.ts";
+import { readPlaylistYtSong } from "./playlistEntries.ts";
 import { catalogueOf, type AppLanguage } from "./localisation.ts";
 import { formatStorageSize } from "./qualityReplacement.ts";
 import type { LibraryChange } from "./libraryQueries.ts";
 import { songLacks, type FixSongsService, type IndexedTags } from "./lyricsAndGenre.ts";
 import type { DuplicateMerge } from "./replacementDuplicates.ts";
 import { RECORDING_LENGTH_TOLERANCE_MS } from "./sync.ts";
+import type { YtAlbumSong } from "./ytDiscover.ts";
 import {
   readSyncedBucket,
   storedSyncedBucket,
@@ -21,7 +25,7 @@ import {
 } from "./syncedBuckets.ts";
 
 /** A count on the page, in its order. */
-export type HealthProblem = "cover" | "genre" | "lyrics" | "place" | "duplicates";
+export type HealthProblem = "cover" | "genre" | "lyrics" | "place" | "duplicates" | "videos";
 
 /** The page's rows, top to bottom. */
 export const HEALTH_PROBLEMS: readonly HealthProblem[] = [
@@ -30,6 +34,7 @@ export const HEALTH_PROBLEMS: readonly HealthProblem[] = [
   "lyrics",
   "place",
   "duplicates",
+  "videos",
 ];
 
 /** Stable key shared by a duplicate group and the copy choice kept for it. */
@@ -46,7 +51,30 @@ export interface HealthSong extends IndexedTags {
   /** Core's `recordingKey` (album, title, disc and track); null while the Library isn't keyed. */
   readonly recordingKey: string | null;
   readonly durationMs: number;
+  /** What kind of video the file was downloaded from (`tracks.video_type`); absent when unknown. */
+  readonly videoType?: VideoType | null;
+  /**
+   * The original the background search found for the file's video, as `video_originals` stores
+   * it (Core's `writePlaylistYtSong`); null or absent when none was found or the file has none.
+   */
+  readonly original?: string | null;
 }
+
+/**
+ * The original of [song] Music Videos offers to swap it for: the one the background search
+ * found, when the file is a music video (its recorded kind, or inferred, `isMusicVideo`); null
+ * otherwise, so the page never offers a swap it can't make.
+ */
+export const healthVideoOriginal = (
+  song: Pick<HealthSong, "videoType" | "albumless" | "original">,
+): YtAlbumSong | null => {
+  if (song.original == null) return null;
+  const type = inferredTrackVideoType({
+    videoType: song.videoType ?? null,
+    albumless: song.albumless ?? null,
+  });
+  return isMusicVideo(type) ? readPlaylistYtSong(song.original) : null;
+};
 
 /**
  * Leave as is: one problem set aside for one recording (an instrumental has no lyrics, a home
@@ -195,7 +223,8 @@ export const duplicateGroups = (songs: readonly HealthSong[]): DuplicateGroup[] 
 
 /**
  * Counts [songs]: per problem, the songs that have it (Fix Songs' own criteria, `songLacks`)
- * and those [marks] leave as they are (`healthMark`), which count as in order. A duplicate
+ * and those [marks] leave as they are (`healthMark`), which count as in order. Music Videos
+ * holds the music videos whose original was found (`healthVideoOriginal`). A duplicate
  * group's copies count against the share in order, except the one that would stay: Keep the
  * Best's pick of [copies] (`bestCopy`), or the group's first while they aren't all read.
  */
@@ -210,8 +239,10 @@ export const libraryHealth = (
     lyrics: { ids: [] as number[], left: [] as number[] },
     place: { ids: [] as number[], left: [] as number[] },
     duplicates: { ids: [] as number[], left: [] as number[] },
+    videos: { ids: [] as number[], left: [] as number[] },
   };
   for (const song of songs) {
+    if (healthVideoOriginal(song) !== null) counts.videos.ids.push(song.id);
     const lacks = songLacks(song);
     for (const problem of ONLINE_PROBLEMS) {
       if (!lacks[problem as keyof typeof lacks]) continue;
@@ -259,6 +290,7 @@ export const healthWithCopies = (
   const unwell = new Set<number>();
   for (const problem of ONLINE_PROBLEMS)
     for (const id of health.counts[problem].ids) unwell.add(id);
+  for (const id of health.counts.videos.ids) unwell.add(id);
   for (const group of health.duplicates) {
     const stays = stayingCopy(group, copies);
     for (const id of group.ids) if (id !== stays) unwell.add(id);
@@ -282,7 +314,7 @@ export const healthFixIds = (
 ): number[] => {
   const ids = new Set<number>();
   for (const problem of problems)
-    if (problem !== "duplicates") for (const id of health.counts[problem].ids) ids.add(id);
+    if (ONLINE_PROBLEMS.includes(problem)) for (const id of health.counts[problem].ids) ids.add(id);
   return [...ids];
 };
 
@@ -523,7 +555,17 @@ export const duplicatesResolved = (
 
 /** What a problem's row says under its name. */
 export type HealthSource =
-  "deezer" | "lrclib" | "bestCopy" | "none" | "notFound" | "fixing" | "queued" | "stopped";
+  | "deezer"
+  | "lrclib"
+  | "bestCopy"
+  | "swap"
+  | "swapping"
+  | "none"
+  | "noneVideos"
+  | "notFound"
+  | "fixing"
+  | "queued"
+  | "stopped";
 
 /** What a problem's row button does. */
 export type HealthAction = "fix" | "see" | "retry";
@@ -542,6 +584,8 @@ export interface HealthContext {
   readonly lookedUp: readonly HealthProblem[];
   /** A problem whose run stopped after failures in a row, and the service that didn't answer. */
   readonly stopped: HealthStop | null;
+  /** Swap for the Original going on over Music Videos: [done] of [total] videos. */
+  readonly videoSwap?: HealthRunProgress | null;
 }
 
 /** Where a Fix Songs run stopped on failures in a row: the row, and the service that didn't answer. */
@@ -558,6 +602,8 @@ export interface HealthRow {
   readonly disabled: boolean;
   /** A stopped row: the service that didn't answer. */
   readonly stoppedBy?: FixSongsService;
+  /** A swapping row: how far Swap for the Original is. */
+  readonly progress?: HealthRunProgress;
 }
 
 const ONLINE_SOURCE: { readonly [P in HealthProblem]: HealthSource } = {
@@ -566,6 +612,7 @@ const ONLINE_SOURCE: { readonly [P in HealthProblem]: HealthSource } = {
   lyrics: "lrclib",
   place: "deezer",
   duplicates: "bestCopy",
+  videos: "swap",
 };
 
 /** What [problem]'s row with [count] says and offers in [context]. */
@@ -574,6 +621,13 @@ export const healthRow = (
   count: number,
   context: HealthContext,
 ): HealthRow => {
+  if (problem === "videos") {
+    // Swap needs the network: the list's Swap fades offline, See stays.
+    if (context.videoSwap != null)
+      return { source: "swapping", action: null, disabled: false, progress: context.videoSwap };
+    if (count === 0) return { source: "noneVideos", action: null, disabled: false };
+    return { source: "swap", action: "see", disabled: false };
+  }
   if (count === 0) return { source: "none", action: null, disabled: false };
   if (problem === "duplicates") return { source: "bestCopy", action: "see", disabled: false };
   if (context.run?.fixing.includes(problem) === true)
@@ -594,10 +648,12 @@ export const healthRow = (
 };
 
 /** What [row] says under its problem's name, in [copy]'s language. */
-export const healthSourceLine = (row: HealthRow, copy: Catalogue["libraryHealth"]): string =>
-  row.source === "stopped"
-    ? copy.sources.stopped(row.stoppedBy ?? "Deezer")
-    : copy.sources[row.source];
+export const healthSourceLine = (row: HealthRow, copy: Catalogue["libraryHealth"]): string => {
+  if (row.source === "stopped") return copy.sources.stopped(row.stoppedBy ?? "Deezer");
+  if (row.source === "swapping" && row.progress !== undefined)
+    return copy.videos.progress(row.progress.done, row.progress.total);
+  return copy.sources[row.source];
+};
 
 /** Whether the page has nothing to see: every count is zero. */
 export const healthAllInOrder = (health: LibraryHealth): boolean =>
@@ -689,7 +745,8 @@ export const healthFixStarted = (
 ): { readonly state: HealthRunState; readonly ids: number[] } => {
   const sent: { [P in HealthProblem]?: readonly number[] } = { ...state.sent };
   for (const problem of problems)
-    if (problem !== "duplicates") sent[problem] = union(sent[problem], health.counts[problem].ids);
+    if (ONLINE_PROBLEMS.includes(problem))
+      sent[problem] = union(sent[problem], health.counts[problem].ids);
   return {
     state: {
       ...state,
@@ -771,10 +828,13 @@ export const healthContext = (
     online,
     lookupsOn,
     running,
+    videoSwap = null,
   }: {
     readonly online: boolean;
     readonly lookupsOn: boolean;
     readonly running: boolean;
+    /** Swap for the Original's progress while it runs. */
+    readonly videoSwap?: HealthRunProgress | null;
   },
 ): HealthContext => {
   const left = ONLINE_PROBLEMS.filter(
@@ -792,6 +852,7 @@ export const healthContext = (
     run: running && left.length > 0 ? { fixing: left.slice(0, 1), queued: left.slice(1) } : null,
     lookedUp,
     stopped: state.stopped,
+    videoSwap,
   };
 };
 
@@ -839,4 +900,101 @@ export const healthPatch = <F extends { readonly id: number }>(
   }
   for (const file of read.values()) patched.push(file);
   return patched;
+};
+
+// ---------------------------------------------------------------------------
+// Swap for the Original: Music Videos' run
+
+/**
+ * Swap for the Original going on: the videos it was given, in order, how many it has been
+ * through ([done]: swapped or not), and those swapped (their originals downloaded and the
+ * plays, star and playlist entries moved), whose files Android is asked to trash at the end.
+ */
+export interface VideoSwapRun {
+  readonly ids: readonly number[];
+  readonly done: number;
+  readonly swapped: readonly number[];
+}
+
+/** A run over [ids], none done yet. */
+export const videoSwapStarted = (ids: readonly number[]): VideoSwapRun => ({
+  ids: [...new Set(ids)],
+  done: 0,
+  swapped: [],
+});
+
+/** The run after its next video: swapped (its original in the Library, the history moved) or not. */
+export const videoSwapStep = (run: VideoSwapRun, swapped: boolean): VideoSwapRun => {
+  const id = run.ids[run.done];
+  if (id === undefined) return run;
+  return { ...run, done: run.done + 1, swapped: swapped ? [...run.swapped, id] : run.swapped };
+};
+
+/** Cancel: the video in progress finishes, the ones queued after it stay as they are. */
+export const videoSwapCancelled = (run: VideoSwapRun): VideoSwapRun => ({
+  ...run,
+  ids: run.ids.slice(0, run.done + 1),
+});
+
+/** The video the run is on, or null once it went through every one. */
+export const videoSwapNext = (run: VideoSwapRun): number | null => run.ids[run.done] ?? null;
+
+/**
+ * How far [run] is, as its row and list say it: the video it's on counts, so "1 of 3" while the
+ * first one downloads, and never past its total.
+ */
+export const videoSwapProgress = (run: VideoSwapRun): HealthRunProgress => ({
+  done: Math.min(run.done + 1, run.ids.length),
+  total: run.ids.length,
+});
+
+/** What a video's row in Music Videos says while a run goes on. */
+type VideoSwapState = "downloading" | "queued" | null;
+
+/** One video of Music Videos' list as a run leaves it. */
+interface VideoSwapRow {
+  readonly id: number;
+  readonly state: VideoSwapState;
+}
+
+/**
+ * Music Videos' list from [ids] (the count's) while [run] goes on (null: none): the videos it
+ * swapped leave, the one it is on downloads its original, those after it are queued.
+ */
+export const videoSwapRows = (ids: readonly number[], run: VideoSwapRun | null): VideoSwapRow[] => {
+  if (run === null) return ids.map((id) => ({ id, state: null }));
+  const swapped = new Set(run.swapped);
+  const now = videoSwapNext(run);
+  const queued = new Set(run.ids.slice(run.done + 1));
+  return ids
+    .filter((id) => !swapped.has(id))
+    .map((id) => ({
+      id,
+      state: id === now ? "downloading" : queued.has(id) ? "queued" : null,
+    }));
+};
+
+/** What follows Android's answer to trashing the swapped videos: undo everything or not, the toast. */
+export interface VideosSwapped {
+  readonly undo: boolean;
+  /** The videos that leave the Library: their files are in the trash. */
+  readonly leave: readonly number[];
+  readonly toast: string;
+}
+
+/**
+ * What a run that swapped [swapped] comes to once Android answered [answer] (null: it wasn't
+ * asked, nothing was swapped). Allowed, the videos leave the Library and the toast says how many
+ * were swapped. Otherwise everything is undone, as Duplicates are: the originals just downloaded
+ * are deleted, the plays, star and entries move back, and the toast says no video was swapped.
+ */
+export const videosSwapped = (
+  swapped: readonly number[],
+  answer: TrashAnswer | null,
+  language: AppLanguage = "en",
+): VideosSwapped => {
+  const copy = catalogueOf(language).libraryHealth.videos;
+  if (swapped.length === 0) return { undo: false, leave: [], toast: copy.nothingSwapped };
+  if (answer !== "granted") return { undo: true, leave: [], toast: copy.nothingSwapped };
+  return { undo: false, leave: swapped, toast: copy.swapped(swapped.length) };
 };

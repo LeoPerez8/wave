@@ -431,7 +431,8 @@ export const selectLibraryLookupSongs = (db: LibraryDatabase) => {
 
 /**
  * Every Library file as Library health counts it (Core's `libraryHealth`): what Fix Songs reads
- * (`selectLibraryLookupSongs`) plus its Track, album, recording key, bitrate and size; with
+ * (`selectLibraryLookupSongs`) plus its Track, album, recording key, bitrate and size, and for
+ * a video its kind and the original found for it (`video_originals`); with
  * [ids], only those Tracks (a Fix Songs run just wrote them).
  */
 export const selectLibraryHealthSongs = (db: LibraryDatabase, ids?: readonly number[]) => {
@@ -441,7 +442,7 @@ export const selectLibraryHealthSongs = (db: LibraryDatabase, ids?: readonly num
 };
 
 const healthSongs = (db: LibraryDatabase, only?: SQL) => {
-  const { tracks, artists, albums, genres, artwork } = schema;
+  const { tracks, artists, albums, genres, artwork, videoOriginals } = schema;
   return db
     .select({
       id: tracks.id,
@@ -464,12 +465,16 @@ const healthSongs = (db: LibraryDatabase, only?: SQL) => {
       albumless: sql.raw(albumlessSql(`"albums"."title"`, `"tracks"`)) as SQL<
         "song" | "video" | null
       >,
+      // Music Videos: the file's kind and the original the background search found for it.
+      videoType: tracks.videoType,
+      original: videoOriginals.original,
     })
     .from(tracks)
     .innerJoin(artists, eq(tracks.artistId, artists.id))
     .innerJoin(albums, eq(tracks.albumId, albums.id))
     .leftJoin(genres, eq(tracks.genreId, genres.id))
     .leftJoin(artwork, eq(tracks.artworkHash, artwork.hash))
+    .leftJoin(videoOriginals, eq(tracks.videoId, videoOriginals.videoId))
     .where(only === undefined ? hasFile : and(hasFile, only))
     .orderBy(...BY_TITLE)
     .all();

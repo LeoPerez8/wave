@@ -1179,9 +1179,9 @@ export const OWN_PRESS: Record<string, Exception> = {
   "songs/SongRow.tsx#SongRow": {
     reason: "The one song row: row press, long-press menu, selection and swipe.",
   },
-  "settings/LibraryHealthPage.tsx#ProblemRow": {
+  "settings/LibraryHealthPage.tsx#ProblemRowFrame": {
     reason:
-      "Library Health's problem row: its count, name and source open the list, beside its own Fix button.",
+      "Library Health's problem rows, the Library's and the Playlists': count, name and line open the list, beside the row's own button.",
   },
   "settings/LibraryHealthDuplicates.tsx#DuplicateGroupRows": {
     reason:
@@ -1442,6 +1442,13 @@ export const BACKGROUND_JOBS: Record<string, { readonly turns: string }> = {
  * docs/performance/1358-frozen-tabs-memory.md.
  */
 export const MODULE_COLLECTIONS: Record<string, { readonly bound: string }> = {
+  "library/playlistHealth.ts#writing": {
+    bound: "the video ids whose gone mark is being written now, each removed once its write ends",
+  },
+  "library/playlistHealth.ts#seenFailures": {
+    bound:
+      "the download journal's failed jobs that said a video is gone, read afresh on each change",
+  },
   "library/libraryHealth.ts#patchIds": {
     bound:
       "the Track ids a Fix Songs run wrote in the last second (PATCH_EVERY_MS), emptied each time they're read again",

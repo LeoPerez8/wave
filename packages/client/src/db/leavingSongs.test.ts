@@ -198,6 +198,30 @@ describe("a song leaving the Library", () => {
   });
 });
 
+describe("a music video leaving the Library", () => {
+  test("keeps its kind in its entries, so they still swap for the original", async () => {
+    const db = await openTestDatabase();
+    try {
+      const lucky = addTrack(db, LUCKY);
+      db.run(
+        sql`UPDATE tracks SET video_id = 'lucky-video', video_type = 'omv' WHERE id = ${lucky}`,
+      );
+      const night = createPlaylist(db, "Night", [{ source: "library", trackId: lucky }], 100);
+
+      removeSongs(db, creditSplits(), [lucky], 1_000);
+
+      const [entry] = entriesOf(db, night.playlistId);
+      assert.equal(entry?.source, "stream");
+      assert.equal(
+        entry !== undefined && "videoType" in entry.song ? entry.song.videoType : null,
+        "MUSIC_VIDEO_TYPE_OMV",
+      );
+    } finally {
+      closeTestDatabase(db);
+    }
+  });
+});
+
 describe("every way a song leaves the Library keeps its entries", () => {
   const pathOf = (db: TestDatabase, id: number): string =>
     db.get<{ path: string }>(sql`SELECT path FROM tracks WHERE id = ${id}`)?.path ?? "";
@@ -451,6 +475,7 @@ describe("selectLeavingSong", () => {
         album: "OK Computer",
         durationMs: 259_000,
         explicit: true,
+        videoType: null,
       });
     } finally {
       closeTestDatabase(db);
@@ -470,6 +495,7 @@ describe("selectLeavingSong", () => {
         album: "OK Computer",
         durationMs: 259_000,
         explicit: false,
+        videoType: null,
       });
       assert.equal(selectLeavingSong(db, lucky + 1), null);
     } finally {

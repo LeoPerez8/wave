@@ -1,4 +1,4 @@
-import type { LibraryTrack, ExplicitFlag, TagGains, YtSong } from "@wave/core";
+import type { LibraryTrack, ExplicitFlag, TagGains, VideoType, YtSong } from "@wave/core";
 import type * as schema from "./db/schema.ts";
 import type { PlaylistEntry } from "./db/playlists.ts";
 import type { FavoriteRow } from "./db/playHistory.ts";
@@ -40,6 +40,11 @@ export interface IndexedTrack extends LibraryTrack {
    * the file again without one (a rescan) keeps the one it has.
    */
   readonly videoId?: string | null;
+  /**
+   * What kind of video [videoId] is, as YouTube Music said when it was downloaded (Core's
+   * `downloadedVideoType`): it goes and stays with [videoId], and is null when nothing said.
+   */
+  readonly videoType?: VideoType | null;
   /**
    * The missing song a download of it was asked for (its Track id): the file
    * fills that Track in, keeping its recording key, whatever its tags say.

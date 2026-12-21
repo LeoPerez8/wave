@@ -5,7 +5,7 @@
  * and the song Now Playing streams on (Core's `streamedAfterDelete`) agree.
  * Kept free of Expo so the store tests run it against a real SQLite.
  */
-import type { LeavingSong } from "@wave/core";
+import type { LeavingSong, VideoType } from "@wave/core";
 import { eq, inArray, sql } from "drizzle-orm";
 
 import { chunks } from "./chunks.ts";
@@ -22,6 +22,7 @@ export const leavingSongColumns = {
   album: schema.albums.title,
   durationMs: schema.tracks.durationMs,
   explicit: schema.tracks.explicit,
+  videoType: schema.tracks.videoType,
 };
 
 /** A row of `leavingSongColumns`; a left join may leave the album, length or flag out. */
@@ -33,6 +34,8 @@ export interface LeavingSongRow {
   readonly album: string | null;
   readonly durationMs: number | null;
   readonly explicit: string | null;
+  /** The Track's `video_type`; absent where a read doesn't take it. */
+  readonly videoType?: VideoType | null;
 }
 
 /** The song [row] is as it leaves the Library: each of its credits an artist (`readCredits`). */
@@ -44,6 +47,7 @@ export const leavingSong = (row: LeavingSongRow): LeavingSong => ({
   album: row.album ?? "",
   durationMs: row.durationMs ?? 0,
   explicit: row.explicit === "explicit",
+  videoType: row.videoType ?? null,
 });
 
 /** The Library song [id] as it would leave the Library; null when it isn't there. */

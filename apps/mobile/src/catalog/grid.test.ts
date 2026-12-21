@@ -1,8 +1,7 @@
-import { partyRowHeight } from "./grid.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { grid, lyricRowHeight, songRowHeight } from "./grid.ts";
+import { favoriteRowHeight, grid, lyricRowHeight, partyRowHeight, songRowHeight } from "./grid.ts";
 
 test("a one-line row is 48 dp while its title, a download's line and its bar fit", () => {
   assert.equal(songRowHeight(true, 1), grid.lineRow);
@@ -34,4 +33,11 @@ test("request rows fit two scaled lines and keep their spacing at 1.3 and above"
   assert.equal(partyRowHeight(1), 56);
   assert.ok(partyRowHeight(1.3) >= Math.ceil(22 * 2 * 1.3) + 12);
   assert.equal(partyRowHeight(2), 100);
+});
+
+test("Favorites keeps 12 dp around the title and credit at larger text (#2455)", () => {
+  assert.equal(favoriteRowHeight(0.85), 56);
+  assert.equal(favoriteRowHeight(1), 56);
+  assert.equal(favoriteRowHeight(1.3), 70);
+  assert.equal(favoriteRowHeight(2), 100);
 });
