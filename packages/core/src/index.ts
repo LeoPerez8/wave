@@ -4809,6 +4809,11 @@ export {
   type KnownArtwork,
 } from "./coverRecovery.ts";
 export {
+  partyCatalogue,
+  type PartyCatalogueSong,
+  type PartyLibraryTrack,
+} from "./partyCatalogue.ts";
+export {
   PARTY_RECENT_MS,
   PARTY_REQUEST_EXPIRES_MS,
   PARTY_REQUESTS_PER_GUEST,
