@@ -21,7 +21,6 @@ import {
   parseTrackId,
   playingStarSubject,
   spokenWithAdder,
-  streamedCoverUrls,
   streamedSongCover,
 } from "@wave/core";
 import { Image } from "expo-image";
@@ -37,7 +36,7 @@ import Animated, {
 } from "react-native-reanimated";
 
 import { CELL } from "@/catalog/grid";
-import { useVideoAlbumCover } from "@/catalog/videoAlbumCovers";
+import { useSongArtwork } from "@/catalog/songArtwork";
 import { HELD_UP_EASE_MS, useHeldUpTitleStyle } from "@/catalog/WavyUnderline";
 import { Text } from "@/components/Text";
 import { subscribeAll } from "@wave/client/externalStore";
@@ -427,10 +426,21 @@ const useStreamedCover = (itemKey: string, shown: boolean): StreamedCover | null
   );
   const streamed = track !== null;
   const cover = track?.ytSong === undefined ? undefined : streamedSongCover(track.ytSong);
-  const thumb = track === null ? null : (track.thumbPath ?? cover ?? null);
+  const thumb = track === null ? null : (track.thumbPath ?? null);
   // A song known by its video shows its album's square cover once found, as the rows do.
-  const albumCover = useVideoAlbumCover(cover);
-  const album = typeof albumCover === "string" ? (streamedCoverUrls(albumCover)[0] ?? null) : null;
+  const albumCover = useSongArtwork(
+    shown ? cover : undefined,
+    shown && track
+      ? {
+          title: track.title,
+          artist: track.artist,
+          album: track.album,
+          videoId: track.ytSong?.videoId,
+        }
+      : undefined,
+    1200,
+  );
+  const album = albumCover && albumCover !== cover ? albumCover : null;
   return useMemo(
     () => (streamed ? { key: itemKey, thumb, album } : null),
     [streamed, itemKey, thumb, album],
@@ -517,7 +527,15 @@ export function PlayerView({ item, details }: Props) {
   );
   const streamedTo = useStreamedArtistLink(streamedArtists, shown);
   const streamedCover = useStreamedCover(item.id, shown);
-  const relatedChevron = nowPlayingRelatedChevronShown("song", useYtMusicEnabled());
+  const ytMusic = useYtMusicEnabled();
+  const itemCover =
+    !ytMusic && item.artworkUri && /^https?:/i.test(item.artworkUri) ? undefined : item.artworkUri;
+  const missingCover = useSongArtwork(
+    undefined,
+    shown && !itemCover && !streamedCover ? { title, artist, album } : undefined,
+    1200,
+  );
+  const relatedChevron = nowPlayingRelatedChevronShown("song", ytMusic);
   const openLocalArtist =
     parsedTrack?.kind !== "library"
       ? null
@@ -548,7 +566,7 @@ export function PlayerView({ item, details }: Props) {
     <View className="flex-1" style={{ gap: CELL * 4 }}>
       <NowPlayingArtwork
         shown={shown}
-        uri={streamedCover?.album ?? item.artworkUri}
+        uri={streamedCover?.album ?? missingCover ?? itemCover ?? null}
         signal={signal}
         streamed={streamedCover}
       />

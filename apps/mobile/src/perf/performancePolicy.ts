@@ -694,6 +694,19 @@ export const WHOLE_LIBRARY: Record<string, WholeLibraryException> = {
   },
 };
 export const OPENING_REQUESTS: Record<string, Exception> = {
+  "catalog/songArtwork.ts#useSongArtwork": {
+    kind: "opening",
+    reason:
+      "Visible artwork recovery (#2539) waits for screen settlement and a cancellable free turn, checks Android connectivity and YT Music consent before each request and uses the shared search allowance for missing recordings. Only qualifying songs and albums persist artwork.",
+    deferred: {
+      settlement: "screen",
+      connectivity: "android",
+      tests: [
+        "apps/mobile/src/catalog/coverRecovery.test.ts",
+        "apps/mobile/src/catalog/visibleArtwork.test.ts",
+      ],
+    },
+  },
   "catalog/videoAlbumCovers.ts#useVideoAlbumCoverOf": {
     kind: "opening",
     reason:
@@ -1480,6 +1493,9 @@ export const MODULE_COLLECTIONS: Record<string, { readonly bound: string }> = {
   },
   "playback/mixedItems.ts#ownKinds": { bound: "the four item kinds, fixed" },
   "home/mixPreDownload.ts#shown": { bound: "one entry per Home mix section, a fixed few" },
+  "catalog/songArtwork.ts#pending": {
+    bound: "one per distinct visible cover and size being resolved, removed on settlement",
+  },
   "home/mixArtistGenreLookup.ts#pending": {
     bound: "the genre builds' artists still to look up on Deezer, each removed once looked up",
   },

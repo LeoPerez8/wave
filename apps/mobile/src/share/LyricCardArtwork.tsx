@@ -18,7 +18,7 @@ type Props = {
   readonly width: number;
   /** Rounds the card's corners (a sticker); square, full-bleed, by default. */
   readonly cornerRadius?: number;
-  /** Called once the cover has loaded (or failed to), so a snapshot has it. */
+  /** Called once the cover has loaded, so a snapshot has it. */
   readonly onReady?: () => void;
   /** For drawing the card into an image (`writeViewPng`). */
   readonly ref?: Ref<ComponentRef<typeof View>>;
@@ -69,7 +69,7 @@ export function LyricCard({ content, colour, width, cornerRadius = 0, onReady, r
         ) : (
           <Image
             source={{ uri: content.artworkUri }}
-            onLoadEnd={onReady}
+            onLoad={onReady}
             style={{ width: cover, height: cover, borderRadius: unit * 1.5 }}
             resizeMode="cover"
             accessibilityIgnoresInvertColors

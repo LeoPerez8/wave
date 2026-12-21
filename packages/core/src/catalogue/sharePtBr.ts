@@ -10,6 +10,8 @@ export const sharePtBr: typeof shareEn = {
   tapToChangeColour: "Toque no cartão para mudar a cor",
   shareLyrics: "Compartilhar letra",
   shareSong: "Compartilhar música",
+  missingCover: "Capa indisponível",
+  shareAnyway: "Compartilhar mesmo assim",
   shareRecap: "Compartilhar Retrospectiva",
   recapSlide: (title: string) => `Slide da Retrospectiva de ${title}`,
   copyLink: "Copiar link",

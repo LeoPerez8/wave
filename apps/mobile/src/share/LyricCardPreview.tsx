@@ -17,6 +17,7 @@ import { Text } from "@/components/Text";
 import { Press } from "@/motion/Press";
 import { addScreenBackHandler } from "@/overlay/back";
 
+import { useCardCover } from "./useCoverCapture";
 import { LyricCard } from "./LyricCardArtwork";
 import { closeLyricCard, type LyricCardContent } from "./lyricCard";
 import { ShareDestinations } from "./ShareDestinations";
@@ -136,8 +137,7 @@ function FittedCard({
 export function LyricCardPreview({ content }: { content: LyricCardContent }) {
   const { strings } = useLocalisation();
   const [colour, setColour] = useState(content.colours[0] ?? LYRIC_CARD_FALLBACK);
-  // A cover still loading would be missing from the image.
-  const [ready, setReady] = useState(content.artworkUri === undefined);
+  const cover = useCardCover(content, EXPORT_PX * 0.15);
   const card: ImageSource = useRef(null);
   const background = lyricStoryBackground(colour);
   const frame = lyricStoryFrame(content.lines);
@@ -153,6 +153,7 @@ export function LyricCardPreview({ content }: { content: LyricCardContent }) {
 
   const share = useImageShare({
     source: card,
+    prepare: cover.prepare,
     fileName: () => cardFileName(content.title),
     what: "the lyrics card",
     sheetTitle: strings.share.shareLyrics,
@@ -166,13 +167,14 @@ export function LyricCardPreview({ content }: { content: LyricCardContent }) {
       onClose={closeLyricCard}
       renderPreview={(area) => (
         <FittedCard
-          content={content}
+          key={cover.retry}
+          content={{ ...content, artworkUri: cover.uri }}
           colour={colour}
           background={background}
           frame={frame}
           area={area}
           cardRef={card}
-          onReady={() => setReady(true)}
+          onReady={cover.onReady}
           onPress={() => setColour((current) => nextLyricCardColour(content.colours, current))}
         />
       )}
@@ -187,7 +189,7 @@ export function LyricCardPreview({ content }: { content: LyricCardContent }) {
       </Text>
       {/* Hidden, not left out, until some answer is known: the row's height stays and the card doesn't jump. */}
       <View style={{ opacity: share.known ? 1 : 0 }}>
-        <ShareDestinations destinations={share.destinations} disabled={share.disabled || !ready} />
+        <ShareDestinations destinations={share.destinations} disabled={share.disabled} />
       </View>
     </SharePreviewFrame>
   );

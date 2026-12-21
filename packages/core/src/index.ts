@@ -2749,6 +2749,7 @@ export {
   streamedCoverShown,
   streamedCoverUrl,
   streamedCoverUrls,
+  hasCoverVideoId,
   streamedSongCover,
   videoCoverUrl,
 } from "./streamedCover.ts";
@@ -4796,3 +4797,14 @@ export type {
 } from "./libraryHealth.ts";
 export * from "./madeForYou.ts";
 export * from "./smartPlaylistsShown.ts";
+
+export {
+  coverCandidates,
+  coverKeys,
+  coverSource,
+  preferCover,
+  savedArtwork,
+  type CoverIdentity,
+  type StoredCover,
+  type KnownArtwork,
+} from "./coverRecovery.ts";

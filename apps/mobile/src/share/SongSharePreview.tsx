@@ -14,7 +14,7 @@ import {
   type SongLinkOption,
   type SongLinksState,
 } from "@wave/core";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { PixelRatio, Share, StyleSheet, View } from "react-native";
 
 import { CELL } from "@/catalog/grid";
@@ -29,6 +29,7 @@ import { SharePreviewFrame } from "./SharePreviewFrame";
 import type { ImageSource } from "./shareImage";
 import { SONG_CARD_ASPECT, SongCard } from "./SongCard";
 import { closeSongShare, type SongShareContent } from "./songShare";
+import { useCardCover } from "./useCoverCapture";
 import { useDrawingCorners, useImageShare } from "./useImageShare";
 
 const LOG_TAG = "SongShare";
@@ -133,9 +134,7 @@ function StoryGround({
 export function SongSharePreview({ content }: { content: SongShareContent }) {
   const { strings } = useLocalisation();
   const colours = useMemo(() => songCardColours(content.palette), [content.palette]);
-  // A cover still loading would be missing from the image.
-  const [loaded, setLoaded] = useState<string | undefined>(undefined);
-  const ready = content.artworkUri === undefined || loaded === content.artworkUri;
+  const cover = useCardCover(content, EXPORT_PX * 0.86);
   const card: ImageSource = useRef(null);
   // The sticker keeps the preview's corners; WhatsApp and More get the card square.
   const square = useDrawingCorners();
@@ -157,8 +156,11 @@ export function SongSharePreview({ content }: { content: SongShareContent }) {
     sheetTitle: strings.share.shareSong,
     logTag: LOG_TAG,
     storyBackground: colours.story,
-    prepare: (destination) =>
-      destination === "instagramStories" ? Promise.resolve() : square.startDrawing(),
+    prepare: async (destination) => {
+      if (!(await cover.prepare())) return false;
+      if (destination !== "instagramStories") await square.startDrawing();
+      return true;
+    },
     afterDraw: square.endDrawing,
   });
   const destinations = songShareDestinations(share.apps, { links: links !== null }).map((key) =>
@@ -202,11 +204,12 @@ export function SongSharePreview({ content }: { content: SongShareContent }) {
               >
                 <SongCard
                   ref={card}
-                  content={content}
+                  key={cover.retry}
+                  content={{ ...content, artworkUri: cover.uri }}
                   colours={colours}
                   width={exportWidth}
                   cornerRadius={square.drawing ? 0 : PREVIEW_RADIUS / scale}
-                  onReady={() => setLoaded(content.artworkUri)}
+                  onReady={cover.onReady}
                 />
               </View>
             </View>
@@ -216,7 +219,7 @@ export function SongSharePreview({ content }: { content: SongShareContent }) {
     >
       {/* Hidden, not left out, until some answer is known: the row's height stays. */}
       <View style={{ opacity: share.known ? 1 : 0, marginTop: CELL * 2 }}>
-        <ShareDestinations destinations={destinations} disabled={share.disabled || !ready} />
+        <ShareDestinations destinations={destinations} disabled={share.disabled} />
       </View>
     </SharePreviewFrame>
   );
