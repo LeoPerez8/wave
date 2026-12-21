@@ -1,5 +1,5 @@
 import { useLocalisation } from "@/localisation/localisation";
-import { beatJoinPicture, type BeatLane } from "@wave/core";
+import { RADIUS, beatJoinPicture, type BeatLane } from "@wave/core";
 import { View } from "react-native";
 
 import { CELL } from "@/catalog/grid";
@@ -89,8 +89,9 @@ export function BeatJoinPicture({ offset }: { offset: number }) {
       <View className="flex-1 justify-between" style={lanes}>
         {band && (
           <View
-            className={`absolute rounded-sm ${picture.overlap ? "bg-secondary opacity-20" : "border border-dashed border-secondary"}`}
+            className={`absolute ${picture.overlap ? "bg-secondary opacity-20" : "border border-dashed border-secondary"}`}
             style={{
+              borderRadius: RADIUS.row,
               top: -CELL / 2,
               bottom: -CELL / 2,
               left: at(band.from, picture.span),
