@@ -1,6 +1,8 @@
 import {
   HEALTH_PROBLEMS,
+  PLAYLIST_PROBLEMS,
   formatNumber,
+  formatStorageSize,
   healthAllInOrder,
   healthBarPercent,
   healthContext,
@@ -16,9 +18,15 @@ import {
   type HealthRow,
   type HealthRunProgress,
   type LibraryHealth,
+  type PlaylistAction,
+  type PlaylistProblem,
+  type PlaylistRow,
+  playlistHealthCount,
+  playlistHealthRow,
+  videoSwapProgress,
 } from "@wave/core";
 import { useEffect, type ReactNode } from "react";
-import { ScrollView, View } from "react-native";
+import { ScrollView, View, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { CELL, grid } from "@/catalog/grid";
@@ -28,23 +36,40 @@ import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 import { router } from "@/lib/timingRouter";
 import { useScreenContent } from "@/lib/screenTiming";
+import { ensureEntrySwaps, useEntrySwaps } from "@/library/entrySwaps";
 import { cancelFixSongs, useHealthFixedCount, useFixSongsRun } from "@/library/findLyricsAndGenre";
 import {
+  cancelVideoSwap,
   ensureLibraryHealth,
   fixFromHealth,
   healthRunning,
   useHealthCount,
   useHealthOnline,
   useHealthView,
+  useVideoSwapRun,
 } from "@/library/libraryHealth";
+import {
+  downloadPlaylists,
+  ensurePlaylistHealth,
+  findOtherVersions,
+  searchEntriesAgain,
+  usePlaylistHealth,
+  type PlaylistHealthState,
+} from "@/library/playlistHealth";
 import { useLocalisation } from "@/localisation/localisation";
 import { Press } from "@/motion/Press";
 import {
   setLyricsAndGenreLookupsEnabled,
   useLyricsAndGenreLookupsEnabled,
 } from "@/settings/lyricsAndGenre";
+import { useYtMusicEnabled } from "@/settings/ytMusic";
 
-import { SECTION_GAP, SettingsEditorScreen, SettingsPageRow } from "./SettingsPage";
+import {
+  SECTION_GAP,
+  SettingsEditorScreen,
+  SettingsPageRow,
+  SettingsSectionHeading,
+} from "./SettingsPage";
 
 /** The count column: wide enough for "1.903" in Title 1, so the names line up. */
 const COUNT_WIDTH = CELL * 9;
@@ -52,14 +77,41 @@ const COUNT_WIDTH = CELL * 9;
 const ROW_HEIGHT = CELL * 9;
 /** The bar under the header line. */
 const BAR = 4;
+/**
+ * From this font scale a row's button goes under its name, so the count and the button don't
+ * squeeze the name until a word breaks ("Indispon/íveis" at font 2).
+ */
+const STACKED_FONT_SCALE = 1.5;
 
-/** Opens a problem's list (or the songs left as they are). */
-const openHealthList = (list: HealthProblem | "left"): void =>
-  router.push(`/settings/library-health/${list}`);
+/** A count row's frame: the count and name, with the button beside them, or under them at large text. */
+const useRowFrame = () => {
+  const { fontScale } = useWindowDimensions();
+  const stacked = fontScale >= STACKED_FONT_SCALE;
+  return {
+    row: stacked ? undefined : "flex-row items-center",
+    button: stacked ? { alignSelf: "flex-end" as const, paddingBottom: CELL } : undefined,
+  };
+};
+
+/** A Playlists row's list, by its route. */
+const PLAYLIST_LIST = {
+  notFound: "not-found",
+  unavailable: "unavailable",
+  repeated: "repeated",
+  onlineOnly: "online-only",
+} as const satisfies { readonly [P in PlaylistProblem]: string };
+
+/**
+ * Opens a problem's list (or the songs left as they are, a Playlists row's list, or the entries
+ * swapped on their own).
+ */
+const openHealthList = (
+  list: HealthProblem | "left" | "swapped" | (typeof PLAYLIST_LIST)[PlaylistProblem],
+): void => router.push(`/settings/library-health/${list}`);
 
 /**
  * What the rows need besides the counts, as the page and its lists share it: the network, Fix
- * Songs Online, and the page's run (its progress while it goes on).
+ * Songs Online, the page's run (its progress while it goes on) and Swap for the Original's.
  */
 export const useHealthContext = (
   health: LibraryHealth | null,
@@ -73,10 +125,14 @@ export const useHealthContext = (
   const online = useHealthOnline();
   const lookupsOn = useLyricsAndGenreLookupsEnabled();
   const fixing = useFixSongsRun();
+  const swap = useVideoSwapRun();
   const running = healthRunning(view, fixing);
+  const videoSwap = swap === null ? null : videoSwapProgress(swap);
   return {
     context:
-      health === null ? null : healthContext(view.run, health, { online, lookupsOn, running }),
+      health === null
+        ? null
+        : healthContext(view.run, health, { online, lookupsOn, running, videoSwap }),
     run: running && fixing.status === "running" ? fixing : null,
     online,
     lookupsOn,
@@ -85,8 +141,10 @@ export const useHealthContext = (
 
 /**
  * Settings › Library › Library Health: the share of the Library in order, then one row per
- * problem with its count, where the fix comes from and its button, then the songs left as they
- * are. The bottom button runs Fix Songs on every online problem at once, and cancels it.
+ * problem with its count, where the fix comes from and its button, then the Playlists section
+ * with its own counts, then the songs left as they are and the playlist entries swapped for the
+ * original on their own. The bottom button runs Fix Songs on every online problem at once, and
+ * cancels it; while Music Videos swaps, it cancels that.
  */
 export function LibraryHealthPage() {
   const { strings, language } = useLocalisation();
@@ -94,8 +152,14 @@ export function LibraryHealthPage() {
   const count = useHealthCount();
   const fixed = useHealthFixedCount();
   const insets = useSafeAreaInsets();
-  useEffect(() => ensureLibraryHealth(), []);
+  useEffect(() => {
+    ensureLibraryHealth();
+    ensurePlaylistHealth();
+    ensureEntrySwaps();
+  }, []);
   useScreenContent(true);
+  const swaps = useEntrySwaps();
+  const swapping = useVideoSwapRun() !== null;
 
   const health = count.status === "ready" ? count.health : null;
   const { context, run, online, lookupsOn } = useHealthContext(health);
@@ -150,18 +214,43 @@ export function LibraryHealthPage() {
             <Hairline />
           </View>
         )}
-        {left > 0 && (
+        <PlaylistsSection online={online} language={language} />
+        {(left > 0 || swaps.length > 0) && (
           <View style={{ marginTop: SECTION_GAP }}>
-            <Hairline />
-            <SettingsPageRow
-              title={h.left}
-              summary={h.leftCount(left)}
-              onPress={() => openHealthList("left")}
-            />
+            {left > 0 && (
+              <>
+                <Hairline />
+                <SettingsPageRow
+                  title={h.left}
+                  summary={h.leftCount(left)}
+                  onPress={() => openHealthList("left")}
+                />
+              </>
+            )}
+            {swaps.length > 0 && (
+              <>
+                <Hairline />
+                <SettingsPageRow
+                  title={h.swapped.title}
+                  summary={h.swapped.count(swaps.length)}
+                  onPress={() => openHealthList("swapped")}
+                />
+              </>
+            )}
           </View>
         )}
       </ScrollView>
-      {(run !== null || (health !== null && lookupsOn && toFix.length > 0)) && (
+      {swapping && (
+        <BottomAction bottom={insets.bottom}>
+          <TextButton
+            variant="pill"
+            className="items-center"
+            label={h.cancel}
+            onPress={cancelVideoSwap}
+          />
+        </BottomAction>
+      )}
+      {!swapping && (run !== null || (health !== null && lookupsOn && toFix.length > 0)) && (
         <BottomAction bottom={insets.bottom}>
           {run === null && (
             <Text variant="footnote" tone="secondary" className="mb-2">
@@ -233,51 +322,218 @@ function ProblemRow({
   const figure = count === null ? null : formatNumber(language, count);
   const action = row?.action ?? null;
   return (
+    <ProblemRowFrame
+      label={[h.problems[problem], figure, source].filter(Boolean).join(", ")}
+      disabled={count === null || zero}
+      onOpen={() => openHealthList(problem)}
+      figure={
+        figure === null ? (
+          <View style={{ width: CELL * 6 }}>
+            <SkeletonLine lineHeight={34} width="100%" />
+          </View>
+        ) : (
+          <Text variant="title1" tabular tone={zero ? "accent" : "foreground"}>
+            {figure}
+          </Text>
+        )
+      }
+      name={h.problems[problem]}
+      line={
+        source === null ? (
+          <SkeletonLine lineHeight={18} width="55%" />
+        ) : (
+          // A stopped run says so in the same neutral grey: ember stays for favorite and playing.
+          <Text variant="footnote" tone="secondary">
+            {source}
+          </Text>
+        )
+      }
+      button={
+        action === null
+          ? null
+          : {
+              label: h.actions[action],
+              disabled: row?.disabled === true,
+              onPress: () =>
+                action === "see" ? openHealthList(problem) : fixFromHealth([problem]),
+            }
+      }
+    />
+  );
+}
+
+/**
+ * The frame both sections' problem rows share: the count and the name over its line in one
+ * press that opens the list, and the row's own button beside it.
+ */
+function ProblemRowFrame({
+  label,
+  disabled,
+  onOpen,
+  figure,
+  name,
+  line,
+  button,
+}: {
+  label: string;
+  disabled: boolean;
+  onOpen: () => void;
+  figure: ReactNode;
+  name: string;
+  line: ReactNode;
+  button: { label: string; disabled: boolean; onPress: () => void } | null;
+}) {
+  const frame = useRowFrame();
+  return (
     <View>
       <Hairline />
-      <View className="flex-row items-center" style={{ minHeight: ROW_HEIGHT, gap: CELL }}>
+      <View className={frame.row} style={{ minHeight: ROW_HEIGHT, gap: CELL }}>
         <Press
-          className="flex-1 flex-row items-center"
+          className={
+            frame.row === undefined ? "flex-row items-center" : "flex-1 flex-row items-center"
+          }
           style={{ gap: CELL * 2, paddingVertical: CELL }}
           accessibilityRole="button"
-          accessibilityLabel={[h.problems[problem], figure, source].filter(Boolean).join(", ")}
-          disabled={count === null || zero}
-          onPress={() => openHealthList(problem)}
+          accessibilityLabel={label}
+          disabled={disabled}
+          onPress={onOpen}
           haptic="selection"
         >
-          <View style={{ minWidth: COUNT_WIDTH, alignItems: "flex-end" }}>
-            {figure === null ? (
-              <View style={{ width: CELL * 6 }}>
-                <SkeletonLine lineHeight={34} width="100%" />
-              </View>
-            ) : (
-              <Text variant="title1" tabular tone={zero ? "accent" : "foreground"}>
-                {figure}
-              </Text>
-            )}
-          </View>
+          <View style={{ minWidth: COUNT_WIDTH, alignItems: "flex-end" }}>{figure}</View>
           <View className="flex-1">
             <Text variant="body" weight={500}>
-              {h.problems[problem]}
+              {name}
             </Text>
-            {source === null ? (
-              <SkeletonLine lineHeight={18} width="55%" />
-            ) : (
-              // A stopped run says so in the same neutral grey: ember stays for favorite and playing.
-              <Text variant="footnote" tone="secondary">
-                {source}
-              </Text>
-            )}
+            {line}
           </View>
         </Press>
-        {action !== null && (
+        {button !== null && (
           <TextButton
-            label={h.actions[action]}
-            disabled={row?.disabled === true}
-            onPress={() => (action === "see" ? openHealthList(problem) : fixFromHealth([problem]))}
+            style={frame.button}
+            label={button.label}
+            disabled={button.disabled}
+            onPress={button.onPress}
           />
         )}
       </View>
     </View>
+  );
+}
+
+/**
+ * The Playlists section, under the Library's rows (and under the all-in-order sentence): what the
+ * playlists hold that doesn't play, plays twice or plays only online, from the count in memory.
+ * Its counts are its own; the share in order stays the Library's. Only Play Online comes last,
+ * in the secondary tone: it isn't a fault.
+ */
+function PlaylistsSection({
+  online,
+  language,
+}: {
+  online: boolean;
+  language: Parameters<typeof formatNumber>[0];
+}) {
+  const { strings } = useLocalisation();
+  const p = strings.libraryHealth.playlists;
+  const state = usePlaylistHealth();
+  const ytMusicOn = useYtMusicEnabled();
+  if (state.status !== "ready" || state.health.entries === 0) return null;
+  const { health } = state;
+  return (
+    <View style={{ marginTop: SECTION_GAP }}>
+      <SettingsSectionHeading>{p.title}</SettingsSectionHeading>
+      <Text variant="footnote" tone="secondary" style={{ marginBottom: CELL }}>
+        {p.line(health.entries, health.playlists)}
+      </Text>
+      {PLAYLIST_PROBLEMS.map((problem) => {
+        const count = playlistHealthCount(health, problem);
+        return (
+          <PlaylistProblemRow
+            key={problem}
+            problem={problem}
+            count={count}
+            row={playlistHealthRow(problem, count, { online, ytMusicOn })}
+            state={state}
+            language={language}
+          />
+        );
+      })}
+      <Hairline />
+    </View>
+  );
+}
+
+/** The count in memory, once read. */
+type PlaylistCount = Extract<PlaylistHealthState, { readonly status: "ready" }>;
+
+/** What a Playlists row's own button does, on the entries the row counts; See opens the list. */
+const PLAYLIST_ACTION: {
+  readonly [A in PlaylistAction]: ((count: PlaylistCount) => void) | null;
+} = {
+  searchAgain: ({ health }) => searchEntriesAgain(health.ids.notFound),
+  find: ({ health }) => findOtherVersions(health.ids.unavailable),
+  download: ({ onlineOnly }) => downloadPlaylists(onlineOnly.map((row) => row.playlistId)),
+  see: null,
+};
+
+/**
+ * A Playlists row: as a Library row, its count (the secondary tone for Only Play Online, the
+ * accent at zero), its name over its line, and its button. Tapping the count or the name opens
+ * the list.
+ */
+function PlaylistProblemRow({
+  problem,
+  count,
+  row,
+  state,
+  language,
+}: {
+  problem: PlaylistProblem;
+  count: number;
+  row: PlaylistRow;
+  state: PlaylistCount;
+  language: Parameters<typeof formatNumber>[0];
+}) {
+  const { strings } = useLocalisation();
+  const p = strings.libraryHealth.playlists;
+  const zero = count === 0;
+  const source =
+    row.source === "download"
+      ? p.sources.download(formatStorageSize(state.health.onlineOnlyBytes, language))
+      : p.sources[row.source];
+  const figure = formatNumber(language, count);
+  const open = () => openHealthList(PLAYLIST_LIST[problem]);
+  const action = row.action;
+  const act = action === null ? null : PLAYLIST_ACTION[action];
+  return (
+    <ProblemRowFrame
+      label={[p.problems[problem], figure, source].join(", ")}
+      disabled={zero}
+      onOpen={open}
+      figure={
+        <Text
+          variant="title1"
+          tabular
+          tone={zero ? "accent" : row.neutral ? "secondary" : "foreground"}
+        >
+          {figure}
+        </Text>
+      }
+      name={p.problems[problem]}
+      line={
+        <Text variant="footnote" tone="secondary">
+          {source}
+        </Text>
+      }
+      button={
+        action === null
+          ? null
+          : {
+              label: p.actions[action],
+              disabled: row.disabled,
+              onPress: () => (act === null ? open() : act(state)),
+            }
+      }
+    />
   );
 }

@@ -514,7 +514,9 @@ ordinary push included:
 - **Bounds** (Core's `collaborativeRow`): the playlist's name, an entry's `title`, `credit` and
   `album`, and the title, artists and album inside `ytSong` are cut to 300 characters; a cover
   in `ytSong` (`artworkUrl`) that isn't an https address on YouTube's or Google's image hosts
-  (`ytimg.com`, `googleusercontent.com`, `ggpht.com`) becomes `null`.
+  (`ytimg.com`, `googleusercontent.com`, `ggpht.com`) becomes `null`. The video a swapped
+  entry keeps for Undo (`ytSong.swappedFrom`) gets the same limits, and the app reads it within
+  them too.
 - **Size.** At most `maxCollaborativeSongs` live entries and `maxCollaborativeEntries` with
   the removed ones, as well as the owner's `maxPlaylistEntries`. A push past one is refused only
   when it raises that count, so a playlist already past it still takes moves and removals.

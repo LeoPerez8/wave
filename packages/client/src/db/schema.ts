@@ -129,6 +129,13 @@ export const tracks = sqliteTable(
     recordingKey: text("recording_key"),
     /** The YouTube video id of a song downloaded from YouTube Music; null for any other. */
     videoId: text("video_id"),
+    /**
+     * What kind of video [videoId] is (Core's `VideoType`): the song's audio track (`song`), an
+     * official music video (`omv`) or a user upload (`ugc`), as YouTube Music said when it was
+     * downloaded; `video` for a music video downloaded before Wave kept the kind, inferred once
+     * (`0092_video_type`, Core's `inferredTrackVideoType`). Null when nothing says. Never synced.
+     */
+    videoType: text("video_type", { enum: ["song", "omv", "ugc", "video"] }),
     folderId: integer("folder_id")
       .notNull()
       .references(() => folders.id),
@@ -1177,6 +1184,20 @@ export const lyricsMisses = sqliteTable("lyrics_misses", {
     .references(() => tracks.id, { onDelete: "cascade" }),
   /** When the search found nothing (ms since the epoch). */
   checkedAt: integer("checked_at").notNull(),
+});
+
+/**
+ * The last search for a music video's original (Core's `OriginalSearch`), by the video's id: a
+ * playlist entry's or a Library file's (`tracks.video_id`). [original] is the original found,
+ * stored as a playlist entry stores a song (Core's `writePlaylistYtSong`), and null for a miss,
+ * searched again 30 days after [searchedAt] (Core's `originalSearchDue`). Stays on this phone:
+ * an entry swapped for its original syncs, and each phone searches its own Library files.
+ */
+export const videoOriginals = sqliteTable("video_originals", {
+  videoId: text("video_id").primaryKey(),
+  /** When the search answered (ms since the epoch). */
+  searchedAt: integer("searched_at").notNull(),
+  original: text("original"),
 });
 
 /** Timestamp-free local lyrics text used to narrow Search candidates. Never synced. */

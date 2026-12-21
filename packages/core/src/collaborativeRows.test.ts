@@ -136,6 +136,40 @@ describe("collaborativeRow", () => {
     assert.equal(collaborativeRow("playlistEntries", unreadable), unreadable);
   });
 
+  test("bounds the video a swapped entry keeps for Undo as it bounds the song", () => {
+    const long = "x".repeat(COLLABORATIVE_TEXT_MAX_LENGTH + 50);
+    const cut = "x".repeat(COLLABORATIVE_TEXT_MAX_LENGTH);
+    const swapped = JSON.stringify({
+      ...(JSON.parse(ytSong()) as object),
+      swappedFrom: JSON.parse(
+        ytSong({
+          title: long,
+          artists: [long, "Bo"],
+          album: long,
+          artworkUrl: "https://example.com/a.jpg",
+        }),
+      ) as unknown,
+      swappedAt: 42,
+    });
+    const song = JSON.parse(
+      String(collaborativeRow("playlistEntries", entry({ ytSong: swapped })).ytSong),
+    ) as { swappedFrom: Record<string, unknown>; swappedAt: unknown };
+    assert.equal(song.swappedFrom.title, cut);
+    assert.deepEqual(song.swappedFrom.artists, [cut, "Bo"]);
+    assert.equal(song.swappedFrom.album, cut);
+    assert.equal(song.swappedFrom.artworkUrl, null);
+    assert.equal(song.swappedFrom.videoId, "vid-1");
+    assert.equal(song.swappedAt, 42);
+    const fits = entry({
+      ytSong: JSON.stringify({
+        ...(JSON.parse(ytSong()) as object),
+        swappedFrom: JSON.parse(ytSong()) as unknown,
+        swappedAt: 1,
+      }),
+    });
+    assert.equal(collaborativeRow("playlistEntries", fits), fits);
+  });
+
   test("bounds an unsearched entry's song too", () => {
     const stored = JSON.stringify({
       unsearched: true,

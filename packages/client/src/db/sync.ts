@@ -34,6 +34,18 @@ export const stamped = (table: { readonly changedAt: SQLiteColumn }, now: number
 });
 
 /**
+ * The stamp of a change this phone makes on its own, with nobody asking (an entry swapped for
+ * its original): just after the row's last change, whatever the time, so any change made by
+ * hand on any phone since that one, an Undo included, wins over it. Two phones making the
+ * same change on their own stamp it alike.
+ */
+export const stampedOnItsOwn = (table: { readonly changedAt: SQLiteColumn }) => ({
+  changedAt: sql<number>`${table.changedAt} + 1`,
+  phoneId: thisPhoneId(),
+  pushed: false,
+});
+
+/**
  * Records that this phone changed the synced preference [key] (its
  * key-value store key) at [now]. The value stays in the key-value store.
  */

@@ -13,6 +13,7 @@ import {
   scanPath,
   scanPathKey,
   type ScanFolder,
+  type VideoType,
 } from "@wave/core";
 import type { LibraryDatabase } from "@wave/client/db/database";
 import { desktopScanIndex } from "@wave/client/db/desktopScan";
@@ -458,7 +459,11 @@ export const createScanner = ({
      */
     importFile: async (
       path: string,
-      made: { readonly videoId: string | null; readonly fills: number | null } = {
+      made: {
+        readonly videoId: string | null;
+        readonly videoType?: VideoType | null;
+        readonly fills: number | null;
+      } = {
         videoId: null,
         fills: null,
       },
@@ -481,7 +486,9 @@ export const createScanner = ({
         [
           {
             ...track,
-            ...(made.videoId === null ? {} : { videoId: made.videoId }),
+            ...(made.videoId === null
+              ? {}
+              : { videoId: made.videoId, videoType: made.videoType ?? null }),
             ...(made.fills === null ? {} : { fills: made.fills }),
           },
         ],

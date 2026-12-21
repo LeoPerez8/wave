@@ -173,6 +173,19 @@ describe("leavingSongEntry", () => {
     });
   });
 
+  test("a music video keeps its kind, so its entry still swaps for the original", () => {
+    const entry = (videoType: "omv" | "ugc" | "video" | "song") =>
+      leavingSongEntry({ ...lucky, videoId: "lucky-video", videoType });
+    const kind = (videoType: "omv" | "ugc" | "video" | "song") => {
+      const left = entry(videoType);
+      return left.source === "stream" ? left.song.videoType : null;
+    };
+    assert.equal(kind("omv"), "MUSIC_VIDEO_TYPE_OMV");
+    assert.equal(kind("ugc"), "MUSIC_VIDEO_TYPE_UGC");
+    assert.equal(kind("video"), "MUSIC_VIDEO_TYPE_OMV");
+    assert.equal(kind("song"), "MUSIC_VIDEO_TYPE_ATV");
+  });
+
   test("the owner's own file becomes an unsearched entry with its title, artists, album and length", () => {
     assert.deepEqual(
       leavingSongEntry({

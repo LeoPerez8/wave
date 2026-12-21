@@ -7,6 +7,7 @@ import { View } from "react-native";
 import { Hairline } from "@/catalog/Hairline";
 import { SettingsSwitch } from "@/components/SettingsSwitch";
 import { useScanRoots, useScanStatus } from "@/library/hooks";
+import { ensureEntrySwaps } from "@/library/entrySwaps";
 import { ensureLibraryHealth, useHealthCount } from "@/library/libraryHealth";
 import { importBlackPlayerStats } from "@/library/importBlackPlayerStats";
 import { setSkipVoiceNotes, startRescan } from "@/library/runtime";
@@ -42,7 +43,11 @@ function BlackPlayerImport() {
 function LibraryHealthRow({ scanning }: { scanning: boolean }) {
   const { strings } = useLocalisation();
   const count = useHealthCount();
-  useEffect(() => ensureLibraryHealth(), []);
+  useEffect(() => {
+    ensureLibraryHealth();
+    // Swapped for You is in memory before the page opens, as its counts are.
+    ensureEntrySwaps();
+  }, []);
   return (
     <View style={{ marginTop: SECTION_GAP }}>
       <Hairline />
