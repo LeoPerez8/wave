@@ -41,7 +41,7 @@ test("offline albums show their note before restoration or settlement without op
   }
 });
 
-test("online tracks join after the local rows without moving a row already drawn", () => {
+test("release order fills missing numbers before and after download", () => {
   const tracks = [
     {
       id: 1,
@@ -49,7 +49,7 @@ test("online tracks join after the local rows without moving a row already drawn
       artist: "Justice",
       artists: ["Justice"],
       durationMs: 1000,
-      trackNumber: 2,
+      trackNumber: null,
     },
     {
       id: 2,
@@ -114,14 +114,26 @@ test("online tracks join after the local rows without moving a row already drawn
   };
   const options = {
     ...context,
-    tracks,
+    tracks: [tracks[1]!, tracks[0]!],
     settled: true,
     releasePage: () => ({ status: "loaded" as const, songs }),
   };
   const work = ytAlbumOpening(found, options);
   assert.deepEqual(
     work.view?.tracks?.map((row) => (row.source === "library" ? row.track.id : row.song.videoId)),
-    [1, 2, "first"],
+    ["first", 1, 2],
+  );
+  assert.deepEqual(
+    work.view?.tracks?.map((row) => row.number),
+    [1, 2, 3],
+  );
+  const downloaded = ytAlbumOpening(found, {
+    ...options,
+    tracks: [...options.tracks, { ...tracks[0]!, id: 3, title: "First", trackNumber: 1 }],
+  });
+  assert.deepEqual(
+    downloaded.view?.tracks?.map((row) => row.source === "library" && row.track.id),
+    [3, 1, 2],
   );
   assert.equal(ytAlbumOpening(found, { ...options, settled: false }).view?.tracks, null);
 });
