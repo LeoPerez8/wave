@@ -207,6 +207,25 @@ export const currentFavoriteIds = (): Promise<ReadonlySet<number>> =>
       return shown;
     });
 
+/** A video or recording key can resolve to a local file. Refresh rows before notifying lists. */
+const refreshTrackStars = async (): Promise<void> => {
+  const shown = await currentFavoriteIds();
+  favorites.update((state) => ({
+    ...state,
+    ids: shown,
+    loaded: true,
+    edits: state.edits + 1,
+    saved: state.saved + 1,
+  }));
+};
+
+const withoutFileStarsSaved = async (): Promise<void> => {
+  // A cold gesture must not load the whole Library. An outstanding first read retries on edits.
+  if (favorites.get().loaded) await refreshTrackStars().catch(() => {});
+  else if (loading !== null) favorites.update((state) => ({ ...state, edits: state.edits + 1 }));
+  publishLibraryChange({ kind: "favorites" });
+};
+
 /**
  * Reads the stars and the favorites without a file again after they changed
  * outside this phone's own toggles (the Wave account sent some, songs left
@@ -215,17 +234,8 @@ export const currentFavoriteIds = (): Promise<ReadonlySet<number>> =>
  */
 export const reloadFavorites = (): void => {
   void readFavoritesWithoutFile();
-  void currentFavoriteIds()
-    .then((shown) => {
-      favorites.update((state) => ({
-        ...state,
-        ids: shown,
-        loaded: true,
-        edits: state.edits + 1,
-        saved: state.saved + 1,
-      }));
-      publishLibraryChange({ kind: "favorites" });
-    })
+  void refreshTrackStars()
+    .then(() => publishLibraryChange({ kind: "favorites" }))
     .catch(() => {});
   // The account may have sent favorites without a file too.
   if (favoritesWithoutFile.get().loaded) void readFavoritesWithoutFile();
@@ -331,7 +341,7 @@ export const setFavoritesWithoutFile = (
         ),
       )
       // Lists over favorites (Library › Favorites) read what the store now holds.
-      .then(() => publishLibraryChange({ kind: "favorites" }))
+      .then(withoutFileStarsSaved)
       // The store holds what was asked; on failure, its stars as they are show again.
       .catch(readFavoritesWithoutFile)
   );
@@ -349,7 +359,7 @@ export const unstarFavoritesWithoutFile = (ids: readonly string[]): Promise<void
     : appRuntime
         // oxlint-disable-next-line react/rules-of-hooks -- Effect Service.use resolves a service; it is not a React Hook.
         .runPromise(LibraryStore.use((store) => store.removeFavoritesWithoutFile(ids)))
-        .then(() => publishLibraryChange({ kind: "favorites" }));
+        .then(withoutFileStarsSaved);
 
 /** The videos of the favorites without a file as held now, unfollowed: none before they're read. */
 export const withoutFileVideosNow = (): ReadonlySet<string> => favoritesWithoutFile.get().videos;

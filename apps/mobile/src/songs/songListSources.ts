@@ -1,5 +1,11 @@
-import { canFixSong, type ActionItem, type SongListRowSource, type SongRowState } from "@wave/core";
-import type { SongRow, SongSummary } from "@wave/client";
+import {
+  canFixSong,
+  type ActionItem,
+  type FavoriteEntry,
+  type SongListRowSource,
+  type SongRowState,
+} from "@wave/core";
+import type { FavoriteRow, SongRow, SongSummary } from "@wave/client";
 
 export interface SongListEntry {
   readonly source: SongListRowSource;
@@ -51,3 +57,36 @@ export const songsListEntry = (id: number, song: SongSummary | undefined): SongL
           fixable: song.fixable,
         },
       };
+
+/**
+ * A favorite's row: a Library song as the Library shows it (missing songs
+ * dimmed, as ever), one without a file as a playlist's YT Music entry
+ * (streamed; dimmed and still while it can't play: YT Music off, offline),
+ * an unsearched one as any song, an unavailable one dimmed.
+ */
+export const favoriteRow = (entry: FavoriteEntry<FavoriteRow>): SongListEntry => {
+  switch (entry.source) {
+    case "library":
+      return librarySongEntry(entry.track, SINGLE_KIND_SONG_CARD);
+    case "stream":
+      return {
+        source: { kind: "ytMusic", song: entry.song },
+        state: SINGLE_KIND_SONG_CARD,
+        facts: { streamed: true, favorite: true },
+        gated: true,
+      };
+    case "unsearched":
+      return {
+        source: { kind: "unsearched", song: entry.song },
+        state: SINGLE_KIND_SONG_CARD,
+        facts: {
+          streamed: true,
+          unsearched: true,
+          artistNames: entry.song.artists,
+          favorite: true,
+        },
+      };
+    case "unavailable":
+      return { source: { kind: "unavailable", song: entry.song }, state: SINGLE_KIND_SONG_CARD };
+  }
+};
