@@ -17,6 +17,28 @@ class BeatMeterTest {
     return pcm
   }
 
+  @Test fun oneLongPcmPassKeepsOnlyTheFirstAndLastWindowInPlayerTime() {
+    val edges = WholeEdges(true, true)
+    edges.correction = -11.0
+    val block = ByteBuffer.allocate(8000 * 37 * 2).order(ByteOrder.LITTLE_ENDIAN)
+    for (i in 0 until 12) {
+      for (sample in 0 until 80) {
+        block.putShort(((250 + i * 400) * 8 + sample) * 2, 22000)
+        block.putShort(((29000 + i * 500) * 8 + sample) * 2, 22000)
+      }
+    }
+    edges.add(block, PcmEncoding.PCM_16BIT, 8000, 1)
+    assertEquals(0, block.position())
+    assertEquals(239.0, edges.head()!!.beatMs!!, 2.0)
+    assertEquals(400.0, edges.head()!!.periodMs!!, 2.0)
+    assertEquals(34489.0, edges.tail()!!.beatMs!!, 2.0)
+    assertEquals(500.0, edges.tail()!!.periodMs!!, 2.0)
+    val short = WholeEdges(false, true)
+    short.add(signal(List(9) { 500 }), PcmEncoding.PCM_16BIT, 8000, 1)
+    assertNull(short.head())
+    assertEquals(4250.0, short.tail()!!.beatMs!!, 2.0)
+  }
+
   @Test fun trimsQuietEndsAndMeasuresNearEachEdge() {
     for (gap in listOf(400, 500, 625)) {
       val meter = BeatMeter(8000, 1)
