@@ -130,9 +130,23 @@ test("Health retries a miss once and counts a successful file once across runs",
   };
   t.mock.method(globalThis, "fetch", async (url: string) => {
     hosts.push(new URL(url).hostname);
-    return Response.json({ results: [hit] });
+    return Response.json({
+      results: [
+        { ...hit, collectionName: korn.album, trackNumber: 1, discNumber: 2 },
+        {
+          ...hit,
+          trackId: 4,
+          collectionName: "Compilation",
+          trackNumber: 1,
+          discNumber: 2,
+          primaryGenreName: "Rock",
+        },
+      ],
+    });
   });
-  const recent = await Effect.runPromise(lookUpLyricsAndGenre(korn, { ...korn, year: 2021 }, true));
+  const recent = await Effect.runPromise(
+    lookUpLyricsAndGenre(korn, { ...korn, year: 2021, discNumber: 2 }, true),
+  );
   assert.equal(recent.genre, "Metal");
   assert.deepEqual(hosts, ["itunes.apple.com"]);
   for (const album of ["Album", "Album (Deluxe)", null]) {

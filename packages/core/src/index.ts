@@ -2973,6 +2973,7 @@ export {
   appleSearchUrl,
   appleStrictGenreNames,
   healthAppleGenre,
+  healthAppleGenreDecision,
 } from "./appleGenreSearch.ts";
 export type { AppleGenreFinding, AppleSearchQuery, AppleSearchTrack } from "./appleGenreSearch.ts";
 export {
