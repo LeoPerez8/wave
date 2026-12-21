@@ -268,3 +268,149 @@ test("Health keeps single-letter guests and rejects the wrong video edition", as
     null,
   );
 });
+test("Health can use a verified credit variant for genre alone", async () => {
+  const has = {
+    hasLyrics: true,
+    genre: null,
+    trackNumber: null,
+    year: null,
+    explicit: "unknown",
+  } as const;
+  for (const [artist, credit, title, trackTitle, album, release, ok] of [
+    [
+      "Korn",
+      "Ko\u042fn",
+      "Freak on a Leash",
+      "Freak On a Leash",
+      "Follow the Leader",
+      "Follow the Leader",
+      true,
+    ],
+    ["WannaOne", "WANNA ONE", "Boomerang", "BOOMERANG", "Record", "Record", true],
+    [
+      "NCT",
+      "NCT U",
+      "Baby Dont Stop",
+      "Baby Don\u2019t Stop",
+      "NCT 2018 EMPATHY",
+      "NCT 2018 EMPATHY",
+      true,
+    ],
+    [
+      "NCT",
+      "NCT 2018",
+      "Black on Black",
+      "Black on Black",
+      "NCT 2018 EMPATHY",
+      "NCT 2018 EMPATHY",
+      true,
+    ],
+    ["NCT", "NCT U", "Baby Dont Stop", "Baby Don\u2019t Stop", "Other", "NCT 2018 EMPATHY", false],
+    ["Korn", "Ko\u042fn", "Freak on a Leash", "Freak on a Leash (Live)", "Album", "Album", false],
+    ["Billie Eilish", "Chase & Status", "Blind Faith", "Blind Faith", "Album", "Album", false],
+    ["Tame Impala", "Tame Impala", "Dracula", "Dracula (with JENNIE)", "Dracula", "Dracula", false],
+    [
+      "The Chainsmokers",
+      "The Chainsmokers",
+      "Closer",
+      "Closer (R3hab Remix)",
+      "Closer",
+      "Closer",
+      false,
+    ],
+  ] as const) {
+    const io = pages([
+      {
+        ...deezerTrack(8, trackTitle, 80),
+        artist: { name: credit },
+        album: { id: 80, title: release, cover_xl: "wrong" },
+      },
+    ]);
+    const found = await createLookups(io.fetch).findDeezerTags(
+      { ...song, title, artist, album },
+      has,
+      new AbortController().signal,
+      "fallback",
+    );
+    assert.equal(found?.genre ?? null, ok ? "MPB" : null, title);
+    assert.equal(found?.coverUrl, undefined);
+    assert.equal(found?.explicit ?? "unknown", "unknown");
+  }
+});
+test("Health asks for the track credits before taking a collaboration's genre", async () => {
+  const has = {
+    hasLyrics: true,
+    genre: null,
+    trackNumber: 1,
+    year: 2000,
+    explicit: "clean",
+  } as const;
+  for (const guest of ["Halsey", "Someone Else"]) {
+    const track = {
+      ...deezerTrack(8, "Closer", 80),
+      artist: { name: "The Chainsmokers" },
+      duration: 249,
+    };
+    const io = answering({
+      "api.deezer.com/search/track": { data: [track] },
+      "api.deezer.com/track/8": { ...track, contributors: [track.artist, { name: guest }] },
+      "api.deezer.com/album/80": { id: 80, genres: { data: [{ name: "Dance" }] } },
+    });
+    const found = await createLookups(io.fetch).findDeezerTags(
+      { artist: "The Chainsmokers & Halsey", title: "Closer", durationMs: 249000, album: "Closer" },
+      has,
+      new AbortController().signal,
+      "fallback",
+    );
+    assert.equal(found?.genre ?? null, guest === "Halsey" ? "Dance" : null);
+    assert.equal(io.asked.length, guest === "Halsey" ? 3 : 2);
+  }
+});
+
+test("a second release can supply only genre and its failure preserves the first match", async () => {
+  for (const online of [true, false]) {
+    const io = answering({
+      "api.deezer.com/search/track": {
+        data: [
+          deezerTrack(1, song.title, 80),
+          { ...deezerTrack(2, song.title, 81), album: { id: 81, title: "Compilation" } },
+        ],
+      },
+      "api.deezer.com/album/80": { id: 80, release_date: "1974-01-01" },
+      ...(online
+        ? {
+            "api.deezer.com/album/81": {
+              id: 81,
+              release_date: "2024-01-01",
+              genres: { data: [{ name: "MPB" }] },
+            },
+          }
+        : {}),
+    });
+    const found = await createLookups(io.fetch).findDeezerTags(
+      song,
+      { hasLyrics: true, genre: null, year: null, trackNumber: 1, explicit: "clean" },
+      new AbortController().signal,
+      "fallback",
+    );
+    assert.equal(found?.genre, online ? "MPB" : null);
+    assert.equal(found?.year, 1974);
+  }
+});
+
+test("Health skips geographic labels before writing a genre", async () => {
+  const io = answering({
+    "api.deezer.com/search/track": { data: [deezerTrack(1, song.title, 80)] },
+    "api.deezer.com/album/80": {
+      id: 80,
+      genres: { data: [{ name: "M\u00fasica asi\u00e1tica" }, { name: "K-Pop" }, { name: "Pop" }] },
+    },
+  });
+  const found = await createLookups(io.fetch).findDeezerTags(
+    song,
+    { hasLyrics: true, genre: null, year: 2000, trackNumber: 1, explicit: "clean" },
+    new AbortController().signal,
+    "health",
+  );
+  assert.equal(found?.genre, "K-Pop");
+});

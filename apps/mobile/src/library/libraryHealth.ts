@@ -17,6 +17,7 @@ import {
   duplicatesToTrash,
   duplicateMerge,
   healthAfterChange,
+  healthCount,
   healthFixStarted,
   healthPatch,
   healthRunEnded,
@@ -366,6 +367,17 @@ export const countLibraryHealth = (cause: HealthCountCause = "asked"): Promise<v
           `Counted ${files.length} songs after ${cause} in ${roundedMs(totalMs)} ms: index read ${roundedMs(readMs)} ms, counting ${roundedMs(spent.countingMs)} ms on JS, rows ${roundedMs(totalMs - readMs - spent.countingMs)} ms`,
         );
         if (countState.get() === from) {
+          if (next.status === "ready" && cause === "Fix Songs run") {
+            // not UI text: aggregate gaps after a repair, without song identifiers
+            appLog(
+              "info",
+              TAG,
+              "Remaining gaps: " +
+                HEALTH_PROBLEMS.map(
+                  (problem) => problem + "=" + healthCount(next.health, problem),
+                ).join(", "),
+            );
+          }
           countState.set(next);
           counted = true;
         } else countAgain = true;
