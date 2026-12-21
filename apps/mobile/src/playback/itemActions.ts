@@ -33,6 +33,8 @@ import { router } from "@/lib/timingRouter";
 import { useMemo } from "react";
 
 import { followArtistLink, followStreamedArtistLink } from "@/library/ArtistChoice";
+import { followMenuPress } from "@/library/FollowButton";
+import { useFollow } from "@/library/follows";
 import { confirmDeleteSongs, confirmRemoveSongs } from "@/library/deleteSongs";
 import type { LinkRows } from "@wave/client/db/links";
 import { songHasFile, type ArtistRow, type SongRow } from "@wave/client";
@@ -357,10 +359,14 @@ function usePlan(
     disliked,
   );
   const facts = playlistCollaborationFacts(target, markedFacts, collaborations);
+  // One artist's menu reads Follow or Following (Core's `artistMenu`), as the follow store says.
+  const [onlyArtist] =
+    target.kind === "artist" && target.items.length === 1 && surface === "menu" ? target.items : [];
+  const followed = useFollow(onlyArtist?.name ?? "") !== null && onlyArtist !== undefined;
   const planned = itemActions({
     kind: target.kind,
     ytMusic,
-    items: facts.map((item, index) =>
+    items: (followed ? facts.map((item) => ({ ...item, followed })) : facts).map((item, index) =>
       item.missing === true
         ? { ...item, download }
         : target.kind === "album"
@@ -970,6 +976,7 @@ export const itemActionPress = ({
     });
 
   const playlist = target.kind === "playlist" ? target.items[0] : undefined;
+  const artist = target.kind === "artist" ? target.items[0] : undefined;
   const addTitle =
     surface === "menu"
       ? (targetHeading(target, undefined)?.title ?? targetCount(target))
@@ -1039,6 +1046,10 @@ export const itemActionPress = ({
           follow: (artists) => followArtistLink(artists, links.artist),
           followStreamed: followStreamedArtistLink,
         });
+      case "follow":
+      case "following":
+        // The follow card, where following is set or changed: the menu closes first.
+        return () => artist !== undefined && followMenuPress(artist, finish);
       case "renamePlaylist":
         return run(() => playlist !== undefined && void renamePlaylistFlow(playlist));
       case "changeImage":

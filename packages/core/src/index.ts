@@ -3148,6 +3148,13 @@ export type {
 export { collectionFixable, isCollectionKind } from "./itemActions.ts";
 export { downloadSlot, orderMenuEntries, settleSlot } from "./collectionMenu.ts";
 export { albumMenu } from "./albumMenu.ts";
+export { artistMenu } from "./artistMenu.ts";
+export type {
+  ArtistMenuAction,
+  ArtistMenuEntry,
+  ArtistMenuFacts,
+  ArtistMenuSource,
+} from "./artistMenu.ts";
 export type {
   AlbumMenuAction,
   AlbumMenuEntry,

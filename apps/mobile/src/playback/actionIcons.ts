@@ -38,6 +38,7 @@ import IconTicket from "@tabler/icons-react-native/IconTicket";
 import IconTrash from "@tabler/icons-react-native/IconTrash";
 import IconTrashX from "@tabler/icons-react-native/IconTrashX";
 import IconUser from "@tabler/icons-react-native/IconUser";
+import IconUserCheck from "@tabler/icons-react-native/IconUserCheck";
 import IconUserPlus from "@tabler/icons-react-native/IconUserPlus";
 import IconUsers from "@tabler/icons-react-native/IconUsers";
 import IconUsersGroup from "@tabler/icons-react-native/IconUsersGroup";
@@ -133,6 +134,7 @@ export const ACTION_ICONS: { readonly [A in MenuAction]: ActionIcon } = {
   clearRecognized: IconTrash,
   graveyard: IconTrash,
   follow: IconUserPlus,
+  following: IconUserCheck,
   openTickets: IconTicket,
   pauseDownloads: IconPlayerPause,
   resumeDownloads: IconPlayerPlay,

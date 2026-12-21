@@ -7,6 +7,7 @@
  */
 
 import { albumMenu, type AlbumMenuEntry } from "./albumMenu.ts";
+import { artistMenu } from "./artistMenu.ts";
 import { en } from "./catalogueEn.ts";
 import { catalogueOf, type AppLanguage } from "./localisation.ts";
 import {
@@ -111,6 +112,8 @@ export interface ActionItem {
    * paused Resume Downloads (`albumMenu`).
    */
   readonly downloads?: "running" | "paused" | undefined;
+  /** An artist the account follows: its menu's Follow reads Following (`artistMenu`). */
+  readonly followed?: boolean | undefined;
   /**
    * A collection's songs (an album's, artist's, playlist's or genre's), each
    * as a song's facts: Fix Songs runs on those that are files missing
@@ -186,6 +189,8 @@ export type ItemAction =
   | "removeFromQueue"
   | "goToAlbum"
   | "goToArtist"
+  | "follow"
+  | "following"
   | "renamePlaylist"
   | "changeImage"
   | "adjustImage"
@@ -429,19 +434,27 @@ export const itemActions = <A extends LibraryArtistRef = LibraryArtistRef>(
   if (items.length === 0) return [];
   const surface = subject.surface ?? "menu";
   // One album's menu is the one every album has, whatever its source (`albumMenu`).
-  const [album] = items;
-  if (kind === "album" && surface === "menu" && items.length === 1 && album !== undefined)
+  const [one] = items;
+  if (kind === "album" && surface === "menu" && items.length === 1 && one !== undefined)
     return albumMenu({
       source: {
         kind: "library",
-        missingSongs: album.missingSongs ?? [],
+        missingSongs: one.missingSongs ?? [],
         fixSongs: collectionOffersFixSongs(subject),
       },
-      downloads: album.downloads,
-      artists: artistLink(album.artistIds ?? [], here),
+      downloads: one.downloads,
+      artists: artistLink(one.artistIds ?? [], here),
       ytMusic: subject.ytMusic !== false,
       selectable: subject.selectable,
     }).flatMap((entry) => libraryAlbumEntry<A>(entry));
+  // One artist's menu is the one every artist has, whatever its source (`artistMenu`).
+  if (kind === "artist" && surface === "menu" && items.length === 1 && one !== undefined)
+    return artistMenu({
+      source: { kind: "library", fixSongs: collectionOffersFixSongs(subject) },
+      followed: one.followed === true,
+      ytMusic: subject.ytMusic !== false,
+      selectable: subject.selectable,
+    });
   const playingMenu =
     subject.playing === true && surface === "menu" && kind === "track" && items.length === 1;
   // Missing songs have no file: they don't play, and there's none to delete or write to.

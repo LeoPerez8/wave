@@ -18,6 +18,9 @@ export const itemActionsEn = {
     removeFromQueue: "Remove from Queue",
     goToAlbum: "Go to Album",
     goToArtist: "Go to Artist",
+    // An artist's menu (`artistMenu`): opens the follow card; Following once followed.
+    follow: "Follow",
+    following: "Following",
     renamePlaylist: "Rename Playlist",
     changeImage: "Change Image",
     adjustImage: "Adjust Image",
