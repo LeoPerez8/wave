@@ -86,6 +86,18 @@ const entry = (trackId: string, key = `k${trackId}`): QueueEntry => ({
 beforeEach(() => learnQueueTracks([], { forgetOthers: true }));
 
 describe("queue tracks", () => {
+  test("numbered Library tracks carry disc identity even outside an album queue", () => {
+    assert.deepEqual(toQueueTrack({ ...song(7), trackNumber: 4, discNumber: 2 }).discTrack, {
+      albumId: 7,
+      discNumber: 2,
+      trackNumber: 4,
+    });
+    assert.equal(
+      toQueueTrack({ ...song(7), albumless: "song", trackNumber: 4 }).discTrack,
+      undefined,
+    );
+  });
+
   test("a queued song carries its thumbnail for the queue rows", () => {
     assert.deepEqual(toQueueTrack(song(7)), {
       id: "7",

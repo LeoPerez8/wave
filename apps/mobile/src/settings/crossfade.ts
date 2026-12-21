@@ -3,6 +3,8 @@ import { crossfadeDuration, readCrossfade, snapCrossfade } from "@wave/core";
 import { persistedSetting } from "@/lib/persistedSetting";
 import { WavePlayer } from "@/native/wavePlayer";
 
+import { applySmartCrossfade, smartOverlapMs } from "./smartCrossfade";
+
 export { CROSSFADE } from "@wave/core";
 
 /**
@@ -28,12 +30,13 @@ const crossfade = persistedSetting<number>({
 
 /** Hands the playback service the stored crossfade at start (headless Auto too). */
 export const applyCrossfade = (): void => {
+  applySmartCrossfade();
   crossfade.get();
 };
 
 export const useCrossfadeSeconds = crossfade.useValue;
 
 /** The overlap songs ending on their own get now, in ms (Core's `crossfadeDuration`); 0 is off. */
-export const crossfadeMs = (): number => crossfadeDuration(crossfade.get());
+export const crossfadeMs = (): number => smartOverlapMs() ?? crossfadeDuration(crossfade.get());
 
 export const setCrossfadeSeconds = (value: number): void => crossfade.set(snapCrossfade(value));

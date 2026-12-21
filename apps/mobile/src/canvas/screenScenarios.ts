@@ -747,6 +747,32 @@ export const SCREEN_SCENARIOS: readonly CanvasScenario[] = [
       `Settings' ${route.slice("/settings/".length)} page.`,
     ),
   ),
+  ...(
+    [
+      [
+        "settings-playback-smart-off",
+        "Playback with Smart Crossfade off: the seconds slider.",
+        false,
+        0,
+      ],
+      [
+        "settings-playback-beats-early",
+        "Playback's beats slider 2 beats early: the overlap.",
+        true,
+        -2,
+      ],
+      ["settings-playback-beats-late", "Playback's beats slider 2 beats late: the pause.", true, 2],
+    ] as const
+  ).map(([name, shows, smart, beats]) => ({
+    ...screen(name, "/settings/playback", shows),
+    open: async () => {
+      const { setBeatOffset, setSmartCrossfade } = await import("@/settings/smartCrossfade");
+      const { setCrossfadeSeconds } = await import("@/settings/crossfade");
+      setSmartCrossfade(smart);
+      setBeatOffset(beats);
+      if (!smart) setCrossfadeSeconds(6);
+    },
+  })),
   ...["left", "right"].map((side) =>
     screen(
       `settings-swipe-actions-${side}`,

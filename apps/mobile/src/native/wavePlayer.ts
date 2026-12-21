@@ -20,6 +20,9 @@ export interface PlayerItem {
   readonly title: string;
   readonly artist: string;
   readonly album: string | null;
+  readonly albumId?: number;
+  readonly discNumber?: number | null;
+  readonly trackNumber?: number | null;
   /**
    * Full-size artwork file for the notification and lock screen; for a YT
    * Music song whose cover isn't cached, its address.
@@ -200,6 +203,7 @@ declare class WavePlayerModule extends NativeModule<WavePlayerEvents> {
    * `crossfadeDuration`; 0 is off). Kept natively, so the service fades while
    * JS is suspended too.
    */
+  setSmartCrossfade(enabled: boolean, beats: number): Promise<void>;
   setCrossfadeDuration(durationMs: number): Promise<void>;
   /**
    * How much streamed audio to keep loaded ahead, in ms (Core's

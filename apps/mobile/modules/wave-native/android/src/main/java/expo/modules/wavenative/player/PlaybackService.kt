@@ -104,12 +104,14 @@ class PlaybackService : MediaLibraryService() {
       override fun nowMs() = System.currentTimeMillis()
 
       override fun pause() {
+        cancelSmartPause()
         cancelReconnect()
         PauseLog.causes.note("the sleep timer", SystemClock.elapsedRealtime())
         exoPlayer?.pause()
       }
 
       override fun setPauseAtEndOfItems(enabled: Boolean) {
+        if (enabled) cancelSmartPause()
         exoPlayer?.pauseAtEndOfMediaItems = enabled
       }
 
@@ -135,7 +137,7 @@ class PlaybackService : MediaLibraryService() {
     override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
       noteLoading()
       if (!playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM) {
-        sleepTimer.onPausedAtEndOfItem()
+        if (smartPauseArmed) crossfade.pausedAtEnd() else sleepTimer.onPausedAtEndOfItem()
       }
     }
 
@@ -200,6 +202,7 @@ class PlaybackService : MediaLibraryService() {
       val player = exoPlayer ?: return
       val now = SystemClock.elapsedRealtime()
       val by = PauseLog.causes.take(now)
+      if (!playWhenReady && crossfade.inPause) return
       if (!playWhenReady) {
         pausedAtMs = now
         WaveLog.i(PauseLog.LOG_TAG, PauseLog.pausedLine(reason, by, songOf(player)))
@@ -591,6 +594,13 @@ class PlaybackService : MediaLibraryService() {
    */
   private var secondPlayer: ExoPlayer? = null
 
+  private var smartPauseArmed = false
+
+  private fun cancelSmartPause() {
+    crossfade.cancelPause()
+    scheduleCrossfade()
+  }
+
   private val crossfade = Crossfade(
     object : CrossfadeHost {
       // Whichever player is the session's: a handoff changes it.
@@ -615,8 +625,26 @@ class PlaybackService : MediaLibraryService() {
           val player = exoPlayer ?: return false
           val next = player.nextMediaItemIndex
           // An end-of-song sleep timer pauses there, with nothing of the next song.
-          return player.repeatMode != Player.REPEAT_MODE_ONE && !player.pauseAtEndOfMediaItems &&
+          return player.repeatMode != Player.REPEAT_MODE_ONE && sleepTimer.mode != SleepTimerMode.EndOfTrack &&
             next != C.INDEX_UNSET && next != player.currentMediaItemIndex
+        }
+
+      override val currentDisc: DiscTrack?
+        get() = exoPlayer?.currentMediaItem?.let(PlayerMediaItems::discOf)
+
+      override val nextDisc: DiscTrack?
+        get() {
+          val player = exoPlayer ?: return null
+          val next = player.nextMediaItemIndex
+          return if (next == C.INDEX_UNSET) null else PlayerMediaItems.discOf(player.getMediaItemAt(next))
+        }
+
+      override var pauseAtEnd: Boolean
+        get() = smartPauseArmed
+        set(value) {
+          if (value == smartPauseArmed) return
+          smartPauseArmed = value
+          exoPlayer?.pauseAtEndOfMediaItems = value || sleepTimer.mode == SleepTimerMode.EndOfTrack
         }
 
       override val currentKey: String?
@@ -715,6 +743,14 @@ class PlaybackService : MediaLibraryService() {
    * reported before the next tick.
    */
   private val crossfadeListener = object : Player.Listener {
+    override fun onRepeatModeChanged(repeatMode: Int) {
+      scheduleCrossfade()
+    }
+
+    override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) {
+      if (reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) scheduleCrossfade()
+    }
+
     @OptIn(UnstableApi::class)
     override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
       // The song after this one is preloaded only once this one nears its overlap; a queue sync
@@ -776,6 +812,10 @@ class PlaybackService : MediaLibraryService() {
     val player = buildPlayer()
     takeSession(player, from = null)
     StreamReconnectLink.onOwnerCommand = { moving ->
+      if (crossfade.inPause) {
+        cancelSmartPause()
+        if (moving) exoPlayer?.play()
+      }
       if (!moving) pausedOnStreamFailure = false
       cancelReconnect()
     }
@@ -792,8 +832,10 @@ class PlaybackService : MediaLibraryService() {
     }
     CrossfadeLink.init(this)
     crossfade.overlapMs = CrossfadeLink.overlapMs
+    crossfade.smartBeats = CrossfadeLink.smartBeats
     CrossfadeLink.onOverlapChanged = { overlapMs ->
       crossfade.overlapMs = overlapMs
+      crossfade.smartBeats = CrossfadeLink.smartBeats
       scheduleCrossfade()
     }
     NotificationAccent.init(this)
@@ -1344,7 +1386,7 @@ class PlaybackService : MediaLibraryService() {
         ResumeStore.load(),
         { snapshot ->
           val resumption = PlaybackResumption.plan(snapshot, byAuto) {
-            PlayerMediaItems.build(it.id, it.path, it.title, it.artist, it.album, it.artworkPath)
+            PlayerMediaItems.build(it.id, it.path, it.title, it.artist, it.album, it.artworkPath, it.disc)
           } ?: throw UnsupportedOperationException("Nothing to resume")
           if (isForPlayback) {
             mediaSession.player.repeatMode = resumption.repeatMode

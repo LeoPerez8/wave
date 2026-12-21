@@ -52,6 +52,7 @@ export interface QueueTrack {
    */
   readonly artists?: readonly string[];
   readonly album: string | null;
+  readonly discTrack?: import("@wave/core").DiscTrack;
   readonly artworkPath: string | null;
   /** Small artwork for the queue rows. */
   readonly thumbPath: string | null;
@@ -100,6 +101,15 @@ export const toQueueTrack = (song: PlayableSongRow): QueueTrack => ({
   artist: song.artist,
   durationMs: song.durationMs,
   album: song.album,
+  ...(song.albumless || song.trackNumber == null
+    ? {}
+    : {
+        discTrack: {
+          albumId: song.albumId,
+          discNumber: song.discNumber,
+          trackNumber: song.trackNumber,
+        },
+      }),
   artworkPath: song.artworkPath,
   thumbPath: song.thumbPath,
   explicit: isExplicit(song.explicit),

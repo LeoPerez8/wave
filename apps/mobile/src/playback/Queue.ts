@@ -277,7 +277,16 @@ const itemFor = (entry: QueueEntry, gain: PlayerGain): Effect.Effect<PlayerItem,
     );
   }
   const { path, title, artist, album, artworkPath } = track;
-  return Effect.succeed({ id: entry.key, path, title, artist, album, artworkPath, ...gain });
+  return Effect.succeed({
+    id: entry.key,
+    path,
+    title,
+    artist,
+    album,
+    artworkPath,
+    ...track.discTrack,
+    ...gain,
+  });
 };
 
 /**
