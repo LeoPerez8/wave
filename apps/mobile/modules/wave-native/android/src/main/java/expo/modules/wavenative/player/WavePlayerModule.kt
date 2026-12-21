@@ -32,6 +32,9 @@ class PlayerItem : Record {
   @Field val title: String = ""
   @Field val artist: String = ""
   @Field val album: String? = null
+  @Field val albumId: Int? = null
+  @Field val trackNumber: Int? = null
+  @Field val discNumber: Int? = null
   @Field val artworkPath: String? = null
 
   /** A Library song's Normalize Volume gain (Core's `knownGain`); null without a value. */
@@ -237,10 +240,15 @@ class WavePlayerModule : Module() {
     }
 
     /**
-     * The overlap for songs ending on their own, in ms (Core's
-     * `crossfadeDuration`; 0 is off). Kept natively, so the service fades
-     * without JS too.
+     * Both transition settings survive a cold media session without JS.
+     * The seconds value only applies while Smart Crossfade is off.
      */
+    AsyncFunction("setSmartCrossfade") { enabled: Boolean, beats: Int, promise: Promise ->
+      CrossfadeLink.init(context)
+      CrossfadeLink.setSmart(enabled, beats)
+      promise.resolve(null)
+    }.runOnQueue(Queues.MAIN)
+
     AsyncFunction("setCrossfadeDuration") { durationMs: Double, promise: Promise ->
       CrossfadeLink.init(context)
       CrossfadeLink.setOverlap(durationMs.toLong())
@@ -675,7 +683,8 @@ class WavePlayerModule : Module() {
   }
 
   private fun toMediaItem(item: PlayerItem): MediaItem =
-    PlayerMediaItems.build(item.id, item.path, item.title, item.artist, item.album, item.artworkPath)
+    PlayerMediaItems.build(item.id, item.path, item.title, item.artist, item.album, item.artworkPath,
+      item.albumId?.let { DiscTrack(it, item.discNumber, item.trackNumber) })
 
   private fun position(player: Player): Map<String, Any?> =
     mapOf(

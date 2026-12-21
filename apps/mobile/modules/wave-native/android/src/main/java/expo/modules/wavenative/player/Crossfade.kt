@@ -52,6 +52,9 @@ interface CrossfadeHost {
 
   /** The entry it moves to when the current song ends on its own, or null. */
   val nextKey: String?
+  val currentDisc: DiscTrack?
+  val nextDisc: DiscTrack?
+  var pauseAtEnd: Boolean
 
   /** Real time (elapsed-realtime ms), which bounds an overlap whatever the players' positions say. */
   val nowMs: Long
@@ -113,7 +116,8 @@ sealed interface CrossfadeOutcome {
   ) : CrossfadeOutcome
 
   /** The overlap ran to its end over [overlapMs], [lateMs] shorter than the song's whole one. */
-  data class Done(val overlapMs: Long, val lateMs: Long) : CrossfadeOutcome
+  data class Done(val overlapMs: Long, val lateMs: Long, val rule: String? = null) : CrossfadeOutcome
+  data class Natural(val rule: String) : CrossfadeOutcome
 
   /**
    * The overlap was cut for [why], [elapsedMs] into it (real time, from when the incoming song
@@ -200,6 +204,36 @@ enum class CrossfadeEnd(override val reason: String) : CrossfadeReason {
 class Crossfade(private val host: CrossfadeHost) {
   /** The overlap chosen in Settings (Core's `crossfadeDuration`); 0 is off. */
   var overlapMs = 0L
+  var smartBeats: Int? = null
+
+  // A pause uses the session player's end boundary. Nothing opens or advances
+  // on the second deck. The sleep timer always has priority over resumption.
+  private var natural: TransitionPlan? = null
+  private var plannedNext: String? = null
+  private var resumeAt: Long? = null
+  private var resuming = false
+  val inPause get() = resumeAt != null
+
+  fun pausedAtEnd() {
+    if (!host.pauseAtEnd) return
+    host.pauseAtEnd = false
+    val plan = natural ?: return
+    if (plan.pauseMs > 0 && host.movesOnNaturally && host.nextKey == plannedNext) {
+      resumeAt = host.nowMs + plan.pauseMs
+    }
+  }
+
+  fun cancelPause() {
+    if (host.pauseAtEnd) host.pauseAtEnd = false
+    resumeAt = null
+    resuming = false
+    natural = null
+    plannedNext = null
+  }
+
+  private fun plan(duration: Long) = smartBeats?.let {
+    smartTransition(host.currentDisc, host.nextDisc, duration, it)
+  }
 
   private sealed interface Phase
 
@@ -216,6 +250,7 @@ class Crossfade(private val host: CrossfadeHost) {
     val durationMs: Long,
     val handoffAtMs: Long,
     val overlapMs: Long,
+    val plan: TransitionPlan?,
   ) : Phase
 
   /**
@@ -231,6 +266,7 @@ class Crossfade(private val host: CrossfadeHost) {
     val endMs: Long,
     val upToMs: Long,
     val fullMs: Long,
+    val rule: String?,
     /** How much of the outgoing song was left at the handoff: the longest it can sound on its own. */
     val leftMs: Long,
     startedAtMs: Long,
@@ -306,6 +342,7 @@ class Crossfade(private val host: CrossfadeHost) {
   fun moved(key: String?, restarted: Boolean = false, cause: CrossfadeCause? = null): Boolean {
     val changed = key == null || key != movedTo || restarted
     val from = movedTo
+    val joined = natural?.takeIf { key == plannedNext && cause == CrossfadeCause.SongEnded }
     movedTo = key
     val expected = when (val current = phase) {
       Idle -> null
@@ -321,7 +358,8 @@ class Crossfade(private val host: CrossfadeHost) {
       val pending = givenUp
       host.outcome(
         when {
-          overlapMs <= 0 -> CrossfadeOutcome.Skipped(CrossfadeSkip.Off, cause = cause)
+          joined != null -> CrossfadeOutcome.Natural(joined.rule)
+          smartBeats == null && overlapMs <= 0 -> CrossfadeOutcome.Skipped(CrossfadeSkip.Off, cause = cause)
           pending != null -> pending.copy(cause = cause)
           else -> {
             val why = skipState ?: CrossfadeSkip.Early
@@ -352,6 +390,7 @@ class Crossfade(private val host: CrossfadeHost) {
    */
   fun interrupt(why: CrossfadeEnd, cause: CrossfadeCause? = null) {
     prefetched = false
+    cancelPause()
     when (val current = phase) {
       // A seek past the handoff point gives its song change's line (past the handoff) its source.
       Idle -> if (why == CrossfadeEnd.Seek) seekedBy = cause
@@ -378,13 +417,28 @@ class Crossfade(private val host: CrossfadeHost) {
   }
 
   private fun idle(): Long? {
-    if (overlapMs <= 0) return skip(CrossfadeSkip.Off, null)
+    resumeAt?.let { at ->
+      if (host.mainPlayWhenReady || !host.movesOnNaturally) {
+        cancelPause()
+      } else {
+        val left = at - host.nowMs
+        if (left > 0 && host.nextKey == plannedNext && smartBeats != null) return left
+        resumeAt = null
+        resuming = true
+        host.main.setPlaying(true)
+        return POLL_MS
+      }
+    }
+    if (resuming) return POLL_MS
+    if (smartBeats == null || !host.movesOnNaturally || host.nextSearching || host.nextKey != plannedNext) cancelPause()
+    if (smartBeats == null && overlapMs <= 0) return skip(CrossfadeSkip.Off, null)
     if (!host.main.isPlaying) return skip(notPlaying(), null)
     val durationMs = host.mainDurationMs ?: return skip(CrossfadeSkip.UnknownLength, POLL_MS)
-    val overlap = min(overlapMs, durationMs / 2)
-    val handoffAt = durationMs - overlap
+    val join = plan(durationMs)
+    val overlap = join?.fadeOutMs ?: min(overlapMs, durationMs / 2)
+    val handoffAt = join?.startAtMs ?: (durationMs - overlap)
     val positionMs = host.main.positionMs
-    val openAt = CrossfadeTiming.prefetchAt(overlapMs, durationMs)
+    val openAt = CrossfadeTiming.prefetchAt(overlap, durationMs)
     skipState = null
     // A seek that landed before the handoff point didn't put the song past it.
     if (positionMs < handoffAt) seekedBy = null
@@ -397,13 +451,20 @@ class Crossfade(private val host: CrossfadeHost) {
     }
     // The player's next song isn't the one JS is searching for: nothing to open yet.
     if (host.nextSearching) return skip(CrossfadeSkip.Searching, POLL_MS)
+    if (join != null && overlap == 0L) {
+      natural = join
+      plannedNext = host.nextKey
+      host.pauseAtEnd = join.pauseMs > 0
+      return POLL_MS
+    }
+    cancelPause()
     if (positionMs >= handoffAt) return skip(CrossfadeSkip.PastHandoff, POLL_MS)
     val nextKey = host.nextKey ?: return skip(CrossfadeSkip.NoNext, POLL_MS)
     givenUp = null
     val next = host.openNext()
     next.setVolume(0f)
     next.setPlaying(false)
-    phase = Waiting(next, host.currentKey, nextKey, durationMs, handoffAt, overlap)
+    phase = Waiting(next, host.currentKey, nextKey, durationMs, handoffAt, overlap, join)
     return TICK_MS
   }
 
@@ -418,8 +479,8 @@ class Crossfade(private val host: CrossfadeHost) {
    */
   private fun waiting(current: Waiting): Long? {
     val main = host.main
-    if (overlapMs <= 0) return callOff(CrossfadeEnd.Off)
-    if (!host.movesOnNaturally || host.nextSearching || host.nextKey != current.nextKey) {
+    if (smartBeats == null && overlapMs <= 0) return callOff(CrossfadeEnd.Off)
+    if (!host.movesOnNaturally || host.nextSearching || host.nextKey != current.nextKey || plan(current.durationMs) != current.plan) {
       cancel()
       return tick()
     }
@@ -428,7 +489,9 @@ class Crossfade(private val host: CrossfadeHost) {
     if (positionMs < current.handoffAtMs) return (current.handoffAtMs - positionMs).coerceIn(TICK_MS, POLL_MS)
     if (!main.isPlaying) return TICK_MS
     val leftMs = current.durationMs - positionMs
-    val overlap = CrossfadeTiming.lateOverlap(current.overlapMs, leftMs)
+    // The seconds slider's one-second late cutoff would drop every half-beat fade.
+    val overlap = if (current.plan != null && leftMs >= TICK_MS) min(current.overlapMs, leftMs)
+      else CrossfadeTiming.lateOverlap(current.overlapMs, leftMs)
     if (overlap <= 0) {
       giveUp(CrossfadeSkip.NotReady, lateMs = positionMs - current.handoffAtMs)
       cancel()
@@ -446,6 +509,7 @@ class Crossfade(private val host: CrossfadeHost) {
       endMs = current.durationMs,
       upToMs = overlap,
       fullMs = current.overlapMs,
+      rule = current.plan?.rule,
       leftMs = leftMs,
       startedAtMs = host.nowMs,
       playing = host.mainWantsToPlay,
@@ -485,7 +549,7 @@ class Crossfade(private val host: CrossfadeHost) {
         when {
           overlap == null -> report(CrossfadeOutcome.Skipped(CrossfadeSkip.NotReady, current.fullMs))
           !outgoing.ended && leftMs > 0 -> cut(current, CrossfadeEnd.Stalled)
-          else -> report(CrossfadeOutcome.Done(overlap, current.fullMs - overlap))
+          else -> report(CrossfadeOutcome.Done(overlap, current.fullMs - overlap, current.rule))
         }
         endOutgoing(current)
       } else {

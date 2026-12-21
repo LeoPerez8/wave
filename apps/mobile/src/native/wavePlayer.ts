@@ -20,6 +20,9 @@ export interface PlayerItem {
   readonly title: string;
   readonly artist: string;
   readonly album: string | null;
+  readonly albumId?: number;
+  readonly discNumber?: number | null;
+  readonly trackNumber?: number | null;
   /**
    * Full-size artwork file for the notification and lock screen; for a YT
    * Music song whose cover isn't cached, its address.

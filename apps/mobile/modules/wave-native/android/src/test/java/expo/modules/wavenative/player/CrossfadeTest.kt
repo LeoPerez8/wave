@@ -8,6 +8,23 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CrossfadeTest {
+  @Test fun consecutiveTracksIgnoreTheOffsetAndOtherJoinsUseHalfSecondBeats() {
+    val a = DiscTrack(7, 1, 3)
+    val b = DiscTrack(7, 1, 4)
+    assertEquals("gapless: same disc", smartTransition(a, b, 10000, 3).rule)
+    assertEquals(10000L, smartTransition(a, b, 10000, -3).startAtMs)
+    for (other in listOf(b.copy(albumId = 8), b.copy(discNumber = 2), b.copy(trackNumber = 5), b.copy(trackNumber = null), null)) {
+      for ((index, start) in listOf(8500L,9000L,9500L,10000L,10500L,11000L,11500L).withIndex()) {
+        val plan = smartTransition(a, other, 10000, index - 3)
+        assertEquals(start, plan.startAtMs)
+        assertEquals(0L, plan.startFromMs)
+        assertEquals((10000L - start).coerceAtLeast(0), plan.fadeInMs)
+        assertEquals(plan.fadeInMs, plan.fadeOutMs)
+        assertEquals((start - 10000L).coerceAtLeast(0), plan.pauseMs)
+      }
+    }
+  }
+
   private class Deck : CrossfadeDeck {
     override var positionMs = 0L
     override var ended = false
@@ -41,6 +58,9 @@ class CrossfadeTest {
     override var movesOnNaturally = true
     override var currentKey: String? = "a"
     override var nextKey: String? = "b"
+    override var pauseAtEnd = false
+    override var currentDisc: DiscTrack? = null
+    override var nextDisc: DiscTrack? = null
 
     /** Whether a second player opened on the next song is ready to sound at once. */
     var nextReady = true
@@ -102,6 +122,53 @@ class CrossfadeTest {
 
     override fun outcome(outcome: CrossfadeOutcome) {
       outcomes += outcome
+    }
+  }
+
+  @Test fun smartJoinsPreserveTheDiscAndUseTheShortEqualPowerFadeOtherwise() {
+    val service = Service()
+    service.currentDisc = DiscTrack(1, null, 3)
+    service.nextDisc = DiscTrack(1, 1, 4)
+    val fade = crossfade(service).apply { smartBeats = -1 }
+    fade.moved("a")
+    fade.playTo(service, 179_000)
+    assertNull(service.second)
+    fade.moved("b", cause = CrossfadeCause.SongEnded)
+    assertTrue(CrossfadeLog.line(service.outcomes.single(), null, null).contains("gapless: same disc"))
+    service.currentKey = "b"
+    service.nextKey = "c"
+    service.nextDisc = null
+    fade.playTo(service, 179_000)
+    val incoming = service.second!!
+    val outgoing = service.main
+    fade.playTo(service, 179_520)
+    assertSame(incoming, service.main)
+    incoming.positionMs = 240
+    outgoing.positionMs = 179_760
+    fade.tick()
+    assertEquals(0.707f, outgoing.level, 0.01f)
+    assertEquals(0.707f, incoming.level, 0.01f)
+  }
+
+  @Test fun pauseStartsAtTheEndAndNeverResumesAfterAnInterruption() {
+    for (cancel in listOf(false, true)) {
+      val service = Service()
+      val fade = crossfade(service).apply { smartBeats = 2 }
+      fade.moved("a")
+      fade.playTo(service, 179_000)
+      assertTrue(service.pauseAtEnd)
+      assertNull(service.second)
+      service.main.wanted = false
+      service.pause()
+      fade.pausedAtEnd()
+      assertFalse(service.pauseAtEnd)
+      service.nowMs = 999
+      assertEquals(1L, fade.tick())
+      assertFalse(service.main.wanted)
+      if (cancel) fade.interrupt(CrossfadeEnd.Seek)
+      service.nowMs = 1000
+      fade.tick()
+      assertEquals(!cancel, service.main.wanted)
     }
   }
 
