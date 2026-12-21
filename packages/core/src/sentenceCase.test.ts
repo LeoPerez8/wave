@@ -22,6 +22,8 @@ const names = [
   "Google",
   "BlackPlayer",
   "Deezer",
+  "Last.fm",
+  "iTunes",
   "TalkBack",
   "WhatsApp",
   "Chrome",

@@ -112,12 +112,13 @@ export const healthRecording = (song: SongLookup, candidate: SongLookup): boolea
 
 // Catalogues sometimes use a stylized spelling or a unit instead of the parent group.
 // A unit credit needs the album as independent evidence. Never transfer release tags this way.
-const genreCredit = (artist: string) =>
+export const genreCredit = (artist: string) =>
   artist
     .replace(/\s+-\s+topic$/iu, "")
     .trim()
     .replace(/^ko\u042fn$/iu, "Korn")
-    .replace(/^wannaone$/iu, "Wanna One");
+    .replace(/^BTS \(\ubc29\ud0c4\uc18c\ub144\ub2e8\)$/iu, "BTS")
+    .replace(/^Wanna\s?One(?: \(\uc6cc\ub108\uc6d0\))?$/iu, "Wanna One");
 
 const genreTitle = (value: string) => value.replace(/['\u2019]/gu, "");
 
@@ -849,6 +850,8 @@ export interface IndexedPlace {
 
 /** What the Library index knows about the tags a lookup finds. */
 export interface IndexedTags extends IndexedLyricsAndGenre, IndexedPlace {
+  /** Only set for an existing, different genre on a Library Health file. */
+  readonly lastFmReplacement?: string | undefined;
   /**
    * Its advisory tag's flag (Core's `explicitFromAdvisory`): unknown when it
    * was never checked, which Fix Song fills in from Deezer's match.
@@ -900,6 +903,7 @@ const lacksCover = (song: IndexedTags): boolean =>
  * and only they are fixed.
  */
 export const canFixSong = (song: IndexedTags): boolean =>
+  !!song.lastFmReplacement ||
   !song.hasLyrics ||
   lacksGenre(song) ||
   lacksPlace(song) ||
@@ -947,7 +951,7 @@ export const songLacks = (
   readonly place: boolean;
 } => ({
   cover: lacksCover(song),
-  genre: lacksGenre(song),
+  genre: !!song.lastFmReplacement || lacksGenre(song),
   lyrics: !song.hasLyrics,
   place: lacksPlace(song),
 });

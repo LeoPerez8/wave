@@ -1,3 +1,4 @@
+import { healthGenreUpdates } from "@wave/client/genreClassifier";
 import { currentLocalisation } from "@/localisation/localisation";
 import { soundDemand } from "@/dj/soundDemand";
 /**
@@ -268,6 +269,7 @@ const reloadKey = "fixSongs.reload.v1";
 const resumeKey = "fixSongs.resume.v1";
 interface SavedRun {
   healthPaths?: string[];
+  replacementPaths?: string[];
   paths: string[];
   results: Result[];
   skipped: number;
@@ -297,6 +299,7 @@ let reloadWrite: Promise<void> = Promise.resolve();
 const writeReloadQueue = (run: FixRun): Promise<void> => {
   const saved: SavedRun = {
     healthPaths: [...run.healthPaths],
+    replacementPaths: run.songs.filter((song) => song.lastFmReplacement).map((song) => song.path),
     paths: [...run.previous, ...run.songs.map((song) => song.path)],
     results: run.results,
     skipped: run.skipped,
@@ -392,7 +395,10 @@ const startRun = async (
     const songs = await pick();
     picked();
     if (saved) {
-      const { fix, skipped } = resumeFixSongs(saved.paths, saved.results.length, songs);
+      const pending = saved.replacementPaths?.length
+        ? await healthGenreUpdates(songs, new Set(saved.replacementPaths))
+        : songs;
+      const { fix, skipped } = resumeFixSongs(saved.paths, saved.results.length, pending);
       run.songs = fix.concat(run.songs);
       run.skipped += skipped;
       showProgress(run);

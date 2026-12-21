@@ -12,6 +12,7 @@ import {
   appleSearchUrl,
   appleSearchTracks,
   appleStrictGenreNames,
+  healthAppleGenre,
   catalogueOf,
   classifyGenre,
   genreClaimsOf,
@@ -23,6 +24,32 @@ import {
   type GenreRecording,
   type GenreSourceAnswer,
 } from "./index.ts";
+
+test("Health only writes an unambiguous known iTunes genre for the same recording", () => {
+  const lookup = { artist: "BTS", title: "Dynamite", album: null, durationMs: 199000 };
+  const hit = {
+    album: null,
+    credit: "BTS (\ubc29\ud0c4\uc18c\ub144\ub2e8)",
+    title: "Dynamite",
+    durationMs: 199000,
+    trackId: 1,
+    genreName: "K-Pop",
+  };
+  assert.equal(healthAppleGenre(lookup, [hit]), "K-Pop");
+  assert.equal(
+    healthAppleGenre({ ...lookup, artist: hit.credit }, [{ ...hit, credit: "BTS" }]),
+    "K-Pop",
+  );
+  for (const change of [
+    { durationMs: 203000 },
+    { credit: "Another" },
+    { title: "Dynamite (Remix)" },
+    { genreName: "Brasileira" },
+    { genreName: "Unknown Store Category" },
+  ])
+    assert.equal(healthAppleGenre(lookup, [{ ...hit, ...change }]), null);
+  assert.equal(healthAppleGenre(lookup, [hit, { ...hit, genreName: "Dance" }]), null);
+});
 
 const song: GenreRecording = {
   title: "Night Drive",

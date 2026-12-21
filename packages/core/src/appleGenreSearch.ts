@@ -8,9 +8,14 @@
 
 import { splitCredit } from "./credits.ts";
 import type { GenreClaim } from "./genreEvidence.ts";
-import { genreFamily } from "./genreMixes.ts";
+import { genreFamily, knownGenreLabel } from "./genreMixes.ts";
 import { sourceGenreLabels, type BrazilianFunkSignals } from "./genreSourceNames.ts";
-import { DISTRIBUTOR_GENRE_ORIGIN, songLookup } from "./lyricsAndGenre.ts";
+import {
+  DISTRIBUTOR_GENRE_ORIGIN,
+  songLookup,
+  healthGenreRecording,
+  type SongLookup,
+} from "./lyricsAndGenre.ts";
 import { isSameRecording, type RecordingMatchSide } from "./recordingMatch.ts";
 import { isRecord } from "./storedJson.ts";
 
@@ -94,6 +99,29 @@ export const appleSearchTracks = (response: unknown): AppleSearchTrack[] | null 
       },
     ];
   });
+};
+
+/** Require the whole credit, version and length, even on a simplified search. */
+export const healthAppleGenre = (
+  song: SongLookup,
+  tracks: readonly AppleSearchTrack[],
+): string | null => {
+  const names = new Set<string>();
+  for (const track of tracks) {
+    if (
+      !track.genreName ||
+      !healthGenreRecording(song, {
+        artist: track.credit,
+        title: track.title,
+        album: track.album ?? null,
+        durationMs: track.durationMs,
+      })
+    )
+      continue;
+    names.add(track.genreName);
+  }
+  const labels = sourceGenreLabels([...names], { artists: splitCredit(song.artist) }).genres;
+  return labels.length === 1 ? knownGenreLabel(labels[0]!) : null;
 };
 
 /** What Apple said about a recording (`apple` source). */
