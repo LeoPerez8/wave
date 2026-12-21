@@ -313,7 +313,7 @@ describe("downloadVideoGone", () => {
     );
     assert.equal(downloadVideoGone(job({ cause: "YouTube served 1:02 for a 4:10 song" })), null);
     assert.equal(downloadVideoGone(job({ reason: "failed" })), null);
-    assert.equal(downloadVideoGone(job({ source: "soulseek" })), null);
+    assert.equal(downloadVideoGone(job({ source: "mp3" })), null);
     assert.equal(downloadVideoGone(job({ phase: "completed" })), null);
   });
 });

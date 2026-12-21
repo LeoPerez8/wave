@@ -291,6 +291,11 @@ test("Home reserves matching shelf, list and adaptive Magic Queue dimensions at 
       homePlaceholderHeight("in-your-orbit", scale, 312),
       magicQueueGrid(312, scale).height,
     );
+    // Made for you's cards are From your library's.
+    assert.equal(
+      homePlaceholderHeight("made-for-you", scale, 312),
+      homePlaceholderHeight("from-your-library", scale, 312),
+    );
     // A playlist card is an album card with its sleeves' room above the cover.
     assert.equal(
       homePlaceholderHeight("from-your-library", scale, 312),

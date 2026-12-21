@@ -10,8 +10,9 @@ import "@/home/otherOrbitsChoice";
 import "@/library/healthMarks";
 import "@/library/playlistSongSetting";
 import "@/library/typedReleaseDates";
+import "@/madeForYou/smartPlaylistsShown";
 import "@/settings/artistPhotos";
-import "@/settings/bestQuality";
+
 import "@/settings/bounceAmount";
 import "@/settings/continueQueue";
 import "@/settings/coverGestures";
@@ -36,6 +37,17 @@ import "@/settings/ytMusic";
 /* oxlint-enable import/no-unassigned-import */
 
 import type { SyncPreferences } from "@wave/client/sync/syncCycle";
+
+import { Storage } from "expo-sqlite/kv-store";
+
+// Repeated on restore. Core also ignores any old device still sending these keys.
+for (const key of ["settings.bestQuality", "settings.bestQuality.pulled"]) {
+  try {
+    Storage.removeItemSync(key);
+  } catch {
+    /* Retry on the next launch. */
+  }
+}
 
 export const syncedPreferences: SyncPreferences = {
   value: syncedSettingValue,

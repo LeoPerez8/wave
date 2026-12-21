@@ -17,7 +17,7 @@ class DurablePublicationDigestTest {
     withFolder { folder ->
       val owner = DurableDownloads(File(folder, "jobs"), clock = { now })
       owner.enqueue(song, null)
-      val target = File(folder, "Recording.mp3")
+      val target = File(folder, "Recording.m4a")
       // What the tag writer says it wrote: the journal takes its word rather than reading the file.
       publish(owner, target, tagging(digest = "computed-while-tagging"))
       val job = owner.snapshot().single()
@@ -31,7 +31,7 @@ class DurablePublicationDigestTest {
     withFolder { folder ->
       val owner = DurableDownloads(File(folder, "jobs"), clock = { now })
       owner.enqueue(song, null)
-      val target = File(folder, "Recording.mp3")
+      val target = File(folder, "Recording.m4a")
       publish(owner, target, tagging(digest = null))
       val job = owner.snapshot().single()
       assertEquals("completed", job["phase"])
@@ -44,8 +44,8 @@ class DurablePublicationDigestTest {
       val owner = DurableDownloads(File(folder, "jobs"), clock = { now })
       owner.enqueue(song, null)
       // The Library's folders changed after the download started: its file is copied over.
-      val downloadedTo = File(folder, "old root/Recording.mp3")
-      val target = File(folder, "new root/Recording.mp3")
+      val downloadedTo = File(folder, "old root/Recording.m4a")
+      val target = File(folder, "new root/Recording.m4a")
       publish(owner, target, tagging(digest = "the part file's, not the copy's"), downloadedTo = downloadedTo)
       val job = owner.snapshot().single()
       assertEquals("completed", job["phase"])
@@ -65,7 +65,6 @@ class DurablePublicationDigestTest {
     MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
 
   private val song = mapOf("videoId" to "abc", "title" to "Recording", "durationMs" to 12_000L)
-  private val candidate = mapOf("username" to "peer", "filename" to "Recording.mp3", "bitrateKbps" to 320)
   private val transfer = object : DurableTransfer {
     override fun cancel(id: String) {}
     override fun receive(id: String, candidate: Map<String, Any?>, source: File, durationMs: Long, progress: (Long, Long, Long?) -> Unit): Map<String, Any?> {
@@ -83,7 +82,7 @@ class DurablePublicationDigestTest {
   /** Drives job `abc` to its import, downloaded beside [downloadedTo] and published to [target]. */
   private fun publish(owner: DurableDownloads, target: File, publication: DurablePublication, downloadedTo: File = target) {
     owner.advance(transfer, publication)
-    answer(owner, "prepare", mapOf("candidates" to listOf(candidate), "targetPath" to downloadedTo.path, "tags" to emptyMap<String, Any?>(), "failurePlan" to CorePlans.soulseek(ytMusicOn = false)))
+    answer(owner, "prepare", mapOf("targetPath" to downloadedTo.path, "tags" to emptyMap<String, Any?>(), "failurePlan" to CorePlans.youtube))
     owner.advance(transfer, publication)
     answer(owner, "confirm", mapOf("acceptable" to true))
     owner.advance(transfer, publication)

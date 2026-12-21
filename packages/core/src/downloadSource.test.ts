@@ -3,7 +3,6 @@ import { describe, test } from "node:test";
 
 import {
   downloadFailurePlan,
-  downloadFallback,
   downloadSource,
   ytAudioMatches,
   ytAudioRejection,
@@ -17,133 +16,24 @@ const step = (plan: DownloadFailurePlan, failure: YtDownloadFailure) =>
   plan.retry.includes(failure) ? "retry" : plan.end.includes(failure) ? "end" : "next";
 
 describe("downloadSource", () => {
-  test("with Download in best quality off, a download comes from YouTube Music while YT Music is on", () => {
-    assert.equal(downloadSource({ ytMusicOn: true, bestQuality: false }), "youtube");
-  });
-
-  test("with Download in best quality on, downloads come from Soulseek whether YT Music is on or off", () => {
-    assert.equal(downloadSource({ ytMusicOn: true, bestQuality: true }), "soulseek");
-    assert.equal(downloadSource({ ytMusicOn: false, bestQuality: true }), "soulseek");
-  });
-
-  test("with YT Music and Download in best quality both off, a download has no source", () => {
-    assert.equal(downloadSource({ ytMusicOn: false, bestQuality: false }), null);
-  });
-
-  test("a missing song with a video id downloads that video from YouTube Music, even with Download in best quality on", () => {
-    assert.equal(downloadSource({ ytMusicOn: true, bestQuality: true, video: true }), "youtube");
-    assert.equal(downloadSource({ ytMusicOn: true, bestQuality: false, video: true }), "youtube");
-  });
-
-  test("a swap Library Health asked for comes from YouTube Music, even with Download in best quality on", () => {
-    assert.equal(downloadSource({ ytMusicOn: true, bestQuality: true, swap: true }), "youtube");
-    assert.equal(downloadSource({ ytMusicOn: true, bestQuality: false, swap: true }), "youtube");
-  });
-
-  test("with YT Music off, a swap has no source, even with Download in best quality on", () => {
-    assert.equal(downloadSource({ ytMusicOn: false, bestQuality: true, swap: true }), null);
-    assert.equal(downloadSource({ ytMusicOn: false, bestQuality: false, swap: true }), null);
-  });
-
-  test("with YT Music off, a missing song with a video id comes from Soulseek while Download in best quality is on", () => {
-    assert.equal(downloadSource({ ytMusicOn: false, bestQuality: true, video: true }), "soulseek");
-    assert.equal(downloadSource({ ytMusicOn: false, bestQuality: false, video: true }), null);
-  });
-});
-
-describe("downloadFallback", () => {
-  const on = { ytMusicOn: true };
-
-  test("a recording Soulseek has no 320 kbps copy of, or whose peers ran out, comes from YouTube Music", () => {
-    assert.equal(downloadFallback("unavailable", on), "youtube");
-  });
-
-  test("a rejected Soulseek account, or a Soulseek server that can't be reached, falls back too", () => {
-    assert.equal(downloadFallback("accountRejected", on), "youtube");
-    assert.equal(downloadFallback("unreachable", on), "youtube");
-  });
-
-  test("Soulseek signed out mid-download falls back, as a new download would come from YouTube Music", () => {
-    assert.equal(downloadFallback("account", on), "youtube");
-  });
-
-  test("a Soulseek attempt that ran out of time falls back", () => {
-    assert.equal(downloadFallback("timedOut", on), "youtube");
-  });
-
-  test("offline, full storage and an unwritable folder end the download: YouTube would fail the same way", () => {
-    for (const failure of ["offline", "storage", "noFolder"] as const)
-      assert.equal(downloadFallback(failure, on), null, failure);
-  });
-
-  test("with YT Music off, every Soulseek failure ends the download as before", () => {
-    for (const failure of [
-      "unavailable",
-      "accountRejected",
-      "unreachable",
-      "account",
-      "timedOut",
-    ] as const)
-      assert.equal(downloadFallback(failure, { ytMusicOn: false }), null, failure);
+  test("a stale quality preference cannot change the source or bypass disabled YT Music", () => {
+    for (const video of [true, false]) {
+      const legacy = { bestQuality: true, video };
+      assert.equal(downloadSource({ ...legacy, ytMusicOn: true }), "youtube");
+      assert.equal(downloadSource({ ...legacy, ytMusicOn: false }), null);
+    }
   });
 });
 
 describe("downloadFailurePlan", () => {
-  const on = { ytMusicOn: true };
-  const off = { ytMusicOn: false };
-
-  test("a Soulseek peer that fails, or sends another recording, gives way to the next peer", () => {
-    for (const setup of [on, off]) {
-      const plan = downloadFailurePlan("soulseek", setup);
-      assert.equal(step(plan, "unavailable"), "next");
-      assert.equal(step(plan, "failed"), "next");
-      assert.equal(plan.rejected, null);
-    }
-  });
-
-  test("once Soulseek's peers run out, the recording is unavailable in 320 kbps", () => {
-    assert.equal(downloadFailurePlan("soulseek", on).exhausted, "unavailable");
-    assert.equal(downloadFailurePlan("soulseek", off).exhausted, "unavailable");
-  });
-
-  test("an account problem, full storage or an unwritable folder ends a Soulseek download at once", () => {
-    for (const setup of [on, off])
-      for (const failure of ["account", "accountRejected", "storage", "noFolder"] as const)
-        assert.equal(step(downloadFailurePlan("soulseek", setup), failure), "end", failure);
-  });
-
-  test("offline, a Soulseek download is tried again after a pause", () => {
-    assert.equal(step(downloadFailurePlan("soulseek", on), "offline"), "retry");
-    assert.equal(step(downloadFailurePlan("soulseek", off), "offline"), "retry");
-  });
-
-  test("with YT Music on, an unreachable Soulseek server ends the attempt at once, to fall back", () => {
-    assert.equal(step(downloadFailurePlan("soulseek", on), "unreachable"), "end");
-    assert.deepEqual(downloadFailurePlan("soulseek", on).fallsBack.toSorted(), [
-      "account",
-      "accountRejected",
-      "timedOut",
-      "unavailable",
-      "unreachable",
-    ]);
-  });
-
-  test("with YT Music off, an unreachable server is retried like a dropped connection, and nothing falls back", () => {
-    assert.equal(step(downloadFailurePlan("soulseek", off), "unreachable"), "retry");
-    assert.deepEqual(downloadFailurePlan("soulseek", off).fallsBack, []);
-  });
-
-  test("the failures that fall back are the ones downloadFallback hands over", () => {
-    for (const failure of FAILURES)
-      assert.equal(
-        downloadFailurePlan("soulseek", on).fallsBack.includes(failure),
-        downloadFallback(failure, on) === "youtube",
-        failure,
-      );
+  test("every new download uses the YouTube refusal schedule without switching sources", () => {
+    const plan = downloadFailurePlan();
+    assert.equal(plan.refused?.failure, "ytRefused");
+    assert.equal(step(plan, "noSource"), "end");
   });
 
   test("a YouTube transfer that breaks off starts again; offline it's tried again after a pause", () => {
-    const plan = downloadFailurePlan("youtube", on);
+    const plan = downloadFailurePlan();
     assert.equal(step(plan, "failed"), "next");
     assert.equal(step(plan, "unavailable"), "next");
     assert.equal(step(plan, "offline"), "retry");
@@ -151,48 +41,24 @@ describe("downloadFailurePlan", () => {
 
   test("a song YouTube won't serve, YT Music turned off, full storage or an unwritable folder end a YouTube download", () => {
     for (const failure of ["ytUnavailable", "noSource", "storage", "noFolder"] as const)
-      assert.equal(step(downloadFailurePlan("youtube", on), failure), "end", failure);
+      assert.equal(step(downloadFailurePlan(), failure), "end", failure);
   });
 
   test("YouTube audio that isn't the song is unavailable on YouTube Music; restarts that run out fail the download", () => {
-    const plan = downloadFailurePlan("youtube", on);
+    const plan = downloadFailurePlan();
     assert.equal(plan.rejected, "ytUnavailable");
     assert.equal(plan.exhausted, "failed");
   });
 
   test("YouTube refusing a song is tried again after 30 s, 90 s and 4 min, then the song is unavailable", () => {
-    const { refused } = downloadFailurePlan("youtube", on);
+    const { refused } = downloadFailurePlan();
     assert.deepEqual(refused, {
       failure: "ytRefused",
       pausesMs: [30_000, 90_000, 240_000],
       exhausted: "ytUnavailable",
     });
   });
-
-  test("a refusal is YouTube's: a Soulseek download has no refusal to retry", () => {
-    assert.equal(downloadFailurePlan("soulseek", on).refused, null);
-    assert.equal(downloadFailurePlan("soulseek", off).refused, null);
-  });
-
-  test("a YouTube download has nothing to fall back to", () => {
-    assert.deepEqual(downloadFailurePlan("youtube", on).fallsBack, []);
-    assert.deepEqual(downloadFailurePlan("youtube", off).fallsBack, []);
-  });
 });
-
-const FAILURES: readonly YtDownloadFailure[] = [
-  "offline",
-  "failed",
-  "timedOut",
-  "noFolder",
-  "storage",
-  "account",
-  "accountRejected",
-  "unreachable",
-  "unavailable",
-  "noSource",
-  "ytUnavailable",
-];
 
 describe("ytAudioMatches", () => {
   const song = { durationMs: 60_000 };

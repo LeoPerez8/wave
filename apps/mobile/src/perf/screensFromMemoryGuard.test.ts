@@ -84,8 +84,9 @@ test("each hook a screen draws keeps its data in memory as its entry says", () =
       case "kept":
         assert.ok(
           new RegExp(`\\b${how.name}\\b`).test(keptAtStartup) ||
-            new RegExp(`\\b${how.name}\\b`).test(ready),
-          `${source}: ${how.name} isn't kept at startup (readyScreens.ts, readyLibraryQueries)`,
+            new RegExp(`\\b${how.name}\\b`).test(ready) ||
+            new RegExp(`\\b${how.name}\\b`).test(textOf("home/homeReady.ts")),
+          `${source}: ${how.name} isn't kept at startup (readyScreens.ts, readyLibraryQueries, homeReady.ts)`,
         );
         break;
       case "rows":

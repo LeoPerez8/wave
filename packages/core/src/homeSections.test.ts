@@ -38,6 +38,7 @@ const TODAYS_HOME = [
   "magic-queue",
   "artist-mixes",
   "in-your-orbit",
+  "made-for-you",
   "other-orbits",
   "from-your-library",
   "community-playlists",
@@ -63,6 +64,8 @@ describe("Home's section catalogue", () => {
     assert.equal(homeSectionTitle("artist-mixes", catalogueOf("pt-BR")), "Mixes de artistas");
     assert.equal(homeSectionTitle("in-your-orbit"), "In your orbit");
     assert.equal(homeSectionTitle("in-your-orbit", catalogueOf("pt-BR")), "Na sua órbita");
+    assert.equal(homeSectionTitle("made-for-you"), "Made for you");
+    assert.equal(homeSectionTitle("made-for-you", catalogueOf("pt-BR")), "Feitas pra você");
     assert.equal(homeSectionTitle("other-orbits"), "Other orbits");
     assert.equal(homeSectionTitle("other-orbits", catalogueOf("pt-BR")), "Outras órbitas");
     assert.equal(homeSectionTitle("from-your-library"), "From your library");
@@ -86,6 +89,7 @@ describe("Home's section catalogue", () => {
         "Fila Mágica",
         "Mixes de artistas",
         "Na sua órbita",
+        "Feitas pra você",
         "Outras órbitas",
         "Da sua Biblioteca",
         pt.playbackText.communityPlaylists,
@@ -155,6 +159,7 @@ describe("Home's arrangement", () => {
         "most-played-albums",
         "discover",
         "in-your-orbit",
+        "made-for-you",
         "other-orbits",
         "from-your-library",
         "community-playlists",
@@ -272,6 +277,54 @@ describe("Home's arrangement", () => {
         "magic-queue",
         "artist-mixes",
         "stats",
+      ]);
+    });
+  });
+
+  describe("Made for you joining a Home arranged before it", () => {
+    // Saved by a Wave whose catalogue had no Made for you.
+    const before = TODAYS_HOME.filter((id) => id !== "made-for-you");
+    const arranged = (shown: string[]) =>
+      JSON.stringify({ shown, hidden: before.filter((id) => !shown.includes(id)) });
+
+    test("it shows right after In your orbit, wherever the owner put In your orbit", () => {
+      assert.deepEqual(
+        parseHomeArrangement(arranged(["favorites", "in-your-orbit", "magic-queue", "stats"])),
+        ["favorites", "in-your-orbit", "made-for-you", "magic-queue", "stats"],
+      );
+      assert.deepEqual(parseHomeArrangement(null).indexOf("made-for-you"), 6);
+    });
+
+    test("with In your orbit removed, it follows the nearest section before it, or goes on top", () => {
+      assert.deepEqual(parseHomeArrangement(arranged(["artist-mixes", "favorites"])), [
+        "artist-mixes",
+        "made-for-you",
+        "favorites",
+      ]);
+      assert.deepEqual(parseHomeArrangement(arranged(["stats"])), ["made-for-you", "stats"]);
+    });
+
+    test("it joins once: moved, it stays where it was dropped, and removed, it stays off", () => {
+      const joined = parseArrangement(arranged(["favorites", "in-your-orbit", "stats"]));
+      const moved = editArrangement(joined, { move: { from: 2, to: 0 } });
+      assert.deepEqual(parseArrangement(storeArrangement(moved)).sections, [
+        "made-for-you",
+        "favorites",
+        "in-your-orbit",
+        "stats",
+      ]);
+      const removed = editArrangement(joined, { remove: "made-for-you" });
+      assert.deepEqual(hiddenSections(removed).includes("made-for-you"), true);
+      const kept = ["favorites", "in-your-orbit", "stats"];
+      assert.deepEqual(parseArrangement(storeArrangement(removed)).sections, kept);
+      assert.deepEqual(
+        parseArrangement(storeArrangement(parseArrangement(storeArrangement(removed)))).sections,
+        kept,
+      );
+      // Added back in Home's editor, it joins at the bottom like any other section.
+      assert.deepEqual(editArrangement(removed, { add: "made-for-you" }).sections, [
+        ...kept,
+        "made-for-you",
       ]);
     });
   });
@@ -529,6 +582,7 @@ describe("what Home lists", () => {
       ...sections("new-releases", "upcoming-shows", "dj", "magic-queue", "artist-mixes"),
       "play-hint",
       { section: "in-your-orbit" },
+      { section: "made-for-you" },
       { section: "other-orbits" },
       { section: "from-your-library" },
       { section: "community-playlists" },
@@ -581,6 +635,14 @@ describe("what Home lists", () => {
         { section: "most-played" },
       ],
     );
+  });
+
+  test("with nothing played, Made for you doesn't wait for a play", () => {
+    assert.deepEqual(homeItems(["made-for-you", "most-played"], { nothingPlayed: true }), [
+      { section: "made-for-you" },
+      "play-hint",
+      { section: "most-played" },
+    ]);
   });
 
   test("free, orbit, library and community sections remain shelves", () => {
@@ -649,6 +711,7 @@ describe("Home's editor", () => {
       "magic-queue",
       "artist-mixes",
       "in-your-orbit",
+      "made-for-you",
       "other-orbits",
       "from-your-library",
       "community-playlists",
@@ -707,6 +770,7 @@ describe("merging Home's Stats and Listening overview", () => {
       "magic-queue",
       "artist-mixes",
       "in-your-orbit",
+      "made-for-you",
       "other-orbits",
       "from-your-library",
       "community-playlists",

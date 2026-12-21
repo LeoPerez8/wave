@@ -155,9 +155,68 @@ export interface FollowRelease {
   readonly explicit: boolean;
   readonly browseId: string | null;
   readonly videoIds: readonly string[];
+  /** The matched album's songs in album order (`releaseSongs`); absent on a match kept before them. */
+  readonly songs?: readonly ReleaseSong[];
   readonly recordingKeys: readonly string[];
   readonly libraryAlbumId?: number | null;
 }
+/** A song of a release's YT Music album, as New releases for you shows and streams it. */
+export interface ReleaseSong {
+  readonly videoId: string;
+  readonly title: string;
+  readonly artists: readonly string[];
+  readonly durationMs: number | null;
+  readonly artworkUrl: string | null;
+}
+/** A YT Music album page as a release check reads it: only the video ids are sure to be there. */
+export interface ReleaseAlbumRead {
+  readonly artists?: readonly string[];
+  readonly artworkUrl?: string | null;
+  readonly tracks: readonly {
+    readonly videoId: string;
+    readonly title?: string;
+    /** Its own credit; empty or absent takes the album's. */
+    readonly artists?: readonly string[];
+    readonly durationMs?: number | null;
+  }[];
+}
+/**
+ * [album]'s songs for [release], in album order: each with its own credit or the album's, and
+ * the album's cover or Deezer's. Undefined when the read lacks a song's title.
+ */
+export const releaseSongs = (
+  album: ReleaseAlbumRead,
+  release: FollowRelease,
+): ReleaseSong[] | undefined => {
+  if (album.tracks.length === 0) return undefined;
+  const songs: ReleaseSong[] = [];
+  for (const track of album.tracks) {
+    if (track.title === undefined) return undefined;
+    songs.push({
+      videoId: track.videoId,
+      title: track.title,
+      artists: track.artists?.length ? [...track.artists] : [...(album.artists ?? [])],
+      durationMs: track.durationMs ?? null,
+      artworkUrl: album.artworkUrl ?? release.artworkUrl,
+    });
+  }
+  return songs;
+};
+/** [release] matched to [browseId] with the album's songs as [album] read them. */
+export const matchedRelease = (
+  release: FollowRelease,
+  browseId: string,
+  album: ReleaseAlbumRead,
+): FollowRelease => {
+  const { songs: _earlier, ...rest } = release;
+  const songs = releaseSongs(album, release);
+  return {
+    ...rest,
+    browseId,
+    videoIds: album.tracks.map((t) => t.videoId),
+    ...(songs === undefined ? {} : { songs }),
+  };
+};
 const DAY = 86_400_000;
 /** What decides whether a release is in the feed at all, matched or not. */
 interface FeedInput {
@@ -268,6 +327,62 @@ export const followReleasesToSearch = (input: FeedInput): FollowRelease[] => {
   const playableKeys = new Set(feed.filter((r) => playable(r, true)).map((r) => r.key));
   return oncePerKey(feed.filter((r) => !playableKeys.has(r.key)));
 };
+/**
+ * How far back a release lookup for any artist (`artistReleasesToSearch`) looks: New releases for
+ * you's 30 local days, with a day to spare for any time zone.
+ */
+export const ARTIST_RELEASE_DAYS = 31;
+/** Whether [release] came out within `ARTIST_RELEASE_DAYS` of [now], or is still to come. */
+const recentOrComing = (release: FollowRelease, now: number): boolean => {
+  const date = Date.parse(release.releaseDate);
+  return Number.isFinite(date) && date >= Math.floor(now / DAY) * DAY - ARTIST_RELEASE_DAYS * DAY;
+};
+/**
+ * The releases a release lookup for any artist gives: out within `ARTIST_RELEASE_DAYS` (from
+ * that many UTC days before [now]'s day to [now]) and not hidden, newest first. Played and
+ * explicit ones stay: New releases for you keeps a song already played and skips an explicit one
+ * only when it plays.
+ */
+export const recentArtistReleases = (input: {
+  readonly releases: readonly FollowRelease[];
+  readonly hidden: readonly string[];
+  readonly now: number;
+}): FollowRelease[] => {
+  const hidden = new Set(input.hidden);
+  return input.releases
+    .filter(
+      (r) =>
+        recentOrComing(r, input.now) &&
+        Date.parse(r.releaseDate) <= input.now &&
+        !hidden.has(r.key),
+    )
+    .sort((a, b) => b.releaseDate.localeCompare(a.releaseDate) || a.key.localeCompare(b.key));
+};
+/**
+ * The releases a release lookup for any artist looks for on YT Music, in the order it asks: the
+ * recent ones (`recentArtistReleases`) with no YT Music match and no Library album, once per key.
+ */
+export const artistReleasesToSearch = (input: {
+  readonly releases: readonly FollowRelease[];
+  readonly hidden: readonly string[];
+  readonly now: number;
+}): FollowRelease[] => {
+  const recent = recentArtistReleases(input);
+  const playableKeys = new Set(recent.filter((r) => playable(r, true)).map((r) => r.key));
+  return oncePerKey(recent.filter((r) => !playableKeys.has(r.key)));
+};
+/**
+ * What a release lookup keeps for an artist not followed: [fresh] with [previous]'s matches
+ * (`keepFollowReleases`), only the recent and coming ones. A follow's check reads the rest.
+ */
+export const artistReleasesKept = (
+  fresh: readonly FollowRelease[],
+  previous: readonly FollowRelease[] | undefined,
+  now: number,
+): FollowRelease[] => keepFollowReleases(fresh, previous).filter((r) => recentOrComing(r, now));
+/** An artist not followed has their releases looked up again after 24 hours. */
+export const artistReleasesDue = (last: number | null, now: number): boolean =>
+  checkDue(last, now, "background");
 /** The Albums search that looks for [release] by [artist] on YT Music. */
 export const followReleaseQuery = (release: FollowRelease, artist: string): string =>
   `${artist} ${release.title}`;
@@ -328,7 +443,14 @@ export const keepFollowReleases = (
   const known = new Map(previous?.map((r) => [r.key, r]));
   const kept = fresh.map((r) => {
     const earlier = known.get(r.key);
-    return earlier?.browseId ? { ...r, browseId: earlier.browseId, videoIds: earlier.videoIds } : r;
+    return earlier?.browseId
+      ? {
+          ...r,
+          browseId: earlier.browseId,
+          videoIds: earlier.videoIds,
+          ...(earlier.songs === undefined ? {} : { songs: earlier.songs }),
+        }
+      : r;
   });
   const seen = new Set(kept.map((r) => r.key));
   return [...kept, ...(previous?.filter((r) => !seen.has(r.key)) ?? [])];
@@ -399,7 +521,14 @@ export const followReleaseOpening = (
  * What reading a matched release's album page said: its songs; `missing` when YT Music answered
  * without the album; `noAnswer` for anything else (offline, switched off, a passing error).
  */
-export type FollowAlbumRead = { readonly videoIds: readonly string[] } | "missing" | "noAnswer";
+export type FollowAlbumRead =
+  | {
+      readonly videoIds: readonly string[];
+      /** The page's songs, when the read has them, kept with the match (`ReleaseAlbumRead`). */
+      readonly album?: ReleaseAlbumRead;
+    }
+  | "missing"
+  | "noAnswer";
 /**
  * Opening a matched release on its album [browseId], by what reading the page said ([read]): only
  * an album YT Music answers without, or with no songs, is gone, and the release then loses its
@@ -421,7 +550,11 @@ export const unmatchFollowRelease = (
   releases: readonly FollowRelease[],
   key: string,
 ): FollowRelease[] =>
-  releases.map((r) => (r.key === key ? { ...r, browseId: null, videoIds: [] } : r));
+  releases.map((r) => {
+    if (r.key !== key) return r;
+    const { songs: _gone, ...rest } = r;
+    return { ...rest, browseId: null, videoIds: [] };
+  });
 /** Home opening checks after 12 hours, the daily background task after 24. */
 export type FollowCheckContext = "home" | "background";
 export const checkDue = (last: number | null, now: number, context: FollowCheckContext): boolean =>

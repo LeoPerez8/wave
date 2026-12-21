@@ -1,6 +1,7 @@
 import { createElement, type ReactNode } from "react";
 import { View } from "react-native";
 import { canvasWaveSession, onCanvasWaveSession } from "./canvasAccount";
+import { canvasConnectivity, onCanvasConnectivity } from "./canvasConnectivity";
 import { canvasLanguage } from "./params";
 import { createPlayer } from "./player";
 import { canvasDatabase } from "./canvasDatabase";
@@ -14,6 +15,7 @@ const emit = (name: string, event: string, value: unknown): void => {
   for (const listener of listeners.get(name)?.get(event) ?? []) listener(value);
 };
 onCanvasWaveSession((session) => emit("WaveAccount", "onSessionChanged", session));
+onCanvasConnectivity((state) => emit("WaveNative", "onConnectivityChanged", state));
 
 const player = createPlayer((event, value) => emit("WavePlayer", event, value));
 const answers: Record<string, (...args: never[]) => unknown> = {
@@ -30,7 +32,7 @@ const answers: Record<string, (...args: never[]) => unknown> = {
       durationMs: 0,
     });
   },
-  "WaveNative.connectivity": () => ({ online: true, onMobileData: false }),
+  "WaveNative.connectivity": () => canvasConnectivity(),
   "WaveNative.preferredLanguages": () => [canvasLanguage()],
   "WaveNative.backfillMediumCover": async () => true,
   "WaveNative.readLyrics": async (path: string) => ({
@@ -50,10 +52,12 @@ const answers: Record<string, (...args: never[]) => unknown> = {
   "WaveYtMusic.searchArtists": async () => [],
   "WaveYtMusic.searchAlbums": async () => [],
   "WaveYtMusic.searchCommunityPlaylists": async () => [],
+  // Made for you's Global top: the snapshot's songs as the weekly chart (`globalChartFixture.ts`).
+  "WaveYtMusic.globalChart": () =>
+    import("./globalChartFixture").then((fixture) => fixture.canvasGlobalChart()),
   "WaveSpotify.session": async () => ({ status: "signedOut" }),
   "WaveSpotify.checkSession": async () => ({ status: "signedOut" }),
-  "WaveSoulseek.session": async () => ({ status: "off", username: null }),
-  "WaveSoulseek.jobsSnapshot": async () => [],
+  "WaveDownloads.jobsSnapshot": async () => [],
   ...Object.fromEntries(
     Object.entries(player).map(([method, answer]) => [`WavePlayer.${method}`, answer]),
   ),

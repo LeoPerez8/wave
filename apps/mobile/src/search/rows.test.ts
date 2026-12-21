@@ -54,7 +54,7 @@ const geniusHits = (count: number): GeniusLyricsHit[] =>
   }));
 
 describe("Search lyric section", () => {
-  test("three or more words put Lyrics first", () => {
+  test("a phrase puts Lyrics first when there is no top result", () => {
     const rows = resultRows(
       empty,
       new Set(),
@@ -770,7 +770,7 @@ describe("a query naming a song by its title and artist (#1470)", () => {
     assert.notEqual(keys(rows)[0], "heading:lyrics");
   });
 
-  test("a lyric phrase that isn't a title still puts Lyrics first", () => {
+  test("a lyric phrase puts Lyrics immediately after the top result (#2526)", () => {
     assert.equal(namesTopSong(found, null, "under a pink moon"), false);
     const rows = resultRows(
       found,
@@ -783,7 +783,7 @@ describe("a query naming a song by its title and artist (#1470)", () => {
       false,
       "under a pink moon",
     );
-    assert.equal(rows[0]?.key, "heading:lyrics");
+    assert.deepEqual(keys(rows).slice(0, 3), ["heading:top", "top:artist:9", "heading:lyrics"]);
   });
 });
 

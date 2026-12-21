@@ -133,7 +133,7 @@ export const tracks = sqliteTable(
      * What kind of video [videoId] is (Core's `VideoType`): the song's audio track (`song`), an
      * official music video (`omv`) or a user upload (`ugc`), as YouTube Music said when it was
      * downloaded; `video` for a music video downloaded before Wave kept the kind, inferred once
-     * (`0090_video_type`, Core's `inferredTrackVideoType`). Null when nothing says. Never synced.
+     * (`0092_video_type`, Core's `inferredTrackVideoType`). Null when nothing says. Never synced.
      */
     videoType: text("video_type", { enum: ["song", "omv", "ugc", "video"] }),
     folderId: integer("folder_id")
@@ -1156,7 +1156,7 @@ export const savedLyricsSearchWords = sqliteTable(
 
 /**
  * The songs a quality replacement found no better copy of (Core's
- * `noBetterCopies`): no Soulseek 320 for an upgrade, no YouTube Music match
+ * `noBetterCopies`): no equivalent file for a past upgrade, no YouTube Music match
  * for a downgrade, or a failure after retries. Each keeps its file and isn't
  * offered in that direction again. Goes with its Track; this phone only.
  */
@@ -1404,6 +1404,8 @@ export const followReleaseCache = sqliteTable("follow_release_cache", {
     .$type<import("@wave/core").FollowRelease[]>()
     .notNull(),
   checkedAt: integer("checked_at").notNull(),
+  /** The artist's Deezer id as a release lookup found it, so it isn't searched for again. */
+  deezerId: integer("deezer_id"),
 });
 /** Releases hidden from New from Artists You Follow, synced with the Wave account. */
 export const hiddenFollowReleases = sqliteTable("hidden_follow_releases", {

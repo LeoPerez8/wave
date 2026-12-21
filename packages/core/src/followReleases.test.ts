@@ -1,12 +1,17 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  artistReleasesDue,
+  artistReleasesKept,
+  artistReleasesToSearch,
   followAlbumOpening,
   followFeed,
   followReleaseOpening,
   followReleaseQuery,
   followReleasesToSearch,
   type FollowRelease,
+  keepFollowReleases,
+  releaseSongs,
   unmatchFollowRelease,
 } from "./index.ts";
 const now = Date.UTC(2026, 9, 29);
@@ -199,5 +204,98 @@ test("with Don't play explicit on, a check doesn't search an explicit release", 
   assert.deepEqual(
     followReleasesToSearch(input).map((r) => r.key),
     ["explicit", "clean"],
+  );
+});
+
+test("a release lookup for any artist searches the last 31 days' releases it can't play yet, played ones too", () => {
+  const releases = [
+    release("older", 32),
+    release("edge", 31),
+    { ...release("matched", 1), browseId: "MPREb_m" },
+    { ...release("owned", 2), libraryAlbumId: 4 },
+    release("hidden", 3),
+    { ...release("played", 4), videoIds: ["video"], recordingKeys: ["recording"] },
+    { ...release("rude", 5), explicit: true },
+    release("future", -2),
+    release("newest", 0),
+    // A collaboration kept under both artists is asked for once.
+    { ...release("newest", 0), artistKey: "agnetha" },
+  ];
+  assert.deepEqual(
+    artistReleasesToSearch({ releases, hidden: ["hidden"], now }).map((r) => [r.key, r.artistKey]),
+    [
+      ["newest", "abba"],
+      ["played", "abba"],
+      ["rude", "abba"],
+      ["edge", "abba"],
+    ],
+  );
+});
+
+test("an artist's release lookup is due after 24 hours, Home or not", () => {
+  assert.equal(artistReleasesDue(null, now), true);
+  assert.equal(artistReleasesDue(now - 23 * 3_600_000, now), false);
+  assert.equal(artistReleasesDue(now - 24 * 3_600_000, now), true);
+});
+
+test("a matched album keeps its songs with title, artists, duration and cover", () => {
+  const album = {
+    artists: ["ABBA"],
+    artworkUrl: "https://lh3.example/voyage",
+    tracks: [
+      { videoId: "v1", title: "I Still Have Faith in You", artists: [], durationMs: 292_000 },
+      { videoId: "v2", title: "Don't Shut Me Down", artists: ["ABBA", "Guest"], durationMs: null },
+    ],
+  };
+  assert.deepEqual(releaseSongs(album, release("Voyage", 0)), [
+    {
+      videoId: "v1",
+      title: "I Still Have Faith in You",
+      artists: ["ABBA"],
+      durationMs: 292_000,
+      artworkUrl: "https://lh3.example/voyage",
+    },
+    {
+      videoId: "v2",
+      title: "Don't Shut Me Down",
+      artists: ["ABBA", "Guest"],
+      durationMs: null,
+      artworkUrl: "https://lh3.example/voyage",
+    },
+  ]);
+  // A page without a cover takes Deezer's; one read without titles keeps no songs, only ids.
+  const deezer = { ...release("Voyage", 0), artworkUrl: "https://deezer.example/voyage" };
+  assert.equal(
+    releaseSongs({ tracks: [{ videoId: "v1", title: "One" }] }, deezer)?.[0]?.artworkUrl,
+    "https://deezer.example/voyage",
+  );
+  assert.deepEqual(releaseSongs({ tracks: [{ videoId: "v1" }] }, deezer), undefined);
+});
+
+test("a later check keeps a match's songs, and a gone album loses them", () => {
+  const songs = [
+    { videoId: "a", title: "One", artists: ["ABBA"], durationMs: 1000, artworkUrl: null },
+  ];
+  const matched = { ...release("Voyage", 1), browseId: "MPREb_v", videoIds: ["a"], songs };
+  const [kept] = keepFollowReleases([release("Voyage", 1)], [matched]);
+  assert.deepEqual(kept?.songs, songs);
+  const [gone] = unmatchFollowRelease([matched], "Voyage");
+  assert.equal(gone?.songs, undefined);
+});
+
+test("a lookup keeps an artist not followed only their recent and coming releases, with earlier matches", () => {
+  const matched = { ...release("recent", 3), browseId: "MPREb_r", videoIds: ["a"] };
+  const kept = artistReleasesKept(
+    [release("recent", 3), release("old", 40), release("coming", -5)],
+    [matched, release("gone", 2)],
+    now,
+  );
+  assert.deepEqual(
+    kept.map((r) => [r.key, r.browseId]),
+    [
+      ["recent", "MPREb_r"],
+      ["coming", null],
+      ["gone", null],
+    ],
   );
 });

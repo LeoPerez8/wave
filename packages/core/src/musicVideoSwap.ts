@@ -53,7 +53,7 @@ export const ytMusicVideoType = (type: VideoType): string =>
 /**
  * The kind of the video [videoId] a download saved, for song [song]: what YouTube said of the
  * video it served ([served], its `musicVideoType`), else the song's own listed kind when the
- * video is the song's own. Null without a video (a Soulseek download) or when nothing says.
+ * video is the song's own. Null without a video (an MP3 download) or when nothing says.
  */
 export const downloadedVideoType = (
   videoId: string | null,
@@ -331,6 +331,7 @@ export interface OriginalRun {
   readonly swapped: number;
 }
 
-/** The app log's line for [run] (not UI text). */
+/** The app log's line for [run]. */
+// not UI text: the app log's line
 export const originalRunLine = (run: OriginalRun): string =>
   `${run.pass ? "The one-time pass over every playlist" : "A search for music videos' originals"} asked ${run.asked}, found ${run.found}, swapped ${run.swapped} entries, not found ${run.notFound}`;

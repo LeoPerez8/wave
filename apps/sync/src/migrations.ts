@@ -543,6 +543,17 @@ const MIGRATIONS: readonly Migration[] = [
       "CREATE INDEX listening_started_idx ON listening (started_at)",
     ],
   },
+  {
+    // The legacy table has no foreign key. Keep account deletion complete until
+    // the gated cleanup drops this trigger and the table together (#2533).
+    id: "0029_legacy_account_cleanup",
+    statements: [
+      `CREATE TRIGGER forget_legacy_account AFTER DELETE ON accounts
+        BEGIN
+          DELETE FROM soulseek_accounts WHERE account_id = OLD.id;
+        END`,
+    ],
+  },
 ];
 
 /**
@@ -575,4 +586,22 @@ export const migrate = async (
     if (migration.id === until) break;
   }
   return ran;
+};
+
+/** Separately authorized forward migration (#2533). Never part of an ordinary deployment. */
+export const retireLegacyAccounts = async (db: Client): Promise<boolean> => {
+  const id = "0030_retire_legacy_accounts";
+  const done = new Set((await db.execute("SELECT id FROM migrations")).rows.map((row) => row.id));
+  if (!done.has("0029_legacy_account_cleanup"))
+    throw new Error("Deploy the compatible Worker first.");
+  if (done.has(id)) return false;
+  await db.batch(
+    [
+      "DROP TRIGGER IF EXISTS forget_legacy_account",
+      "DROP TABLE IF EXISTS soulseek_accounts",
+      { sql: "INSERT INTO migrations (id, applied_at) VALUES (?, ?)", args: [id, Date.now()] },
+    ],
+    "write",
+  );
+  return true;
 };

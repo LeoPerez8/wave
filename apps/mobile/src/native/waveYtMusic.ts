@@ -31,6 +31,12 @@ export interface NativeYtSong extends YtSong {
  */
 export type NativeYtArtistPage = YtArtistPage<NativeYtSong>;
 
+/** One row of a YouTube Music chart: its place (1 is the top) and its song. */
+export interface NativeYtChartEntry {
+  readonly position: number;
+  readonly song: NativeYtSong;
+}
+
 /**
  * A YT Music playlist's first page: its head, that page's songs and the token
  * for the next page (Core's `YtPlaylistFirstPage`). Songs YouTube Music greys
@@ -152,6 +158,12 @@ declare class WaveYtMusicModule extends NativeModule<WaveYtMusicEvents> {
    * read signed out, without a country, so YouTube Music picks one.
    */
   chartArtists(meter?: string): Promise<readonly YtArtistCandidate[]>;
+  /**
+   * YouTube Music's weekly global chart (its songs chart, else its
+   * music-videos chart), read signed out: each row with its place, in the
+   * chart's order. A row it can't play is left out and keeps its place.
+   */
+  globalChart(meter?: string): Promise<readonly NativeYtChartEntry[]>;
   /**
    * The shelves of playlists on the signed-in account's YouTube Music home
    * (`FEmusic_home`, its first pages), in its order, and the account they

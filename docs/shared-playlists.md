@@ -104,7 +104,7 @@ What happens today between two devices of one account:
 
 ### Sync protocol
 
-- Routes ([apps/sync/src/service.ts:723](../apps/sync/src/service.ts#L723)): `POST /v1/session`, `DELETE /v1/session`, `DELETE /v1/sessions`, `POST /v1/push`, `GET /v1/pull`, `DELETE /v1/account`, `PUT` and `GET /v1/soulseek`, three Genius routes and two Ticketmaster routes.
+- Routes ([apps/sync/src/service.ts:723](../apps/sync/src/service.ts#L723)): `POST /v1/session`, `DELETE /v1/session`, `DELETE /v1/sessions`, `POST /v1/push`, `GET /v1/pull`, `DELETE /v1/account`, three Genius routes and two Ticketmaster routes.
 - A push is `{ "<table>": [rows] }`, every table optional ([apps/sync/src/service.ts:158](../apps/sync/src/service.ts#L158)). One invalid row refuses the whole push. The answer is the count accepted per table ([apps/sync/src/service.ts:494](../apps/sync/src/service.ts#L494)). The client cuts pushes at 1,000 rows and 1.5 MB ([packages/core/src/syncWire.ts:313](../packages/core/src/syncWire.ts#L313)); the Worker takes bodies up to 2 MiB ([apps/sync/src/limits.ts:13](../apps/sync/src/limits.ts#L13)).
 - A pull is `GET /v1/pull?since=<cursor>`. It answers up to 1,000 rows changed after that change number, across all tables in change order, with the next cursor and `more` ([apps/sync/src/service.ts:497](../apps/sync/src/service.ts#L497), [apps/sync/src/store.ts:198](../apps/sync/src/store.ts#L198)). The cursor is per account.
 - One cycle pulls, settles, pushes, and pulls again after a push ([packages/client/src/sync/syncCycle.ts:241](../packages/client/src/sync/syncCycle.ts#L241)). The phone and the desktop share it.

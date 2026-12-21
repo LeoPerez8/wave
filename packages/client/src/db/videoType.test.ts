@@ -78,11 +78,11 @@ test("a file without a video has no kind", async () => {
 });
 
 test("the update infers a video for a file with a video id that came without an album", async () => {
-  const db = await openTestDatabase({ through: "0089_lyrics_index_times" });
+  const db = await openTestDatabase({ through: "0091_retire_quality_switch" });
   const video = addTrack(db, { title: "Video", album: "Unknown Album" });
   const notFound = addTrack(db, { title: "Deezer said no", album: "Unknown Album" });
   const onAlbum = addTrack(db, { title: "On its album", album: "Concrete Jungle" });
-  const noVideo = addTrack(db, { title: "Soulseek", album: "Unknown Album" });
+  const noVideo = addTrack(db, { title: "No video", album: "Unknown Album" });
   db.run(
     sql`UPDATE tracks SET video_id = 'v' || id WHERE id IN (${video}, ${notFound}, ${onAlbum})`,
   );

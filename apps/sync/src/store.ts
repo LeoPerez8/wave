@@ -988,7 +988,6 @@ export const deleteAccount = (db: Client, accountId: string): Promise<void> =>
         sql: `DELETE FROM ${table.sqlName} WHERE account_id = ?`,
         args: [accountId],
       })),
-      { sql: "DELETE FROM soulseek_accounts WHERE account_id = ?", args: [accountId] },
       { sql: "DELETE FROM sessions WHERE account_id = ?", args: [accountId] },
       { sql: "DELETE FROM upstream_usage WHERE account_id = ?", args: [accountId] },
       { sql: "DELETE FROM log_usage WHERE account_id = ?", args: [accountId] },

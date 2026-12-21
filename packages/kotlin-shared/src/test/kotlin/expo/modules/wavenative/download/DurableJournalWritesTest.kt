@@ -15,7 +15,7 @@ class DurableJournalWritesTest {
       val owner = DurableDownloads(File(folder, "jobs"), slots = jobs)
       for (index in 1..jobs) owner.enqueue(song("song-$index"), null)
       owner.advance(NoTransfer, NoPublication)
-      for (index in 1..jobs) prepare(owner, "song-$index", File(folder, "song-$index.mp3"), lyrics)
+      for (index in 1..jobs) prepare(owner, "song-$index", File(folder, "song-$index.m4a"), lyrics)
       owner.flush()
       owner.takeWriteStats()
       // One job's phase changes.
@@ -105,7 +105,7 @@ class DurableJournalWritesTest {
       val at = "killed at $killAt, ${if (writtenBetween) "written between steps" else "nothing written since the enqueue"}"
       var now = 1_000L
       val journal = File(folder, "jobs")
-      val target = File(folder, "Recording.mp3")
+      val target = File(folder, "Recording.m4a")
       val imported = mutableListOf<Any?>()
       val first = DurableDownloads(journal, clock = { now })
       var point = 0
@@ -154,19 +154,19 @@ class DurableJournalWritesTest {
         assertEquals(at, "completed", job["phase"])
         assertEquals(at, true, job["acknowledged"])
       }
-      assertEquals(at, listOf("Recording.mp3"), folder.listFiles()!!.map { it.name }.filter { it.endsWith(".mp3") || it.contains(".part.") })
+      assertEquals(at, listOf("Recording.m4a"), folder.listFiles()!!.map { it.name }.filter { it.endsWith(".m4a") || it.contains(".part.") })
       assertEquals(at, setOf(target.path), imported.toSet())
     }
   }
 
   /** A transfer that started within a second of the last write, its part file not in the journal yet. */
-  @Test fun aPartFileTheJournalNeverRecordedIsDeletedAsItOpens() = inFolder { folder ->
+  @Test fun aRecordedPartIsKeptAndAnUnrecordedOneIsDeleted() = inFolder { folder ->
     var now = 1_000L
     val journal = File(folder, "jobs")
     val owner = DurableDownloads(journal, clock = { now })
     owner.enqueue(song("song"), null)
     owner.advance(NoTransfer, NoPublication)
-    decide(owner, "song", File(folder, "Recording.mp3"), 0L, mutableListOf())
+    decide(owner, "song", File(folder, "Recording.m4a"), 0L, mutableListOf())
     val offline = object : DurableTransfer {
       override fun cancel(id: String) {}
       override fun receive(id: String, candidate: Map<String, Any?>, source: File, durationMs: Long, progress: (Long, Long, Long?) -> Unit): Map<String, Any?> {
@@ -187,10 +187,11 @@ class DurableJournalWritesTest {
     }
     assertThrows(ProcessDeath::class.java) { owner.advance(dying, NoPublication) }
     assertTrue(part!!.isFile)
+    val orphan = DownloadFiles.partFileFor(File(folder, "song.m4a"), "unused").apply { writeText("unused") }
     val reopened = DurableDownloads(journal, clock = { now })
     assertEquals(listOf("song", "other"), reopened.snapshot().map { it["id"] })
-    assertFalse(part!!.exists())
-    assertEquals(emptyList<String>(), folder.listFiles()!!.map { it.name }.filter { it.contains(".part.") })
+    assertTrue(part!!.exists())
+    assertFalse(orphan.exists())
   }
 
   /**
@@ -204,7 +205,7 @@ class DurableJournalWritesTest {
     val eden = File(folder, "Eden").apply { mkdirs() }
     val shouted = File(folder, "EDEN")
     if (!shouted.exists()) try { Files.createSymbolicLink(shouted.toPath(), eden.toPath()) } catch (e: Exception) { org.junit.Assume.assumeNoException(e) }
-    val targets = mapOf("a" to File(eden, "Wake Up.mp3"), "b" to File(shouted, "Interlude.mp3"))
+    val targets = mapOf("a" to File(eden, "Wake Up.m4a"), "b" to File(shouted, "Interlude.m4a"))
     val owner = DurableDownloads(journal, clock = { now })
     val revision = owner.refreshPolicy(listOf(folder.path), emptyList())
     for (id in targets.keys) owner.enqueue(song(id), null)
@@ -217,7 +218,7 @@ class DurableJournalWritesTest {
     assertEquals(listOf("awaitingPublication", "awaitingPublication"), owner.snapshot().map { it["phase"] })
     val held = eden.listFiles()!!.filter { DownloadFiles.isWavePartFile(it) }.map { it.name }.toSet()
     assertEquals(2, held.size)
-    File(eden, ".wave-nobodys.part.mp3").writeText("left by a crash")
+    File(eden, ".wave-nobodys.part.m4a").writeText("left by a crash")
     owner.flush()
 
     val reopened = DurableDownloads(journal, clock = { now })
@@ -228,7 +229,7 @@ class DurableJournalWritesTest {
       for ((id, target) in targets) decide(reopened, id, target, revision, imported)
     }
     assertEquals(listOf("completed", "completed"), reopened.snapshot().map { it["phase"] })
-    assertEquals(setOf("Wake Up.mp3", "Interlude.mp3"), eden.listFiles()!!.map { it.name }.toSet())
+    assertEquals(setOf("Wake Up.m4a", "Interlude.m4a"), eden.listFiles()!!.map { it.name }.toSet())
   }
 
   @Test fun aJournalWrittenByThePreviousVersionIsReadWithEveryJob() = inFolder { folder ->
@@ -283,7 +284,7 @@ class DurableJournalWritesTest {
   private fun decide(owner: DurableDownloads, id: String, target: File, revision: Long, imported: MutableList<Any?>) {
     val lease = owner.claim(id) ?: return
     val payload = when (lease["decision"]) {
-      "prepare" -> mapOf("candidates" to listOf(candidate), "targetPath" to target.path, "tags" to emptyMap<String, Any?>(), "failurePlan" to CorePlans.soulseek(ytMusicOn = false))
+      "prepare" -> mapOf("targetPath" to target.path, "tags" to emptyMap<String, Any?>(), "failurePlan" to CorePlans.youtube)
       "confirm" -> mapOf("acceptable" to true, "receiptId" to lease["receiptId"])
       "publish" -> mapOf("targetPath" to target.path, "revision" to revision)
       "import" -> mapOf("path" to (lease["saved"] as Map<*, *>)["path"]).also { imported += it["path"] }
@@ -315,9 +316,8 @@ class DurableJournalWritesTest {
     val lease = owner.claim(id)!!
     val tags = mapOf("title" to id, "artists" to listOf("Artist"), "lyrics" to lyrics, "genre" to "Pop")
     assertTrue(owner.submit(id, lease["generation"] as Long, lease["token"] as String, "prepare",
-      mapOf("candidates" to listOf(candidate), "targetPath" to target.path, "tags" to tags, "failurePlan" to CorePlans.soulseek(ytMusicOn = false))))
+      mapOf("targetPath" to target.path, "tags" to tags, "failurePlan" to CorePlans.youtube)))
   }
-  private val candidate = mapOf("username" to "peer", "filename" to "Recording.mp3", "bitrateKbps" to 320)
   private fun song(id: String) = mapOf("videoId" to id, "title" to id, "durationMs" to 12_000L)
   private fun <T> inFolder(test: (File) -> T): T {
     val folder = Files.createTempDirectory("wave-journal-writes").toFile()

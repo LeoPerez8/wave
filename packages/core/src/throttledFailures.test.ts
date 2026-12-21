@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import { throttledFailures, throttledFailuresLine } from "./index.ts";
-import type { QualityFile, ThrottledFailureJob, ThrottledFailuresInput, YtSong } from "./index.ts";
+import type { ThrottledFailureJob, ThrottledFailuresInput, YtSong } from "./index.ts";
 
 const song = (videoId: string): YtSong => ({
   videoId,
@@ -28,22 +28,11 @@ const refused = (
   ...patch,
 });
 
-const mp3 = (id: number): QualityFile => ({
-  id,
-  path: `/music/${id}.mp3`,
-  durationMs: 200_000,
-  bitrateKbps: 320,
-  sizeBytes: 8_000_000,
-});
-
 const input = (
   patch: Partial<ThrottledFailuresInput<YtSong>> = {},
 ): ThrottledFailuresInput<YtSong> => ({
   inLibrary: () => false,
   missingTrackIds: new Set(),
-  files: [],
-  noBetterCopy: { upgrade: new Set(), downgrade: new Set() },
-  direction: "downgrade",
   ...patch,
 });
 
@@ -58,12 +47,12 @@ describe("the songs YouTube's Oct 18 limit failed go back to the queue once", ()
     assert.deepEqual(failed?.retry, { kind: "song", song: song("a") });
   });
 
-  test("only that failure: other reasons, later attempts, Soulseek's and imports stay as they are", () => {
+  test("only that failure: other reasons, later attempts, local files and imports stay as they are", () => {
     const jobs = [
       refused("twice", { attempts: 2 }),
       refused("offline", { reason: "offline" }),
       refused("failed", { reason: "failed" }),
-      refused("soulseek", { source: "soulseek" }),
+      refused("mp3", { source: "mp3" }),
       refused("queued", { phase: "queued" }),
       refused("unimported", { phase: "completed", importFailure: "ytUnavailable" }),
       refused("kept"),
@@ -84,29 +73,8 @@ describe("the songs YouTube's Oct 18 limit failed go back to the queue once", ()
     assert.deepEqual(ids(jobs, given), ["missing:8", "still"]);
   });
 
-  test("a freeing-space replacement goes again only while its Track is still an MP3 320 to replace", () => {
-    const jobs = [
-      // Its Track was removed from the Library.
-      refused("downgrade:1"),
-      // Replaced since: its Track's file is the M4A now.
-      refused("downgrade:2"),
-      // Recorded as having no YouTube Music copy.
-      refused("downgrade:3"),
-      refused("downgrade:4"),
-    ];
-    const given = input({
-      files: [{ ...mp3(2), path: "/music/2.m4a", bitrateKbps: 128 }, mp3(3), mp3(4)],
-      noBetterCopy: { upgrade: new Set(), downgrade: new Set([3]) },
-    });
-    const [failed, ...rest] = throttledFailures(jobs, given);
-    assert.deepEqual(rest, []);
-    assert.equal(failed?.id, "downgrade:4");
-    assert.deepEqual(failed?.retry, { kind: "quality", direction: "downgrade", trackId: 4 });
-  });
-
-  test("with Download in best quality turned on since, freeing space isn't asked again", () => {
-    const given = input({ files: [mp3(4)], direction: "upgrade" });
-    assert.deepEqual(ids([refused("downgrade:4"), refused("a")], given), ["a"]);
+  test("an update never starts a replacement without confirmation", () => {
+    assert.deepEqual(ids([refused("downgrade:4")]), []);
   });
 
   test("the app log says how many went back", () => {

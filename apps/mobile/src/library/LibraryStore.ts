@@ -98,6 +98,7 @@ import {
 } from "@wave/client/db/followShows";
 import {
   readFollowReleases,
+  readReleaseDeezerIds,
   saveFollowReleases,
   hideFollowRelease,
   followReleaseListening,
@@ -126,7 +127,14 @@ import {
   selectListDownloadMembers,
   type DownloadListMembers,
 } from "@wave/client/db/listDownloadMembers";
-import type { ListDownloadsScope, PlayContext, RadioCount, StreamGenres } from "@wave/core";
+import type {
+  ListDownloadsScope,
+  MadeForYouListening,
+  MadeForYouThrowbacks,
+  PlayContext,
+  RadioCount,
+  StreamGenres,
+} from "@wave/core";
 import {
   playedTotalsRead,
   playedTotalsSteps,
@@ -147,7 +155,12 @@ import {
   recommendationEntriesPage,
   recommendationFeedbackPage,
 } from "@wave/client/db/recommendationPages";
-import { catalogPruneDue, djMoodFeaturesSteps, favoritesDownloadable } from "@wave/core";
+import {
+  catalogPruneDue,
+  djMoodFeaturesSteps,
+  favoritesDownloadable,
+  throwbackWindows,
+} from "@wave/core";
 import type {
   FavoriteEntry,
   FavoritePlays,
@@ -478,6 +491,14 @@ import {
   withStreamedPlays,
 } from "@wave/client/db/favoritesList";
 import {
+  albumsSongs,
+  madeForYouListening,
+  madeForYouRows,
+  oldestCountedPlayAt,
+  songsAddedSince,
+  throwbackPlays,
+} from "@wave/client/db/madeForYou";
+import {
   removeDislikes,
   selectDislikedTracks,
   selectDislikes,
@@ -641,11 +662,15 @@ export class LibraryStore extends Context.Service<
     /** Claims a show for its one notification: false when it was already claimed. */
     readonly markShowNotified: (id: string) => Effect.Effect<boolean, LibraryStoreError>;
     readonly followReleaseCache: Effect.Effect<FollowReleaseCache, LibraryStoreError>;
+    /** Replaces [key]'s kept releases; [deezerId], when given, is kept with them. */
     readonly saveFollowReleases: (
       key: string,
       releases: readonly FollowRelease[],
       checkedAt: number,
+      deezerId?: number,
     ) => Effect.Effect<void, LibraryStoreError>;
+    /** The Deezer artist ids release lookups found, by artist key. */
+    readonly releaseDeezerIds: Effect.Effect<ReadonlyMap<string, number>, LibraryStoreError>;
     readonly hideFollowRelease: (key: string) => Effect.Effect<void, LibraryStoreError>;
     readonly followReleaseListening: (
       releases: readonly FollowRelease[],
@@ -800,6 +825,36 @@ export class LibraryStore extends Context.Service<
       jobs: readonly YtDownloadJournalJob[],
     ) => Effect.Effect<readonly string[], LibraryStoreError>;
     readonly listSongs: Effect.Effect<readonly SongRow[], LibraryStoreError>;
+    /** The Library's songs added at [from] or later: what Just arrived reads (`songsAddedSince`). */
+    readonly songsAddedSince: (
+      from: number,
+    ) => Effect.Effect<readonly SongRow[], LibraryStoreError>;
+    /**
+     * The songs with a file of each of [albumIds], in album order: what New
+     * releases for you plays of a release the Library has (`albumsSongs`).
+     */
+    readonly albumsSongs: (
+      albumIds: readonly number[],
+    ) => Effect.Effect<ReadonlyMap<number, readonly SongRow[]>, LibraryStoreError>;
+    /**
+     * The listening of the Library songs Forgotten favorites or Never played can pick
+     * (`madeForYouListening`): one light row each, the song's counted totals as Stats keeps them.
+     */
+    readonly madeForYouListening: (
+      today: number,
+      forgottenBefore: number,
+    ) => Effect.Effect<readonly MadeForYouListening[], LibraryStoreError>;
+    /**
+     * Throwbacks' read at [now]: the oldest counted play and the counted plays inside its steps'
+     * weeks (Core's `throwbackWindows`), never the whole history (`throwbackPlays`).
+     */
+    readonly madeForYouThrowbacks: (
+      now: number,
+    ) => Effect.Effect<MadeForYouThrowbacks, LibraryStoreError>;
+    /** The full rows of the Library songs [ids] that Made for you picked (`madeForYouRows`). */
+    readonly madeForYouRows: (
+      ids: readonly number[],
+    ) => Effect.Effect<readonly SongRow[], LibraryStoreError>;
     /**
      * Library › Songs in [sort] as Track ids, with its A–Z spine and its
      * missing songs, without the rows' details (`songSummaries` reads those
@@ -1468,7 +1523,7 @@ export class LibraryStore extends Context.Service<
     readonly listDislikes: Effect.Effect<readonly DislikedSong[], LibraryStoreError>;
     /** The Library's songs the dislikes are about, each with its video (Core's `dislikedSongs` reads them). */
     readonly dislikedTracks: Effect.Effect<readonly DislikedTrack[], LibraryStoreError>;
-    /** Every Library file with its length, bitrate and size (Core's `qualityUpgradeSongs` weighs them). */
+    /** Every Library file with its length, bitrate and size (Core's `qualityDowngradeSongs` weighs them). */
     readonly qualityFiles: Effect.Effect<readonly QualityFile[], LibraryStoreError>;
     /** The Tracks recorded as having no better copy in [direction]. This phone only. */
     readonly noBetterCopies: (
@@ -2429,8 +2484,11 @@ const make = Effect.gen(function* () {
         Effect.tap((claimed) => Effect.sync(() => claimed && followSaved())),
       ),
     followReleaseCache: attempt("read follow release cache", (db) => readFollowReleases(db)),
-    saveFollowReleases: (key, releases, checkedAt) =>
-      writeAttempt("save follow releases", () => saveFollowReleases(db, key, releases, checkedAt)),
+    saveFollowReleases: (key, releases, checkedAt, deezerId) =>
+      writeAttempt("save follow releases", () =>
+        saveFollowReleases(db, key, releases, checkedAt, deezerId),
+      ),
+    releaseDeezerIds: attempt("read release Deezer ids", (db) => readReleaseDeezerIds(db)),
     hideFollowRelease: (key) =>
       writeAttempt("hide follow release", () => hideFollowRelease(db, key, Date.now())).pipe(
         Effect.tap(() => Effect.sync(followSaved)),
@@ -2653,6 +2711,27 @@ const make = Effect.gen(function* () {
           }),
       );
     }),
+
+    songsAddedSince: (from) =>
+      attempt("read the songs added lately", (db) => songsAddedSince(db, from)),
+    albumsSongs: (albumIds) =>
+      attempt("read the songs of new releases' albums", (db) => albumsSongs(db, albumIds)),
+    madeForYouListening: (today, forgottenBefore) =>
+      attempt(
+        "read Made for you's listening",
+        (db) => madeForYouListening(db, today, forgottenBefore),
+        (result) => result.length,
+      ),
+    madeForYouThrowbacks: (now) =>
+      attempt(
+        "read Throwbacks' plays",
+        (db) => {
+          const oldestPlayAt = oldestCountedPlayAt(db);
+          return { oldestPlayAt, plays: throwbackPlays(db, throwbackWindows(now, oldestPlayAt)) };
+        },
+        (result) => result.plays.length,
+      ),
+    madeForYouRows: (ids) => attempt("read Made for you's songs", (db) => madeForYouRows(db, ids)),
 
     listSortedSongs: (sort) => attempt("list sorted songs", (db) => selectSortedSongs(db, sort)),
     listSongOrder: (sort) =>

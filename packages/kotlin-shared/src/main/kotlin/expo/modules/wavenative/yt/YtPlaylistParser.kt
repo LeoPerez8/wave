@@ -99,11 +99,28 @@ object YtPlaylistParser {
     return YtPlaylistMore(songs(items), continuationOf(items))
   }
 
+  /**
+   * The song rows of the first page [body] in the page's order, greyed-out
+   * ones included, each its song or null when it can't be played (greyed
+   * out, or nothing a row can be read from); null when it isn't a playlist
+   * page. A chart counts its places by them ([YtCharts.chart]).
+   */
+  internal fun firstPageRows(body: String): List<YtSong?>? {
+    val root = json.parseToJsonElement(body).obj ?: return null
+    val shelf = root.path("contents", "twoColumnBrowseResultsRenderer", "secondaryContents", "sectionListRenderer", "contents").arr
+      ?.firstNotNullOfOrNull { it.path("musicPlaylistShelfRenderer").obj } ?: return null
+    return shelf["contents"].arr.orEmpty()
+      .mapNotNull { it.path("musicResponsiveListItemRenderer").obj }
+      .map(::playable)
+  }
+
   /** The playable songs among a page's [items]: greyed-out rows can't be played. */
   private fun songs(items: List<JsonElement>): List<YtSong> =
-    items.mapNotNull { it.path("musicResponsiveListItemRenderer").obj }
-      .filter { it["musicItemRendererDisplayPolicy"].string != GREYED_OUT }
-      .mapNotNull(YtSearchParser::songRow)
+    items.mapNotNull { it.path("musicResponsiveListItemRenderer").obj }.mapNotNull(::playable)
+
+  /** The song of the row [row], or null when YouTube Music greys it out or it reads as none. */
+  private fun playable(row: JsonObject): YtSong? =
+    if (row["musicItemRendererDisplayPolicy"].string == GREYED_OUT) null else YtSearchParser.songRow(row)
 
   /** The token for the page after the one whose rows are [items], or null on the last. */
   private fun continuationOf(items: List<JsonElement>): String? =

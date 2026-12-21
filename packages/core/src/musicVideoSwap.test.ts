@@ -85,7 +85,7 @@ describe("a download's video type", () => {
   it("is unknown for another video YouTube said nothing of", () =>
     assert.equal(downloadedVideoType("atv", omv, null), null));
 
-  it("is none without a video (a Soulseek download)", () =>
+  it("is none without a video (an MP3 download)", () =>
     assert.equal(downloadedVideoType(null, omv, "MUSIC_VIDEO_TYPE_OMV"), null));
 });
 

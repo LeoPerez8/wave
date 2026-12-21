@@ -11,6 +11,7 @@ export const homePtBr: typeof homeEn = {
     discover: "Descobrir",
     "in-your-orbit": "Na sua órbita",
     "other-orbits": "Outras órbitas",
+    "made-for-you": "Feitas pra você",
     "from-your-library": "Da sua Biblioteca",
     "recently-added": "Adicionadas recentemente",
     "recently-played": "Tocadas recentemente",

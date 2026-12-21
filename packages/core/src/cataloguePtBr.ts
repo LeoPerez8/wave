@@ -8,6 +8,7 @@ import { importsPtBr } from "./catalogue/importsPtBr.ts";
 import { homePtBr } from "./catalogue/homePtBr.ts";
 import { arrangementPtBr } from "./catalogue/arrangementPtBr.ts";
 import { discoverPtBr } from "./catalogue/discoverPtBr.ts";
+import { madeForYouPtBr } from "./catalogue/madeForYouPtBr.ts";
 import { djPtBr } from "./catalogue/djPtBr.ts";
 import { statsPtBr } from "./catalogue/statsPtBr.ts";
 import { recapPtBr } from "./catalogue/recapPtBr.ts";
@@ -192,6 +193,7 @@ export const ptBR: Catalogue = {
   arrangement: arrangementPtBr,
   discover: discoverPtBr,
   dj: djPtBr,
+  madeForYou: madeForYouPtBr,
   stats: statsPtBr,
   recap: recapPtBr,
   listeningHistory: listeningHistoryPtBr,

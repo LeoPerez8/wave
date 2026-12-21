@@ -29,7 +29,7 @@ enum class WaveAccountFailure(val code: String, val notice: String) {
   SIGNED_OUT("ERR_WAVE_SIGNED_OUT", "Not signed in to a Wave account"),
   /** The service stopped accepting the session (a 401): the app is signed out. */
   SESSION_ENDED("ERR_WAVE_SESSION_ENDED", "Your Wave session ended. Sign in again"),
-  /** JS asked for a route it may not send to (the Soulseek account, sessions, the account). */
+  /** JS asked for a route it may not send to (sessions or the account). */
   FORBIDDEN_REQUEST("ERR_WAVE_FORBIDDEN_REQUEST", "That request isn't allowed"),
   /** The phone has no Google account to sign in with. */
   NO_GOOGLE_ACCOUNT("ERR_WAVE_NO_GOOGLE_ACCOUNT", "Add a Google account to this phone to sign in"),
@@ -142,7 +142,7 @@ class WaveAccountClient(
    * [COLLABORATION]),
    * the update pass (a bodyless `GET /v1/update-pass`), a page of the community gallery (a
    * bodyless `GET /v1/looks`, so the service leaves out the account's own Looks), or an apply of
-   * a community Look (`POST /v1/looks/apply` with its body). The Soulseek account and sessions
+   * a community Look (`POST /v1/looks/apply` with its body). Sessions
    * go between native code and the service.
    */
   fun request(method: String, path: String, body: String?): WaveResponse {
@@ -169,7 +169,7 @@ class WaveAccountClient(
    * did, but a 401 for the session, which ends it. A 401 for an ID token (Delete Account's fresh
    * Google sign-in) is the token's refusal and comes back like any other answer.
    */
-  fun send(method: String, path: String, body: String?): WaveResponse =
+  private fun send(method: String, path: String, body: String?): WaveResponse =
     send(method, path, body?.encodeToByteArray(), "application/json")
 
   private fun send(method: String, path: String, body: ByteArray?, contentType: String): WaveResponse {

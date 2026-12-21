@@ -232,8 +232,6 @@ describe("DELETE /v1/account", () => {
     await push(service, ana, everything);
     await push(service, bo, everything);
     for (const session of [ana, bo]) {
-      const soulseek = { username: "quietfern42", password: "fixture-soulseek-password" };
-      await service.request("PUT", "/v1/soulseek", { session, json: soulseek });
       await service.request("GET", "/v1/genius/search?q=Teardrop%20Massive%20Attack", { session });
       await service.request("PUT", "/v1/orbit", { session, json: orbitSummary(service.now) });
       await service.request("POST", "/v1/listening", {
@@ -252,6 +250,13 @@ describe("DELETE /v1/account", () => {
     const cyId = (
       await service.db.execute("SELECT id FROM accounts WHERE google_sub = 'google-sub-3'")
     ).rows[0]?.id;
+    // Simulate rows left by an older Worker until the gated cleanup.
+    for (const id of [anaId, boId]) {
+      await service.db.execute({
+        sql: "INSERT INTO soulseek_accounts(account_id, username, password, changed_at) VALUES(?, 'dummy', 'sealed', 1)",
+        args: [String(id)],
+      });
+    }
     // Each owns a collaborative playlist the other is in, with an invite to Cy and an invite link
     // from before invites were by account, and left one of a third account.
     for (const [session, playlistId, other] of [

@@ -16,7 +16,7 @@ import java.util.zip.CRC32
 
 /**
  * Where the download journal lives on disk (#452): a snapshot ([journal], every job whole: its
- * song, recording, candidates and tags with lyrics) and, beside it, a log of what changed since
+ * song and tags with lyrics) and, beside it, a log of what changed since
  * (`<journal>.log`). A write appends one record to the log: for each job that changed since it
  * was last written, only the fields that changed (a new job whole), the jobs that went, the order
  * when it changed, and the budget's clock. So a write costs what changed: a job's tags are
