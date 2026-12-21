@@ -16,7 +16,7 @@ import { Press } from "@/motion/Press";
 import { DownloadProgressLine } from "@/ytmusic/DownloadGroupControls";
 
 /** The album's cover on its page, centred: a back cover, leaving room for the tracks below. */
-export const BACK_COVER = CELL * 29;
+const BACK_COVER = CELL * 29;
 
 /** The album's artist line: a link to the artist when it leads somewhere. */
 export interface BackCoverArtist {

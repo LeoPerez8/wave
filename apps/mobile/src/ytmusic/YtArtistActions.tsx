@@ -14,13 +14,12 @@ import { CardHeading, CardHeadingLines } from "@/overlay/CardHeading";
 import { MenuChoices, type MenuChoice } from "@/overlay/MenuChoices";
 import { menuSheet } from "@/overlay/menuSheet";
 import { followUp, openOverlay } from "@/overlay/overlay";
-import { useLocalisation } from "@/localisation/localisation";
 import { playPage } from "@/playback/actions";
-import { runMixedSongsAction } from "@/playback/mixedSongsActions";
 import { ytMusicEnabled } from "@/settings/ytMusic";
 
 import { ytArtistPageSongs } from "./artistPage";
 import { currentLibraryFinder } from "./libraryFinder";
+import { useStreamedMenu } from "./useStreamedMenu";
 
 /** A YouTube Music artist as their row knows them (a Search result). */
 export interface YtArtistTarget {
@@ -67,16 +66,11 @@ function YtArtistActionsMenu({
   songs: readonly Song[];
   close: () => void;
 }) {
-  const { strings } = useLocalisation();
   const follow = useFollow(artist.name);
   // As their page plays them: the Library's files for the songs it has, the rest streamed.
   const context = { kind: "ytArtist", id: artist.browseId };
   const seed = { kind: "artist", id: artist.browseId, title: artist.name } as const;
-  const closing = (action: () => void) => () => {
-    close();
-    action();
-  };
-  const label = (key: keyof typeof strings.itemActions.labels) => strings.itemActions.labels[key];
+  const menu = useStreamedMenu(seed, songs, close);
   const planned = artistMenu({
     source: { kind: "stream" },
     followed: follow !== null,
@@ -90,19 +84,13 @@ function YtArtistActionsMenu({
       case "addToQueue":
       case "magicQueue":
       case "addToPlaylist":
-        return [
-          {
-            action,
-            label: label(action),
-            onPress: closing(() => runMixedSongsAction(action, seed, songs)),
-          },
-        ];
+        return [menu.songsChoice(action)];
       case "follow":
       case "following":
         return [
           {
             action,
-            label: label(action),
+            label: menu.strings.itemActions.labels[action],
             onPress: () =>
               followMenuPress({ name: artist.name, ytBrowseId: artist.browseId }, close),
           },
@@ -115,13 +103,7 @@ function YtArtistActionsMenu({
   });
   const sheet = menuSheet("ytArtist", choices, {
     empty: songs.length === 0,
-    play: {
-      run: (shuffle) => {
-        close();
-        void playPage(songs, undefined, context, { shuffle });
-      },
-      shuffleLabel: strings.itemActions.playLabels.shuffle,
-    },
+    play: menu.play((shuffle) => void playPage(songs, undefined, context, { shuffle })),
   });
   return (
     <>

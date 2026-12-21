@@ -27,10 +27,17 @@ export const addMixedSongsToPlaylist = (title: string, songs: Songs): void =>
 /** What a YouTube Music album's, artist's and playlist's menu entries do to its songs alike. */
 export type MixedSongsAction = "playNext" | "addToQueue" | "magicQueue" | "addToPlaylist";
 
-/** Runs [action] on [songs], the songs [from] plays: its page's id and title, and Magic Queue's seed. */
+/** The page the songs play from: its id and title, and Magic Queue's seed. */
+export interface MixedSongsSource {
+  readonly kind: "album" | "artist" | "list";
+  readonly id: string;
+  readonly title: string;
+}
+
+/** Runs [action] on [songs], the songs [from] plays. */
 export const runMixedSongsAction = (
   action: MixedSongsAction,
-  from: { readonly kind: "album" | "artist" | "list"; readonly id: string; readonly title: string },
+  from: MixedSongsSource,
   songs: Songs,
 ): void => {
   switch (action) {

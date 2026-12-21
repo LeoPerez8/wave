@@ -22,16 +22,12 @@ import { menuSheet } from "@/overlay/menuSheet";
 import { openOverlay } from "@/overlay/overlay";
 import { showToast } from "@/overlay/toast";
 import { playDiscoverSongs } from "@/playback/actions";
-import { runMixedSongsAction } from "@/playback/mixedSongsActions";
 import { ytMusicEnabled } from "@/settings/ytMusic";
 
-import {
-  DownloadProgressLine,
-  toggleDownloadGroup,
-  useDownloadGroupState,
-} from "./DownloadGroupControls";
+import { DownloadProgressLine, useDownloadGroupState } from "./DownloadGroupControls";
 import { useInLibraryBetweenFrames } from "./libraryFinder";
 import type { YtListHead } from "./routes";
+import { useStreamedMenu } from "./useStreamedMenu";
 import { runYtPlaylistDownloadAction, useYtPlaylistDownload } from "./YtDownloads";
 import { totalMinutes, useYtPlaylistDownloadButton, type YtListHeadView } from "./YtSongList";
 
@@ -119,7 +115,6 @@ function YtPlaylistActionsMenu({
   playlist: YtPlaylistTarget;
   close: () => void;
 }) {
-  const { strings } = useLocalisation();
   const { id, head, songs, origin } = playlist;
   const { inLibrary, loaded } = useInLibraryBetweenFrames(songs);
   const group = downloadGroupKey(origin);
@@ -127,11 +122,8 @@ function YtPlaylistActionsMenu({
   const downloads = useDownloadGroupState(group, download.line !== null);
   const context = { kind: "ytPlaylist", id } as const;
   const seed = { kind: "list", id, title: head.title } as const;
-  const closing = (action: () => void) => () => {
-    close();
-    action();
-  };
-  const label = (key: keyof typeof strings.itemActions.labels) => strings.itemActions.labels[key];
+  const menu = useStreamedMenu(seed, songs, close);
+  const { strings, closing } = menu;
   const planned = playlistMenu({
     source: { kind: "stream", download: ytPlaylistMenuDownloads(download, loaded) },
     downloads,
@@ -142,16 +134,8 @@ function YtPlaylistActionsMenu({
       case "playNext":
       case "addToQueue":
       case "magicQueue":
-      case "addToPlaylist": {
-        const { action } = entry;
-        return [
-          {
-            action,
-            label: label(action),
-            onPress: closing(() => runMixedSongsAction(action, seed, songs)),
-          },
-        ];
-      }
+      case "addToPlaylist":
+        return [menu.songsChoice(entry.action)];
       case "downloadPlaylist":
       case "retryFailed":
       case "cancelPlaylistDownload": {
@@ -173,16 +157,8 @@ function YtPlaylistActionsMenu({
           },
         ];
       case "pauseDownloads":
-      case "resumeDownloads": {
-        const resume = entry.action === "resumeDownloads";
-        return [
-          {
-            action: entry.action,
-            label: label(entry.action),
-            onPress: closing(() => toggleDownloadGroup(group, resume)),
-          },
-        ];
-      }
+      case "resumeDownloads":
+        return [menu.downloadsChoice(entry.action, group)];
       // A playlist Wave owns alone: one it doesn't isn't renamed, shared, fixed or deleted.
       case "renamePlaylist":
       case "share":
@@ -196,13 +172,7 @@ function YtPlaylistActionsMenu({
     }
   });
   const sheet = menuSheet("playlist", entries, {
-    play: {
-      run: (shuffle) => {
-        close();
-        void playDiscoverSongs(songs, undefined, context, { shuffle });
-      },
-      shuffleLabel: strings.itemActions.playLabels.shuffle,
-    },
+    play: menu.play((shuffle) => void playDiscoverSongs(songs, undefined, context, { shuffle })),
   });
   return (
     <>

@@ -1,5 +1,5 @@
 import { RADIUS } from "@wave/core";
-import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
+import { currentLocalisation } from "@/localisation/localisation";
 import {
   albumMenu,
   discoverSongs,
@@ -23,16 +23,16 @@ import { MenuChoices, type MenuChoice } from "@/overlay/MenuChoices";
 import { menuSheet } from "@/overlay/menuSheet";
 import { followUp, openOverlay } from "@/overlay/overlay";
 import { playDiscoverSongs } from "@/playback/actions";
-import { runMixedSongsAction } from "@/playback/mixedSongsActions";
 import { beginTiming } from "@/lib/timing";
 import { ytMusicEnabled } from "@/settings/ytMusic";
 import type { MenuOptions } from "@/playback/ActionsMenu";
 
 import { askYtMusic } from "./askYtMusic";
-import { toggleDownloadGroup, useDownloadGroupState } from "./DownloadGroupControls";
+import { useDownloadGroupState } from "./DownloadGroupControls";
 import { useLibraryFinder, useLoadedInLibrary } from "./libraryFinder";
 import type { YtListHead } from "./routes";
 import { streamedArtistContextNow } from "./streamedArtist";
+import { useStreamedMenu } from "./useStreamedMenu";
 import { runYtDownloadAction, useYtAlbumDownload } from "./YtDownloads";
 
 /** A YT Music album as its tile knows it: its page (`MPREb_…`) and what the tile shows. */
@@ -177,7 +177,6 @@ function YtAlbumActionsMenu({
   close: () => void;
   onSelect: (() => void) | undefined;
 }) {
-  const { strings } = useLocalisation();
   const find = useLibraryFinder();
   const inLibrary = useLoadedInLibrary();
   const group = downloadGroupKey({ kind: "album", id: album.browseId, name: album.title });
@@ -187,11 +186,8 @@ function YtAlbumActionsMenu({
   const listed = discoverSongs(songs, find);
   const context = { kind: "ytAlbum", id: album.browseId };
   const seed = { kind: "album", id: album.browseId, title: album.title } as const;
-  const closing = (action: () => void) => () => {
-    close();
-    action();
-  };
-  const label = (key: keyof typeof strings.itemActions.labels) => strings.itemActions.labels[key];
+  const menu = useStreamedMenu(seed, listed, close);
+  const { strings, closing } = menu;
   const planned = albumMenu({
     source: { kind: "stream", download: download.actions },
     downloads,
@@ -204,16 +200,8 @@ function YtAlbumActionsMenu({
       case "playNext":
       case "addToQueue":
       case "magicQueue":
-      case "addToPlaylist": {
-        const { action } = entry;
-        return [
-          {
-            action,
-            label: label(action),
-            onPress: closing(() => runMixedSongsAction(action, seed, listed)),
-          },
-        ];
-      }
+      case "addToPlaylist":
+        return [menu.songsChoice(entry.action)];
       case "downloadAlbum":
       case "retryFailed":
       case "cancelAlbumDownload": {
@@ -233,38 +221,20 @@ function YtAlbumActionsMenu({
         ];
       }
       case "pauseDownloads":
-      case "resumeDownloads": {
-        const resume = entry.action === "resumeDownloads";
-        return [
-          {
-            action: entry.action,
-            label: label(entry.action),
-            onPress: closing(() => toggleDownloadGroup(group, resume)),
-          },
-        ];
-      }
+      case "resumeDownloads":
+        return [menu.downloadsChoice(entry.action, group)];
       case "goToArtist": {
         const { artists: link } = entry;
         return [
-          {
-            action: entry.action,
-            label: label(entry.action),
-            onPress: closing(() => {
-              beginTiming("goToArtist", "Artist");
-              followStreamedArtistLink(link);
-            }),
-          },
+          menu.choice(entry.action, () => {
+            beginTiming("goToArtist", "Artist");
+            followStreamedArtistLink(link);
+          }),
         ];
       }
       case "select":
         // Select only checks the album: its songs are read when a bar action runs.
-        return [
-          {
-            action: entry.action,
-            label: label(entry.action),
-            onPress: closing(() => onSelect?.()),
-          },
-        ];
+        return [menu.choice(entry.action, () => onSelect?.())];
       // A Library album's alone: a streamed album has no missing songs or files to fix.
       case "downloadMissingSongs":
       case "cancelDownload":
@@ -280,13 +250,7 @@ function YtAlbumActionsMenu({
     (releaseEntries ?? []).map((entry) => ({ ...entry, onPress: closing(entry.onPress) })),
   );
   const sheet = menuSheet("album", entries, {
-    play: {
-      run: (shuffle) => {
-        close();
-        void playDiscoverSongs(listed, undefined, context, { shuffle });
-      },
-      shuffleLabel: strings.itemActions.playLabels.shuffle,
-    },
+    play: menu.play((shuffle) => void playDiscoverSongs(listed, undefined, context, { shuffle })),
   });
 
   return (
