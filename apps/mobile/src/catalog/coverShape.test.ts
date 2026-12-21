@@ -94,7 +94,8 @@ describe("cover shape", () => {
 
   test("the YT Music artist page draws its covers with the Library artist page's album card", () => {
     for (const page of ["app/library/yt-artist/[id].tsx", "app/library/artist/[id].tsx"])
-      assert.match(read(page), /<ArtistTabsList\b/, `${page} draws its tabs with ArtistTabsList`);
+      assert.match(read(page), /<ArtistPage\b/, `${page} draws the Artist page`);
+    assert.match(read("catalog/ArtistPage.tsx"), /<ArtistTabsList\b/);
     const list = read("library/ArtistTabsList.tsx");
     for (const card of ["LibraryAlbumCard", "YtReleaseCard"])
       assert.match(list, new RegExp(`<${card}\\b`));
