@@ -50,7 +50,7 @@ const featuredNames = (text: string): string[] =>
     .filter((name) => name !== "");
 
 /** Identity used for queue deduplication and checking legacy MP3 tags. */
-export interface DownloadRecording {
+interface DownloadRecording {
   readonly title: string;
   readonly artist: string;
   readonly artistCredits: readonly string[];
@@ -58,7 +58,7 @@ export interface DownloadRecording {
   readonly durationMs: number | null;
 }
 
-export const downloadRecording = (song: YtSong): DownloadRecording => ({
+const downloadRecording = (song: YtSong): DownloadRecording => ({
   title: title(song.title),
   artist: fold(credit(song.artists[0] ?? "")),
   artistCredits: [

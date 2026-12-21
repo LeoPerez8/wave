@@ -253,17 +253,20 @@ interface PrepareAnswer {
 
 /** The source a download is asked for with; the prepare decision decides again when it starts. */
 const requestedSource = () => downloadSource({ ytMusicOn: ytMusicEnabled() });
+const downloadSetup = Effect.gen(function* () {
+  const store = yield* LibraryStore;
+  const [roots, excludedFolders] = yield* Effect.all([store.listRoots, store.excludedFolders]).pipe(
+    Effect.mapError(libraryFailure),
+  );
+  if (roots.length === 0) return yield* new DownloadFailed({ reason: "noFolder" });
+  const source = requestedSource();
+  if (source === null) return yield* new DownloadFailed({ reason: "noSource" });
+  return { roots, excludedFolders, source };
+});
+
 const prepareDownload = (song: NativeYtSong) =>
   Effect.gen(function* () {
-    const store = yield* LibraryStore;
-    const [roots, excludedFolders] = yield* Effect.all([
-      store.listRoots,
-      store.excludedFolders,
-    ]).pipe(Effect.mapError(libraryFailure));
-    if (roots.length === 0) return yield* new DownloadFailed({ reason: "noFolder" });
-    const ytMusicOn = ytMusicEnabled();
-    const source = downloadSource({ ytMusicOn });
-    if (source === null) return yield* new DownloadFailed({ reason: "noSource" });
+    const { roots, excludedFolders, source } = yield* downloadSetup;
     const [tags, video] = yield* Effect.all([metadata(song), audioTrack(song)], {
       concurrency: "unbounded",
     });
@@ -400,15 +403,7 @@ const unsearchedVideo = (jobId: string, song: UnsearchedSong) =>
 /** Resolve a listing before scheduling its audio track. */
 const prepareUnsearchedSong = (claim: NativeDownloadDecision, song: UnsearchedSong) =>
   Effect.gen(function* () {
-    const store = yield* LibraryStore;
-    const [roots, excludedFolders] = yield* Effect.all([
-      store.listRoots,
-      store.excludedFolders,
-    ]).pipe(Effect.mapError(libraryFailure));
-    if (roots.length === 0) return yield* new DownloadFailed({ reason: "noFolder" });
-    const ytMusicOn = ytMusicEnabled();
-    const source = downloadSource({ ytMusicOn });
-    if (source === null) return yield* new DownloadFailed({ reason: "noSource" });
+    const { roots, excludedFolders, source } = yield* downloadSetup;
     const found = yield* unsearchedVideo(claim.id, song);
     const tags = yield* metadata(found.song);
     const target = ytDownloadDestination(roots, excludedFolders, tags, source);
