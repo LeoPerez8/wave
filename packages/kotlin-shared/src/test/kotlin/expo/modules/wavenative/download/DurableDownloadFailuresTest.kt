@@ -28,7 +28,7 @@ class DurableDownloadFailuresTest {
         override fun tag(source: File, tags: Map<String, Any?>) = DownloadTagWriter().write(source, DownloadTags.fromJs(tags)!!, null)
         override fun index(file: File): Map<String, Any?> = mapOf("path" to file.path, "track" to mapOf("path" to file.path), "artwork" to null)
       }
-      owner.enqueue(song, null, emptyMap(), "youtube")
+      owner.enqueue(song, null, "youtube")
       owner.advance(served, tagging)
       answer(owner, "prepare", mapOf(
         "source" to "youtube", "targetPath" to target.path, "failurePlan" to CorePlans.youtube,
@@ -55,7 +55,7 @@ class DurableDownloadFailuresTest {
       val log = mutableListOf<String>()
       val owner = DurableDownloads(File(folder, "jobs"), log = { log += it })
       val cannotWrite = publication(tag = { throw CannotWriteException("Unable to make changes to Mp4 file, incorrect offsets written difference was -208") })
-      owner.enqueue(song, null, emptyMap(), "youtube")
+      owner.enqueue(song, null, "youtube")
       upToTagging(owner, File(folder, "Recording.m4a"), cannotWrite)
       owner.advance(Served, cannotWrite)
 
@@ -75,7 +75,7 @@ class DurableDownloadFailuresTest {
     withFolder { folder ->
       val owner = DurableDownloads(File(folder, "jobs"))
       val full = publication(tag = { throw IOException("write failed: ENOSPC (No space left on device)") })
-      owner.enqueue(song, null, emptyMap(), "youtube")
+      owner.enqueue(song, null, "youtube")
       upToTagging(owner, File(folder, "Recording.m4a"), full)
       owner.advance(Served, full)
 
@@ -90,7 +90,7 @@ class DurableDownloadFailuresTest {
       File(folder, "Revoked").writeText("a file where the album folder should go")
       val owner = DurableDownloads(File(folder, "jobs"))
       val revision = owner.refreshPolicy(listOf(folder.path), emptyList())
-      owner.enqueue(song, null, emptyMap(), "youtube")
+      owner.enqueue(song, null, "youtube")
       upToTagging(owner, File(folder, "Recording.m4a"), Untouched)
       owner.advance(Served, Untouched)
       val target = File(folder, "Revoked/Album/Recording.m4a")
@@ -108,7 +108,7 @@ class DurableDownloadFailuresTest {
       val owner = DurableDownloads(File(folder, "jobs"))
       val target = File(folder, "Recording.m4a")
       val unreadable = publication(index = { throw IllegalStateException("No audio header") })
-      owner.enqueue(song, null, emptyMap(), "youtube")
+      owner.enqueue(song, null, "youtube")
       upToPublication(owner, folder, target, unreadable)
       repeat(4) { owner.advance(Served, unreadable) }
 
@@ -134,14 +134,14 @@ class DurableDownloadFailuresTest {
         if (scannerFails) throw IOException("Scanner interrupted")
         mapOf("path" to file.path, "track" to mapOf("path" to file.path), "artwork" to null)
       })
-      owner.enqueue(song, null, emptyMap(), "youtube")
+      owner.enqueue(song, null, "youtube")
       upToPublication(owner, folder, target, scanner)
       repeat(4) { owner.advance(Served, scanner) }
       assertEquals("failed", owner.snapshot().single()["phase"])
       target.writeText("another song the owner put there")
       scannerFails = false
 
-      owner.enqueue(song, null, emptyMap(), "youtube")
+      owner.enqueue(song, null, "youtube")
       prepareYoutube(owner, target, scanner)
       owner.advance(Served, scanner)
       answer(owner, "confirm", mapOf("acceptable" to true))
@@ -163,7 +163,7 @@ class DurableDownloadFailuresTest {
     withFolder { folder ->
       var now = 1_000L
       val owner = DurableDownloads(File(folder, "jobs"), clock = { now })
-      owner.enqueue(song, null, emptyMap(), "youtube")
+      owner.enqueue(song, null, "youtube")
       upToPublication(owner, folder, File(folder, "Recording.m4a"), Untouched)
       owner.advance(Served, Untouched)
       repeat(DurableDownloads.MAX_DECISIONS.toInt()) {
@@ -180,7 +180,7 @@ class DurableDownloadFailuresTest {
     withFolder { folder ->
       var now = 1_000L
       val owner = DurableDownloads(File(folder, "jobs"), clock = { now })
-      owner.enqueue(song, null, emptyMap(), "youtube")
+      owner.enqueue(song, null, "youtube")
       upToPublication(owner, folder, File(folder, "Recording.m4a"), Untouched)
       owner.advance(Served, Untouched)
       repeat(DurableDownloads.MAX_DECISIONS.toInt()) {
@@ -197,14 +197,14 @@ class DurableDownloadFailuresTest {
   @Test fun aPrepareFailureKeepsTheCauseJsReportsAndRetryForgetsIt() {
     withFolder { folder ->
       val owner = DurableDownloads(File(folder, "jobs"))
-      owner.enqueue(song, null, emptyMap(), "youtube")
+      owner.enqueue(song, null, "youtube")
       owner.advance(Served, Untouched)
       answer(owner, "prepare", mapOf("failure" to "failed", "cause" to "TypeError: undefined is not an object", "failurePlan" to CorePlans.youtube))
       val job = owner.snapshot().single()
       assertEquals("failed", job["reason"])
       assertEquals("TypeError: undefined is not an object", job["cause"])
 
-      owner.enqueue(song, null, emptyMap(), "youtube")
+      owner.enqueue(song, null, "youtube")
       assertNull(owner.snapshot().single()["cause"])
     }
   }

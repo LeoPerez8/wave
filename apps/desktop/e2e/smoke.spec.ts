@@ -162,8 +162,6 @@ test("the page has no Node and only the typed bridge", async () => {
       "wave.downloads.clearFailed",
       "wave.downloads.folder",
       "wave.downloads.pickFolder",
-      "wave.downloads.bestQuality",
-      "wave.downloads.setBestQuality",
       "wave.downloads.move",
       "wave.downloads.failedReason",
       "wave.downloads.ytList",

@@ -8,7 +8,7 @@ const songs = (count: number): string =>
 /**
  * A YT Music album's or playlist's Download (`ytSongsDownload`), Settings ›
  * Downloads' groups (`downloadingList`) and the quality replacement offers
- * (`qualityUpgradeOffer`, `qualityDowngradeOffer`).
+ * (`qualityDowngradeOffer`).
  */
 export const downloadsEn = {
   /** An album's long-press menu entries. */
@@ -56,9 +56,6 @@ export const downloadsEn = {
   gigabytes: (size: string): string => `${size} GB`,
   /** The replacement offers' card and Settings › Downloads' row. */
   quality: {
-    upgradeTitle: (count: number): string => `Replace ${songs(count)} with best quality?`,
-    upgradeRow: (count: number): string => `Replace ${songs(count)} with best quality`,
-    upgradeEstimate: (size: string): string => `About +${size}`,
     downgradeTitle: (size: string, count: number): string =>
       `Free about ${size} by replacing ${songs(count)} with YouTube Music copies?`,
     downgradeRow: (count: number): string => `Free up space: replace ${songs(count)}`,

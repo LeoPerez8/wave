@@ -240,7 +240,7 @@ export interface MissingSongsDownload<S extends YtSong> {
   /** The jobs Cancel cancels: songs queued or downloading, not yet saving. */
   readonly toCancel: readonly string[];
   /**
-   * Once nothing is on its way, the songs nothing matched (no Soulseek copy,
+   * Once nothing is on its way, the songs nothing matched (
    * no YouTube Music match, a video YouTube won't serve): they stay missing
    * and the summary lists them. Null when there are none, or before then.
    */

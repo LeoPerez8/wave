@@ -35,6 +35,14 @@ const something: RawTrack = {
 const keyOf = (raw: RawTrack): string => recordingKey(normalizeTrack(raw));
 
 describe("syncsPreference", () => {
+  test("old quality settings stay retired on both clients while Wi-Fi continues syncing", () => {
+    for (const key of ["settings.bestQuality", "settings.bestQuality.pulled"]) {
+      assert.equal(syncsPreference(key), false);
+      assert.equal(desktopUsesPreference(key), false);
+    }
+    assert.equal(syncsPreference("settings.downloadWifiOnly"), true);
+  });
+
   test("the retired tap duration stays on the phone instead of syncing", () => {
     assert.equal(syncsPreference("settings.tapAnimationMs"), false);
   });
@@ -411,15 +419,15 @@ describe("fillMissingSongs", () => {
 describe("signOutPlan", () => {
   test("missing songs go; their entries with a video id become YT Music entries, the others leave", () => {
     const downloaded = { id: 1, videoId: "4D7u5KF7SP8" };
-    const fromSoulseek = { id: 2, videoId: null };
+    const localTrack = { id: 2, videoId: null };
     const entries = [
       { id: "e1", playlistId: "gym", trackId: 1 },
       { id: "e2", playlistId: "gym", trackId: 2 },
       { id: "e3", playlistId: "gym", trackId: 3 },
       { id: "e4", playlistId: "chill", trackId: 1 },
     ];
-    const plan = signOutPlan({ missing: [downloaded, fromSoulseek], entries });
-    assert.deepEqual(plan.remove, [downloaded, fromSoulseek]);
+    const plan = signOutPlan({ missing: [downloaded, localTrack], entries });
+    assert.deepEqual(plan.remove, [downloaded, localTrack]);
     assert.deepEqual(plan.toYtMusic, [
       { entry: entries[0], videoId: "4D7u5KF7SP8" },
       { entry: entries[3], videoId: "4D7u5KF7SP8" },

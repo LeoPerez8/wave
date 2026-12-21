@@ -16,8 +16,8 @@ class DurableWifiWaitTest {
     val first = DurableDownloads(journal)
     assertTrue("the switch is on by default", first.wifiOnly())
     first.setNetwork(metered = true, NoTransfer)
-    first.enqueue(song("a"), null, emptyMap(), "youtube")
-    first.enqueue(song("b"), null, emptyMap(), "soulseek")
+    first.enqueue(song("a"), null, "youtube")
+    first.enqueue(song("b"), null, "youtube")
     first.advance(NoTransfer, Untouched)
     assertEquals(listOf("queued", "queued"), first.snapshot().map { it["phase"] })
     assertEquals(listOf(true, true), first.snapshot().map { it["waitingForWifi"] })
@@ -47,12 +47,12 @@ class DurableWifiWaitTest {
     val owner = DurableDownloads(File(folder, "jobs"))
     val cancelled = mutableListOf<String>()
     val transport = transfer(onCancel = { cancelled += it }) { _, source -> served(source) }
-    owner.enqueue(song("a"), null, emptyMap(), "soulseek")
-    owner.enqueue(song("downloaded"), null, emptyMap(), "soulseek")
-    prepareSoulseek(owner, "downloaded", folder)
+    owner.enqueue(song("a"), null, "youtube")
+    owner.enqueue(song("downloaded"), null, "youtube")
+    prepareStream(owner, "downloaded", folder)
     owner.advance(transport, Untouched)
     assertEquals("sourceReady", job(owner, "downloaded")["phase"])
-    prepareSoulseek(owner, "a", folder)
+    prepareStream(owner, "a", folder)
     assertEquals("prepared", job(owner, "a")["phase"])
 
     owner.setNetwork(metered = true, transport)
@@ -75,7 +75,7 @@ class DurableWifiWaitTest {
     val journal = File(folder, "jobs")
     val owner = DurableDownloads(journal)
     owner.setNetwork(metered = true, NoTransfer)
-    owner.enqueue(song("a"), null, emptyMap(), "youtube")
+    owner.enqueue(song("a"), null, "youtube")
     owner.setWifiOnly(false, NoTransfer)
     assertNull(job(owner, "a")["waitingForWifi"])
     owner.advance(NoTransfer, Untouched)
@@ -91,7 +91,7 @@ class DurableWifiWaitTest {
   @Test fun thePauseOutranksTheWaitWhenTheServiceStops() = inFolder { folder ->
     val owner = DurableDownloads(File(folder, "jobs"))
     owner.setNetwork(metered = true, NoTransfer)
-    owner.enqueue(song("a"), null, emptyMap(), "youtube")
+    owner.enqueue(song("a"), null, "youtube")
     owner.pauseAll(NoTransfer)
     assertEquals(DownloadServiceStop.PAUSED, owner.idleStop())
     owner.resumeAll()
@@ -124,14 +124,13 @@ class DurableWifiWaitTest {
     override fun tag(source: File, tags: Map<String, Any?>): String? = null
     override fun index(file: File): Map<String, Any?> = mapOf("path" to file.path, "track" to mapOf("path" to file.path), "artwork" to null)
   }
-  private fun prepareSoulseek(owner: DurableDownloads, id: String, folder: File) {
+  private fun prepareStream(owner: DurableDownloads, id: String, folder: File) {
     owner.advance(NoTransfer, Untouched)
     val lease = owner.claim(id)!!
     assertTrue(owner.submit(id, lease["generation"] as Long, lease["token"] as String, "prepare", mapOf(
-      "source" to "soulseek",
-      "candidates" to listOf(mapOf("username" to "peer", "filename" to "$id.mp3", "bitrateKbps" to 320)),
-      "targetPath" to File(folder, "$id.mp3").path, "tags" to emptyMap<String, Any?>(),
-      "failurePlan" to CorePlans.soulseek(ytMusicOn = false),
+      "source" to "youtube",
+      "targetPath" to File(folder, "$id.m4a").path, "tags" to emptyMap<String, Any?>(),
+      "failurePlan" to CorePlans.youtube,
     )))
   }
 }

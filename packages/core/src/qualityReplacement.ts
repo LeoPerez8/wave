@@ -1,12 +1,3 @@
-/**
- * Replacing the Library's songs with copies in another quality (docs/spec.md,
- * "YT Music" › Download quality): turning Download in best quality on offers
- * to replace low-quality files with Soulseek's MP3 320 (an upgrade); turning
- * it off offers to free space with YouTube Music's copies (a downgrade).
- * Which songs qualify, what the run costs in storage, the jobs that replace
- * them, and the memory of songs with no better copy.
- */
-
 import type { DownloadOrigin } from "./downloadGroups.ts";
 import type { DownloadSource } from "./downloadSource.ts";
 import { advisoryTag, type ExplicitFlag } from "./explicit.ts";
@@ -21,7 +12,7 @@ import type { YtDownloadFailure, YtDownloadJournalJob } from "./ytDownloads.ts";
 import { ytDownloadsFromJournal } from "./ytDownloads.ts";
 import type { YtSong } from "./ytMusic.ts";
 
-/** Which way a replacement goes: up to best quality, or down to free space. */
+/** Old upgrades remain readable for recovery. Only space-saving jobs may start. */
 export type QualityDirection = "upgrade" | "downgrade";
 
 /** A Library file as the replacement offer sees it. */
@@ -47,18 +38,7 @@ export interface QualityMemory {
   readonly jobs: readonly YtDownloadJournalJob[];
 }
 
-/** Under this a file is low quality: YouTube's ~128k, MP3s at 192k or less. */
-export const LOW_QUALITY_BELOW_KBPS = 256;
-
-/**
- * How far under [LOW_QUALITY_BELOW_KBPS] an AAC file's header may average
- * and the file still count as 256k: an AAC 256k file's header gives its
- * average, which can land a little under. Any other file under 256 is offered.
- */
 const HEADER_SLACK_KBPS = 8;
-
-/** The files an AAC 256k copy comes as (YouTube Music's M4A, raw AAC). */
-const AAC = new Set(["m4a", "aac", "mp4"]);
 
 /** Files no replacement ever touches. */
 const LOSSLESS = new Set(["flac", "wav", "wave", "aif", "aiff", "ape", "wv", "alac", "dsf", "dff"]);
@@ -96,7 +76,7 @@ export const qualityJobOf = (
   return null;
 };
 
-/** Best quality: Soulseek's MP3 320. */
+/** The target bitrate of the MP3s eligible for space savings. */
 export const BEST_QUALITY_KBPS = 320;
 
 /** The bytes [kbps] takes over [durationMs]. */
@@ -122,18 +102,18 @@ export interface QualityOffer {
   readonly direction: QualityDirection;
   /** The songs it replaces, in order. */
   readonly trackIds: readonly number[];
-  /** What storage changes by, about: more for an upgrade, less for a downgrade. */
+  /** What storage changes by, about: the estimated space freed. */
   readonly bytes: number;
   /** What the run downloads, about. */
   readonly downloadBytes: number;
-  /** "Replace 342 songs with best quality? About +1.2 GB", with Replace and Not now (Core's `planAlert`). */
+  /** "Free up space by replacing 342 songs? About +1.2 GB", with Replace and Not now (Core's `planAlert`). */
   readonly alert: {
     readonly title: string;
     readonly message: string;
     readonly action: { readonly label: string };
     readonly dismissLabel: string;
   };
-  /** Settings › Downloads' row while songs are left: "Replace 342 songs with best quality". */
+  /** Settings › Downloads' row while songs are left: "Free up space by replacing 342 songs". */
   readonly row: string;
   /** What the row says under it: the estimate ("About +1.2 GB", "Frees about 900 MB"). */
   readonly summary: string;
@@ -155,51 +135,13 @@ const mobileDataNote = (
     ? catalogueOf(language).downloads.quality.mobileData(formatStorageSize(downloadBytes, language))
     : null;
 
-/**
- * Turning best quality on: the offer to replace [files] (`qualityUpgradeSongs`)
- * with MP3 320 copies, its estimate the difference to 320 kbps over their
- * lengths. On mobile data ([onMobileData]) the card says what a large run
- * downloads. Null when no song qualifies. Its text is in [language].
- */
-export const qualityUpgradeOffer = (
-  files: readonly QualityFile[],
-  { onMobileData }: { readonly onMobileData: boolean },
-  language: AppLanguage = "en",
-): QualityOffer | null => {
-  if (files.length === 0) return null;
-  let downloadBytes = 0;
-  let bytes = 0;
-  for (const file of files) {
-    const best = bytesAt(BEST_QUALITY_KBPS, file.durationMs);
-    downloadBytes += best;
-    bytes += Math.max(0, best - sizeOf(file));
-  }
-  const text = catalogueOf(language).downloads.quality;
-  const estimate = text.upgradeEstimate(formatStorageSize(bytes, language));
-  const note = mobileDataNote(downloadBytes, onMobileData, language);
-  return {
-    direction: "upgrade",
-    trackIds: files.map((file) => file.id),
-    bytes,
-    downloadBytes,
-    alert: {
-      title: text.upgradeTitle(files.length),
-      message: note === null ? estimate : `${estimate}. ${note}`,
-      action: { label: text.replace },
-      dismissLabel: text.notNow,
-    },
-    row: text.upgradeRow(files.length),
-    summary: estimate,
-  };
-};
-
 /** YouTube Music's AAC with Premium. */
 const YOUTUBE_PREMIUM_KBPS = 256;
 /** YouTube Music's AAC without Premium, about. */
 const YOUTUBE_KBPS = 128;
 
 /**
- * Turning best quality off: the offer to free space by replacing [files]
+ * The offer to free space by replacing [files]
  * (`qualityDowngradeSongs`) with YouTube Music's copies, at the bitrate the
  * owner's YouTube downloads get ([youTubeKbps], `youTubeCopyKbps`), its
  * estimate what that saves over their lengths. On mobile data
@@ -270,34 +212,8 @@ const onTheirWay = (
   return ids;
 };
 
-/** Whether [file] is under 256 kbps: an AAC file's header may average a little under. */
-const lowQuality = (file: QualityFile, kbps: number): boolean =>
-  kbps < LOW_QUALITY_BELOW_KBPS - (AAC.has(extensionOf(file.path)) ? HEADER_SLACK_KBPS : 0);
-
 /**
- * The files turning best quality on offers to replace: every one under 256
- * kbps, whoever put it there. AAC 256k, MP3 320 and lossless files stay, as
- * does one whose bitrate isn't known, one with no better copy, and one whose
- * upgrade is on its way.
- */
-export const qualityUpgradeSongs = <F extends QualityFile>(
-  files: readonly F[],
-  { noBetterCopy, jobs }: QualityMemory,
-): F[] => {
-  const asked = onTheirWay(jobs, "upgrade");
-  return files.filter(
-    (file) =>
-      file.bitrateKbps !== null &&
-      file.bitrateKbps > 0 &&
-      lowQuality(file, file.bitrateKbps) &&
-      !isLosslessFile(file.path) &&
-      !noBetterCopy.has(file.id) &&
-      !asked.has(file.id),
-  );
-};
-
-/**
- * The files turning best quality off offers to replace with YouTube Music's
+ * Files eligible for replacement with YouTube Music's
  * copies, to free space: every MP3 at 320 kbps, wherever it came from (the
  * header may average a few kbps under). Lossless files, AAC copies and
  * smaller MP3s stay, as does one whose length isn't known (YouTube Music's
@@ -320,31 +236,13 @@ export const qualityDowngradeSongs = <F extends QualityFile>(
   );
 };
 
-/** The files a replacement in [direction] offers to replace (`qualityUpgradeSongs`, `qualityDowngradeSongs`). */
-export const qualitySongs = <F extends QualityFile>(
-  direction: QualityDirection,
-  files: readonly F[],
-  memory: QualityMemory,
-): F[] =>
-  direction === "upgrade"
-    ? qualityUpgradeSongs(files, memory)
-    : qualityDowngradeSongs(files, memory);
-
-/**
- * The replacement Download in best quality gives as it's [on] (signed in to Soulseek) or not:
- * on, the Library's low-quality songs get better copies; off, its MP3 320s give way to YouTube
- * Music's copies to free up space.
- */
-export const qualityDirection = (on: boolean): QualityDirection => (on ? "upgrade" : "downgrade");
-
 /**
  * Where replacement runs wait in Settings › Downloads (`downloadingList`):
  * "Quality upgrade" and "Free up space", reorderable and cancellable like
  * any other group. The list names them in the app's language; the name kept
  * on the job is English.
  */
-export const QUALITY_ORIGINS: { readonly [D in QualityDirection]: DownloadOrigin } = {
-  upgrade: { kind: "quality", id: "upgrade", name: "Quality upgrade" },
+export const QUALITY_ORIGINS: { readonly downgrade: DownloadOrigin } = {
   downgrade: { kind: "quality", id: "downgrade", name: "Free up space" },
 };
 
@@ -365,12 +263,12 @@ const albumOf = (track: ReplacedTrack): string | null =>
 
 /**
  * The journal's job replacing [track] in [direction], shaped as a YT Music
- * song so rows, matching and Soulseek's search take it as they take one: it
+ * song so rows, matching and search take it as they take one: it
  * goes by `qualityJobId`, and searches by the Track's title, artists, album
  * and length.
  */
 export const qualityReplacementJob = (
-  direction: QualityDirection,
+  direction: "downgrade",
   track: ReplacedTrack,
 ): YtSong & { readonly videoId: QualityJobId } => ({
   videoId: qualityJobId(direction, track.id),
@@ -411,14 +309,14 @@ export interface QualityReplacementTarget {
 
 /**
  * The new file of a replacement of the file at [path], from [source]
- * (Soulseek's MP3, YouTube Music's M4A): the same folder and name, so the
+ * (a legacy MP3, YouTube Music's M4A): the same folder and name, so the
  * song stays where it was. A different extension is fine.
  */
 export const qualityReplacementTarget = (
   path: string,
   source: DownloadSource,
 ): QualityReplacementTarget => {
-  const extension = source === "soulseek" ? "mp3" : "m4a";
+  const extension = source === "mp3" ? "mp3" : "m4a";
   if (extensionOf(path) === extension) return { targetPath: path, replaces: path };
   const slash = path.lastIndexOf("/");
   const dot = path.lastIndexOf(".");
@@ -463,9 +361,7 @@ export const qualityReplacementTags = (
 
 /**
  * The failure a replacement's prepare answers with when it finds no better
- * copy (no Soulseek 320 candidate, no YouTube Music match): the song keeps
- * its file, and it isn't a failed download. Every peer failing (Soulseek's
- * `unavailable` once they're used up) is a failure after retries.
+ * copy (no YouTube Music match). The song keeps its file.
  */
 export const NO_BETTER_COPY_FOUND: YtDownloadFailure = "notFound";
 
@@ -528,18 +424,3 @@ export const failedReplacementFiles = (jobs: readonly YtDownloadJournalJob[]): s
     const path = job.importFailure !== undefined ? job.saved?.path : job.finalPath;
     return path === undefined || path === job.replaces ? [] : [path];
   });
-
-/**
- * Turning the switch back: the replacements in [direction] to cancel, those
- * queued or downloading. One already saving finishes.
- */
-export const qualityJobsToCancel = (
-  jobs: readonly YtDownloadJournalJob[],
-  direction: QualityDirection,
-): string[] =>
-  ytDownloadsFromJournal(jobs).jobs.flatMap(({ song, status }) =>
-    qualityJobOf(song.videoId)?.direction === direction &&
-    (status.kind === "queued" || status.kind === "downloading")
-      ? [song.videoId]
-      : [],
-  );

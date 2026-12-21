@@ -139,7 +139,6 @@ const main = async (): Promise<void> => {
     googleKeys: keys,
     memory,
     limits,
-    soulseekKeys: {},
   };
   let handle: (request: Request) => Promise<Response>;
   if (dbKind === "libsql") {

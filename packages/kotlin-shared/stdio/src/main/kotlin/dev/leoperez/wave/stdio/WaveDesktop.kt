@@ -45,7 +45,7 @@ import expo.modules.wavenative.recognize.UrlConnectionShazamHttp
  *   just turned down (403/410) first. The address and headers are the session's: never logged.
  * - `setYtMusic` `{enabled}`: YT Music on or off (Settings), as the phone's `setEnabled`.
  * - `tags.writeSong`: Fix Songs' tag write, the phone's `writeLyricsAndGenre`.
- * - `downloads.*`, `download.*`, `soulseek.*`: downloads ([DesktopDownloads], [downloadCall]).
+ * - `downloads.*`, `download.*`: downloads ([DesktopDownloads], [downloadCall]).
  * - `artist` `{browseId}`, `album` `{browseId}`, `searchArtists` `{query}`, `searchAlbums`
  *   `{query}`, `songRadio` `{videoId}`,
  *   `artistRadio` `{browseId}`, `startedRadio` `{playlistId, params?}`, `radioMore`
@@ -177,9 +177,7 @@ class WaveDesktop(
   }
 
   /**
-   * The phone's `WaveSoulseek` and `YtDownload` modules: the download journal (`downloads.*`),
-   * YT Music's pages a download's tags come from (`download.*`) and Download in best quality
-   * (`soulseek.*`). Blocking work, on the IO threads.
+   * The download journal and YouTube Music metadata. Blocking work, on the IO threads.
    */
   @Suppress("UNCHECKED_CAST")
   private suspend fun downloadCall(method: String, params: JsonObject): JsonElement {
@@ -189,9 +187,8 @@ class WaveDesktop(
         val id = jobs.enqueue(
           params.map("song") ?: throw CodedError("ERR_BAD_PARAMS", "song must be an object"),
           params.text("equivalentId"),
-          params.map("recording") ?: emptyMap(),
-          params.text("source"),
-          params.map("origin"),
+          source = params.text("source"),
+          origin = params.map("origin"),
         )
         downloads.changed()
         JsonPrimitive(id)
@@ -201,7 +198,6 @@ class WaveDesktop(
           DurableDownloads.Request(
             song = request["song"] as? Map<String, Any?> ?: throw CodedError("ERR_BAD_PARAMS", "song must be an object"),
             equivalentId = request["equivalentId"] as? String,
-            recording = request["recording"] as? Map<String, Any?> ?: emptyMap(),
             source = request["source"] as? String,
             origin = request["origin"] as? Map<String, Any?>,
           )
@@ -235,10 +231,6 @@ class WaveDesktop(
         jsonOf(mapOf("albumId" to song.albumId, "lyricsBrowseId" to song.lyricsBrowseId))
       }
       "download.lyrics" -> jsonOf(YtPages(yt).lyrics(params.string("browseId")))
-      "soulseek.session" -> jsonOf(downloads.soulseek.session())
-      "soulseek.turnOn" -> jsonOf(downloads.soulseek.turnOn())
-      "soulseek.turnOff" -> jsonOf(downloads.soulseek.turnOff())
-      "soulseek.search" -> jsonOf(downloads.soulseek.search(params.string("query")).map { it.toMap() })
       "artist" -> jsonOf(pages.artist(params.browseId()).toMap())
       "album" -> jsonOf(pages.album(params.browseId()).toMap())
       "searchArtists" -> jsonOf(yt.searchArtists(params.string("query")).map { it.toMap() })

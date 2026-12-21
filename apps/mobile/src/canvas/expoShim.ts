@@ -57,8 +57,7 @@ const answers: Record<string, (...args: never[]) => unknown> = {
     import("./globalChartFixture").then((fixture) => fixture.canvasGlobalChart()),
   "WaveSpotify.session": async () => ({ status: "signedOut" }),
   "WaveSpotify.checkSession": async () => ({ status: "signedOut" }),
-  "WaveSoulseek.session": async () => ({ status: "off", username: null }),
-  "WaveSoulseek.jobsSnapshot": async () => [],
+  "WaveDownloads.jobsSnapshot": async () => [],
   ...Object.fromEntries(
     Object.entries(player).map(([method, answer]) => [`WavePlayer.${method}`, answer]),
   ),

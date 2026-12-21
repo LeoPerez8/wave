@@ -12,7 +12,7 @@ import { catalogueOf, type AppLanguage } from "./localisation.ts";
 import { listDownloadLine } from "./listDownloadProgress.ts";
 import type { PlaylistItem } from "./playlistEntries.ts";
 import type { YtSong } from "./ytMusic.ts";
-import { soulseekRecordingKey } from "./soulseekDownload.ts";
+import { downloadRecordingKey } from "./downloadRecording.ts";
 import {
   isUnsearchedSongJob,
   unsearchedSongJob,
@@ -90,7 +90,7 @@ const requests = <S extends YtSong>(
   // song is checked against those alone: a long playlist isn't quadratic.
   const ahead = new Map<string, YtDownloadJournalJob<S>[]>();
   const add = (job: YtDownloadJournalJob<S>): void => {
-    const key = soulseekRecordingKey(job.song);
+    const key = downloadRecordingKey(job.song);
     if (key === null) return;
     const same = ahead.get(key);
     if (same === undefined) ahead.set(key, [job]);
@@ -98,7 +98,7 @@ const requests = <S extends YtSong>(
   };
   jobs.forEach(add);
   return songs.map((song) => {
-    const key = soulseekRecordingKey(song);
+    const key = downloadRecordingKey(song);
     const sharedJob = key === null ? null : ytDownloadSharedJob(ahead.get(key) ?? [], song);
     if (sharedJob === null) add({ id: song.videoId, song, phase: "queued" });
     return { song, sharedJob };

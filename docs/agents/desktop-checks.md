@@ -271,12 +271,12 @@ paging is Core's `listeningHistoryReads`, which the phone uses too.
 
 `Downloads` (`src/main/downloads/downloadsLayer.ts`) follows the shared JVM's durable download
 journal. Main answers its leased prepare, confirm, publish and import decisions using Core's
-rules. The JVM runs the shared YouTube and Soulseek transfers and tag writers; audio stays in
+rules. The JVM runs the shared YouTube transfers and tag writers; audio stays in
 files. Completed files are imported immediately through `DesktopLibrary.importFile`, preserving
 a missing song's identity. The scanner also refreshes lyrics search text after a tag write.
 
 The window uses `wave.downloads.view/rows/album`, `yt`, `missing`, `missingAction`, `retry`,
-`cancel`, `clearFailed`, `folder/pickFolder` and `bestQuality/setBestQuality`. `missingAction`
+`cancel`, `clearFailed` and `folder/pickFolder`. `missingAction`
 accepts `downloadAll`, `retryFailed` or `cancel`, optionally for an album. Rows are paged, up to
 200 per read. Settings' selected target folder becomes a scan root. Main checks connectivity
 every three seconds and stops or restarts the journal accordingly.
@@ -289,10 +289,11 @@ download and whether its file failed to play; `downloads.view().notice` drives t
 The synced `settings.findLyricsAndGenre` switch gates lookups and Fix Song's menu entry.
 Lyrics found online for a Library song are written through `tags.writeSong` and reimported too.
 
-The JVM adds `downloads.*`, `download.album/watchSong/lyrics`, `soulseek.session/turnOn/turnOff/search`
-and `tags.writeSong`. Its `downloadsChanged` events trigger journal reads. Soulseek credentials
-are sealed by main's `seal/unseal` host calls through Electron's keyring; without a keyring they
-stay in memory. Rebuild the JAR with `pnpm --filter @wave/desktop build:jvm` after Kotlin changes.
+The JVM adds `downloads.*`, `download.album/watchSong/lyrics`
+and `tags.writeSong`. Its `downloadsChanged` events trigger journal reads.
+Reopen an old profile twice. Check that the obsolete download login and switch disappear,
+Wave sign-in survives, completed files still play and queued downloads respect pauses.
+Rebuild the JAR with `pnpm --filter @wave/desktop build:jvm` after Kotlin changes.
 
 The Downloads page reads `downloads.rows(offset, limit, failedShown)`: Core's `downloadListRows`
 then `failedDownloadRows`, the failed songs only while shown. `downloads.move` takes a waiting

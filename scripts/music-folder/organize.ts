@@ -31,6 +31,7 @@ import {
   type GenreWrite,
   type MovePlan,
 } from "./plan.ts";
+import { findOnDisk, parseOrganizeLog, parseReplaceList } from "./locate.ts";
 import { checkSyncthing, type SyncCheck } from "./syncthing.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -38,6 +39,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const { values: args } = parseArgs({
   options: {
     folder: { type: "string", default: "C:\\Meus arquivos\\Musicas" },
+    "locate-list": { type: "string" },
     "apply-genres": { type: "boolean", default: false },
     "apply-moves": { type: "boolean", default: false },
     "delete-blackplayer": { type: "boolean", default: false },
@@ -192,6 +194,16 @@ const main = async (): Promise<void> => {
   const entries = listFolder();
   const mp3s = entries.filter((entry) => entry.toLowerCase().endsWith(".mp3"));
   const { files, unreadable } = readFiles(mp3s);
+  const applying = args["apply-genres"] || args["apply-moves"] || args["delete-blackplayer"];
+  if (args["locate-list"] !== undefined) {
+    if (applying) fail("--locate-list is read-only and cannot be combined with an apply phase.");
+    const list = parseReplaceList(readFileSync(args["locate-list"], "utf8"));
+    const log = existsSync(logPath) ? parseOrganizeLog(readFileSync(logPath, "utf8")) : [];
+    for (const match of findOnDisk(list, files, log)) {
+      console.log(JSON.stringify(match));
+    }
+    return;
+  }
   const reportCutoffs = readCutoffs();
   const cutoffs = new Map<string, number>();
   for (const file of files) {
@@ -283,7 +295,6 @@ const main = async (): Promise<void> => {
   console.log("Syncthing:");
   for (const line of syncLines(sync)) console.log(line);
 
-  const applying = args["apply-genres"] || args["apply-moves"] || args["delete-blackplayer"];
   if (!applying) {
     console.log("Dry run: nothing was changed.");
     return;

@@ -4,7 +4,7 @@ import { join, relative } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 
-// The sync Worker's database, Soulseek, upstream and analytics credentials are Worker secrets
+// The sync Worker's database, upstream and analytics credentials are Worker secrets
 // set by hand (apps/sync/README.md, Configuration). CI, the update Worker, the app (its JS,
 // native code and config) and Core never need one, so none of them may even name one: a
 // workflow that names it could be handed it, and app code that names it could inline it.
@@ -39,6 +39,12 @@ const naming = (files: readonly string[]): string[] =>
 const isTest = (file: string) => /\.test\.\w+$/.test(file);
 
 describe("sync credentials", () => {
+  it("continues guarding legacy key names until retirement is verified (#2533)", () => {
+    for (const name of ["SOULSEEK_KEY", "SOULSEEK_KEY_2", "SOULSEEK_KEY_10"]) {
+      assert.ok(syncCredential.test(name), name);
+    }
+  });
+
   it("are named by no workflow and no CI script", () => {
     const files = [
       ...sourcesUnder(join(root, ".github")),

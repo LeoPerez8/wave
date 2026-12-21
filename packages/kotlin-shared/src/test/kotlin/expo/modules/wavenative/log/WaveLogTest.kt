@@ -81,7 +81,7 @@ class WaveLogTest {
     // The shapes Core's redactSecrets covers (packages/core/src/appLog.test.ts).
     val secrets = listOf(
       "login failed user=leo&password=hunter22&x=1" to "hunter22",
-      """Soulseek login {"username":"leo","password":"s3cr3t pass"}""" to "s3cr3t",
+      """Account login {"username":"leo","password":"s3cr3t pass"}""" to "s3cr3t",
       "{ username: 'leo', password: 'pw-123' }" to "pw-123",
       "GET /v1/pull Authorization: Bearer abc.DEF-123_xyz" to "abc.DEF-123_xyz",
       "sent bearer QVRfdG9rZW4tMTIz" to "QVRfdG9rZW4tMTIz",

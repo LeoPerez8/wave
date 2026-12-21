@@ -19,13 +19,6 @@ export interface WaveSyncPorts {
    * orbit can go up after it (`publicOrbitSynced`).
    */
   readonly synced: (changes: SyncedChanges) => void;
-  /**
-   * Follows the Wave account's Soulseek account after each pull, natively
-   * (`WaveSoulseek.followWaveAccount`): JS never sees its credentials. Then
-   * Download in best quality's switch settles with its synced copy
-   * (`followPulledBestQuality`), even when the first part failed.
-   */
-  readonly soulseek: () => Promise<unknown>;
 }
 
 /**

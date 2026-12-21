@@ -146,7 +146,7 @@ class WaveAccountClientTest {
   @Test fun `JS requests outside the allowlist send nothing`() {
     FakeWaveService().use { service ->
       val client = signedIn(service)
-      for ((method, path) in listOf("GET" to "/v1/soulseek", "POST" to "/v1/session", "DELETE" to "/v1/account", "DELETE" to "/v1/sessions", "GET" to "https://elsewhere.example/v1/pull", "GET" to "/v1/pull/../soulseek", "PUT" to "/v1/push"))
+      for ((method, path) in listOf("GET" to "/v1/private", "POST" to "/v1/session", "DELETE" to "/v1/account", "DELETE" to "/v1/sessions", "GET" to "https://elsewhere.example/v1/pull", "GET" to "/v1/pull/../private", "PUT" to "/v1/push"))
         assertEquals("$method $path", WaveAccountFailure.FORBIDDEN_REQUEST, failure { client.request(method, path, null) })
       assertTrue(service.received.isEmpty())
     }
@@ -194,7 +194,7 @@ class WaveAccountClientTest {
         "GET" to "/v1/account/name",
         "DELETE" to "/v1/collaboration",
         "DELETE" to "/v1/collaboration?playlist=",
-        "DELETE" to "/v1/collaboration?playlist=a/../../soulseek",
+        "DELETE" to "/v1/collaboration?playlist=a/../../private",
         "DELETE" to "/v1/collaboration?playlist=a%2F..",
         "GET" to "/v1/collaboration/members?playlist=a&account=b",
         "DELETE" to "/v1/collaboration/members?playlist=a",
@@ -344,7 +344,7 @@ class WaveAccountClientTest {
         "GET" to "/v1/genius/search?q=a#x",
         "GET" to "/v1/genius/song?id=0",
         "GET" to "/v1/genius/song?id=1&text_format=html",
-        "GET" to "/v1/genius/song?id=1/../../soulseek",
+        "GET" to "/v1/genius/song?id=1/../../private",
         "GET" to "/v1/genius/referents?song=1&page=21",
         "GET" to "/v1/genius/referents?song=1",
         "GET" to "/v1/genius/artists?id=1",
@@ -374,20 +374,13 @@ class WaveAccountClientTest {
         "GET" to "/v1/ticketmaster/attractions?keyword=a b",
         "GET" to "/v1/ticketmaster/events?attractionId=K1",
         "GET" to "/v1/ticketmaster/events?attractionId=K1&countryCode=br",
-        "GET" to "/v1/ticketmaster/events?attractionId=K1/../../soulseek&countryCode=BR",
+        "GET" to "/v1/ticketmaster/events?attractionId=K1/../../private&countryCode=BR",
         "GET" to "/v1/ticketmaster/events?attractionId=K1%2F..&countryCode=BR",
         "GET" to "/v1/ticketmaster/events?countryCode=BR&attractionId=K1",
         "GET" to "/v1/ticketmaster/venues?id=1",
       ))
         assertEquals("$method $path", WaveAccountFailure.FORBIDDEN_REQUEST, failure { client.request(method, path, null) })
       assertEquals(allowed.size, service.received.size)
-    }
-  }
-
-  @Test fun `native callers can reach the Soulseek route with the session`() {
-    FakeWaveService { Reply(200, """{"username":"fixture"}""") }.use { service ->
-      assertEquals(200, signedIn(service).send("GET", "/v1/soulseek", null).status)
-      assertEquals("Bearer fixture-session-token", service.received.single().headers["authorization"])
     }
   }
 

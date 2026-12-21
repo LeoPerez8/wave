@@ -395,7 +395,7 @@ The canvas is close, not exact. Judge these on a phone:
 - **Folders and Settings.** Wave no longer browses the Library by folder. `music-folders` shows
   the real scan-root settings instead. Native account sign-in, folder picking, file writes and
   downloads cannot run in the browser. The native stand-ins answer that YT Music, Spotify and
-  the Wave account are signed out and that Soulseek is off with no jobs, so Settings pages
+  the Wave account are signed out and the download queue is empty, so Settings pages
   render their existing signed-out, empty or failure states; Version History has its existing
   retry state in a local build.
 - **Performance.** Speed on the canvas means nothing about the phones. Measure on the Xiaomi
