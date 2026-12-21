@@ -160,8 +160,12 @@ describe("selectLibraryHealthSongs", () => {
       selectLibraryHealthSongs(db).map((song) => song.title),
       ["Airbag", "Teardrop"],
     );
+    db.run(sql`UPDATE tracks SET disc_number = 2, track_number = 3 WHERE id = ${airbag}`);
     const [one] = selectLibraryHealthSongs(db, [airbag]);
     assert.equal(one?.id, airbag);
+    assert.equal(one?.discNumber, 2);
+    assert.equal(one?.trackNumber, 3);
+    assert.equal(selectLibraryLookupSongs(db).find((s) => s.title === "Airbag")?.discNumber, 2);
     assert.equal(one?.hasLyrics, true);
     assert.deepEqual(
       selectLibraryHealthSongs(db, [teardrop, 999]).map((song) => song.id),
@@ -197,6 +201,7 @@ describe("selectLibraryLookupSongs", () => {
         genre: null,
         hasLyrics: false,
         trackNumber: null,
+        discNumber: null,
         year: null,
         explicit: "unknown",
         thumbPath: null,
@@ -212,6 +217,7 @@ describe("selectLibraryLookupSongs", () => {
         genre: "Trip-Hop",
         hasLyrics: true,
         trackNumber: 3,
+        discNumber: null,
         year: 1998,
         explicit: "clean",
         thumbPath: "/covers/mezzanine.thumb.jpg",

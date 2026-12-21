@@ -72,12 +72,19 @@ export const appleSearchQueries = (recording: RecordingMatchSide): AppleSearchQu
 /** A song in a Search API response, as matching compares it, with its primary genre. */
 export interface AppleSearchTrack extends RecordingMatchSide {
   readonly trackId: number;
+  readonly trackNumber?: number;
+  readonly discNumber?: number;
+  readonly discCount?: number;
+  readonly year?: number;
   /** Apple's primary genre for the track; null when it gives none. */
   readonly genreName: string | null;
 }
 
 const text = (value: unknown): string | null =>
   typeof value === "string" && value.trim() !== "" ? value.trim() : null;
+
+const positive = (n: unknown): n is number =>
+  typeof n === "number" && Number.isSafeInteger(n) && n > 0;
 
 /** The songs of a Search API response; null when it isn't one (a failed lookup). */
 export const appleSearchTracks = (response: unknown): AppleSearchTrack[] | null => {
@@ -87,10 +94,15 @@ export const appleSearchTracks = (response: unknown): AppleSearchTrack[] | null 
     const title = text(result.trackName);
     const credit = text(result.artistName);
     if (typeof result.trackId !== "number" || title === null || credit === null) return [];
+    const year = Number(/^(\d{4})-\d{2}-\d{2}(?:T|$)/.exec(text(result.releaseDate) ?? "")?.[1]);
     const durationMs = typeof result.trackTimeMillis === "number" ? result.trackTimeMillis : 0;
     return [
       {
         trackId: result.trackId,
+        ...(positive(result.trackNumber) ? { trackNumber: result.trackNumber } : {}),
+        ...(positive(result.discNumber) ? { discNumber: result.discNumber } : {}),
+        ...(positive(result.discCount) ? { discCount: result.discCount } : {}),
+        ...(positive(year) ? { year } : {}),
         title,
         credit,
         album: text(result.collectionName),
@@ -101,28 +113,68 @@ export const appleSearchTracks = (response: unknown): AppleSearchTrack[] | null 
   });
 };
 
-/** Require the whole credit, version and length, even on a simplified search. */
+type HealthAppleGenreDecision =
+  | { readonly reason: "accepted"; readonly genre: string }
+  | {
+      readonly reason: "noResult" | "identity" | "nonMusical" | "unmapped" | "conflict";
+      readonly genre: null;
+    };
+
+/** Retry only when the store has not yet identified this recording. */
+export const retryHealthAppleSearch = (decision: HealthAppleGenreDecision): boolean =>
+  decision.reason === "identity" || decision.reason === "noResult";
+
+const albumKey = (name: string) => name.normalize("NFC").trim().replace(/\s+/gu, " ").toLowerCase();
+
+/** Exactly matching the album alone cannot distinguish editions or other tracks on a compilation. */
+const samePosition = (song: SongLookup, track: AppleSearchTrack) =>
+  !!song.album?.trim() &&
+  !!track.album &&
+  albumKey(song.album) === albumKey(track.album) &&
+  !!track.trackNumber &&
+  song.trackNumber === track.trackNumber &&
+  !!track.discNumber &&
+  (!track.discCount || track.discNumber <= track.discCount) &&
+  (!song.year || !track.year || song.year === track.year) &&
+  (song.discNumber != null
+    ? song.discNumber === track.discNumber
+    : track.discNumber === 1 && track.discCount === 1 && !!track.year && song.year === track.year);
+
+/** Only matching recordings contribute. Conflicting labels need independent release evidence. */
+export const healthAppleGenreDecision = (
+  song: SongLookup,
+  tracks: readonly AppleSearchTrack[],
+  matches = healthGenreRecording,
+): HealthAppleGenreDecision => {
+  if (!tracks.length) return { reason: "noResult", genre: null };
+  const recordings = tracks.filter((track) =>
+    matches(song, {
+      artist: track.credit,
+      title: track.title,
+      album: track.album ?? null,
+      durationMs: track.durationMs,
+    }),
+  );
+  if (!recordings.length) return { reason: "identity", genre: null };
+  const artists = splitCredit(song.artist);
+  const labels = (rows: readonly AppleSearchTrack[]) =>
+    sourceGenreLabels(
+      rows.flatMap((row) => (row.genreName ? [row.genreName] : [])),
+      { artists },
+    ).genres;
+  const names = labels(recordings);
+  if (!names.length) return { reason: "nonMusical", genre: null };
+  const candidates =
+    names.length > 1 ? labels(recordings.filter((track) => samePosition(song, track))) : names;
+  if (candidates.length !== 1) return { reason: "conflict", genre: null };
+  const genre = knownGenreLabel(candidates[0]!);
+  return genre ? { reason: "accepted", genre } : { reason: "unmapped", genre: null };
+};
+
 export const healthAppleGenre = (
   song: SongLookup,
   tracks: readonly AppleSearchTrack[],
-): string | null => {
-  const names = new Set<string>();
-  for (const track of tracks) {
-    if (
-      !track.genreName ||
-      !healthGenreRecording(song, {
-        artist: track.credit,
-        title: track.title,
-        album: track.album ?? null,
-        durationMs: track.durationMs,
-      })
-    )
-      continue;
-    names.add(track.genreName);
-  }
-  const labels = sourceGenreLabels([...names], { artists: splitCredit(song.artist) }).genres;
-  return labels.length === 1 ? knownGenreLabel(labels[0]!) : null;
-};
+): string | null => healthAppleGenreDecision(song, tracks).genre;
 
 /** What Apple said about a recording (`apple` source). */
 export interface AppleGenreFinding {
