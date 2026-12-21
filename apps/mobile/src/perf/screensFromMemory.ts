@@ -180,9 +180,12 @@ export const SCREENS_FROM_MEMORY: Record<string, ScreenFromMemory> = {
     draws: ["library/hooks.ts#useAlbum"],
     via: ["library/libraryAlbumPage.ts"],
   },
-  "app/library/artist/[id].tsx": { draws: ["library/hooks.ts#useArtist"] },
+  "app/library/artist/[id].tsx": {
+    draws: ["library/hooks.ts#useArtist"],
+    via: ["library/libraryArtistPage.ts"],
+  },
   "app/library/artist/[id]/songs.tsx": {
-    via: ["app/library/artist/[id].tsx"],
+    via: ["app/library/artist/[id].tsx", "library/libraryArtistPage.ts"],
     draws: ["library/hooks.ts#useArtist"],
   },
   "app/library/smart/[id].tsx": { draws: ["madeForYou/madeForYou.ts#useMadeForYou"] },
