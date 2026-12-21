@@ -842,7 +842,7 @@ export const swapForOriginal = async (ids: readonly number[]): Promise<void> => 
       discardOriginals(originals).catch((error: unknown) =>
         appLog("warn", TAG, `Couldn't delete downloaded originals: ${String(error)}`),
       ),
-    leave: (ids) => leaveTrashed(ids, "music videos"),
+    leave: (trashed) => leaveTrashed(trashed, "music videos"),
     language: () => currentLocalisation().language,
   });
   void countWhenFree("videos");
