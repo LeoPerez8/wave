@@ -1,6 +1,7 @@
 import { AppState } from "react-native";
 
 import { libraryListQueries } from "@/library/hooks";
+import { keepRecognizedMatch } from "@/library/recognizedSongs";
 import type { SongRow } from "@wave/client";
 import { appRuntime } from "@/library/runtime";
 import { appLog } from "@/log/appLog";
@@ -14,7 +15,10 @@ import { microphonePermission } from "./microphone";
 import type { RecognizeDeps, RecognizeNative } from "@wave/client/recognizeSession";
 import { resolveRecognition } from "@wave/client/resolveRecognition";
 
-/** What a Recognize session runs on, from the card or the tile. */
+/**
+ * What a Recognize session runs on, from the card or the tile. Each match goes to Recognized
+ * songs once; a kept match the card opens again starts no session, so it adds none.
+ */
 export const recognizeDeps = (native: RecognizeNative): RecognizeDeps<SongRow, NativeYtSong> => ({
   online,
   playbackConsent: true,
@@ -39,4 +43,6 @@ export const recognizeDeps = (native: RecognizeNative): RecognizeDeps<SongRow, N
       signal,
     ),
   log: (level, line) => appLog(level, "WaveRecognize", line),
+  // Card and tile sessions alike; a card that follows a tile session shares its run.
+  matched: keepRecognizedMatch,
 });

@@ -14,6 +14,7 @@ import { partyPtBr } from "./catalogue/partyPtBr.ts";
 import { statsPtBr } from "./catalogue/statsPtBr.ts";
 import { recapPtBr } from "./catalogue/recapPtBr.ts";
 import { listeningHistoryPtBr } from "./catalogue/listeningHistoryPtBr.ts";
+import { recognizedSongsPtBr } from "./catalogue/recognizedSongsPtBr.ts";
 import { collaborativePagePtBr } from "./catalogue/collaborativePagePtBr.ts";
 import { collaborationPtBr } from "./catalogue/collaborationPtBr.ts";
 import { sharePtBr } from "./catalogue/sharePtBr.ts";
@@ -199,6 +200,7 @@ export const ptBR: Catalogue = {
   stats: statsPtBr,
   recap: recapPtBr,
   listeningHistory: listeningHistoryPtBr,
+  recognizedSongs: recognizedSongsPtBr,
   share: sharePtBr,
   collaborativePage: collaborativePagePtBr,
   collaboration: collaborationPtBr,

@@ -18,6 +18,7 @@ import { folderPhrase } from "@/library/folderPhrase";
 import { useHome, useLibraryCounts, useScanRoots, useScanStatus } from "@/library/hooks";
 import { libraryShelfTitleLongPress, useLibraryShelf } from "@/library/libraryShelf";
 import { useNothingToShow } from "@/library/nothingToShow";
+import { RECOGNIZED_SONGS_PATH, useRecognizedSongs } from "@/library/recognizedSongs";
 import { promptForMusicFolder } from "@/library/promptForMusicFolder";
 import { RescanRefreshControl } from "@/library/RescanRefreshControl";
 import { useLocalisation } from "@/localisation/localisation";
@@ -45,6 +46,7 @@ export function useLibraryEntries() {
   const { strings, language } = useLocalisation();
   const counts = useLibraryCounts();
   const invitesWaiting = useInvitesWaiting();
+  const recognized = useRecognizedSongs()?.length ?? 0;
   // Entries counting 0 stay hidden until they hold something; Playlists always shows (#2452).
   const shown = shownLibrarySections(counts);
   return {
@@ -62,6 +64,17 @@ export function useLibraryEntries() {
             ? strings.collaboration.waiting
             : undefined,
       })),
+      // Recognize's matches on this phone, after Favorites; hidden while there are none.
+      ...(recognized === 0
+        ? []
+        : [
+            {
+              id: "recognized",
+              label: strings.recognizedSongs.title,
+              count: recognized,
+              onPress: () => router.push(RECOGNIZED_SONGS_PATH),
+            },
+          ]),
       {
         id: "followed",
         label: strings.settings.followedArtists,

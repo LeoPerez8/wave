@@ -125,6 +125,8 @@ const setup = (
   const playback = { playing: options.playing ?? false, pauses: 0, resumes: 0 };
   const clock = fakeClock();
   const app = { foreground: true, closes: 0 };
+  // What Recognized songs was handed: the song's title and its result's kind (null: none).
+  const matched: (readonly [string, string | null])[] = [];
   const deps: RecognizeDeps = {
     online: () => options.online ?? true,
     playbackConsent: true,
@@ -155,6 +157,7 @@ const setup = (
       line = line.split(" | timing ")[0]!;
       lines.push(line.replace(/ \(attempt \d+\)$/, ""));
     },
+    matched: (song, result) => void matched.push([song.title, result?.kind ?? null]),
   };
   const session = startRecognizeSession(
     deps,
@@ -164,6 +167,7 @@ const setup = (
   );
   return {
     deps,
+    matched,
     native,
     cards,
     logged,
@@ -1049,4 +1053,62 @@ test("a delayed timer cannot let an overdue match through", async () => {
     kind: "ended",
     end: { kind: "failed", failure: "network", status: null },
   });
+});
+
+test("Recognized songs gets a match once, with what it resolved to", async () => {
+  const { native, matched, session } = setup();
+  await settle();
+  await native.hear(4);
+  await native.answer({ kind: "match", song: SONG });
+  await session.done;
+  session.cancel();
+  assert.deepEqual(matched, [[SONG.title, "unsearched"]]);
+});
+
+test("a match whose lookup is cancelled is kept without a result, and its late answer adds none", async () => {
+  let deliver!: (value: Awaited<ReturnType<RecognizeDeps["resolve"]>>) => void;
+  const pending = new Promise<Awaited<ReturnType<RecognizeDeps["resolve"]>>>((resolve) => {
+    deliver = resolve;
+  });
+  const { native, matched, session } = setup({ resolve: () => pending });
+  await settle();
+  await native.hear(4);
+  await native.answer({ kind: "match", song: SONG });
+  session.cancel();
+  await session.done;
+  const answer = resolveRecognizedSong(SONG, [], "disabled");
+  if (answer.kind !== "resolved") throw new Error("Expected a result");
+  deliver(answer);
+  await settle();
+  assert.deepEqual(matched, [[SONG.title, null]]);
+});
+
+test("no match gives Recognized songs nothing", async () => {
+  const { native, matched, session } = setup();
+  await settle();
+  for (const seconds of [2, 4, 7, 11, 16, 22, 28]) {
+    await native.hear(seconds);
+    await native.answer({ kind: "noMatch" });
+  }
+  await session.done;
+  assert.deepEqual(matched, []);
+});
+
+test("a failure gives Recognized songs nothing", async () => {
+  const { native, matched, session, clock } = setup();
+  await settle();
+  await native.hear(1);
+  await native.failCapture();
+  await clock.advance(1);
+  await session.done;
+  assert.deepEqual(matched, []);
+});
+
+test("a cancel gives Recognized songs nothing", async () => {
+  const { native, matched, session } = setup();
+  await settle();
+  await native.hear(2);
+  session.cancel();
+  await session.done;
+  assert.deepEqual(matched, []);
 });

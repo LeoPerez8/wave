@@ -14,6 +14,7 @@ import { partyEn } from "./catalogue/partyEn.ts";
 import { statsEn } from "./catalogue/statsEn.ts";
 import { recapEn } from "./catalogue/recapEn.ts";
 import { listeningHistoryEn } from "./catalogue/listeningHistoryEn.ts";
+import { recognizedSongsEn } from "./catalogue/recognizedSongsEn.ts";
 import { collaborativePageEn } from "./catalogue/collaborativePageEn.ts";
 import { collaborationEn } from "./catalogue/collaborationEn.ts";
 import { shareEn } from "./catalogue/shareEn.ts";
@@ -208,6 +209,7 @@ export const en = {
   stats: statsEn,
   recap: recapEn,
   listeningHistory: listeningHistoryEn,
+  recognizedSongs: recognizedSongsEn,
   share: shareEn,
   collaborativePage: collaborativePageEn,
   collaboration: collaborationEn,
