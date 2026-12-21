@@ -106,6 +106,16 @@
   .ask {
     background: var(--fill);
   }
+  section > .ask {
+    display: block;
+    margin: 12px auto 20px;
+  }
+  i.art {
+    display: grid;
+    place-items: center;
+    color: var(--dim);
+    font-style: normal;
+  }
   button:disabled {
     color: var(--dim);
     background: none;
@@ -224,6 +234,8 @@
         name: "Your name (optional)",
         join: "Join the party",
         search: "Search songs or artists",
+        searchOnline: "Search YouTube Music",
+        searching: "Searching…",
         library: "Library",
         mine: "Your requests",
         ask: "Request",
@@ -316,6 +328,8 @@
         name: "Seu nome (opcional)",
         join: "Entrar na festa",
         search: "Buscar música ou artista",
+        searchOnline: "Buscar no YouTube Music",
+        searching: "Buscando…",
         library: "Biblioteca",
         mine: "Seus pedidos",
         ask: "Pedir",
@@ -412,7 +426,7 @@
         ["Levitating", "Dua Lipa"],
       ];
       let online = yt && ["yt", "quota"].includes(state);
-      let query = ["results", "offline"].includes(state) ? "Lady Gaga" : "";
+      let query = ["results", "offline", "yt", "quota"].includes(state) ? "Lady Gaga" : "";
       let name = t.guest(3);
       const pending = new Set(state === "limit" ? [0, 1, 4] : state === "join" ? [] : [5]);
       const status = [
@@ -440,6 +454,7 @@
       function results() {
         const full = pending.size >= 3;
         return (
+          (online ? b(t.searchOnline, "submit", "ask") : "") +
           (full ? `<p>${t.limit(3)}</p>` : "") +
           (online && state === "quota"
             ? `<p>${t.quota}</p>`
@@ -509,6 +524,7 @@
         const a = e.target.closest("button")?.dataset.action;
         if (!a) return;
         if (a === "library" || a === "yt") online = a === "yt";
+        else if (a === "submit") state = "yt";
         else if (/^\d+$/.test(a)) pending.add(Number(a));
         else state = a;
         update();

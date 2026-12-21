@@ -25,6 +25,7 @@ name.maxLength = 24;
 name.autocomplete = "nickname";
 const search = node("input");
 search.type = "search";
+search.maxLength = 120;
 search.placeholder = text.search;
 search.setAttribute("aria-label", text.search);
 const results = node("section");
@@ -126,10 +127,72 @@ async function request(song) {
     sending = false;
   }
 }
+let enabled = false;
+let onlineTab = false;
+let onlineSongs = [];
+let onlineLine = "";
+let lastSearch = -Infinity;
+let searchVersion = 0;
+function resetOnline() {
+  searchVersion++;
+  onlineSongs = [];
+  onlineLine = "";
+}
+function tab(online) {
+  const button = node("button", online ? text.ytMusic : text.library);
+  button.setAttribute("aria-pressed", String(onlineTab === online));
+  button.addEventListener("click", () => {
+    if (onlineTab === online) return;
+    onlineTab = online;
+    resetOnline();
+    render();
+  });
+  return button;
+}
+async function findOnline() {
+  const query = search.value.trim();
+  if (!enabled || !onlineTab || !query) return;
+  resetOnline();
+  const version = searchVersion;
+  if (Date.now() - lastSearch < 3000) {
+    onlineLine = text.quota;
+    render();
+    return;
+  }
+  lastSearch = Date.now();
+  onlineLine = text.searching;
+  render();
+  try {
+    const response = await fetch(root + "/search", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ guest: guest.id, query }),
+      signal: AbortSignal.timeout(12000),
+    });
+    if (!response.ok) throw new Error();
+    const answer = await response.json();
+    if (searchVersion !== version) return;
+    onlineSongs = answer.songs ?? [];
+    onlineLine = answer.unavailable ? text.quota : onlineSongs.length ? "" : text.empty;
+  } catch {
+    if (searchVersion !== version) return;
+    onlineLine = text.quota;
+  }
+  render();
+}
 function enter() {
   main.replaceChildren(notice, playing, search, results, mine);
   history();
-  search.addEventListener("input", render);
+  search.addEventListener("input", () => {
+    resetOnline();
+    render();
+  });
+  search.addEventListener("keydown", (event) => {
+    if (onlineTab && event.key === "Enter" && !event.isComposing) {
+      event.preventDefault();
+      void findOnline();
+    }
+  });
   render();
 }
 join.addEventListener("submit", (event) => {
@@ -160,7 +223,7 @@ function loadVisible() {
   const now = Date.now();
   while (coverTimes.length && coverTimes[0] <= now - 60000) coverTimes.shift();
   for (const [image, id] of visible) {
-    if (coverTimes.length >= 24) break;
+    if (coverTimes.length >= (enabled ? 10 : 24)) break;
     visible.delete(image);
     observer?.unobserve(image);
     if (image.loaded) continue;
@@ -220,18 +283,36 @@ function render() {
       ),
     );
   const query = search.value.trim();
-  const matches = query
-    ? (index.search(query, { limit: 40 }).groups[0]?.items ?? [])
-    : songs.slice(0, 40);
+  const matches = onlineTab
+    ? onlineSongs
+    : query
+      ? (index.search(query, { limit: 40 }).groups[0]?.items ?? [])
+      : songs.slice(0, 40);
   observer?.disconnect();
   visible.clear();
   statuses = [];
-  results.replaceChildren(node("h2", text.library));
+  if (enabled) {
+    const tabs = node("div", "", "tabs");
+    tabs.append(tab(false), tab(true));
+    results.replaceChildren(tabs);
+  } else results.replaceChildren(node("h2", text.library));
+  if (onlineTab) {
+    const submit = node("button", text.searchOnline, "ask");
+    submit.disabled = !query || onlineLine === text.searching;
+    submit.addEventListener("click", findOnline);
+    results.append(submit);
+    if (onlineLine) {
+      const note = node("p", onlineLine);
+      note.setAttribute("role", "status");
+      results.append(note);
+    }
+  }
   playing.append(feedback);
-  if (!matches.length) results.append(node("p", text.empty));
+  if (!onlineTab && !matches.length) results.append(node("p", text.empty));
   for (const song of matches) {
     const row = node("div", "", "row");
-    const art = cover(song.id);
+    const art = onlineTab ? node("i", "\u266b", "art") : cover(song.id);
+    if (onlineTab) art.setAttribute("aria-hidden", "true");
     const details = node("div");
     details.append(node("strong", song.title), node("small", song.credit));
     const position = next.findIndex((item) => item.id === song.id);
@@ -281,6 +362,7 @@ async function poll() {
   try {
     const update = await read("/state?since=" + revision);
     if (!update || update.ended) {
+      resetOnline();
       main.replaceChildren(node("h1", update ? text.closed : text.invalid));
       if (!update) main.append(node("p", text.scan));
       else {
@@ -303,14 +385,19 @@ async function poll() {
     notice.replaceChildren();
     state = update.state;
     if (revision !== update.revision) {
+      enabled = update.yt === true;
+      if (!enabled && onlineTab) {
+        onlineTab = false;
+        resetOnline();
+      }
       requests = update.requests ?? {};
       waiting = new Set(update.waiting ?? []);
       history();
       render();
     } else refreshMinutes();
     revision = update.revision;
-    // At most 20 polls, 24 covers and 12 submissions per minute, plus initial assets.
-    setTimeout(poll, 3000);
+    // With online search: 15 polls, 10 covers, 12 requests, 20 searches, plus initial assets.
+    setTimeout(poll, enabled ? 4000 : 3000);
   } catch {
     notice.replaceChildren(node("h2", text.offline), node("p", text.retry));
     setTimeout(poll, 10000);

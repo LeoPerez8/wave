@@ -36,6 +36,7 @@ test("the owner's queue and notification share one fair writer, and guests see o
           event = listener;
           return { remove() {} };
         },
+        partyTokens: async () => ["token"],
         partyNotify: async (_: string, _channel: string, line: string) => notices.push(line),
         partyCancel: async (id: string) => cancelled.push(id),
         partyPublish: async (json: string) => {
@@ -49,7 +50,16 @@ test("the owner's queue and notification share one fair writer, and guests see o
     [typeof import("./partySession.ts"), typeof import("./party.ts")]
   >([import.meta.resolve("./partySession.ts"), import.meta.resolve("./party.ts")], {
     "@/native/waveNative": stubModule("export const WaveNative=globalThis.partyFixture.native"),
-    "@/playback/actions": stubModule("export const queuePartySong=globalThis.partyFixture.add"),
+    "@/playback/actions": stubModule(
+      "export const queuePartySong=globalThis.partyFixture.add;export const queuePartyStream=(song,at)=>queuePartySong('yt:'+song.videoId,at)",
+    ),
+    "@/settings/dontPlayExplicit": stubModule("export const dontPlayExplicit=()=>false"),
+    "@/settings/ytMusic": stubModule(
+      "export const ytMusicEnabled=()=>true; export const subscribeYtMusicEnabled=()=>()=>{}",
+    ),
+    "@/party/partySearch": stubModule(
+      "export const searchPartySongs=async()=>[{videoId:'hidden',title:'Stream',artists:['Artist'],album:null,durationMs:null,artworkUrl:null,explicit:false}]",
+    ),
     "@/playback/Player": stubModule("export const playbackState=globalThis.partyFixture.player"),
     "@/playback/Queue": stubModule("export const queueState=globalThis.partyFixture.queue"),
     "@/localisation/localisation": stubModule(
@@ -129,4 +139,25 @@ test("the owner's queue and notification share one fair writer, and guests see o
   store.endParty();
   automatic.stop();
   assert.equal(queue.listenerCount(), 0);
+  store.partySettings.set({ approveEach: true, perGuest: 1 });
+  const streams = session.listenForRequests([]);
+  store.startParty({ kind: "hotspot", address: "localhost" }, "stream", 1234);
+  assert.equal(JSON.parse(status).yt, true);
+  event({ action: "search", query: "artist", id: "lookup" });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(JSON.parse(replies.get("lookup")!).songs[0].id, "token");
+  ask("online", "uno", "token");
+  ask("vote2", "dos", "token");
+  assert.equal(store.partyState.get()?.waiting[0]?.source, "ytMusic");
+  assert.equal(store.partyState.get()?.waiting[0]?.more, 1);
+  session.decideRequest("online", true);
+  await new Promise((resolve) => setImmediate(resolve));
+  const streamEntry = upNext(queue.get())[0]!;
+  assert.equal(streamEntry.trackId, "yt:hidden");
+  queue.set(reduceQueue(queue.get(), { type: "playerMoved", key: streamEntry.key }).state);
+  player.set({ isPlaying: false, item: { id: streamEntry.key }, error: "unavailable" });
+  assert.equal(JSON.parse(status).byGuest.uno.online.status, "missed");
+  assert.equal(JSON.parse(status).byGuest.dos.online.status, "missed");
+  store.endParty();
+  streams.stop();
 });

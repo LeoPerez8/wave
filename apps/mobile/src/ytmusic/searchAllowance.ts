@@ -8,6 +8,7 @@
  */
 import {
   readSearchAllowance,
+  searchRoomAt,
   searchFailedLine,
   searchTurnWanted,
   searchTurnWithdrawn,
@@ -91,6 +92,16 @@ const searchTurn = (asker: SearchAsker, signal?: AbortSignal): Promise<boolean> 
     allowance = searchTurnWanted(current(), { id, asker }, Date.now());
     decide();
   });
+};
+
+/** A guest never waits in the owner's search backlog. Check and reserve in the same JS turn. */
+export const tryPartySearchTurn = async (): Promise<boolean> => {
+  if (searchRoomAt(current(), "search", Date.now()) !== null) return false;
+  const controller = new AbortController();
+  const granted = searchTurn("search", controller.signal);
+  // decide() grants synchronously. Withdraw only if an earlier turn took the remaining room.
+  controller.abort();
+  return granted;
 };
 
 /** Notes in the app log that [asker]'s search [query] failed ([reason]); native code logs what it saw. */

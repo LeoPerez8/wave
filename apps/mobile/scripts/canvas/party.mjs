@@ -16,7 +16,7 @@ button,input{font:inherit;color:var(--accent);background:none;min-height:48px;mi
 button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 input{background:var(--fill);padding:12px 16px;width:100%;color:var(--fg);font-weight:400;cursor:text;caret-color:var(--accent)}input::placeholder{color:var(--dim)}
 .primary{background:var(--accent);color:var(--on-accent);padding:12px 24px}
-.ask{background:var(--fill)}
+.ask{background:var(--fill)}section>.ask{display:block;margin:12px auto 20px}i.art{display:grid;place-items:center;color:var(--dim);font-style:normal}
 button:disabled{color:var(--dim);background:none;cursor:default}
 .status{color:var(--dim);font-weight:400;padding:0 4px;white-space:nowrap}
 .row,nav{display:flex;align-items:center;gap:12px;justify-content:space-between}
@@ -45,7 +45,7 @@ function guest(t, state, yt, b, row, draw) {
     ["Levitating", "Dua Lipa"],
   ];
   let online = yt && ["yt", "quota"].includes(state);
-  let query = ["results", "offline"].includes(state) ? "Lady Gaga" : "";
+  let query = ["results", "offline", "yt", "quota"].includes(state) ? "Lady Gaga" : "";
   let name = t.guest(3);
   const pending = new Set(state === "limit" ? [0, 1, 4] : state === "join" ? [] : [5]);
   const status = [t.ask, "+1", t.queuedAt(2), t.playing, t.ask, t.ask, t.ask, t.ask, t.ask, t.ask];
@@ -62,6 +62,7 @@ function guest(t, state, yt, b, row, draw) {
   function results() {
     const full = pending.size >= 3;
     return (
+      (online ? b(t.searchOnline, "submit", "ask") : "") +
       (full ? `<p>${t.limit(3)}</p>` : "") +
       (online && state === "quota"
         ? `<p>${t.quota}</p>`
@@ -131,6 +132,7 @@ function guest(t, state, yt, b, row, draw) {
     const a = e.target.closest("button")?.dataset.action;
     if (!a) return;
     if (a === "library" || a === "yt") online = a === "yt";
+    else if (a === "submit") state = "yt";
     else if (/^\d+$/.test(a)) pending.add(Number(a));
     else state = a;
     update();
