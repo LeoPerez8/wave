@@ -64,7 +64,32 @@ describe("pageDestination: albums", () => {
     );
   });
 
-  test("with YT Music off, the Library album opens on its own and any other album nowhere", () => {
+  test("a compilation credited to Various Artists is the Library's compilation of its title", () => {
+    const various = pageLibrary(
+      [...ARTISTS, { id: 3, name: "Various Artists" }],
+      [
+        { id: 12, title: "Now 50", albumArtistIds: [2] },
+        { id: 13, title: "Now 50", albumArtistIds: [3] },
+      ],
+    );
+    const tap = { kind: "album", artists: ["Various Artists"], browseId: "MPREb_n" } as const;
+    const on = { library: various, enabled: true };
+    assert.deepEqual(pageDestination({ ...tap, title: "Now 50" }, on), {
+      kind: "album",
+      album: { id: 13, title: "Now 50", albumArtistIds: [3] },
+      integrated: true,
+    });
+    assert.deepEqual(pageDestination({ ...tap, title: "Now 51" }, on), {
+      kind: "yt-album",
+      browseId: "MPREb_n",
+    });
+    assert.deepEqual(pageDestination({ ...tap, title: "Now 50", artists: ["Björk"] }, on), {
+      kind: "yt-album",
+      browseId: "MPREb_n",
+    });
+  });
+
+  test("with YT Music off, the Library album opens on its own and any other its YT Music page, which says so", () => {
     const off = { library, enabled: false };
     assert.deepEqual(
       pageDestination(
@@ -73,12 +98,12 @@ describe("pageDestination: albums", () => {
       ),
       { kind: "album", album: ALBUMS[0], integrated: false },
     );
-    assert.equal(
+    assert.deepEqual(
       pageDestination(
         { kind: "album", title: "Debut", artists: ["Björk"], browseId: "MPREb_d" },
         off,
       ),
-      undefined,
+      { kind: "yt-album", browseId: "MPREb_d" },
     );
   });
 });
@@ -108,17 +133,18 @@ describe("pageDestination: artists", () => {
     });
   });
 
-  test("with YT Music off, the Library artist opens on its own and any other artist nowhere", () => {
+  test("with YT Music off, the Library artist opens on its own and any other their YT Music page, which says so", () => {
     const off = { library, enabled: false };
     assert.deepEqual(pageDestination({ kind: "artist", name: "Björk", browseId: null }, off), {
       kind: "artist",
       artist: ARTISTS[0],
       integrated: false,
     });
-    assert.equal(
-      pageDestination({ kind: "artist", name: "Röyksopp", browseId: "UC_r" }, off),
-      undefined,
-    );
+    assert.deepEqual(pageDestination({ kind: "artist", name: "Röyksopp", browseId: "UC_r" }, off), {
+      kind: "yt-artist",
+      name: "Röyksopp",
+      browseId: "UC_r",
+    });
   });
 
   test("a name that isn't an artist's opens nobody's Library page", () => {

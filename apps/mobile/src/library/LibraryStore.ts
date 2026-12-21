@@ -381,7 +381,13 @@ import { songArtwork } from "@wave/client/db/songArtwork";
 import type { RowPage } from "@wave/client/db/database";
 import { optimizeDatabase } from "@wave/client/db/connection";
 
-import { selectLinkRows, type LinkIds, type LinkRows } from "@wave/client/db/links";
+import {
+  selectLinkRows,
+  selectNamedRows,
+  type LinkIds,
+  type LinkRows,
+  type NamedRows,
+} from "@wave/client/db/links";
 import {
   homeAdded,
   homeFavorites,
@@ -1732,6 +1738,8 @@ export class LibraryStore extends Context.Service<
     ) => Effect.Effect<readonly ArtistRow[], LibraryStoreError>;
     /** The album and artist rows behind links to them, read ahead of a tap (`db/links.ts`). */
     readonly linkRows: (ids: LinkIds) => Effect.Effect<LinkRows, LibraryStoreError>;
+    /** The artists of [names] and the albums credited to them, found by index (`db/links.ts`). */
+    readonly namedRows: (names: readonly string[]) => Effect.Effect<NamedRows, LibraryStoreError>;
     /**
      * The whole history's listening summed in one row, from the all-time play
      * totals (`play_totals`); Core's `summedListeningTotals` reads it.
@@ -3417,6 +3425,13 @@ const make = Effect.gen(function* () {
         "read linked rows",
         (db) => selectLinkRows(db, ids),
         (result) => Number(result.album !== null) + Number(result.artist !== null),
+      ),
+
+    namedRows: (names) =>
+      attempt(
+        "read the rows of tapped names",
+        (db) => selectNamedRows(db, names),
+        (result) => result.artists.length + result.albums.length,
       ),
 
     listeningSums: attempt("sum up listening", (db) => listeningSums(db)),

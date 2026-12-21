@@ -30,7 +30,7 @@ import { openAlbum } from "@/library/routes";
 import { appRuntime } from "@/library/runtime";
 import { LibraryStore } from "@/library/LibraryStore";
 
-import { openPage, openPageFor, pageDestinationNow } from "@/library/pageOpening";
+import { openPageFor } from "@/library/pageOpening";
 import { askYtMusic } from "@/ytmusic/askYtMusic";
 import { withSearchTurn } from "@/ytmusic/searchAllowance";
 import { ytMusicEnabled } from "@/settings/ytMusic";
@@ -41,6 +41,7 @@ import { MenuChoices, type MenuChoice } from "@/overlay/MenuChoices";
 import { openYtAlbumActions } from "@/ytmusic/YtAlbumActions";
 import { hideRelease } from "./followReleases";
 import { playNewReleases } from "./playNewReleases";
+import { releaseLibraryAlbum } from "./releaseLibraryAlbum";
 import { useHomeFollow } from "./useHomeFollow";
 import { followReleaseItem } from "@/playback/mixedItems";
 import { type HomeSelection, useHomeTiles } from "@/selection/useHomeSelection";
@@ -152,7 +153,7 @@ function ReleaseTile({
     {
       action: "goToArtist",
       label: copy.goToArtist,
-      onPress: () => openPageFor({ kind: "artist", name: follow.name, browseId: null }),
+      onPress: () => void openPageFor({ kind: "artist", name: follow.name, browseId: null }),
     },
     { action: "removeFromLibrary", label: copy.hide, onPress: hide },
   ];
@@ -166,14 +167,10 @@ function ReleaseTile({
       }
       // The Library may have it by now: its page opens before anything is asked online.
       const tap = { kind: "album", title: release.title, artists: [follow.name] } as const;
-      const known = pageDestinationNow({ ...tap, browseId: null });
-      if (known !== undefined) {
-        openPage(known);
-        return;
-      }
+      if (await openPageFor({ ...tap, browseId: null })) return;
       const opening = await resolve(release, follow.name);
       if (opening.kind === "open")
-        openPageFor({ ...tap, browseId: opening.browseId }, { album: head });
+        await openPageFor({ ...tap, browseId: opening.browseId }, { album: head });
       else if (opening.kind === "ytMusicOff") await showMessage(release.title, copy.ytMusicOff);
       else if (opening.kind === "noAnswer") await showMessage(release.title, copy.noAnswer);
       else {
@@ -184,17 +181,13 @@ function ReleaseTile({
     });
   const menu = () =>
     run(async () => {
-      if (release.libraryAlbumId) {
-        const owned = await appRuntime.runPromise(
-          Effect.flatMap(LibraryStore, (s) => s.getAlbum(release.libraryAlbumId!)),
-        );
-        if (owned) {
-          openAlbumActions(owned.album, {
-            extraEntries: entries,
-            onSelect: selection.enabled ? select : undefined,
-          });
-          return;
-        }
+      const owned = await releaseLibraryAlbum(release, follow.name);
+      if (owned !== null) {
+        openAlbumActions(owned, {
+          extraEntries: entries,
+          onSelect: selection.enabled ? select : undefined,
+        });
+        return;
       }
       if (release.browseId !== null && followedArtistsEnabled() && ytMusicEnabled())
         openYtAlbumActions(

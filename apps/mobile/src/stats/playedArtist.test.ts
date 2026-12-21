@@ -94,9 +94,7 @@ const [{ usePlayedArtist }] = await loadWithStubs<[typeof import("./PlayedEntity
     "@/settings/ytMusic": stubModule(
       `export const useYtMusicEnabled = () => true, ytMusicEnabled = () => true;`,
     ),
-    "@/library/pageOpening": stubModule(
-      `export const openPage = () => {}, openPageFor = () => {}, pageDestinationNow = () => undefined;`,
-    ),
+    "@/library/pageOpening": stubModule(`export const openPageFor = async () => true;`),
     "@/ytmusic/YtMusic": stubModule(`export const YtMusic = {};`),
   },
 );

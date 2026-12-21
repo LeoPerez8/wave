@@ -170,6 +170,12 @@ export const replaceWithPlaylist = (id: number): void => {
   router.replace(detailHref("playlist", id, "") as Href);
 };
 
+/** The Library album [id] in place of the screen showing: a YouTube Music album page becomes it. */
+export const replaceWithAlbum = (id: number, known: AlbumRow, from: DetailOpening): void => {
+  noteOpening("album", known);
+  router.replace(detailHref("album", id, integratedQuery(from)) as Href);
+};
+
 /** `openAlbum`'s screen, built while the finger rests on its tile (`prefetchDetail`). */
 export const prefetchAlbum = (id: number, known?: AlbumRow | null, from?: DetailOpening) =>
   prefetchDetail("album", id, known, integratedQuery(from));

@@ -7,7 +7,6 @@ import { CAPTION_TOP, titleLineHeight } from "@/catalog/cards/CardParts";
 import { COVER_ROW_TILE, CoverRow } from "@/catalog/CoverRow";
 import { CELL } from "@/catalog/grid";
 import { openPageFor } from "./pageOpening";
-import { openArtist } from "@/library/routes";
 
 /**
  * Height of the Fans might also like row at [fontScale], the gap under it
@@ -17,6 +16,12 @@ export const similarArtistsRowHeight = (fontScale: number): number =>
   COVER_ROW_TILE + CAPTION_TOP + titleLineHeight(fontScale) + CELL * 3;
 
 const ignore = (): void => {};
+
+const openSimilar = (artist: SimilarArtistLink<ArtistRow>["artist"]): void =>
+  void openPageFor(
+    { kind: "artist", name: artist.name, browseId: artist.browseId },
+    { cover: artist.artworkUrl ?? null },
+  );
 
 /**
  * Fans might also like as one row of artists that scrolls sideways, on the
@@ -51,15 +56,7 @@ export function SimilarArtistsRow({
                 imageUrl: artist.artworkUrl,
               }}
               size={COVER_ROW_TILE}
-              onPress={
-                selecting
-                  ? ignore
-                  : () =>
-                      openPageFor(
-                        { kind: "artist", name: artist.name, browseId: artist.browseId },
-                        { cover: artist.artworkUrl },
-                      )
-              }
+              onPress={selecting ? ignore : () => openSimilar(artist)}
             />
           ) : (
             <ArtistCard
@@ -67,7 +64,7 @@ export function SimilarArtistsRow({
               name={library.name}
               artist={library}
               size={COVER_ROW_TILE}
-              onPress={selecting ? ignore : () => openArtist(library.id, library)}
+              onPress={selecting ? ignore : () => openSimilar(artist)}
             />
           ),
         )}

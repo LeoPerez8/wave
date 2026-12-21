@@ -13,7 +13,7 @@ export const CANVAS_YT_ALBUM = "MPREb_canvas";
 /**
  * [album] as YouTube Music's page for it would read, kept as if read this session so its page
  * opens with its songs and asks nothing (on the web YouTube Music answers empty): the same
- * titles, numbers, discs and lengths under made-up video ids, credited to the album's artist.
+ * song titles, numbers, discs and lengths under made-up video ids, credited to the album's artist.
  * Returns the head the tapped tile would know.
  */
 export const ytAlbumFixture = async (album: AlbumRow): Promise<YtListHead> => {
@@ -29,7 +29,8 @@ export const ytAlbumFixture = async (album: AlbumRow): Promise<YtListHead> => {
     artworkUrl,
     explicit: false,
   }));
-  const head = { title: album.title, line: album.albumArtist, artworkUrl };
+  // Another release of it: the Library's own title would open the Library's page instead.
+  const head = { title: `${album.title} (Live)`, line: album.albumArtist, artworkUrl };
   keepYtList("yt-album", CANVAS_YT_ALBUM, {
     status: "loaded",
     page: {

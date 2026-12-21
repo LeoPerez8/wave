@@ -15,6 +15,7 @@ const record = (...names: string[]) =>
      )
      .join("\n")}`;
 const stubs: Record<string, string> = {
+  "./pageOpening": import.meta.resolve("./pageOpening.ts"),
   "@/library/routes": stubModule(record("openAlbum", "openArtist")),
   "@/ytmusic/routes": stubModule(record("openYtAlbum", "openYtArtist", "openYtArtistNamed")),
   "@/settings/ytMusic": stubModule(
@@ -22,6 +23,9 @@ const stubs: Record<string, string> = {
   ),
   "@/library/libraryRows": stubModule(
     "export const libraryRows = () => globalThis.__pageOpening.rows;",
+  ),
+  "@/library/readNamedRows": stubModule(
+    "export const readNamedRows = (names) => globalThis.__pageOpening.read(names);",
   ),
 };
 const hooks = registerHooks({
@@ -31,9 +35,11 @@ const hooks = registerHooks({
   },
 });
 let opening: typeof import("./pageOpening.ts");
+let followed: typeof import("./openFollowedArtist.ts");
 let opened: unknown[][];
 try {
   opening = await import("./pageOpening.ts");
+  followed = await import("./openFollowedArtist.ts");
   ({ calls: opened } = (await import(calls)) as { calls: unknown[][] });
 } finally {
   hooks.deregister();
@@ -47,9 +53,17 @@ const song = {
   artworkUrl: "https://a/hounds.jpg",
 };
 
-const goToAlbum = (state: { rows: unknown; ytMusic: boolean }, albumId = "MPREb_hounds") => {
-  Object.assign(globalThis, { __pageOpening: state });
+const unread = () => Promise.reject(new Error("the Library is in memory: nothing is read"));
+const setUp = (state: {
+  rows: unknown;
+  ytMusic: boolean;
+  read?: (names: readonly string[]) => Promise<unknown>;
+}) => {
+  Object.assign(globalThis, { __pageOpening: { read: unread, ...state } });
   opened.length = 0;
+};
+const goToAlbum = (state: Parameters<typeof setUp>[0], albumId = "MPREb_hounds") => {
+  setUp(state);
   opening.openStreamedSongAlbum(song, albumId);
   return [...opened];
 };
@@ -71,6 +85,65 @@ test("Go to Album on a streamed song of an album the Library lacks opens its You
   ]);
 });
 
-test("before the Library is read, Go to Album opens the YouTube Music page without waiting", () => {
-  assert.deepEqual(goToAlbum({ rows: null, ytMusic: true })[0]?.[0], "openYtAlbum");
+test("before the Library is in memory, a tap opens what a read of its names finds", async () => {
+  const asked: (readonly string[])[] = [];
+  const read = async (names: readonly string[]) => {
+    asked.push(names);
+    return rows;
+  };
+  setUp({ rows: null, ytMusic: true, read });
+  await opening.openPageFor({
+    kind: "album",
+    title: "Hounds of Love",
+    artists: ["Kate Bush"],
+    browseId: "MPREb_hounds",
+  });
+  await opening.openPageFor({ kind: "artist", name: "Kate Bush", browseId: null });
+  assert.deepEqual(opened, [
+    ["openAlbum", 12, hounds, { integrated: true }],
+    ["openArtist", 3, rows.artists[0], { integrated: true }],
+  ]);
+  assert.deepEqual(asked, [["Kate Bush"], ["Kate Bush"]]);
+});
+
+test("a Library that can't be read, or not in time, opens the YouTube Music page", async (t) => {
+  const tap = { kind: "artist", name: "Kate Bush", browseId: "UC_kate" } as const;
+  setUp({ rows: null, ytMusic: true });
+  await opening.openPageFor(tap);
+  assert.deepEqual(opened, [["openYtArtist", "UC_kate", "Kate Bush", undefined]]);
+
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  setUp({ rows: null, ytMusic: true, read: () => new Promise(() => {}) });
+  const opens = opening.openPageFor(tap);
+  assert.deepEqual(opened, []);
+  t.mock.timers.tick(500);
+  await opens;
+  assert.deepEqual(opened, [["openYtArtist", "UC_kate", "Kate Bush", undefined]]);
+});
+
+test("with YT Music off, an album or artist the Library lacks opens its page, which says so", () => {
+  setUp({ rows: { ...rows, artists: [], albums: [] }, ytMusic: false });
+  void opening.openPageFor({ kind: "artist", name: "Kate Bush", browseId: null });
+  void opening.openPageFor({
+    kind: "album",
+    title: "Hounds of Love",
+    artists: ["Kate Bush"],
+    browseId: "MPREb_hounds",
+  });
+  assert.deepEqual(opened, [
+    ["openYtArtistNamed", "Kate Bush", false],
+    ["openYtAlbum", "MPREb_hounds", undefined],
+  ]);
+});
+
+test("a followed artist the Library has opens at once, integrated; any other their YouTube Music page", () => {
+  setUp({ rows, ytMusic: true });
+  void followed.openFollowedArtist({ name: "Kate Bush", ytBrowseId: "UC_kate" });
+  void followed.openFollowedArtist({ name: "Björk", ytBrowseId: "UC_bjork" });
+  void followed.openFollowedArtist({ name: "Justice" });
+  assert.deepEqual(opened, [
+    ["openArtist", 3, rows.artists[0], { integrated: true }],
+    ["openYtArtist", "UC_bjork", "Björk", undefined],
+    ["openYtArtistNamed", "Justice", false],
+  ]);
 });
