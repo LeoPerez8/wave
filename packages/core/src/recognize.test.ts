@@ -691,3 +691,18 @@ test("Recognize's listening and failure messages follow the app language", () =>
     "A captura de áudio parou de enviar som.",
   );
 });
+
+test("while finding a playable recording the card supports Search in Wave in both languages", () => {
+  for (const language of ["en", "pt-BR"] as const) {
+    const view = recognizeCardView(
+      { kind: "resolving", song: SONG },
+      { ytMusic: true },
+      catalogueOf(language),
+    );
+    assert.equal(view.title, SONG.title);
+    assert.equal(view.actions.includes("play"), false);
+    assert.ok(view.actions.includes("searchInWave"));
+    assert.equal(view.searchQuery, "I Will Survive Gloria Gaynor");
+    assert.equal(view.lines.at(-1), catalogueOf(language).downloadStatus.searching);
+  }
+});

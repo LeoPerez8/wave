@@ -29,6 +29,7 @@ export const recognizeDeps = (native: RecognizeNative): RecognizeDeps<SongRow, N
   resolve: (song, signal) =>
     resolveRecognition(
       {
+        timing: (stage, ms) => appLog("info", "WaveRecognize", `Recognition ${stage}: ${ms} ms`),
         library: () => appRuntime.runPromise(libraryListQueries.songs.read),
         ytMusic: ytMusicEnabled,
         search: (asker, _query, signal, song) => searchRecordingInTurn(asker, song, signal, true),
