@@ -11,7 +11,7 @@ import type { ExplicitFlag } from "./explicit.ts";
 import { splitCredit } from "./credits.ts";
 import type { GenreClaim } from "./genreEvidence.ts";
 import { UNKNOWN_ALBUM } from "./library.ts";
-import { isSameFullCredit, isSameRecording } from "./recordingMatch.ts";
+import { isSameFullCredit, isSameRecording, recordingKeyOf } from "./recordingMatch.ts";
 import { musicVideoAudioTrack } from "./spotifyImport.ts";
 
 /** What a lookup sends about a song: nothing else leaves the phone. */
@@ -71,6 +71,43 @@ export const titleName = (title: string): string => {
 const artistName = (artist: string): string => {
   const bare = artist.replace(FEATURING, "");
   return artistPhotoName(artistPhotoName(bare) === "" ? artist : bare);
+};
+
+// Remove upload labels and credits for discovery only. Keep named mixes and edition notes.
+const healthTitle = (song: SongLookup): string => {
+  const title = song.title
+    .replace(
+      /\s*[([]\s*(?:(?:official|oficial)\s+)?(?:music video|v[i\u00ed]deo|[\u00e1a]udio|lyrics?|visualizer|clipe|videoclipe)(?:\s+(?:oficial|official))?\s*[)\]]/giu,
+      "",
+    )
+    .replace(/\s*[([]\s*(?:feat\.?|ft\.?|featuring|part\.)\s+[^)\]]+[)\]]/giu, "")
+    .trim();
+  const [artist, rest, extra] = title.split(/\s+[-–—]\s+/u);
+  if (artist && rest && !extra && isSameFullCredit(artist, song.artist)) return rest;
+  return title || song.title;
+};
+
+/** Shorter terms for a second search. Never use them as the reference for a match. */
+export const healthSearch = (song: SongLookup): SongLookup => {
+  const artist = song.artist.replace(/\s+-\s+topic$/iu, "");
+  return {
+    ...song,
+    title: healthTitle(song),
+    artist: artistPhotoQuery(splitCredit(artist)[0] ?? artist) ?? song.artist,
+  };
+};
+
+/** Broader results must account for the entire credit, including guests in the title. */
+export const healthRecording = (song: SongLookup, candidate: SongLookup): boolean => {
+  const original = { ...song, credit: song.artist };
+  const result = { ...candidate, credit: candidate.artist };
+  const key = recordingKeyOf(original, true);
+  return (
+    key !== null &&
+    key === recordingKeyOf(result, true) &&
+    isSameRecording(original, result) &&
+    artistPhotoName(healthTitle(song)) === artistPhotoName(healthTitle(candidate))
+  );
 };
 
 /** The first artist [credit] names, as matching compares it ("Clipse, Pusha T & Malice" is "clipse"). */
@@ -141,8 +178,10 @@ export const LRCLIB_HEADERS = {
 } as const;
 
 /** LRCLIB's search (free, no key) for [song]: by title and artist; the album and length pick among results. */
-export const lrclibSearchUrl = (song: SongLookup): string =>
-  `https://lrclib.net/api/search?track_name=${encodeURIComponent(song.title)}&artist_name=${encodeURIComponent(song.artist)}`;
+export const lrclibSearchUrl = (song: SongLookup, freeText = false): string =>
+  freeText
+    ? `https://lrclib.net/api/search?q=${encodeURIComponent(`${song.title} ${song.artist}`)}`
+    : `https://lrclib.net/api/search?track_name=${encodeURIComponent(song.title)}&artist_name=${encodeURIComponent(song.artist)}`;
 
 /**
  * The songs in an LRCLIB search response, in its order; null when the response
@@ -179,10 +218,17 @@ const LYRICS_LENGTH_TOLERANCE_MS = 2000;
 export const pickFoundLyrics = (
   song: SongLookup,
   candidates: readonly LyricsCandidate[],
+  health = false,
 ): FoundLyrics | null => {
   let best: { found: FoundLyrics; rank: readonly number[] } | null = null;
   for (const candidate of candidates) {
-    if (candidate.instrumental || !isSameSong(song, candidate.title, candidate.artist)) continue;
+    if (candidate.instrumental) continue;
+    if (
+      health
+        ? !healthRecording(song, candidate)
+        : !isSameSong(song, candidate.title, candidate.artist)
+    )
+      continue;
     const gap = lengthGap(song, candidate.durationMs);
     if (gap > LYRICS_LENGTH_TOLERANCE_MS) continue;
     const synced = text(candidate.synced);
@@ -224,8 +270,10 @@ const albumCover = (album: Record<string, unknown>): string | null =>
  * title; its album's genre is the song's. (Deezer's `artist:"…"` filters
  * return nothing for many songs, so this is a plain query.)
  */
-export const deezerTrackSearchUrl = (song: SongLookup): string =>
-  `https://api.deezer.com/search/track?q=${encodeURIComponent(`${song.artist} ${song.title}`)}&limit=25`;
+export const deezerTrackSearchUrl = (song: SongLookup, titleFirst = false): string =>
+  titleFirst
+    ? `https://api.deezer.com/search/track?q=${encodeURIComponent(`${song.title} ${song.artist}`)}&limit=25`
+    : `https://api.deezer.com/search/track?q=${encodeURIComponent(`${song.artist} ${song.title}`)}&limit=25`;
 
 /** The tracks in a Deezer search response, in its order; null when it isn't a search result. */
 export const deezerTrackCandidates = (response: unknown): GenreCandidate[] | null => {

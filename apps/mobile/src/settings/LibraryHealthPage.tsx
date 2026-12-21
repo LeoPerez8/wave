@@ -37,7 +37,7 @@ import { TextButton } from "@/components/TextButton";
 import { router } from "@/lib/timingRouter";
 import { useScreenContent } from "@/lib/screenTiming";
 import { ensureEntrySwaps, useEntrySwaps } from "@/library/entrySwaps";
-import { cancelFixSongs, useFixSongsRun } from "@/library/findLyricsAndGenre";
+import { cancelFixSongs, useHealthFixedCount, useFixSongsRun } from "@/library/findLyricsAndGenre";
 import {
   cancelVideoSwap,
   ensureLibraryHealth,
@@ -150,6 +150,7 @@ export function LibraryHealthPage() {
   const { strings, language } = useLocalisation();
   const h = strings.libraryHealth;
   const count = useHealthCount();
+  const fixed = useHealthFixedCount();
   const insets = useSafeAreaInsets();
   useEffect(() => {
     ensureLibraryHealth();
@@ -178,6 +179,9 @@ export function LibraryHealthPage() {
           {count.status === "counting" && count.total !== null
             ? h.headerCounting(count.total)
             : line}
+        </Text>
+        <Text variant="footnote" tone="secondary">
+          {h.fixedHere(fixed)}
         </Text>
         <ShareBar percent={healthBarPercent(health, run)} />
         {health !== null && !lookupsOn && !allInOrder && (

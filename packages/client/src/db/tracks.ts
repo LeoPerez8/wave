@@ -383,6 +383,7 @@ export const selectLibraryLookupSongs = (db: LibraryDatabase) => {
   return db
     .select({
       path: filePath,
+      videoId: tracks.videoId,
       title: tracks.title,
       artist: tracks.artistCredit,
       album: albums.title,
@@ -425,6 +426,7 @@ const healthSongs = (db: LibraryDatabase, only?: SQL) => {
     .select({
       id: tracks.id,
       path: filePath,
+      videoId: tracks.videoId,
       title: tracks.title,
       artist: tracks.artistCredit,
       album: albums.title,

@@ -1,5 +1,4 @@
 import {
-  ytMusicFoundLyrics,
   type FoundLyrics,
   type LyricsAnswer,
   type LyricsSearchSong,
@@ -8,12 +7,8 @@ import {
 } from "@wave/core";
 import * as Effect from "effect/Effect";
 
-import { logLookupFailure, searchLrclibLyrics } from "@/library/lyricsAndGenre";
+import { logLookupFailure, searchLrclibLyrics, ytMusicLyrics } from "@/library/lyricsAndGenre";
 import { appRuntime } from "@/library/runtime";
-import { WaveYtDownloads } from "@/native/waveYtDownloads";
-
-/** How long YT Music's lyrics may take before they count as failed (LRCLIB's search has its own limit). */
-const YT_MUSIC_TIMEOUT = "30 seconds";
 
 /** A source's request, settled: what it found, or that it failed, logged with the service and why. */
 const settle = (
@@ -29,15 +24,6 @@ const settle = (
       },
     }),
   );
-
-/** YT Music's lyrics for [videoId]: its watch page says where they are, if anywhere. */
-const ytMusicLyrics = (videoId: string) =>
-  Effect.gen(function* () {
-    const watch = yield* Effect.tryPromise(() => WaveYtDownloads.watchSong(videoId));
-    if (watch.lyricsBrowseId === null) return null;
-    const browseId = watch.lyricsBrowseId;
-    return ytMusicFoundLyrics(yield* Effect.tryPromise(() => WaveYtDownloads.lyrics(browseId)));
-  }).pipe(Effect.timeout(YT_MUSIC_TIMEOUT));
 
 const NOTHING: LyricsAnswer = { ok: true, lyrics: null };
 
