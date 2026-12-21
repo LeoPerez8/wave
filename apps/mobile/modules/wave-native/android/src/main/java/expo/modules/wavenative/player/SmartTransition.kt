@@ -63,21 +63,21 @@ internal fun smartTransition(
   val end = if (sameDisc) duration else (tail?.trimMs ?: duration).coerceIn(0.0, duration)
   val pulses = tail != null && head != null && tail.clear() && head.clear() &&
     tail.beatMs!! <= end && head.beatMs!! >= (head.trimMs ?: 0.0)
-  val beat = !sameDisc && pulses && compatible(tail!!.periodMs!!, head!!.periodMs!!)
-  val period = if (beat) tail!!.periodMs!! else 500.0
-  val anchor = if (beat) tail!!.beatMs!! + period else end
+  val beat = !sameDisc && pulses && compatible(tail.periodMs!!, head.periodMs!!)
+  val period = if (beat) tail.periodMs else 500.0
+  val anchor = if (beat) tail.beatMs + period else end
   val distance = (period * offset).roundToLong()
   val overlap = (-distance).coerceIn(0L, anchor.toLong() / 2)
   val pause = distance.coerceAtLeast(0L)
   val target = anchor.roundToLong() - overlap + pause
   val trim = if (sameDisc) 0L else head?.trimMs?.roundToLong() ?: 0L
-  val source = if (beat) head!!.beatMs!!.roundToLong() else trim
+  val source = if (beat) head.beatMs.roundToLong() else trim
   val from = maxOf(0L, trim - 2000L, source - target)
   val signed = if (offset >= 0) "+$offset" else offset.toString()
   val rule = when {
     sameDisc -> "gapless: same disc"
     beat -> String.format(Locale.ROOT, "beat join (%s, %.0f\u2192%.0f BPM, conf %.2f)",
-      signed, 60000 / period, 60000 / head!!.periodMs!!, min(tail!!.confidence, head.confidence))
+      signed, 60000 / period, 60000 / head.periodMs, min(tail.confidence, head.confidence))
     else -> {
       val reason = when {
         tail == null || head == null -> "analysis not ready"

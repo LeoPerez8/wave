@@ -285,6 +285,36 @@ class CrossfadeTest {
     assertFalse(service.pauseAtEnd)
   }
 
+  @Test fun directStartReportsTheFirstPresentationTimeInsteadOfThePlayCommand() {
+    val service = measured().apply { head = BeatEdge(0.0, 0.0, 410.0, .82) }
+    val fade = crossfade(service).apply { smartBeats = 0 }
+    fade.moved("a")
+    fade.playTo(service, 160000)
+    val incoming = service.second!!
+    incoming.output = null
+    fade.playTo(service, 179400)
+    assertSame(incoming, service.main)
+    assertEquals(1f, incoming.level)
+    assertTrue(service.outcomes.isEmpty())
+    service.nowMs = 100
+    incoming.output = OutputStamp(1, 86)
+    fade.tick()
+    assertTrue(CrossfadeLog.line(service.outcomes.single(), null, null).contains("start error +14 ms"))
+  }
+
+  @Test fun lateWakeAfterMutedPrerollNeverOpensOnAnAlreadyMissedAttack() {
+    val service = measured()
+    val fade = crossfade(service).apply { smartBeats = 0 }
+    fade.moved("a")
+    fade.playTo(service, 160000)
+    fade.playTo(service, 177350)
+    val incoming = service.second!!
+    incoming.output = OutputStamp(1, 2160)
+    fade.playTo(service, 179510)
+    assertTrue(incoming !== service.second)
+    assertEquals(0, service.promoted)
+  }
+
   private fun crossfade(service: Service, overlapMs: Long = 5000) =
     Crossfade(service).apply { this.overlapMs = overlapMs }
 
