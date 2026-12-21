@@ -5,7 +5,7 @@ import { coverRecovery, type StoredCover } from "./coverRecovery.ts";
 
 const song = { title: "Flow", artist: "River", videoId: "song:42" };
 const art = "https://lh3.googleusercontent.com/cover=w120-h120";
-const setup = () => {
+const setup = (missingHq = false) => {
   const disk = new Map<string, StoredCover>();
   const downloads: string[] = [];
   const searches: string[] = [];
@@ -24,6 +24,7 @@ const setup = () => {
       },
       cache: async (url) => {
         downloads.push(url);
+        if (missingHq && url.endsWith("/hq720.jpg")) throw new Error("missing");
         return "file:///" + downloads.length;
       },
     });
@@ -95,4 +96,27 @@ test("matching album art fills gaps but never displaces an explicit cover from a
   const edition = "https://lh3.googleusercontent.com/remaster=w120-h120";
   assert.equal(await start()(edition, { ...track, videoId: "video000001" }, 120), "file:///2");
   assert.equal(downloads.at(-1), edition);
+});
+test("maxres upgrades the row thumbnail when hq720 is missing and survives a restart", async () => {
+  const { start, state, downloads } = setup(true);
+  state.eligible = true;
+  const track = { ...song, videoId: "0fllyJTBsRU" };
+  const show = start();
+  assert.equal(await show(undefined, track, 120), "file:///1");
+  assert.equal(await show(undefined, track, 600), "file:///3");
+  assert.equal(await start()(undefined, track, 720), "file:///3");
+  assert.deepEqual(
+    downloads.map((url) => url.split("/").at(-1)),
+    ["mqdefault.jpg", "hq720.jpg", "maxresdefault.jpg"],
+  );
+});
+
+test("an eligible mosaic tile with only its original address survives an offline restart", async () => {
+  const { start, state, downloads } = setup();
+  state.eligible = true;
+  const tile = { title: "", artist: "", isMosaic: true };
+  await start()(art, tile, 120);
+  state.allowed = false;
+  assert.equal(await start()(art, tile, 120), "file:///1");
+  assert.deepEqual(downloads, [art]);
 });

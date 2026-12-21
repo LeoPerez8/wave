@@ -7,7 +7,9 @@ import {
 import { artworkUri } from "@wave/client/artworkUri";
 import { Storage } from "expo-sqlite/kv-store";
 import { useEffect, useState } from "react";
-import { freeTurn } from "@/lib/backgroundWork";
+import { settledTurnEffect } from "@/lib/backgroundWork";
+import { namedWork } from "@/lib/stepped";
+import { visibleArtwork } from "./visibleArtwork";
 import { onLibraryChange } from "@/library/libraryChanges";
 import { LibraryStore } from "@/library/LibraryStore";
 import { appRuntime } from "@/library/runtime";
@@ -62,57 +64,48 @@ export function useSongArtwork(
     identity ||
     (input && /^https?:\/\/[\w.-]+\.(?:ytimg|googleusercontent|ggpht)\.com\//i.test(input)),
   );
-  const { title = "", artist = "", videoId, album, isAlbum } = identity ?? {};
+  const { title = "", artist = "", videoId, album, isAlbum, isMosaic } = identity ?? {};
   const [answer, setAnswer] = useState<{ key: string; uri: string }>();
   const key =
     local || !provider || (!url && !title)
       ? ""
-      : JSON.stringify([title, artist, videoId, album, isAlbum, url, pixels]);
+      : JSON.stringify([title, artist, videoId, album, isAlbum, isMosaic, url, pixels]);
   useEffect(() => {
     if (!key) return;
-    let live = true;
-    let waiting = false;
     let kept = false;
-    const refresh = () => {
-      if (waiting) return;
-      waiting = true;
-      void freeTurn("Visible artwork")
-        .then(async () => {
-          waiting = false;
-          if (!live) return;
-          let work = pending.get(key);
-          if (!work) {
-            work = resolve(url, { title, artist, videoId, album, isAlbum }, pixels).finally(() =>
-              pending.delete(key),
-            );
-            pending.set(key, work);
-          }
-          const uri = await work;
-          if (live && uri) {
-            kept = !/^https?:/i.test(uri);
-            setAnswer((previous) =>
-              previous?.key === key && previous.uri === uri ? previous : { key, uri },
-            );
-          }
-        })
-        .catch(() => {
-          /* Keep the displayed cover and retry on the next sighting. */
-        });
-    };
-    refresh();
+    const watcher = visibleArtwork(
+      settledTurnEffect.pipe(namedWork("Visible artwork")),
+      () => {
+        let work = pending.get(key);
+        if (!work) {
+          work = resolve(url, { title, artist, videoId, album, isAlbum, isMosaic }, pixels).finally(
+            () => pending.delete(key),
+          );
+          pending.set(key, work);
+        }
+        return work;
+      },
+      (uri) => {
+        kept = !/^https?:/i.test(uri);
+        setAnswer((previous) =>
+          previous?.key === key && previous.uri === uri ? previous : { key, uri },
+        );
+      },
+    );
+    const { refresh } = watcher;
     const stopNetwork = subscribeConnectivity(refresh);
     const stop = onLibraryChange(({ kind }) => {
       if (kept) return;
       if (kind === "plays" || kind === "favorites" || kind === "playlists") refresh();
     });
     return () => {
-      live = false;
+      watcher.stop();
       stop();
       stopNetwork();
     };
     // A retry or provider change starts a fresh resolution even for the same image.
     // oxlint-disable-next-line react/exhaustive-effect-dependencies
-  }, [key, enabled, retry, url, title, artist, videoId, album, isAlbum, pixels]);
+  }, [key, enabled, retry, url, title, artist, videoId, album, isAlbum, isMosaic, pixels]);
   const shown = key && answer?.key === key ? answer.uri : url;
   return provider && !enabled && shown && /^https?:/i.test(shown) ? undefined : shown;
 }

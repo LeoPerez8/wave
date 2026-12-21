@@ -1,4 +1,10 @@
-import { albumKey, readSnapshotSongVideoId, songAliases, UNKNOWN_ALBUM } from "@wave/core";
+import {
+  albumKey,
+  hasCoverVideoId,
+  readSnapshotSongVideoId,
+  songAliases,
+  UNKNOWN_ALBUM,
+} from "@wave/core";
 import { sql } from "drizzle-orm";
 import { artworkUri } from "../artworkUri.ts";
 import { playlistItems, videoIdIn } from "./schema.ts";
@@ -26,7 +32,7 @@ export function songArtwork(db: LibraryDatabase, input: CoverRequest) {
   const { title, artist, videoId } = input;
   const album = input.album ?? (input.isAlbum ? title : null);
   const id = readSnapshotSongVideoId(videoId ?? "");
-  const video = videoId && /^[\w-]+$/.test(videoId) ? videoId : null;
+  const video = hasCoverVideoId(videoId) ? videoId : null;
   const key = album && album !== UNKNOWN_ALBUM && artist ? albumKey(album, artist) : null;
   const aliases =
     input.isAlbum || id
