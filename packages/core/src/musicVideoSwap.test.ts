@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import {
+  COLLABORATIVE_TEXT_MAX_LENGTH,
   ORIGINAL_SEARCH_AGAIN_MS,
   catalogueOf,
   downloadedVideoType,
@@ -292,6 +293,27 @@ describe("playlist entries swapped on their own", () => {
     assert.equal(entrySwapOf("e7", 3, undone.ytSong), null);
     assert.equal(readEntrySwapMark(writePlaylistYtSong(omv)), null);
     assert.equal(readEntrySwapMark("not json"), null);
+  });
+
+  it("reads the kept video within the bounds a collaborative playlist keeps", () => {
+    const long = "x".repeat(COLLABORATIVE_TEXT_MAX_LENGTH + 1);
+    const cut = "x".repeat(COLLABORATIVE_TEXT_MAX_LENGTH);
+    const video = {
+      ...omv,
+      title: long,
+      artists: [long],
+      album: long,
+      artworkUrl: "https://example.com/a.jpg",
+    };
+    const mark = readEntrySwapMark(writeSwappedEntrySong(original, video, 42));
+    assert.deepEqual(mark, {
+      kind: "swapped",
+      video: { ...omv, title: cut, artists: [cut], album: cut, artworkUrl: null },
+      at: 42,
+    });
+    const undone = undoEntrySwap(entrySwapOf("e7", 3, writeSwappedEntrySong(original, video, 42))!);
+    assert.equal(readPlaylistYtSong(undone.ytSong)?.title, cut);
+    assert.equal(readPlaylistYtSong(undone.ytSong)?.artworkUrl, null);
   });
 
   it("lists swaps newest first", () => {
