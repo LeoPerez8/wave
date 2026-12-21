@@ -1,4 +1,4 @@
-import { formatDuration, healthVideoOriginal, videoSwapRows } from "@wave/core";
+import { formatDuration, videoSwapProgress, videoSwapRows } from "@wave/core";
 import { useEffect } from "react";
 import { ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -39,13 +39,13 @@ export function LibraryHealthVideos() {
   useEffect(() => void ensureLibraryHealth(), []);
   const ready = count.status === "ready" ? count : null;
   useScreenContent(ready !== null);
-  const files = new Map(ready?.files.map((file) => [file.id, file]));
+  // Each video's file and original are worked out with the count, off the tap path.
   const rows = videoSwapRows(ready?.health.counts.videos.ids ?? [], run).flatMap((row) => {
-    const file = files.get(row.id);
-    const original = file === undefined ? null : healthVideoOriginal(file);
-    return file === undefined || original === null ? [] : [{ ...row, file, original }];
+    const video = ready?.videos.get(row.id);
+    return video === undefined ? [] : [{ ...row, ...video }];
   });
   const running = run !== null;
+  const progress = run === null ? null : videoSwapProgress(run);
   return (
     <SettingsEditorScreen title={h.problems.videos}>
       <ScrollView
@@ -53,7 +53,7 @@ export function LibraryHealthVideos() {
         contentContainerStyle={{ paddingHorizontal: grid.margin, paddingBottom: SECTION_GAP }}
       >
         <Text variant="body" tone="secondary" accessibilityLiveRegion="polite">
-          {running ? v.progress(run.done, run.ids.length) : v.listLine(rows.length)}
+          {progress !== null ? v.progress(progress.done, progress.total) : v.listLine(rows.length)}
         </Text>
         <Text
           variant="footnote"

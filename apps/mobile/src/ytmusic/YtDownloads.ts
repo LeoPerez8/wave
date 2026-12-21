@@ -328,6 +328,19 @@ type PrepareAnswer =
       readonly fallback?: DownloadFallbackPlan;
     };
 
+/**
+ * Songs Library Health's swap asked for (`downloadYtSongAndWait`), by video: they download
+ * YouTube Music's audio track whatever Download in best quality says (#2478).
+ */
+const audioTrackSongs = new Set<string>();
+
+/** A swap's source ([videoId] in `audioTrackSongs`): YouTube Music while it's on, else none. */
+const swapSource = (
+  videoId: string,
+  ytMusicOn = ytMusicEnabled(),
+): DownloadSource | null | undefined =>
+  !audioTrackSongs.has(videoId) ? undefined : ytMusicOn ? "youtube" : null;
+
 /** The source a download is asked for with; the prepare decision decides again when it starts. */
 const requestedSource = async (): Promise<DownloadSource | null> =>
   currentSource(await sessionNow());
@@ -347,7 +360,11 @@ const prepareDownload = (song: NativeYtSong) =>
     ]).pipe(Effect.mapError(libraryFailure));
     if (roots.length === 0) return yield* new DownloadFailed({ reason: "noFolder" });
     const ytMusicOn = ytMusicEnabled();
-    const source = currentSource(yield* native(() => WaveSoulseek.session()), ytMusicOn);
+    const swap = swapSource(song.videoId, ytMusicOn);
+    const source =
+      swap === undefined
+        ? currentSource(yield* native(() => WaveSoulseek.session()), ytMusicOn)
+        : swap;
     if (source === null) return yield* new DownloadFailed({ reason: "noSource" });
     if (source === "youtube") {
       const [tags, video] = yield* Effect.all([metadata(song), audioTrack(song)], {
@@ -1536,9 +1553,9 @@ export const downloadYtSong = (song: NativeYtSong): void => {
   requests = requests
     .then(async () => {
       const shared = ytDownloadSharedJob(await WaveSoulseek.jobsSnapshot(), song);
-      await enqueueJobs(
-        askedBy([songRequest(song, shared, await requestedSource(), null)], "song"),
-      );
+      const swap = swapSource(song.videoId);
+      const source = swap === undefined ? await requestedSource() : swap;
+      await enqueueJobs(askedBy([songRequest(song, shared, source, null)], "song"));
       await refresh();
     })
     .catch(() => undefined);
@@ -1548,12 +1565,13 @@ export const downloadYtSong = (song: NativeYtSong): void => {
 const START_WAIT_MS = 60_000;
 
 /**
- * Downloads [song] as its Download does (Core's source rule: Soulseek with Download in best
- * quality on, else YouTube Music's audio track) and waits for it to land: the path the Library
- * holds it at once imported, or null when it failed, was cancelled or never started.
+ * Downloads [song] straight from YouTube Music's audio track, whatever Download in best quality
+ * says (Library Health's swap, #2478), and waits for it to land: the path the Library holds it
+ * at once imported, or null when it failed, was cancelled or never started.
  */
 export const downloadYtSongAndWait = (song: NativeYtSong): Promise<string | null> =>
   new Promise((resolve) => {
+    audioTrackSongs.add(song.videoId);
     // A job of [song] the journal already held (an old one, done or failed) doesn't answer:
     // only the one this asks for, seen on its way first.
     let seen = false;
@@ -1561,6 +1579,7 @@ export const downloadYtSongAndWait = (song: NativeYtSong): Promise<string | null
     const end = (path: string | null): void => {
       clearTimeout(timer);
       stop?.();
+      audioTrackSongs.delete(song.videoId);
       resolve(path);
     };
     const check = (): void => {

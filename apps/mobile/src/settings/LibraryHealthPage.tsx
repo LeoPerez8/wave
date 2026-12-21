@@ -23,9 +23,10 @@ import {
   type PlaylistRow,
   playlistHealthCount,
   playlistHealthRow,
+  videoSwapProgress,
 } from "@wave/core";
 import { useEffect, type ReactNode } from "react";
-import { ScrollView, View } from "react-native";
+import { ScrollView, View, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { CELL, grid } from "@/catalog/grid";
@@ -76,6 +77,21 @@ const COUNT_WIDTH = CELL * 9;
 const ROW_HEIGHT = CELL * 9;
 /** The bar under the header line. */
 const BAR = 4;
+/**
+ * From this font scale a row's button goes under its name, so the count and the button don't
+ * squeeze the name until a word breaks ("Indispon/íveis" at font 2).
+ */
+const STACKED_FONT_SCALE = 1.5;
+
+/** A count row's frame: the count and name, with the button beside them, or under them at large text. */
+const useRowFrame = () => {
+  const { fontScale } = useWindowDimensions();
+  const stacked = fontScale >= STACKED_FONT_SCALE;
+  return {
+    row: stacked ? undefined : "flex-row items-center",
+    button: stacked ? { alignSelf: "flex-end" as const, paddingBottom: CELL } : undefined,
+  };
+};
 
 /** A Playlists row's list, by its route. */
 const PLAYLIST_LIST = {
@@ -111,7 +127,7 @@ export const useHealthContext = (
   const fixing = useFixSongsRun();
   const swap = useVideoSwapRun();
   const running = healthRunning(view, fixing);
-  const videoSwap = swap === null ? null : { done: swap.done, total: swap.ids.length };
+  const videoSwap = swap === null ? null : videoSwapProgress(swap);
   return {
     context:
       health === null
@@ -301,12 +317,15 @@ function ProblemRow({
   const source = row === null ? null : healthSourceLine(row, h);
   const figure = count === null ? null : formatNumber(language, count);
   const action = row?.action ?? null;
+  const frame = useRowFrame();
   return (
     <View>
       <Hairline />
-      <View className="flex-row items-center" style={{ minHeight: ROW_HEIGHT, gap: CELL }}>
+      <View className={frame.row} style={{ minHeight: ROW_HEIGHT, gap: CELL }}>
         <Press
-          className="flex-1 flex-row items-center"
+          className={
+            frame.row === undefined ? "flex-row items-center" : "flex-1 flex-row items-center"
+          }
           style={{ gap: CELL * 2, paddingVertical: CELL }}
           accessibilityRole="button"
           accessibilityLabel={[h.problems[problem], figure, source].filter(Boolean).join(", ")}
@@ -341,6 +360,7 @@ function ProblemRow({
         </Press>
         {action !== null && (
           <TextButton
+            style={frame.button}
             label={h.actions[action]}
             disabled={row?.disabled === true}
             onPress={() => (action === "see" ? openHealthList(problem) : fixFromHealth([problem]))}
@@ -436,12 +456,15 @@ function PlaylistProblemRow({
   const open = () => openHealthList(PLAYLIST_LIST[problem]);
   const action = row.action;
   const act = action === null ? null : PLAYLIST_ACTION[action];
+  const frame = useRowFrame();
   return (
     <View>
       <Hairline />
-      <View className="flex-row items-center" style={{ minHeight: ROW_HEIGHT, gap: CELL }}>
+      <View className={frame.row} style={{ minHeight: ROW_HEIGHT, gap: CELL }}>
         <Press
-          className="flex-1 flex-row items-center"
+          className={
+            frame.row === undefined ? "flex-row items-center" : "flex-1 flex-row items-center"
+          }
           style={{ gap: CELL * 2, paddingVertical: CELL }}
           accessibilityRole="button"
           accessibilityLabel={[p.problems[problem], figure, source].join(", ")}
@@ -469,6 +492,7 @@ function PlaylistProblemRow({
         </Press>
         {action !== null && (
           <TextButton
+            style={frame.button}
             label={p.actions[action]}
             disabled={row.disabled}
             onPress={() => (act === null ? open() : act(state))}

@@ -71,6 +71,8 @@ interface Edges {
   landsAt: Record<string, string>;
   /** The Track the index holds at a path. */
   pathIds: Record<string, number>;
+  /** Tracks the Library holds with no file (missing songs). */
+  missing: number[];
   deleted: string[][];
 }
 
@@ -119,6 +121,7 @@ const load = async (files: HealthFile[]) => {
       downloaded: [],
       landsAt: {},
       pathIds: {},
+      missing: [],
       deleted: [],
     };
     export { runVideoSwap } from ${JSON.stringify(new URL("./videoSwapRun.ts", import.meta.url).href)};
@@ -153,6 +156,8 @@ const load = async (files: HealthFile[]) => {
         return ids.map((id) => ({ id }));
       }),
       albumsByIds: (ids) => answer("rows", () => ids.map((id) => ({ id }))),
+      missingSongs: (ids) => Effect.sync(() =>
+        edges.missing.filter((id) => ids === undefined || ids.includes(id)).map((id) => ({ id }))),
       lyricsTrackIdAtPath: (path) => Effect.sync(() => edges.pathIds[path] ?? null),
       duplicateCopyDetails: (ids) => answer("rows", () => ids.map((id) => ({ id, plays: 0, favorite: false, playlists: [] }))),
       mergeDuplicateGroups: (groups) => Effect.sync(() => {
@@ -726,6 +731,23 @@ test("Android says no to the videos' trash: the history moves back and the new o
   assert.deepEqual(edges.deleted, [["/music/original 1.m4a"]]);
   assert.deepEqual(edges.left, [[11]]);
   assert.deepEqual(ready(health).health.counts.videos.ids, [1, 2]);
+  assert.deepEqual(edges.toasts, ["No music video was swapped"]);
+});
+
+test("an original that filled a missing song in was in the Library already: a refusal keeps it", async () => {
+  const { edges, health } = await load([video(1), file(3)]);
+  edges.trashAnswer = "denied";
+  // Track 7 was a missing song (no file): the download filled it in, as the same Track.
+  edges.missing = [7];
+  edges.landsAt = { audio1: "/music/original 1.m4a" };
+  edges.pathIds = { "/music/original 1.m4a": 7 };
+  health.followLibraryHealth();
+  await settle();
+  await health.swapForOriginal([1]);
+  await settle();
+  assert.equal(edges.undone, 1);
+  assert.deepEqual(edges.deleted, []);
+  assert.deepEqual(edges.left, []);
   assert.deepEqual(edges.toasts, ["No music video was swapped"]);
 });
 

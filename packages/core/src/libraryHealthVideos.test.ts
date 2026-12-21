@@ -15,6 +15,7 @@ import {
   ONLINE_PROBLEMS,
   videoSwapCancelled,
   videoSwapNext,
+  videoSwapProgress,
   videoSwapRows,
   videoSwapStarted,
   videoSwapStep,
@@ -143,6 +144,14 @@ describe("Music Videos' row", () => {
 });
 
 describe("Swap for the Original", () => {
+  it("counts the video it's on in its progress: 1 of 3 while the first downloads", () => {
+    const started = videoSwapStarted([1, 2, 3]);
+    assert.deepEqual(videoSwapProgress(started), { done: 1, total: 3 });
+    const last = videoSwapStep(videoSwapStep(started, true), true);
+    assert.deepEqual(videoSwapProgress(last), { done: 3, total: 3 });
+    assert.deepEqual(videoSwapProgress(videoSwapStep(last, true)), { done: 3, total: 3 });
+  });
+
   it("goes through the videos in order: the one it's on downloads, the rest are queued", () => {
     const run = videoSwapStarted([1, 2, 3]);
     assert.equal(videoSwapNext(run), 1);

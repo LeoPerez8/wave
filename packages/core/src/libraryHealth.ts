@@ -939,6 +939,15 @@ export const videoSwapCancelled = (run: VideoSwapRun): VideoSwapRun => ({
 /** The video the run is on, or null once it went through every one. */
 export const videoSwapNext = (run: VideoSwapRun): number | null => run.ids[run.done] ?? null;
 
+/**
+ * How far [run] is, as its row and list say it: the video it's on counts, so "1 of 3" while the
+ * first one downloads, and never past its total.
+ */
+export const videoSwapProgress = (run: VideoSwapRun): HealthRunProgress => ({
+  done: Math.min(run.done + 1, run.ids.length),
+  total: run.ids.length,
+});
+
 /** What a video's row in Music Videos says while a run goes on. */
 type VideoSwapState = "downloading" | "queued" | null;
 

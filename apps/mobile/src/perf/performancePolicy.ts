@@ -1399,6 +1399,10 @@ export const BACKGROUND_JOBS: Record<string, { readonly turns: string }> = {
  * docs/performance/1358-frozen-tabs-memory.md.
  */
 export const MODULE_COLLECTIONS: Record<string, { readonly bound: string }> = {
+  "ytmusic/YtDownloads.ts#audioTrackSongs": {
+    bound:
+      "the videos of a Library Health swap downloading now (one at a time), each removed once its download lands, fails or never starts",
+  },
   "library/playlistHealth.ts#writing": {
     bound: "the video ids whose gone mark is being written now, each removed once its write ends",
   },

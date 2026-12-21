@@ -4776,6 +4776,7 @@ export {
   healthVideoOriginal,
   videoSwapCancelled,
   videoSwapNext,
+  videoSwapProgress,
   videoSwapRows,
   videoSwapStarted,
   videoSwapStep,
