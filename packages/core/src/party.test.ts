@@ -3,6 +3,7 @@ import { describe, test } from "node:test";
 
 import {
   partyAccept,
+  partySubmit,
   partyCanStart,
   partyCleanName,
   partyExpire,
@@ -25,6 +26,20 @@ const request = (id: string, guestId: string, trackId = `library:${id}`, at = 0)
   guestId,
   plusOnes: [],
   at,
+});
+
+test("a vote joins one waiting request once and never queues a duplicate", () => {
+  const first = request("a", "one");
+  const submit = (guestId: string, waiting: readonly PartyRequest[], upNext: string[] = []) =>
+    partySubmit({ ...first, id: "b", guestId }, { waiting, perGuest: 1, upNext, playing: null });
+  const voted = submit("two", [first]);
+  assert.equal(voted.kind, "vote");
+  if (voted.kind !== "vote") return;
+  assert.deepEqual(voted.request.plusOnes, ["two"]);
+  assert.equal(submit("two", [voted.request]).kind, "yours");
+  assert.equal(submit("one", [request("x", "one")]).kind, "guestLimit");
+  assert.equal(submit("two", [], [first.trackId]).kind, "queued");
+  assert.equal(submit("two", []).kind, "accepted");
 });
 
 describe("partyInsertIndex", () => {
@@ -120,6 +135,7 @@ describe("names, network and summary", () => {
   test("a typed name is trimmed and cut at 24 characters", () => {
     assert.equal(partyCleanName("  Ana   Clara "), "Ana Clara");
     assert.equal(partyCleanName(""), null);
+    assert.equal(partyCleanName("Ca\u0000i\u202eo\u2069"), "Caio");
     assert.equal(partyCleanName("x".repeat(40))?.length, 24);
   });
 

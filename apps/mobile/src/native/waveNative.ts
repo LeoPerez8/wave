@@ -129,6 +129,11 @@ export interface PickedPlaylistFile {
 }
 
 type WaveNativeEvents = {
+  onParty: (
+    event:
+      | { id: string; action: "request"; token: string; guest: string; name: string | null }
+      | { id: string; action: "approve" | "decline" },
+  ) => void;
   onScanProgress: (event: ScanProgressEvent) => void;
   onScanMissing: (event: ScanMissingEvent) => void;
   onScanBatch: (event: ScanBatchEvent) => void;
@@ -235,6 +240,16 @@ declare class WaveNativeModule extends NativeModule<WaveNativeEvents> {
     catalogue: string,
     files: string,
   ): Promise<{ code: string; port: number }>;
+  partyReply(id: string, json: string): Promise<void>;
+  partyPublish(json: string): Promise<void>;
+  partyNotify(
+    id: string,
+    channel: string,
+    line: string,
+    approve: string,
+    decline: string,
+  ): Promise<void>;
+  partyCancel(id: string): Promise<void>;
   endPartyServer(): Promise<void>;
   partyActive(): Promise<boolean>;
   partyScreenAwake(keep: boolean): void;

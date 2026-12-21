@@ -17,6 +17,34 @@ class PartyServerTest {
     assertTrue(cursor.changed(Any(), 3))
   }
 
+  @Test fun requestChecksTheCatalogueByteLimitAndEachBrowserCooldown() {
+    var now = 0L
+    val received = mutableListOf<GuestPost>()
+    val inbox = PartyInbox(setOf("opaque"), { now }) { post ->
+      received.add(post)
+      """{"request":"a"}"""
+    }
+    PartyServer(PartyLan(address, 24), "page", "[]", "expired", { null }, inbox).use { party ->
+      fun post(id: String = "opaque", guest: String = "b", padding: Int = 0): String =
+        Socket(address, party.port).use { client ->
+          val body = ("""{"id":"$id","guest":"${guest.repeat(32)}","name":"Ca\u202eio"}""" + " ".repeat(padding)).toByteArray()
+          val head = "POST /f/${party.code}/request HTTP/1.1\r\nHost: 127.0.0.1:${party.port}\r\nContent-Length: ${body.size}\r\n\r\n"
+          client.getOutputStream().write(head.toByteArray() + body)
+          client.getInputStream().bufferedReader().readText()
+        }
+      assertTrue(post("foreign").startsWith("HTTP/1.1 400"))
+      assertTrue(post(padding = 1024).startsWith("HTTP/1.1 400"))
+      assertTrue(post().contains("request"))
+      assertEquals("Caio", received.single().name)
+      now = 4999
+      assertTrue(post().startsWith("HTTP/1.1 429"))
+      assertTrue(post(guest = "c").startsWith("HTTP/1.1 200"))
+      now++
+      assertTrue(post().startsWith("HTTP/1.1 200"))
+      assertEquals(3, received.size)
+    }
+  }
+
   @Test fun subnetIsBoundToTheInterfacePrefix() {
     val lan = PartyLan(address, 25)
     assertTrue(lan.contains(InetAddress.getByName("127.0.0.126")))

@@ -79,6 +79,38 @@ internal class PartyHost(private val context: Context, private val player: () ->
     @Volatile var current: PartyHost? = null
   }
 
+  private val notes = PartyNotifications(context)
+  private val replies = java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.CompletableFuture<String>>()
+  private var send: ((Map<String, String?>) -> Unit)? = null
+
+  private fun deliver(post: GuestPost, session: PartyInbox): String? {
+    val id = java.util.UUID.randomUUID().toString()
+    val reply = java.util.concurrent.CompletableFuture<String>()
+    return try {
+      synchronized(this) {
+        if (!active() || inbox !== session) return null
+        replies[id] = reply
+        send?.invoke(mapOf("action" to "request", "id" to id, "token" to post.id, "guest" to post.guest, "name" to post.name))
+      }
+      reply.get(8, java.util.concurrent.TimeUnit.SECONDS)
+    } catch (_: Exception) {
+      null
+    } finally {
+      replies.remove(id)
+    }
+  }
+
+  fun reply(id: String, json: String) { replies[id]?.complete(json) }
+  @Synchronized fun publish(json: String) { if (active()) server?.publish(json) }
+  @Synchronized fun notify(id: String, channel: String, line: String, approve: String, decline: String) {
+    if (active()) notes.show(id, channel, line, approve, decline)
+  }
+  @Synchronized fun cancel(id: String) { notes.cancel(id) }
+  @Synchronized fun decide(id: String, approve: Boolean) {
+    send?.invoke(mapOf("action" to if (approve) "approve" else "decline", "id" to id))
+  }
+
+  private var inbox: PartyInbox? = null
   private val main = Handler(Looper.getMainLooper())
   private var server: PartyServer? = null
   private var lock: WifiManager.WifiLock? = null
@@ -92,7 +124,7 @@ internal class PartyHost(private val context: Context, private val player: () ->
 
   @Synchronized fun active() = network != null
 
-  @Synchronized fun start(address: String, page: String, expiredPage: String, catalogue: String, files: String): Map<String, Any> {
+  @Synchronized fun start(address: String, page: String, expiredPage: String, catalogue: String, files: String, events: (Map<String, String?>) -> Unit): Map<String, Any> {
     check(current === this && !active())
     val binding = checkNotNull(partyNetwork(context))
     check(binding.lan.address.hostAddress == address)
@@ -110,7 +142,11 @@ internal class PartyHost(private val context: Context, private val player: () ->
     val held = wifi.createWifiLock(WifiManager.WIFI_MODE_FULL_LOW_LATENCY, "Wave:party")
     held.acquire()
     val session = try {
-      PartyServer(binding.lan, page, catalogue, expiredPage) { id -> thumbs[id]?.let(::thumbnail) }
+      lateinit var requests: PartyInbox
+      requests = PartyInbox(byPath.values.toSet(), SystemClock::elapsedRealtime) { deliver(it, requests) }
+      inbox = requests
+      send = events
+      PartyServer(binding.lan, page, catalogue, expiredPage, { id -> thumbs[id]?.let(::thumbnail) }, requests)
     } catch (failure: Exception) {
       held.release()
       throw failure
@@ -164,6 +200,10 @@ internal class PartyHost(private val context: Context, private val player: () ->
     main.removeCallbacks(tick)
     network = null
     server?.end()
+    notes.clear()
+    inbox = null
+    send = null
+    replies.values.forEach { it.cancel(false) }
     lock?.release()
     lock = null
     worker?.shutdownNow()

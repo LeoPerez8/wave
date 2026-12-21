@@ -149,6 +149,7 @@ class WaveNativeModule : Module() {
     Name("WaveNative")
 
     Events(
+      "onParty",
       "onScanProgress",
       "onScanMissing",
       "onScanBatch",
@@ -360,8 +361,14 @@ class WaveNativeModule : Module() {
     }
     AsyncFunction("partyNetwork") { partyNetwork(context)?.describe() ?: mapOf("kind" to "none") }
     AsyncFunction("startPartyServer") { address: String, page: String, expiredPage: String, catalogue: String, files: String ->
-      checkNotNull(PartyHost.current).start(address, page, expiredPage, catalogue, files)
+      checkNotNull(PartyHost.current).start(address, page, expiredPage, catalogue, files) { sendEvent("onParty", it) }
     }
+    AsyncFunction("partyReply") { id: String, json: String -> PartyHost.current?.reply(id, json); Unit }
+    AsyncFunction("partyPublish") { json: String -> PartyHost.current?.publish(json); Unit }
+    AsyncFunction("partyNotify") { id: String, channel: String, line: String, approve: String, decline: String ->
+      PartyHost.current?.notify(id, channel, line, approve, decline); Unit
+    }
+    AsyncFunction("partyCancel") { id: String -> PartyHost.current?.cancel(id); Unit }
     AsyncFunction("endPartyServer") { PartyHost.current?.end(); Unit }
     AsyncFunction("partyActive") { PartyHost.current?.active() == true }
     Function("partyScreenAwake") { keep: Boolean ->

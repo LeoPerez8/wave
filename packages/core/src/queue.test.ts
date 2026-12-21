@@ -29,6 +29,20 @@ const start = (trackIds: string, startIndex = 0, base: QueueState = EMPTY_QUEUE)
   reduceQueue(base, { type: "play", trackIds: trackIds.split(" "), startIndex, context: songs })
     .state;
 
+test("only the guest entry keeps party provenance through queue restore", () => {
+  const { state } = reduceQueue(start("a b"), {
+    type: "addToQueue",
+    trackIds: ["c"],
+    party: true,
+    at: { after: null, before: "2" },
+  });
+  assert.equal(show(state), "[a] c b");
+  assert.deepEqual(
+    parseQueueState(state)?.entries.map((entry) => entry.party),
+    [undefined, true, undefined],
+  );
+});
+
 describe("play", () => {
   test("starts at the tapped track and queues the rest of its context after it", () => {
     const { state, playback } = reduceQueue(EMPTY_QUEUE, {

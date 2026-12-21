@@ -58,6 +58,7 @@ internal class PartyServer(
   catalogue: String,
   expiredPage: String,
   private val cover: (String) -> ByteArray?,
+  private val inbox: PartyInbox? = null,
 ) : Closeable {
   val code: String = Base64.getUrlEncoder().withoutPadding().encodeToString(
     ByteArray(16).also { SecureRandom().nextBytes(it) },
@@ -70,6 +71,15 @@ internal class PartyServer(
   private val workers = Executors.newFixedThreadPool(20)
   private val monitor = Object()
   private var state = "{}"
+  private var requests = "{}"
+  fun publish(json: String) = synchronized(monitor) {
+    if (!ended && requests != json) {
+      requests = json
+      revision++
+      monitor.notifyAll()
+    }
+  }
+
   private var revision = 0L
   @Volatile private var ended = false
   private val listener = ServerSocket(0, 20, lan.address)
@@ -126,10 +136,11 @@ internal class PartyServer(
 
   private fun poll(since: Long?): String = synchronized(monitor) {
     if (!ended && revision == since) monitor.wait(25_000L)
-    if (ended) """{"ended":true}""" else """{"revision":$revision,"state":$state}"""
+    if (ended) """{"ended":true}""" else """{"revision":$revision,"state":$state,"requests":$requests}"""
   }
 
-  private fun route(socket: Socket): String? {
+  private data class Route(val target: String, val post: PartyReply? = null)
+  private fun route(socket: Socket): Route? {
     val input = socket.getInputStream().buffered()
     val request = StringBuilder()
     val deadline = System.nanoTime() + 5_000_000_000L
@@ -141,8 +152,9 @@ internal class PartyServer(
     }
     val lines = request.toString().dropLast(4).split("\r\n")
     val parts = lines.first().split(' ')
-    if (parts.size != 3 || parts.first() != "GET" || parts.last() != "HTTP/1.1") return null
+    if (parts.size != 3 || parts.first() !in listOf("GET", "POST") || parts.last() != "HTTP/1.1") return null
     var matched = false
+    var length: Int? = null
     for (header in lines.drop(1)) {
       val name = header.substringBefore(':')
       if (name.isBlank() || name != name.trim() || ':' !in header) return null
@@ -150,10 +162,26 @@ internal class PartyServer(
       when (name.lowercase()) {
         "host" -> if (matched || value != host) return null else matched = true
         "transfer-encoding" -> return null
-        "content-length" -> if (value != "0") return null
+        "content-length" -> {
+          if (length != null) return null
+          length = value.toIntOrNull() ?: return null
+        }
       }
     }
-    return parts[1].takeIf { matched }
+    if (!matched) return null
+    val target = parts[1]
+    if (parts.first() == "GET") return Route(target).takeIf { (length ?: 0) == 0 }
+    if (ended || target != "$root/request" || inbox == null) return null
+    val size = length ?: 0
+    if (size !in 1..1024) return Route(target, PartyReply("400 Bad Request"))
+    val body = ByteArray(size)
+    var offset = 0
+    while (offset < size) {
+      val read = input.read(body, offset, size - offset)
+      if (read < 0 || System.nanoTime() > deadline) return null
+      offset += read
+    }
+    return Route(target, inbox.submit(body))
   }
 
   private fun serve(socket: Socket) {
@@ -165,7 +193,9 @@ internal class PartyServer(
       socket.getOutputStream().apply { write(head.toByteArray()); write(body); flush() }
     }
     fun missing() = reply("text/html; charset=utf-8", expired, status = "404 Not Found")
-    val target = route(socket) ?: return missing()
+    val route = route(socket) ?: return missing()
+    route.post?.let { return reply("application/json", it.data.toByteArray(), status = it.status) }
+    val target = route.target
     val path = target.substringBefore('?')
     when {
       path == root -> reply("text/html; charset=utf-8", html, true)
