@@ -207,7 +207,15 @@ export const lookUpLyricsAndGenre = (
     return remainingTags(song, has, health, has.lastFmReplacement);
   if (health && songLacks(has).genre) {
     return Effect.promise((signal) =>
-      preferredHealthGenre(song, has.year, () => !signal.aborted && lyricsAndGenreLookupsEnabled()),
+      preferredHealthGenre(
+        {
+          ...song,
+          year: has.year,
+          trackNumber: has.trackNumber,
+          discNumber: has.discNumber ?? null,
+        },
+        () => !signal.aborted && lyricsAndGenreLookupsEnabled(),
+      ),
     ).pipe(
       Effect.flatMap((genre) => {
         if (!lyricsAndGenreLookupsEnabled()) return Effect.fail(new LookupsOff());

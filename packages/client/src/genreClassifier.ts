@@ -19,9 +19,11 @@ import {
   appleSearchTracks,
   appleSearchUrl,
   appleStrictGenreNames,
-  healthAppleGenre,
+  healthAppleGenreDecision,
+  retryHealthAppleSearch,
+  healthAppleRecording,
+  healthAppleSearchQueries,
   genreCredit,
-  healthSearch,
   type SongLookup,
   classifyGenre,
   deezerAlbum,
@@ -382,25 +384,25 @@ export const healthGenreUpdates = async <
 /** A miss or unavailable store leaves the ordinary Deezer lookup in charge. */
 export const preferredHealthGenre = async (
   song: SongLookup,
-  year: number | null,
   enabled: () => boolean,
 ): Promise<string | null> => {
-  if (year !== null && year > 0 && year <= 2020) {
+  if (song.year != null && song.year > 0 && song.year <= 2020) {
     const local = lastFmGenre(song, (await import("./lastfm2020.ts")).blocks);
     if (local) return local;
   }
   if (!enabled() || song.durationMs <= 0) return null;
   return deviceQueues
     .run(APPLE_HOST, async (request) => {
-      const json = await appleJson(
-        fetch,
-        appleSearchUrl(healthSearch({ ...song, artist: genreCredit(song.artist) })),
-        request,
-        enabled,
-      );
-      const tracks = appleSearchTracks(json);
-      if (!tracks) throw new Error("Invalid iTunes response");
-      return healthAppleGenre(song, tracks);
+      for (const query of healthAppleSearchQueries(song)) {
+        if (!enabled()) return null;
+        const json = await appleJson(fetch, appleSearchUrl(query), request, enabled);
+        if (!enabled()) return null;
+        const tracks = appleSearchTracks(json);
+        if (!tracks) throw new Error("Invalid iTunes response");
+        const answer = healthAppleGenreDecision(song, tracks, healthAppleRecording);
+        if (!retryHealthAppleSearch(answer)) return answer.genre;
+      }
+      return null;
     })
     .catch(() => null);
 };

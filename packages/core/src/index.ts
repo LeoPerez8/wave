@@ -2978,6 +2978,7 @@ export type {
 export { GENRE_HINT_WEIGHT, songGenreWeights } from "./genreWeights.ts";
 export type { SongGenreWeight } from "./genreWeights.ts";
 export { GENRE_NAMES_WITHOUT_CLAIM, sourceGenreLabels } from "./genreSourceNames.ts";
+export { healthAppleSearchQueries, healthAppleRecording } from "./healthAppleRecording.ts";
 export {
   APPLE_SEARCH_REQUEST_GAP_MS,
   APPLE_SEARCH_REQUESTS_PER_MINUTE,
@@ -2987,6 +2988,8 @@ export {
   appleSearchUrl,
   appleStrictGenreNames,
   healthAppleGenre,
+  healthAppleGenreDecision,
+  retryHealthAppleSearch,
 } from "./appleGenreSearch.ts";
 export type { AppleGenreFinding, AppleSearchQuery, AppleSearchTrack } from "./appleGenreSearch.ts";
 export {
