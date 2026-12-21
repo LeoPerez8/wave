@@ -6,6 +6,8 @@ export const partyEn = {
   name: "Your name (optional)",
   join: "Join the party",
   search: "Search songs or artists",
+  searchOnline: "Search YouTube Music",
+  searching: "Searching…",
   library: "Library",
   mine: "Your requests",
   ask: "Request",

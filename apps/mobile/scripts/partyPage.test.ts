@@ -158,3 +158,68 @@ test("the bundled guest page searches locally and keeps the query through connec
   assert.ok(main.words().includes("Other"));
   assert.ok(main.words().some((word) => word.startsWith("Na fila") && word.includes("1")));
 });
+
+test("the online tab follows consent, searches on submit and leaves Library usable after quota", async () => {
+  const main = new Element();
+  let next!: () => Promise<void>;
+  let enabled = false;
+  let rev = 0;
+  const searches: string[] = [];
+  let now = 10000;
+  runInNewContext(page.split("<script>")[1]!.split("</script>")[0]!, {
+    document: {
+      documentElement: { classList: { toggle() {} } },
+      querySelector: () => main,
+      createElement: () => new Element(),
+    },
+    navigator: { language: "en" },
+    matchMedia: () => ({ matches: false }),
+    location: { pathname: "/f/party" },
+    localStorage: { getItem: () => '{"id":"guest"}' },
+    Date: { now: () => now },
+    AbortSignal,
+    setTimeout: (fn: typeof next) => {
+      next = fn;
+    },
+    fetch: async (path: string, options: { body?: string }) => {
+      const reply = (answer: unknown) => ({ ok: true, json: () => answer });
+      if (path.endsWith("/search")) {
+        const body = JSON.parse(options.body!);
+        assert.equal(body.guest, "guest");
+        searches.push(body.query);
+        return reply(
+          searches.length === 1
+            ? { songs: [{ id: "token", title: "Online song", credit: "Band" }] }
+            : { unavailable: true },
+        );
+      }
+      if (path.endsWith("/catalogue"))
+        return reply([{ id: "local", title: "Local song", credit: "Band", album: "Album" }]);
+      return reply({ revision: ++rev, yt: enabled, waiting: ["token"], state: {} });
+    },
+  });
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  assert.ok(!main.words().includes("YouTube Music"));
+  enabled = true;
+  await next();
+  const results = main.children[3]!;
+  const tabs = () => results.children[0]!.children;
+  assert.equal(tabs()[1]?.textContent, "YouTube Music");
+  tabs()[1]!.listeners.get("click")!();
+  const search = main.children[2]!;
+  search.value = "Band";
+  search.listeners.get("input")!();
+  assert.equal(searches.length, 0);
+  await results.children[1]!.listeners.get("click")!();
+  assert.deepEqual(searches, ["Band"]);
+  assert.ok(main.words().includes("Online song"));
+  assert.ok(main.words().includes("+1"));
+  now += 3000;
+  await results.children[1]!.listeners.get("click")!();
+  assert.ok(main.words().some((word) => word.includes("search unavailable")));
+  tabs()[0]!.listeners.get("click")!();
+  assert.ok(main.words().includes("Local song"));
+  enabled = false;
+  await next();
+  assert.ok(!main.words().includes("YouTube Music"));
+});

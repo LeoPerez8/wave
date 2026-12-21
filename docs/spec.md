@@ -119,6 +119,12 @@ From the playing song's menu after Share, or an optional Now Playing slot, start
 
 The page and Core search ship with the JS bundle. The phone builds the catalogue once, omitting hidden folders, missing files and, when Don't play explicit is on, explicit songs. Guests search in the browser by title, artist and album. Each song has a party-local id, title, credit, album, duration and a cached thumbnail. The optional name and guest id stay in browser storage. A dropped connection keeps the search and retries every ten seconds. The phone serves the current title and Up Next over a long poll.
 
+With YouTube Music enabled, guests can also submit a search through the host's client.
+Each guest can search every three seconds and at most 20 times a minute, inside the shared
+search allowance. A full allowance leaves Library search available. Stream results have the
+same public fields and opaque ids as Library songs. Votes, approvals and turns follow the same
+rules. A stream that fails before playback shows Declined to the guest.
+
 ### Playback
 
 21. As a user, I want tapping a track to play it and queue the rest of its context after it, so that playback continues naturally.

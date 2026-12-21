@@ -7,6 +7,8 @@ export const partyPtBr: typeof partyEn = {
   name: "Seu nome (opcional)",
   join: "Entrar na festa",
   search: "Buscar música ou artista",
+  searchOnline: "Buscar no YouTube Music",
+  searching: "Buscando…",
   library: "Biblioteca",
   mine: "Seus pedidos",
   ask: "Pedir",

@@ -91,6 +91,13 @@ tallest `div` for a lower screenshot.
 After changing native declarations in `src/native/` or `src/glass/`, run
 `pnpm --filter @wave/mobile canvas:native-methods` to regenerate the synchronous method list.
 
+### Party guest checks
+
+The Canvas smoke suite also opens the shipped guest page with fixture LAN responses for
+YouTube Music results and an exhausted search allowance. It checks the return to the Library
+in Brazilian Portuguese, light and dark, at font scale 1.3. Set `WAVE_CANVAS_GUEST_SHOTS` to
+an output directory to save all four PNGs during the run.
+
 ### The snapshot
 
 `canvas:snapshot` copies the desktop app's database, which is signed in to the owner's Wave
