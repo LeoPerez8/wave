@@ -140,7 +140,7 @@ test("no match shows its line with Try Again", async () => {
   recognize.start("microphone");
   await settle();
   const { session } = recognize.state().capture!;
-  for (let ms = 4_000; ms <= 28_000; ms += 4_000) {
+  for (const ms of [2000, 4000, 7000, 11000, 16000, 22000, 28000]) {
     heard(session, ms);
     await settle();
   }

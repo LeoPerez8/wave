@@ -30,15 +30,8 @@ export const recognizeSource = (activity: {
  */
 export const RECOGNIZE_WINDOW_MS = 12_000;
 
-/** How much more audio Wave hears between asks. */
-const RECOGNIZE_STEP_MS = 4_000;
-/** The last ask: with its answer, a session that hasn't found the song ends at about 30 seconds. */
-const RECOGNIZE_LAST_ASK_MS = 28_000;
-
-const RECOGNIZE_STEPS_MS: readonly number[] = Array.from(
-  { length: RECOGNIZE_LAST_ASK_MS / RECOGNIZE_STEP_MS },
-  (_, index) => (index + 1) * RECOGNIZE_STEP_MS,
-);
+const BLOCKED_CAPTURE_MS = 4_000;
+const RECOGNIZE_STEPS_MS: readonly number[] = [2_000, 4_000, 7_000, 11_000, 16_000, 22_000, 28_000];
 const LAST_STEP_MS = RECOGNIZE_STEPS_MS.at(-1)!;
 
 /**
@@ -48,11 +41,8 @@ const LAST_STEP_MS = RECOGNIZE_STEPS_MS.at(-1)!;
  * a start that never settles, a capture failure that never reached JS.
  */
 const RECOGNIZE_STALL_MS = 3_000;
-/**
- * An ask unanswered for this long ends the session as no answer. The native request
- * times out on its own (15 s to connect, 15 s to read); this covers one that never settles.
- */
-const RECOGNIZE_ASK_DEADLINE_MS = 35_000;
+/** Active time for all requests and retries together, excluding consent. */
+const SESSION_DEADLINE_MS = 32_000;
 /**
  * How long a stopped capture waits before it's a failure. Hiding Wave stops the
  * capture too, and that report may reach JS before the app state does: a capture
@@ -81,8 +71,6 @@ export interface RecognizeSession {
   readonly listenedMs: number;
   /** [listenedMs] when the audio last advanced. */
   readonly progressMs: number;
-  /** [listenedMs] when the ask out went out. */
-  readonly askedMs: number;
   /** [listenedMs] when the step's first ask went out; a retry doesn't move it. */
   readonly stepAskedMs: number;
   /** The wait before the latest retry; 0 before the first. */
@@ -165,7 +153,6 @@ export const startRecognize = (source: RecognizeSource): RecognizeSession => ({
   clockMs: null,
   listenedMs: 0,
   progressMs: 0,
-  askedMs: 0,
   stepAskedMs: 0,
   retryDelayMs: 0,
   retryAtMs: null,
@@ -188,7 +175,6 @@ const askIfDue = (session: RecognizeSession): RecognizeStep => {
       ...session,
       asked,
       asking: true,
-      askedMs: session.listenedMs,
       stepAskedMs: session.listenedMs,
     },
     ask: { last: asked === RECOGNIZE_STEPS_MS.length },
@@ -224,11 +210,11 @@ const tickRecognize = (
     ticked.listenedMs - ticked.progressMs >= RECOGNIZE_STALL_MS
   )
     return end(ticked, CAPTURE_FAILURE);
-  if (ticked.asking && ticked.listenedMs - ticked.askedMs >= RECOGNIZE_ASK_DEADLINE_MS)
+  if (ticked.listenedMs >= SESSION_DEADLINE_MS)
     return end(ticked, { kind: "failed", failure: "network", status: null });
   if (ticked.retryAtMs !== null && ticked.listenedMs >= ticked.retryAtMs)
     return {
-      session: { ...ticked, asking: true, askedMs: ticked.listenedMs, retryAtMs: null },
+      session: { ...ticked, asking: true, retryAtMs: null },
       ask: { last: true },
     };
   return { session: ticked, ask: null };
@@ -239,10 +225,10 @@ const end = (session: RecognizeSession, ended: RecognizeEnd): RecognizeStep => (
   ask: null,
 });
 
-/** A failure another request may get past: a rate limit, a server error, or no answer. */
+/** A failure another request may get past: a server error, or no answer. */
 const isRetryable = ({ failure, status }: RecognizeFailedAnswer): boolean =>
   failure === "network" ||
-  (failure === "refused" && status !== null && (status === 429 || (status >= 500 && status < 600)));
+  (failure === "refused" && status !== null && status >= 500 && status < 600);
 
 /**
  * A failed ask ends the session unless another request can still answer: the next
@@ -255,7 +241,11 @@ const failedAsk = (session: RecognizeSession, answer: RecognizeFailedAnswer): Re
     return askIfDue({ ...session, asking: false, failedAsks });
   const retryDelayMs = Math.max(RECOGNIZE_RETRY_DELAY_MS, session.retryDelayMs * 2);
   const retryAtMs = session.listenedMs + retryDelayMs;
-  if (retryAtMs - session.stepAskedMs > RECOGNIZE_RETRY_LIMIT_MS) return end(session, answer);
+  if (
+    retryAtMs >= SESSION_DEADLINE_MS ||
+    retryAtMs - session.stepAskedMs > RECOGNIZE_RETRY_LIMIT_MS
+  )
+    return end(session, answer);
   return { session: { ...session, asking: false, failedAsks, retryDelayMs, retryAtMs }, ask: null };
 };
 
@@ -264,15 +254,15 @@ export const stepRecognize = (session: RecognizeSession, event: RecognizeEvent):
   if (session.ended !== null) return { session, ask: null };
   switch (event.kind) {
     case "heard":
-      // `audible` covers everything captured so far, including the first window.
-      if (
-        session.source === "playback" &&
-        session.asked === 0 &&
-        event.ms >= RECOGNIZE_STEPS_MS[0]! &&
-        event.audible === false
-      )
-        return end({ ...session, heardMs: event.ms }, { kind: "blocked" });
       if (event.ms <= session.heardMs) return { session, ask: null };
+      // Native reports whether any nonzero sample has arrived since capture began.
+      if (event.audible === false && session.asked === 0) {
+        const silent = { ...session, heardMs: event.ms, progressMs: session.listenedMs };
+        if (session.source === "playback" && event.ms >= BLOCKED_CAPTURE_MS)
+          return end(silent, { kind: "blocked" });
+        if (event.ms >= LAST_STEP_MS) return end(silent, { kind: "noMatch" });
+        return { session: silent, ask: null };
+      }
       return askIfDue({ ...session, heardMs: event.ms, progressMs: session.listenedMs });
     case "answer": {
       if (!session.asking) return { session, ask: null };
