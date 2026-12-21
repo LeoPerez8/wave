@@ -55,7 +55,8 @@ const sameSongs = (a: readonly SongToMeasure[], b: readonly SongToMeasure[]): bo
       song.id === other.id &&
       song.path === other.path &&
       song.sizeBytes === other.sizeBytes &&
-      song.modifiedAt === other.modifiedAt
+      song.modifiedAt === other.modifiedAt &&
+      song.tasks === other.tasks
     );
   });
 
@@ -65,8 +66,13 @@ const toMeasured = (result: LibraryMeasurement): MeasuredSong | null => {
   const { id, path, sizeBytes, modifiedAt } = result;
   return {
     song: { id, path, sizeBytes, modifiedAt },
+    ...(result.edges ? { edges: result.edges } : {}),
     measurement:
-      result.kind === "measured" ? { loudness: result.loudness, peak: result.peak } : null,
+      result.kind === "edges"
+        ? undefined
+        : result.kind === "measured"
+          ? { loudness: result.loudness, peak: result.peak }
+          : null,
   };
 };
 
@@ -87,7 +93,7 @@ export const createLibraryMeasurements = (deps: LibraryMeasurementsDeps) => {
       if (measured.length < results.length) unreadable = true;
       const kept = new Set(measured.length === 0 ? [] : yield* deps.save(measured));
       const valued = measured.flatMap(({ song, measurement }) =>
-        measurement !== null && kept.has(song.id) ? [song.id] : [],
+        measurement != null && kept.has(song.id) ? [song.id] : [],
       );
       if (valued.length > 0) deps.learned(valued);
       const through = results.reduce((last, result) => Math.max(last, result.seq), 0);

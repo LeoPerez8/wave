@@ -182,18 +182,18 @@ class LoudnessMeter(sampleRate: Int, private val channels: Int) {
         else -> 1.0
       }
     }
-
-    fun sampleAt(buffer: ByteBuffer, at: Int, encoding: PcmEncoding): Double = when (encoding) {
-      PcmEncoding.PCM_8BIT -> ((buffer.get(at).toInt() and 0xff) - 128) / 128.0
-      PcmEncoding.PCM_16BIT -> buffer.getShort(at) / 32_768.0
-      PcmEncoding.PCM_24BIT -> {
-        val value = (buffer.get(at).toInt() and 0xff) or
-          ((buffer.get(at + 1).toInt() and 0xff) shl 8) or
-          (buffer.get(at + 2).toInt() shl 16)
-        value / 8_388_608.0
-      }
-      PcmEncoding.PCM_32BIT -> buffer.getInt(at) / 2_147_483_648.0
-      PcmEncoding.FLOAT -> buffer.getFloat(at).toDouble()
-    }
   }
+}
+
+internal fun sampleAt(buffer: ByteBuffer, at: Int, encoding: PcmEncoding): Double = when (encoding) {
+  PcmEncoding.PCM_8BIT -> ((buffer.get(at).toInt() and 0xff) - 128) / 128.0
+  PcmEncoding.PCM_16BIT -> buffer.getShort(at) / 32_768.0
+  PcmEncoding.PCM_24BIT -> {
+    val value = (buffer.get(at).toInt() and 0xff) or
+      ((buffer.get(at + 1).toInt() and 0xff) shl 8) or
+      (buffer.get(at + 2).toInt() shl 16)
+    value / 8_388_608.0
+  }
+  PcmEncoding.PCM_32BIT -> buffer.getInt(at) / 2_147_483_648.0
+  PcmEncoding.FLOAT -> buffer.getFloat(at).toDouble()
 }

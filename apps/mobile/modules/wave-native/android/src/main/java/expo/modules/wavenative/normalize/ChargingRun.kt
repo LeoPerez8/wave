@@ -10,16 +10,19 @@ package expo.modules.wavenative.normalize
  */
 class ChargingRun(
   private val list: LibraryToMeasure,
-  private val measure: (path: String, stop: () -> Boolean) -> FileLoudness.Outcome?,
+  private val measure: (song: LibrarySong, stop: () -> Boolean) -> ChargingReading?,
   private val stopped: () -> Boolean,
   private val now: () -> Long,
   private val budgetMs: Long,
+  private val enabled: Int = LibrarySong.LOUDNESS,
   private val kept: (LibraryResult) -> Unit = {},
 ) {
   enum class Ended { DONE, OUT_OF_TIME, STOPPED }
 
   /** What a run did: files measured, unmeasurable and not opened, and those [left] after it. */
-  data class Summary(val measured: Int, val unmeasurable: Int, val unreadable: Int, val left: Int, val ended: Ended) {
+  data class Summary(val measured: Int, val unmeasurable: Int, val unreadable: Int, val left: Int, val ended: Ended,
+    val edges: Int = 0, val skipped: Int = 0, val failed: Int = 0,
+  ) {
     /** Whether the job runs again for what's left (a stopped one is rescheduled by Android). */
     val again: Boolean get() = ended == Ended.OUT_OF_TIME
   }
@@ -29,27 +32,33 @@ class ChargingRun(
     var measured = 0
     var unmeasurable = 0
     var unreadable = 0
-    fun ended(how: Ended) = Summary(measured, unmeasurable, unreadable, list.left(), how)
+    var edges = 0
+    var skipped = 0
+    var failed = 0
+    fun ended(how: Ended) = Summary(measured, unmeasurable, unreadable, list.left(enabled), how,
+      edges, if (enabled and LibrarySong.EDGES == 0) 0 else skipped, failed)
     while (true) {
       if (stopped()) return ended(Ended.STOPPED)
-      val song = list.next() ?: return ended(Ended.DONE)
+      val song = list.next(enabled) ?: return ended(Ended.DONE)
       if (now() - startedAt >= budgetMs) return ended(Ended.OUT_OF_TIME)
-      val outcome = measure(song.path, stopped) ?: continue
-      val result = when (outcome) {
-        is FileLoudness.Outcome.Measured -> {
-          measured++
-          list.record(song, LibraryResult.Kind.MEASURED, outcome.loudness, outcome.peak)
-        }
-        is FileLoudness.Outcome.Unmeasurable -> {
-          unmeasurable++
-          list.record(song, LibraryResult.Kind.UNMEASURABLE, 0.0, 0.0)
-        }
-        FileLoudness.Outcome.Unreadable -> {
-          unreadable++
-          list.record(song, LibraryResult.Kind.UNREADABLE, 0.0, 0.0)
-        }
-        FileLoudness.Outcome.Cancelled -> return ended(Ended.STOPPED)
+      val reading = measure(song, stopped) ?: continue
+      val outcome = reading.loudness
+      if (outcome == FileLoudness.Outcome.Cancelled || stopped()) return ended(Ended.STOPPED)
+      when {
+        song.tasks and LibrarySong.EDGES == 0 -> skipped++
+        (song.tasks and LibrarySong.HEAD != 0 && reading.head == null) ||
+          (song.tasks and LibrarySong.TAIL != 0 && reading.tail == null) -> failed++
+        else -> edges++
       }
+      val kind = when (outcome) {
+        is FileLoudness.Outcome.Measured -> LibraryResult.Kind.MEASURED.also { measured++ }
+        is FileLoudness.Outcome.Unmeasurable -> LibraryResult.Kind.UNMEASURABLE.also { unmeasurable++ }
+        FileLoudness.Outcome.Unreadable -> LibraryResult.Kind.UNREADABLE.also { unreadable++ }
+        FileLoudness.Outcome.Cancelled -> return ended(Ended.STOPPED)
+        null -> LibraryResult.Kind.EDGES
+      }
+      val loud = outcome as? FileLoudness.Outcome.Measured
+      val result = list.record(song, kind, loud?.loudness ?: 0.0, loud?.peak ?: 0.0, reading.head, reading.tail)
       kept(result)
     }
   }
@@ -64,6 +73,8 @@ class ChargingRun(
       val counts = buildList {
         add("measured ${summary.measured} song${if (summary.measured == 1) "" else "s"}")
         if (summary.unmeasurable > 0) add("${summary.unmeasurable} unmeasurable")
+        if (summary.edges + summary.failed + summary.skipped > 0)
+          add("beats: ${summary.edges} measured, ${summary.skipped} skipped, ${summary.failed} failed")
         if (summary.unreadable > 0) add("${summary.unreadable} unreadable")
       }
       val why = when (summary.ended) {
@@ -75,3 +86,6 @@ class ChargingRun(
     }
   }
 }
+
+/** No loudness outcome means the file had a value or only Smart Crossfade was enabled. */
+data class ChargingReading(val loudness: FileLoudness.Outcome?, val head: String? = null, val tail: String? = null)

@@ -32,6 +32,9 @@ class PlayerItem : Record {
   @Field val title: String = ""
   @Field val artist: String = ""
   @Field val album: String? = null
+  @Field val albumId: Int? = null
+  @Field val trackNumber: Int? = null
+  @Field val discNumber: Int? = null
   @Field val artworkPath: String? = null
 
   /** A Library song's Normalize Volume gain (Core's `knownGain`); null without a value. */
@@ -216,6 +219,7 @@ class WavePlayerModule : Module() {
       "onItemTransition",
       "onSeek",
       "onPlayerError",
+      "onBeatWindow",
       "onCrossfade",
       "onSleepTimer",
       "onAutoRequest",
@@ -232,15 +236,26 @@ class WavePlayerModule : Module() {
       main.post(::followCrossfade)
     }
 
+    AsyncFunction("measureBeatWindow") { source: BeatFile, promise: Promise ->
+      BeatWindows.resolve(source, promise)
+    }
+
     OnActivityEntersForeground {
       main.post { StreamReconnectLink.onCheck?.invoke() }
     }
 
     /**
-     * The overlap for songs ending on their own, in ms (Core's
-     * `crossfadeDuration`; 0 is off). Kept natively, so the service fades
-     * without JS too.
+     * Both transition settings survive a cold media session without JS.
+     * The seconds value only applies while Smart Crossfade is off.
      */
+    AsyncFunction("setSmartCrossfade") { enabled: Boolean, beats: Int, promise: Promise ->
+      CrossfadeLink.init(context)
+      val changed = (CrossfadeLink.smartBeats != null) != enabled
+      CrossfadeLink.setSmart(enabled, beats)
+      if (changed) LibraryMeasurements.switched(context)
+      promise.resolve(null)
+    }.runOnQueue(Queues.MAIN)
+
     AsyncFunction("setCrossfadeDuration") { durationMs: Double, promise: Promise ->
       CrossfadeLink.init(context)
       CrossfadeLink.setOverlap(durationMs.toLong())
@@ -266,8 +281,7 @@ class WavePlayerModule : Module() {
     AsyncFunction("setNormalizeVolume") { on: Boolean, promise: Promise ->
       NormalizeVolume.init(context)
       NormalizeVolume.setOn(on)
-      // Off stops the charging job; on picks it up where it stopped.
-      LibraryMeasurements.switched(context, on)
+      LibraryMeasurements.switched(context)
       promise.resolve(null)
     }.runOnQueue(Queues.MAIN)
 
@@ -559,6 +573,7 @@ class WavePlayerModule : Module() {
         stopReconnect = null
         stopAutoLyrics?.invoke()
         stopAutoLyrics = null
+        if (BeatWindows.request === beatRequest) BeatWindows.request = null
         if (CrossfadeLink.onFadeEnded === fadeEnded) CrossfadeLink.onFadeEnded = null
         positionReporting.stop()
         controller?.removeListener(listener)
@@ -569,6 +584,7 @@ class WavePlayerModule : Module() {
     }
   }
 
+  private val beatRequest: (Map<String, Any>) -> Unit = { sendEvent("onBeatWindow", it) }
   private val fadeEnded: (Long) -> Unit = { at -> sendEvent("onCrossfade", mapOf("at" to at.toDouble())) }
 
   /**
@@ -577,6 +593,7 @@ class WavePlayerModule : Module() {
    */
   private fun followCrossfade() {
     CrossfadeLink.handoff.clear()
+    BeatWindows.request = beatRequest
     CrossfadeLink.onFadeEnded = fadeEnded
   }
 
@@ -675,7 +692,8 @@ class WavePlayerModule : Module() {
   }
 
   private fun toMediaItem(item: PlayerItem): MediaItem =
-    PlayerMediaItems.build(item.id, item.path, item.title, item.artist, item.album, item.artworkPath)
+    PlayerMediaItems.build(item.id, item.path, item.title, item.artist, item.album, item.artworkPath,
+      item.albumId?.let { DiscTrack(it, item.discNumber, item.trackNumber) })
 
   private fun position(player: Player): Map<String, Any?> =
     mapOf(

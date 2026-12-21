@@ -26,13 +26,16 @@ object PlayerMediaItems {
     artist: String,
     album: String?,
     artworkPath: String?,
+    disc: DiscTrack? = null,
   ): MediaItem {
     val uri = if (YtMedia.videoIdOf(path) != null) Uri.parse(path) else Uri.fromFile(File(path))
     val metadata = MediaMetadata.Builder()
       .setTitle(title)
       .setArtist(artist)
       .setAlbumTitle(album)
-      .artworkOf(artworkPath)
+      .setDiscNumber(disc?.discNumber)
+      .setTrackNumber(disc?.trackNumber)
+      .artworkOf(artworkPath, disc?.albumId)
       .build()
     return MediaItem.Builder()
       .setMediaId(id)
@@ -51,7 +54,7 @@ object PlayerMediaItems {
    */
   fun withArtwork(item: MediaItem, artworkPath: String): MediaItem =
     item.buildUpon()
-      .setMediaMetadata(item.mediaMetadata.buildUpon().artworkOf(artworkPath).build())
+      .setMediaMetadata(item.mediaMetadata.buildUpon().artworkOf(artworkPath, discOf(item)?.albumId).build())
       .build()
 
   /**
@@ -59,13 +62,24 @@ object PlayerMediaItems {
    * provider; the app keeps the file (see [appArtworkUri]). An address (a
    * YT Music cover not cached yet) is the artwork URI itself.
    */
-  private fun MediaMetadata.Builder.artworkOf(artworkPath: String?): MediaMetadata.Builder {
+  private fun MediaMetadata.Builder.artworkOf(artworkPath: String?, albumId: Int?): MediaMetadata.Builder {
     val artworkFile = artworkPath?.takeUnless(::isAddress)
     return setArtworkUri(
       artworkFile?.let { ArtworkProvider.uriFor(listOf(it)) ?: Uri.fromFile(File(it)) }
         ?: artworkPath?.let(Uri::parse),
     )
-      .setExtras(artworkFile?.let { Bundle().apply { putString(ARTWORK_PATH, it) } })
+      .setExtras(if (artworkFile == null && albumId == null) null else Bundle().apply {
+        if (artworkFile != null) putString(ARTWORK_PATH, artworkFile)
+        if (albumId != null) putInt(ALBUM_ID, albumId)
+      })
+  }
+
+  private const val ALBUM_ID = "expo.modules.wavenative.ALBUM_ID"
+
+  fun discOf(item: MediaItem): DiscTrack? {
+    val metadata = item.mediaMetadata
+    val album = metadata.extras?.getInt(ALBUM_ID)?.takeIf { it > 0 } ?: return null
+    return DiscTrack(album, metadata.discNumber, metadata.trackNumber)
   }
 
   /** Whether [path] is an image's web address (a YT Music cover) rather than a file. */

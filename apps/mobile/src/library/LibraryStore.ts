@@ -1,3 +1,4 @@
+import { beatSource, keepBeatEdge, type BeatSource } from "@wave/client/db/beatEdges";
 import {
   listSongs,
   listGenres,
@@ -1117,6 +1118,15 @@ export class LibraryStore extends Context.Service<
     readonly songLoudness: (
       ids: readonly number[],
     ) => Effect.Effect<ReadonlyMap<number, SongLoudness>, LibraryStoreError>;
+    readonly beatSource: (
+      path: string,
+      tail: boolean,
+      method: number,
+    ) => Effect.Effect<BeatSource | undefined, LibraryStoreError>;
+    readonly keepBeatEdge: (
+      source: BeatSource,
+      result: string,
+    ) => Effect.Effect<void, LibraryStoreError>;
     /**
      * The songs among [ids], in their order, Normalize Volume should measure:
      * Library files without tags not measured, or tried, as they are now.
@@ -1134,8 +1144,10 @@ export class LibraryStore extends Context.Service<
     ) => Effect.Effect<boolean, LibraryStoreError>;
     /** The gain every Library song with a value plays at, for the typical gain (Core's `typicalGain`). */
     readonly libraryGains: Effect.Effect<readonly number[], LibraryStoreError>;
-    /** Every Library file Normalize Volume should measure, oldest first, for the charging job. */
-    readonly libraryToMeasure: Effect.Effect<readonly SongToMeasure[], LibraryStoreError>;
+    /** Every Library file needing loudness or beat analysis, oldest first, for the charging job. */
+    readonly libraryToMeasure: (
+      method: number,
+    ) => Effect.Effect<readonly SongToMeasure[], LibraryStoreError>;
     /**
      * Keeps what the charging job measured, in one go; the Track ids kept,
      * leaving out files that changed since or have tags now.
@@ -2966,12 +2978,15 @@ const make = Effect.gen(function* () {
     songLoudness: (ids) => attempt("read the songs' loudness", (db) => selectSongLoudness(db, ids)),
     songsToMeasure: (ids) =>
       attempt("read the songs to measure", (db) => selectSongsToMeasure(db, ids)),
+    beatSource: (path, tail, method) =>
+      attempt("read a Smart Crossfade window", (db) => beatSource(db, path, tail, method)),
+    keepBeatEdge: (source, result) =>
+      writeAttempt("save a Smart Crossfade window", () => keepBeatEdge(db, source, result)),
     saveMeasurement: (song, measurement) =>
       writeAttempt("save a song's measurement", () => saveMeasurement(db, song, measurement)),
     libraryGains: attempt("read the Library's gains", (db) => selectLibraryGains(db)),
-    libraryToMeasure: attempt("read the Library's songs to measure", (db) =>
-      selectLibraryToMeasure(db),
-    ),
+    libraryToMeasure: (method) =>
+      attempt("read the Library's songs to measure", (db) => selectLibraryToMeasure(db, method)),
     saveMeasurements: (measured) =>
       writeAttempt("save the songs' measurements", () => saveMeasurements(db, measured)),
 

@@ -19,6 +19,7 @@
   "WaveGlass.startFrameStats",
   "WaveGlass.stopFrameStats",
   "WaveNative.appliedLauncherAlias",
+  "WaveNative.beatMethod",
   "WaveNative.cancelAudioMeasurement",
   "WaveNative.cancelScan",
   "WaveNative.connectivity",

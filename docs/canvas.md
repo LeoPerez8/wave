@@ -249,6 +249,8 @@ held twice. A recount after the launch scan is undone; Remove and Keep One land.
 `library-health-v2` sets both at once with the swaps: Music Videos among the Library's rows,
 then Playlists and Swapped for You.
 
+Smart Crossfade uses `settings-playback` (on the beat), `settings-playback-beats-early` (two beats early), `settings-playback-beats-late` (two beats late) and `settings-playback-smart-off` (six seconds).
+
 Main-screen entries are defined in `src/canvas/screenScenarios.ts` and included in that same
 registry. Open them with `?state=<name>`:
 
