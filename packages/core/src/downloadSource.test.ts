@@ -35,6 +35,16 @@ describe("downloadSource", () => {
     assert.equal(downloadSource({ ytMusicOn: true, bestQuality: false, video: true }), "youtube");
   });
 
+  test("a swap Library Health asked for comes from YouTube Music, even with Download in best quality on", () => {
+    assert.equal(downloadSource({ ytMusicOn: true, bestQuality: true, swap: true }), "youtube");
+    assert.equal(downloadSource({ ytMusicOn: true, bestQuality: false, swap: true }), "youtube");
+  });
+
+  test("with YT Music off, a swap has no source, even with Download in best quality on", () => {
+    assert.equal(downloadSource({ ytMusicOn: false, bestQuality: true, swap: true }), null);
+    assert.equal(downloadSource({ ytMusicOn: false, bestQuality: false, swap: true }), null);
+  });
+
   test("with YT Music off, a missing song with a video id comes from Soulseek while Download in best quality is on", () => {
     assert.equal(downloadSource({ ytMusicOn: false, bestQuality: true, video: true }), "soulseek");
     assert.equal(downloadSource({ ytMusicOn: false, bestQuality: false, video: true }), null);

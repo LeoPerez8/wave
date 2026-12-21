@@ -118,10 +118,20 @@ export type HealthCountState =
       readonly videos: ReadonlyMap<number, HealthVideo>;
     });
 
-/** [count] with Music Videos' videos worked out. */
-const withVideos = (count: HealthCountInput): HealthCountState => {
+/**
+ * [count] with Music Videos' videos worked out, or [previous]'s kept when it counted the same
+ * files and videos (Leave as Is on another problem, say).
+ */
+const withVideos = (count: HealthCountInput, previous: HealthCountState): HealthCountState => {
   if (count.status !== "ready") return count;
-  const counted = new Set(count.health.counts.videos.ids);
+  const ids = count.health.counts.videos.ids;
+  if (
+    previous.status === "ready" &&
+    previous.files === count.files &&
+    sameIds(previous.health.counts.videos.ids, ids)
+  )
+    return { ...count, videos: previous.videos };
+  const counted = new Set(ids);
   const videos = new Map<number, HealthVideo>();
   for (const file of count.files) {
     if (!counted.has(file.id)) continue;
@@ -131,12 +141,15 @@ const withVideos = (count: HealthCountInput): HealthCountState => {
   return { ...count, videos };
 };
 
+const sameIds = (a: readonly number[], b: readonly number[]): boolean =>
+  a === b || (a.length === b.length && a.every((id, i) => id === b[i]));
+
 const countStore = makeExternalStore<HealthCountState>({ status: "counting", total: null });
 
 /** The count's store; each count written gets its videos worked out then. */
 const countState = {
   ...countStore,
-  set: (next: HealthCountInput): void => countStore.set(withVideos(next)),
+  set: (next: HealthCountInput): void => countStore.set(withVideos(next, countStore.get())),
 };
 
 /** The count as the page reads it; the canvas sets it for states the snapshot lacks. */

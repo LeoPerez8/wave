@@ -334,12 +334,17 @@ type PrepareAnswer =
  */
 const audioTrackSongs = new Set<string>();
 
-/** A swap's source ([videoId] in `audioTrackSongs`): YouTube Music while it's on, else none. */
+/**
+ * A swap's source ([videoId] in `audioTrackSongs`), Core's `downloadSource` for a swap: YouTube
+ * Music while it's on, else none. Undefined for any other download.
+ */
 const swapSource = (
   videoId: string,
   ytMusicOn = ytMusicEnabled(),
 ): DownloadSource | null | undefined =>
-  !audioTrackSongs.has(videoId) ? undefined : ytMusicOn ? "youtube" : null;
+  !audioTrackSongs.has(videoId)
+    ? undefined
+    : downloadSource({ ytMusicOn, bestQuality: false, swap: true });
 
 /** The source a download is asked for with; the prepare decision decides again when it starts. */
 const requestedSource = async (): Promise<DownloadSource | null> =>
