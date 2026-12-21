@@ -46,6 +46,26 @@ type Result = { readonly title: string; readonly outcome: SongTagOutcome };
 
 const TAG = "WaveLookup";
 
+// A file can gain several tags over several runs. Keep its path once, locally.
+const fixedFiles = persistedSetting<ReadonlySet<string>>({
+  key: "health.fixedFiles",
+  read: (raw) => {
+    try {
+      const paths: unknown = JSON.parse(raw ?? "[]");
+      if (Array.isArray(paths)) return new Set(paths.filter((p) => typeof p === "string"));
+    } catch {
+      // Start again if storage was damaged.
+    }
+    return new Set<string>();
+  },
+  write: (files) => JSON.stringify([...files]),
+  asyncWrite: true,
+  persistDelayMs: 1500,
+  persistMaxDelayMs: 5000,
+});
+
+export const useHealthFixedCount = () => fixedFiles.useValue().size;
+
 /**
  * The Fix Songs run going on: its songs in order (a Fix Songs started while
  * it runs adds its own at the end), the files it was given (fixed or
@@ -53,6 +73,7 @@ const TAG = "WaveLookup";
  * everything, and its Cancel.
  */
 interface FixRun {
+  readonly healthPaths: Set<string>;
   /** Completed before the last reload. Their results still count towards the summary. */
   readonly previous: readonly string[];
   saving: boolean;
@@ -134,10 +155,18 @@ const left = (run: FixRun): number => run.previous.length + run.songs.length - r
  */
 const pass = async (run: FixRun): Promise<RunOutcome> => {
   const exit = await appRuntime.runPromiseExit(
-    fixEachSong(run.songs.slice(run.results.length - run.previous.length), (song, outcome) => {
-      run.results.push({ title: song.title, outcome });
-      showProgress(run);
-    }),
+    fixEachSong(
+      run.songs.slice(run.results.length - run.previous.length),
+      (song, outcome) => {
+        if (outcome.kind === "updated" && run.healthPaths.has(song.path)) {
+          const files = fixedFiles.get();
+          if (!files.has(song.path)) fixedFiles.set(new Set(files).add(song.path));
+        }
+        run.results.push({ title: song.title, outcome });
+        showProgress(run);
+      },
+      run.healthPaths,
+    ),
     { signal: run.controller.signal },
   );
   if (Exit.isSuccess(exit))
@@ -210,11 +239,14 @@ const summarize = (run: FixRun, outcome: RunOutcome): LibraryLookupSummary =>
  * Adds those of [songs] Fix Song can do something for that [run] doesn't hold
  * yet to it, counting the others as skipped; resolves how many it added.
  */
-const join = (run: FixRun, songs: readonly TaggableSong[]): number => {
+const join = (run: FixRun, songs: readonly TaggableSong[], health = false): number => {
   const { fix, skipped } = songsToFix(songs, run.given);
   for (const song of songs) run.given.add(song.path);
   // One push at a time: spreading a whole Library's songs into one call can overflow the stack.
-  for (const song of fix) run.songs.push(song);
+  for (const song of fix) {
+    run.songs.push(song);
+    if (health) run.healthPaths.add(song.path);
+  }
   run.skipped += skipped;
   if (fix.length > 0) showProgress(run);
   return fix.length;
@@ -235,6 +267,7 @@ const reloadKey = "fixSongs.reload.v1";
 // revoke it immediately even if Expo tears down JS before the next promise runs.
 const resumeKey = "fixSongs.resume.v1";
 interface SavedRun {
+  healthPaths?: string[];
   paths: string[];
   results: Result[];
   skipped: number;
@@ -263,6 +296,7 @@ export const saveFixSongsForReload = async (): Promise<void> => {
 let reloadWrite: Promise<void> = Promise.resolve();
 const writeReloadQueue = (run: FixRun): Promise<void> => {
   const saved: SavedRun = {
+    healthPaths: [...run.healthPaths],
     paths: [...run.previous, ...run.songs.map((song) => song.path)],
     results: run.results,
     skipped: run.skipped,
@@ -335,6 +369,7 @@ const startRun = async (
   });
   let picked!: () => void;
   const run: FixRun = {
+    healthPaths: new Set(saved?.healthPaths),
     previous: saved?.paths.slice(0, saved.results.length) ?? [],
     saving: false,
     picked: new Promise((resolve) => {
@@ -367,7 +402,7 @@ const startRun = async (
         `Fix Songs resumed after ${saved.results.length} songs with ${fix.length} left`,
       );
     } else {
-      const added = join(run, songs);
+      const added = join(run, songs, from === "Library Health");
       appLog("info", TAG, `Fix Songs started on ${added} songs from ${from}`);
     }
     outcome = await fixAll(run);
@@ -394,19 +429,22 @@ const startRun = async (
  * one after another, and what they lack is written. With a run going on,
  * they join it. With none missing anything, nothing runs.
  */
-export const fixSongs = async (songs: readonly TaggableSong[]): Promise<void> => {
+export const fixSongs = async (
+  songs: readonly TaggableSong[],
+  source: "menu" | "health" = "menu",
+): Promise<void> => {
   await restoreFixSongs();
   soundDemand.fix(songs);
   if (fixRun !== null && !fixRun.controller.signal.aborted) {
-    const added = join(fixRun, songs);
+    const added = join(fixRun, songs, source === "health");
     if (added > 0) appLog("info", TAG, `Fix Songs added ${added} songs to the run`);
     return;
   }
   if (songsToFix(songs).fix.length === 0) return;
   // A cancelled run winds down first; one started meanwhile takes these songs.
   await runEnded;
-  if (fixRun !== null) return fixSongs(songs);
-  await startRun("a menu", async () => songs);
+  if (fixRun !== null) return fixSongs(songs, source);
+  await startRun(source === "health" ? "Library Health" : "a menu", async () => songs);
 };
 
 /**

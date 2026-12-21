@@ -166,6 +166,7 @@ describe("selectLibraryLookupSongs", () => {
     assert.deepEqual(selectLibraryLookupSongs(db), [
       {
         path: "/Music/OK Computer/Airbag.mp3",
+        videoId: null,
         title: "Airbag",
         artist: "Radiohead",
         album: "OK Computer",
@@ -180,6 +181,7 @@ describe("selectLibraryLookupSongs", () => {
       },
       {
         path: "/Music/Mezzanine/Teardrop.mp3",
+        videoId: null,
         title: "Teardrop",
         artist: "Massive Attack",
         album: "Mezzanine",
