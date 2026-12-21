@@ -1,4 +1,4 @@
-﻿import assert from "node:assert/strict";
+import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
 import { test } from "node:test";
 
@@ -18,6 +18,11 @@ test("Health retries a miss once and counts a successful file once across runs",
     };
     export const askForNotifications = () => {}, showToast = () => {}, appLog = () => {};
     export const WaveLibraryLookup = {addListener(){}, start(){}, progress(){}, end(){}};
+    export const ytMusicEnabled = () => true;
+    export const WaveYtDownloads = {
+      watchSong:async id=>({lyricsBrowseId:id==="exact"?"words":null}),
+      lyrics:async id=>id==="words"?"Video lyrics":null,
+    };
     export const lyricsAndGenreLookupsEnabled = () => true;
     export const libraryEdited = () => {}, songsFilledIn = () => {}, toIndexedArtwork = () => {}, toIndexedTrack = () => {}, publishSavedStars = () => {}, lyricsWritten = () => {};
     export const WaveNative = {writeLyricsAndGenre:async()=>({track:null,lyrics:"tags",genre:"none",trackNumber:"none",year:"none",explicit:"none"})};
@@ -77,4 +82,6 @@ test("Health retries a miss once and counts a successful file once across runs",
   await api.fixSongs([{ ...song, path: "3.mp3" }], "health");
   assert.equal(calls, 6);
   assert.equal(api.useHealthFixedCount(), 1);
+  await api.fixSongs([{ ...song, path: "4.mp3", videoId: "exact" }], "health");
+  assert.equal(api.useHealthFixedCount(), 2);
 });

@@ -56,6 +56,7 @@ const TAG = "LibraryHealth";
 
 /** A Library file as the page holds it: Core's view plus what its lists show. */
 export interface HealthFile extends HealthSong {
+  readonly videoId?: string | null;
   readonly title: string;
   readonly artist: string;
   readonly album: string;

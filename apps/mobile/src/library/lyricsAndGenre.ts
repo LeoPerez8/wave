@@ -12,6 +12,7 @@
  */
 import {
   advisoryTag,
+  ytMusicFoundLyrics,
   canFixSong,
   fixLookups,
   fixServices,
@@ -40,6 +41,8 @@ import { createLookups } from "@wave/client/downloads/lookups";
 import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
 
+import { WaveYtDownloads } from "@/native/waveYtDownloads";
+import { ytMusicEnabled } from "@/settings/ytMusic";
 import { WaveNative } from "@/native/waveNative";
 import { lyricsAndGenreLookupsEnabled } from "@/settings/lyricsAndGenre";
 
@@ -80,6 +83,7 @@ class NativeTagWriteError extends Error {
 
 /** A song to fix: its file, what is sent about it, and what it already has. */
 export interface TaggableSong extends IndexedTags {
+  readonly videoId?: string | null;
   readonly path: string;
   readonly title: string;
   readonly artist: string;
@@ -137,6 +141,29 @@ export const searchLrclibLyrics = (
   );
 };
 
+/** YT Music's lyrics for [videoId]: its watch page says where they are, if anywhere. */
+export const ytMusicLyrics = (videoId: string) =>
+  Effect.gen(function* () {
+    const watch = yield* Effect.tryPromise(() => WaveYtDownloads.watchSong(videoId));
+    if (watch.lyricsBrowseId === null) return null;
+    const browseId = watch.lyricsBrowseId;
+    return ytMusicFoundLyrics(yield* Effect.tryPromise(() => WaveYtDownloads.lyrics(browseId)));
+  }).pipe(Effect.timeout(LOOKUP_TIMEOUT));
+
+// Retry only the service that missed. A successful answer from the other service survives.
+const searchTags = <A>(
+  service: LookupService,
+  health: boolean,
+  find: (signal: AbortSignal, search?: "health" | "fallback") => Promise<A | null>,
+) =>
+  Effect.gen(function* () {
+    const first = yield* settle(service, (signal) => find(signal, health ? "health" : undefined));
+    if (!health || !first.ok || first.value !== null) return first;
+    yield* Effect.sleep(SONG_MIN_MS);
+    if (!lyricsAndGenreLookupsEnabled()) return yield* new LookupsOff();
+    return yield* settle(service, (signal) => find(signal, "fallback"));
+  });
+
 /** A song with nothing yet (a download being tagged): everything is looked up. */
 const HAS_NOTHING: IndexedTags = {
   hasLyrics: false,
@@ -161,14 +188,17 @@ const HAS_NOTHING: IndexedTags = {
 export const lookUpLyricsAndGenre = (
   song: SongLookup,
   has: IndexedTags = HAS_NOTHING,
+  health = false,
 ): Effect.Effect<FoundTags, LookupFailed | LookupsOff> => {
   if (!lyricsAndGenreLookupsEnabled()) return Effect.fail(new LookupsOff());
   const ask = fixLookups(has);
   return Effect.all(
     [
-      ask.lyrics ? settle("LRCLIB", (signal) => findLyrics(song, signal)) : Effect.succeed(null),
+      ask.lyrics
+        ? searchTags("LRCLIB", health, (signal, mode) => findLyrics(song, signal, mode))
+        : Effect.succeed(null),
       ask.deezer
-        ? settle("Deezer", (signal) => findDeezerTags(song, has, signal))
+        ? searchTags("Deezer", health, (signal, mode) => findDeezerTags(song, has, signal, mode))
         : Effect.succeed(null),
     ],
     { concurrency: "unbounded" },
@@ -351,11 +381,26 @@ const fixSong = (
   song: TaggableSong,
   origin: TagWriteOrigin,
   announce?: (trackIds?: readonly number[]) => void,
+  health = false,
 ): Effect.Effect<SongTagOutcome, LookupsOff, LibraryStore> =>
   Effect.gen(function* () {
     const lookup = canFixSong(song) ? songLookup(song) : null;
     if (lookup === null) return { kind: "notFound" } as const;
-    const answered = yield* lookUpLyricsAndGenre(lookup, song);
+    let answered = yield* lookUpLyricsAndGenre(lookup, song, health);
+    if (
+      health &&
+      !song.hasLyrics &&
+      !answered.lyrics &&
+      song.videoId &&
+      ytMusicEnabled() &&
+      lyricsAndGenreLookupsEnabled()
+    ) {
+      // Only the file's own video. Never search for a similarly named upload.
+      const lyrics = yield* ytMusicLyrics(song.videoId).pipe(
+        Effect.catch(() => Effect.succeed(null)),
+      );
+      if (lyrics) answered = { ...answered, lyrics };
+    }
     // A music video downloaded as a song whose album Deezer doesn't have: asked no more (#1952).
     if (videoAlbumNotFound(song, answered))
       yield* (yield* LibraryStore)
@@ -439,15 +484,8 @@ export const fixEachSong = <S extends TaggableSong>(
   Effect.gen(function* () {
     const outcomes: SongTagOutcome[] = [];
     for (const song of songs) {
-      let startedAt = Date.now();
-      let outcome = yield* fixSong(song, "fixSong");
-      // One more chance for an empty answer, with the same pacing as a new song.
-      // Never repeat a successful write or bypass the service failure stop.
-      if (outcome.kind === "notFound" && healthPaths?.has(song.path) && songLookup(song)) {
-        yield* Effect.sleep(SONG_MIN_MS);
-        startedAt = Date.now();
-        outcome = yield* fixSong(song, "fixSong");
-      }
+      const startedAt = Date.now();
+      const outcome = yield* fixSong(song, "fixSong", undefined, healthPaths?.has(song.path));
       outcomes.push(outcome);
       onResult(song, outcome);
       if (lookupsUnreachable(outcomes)) return "unreachable" as const;

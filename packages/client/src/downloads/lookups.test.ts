@@ -178,3 +178,93 @@ test("a video without an album can get the same genre as the next run without ta
   assert.equal(first?.album, undefined);
   assert.equal(asked.length, 3);
 });
+
+test("Health searches a shorter credit but checks the original guests, edition and length", async () => {
+  const original = {
+    ...song,
+    title: song.title + " (feat. Tom Jobim) [Official Video]",
+    artist: "Elis Regina - Topic",
+  };
+  const hit = {
+    trackName: song.title,
+    artistName: "Elis Regina & Tom Jobim",
+    duration: 212,
+    plainLyrics: "Words",
+  };
+  const signal = new AbortController().signal;
+  for (const candidate of [
+    hit,
+    { ...hit, artistName: "Elis Regina" },
+    { ...hit, trackName: song.title + " (Live)" },
+    { ...hit, duration: 215 },
+    { ...hit, duration: 0 },
+  ]) {
+    const io = answering({ "lrclib.net/api/search": [candidate] });
+    const found = await createLookups(io.fetch).findLyrics(original, signal, "fallback");
+    assert.equal(found?.text ?? null, candidate === hit ? "Words" : null);
+    const url = new URL(io.asked[0]!);
+    assert.equal(url.searchParams.get("track_name"), song.title);
+    assert.equal(url.searchParams.get("artist_name"), song.artist);
+  }
+});
+
+test("a broader Deezer search cannot borrow a different release or pick a different remix", async () => {
+  const input = { ...song, title: song.title + " (North Remix) [Official Video]" };
+  const has = {
+    hasLyrics: true,
+    genre: null,
+    trackNumber: null,
+    year: null,
+    explicit: "clean",
+  } as const;
+  for (const remix of ["North", "South"]) {
+    const track = deezerTrack(8, song.title + " (" + remix + " Remix)", 80);
+    const io = pages([{ ...track, album: { id: 80, title: "Other", cover_xl: "wrong" } }]);
+    const found = await createLookups(io.fetch).findDeezerTags(
+      input,
+      has,
+      new AbortController().signal,
+      "fallback",
+    );
+    assert.equal(found?.genre ?? null, remix === "North" ? "MPB" : null);
+    assert.equal(found?.coverUrl, undefined);
+    assert.equal(found?.year ?? null, null);
+    assert.equal(found?.trackNumber ?? null, null);
+    assert.ok(!decodeURIComponent(io.asked[0]!).includes("Official Video"));
+  }
+});
+
+test("Health keeps single-letter guests and rejects the wrong video edition", async () => {
+  const signal = new AbortController().signal;
+  const io = answering({
+    "lrclib.net/api/search": [
+      { trackName: song.title, artistName: song.artist, duration: 212, plainLyrics: "Wrong" },
+    ],
+  });
+  assert.equal(
+    await createLookups(io.fetch).findLyrics(
+      { ...song, title: song.title + " (feat. X)" },
+      signal,
+      "fallback",
+    ),
+    null,
+  );
+  const video = pages([deezerTrack(8, song.title, 80)]);
+  const has = {
+    albumless: "video",
+    hasLyrics: true,
+    genre: null,
+    trackNumber: 1,
+    year: 2000,
+    explicit: "clean",
+  } as const;
+  assert.equal(
+    await createLookups(video.fetch).findDeezerTags(
+      { ...song, album: null, durationMs: 240000 },
+      has,
+      signal,
+      "health",
+    ),
+    null,
+  );
+});

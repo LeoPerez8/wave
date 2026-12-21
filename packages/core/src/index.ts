@@ -1726,6 +1726,8 @@ export {
   lrclibSearchUrl,
   missingTags,
   DISTRIBUTOR_GENRE_ORIGIN,
+  healthSearch,
+  healthRecording,
   pickFoundLyrics,
   pickDeezerRecording,
   pickDeezerTrack,

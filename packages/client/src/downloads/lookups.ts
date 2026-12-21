@@ -16,6 +16,8 @@ import {
   deezerTrackCandidates,
   deezerTrackSearchUrl,
   fixLookups,
+  healthSearch,
+  healthRecording,
   lrclibCandidates,
   lrclibSearchUrl,
   pickDeezerRecording,
@@ -54,12 +56,19 @@ const HAS_NOTHING: IndexedTags = {
   explicit: "unknown",
 };
 
+type Search = "health" | "fallback";
+
 export interface Lookups {
-  readonly findLyrics: (song: SongLookup, signal: AbortSignal) => Promise<FoundLyrics | null>;
+  readonly findLyrics: (
+    song: SongLookup,
+    signal: AbortSignal,
+    search?: Search,
+  ) => Promise<FoundLyrics | null>;
   readonly findDeezerTags: (
     song: SongLookup,
     has: IndexedTags,
     signal: AbortSignal,
+    search?: Search,
   ) => Promise<DeezerTags | null>;
   /**
    * What [song] lacks, given what it [has]: null when no service asked answered (or none had to
@@ -105,26 +114,42 @@ export const createLookups = (
     song: SongLookup,
     has: IndexedTags,
     signal: AbortSignal,
+    search?: Search,
   ): Promise<DeezerTags | null> => {
-    const tracks = deezerTrackCandidates(await getJson(deezerTrackSearchUrl(song), signal));
+    const query = search === "fallback" ? healthSearch(song) : song;
+    const tracks = deezerTrackCandidates(
+      await getJson(deezerTrackSearchUrl(query, search === "fallback"), signal),
+    );
     if (tracks === null) throw new Error("Deezer didn't answer with search results");
     // A music video downloaded as a song takes the album of the track it's the video of.
     // Without a video album the next run uses the ordinary recording matcher. Use the
     // same response now. Only the video matcher can supply a replacement album.
-    const video = has.albumless === "video" ? pickDeezerVideoAlbum(song, tracks) : null;
-    const match = video ?? pickDeezerRecording(song, tracks);
+    const candidates = search ? tracks.filter((track) => healthRecording(song, track)) : tracks;
+    const video =
+      has.albumless === "video" && search !== "fallback"
+        ? pickDeezerVideoAlbum(song, candidates)
+        : null;
+    const match = video ?? pickDeezerRecording(song, candidates);
     if (match === null) return null;
     const next = deezerFollowUps(has, match);
     const album = next.album ? await findAlbum(match.albumId, signal) : null;
     const tracklist = next.tracklist ? await findTracklist(match.albumId, signal) : null;
     return deezerTags(match, album, tracklist);
   };
-  const findLyrics = async (song: SongLookup, signal: AbortSignal) => {
+  const findLyrics = async (song: SongLookup, signal: AbortSignal, search?: Search) => {
+    const query = search === "fallback" ? healthSearch(song) : song;
     const candidates = lrclibCandidates(
-      await getJson(lrclibSearchUrl(song), signal, LRCLIB_HEADERS),
+      await getJson(
+        lrclibSearchUrl(
+          query,
+          search === "fallback" && query.title === song.title && query.artist === song.artist,
+        ),
+        signal,
+        LRCLIB_HEADERS,
+      ),
     );
     if (candidates === null) throw new Error("LRCLIB didn't answer with search results");
-    return pickFoundLyrics(song, candidates);
+    return pickFoundLyrics(song, candidates, search !== undefined);
   };
   const settle = async <A>(find: (signal: AbortSignal) => Promise<A>): Promise<TagLookup<A>> => {
     try {
