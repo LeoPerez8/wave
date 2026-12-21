@@ -32,6 +32,20 @@ class LibraryToMeasureTest {
     assertEquals(7, again.next()!!.tasks)
   }
 
+  @Test fun aWindowSavedByThePlayerAfterHandoverIsNotDecodedAgain() {
+    val file = song(1).copy(tasks = LibrarySong.EDGES)
+    val list = open()
+    list.replace(listOf(file))
+    list.playerKept(file.copy(tasks = LibrarySong.HEAD))
+    list.playerKept(file.copy(tasks = LibrarySong.HEAD))
+    assertEquals(1, list.results(10).size)
+    assertEquals(LibrarySong.TAIL, open().next()!!.tasks)
+    list.forget(1)
+    assertEquals(LibrarySong.TAIL, open().next()!!.tasks)
+    list.playerKept(file.copy(sizeBytes = 999, tasks = LibrarySong.TAIL))
+    assertEquals(LibrarySong.TAIL, list.next()!!.tasks)
+  }
+
   private fun open() = LibraryToMeasure(folder.root)
 
   private fun LibraryToMeasure.measured(id: Long) = record(song(id), LibraryResult.Kind.MEASURED, -10.0, 0.9)

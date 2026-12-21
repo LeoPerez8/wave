@@ -1040,7 +1040,18 @@ export const layer = Layer.effect(
                   const result = yield* Effect.tryPromise(() =>
                     WavePlayer.measureBeatWindow({ ...source, generation }),
                   );
-                  if (result !== null) yield* store.keepBeatEdge(source, result);
+                  if (result !== null) {
+                    yield* store.keepBeatEdge(source, result);
+                    yield* Effect.tryPromise(() =>
+                      WaveNative.beatEdgeKept(
+                        source.trackId,
+                        path,
+                        source.sizeBytes,
+                        source.modifiedAt,
+                        tail,
+                      ),
+                    );
+                  }
                 }),
               ),
             );

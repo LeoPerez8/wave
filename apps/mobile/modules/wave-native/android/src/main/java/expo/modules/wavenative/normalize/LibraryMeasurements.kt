@@ -60,6 +60,8 @@ object LibraryMeasurements {
     schedule(context, replace = false)
   }
 
+  fun playerKept(context: Context, edge: LibrarySong) = list(context).playerKept(edge)
+
   /** The first [limit] results the job keeps. */
   fun results(context: Context, limit: Int): List<LibraryResult> = list(context).results(limit)
 

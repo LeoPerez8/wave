@@ -166,6 +166,13 @@ declare class WaveNativeModule extends NativeModule<WaveNativeEvents> {
    * in place of its list. None leaves it idle.
    */
   beatMethod(): number;
+  beatEdgeKept(
+    id: number,
+    path: string,
+    size: number,
+    modifiedAt: number,
+    tail: boolean,
+  ): Promise<void>;
   setLibraryToMeasure(
     ids: readonly number[],
     paths: readonly string[],

@@ -147,6 +147,10 @@ class WaveNativeModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("WaveNative")
     Function("beatMethod") { BeatEdge.METHOD }
+    AsyncFunction("beatEdgeKept") { id: Double, path: String, size: Double, modifiedAt: Double, tail: Boolean ->
+      val task = if (tail) LibrarySong.TAIL else LibrarySong.HEAD
+      LibraryMeasurements.playerKept(context, LibrarySong(id.toLong(), path, size.toLong(), modifiedAt.toLong(), task))
+    }
 
     Events(
       "onScanProgress",

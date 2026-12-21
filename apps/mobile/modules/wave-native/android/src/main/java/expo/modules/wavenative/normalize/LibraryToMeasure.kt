@@ -105,6 +105,19 @@ class LibraryToMeasure(private val dir: File) {
     return songs.count { pending(it, enabled) != 0 }
   }
 
+  /** The player saved an edge after the list was handed over. Journal just the
+   * completed task, so a cold charging run skips it without rewriting the list. */
+  @Synchronized
+  fun playerKept(edge: LibrarySong) {
+    load()
+    // selectLibraryToMeasure hands files over by ascending Track id.
+    val index = songs.binarySearchBy(edge.id) { it.id }
+    if (index < 0) return
+    val song = songs[index]
+    if (edge != song.copy(tasks = edge.tasks) || pending(song, edge.tasks and LibrarySong.EDGES) == 0) return
+    record(edge, LibraryResult.Kind.EDGES, 0.0, 0.0)
+  }
+
   /** Keeps what measuring [song] gave, on disk before it returns. */
   @Synchronized
   fun record(song: LibrarySong, kind: LibraryResult.Kind, loudness: Double, peak: Double, head: String? = null, tail: String? = null): LibraryResult {
