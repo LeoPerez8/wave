@@ -556,6 +556,7 @@ export const duplicatesResolved = (
 /** What a problem's row says under its name. */
 export type HealthSource =
   | "deezer"
+  | "genres"
   | "lrclib"
   | "bestCopy"
   | "swap"
@@ -608,7 +609,7 @@ export interface HealthRow {
 
 const ONLINE_SOURCE: { readonly [P in HealthProblem]: HealthSource } = {
   cover: "deezer",
-  genre: "deezer",
+  genre: "genres",
   lyrics: "lrclib",
   place: "deezer",
   duplicates: "bestCopy",

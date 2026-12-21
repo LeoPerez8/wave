@@ -1730,6 +1730,7 @@ export {
   healthSearch,
   healthRecording,
   healthGenreRecording,
+  genreCredit,
   healthCreditCandidate,
   healthCreditConfirmed,
   healthAlbumMatch,
@@ -2971,6 +2972,7 @@ export {
   appleSearchTracks,
   appleSearchUrl,
   appleStrictGenreNames,
+  healthAppleGenre,
 } from "./appleGenreSearch.ts";
 export type { AppleGenreFinding, AppleSearchQuery, AppleSearchTrack } from "./appleGenreSearch.ts";
 export {

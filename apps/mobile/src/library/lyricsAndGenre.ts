@@ -23,6 +23,7 @@ import {
   missingTags,
   settledTags,
   songLookup,
+  songLacks,
   songTagOutcome,
   tagWriteFailureLine,
   videoAlbumNotFound,
@@ -39,6 +40,7 @@ import {
   type TagWriteReport,
   type TagWriteStep,
 } from "@wave/core";
+import { preferredHealthGenre } from "@wave/client/genreClassifier";
 import { createLookups } from "@wave/client/downloads/lookups";
 import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
@@ -183,6 +185,7 @@ const HAS_NOTHING: IndexedTags = {
 };
 
 /**
+ * Health tries Last.fm and iTunes for a missing genre before requesting the remaining fields.
  * Looks [song] up online for what a song with [has] lacks (Core's
  * `fixLookups`): its lyrics on LRCLIB (synced preferred) and, on Deezer, its
  * album's genre and year, its track number there and whether it's explicit
@@ -200,6 +203,25 @@ export const lookUpLyricsAndGenre = (
   health = false,
 ): Effect.Effect<FoundTags, LookupFailed | LookupsOff> => {
   if (!lyricsAndGenreLookupsEnabled()) return Effect.fail(new LookupsOff());
+  if (health && songLacks(has).genre) {
+    return Effect.promise((signal) =>
+      preferredHealthGenre(song, has.year, () => !signal.aborted && lyricsAndGenreLookupsEnabled()),
+    ).pipe(
+      Effect.flatMap((genre) => {
+        if (!lyricsAndGenreLookupsEnabled()) return Effect.fail(new LookupsOff());
+        return remainingTags(song, genre ? { ...has, genre } : has, health, genre);
+      }),
+    );
+  }
+  return remainingTags(song, has, health, null);
+};
+
+const remainingTags = (
+  song: SongLookup,
+  has: IndexedTags,
+  health: boolean,
+  genre: string | null,
+): Effect.Effect<FoundTags, LookupFailed | LookupsOff> => {
   const ask = fixLookups(has);
   return Effect.all(
     [
@@ -234,6 +256,12 @@ export const lookUpLyricsAndGenre = (
   ).pipe(
     Effect.flatMap(([lyrics, deezer]) => {
       const found = settledTags(lyrics, deezer);
+      if (genre)
+        return Effect.succeed({
+          ...(found ?? { ...NOTHING_FROM_DEEZER, lyrics: null }),
+          genre,
+          genres: [genre],
+        });
       return found === null
         ? Effect.fail(
             new LookupFailed({

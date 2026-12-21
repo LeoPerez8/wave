@@ -86,10 +86,45 @@ test("Health retries a miss once and counts a successful file once across runs",
   assert.equal(api.useHealthFixedCount(), 2);
   const { lookUpLyricsAndGenre } = (await import(lookup)) as typeof import("./lyricsAndGenre.ts");
   const Effect = await import("effect/Effect");
+  const beforeLocal = calls;
+  const korn = {
+    ...song,
+    title: "Freak on a Leash",
+    artist: "Ko\u042fn",
+    genre: null,
+    hasLyrics: true,
+    year: 2020,
+  };
+  const local = await Effect.runPromise(lookUpLyricsAndGenre(korn, korn, true));
+  assert.equal(local.genre, "Nu Metal");
+  assert.equal(calls, beforeLocal);
+  const hosts: string[] = [];
+  const hit = {
+    wrapperType: "track",
+    kind: "song",
+    trackId: 3,
+    trackName: korn.title,
+    artistName: "Korn",
+    trackTimeMillis: korn.durationMs,
+    primaryGenreName: "Metal",
+  };
+  t.mock.method(globalThis, "fetch", async (url: string) => {
+    hosts.push(new URL(url).hostname);
+    return Response.json({ results: [hit] });
+  });
+  const recent = await Effect.runPromise(lookUpLyricsAndGenre(korn, { ...korn, year: 2021 }, true));
+  assert.equal(recent.genre, "Metal");
+  assert.deepEqual(hosts, ["itunes.apple.com"]);
   for (const album of ["Album", "Album (Deluxe)", null]) {
     const queries: string[] = [];
     t.mock.method(globalThis, "fetch", async (url: string) => {
       const u = new URL(url);
+      if (u.hostname === "itunes.apple.com") {
+        const match = { ...hit, trackName: song.title, artistName: song.artist };
+        return Response.json({
+          results: [match, { ...match, trackId: 4, primaryGenreName: "Dance" }],
+        });
+      }
       if (u.pathname === "/album/1")
         return Response.json({ id: 1, genres: { data: [{ name: "Pop" }] } });
       if (u.pathname === "/album/2") return Response.json({ id: 2, release_date: "1998-05-01" });

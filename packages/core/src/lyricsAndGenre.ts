@@ -112,12 +112,13 @@ export const healthRecording = (song: SongLookup, candidate: SongLookup): boolea
 
 // Catalogues sometimes use a stylized spelling or a unit instead of the parent group.
 // A unit credit needs the album as independent evidence. Never transfer release tags this way.
-const genreCredit = (artist: string) =>
+export const genreCredit = (artist: string) =>
   artist
     .replace(/\s+-\s+topic$/iu, "")
     .trim()
     .replace(/^ko\u042fn$/iu, "Korn")
-    .replace(/^wannaone$/iu, "Wanna One");
+    .replace(/^BTS \(\ubc29\ud0c4\uc18c\ub144\ub2e8\)$/iu, "BTS")
+    .replace(/^Wanna\s?One(?: \(\uc6cc\ub108\uc6d0\))?$/iu, "Wanna One");
 
 const genreTitle = (value: string) => value.replace(/['\u2019]/gu, "");
 

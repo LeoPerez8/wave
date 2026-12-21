@@ -26,6 +26,7 @@ export const libraryHealthPtBr: typeof libraryHealthEn = {
     videos: "Videoclipes",
   },
   sources: {
+    genres: "Last.fm, iTunes, Deezer",
     deezer: "Buscar no Deezer",
     lrclib: "Buscar no LRCLIB",
     bestCopy: "Manter a melhor cópia",
@@ -44,7 +45,8 @@ export const libraryHealthPtBr: typeof libraryHealthEn = {
     retry: "De novo",
   },
   fixAll: (n) => `Corrigir ${songs(n)}`,
-  fixAllNote: "Capa, gênero, ano e número da faixa vêm do Deezer, letra vem do LRCLIB.",
+  fixAllNote:
+    "Gêneros do Last.fm até 2020, depois iTunes e Deezer. Capa, ano e número da faixa do Deezer, letra do LRCLIB.",
   cancel: "Cancelar",
   lookupsOff: "Corrigir precisa de Corrigir músicas online, desligado em Letras e tags.",
   turnOn: "Ligar",
