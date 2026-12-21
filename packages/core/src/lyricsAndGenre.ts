@@ -16,6 +16,10 @@ import { musicVideoAudioTrack } from "./spotifyImport.ts";
 
 /** What a lookup sends about a song: nothing else leaves the phone. */
 export interface SongLookup {
+  /** Local corroboration for a release conflict. Never included in search terms. */
+  readonly year?: number | null;
+  readonly trackNumber?: number | null;
+  readonly discNumber?: number | null;
   readonly title: string;
   readonly artist: string;
   /** Null for a song without an album tag. */
@@ -842,6 +846,7 @@ export interface IndexedLyricsAndGenre {
 
 /** What the Library index knows about a song's place on its album and its year. */
 export interface IndexedPlace {
+  readonly discNumber?: number | null;
   /** Null for a song without a track number tag. */
   readonly trackNumber: number | null;
   /** Null for a song without a year tag. */
