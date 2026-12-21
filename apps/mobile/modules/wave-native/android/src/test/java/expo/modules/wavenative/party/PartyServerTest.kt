@@ -37,6 +37,47 @@ class PartyServerTest {
     assertTrue(audio.played.isEmpty())
   }
 
+  @Test fun onlineSearchHasItsOwnAllowanceAndOnlyReturnsPublicSongFields() {
+    var now = 0L
+    var searches = 0
+    val inbox = PartyInbox(setOf("local"), { now }) { post ->
+      if (post.query == null) """{"request":"accepted"}""" else {
+        searches++
+        assertEquals("samba",post.query)
+        """{"songs":[{"id":"opaque","trackId":"yt:secret","title":"Song","credit":"Artist","album":"Record","durationMs":120000,"artworkUrl":"private"}]}"""
+      }
+    }
+    PartyServer(PartyLan(address, 24), "page", "[]", "expired", { null }, inbox).use { party ->
+      fun post(route: String, data: String, who: String = "a") = Socket(address, party.port).use { client ->
+        val body = """{"guest":"${who.repeat(32)}",$data}""".toByteArray()
+        val head = "POST /f/${party.code}/$route HTTP/1.1\r\nHost: 127.0.0.1:${party.port}\r\nContent-Length: ${body.size}\r\n\r\n"
+        client.getOutputStream().write(head.toByteArray() + body)
+        client.getInputStream().bufferedReader().readText()
+      }
+      val query = """"query":" samba """"
+      assertTrue(post("search",query).contains("unavailable"))
+      assertEquals(0, searches)
+      party.publish("""{"waiting":[],"byGuest":{},"yt":true}""")
+      assertTrue(post("search",""""query":" """").contains("400 Bad Request"))
+      val first = post("search",query)
+      assertTrue(first.contains("opaque"))
+      assertFalse(first.contains("secret"))
+      assertFalse(first.contains("private"))
+      assertTrue(post("request",""""id":"opaque"""").contains("accepted"))
+      assertTrue(post("search",query).contains("unavailable"))
+      assertTrue(post("search",query,"b").contains("opaque"))
+      repeat(19) { now += 3000; assertTrue(post("search",query).contains("opaque")) }
+      assertEquals(21,searches)
+      now += 2999
+      assertTrue(post("search",query).contains("unavailable"))
+      assertTrue(post("request",""""id":"local"""").contains("accepted"))
+      now++
+      assertTrue(post("search",query).contains("opaque"))
+      party.publish("""{"waiting":[],"byGuest":{},"yt":false}""")
+      assertTrue(post("request",""""id":"opaque"""","c").contains("400 Bad Request"))
+    }
+  }
+
   @Test fun requestChecksTheCatalogueByteLimitAndEachBrowserCooldown() {
     var now = 0L
     val received = mutableListOf<GuestPost>()

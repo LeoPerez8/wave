@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { partyCatalogue } from "./index.ts";
+import { partyCatalogue, partyStreams } from "./index.ts";
 
 const track = {
   id: 876543,
@@ -53,4 +53,30 @@ test("only visible local files get ids and explicit filtering follows the owner'
 test("a repeated or empty token cannot route a request to the wrong file", () => {
   assert.throws(() => partyCatalogue([track, { ...track, id: 2 }], false, () => "same"));
   assert.throws(() => partyCatalogue([track], false, () => ""));
+});
+
+test("two people searching for the same stream vote on one opaque song", () => {
+  const song = {
+    videoId: "secret",
+    title: "Song",
+    artists: ["A", "B"],
+    album: null,
+    durationMs: null,
+    explicit: false,
+    artworkUrl: "https://private",
+  };
+  const streams = partyStreams();
+  const first = streams.offer([song, { ...song, explicit: true, videoId: "blocked" }], true, [
+    "token",
+    "unused",
+  ]);
+  assert.deepEqual(first, [
+    { id: "token", title: "Song", credit: "A & B", album: "", durationMs: 0 },
+  ]);
+  assert.deepEqual(streams.offer([song], false, ["other"]), first);
+  assert.equal(streams.sourceFor("token"), song);
+  assert.equal(streams.sourceFor("secret"), undefined);
+  assert.equal(streams.sourceFor("unused"), undefined);
+  streams.clear();
+  assert.equal(streams.sourceFor("token"), undefined);
 });

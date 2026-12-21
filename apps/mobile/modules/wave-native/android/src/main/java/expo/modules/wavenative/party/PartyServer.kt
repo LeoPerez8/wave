@@ -79,10 +79,12 @@ internal class PartyServer(
   /** Partition before replying. No other guest's receipts or browser ids go onto the wire. */
   fun publish(json: String) {
     val snapshot = Json.parseToJsonElement(json).jsonObject
+    val yt = snapshot["yt"]?.toString() == "true"
     val open = snapshot.getValue("waiting").toString()
     val personal = snapshot.getValue("byGuest").jsonObject.mapValues { it.value.toString() }
     synchronized(monitor) {
-      if (!ended && (waiting != open || byGuest != personal)) {
+      if (!ended && (waiting != open || byGuest != personal || yt != (inbox?.enabled == true))) {
+        inbox?.allowSearch(yt)
         waiting = open
         byGuest = personal
         revision++
@@ -149,7 +151,7 @@ internal class PartyServer(
     if (!ended && revision == since) monitor.wait(25_000L)
     val receipts = byGuest[guest] ?: "{}"
     if (ended) """{"ended":true,"requests":$receipts}"""
-    else """{"revision":$revision,"state":$state,"waiting":$waiting,"requests":$receipts}"""
+    else """{"revision":$revision,"state":$state,"yt":${inbox?.enabled == true},"waiting":$waiting,"requests":$receipts}"""
   }
 
   private data class Route(val target: String, val post: PartyReply? = null, val guest: String? = null)
@@ -186,7 +188,8 @@ internal class PartyServer(
     if (!matched) return null
     val target = parts[1]
     if (parts.first() == "GET") return Route(target, guest = guest).takeIf { (length ?: 0) == 0 }
-    if (ended || target != "$root/request" || inbox == null) return null
+    val search = target == "$root/search"
+    if (ended || (!search && target != "$root/request") || inbox == null) return null
     val size = length ?: 0
     if (size !in 1..1024) return Route(target, PartyReply("400 Bad Request"))
     val body = ByteArray(size)
@@ -196,7 +199,7 @@ internal class PartyServer(
       if (read < 0 || System.nanoTime() > deadline) return null
       offset += read
     }
-    return Route(target, inbox.submit(body))
+    return Route(target, inbox.submit(body, search))
   }
 
   private fun serve(socket: Socket) {

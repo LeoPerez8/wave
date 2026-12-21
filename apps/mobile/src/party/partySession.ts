@@ -4,6 +4,9 @@ import {
   partyExpire,
   partyGuestName,
   partySubmit,
+  partyStreams,
+  ytTrackId,
+  ytSongArtist,
   upNext,
   type PartyCatalogueSong,
   type PartyRequest,
@@ -11,7 +14,10 @@ import {
 
 import { currentLocalisation } from "@/localisation/localisation";
 import { WaveNative } from "@/native/waveNative";
-import { queuePartySong } from "@/playback/actions";
+import { searchPartySongs } from "@/party/partySearch";
+import { dontPlayExplicit } from "@/settings/dontPlayExplicit";
+import { subscribeYtMusicEnabled, ytMusicEnabled } from "@/settings/ytMusic";
+import { queuePartyStream, queuePartySong } from "@/playback/actions";
 import { playbackState } from "@/playback/Player";
 import { queueState } from "@/playback/Queue";
 
@@ -35,6 +41,7 @@ export const decideRequest = (id: string, approve: boolean): void => {
       const next = upNext(queue);
       if (
         !approve ||
+        (request.source === "ytMusic" && !ytMusicEnabled()) ||
         partyExpire([request], Date.now()).expired.length ||
         currentEntry(queue)?.trackId === request.trackId ||
         next.some((each) => each.trackId === request.trackId)
@@ -72,6 +79,25 @@ type PublicStatus = {
 
 /** Keep names, browser ids and Library ids on the host. Only random receipts leave it. */
 export function listenForRequests(songs: readonly Offered[]) {
+  const streams = partyStreams();
+  let live = true;
+  let generation = 0;
+  const search = async (query: string) => {
+    const before = generation;
+    if (!ytMusicEnabled() || !live) return { unavailable: true };
+    const matches = await searchPartySongs(query);
+    if (!matches || !live || generation !== before) return { unavailable: true };
+    const tokens = await WaveNative.partyTokens(matches.length);
+    if (!live || generation !== before || !ytMusicEnabled()) return { unavailable: true };
+    const page = streams.offer(matches, dontPlayExplicit(), tokens);
+    // The native host needs the track id for its player-to-token map. Only the public fields leave it.
+    return {
+      songs: page.map((song) => ({
+        ...song,
+        trackId: ytTrackId(streams.sourceFor(song.id)!.videoId),
+      })),
+    };
+  };
   const catalogue = new Map(songs.map((song) => [song.id, song]));
   const numbers = new Map<string, number>();
   const receipts = new Map<string, PublicStatus>();
@@ -129,6 +155,7 @@ export function listenForRequests(songs: readonly Offered[]) {
       }
     }
     const json = JSON.stringify({
+      yt: ytMusicEnabled(),
       waiting: party.waiting.map((request) => request.token),
       byGuest,
     });
@@ -147,14 +174,23 @@ export function listenForRequests(songs: readonly Offered[]) {
   const submit = (id: string, token: string, guestId: string, name: string | null) => {
     expire();
     const party = partyState.get();
-    const song = catalogue.get(token);
+    const stream = ytMusicEnabled() ? streams.sourceFor(token) : undefined;
+    if (stream?.explicit && dontPlayExplicit()) return { kind: "missed" };
+    const song = stream
+      ? {
+          title: stream.title,
+          credit: ytSongArtist(stream),
+          trackId: ytTrackId(stream.videoId),
+          artwork: stream.artworkUrl,
+        }
+      : catalogue.get(token);
     if (!party || !song) return { kind: "missed" };
     const candidate: PartyRequest = {
       id,
       trackId: song.trackId,
       title: song.title,
       credit: song.credit,
-      source: "library",
+      source: stream ? "ytMusic" : "library",
       guestId,
       at: Date.now(),
       plusOnes: [],
@@ -195,7 +231,7 @@ export function listenForRequests(songs: readonly Offered[]) {
       guest,
       more: 0,
       artwork: song.artwork,
-      queue: (at) => queuePartySong(song.trackId, at),
+      queue: (at) => (stream ? queuePartyStream(stream, at) : queuePartySong(song.trackId, at)),
     });
     if (party.approveEach) {
       void WaveNative.partyNotify(
@@ -209,12 +245,26 @@ export function listenForRequests(songs: readonly Offered[]) {
     return { request: id };
   };
   const subscription = WaveNative.addListener("onParty", (event) => {
-    if (event.action === "request") {
+    if (event.action === "search") {
+      void search(event.query)
+        .catch(() => ({ unavailable: true }))
+        .then((result) => WaveNative.partyReply(event.id, JSON.stringify(result)))
+        .catch(() => {});
+    } else if (event.action === "request") {
       const result = submit(event.id, event.token, event.guest, event.name);
       void WaveNative.partyReply(event.id, JSON.stringify(result)).catch(() => {});
     } else decideRequest(event.id, event.action === "approve");
   });
   const stop = [
+    subscribeYtMusicEnabled(() => {
+      generation++;
+      if (!ytMusicEnabled()) {
+        streams.clear();
+        for (const request of partyState.get()?.waiting ?? [])
+          if (request.source === "ytMusic") declinePartyRequest(request.id);
+      }
+      publish();
+    }),
     partyState.subscribe(publish),
     queueState.subscribe(publish),
     playbackState.subscribe(publish),
@@ -222,6 +272,7 @@ export function listenForRequests(songs: readonly Offered[]) {
   return {
     expire,
     stop: () => {
+      live = false;
       subscription.remove();
       for (const unsubscribe of stop) unsubscribe();
     },

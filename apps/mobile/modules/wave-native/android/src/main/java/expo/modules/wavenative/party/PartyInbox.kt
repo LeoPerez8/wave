@@ -2,9 +2,13 @@ package expo.modules.wavenative.party
 
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.jsonObject
 
-internal data class GuestPost(val id: String, val guest: String, val name: String?)
+internal data class GuestPost(val id: String, val guest: String, val name: String?, val query: String? = null)
 internal data class PartyReply(val status: String, val data: String = "{}")
 
 /** Only catalogue tokens cross this boundary. Browser ids are private to the host. */
@@ -25,18 +29,75 @@ internal class PartyInbox(
     return true
   }
 
-  fun submit(bytes: ByteArray): PartyReply {
+  private val searches = mutableMapOf<String, ArrayDeque<Long>>()
+  private val tracks = linkedMapOf<String, String>()
+  private val publicFields = setOf("id", "title", "credit", "album", "durationMs")
+  private val unavailable = PartyReply("200 OK", """{"unavailable":true}""")
+  @Volatile var enabled = false
+    private set
+  @Volatile var generation = 0L
+    private set
+
+  @Synchronized fun allowSearch(on: Boolean) {
+    if (on == enabled) return
+    enabled = on
+    if (!on) tracks.clear()
+    generation++
+  }
+
+  @Synchronized fun stream(trackId: String) = tracks[trackId]
+  @Synchronized private fun offered(id: String) = id in ids || (enabled && id in tracks.values)
+
+  @Synchronized private fun searchTurn(guest: String): Boolean {
+    if (!enabled) return false
+    val time = now()
+    searches.entries.removeAll { it.value.last() <= time - 60000 }
+    if (guest !in searches && searches.size >= 256) return false
+    val window = searches.getOrPut(guest) { ArrayDeque() }
+    while (window.isNotEmpty() && window.first() <= time - 60000) window.removeFirst()
+    if (window.size >= 20 || (window.isNotEmpty() && time - window.last() < 3000)) return false
+    window.addLast(time)
+    return true
+  }
+
+  /** Only the host can resolve a result to a stream. Whitelist every field sent over HTTP. */
+  @Synchronized private fun results(json: String): PartyReply {
+    if (!enabled) return unavailable
+    return runCatching {
+      val songs = Json.parseToJsonElement(json).jsonObject["songs"]?.jsonArray ?: return unavailable
+      val page = songs.map {
+        val song = it.jsonObject
+        val track = song.getValue("trackId").jsonPrimitive.content
+        tracks.remove(track)
+        tracks[track] = song.getValue("id").jsonPrimitive.content
+        if (tracks.size > 4000) tracks.remove(tracks.keys.first())
+        JsonObject(song.filterKeys { field -> field in publicFields })
+      }
+      if (page.isNotEmpty()) generation++
+      PartyReply("200 OK", JsonObject(mapOf("songs" to JsonArray(page))).toString())
+    }.getOrDefault(unavailable)
+  }
+
+  fun submit(bytes: ByteArray, search: Boolean = false): PartyReply {
     val bad = PartyReply("400 Bad Request")
     val post = runCatching {
       val json = Json.parseToJsonElement(bytes.decodeToString(throwOnInvalidSequence = true)).jsonObject
       fun field(key: String) = (json[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
-      val id = field("id")?.takeIf { it in ids } ?: return bad
       val guest = field("guest")?.takeIf { browser.matches(it) } ?: return bad
+      if (search) {
+        val query = field("query")?.trim()?.takeIf { it.length in 1..120 && !controls.containsMatchIn(it) } ?: return bad
+        return@runCatching GuestPost("", guest, null, query)
+      }
+      val id = field("id")?.takeIf(::offered) ?: return bad
       val name = field("name")?.replace(controls, "")?.trim()?.let {
         it.substring(0, it.offsetByCodePoints(0, minOf(24, it.codePointCount(0, it.length))))
       }
       GuestPost(id, guest, name)
     }.getOrNull() ?: return bad
+    if (search) {
+      if (!searchTurn(post.guest)) return unavailable
+      return deliver(post)?.let(::results) ?: unavailable
+    }
     if (!take(post.guest)) return PartyReply("429 Too Many Requests")
     return deliver(post)?.let { PartyReply("200 OK", it) } ?: PartyReply("503 Service Unavailable")
   }

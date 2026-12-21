@@ -91,7 +91,8 @@ internal class PartyHost(private val context: Context, private val player: () ->
       synchronized(this) {
         if (!active() || inbox !== session) return null
         replies[id] = reply
-        send?.invoke(mapOf("action" to "request", "id" to id, "token" to post.id, "guest" to post.guest, "name" to post.name))
+        if (post.query != null) send?.invoke(mapOf("action" to "search", "id" to id, "query" to post.query))
+        else send?.invoke(mapOf("action" to "request", "id" to id, "token" to post.id, "guest" to post.guest, "name" to post.name))
       }
       reply.get(8, java.util.concurrent.TimeUnit.SECONDS)
     } catch (_: Exception) {
@@ -152,7 +153,7 @@ internal class PartyHost(private val context: Context, private val player: () ->
       held.release()
       throw failure
     }
-    queue = PartyQueue(byPath)
+    queue = PartyQueue(byPath, checkNotNull(inbox))
     worker = Executors.newSingleThreadExecutor()
     server = session
     network = binding
@@ -270,7 +271,8 @@ internal class PartyPlayback {
 
 /** Only the session's worker reads the timeline and encodes guest state. Decision 11
  * allows queue titles, but only catalogue entries get a guest id and recent play status. */
-private class PartyQueue(private val ids: Map<String, String>) {
+private class PartyQueue(private val ids: Map<String, String>, private val inbox: PartyInbox) {
+  private var generation = 0L
   private val cursor = PartyQueueCursor()
   private val audio = PartyPlayback()
   private var key: String? = null
@@ -278,12 +280,15 @@ private class PartyQueue(private val ids: Map<String, String>) {
   private var upNext = JSONArray()
 
   fun update(timeline: Timeline, index: Int, audible: Boolean, finished: Boolean, server: PartyServer) {
-    val moved = cursor.changed(timeline, index)
+    val version = inbox.generation
+    val moved = cursor.changed(timeline, index) || generation != version
+    generation = version
     if (moved) {
       val window = Timeline.Window()
       fun item(position: Int): JSONObject {
         val media = timeline.getWindow(position, window).mediaItem
-        val id = ids[media.localConfiguration?.uri?.path]
+        val uri = media.localConfiguration?.uri
+        val id = if (uri?.scheme == "yt") inbox.stream(uri.toString()) else ids[uri?.path]
         return JSONObject().put("title", media.mediaMetadata.title?.toString().orEmpty()).put("id", id)
       }
       selected = if (index in 0 until timeline.windowCount) item(index) else null

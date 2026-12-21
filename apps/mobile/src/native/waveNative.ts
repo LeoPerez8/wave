@@ -131,6 +131,7 @@ export interface PickedPlaylistFile {
 type WaveNativeEvents = {
   onParty: (
     event:
+      | { id: string; action: "search"; query: string }
       | { id: string; action: "request"; token: string; guest: string; name: string | null }
       | { id: string; action: "approve" | "decline" },
   ) => void;
