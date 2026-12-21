@@ -722,6 +722,7 @@ class PlaybackService : MediaLibraryService() {
       val restarted = reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT
       val cause = CrossfadeLink.causes.move(reason, SystemClock.elapsedRealtime())
       if (crossfade.moved(mediaItem?.mediaId, restarted, cause)) {
+        BeatWindows.clear()
         exoPlayer?.preloadConfiguration = ExoPlayer.PreloadConfiguration.DEFAULT
       }
       scheduleCrossfade()
@@ -1050,6 +1051,7 @@ class PlaybackService : MediaLibraryService() {
     main.removeCallbacks(sleepCheck)
     main.removeCallbacks(resumePositionSave)
     main.removeCallbacks(crossfadeTick)
+    BeatWindows.clear()
     CrossfadeLink.onOverlapChanged = null
     crossfade.interrupt(CrossfadeEnd.Stopped)
     exoPlayer?.let { ResumeStore.savePlayer(it, withItems = false) }

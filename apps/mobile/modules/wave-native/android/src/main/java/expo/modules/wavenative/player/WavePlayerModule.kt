@@ -216,6 +216,7 @@ class WavePlayerModule : Module() {
       "onItemTransition",
       "onSeek",
       "onPlayerError",
+      "onBeatWindow",
       "onCrossfade",
       "onSleepTimer",
       "onAutoRequest",
@@ -230,6 +231,10 @@ class WavePlayerModule : Module() {
       main.post(::connect)
       main.post(::followAutoLyrics)
       main.post(::followCrossfade)
+    }
+
+    AsyncFunction("measureBeatWindow") { source: BeatFile, promise: Promise ->
+      BeatWindows.resolve(source, promise)
     }
 
     OnActivityEntersForeground {
@@ -559,6 +564,7 @@ class WavePlayerModule : Module() {
         stopReconnect = null
         stopAutoLyrics?.invoke()
         stopAutoLyrics = null
+        if (BeatWindows.request === beatRequest) BeatWindows.request = null
         if (CrossfadeLink.onFadeEnded === fadeEnded) CrossfadeLink.onFadeEnded = null
         positionReporting.stop()
         controller?.removeListener(listener)
@@ -569,6 +575,7 @@ class WavePlayerModule : Module() {
     }
   }
 
+  private val beatRequest: (Map<String, Any>) -> Unit = { sendEvent("onBeatWindow", it) }
   private val fadeEnded: (Long) -> Unit = { at -> sendEvent("onCrossfade", mapOf("at" to at.toDouble())) }
 
   /**
@@ -577,6 +584,7 @@ class WavePlayerModule : Module() {
    */
   private fun followCrossfade() {
     CrossfadeLink.handoff.clear()
+    BeatWindows.request = beatRequest
     CrossfadeLink.onFadeEnded = fadeEnded
   }
 
