@@ -37,11 +37,7 @@ import { runTrackSwipe } from "@/playback/rowSwipe";
 import { useDragSelect } from "@/selection/useDragSelect";
 import { useListSelection } from "@/selection/useListSelection";
 import { SongList, type SongListSelection } from "@/songs/SongList";
-import {
-  librarySongEntry,
-  SINGLE_KIND_SONG_CARD,
-  type SongListEntry,
-} from "@/songs/songListSources";
+import { favoriteRow, type SongListEntry } from "@/songs/songListSources";
 import { DownloadProgressLine } from "@/ytmusic/DownloadGroupControls";
 import { openYtSongActions, runYtSongSwipe } from "@/ytmusic/YtSongActions";
 import { listDownloadAction, useFavoritesDownloadButton } from "@/ytmusic/YtSongList";
@@ -86,38 +82,6 @@ const itemKey = (item: Item): string =>
 
 const NO_KEYS: readonly string[] = [];
 const NO_ENTRIES: readonly Entry[] = [];
-
-/**
- * A favorite's row: a Library song as the Library shows it (missing songs
- * dimmed, as ever), one without a file as a playlist's YT Music entry
- * (streamed; dimmed and still while it can't play: YT Music off, offline),
- * an unsearched one as any song, an unavailable one dimmed.
- */
-const favoriteRow = (entry: Entry): SongListEntry => {
-  switch (entry.source) {
-    case "library":
-      return librarySongEntry(entry.track, SINGLE_KIND_SONG_CARD);
-    case "stream":
-      return {
-        source: { kind: "ytMusic", song: entry.song },
-        state: SINGLE_KIND_SONG_CARD,
-        gated: true,
-      };
-    case "unsearched":
-      return {
-        source: { kind: "unsearched", song: entry.song },
-        state: SINGLE_KIND_SONG_CARD,
-        facts: {
-          streamed: true,
-          unsearched: true,
-          artistNames: entry.song.artists,
-          favorite: true,
-        },
-      };
-    case "unavailable":
-      return { source: { kind: "unavailable", song: entry.song }, state: SINGLE_KIND_SONG_CARD };
-  }
-};
 
 const shownRows = new WeakMap<Entry, SongListEntry>();
 

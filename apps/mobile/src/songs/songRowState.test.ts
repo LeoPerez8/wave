@@ -11,7 +11,7 @@ import {
 } from "@wave/core";
 
 import { occurrenceKeys, songRowState, type SongListSnapshot } from "./songRowState.ts";
-import type { SongListEntry } from "./songListSources.ts";
+import { favoriteRow, type SongListEntry } from "./songListSources.ts";
 
 const yt = (videoId: string): YtSong => ({
   videoId,
@@ -66,12 +66,22 @@ test("a playlist's unsearched entry plays, and downloads, under its unsearched i
   assert.deepEqual(row.state.download, queued);
 });
 
-test("Favorites' unsearched entry (a favorite whose file left the Library) stars", () => {
-  const entry: SongListEntry = {
-    source: { kind: "unsearched", song: unsearched },
-    facts: { streamed: true, unsearched: true, artistNames: unsearched.artists, favorite: true },
-  };
-  assert.equal(songRowState(entry, "14", snapshot()).state.starred, true);
+test("favorites without files show their stars by recording key and by video before the video set loads", () => {
+  const byKey = favoriteRow({
+    source: "unsearched",
+    song: unsearched,
+    favoriteId: "recording",
+    starredAt: 1,
+  });
+  const byVideo = favoriteRow({
+    source: "stream",
+    song: { ...yt("v"), albumId: null },
+    favoriteId: "yt:v",
+    starredAt: 2,
+  });
+  const list = snapshot();
+  assert.equal(songRowState(byKey, "recording", list).state.starred, true);
+  assert.equal(songRowState(byVideo, "yt:v", list).state.starred, true);
 });
 
 test("an unavailable entry neither plays, stars nor downloads", () => {
