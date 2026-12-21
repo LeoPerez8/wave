@@ -30,7 +30,7 @@ import { openAlbum } from "@/library/routes";
 import { appRuntime } from "@/library/runtime";
 import { LibraryStore } from "@/library/LibraryStore";
 
-import { openYtAlbum, openYtArtistNamed } from "@/ytmusic/routes";
+import { openPage, openPageFor, pageDestinationNow } from "@/library/pageOpening";
 import { askYtMusic } from "@/ytmusic/askYtMusic";
 import { withSearchTurn } from "@/ytmusic/searchAllowance";
 import { ytMusicEnabled } from "@/settings/ytMusic";
@@ -149,7 +149,11 @@ function ReleaseTile({
       .catch(() => showMessage(release.title, copy.hideFailed));
   };
   const entries: MenuChoice[] = [
-    { action: "goToArtist", label: copy.goToArtist, onPress: () => openYtArtistNamed(follow.name) },
+    {
+      action: "goToArtist",
+      label: copy.goToArtist,
+      onPress: () => openPageFor({ kind: "artist", name: follow.name, browseId: null }),
+    },
     { action: "removeFromLibrary", label: copy.hide, onPress: hide },
   ];
   const item = followReleaseItem(release, follow.name);
@@ -157,11 +161,19 @@ function ReleaseTile({
   const open = () =>
     run(async () => {
       if (release.libraryAlbumId) {
-        openAlbum(release.libraryAlbumId);
+        openAlbum(release.libraryAlbumId, null, { integrated: ytMusicEnabled() });
+        return;
+      }
+      // The Library may have it by now: its page opens before anything is asked online.
+      const tap = { kind: "album", title: release.title, artists: [follow.name] } as const;
+      const known = pageDestinationNow({ ...tap, browseId: null });
+      if (known !== undefined) {
+        openPage(known);
         return;
       }
       const opening = await resolve(release, follow.name);
-      if (opening.kind === "open") openYtAlbum(opening.browseId, head);
+      if (opening.kind === "open")
+        openPageFor({ ...tap, browseId: opening.browseId }, { album: head });
       else if (opening.kind === "ytMusicOff") await showMessage(release.title, copy.ytMusicOff);
       else if (opening.kind === "noAnswer") await showMessage(release.title, copy.noAnswer);
       else {

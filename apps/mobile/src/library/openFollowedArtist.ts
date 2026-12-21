@@ -1,10 +1,11 @@
-import type { FollowedArtist } from "@wave/core";
+import { pageDestination, type FollowedArtist } from "@wave/core";
 import * as Effect from "effect/Effect";
 
-import { openYtArtist, openYtArtistNamed } from "@/ytmusic/routes";
+import { ytMusicEnabled } from "@/settings/ytMusic";
 
 import { findLinkArtists } from "./artistLookup";
 import { LibraryStore } from "./LibraryStore";
+import { openPage } from "./pageOpening";
 
 import { openArtist } from "./routes";
 import { appRuntime } from "./runtime";
@@ -23,8 +24,12 @@ export const openFollowedArtist = async (
         Effect.flatMap(LibraryStore, (store) => store.artistNamesForLink(after)),
       ),
   });
-  const library = found.get(artist.key);
-  if (library !== undefined) openArtist(library.id);
-  else if (artist.ytBrowseId != null) openYtArtist(artist.ytBrowseId, artist.name);
-  else openYtArtistNamed(artist.name);
+  const library = found.get(artist.key) ?? null;
+  const destination = pageDestination<never, NonNullable<typeof library>>(
+    { kind: "artist", name: artist.name, browseId: artist.ytBrowseId ?? null },
+    { library: { artist: () => library, album: () => null }, enabled: ytMusicEnabled() },
+  );
+  // A Library artist opens on Library, as a followed artist always has.
+  if (destination?.kind === "artist") openArtist(destination.artist.id);
+  else if (destination !== undefined) openPage(destination);
 };
