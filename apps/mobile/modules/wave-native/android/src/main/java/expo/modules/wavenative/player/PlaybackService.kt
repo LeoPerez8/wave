@@ -184,6 +184,7 @@ class PlaybackService : MediaLibraryService() {
   private val runtimeListener = object : Player.Listener {
     override fun onEvents(player: Player, events: Player.Events) {
       if (events.containsAny(*RUNTIME_EVENTS)) runtimeHold.update(playsOrWantsTo(player))
+      partyHost.onPlayback(player, events)
     }
   }
 
@@ -468,6 +469,7 @@ class PlaybackService : MediaLibraryService() {
     sessionListeners.forEach(player::addListener)
     exoPlayer = player
     // A crossfade's handoff gives the session a player that already plays.
+    partyHost.onPlayback(player)
     runtimeHold.update(playsOrWantsTo(player))
     // A crossfade's handoff changes the song without a transition on this player.
     AutoModes.state.playing(player.currentMediaItem?.mediaId)

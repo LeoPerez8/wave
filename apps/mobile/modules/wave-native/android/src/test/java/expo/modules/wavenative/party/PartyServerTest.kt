@@ -17,6 +17,26 @@ class PartyServerTest {
     assertTrue(cursor.changed(Any(), 3))
   }
 
+  @Test fun aFailedCursorNeverBecomesPlayingOrRecentlyPlayed() {
+    val audio = PartyPlayback()
+    audio.observe("bad", "song", isPlaying = false, finished = false, now = 10L)
+    assertNull(audio.playing)
+    audio.observe("bad", "song", isPlaying = false, finished = true, now = 11L)
+    audio.observe("next", "other", isPlaying = false, finished = false, now = 12L)
+    assertNull(audio.playing)
+    assertTrue(audio.played.isEmpty())
+    // Playback evidence can arrive for the very same cursor, then pause and resume.
+    audio.observe("next", "other", isPlaying = true, finished = false, now = 13L)
+    assertEquals("next", audio.playing)
+    audio.observe("next", "other", isPlaying = false, finished = false, now = 14L)
+    assertTrue(audio.played.isEmpty())
+    audio.observe("last", "third", isPlaying = false, finished = false, now = 15L)
+    assertNull(audio.playing)
+    assertEquals(mapOf("other" to 15L), audio.played)
+    audio.observe("last", "third", isPlaying = false, finished = false, now = 1_800_015L)
+    assertTrue(audio.played.isEmpty())
+  }
+
   @Test fun requestChecksTheCatalogueByteLimitAndEachBrowserCooldown() {
     var now = 0L
     val received = mutableListOf<GuestPost>()

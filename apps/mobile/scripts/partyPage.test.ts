@@ -83,17 +83,25 @@ test("the bundled guest page searches locally and keeps the query through connec
         : status === "ended"
           ? { ended: true, requests: { r1: { status: "queued", position: 1 } } }
           : {
-              revision: status === "approved" ? 2 : 1,
-              waiting: ["b"],
+              revision:
+                status === "failed" ? 3 : status === "advanced" ? 4 : status === "approved" ? 2 : 1,
+              waiting: status === "live" ? ["b"] : [],
               requests: {
                 r1:
-                  status === "approved"
-                    ? { status: "queued", position: 3, token: "b" }
-                    : { status: "waiting", token: "b" },
+                  status === "failed" || status === "advanced"
+                    ? { status: "missed" }
+                    : status === "approved"
+                      ? { status: "queued", position: 3, token: "b" }
+                      : { status: "waiting", token: "b" },
               },
               state: {
-                playing: status === "approved" ? { id: "b", title: "Other" } : null,
-                played: { b: 60000 },
+                playing:
+                  status === "advanced"
+                    ? { id: "a", title: "<song>" }
+                    : status === "approved"
+                      ? { id: "b", title: "Other" }
+                      : null,
+                played: status === "failed" || status === "advanced" ? {} : { b: 60000 },
                 upNext: [{ id: "a", title: "<song>" }],
               },
             };
@@ -131,6 +139,15 @@ test("the bundled guest page searches locally and keeps the query through connec
   assert.ok(
     main.children[3]!.words().some((word) => word.startsWith("Na fila") && word.includes("3")),
   );
+  for (const step of ["failed", "advanced"]) {
+    status = step;
+    await next();
+    const list = main.children[3]!.words();
+    assert.ok(list.includes("Pedir"));
+    assert.ok(!list.includes("Tocando"));
+    assert.ok(!list.some((word) => word.includes("min")));
+    assert.ok(main.children[4]!.words().includes("Não entrou"));
+  }
   status = "offline";
   await next();
   assert.equal(delay, 10000);
