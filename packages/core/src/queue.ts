@@ -18,6 +18,8 @@ export interface QueueContext {
 }
 
 export interface QueueEntry {
+  /** Requested by a guest. No guest identity is saved with the queue. */
+  readonly party?: true;
   /** Unique across every entry this queue has ever held; the native player's media id. */
   readonly key: string;
   readonly trackId: string;
@@ -133,6 +135,7 @@ export type QueueCommand =
    */
   | {
       readonly type: "addToQueue";
+      readonly party?: true;
       readonly trackIds: readonly string[];
       readonly at?: UpNextPlace | undefined;
     }
@@ -1035,9 +1038,11 @@ const enqueue = (
   state: QueueState,
   trackIds: readonly string[],
   where: "next" | "last" | UpNextPlace,
+  party = false,
 ): QueueResult => {
   if (trackIds.length === 0) return result(state);
-  const { entries: added, nextKey } = makeEntries(trackIds, state.nextKey, () => null);
+  const { entries: made, nextKey } = makeEntries(trackIds, state.nextKey, () => null);
+  const added = party ? made.map((entry) => ({ ...entry, party: true as const })) : made;
   if (state.index < 0) return result({ ...state, entries: added, index: 0, nextKey }, "play");
   let at = typeof where === "string" ? state.index + 1 : placeIn(state.entries, state.index, where);
   if (where === "last") {
@@ -1417,7 +1422,12 @@ const reduceCommand = (
     case "playNext":
       return enqueue(state, playing(command.trackIds, passOver), "next");
     case "addToQueue":
-      return enqueue(state, playing(command.trackIds, passOver), command.at ?? "last");
+      return enqueue(
+        state,
+        playing(command.trackIds, passOver),
+        command.at ?? "last",
+        command.party,
+      );
     case "playNow": {
       const done = playNow(state, playing(command.trackIds, passOver));
       return command.newQueue === true ? played(state, done) : done;
@@ -1510,6 +1520,7 @@ const parseEntry = (value: unknown, nextKey: number): QueueEntry | null => {
   // Keys come from the counter, so a restored queue keeps handing out fresh ones.
   if (!/^\d+$/.test(key) || Number(key) >= nextKey) return null;
   const entry = { key, trackId, contextIndex: contextIndex as number | null };
+  if (value["party"] === true && contextIndex === null) return { ...entry, party: true };
   // A queue saved before entries named their playlist item has none.
   if (!Number.isInteger(itemId)) return entry;
   const placed = { ...entry, itemId: itemId as number };

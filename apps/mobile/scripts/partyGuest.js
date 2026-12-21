@@ -41,8 +41,94 @@ try {
 } catch {
   /* Storage can be disabled. */
 }
+const mine = node("section");
+const feedback = node("p");
+feedback.setAttribute("role", "status");
+let requests = {};
+let waiting = new Set();
+let sending = false;
+let lastRequest = -Infinity;
+function save() {
+  try {
+    localStorage.setItem(storageKey, JSON.stringify(guest));
+  } catch {
+    /* Tab only. */
+  }
+}
+function history(ended = false) {
+  mine.replaceChildren();
+  if (!guest?.history?.length) return;
+  mine.append(node("h2", text.mine));
+  for (const item of guest.history) {
+    const receipt = requests[item.id];
+    if (receipt) {
+      item.status = receipt.status;
+      item.position = receipt.position;
+    }
+    if (ended && item.status === "waiting") item.status = "missed";
+    const row = node("div", "", "row");
+    row.append(
+      node("strong", item.title),
+      node(
+        "small",
+        item.status === "queued" ? text.queuedAt(item.position) : text[item.status],
+        "status",
+      ),
+    );
+    mine.append(row);
+  }
+  save();
+}
+async function request(song) {
+  if (sending) return;
+  if (Date.now() - lastRequest < 5000) {
+    feedback.textContent = text.cooldown;
+    return;
+  }
+  lastRequest = Date.now();
+  sending = true;
+  feedback.textContent = "";
+  try {
+    const response = await fetch(root + "/request", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: song.id, guest: guest.id, name: guest.name }),
+      signal: AbortSignal.timeout(12000),
+    });
+    if (response.status === 429) {
+      feedback.textContent = text.cooldown;
+      return;
+    }
+    if (!response.ok) throw new Error();
+    const result = await response.json();
+    if (result.request) {
+      guest.history ??= [];
+      if (!guest.history.some((item) => item.id === result.request))
+        guest.history.unshift({
+          id: result.request,
+          token: song.id,
+          title: song.title,
+          status: "waiting",
+        });
+      history();
+      render();
+    } else {
+      feedback.textContent =
+        result.kind === "guestLimit"
+          ? text.limit(result.limit)
+          : result.kind === "queued"
+            ? text.queuedAt(result.position)
+            : text[result.kind];
+    }
+  } catch {
+    feedback.textContent = text.offline;
+  } finally {
+    sending = false;
+  }
+}
 function enter() {
-  main.replaceChildren(notice, playing, search, results);
+  main.replaceChildren(notice, playing, search, results, mine);
+  history();
   search.addEventListener("input", render);
   render();
 }
@@ -74,7 +160,7 @@ function loadVisible() {
   const now = Date.now();
   while (coverTimes.length && coverTimes[0] <= now - 60000) coverTimes.shift();
   for (const [image, id] of visible) {
-    if (coverTimes.length >= 36) break;
+    if (coverTimes.length >= 24) break;
     visible.delete(image);
     observer?.unobserve(image);
     if (image.loaded) continue;
@@ -141,6 +227,7 @@ function render() {
   visible.clear();
   statuses = [];
   results.replaceChildren(node("h2", text.library));
+  playing.append(feedback);
   if (!matches.length) results.append(node("p", text.empty));
   for (const song of matches) {
     const row = node("div", "", "row");
@@ -149,21 +236,43 @@ function render() {
     details.append(node("strong", song.title), node("small", song.credit));
     const position = next.findIndex((item) => item.id === song.id);
     const played = state.played?.[song.id];
-    const status =
-      song.id === state.playing?.id
+    const open = waiting.has(song.id);
+    const own = guest.history?.find(
+      (item) => item.token === song.id && ["waiting", "queued", "playing"].includes(item.status),
+    );
+    // Playback may still be buffering at the native queue cursor. The owner's receipt
+    // is authoritative for this guest's own request.
+    const status = own
+      ? own.status === "queued"
+        ? text.queuedAt(own.position)
+        : text[own.status]
+      : song.id === state.playing?.id
         ? text.playing
         : position >= 0
           ? text.queuedAt(position + 1)
           : "";
     const label = node("small", status, "status");
-    if (!status && played) statuses.push({ label, played });
-    row.append(art, details, label);
+    row.append(art, details);
+    if (status) row.append(label);
+    else {
+      if (played) {
+        statuses.push({ label, played });
+        details.append(label);
+      }
+      const button = node("button", open ? "+1" : text.ask, "ask");
+      if (open) button.setAttribute("aria-label", text.addVote);
+      button.addEventListener("click", () => request(song));
+      row.append(button);
+    }
     results.append(row);
   }
   refreshMinutes();
 }
 const read = async (route) => {
-  const response = await fetch(root + route, { signal: AbortSignal.timeout(35000) });
+  const response = await fetch(root + route, {
+    signal: AbortSignal.timeout(35000),
+    headers: guest ? { "X-Wave-Guest": guest.id } : {},
+  });
   if (response.status === 404) return null;
   if (!response.ok) throw new Error();
   return response.json();
@@ -174,6 +283,11 @@ async function poll() {
     if (!update || update.ended) {
       main.replaceChildren(node("h1", update ? text.closed : text.invalid));
       if (!update) main.append(node("p", text.scan));
+      else {
+        requests = update.requests ?? {};
+        history(true);
+        main.append(mine);
+      }
       return;
     }
     if (!index) {
@@ -188,10 +302,15 @@ async function poll() {
     }
     notice.replaceChildren();
     state = update.state;
-    if (revision !== update.revision) render();
-    else refreshMinutes();
+    if (revision !== update.revision) {
+      requests = update.requests ?? {};
+      waiting = new Set(update.waiting ?? []);
+      history();
+      render();
+    } else refreshMinutes();
     revision = update.revision;
-    setTimeout(poll, 1000);
+    // At most 20 polls, 24 covers and 12 submissions per minute, plus initial assets.
+    setTimeout(poll, 3000);
   } catch {
     notice.replaceChildren(node("h2", text.offline), node("p", text.retry));
     setTimeout(poll, 10000);

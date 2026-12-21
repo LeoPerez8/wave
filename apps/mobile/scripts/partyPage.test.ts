@@ -29,6 +29,8 @@ test("the bundled guest page searches locally and keeps the query through connec
   const main = new Element();
   const calls: string[] = [];
   let status = "live";
+  const answerPost = { request: "r1" };
+  let stored = "";
   let now = 120000;
   const covers: string[] = [];
   class ImageElement extends Element {
@@ -47,14 +49,24 @@ test("the bundled guest page searches locally and keeps the query through connec
     navigator: { language: "pt-BR" },
     matchMedia: () => ({ matches: false }),
     location: { pathname: "/f/party" },
-    localStorage: { getItem: () => '{"id":"guest"}' },
+    localStorage: {
+      setItem: (_key: string, data: string) => {
+        stored = data;
+      },
+      getItem: () => '{"id":"guest"}',
+    },
     Date: { now: () => now },
     AbortSignal,
     setTimeout: (fn: typeof next, ms: number) => {
       next = fn;
       delay = ms;
     },
-    fetch: async (path: string) => {
+    fetch: async (path: string, options: { body?: string; headers?: Record<string, string> }) => {
+      if (path.endsWith("/request")) {
+        assert.deepEqual(JSON.parse(options.body!), { id: "b", guest: "guest" });
+        return { ok: true, json: () => answerPost };
+      }
+      if (path.includes("/state?")) assert.equal(options.headers?.["X-Wave-Guest"], "guest");
       calls.push(path);
       if (status === "offline") throw new Error();
       const answer = path.endsWith("/catalogue")
@@ -69,10 +81,29 @@ test("the bundled guest page searches locally and keeps the query through connec
             })),
           ]
         : status === "ended"
-          ? { ended: true }
+          ? { ended: true, requests: { r1: { status: "queued", position: 1 } } }
           : {
-              revision: 1,
-              state: { played: { b: 60000 }, upNext: [{ id: "a", title: "<song>" }] },
+              revision:
+                status === "failed" ? 3 : status === "advanced" ? 4 : status === "approved" ? 2 : 1,
+              waiting: status === "live" ? ["b"] : [],
+              requests: {
+                r1:
+                  status === "failed" || status === "advanced"
+                    ? { status: "missed" }
+                    : status === "approved"
+                      ? { status: "queued", position: 3, token: "b" }
+                      : { status: "waiting", token: "b" },
+              },
+              state: {
+                playing:
+                  status === "advanced"
+                    ? { id: "a", title: "<song>" }
+                    : status === "approved"
+                      ? { id: "b", title: "Other" }
+                      : null,
+                played: status === "failed" || status === "advanced" ? {} : { b: 60000 },
+                upNext: [{ id: "a", title: "<song>" }],
+              },
             };
       return { ok: true, json: () => answer };
     },
@@ -97,6 +128,26 @@ test("the bundled guest page searches locally and keeps the query through connec
   now += 60000;
   await next();
   assert.ok(main.words().some((word) => word.includes("2 min")));
+  const vote = main.children[3]!.children[1]!.children.at(-1)!;
+  assert.equal(vote.textContent, "+1");
+  await vote.listeners.get("click")!();
+  assert.ok(main.words().includes("Aguardando"));
+  assert.ok(stored.includes("r1"));
+  status = "approved";
+  await next();
+  assert.ok(main.words().some((word) => word.startsWith("Na fila") && word.includes("3")));
+  assert.ok(
+    main.children[3]!.words().some((word) => word.startsWith("Na fila") && word.includes("3")),
+  );
+  for (const step of ["failed", "advanced"]) {
+    status = step;
+    await next();
+    const list = main.children[3]!.words();
+    assert.ok(list.includes("Pedir"));
+    assert.ok(!list.includes("Tocando"));
+    assert.ok(!list.some((word) => word.includes("min")));
+    assert.ok(main.children[4]!.words().includes("Não entrou"));
+  }
   status = "offline";
   await next();
   assert.equal(delay, 10000);
@@ -104,4 +155,6 @@ test("the bundled guest page searches locally and keeps the query through connec
   status = "ended";
   await next();
   assert.ok(main.words().includes("A festa acabou"));
+  assert.ok(main.words().includes("Other"));
+  assert.ok(main.words().some((word) => word.startsWith("Na fila") && word.includes("1")));
 });

@@ -51,7 +51,10 @@ export const partyGuestName = (guest: PartyGuest, numbered: (number: number) => 
 
 /** A typed name keeps its first 24 characters, as plain text. */
 export const partyCleanName = (typed: string): string | null => {
-  const clean = typed.replace(/\s+/g, " ").trim();
+  const clean = typed
+    .replace(/\s+/gu, " ")
+    .replace(/[\p{Cc}\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/gu, "")
+    .trim();
   return clean === "" ? null : [...clean].slice(0, 24).join("");
 };
 
@@ -126,6 +129,32 @@ export const partyAccept = (
   if (waiting.length >= PARTY_WAITING_LIMIT) return "partyFull";
   const theirs = waiting.filter((request) => request.guestId === guestId).length;
   return theirs >= perGuest ? "guestLimit" : "accepted";
+};
+
+/** A vote belongs to the first request. It never consumes a second waiting slot. */
+export const partySubmit = (
+  candidate: PartyRequest,
+  party: {
+    readonly waiting: readonly PartyRequest[];
+    readonly perGuest: number;
+    readonly playing: string | null;
+    readonly upNext: readonly string[];
+  },
+) => {
+  const state = partySongState(candidate.trackId, candidate.guestId, {
+    ...party,
+    playedAt: new Map(),
+    now: candidate.at,
+  });
+  if (state.kind === "plusOne") {
+    const first = party.waiting.find((each) => each.id === state.requestId)!;
+    return {
+      kind: "vote",
+      request: { ...first, plusOnes: [...first.plusOnes, candidate.guestId] },
+    } as const;
+  }
+  if (state.kind !== "request") return state;
+  return { kind: partyAccept(candidate.guestId, party.waiting, party.perGuest) } as const;
 };
 
 /** The waiting requests still open at [now], and those that expired unanswered. */

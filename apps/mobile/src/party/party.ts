@@ -9,26 +9,22 @@ import {
   partyCanStart,
   partyInsertIndex,
   type PartyNetwork,
-  type PartySongSource,
+  type PartyRequest,
+  type UpNextPlace,
 } from "@wave/core";
 import { makeExternalStore } from "@wave/client/externalStore";
 import { useSyncExternalStore } from "react";
 
 /** A request as the Queue shows it: the song, and who asked. */
-export interface PartyRequestShown {
-  readonly id: string;
-  readonly trackId: string;
-  readonly title: string;
-  readonly credit: string;
-  readonly source: PartySongSource;
+export interface PartyRequestShown extends PartyRequest {
+  readonly token: string;
   readonly artwork: string | null;
-  readonly guestId: string;
   /** What the owner sees: the typed name or "Guest 3". */
   readonly guest: string;
   /** How many more guests asked for it after the first. */
   readonly more: number;
   /** Puts the song in Up Next (Play Next): a Library song or a YT Music stream. */
-  readonly queue: () => Promise<void>;
+  readonly queue: (at: UpNextPlace) => Promise<void>;
 }
 
 /** A party under way. */
@@ -40,7 +36,10 @@ export interface PartyOn {
   readonly perGuest: number;
   readonly waiting: readonly PartyRequestShown[];
   /** Who asked for each approved song, by its Up Next entry key: the guest's id and name. */
-  readonly approved: ReadonlyMap<string, { readonly guestId: string; readonly guest: string }>;
+  readonly approved: ReadonlyMap<
+    string,
+    { readonly guestId: string; readonly guest: string; readonly requestId?: string }
+  >;
   /** Requests so far, and how many of them played: the end's summary. */
   readonly requested: number;
   readonly played: number;
@@ -116,7 +115,7 @@ export const approvedPartyRequest = (request: PartyRequestShown, key: string): v
   partyState.update((party) => {
     if (party === null) return party;
     const approved = new Map(party.approved);
-    approved.set(key, { guestId: request.guestId, guest: request.guest });
+    approved.set(key, { guestId: request.guestId, guest: request.guest, requestId: request.id });
     return {
       ...party,
       waiting: party.waiting.filter((each) => each.id !== request.id),

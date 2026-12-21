@@ -17,6 +17,54 @@ class PartyServerTest {
     assertTrue(cursor.changed(Any(), 3))
   }
 
+  @Test fun aFailedCursorNeverBecomesPlayingOrRecentlyPlayed() {
+    val audio = PartyPlayback()
+    audio.observe("bad", "song", isPlaying = false, finished = false, now = 10L)
+    assertNull(audio.playing)
+    audio.observe("bad", "song", isPlaying = false, finished = true, now = 11L)
+    audio.observe("next", "other", isPlaying = false, finished = false, now = 12L)
+    assertNull(audio.playing)
+    assertTrue(audio.played.isEmpty())
+    // Playback evidence can arrive for the very same cursor, then pause and resume.
+    audio.observe("next", "other", isPlaying = true, finished = false, now = 13L)
+    assertEquals("next", audio.playing)
+    audio.observe("next", "other", isPlaying = false, finished = false, now = 14L)
+    assertTrue(audio.played.isEmpty())
+    audio.observe("last", "third", isPlaying = false, finished = false, now = 15L)
+    assertNull(audio.playing)
+    assertEquals(mapOf("other" to 15L), audio.played)
+    audio.observe("last", "third", isPlaying = false, finished = false, now = 1_800_015L)
+    assertTrue(audio.played.isEmpty())
+  }
+
+  @Test fun requestChecksTheCatalogueByteLimitAndEachBrowserCooldown() {
+    var now = 0L
+    val received = mutableListOf<GuestPost>()
+    val inbox = PartyInbox(setOf("opaque"), { now }) { post ->
+      received.add(post)
+      """{"request":"a"}"""
+    }
+    PartyServer(PartyLan(address, 24), "page", "[]", "expired", { null }, inbox).use { party ->
+      fun post(id: String = "opaque", guest: String = "b", padding: Int = 0): String =
+        Socket(address, party.port).use { client ->
+          val body = ("""{"id":"$id","guest":"${guest.repeat(32)}","name":"Ca\u202eio"}""" + " ".repeat(padding)).toByteArray()
+          val head = "POST /f/${party.code}/request HTTP/1.1\r\nHost: 127.0.0.1:${party.port}\r\nContent-Length: ${body.size}\r\n\r\n"
+          client.getOutputStream().write(head.toByteArray() + body)
+          client.getInputStream().bufferedReader().readText()
+        }
+      assertTrue(post("foreign").startsWith("HTTP/1.1 400"))
+      assertTrue(post(padding = 1024).startsWith("HTTP/1.1 400"))
+      assertTrue(post().contains("request"))
+      assertEquals("Caio", received.single().name)
+      now = 4999
+      assertTrue(post().startsWith("HTTP/1.1 429"))
+      assertTrue(post(guest = "c").startsWith("HTTP/1.1 200"))
+      now++
+      assertTrue(post().startsWith("HTTP/1.1 200"))
+      assertEquals(3, received.size)
+    }
+  }
+
   @Test fun subnetIsBoundToTheInterfacePrefix() {
     val lan = PartyLan(address, 25)
     assertTrue(lan.contains(InetAddress.getByName("127.0.0.126")))
@@ -60,7 +108,21 @@ class PartyServerTest {
       assertTrue(get("$base/catalogue").contains("Content-Encoding: gzip"))
       party.update("{\"title\":\"Now\"}")
       assertTrue(get("$base/state").contains("Now"))
+      val guest = "a".repeat(32)
+      val header = "X-Wave-Guest: $guest\r\n"
+      party.publish("""{"waiting":["song"],"byGuest":{"$guest":{"mine":{"status":"queued"}},"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb":{"other":{"status":"missed"}}}}""")
+      val anonymous = get("$base/state")
+      assertTrue(anonymous.contains("song"))
+      assertFalse(anonymous.contains("mine"))
+      val mine = get("$base/state", headers = header)
+      assertTrue(mine.contains("mine"))
+      assertFalse(mine.contains("other"))
+      assertFalse(mine.contains(guest))
       party.end()
+      val final = get("$base/state", headers = header)
+      assertTrue(final.contains("queued"))
+      assertFalse(final.contains("song"))
+      assertFalse(final.contains("other"))
       assertTrue(get("$base/state").contains("ended"))
       assertEquals(missing, get("/f/other"))
     }

@@ -81,7 +81,9 @@
     </intent>
   </queries>
 
+  <uses-permission android:name="android.permission.VIBRATE" />
   <application>
+    <receiver android:name=".party.PartyDecisionReceiver" android:exported="false" />
     <service
       android:name="expo.modules.wavenative.recognize.PlaybackCaptureService"
       android:exported="false"

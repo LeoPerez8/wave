@@ -1261,6 +1261,10 @@ export const OWN_PRESS: Record<string, Exception> = {
     reason:
       "A switch row, in Settings and on the Smart playlists card: the whole row toggles it and reads as one switch (#1681).",
   },
+  "party/PartyRequests.tsx#RequestRow": {
+    reason:
+      "The request artwork and title share a hold for Decline and both swipe actions for TalkBack. Approve has its own IconButton (#2443).",
+  },
   "overlay/titleChoices.tsx#LinkRow": {
     reason:
       "A title card's last row (Playlists' Smart playlists): label, live detail and chevron, opening another card in its place.",

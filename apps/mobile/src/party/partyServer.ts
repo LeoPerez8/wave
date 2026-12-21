@@ -6,9 +6,12 @@ import { Platform } from "react-native";
 
 import { LibraryStore } from "@/library/LibraryStore";
 import { appRuntime } from "@/library/runtime";
+import { currentLocalisation } from "@/localisation/localisation";
+import { showToast } from "@/overlay/toast";
 import { WaveNative } from "@/native/waveNative";
 import { dontPlayExplicit } from "@/settings/dontPlayExplicit";
 
+import { listenForRequests } from "./partySession";
 import guestPage, { expiredPage } from "./guest.generated";
 import { endParty, partyState } from "./party";
 
@@ -33,8 +36,11 @@ export const usePartyNetwork = (): PartyNetwork => {
   return useSyncExternalStore(partyNetwork.subscribe, partyNetwork.get);
 };
 
+let sessionRequests: ReturnType<typeof listenForRequests> | undefined;
 let check: ReturnType<typeof setInterval> | undefined;
 const stopChecking = () => {
+  sessionRequests?.stop();
+  sessionRequests = undefined;
   clearInterval(check);
   check = undefined;
 };
@@ -68,18 +74,31 @@ export const openPartyServer = async (address: string): Promise<{ code: string; 
     JSON.stringify(files),
   );
   stopChecking();
+  sessionRequests = listenForRequests(
+    catalogue.songs.map((song) => {
+      const source = byId.get(catalogue.sourceFor(song.id)!)!;
+      return { ...song, trackId: String(source.id), artwork: source.thumbPath };
+    }),
+  );
   check = setInterval(() => {
+    sessionRequests?.expire();
     const session = partyState.get();
     void WaveNative.partyActive()
       .then((active) => {
         if (!active && session === partyState.get()) {
           stopChecking();
-          endParty();
+          finishParty();
         }
       })
       .catch(() => {});
   }, 5000);
   return started;
+};
+
+export const finishParty = (): void => {
+  const summary = endParty();
+  if (summary)
+    void showToast(currentLocalisation().strings.party.ended(summary.requested, summary.played));
 };
 
 export const closePartyServer = async (): Promise<void> => {

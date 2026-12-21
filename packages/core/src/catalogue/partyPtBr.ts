@@ -13,11 +13,14 @@ export const partyPtBr: typeof partyEn = {
   waiting: "Aguardando",
   queuedAt: (position: number) => `Na fila · ${position}ª`,
   startFailed: "Não foi possível iniciar a festa. Confira o Wi-Fi e tente novamente.",
-  queued: "Na fila · 2ª",
+
   playing: "Tocando",
   played: "Tocou",
   missed: "Não entrou",
-  limit: "Você tem 3 pedidos aguardando. Espere uma resposta para pedir outra música.",
+  limit: (count: number) =>
+    `Você tem ${count === 1 ? "1 pedido" : `${count} pedidos`} aguardando. Espere uma resposta para pedir outra música.`,
+  partyFull: "A lista de pedidos está cheia. Espere uma resposta e tente de novo.",
+  cooldown: "Aguarde cinco segundos entre pedidos.",
   offline: "Sem conexão com a festa",
   retry:
     "Confira o Wi-Fi ou peça ao dono para ligar o roteador do celular. Nova tentativa em 10 s.",
@@ -27,10 +30,10 @@ export const partyPtBr: typeof partyEn = {
   empty: "Nenhuma música encontrada",
   quota: "Busca no YouTube Music indisponível. Tente mais tarde ou use a Biblioteca.",
   /** The request's own notification, with Decline and Approve. */
-  notification: (name: string, title: string) => `${name} pediu ${title}`,
+  notification: (name: string, title: string) => `Pedido de ${name}: ${title}`,
   intro: "Escolha uma música para tocar na festa.",
   back: "Voltar",
-  addVote: "Também quero ouvir",
+  addVote: "Adicionar meu voto",
   none: "Nenhum pedido aguardando",
   slot: "Botões de Tocando agora",
   title: "Pedidos da festa",

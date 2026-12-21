@@ -48,11 +48,11 @@ function guest(t, state, yt, b, row, draw) {
   let query = ["results", "offline"].includes(state) ? "Lady Gaga" : "";
   let name = t.guest(3);
   const pending = new Set(state === "limit" ? [0, 1, 4] : state === "join" ? [] : [5]);
-  const status = [t.ask, "+1", t.queued, t.playing, t.ask, t.ask, t.ask, t.ask, t.ask, t.ask];
+  const status = [t.ask, "+1", t.queuedAt(2), t.playing, t.ask, t.ask, t.ask, t.ask, t.ask, t.ask];
   const history = () =>
     [
       ...[...pending].map((i) => [i, t.waiting]),
-      [2, t.queued],
+      [2, t.queuedAt(2)],
       [3, t.playing],
       [4, t.played],
       [7, t.missed],
@@ -62,7 +62,7 @@ function guest(t, state, yt, b, row, draw) {
   function results() {
     const full = pending.size >= 3;
     return (
-      (full ? `<p>${t.limit}</p>` : "") +
+      (full ? `<p>${t.limit(3)}</p>` : "") +
       (online && state === "quota"
         ? `<p>${t.quota}</p>`
         : songs

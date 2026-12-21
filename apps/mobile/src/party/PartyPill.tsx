@@ -10,9 +10,9 @@ import { showPartyQr, useParty } from "./party";
 
 /**
  * Now Playing's header while a party runs: "Party · 2 requests", a pill filled with the accent
- * while any wait. A tap brings the QR code back to the cover, or the cover back when the code shows.
+ * while any wait. A tap opens waiting requests, or switches between the cover and QR code.
  */
-export function PartyPill({ ink }: { ink?: string | undefined }) {
+export function PartyPill({ ink, openQueue }: { ink?: string | undefined; openQueue: () => void }) {
   const { strings } = useLocalisation();
   const party = useParty();
   if (party === null) return null;
@@ -24,8 +24,14 @@ export function PartyPill({ ink }: { ink?: string | undefined }) {
       variant="pill"
       selected={waiting}
       ink={waiting ? undefined : ink}
-      accessibilityHint={party.qrShown ? strings.party.showCover : strings.party.showQr}
-      onPress={() => showPartyQr(!party.qrShown)}
+      accessibilityHint={
+        waiting
+          ? strings.party.queue
+          : party.qrShown
+            ? strings.party.showCover
+            : strings.party.showQr
+      }
+      onPress={waiting ? openQueue : () => showPartyQr(!party.qrShown)}
     >
       {(color) => (
         <View className="flex-row items-center" style={{ gap: CELL * 0.75 }}>

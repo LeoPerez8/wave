@@ -1,6 +1,7 @@
 package expo.modules.wavenative.party
 
 import android.content.Context
+import expo.modules.wavenative.player.JsRuntime
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.ConnectivityManager
@@ -79,6 +80,38 @@ internal class PartyHost(private val context: Context, private val player: () ->
     @Volatile var current: PartyHost? = null
   }
 
+  private val notes = PartyNotifications(context)
+  private val replies = java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.CompletableFuture<String>>()
+  private var send: ((Map<String, String?>) -> Unit)? = null
+
+  private fun deliver(post: GuestPost, session: PartyInbox): String? {
+    val id = java.util.UUID.randomUUID().toString()
+    val reply = java.util.concurrent.CompletableFuture<String>()
+    return try {
+      synchronized(this) {
+        if (!active() || inbox !== session) return null
+        replies[id] = reply
+        send?.invoke(mapOf("action" to "request", "id" to id, "token" to post.id, "guest" to post.guest, "name" to post.name))
+      }
+      reply.get(8, java.util.concurrent.TimeUnit.SECONDS)
+    } catch (_: Exception) {
+      null
+    } finally {
+      replies.remove(id)
+    }
+  }
+
+  fun reply(id: String, json: String) { replies[id]?.complete(json) }
+  @Synchronized fun publish(json: String) { if (active()) server?.publish(json) }
+  @Synchronized fun notify(id: String, channel: String, line: String, approve: String, decline: String) {
+    if (active()) notes.show(id, channel, line, approve, decline)
+  }
+  @Synchronized fun cancel(id: String) { notes.cancel(id) }
+  @Synchronized fun decide(id: String, approve: Boolean) {
+    send?.invoke(mapOf("action" to if (approve) "approve" else "decline", "id" to id))
+  }
+
+  private var inbox: PartyInbox? = null
   private val main = Handler(Looper.getMainLooper())
   private var server: PartyServer? = null
   private var lock: WifiManager.WifiLock? = null
@@ -86,13 +119,13 @@ internal class PartyHost(private val context: Context, private val player: () ->
   private var started = 0L
   private var paused: Long? = null
   private var worker: java.util.concurrent.ExecutorService? = null
-  private var queue: PartyQueue? = null
+  @Volatile private var queue: PartyQueue? = null
   private val tick = Runnable { refresh() }
   private val expire = Runnable { close() }
 
   @Synchronized fun active() = network != null
 
-  @Synchronized fun start(address: String, page: String, expiredPage: String, catalogue: String, files: String): Map<String, Any> {
+  @Synchronized fun start(address: String, page: String, expiredPage: String, catalogue: String, files: String, events: (Map<String, String?>) -> Unit): Map<String, Any> {
     check(current === this && !active())
     val binding = checkNotNull(partyNetwork(context))
     check(binding.lan.address.hostAddress == address)
@@ -110,7 +143,11 @@ internal class PartyHost(private val context: Context, private val player: () ->
     val held = wifi.createWifiLock(WifiManager.WIFI_MODE_FULL_LOW_LATENCY, "Wave:party")
     held.acquire()
     val session = try {
-      PartyServer(binding.lan, page, catalogue, expiredPage) { id -> thumbs[id]?.let(::thumbnail) }
+      lateinit var requests: PartyInbox
+      requests = PartyInbox(byPath.values.toSet(), SystemClock::elapsedRealtime) { deliver(it, requests) }
+      inbox = requests
+      send = events
+      PartyServer(binding.lan, page, catalogue, expiredPage, { id -> thumbs[id]?.let(::thumbnail) }, requests)
     } catch (failure: Exception) {
       held.release()
       throw failure
@@ -121,6 +158,8 @@ internal class PartyHost(private val context: Context, private val player: () ->
     network = binding
     lock = held
     started = SystemClock.elapsedRealtime()
+    // A paused party accepts decisions with the screen off too.
+    main.post { JsRuntime.ensureStarted(context, "party") }
     main.post(tick)
     return mapOf("code" to session.code, "port" to session.port)
   }
@@ -135,6 +174,18 @@ internal class PartyHost(private val context: Context, private val player: () ->
     output.toByteArray()
   }.getOrNull()
 
+  /** Player events catch even songs that start and finish between network checks. */
+  fun onPlayback(player: Player, events: Player.Events? = null) {
+    if (queue == null) return
+    if (events != null && !events.containsAny(
+        Player.EVENT_IS_PLAYING_CHANGED, Player.EVENT_MEDIA_ITEM_TRANSITION,
+        Player.EVENT_PLAYBACK_STATE_CHANGED, Player.EVENT_PLAYER_ERROR, Player.EVENT_TIMELINE_CHANGED,
+      )) return
+    synchronized(this) {
+      if (player === this.player()) capture(player, null)
+    }
+  }
+
   @Synchronized private fun refresh() {
     val active = network ?: return
     val now = SystemClock.elapsedRealtime()
@@ -144,26 +195,38 @@ internal class PartyHost(private val context: Context, private val player: () ->
       end()
       return
     }
-    // Read only the immutable timeline reference and cursor on the player's looper.
+    capture(playback, active)
+    main.postDelayed(tick, 5000)
+  }
+
+  private fun capture(playback: Player?, checkNetwork: PartyNetwork?) {
+    // Capture scalar playback evidence with the immutable timeline, never walk it here.
+    val audible = playback?.isPlaying == true
+    val finished = playback == null || playback.playerError != null ||
+      playback.playbackState == Player.STATE_ENDED || playback.playbackState == Player.STATE_IDLE
     val timeline = playback?.currentTimeline ?: Timeline.EMPTY
     val index = playback?.currentMediaItemIndex ?: -1
     val snapshot = queue ?: return
     val destination = server ?: return
     worker?.execute {
-      if (active != partyNetwork(context)) {
+      if (checkNetwork != null && checkNetwork != partyNetwork(context)) {
         main.post { if (destination === server) end() }
       } else {
-        snapshot.update(timeline, index, destination)
+        snapshot.update(timeline, index, audible, finished, destination)
       }
     }
-    main.postDelayed(tick, 5000)
   }
 
   @Synchronized fun end() {
     if (!active()) return
     main.removeCallbacks(tick)
+    main.post { JsRuntime.release("party") }
     network = null
     server?.end()
+    notes.clear()
+    inbox = null
+    send = null
+    replies.values.forEach { it.cancel(false) }
     lock?.release()
     lock = null
     worker?.shutdownNow()
@@ -181,35 +244,58 @@ internal class PartyHost(private val context: Context, private val player: () ->
   }
 }
 
+/** A cursor can point at a song which only buffers, fails or is skipped. Only audio that
+ * actually started qualifies, and a pause retains the same listen until it ends. */
+internal class PartyPlayback {
+  var playing: String? = null
+    private set
+  private var token: String? = null
+  val played = mutableMapOf<String, Long>()
+
+  fun observe(key: String?, id: String?, isPlaying: Boolean, finished: Boolean, now: Long): Boolean {
+    val before = playing
+    val expired = played.entries.removeAll { now - it.value >= 30 * 60_000 }
+    if (key != before || finished) {
+      token?.let { played[it] = now }
+      playing = null
+      token = null
+    }
+    if (key != null && isPlaying && !finished) {
+      playing = key
+      token = id
+    }
+    return expired || before != playing
+  }
+}
+
 /** Only the session's worker reads the timeline and encodes guest state. Decision 11
  * allows queue titles, but only catalogue entries get a guest id and recent play status. */
 private class PartyQueue(private val ids: Map<String, String>) {
   private val cursor = PartyQueueCursor()
-  private var previous: String? = null
-  private val played = mutableMapOf<String, Long>()
-  private var playing: JSONObject? = null
+  private val audio = PartyPlayback()
+  private var key: String? = null
+  private var selected: JSONObject? = null
   private var upNext = JSONArray()
 
-  fun update(timeline: Timeline, index: Int, server: PartyServer) {
-    val now = System.currentTimeMillis()
-    val expired = played.entries.removeAll { now - it.value >= 30 * 60_000 }
-    if (cursor.changed(timeline, index)) {
+  fun update(timeline: Timeline, index: Int, audible: Boolean, finished: Boolean, server: PartyServer) {
+    val moved = cursor.changed(timeline, index)
+    if (moved) {
       val window = Timeline.Window()
       fun item(position: Int): JSONObject {
         val media = timeline.getWindow(position, window).mediaItem
         val id = ids[media.localConfiguration?.uri?.path]
         return JSONObject().put("title", media.mediaMetadata.title?.toString().orEmpty()).put("id", id)
       }
-      playing = if (index in 0 until timeline.windowCount) item(index) else null
-      val token = playing?.optString("id")?.takeIf { it.isNotEmpty() }
-      if (token != previous) {
-        previous?.let { played[it] = now }
-        previous = token
-      }
+      selected = if (index in 0 until timeline.windowCount) item(index) else null
+      key = if (selected == null) null else window.mediaItem.mediaId
       upNext = JSONArray()
       for (i in index + 1 until timeline.windowCount) upNext.put(item(i))
-    } else if (!expired) return
+    }
+    val id = selected?.optString("id")?.takeIf { it.isNotEmpty() }
+    val changed = audio.observe(key, id, audible, finished, System.currentTimeMillis())
+    if (!moved && !changed) return
+    val playing = if (audio.playing != null) selected else null
     server.update(JSONObject().put("playing", playing).put("upNext", upNext)
-      .put("played", JSONObject(played as Map<*, *>)).toString())
+      .put("played", JSONObject(audio.played as Map<*, *>)).toString())
   }
 }

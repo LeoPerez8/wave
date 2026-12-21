@@ -56,7 +56,7 @@ import Animated, {
 import { scheduleOnRN, scheduleOnUI } from "react-native-worklets";
 
 import { CatalogLine, SectionHead, SECTION_HEAD } from "@/catalog/CatalogLine";
-import { CELL, grid } from "@/catalog/grid";
+import { CELL, grid, partyRowHeight } from "@/catalog/grid";
 import { chrome } from "@/chrome/chrome";
 import { Text } from "@/components/Text";
 import { songsWithIds } from "@/library/sectionSongs";
@@ -125,8 +125,8 @@ const PartyRequestsSection = lazy(() =>
 );
 
 /** The Queue's Requests section's height for [waiting] requests: its head and a row each. */
-const partyRequestsHeight = (waiting: number): number =>
-  waiting === 0 ? 0 : SECTION_HEAD + waiting * ROW;
+const partyRequestsHeight = (waiting: number, height: number): number =>
+  waiting === 0 ? 0 : SECTION_HEAD + waiting * height;
 
 /** What the repeat toggles say for [mode], in [strings]' language. */
 export const repeatLabel = (mode: RepeatMode, strings: Catalogue): string =>
@@ -306,7 +306,9 @@ const queueSource = (
     ? {}
     : adder.orbits !== undefined
       ? { fromOrbits: adder.orbits }
-      : { addedBy: adder.name }),
+      : adder.requested
+        ? { requestedBy: adder.name }
+        : { addedBy: adder.name }),
 });
 
 /**
@@ -602,13 +604,13 @@ const rowKey = (row: QueueRow): string =>
 
 const rowType = (row: QueueRow): QueueRow["kind"] => row.kind;
 
-const rowSize = (row: QueueRow, requests = 0): number =>
+const rowSize = (row: QueueRow, requestsHeight: number): number =>
   row.kind === "historyHead"
     ? SECTION_HEAD
     : row.kind === "bar"
       ? BAR
       : row.kind === "requests"
-        ? partyRequestsHeight(requests)
+        ? requestsHeight
         : ROW;
 
 /** The Queue list's height when it was last laid out, 0 before it ever was. */
@@ -692,12 +694,13 @@ export const UpNextList = memo(function UpNextList({
 
   // A party's waiting requests sit between History and the bar; each showing opens on them.
   const requests = useParty()?.waiting ?? NO_REQUESTS;
-  const requestsHeight = partyRequestsHeight(requests.length);
+  const { height: windowHeight, fontScale = 1 } = useWindowDimensions();
+  const requestHeight = partyRowHeight(fontScale);
+  const requestsHeight = partyRequestsHeight(requests.length, requestHeight);
   const barIndex = (history.length > 0 ? history.length + 1 : 0) + (requests.length > 0 ? 1 : 0);
   // History sits above the start, out of sight, so only Up Next's rows are staged: a few a
   // frame until the screen and the draw distance under it are full, then the rest at once,
   // which the list leaves unmounted below.
-  const { height: windowHeight } = useWindowDimensions();
   const mounts = useMemo(
     () =>
       listMounts({
@@ -969,7 +972,7 @@ export const UpNextList = memo(function UpNextList({
       if (item.kind === "requests")
         return (
           <Suspense fallback={null}>
-            <PartyRequestsSection waiting={requests} />
+            <PartyRequestsSection waiting={requests} height={requestHeight} />
           </Suspense>
         );
       const track = tracks.get(item.entry.trackId);
@@ -1021,18 +1024,16 @@ export const UpNextList = memo(function UpNextList({
       selecting,
       adders,
       requests,
+      requestHeight,
     ],
   );
   // Legend List re-renders a row only when its item or extraData changes, and a
   // queue picked back up after JS restarted learns its tracks after the first render;
   // the adders are read after it too (#2120), and a Jam's cells learn the owner's account after it.
-  const fixedSize = useCallback(
-    (row: QueueRow) => rowSize(row, requests.length),
-    [requests.length],
-  );
+  const fixedSize = useCallback((row: QueueRow) => rowSize(row, requestsHeight), [requestsHeight]);
   const rowState = useMemo(
-    () => ({ tracks, missingIds, drag, selection, adders, requests }),
-    [tracks, missingIds, drag, selection, adders, requests],
+    () => ({ tracks, missingIds, drag, selection, adders, requests, requestHeight }),
+    [tracks, missingIds, drag, selection, adders, requests, requestHeight],
   );
 
   const failure = batchFailed ? (
