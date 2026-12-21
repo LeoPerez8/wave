@@ -34,6 +34,9 @@ import { TextButton } from "@/components/TextButton";
 import { NativeWaveUnderline } from "@/glass/waveGlass";
 import type { SongRow } from "@wave/client";
 import { openAddToPlaylist } from "@/library/PlaylistSheets";
+import { RECOGNIZED_SONGS_PATH } from "@/library/recognizedSongs";
+import { currentPath } from "@/library/routes";
+import { router } from "@/lib/timingRouter";
 import { recognizeNative } from "@/native/waveRecognize";
 import { showError } from "@/overlay/alert";
 import { CardEntries } from "@/overlay/CardEntries";
@@ -448,6 +451,19 @@ function RecognizeCard({
             )}
           </CardEntries>
           <View className="flex-row items-center justify-end" style={{ gap: CELL * 3 }}>
+            {card.kind === "resolved" && (
+              // Quiet, at the start of the row: the match is already in Recognized songs.
+              <View className="mr-auto">
+                <TextButton
+                  tone="secondary"
+                  label={strings.recognizedSongs.seeRecognizedSongs}
+                  onPress={() => {
+                    close();
+                    if (currentPath() !== RECOGNIZED_SONGS_PATH) router.push(RECOGNIZED_SONGS_PATH);
+                  }}
+                />
+              </View>
+            )}
             {card.kind === "resolving" && (
               <TextButton label={labels.close} onPress={() => press("close")} />
             )}

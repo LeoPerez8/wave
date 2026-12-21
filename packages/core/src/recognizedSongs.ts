@@ -47,13 +47,12 @@ export const recognizedSongDays = <T extends RecognizedSongTime>(
 export const recognizedSongsDropped = (
   songs: readonly RecognizedSongTime[],
   kept = RECOGNIZED_SONGS_KEPT,
-): readonly number[] =>
+): readonly number[] => {
+  if (songs.length <= kept) return [];
   // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh copy; Hermes lacks toSorted
-  [...songs]
-    .sort(newestFirst)
-    .slice(kept)
-    .reverse()
-    .map((song) => song.id);
+  const oldestFirst = [...songs].sort((a, b) => newestFirst(b, a));
+  return oldestFirst.slice(0, songs.length - kept).map((song) => song.id);
+};
 
 /**
  * A recognized song's cover: Shazam's, else the Library song's it resolved to ([files], while
