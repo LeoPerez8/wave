@@ -203,6 +203,8 @@ export const lookUpLyricsAndGenre = (
   health = false,
 ): Effect.Effect<FoundTags, LookupFailed | LookupsOff> => {
   if (!lyricsAndGenreLookupsEnabled()) return Effect.fail(new LookupsOff());
+  if (health && has.lastFmReplacement)
+    return remainingTags(song, has, health, has.lastFmReplacement);
   if (health && songLacks(has).genre) {
     return Effect.promise((signal) =>
       preferredHealthGenre(song, has.year, () => !signal.aborted && lyricsAndGenreLookupsEnabled()),
@@ -469,7 +471,10 @@ const fixSong = (
             ),
           ),
         );
-    const found = missingTags(answered, song);
+    const found = missingTags(
+      answered,
+      health && song.lastFmReplacement ? { ...song, genre: null } : song,
+    );
     const written = yield* writeLyricsAndGenre(song.path, found, origin, announce);
     return songTagOutcome(found, written);
   }).pipe(

@@ -850,6 +850,8 @@ export interface IndexedPlace {
 
 /** What the Library index knows about the tags a lookup finds. */
 export interface IndexedTags extends IndexedLyricsAndGenre, IndexedPlace {
+  /** Only set for an existing, different genre on a Library Health file. */
+  readonly lastFmReplacement?: string | undefined;
   /**
    * Its advisory tag's flag (Core's `explicitFromAdvisory`): unknown when it
    * was never checked, which Fix Song fills in from Deezer's match.
@@ -901,6 +903,7 @@ const lacksCover = (song: IndexedTags): boolean =>
  * and only they are fixed.
  */
 export const canFixSong = (song: IndexedTags): boolean =>
+  !!song.lastFmReplacement ||
   !song.hasLyrics ||
   lacksGenre(song) ||
   lacksPlace(song) ||
@@ -948,7 +951,7 @@ export const songLacks = (
   readonly place: boolean;
 } => ({
   cover: lacksCover(song),
-  genre: lacksGenre(song),
+  genre: !!song.lastFmReplacement || lacksGenre(song),
   lyrics: !song.hasLyrics,
   place: lacksPlace(song),
 });

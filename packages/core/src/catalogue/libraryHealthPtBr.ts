@@ -19,7 +19,7 @@ export const libraryHealthPtBr: typeof libraryHealthEn = {
   offline: "Sem conexão. Corrigir volta quando o celular estiver online.",
   problems: {
     cover: "Sem capa",
-    genre: "Sem gênero",
+    genre: "Gêneros para atualizar",
     lyrics: "Sem letra",
     place: "Sem ano ou faixa",
     duplicates: "Duplicadas",
@@ -46,7 +46,7 @@ export const libraryHealthPtBr: typeof libraryHealthEn = {
   },
   fixAll: (n) => `Corrigir ${songs(n)}`,
   fixAllNote:
-    "Gêneros do Last.fm até 2020, depois iTunes e Deezer. Capa, ano e número da faixa do Deezer, letra do LRCLIB.",
+    "O Last.fm substitui gêneros até 2020. iTunes e Deezer só preenchem os ausentes. Capa, ano e número da faixa do Deezer, letra do LRCLIB.",
   cancel: "Cancelar",
   lookupsOff: "Corrigir precisa de Corrigir músicas online, desligado em Letras e tags.",
   turnOn: "Ligar",

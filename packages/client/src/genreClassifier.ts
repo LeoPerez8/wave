@@ -328,8 +328,7 @@ const exactKey = (value: string) =>
     .trim();
 
 /** No duration in this snapshot. Keep the entire title (including edition) and credit. */
-const lastFmGenre = async (song: SongLookup) => {
-  const { blocks } = await import("./lastfm2020.ts");
+const lastFmGenre = (song: SongLookup, blocks: readonly string[]) => {
   const key = exactKey(genreCredit(song.artist)) + "\t" + exactKey(song.title) + "\t";
   let low = 0;
   let high = blocks.length;
@@ -347,6 +346,39 @@ const lastFmGenre = async (song: SongLookup) => {
   );
 };
 
+/** Only Library Health offers to replace a tag. Never mark a miss for online replacement. */
+export const healthGenreUpdates = async <
+  S extends {
+    title: string;
+    artist: string;
+    album: string;
+    durationMs: number;
+    year: number | null;
+    genre: string | null;
+    path: string;
+  },
+>(
+  files: readonly S[],
+  selected?: ReadonlySet<string>,
+): Promise<(S & { lastFmReplacement?: string })[]> => {
+  const { blocks } = await import("./lastfm2020.ts");
+  return files.map((file) => {
+    if (
+      !file.genre?.trim() ||
+      !file.year ||
+      file.year < 1 ||
+      file.year > 2020 ||
+      (selected && !selected.has(file.path))
+    )
+      return file;
+    const song = songLookup(file);
+    const label = song && lastFmGenre(song, blocks);
+    return label && exactKey(label) !== exactKey(file.genre)
+      ? { ...file, lastFmReplacement: label }
+      : file;
+  });
+};
+
 /** A miss or unavailable store leaves the ordinary Deezer lookup in charge. */
 export const preferredHealthGenre = async (
   song: SongLookup,
@@ -354,7 +386,7 @@ export const preferredHealthGenre = async (
   enabled: () => boolean,
 ): Promise<string | null> => {
   if (year !== null && year > 0 && year <= 2020) {
-    const local = await lastFmGenre(song);
+    const local = lastFmGenre(song, (await import("./lastfm2020.ts")).blocks);
     if (local) return local;
   }
   if (!enabled() || song.durationMs <= 0) return null;

@@ -25,7 +25,11 @@ test("Health retries a miss once and counts a successful file once across runs",
     };
     export const lyricsAndGenreLookupsEnabled = () => true;
     export const libraryEdited = () => {}, songsFilledIn = () => {}, toIndexedArtwork = () => {}, toIndexedTrack = () => {}, publishSavedStars = () => {}, lyricsWritten = () => {};
-    export const WaveNative = {writeLyricsAndGenre:async()=>({track:null,lyrics:"tags",genre:"none",trackNumber:"none",year:"none",explicit:"none"})};
+    export const writtenGenres = [];
+    export const WaveNative = {writeLyricsAndGenre:async(path,lyrics,genre)=>{
+      if(genre) writtenGenres.push(genre);
+      return {track:null,lyrics:"tags",genre:genre?"tags":"none",trackNumber:"none",year:"none",explicit:"none"};
+    }};
   `);
   const runner = new URL("./findLyricsAndGenre.ts", import.meta.url).href;
   const lookup = new URL("./lyricsAndGenre.ts", import.meta.url).href;
@@ -97,6 +101,22 @@ test("Health retries a miss once and counts a successful file once across runs",
   };
   const local = await Effect.runPromise(lookUpLyricsAndGenre(korn, korn, true));
   assert.equal(local.genre, "Nu Metal");
+  assert.equal(calls, beforeLocal);
+  const { healthGenreUpdates } = await import("@wave/client/genreClassifier");
+  const tagged = { ...korn, genre: "Rock", path: "complete.mp3" };
+  const updated = await healthGenreUpdates([
+    tagged,
+    { ...tagged, year: 2021 },
+    { ...tagged, year: null },
+    { ...tagged, genre: "nu metal" },
+    { ...tagged, title: "Freak on a Leash (Remix)" },
+  ]);
+  assert.deepEqual(
+    updated.map((file) => file.lastFmReplacement),
+    ["Nu Metal", undefined, undefined, undefined, undefined],
+  );
+  await api.fixSongs([updated[0]!], "health");
+  assert.deepEqual((await import(boundary)).writtenGenres, ["Nu Metal"]);
   assert.equal(calls, beforeLocal);
   const hosts: string[] = [];
   const hit = {
