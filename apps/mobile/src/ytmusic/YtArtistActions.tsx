@@ -1,6 +1,6 @@
 import { useFollow } from "@/library/follows";
 import { followMenuPress } from "@/library/FollowButton";
-import type { DiscoverSong } from "@wave/core";
+import { artistMenu, type DiscoverSong } from "@wave/core";
 import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
 
@@ -11,11 +11,15 @@ import { appRuntime } from "@/library/runtime";
 import { pressedMenuAllowed, pressedRect } from "@/motion/pressedRect";
 import type { NativeYtSong } from "@/native/waveYtMusic";
 import { CardHeading, CardHeadingLines } from "@/overlay/CardHeading";
-import { MenuChoices } from "@/overlay/MenuChoices";
+import { MenuChoices, type MenuChoice } from "@/overlay/MenuChoices";
 import { menuSheet } from "@/overlay/menuSheet";
 import { followUp, openOverlay } from "@/overlay/overlay";
 import { useLocalisation } from "@/localisation/localisation";
 import { playPage, queueDiscoverSongs } from "@/playback/actions";
+import { openAddToPlaylist } from "@/library/PlaylistSheets";
+import { startMagicQueue } from "@/playback/MagicQueue";
+import { runMagicQueueStart } from "@/playback/magicQueueStart";
+import { ytMusicEnabled } from "@/settings/ytMusic";
 
 import { ytArtistPageSongs } from "./artistPage";
 import { currentLibraryFinder } from "./libraryFinder";
@@ -31,11 +35,10 @@ export interface YtArtistTarget {
 type Song = DiscoverSong<NativeYtSong, SongRow>;
 
 /**
- * Opens a YouTube Music artist's long-press menu as a sheet: Play,
- * Play Next and Add to Queue cards, then Shuffle, for the songs their page
- * plays (`ytArtistPageSongs`: what was saved for it, else read now). The
- * songs are read first, so the card opens ready. Follow remains available
- * offline or when the artist has no playable songs.
+ * Opens a YouTube Music artist's long-press menu: the artist menu every artist has (Core's
+ * `artistMenu`, as a Library artist's `openArtistActions`), for the songs their page plays
+ * (`ytArtistPageSongs`: what was saved for it, else read now). The songs are read first, so the
+ * card opens ready. With none (offline, or nothing playable), Follow is left.
  */
 export const openYtArtistActions = (artist: YtArtistTarget): void => {
   const anchor = pressedRect();
@@ -56,7 +59,7 @@ export const openYtArtistActions = (artist: YtArtistTarget): void => {
   });
 };
 
-/** The menu's sheet: the artist, then the cards and Shuffle. */
+/** The menu's sheet: the artist, then its cards and entries. */
 function YtArtistActionsMenu({
   artist,
   songs,
@@ -70,30 +73,91 @@ function YtArtistActionsMenu({
   const follow = useFollow(artist.name);
   // As their page plays them: the Library's files for the songs it has, the rest streamed.
   const context = { kind: "ytArtist", id: artist.browseId };
-  const sheet = menuSheet(
-    "ytArtist",
-    [
-      {
-        action: "follow",
-        label: follow === null ? strings.library.follow : strings.library.following,
-        onPress: () => followMenuPress({ name: artist.name, ytBrowseId: artist.browseId }, close),
+  const closing = (action: () => void) => () => {
+    close();
+    action();
+  };
+  const label = (key: keyof typeof strings.itemActions.labels) => strings.itemActions.labels[key];
+  const planned = artistMenu({
+    source: { kind: "stream" },
+    followed: follow !== null,
+    ytMusic: ytMusicEnabled(),
+    empty: songs.length === 0,
+  });
+  const choices = planned.flatMap((entry): MenuChoice[] => {
+    const { action } = entry;
+    switch (action) {
+      case "playNext":
+      case "addToQueue":
+        return [
+          {
+            action,
+            label: label(action),
+            onPress: closing(() => void queueDiscoverSongs(songs, action)),
+          },
+        ];
+      case "magicQueue":
+        return [
+          {
+            action,
+            label: label(action),
+            onPress: closing(() =>
+              runMagicQueueStart(
+                startMagicQueue(
+                  { kind: "artist", id: artist.browseId, title: artist.name },
+                  songs.flatMap((song) => (song.source === "library" ? [song.track] : [])),
+                  songs.flatMap((song) => (song.source === "stream" ? [song.song] : [])),
+                ),
+              ),
+            ),
+          },
+        ];
+      case "addToPlaylist":
+        return [
+          {
+            action,
+            label: label(action),
+            onPress: closing(() =>
+              openAddToPlaylist({
+                title: artist.name,
+                songs: () =>
+                  Promise.resolve(
+                    songs.map((song) =>
+                      song.source === "library"
+                        ? { source: "library" as const, trackId: song.track.id }
+                        : { source: "stream" as const, song: song.song },
+                    ),
+                  ),
+              }),
+            ),
+          },
+        ];
+      case "follow":
+      case "following":
+        return [
+          {
+            action,
+            label: label(action),
+            onPress: () =>
+              followMenuPress({ name: artist.name, ytBrowseId: artist.browseId }, close),
+          },
+        ];
+      // A Library artist's alone (Fix Songs needs files); Search's rows can't select.
+      case "fixSongs":
+      case "select":
+        return [];
+    }
+  });
+  const sheet = menuSheet("ytArtist", choices, {
+    empty: songs.length === 0,
+    play: {
+      run: (shuffle) => {
+        close();
+        void playPage(songs, undefined, context, { shuffle });
       },
-    ],
-    {
-      empty: songs.length === 0,
-      play: {
-        run: (shuffle) => {
-          close();
-          void playPage(songs, undefined, context, { shuffle });
-        },
-        shuffleLabel: strings.itemActions.playLabels.shuffle,
-        queue: (card) => {
-          close();
-          void queueDiscoverSongs(songs, card);
-        },
-      },
+      shuffleLabel: strings.itemActions.playLabels.shuffle,
     },
-  );
+  });
   return (
     <>
       <CardHeading>

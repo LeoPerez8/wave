@@ -5,9 +5,7 @@ import { LibraryStore } from "@/library/LibraryStore";
 
 import { appRuntime } from "@/library/runtime";
 import { router } from "@/lib/timingRouter";
-import { useFollow } from "@/library/follows";
 import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
-import { followMenuPress } from "@/library/FollowButton";
 import {
   currentEntry,
   downloadSlot,
@@ -813,19 +811,6 @@ function ActionsMenu({
     albumMissingSongs: opened.albumMissingSongs,
     playing,
   });
-  const { strings } = useLocalisation();
-  const artist = target.kind === "artist" ? target.items[0] : undefined;
-  const follow = useFollow(artist?.name ?? "");
-  const followEntries: readonly MenuChoice[] =
-    artist === undefined
-      ? []
-      : [
-          {
-            action: "follow",
-            label: follow === null ? strings.playbackText.follow : strings.playbackText.following,
-            onPress: () => followMenuPress(artist, close),
-          },
-        ];
   const playlist = target.kind === "playlist" ? target.items[0] : undefined;
   const downloads = useDownloadSlotRows(
     slot,
@@ -840,7 +825,7 @@ function ActionsMenu({
       sectionSongs={sectionSongs}
       actions={actions}
       downloads={downloads}
-      extraEntries={[...followEntries, ...closing(extraEntries, close)]}
+      extraEntries={closing(extraEntries, close)}
       lastEntries={closing(lastEntries, close)}
       play={(shuffle) => {
         close();

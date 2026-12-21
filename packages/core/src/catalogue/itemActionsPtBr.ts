@@ -16,6 +16,8 @@ export const itemActionsPtBr: typeof itemActionsEn = {
     removeFromQueue: "Remover da fila",
     goToAlbum: "Ir para o álbum",
     goToArtist: "Ir para o artista",
+    follow: "Seguir",
+    following: "Seguindo",
     renamePlaylist: "Renomear playlist",
     changeImage: "Alterar imagem",
     adjustImage: "Ajustar imagem",

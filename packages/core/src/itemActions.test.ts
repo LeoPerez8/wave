@@ -606,7 +606,7 @@ describe("itemActions", () => {
         itemActions({ kind, items: [{}, {}, {}], surface: "selection", here: "/library" }),
       );
       assert.deepEqual(
-        menu.filter((action) => action !== "magicQueue"),
+        menu.filter((action) => action !== "magicQueue" && action !== "follow"),
         ["playNext", "addToQueue", "addToPlaylist", "select"],
       );
       assert.deepEqual(bar, ["playNext", "addToQueue", "addToPlaylist"]);
@@ -690,13 +690,48 @@ describe("itemActions", () => {
         "addToPlaylist",
       ]);
     }
-    // An artist starts a Magic Queue too.
+    // An artist's menu is the one every artist has (`artistMenu`): Magic Queue and Follow too.
     assert.deepEqual(names(itemActions({ kind: "artist", items: [{}], here: "/" })), [
       "playNext",
       "addToQueue",
       "magicQueue",
       "addToPlaylist",
+      "follow",
     ]);
+  });
+
+  test("one artist's menu is the artist menu (`artistMenu`): Follow, or Following once followed", () => {
+    const menu = (item: ActionSubject["items"][number]) =>
+      names(
+        itemActions({
+          kind: "artist",
+          items: [item],
+          here: "/library",
+          selectable: true,
+          onlineLookups: true,
+        }),
+      );
+    assert.deepEqual(menu({ songs: [{ fixable: true }] }), [
+      "playNext",
+      "addToQueue",
+      "magicQueue",
+      "addToPlaylist",
+      "follow",
+      "fixSongs",
+      "select",
+    ]);
+    assert.deepEqual(menu({ followed: true }), [
+      "playNext",
+      "addToQueue",
+      "magicQueue",
+      "addToPlaylist",
+      "following",
+      "select",
+    ]);
+    // An artist's menu never links to an artist: it is about one.
+    assert.ok(!menu({ artistIds: [1] }).includes("goToArtist"));
+    assert.equal(ITEM_ACTION_LABELS.follow, "Follow");
+    assert.equal(ITEM_ACTION_LABELS.following, "Following");
   });
 
   test("an empty selection offers nothing", () => {

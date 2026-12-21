@@ -305,8 +305,6 @@ export const playbackTextPtBr: typeof playbackTextEn = {
   playDownloadedSongs: "Tocar músicas baixadas",
   undo: "Desfazer",
   actions: "Ações",
-  follow: "Seguir",
-  following: "Seguindo",
   skipped: (title: string, because: string) => `"${title}" foi pulada: ${because}.`,
   skippedSongs: (count: number, because: string) =>
     `${plural("pt-BR", count, { one: `${formatNumber("pt-BR", count)} música foi pulada`, other: `${formatNumber("pt-BR", count)} músicas foram puladas` })}: ${because}.`,
