@@ -359,8 +359,8 @@ class WaveNativeModule : Module() {
       List(count) { encoder.encodeToString(ByteArray(12).also(random::nextBytes)) }
     }
     AsyncFunction("partyNetwork") { partyNetwork(context)?.describe() ?: mapOf("kind" to "none") }
-    AsyncFunction("startPartyServer") { address: String, page: String, catalogue: String, files: String ->
-      checkNotNull(PartyHost.current).start(address, page, catalogue, files)
+    AsyncFunction("startPartyServer") { address: String, page: String, expiredPage: String, catalogue: String, files: String ->
+      checkNotNull(PartyHost.current).start(address, page, expiredPage, catalogue, files)
     }
     AsyncFunction("endPartyServer") { PartyHost.current?.end(); Unit }
     AsyncFunction("partyActive") { PartyHost.current?.active() == true }

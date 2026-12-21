@@ -231,6 +231,7 @@ declare class WaveNativeModule extends NativeModule<WaveNativeEvents> {
   startPartyServer(
     address: string,
     page: string,
+    expiredPage: string,
     catalogue: string,
     files: string,
   ): Promise<{ code: string; port: number }>;

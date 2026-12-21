@@ -9,7 +9,7 @@ import { appRuntime } from "@/library/runtime";
 import { WaveNative } from "@/native/waveNative";
 import { dontPlayExplicit } from "@/settings/dontPlayExplicit";
 
-import guestPage from "./guest.generated";
+import guestPage, { expiredPage } from "./guest.generated";
 import { endParty, partyState } from "./party";
 
 /** The canvas supplies its own networks. The phone never offers a simulated one. */
@@ -40,6 +40,7 @@ const stopChecking = () => {
 };
 
 export const openPartyServer = async (address: string): Promise<{ code: string; port: number }> => {
+  if (Platform.OS === "web") return { code: "m5WQ8sbK3dTq0LxZ7fPa2w", port: 8417 };
   const [tracks, excluded] = await appRuntime.runPromise(
     // oxlint-disable-next-line react/rules-of-hooks -- Effect service lookup outside React.
     LibraryStore.use((store) => Effect.all([store.partyFiles, store.excludedFolders])),
@@ -62,6 +63,7 @@ export const openPartyServer = async (address: string): Promise<{ code: string; 
   const started = await WaveNative.startPartyServer(
     address,
     guestPage,
+    expiredPage,
     JSON.stringify(catalogue.songs),
     JSON.stringify(files),
   );

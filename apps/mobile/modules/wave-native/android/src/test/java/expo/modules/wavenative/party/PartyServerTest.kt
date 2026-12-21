@@ -8,6 +8,15 @@ import org.junit.Test
 class PartyServerTest {
   private val address = InetAddress.getByName("127.0.0.1")
 
+  @Test fun queueSnapshotIsReadOnceUntilItsTimelineOrPositionChanges() {
+    val cursor = PartyQueueCursor()
+    val timeline = Any()
+    assertTrue(cursor.changed(timeline, 2))
+    assertFalse(cursor.changed(timeline, 2))
+    assertTrue(cursor.changed(timeline, 3))
+    assertTrue(cursor.changed(Any(), 3))
+  }
+
   @Test fun subnetIsBoundToTheInterfacePrefix() {
     val lan = PartyLan(address, 25)
     assertTrue(lan.contains(InetAddress.getByName("127.0.0.126")))
@@ -28,7 +37,7 @@ class PartyServerTest {
   }
 
   @Test fun unknownRoutesAndWrongHostsDoNotRevealTheParty() {
-    PartyServer(PartyLan(address, 24), "page", "[]", { null }).use { party ->
+    PartyServer(PartyLan(address, 24), "page", "[]", "expired", { null }).use { party ->
       val host = "127.0.0.1:${party.port}"
       val base = "/f/${party.code}"
       fun get(path: String, authority: String = host, headers: String = "") =
@@ -40,6 +49,9 @@ class PartyServerTest {
       assertEquals(22, party.code.length)
       val missing = get("/f/other")
       assertTrue(missing.startsWith("HTTP/1.1 404"))
+      assertTrue(missing.endsWith("expired"))
+      assertFalse(missing.contains(party.code))
+      assertEquals(missing, get("/"))
       assertEquals(missing, get("$base/unknown"))
       assertEquals(missing, get(base, "example.invalid"))
       assertEquals(missing, get(base, headers = "Host: $host\r\n"))

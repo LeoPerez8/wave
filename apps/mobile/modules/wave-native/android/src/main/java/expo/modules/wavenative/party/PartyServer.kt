@@ -56,12 +56,14 @@ internal class PartyServer(
   lan: PartyLan,
   page: String,
   catalogue: String,
+  expiredPage: String,
   private val cover: (String) -> ByteArray?,
 ) : Closeable {
   val code: String = Base64.getUrlEncoder().withoutPadding().encodeToString(
     ByteArray(16).also { SecureRandom().nextBytes(it) },
   )
   private val root = "/f/$code"
+  private val expired = expiredPage.toByteArray()
   private val html = gzip(page)
   private val songs = gzip(catalogue)
   private val gate = PartyGate()
@@ -162,7 +164,7 @@ internal class PartyServer(
         "X-Content-Type-Options: nosniff\r\n$encoding\r\n"
       socket.getOutputStream().apply { write(head.toByteArray()); write(body); flush() }
     }
-    fun missing() = reply("text/plain", ByteArray(0), status = "404 Not Found")
+    fun missing() = reply("text/html; charset=utf-8", expired, status = "404 Not Found")
     val target = route(socket) ?: return missing()
     val path = target.substringBefore('?')
     when {

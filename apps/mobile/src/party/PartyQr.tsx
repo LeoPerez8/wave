@@ -73,7 +73,7 @@ export function PartyQrCover({ party, size }: { party: PartyOn; size: number }) 
   const { strings } = useLocalisation();
   const text = strings.party;
   const network = party.network.kind === "wifi" ? text.onWifi(party.network.name) : text.onHotspot;
-  const host = party.address.replace(/^http:\/\//, "").replace(/\/f\/.*$/, "");
+
   // The code keeps most of the card; the words and buttons share what's left.
   const code = Math.round(size * 0.56);
   return (
@@ -103,11 +103,11 @@ export function PartyQrCover({ party, size }: { party: PartyOn; size: number }) 
         <Text
           variant="footnote"
           tone="none"
-          numberOfLines={1}
+          numberOfLines={2}
           adjustsFontSizeToFit
           style={{ color: PAPER.secondary, textAlign: "center" }}
         >
-          {text.qrPlace(network, host)}
+          {text.qrPlace(network, party.address)}
         </Text>
         <View className="flex-row items-center justify-center" style={{ gap: CELL * 3 }}>
           <TextButton

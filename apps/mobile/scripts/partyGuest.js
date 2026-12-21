@@ -30,9 +30,9 @@ search.setAttribute("aria-label", text.search);
 const results = node("section");
 const playing = node("section");
 const join = node("form");
-const label = node("label", text.name);
-label.append(name);
-join.append(node("h1", text.title), label, node("button", text.join, "primary"));
+const nameLabel = node("label", text.name);
+nameLabel.append(name);
+join.append(node("h1", text.title), nameLabel, node("button", text.join, "primary"));
 main.append(notice, join);
 const storageKey = "wave-party:" + root;
 let guest;
@@ -65,6 +65,58 @@ let songs;
 let index;
 let state = {};
 let revision = -1;
+// Leave room for state, catalogue and guest actions in the same 60/minute allowance.
+// Reuse image elements across searches and only load visible artwork.
+const artwork = new Map();
+const coverTimes = [];
+const visible = new Map();
+function loadVisible() {
+  const now = Date.now();
+  while (coverTimes.length && coverTimes[0] <= now - 60000) coverTimes.shift();
+  for (const [image, id] of visible) {
+    if (coverTimes.length >= 36) break;
+    visible.delete(image);
+    observer?.unobserve(image);
+    if (image.loaded) continue;
+    coverTimes.push(now);
+    image.loaded = true;
+    image.src = root + "/cover/" + encodeURIComponent(id);
+  }
+}
+const observer =
+  typeof IntersectionObserver === "undefined"
+    ? null
+    : new IntersectionObserver((entries) => {
+        for (const { target, isIntersecting } of entries) {
+          if (isIntersecting && target.isConnected) visible.set(target, target.songId);
+          else visible.delete(target);
+        }
+        loadVisible();
+      });
+function cover(id) {
+  const image = artwork.get(id) ?? node("img", "", "art");
+  artwork.delete(id);
+  artwork.set(id, image);
+  if (artwork.size > 100) artwork.delete(artwork.keys().next().value);
+  if (!image.loaded) {
+    image.alt = "";
+    image.songId = id;
+    if (observer) observer.observe(image);
+    else visible.set(image, id);
+  }
+  return image;
+}
+
+let statuses = [];
+function refreshMinutes() {
+  const now = Date.now();
+  for (const { label, played } of statuses) {
+    const minutes = Math.max(0, Math.floor((now - played) / 60000));
+    label.textContent = minutes < 30 ? text.playedAgo(minutes) : "";
+  }
+  loadVisible();
+}
+
 function render() {
   if (!guest || !index) return;
   const next = state.upNext ?? [];
@@ -85,14 +137,14 @@ function render() {
   const matches = query
     ? (index.search(query, { limit: 40 }).groups[0]?.items ?? [])
     : songs.slice(0, 40);
+  observer?.disconnect();
+  visible.clear();
+  statuses = [];
   results.replaceChildren(node("h2", text.library));
   if (!matches.length) results.append(node("p", text.empty));
   for (const song of matches) {
     const row = node("div", "", "row");
-    const art = node("img", "", "art");
-    art.alt = "";
-    art.loading = "lazy";
-    art.src = root + "/cover/" + encodeURIComponent(song.id);
+    const art = cover(song.id);
     const details = node("div");
     details.append(node("strong", song.title), node("small", song.credit));
     const position = next.findIndex((item) => item.id === song.id);
@@ -102,12 +154,13 @@ function render() {
         ? text.playing
         : position >= 0
           ? text.queuedAt(position + 1)
-          : played
-            ? text.playedAgo(Math.max(0, Math.floor((Date.now() - played) / 60000)))
-            : "";
-    row.append(art, details, node("small", status, "status"));
+          : "";
+    const label = node("small", status, "status");
+    if (!status && played) statuses.push({ label, played });
+    row.append(art, details, label);
     results.append(row);
   }
+  refreshMinutes();
 }
 const read = async (route) => {
   const response = await fetch(root + route, { signal: AbortSignal.timeout(35000) });
@@ -136,8 +189,9 @@ async function poll() {
     notice.replaceChildren();
     state = update.state;
     if (revision !== update.revision) render();
+    else refreshMinutes();
     revision = update.revision;
-    setTimeout(poll, 100);
+    setTimeout(poll, 1000);
   } catch {
     notice.replaceChildren(node("h2", text.offline), node("p", text.retry));
     setTimeout(poll, 10000);
