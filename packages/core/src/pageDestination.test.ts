@@ -64,29 +64,98 @@ describe("pageDestination: albums", () => {
     );
   });
 
-  test("a compilation credited to Various Artists is the Library's compilation of its title", () => {
+  const taylor = (albums: readonly string[], title: string, facts: object = {}) => {
+    const shelf = albums.map((name, id) => ({
+      id,
+      title: name,
+      albumArtistIds: [5],
+      year: 2014,
+      trackCount: 13,
+    }));
+    const found = pageDestination(
+      { kind: "album", title, artists: ["Taylor Swift"], browseId: "MPREb_t", ...facts },
+      { library: pageLibrary([{ id: 5, name: "Taylor Swift" }], shelf), enabled: true },
+    );
+    return found?.kind === "album" ? found.album.title : found?.kind;
+  };
+
+  test("an edition of an album is that album", () => {
+    for (const title of [
+      "1989 (Deluxe)",
+      "1989 [Deluxe Version]",
+      "1989 (Remastered 2021)",
+      "1989 - 10th Anniversary Edition",
+      "1989 (feat. Someone)",
+    ]) {
+      assert.equal(taylor(["1989"], title), "1989", title);
+      assert.equal(taylor([title], "1989"), title, title);
+    }
+  });
+
+  test("a re-recording, a single, an EP and a live album are other releases", () => {
+    for (const title of [
+      "1989 (Taylor's Version)",
+      "1989 (Taylor’s Version) [Deluxe]",
+      "1989 (Deluxe Taylor's Version)",
+      "1989 (2023 Version)",
+      "1989 - Single",
+      "1989 (Deluxe Single)",
+      "1989 - EP",
+      "1989 EP",
+      "1989 (Live)",
+    ]) {
+      assert.equal(taylor(["1989"], title), "yt-album", title);
+      assert.equal(taylor([title], "1989"), "yt-album", title);
+      assert.equal(taylor(["1989", title], title), title, title);
+    }
+  });
+
+  test("each edition of a re-recording is the re-recording", () => {
+    assert.equal(
+      taylor(["1989", "1989 (Taylor's Version)"], "1989 (Taylor’s Version) [Deluxe]"),
+      "1989 (Taylor's Version)",
+    );
+  });
+
+  test("a single named as its album is not the album, by how few songs it has", () => {
+    assert.equal(taylor(["1989"], "1989", { songCount: 1 }), "yt-album");
+    assert.equal(taylor(["1989"], "1989", { songCount: 11 }), "1989");
+    assert.equal(taylor(["1989"], "1989", { songCount: 19 }), "1989");
+  });
+
+  test("a Various Artists compilation needs its year, or else its song count, to agree with its title", () => {
+    const compilation = {
+      id: 13,
+      title: "Now 50",
+      albumArtistIds: [3],
+      year: 2001,
+      trackCount: 40,
+    };
     const various = pageLibrary(
       [...ARTISTS, { id: 3, name: "Various Artists" }],
-      [
-        { id: 12, title: "Now 50", albumArtistIds: [2] },
-        { id: 13, title: "Now 50", albumArtistIds: [3] },
-      ],
+      [{ ...compilation, id: 12, albumArtistIds: [2] }, compilation],
     );
-    const tap = { kind: "album", artists: ["Various Artists"], browseId: "MPREb_n" } as const;
-    const on = { library: various, enabled: true };
-    assert.deepEqual(pageDestination({ ...tap, title: "Now 50" }, on), {
-      kind: "album",
-      album: { id: 13, title: "Now 50", albumArtistIds: [3] },
-      integrated: true,
-    });
-    assert.deepEqual(pageDestination({ ...tap, title: "Now 51" }, on), {
-      kind: "yt-album",
-      browseId: "MPREb_n",
-    });
-    assert.deepEqual(pageDestination({ ...tap, title: "Now 50", artists: ["Björk"] }, on), {
-      kind: "yt-album",
-      browseId: "MPREb_n",
-    });
+    const lands = (facts: { year?: number | null; songCount?: number }, of = various) =>
+      pageDestination(
+        {
+          kind: "album",
+          title: "Now 50",
+          artists: ["Various Artists"],
+          browseId: "MPREb_n",
+          ...facts,
+        },
+        { library: of, enabled: true },
+      )?.kind;
+    assert.equal(lands({ year: 2001, songCount: 42 }), "album");
+    assert.equal(lands({ year: null, songCount: 40 }), "album");
+    assert.equal(lands({}), "yt-album");
+    assert.equal(lands({ songCount: 38 }), "yt-album");
+    assert.equal(lands({ year: 2014, songCount: 40 }), "yt-album", "another year's namesake");
+    const unknown = pageLibrary(
+      [{ id: 3, name: "Various Artists" }],
+      [{ id: 13, title: "Now 50", albumArtistIds: [3] }],
+    );
+    assert.equal(lands({ year: 2001, songCount: 40 }, unknown), "yt-album");
   });
 
   test("with YT Music off, the Library album opens on its own and any other its YT Music page, which says so", () => {

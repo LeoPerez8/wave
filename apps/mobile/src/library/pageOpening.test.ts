@@ -16,7 +16,10 @@ const record = (...names: string[]) =>
      .join("\n")}`;
 const stubs: Record<string, string> = {
   "./pageOpening": import.meta.resolve("./pageOpening.ts"),
-  "@/library/routes": stubModule(record("openAlbum", "openArtist")),
+  "@/library/routes": stubModule(
+    `${record("openAlbum", "openArtist")}
+     export const currentPath = () => globalThis.__pageOpening.path;`,
+  ),
   "@/ytmusic/routes": stubModule(record("openYtAlbum", "openYtArtist", "openYtArtistNamed")),
   "@/settings/ytMusic": stubModule(
     "export const ytMusicEnabled = () => globalThis.__pageOpening.ytMusic;",
@@ -58,8 +61,9 @@ const setUp = (state: {
   rows: unknown;
   ytMusic: boolean;
   read?: (names: readonly string[]) => Promise<unknown>;
+  path?: string;
 }) => {
-  Object.assign(globalThis, { __pageOpening: { read: unread, ...state } });
+  Object.assign(globalThis, { __pageOpening: { read: unread, path: "/", ...state } });
   opened.length = 0;
 };
 const goToAlbum = (state: Parameters<typeof setUp>[0], albumId = "MPREb_hounds") => {
@@ -146,4 +150,53 @@ test("a followed artist the Library has opens at once, integrated; any other the
     ["openYtArtist", "UC_bjork", "Björk", undefined],
     ["openYtArtistNamed", "Justice", false],
   ]);
+});
+
+/** The app before the Library is in memory, on [path], its reads answered by hand. */
+const coldApp = () => {
+  const answers: (() => void)[] = [];
+  const state = {
+    rows: null as unknown,
+    ytMusic: true,
+    path: "/",
+    read: () => new Promise((resolve) => answers.push(() => resolve(rows))),
+  };
+  setUp(state);
+  const app = (globalThis as unknown as { __pageOpening: typeof state }).__pageOpening;
+  return { app, answers };
+};
+const kate = { kind: "artist", name: "Kate Bush", browseId: null } as const;
+const justice = { kind: "artist", name: "Justice", browseId: null } as const;
+
+test("a second tap while the first one reads opens one page, the second's, whichever answers first", async () => {
+  for (const order of [
+    [0, 1],
+    [1, 0],
+  ]) {
+    const { answers } = coldApp();
+    const taps = [opening.openPageFor(kate), opening.openPageFor(justice)];
+    for (const at of order) answers[at]?.();
+    // Both are settled: nobody goes on to look for the first one online.
+    assert.deepEqual(await Promise.all(taps), [true, true]);
+    assert.deepEqual(opened, [["openYtArtistNamed", "Justice", false]]);
+  }
+});
+
+test("a tap with the Library in memory by then also takes the reading one's place", async () => {
+  const { app, answers } = coldApp();
+  const first = opening.openPageFor(kate);
+  app.rows = rows;
+  void opening.openPageFor(justice);
+  answers[0]?.();
+  await first;
+  assert.deepEqual(opened, [["openYtArtistNamed", "Justice", false]]);
+});
+
+test("someone who left the screen while a tap reads isn't moved", async () => {
+  const { app, answers } = coldApp();
+  const tap = opening.openPageFor(kate);
+  app.path = "/search";
+  answers[0]?.();
+  assert.equal(await tap, true);
+  assert.deepEqual(opened, []);
 });

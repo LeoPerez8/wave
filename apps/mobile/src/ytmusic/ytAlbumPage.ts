@@ -41,7 +41,14 @@ export const useYtAlbumPage = (browseId: string): AlbumPageModel => {
   const page = load.status === "loaded" ? load.page : null;
   const album = page?.kind.type === "album" ? page.kind : null;
   useLibraryAlbumInstead(
-    page === null || album === null ? null : { title: page.head.title, artists: album.artists },
+    page === null || album === null
+      ? null
+      : {
+          title: page.head.title,
+          artists: album.artists,
+          year: album.year,
+          songCount: page.songs.length,
+        },
     settled,
   );
   const songs = useMemo(

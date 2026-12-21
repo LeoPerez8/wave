@@ -22,7 +22,7 @@ import { ytMusicEnabled } from "@/settings/ytMusic";
 import { openYtAlbum, openYtArtist, openYtArtistNamed, type YtListHead } from "@/ytmusic/routes";
 import { libraryRows, type LibraryRows } from "@/library/libraryRows";
 import { readNamedRows } from "@/library/readNamedRows";
-import { openAlbum, openArtist } from "@/library/routes";
+import { currentPath, openAlbum, openArtist } from "@/library/routes";
 
 export type LibraryPageDestination = PageDestination<AlbumRow, ArtistRow>;
 
@@ -98,16 +98,25 @@ export const openPage = (destination: LibraryPageDestination, head: PageHead = {
   }
 };
 
+/** The last tap `openPageFor` was given: only it opens a page. */
+let lastTap: PageTap | null = null;
+
 /**
- * Opens the page [tap] leads to (`withPageDestination`), and gives whether it
- * opened one: none for an album whose YouTube Music page isn't known yet.
+ * Opens the page [tap] leads to (`withPageDestination`), and gives whether the
+ * tap is settled: not for an album whose YouTube Music page isn't known yet,
+ * which the opener finds. A tap that had to read opens nothing once another
+ * tap came after it or its screen was left.
  */
-export const openPageFor = (tap: PageTap, head?: PageHead): Promise<boolean> =>
-  withPageDestination(tap, (destination) => {
+export const openPageFor = (tap: PageTap, head?: PageHead): Promise<boolean> => {
+  lastTap = tap;
+  const from = currentPath();
+  return withPageDestination(tap, (destination) => {
+    if (lastTap !== tap || currentPath() !== from) return true;
     if (destination === undefined) return false;
     openPage(destination, head);
     return true;
   });
+};
 
 /**
  * A streamed song's Go to Album: the Library album when the Library has one of

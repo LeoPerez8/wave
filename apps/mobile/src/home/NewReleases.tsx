@@ -41,7 +41,7 @@ import { MenuChoices, type MenuChoice } from "@/overlay/MenuChoices";
 import { openYtAlbumActions } from "@/ytmusic/YtAlbumActions";
 import { hideRelease } from "./followReleases";
 import { playNewReleases } from "./playNewReleases";
-import { releaseLibraryAlbum } from "./releaseLibraryAlbum";
+import { withReleaseLibraryAlbum } from "./releaseLibraryAlbum";
 import { useHomeFollow } from "./useHomeFollow";
 import { followReleaseItem } from "@/playback/mixedItems";
 import { type HomeSelection, useHomeTiles } from "@/selection/useHomeSelection";
@@ -180,48 +180,49 @@ function ReleaseTile({
       }
     });
   const menu = () =>
-    run(async () => {
-      const owned = await releaseLibraryAlbum(release, follow.name);
-      if (owned !== null) {
-        openAlbumActions(owned, {
-          extraEntries: entries,
-          onSelect: selection.enabled ? select : undefined,
-        });
-        return;
-      }
-      if (release.browseId !== null && followedArtistsEnabled() && ytMusicEnabled())
-        openYtAlbumActions(
-          { ...head, browseId: release.browseId },
-          { releaseEntries: entries, onSelect: selection.enabled ? select : undefined },
-        );
-      else
-        openOverlay({
-          label: release.title,
-          render: (close) => (
-            <MenuChoices
-              cards={[]}
-              entries={[
-                ...entries,
-                ...(selection.enabled
-                  ? [
-                      {
-                        action: "select" as const,
-                        label: strings.itemActions.labels.select,
-                        onPress: select,
-                      },
-                    ]
-                  : []),
-              ].map((e) => ({
-                ...e,
-                onPress: () => {
-                  close();
-                  e.onPress();
-                },
-              }))}
-            />
-          ),
-        });
-    });
+    run(() =>
+      withReleaseLibraryAlbum(release, follow.name, (owned) => {
+        if (owned !== null) {
+          openAlbumActions(owned, {
+            extraEntries: entries,
+            onSelect: selection.enabled ? select : undefined,
+          });
+          return;
+        }
+        if (release.browseId !== null && followedArtistsEnabled() && ytMusicEnabled())
+          openYtAlbumActions(
+            { ...head, browseId: release.browseId },
+            { releaseEntries: entries, onSelect: selection.enabled ? select : undefined },
+          );
+        else
+          openOverlay({
+            label: release.title,
+            render: (close) => (
+              <MenuChoices
+                cards={[]}
+                entries={[
+                  ...entries,
+                  ...(selection.enabled
+                    ? [
+                        {
+                          action: "select" as const,
+                          label: strings.itemActions.labels.select,
+                          onPress: select,
+                        },
+                      ]
+                    : []),
+                ].map((e) => ({
+                  ...e,
+                  onPress: () => {
+                    close();
+                    e.onPress();
+                  },
+                }))}
+              />
+            ),
+          });
+      }),
+    );
   const tag =
     release.type === "ep" ? copy.ep : release.type === "single" ? copy.single : copy.album;
   const [now] = useState(() => Date.now());

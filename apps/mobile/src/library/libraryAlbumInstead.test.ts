@@ -8,7 +8,7 @@ import { loadWithStubs, stubModule } from "../perf/renderHarness.ts";
 // A YouTube Music album's page gives way to the Library's album once its read names it (#2579).
 
 const hounds = { id: 12, title: "Hounds of Love", albumArtistIds: [3] };
-const compilation = { id: 13, title: "Now 50", albumArtistIds: [4] };
+const compilation = { id: 13, title: "Now 50", albumArtistIds: [4], year: 2001, trackCount: 40 };
 const rows = {
   songs: [],
   genres: [],
@@ -29,7 +29,7 @@ const [{ useLibraryAlbumInstead }] = await loadWithStubs<
   ),
   "@/library/readNamedRows": stubModule("export const readNamedRows = async () => null;"),
   "@/library/routes": stubModule(`
-    export const openAlbum = () => {}, openArtist = () => {};
+    export const openAlbum = () => {}, openArtist = () => {}, currentPath = () => "/";
     export const replaceWithAlbum = (...args) => void globalThis.__albumInstead.replaced.push(args);
   `),
   "@/settings/ytMusic": stubModule("export const ytMusicEnabled = () => true;"),
@@ -59,7 +59,8 @@ const page = async () => {
     leave: () => act(async () => tree?.unmount()),
   };
 };
-const read = { title: "Hounds of Love (2018 Remaster)", artists: ["Kate Bush"] };
+const facts = { year: null, songCount: 12 };
+const read = { ...facts, title: "Hounds of Love (2018 Remaster)", artists: ["Kate Bush"] };
 
 test("a page read as an album the Library has is replaced by the Library's, once", async () => {
   const album = await page();
@@ -72,13 +73,20 @@ test("a page read as an album the Library has is replaced by the Library's, once
 
 test("a compilation's page is replaced by the Library's compilation", async () => {
   const album = await page();
-  await album.show({ title: "Now 50", artists: ["Various Artists"] });
+  await album.show({ ...facts, title: "Now 50", artists: ["Various Artists"], year: 2001 });
   assert.deepEqual(app.replaced, [[13, compilation, { integrated: true }]]);
+});
+
+test("a namesake compilation, and a re-recording of the Library's album, stay", async () => {
+  const album = await page();
+  await album.show({ ...facts, title: "Now 50", artists: ["Various Artists"], year: 2014 });
+  await album.show({ ...read, title: "Hounds of Love (Kate's Version)" });
+  assert.deepEqual(app.replaced, []);
 });
 
 test("another artist's album of the same title stays", async () => {
   const album = await page();
-  await album.show({ title: "Hounds of Love", artists: ["The Futureheads"] });
+  await album.show({ ...facts, title: "Hounds of Love", artists: ["The Futureheads"] });
   assert.deepEqual(app.replaced, []);
 });
 

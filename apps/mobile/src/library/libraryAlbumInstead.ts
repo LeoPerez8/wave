@@ -13,22 +13,30 @@ import { ytMusicEnabled } from "@/settings/ytMusic";
  * another screen is moved, and coming Back to it leads to the Library's.
  */
 export const useLibraryAlbumInstead = (
-  release: { readonly title: string; readonly artists: readonly string[] } | null,
+  release: {
+    readonly title: string;
+    readonly artists: readonly string[];
+    readonly year: number | null;
+    readonly songCount: number;
+  } | null,
   inFront: boolean,
 ): void => {
   const title = release?.title;
   const artists = release?.artists;
+  const year = release?.year;
+  const songCount = release?.songCount;
   const [album, setAlbum] = useState<AlbumRow | null>(null);
   useEffect(() => {
     if (title === undefined || artists === undefined) return;
     let open = true;
-    void withPageDestination({ kind: "album", title, artists, browseId: null }, (destination) => {
+    const tap = { kind: "album", title, artists, year, songCount, browseId: null } as const;
+    void withPageDestination(tap, (destination) => {
       if (open && destination?.kind === "album") setAlbum(destination.album);
     });
     return () => {
       open = false;
     };
-  }, [title, artists]);
+  }, [title, artists, year, songCount]);
   useEffect(() => {
     if (inFront && album !== null)
       replaceWithAlbum(album.id, album, { integrated: ytMusicEnabled() });
