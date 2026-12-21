@@ -1,23 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { albumAskAgainWhenBack, albumRowsInPlace } from "./albumOpening.ts";
-
-const localRow = (id: number) => ({ source: "library" as const, track: { id }, number: id });
-const streamRow = (videoId: string) => ({
-  source: "stream" as const,
-  song: { videoId },
-  number: 1,
-});
-
-test("an online answer and a download leave the rows already shown in place", () => {
-  const shown = [localRow(2), localRow(3)];
-  const joined = albumRowsInPlace(shown, [streamRow("first"), localRow(3), localRow(2)]);
-  assert.deepEqual(joined, [localRow(2), localRow(3), streamRow("first")]);
-  assert.deepEqual(
-    albumRowsInPlace(joined, [localRow(1), localRow(2), localRow(3)], () => ({ id: 1 })),
-    [localRow(2), localRow(3), localRow(1)],
-  );
-});
+import { albumAskAgainWhenBack } from "./albumOpening.ts";
 
 test("an integrated album reads only its own rows and starts no YouTube ask before local content", async () => {
   const { createFastAgainFixture } = await import("@wave/client/testing/fastAgainFixture");
@@ -113,10 +96,10 @@ test("a real-store album stays usable while its deferred YouTube release never a
     answer(songs);
     const joined = opening.answer(local, await pending);
     assert.deepEqual(
-      joined.slice(0, 10).map((row) => (row.source === "library" ? row.track.id : null)),
+      joined.slice(1).map((row) => (row.source === "library" ? row.track.id : null)),
       local.detail.tracks.map((track) => track.id),
     );
-    assert.equal(joined[10]?.source, "stream");
+    assert.equal(joined[0]?.source, "stream");
     assert.equal(joined.length, 11);
   } finally {
     fixture.close();

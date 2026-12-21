@@ -1,6 +1,5 @@
 import {
   ytAlbumSongs,
-  type YtAlbumEntry,
   type LibraryAlbumKey,
   type YtArtistAlbum,
   type YtLibraryAlbumView,
@@ -12,7 +11,6 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "
 
 import type { SongRow } from "@wave/client";
 import { useScreenSettled } from "@/lib/screenTiming";
-import { useVisitState } from "@/lib/useVisitState";
 import { online, subscribeConnectivity } from "@/native/waveNative";
 import type { NativeYtSong } from "@/native/waveYtMusic";
 import { useYtOnlineAllowed, ytOnlineAllowedNow } from "@/settings/ytMobileData";
@@ -105,15 +103,7 @@ export const useYtAlbumSection = (
   };
   const work = albumOpening(state, context);
   const find = useLoadedLibraryFinder(work.finder);
-  const [held, hold] = useVisitState<readonly YtAlbumEntry<NativeYtSong, SongRow>[] | null>(
-    null,
-    `${artistId}/${album.title}`,
-  );
-  const view = albumOpening(state, context, find, held).view;
-  const entries = view?.tracks ?? null;
-  useEffect(() => {
-    if (entries !== null && entries !== held) hold(entries);
-  }, [entries, held, hold]);
+  const view = albumOpening(state, context, find).view;
 
   // The artist is asked for on its own once a visit.
   const askedOnItsOwn = useRef(false);
