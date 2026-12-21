@@ -89,7 +89,6 @@ const names = [
   "Adicionar",
   "Continuar com o Google",
   "Editar Início",
-  "Baixar na melhor qualidade",
   "Tentar novamente",
   "Adicionar à playlist",
   "Aleatório",

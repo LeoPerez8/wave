@@ -72,8 +72,7 @@ export const onSyncedSettingChange = (listener: (key: string) => void): void => 
 /**
  * Tells `onSyncedSettingChange`'s listener the owner chose the synced setting
  * [key]'s value again here, unchanged: for a setting whose value also lives
- * elsewhere, so the choice still beats an older one from another phone
- * (Download in best quality, whose synced copy a phone from before it never set).
+ * elsewhere, so the choice still beats an older one from another phone.
  */
 export const stampSyncedSetting = (key: string): void => syncedChange?.(key);
 
