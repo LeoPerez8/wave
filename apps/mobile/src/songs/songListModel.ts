@@ -40,12 +40,27 @@ export const songRowPresentation = (
   key?: string,
 ) => {
   const view = songRowView(source, state);
+  const credit =
+    "song" in source
+      ? source.song
+      : source.kind === "queue"
+        ? source.track
+        : source.kind === "history"
+          ? source
+          : undefined;
   const queueRow = view.recycleType === "queueSong" || view.recycleType === "queueHistory";
   const fadedCover = view.recycleType === "queueHistory";
   return {
     rowKey: key ?? view.key,
     recycleType: view.recycleType,
     title: view.title,
+    coverArtist: credit && ("artist" in credit ? credit.artist : credit.artists.join(", ")),
+    coverAlbum:
+      credit && "album" in credit && typeof credit.album === "string" ? credit.album : undefined,
+    coverVideo:
+      credit && "videoId" in credit && typeof credit.videoId === "string"
+        ? credit.videoId
+        : undefined,
     secondLine: view.secondLine,
     oneLine: view.oneLine,
     trailingText: view.trailingText,

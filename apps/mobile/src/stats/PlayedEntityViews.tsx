@@ -160,6 +160,7 @@ export function PlayedAlbumRow({
   const selecting = selection?.selecting ?? false;
   return (
     <ArtworkRow
+      albumArtist={album.albumArtist}
       title={album.title}
       detail={`${album.albumArtist} · ${detail}`}
       artworkUri={row.artworkUri}

@@ -1,12 +1,13 @@
 import { useLocalisation } from "@/localisation/localisation";
 import { RADIUS, recapCardFileName, recapStoryBackground } from "@wave/core";
 import { StatusBar } from "expo-status-bar";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { PixelRatio, View } from "react-native";
 
 import { CELL } from "@/catalog/grid";
 import { addScreenBackHandler } from "@/overlay/back";
-import { ImageCaptureContext, type ImageCapture } from "@/share/imageCapture";
+import { useCoverCapture } from "@/share/useCoverCapture";
+import { ImageCaptureContext } from "@/share/imageCapture";
 import { ShareDestinations } from "@/share/ShareDestinations";
 import { SharePreviewFrame } from "@/share/SharePreviewFrame";
 import type { ImageSource } from "@/share/shareImage";
@@ -39,14 +40,8 @@ export function RecapSharePreview({
 }) {
   const { strings } = useLocalisation();
   const image: ImageSource = useRef(null);
-  // The slide's images report in: the image waits for every one of them.
-  const [pending, setPending] = useState(0);
-  // Laid out after its images have registered: until then, none pending means none known yet.
+  const { context: capture, prepare } = useCoverCapture();
   const [laidOut, setLaidOut] = useState(false);
-  const capture = useMemo<ImageCapture>(
-    () => ({ add: () => setPending((n) => n + 1), settle: () => setPending((n) => n - 1) }),
-    [],
-  );
 
   useEffect(
     () =>
@@ -59,6 +54,7 @@ export function RecapSharePreview({
 
   const share = useImageShare({
     source: image,
+    prepare,
     fileName: () => recapCardFileName(title, new Date()),
     what: "the Recap slide",
     sheetTitle: strings.share.shareRecap,
@@ -94,7 +90,7 @@ export function RecapSharePreview({
                 transform: [{ scale: fitted / exportWidth }],
               }}
             >
-              <ImageCaptureContext.Provider value={capture}>
+              <ImageCaptureContext.Provider key={capture.lead.retry} value={capture}>
                 <View
                   ref={image}
                   collapsable={false}
@@ -114,7 +110,7 @@ export function RecapSharePreview({
       <View style={{ opacity: share.known ? 1 : 0, marginTop: CELL * 3 }}>
         <ShareDestinations
           destinations={share.destinations}
-          disabled={share.disabled || !laidOut || pending > 0}
+          disabled={share.disabled || !laidOut}
         />
       </View>
     </SharePreviewFrame>

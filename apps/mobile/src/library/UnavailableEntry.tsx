@@ -110,6 +110,7 @@ function UnavailableEntryMenu({
       <CardHeading>
         <View className="opacity-45">
           <Artwork
+            identity={{ title: song.title, artist: song.artists.join(", "), album: song.album }}
             uri={ytMusic ? (song.artworkUrl ?? undefined) : undefined}
             size={CELL * 5}
             radius={RADIUS.row}

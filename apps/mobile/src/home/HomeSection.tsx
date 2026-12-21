@@ -717,6 +717,7 @@ function LibraryTile({
     <SongCard
       title={song.title}
       artist={song.artist}
+      identity={song}
       artworkUri={artworkUri(song, "medium")}
       size={size}
       label={strings.discover.startMagicQueue(song.title, song.artist, song.album)}
@@ -814,6 +815,12 @@ function OrbitTile({
     <SongCard
       title={title}
       artist={artist}
+      identity={{
+        title,
+        artist,
+        album,
+        videoId: seed.source === "library" ? undefined : seed.song.videoId,
+      }}
       artworkUri={
         seed.source === "library"
           ? artworkUri(seed.song, "medium")

@@ -316,6 +316,16 @@ export function RecentlyPlayedShelf({
                 <SongCard
                   title={song.title}
                   artist={songArtist(song)}
+                  identity={
+                    streamed(song)
+                      ? {
+                          title: song.title,
+                          artist: songArtist(song),
+                          videoId: song.videoId,
+                          album: song.album,
+                        }
+                      : song
+                  }
                   artworkUri={songCover(song)}
                   size={COVER_ROW_TILE}
                   checked={checked(item)}
