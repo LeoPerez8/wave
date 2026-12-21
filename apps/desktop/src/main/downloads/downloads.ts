@@ -31,7 +31,6 @@ import {
   missingSongTrackId,
   missingSongsDownload,
   NO_DOWNLOAD_RUN,
-  soulseekRecording,
   STAR_ASKED_SETTING,
   starOnlyDownloadsToCancel,
   SYNCED_STARS_SETTING,
@@ -72,7 +71,7 @@ import type {
   MissingSongsView,
   YtListDownloadView,
 } from "../../shared/downloads.ts";
-import type { KotlinDownloadMethod, KotlinMethods, SoulseekSession } from "../kotlin/protocol.ts";
+import type { KotlinDownloadMethod, KotlinMethods } from "../kotlin/protocol.ts";
 import type { DownloadClaim } from "./decisions.ts";
 
 /** A journal call; rejects with an error carrying the JVM's `code`. */
@@ -181,9 +180,6 @@ export interface DownloadsShape {
   readonly clearFailed: () => Promise<void>;
   /** Pauses the journal offline and goes on once back. */
   readonly setOnline: (online: boolean) => Promise<void>;
-  /** Download in best quality: Soulseek's session is on. */
-  readonly bestQuality: () => Promise<boolean>;
-  readonly setBestQuality: (on: boolean) => Promise<boolean>;
   readonly dispose: () => void;
 }
 
@@ -199,7 +195,6 @@ type Job = YtDownloadJournalJob<YtSong>;
 
 interface JobRequest {
   readonly song: YtSong;
-  readonly recording: object;
   readonly equivalentId: string | null;
   readonly source: DownloadSource | null;
   readonly origin: DownloadOrigin | null;
@@ -241,38 +236,34 @@ export const createDownloads = (deps: DownloadsDeps): DownloadsShape => {
   let started = false;
   let poll: ReturnType<typeof setInterval> | undefined;
   let disposed = false;
+  const answerClaim = async (claim: DownloadClaim) => {
+    const { id, generation, token, decision } = claim;
+    const lease = { id, generation, token };
+    const renewing = setInterval(() => {
+      deps.call("downloads.renew", lease).catch(() => {});
+    }, renewMs);
+    let payload: object;
+    try {
+      payload = await deps.answer(claim);
+    } finally {
+      clearInterval(renewing);
+    }
+    await deps.call("downloads.submit", { ...lease, decision, payload });
+  };
+
   const answering = new Set<string>();
 
   /** Claims and answers [id]'s decision, renewing its lease meanwhile; a lost lease is offered again. */
   const answerJob = async (id: string): Promise<void> => {
     if (answering.has(id)) return;
     answering.add(id);
-    let renewing: ReturnType<typeof setInterval> | undefined;
     try {
       const claim = (await deps.call("downloads.claim", { id })) as DownloadClaim | null;
       if (claim === null || typeof claim !== "object") return;
-      renewing = setInterval(() => {
-        deps
-          .call("downloads.renew", {
-            id: claim.id,
-            generation: claim.generation,
-            token: claim.token,
-          })
-          .catch(() => {});
-      }, renewMs);
-      const payload = await deps.answer(claim);
-      clearInterval(renewing);
-      await deps.call("downloads.submit", {
-        id: claim.id,
-        generation: claim.generation,
-        token: claim.token,
-        decision: claim.decision,
-        payload,
-      });
+      await answerClaim(claim);
     } catch {
       // The JVM went away mid-answer: its lease expires and the decision is offered again.
     } finally {
-      clearInterval(renewing);
       answering.delete(id);
     }
   };
@@ -333,29 +324,15 @@ export const createDownloads = (deps: DownloadsDeps): DownloadsShape => {
     return refreshing;
   };
 
-  const session = async (): Promise<SoulseekSession> => {
-    try {
-      return await deps.call("soulseek.session", {});
-    } catch {
-      return { status: "off", username: null };
-    }
-  };
-  const sourceFor = (current: SoulseekSession, video = false) =>
-    downloadSource({
-      ytMusicOn: deps.ytMusicOn(),
-      bestQuality: current.status !== "off",
-      video,
-    });
+  const sourceFor = () => downloadSource({ ytMusicOn: deps.ytMusicOn() });
 
   const missingSongRequest = (
     job: MissingSongJob,
-    current: SoulseekSession,
     origin: DownloadOrigin | null = null,
   ): JobRequest => ({
     song: journalSong(job),
-    recording: soulseekRecording(job),
     equivalentId: null,
-    source: sourceFor(current, job.missing.videoId !== null),
+    source: sourceFor(),
     origin,
   });
 
@@ -565,7 +542,6 @@ export const createDownloads = (deps: DownloadsDeps): DownloadsShape => {
   /** Asks again for the failed songs [ids], or every failed song. */
   const retryFailed = async (ids?: readonly string[]) => {
     const failed = failedJobs().filter((job) => ids === undefined || ids.includes(job.id));
-    const current = await session();
     const trackIds = failed.flatMap((job) => {
       const trackId = missingSongTrackId(job.id);
       return trackId === null ? [] : [trackId];
@@ -576,16 +552,15 @@ export const createDownloads = (deps: DownloadsDeps): DownloadsShape => {
         return [
           {
             song: job.song,
-            recording: soulseekRecording(job.song),
             equivalentId: null,
-            source: sourceFor(current),
+            source: sourceFor(),
             // Asked with no origin, the job keeps the one it was first asked from.
             origin: null,
           },
         ];
       // A missing song filled in since stays as it is.
       const found = missing.get(job.id);
-      return found === undefined ? [] : [missingSongRequest(found, current)];
+      return found === undefined ? [] : [missingSongRequest(found)];
     });
     await enqueue(asked);
   };
@@ -679,21 +654,18 @@ export const createDownloads = (deps: DownloadsDeps): DownloadsShape => {
           await refresh();
           return;
         }
-        const current = await session();
         const asked = action === "download" ? download.toDownload : download.toRetry;
         await enqueue(
           asked.map(({ song, sharedJob }) => ({
             song,
-            recording: soulseekRecording(song),
             equivalentId: sharedJob,
-            source: sourceFor(current),
+            source: sourceFor(),
             origin,
           })),
         );
       }),
     yt: (videoIds, by) =>
       queued(async () => {
-        const current = await session();
         const asked = videoIds.flatMap((videoId): JobRequest[] => {
           const song = deps.ytSong(videoId);
           return song === undefined
@@ -701,9 +673,8 @@ export const createDownloads = (deps: DownloadsDeps): DownloadsShape => {
             : [
                 {
                   song,
-                  recording: soulseekRecording(song),
                   equivalentId: ytDownloadSharedJob(followed, song),
-                  source: sourceFor(current),
+                  source: sourceFor(),
                   origin: null,
                 },
               ];
@@ -712,9 +683,8 @@ export const createDownloads = (deps: DownloadsDeps): DownloadsShape => {
       }),
     missing: (trackIds, by) =>
       queued(async () => {
-        const current = await session();
         await enqueue(
-          missingJobs(trackIds).map((job) => missingSongRequest(job, current)),
+          missingJobs(trackIds).map((job) => missingSongRequest(job)),
           by !== "playlist",
         );
       }),
@@ -730,9 +700,8 @@ export const createDownloads = (deps: DownloadsDeps): DownloadsShape => {
           await refresh();
           return;
         }
-        const current = await session();
         const songs = action === "downloadAll" ? download.toDownload : download.toRetry;
-        await enqueue(songs.map((job) => missingSongRequest(job, current, origin)));
+        await enqueue(songs.map((job) => missingSongRequest(job, origin)));
       }),
     retry: (ids) => queued(() => retryFailed(ids)),
     cancel: (ids) =>
@@ -749,9 +718,6 @@ export const createDownloads = (deps: DownloadsDeps): DownloadsShape => {
       await setOnline(isOnline);
       if (isOnline) await refresh();
     },
-    bestQuality: async () => (await session()).status !== "off",
-    setBestQuality: async (on) =>
-      (await deps.call(on ? "soulseek.turnOn" : "soulseek.turnOff", {})).status !== "off",
     dispose: () => {
       disposed = true;
       clearInterval(poll);

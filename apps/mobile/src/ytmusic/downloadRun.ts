@@ -15,7 +15,7 @@ import {
 import { Storage } from "expo-sqlite/kv-store";
 import { useEffect, useState } from "react";
 
-import { WaveSoulseek } from "@/native/waveSoulseek";
+import { WaveDownloads } from "@/native/waveDownloads";
 
 import { downloadsPausedByOwner, journal, queuedCountsNow } from "./downloadJournal";
 import { onYoutubePauseChanged, youtubePausedUntil } from "./youtubeThrottle";
@@ -80,7 +80,7 @@ const showRun = () => {
   const key = JSON.stringify(notice);
   if (key === runNoticeShown) return;
   runNoticeShown = key;
-  WaveSoulseek.showDownloadRun(notice);
+  WaveDownloads.showDownloadRun(notice);
 };
 
 /** Settings › Downloads' run panel: the run's counts, overall and per group, and its time left. */

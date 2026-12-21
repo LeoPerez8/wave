@@ -1,6 +1,5 @@
 # Wave's sync service. No secret or account-specific value lives here:
-# TURSO_DATABASE_URL, TURSO_AUTH_TOKEN, GOOGLE_CLIENT_ID, SOULSEEK_KEY (and any later
-# SOULSEEK_KEY_<n>), GENIUS_ACCESS_TOKEN, TICKETMASTER_API_KEY, the optional ALLOWED_EMAILS and
+# TURSO_DATABASE_URL, TURSO_AUTH_TOKEN, GOOGLE_CLIENT_ID, GENIUS_ACCESS_TOKEN, TICKETMASTER_API_KEY, the optional ALLOWED_EMAILS and
 # the usage watch's optional CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_ANALYTICS_TOKEN (src/usage.ts)
 # are set with `wrangler secret put` (or `.dev.vars` locally).
 name = "wave-sync"

@@ -69,23 +69,19 @@ describe("the native download journal, as rows show it", () => {
     assert.deepEqual(shown([job("b")], "b"), { kind: "queued" });
   });
 
-  test("a download finds the recording, waits in a peer's queue, arrives, then is checked", () => {
+  test("a download waits for a stream, arrives, then is checked", () => {
     assert.deepEqual(shown([job("a", { phase: "preparing" })], "a"), {
       kind: "downloading",
       received: 0,
       total: null,
-      phase: "searching",
+      phase: "queued",
     });
     assert.deepEqual(shown([job("a", { phase: "prepared" })], "a"), {
       kind: "downloading",
       received: 0,
       total: null,
-      phase: "connecting",
+      phase: "queued",
     });
-    assert.deepEqual(
-      shown([job("a", { phase: "transferring", received: 0, total: 0, queuePosition: 4 })], "a"),
-      { kind: "downloading", received: 0, total: null, phase: "queued" },
-    );
     assert.deepEqual(
       shown([job("a", { phase: "transferring", received: 2_500, total: 10_000 })], "a"),
       { kind: "downloading", received: 2_500, total: 10_000, phase: "transferring" },
@@ -193,23 +189,23 @@ describe("a YT Music song's download, as its row and menu show it", () => {
     );
   });
 
-  test("with YT Music and Download in best quality off, the row says what to turn on, and keeps Retry", () => {
+  test("with YT Music off, the row says what to turn on and keeps Retry", () => {
     const status = { kind: "failed", reason: "noSource" } as const;
-    assert.equal(
-      ytDownloadLine(status),
-      "Turn on YT Music or Download in best quality in Settings",
-    );
+    assert.equal(ytDownloadLine(status), "Turn on YT Music in Settings");
     assert.deepEqual(actions(status), ["retryDownload"]);
   });
 
-  test("Soulseek's own failures read as before; an unreachable server isn't called offline", () => {
-    assert.equal(line("unavailable"), "This recording is unavailable in 320 kbps");
-    // Soulseek turned off, or an account it rejected (which turns it off): the switch makes a new one.
-    assert.equal(line("account"), "Turn on Download in best quality in Settings");
-    assert.equal(line("accountRejected"), "Turn on Download in best quality in Settings");
-    assert.equal(line("timedOut"), "Download failed");
-    assert.equal(line("unreachable"), "Download failed: Soulseek can't be reached");
-    assert.deepEqual(actions({ kind: "failed", reason: "unreachable" }), ["retryDownload"]);
+  test("legacy failures stay retryable without directing the listener to a retired setting", () => {
+    for (const reason of [
+      "account",
+      "accountRejected",
+      "unreachable",
+      "unavailable",
+      "timedOut",
+    ] as const) {
+      assert.equal(line(reason), "Download failed");
+      assert.deepEqual(actions({ kind: "failed", reason }), ["retryDownload"]);
+    }
   });
 
   test("a song YouTube Music won't serve says so, and keeps Retry", () => {

@@ -1,40 +1,31 @@
-package expo.modules.wavenative.soulseek
+package expo.modules.wavenative.download
 
 import android.content.Context
-import expo.modules.kotlin.exception.CodedException
 import expo.modules.kotlin.exception.Exceptions
 import expo.modules.kotlin.functions.Coroutine
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
-import expo.modules.wavenative.account.WaveAccountException
-import expo.modules.wavenative.download.AndroidDownloads
-import expo.modules.wavenative.download.DownloadRunNotice
-import expo.modules.wavenative.download.DurableDownloads
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONTokener
 
-/** The Soulseek session and search, and the bridge to the native download journal (`AndroidDownloads`). */
-class SoulseekModule : Module() {
+class DownloadsModule : Module() {
   private val context: Context get() = appContext.reactContext ?: throw Exceptions.ReactContextLost()
-  private val owner: AndroidSoulseek get() = AndroidSoulseek.get(context)
   private val downloads: AndroidDownloads get() = AndroidDownloads.get(context)
   private var detachDownloads: (() -> Unit)? = null
 
   override fun definition() = ModuleDefinition {
-    Name("WaveSoulseek")
-    Events("onSessionChanged", "onJobsChanged")
+    Name("WaveDownloads")
+    Events("onJobsChanged")
     OnCreate { detachDownloads = downloads.subscribe { sendEvent("onJobsChanged", emptyMap<String, Any>()) } }
     OnDestroy { detachDownloads?.invoke(); detachDownloads = null }
 
-    // [source] is Core's `downloadSource`: "soulseek", "youtube", or null when there's none.
     // [origin] is Core's `DownloadOrigin` (the playlist, album or mix that asked), null for a song on its own.
-    AsyncFunction("enqueueJob") Coroutine { song: Map<String, Any?>, recording: Map<String, Any?>, equivalentId: String?, source: String?, origin: Map<String, Any?>? ->
+    AsyncFunction("enqueueJob") Coroutine { song: Map<String, Any?>, equivalentId: String?, source: String?, origin: Map<String, Any?>? ->
       withContext(Dispatchers.IO) {
-        val id = downloads.jobs.enqueue(song, equivalentId, recording, source, origin)
+        val id = downloads.jobs.enqueue(song, equivalentId, source = source, origin = origin)
         downloads.changed(); downloads.requestService(); id
       }
     }
@@ -47,7 +38,6 @@ class SoulseekModule : Module() {
           DurableDownloads.Request(
             song = request["song"] as Map<String, Any?>,
             equivalentId = request["equivalentId"] as String?,
-            recording = request["recording"] as? Map<String, Any?> ?: emptyMap(),
             source = request["source"] as String?,
             origin = request["origin"] as Map<String, Any?>?,
             // The owner asked (Core's `requestRunsWhilePaused`): it downloads while downloads are paused.
@@ -77,7 +67,7 @@ class SoulseekModule : Module() {
       withContext(Dispatchers.IO) { downloads.jobs.renew(id, generation.toLong(), token) }
     }
     // The payload comes as JSON: Expo can't convert a null inside a nested object (a tag or a
-    // candidate's duration), and the answer would never reach the journal.
+    // song's duration), and the answer would never reach the journal.
     AsyncFunction("submitDecision") Coroutine { id: String, generation: Double, token: String, decision: String, payload: String ->
       withContext(Dispatchers.IO) {
         @Suppress("UNCHECKED_CAST")
@@ -111,33 +101,8 @@ class SoulseekModule : Module() {
     Function("pausedDownloadGroups") { downloads.jobs.pausedGroups().toList() }
     // Download only on Wi-Fi (#1502): the synced switch, kept in the journal for the service.
     AsyncFunction("setDownloadWifiOnly") Coroutine { on: Boolean -> withContext(Dispatchers.IO) { downloads.setWifiOnly(on) } }
-    // A song played while its download may wait for Wi-Fi: it downloads now, unless it's best quality.
     // Settings › Downloads' drag: the waiting jobs [ids] start in this order (Core's `moveQueuedJobs`).
     AsyncFunction("moveQueuedJobs") Coroutine { ids: List<String> -> withContext(Dispatchers.IO) { downloads.jobs.moveQueued(ids); downloads.changed() } }
-
-    AsyncFunction("session") Coroutine { -> coded { withContext(Dispatchers.IO) { owner.client.session() } } }
-    // Download in best quality. The account it makes or reuses never leaves native code.
-    AsyncFunction("turnOn") Coroutine { ->
-      val session = coded { withContext(Dispatchers.IO) { owner.client.turnOn() } }
-      sendEvent("onSessionChanged", session)
-      session
-    }
-    AsyncFunction("turnOff") Coroutine { ->
-      val session = coded { withContext(Dispatchers.IO) { owner.client.turnOff() } }
-      sendEvent("onSessionChanged", session)
-      session
-    }
-    // At sign-in and each pull while signed in: the phone follows the Wave account's Soulseek
-    // account, or sends its own up. JS gets the session's status and username, never a password.
-    AsyncFunction("followWaveAccount") Coroutine { ->
-      val session = coded { withContext(Dispatchers.IO) { owner.client.followWaveAccount() } }
-      sendEvent("onSessionChanged", session)
-      session
-    }
-    AsyncFunction("search") Coroutine { query: String ->
-      coded { withContext(Dispatchers.IO) { owner.client.search(query).map { it.toMap() } } }
-    }
-    // The process-owned client and durable downloads can outlive an Expo module.
   }
 
   /** JSON as Expo hands JS values over: maps, lists, strings, booleans, numbers as Double and nulls. */
@@ -148,9 +113,4 @@ class SoulseekModule : Module() {
     JSONObject.NULL -> null
     else -> value
   }
-
-  private suspend fun <T> coded(block: suspend () -> T): T = try { block() }
-  catch (e: SoulseekException) { throw CodedException(e.failure.code, e.failure.notice, e) }
-  catch (e: WaveAccountException) { throw CodedException(e.failure.code, e.failure.notice, null) }
-  catch (e: CancellationException) { throw CodedException(SoulseekFailure.CANCELLED.code, SoulseekFailure.CANCELLED.notice, e) }
 }

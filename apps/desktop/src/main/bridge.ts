@@ -690,11 +690,6 @@ const createHandlers = (
     "downloads.clearFailed": () => downloadsCall((d) => d.clearFailed()),
     "downloads.folder": () => downloadsCall((d) => d.folder()),
     "downloads.pickFolder": () => downloadsCall((d) => d.pickFolder()),
-    "downloads.bestQuality": () => downloadsCall((d) => d.bestQuality()),
-    "downloads.setBestQuality": ([on]) =>
-      typeof on === "boolean"
-        ? downloadsCall((d) => d.setBestQuality(on))
-        : refuse("downloads.setBestQuality", "invalid setting"),
     "account.view": () => accountCall((a) => a.view()),
     "account.signIn": () => accountCall((a) => a.signIn()),
     "account.cancelSignIn": () => accountCall((a) => a.cancelSignIn()),

@@ -11,7 +11,7 @@ import { useCallback, useSyncExternalStore } from "react";
 
 import { useStoreSelector } from "@/lib/storeSelector";
 import { useLocalisation } from "@/localisation/localisation";
-import type { NativeDownloadJob } from "@/native/waveSoulseek";
+import type { NativeDownloadJob } from "@/native/waveDownloads";
 import type { NativeYtSong } from "@/native/waveYtMusic";
 
 import { journal, ownerPause } from "./downloadJournal";

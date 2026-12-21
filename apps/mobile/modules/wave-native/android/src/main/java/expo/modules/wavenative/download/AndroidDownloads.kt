@@ -18,10 +18,6 @@ import expo.modules.wavenative.player.JsRuntime
 import expo.modules.wavenative.scan.LibraryScanner
 import expo.modules.wavenative.scan.artworkToMap
 import expo.modules.wavenative.scan.trackToMap
-import expo.modules.wavenative.soulseek.AndroidSoulseek
-import expo.modules.wavenative.soulseek.SoulseekCandidate
-import expo.modules.wavenative.soulseek.SoulseekException
-import expo.modules.wavenative.soulseek.SoulseekFailure
 import expo.modules.wavenative.tags.AudioTagReader
 import expo.modules.wavenative.tags.DownloadTagWriter
 import expo.modules.wavenative.tags.DownloadTags
@@ -46,6 +42,8 @@ import java.util.concurrent.TimeUnit
 
 /** Application-context owner, independent of Expo module and Activity lifetimes. */
 class AndroidDownloads private constructor(private val context: Context) {
+  init { RetiredDownloadIdentity.clean(context) }
+
   /** Writes the journal's changes that wait for their second (#452), off the main thread and whether or not the service runs. */
   private val journalWriter = Executors.newSingleThreadScheduledExecutor(BackgroundThreads("Wave download journal", daemon = true, lower = ThreadPriority::lower))
   // Each failure's cause also goes to the app log, so a device run shows why a download stopped;
@@ -58,7 +56,6 @@ class AndroidDownloads private constructor(private val context: Context) {
     budgetRunning = false,
     later = { delay, run -> journalWriter.schedule(run, delay, TimeUnit.MILLISECONDS) },
   )
-  private val soulseek = AndroidSoulseek.get(context)
   private val main = Handler(Looper.getMainLooper())
   private var worker: ScheduledExecutorService? = null
   private var steps: ExecutorService? = null
@@ -70,13 +67,11 @@ class AndroidDownloads private constructor(private val context: Context) {
   private val ytAudio by lazy { YtAudioDownload(ytStreams) }
   /** Where cancelling a job reaches its YouTube attempt: resolving, pausing or reading. */
   private val ytAttempts = TransferThreads()
-  /** Each transfer goes to the source of the job's current candidate: a Soulseek peer or YouTube. */
   val transport = object : DurableTransfer {
     // A YouTube transfer also stops as soon as the journal no longer wants it (`transferWanted`).
-    override fun cancel(id: String) { soulseek.client.cancel(id); ytAttempts.cancel(id) }
+    override fun cancel(id: String) { ytAttempts.cancel(id) }
     override fun receive(id: String, candidate: Map<String, Any?>, source: File, durationMs: Long, progress: (Long, Long, Long?) -> Unit): Map<String, Any?> =
-      if (candidate["source"] == DurableDownloads.YOUTUBE) fromYoutube(id, candidate, source, progress)
-      else fromSoulseek(id, candidate, source, durationMs, progress)
+      fromYoutube(id, candidate, source, progress)
   }
 
   /**
@@ -119,7 +114,6 @@ class AndroidDownloads private constructor(private val context: Context) {
       val reason = when {
         // Offline stays retryable, whatever YouTube's last answer was.
         failure == YtStreamFailure.OFFLINE || !ytStreams.online() -> "offline"
-        // YT Music was turned off: with Download in best quality off too, there's no source left.
         failure == YtStreamFailure.DISABLED -> "noSource"
         // Refused without a clear reason, as when YouTube limits downloads: tried again (YtRefusal).
         failure == YtStreamFailure.UNAVAILABLE && YtStreamResolver.refused(error) -> "ytRefused"
@@ -144,33 +138,6 @@ class AndroidDownloads private constructor(private val context: Context) {
     }
   }
 
-  private fun fromSoulseek(id: String, candidate: Map<String, Any?>, source: File, durationMs: Long, progress: (Long, Long, Long?) -> Unit): Map<String, Any?> = try {
-      soulseek.download(id, SoulseekCandidate.fromJs(candidate), source, durationMs,
-        onProgress = { received, total -> progress(received, total, null); changed() },
-        onQueued = { place -> progress(0, 0, place); changed() },
-        // The journal's start, queue and stall rules bound the wait, even if a cancel goes missing.
-        isCancelled = { Thread.currentThread().isInterrupted || !jobs.transferWanted(id) },
-      )
-    } catch (error: SoulseekException) {
-      // Which check a peer's file failed is what tells a strict check from a bad file.
-      if (error.failure != SoulseekFailure.CANCELLED) {
-        WaveLog.w(TAG, "A Soulseek transfer failed (${error.failure}): ${error.message}; ${error.cause?.message ?: ""}")
-      }
-      val reason = when (error.failure) {
-        SoulseekFailure.SIGNED_OUT -> "account"
-        SoulseekFailure.AUTH -> "accountRejected"
-        SoulseekFailure.OFFLINE -> "offline"
-        SoulseekFailure.UNREACHABLE -> "unreachable"
-        SoulseekFailure.STORAGE -> "storage"
-        SoulseekFailure.CANCELLED -> "cancelled"
-        else -> "unavailable"
-      }
-      throw DurableFailure(reason, error)
-    } catch (error: java.io.IOException) {
-      // Only a full or unwritable folder is a storage problem; a broken connection is a source that went away.
-      throw DurableFailure(if (DownloadFiles.storageProblem(error, source.parentFile)) "storage" else "unavailable", error)
-    }
-    catch (error: Exception) { WaveLog.w(TAG, "A Soulseek transfer failed", error); throw error }
   /** Where the media scanner's paths wait for their batch (#455). */
   private val scans = AndroidMediaScans.get(context)
   private val publication = object : DurablePublication {
@@ -394,6 +361,7 @@ class AndroidDownloads private constructor(private val context: Context) {
     // Wave's memory is read off the main thread, where the service starts.
     offMain { WaveLog.i(TAG, DownloadServiceLines.started(restarted, counts, AndroidMemory.read())) }
     startedAt = SystemClock.elapsedRealtime()
+    RetiredDownloadIdentity.clean(context)
     jobs.startWork()
     minutes.start()
     // The journal's line counts its writes from the service's start.

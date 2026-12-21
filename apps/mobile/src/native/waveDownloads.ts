@@ -4,10 +4,7 @@ import type {
   DownloadRunNotice,
   DownloadSource,
   JournalChanges,
-  SoulseekCandidate,
-  SoulseekReceivedTags,
-  SoulseekRecording,
-  YtDownloadFailure,
+  ReceivedRecordingTags,
   YtDownloadJournalJob,
   YtDownloadTags,
 } from "@wave/core";
@@ -19,26 +16,20 @@ import type { NativeYtSong } from "./waveYtMusic";
 /** A job in the native download journal (`DurableDownloads`), as its snapshot reports it. */
 export interface NativeDownloadJob extends YtDownloadJournalJob<NativeYtSong> {
   readonly generation: number;
-  /** What the job saves: Soulseek's original MP3 320, or YouTube's M4A as served. */
   readonly policy: "mp3-320" | "youtube-m4a";
   readonly saved?: NativeSavedDownload;
   readonly tags?: YtDownloadTags;
-  /** What arrived, once validated natively: Soulseek's MP3 or YouTube's M4A (by the job's source). */
-  readonly audio?: NativeSoulseekAudio | NativeYoutubeAudio;
+  readonly audio?: LegacyMp3Audio | NativeYoutubeAudio;
   readonly receiptId?: string;
-  /** The Soulseek failure a job carrying on from YouTube Music fell back from. */
-  readonly fellBackFrom?: YtDownloadFailure;
   /**
    * The YouTube Music video a job not named after one downloads (a missing
-   * song's, `missing:<id>`), once its prepare answer or fallback named it.
+   * song's, `missing:<id>`), once its prepare answer named it.
    */
   readonly video?: string;
-  /** Where the job's file goes, as the last prepare answer (or its fallback) placed it. */
+  /** Where the job's file goes, as the last prepare answer placed it. */
   readonly targetPath?: string;
   /** What the journal does when the job's source fails, as the last prepare answer planned it. */
   readonly failurePlan?: DownloadFailurePlan;
-  /** YouTube Music's fallback for a Soulseek job, as the last prepare answer planned it. */
-  readonly fallback?: unknown;
   /** When YouTube last refused the job's song, and served its stream (epoch ms): what Core's `ytThrottle` reads. */
   readonly refusedAt?: number;
   readonly servedAt?: number;
@@ -61,14 +52,8 @@ export interface NativeDownloadDecision extends NativeDownloadJob {
   readonly deadline: number;
 }
 
-export interface SoulseekSession {
-  /** "off" while Download in best quality is off; the phone keeps its account then. */
-  readonly status: "off" | "disconnected" | "connected";
-  readonly username: string | null;
-}
-
-/** Full native validation has completed. Provenance cannot be inferred from peer labels. */
-export interface NativeSoulseekAudio {
+/** An already received MP3 awaiting validation after an update. */
+export interface LegacyMp3Audio {
   readonly partPath: string;
   readonly bytes: number;
   readonly bitrate: 320000;
@@ -76,7 +61,7 @@ export interface NativeSoulseekAudio {
   readonly durationMs: number;
   readonly sampleRate: number;
   readonly provenance: "unknown";
-  readonly receivedTags: SoulseekReceivedTags;
+  readonly receivedTags: ReceivedRecordingTags;
 }
 
 /** YouTube's M4A as it was served, complete (the announced length), with its length as played. */
@@ -95,13 +80,11 @@ export interface NativeYoutubeAudio {
   readonly announcedMs?: number | null;
 }
 
-declare class WaveSoulseekModule extends NativeModule<{
-  onSessionChanged: (event: SoulseekSession) => void;
+declare class WaveDownloadsModule extends NativeModule<{
   onJobsChanged: () => void;
 }> {
   enqueueJob(
     song: NativeYtSong,
-    recording: SoulseekRecording,
     equivalentId: string | null,
     /** Core's `downloadSource`; null fails the job as `noSource` when it's prepared. */
     source: DownloadSource | null,
@@ -186,28 +169,13 @@ declare class WaveSoulseekModule extends NativeModule<{
    * service follows it with Wave closed. Off, the songs waiting for Wi-Fi start on any network.
    */
   setDownloadWifiOnly(on: boolean): Promise<void>;
-  session(): Promise<SoulseekSession>;
-  /** Download in best quality: connects the phone's Soulseek account, making one when it has none. */
-  turnOn(): Promise<SoulseekSession>;
-  /** Download in best quality off: downloads stop using Soulseek and the account stays. */
-  turnOff(): Promise<SoulseekSession>;
-  /**
-   * At sign-in and each pull while signed in: the phone switches to the Wave
-   * account's Soulseek account when it has one (forgetting its own), or sends
-   * its own up when it has none. The native module asks the sync service with
-   * the session it holds, so the credentials never reach JS. Signed out, does
-   * nothing. Rejects with an `ERR_WAVE_*` code when the service can't be asked.
-   */
-  followWaveAccount(): Promise<SoulseekSession>;
-  search(query: string): Promise<SoulseekCandidate[]>;
 }
 
-export const WaveSoulseek = requireNativeModule<WaveSoulseekModule>("WaveSoulseek");
+export const WaveDownloads = requireNativeModule<WaveDownloadsModule>("WaveDownloads");
 
-/** One song asked for: [WaveSoulseekModule.enqueueJob]'s arguments. */
+/** One song asked for: [WaveDownloadsModule.enqueueJob]'s arguments. */
 export interface JobRequest {
   readonly song: NativeYtSong;
-  readonly recording: SoulseekRecording;
   readonly equivalentId: string | null;
   readonly source: DownloadSource | null;
   readonly origin: DownloadOrigin | null;
@@ -222,10 +190,4 @@ export interface JobRequest {
  * run of hundreds isn't hundreds of synced writes). The jobs' ids.
  */
 export const enqueueJobs = (requests: readonly JobRequest[]): Promise<string[]> =>
-  requests.length === 0 ? Promise.resolve([]) : WaveSoulseek.enqueueJobs(JSON.stringify(requests));
-
-/** Never includes credentials or raw native error messages in user-facing copy. */
-export const soulseekErrorCode = (error: unknown): string | null => {
-  const code = (error as { code?: unknown } | null)?.code;
-  return typeof code === "string" ? code : null;
-};
+  requests.length === 0 ? Promise.resolve([]) : WaveDownloads.enqueueJobs(JSON.stringify(requests));

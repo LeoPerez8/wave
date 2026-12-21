@@ -39,7 +39,7 @@ class DurableJournalLoadTest {
     val owner = DurableDownloads(journal, clock = { now })
     owner.enqueue(song("song-1"), null)
     owner.advance(NoTransfer, NoPublication)
-    prepare(owner, "song-1", File(folder, "song-1.mp3"))
+    prepare(owner, "song-1", File(folder, "song-1.m4a"))
     val written = mutableListOf<Any?>()
     val trickle = object : DurableTransfer {
       override fun cancel(id: String) {}
@@ -102,7 +102,7 @@ class DurableJournalLoadTest {
     val owner = DurableDownloads(File(folder, "jobs"), clock = { now })
     for (id in ids) owner.enqueue(song(id), null)
     owner.advance(NoTransfer, NoPublication)
-    prepare(owner, "song-1", File(folder, "song-1.mp3"))
+    prepare(owner, "song-1", File(folder, "song-1.m4a"))
     val before = owner.revision
     val seen = mutableListOf<Long>()
     val trickle = object : DurableTransfer {
@@ -135,13 +135,13 @@ class DurableJournalLoadTest {
     val revision = owner.refreshPolicy(listOf(folder.path), emptyList())
     owner.enqueue(song("song-1"), null); owner.enqueue(song("song-2"), null)
     owner.advance(NoTransfer, NoPublication)
-    val target = File(folder, "song-1.mp3")
+    val target = File(folder, "song-1.m4a")
     prepare(owner, "song-1", target)
     owner.nextStep(GoodTransfer, NoPublication)!!()
     answer(owner, "song-1", "confirm", mapOf("acceptable" to true))
     owner.nextStep(NoTransfer, GoodPublication)!!()
     answer(owner, "song-1", "publish", mapOf("targetPath" to target.path, "revision" to revision))
-    prepare(owner, "song-2", File(folder, "song-2.mp3"))
+    prepare(owner, "song-2", File(folder, "song-2.m4a"))
     val indexing = CountDownLatch(1)
     val indexed = CountDownLatch(1)
     val slowIndex = object : DurablePublication {
@@ -178,12 +178,11 @@ class DurableJournalLoadTest {
   }
 
   private fun prepare(owner: DurableDownloads, id: String, target: File) =
-    answer(owner, id, "prepare", mapOf("candidates" to listOf(candidate), "targetPath" to target.path, "tags" to emptyMap<String, Any?>(), "failurePlan" to CorePlans.soulseek(ytMusicOn = false)))
+    answer(owner, id, "prepare", mapOf("targetPath" to target.path, "tags" to emptyMap<String, Any?>(), "failurePlan" to CorePlans.youtube))
   private fun answer(owner: DurableDownloads, id: String, decision: String, payload: Map<String, Any?>) {
     val lease = owner.claim(id)!!
     assertTrue(owner.submit(id, lease["generation"] as Long, lease["token"] as String, decision, payload + if (decision == "confirm") mapOf("receiptId" to lease["receiptId"]) else emptyMap()))
   }
-  private val candidate = mapOf("username" to "peer", "filename" to "Recording.mp3", "bitrateKbps" to 320)
 
   private fun reopened(journal: File): List<Map<String, Any?>> {
     val copy = File(journal.parentFile, "reopened-${System.nanoTime()}")

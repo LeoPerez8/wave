@@ -33,9 +33,9 @@ worktree after.
 
 When only JS changed, a repack (as `scripts/ci/repack.sh` does in CI) puts a fresh bundle into a
 kept x86_64 release APK in about 2 minutes. The kept APK must have the same native code as the
-checkout: the same runtime version, or at least every native module and method the JS calls. On
-29 November the kept base was still a 0.85.2 build (21 November), whose native module lacks
-`WaveSoulseek.setDownloadWifiOnly` (0.93.0). Current JS repacked onto it threw
+checkout: the same runtime version, or at least every native module and method the JS calls. For #2524 the base must expose
+`WaveDownloads`, including `setDownloadWifiOnly`. On 29 November the kept base was still a 0.85.2 build (21 November), whose native module lacks
+`WaveSoulseek.setDownloadWifiOnly` (0.93.0). The JS of that release repacked onto it threw
 `TypeError: undefined is not a function` at startup and React Native tore the screen down: a
 blank screen, about 10 s after start with the tabs frozen and about 70 s without (#1566). Before
 a repack, check that the base was built from a commit with the checkout's native code, and build

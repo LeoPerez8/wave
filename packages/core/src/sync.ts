@@ -12,6 +12,8 @@ import { normalizeSearchText } from "./search.ts";
  * stopped saving (#1843). Stored locally, they no longer go up or apply on a pull.
  */
 const RETIRED_PREFERENCES: ReadonlySet<string> = new Set([
+  "settings.bestQuality",
+  "settings.bestQuality.pulled",
   "settings.tapAnimationMs",
   "settings.shazamPlaylistId",
 ]);

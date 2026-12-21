@@ -331,11 +331,6 @@ export interface BridgeContract
   readonly "downloads.folder": { readonly args: readonly []; readonly result: string };
   /** Asks for the folder downloads go to; null when cancelled. */
   readonly "downloads.pickFolder": { readonly args: readonly []; readonly result: string | null };
-  readonly "downloads.bestQuality": { readonly args: readonly []; readonly result: boolean };
-  readonly "downloads.setBestQuality": {
-    readonly args: readonly [on: boolean];
-    readonly result: boolean;
-  };
   /** Moves a waiting song within its group, or a group among the groups that wait. */
   readonly "downloads.move": {
     readonly args: readonly [move: DownloadMove];
@@ -713,8 +708,6 @@ export const BRIDGE_CALLS = [
   "downloads.clearFailed",
   "downloads.folder",
   "downloads.pickFolder",
-  "downloads.bestQuality",
-  "downloads.setBestQuality",
   "downloads.move",
   "downloads.failedReason",
   "downloads.ytList",
@@ -976,7 +969,7 @@ export interface WaveBridge {
     readonly view: () => Promise<MagicQueueView>;
     readonly retry: () => Promise<void>;
   };
-  /** Downloads into the Library: YT Music songs and missing songs, from YouTube Music or Soulseek. */
+  /** Downloads into the Library: YT Music songs and missing songs, from YouTube Music. */
   readonly downloads: {
     readonly view: () => Promise<DownloadsView>;
     readonly rows: (
@@ -997,8 +990,6 @@ export interface WaveBridge {
     readonly clearFailed: () => Promise<void>;
     readonly folder: () => Promise<string>;
     readonly pickFolder: () => Promise<string | null>;
-    readonly bestQuality: () => Promise<boolean>;
-    readonly setBestQuality: (on: boolean) => Promise<boolean>;
     readonly move: (move: DownloadMove) => Promise<void>;
     readonly failedReason: (reason: string, action: FailedReasonAction) => Promise<void>;
     readonly ytList: (list: YtSongsList) => Promise<YtListDownloadView | null>;
@@ -1167,8 +1158,6 @@ export const createBridge = (invoke: Invoke): WaveBridge => ({
     clearFailed: () => invoke("downloads.clearFailed"),
     folder: () => invoke("downloads.folder"),
     pickFolder: () => invoke("downloads.pickFolder"),
-    bestQuality: () => invoke("downloads.bestQuality"),
-    setBestQuality: (on) => invoke("downloads.setBestQuality", on),
     move: (move) => invoke("downloads.move", move),
     failedReason: (reason, action) => invoke("downloads.failedReason", reason, action),
     ytList: (list) => invoke("downloads.ytList", list),

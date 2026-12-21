@@ -1,4 +1,4 @@
-"""Audio checks and the in-place write for replace.ts (issue #161).
+"""Local MP3 inspection, backup and tag-preserving audio replacement.
 
 Needs numpy, miniaudio and mutagen (`pip install numpy miniaudio mutagen`).
 
@@ -9,8 +9,7 @@ Needs numpy, miniaudio and mutagen (`pip install numpy miniaudio mutagen`).
 Output is JSON on stdout (ASCII only, so the console code page doesn't matter).
 
 probe measures each MP3:
-- `mp3`: every MPEG frame read, with the rules of Wave's native check
-  (Mp3Validation.kt): after the ID3v2 tag and before APEv2/ID3v1 tags, only
+- `mp3`: the audio between ID3v2 and any APEv2/ID3v1 tags must consist of
   complete MPEG-1 Layer III frames at 320 kbps with one sample rate.
 - `cutoffHz`: the spectrum cutoff exactly as Musicas-quality-report.csv measured
   it (see `cutoff`). None means no cliff, which the report counts as OK.
@@ -18,7 +17,7 @@ probe measures each MP3:
 
 replace writes the new file's audio between the old file's own tags (ID3v2 in
 front, APEv2/ID3v1 behind), so the old title, artist, album, genre, lyrics and
-artwork stay and the peer's tags go. It writes `~syncthing~<name>.tmp` beside
+artwork stay and the donor file's tags go. It writes `~syncthing~<name>.tmp` beside
 the old file (Syncthing ignores that prefix), reads it back, copies the old
 file to the backup path, and swaps the copy in with os.replace.
 

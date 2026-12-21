@@ -8,7 +8,7 @@ import org.junit.Test
 
 /**
  * What the app log says about a download's time (#385): each YouTube attempt's bytes, time and
- * speed and why it ended, silent restarts, jobs out of attempts and Soulseek's successes.
+ * speed and why it ended, silent restarts, jobs out of attempts.
  */
 class DurableDownloadLogTest {
   @Test fun aFinishedYoutubeDownloadLogsItsSizeTimeAndSpeed() {
@@ -16,7 +16,7 @@ class DurableDownloadLogTest {
       var now = 1_000L
       val log = mutableListOf<String>()
       val owner = DurableDownloads(File(folder, "jobs"), clock = { now }, log = { log += it })
-      owner.enqueue(song, null, emptyMap(), "youtube")
+      owner.enqueue(song, null, "youtube")
       prepareYoutube(owner, File(folder, "Recording.m4a"))
       owner.advance(transfer { source, _ -> now += 120_000; served(source, bytes = 3_600_000) }, Untouched)
       assertEquals("sourceReady", owner.snapshot().single()["phase"])
@@ -29,7 +29,7 @@ class DurableDownloadLogTest {
       var now = 1_000L
       val log = mutableListOf<String>()
       val owner = DurableDownloads(File(folder, "jobs"), clock = { now }, log = { log += it })
-      owner.enqueue(song, null, emptyMap(), "youtube")
+      owner.enqueue(song, null, "youtube")
       prepareYoutube(owner, File(folder, "Recording.m4a"))
       owner.advance(transfer { source, progress ->
         source.parentFile.mkdirs(); source.writeBytes(ByteArray(1_000_000))
@@ -51,7 +51,7 @@ class DurableDownloadLogTest {
       var now = 1_000L
       val log = mutableListOf<String>()
       val owner = DurableDownloads(File(folder, "jobs"), clock = { now }, log = { log += it })
-      owner.enqueue(song, null, emptyMap(), "youtube")
+      owner.enqueue(song, null, "youtube")
       prepareYoutube(owner, File(folder, "Recording.m4a"))
       lateinit var quiet: DurableTransfer
       quiet = transfer { source, progress ->
@@ -73,7 +73,7 @@ class DurableDownloadLogTest {
       var now = 1_000L
       val log = mutableListOf<String>()
       val owner = DurableDownloads(File(folder, "jobs"), clock = { now }, log = { log += it })
-      owner.enqueue(song, null, emptyMap(), "youtube")
+      owner.enqueue(song, null, "youtube")
       prepareYoutube(owner, File(folder, "Recording.m4a"))
       lateinit var slow: DurableTransfer
       slow = transfer { _, progress ->
@@ -93,7 +93,7 @@ class DurableDownloadLogTest {
       val log = mutableListOf<String>()
       val owner = DurableDownloads(File(folder, "jobs"), clock = { now }, log = { log += it })
       val broken = transfer { source, _ -> source.parentFile.mkdirs(); source.writeText("partial"); throw java.io.IOException("Cut off") }
-      owner.enqueue(song, null, emptyMap(), "youtube")
+      owner.enqueue(song, null, "youtube")
       prepareYoutube(owner, File(folder, "Recording.m4a"))
       repeat(10) { owner.advance(broken, Untouched); now += 15_000 }
       val job = owner.snapshot().single()
@@ -108,7 +108,7 @@ class DurableDownloadLogTest {
       var now = 1_000L
       val owner = DurableDownloads(File(folder, "jobs"), clock = { now })
       val offline = transfer { _, _ -> throw DurableFailure("offline", java.net.UnknownHostException("rr1.googlevideo.com")) }
-      owner.enqueue(song, null, emptyMap(), "youtube")
+      owner.enqueue(song, null, "youtube")
       prepareYoutube(owner, File(folder, "Recording.m4a"))
       repeat(10) { owner.advance(offline, Untouched); now += 15_000 }
       val job = owner.snapshot().single()
@@ -117,29 +117,12 @@ class DurableDownloadLogTest {
     }
   }
 
-  @Test fun aFinishedSoulseekDownloadLogsItsPeerSizeAndTime() {
-    withFolder { folder ->
-      var now = 1_000L
-      val log = mutableListOf<String>()
-      val owner = DurableDownloads(File(folder, "jobs"), clock = { now }, log = { log += it })
-      owner.enqueue(song, null, emptyMap(), "soulseek")
-      owner.advance(NoCancel, Untouched)
-      answer(owner, "prepare", mapOf(
-        "candidates" to listOf(mapOf("username" to "vinylcat", "filename" to "Recording.mp3", "bitrateKbps" to 320)),
-        "targetPath" to File(folder, "Recording.mp3").path, "tags" to emptyMap<String, Any?>(), "failurePlan" to CorePlans.soulseek(ytMusicOn = true),
-      ))
-      owner.advance(transfer { source, _ -> now += 62_000; served(source, bytes = 9_800_000) }, Untouched)
-      assertEquals("sourceReady", owner.snapshot().single()["phase"])
-      assertTrue(log.joinToString("\n"), "Download song (soulseek) finished from vinylcat: 9.8 MB in 1 min 2 s (158 KB/s)" in log)
-    }
-  }
-
   /** The service's stop line says "cancelled" when the user cancelled the last song, not "its queue is empty". */
   @Test fun theServiceStopsBecauseTheLastSongWasCancelledOrBecauseTheQueueRanOut() {
     withFolder { folder ->
       val owner = DurableDownloads(File(folder, "jobs"), clock = { 1_000L })
-      owner.enqueue(song, null, emptyMap(), "youtube")
-      owner.enqueue(song + ("videoId" to "other"), null, emptyMap(), "youtube")
+      owner.enqueue(song, null, "youtube")
+      owner.enqueue(song + ("videoId" to "other"), null, "youtube")
       owner.cancel("song", NoCancel)
       assertTrue(owner.hasWork())
       owner.advance(NoCancel, Untouched)
@@ -148,7 +131,7 @@ class DurableDownloadLogTest {
       assertFalse(owner.hasWork())
       assertEquals(DownloadServiceStop.QUEUE_EMPTY, owner.idleStop())
 
-      owner.enqueue(song + ("videoId" to "third"), null, emptyMap(), "youtube")
+      owner.enqueue(song + ("videoId" to "third"), null, "youtube")
       owner.cancelJob("third", NoCancel)
       assertFalse(owner.hasWork())
       assertEquals(DownloadServiceStop.CANCELLED, owner.idleStop())

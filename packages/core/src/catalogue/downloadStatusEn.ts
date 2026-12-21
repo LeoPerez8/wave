@@ -7,8 +7,6 @@ import { plural } from "../plural.ts";
  */
 export const downloadStatusEn = {
   queued: "Waiting to download",
-  connecting: "Connecting",
-  searching: "Finding this recording",
   validating: "Checking the download",
   downloading: "Downloading",
   downloadingPercent: (percent: number) => `Downloading · ${percent}%`,
@@ -21,12 +19,11 @@ export const downloadStatusEn = {
     timedOut: "Download failed",
     noFolder: "Download failed: no music folder",
     storage: "Download failed: couldn't save the file",
-    account: "Turn on Download in best quality in Settings",
-    // A rejected account is forgotten and the switch turned off; turning it on makes a new one.
-    accountRejected: "Turn on Download in best quality in Settings",
-    unreachable: "Download failed: Soulseek can't be reached",
-    unavailable: "This recording is unavailable in 320 kbps",
-    noSource: "Turn on YT Music or Download in best quality in Settings",
+    account: "Download failed",
+    accountRejected: "Download failed",
+    unreachable: "Download failed",
+    unavailable: "Download failed",
+    noSource: "Turn on YT Music in Settings",
     ytUnavailable: "This song is unavailable on YouTube Music",
     notFound: "Not found online",
   },

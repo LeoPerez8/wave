@@ -42,12 +42,14 @@ export const FailedSectionHeader = memo(function FailedSectionHeader({
     <View style={{ marginTop: SECTION_GAP }}>
       <SettingsSectionHeading>{row.line}</SettingsSectionHeading>
       <View className="flex-row items-center" style={{ gap: CELL * 3 }}>
-        <TextButton
-          motion="none"
-          label={strings.settings.retryAll}
-          tone="secondary"
-          onPress={() => retryFailedDownloads(failed)}
-        />
+        {failed.some((item) => item.retry !== null) && (
+          <TextButton
+            motion="none"
+            label={strings.settings.retryAll}
+            tone="secondary"
+            onPress={() => retryFailedDownloads(failed)}
+          />
+        )}
         <TextButton
           motion="none"
           label={strings.settings.clearAll}
@@ -105,13 +107,15 @@ export const FailedGroupHeader = memo(
           <CatalogLine header className="flex-1">
             {row.line}
           </CatalogLine>
-          <TextButton
-            motion="none"
-            label={strings.settings.retry}
-            accessibilityLabel={strings.settings.retryLine(row.line)}
-            onPress={() => retryFailedDownloads(row.failed)}
-            {...GROUP_ACTION}
-          />
+          {row.failed.some((item) => item.retry !== null) && (
+            <TextButton
+              motion="none"
+              label={strings.settings.retry}
+              accessibilityLabel={strings.settings.retryLine(row.line)}
+              onPress={() => retryFailedDownloads(row.failed)}
+              {...GROUP_ACTION}
+            />
+          )}
           <TextButton
             motion="none"
             label={strings.settings.remove}
@@ -148,11 +152,13 @@ export const FailedDownloadRow = memo(
     const { song, line, detail } = failed;
     return (
       <DownloadSongRow song={song} covers={covers} line={line} detail={detail}>
-        <TextButton
-          motion="none"
-          label={strings.settings.retry}
-          onPress={() => retryFailedDownloads([failed])}
-        />
+        {failed.retry !== null && (
+          <TextButton
+            motion="none"
+            label={strings.settings.retry}
+            onPress={() => retryFailedDownloads([failed])}
+          />
+        )}
         <TextButton
           motion="none"
           label={strings.settings.remove}
