@@ -6,10 +6,6 @@ import {
   type YtSong,
 } from "@wave/core";
 
-type Entry<S, L> =
-  | { readonly source: "library"; readonly track: L; readonly number: number | null }
-  | { readonly source: "stream"; readonly song: S; readonly number: number };
-
 /** The app's album data boundary: local rows draw while optional work is deferred. */
 export const albumOpening = <
   S extends YtSong,
@@ -27,34 +23,6 @@ export const albumOpening = <
   const work = ytAlbumOpening(state, { ...context, elsewhere: find ?? (() => null) });
   if (find !== null || work.view === null) return work;
   return { ...work, view: { ...work.view, tracks: null } };
-};
-
-/** Retain the initial local disc furniture when the list becomes integrated. */
-export const albumJoinedItems = <
-  S,
-  L extends { readonly id: number; readonly discNumber?: number | null },
->(
-  localLayout: readonly L[],
-  entries: readonly Entry<S, L>[],
-): readonly (
-  | { readonly type: "disc"; readonly disc: number }
-  | { readonly type: "entry"; readonly entry: Entry<S, L>; readonly index: number }
-)[] => {
-  const discs = new Set(localLayout.map((track) => track.discNumber ?? 1));
-  const localDisc = new Map(localLayout.map((track) => [track.id, track.discNumber ?? 1]));
-  const items: (
-    { type: "disc"; disc: number } | { type: "entry"; entry: Entry<S, L>; index: number }
-  )[] = [];
-  let disc: number | null = null;
-  entries.forEach((entry, index) => {
-    const current = entry.source === "library" ? localDisc.get(entry.track.id) : undefined;
-    if (discs.size > 1 && current !== undefined && current !== disc) {
-      items.push({ type: "disc", disc: current });
-      disc = current;
-    }
-    items.push({ type: "entry", entry, index });
-  });
-  return items;
 };
 
 /** What an album page asks again for: the artist's page or the release's (Core's `retry`). */

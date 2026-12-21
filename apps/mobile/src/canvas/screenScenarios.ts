@@ -84,9 +84,9 @@ export const releaseNoticeSaid = async (): Promise<void> => {
   await waitFor(() => (okButton() === undefined ? true : null));
 };
 
-/** Waits for [tab] to be the one on, after it was pressed: its accent underline is drawn. */
+/** Waits for [tab] to be the one on, after it was pressed: its pill is filled. */
 const tabOn = (tab: HTMLElement): Promise<true> =>
-  waitFor(() => (tab.querySelector(".bg-accent") === null ? null : true));
+  waitFor(() => (tab.querySelector(".bg-fill") === null ? null : true));
 
 /**
  * [artist]'s page and its tabs: mixed with YouTube Music's songs and with an About
@@ -104,11 +104,8 @@ const artistTabs = async (
   if (online) await artistInLibraryFixture(artist);
   openArtist(artist.id, artist);
   const { library } = currentLocalisation().strings;
-  // With YouTube Music's list the first tab reads Popular, without it Songs.
   const first = await waitFor(() =>
-    document.querySelector<HTMLElement>(
-      `[role="tab"][aria-label="${online ? library.popular : library.songs}"]`,
-    ),
+    document.querySelector<HTMLElement>(`[role="tab"][aria-label="${library.artistHome}"]`),
   );
   await releaseNoticeSaid();
   const pressed =
@@ -157,7 +154,7 @@ const ytArtistTabs = async (
   const { library } = currentLocalisation().strings;
   const pressed = await waitFor(() =>
     document.querySelector<HTMLElement>(
-      `[role="tab"][aria-label="${tab === null ? library.popular : library[tab]}"]`,
+      `[role="tab"][aria-label="${tab === null ? library.artistHome : library[tab]}"]`,
     ),
   );
   await releaseNoticeSaid();
@@ -633,6 +630,21 @@ export const SCREEN_SCENARIOS: readonly CanvasScenario[] = [
     },
   },
   {
+    ...screen(
+      "yt-album",
+      "/library/albums",
+      "The album with the most songs as YouTube Music's page for it (fixture-fed), on the same Album page.",
+    ),
+    target: "album",
+    open: async (target) => {
+      const { CANVAS_YT_ALBUM, ytAlbumFixture } = await import("./ytAlbumFixture");
+      const head = await ytAlbumFixture(target);
+      const { openYtAlbum } = await import("@/ytmusic/routes");
+      openYtAlbum(CANVAS_YT_ALBUM, head);
+      await releaseNoticeSaid();
+    },
+  },
+  {
     ...screen("artist", "/library/artists", "The artist with the most songs, opened from Artists."),
     target: "artist",
     open: async (target) => {
@@ -644,7 +656,7 @@ export const SCREEN_SCENARIOS: readonly CanvasScenario[] = [
     ...screen(
       "artist-tabs-popular",
       "/library/artists",
-      "The artist page's Popular tab, mixed with YouTube Music's songs.",
+      "The artist page's Home tab, its Popular songs mixed with YouTube Music's songs.",
     ),
     target: "artist",
     open: (target) => artistTabs(target, null),
@@ -653,7 +665,7 @@ export const SCREEN_SCENARIOS: readonly CanvasScenario[] = [
     ...screen(
       "artist-tabs-pinned",
       "/library/artists",
-      "Popular scrolled: the tabs pinned under Back, beside the compact title.",
+      "Home scrolled: the tabs pinned under Back, beside the compact title.",
     ),
     target: "artist",
     open: (target) => artistTabs(target, null, { scrolled: true }),
@@ -694,7 +706,7 @@ export const SCREEN_SCENARIOS: readonly CanvasScenario[] = [
     ...screen(
       "artist-tabs-library-only",
       "/library/artists",
-      "The artist page with no YouTube Music list: its first tab reads Songs.",
+      "The artist page with no YouTube Music list: Home's songs are headed Songs, not Popular.",
     ),
     target: "artist",
     open: (target) => artistTabs(target, null, { online: false }),
@@ -703,7 +715,7 @@ export const SCREEN_SCENARIOS: readonly CanvasScenario[] = [
     ...screen(
       "yt-artist-tabs",
       "/library/artists",
-      "A YouTube Music artist page with the same head and tabs: Popular, ranked, its songs in the Library playing their files.",
+      "A YouTube Music artist page with the same head and tabs: Home, its Popular songs ranked, its songs in the Library playing their files.",
     ),
     target: "artist",
     open: (target) => ytArtistTabs(target, null),
@@ -736,6 +748,21 @@ export const SCREEN_SCENARIOS: readonly CanvasScenario[] = [
     open: async (target) => {
       const { openPlaylist } = await import("@/library/routes");
       openPlaylist(target.id, target);
+    },
+  },
+  {
+    ...screen(
+      "yt-playlist",
+      "/library/playlists",
+      "The playlist with the most songs as YouTube Music's page for it (fixture-fed), under the same Playlist head.",
+    ),
+    target: "playlist",
+    open: async (target) => {
+      const { CANVAS_YT_PLAYLIST, ytPlaylistFixture } = await import("./ytPlaylistFixture");
+      const head = await ytPlaylistFixture(target);
+      const { openYtPlaylist } = await import("@/ytmusic/routes");
+      openYtPlaylist(CANVAS_YT_PLAYLIST, head);
+      await releaseNoticeSaid();
     },
   },
   screen("settings", "/settings", "Settings' page list."),

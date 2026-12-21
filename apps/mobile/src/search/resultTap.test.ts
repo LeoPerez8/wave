@@ -16,9 +16,22 @@ const record = (...names: string[]) =>
      )
      .join("\n")}`;
 const stubs: Record<string, string> = {
-  "@/library/routes": stubModule(record("openAlbum", "openArtist", "openGenre", "openPlaylist")),
-  "@/ytmusic/routes": stubModule(record("openYtAlbum", "openYtArtist", "openYtPlaylist")),
+  "@/library/routes": stubModule(
+    `${record("openAlbum", "openArtist", "openGenre", "openPlaylist")}
+     export const currentPath = () => "/search";`,
+  ),
+  "@/ytmusic/routes": stubModule(
+    record("openYtAlbum", "openYtArtist", "openYtArtistNamed", "openYtPlaylist"),
+  ),
   "./playSearchSong": stubModule(record("playSearchSong")),
+  // The real decision, over a stubbed Library and stubbed routes.
+  "@/library/pageOpening": import.meta.resolve("../library/pageOpening.ts"),
+  "@/settings/ytMusic": stubModule("export const ytMusicEnabled = () => true;"),
+  "@/library/libraryRows": stubModule(
+    `const none = { songs: [], genres: [], artists: [], albums: [] };
+     export const libraryRows = () => globalThis.__resultTapLibrary ?? none;`,
+  ),
+  "@/library/readNamedRows": stubModule("export const readNamedRows = async () => null;"),
 };
 const hooks = registerHooks({
   resolve(specifier, context, nextResolve) {
@@ -90,6 +103,53 @@ test("a YT Music artist opens its YouTube Music page", () => {
   assert.deepEqual(tapped(row), [
     ["open"],
     ["openYtArtist", "UC-ma", "Massive Attack", "https://a/ma.jpg"],
+  ]);
+});
+
+test("a YT Music album the Library has opens the Library album, integrated", () => {
+  const owned = { id: 7, title: "Mezzanine", albumArtistIds: [4] };
+  Object.assign(globalThis, {
+    __resultTapLibrary: {
+      songs: [],
+      genres: [],
+      artists: [{ id: 4, name: "Massive Attack" }],
+      albums: [owned],
+    },
+  });
+  try {
+    const ytAlbum = {
+      kind: "album",
+      browseId: "MPREb_mezz",
+      title: "Mezzanine (Deluxe)",
+      artists: ["Massive Attack"],
+      artworkUrl: null,
+    };
+    const row = { type: "ytAlbum", key: "yt-album:MPREb_mezz", album: ytAlbum, top: true };
+    assert.deepEqual(tapped(row as unknown as Row), [
+      ["open"],
+      ["openAlbum", 7, owned, { integrated: true }],
+    ]);
+  } finally {
+    Object.assign(globalThis, { __resultTapLibrary: null });
+  }
+});
+
+test("a YT Music album the Library lacks opens its YouTube Music page", () => {
+  const ytAlbum = {
+    kind: "album",
+    browseId: "MPREb_heli",
+    title: "Heligoland",
+    artists: ["Massive Attack"],
+    artworkUrl: null,
+  };
+  const row = { type: "ytAlbum", key: "yt-album:MPREb_heli", album: ytAlbum, top: true };
+  assert.deepEqual(tapped(row as unknown as Row), [
+    ["open"],
+    [
+      "openYtAlbum",
+      "MPREb_heli",
+      { browseId: "MPREb_heli", title: "Heligoland", line: "Massive Attack", artworkUrl: null },
+    ],
   ]);
 });
 

@@ -396,7 +396,7 @@ test("Followed artists mounts only the follows on screen, however many there are
 test("an album's, an artist's and a playlist's song lists stage their rows (#1537)", () => {
   // Legend List renders a window and its draw distance of rows before a push's first paint.
   for (const file of [
-    "app/library/album/[id].tsx",
+    "catalog/AlbumPage.tsx",
     "library/ArtistTabsList.tsx",
     "library/PlaylistItems.tsx",
   ])

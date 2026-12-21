@@ -35,7 +35,7 @@ import {
 } from "@wave/core";
 import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useWindowDimensions, View } from "react-native";
 
 import { Text } from "@/components/Text";
@@ -113,21 +113,23 @@ const NO_SONGS: readonly NativeYtSong[] = [];
 
 /** What a list page is: an album (with its year when known), a playlist or a Discover mix. */
 export type YtListKind =
-  | { readonly type: "album"; readonly year: number | null }
+  | {
+      readonly type: "album";
+      readonly year: number | null;
+      /** Its artists, as YouTube Music credits the album. */
+      readonly artists: readonly string[];
+      /** What the page says of each song, in order: its number and disc (Core's `ytAlbumPageSongs`). */
+      readonly tracks: readonly {
+        readonly trackNumber: number | null;
+        readonly discNumber?: number | null;
+      }[];
+    }
   | { readonly type: "playlist" }
   | { readonly type: "mix" };
-
-/** [kind] as the page says it before its count and length: "Album · 2013", "Playlist". */
-const kindLine = (kind: YtListKind, strings: Catalogue): string => {
-  const text = strings.library.pageKind;
-  if (kind.type !== "album") return text[kind.type];
-  return kind.year === null ? text.album : text.albumOf(kind.year);
-};
 
 /** A YT Music album or playlist page as its screen shows it. */
 export interface YtListPage {
   readonly head: YtListHead;
-  /** What the page is, said before its count and length (`kindLine`). */
   readonly kind: YtListKind;
   readonly songs: readonly NativeYtSong[];
   /**
@@ -175,7 +177,15 @@ const readPage =
               line: joinArtists(album.artists),
               artworkUrl: album.artworkUrl,
             },
-            kind: { type: "album", year: album.year },
+            kind: {
+              type: "album",
+              year: album.year,
+              artists: album.artists,
+              tracks: album.tracks.map(({ trackNumber, discNumber }) => ({
+                trackNumber,
+                discNumber,
+              })),
+            },
             songs: ytAlbumSongs(id, album),
           })),
         )
@@ -257,7 +267,8 @@ export const useYtListPage = (screen: YtListScreen, id: string) => {
 
 type Song = MixedSong<NativeYtSong, SongRow>;
 
-const totalMinutes = (songs: readonly Song[], strings: Catalogue): string | null => {
+/** How long [songs] play together, as a head says it; null when it's unknown. */
+export const totalMinutes = (songs: readonly Song[], strings: Catalogue): string | null => {
   const ms = songs.reduce(
     (total, song) =>
       total + ((song.source === "library" ? song.track.durationMs : song.song.durationMs) ?? 0),
@@ -437,7 +448,7 @@ export const useFavoritesDownloadButton = (
 };
 
 /**
- * The page's head: cover, title, maker, furniture (with the download icon at
+ * A Discover mix's head: cover, title, maker, furniture (with the download icon at
  * its end), Play / Shuffle. While the
  * page loads ([loading]) it keeps what the tapped cover knew ([head]; a
  * still cover and title line when nothing is known), with a skeleton detail
@@ -454,10 +465,10 @@ function Head({
   head: YtListHead | undefined;
   loading: boolean;
   furniture: string | null;
-  /** An album's download progress ("Downloading · 3 of 10") and the group its controls act on. */
+  /** The mix's download progress ("Downloading · 3 of 10") and the group its controls act on. */
   progress: Pick<YtListDownload, "progress" | "group">;
   onPlay: ((shuffle: boolean) => void) | null;
-  /** The album's download button (Core's `ytAlbumDownloadButton`). */
+  /** The mix's download button (Core's `ytAlbumDownloadButton`). */
   download: YtListDownloadButton | null;
 }) {
   const { width } = useWindowDimensions();
@@ -514,13 +525,11 @@ interface YtSongListProps {
   known: YtListHead | undefined;
   load: YtListLoad;
   context: QueueContext;
-  /** An album's songs lead with their number; a playlist's with their cover. */
-  numbered: boolean;
   /**
-   * An album or a Discover mix downloads as a whole: Download beside Play and Shuffle, and its
-   * progress. Its songs remember it, by [context]'s id and its title.
+   * A Discover mix downloads as a whole: Download beside Play and Shuffle, and its progress.
+   * Its songs remember it, by [context]'s id and its title.
    */
-  albumDownload?: "album" | "mix";
+  albumDownload?: "mix";
   /**
    * Find in Playlist (a playlist): its field waits above the head until the
    * list is pulled down, and narrows the songs read so far as you type; while
@@ -529,10 +538,25 @@ interface YtSongListProps {
   findable?: boolean;
   /** Repeat the existing online page read after a failure. */
   onRetry?: () => void;
+  /**
+   * The page's own head in place of the list's (a playlist's is the Playlist page's head,
+   * `YtPlaylistHead`), given what the tapped cover or the page knows, its songs and Play.
+   */
+  renderHead?: (view: YtListHeadView) => ReactNode;
+}
+
+/** What a page's own head is drawn from (`YtSongListProps.renderHead`). */
+export interface YtListHeadView {
+  readonly head: YtListHead | undefined;
+  readonly loading: boolean;
+  /** Its songs, the pages read so far; null while none is read (loading, or it couldn't be). */
+  readonly songs: readonly Song[] | null;
+  readonly play: (shuffle: boolean) => void;
 }
 
 /**
- * A YT Music album, playlist or Discover mix: its cover, title, maker
+ * A YT Music playlist or Discover mix (an album opens on the Album page, `AlbumPage`): its
+ * cover, title, maker
  * and furniture, Play / Shuffle, then its songs. Songs the Library has play
  * its files; the rest stream. Offline, or when YouTube fails, a quiet empty
  * state takes the songs' place. While the page loads, still skeletons stand
@@ -553,10 +577,10 @@ function YtSongListPage({
   known,
   load,
   context,
-  numbered,
   albumDownload,
   findable = false,
   onRetry,
+  renderHead,
 }: YtSongListProps) {
   const { language, strings } = useLocalisation();
   const bottomInset = useChromeInset();
@@ -598,27 +622,18 @@ function YtSongListPage({
   const keys = useMemo(() => occurrenceKeys(songs, discoverTrackId), [songs]);
   const keyOf = useCallback((song: Song) => keys.get(song) ?? discoverTrackId(song), [keys]);
   const places = usePositions(songs);
-  const source = useCallback(
-    (song: Song) =>
-      mixedSongEntry(
-        song,
-        numbered
-          ? { leading: { kind: "trackNumber", number: (places.get(song) ?? 0) + 1 } }
-          : undefined,
-      ),
-    [numbered, places],
-  );
   const rowSelection = useMemo(() => songSelection(selection, listedTrackItem), [selection]);
   const head = shownYtListHead(load, known);
   const loading = load.status === "loading";
   // More of a playlist's pages on their way.
   const reading = load.status === "loaded" && load.rest === "reading";
   const restLine = load.status === "loaded" ? ytPlaylistRestLine(load.rest, language) : null;
+  // A Discover mix's; a playlist's own head writes its line.
   const furniture =
     page === null
       ? null
       : [
-          kindLine(page.kind, strings),
+          strings.library.pageKind.mix,
           songCount(songs.length, strings),
           totalMinutes(songs, strings),
         ]
@@ -627,16 +642,24 @@ function YtSongListPage({
 
   const pageHead = (
     <>
-      {(head !== undefined || loading) && (
-        <Head
-          head={head}
-          loading={loading}
-          furniture={furniture}
-          progress={download}
-          onPlay={songs.length === 0 ? null : (shuffle) => play(undefined, shuffle)}
-          download={download.button}
-        />
-      )}
+      {(head !== undefined || loading) &&
+        (renderHead !== undefined ? (
+          renderHead({
+            head,
+            loading,
+            songs: page === null ? null : songs,
+            play: (shuffle) => play(undefined, shuffle),
+          })
+        ) : (
+          <Head
+            head={head}
+            loading={loading}
+            furniture={furniture}
+            progress={download}
+            onPlay={songs.length === 0 ? null : (shuffle) => play(undefined, shuffle)}
+            download={download.button}
+          />
+        ))}
       {load.status === "quiet" && (
         <>
           <EmptyState
@@ -669,7 +692,7 @@ function YtSongListPage({
           className="flex-1"
           data={shown}
           keyExtractor={keyOf}
-          song={source}
+          song={mixedSongEntry}
           context={context}
           selection={rowSelection}
           // A found song plays the whole playlist from its own place in it.
@@ -694,13 +717,10 @@ function YtSongListPage({
           }
           ListFooterComponent={
             loading ? (
-              <TrackSkeletons
-                count={PAGE_SKELETON_ROWS}
-                leading={numbered ? "number" : "artwork"}
-              />
+              <TrackSkeletons count={PAGE_SKELETON_ROWS} />
             ) : reading ? (
               // More pages coming: skeleton rows at the list's end, where their songs will go.
-              <TrackSkeletons leading={numbered ? "number" : "artwork"} />
+              <TrackSkeletons />
             ) : (
               <RestLine line={restLine} />
             )

@@ -5,7 +5,7 @@ import { beforeEach, describe, test } from "node:test";
 import { eq } from "drizzle-orm";
 
 import { selectArtists, refreshArtistImages } from "./artists.ts";
-import { selectLinkRows } from "./links.ts";
+import { selectLinkRows, selectNamedRows } from "./links.ts";
 import * as schema from "./schema.ts";
 import { addTrack, openTestDatabase, type TestDatabase } from "./testDatabase.ts";
 
@@ -71,5 +71,43 @@ describe("selectLinkRows", () => {
     assert.equal(artist?.albumCount, 2);
     assert.equal(artist?.trackCount, 2);
     assert.deepEqual(artist, selectArtists(db, { ids: [kanyeId] })[0]);
+  });
+});
+
+describe("selectNamedRows", () => {
+  test("reads only the artists of those names and the albums they're credited on, as the lists show them", () => {
+    addTrack(db, {
+      title: "Joga",
+      album: "Homogenic",
+      artist: "Björk",
+    });
+    const { artists, albums } = selectNamedRows(db, ["RADIOHEAD", "Nobody"]);
+    assert.deepEqual(artists, selectArtists(db, { ids: [airbag.artistId] }));
+    assert.deepEqual(
+      albums.map((album) => album.title),
+      ["Kid A", "OK Computer"],
+    );
+    assert.deepEqual(selectNamedRows(db, ["Nobody"]), { artists: [], albums: [] });
+  });
+
+  test("finds an artist whose name hasn't been keyed since an upgrade", () => {
+    db.update(schema.artists).set({ followKey: null }).run();
+    assert.deepEqual(
+      selectNamedRows(db, ["radiohead"]).artists.map((artist) => artist.name),
+      ["Radiohead"],
+    );
+  });
+
+  test("reads Various Artists' compilations", () => {
+    addTrack(db, {
+      title: "Hit",
+      album: "Now 50",
+      artist: "Björk",
+      albumArtist: "Various Artists",
+    });
+    assert.deepEqual(
+      selectNamedRows(db, ["Various Artists"]).albums.map((album) => album.title),
+      ["Now 50"],
+    );
   });
 });

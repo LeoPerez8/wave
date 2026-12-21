@@ -1145,7 +1145,6 @@ export {
   playlistCoverActions,
   splitActionBar,
   songMenuKey,
-  ytAlbumMenu,
   ytSongActions,
   ytSongMenu,
   ytSongMenuKey,
@@ -1163,8 +1162,6 @@ export type {
   SongEditEntry,
   LibraryArtistRef,
   StreamedArtists,
-  YtAlbumActionEntry,
-  YtAlbumMenuOptions,
   YtSongActionEntry,
   YtSongActionOptions,
   YtSongMenuEntry,
@@ -1452,7 +1449,7 @@ export type { ArtistRankingInput, ArtistRankingSong } from "./moreFromArtist.ts"
 export { ytPopularReadDue } from "./ytPopularRead.ts";
 export type { YtPopularReadContext } from "./ytPopularRead.ts";
 export { rankPopular } from "./popularSongs.ts";
-export { artistSongOrder } from "./artistSongOrder.ts";
+export { artistSongLeading, artistSongOrder } from "./artistSongOrder.ts";
 export { artistLibraryRows, inLibraryFilter, ytArtistPageRanks } from "./artistSongOrder.ts";
 export type { InLibraryFilter, RankedArtistSong } from "./artistSongOrder.ts";
 export { ytArtistOpening, ytArtistOpeningState } from "./ytArtistOpening.ts";
@@ -2100,6 +2097,8 @@ export type {
   StreamedArtistLink,
   StreamedArtistTarget,
 } from "./streamedArtist.ts";
+export { pageDestination, pageLibrary } from "./pageDestination.ts";
+export type { PageContext, PageDestination, PageLibrary, PageTap } from "./pageDestination.ts";
 export {
   listPlay,
   pagePlayback,
@@ -3148,6 +3147,28 @@ export type {
 } from "./playingSongCard.ts";
 export { collectionFixable, isCollectionKind } from "./itemActions.ts";
 export { downloadSlot, orderMenuEntries, settleSlot } from "./collectionMenu.ts";
+export { albumMenu } from "./albumMenu.ts";
+export { artistMenu } from "./artistMenu.ts";
+export { playlistMenu } from "./playlistMenu.ts";
+export type {
+  PlaylistMenuAction,
+  PlaylistMenuEntry,
+  PlaylistMenuFacts,
+  PlaylistMenuSource,
+} from "./playlistMenu.ts";
+export type {
+  ArtistMenuAction,
+  ArtistMenuEntry,
+  ArtistMenuFacts,
+  ArtistMenuSource,
+} from "./artistMenu.ts";
+export type {
+  AlbumMenuAction,
+  AlbumMenuEntry,
+  AlbumMenuFacts,
+  AlbumMenuSource,
+  LibraryAlbumDownloadAction,
+} from "./albumMenu.ts";
 export type { DownloadSlotAction, DownloadSlotFacts, SlotRow } from "./collectionMenu.ts";
 export type { CollectionKind } from "./itemActions.ts";
 export { mixSectionOfId, mixSeedArtists } from "./discoverMixes.ts";
@@ -3612,12 +3633,24 @@ export { rankPlaysSteps } from "./stats.ts";
 export * from "./ytAlbumOpening.ts";
 export {
   albumDiscHeads,
-  albumDiscSongs,
   discHeadText,
   type DiscHead,
   type DiscHeadText,
   type DiscHeadWords,
 } from "./albumDiscs.ts";
+export {
+  albumInfoLine,
+  albumPageCredit,
+  albumPageItems,
+  albumPageLengthMs,
+  joinedAlbumPageSongs,
+  libraryAlbumPageSongs,
+  ytAlbumPageSongs,
+  type AlbumInfo,
+  type AlbumInfoWords,
+  type AlbumPageItem,
+  type AlbumPageSong,
+} from "./albumPage.ts";
 export { ytArtistPageOpening } from "./ytArtistPageOpening.ts";
 
 export { reconcileScanSteps } from "./scanReconcile.ts";

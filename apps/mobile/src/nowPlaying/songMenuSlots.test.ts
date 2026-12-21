@@ -22,6 +22,9 @@ const [{ usePlayingSongMenu }] = await loadWithStubs<[typeof import("./songMenuS
       export const followArtistLink = () => globalThis.__songMenuSlots.event("library artist");
       export const followStreamedArtistLink = () => globalThis.__songMenuSlots.event("stream artist");
     `),
+    "@/library/pageOpening": stubModule(
+      `export const openStreamedSongAlbum = () => globalThis.__songMenuSlots.event("stream album");`,
+    ),
     "@/library/hooks": stubModule(
       `export const useLinkRows = () => ({ album: null, artist: null });`,
     ),
@@ -43,7 +46,6 @@ const [{ usePlayingSongMenu }] = await loadWithStubs<[typeof import("./songMenuS
     ),
     "@/ytmusic/routes": stubModule(`
       export const ytAlbumPageHere = () => null;
-      export const openYtAlbum = () => globalThis.__songMenuSlots.event("stream album");
     `),
     "@/ytmusic/streamedArtist": stubModule(
       `export const useStreamedArtistLink = () => ({ kind: "open", target: { kind: "yt", name: "Kate Bush" } });`,

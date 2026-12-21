@@ -14,7 +14,7 @@ type Props<A> = {
   /** `undefined` while loading, `null` once the item left the library. */
   detail: A | null | undefined;
   /** What it is, for the gone and loading states. */
-  noun: "album" | "artist" | "genre" | "playlist";
+  noun: "genre" | "playlist";
   actions?: (detail: A) => ReactNode;
   title?: (detail: A) => string;
   /** The title the content scrolls away, for beside Back; its list runs `useCompactTitleList`. */
@@ -26,8 +26,6 @@ type Props<A> = {
   cover?: (detail: A) => string | null;
   /** The gone state's message, when "its files are gone" isn't why (a deleted playlist). */
   goneMessage?: string;
-  /** Back laid over the content's top, for a page that opens on a photo (the artist's hero). */
-  overlayHeader?: boolean;
   children: (detail: A) => ReactNode;
 };
 
@@ -43,7 +41,6 @@ export function DetailFrame<A>({
   compactTitle,
   cover,
   goneMessage,
-  overlayHeader = false,
   children,
 }: Props<A>) {
   const { strings } = useLocalisation();
@@ -61,7 +58,6 @@ export function DetailFrame<A>({
       <ScreenHeader
         actions={detail != null && actions?.(detail)}
         title={detail != null && title !== undefined ? title(detail) : undefined}
-        overlay={overlayHeader && detail != null}
       />
       {detail === null ? (
         <View style={{ paddingHorizontal: grid.margin }}>

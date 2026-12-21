@@ -41,6 +41,8 @@ const RELEASES_ONLY = { allSongs: false } as const;
 export interface YtAlbumSection {
   /** What the album's page shows from YouTube Music, or null: nothing (Core's `ytLibraryAlbumView`). */
   readonly view: YtLibraryAlbumView<NativeYtSong, SongRow> | null;
+  /** Asks again for what got no answer (the view's `retry`): the artist or the release; null: nothing to ask. */
+  readonly retry: (() => void) | null;
 }
 
 /**
@@ -167,5 +169,9 @@ export const useYtAlbumSection = (
     };
   }, [browseId, attempt]);
 
-  return { view };
+  const askAgain = useCallback(() => {
+    if (pending.current.retry === "release") setAttempt((count) => count + 1);
+    else if (pending.current.retry === "artist") pending.current.askArtist();
+  }, []);
+  return { view, retry: retry === null ? null : askAgain };
 };

@@ -18,6 +18,9 @@ export const itemActionsEn = {
     removeFromQueue: "Remove from Queue",
     goToAlbum: "Go to Album",
     goToArtist: "Go to Artist",
+    // An artist's menu (`artistMenu`): opens the follow card; Following once followed.
+    follow: "Follow",
+    following: "Following",
     renamePlaylist: "Rename Playlist",
     changeImage: "Change Image",
     adjustImage: "Adjust Image",
@@ -41,6 +44,8 @@ export const itemActionsEn = {
     retryDownload: "Retry Download",
     downloadMissingSongs: "Download Missing Songs",
     retryFailed: "Retry Failed",
+    pauseDownloads: "Pause Downloads",
+    resumeDownloads: "Resume Downloads",
     sleepTimer: "Sleep Timer",
     partyRequests: "Party Requests",
     // The playing song's card opens Now Playing's Related view, named as its slot is.

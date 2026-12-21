@@ -325,13 +325,33 @@ const isVersionNote = (note: string): boolean =>
  * A title as release matching compares it: without its version notes, then
  * case, accents and punctuation folded. A title that is only notes stays.
  */
-export const releaseTitle = (title: string): string => {
+export const releaseTitle = (title: string): string => titleWithout(title, isVersionNote);
+
+const titleWithout = (title: string, setAside: (note: string) => boolean): string => {
   const bare = title
-    .replace(BRACKETED_NOTE, (note) => (isVersionNote(note) ? "" : note))
-    .replace(DASHED_NOTE, (whole, note: string) => (isVersionNote(note) ? "" : whole))
+    .replace(BRACKETED_NOTE, (note) => (setAside(note) ? "" : note))
+    .replace(DASHED_NOTE, (whole, note: string) => (setAside(note) ? "" : whole))
     .trim();
   return normalizeSearchText(bare === "" ? title : bare);
 };
+
+/** Words that say which edition of one release it is, on their own. */
+const SAME_RELEASE =
+  /\b(?:remaster(?:ed)?|deluxe|edition|expanded|anniversary|bonus|special|explicit|clean|extended|reissue)\b/iu;
+/** A single, an EP or someone's own version: another release, whatever edition it says it is. */
+const ITS_OWN_RELEASE = /\b(?:single|ep)\b|['’]s?\s+version\b/iu;
+
+const isEditionNote = (note: string): boolean =>
+  FEATURED.test(note) ||
+  (SAME_RELEASE.test(note) && !ANOTHER_RELEASE.test(note) && !ITS_OWN_RELEASE.test(note));
+
+/**
+ * `releaseTitle` for telling whether two titles are one release, not only one
+ * album's: a re-recording ("(Taylor's Version)"), a single and an EP keep
+ * their notes, so each has a page of its own (`pageDestination`). Lists and
+ * play totals group by `releaseTitle`.
+ */
+export const sameReleaseTitle = (title: string): string => titleWithout(title, isEditionNote);
 
 /**
  * The Library album a YouTube Music release of the artist [artistId] already

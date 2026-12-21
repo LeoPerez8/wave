@@ -557,6 +557,11 @@ export const WHOLE_LIBRARY: Record<string, WholeLibraryException> = {
       "ytmusic/libraryFinder.ts#useLoadedInLibrary",
     ],
   },
+  "ytmusic/YtPlaylistHead.tsx#YtPlaylistActionsMenu": {
+    howOften: FOLLOWED_FINDER,
+    reason: "Explicit playlist menu resolves downloaded songs while the card is shown.",
+    capabilities: ["ytmusic/libraryFinder.ts#useInLibraryBetweenFrames"],
+  },
   "ytmusic/YtArtistActions.tsx#openYtArtistActions": {
     howOften: "Once per explicit artist menu action; finder reads are shared per Library version.",
     reason: "Explicit artist menu resolves its entries at action time.",
@@ -691,6 +696,12 @@ export const WHOLE_LIBRARY: Record<string, WholeLibraryException> = {
     reason:
       "Favorites' download button resolves its favorites without a file between frames, once per list read, as a playlist's does.",
     capabilities: ["ytmusic/libraryFinder.ts#useInLibraryBetweenFrames"],
+  },
+  "ytmusic/ytAlbumPage.ts#useYtAlbumPage": {
+    howOften: FOLLOWED_FINDER,
+    reason:
+      "Only a loaded YT Music album page after screen settlement follows the finder, to play the Library's file of each song it has; offline/loading pages render without acquiring it.",
+    capabilities: ["ytmusic/libraryFinder.ts#useLibraryFinder"],
   },
   "ytmusic/YtSongList.tsx#YtSongListPage": {
     howOften: FOLLOWED_FINDER,
@@ -993,6 +1004,11 @@ export const OPENING_REQUESTS: Record<string, Exception> = {
     kind: "gesture",
     reason:
       "Completed swipe or chosen menu action; sharing/downloading is never called by row mount.",
+  },
+  "ytmusic/YtPlaylistHead.tsx#openYtPlaylistActions": {
+    kind: "gesture",
+    reason:
+      "A YT Music playlist's ⋯ opens its menu; Magic Queue and downloads start only from a chosen entry.",
   },
   "ytmusic/YtAlbumActions.tsx#openFoundYtAlbumActions": {
     kind: "gesture",
@@ -1299,10 +1315,10 @@ export const OWN_PRESS: Record<string, Exception> = {
   "nowPlaying/PlayerView.tsx#MetaLink": {
     reason: "Now Playing's artist and album links: text with the link role.",
   },
-  "app/library/album/[id].tsx#AlbumHead": {
-    reason: "The album page's artist line is a link to the artist.",
+  "catalog/AlbumBackCover.tsx#ArtistLine": {
+    reason: "An album page's artist line is a link to the artist.",
   },
-  "app/library/playlist/[id].tsx#PlaylistHead": {
+  "catalog/PlaylistHead.tsx#PlaylistHead": {
     reason: "The playlist's cover opens its image card: the artwork is the control's face.",
   },
   "collaboration/CollaborationScreen.tsx#CollaborationScreen": {

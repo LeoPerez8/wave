@@ -76,8 +76,8 @@ const favoritesDownloads = (state: FavoritesMenuState): NativeMenuEntry[] => {
   return downloadSlot(state).map((action): NativeMenuEntry =>
     action === "pauseDownloads"
       ? state.paused
-        ? { action: "resumeDownloads", label: strings.downloads.run.resumeGroup }
-        : { action: "pauseDownloads", label: strings.downloads.run.pauseGroup }
+        ? { action: "resumeDownloads", label: strings.itemActions.labels.resumeDownloads }
+        : { action: "pauseDownloads", label: strings.itemActions.labels.pauseDownloads }
       : { action, label: strings.downloads.favoritesActions[action] },
   );
 };

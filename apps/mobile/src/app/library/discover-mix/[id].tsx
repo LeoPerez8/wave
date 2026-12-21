@@ -56,15 +56,7 @@ function DiscoverMixScreen({ mixId }: { readonly mixId: string }) {
   const context = useMemo(() => ({ kind: "discoverMix", id: mixId }) as const, [mixId]);
 
   if (load === null) return <GoneMix />;
-  return (
-    <YtSongList
-      known={undefined}
-      load={load}
-      context={context}
-      numbered={false}
-      albumDownload="mix"
-    />
-  );
+  return <YtSongList known={undefined} load={load} context={context} albumDownload="mix" />;
 }
 
 /** Keep the message reachable in a short window and above the floating player. */

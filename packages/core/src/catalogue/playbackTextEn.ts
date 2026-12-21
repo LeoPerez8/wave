@@ -324,8 +324,6 @@ export const playbackTextEn = {
   playDownloadedSongs: "Play Downloaded Songs",
   undo: "Undo",
   actions: "Actions",
-  follow: "Follow",
-  following: "Following",
   skipped: (title: string, because: string) => `Skipped "${title}": ${because}.`,
   skippedSongs: (count: number, because: string) =>
     `Skipped ${plural("en", count, { one: `${formatNumber("en", count)} song`, other: `${formatNumber("en", count)} songs` })}: ${because}.`,

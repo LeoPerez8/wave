@@ -41,20 +41,20 @@ export function DownloadGroupControls({ group }: { group: string }) {
   const { strings } = useLocalisation();
   const pause = useOwnerPause();
   const paused = pause.groups.includes(group);
-  const run = strings.downloads.run;
+  const { pauseDownloads, resumeDownloads } = strings.itemActions.labels;
   return (
     <View className="flex-row items-center" style={{ gap: CELL * 3 }}>
       {!pause.all && (
         <TextButton
           motion="none"
-          label={paused ? run.resumeGroup : run.pauseGroup}
+          label={paused ? resumeDownloads : pauseDownloads}
           onPress={() => toggleDownloadGroup(group, paused)}
         />
       )}
       <TextButton
         motion="none"
         tone="destructive"
-        label={run.cancelGroup}
+        label={strings.downloads.run.cancelGroup}
         onPress={() => void cancelDownloadGroup(group)}
       />
     </View>
@@ -82,9 +82,22 @@ export function DownloadProgressLine({
 }
 
 /**
- * A playlist's or album's menu entry for its group's downloads (#1475): Pause Downloads, or
- * Resume Downloads while it's paused, while its songs are on their way ([active]: its progress
- * line shows). None while the global Pause holds everything. It closes the menu ([close]) first.
+ * Where a group's downloads stand for its menu's Pause or Resume (#1475): running or paused while
+ * its songs are on their way ([active]: its progress line shows); null otherwise, or while the
+ * global Pause holds everything.
+ */
+export const useDownloadGroupState = (
+  group: string | null,
+  active: boolean,
+): "running" | "paused" | null => {
+  const pause = useOwnerPause();
+  if (group === null || !active || pause.all) return null;
+  return pause.groups.includes(group) ? "paused" : "running";
+};
+
+/**
+ * A playlist's or Favorites' menu entry for its group's downloads (#1475): Pause Downloads, or Resume
+ * Downloads while it's paused (`useDownloadGroupState`). It closes the menu ([close]) first.
  */
 export const useDownloadGroupMenuEntries = (
   group: string | null,
@@ -92,14 +105,14 @@ export const useDownloadGroupMenuEntries = (
   close: () => void,
 ): MenuChoice[] => {
   const { strings } = useLocalisation();
-  const pause = useOwnerPause();
-  if (group === null || !active || pause.all) return [];
-  const paused = pause.groups.includes(group);
-  const run = strings.downloads.run;
+  const state = useDownloadGroupState(group, active);
+  if (group === null || state === null) return [];
+  const paused = state === "paused";
+  const action = paused ? "resumeDownloads" : "pauseDownloads";
   return [
     {
-      action: paused ? "resumeDownloads" : "pauseDownloads",
-      label: paused ? run.resumeGroup : run.pauseGroup,
+      action,
+      label: strings.itemActions.labels[action],
       onPress: () => {
         close();
         toggleDownloadGroup(group, paused);
