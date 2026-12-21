@@ -54,16 +54,13 @@ describe("waveAccountView", () => {
 describe("the first sign-in's card", () => {
   const { message } = WAVE_ACCOUNT_CARD;
 
-  test("says what goes up, the Soulseek account included", () => {
-    for (const item of [
-      "song list",
-      "playlists",
-      "favorites",
-      "play history",
-      "preferences",
-      "Soulseek account Download in best quality made",
-    ])
+  test("says what goes up without claiming to sync another account", () => {
+    for (const item of ["song list", "playlists", "favorites", "play history", "preferences"])
       assert.ok(message.includes(item), `missing "${item}"`);
+  });
+
+  test("does not promise to sync a retired provider account", () => {
+    assert.doesNotMatch(message, /Soulseek|best quality/i);
   });
 
   test("says what never goes up", () => {

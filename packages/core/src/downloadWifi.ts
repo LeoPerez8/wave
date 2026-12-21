@@ -26,7 +26,7 @@ export interface DownloadNetwork {
 
 /**
  * Whether a job not downloaded yet waits for Wi-Fi: the switch is on and the network metered,
- * whatever its source (a best-quality Soulseek copy too). Playing a waiting song only streams it: its download keeps waiting for an
+ * whatever its source. Playing a waiting song only streams it: its download keeps waiting for an
  * unmetered network, on any play (a tap, auto-advance, Android Auto).
  */
 export const downloadWaitsForWifi = (network: DownloadNetwork): boolean =>

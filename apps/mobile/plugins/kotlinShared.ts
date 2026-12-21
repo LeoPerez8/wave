@@ -1,6 +1,6 @@
 /**
  * The phone's share of `packages/kotlin-shared` (#1144): the Kotlin the desktop app also runs (the
- * YT Music client, Soulseek, downloads and tags). `withKotlinShared.ts` applies this at prebuild,
+ * YT Music client, downloads and tags). `withKotlinShared.ts` applies this at prebuild,
  * since the android folder isn't checked in; wave-native then depends on
  * `dev.leoperez.wave:kotlin-shared`, which Gradle builds from that folder.
  */

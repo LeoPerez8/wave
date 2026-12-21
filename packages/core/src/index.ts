@@ -1826,8 +1826,6 @@ export {
 } from "./ghostWave.ts";
 export type { GhostWaveFrame } from "./ghostWave.ts";
 export type { PlayerErrorCode, RestorableTracks } from "./ytQueue.ts";
-export { settleBestQuality } from "./bestQuality.ts";
-export type { BestQualityState, BestQualityStep } from "./bestQuality.ts";
 export {
   downloadFailureAnswer,
   downloadFailureCause,
@@ -1840,7 +1838,6 @@ export type {
 } from "./downloadFailure.ts";
 export {
   downloadFailurePlan,
-  downloadFallback,
   downloadSource,
   ytAudioMatches,
   ytAudioRejection,
@@ -1850,7 +1847,6 @@ export {
 export type {
   DownloadFailurePlan,
   DownloadRefusalPlan,
-  DownloadFallbackSetup,
   DownloadSource,
   DownloadSourceSetup,
   NativeDownloadFailure,
@@ -2013,18 +2009,8 @@ export type {
   YtPlaylistReadOptions,
   YtPlaylistRest,
 } from "./ytPlaylist.ts";
-export {
-  soulseekCandidates,
-  soulseekQuery,
-  soulseekRecording,
-  soulseekReceivedMatches,
-  soulseekSameRecording,
-} from "./soulseekDownload.ts";
-export type {
-  SoulseekCandidate,
-  SoulseekRecording,
-  SoulseekReceivedTags,
-} from "./soulseekDownload.ts";
+export { receivedRecordingMatches, sameDownloadRecording } from "./downloadRecording.ts";
+export type { ReceivedRecordingTags } from "./downloadRecording.ts";
 export {
   libraryLookupProgress,
   readLibraryLookupSummary,
@@ -3073,7 +3059,6 @@ export {
 } from "./onlineToggle.ts";
 export {
   BEST_QUALITY_KBPS,
-  LOW_QUALITY_BELOW_KBPS,
   NO_BETTER_COPY_FOUND,
   QUALITY_ORIGINS,
   formatStorageSize,
@@ -3082,7 +3067,6 @@ export {
   noBetterCopies,
   qualityJobId,
   qualityJobOf,
-  qualityJobsToCancel,
   qualityReplacementJob,
   qualityReplacementTags,
   qualityReplacementTarget,
@@ -3090,10 +3074,6 @@ export {
   qualityDowngradeSearch,
   qualityDowngradeSongs,
   qualityDowngradeVideo,
-  qualityUpgradeOffer,
-  qualityUpgradeSongs,
-  qualityDirection,
-  qualitySongs,
   youTubeCopyKbps,
   failedReplacementFiles,
 } from "./qualityReplacement.ts";

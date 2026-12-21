@@ -10,7 +10,7 @@
 
 import { downloadJobKind } from "./downloadJobKind.ts";
 import { en, type Catalogue } from "./catalogueEn.ts";
-import { foundNoBetterCopy, type QualityDirection } from "./qualityReplacement.ts";
+import { foundNoBetterCopy } from "./qualityReplacement.ts";
 import type { YtSong } from "./ytMusic.ts";
 import {
   ytDownloadLine,
@@ -34,9 +34,9 @@ export interface FailedDownload<S extends YtSong = YtSong> {
   readonly detail: string | null;
   /**
    * What Retry asks for again: the song, for a missing song its Track, and
-   * for a replacement its Track's replacement.
+   * for a replacement its Track's replacement. Retired upgrades have no retry.
    */
-  readonly retry: FailedDownloadRetry<S>;
+  readonly retry: FailedDownloadRetry<S> | null;
   /**
    * The video ids Clear cancels: every one asked for on the job, since each
    * requester leaves a shared job on its own.
@@ -47,7 +47,7 @@ export interface FailedDownload<S extends YtSong = YtSong> {
 export type FailedDownloadRetry<S extends YtSong> =
   | { readonly kind: "song"; readonly song: S }
   | { readonly kind: "missingSong"; readonly trackId: number }
-  | { readonly kind: "quality"; readonly direction: QualityDirection; readonly trackId: number };
+  | { readonly kind: "quality"; readonly direction: "downgrade"; readonly trackId: number };
 
 export interface FailedDownloadsInput<S extends YtSong> {
   /** Whether the Library has a YT Music song now (`libraryFinder`). */
@@ -73,7 +73,7 @@ const SELF_EXPLAINED: readonly YtDownloadFailure[] = [
 /**
  * The class (and code) an error in a cause chain starts with: a JVM or JS
  * class, with or without its package, or the bare name a release build
- * shortened it to (R8 turns `SoulseekException` into `bn5`).
+ * shortened it to (R8 turns `DownloadException` into `bn5`).
  */
 const CLASS = /^(?:[A-Za-z_$][\w$]*\.)*([A-Za-z_$][\w$]*)(?: \[[^\]]*\])?/;
 
@@ -150,7 +150,9 @@ export const failedDownloads = <S extends YtSong>(
             : causeLine(job.cause),
         retry:
           kind.kind === "quality"
-            ? { kind: "quality", direction: kind.direction, trackId: kind.trackId }
+            ? kind.direction === "upgrade"
+              ? null
+              : { kind: "quality", direction: kind.direction, trackId: kind.trackId }
             : kind.kind === "missing"
               ? { kind: "missingSong", trackId: kind.trackId }
               : { kind: "song", song: job.song },
@@ -212,12 +214,14 @@ export const failedJobs = <J extends YtDownloadJournalJob>(
 };
 
 /** What Retry asks for, as a key: a replacement's direction and Track too. */
-const retryKey = <S extends YtSong>(retry: FailedDownloadRetry<S>): string =>
-  retry.kind === "quality"
-    ? `quality:${retry.direction}:${retry.trackId}`
-    : retry.kind === "missingSong"
-      ? `missingSong:${retry.trackId}`
-      : `song:${retry.song.videoId}`;
+const retryKey = <S extends YtSong>(retry: FailedDownloadRetry<S> | null): string =>
+  retry === null
+    ? "retired"
+    : retry.kind === "quality"
+      ? `quality:${retry.direction}:${retry.trackId}`
+      : retry.kind === "missingSong"
+        ? `missingSong:${retry.trackId}`
+        : `song:${retry.song.videoId}`;
 
 /** What a row shows of [song]: its id, title, artists and cover. */
 const songKey = (song: YtSong): string =>

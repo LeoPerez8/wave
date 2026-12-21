@@ -2,10 +2,7 @@
  * Downloading an unsearched entry (docs/spec.md, YT Music, "Playlist
  * downloads"): a song a Spotify import listed that nothing has searched on
  * YouTube Music yet. It joins the download queue as a job named after what
- * Spotify listed (`unsearchedTrackId`), and its source follows the rule for
- * a song without a video (`downloadSource`): Soulseek by its title and
- * artists, YouTube Music's search when that's the source or Soulseek can't
- * deliver. That search settles the entry as playing's does.
+ * Spotify listed (`unsearchedTrackId`). YouTube Music searches by title and artist.
  */
 
 import {

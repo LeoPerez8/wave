@@ -14,7 +14,6 @@ import java.io.File
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -23,7 +22,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Downloads, Soulseek and tag writes over the desktop's JSON lines, as Electron's main drives them. */
+/** Downloads and tag writes over the desktop's JSON lines, as Electron's main drives them. */
 class DesktopDownloadsTest {
   /** YouTube serving [audio] for every video, as googlevideo answers ranges. */
   private class FakeStreams(private val audio: ByteArray) : YtAudioStreams {
@@ -149,10 +148,19 @@ class DesktopDownloadsTest {
   }
 
   @Test
-  fun soulseekStartsOffWithNoAccount() = withDownloads {
-    val session = result("soulseek.session").jsonObject
-    assertEquals("off", session["status"]!!.jsonPrimitive.content)
-    assertEquals(JsonNull, session["username"])
+  fun reopeningRetiresOnlyDedicatedFiles() {
+    val profile = Fixtures.tempDir()
+    val other = File(Fixtures.tempDir(), "soulseek-session").apply { writeText("another profile") }
+    val keep = File(profile, "yt-session").apply { writeText("sealed") }
+    val session = File(profile, "soulseek-session").apply { writeText("locked") }
+    val partial = File(profile, "soulseek-session.part").apply { writeText("unfinished") }
+    val setting = File(profile, "soulseek-best-quality").apply { writeText("on") }
+    repeat(2) {
+      withDownloads(profile) {}
+      assertTrue(!session.exists() && !partial.exists() && !setting.exists())
+      assertEquals("sealed", keep.readText())
+      assertEquals("another profile", other.readText())
+    }
   }
 
   @Test

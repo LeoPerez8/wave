@@ -7,7 +7,7 @@ import org.junit.Test
 
 /** A YT Music song downloaded from YouTube Music: the M4A it serves goes through the same journal. */
 class DurableYoutubeDownloadsTest {
-  @Test fun theM4aYoutubeServedIsPublishedByteForByteWhereASoulseekDownloadWouldLand() {
+  @Test fun theM4aYoutubeServedIsPublishedByteForByte() {
     withFolder { folder ->
       val owner = DurableDownloads(File(folder, "jobs"))
       val target = File(folder, "Artist/Album/08 Recording.m4a")
@@ -17,7 +17,7 @@ class DurableYoutubeDownloadsTest {
         source.parentFile.mkdirs(); source.writeBytes(SERVED)
         audio(source)
       }
-      owner.enqueue(song, null, emptyMap(), "youtube")
+      owner.enqueue(song, null, "youtube")
       assertEquals("youtube", owner.snapshot().single()["source"])
       prepareYoutube(owner, target)
       assertEquals("youtube-m4a", owner.snapshot().single()["policy"])
@@ -39,7 +39,7 @@ class DurableYoutubeDownloadsTest {
     withFolder { folder ->
       val owner = DurableDownloads(File(folder, "jobs"))
       val target = File(folder, "Recording.m4a").apply { writeText("owner's old audio") }
-      owner.enqueue(song, null, emptyMap(), "youtube")
+      owner.enqueue(song, null, "youtube")
       prepareYoutube(owner, target)
       owner.advance(Served, Untouched)
       answer(owner, "confirm", mapOf("acceptable" to true))
@@ -54,7 +54,7 @@ class DurableYoutubeDownloadsTest {
   @Test fun aYoutubeDownloadIsOnlyEverSavedAsM4a() {
     withFolder { folder ->
       val owner = DurableDownloads(File(folder, "jobs"))
-      owner.enqueue(song, null, emptyMap(), "youtube")
+      owner.enqueue(song, null, "youtube")
       prepareYoutube(owner, File(folder, "Recording.mp3"))
       assertEquals("failed", owner.snapshot().single()["phase"])
       assertEquals("failed", owner.snapshot().single()["reason"])
@@ -65,7 +65,7 @@ class DurableYoutubeDownloadsTest {
     withFolder { folder ->
       val owner = DurableDownloads(File(folder, "jobs"))
       val target = File(folder, "Recording.m4a")
-      owner.enqueue(song, null, emptyMap(), "youtube")
+      owner.enqueue(song, null, "youtube")
       prepareYoutube(owner, target)
       owner.advance(Served, Untouched)
       val part = File(owner.snapshot().single()["sourcePath"] as String)
@@ -88,13 +88,13 @@ class DurableYoutubeDownloadsTest {
         if (refuses) throw DurableFailure("ytUnavailable")
         source.parentFile.mkdirs(); source.writeBytes(SERVED); audio(source)
       }
-      owner.enqueue(song, null, emptyMap(), "youtube")
+      owner.enqueue(song, null, "youtube")
       prepareYoutube(owner, target)
       owner.advance(youtube, Untouched)
       assertEquals("ytUnavailable", owner.snapshot().single()["reason"])
       assertEquals(1L, owner.snapshot().single()["attempts"])
       refuses = false
-      owner.enqueue(song, null, emptyMap(), "youtube")
+      owner.enqueue(song, null, "youtube")
       assertEquals("queued", owner.snapshot().single()["phase"])
       prepareYoutube(owner, target)
       owner.advance(youtube, Untouched)
@@ -108,7 +108,7 @@ class DurableYoutubeDownloadsTest {
       val owner = DurableDownloads(File(folder, "jobs"), clock = { now })
       var attempts = 0
       val offline = transfer { _, _, source -> attempts++; source.parentFile.mkdirs(); source.writeText("partial"); throw DurableFailure("offline") }
-      owner.enqueue(song, null, emptyMap(), "youtube")
+      owner.enqueue(song, null, "youtube")
       prepareYoutube(owner, File(folder, "Recording.m4a"))
       repeat(8) { owner.advance(offline, Untouched); now += 15_000 }
       assertEquals(DurableDownloads.MAX_ATTEMPTS.toInt(), attempts)
@@ -123,7 +123,7 @@ class DurableYoutubeDownloadsTest {
       val owner = DurableDownloads(File(folder, "jobs"), clock = { now })
       var attempts = 0
       val broken = transfer { _, _, source -> attempts++; source.parentFile.mkdirs(); source.writeText("partial"); throw java.io.IOException("Cut off") }
-      owner.enqueue(song, null, emptyMap(), "youtube")
+      owner.enqueue(song, null, "youtube")
       prepareYoutube(owner, File(folder, "Recording.m4a"))
       owner.advance(broken, Untouched)
       assertEquals("prepared", owner.snapshot().single()["phase"])
@@ -134,7 +134,7 @@ class DurableYoutubeDownloadsTest {
       assertEquals("sourceReady", owner.snapshot().single()["phase"])
 
       // Each restart is bounded: a stream that keeps breaking fails the song with Retry.
-      owner.enqueue(song + ("videoId" to "other"), null, emptyMap(), "youtube")
+      owner.enqueue(song + ("videoId" to "other"), null, "youtube")
       owner.cancel("song", NoCancel)
       owner.advance(broken, Untouched)
       answer(owner, "prepare", mapOf("source" to "youtube", "targetPath" to File(folder, "Other.m4a").path, "tags" to emptyMap<String, Any?>(), "failurePlan" to CorePlans.youtube), id = "other")
@@ -158,7 +158,7 @@ class DurableYoutubeDownloadsTest {
         source.parentFile.mkdirs(); source.appendText("more ")
         throw DurableFailure("offline")
       }
-      owner.enqueue(song, null, emptyMap(), "youtube")
+      owner.enqueue(song, null, "youtube")
       prepareYoutube(owner, File(folder, "Recording.m4a"))
       repeat(3) { owner.advance(broken, Untouched); now += 15_000 }
       assertEquals(3, parts.size)
@@ -191,7 +191,7 @@ class DurableYoutubeDownloadsTest {
           throw DurableFailure("cancelled")
         }
       }
-      owner.enqueue(song, null, emptyMap(), "youtube")
+      owner.enqueue(song, null, "youtube")
       prepareYoutube(owner, File(folder, "Recording.m4a"))
       owner.advance(slow, Untouched)
       assertEquals(listOf(true, true, false), wanted)
@@ -223,7 +223,7 @@ class DurableYoutubeDownloadsTest {
         // The request returns normally all the same, as a read already under way can.
         audio(source)
       }
-      owner.enqueue(song, null, emptyMap(), "youtube")
+      owner.enqueue(song, null, "youtube")
       prepareYoutube(owner, File(folder, "Recording.m4a"))
       owner.advance(late, Untouched)
       val job = owner.snapshot().single()
@@ -240,7 +240,7 @@ class DurableYoutubeDownloadsTest {
       val owner = DurableDownloads(File(folder, "jobs"), clock = { now })
       var attempts = 0
       val broken = transfer { _, _, source -> attempts++; source.parentFile.mkdirs(); source.writeText("partial"); throw java.io.IOException("Cut off") }
-      owner.enqueue(song, null, emptyMap(), "youtube")
+      owner.enqueue(song, null, "youtube")
       prepareYoutube(owner, File(folder, "Recording.m4a"))
       owner.advance(broken, Untouched)
       repeat(3) { owner.advance(broken, Untouched) }
@@ -261,19 +261,20 @@ class DurableYoutubeDownloadsTest {
     }
   }
 
-  /** It starts over from byte 0 with an address resolved afresh: what was left of the old stall window isn't its time. */
+  /** It resolves the address afresh: what was left of the old stall window isn't its time. */
   @Test fun aTransferCutOffByProcessDeathGetsAFreshWindowToStartIn() {
     withFolder { folder ->
       var now = 1_000L
       val journal = File(folder, "jobs")
       var owner = DurableDownloads(journal, clock = { now })
       class ProcessDeath : Error()
-      owner.enqueue(song, null, emptyMap(), "youtube")
+      owner.enqueue(song, null, "youtube")
       prepareYoutube(owner, File(folder, "Recording.m4a"))
       assertThrows(ProcessDeath::class.java) { owner.advance(transfer { _, _, _ -> throw ProcessDeath() }, Untouched) }
       owner.flush()
-      now += DurableDownloads.ATTEMPT_MS - 10_000
+      now += DurableDownloads.YOUTUBE_STALL_MS - 10_000
       owner = DurableDownloads(journal, clock = { now })
+      prepareYoutube(owner, File(folder, "Recording.m4a"))
       val restored = owner
       var wanted: Boolean? = null
       owner.advance(transfer { _, _, source ->
@@ -287,7 +288,7 @@ class DurableYoutubeDownloadsTest {
     }
   }
 
-  @Test fun aTransferCutOffByProcessDeathStartsOverWithAFreshPartFile() {
+  @Test fun aTransferCutOffByProcessDeathResumesFromTheSavedPartFile() {
     withFolder { folder ->
       var now = 1_000L
       val journal = File(folder, "jobs")
@@ -297,22 +298,23 @@ class DurableYoutubeDownloadsTest {
         source.parentFile.mkdirs(); source.writeText("half of the audio")
         throw ProcessDeath()
       }
-      owner.enqueue(song, null, emptyMap(), "youtube")
+      owner.enqueue(song, null, "youtube")
       prepareYoutube(owner, File(folder, "Recording.m4a"))
       assertThrows(ProcessDeath::class.java) { owner.advance(dying, Untouched) }
       owner.flush()
       val before = owner.snapshot().single()
       now += 10_000
       owner = DurableDownloads(journal, clock = { now })
-      assertFalse(File(before["sourcePath"] as String).exists())
+      assertTrue(File(before["sourcePath"] as String).exists())
       assertEquals("youtube", owner.snapshot().single()["source"])
+      prepareYoutube(owner, File(folder, "Recording.m4a"))
       var restartedIn: File? = null
       owner.advance(transfer { _, candidate, source ->
         assertEquals("youtube", candidate["source"])
-        restartedIn = source; assertFalse(source.exists())
+        restartedIn = source; assertEquals("half of the audio", source.readText())
         source.parentFile.mkdirs(); source.writeBytes(SERVED); audio(source)
       }, Untouched)
-      assertNotEquals(before["sourcePath"], restartedIn!!.path)
+      assertEquals(before["sourcePath"], restartedIn!!.path)
       assertArrayEquals(SERVED, restartedIn!!.readBytes())
       assertEquals("sourceReady", owner.snapshot().single()["phase"])
     }
@@ -327,7 +329,7 @@ class DurableYoutubeDownloadsTest {
         owner.cancel("song", NoCancel)
         throw DurableFailure("cancelled")
       }
-      owner.enqueue(song, null, emptyMap(), "youtube")
+      owner.enqueue(song, null, "youtube")
       prepareYoutube(owner, File(folder, "Recording.m4a"))
       owner.advance(cancelled, Untouched)
       assertEquals("cancelled", owner.snapshot().single()["phase"])
@@ -339,25 +341,49 @@ class DurableYoutubeDownloadsTest {
   @Test fun retryingTakesTheSourceDecidedAgain() {
     withFolder { folder ->
       val owner = DurableDownloads(File(folder, "jobs"))
-      owner.enqueue(song, null, emptyMap(), null)
+      owner.enqueue(song, null)
       owner.advance(NoCancel, Untouched)
       answer(owner, "prepare", mapOf("failure" to "noSource"))
       assertEquals("noSource", owner.snapshot().single()["reason"])
-      owner.enqueue(song, null, emptyMap(), "youtube")
+      owner.enqueue(song, null, "youtube")
       assertEquals("queued", owner.snapshot().single()["phase"])
       assertEquals("youtube", owner.snapshot().single()["source"])
     }
   }
 
-  @Test fun soulseekJobsKeepTheirMp3320Policy() {
-    withFolder { folder ->
-      val owner = DurableDownloads(File(folder, "jobs"))
-      owner.enqueue(song, null, emptyMap(), "soulseek")
-      owner.advance(NoCancel, Untouched)
-      answer(owner, "prepare", mapOf("source" to "soulseek", "candidates" to listOf(mapOf("username" to "peer", "filename" to "Recording.m4a", "bitrateKbps" to 320)), "targetPath" to File(folder, "Recording.m4a").path, "tags" to emptyMap<String, Any?>(), "failurePlan" to CorePlans.soulseek(ytMusicOn = false)))
-      assertEquals("unavailable", owner.snapshot().single()["reason"])
-      assertEquals("mp3-320", owner.snapshot().single()["policy"])
+  @Test fun aPreparedSongMustStillBeAllowedAfterRestart() = withFolder { folder ->
+    val journal = File(folder, "jobs")
+    val owner = DurableDownloads(journal)
+    owner.enqueue(song, null, "youtube")
+    prepareYoutube(owner, File(folder, "Recording.m4a"))
+    owner.flush()
+    val restored = DurableDownloads(journal)
+    restored.advance(NoCancel, Untouched)
+    answer(restored, "prepare", mapOf("failure" to "noSource"))
+    restored.advance(NoCancel, Untouched)
+    assertEquals("noSource", restored.snapshot().single()["reason"])
+  }
+
+  @Test fun aNewMatchCannotAppendToThePreviousRecordingsPart() = withFolder { folder ->
+    val journal = File(folder, "jobs")
+    val owner = DurableDownloads(journal)
+    val target = File(folder, "Recording.m4a")
+    owner.enqueue(song, null, "youtube")
+    prepareYoutube(owner, target)
+    class Killed : Error()
+    assertThrows(Killed::class.java) {
+      owner.advance(transfer { _, _, source -> source.writeText("other recording"); throw Killed() }, Untouched)
     }
+    owner.flush()
+    val restored = DurableDownloads(journal)
+    answer(restored, "prepare", mapOf("video" to "another", "targetPath" to target.path, "failurePlan" to CorePlans.youtube))
+    restored.advance(transfer { _, candidate, source ->
+      assertEquals("another", candidate["videoId"])
+      assertFalse(source.exists())
+      source.writeBytes(SERVED)
+      audio(source)
+    }, Untouched)
+    assertEquals("sourceReady", restored.snapshot().single()["phase"])
   }
 
   private val song = mapOf("videoId" to "song", "title" to "Recording", "durationMs" to 12_000L)

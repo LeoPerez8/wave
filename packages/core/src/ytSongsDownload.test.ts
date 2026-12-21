@@ -67,11 +67,11 @@ describe("downloading a list of YT Music songs", () => {
     const view = ytSongsDownload(songs, {
       inLibrary: ({ videoId }) => videoId === "a",
       jobs: [
-        // Soulseek delivered "a"; "b" carries on from YouTube Music after Soulseek failed.
-        job("a", { source: "soulseek", ...saved("/a.mp3") }),
+        // An older MP3 and a current YouTube Music download.
+        job("a", { source: "mp3", ...saved("/a.mp3") }),
         job("b", { source: "youtube", phase: "transferring", received: 10, total: 100 }),
         job("c", { source: "youtube", phase: "failed", reason: "ytUnavailable" }),
-        job("d", { source: "soulseek", phase: "failed", reason: "offline" }),
+        job("d", { source: "mp3", phase: "failed", reason: "offline" }),
       ],
     });
     assert.deepEqual(view.actions, ["cancel"]);

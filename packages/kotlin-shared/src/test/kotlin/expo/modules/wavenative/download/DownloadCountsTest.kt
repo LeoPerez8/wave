@@ -25,7 +25,7 @@ class DownloadCountsTest {
 
   @Test fun aSongWaveWasKilledWhileDownloadingWaitsAgainUntilTheQueueTakesItUp() {
     val jobs = listOf(
-      job("a", "prepared", "source" to "soulseek", "resumed" to true),
+      job("a", "prepared", "source" to "youtube", "resumed" to true),
       job("b", "transferring"),
       job("c", "preparing", "source" to "youtube", "resumed" to true),
     )

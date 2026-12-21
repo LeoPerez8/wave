@@ -2,7 +2,7 @@ import { registerTimingBackground, timingBackgroundChanged } from "@/lib/timing"
 import { failedJobs, queuedDownloadCounts, type QueuedDownloadCounts } from "@wave/core";
 
 import { makeExternalStore, subscribeAll } from "@wave/client/externalStore";
-import type { NativeDownloadJob } from "@/native/waveSoulseek";
+import type { NativeDownloadJob } from "@/native/waveDownloads";
 
 /**
  * The native download journal's last snapshot as it came (`YtDownloads` follows and sets it),

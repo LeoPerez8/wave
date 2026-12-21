@@ -1,6 +1,5 @@
 package dev.leoperez.wave.stdio
 
-import expo.modules.wavenative.soulseek.SoulseekException
 import expo.modules.wavenative.yt.YtException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
@@ -116,7 +115,6 @@ class JsonLines(private val send: (String) -> Unit) {
     /** The code the phone's module rejects [error] with, so JS reads it the same on both. */
     fun codeOf(error: Throwable): String = when (error) {
       is YtException -> error.failure.code
-      is SoulseekException -> error.failure.code
       is CodedError -> error.code
       else -> "ERR_UNEXPECTED"
     }
