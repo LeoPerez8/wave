@@ -9,11 +9,15 @@ import {
   partyCanStart,
   partyInsertIndex,
   type PartyNetwork,
+  type NowPlayingScreen,
   type PartyRequest,
   type UpNextPlace,
 } from "@wave/core";
 import { makeExternalStore } from "@wave/client/externalStore";
-import { useSyncExternalStore } from "react";
+import { createContext, useSyncExternalStore } from "react";
+
+/** The player can stay mounted behind the Queue. Null when collapsed or showing lyrics. */
+export const PartyCoverScreen = createContext<NowPlayingScreen | null>(null);
 
 /** A request as the Queue shows it: the song, and who asked. */
 export interface PartyRequestShown extends PartyRequest {

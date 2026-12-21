@@ -3,6 +3,8 @@ import { test } from "node:test";
 import { makeExternalStore } from "@wave/client/externalStore";
 import { catalogueOf, EMPTY_QUEUE, reduceQueue, upNext, type UpNextPlace } from "@wave/core";
 import { loadWithStubs, stubModule } from "../perf/renderHarness.ts";
+import { makePlaybackStores } from "../playback/playbackStores.ts";
+import type { NativePlayerState } from "../native/wavePlayer.ts";
 
 test("the owner's queue and notification share one fair writer, and guests see only receipts", async () => {
   const queue = makeExternalStore(
@@ -12,10 +14,20 @@ test("the owner's queue and notification share one fair writer, and guests see o
       context: { kind: "songs", id: null },
     }).state,
   );
-  const player = makeExternalStore({
+  const playback = makePlaybackStores(() => {});
+  const player = playback.playbackState;
+  const playing = (id: string): NativePlayerState => ({
     isPlaying: true,
-    item: { id: "1" },
-    error: null as string | null,
+    status: "ready",
+    item: { id, title: "Playing", artist: null, album: null, artworkUri: null },
+    index: 0,
+    playWhenReady: true,
+    waitingForConnection: false,
+    waitRanOut: false,
+    errorCode: null,
+    positionMs: 0,
+    durationMs: 10000,
+    at: 0,
   });
   const notices: string[] = [];
   const cancelled: string[] = [];
@@ -66,6 +78,33 @@ test("the owner's queue and notification share one fair writer, and guests see o
       "export const currentLocalisation=()=>globalThis.partyFixture",
     ),
   });
+  // JS reconnects after a failure. There is no error event to replay.
+  const first = queue.get().entries[0]!.key;
+  playback.reportState({
+    ...playing(first),
+    status: "idle",
+    isPlaying: false,
+    playWhenReady: false,
+    errorCode: "ytUnavailable",
+  });
+  const cold = session.listenForRequests([
+    {
+      id: "cold",
+      title: "Cold",
+      credit: "",
+      album: "",
+      durationMs: 5000,
+      artwork: null,
+      trackId: "playing",
+    },
+  ]);
+  store.startParty({ kind: "hotspot", address: "localhost" }, "cold", 1234);
+  event({ action: "request", id: "cold", guest: "uno", token: "cold", name: "" });
+  assert.deepEqual(JSON.parse(replies.get("cold")!), { request: "cold" });
+  store.endParty();
+  cold.stop();
+  notices.length = 0;
+  playback.reportState(playing(first));
   const host = session.listenForRequests(
     ["a", "b", "c", "d"].map((id) => ({
       id,
@@ -109,14 +148,24 @@ test("the owner's queue and notification share one fair writer, and guests see o
   const key = upNext(queue.get())[0]!.key;
   queue.set(reduceQueue(queue.get(), { type: "playerMoved", key }).state);
   assert.equal(JSON.parse(status).byGuest.uno.a.status, "queued");
-  player.set({ isPlaying: false, item: { id: key }, error: "unavailable" });
+  playback.reportState({ ...playing(key), isPlaying: false, status: "idle" });
+  playback.reportError({ itemId: key, message: "unavailable", code: "ytUnavailable" });
   assert.equal(JSON.parse(status).byGuest.uno.a.status, "missed");
   assert.equal(store.partyState.get()?.played, 0);
-  player.set({ isPlaying: true, item: { id: key }, error: null });
+  playback.reportState(playing(key));
   assert.equal(JSON.parse(status).byGuest.uno.a.status, "playing");
   ask("d", "dos");
+  queue.set(
+    reduceQueue(queue.get(), {
+      type: "addToQueue",
+      trackIds: [...Array.from({ length: 101 }, (_, i) => "secret" + i), "private-a"],
+    }).state,
+  );
+  // Add To Queue inserts before the remaining song from the owner's context.
+  assert.equal(JSON.parse(status).queued.a, 104);
+  assert.doesNotMatch(status, /private|secret/);
   assert.deepEqual(store.endParty(), { requested: 4, played: 1 });
-  assert.equal(upNext(queue.get()).length, 3);
+  assert.equal(upNext(queue.get()).length, 105);
   host.stop();
   store.partySettings.set({ approveEach: false, perGuest: 1 });
   store.startParty({ kind: "hotspot", address: "localhost" }, "other", 1234);
@@ -155,9 +204,46 @@ test("the owner's queue and notification share one fair writer, and guests see o
   const streamEntry = upNext(queue.get())[0]!;
   assert.equal(streamEntry.trackId, "yt:hidden");
   queue.set(reduceQueue(queue.get(), { type: "playerMoved", key: streamEntry.key }).state);
-  player.set({ isPlaying: false, item: { id: streamEntry.key }, error: "unavailable" });
+  // An error can arrive before the new item. The store clears the old text
+  // on a move but preserves the error code belonging to this stream.
+  playback.reportError({ itemId: streamEntry.key, message: "unavailable", code: "ytUnavailable" });
+  const failure: NativePlayerState = {
+    ...playing(streamEntry.key),
+    isPlaying: false,
+    playWhenReady: false,
+    status: "idle",
+    errorCode: "ytUnavailable",
+  };
+  playback.reportState(failure);
+  assert.equal(player.get().error, null);
+  assert.equal(player.get().errorCode, "ytUnavailable");
   assert.equal(JSON.parse(status).byGuest.uno.online.status, "missed");
   assert.equal(JSON.parse(status).byGuest.dos.online.status, "missed");
+  ask("retry", "uno", "token");
+  assert.deepEqual(JSON.parse(replies.get("retry")!), { request: "retry" });
+  session.decideRequest("retry", true);
+  await new Promise((resolve) => setImmediate(resolve));
+  const retry = upNext(queue.get())[0]!;
+  assert.equal(retry.trackId, "yt:hidden");
+  queue.set(reduceQueue(queue.get(), { type: "playerMoved", key: retry.key }).state);
+  playback.reportState(playing(retry.key));
+  ask("during", "uno", "token");
+  assert.equal(JSON.parse(replies.get("during")!).kind, "playing");
+  playback.reportState({ ...playing(retry.key), isPlaying: false, status: "ended" });
+  ask("again", "uno", "token");
+  assert.deepEqual(JSON.parse(replies.get("again")!), { request: "again" });
+  queue.set(
+    reduceQueue(EMPTY_QUEUE, {
+      type: "play",
+      context: { kind: "songs", id: null },
+      trackIds: [...Array.from({ length: 105 }, (_, i) => "secret" + i), "yt:hidden", "yt:hidden"],
+    }).state,
+  );
+  assert.deepEqual(JSON.parse(status).queued, { token: 105 });
+  assert.doesNotMatch(status, /secret|yt:hidden/);
+  const following = upNext(queue.get())[0]!;
+  queue.set(reduceQueue(queue.get(), { type: "playerMoved", key: following.key }).state);
+  assert.deepEqual(JSON.parse(status).queued, { token: 104 });
   store.endParty();
   streams.stop();
 });
