@@ -6,6 +6,7 @@ data class DiscTrack(val albumId: Int, val discNumber: Int?, val trackNumber: In
 /** Start on the outgoing timeline, source position and the two equal-power ramps. */
 data class TransitionPlan(
   val rule: String,
+  val sameDisc: Boolean,
   val startAtMs: Long,
   val startFromMs: Long,
   val fadeInMs: Long,
@@ -23,5 +24,5 @@ fun smartTransition(a: DiscTrack?, b: DiscTrack?, durationMs: Long, beats: Int):
   val pause = (500L * offset).coerceAtLeast(0L)
   val signed = if (offset >= 0) "+$offset" else offset.toString()
   val rule = if (sameDisc) "gapless: same disc" else "plain: no beat analysis (0.5 s per beat, $signed)"
-  return TransitionPlan(rule, durationMs - overlap + pause, 0, overlap, overlap, pause)
+  return TransitionPlan(rule, sameDisc, durationMs - overlap + pause, 0, overlap, overlap, pause)
 }

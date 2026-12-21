@@ -11,11 +11,13 @@ class CrossfadeTest {
   @Test fun consecutiveTracksIgnoreTheOffsetAndOtherJoinsUseHalfSecondBeats() {
     val a = DiscTrack(7, 1, 3)
     val b = DiscTrack(7, 1, 4)
+    assertTrue(smartTransition(a, b, 10000, 3).sameDisc)
     assertEquals("gapless: same disc", smartTransition(a, b, 10000, 3).rule)
     assertEquals(10000L, smartTransition(a, b, 10000, -3).startAtMs)
     for (other in listOf(b.copy(albumId = 8), b.copy(discNumber = 2), b.copy(trackNumber = 5), b.copy(trackNumber = null), null)) {
       for ((index, start) in listOf(8500L,9000L,9500L,10000L,10500L,11000L,11500L).withIndex()) {
         val plan = smartTransition(a, other, 10000, index - 3)
+        assertFalse(plan.sameDisc)
         assertEquals(start, plan.startAtMs)
         assertEquals(0L, plan.startFromMs)
         assertEquals((10000L - start).coerceAtLeast(0), plan.fadeInMs)
