@@ -3633,7 +3633,6 @@ export { rankPlaysSteps } from "./stats.ts";
 export * from "./ytAlbumOpening.ts";
 export {
   albumDiscHeads,
-  albumDiscSongs,
   discHeadText,
   type DiscHead,
   type DiscHeadText,

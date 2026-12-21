@@ -27,12 +27,6 @@ export const albumDiscHeads = (discs: readonly (number | null | undefined)[]): D
   return heads;
 };
 
-/** The songs of an album's disc [disc], in album order: its Library tracks, an untagged one on disc 1. */
-export const albumDiscSongs = <T extends { readonly discNumber: number | null }>(
-  tracks: readonly T[],
-  disc: number,
-): T[] => tracks.filter((track) => (track.discNumber ?? 1) === disc);
-
 /** The words a disc's head is read in: Core's catalogue `library`. */
 export interface DiscHeadWords extends ListDurationText {
   readonly disc: (disc: number) => string;
@@ -56,7 +50,7 @@ export interface DiscHeadText {
 }
 
 /**
- * Disc [disc]'s head (docs/spec.md, Album page) from its [songs] (`albumDiscSongs`): its number
+ * Disc [disc]'s head (docs/spec.md, Album page) from its [songs] (`albumPageItems`): its number
  * and length, "Disc 2 · 46 min" (`listDuration`), or only its number when no length is known.
  */
 export const discHeadText = (

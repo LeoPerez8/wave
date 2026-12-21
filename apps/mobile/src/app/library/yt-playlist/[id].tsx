@@ -36,7 +36,6 @@ export default function YtPlaylistScreen() {
       load={load}
       onRetry={retry}
       context={context}
-      numbered={false}
       findable
       renderHead={(view) => <YtPlaylistHead id={playlistId} {...view} />}
     />

@@ -15,10 +15,8 @@ import { MenuChoices, type MenuChoice } from "@/overlay/MenuChoices";
 import { menuSheet } from "@/overlay/menuSheet";
 import { followUp, openOverlay } from "@/overlay/overlay";
 import { useLocalisation } from "@/localisation/localisation";
-import { playPage, queueDiscoverSongs } from "@/playback/actions";
-import { openAddToPlaylist } from "@/library/PlaylistSheets";
-import { startMagicQueue } from "@/playback/MagicQueue";
-import { runMagicQueueStart } from "@/playback/magicQueueStart";
+import { playPage } from "@/playback/actions";
+import { runMixedSongsAction } from "@/playback/mixedSongsActions";
 import { ytMusicEnabled } from "@/settings/ytMusic";
 
 import { ytArtistPageSongs } from "./artistPage";
@@ -73,6 +71,7 @@ function YtArtistActionsMenu({
   const follow = useFollow(artist.name);
   // As their page plays them: the Library's files for the songs it has, the rest streamed.
   const context = { kind: "ytArtist", id: artist.browseId };
+  const seed = { kind: "artist", id: artist.browseId, title: artist.name } as const;
   const closing = (action: () => void) => () => {
     close();
     action();
@@ -89,47 +88,13 @@ function YtArtistActionsMenu({
     switch (action) {
       case "playNext":
       case "addToQueue":
-        return [
-          {
-            action,
-            label: label(action),
-            onPress: closing(() => void queueDiscoverSongs(songs, action)),
-          },
-        ];
       case "magicQueue":
-        return [
-          {
-            action,
-            label: label(action),
-            onPress: closing(() =>
-              runMagicQueueStart(
-                startMagicQueue(
-                  { kind: "artist", id: artist.browseId, title: artist.name },
-                  songs.flatMap((song) => (song.source === "library" ? [song.track] : [])),
-                  songs.flatMap((song) => (song.source === "stream" ? [song.song] : [])),
-                ),
-              ),
-            ),
-          },
-        ];
       case "addToPlaylist":
         return [
           {
             action,
             label: label(action),
-            onPress: closing(() =>
-              openAddToPlaylist({
-                title: artist.name,
-                songs: () =>
-                  Promise.resolve(
-                    songs.map((song) =>
-                      song.source === "library"
-                        ? { source: "library" as const, trackId: song.track.id }
-                        : { source: "stream" as const, song: song.song },
-                    ),
-                  ),
-              }),
-            ),
+            onPress: closing(() => runMixedSongsAction(action, seed, songs)),
           },
         ];
       case "follow":

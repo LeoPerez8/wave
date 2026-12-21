@@ -654,7 +654,9 @@ function useDownloadSlotRows(
       : {
           action: row.action,
           label:
-            row.action === "pauseDownloads" ? strings.downloads.run.pauseGroup : labels[row.action],
+            row.action === "pauseDownloads"
+              ? strings.itemActions.labels.pauseDownloads
+              : labels[row.action],
           onPress: waiting,
           waiting: true,
         },

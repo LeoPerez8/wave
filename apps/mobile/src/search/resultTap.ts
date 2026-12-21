@@ -95,6 +95,7 @@ export const tapResultRow = (
               kind: "album",
               title: head.title,
               artists: row.album.artists,
+              year: row.album.year,
               browseId: head.browseId,
             },
             { album: head },

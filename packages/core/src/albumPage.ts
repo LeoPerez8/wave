@@ -14,13 +14,15 @@ import { joinArtists, type YtSong } from "./ytMusic.ts";
 /**
  * A song of an album's page: a Library song or a streamed one, its number on the album (null:
  * none, its cell left empty) and its disc: a number, null when untagged (disc 1), undefined when
- * its source doesn't say (a streamed song joined into a Library album), which neither leads a
- * disc nor ends one.
+ * its source doesn't say (a streamed song joined into a Library album). A disc's menu and length
+ * go by [disc]; its head is placed by [headDisc], undefined for a song that neither leads a disc
+ * nor ends one.
  */
 export interface AlbumPageSong<S extends YtSong, L> {
   readonly song: MixedSong<S, L>;
   readonly number: number | null;
   readonly disc: number | null | undefined;
+  readonly headDisc: number | null | undefined;
 }
 
 /** A row of an album's page: a disc's head (with the songs its menu acts on) or a song. */
@@ -43,12 +45,14 @@ export const libraryAlbumPageSongs = <
     song: { source: "library", track },
     number: track.trackNumber,
     disc: track.discNumber,
+    headDisc: track.discNumber,
   }));
 
 /**
  * A Library album's tracklist joined with its release's songs (Core's `ytAlbumTracklist`). The
- * discs are the ones the page opened with ([layout], its tracks then): a song downloaded during
- * the visit, or a streamed one, brings no disc head of its own, so no row moves.
+ * disc heads are the ones the page opened with ([layout], its tracks then): a song downloaded
+ * during the visit, or a streamed one, brings none of its own, so no row moves. A downloaded one
+ * still joins its disc's menu and length.
  */
 export const joinedAlbumPageSongs = <
   S extends YtSong,
@@ -66,9 +70,15 @@ export const joinedAlbumPageSongs = <
       ? {
           song: { source: "library", track: entry.track },
           number: entry.number,
-          disc: discs.has(entry.track.id) ? (discs.get(entry.track.id) ?? null) : undefined,
+          disc: entry.track.discNumber,
+          headDisc: discs.get(entry.track.id),
         }
-      : { song: { source: "stream", song: entry.song }, number: entry.number, disc: undefined },
+      : {
+          song: { source: "stream", song: entry.song },
+          number: entry.number,
+          disc: undefined,
+          headDisc: undefined,
+        },
   );
 };
 
@@ -81,11 +91,10 @@ export const ytAlbumPageSongs = <S extends YtSong, L>(
   songs: readonly MixedSong<S, L>[],
   tracks: readonly { readonly trackNumber: number | null; readonly discNumber?: number | null }[],
 ): AlbumPageSong<S, L>[] =>
-  songs.map((song, index) => ({
-    song,
-    number: tracks[index]?.trackNumber ?? index + 1,
-    disc: tracks[index]?.discNumber ?? null,
-  }));
+  songs.map((song, index) => {
+    const disc = tracks[index]?.discNumber ?? null;
+    return { song, number: tracks[index]?.trackNumber ?? index + 1, disc, headDisc: disc };
+  });
 
 /**
  * The page's rows from its [songs]: a "Disc n" head before each disc when there is more than one
@@ -94,7 +103,9 @@ export const ytAlbumPageSongs = <S extends YtSong, L>(
 export const albumPageItems = <S extends YtSong, L>(
   songs: readonly AlbumPageSong<S, L>[],
 ): AlbumPageItem<S, L>[] => {
-  const heads = new Map(albumDiscHeads(songs.map((song) => song.disc)).map((h) => [h.at, h.disc]));
+  const heads = new Map(
+    albumDiscHeads(songs.map((song) => song.headDisc)).map((head) => [head.at, head.disc]),
+  );
   const items: AlbumPageItem<S, L>[] = [];
   songs.forEach((entry, index) => {
     const disc = heads.get(index);

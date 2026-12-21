@@ -16,7 +16,10 @@ const record = (...names: string[]) =>
      )
      .join("\n")}`;
 const stubs: Record<string, string> = {
-  "@/library/routes": stubModule(record("openAlbum", "openArtist", "openGenre", "openPlaylist")),
+  "@/library/routes": stubModule(
+    `${record("openAlbum", "openArtist", "openGenre", "openPlaylist")}
+     export const currentPath = () => "/search";`,
+  ),
   "@/ytmusic/routes": stubModule(
     record("openYtAlbum", "openYtArtist", "openYtArtistNamed", "openYtPlaylist"),
   ),
