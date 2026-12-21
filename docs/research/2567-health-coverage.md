@@ -2,7 +2,7 @@
 
 The revised chain covered **8 additional files** compared with #2562, a gain
 of **0.31 percentage points**. Of the 170 initial gaps, 159 remained. This was
-an offline dry run on 2,584 synchronized rows. It did not update a file or
+a dry run on 2,584 synchronized rows with live provider capture followed by offline replay. It did not update a file or
 measure the success of writing a tag on a phone.
 
 | Strategy              | Covered | Coverage | Gain from start (points) | Gaps | Added |
@@ -18,8 +18,7 @@ chains. Apple alone accounted for one additional file before and nine now.
 Deezer had zero unique fills in either chain. The revised chain gained seven
 from stricter bilingual identity checks on the original results and one from
 release evidence resolving conflicting labels. **The extra search terms
-added zero fills.** A re-query can change the catalogue results, so this is
-a comparison of recorded outcomes rather than a controlled live A/B test.
+added zero fills.** All 170 initial gaps used the same captured first responses for both strategies.
 
 ## Review of all eight additions
 
@@ -38,7 +37,7 @@ terms were submitted for this independent review.
 The seven bilingual matches were within 32 to 84 ms. We checked alternate
 results including an instrumental and a remix and found no confirmed wrong
 recording among the eight. Seven had outside support for the song identity.
-One remains independently unverifiable. Neither a duration match nor an album
+One remains independently unverifiable. Counting only externally supported additions yields seven candidate fills above the shipped chain (0.27 percentage points). Neither a duration match nor an album
 match proves an identical audio master.
 
 **Sound classification remains unverified for all eight.** The six matching
@@ -88,22 +87,46 @@ evaluation before expanding automatic replacements.
 
 ## Requests and timing
 
-The baseline made 170 Apple requests with zero reported errors. Capturing
-the bilingual experiment made 112 successful Apple requests for 59 rows in
-379.9 seconds with no refusals. One separate release query succeeded. Of the
-112 responses the revised policy consumed 104 including 59 first attempts.
-The remaining eight were unnecessary after a terminal decision.
-With one original attempt per gap this projects **215 Apple requests**, up
-45 (26.47%). At 18 per minute, the 45 extra slots cost about 150 seconds
-when rate-limited. This incremental cost produced no recovered songs in this
-sample. Consider retaining the matching improvements independently of retries.
+We ran two timed captures on the same 170 initial gaps, one per provider.
+Both ran on the desktop host in overlapping wall time. Apple received the
+ordinary BR song query first and distinct alternatives only after no results
+or a recording identity miss. Request starts were spaced at least 3.4 seconds
+apart, below the 18/minute cap. The Deezer pass used one shared lookup client
+and the Health search plus its fallback for missing genres, including deeper
+requests for album and credit details. Its starts were at least 400 ms apart.
+Each pass stopped on refusal. No files on the phone were changed.
 
-The standalone Deezer capture logged 393 requests for 170 gaps and no failed
-jobs. Its client retried some HTTP failures internally without preserving
-refusal counts. The unchanged fallback would receive 167 songs before and
-159 now for genre alone. Per-song request timings and full-chain elapsed
-times were not recorded, so a net wall-clock change is unknown. Other missing
-fields may independently require Deezer.
+| Measured capture | Requests | Elapsed | Refusals | Other failed requests |
+| ---------------- | -------: | ------: | -------: | --------------------: |
+| Apple BR         |      215 | 732.0 s |        0 |                     0 |
+| Deezer           |      387 | 157.8 s |        0 |                     0 |
+
+Each capture ran once. The replay shared the same first iTunes answer for
+both chains and reused the same Deezer observations for each recording.
+The shipped decision used the original lookup with no track or disc position
+and the original matcher. The revised decision used verified bilingual
+translations and release position where available. The chains below model
+genre-only requests. Other missing fields can still trigger Deezer.
+
+| Strategy     | Apple requests | Deezer requests | Total | Observed refusals | Sum of observed request times | Projected serial elapsed |
+| ------------ | -------------: | --------------: | ----: | ----------------: | ----------------------------: | -----------------------: |
+| Deezer alone |              0 |             387 |   387 |                 0 |                       102.9 s |                  154.8 s |
+| Shipped      |            170 |             379 |   549 |                 0 |                       107.3 s |                  575.3 s |
+| Revised      |            215 |             361 |   576 |                 0 |                       104.2 s |                  728.3 s |
+
+For each strategy, select the attempted Apple calls in order and the Deezer
+calls only for rows left unresolved. Sum each selected call's measured time
+from start to parsed response for active time. To project serial elapsed,
+process rows in input order, starting each selected call at the later of the
+previous completion and that host's next permitted start, then add its
+measured duration. Counts are subsets of the capture. They assume unchanged
+cache behavior when skipping rows. The model excludes file I/O, UI work,
+background traffic, and other tag lookups. Device and end-to-end timings
+remain unmeasured.
+
+The 45 extra Apple calls produced zero additional fills. The observed
+gain came from better verification on first responses. Reconsider the cost
+of retries independently from the matching changes.
 
 ## Reproducing privately
 
@@ -123,12 +146,18 @@ node scripts/genre-pilot/healthCoverage.ts
   contains local and apple labels or null per file. deezer2562.ndjson
   contains genre or null per initial gap.
 - pilot2563-private.ndjson contains n (zero-based distinct attempt) and
-  tracks as parsed Apple search tracks. pilot2564-private.ndjson contains
-  tracks as minimized raw iTunes rows including release fields. The latter
-  takes priority for the first query. Only 60 gaps had replayable results.
-  The other 110 kept their recorded baseline outcome. Uncaptured results
-  might match different aliases or editions. The source index did not
-  change, so the dry run reuses recorded local decisions.
+  tracks as parsed Apple search tracks including release fields. Capture all
+  gaps in snapshot order, using healthAppleSearchQueries and the retry
+  predicate in healthAppleGenreDecision's caller. Leave pilot2564-private.ndjson
+  empty so that no historical edition capture overrides these results.
+  Compute the baseline apple field for each gap with healthAppleGenreDecision
+  on the first parsed tracks, using songLookup without position and the
+  default matcher. The replay consumed 170 rows with zero missing observations.
+  Use the unchanged local decisions from #2562.
+- For timing, separately log each HTTP request's row index, host, start time
+  and elapsed milliseconds, HTTP status and Deezer error code. Stop on
+  HTTP 403 or 429 or Deezer code 4. Record only the genre from each Deezer
+  result for the replay. No network requests are made by the replay command.
 - For the manual review use the pinned
   [Melon monthly chart metadata](https://github.com/EX3exp/Kpop-lyric-datasets/tree/a7d141f5431fffb61c52c8ec1e48553975fa6350)
   and [Spotify-derived audio feature metadata](https://huggingface.co/datasets/P-Arpan/Mood_Based_Music_Search)
