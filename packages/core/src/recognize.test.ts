@@ -118,6 +118,24 @@ const failed = (failure: RecognizeFailure, status: number | null = null): Recogn
   answer: { kind: "failed", failure, status },
 });
 
+test("silent windows never turn an unanswered request into a definitive no match", () => {
+  const skipped: RecognizeEvent = { kind: "answer", answer: { kind: "noMatch", silent: true } };
+  const result = run(heard(2), failed("network"), heard(16), skipped, heard(28), skipped);
+  assert.deepEqual(result.session.ended, NO_ANSWER);
+  assert.equal(result.ask, null);
+  assert.equal(run(heard(2), noMatch, heard(28), skipped).session.ended?.kind, "noMatch");
+});
+
+test("waiting on the last answer stops the listening animation and still offers Cancel", () => {
+  for (const language of ["en", "pt-BR"] as const) {
+    const catalogue = catalogueOf(language);
+    const view = recognizeCardView({ kind: "listening", waiting: true }, undefined, catalogue);
+    assert.equal(view.title, catalogue.library.searching);
+    assert.equal(view.listening, false);
+    assert.deepEqual(view.actions, ["cancel"]);
+  }
+});
+
 const SONG: RecognizedSong = {
   title: "I Will Survive",
   artist: "Gloria Gaynor",

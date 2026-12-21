@@ -537,7 +537,7 @@ describe("a Recognize session", () => {
     await native.answer({ kind: "match", song: SONG });
 
     assert.equal(native.asks.length, 3);
-    assert.deepEqual(cards, [{ kind: "listening" }]);
+    assert.deepEqual(cards, [{ kind: "listening" }, { kind: "listening", waiting: true }]);
     assert.deepEqual(lines, [
       "Recognize through the microphone: cancelled after 28.0 s, 1 request failed before it",
     ]);
@@ -777,6 +777,25 @@ describe("a session that stalls", () => {
     await session.done;
     assert.deepEqual(native.stopped, [7]);
     assert.deepEqual(lines, ["Recognize through the microphone: failed after 2.0 s (capture)"]);
+  });
+
+  test("only the current consent marker starts the service stall clock", async () => {
+    const { native, last, clock } = setup({ source: "playback" });
+    let pending = 0;
+    native.start = (_, request) => {
+      pending = request;
+      return new Promise<number>(() => undefined);
+    };
+    await settle();
+    await native.hear(0, pending - 1, false);
+    await clock.advance(40);
+    assert.equal(last()?.kind, "listening");
+    await native.hear(0, pending, false);
+    await clock.advance(3);
+    assert.deepEqual(last(), {
+      kind: "ended",
+      end: { kind: "failed", failure: "capture", status: null },
+    });
   });
 
   test("the time behind Android's consent dialog doesn't count", async () => {

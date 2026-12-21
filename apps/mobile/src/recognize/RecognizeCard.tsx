@@ -315,9 +315,6 @@ function RecognizeCard({
     }
     switch (action) {
       case "cancel":
-        run.current?.cancel();
-        close();
-        return;
       case "done":
       case "close":
         run.current?.cancel();

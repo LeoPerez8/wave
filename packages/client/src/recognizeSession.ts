@@ -210,6 +210,7 @@ export const startRecognizeSession = <L extends RecognizeTrack, S extends YtSong
     if (session.ended !== null) return finish(session.ended);
     const id = nativeId;
     if (next.ask === null || id === null) return;
+    if (next.ask.last && session.retryDelayMs === 0) show({ kind: "listening", waiting: true });
     pendingAsk = elapsed();
     firstAsk ??= pendingAsk;
     deps.native.ask(id, next.ask.last, RECOGNIZE_WINDOW_MS).then(
@@ -276,9 +277,15 @@ export const startRecognizeSession = <L extends RecognizeTrack, S extends YtSong
       release = held;
     }
     unsubscribes.push(
-      deps.native.onHeard((id, heardMs, audible) =>
-        reported(id, { kind: "heard", ms: heardMs, audible }),
-      ),
+      deps.native.onHeard((id, heardMs, audible) => {
+        // Android signals zero samples at consent handoff, before the service binds.
+        if (awaitingDialog && id === request && heardMs === 0 && !audible) {
+          tick();
+          awaitingDialog = false;
+          return;
+        }
+        reported(id, { kind: "heard", ms: heardMs, audible });
+      }),
       deps.native.onCaptureFailed((id) => reported(id, { kind: "captureFailed" })),
     );
     try {

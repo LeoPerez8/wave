@@ -37,6 +37,7 @@ enum class RecognizeFailure(val code: String) {
 sealed interface RecognizeOutcome {
   data class Match(val song: RecognizedSong) : RecognizeOutcome
   data object NoMatch : RecognizeOutcome
+  data object SilentWindow : RecognizeOutcome
   /** [status] is the HTTP status of a [RecognizeFailure.REFUSED] request (429 when Shazam rate-limits). */
   data class Failed(val failure: RecognizeFailure, val status: Int? = null) : RecognizeOutcome
 
@@ -53,6 +54,7 @@ sealed interface RecognizeOutcome {
         "releaseYear" to song.releaseYear,
       ),
     )
+    SilentWindow -> mapOf("kind" to "noMatch", "silent" to true)
     NoMatch -> mapOf("kind" to "noMatch")
     is Failed -> mapOf("kind" to "failed", "failure" to failure.code, "status" to status)
   }
@@ -133,7 +135,6 @@ class ShazamClient(
     } catch (_: IOException) {
       return RecognizeOutcome.Failed(RecognizeFailure.NETWORK)
     } finally {
-      cancellation.detach()
       expo.modules.wavenative.log.WaveLog.i("WaveRecognize", "httpMs=" + (System.nanoTime() - started) / 1_000_000)
     }
     if (response.status !in 200..299) return RecognizeOutcome.Failed(RecognizeFailure.REFUSED, response.status)
