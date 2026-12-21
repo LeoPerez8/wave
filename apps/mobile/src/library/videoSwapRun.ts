@@ -32,7 +32,7 @@ export interface VideoSwapDeps<M> {
     readonly get: () => VideoSwapRun | null;
     readonly set: (run: VideoSwapRun | null) => void;
   };
-  /** Downloads [video]'s original through the source rule; null when it didn't land. */
+  /** Downloads [video]'s original straight from YouTube Music's audio track; null when it didn't land. */
   readonly download: (video: SwapVideo) => Promise<LandedOriginal | null>;
   /**
    * Hands [video]'s plays, star and playlist entries to [original] (Core's `DuplicateMerge`):

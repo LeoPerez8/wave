@@ -136,12 +136,14 @@ export const libraryHealthEn = {
     searchAllAgain: (n: number) => `Search ${count(n)} Again`,
     findAll: (n: number) => `Find ${count(n)}`,
     listLine: {
-      notFound: (n: number) => `${songs(n)} not found online`,
-      unavailable: (n: number) => `${songs(n)} whose video left YouTube`,
-      repeated: (n: number) =>
-        `${count(n)} ${plural("en", n, { one: "song", other: "songs" })} in a playlist more than once`,
+      notFound: (n: number) =>
+        n === 0 ? "Every song found online" : `${songs(n)} not found online`,
+      unavailable: (n: number) => `${n === 0 ? "No song" : songs(n)} whose video left YouTube`,
+      repeated: (n: number) => `${n === 0 ? "No song" : songs(n)} in a playlist more than once`,
       onlineOnly: (n: number, playlists: number) =>
-        `${songs(n)} in ${count(playlists)} ${plural("en", playlists, { one: "playlist", other: "playlists" })}`,
+        n === 0
+          ? "No song plays only online"
+          : `${songs(n)} in ${count(playlists)} ${plural("en", playlists, { one: "playlist", other: "playlists" })}`,
     },
     repeatedLine: (times: number, playlist: string) => `${count(times)} times in ${playlist}`,
     keepOne: "Keep One",
@@ -156,8 +158,10 @@ export const libraryHealthEn = {
   /** Music Videos: Library files that are a music video, once the original was found. */
   videos: {
     listLine: (n: number) =>
-      `${count(n)} ${plural("en", n, { one: "music video", other: "music videos" })} · original found`,
-    note: "Wave downloads the original (Soulseek with Download in best quality on, otherwise YouTube Music), gives it the video's plays, favorite and playlists, and sends the video to the trash.",
+      n === 0
+        ? "No music video with its original found"
+        : `${count(n)} ${plural("en", n, { one: "music video", other: "music videos" })} · original found`,
+    note: "Wave downloads the original straight from YouTube Music, gives it the video's plays, favorite and playlists, and sends the video to the trash.",
     /** A video's second line: its artist, then the video's length and the original's. */
     line: (artist: string, video: string, original: string) =>
       `${artist} · video ${video} · original ${original}`,
@@ -174,7 +178,7 @@ export const libraryHealthEn = {
   /** Playlist entries swapped for the original on their own, at the end of the page. */
   swapped: {
     title: "Swapped for You",
-    count: (n: number) => songs(n),
+    count: (n: number) => (n === 0 ? "No songs" : songs(n)),
     note: "Playlist entries that played a music video now play the song's original. Undo brings the video back, and it isn't swapped again.",
     /** A swap's line: the original's artists, then its playlist. */
     line: (artist: string, playlist: string) => `${artist} · ${playlist}`,

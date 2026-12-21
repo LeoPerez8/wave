@@ -157,6 +157,25 @@ describe("playlistHealthRow", () => {
     assert.equal(p.repeatsRemoved(3), "3 repetições tiradas");
     assert.equal(p.downloadAll("411 MB"), "Baixar todas · cerca de 411 MB");
   });
+  it("says a list at zero with no 0 in either language", () => {
+    const p = ptBR.libraryHealth.playlists.listLine;
+    assert.equal(p.repeated(0), "Nenhuma música mais de uma vez na mesma playlist");
+    assert.equal(p.notFound(0), "Todas as músicas encontradas online");
+    assert.equal(p.unavailable(0), "Nenhuma música cujo vídeo saiu do YouTube");
+    assert.equal(p.onlineOnly(0, 0), "Nenhuma música só toca online");
+    assert.equal(
+      ptBR.libraryHealth.videos.listLine(0),
+      "Nenhum videoclipe com a original encontrada",
+    );
+    const e = en.libraryHealth.playlists.listLine;
+    assert.equal(e.repeated(0), "No song in a playlist more than once");
+    assert.equal(e.notFound(0), "Every song found online");
+    assert.equal(e.unavailable(0), "No song whose video left YouTube");
+    assert.equal(e.onlineOnly(0, 0), "No song plays only online");
+    assert.equal(en.libraryHealth.videos.listLine(0), "No music video with its original found");
+    assert.equal(en.libraryHealth.swapped.count(0), "No songs");
+    assert.equal(ptBR.libraryHealth.swapped.count(0), "Nenhuma música");
+  });
   it("speaks English", () => {
     const p = en.libraryHealth.playlists;
     assert.equal(p.line(1, 1), "1 song in 1 playlist");

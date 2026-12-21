@@ -91,8 +91,14 @@ export interface HealthRows {
   readonly copies: ReadonlyMap<number, CopyDetail>;
 }
 
-/** The count: not read yet, or read with the files it came from and its lists' rows. */
-export type HealthCountState =
+/** A music video of the count with the original it swaps for (Music Videos' list). */
+export interface HealthVideo {
+  readonly file: HealthFile;
+  readonly original: YtAlbumSong;
+}
+
+/** A count as it's written: what it counted, before the lists' derived rows. */
+type HealthCountInput =
   | { readonly status: "counting"; readonly total: number | null }
   | {
       readonly status: "ready";
@@ -101,7 +107,37 @@ export type HealthCountState =
       readonly rows: HealthRows;
     };
 
-const countState = makeExternalStore<HealthCountState>({ status: "counting", total: null });
+/**
+ * The count: not read yet, or read with the files it came from, its lists' rows and Music
+ * Videos' videos by id, each with its original (worked out when the count is written: off the
+ * tap path).
+ */
+export type HealthCountState =
+  | Extract<HealthCountInput, { status: "counting" }>
+  | (Extract<HealthCountInput, { status: "ready" }> & {
+      readonly videos: ReadonlyMap<number, HealthVideo>;
+    });
+
+/** [count] with Music Videos' videos worked out. */
+const withVideos = (count: HealthCountInput): HealthCountState => {
+  if (count.status !== "ready") return count;
+  const counted = new Set(count.health.counts.videos.ids);
+  const videos = new Map<number, HealthVideo>();
+  for (const file of count.files) {
+    if (!counted.has(file.id)) continue;
+    const original = healthVideoOriginal(file);
+    if (original !== null) videos.set(file.id, { file, original });
+  }
+  return { ...count, videos };
+};
+
+const countStore = makeExternalStore<HealthCountState>({ status: "counting", total: null });
+
+/** The count's store; each count written gets its videos worked out then. */
+const countState = {
+  ...countStore,
+  set: (next: HealthCountInput): void => countStore.set(withVideos(next)),
+};
 
 /** The count as the page reads it; the canvas sets it for states the snapshot lacks. */
 export const healthCountStore = countState;
@@ -235,13 +271,13 @@ const countRows = async (
   files: readonly HealthFile[],
   health?: LibraryHealth,
   spent?: { countingMs: number },
-): Promise<HealthCountState> => {
+): Promise<HealthCountInput> => {
   let at = performance.now();
   const counted = health ?? libraryHealth(files, liveMarks(files));
   if (spent !== undefined) spent.countingMs += performance.now() - at;
   const rows = await readRows(counted, files);
   at = performance.now();
-  const next: HealthCountState = {
+  const next: HealthCountInput = {
     status: "ready",
     files,
     health: health ?? healthWithCopies(counted, healthCopies(files, rows)),
@@ -688,15 +724,18 @@ export const cancelVideoSwap = (): void =>
   videoSwapRun.update((swap) => (swap === null ? null : videoSwapCancelled(swap)));
 
 /** The count's music videos with [ids], each with the original it swaps for, in the count's order. */
-const swapVideos = (ids: readonly number[]): SwapVideo[] =>
-  healthFiles(ids).flatMap((file) => {
-    const original = healthVideoOriginal(file);
-    return original === null ? [] : [{ id: file.id, path: file.path, original }];
-  });
+const swapVideos = (ids: readonly number[]): SwapVideo[] => {
+  const state = countState.get();
+  if (state.status !== "ready") return [];
+  const wanted = new Set(ids);
+  return [...state.videos.values()].flatMap(({ file, original }) =>
+    wanted.has(file.id) ? [{ id: file.id, path: file.path, original }] : [],
+  );
+};
 
 /**
- * Downloads an original through the existing source rule and waits for it to land in the
- * Library: its path, or null. The canvas answers it here, since the browser downloads nothing.
+ * Downloads an original straight from YouTube Music's audio track and waits for it to land in
+ * the Library: its path, or null. The canvas answers it here, since the browser downloads nothing.
  */
 export const originalDownload = {
   fetch: (original: YtAlbumSong): Promise<string | null> => downloadYtSongAndWait(original),
@@ -767,7 +806,7 @@ const leaveTrashed = async (ids: readonly number[]): Promise<void> => {
 
 /**
  * Swap for the Original on [ids] (docs/spec.md, Library Health › Music Videos): each original
- * downloads through the existing source rule, the video's plays, star and playlist entries move
+ * downloads straight from YouTube Music's audio track, the video's plays, star and playlist entries move
  * to it (`DuplicateMerge`), then Android is asked to trash the videos (#2432's request). Denied,
  * everything is undone as v1's Duplicates are: the originals just downloaded are deleted and
  * the history moves back. Says how it went in a toast. One run at a time.
@@ -776,15 +815,22 @@ export const swapForOriginal = async (ids: readonly number[]): Promise<void> => 
   if (videoSwapRun.get() !== null) return;
   const videos = swapVideos(ids);
   if (videos.length === 0) return;
+  // The Tracks the Library held before the downloads, files and missing songs: an original
+  // that fills a missing song in is the same Track, not a fresh one a refusal deletes.
+  // Read before the first download starts, without holding the run's start.
   const state = countState.get();
-  const before = new Set(state.status === "ready" ? state.files.map((file) => file.id) : []);
+  const files = state.status === "ready" ? state.files.map((file) => file.id) : [];
+  const before = run((store) => store.missingSongs())
+    .catch((): readonly { readonly id: number }[] => [])
+    .then((missing) => new Set([...files, ...missing.map((song) => song.id)]));
   const outcome = await runVideoSwap<MovedHistory>(videos, {
     progress: { get: videoSwapRun.get, set: videoSwapRun.set },
     download: async (video) => {
+      const held = await before;
       const path = await originalDownload.fetch(video.original);
       if (path === null) return null;
       const id = await run((store) => store.lyricsTrackIdAtPath(path));
-      return id === null ? null : { id, path, fresh: !before.has(id) };
+      return id === null ? null : { id, path, fresh: !held.has(id) };
     },
     merge: (video, original) =>
       moveToOriginal(video, original).catch((error: unknown) => {

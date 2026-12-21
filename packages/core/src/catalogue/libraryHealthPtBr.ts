@@ -116,12 +116,15 @@ export const libraryHealthPtBr: typeof libraryHealthEn = {
     findAll: (n) => `Buscar ${count(n)}`,
     listLine: {
       notFound: (n) =>
-        `${songs(n)} não ${plural("pt-BR", n, { one: "encontrada", other: "encontradas" })} online`,
-      unavailable: (n) => `${songs(n)} cujo vídeo saiu do YouTube`,
-      repeated: (n) =>
-        `${count(n)} ${plural("pt-BR", n, { one: "música", other: "músicas" })} mais de uma vez na mesma playlist`,
+        n === 0
+          ? "Todas as músicas encontradas online"
+          : `${songs(n)} não ${plural("pt-BR", n, { one: "encontrada", other: "encontradas" })} online`,
+      unavailable: (n) => `${n === 0 ? "Nenhuma música" : songs(n)} cujo vídeo saiu do YouTube`,
+      repeated: (n) => `${n === 0 ? "Nenhuma música" : songs(n)} mais de uma vez na mesma playlist`,
       onlineOnly: (n, playlists) =>
-        `${songs(n)} em ${count(playlists)} ${plural("pt-BR", playlists, { one: "playlist", other: "playlists" })}`,
+        n === 0
+          ? "Nenhuma música só toca online"
+          : `${songs(n)} em ${count(playlists)} ${plural("pt-BR", playlists, { one: "playlist", other: "playlists" })}`,
     },
     repeatedLine: (times, playlist) => `${count(times)} vezes em ${playlist}`,
     keepOne: "Manter uma",
@@ -135,8 +138,10 @@ export const libraryHealthPtBr: typeof libraryHealthEn = {
   },
   videos: {
     listLine: (n) =>
-      `${count(n)} ${plural("pt-BR", n, { one: "videoclipe", other: "videoclipes" })} · original encontrada`,
-    note: "O Wave baixa a original (no Soulseek com Baixar na melhor qualidade ligado, senão no YouTube Music), passa para ela as reproduções, a favorita e as playlists do videoclipe e manda o videoclipe para a lixeira.",
+      n === 0
+        ? "Nenhum videoclipe com a original encontrada"
+        : `${count(n)} ${plural("pt-BR", n, { one: "videoclipe", other: "videoclipes" })} · original encontrada`,
+    note: "O Wave baixa a original direto do YouTube Music, passa para ela as reproduções, a favorita e as playlists do videoclipe e manda o videoclipe para a lixeira.",
     line: (artist, video, original) => `${artist} · videoclipe ${video} · original ${original}`,
     swap: "Trocar",
     swapFor: (title) => `Trocar “${title}” pela original`,
@@ -150,7 +155,7 @@ export const libraryHealthPtBr: typeof libraryHealthEn = {
   },
   swapped: {
     title: "Trocadas sozinhas",
-    count: (n) => songs(n),
+    count: (n) => (n === 0 ? "Nenhuma música" : songs(n)),
     note: "Entradas de playlist que tocavam um videoclipe agora tocam a original da música. Desfazer traz o videoclipe de volta, e ele não é trocado de novo.",
     line: (artist, playlist) => `${artist} · ${playlist}`,
     undoFor: (title) => `Desfazer a troca de “${title}”`,
