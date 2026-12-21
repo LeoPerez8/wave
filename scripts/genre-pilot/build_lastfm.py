@@ -8,8 +8,6 @@ from pathlib import Path
 import sys
 import unicodedata
 
-import duckdb
-
 # Binary flags have no ranking. Only choose a unique label at the most
 # specific applicable level. Ignore decades, countries, moods and instruments.
 LEVELS = [
@@ -42,19 +40,32 @@ def clean(value):
     return " ".join(unicodedata.normalize("NFKC", value).lower().replace("\u2019", "'").split())
 
 
-def build(source):
+def source_rows(source):
+    import duckdb
+
     if hashlib.sha256(source.read_bytes()).hexdigest() != "e753146ca7e5d96f26f4d21a5b718110a563902440da4efe8f558113a51ac903":
         raise ValueError("Unexpected dataset revision")
     table = duckdb.read_parquet(str(source))
     columns = table.columns[6:]
+    while batch := table.fetchmany(2048):
+        for row in batch:
+            yield row[4], row[5], {tag for tag, flag in zip(columns, row[6:]) if flag == 1}
+
+
+def make_index(records):
+    """Retain flags for auditing rejected keys. A duplicate has no usable evidence."""
     index = {}
-    for row in table.fetchall():
-        if not row[4] or not row[5]:
+    for artist, title, flags in records:
+        if not artist or not title:
             continue
-        key = clean(row[4]) + "\t" + clean(row[5])
-        label = genre({tag for tag, flag in zip(columns, row[6:]) if flag == 1})
-        index[key] = label if key not in index else None
-    rows = sorted((key + "\t" + label for key, label in index.items() if label),
+        key = clean(artist), clean(title)
+        index[key] = (None, None) if key in index else (genre(flags), flags)
+    return index
+
+
+def build(source):
+    index = make_index(source_rows(source))
+    rows = sorted(("\t".join((*key, label)) for key, (label, _) in index.items() if label),
                   key=lambda row: row.encode("utf-16-be"))
     target = Path(__file__).resolve().parents[2] / "packages/client/src/lastfm2020.ts"
     with target.open("w", encoding="utf8", newline="\n") as out:
