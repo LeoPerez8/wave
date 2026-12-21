@@ -19,6 +19,18 @@ const ALL = [
 ] as const;
 
 describe("the playing song's card entries", () => {
+  test("Party Requests follows Share except when its button already occupies a slot on the reduced card", () => {
+    const plan = (card: "full" | "withoutSlots") =>
+      playingSongCard({
+        actions: ["partyRequests", "editSong", "share"],
+        card,
+        slots: ["partyRequests"],
+        downloadKind: "downloaded",
+      }).map((entry) => entry.action);
+    assert.deepEqual(plan("full"), ["share", "partyRequests", "editSong"]);
+    assert.deepEqual(plan("withoutSlots"), ["share", "editSong"]);
+  });
+
   test("leaves out actions held by the default slots and keeps the fixed order", () => {
     assert.deepEqual(
       playingSongCard({

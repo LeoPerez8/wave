@@ -718,11 +718,19 @@ function SongActionsMenu({
       shuffle: state.shuffle,
       repeat: state.repeat,
       labels: {
+        party: strings.party,
         lyrics: strings.playbackText.lyrics,
         shuffle: strings.playbackText.playingCardShuffle(state.shuffle ? "on" : "off"),
         repeat: strings.playbackText.playingCardRepeat(state.repeat),
         download: strings.playbackText.download,
       },
+      endParty:
+        partyState.get() === null
+          ? undefined
+          : () => {
+              close();
+              void import("@/party/PartyQr").then(({ confirmEndParty }) => confirmEndParty());
+            },
       toggleLyrics: () => {
         close();
         openPlayingLyrics();
@@ -748,24 +756,7 @@ function SongActionsMenu({
         },
       })),
     });
-    const more =
-      partyState.get() === null
-        ? sheet.more
-        : [
-            ...(sheet.more ?? []),
-            {
-              action: "partyRequests" as const,
-              label: strings.party.end,
-              destructive: true,
-              onPress: () => {
-                close();
-                void import("@/party/PartyQr").then(({ confirmEndParty }) => confirmEndParty());
-              },
-            },
-          ];
-    return (
-      <MenuCard heading={targetHeading(target, undefined)} cards={[]} {...sheet} more={more} />
-    );
+    return <MenuCard heading={targetHeading(target, undefined)} cards={[]} {...sheet} />;
   }
   return (
     <ItemMenuCard

@@ -110,6 +110,7 @@ import {
   useNowPlayingSettled,
 } from "./sheet";
 import { onRelatedOpened } from "./openRelated";
+import { onPartyQrRequested } from "@/party/openParty";
 import { onPlayingLyricsRequested, showPlayingLyrics } from "./openLyrics";
 import { EditSlot, SlotButton, SlotDragPreview, type SlotContext } from "./SlotButtons";
 import { useNowPlayingSlotDrag } from "./slotDrag";
@@ -396,6 +397,14 @@ export function NowPlayingSheet() {
         send({ type: "closed" });
       }),
     [send],
+  );
+  useEffect(
+    () =>
+      onPartyQrRequested(() => {
+        showPlayer();
+        if (screen !== "player") send({ type: "show", screen: "player" });
+      }),
+    [screen, send, showPlayer],
   );
   // Related controls ask the sheet to show its Related screen.
   useEffect(() => onRelatedOpened(() => void send({ type: "show", screen: "related" })), [send]);
