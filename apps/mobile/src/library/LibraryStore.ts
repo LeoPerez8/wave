@@ -1,5 +1,12 @@
 import { beatSource, keepBeatEdge, type BeatSource } from "@wave/client/db/beatEdges";
 import {
+  clearRecognizedSongs,
+  keepRecognizedSong,
+  listRecognizedSongs,
+  removeRecognizedSong,
+  type RecognizedSongRow,
+} from "@wave/client/db/recognizedSongs";
+import {
   listSongs,
   listGenres,
   removeRootSync,
@@ -1271,6 +1278,20 @@ export class LibraryStore extends Context.Service<
     /** Adds a search to the recent ones (see Core's `rememberSearch`); returns them, newest first. */
     readonly rememberSearch: (query: string) => Effect.Effect<readonly string[], LibraryStoreError>;
     readonly clearRecentSearches: Effect.Effect<void, LibraryStoreError>;
+    /** Recognized songs, newest first: Recognize's matches, on this phone only. */
+    readonly listRecognizedSongs: Effect.Effect<readonly RecognizedSongRow[], LibraryStoreError>;
+    /** Keeps a match (Core's `writeRecognizeMatch` text); returns Recognized songs after it. */
+    readonly keepRecognizedSong: (
+      match: string,
+      at: number,
+      trackId: number | null,
+    ) => Effect.Effect<readonly RecognizedSongRow[], LibraryStoreError>;
+    /** A row's Remove; returns Recognized songs after it. */
+    readonly removeRecognizedSong: (
+      id: number,
+    ) => Effect.Effect<readonly RecognizedSongRow[], LibraryStoreError>;
+    /** Clear history; returns Recognized songs after it (none). */
+    readonly clearRecognizedSongs: Effect.Effect<readonly RecognizedSongRow[], LibraryStoreError>;
     /**
      * Keeps a found first-release date for a song without one; the song's file (null for a
      * missing song) when it went in, so the date is written there once (`releaseTagDate`).
@@ -3031,6 +3052,25 @@ const make = Effect.gen(function* () {
 
     clearRecentSearches: writeAttempt("clear recent searches", () => {
       clearRecentSearches(db);
+    }),
+
+    listRecognizedSongs: attempt("read recognized songs", (db) => listRecognizedSongs(db)),
+
+    keepRecognizedSong: (match, at, trackId) =>
+      writeAttempt("keep the recognized song", () => {
+        keepRecognizedSong(db, match, at, trackId);
+        return listRecognizedSongs(db);
+      }),
+
+    removeRecognizedSong: (id) =>
+      writeAttempt("remove the recognized song", () => {
+        removeRecognizedSong(db, id);
+        return listRecognizedSongs(db);
+      }),
+
+    clearRecognizedSongs: writeAttempt("clear recognized songs", () => {
+      clearRecognizedSongs(db);
+      return listRecognizedSongs(db);
     }),
 
     saveReleaseDate: (id, date) =>

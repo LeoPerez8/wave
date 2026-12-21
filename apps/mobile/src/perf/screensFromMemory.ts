@@ -41,6 +41,7 @@ export const MEMORY_SOURCES: Record<string, InMemory> = {
   "library/hooks.ts#useFavoriteEntries": { kind: "kept", name: "favoriteEntriesQuery" },
   "library/playlistSort.ts#useSortedPlaylists": { kind: "kept", name: "playlistsLastPlayedQuery" },
   "library/dislikes.ts#useDislikeCount": { kind: "store" },
+  "library/recognizedSongs.ts#useRecognizedSongs": { kind: "store" },
   "library/libraryHealth.ts#useHealthCount": { kind: "store" },
   "library/libraryHealth.ts#useHealthView": { kind: "store" },
   "collaboration/invites.ts#useReceivedInvite": { kind: "store" },
@@ -272,6 +273,9 @@ export const SCREENS_FROM_MEMORY: Record<string, ScreenFromMemory> = {
   "app/settings/library-health/duplicates.tsx": {
     via: ["settings/LibraryHealthDuplicates.tsx"],
     draws: ["library/libraryHealth.ts#useHealthCount", "library/libraryHealth.ts#useHealthView"],
+  },
+  "app/library/recognized.tsx": {
+    draws: ["library/recognizedSongs.ts#useRecognizedSongs"],
   },
   "app/settings/disliked-songs.tsx": {
     draws: ["library/dislikedSongList.ts#useDislikedSongList"],
