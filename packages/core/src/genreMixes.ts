@@ -518,6 +518,13 @@ const styleIndex = (styles: typeof EXTRA_STYLES): ReadonlyMap<string, GenreStyle
 const ORIGINAL_STYLES = styleIndex(STYLES);
 const BY_STYLE = styleIndex([...STYLES, ...EXTRA_STYLES]);
 
+/** Only a name in Wave's tables can become a file tag from an external claim. */
+const knownLabels = new Map(
+  FAMILIES.flatMap(([name, tags]) => [name, ...tags].map((tag) => [compact(tag), tag] as const)),
+);
+export const knownGenreLabel = (tag: string): string | null =>
+  knownLabels.get(compact(tag)) ?? null;
+
 /** The families with a style split of their own (`STYLES`'s tags). */
 const SPLIT_FAMILIES: ReadonlySet<string> = new Set(
   STYLES.flatMap(([, tags]) => tags.map(compact)).flatMap((key) => BY_TAG.get(key)?.key ?? []),
