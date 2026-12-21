@@ -1,7 +1,7 @@
 import { DEFAULT_THEME, qrModules, upNext } from "@wave/core";
 import { queueState } from "@/playback/Queue";
 import { WaveNative } from "@/native/waveNative";
-import { useEffect, useMemo } from "react";
+import { useContext, useEffect, useMemo } from "react";
 import { Platform, View } from "react-native";
 import Svg, { Path, Rect } from "react-native-svg";
 
@@ -11,7 +11,7 @@ import { TextButton } from "@/components/TextButton";
 import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
 import { confirmAction } from "@/overlay/alert";
 
-import { partyState, showPartyQr, type PartyOn } from "./party";
+import { PartyCoverScreen, partyState, showPartyQr, type PartyOn } from "./party";
 import { closePartyServer, finishParty } from "./partyServer";
 
 /** A QR code's quiet zone, in modules, as the standard asks. */
@@ -67,11 +67,12 @@ export const confirmEndParty = async (): Promise<void> => {
  * with what to do above it, the address and network under it, End and Show Cover.
  */
 export function PartyQrCover({ party, size }: { party: PartyOn; size: number }) {
+  const visible = useContext(PartyCoverScreen) === "player";
   useEffect(() => {
-    if (Platform.OS !== "android") return;
+    if (Platform.OS !== "android" || !visible) return;
     WaveNative.partyScreenAwake(true);
     return () => WaveNative.partyScreenAwake(false);
-  }, []);
+  }, [visible]);
   const { strings } = useLocalisation();
   const text = strings.party;
   const network = party.network.kind === "wifi" ? text.onWifi(party.network.name) : text.onHotspot;

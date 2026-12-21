@@ -14,6 +14,7 @@ test("the owner's queue and notification share one fair writer, and guests see o
   );
   const player = makeExternalStore({
     isPlaying: true,
+    status: "ready",
     item: { id: "1" },
     error: null as string | null,
   });
@@ -109,14 +110,23 @@ test("the owner's queue and notification share one fair writer, and guests see o
   const key = upNext(queue.get())[0]!.key;
   queue.set(reduceQueue(queue.get(), { type: "playerMoved", key }).state);
   assert.equal(JSON.parse(status).byGuest.uno.a.status, "queued");
-  player.set({ isPlaying: false, item: { id: key }, error: "unavailable" });
+  player.set({ ...player.get(), isPlaying: false, item: { id: key }, error: "unavailable" });
   assert.equal(JSON.parse(status).byGuest.uno.a.status, "missed");
   assert.equal(store.partyState.get()?.played, 0);
-  player.set({ isPlaying: true, item: { id: key }, error: null });
+  player.set({ ...player.get(), isPlaying: true, item: { id: key }, error: null });
   assert.equal(JSON.parse(status).byGuest.uno.a.status, "playing");
   ask("d", "dos");
+  queue.set(
+    reduceQueue(queue.get(), {
+      type: "addToQueue",
+      trackIds: [...Array.from({ length: 101 }, (_, i) => "secret" + i), "private-a"],
+    }).state,
+  );
+  // Add To Queue inserts before the remaining song from the owner's context.
+  assert.equal(JSON.parse(status).queued.a, 104);
+  assert.doesNotMatch(status, /private|secret/);
   assert.deepEqual(store.endParty(), { requested: 4, played: 1 });
-  assert.equal(upNext(queue.get()).length, 3);
+  assert.equal(upNext(queue.get()).length, 105);
   host.stop();
   store.partySettings.set({ approveEach: false, perGuest: 1 });
   store.startParty({ kind: "hotspot", address: "localhost" }, "other", 1234);
@@ -155,9 +165,39 @@ test("the owner's queue and notification share one fair writer, and guests see o
   const streamEntry = upNext(queue.get())[0]!;
   assert.equal(streamEntry.trackId, "yt:hidden");
   queue.set(reduceQueue(queue.get(), { type: "playerMoved", key: streamEntry.key }).state);
-  player.set({ isPlaying: false, item: { id: streamEntry.key }, error: "unavailable" });
+  player.set({
+    ...player.get(),
+    isPlaying: false,
+    item: { id: streamEntry.key },
+    error: "unavailable",
+  });
   assert.equal(JSON.parse(status).byGuest.uno.online.status, "missed");
   assert.equal(JSON.parse(status).byGuest.dos.online.status, "missed");
+  ask("retry", "uno", "token");
+  assert.deepEqual(JSON.parse(replies.get("retry")!), { request: "retry" });
+  session.decideRequest("retry", true);
+  await new Promise((resolve) => setImmediate(resolve));
+  const retry = upNext(queue.get())[0]!;
+  assert.equal(retry.trackId, "yt:hidden");
+  queue.set(reduceQueue(queue.get(), { type: "playerMoved", key: retry.key }).state);
+  player.set({ item: { id: retry.key }, isPlaying: true, status: "ready", error: null });
+  ask("during", "uno", "token");
+  assert.equal(JSON.parse(replies.get("during")!).kind, "playing");
+  player.set({ ...player.get(), isPlaying: false, status: "ended" });
+  ask("again", "uno", "token");
+  assert.deepEqual(JSON.parse(replies.get("again")!), { request: "again" });
+  queue.set(
+    reduceQueue(EMPTY_QUEUE, {
+      type: "play",
+      context: { kind: "songs", id: null },
+      trackIds: [...Array.from({ length: 105 }, (_, i) => "secret" + i), "yt:hidden", "yt:hidden"],
+    }).state,
+  );
+  assert.deepEqual(JSON.parse(status).queued, { token: 105 });
+  assert.doesNotMatch(status, /secret|yt:hidden/);
+  const following = upNext(queue.get())[0]!;
+  queue.set(reduceQueue(queue.get(), { type: "playerMoved", key: following.key }).state);
+  assert.deepEqual(JSON.parse(status).queued, { token: 104 });
   store.endParty();
   streams.stop();
 });

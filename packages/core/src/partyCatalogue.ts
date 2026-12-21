@@ -83,6 +83,7 @@ export const partyStreams = () => {
       return [...page.values()];
     },
     sourceFor: (token: string) => sources.get(token),
+    tokenFor: (videoId: string) => tokens.get(videoId),
     clear: () => {
       tokens.clear();
       sources.clear();

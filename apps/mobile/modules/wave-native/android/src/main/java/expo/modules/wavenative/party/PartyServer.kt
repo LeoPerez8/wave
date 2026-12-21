@@ -74,6 +74,9 @@ internal class PartyServer(
   private val monitor = Object()
   private var state = "{}"
   private var waiting = "[]"
+  // Opaque song tokens and one-based places from the full queue. Receipt-only
+  // updates omit this potentially large map.
+  private var queued = "{}"
   private var byGuest: Map<String, String> = emptyMap()
 
   /** Partition before replying. No other guest's receipts or browser ids go onto the wire. */
@@ -81,9 +84,12 @@ internal class PartyServer(
     val snapshot = Json.parseToJsonElement(json).jsonObject
     val yt = snapshot["yt"]?.toString() == "true"
     val open = snapshot.getValue("waiting").toString()
+    val places = snapshot["queued"]?.jsonObject?.toString()
     val personal = snapshot.getValue("byGuest").jsonObject.mapValues { it.value.toString() }
     synchronized(monitor) {
-      if (!ended && (waiting != open || byGuest != personal || yt != (inbox?.enabled == true))) {
+      if (!ended && (waiting != open || byGuest != personal || yt != (inbox?.enabled == true) ||
+          (places != null && places != queued))) {
+        if (places != null) queued = places
         inbox?.allowSearch(yt)
         waiting = open
         byGuest = personal
@@ -151,7 +157,7 @@ internal class PartyServer(
     if (!ended && revision == since) monitor.wait(25_000L)
     val receipts = byGuest[guest] ?: "{}"
     if (ended) """{"ended":true,"requests":$receipts}"""
-    else """{"revision":$revision,"state":$state,"yt":${inbox?.enabled == true},"waiting":$waiting,"requests":$receipts}"""
+    else """{"revision":$revision,"state":$state,"yt":${inbox?.enabled == true},"waiting":$waiting,"queued":$queued,"requests":$receipts}"""
   }
 
   private data class Route(val target: String, val post: PartyReply? = null, val guest: String? = null)

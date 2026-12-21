@@ -315,7 +315,9 @@ function render() {
     if (onlineTab) art.setAttribute("aria-hidden", "true");
     const details = node("div");
     details.append(node("strong", song.title), node("small", song.credit));
-    const position = next.findIndex((item) => item.id === song.id);
+    const position = state.queued
+      ? state.queued[song.id]
+      : next.findIndex((item) => item.id === song.id) + 1;
     const played = state.played?.[song.id];
     const open = waiting.has(song.id);
     const own = guest.history?.find(
@@ -329,8 +331,8 @@ function render() {
         : text[own.status]
       : song.id === state.playing?.id
         ? text.playing
-        : position >= 0
-          ? text.queuedAt(position + 1)
+        : position > 0
+          ? text.queuedAt(position)
           : "";
     const label = node("small", status, "status");
     row.append(art, details);
@@ -383,7 +385,7 @@ async function poll() {
       index = createSearchIndex(songs);
     }
     notice.replaceChildren();
-    state = update.state;
+    state = { ...update.state, queued: update.queued };
     if (revision !== update.revision) {
       enabled = update.yt === true;
       if (!enabled && onlineTab) {

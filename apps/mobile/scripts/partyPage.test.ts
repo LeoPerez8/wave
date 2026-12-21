@@ -86,6 +86,7 @@ test("the bundled guest page searches locally and keeps the query through connec
               revision:
                 status === "failed" ? 3 : status === "advanced" ? 4 : status === "approved" ? 2 : 1,
               waiting: status === "live" ? ["b"] : [],
+              queued: { a: 1, song69: 105 },
               requests: {
                 r1:
                   status === "failed" || status === "advanced"
@@ -116,6 +117,7 @@ test("the bundled guest page searches locally and keeps the query through connec
     search.listeners.get("input")!();
   }
   assert.ok(covers.length <= 36);
+  assert.ok(main.words().some((word) => word.startsWith("Na fila") && word.includes("105")));
   search.value = "art";
   search.listeners.get("input")!();
   assert.ok(main.words().includes("<song>"));

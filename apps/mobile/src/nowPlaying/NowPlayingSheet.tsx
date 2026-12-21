@@ -84,6 +84,7 @@ import {
 import { LyricsView } from "./LyricsView";
 import { PlayerView } from "./PlayerView";
 import { PartyPill } from "@/party/PartyPill";
+import { PartyCoverScreen } from "@/party/party";
 import { QueueHeader, UpNextList } from "./QueueView";
 import { usePlayingVideoId } from "./relatedSongs";
 import { RelatedPanel } from "./RelatedPanel";
@@ -668,7 +669,9 @@ export function NowPlayingSheet() {
                         mode={view === "player" && playerPageInSight ? "visible" : "hidden"}
                         name="Player"
                       >
-                        <PlayerPane item={item} details={details} />
+                        <PartyCoverScreen value={shown && view === "player" ? screen : null}>
+                          <PlayerPane item={item} details={details} />
+                        </PartyCoverScreen>
                       </Activity>
                     </>
                   )}

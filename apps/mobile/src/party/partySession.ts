@@ -5,6 +5,7 @@ import {
   partyGuestName,
   partySubmit,
   partyStreams,
+  parseTrackId,
   ytTrackId,
   ytSongArtist,
   upNext,
@@ -29,6 +30,17 @@ import {
   receivePartyRequest,
 } from "./party";
 
+// A failed stream or the ended last song can still occupy the queue cursor.
+// A pending start owns its place but is not evidence that the song sounded.
+const currentPartySong = (queue: ReturnType<typeof queueState.get>) => {
+  const entry = currentEntry(queue);
+  const playback = playbackState.get();
+  if (!entry) return null;
+  if (entry.key !== playback.item?.id) return { entry, playing: false };
+  if (playback.error != null || playback.status === "ended") return null;
+  return { entry, playing: playback.isPlaying };
+};
+
 // The queue button, swipe, automatic approvals and notification share one ordered writer.
 let decisions = Promise.resolve();
 export const decideRequest = (id: string, approve: boolean): void => {
@@ -43,7 +55,7 @@ export const decideRequest = (id: string, approve: boolean): void => {
         !approve ||
         (request.source === "ytMusic" && !ytMusicEnabled()) ||
         partyExpire([request], Date.now()).expired.length ||
-        currentEntry(queue)?.trackId === request.trackId ||
+        currentPartySong(queue)?.entry.trackId === request.trackId ||
         next.some((each) => each.trackId === request.trackId)
       ) {
         declinePartyRequest(id);
@@ -80,6 +92,12 @@ type PublicStatus = {
 /** Keep names, browser ids and Library ids on the host. Only random receipts leave it. */
 export function listenForRequests(songs: readonly Offered[]) {
   const streams = partyStreams();
+  const tokensByTrack = new Map(songs.map((song) => [song.trackId, song.id]));
+  // Hold only stream positions that are actually in Up Next. New search
+  // results can then populate them without walking the queue again.
+  const streamPlaces = new Map<string, number>();
+  let queued: Record<string, number> = Object.create(null);
+  let placesChanged = false;
   let live = true;
   let generation = 0;
   const search = async (query: string) => {
@@ -90,6 +108,14 @@ export function listenForRequests(songs: readonly Offered[]) {
     const tokens = await WaveNative.partyTokens(matches.length);
     if (!live || generation !== before || !ytMusicEnabled()) return { unavailable: true };
     const page = streams.offer(matches, dontPlayExplicit(), tokens);
+    for (const song of page) {
+      const place = streamPlaces.get(ytTrackId(streams.sourceFor(song.id)!.videoId));
+      if (place !== undefined && queued[song.id] !== place) {
+        queued[song.id] = place;
+        placesChanged = true;
+      }
+    }
+    if (placesChanged) publish();
     // The native host needs the track id for its player-to-token map. Only the public fields leave it.
     return {
       songs: page.map((song) => ({
@@ -107,6 +133,7 @@ export function listenForRequests(songs: readonly Offered[]) {
   let last = "";
   // The queue can hold the whole Library. Recompute guest positions only on queue edits.
   let entries: ReturnType<typeof queueState.get>["entries"] | undefined;
+  let cursor = -1;
   const positions = new Map<string, number>();
   const publish = () => {
     const party = partyState.get();
@@ -125,11 +152,26 @@ export function listenForRequests(songs: readonly Offered[]) {
     const queue = queueState.get();
     const playback = playbackState.get();
     const current = playback.item?.id;
-    if (entries !== queue.entries) {
+    if (entries !== queue.entries || cursor !== queue.index) {
       entries = queue.entries;
+      cursor = queue.index;
       positions.clear();
+      streamPlaces.clear();
+      queued = Object.create(null);
+      placesChanged = true;
       entries.forEach((entry, index) => {
         if (entry.party) positions.set(entry.key, index);
+        if (index <= cursor) return;
+        const local = tokensByTrack.get(entry.trackId);
+        if (local !== undefined) {
+          queued[local] ??= index - cursor;
+        } else if (!streamPlaces.has(entry.trackId)) {
+          const ref = parseTrackId(entry.trackId);
+          if (ref?.kind !== "yt") return;
+          streamPlaces.set(entry.trackId, index - cursor);
+          const token = streams.tokenFor(ref.videoId);
+          if (token !== undefined) queued[token] = index - cursor;
+        }
       });
     }
     for (const [key, source] of party.approved) {
@@ -154,14 +196,17 @@ export function listenForRequests(songs: readonly Offered[]) {
         (byGuest[guest] ??= Object.create(null))[id] = receipt;
       }
     }
-    const json = JSON.stringify({
+    const status = {
       yt: ytMusicEnabled(),
       waiting: party.waiting.map((request) => request.token),
       byGuest,
-    });
-    if (json !== last) {
+    };
+    const json = JSON.stringify(status);
+    if (placesChanged || json !== last) {
       last = json;
-      void WaveNative.partyPublish(json).catch(() => {});
+      const snapshot = placesChanged ? JSON.stringify({ ...status, queued }) : json;
+      placesChanged = false;
+      void WaveNative.partyPublish(snapshot).catch(() => {});
     }
     if (heard.size !== party.played) partyState.set({ ...party, played: heard.size });
   };
@@ -196,10 +241,13 @@ export function listenForRequests(songs: readonly Offered[]) {
       plusOnes: [],
     };
     const queue = queueState.get();
+    const current = currentPartySong(queue);
+    if (current?.entry.trackId === song.trackId && !current.playing)
+      return { kind: "queued", position: 1 };
     const result = partySubmit(candidate, {
       waiting: party.waiting,
       perGuest: party.perGuest,
-      playing: currentEntry(queue)?.trackId ?? null,
+      playing: current?.entry.trackId ?? null,
       upNext: upNext(queue).map((each) => each.trackId),
     });
     if (result.kind === "queued") return result;
@@ -260,6 +308,7 @@ export function listenForRequests(songs: readonly Offered[]) {
       generation++;
       if (!ytMusicEnabled()) {
         streams.clear();
+        entries = undefined;
         for (const request of partyState.get()?.waiting ?? [])
           if (request.source === "ytMusic") declinePartyRequest(request.id);
       }
