@@ -2100,6 +2100,8 @@ export type {
   StreamedArtistLink,
   StreamedArtistTarget,
 } from "./streamedArtist.ts";
+export { pageDestination, pageLibrary } from "./pageDestination.ts";
+export type { PageContext, PageDestination, PageLibrary, PageTap } from "./pageDestination.ts";
 export {
   listPlay,
   pagePlayback,

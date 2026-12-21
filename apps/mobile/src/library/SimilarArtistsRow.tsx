@@ -6,8 +6,8 @@ import { ArtistCard } from "@/catalog/cards/ArtistCard";
 import { CAPTION_TOP, titleLineHeight } from "@/catalog/cards/CardParts";
 import { COVER_ROW_TILE, CoverRow } from "@/catalog/CoverRow";
 import { CELL } from "@/catalog/grid";
+import { openPageFor } from "./pageOpening";
 import { openArtist } from "@/library/routes";
-import { openYtArtist } from "@/ytmusic/routes";
 
 /**
  * Height of the Fans might also like row at [fontScale], the gap under it
@@ -54,7 +54,11 @@ export function SimilarArtistsRow({
               onPress={
                 selecting
                   ? ignore
-                  : () => openYtArtist(artist.browseId, artist.name, artist.artworkUrl)
+                  : () =>
+                      openPageFor(
+                        { kind: "artist", name: artist.name, browseId: artist.browseId },
+                        { cover: artist.artworkUrl },
+                      )
               }
             />
           ) : (

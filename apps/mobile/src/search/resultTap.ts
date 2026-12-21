@@ -6,7 +6,8 @@
 import { joinArtists, type GeniusLyricsHit, type YtArtistAlbum } from "@wave/core";
 
 import { openAlbum, openArtist, openGenre, openPlaylist } from "@/library/routes";
-import { openYtAlbum, openYtArtist, openYtPlaylist } from "@/ytmusic/routes";
+import { openPageFor } from "@/library/pageOpening";
+import { openYtPlaylist } from "@/ytmusic/routes";
 
 import type { LocalLyricsHit } from "./lyricsSearch";
 import { playSearchSong } from "./playSearchSong";
@@ -77,11 +78,28 @@ export const tapResultRow = (
       return open(() => void playSearchSong({ source: "stream", song: row.song }));
     case "ytArtist": {
       const { artist } = row;
-      return open(() => openYtArtist(artist.browseId, artist.name, artist.artworkUrl));
+      return open(
+        () =>
+          void openPageFor(
+            { kind: "artist", name: artist.name, browseId: artist.browseId },
+            { cover: artist.artworkUrl },
+          ),
+      );
     }
     case "ytAlbum": {
       const head = ytAlbumHead(row.album);
-      return open(() => openYtAlbum(head.browseId, head));
+      return open(
+        () =>
+          void openPageFor(
+            {
+              kind: "album",
+              title: head.title,
+              artists: row.album.artists,
+              browseId: head.browseId,
+            },
+            { album: head },
+          ),
+      );
     }
     case "ytPlaylist": {
       const { playlist } = row;

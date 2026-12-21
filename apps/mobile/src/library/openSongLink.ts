@@ -38,11 +38,11 @@ import { currentToast, dismissToast, showToast } from "@/overlay/toast";
 import { startMagicQueue, startStreamedMagicQueue } from "@/playback/MagicQueue";
 import { askYtMusic, searchRecordingInTurn } from "@/ytmusic/askYtMusic";
 import { currentLibraryFinder } from "@/ytmusic/libraryFinder";
-import { openYtAlbum, openYtArtist } from "@/ytmusic/routes";
 import { YtArtistPageNotFoundError, type YtMusic, type YtMusicError } from "@/ytmusic/YtMusic";
 import { withSearchTurn } from "@/ytmusic/searchAllowance";
 
 import { LibraryStore } from "./LibraryStore";
+import { openPageFor } from "./pageOpening";
 import { type SongRow } from "@wave/client";
 import { appRuntime } from "./runtime";
 import { deezerTransport, followShortLink, spotifyTransport } from "@wave/client/serviceTransport";
@@ -201,16 +201,28 @@ export const openSongLink = async (
   }
   if ("album" in ending) {
     const { read } = ending;
-    openYtAlbum(
-      ending.album,
+    // An album the Library has opens there; one not read yet can only be its YouTube Music page.
+    openPageFor(
+      {
+        kind: "album",
+        title: read?.title ?? "",
+        artists: read?.artists ?? [],
+        browseId: ending.album,
+      },
       read === null
         ? undefined
-        : { title: read.title, line: joinArtists(read.artists), artworkUrl: read.artworkUrl },
+        : {
+            album: {
+              title: read.title,
+              line: joinArtists(read.artists),
+              artworkUrl: read.artworkUrl,
+            },
+          },
     );
     return;
   }
   if ("artist" in ending) {
-    openYtArtist(ending.artist, ending.name ?? undefined);
+    openPageFor({ kind: "artist", name: ending.name ?? "", browseId: ending.artist });
     return;
   }
   if (ending.play === "failed") {

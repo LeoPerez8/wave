@@ -7,6 +7,7 @@
 
 import { artistPhotoName } from "./artistPhoto.ts";
 import { isDetailPath } from "./navigation.ts";
+import { pageDestination } from "./pageDestination.ts";
 import { ytArtistQuery } from "./ytArtist.ts";
 
 /** Where one of a streamed song's artists leads. */
@@ -46,6 +47,18 @@ export interface StreamedArtistContext<A> {
    */
   readonly ytArtistHere?: string | null;
 }
+
+/** Where a read name leads, as every artist link decides it (`pageDestination`). */
+const streamedTarget = <A>(name: string, artist: A | null): StreamedArtistTarget<A> => {
+  const library = { artist: () => artist, album: () => null };
+  const destination = pageDestination<never, A>(
+    { kind: "artist", name, browseId: null },
+    { library, enabled: true },
+  );
+  return destination?.kind === "artist"
+    ? { kind: "library", artist: destination.artist }
+    : { kind: "yt", name };
+};
 
 /** Who [name] is, the Library's [artist] when it has them: one key per artist. */
 const artistKey = (name: string, artist: { readonly id: number } | null): string =>
@@ -99,11 +112,7 @@ export const streamedArtistLink = <A extends { readonly id: number; readonly nam
     }
     if (seen.has(key)) continue;
     seen.add(key);
-    targets.push(
-      artist !== null
-        ? { kind: "library", artist }
-        : { kind: matched === undefined ? "unread" : "yt", name },
-    );
+    targets.push(matched === undefined ? { kind: "unread", name } : streamedTarget(name, artist));
   }
   const [first] = targets;
   if (first === undefined) return here ? { kind: "here" } : undefined;
