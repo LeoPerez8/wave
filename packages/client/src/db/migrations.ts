@@ -1892,6 +1892,17 @@ const m0093 = `CREATE TABLE video_originals (
   original text
 );`;
 
+// Smart Crossfade's two local windows. The analyser owns the versioned result format.
+const m0094 = `CREATE TABLE beat_edges (
+  track_id integer NOT NULL REFERENCES tracks(id) ON DELETE CASCADE,
+  tail integer NOT NULL,
+  size_bytes integer NOT NULL,
+  modified_at integer NOT NULL,
+  method integer NOT NULL,
+  result text NOT NULL,
+  PRIMARY KEY (track_id, tail)
+);`;
+
 /** A migration's step, run in its transaction. */
 type Step = (db: LibraryDatabase) => void;
 
@@ -2045,6 +2056,7 @@ export default {
       { idx: 91, when: 1_799_668_800_000, tag: "0091_retire_quality_switch", breakpoints: true },
       { idx: 92, when: 1_799_755_200_000, tag: "0092_video_type", breakpoints: true },
       { idx: 93, when: 1_799_841_600_000, tag: "0093_video_originals", breakpoints: true },
+      { idx: 94, when: 1_799_928_000_000, tag: "0094_beat_edges", breakpoints: true },
     ],
   },
   migrations: {
@@ -2142,5 +2154,6 @@ export default {
     m0091,
     m0092,
     m0093,
+    m0094,
   },
 };
