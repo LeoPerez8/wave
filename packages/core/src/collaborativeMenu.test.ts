@@ -86,6 +86,11 @@ describe("a playlist's menu", () => {
       assert.ok(!["makeCollaborative", "collaboration"].includes(entry), entry);
   });
 
+  test("one checked playlist of another account's leaves from the bar, where its own deletes", () => {
+    assert.equal(bar([{ collaboration: "member" }]).at(-1), "leavePlaylist");
+    assert.equal(bar([{ collaboration: "owner" }]).at(-1), "deletePlaylist");
+  });
+
   test("Leave Playlist is destructive and asks first", () => {
     assert.ok(isDestructiveAction("leavePlaylist"));
     assert.ok(confirmsFirst("leavePlaylist"));

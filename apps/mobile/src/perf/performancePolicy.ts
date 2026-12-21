@@ -557,6 +557,11 @@ export const WHOLE_LIBRARY: Record<string, WholeLibraryException> = {
       "ytmusic/libraryFinder.ts#useLoadedInLibrary",
     ],
   },
+  "ytmusic/YtPlaylistHead.tsx#YtPlaylistActionsMenu": {
+    howOften: FOLLOWED_FINDER,
+    reason: "Explicit playlist menu resolves downloaded songs while the card is shown.",
+    capabilities: ["ytmusic/libraryFinder.ts#useInLibraryBetweenFrames"],
+  },
   "ytmusic/YtArtistActions.tsx#openYtArtistActions": {
     howOften: "Once per explicit artist menu action; finder reads are shared per Library version.",
     reason: "Explicit artist menu resolves its entries at action time.",
@@ -1000,6 +1005,11 @@ export const OPENING_REQUESTS: Record<string, Exception> = {
     reason:
       "Completed swipe or chosen menu action; sharing/downloading is never called by row mount.",
   },
+  "ytmusic/YtPlaylistHead.tsx#openYtPlaylistActions": {
+    kind: "gesture",
+    reason:
+      "A YT Music playlist's ⋯ opens its menu; Magic Queue and downloads start only from a chosen entry.",
+  },
   "ytmusic/YtAlbumActions.tsx#openFoundYtAlbumActions": {
     kind: "gesture",
     reason: "Album long-press/menu gesture reads the album to populate its action card.",
@@ -1308,7 +1318,7 @@ export const OWN_PRESS: Record<string, Exception> = {
   "catalog/AlbumBackCover.tsx#ArtistLine": {
     reason: "An album page's artist line is a link to the artist.",
   },
-  "app/library/playlist/[id].tsx#PlaylistHead": {
+  "catalog/PlaylistHead.tsx#PlaylistHead": {
     reason: "The playlist's cover opens its image card: the artwork is the control's face.",
   },
   "collaboration/CollaborationScreen.tsx#CollaborationScreen": {

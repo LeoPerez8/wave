@@ -8,6 +8,7 @@
 
 import { albumMenu, type AlbumMenuEntry } from "./albumMenu.ts";
 import { artistMenu } from "./artistMenu.ts";
+import { playlistMenu } from "./playlistMenu.ts";
 import { en } from "./catalogueEn.ts";
 import { catalogueOf, type AppLanguage } from "./localisation.ts";
 import {
@@ -455,6 +456,24 @@ export const itemActions = <A extends LibraryArtistRef = LibraryArtistRef>(
       ytMusic: subject.ytMusic !== false,
       selectable: subject.selectable,
     });
+  // One playlist's menu is the one every playlist has, owned here (`playlistMenu`).
+  if (kind === "playlist" && surface === "menu" && items.length === 1 && one !== undefined)
+    return playlistMenu({
+      source: {
+        kind: "owned",
+        collaboration: one.collaboration,
+        fixSongs: collectionOffersFixSongs(subject),
+      },
+      ytMusic: subject.ytMusic !== false,
+      selectable: subject.selectable,
+    }).flatMap(({ action }): ItemActionEntry<A>[] =>
+      // An owned playlist's download entries are its menu's reserved slot's (`downloadSlot`).
+      action === "downloadPlaylist" ||
+      action === "cancelPlaylistDownload" ||
+      action === "downloaded"
+        ? []
+        : [{ action }],
+    );
   const playingMenu =
     subject.playing === true && surface === "menu" && kind === "track" && items.length === 1;
   // Missing songs have no file: they don't play, and there's none to delete or write to.
@@ -463,8 +482,6 @@ export const itemActions = <A extends LibraryArtistRef = LibraryArtistRef>(
   const streamed = items.filter((item) => item.streamed === true).length;
   const files = items.length - missing - streamed;
   const [only] = items;
-  // One playlist's collaboration, as its menu offers it.
-  const collaboration = kind === "playlist" && items.length === 1 ? only?.collaboration : undefined;
   // A missing song's menu leads with its download, as a YT Music song's offers it.
   const download =
     surface === "menu" && kind === "track" && items.length === 1 && only?.missing === true
@@ -529,16 +546,8 @@ export const itemActions = <A extends LibraryArtistRef = LibraryArtistRef>(
     const artists = artistLink(sharedArtists(items), here);
     if (artists !== undefined) entries.push({ action: "goToArtist", artists });
   }
-  if (kind === "playlist" && items.length === 1) {
-    entries.push({ action: "renamePlaylist" });
-    // Its image is set by tapping its cover (`playlistCoverActions`); Share, then the
-    // collaboration: one entry that opens the Collaboration screen, or Make Collaborative.
-    if (surface === "menu") {
-      // Shared as a playlist on another service, from its menu alone (#483): Spotify always can.
-      entries.push({ action: "share" });
-      entries.push({ action: collaboration !== undefined ? "collaboration" : "makeCollaborative" });
-    }
-  }
+  // One checked playlist renames from the bar; its menu is `playlistMenu`'s, above.
+  if (kind === "playlist" && items.length === 1) entries.push({ action: "renamePlaylist" });
   // Looks up online what the songs lack and writes it into their files; it
   // works on the checked songs missing something, so one of them is enough.
   const fixable =
@@ -552,7 +561,8 @@ export const itemActions = <A extends LibraryArtistRef = LibraryArtistRef>(
   // Collections can also prepare saved streams without touching their tags.
   if (collectionOffersFixSongs(subject)) entries.push({ action: "fixSongs" });
   // Another member leaves where the owner deletes; the bar deletes only playlists the account owns.
-  if (kind === "playlist" && collaboration === "member") entries.push({ action: "leavePlaylist" });
+  if (kind === "playlist" && items.length === 1 && only?.collaboration === "member")
+    entries.push({ action: "leavePlaylist" });
   else if (kind === "playlist" && !items.some((item) => item.collaboration === "member"))
     entries.push({ action: items.length === 1 ? "deletePlaylist" : "deletePlaylists" });
   // One song's menu shares it as a card (the song share sheet), whatever kind of song it is,
