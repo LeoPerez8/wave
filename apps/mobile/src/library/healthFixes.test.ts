@@ -84,4 +84,35 @@ test("Health retries a miss once and counts a successful file once across runs",
   assert.equal(api.useHealthFixedCount(), 1);
   await api.fixSongs([{ ...song, path: "4.mp3", videoId: "exact" }], "health");
   assert.equal(api.useHealthFixedCount(), 2);
+  const { lookUpLyricsAndGenre } = (await import(lookup)) as typeof import("./lyricsAndGenre.ts");
+  const Effect = await import("effect/Effect");
+  for (const album of ["Album", "Album (Deluxe)", null]) {
+    const queries: string[] = [];
+    t.mock.method(globalThis, "fetch", async (url: string) => {
+      const u = new URL(url);
+      if (u.pathname === "/album/1")
+        return Response.json({ id: 1, genres: { data: [{ name: "Pop" }] } });
+      if (u.pathname === "/album/2") return Response.json({ id: 2, release_date: "1998-05-01" });
+      queries.push(u.searchParams.get("q")!);
+      if (queries.length === 2 && album === null) return new Response(null, { status: 503 });
+      const first = queries.length === 1;
+      return Response.json({
+        data: [
+          {
+            id: 8,
+            title: "Song",
+            artist: { name: "Artist" },
+            duration: 200,
+            album: { id: first ? 1 : 2, title: first ? "Compilation" : album },
+          },
+        ],
+      });
+    });
+    const result = await Effect.runPromise(
+      lookUpLyricsAndGenre(song, { ...song, hasLyrics: true, genre: null, year: null }, true),
+    );
+    assert.equal(result.genre, "Pop");
+    assert.equal(result.year, album === "Album" ? 1998 : null);
+    assert.deepEqual(queries, ["Artist Song", "Song Artist Album"]);
+  }
 });
