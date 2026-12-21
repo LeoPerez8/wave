@@ -3,7 +3,7 @@
  * played a music video and now play its original, as Library Health lists them at the end of
  * its page, newest first, each with Undo. The list is read from the index (each swap is kept
  * on its entry, so it syncs) and kept in memory: read again off the tap path after a swap, an
- * Undo, or, once the page opens, after the playlists changed (another phone's swap or Undo).
+ * Undo, or once playlist edits settle (another phone's swap or Undo).
  */
 import { swapsNewestFirst, undoEntrySwap } from "@wave/core";
 import type { ListedEntrySwap } from "@wave/client/db/videoOriginals";
@@ -62,6 +62,7 @@ export const countEntrySwaps = (): void => {
   whenFree(() => void readSwaps(), "entrySwaps");
 };
 
+const QUIET_MS = 2000;
 let following = false;
 
 /**
@@ -71,8 +72,13 @@ let following = false;
 export const ensureEntrySwaps = (): void => {
   if (!following) {
     following = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     onPlaylistsEdited(() => {
       stale = true;
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        if (stale) countEntrySwaps();
+      }, QUIET_MS);
     });
   }
   if (stale) countEntrySwaps();
