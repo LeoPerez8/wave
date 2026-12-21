@@ -94,6 +94,8 @@ export type MenuAction =
   | "restoreGraveyard"
   | "forgetGraveyard"
   | "emptyGraveyard"
+  | "removeRecognized"
+  | "clearRecognized"
   | "graveyard"
   | "downloaded"
   | "openInGenius"
@@ -126,6 +128,9 @@ export const ACTION_ICONS: { readonly [A in MenuAction]: ActionIcon } = {
   restoreGraveyard: IconArrowForwardUp,
   forgetGraveyard: IconTrashX,
   emptyGraveyard: IconTrash,
+  // Recognized songs' Remove (one match) and Clear history (all of them).
+  removeRecognized: IconTrashX,
+  clearRecognized: IconTrash,
   graveyard: IconTrash,
   follow: IconUserPlus,
   openTickets: IconTicket,

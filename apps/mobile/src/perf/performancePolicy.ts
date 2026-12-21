@@ -733,6 +733,11 @@ export const OPENING_REQUESTS: Record<string, Exception> = {
     reason:
       "A tap on a download group's Pause or Resume (its controls, a page's menu or a playlist row's menu) resumes its downloads, whose queue may then search a song's recording; drawing the controls asks nothing.",
   },
+  "recognize/RecognizeCard.tsx#openRecognize": {
+    kind: "gesture",
+    reason:
+      "Recognize opens only on a tap: Search's button, the tile, the app shortcut, a match notification, or a Recognized songs row (#2576). A kept match reopens without searching (recognizeMatchResult); its card's actions and Listen Again ask only when chosen.",
+  },
   "nowPlaying/playingSong.ts#deletePlayingSong": {
     kind: "gesture",
     reason:

@@ -43,6 +43,9 @@ const [{ LibraryViewport }, { LibrarySurface }] = await loadWithStubs<
     "export const promptForMusicFolder = () => globalThis.__librarySurface.calls.push('folder')",
   ),
   "@/library/RescanRefreshControl": stubModule("export const RescanRefreshControl = 'refresh'"),
+  "@/library/recognizedSongs": stubModule(
+    "export const RECOGNIZED_SONGS_PATH = '/library/recognized'; export const useRecognizedSongs = () => []",
+  ),
   "@/localisation/localisation": stubModule(
     `export const useLocalisation = () => ({language:"en",strings:{tabs:{library:"Library",playlists:"Playlists"}, settings:{followedArtists:"Followed"}, library:{noAudioIn:x=>x}}})`,
   ),

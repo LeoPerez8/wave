@@ -18,6 +18,7 @@ const root = fileURLToPath(new URL("../../../../../", import.meta.url));
 const WRITES = new Set([
   "linkPlaylistEntries",
   "clearRecentSearches",
+  "clearRecognizedSongs",
   "takeDeletedPlaylistImages",
   "clearArtistPhotos",
   "leaveAccount",
