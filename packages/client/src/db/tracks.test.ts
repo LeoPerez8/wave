@@ -11,6 +11,7 @@ import { creditSplits } from "./credits.ts";
 import { saveBatch } from "./save.ts";
 import * as schema from "./schema.ts";
 import {
+  selectPartyFiles,
   selectKnownFiles,
   selectLibraryHealthSongs,
   selectLibraryLookupSongs,
@@ -126,6 +127,28 @@ describe("selectSongGenres", () => {
     corrupt("Not text", "[1, 2]");
     assert.deepEqual(selectSongGenres(db), [{ id: ids["Fine"], genres: ["Rock", "Pop"] }]);
   });
+});
+
+test("a party reads local files with only the fields needed for the catalogue and private lookup", async () => {
+  const db = await openTestDatabase();
+  addMissingSong(db, { title: "Gone" });
+  const id = addTrack(db, { title: "Teardrop", artist: "Massive Attack" });
+  const files = selectPartyFiles(db);
+  assert.deepEqual(
+    files.map((file) => file.id),
+    [id],
+  );
+  assert.equal(files[0]?.artist, "Massive Attack");
+  assert.deepEqual(Object.keys(files[0]!).sort(), [
+    "album",
+    "artist",
+    "durationMs",
+    "explicit",
+    "id",
+    "path",
+    "thumbPath",
+    "title",
+  ]);
 });
 
 describe("selectLibraryHealthSongs", () => {

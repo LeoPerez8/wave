@@ -45,6 +45,7 @@ import IconWorldOff from "@tabler/icons-react-native/IconWorldOff";
 import IconWorldUpload from "@tabler/icons-react-native/IconWorldUpload";
 import IconX from "@tabler/icons-react-native/IconX";
 import IconZzz from "@tabler/icons-react-native/IconZzz";
+import IconQrcode from "@tabler/icons-react-native/IconQrcode";
 import type {
   DiscoverMixAction,
   ItemAction,
@@ -168,6 +169,7 @@ export const ACTION_ICONS: { readonly [A in MenuAction]: ActionIcon } = {
   retryDownload: IconRefresh,
   downloadMissingSongs: IconDownload,
   retryFailed: IconRefresh,
+  partyRequests: IconQrcode,
   sleepTimer: IconZzz,
   related: IconCirclesRelation,
   downloadAlbum: IconDownload,

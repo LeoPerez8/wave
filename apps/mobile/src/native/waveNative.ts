@@ -226,6 +226,18 @@ declare class WaveNativeModule extends NativeModule<WaveNativeEvents> {
    * which `onConnectivityChanged` follows. Read once; checks use `online()`.
    */
   connectivity(): Connectivity;
+  partyTokens(count: number): Promise<string[]>;
+  partyNetwork(): Promise<import("@wave/core").PartyNetwork>;
+  startPartyServer(
+    address: string,
+    page: string,
+    expiredPage: string,
+    catalogue: string,
+    files: string,
+  ): Promise<{ code: string; port: number }>;
+  endPartyServer(): Promise<void>;
+  partyActive(): Promise<boolean>;
+  partyScreenAwake(keep: boolean): void;
   /** Opens the system folder picker and resolves the picked folder's absolute path. */
   pickFolder(): Promise<FolderPick>;
   /** Opens the system file picker for M3U playlists; one result per picked file, none when cancelled. */

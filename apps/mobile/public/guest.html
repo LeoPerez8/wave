@@ -1,0 +1,494 @@
+<!doctype html><meta charset="utf-8" /><meta
+  name="viewport"
+  content="width=device-width,initial-scale=1"
+/><style>
+  * {
+    box-sizing: border-box;
+  }
+  :root {
+    --bg: #e0ecef;
+    --fg: #121b1d;
+    --dim: #454f52;
+    --fill: #d3dfe2;
+    --line: #bccdd0;
+    --accent: #006a5f;
+    --on-accent: #e0ecef;
+  }
+  .dark {
+    --bg: black;
+    --fg: #e0ecef;
+    --dim: #a5b0b3;
+    --fill: #121b1d;
+    --line: #263336;
+    --accent: #59c0ad;
+    --on-accent: black;
+  }
+  body {
+    background: var(--bg);
+    color: var(--fg);
+    font:
+      1rem/1.375 Inter,
+      system-ui,
+      sans-serif;
+    margin: auto;
+    max-width: 480px;
+    padding: 24px 24px 40px;
+    overflow-wrap: anywhere;
+  }
+  ::selection {
+    background: var(--accent);
+    color: var(--on-accent);
+  }
+  h1,
+  h2,
+  p {
+    margin: 0 0 16px;
+  }
+  h1 {
+    font-size: 1.625rem;
+    font-weight: 300;
+    line-height: 1.25;
+  }
+  h2 {
+    margin: 32px 0 8px;
+    font-size: 0.75rem;
+    line-height: 1.33;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--dim);
+  }
+  p {
+    color: var(--dim);
+    font-size: 0.9375rem;
+    line-height: 1.33;
+  }
+  small {
+    color: var(--dim);
+    display: block;
+    font-size: 1rem;
+  }
+  button,
+  input {
+    font: inherit;
+    color: var(--accent);
+    background: none;
+    min-height: 48px;
+    min-width: 48px;
+    border: none;
+    border-radius: 24px;
+    padding: 8px 12px;
+    font-weight: 500;
+    cursor: pointer;
+  }
+  button:focus-visible,
+  input:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  input {
+    background: var(--fill);
+    padding: 12px 16px;
+    width: 100%;
+    color: var(--fg);
+    font-weight: 400;
+    cursor: text;
+    caret-color: var(--accent);
+  }
+  input::placeholder {
+    color: var(--dim);
+  }
+  .primary {
+    background: var(--accent);
+    color: var(--on-accent);
+    padding: 12px 24px;
+  }
+  .ask {
+    background: var(--fill);
+  }
+  button:disabled {
+    color: var(--dim);
+    background: none;
+    cursor: default;
+  }
+  .status {
+    color: var(--dim);
+    font-weight: 400;
+    padding: 0 4px;
+    white-space: nowrap;
+  }
+  .row,
+  nav {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    justify-content: space-between;
+  }
+  nav {
+    margin-bottom: 24px;
+    flex-wrap: wrap;
+  }
+  label {
+    display: block;
+    color: var(--dim);
+    margin-bottom: 8px;
+  }
+  label input {
+    margin-top: 8px;
+  }
+  .row {
+    border-bottom: 1px solid var(--line);
+    min-height: 64px;
+    padding: 8px 0;
+  }
+  .row > div {
+    flex: 1;
+    min-width: 0;
+  }
+  .row strong {
+    font-weight: 500;
+    display: block;
+  }
+  .row > :last-child {
+    flex: none;
+    max-width: 45%;
+    text-align: right;
+  }
+  footer {
+    margin-top: 24px;
+    display: flex;
+    justify-content: flex-end;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .name {
+    color: var(--dim);
+  }
+  .art {
+    background: var(--fill);
+    border-radius: 4px;
+    width: 48px;
+    aspect-ratio: 1;
+    flex: none;
+  }
+  [aria-pressed="true"] {
+    color: var(--fg);
+    border-bottom: 3px solid var(--accent);
+    border-radius: 0;
+  }
+  .tabs {
+    display: flex;
+    justify-content: space-around;
+    margin: 8px auto;
+  }
+  @media (max-width: 360px) {
+    body {
+      padding: 16px;
+    }
+    .art {
+      display: none;
+    }
+  }
+</style>
+<main></main>
+<script>
+  (function preview(t, show, initial) {
+    const params = new URLSearchParams(location.search);
+    const lang = params.get("lang") || params.get("locale") || navigator.language;
+    const root = document.documentElement;
+    root.lang = lang;
+    root.className =
+      params.get("theme") ||
+      (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+    root.style.fontSize = 16 * Number(params.get("fontScale") || 1) + "px";
+    const strings = lang.startsWith("pt") ? t.pt : t.en;
+    document.title = strings.title;
+    const button = (label, action, kind = "", aria = "", disabled = false) =>
+      `<button class="${kind}" data-action="${action}" ${aria ? 'aria-label="' + aria + '"' : ""} ${disabled ? "disabled" : ""}>${label}</button>`;
+    const row = (title, credit, end) =>
+      `<div class="row"><i class="art"></i><div><strong>${title}</strong><small>${credit}</small></div>${end}</div>`;
+    show(
+      strings,
+      params.get("state") || initial,
+      params.get("yt") !== "off",
+      button,
+      row,
+      (html) => (document.querySelector("main").innerHTML = html),
+    );
+  })(
+    {
+      en: {
+        timer: "Sleep Timer",
+        queue: "Queue",
+        next: "Up Next",
+        name: "Your name (optional)",
+        join: "Join the party",
+        search: "Search songs or artists",
+        library: "Library",
+        mine: "Your requests",
+        ask: "Request",
+        waiting: "Waiting",
+        queued: "In queue · 2nd",
+        playing: "Playing",
+        played: "Played",
+        missed: "Declined",
+        limit: "You have 3 pending requests. Wait for a reply before requesting another song.",
+        offline: "Party unreachable",
+        retry: "Check your Wi-Fi or ask the host to turn on their hotspot. Retrying in 10 seconds.",
+        closed: "The party has ended",
+        invalid: "This link has expired",
+        scan: "Scan the current party’s QR code.",
+        empty: "No matching songs",
+        quota: "YouTube Music search unavailable. Try later or use the Library.",
+        notification: "Marina requested Bad Romance",
+        intro: "Choose a song for the party.",
+        back: "Back",
+        addVote: "Add my vote",
+        none: "No pending requests",
+        slot: "Now Playing buttons",
+        title: "Party Requests",
+        menuLine: "Guests on your Wi-Fi request songs",
+        startOnWifi: (network, ytMusic) =>
+          `Anyone on ${network === null ? "this Wi-Fi" : `the Wi-Fi ${network}`} can search your Library${ytMusic ? " and YouTube Music" : ""} and request songs.`,
+        startOnHotspot: (ytMusic) =>
+          `Anyone on this phone's hotspot can search your Library${ytMusic ? " and YouTube Music" : ""} and request songs.`,
+        privacy: "Nobody sees your playlists, your history or your files.",
+        noWifi:
+          "Connect the phone to a Wi-Fi or turn on its hotspot. Guests need to be on the same network.",
+        approveEach: "Approve Each Request",
+        approveEachOn: "You approve each one in the Queue",
+        approveEachOff: "Requests go straight to Up Next",
+        perGuest: "Requests per Guest",
+        perGuestLine: "Waiting at the same time",
+        cancel: "Cancel",
+        start: "Start",
+        pill: (waiting) =>
+          `Party · ${waiting === 0 ? "no requests" : waiting === 1 ? "1 request" : `${waiting} requests`}`,
+        showQr: "Show the QR code",
+        showCover: "Show Cover",
+        qrLead: "Point a camera here to request songs",
+        qrLabel: (address) => `QR code for ${address}`,
+        onWifi: (network) => (network === null ? "Wi-Fi" : `Wi-Fi ${network}`),
+        onHotspot: "This phone's hotspot",
+        end: "End",
+        endTitle: "End the party?",
+        endMessage: (waiting, approved) => {
+          const dropped =
+            waiting === 0
+              ? ""
+              : ` ${waiting === 1 ? "1 waiting request is" : `${waiting} waiting requests are`} dropped;`;
+          const kept =
+            approved === 0
+              ? ""
+              : ` ${waiting === 0 ? "The" : "the"} ${approved === 1 ? "approved song stays" : `${approved} approved songs stay`} in Up Next.`;
+          return `The guests' page stops working.${dropped}${kept}`;
+        },
+        ended: (requested, played) =>
+          `Party ended · ${requested === 1 ? "1 request" : `${requested} requests`}, ${played} played`,
+        waitingHead: (waiting) => `Requests · ${waiting} waiting`,
+        requestedBy: (name) => `requested by ${name}`,
+        requestedByMore: (name, more) => `by ${name} +${more}`,
+        requestLine: (guest, more, credit) =>
+          `${more === 0 ? guest : `${guest} +${more}`} · ${credit}`,
+        playedAgo: (minutes) => `played ${minutes} min ago`,
+        ytMusic: "YouTube Music",
+        decline: "Decline",
+        approve: "Approve",
+        declineRequest: (title, name) => `Decline ${title}, requested by ${name}`,
+        approveRequest: (title, name) => `Approve ${title}, requested by ${name}`,
+        guest: (number) => `Guest ${number}`,
+        requestedSong: (name) => `Requested by ${name}`,
+      },
+      pt: {
+        timer: "Timer",
+        queue: "Fila",
+        next: "A seguir",
+        name: "Seu nome (opcional)",
+        join: "Entrar na festa",
+        search: "Buscar música ou artista",
+        library: "Biblioteca",
+        mine: "Seus pedidos",
+        ask: "Pedir",
+        waiting: "Aguardando",
+        queued: "Na fila · 2ª",
+        playing: "Tocando",
+        played: "Tocou",
+        missed: "Não entrou",
+        limit: "Você tem 3 pedidos aguardando. Espere uma resposta para pedir outra música.",
+        offline: "Sem conexão com a festa",
+        retry:
+          "Confira o Wi-Fi ou peça ao dono para ligar o roteador do celular. Nova tentativa em 10 s.",
+        closed: "A festa acabou",
+        invalid: "Este link não vale mais",
+        scan: "Leia o QR da festa atual.",
+        empty: "Nenhuma música encontrada",
+        quota: "Busca no YouTube Music indisponível. Tente mais tarde ou use a Biblioteca.",
+        notification: "Marina pediu Bad Romance",
+        intro: "Escolha uma música para tocar na festa.",
+        back: "Voltar",
+        addVote: "Também quero ouvir",
+        none: "Nenhum pedido aguardando",
+        slot: "Botões de Tocando agora",
+        title: "Pedidos da festa",
+        menuLine: "Convidados no seu Wi-Fi pedem músicas",
+        startOnWifi: (network, ytMusic) =>
+          `Quem estiver ${network === null ? "neste Wi-Fi" : `no Wi-Fi ${network}`} pode buscar na sua Biblioteca${ytMusic ? " e no YouTube Music" : ""} e pedir músicas.`,
+        startOnHotspot: (ytMusic) =>
+          `Quem estiver no roteador deste celular pode buscar na sua Biblioteca${ytMusic ? " e no YouTube Music" : ""} e pedir músicas.`,
+        privacy: "Ninguém vê suas playlists, seu histórico ou seus arquivos.",
+        noWifi:
+          "Conecte o celular a um Wi-Fi ou ligue o roteador dele. Os convidados precisam estar na mesma rede.",
+        approveEach: "Aprovar cada pedido",
+        approveEachOn: "Você aprova cada um na Fila",
+        approveEachOff: "Os pedidos entram direto no A seguir",
+        perGuest: "Pedidos por convidado",
+        perGuestLine: "Aguardando ao mesmo tempo",
+        cancel: "Cancelar",
+        start: "Começar",
+        pill: (waiting) =>
+          `Festa · ${waiting === 0 ? "nenhum pedido" : waiting === 1 ? "1 pedido" : `${waiting} pedidos`}`,
+        showQr: "Mostrar o QR",
+        showCover: "Ver capa",
+        qrLead: "Aponte a câmera para pedir músicas",
+        qrLabel: (address) => `QR de ${address}`,
+        onWifi: (network) => (network === null ? "Wi-Fi" : `Wi-Fi ${network}`),
+        onHotspot: "Roteador deste celular",
+        end: "Encerrar",
+        endTitle: "Encerrar a festa?",
+        endMessage: (waiting, approved) => {
+          const dropped =
+            waiting === 0
+              ? ""
+              : ` ${waiting === 1 ? "1 pedido aguardando vai ser descartado;" : `${waiting} pedidos aguardando vão ser descartados;`}`;
+          const kept =
+            approved === 0
+              ? ""
+              : ` ${waiting === 0 ? "A" : "a"}${approved === 1 ? " música aprovada continua" : `s ${approved} aprovadas continuam`} no A seguir.`;
+          return `A página dos convidados para de funcionar.${dropped}${kept}`;
+        },
+        ended: (requested, played) =>
+          `Festa encerrada · ${requested === 1 ? "1 pedido" : `${requested} pedidos`}, ${played} ${played === 1 ? "tocou" : "tocaram"}`,
+        waitingHead: (waiting) => `Pedidos · ${waiting} aguardando`,
+        requestedBy: (name) => `pedida por ${name}`,
+        requestedByMore: (name, more) => `por ${name} +${more}`,
+        requestLine: (guest, more, credit) =>
+          `${more === 0 ? guest : `${guest} +${more}`} · ${credit}`,
+        playedAgo: (minutes) => `tocou há ${minutes} min`,
+        ytMusic: "YouTube Music",
+        decline: "Recusar",
+        approve: "Aprovar",
+        declineRequest: (title, name) => `Recusar ${title}, pedida por ${name}`,
+        approveRequest: (title, name) => `Aprovar ${title}, pedida por ${name}`,
+        guest: (number) => `Convidado ${number}`,
+        requestedSong: (name) => `Pedida por ${name}`,
+      },
+    },
+    function guest(t, state, yt, b, row, draw) {
+      const songs = [
+        ["Bad Romance", "Lady Gaga"],
+        ["Poker Face", "Lady Gaga"],
+        ["Telephone", "Lady Gaga"],
+        ["Born This Way", "Lady Gaga"],
+        ["Paparazzi", "Lady Gaga"],
+        ["Sina", "Djavan"],
+        ["Abracadabra", "Lady Gaga"],
+        ["Disease", "Lady Gaga"],
+        ["Houdini", "Dua Lipa"],
+        ["Levitating", "Dua Lipa"],
+      ];
+      let online = yt && ["yt", "quota"].includes(state);
+      let query = ["results", "offline"].includes(state) ? "Lady Gaga" : "";
+      let name = t.guest(3);
+      const pending = new Set(state === "limit" ? [0, 1, 4] : state === "join" ? [] : [5]);
+      const status = [t.ask, "+1", t.queued, t.playing, t.ask, t.ask, t.ask, t.ask, t.ask, t.ask];
+      const history = () =>
+        [
+          ...[...pending].map((i) => [i, t.waiting]),
+          [2, t.queued],
+          [3, t.playing],
+          [4, t.played],
+          [7, t.missed],
+        ]
+          .map(([i, s]) => row(...songs[i], `<span class="status">${s}</span>`))
+          .join("");
+      function results() {
+        const full = pending.size >= 3;
+        return (
+          (full ? `<p>${t.limit}</p>` : "") +
+          (online && state === "quota"
+            ? `<p>${t.quota}</p>`
+            : songs
+                .map(([title, artist], i) => {
+                  if (
+                    i >= 6 !== online ||
+                    !(title + " " + artist).toLowerCase().includes(query.toLowerCase().trim())
+                  )
+                    return "";
+                  const done = pending.has(i) || [2, 3].includes(i);
+                  return row(
+                    title,
+                    artist + (i === 4 ? " · " + t.playedAgo(12) : ""),
+                    done
+                      ? `<span class="status">${pending.has(i) ? t.waiting : status[i]}</span>`
+                      : b(status[i], String(i), "ask", i === 1 ? t.addVote : "", full),
+                  );
+                })
+                .join("") || `<p>${t.empty}</p>`)
+        );
+      }
+      function render() {
+        const brand = `<nav><span class="name">Wave</span></nav>`;
+        switch (state) {
+          case "join":
+            return (
+              brand +
+              `<h1>${t.title}</h1><p>${t.intro}</p><label style="display:block">${t.name}<input maxlength=24 autocomplete=given-name placeholder="${t.guest(3)}"></label><footer>${b(t.join, "search", "primary")}</footer>`
+            );
+          case "invalid":
+            return brand + `<h1>${t.invalid}</h1><p>${t.scan}</p>`;
+          case "closed":
+            return brand + `<h1>${t.closed}</h1><h2>${t.mine}</h2>` + history();
+          case "mine":
+            return (
+              `<nav>${b(`<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-4px;margin-right:4px"><path d="M15 6l-6 6l6 6"/></svg>` + t.back, "search")}</nav><h1>${t.mine}</h1>` +
+              history()
+            );
+          default:
+            return (
+              `<nav><span class="name" id="name"></span>${b(t.mine, "mine")}</nav><h1>${state === "offline" ? t.offline : t.title}</h1>${state === "offline" ? `<p>${t.retry}</p>` : ""}<input type=search aria-label="${t.search}" placeholder="${t.search}">` +
+              (state === "offline"
+                ? ""
+                : (yt
+                    ? `<div class="tabs"><button data-action=library aria-pressed="${!online}">${t.library}</button><button data-action=yt aria-pressed="${online}">${t.ytMusic}</button></div>`
+                    : `<h2>${t.library}</h2>`) + `<section>${results()}</section>`)
+            );
+        }
+      }
+      function update() {
+        draw(render());
+        const field = document.querySelector("input[type=search]");
+        if (field) {
+          field.value = query;
+          document.querySelector("#name").textContent = name;
+        }
+      }
+      document.oninput = (e) => {
+        if (e.target.type === "search") {
+          query = e.target.value;
+          const el = document.querySelector("section");
+          if (el) el.innerHTML = results();
+        } else name = e.target.value.trim() || t.guest(3);
+      };
+      document.onclick = (e) => {
+        const a = e.target.closest("button")?.dataset.action;
+        if (!a) return;
+        if (a === "library" || a === "yt") online = a === "yt";
+        else if (/^\d+$/.test(a)) pending.add(Number(a));
+        else state = a;
+        update();
+      };
+      update();
+    },
+    "join",
+  );
+</script>

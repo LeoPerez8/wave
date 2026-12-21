@@ -203,6 +203,7 @@ describe("the choices a Now Playing slot offers", () => {
       "lyrics",
       "queue",
       "sleepTimer",
+      "partyRequests",
       "addToPlaylist",
       "download",
       "shuffle",

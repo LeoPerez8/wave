@@ -112,6 +112,27 @@ export const songColumns = {
   albumless: sql.raw(albumlessSql(`"albums"."title"`, `"tracks"`)) as SQL<"song" | "video" | null>,
 };
 
+/** Once at party start, without artist joins, credit splits or other Library row details. */
+export const selectPartyFiles = (db: LibraryDatabase) => {
+  const { tracks, albums, artwork } = schema;
+  return db
+    .select({
+      id: tracks.id,
+      path: filePath,
+      title: tracks.title,
+      artist: tracks.artistCredit,
+      album: albums.title,
+      durationMs: tracks.durationMs,
+      explicit: tracks.explicit,
+      thumbPath: artwork.thumbPath,
+    })
+    .from(tracks)
+    .innerJoin(albums, eq(tracks.albumId, albums.id))
+    .leftJoin(artwork, eq(tracks.artworkHash, artwork.hash))
+    .where(hasFile)
+    .all();
+};
+
 /** The Tracks in [scope], with their `songColumns`. */
 export const trackQuery = (db: LibraryDatabase, scope: TrackScope = "library") => {
   const { tracks, artists, albums, artwork } = schema;

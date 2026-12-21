@@ -37,6 +37,7 @@ import {
   DRAG_SELECT_SCENARIOS,
   PLAYLIST_PRESENCE_SCENARIOS,
 } from "./selectionScenarios";
+import { PARTY_SCENARIOS } from "./partyScenarios";
 import { waitForControl } from "./waitFor";
 
 /** The Library row each target rule picks; a rule without its row type fails to compile. */
@@ -84,6 +85,7 @@ export const CANVAS_SCENARIOS: readonly CanvasScenario[] = [
   ...LYRIC_TIME_SCENARIOS,
   ...MADE_FOR_YOU_SCENARIOS,
   ...LIBRARY_HEALTH_SCENARIOS,
+  ...PARTY_SCENARIOS,
   {
     name: "song-card-open",
     shows: "A plain song's menu sheet, its measured row highlighted in Songs.",
