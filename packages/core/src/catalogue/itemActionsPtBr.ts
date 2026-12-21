@@ -38,6 +38,8 @@ export const itemActionsPtBr: typeof itemActionsEn = {
     retryDownload: "Tentar baixar novamente",
     downloadMissingSongs: "Baixar músicas ausentes",
     retryFailed: "Tentar falhas novamente",
+    pauseDownloads: "Pausar Downloads",
+    resumeDownloads: "Retomar Downloads",
     sleepTimer: "Timer para dormir",
     partyRequests: "Pedidos da festa",
     related: playbackTextPtBr.related,

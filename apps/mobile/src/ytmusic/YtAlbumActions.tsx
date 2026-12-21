@@ -1,10 +1,11 @@
 import { RADIUS } from "@wave/core";
 import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
 import {
+  albumMenu,
   discoverSongs,
   downloadGroupKey,
+  orderMenuEntries,
   streamedArtistLink,
-  ytAlbumMenu,
   ytAlbumSongs,
   type StreamedArtistLink,
 } from "@wave/core";
@@ -30,7 +31,7 @@ import { ytMusicEnabled } from "@/settings/ytMusic";
 import type { MenuOptions } from "@/playback/ActionsMenu";
 
 import { askYtMusic } from "./askYtMusic";
-import { useDownloadGroupMenuEntries } from "./DownloadGroupControls";
+import { toggleDownloadGroup, useDownloadGroupState } from "./DownloadGroupControls";
 import { useLibraryFinder, useLoadedInLibrary } from "./libraryFinder";
 import type { YtListHead } from "./routes";
 import { streamedArtistContextNow } from "./streamedArtist";
@@ -42,13 +43,11 @@ export interface YtAlbumTarget extends YtListHead {
 }
 
 /**
- * Opens a YT Music album's long-press menu as a sheet: Play, Play Next, Add to Queue and Add
- * to Playlist cards for its songs, then Shuffle, Magic Queue, Download Album (or Cancel Album
- * Download while its songs are on their way, or Retry Failed after, Core's `ytAlbumDownload`),
- * Go to Artist and Select where its shelf can select, as Core's `ytAlbumMenu` plans them (laid
- * out by `menuSheet`).
- * The album's page is read first (once a session, see `readYtAlbum`), so the
- * card opens with every entry it will have.
+ * Opens a YT Music album's long-press menu: the album menu every album has (Core's `albumMenu`,
+ * as a Library album's `openAlbumActions`), its download entries a streamed album's (Download
+ * Album, or Cancel Album Download while its songs are on their way, then Pause or Resume
+ * Downloads, or Retry Failed after; Core's `ytAlbumDownload`). The album's page is read first
+ * (once a session, see `readYtAlbum`), so the card opens with every entry it will have.
  */
 export interface ReleaseMenuOptions extends MenuOptions {
   readonly releaseEntries?: readonly MenuChoice[];
@@ -146,7 +145,7 @@ function YtAlbumReleaseMenu({
   close: () => void;
 }) {
   const sheet = menuSheet(
-    "ytAlbum",
+    "album",
     entries.map((entry) => ({
       ...entry,
       onPress: () => {
@@ -185,7 +184,7 @@ function YtAlbumActionsMenu({
   const inLibrary = useLoadedInLibrary();
   const group = downloadGroupKey({ kind: "album", id: album.browseId, name: album.title });
   const download = useYtAlbumDownload(songs, inLibrary, group);
-  const pauseEntries = useDownloadGroupMenuEntries(group, download.line !== null, close);
+  const downloads = useDownloadGroupState(group, download.line !== null);
   // As its page plays them: the Library's files for the songs it has, the rest streamed.
   const listed = discoverSongs(songs, find);
   const context = { kind: "ytAlbum", id: album.browseId };
@@ -193,91 +192,135 @@ function YtAlbumActionsMenu({
     close();
     action();
   };
-  const downloads: MenuChoice[] = [
-    ...download.actions.map((action) => ({
-      action,
-      label: strings.downloads.albumActions[action],
-      onPress: closing(() =>
-        runYtDownloadAction(action, songs, inLibrary, {
-          kind: "album",
-          id: album.browseId,
-          name: album.title,
-        }),
-      ),
-    })),
-    ...pauseEntries,
-  ];
-  // A new release leads to its followed artist itself (its own Go to Artist).
-  const ownGoToArtist = releaseEntries?.some((entry) => entry.action === "goToArtist") === true;
-  const planned = ytAlbumMenu(ownGoToArtist ? undefined : artists, {
+  const label = (key: keyof typeof strings.itemActions.labels) => strings.itemActions.labels[key];
+  const planned = albumMenu({
+    source: { kind: "stream", download: download.actions },
     downloads,
-    extra: releaseEntries?.map((entry) => ({ ...entry, onPress: closing(entry.onPress) })),
+    artists: artists === undefined || artists.kind === "here" ? undefined : artists,
     ytMusic: ytMusicEnabled(),
     selectable: onSelect !== undefined,
   });
-  const entries = planned.map((entry): MenuChoice => {
-    if ("label" in entry) return entry;
-    const label = strings.itemActions.labels[entry.action];
+  const choices = planned.flatMap((entry): MenuChoice[] => {
     switch (entry.action) {
+      case "playNext":
+      case "addToQueue": {
+        const where = entry.action;
+        return [
+          {
+            action: where,
+            label: label(where),
+            onPress: closing(() => void queueDiscoverSongs(listed, where)),
+          },
+        ];
+      }
+      case "downloadAlbum":
+      case "retryFailed":
+      case "cancelAlbumDownload": {
+        const action = entry.action;
+        return [
+          {
+            action,
+            label: strings.downloads.albumActions[action],
+            onPress: closing(() =>
+              runYtDownloadAction(action, songs, inLibrary, {
+                kind: "album",
+                id: album.browseId,
+                name: album.title,
+              }),
+            ),
+          },
+        ];
+      }
+      case "pauseDownloads":
+      case "resumeDownloads": {
+        const resume = entry.action === "resumeDownloads";
+        return [
+          {
+            action: entry.action,
+            label: label(entry.action),
+            onPress: closing(() => toggleDownloadGroup(group, resume)),
+          },
+        ];
+      }
       case "magicQueue":
-        return {
-          action: entry.action,
-          label,
-          onPress: closing(() =>
-            runMagicQueueStart(
-              startMagicQueue(
-                { kind: "album", id: album.browseId, title: album.title },
-                listed.flatMap((song) => (song.source === "library" ? [song.track] : [])),
-                listed.flatMap((song) => (song.source === "stream" ? [song.song] : [])),
+        return [
+          {
+            action: entry.action,
+            label: label(entry.action),
+            onPress: closing(() =>
+              runMagicQueueStart(
+                startMagicQueue(
+                  { kind: "album", id: album.browseId, title: album.title },
+                  listed.flatMap((song) => (song.source === "library" ? [song.track] : [])),
+                  listed.flatMap((song) => (song.source === "stream" ? [song.song] : [])),
+                ),
               ),
             ),
-          ),
-        };
+          },
+        ];
       case "addToPlaylist":
-        return {
-          action: entry.action,
-          label,
-          onPress: closing(() =>
-            openAddToPlaylist({
-              title: album.title,
-              songs: () =>
-                Promise.resolve(
-                  listed.map((song) =>
-                    song.source === "library"
-                      ? { source: "library" as const, trackId: song.track.id }
-                      : { source: "stream" as const, song: song.song },
+        return [
+          {
+            action: entry.action,
+            label: label(entry.action),
+            onPress: closing(() =>
+              openAddToPlaylist({
+                title: album.title,
+                songs: () =>
+                  Promise.resolve(
+                    listed.map((song) =>
+                      song.source === "library"
+                        ? { source: "library" as const, trackId: song.track.id }
+                        : { source: "stream" as const, song: song.song },
+                    ),
                   ),
-                ),
-            }),
-          ),
-        };
+              }),
+            ),
+          },
+        ];
       case "goToArtist": {
         const { artists: link } = entry;
-        return {
-          action: entry.action,
-          label,
-          onPress: closing(() => {
-            beginTiming("goToArtist", "Artist");
-            followStreamedArtistLink(link);
-          }),
-        };
+        return [
+          {
+            action: entry.action,
+            label: label(entry.action),
+            onPress: closing(() => {
+              beginTiming("goToArtist", "Artist");
+              followStreamedArtistLink(link);
+            }),
+          },
+        ];
       }
       case "select":
         // Select only checks the album: its songs are read when a bar action runs.
-        return { action: entry.action, label, onPress: closing(() => onSelect?.()) };
+        return [
+          {
+            action: entry.action,
+            label: label(entry.action),
+            onPress: closing(() => onSelect?.()),
+          },
+        ];
+      // A Library album's alone: a streamed album has no missing songs or files to fix.
+      case "downloadMissingSongs":
+      case "cancelDownload":
+      case "fixSongs":
+        return [];
     }
   });
-  const sheet = menuSheet("ytAlbum", entries, {
+  // A new release's own entries (its Go to Artist, Hide) come before Select, its Go to Artist
+  // in place of the album's (Core's `orderMenuEntries`).
+  const entries = orderMenuEntries<MenuChoice>(
+    choices,
+    [],
+    (releaseEntries ?? []).map((entry) => ({ ...entry, onPress: closing(entry.onPress) })),
+  );
+  const sheet = menuSheet("album", entries, {
     play: {
       run: (shuffle) => {
         close();
         void playDiscoverSongs(listed, undefined, context, { shuffle });
       },
       shuffleLabel: strings.itemActions.playLabels.shuffle,
-      queue: (card) => {
-        close();
-        void queueDiscoverSongs(listed, card);
-      },
     },
   });
 
