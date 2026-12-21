@@ -176,7 +176,10 @@ export const SCREENS_FROM_MEMORY: Record<string, ScreenFromMemory> = {
   "app/(tabs)/genres/index.tsx": SECTION_LISTS,
   "app/(tabs)/playlists/index.tsx": SECTION_LISTS,
   "app/(tabs)/songs/index.tsx": SECTION_LISTS,
-  "app/library/album/[id].tsx": { draws: ["library/hooks.ts#useAlbum"] },
+  "app/library/album/[id].tsx": {
+    draws: ["library/hooks.ts#useAlbum"],
+    via: ["library/libraryAlbumPage.ts"],
+  },
   "app/library/artist/[id].tsx": { draws: ["library/hooks.ts#useArtist"] },
   "app/library/artist/[id]/songs.tsx": {
     via: ["app/library/artist/[id].tsx"],

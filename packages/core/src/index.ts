@@ -3618,6 +3618,19 @@ export {
   type DiscHeadText,
   type DiscHeadWords,
 } from "./albumDiscs.ts";
+export {
+  albumInfoLine,
+  albumPageCredit,
+  albumPageItems,
+  albumPageLengthMs,
+  joinedAlbumPageSongs,
+  libraryAlbumPageSongs,
+  ytAlbumPageSongs,
+  type AlbumInfo,
+  type AlbumInfoWords,
+  type AlbumPageItem,
+  type AlbumPageSong,
+} from "./albumPage.ts";
 export { ytArtistPageOpening } from "./ytArtistPageOpening.ts";
 
 export { reconcileScanSteps } from "./scanReconcile.ts";

@@ -15,6 +15,8 @@ Code through `CLAUDE.md` and Gemini CLI through `.gemini/settings.json`. Skills 
   (`packages/core/src/catalogue/`) in English and Brazilian Portuguese, with the glossary in
   `docs/spec.md` › Language; a PR that adds UI text adds both. The untranslated-text check fails
   on literal UI text (`docs/untranslated-text-check.md` exempts a log line or id).
+- A screen is chosen by what it shows, never by where its data came from: one screen per kind
+  (album, artist, playlist), filled by any source through a reader (`docs/spec.md` › Solution).
 - `main` is the only working branch. Branch from the newest `origin/main` as
   `feat/<issue>-<slug>` (`fix/<issue>-<slug>` for a bug fix) and land through a PR. Its title is
   the patch-note line, one line a user understands; its body has the same line as `pt-BR: …` and

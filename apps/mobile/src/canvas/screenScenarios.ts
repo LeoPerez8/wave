@@ -633,6 +633,20 @@ export const SCREEN_SCENARIOS: readonly CanvasScenario[] = [
     },
   },
   {
+    ...screen(
+      "yt-album",
+      "/library/albums",
+      "The album with the most songs as YouTube Music's page for it (fixture-fed), on the same Album page.",
+    ),
+    target: "album",
+    open: async (target) => {
+      const { CANVAS_YT_ALBUM, ytAlbumFixture } = await import("./ytAlbumFixture");
+      const head = await ytAlbumFixture(target);
+      const { openYtAlbum } = await import("@/ytmusic/routes");
+      openYtAlbum(CANVAS_YT_ALBUM, head);
+    },
+  },
+  {
     ...screen("artist", "/library/artists", "The artist with the most songs, opened from Artists."),
     target: "artist",
     open: async (target) => {

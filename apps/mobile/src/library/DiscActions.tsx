@@ -1,6 +1,4 @@
 import { RADIUS, type QueueContext } from "@wave/core";
-import type { AlbumRow, SongRow } from "@wave/client";
-import { artworkUri } from "@wave/client/artworkUri";
 
 import { Artwork } from "@/catalog/Artwork";
 import { CELL } from "@/catalog/grid";
@@ -11,15 +9,28 @@ import { CardHeading, CardHeadingLines } from "@/overlay/CardHeading";
 import { MenuChoices } from "@/overlay/MenuChoices";
 import { menuSheet } from "@/overlay/menuSheet";
 import { openOverlay } from "@/overlay/overlay";
-import { addToQueue, playNext, playSongs } from "@/playback/actions";
+import { playPage, queueDiscoverSongs } from "@/playback/actions";
+import type { ListedSong } from "@/songs/mixedSongs";
+
+/** The album a disc's menu belongs to: its title and cover, and the context its Play plays in. */
+export interface DiscAlbum {
+  readonly title: string;
+  readonly artworkUri: string | undefined;
+  readonly context: QueueContext;
+}
 
 /**
  * Opens the menu of disc [disc] of [album] (#2393), from its head's ⋯ button or a long press on
  * it: the album's menu sheet with Play, Shuffle, Play Next, Add to Queue and Add to Playlist,
- * each on the disc's Library [songs] only (Core's `albumDiscSongs`). Play and Shuffle queue
- * them with the album as the play context, as the album's page does.
+ * each on the disc's [songs] (Core's `albumPageItems`), the Library's files and the rest
+ * streamed, whatever the album's source. Play and Shuffle play them with the album as the play
+ * context, as the album's page does.
  */
-export const openDiscActions = (album: AlbumRow, disc: number, songs: readonly SongRow[]): void => {
+export const openDiscActions = (
+  album: DiscAlbum,
+  disc: number,
+  songs: readonly ListedSong[],
+): void => {
   if (songs.length === 0) return;
   openOverlay({
     label: currentLocalisation().strings.library.discOfAlbum(disc, album.title),
@@ -36,13 +47,13 @@ function DiscActionsMenu({
   songs,
   close,
 }: {
-  album: AlbumRow;
+  album: DiscAlbum;
   disc: number;
-  songs: readonly SongRow[];
+  songs: readonly ListedSong[];
   close: () => void;
 }) {
   const { strings } = useLocalisation();
-  const context: QueueContext = { kind: "album", id: String(album.id) };
+  const { context } = album;
   const sheet = menuSheet(
     "album",
     [
@@ -55,7 +66,11 @@ function DiscActionsMenu({
             title: strings.library.discOfAlbum(disc, album.title),
             songs: () =>
               Promise.resolve(
-                songs.map((song) => ({ source: "library" as const, trackId: song.id })),
+                songs.map((song) =>
+                  song.source === "library"
+                    ? { source: "library" as const, trackId: song.track.id }
+                    : song,
+                ),
               ),
           });
         },
@@ -65,12 +80,12 @@ function DiscActionsMenu({
       play: {
         run: (shuffle) => {
           close();
-          void playSongs(songs, undefined, context, { shuffle });
+          void playPage(songs, undefined, context, { shuffle });
         },
         shuffleLabel: strings.itemActions.playLabels.shuffle,
         queue: (card) => {
           close();
-          void (card === "playNext" ? playNext : addToQueue)(songs);
+          void queueDiscoverSongs(songs, card);
         },
       },
     },
@@ -78,7 +93,7 @@ function DiscActionsMenu({
   return (
     <>
       <CardHeading>
-        <Artwork uri={artworkUri(album)} size={CELL * 5} radius={RADIUS.row} />
+        <Artwork uri={album.artworkUri} size={CELL * 5} radius={RADIUS.row} />
         <CardHeadingLines title={strings.library.disc(disc)} subtitle={album.title} />
       </CardHeading>
       <MenuChoices {...sheet} />
