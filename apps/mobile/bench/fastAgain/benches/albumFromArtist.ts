@@ -98,7 +98,7 @@ export const bench: FastAgainBench = {
             phase:
               "after the controlled YouTube answer; includes deferred cold finder, not network latency",
             semanticEquality:
-              "complete track entries, local identities and online addition (legacy absent explicit means unknown); rows initially shown stay first after the fix",
+              "complete track entries, local identities and online addition (legacy absent explicit means unknown) in release order",
           },
         }),
       ];

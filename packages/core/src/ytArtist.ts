@@ -957,9 +957,12 @@ const onlineAlbumView = <S extends YtSong, L extends LibraryAlbumTrack>(
   if (page === undefined || page.status === "loading") return albumNote("loading", null, release);
   if (page.status === "quiet") return albumNote(page.reason, "release", release);
   const tracks = ytAlbumTracklist(page.songs, context.tracks, context.elsewhere);
-  const streams = tracks.some((entry) => entry.source === "stream");
+  const needsRelease = tracks.some(
+    (entry) =>
+      entry.source === "stream" || (entry.track.trackNumber == null && entry.number != null),
+  );
   return {
-    tracks: streams || context.keepTracklist === true ? tracks : null,
+    tracks: needsRelease || context.keepTracklist === true ? tracks : null,
     songs: page.songs,
     note: null,
     toggle: "online",
