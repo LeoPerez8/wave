@@ -177,6 +177,7 @@ class RecognizeModule : Module() {
       if (installId == null) installId = ShazamInstallId(File(context.filesDir, "recognize/shazam-install-id"))
       if (source == "microphone") {
         sessions.start(request, MicrophoneAudio.open(), detached) { promise.resolve(it) }
+        installId?.prepare()
       } else {
         check(Build.VERSION.SDK_INT >= 29) { "Phone audio capture requires Android 10" }
         val manager = context.getSystemService(MediaProjectionManager::class.java)
@@ -225,6 +226,7 @@ class RecognizeModule : Module() {
           if (pending !== start) audio.release() else {
             pending = null
             sessions.start(start.request, audio, start.detached) { start.promise.resolve(it) }
+            installId?.prepare()
           }
         },
         detached = start.detached,
@@ -248,10 +250,10 @@ class RecognizeModule : Module() {
     start.promise.reject("ERR_RECOGNIZE_ENDED", "The session has ended", null)
   }
 
-  private fun recognize(signature: ShazamSignature): RecognizeOutcome {
+  private fun recognize(signature: ShazamSignature, cancellation: ShazamCancellation): RecognizeOutcome {
     val installId = checkNotNull(installId) { "Recognize asked before any start" }.get()
     return ShazamClient(UrlConnectionShazamHttp(), installId, Locale.getDefault(), TimeZone.getDefault().id)
-      .recognize(signature)
+      .recognize(signature, cancellation)
   }
 
   private companion object {
