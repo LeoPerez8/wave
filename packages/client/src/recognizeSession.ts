@@ -48,6 +48,8 @@ export interface RecognizeDeps<
   readonly online: () => boolean;
   /** Whether Wave is in the foreground now (Android's system dialogs hide it). */
   readonly foreground: () => boolean;
+  /** Only Android pauses the session for a system playback consent dialog. */
+  readonly playbackConsent: boolean;
   /** A monotonic clock, in milliseconds. */
   readonly now: () => number;
   /** Calls [tick] every [ms] until the returned stop is called. */
@@ -280,7 +282,7 @@ export const startRecognizeSession = <L extends RecognizeTrack, S extends YtSong
       deps.native.onCaptureFailed((id) => reported(id, { kind: "captureFailed" })),
     );
     try {
-      awaitingDialog = session.source === "playback";
+      awaitingDialog = deps.playbackConsent && session.source === "playback";
       const id = await deps.native.start(session.source, request);
       startSettled = true;
       if (finished) return deps.native.stop(id);

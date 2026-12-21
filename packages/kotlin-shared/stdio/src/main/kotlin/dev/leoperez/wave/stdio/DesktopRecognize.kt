@@ -82,7 +82,6 @@ fun shazamAt(origin: String, http: ShazamHttp): ShazamHttp = object : ShazamHttp
     if (request.url.startsWith(SHAZAM_ORIGIN)) request.copy(url = origin.trimEnd('/') + request.url.removePrefix(SHAZAM_ORIGIN))
     else request
 
-  override fun post(request: ShazamRequest) = http.post(redirect(request))
   override fun post(request: ShazamRequest, cancellation: ShazamCancellation) =
     http.post(redirect(request), cancellation)
 }

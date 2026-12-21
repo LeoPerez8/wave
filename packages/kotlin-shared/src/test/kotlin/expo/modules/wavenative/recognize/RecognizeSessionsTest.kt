@@ -15,8 +15,9 @@ class RecognizeSessionsTest {
   fun `stopping a session cancels its outstanding Shazam call`() {
     val entered = CountDownLatch(1)
     val ended = CountDownLatch(1)
+    val heard = CountDownLatch(1)
     val active = RecognizeSessions(
-      onHeard = { _, _, _ -> },
+      onHeard = { _, _, _ -> heard.countDown() },
       onCaptureFailed = {},
       recognize = { _, cancellation ->
         cancellation.attach { ended.countDown() }
@@ -26,16 +27,17 @@ class RecognizeSessionsTest {
       },
     )
     val captureStopped = CountDownLatch(1)
-    var supplied = false
+    var supplied = 0
     active.start(9, object : RecognizeAudio {
       override fun read(buffer: ShortArray): Int {
-        if (!supplied) { supplied = true; buffer.fill(1); return buffer.size }
+        if (supplied++ < 3) { buffer.fill(1); return buffer.size }
         captureStopped.await()
         return -1
       }
       override fun stop() = captureStopped.countDown()
       override fun release() = Unit
     }) {}
+    assertTrue(heard.await(5, TimeUnit.SECONDS))
     val ask = Thread { active.ask(9, true, 4_000) }.apply { start() }
     assertTrue(entered.await(5, TimeUnit.SECONDS))
     active.stop(9)
@@ -51,13 +53,14 @@ class RecognizeSessionsTest {
     onCaptureFailed = { id -> events += "failed $id"; failed.countDown() },
   )
 
-  /** Silence until stopped; with [failsAtOnce], a microphone that errors on its first read. */
+  /** Audio until stopped; with [failsAtOnce], a microphone that errors on its first read. */
   private class FakeAudio(private val failsAtOnce: Boolean = false) : RecognizeAudio {
     private val stopped = CountDownLatch(1)
     val released = CountDownLatch(1)
 
     override fun read(buffer: ShortArray): Int {
       if (failsAtOnce) return -1
+      buffer[0] = 1
       return if (stopped.await(10, TimeUnit.MILLISECONDS)) -1 else buffer.size
     }
 
@@ -132,12 +135,14 @@ class RecognizeSessionsTest {
 
   @Test
   fun `an ask whose request throws passes the error on as itself`() {
+    val heard = CountDownLatch(1)
     val throwing = RecognizeSessions(
       recognize = { _, _ -> throw IllegalStateException("Disk full") },
-      onHeard = { _, _, _ -> },
+      onHeard = { _, _, _ -> heard.countDown() },
       onCaptureFailed = {},
     )
     throwing.start(9, FakeAudio()) {}
+    assertTrue(heard.await(5, TimeUnit.SECONDS))
 
     val error = runCatching { throwing.ask(9, last = false, windowMs = 12_000) }.exceptionOrNull()
     assertTrue("$error", error is IllegalStateException)

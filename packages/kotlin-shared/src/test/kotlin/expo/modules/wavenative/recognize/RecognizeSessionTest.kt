@@ -15,6 +15,16 @@ import org.junit.Test
 /** A session over audio served from a fixture, as a capture would deliver it. */
 class RecognizeSessionTest {
   @Test
+  fun `a silent rolling window needs no request even after earlier sound`() {
+    val audio = FakeAudio(chordSong + ShortArray(12 * 16_000))
+    val session = session(audio) { error("Silent window was sent") }
+    session.start()
+    waitForHeard(16_000)
+    assertEquals(RecognizeOutcome.NoMatch, session.ask(last = true, windowMs = WINDOW_MS))
+    assertTrue(audio.released.await(5, TimeUnit.SECONDS))
+  }
+
+  @Test
   fun `growing prefixes and shifted windows sign the exact samples heard`() {
     val samples = changingNoise(16)
     val audio = FakeAudio(samples)

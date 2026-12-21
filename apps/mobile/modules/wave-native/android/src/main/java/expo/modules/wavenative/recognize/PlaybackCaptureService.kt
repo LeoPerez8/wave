@@ -80,6 +80,7 @@ fun openPlaybackCapture(
   var closed = false
   var audio: PlaybackAudio? = null
   lateinit var connection: ServiceConnection
+  lateinit var timeout: Runnable
   fun leave() {
     if (bound) {
       bound = false
@@ -93,12 +94,22 @@ fun openPlaybackCapture(
   fun close() {
     if (closed) return
     closed = true
+    main.removeCallbacks(timeout)
     audio?.release()
     leave()
   }
+  // Consent has completed and the card is foreground (or the start is detached).
+  // The JS clock still excludes the dialog until open resolves.
+  timeout = Runnable {
+    if (!closed && audio == null) {
+      close()
+      failed(IllegalStateException("Phone audio service start timed out"))
+    }
+  }
   connection = object : ServiceConnection {
     override fun onServiceConnected(name: ComponentName, binder: IBinder) {
-      if (closed) return
+      if (closed || audio != null) return
+      main.removeCallbacks(timeout)
       try {
         val capture = (binder as PlaybackCaptureService.LocalBinder).service.open(resultCode, data, onReleased = {
           main.post { close() }
@@ -136,6 +147,8 @@ fun openPlaybackCapture(
   if (!started || !bound) {
     close()
     failed(IllegalStateException("Phone audio service couldn't start"))
+  } else {
+    main.postDelayed(timeout, 3_000L)
   }
   return { close() }
 }
