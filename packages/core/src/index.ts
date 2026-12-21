@@ -2515,6 +2515,18 @@ export {
   readCrossfade,
   snapCrossfade,
 } from "./crossfade.ts";
+export type { BeatJoinPicture, BeatLane, BeatSpan } from "./smartCrossfade.ts";
+export {
+  smartTransition,
+  type DiscTrack,
+  BEAT_OFFSET,
+  FALLBACK_BEAT_MS,
+  SMART_CROSSFADE_DEFAULT,
+  beatJoinPicture,
+  readBeatOffset,
+  readSmartCrossfade,
+  snapBeatOffset,
+} from "./smartCrossfade.ts";
 export {
   bufferAheadMs,
   LIBRARY_BUFFER_MS,
